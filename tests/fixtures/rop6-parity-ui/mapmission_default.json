@@ -1,0 +1,42 @@
+{
+  "format": "rop6-draw-trace-v1",
+  "scenario": "mapmission_default",
+  "mode": "form-probe",
+  "viewport": [
+    1280,
+    768
+  ],
+  "source": "native-unicorn",
+  "status": "ok",
+  "seed": {},
+  "frames": [
+    {
+      "forms": [
+        6
+      ],
+      "ops": [
+        {
+          "kind": "rect",
+          "formId": 6,
+          "box": [
+            0,
+            0,
+            1280,
+            768
+          ],
+          "color": "#000000",
+          "alpha": 204,
+          "blend": "source-over",
+          "clip": [
+            0,
+            0,
+            1280,
+            768
+          ]
+        }
+      ],
+      "reqs": [],
+      "tick": 45
+    }
+  ]
+}

@@ -13,7 +13,7 @@ import { getRoP6Text, getRoP6Cell } from '../core/tables.js';
 import { readRoP6Save, readRoP6SaveContinueEpis } from '../core/save.js';
 import {
   rop6BuildCostumeStoreFromGs, rop6ExtractLobbyFlags, rop6HandleCostumeTapWithPopup,
-  rop6IsMistTheaterTwinHit, syncRop6FormStack,
+  rop6IsMistTheaterTwinHit, syncRop6FormStack, rop6NoteFadeOpen, paintRop6FadeOverlay,
 } from './state.js';
 import { createRoP6EpisodeWiring } from './boot.js';
 import { publishRop6LandingStatus } from './session-boot.js';
@@ -302,7 +302,7 @@ function installHubShopIntent(c) {
     'shop-close': (it) => {
       canvas.dataset.rop6ShopTap = `close:${it.mode}:${it.target}`;
       if (it.target === 'episode') { c.rop6HubBack(); c.rop6EnterEpisode(); return { entered: 'episode' }; }
-      if (it.target === 'character') { c.rop6HubBack(); return c.rop6HubOpenScreen('character'); }
+      if (it.target === 'character') { c.rop6HubBack(); return c.rop6HubOpenScreen('character', { mode: 1 }); }
       if (it.target === 'theater') { c.rop6HubBack(); return tmEnter(); }
       c.rop6HubBack();
       return { closed: 'shop' };
@@ -429,16 +429,17 @@ function installHubShopInput(c) {
         ? planRoP6CashShopMenu(probe, { tables: boot.tables, texts: hs.texts, feedback: hs.feedback, confirmation: hs.confirmation })
         : planRoP6PostboxMenu(probe, { texts: hs.texts });
     if (hostState.overlays.popupShop) ops = ops.filter((op) => op.op !== 'popup');
+    const host = uiArtHost ? uiArtHost() : null;
     const { ink, vpf2n } = paintRop6CiOps({
       ctx2d,
       canvas,
       ops,
       hsKind: hs.kind,
+      host,
       paintVpfOp: (kind, op) => rop6Vpf2PaintShopOp(kind, hs, op),
       // [P6-G07] composite staged Form-3 CommonPop sprites for the buy-confirm
       // modal when mounted (the painter falls back to its styled modal otherwise)
       paintCommonPopFrame: (piece) => {
-        const host = uiArtHost ? uiArtHost() : null;
         if (!host || !piece?.rect || !piece?.name) return false;
         const f3 = rop6CachedFormArt(host.fetchForm(2), host.infoBytes());
         const slots = f3?.slotsByName.get(piece.name);
@@ -497,7 +498,9 @@ function installHubMainMenu(c) {
     rop6DsSet('rop6Mainmenu', `hub:${hub.visible.length}:${save ? `epi${save.epi}` : 'nosave'}`);
     rop6DsSet('rop6MainmenuCont', hub.continueText() ?? '');
     rop6DsSet('rop6MainmenuRate', hub.rateText(feeds.rate.owned, feeds.rate.total));
-    rop6DsSet('rop6MainmenuRefused', '');
+    // A hub subscreen refusal (e.g. CashShop) survives the backdrop
+    // repaint behind it; only a bare hub clears the refusal line.
+    if (!hostState.hub.screen) rop6DsSet('rop6MainmenuRefused', '');
     return hostState.hub.current;
   };
   // [P6-UI-29] Title -> MainMenu BGM swap: the old <audio> may still be
@@ -530,6 +533,7 @@ function installHubMainMenu(c) {
   c.rop6EnterMainMenu = () => {
     const p = ensurePlay();
     if (!p) return; // creation refused (the dataset already names it)
+    rop6NoteFadeOpen(hostState, 'mainmenu', h.tkRun); // Form 36 fade opens over the hub entry
     if (hostState.overlays.ingTalentPop) h.overlays.ingTalentPopEnd('mode'); // [P6-C05] never leave play with gClEFont+0x3b set (no device path; defensive)
     h.mode = 'mainmenu';
     canvas.dataset.rop6State = 'mainmenu';
@@ -740,16 +744,6 @@ function installHubScreenRate(c) {
 function installHubPaint(c) {
   const { canvas, ctx2d, hostState, rop6DsSet, tmPaint, uiArtHost, rop6Txt, rop6TxtFontReady, rop6TxtDraw, toolsHost, h } = c;
   c.rop6PaintMainMenuBase = () => {
-    // [P6-UI-21] Character is a full-screen menu: the MainMenu hub's scene
-    // door must not show through its transparent rail (v2-14b2). Paint the
-    // neutral base; form 20's contentBg/portraits paint over it.
-    if (hostState.hub.screen && hostState.hub.screen.kind === 'character' && ctx2d) {
-      ctx2d.save();
-      ctx2d.fillStyle = '#0b0d12';
-      ctx2d.fillRect(0, 0, canvas.width, canvas.height);
-      ctx2d.restore();
-      return 1;
-    }
     const m = c.rop6HubEnsure();
     if (!m || m.refusal || !ctx2d || !m.plan || m.plan.refusal) return 0;
     const sx = canvas.width / 1280;
@@ -765,7 +759,7 @@ function installHubPaint(c) {
       }
       const cont = o.role === 'continue';
       try {
-        rop6TxtDraw(null, { text: str, slot: o.slot, x: rect.x + rect.w - (cont ? 10 : 0), y: rect.y + (rect.h >> 1) + (cont ? 1 : 0), w: rect.w, align: 0x14, fill: Number.isFinite(o.color) ? o.color : 0xffffffff, sx: 1, sy: 1 }, null);
+        rop6TxtDraw(null, { text: str, slot: o.slot, x: rect.x + rect.w - (cont ? 10 : 0), y: rect.y + (rect.h >> 1) + (cont ? 1 : 0), w: rect.w, align: 0x14, fill: Number.isFinite(o.color) ? o.color : 0xffffffff, shadow: o.shadow, sx: 1, sy: 1 }, null);
       } catch { /* expected: a text refusal never breaks the hub */ }
     };
     const rop6TxtHubCtx = rop6Txt ? new Proxy(ctx2d, {
@@ -774,6 +768,13 @@ function installHubPaint(c) {
     }) : ctx2d;
     const out = paintRoP6MainMenu(rop6TxtHubCtx, m.plan, rop6CreateMainMenuArtBridge(uiArtHost(), h.tkRun));
     ctx2d.restore();
+    // Form 36 fade overlay over the fresh main-menu entry (mainmenu lane,
+    // set 479), painted after the hub base like the device container.
+    const fadeAge = paintRop6FadeOverlay({
+      ctx2d, blitSettled: c.rop6VpfSettledBlit ?? c.rop6VpfSteadyBlit,
+      hostState, tkRun: h.tkRun, entry: 'mainmenu', scaleX: sx, scaleY: sy,
+    });
+    if (fadeAge >= 0) rop6DsSet('rop6Fade', `mainmenu:${fadeAge}`);
     rop6DsSet('rop6MainmenuPaint', `${out.real ?? 0}/${out.standin ?? 0}/${out.texts ?? 0}`);
     return (out.real ?? 0) + (out.standin ?? 0) + (out.texts ?? 0);
   };
@@ -856,6 +857,29 @@ function installHubEntry(c) {
   // mounts when they land — click 1 never drops.
 }
 
+/** The [ServerData+0x2e5] screenRate pick for the hub Options mount:
+ *  caller opts win, then the loop surface deps (boot-menu wires
+ *  `Boolean(rt.net.sd.screenRate)`), under either alias name. */
+function rop6HubServerFullview(opts, deps) {
+  return opts?.serverFullview ?? opts?.fullviewAllowed ?? deps?.serverFullview ?? deps?.fullviewAllowed;
+}
+
+/** Normalize a raw GameSwitch read (OOB `-1` and absent switches collapse to
+ *  locked `0`, preserving positive profile states `1..3`). */
+function rop6NormalizeSwitchValue(value) {
+  if (typeof value === 'number') return value > 0 ? value : 0;
+  return value ? 1 : 0;
+}
+
+/** Live GameSwitch readers for CharacterMenu unlock/profile gating so a fresh
+ *  save hides locked characters as `"???"` / `0%` instead of spoiling them. */
+function rop6HubCharacterSwitches(gs) {
+  return {
+    charSwitch: (idx) => rop6NormalizeSwitchValue(gs?.getSwitchChar?.(idx)),
+    profileSwitch: (idx) => rop6NormalizeSwitchValue(gs?.getSwitchCharProfile?.(idx)),
+  };
+}
+
 /**
  * @param {any} c
  */
@@ -869,7 +893,10 @@ function installHubScreenOpeners(c) {
     }
     hostState.hub.screen = {
       kind: 'options',
-      screen: createRoP6OptionScreen({ mode: 'standalone', option9: deps.option9, strings: c.rop6PpOptionsStrings(), canExitToMain: false, patchPolicy, form: f22?.form ?? null, formBytes: f22?.bytes ?? null, infoBytes: assetsHost?.infoBytes ?? null }),
+      // Offline hub entry: no account session is wired on this lane, so the
+      // native offline cFormOption hides the account tab (loggedIn false)
+      // unless a caller explicitly passes a logged-in session through.
+      screen: createRoP6OptionScreen({ mode: 'standalone', option9: deps.option9, strings: c.rop6PpOptionsStrings(), canExitToMain: false, loggedIn: deps?.loggedIn === true || opts?.loggedIn === true, serverFullview: rop6HubServerFullview(opts, deps), patchPolicy, form: f22?.form ?? null, formBytes: f22?.bytes ?? null, infoBytes: assetsHost?.infoBytes ?? null }),
       returnTo: opts?.returnTo ?? null,
     };
     const optScr = hostState.hub.screen.screen;
@@ -897,20 +924,22 @@ function installHubScreenOpeners(c) {
     return hostState.hub.screen;
   };
 
-  c.rop6HubOpenCharacter = (deps) => {
+  c.rop6HubOpenCharacter = (deps, opts = {}) => {
     if (typeof attachCostumeCatalog === 'function') attachCostumeCatalog(); // [P0-06] warm the catalog on open (idempotent)
     const f = rop6FetchForm(19);
     if (f.st !== 'ready') {
-      if (f.st === 'loading') c.rop6QueueHubScreen('character', 19);
+      if (f.st === 'loading') c.rop6QueueHubScreen('character', 19, opts);
       return f.st === 'loading' ? { refusal: 'rop6-character-blobs-pending', pending: true } : { refusal: `rop6-character-blobs-${f.st}` };
     }
     const catalog = h.play && typeof h.play.costumeCatalogForPaint === 'function' ? h.play.costumeCatalogForPaint() : null;
     if (!catalog) {
       if (assetsHost.getCostumeCatalogFailed()) return { refusal: 'rop6-character-catalog-refused' };
-      c.rop6QueueHubScreen('character', 19, [attachCostumeCatalog()]);
+      c.rop6QueueHubScreen('character', 19, [attachCostumeCatalog()], opts);
       return { refusal: 'rop6-character-catalog-pending', pending: true };
     }
-    const store = rop6BuildCostumeStoreFromGs(boot.gameSwitch, deps.costume.charCount);
+    const gs = (typeof h.play?.gameSwitch === 'function' ? h.play.gameSwitch() : null) ?? boot.gameSwitch ?? null;
+    const store = rop6BuildCostumeStoreFromGs(gs, deps.costume.charCount);
+    const { charSwitch, profileSwitch } = rop6HubCharacterSwitches(gs);
     popupMountReady();
     hostState.hub.screen = {
       kind: 'character',
@@ -920,6 +949,9 @@ function installHubScreenOpeners(c) {
         catalog,
         tables: boot.tables,
         formBytes: f.bytes,
+        mode: opts?.mode ?? 1,
+        charSwitch,
+        profileSwitch,
         net: couponNetEnsure(),
         popupMount: hostState.overlays.popupMount,
         patchPolicy,
@@ -981,7 +1013,7 @@ function installHubScreens(c) {
     if (screen === 'options') return c.rop6HubOpenOptions(deps, opts);
     if (screen === 'summary') return c.rop6HubOpenSummary(deps);
     if (screen === 'collection') return c.rop6HubOpenCollection(deps);
-    if (screen === 'character') return c.rop6HubOpenCharacter(deps);
+    if (screen === 'character') return c.rop6HubOpenCharacter(deps, opts);
     if (screen === 'recommend') return c.rop6HubOpenRecommend();
     if (screen === 'event') return c.rop6HubOpenEvent();
     if (screen === 'shop' || screen === 'postbox' || screen === 'cashshop') return c.rop6CiEnsure(screen, opts);
@@ -1090,9 +1122,11 @@ function installHubOptionsTap(c) {
 
   c.rop6CollectionSound = (intent) => {
     if (!intent) return;
-    if (intent.kind === 'subtab') uiSound('collection_menu_tab_btn');
-    else if (intent.kind === 'mode') uiSound('collection_menu_mode_btn');
-    else if (intent.kind === 'cancel') uiSoundLinked(20, 'm_pnlTouch_CancelBtn');
+    if (intent.kind === 'subtab') {
+      if (intent.changed !== false) uiSound('collection_menu_tab_btn');
+    } else if (intent.kind === 'mode') {
+      if (intent.changed !== false) uiSound('collection_menu_mode_btn');
+    } else if (intent.kind === 'cancel') uiSoundLinked(20, 'm_pnlTouch_CancelBtn');
   };
 
   c.rop6PpSummaryTap = (dx, dy) => {
@@ -1666,6 +1700,11 @@ function installHubStepBack(c) {
     c.returnToTheaterOrBack(returnTo);
   };
   c.rop6StepBackSubscreen = () => {
+    // Device back sounds `backbtn_common` (PlayUISoundFx stop+play on FX
+    // slot 2) before the subscreen back leg; only when a back step exists.
+    if (h.mode === 'episode' || hostState.hub.screen) {
+      try { c.uiSound?.('backbtn_common'); } catch { /* expected: a refused back sound never blocks the step-back */ }
+    }
     if (h.mode === 'episode') {
       stepBackNonTheater();
       return;

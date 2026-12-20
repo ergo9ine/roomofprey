@@ -9,9 +9,10 @@
  * @module packs/rop6/render/play-overlay
  */
 import { paintRoP6FlashLight, paintRoP6CameraFocus } from './effects.js';
+import { withRoP6Clip } from './frame.js';
 import { roP6PortraitOrigin, roP6PortraitPlan, paintRoP6Portrait, paintRoP6CutOp } from './paint.js';
 import { roP6CostumeLayerSet } from './costume.js';
-import { roP6FontSlot } from './text.js';
+import { roP6FontSlot, roP6FontCss } from './text.js';
 import { getActiveRoP6PatchPolicy } from '../core/patches/policy.js';
 import { ROP6_OPT_TAB_OFFSETS, ROP6_OPT_TAB_SPRITES, ROP6_OPT_BOTTOM_BLOBS } from './options-paint.js';
 import { ROP6_SHOP_BANNER_CARD } from './shop-paint.js';
@@ -221,12 +222,164 @@ export function rop6CiTwinVisible(op, hsKind) {
   return op.edge !== '#7fb2d9';
 }
 
-/** `o.clip` (`{x,y,w,h}`) applying to sprite/banner/rect/twin draws, or null. */
+const CI_CLIP_OPS = new Set(['sprite', 'banner', 'rect', 'twin', 'imageNumber']);
+
+/** `o.clip` (`{x,y,w,h}`) applying to sprite/banner/rect/twin/imageNumber draws, or null. */
 function ciClipOf(o) {
-  if (o.op !== 'sprite' && o.op !== 'banner' && o.op !== 'rect' && o.op !== 'twin') return null;
+  if (!o || !CI_CLIP_OPS.has(o.op)) return null;
   const c = o.clip;
   if (!c || !Number.isFinite(c.x) || !Number.isFinite(c.y) || !Number.isFinite(c.w) || !Number.isFinite(c.h)) return null;
   return c.w > 0 && c.h > 0 ? c : null;
+}
+
+function ciImageNumberAlignBits(align, hasRect) {
+  if (align === 'right') return 0x04;
+  if (align === 'center') return 0x02;
+  if (align === 'left') return 0x00;
+  if (Number.isInteger(align)) return align & 0xff;
+  return hasRect ? 0x04 : 0x00;
+}
+
+function ciImageNumberCharImg(ch, baseImg, charMap) {
+  if (charMap && typeof charMap === 'object') {
+    const direct = charMap[ch];
+    if (Number.isInteger(direct)) return direct;
+    const byCode = charMap[ch.codePointAt(0)];
+    if (Number.isInteger(byCode)) return byCode;
+  }
+  const code = ch.charCodeAt(0);
+  if (code >= 48 && code <= 57) return baseImg + (code - 48);
+  return null;
+}
+
+function ciLookupImageGlyph(set, imgNo, resolver) {
+  if (resolver?.host && typeof resolver.host.ensureImage === 'function') {
+    const rec = resolver.host.ensureImage(set, imgNo);
+    if (!rec || rec.st !== 'ready' || !rec.im) return null;
+    return { mode: 'host', imgNo, w: rec.im.w ?? rec.im.width ?? 15, h: rec.im.h ?? rec.im.height ?? 24 };
+  }
+  const art = resolver?.art;
+  if (!art) return null;
+  const raw = typeof art.image === 'function' ? art.image(set, imgNo)
+    : (typeof art.get === 'function' ? art.get(set, imgNo) : null);
+  if (!raw) return null;
+  return { mode: 'drawable', imgNo, raw, w: raw.w ?? raw.width ?? 15, h: raw.h ?? raw.height ?? 24 };
+}
+
+function ciImageNumberOrigin(spec, totalW, maxH, alignBits) {
+  const box = spec.rect ?? {
+    x: Math.trunc(spec.x ?? 0),
+    y: Math.trunc(spec.y ?? 0),
+    w: Math.trunc(spec.w ?? 0),
+    h: Math.trunc(spec.h ?? 0),
+  };
+  const bx = Math.trunc(box.x);
+  const by = Math.trunc(box.y);
+  const bw = Math.trunc(box.w);
+  const bh = Math.trunc(box.h);
+  let x = bx;
+  if ((alignBits & 0x04) !== 0) x = bx + bw - totalW;
+  else if ((alignBits & 0x02) !== 0) x = bx + Math.trunc((bw - totalW) / 2);
+  let y = by;
+  if ((alignBits & 0x20) !== 0) y = by + bh - maxH;
+  else if ((alignBits & 0x10) !== 0) y = by + Math.trunc((bh - maxH) / 2);
+  return { x, y };
+}
+
+function ciInvokeImageNumberCallback(ctx2d, spec, cb) {
+  const alphaFrac = Number.isFinite(spec.alpha) ? Math.max(0, Math.min(1, spec.alpha / 100)) : 1;
+  const wrapAlpha = ctx2d && alphaFrac < 1 && typeof ctx2d.save === 'function' && typeof ctx2d.restore === 'function';
+  if (wrapAlpha) {
+    ctx2d.save();
+    ctx2d.globalAlpha = (Number.isFinite(ctx2d.globalAlpha) ? ctx2d.globalAlpha : 1) * alphaFrac;
+  }
+  try {
+    const res = cb(spec);
+    return res > 0 || res === true ? 1 : 0;
+  } finally {
+    if (wrapAlpha) ctx2d.restore();
+  }
+}
+
+function paintSingleImageGlyph(ctx2d, resolver, set, g, place) {
+  if (g.mode === 'host') {
+    rop6BlitImage(resolver.host, set, g.imgNo, { x: place.x, y: place.y, alpha: place.alphaFrac });
+    return;
+  }
+  if (!ctx2d || typeof ctx2d.drawImage !== 'function') return;
+  const drawable = g.raw.pixels ?? g.raw.image ?? g.raw;
+  const canSave = place.alphaFrac < 1 && typeof ctx2d.save === 'function' && typeof ctx2d.restore === 'function';
+  if (canSave) {
+    ctx2d.save();
+    ctx2d.globalAlpha = (Number.isFinite(ctx2d.globalAlpha) ? ctx2d.globalAlpha : 1) * place.alphaFrac;
+  }
+  try {
+    ctx2d.drawImage(drawable, place.x, place.y, g.w, g.h);
+  } finally {
+    if (canSave) ctx2d.restore();
+  }
+}
+
+function paintImageNumberGlyphs(ctx2d, spec, resolver, set, glyphs) {
+  const gap = Number.isFinite(spec.digitGap) ? Math.trunc(spec.digitGap)
+    : (Number.isFinite(spec.tracking) ? Math.trunc(spec.tracking) : 0);
+  let totalW = 0;
+  let maxH = 0;
+  for (const g of glyphs) {
+    totalW += g.w;
+    if (g.h > maxH) maxH = g.h;
+  }
+  if (glyphs.length > 1) totalW += gap * (glyphs.length - 1);
+  const alignBits = ciImageNumberAlignBits(spec.align, Boolean(spec.rect));
+  const origin = ciImageNumberOrigin(spec, totalW, maxH, alignBits);
+  const alphaFrac = Number.isFinite(spec.alpha) ? Math.max(0, Math.min(1, spec.alpha / 100)) : 1;
+  let x = origin.x;
+  for (const g of glyphs) {
+    paintSingleImageGlyph(ctx2d, resolver, set, g, { x, y: origin.y, alphaFrac });
+    x += g.w + gap;
+  }
+  return glyphs.length;
+}
+
+function paintImageNumberUnclipped(ctx2d, spec, resolver) {
+  const cb = typeof resolver?.drawImageNumber === 'function' ? resolver.drawImageNumber
+    : (typeof resolver?.art?.drawImageNumber === 'function' ? resolver.art.drawImageNumber : null);
+  if (cb) return ciInvokeImageNumberCallback(ctx2d, spec, cb);
+  const rawVal = spec.value ?? spec.str ?? spec.text;
+  const str = String(rawVal === null || rawVal === undefined ? '' : rawVal);
+  if (!str) return 0;
+  const set = Number.isInteger(spec.set) ? spec.set : 112;
+  const baseImg = Number.isInteger(spec.baseImg) ? spec.baseImg : 2;
+  const charMap = spec.charMap ?? spec.match ?? null;
+  const glyphs = [];
+  let allReady = true;
+  for (const ch of str) {
+    const imgNo = ciImageNumberCharImg(ch, baseImg, charMap);
+    if (imgNo === null) continue;
+    const g = ciLookupImageGlyph(set, imgNo, resolver);
+    if (!g) allReady = false;
+    else glyphs.push(g);
+  }
+  if (!allReady || glyphs.length === 0) return 0;
+  return paintImageNumberGlyphs(ctx2d, spec, resolver, set, glyphs);
+}
+
+/** Paint a native Pack-6 ImageFont number op (`{ set, baseImg, value/str, rect, x, y, align, alpha, digitGap, clip, charMap }`). */
+export function rop6PaintImageNumber(ctx2d, spec, resolver = {}) {
+  if (!spec) return 0;
+  const clip = ciClipOf({ op: 'imageNumber', clip: spec.clip });
+  const canClip = clip && ctx2d && typeof ctx2d.save === 'function' && typeof ctx2d.beginPath === 'function'
+    && typeof ctx2d.rect === 'function' && typeof ctx2d.clip === 'function' && typeof ctx2d.restore === 'function';
+  if (!canClip) return paintImageNumberUnclipped(ctx2d, spec, resolver);
+  ctx2d.save();
+  try {
+    ctx2d.beginPath();
+    ctx2d.rect(clip.x, clip.y, clip.w, clip.h);
+    ctx2d.clip();
+    return paintImageNumberUnclipped(ctx2d, spec, resolver);
+  } finally {
+    ctx2d.restore();
+  }
 }
 
 function paintShopBannerCard(ctx2d, o) {
@@ -306,9 +459,32 @@ function paintShopBannerCard(ctx2d, o) {
 }
 
 /** [P6-G27] Shop banner: blit the staged sprite/pixels when the host
- *  resolved them, otherwise paint the clean styled promo card (never a
- *  flat void). `paintVpfOp` is the host's staged-shop-art lane. */
-function paintCiBannerOp(ctx2d, o, hsKind, paintVpfOp) {
+ *  resolved them, else blit the native `defaultImage` (`set 402, img 0`)
+ *  when the host supplies it (matching `UIHelper_ImageBanner::Init`), else
+ *  paint the clean styled promo card (never a flat void). */
+function paintCiBannerDefaultImage(ctx2d, o, host) {
+  const def = o.defaultImage;
+  if (!def || !Number.isInteger(def.set) || !Number.isInteger(def.img)) return null;
+  if (!host || typeof host.ensureImage !== 'function') return null;
+  const r = o.authoredRect ?? o.rect;
+  if (!r) return null;
+  const canClip = typeof ctx2d.save === 'function' && typeof ctx2d.beginPath === 'function'
+    && typeof ctx2d.rect === 'function' && typeof ctx2d.clip === 'function' && typeof ctx2d.restore === 'function';
+  if (canClip) {
+    ctx2d.save();
+    ctx2d.beginPath();
+    ctx2d.rect(r.x, r.y, r.w, r.h);
+    ctx2d.clip();
+  }
+  try {
+    const px = rop6BlitImage(host, def.set, def.img, { x: r.x, y: r.y });
+    return px > 0 ? { ink: 1, vpf2n: 1 } : null;
+  } finally {
+    if (canClip) ctx2d.restore();
+  }
+}
+
+function paintCiBannerOp(ctx2d, o, hsKind, paintVpfOp, host = null) {
   if (Number.isInteger(o.set) && Number.isInteger(o.frame) && typeof paintVpfOp === 'function' && paintVpfOp(hsKind, o)) {
     return { ink: 1, vpf2n: 1 };
   }
@@ -319,11 +495,13 @@ function paintCiBannerOp(ctx2d, o, hsKind, paintVpfOp) {
       return { ink: 1, vpf2n: 0 };
     } catch { /* expected: unresolved pixels fall back to the styled card */ }
   }
+  const nativeDefault = paintCiBannerDefaultImage(ctx2d, o, host);
+  if (nativeDefault) return nativeDefault;
   return { ink: paintShopBannerCard(ctx2d, o), vpf2n: 0 };
 }
 
-function paintCiDrawOp(ctx2d, o, hsKind, paintVpfOp) {
-  if (o.op === 'banner') return paintCiBannerOp(ctx2d, o, hsKind, paintVpfOp);
+function paintCiDrawOp(ctx2d, o, hsKind, paintVpfOp, host = null) {
+  if (o.op === 'banner') return paintCiBannerOp(ctx2d, o, hsKind, paintVpfOp, host);
   if (o.op === 'sprite' || o.op === 'banner') {
     const vpf2drew = o.op === 'sprite' && typeof paintVpfOp === 'function' ? paintVpfOp(hsKind, o) : false;
     if (vpf2drew) return { ink: 1, vpf2n: 1 };
@@ -345,25 +523,41 @@ function paintCiDrawOp(ctx2d, o, hsKind, paintVpfOp) {
   return { ink: 0, vpf2n: 0 };
 }
 
-function paintCiBaseOp(ctx2d, o, hsKind, paintVpfOp, queuedTexts) {
+function paintCiBaseOp(ctx2d, o, hsKind, paintVpfOp, host = null) {
   if (!o) return { ink: 0, vpf2n: 0 };
   if (o.op === 'bg') {
-    ctx2d.fillStyle = o.fill;
-    ctx2d.fillRect(0, 0, DESIGN_W, DESIGN_H);
+    // Genuine veil: colour + fade percent ride the op (`FillAlphaRect`);
+    // the fill rides the viewport clip.
+    const frac = Number.isFinite(o.alpha) ? Math.max(0, Math.min(1, o.alpha / 100)) : 1;
+    const canClip = typeof ctx2d.save === 'function' && typeof ctx2d.beginPath === 'function'
+      && typeof ctx2d.rect === 'function' && typeof ctx2d.clip === 'function' && typeof ctx2d.restore === 'function';
+    if (canClip) ctx2d.save();
+    try {
+      if (canClip) {
+        ctx2d.beginPath();
+        ctx2d.rect(0, 0, DESIGN_W, DESIGN_H);
+        ctx2d.clip();
+      }
+      ctx2d.globalAlpha = frac;
+      ctx2d.fillStyle = o.fill;
+      ctx2d.fillRect(0, 0, DESIGN_W, DESIGN_H);
+    } finally {
+      if (canClip) ctx2d.restore();
+    }
     return { ink: 1, vpf2n: 0 };
   }
-  if (o.op === 'text' && o.text) {
-    queuedTexts.push(o);
-    return { ink: 0, vpf2n: 0 };
+  if (o.op === 'banner' && !o.pixels && !o.image && !o.img && !Number.isInteger(o.set)) {
+    const nativeDefault = paintCiBannerDefaultImage(ctx2d, o, host);
+    if (nativeDefault) return nativeDefault;
   }
   const clip = ciClipOf(o);
-  if (!clip) return paintCiDrawOp(ctx2d, o, hsKind, paintVpfOp);
+  if (!clip) return paintCiDrawOp(ctx2d, o, hsKind, paintVpfOp, host);
   ctx2d.save();
   try {
     ctx2d.beginPath();
     ctx2d.rect(clip.x, clip.y, clip.w, clip.h);
     ctx2d.clip();
-    return paintCiDrawOp(ctx2d, o, hsKind, paintVpfOp);
+    return paintCiDrawOp(ctx2d, o, hsKind, paintVpfOp, host);
   } finally {
     ctx2d.restore();
   }
@@ -389,6 +583,36 @@ function rop6CiTextIsSingleLine(op, text) {
   return (op.rect?.w ?? DESIGN_W) < 130 && !/\s/.test(text);
 }
 
+/** Explicit device-text run for painter ops that carry `fontSlot` /
+ *  `alignMode` (the EFont DrawString anchor byte) / `shadow` (the
+ *  SetNOLFontColor outline ink): slot, horizontal anchor (left edge /
+ *  centre / right edge of the panel rect) and vertical-centre anchor
+ *  follow the device panel geometry exactly, with no legacy +6 pad. */
+function rop6CiExplicitTextRun(op, rect, text, fill) {
+  const mode = Number.isInteger(op?.alignMode) ? (op.alignMode & 0xff) : null;
+  if (mode === null && !Number.isInteger(op?.fontSlot)) return null;
+  const align = mode ?? 0x11;
+  const x = (align & 0x04) !== 0 ? rect.x + rect.w
+    : (align & 0x02) !== 0 ? rect.x + (rect.w >> 1)
+      : rect.x;
+  const shadow = op?.outline ?? op?.shadow;
+  const clip = ciClipOf({ op: 'rect', clip: op?.clip });
+  return {
+    text,
+    slot: Number.isInteger(op?.fontSlot) ? op.fontSlot : 1,
+    x,
+    y: rect.y + (rect.h >> 1),
+    w: Math.max(1, rect.w),
+    align,
+    maxLines: op?.singleLine === true || op?.nowrap === true ? 1 : undefined,
+    singleLine: op?.singleLine === true || op?.nowrap === true,
+    fill,
+    shadow,
+    ...(Number.isFinite(op?.alpha) ? { alpha: op.alpha } : {}),
+    ...(clip ? { clip } : {}),
+  };
+}
+
 /** Plan one CashShop/Shop text op: currency/badges stay on one centered line, labels use the left lane. */
 export function rop6PlanCiTextRun(op) {
   // [P6-UI-19 wave-4b] A baked-caption replacement may anchor its visible run
@@ -396,6 +620,10 @@ export function rop6PlanCiTextRun(op) {
   const rect = op?.labelRect || op?.rect || { x: 0, y: 0, w: 0, h: 0 };
   const text = String(op?.text ?? '');
   const fill = rop6CiTextInk(op?.fill, text);
+  const explicit = rop6CiExplicitTextRun(op || {}, rect, text, fill);
+  if (explicit) return explicit;
+  const shadow = op?.outline ?? op?.shadow;
+  const alphaOpt = Number.isFinite(op?.alpha) ? { alpha: op.alpha } : {};
   const singleLine = rop6CiTextIsSingleLine(op || {}, text);
   if (singleLine) {
     return {
@@ -408,6 +636,8 @@ export function rop6PlanCiTextRun(op) {
       maxLines: 1,
       singleLine: true,
       fill,
+      shadow,
+      ...alphaOpt,
     };
   }
   return {
@@ -420,26 +650,74 @@ export function rop6PlanCiTextRun(op) {
     maxLines: undefined,
     singleLine: false,
     fill,
+    shadow,
+    ...alphaOpt,
   };
 }
 
-function paintCiTextRun(run, drawText, fallbackText) {
-  const rr = typeof drawText === 'function'
-    ? drawText({
-      text: run.text, slot: run.slot, x: run.x, y: run.y, w: run.w,
-      align: run.align, maxLines: run.maxLines, fill: run.fill,
-    })
-    : null;
-  if (!rr && typeof fallbackText === 'function') {
-    fallbackText(run.text, run.x, run.y, run.singleLine ? 20 : 22, run.fill, run.align === 0x12 ? 'center' : 'left');
-  }
-  return 1;
+function ciFallbackAlignOf(alignBits) {
+  if ((alignBits & 0x04) !== 0) return 'right';
+  if ((alignBits & 0x02) !== 0) return 'center';
+  return 'left';
 }
 
-function flushCiTextOps(queuedTexts, drawText, fallbackText) {
-  let ink = 0;
-  for (const o of queuedTexts) ink += paintCiTextRun(rop6PlanCiTextRun(o), drawText, fallbackText);
-  return ink;
+function paintCiFallbackOutline(ctx2d, canvas, run, fbAlign) {
+  if (run.shadow === undefined || run.shadow === null || run.shadow === 0) return;
+  if (!ctx2d || !canvas || typeof ctx2d.strokeText !== 'function' || typeof ctx2d.save !== 'function') return;
+  const sx = canvas.width / DESIGN_W;
+  const sy = canvas.height / DESIGN_H;
+  const size = run.singleLine ? 20 : 22;
+  ctx2d.save();
+  try {
+    ctx2d.strokeStyle = ciFillStyleOf(run.shadow);
+    ctx2d.lineWidth = Math.max(2, Math.round(2 * Math.min(sx, sy)));
+    ctx2d.lineJoin = 'round';
+    ctx2d.font = `${Math.max(6, Math.round(size * sy))}px sans-serif`;
+    ctx2d.textAlign = fbAlign;
+    ctx2d.textBaseline = 'middle';
+    if (Number.isFinite(run.alpha)) ctx2d.globalAlpha = Math.max(0, Math.min(1, run.alpha / 100));
+    ctx2d.strokeText(String(run.text).slice(0, 80), run.x * sx, run.y * sy);
+  } finally {
+    if (typeof ctx2d.restore === 'function') ctx2d.restore();
+  }
+}
+
+function withCiTextClip(ctx2d, canvas, clip, fn) {
+  if (!clip || !ctx2d || !canvas || typeof ctx2d.save !== 'function' || typeof ctx2d.beginPath !== 'function'
+    || typeof ctx2d.rect !== 'function' || typeof ctx2d.clip !== 'function' || typeof ctx2d.restore !== 'function') {
+    return fn();
+  }
+  const sx = canvas.width / DESIGN_W;
+  const sy = canvas.height / DESIGN_H;
+  ctx2d.save();
+  try {
+    ctx2d.beginPath();
+    ctx2d.rect(clip.x * sx, clip.y * sy, clip.w * sx, clip.h * sy);
+    ctx2d.clip();
+    return fn();
+  } finally {
+    ctx2d.restore();
+  }
+}
+
+function paintCiTextRun(run, drawText, fallbackText, ctx2d = null, canvas = null) {
+  const payload = {
+    text: run.text, slot: run.slot, x: run.x, y: run.y, w: run.w,
+    align: run.align, maxLines: run.maxLines, fill: run.fill, shadow: run.shadow,
+    ...(Number.isFinite(run.alpha) ? { alpha: run.alpha } : {}),
+  };
+  return withCiTextClip(ctx2d, canvas, run.clip, () => {
+    const rr = typeof drawText === 'function' ? drawText(payload) : null;
+    if (!rr) {
+      if (Number.isFinite(run.alpha) && run.alpha <= 0) return 0;
+      if (typeof fallbackText === 'function') {
+        const fbAlign = ciFallbackAlignOf(run.align | 0);
+        paintCiFallbackOutline(ctx2d, canvas, run, fbAlign);
+        fallbackText(run.text, run.x, run.y, run.singleLine ? 20 : 22, run.fill, fbAlign);
+      }
+    }
+    return 1;
+  });
 }
 
 /** Modal button plan for the post-text popup layer (Shop buy confirm): confirm left, cancel right. */
@@ -566,19 +844,103 @@ function paintCiNotice(ctx2d, canvas, o, drawText, fallbackText) {
     align: o.align ?? 0x12,
     fill: o.fill ?? 0xfffff2c8,
     alpha: 100,
+    ...(o.outline !== undefined || o.shadow !== undefined ? { shadow: o.outline ?? o.shadow } : {}),
   };
   const rr = typeof drawText === 'function' ? drawText(run) : null;
   if (!rr && typeof fallbackText === 'function') {
-    fallbackText(run.text, run.x, run.y, 22, run.fill, run.align === 0x12 ? 'center' : 'left');
+    fallbackText(run.text, run.x, run.y, 22, run.fill, ciFallbackAlignOf(run.align | 0));
   }
   return 2;
 }
 
-/** Paint CI subscreen (`shop`/`cashshop`/`postbox`) ops in strict layers: base art + base texts, notices, then modal (P6-UI-31).
+function paintCiBaseOps({ ctx2d, canvas, baseOps, hsKind, paintVpfOp, drawText, fallbackText, resolver }) {
+  const sx = canvas.width / DESIGN_W;
+  const sy = canvas.height / DESIGN_H;
+  let ink = 0;
+  let vpf2n = 0;
+  let inDesign = false;
+  const enterDesign = () => {
+    if (inDesign) return;
+    ctx2d.save();
+    ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
+    inDesign = true;
+  };
+  const leaveDesign = () => {
+    if (!inDesign) return;
+    ctx2d.restore();
+    inDesign = false;
+  };
+  try {
+    for (const o of baseOps) {
+      if (o.op === 'text' && o.text) {
+        leaveDesign();
+        ink += paintCiTextRun(rop6PlanCiTextRun(o), drawText, fallbackText, ctx2d, canvas);
+        continue;
+      }
+      if (o.op === 'imageNumber') {
+        enterDesign();
+        const drawn = rop6PaintImageNumber(ctx2d, o, resolver);
+        if (drawn > 0) {
+          ink += drawn;
+          vpf2n += 1;
+          continue;
+        }
+        if (Number.isFinite(o.alpha) && o.alpha <= 0) continue;
+        leaveDesign();
+        const fallbackOp = {
+          op: 'text', screen: o.screen, name: o.name, rect: o.rect,
+          text: String(o.value ?? o.str ?? '0'), fill: o.fill ?? '#ffffff',
+          fontSlot: 1, alignMode: ciImageNumberAlignBits(o.align, true) | 0x10,
+          singleLine: true, nowrap: true, ...(Number.isFinite(o.alpha) ? { alpha: o.alpha } : {}),
+        };
+        ink += paintCiTextRun(rop6PlanCiTextRun(fallbackOp), drawText, fallbackText, ctx2d, canvas);
+        continue;
+      }
+      enterDesign();
+      const step = paintCiBaseOp(ctx2d, o, hsKind, paintVpfOp, resolver?.host ?? null);
+      ink += step.ink;
+      vpf2n += step.vpf2n;
+    }
+  } finally {
+    leaveDesign();
+  }
+  return { ink, vpf2n };
+}
+
+function paintCiModalOp({ ctx2d, canvas, op, paintCommonPopFrame, drawText, fallbackText }) {
+  let ink = 0;
+  let painted = new Set();
+  ctx2d.save();
+  try {
+    ctx2d.setTransform(canvas.width / DESIGN_W, 0, 0, canvas.height / DESIGN_H, 0, 0);
+    const panel = paintCiModalPanel(ctx2d, op, paintCommonPopFrame);
+    ink += typeof panel === 'number' ? panel : panel.ink;
+    painted = (panel && panel.painted) || new Set();
+  } finally {
+    ctx2d.restore();
+  }
+  const buttons = rop6PlanCiPopupButtons(op);
+  let buttonIndex = 0;
+  for (const run of rop6PlanCiModalRuns(op)) {
+    if (run.role === 'button') {
+      const role = buttons[buttonIndex]?.confirm ? 'confirm' : 'cancel';
+      buttonIndex += 1;
+      if (painted.has(role)) continue;
+    }
+    ink += paintCiTextRun(run, drawText, fallbackText, ctx2d, canvas);
+  }
+  return ink;
+}
+
+/** Paint CI subscreen (`shop`/`cashshop`/`postbox`) ops in strict layers: base art + base texts in exact plan Z-order, notices, then modal (P6-UI-31).
  *  `paintCommonPopFrame(piece)` (optional) composites staged Form-3 CommonPop
  *  sprites for the buy-confirm modal [P6-G07]; absent/refused art keeps the
- *  styled canvas modal. */
-export function paintRop6CiOps({ ctx2d, canvas, ops, hsKind, paintVpfOp, drawText, fallbackText, paintCommonPopFrame = null }) {
+ *  styled canvas modal. `drawImageNumber` / `art` / `host` render native
+ *  ImageFont digits for `imageNumber` ops cleanly. */
+export function paintRop6CiOps({
+  ctx2d, canvas, ops, hsKind, paintVpfOp, drawText, fallbackText,
+  paintCommonPopFrame = null, drawImageNumber = null, art = null, host = null,
+}) {
   if (!ctx2d || !canvas || !Array.isArray(ops)) return { ink: 0, vpf2n: 0 };
   const baseOps = [];
   const modalOps = [];
@@ -589,43 +951,15 @@ export function paintRop6CiOps({ ctx2d, canvas, ops, hsKind, paintVpfOp, drawTex
     else if (o.op === 'notice') noticeOps.push(o);
     else baseOps.push(o);
   }
-  const queuedTexts = [];
-  let ink = 0;
-  let vpf2n = 0;
-  ctx2d.save();
-  try {
-    ctx2d.setTransform(canvas.width / DESIGN_W, 0, 0, canvas.height / DESIGN_H, 0, 0);
-    for (const o of baseOps) {
-      const step = paintCiBaseOp(ctx2d, o, hsKind, paintVpfOp, queuedTexts);
-      ink += step.ink;
-      vpf2n += step.vpf2n;
-    }
-  } finally {
-    ctx2d.restore();
-  }
-  ink += flushCiTextOps(queuedTexts, drawText, fallbackText);
+  const baseRes = paintCiBaseOps({
+    ctx2d, canvas, baseOps, hsKind, paintVpfOp, drawText, fallbackText,
+    resolver: { drawImageNumber, art, host },
+  });
+  let ink = baseRes.ink;
+  const vpf2n = baseRes.vpf2n;
   for (const o of noticeOps) ink += paintCiNotice(ctx2d, canvas, o, drawText, fallbackText);
-  for (const o of modalOps) {
-    let painted = new Set();
-    ctx2d.save();
-    try {
-      ctx2d.setTransform(canvas.width / DESIGN_W, 0, 0, canvas.height / DESIGN_H, 0, 0);
-      const panel = paintCiModalPanel(ctx2d, o, paintCommonPopFrame);
-      ink += typeof panel === 'number' ? panel : panel.ink;
-      painted = (panel && panel.painted) || new Set();
-    } finally {
-      ctx2d.restore();
-    }
-    const buttons = rop6PlanCiPopupButtons(o);
-    let buttonIndex = 0;
-    for (const run of rop6PlanCiModalRuns(o)) {
-      if (run.role === 'button') {
-        const role = buttons[buttonIndex]?.confirm ? 'confirm' : 'cancel';
-        buttonIndex += 1;
-        if (painted.has(role)) continue;
-      }
-      ink += paintCiTextRun(run, drawText, fallbackText);
-    }
+  for (const op of modalOps) {
+    ink += paintCiModalOp({ ctx2d, canvas, op, paintCommonPopFrame, drawText, fallbackText });
   }
   return { ink, vpf2n };
 }
@@ -683,9 +1017,12 @@ function createPlanPaintContext(host, formIdx, tick) {
   const target = {
     blitBlob: (off, x, y, opts) => {
       const slots = fArt?.slotsByOff.get(off);
+      if (!slots) return;
       // Kind-3 slots arrays have length 1: state 0 (single sprite at index 0).
       const state = Array.isArray(slots) && slots.length === 1 ? 0 : (opts?.state ?? 1);
-      if (slots) host.blitSteady(slots, state, { x, y }, tick);
+      const useTick = Number.isInteger(opts?.tick) ? opts.tick : tick;
+      const blit = opts?.settle === true && typeof host.blitSettled === 'function' ? host.blitSettled : host.blitSteady;
+      withRoP6Clip(ctx2d, opts?.clip ?? null, () => blit(slots, state, { x, y }, useTick));
     },
     still: (set, x, y, w, h) => {
       const rec = host.ensureImage(set, 0);
@@ -695,17 +1032,26 @@ function createPlanPaintContext(host, formIdx, tick) {
     artwork: (set, cut) => {
       rop6BlitImage(host, set, cut | 0, { x: 0, y: 0 });
     },
-    strip: (set, cut, x, y, w, h) => {
+    strip: (...args) => {
+      const [set, cut, x, y, w, h, opts] = args;
       if (!Number.isInteger(set) || set < 0) return;
       const rec = host.ensureImage(set, cut | 0);
       if (!rec || rec.st !== 'ready' || !rec.im) return;
-      host.paintCtx().drawImage({ width: rec.im.w, height: rec.im.h, rgba: rec.im.rgba }, x, y, w, h);
+      withRoP6Clip(ctx2d, opts?.clip ?? null, () => {
+        const img = { width: rec.im.w, height: rec.im.h, rgba: rec.im.rgba };
+        const sr = Array.isArray(opts?.srcRect) && opts.srcRect.length >= 4 ? opts.srcRect : null;
+        if (sr) host.paintCtx().drawImage(img, sr[0], sr[1], sr[2], sr[3], x, y, w, h);
+        else host.paintCtx().drawImage(img, x, y, w, h);
+      });
     },
     // [P6-UI-18] summary `{ t: 'backing' }` ops: packed ARGB or a CSS string.
-    fillRect: (x, y, w, h, argb) => {
-      ctx2d.fillStyle = ciFillStyleOf(argb);
-      ctx2d.fillRect(x, y, w, h);
+    fillRect: (x, y, w, h, argb, opts) => {
+      withRoP6Clip(ctx2d, opts?.clip ?? null, () => {
+        ctx2d.fillStyle = ciFillStyleOf(argb);
+        ctx2d.fillRect(x, y, w, h);
+      });
     },
+    imageNumber: (spec) => rop6PaintImageNumber(ctx2d, spec, { host }),
     text: (str, x, y, opts) => queuedTexts.push({ str, x, y, ...opts }),
   };
   const paintQueuedBox = (o) => {
@@ -738,21 +1084,30 @@ function createPlanPaintContext(host, formIdx, tick) {
       }
       const align = o.mode ?? (o.align === 'right' ? 0x14 : o.align === 'left' ? 0x11 : 0x12);
       const fill = o.boxStyle === 'claim-slate' ? 0xfff4fbff : (o.color ?? 0xffffffff);
-      if (host.fontReady()) {
-        host.drawText({ text: o.str, slot: o.slot ?? 1, x: o.x, y: o.y, w: o.w ?? 0, align, fill, alpha: o.alpha ?? 100, shadow: o.shadow });
-      } else {
-        host.fallbackText(o.str, o.x, o.y, o.slot === 0 ? 34 : 24, fill, o.align || 'center');
-      }
+      withCiTextClip(ctx2d, canvas, o.clip, () => {
+        if (host.fontReady()) {
+          host.drawText({ text: o.str, slot: o.slot ?? 1, x: o.x, y: o.y, w: o.w ?? 0, align, fill, alpha: o.alpha ?? 100, shadow: o.shadow });
+        } else {
+          host.fallbackText(o.str, o.x, o.y, o.slot === 0 ? 34 : 24, fill, o.align || 'center');
+        }
+      });
     }
   };
   const paintBackdrop = () => {
     ctx2d.save();
     ctx2d.setTransform(1, 0, 0, 1, 0, 0);
-    ctx2d.fillStyle = 'rgba(12,14,20,0.92)';
+    ctx2d.globalAlpha = 1;
+    ctx2d.fillStyle = '#000000';
     ctx2d.fillRect(0, 0, canvas.width, canvas.height);
     ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
   };
   return { art, target, flushTexts, paintBackdrop, ctx2d };
+}
+
+function sumPlanPainted(painted) {
+  if (!painted) return 0;
+  return (painted.blob || 0) + (painted.text || 0) + (painted.strip || 0)
+    + (painted.still || 0) + (painted.artwork || 0) + (painted.imageNumber || 0);
 }
 
 function paintFormSubscreen(host, formIdx, tick, buildPlan, execPlan, opts = {}) {
@@ -773,7 +1128,7 @@ function paintFormSubscreen(host, formIdx, tick, buildPlan, execPlan, opts = {})
     ctx.ctx2d.restore();
   }
   ctx.flushTexts();
-  return (result?.painted?.blob ?? 0) + (result?.painted?.text ?? 0) + (result?.painted?.strip ?? 0) + (result?.painted?.still ?? 0) + (result?.painted?.artwork ?? 0);
+  return sumPlanPainted(result?.painted);
 }
 
 function paintEventSubscreen(host, hs, deps) {
@@ -821,6 +1176,35 @@ export function rop6PaintEventSubscreen(host, hs, deps) {
   return paintEventSubscreen(host, hs, deps);
 }
 
+function paintFullScreenHubForm(host, hs, deps) {
+  if (!hs.screen) {
+    const { ctx2d, canvas } = host;
+    ctx2d.save();
+    ctx2d.setTransform(1, 0, 0, 1, 0, 0);
+    ctx2d.globalAlpha = 1;
+    ctx2d.fillStyle = '#000000';
+    ctx2d.fillRect(0, 0, canvas.width, canvas.height);
+    ctx2d.restore();
+    return 0;
+  }
+  const afterExec = typeof deps.afterExec === 'function' ? (ctx) => deps.afterExec(ctx, hs.screen) : undefined;
+  if (hs.kind === 'summary') {
+    return paintFormSubscreen(host, 18, deps.tick, () => planRoP6SummaryPaint(hs.screen), paintRoP6SummaryPlan, { afterExec });
+  }
+  if (hs.kind === 'collection') {
+    // [P0-06] The collection plan's scrollbar-thumb `rect` ops and count
+    // texts execute through this same target (`fillRect` + queued texts),
+    // so the hub lane keeps them instead of dropping them.
+    return paintFormSubscreen(host, 20, deps.tick, () => planRoP6CollectionPaint(hs.screen), paintRoP6CollectionPlan, { afterExec });
+  }
+  return paintFormSubscreen(host, 19, deps.tick, () => planRoP6CostumePaint(hs.screen), paintRoP6CostumePlan, {
+    afterExec: (ctx) => {
+      if (typeof deps.paintCharacterPortrait === 'function') deps.paintCharacterPortrait(hs.screen);
+      if (afterExec) afterExec(ctx);
+    },
+  });
+}
+
 /** Paint every open `rop6HubScreen.kind` variant over the hub (`PG6-15`, `PG6-09`). */
 export function paintRop6HubSubscreen(hs, deps) {
   if (!hs) return 0;
@@ -829,35 +1213,20 @@ export function paintRop6HubSubscreen(hs, deps) {
     return deps.paintCi();
   }
   if (hs.kind === 'theater') return deps.paintTheater();
-  deps.drawHubBackdrop();
   const host = deps.artHost();
+  // Native full-screen forms (Summary 19 / Collection 21 / Character 20)
+  // paint over solid #000000 rather than the MainMenu photo so translucent
+  // set 79 never bleeds the hub backdrop.
+  if (hs.kind === 'summary' || hs.kind === 'collection' || hs.kind === 'character') {
+    return paintFullScreenHubForm(host, hs, deps);
+  }
+  deps.drawHubBackdrop();
   if (hs.kind === 'recommend') {
     rop6PaintCouponArt(host, { screen: deps.couponScreen, tick: deps.tick });
     return 1;
   }
   if (hs.kind === 'options' && hs.screen) {
     return typeof deps.paintOptions === 'function' ? deps.paintOptions() : 0;
-  }
-  if (hs.kind === 'summary' && hs.screen) {
-    return paintFormSubscreen(host, 18, deps.tick, () => planRoP6SummaryPaint(hs.screen), paintRoP6SummaryPlan, {
-      afterExec: typeof deps.afterExec === 'function' ? (ctx) => deps.afterExec(ctx, hs.screen) : undefined,
-    });
-  }
-  if (hs.kind === 'collection' && hs.screen) {
-    // [P0-06] The collection plan's scrollbar-thumb `rect` ops and count
-    // texts execute through this same target (`fillRect` + queued texts),
-    // so the hub lane keeps them instead of dropping them.
-    return paintFormSubscreen(host, 20, deps.tick, () => planRoP6CollectionPaint(hs.screen), paintRoP6CollectionPlan, {
-      afterExec: typeof deps.afterExec === 'function' ? (ctx) => deps.afterExec(ctx, hs.screen) : undefined,
-    });
-  }
-  if (hs.kind === 'character' && hs.screen) {
-    return paintFormSubscreen(host, 19, deps.tick, () => planRoP6CostumePaint(hs.screen), paintRoP6CostumePlan, {
-      afterExec: (ctx) => {
-        if (typeof deps.paintCharacterPortrait === 'function') deps.paintCharacterPortrait(hs.screen);
-        if (typeof deps.afterExec === 'function') deps.afterExec(ctx, hs.screen);
-      },
-    });
   }
   if (hs.kind === 'event') return paintEventSubscreen(host, hs, deps);
   return 0;
@@ -1249,7 +1618,7 @@ function paintStaffrollOverlay(staffroll, ctx2d) {
   ctx2d.fillStyle = '#000000';
   ctx2d.fillRect(0, 0, DESIGN_W, DESIGN_H);
   ctx2d.fillStyle = '#989898';
-  ctx2d.font = '26px sans-serif';
+  ctx2d.font = roP6FontCss(1);
   ctx2d.textAlign = 'center';
   ctx2d.textBaseline = 'middle';
   for (let i = 0; i < staffroll.lines.length; i += 1) {

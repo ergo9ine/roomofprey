@@ -216,6 +216,27 @@ function createBridge(overrides = {}) {
   return { host, events };
 }
 
+test('walk cursor restarts the frame loop on both touch release and keyboard confirm', async () => {
+  let starts = 0;
+  const pending = () => ({ kind: 'pending', repeat: false, tap: null, resolution: null });
+  const { host } = createBridge({
+    rop4QuickSave: null,
+    rop4Cursor: { world: {}, cursor: { x: 80, y: 136 } },
+    rop4Boot: { session: { wait: null }, cursorTapAt: pending, cursorConfirm: pending },
+    pumpEnsure() { starts += 1; },
+  });
+  host.worldGesture = true;
+  await host.canvasRelease(pointerEvent(7, 98, 136), { x: 98, y: 136 });
+  assert.equal(host.canvas.dataset.rop4TapError, undefined);
+  assert.equal(starts, 1);
+  await host.keyOkWorld();
+  assert.equal(starts, 2);
+  assert.equal(host.canvas.dataset.rop4TapDispatch, undefined, 'the animation must finish before dispatch');
+  host.rop4Boot.cursorConfirm = () => ({ kind: 'confirm', repeat: true, tap: null });
+  await host.keyOkWorld();
+  assert.equal(starts, 2, 'repeat does not arm a second press');
+});
+
 test('pack-4 press is tracked with its last XY however the guest answers (mid 197)', () => {
   const { host } = createBridge({ rop4Mini: null, hudInput: () => true, rop4Press: 'sentinel' });
   host.canvasPress(pointerEvent(7, 30, 50, true));

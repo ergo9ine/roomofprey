@@ -140,11 +140,29 @@ async function drawn(ctx) {
   })));
 }
 async function close(ctx, control, destination, slide, what) {
-  await comp(ctx, control, what, 40);
   if (slide) {
-    const s = await state(ctx.page);
-    assert.equal(s.panel, 14, `${what}: native action14 holds the page until sprite end`);
-    ctx.record({ animatedClose: s.name, frame: s.id, panelAction: s.panel });
+    // The mirror handles pointerup synchronously. Observe the same release as
+    // it bubbles, before the next ticks can finish the slide under heavy load.
+    const released = await ctx.page.evaluateHandle(() => {
+      const sample = {};
+      document.addEventListener('pointerup', () => {
+        const frame = document.getElementById('rop4-shell')._rop4Front.fe.frame;
+        sample.name = frame.constructor.name;
+        sample.id = frame.id;
+        sample.panel = frame.UI_GetComponentAction(1);
+      }, { once: true });
+      return sample;
+    });
+    try {
+      await comp(ctx, control, what, 0);
+      const s = await released.jsonValue();
+      assert.equal(s.panel, 14, `${what}: native action14 holds the page until sprite end`);
+      ctx.record({ animatedClose: s.name, frame: s.id, panelAction: s.panel });
+    } finally {
+      await released.dispose();
+    }
+  } else {
+    await comp(ctx, control, what, 40);
   }
   await waitFrame(ctx, destination);
 }

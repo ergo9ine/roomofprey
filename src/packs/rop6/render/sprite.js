@@ -39,9 +39,10 @@
  * `@0x1c23e6`, s16@+6, negated under a layer flip `@0x1c2404-0c`), byte0 bit4
  * = rgb+selector leg (`@0x1c2392` → 11-case `tbh @0x1c23b8` on u8@+8,
  * cases `@0x1c244e-@0x1c253e`). Legs CHAIN (scale → `@0x1c238c` → rot →
- * `@0x1c2390` → rgb/amount). `applyRoP6LinkFx` applies the scale and
- * amount legs and records rot/selector as inert NOTES rather than guessing
- * their Canvas mapping — a refusal that never crashes its caller. The byte0
+ * `@0x1c2390` → rgb/amount). `applyRoP6LinkFx` applies the scale, rot and
+ * amount legs, and maps all 11 bit4 selectors (`applyLinkSelectorFx`:
+ * 0..6 Canvas2D blends, 7 true vivid-light, 8..10 source transforms in
+ * `paintRoP6FramePart`). The byte0
  * bit0 gate (`@0x1c2852-56`) guards only the FRAME link on the Fx path;
  * `DrawCut @0x1c2a1d` runs fillFx for ANY nonzero cut link (`cbz @0x1c2ae6`,
  * no gate), the costume path likewise (`cbz @0x1454a6`), and the Normal
@@ -238,7 +239,7 @@ export function freshRoP6Fx() {
 }
 
 function cloneFx(fx) {
-  return {
+  const out = {
     flags: fx.flags,
     scaleX: fx.scaleX,
     scaleY: fx.scaleY,
@@ -246,8 +247,15 @@ function cloneFx(fx) {
     alpha: fx.alpha,
     blend: fx.blend || 'source-over',
     blendAlpha: fx.blendAlpha ?? 100,
-    notes: fx.notes.slice(),
+    notes: (fx.notes || []).slice(),
   };
+  // Selector 8..10 source-transform fields and the link-transform pivot
+  // modes ride the clone (frameFx -> partFx) exactly like the blend
+  // scalars; absent fields stay absent.
+  for (const key of ['gray', 'tint', 'tintAmount', 'invert', 'linkScaleX', 'linkScaleY', 'linkScalePivot', 'rotPivot']) {
+    if (fx[key] !== undefined) out[key] = Array.isArray(fx[key]) ? fx[key].slice() : fx[key];
+  }
+  return out;
 }
 
 /** Resolve a cut's raw link index to a link, mirroring the fixup at
@@ -273,19 +281,57 @@ export function resolveRoP6CutLink(links, raw, set) {
  * >10 exits `@0x24cbce`; case-1 `@0x24ccb0` invokes `AddParamBlending`
  * `@0x1d956c` with mode `0x400`, which `cGLSLProgBlender @0x1d5334 ->
  * @0x1d5572` lowers to `glBlendFunc(GL_ONE, GL_ONE)` additive glow with
- * uniform `amount/100` `@0x1d5210..@0x1d5226`). Other selector cases stay
- * identity fx + selector note (the port draws unrotated). [p6-VPF]
+ * uniform `amount/100` `@0x1d5210..@0x1d5226`). All 11 selectors 0..10 map
+ * in `applyLinkSelectorFx` (7 = true vivid-light, 8..10 = source
+ * transforms; see there). [p6-VPF]
  * VPF4: this reverts the refuted VPF3 `(flags&0x09)` rule, which
  * mis-rendered bit4-set links (e.g. talk portrait set-214 0x1b/70 at 70%
  * instead of 100%). Bit0/bit3 are untested inside fillFx (the bit0 enable
  * gate is the CALLER's, as before).
  */
 const ROP6_LINK_BLEND_MODES = Object.freeze({
-  0: 'multiply', // @T 0x24cc9e -> 0x10 -> BlitBlendComplex GL_DST_COLOR, GL_ONE_MINUS_SRC_ALPHA
-  1: 'lighter',  // @T 0x24ccb0 -> 0x400 -> BlitBlendComplex GL_ONE, GL_ONE
-  2: 'screen',   // @T 0x24ccc4 -> 0x1000 -> BlitBlendComplex GL_ONE, GL_ONE_MINUS_SRC_COLOR
-  6: 'overlay',  // @T 0x24cd12 -> 0x8000 mode 6 -> Prog 10 iuFunc=3 (@T 0x86bdfc)
+  0: 'multiply',     // @T 0x24cc9e -> 0x10 -> BlitBlendComplex GL_DST_COLOR, GL_ONE_MINUS_SRC_ALPHA
+  1: 'lighter',      // @T 0x24ccb0 -> 0x400 -> BlitBlendComplex GL_ONE, GL_ONE
+  2: 'screen',       // @T 0x24ccc4 -> 0x1000 -> BlitBlendComplex GL_ONE, GL_ONE_MINUS_SRC_COLOR
+  3: 'color-dodge',  // @T tbh @0x24cbd4 case 3 -> 0x20000 AddParamBlending family
+  4: 'hard-light',   // @T tbh case 4 -> 0x400000 AddParamBlending family
+  5: 'color-burn',   // @T tbh case 5 -> +0x60 AddParamPhotoshopBlend family
+  6: 'overlay',      // @T 0x24cd12 -> 0x8000 mode 6 -> Prog 10 iuFunc=3 (@T 0x86bdfc)
+  7: 'vivid-light',  // @T tbh case 7: TRUE W3C/Photoshop vivid-light (per-pixel in
+  // paintRoP6FramePart; NEVER aliased to hard-light)
 });
+
+/** Bit4-set tbh selector dispatch (`fillFxWithEffectParam @0x24cb88`, tbh
+ *  `@0x24cbd0`): selectors 0..7 are blend modes at `amount` (Canvas2D native
+ *  for 0..6, per-pixel for 7); 8/9/10 are source transforms (gray/tint/
+ *  invert) mixed by `amount`, composited source-over at the untouched
+ *  `fx.alpha` (see paintRoP6FramePart). `fx.alpha` is never touched here. */
+function applyLinkSelectorFx(fx, link) {
+  const blend = ROP6_LINK_BLEND_MODES[link.selector];
+  if (blend) {
+    fx.blend = blend;
+    fx.blendAlpha = link.amount;
+    return;
+  }
+  if (link.selector === 8) {
+    fx.blend = 'gray';
+    fx.gray = link.amount;
+    fx.blendAlpha = link.amount;
+    return;
+  }
+  if (link.selector === 9) {
+    fx.blend = 'tint';
+    fx.tint = Array.isArray(link.rgb) ? link.rgb.slice(0, 3) : [0, 0, 0];
+    fx.tintAmount = link.amount;
+    fx.blendAlpha = link.amount;
+    return;
+  }
+  if (link.selector === 10) {
+    fx.blend = 'invert';
+    fx.invert = link.amount;
+    fx.blendAlpha = link.amount;
+  }
+}
 
 export function applyRoP6LinkFx(fx, link, opts) {
   const o = opts || {};
@@ -294,10 +340,28 @@ export function applyRoP6LinkFx(fx, link, opts) {
   if ((flags & 0x02) !== 0) {
     fx.scaleX = link.scaleX;
     fx.scaleY = link.scaleY;
+    // Scale transform node (`fillFx @0x24cc36`): tag 0x100 by default, or
+    // 0x101 when flag bit6 is set (`lsls r7,r2,#0x19` mi @0x24cc46-48,
+    // tag store @0x24cc5a). oes2DoSpriteTransform scales tag 0x100 about
+    // the part centre and 0x101 about the part top-left. The absolute
+    // link scale is recorded beside fx.scale (which caller zoom lanes
+    // may multiply) so the painter can compose root zoom (about the
+    // cut point) with the link scale (about its own pivot).
+    fx.linkScaleX = link.scaleX;
+    fx.linkScaleY = link.scaleY;
+    fx.linkScalePivot = (flags & 0x40) !== 0 ? 'topleft' : 'centre';
   }
   if ((flags & 0x04) !== 0) {
     const rot = o.layerFlip ? -link.rot : link.rot;
     fx.rot = rot;
+    // Rotation transform node (`fillFx @0x24cbfe`): tag 0x04000000, or
+    // 0x04000001 when flag bit6 is set (@0x24cc66), or 0x04000002 when
+    // flag bit3 is set without bit6 (@0x24cc0a-14). oes2DoSpriteTransform
+    // rotates mode 2 (tag bit1) about the part centre (centre branch
+    // @0x280bbc: rect right/bottom minus half the image); modes 0/1
+    // keep the cut-point (frame-origin) pivot (@0x280a7a branch reads
+    // the point at rect+0 — PG6-12 pins the origin pivot for mode 0).
+    fx.rotPivot = ((flags & 0x08) !== 0 && (flags & 0x40) === 0) ? 'centre' : 'origin';
     fx.notes.push(`linkRot:${rot}`);
   }
   // [p6-VPF] VPF4: amount->alpha (+0x58) runs iff bit4 CLEAR (@0x24cba8 bpl).
@@ -305,11 +369,7 @@ export function applyRoP6LinkFx(fx, link, opts) {
   // and BlitBlendComplex (0x27153c) without clobbering base fx.alpha.
   if ((flags & 0x10) !== 0) {
     fx.notes.push(`linkSelector:${link.selector}`);
-    const blend = ROP6_LINK_BLEND_MODES[link.selector];
-    if (blend) {
-      fx.blend = blend;
-      fx.blendAlpha = link.amount;
-    }
+    applyLinkSelectorFx(fx, link);
   } else if (link.amount !== 100) {
     fx.alpha = link.amount;
   }
@@ -353,10 +413,27 @@ export function describeRoP6Cut(parsed, pt, cut, opts) {
 export function describeRoP6Frame(parsed, frameIdx, plan) {
   const frame = parsed.frames[frameIdx];
   if (!frame) return null;
+  // Canonical link application (DrawFrameImplFx @0x24cff8..0x24d208): the
+  // frame link (linkIdx > 0) is gated on link byte0 bit0 (@0x24d06a-6e) and
+  // applies onto frameFx; each part then clones frameFx (@0x24d0ec) and a
+  // nonzero part.link applies onto the clone with NO bit0 gate
+  // (@0x24d114-22). This is the ONLY place frame/part links apply — callers
+  // must not re-apply them (the portrait lane in paint.js is the exception:
+  // it never calls this planner).
+  const frameFx = cloneFx(plan.fx || freshRoP6Fx());
+  if (frame.linkIdx > 0) {
+    const link = parsed?.links?.[frame.linkIdx];
+    if (link && (link.flags & 0x01) !== 0) applyRoP6LinkFx(frameFx, link, {});
+  }
   const parts = [];
   for (const part of frame.parts) {
     const img = plan.images ? plan.images.get(part.image) : { w: 0, h: 0 };
     if (img === null || img === undefined) continue; // GetImage NULL @0x1c2c22
+    const fx = cloneFx(frameFx);
+    if (part.link > 0) {
+      const link = parsed?.links?.[part.link];
+      if (link) applyRoP6LinkFx(fx, link, {});
+    }
     parts.push({
       image: part.image,
       imgW: img.w,
@@ -366,10 +443,8 @@ export function describeRoP6Frame(parsed, frameIdx, plan) {
       originX: plan.pt.x,
       originY: plan.pt.y,
       flip: part.flip, // ubfx #0x10,#2 @0x1c2c12
-      link: part.link, // [p6-VPF] VPF3: part+8 rides along (data-only; the
-      // device honors it in DrawFrameImplFx @0x24d114-22 — VPF callers apply
-      // fillFx, other paths ignore the field exactly as before).
-      fx: cloneFx(plan.fx || freshRoP6Fx()),
+      link: part.link, // part+8 rides along (already applied to fx above)
+      fx,
     });
   }
   return { parts, frameLink: frame.linkIdx };
@@ -399,16 +474,87 @@ export function mirrorRoP6PartsX(parts, pivotX) {
   return parts;
 }
 
-function applyRoP6PartTransform(ctx, part, fx) {
-  const pivotX = Number.isFinite(part.originX) ? part.originX : part.x;
-  const pivotY = Number.isFinite(part.originY) ? part.originY : part.y;
-  const hasScale = fx.scaleX !== 100 || fx.scaleY !== 100;
+/**
+ * Composed part transform (`oes2DoSpriteTransform @0x280968` node order +
+ * root zoom): root scale about the cut origin (part.originX/Y, the
+ * DrawCut point), then the link scale about the zoomed part centre
+ * (tag 0x100) or top-left (0x101), then the link rotation about the
+ * scaled part centre (mode 2) or top-left (modes 0/1). fx.scale carries
+ * link scale times any caller root-zoom multiple, so the root factor is
+ * fx.scale / linkScale when a link scale was recorded. Without recorded
+ * link pivots the legacy single about-origin scale/rot applies.
+ */
+function roP6PartScaleFactors(fx) {
+  const linkXPct = Number.isFinite(fx.linkScaleX) && fx.linkScaleX !== 0 ? fx.linkScaleX : null;
+  const linkYPct = Number.isFinite(fx.linkScaleY) && fx.linkScaleY !== 0 ? fx.linkScaleY : null;
+  const hasLink = linkXPct !== null || linkYPct !== null;
+  return {
+    hasLink,
+    rootX: hasLink && linkXPct !== null ? fx.scaleX / linkXPct : (fx.scaleX ?? 100) / 100,
+    rootY: hasLink && linkYPct !== null ? fx.scaleY / linkYPct : (fx.scaleY ?? 100) / 100,
+    linkX: linkXPct !== null ? linkXPct / 100 : 1,
+    linkY: linkYPct !== null ? linkYPct / 100 : 1,
+  };
+}
+
+function roP6PartScaledPivots(part, fx, ox, oy, factors) {
+  const { rootX, rootY, linkX, linkY, hasLink } = factors;
+  const cx = part.x + part.imgW / 2;
+  const cy = part.y + part.imgH / 2;
+  const zx = ox + (part.x - ox) * rootX;
+  const zy = oy + (part.y - oy) * rootY;
+  const zcx = ox + (cx - ox) * rootX;
+  const zcy = oy + (cy - oy) * rootY;
+  const centreScale = hasLink && fx.linkScalePivot !== 'topleft';
+  const spx = centreScale ? zcx : zx;
+  const spy = centreScale ? zcy : zy;
+  return {
+    spx, spy,
+    stx: hasLink ? spx + (zx - spx) * linkX : zx,
+    sty: hasLink ? spy + (zy - spy) * linkY : zy,
+    scx: hasLink ? spx + (zcx - spx) * linkX : zcx,
+    scy: hasLink ? spy + (zcy - spy) * linkY : zcy,
+  };
+}
+
+function roP6PartTransformSpec(part, fx) {
+  const ox = Number.isFinite(part.originX) ? part.originX : part.x;
+  const oy = Number.isFinite(part.originY) ? part.originY : part.y;
+  const factors = roP6PartScaleFactors(fx);
+  const pivots = roP6PartScaledPivots(part, fx, ox, oy, factors);
   const hasRot = Number.isFinite(fx.rot) && fx.rot !== 0;
-  if (hasScale || hasRot) {
-    ctx.translate(pivotX, pivotY);
-    if (hasScale) ctx.scale(fx.scaleX / 100, fx.scaleY / 100);
-    if (hasRot && typeof ctx.rotate === 'function') ctx.rotate((fx.rot * Math.PI) / 180);
-    ctx.translate(-pivotX, -pivotY);
+  const rotPoint = (originVal, centreVal, topleftVal) => {
+    if (!hasRot || !fx.rotPivot || fx.rotPivot === 'origin') return originVal;
+    return fx.rotPivot === 'centre' ? centreVal : topleftVal;
+  };
+  return {
+    ox, oy, ...factors, hasRot,
+    hasRoot: factors.rootX !== 1 || factors.rootY !== 1,
+    spx: pivots.spx, spy: pivots.spy,
+    rpx: rotPoint(ox, pivots.scx, pivots.stx),
+    rpy: rotPoint(oy, pivots.scy, pivots.sty),
+  };
+}
+
+function applyRoP6PartTransform(ctx, part, fx) {
+  const spec = roP6PartTransformSpec(part, fx);
+  // Canvas calls post-multiply, so emit Rot, then LinkScale, then Root:
+  // the composed CTM applies Root to the point first, then the link
+  // scale, then the rotation (the oes2DoSpriteTransform node order).
+  if (spec.hasRot) {
+    ctx.translate(spec.rpx, spec.rpy);
+    if (typeof ctx.rotate === 'function') ctx.rotate((fx.rot * Math.PI) / 180);
+    ctx.translate(-spec.rpx, -spec.rpy);
+  }
+  if (spec.hasLink) {
+    ctx.translate(spec.spx, spec.spy);
+    ctx.scale(spec.linkX, spec.linkY);
+    ctx.translate(-spec.spx, -spec.spy);
+  }
+  if (spec.hasRoot) {
+    ctx.translate(spec.ox, spec.oy);
+    ctx.scale(spec.rootX, spec.rootY);
+    ctx.translate(-spec.ox, -spec.oy);
   }
   const flipX = (part.flip & 1) !== 0;
   const flipY = (part.flip & 2) !== 0;
@@ -421,6 +567,314 @@ function applyRoP6PartTransform(ctx, part, fx) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Per-pixel selector lanes: 7 vivid-light (W3C blend, no Canvas2D native op)
+// and 8..10 gray/tint/invert source transforms. Both render the part under
+// its full device transform onto a scratch canvas covering its device
+// bounds; where no scratch/readback is available (headless mocks) the part
+// degrades to a direct source-over blit instead of throwing.
+// ---------------------------------------------------------------------------
+
+function clampUnit01(v) {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+/** True W3C/Photoshop vivid-light channel B(cb, cs) (selector 7). */
+export function rop6VividLightChannel(base, blend) {
+  const cb = clampUnit01(base);
+  const cs = clampUnit01(blend);
+  if (cs <= 0.5) {
+    const denom = 2 * cs;
+    return denom <= 0 ? 0 : clampUnit01(1 - (1 - cb) / denom);
+  }
+  const denom = 2 * (1 - cs);
+  return denom <= 0 ? 1 : clampUnit01(cb / denom);
+}
+
+function identityMatrix() {
+  return { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+}
+
+function matMul(m, n) {
+  return {
+    a: m.a * n.a + m.c * n.b,
+    b: m.b * n.a + m.d * n.b,
+    c: m.a * n.c + m.c * n.d,
+    d: m.b * n.c + m.d * n.d,
+    e: m.a * n.e + m.c * n.f + m.e,
+    f: m.b * n.e + m.d * n.f + m.f,
+  };
+}
+
+function translationMatrix(x, y) {
+  return { a: 1, b: 0, c: 0, d: 1, e: x, f: y };
+}
+
+function scaleMatrix(x, y) {
+  return { a: x, b: 0, c: 0, d: y, e: 0, f: 0 };
+}
+
+function rotationMatrix(rad) {
+  const c = Math.cos(rad);
+  const s = Math.sin(rad);
+  return { a: c, b: s, c: -s, d: c, e: 0, f: 0 };
+}
+
+function matrixAboutPoint(m, px, py, inner) {
+  return matMul(matMul(matMul(m, translationMatrix(px, py)), inner), translationMatrix(-px, -py));
+}
+
+function ctxDeviceMatrix(ctx) {
+  if (typeof ctx?.getTransform !== 'function') return identityMatrix();
+  try {
+    const t = ctx.getTransform();
+    if (!t) return identityMatrix();
+    const num = (v, dflt) => (Number.isFinite(v) ? v : dflt);
+    return { a: num(t.a, 1), b: num(t.b, 0), c: num(t.c, 0), d: num(t.d, 1), e: num(t.e, 0), f: num(t.f, 0) };
+  } catch {
+    return identityMatrix();
+  }
+}
+
+/** Full device matrix of a part draw: caller CTM composed with the same
+ *  Rot/LinkScale/Root-about-pivot then flip-about-centre steps
+ *  `applyRoP6PartTransform` applies to the live ctx. */
+function partDeviceMatrix(ctx, part, fx) {
+  let m = ctxDeviceMatrix(ctx);
+  const spec = roP6PartTransformSpec(part, fx);
+  if (spec.hasRot) {
+    m = matrixAboutPoint(m, spec.rpx, spec.rpy, rotationMatrix((fx.rot * Math.PI) / 180));
+  }
+  if (spec.hasLink) {
+    m = matrixAboutPoint(m, spec.spx, spec.spy, scaleMatrix(spec.linkX, spec.linkY));
+  }
+  if (spec.hasRoot) {
+    m = matrixAboutPoint(m, spec.ox, spec.oy, scaleMatrix(spec.rootX, spec.rootY));
+  }
+  const flipX = (part.flip & 1) !== 0;
+  const flipY = (part.flip & 2) !== 0;
+  if (flipX || flipY) {
+    const cx = part.x + part.imgW / 2;
+    const cy = part.y + part.imgH / 2;
+    m = matrixAboutPoint(m, cx, cy, scaleMatrix(flipX ? -1 : 1, flipY ? -1 : 1));
+  }
+  return m;
+}
+
+/** Integer device-pixel bounds of a part rect under `m`, canvas-clamped. */
+function partDeviceBounds(m, part, ctx) {
+  const corners = [
+    [part.x, part.y],
+    [part.x + part.imgW, part.y],
+    [part.x, part.y + part.imgH],
+    [part.x + part.imgW, part.y + part.imgH],
+  ];
+  const px = corners.map(([cx, cy]) => m.a * cx + m.c * cy + m.e);
+  const py = corners.map(([cx, cy]) => m.b * cx + m.d * cy + m.f);
+  let bx = Math.floor(Math.min(...px));
+  let by = Math.floor(Math.min(...py));
+  let br = Math.ceil(Math.max(...px));
+  let bb = Math.ceil(Math.max(...py));
+  const cw = ctx?.canvas?.width;
+  const ch = ctx?.canvas?.height;
+  if (Number.isFinite(cw) && Number.isFinite(ch) && cw > 0 && ch > 0) {
+    bx = Math.max(0, bx);
+    by = Math.max(0, by);
+    br = Math.min(cw, br);
+    bb = Math.min(ch, bb);
+  }
+  return { x: bx, y: by, w: Math.max(0, br - bx), h: Math.max(0, bb - by) };
+}
+
+function scratchCanvasSource(ctx) {
+  if (typeof OffscreenCanvas !== 'undefined') return OffscreenCanvas;
+  if (typeof document !== 'undefined' && typeof document.createElement === 'function') return document;
+  const doc = ctx?.canvas?.ownerDocument;
+  return doc && typeof doc.createElement === 'function' ? doc : null;
+}
+
+function makeScratchCanvas(w, h, ctx) {
+  const source = scratchCanvasSource(ctx);
+  if (!source) return null;
+  try {
+    const canvas = typeof source === 'function' ? new source(w, h) : source.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    return canvas;
+  } catch {
+    return null;
+  }
+}
+
+/** Canvas-ready drawable: real canvases pass through; plain
+ *  `{width,height,rgba}` records are rasterized onto a scratch canvas
+ *  (the scratch ctx is a raw 2D context with no host drawImage glue). */
+function rasterDrawable(drawable, w, h, ctx) {
+  if (typeof drawable?.getContext === 'function') return drawable;
+  const rgba = drawable?.rgba ?? drawable?.data;
+  if (!rgba) return null;
+  const iw = Math.max(1, Math.round(w));
+  const ih = Math.max(1, Math.round(h));
+  const canvas = makeScratchCanvas(iw, ih, ctx);
+  const sctx = canvas && typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
+  if (!sctx || typeof sctx.createImageData !== 'function' || typeof sctx.putImageData !== 'function') return null;
+  const img = sctx.createImageData(iw, ih);
+  img.data.set(rgba);
+  sctx.putImageData(img, 0, 0);
+  return canvas;
+}
+
+/** Render the (possibly flipped/rotated/scaled) part onto a fresh scratch
+ *  canvas covering its device bounds, translated so device pixel (0,0) of
+ *  the scratch is `bounds` origin. Null when no scratch lane exists. */
+function renderPartToScratch(ctx, part, drawable, bounds, full) {
+  const scratch = makeScratchCanvas(bounds.w, bounds.h, ctx);
+  const sctx = scratch && typeof scratch.getContext === 'function' ? scratch.getContext('2d') : null;
+  if (!sctx || typeof sctx.drawImage !== 'function' || typeof sctx.getImageData !== 'function'
+    || typeof sctx.putImageData !== 'function' || typeof sctx.setTransform !== 'function') return null;
+  const art = rasterDrawable(drawable, part.imgW, part.imgH, ctx);
+  if (!art) return null;
+  sctx.setTransform(full.a, full.b, full.c, full.d, full.e - bounds.x, full.f - bounds.y);
+  sctx.globalAlpha = 1;
+  sctx.globalCompositeOperation = 'source-over';
+  sctx.drawImage(art, part.x, part.y, part.imgW, part.imgH);
+  return { scratch, sctx };
+}
+
+/** W3C Porter-Duff + vivid-light blend of srcData over dstData in place.
+ *  Canvas storage is premultiplied: `getImageData` bytes R are recovered by
+ *  unpremultiplying the stored premultiplied byte P (R = round(P*255/A)),
+ *  which re-rounds cs to a byte. Compositing from the recovered byte
+ *  P = round(R*A/255) with float cs = P/A (and exact premultiplied terms
+ *  cs*sa = P/255*alphaScale) keeps the W3C terms in the storage precision
+ *  instead of compounding that rounding — vivid-light's dodge/burn slopes
+ *  amplify a 1-byte cs error ~3x near cs = 0/1. Opaque pixels (A = 255)
+ *  reduce exactly to the plain byte formula. */
+function blendVividLightPixels(dstData, srcData, alphaScale) {
+  for (let i = 0; i + 3 < dstData.length && i + 3 < srcData.length; i += 4) {
+    const srcA = srcData[i + 3];
+    const dstA = dstData[i + 3];
+    const sa = (srcA / 255) * alphaScale;
+    const sb = dstA / 255;
+    const ao = sa + sb * (1 - sa);
+    if (ao <= 0) {
+      dstData[i] = 0;
+      dstData[i + 1] = 0;
+      dstData[i + 2] = 0;
+      dstData[i + 3] = 0;
+      continue;
+    }
+    for (let c = 0; c < 3; c += 1) {
+      const premulS = Math.round((srcData[i + c] * srcA) / 255);
+      const premulB = Math.round((dstData[i + c] * dstA) / 255);
+      const cs = srcA > 0 ? premulS / srcA : 0;
+      const cb = dstA > 0 ? premulB / dstA : 0;
+      const blended = rop6VividLightChannel(cb, cs);
+      const co = ((premulS / 255) * alphaScale * (1 - sb) + blended * sa * sb + (premulB / 255) * (1 - sa)) / ao;
+      dstData[i + c] = Math.round(clampUnit01(co) * 255);
+    }
+    dstData[i + 3] = Math.round(clampUnit01(ao) * 255);
+  }
+}
+
+/** Write blended device pixels back clip-safely ('copy' blit; the caller's
+ *  save/restore reinstates the pre-draw transform afterwards). */
+function writeVividBack(ctx, scratch, bounds, dstImg) {
+  if (typeof ctx.setTransform === 'function' && typeof ctx.drawImage === 'function') {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'copy';
+    ctx.drawImage(scratch, 0, 0, bounds.w, bounds.h, bounds.x, bounds.y, bounds.w, bounds.h);
+  } else {
+    ctx.putImageData(dstImg, bounds.x, bounds.y);
+  }
+}
+
+function paintVividLightPart(ctx, part, drawable, fx, baseAlpha) {
+  if (typeof ctx.getImageData !== 'function') return false;
+  const full = partDeviceMatrix(ctx, part, fx);
+  const bounds = partDeviceBounds(full, part, ctx);
+  if (bounds.w <= 0 || bounds.h <= 0) return true;
+  const rendered = renderPartToScratch(ctx, part, drawable, bounds, full);
+  if (!rendered) return false;
+  const srcData = rendered.sctx.getImageData(0, 0, bounds.w, bounds.h).data;
+  const dstImg = ctx.getImageData(bounds.x, bounds.y, bounds.w, bounds.h);
+  blendVividLightPixels(dstImg.data, srcData, baseAlpha * ((fx.blendAlpha ?? 100) / 100));
+  rendered.sctx.putImageData(dstImg, 0, 0);
+  writeVividBack(ctx, rendered.scratch, bounds, dstImg);
+  return true;
+}
+
+function isLinkSourceBlend(blend) {
+  return blend === 'gray' || blend === 'tint' || blend === 'invert';
+}
+
+function sourceTransformAmount(fx) {
+  if (fx.blend === 'gray') return fx.gray ?? 0;
+  if (fx.blend === 'tint') return fx.tintAmount ?? 0;
+  return fx.invert ?? 0;
+}
+
+/** Selector 8/9/10 source-pixel transforms (alpha preserved), matching
+ *  `rop6_leaf_pixel_check.py:transform_source`. */
+function applyLinkSourceTransform(data, fx) {
+  const a = clampUnit01(sourceTransformAmount(fx) / 100);
+  const tint = Array.isArray(fx.tint) ? fx.tint : [0, 0, 0];
+  for (let i = 0; i + 3 < data.length; i += 4) {
+    const r = data[i];
+    const g = data[i + 1];
+    const b = data[i + 2];
+    if (fx.blend === 'gray') {
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      data[i] = Math.round(r * (1 - a) + lum * a);
+      data[i + 1] = Math.round(g * (1 - a) + lum * a);
+      data[i + 2] = Math.round(b * (1 - a) + lum * a);
+    } else if (fx.blend === 'tint') {
+      data[i] = Math.round(r * (1 - a) + r * ((tint[0] ?? 0) / 255) * a);
+      data[i + 1] = Math.round(g * (1 - a) + g * ((tint[1] ?? 0) / 255) * a);
+      data[i + 2] = Math.round(b * (1 - a) + b * ((tint[2] ?? 0) / 255) * a);
+    } else {
+      data[i] = Math.round(r * (1 - a) + (255 - r) * a);
+      data[i + 1] = Math.round(g * (1 - a) + (255 - g) * a);
+      data[i + 2] = Math.round(b * (1 - a) + (255 - b) * a);
+    }
+  }
+}
+
+function paintLinkSourcePart(ctx, part, drawable, fx, baseAlpha) {
+  const full = partDeviceMatrix(ctx, part, fx);
+  const bounds = partDeviceBounds(full, part, ctx);
+  if (bounds.w <= 0 || bounds.h <= 0) return true;
+  const rendered = renderPartToScratch(ctx, part, drawable, bounds, full);
+  if (!rendered) return false;
+  const img = rendered.sctx.getImageData(0, 0, bounds.w, bounds.h);
+  applyLinkSourceTransform(img.data, fx);
+  rendered.sctx.putImageData(img, 0, 0);
+  if (typeof ctx.drawImage !== 'function') return false;
+  if (typeof ctx.setTransform === 'function') ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = baseAlpha * (fx.alpha / 100);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.drawImage(rendered.scratch, bounds.x, bounds.y);
+  return true;
+}
+
+/** Direct blit lane (native blends + every graceful-degradation fallback). */
+function drawRoP6PartDirect(ctx, part, drawable, fx, baseAlpha) {
+  const blend = fx.blend;
+  if (blend === 'vivid-light') {
+    ctx.globalAlpha = baseAlpha * ((fx.blendAlpha ?? 100) / 100);
+  } else if (isLinkSourceBlend(blend)) {
+    ctx.globalAlpha = baseAlpha * (fx.alpha / 100);
+  } else if (blend && blend !== 'source-over') {
+    ctx.globalCompositeOperation = blend;
+    ctx.globalAlpha = baseAlpha * ((fx.blendAlpha ?? 100) / 100);
+  } else {
+    ctx.globalAlpha = baseAlpha * (fx.alpha / 100);
+  }
+  applyRoP6PartTransform(ctx, part, fx);
+  ctx.drawImage(drawable, part.x, part.y, part.imgW, part.imgH);
+}
+
 function paintRoP6FramePart(ctx, part, drawable) {
   const fx = part.fx || freshRoP6Fx();
   ctx.save();
@@ -428,14 +882,14 @@ function paintRoP6FramePart(ctx, part, drawable) {
   const composite = Boolean(fx.blend && fx.blend !== 'source-over');
   try {
     const baseAlpha = Number.isFinite(ctx.globalAlpha) ? ctx.globalAlpha : 1;
-    if (composite) {
-      ctx.globalCompositeOperation = fx.blend;
-      ctx.globalAlpha = baseAlpha * ((fx.blendAlpha ?? 100) / 100);
-    } else {
-      ctx.globalAlpha = baseAlpha * (fx.alpha / 100);
+    let handled = false;
+    try {
+      if (fx.blend === 'vivid-light') handled = paintVividLightPart(ctx, part, drawable, fx, baseAlpha);
+      else if (isLinkSourceBlend(fx.blend)) handled = paintLinkSourcePart(ctx, part, drawable, fx, baseAlpha);
+    } catch {
+      handled = false; // no scratch/readback lane: degrade to the direct blit
     }
-    applyRoP6PartTransform(ctx, part, fx);
-    ctx.drawImage(drawable, part.x, part.y, part.imgW, part.imgH);
+    if (!handled) drawRoP6PartDirect(ctx, part, drawable, fx, baseAlpha);
   } finally {
     if (composite && prevComp !== undefined) ctx.globalCompositeOperation = prevComp;
     ctx.restore();

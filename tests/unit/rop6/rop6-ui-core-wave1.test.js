@@ -8,10 +8,17 @@
 import {
   ROP6_QTE_DIM_ALPHA,
   ROP6_THEATER_FORM_IDS,
+  createRop6HostState,
   rop6DismissOverlayPopupForEscape,
   rop6FieldReshowStateGate,
   rop6TheaterFormBatch,
 } from '../../../src/packs/rop6/host/state.js';
+import { createRop6HubMenusHost } from '../../../src/packs/rop6/host/hub-menus.js';
+import { paintRop6HubSubscreen } from '../../../src/packs/rop6/render/play-overlay.js';
+import { parseRoP6Tables } from '../../../src/packs/rop6/core/tables.js';
+import { createRoP6GameSwitch } from '../../../src/packs/rop6/core/save.js';
+import { parseRoP6CostumeCatalog } from '../../../src/packs/rop6/render/costume.js';
+import { parseRoP6Form } from '../../../src/packs/rop6/ui/forms.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
@@ -163,12 +170,86 @@ test('P6-UI-13: Theater Form-50 popup is dismissed before screen.back()', () => 
   assert.ok(back.indexOf('theaterState.popup = null') < back.indexOf('hostState.hub.screen.screen.back()'), 'popup must close before the screen stack pops');
 });
 
-test('P6-UI-21: CharacterMenu mode implements target.text and queues glyphs', () => {
+test('P6-UI-21: CharacterMenu mode implements target.text, wires live GameSwitch gating, and clears solid #000000 without hub backdrop bleed', () => {
   const costume = sourceSlice('const rop6VpfModeCostumePaint = (mf, sx, sy) => {', '// [p6-VPF] F3: dispatch the open mode to its form paint', INGAME_SRC);
   assert.match(costume, /text: \(str, x, y, o\) => \{ queuedText\.push/u);
   assert.match(costume, /for \(const t of queuedText\)/u);
-  assert.match(HUB_SRC, /c\.rop6QueueHubScreen\('character', 19, \[attachCostumeCatalog\(\)\]\)/u);
-  assert.match(HUB_SRC, /hostState\.hub\.screen\.kind === 'character' && ctx2d/u, 'Character paints its own backdrop instead of the hub door');
+  assert.match(HUB_SRC, /c\.rop6QueueHubScreen\('character', 19, \[attachCostumeCatalog\(\)\], opts\)/u);
+  assert.match(HUB_SRC, /charSwitch,\s*profileSwitch,/u);
+
+  const runHubPaint = (kind) => {
+    const events = [];
+    const ctx2d = {
+      fillStyle: '', globalAlpha: 0.5,
+      save() { events.push(['save']); },
+      restore() { events.push(['restore']); },
+      setTransform(...a) { events.push(['transform', ...a]); },
+      fillRect(...a) { events.push(['fillRect', this.fillStyle, this.globalAlpha, ...a]); },
+    };
+    const host = { ctx2d, canvas: { width: 1280, height: 768 } };
+    paintRop6HubSubscreen({ kind, screen: null }, {
+      drawHubBackdrop: () => events.push(['backdrop']),
+      paintCi: () => { events.push(['paintCi']); return 1; },
+      artHost: () => host,
+      tick: 0,
+    });
+    return events;
+  };
+  for (const kind of ['summary', 'collection', 'character']) {
+    const ev = runHubPaint(kind);
+    assert.equal(ev.some((e) => e[0] === 'backdrop'), false, `${kind} never paints the MainMenu hub photo behind translucent set 79`);
+    assert.ok(ev.some((e) => e[0] === 'fillRect' && e[1] === '#000000' && e[2] === 1 && e[5] === 1280 && e[6] === 768), `${kind} clears solid #000000`);
+  }
+  for (const kind of ['postbox', 'cashshop']) {
+    const ev = runHubPaint(kind);
+    assert.equal(ev.some((e) => e[0] === 'backdrop'), true, `${kind} modal keeps the dimmed MainMenu hub backdrop`);
+  }
+});
+
+test('P6-UI-21b: rop6HubOpenCharacter gates fresh save characters as ??? / 0% via live GameSwitch', () => {
+  const assets = new URL('../../../public/assets6/blobs/', import.meta.url);
+  const tables = parseRoP6Tables(new Uint8Array(fs.readFileSync(new URL('xlsx.png/container.bin', assets))));
+  const infoBytes = new Uint8Array(fs.readFileSync(new URL('gameui.png/0.bin', assets)));
+  const formBytes = new Uint8Array(fs.readFileSync(new URL('gameui.png/1_19.bin', assets)));
+  const form = parseRoP6Form(formBytes, { formIndex: 19 });
+  const catalog = parseRoP6CostumeCatalog({
+    info: new Uint8Array(fs.readFileSync(new URL('costume.png/0.bin', assets))),
+    records: Array.from({ length: 28 }, (_, k) => new Uint8Array(fs.readFileSync(new URL(`costume.png/1_${k}.bin`, assets)))),
+  });
+  const charCount = tables.sheets.SET_13.count;
+  const gs = createRoP6GameSwitch({ charCount, profileCount: tables.sheets.SET_14.count });
+  const hub = createRop6HubMenusHost({
+    hostState: createRop6HostState(), canvas: { dataset: {}, width: 1280, height: 768 }, ctx2d: null,
+    boot: { tables, gameSwitch: gs, manifest: {} },
+    assetsHost: { infoBytes, getCostumeCatalogFailed: () => false },
+    gate: { isCurrent: () => true }, token: 1, patchPolicy: null,
+    titleHosts: null, fetchBytes6: () => {}, fetchJson6: () => {},
+    rop6FetchForm: (n) => (n === 19 ? { st: 'ready', form, bytes: formBytes } : { st: 'loading' }),
+    rop6FormWait: () => Promise.resolve(), rop6InfoEnsure: () => Promise.resolve(),
+    rop6FetchMenuForms: () => {}, rop6DsSet: () => {}, refusalOf: String,
+    robustHost: { storage: { handle: () => null } },
+    ensurePlay: () => null, enterPlay: () => null,
+    tmEnter: () => null, tmTap: () => null, tmPaint: () => 0, tmResume: () => null,
+    thmPublish: () => {}, thmHideInput: () => {},
+    vpfSpriteEnsure: () => {}, vpfImageEnsure: () => {}, uiArtHost: () => null, notify: () => {},
+    attachCostumeCatalog: () => Promise.resolve(), rop6VpfCharacterPortrait: () => 0,
+    couponNetEnsure: () => null, recommendOpen: () => ({ refusal: 'none' }), toolsHost: () => ({ couponScreen: null }),
+    overlays: { popupMountReady: () => {}, popupOpen: () => {}, uiSound: () => {}, uiSoundLinked: () => {}, applyOptionIntent: () => null, applyFullView: () => {}, ingTalentPopEnd: () => {} },
+    gameStartAudio: () => {}, warmOwedArt: () => {}, deferEntryFire: () => {},
+    play: { gameSwitch: () => gs, costumeCatalogForPaint: () => catalog, surfaceDeps: () => ({ costume: { charCount } }) },
+    mode: 'mainmenu', tkRun: 0,
+  });
+  const fresh = hub.hubOpenScreen('character', { mode: 1 });
+  assert.equal(fresh.screen.charIndex, -1, 'fresh save leaves no character selected');
+  assert.equal(fresh.screen.completionRate, 0, 'fresh save reports 0% completion');
+  assert.deepEqual(fresh.screen.charBands().map((b) => b.name), ['???', '???', '???', '???', '???']);
+  gs.setSwitchCharProfile(0, 1);
+  gs.setSwitchChar(0, 1);
+  const unlocked = hub.hubOpenScreen('character');
+  assert.equal(unlocked.screen.charIndex, 0, 'unlocked character 0 becomes initial selection');
+  assert.equal(unlocked.screen.charBands()[0].unlocked, true);
+  assert.equal(unlocked.screen.charBands()[1].name, '???');
+  assert.ok(unlocked.screen.completionRate > 0 && unlocked.screen.completionRate < 100);
 });
 
 test('P6-UI-24: Challenge toast resolves its SET_19 title instead of the raw id', () => {

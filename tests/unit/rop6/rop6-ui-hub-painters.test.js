@@ -30,6 +30,7 @@ import {
   planRoP6PostboxMenu,
   ROP6_POSTBOX_EMPTY_BG,
   ROP6_POSTBOX_EMPTY_INK,
+  ROP6_POSTBOX_EMPTY_OUTLINE,
   ROP6_POSTBOX_MUTED_INK,
 } from '../../../src/packs/rop6/render/post-box-painter.js';
 import { planRoP6ShopMenu, rop6ShopLayout, ROP6_SHOP_BANNER_CARD } from '../../../src/packs/rop6/render/shop-paint.js';
@@ -261,9 +262,12 @@ test('P6-UI-19: CashShop bonus/total strings are single-line fitted; feedback an
   assert.equal(bonus.singleLine, true);
   assert.equal(bonus.maxLines, 1);
   assert.ok(bonus.rect.w >= ROP6_CASHSHOP_TEXT_FIT.minBonusW, `bonus box widened (${bonus.rect.w})`);
-  const cash = plan.find((o) => o.op === 'text' && o.name === 'm_pnlCashPointArea');
-  assert.equal(cash.nowrap, true, 'six-digit balance never wraps');
-  assert.ok(cash.rect.w >= ROP6_CASHSHOP_TEXT_FIT.minCashW, `balance box widened (${cash.rect.w})`);
+  const cash = plan.find((o) => o.op === 'imageNumber' && o.name === 'm_pnlCashPointArea');
+  assert.ok(cash, 'six-digit balance renders as native imageNumber op');
+  assert.equal(cash.set, 112);
+  assert.equal(cash.baseImg, 2);
+  assert.equal(cash.value, '179000');
+  assert.equal(cash.align, 0x14);
   assert.ok(cash.rect.x + cash.rect.w <= 1280, 'balance stays on-screen');
   const help = plan.find((o) => o.op === 'notice' && o.kind === 'help');
   assert.equal(help.text, ROP6_CASHSHOP_FEEDBACK.help);
@@ -442,12 +446,20 @@ test('P6-UI-26: Postbox hides and disables receive-all when the pending count is
   const plan = planRoP6PostboxMenu(empty, { texts: {} });
   assert.equal(plan.some((o) => o.op === 'sprite' && o.name === 'm_sgReceiveAllBtn'), false, '선물 art is not blitted');
   assert.equal(plan.some((o) => o.op === 'twin' && o.name === 'm_pnlTouch_ReceiveAllBtn'), false, 'hidden twin is not planned');
-  const cashPills = plan.filter((o) => o.op === 'text' && /^m_pnlCashPointArea_/.test(o.name));
-  assert.deepEqual(cashPills.map((o) => o.name), ['m_pnlCashPointArea_0'], 'only one key-point pill renders');
-  assert.equal(plan.some((o) => o.op === 'sprite' && o.name === 'm_sgCashPointBG_1'), false);
+  const cashPills = plan.filter((o) => o.op === 'imageNumber' && /^m_pnlCashPointArea_/.test(o.name));
+  assert.deepEqual(cashPills.map((o) => o.name), ['m_pnlCashPointArea_1'], 'empty inbox uses shifted _1 cash-point pill');
+  assert.equal(cashPills[0].set, 112);
+  assert.equal(cashPills[0].baseImg, 2);
+  assert.equal(cashPills[0].value, '0');
+  assert.equal(plan.some((o) => o.op === 'sprite' && o.name === 'm_sgCashPointBG_1'), true);
+  assert.equal(plan.some((o) => o.op === 'sprite' && o.name === 'm_sgCashPointBG_0'), false);
   const emptyText = plan.find((o) => o.op === 'text' && o.name === 'm_pnlEmptyTextArea');
+  assert.equal(ROP6_POSTBOX_EMPTY_INK, '#ffffff');
+  assert.equal(ROP6_POSTBOX_EMPTY_OUTLINE, '#363226');
   assert.equal(emptyText.fill, ROP6_POSTBOX_EMPTY_INK);
-  assert.ok(rop6ContrastRatio(emptyText.fill, ROP6_POSTBOX_EMPTY_BG) >= 8, 'empty inbox copy is legible on cream parchment');
+  assert.equal(emptyText.shadow, 0xff363226);
+  assert.ok(rop6ContrastRatio(ROP6_POSTBOX_EMPTY_OUTLINE, ROP6_POSTBOX_EMPTY_BG) >= 8, 'empty inbox outline contrasts against cream parchment');
+  assert.ok(rop6ContrastRatio(emptyText.fill, ROP6_POSTBOX_EMPTY_OUTLINE) >= 8, 'empty inbox white fill contrasts against its dark outline');
   assert.ok(rop6ContrastRatio(ROP6_POSTBOX_MUTED_INK, ROP6_POSTBOX_EMPTY_BG) < 4.5, 'the light footer ink would vanish on parchment');
   const footer = plan.find((o) => o.op === 'text' && o.name === 'm_pnlBottomTextArea');
   assert.equal(footer.fill, ROP6_POSTBOX_MUTED_INK);
@@ -458,6 +470,8 @@ test('P6-UI-26: Postbox hides and disables receive-all when the pending count is
   assert.deepEqual(rowed.tap(976, 171).intents, [{ type: 'postbox-receive-all', task: 40 }]);
   const rowedPlan = planRoP6PostboxMenu(rowed, { texts: {} });
   assert.equal(rowedPlan.some((o) => o.op === 'sprite' && o.name === 'm_sgReceiveAllBtn'), true);
+  assert.equal(rowedPlan.some((o) => o.op === 'sprite' && o.name === 'm_sgCashPointBG_0'), true);
+  assert.equal(rowedPlan.some((o) => o.op === 'imageNumber' && o.name === 'm_pnlCashPointArea_0' && o.set === 112 && o.baseImg === 2), true);
 });
 
 test('P6-UI-29: Title touch prompt animates its cut/alpha instead of holding a static frame', () => {

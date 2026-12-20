@@ -114,6 +114,9 @@ export const ROP6_OPT_ARROW_BLOBS = Object.freeze(new Set([
   3912, 4112, 4228, 4428, 4544, 4744,
 ]));
 
+/** Game row-2 (List2) art blobs: centreBg @2216 + L/R arrows @2132/@2332. */
+export const ROP6_OPT_FULLVIEW_BLOBS = Object.freeze(new Set([2132, 2216, 2332]));
+
 /** Form 22 per-tab SpriteGroup blob offsets indexed by tab `0..3`. */
 export const ROP6_OPT_TAB_SPRITES = Object.freeze([
   Object.freeze([1384, 1500, 1584, 1700, 1816, 1900, 2016, 2132, 2216, 2332]),
@@ -126,13 +129,24 @@ export const ROP6_OPT_TAB_SPRITES = Object.freeze([
 export const ROP6_OPT_BOTTOM_BLOBS = Object.freeze({
   m_sgDefaultBtn: 6652,
   m_sgDefaultBtn_Center: 6736,
+  // m_sgHelpBtn (@6820, set 92 data 22, image 10 is a genuine 1x1): the
+  // member at +0x270 is never Show()-touched by __ShowCommonUI (@T
+  // 0x1cc624 legs touch +0x268/+0x26c/+0x274 only for this bar); __Appear
+  // merely ChangeState(0)s it (@T 0x1cd31c). It therefore rides the
+  // game/sound bottom bar between Center and MainMenuBtn in blob order,
+  // pixel-invisible at 1x1 scaled 20% but still drawn by the guest.
+  m_sgHelpBtn: 6820,
   m_sgMainMenuBtn: 6904,
   m_sgCancelBtn: 6988,
 });
 
-function pushOptionTabTextAndMarkerOps(ops, shot, strings, markers, inGame) {
+function pushOptionTabTextAndMarkerOps(ops, shot, strings, markers, inGame, layout) {
+  const tabText = layout?.tabText || ROP6_OPTION_TAB_TEXT;
   for (let i = 0; i < 4; i += 1) {
-    const area = ROP6_OPTION_TAB_TEXT[i];
+    // Logged-out frames hide the account tab (button + title), matching the
+    // model tap gate (`accountAllowed` in ui/options.js snapshot.loggedIn).
+    if (i === 3 && shot.loggedIn === false) continue;
+    const area = tabText[i];
     ops.push({
       t: 'text', str: strings.tab[i], cx: rectCx(area), cy: rectCy(area), w: area.w,
       color: i === shot.tab ? ROP6_OPTION_TAB_STYLE.active : ROP6_OPTION_TAB_STYLE.inactive,
@@ -153,12 +167,16 @@ function pushOptionTabTextAndMarkerOps(ops, shot, strings, markers, inGame) {
   });
 }
 
-function pushOptionRowOps(ops, shot, strings, markers, inGame) {
+function pushOptionRowOps(ops, shot, strings, markers, inGame, layout) {
   const rowSet = shot.tab === 0 ? shot.game : shot.tab === 1 ? shot.sound : null;
-  const rowGeom = shot.tab === 0 ? ROP6_OPTION_GAME_ROWS : shot.tab === 1 ? ROP6_OPTION_SOUND_ROWS : null;
+  const rowGeom = shot.tab === 0 ? (layout?.gameRows || ROP6_OPTION_GAME_ROWS) : shot.tab === 1 ? (layout?.soundRows || ROP6_OPTION_SOUND_ROWS) : null;
   const rowTitles = shot.tab === 0 ? strings.gameTitle : shot.tab === 1 ? strings.soundTitle : null;
   if (!rowSet || !rowGeom) return;
+  // List2 gate (OptionMenu::__Appear @0x17bc54: [ServerData+0x2e5]==0
+  // hides the row-2 controls): game row 2 paints nothing when off.
+  const fullviewOn = shot.fullviewAllowed !== false && shot.serverFullview !== false;
   for (let i = 0; i < 3; i += 1) {
+    if (shot.tab === 0 && i === 2 && !fullviewOn) continue;
     const g = rowGeom[i];
     const s = rowSet[i];
     ops.push({
@@ -198,9 +216,10 @@ function pushOptionNetworkOps(ops, strings) {
   });
 }
 
-function pushOptionAccountOps(ops, strings, markers, inGame) {
+function pushOptionAccountOps(ops, strings, markers, inGame, layout) {
+  const titles = layout?.accountTitles || ROP6_OPTION_ACCOUNT_TITLES;
   for (let i = 0; i < 4; i += 1) {
-    const box = ROP6_OPTION_ACCOUNT_TITLES[i];
+    const box = titles[i];
     ops.push({
       t: 'text', str: strings.accountTitle[i], cx: box.x + box.w, cy: rectCy(box), w: box.w,
       color: ROP6_OPTION_TITLE_STYLE.color, size: ROP6_OPTION_TITLE_STYLE.size, slot: ROP6_OPTION_TITLE_STYLE.slot,
@@ -246,11 +265,22 @@ function resolveOptionBottomStates(showBottom, ingameBar, inGame, view) {
   ];
 }
 
-function pushOptionBottomAndSpriteOps(ops, shot, states, { showBottom, ingameBar, inGame, view, emitMarkers }) {
+/** Per-tab chrome sprites; row-2 centre art + L/R arrows hide with List2. */
+function pushOptionTabSpriteOps(ops, shot) {
+  const tabSprites = ROP6_OPT_TAB_SPRITES[shot.tab] || ROP6_OPT_TAB_SPRITES[3];
+  const fullviewOn = shot.fullviewAllowed !== false && shot.serverFullview !== false;
+  for (const blob of tabSprites) {
+    if (!fullviewOn && shot.tab === 0 && ROP6_OPT_FULLVIEW_BLOBS.has(blob)) continue;
+    const kind = ROP6_OPT_ARROW_BLOBS.has(blob) ? 'arrow' : 'tab-sprite';
+    ops.push({ t: 'sprite', kind, tab: shot.tab, blob, state: 0, cite: `tab${shot.tab}-sprite@${blob}` });
+  }
+}
+
+function pushOptionBottomAndSpriteOps(ops, shot, states, { showBottom, ingameBar, inGame, view, emitMarkers, layout }) {
   for (const s of states) {
     ops.push({ t: 'sprite-state', ...s, state: s.visible ? 1 : 0, cite: '__ShowCommonUI @0x17b020 + ChangeState @0x1bc430' });
   }
-  const B = ROP6_OPTION_BUTTONS;
+  const B = layout?.buttons || ROP6_OPTION_BUTTONS;
   const markBtn = (key, on) => {
     if (!on || !emitMarkers) return;
     const r = B[key];
@@ -265,26 +295,40 @@ function pushOptionBottomAndSpriteOps(ops, shot, states, { showBottom, ingameBar
   }
   markBtn('cancel', !inGame);
 
-  ops.push({ t: 'sprite', kind: 'bg', blob: 140, state: 1, cite: 'm_sgBackGround @140' });
-  ops.push({ t: 'sprite', kind: 'bg', blob: 224, state: 1, cite: 'm_sgContentsAreaBG @224' });
+  // Shown chrome holds NORMAL faces: slot 0 (Show -> ChangeState(0)
+  // @0x1bc5c2). SelEffect/SelFrameEff slot 0 is none, so they construct at
+  // state 1 (@0x24708e-9e); the cancel twin likewise rests at state 1.
+  ops.push({ t: 'sprite', kind: 'bg', blob: 140, state: 0, cite: 'm_sgBackGround @140' });
+  ops.push({ t: 'sprite', kind: 'bg', blob: 224, state: 0, cite: 'm_sgContentsAreaBG @224' });
   for (let i = 0; i < 4; i += 1) {
+    if (i === 3 && shot.loggedIn === false) continue;
     const tOff = ROP6_OPT_TAB_OFFSETS[i];
     const active = i === shot.tab;
-    ops.push({ t: 'sprite', kind: 'tab', tab: i, active, blob: active ? tOff.act : tOff.noAct, rect: ROP6_OPTION_TABS[i].rect, state: 1, cite: `tab${i}-sprite` });
+    ops.push({ t: 'sprite', kind: 'tab', tab: i, active, blob: active ? tOff.act : tOff.noAct, rect: ROP6_OPTION_TABS[i].rect, state: 0, cite: `tab${i}-sprite` });
     if (active) {
       ops.push({ t: 'sprite', kind: 'selEffect', tab: i, blob: tOff.selEff, state: 1, cite: `m_sgTabBtn${i}_SelEffect` });
-      ops.push({ t: 'sprite', kind: 'selFrameEff', tab: i, blob: tOff.selFrame, state: 1, cite: `m_sgTabBtn${i}_SelFrameEff` });
+      // SelFrameEff (blob 7072+) sits after the bottom bar in blob order;
+      // its op is emitted last below, not beside the tab sprite.
     }
   }
-  const tabSprites = ROP6_OPT_TAB_SPRITES[shot.tab] || ROP6_OPT_TAB_SPRITES[3];
-  for (const blob of tabSprites) {
-    const kind = ROP6_OPT_ARROW_BLOBS.has(blob) ? 'arrow' : 'tab-sprite';
-    ops.push({ t: 'sprite', kind, tab: shot.tab, blob, state: 1, cite: `tab${shot.tab}-sprite@${blob}` });
-  }
+  pushOptionTabSpriteOps(ops, shot);
   for (const s of states) {
+    // HelpBtn sprite (no sprite-state op: __ShowCommonUI never shows or
+    // hides +0x270) rides the bottom bar in blob order, just before
+    // MainMenuBtn, on the game/sound tabs that show the bar.
+    if (s.name === 'm_sgMainMenuBtn' && showBottom) {
+      const helpBlob = ROP6_OPT_BOTTOM_BLOBS.m_sgHelpBtn;
+      ops.push({ t: 'sprite', kind: 'bottom', name: 'm_sgHelpBtn', blob: helpBlob, state: 0, cite: `m_sgHelpBtn@${helpBlob}` });
+    }
     if (!s.visible) continue;
     const blob = ROP6_OPT_BOTTOM_BLOBS[s.name];
-    if (blob !== undefined) ops.push({ t: 'sprite', kind: 'bottom', name: s.name, blob, state: 1, cite: `${s.name}@${blob}` });
+    if (blob !== undefined) ops.push({ t: 'sprite', kind: 'bottom', name: s.name, blob, state: s.name === 'm_sgCancelBtn' ? 1 : 0, cite: `${s.name}@${blob}` });
+  }
+  // SelFrameEff last: blob order 7072/7156/7240/7324 follows the bottom
+  // bar (6652..6988) — the native frame draws it after the bottom sprites.
+  const activeTab = ROP6_OPT_TAB_OFFSETS[shot.tab];
+  if (activeTab) {
+    ops.push({ t: 'sprite', kind: 'selFrameEff', tab: shot.tab, blob: activeTab.selFrame, state: 1, cite: `m_sgTabBtn${shot.tab}_SelFrameEff` });
   }
 }
 
@@ -307,12 +351,17 @@ export function optionOps({ shot, strings, view = {} } = {}) {
   const emitMarkers = view.debugMarkers === true || !inGame;
   const arg56c = (shot.createArg ?? view.createArg) ? 1 : 0;
   const ingameBar = inGame && arg56c === 0;
-  pushOptionTabTextAndMarkerOps(ops, shot, strings, emitMarkers, inGame);
-  pushOptionRowOps(ops, shot, strings, emitMarkers, inGame);
+  const layout = shot.layout || null;
+  // List2 gate: an explicit view.fullviewAllowed/serverFullview override
+  // wins over the snapshot's; absent both, the row stays (legacy shots).
+  const fvView = view.fullviewAllowed !== undefined ? view.fullviewAllowed : view.serverFullview;
+  const laneShot = fvView === undefined ? shot : { ...shot, fullviewAllowed: fvView !== false, serverFullview: fvView !== false };
+  pushOptionTabTextAndMarkerOps(ops, laneShot, strings, emitMarkers, inGame, layout);
+  pushOptionRowOps(ops, laneShot, strings, emitMarkers, inGame, layout);
   if (shot.tab === 2) pushOptionNetworkOps(ops, strings);
-  if (shot.tab === 3) pushOptionAccountOps(ops, strings, emitMarkers, inGame);
+  if (shot.tab === 3) pushOptionAccountOps(ops, strings, emitMarkers, inGame, layout);
   const showBottom = shot.tab === 0 || shot.tab === 1;
   const states = resolveOptionBottomStates(showBottom, ingameBar, inGame, view);
-  pushOptionBottomAndSpriteOps(ops, shot, states, { showBottom, ingameBar, inGame, view, emitMarkers });
+  pushOptionBottomAndSpriteOps(ops, laneShot, states, { showBottom, ingameBar, inGame, view, emitMarkers, layout });
   return ops;
 }

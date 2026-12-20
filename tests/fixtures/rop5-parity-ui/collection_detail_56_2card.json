@@ -8,6 +8,7 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {
     "profileNewRead": [
       0,
@@ -404,14 +405,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#34a0ea",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             186,
             141,
             162,
             440
+          ],
+          "wrappedLines": [
+            "양시백"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "양시백"
+            }
           ]
         },
         {
@@ -478,14 +492,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#f1f403",
           "outlineColor": "#5c5f0c",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             186,
             141,
             162,
             440
+          ],
+          "wrappedLines": [
+            "권혜연"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "권혜연"
+            }
           ]
         },
         {
@@ -552,14 +579,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#f1f403",
           "outlineColor": "#5c5f0c",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             186,
             141,
             162,
             440
+          ],
+          "wrappedLines": [
+            "배준혁"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "배준혁"
+            }
           ]
         },
         {
@@ -1094,18 +1134,32 @@
             402,
             160,
             497,
-            28
+            50
           ],
           "align": 9,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#adab92",
           "outlineColor": "#3f401a",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             376,
             118,
             549,
             472
+          ],
+          "wrappedLines": [
+            "아이들을 지켜보면서 사라진 하태",
+            "성을 찾아내겠다고 결심했다."
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "아이들을 지켜보면서 사라진 하태성을 찾아내겠다고 결심했다."
+            }
           ]
         },
         {
@@ -1192,18 +1246,32 @@
             402,
             383,
             497,
-            28
+            50
           ],
           "align": 9,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#adab92",
           "outlineColor": "#3f401a",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             376,
             118,
             549,
             472
+          ],
+          "wrappedLines": [
+            "김주황, 허건오를 죽인 자를 찾지 ",
+            "못했다며 하태성을 만류했다."
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "김주황, 허건오를 죽인 자를 찾지 못했다며 하태성을 만류했다."
+            }
           ]
         },
         {

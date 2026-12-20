@@ -157,6 +157,72 @@ function rop5LetterSpace(fontSpec) {
   return Number.isFinite(raw) && raw > 0 ? raw : 0;
 }
 
+/** Active FreeType 2 metrics (`rop5-font-metrics-v1`); null = ctx fallback. */
+let activeFontMetrics = null;
+
+export function setRop5FontMetrics(metrics) {
+  if (metrics === null || metrics === undefined) {
+    activeFontMetrics = null;
+    return null;
+  }
+  const valid = metrics && typeof metrics === 'object'
+    && metrics.format === 'rop5-font-metrics-v1'
+    && metrics.slots && typeof metrics.slots === 'object';
+  if (!valid) {
+    throw new TypeError('setRop5FontMetrics: expected rop5-font-metrics-v1 metrics object with slots object');
+  }
+  activeFontMetrics = metrics;
+  return activeFontMetrics;
+}
+
+export function getRop5FontMetrics() {
+  return activeFontMetrics;
+}
+
+export function resolveRop5MetricsSlot(fontSpec, metrics = getRop5FontMetrics()) {
+  if (!metrics?.slots) return null;
+  const { size } = rop5NormalizeFont(fontSpec);
+  const slotKey = fontSpec?.id === 1 || fontSpec?.id === '1'
+    || /RoP5NanumGothic|Nanum/i.test(rop5FamilyText(fontSpec))
+    ? 'slot1'
+    : size >= 34 ? 'slot0_big' : 'slot0_small';
+  const slot = metrics.slots[slotKey];
+  if (!slot) return null;
+  return { slot, slotKey, scale: slot.size > 0 ? size / slot.size : 1 };
+}
+
+function rop5IsWideCodePoint(cp) {
+  return (cp >= 0x1100 && cp <= 0x11ff) || (cp >= 0x2e80 && cp <= 0xa4cf)
+    || (cp >= 0xac00 && cp <= 0xd7a3) || (cp >= 0xf900 && cp <= 0xfaff)
+    || (cp >= 0xfe30 && cp <= 0xfe6f) || (cp >= 0xff00 && cp <= 0xff60)
+    || (cp >= 0x20000 && cp <= 0x2fffd) || (cp >= 0x30000 && cp <= 0x3fffd);
+}
+
+export function measureRop5CharWidth(ch, fontSpec, metrics = getRop5FontMetrics()) {
+  const resolved = resolveRop5MetricsSlot(fontSpec, metrics);
+  if (!resolved) return null;
+  const cp = String(ch).codePointAt(0);
+  if (cp === undefined) return 0;
+  const single = String.fromCodePoint(cp);
+  const { slot, scale } = resolved;
+  let adv;
+  if (cp >= 0x20 && cp <= 0x7e && slot.ascii?.[cp - 0x20] != null) adv = slot.ascii[cp - 0x20];
+  else if (slot.hangulOverrides?.[single] != null) adv = slot.hangulOverrides[single];
+  else if (slot.extra?.[single] != null) adv = slot.extra[single];
+  else if (rop5IsWideCodePoint(cp)) adv = slot.hangulDefault ?? slot.ascii?.[63 - 32] ?? 0;
+  else adv = slot.ascii?.[63 - 32] ?? 0;
+  return scale === 1 ? adv : Math.round(adv * scale);
+}
+
+function rop5MetricsLetterSpace(fontSpec, resolved) {
+  if (fontSpec && typeof fontSpec === 'object'
+    && fontSpec.letterSpace !== undefined && fontSpec.letterSpace !== null) {
+    return rop5LetterSpace(fontSpec);
+  }
+  const slotSpace = Number(resolved.slot.letterSpace);
+  return (Number.isFinite(slotSpace) ? slotSpace : 0) * resolved.scale;
+}
+
 /** Format a crisp CSS font string without faux-bold on native RoP5 faces. */
 export function formatRop5CssFont(fontSpec) {
   const { spec, size } = rop5NormalizeFont(fontSpec);
@@ -182,8 +248,23 @@ function rop5CodePointCount(str) {
 
 /** Measure text with the canonical CSS font + native letter spacing. */
 export function measureRop5Text(ctx, text, fontSpec) {
-  if (!ctx || typeof ctx.measureText !== 'function') return 0;
   const str = text === undefined || text === null ? '' : String(text);
+  const metrics = fontSpec?.metrics ?? getRop5FontMetrics();
+  const resolved = metrics ? resolveRop5MetricsSlot(fontSpec, metrics) : null;
+  if (resolved) {
+    if (str === '') return 0;
+    let sum = 0;
+    let count = 0;
+    for (let i = 0; i < str.length; i += 1) {
+      const cp = str.codePointAt(i);
+      if (cp === undefined) break;
+      if (cp > 0xffff) i += 1;
+      count += 1;
+      sum += measureRop5CharWidth(String.fromCodePoint(cp), fontSpec, metrics) ?? 0;
+    }
+    return sum + Math.max(0, count - 1) * rop5MetricsLetterSpace(fontSpec, resolved);
+  }
+  if (!ctx || typeof ctx.measureText !== 'function') return 0;
   const hasSpacing = 'letterSpacing' in ctx;
   const prevFont = ctx.font;
   const prevSpacing = hasSpacing ? ctx.letterSpacing : undefined;
@@ -260,70 +341,33 @@ function rop5SplitStyledParagraphs(chars) {
   return paragraphs;
 }
 
-function rop5IsWhitespace(ch) {
-  return /\s/.test(ch);
-}
-
-function rop5TokenizeStyled(chars) {
-  const tokens = [];
-  let current = [];
-  let currentWs = null;
-  for (const item of chars) {
-    const ws = rop5IsWhitespace(item.ch);
-    if (current.length > 0 && ws !== currentWs) {
-      tokens.push(current);
-      current = [];
-    }
-    current.push(item);
-    currentWs = ws;
-  }
-  if (current.length > 0) tokens.push(current);
-  return tokens;
-}
-
 function rop5MeasureChars(ctx, chars, fontSpec) {
   return measureRop5Text(ctx, rop5JoinStyled(chars), fontSpec);
 }
 
-function rop5AppendWrappedToken(ctx, token, maxW, fontSpec, acc) {
-  for (const item of token) {
-    if (acc.line.length === 0) {
-      acc.line = [item];
-      continue;
-    }
-    const candidate = acc.line.concat([item]);
-    if (rop5MeasureChars(ctx, candidate, fontSpec) > maxW) {
-      acc.lines.push(acc.line);
-      acc.line = [item];
-    } else {
-      acc.line = candidate;
-    }
-  }
-}
-
 function rop5WrapStyledParagraph(ctx, chars, maxW, fontSpec) {
   if (chars.length === 0) return [[]];
-  const tokens = rop5TokenizeStyled(chars);
   const lines = [];
-  const acc = { lines, line: [] };
-  for (const token of tokens) {
-    const isWs = rop5IsWhitespace(token[0].ch);
-    if (acc.line.length === 0) {
-      if (rop5MeasureChars(ctx, token, fontSpec) <= maxW) acc.line = token.slice();
-      else rop5AppendWrappedToken(ctx, token, maxW, fontSpec, acc);
+  let line = [];
+  for (const item of chars) {
+    if (line.length === 0) {
+      line = [item];
       continue;
     }
-    if (rop5MeasureChars(ctx, acc.line.concat(token), fontSpec) <= maxW) {
-      acc.line = acc.line.concat(token);
+    // ARM32 CalculateLine: space/tab accumulate unchecked, never trigger
+    // the overflow check (@0x198368; layoutRoP5Dialogue in dialogue.js).
+    if (item.ch === ' ' || item.ch === '\t') {
+      line.push(item);
       continue;
     }
-    lines.push(acc.line);
-    acc.line = [];
-    if (isWs) continue;
-    if (rop5MeasureChars(ctx, token, fontSpec) <= maxW) acc.line = token.slice();
-    else rop5AppendWrappedToken(ctx, token, maxW, fontSpec, acc);
+    if (rop5MeasureChars(ctx, line.concat([item]), fontSpec) <= maxW) {
+      line.push(item);
+    } else {
+      lines.push(line);
+      line = [item];
+    }
   }
-  if (acc.line.length > 0 || lines.length === 0) lines.push(acc.line);
+  if (line.length > 0 || lines.length === 0) lines.push(line);
   return lines;
 }
 

@@ -3,7 +3,8 @@ import { describe as __suiteDescribe } from 'node:test';
 import { DEFAULT_PACK, extractEntry } from '../../../scripts/rop5-pack.mjs';
 import { getActiveRoP5PatchPolicy, setActiveRoP5PatchPolicy, STRICT_ORIGINAL_ROP5_POLICY } from '../../../src/packs/rop5/core/patches/policy.js';
 import { addRoP5FightValue, changeRoP5DeadScreenState, changeRoP5SpriteAction, createRoP5DeadScreen, createRoP5InquiryFlash, createRoP5Minigame, createRoP5QtePressRunner, createRoP5QteVerdict, drawRoP5DeadScreen, fireRoP5InquiryFlash, handleRoP5MinigameInput, planRoP5Fight, planRoP5Qte, pressRoP5QtePressRunner, qteToScreenXY, ROP5_DEAD_SPRITE_CUTS, ROP5_DEADSCREEN_FLASH, ROP5_DEADSCREEN_TICK6, ROP5_FIGHT_COUNTDOWN_FRAMES, ROP5_FIGHT_FLASH_ALPHA, ROP5_FIGHT_SHAKE_Y, ROP5_FIGHT_SPRITE_DATAS, ROP5_GAMEOVER_RETRY, ROP5_INQ_DAMAGE_ALPHA_STEP, ROP5_INQ_DAMAGE_COLOR, ROP5_MINIGAME_FORMS, ROP5_MINIGAME_RUN_ADDR, ROP5_QTE_ART_PAIRS, ROP5_QTE_DIM_ALPHA, ROP5_QTE_ELEMENT_STATE, ROP5_QTE_HIT_RADIUS, ROP5_QTE_HIT_RADIUS_BY_KIND, ROP5_QTE_OPS, ROP5_QTE_SPRITE_SETS, ROP5_QTE_STATE, ROP5_QTE_TIMER_CAP_FRAMES, ROP5_QTE_TYPES, ROP5_QTE_VERDICT_RULES, roP5DeadManAlign, roP5DeadMotions, roP5DeadSlotSets, roP5DeadSpriteData, roP5FightArt, roP5FightStep, roP5GameOverRetryTrace, roP5InquiryDamageArms, roP5QteActivate as __imp_1_roP5QteActivate, roP5QteArt, roP5QteHit, roP5QtePressRadius, roP5SetDeadScreen, setRoP5DeadScreen, setRoP5FightSpr, stepRoP5Fight, stepRoP5FightSprites, stepRoP5InquiryDamageFlash, stepRoP5InquiryFlash, stepRoP5QtePressRunner, stepRoP5QteVerdict, tickRoP5Runners } from '../../../src/packs/rop5/core/minigames/minigame.js';
-import { paintRoP5Qte } from '../../../src/packs/rop5/render/qte-paint.js';
+import { drawCflUiForm } from '../../../src/packs/rop5/ui/cfl-ui/index.js';
+import { createCflUiQteForm } from '../../../src/packs/rop5/ui/cfl-ui/minigames/qte-form.js';
 import { createRoP5QteEngine, createRoP5TouchParser, noteRoP5Touch, ROP5_QTE_CUT_COUNTS, roP5QteActivate as __imp_0_roP5QteActivate, roP5QteArtTables, roP5QteDraw, roP5QteExit, roP5QteUpdate, unlockRoP5Touch } from '../../../src/packs/rop5/core/minigames/qte-engine.js';
 import { parseRoP5Script } from '../../../src/packs/rop5/core/script.js';
 import { getRoP5Text, parseRoP5Tables } from '../../../src/packs/rop5/core/tables.js';
@@ -17,7 +18,7 @@ import { lineHeightRoP5, ROP5_TALK_OVERFLOW_RULE, talkLineCapRoP5 } from '../../
 import { createRop5AssetLoader } from '../../../src/packs/rop5/resources/assets.js';
 import { createRoP5ArtMount, ROP5_MOUNT_ART_NONE } from '../../../src/packs/rop5/resources/mount.js';
 import { applyPrintMode, applyRoP5PrintLine, applyRoP5PrintState, boxKindForPrintType, calcRoP5Arg, choiceRowColors, confirmRoP5Choice, createRoP5Choice, createRoP5Play, createRoP5PlayChoice, createRoP5Typewriter, cssRoP5, endTagRoP5, hitTestRoP5Choice, isRoP5SmallUi, isRoP5TypingEnd, layoutRoP5Dialogue, lineColorsRoP5, markerPoseRoP5, paintRoP5Dialogue, printAnchorFor, printTextBox, refreshRoP5Flags, resolveRoP5Speaker, resolveRoP5Voice, ROP5_CHARACTER_ROWS, ROP5_CHOICE_ALIGN, ROP5_CHOICE_COLORS, ROP5_CHOICE_ROWS, ROP5_CHOICE_SOUND_CONFIRM, ROP5_CHOICE_SOUND_DENIED, ROP5_FIXED_NAME, ROP5_HIGHLIGHT_COLORS, ROP5_MARKER_DX, ROP5_NAME_ALIGN, ROP5_NAME_COLORS, ROP5_NAME_PLATE, ROP5_PRINT_MARGIN, ROP5_REVEAL_MODE_STEPS, ROP5_REVEAL_STEP_DEFAULT, ROP5_TALKBOX, ROP5_TYPE_MAX_LINES, stepRoP5ChoiceTimer, stepRoP5PlayReveal, stripRoP5Line, tagStepRoP5, tickRoP5Typewriter, timeoutRoP5Choice, typewriterLineClip } from '../../../src/packs/rop5/ui/dialogue.js';
-import { parseRoP5Forms } from '../../../src/packs/rop5/ui/forms.js';
+import { parseRoP5Form, parseRoP5Forms } from '../../../src/packs/rop5/ui/forms.js';
 import { beenHit } from '../../../src/packs/rop5/ui/hittest.js';
 import { roP5QteLiveSurface } from '../../../src/packs/rop5/ui/qte.js';
 import { PackError } from '../../../src/platform/primitives/errors.js';
@@ -1770,39 +1771,43 @@ describe('rop5-scene: P5-Z SET_40 art source and QTE layers', () => {
     assert.deepEqual(planRoP5Qte({ ...qte, idle: true }).ops, []);
   });
 
-  test('QTE paint executes real set-68 records on a recording ctx', () => {
-    const parsed = parseRoP5SpriteSet(fs.readFileSync(join(SPRITE_DIR, '1_68.bin')), 68);
+  test('QTE paint executes real set-68 records on a recording ctx via cfl-ui qte-form', () => {
+    const parsed68 = parseRoP5SpriteSet(fs.readFileSync(join(SPRITE_DIR, '1_68.bin')), 68);
+    const form1Bytes = new Uint8Array(fs.readFileSync(join(HERE, '..', 'public', 'assets5', 'blobs', 'gameui.png', '1_0.bin')));
+    const form1 = parseRoP5Form(form1Bytes, { formIndex: 0 });
     const shots = [];
     const ctx = {
       save() {}, restore() {}, beginPath() {}, closePath() {}, fill() {}, stroke() {},
-      moveTo() {}, lineTo() {}, arc() {},
+      rect() {}, clip() {}, moveTo() {}, lineTo() {}, arc() {},
       translate() {}, scale() {}, rotate() {},
       set globalAlpha(v) { this._a = v; }, get globalAlpha() { return this._a; },
       set fillStyle(v) { this._f = v; }, get fillStyle() { return this._f; },
       set strokeStyle(v) { this._s = v; }, get strokeStyle() { return this._s; },
       set lineWidth(v) { this._l = v; }, get lineWidth() { return this._l; },
-      fillRect(x, y, w, h) { shots.push({ op: 'fillRect', x, y, w, h }); },
+      fillRect(x, y, w, h) { shots.push({ op: 'fillRect', x, y, w, h, alpha: this._a }); },
       drawImage(img, ...a) { shots.push({ op: 'drawImage', img, a }); },
     };
-    const qte = {
-      type: 'tab', xPct: 50, yPct: 50, status: 'pending',
-      currentCount: 0, targetCount: 1, motion: 0,
-      centerSprite: { setNo: 68, dataIdx: 0, cutIdx: 0 },
-    };
     const assets = {
-      spriteSet: (s) => (s === 68 ? parsed : null),
-      spriteImage: () => ({ tag: 'part' }),
+      spriteSet: (s) => (s === 68 ? parsed68 : null),
+      spriteImage: () => ({ tag: 'part', width: 8, height: 8 }),
       imageSize: () => ({ w: 8, h: 8 }),
     };
-    const n = paintRoP5Qte(ctx, planRoP5Qte(qte), assets);
+    const qteAdapter = createCflUiQteForm(form1, {
+      surface: { width: 960, height: 640 },
+      mode: 'hold',
+      elementState: 0,
+      targetPos: { x: 480, y: 320 },
+    });
+    const traceOps = [];
+    drawCflUiForm(ctx, qteAdapter.form, assets, { traceSink: (op) => traceOps.push(op) });
     const fills = shots.filter((s) => s.op === 'fillRect');
     const draws = shots.filter((s) => s.op === 'drawImage');
     assert.equal(fills.length, 1); // the 0x3c dim pass
     assert.equal(fills[0].w, 960);
-    // painted = 1 dim + centre cut-0 frame (1 part) + indicator cut-0 frame
-    // (1 part) — real records of the staged set 68.
-    assert.equal(n, 3);
-    assert.equal(draws.length, 2);
+    assert.equal(fills[0].alpha, 0.6);
+    assert.ok(draws.length >= 1, 'real set-68 sprite parts painted via cfl-ui qte-form');
+    assert.ok(traceOps.some((op) => op.kind === 'rect' && op.box[2] === 960));
+    assert.ok(traceOps.some((op) => op.kind === 'sprite' && op.setNo === 68 && op.dataIdx === 0));
   });
 
   test('press geometry is the @0x11cd42-5e circle (caller radius, le test)', () => {
@@ -2555,24 +2560,17 @@ describe('rop5-scene: P5-AB staff roll (op196 park, surface settled)', () => {
       viewH: 640,
       state1: true,
       fade1: { active: true, level: 40 }, // so fade1 exists to be ordered after
-      staff: {
-        active: true,
-        rows: [{ y: 600, row: 0, h: 20 }],
-        next: 1,
-        count: 1,
-        speed: 5,
-        wrapW: 900,
-        x: 480,
-        viewH: 640,
-        texts: new Map([[0, new Uint8Array([0x41])]]),
-      },
+      fx: [
+        { stage: 'tutorial', kind: 'sprite', x: 0, y: 0, sprite: { setNo: 3, dataIdx: 0, cutIdx: 0 } },
+        { stage: 'staff', kind: 'cfl-ui-overlay', role: 'staff-cfl-ui', bridge: null, method: 'paintStaffRoll', payload: null },
+      ],
     };
     const ops = planRoP5Scene(v).ops;
     const idx = (s) => ops.findIndex((o) => o.stage === s);
     assert.ok(idx('tutorial') < idx('staff'));
     assert.ok(idx('staff') < idx('fade1'));
-    assert.equal(ops[idx('staff')].kind, 'rect');
-    assert.equal(ops[idx('staff') + 1].kind, 'staffLine');
+    assert.equal(ops[idx('staff')].kind, 'cfl-ui-overlay');
+    assert.equal(ops[idx('staff')].role, 'staff-cfl-ui');
     // stage address = DrawStaff call site @0x14991a (K-scene §1.2 step 10)
     assert.equal(ops[idx('staff')].addr, 0x14991a);
   });

@@ -1,7 +1,7 @@
 /** RoP2 G6 fast-full-playthrough data (SCENARIOS owner; GENERATED).
  *
  * @GENERATED-DO-NOT-EDIT@ by `npm run rop2:regen` - review its diff, never hand-edit the body.
- * vm-hash: 4ace07c41db0f6313fcefd4352b5579b9acae87f4b4c15b999123dcf58ceba12  (sha256 over src/platform/event-vm/vm-core.js + every .js under src/packs/rop2/core; refresh with: npm run rop2:regen)
+ * vm-hash: 79e3b68dd17c36b3f8bf02a55b70c9f2c729c6b697bfca9df22975bd2298f116  (sha256 over src/platform/event-vm/vm-core.js + every .js under src/packs/rop2/core; refresh with: npm run rop2:regen)
  *
   * One entry per HONESTLY REPLAYABLE frozen VERIFIED-MODEL route in
   * tests/fixtures/rop2-routes (all 30 endings derive; any future

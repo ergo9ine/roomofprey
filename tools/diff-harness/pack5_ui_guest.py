@@ -67,6 +67,8 @@ from unicorn.arm_const import (  # noqa: E402
     UC_ARM_REG_R1,
     UC_ARM_REG_R2,
     UC_ARM_REG_R3,
+    UC_ARM_REG_R4,
+    UC_ARM_REG_R8,
     UC_ARM_REG_S0,
     UC_ARM_REG_SP,
 )
@@ -160,6 +162,62 @@ def _decode_guest_text(raw: bytes) -> str:
         except UnicodeDecodeError:
             continue
     return raw.decode("utf-8", "replace")
+
+
+# Real FreeType 2 faces (freetype-py) for glyph advances + integer metrics.
+# `_ensure_runtime_imports()` above already put `.venv-audit/Lib/site-packages`
+# on sys.path. C Face objects stay in these module-level caches only -- never
+# in snapshot()/deepcopy host state (per-guest metadata is plain dicts).
+try:
+    import freetype as _freetype
+except Exception:  # noqa: BLE001 - guest falls back to zero widths without it
+    _freetype = None  # type: ignore[assignment]
+
+_FT_FACE_CACHE: dict[tuple[str, int], object] = {}
+_FT_ADV_CACHE: dict[tuple[str, int, int, int], int] = {}
+
+
+def parse_styled_runs(raw_text: str) -> list[dict]:
+    """Exact mirror of `rop5_ui_diff.mjs:extractStyledRuns` raw-text branch:
+    `[{"colorIndex": None | int(0..9), "text": ...}]`, `\\x07<0-9>` pushes
+    the current index and sets the digit, `\\x0b` pops, consecutive runs
+    with the same colorIndex merge, empty runs drop."""
+    out: list[dict] = []
+    stack: list[int | None] = []
+    color_index: int | None = None
+    cur = ""
+
+    def flush() -> None:
+        nonlocal cur
+        if cur == "":
+            return
+        if out and out[-1]["colorIndex"] == color_index:
+            out[-1]["text"] += cur
+        else:
+            out.append({"colorIndex": color_index, "text": cur})
+        cur = ""
+
+    i = 0
+    while i < len(raw_text):
+        ch = raw_text[i]
+        if ch == "\x07":
+            d = raw_text[i + 1] if i + 1 < len(raw_text) else ""
+            if d and "0" <= d <= "9":
+                flush()
+                stack.append(color_index)
+                color_index = int(d)
+                i += 1
+            i += 1
+            continue
+        if ch == "\x0b":
+            flush()
+            color_index = stack.pop() if stack else None
+            i += 1
+            continue
+        cur += ch
+        i += 1
+    flush()
+    return out
 
 
 class Pack5UiGuest:
@@ -454,6 +512,9 @@ class Pack5UiGuest:
         self._image_ctrl_cached: int | None = None
         self._img_ptr_cache: dict[int, tuple[int, int]] = {}
         self._img_ptr_map: dict[int, tuple[int, int]] | None = None
+        self._custom_img_ptr_map: dict[int, tuple[int, int]] = {}
+        self._ft_fonts: dict[int, dict] = {}
+        self._text_collect_stack: list[dict] = []
         self._number_depth = 0
         self._impl_depth = 0
         self.font_slot = 0
@@ -750,6 +811,8 @@ class Pack5UiGuest:
                 # DrawImageImpl frame is live, so this is 0 in practice;
                 # restore() resets it to 0 regardless.
                 "_impl_depth": int(self._impl_depth),
+                "_custom_img_ptr_map": dict(self._custom_img_ptr_map),
+                "_ft_fonts": {k: dict(v) for k, v in self._ft_fonts.items()},
             },
         }
 
@@ -822,6 +885,9 @@ class Pack5UiGuest:
         self.efont_color = hs.get("efont_color", 0xFFFFFFFF)
         self.efont_outline = hs.get("efont_outline", 0xFF000000)
         self.efont_alpha_pct = hs.get("efont_alpha_pct", 100)
+        self._custom_img_ptr_map = dict(hs.get("_custom_img_ptr_map", {}))
+        self._ft_fonts = {k: dict(v) for k, v in hs.get("_ft_fonts", {}).items()}
+        self._text_collect_stack = []
 
     # ------------------------------------------------------------ frames / ops
     def begin_frame(self) -> None:
@@ -830,6 +896,7 @@ class Pack5UiGuest:
         self.frame_forms = []
         self._number_depth = 0
         self._impl_depth = 0
+        self._text_collect_stack = []
         self.efont_slot = 0
         self.efont_color = 0xFFFFFFFF
         self.efont_outline = 0xFF000000
@@ -1232,6 +1299,9 @@ class Pack5UiGuest:
         later are found by a direct range scan on a map miss."""
         if not img_ptr:
             return (-1, -1)
+        custom = self._custom_img_ptr_map.get(img_ptr)
+        if custom is not None:
+            return custom
         if self._img_ptr_map is None:
             self._img_ptr_map = {}
             ctrl = self._image_ctrl_ptr()
@@ -1279,6 +1349,325 @@ class Pack5UiGuest:
 
     def _resolve_set_no(self, set_ptr: int) -> int:
         return self._resolve_image_set_no(set_ptr)
+
+    # ------------------------------------------------------------ FreeType fonts
+    def _ft_face_for(self, path: str, font_size: int):
+        """Cached `freetype.Face` for (path, size), char-size set at creation."""
+        if _freetype is None:
+            return None
+        key = (str(path), int(font_size))
+        face = _FT_FACE_CACHE.get(key)
+        if face is not None:
+            return face
+        try:
+            face = _freetype.Face(str(path))
+        except Exception:
+            return None
+        _FT_FACE_CACHE[key] = face
+        try:
+            face.set_char_size(int(font_size) << 6, 0, 72, 0)
+        except Exception:
+            pass
+        return face
+
+    def _ft_metrics_for_face(self, face, load_flags: int) -> dict | None:
+        try:
+            asc = int(math.ceil(face.size.ascender / 64.0))
+            desc = int(math.ceil(-face.size.descender / 64.0))
+            render_h = int(max(math.ceil(face.size.height / 64.0), asc + desc))
+            max_adv = int(math.ceil(face.size.max_advance / 64.0))
+            baseline_offset = int(render_h - desc)
+        except Exception:
+            return None
+        try:
+            face.load_char(" ", load_flags)
+            space_adv = int(face.glyph.advance.x >> 6)
+        except Exception:
+            space_adv = 0
+        return {
+            "asc": asc, "desc": desc, "renderHeight": render_h,
+            "maxAdvance": max_adv, "baselineOffset": baseline_offset,
+            "spaceAdvance": space_adv,
+        }
+
+    def _ft_apply_font_metrics(self, font_ptr: int, *, force: bool = False) -> dict | None:
+        """Real FreeType metrics for a cflFreeTypeFont object, written into
+        guest memory exactly where native `flCompleteInit` writes them
+        (+4 max_adv, +6 render_h, +8 asc, +0xa desc, +0xe baseline,
+        +0x10 flags|2 & ~0x100000, +0x100 tab width). Plain-dict metadata
+        is kept in `self._ft_fonts` (JSON-safe; no C Face objects)."""
+        if not font_ptr:
+            return None
+        if not force:
+            cached = self._ft_fonts.get(font_ptr)
+            if cached is not None:
+                return cached
+        try:
+            name_ptr = self.r32(font_ptr + 0x98)
+            file_name = self.cstr_text(name_ptr, 512) if name_ptr else ""
+            font_size = int(self.r16(font_ptr + 0x74) or 14)
+            flags = int(self.r32(font_ptr + 0x10))
+        except Exception:
+            return None
+        low = file_name.lower()
+        if "yba" in low:
+            ttf_path = str(self.fonts_dir / "yba.ttf")
+            family_slot = 0
+        else:
+            # "nanumgothic" and every other/unknown face fall back here.
+            ttf_path = str(self.fonts_dir / "NanumGothic.ttf")
+            family_slot = 1
+        face = self._ft_face_for(ttf_path, font_size)
+        if face is None:
+            return None
+        load_flags = 0x28 if (flags & 0x1000000) else 8
+        metrics = self._ft_metrics_for_face(face, load_flags)
+        if metrics is None:
+            return None
+        render_h = metrics["renderHeight"]
+        baseline_offset = metrics["baselineOffset"]
+        tab_w = 0x20 if (flags & 0x2000) else int(metrics["spaceAdvance"] << 2)
+        new_flags = (flags | 0x2) & ~0x100000
+        try:
+            self.w16(font_ptr + 0x04, metrics["maxAdvance"])
+            self.w16(font_ptr + 0x06, render_h)
+            self.w16(font_ptr + 0x08, metrics["asc"])
+            self.w16(font_ptr + 0x0A, metrics["desc"])
+            self.w8(font_ptr + 0x0E, baseline_offset & 0xFF)
+            self.w32(font_ptr + 0x10, new_flags)
+            self.w32(font_ptr + 0x100, tab_w)
+        except Exception:
+            pass
+        try:
+            raw_slot = int(s32(self.r32(font_ptr + 0x14)))
+        except Exception:
+            raw_slot = -1
+        font_slot = raw_slot if raw_slot in (0, 1) else family_slot
+        meta = {
+            "path": ttf_path,
+            "fontSize": int(font_size),
+            "renderHeight": int(render_h),
+            "baselineOffset": int(baseline_offset),
+            "flags": int(new_flags),
+            "fontSlot": int(font_slot),
+        }
+        self._ft_fonts[font_ptr] = meta
+        return meta
+
+    def _font_metrics(self, font_ptr: int, fallback_slot: int = 0) -> dict:
+        """{fontSlot, fontSize, renderHeight, baselineOffset} for a font
+        object: stored FreeType metadata first (lazily applying the same
+        genuine metrics when flCompleteInit never ran for this object),
+        then a slot-table face metric, then finite slot defaults."""
+        meta = self._ft_fonts.get(font_ptr) if font_ptr else None
+        if meta is None and font_ptr:
+            meta = self._ft_apply_font_metrics(font_ptr)
+        if meta is not None:
+            return {
+                "fontSlot": int(meta["fontSlot"]),
+                "fontSize": int(meta["fontSize"]),
+                "renderHeight": int(meta["renderHeight"]),
+                "baselineOffset": int(meta["baselineOffset"]),
+            }
+        slot = int(fallback_slot) if fallback_slot in (0, 1) else 0
+        ttf_path = str(self.fonts_dir / ("yba.ttf" if slot == 0 else "NanumGothic.ttf"))
+        size = 38 if slot == 0 else 20
+        face = self._ft_face_for(ttf_path, size)
+        if face is not None:
+            metrics = self._ft_metrics_for_face(face, 8)
+            if metrics is not None:
+                return {
+                    "fontSlot": slot, "fontSize": size,
+                    "renderHeight": int(metrics["renderHeight"]),
+                    "baselineOffset": int(metrics["baselineOffset"]),
+                }
+        return {"fontSlot": slot, "fontSize": size, "renderHeight": size, "baselineOffset": size}
+
+    def _ft_char_advance(self, font_ptr: int, cp: int) -> int:
+        if not font_ptr or cp == 0:
+            return 0
+        meta = self._ft_fonts.get(font_ptr)
+        if meta is None:
+            meta = self._ft_apply_font_metrics(font_ptr)
+        if meta is None:
+            return 0
+        try:
+            flags = int(self.r32(font_ptr + 0x10))
+        except Exception:
+            flags = int(meta.get("flags", 0))
+        load_flags = 0x28 if (flags & 0x1000000) else 8
+        key = (str(meta["path"]), int(meta["fontSize"]), int(load_flags), int(cp))
+        cached = _FT_ADV_CACHE.get(key)
+        if cached is not None:
+            return int(cached)
+        face = self._ft_face_for(str(meta["path"]), int(meta["fontSize"]))
+        advance = 0
+        if face is not None:
+            try:
+                face.set_char_size(int(meta["fontSize"]) << 6, 0, 72, 0)
+                face.load_char(chr(int(cp)), int(load_flags))
+                advance = max(0, int(face.glyph.advance.x >> 6))
+            except Exception:
+                advance = 0
+        _FT_ADV_CACHE[key] = int(advance)
+        return int(advance)
+
+    def _text_font_style(self, font_ptr: int) -> tuple[int, int, int]:
+        """(color word, outline word, alpha 0..255) from the genuine font
+        object (color +0x2c, outline +0x30, alpha pct +0x20); host-tracked
+        EFont values only when there is no font object at all."""
+        if not font_ptr:
+            return (int(self.efont_color), int(self.efont_outline), self._alpha255(self.efont_alpha_pct))
+        color, outline, pct = 0, 0, 100
+        try:
+            color, outline = self.r32(font_ptr + 0x2C), self.r32(font_ptr + 0x30)
+            raw_pct = self.r16(font_ptr + 0x20)
+            if 0 < raw_pct <= 100:
+                pct = raw_pct
+        except Exception:
+            pass
+        aa = (color >> 24) & 0xFF
+        alpha = round(aa * pct / 100) if aa else self._alpha255(pct)
+        return (int(color), int(outline), int(alpha))
+
+    def _tag_raw_text(self, tag_ptr: int) -> str:
+        """Raw cflTagString text: buffer at +0x0c, +0x28 parsed fallback."""
+        if not tag_ptr:
+            return ""
+        cp = 0
+        try:
+            cp = self.r32(tag_ptr + 0x0C)
+            if not cp:
+                cp = self.r32(tag_ptr + 0x28)
+        except Exception:
+            cp = 0
+        if not cp:
+            return ""
+        try:
+            return self.cstr_text(cp, 8192)
+        except Exception:
+            return ""
+
+    @staticmethod
+    def _visible_text_nonempty(raw_text: str) -> bool:
+        out: list[str] = []
+        i = 0
+        while i < len(raw_text):
+            ch = raw_text[i]
+            if ch == "\x07":
+                i += 2
+                continue
+            if ch == "\x0b":
+                i += 1
+                continue
+            out.append(ch)
+            i += 1
+        return bool("".join(out))
+
+    def _emit_text_op(
+        self, *, text: str, box: list[int], align: int, font_ptr: int,
+        line_gap: int, fallback_slot: int, wrapped_lines: list[str],
+    ) -> bool:
+        if not text and not wrapped_lines:
+            return False
+        metrics = self._font_metrics(font_ptr, fallback_slot)
+        line_height = int(metrics["renderHeight"] + int(line_gap))
+        color, outline, alpha = self._text_font_style(font_ptr)
+        self._emit({
+            "kind": "text", "formId": self.current_form_id(), "text": text,
+            "box": [int(v) for v in box], "align": int(align),
+            "fontSlot": int(metrics["fontSlot"]),
+            "fontSize": int(metrics["fontSize"]),
+            "lineHeight": int(line_height),
+            "baselineOffset": int(metrics["baselineOffset"]),
+            "color": _argb_hex(color), "outlineColor": _argb_hex(outline),
+            "alpha": int(alpha), "blend": "source-over",
+            "clip": self.current_clip(),
+            "wrappedLines": [str(v) for v in wrapped_lines],
+            "styledRuns": parse_styled_runs(text),
+        })
+        return True
+
+    def _finish_text_collector(self, collector: dict, draw_occurred: bool) -> None:
+        """Pop-side emission for one outer collector: leaf-captured lines
+        win; a nested collector that already emitted suppresses the
+        fallback (single op per outer call); otherwise fall back to the
+        raw text only when a non-empty draw occurred."""
+        raw_text = str(collector.get("raw_text") or "")
+        lines = collector.get("lines") or []
+        emitted = False
+        if lines:
+            grouped: dict[object, str] = {}
+            order: list[object] = []
+            for chunk in lines:
+                box = chunk.get("box")
+                key = box[1] if isinstance(box, list) and len(box) > 1 else chunk.get("y", 0)
+                if key not in grouped:
+                    grouped[key] = ""
+                    order.append(key)
+                grouped[key] += str(chunk.get("text") or "")
+            wrapped = [grouped[k] for k in order]
+            text = raw_text if raw_text else "".join(wrapped)
+            emitted = self._emit_resolved_text(collector, text, wrapped)
+        elif collector.get("emitted_children"):
+            emitted = False
+        elif draw_occurred and raw_text and self._visible_text_nonempty(raw_text):
+            wrapped = raw_text.split("\n")
+            if wrapped and wrapped[-1] == "":
+                wrapped.pop()
+            emitted = self._emit_resolved_text(collector, raw_text, wrapped)
+        if emitted and self._text_collect_stack:
+            parent = self._text_collect_stack[-1]
+            parent["emitted_children"] = int(parent.get("emitted_children", 0)) + 1
+
+    def _emit_resolved_text(self, collector: dict, text: str, wrapped: list[str]) -> bool:
+        source = collector.get("source")
+        if source == "efont":
+            efont = int(collector.get("efont") or 0)
+            gfx = int(getattr(self, "graphics_ptr", 0) or 0)
+            font = 0
+            if gfx:
+                try:
+                    font = int(self.r32(gfx + 0x98))
+                except Exception:
+                    font = 0
+            line_gap = 0
+            if efont:
+                try:
+                    line_gap = int(self.rs32(efont + 0x28))
+                except Exception:
+                    line_gap = 0
+            metrics = self._font_metrics(font, int(getattr(self, "efont_slot", 0) or 0))
+            line_height = int(metrics["renderHeight"] + line_gap)
+            bx, by, bw = (list(collector.get("box") or [0, 0, 0]) + [0, 0, 0])[:3]
+            vb = self._view_box(gfx)
+            box = [int(bx + vb[0]), int(by + vb[1]), int(bw), int(line_height)]
+            return self._emit_text_op(
+                text=text, box=box, align=int(collector.get("align") or 0),
+                font_ptr=font, line_gap=line_gap,
+                fallback_slot=int(getattr(self, "efont_slot", 0) or 0),
+                wrapped_lines=wrapped,
+            )
+        gfx = int(collector.get("gfx") or 0)
+        font = 0
+        if gfx:
+            try:
+                font = int(self.r32(gfx + 0x98))
+            except Exception:
+                font = 0
+        line_gap = 0
+        if font:
+            try:
+                line_gap = int(s8(self.r8(font + 0x0C)))
+            except Exception:
+                line_gap = 0
+        return self._emit_text_op(
+            text=text, box=list(collector.get("box") or [0, 0, 0, 0]),
+            align=int(collector.get("align") or 0), font_ptr=font,
+            line_gap=line_gap,
+            fallback_slot=int(getattr(self, "font_slot", 0) or 0),
+            wrapped_lines=wrapped,
+        )
 
     # ------------------------------------------------------------ event hooks
     def _record_event(self, req: list) -> None:
@@ -1731,6 +2120,12 @@ class Pack5UiGuest:
                     alpha_pct, _blend, fx_flip = g._fx_info(fx)
                     blend_fields = g._fx_blend_fields(fx)
                     set_no = g._resolve_image_set_no(ctx.get("set_ptr", 0))
+                    if set_no < 0 or int(ctx.get("img_no", -1)) < 0:
+                        _lk_set, _lk_img = g._lookup_img_ptr(img_ptr)
+                        if set_no < 0:
+                            set_no = _lk_set
+                        if int(ctx.get("img_no", -1)) < 0 and _lk_img >= 0:
+                            ctx = {**ctx, "img_no": _lk_img}
                     img_flags = ctx.get("flags", 0)
                     sx, sy, sw, sh = g._scaled_sprite_rect(gfx, dx, dy, w, h, fx, None)
                     g._emit({
@@ -1755,6 +2150,10 @@ class Pack5UiGuest:
                     blend_fields = g._fx_blend_fields(fx)
                     flags = s32(a[5])
                     img_no = g._resolve_img_no(sctx.get("image_set_ptr", 0), img_ptr)
+                    if img_no < 0:
+                        _lk_set, _lk_img = g._lookup_img_ptr(img_ptr)
+                        if _lk_img >= 0:
+                            img_no = _lk_img
                     sx, sy, sw, sh = g._scaled_sprite_rect(gfx, dx, dy, w, h, fx, sctx.get("pt"))
                     g._emit({
                         "kind": "sprite", "formId": g.current_form_id(),
@@ -1770,16 +2169,17 @@ class Pack5UiGuest:
                     g.suppress_tokens.append({"kind": "blit", "img": img_ptr, "x": int(dx), "y": int(dy), "w": int(w), "h": int(h)})
                     return PASS
                 # Direct DrawImageImpl (DrawImage wrapper / tiling leaf):
-                # emit an image op; identity resolved from the image-set
-                # controller scans when possible.
+                # emit an image op; identity resolved from the custom
+                # cflImage map first, then the image-set controller scans.
                 fx = a[4]
                 alpha_pct, _blend, fx_flip = g._fx_info(fx)
                 blend_fields = g._fx_blend_fields(fx)
                 flags = s32(a[5])
+                set_no, img_no = g._lookup_img_ptr(img_ptr)
                 sx, sy, sw, sh = g._scaled_sprite_rect(gfx, dx, dy, w, h, fx, None)
                 g._emit({
-                    "kind": "image", "formId": g.current_form_id(), "setNo": -1,
-                    "imgNo": -1,
+                    "kind": "image", "formId": g.current_form_id(), "setNo": int(set_no),
+                    "imgNo": int(img_no),
                     "x": sx, "y": sy, "w": int(sw), "h": int(sh),
                     "srcRect": [0, 0, int(w), int(h)] if (w or h) else None,
                     "alpha": g._alpha255(alpha_pct), **blend_fields,
@@ -1946,106 +2346,207 @@ class Pack5UiGuest:
         # null-box fallback uses the clipBox (gfx+0x48), which is in
         # the same viewBox-local space, so it is shifted/clamped to
         # screen space by _screen_clip_box as well.
-        def _font_style(g: "Pack5UiGuest", font: int) -> tuple[int, int, int]:
-            color, outline, pct = 0, 0, 100
-            if font:
-                try:
-                    color, outline = g.r32(font + 0x2C), g.r32(font + 0x30)
-                    raw_pct = g.r16(font + 0x20)
-                    if 0 < raw_pct <= 100:
-                        pct = raw_pct
-                except Exception:
-                    pass
-            aa = (color >> 24) & 0xFF
-            alpha = round(aa * pct / 100) if aa else g._alpha255(pct)
-            return color, outline, alpha
-
         text_addr = addr_of("_ZN11cflGraphics10flDrawTextEP7tFL_BOXPKcj")
         if text_addr is not None:
+            # Collector-stack entry/exit (PASS natively; epilogue pop at
+            # +0x78 = 0x1b1e94, single exit verified by Capstone). Args:
+            # gfx=r0, box=r1, text=r2, align=r3. The native body checks
+            # text/font/box before drawing (0x1b1e2a..0x1b1e66), which is
+            # exactly the fallback draw-occurred predicate recorded here.
             def on_text(g: "Pack5UiGuest") -> object:
                 this, box_ptr, text_ptr, align = g.args(4)
-                text = g.cstr_text(text_ptr, 8192) if text_ptr else ""
-                if not text:
-                    return PASS
-                # Consume a pending iiii-form token (see below); the box
-                # form still emits exactly once for this call.
-                for idx, tok in enumerate(g.suppress_tokens):
-                    if tok.get("kind") == "text-ii" and tok.get("text") == text:
-                        g.suppress_tokens.pop(idx)
-                        break
+                try:
+                    text = g.cstr_text(text_ptr, 8192) if text_ptr else ""
+                except Exception:
+                    text = ""
                 vb = g._view_box(this)
                 if box_ptr:
                     box = g._read_box(box_ptr) or [0, 0, g.viewport[0], g.viewport[1]]
                     box = [box[0] + vb[0], box[1] + vb[1], box[2], box[3]]
                 else:
                     box = g._screen_clip_box(this) or [0, 0, g.viewport[0], g.viewport[1]]
+                font = 0
                 try:
-                    font = g.r32(this + 0x98)
+                    font = int(g.r32(this + 0x98))
                 except Exception:
                     font = 0
-                color, outline, alpha = _font_style(g, font)
-                g._emit({
-                    "kind": "text", "formId": g.current_form_id(), "text": text,
-                    "box": [int(v) for v in box], "align": int(align), "fontSlot": int(g.font_slot),
-                    "color": _argb_hex(color), "outlineColor": _argb_hex(outline),
-                    "alpha": int(alpha), "clip": g.current_clip(),
+                draw_possible = bool(text) and bool(font) and bool(box[2] > 0 and box[3] > 0)
+                g._text_collect_stack.append({
+                    "source": "gfx", "gfx": int(this), "box": [int(v) for v in box],
+                    "raw_text": text, "align": int(align), "lines": [],
+                    "emitted_children": 0, "draw_possible": draw_possible,
                 })
-                # Return 0 (do not fall through into FreeType): the op is
-                # already captured at this choke point, and the real
-                # SmartCacheFont path blocks for minutes under emulation
-                # (and faults when gfx+0x98 has no loaded face).
-                return 0
-
-            self.hook_function(text_addr, on_text)
-
-        # cflGraphics::flDrawText(x, y, w, h, text, align): builds the
-        # stack box and delegates to the box form above. Recorded so the
-        # delegation is consumed exactly once (token) instead of counted
-        # twice; the box-form hook emits the op.
-        text2_addr = addr_of("_ZN11cflGraphics10flDrawTextEiiiiPKcj")
-        if text2_addr is not None:
-            def on_text2(g: "Pack5UiGuest") -> object:
-                a = g.args(6)
-                text = g.cstr_text(a[4], 8192) if len(a) > 4 and a[4] else ""
-                if text:
-                    g.suppress_tokens.append({"kind": "text-ii", "text": text})
                 return PASS
 
-            self.hook_function(text2_addr, on_text2)
+            def on_text_exit(g: "Pack5UiGuest") -> object:
+                if g._text_collect_stack:
+                    collector = g._text_collect_stack.pop()
+                    if collector.get("source") == "gfx":
+                        g._finish_text_collector(collector, bool(collector.get("draw_possible")))
+                return PASS
 
-        # cSmartCacheFont::flDrawText (direct calls; nested ones under
-        # flDrawText are suppressed by the token above). Args:
-        # r1/r2 are the caller's int params (kept as align/fontSlot
-        # fallbacks), r3 = box*, stack0 = text*.
+            self.hook_function(text_addr, on_text)
+            self.hook_function(text_addr + 0x78, on_text_exit)  # pop.w @0x1b1e94
+
+        # cflGraphics::flDrawText(x, y, w, h, text, align) builds a stack
+        # box and delegates to the box form above, whose collector emits
+        # exactly once for the call (no hook needed on the wrapper).
+
+        # cSmartCacheFont::flDrawText leaf sink. Args (verified at
+        # 0x1b506c: r1/r2 stored at entry, box=r3, text=[sp+0xa0] after
+        # the prologue == caller stack0): this=r0, x=r1, y=r2, box*=r3,
+        # text*=stack0. Chunks append to the top collector when one is
+        # live; a direct call emits its own single text op. GL glyph
+        # blitting is skipped (return 0) in both cases.
         smart_addr = addr_of("_ZN15cSmartCacheFont10flDrawTextEiiP7tFL_BOXPKc")
         if smart_addr is not None:
             def on_smart(g: "Pack5UiGuest") -> object:
                 a = g.args(5)
                 this, ai, bi, box_ptr, text_ptr = a[0], a[1], a[2], a[3], a[4]
-                text = g.cstr_text(text_ptr, 8192) if text_ptr else ""
-                for idx, tok in enumerate(g.suppress_tokens):
-                    if tok.get("kind") == "text" and tok.get("text") == text:
-                        g.suppress_tokens.pop(idx)
-                        return 0
-                if not text:
+                try:
+                    text = g.cstr_text(text_ptr, 8192) if text_ptr else ""
+                except Exception:
+                    text = ""
+                box_read = g._read_box(box_ptr) if box_ptr else None
+                if g._text_collect_stack:
+                    g._text_collect_stack[-1]["lines"].append({
+                        "x": int(s32(ai)), "y": int(s32(bi)),
+                        "box": box_read, "text": text, "font": int(this),
+                    })
                     return 0
-                gfx = g.graphics_ptr
-                vb = g._view_box(gfx)
-                if box_ptr:
-                    box = g._read_box(box_ptr) or [0, 0, g.viewport[0], g.viewport[1]]
-                    box = [box[0] + vb[0], box[1] + vb[1], box[2], box[3]]
-                else:
-                    box = g._screen_clip_box(gfx) or [0, 0, g.viewport[0], g.viewport[1]]
-                color, outline, alpha = _font_style(g, this)
-                g._emit({
-                    "kind": "text", "formId": g.current_form_id(), "text": text,
-                    "box": [int(v) for v in box], "align": int(ai), "fontSlot": int(g.font_slot),
-                    "color": _argb_hex(color), "outlineColor": _argb_hex(outline),
-                    "alpha": int(alpha), "clip": g.current_clip(),
-                })
+                if text and g._visible_text_nonempty(text):
+                    gfx = g.graphics_ptr
+                    vb = g._view_box(gfx)
+                    if box_read:
+                        box = [box_read[0] + vb[0], box_read[1] + vb[1], box_read[2], box_read[3]]
+                    else:
+                        box = g._screen_clip_box(gfx) or [0, 0, g.viewport[0], g.viewport[1]]
+                    line_gap = 0
+                    try:
+                        line_gap = int(s8(g.r8(this + 0x0C))) if this else 0
+                    except Exception:
+                        line_gap = 0
+                    g._emit_text_op(
+                        text=text, box=[int(v) for v in box], align=0,
+                        font_ptr=int(this), line_gap=line_gap,
+                        fallback_slot=int(g.font_slot), wrapped_lines=[text],
+                    )
                 return 0
 
             self.hook_function(smart_addr, on_smart)
+
+        # EFont canonical outer text entrypoints (collector-stack).
+        # DrawString(this, x, y, w, align_char, tag*) @0x181dc0: align is
+        # stack0 (ldrsb [sp+0x50] after push+sub), tag* is stack1
+        # (ldr [sp+0x54]); single epilogue pop at +0xce = 0x181e8e.
+        # DrawTypingString(this, x, y, align, tag*) @0x182068: align in
+        # r3, tag* is stack0 (ldr [sp+0x48] after push+sub); single
+        # epilogue pop at +0x224 = 0x18228c (the not-typing fast path
+        # delegates to DrawString and exits through the same pop).
+        # Both PASS natively; thin wrapper overloads funnel into these.
+        efont_draw = addr_of("_ZN5EFont10DrawStringEiiiaP12cflTagString")
+        if efont_draw is not None:
+            def on_efont_draw(g: "Pack5UiGuest") -> object:
+                a = g.args(6)
+                g._text_collect_stack.append({
+                    "source": "efont", "efont": int(a[0]),
+                    "raw_text": g._tag_raw_text(a[5]),
+                    "box": [int(s32(a[1])), int(s32(a[2])), int(s32(a[3]))],
+                    "align": int(s8(a[4])), "lines": [], "emitted_children": 0,
+                })
+                return PASS
+
+            def on_efont_draw_exit(g: "Pack5UiGuest") -> object:
+                if g._text_collect_stack:
+                    collector = g._text_collect_stack.pop()
+                    if collector.get("source") == "efont":
+                        g._finish_text_collector(collector, True)
+                return PASS
+
+            self.hook_function(efont_draw, on_efont_draw)
+            self.hook_function(efont_draw + 0xCE, on_efont_draw_exit)  # pop.w @0x181e8e
+
+        efont_typing = addr_of("_ZN5EFont16DrawTypingStringEiiaP12cflTagString")
+        if efont_typing is not None:
+            def on_efont_typing(g: "Pack5UiGuest") -> object:
+                a = g.args(5)
+                g._text_collect_stack.append({
+                    "source": "efont", "efont": int(a[0]),
+                    "raw_text": g._tag_raw_text(a[4]),
+                    "box": [int(s32(a[1])), int(s32(a[2])), 0],
+                    "align": int(s8(a[3])), "lines": [], "emitted_children": 0,
+                })
+                return PASS
+
+            def on_efont_typing_exit(g: "Pack5UiGuest") -> object:
+                if g._text_collect_stack:
+                    collector = g._text_collect_stack.pop()
+                    if collector.get("source") == "efont":
+                        g._finish_text_collector(collector, True)
+                return PASS
+
+            self.hook_function(efont_typing, on_efont_typing)
+            self.hook_function(efont_typing + 0x224, on_efont_typing_exit)  # pop.w @0x18228c
+
+        # Scratch foreground cflImage identity registration. SetScratchParam
+        # epilogue at +0x1de = 0x1680ce (add sp, #0x2c; pop.w), verified by
+        # Capstone: r4 holds `this` there (mov r4, r6 @0x1680c8, r6 = this).
+        scratch_addr = addr_of("_ZN17cMiniGame_Scratch15SetScratchParamEiii")
+        if scratch_addr is not None:
+            def on_scratch_param_exit(g: "Pack5UiGuest") -> object:
+                try:
+                    this = int(g.cpu.reg_read(UC_ARM_REG_R4)) if g.cpu is not None else 0
+                    if this:
+                        set_no = int(g.rs32(this + 0xA8))
+                        if set_no >= 0:
+                            for off, idx in ((0xAC, 0), (0xB0, 1)):
+                                ptr = int(g.r32(this + off))
+                                if ptr:
+                                    g._custom_img_ptr_map[ptr] = (set_no, idx)
+                            cnt = int(g.rs32(this + 0xB8))
+                            arr = int(g.r32(this + 0xB4))
+                            if arr:
+                                for i in range(max(0, min(cnt, 64))):
+                                    ptr = int(g.r32(arr + i * 0x14 + 4))
+                                    if ptr:
+                                        g._custom_img_ptr_map[ptr] = (set_no, i + 2)
+                except Exception:
+                    pass
+                return PASS
+
+            self.hook_function(scratch_addr + 0x1DE, on_scratch_param_exit)
+
+        clear_addr = addr_of("_ZN17cMiniGame_Scratch21__ClearForeImageDatasEv")
+        if clear_addr is not None:
+            def on_clear_fore(g: "Pack5UiGuest") -> object:
+                try:
+                    this = int(g.args(1)[0])
+                    if this:
+                        cnt = int(g.rs32(this + 0xB8))
+                        arr = int(g.r32(this + 0xB4))
+                        if arr:
+                            for i in range(max(0, min(cnt, 64))):
+                                g._custom_img_ptr_map.pop(int(g.r32(arr + i * 0x14 + 4)), None)
+                except Exception:
+                    pass
+                return PASS
+
+            self.hook_function(clear_addr, on_clear_fore)
+
+        assign_addr = addr_of("_ZN11cflImageOES6AssignEP8cflImage")
+        if assign_addr is not None:
+            def on_assign(g: "Pack5UiGuest") -> object:
+                try:
+                    dst, src = g.args(2)
+                    if dst and src:
+                        set_no, img_no = g._lookup_img_ptr(src)
+                        if set_no >= 0:
+                            g._custom_img_ptr_map[int(dst)] = (int(set_no), int(img_no))
+                except Exception:
+                    pass
+                return PASS
+
+            self.hook_function(assign_addr, on_assign)
 
         # flFillRect.
         fill_addr = addr_of("_ZN17cflOpenglGraphics10flFillRectEP7tFL_BOXjP8tBLIT_FX")
@@ -2168,10 +2669,6 @@ class Pack5UiGuest:
 
             self.hook_function("_ZN12GameUtilUtil16GetAppVersionStrEv", _version)
 
-        # Fresh-profile leaves: an empty inventory is the correct offline
-        # initial state and avoids null in-game-state reads in form ctors.
-        if self.has_sym("_ZN4Item13GetItemAllCntEv"):
-            self.hook_function("_ZN4Item13GetItemAllCntEv", lambda g: 0)
         # Tutorial sprite objects are only staged by the in-game event
         # loader; the index setter's observable effect is the stored index
         # (values match the JS GameSwitch tutorial lane).
@@ -2195,165 +2692,41 @@ class Pack5UiGuest:
                 lambda g: 0,
             )
 
-        # FreeType TTF loader (BASE+0x10e724, the ~10 MB font-file load
-        # inside cGameManager::LoadGameDataOnlyOne) and the SmartCacheFont
-        # face completion: both block for minutes under Thumb emulation
-        # and are not needed to capture draw ops (EFont/flDrawText hooks
-        # below record text at the choke points). Return 0 immediately.
+        # BASE+0x10E724 is actually cSoundEngineController::LoadSoundFxCommon
+        # (verified against the dynsym table), not a FreeType TTF loader:
+        # keep the immediate return so the offline boot never drives the
+        # sound-file load. SmartCacheFont::flCompleteInit and the EFont
+        # setters below now run natively (see the FreeType hooks).
         self.hook_function(BASE + 0x10E724, lambda g: 0)
-        if self.has_sym("_ZN15cSmartCacheFont14flCompleteInitEv"):
-            self.hook_function("_ZN15cSmartCacheFont14flCompleteInitEv", lambda g: 0)
 
-        # EFont state tracking + text capture. Pack 5 UI forms draw text
-        # through EFont (and cflUiLabelStr/Num on top of it), not through
-        # cflGraphics::flDrawText directly. Setters only record host-side
-        # state (the real ones need the FreeType face at gfx+0x98); draw
-        # entrypoints emit the text op and return 0 so FreeType is never
-        # entered and no double-emit happens.
-        def _efont_emit(g: "Pack5UiGuest", x: int, y: int, w: int, align: int, text: str) -> int:
-            if not text:
-                return 0
-            vb = g._view_box(g.graphics_ptr)
-            line_h = 28 if g.efont_slot == 0 else 24
-            g._emit({
-                "kind": "text", "formId": g.current_form_id(), "text": text,
-                "box": [int(x + vb[0]), int(y + vb[1]), int(w), int(line_h)],
-                "align": int(s8(align)), "fontSlot": int(g.efont_slot),
-                "color": _argb_hex(g.efont_color), "outlineColor": _argb_hex(g.efont_outline),
-                "alpha": g._alpha255(g.efont_alpha_pct), "clip": g.current_clip(),
-            })
-            return 0
-
-        def _efont_tag_text(g: "Pack5UiGuest", tp: int) -> str:
-            # Proven by disassembly: inside cflTagString*, the parsed
-            # cflString subobject buffer is at r32(tp+0x28) (raw base
-            # cflString buffer at r32(tp+0x0c)).
-            cp = 0
-            raw_fallback = False
-            if tp:
+        # Real FreeType 2 completion + glyph widths (host freetype-py):
+        # flCompleteInit writes the genuine integer metrics into guest
+        # memory and returns 1; GetCharWidth returns the true advance.
+        if self.has_sym("_ZN15cflFreeTypeFont14flCompleteInitEv"):
+            def _ft_complete(g: "Pack5UiGuest") -> int:
                 try:
-                    cp = g.r32(tp + 0x28)
-                    if not cp:
-                        cp = g.r32(tp + 0x0C)
-                        raw_fallback = bool(cp)
+                    g._ft_apply_font_metrics(int(g.args(1)[0]), force=True)
                 except Exception:
-                    cp = 0
-            text = g.cstr_text(cp, 8192) if cp else ""
-            if raw_fallback and text:
-                # The raw buffer still carries inline colour tags
-                # ("\x07" + one selector char, "\x0b" reset) that EFont
-                # interprets while drawing but that are not part of the
-                # visible glyphs; strip them so the recorded text is
-                # the clean drawn string.
-                out: list[str] = []
-                i = 0
-                while i < len(text):
-                    ch = text[i]
-                    if ch == "\x07":
-                        i += 2
-                        continue
-                    if ch == "\x0b":
-                        i += 1
-                        continue
-                    out.append(ch)
-                    i += 1
-                text = "".join(out)
-            return text
+                    pass
+                return 1
 
-        if self.has_sym("_ZN5EFont10SetCurFontEa"):
-            def _cur_font(g: "Pack5UiGuest") -> int:
-                g.font_slot = int(g.args(2)[1] & 0xFF)
-                g.efont_slot = int(g.args(2)[1] & 0xFF)
-                return 0
+            self.hook_function("_ZN15cflFreeTypeFont14flCompleteInitEv", _ft_complete)
+        if self.has_sym("_ZN15cflFreeTypeFont12GetCharWidthEt"):
+            def _ft_char_width(g: "Pack5UiGuest") -> int:
+                a = g.args(2)
+                try:
+                    return int(g._ft_char_advance(int(a[0]), int(a[1]) & 0xFFFF))
+                except Exception:
+                    return 0
 
-            self.hook_function("_ZN5EFont10SetCurFontEa", _cur_font)
-        if self.has_sym("_ZN5EFont12SetFontColorEj"):
-            def _font_color(g: "Pack5UiGuest") -> int:
-                g.efont_color = int(g.args(2)[1] & 0xFFFFFFFF)
-                return 0
+            self.hook_function("_ZN15cflFreeTypeFont12GetCharWidthEt", _ft_char_width)
 
-            self.hook_function("_ZN5EFont12SetFontColorEj", _font_color)
-        if self.has_sym("_ZN5EFont15SetFontOutColorEj"):
-            def _font_out_color(g: "Pack5UiGuest") -> int:
-                g.efont_outline = int(g.args(2)[1] & 0xFFFFFFFF)
-                return 0
-
-            self.hook_function("_ZN5EFont15SetFontOutColorEj", _font_out_color)
-        if self.has_sym("_ZN5EFont20SetCurFontInOutColorEajj"):
-            def _font_in_out(g: "Pack5UiGuest") -> int:
-                a = g.args(4)
-                g.font_slot = int(a[1] & 0xFF)
-                g.efont_slot = int(a[1] & 0xFF)
-                g.efont_color = int(a[2] & 0xFFFFFFFF)
-                g.efont_outline = int(a[3] & 0xFFFFFFFF)
-                return 0
-
-            self.hook_function("_ZN5EFont20SetCurFontInOutColorEajj", _font_in_out)
-        if self.has_sym("_ZN5EFont12SetFontAlphaEbh"):
-            def _font_alpha(g: "Pack5UiGuest") -> int:
-                a = g.args(3)
-                g.efont_alpha_pct = int(a[2] & 0xFF) if (a[1] & 0xFF) else 100
-                return 0
-
-            self.hook_function("_ZN5EFont12SetFontAlphaEbh", _font_alpha)
-        for _lh_sym in (
-            "_ZN5EFont21GetTxtLineHeightPixelEP12cflTagStringi",
-            "_ZN5EFont21GetTxtLineHeightPixelEPKci",
-        ):
-            if self.has_sym(_lh_sym):
-                self.hook_function(_lh_sym, lambda g: 28 if g.efont_slot == 0 else 24)
-
-        # Raw-cstring draws with (x, y, w, align) / (x, y) arguments.
-        for _ds_sym in ("_ZN5EFont10DrawStringEiiiaPKc", "_ZN5EFont10DrawStringEiiiaPc"):
-            if self.has_sym(_ds_sym):
-                def _ds_w(g: "Pack5UiGuest") -> int:
-                    a = g.args(6)
-                    text = g.cstr_text(a[5], 8192) if a[5] else ""
-                    return _efont_emit(g, s32(a[1]), s32(a[2]), s32(a[3]), a[4], text)
-
-                self.hook_function(_ds_sym, _ds_w)
-        for _ds_sym in ("_ZN5EFont10DrawStringEiiPKc", "_ZN5EFont10DrawStringEiiPc"):
-            if self.has_sym(_ds_sym):
-                def _ds_xy(g: "Pack5UiGuest") -> int:
-                    a = g.args(4)
-                    text = g.cstr_text(a[3], 8192) if a[3] else ""
-                    return _efont_emit(g, s32(a[1]), s32(a[2]), 0, 0, text)
-
-                self.hook_function(_ds_sym, _ds_xy)
-        for _ds_sym in ("_ZN5EFont16DrawTypingStringEiiaPKc", "_ZN5EFont16DrawTypingStringEiiaPc"):
-            if self.has_sym(_ds_sym):
-                def _ds_typing(g: "Pack5UiGuest") -> int:
-                    a = g.args(5)
-                    text = g.cstr_text(a[4], 8192) if a[4] else ""
-                    return _efont_emit(g, s32(a[1]), s32(a[2]), 0, a[3], text)
-
-                self.hook_function(_ds_sym, _ds_typing)
-        # TagString draws: (x, y, w, align, tp) / (x, y, w, tp) / (x, y, tp)
-        # / typing (x, y, align, tp).
-        if self.has_sym("_ZN5EFont10DrawStringEiiiaP12cflTagString"):
-            def _ds_tag_w(g: "Pack5UiGuest") -> int:
-                a = g.args(6)
-                return _efont_emit(g, s32(a[1]), s32(a[2]), s32(a[3]), a[4], _efont_tag_text(g, a[5]))
-
-            self.hook_function("_ZN5EFont10DrawStringEiiiaP12cflTagString", _ds_tag_w)
-        if self.has_sym("_ZN5EFont10DrawStringEiiiP12cflTagString"):
-            def _ds_tag_3(g: "Pack5UiGuest") -> int:
-                a = g.args(5)
-                return _efont_emit(g, s32(a[1]), s32(a[2]), s32(a[3]), 0, _efont_tag_text(g, a[4]))
-
-            self.hook_function("_ZN5EFont10DrawStringEiiiP12cflTagString", _ds_tag_3)
-        if self.has_sym("_ZN5EFont10DrawStringEiiP12cflTagString"):
-            def _ds_tag_2(g: "Pack5UiGuest") -> int:
-                a = g.args(4)
-                return _efont_emit(g, s32(a[1]), s32(a[2]), 0, 0, _efont_tag_text(g, a[3]))
-
-            self.hook_function("_ZN5EFont10DrawStringEiiP12cflTagString", _ds_tag_2)
-        if self.has_sym("_ZN5EFont16DrawTypingStringEiiaP12cflTagString"):
-            def _ds_tag_typing(g: "Pack5UiGuest") -> int:
-                a = g.args(5)
-                return _efont_emit(g, s32(a[1]), s32(a[2]), 0, a[3], _efont_tag_text(g, a[4]))
-
-            self.hook_function("_ZN5EFont16DrawTypingStringEiiaP12cflTagString", _ds_tag_typing)
+        # EFont setters/draws run natively now: SetCurFont/SetFontColor/
+        # SetFontOutColor/SetCurFontInOutColor/SetFontAlpha write the
+        # genuine gfx+0x98 / efont+4 / font+0x2c/+0x30/+0x20 state, and
+        # text draw entrypoints are captured by the collector-stack hooks
+        # in install_draw_hooks (canonical DrawString/DrawTypingString
+        # funnel every thin wrapper overload).
 
         for sym_name in (
             "_ZN14AndroidService8getModelEv",
@@ -2882,6 +3255,8 @@ class Pack5UiGuest:
             total = r0 * r1
             return self.alloc(total, zero=True) if total <= HEAP_SIZE else 0
         if name in ("free", "_ZdlPv", "_ZdaPv"):
+            if r0:
+                self._custom_img_ptr_map.pop(r0, None)
             self.allocator.deallocate(r0)
             return 0
         if name == "realloc":
@@ -2897,6 +3272,7 @@ class Pack5UiGuest:
                 n = min(old_size, r1)
                 if n:
                     self.wb(new_ptr, self.rb(r0, n))
+            self._custom_img_ptr_map.pop(r0, None)
             self.allocator.deallocate(r0)
             return new_ptr
         if name in ("memcpy", "__aeabi_memcpy", "__aeabi_memcpy4", "__aeabi_memcpy8", "memmove", "__aeabi_memmove"):

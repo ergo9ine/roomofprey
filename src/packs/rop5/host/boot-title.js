@@ -5,7 +5,8 @@ import { getRoP5SoundFileName } from '../core/tables.js';
 import { ROP5_LOOP_INFINITE, audioHandle, rop5DuckVol, rop5MixVol } from '../core/audio.js';
 import { ROP5_ID_HIDDEN } from '../ui/forms.js';
 import { createUiSession, dispatchKeypress } from '../ui/input.js';
-import { rop5IntroActiveRegs, rop5IntroPanelDrawCall, rop5IntroPanelSpriteIds, rop5IntroRowMeta, rop5TitleVersionDrawCall } from '../render/title-paint.js';
+import { rop5TitleVersionDrawCall } from '../render/surface.js';
+import { rop5IntroActiveRegs, rop5IntroPanelSpriteIds, rop5IntroRowMeta } from '../ui/intro-meta.js';
 import { describeRoP5Cut, describeRoP5Frame, parseRoP5SpriteSet } from '../render/sprite.js';
 import { describeRoP5NextCut, freshRoP5Anim } from '../core/sprite-anim.js';
 import { wiringForForm } from '../ui/wiring.js';
@@ -22,11 +23,6 @@ const ROP5_TITLE_BUTTON_APPEAR_REGS = Object.freeze([14, 19]);
 const ROP5_TITLE_SFX_BUTTON = 116; // 0x74 PlayUISoundFx on Kakao/Guest release
 const ROP5_TITLE_SFX_RBB = 98; // 0x62 PlayUISoundFx on RBB release
 const ROP5_TITLE_SFX_CANCEL = 99; // 0x63 PlayUISoundFx on Cancel release (_pnlTouch_CancelBtn__OnKeypress @0x15908c; cf. rop5CancelResult sound 99 in boot.js)
-const ROP5_INTRO_RBB_SPRITE_SET = 464;
-const ROP5_INTRO_RUNTIME_SLOTS = Object.freeze(['face', 'title', 'chNum', 'partNum', 'rbb1', 'rbb2']);
-const ROP5_INTRO_APPEAR_SEEDS = Object.freeze({ face: 1, title: 2, chNum: 1, partNum: 0 });
-const ROP5_INTRO_REST_DATA = Object.freeze({ face: 0, title: 1, chNum: 0, partNum: 1 });
-const ROP5_INTRO_CLOSE_DATA = Object.freeze({ face: 2, title: 3, chNum: 2, partNum: 2 });
 const ROP5_TITLE_BUTTON_FALLBACKS = Object.freeze({
   53: Object.freeze({
     28: Object.freeze({ x: 220, y: 362, w: 486, h: 120 }),
@@ -104,11 +100,6 @@ export function rop5TitleEnterForm(rt, id) {
     rt.rbbPressed = 0;
     rt.visOverride.clear();
     initPreTitleAppear(rt);
-    if (isIntroFormId(rt, rt.activeFormId)) {
-      seedIntroRuntimeAnims(rt);
-      rt.introBgFadeAlpha = 100;
-      rt.introFadeOutAlpha = 0;
-    }
     const hiddenRegs = [];
     for (let i = 0; i < rt.form.regOrder.length; i += 1) {
       if ((rt.idWordOf(rt.form.regOrder[i]) & ROP5_ID_HIDDEN) !== 0) hiddenRegs.push(i);
@@ -143,9 +134,6 @@ export function rop5TitleStartUp(rt, probe) {
     rt.completionRate = probeRate ?? 0;
     rt.activeRegs = rop5IntroActiveRegs(rt.menu, rt.introMeta);
     initIntroCancelAppear(rt);
-    seedIntroRuntimeAnims(rt);
-    if (!Number.isFinite(rt.introBgFadeAlpha)) rt.introBgFadeAlpha = 100;
-    if (!Number.isFinite(rt.introFadeOutAlpha)) rt.introFadeOutAlpha = 0;
     for (const id of rop5IntroPanelSpriteIds(rt.introMeta)) {
       if (rt.spriteSets.has(id)) continue;
       // Non-blocking warm-up when startUp switches to a chapter beyond Ch0.
@@ -234,8 +222,6 @@ export function rop5TitleBeginClose(rt, arg) {
       const c = rt.form.regOrder[reg];
       if (rt.anims.has(c)) rt.anims.set(c, { dataIdx: c.tail.spriteIndex, anim: freshRoP5Anim(c.tail.spriteIndex) });
     }
-    markIntroRuntimeClose(rt);
-    rt.introFadeOutAlpha = 0;
     const configured = Number(rt.ROP5_INTRO_CLOSE_SPRITE_FRAMES);
     const baseFrames = Number.isFinite(configured) ? Math.max(0, Math.trunc(configured)) : 0;
     const commitSfx = rt.introCancelSfxPending ?? null;
@@ -260,7 +246,6 @@ export function rop5TitleBeginClose(rt, arg) {
 export function rop5TitleProcess(rt) {
     if (!rt.dead) {
       stepTitleFormAnims(rt);
-      stepIntroFades(rt);
     }
     // [P5-G02] pre-title advance (drained by boot.tick in this same slot).
     // Guest/Kakao branching lands in `titleAdvancePending` ({to,dest,guest});
@@ -304,12 +289,6 @@ function introFormIdOf(rt) {
 
 function isIntroFormId(rt, id) {
   return id === introFormIdOf(rt) || id === 44;
-}
-
-function isIntroFormActive(rt) {
-  if (!rt) return false;
-  if (rt.activeFormId === undefined) return Boolean(rt.introMeta || rt.introRuntimeAnims);
-  return isIntroFormId(rt, rt.activeFormId);
 }
 
 function setTitleRegVisible(rt, reg, visible) {
@@ -488,43 +467,9 @@ function updatePreTitleAppearPhase(rt) {
   }
 }
 
-function introRbbBase(rt, slot) {
-  const menu = rt.menu ?? {};
-  if (slot === 'rbb1') {
-    if ((menu.b22d ?? 0) !== 0) return 11;
-    if ((menu.b22e ?? 0) !== 0) return 7;
-    return 3;
-  }
-  return (menu.b22e ?? 0) !== 0 ? 7 : 3;
-}
-
-function introRuntimeSetId(rt, slot) {
-  if (slot === 'rbb1' || slot === 'rbb2') return ROP5_INTRO_RBB_SPRITE_SET;
-  return rt.introMeta?.[slot] ?? null;
-}
-
-function makeIntroRuntimeEntry(rt, slot) {
-  const isRbb = slot === 'rbb1' || slot === 'rbb2';
-  const base = isRbb ? introRbbBase(rt, slot) : null;
-  const dataIdx = isRbb ? base + 1 : ROP5_INTRO_APPEAR_SEEDS[slot];
-  const restDataIdx = isRbb ? base : ROP5_INTRO_REST_DATA[slot];
-  return {
-    slot,
-    setId: introRuntimeSetId(rt, slot),
-    dataIdx,
-    restDataIdx,
-    base,
-    cutIdx: 0,
-    phase: 'appear',
-    anim: freshRoP5Anim(dataIdx),
-  };
-}
-
 /** CancelBtn group (regs 14 rest / 15 appear `263:1`): StartUp shows the
  *  7-tick appear sprite first; its mode-2 wrap (`handleStagedWrap`) swaps
- *  to the rest sprite (reg 14), which then rests from cut 0. Seeding the
- *  rest sprite directly at tick 0 would rest-step it for the appear leg
- *  too long (tick 45 would land cut 0 after a wrap, not cut 18). */
+ *  to the rest sprite (reg 14), which then rests from cut 0. */
 function initIntroCancelAppear(rt) {
   if (!rt?.activeRegs || typeof rt.activeRegs.delete !== 'function' || typeof rt.activeRegs.add !== 'function') return;
   rt.activeRegs.delete(14);
@@ -536,76 +481,10 @@ function initIntroCancelAppear(rt) {
   resetStagedAnimEntry(rt, appear);
 }
 
-function seedIntroRuntimeAnims(rt) {
-  const anims = {};
-  for (const slot of ROP5_INTRO_RUNTIME_SLOTS) anims[slot] = makeIntroRuntimeEntry(rt, slot);
-  Object.defineProperties(anims, {
-    get: { value: (key) => anims[key] ?? null, enumerable: false },
-    set: { value: (key, value) => { anims[key] = value; }, enumerable: false },
-    has: { value: (key) => Object.prototype.hasOwnProperty.call(anims, key), enumerable: false },
-  });
-  rt.introRuntimeAnims = anims;
-  if (!Number.isFinite(rt.introFadeOutAlpha)) rt.introFadeOutAlpha = 0;
-  return anims;
-}
-
-function markIntroRuntimeClose(rt) {
-  if (!rt.introRuntimeAnims) seedIntroRuntimeAnims(rt);
-  for (const slot of ROP5_INTRO_RUNTIME_SLOTS) {
-    const entry = rt.introRuntimeAnims[slot];
-    if (!entry) continue;
-    const dataIdx = slot === 'rbb1' || slot === 'rbb2'
-      ? (Number.isInteger(entry.base) ? entry.base : introRbbBase(rt, slot)) + 2
-      : ROP5_INTRO_CLOSE_DATA[slot];
-    entry.dataIdx = dataIdx;
-    entry.phase = 'disappear';
-    entry.cutIdx = 0;
-    entry.anim = freshRoP5Anim(dataIdx);
-  }
-  rt.introFadeOutAlpha = 0;
-}
-
-function stepIntroRuntimeAnims(rt) {
-  if (!isIntroFormActive(rt) || !rt.introRuntimeAnims) return;
-  for (const slot of ROP5_INTRO_RUNTIME_SLOTS) {
-    const entry = rt.introRuntimeAnims[slot];
-    if (!entry) continue;
-    const parsed = rt.spriteSets?.get?.(entry.setId);
-    const cuts = parsed?.spriteDatas?.[entry.dataIdx]?.cuts;
-    if (!cuts || cuts.length === 0) continue;
-    const stepped = describeRoP5NextCut({ cuts, cutCount: cuts.length }, entry.anim);
-    entry.anim = stepped.state;
-    entry.cutIdx = stepped.state.cutIdx;
-    // OnDraw panel sprites hand off to rest as the final appear cut is
-    // entered (one step before the wrap): native tick 45 rests `464:3`
-    // for 37 steps at cut 17 after an 8-step `464:4` appear leg, while
-    // the process-driven form sprite ctrls hand off on the wrap itself
-    // (`263:1` 7 steps -> `263:0` 38 steps -> cut 18).
-    const reachedFinalCut = cuts.length > 1 && stepped.state.cutIdx >= cuts.length - 1;
-    if (entry.phase === 'appear' && (stepped.wrapped || reachedFinalCut)) {
-      entry.phase = 'idle';
-      entry.dataIdx = entry.restDataIdx;
-      entry.cutIdx = 0;
-      entry.anim = freshRoP5Anim(entry.restDataIdx);
-    }
-  }
-}
-
-function stepIntroFades(rt) {
-  if (!isIntroFormActive(rt) || rt.dead) return;
-  const bg = Number(rt.introBgFadeAlpha);
-  if (Number.isFinite(bg) && bg > 0) rt.introBgFadeAlpha = Math.max(0, bg - 12);
-  if (rt.closing) {
-    const current = Number.isFinite(rt.introFadeOutAlpha) ? rt.introFadeOutAlpha : 0;
-    rt.introFadeOutAlpha = Math.min(100, current + 13);
-  }
-}
-
-/** Advance every visible staged sprite and live Intro runtime sprite by one tick. */
+/** Advance every visible staged sprite by one tick. */
 export function stepTitleFormAnims(rt) {
   stepStagedSpriteAnims(rt);
   updatePreTitleAppearPhase(rt);
-  stepIntroRuntimeAnims(rt);
 }
 
 function playTitleUiSfx(rt, tableId) {
@@ -626,8 +505,7 @@ function playTitleUiSfx(rt, tableId) {
   } catch { /* expected: optional audio hook is best-effort */ }
 }
 
-function titlePanelDrawCall(rt, reg, anchored, panelCtx) {
-  if (isIntroFormId(rt, rt.activeFormId)) return rop5IntroPanelDrawCall(reg, anchored, panelCtx);
+function titlePanelDrawCall(rt, reg, anchored) {
   if (isPreTitleFormId(rt, rt.activeFormId) && reg === 23) {
     const ox = Number.isFinite(rt.origin?.x) ? rt.origin.x : 0;
     const oy = Number.isFinite(rt.origin?.y) ? rt.origin.y : 0;
@@ -635,21 +513,6 @@ function titlePanelDrawCall(rt, reg, anchored, panelCtx) {
     return rop5TitleVersionDrawCall(reg, rect, rt.tables);
   }
   return null;
-}
-
-function pushBgFadeRect(rt, calls, designSize, panelCtx) {
-  const raw = Number(panelCtx.bgFadeAlpha);
-  if (!Number.isFinite(raw) || raw <= 0) return;
-  const ox = Number.isFinite(rt.origin?.x) ? rt.origin.x : 0;
-  const oy = Number.isFinite(rt.origin?.y) ? rt.origin.y : 0;
-  calls.push({
-    kind: 'rect',
-    reg: 0,
-    role: 'pnlBGLayer',
-    rect: { x: ox, y: oy, w: designSize.width, h: designSize.height },
-    fill: '#000000',
-    alpha: Math.min(1, Math.max(0, raw / 100)),
-  });
 }
 
 function titleButtonOfVerdict(rt, verdict) {
@@ -844,12 +707,6 @@ export function rop5TitleDrawList(rt) {
       });
     }
     const calls = [];
-    const panelCtx = {
-      origin: rt.origin, menu: rt.menu, introMeta: rt.introMeta, spriteSets: rt.spriteSets,
-      images: rt.images, rbbPressed: rt.rbbPressed, completionRate: rt.completionRate ?? 0,
-      surface: designSize, runtimeAnims: rt.introRuntimeAnims,
-      bgFadeAlpha: rt.introBgFadeAlpha ?? 0, fadeOutAlpha: rt.introFadeOutAlpha ?? 0,
-    };
     const visit = (control) => {
       // Container::Draw @0x19d074: a bit15 control skips its whole subtree.
       if ((rt.idWordOf(control) & ROP5_ID_HIDDEN) !== 0) {
@@ -903,21 +760,12 @@ export function rop5TitleDrawList(rt) {
         return;
       }
       const reg = rt.registryIndex.get(control);
-      // Form 44 draws the Intro OnDraw panels; Forms 53/54 add their
-      // DrawTitleGameVer version string (reg 23).
-      const panelDraw = reg !== undefined ? titlePanelDrawCall(rt, reg, anchored, panelCtx) : null;
+      // Forms 53/54 add their DrawTitleGameVer version string (reg 23);
+      // Form 44 custom panels render through `cfl-ui/forms/intro-form.js`.
+      const panelDraw = reg !== undefined ? titlePanelDrawCall(rt, reg, anchored) : null;
       if (panelDraw) {
-        if (panelDraw.kind === 'panel-sprite') {
-          stats.panelSprites += 1;
-          stats.spriteParts += panelDraw.parts.length;
-          stats.missingImages += panelDraw.missingImages ?? 0;
-        } else if (panelDraw.kind === 'panel-text') {
-          stats.panelTexts += 1;
-        }
+        if (panelDraw.kind === 'panel-text') stats.panelTexts += 1;
         calls.push(panelDraw);
-        if (isIntroFormId(rt, rt.activeFormId) && reg === 0) {
-          pushBgFadeRect(rt, calls, designSize, panelCtx);
-        }
       } else {
         stats.panels += 1;
         calls.push({
@@ -929,11 +777,6 @@ export function rop5TitleDrawList(rt) {
       for (const child of control.children) visit(child);
     };
     for (const top of rt.form.children) visit(top);
-    if (isIntroFormId(rt, rt.activeFormId) && Number(panelCtx.fadeOutAlpha) > 0
-      && !calls.some((call) => call.role === 'pnlFadeOut')) {
-      const fadeCall = rop5IntroPanelDrawCall(95, { x: 0, y: 0, w: designSize.width, h: designSize.height }, panelCtx);
-      if (fadeCall) calls.push(fadeCall);
-    }
     return rt.freezeTitle({
       formId: rt.activeFormId,
       closed: false,

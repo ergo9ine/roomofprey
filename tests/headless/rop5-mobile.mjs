@@ -5,6 +5,11 @@
  *  `tests/headless/rop5-cases.mjs` (desktop pack 5) and `tests/headless/cases.mjs`
  *  are NOT touched here.
  *
+ *  The 13 pure-Node runtime-seam cases that used to live here moved to
+ *  `tests/unit/rop5/rop5-mobile-seam.test.js` (node:test wrappers around
+ *  the same case definitions); this module keeps ONLY the six real
+ *  browser-live phone-profile cases in `rop5MobileCases` / `cases`.
+ *
  *  Rules honored (pack-4 mobile lane model): node assert + Playwright page API
  *  only; throw on failed assertions; no fabricated pass/skipped state; every
  *  gameplay surface is browser-live and driven by a REAL touchscreen gesture
@@ -15,11 +20,20 @@
  *  the dataset) — screenshots are written as artifacts and NEVER opened.
  *
  *  Pack-5 input truth these cases pin (all proven in rounds 1-4, cited):
- *  - ONE design unit IS ONE surface pixel (`Ux == Phy` @0x1b0ff8/0x1b1000) and
- *    the canvas mounts 1:1 to the LIVE rect (`flSetup` @0x1bb898 analog, boot.js
- *    `rop5SurfaceSize`). `NotifyDisplayChanged` @0x10a150 is a 2-byte stub, so
- *    the phone profile is a genuinely different SURFACE SIZE the port cannot
- *    relayout for — the whole point of this lane (see `rop5-mobile-boot-fit`).
+ *  - The canvas backing store is the LIVE CSS content box times the device
+ *    pixel ratio (`syncRoP5CanvasBackingSize`, session.js): on this DPR=3
+ *    phone profile the ~357x237 CSS box backs a 1071x711 store, and the
+ *    design painters map logical 960x640 onto it (`surfW/960, surfH/640`).
+ *    Input projects the content-box client point back to design pixels
+ *    (`fallbackProject`, input-bridge.js). So the phone profile is a
+ *    genuinely different CSS SIZE the port cannot relayout for — the whole
+ *    point of this lane (see `rop5-mobile-boot-fit`).
+ *  - [P5-G02] Boot lands on the native pre-title (Form 53 `cFormTitle_B`),
+ *    NOT Form 44: reg 28 (KakaoLogin, design centre 463,422) opens the
+ *    RouteMap (Form 43, where the title BGM mounts), and a RouteMap node
+ *    tap opens the Chapter 1 Intro (Form 44) — the desktop lane's
+ *    `advanceForm53ToIntro` flow (`rop5-cases.mjs`), driven here by real
+ *    touchscreen taps only (see `advanceTitleToIntroByTouch`).
  *  - Activation is touch type 3 = a RELEASE inside the control
  *    (`CheckAreaTouchTypeState` @0x1a067e; input.js `ROP5_TOUCHTYPE_RELEASE_IN`);
  *    the form hit-test is `[X,X+W) x [Y,Y+H)` with reverse-construction z.
@@ -42,44 +56,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { poll, checkpointShot } from './helpers.mjs';
-
-// Read-only geometry for the choice-touch-gap pin (the app's OWN shipped row
-// table, the same one the composer paints and the tap handler hit-tests):
-// the phone lane aims nothing here, it proves the rects sit at negative design
-// y so no in-bounds real touch can answer a row until the select-form origin
-// lands (`rop5-play-choice-origin-unpinned`, M-play §11).
-import { ROP5_CHOICE_ROWS, hitTestRoP5Choice } from '../../src/packs/rop5/ui/dialogue.js';
-import {
-  ROP5_SELECT_TWO,
-  ROP5_SELECT_THREE,
-  placeRoP5ChoiceRows,
-  createRoP5Choice,
-  confirmRoP5Choice,
-} from '../../src/packs/rop5/ui/dialogue.js';
-import { parseRoP5Forms } from '../../src/packs/rop5/ui/forms.js';
-import { createRoP5FormRouter } from '../../src/packs/rop5/ui/router.js';
-import {
-  ROP5_COLLECTION_CATEGORY,
-  buildRouteNodes, offlineFreshProgress, selectRouteNode,
-  routeNodeRows, routeChapterContinueLands,
-} from '../../src/packs/rop5/ui/screens.js';
-import { ROP5_ROUTE_HEADS } from '../../src/packs/rop5/host/boot.js';
-import {
-  roP5InquirySetAnswers, roP5InquiryClose, roP5InquiryEndClosed,
-  roP5InquiryTick, roP5InquirySelectPopYesNo,
-  createRoP5SubsView, roP5SubsReveal, roP5SubsActivate, roP5SubsHit,
-  roP5SubsRows, roP5SubsTick, roP5SubsVerbs, roP5SubsSetQuestion, roP5SubsSelectPopYesNo,
-  createRoP5InsightView, rop5InsightTick, roP5InsightRows,
-} from '../../src/packs/rop5/ui/inquiry.js';
+import { buildRouteNodes, offlineFreshProgress } from '../../src/packs/rop5/ui/screens.js';
 import { parseRoP5Script } from '../../src/packs/rop5/core/script.js';
-import { rop5InfoPopupContent } from '../../src/packs/rop5/ui/item-info-popup.js';
 import { parseRoP5Tables } from '../../src/packs/rop5/core/tables.js';
 import { DEFAULT_PACK, extractEntry } from '../../scripts/rop5-pack.mjs';
-import {
-  createRoP5Audio, audioHandle, rop5MixVol, ROP5_OPT_VOL_DEFAULTS,
-} from '../../src/packs/rop5/core/audio.js';
-import { writeRoP5Save, readRoP5Save, createRoP5EmptyPayload } from '../../src/packs/rop5/core/save.js';
-import { loadGameui } from '../fixtures/rop5-ui/regen.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const ASSETS5 = path.join(ROOT, 'public', 'assets5');
@@ -130,6 +110,11 @@ function rop5Oracle(page) {
     const rect = canvas && typeof canvas.getBoundingClientRect === 'function'
       ? canvas.getBoundingClientRect()
       : null;
+    // Content-box size (exact contract with rop5CanvasCssSize /
+    // syncRoP5CanvasBackingSize): the DPR backing store is this box × DPR,
+    // while the border-box rect also carries the ?inspect=1 frame border.
+    const cw = Number(canvas?.clientWidth);
+    const ch = Number(canvas?.clientHeight);
     return {
       status: document.getElementById('status')?.textContent ?? null,
       dataPack: document.documentElement.getAttribute('data-pack'),
@@ -159,8 +144,11 @@ function rop5Oracle(page) {
       rop5TouchError: d.rop5TouchError ?? null,
       canvasW: canvas ? canvas.width : null,
       canvasH: canvas ? canvas.height : null,
-      rectW: rect ? rect.width : null,
-      rectH: rect ? rect.height : null,
+      clientW: Number.isFinite(cw) && cw > 0 ? Math.floor(cw) : null,
+      clientH: Number.isFinite(ch) && ch > 0 ? Math.floor(ch) : null,
+      devicePixelRatio: typeof window !== 'undefined' ? (window.devicePixelRatio ?? null) : null,
+      rectW: Number.isFinite(cw) && cw > 0 ? Math.floor(cw) : (rect ? Math.floor(rect.width) : null),
+      rectH: Number.isFinite(ch) && ch > 0 ? Math.floor(ch) : (rect ? Math.floor(rect.height) : null),
       shell: Boolean(shell && !shell.hidden && getComputedStyle(shell).display !== 'none'),
       host: Boolean(shell && shell._rop5Host),
       shellButtons: shell
@@ -230,6 +218,14 @@ function rop5PhoneGeometry(page) {
       canvasBox: rect
         ? { left: +rect.left.toFixed(1), top: +rect.top.toFixed(1), w: +rect.width.toFixed(1), h: +rect.height.toFixed(1) }
         : null,
+      canvasClient: canvas
+        ? {
+          left: Number(canvas.clientLeft) || 0,
+          top: Number(canvas.clientTop) || 0,
+          w: Number(canvas.clientWidth) || null,
+          h: Number(canvas.clientHeight) || null,
+        }
+        : null,
       canvasStyle: cs ? { aspectRatio: cs.aspectRatio, imageRendering: cs.imageRendering } : null,
       wrapBox: wrapRect ? { w: +wrapRect.width.toFixed(1), h: +wrapRect.height.toFixed(1) } : null,
       scroll: scroller ? { sw: scroller.scrollWidth, sh: scroller.scrollHeight } : null,
@@ -237,23 +233,36 @@ function rop5PhoneGeometry(page) {
   });
 }
 
-/** Tap a DESIGN coordinate through the live rect by a REAL touchscreen tap.
+/** Tap a DESIGN coordinate through the live content box by a REAL touch tap.
  *
- *  The projection mirrors the product handler (`rop5CanvasPx`: clientX scaled
- *  by canvas.width/rect.width), so design x == surface px == the value the boot
- *  enqueues after the uxth path. A tap that missed the canvas publishes a
+ *  The projection is the exact inverse of the product handler
+ *  (`fallbackProject`, input-bridge.js): the design point is scaled by the
+ *  canvas CONTENT box (`clientWidth`/`clientHeight`) and offset by the
+ *  border-box origin plus `clientLeft`/`clientTop`, so the handler maps the
+ *  tap back to the same design pixel. The border-box rect
+ *  (`getBoundingClientRect`) is only the fallback when `clientWidth === 0`
+ *  (the handler's own rule). A tap that missed the canvas publishes a
  *  different fire/echo downstream and the caller's assertion fails — never a
- *  silent pass. `hitCanvas` asserts the top element at the point is the canvas.
+ *  silent pass. The top element at the point is asserted to be the canvas.
  */
 async function tapDesignPhone(ctx, dx, dy, label) {
   const { page } = ctx;
   const m = await page.evaluate(([lx, ly]) => {
     const canvas = document.getElementById('game');
-    const r = canvas.getBoundingClientRect();
-    const x = r.left + (lx * r.width) / 960;
-    const y = r.top + (ly * r.height) / 640;
-    const top = document.elementFromPoint(x, y);
-    return { x, y, top: top ? `${top.tagName}#${top.id}` : 'null', vw: window.innerWidth, vh: window.innerHeight };
+    const live = canvas.getBoundingClientRect();
+    const clientW = Number(canvas.clientWidth);
+    const clientH = Number(canvas.clientHeight);
+    const hasClient = Number.isFinite(clientW) && clientW > 0 && Number.isFinite(clientH) && clientH > 0;
+    const width = hasClient ? clientW : Number(live.width);
+    const height = hasClient ? clientH : Number(live.height);
+    const offsetX = hasClient && Number.isFinite(Number(canvas.clientLeft)) ? Number(canvas.clientLeft) : 0;
+    const offsetY = hasClient && Number.isFinite(Number(canvas.clientTop)) ? Number(canvas.clientTop) : 0;
+    const left = Number(live.left) || 0;
+    const top = Number(live.top) || 0;
+    const x = left + offsetX + (lx * width) / 960;
+    const y = top + offsetY + (ly * height) / 640;
+    const topEl = document.elementFromPoint(x, y);
+    return { x, y, top: topEl ? `${topEl.tagName}#${topEl.id}` : 'null', vw: window.innerWidth, vh: window.innerHeight };
   }, [dx, dy]);
   assert.equal(m.top, 'CANVAS#game', `${label}: design (${dx},${dy}) hits the canvas (top element ${m.top})`);
   assert.ok(m.x >= 0 && m.x <= m.vw && m.y >= 0 && m.y <= m.vh,
@@ -264,23 +273,70 @@ async function tapDesignPhone(ctx, dx, dy, label) {
 }
 
 /**
+ * [P5-G02] Genuine pre-title advance by REAL touchscreen taps only: boot lands
+ * on Form 53 (`rop5State === 'title' && rop5Form === '53'`; Form 54 is the
+ * small-surface sibling, centre 476,372 — the desktop lane's exact fallback),
+ * a tap on reg 28 (KakaoLogin, design centre 463,422 on Form 53) opens the
+ * RouteMap (Form 43, `rop5State === 'route'`), and a tap on RouteMap node 0
+ * opens the Chapter 1 Intro (Form 44). Mirrors `advanceForm53ToIntro` in
+ * `tests/headless/rop5-cases.mjs` gesture-for-gesture (including reading the
+ * node tile centre from the live `rowsOf('route')` rows); no host verb, mouse,
+ * keyboard, or VM shortcut ever stands in for a finger.
+ */
+async function advanceTitleToIntroByTouch(ctx) {
+  const { page } = ctx;
+  const atBoot = await rop5Oracle(page);
+  assert.equal(atBoot.rop5State, 'title', `pre-title live (else ${atBoot.rop5Refusal ?? atBoot.rop5State})`);
+  assert.ok(['53', '54'].includes(atBoot.rop5Form), `pre-title form at boot: ${atBoot.rop5Form}`);
+  const reg28Centre = atBoot.rop5Form === '54' ? { x: 476, y: 372 } : { x: 463, y: 422 };
+  await tapDesignPhone(ctx, reg28Centre.x, reg28Centre.y, 'mobile-form53-reg28-tap');
+  const routed = await poll(page, async () => {
+    const cur = await rop5Oracle(page);
+    return cur.rop5State === 'route' && cur.rop5Form === '43'
+      ? { ok: true, value: cur } : { ok: false, detail: `state=${cur.rop5State} form=${cur.rop5Form}` };
+  }, { timeoutMs: 15000, intervalMs: 50, describe: 'Form 53 reg 28 tap opens RouteMap Form 43' });
+  assert.equal(routed.rop5Form, '43');
+  const nodeTap = await page.evaluate(() => {
+    const rows = document.getElementById('rop5-shell')._rop5Host.router().rowsOf('route') ?? [];
+    const row = rows.find((r) => r.kind === 'route-node' && (r.nodeIndex === 0 || r.chapter === 0))
+      ?? rows.find((r) => r.kind === 'route-node');
+    return row ? {
+      x: row.rect.x + Math.floor(row.rect.w / 2),
+      y: row.rect.y + Math.floor(row.rect.h / 2),
+      nodeIndex: row.nodeIndex ?? null,
+      chapter: row.chapter ?? null,
+      panel: row.panel ?? null,
+    } : null;
+  });
+  assert.ok(nodeTap, 'RouteMap mounts a tappable episode node');
+  await tapDesignPhone(ctx, nodeTap.x, nodeTap.y, 'mobile-route-node0-tap');
+  const intro = await poll(page, async () => {
+    const cur = await rop5Oracle(page);
+    return cur.rop5Form === '44'
+      ? { ok: true, value: cur } : { ok: false, detail: `state=${cur.rop5State} form=${cur.rop5Form}` };
+  }, { timeoutMs: 15000, intervalMs: 50, describe: 'RouteMap node tap opens Chapter 1 Intro Form 44' });
+  assert.equal(intro.rop5Form, '44');
+  ctx.record({ helper: 'advanceTitleToIntroByTouch', reg28: [reg28Centre.x, reg28Centre.y], nodeTap, introForm: intro.rop5Form });
+  return { routed, nodeTap, intro };
+}
+
+/**
  * Phone-profile surface sizing + title art (the interesting question of the lane).
  *
  * Pack 5 bakes NO LCD and has NO resize entry (`NotifyDisplayChanged` @0x10a150
- * 2-byte stub): the canvas mounts 1:1 to the live surface rect and forms sit
- * top-left-anchored, unscaled (Ux == Phy @0x1b0ff8; `formRectAfterShow` origin
- * (0,0), F-ui §9). The CSS frame fits the 960x640 Intro into the phone with a
+ * 2-byte stub): the CSS frame fits the 960x640 design into the phone with a
  * UNIFORM aspect-preserving down-scale (`html[data-pack="5"]`, aspect 960/640),
- * so on the 390x844 phone profile the surface is ~358x239, strictly smaller
- * than the 720x480 desktop QA surface and the 960x640 authored design. The game
- * is still playable because the controls the player needs sit inside the
- * top-left region (the Intro New-Game button spans design y 113..172 < the
- * ~239 surface; the talk panel covers the whole rect). This case pins the
- * numbers, and a later finding records what the down-scale costs.
+ * so on the 390x844 phone profile the CSS content box is ~357x237 — strictly
+ * smaller (in CSS px) than the 720x480 desktop QA box and the 960x640 authored
+ * design. The BACKING store is that content box times DPR=3
+ * (`syncRoP5CanvasBackingSize`: 1071x711 here) and the painters scale the
+ * 960x640 design onto it, so the whole design still paints and every design
+ * control stays reachable through the content-box projection. This case pins
+ * those numbers, then walks the [P5-G02] pre-title flow by finger.
  */
 const rop5MobileBootFit = {
   id: 'rop5-mobile-boot-fit',
-  title: 'Game pack 5 mobile: phone-profile boot — canvas mounts 1:1 to a 358x239 surface (960x640 design down-scaled, aspect preserved), Intro art really paints, staged TTF + title BGM present',
+  title: 'Game pack 5 mobile: phone-profile boot — HiDPI DPR=3 backing (CSS content box x3, 960x640 aspect preserved), Form 53 pre-title art really paints, a reg 28 tap opens RouteMap Form 43 and starts the title BGM',
   layer: 'browser-live',
   tags: ['mobile', 'touch', 'boot', 'fit', 'rop5', 'game5'],
   contextOptions: { ...MOBILE_CONTEXT_OPTIONS, viewport: { ...MOBILE_CONTEXT_OPTIONS.viewport } },
@@ -305,64 +361,127 @@ const rop5MobileBootFit = {
     assert.equal(geo.devicePixelRatio, 3, 'phone deviceScaleFactor is 3');
     assert.ok((geo.maxTouchPoints ?? 0) >= 1, 'touch is present in the phone context');
 
-    // (2) THE phone-surface truth: the canvas backing store equals the live
-    // rect (Ux == Phy, mounted 1:1, never a baked LCD), the box keeps the
-    // 960:640 design aspect ratio, and the size is genuinely smaller than the
-    // desktop QA surface (720x480) and the authored design (960x640).
-    assert.equal(st.canvasW, Math.floor(st.rectW), 'canvas width == live rect width (no baked LCD)');
-    assert.equal(st.canvasH, Math.floor(st.rectH), 'canvas height == live rect height (no baked LCD)');
-    assert.equal(st.rop5Surface, `${st.canvasW}x${st.canvasH}`, 'the surface dataset names the live size');
-    const boxAspect = geo.canvasBox.w / geo.canvasBox.h;
-    assert.ok(Math.abs(boxAspect - 960 / 640) < 0.03, `element box keeps 960:640 design aspect (got ${geo.canvasBox.w}x${geo.canvasBox.h})`);
-    const scaleX = geo.canvasBox.w / 960;
-    const scaleY = geo.canvasBox.h / 640;
+    // (2) THE phone-surface truth (HiDPI contract): the backing store is the
+    // CSS content box times DPR (`syncRoP5CanvasBackingSize`: canvasW ==
+    // round(clientW * dpr), canvasH == round(clientH * dpr) — ~1071x711 at
+    // DPR 3 on the ~357x237 phone CSS box), never a baked LCD; the CSS box
+    // keeps the 960:640 design aspect and is genuinely smaller (in CSS px)
+    // than the 720x480 desktop QA box and the 960x640 authored design.
+    const dpr = st.devicePixelRatio ?? geo.devicePixelRatio;
+    const clientW = st.clientW ?? geo.canvasClient.w;
+    const clientH = st.clientH ?? geo.canvasClient.h;
+    assert.ok(Number.isFinite(clientW) && clientW > 0 && Number.isFinite(clientH) && clientH > 0,
+      `live CSS content box measured (${clientW}x${clientH})`);
+    assert.equal(st.canvasW, Math.round(clientW * dpr),
+      `canvas width == round(content width x DPR) (${st.canvasW} vs ${Math.round(clientW * dpr)})`);
+    assert.equal(st.canvasH, Math.round(clientH * dpr),
+      `canvas height == round(content height x DPR) (${st.canvasH} vs ${Math.round(clientH * dpr)})`);
+    assert.equal(st.rop5Surface, `${st.canvasW}x${st.canvasH}`, 'the surface dataset names the live backing size');
+    const boxAspect = clientW / clientH;
+    assert.ok(Math.abs(boxAspect - 960 / 640) < 0.03, `content box keeps 960:640 design aspect (got ${clientW}x${clientH})`);
+    const scaleX = clientW / 960;
+    const scaleY = clientH / 640;
     assert.ok(Math.abs(scaleX - scaleY) < 0.02, `the down-scale is uniform (no stretch/crop): sx ${scaleX.toFixed(3)} vs sy ${scaleY.toFixed(3)}`);
-    assert.ok(st.canvasW < 720 && st.canvasH < 480,
-      `the phone surface ${st.canvasW}x${st.canvasH} is smaller than the 720x480 desktop QA surface`);
-    assert.ok(st.canvasW < 960 && st.canvasH < 640,
-      `the phone surface ${st.canvasW}x${st.canvasH} is smaller than the 960x640 authored design`);
+    assert.ok(clientW < 720 && clientW < 960,
+      `the phone CSS width ${clientW} is smaller than the 720 desktop QA width and the 960 design width`);
+    assert.ok(clientH < 480 && clientH < 640,
+      `the phone CSS height ${clientH} is smaller than the 480 desktop QA height and the 640 design height`);
     assert.equal(geo.canvasStyle.aspectRatio, '960 / 640', 'the element carries the pack-5 landscape ratio');
-    assert.equal(geo.canvasStyle.imageRendering, 'pixelated', 'the frame keeps pixelated rendering');
+    // At DPR=3 the backing store is 1:1 device pixels, so no pixelated
+    // up-scale is needed (the desktop lane makes no rendering-mode claim).
+    assert.equal(geo.canvasStyle.imageRendering, 'auto', 'HiDPI 1:1 backing computes to default rendering');
 
-    // (3) Intro art really paints on the phone surface (non-black pixel count).
+    // (3) Pre-title art really paints on the phone backing store (non-black
+    // pixel count over the full 1071x711 store: the 960x640 design scales
+    // onto it, so this is the whole surface, not a clipped corner).
     const sample = await rop5CanvasSample(page);
     assert.equal(sample.ok, true, `canvas readable (${sample.reason ?? 'ok'})`);
     assert.deepEqual([sample.w, sample.h], [st.canvasW, st.canvasH]);
-    // Calibrated to the ~358x239 phone surface (85k px): even heavy clipping of
-    // the 960x640 Intro to the top-left keeps tens of thousands of lit pixels;
-    // an empty canvas (0) fails by orders of magnitude.
-    assert.ok(sample.nonBlack > 5000, `Intro art paints on the phone (${sample.nonBlack}/${sample.total} non-black on ${sample.w}x${sample.h})`);
+    assert.ok(sample.nonBlack > 5000, `pre-title art paints on the phone (${sample.nonBlack}/${sample.total} non-black on ${sample.w}x${sample.h})`);
 
-    // (4) Staged face + title BGM element (the phone reaches the same legs).
+    // (4) [P5-G02] Boot lands on the native pre-title: staged face loaded and
+    // Form 53 OPEN (not Form 44 — the title BGM element mounts only when the
+    // reg 28 advance opens the RouteMap, exactly as on desktop).
     const legs = await page.evaluate(() => {
       const canvas = document.getElementById('game');
-      const el = document.getElementById('rop5-bgm');
       return {
         font: canvas.dataset.rop5Font ?? null,
         form: canvas.dataset.rop5Form ?? null,
         formState: canvas.dataset.rop5FormState ?? null,
         paint: canvas.dataset.rop5Paint ?? null,
-        bgmSrc: el ? (el.currentSrc || el.src) : null,
-        bgmLoop: el ? el.loop : null,
+        state: canvas.dataset.rop5State ?? null,
       };
     });
     assert.equal(legs.font, 'loaded', `staged TTF is the loaded face on the phone (${legs.font})`);
-    assert.equal(legs.form, '44', 'the Intro form (id 44) is mounted');
-    assert.equal(legs.formState, 'open', 'the Intro form is open');
+    assert.equal(legs.state, 'title', 'boot lands in the title state');
+    assert.equal(legs.form, '53', 'boot lands on the Form 53 pre-title (not Form 44)');
+    assert.equal(legs.formState, 'open', 'the Form 53 pre-title is open');
     assert.equal(legs.paint, 'painted', 'the frame paints through the seam');
-    assert.ok(String(legs.bgmSrc).includes('hc04d16.mp3'), `title BGM element carries hc04d16.mp3 (${legs.bgmSrc})`);
-    assert.equal(legs.bgmLoop, true, 'title BGM loops (native loop -1)');
 
     console.log('ROP5_PHONE_PROBE ' + JSON.stringify({
-      surface: [st.canvasW, st.canvasH], rect: [geo.canvasBox.w, geo.canvasBox.h],
+      surface: [st.canvasW, st.canvasH], client: [clientW, clientH], dpr,
+      rect: [geo.canvasBox.w, geo.canvasBox.h],
       scale: +scaleX.toFixed(4), nonBlack: sample.nonBlack, total: sample.total,
     }));
+    ctx.record({ case: 'rop5-mobile-boot-fit-boot', surface: st.rop5Surface, client: [clientW, clientH], dpr, scale: +scaleX.toFixed(3), nonBlack: sample.nonBlack, form: legs.form });
+
+    // (4b) The genuine advance by finger: a REAL tap on Form 53 reg 28
+    // (KakaoLogin, design centre 463,422) opens the RouteMap (Form 43,
+    // rop5State 'route') and mounts the looping title BGM element; the next
+    // genuine gesture (RouteMap node 0) flushes the deferred BGM
+    // (CheckAndPlayForFirstPlay @0x10f363) into playback, as on desktop.
+    assert.equal(st.rop5State, 'title', 'still on the pre-title before the reg 28 tap');
+    assert.equal(st.rop5Form, '53', 'still on Form 53 before the reg 28 tap');
+    await tapDesignPhone(ctx, 463, 422, 'mobile-bootfit-form53-reg28-tap');
+    const routed = await poll(page, async () => {
+      const cur = await rop5Oracle(page);
+      return cur.rop5State === 'route' && cur.rop5Form === '43'
+        ? { ok: true, value: cur } : { ok: false, detail: `state=${cur.rop5State} form=${cur.rop5Form}` };
+    }, { timeoutMs: 15000, intervalMs: 50, describe: 'Form 53 reg 28 tap opens RouteMap Form 43' });
+    assert.equal(routed.rop5State, 'route', 'the RouteMap state is published');
+    assert.equal(routed.rop5Form, '43', 'the RouteMap form (id 43) is mounted');
+    const bgmRoute = await page.evaluate(() => {
+      const el = document.getElementById('rop5-bgm');
+      return el ? { src: el.currentSrc || el.src, loop: el.loop, paused: el.paused } : null;
+    });
+    assert.ok(bgmRoute, 'BGM element #rop5-bgm exists on the RouteMap');
+    assert.ok(String(bgmRoute.src).includes('hc04d16.mp3'), `title BGM element carries hc04d16.mp3 (${bgmRoute.src})`);
+    assert.equal(bgmRoute.loop, true, 'title BGM loops (native loop -1)');
+    const nodeTap = await page.evaluate(() => {
+      const rows = document.getElementById('rop5-shell')._rop5Host.router().rowsOf('route') ?? [];
+      const row = rows.find((r) => r.kind === 'route-node' && (r.nodeIndex === 0 || r.chapter === 0))
+        ?? rows.find((r) => r.kind === 'route-node');
+      return row ? {
+        x: row.rect.x + Math.floor(row.rect.w / 2),
+        y: row.rect.y + Math.floor(row.rect.h / 2),
+        nodeIndex: row.nodeIndex ?? null,
+        chapter: row.chapter ?? null,
+        panel: row.panel ?? null,
+      } : null;
+    });
+    assert.ok(nodeTap, 'RouteMap mounts a tappable episode node');
+    await tapDesignPhone(ctx, nodeTap.x, nodeTap.y, 'mobile-bootfit-route-node0-tap');
+    const intro = await poll(page, async () => {
+      const cur = await rop5Oracle(page);
+      return cur.rop5Form === '44'
+        ? { ok: true, value: cur } : { ok: false, detail: `state=${cur.rop5State} form=${cur.rop5Form}` };
+    }, { timeoutMs: 15000, intervalMs: 50, describe: 'RouteMap node tap opens Chapter 1 Intro Form 44' });
+    assert.equal(intro.rop5Form, '44', 'the Chapter 1 Intro form (id 44) is mounted');
+    const bgm = await poll(page, async () => {
+      const cur = await page.evaluate(() => {
+        const el = document.getElementById('rop5-bgm');
+        return el ? { paused: el.paused, src: el.currentSrc || el.src } : null;
+      });
+      return cur && cur.paused === false ? { ok: true, value: cur } : { ok: false, detail: `paused=${cur?.paused} src=${cur?.src}` };
+    }, { timeoutMs: 15000, intervalMs: 50, describe: 'deferred title BGM plays after the real gestures' });
+    assert.ok(String(bgm.src).includes('hc04d16.mp3'), `the playing BGM is the title file (${bgm.src})`);
 
     await checkpointShot(ctx, 'rop5-mobile-boot-fit');
-    ctx.record({ case: 'rop5-mobile-boot-fit', surface: st.rop5Surface, scale: +scaleX.toFixed(3), nonBlack: sample.nonBlack });
+    ctx.record({ case: 'rop5-mobile-boot-fit', surface: st.rop5Surface, scale: +scaleX.toFixed(3), nonBlack: sample.nonBlack, routedForm: routed.rop5Form, bgm: bgm.src });
 
-    // (5) PG-13: normal /?game=5 (non-inspect) phone profile mounts a 390x260
-    // 3:2 surface with #rop5-shell hidden, non-black canvas pixels, and 0 errors.
+    // (5) PG-13: normal /?game=5 (non-inspect) phone profile mounts a 390-CSS-
+    // wide 3:2 box whose HiDPI backing is round(390 * 3) = 1170 wide, with
+    // #rop5-shell hidden, non-black canvas pixels, and 0 errors.
     const base = String(ctx.baseUrl).replace(/\/+$/, '');
     const normalConsoleErrors = [];
     const normalPageErrors = [];
@@ -387,17 +506,19 @@ const rop5MobileBootFit = {
       assert.equal(normalSt.game, '5');
       assert.equal(normalSt.dataPack, '5');
       assert.equal(normalSt.shell, false, 'normal /?game=5 hides #rop5-shell');
-      assert.equal(normalSt.canvasW, 390, 'normal phone surface width is 390');
-      assert.equal(normalSt.canvasH, 260, 'normal phone surface height is 260');
-      assert.equal(normalSt.rop5Surface, '390x260', 'normal phone surface dataset names 390x260');
+      assert.equal(normalSt.canvasW, Math.round(390 * 3),
+        `normal phone backing width is round(390 CSS x DPR 3) = 1170 (got ${normalSt.canvasW})`);
+      assert.equal(normalSt.canvasH, Math.round(normalSt.clientH * normalSt.devicePixelRatio),
+        `normal phone backing height is round(content height x DPR) (${normalSt.canvasH})`);
+      assert.equal(normalSt.rop5Surface, `${normalSt.canvasW}x${normalSt.canvasH}`, 'normal phone surface dataset names the live backing size');
       const normalGeo = await rop5PhoneGeometry(page);
       assert.ok(Math.abs(normalGeo.canvasBox.w / normalGeo.canvasBox.h - 3 / 2) < 0.03,
         `normal phone canvas box keeps 3:2 aspect (got ${normalGeo.canvasBox.w}x${normalGeo.canvasBox.h})`);
       const normalSample = await rop5CanvasSample(page);
       assert.equal(normalSample.ok, true, `normal canvas readable (${normalSample.reason ?? 'ok'})`);
-      assert.deepEqual([normalSample.w, normalSample.h], [390, 260]);
+      assert.deepEqual([normalSample.w, normalSample.h], [normalSt.canvasW, normalSt.canvasH]);
       assert.ok(normalSample.nonBlack > 5000,
-        `normal Intro art paints on 390x260 (${normalSample.nonBlack}/${normalSample.total} non-black)`);
+        `normal pre-title art paints on the ${normalSt.canvasW}x${normalSt.canvasH} backing (${normalSample.nonBlack}/${normalSample.total} non-black)`);
       assert.deepEqual(normalConsoleErrors, [], `normal /?game=5 console errors: ${JSON.stringify(normalConsoleErrors)}`);
       assert.deepEqual(normalPageErrors, [], `normal /?game=5 page errors: ${JSON.stringify(normalPageErrors)}`);
       ctx.record({
@@ -421,22 +542,25 @@ const rop5MobileBootFit = {
 /**
  * New Game by a REAL touchscreen tap on the phone (activation = touch type 3).
  *
- * A single `page.touchscreen.tap` inside the Intro New-Game control (RBB2,
- * design rect 0,113,339,59; its centre (169,142) is inside the 358x239 phone
- * surface) is a touch START + touch END at one point -> the canvas synthesizes
- * pointerdown + pointerup -> the boot enqueues press then release -> the ui
- * session's release-inside yields `ROP5_TOUCHTYPE_RELEASE_IN` (3), which is
- * what all five Intro `OnKeypress` handlers act on (@0x1a067e). Offline the
- * RBB2 type-3 branch reaches `__Proc_NewGame` (CODE 0x15a108, menu policy
- * b234=1 -> @0x15ada4), req 0x1e answered offline (PORT-PLAN §10) fires the
- * proven boot entry block through the play loop (J-vm §6), and the deferred
- * title BGM sounds on this first gesture (CheckAndPlayForFirstPlay @0x10f363).
- * The published verdict is asserted; a tap landing on nothing would leave
- * rop5Fire at 'none' and fail below.
+ * The genuine [P5-G02] progression comes first, by finger only
+ * (`advanceTitleToIntroByTouch`): Form 53 reg 28 -> RouteMap Form 43 (title
+ * BGM mounts, deferred) -> node 0 -> Intro Form 44 (the node tap flushes the
+ * deferred BGM, CheckAndPlayForFirstPlay @0x10f363). Then a single
+ * `page.touchscreen.tap` inside the Intro New-Game control (RBB1, design
+ * rect 621,556,339,59; centre 790,585) is a touch START + touch END at one
+ * point -> the canvas synthesizes pointerdown + pointerup -> the boot
+ * enqueues press then release -> the ui session's release-inside yields
+ * `ROP5_TOUCHTYPE_RELEASE_IN` (3), which is what all five Intro `OnKeypress`
+ * handlers act on (@0x1a067e). Offline the RBB1 type-3 branch reaches
+ * `__Proc_NewGame` (CODE 0x15a108, menu policy b234=1 -> @0x15ada4), req 0x1e
+ * answered offline (PORT-PLAN §10) fires the proven boot entry block through
+ * the play loop (J-vm §6), and New Game stops the title BGM. The published
+ * verdict is asserted; a tap landing on nothing would leave rop5Fire at
+ * 'none' and fail below.
  */
 const rop5MobileTitleTouch = {
   id: 'rop5-mobile-title-touch',
-  title: 'Game pack 5 mobile: a real touchscreen tap on the Intro New-Game control fires touch type 3, answers req 0x1e offline, starts block 1001, and sounds the deferred BGM',
+  title: 'Game pack 5 mobile: real taps walk Form 53 -> RouteMap -> Intro (deferred BGM sounds), then a tap on the Intro New-Game control fires touch type 3 and answers req 0x1e offline',
   layer: 'browser-live',
   tags: ['mobile', 'touch', 'title', 'newgame', 'rop5', 'game5'],
   contextOptions: { ...MOBILE_CONTEXT_OPTIONS, viewport: { ...MOBILE_CONTEXT_OPTIONS.viewport } },
@@ -445,16 +569,20 @@ const rop5MobileTitleTouch = {
     const st = await bootRoP5Phone(ctx);
     assert.equal(st.rop5State, 'title', `phone title live (else ${st.rop5Refusal ?? st.rop5State})`);
 
-    // First real gesture on a neutral title point unlocks deferred title BGM
-    // (CheckAndPlayForFirstPlay @0x10f363) before New Game stops it (ChStopAll @0x151828).
-    await tapDesignPhone(ctx, 480, 320, 'mobile-bgm-gesture-tap');
+    // [P5-G02] Genuine progression by finger only (Form 53 reg 28 -> RouteMap
+    // -> node 0 -> Intro): the BGM element mounts on the RouteMap advance in
+    // the deferred state and the node-0 gesture flushes it
+    // (CheckAndPlayForFirstPlay @0x10f363) before New Game stops it
+    // (ChStopAll @0x151828). A centre-screen tap such as (480,320) misses both
+    // Form 53 buttons and must never stand in for this advance.
+    await advanceTitleToIntroByTouch(ctx);
     const bgm = await poll(page, async () => {
       const cur = await page.evaluate(() => {
         const el = document.getElementById('rop5-bgm');
         return el ? { paused: el.paused, src: el.currentSrc || el.src } : null;
       });
-      return cur && cur.paused === false ? { ok: true, value: cur } : { ok: false, detail: 'bgm not started' };
-    }, { timeoutMs: 15000, intervalMs: 50, describe: 'deferred title BGM plays after the real gesture' });
+      return cur && cur.paused === false ? { ok: true, value: cur } : { ok: false, detail: `paused=${cur?.paused} src=${cur?.src}` };
+    }, { timeoutMs: 15000, intervalMs: 50, describe: 'deferred title BGM plays after the real gestures' });
     assert.ok(String(bgm.src).includes('hc04d16.mp3'), `the playing BGM is the title file (${bgm.src})`);
 
     // The New-Game tap is a real touchscreen tap at the anchored RBB1 centre in
@@ -498,11 +626,11 @@ const rop5MobileTitleTouch = {
  * [0x36]) completes the typewriter, the next tap takes the [0xec] ack
  * (`advanceText`, @0x13efba). The walk ends at `done` with no refusal. The
  * PHONE DELTA vs the desktop lane is that the desktop `rop5-play-live` advances
- * through the host verb `playTap(500,300)`; on the phone a 500,300 tap is OFF
- * the 358x239 surface, so this case drives the identical walk with REAL touches
- * at an in-bounds point — and records how much of each line actually fits
- * (the print box is a fixed 782 design px wide, so a line wider than the
- * ~280 px of visible talk area is painted clipped at the right canvas edge).
+ * through the host verb `playTap(500,300)`; on the phone this case drives the
+ * identical walk with REAL touches at design (480,320), projected through the
+ * CSS content box onto the HiDPI backing store (the painters scale the whole
+ * 960x640 design onto the 1071x711 backing, so the talk ink measured below
+ * covers the full backing surface).
  */
 const rop5MobileSceneTouch = {
   id: 'rop5-mobile-scene-touch',
@@ -515,8 +643,10 @@ const rop5MobileSceneTouch = {
     const st = await bootRoP5Phone(ctx);
     assert.equal(st.rop5State, 'title', `phone title live (else ${st.rop5Refusal ?? st.rop5State})`);
 
-    // Start by a real New-Game tap (proven in the title case; here it is setup
+    // [P5-G02] Genuine Form 53 -> RouteMap -> Intro progression by finger,
+    // then the real New-Game tap (proven in the title case; here it is setup
     // to reach the scene, the PROVED control below is the reading taps).
+    await advanceTitleToIntroByTouch(ctx);
     await tapDesignPhone(ctx, 790, 585, 'mobile-scene-newgame');
     const started = await poll(page, async () => {
       const cur = await rop5Oracle(page);
@@ -626,6 +756,8 @@ const rop5MobileSaveReload = {
     const { page } = ctx;
     const st = await bootRoP5Phone(ctx);
     assert.equal(st.rop5State, 'title', `phone title live (else ${st.rop5Refusal ?? st.rop5State})`);
+    // [P5-G02] Form 53 -> RouteMap -> Intro by finger, then the New-Game tap.
+    await advanceTitleToIntroByTouch(ctx);
     await tapDesignPhone(ctx, 790, 585, 'mobile-save-newgame');
     await poll(page, async () => {
       const cur = await rop5Oracle(page);
@@ -677,880 +809,10 @@ const rop5MobileSaveReload = {
   },
 };
 
-/**
- * The choice cannot be answered by a real phone finger today (fail-closed pin).
- *
- * The shipped `ROP5_CHOICE_ROWS` touch rects are panel-local and NOT yet offset
- * by the select-form origin (`rop5-play-choice-origin-unpinned`, M-play §11,
- * K-scene §7): every two-row rect sits at negative design y (rows at y=-155 and
- * y=-66, bottoms at y=-90 and y=-1), i.e. entirely ABOVE the surface (a real
- * touch has design y >= 0). The three-row table adds a row at y=-11 whose bottom
- * (54) straddles the surface top — a misregistration that could make an
- * in-bounds tap answer the WRONG row if a three-choice ever reached the touch
- * path. Either way the FIRST answer row is unreachable by any in-bounds real
- * touch, which is why the desktop lane answers the choice through the node
- * `handleTouch` with the panel-local centre (x=481, y=-123) — off the phone
- * element. This case pins that geometry with numbers and fails closed if a row
- * is ever relocated onto the surface without the report being updated.
- */
-const rop5MobileChoiceTouchGap = {
-  id: 'rop5-mobile-choice-touch-gap',
-  title: 'Game pack 5 mobile: the shipped choice row rects sit at negative design y (panel-local, origin unpinned) so no in-bounds real touch can answer the first row — a named gap, proven by geometry',
-  layer: 'runtime-seam',
-  tags: ['rop5', 'game5', 'choice', 'seam', 'gap'],
-  run: async () => {
-    // A real phone touch, projected through the live rect, is ALWAYS design
-    // (x>=0, y>=0) — the product floors (clientX - rect.left) and the surface
-    // origin is (0,0) (Ux == Phy). Sample the entire in-bounds tap space.
-    const inBounds = (x, y) => x >= 0 && y >= 0;
-    const two = ROP5_CHOICE_ROWS.two;
-    const three = ROP5_CHOICE_ROWS.three;
-    // Every two-row rect lies entirely above the surface: bottom edge y+h <= 0.
-    for (const [i, row] of two.entries()) {
-      assert.ok(row.touch.y + row.touch.h <= 0, `two-row ${i} bottom ${row.touch.y + row.touch.h} must be <= 0 (above the surface)`);
-    }
-    // hit-test over a dense in-bounds grid never resolves a two-row answer.
-    for (let x = 0; x < 400; x += 1) {
-      for (let y = 0; y < 240; y += 1) {
-        assert.equal(hitTestRoP5Choice(two, x, y), -1, `no in-bounds tap (${x},${y}) hits a two-row choice`);
-        if (!inBounds(x, y)) throw new Error('probe grid must stay in bounds');
-      }
-    }
-    // Three-row: rows 0 and 1 are above the surface (unreachable); row 2
-    // straddles y<0..54 (misregistered), so its first reachable band is at the
-    // very top-left of the talk area, not where the answer is painted.
-    assert.ok(three[0].touch.y + three[0].touch.h <= 0 && three[1].touch.y + three[1].touch.h <= 0,
-      'three rows 0 and 1 are entirely above the surface');
-    assert.ok(three[2].touch.y < 0 && three[2].touch.y + three[2].touch.h > 0,
-      'three row 2 straddles the surface top (origin misregistration, not a clean placement)');
-    return {
-      coverage: { maps: [], endings: [], features: ['rop5-mobile-choice-gap', 'rop5-choice-origin-unpinned'] },
-      gap: 'rop5-play-choice-origin-unpinned',
-    };
-  },
-};
-
-/**
- * P5-X (choice by finger): the choice rows ARE answerable by a real tap at
- * every row count the shipped scripts actually use. Runtime-seam layer (the
- * phone surface numbers, not a browser): the SHIPPED authored table stays
- * byte-frozen (`rop5-mobile-choice-touch-gap` above), and the settled
- * placement `placeRoP5ChoiceRows` (dialogue.js; X-touch.md section 1 — band
- * centre rule, form-origin proof re-read from `SetFormPos` CODE @0x19accc
- * and `ShowForm<cFormSelectTwo>` CODE @0x148319 this round) puts every row
- * fully inside the measured phone surface 358x239 (S-mobile section 2).
- * The corpus census (every staged script chunk parsed, op102 by its mode
- * byte) proves the ONLY row counts shipped are 2 and 3; a tap at the centre
- * of row N hits row N and `confirmRoP5Choice` returns answer N's branch.
- */
-const rop5MobileChoiceTouch = {
-  id: 'rop5-mobile-choice-touch',
-  title: 'Game pack 5 mobile: the settled choice placement answers row N by an in-bounds phone tap for both shipped row counts (76 two-row + 48 three-row selects, corpus-counted)',
-  layer: 'runtime-seam',
-  tags: ['rop5', 'game5', 'choice', 'touch', 'seam'],
-  run: async (ctx) => {
-    // (1) the corpus: count EVERY op102 across every staged chunk.
-    const { parseRoP5Script } = await import('../../src/packs/rop5/core/script.js');
-    const meta = Object.values(JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/rop5-script/streams.json'), 'utf8')));
-    const sbin = fs.readFileSync(path.join(ROOT, 'tests/fixtures/rop5-script/streams.bin'));
-    const u8 = new Uint8Array(sbin.buffer, sbin.byteOffset, sbin.length);
-    let two = 0;
-    let three = 0;
-    let other = 0;
-    for (const e of meta) {
-      if (e.bank === null) continue;
-      const { blocks } = parseRoP5Script(u8.subarray(e.streamOff, e.streamOff + e.streamLen), {
-        bank: e.bank, count: e.hdrB, chunkIndex: e.i, resolveText: false,
-      });
-      for (const b of blocks) {
-        for (const c of b.commands) {
-          if (c.op !== 102) continue;
-          const raw = c.args.bytes[2];
-          const m = raw >= 0x80 ? raw - 0x100 : raw;
-          if (m === 0) two += 1;
-          else if (m === 1) three += 1;
-          else other += 1;
-        }
-      }
-    }
-    assert.equal(other, 0, 'no select ships a row count beyond {2,3}');
-    assert.ok(two > 0 && three > 0, `both row counts ship (two=${two} three=${three})`);
-
-    // (2) the phone surface (measured by rop5-mobile-boot-fit): 358x239.
-    const surf = { width: 358, height: 239 };
-    const answers = { tap: 0, wrong: 0 };
-    for (const mode of [ROP5_SELECT_TWO, ROP5_SELECT_THREE]) {
-      const rows = placeRoP5ChoiceRows(mode, surf.width, surf.height);
-      assert.equal(rows.length, mode + 2);
-      const st = createRoP5Choice({
-        mode,
-        answers: Array.from({ length: mode + 2 }, (_, i) => ({ text: `답 ${i}`, branch: 700 + i })),
-      });
-      for (let i = 0; i < rows.length; i += 1) {
-        // A real phone touch is ALWAYS 0 <= x < width, 0 <= y < height.
-        const cx = rows[i].touch.x + Math.trunc(rows[i].touch.w / 2);
-        const cy = rows[i].touch.y + Math.trunc(rows[i].touch.h / 2);
-        assert.ok(cx >= 0 && cx < surf.width && cy >= 0 && cy < surf.height,
-          `mode ${mode} row ${i} centre (${cx},${cy}) is inside the phone surface`);
-        const idx = hitTestRoP5Choice(rows, cx, cy); // [X,X+W) x [Y,Y+H) @0x19f823
-        if (idx !== i) answers.wrong += 1;
-        else answers.tap += 1;
-        const conf = confirmRoP5Choice(st, idx, { rowVisible: true }); // SelectAns @0x144b40
-        assert.equal(conf.ok, true);
-        assert.equal(conf.branch, 700 + i, `tapping row ${i} answers choice ${i} (branch ${conf.branch})`);
-        st.confirmed = false;
-        st.selection = -1;
-      }
-    }
-    assert.equal(answers.wrong, 0, 'no tap resolves the wrong row');
-    ctx.record({
-      rop5ChoiceTouch: { two, three, total: two + three, phoneSurface: surf, tapsAnswered: answers.tap },
-    });
-    return {
-      coverage: { maps: [], endings: [], features: ['rop5-mobile-choice-by-finger', 'rop5-choice-placement'] },
-      selects: two + three,
-    };
-  },
-};
-
-/**
- * P5-X (form router): the runtime form router (`src/ui/rop5/router.js`,
- * `OnSpriteEnd_MainForm` CODE @0x15fe4c — selector byte [this+0x33a], tbh
- * @0x15ff74, nine cases re-read from bytes) drives the four parsed screens
- * over the REAL gameui blobs with REAL surface taps: route, options,
- * system menu and in-game game-menu + popup enter and leave; the native
- * TOUCH SAVE legs route (user-lane SaveDataType(4) @0x16009e) and in-game
- * (SaveBut -> popup -> SaveDataType(0) @0x12e2f9) fire through the host
- * save executor. Collection (form 12) is a NAMED PARK: the base
- * OnConstruct is a 2-byte stub (@0x1023cf) and the game class wires only
- * through custom input (`OnProc_CommonInput` @0x125e35, undecoded) — the
- * refusal is returned, never thrown.
- */
-async function routerForms() {
-  const { info, blobs } = await loadGameui();
-  const byId = {};
-  for (const f of parseRoP5Forms(info, blobs).forms) byId[f.formId] = f;
-  return byId;
-}
-
-const rop5MobileRouterTouch = {
-  id: 'rop5-mobile-router-touch',
-  title: 'Game pack 5 mobile: the runtime form router enters and leaves route/options/system-menu/game-menu by taps on the phone surface (collection a named park), route->options saving the user lane first',
-  layer: 'runtime-seam',
-  tags: ['rop5', 'game5', 'menu', 'router', 'touch', 'seam'],
-  run: async (ctx) => {
-    const forms = await routerForms();
-    const saves = [];
-    const router = createRoP5FormRouter({
-      forms,
-      surface: { width: 358, height: 239 },
-      save: (info) => {
-        saves.push(info.saveType);
-        return { saved: true };
-      },
-    });
-    const tapRow = (screen, panel) => {
-      const row = router.rowsOf(screen).find((r) => r.panel === panel);
-      assert.ok(row, `${screen}/${panel} is a wired row`);
-      const p = router.press(row.rect.x + 2, row.rect.y + 2);
-      const q = router.release(row.rect.x + 2, row.rect.y + 2);
-      return p.handled ? p : q;
-    };
-    const stack = () => router.stackOf().map((f) => f.screen).join('>');
-
-    // route ENTERS (opened by the host) and LEAVES by touch: OptionBtn is
-    // close:1 -> the router persists the user lane (@0x16009e) and mounts
-    // options (the phone cannot even reach these rects unplaced: Invitation
-    // is authored at x=-269 of form 43, blob offsets 340/472).
-    router.showPage('route', ['OptionBtn']);
-    router.showPage('options', ['SoundBtnA', 'Sound_Line1_RBtn']);
-    assert.equal(router.open('route').opened, true);
-    let t = tapRow('route', 'OptionBtn');
-    assert.equal(t.handled && t.panel, 'OptionBtn');
-    assert.equal(t.touchType, 3, 'release-inside activation @0x1a067e');
-    assert.equal(stack(), 'options', 'route left, options entered');
-    assert.deepEqual(saves, [4], 'SaveDataType(4) fired FIRST (router case 1 @0x16009e)');
-
-    // options opens in mode 0 (gameplay); switch to mode 1 (sound) then raise BG level and Cancel -> close.
-    tapRow('options', 'SoundBtnA');
-    t = tapRow('options', 'Sound_Line1_RBtn');
-    assert.equal(t.handled && t.panel, 'Sound_Line1_RBtn');
-    assert.equal(router.optionStateOf().vol.bg, 50, 'BG level 4 -> 5 -> vol 50 (@0x14d282 vol=level*10)');
-    router.showPage('options', ['CancelBtn']);
-    const r2 = router.rowsOf('options').find((r) => r.panel === 'CancelBtn').rect;
-    assert.ok(r2.x >= 0 && r2.y >= 0 && r2.x + r2.w <= 358 && r2.y + r2.h <= 239,
-      'the Cancel row rests inside the phone surface');
-    t = tapRow('options', 'CancelBtn');
-    assert.equal(t.handled && t.panel, 'CancelBtn');
-    assert.equal(stack(), 'route', 'options closed into MainMenuForm::CreateForm(-1) @0x14dca2 (S10 U2)');
-    router.close();
-
-    // SystemMenu: fires on RELEASE-INSIDE (type 3 — screens.js ROP5_SYS_TOUCH_ACTIVATE @0x1523c4-ce).
-    router.showPage('menu', ['CancelBtn']);
-    router.open('menu');
-    const mrect = router.rowsOf('menu').find((r) => r.panel === 'CancelBtn').rect;
-    const mp = router.press(mrect.x + 2, mrect.y + 2);
-    assert.equal(mp.handled, false, 'press alone does not activate SystemMenu');
-    const mr = router.release(mrect.x + 2, mrect.y + 2);
-    assert.equal(mr.handled && mr.panel, 'CancelBtn', 'menu activates on release-inside (type 3)');
-    assert.equal(stack().split('>').pop(), 'gameMenu', 'SystemMenu CancelBtn reopens gameMenu (SetGameState(5,1) @0x15229c)');
-
-    // GameMenu Save -> popup type 0 -> tick runs SaveDataType(0) @0x12e2f9 -> AllTouch closes.
-    router.showPage('gameMenu', ['SaveBut']);
-    router.open('gameMenu');
-    t = tapRow('gameMenu', 'SaveBut');
-    assert.equal(t.handled && t.panel, 'SaveBut');
-    assert.equal(stack().split('>').pop(), 'popup', 'ShowForm(8)+SetCommonType(0) @0x14aa24');
-    router.tick();
-    assert.equal(saves[saves.length - 1], 0, 'SaveDataType(0) @0x12e2f9 fired on tick via the save executor');
-    t = tapRow('popup', 'AllTouch');
-    assert.equal(t.handled && t.panel, 'AllTouch', '_pnlAllTouch__OnKeypress @0x12e314 at mode 2');
-    assert.equal(stack().split('>').pop(), 'gameMenu', 'popup closed by the AllTouch tap');
-
-    // Collection is a PARK, and the route never strands the player.
-    const coll = router.open('collection');
-    assert.equal(coll.opened, false);
-    assert.match(coll.refusal, /^rop5-router-form-unwired:collection/);
-    router.showPage('route', ['CollectionBtn']);
-    router.open('route');
-    const before = stack();
-    tapRow('route', 'CollectionBtn');
-    assert.equal(stack(), before, 'close-aborted: the route stays open (no dead end)');
-    const tail = router.logOf().slice(-1)[0];
-    assert.match(tail.reason, /rop5-router-target-unavailable:collection/);
-
-    ctx.record({ rop5RouterTouch: { saves, finalStack: stack() } });
-    return {
-      coverage: { maps: [], endings: [], features: ['rop5-mobile-router', 'rop5-touch-save', 'rop5-popup-dismiss'] },
-      saves,
-    };
-  },
-};
-
-/**
- * P5-X (save by touch): the touch save leg round-trips REAL checkpoint bytes
- * (the same `writeRoP5Save`/`readRoP5Save` the boot loop uses): the router's
- * popup-YES arm runs a host save that writes the SfA + Dg lanes under
- * `roomofprey5.*`, and a reload-style read lands on the saved lanes. This
- * upgrades the S-mobile 5.3 finding from "host-driven save" toward a
- * touch-driven save lane; the browser mount (boot.js) is the recorded
- * handoff hunk.
- */
-const rop5MobileSaveTouch = {
-  id: 'rop5-mobile-save-touch',
-  title: 'Game pack 5 mobile: the touch save path writes roomofprey5.dg.0 + roomofprey5.sfa through the router popup-YES arm and a reload-style read-back lands on the saved lanes',
-  layer: 'runtime-seam',
-  tags: ['rop5', 'game5', 'save', 'touch', 'seam'],
-  run: async () => {
-    const forms = await routerForms();
-    const store = new Map();
-    const storage = {
-      getItem: (k) => (store.has(k) ? store.get(k) : null),
-      setItem: (k, v) => { store.set(k, String(v)); },
-      removeItem: (k) => { store.delete(k); },
-    };
-    const router = createRoP5FormRouter({
-      forms,
-      surface: { width: 358, height: 239 },
-      save: () => {
-        const ed = createRoP5EmptyPayload('ed');
-        writeRoP5Save(storage, {
-          sfa: { 0: { vib: 1, bg: 40, eff: 60, voice: 100 } },
-          dg: { 0: { stamp: new Array(8).fill(0), ed } },
-        }, 4242);
-        return { saved: true };
-      },
-    });
-    router.showPage('gameMenu', ['SaveBut']);
-    router.open('gameMenu');
-    const gm = router.rowsOf('gameMenu').find((r) => r.panel === 'SaveBut');
-    router.press(gm.rect.x + 2, gm.rect.y + 2);
-    router.release(gm.rect.x + 2, gm.rect.y + 2);
-    router.tick();
-    const pop = router.rowsOf('popup').find((r) => r.panel === 'AllTouch');
-    router.press(pop.rect.x + 2, pop.rect.y + 2);
-    router.release(pop.rect.x + 2, pop.rect.y + 2);
-    const keys = [...store.keys()].sort();
-    assert.deepEqual(keys, ['roomofprey5.dg.0', 'roomofprey5.sfa'], 'the pack-5 save namespace is written by the touch flow');
-    const back = readRoP5Save(storage, [0]);
-    assert.deepEqual(Object.keys(back.state.sfa), ['0'], 'reload reads the option lane back');
-    assert.ok(back.state.dg['0'], 'reload lands on the saved chapter lane');
-    return {
-      coverage: { maps: [], endings: [], features: ['rop5-mobile-touch-save', 'rop5-save-reload-seam'] },
-      keys,
-    };
-  },
-};
-
-/** A hand-built collection model in `buildRoP5CollectionState` shape so the
- *  router's pageable screen can be driven by touch WITHOUT loading the (git-
- *  ignored) xlsx pack in the phone lane. The real per-sheet counts and Korean
- *  text are byte-proven in `tests/rop5-screens.test.js`; the item object here
- *  carries the SAME fields the view reads (`unlocked`, `title`). */
-function fakeCollectionState() {
-  const mk = (n, unlockedUpTo) => Array.from({ length: n }, (_, i) => ({
-    index: i, unlocked: i < unlockedUpTo, title: unlockedUpTo > i ? `수집 ${i}` : null,
-  }));
-  const items = {
-    [ROP5_COLLECTION_CATEGORY.CHARACTER]: mk(53, 8),
-    [ROP5_COLLECTION_CATEGORY.CASEFILE]: mk(304, 0),
-    [ROP5_COLLECTION_CATEGORY.LOCATION]: mk(76, 0),
-    [ROP5_COLLECTION_CATEGORY.MISCELLANY]: mk(161, 0),
-  };
-  return {
-    activeCategory: ROP5_COLLECTION_CATEGORY.CHARACTER,
-    selectedIndex: 0,
-    items,
-    counts: { total: 594, unlocked: 8, byCategory: { 0: { total: 53, unlocked: 8 } } },
-  };
-}
-
-/**
- * P5-AC (collection by finger): the collection opens as a PAGEABLE screen.
- * The native tab bar (form 58 @0x1272ed) registers via custom input
- * (@0x125e35/@0x12b615, undecoded) so its rest layout is refused by name;
- * the router serves a port page whose rows always rest inside the 358x239
- * phone surface. A real tap switches category, pages, selects a collected
- * item, and a tap on an UNCOLLECTED tile answers with a data refusal
- * (`rop5-collection-item-locked`, the locked look @0x12ac62) — never a crash.
- */
-const rop5MobileCollectionTouch = {
-  id: 'rop5-mobile-collection-touch',
-  title: 'Game pack 5 mobile: the collection opens as a finger-pageable screen (category tabs + page next/prev + select) and a locked tile is a non-crashing refusal',
-  layer: 'runtime-seam',
-  tags: ['rop5', 'game5', 'collection', 'menu', 'touch', 'seam'],
-  run: async (ctx) => {
-    const forms = await routerForms();
-    const router = createRoP5FormRouter({
-      forms,
-      surface: { width: 358, height: 239 },
-      collection: fakeCollectionState(),
-      save: () => ({ saved: true }),
-    });
-    const tapCenter = (rect) => {
-      const cx = rect.x + Math.trunc(rect.w / 2);
-      const cy = rect.y + Math.trunc(rect.h / 2);
-      const p = router.press(cx, cy);
-      const q = router.release(cx, cy);
-      return p.handled ? p : q;
-    };
-    const rows = () => router.rowsOf('collection');
-    const inBounds = (r) => r.rect.x >= 0 && r.rect.y >= 0
-      && r.rect.x + r.rect.w <= 358 && r.rect.y + r.rect.h <= 239;
-
-    // ENTER the collection straight (the host opens it after route case 8).
-    assert.equal(router.open('collection').opened, true);
-    const initial = rows();
-    assert.equal(initial.filter((r) => r.kind === 'tab').length, 4, 'four category tabs');
-    assert.ok(initial.every(inBounds), 'every pageable row rests inside the phone surface');
-    assert.equal(initial.filter((r) => r.kind === 'item' && r.unlocked).length, 5, 'first page shows 5 collected tiles');
-    assert.equal(initial.filter((r) => r.kind === 'item' && !r.unlocked).length, 0);
-
-    // page forward (character has 53 entries => 11 pages of 5).
-    const next = initial.find((r) => r.kind === 'next');
-    tapCenter(next.rect);
-    assert.ok(router.logOf().some((e) => e.fx === 'collection-page'), 'page step published');
-    // on page 1 (idx 5..9) idx 5 collected, 6.. uncollected -> a locked tap refuses, no crash.
-    const page1 = rows();
-    const locked = page1.find((r) => r.kind === 'item' && !r.unlocked);
-    assert.ok(locked, 'page 1 exposes an uncollected tile');
-    const lt = tapCenter(locked.rect);
-    assert.equal(lt.handled, true, 'a locked tap is answered');
-    assert.ok(router.logOf().some((e) => /rop5-collection-item-locked/.test(String(e.reason ?? ''))),
-      'the locked tile refuses by name (@0x12ac62), never throws');
-    // selecting a collected tile publishes a selection.
-    const un = page1.find((r) => r.kind === 'item' && r.unlocked);
-    tapCenter(un.rect);
-    assert.ok(router.logOf().some((e) => e.fx === 'collection-select'), 'a collected tile selects');
-    // switch category by a real tab tap (CaseFile).
-    const tab = rows().find((r) => r.kind === 'tab' && r.id === ROP5_COLLECTION_CATEGORY.CASEFILE);
-    tapCenter(tab.rect);
-    assert.ok(router.logOf().some((e) => e.fx === 'collection-category' && e.category === ROP5_COLLECTION_CATEGORY.CASEFILE),
-      'the category tab switches by touch');
-    // cancel leaves.
-    tapCenter(rows().find((r) => r.kind === 'cancel').rect);
-    assert.deepEqual(router.stackOf(), [], 'cancel closes the collection');
-
-    ctx.record({ rop5CollectionTouch: { rows: initial.length } });
-    return {
-      coverage: { maps: [], endings: [], features: ['rop5-mobile-collection', 'rop5-collection-pageable'] },
-      rows: initial.length,
-    };
-  },
-};
-
-/**
- * P5-AC (options volume by finger -> audio): the options screen's three sound
- * lines write the three audio buses (BGM/FX/voice, 0..100) end to end. A real
- * tap on a settled line button produces the `{type:'volume'}` effect, which
- * the router delivers to the host audio (`SetBGSndVol/Eff/Voice`
- * @0x11b1e9/@0x11b215/@0x11b259); the SAME audio model then reads the value
- * back into its mix (`trunc(ev*opt/100)` @0x10ea41). The phone surface rows
- * overlap at the corners (the port clamp), so the gesture is a CENTRE tap.
- */
-const rop5MobileOptionsVolumeAudio = {
-  id: 'rop5-mobile-options-volume-audio',
-  title: 'Game pack 5 mobile: an options sound-line tap writes the BGM/FX/voice bus in the audio model (SetBGSndVol @0x11b1e9) and the model reads it back into the mix by touch',
-  layer: 'runtime-seam',
-  tags: ['rop5', 'game5', 'options', 'audio', 'volume', 'touch', 'seam'],
-  run: async (ctx) => {
-    const forms = await routerForms();
-    let reducer = createRoP5Audio({ soundCount: 4177 }); // SOUND rows proven round 1
-    const audio = {
-      playUiSound() {},
-      setOption(bus, value) {
-        reducer = audioHandle(reducer, { k: 'optVol', which: bus, value }).state;
-      },
-    };
-    const router = createRoP5FormRouter({
-      forms, surface: { width: 358, height: 239 }, audio, save: () => ({ saved: true }),
-    });
-    const tapCenter = (rect) => {
-      const cx = rect.x + Math.trunc(rect.w / 2);
-      const cy = rect.y + Math.trunc(rect.h / 2);
-      const p = router.press(cx, cy);
-      const q = router.release(cx, cy);
-      return p.handled ? p : q;
-    };
-    const rowRect = (screen, panel) => {
-      const r = router.rowsOf(screen).find((x) => x.panel === panel);
-      assert.ok(r, `${screen}/${panel} is a wired row`);
-      return r.rect;
-    };
-    assert.equal(reducer.opt.bg, ROP5_OPT_VOL_DEFAULTS.bg, 'fresh BGM bus is 40');
-    router.showPage('route', ['OptionBtn']);
-    router.showPage('options', ['SoundBtnA', 'Sound_Line1_RBtn', 'Sound_Line2_LBtn', 'Sound_Line3_RBtn']);
-    router.open('route');
-    tapCenter(rowRect('route', 'OptionBtn'));
-    assert.deepEqual(router.stackOf().map((f) => f.screen), ['options'], 'route -> options by touch');
-    tapCenter(rowRect('options', 'SoundBtnA'));
-    tapCenter(rowRect('options', 'Sound_Line1_RBtn'));
-    assert.equal(reducer.opt.bg, 50, 'BGM bus written by a real options tap (40 -> 50)');
-    assert.equal(rop5MixVol(100, reducer.opt.bg), 50, 'audio model reads the BGM bus back into the mix');
-    tapCenter(rowRect('options', 'Sound_Line2_LBtn'));
-    assert.equal(reducer.opt.eff, 50, 'FX bus written (60 -> 50)');
-    assert.equal(rop5MixVol(80, reducer.opt.eff), 40, 'a 80-vol FX event mixes through the eff bus');
-    tapCenter(rowRect('options', 'Sound_Line3_RBtn'));
-    assert.equal(reducer.opt.voice, 100, 'voice level 10 -> R clamps at 10 -> 100 (@0x14d280)');
-    assert.equal(rop5MixVol(60, reducer.opt.voice), 60, 'voice bus read back into the mix');
-    ctx.record({ rop5OptionsVolumeAudio: { bg: reducer.opt.bg, eff: reducer.opt.eff, voice: reducer.opt.voice } });
-    return {
-      coverage: { maps: [], endings: [], features: ['rop5-mobile-options-volume', 'rop5-audio-readback'] },
-      opt: { bg: reducer.opt.bg, eff: reducer.opt.eff, voice: reducer.opt.voice },
-    };
-  },
-};
-
-
-/**
- * P5-BC (inquiry by finger): the interrogation screen mounts from the op150
- * park model, the start tap releases 'resolveInquiryOpen' (native state-1 leg
- * @0x17edfc -> ExitInquiryTitle @0x140c6e), op152 answers arrive and the L/R
- * arrows walk the cursor (MoveAns @0x17f42e clamp @0x17f450-62), QuestBut
- * confirms (SelectCurAns @0x17f090 -> 'resolveInquiryAns'), IntuBut answers
- * with a NAMED server-fed refusal (@0x17f288) — never a crash.
- */
-const rop5MobileInquiryTouch = {
-  id: 'rop5-mobile-inquiry-touch',
-  title: 'Game pack 5 mobile: the inquiry opens from the op150 model, answers move by arrow taps and the confirm releases the park; the server-fed intuition tap refuses by name',
-  layer: 'runtime-seam',
-  tags: ['rop5', 'game5', 'inquiry', 'touch', 'seam'],
-  run: async (ctx) => {
-    const forms = await routerForms();
-    const router = createRoP5FormRouter({ forms, surface: { width: 358, height: 239 }, save: () => ({ saved: true }) });
-    const tapCenter = (rect) => {
-      const cx = rect.x + Math.trunc(rect.w / 2);
-      const cy = rect.y + Math.trunc(rect.h / 2);
-      const p = router.press(cx, cy);
-      const q = router.release(cx, cy);
-      return p.handled ? p : q;
-    };
-    const inBounds = (r) => r.rect.x >= 0 && r.rect.y >= 0
-      && r.rect.x + r.rect.w <= 358 && r.rect.y + r.rect.h <= 239;
-    const opened = router.vmOpen('inquiry', { question: '범인은 누구인가?', timeMs: 30000 });
-    assert.equal(opened.opened, true, 'the screen mounts with the op150 model');
-    let rows = router.rowsOf('inquiry');
-    assert.equal(rows.length, 1, 'only the all-touch answers in the start state (@0x17eac4)');
-    assert.ok(rows.every(inBounds), 'every row rests inside the phone surface');
-    tapCenter(rows[0].rect);
-    // [p5-S06] P5-C28: the title tap only starts the outro; the tick's [0x1d4]
-    // end queues resolveInquiryOpen.
-    assert.deepEqual(router.vmVerbs(), []);
-    let iv = roP5InquiryTick(router.vmViewOf('inquiry'));
-    assert.equal(iv.fx[0].verb, 'resolveInquiryOpen', 'the [0x1d4] end @0x17f6e0');
-    assert.equal(router.vmSetView('inquiry', iv), true);
-    // op152 arrives (SetInquiryAns @0x1493e8 stores 7 s16 + state 1 @0x149436)
-    const view = roP5InquirySetAnswers(router.vmViewOf('inquiry'), [4, 1, 7, -1, -1, -1, -1]);
-    assert.equal(router.vmSetView('inquiry', view), true);
-    // [p5-S06] two ticks clear the quest-in intro (QuestBut hidden meanwhile)
-    router.vmSetView('inquiry', roP5InquiryTick(router.vmViewOf('inquiry')));
-    router.vmSetView('inquiry', roP5InquiryTick(router.vmViewOf('inquiry')));
-    rows = router.rowsOf('inquiry');
-    assert.equal(rows.length, 6, 'answer mode: AllTouch + LBut/RBut/QuestBut + Info/Intu');
-    const byPanel = (panel) => router.rowsOf('inquiry').find((r) => r.panel === panel);
-    tapCenter(byPanel('pnlRBut').rect);
-    assert.equal(router.vmViewOf('inquiry').cursor, 1, 'RBut moved the cursor (MoveAns @0x17f42e)');
-    tapCenter(byPanel('pnlIntuBut').rect);
-    assert.ok(router.logOf().some((e) => /rop5-inquiry-intuition-server-fed/.test(String(e.reason ?? ''))),
-      'the intuition tap refuses by name (@0x17f288), no throw');
-    tapCenter(byPanel('pnlRBut').rect);
-    tapCenter(byPanel('pnlRBut').rect);
-    assert.equal(router.vmViewOf('inquiry').cursor, 2, 'cursor clamps at count-1 = 2 (@0x17f458-62)');
-    tapCenter(byPanel('pnlQuestBut').rect);
-    // [p5-S06] P5-C28 QuestBut pauses timer 1 and starts the quest-out; the
-    // popup YES carries the SET_26 result at the [0xf0] end.
-    assert.deepEqual(router.vmVerbs(), [{ screen: 'inquiry', verb: 'inquiryTimerPause', args: [true] }],
-      'ETimerPause(1,1) @0x17ea66');
-    iv = roP5InquiryTick(router.vmViewOf('inquiry'));
-    assert.equal(iv.stage, 'confirm');
-    iv = roP5InquiryTick(roP5InquirySelectPopYesNo(iv, true).view);
-    assert.equal(iv.stage, 'verdict');
-    assert.ok((iv.fx ?? []).some((f) => f.type === 'vm-verb' && f.verb === 'resolveInquiryAns'),
-      'SelectCurAns at the [0xf0] end @0x17f7be');
-    router.vmSetView('inquiry', iv);
-    // op154 leg -> closing, then the sprite end (OnSpriteEnd @0x17f670) leaves
-    assert.equal(router.vmSetView('inquiry', roP5InquiryEndClosed(roP5InquiryClose(router.vmViewOf('inquiry')))), true);
-    router.close();
-    assert.deepEqual(router.stackOf(), [], 'leaving the inquiry uncovers the game');
-    ctx.record({ rop5InquiryTouch: { rows: rows.length, verbs: 2 } });
-    return {
-      coverage: { maps: [], endings: [], features: ['rop5-mobile-inquiry', 'rop5-inquiry-verbs'] },
-      rows: rows.length,
-    };
-  },
-};
-
-/**
- * P5-BC (subs band by finger): the quiz band shows five clue rows
- * (pnlClue_00..04, regs 7..11, OnConstruct @0x10403c). A clue tap before the
- * answer stage or beyond the revealed count refuses by name exactly like the
- * native gate (@0x180a14: shown > idx && s8[0x116] == 4); a legal tap arms
- * the 100/-10 verdict countdown (@0x1802ca/@0x1806fe) that ends in
- * 'resolveSubs'.
- */
-const rop5MobileSubsTouch = {
-  id: 'rop5-mobile-subs-touch',
-  title: 'Game pack 5 mobile: the subs band shows five clue rows, gates illegal taps by name and a legal clue tap runs the verdict to the resolveSubs leg',
-  layer: 'runtime-seam',
-  tags: ['rop5', 'game5', 'subs', 'quiz', 'touch', 'seam'],
-  run: async (ctx) => {
-    const forms = await routerForms();
-    const router = createRoP5FormRouter({ forms, surface: { width: 358, height: 239 }, save: () => ({ saved: true }) });
-    const tapCenter = (rect) => {
-      const cx = rect.x + Math.trunc(rect.w / 2);
-      const cy = rect.y + Math.trunc(rect.h / 2);
-      const p = router.press(cx, cy);
-      const q = router.release(cx, cy);
-      return p.handled ? p : q;
-    };
-    const base = createRoP5SubsView({
-      idx: 0, text: '지하철 방송',
-      clueTexts: ['A', 'B', 'C', 'D', 'E'], clueAns: [0, 1, 0, 0, 0], doneScript: -1,
-    });
-    assert.equal(router.vmOpen('subs', base).opened, true);
-    let rows = router.rowsOf('subs');
-    assert.equal(rows.filter((r) => r.kind === 'clue').length, 5);
-    assert.ok(rows.every((r) => r.rect.y + r.rect.h <= 239), 'clue rows stay on the phone surface');
-    // illegal: intro stage clue tap -> named refusal, no crash
-    const hit = roP5SubsHit(rows, rows[0].rect.x + 2, rows[0].rect.y + 2);
-    const early = roP5SubsActivate(base, hit);
-    assert.equal(early.fx[0].type, 'refusal');
-    tapCenter(rows[0].rect);
-    assert.ok(router.logOf().some((e) => /rop5-subs-clue-out-of-stage/.test(String(e.reason ?? ''))),
-      'the gate @0x180a1c-22 refuses by name through the touch path');
-    // reveal 3 clues (s16[0x130]), answer stage
-    assert.equal(router.vmSetView('subs', roP5SubsReveal(router.vmViewOf('subs'), 3)), true);
-    rows = router.rowsOf('subs');
-    assert.equal(rows.filter((r) => r.kind === 'clue' && r.revealed).length, 3);
-    // a hidden clue still refuses
-    tapCenter(rows[4].rect);
-    assert.ok(router.logOf().some((e) => /rop5-subs-clue-not-shown/.test(String(e.reason ?? ''))),
-      'the gate @0x180a14-1a refuses un-revealed rows');
-    // legal tap on clue 1 -> state 5 highlight (@0x1802c8); the subtitle card
-    // now publishes at the state-11 confirm entry (@0x180326).
-    tapCenter(rows[1].rect);
-    const v = router.vmViewOf('subs');
-    assert.equal(v.selected, 1);
-    assert.equal(v.stage, 'highlight');
-    assert.equal(v.verdictTimer, 100, 'timer armed 0x64 @0x1802c8');
-    // drive state 5 (10f) -> state 6 (10f) -> state 11 confirm
-    let cv = v;
-    for (let i = 0; i < 30 && cv.stage !== 'confirm'; i += 1) { cv = roP5SubsTick(cv); router.vmSetView('subs', cv); }
-    assert.equal(cv.stage, 'confirm');
-    assert.equal(cv.subtitle.text, 'B', 'the subtitle text is the tapped clue string');
-    assert.equal(cv.subtitle.flag, 0, '[0x144] is calloc/memset-only -> flag always 0');
-    assert.equal(cv.subtitle.element, 7, 'flag==0 pins the card sprite to element 7 (@0x12ea9f)');
-    assert.ok(cv.fx.some((e) => e.type === 'popup' && e.element === 7 && e.text === 'B'),
-      'the confirm tick publishes the card through the real touch path as data');
-    ctx.record({ rop5SubsTouch: { clueRows: 5, meter: cv.meter, subtitleElement: cv.subtitle.element } });
-    // [p5-EC] THE DONE-SCRIPT LEG (@0x180432 -> RunEventScript @0x150ea4).
-    // This band opened with doneScript: -1, so YES then ticking to done must
-    // resolve the park but emit NO run-event-script (DA §7).
-    let dv = roP5SubsSelectPopYesNo(cv, true).view;
-    let legs = [];
-    for (let i = 0; i < 60 && !dv.done; i += 1) { dv = roP5SubsTick(dv); legs = legs.concat(roP5SubsVerbs(dv)); }
-    assert.equal(dv.done, true, 'the -1 band still reaches done');
-    assert.ok(legs.some((e) => e.verb === 'resolveSubs'), 'resolveSubs releases the park');
-    assert.equal(legs.filter((e) => e.type === 'run-event-script').length, 0,
-      'a -1 done-script (@0x138) fires nothing — no spurious RunEventScript');
-    // [p5-S05] P5-C03: a band whose op160 names the film/done lanes fires the
-    // CORRECT leg at the state-7 film end ([0x136]=b @0x180962). op160 (a=0,
-    // b=385 film, c=386 done, d=2 damage); the tapped clue 1 matches answer 1.
-    let dv2 = createRoP5SubsView({ idx: 0, text: 'X', clueTexts: ['A', 'B', 'C', 'D', 'E'], clueAns: [0, 1, 0, 0, 0], answer: 1 });
-    dv2 = roP5SubsSetQuestion(dv2, 0, 'Q', 385, 386, 2); // [0x136]=385, [0x138]=386, [0x132]=2
-    assert.equal(dv2.filmScript, 385, 'op160 b carries the film id (@0x180540)');
-    assert.equal(dv2.doneScript, 386, 'op160 c carries the wrong-leg id (@0x18054e)');
-    dv2 = roP5SubsActivate(roP5SubsReveal(dv2, 5), roP5SubsHit(roP5SubsRows(dv2, 358, 239), roP5SubsRows(dv2, 358, 239)[1].rect.x + 2, roP5SubsRows(dv2, 358, 239)[1].rect.y + 2)).view;
-    for (let i = 0; i < 30 && dv2.stage !== 'confirm'; i += 1) dv2 = roP5SubsTick(dv2);
-    assert.equal(dv2.stage, 'confirm');
-    dv2 = roP5SubsSelectPopYesNo(dv2, true).view;
-    const fires = [];
-    for (let i = 0; i < 60 && !dv2.done; i += 1) { dv2 = roP5SubsTick(dv2); for (const e of roP5SubsVerbs(dv2)) if (e.type === 'run-event-script') fires.push(e.id); }
-    assert.deepEqual(fires, [385], 'the correct leg fires the film id exactly once (@0x180962)');
-    assert.equal(dv2.doneScriptFired, true, 'guarded so a re-tick never re-fires');
-    return {
-      coverage: { maps: [], endings: [], features: ['rop5-mobile-subs', 'rop5-subs-gates', 'rop5-subs-subtitle', 'rop5-subs-fire-legs'] },
-      rows: rows.length,
-    };
-  },
-};
-
-/**
- * P5-BC (insight by finger): the two-column insight view (form 22) moves its
- * cursors with the four arrow buttons (@0x17de05 family), the buy/insight
- * lanes refuse by name (server-fed), YES answers with sound 91 (@0x17d91c)
- * and the teardown leg (OnSpriteEnd @0x17e010 -> ExitInsight @0x140e8c)
- * publishes 'resolveInsight'.
- */
-const rop5MobileInsightTouch = {
-  id: 'rop5-mobile-insight-touch',
-  title: 'Game pack 5 mobile: the insight view moves by the four arrow taps, refuses the server lanes by name and answers YES with its sound + park verb',
-  layer: 'runtime-seam',
-  tags: ['rop5', 'game5', 'insight', 'touch', 'seam'],
-  run: async (ctx) => {
-    const forms = await routerForms();
-    const played = [];
-    const router = createRoP5FormRouter({
-      forms,
-      surface: { width: 358, height: 239 },
-      audio: { playUiSound: (id) => played.push(id) },
-      save: () => ({ saved: true }),
-    });
-    const tapCenter = (rect) => {
-      const cx = rect.x + Math.trunc(rect.w / 2);
-      const cy = rect.y + Math.trunc(rect.h / 2);
-      const p = router.press(cx, cy);
-      const q = router.release(cx, cy);
-      return p.handled ? p : q;
-    };
-    const model = createRoP5InsightView({ stage: 'select', left: ['을', '를', '이'], right: ['본다', '듣다'], candles: 5, text: '직감이 섬광처럼 스친다', scripts: [440, 441], solution: [1, 0] });
-    assert.equal(router.vmOpen('insight', model).opened, true);
-    const rows = router.rowsOf('insight');
-    // [p5-S06] P5-C27: 9 S2 select rows (YES/NO are S3-only, @0x17d278).
-    assert.equal(rows.length, 9, 'the 9 S2 select rows');
-    assert.ok(rows.every((r) => r.rect.x >= 0 && r.rect.y >= 0 && r.rect.x + r.rect.w <= 358 && r.rect.y + r.rect.h <= 239));
-    const byPanel = (panel) => (router.rowsOf('insight') ?? []).find((r) => r.panel === panel);
-    const tick = () => router.vmSetView('insight', rop5InsightTick(router.vmViewOf('insight')));
-    tapCenter(byPanel('pnlLDownBut').rect);
-    assert.equal(router.vmViewOf('insight').leftCursor, 1);
-    for (let i = 0; i < 3; i += 1) tick(); // the 3-frame lockout @0x17dde6
-    tapCenter(byPanel('pnlRUpBut').rect);
-    assert.equal(router.vmViewOf('insight').rightCursor, 1, 'RUp wraps 0 -> n-1 (2 right items)');
-    for (let i = 0; i < 3; i += 1) tick();
-    tapCenter(byPanel('pnlRDownBut').rect);
-    assert.equal(router.vmViewOf('insight').rightCursor, 0, 'RDown wraps 1 -> 0');
-    // Plus -> S3 confirm is a LOCAL leg (sound 89, no netlane refusal).
-    tapCenter(byPanel('pnlPlusBut').rect);
-    assert.equal(router.vmViewOf('insight').stage, 'confirm');
-    assert.ok(!router.logOf().some((e) => /rop5-insight-netlane-refused/.test(String(e.reason ?? ''))),
-      'Plus is a local S2 -> S3 leg (@0x17da60)');
-    tick(); // the YES/NO intros
-    assert.ok((router.rowsOf('insight') ?? []).some((r) => r.panel === 'pnlYesBut'), 'the S3 YES row is live');
-    // [p5-S05] P5-C04: YES both-cursor compare -> correct here (left 1, right 0
-    // vs answer key [1,0]); sounds 94 (S4) then 91 (YES).
-    tapCenter(byPanel('pnlYesBut').rect);
-    let v = router.vmViewOf('insight');
-    assert.equal(v.answer, 'yes', 'YES @0x17d900');
-    assert.equal(v.stage, 'verdict');
-    assert.equal(v.verdict, true, 'both cursors match the answer key');
-    assert.deepEqual(played, [87, 87, 87, 89, 94, 91], 'PressUpDown 87 x3, Plus 89, S4 94 + YES 91');
-    // the correct path waits for the AllTouch tap, then the S6/S7 chain fires 440
-    v = rop5InsightTick(v);
-    assert.equal(v.phase, 'wait-tap', 'sound 95 @0x17e34e');
-    router.vmSetView('insight', v);
-    const all = roP5InsightRows(v, 358, 239);
-    assert.equal(all.length, 1, 'only the S4 correct-path AllTouch is live');
-    assert.equal(all[0].panel, 'pnlAllTouch');
-    tapCenter(all[0].rect);
-    v = router.vmViewOf('insight');
-    assert.equal(v.phase, 'exit-mot');
-    let last = [];
-    for (let i = 0; i < 30 && !v.done; i += 1) {
-      v = rop5InsightTick(v);
-      router.vmSetView('insight', v);
-      if (v.done) last = v.fx;
-    }
-    assert.equal(v.done, true, 'S7 ExitInsight @0x140e94');
-    assert.deepEqual(last.find((f) => f.type === 'vm-verb').args, [440], 'the correct leg fires d=440');
-    router.close();
-    assert.deepEqual(router.stackOf(), []);
-    ctx.record({ rop5InsightTouch: { rows: rows.length, sound: played[0] ?? null } });
-    return {
-      coverage: { maps: [], endings: [], features: ['rop5-mobile-insight', 'rop5-insight-verbs'] },
-      rows: rows.length,
-    };
-  },
-};
-
 async function loadTables() {
   const { data } = await extractEntry(DEFAULT_PACK, 'xlsx.png');
   return parseRoP5Tables(data);
 }
-
-/**
- * P5-CC (char popup by finger): op204's type word is DECODED (kind #5,
- * @0x112c6e -> SetShowPopup @0x1461dc), the popup rides FORM 29 page 4, and
- * its text is real pack data: the name comes from SET_17 u32@+4
- * (_pnlFileNameTxt @0x143fd8) and the description template from SET_6
- * through GetCharIndex @0x18d478 (_pnlFileDscTxt @0x143e78). The all-touch
- * release closes it and queues 'closePopup' — the [ev+0xcf] park byte's
- * resolver (ProcShowPopup @0x13fcd6, clear @0x13fce2). The census block that
- * stopped at `wait-unported:popup-char(op204:id3)` now has a mountable,
- * tappable screen.
- */
-const rop5MobilePopupCharTouch = {
-  id: 'rop5-mobile-popup-char-touch',
-  title: 'Game pack 5 mobile: op204\'s char popup mounts as form 29 page 4 with its shipped SET_17 name, and the all-touch release drains the closePopup park verb',
-  layer: 'runtime-seam',
-  tags: ['rop5', 'game5', 'popup', 'touch', 'seam'],
-  run: async (ctx) => {
-    const forms = await routerForms();
-    const tables = await loadTables();
-    const played = [];
-    const router = createRoP5FormRouter({
-      forms,
-      surface: { width: 358, height: 239 },
-      audio: { playUiSound: (id) => played.push(id) },
-      save: () => ({ saved: true }),
-    });
-    const ch = rop5InfoPopupContent(tables, 4, 3);
-    assert.equal(ch.text, '배준혁', 'SET_06[3] resolves to 배준혁 (@0x143f6a)');
-    const opened = router.vmOpen('popupChar', { ...ch });
-    assert.equal(opened.opened, true, 'op204 kind 5 mounts the form-29 port page');
-    assert.ok(opened.rows.every((r) => r.rect.x >= 0 && r.rect.y >= 0
-      && r.rect.x + r.rect.w <= 358 && r.rect.y + r.rect.h <= 239), 'every row rests inside the phone surface');
-    const at = opened.rows.find((r) => r.kind === 'alltouch');
-    const cx = at.rect.x + 3; const cy = at.rect.y + 3;
-    router.press(cx, cy);
-    const rel = router.release(cx, cy);
-    assert.equal(rel.handled, true, 'release inside activates (@0x1a067e -> type 3 @0x1440ba)');
-    assert.deepEqual(router.stackOf(), [], 'ClosePopup @0x14403c tore the form down');
-    assert.deepEqual(router.vmVerbs(), [{ screen: 'popupChar', verb: 'closePopup' }],
-      'the shared [ev+0xcf] park lifts via its named resolver');
-    const oob = rop5InfoPopupContent(tables, 4, 999);
-    assert.match(oob.refusals[0], /rop5-info-popup-id-oob:4:999/, 'an illegal id refuses BY NAME through the data lane, never throws');
-    ctx.record({ rop5PopupCharTouch: { rows: opened.rows.length, nameLen: ch.text.length } });
-    return {
-      coverage: { maps: [], endings: [], features: ['rop5-mobile-popup-char', 'rop5-popup-char-close'] },
-      rows: opened.rows.length,
-    };
-  },
-};
-
-/**
- * P5-CC (printpopup by finger): op71 is NOT the print pipeline —
- * SetPrintTextPopup @0x13f0cc = ShowCommonPopup(3) @0x13f0dc + the text into
- * [popup+0x144] (@0x12e3f8) + [ev+0x48]=1 (@0x13f10e). The all-touch release
- * dismisses AND clears the park (@0x12e34a -> 'resolvePrintPopup'); the
- * byte-exact gate also pins that types 1/2 NEVER respond to an all-touch
- * (@0x12e32c bls) — the polarity the X-touch record had backwards.
- */
-const rop5MobilePrintpopupTouch = {
-  id: 'rop5-mobile-printpopup-touch',
-  title: 'Game pack 5 mobile: the op71 printpopup carries its string, and the all-touch release dismisses AND queues resolvePrintPopup; types 1/2 answer nothing (@0x12e326-2c)',
-  layer: 'runtime-seam',
-  tags: ['rop5', 'game5', 'popup', 'print', 'touch', 'seam'],
-  run: async (ctx) => {
-    const forms = await routerForms();
-    const router = createRoP5FormRouter({ forms, surface: { width: 358, height: 239 }, save: () => ({ saved: true }) });
-    router.showPage('popup', ['AllTouch']);
-    const text = '용의자의 진술이 결정적 장면을 놓치고 있다';
-    const opened = router.showScriptPopup(3, text);
-    assert.equal(opened.opened, true);
-    assert.ok(router.logOf().some((e) => e.fx === 'open' && e.popupText === text),
-      'the frame carries the op71 string ([popup+0x144] leg @0x12e3f8)');
-    const rect = router.rowsOf('popup').find((r) => r.panel === 'AllTouch').rect;
-    router.press(rect.x + 2, rect.y + 2);
-    router.release(rect.x + 2, rect.y + 2);
-    assert.deepEqual(router.stackOf(), [], 'the all-touch dismissed the card');
-    assert.deepEqual(router.vmVerbs(), [{ screen: 'popup', verb: 'resolvePrintPopup' }],
-      'the tap cleared [ev+0x48] (@0x12e34a) via the named resolver');
-    // the exact gate: types 1/2 hide AllTouch (@0x12eaf2: [0x172] never set)
-    // and are INERT to an all-touch (@0x12e326-2c; YES/NO rows stay their lane).
-    router.showScriptPopup(1);
-    assert.equal(router.rowsOf('popup').find((r) => r.panel === 'AllTouch') ?? null, null, 'type 1 AllTouch row is absent (hidden @0x12eaf2)');
-    assert.ok(router.stackOf().some((f) => f.screen === 'popup'), 'type 1 stayed open');
-    router.close();
-    ctx.record({ rop5PrintpopupTouch: { textLen: text.length } });
-    return {
-      coverage: { maps: [], endings: [], features: ['rop5-mobile-printpopup', 'rop5-printpopup-release'] },
-      text: text.length,
-    };
-  },
-};
-
-/**
- * P5-DC (host frame-close): the router previously exposed only a top-of-stack
- * `close()`, so a mounted VM screen could not be torn down from the host side.
- * `closeForm(screen)` / `vmClose(screen)` destroy exactly ONE named frame (and
- * anything layered above it) — the engine's per-form SetDead @0x1a0634 +
- * OnSpriteEnd teardown. This case opens the inquiry by a real release inside
- * (the start-state all-touch @0x17eac4), then closes it BY NAME from the host
- * and proves the surface empties and the close is recorded. A close of a screen
- * that was never mounted is a no-op, never a throw.
- */
-const rop5MobileInquiryHostClose = {
-  id: 'rop5-mobile-inquiry-host-close',
-  title: 'Game pack 5 mobile: a mounted VM screen is torn down from the HOST by name (router.closeForm/vmClose), emptying the surface; closing an absent screen is a silent no-op',
-  layer: 'runtime-seam',
-  tags: ['rop5', 'game5', 'inquiry', 'touch', 'router', 'seam'],
-  run: async (ctx) => {
-    const forms = await routerForms();
-    const router = createRoP5FormRouter({ forms, surface: { width: 358, height: 239 } });
-    // closing a screen that is not mounted is a no-op, not a throw.
-    const miss = router.closeForm('inquiry');
-    assert.equal(miss.closed, false);
-    assert.deepEqual([...miss.removed], [], 'a close of an absent screen removes nothing');
-    // mount the inquiry from the op150 model, then answer the start all-touch by
-    // a REAL release inside (touch type 3 @0x1a067e) to advance it.
-    const opened = router.vmOpen('inquiry', { question: '무언가를 봤나?', timeMs: 20000 });
-    assert.equal(opened.opened, true);
-    const before = router.rowsOf('inquiry');
-    assert.ok(before.length >= 1, 'the inquiry surface has touchable rows while mounted');
-    const r0 = before[0]; // pnlAllTouch in the start stage
-    const cx = r0.rect.x + 4;
-    const cy = r0.rect.y + 4;
-    router.press(cx, cy); // press does nothing on a vm row (proven polarity)
-    const rel = router.release(cx, cy);
-    assert.equal(rel.handled, true, 'the release inside fires the start leg');
-    assert.equal(rel.touchType, 3);
-    assert.deepEqual(router.stackOf().map((f) => f.screen), ['inquiry'], 'still mounted after the tap');
-    // the HOST now closes it by name (this is the teardown the router lacked).
-    const closed = router.vmClose('inquiry');
-    assert.equal(closed.closed, true);
-    assert.deepEqual([...closed.removed], ['inquiry']);
-    assert.deepEqual(router.stackOf(), [], 'the host teardown emptied the surface');
-    assert.ok(
-      router.logOf().some((e) => e.fx === 'close' && e.screen === 'inquiry' && e.via === 'closeForm'),
-      'the named close is recorded with the closeForm teardown',
-    );
-    ctx.record({ rop5InquiryHostClose: { rowsBefore: before.length, removed: [...closed.removed] } });
-    return {
-      coverage: { maps: [], endings: [], features: ['rop5-mobile-inquiry-host-close', 'rop5-router-frame-teardown'] },
-      rows: before.length,
-    };
-  },
-};
 
 /**
  * P5-FC (the game-over popup by finger): a death must be an OUTCOME A PLAYER
@@ -1628,6 +890,8 @@ const rop5MobileGameoverTouch = {
     //     accepts both, each asserted against its own terminal).
     const st = await bootRoP5Phone(ctx);
     assert.equal(st.rop5State, 'title', `phone title live (else ${st.rop5Refusal ?? st.rop5State})`);
+    // [P5-G02] Form 53 -> RouteMap -> Intro by finger, then the New-Game tap.
+    await advanceTitleToIntroByTouch(ctx);
     await tapDesignPhone(ctx, 790, 585, 'gameover-newgame');
     await poll(page, async () => {
       const cur = await rop5Oracle(page);
@@ -1714,7 +978,7 @@ const rop5MobileGameoverTouch = {
       return {
         rows: rows.map((r) => ({ kind: r.kind, panel: r.panel, rect: r.rect })),
         retryScript: view.retryScript, giveUpScript: view.giveUpScript,
-        textRefusal: view.textRefusal,
+        textRefusal: view.textRefusal, text: view.text ?? null, textRow: view.textRow ?? null,
       };
     }, { retry: d.retry, giveUp: d.giveUp });
     assert.ok(!mountedRows.refusal, `the game-over popup mounts browser-live (${JSON.stringify(mountedRows)})`);
@@ -1724,8 +988,17 @@ const rop5MobileGameoverTouch = {
     assert.ok(mountedRows.rows.every((r) => r.rect.x >= 0 && r.rect.y >= 0
       && r.rect.x + r.rect.w <= 960 && r.rect.y + r.rect.h <= 640),
     'every popup row rests inside the canonical 960x640 design surface');
-    assert.match(String(mountedRows.textRefusal ?? ''), /rop5-gameover-text-offset-runtime/,
-      'the unresolved runtime text lane is NAMED on the view (F-BD3: never a silent nothing)');
+    // The popup text lane is never a silent nothing (F-BD3): the live
+    // boot-mounted view resolves the prompt from the shipped SET_39 row
+    // (`readGameOverPrompt`: model carries tables, so textRefusal clears and
+    // `text` is the resolved prompt); a table-less mount instead NAMES the
+    // runtime lane. Either published lane passes, a blank neither fails.
+    assert.ok(typeof mountedRows.text === 'string' && mountedRows.text.length > 0,
+      `the popup prompt text is published on the view (text=${JSON.stringify(mountedRows.text)})`);
+    assert.ok(mountedRows.textRefusal === null
+      || /rop5-gameover-text-offset-runtime/.test(String(mountedRows.textRefusal)),
+      `the text lane is resolved or NAMED (textRefusal=${mountedRows.textRefusal})`);
+    ctx.record({ rop5GameoverText: { text: mountedRows.text, textRow: mountedRows.textRow, textRefusal: mountedRows.textRefusal } });
     const noRow = mountedRows.rows.find((r) => r.kind === 'no');
     assert.equal(noRow.panel, 'pnlTouch_RightBtn');
 
@@ -1759,12 +1032,22 @@ const rop5MobileGameoverTouch = {
         }
         const data = g.getImageData(0, 0, c.width, c.height).data;
         let lit = 0;
-        for (let i = 0; i < data.length; i += 4) if (data[i] + data[i + 1] + data[i + 2] > 30) lit += 1;
-        return { painted, lit, ops: plan.ops.length, shown: plan.shown };
+        let covered = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i] + data[i + 1] + data[i + 2] > 30) lit += 1;
+          if (data[i + 3] > 0) covered += 1;
+        }
+        return { painted, lit, covered, ops: plan.ops.length, shown: plan.shown };
       })();
     });
     assert.equal(ink.shown, true, 'the popup publishes a plan (never a silent nothing)');
-    assert.ok(ink.lit > 1000, `the popup covers real pixels (${ink.lit} lit on 960x640)`);
+    // The plan's black card rects are invisible to a lit-rgb counter on a
+    // transparent canvas, so coverage is alpha>0 (the card really covers
+    // pixels) and glyph ink is the lit count (the resolved prompt text
+    // really draws; observed ~935px — the old lit>1000 gate predated the
+    // resolved SET_39 prompt lane above).
+    assert.ok(ink.covered > 1000, `the popup plan covers real pixels (${ink.covered} covered on 960x640)`);
+    assert.ok(ink.lit > 100, `the popup text draws real glyph ink (${ink.lit} lit on 960x640)`);
     ctx.record({ rop5GameoverInk: ink });
 
     // (5) ANSWER NO on the release-inside touch path (type 3 @0x1a067e), the
@@ -1772,7 +1055,7 @@ const rop5MobileGameoverTouch = {
     //     (press records the down point, release inside fires the control).
     //     A bare press is inert (@0x176320-24). This is the same
     //     router.press/release proof the popup-char/printpopup/inquiry seam
-    //     cases in THIS file use for a VM surface.
+    //     cases in tests/unit/rop5/rop5-mobile-seam.test.js use for a VM surface.
     const ncx = noRow.rect.x + Math.trunc(noRow.rect.w / 2);
     const ncy = noRow.rect.y + Math.trunc(noRow.rect.h / 2);
     const noTap = await page.evaluate((p) => {
@@ -1960,6 +1243,9 @@ async function worldMapNodeModel() {
  * node's SET_32 `index` (s16@+0 = op83 clear node 0..15). The native rest layout
  * of the map is sprite + scroll (refused custom-input family), so the PORT places
  * the node tiles (`rop5-route-node-layout-port-placed`) — the SELECTION is native.
+ * Node 5 starts past the right viewport edge at scrollX=0, so the finger first
+ * taps the HScrollBar track to pan it into view (press-applied scroll,
+ * `routerFeedPressRoute`), then taps the tile — both REAL touchscreen taps.
  */
 const rop5MobileWorldmapCross = {
   id: 'rop5-mobile-worldmap-cross',
@@ -1973,6 +1259,9 @@ const rop5MobileWorldmapCross = {
     const st = await bootRoP5Phone(ctx);
     assert.equal(st.rop5State, 'title', `phone title live (else ${st.rop5Refusal ?? st.rop5State})`);
 
+    // [P5-G02] Form 53 -> RouteMap -> Intro by finger, then the New-Game tap
+    // that starts the play loop the crossing below drains through.
+    await advanceTitleToIntroByTouch(ctx);
     await tapDesignPhone(ctx, 790, 585, 'worldmap-newgame');
     const started = await poll(page, async () => {
       const c = await rop5Oracle(page);
@@ -2000,10 +1289,70 @@ const rop5MobileWorldmapCross = {
     assert.equal(opened.count, 21, `the 16 playable mains plus the 5 kind-3 nodes are tappable (${opened.count})`);
     assert.deepEqual(opened.indices, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 20, 21, 22, 23, 24], 'the tiles carry node ids 0..15 + 20..24');
     assert.ok(opened.pick && opened.pick.nodeIndex === 5, 'node 5 is on the map');
-    const r = opened.pick.rect;
-    assert.ok(r.x >= 0 && r.y >= 0, 'the tile rests inside the surface');
+    const r0 = opened.pick.rect;
+    assert.ok(r0.x >= 0 && r0.y >= 0, 'the tile rests inside the surface');
 
-    // THE FINGER: one real touchscreen tap on node 5's tile.
+    // At scrollX=0 node 5's tile sits past the right edge of the timeline
+    // viewport (its clipped rect is empty/at the edge — a tap there misses,
+    // exactly as a player's would). The genuine finger path pans the strip
+    // first: a REAL tap on the HScrollBar track applies the scroll in the
+    // press handler (`routerFeedPressRoute`, router.js). Re-probe the live
+    // rows + metrics after each tap (observation only — the scroll itself is
+    // always the tap) until node 5's visible rect centres in the viewport.
+    let r = r0;
+    let nodeVisible = false;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const probe = await page.evaluate(() => {
+        const router = document.getElementById('rop5-shell')._rop5Host.router();
+        const rows = router.rowsOf('route') ?? [];
+        const node = rows.find((x) => x.kind === 'route-node' && x.nodeIndex === 5) ?? null;
+        const trackRow = rows.find((x) => x.panel === 'HScrollBar') ?? null;
+        const metrics = typeof router.routeMetricsOf === 'function' ? router.routeMetricsOf('route') : null;
+        return {
+          node: node ? {
+            rect: { ...node.rect }, paintRect: node.paintRect ? { ...node.paintRect } : null,
+            tileW: node.tileW ?? null, tileH: node.tileH ?? null,
+            viewport: node.viewport ? { ...node.viewport } : null, scrollX: node.scrollX ?? null,
+          } : null,
+          track: trackRow ? { ...trackRow.rect } : null,
+          metrics: metrics ? {
+            scrollX: metrics.scrollX ?? null, maxScroll: metrics.maxScroll ?? null,
+            viewport: metrics.viewport ? { ...metrics.viewport } : null,
+          } : null,
+        };
+      });
+      assert.ok(probe.node && probe.track && probe.metrics && Number.isFinite(probe.metrics.maxScroll),
+        `route probe complete (attempt ${attempt}): ${JSON.stringify(probe)}`);
+      const vp = probe.node.viewport ?? probe.metrics.viewport;
+      assert.ok(vp && probe.node.rect, 'node viewport published');
+      r = probe.node.rect;
+      const centreX = r.x + Math.floor(r.w / 2);
+      nodeVisible = r.w > 0 && centreX >= vp.x && centreX < vp.x + vp.w;
+      ctx.record({ worldmapNodeProbe: { attempt, rect: r, paintRect: probe.node.paintRect, scrollX: probe.metrics.scrollX, maxScroll: probe.metrics.maxScroll, visible: nodeVisible } });
+      if (nodeVisible) break;
+      const targetPaintX = vp.x + Math.floor((vp.w - probe.node.tileW) / 2);
+      const desired = Math.max(0, Math.min(probe.metrics.maxScroll,
+        Math.round((probe.metrics.scrollX ?? 0) + (probe.node.paintRect.x - targetPaintX))));
+      const track = probe.track;
+      const thumbW = Math.max(24, Math.min(track.w, Math.round(track.w * (vp.w / ((vp.w + probe.metrics.maxScroll) || 1)))));
+      const travel = Math.max(1, track.w - thumbW);
+      const thumbX = track.x + Math.round(travel * ((probe.metrics.scrollX ?? 0) / Math.max(1, probe.metrics.maxScroll)));
+      let tapX = track.x + Math.floor(thumbW / 2) + Math.round((desired / Math.max(1, probe.metrics.maxScroll)) * travel);
+      // A tap ON the thumb holds the current scroll; step just past it so the
+      // press lands on the track proper and pans (the loop re-centres after).
+      if (tapX >= thumbX && tapX < thumbX + thumbW) tapX = thumbX + thumbW;
+      tapX = Math.max(track.x, Math.min(track.x + track.w - 1, tapX));
+      const tapY = track.y + Math.floor(track.h / 2);
+      await tapDesignPhone(ctx, tapX, tapY, `worldmap-scroll-track-${attempt}`);
+      await poll(page, async () => {
+        const cur = await page.evaluate(() => document.getElementById('rop5-shell')._rop5Host.router().routeMetricsOf('route')?.scrollX ?? null);
+        return cur === desired ? { ok: true } : { ok: false, detail: `scrollX=${cur} want ${desired}` };
+      }, { timeoutMs: 3000, intervalMs: 50, describe: 'scrollbar tap pans the route strip' }).catch(() => null);
+    }
+    assert.ok(nodeVisible, `node 5 is visible in the viewport after finger scrolls (rect=${JSON.stringify(r)})`);
+    assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.w <= 960 && r.y + r.h <= 640, 'the scrolled tile rests inside the design surface');
+
+    // THE FINGER: one real touchscreen tap on node 5's (now visible) tile.
     await tapDesignPhone(ctx, r.x + Math.floor(r.w / 2), r.y + Math.floor(r.h / 2), 'worldmap-node-tap');
 
     // The mounted play loop drains takeEnterGame and crosses to node 5's head.
@@ -2038,92 +1387,13 @@ const rop5MobileWorldmapCross = {
   },
 };
 
-/**
- * P5-GC runtime-seam twin: the SAME crossing proven deterministically without a
- * browser — the real router turns a release-inside on a node tile into an
- * enter-game record that CARRIES THE NODE (node-select __CloseForm(2) @0x15b9c4,
- * resolved offline via the gt0 gate), never a hand-fed block. The unpinned
- * refusal for an unsupplied model stays intact.
- */
-const rop5MobileWorldmapCrossSeam = {
-  id: 'rop5-mobile-worldmap-cross-seam',
-  title: 'Game pack 5 runtime seam: the router mounts 21 node tiles, a release inside one emits enter-game carrying the tapped node (0x44 offline gt0 -> __CloseForm(2)), a locked node and a missing model refuse by name',
-  layer: 'runtime-seam',
-  tags: ['rop5', 'game5', 'worldmap', 'route', 'touch', 'seam'],
-  run: async (ctx) => {
-    const forms = await routerForms();
-    const route = await worldMapNodeModel();
-    const router = createRoP5FormRouter({
-      forms,
-      surface: { width: 358, height: 239 },
-      save: () => ({ saved: true }),
-    });
-    // Without a model the route keeps only its native menu rows (unchanged).
-    const bare = router.open('route');
-    assert.equal(bare.rows.filter((x) => x.kind === 'route-node').length, 0, 'no model -> no node tiles');
-    router.close();
-
-    const opened = router.open('route', { route });
-    const nodeRows = opened.rows.filter((x) => x.kind === 'route-node');
-    assert.equal(nodeRows.length, 21, 'the 16 playable mains plus the 5 kind-3 nodes mount as tiles');
-    assert.deepEqual(nodeRows.map((x) => x.nodeIndex), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 20, 21, 22, 23, 24],
-      'the tiles carry the SET_32 s16@+0 ids (mains 0..15 + kind-3 20..24)');
-    assert.ok(nodeRows.every((x) => x.rect.x >= 0 && x.rect.y >= 0
-      && x.rect.x + x.rect.w <= 358 && x.rect.y + x.rect.h <= 239), 'every tile rests inside the phone surface');
-
-    // The crossing effect resolves offline (gt0 gate @0x15b9ca satisfied by net.js).
-    const land = routeChapterContinueLands();
-    assert.equal(land.lands, true, 'ChapterContinue 0x44 answers offline -> __CloseForm(2)');
-    assert.equal(land.selector, 2);
-    assert.match(land.cite, /@0x15b9c4/);
-
-    // A real release inside node 5's tile emits an enter-game CARRYING THE NODE.
-    const pick = nodeRows.find((x) => x.nodeIndex === 5);
-    router.press(pick.rect.x + 2, pick.rect.y + 2);
-    const rel = router.release(pick.rect.x + 2, pick.rect.y + 2);
-    assert.equal(rel.handled, true, 'release-inside activates (type 3 @0x1a067e)');
-    assert.equal(rel.result.crossed, true, 'the tap crossed');
-    assert.equal(rel.result.node, 5, 'the record carries the tapped node');
-    const eg = router.takeEnterGame();
-    assert.equal(eg.node, 5, 'enter-game.node == 5 (never a guessed block)');
-    assert.equal(ROP5_ROUTE_HEADS[eg.node], 30006, 'node 5 -> proven head 30006 (Q-progress §1b) — the host crosses off the node');
-    assert.match(eg.via, /__CloseForm\(2\) @0x15b9c4/, 'the record cites the crossing path');
-    assert.deepEqual(router.stackOf(), [], 'the route frame closed');
-
-    // selectRouteNode stays the pure reducer (the tap latch -> the 0x44 request).
-    const reduced = selectRouteNode(route, pick.vectorIndex, { tapped: true, voiceBought: false, voiceFileExists: false });
-    assert.equal(reduced.node.index, 5);
-    assert.deepEqual(reduced.fx, [{ type: 'net', req: 0x44, name: 'cGameMainMenuRouteMap::NetCB_ChapterContinue' }],
-      'the reducer still models __ProcSelectedNode @0x15bf88 -> StartNetwork(0x44) @0x15c066');
-
-    ctx.record({ rop5WorldmapCrossSeam: { nodes: nodeRows.length, crossedNode: eg.node, head: ROP5_ROUTE_HEADS[eg.node] } });
-    return {
-      coverage: { maps: [], endings: [], features: ['rop5-worldmap-cross-seam', 'rop5-route-node-tiles'] },
-      nodes: nodeRows.length,
-    };
-  },
-};
-
 export const rop5MobileCases = [
   rop5MobileBootFit,
   rop5MobileTitleTouch,
   rop5MobileSceneTouch,
   rop5MobileSaveReload,
-  rop5MobileChoiceTouchGap,
-  rop5MobileChoiceTouch,
-  rop5MobileRouterTouch,
-  rop5MobileSaveTouch,
-  rop5MobileCollectionTouch,
-  rop5MobileOptionsVolumeAudio,
-  rop5MobileInquiryTouch,
-  rop5MobileSubsTouch,
-  rop5MobileInsightTouch,
-  rop5MobilePopupCharTouch,
-  rop5MobilePrintpopupTouch,
-  rop5MobileInquiryHostClose,
   rop5MobileGameoverTouch,
   rop5MobileWorldmapCross,
-  rop5MobileWorldmapCrossSeam,
 ];
 
 export const cases = rop5MobileCases;

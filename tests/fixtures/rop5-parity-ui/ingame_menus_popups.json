@@ -8,6 +8,7 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {},
   "frames": [
     {
@@ -579,18 +580,31 @@
             34,
             87,
             446,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#ffffff",
           "outlineColor": "#1d7fb7",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             34,
             62,
             446,
             50
+          ],
+          "wrappedLines": [
+            "공사현장에서 나가라"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "공사현장에서 나가라"
+            }
           ]
         },
         {
@@ -605,14 +619,27 @@
           ],
           "align": 16,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             34,
             119,
             446,
             238
+          ],
+          "wrappedLines": [
+            "공사현장에서 나가라"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "공사현장에서 나가라"
+            }
           ]
         },
         {
@@ -627,14 +654,27 @@
           ],
           "align": 16,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             34,
             119,
             446,
             238
+          ],
+          "wrappedLines": [
+            "공사현장에서 나가라"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "공사현장에서 나가라"
+            }
           ]
         },
         {
@@ -649,14 +689,27 @@
           ],
           "align": 16,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             34,
             119,
             446,
             238
+          ],
+          "wrappedLines": [
+            "공사현장에서 나가라"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "공사현장에서 나가라"
+            }
           ]
         },
         {
@@ -927,18 +980,31 @@
             34,
             597,
             886,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#ffffff",
           "outlineColor": "#1d7fb7",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             34,
             572,
             886,
             50
+          ],
+          "wrappedLines": [
+            "폐쇄된 공사장/서대문구 북아현동"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "폐쇄된 공사장/서대문구 북아현동"
+            }
           ]
         }
       ],

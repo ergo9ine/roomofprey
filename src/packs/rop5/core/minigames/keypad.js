@@ -60,6 +60,7 @@
  * @module ui/rop5/mg-keypad
  */
 import { rop5UiError } from '../errors.js';
+import { ROP5_CANCEL_DURATIONS, rop5CutWalk } from './form.js';
 
 function fail(kind, message) {
   throw rop5UiError(kind, message);
@@ -480,6 +481,51 @@ const spriteOp = (setNo, dataIdx, cutIdx, rect) => ({
   sprite: { setNo, dataIdx, cutIdx },
 });
 
+/** Staged set-457 cut durations (`1_457.bin`, all zero except the panel-top
+ *  plate data 34 held 1 tick per cut). Digit slots 16..29 are 4/6-cut
+ *  duration-0 clips; verdict anims 30/32 are 10 cuts, statics 31/33 six. */
+const KEYPAD_CUT_DURATIONS = Object.freeze({
+  16: Object.freeze([0, 0, 0, 0]),
+  17: Object.freeze([0, 0, 0, 0, 0, 0]),
+  18: Object.freeze([0, 0, 0, 0, 0, 0]),
+  19: Object.freeze([0, 0, 0, 0, 0, 0]),
+  20: Object.freeze([0, 0, 0, 0, 0, 0]),
+  21: Object.freeze([0, 0, 0, 0, 0, 0]),
+  22: Object.freeze([0, 0, 0, 0, 0, 0]),
+  23: Object.freeze([0, 0, 0, 0, 0, 0]),
+  24: Object.freeze([0, 0, 0, 0, 0, 0]),
+  25: Object.freeze([0, 0, 0, 0, 0, 0]),
+  26: Object.freeze([0, 0, 0, 0, 0, 0]),
+  27: Object.freeze([0, 0, 0, 0, 0, 0]),
+  28: Object.freeze([0, 0, 0, 0, 0, 0]),
+  29: Object.freeze([0, 0, 0, 0, 0, 0]),
+  30: Object.freeze([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+  31: Object.freeze([0, 0, 0, 0, 0, 0]),
+  32: Object.freeze([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+  33: Object.freeze([0, 0, 0, 0, 0, 0]),
+  34: Object.freeze([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]),
+});
+
+/** Default cut walk when the host supplies no `cutIdxOf`: NextCut over the
+ *  staged durations. The cursor slot sprite is drawn through the direct
+ *  DrawSprite path (`DrawNumberArea` @0x163e6c), whose counter freezes at
+ *  the last cut (`counter+1 < GetCutCount` gate @0x181592) instead of
+ *  wrapping; every other slot/plate ticks as a form element (wrap). */
+function keypadDefaultCut(setNo, dataIdx, elapsed, freezeLast = false) {
+  const steps = Number.isFinite(elapsed) ? Math.max(0, Math.trunc(elapsed)) : 0;
+  if (setNo === 263) {
+    if (dataIdx === 0) return rop5CutWalk(ROP5_CANCEL_DURATIONS.static, steps - ROP5_CANCEL_DURATIONS.intro.length);
+    if (dataIdx === 2) return rop5CutWalk(ROP5_CANCEL_DURATIONS.outro, steps);
+    return dataIdx === 1 ? rop5CutWalk(ROP5_CANCEL_DURATIONS.intro, steps) : 0;
+  }
+  const durations = KEYPAD_CUT_DURATIONS[dataIdx];
+  if (!durations) return 0;
+  // Freeze-at-last for the all-zero-duration cursor clip: one cut per draw
+  // until the counter pins at the final cut.
+  if (freezeLast) return Math.min(steps, durations.length - 1);
+  return rop5CutWalk(durations, steps);
+}
+
 /** Native form-40 frame plates in form draw order. The rects are
  *  geometry-anchored when the mount published form 40 and fall back to
  *  the authored centre rects otherwise. `over` marks the plates drawn
@@ -512,12 +558,16 @@ export function rop5KeypadFormPlates(surface) {
  */
 export function roP5KeypadFx(surface, { tables = null, cutIdxOf = null, width = 960, height = 640 } = {}) {
   if (!surface || surface.finished) return [];
-  const cut = (setNo, dataIdx, elapsed) => (cutIdxOf ? cutIdxOf(setNo, dataIdx, Math.max(0, elapsed | 0)) : 0);
+  const cut = (setNo, dataIdx, elapsed, freezeLast = false) => (cutIdxOf
+    ? cutIdxOf(setNo, dataIdx, Math.max(0, elapsed | 0))
+    : keypadDefaultCut(setNo, dataIdx, elapsed, freezeLast));
   const ops = [{
     kind: 'rect', stage: 'uiOverlay',
     el: { color: 0xff000000, alpha: ROP5_KEYPAD_DIM_ALPHA / 100, box: { x: 0, y: 0, w: width, h: height } },
   }];
-  const plates = rop5KeypadFormPlates(surface);
+  const plates = rop5KeypadFormPlates(surface).map((p) => (p.sprite.dataIdx === 34
+    ? { ...p, sprite: { ...p.sprite, cutIdx: cut(ROP5_KEYPAD_SPRITE_SET, 34, surface.frames) } }
+    : p));
   for (const p of plates) if (!p.over) ops.push(p);
   const inVerdict = surface.state === ROP5_KEYPAD_STATE.SUCCESS || surface.state === ROP5_KEYPAD_STATE.FAIL;
   if (!inVerdict) {
@@ -525,9 +575,13 @@ export function roP5KeypadFx(surface, { tables = null, cutIdxOf = null, width = 
     if (art) {
       const x0 = surface.display.x + ((surface.display.w - ROP5_KEYPAD_DISPLAY.slotW * surface.len) >> 1);
       surface.digits.forEach((d, i) => {
+        // The cursor sprite is created on PLAY entry: the INTRO frames
+        // draw digits/empties only (the BGLayer draw precedes the
+        // ForeLayer transition that shows the cursor).
+        if (d.kind === 'cursor' && surface.state === ROP5_KEYPAD_STATE.INTRO) return;
         const dataIdx = d.kind === 'digit' ? art.byCode[d.code] : d.kind === 'cursor' ? art.cursor : art.empty;
         if (!Number.isInteger(dataIdx)) return;
-        ops.push(spriteOp(art.set, dataIdx, cut(art.set, dataIdx, surface.frames - d.born), {
+        ops.push(spriteOp(art.set, dataIdx, cut(art.set, dataIdx, surface.frames - d.born, d.kind === 'cursor'), {
           x: x0 + i * ROP5_KEYPAD_DISPLAY.slotW, y: surface.display.y,
         }));
       });
@@ -555,7 +609,9 @@ export function roP5KeypadFx(surface, { tables = null, cutIdxOf = null, width = 
     ROP5_KEYPAD_CANCEL.set, cancelData,
     cut(ROP5_KEYPAD_CANCEL.set, cancelData, surface.cancel.frame), surface.cancel.rect,
   ));
-  if (surface.fade > 0) {
+  // ForeLayer draws its rect on every INTRO frame (including the
+  // fade-0 transition frame); PLAY/verdict/exit draw only while fading.
+  if (surface.fade > 0 || surface.state === ROP5_KEYPAD_STATE.INTRO) {
     ops.push({
       kind: 'rect', stage: 'uiOverlay',
       el: { color: 0xff000000, alpha: surface.alpha, box: { x: 0, y: 0, w: width, h: height } },

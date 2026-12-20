@@ -85,34 +85,34 @@ export const ROP6_COLLECTION_CREATE = 0x16b064;
  *  `rateSlot` = SET_07 slot of the `... 수집율 %d%% (%d/%d)` template;
  *  `pitch` = FileBase template h (row pitch, `adds r5,r5,r7` @0x168894 with
  *  r7 = [[member]+0x28] @0x168858); `touch`/`base` = anchored Form 21 rects
- *  (rop6AdjustFormTree: base x=377, w=903, y=86, h=622). */
+ *  (rop6AdjustFormTree: base x=377, w=903, y=86, h=621). */
 export const ROP6_COLLECTION_MODES = Object.freeze([
   {
     idx: 0, key: 'trophy', set: 19, kind: null, catBase: 0, catCount: 3,
     subSlots: [0x84, 0x88, 0x8c], rateSlot: 0x6c, lockedSlot: 0x7c,
-    pitch: 224, fileBase: { x: 377, y: 86, w: 942, h: 224, off: 1340 },
-    base: { x: 377, y: 86, w: 903, h: 622, off: 1304 },
+    pitch: 224, fileBase: { x: 377, y: 86, w: 941, h: 224, off: 1340 },
+    base: { x: 377, y: 86, w: 903, h: 621, off: 1304 },
     touch: { x: 158, y: 78, w: 220, h: 104, off: 8176, id16: 0x7a },
   },
   {
     idx: 1, key: 'ending', set: 20, kind: 0, catBase: 3, catCount: 4,
     subSlots: [0x90, 0x94, 0x98, 0x9c], rateSlot: 0x70, lockedSlot: 0x80,
     pitch: 203, fileBase: { x: 377, y: 86, w: 903, h: 203, off: 3276 },
-    base: { x: 377, y: 86, w: 903, h: 622, off: 3240 },
+    base: { x: 377, y: 86, w: 903, h: 621, off: 3240 },
     touch: { x: 158, y: 182, w: 220, h: 104, off: 8208, id16: 0x7b },
   },
   {
     idx: 2, key: 'artwork', set: 21, kind: 1, catBase: 7, catCount: 3,
     subSlots: [0xa0, 0xa4, 0xa8], rateSlot: 0x74, lockedSlot: 0x80,
     pitch: 150, fileBase: { x: 377, y: 86, w: 903, h: 150, off: 4180 },
-    base: { x: 377, y: 86, w: 903, h: 622, off: 4144 },
+    base: { x: 377, y: 86, w: 903, h: 621, off: 4144 },
     touch: { x: 158, y: 286, w: 220, h: 104, off: 8240, id16: 0x7c },
   },
   {
     idx: 3, key: 'sound', set: 22, kind: 2, catBase: 10, catCount: 2,
     subSlots: [0xac, 0xb0], rateSlot: 0x78, lockedSlot: 0x80,
     pitch: 150, fileBase: { x: 377, y: 86, w: 903, h: 150, off: 4180 },
-    base: { x: 377, y: 86, w: 903, h: 622, off: 4144 },
+    base: { x: 377, y: 86, w: 903, h: 621, off: 4144 },
     touch: { x: 158, y: 390, w: 220, h: 104, off: 8272, id16: 0x7d },
   },
 ]);
@@ -133,10 +133,10 @@ export const ROP6_COLLECTION_TABTOUCH = Object.freeze([
  *  shows on visual catCount-1-s). Runtime rendering must use
  *  ROP6_COLLECTION_TABMARKS_ANCHORED instead. */
 export const ROP6_COLLECTION_TABMARKS = Object.freeze([
-  { x: 729, y: -19, w: 114, h: 69, off: 7696 },
-  { x: 574, y: -19, w: 114, h: 69, off: 7780 },
-  { x: 420, y: -19, w: 114, h: 69, off: 7864 },
-  { x: 266, y: -19, w: 114, h: 69, off: 7948 },
+  { x: 728, y: -20, w: 114, h: 69, off: 7696 },
+  { x: 573, y: -20, w: 114, h: 69, off: 7780 },
+  { x: 419, y: -20, w: 114, h: 69, off: 7864 },
+  { x: 265, y: -20, w: 114, h: 69, off: 7948 },
 ]);
 
 /** Anchored `rop6AdjustFormTree(1280, 768)` tab-mark rects over `1_20.bin`,
@@ -151,36 +151,39 @@ export const ROP6_COLLECTION_TABMARKS_ANCHORED = Object.freeze([
 
 /** Screen furniture rects from the form-21 blob. */
 export const ROP6_COLLECTION_RECTS = Object.freeze({
-  cancel: { x: 5, y: -7, w: 135, h: 106, off: 8304, id16: 0x7e }, // m_pnlTouch_CancelBtn -> OnAction @0x16a448
+  cancel: { x: 4, y: -8, w: 135, h: 106, off: 8304, id16: 0x7e }, // m_pnlTouch_CancelBtn -> OnAction @0x16a448
   eachRate: { x: 169, y: 719, w: 464, h: 35, off: 5896, id16: 0x60 }, // m_pnlEachModeCompRateArea (anchored 1_20.bin)
   totalRate: { x: 596, y: 719, w: 668, h: 35, off: 5864, id16: 0x5f }, // m_pnlTotalCompRateArea (anchored 1_20.bin)
-  artworkScreen: { x: 0, y: 0, w: 1281, h: 769, off: 8336, id16: 0x7f }, // m_pnlArtworkScreen
+  artworkScreen: { x: 0, y: 0, w: 1280, h: 768, off: 8336, id16: 0x7f }, // m_pnlArtworkScreen
   // Row-button touch rects, ROW-LOCAL (anchored Form 21 abs minus FileBase origin):
   claimBtn: { x: 722, y: 52, w: 127, h: 101, off: 2892 }, // m_pnlTouch_TrophyFile_Reword_AcceptBtn (1099,138)-(377,86)
   viewBtn: { x: 25, y: 33, w: 124, h: 75, off: 4904 }, // m_pnlTouch_ArtSoundFile_ViewBtn/PlayBtn (402,119)-(377,86)
   // Row text/graphic cells, ROW-LOCAL (paint + hit docs):
   trophyCells: {
-    index: { x: 29, y: 36, w: 66, h: 35, off: 1608 }, title: { x: 101, y: 31, w: 622, h: 45, off: 1640 },
-    detail: { x: 50, y: 96, w: 675, h: 35, off: 1756 }, gageBg: { x: 50, y: 140, w: 513, h: 32, off: 1824 },
-    gage: { x: 56, y: 147, w: 501, h: 16, off: 1872 }, count: { x: 56, y: 153, w: 501, h: 25, off: 1904 },
-    bronze: { x: 572, y: 128, w: 53, h: 63, off: 1972 }, silver: { x: 613, y: 128, w: 53, h: 63, off: 2104 },
-    gold: { x: 654, y: 128, w: 53, h: 63, off: 2236 }, locked: { x: 60, y: 82, w: 772, h: 35, off: 3008 },
+    indexBg: { x: 29, y: 26, w: 66, h: 55, off: 1576 },
+    index: { x: 29, y: 36, w: 66, h: 35, off: 1608 }, title: { x: 101, y: 31, w: 621, h: 45, off: 1640 },
+    detail: { x: 50, y: 96, w: 674, h: 35, off: 1756 }, gageBg: { x: 50, y: 140, w: 512, h: 32, off: 1824 },
+    gage: { x: 56, y: 147, w: 500, h: 16, off: 1872 }, count: { x: 56, y: 153, w: 500, h: 25, off: 1904 },
+    bronze: { x: 571, y: 128, w: 53, h: 63, off: 1972 }, silver: { x: 612, y: 128, w: 53, h: 63, off: 2104 },
+    gold: { x: 653, y: 128, w: 53, h: 63, off: 2236 }, locked: { x: 60, y: 82, w: 771, h: 35, off: 3008 },
   },
   endingCells: {
-    index: { x: 34, y: 36, w: 66, h: 35, off: 3532 }, title: { x: 106, y: 31, w: 616, h: 45, off: 3564 },
-    detail: { x: 55, y: 96, w: 761, h: 35, off: 3680 }, hint: { x: 105, y: 132, w: 716, h: 35, off: 3796 },
-    hintMark: { x: 55, y: 136, w: 40, h: 28, off: 3748 }, locked: { x: 60, y: 75, w: 734, h: 35, off: 3912 },
+    indexBg: { x: 34, y: 26, w: 66, h: 55, off: 3500 },
+    index: { x: 34, y: 36, w: 66, h: 35, off: 3532 }, title: { x: 106, y: 31, w: 615, h: 45, off: 3564 },
+    detail: { x: 55, y: 96, w: 760, h: 35, off: 3680 }, hint: { x: 105, y: 132, w: 715, h: 35, off: 3796 },
+    hintMark: { x: 55, y: 136, w: 40, h: 28, off: 3748 }, locked: { x: 60, y: 75, w: 733, h: 35, off: 3912 },
   },
   artSoundCells: {
-    index: { x: 157, y: 54, w: 66, h: 35, off: 4436 }, title: { x: 224, y: 49, w: 602, h: 45, off: 4468 },
-    locked: { x: 60, y: 49, w: 734, h: 35, off: 4836 },
+    indexBg: { x: 157, y: 44, w: 66, h: 55, off: 4404 },
+    index: { x: 157, y: 54, w: 66, h: 35, off: 4436 }, title: { x: 224, y: 49, w: 601, h: 45, off: 4468 },
+    locked: { x: 60, y: 49, w: 733, h: 35, off: 4836 },
   },
   sbar: { x: 1230, y: 131, w: 34, h: 550, off: 3040 }, // m_pnlTrophyFile_SBar (anchored; ending/art twins share it)
   // m_sgSoundPlayingMark @5732 (bound to menu+0x214): a GLOBAL static mark —
   // no position writes exist (5 readers: Show(1) @0x169d40 on play, Show(0)
   // @0x169f5c on stop / @0x16a048 on restore / @0x16afde at init,
   // ChangeState(2) @0x16a0b2 on disappear). Shown ⟺ a preview is playing.
-  playingMark: { x: 307, y: 471, w: 67, h: 27, off: 5732 },
+  playingMark: { x: 306, y: 470, w: 67, h: 27, off: 5732 },
   // Per-mode new-count digit panels (m_pnlUpdateCount_<Mode><2,1,0>):
   // right-aligned slots — ones rightmost. Counts render via
   // UIHelper_UpdateCnt::SetUpdateDataCount @0x19def8 (`%d` ≤99 @0x7b3068,
@@ -436,33 +439,7 @@ function clearCollectionPlayingOnExit(st, policy, site) {
   }
 }
 
-/** Mount the collection screen over a parsed form-21 + rows model. Taps are
- *  pure rect tests (the anchored Form 21 rects above); `at` also reports the form hit
- *  offset so hosts can cross-check against mountRoP6Screen(form).hitAt. */
-export function mountRoP6CollectionScreen(form, model, opts = {}) {
-  if (!form || form.formId !== ROP6_COLLECTION_FORM) {
-    throw rop6UiError('bad-form', `collection mounts form 21, got ${form && form.formId}`);
-  }
-  if (!model || !Array.isArray(model.modes) || model.modes.length !== 4) {
-    throw rop6UiError('bad-model', 'collection needs roP6CollectionRowsModel output');
-  }
-  const sw = opts.sw ?? {};
-  const patchPolicy = policyOf(opts);
-  const st = {
-    mode: 0, // [menu+0x490]; default 0 = trophy (Create path; __ChangeMode(0) first leg)
-    prevMode: 0, // mode before the last CHANGED tapMode (the sound enter/leave edge)
-    modeChanged: false, // the last tapMode crossed modes (same-mode early-outs @0x16a676-78: no re-init, no restore)
-    sub: 0, // [menu+0x494]; mode change reselects 0 (tail bl @0x16a6aa)
-    scroll: 0, // [menu+0x624]
-    artOpen: null, // m_pnlArtworkScreen shown with {mode,row,set,cut,age}
-    artFade: null, // close fade-out {age} (Init(100,0,10) @0x165ff8; hide at 0 @0x16700c; input-unblocking)
-    playing: null, // [menu+0x7f4] playing row {id,soundId} (ctor −1 @0x167534; set @0x169e74; cleared on mode-leave/cancel under ROP6-B21)
-    markShown: false, // m_sgSoundPlayingMark @menu+0x214 (Show(1) @0x169d40 on play; hidden on stop @0x169f5c / restore @0x16a048 / init @0x16afde / disappear @0x16a0b2)
-  };
-  const cur = () => model.modes[st.mode];
-  const sub = () => cur().subs[st.sub];
-  const win = () => rop6CollectionWindow(sub().rows.length, st.scroll, cur().pitch, cur().base.h);
-
+function createCollectionTapHandlers({ st, model, cur, sub, win, patchPolicy }) {
   function tapMode(x, y) {
     for (const m of model.modes) {
       if (inRect(m.touch, x, y)) {
@@ -470,13 +447,13 @@ export function mountRoP6CollectionScreen(form, model, opts = {}) {
           st.prevMode = st.mode; st.mode = m.idx; st.sub = 0; st.scroll = 0; st.artOpen = null;
           st.modeChanged = true;
           if (st.prevMode === 3) {
-            st.markShown = false; // leaving sound: restore hides the mark (@0x16a048/@0x16a0b2)
+            st.markShown = false;
             clearCollectionPlayingOnExit(st, patchPolicy, 'ui/collection.leaveSoundMode');
           }
         } else {
-          st.modeChanged = false; // __ChangeMode same-mode early-out @0x16a676-78
+          st.modeChanged = false;
         }
-        return { kind: 'mode', mode: m.idx, key: m.key };
+        return { kind: 'mode', mode: m.idx, key: m.key, changed: Boolean(st.modeChanged) };
       }
     }
     return { kind: 'none', why: 'hit-elsewhere' };
@@ -484,14 +461,15 @@ export function mountRoP6CollectionScreen(form, model, opts = {}) {
   function tapTab(x, y) {
     for (let t = 0; t < cur().catCount; t += 1) {
       if (inRect(ROP6_COLLECTION_TABTOUCH[t], x, y)) {
-        if (st.sub !== t) { st.sub = t; st.scroll = 0; }
-        return { kind: 'subtab', mode: st.mode, sub: t, cat: cur().catBase + t, rows: sub().rows.length };
+        const changed = st.sub !== t;
+        if (changed) { st.sub = t; st.scroll = 0; }
+        return { kind: 'subtab', mode: st.mode, sub: t, cat: cur().catBase + t, rows: sub().rows.length, changed };
       }
     }
     return { kind: 'none', why: 'hit-elsewhere' };
   }
   function tapRow(x, y) {
-    if (st.artOpen) return { kind: 'none', why: 'artwork-open' }; // screen covers the list
+    if (st.artOpen) return { kind: 'none', why: 'artwork-open' };
     const m = cur();
     if (!inRect(m.base, x, y)) return { kind: 'none', why: 'hit-elsewhere' };
     const w = win();
@@ -501,9 +479,6 @@ export function mountRoP6CollectionScreen(form, model, opts = {}) {
       const row = sub().rows[i];
       const lx = x - rr.x; const ly = y - rr.y;
       if (m.key === 'trophy') {
-        // Only the claim button is hit-tested (TouchProc @0x165da8 walks
-        // [0x61c..0x620] and tests ONLY bit6 @0x165e20; the row body is
-        // nothing). The button arms ⟺ rewardable==1 (@0x169576/@0x16957c).
         if (row.claimable && inRect(ROP6_COLLECTION_RECTS.claimBtn, lx, ly)) {
           return { kind: 'claim', id: row.id, qi: row.id, task: ROP6_COLLECTION_CLAIM_TASK, cite: '@0x165e20/@0x169a32' };
         }
@@ -517,8 +492,6 @@ export function mountRoP6CollectionScreen(form, model, opts = {}) {
         st.artFade = null;
         return { kind: 'view-art', id: row.id, set: row.set, cut: row.cut, cite: '@0x169e88' };
       }
-      // The row whose idx == [menu+0x7f4] shows the Stop clone (BuildData
-      // @0x169b82-8e); its tap runs OnBtnAction_SoundStop @0x169f24.
       if (st.playing && st.playing.id === row.id) {
         return { kind: 'stop-sound', id: row.id, soundId: row.soundId, cite: '@0x169f24' };
       }
@@ -526,6 +499,65 @@ export function mountRoP6CollectionScreen(form, model, opts = {}) {
     }
     return { kind: 'none', why: 'hit-elsewhere' };
   }
+  return { tapMode, tapTab, tapRow };
+}
+
+function releaseCollectionNewFlags({ st, model, cur, sub, sw, first, last }) {
+  const rows = sub().rows;
+  const writes = [];
+  const lo = Math.max(0, first | 0);
+  const hi = Math.min(rows.length - 1, last | 0);
+  for (let i = lo; i <= hi; i += 1) {
+    if (!rows[i].isNew) continue;
+    if (cur().key === 'trophy') {
+      if (typeof sw.setNewread !== 'function') return { refusal: 'rop6-collection-release-needs-host', mode: cur().key, cite: '@0x16a2bc' };
+      sw.setNewread(rows[i].id, 2);
+      writes.push({ id: rows[i].id, to: 2 });
+    } else {
+      if (typeof sw.setExtra !== 'function') return { refusal: 'rop6-collection-release-needs-host', mode: cur().key, cite: '@0x16a2aa' };
+      sw.setExtra(cur().kind, rows[i].id, 2);
+      writes.push({ kind: cur().kind, id: rows[i].id, to: 2 });
+    }
+    rows[i].isNew = false;
+  }
+  if (writes.length > 0) {
+    if (Array.isArray(model.subNewCounts) && Array.isArray(model.subNewCounts[st.mode])) {
+      model.subNewCounts[st.mode][st.sub] = rows.filter((r) => r.isNew).length;
+    }
+    if (Array.isArray(model.newCounts)) {
+      model.newCounts[st.mode] = cur().subs.reduce((n, s) => n + s.rows.filter((r) => r.isNew).length, 0);
+    }
+  }
+  return { writes };
+}
+
+/** Mount the collection screen over a parsed form-21 + rows model. Taps are
+ *  pure rect tests (the anchored Form 21 rects above); `at` also reports the form hit
+ *  offset so hosts can cross-check against mountRoP6Screen(form).hitAt. */
+export function mountRoP6CollectionScreen(form, model, opts = {}) {
+  if (!form || form.formId !== ROP6_COLLECTION_FORM) {
+    throw rop6UiError('bad-form', `collection mounts form 21, got ${form && form.formId}`);
+  }
+  if (!model || !Array.isArray(model.modes) || model.modes.length !== 4) {
+    throw rop6UiError('bad-model', 'collection needs roP6CollectionRowsModel output');
+  }
+  const sw = opts.sw ?? {};
+  const patchPolicy = policyOf(opts);
+  const st = {
+    mode: 0,
+    prevMode: 0,
+    modeChanged: false,
+    sub: 0,
+    scroll: 0,
+    artOpen: null,
+    artFade: null,
+    playing: null,
+    markShown: false,
+  };
+  const cur = () => model.modes[st.mode];
+  const sub = () => cur().subs[st.sub];
+  const win = () => rop6CollectionWindow(sub().rows.length, st.scroll, cur().pitch, cur().base.h);
+  const { tapMode, tapTab, tapRow } = createCollectionTapHandlers({ st, model, cur, sub, win, patchPolicy });
   const screen = {
     formId: ROP6_COLLECTION_FORM,
     state: st,
@@ -544,26 +576,20 @@ export function mountRoP6CollectionScreen(form, model, opts = {}) {
     },
     tapArtwork(x, y) {
       if (!st.artOpen) return { kind: 'none', why: 'artwork-closed' };
-      if (inRect(ROP6_COLLECTION_RECTS.artworkScreen, x, y)) {
-        // The 99-unit guard: int(elapsed+0.5) > 99 @0x165fbe-@0x165fe0 with
-        // +10/draw from Init(0,100,10) — fewer than 10 draws swallow the tap.
-        if ((st.artOpen.age | 0) < ROP6_COLLECTION_ART_GUARD_DRAWS) {
-          return { kind: 'none', why: 'artwork-guard-99 (@0x165fde)', age: st.artOpen.age | 0 };
-        }
-        const was = st.artOpen; st.artOpen = null;
-        st.artFade = { age: 0, set: was.set, cut: was.cut }; // fade-out Init(100,0,10) @0x165ff8
-        return { kind: 'close-art', was, cite: '@0x165fec' };
+      if (!inRect(ROP6_COLLECTION_RECTS.artworkScreen, x, y)) return { kind: 'none', why: 'hit-elsewhere' };
+      if ((st.artOpen.age | 0) < ROP6_COLLECTION_ART_GUARD_DRAWS) {
+        return { kind: 'none', why: 'artwork-guard-99 (@0x165fde)', age: st.artOpen.age | 0 };
       }
-      return { kind: 'none', why: 'hit-elsewhere' };
+      const was = st.artOpen; st.artOpen = null;
+      st.artFade = { age: 0, set: was.set, cut: was.cut };
+      return { kind: 'close-art', was, cite: '@0x165fec' };
     },
-    /** Advance the artwork DeltaFrame ages by n draws (hosts call once per
-     *  frame while art is open/fading; open fades 0→100, close 100→0). */
     stepArt(n = 1) {
       const k = Math.max(0, Math.trunc(n) || 0);
       if (st.artOpen) st.artOpen.age = Math.min(ROP6_COLLECTION_ART_GUARD_DRAWS, (st.artOpen.age | 0) + k);
       if (st.artFade) {
         st.artFade.age += k;
-        if (st.artFade.age >= ROP6_COLLECTION_ART_GUARD_DRAWS) st.artFade = null; // elapsed 0 → hide @0x16700c
+        if (st.artFade.age >= ROP6_COLLECTION_ART_GUARD_DRAWS) st.artFade = null;
       }
       return { open: st.artOpen ? { ...st.artOpen } : null, fading: st.artFade ? { ...st.artFade } : null };
     },
@@ -577,32 +603,8 @@ export function mountRoP6CollectionScreen(form, model, opts = {}) {
       st.scroll = w.scroll;
       return w;
     },
-    /** Mirror `__ReleaseNewFlag_SelectedCategory` over rows [first..last] of
-     *  the CURRENT subtab: returns the writes the host must persist. */
     releaseNew(first, last) {
-      const rows = sub().rows;
-      const writes = [];
-      const lo = Math.max(0, first | 0); const hi = Math.min(rows.length - 1, last | 0);
-      for (let i = lo; i <= hi; i += 1) {
-        if (!rows[i].isNew) continue;
-        if (cur().key === 'trophy') {
-          if (typeof sw.setNewread === 'function') { sw.setNewread(rows[i].id, 2); writes.push({ id: rows[i].id, to: 2 }); } // @0x16a2bc
-          else return { refusal: 'rop6-collection-release-needs-host', mode: cur().key, cite: '@0x16a2bc' };
-        } else {
-          if (typeof sw.setExtra === 'function') { sw.setExtra(cur().kind, rows[i].id, 2); writes.push({ kind: cur().kind, id: rows[i].id, to: 2 }); } // @0x16a2aa/@0x16a2da/@0x16a280
-          else return { refusal: 'rop6-collection-release-needs-host', mode: cur().key, cite: '@0x16a2aa' };
-        }
-        rows[i].isNew = false;
-      }
-      if (writes.length > 0) {
-        if (Array.isArray(model.subNewCounts) && Array.isArray(model.subNewCounts[st.mode])) {
-          model.subNewCounts[st.mode][st.sub] = rows.filter((r) => r.isNew).length;
-        }
-        if (Array.isArray(model.newCounts)) {
-          model.newCounts[st.mode] = cur().subs.reduce((n, s) => n + s.rows.filter((r) => r.isNew).length, 0);
-        }
-      }
-      return { writes };
+      return releaseCollectionNewFlags({ st, model, cur, sub, sw, first, last });
     },
   };
   COLLECTION_SCREEN_POLICY.set(screen, patchPolicy);

@@ -121,15 +121,15 @@ export const ROP6_MAINMENU_TEXT_COLORS = Object.freeze({
  *  Blob offsets are the control's own offset in 1_24.bin; the mount
  *  exposes the anchored rects as hub.anchoredByName/anchoredContent. */
 export const ROP6_MAINMENU_CONTENT = Object.freeze({
-  bg: Object.freeze({ name: 'm_pnlBGArea', blob: 92, rect: Object.freeze({ x: 0, y: 0, w: 1281, h: 769 }) }),
-  pointText: Object.freeze({ name: 'm_pnlPointArea', blob: 2548, rect: Object.freeze({ x: 380, y: -22, w: 114, h: 24 }) }),
-  rateText: Object.freeze({ name: 'm_pnlComplateRateBG', blob: 2748, rect: Object.freeze({ x: 171, y: -28, w: 119, h: 35 }) }),
-  contSpr: Object.freeze({ name: 'm_pnlContinueInfoSprArea', blob: 2780, rect: Object.freeze({ x: 15, y: 0, w: 431, h: 126 }) }),
-  contText: Object.freeze({ name: 'm_pnlContinueInfoTextArea', blob: 2812, rect: Object.freeze({ x: 25, y: 120, w: 769, h: 41 }) }),
+  bg: Object.freeze({ name: 'm_pnlBGArea', blob: 92, rect: Object.freeze({ x: 0, y: 0, w: 1280, h: 768 }) }),
+  pointText: Object.freeze({ name: 'm_pnlPointArea', blob: 2548, rect: Object.freeze({ x: 379, y: -23, w: 114, h: 24 }) }),
+  rateText: Object.freeze({ name: 'm_pnlComplateRateBG', blob: 2748, rect: Object.freeze({ x: 171, y: -29, w: 119, h: 35 }) }),
+  contSpr: Object.freeze({ name: 'm_pnlContinueInfoSprArea', blob: 2780, rect: Object.freeze({ x: 15, y: 0, w: 430, h: 126 }) }),
+  contText: Object.freeze({ name: 'm_pnlContinueInfoTextArea', blob: 2812, rect: Object.freeze({ x: 25, y: 120, w: 768, h: 41 }) }),
   banners: Object.freeze([
-    Object.freeze({ idx: 0, name: 'm_pnlEpisodeSelectBanner', member: 0xac, blob: 208, rect: Object.freeze({ x: 20, y: 228, w: 454, h: 224 }) }),
-    Object.freeze({ idx: 1, name: 'm_pnlShopBanner', member: 0xb8, blob: 408, rect: Object.freeze({ x: 20, y: 460, w: 454, h: 224 }) }),
-    Object.freeze({ idx: 2, name: 'm_pnlMistTheaterBanner', member: 0xf0, blob: 1684, rect: Object.freeze({ x: 25, y: 397, w: 552, h: 99 }) }),
+    Object.freeze({ idx: 0, name: 'm_pnlEpisodeSelectBanner', member: 0xac, blob: 208, rect: Object.freeze({ x: 20, y: 228, w: 453, h: 224 }) }),
+    Object.freeze({ idx: 1, name: 'm_pnlShopBanner', member: 0xb8, blob: 408, rect: Object.freeze({ x: 20, y: 459, w: 453, h: 224 }) }),
+    Object.freeze({ idx: 2, name: 'm_pnlMistTheaterBanner', member: 0xf0, blob: 1684, rect: Object.freeze({ x: 25, y: 396, w: 551, h: 99 }) }),
   ]),
   badges: Object.freeze({
     // UpdateCnt triples (1/2/3-digit frames) + their count sources.
@@ -145,24 +145,24 @@ export const ROP6_MAINMENU_CONTENT = Object.freeze({
  *  bare-sprite taps run the base stub @0x10f328 and die). The DEVICE taps
  *  the ANCHORED twin ([p6-VPF] F1: hub.anchoredByName, via the OnResize
  *  cascade; e.g. postbox (0,0,212,72) -> (0,696,212,72),
- *  character (207,500,185,184) -> (888,499,185,184)).
+ *  character (207,499,185,184) -> (888,499,185,184)).
  *  `frames` = the sprite tail's 4 (set, img) state entries verbatim.
  *  `gate` names the visibility input (see mountRoP6MainMenuHub opts). */
 export const ROP6_MAINMENU_BUTTONS = Object.freeze([
   Object.freeze({ key: 'option', cell: 'm_pnlTouch_OptionBtn', blob: 3484, rect: Object.freeze({ x: 0, y: 0, w: 116, h: 116 }), member: 0xa8, sprite: 'm_sgOptionBtn', set: 242, frames: Object.freeze([1, 0, 2, 3]), arm: 1, gate: 'always', site: 0x190f39 }),
-  Object.freeze({ key: 'episode', cell: 'm_pnlTouch_EpisodeSelectBtn', blob: 3516, rect: Object.freeze({ x: 20, y: 228, w: 454, h: 224 }), member: 0xb0, sprite: 'm_sgEpisodeSelectBtn', set: 232, frames: Object.freeze([1, 0, 2, 3]), arm: 2, gate: 'always', site: 0x190f25 }),
-  Object.freeze({ key: 'shop', cell: 'm_pnlTouch_ShopBtn', blob: 3548, rect: Object.freeze({ x: 20, y: 460, w: 454, h: 224 }), member: 0xbc, sprite: 'm_sgShopBtn', set: 233, frames: Object.freeze([1, 0, 2, 3]), arm: 3, gate: 'always', site: 0x190f11 }),
-  Object.freeze({ key: 'restore', cell: 'm_pnlTouch_PurchaseRestoreBtn', blob: 3580, rect: Object.freeze({ x: 24, y: 322, w: 555, h: 70 }), member: 0xc4, sprite: 'm_sgPurchaseRestoreBtn', set: 676, frames: Object.freeze([1, 0, 2, 3]), arm: 0, gate: 'restore', site: 0x19048d, server: true }),
-  Object.freeze({ key: 'summary', cell: 'm_pnlTouch_SummaryBtn', blob: 3612, rect: Object.freeze({ x: 396, y: 500, w: 185, h: 184 }), member: 0xcc, sprite: 'm_sgSummaryBtn', set: 238, frames: Object.freeze([1, 0, 2, 3]), arm: 4, gate: 'summaryValid', site: 0x190efd }),
-  Object.freeze({ key: 'character', cell: 'm_pnlTouch_CharacterBtn', blob: 3644, rect: Object.freeze({ x: 207, y: 500, w: 185, h: 184 }), member: 0xd0, sprite: 'm_sgCharacterBtn', set: 239, frames: Object.freeze([1, 0, 2, 3]), arm: 5, gate: 'characterValid', site: 0x190ee9 }),
-  Object.freeze({ key: 'collection', cell: 'm_pnlTouch_CollectionBtn', blob: 3676, rect: Object.freeze({ x: 20, y: 500, w: 185, h: 184 }), member: 0xe0, sprite: 'm_sgCollectionBtn', set: 240, frames: Object.freeze([1, 0, 2, 3]), arm: 6, gate: 'collectionValid', site: 0x190ed5 }),
-  Object.freeze({ key: 'theater', cell: 'm_pnlTouch_MistTheaterBtn', blob: 3708, rect: Object.freeze({ x: 25, y: 397, w: 552, h: 99 }), member: 0xf4, sprite: 'm_sgMistTheaterBtn', set: 234, frames: Object.freeze([1, 0, 2, 3]), arm: 7, gate: 'mistCount', site: 0x1e3a54 }),
+  Object.freeze({ key: 'episode', cell: 'm_pnlTouch_EpisodeSelectBtn', blob: 3516, rect: Object.freeze({ x: 20, y: 228, w: 453, h: 224 }), member: 0xb0, sprite: 'm_sgEpisodeSelectBtn', set: 232, frames: Object.freeze([1, 0, 2, 3]), arm: 2, gate: 'always', site: 0x190f25 }),
+  Object.freeze({ key: 'shop', cell: 'm_pnlTouch_ShopBtn', blob: 3548, rect: Object.freeze({ x: 20, y: 459, w: 453, h: 224 }), member: 0xbc, sprite: 'm_sgShopBtn', set: 233, frames: Object.freeze([1, 0, 2, 3]), arm: 3, gate: 'always', site: 0x190f11 }),
+  Object.freeze({ key: 'restore', cell: 'm_pnlTouch_PurchaseRestoreBtn', blob: 3580, rect: Object.freeze({ x: 24, y: 321, w: 554, h: 70 }), member: 0xc4, sprite: 'm_sgPurchaseRestoreBtn', set: 676, frames: Object.freeze([1, 0, 2, 3]), arm: 0, gate: 'restore', site: 0x19048d, server: true }),
+  Object.freeze({ key: 'summary', cell: 'm_pnlTouch_SummaryBtn', blob: 3612, rect: Object.freeze({ x: 395, y: 499, w: 185, h: 184 }), member: 0xcc, sprite: 'm_sgSummaryBtn', set: 238, frames: Object.freeze([1, 0, 2, 3]), arm: 4, gate: 'summaryValid', site: 0x190efd }),
+  Object.freeze({ key: 'character', cell: 'm_pnlTouch_CharacterBtn', blob: 3644, rect: Object.freeze({ x: 207, y: 499, w: 185, h: 184 }), member: 0xd0, sprite: 'm_sgCharacterBtn', set: 239, frames: Object.freeze([1, 0, 2, 3]), arm: 5, gate: 'characterValid', site: 0x190ee9 }),
+  Object.freeze({ key: 'collection', cell: 'm_pnlTouch_CollectionBtn', blob: 3676, rect: Object.freeze({ x: 20, y: 499, w: 185, h: 184 }), member: 0xe0, sprite: 'm_sgCollectionBtn', set: 240, frames: Object.freeze([1, 0, 2, 3]), arm: 6, gate: 'collectionValid', site: 0x190ed5 }),
+  Object.freeze({ key: 'theater', cell: 'm_pnlTouch_MistTheaterBtn', blob: 3708, rect: Object.freeze({ x: 25, y: 396, w: 551, h: 99 }), member: 0xf4, sprite: 'm_sgMistTheaterBtn', set: 234, frames: Object.freeze([1, 0, 2, 3]), arm: 7, gate: 'mistCount', site: 0x1e3a54 }),
   Object.freeze({ key: 'invite', cell: 'm_pnlTouch_InviteBtn', blob: 3740, rect: Object.freeze({ x: 212, y: 0, w: 202, h: 72 }), member: 0x100, sprite: 'm_sgInviteBtn', set: 236, frames: Object.freeze([1, 0, 2, 3]), arm: 0, gate: 'inviteCount', site: 0x190229, server: true }),
   Object.freeze({ key: 'postbox', cell: 'm_pnlTouch_PostBoxBtn', blob: 3772, rect: Object.freeze({ x: 0, y: 0, w: 212, h: 72 }), member: 0x104, sprite: 'm_sgPostBoxBtn', set: 237, frames: Object.freeze([1, 0, 2, 3]), arm: 0, gate: 'always', site: 0x1904d1 }),
-  Object.freeze({ key: 'pointbuy', cell: 'm_pnlTouch_PointBuyBtn', blob: 3804, rect: Object.freeze({ x: 312, y: 0, w: 223, h: 72 }), member: 0x11c, sprite: 'm_sgPointBuyBtn', set: 235, frames: Object.freeze([7, 6, 8, 9]), arm: 0, gate: 'always', site: 0x1904b5 }),
-  Object.freeze({ key: 'continue', cell: 'm_pnlTouch_ContinueBtn', blob: 3836, rect: Object.freeze({ x: 0, y: 151, w: 262, h: 88 }), member: 0x130, sprite: 'm_sgContinueBtn', set: 241, frames: Object.freeze([1, 0, 2, 3]), arm: 8, gate: 'hasSave', site: 0x190f4c }),
+  Object.freeze({ key: 'pointbuy', cell: 'm_pnlTouch_PointBuyBtn', blob: 3804, rect: Object.freeze({ x: 311, y: 0, w: 223, h: 72 }), member: 0x11c, sprite: 'm_sgPointBuyBtn', set: 235, frames: Object.freeze([7, 6, 8, 9]), arm: 0, gate: 'always', site: 0x1904b5 }),
+  Object.freeze({ key: 'continue', cell: 'm_pnlTouch_ContinueBtn', blob: 3836, rect: Object.freeze({ x: 0, y: 151, w: 261, h: 88 }), member: 0x130, sprite: 'm_sgContinueBtn', set: 241, frames: Object.freeze([1, 0, 2, 3]), arm: 8, gate: 'hasSave', site: 0x190f4c }),
   Object.freeze({ key: 'event', cell: 'm_pnlTouch_EventBtn', blob: 3868, rect: Object.freeze({ x: 6, y: 143, w: 199, h: 79 }), member: 0x134, sprite: 'm_sgEventBtn', set: 718, frames: Object.freeze([1, 0, 2, 3]), arm: 0, gate: 'eventCount', site: 0x190219, event: true }),
-  Object.freeze({ key: 'collabo', cell: 'm_pnlTouch_CollaboBtn', blob: 3900, rect: Object.freeze({ x: 476, y: 0, w: 229, h: 72 }), member: 0x144, sprite: 'm_sgCollaboBtn', set: 235, frames: Object.freeze([14, 13, 15, 16]), arm: 0, gate: 'collaboUrl', site: 0x190461, server: true }),
+  Object.freeze({ key: 'collabo', cell: 'm_pnlTouch_CollaboBtn', blob: 3900, rect: Object.freeze({ x: 475, y: 0, w: 229, h: 72 }), member: 0x144, sprite: 'm_sgCollaboBtn', set: 235, frames: Object.freeze([14, 13, 15, 16]), arm: 0, gate: 'collaboUrl', site: 0x190461, server: true }),
 ]);
 
 /** Named refusals (each yields a `mainmenu-refused` intent, never throws). */

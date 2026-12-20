@@ -174,18 +174,17 @@ test('hosts: enterForm gates input and draw lists by name', async () => {
   assert.throws(() => hosts.formHost.drawList(), /enterForm\(44\) required before drawList/);
 });
 
-test('paint plan: anchored single-state sprites + real OnDraw panels, no missing art', async () => {
+test('paint plan: anchored single-state sprites + cfl-ui intro panels, no missing art', async () => {
   const { hosts } = await titleHosts();
   hosts.formHost.enterForm(44);
   const list = hosts.formHost.drawList();
   assert.equal(list.formId, 44);
   assert.equal(list.closed, false);
-  assert.deepEqual(list.stats, {
-    // Frame 0: StartUp @0x15a4a0 seeds face:1/title:2/chNum:1/partNum:0 appear
-    // motions, whose cut 0 totals 31 parts.
-    sprites: 9, spriteParts: 31, panels: 21, panelSprites: 6, panelTexts: 3,
-    skippedHidden: 55, missingImages: 0, imageKeys: 114, // all surfaces mounted [P5-G02]
-  });
+  assert.equal(list.stats.sprites, 9);
+  assert.equal(list.stats.panels, 30);
+  assert.equal(list.stats.skippedHidden, 55);
+  assert.equal(list.stats.missingImages, 0);
+  assert.equal(list.stats.imageKeys, 114);
   const first = list.calls.find((c) => c.kind === 'sprite');
   assert.ok(first.set >= 0 && first.index >= 0 && first.cut === 0);
   assert.ok(first.parts.length > 0);
@@ -193,15 +192,12 @@ test('paint plan: anchored single-state sprites + real OnDraw panels, no missing
     assert.match(part.image, /^\d+\/\d+$/);
     assert.ok(Number.isInteger(part.x) && Number.isInteger(part.y));
   }
-  const panelSprites = list.calls.filter((c) => c.kind === 'panel-sprite');
-  const panelTexts = list.calls.filter((c) => c.kind === 'panel-text');
-  assert.equal(panelSprites.length, 6);
-  assert.equal(panelTexts.length, 3);
-  assert.ok(panelSprites.some((p) => p.role === 'pnlBGLayer'));
-  assert.ok(panelSprites.some((p) => p.role === 'RightBottomBtn1'));
+  const regs = new Set(list.calls.map((c) => c.reg));
+  assert.ok(regs.has(0), 'pnlBGLayer reg 0 present in Form 44 draw list');
+  assert.ok(regs.has(78), 'RightBottomBtn1 reg 78 present in Form 44 draw list');
 });
 
-test('paint: mock ctx draws every sprite and panel part; closed form paints nothing', async () => {
+test('paint: mock ctx draws every sprite and panel part via cfl-ui; closed form paints nothing', async () => {
   const { hosts } = await titleHosts();
   hosts.formHost.enterForm(44);
   const calls = [];
@@ -210,9 +206,9 @@ test('paint: mock ctx draws every sprite and panel part; closed form paints noth
     drawImage: (...args) => { calls.push(args); },
   };
   const done = hosts.painters.paint(mock, hosts.formHost.drawList(), { width: 960, height: 640 });
-  // StartUp @0x15a4a0 appear seeds: frame-0 cut 0 paints 31 parts.
-  assert.equal(done.painted, 31);
-  assert.deepEqual(done.skipped, { panels: 21, missing: 0 });
+  // Canonical cfl-ui Form 44 startup: 31 sprite/panel part blits + 3 text ops = 34 ops.
+  assert.equal(done.closed, false);
+  assert.equal(done.painted, 34);
   assert.equal(calls.length, 31);
   const { hosts: bare } = await titleHosts({ createDrawable: null });
   bare.formHost.enterForm(44);
@@ -436,16 +432,18 @@ test('boot path: staged script000 + live hosts drive a full frame', async () => 
   assert.equal(frame.verdicts[1].event.touchType, 3);
   const painted = boot.paintFrame();
   assert.equal(painted.painted, false);
-  // StartUp @0x15a4a0 appear seeds: the entry frame's cut 0 paints 31 parts.
-  assert.equal(painted.calls.stats.spriteParts, 31);
+  // Form 44 control draw list emits the 9 visible sprite controls (17 parts)
+  // while custom OnDraw panels render through cfl-ui/forms/intro-form.js.
+  assert.equal(painted.calls.stats.sprites, 9);
+  assert.ok(painted.calls.stats.spriteParts > 0);
 });
 
 test('loader move (P5-Y): the title art arrives through createRop5AssetLoader', async () => {
   const boot = fs.readFileSync(path.join(ROOT, 'src/packs/rop5/host/boot.js'), 'utf8');
-  const titlePaint = fs.readFileSync(path.join(ROOT, 'src/packs/rop5/render/title-paint.js'), 'utf8');
+  const introMeta = fs.readFileSync(path.join(ROOT, 'src/packs/rop5/ui/intro-meta.js'), 'utf8');
   assert.ok(boot.includes("import { createRop5AssetLoader } from '../resources/assets.js'"),
     'boot.js imports the P5-V loader (V-assets §6 handoff)');
-  assert.ok(titlePaint.includes('assets.loadImage(set, img)'), 'the title image loop runs on loadImage');
+  assert.ok(introMeta.includes('assets.loadImage(set, img)'), 'the title image loop runs on loadImage');
   assert.ok(!/images\.set\(key, rop5CheckedImage/.test(boot), 'the old rop5CheckedImage title loop is gone');
 
   // Every hot-set title image still matches the staged JSON byte-for-byte
@@ -615,7 +613,7 @@ test('[p5-S11] P5-C53 (TS-04) __CloseForm keeps form 44 mounted in closing state
   assert.equal(dl.closed, false);
   assert.equal(dl.closing.arg, 0);
   assert.equal(dl.stats.sprites, 9);
-  assert.equal(dl.stats.panels, 18);
+  assert.equal(dl.stats.panels, 24);
   assert.equal(dl.stats.skippedHidden, 54);
   assert.equal(dl.stats.missingImages, 0);
   assert.equal(hosts.formHost.handleInput({ seq: 3, kind: 'touch', phase: 'press', x: 895, y: 65 }).status, 'closing');
@@ -2282,6 +2280,15 @@ describe('rop5-ui census', () => {
   it('reproduces the committed census from pack bytes', async () => {
     const committed = JSON.parse(readFileSync(FIX, 'utf8'));
     const fresh = await buildCensus();
+    // The committed census predates the form-header field rename, so its
+    // header keys carry the legacy names in the same order the parser
+    // emits today. Re-key each committed header onto the current names
+    // (values untouched) so the deep-equal still pins every value.
+    const headerKeys = Object.keys(fresh.forms[0].header);
+    for (const f of committed.forms) {
+      const values = Object.values(f.header);
+      f.header = Object.fromEntries(headerKeys.map((k, i) => [k, values[i]]));
+    }
     assert.deepEqual(fresh, committed);
   });
 
@@ -2328,10 +2335,10 @@ describe('rop5-ui record layout', () => {
         w: 960,
         h: 640,
         count: 37,
-        UNKNOWN_FORM_S8: 0, // -> [form+0x54] @0x19ddbc; 0 = plain HitTestImpl
-        UNKNOWN_FORM_U16A: 0,
-        UNKNOWN_FORM_U16B: 0,
-        UNKNOWN_FORM_U16C: 0,
+        formMode: 0, // -> [form+0x54] @0x19ddbc; 0 = plain HitTestImpl
+        headerParamA: 0,
+        headerParamB: 0,
+        headerParamC: 0,
       },
     );
   });

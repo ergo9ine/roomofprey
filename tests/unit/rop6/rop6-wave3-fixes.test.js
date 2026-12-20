@@ -700,16 +700,19 @@ test('wave3 host/minigames: every debug-HUD rop6PpText sits inside if (c.debugHu
   for (const pattern of debugPatterns) assert.match(src, pattern, `debug HUD gated: ${pattern}`);
   assert.ok((src.match(/if \(c\.debugHud\)/gu) || []).length >= 7, 'at least the 7 debug-HUD gates are present');
 
-  assert.match(src, /rop6UiSound\(name\)/u, 'mgPlayUiSound forwards its name to c.rop6UiSound');
+  // The model-owned SFX (lockpick/jigsaw/dial/roll/passretry legs) fire
+  // in-model via fireSfx -> the loop's onSfx (boot-tick) -> rt.audio; the
+  // host tap lanes must NOT re-play them (single-fire only).
   for (const name of [
     'minigame_lockpick_start', 'minigame_lockpick_crash',
     'minigame_jigsaw_piece_take', 'minigame_jigsaw_piece_match',
     'minigame_diallock_dial_roll', 'minigame_rolllock_rolling',
     'minigame_passdecoder_retry',
   ]) {
-    assert.match(src, new RegExp(`(?:mgPlayUiSound\\(c,\\s*|rop6UiSound\\()\\s*['"]${name}['"]`, 'u'),
-      `${name} wires through rop6UiSound in host/minigames.js`);
+    assert.doesNotMatch(src, new RegExp(`(?:mgPlayUiSound|rop6UiSound)\\([^)]*['"]${name}['"]`, 'u'),
+      `${name} is model-fired (onSfx lane), never host-replayed`);
   }
+  assert.doesNotMatch(src, /mgPlayUiSound/u, 'the host replay helper is gone (single-fire SFX lane)');
   assert.match(src, /drewAny\(\[\s*'scbg0',\s*'scbg1'\s*\]\)/u, 'the scratch stand-in yields to both scbg halves');
 });
 
@@ -749,8 +752,9 @@ test('wave3 frame-input/stack/talent-qte/ui-art-host: verdict hint gated, QTE cl
   assert.doesNotMatch(actionSprite, /data:\s*8\b/u, 'paintActionQteSprite carries no hard-coded data: 8');
 
   const tickSrc = readSrc('src/packs/rop6/host/boot-tick.js');
-  assert.doesNotMatch(tickSrc, /\bonSfx\b/u, 'no loop-side onSfx: the loop mints minigames silent and the host owns the sounds');
-  assert.match(tickSrc, /createRoP6Minigame\(spec,[^)]*patchPolicy/u, 'the loop-side minigame mint passes only the patch policy');
+  assert.match(tickSrc, /createRoP6Minigame\(spec,\s*\{\s*patchPolicy:[^}]*\bonSfx\b[^}]*\}\)/u, 'the loop-side minigame mint passes patchPolicy + the SFX lane');
+  assert.match(tickSrc, /rt\.audio\.playUISound\?\.\(sfx\)/u, 'named model SFX route to the host audio UI lane');
+  assert.match(tickSrc, /rt\.audio\.chPlaySound\?\.\(1,\s*2,\s*sfx,\s*1\)/u, 'numeric model SFX ride the FX slot-2 lane');
 });
 
 /* ------------------------------------------------------------------ */

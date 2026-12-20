@@ -2,10 +2,11 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { DEFAULT_PACK, extractEntry } from '../../../scripts/rop5-pack.mjs';
 import { getActiveRoP5PatchPolicy, setActiveRoP5PatchPolicy, STRICT_ORIGINAL_ROP5_POLICY } from '../../../src/packs/rop5/core/patches/policy.js';
-import { classifyRoP5Flick, createRoP5Boot, createRoP5PlayLoop, createRoP5TitleHosts, ROP5_BOOT_CHAIN, ROP5_BOOT_FORMAT, ROP5_DATA_BASE, ROP5_INTRO_FORM_ID, ROP5_PLAY_ENTRY_BLOCK, ROP5_PLAY_FONTS, ROP5_PLAY_PANEL_RECTS, ROP5_SEAMS, rop5RouterForms, rop5SeamUnavailable, rop5SurfaceSize } from '../../../src/packs/rop5/host/boot.js';
+import { classifyRoP5Flick, createRoP5Boot, createRoP5PlayLoop, createRoP5TitleHosts, ROP5_BOOT_CHAIN, ROP5_BOOT_FORMAT, ROP5_DATA_BASE, ROP5_INTRO_FORM_ID, ROP5_PLAY_ENTRY_BLOCK, ROP5_PLAY_PANEL_RECTS, ROP5_SEAMS, rop5RouterForms, rop5SeamUnavailable, rop5SurfaceSize } from '../../../src/packs/rop5/host/boot.js';
 import { parseRoP5Script } from '../../../src/packs/rop5/core/script.js';
 import { getRoP5SoundFileName, getRoP5Text, parseRoP5Tables } from '../../../src/packs/rop5/core/tables.js';
-import { paintRoP5Backlog, planRoP5Backlog } from '../../../src/packs/rop5/render/backlog-paint.js';
+import { CFL_UI_EVENT, drawCflUiForm } from '../../../src/packs/rop5/ui/cfl-ui/index.js';
+import { createCflUiBackLogForm } from '../../../src/packs/rop5/ui/cfl-ui/ingame/index.js';
 import { clampRoP5FieldCamera, createRoP5FieldCamera, createRoP5FieldView, createRoP5MapEdgeTable, hitTestRoP5Field, moveRoP5FieldCamera, paintRoP5Field, paintRoP5FlashLight, parseRoP5Field, parseRoP5SlmIndex, parseRoP5SlmRecord, planRoP5Field, planRoP5FlashLight, ROP5_CLUE_ALPHA_MAX, ROP5_CLUE_DIM_COLOR, ROP5_CLUE_FADE_STEP, ROP5_FIELD_FADE_STEP, ROP5_FIELD_VIEW_H, ROP5_FIELD_VIEW_W, ROP5_FLASH_EDGE_NUM, ROP5_FLASH_HOLE_NUM, ROP5_FLASH_TEX_SIZE, ROP5_TRIGGER_TOLERANCE, rop5ArmDefOffset, roP5ClueDrawFx, roP5ClueIconArt, roP5ClueIconLayout, roP5ClueSlotImage, roP5ClueStripDim, roP5ClueStripEntries, roP5ClueStripFx, roP5FieldCameraFocus, roP5FieldFadeObject, roP5FieldObjectIndex, roP5FieldPendingObjects, roP5FieldPollDone, roP5FieldSceneView, roP5FieldSetObjectMotion, roP5FieldSetObjectVisible, roP5FieldSetShake, roP5FieldShakeOffsets, roP5FieldStepObjects, rop5FieldTouchTarget, roP5FieldViewPlan, roP5WorldMapRows } from '../../../src/packs/rop5/render/field.js';
 import { createRop5FlashLight, rop5FlashActivate, stepRop5FlashLight, rop5FlashPollDone, ROP5_CLUE_REVEAL_SCALE, ROP5_FLASH_RADIUS_BIG, ROP5_FLASH_RADIUS_SMALL, ROP5_FLASH_RADIUS_STEP } from '../../../src/packs/rop5/core/field-state.js';
 import { paintRoP5Scene, planRoP5Scene } from '../../../src/packs/rop5/render/scene.js';
@@ -459,9 +460,9 @@ test('T1 form tree: ROP5_BACKLOG_FORM pins the staged 1_8.bin blob', () => {
     assert.deepEqual([a.x, a.y, a.w, a.h], [b.x, b.y, b.w, b.h], `rect @${b.offset}`);
     assert.equal(a.reg, regOf.get(b.offset) ?? -1, `reg @${b.offset}`);
     if (b.kind === 8) {
-      assert.equal(a.tail.UNKNOWN_HEAD_S8, b.tail.UNKNOWN_HEAD_S8, `s8 @${b.offset}`);
-      assert.equal(a.tail.UNKNOWN_HEAD_U16B, b.tail.UNKNOWN_HEAD_U16B, `m1 @${b.offset}`);
-      assert.equal(a.tail.UNKNOWN_HEAD_U16C, b.tail.UNKNOWN_HEAD_U16C, `m2 @${b.offset}`);
+      assert.equal(a.tail.anchorMode, b.tail.anchorMode, `s8 @${b.offset}`);
+      assert.equal(a.tail.marginX, b.tail.marginX, `m1 @${b.offset}`);
+      assert.equal(a.tail.marginY, b.tail.marginY, `m2 @${b.offset}`);
     } else {
       assert.equal(a.tail.spriteSetId, b.tail.spriteSetId, `set @${b.offset}`);
       assert.equal(a.tail.spriteIndex, b.tail.spriteIndex, `data @${b.offset}`);
@@ -471,6 +472,57 @@ test('T1 form tree: ROP5_BACKLOG_FORM pins the staged 1_8.bin blob', () => {
   };
   assert.equal(ROP5_BACKLOG_FORM.children.length, parsed.children.length);
   ROP5_BACKLOG_FORM.children.forEach((ch, i) => cmp(ch, parsed.children[i]));
+});
+
+test('T1b gameui tails: shipped blobs decode ARM32-proven fields (Button/LabelNum/LabelStr/Sprite/DERect)', () => {
+  const dir = path.join(ASSETS5, 'blobs/gameui.png');
+  const files = fs.readdirSync(dir)
+    .filter((f) => /^1_\d+\.bin$/.test(f))
+    .sort((a, b) => Number(a.slice(2, -4)) - Number(b.slice(2, -4)));
+  assert.equal(files.length, 76, '76 shipped forms');
+  const s16le = (b, off) => { const v = b[off] | (b[off + 1] << 8); return v >= 0x8000 ? v - 0x10000 : v; };
+  const counts = { buttonMode2: 0, labelNum: 0, labelStr: 0, sprite: 0, derect: 0 };
+  const visit = (c, bytes, formIndex) => {
+    const t = c.tail ?? {};
+    if (c.kind === 4 && t.buttonMode === 2) {
+      counts.buttonMode2 += 1;
+      assert.equal(t.buttonMode, 2, `form ${formIndex} @${c.offset} buttonMode`);
+      assert.equal(t.buttonMode, bytes[c.offset + 0x16], `form ${formIndex} @${c.offset} buttonMode raw +0x16`);
+      assert.equal(t.buttonSpriteSetId, s16le(bytes, c.offset + 0x10), `form ${formIndex} @${c.offset} buttonSpriteSetId raw +0x10`);
+      assert.equal(t.buttonSpriteIndex, s16le(bytes, c.offset + 0x12), `form ${formIndex} @${c.offset} buttonSpriteIndex raw +0x12`);
+      assert.ok(t.buttonSpriteSetId >= 0 && t.buttonSpriteIndex >= 0, `form ${formIndex} @${c.offset} button sprite refs >= 0`);
+    } else if (c.kind === 1) {
+      counts.labelNum += 1;
+      assert.equal(typeof t.imageSetId, 'number', `form ${formIndex} @${c.offset} imageSetId`);
+      assert.equal(typeof t.baseImg, 'number', `form ${formIndex} @${c.offset} baseImg`);
+      assert.equal(typeof t.alignFlags, 'number', `form ${formIndex} @${c.offset} alignFlags`);
+      assert.equal(typeof t.leadingZero, 'boolean', `form ${formIndex} @${c.offset} leadingZero`);
+      assert.equal(typeof t.autoDigits, 'boolean', `form ${formIndex} @${c.offset} autoDigits`);
+    } else if (c.kind === 2) {
+      counts.labelStr += 1;
+      assert.equal(typeof t.alignFlags, 'number', `form ${formIndex} @${c.offset} alignFlags`);
+      assert.equal(typeof t.textColor, 'number', `form ${formIndex} @${c.offset} textColor`);
+      assert.equal(typeof t.multiline, 'boolean', `form ${formIndex} @${c.offset} multiline`);
+    } else if (c.kind === 3) {
+      counts.sprite += 1;
+      assert.equal(typeof t.spriteSetId, 'number', `form ${formIndex} @${c.offset} spriteSetId`);
+      assert.equal(typeof t.spriteIndex, 'number', `form ${formIndex} @${c.offset} spriteIndex`);
+      assert.equal(typeof t.spriteRepeatMode, 'number', `form ${formIndex} @${c.offset} spriteRepeatMode`);
+      assert.equal(typeof t.spriteAutoStart, 'boolean', `form ${formIndex} @${c.offset} spriteAutoStart`);
+    } else if (c.kind === 11) {
+      counts.derect += 1;
+      assert.ok(t.colorRgb >= 0 && t.colorRgb <= 0xffffff, `form ${formIndex} @${c.offset} colorRgb range`);
+      assert.ok(t.alpha >= 0 && t.alpha <= 0xff, `form ${formIndex} @${c.offset} alpha range`);
+    }
+    for (const ch of c.children ?? []) visit(ch, bytes, formIndex);
+  };
+  for (const f of files) {
+    const formIndex = Number(f.slice(2, -4));
+    const bytes = new Uint8Array(fs.readFileSync(path.join(dir, f)));
+    const parsed = parseRoP5Form(bytes, { formIndex });
+    for (const ch of parsed.children) visit(ch, bytes, formIndex);
+  }
+  assert.ok(counts.sprite > 0, 'shipped corpus contains Sprite controls (scan coverage)');
 });
 
 test('T2 geometry: anchored rects at 960x640 / 1136x640 / 800x480', () => {
@@ -840,55 +892,74 @@ function fakeAssets() {
   };
 }
 
+function makeBacklogForm(records, opts = {}) {
+  const bytes = new Uint8Array(fs.readFileSync(path.join(ASSETS5, 'blobs/gameui.png/1_8.bin')));
+  const parsed = parseRoP5Form(bytes, { formIndex: 8 });
+  const adapter = createCflUiBackLogForm(parsed, {
+    surface: SURFACE,
+    entries: records,
+    measure,
+    nameOf: (s) => `N${s}`,
+    ...opts,
+  });
+  adapter.form.controlByReg(14).fireEvent(CFL_UI_EVENT.SPRITE_END, {});
+  return adapter;
+}
+
 test('P1 paint (RV): dim, voice blit, name/body text, rules, area clip', () => {
-  const { state: st } = make(RV);
-  afterAppear(st);
+  const adapter = makeBacklogForm(RV);
   const ctx = recordingCtx();
-  paintRoP5Backlog(ctx, roP5BacklogView(st), fakeAssets(), { font: ROP5_PLAY_FONTS.slot0.big });
+  const trace = [];
+  drawCflUiForm(ctx, adapter.form, fakeAssets(), { traceSink: (op) => trace.push(op) });
   const fills = ctx.log.filter((e) => e.kind === 'fillRect');
   assert.deepEqual(fills[0].args, [0, 0, 960, 640]);
   assert.equal(fills[0].alpha, 0.8);
   assert.equal(fills[0].fill, '#000000');
   const draws = ctx.log.filter((e) => e.kind === 'drawImage').map((e) => e.args);
-  // [imgW, sx,sy,sw,sh, dx,dy,dw,dh]
-  assert.ok(draws.some((a) => a.slice(5).join(',') === '95,17,28,38'), 'voice blit at (95,17) 28x38');
-  for (const dy of [42, 69]) {
+  // [imgW, sx,sy,sw,sh, dx,dy,dw,dh] — canonical Slot-0 big height 50, lineH 63, voiceDy 12
+  assert.ok(draws.some((a) => a.slice(5).join(',') === '95,35,28,38'), 'voice blit at (95,35) 28x38');
+  for (const dy of [78, 141]) {
     assert.ok(draws.some((a) => a.slice(5).join(',') === `65,${dy},40,1`), `rule L dy ${dy}`);
-    assert.ok(draws.some((a) => a.slice(5).join(',') === `105,${dy},753,1`), `rule M dy ${dy}`);
+    assert.ok(draws.some((a) => a.slice(5).join(',') === `-252,${dy},753,1`), `rule M dy ${dy}`);
     assert.ok(draws.some((a) => a.slice(5).join(',') === `858,${dy},40,1`), `rule R dy ${dy}`);
   }
   const texts = ctx.log.filter((e) => e.kind === 'fillText');
   const name = texts.find((e) => e.args[0] === 'N24');
   assert.deepEqual(name.args, ['N24', 133, 23]);
-  assert.equal(name.fill, '#748790');
+  assert.equal(name.fill, '#908774'); // ABGR word 0xff748790 decoded R/B-swapped
   const body = texts.find((e) => e.args[0] === '젠장, 갑자기 나타나서는..!');
-  assert.deepEqual(body.args, ['젠장, 갑자기 나타나서는..!', 95, 50]);
+  assert.deepEqual(body.args, ['젠장, 갑자기 나타나서는..!', 95, 86]);
   assert.equal(body.fill, '#ffffff');
   assert.ok(ctx.log.some((e) => e.kind === 'rect' && e.args.join(',') === '65,23,833,559'), 'area clip rect');
   assert.ok(ctx.log.some((e) => e.kind === 'clip'));
+  const textOps = trace.filter((op) => op.kind === 'text');
+  assert.equal(textOps.length, 2);
+  assert.deepEqual(textOps.map((op) => op.clip), [[65, 23, 833, 559], [65, 23, 833, 559]]);
 });
 
-test('P2 paint (R25): track/thumb blits and 21 rules', () => {
-  const { state: st } = make(R25);
-  afterAppear(st);
+test('P2 paint (R25): track/thumb blits and visible rules', () => {
+  const adapter = makeBacklogForm(R25);
   const ctx = recordingCtx();
-  paintRoP5Backlog(ctx, roP5BacklogView(st), fakeAssets(), { font: ROP5_PLAY_FONTS.slot0.big });
+  const trace = [];
+  drawCflUiForm(ctx, adapter.form, fakeAssets(), { traceSink: (op) => trace.push(op) });
   const draws = ctx.log.filter((e) => e.kind === 'drawImage').map((e) => e.args);
   assert.ok(draws.some((a) => a.slice(5).join(',') === '904,50,31,505'), 'track at (904,50) 31x505');
   assert.ok(draws.some((a) => a.slice(5).join(',') === '904,518,31,37'), 'thumb at (904,518) 31x37');
   const ruleDraws = draws.filter((a) => a[8] === 1);
-  assert.equal(ruleDraws.length, 63);
-  const plan = planRoP5Backlog(roP5BacklogView(st));
-  assert.equal(plan.groups.length, 8); // dim + 3 sprites + 3 scrollbar + area
+  assert.equal(ruleDraws.length, 27); // 9 visible Slot-0 lines (y=-63..441) * 3 rule segments
+  assert.equal(trace.filter((op) => op.kind === 'rect').length, 1);
+  assert.equal(trace.filter((op) => op.kind === 'image' && op.setNo === 16).length, 2);
+  assert.equal(trace.filter((op) => op.kind === 'image' && op.setNo === 17).length, 27);
+  assert.equal(trace.filter((op) => op.kind === 'text').length, 9);
 });
 
 test('P3 paint with no assets: never throws, text still paints', () => {
-  const { state: st } = make(RV);
-  afterAppear(st);
+  const adapter = makeBacklogForm(RV);
   const ctx = recordingCtx();
+  const trace = [];
   const none = { imageAt: () => null, spriteSet: () => null, spriteImage: () => null, imageSize: () => null, measure };
-  const n = paintRoP5Backlog(ctx, roP5BacklogView(st), none, { font: ROP5_PLAY_FONTS.slot0.big });
-  assert.ok(n >= 2);
+  drawCflUiForm(ctx, adapter.form, none, { traceSink: (op) => trace.push(op) });
+  assert.ok(trace.filter((op) => op.kind === 'text').length >= 2);
   assert.equal(ctx.log.filter((e) => e.kind === 'fillText').length, 2);
 });
 

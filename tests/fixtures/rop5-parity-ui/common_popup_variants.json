@@ -8,6 +8,7 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {},
   "frames": [
     {
@@ -126,18 +127,35 @@
             481,
             322,
             800,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#ffffff",
           "outlineColor": "#501b1a",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             81,
             264,
             800,
             117
+          ],
+          "wrappedLines": [
+            "게임 저장이 완료되었습니다."
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": 2,
+              "text": "게임 저장"
+            },
+            {
+              "colorIndex": null,
+              "text": "이 완료되었습니다."
+            }
           ]
         },
         {

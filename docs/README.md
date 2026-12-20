@@ -33,9 +33,9 @@
 |---|---|---|---|---|
 | 1 · 검은방 | [rop1-cleanroom-audit.md](rop1-cleanroom-audit.md) | [rop1-original-bug-candidates.md](rop1-original-bug-candidates.md) | [rop1-original-bug-fixes.md](rop1-original-bug-fixes.md) | `ROP1-B01..B410` **403**개 사이트 카탈로그, 100% 게이팅 |
 | 1 · 복원 계획 | — | [rewrite/rop1-b-restoration-plan.md](rewrite/rop1-b-restoration-plan.md) | — | 팩 1 B군 복원 실행 계획 |
-| 2 · 검은방 2 | [rop2-cleanroom-audit.md](rop2-cleanroom-audit.md) | [rop2-original-bug-candidates.md](rop2-original-bug-candidates.md) | [rop2-original-bug-fixes.md](rop2-original-bug-fixes.md) | `ROP2-B01..B25` **25**규칙, **152/152** 트리아지 |
-| 3 · 검은방 3 | [rop3-cleanroom-audit.md](rop3-cleanroom-audit.md) | [rop3-original-bug-candidates.md](rop3-original-bug-candidates.md) | [rop3-original-bug-fixes.md](rop3-original-bug-fixes.md) | `ROP3-B01..B32` + `ROP3-D1` **33**규칙, **105/105** 트리아지 |
-| 4 · 검은방 4 | [rop4-cleanroom-audit.md](rop4-cleanroom-audit.md) | [rop4-original-bug-candidates.md](rop4-original-bug-candidates.md) | [rop4-original-bug-fixes.md](rop4-original-bug-fixes.md) | `ROP4-B01..B33` + `ROP4-D01..D02` **35**규칙, **49/49** 트리아지 |
+| 2 · 검은방 2 | [rop2-cleanroom-audit.md](rop2-cleanroom-audit.md) | [rop2-original-bug-candidates.md](rop2-original-bug-candidates.md) | [rop2-original-bug-fixes.md](rop2-original-bug-fixes.md) | `ROP2-B01..B26` **26**규칙, **153/153** 트리아지 |
+| 3 · 검은방 3 | [rop3-cleanroom-audit.md](rop3-cleanroom-audit.md) | [rop3-original-bug-candidates.md](rop3-original-bug-candidates.md) | [rop3-original-bug-fixes.md](rop3-original-bug-fixes.md) | `ROP3-B01..B35` + `ROP3-D1` **36**규칙, **108/108** 트리아지 |
+| 4 · 검은방 4 | [rop4-cleanroom-audit.md](rop4-cleanroom-audit.md) | [rop4-original-bug-candidates.md](rop4-original-bug-candidates.md) | [rop4-original-bug-fixes.md](rop4-original-bug-fixes.md) | `ROP4-B01..B44` + `ROP4-D01..D02` **46**규칙, **59/59** 트리아지 |
 | 5 · 회색도시 | [rop5-cleanroom-audit.md](rop5-cleanroom-audit.md) | [rop5-original-bug-candidates.md](rop5-original-bug-candidates.md) | [rop5-original-bug-fixes.md](rop5-original-bug-fixes.md) | `ROP5-B01..B22` + 오프라인 정책 4건, **24/24** 트리아지 |
 | 6 · 회색도시 2 | [rop6-cleanroom-audit.md](rop6-cleanroom-audit.md) | [rop6-original-bug-candidates.md](rop6-original-bug-candidates.md) | [rop6-original-bug-fixes.md](rop6-original-bug-fixes.md) | `ROP6-B01..B24` + 오프라인/호스트 정책 6건, **27/27** 트리아지 |
 
@@ -45,9 +45,9 @@
 |---|---|
 | [포팅 완료·현대화 로드맵](PORT_COMPLETION_PLAN.md) | Phase 0–5 현대화·포팅 완료 로드맵 및 `wave-0-done`~`wave-4-done` 실행 완료 기준선 |
 
-## 카테고리 D — 역사적 실동선·UI 심층 감사 스냅샷 (Wave 4 이전 기준 보존본)
+## 카테고리 D — 실플레이 검증과 이전 감사 기록
 
-아래 문서는 Wave 4 모듈러 전환 이전 기준의 실동선·UI 심층 감사 스냅샷으로, 현재 구조의 정본이 아닌 보존 기록이다. 현재 상태 판단은 카테고리 A·B 문서를 우선한다.
+팩별 문서에서 날짜와 기준 커밋을 확인한다. Wave 4 이전의 판정은 당시 버전에 적용된다. 현행 구조와 공통 검사 기준은 카테고리 A·B에 있다.
 
 | 문서 | 내용 |
 |---|---|
@@ -55,7 +55,7 @@
 | [rop1-live-parity-audit.md](rop1-live-parity-audit.md) | 팩 1 실동선 패리티 감사 (보존본) |
 | [rop2-live-parity-audit.md](rop2-live-parity-audit.md) | 팩 2 실동선 패리티 감사 (보존본) |
 | [rop3-live-parity-audit.md](rop3-live-parity-audit.md) | 팩 3 실동선 패리티 감사 (보존본) |
-| [rop4-live-parity-audit.md](rop4-live-parity-audit.md) | 팩 4 실동선 패리티 감사 (보존본) |
+| [검은방 4 실플레이 검증](rop4-live-parity-audit.md) | 2026-12-19 · PC와 터치에서 각각 엔딩 40개, 달성률 100%. [포팅 결함 14건](rop4-live-parity-audit.md#포팅-결함과-수정-확인)과 [기존 저장 복원](rop4-live-parity-audit.md#트루-엔딩-직후-이어하기) 검증 |
 | [rop5-live-parity-audit.md](rop5-live-parity-audit.md) | 팩 5 실동선 패리티 감사 (보존본) |
 | [rop6-live-parity-audit.md](rop6-live-parity-audit.md) | 팩 6 실동선 패리티 감사 (보존본) |
 | [rop5-rop6-ui-audit-summary.md](rop5-rop6-ui-audit-summary.md) | 팩 5·6 UI 감사 요약 (보존본) |

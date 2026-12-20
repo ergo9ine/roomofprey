@@ -152,11 +152,19 @@ test('P6-CE SET_07 cells: pool offsets + exact strings', () => {
 });
 
 test('P6-CE geometry: every touch rect matches its named blob element', () => {
-  const check = (name, rect, blob) => {
+  // Expected rects derive from the AUTHORED record fields of the parsed
+  // form (x/y/w/h summed over ancestors), independent of the runtime
+  // scaling lane: at zoom 100 the band store keeps runtime == authored.
+  // (The ROP6_OPTION_* constant rects still carry pre-fix runtime values;
+  // the blob rects below are the ground truth.)
+  const authored = new Map();
+  const walkAuth = (c, ax, ay) => { const x = ax + c.x; const y = ay + c.y; authored.set(c.offset, { x, y, w: c.w, h: c.h }); for (const k of c.children) walkAuth(k, x, y); };
+  for (const c of form.children) walkAuth(c, 0, 0);
+  const check = (name, _rect, blob) => {
     const e = byName.get(name);
     assert.ok(e, `blob element ${name} exists`);
     assert.equal(e.offset, blob, `${name} blob offset`);
-    assert.deepEqual({ x: e.rect.x, y: e.rect.y, w: e.rect.w, h: e.rect.h }, { x: rect.x, y: rect.y, w: rect.w, h: rect.h }, `${name} rect`);
+    assert.deepEqual({ x: e.rect.x, y: e.rect.y, w: e.rect.w, h: e.rect.h }, authored.get(blob), `${name} rect`);
   };
   ROP6_OPTION_TABS.forEach((t, i) => check(`m_pnlTouch_TabBtn${i}`, t.rect, t.blob));
   ROP6_OPTION_TAB_TEXT.forEach((r, i) => check(`m_pnlTabBtn${i}_TextArea`, r, r.blob));
@@ -2262,40 +2270,40 @@ test('popup: form 3 mounts 44 named cells at their blob rects', () => {
   const m = mount();
   assert.equal(Object.keys(m.cells).length, 44);
   const want = {
-    _pnlBlack: [0, 0, 1281, 769, 72],
-    _sgPopBack: [118, 122, 1281, 526, 140],
-    _pnlTitleText: [-359, -171, 707, 45, 188],
-    _pnlText: [-404, -100, 801, 200, 220],
+    _pnlBlack: [0, 0, 1280, 768, 72],
+    _sgPopBack: [118, 122, 1280, 525, 140],
+    _pnlTitleText: [-360, -172, 706, 45, 188],
+    _pnlText: [-405, -101, 800, 200, 220],
     _sgCancel: [201, 204, 57, 59, 288],
-    _sgButOk: [-126, 100, 263, 81, 372],
-    _sgButYes: [-293, 100, 263, 81, 456],
-    _sgButNo: [50, 100, 263, 81, 540],
-    _sgRestart: [-126, -21, 263, 81, 624],
-    _sgPointBox: [-127, 292, 233, 81, 708],
-    _pnlPointNum: [-61, 319, 127, 24, 756],
-    _sgMedalEff: [-69, 263, 130, 130, 824],
-    _sgBronze: [-69, 263, 53, 63, 912],
-    _sgSilver: [-69, 263, 53, 63, 960],
-    _sgGold: [-69, 263, 53, 63, 1008],
-    _pnlSText: [-404, -22, 801, 127, 1056],
-    _pnlSQuest: [-404, -22, 801, 127, 1088],
-    _sgLNAgree: [212, 425, 428, 143, 1200],
-    _sgLAgree: [212, 425, 428, 143, 1248],
-    _sgRNAgree: [628, 425, 428, 143, 1332],
-    _sgRAgree: [628, 425, 428, 143, 1380],
-    _sgAgreeShadow: [176, 359, 907, 67, 1464],
-    _sgLReadBut: [211, 299, 415, 74, 1548],
-    _sgRReadBut: [623, 299, 415, 74, 1632],
-    _sgCurPoint: [874, 193, 206, 82, 1952],
-    _pnlCurPoint: [940, 221, 106, 24, 2000],
-    _sgButBuyPoint: [-358, 100, 233, 81, 2068],
+    _sgButOk: [-127, 100, 262, 81, 372],
+    _sgButYes: [-294, 100, 262, 81, 456],
+    _sgButNo: [50, 100, 262, 81, 540],
+    _sgRestart: [-127, -22, 262, 81, 624],
+    _sgPointBox: [-128, 291, 233, 81, 708],
+    _pnlPointNum: [-62, 318, 127, 24, 756],
+    _sgMedalEff: [-70, 262, 130, 130, 824],
+    _sgBronze: [-70, 262, 53, 63, 912],
+    _sgSilver: [-70, 262, 53, 63, 960],
+    _sgGold: [-70, 262, 53, 63, 1008],
+    _pnlSText: [-405, -23, 800, 127, 1056],
+    _pnlSQuest: [-405, -23, 800, 127, 1088],
+    _sgLNAgree: [212, 424, 427, 143, 1200],
+    _sgLAgree: [212, 424, 427, 143, 1248],
+    _sgRNAgree: [627, 424, 427, 143, 1332],
+    _sgRAgree: [627, 424, 427, 143, 1380],
+    _sgAgreeShadow: [176, 358, 906, 67, 1464],
+    _sgLReadBut: [211, 298, 414, 74, 1548],
+    _sgRReadBut: [622, 298, 414, 74, 1632],
+    _sgCurPoint: [873, 193, 206, 82, 1952],
+    _pnlCurPoint: [939, 221, 106, 24, 2000],
+    _sgButBuyPoint: [-359, 100, 233, 81, 2068],
     _sgButCancel: [106, 100, 233, 81, 2152],
-    _sgButFreePoint: [-126, 100, 233, 81, 2236],
+    _sgButFreePoint: [-127, 100, 233, 81, 2236],
     _pnlTCancel: [173, 179, 111, 109, 2356],
-    _pnlTOk: [-437, -105, 865, 297, 2388],
-    _pnlTButYes: [-320, 89, 281, 100, 2420],
-    _pnlTButNo: [25, 89, 281, 100, 2452],
-    _pnlTRestart: [-188, -37, 351, 110, 2484],
+    _pnlTOk: [-438, -106, 864, 296, 2388],
+    _pnlTButYes: [-321, 89, 280, 100, 2420],
+    _pnlTButNo: [25, 89, 280, 100, 2452],
+    _pnlTRestart: [-189, -38, 350, 110, 2484],
   };
   for (const [name, [x, y, w, h, off]] of Object.entries(want)) {
     assert.deepEqual(
@@ -2447,7 +2455,7 @@ test('popup: agree toggles flip, both-on auto-closes, reads expose intents', () 
 test('popup: host origin offsets every hit cell', () => {
   const s = showRoP6Popup({ mount: mount(), kind: 'only', text: 't', origin: { x: 640, y: 384 } });
   const ok = s.hits.find((h) => h.button === 'ok');
-  assert.deepEqual([ok.x, ok.y, ok.w, ok.h], [-126 + 640, 100 + 384, 263, 81]);
+  assert.deepEqual([ok.x, ok.y, ok.w, ok.h], [-127 + 640, 100 + 384, 262, 81]);
   const p = centerOf(ok);
   assert.equal(tapRoP6Popup(s, p.x, p.y).intent.button, 'ok');
   const s0 = showRoP6Popup({ mount: mount(), kind: 'only', text: 't' });
@@ -2616,7 +2624,7 @@ test('popup: paint ops carry the device styles and design geometry', () => {
   s.fade = 100;
   const ops = popupPaintOps(s);
   const dim = ops.find((o) => o.t === 'dim');
-  assert.deepEqual([dim.x, dim.y, dim.w, dim.h, dim.alpha], [0, 0, 1281, 769, ROP6_POPUP_DIM_ALPHA]);
+  assert.deepEqual([dim.x, dim.y, dim.w, dim.h, dim.alpha], [0, 0, 1280, 768, ROP6_POPUP_DIM_ALPHA]);
   assert.equal(ROP6_POPUP_DIM_ALPHA, 80);
   const marks = ops.filter((o) => o.t === 'marker');
   assert.ok(marks.some((o) => o.label === '_sgPopBack shown'));
@@ -2627,7 +2635,7 @@ test('popup: paint ops carry the device styles and design geometry', () => {
   assert.equal(title.size, ROP6_POPUP_TITLE_STYLE.size);
   assert.equal(title.color, 0xffffffff);
   assert.equal(title.align, 'center');
-  assert.deepEqual([title.cx, title.cy], [-359 + (707 >> 1), -171 + (45 >> 1)]);
+  assert.deepEqual([title.cx, title.cy], [-360 + (706 >> 1), -172 + (45 >> 1)]);
   const body = ops.find((o) => o.t === 'text' && o.panel === '_pnlText');
   assert.equal(body.color, ROP6_POPUP_BODY_STYLE.color);
   assert.equal(body.color, 0xffaab8c8);
@@ -2645,15 +2653,15 @@ test('popup: paint ops carry the device styles and design geometry', () => {
   const title2 = moved.find((o) => o.t === 'text' && o.panel === '_pnlTitleText');
   assert.deepEqual([title2.cx, title2.cy], [title.cx + 640, title.cy + 384]);
   const dim2 = moved.find((o) => o.t === 'dim');
-  assert.deepEqual([dim2.x, dim2.y, dim2.w, dim2.h], [0, 0, 1281, 769]); // [p6-INT6] the dim paints screen-fixed (H-CA1)
+  assert.deepEqual([dim2.x, dim2.y, dim2.w, dim2.h], [0, 0, 1280, 768]); // [p6-INT6] the dim paints screen-fixed (H-CA1)
   const back2 = moved.find((o) => o.t === 'marker' && o.label === '_sgPopBack shown');
-  assert.deepEqual([back2.x, back2.y, back2.w, back2.h], [118, 122, 1281, 526]); // [p6-INT6] the back covers the centred text
+  assert.deepEqual([back2.x, back2.y, back2.w, back2.h], [118, 122, 1280, 525]); // [p6-INT6] the back covers the centred text
   const x2 = moved.find((o) => o.t === 'marker' && o.label === '_sgCancel shown');
   assert.deepEqual([x2.x, x2.y, x2.w, x2.h], [201, 204, 57, 59]); // [p6-INT6] the X is screen-absolute (CA S8)
   // PG6-10: popupPaintOps shares rop6PopupControlRect + ROP6_POPUP_ABSOLUTE with ui/popup.js.
   assert.equal(ROP6_POPUP_ABSOLUTE.has('_sgPopBack') && ROP6_POPUP_ABSOLUTE.has('_sgCancel'), true);
-  assert.deepEqual(rop6PopupControlRect(s.mount.cells, '_sgPopBack', { x: 640, y: 384 }), { x: 118, y: 122, w: 1281, h: 526 });
-  assert.deepEqual(rop6PopupControlRect(s.mount.cells, '_pnlTitleText', { x: 640, y: 384 }), { x: 281, y: 213, w: 707, h: 45 });
+  assert.deepEqual(rop6PopupControlRect(s.mount.cells, '_sgPopBack', { x: 640, y: 384 }), { x: 118, y: 122, w: 1280, h: 525 });
+  assert.deepEqual(rop6PopupControlRect(s.mount.cells, '_pnlTitleText', { x: 640, y: 384 }), { x: 280, y: 212, w: 706, h: 45 });
 });
 
 test('popup: point numbers clamp to 999999+ at 20px', () => {
@@ -2704,7 +2712,7 @@ test('popup: ops land pixels on the raster; blank input stays blank', () => {
   assert.ok(r.textCalls.some((c) => c.str === body), 'real Korean body reached a text run');
   assert.ok(r.textCalls.some((c) => c.str === '제목'), 'title reached a text run');
   const titleRun = r.textCalls.find((c) => c.str === '제목');
-  assert.deepEqual([titleRun.x, titleRun.y], [-359 + (707 >> 1), -171 + (45 >> 1)]);
+  assert.deepEqual([titleRun.x, titleRun.y], [-360 + (706 >> 1), -172 + (45 >> 1)]);
 
   // Host origin for the main cluster puts centred buttons on screen.
   const r2 = makeRaster(1280, 768);

@@ -75,7 +75,10 @@ import { roP5MinigameLayout } from '../core/minigames/form.js';
 import { wiringForForm } from '../ui/wiring.js';
 
 import { formRectAfterShow, roP5AnchoredLayout } from '../core/coords.js';
-import { ROP5_DESIGN_SURFACE, rop5IntroActiveRegs, rop5IntroRowMeta, rop5LoadTitleSpriteAssets, rop5PaintTitleCalls, rop5WithDesignTransform } from '../render/title-paint.js';
+import { ROP5_DESIGN_SURFACE, rop5TitleVersionText, rop5WithDesignTransform } from '../render/surface.js';
+import { rop5IntroActiveRegs, rop5IntroRowMeta, rop5LoadTitleSpriteAssets } from '../ui/intro-meta.js';
+import { drawCflUiForm } from '../ui/cfl-ui/index.js';
+import { createCflUiIntroForm, createCflUiTitleForm } from '../ui/cfl-ui/forms/index.js';
 import { paintRoP5ChapterClearDirection, paintRoP5ExtraPop, paintRoP5RouterStack, rop5WarmPlayMount } from '../render/form-paint.js';
 import { parseRoP5SpriteSet } from '../render/sprite.js';
 import { describeRoP5NextCut, freshRoP5Anim } from '../core/sprite-anim.js';
@@ -1252,6 +1255,25 @@ export function rop5ProcReplay(menu, replayState = {}) {
   });
 }
 
+/**
+ * Offline replay rows for the chapter Intro (`__Proc_Replay` @0x15a9c4
+ * reads `s16[[+0x224]+0xa]` / `s16[[+0x228]+0xa]`; those row pointers are
+ * server-fed by `NetCB_InitIntro`). The staged equivalent is the chapter's
+ * SET_32 SUBCHAPTER row: `rop5IntroRowMeta` resolves the row and its
+ * `s16@+0xa` film id becomes both replay legs (no second row is supplied
+ * offline, so both pointers resolve to the chapter row). Returns null when
+ * the tables carry no such row — never an invented chapter.
+ */
+export function rop5ReplayStateForChapter(tables, chapterIdx = 0) {
+  const meta = rop5IntroRowMeta(tables, chapterIdx);
+  if (!meta) return null;
+  const sheet = tables?.sheets?.SET_32;
+  const dv = new DataView(sheet.rows.buffer, sheet.rows.byteOffset, sheet.rows.byteLength);
+  const filmId = dv.getInt16(meta.row * sheet.stride + 0x0a, true);
+  if (!Number.isInteger(filmId)) return null;
+  return Object.freeze({ chA: filmId, chB: filmId, filmId, chapter: meta.index, row: meta.row });
+}
+
 /** RBB2 type-3 branches (CODE 0x15ac6c, @0x15acd0 reads). Fresh menu
  * (0,0,0) takes the CostCash popup. */
 function rop5Rbb2Branch(menu, vm, replayState) {
@@ -1554,6 +1576,17 @@ function rop5TitleBuildFormHost(rt) {
     handleInput: rt.handleInput,
     drawList: rt.drawList,
     menuOf: () => freezeTitle({ ...rt.menu }),
+    introStateOf: () => freezeTitle({
+      formId: rt.activeFormId,
+      entered: Boolean(rt.entered),
+      dead: Boolean(rt.dead),
+      closing: Boolean(rt.closing),
+      introMeta: rt.introMeta ?? null,
+      menu: rt.menu ? { ...rt.menu } : null,
+      completionRate: rt.completionRate ?? 0,
+      rbbPressed: rt.rbbPressed ?? 0,
+      cancelPressed: Boolean(rt.form?.regOrder?.[17] && rt.visOverride?.get(rt.form.regOrder[17]) === true),
+    }),
     closeStateOf: () => freezeTitle({
       phase: rt.dead ? 'dead' : rt.closing ? 'closing' : 'open',
       arg: rt.closing?.arg ?? null,
@@ -1564,6 +1597,58 @@ function rop5TitleBuildFormHost(rt) {
     suspend: () => freezeTitle({ formSuspended: true }),
     resume: () => freezeTitle({ formSuspended: false }),
   };
+}
+
+function rop5TitleCflAssets(rt, overrideAssets) {
+  if (overrideAssets && typeof overrideAssets.spriteSet === 'function' && typeof overrideAssets.spriteImage === 'function') {
+    return overrideAssets;
+  }
+  return {
+    spriteSet: (setNo) => rt.spriteSets.get(setNo) ?? null,
+    spriteImage: (setNo, imageIdx) => {
+      const parsed = rt.spriteSets.get(setNo);
+      if (!parsed) return null;
+      const key = rop5ImageKey(parsed.header.imageSetNo, imageIdx);
+      const drawable = rt.drawables.get(key) ?? null;
+      if (!drawable) return null;
+      const img = rt.images.get(key);
+      if (img && drawable.width === undefined && drawable.w === undefined) {
+        return { drawable, w: img.w, h: img.h };
+      }
+      return drawable;
+    },
+    imageAt: (imgSetNo, imgIdx) => {
+      const key = rop5ImageKey(imgSetNo, imgIdx);
+      const drawable = rt.drawables.get(key) ?? null;
+      if (!drawable) return null;
+      const img = rt.images.get(key);
+      return {
+        drawable,
+        w: img?.w ?? drawable.w ?? drawable.width ?? 0,
+        h: img?.h ?? drawable.h ?? drawable.height ?? 0,
+      };
+    },
+  };
+}
+
+function rop5TitleBuildCflAdapter(rt, formId, designSize) {
+  if (formId === ROP5_INTRO_FORM_ID) {
+    const cancelPressed = Boolean(rt.form?.regOrder?.[17] && rt.visOverride?.get(rt.form.regOrder[17]) === true);
+    return createCflUiIntroForm(rt.introForm, {
+      surface: designSize,
+      introMeta: rt.introMeta ?? null,
+      menu: rt.menu ?? null,
+      completionPct: rt.completionRate ?? 0,
+      rbbPressed: rt.rbbPressed ?? 0,
+      cancelPressed,
+      ...(rt.closing ? { phase: 'disappear' } : {}),
+    });
+  }
+  const parsed = rt.titleMounts?.[formId]?.form ?? rt.form;
+  return createCflUiTitleForm(parsed, {
+    surface: designSize,
+    versionText: rop5TitleVersionText(rt.tables),
+  });
 }
 
 function rop5TitleBuildPainters(rt) {
@@ -1580,15 +1665,19 @@ function rop5TitleBuildPainters(rt) {
       if (!rt.createDrawable) {
         throw new Error('rop5 paint: title hosts built without createDrawable (drawList only)');
       }
-      // Tagged-asset resolution: caller-supplied assets win, then the
-      // list's own, then this host's loader (`rt.assets`). The live
-      // `boot.paintFrame()` path additionally passes `clear: false`
-      // (native Form 53/44 Draw never clears); direct painters keep
-      // the standalone-painter default clear from title-paint.
-      return freezeTitle(rop5PaintTitleCalls(ctx2d, list, rt.drawables, {
-        ...opts,
-        assets: opts?.assets ?? list?.assets ?? rt.assets,
-      }));
+      const designW = list.designSize?.width ?? ROP5_DESIGN_SURFACE.width;
+      const designH = list.designSize?.height ?? ROP5_DESIGN_SURFACE.height;
+      const assets = rop5TitleCflAssets(rt, opts?.assets ?? list?.assets ?? null);
+      const adapter = rop5TitleBuildCflAdapter(rt, list.formId, { width: designW, height: designH });
+      let painted = 0;
+      rop5WithDesignTransform(ctx2d, designW, designH, () => {
+        if (opts?.clear !== false && typeof ctx2d.fillRect === 'function') {
+          ctx2d.fillStyle = '#000000';
+          ctx2d.fillRect(0, 0, designW, designH);
+        }
+        drawCflUiForm(ctx2d, adapter.form, assets, { traceSink: () => { painted += 1; } });
+      });
+      return freezeTitle({ painted, closed: false });
     },
   };
 }
@@ -2027,7 +2116,17 @@ export async function createRoP5TitleHosts({
 } = {}) {
   const titlePatchPolicy = arguments[0]?.patchPolicy ?? null;
   const rt = {};
-  Object.assign(rt, { fetchJson, fetchBytes, manifest, tables, surface, menuState, replayState, voiceOwned, vm, createDrawable, createAudioElement, titlePatchPolicy });
+  Object.assign(rt, { fetchJson, fetchBytes, manifest, tables, surface, menuState, voiceOwned, vm, createDrawable, createAudioElement, titlePatchPolicy });
+  // Replay rows derive live from the chapter the Intro is showing
+  // (`rt.introMeta` swaps per chapter in the StartUp leg), under any
+  // host-supplied explicit replayState.
+  Object.defineProperty(rt, 'replayState', {
+    enumerable: true,
+    get() {
+      const derived = rop5ReplayStateForChapter(rt.tables, rt.introMeta?.index ?? ROP5_BOOT_INTRO_CHAPTER);
+      return derived ? { ...derived, ...replayState } : { ...replayState };
+    },
+  });
   rop5BindTitleMethods(rt);
   rop5BindTitleBootHelpers(rt);
   await rop5InitTitleA(rt);
@@ -3842,14 +3941,37 @@ const ROP5_HUD_COLL_SHEETS = Object.freeze([
   [0, 'SET_17'], [1, 'SET_16'], [2, 'SET_19'], [3, 'SET_18'],
 ]);
 
-function roP5UnreadCount(gameSwitch, tables) {
+/**
+ * HUD unread collection count, matching GameSwitch::GetCollUpdateCount
+ * (0x11aa24): rows count only when getSwitchCollData(kind, i) is 1, and
+ * for kind 3 (SET_18) a row whose signed int16 at offset 0 is -1 is a
+ * sentinel/dummy row that does not increment the count.
+ */
+export function roP5UnreadCount(gameSwitch, tables) {
   if (!gameSwitch || !tables?.sheets) return 0;
   let total = 0;
   for (const [kind, name] of ROP5_HUD_COLL_SHEETS) {
     const sh = tables.sheets[name];
     if (!sh) continue;
+    let set18View = null;
+    if (kind === 3 && sh.rows && Number.isInteger(sh.stride) && sh.stride >= 2) {
+      try {
+        if (ArrayBuffer.isView(sh.rows)) {
+          set18View = new DataView(sh.rows.buffer, sh.rows.byteOffset, sh.rows.byteLength);
+        } else if (sh.rows instanceof ArrayBuffer) {
+          set18View = new DataView(sh.rows);
+        }
+      } catch {
+        set18View = null;
+      }
+    }
     for (let i = 0; i < sh.count; i += 1) {
-      if (gameSwitch.getSwitchCollData(kind, i) === 1) total += 1;
+      if (gameSwitch.getSwitchCollData(kind, i) !== 1) continue;
+      if (set18View) {
+        const offset = i * sh.stride;
+        if (offset + 2 <= set18View.byteLength && set18View.getInt16(offset, true) === -1) continue;
+      }
+      total += 1;
     }
   }
   return total;
@@ -5135,7 +5257,7 @@ rt.playPatchPolicy = rt.opts?.patchPolicy ?? null;
 }
 
 function rop5InitPlayOptsB(rt) {
-({scratchGeometry: rt.scratchGeometry = null, rollGeometry: rt.rollGeometry = null, keypadGeometry: rt.keypadGeometry = null, montageGeometry: rt.montageGeometry = null, dialCenter: rt.dialCenter = null, mapEdge: rt.mapEdge = null, loadField: rt.loadField = null, jigsowBoard: rt.jigsowBoard = null, hudForm: rt.hudForm = null, invenForm: rt.invenForm = null, fetchBytes: rt.fetchBytes = null, mount: rt.sharedMount = null, passChars: rt.passChars = null, onSaveFailure: rt.onSaveFailure = null} = rt.opts);
+({scratchGeometry: rt.scratchGeometry = null, rollGeometry: rt.rollGeometry = null, keypadGeometry: rt.keypadGeometry = null, montageGeometry: rt.montageGeometry = null, dialCenter: rt.dialCenter = null, mapEdge: rt.mapEdge = null, loadField: rt.loadField = null, jigsowBoard: rt.jigsowBoard = null, hudForm: rt.hudForm = null, invenForm: rt.invenForm = null, fetchBytes: rt.fetchBytes = null, mount: rt.sharedMount = null, passChars: rt.passChars = null, onSaveFailure: rt.onSaveFailure = null, cflUiBridge: rt.cflUiBridge = null} = rt.opts);
 }
 
 function rop5InitPlayValidate(rt) {
@@ -5522,7 +5644,8 @@ function rop5PlayBuildApi(rt, enterChapter) {
     answerGameOverRetry: rt.answerGameOverRetry, dismissPopup: rt.dismissPopup, dismissBoast: rt.dismissBoast, answerPopupTimeUp: rt.answerPopupTimeUp, // [p5-FA/S02] decision legs
     openGameMenu: ({ via = 'host' } = {}) => frozenPlay(rt.openInGameMenu(via)),
     gameMenuMetaOf: () => frozenPlay(rop5PlayGameMenuMeta(rt)),
-    openInven: ({ via = 'host' } = {}) => frozenPlay(rt.openInvenDrawer(via)), invenOf: () => rt.invenDrawer,
+    openInven: ({ via = 'host', itemSnapshot = null, form = null } = {}) => frozenPlay(rt.openInvenDrawer(via, { itemSnapshot, form })), invenOf: () => rt.invenDrawer,
+    invenTouch: (rec) => rt.invenTouch(rec), closeInven: (via = 'host') => rt.closeInvenDrawer(via),
     takeBacklogRequest: () => rt.backlogRequests.shift() ?? null,
     backlogView: () => (rt.backlog ? roP5BacklogView(rt.backlog) : null), backlogOpenOf: () => rt.backlogExists(),
     closeBacklog: (via = 'host') => rt.backlogClose(via), autoModeOf: () => rt.autoMode,
@@ -5751,6 +5874,7 @@ function paintSceneFrame(rt, { repaint = false } = {}) {
             unreadCount: rt.rop5UnreadCount(rt.gameSwitch, rt.tables),
             gameMenuMeta: rop5PlayGameMenuMeta(rt),
             artMount: rt.mount ?? null,
+            cflUiBridge: rt.cflUiBridge ?? null,
           });
           if (split.latePlan) painted += paintRoP5Scene(ctx2d, split.latePlan, assets);
           const chapterClear = rop5PlayChapterClearPaintTarget(view, rt);

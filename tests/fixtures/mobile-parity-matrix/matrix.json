@@ -29,7 +29,7 @@
       "phoneProfile": 26
     }
   },
-  "generated": "regen:tracked=245:p4=20+4:p5=19:p6=27",
+  "generated": "regen:tracked=245:p4=20+4:p5=6:p6=27",
   "labelCounts": {
     "ASSERTED-PASSING": 1,
     "ASSERTED-PRESENT-ONLY": 43,
@@ -129,7 +129,7 @@
   "phoneProfileTotal": 92,
   "registryHeadlines": {
     "tracked": 245,
-    "total": 311,
+    "total": 298,
     "pack4Phone": 20,
     "pack6Phone": 26
   },

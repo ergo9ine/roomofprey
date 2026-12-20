@@ -55,10 +55,9 @@ export function loadWorld() {
   return { scenario, maps, dims: imageDimensions(manifest), content, endSections };
 }
 
-/** The VM's own default LCG (`defaultRoP3Rng` in vm-rop3.js, identical
- *  arithmetic) with its state exposed, so a cloned search session continues
- *  the SAME stream a cold replay draws (the closure-held default would restart
- *  at the seed in every clone and desynchronise see-time / analog draws). */
+/** Fixed LCG for reproducible route search and cold replay. Clones retain
+ *  its state. The game's defaultRoP3Rng uses a separate additive generator,
+ *  so these fixtures do not establish parity of the native random stream. */
 function harnessRng(seed = 1103515245) {
   const rng = (lo, hi) => {
     if (!Number.isInteger(lo) || !Number.isInteger(hi) || hi < lo) {

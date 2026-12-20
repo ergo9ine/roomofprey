@@ -1,0 +1,1659 @@
+{
+  "format": "rop5-draw-trace-v1",
+  "scenario": "ingame_insight_22",
+  "mode": "form-probe",
+  "viewport": [
+    960,
+    640
+  ],
+  "source": "native-unicorn",
+  "status": "ok",
+  "fontMetrics": true,
+  "seed": {},
+  "frames": [
+    {
+      "forms": [
+        22
+      ],
+      "ops": [
+        {
+          "kind": "rect",
+          "formId": 22,
+          "box": [
+            0,
+            0,
+            960,
+            640
+          ],
+          "color": "#331118",
+          "alpha": 255,
+          "blend": "source-over",
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": -159,
+          "y": -79,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 4,
+          "y": -79,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 167,
+          "y": -79,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 330,
+          "y": -79,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 493,
+          "y": -79,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 656,
+          "y": -79,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 819,
+          "y": -79,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 982,
+          "y": -79,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": -159,
+          "y": 83,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 4,
+          "y": 83,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 167,
+          "y": 83,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 330,
+          "y": 83,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 493,
+          "y": 83,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 656,
+          "y": 83,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 819,
+          "y": 83,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 982,
+          "y": 83,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": -159,
+          "y": 245,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 4,
+          "y": 245,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 167,
+          "y": 245,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 330,
+          "y": 245,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 493,
+          "y": 245,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 656,
+          "y": 245,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 819,
+          "y": 245,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 982,
+          "y": 245,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": -159,
+          "y": 407,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 4,
+          "y": 407,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 167,
+          "y": 407,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 330,
+          "y": 407,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 493,
+          "y": 407,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 656,
+          "y": 407,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 819,
+          "y": 407,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 982,
+          "y": 407,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": -159,
+          "y": 569,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 4,
+          "y": 569,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 167,
+          "y": 569,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 330,
+          "y": 569,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 493,
+          "y": 569,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 656,
+          "y": 569,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 819,
+          "y": 569,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 107,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 78,
+          "x": 982,
+          "y": 569,
+          "w": 163,
+          "h": 162,
+          "srcRect": [
+            0,
+            0,
+            163,
+            162
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 22,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 35,
+          "x": 0,
+          "y": -48,
+          "w": 299,
+          "h": 110,
+          "srcRect": [
+            0,
+            0,
+            299,
+            110
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            62
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 22,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 35,
+          "x": 299,
+          "y": -48,
+          "w": 299,
+          "h": 110,
+          "srcRect": [
+            0,
+            0,
+            299,
+            110
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            62
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 22,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 35,
+          "x": 598,
+          "y": -48,
+          "w": 299,
+          "h": 110,
+          "srcRect": [
+            0,
+            0,
+            299,
+            110
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            62
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 22,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 35,
+          "x": 897,
+          "y": -48,
+          "w": 299,
+          "h": 110,
+          "srcRect": [
+            0,
+            0,
+            299,
+            110
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            62
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 22,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 35,
+          "x": 1196,
+          "y": -48,
+          "w": 299,
+          "h": 110,
+          "srcRect": [
+            0,
+            0,
+            299,
+            110
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            62
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 106,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 66,
+          "x": 32,
+          "y": 288,
+          "w": 12,
+          "h": 19,
+          "srcRect": [
+            0,
+            0,
+            12,
+            19
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            32,
+            288,
+            8,
+            19
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 31,
+          "dataIdx": 106,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 66,
+          "x": 920,
+          "y": 288,
+          "w": 12,
+          "h": 19,
+          "srcRect": [
+            0,
+            0,
+            12,
+            19
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            920,
+            288,
+            8,
+            19
+          ]
+        },
+        {
+          "kind": "rect",
+          "formId": 22,
+          "box": [
+            0,
+            0,
+            960,
+            640
+          ],
+          "color": "#000000",
+          "alpha": 204,
+          "blend": "source-over",
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 67,
+          "dataIdx": 6,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 2,
+          "x": -159,
+          "y": 140,
+          "w": 299,
+          "h": 299,
+          "srcRect": [
+            0,
+            0,
+            299,
+            299
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            140,
+            960,
+            348
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 67,
+          "dataIdx": 6,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 2,
+          "x": 140,
+          "y": 140,
+          "w": 299,
+          "h": 299,
+          "srcRect": [
+            0,
+            0,
+            299,
+            299
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            140,
+            960,
+            348
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 67,
+          "dataIdx": 6,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 2,
+          "x": 439,
+          "y": 140,
+          "w": 299,
+          "h": 299,
+          "srcRect": [
+            0,
+            0,
+            299,
+            299
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            140,
+            960,
+            348
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 67,
+          "dataIdx": 6,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 2,
+          "x": 738,
+          "y": 140,
+          "w": 299,
+          "h": 299,
+          "srcRect": [
+            0,
+            0,
+            299,
+            299
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            140,
+            960,
+            348
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 67,
+          "dataIdx": 6,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 2,
+          "x": 1037,
+          "y": 140,
+          "w": 299,
+          "h": 299,
+          "srcRect": [
+            0,
+            0,
+            299,
+            299
+          ],
+          "alpha": 255,
+          "blend": "multiply",
+          "rawBlend": 16,
+          "flip": false,
+          "clip": [
+            0,
+            140,
+            960,
+            348
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 67,
+          "dataIdx": 0,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 0,
+          "x": 0,
+          "y": 289,
+          "w": 960,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            960,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            289,
+            960,
+            1
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 22,
+          "setNo": 67,
+          "dataIdx": 3,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 1,
+          "x": 406,
+          "y": 234,
+          "w": 149,
+          "h": 54,
+          "srcRect": [
+            0,
+            0,
+            149,
+            54
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            406,
+            234,
+            149,
+            54
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 22,
+          "text": "\u00076직감의 단서를 찾으십시오\u000b",
+          "box": [
+            480,
+            291,
+            960,
+            50
+          ],
+          "align": 10,
+          "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
+          "color": "#ffffff",
+          "outlineColor": "#000000",
+          "alpha": 255,
+          "blend": "source-over",
+          "clip": [
+            0,
+            291,
+            960,
+            100
+          ],
+          "wrappedLines": [
+            "직감의 단서를 찾으십시오"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": 6,
+              "text": "직감의 단서를 찾으십시오"
+            }
+          ]
+        }
+      ],
+      "reqs": [],
+      "tick": 45
+    }
+  ]
+}

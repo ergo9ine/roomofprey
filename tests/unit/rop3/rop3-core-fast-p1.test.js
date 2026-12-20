@@ -5,7 +5,7 @@ import { rop3SkipZone } from '../../../src/packs/rop3/host/state.js';
 import { parseRoP3ConditionChunk } from '../../../src/packs/rop3/core/cond.js';
 import { createEvtLayers3, evtDrawParEff3, evtFocusLineCell3, evtFreeFocusLine3, evtFreeParEff3, evtLoadFocusLine3, evtLoadParEff3, evtParEffOrigin3, evtReleaseLayers3, evtStepFocusLine3 } from '../../../src/packs/rop3/core/event-layers.js';
 import { CONDITION_NAMES_ROP3, decodeRoP3FunctionChunk, FUNCTION_WIDTHS_ROP3, ROP3_GEOMETRY } from '../../../src/packs/rop3/core/opcode.js';
-import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
+import { createRoP3PatchPolicy, setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
 import { loadRoP3Scenario } from '../../../src/packs/rop3/core/scenario.js';
 import { rop3RealCharImgIdx } from '../../../src/packs/rop3/core/vm.js';
 import * as W from '../../../src/packs/rop3/core/world.js';
@@ -2091,7 +2091,9 @@ function makeWorld({ live = { playTimeMs: 0, clearCnt: 0, percent: 0, rankTimer:
     defer: drop ? () => {} : (fn) => queue.push(fn),
     now: () => new Date(2026, 9, 17),
   });
-  const net = createRoP3NetAdapter({ publish, session }, { saves, service });
+  // This fixture explicitly models the local service while exercising native UI behavior.
+  const policy = createRoP3PatchPolicy('strict-original', { 'ROP3-D1': true });
+  const net = createRoP3NetAdapter({ publish, session, policy }, { saves, service });
   net.mount();
   const front = createRoP3FrontAdapter(
     { publish, session, touch: () => layouts, content: () => content, now: () => nowMs },

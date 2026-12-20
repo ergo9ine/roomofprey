@@ -1,0 +1,775 @@
+{
+  "format": "rop6-draw-trace-v1",
+  "scenario": "shop_default",
+  "mode": "form-probe",
+  "viewport": [
+    1280,
+    768
+  ],
+  "source": "native-unicorn",
+  "status": "ok",
+  "seed": {
+    "pointItemCount": 8
+  },
+  "frames": [
+    {
+      "forms": [
+        30
+      ],
+      "ops": [
+        {
+          "kind": "rect",
+          "formId": 30,
+          "box": [
+            0,
+            0,
+            1280,
+            768
+          ],
+          "color": "#120600",
+          "alpha": 230,
+          "blend": "source-over",
+          "clip": [
+            0,
+            0,
+            1280,
+            768
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 30,
+          "setNo": 402,
+          "imgNo": 0,
+          "x": 101,
+          "y": 0,
+          "w": 356,
+          "h": 768,
+          "srcRect": [
+            0,
+            0,
+            356,
+            768
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 0,
+          "clip": [
+            101,
+            0,
+            356,
+            768
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 30,
+          "setNo": 333,
+          "dataIdx": 0,
+          "cutIdx": 12,
+          "argC": 33,
+          "imgNo": 1,
+          "x": -2,
+          "y": 0,
+          "w": 119,
+          "h": 768,
+          "srcRect": [
+            0,
+            0,
+            119,
+            768
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            117,
+            768
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 30,
+          "setNo": 333,
+          "dataIdx": 0,
+          "cutIdx": 12,
+          "argC": 33,
+          "imgNo": 38,
+          "x": -2,
+          "y": 0,
+          "w": 103,
+          "h": 768,
+          "srcRect": [
+            0,
+            0,
+            103,
+            768
+          ],
+          "alpha": 194,
+          "blend": "source-over",
+          "rawBlend": 512,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            117,
+            768
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 30,
+          "setNo": 333,
+          "dataIdx": 0,
+          "cutIdx": 12,
+          "argC": 33,
+          "imgNo": 4,
+          "x": 43,
+          "y": 98,
+          "w": 57,
+          "h": 96,
+          "srcRect": [
+            0,
+            0,
+            57,
+            96
+          ],
+          "alpha": 163,
+          "blend": "source-over",
+          "rawBlend": 512,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            117,
+            768
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 30,
+          "setNo": 333,
+          "dataIdx": 0,
+          "cutIdx": 12,
+          "argC": 33,
+          "imgNo": 3,
+          "x": 73,
+          "y": 182,
+          "w": 27,
+          "h": 61,
+          "srcRect": [
+            0,
+            0,
+            27,
+            61
+          ],
+          "alpha": 163,
+          "blend": "source-over",
+          "rawBlend": 512,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            117,
+            768
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 30,
+          "setNo": 333,
+          "dataIdx": 7,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 5,
+          "x": 470,
+          "y": 94,
+          "w": 198,
+          "h": 198,
+          "srcRect": [
+            0,
+            0,
+            198,
+            198
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            470,
+            85,
+            198,
+            207
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 30,
+          "text": "포인트 충전",
+          "box": [
+            569,
+            261,
+            198,
+            24
+          ],
+          "align": 18,
+          "fontSlot": 1,
+          "color": "#ffffff",
+          "outlineColor": "#ffffff",
+          "alpha": 255,
+          "clip": [
+            470,
+            244,
+            198,
+            35
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 30,
+          "setNo": 333,
+          "dataIdx": 32,
+          "cutIdx": 8,
+          "argC": 8,
+          "imgNo": 15,
+          "x": 470,
+          "y": 93,
+          "w": 198,
+          "h": 135,
+          "srcRect": [
+            0,
+            0,
+            198,
+            135
+          ],
+          "alpha": 230,
+          "blend": "source-over",
+          "rawBlend": 512,
+          "flip": false,
+          "clip": [
+            470,
+            85,
+            198,
+            144
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 30,
+          "setNo": 333,
+          "dataIdx": 27,
+          "cutIdx": 5,
+          "argC": 5,
+          "imgNo": 13,
+          "x": 470,
+          "y": 94,
+          "w": 198,
+          "h": 198,
+          "srcRect": [
+            0,
+            0,
+            198,
+            198
+          ],
+          "alpha": 140,
+          "blend": "source-over",
+          "rawBlend": 512,
+          "flip": false,
+          "clip": [
+            470,
+            94,
+            198,
+            198
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 30,
+          "setNo": 333,
+          "dataIdx": 27,
+          "cutIdx": 5,
+          "argC": 5,
+          "imgNo": 12,
+          "x": 470,
+          "y": 94,
+          "w": 198,
+          "h": 198,
+          "srcRect": [
+            0,
+            0,
+            198,
+            198
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            470,
+            94,
+            198,
+            198
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 30,
+          "setNo": 333,
+          "dataIdx": 27,
+          "cutIdx": 5,
+          "argC": 5,
+          "imgNo": 12,
+          "x": 470,
+          "y": 94,
+          "w": 198,
+          "h": 198,
+          "srcRect": [
+            0,
+            0,
+            198,
+            198
+          ],
+          "alpha": 64,
+          "blend": "lighter",
+          "rawBlend": 1024,
+          "flip": false,
+          "clip": [
+            470,
+            94,
+            198,
+            198
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 30,
+          "setNo": 333,
+          "dataIdx": 7,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 5,
+          "x": 470,
+          "y": 292,
+          "w": 198,
+          "h": 198,
+          "srcRect": [
+            0,
+            0,
+            198,
+            198
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            470,
+            283,
+            198,
+            207
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 30,
+          "text": "에피소드 선택",
+          "box": [
+            569,
+            459,
+            198,
+            24
+          ],
+          "align": 18,
+          "fontSlot": 1,
+          "color": "#ffffff",
+          "outlineColor": "#b8b49b",
+          "alpha": 255,
+          "clip": [
+            470,
+            442,
+            198,
+            35
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 30,
+          "setNo": 333,
+          "dataIdx": 41,
+          "cutIdx": 8,
+          "argC": 8,
+          "imgNo": 18,
+          "x": 470,
+          "y": 291,
+          "w": 198,
+          "h": 135,
+          "srcRect": [
+            0,
+            0,
+            198,
+            135
+          ],
+          "alpha": 230,
+          "blend": "source-over",
+          "rawBlend": 512,
+          "flip": false,
+          "clip": [
+            470,
+            283,
+            198,
+            144
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 30,
+          "text": "구입할 항목을 선택하세요.",
+          "box": [
+            1260,
+            61,
+            790,
+            24
+          ],
+          "align": 20,
+          "fontSlot": 1,
+          "color": "#ffffff",
+          "outlineColor": "#848170",
+          "alpha": 255,
+          "clip": [
+            470,
+            44,
+            790,
+            35
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 30,
+          "setNo": 333,
+          "dataIdx": 16,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 8,
+          "x": 468,
+          "y": 500,
+          "w": 796,
+          "h": 158,
+          "srcRect": [
+            0,
+            0,
+            796,
+            158
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            468,
+            500,
+            796,
+            167
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 30,
+          "text": "포인트 충전",
+          "box": [
+            491,
+            537,
+            552,
+            28
+          ],
+          "align": 17,
+          "fontSlot": 0,
+          "color": "#ffffff",
+          "outlineColor": "#ede7d9",
+          "alpha": 255,
+          "clip": [
+            491,
+            515,
+            552,
+            44
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 30,
+          "text": "포인트를 충전합니다.\n포인트는 모든 콘텐츠 결제에 사용됩니다.",
+          "box": [
+            492,
+            610,
+            551,
+            24
+          ],
+          "align": 17,
+          "fontSlot": 1,
+          "color": "#ffffff",
+          "outlineColor": "#423e38",
+          "alpha": 255,
+          "clip": [
+            492,
+            577,
+            551,
+            67
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 30,
+          "setNo": 333,
+          "dataIdx": 23,
+          "cutIdx": 36,
+          "argC": 36,
+          "imgNo": 10,
+          "x": 1034,
+          "y": 495,
+          "w": 234,
+          "h": 169,
+          "srcRect": [
+            0,
+            0,
+            234,
+            169
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            1034,
+            495,
+            234,
+            178
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 30,
+          "setNo": 333,
+          "dataIdx": 23,
+          "cutIdx": 36,
+          "argC": 36,
+          "imgNo": 11,
+          "x": 1034,
+          "y": 495,
+          "w": 234,
+          "h": 169,
+          "srcRect": [
+            0,
+            0,
+            234,
+            169
+          ],
+          "alpha": 143,
+          "blend": "source-over",
+          "rawBlend": 512,
+          "flip": false,
+          "clip": [
+            1034,
+            495,
+            234,
+            178
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 30,
+          "setNo": 333,
+          "dataIdx": 52,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 22,
+          "x": 454,
+          "y": 694,
+          "w": 826,
+          "h": 74,
+          "srcRect": [
+            0,
+            0,
+            826,
+            74
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            454,
+            694,
+            826,
+            74
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 30,
+          "setNo": 333,
+          "dataIdx": 55,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 23,
+          "x": 1052,
+          "y": 708,
+          "w": 206,
+          "h": 52,
+          "srcRect": [
+            0,
+            0,
+            206,
+            52
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            1052,
+            708,
+            206,
+            60
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 30,
+          "setNo": 333,
+          "dataIdx": 55,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 24,
+          "x": 1061,
+          "y": 712,
+          "w": 44,
+          "h": 44,
+          "srcRect": [
+            0,
+            0,
+            44,
+            44
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            1052,
+            708,
+            206,
+            60
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 30,
+          "setNo": 112,
+          "imgNo": 2,
+          "x": 1204,
+          "y": 721,
+          "w": 15,
+          "h": 24,
+          "srcRect": [
+            0,
+            0,
+            15,
+            24
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            1105,
+            721,
+            114,
+            24
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 30,
+          "setNo": 333,
+          "dataIdx": 58,
+          "cutIdx": 16,
+          "argC": 16,
+          "imgNo": 25,
+          "x": 1214,
+          "y": 701,
+          "w": 66,
+          "h": 66,
+          "srcRect": [
+            0,
+            0,
+            66,
+            66
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            1214,
+            701,
+            66,
+            67
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 30,
+          "setNo": 333,
+          "dataIdx": 58,
+          "cutIdx": 16,
+          "argC": 16,
+          "imgNo": 25,
+          "x": 1214,
+          "y": 701,
+          "w": 66,
+          "h": 66,
+          "srcRect": [
+            0,
+            0,
+            66,
+            66
+          ],
+          "alpha": 31,
+          "blend": "lighter",
+          "rawBlend": 1024,
+          "flip": false,
+          "clip": [
+            1214,
+            701,
+            66,
+            67
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 30,
+          "setNo": 333,
+          "dataIdx": 3,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 2,
+          "x": 27,
+          "y": 20,
+          "w": 49,
+          "h": 49,
+          "srcRect": [
+            0,
+            0,
+            49,
+            49
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            20,
+            76,
+            49
+          ]
+        }
+      ],
+      "reqs": [],
+      "tick": 45
+    }
+  ]
+}

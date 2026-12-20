@@ -51,7 +51,7 @@ import {
   parseRoP6TheaterDat,
   ROP6_THEATER_LINK_CAP,
 } from '../../../src/packs/rop6/core/theater-state.js';
-import { createRoP6EventTimer, roP6TimerDigits } from '../../../src/packs/rop6/core/timer.js';
+import { createRoP6EventTimer, roP6TimerDigits, roP6TimerVerbOf } from '../../../src/packs/rop6/core/timer.js';
 import { createRoP6Session } from '../../../src/packs/rop6/core/vm.js';
 import { parseRoP6CostumeCatalog } from '../../../src/packs/rop6/render/costume.js';
 import { planRoP6CostumePaint } from '../../../src/packs/rop6/render/costume-paint.js';
@@ -688,6 +688,28 @@ test('ROP6-B11: EventTimer LoadTimerData preserves sub-second ms & initialMs and
   assert.equal(sPatched.init2, 10000);
   assert.equal(sPatched.cp1, null);
   assert.ok(p.fired.some((e) => e.id === 'ROP6-B11'));
+});
+
+test('m2-p6: EventTimer::AddTimer @T 0x1b2fdc — flag-signed delta, total<=0 guard, zero clamp; verb decoding for ops214/215/216', () => {
+  const t = createRoP6EventTimer({});
+  assert.equal(t.addTimer(1, 15, true).added, false, 'unarmed slot (total -1) no-ops (@T 0x1b30bc-c2)');
+  t.start(1, 30, 999, false, 0);
+  assert.equal(t.snapshot()[1].totalMs, 30000);
+  assert.deepEqual(t.addTimer(1, 15, true), { added: true, totalMs: 45000 }, 'flag true adds deltaSec*1000');
+  assert.deepEqual(t.addTimer(1, -5, true), { added: true, totalMs: 40000 }, 'negative delta subtracts');
+  assert.deepEqual(t.addTimer(1, 10, false), { added: true, totalMs: 30000 }, 'flag false applies -deltaMs (the limit -1 leg)');
+  assert.equal(t.snapshot()[1].initialMs, 30000, 'AddTimer never touches initialMs');
+  assert.deepEqual(t.addTimer(1, -100, true), { added: true, totalMs: 0 }, 'a non-positive result clamps to 0 (@T 0x1b313a-4c)');
+  assert.equal(t.addTimer(1, 5, true).added, false, 'total 0 now refuses further adds');
+  assert.equal(t.addTimer(9, 5, true).refused !== undefined, true, 'bad slot refuses by name');
+  assert.equal(t.addTimer(1, 1.5, true).refused !== undefined, true, 'non-integer delta refuses by name');
+  // The vm verb decode (timer.js roP6TimerVerbOf): op214 slot is hardcoded 2
+  // (@T 0x19b0cc), flag = (s16@8 == 1); op215 flag 0 / op216 flag 1.
+  assert.deepEqual(roP6TimerVerbOf({ k: 'timer', op: 214, args: [1, 15] }), { verb: 'add', idx: 2, sec: 15, flag: true });
+  assert.deepEqual(roP6TimerVerbOf({ k: 'timer', op: 214, args: [0, 15] }), { verb: 'add', idx: 2, sec: 15, flag: false });
+  assert.deepEqual(roP6TimerVerbOf({ k: 'timer', op: 214, args: [1, 0xfff6] }), { verb: 'add', idx: 2, sec: -10, flag: true }, 'delta is s16 sign-extended');
+  assert.deepEqual(roP6TimerVerbOf({ k: 'timer', op: 215, args: [45, 902] }), { verb: 'checkpoint', sec: 45, script: 902, flag: 0 });
+  assert.deepEqual(roP6TimerVerbOf({ k: 'timer', op: 216, args: [30, 777] }), { verb: 'checkpoint', sec: 30, script: 777, flag: 1 });
 });
 
 test('ROP6-B12: timed choice confirmation stops timer slot 0 and rejects timeoutChoice once confirmLocked', () => {

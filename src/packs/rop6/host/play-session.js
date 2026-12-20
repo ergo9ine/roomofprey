@@ -17,7 +17,7 @@ import { ROP6_SCREENRATE_CELLS } from '../ui/screen-rate.js';
 import { rop6SyncBootFullViewOption } from '../render/play-overlay.js';
 import { createRoP6PlayLoop } from './boot.js';
 import { publishRop6LandingStatus } from './session-boot.js';
-import { rop6IsContinueVia } from './state.js';
+import { rop6IsContinueVia, rop6NoteFadeOpen } from './state.js';
 
 /**
  * @param {any} deps
@@ -114,12 +114,25 @@ function rop6PublishPlayStatus(c) {
  * @param {any} c
  * @param {number} block
  */
+/**
+ * In-game entry clocks: the HUD form age and the Form 36 fade overlay both
+ * open fresh at play entry (the device shows the HUD + fade form together).
+ * @param {any} c
+ */
+function rop6NotePlayEntryFx(c) {
+  const tk = typeof c.getTkRun === 'function' ? c.getTkRun() : c.tkRun;
+  const at = Number.isInteger(tk) && tk >= 0 ? tk : 0;
+  if (c.hostState) rop6NoteFadeOpen(c.hostState, 'ingame', at);
+  if (c.vpfOpenedAt && typeof c.vpfOpenedAt === 'object') c.vpfOpenedAt.hud = at;
+}
+
 function rop6PublishLegacyRunning(c, block) {
   c.mode = 'play';
   c.canvas.dataset.rop6State = 'play';
   rop6PublishPlayStatus(c);
   c.canvas.dataset.rop6Play = `running:${block}`;
   c.canvas.dataset.rop6Block = String(block);
+  rop6NotePlayEntryFx(c);
 }
 
 /**
@@ -132,6 +145,7 @@ function rop6PublishResumeRunning(c, tail, fr, via) {
   c.mode = 'play';
   c.canvas.dataset.rop6State = 'play';
   rop6PublishPlayStatus(c);
+  rop6NotePlayEntryFx(c);
   c.canvas.dataset.rop6Play = `running:${fr.fired}`;
   c.canvas.dataset.rop6Block = String(fr.fired);
   c.canvas.dataset.rop6ResumeLane = `device:${tail.id}:${fr.band}->${fr.fired}:${fr.via}${fr.staleField !== undefined ? `:stale${fr.staleField}` : ''}`;

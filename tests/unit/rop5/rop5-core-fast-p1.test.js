@@ -298,10 +298,16 @@ it('native form42 uses the real dial image, animated digit sprites, one OnProces
   const geo = await rop5DialFormGeometry(readMinigameBytes);
   assert.deepEqual([geo.cx, geo.cy, geo.radius], [481, 351, 155]);
   assert.deepEqual(geo.cancelRect, { x: 850, y: 0, w: 110, h: 110 });
-  const st = createRoP5DialLock({ targets: [0, 0, -1, -1] }, geo);
+  let st = createRoP5DialLock({ targets: [0, 0, -1, -1] }, geo);
   const plan = roP5DialPlan(roP5DialSurface(st));
   assert.ok(plan.ops.some((op) => op.role === 'dial-face' && op.setNo === 501 && op.imageIdx === 1));
-  assert.equal(plan.ops.filter((op) => op.role === 'dial-number').length, 4);
+  // Untouched dial: the 9-cut number-box intro is held at cut 0 and the
+  // digit slots stay hidden until interaction begins.
+  assert.equal(plan.ops.filter((op) => op.role === 'dial-number').length, 0);
+  while (st.state !== ROP5_DIAL_STATE.INPUT) st = stepRoP5DialLock(st);
+  for (let n = 0; n < 9; n += 1) st = stepRoP5DialLock(st);
+  st = rotateRoP5DialLock(st, 1);
+  assert.equal(roP5DialPlan(roP5DialSurface(st)).ops.filter((op) => op.role === 'dial-number').length, 4);
   const calls = [];
   const ctx = { save() {}, restore() {}, translate: (...v) => calls.push(['translate', ...v]),
     rotate: (v) => calls.push(['rotate', v]), drawImage: (...v) => calls.push(['image', ...v]) };

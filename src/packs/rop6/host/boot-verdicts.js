@@ -126,8 +126,13 @@ function rop6LoopBuildQteModel(rt, e) {
     geom.onSfx = (ev) => {
       if (!ev || !rt.audio) return;
       try {
-        if (ev.op === 'stop') rt.audio.stopChannel?.(1, 0);
-        else if (Number.isInteger(ev.id) && ev.id >= 0) rt.audio.chPlaySound?.(1, 0, ev.id, 1);
+        // PlayTouchSE targets FX slot 2 at vol 100 (stop, setvol, play).
+        if (ev.op === 'stop') rt.audio.stopChannel?.(1, 2);
+        else if (Number.isInteger(ev.id) && ev.id >= 0) {
+          rt.audio.stopChannel?.(1, 2);
+          rt.audio.chSetVol?.(1, 2, 100);
+          rt.audio.chPlaySound?.(1, 2, ev.id, 1);
+        }
       } catch { /* expected: best-effort headless audio */ }
     };
   }

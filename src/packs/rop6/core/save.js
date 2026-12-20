@@ -308,6 +308,17 @@ export const ROP6_MISSION_NEW_BYTES = 0x4c;
 export const ROP6_MISSION_SMALL_OFF = 0x31b00; // O; T +0x31b04 (AV30 S5: the 0xe D-leg is +4/src-shifted) — documentary
 export const ROP6_MISSION_SMALL_WORDS = 7;
 export const ROP6_GOAL_POOL_BYTES = 70; // 278 ids -> idx>>2 max 69
+/** GameSwitch::SetShowGoal/GetShowGoal @T 0x1a3398/@T 0x1a33d0: the 1-bit
+ *  pool at GS+0x31200 (GetXlsCount(0x10)=278 guard both ways), cleared by
+ *  InitNonSaveGameData's memset(GS+0x31200,0,0x178) @T 0x1a440c — a NON-SAVE
+ *  lane (no A/D/K leg spans it), so the pool is session-only like cosBuy. */
+export const ROP6_GS_SHOWGOAL_OFF = 0x31200; // T-anchored (@0x1a33b6 add.w #0x31000/#0x200); documentary
+export const ROP6_SHOWGOAL_BYTES = 0x178; // 376 B cleared @0x1a4408
+/** MapSet object-switch spans: each record carries 6 spans of 100 object
+ *  bytes (MapSet ctor @T 0x1a42a8 memsets 0x64 per span); span0 = on/show
+ *  bits, span1 = door-open 2-bit ident0, span2 = motion 4-bit ident0. */
+export const ROP6_MAPSET_SPAN_BYTES = 100; // 0x64 @T 0x1a42aa
+export const ROP6_OBJ_UID_MAX = 99; // AutoSetObject* loops uid 0..0x63 (@T 0x1a4696 cmp #0x64) — the port's span guard
 /** Byte + shift for one goal id (the @0x15012c/@0x150158 geometry). */
 export function rop6Goal2BitLoc(id) {
   if (!Number.isInteger(id) || id < 0 || id >= ROP6_GOAL_ROWS) {
@@ -525,148 +536,14 @@ function rop6ValidateSwitchCounts(opts) {
   return { charCount, profileCount };
 }
 
-export function createRoP6GameSwitch(opts = {}) {
-  const { charCount, profileCount } = rop6ValidateSwitchCounts(opts);
-  const gs = {
-    patchPolicy: resolveSavePolicy(opts),
-    // --- D-lane scalars ---
-    headSlot: -1, // s16 @ GS+0x32c (InitSaveDGameData strh -1 @0x153562)
-    headSeq: -1, // i32 @ GS+0x330 (str -1 @0x15356a)
-    // --- the load-bearing event bit table ---
-    events: new Uint8Array(ROP6_GS_EVENT_BYTES), // @ GS+0x32070 (T; O +0x3206c)
-    // --- D-lane opaque GS memcpys (fresh: side 0, flags 0xff/0 per init) ---
-    sideBlock: new Uint8Array(0xbc), // @ GS+0x31084 (memset 0)
-    flags68: Uint8Array.from([0xff, 0xff]), // @ GS+0x32068 (memset 0xff,2)
-    flags6a: new Uint8Array(2), // @ GS+0x3206a (strb 0,0)
-    block1952: new Uint8Array(0xc8).fill(0xff), // @ GS+0x31952 ([p6-AS]: was 0x3001952, typo; [p6-AS step 6]: fresh is 0xff — InitSaveDGameData calls InitCurBigGoal(true) @0x1535a0, whose TAIL leg memsets 0xff @0x1528d6-88 — zeros would list 100 phantom hint-0s)
-    block1a1a: new Uint8Array(0x97), // @ GS+0x31a1a ([p6-AS]: was 0x3001a1a, typo; fresh 0 via the enable leg @0x152886-94)
-    block1ab1: new Uint8Array(0x4c), // @ GS+0x31ab1 ([p6-AS]: was 0x3001ab1, typo; fresh 0 via the enable leg @0x152898-a6)
-    tailSlot: -1, // s16 @ GS+0x31b02 (T @0x19af00; O +0x31afe; [p6-AS step 6]: fresh is -1, so op221 advances until a type-0 state-1 strh lands)
-    tailBlock: new Uint8Array(0xe).fill(0xff), // @ GS+0x31b00 (fresh 0xff via @0x1528bc-d2 — zeros would list 7 phantom small-goal-0s)
-    challengeInD: new Uint8Array(0x2ef), // @ GS+0x31374 (memset 0; [p6-AS step 3]: was 0x3001374, typo — head 70 B = the goalStates pool, gate AV1l DEFECT 1)
-    // --- D-lane variable blocks ---
-    charPositions: new Int32Array(charCount), // GS+0x334 array
-    mapRecords: [], // MapSet vector (see ROP6_MAPSET_RECORD)
-    // --- D-lane tail (EventTalent::SaveTalentData @0x15a3b8) ---
-    talent: 0, // u8 @ EventTalent singleton +5
-    // [p6-AJ] --- the epi lane ---
-    // [GS+0xa] i16 episode number (T SetCurEpisodeIdx @0x1a1510; O +6
-    // @0x15079c), fresh -1. The native save carries it in the K leg; the port
-    // carries it in the `epi` envelope field until a kData decode exists (the
-    // K lane is still opaque bytes).
-    epiNum: -1,
-    // episode STATE: 2-bit entries, 200 ids, MSB-first pairs — the FLSecureVal
-    // array at GS+0x32554 (T; O +0x32550 — see the ROP6_GS_EPI_STATE_OFF proof block). NOT in
-    // any native lane: the `epi` envelope field is the port's own carry.
-    epiStates: new Uint8Array(ROP6_EPI_STATE_BYTES),
-    // @T GS+0x32950 (@O +0x3294c): 0x1a-byte epiTab lane (slots 0..0x1a via 2-bit MSB pack)
-    epiTab: new Uint8Array(ROP6_EPITAB_BYTES),
-    // @T GS+0x31144 (@O +0x31140): 0xbc-byte SwitchSelectBef K-lane (choice history across runs);
-    // SwitchSelectCur lives in gs.sideBlock (0xbc @ GS+0x31088 in DData).
-    switchSelectBef: new Uint8Array(ROP6_SWITCH_SELECT_BYTES),
-    // @T GS+0x32553 (@O +0x3254f): 1-byte MenuLock bitfield (slots 0..4)
-    menuLock: new Uint8Array(1),
-    // [p6-AO] the per-episode CONTINUE goal pointer, i32[200] @GS+0xc
-    // (GetBigGoalIdxByEpiNum @0x1507d8; see the ROP6_GS_BIGGOAL_OFF proof).
-    // Fresh = 0 (bss zeros — the K lane restore below overwrites when a
-    // native kData is present). The port's own writes (InitCurBigGoal -1
-    // legs + op220's positive str @0x152e26 [p6-AS]) ride the `bg` envelope
-    // field, the same precedent as `epi`.
-    bigGoal: new Int32Array(ROP6_BIGGOAL_WORDS),
-    // [p6-AS] the goal 2-bit pools (SetGoalState @0x152d00's lanes): goalStates
-    // is the @0x31374 pool (Set2BitSwitch @0x152d3c — PERSISTED: the D 0x2ef
-    // leg's head, synced on D save/load, gate AV1l DEFECT 1); clearGoals is
-    // the @0x31663 pool (SetClearGoalState @0x15241c — PERSISTED: the K 0x2ef
-    // leg's head, carried by the `cg` envelope field).
-    // Fresh = bss zeros (both pools read 0 = unlisted everywhere).
-    goalStates: new Uint8Array(ROP6_GOAL_POOL_BYTES), // @ GS+0x31374
-    clearGoals: new Uint8Array(ROP6_GOAL_POOL_BYTES), // @ GS+0x31663
-    // [p6-AS step 6] H-CB1: the summary bit pool @GS+0x32966 (63 B, bss zeros)
-    // + the max-episode word s16[GS+8] (SetMaxEpisodeIdxForSummary @0x1507b4;
-    // raise-only; GS+8 is in NO save leg — the port co-carries it, see `sum`).
-    summaryBits: new Uint8Array(ROP6_SUMMARY_POOL_BYTES),
-    summaryMaxEpi: 0,
-    // [p6-AS step 6] H-CC2: the Extra pools @GS+0x31c0a+51*kind (3 x 51 B,
-    // 2-bit entries, bss zeros; kinds 0/1/2 = dress/interior/sound sheets
-    // SET_20/21/22).
-    extra: [new Uint8Array(ROP6_EXTRA_POOL_BYTES), new Uint8Array(ROP6_EXTRA_POOL_BYTES), new Uint8Array(ROP6_EXTRA_POOL_BYTES)],
-    // --- A-file sub-slot payloads (fresh defaults where proven) ---
-    // [p6-AS step 6] H-CE4: fresh Opt seeds, NOT zeros (InitOptionEv
-    // @0x153260-94 + SetOptDefVal(-1) @0x1531d8, own re-reads; order =
-    // ROP6_OPTION_BYTE_INDEX: vib 1, push 1, rateGate 0, fullview 1, bgm 50,
-    // eff 60, voice 100, span 0, 0). The hunk's prose names are stale; the
-    // bytes match the module order (options.js:98).
-    option: Uint8Array.from([1, 1, 0, 1, 50, 60, 100, 0, 0]), // 9 B, GS+0x329d8.. region
-    agree: 0, // u32 @ ServerData+0x34
-    popupTuto: new Uint8Array(3), // @ GS+0x30029e1
-    kData: new Uint8Array(opts.kSize ?? 0), // opaque, GetKFileSize bytes
-    lastDSave: { epi: 0, flag: 0, timestamp: 0 }, // 13 B
-    // [P6-C08] the RUNTIME last-save record GS+0x34258.. (SetLastSaveEpiNumAndClear @0x1a4224 /
-    // GetLastSaveEpiNumAndClear @0x1a4274): present u8 +0x34258, epi i32 +0x3425c, clear u8 +0x34260, ts i64
-    // +0x34264 (ms). Fresh = LoadLastDSaveInfo's init leg (0,-1,0,0) @0x1f0700-0x1f070a (the boot's Load(5) runs it).
-    lastSaveInfo: { present: 0, epi: -1, clear: 0, ts: 0 },
-    challenge: new Uint8Array(0x4b5), // @ 6 GS memcpys, sum 1205 (SaveChallengeData @0x150430:
-    // 0x33@GS+0x3202a, 0x320@0x31ca4, 0x33@0x31ff7, 0x33@0x31fc4, 0x7e@0x31b0e [ItemGot],
-    // 0x7e@0x31b8c [ItemMerge] — all movw/movt #3, re-read @0x15043a-0x1504ca this round)
-    tutorial: new Uint8Array(0x33), // @ GS+0x30029a5 (51 B)
-    // [P6-C01 audit-fix] port-only LoadAData flag record: the A slots a
-    // full load found written (null = never loaded). Native LoadAData
-    // inverts each flag byte (rsbs @0x1f0b40) and runs unwritten lanes
-    // in init mode instead of decoding them; the boot consumes this.
-    aSlotsPresent: null,
-    // [p6-W] NATIVE costume layout (S-touch handoff settled from the bytes):
-    // SaveCosData @0x151da8 writes i32 charCount (`bl GetCharCnt @0x151618` +
-    // Int32ToByte_LE @0x151dc2) + memcpy wear (8*charCount bytes, heap array
-    // pointer @GS+0x33c @0x151dd6) + memcpy buy (8*charCount, @GS+0x340 @0x151de8)
-    // = GetUserCosDataSize @0x151e00 (`lsls #4; adds #4`). The arrays are
-    // i32[2*charCount] (GetCosData indexes part `a + 2i` @0x151ede), NOT
-    // i32[charCount] — so wear/buy here carry TWO words per character and the
-    // lane header is charCount, not the word count. Fresh state:
-    // InitCosWearData @0x151e34 memsets wear 0 (@0x151e6a) and buy 0xff = -1
-    // (@0x151e72) — pinned by costume.js (the screen lane's encodeLane).
-    costume: {
-      wear: new Int32Array(2 * charCount).fill(0),
-      buy: new Int32Array(2 * charCount).fill(-1),
-    },
-    // [p6-AS step 8] the costume BUY pool: 2-bit entries @GS+0x348 on T
-    // (O +0x344; dead bytes on device — GetCosBuyState is stubbed always-2
-    // @0x1a2e44, so every read answers 2 and ownership never gates), stride
-    // 0x190 entries per char + 0xc8 per slot (0/1) = 0x190*charCount entries =
-    // 100*charCount bytes, fresh bss 0. SESSION-ONLY: no A/D/K save leg
-    // spans the pool (A-sub7 = 4+16*charCount carries the wear/buy ARRAYS
-    // above, not this pool), so the envelope deliberately carries no field
-    // for it (pinned by test).
-    cosBuy: new Uint8Array(100 * charCount),
-    // [p6-AO round 10] the CHARACTER pools (charprofile opaque-K, decoded):
-    // GetCharCnt @0x151618 = SET_13 rows (59 shipped; ALSO sizes the costume
-    // arrays above — same count, same source) and GetCharProfileCnt @0x151644
-    // = SET_14 rows. Sizes are the native mallocs: GetSwitchCharSize @0x15162c
-    // = (count>>3)+1 (1-bit pool + the +1 slack @0x15163c-3e) and
-    // GetSwitchCharProfileSize @0x151658 = (count>>2)+1 (2-bit pool + the +1
-    // @0x151668-6a); the K profile section is [i32 countA][A][i32 countB][B]
-    // (SaveSwitchCharProfile @0x151714-94). Fresh = zeros (InitSwitchChar
-    // @0x151684 malloc+memset). GetSwitchChar @0x151c54 / GetSwitchCharProfile
-    // @0x151a74 guard i<0/count -> -1 (only CharacterMenu reads the bits:
-    // xref @0x151c54 = IsExistValidItem @0x1819b2 + __Init @0x1857c2); the
-    // sole SCRIPT writer is op106 (SetSwitchCharProfile @0x151aa0, 613
-    // shipped) which also unlocks the linked char (SET_14 s16(i*12+0)
-    // @0x151af6-506 -> SetSwitchChar @0x1516ac @0x151b0c, the only other
-    // caller being the server sync @0x151c00) and bumps challenge counters
-    // 20+22 when a==1 (@0x151b3e/@0x151b4a). Persisted by the `cp` envelope
-    // field (native-shaped section); the K leg stays otherwise opaque, so
-    // `cg` is KEPT (blockers: the 1B @0x3254f, 0xbc@0x31140, 0x99@0x31c0a
-    // extra shape, 0x3f@0x32966, 0x1a@0x3294c epiTab, 0x186b@0x329e4).
-    charCount,
-    profileCount,
-    charBits: new Uint8Array((charCount >> 3) + 1), // heap [GS+0x32060]
-    charProfile: new Uint8Array((profileCount >> 2) + 1), // heap [GS+0x32064]
-    // [p6-AS step 8] the offline server's persisted snapshot (P6-EA
-    // offline-server.js serialize() string) — the port's own carry, like
-    // `epi`: NO native lane (the server is the bridge, not the guest).
-    // null = fresh server; the envelope field is `srv`.
-    netServer: null,
-  };
-
+// [m2-p6-core-vm-save-timer] STRUCTURAL SPLIT: createRoP6GameSwitch installs
+// its GameSwitch methods through the installers below (each a plain
+// module-level function over the same gs object) so the factory itself
+// stays a small literate constructor (qa:standards max-lines-per-function).
+// Method bodies are verbatim moves; closures that used factory locals
+// (costume capacity helpers, challenge-tier resolvers, object-span
+// helpers) live in the installer that owns their methods.
+function rop6InstallSwitchEventMethods(gs) {
   /** setSwitchEvent @0x150a09: normalise (value>0?1:0), set iff ==1. */
   gs.setSwitchEvent = (id, value) => {
     const { byte, mask } = rop6EventBitLoc(id);
@@ -778,6 +655,9 @@ export function createRoP6GameSwitch(opts = {}) {
   /** [P6-C08] GameSwitch::GetLastSaveEpiNumAndClear @0x1a4274: epi ldr @0x1a428a, clear ldrb @0x1a4290, ts ldm
    *  @0x1a4296; the RETURN is present (ldrb [+0x34258] @0x1a429e). */
   gs.getLastSaveEpiNumAndClear = () => ({ ...gs.lastSaveInfo });
+}
+
+function rop6InstallCostumeMethods(gs) {
   /** [p6-AO r10p2] GameSwitch::GetCosBuyState(int,char,short) @0x1a2e44:
    *  STUBBED on the theater blob — `movs r0,#2; bx lr` (4 bytes; the dead pool
    *  body below reads 2bit(GS+0x348, ...) via Get2BitSwitch but never runs).
@@ -884,6 +764,21 @@ export function createRoP6GameSwitch(opts = {}) {
     }
     return false; // flag 2: bne @0x1a2efc; flag >2/<0: bhi @0x1a2ef8
   };
+  /** [m2-p6-core-vm-save-timer] GameSwitch::ReturnScriptCosData @T 0x1a2f0c:
+   *  exactly two SetCosData legs — (char, 0, -1, flag/stk 1) then
+   *  (char, 1, -1, 1) — clearing the script costume BUY slots back to -1
+   *  (wear untouched). Reading GetRealCosDataForNetwork(char,slot,1) after
+   *  it therefore answers -1/-1 for an in-range char (the op248 staging).
+   *  Returns true when either write landed (native is void). */
+  gs.returnScriptCosData = (char) => {
+    if (!Number.isInteger(char)) return false;
+    const a = gs.setCosData(char, 0, -1, 1); // @0x1a2f1e bl SetCosData
+    const b = gs.setCosData(char, 1, -1, 1); // @0x1a2f2e bl SetCosData
+    return a || b;
+  };
+}
+
+function rop6InstallGoalExtraMethods(gs) {
   /** [p6-AO] GameSwitch::GetBigGoalIdxByEpiNum @0x1507d8 — the UNSIGNED
    *  `cmp #0xc7; itet ls` guard answers -1 outside [0,0xc7] (negative ids
    *  included — the itet else leg skips the load); in-band the load is
@@ -915,6 +810,139 @@ export function createRoP6GameSwitch(opts = {}) {
     if (!Number.isInteger(idx) || idx < 0 || idx >= ROP6_GOAL_ROWS) return false;
     rop6Goal2BitWrite(gs.clearGoals, idx, value);
     return true;
+  };
+  /** [m2-p6-core-vm-save-timer] GameSwitch::GetShowGoal @T 0x1a33d0: guard
+   *  idx<0, idx>=GetXlsCount(0x10) (278) -> -1 (@0x1a33d8 blt / @0x1a33ea blt);
+   *  else GetBitSwitch(GS+0x31200, idx) MSB-first (@T 0x1a3402 tail). */
+  gs.getShowGoal = (idx) => {
+    if (!Number.isInteger(idx) || idx < 0 || idx >= ROP6_GOAL_ROWS) return -1;
+    return rop6Read1Bit(gs.showGoal, idx);
+  };
+  /** [m2-p6-core-vm-save-timer] GameSwitch::SetShowGoal @T 0x1a3398: the same
+   *  guards (silent no-op out of range, @0x1a33a0/@0x1a33b2); the native body
+   *  takes NO value (SetBitSwitch(...,1) @0x1a33c2 tail) — the port's optional
+   *  `val` (default 1) only mirrors that one-way shape for callers that clear.
+   *  Returns true when the write landed. */
+  gs.setShowGoal = (idx, val = 1) => {
+    if (!Number.isInteger(idx) || idx < 0 || idx >= ROP6_GOAL_ROWS) return false;
+    rop6Write1Bit(gs.showGoal, idx, val ? 1 : 0);
+    return true;
+  };
+}
+
+function rop6InstallObjSwitchMethods(gs) {
+  /** [m2-p6-core-vm-save-timer] the current MapSet record ([GS+0x34278]):
+   *  the live pointer only while it still sits in the vector (a D load or a
+   *  release nulls it — see loadRoP6DData / the init legs below). */
+  function curMapRecordOrNull() {
+    return gs.curMapRecord && gs.mapRecords.includes(gs.curMapRecord) ? gs.curMapRecord : null;
+  }
+  /** Materialise the default (-1) record on the first object-switch WRITE.
+   *  Native setters no-op while [GS+0x34278] is null (the cbz legs @T
+   *  0x1a45d4/@T 0x1a460c) and rely on SetCurMap to have wired a record; the
+   *  port's sessions reach op122-126 without a host SetCurMap call, so the
+   *  first write creates the record SetCurMap(-1) would have (find-or-create
+   *  in the vector, spans zeroed like a fresh MapSet save lane). Getters
+   *  never mint: fresh/null answers 0, the native null-cursor leg. */
+  function ensureCurMapRecord() {
+    let rec = curMapRecordOrNull();
+    if (!rec) {
+      rec = makeRoP6MapRecord(-1);
+      gs.mapRecords.push(rec);
+      gs.curMapRecord = rec;
+    }
+    return rec;
+  }
+  /** [m2-p6-core-vm-save-timer] GameSwitch::SetCurMap @T 0x1a4d5c: find the
+   *  record whose id (@+0x258) equals mapId and point [GS+0x34278] at it; on
+   *  a miss allocate a fresh MapSet, push it, store the id (@0x1a4dc4).
+   *  Returns the record (null for a non-integer id — never throws). */
+  gs.setCurMap = (mapId) => {
+    if (!Number.isInteger(mapId)) return null;
+    let rec = gs.mapRecords.find((r) => r.id === mapId);
+    if (!rec) {
+      rec = makeRoP6MapRecord(mapId);
+      gs.mapRecords.push(rec);
+    }
+    gs.curMapRecord = rec;
+    return rec;
+  };
+  const objUidOk = (uid) => Number.isInteger(uid) && uid >= 0 && uid <= ROP6_OBJ_UID_MAX;
+  /** Byte at span[uid] of the current record, or -1 when there is no usable
+   *  record/uid (the port refuses the native overrun into neighbour spans). */
+  function objSpanByte(rec, spanIdx, uid) {
+    if (!rec || !objUidOk(uid)) return -1;
+    const span = rec.spans && rec.spans[spanIdx];
+    return span && uid < span.length ? span[uid] : -1;
+  }
+  /** GameSwitch::SetSwitchObjMotion @T 0x1a4600 -> Set4BitSwitch @T 0x1a0e38
+   *  (pool = cur+uid+0xc8, ident 0): the TOP nibble of span2[uid] = val&0xf
+   *  (the native store truncates via strb; masking is identity on nibbles). */
+  gs.setSwitchObjMotion = (uid, val) => {
+    if (!objUidOk(uid) || !Number.isInteger(val)) return false;
+    const span = ensureCurMapRecord().spans[2];
+    if (uid >= span.length) return false;
+    span[uid] = (span[uid] & 0x0f) | ((val & 0xf) << 4);
+    return true;
+  };
+  /** GameSwitch::GetSwitchObjMotion @T 0x1a4620 -> Get4BitSwitch @T 0x1a0e10
+   *  ident 0. Null current record -> 0 (the @0x1a4634 leg). */
+  gs.getSwitchObjMotion = (uid) => {
+    const b = objSpanByte(curMapRecordOrNull(), 2, uid);
+    return b < 0 ? 0 : (b >> 4) & 0xf;
+  };
+  /** GameSwitch::SetSwitchObjDoorOpen @T 0x1a45c8 -> Set2BitSwitch @T 0x1a0e94
+   *  (pool = cur+uid+0x64, ident 0): the TOP pair of span1[uid] = val&3. */
+  gs.setSwitchObjDoorOpen = (uid, val) => {
+    if (!objUidOk(uid) || !Number.isInteger(val)) return false;
+    const span = ensureCurMapRecord().spans[1];
+    if (uid >= span.length) return false;
+    span[uid] = (span[uid] & 0x3f) | ((val & 3) << 6);
+    return true;
+  };
+  /** GameSwitch::GetSwitchObjDoorOpen @T 0x1a45e8 -> Get2BitSwitch @T 0x1a0e68
+   *  ident 0. Null current record -> 0 (the @0x1a45fc leg). */
+  gs.getSwitchObjDoorOpen = (uid) => {
+    const b = objSpanByte(curMapRecordOrNull(), 1, uid);
+    return b < 0 ? 0 : (b >> 6) & 3;
+  };
+  /** The span0 bit setter behind op123's inline leg and SetSwitchObjOnAndMotion's
+   *  flag leg: SetBitSwitch(cur+uid, ident, val) @T 0x1a0ef4 sets iff val===1,
+   *  else clears (cmp #1 @0x1a0f02). ident 0 = show bit (op123 clears it
+   *  @T 0x19b83c-40); the AutoSetObjectShowMotion reader @T 0x1a4660 reads it. */
+  function setObjSpanBit(uid, ident, val) {
+    if (!objUidOk(uid)) return false;
+    const span = ensureCurMapRecord().spans[0];
+    if (uid >= span.length) return false;
+    const mask = 1 << (7 - ident);
+    if (val === 1) span[uid] |= mask;
+    else span[uid] &= ~mask & 0xff;
+    return true;
+  }
+  /** [m2-p6-core-vm-save-timer] op123's inline SetBitSwitch(cur+uid, 0, val)
+   *  @T 0x19b838-40 (ident 0, the show bit) as a named GameSwitch write. */
+  gs.setObjShowBit = (uid, val) => setObjSpanBit(uid, 0, val);
+  /** The span0 show bit (ident 0) AutoSetObjectShowMotion reads @T 0x1a4660. */
+  gs.getObjShowBit = (uid) => getObjSpanBit(uid, 0);
+  /** The span0 bit at `ident` (MSB-first), or 0 with no current record. */
+  function getObjSpanBit(uid, ident) {
+    const b = objSpanByte(curMapRecordOrNull(), 0, uid);
+    return b < 0 ? 0 : (b >> (7 - ident)) & 1;
+  }
+  /** [m2-p6-core-vm-save-timer] the object ON bit: GetBitSwitch(cur+uid, 2)
+   *  @T 0x1a0ecc (the bit SetSwitchObjOnAndMotion's on-leg stores @0x198244). */
+  gs.getObjOnBit = (uid) => getObjSpanBit(uid, 2);
+  /** [m2-p6-core-vm-save-timer] GameSwitch::SetSwitchObjOnAndMotion @T 0x198218
+   *  (uid, motion, on, flag): flag!=0 first sets span0 bit0=1 (@0x19825a-60),
+   *  then SetSwitchObjMotion(uid, motion) (@0x198234/@0x19826a), then span0
+   *  bit2 = on (SetBitSwitch value==1 sets else clears, @0x19823e-4a tail on
+   *  BOTH arms). op122 reaches it with flag 0, op124 with flag 1 (stage-2
+   *  @T 0x19b886/@T 0x19b7f8). Returns true when the uid was in span range. */
+  gs.setSwitchObjOnAndMotion = (uid, motion, on, flag) => {
+    if (!objUidOk(uid) || !Number.isInteger(motion)) return false;
+    if (flag) setObjSpanBit(uid, 0, 1); // @0x198228 cbnz leg
+    if (!gs.setSwitchObjMotion(uid, motion)) return false;
+    return setObjSpanBit(uid, 2, on);
   };
   /** [p6-AS step 6] H-CB1: GameSwitch::GetSwitchSummary @0x152698 — the 1-bit
    *  @GS+0x32966 pool (63 B, MSB-first) via GetBitSwitch @0x150190. Guards:
@@ -967,8 +995,13 @@ export function createRoP6GameSwitch(opts = {}) {
    *  Write rule, re-derived @0x15143a-52: skip iff current>0 AND value<=1
    *  (value-1 sets are first-only; the release write v=2 always lands).
    *  Guards silent (id<0 / id>=count / kind>2 @0x1513f6-410). The
-   *  challenge-counter feeds (21/23/9 @0x151476+) and the server send are
-   *  BE-owned follow-ups (unlock rows unaffected) — deliberately unmodelled.
+   *  challenge-counter feeds (T @0x1a21bc-da: only the FIRST acquisition —
+   *  value>0 while cur==0 — bumps AddChallengeCnt(21,1) then (23,1), plus
+   *  (9,1) FIRST on kind 0 when the SET_20 row's s16@+2 is 0 (@0x1a2204-14;
+   *  the port carries no SET_20 rows on this lane, so the field reads 0 —
+   *  the oracle's zeroed-rows state — and kind 0 always takes the 9 bump);
+   *  the sb stack bool (@0x1a21bc) gates the whole tail and no port caller
+   *  sets it. Repeat sets (cur>0, incl. the v=2 release) never re-bump.
    *  Returns true when the write landed.
    */
   gs.setSwitchExtra = (kind, id, value, counts = null) => {
@@ -977,10 +1010,18 @@ export function createRoP6GameSwitch(opts = {}) {
     if (!Number.isInteger(id) || id < 0 || id >= cap) return false;
     if (![0, 1, 2, 3].includes(value)) return false;
     const cur = rop6Goal2BitRead(gs.extra[kind], id);
-    if (cur > 0 && value <= 1) return false; // @0x15143a-52 skip leg
-    rop6Goal2BitWrite(gs.extra[kind], id, value); // @0x151460
+    if (cur > 0 && value <= 1) return false; // @0x15143a-52 skip leg (T @0x1a2198-a6)
+    rop6Goal2BitWrite(gs.extra[kind], id, value); // @0x151460 (T @0x1a21b4)
+    if (value > 0 && cur === 0) {
+      if (kind === 0) gs.addChallengeCnt(9, 1, null); // @T 0x1a220c-14 (row+2==0 leg)
+      gs.addChallengeCnt(21, 1, null); // @T 0x1a221a-1e
+      gs.addChallengeCnt(23, 1, null); // @T 0x1a2224-2e tail
+    }
     return true;
   };
+}
+
+function rop6InstallHintMethods(gs) {
   /** [p6-AS step 6] H-CC2: SetChallengeNewRead(id,v) @0x150f78 (tbb @0x16a248
    *  release write v=2) — the newread leg (base 0x386) of the challenge pool.
    *  Guards: id outside 0..98 -> false (SET_19 rows). Returns true on write.
@@ -1109,6 +1150,9 @@ export function createRoP6GameSwitch(opts = {}) {
    *  carried wrote the 2-bit @0x1a1a pool as words and is withdrawn).
    */
   gs.addSmallGoal = (idx) => gs.addSmallGoalIdx(idx);
+}
+
+function rop6InstallHintWriteMethods(gs) {
   /** [p6-AS step 6] H-CD1 (corrected): AddHint(idx, xls) @0x1529d0 — for each
    *  SET_17 row with link==idx (s16 row+2, stride 8) not already listed:
    *  append the ROW to block1952 (first--1 slot) and, when its 2-bit state
@@ -1202,6 +1246,9 @@ export function createRoP6GameSwitch(opts = {}) {
     }
     return matched;
   };
+}
+
+function rop6InstallInitMethods(gs) {
   /** [p6-AO] GameSwitch::InitCurBigGoal(bool) @0x152880 — see the export's
    *  proof block for every leg. The port mirrors the D-lane clears verbatim
    *  (they are the same fields saveRoP6DData copies, so the writes persist
@@ -1233,6 +1280,7 @@ export function createRoP6GameSwitch(opts = {}) {
     gs.flags68.fill(0xff); // memset(GS+0x3206c, 0xff, 2) @0x1a4394
     gs.flags6a.fill(0); // strb 0,[GS+0x3206e] @0x1a439a + [GS+0x3206f] @0x1a439e
     gs.mapRecords = []; // ReleaseMapSetVector @0x1a43a2
+    gs.curMapRecord = null; // [GS+0x34278] dies with the vector (port: never a stale pointer)
     const big = gs.initCurBigGoal(true); // InitCurBigGoal(1) @0x1a43aa: bigGoal[[GS+0xa]] = -1 @0x1a36bc
     gs.challengeInD.fill(0); // memset(GS+0x31378, 0, 0x2ef) @0x1a43b8 ...
     gs.goalStates.fill(0); // ... whose head is the goal pool (the saveRoP6DData sync)
@@ -1242,12 +1290,17 @@ export function createRoP6GameSwitch(opts = {}) {
   };
   /** [P6-C02] GameSwitch::InitNonSaveGameData(bool) @0x1a43dc, the GameSwitch half (its strb 0 to
    *  [GameUtilSave+0x36] @0x1a43fe is the loop's saveLocked). memset(GS+0x31200,0,0x178) @0x1a440c clears the
-   *  ShowGoal pool (Set/GetShowGoal @0x1a3398/@0x1a33d0), which the port does not model. */
+   *  ShowGoal pool (Set/GetShowGoal @0x1a3398/@0x1a33d0) — gs.showGoal below. */
   gs.initNonSaveGameData = (withCos = false) => {
     gs.tailSlot = -1; // strh -1,[GS+0x31b02] @0x1a4406
+    gs.showGoal.fill(0); // memset(GS+0x31200, 0, 0x178) @0x1a440c
     gs.mapRecords = []; // ReleaseMapSetVector @0x1a4412
+    gs.curMapRecord = null; // [GS+0x34278] dies with the vector (port: never a stale pointer)
     if (withCos) gs.costume.buy.fill(-1); // cbnz r6 @0x1a4416: ReturnScriptCosData(c) @0x1a442c per char = SetCosData(c,s,-1,1) -> [GS+0x344] @0x1a2efe
   };
+}
+
+function rop6InstallSetGoalStateMethod(gs) {
   /** [p6-AS] GameSwitch::SetGoalState(idx, state, flag) @0x152d00 — the H-AX2 /
    *  H-AU2 offline model (flag fixed 0 = the op220/op223 call shape @0x14a720 /
    *  @0x14a658; the flag-1 server arm @0x19a7b8 has no offline caller and stays
@@ -1271,11 +1324,11 @@ export function createRoP6GameSwitch(opts = {}) {
    *  bl bodies @0x152e48/@0x152e52/@0x152e5a, re-read this round).
    *  Unmodelled (named, never stops): StartMapMission @0x164f38 (the banner —
    *  the 'goal' park + resolveGoal covers the wait), SmallGoalManager::
-   *  AddSmallGoal @0x1766b0 (the manager mirror), SetShowGoal @0x1525ac +
+   *  AddSmallGoal @0x1766b0 (the manager mirror),
    *  SetEpiTab @0x152cbc (presentation), AddSendDataForServer @0x14ff94 +
    *  StartScriptNetwork @0x1484f8 (server legs). Returns the applied legs. */
   gs.setGoalState = (idx, state, type = null, xls = null) => {
-    const legs = { idx, state, type, goalBit: false, clear: null, bigGoal: null, slot: null, init: false, skipped: null, small: null };
+    const legs = { idx, state, type, goalBit: false, clear: null, bigGoal: null, slot: null, init: false, skipped: null, small: null, showGoal: false };
     if (!Number.isInteger(idx) || idx < 0 || idx >= ROP6_GOAL_ROWS) { legs.skipped = 'oob'; return legs; } // @0x152d0e-22
     if (!Number.isInteger(state)) { legs.skipped = 'bad-state'; return legs; }
     if (gs.getGoalState(idx) === state) { legs.skipped = 'same'; return legs; } // @0x152dcc-2d8 (flag 0)
@@ -1293,6 +1346,9 @@ export function createRoP6GameSwitch(opts = {}) {
         gs.bigGoal[epi] = idx; // str @0x152e26
         legs.bigGoal = { epi, idx };
       }
+      // SetShowGoal(idx) @0x152e28 — the tail of the state-1 leg (runs even
+      // when the epi str above refused its footgun: separate call).
+      legs.showGoal = gs.setShowGoal(idx);
     } else if (state === 2 && t === 0) {
       const r = gs.initCurBigGoal(false); // @0x152dea
       legs.init = true;
@@ -1320,6 +1376,9 @@ export function createRoP6GameSwitch(opts = {}) {
     return legs;
     // (AddSendDataForServer @0x152daa — server leg, unmodelled.)
   };
+}
+
+function rop6InstallChallengeCntMethods(gs) {
   /**
    * [p6-AS step 5] H-BE3: AddChallengeCnt @0x151194 whole (BE-challenges
    * §2, re-read this round): GetChallengeCnt @0x150d80 (NOT "GetChallengeInfo")
@@ -1400,6 +1459,9 @@ export function createRoP6GameSwitch(opts = {}) {
     }
     return { id, cur, next, crossed, popupCrossed, popupTier, isMaxed };
   };
+}
+
+function rop6InstallChallengePassItemMethods(gs) {
   /** [p6-AS step 5] H-BE3: GetChallengeGrade @0x150d3c — id<0 -> -1
    *  (@0x150d44 blt), id>=total(99 @0x150c88) -> -1 (@0x150d4c), else the
    *  leg-1 2-bit read. Fresh zeros -> today's 0; faithful if a server-set
@@ -1579,6 +1641,9 @@ export function createRoP6GameSwitch(opts = {}) {
     gs.addChallengeCnt(0x20, 1, typeof tiersOf === 'function' ? tiersOf(0x20) : null);
     return { ran: true, bumped: true };
   };
+}
+
+function rop6InstallItemMergeMethods(gs) {
   /** [p6-AS step 7] H-CH2: GameSwitch::GetItemMergeSwitch @0x150c6c —
    *  id>=0x3e8 -> -1 (`cmp.w #0x3e8; bhs` @0x150c6c-72), else the 1-bit
    *  GetBitSwitch @0x150190 read out of GS+0x31b8c (`movw #0x1b8c; movt #3`
@@ -1608,6 +1673,172 @@ export function createRoP6GameSwitch(opts = {}) {
     else gs.challenge[at] &= ~mask & 0xff;
     return { written: true };
   };
+}
+
+export function createRoP6GameSwitch(opts = {}) {
+  const { charCount, profileCount } = rop6ValidateSwitchCounts(opts);
+  const gs = {
+    patchPolicy: resolveSavePolicy(opts),
+    // --- D-lane scalars ---
+    headSlot: -1, // s16 @ GS+0x32c (InitSaveDGameData strh -1 @0x153562)
+    headSeq: -1, // i32 @ GS+0x330 (str -1 @0x15356a)
+    // --- the load-bearing event bit table ---
+    events: new Uint8Array(ROP6_GS_EVENT_BYTES), // @ GS+0x32070 (T; O +0x3206c)
+    // --- D-lane opaque GS memcpys (fresh: side 0, flags 0xff/0 per init) ---
+    sideBlock: new Uint8Array(0xbc), // @ GS+0x31084 (memset 0)
+    flags68: Uint8Array.from([0xff, 0xff]), // @ GS+0x32068 (memset 0xff,2)
+    flags6a: new Uint8Array(2), // @ GS+0x3206a (strb 0,0)
+    block1952: new Uint8Array(0xc8).fill(0xff), // @ GS+0x31952 ([p6-AS]: was 0x3001952, typo; [p6-AS step 6]: fresh is 0xff — InitSaveDGameData calls InitCurBigGoal(true) @0x1535a0, whose TAIL leg memsets 0xff @0x1528d6-88 — zeros would list 100 phantom hint-0s)
+    block1a1a: new Uint8Array(0x97), // @ GS+0x31a1a ([p6-AS]: was 0x3001a1a, typo; fresh 0 via the enable leg @0x152886-94)
+    block1ab1: new Uint8Array(0x4c), // @ GS+0x31ab1 ([p6-AS]: was 0x3001ab1, typo; fresh 0 via the enable leg @0x152898-a6)
+    tailSlot: -1, // s16 @ GS+0x31b02 (T @0x19af00; O +0x31afe; [p6-AS step 6]: fresh is -1, so op221 advances until a type-0 state-1 strh lands)
+    tailBlock: new Uint8Array(0xe).fill(0xff), // @ GS+0x31b00 (fresh 0xff via @0x1528bc-d2 — zeros would list 7 phantom small-goal-0s)
+    challengeInD: new Uint8Array(0x2ef), // @ GS+0x31374 (memset 0; [p6-AS step 3]: was 0x3001374, typo — head 70 B = the goalStates pool, gate AV1l DEFECT 1)
+    // --- D-lane variable blocks ---
+    charPositions: new Int32Array(charCount), // GS+0x334 array
+    mapRecords: [], // MapSet vector (see ROP6_MAPSET_RECORD)
+    // The [GS+0x34278] current-record pointer (SetCurMap @T 0x1a4d5c finds or
+    // creates the record by map id and points here; the object-switch setters
+    // read/write through it and no-op while it is null). Null on a fresh
+    // store — the port materialises the default (-1) record on the first
+    // object-switch WRITE (see ensureCurMapRecord below); getters never mint.
+    curMapRecord: null,
+    // --- D-lane tail (EventTalent::SaveTalentData @0x15a3b8) ---
+    talent: 0, // u8 @ EventTalent singleton +5
+    // [p6-AJ] --- the epi lane ---
+    // [GS+0xa] i16 episode number (T SetCurEpisodeIdx @0x1a1510; O +6
+    // @0x15079c), fresh -1. The native save carries it in the K leg; the port
+    // carries it in the `epi` envelope field until a kData decode exists (the
+    // K lane is still opaque bytes).
+    epiNum: -1,
+    // episode STATE: 2-bit entries, 200 ids, MSB-first pairs — the FLSecureVal
+    // array at GS+0x32554 (T; O +0x32550 — see the ROP6_GS_EPI_STATE_OFF proof block). NOT in
+    // any native lane: the `epi` envelope field is the port's own carry.
+    epiStates: new Uint8Array(ROP6_EPI_STATE_BYTES),
+    // @T GS+0x32950 (@O +0x3294c): 0x1a-byte epiTab lane (slots 0..0x1a via 2-bit MSB pack)
+    epiTab: new Uint8Array(ROP6_EPITAB_BYTES),
+    // @T GS+0x31144 (@O +0x31140): 0xbc-byte SwitchSelectBef K-lane (choice history across runs);
+    // SwitchSelectCur lives in gs.sideBlock (0xbc @ GS+0x31088 in DData).
+    switchSelectBef: new Uint8Array(ROP6_SWITCH_SELECT_BYTES),
+    // @T GS+0x32553 (@O +0x3254f): 1-byte MenuLock bitfield (slots 0..4)
+    menuLock: new Uint8Array(1),
+    // [p6-AO] the per-episode CONTINUE goal pointer, i32[200] @GS+0xc
+    // (GetBigGoalIdxByEpiNum @0x1507d8; see the ROP6_GS_BIGGOAL_OFF proof).
+    // Fresh = 0 (bss zeros — the K lane restore below overwrites when a
+    // native kData is present). The port's own writes (InitCurBigGoal -1
+    // legs + op220's positive str @0x152e26 [p6-AS]) ride the `bg` envelope
+    // field, the same precedent as `epi`.
+    bigGoal: new Int32Array(ROP6_BIGGOAL_WORDS),
+    // [p6-AS] the goal 2-bit pools (SetGoalState @0x152d00's lanes): goalStates
+    // is the @0x31374 pool (Set2BitSwitch @0x152d3c — PERSISTED: the D 0x2ef
+    // leg's head, synced on D save/load, gate AV1l DEFECT 1); clearGoals is
+    // the @0x31663 pool (SetClearGoalState @0x15241c — PERSISTED: the K 0x2ef
+    // leg's head, carried by the `cg` envelope field).
+    // Fresh = bss zeros (both pools read 0 = unlisted everywhere).
+    goalStates: new Uint8Array(ROP6_GOAL_POOL_BYTES), // @ GS+0x31374
+    clearGoals: new Uint8Array(ROP6_GOAL_POOL_BYTES), // @ GS+0x31663
+    // [m2-p6-core-vm-save-timer] the ShowGoal 1-bit pool @GS+0x31200 (278
+    // ids, GetXlsCount(0x10) guard @T 0x1a33a4/@T 0x1a33dc). SESSION-ONLY:
+    // InitNonSaveGameData memsets it (0x178 @T 0x1a440c) and no save leg
+    // spans it — deliberately no envelope field (the cosBuy precedent).
+    showGoal: new Uint8Array(ROP6_SHOWGOAL_BYTES),
+    // [p6-AS step 6] H-CB1: the summary bit pool @GS+0x32966 (63 B, bss zeros)
+    // + the max-episode word s16[GS+8] (SetMaxEpisodeIdxForSummary @0x1507b4;
+    // raise-only; GS+8 is in NO save leg — the port co-carries it, see `sum`).
+    summaryBits: new Uint8Array(ROP6_SUMMARY_POOL_BYTES),
+    summaryMaxEpi: 0,
+    // [p6-AS step 6] H-CC2: the Extra pools @GS+0x31c0a+51*kind (3 x 51 B,
+    // 2-bit entries, bss zeros; kinds 0/1/2 = dress/interior/sound sheets
+    // SET_20/21/22).
+    extra: [new Uint8Array(ROP6_EXTRA_POOL_BYTES), new Uint8Array(ROP6_EXTRA_POOL_BYTES), new Uint8Array(ROP6_EXTRA_POOL_BYTES)],
+    // --- A-file sub-slot payloads (fresh defaults where proven) ---
+    // [p6-AS step 6] H-CE4: fresh Opt seeds, NOT zeros (InitOptionEv
+    // @0x153260-94 + SetOptDefVal(-1) @0x1531d8, own re-reads; order =
+    // ROP6_OPTION_BYTE_INDEX: vib 1, push 1, rateGate 0, fullview 1, bgm 50,
+    // eff 60, voice 100, span 0, 0). The hunk's prose names are stale; the
+    // bytes match the module order (options.js:98).
+    option: Uint8Array.from([1, 1, 0, 1, 50, 60, 100, 0, 0]), // 9 B, GS+0x329d8.. region
+    agree: 0, // u32 @ ServerData+0x34
+    popupTuto: new Uint8Array(3), // @ GS+0x30029e1
+    kData: new Uint8Array(opts.kSize ?? 0), // opaque, GetKFileSize bytes
+    lastDSave: { epi: 0, flag: 0, timestamp: 0 }, // 13 B
+    // [P6-C08] the RUNTIME last-save record GS+0x34258.. (SetLastSaveEpiNumAndClear @0x1a4224 /
+    // GetLastSaveEpiNumAndClear @0x1a4274): present u8 +0x34258, epi i32 +0x3425c, clear u8 +0x34260, ts i64
+    // +0x34264 (ms). Fresh = LoadLastDSaveInfo's init leg (0,-1,0,0) @0x1f0700-0x1f070a (the boot's Load(5) runs it).
+    lastSaveInfo: { present: 0, epi: -1, clear: 0, ts: 0 },
+    challenge: new Uint8Array(0x4b5), // @ 6 GS memcpys, sum 1205 (SaveChallengeData @0x150430:
+    // 0x33@GS+0x3202a, 0x320@0x31ca4, 0x33@0x31ff7, 0x33@0x31fc4, 0x7e@0x31b0e [ItemGot],
+    // 0x7e@0x31b8c [ItemMerge] — all movw/movt #3, re-read @0x15043a-0x1504ca this round)
+    tutorial: new Uint8Array(0x33), // @ GS+0x30029a5 (51 B)
+    // [P6-C01 audit-fix] port-only LoadAData flag record: the A slots a
+    // full load found written (null = never loaded). Native LoadAData
+    // inverts each flag byte (rsbs @0x1f0b40) and runs unwritten lanes
+    // in init mode instead of decoding them; the boot consumes this.
+    aSlotsPresent: null,
+    // [p6-W] NATIVE costume layout (S-touch handoff settled from the bytes):
+    // SaveCosData @0x151da8 writes i32 charCount (`bl GetCharCnt @0x151618` +
+    // Int32ToByte_LE @0x151dc2) + memcpy wear (8*charCount bytes, heap array
+    // pointer @GS+0x33c @0x151dd6) + memcpy buy (8*charCount, @GS+0x340 @0x151de8)
+    // = GetUserCosDataSize @0x151e00 (`lsls #4; adds #4`). The arrays are
+    // i32[2*charCount] (GetCosData indexes part `a + 2i` @0x151ede), NOT
+    // i32[charCount] — so wear/buy here carry TWO words per character and the
+    // lane header is charCount, not the word count. Fresh state:
+    // InitCosWearData @0x151e34 memsets wear 0 (@0x151e6a) and buy 0xff = -1
+    // (@0x151e72) — pinned by costume.js (the screen lane's encodeLane).
+    costume: {
+      wear: new Int32Array(2 * charCount).fill(0),
+      buy: new Int32Array(2 * charCount).fill(-1),
+    },
+    // [p6-AS step 8] the costume BUY pool: 2-bit entries @GS+0x348 on T
+    // (O +0x344; dead bytes on device — GetCosBuyState is stubbed always-2
+    // @0x1a2e44, so every read answers 2 and ownership never gates), stride
+    // 0x190 entries per char + 0xc8 per slot (0/1) = 0x190*charCount entries =
+    // 100*charCount bytes, fresh bss 0. SESSION-ONLY: no A/D/K save leg
+    // spans the pool (A-sub7 = 4+16*charCount carries the wear/buy ARRAYS
+    // above, not this pool), so the envelope deliberately carries no field
+    // for it (pinned by test).
+    cosBuy: new Uint8Array(100 * charCount),
+    // [p6-AO round 10] the CHARACTER pools (charprofile opaque-K, decoded):
+    // GetCharCnt @0x151618 = SET_13 rows (59 shipped; ALSO sizes the costume
+    // arrays above — same count, same source) and GetCharProfileCnt @0x151644
+    // = SET_14 rows. Sizes are the native mallocs: GetSwitchCharSize @0x15162c
+    // = (count>>3)+1 (1-bit pool + the +1 slack @0x15163c-3e) and
+    // GetSwitchCharProfileSize @0x151658 = (count>>2)+1 (2-bit pool + the +1
+    // @0x151668-6a); the K profile section is [i32 countA][A][i32 countB][B]
+    // (SaveSwitchCharProfile @0x151714-94). Fresh = zeros (InitSwitchChar
+    // @0x151684 malloc+memset). GetSwitchChar @0x151c54 / GetSwitchCharProfile
+    // @0x151a74 guard i<0/count -> -1 (only CharacterMenu reads the bits:
+    // xref @0x151c54 = IsExistValidItem @0x1819b2 + __Init @0x1857c2); the
+    // sole SCRIPT writer is op106 (SetSwitchCharProfile @0x151aa0, 613
+    // shipped) which also unlocks the linked char (SET_14 s16(i*12+0)
+    // @0x151af6-506 -> SetSwitchChar @0x1516ac @0x151b0c, the only other
+    // caller being the server sync @0x151c00) and bumps challenge counters
+    // 20+22 when a==1 (@0x151b3e/@0x151b4a). Persisted by the `cp` envelope
+    // field (native-shaped section); the K leg stays otherwise opaque, so
+    // `cg` is KEPT (blockers: the 1B @0x3254f, 0xbc@0x31140, 0x99@0x31c0a
+    // extra shape, 0x3f@0x32966, 0x1a@0x3294c epiTab, 0x186b@0x329e4).
+    charCount,
+    profileCount,
+    charBits: new Uint8Array((charCount >> 3) + 1), // heap [GS+0x32060]
+    charProfile: new Uint8Array((profileCount >> 2) + 1), // heap [GS+0x32064]
+    // [p6-AS step 8] the offline server's persisted snapshot (P6-EA
+    // offline-server.js serialize() string) — the port's own carry, like
+    // `epi`: NO native lane (the server is the bridge, not the guest).
+    // null = fresh server; the envelope field is `srv`.
+    netServer: null,
+  };
+
+  rop6InstallSwitchEventMethods(gs);
+  rop6InstallCostumeMethods(gs);
+  rop6InstallGoalExtraMethods(gs);
+  rop6InstallObjSwitchMethods(gs);
+  rop6InstallHintMethods(gs);
+  rop6InstallHintWriteMethods(gs);
+  rop6InstallInitMethods(gs);
+  rop6InstallSetGoalStateMethod(gs);
+  rop6InstallChallengeCntMethods(gs);
+  rop6InstallChallengePassItemMethods(gs);
+  rop6InstallItemMergeMethods(gs);
   return gs;
 }
 
@@ -1709,6 +1940,12 @@ export function loadRoP6DData(gs, bytes) {
   if (!Number.isInteger(mapCount) || mapCount < 0 || p + mapCount * ROP6_MAPSET_RECORD_SAVED > bytes.length) {
     fail(`D mapset count ${String(mapCount)} out of bounds`);
   }
+  // The [GS+0x34278] current pointer is not in the D lane (native leaves it
+  // stale across LoadMapSetData @T 0x1a4dec and re-wires it via SetCurMap on
+  // the next map show). The port re-points it at the loaded record carrying
+  // the pre-load current id when there was one, else null (getters answer 0,
+  // the first write materialises the default record) — never a stale ref.
+  const prevCurId = gs.curMapRecord && gs.mapRecords.includes(gs.curMapRecord) ? gs.curMapRecord.id : null;
   gs.mapRecords = [];
   for (let i = 0; i < mapCount; i += 1) {
     const rec = makeRoP6MapRecord();
@@ -1718,6 +1955,7 @@ export function loadRoP6DData(gs, bytes) {
     rec.tail = readI32LE(bytes, p); p += 4;
     gs.mapRecords.push(rec);
   }
+  gs.curMapRecord = prevCurId !== null ? (gs.mapRecords.find((r) => r.id === prevCurId) ?? null) : null;
   need(0xc8); gs.block1952.set(bytes.subarray(p, p + 0xc8)); p += 0xc8;
   need(0x97); gs.block1a1a.set(bytes.subarray(p, p + 0x97)); p += 0x97;
   need(0x4c); gs.block1ab1.set(bytes.subarray(p, p + 0x4c)); p += 0x4c;

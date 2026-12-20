@@ -14,6 +14,7 @@ import { CUR4 } from '../core/cursor-move.js';
 import { menuPauseLatch4 } from '../render/controls.js';
 import { getNativeMxFont } from '../render/nativefont.js';
 import { createCp949Encoder } from '../render/mxtext.js';
+import { scenarioEntryOf } from './frontend-bridge.js';
 
 /** @param {any} host @returns {void} */
 export function createRop4HudController(host) {
@@ -108,8 +109,8 @@ function installHudCells(host) {
         }
       },
       miniMapGate: () => {
-        const entry = host.rop4Boot?.scenario?.byScene?.get(host.rop4Boot.currentSceneId)?.header?.entry;
-        return Number.isInteger(entry) ? (host.content.rooms?.[entry]?.episode ?? 0) : 0;
+        const entry = scenarioEntryOf(host.rop4Boot?.scenario, host.rop4Boot?.currentSceneId);
+        return Number.isInteger(entry) ? (host.content?.rooms?.[entry]?.episode ?? 0) : 0;
       },
       setMissionSwitch: (i, v) => { host.rop4Boot?.session?.setMissionSwitch4?.(i, v); },
       playGameBgMusic: () => {
@@ -158,6 +159,14 @@ function installHudState(host) {
     if (!host.rop4Boot || host.canvas.dataset.rop4Phase !== 'game' || !host.frontMount.hud.live) return null;
     const hud = host.frontMount.hud.frame;
     if (hud.state === 4) return hud;
+    // SetSituDraw @0x93e1c sets GameFrame+0xd0. The flag can change on
+    // op119 or on a map load, including Continue into an already idle room.
+    const situ = host.rop4Boot.session.game?.situDrawOn4 === 1 ? 1 : 0;
+    if (hud.delivery !== situ) {
+      hud.delivery = situ;
+      if (hud.state === 3) hud.syncSituButton();
+      host.hudSig = '';
+    }
     const idle = (host.rop4Boot.session.wait ?? null) === null && !host.hudBlocked();
     if (idle) {
       if (hud.state !== 3) { hud.setGFState(3); host.hudSig = ''; }

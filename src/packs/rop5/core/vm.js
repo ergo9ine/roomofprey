@@ -71,7 +71,8 @@ export const ROP5_VM_UNIMPLEMENTED = Object.freeze({
   55: 'AllocStr', // absent @0x1d8c88
   56: 'UNKNOWN_56', // unknown @0x1d8dee (no round-1 witness)
   57: 'FreeStr', // absent @0x1d8f1a
-  61: 'InitVars3', // triple var-init; absent @0x110c37
+  // 61 InitVars3 IMPLEMENTED: case @0x110c35 (three direct var writes
+  // {20,0}/{30000,0}/{60000,0}, bank @5.0); vm-session gameCaseOp61.
   // 155 SetClue IMPLEMENTED [p5-BA]: case @0x1122a6 (StopSkip @0x10ffb2 + tail
   // b @0x146488 AddClue), poll @0x110392 -> @0x140dd4 -> @0x17fb78 ramp model.
   // [p5-S04] P5-C05 IMPLEMENTED 156 GetClue (@0x1122e6 -> @0x17fb38; ProcClue
@@ -92,7 +93,8 @@ export const ROP5_VM_UNIMPLEMENTED = Object.freeze({
   // ProcForScriptEvent ends on the idle Dummy state (roP5FlashPollDone), the
   // transition states 2/3 ramp the radius (field.js). The pixel model is
   // P5-AB/P5-BB's flashlight lane (R7 §1c, BB §7 56-frame proof).
-  259: 'GetSwitchExtraNet', // GetSwitchExtra predicate @0x11073c; not chapter-1
+  // 259 GetSwitchExtra IMPLEMENTED: case @0x113a74 + thread predicate
+  // @0x11073c (thread iff GetSwitchExtra == 0); vm-session gameCase3Op259.
 });
 
 /** Wait kinds the session can park on, with their release verbs. */
@@ -303,6 +305,28 @@ export const ROP5_GAME_SWITCH = Object.freeze({
    tutoBase: 0x2c1b1,
    tutoBytes: 13,
    tutoCount: 100,
+   // Goal system (SetSwitchGoalState @0x11a560 / GetSwitchGoalState @0x11a4c8 /
+   // GetSwitchGoalShow @0x11a654): 2-bit state table GS+0x25238 (0x2ef B memset 0
+   // @0x119e24 = 3004 fields, E-payload span m3), per-idx shown bit table
+   // GS+0x2b83c (idx <= 0xbb7 = 2999, 375 B), 4 s16 scalars GS+0x1e..0x24
+   // [big, small0, small1, small2] fresh 0xffff (@0x119d60-66).
+   goalStateBase: 0x25238,
+   goalStateBytes: 0x2ef,
+   goalShowBase: 0x2b83c,
+   goalShowBytes: 375,
+   goalShowCount: 3000,
+   // PassChar 6-slot list GS+0x2c..0x31 (SetSwitchPassChar @0x11a878,
+   // GetPassCharIndex @0x11a030, CheckCntExistPassChar @0x119fb4), fresh 0xff x6
+   // (@0x119d70-74), E-payload span m1.
+   passBase: 0x2c,
+   passSlots: 6,
+   // ExtraMenuLock bit lane GS+0x259ae (SetSwitchExtraMenuLock @0x11ae30 /
+   // GetSwitchExtraMenuLock @0x11ae50), K-payload byte k0.
+   extraMenuLockBase: 0x259ae,
+   // Zero-fill lane between shake-C and motion (@0x119de8 memset 0x1118):
+   // real GameSwitch memory the obj lanes alias into at negative/OOB indices.
+   objGapBase: 0x1e3db,
+   objGapBytes: 0x1118,
  });
 
 function rop5PercentGain(openPerChapter, kind, chap, patchPolicy = null) {
@@ -386,6 +410,8 @@ function switchInTable(gs, id) { return Number.isInteger(id) && id >= 0 && id < 
 
 function switchGetSwitchByte(gs, off) {
       if (off >= gs.eventBase && off < gs.eventBase + gs.eventBytes) return gs.bytes[off - gs.eventBase];
+      if (off >= 0x1e && off < 0x26) return (s16(gs.goalLanes[(off - 0x1e) >> 1]) >> (8 * (off & 1))) & 0xff;
+      if (off >= 0x2c && off < 0x32) return gs.passSlots[off - 0x2c] & 0xff;
       return gs.scalars.get(off) ?? 0;
     }
 function switchGetMainCharacter(gs) { // @0x11a800: ldrsb [this,#0x26]
@@ -395,18 +421,85 @@ function switchSetMainCharacter(gs, v) { // @0x11a7fa: strb r1,[r0,#0x26] (op203
       gs.scalars.set(0x26, v & 0xff);
     }
 function switchGetSwitchGoalIdx(gs) { return s16(gs.goalLanes[0]); }
+function switchGoalRow(gs, idx) {
+      const sheet = gs.goalSheet;
+      if (!sheet || typeof sheet.row !== 'function') return { kind: 0, arg: 0 };
+      const r = sheet.row(idx);
+      return { kind: (r?.kind ?? 0) & 0xffff, arg: (r?.arg ?? 0) & 0xffff };
+    }
+function switchGoalCount(gs) {
+      const sheet = gs.goalSheet;
+      if (!sheet) return 0;
+      const c = typeof sheet.count === 'function' ? sheet.count() : sheet.count;
+      return Number.isInteger(c) ? c : 0;
+    }
+function switchClampGoalMode(mode) { // @0x11a564-72: mode>2 -> 2, mode<0 -> 0
+      const m = i32(mode);
+      return m > 2 ? 2 : (m < 0 ? 0 : m);
+    }
+function switchGetSwitchGoalState(gs, idx) { // @0x11a4c8 -> Get2BitSwitch @0x119b68 (GS+0x25238)
+      const i = i32(idx);
+      if (i < 0 || i >= gs.goalStateBytes * 4) return 0;
+      return (gs.goalStateBits[i >> 2] >> (2 * (3 - (i & 3)))) & 3;
+    }
 function switchSetSwitchGoalState(gs, idx, mode) { // @0x11a560 SetSwitchGoalState(idx, mode)
-      gs.goalLanes[0] = s16(idx | 0);
-      gs.goalLanes[2] = s16(mode | 0);
+      const i = i32(idx);
+      const clamped = switchClampGoalMode(mode);
+      if (i >= 0 && i < gs.goalStateBytes * 4) {
+        const at = i >> 2;
+        const rem = i % 4;
+        const sh = 2 * (3 - rem);
+        const mask = 0xc0 >> (2 * rem); // Set2BitSwitch mask @0x119bb6-bc
+        gs.goalStateBits[at] = ((gs.goalStateBits[at] & ~mask) | ((clamped << sh) & 0xff)) & 0xff;
+      }
+      if (switchGoalCount(gs) > i) { // count <= idx skips the scalar leg @0x11a59a
+        const row = switchGoalRow(gs, i);
+        if (clamped === 1) {
+          if (row.kind === 0) gs.goalLanes[0] = s16(i); // big @+0x1e
+          else if (row.kind >= 1 && row.kind <= 3 && row.arg === (gs.goalLanes[0] & 0xffff)) {
+            gs.goalLanes[row.kind] = s16(i); // small[kind-1] @+0x20/+0x22/+0x24
+          }
+        } else if (clamped === 2 && row.kind === 0) gs.goalLanes.fill(-1);
+      }
+      // Tail @0x11a5f2: kind 0 -> SetShowBigGoal + SetSwitchGoalShow(idx, 1);
+      // else AddSmallGoal(state, idx, clamped, -1) — reported, owned by the host state.
+      const tailKind = s16(switchGoalRow(gs, i).kind);
+      let smallGoalAdd = null;
+      if (tailKind === 0) switchSetSwitchGoalShown(gs, i, 1);
+      else smallGoalAdd = Object.freeze([s16(i), clamped, -1]);
+      return Object.freeze({ mode: clamped, bigShown: tailKind === 0, smallGoalAdd });
     }
-function switchStartBigGoalIdx(gs, idx) { // UserData.StartBigGoalIdx @0x11b7b8 (op235/236 tail)
-      gs.goalLanes[1] = s16(idx | 0);
+function switchStartBigGoalIdx(gs, idx) { // UserData.StartBigGoalIdx @0x11b7b8: strh [ud,#4] (op235/236 tail)
+      gs.bigGoalStart = s16(idx | 0);
     }
-function switchGetSwitchGoalShown(gs, idx) { // @0x11a654 GetSwitchGoalShow(idx)
-      return s16(gs.goalLanes[3]) === s16(idx | 0) && s16(idx | 0) >= 0 ? 1 : 0;
+function switchGetStartBigGoalIdx(gs) { return gs.bigGoalStart; }
+function switchGetSwitchGoalShown(gs, idx) { // @0x11a654 GetSwitchGoalShow: unsigned idx>0xbb7 -> -1
+      if (!Number.isInteger(idx) || (idx >>> 0) > 0xbb7) return -1;
+      return (gs.goalShow[idx >> 3] >>> (idx & 7)) & 1;
     }
-function switchSetSwitchGoalShown(gs, idx) { // @0x11a540 SetSwitchGoalShow(idx, 1)
-      gs.goalLanes[3] = s16(idx | 0);
+function switchSetSwitchGoalShown(gs, idx, val = 1) { // @0x11a540 -> SetBitSwitch (on iff val==1)
+      if (!Number.isInteger(idx) || (idx >>> 0) > 0xbb7) return false;
+      const m = 1 << (idx & 7);
+      const at = idx >> 3;
+      gs.goalShow[at] = val === 1 ? gs.goalShow[at] | m : gs.goalShow[at] & ~m;
+      return true;
+    }
+function switchShowAllLastSmallGoal(gs) { // @0x11a4d8: small lanes whose state != 2, as [idx, 0, -1]
+      const out = [];
+      for (let lane = 1; lane < 4; lane += 1) {
+        const idx = s16(gs.goalLanes[lane]);
+        if (idx === -1) continue;
+        if (switchGetSwitchGoalState(gs, idx) !== 2) out.push(Object.freeze([idx, 0, -1]));
+      }
+      return Object.freeze(out);
+    }
+function switchGoalStateBytes(gs) { return Array.from(gs.goalStateBits); }
+function switchRestoreGoalStateBytes(gs, arr) {
+      const list = arr instanceof Uint8Array ? Array.from(arr) : arr;
+      if (!Array.isArray(list) || list.length !== gs.goalStateBytes
+        || list.some((b) => !Number.isInteger(b) || b < 0 || b > 255)) return 'goal-state lane wants 751 bytes';
+      gs.goalStateBits.set(list);
+      return null;
     }
 function switchGoalScalars(gs) { return Object.freeze([...gs.goalLanes]); }
 function switchRestoreGoalScalars(gs, lanes) {
@@ -414,6 +507,102 @@ function switchRestoreGoalScalars(gs, lanes) {
         return 'goal-lane scalars';
       }
       for (let i = 0; i < 4; i += 1) gs.goalLanes[i] = s16(lanes[i]);
+      return null;
+    }
+function switchBindSheets(gs, sheets) {
+      if (sheets?.goalSheet) gs.goalSheet = sheets.goalSheet;
+      if (sheets?.passSheet) gs.passSheet = sheets.passSheet;
+    }
+function switchPassCount(gs) {
+      const sheet = gs.passSheet;
+      if (!sheet) return 0;
+      const c = typeof sheet.count === 'function' ? sheet.count() : sheet.count;
+      return Number.isInteger(c) ? c : 0;
+    }
+function switchPassableField(gs, charId) { // SET_06 s16@+0x24 @0x11a85e (addable iff != -1)
+      const sheet = gs.passSheet;
+      if (!sheet || typeof sheet.passableField !== 'function') return 0;
+      const v = sheet.passableField(charId);
+      return Number.isInteger(v) ? s16(v) : 0;
+    }
+function switchIsAddablePassChar(gs, charId, flag) { // @0x11a808 IsAddablePassChar
+      const c = s8(charId);
+      if (c === switchGetMainCharacter(gs)) return false;
+      if (c < 0) return false;
+      if (c > switchPassCount(gs)) return false; // > count, so == count reads the row
+      if (flag === 1 && gs.passSlots.includes(c)) return false;
+      return switchPassableField(gs, c) !== -1;
+    }
+function switchSortPassSlots(gs) { // bubble sort @0x119ff4 (5 passes; -1 next never swaps up)
+      for (let p = 0; p < 5; p += 1) {
+        for (let i = 0; i < 5; i += 1) {
+          const n = gs.passSlots[i + 1];
+          if (n === -1 || gs.passSlots[i] <= n) continue;
+          const cur = gs.passSlots[i];
+          gs.passSlots[i] = n;
+          gs.passSlots[i + 1] = cur;
+        }
+      }
+    }
+function switchRemovePassSlot(gs, at) { // shift-left @0x119fd0 until a -1 copies in (or the tail)
+      let i = at;
+      for (;;) {
+        if (i > 5) { gs.passSlots[5] = -1; break; }
+        const v = i < 5 ? gs.passSlots[i + 1] : -1;
+        gs.passSlots[i] = v;
+        if (v === -1 || i === 5) break;
+        i += 1;
+      }
+    }
+function switchSetSwitchPassChar(gs, charId, flag) { // @0x11a878 SetSwitchPassChar(s8 char, s8 flag)
+      const c = s8(charId);
+      const f = i32(flag);
+      if (!switchIsAddablePassChar(gs, c, f)) return false;
+      if (f === 1) {
+        const at = gs.passSlots.indexOf(-1);
+        if (at === -1) return false;
+        gs.passSlots[at] = c;
+        switchSortPassSlots(gs);
+        return true;
+      }
+      if (f === 0) {
+        const at = gs.passSlots.indexOf(c);
+        if (at === -1) return false;
+        switchRemovePassSlot(gs, at);
+        return true;
+      }
+      return false;
+    }
+function switchGetPassCharIndex(gs, slot) { // @0x11a030: ldrsb [this+slot,#0x2c]
+      const i = i32(slot);
+      return i >= 0 && i < gs.passSlots.length ? gs.passSlots[i] : -1;
+    }
+function switchCheckCntExistPassChar(gs) { // @0x119fb4: slots != -1
+      let n = 0;
+      for (const v of gs.passSlots) if (v !== -1) n += 1;
+      return n;
+    }
+function switchPassCharBytes(gs) { return Array.from(gs.passSlots, (v) => v & 0xff); }
+function switchRestorePassCharBytes(gs, arr) {
+      const list = arr instanceof Uint8Array ? Array.from(arr) : arr;
+      if (!Array.isArray(list) || list.length !== gs.passSlots.length
+        || list.some((b) => !Number.isInteger(b) || b < 0 || b > 255)) return 'pass-char lane wants 6 bytes';
+      list.forEach((b, i) => { gs.passSlots[i] = s8(b); });
+      return null;
+    }
+function switchGetSwitchExtraMenuLock(gs, idx) { // @0x11ae50: uxth idx > 3 -> -1
+      if (!Number.isInteger(idx) || (idx & 0xffff) > 3) return -1;
+      return switchGetBit(gs, gs.extraMenuLock, 0, idx & 0xffff);
+    }
+function switchSetSwitchExtraMenuLock(gs, idx, val) { // @0x11ae30 -> SetBitSwitch (on iff val==1)
+      if (!Number.isInteger(idx) || (idx & 0xffff) > 3) return false;
+      switchSetBit(gs, gs.extraMenuLock, 0, idx & 0xffff, i32(val));
+      return true;
+    }
+function switchExtraMenuLockByte(gs) { return gs.extraMenuLock[0]; }
+function switchRestoreExtraMenuLockByte(gs, b) {
+      if (!Number.isInteger(b) || b < 0 || b > 255) return 'extra-menu-lock lane wants a byte';
+      gs.extraMenuLock[0] = b;
       return null;
     }
 function switchGetSwitchEvent(gs, id) { // @0x11a054 -> @0x119bd8
@@ -445,66 +634,130 @@ function switchGetSwitchMapBackScpIdx(gs, idx) { // @0x11a454 -> Get4ByteSwitch 
 // (3-(idx&3))*2 packing), shake bit lane GS+0x389b fill 0[0x1118] @0x119db2
 // plus byte lanes GS+0x49b3/GS+0xd26b/GS+0x15800+0x323 fill 0[0x88b8]
 // @0x119dc0/ce/dc, observe bit lane GS+0x23950 fill 0[0x1118] @0x119e02.
-function switchObjIdx(map, uid) {
-      if (!Number.isInteger(map) || !Number.isInteger(uid)) return -1;
-      return map * 0x46 + uid;
+// Obj-switch lanes are one contiguous GameSwitch region GS+0x554..0x24a68
+// (show/door/shake/A/B/C/gap/motion/observe memsets @0x119d94-0x119e0e). The
+// native accessors compute a bare byte address (base + idx/8 etc. with C
+// truncating division) and read/write wherever it lands — negative or OOB
+// object indices alias into the neighbouring lanes exactly as the ARM code
+// does (e.g. door idx -70 reads the show lane's trailing 0xff byte). The
+// lane registry below resolves those absolute addresses against the owning
+// lane array; addresses outside the region read 0 / no-op.
+const SWITCH_OBJ_SHOW_BASE = 0x554;
+const SWITCH_OBJ_DOOR_BASE = 0x166c;
+const SWITCH_OBJ_SHAKE_BASE = 0x389b;
+const SWITCH_OBJ_SHAKE_A_BASE = 0x49b3;
+const SWITCH_OBJ_SHAKE_B_BASE = 0xd26b;
+const SWITCH_OBJ_SHAKE_C_BASE = 0x15b23;
+const SWITCH_OBJ_MOTION_BASE = 0x1f4f3;
+const SWITCH_OBJ_OBSERVE_BASE = 0x23950;
+const SWITCH_OBJ_LANES = Object.freeze([
+  Object.freeze({ base: SWITCH_OBJ_SHOW_BASE, len: 0x1118, key: 'objShow' }),
+  Object.freeze({ base: SWITCH_OBJ_DOOR_BASE, len: 0x222f, key: 'objDoor' }),
+  Object.freeze({ base: SWITCH_OBJ_SHAKE_BASE, len: 0x1118, key: 'objShake' }),
+  Object.freeze({ base: SWITCH_OBJ_SHAKE_A_BASE, len: 0x88b8, key: 'objShakeA' }),
+  Object.freeze({ base: SWITCH_OBJ_SHAKE_B_BASE, len: 0x88b8, key: 'objShakeB' }),
+  Object.freeze({ base: SWITCH_OBJ_SHAKE_C_BASE, len: 0x88b8, key: 'objShakeC' }),
+  Object.freeze({ base: ROP5_GAME_SWITCH.objGapBase, len: ROP5_GAME_SWITCH.objGapBytes, key: 'objGap' }),
+  Object.freeze({ base: SWITCH_OBJ_MOTION_BASE, len: 0x445d, key: 'objMotion' }),
+  Object.freeze({ base: SWITCH_OBJ_OBSERVE_BASE, len: 0x1118, key: 'objObserve' }),
+]);
+function switchObjByte(gs, addr) {
+      for (const lane of SWITCH_OBJ_LANES) {
+        if (addr >= lane.base && addr < lane.base + lane.len) return gs[lane.key][addr - lane.base];
+      }
+      return 0;
     }
-function switchGetObjBit(gs, lane, map, uid) {
-      const idx = switchObjIdx(map, uid);
-      if (idx < 0 || idx >= lane.length * 8) return 0;
-      return switchGetBit(gs, lane, 0, idx);
+function switchObjSetByte(gs, addr, val) {
+      for (const lane of SWITCH_OBJ_LANES) {
+        if (addr >= lane.base && addr < lane.base + lane.len) {
+          gs[lane.key][addr - lane.base] = val & 0xff;
+          return true;
+        }
+      }
+      return false;
     }
-function switchSetObjBit(gs, lane, map, uid, val) {
-      const idx = switchObjIdx(map, uid);
-      if (idx < 0 || idx >= lane.length * 8) return false;
-      switchSetBit(gs, lane, 0, idx, val);
-      return true;
+function switchObjIdx(map, uid) { // smlabb @0x11a080: s16(map) * 70 + uid (i32 wrap)
+      if (!Number.isInteger(map) || !Number.isInteger(uid)) return null;
+      return i32(s16(map) * 0x46 + i32(uid));
     }
-function switchGetSwitchObjShow(gs, map, uid) { return switchGetObjBit(gs, gs.objShow, map, uid); } // @0x11a0a4 -> @0x119c04
-function switchSetSwitchObjShow(gs, map, uid, val) { return switchSetObjBit(gs, gs.objShow, map, uid, val); }
-function switchGetSwitchObjObserve(gs, map, uid) { return switchGetObjBit(gs, gs.objObserve, map, uid); } // @0x11a348 -> @0x119c04
-function switchSetSwitchObjObserve(gs, map, uid, val) { return switchSetObjBit(gs, gs.objObserve, map, uid, val); }
-function switchGetSwitchObjMotion(gs, map, uid) { // @0x11a2f4 setter inverse (nibble lane)
+function switchGetObjBit(gs, base, map, uid) { // GetBitSwitch @0x119bd8 arithmetic on the absolute byte
       const idx = switchObjIdx(map, uid);
-      if (idx < 0 || idx >= gs.objMotion.length * 2) return 0;
-      return (gs.objMotion[idx >> 1] >> (4 * (1 - (idx & 1)))) & 0xf;
+      if (idx === null) return 0;
+      const r = idx % 8;
+      const b = s8(switchObjByte(gs, base + Math.trunc(idx / 8)));
+      return r < 0 ? (b < 0 ? 1 : 0) : (b >> r) & 1;
     }
-function switchSetSwitchObjMotion(gs, map, uid, val) { // @0x119b2c (mask 0x80000001, byte idx/2)
+function switchSetObjBit(gs, base, map, uid, val) { // SetBitSwitch @0x119c04 (on iff val==1)
       const idx = switchObjIdx(map, uid);
-      if (idx < 0 || idx >= gs.objMotion.length * 2) return false;
-      const at = idx >> 1;
-      const sh = 4 * (1 - (idx & 1));
-      gs.objMotion[at] = ((gs.objMotion[at] & ~(0xf << sh)) | (val << sh)) & 0xff;
-      return true;
+      if (idx === null) return false;
+      const r = idx % 8;
+      if (r < 0) return true; // masked-shift store leaves the byte unchanged
+      const addr = base + Math.trunc(idx / 8);
+      const m = 1 << r;
+      const cur = switchObjByte(gs, addr);
+      return switchObjSetByte(gs, addr, val === 1 ? cur | m : cur & ~m);
     }
-function switchGetSwitchObjDoorOpen(gs, map, uid) { // @0x11a0f4 door lane (2-bit)
-      const idx = switchObjIdx(map, uid);
-      if (idx < 0 || idx >= gs.objDoor.length * 4) return -1;
-      return (gs.objDoor[idx >> 2] >> (2 * (3 - (idx & 3)))) & 3;
+function switchGetSwitchObjShow(gs, map, uid) { return switchGetObjBit(gs, SWITCH_OBJ_SHOW_BASE, map, uid); } // @0x11a0bc
+function switchSetSwitchObjShow(gs, map, uid, val) { // @0x11a088: bit = val > 0 (signed)
+      return switchSetObjBit(gs, SWITCH_OBJ_SHOW_BASE, map, uid, i32(val) > 0 ? 1 : 0);
     }
-function switchSetSwitchObjDoorOpen(gs, map, uid, val) { // @0x119b98 ((3-rem)*2 packing)
+function switchGetSwitchObjObserve(gs, map, uid) { return switchGetObjBit(gs, SWITCH_OBJ_OBSERVE_BASE, map, uid); } // @0x11a360
+function switchSetSwitchObjObserve(gs, map, uid, val) { // @0x11a330: raw val into SetBitSwitch
+      return switchSetObjBit(gs, SWITCH_OBJ_OBSERVE_BASE, map, uid, i32(val));
+    }
+function switchObj2Bit(idx) { // Get/Set2BitSwitch @0x119b68/@0x119b98 addressing
+      const q = idx < 0 ? (idx + 3) >> 2 : idx >> 2; // (idx + (idx>>31 & 3)) >> 2 arithmetic
+      const rem = idx % 4; // C remainder via mask-adjust (negative for idx<0)
+      return { q, rem, shift: 2 * (3 - rem) };
+    }
+function switchGetSwitchObjMotion(gs, map, uid) { // @0x11a30c Get4BitSwitch @0x119b00
       const idx = switchObjIdx(map, uid);
-      if (idx < 0 || idx >= gs.objDoor.length * 4) return false;
-      const at = idx >> 2;
-      const sh = 2 * (3 - (idx & 3));
-      gs.objDoor[at] = ((gs.objDoor[at] & ~(3 << sh)) | (val << sh)) & 0xff;
-      return true;
+      if (idx === null) return 0;
+      const q = (idx + (idx >>> 31)) >> 1;
+      const shift = 4 * (1 - (idx % 2));
+      return (s8(switchObjByte(gs, SWITCH_OBJ_MOTION_BASE + q)) >> shift) & 0xf;
+    }
+function switchSetSwitchObjMotion(gs, map, uid, val) { // @0x119b2c Set4BitSwitch
+      const idx = switchObjIdx(map, uid);
+      if (idx === null) return false;
+      const addr = SWITCH_OBJ_MOTION_BASE + ((idx + (idx >>> 31)) >> 1);
+      const shift = 4 * (1 - (idx % 2));
+      const cur = switchObjByte(gs, addr);
+      const mask = 0xf0 >> (4 * (idx % 2)); // 0xf0 >> (rem<<2) @0x119b44-4c (JS >> wraps counts &31)
+      return switchObjSetByte(gs, addr, ((cur & ~mask) | ((i32(val) << shift) & 0xff)) & 0xff);
+    }
+function switchGetSwitchObjDoorOpen(gs, map, uid) { // @0x11a144 -> Get2BitSwitch @0x119b68
+      const idx = switchObjIdx(map, uid);
+      if (idx === null) return 0;
+      const { q, shift } = switchObj2Bit(idx);
+      return (s8(switchObjByte(gs, SWITCH_OBJ_DOOR_BASE + q)) >> shift) & 3;
+    }
+function switchSetSwitchObjDoorOpen(gs, map, uid, val) { // @0x119b98 Set2BitSwitch
+      const idx = switchObjIdx(map, uid);
+      if (idx === null) return false;
+      const { q, rem, shift } = switchObj2Bit(idx);
+      const addr = SWITCH_OBJ_DOOR_BASE + q;
+      const cur = switchObjByte(gs, addr);
+      const mask = 0xc0 >> (2 * rem); // 0xc0 >> (rem<<1) @0x119bb6-bc
+      return switchObjSetByte(gs, addr, ((cur & ~mask) | ((i32(val) << shift) & 0xff)) & 0xff);
     }
 function switchSetSwitchObjShake(gs, map, uid, shake) { // @0x11a1a8
       const idx = switchObjIdx(map, uid);
-      if (idx < 0 || idx >= gs.objShake.length * 8) return false;
-      switchSetBit(gs, gs.objShake, 0, idx, s8(shake.flag));
-      gs.objShakeA[idx] = shake.a & 0xff;
-      gs.objShakeB[idx] = shake.b & 0xff;
-      gs.objShakeC[idx] = shake.c & 0xff;
+      if (idx === null) return false;
+      switchSetObjBit(gs, SWITCH_OBJ_SHAKE_BASE, map, uid, s8(shake.flag));
+      switchObjSetByte(gs, SWITCH_OBJ_SHAKE_A_BASE + idx, shake.a);
+      switchObjSetByte(gs, SWITCH_OBJ_SHAKE_B_BASE + idx, shake.b);
+      switchObjSetByte(gs, SWITCH_OBJ_SHAKE_C_BASE + idx, shake.c);
       return true;
     }
 function switchGetSwitchObjShake(gs, map, uid) {
       const idx = switchObjIdx(map, uid);
-      if (idx < 0 || idx >= gs.objShake.length * 8) return Object.freeze({ on: 0, a: 0, b: 0, c: 0 });
+      if (idx === null) return Object.freeze({ on: 0, a: 0, b: 0, c: 0 });
       return Object.freeze({
-        on: switchGetBit(gs, gs.objShake, 0, idx),
-        a: gs.objShakeA[idx], b: gs.objShakeB[idx], c: gs.objShakeC[idx],
+        on: switchGetObjBit(gs, SWITCH_OBJ_SHAKE_BASE, map, uid),
+        a: switchObjByte(gs, SWITCH_OBJ_SHAKE_A_BASE + idx),
+        b: switchObjByte(gs, SWITCH_OBJ_SHAKE_B_BASE + idx),
+        c: switchObjByte(gs, SWITCH_OBJ_SHAKE_C_BASE + idx),
       });
     }
 function switchGetSwitchExtra(gs, kind, idx) {
@@ -515,7 +768,9 @@ function switchGetSwitchExtra(gs, kind, idx) {
 function switchSetSwitchExtra(gs, kind, idx, value) { // @0x11bffc bounds + Set2BitSwitch @0x11bf80
       if (!Number.isInteger(kind) || kind < 0 || kind > 3) return false;
       if (!Number.isInteger(idx) || idx < 0 || idx > 0xc7) return false;
-      gs.extra[kind * gs.extraCount + idx] = value | 0;
+      const v = i32(value);
+      gs.extra[kind * gs.extraCount + idx] = v & 3; // 2-bit field packing @0x11c09c-a4
+      if (v === 2) gs.api.setSwitchExtraNewRead(kind, idx, 0); // @0x11c0a8-cb6
       return true;
     }
 function switchGetSwitchExtraNewRead(gs, kind, idx) { // @0x11b3fc
@@ -564,10 +819,15 @@ function switchSetSwitchCollData(gs, kind, idx, val, flag = true) {
       else { cur = switchCell(gs, k, i); r3 = cur > 0 && val === 1 ? 1 : 0; } // @0x11c4cc-e6
       const base = { wrote: false, firstGain: false, journal: null, extra: null, cell: switchOob(gs, kind, idx) ? -1 : cur };
       if (flag && r3) return Object.freeze({ ...base, cb: 'now' }); // @0x11c4ec-f8 -> cb(p) @0x11c668
-      if (switchOob(gs, kind, idx)) fail(`rop5-coll-oob-write:${kind}:${idx}`); // flag-0 OOB writes through natively; no shipped caller
-      switchSetCell(gs, k, i, val);
+      // flag-0 OOB: native Set2BitSwitch writes through to aliased record memory
+      // (@0x11c4fa-510, no bounds check) and the excel gate then stops the leg;
+      // the typed-array lane has no alias record, so the write is unobservable
+      // through the getters (which answer -1 OOB) — report cell -1, never throw.
+      if (switchOob(gs, kind, idx)) return Object.freeze({ ...base, cb: 'none' });
+      const masked = i32(val) & 3; // 2-bit field packing @0x11c4fa-510
+      switchSetCell(gs, k, i, masked);
       if (val === 2) gs.api.setSwitchCollNewRead(k, i, 0); // @0x11c514-22
-      if (switchExcelCnt(gs, k) <= i) return Object.freeze({ ...base, wrote: true, cell: val, cb: 'none' }); // @0x11c52e: no callback
+      if (switchExcelCnt(gs, k) <= i) return Object.freeze({ ...base, wrote: true, cell: masked, cb: 'none' }); // @0x11c52e: no callback
       const cate = s8(switchSheets(gs).cate(k, i)); // row byte +0 @0x11c540-7a
       gs.api.setSwitchCollCate(k, cate, 1); // @0x11c58e
       let journal = null;
@@ -592,7 +852,7 @@ function switchSetSwitchCollData(gs, kind, idx, val, flag = true) {
         firstGain,
         journal,
         extra,
-        cell: val,
+        cell: masked,
         cb: extra ? 'extra' : (flag ? 'now' : 'none'),
       });
     }
@@ -639,6 +899,7 @@ function switchRestoreExtraNewReadKSpan(gs, bytes) { // null on success, else a 
       return null;
     }
 function switchInitSaveKGameData(gs) {
+      gs.extraMenuLock[0] = 0; // strb 0,[this,#0x259ae] @0x119e7a (K k0)
       gs.extraNewRead.fill(0xff); // memset 0x68 @0x119e6e
       gs.profileNewRead.fill(0xff); // memset 0x1a @0x119e7c (K k2)
       gs.lastAddKind.fill(-1); // memset 8 x 0xff @0x119e92
@@ -787,14 +1048,27 @@ function switchRestoreMapBackBytes(gs, arr) {
       }
       return null;
     }
-function switchInitSaveDGameData(gs) {
-      gs.bytes.fill(0);
-      gs.mapBack.fill(gs.mapBackInit);
-      gs.selectCur.fill(0);
+function switchInitSaveDGameData(gs) { // @0x119d38 memsets (D lanes)
+      gs.bytes.fill(0); // event bits @0x119d7a
+      gs.mapBack.fill(gs.mapBackInit); // @0x119e12
+      gs.selectCur.fill(0); // @0x119da4
       gs.tuto.fill(0);
       gs.curTutorial = -1;
-      gs.scalars.set(0x26, 0xff);
-      gs.goalLanes.fill(-1); // [P5-G14] goal scalars 0xffff @0x119d60-66
+      gs.scalars.set(0x26, 0xff); // mainChar @0x119d68
+      gs.passSlots.fill(-1); // pass-char ids 0xff @0x119d70
+      gs.goalLanes.fill(-1); // goal scalars 0xffff @0x119d60-66
+      gs.goalStateBits.fill(0); // GS+0x25238 @0x119e24
+      gs.goalShow.fill(0); // shown bits (fresh GS object is zeroed)
+      gs.bigGoalStart = -1;
+      gs.objShow.fill(0xff); // @0x119d94
+      gs.objDoor.fill(0xaa); // @0x119da2
+      gs.objShake.fill(0); // @0x119db2
+      gs.objShakeA.fill(0); // @0x119dc0
+      gs.objShakeB.fill(0); // @0x119dce
+      gs.objShakeC.fill(0); // @0x119ddc
+      gs.objGap.fill(0); // @0x119de8
+      gs.objMotion.fill(0); // @0x119df4
+      gs.objObserve.fill(0); // @0x119e02
     }
 function switchSerializeEvents(gs) { return Array.from(gs.bytes); }
 function switchRestoreEvents(gs, arr) {
@@ -813,17 +1087,17 @@ function switchSnapshot(gs) {
       return Object.freeze({ set: Object.freeze(set), count: set.length });
     }
 
-function createGameSwitchState({ collSheets, isSmallUi, patchPolicy }) {
+function createGameSwitchState({ collSheets, goalSheet, passSheet, isSmallUi, patchPolicy }) {
   const {
     eventBase, eventBytes, eventBits, mapBackCount, mapBackInit,
     extraKinds, extraCount, selectBytes, selectKinds, profileNewReadBytes, profileCount,
-    tutoBytes, tutoCount,
+    tutoBytes, tutoCount, goalStateBytes, goalShowBytes, objGapBytes,
   } = ROP5_GAME_SWITCH;
   return {
-    collSheets, isSmallUi, gsPatchPolicy: patchPolicy,
+    collSheets, goalSheet: goalSheet ?? null, passSheet: passSheet ?? null, isSmallUi, gsPatchPolicy: patchPolicy,
     eventBase, eventBytes, eventBits, mapBackCount, mapBackInit,
     extraKinds, extraCount, selectBytes, selectKinds, profileNewReadBytes, profileCount,
-    tutoBytes, tutoCount,
+    tutoBytes, tutoCount, goalStateBytes, goalShowBytes,
     bytes: new Uint8Array(eventBytes), // fresh memset 0 @0x119d7a
     mapBack: Int32Array.from({ length: mapBackCount }, () => mapBackInit), // @0x119e12
     extra: new Int32Array(extraKinds * extraCount),
@@ -847,9 +1121,15 @@ function createGameSwitchState({ collSheets, isSmallUi, patchPolicy }) {
     objShakeA: new Uint8Array(0x88b8), // @0x119dc0 GS+0x49b3
     objShakeB: new Uint8Array(0x88b8), // @0x119dce GS+0xd26b
     objShakeC: new Uint8Array(0x88b8), // @0x119ddc GS+0x15800+0x323
+    objGap: new Uint8Array(objGapBytes), // @0x119de8 GS+0x1e3db (zero lane)
     objObserve: new Uint8Array(0x1118), // @0x119e02 GS+0x23950
     scalars: new Map([[0x26, 0xff]]),
-    goalLanes: [-1, -1, -1, -1],
+    goalLanes: [-1, -1, -1, -1], // GS+0x1e..0x24 [big, small0, small1, small2] 0xffff @0x119d60
+    goalStateBits: new Uint8Array(goalStateBytes), // GS+0x25238 memset 0x2ef @0x119e24 (E m3)
+    goalShow: new Uint8Array(goalShowBytes), // GS+0x2b83c shown bits (idx <= 0xbb7)
+    bigGoalStart: -1, // UserData+4 (StartBigGoalIdx @0x11b7b8), not a GS scalar
+    passSlots: new Int8Array(6).fill(-1), // GS+0x2c..0x31 0xff @0x119d70 (E m1)
+    extraMenuLock: new Uint8Array(1), // GS+0x259ae byte lane (K k0)
     api: null,
   };
 }
@@ -859,13 +1139,28 @@ function buildGameSwitchApi(gs) {
     getSwitchByte: (...args) => switchGetSwitchByte(gs, ...args),
     getMainCharacter: (...args) => switchGetMainCharacter(gs, ...args),
     setMainCharacter: (...args) => switchSetMainCharacter(gs, ...args),
+    bindSheets: (...args) => switchBindSheets(gs, ...args),
     getSwitchGoalIdx: (...args) => switchGetSwitchGoalIdx(gs, ...args),
     setSwitchGoalState: (...args) => switchSetSwitchGoalState(gs, ...args),
+    getSwitchGoalState: (...args) => switchGetSwitchGoalState(gs, ...args),
     startBigGoalIdx: (...args) => switchStartBigGoalIdx(gs, ...args),
+    getStartBigGoalIdx: (...args) => switchGetStartBigGoalIdx(gs, ...args),
     getSwitchGoalShown: (...args) => switchGetSwitchGoalShown(gs, ...args),
     setSwitchGoalShown: (...args) => switchSetSwitchGoalShown(gs, ...args),
+    showAllLastSmallGoal: (...args) => switchShowAllLastSmallGoal(gs, ...args),
     goalScalars: (...args) => switchGoalScalars(gs, ...args),
     restoreGoalScalars: (...args) => switchRestoreGoalScalars(gs, ...args),
+    goalStateBytes: (...args) => switchGoalStateBytes(gs, ...args),
+    restoreGoalStateBytes: (...args) => switchRestoreGoalStateBytes(gs, ...args),
+    setSwitchPassChar: (...args) => switchSetSwitchPassChar(gs, ...args),
+    getPassCharIndex: (...args) => switchGetPassCharIndex(gs, ...args),
+    checkCntExistPassChar: (...args) => switchCheckCntExistPassChar(gs, ...args),
+    passCharBytes: (...args) => switchPassCharBytes(gs, ...args),
+    restorePassCharBytes: (...args) => switchRestorePassCharBytes(gs, ...args),
+    setSwitchExtraMenuLock: (...args) => switchSetSwitchExtraMenuLock(gs, ...args),
+    getSwitchExtraMenuLock: (...args) => switchGetSwitchExtraMenuLock(gs, ...args),
+    extraMenuLockByte: (...args) => switchExtraMenuLockByte(gs, ...args),
+    restoreExtraMenuLockByte: (...args) => switchRestoreExtraMenuLockByte(gs, ...args),
     getSwitchEvent: (...args) => switchGetSwitchEvent(gs, ...args),
     setSwitchEvent: (...args) => switchSetSwitchEvent(gs, ...args),
     setSwitchMapBackScpIdx: (...args) => switchSetSwitchMapBackScpIdx(gs, ...args),
@@ -935,9 +1230,9 @@ function buildGameSwitchApi(gs) {
 }
 
 /** Byte-faithful GameSwitch flag store (host state; survives script threads). */
-export function createRoP5GameSwitch({ collSheets = null, isSmallUi = null } = {}) {
+export function createRoP5GameSwitch({ collSheets = null, goalSheet = null, passSheet = null, isSmallUi = null } = {}) {
   const gs = createGameSwitchState({
-    collSheets, isSmallUi, patchPolicy: arguments[0]?.patchPolicy ?? null,
+    collSheets, goalSheet, passSheet, isSmallUi, patchPolicy: arguments[0]?.patchPolicy ?? null,
   });
   const api = buildGameSwitchApi(gs);
   gs.api = api;

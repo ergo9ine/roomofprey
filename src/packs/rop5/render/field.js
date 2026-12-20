@@ -508,6 +508,85 @@ export function moveRoP5FieldCamera(cam, dx, dy, fieldW, fieldH) {
  * @param {object} [arg5] opts if arg3 was viewW
  * @returns {object} plan
  */
+function fieldCameraZoomPct(camera) {
+  if (Number.isFinite(camera?.zoomPct)) return camera.zoomPct;
+  return Number.isFinite(camera?.zoom) ? camera.zoom * 100 : 100;
+}
+
+/** Screen origin for one element; at zero zoom native GetPosition collapses it to the centre. */
+function fieldElemScreenPos(elem, camX, camY, viewW, viewH, collapsed) {
+  if (collapsed) return { vx: Math.round(viewW / 2), vy: Math.round(viewH / 2) };
+  return { vx: Math.round(elem.x - camX), vy: Math.round(elem.y - camY) };
+}
+
+/** Draw op for one field element, or null for the engine's negative-art skip. */
+function fieldElementOp(elem, vx, vy) {
+  if (elem.setNo < 0 || (elem.imgNo ?? elem.motion ?? 0) < 0) return null;
+  if (elem.type === 4 && elem.setNo != null) {
+    return {
+      kind: 'sprite',
+      elemIndex: elem.index,
+      setNo: elem.setNo,
+      dataIdx: elem.motion ?? 0,
+      cutIdx: 0,
+      x: vx,
+      y: vy,
+      w: elem.w,
+      h: elem.h,
+    };
+  }
+  if ((elem.type === 8 || elem.type === 3) && elem.setNo != null) {
+    return {
+      kind: 'image',
+      elemIndex: elem.index,
+      setNo: elem.setNo,
+      imgNo: elem.imgNo ?? 0,
+      box: { x: vx, y: vy, w: elem.w, h: elem.h },
+    };
+  }
+  if (elem.type === 7 && elem.color1 != null) {
+    return {
+      kind: 'rect',
+      elemIndex: elem.index,
+      color: elem.color1,
+      box: { x: vx, y: vy, w: elem.w, h: elem.h },
+    };
+  }
+  if (elem.type === 5) {
+    return {
+      kind: 'trigger',
+      elemIndex: elem.index,
+      eventId: elem.eventId ?? elem.id,
+      box: { x: vx, y: vy, w: elem.w, h: elem.h },
+      screenX: vx,
+      screenY: vy,
+      w: elem.w,
+      h: elem.h,
+    };
+  }
+  return null;
+}
+
+function fieldClueOps(clues, camX, camY) {
+  if (!clues || !Array.isArray(clues)) return [];
+  return clues.map((clue) => {
+    // Screen-space strip entries draw outside the camera (@0x15166e).
+    const cx = clue.screenSpace === true ? clue.x : clue.x - camX;
+    const cy = clue.screenSpace === true ? clue.y : clue.y - camY;
+    return {
+      kind: 'clue',
+      id: clue.id,
+      box: { x: cx, y: cy, w: clue.w ?? 64, h: clue.h ?? 64 },
+      active: clue.active ?? true,
+      setNo: clue.setNo,
+      imgNo: clue.imgNo,
+      sprite: clue.sprite,
+      align: clue.align ?? 0,
+      alpha: clue.alpha ?? ROP5_CLUE_ALPHA_MAX,
+    };
+  });
+}
+
 export function planRoP5Field(field, camera, arg3 = {}, arg4 = undefined, arg5 = {}) {
   if (!field) fail('null-field', 'field is required');
   if (!camera) fail('null-camera', 'camera is required');
@@ -529,100 +608,16 @@ export function planRoP5Field(field, camera, arg3 = {}, arg4 = undefined, arg5 =
   const ops = [];
   const plannedElements = [];
 
+  const collapsed = fieldCameraZoomPct(camera) === 0;
   for (const elem of field.elements) {
-    // Transform coordinates relative to camera. Integer-snap the screen origin:
-    // a fractional camera leaves a 1px luminance hairline at 512px tile rows
-    // (the y=112 sky/fence seam), so the field plane is always whole-pixel.
-    const vx = Math.round(elem.x - camX);
-    const vy = Math.round(elem.y - camY);
-
-    // Viewport culling
-    if (vx + elem.w < 0 || vx > viewW || vy + elem.h < 0 || vy > viewH) {
-      continue;
-    }
-
-    const plannedEl = {
-      ...elem,
-      screenX: vx,
-      screenY: vy,
-    };
-    plannedElements.push(plannedEl);
-
-    // Negative (setNo|imgNo) is the engine's skip order (`DrawImage`
-    // @0x195ce0 via `cflSlmSimpleImage::Draw` @0x195e4e, K-scene §1.3).
-    if (elem.setNo < 0 || (elem.imgNo ?? elem.motion ?? 0) < 0) continue;
-
-    if (elem.type === 4 && elem.setNo != null) {
-      // Sprite
-      ops.push({
-        kind: 'sprite',
-        elemIndex: elem.index,
-        setNo: elem.setNo,
-        dataIdx: elem.motion ?? 0,
-        cutIdx: 0,
-        x: vx,
-        y: vy,
-        w: elem.w,
-        h: elem.h,
-      });
-    } else if ((elem.type === 8 || elem.type === 3) && elem.setNo != null) {
-      // SimpleImage / Image
-      ops.push({
-        kind: 'image',
-        elemIndex: elem.index,
-        setNo: elem.setNo,
-        imgNo: elem.imgNo ?? 0,
-        box: { x: vx, y: vy, w: elem.w, h: elem.h },
-      });
-    } else if (elem.type === 7 && elem.color1 != null) {
-      // Coloured rect
-      ops.push({
-        kind: 'rect',
-        elemIndex: elem.index,
-        color: elem.color1,
-        box: { x: vx, y: vy, w: elem.w, h: elem.h },
-      });
-    } else if (elem.type === 5) {
-      // Trigger
-      ops.push({
-        kind: 'trigger',
-        elemIndex: elem.index,
-        eventId: elem.eventId ?? elem.id,
-        box: { x: vx, y: vy, w: elem.w, h: elem.h },
-        screenX: vx,
-        screenY: vy,
-        w: elem.w,
-        h: elem.h,
-      });
-    }
+    const { vx, vy } = fieldElemScreenPos(elem, camX, camY, viewW, viewH, collapsed);
+    if (vx + elem.w < 0 || vx > viewW || vy + elem.h < 0 || vy > viewH) continue;
+    plannedElements.push({ ...elem, screenX: vx, screenY: vy });
+    const op = fieldElementOp(elem, vx, vy);
+    if (op) ops.push(op);
   }
 
-  // Clue overlays (`GameEvSpClue::DrawClue` @0x17fbf4: per-slot drawables
-  // blitted through DrawImg @0x18161d with FX alpha from the [0x2f] ramp,
-  // +5/frame clamped at 50/100 @0x17fb8a-@0x17fb9e). The icon drawables are
-  // runtime-created, so the VM publishes them (setNo/imgNo or a sprite spec);
-  // an entry without art is planned only, never invented-painted.
-  if (opts.clues && Array.isArray(opts.clues)) {
-    for (const clue of opts.clues) {
-      // A clue STRIP entry (`roP5ClueStripEntries`) is screen-space:
-      // `DrawClue` draws at @0x15166e, OUTSIDE the slm field pass (the strip
-      // centres come from the slot layout @0x17fa10, not the field plane), so
-      // the camera must not move it.
-      const cx = clue.screenSpace === true ? clue.x : clue.x - camX;
-      const cy = clue.screenSpace === true ? clue.y : clue.y - camY;
-      ops.push({
-        kind: 'clue',
-        id: clue.id,
-        box: { x: cx, y: cy, w: clue.w ?? 64, h: clue.h ?? 64 },
-        active: clue.active ?? true,
-        setNo: clue.setNo,
-        imgNo: clue.imgNo,
-        sprite: clue.sprite,
-        align: clue.align ?? 0, // DrawClue align 0x12 (h+v centre) @0x17fcfa
-        alpha: clue.alpha ?? ROP5_CLUE_ALPHA_MAX,
-      });
-    }
-  }
+  ops.push(...fieldClueOps(opts.clues, camX, camY));
 
   // Cursor overlay (cGameInGameState::DrawCursorMot @0x14f2f4)
   if (opts.cursor && opts.cursor.visible !== false) {
@@ -2127,7 +2122,7 @@ export const ROP5_FIELD_FADE_STEP = 10;
  * runtime entry too (visibility gates the hit-test). Pure data, no assets.
  *
  * @param {Uint8Array|object} fieldOrBytes parsed `parseRoP5Field` result or blob
- * @param {{viewW?:number, viewH?:number}} [opts]
+ * @param {{viewW?:number, viewH?:number, zoomPct?:number, centerOrigin?:boolean}} [opts]
  */
 export function createRoP5FieldView(fieldOrBytes, opts = {}) {
   const field = fieldOrBytes && fieldOrBytes.elements
@@ -2135,9 +2130,22 @@ export function createRoP5FieldView(fieldOrBytes, opts = {}) {
     : parseRoP5Field(fieldOrBytes);
   const viewW = opts.viewW ?? ROP5_FIELD_VIEW_W;
   const viewH = opts.viewH ?? ROP5_FIELD_VIEW_H;
-  const camera = createRoP5FieldCamera(field.initialX, field.initialY, {
-    viewW, viewH, fieldW: field.width, fieldH: field.height,
-  });
+  // Default playable camera: the spawn point is the top-left camera at
+  // 100% zoom (clamped to the field). Only an explicit `centerOrigin`
+  // request reproduces the bare pre-`ShowField` SLM constructor, whose
+  // spawn is centre-origin and whose zoom member is zero-initialised
+  // until a SetZoom/ShowField leg sets it (`GetPosition` scales element
+  // positions by zoom/100, collapsing them to the parent centre; that
+  // zero-zoom collapse is honoured by `fieldElemScreenPos`).
+  const camera = opts.centerOrigin === true
+    ? createRoP5FieldCamera(
+        field.initialX - Math.round(viewW / 2),
+        field.initialY - Math.round(viewH / 2),
+        { viewW, viewH, zoomPct: opts.zoomPct ?? 0 },
+      )
+    : createRoP5FieldCamera(field.initialX, field.initialY, {
+        viewW, viewH, fieldW: field.width, fieldH: field.height, zoomPct: opts.zoomPct ?? 100,
+      });
   const objects = [];
   const byUid = new Map();
   field.elements.forEach((el, index) => {
@@ -3236,6 +3244,12 @@ function zoomFieldOp(op, scale, cx, cy, zoomPct) {
 }
 
 function applyFieldPlanZoom(plan, view) {
+  // Zero zoom is already folded into the plan's collapsed origins.
+  if (cameraZoomPct(view.camera) === 0) {
+    plan.zoomPct = 0;
+    plan.zoomApplied = true;
+    return plan;
+  }
   const zoomPct = clampZoomPct(cameraZoomPct(view.camera));
   if (zoomPct === 100) return plan;
   const scale = zoomPct / 100;
@@ -3401,6 +3415,7 @@ export function roP5FieldViewPlan(view, opts = {}) {
     offsetY: 0,
     viewW: view.camera.viewW,
     viewH: view.camera.viewH,
+    zoomPct: fieldCameraZoomPct(view.camera),
   };
   const runtimeElements = view.objects.map((o) => ({
     ...o,

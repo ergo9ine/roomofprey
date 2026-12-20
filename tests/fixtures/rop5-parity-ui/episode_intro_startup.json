@@ -8,6 +8,7 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {
     "introChapterRow": 1,
     "introChapterIdx": 0
@@ -563,18 +564,33 @@
             315,
             301,
             645,
-            28
+            50
           ],
           "align": 17,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#b8b8b8",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             315,
             231,
             645,
             141
+          ],
+          "wrappedLines": [
+            "태권도장 사범으로 일하던 양시백.",
+            "앞이 보이지 않는 위기에 처한 그 앞에 뜻밖",
+            "의 해결책이 나타난다."
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "태권도장 사범으로 일하던 양시백.\n앞이 보이지 않는 위기에 처한 그 앞에 뜻밖의 해결책이 나타난다."
+            }
           ]
         },
         {
@@ -786,14 +802,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             896,
             406,
             64,
             30
+          ],
+          "wrappedLines": [
+            "0%"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "0%"
+            }
           ]
         },
         {
@@ -892,14 +921,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#878787",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             0,
             571,
             123,
             32
+          ],
+          "wrappedLines": [
+            "음성 적용중"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "음성 적용중"
+            }
           ]
         },
         {

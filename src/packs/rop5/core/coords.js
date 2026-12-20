@@ -127,7 +127,7 @@ export function roP5AnchoredLayout(form, surfW, surfH) {
     if (c.kind === 8 || c.kind === 14) {
       const t = c.tail ?? {};
       local = roP5AdjustAreaByAnchor(
-        parentSize, local, t.UNKNOWN_HEAD_S8 ?? 0, S16(t.UNKNOWN_HEAD_U16B ?? 0), S16(t.UNKNOWN_HEAD_U16C ?? 0),
+        parentSize, local, t.anchorMode ?? 0, S16(t.marginX ?? 0), S16(t.marginY ?? 0),
       );
     }
     const abs = { x: origin.x + local.x, y: origin.y + local.y, w: local.w, h: local.h };

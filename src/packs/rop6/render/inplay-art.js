@@ -9,15 +9,19 @@
 // Sprite semantics (record S2): a kind-3 Sprite draws (set, dataIdx) at its
 // anchored (x,y) (Construct @0x246b0d; Draw @0x243ad9). Construct auto-starts it
 // (StartWithRepeatMode(mode) @0x246b72) unless id-word bit23 is set, so an
-// auto-started mode-0 (bits 24-25) sprite one-shots to the LAST cut and holds it
-// (ProcessTick @0x2445bd: bit19 gate @0x2445c8, NextCut @0x24dc44, mode dispatch
-// @0x244606; mode 1 stops, mode 2 loops). A kind-4 SpriteGroup holds FIVE (set,
+// auto-started mode-0 (bits 24-25) sprite advances one NextCut per ProcessTick
+// (@0x2445bd: bit19 gate @0x2445c8, NextCut @0x24dc44, mode dispatch @0x244606)
+// and wraps to cut 0 at the end — the settled 45-tick frames prove the loop:
+// keypad glow 24/34 stands at cut 7 (= 45 mod 38) and passdecode glow 794/87
+// at cut 17 (= 45 mod 28), never at their last cuts. ProcessTick runs before
+// Draw in the engine frame, so every clock here advances BEFORE returning the
+// cut to paint. A kind-4 SpriteGroup holds FIVE (set,
 // dataIdx) pairs at
 // rec+0x14..+0x27 (Construct @0x247021), shows pair 0 at Construct, and flips to
 // pair 1 (rest) at its first wrap (ProcessTick @0x246e15 -> ChangeState(1)
 // @0x246e7a; state 2 plays once then hides). Children paint in FORWARD table
 // order (DrawContainerImpl @0x24349d), skipping id-word bit15.
-import { roP6SpriteGroupSlotsFromTail, roP6SpriteGroupSlotForState, planRoP6Frame, paintRoP6FramePlanned, paintRoP6ImageFontPlanned } from './frame.js';
+import { roP6SpriteGroupSlotsFromTail, roP6SpriteGroupSlotForState, planRoP6Frame, paintRoP6FramePlanned, paintRoP6ImageFontPlanned, withRoP6Clip } from './frame.js';
 import { describeRoP6NextCut } from './sprite.js';
 
 // Sprite set -> image set (blob headers, 1_<set>.bin u32@4; re-derived by the
@@ -163,15 +167,19 @@ export const ROP6_SCRATCH_SET = 32;
 // The group clock: one {state, cut, tick} per visible group, stepped once per
 // painted frame, implementing ChangeState/NextCut/ProcessTick exactly:
 // - hidden -> visible edge: ChangeState(0) (Construct @0x24708a / Show @0x246dfa)
-// - each frame: NextCut (tick++; advance iff tick > dur; wrap to 0 at the end)
-// - at wrap: state 0 -> ChangeState(1); state 2 -> destroy + hide; else hold
+// - each frame: NextCut FIRST (tick++; advance iff tick > dur; wrap to 0 at
+//   the end), then the post-tick cut is the one Draw paints (the engine ticks
+//   before it draws; the 45-tick talent frame stands at rest cut 6, the cut
+//   reached after 45 advances, not 44)
+// - at wrap: state 0 -> ChangeState(1) (the rest pair at cut 0 paints that
+//   same frame); state 2 -> destroy + hide; else loop from cut 0
 //   (ProcessTick @0x246e15; the OnSpriteEnd handler legs only flip visibility,
 //   which the game models already drive, so the clock reports `wrapped` and
 //   lets the caller apply game logic).
-// Kind-3 sprites one-shot to their steady cut (last cut when auto-started mode-0,
-// cut 0 when never started) without a clock: the settle sample always lands past
-// the sweep. `getSet(setNo)` returns the parsed sprite set or null (loading); the
-// clock holds (no advance) until the CURRENT data's set parses.
+// Kind-3 sprites ride the same clock shape: an auto-started mode-0 sprite
+// advances per call and loops (see the header), a never-started one (bit23
+// set) freezes at cut 0. `getSet(setNo)` returns the parsed sprite set or
+// null (loading); the clock holds (no advance) until the CURRENT data parses.
 // ---------------------------------------------------------------------------
 export function createRoP6GroupClock() {
   return new Map();
@@ -210,16 +218,14 @@ export function roP6GroupFrame(clock, key, slots, visible, getSet, forceState = 
   }
   const slot = roP6SpriteGroupSlotForState(slots, c.state);
   if (!slot || slot.set < 0) return null;
-  const parsed = getSet(slot.set);
-  const data = roP6DataOf(parsed, slot.data);
+  const data = roP6DataOf(getSet(slot.set), slot.data);
   if (!data || !data.cuts || !data.cuts.length) return null; // set/data still loading or refused
-  const out = { set: slot.set, data: slot.data, cut: Math.min(c.cut, data.cuts.length - 1), wrapped: false };
-  // NextCut @0x24dc44 via the shared helper (advance iff ++tick > duration).
+  // NextCut @0x24dc44 via the shared helper (advance iff ++tick > duration),
+  // applied BEFORE the paint cut is read (ProcessTick precedes Draw).
   const adv = describeRoP6NextCut(data, { cutIdx: c.cut, tick: c.tick });
   c.cut = adv.state.cutIdx;
   c.tick = adv.state.tick;
   if (adv.wrapped) {
-    out.wrapped = true;
     c.wrapped = true;
     if (c.state === 0) {
       c.state = 1; // intro done -> rest (ChangeState(1) @0x246e7a)
@@ -231,7 +237,10 @@ export function roP6GroupFrame(clock, key, slots, visible, getSet, forceState = 
     }
     // states 1/3/4/5 hold their data (the loop restarts at cut 0 via the wrap).
   }
-  return out;
+  const now = roP6SpriteGroupSlotForState(slots, c.state);
+  if (!now || now.set < 0) return null;
+  if (now !== slot && !roP6DataOf(getSet(now.set), now.data)) return null; // rest pair still loading
+  return { set: now.set, data: now.data, cut: Math.min(c.cut, data.cuts.length - 1), wrapped: c.wrapped };
 }
 
 // Read the TRUE id word + the 5 group pairs for one form element. `formBytes` =
@@ -245,35 +254,138 @@ export function roP6ElementSkin(formBytes, offset) {
   return { idWord, slots: roP6SpriteGroupSlotsFromTail(tail) };
 }
 
+/** One kind-3 sprite frame on its own clock slot: advance-then-return for an
+ *  auto-started mode-0 sprite (loops at the end), frozen cut 0 otherwise. */
+function roP6Kind3Frame(clock, key, skin, getSet) {
+  const p = skin.slots && skin.slots[0];
+  if (!p || p.set < 0) return null;
+  const data = roP6DataOf(getSet(p.set), p.data);
+  if (!data || !data.cuts || !data.cuts.length) return null;
+  // cflUiSprite::ProcessTick @0x2445bd: auto-started (bit23 clear) mode-0
+  // (bits 24-25) advances per tick and wraps to cut 0 (45-tick glow cuts
+  // 24/34=7, 794/87=17 above); never-started (bit23 set) freezes at cut 0.
+  const started = ((skin.idWord >>> 23) & 1) === 0;
+  const mode = (skin.idWord >>> 24) & 3;
+  if (!started || mode !== 0) return { set: p.set, data: p.data, cut: 0 };
+  const c = roP6ClockGet(clock, key);
+  if (c.hidden) { c.cut = 0; c.tick = 0; c.hidden = false; }
+  const adv = describeRoP6NextCut(data, { cutIdx: c.cut, tick: c.tick });
+  c.cut = adv.wrapped ? 0 : adv.state.cutIdx;
+  c.tick = adv.wrapped ? 0 : adv.state.tick;
+  return { set: p.set, data: p.data, cut: Math.min(c.cut, data.cuts.length - 1) };
+}
+
 // Plan one form element's art: {set, data, cut} or null (hidden/refused).
-// `kind`: 3 = steady-cut sprite (last cut when auto-started mode-0, else cut 0),
-// 4 = clocked group. `visible` is the ONLY visibility input: it carries the
+// `kind`: 3 = clocked sprite (advance-then-return, looping when auto-started
+// mode-0, frozen at cut 0 when never started), 4 = clocked group. `visible`
+// is the ONLY visibility input: it carries the
 // game's runtime Show/Hide state (Show(1) clears bit15 @0x1ba4a0), which the
 // STATIC blob word cannot gate (blob-hidden elements such as talent YesBut/NoBut
 // paint once the game shows them — the static bit15 stays set in the bytes).
-export function planRoP6ElementArt(clock, key, kind, skin, visible, getSet, forceState = null) {
+export function planRoP6ElementArt(clock, key, kind, skin, visible, getSet) {
   if (!skin) return null;
   if (!visible) {
     const c = clock.get(key);
     if (c) c.hidden = true;
     return null;
   }
-  if (kind === 3) {
-    const p = skin.slots && skin.slots[0];
-    if (!p || p.set < 0) return null;
-    const parsed = getSet(p.set);
-    const data = roP6DataOf(parsed, p.data);
-    if (!data || !data.cuts || !data.cuts.length) return null;
-    // cflUiSprite::ProcessTick @0x2445bd: auto-started (bit23 clear) mode-0
-    // (bits 24-25) one-shots to the LAST cut and holds it; never-started
-    // (bit23 set) freezes at cut 0. Modes 1/2 do not occur in the VPF2 forms.
-    const started = ((skin.idWord >>> 23) & 1) === 0;
-    const mode = (skin.idWord >>> 24) & 3;
-    const cut = (started && mode === 0) ? data.cuts.length - 1 : 0;
-    return { set: p.set, data: p.data, cut };
-  }
-  if (kind === 4) return roP6GroupFrame(clock, key, skin.slots, true, getSet, forceState);
+  if (kind === 3) return roP6Kind3Frame(clock, key, skin, getSet);
+  if (kind === 4) return roP6GroupFrame(clock, key, skin.slots, true, getSet, null);
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Unnamed blob-visible skins of the minigame forms. The named-element walk
+// (binder `rop6UiFormElements`) never surfaces these kind-3 sprites — they
+// are the unnamed children of named panels (or of unnamed panels whose
+// authored rect is a fixed delta from a named sibling) — yet the device
+// draws them from the bare ShowForm on, in blob order alongside the named
+// art: lockpick ground (22/0 under m_pnlBackGround), jigsaw board card
+// (23/0), scratch sheet (0/0 under m_pnlSkinBGArea; the form-10 __Init
+// re-points the blob 23/0 slot to the set-0 sheet the settled frame paints),
+// keypad BG/glow/keys (24/0, 24/34, 24/1 under m_pnlBGSkinArea), roll
+// arrows + frames (25/44, 25/45, 25/40, 25/41), dial BG/FG (26/24, 26/25),
+// passdecode BG/glow/title (794/0, 794/87, 794/88). `offset` is the sprite
+// record's blob offset (the draw-order key); `parent`+dx/dy derives the
+// design rect from the named panel's anchored rect. The passdecode key
+// sprites are NOT here: __Init shows them (the bare frame paints none).
+// ---------------------------------------------------------------------------
+export const ROP6_FORM_STATIC_SKINS = Object.freeze({
+  8: Object.freeze([
+    { key: 'skinBg8', set: 22, data: 0, offset: 112, parent: 'm_pnlBackGround' },
+  ]),
+  9: Object.freeze([
+    { key: 'skinBg9', set: 23, data: 0, offset: 112, parent: 'm_pnlBGSkinArea' },
+  ]),
+  10: Object.freeze([
+    { key: 'skinBg10', set: 0, data: 0, offset: 108, parent: 'm_pnlSkinBGArea' },
+  ]),
+  11: Object.freeze([
+    { key: 'skinBg11', set: 24, data: 0, offset: 168, parent: 'm_pnlBGSkinArea' },
+    { key: 'skinGlow11', set: 24, data: 34, offset: 1532, parent: 'm_pnlBGSkinArea', dx: 169, dy: 0, w: 514, h: 433 },
+    { key: 'skinKeys11', set: 24, data: 1, offset: 1596, parent: 'm_pnlBGSkinArea', dx: 220, dy: 107, w: 576, h: 568 },
+  ]),
+  // Arrows derive from m_pnlBGSkin (the 1280x450 band at design y151), NOT
+  // from the roll-area panels: the areas' anchor adjustment shifts wheels
+  // 2/3 by +3px, the arrow panels' own adjustment does not.
+  12: Object.freeze([
+    { key: 'skinArrow12_0', set: 25, data: 44, offset: 348, parent: 'm_pnlBGSkin', dx: 507, dy: 56, w: 27, h: 14, clipW: 27, clipH: 16 },
+    { key: 'skinArrow12_1', set: 25, data: 44, offset: 412, parent: 'm_pnlBGSkin', dx: 591, dy: 56, w: 27, h: 14, clipW: 27, clipH: 16 },
+    { key: 'skinArrow12_2', set: 25, data: 44, offset: 476, parent: 'm_pnlBGSkin', dx: 672, dy: 56, w: 27, h: 14, clipW: 27, clipH: 16 },
+    { key: 'skinArrow12_3', set: 25, data: 44, offset: 540, parent: 'm_pnlBGSkin', dx: 756, dy: 56, w: 27, h: 14, clipW: 27, clipH: 16 },
+    { key: 'skinArrowB12_0', set: 25, data: 45, offset: 604, parent: 'm_pnlBGSkin', dx: 507, dy: 384, w: 27, h: 14, clipW: 27, clipH: 16 },
+    { key: 'skinArrowB12_1', set: 25, data: 45, offset: 668, parent: 'm_pnlBGSkin', dx: 591, dy: 384, w: 27, h: 14, clipW: 27, clipH: 16 },
+    { key: 'skinArrowB12_2', set: 25, data: 45, offset: 732, parent: 'm_pnlBGSkin', dx: 672, dy: 384, w: 27, h: 14, clipW: 27, clipH: 16 },
+    { key: 'skinArrowB12_3', set: 25, data: 45, offset: 796, parent: 'm_pnlBGSkin', dx: 756, dy: 384, w: 27, h: 14, clipW: 27, clipH: 16 },
+    { key: 'skinFrameL12', set: 25, data: 40, offset: 860, parent: 'm_pnlLeftFrameSkin' },
+    { key: 'skinFrameR12', set: 25, data: 41, offset: 924, parent: 'm_pnlRightFrameSkin' },
+  ]),
+  13: Object.freeze([
+    { key: 'skinBg13', set: 26, data: 24, offset: 120, parent: 'm_pnlBGSkinArea' },
+    { key: 'skinFg13', set: 26, data: 25, offset: 216, parent: 'm_pnlFGSkinArea', w: 307, h: 307, clipParent: 'm_pnlFGSkinArea' },
+  ]),
+  42: Object.freeze([
+    { key: 'skinBg42', set: 794, data: 0, offset: 196, parent: 'm_pnlBGLayer', dx: -2, dy: 0, w: 1174, h: 768, clipRect: { x: 0, y: 0, w: 1174, h: 768 } },
+    { key: 'skinGlow42', set: 794, data: 87, offset: 3716, parent: 'm_pnlBGLayer', dx: 229, dy: 29, w: 650, h: 485 },
+    { key: 'skinTitle42', set: 794, data: 88, offset: 3780, parent: 'm_pnlBGLayer', dx: 602, dy: 50, w: 541, h: 184 },
+  ]),
+});
+
+function roP6ClipToView(r) {
+  const x0 = Math.max(0, Math.trunc(r.x));
+  const y0 = Math.max(0, Math.trunc(r.y));
+  const x1 = Math.min(1280, Math.trunc(r.x + r.w));
+  const y1 = Math.min(768, Math.trunc(r.y + r.h));
+  return { x: x0, y: y0, w: Math.max(0, x1 - x0), h: Math.max(0, y1 - y0) };
+}
+
+function roP6StaticSkinRect(ctx, e) {
+  const base = e.parent ? ctx.rectOf(e.parent) : e.rect;
+  if (!base) return null;
+  return {
+    x: Math.trunc(base.x + (e.dx || 0)), y: Math.trunc(base.y + (e.dy || 0)),
+    w: Math.trunc(e.w ?? base.w), h: Math.trunc(e.h ?? base.h),
+  };
+}
+
+function roP6StaticSkinClip(ctx, e, rect) {
+  if (e.clipRect) return { ...e.clipRect };
+  if (e.clipParent) {
+    const p = ctx.rectOf(e.clipParent);
+    return p ? roP6ClipToView(p) : null;
+  }
+  if (e.clipW || e.clipH) return roP6ClipToView({ x: rect.x, y: rect.y, w: e.clipW ?? rect.w, h: e.clipH ?? rect.h });
+  return roP6ClipToView(rect);
+}
+
+function roP6StaticSkinSprite(ctx, e, missing) {
+  const rect = roP6StaticSkinRect(ctx, e);
+  if (!rect) return null;
+  const skin = { idWord: 0, slots: [{ set: e.set, data: e.data }] };
+  const art = planRoP6ElementArt(ctx.clocks, `${ctx.formId}:${e.key}`, 3, skin, true, ctx.getSet);
+  if (!art) { missing.add(e.set); return null; }
+  const clip = roP6StaticSkinClip(ctx, e, rect);
+  return { key: e.key, set: art.set, data: art.data, cut: art.cut, x: rect.x, y: rect.y, ...(clip ? { clip } : {}) };
 }
 
 // ---------------------------------------------------------------------------
@@ -283,35 +395,59 @@ export function planRoP6ElementArt(clock, key, kind, skin, visible, getSet, forc
 // clocks, getSet}. `isVisible(name, el)` = the game's Show/Hide state.
 // Returns {sprites: [{key,set,data,cut,x,y}], missingSets: [setNo]}.
 // ---------------------------------------------------------------------------
-export function planRoP6FormArt(ctx, isVisible) {
-  const sprites = [];
-  const missing = new Set();
-  const clockKey = (name) => `${ctx.formId}:${name}`;
-  for (const el of ctx.elements || []) {
-    if (el.kind !== 3 && el.kind !== 4) continue;
-    const rect = ctx.rectOf(el.name);
-    if (!rect) continue;
-    const skin = ctx.skinOf(el.name);
-    if (!skin) continue;
-    const vis = isVisible(el.name, el);
-    const art = planRoP6ElementArt(ctx.clocks, clockKey(el.name), el.kind, skin, vis, ctx.getSet);
-    if (art) {
-      sprites.push({ key: el.name, set: art.set, data: art.data, cut: art.cut, x: rect.x, y: rect.y });
-      continue;
-    }
-    if (vis) {
-      // Refused for art: queue the set the clock currently wants (rest pair once settled).
-      // Visibility (model-owned) drives loading — NOT the static id-word bit15:
-      // every form-23 sprite element is blob-hidden (bit15=1; the device clears
-      // it at runtime on Show, ClrFlag @0x149612), so a static-blob gate queues
-      // nothing forever and pads/cards/stops never fetch (V-VPF2 MUST-FIX 1).
-      const c = ctx.clocks.get(clockKey(el.name));
-      const st = el.kind === 4 ? (c && !c.hidden ? c.state : 0) : 0;
-      const slot = roP6SpriteGroupSlotForState(skin.slots, st) || skin.slots[0];
-      if (slot && slot.set >= 0) missing.add(slot.set);
-    }
+function roP6QueueMissingSet(ctx, el, skin, missing) {
+  // Refused for art: queue the set the clock currently wants (rest pair once
+  // settled). Visibility (model-owned) drives loading — NOT the static
+  // id-word bit15: every form-23 sprite element is blob-hidden (bit15=1; the
+  // device clears it at runtime on Show, ClrFlag @0x149612), so a static-blob
+  // gate queues nothing forever and pads/cards/stops never fetch.
+  const key = `${ctx.formId}:${el.name}`;
+  const c = ctx.clocks.get(key);
+  const st = el.kind === 4 ? (c && !c.hidden ? c.state : 0) : 0;
+  const slot = roP6SpriteGroupSlotForState(skin.slots, st) || skin.slots[0];
+  if (slot && slot.set >= 0) missing.add(slot.set);
+}
+
+function roP6PlanNamedElement(ctx, isVisible, el, missing, items, seq) {
+  if (el.kind !== 3 && el.kind !== 4) return;
+  const rect = ctx.rectOf(el.name);
+  if (!rect) return;
+  const skin = ctx.skinOf(el.name);
+  if (!skin) return;
+  const vis = isVisible(el.name, el);
+  const art = planRoP6ElementArt(ctx.clocks, `${ctx.formId}:${el.name}`, el.kind, skin, vis, ctx.getSet);
+  if (!art) {
+    if (vis) roP6QueueMissingSet(ctx, el, skin, missing);
+    return;
   }
-  return { sprites, missingSets: [...missing] };
+  // Panel clip only when the mount resolves the ancestor intersection
+  // (`ctx.clipOf`); the element rect alone is NOT the device clip.
+  const clipRect = typeof ctx.clipOf === 'function' ? ctx.clipOf(el.name) : null;
+  const spr = { key: el.name, set: art.set, data: art.data, cut: art.cut, x: rect.x, y: rect.y, ...(clipRect ? { clip: clipRect } : {}) };
+  items.push({ spr, offset: Number.isInteger(el.offset) ? el.offset : null, seq });
+}
+
+function roP6ByOffsetSeq(a, b) {
+  const ao = a.offset ?? Number.MAX_SAFE_INTEGER;
+  const bo = b.offset ?? Number.MAX_SAFE_INTEGER;
+  return ao === bo ? a.seq - b.seq : ao - bo;
+}
+
+export function planRoP6FormArt(ctx, isVisible) {
+  const items = [];
+  const missing = new Set();
+  let seq = 0;
+  for (const el of ctx.elements || []) {
+    seq += 1;
+    roP6PlanNamedElement(ctx, isVisible, el, missing, items, seq);
+  }
+  for (const e of ROP6_FORM_STATIC_SKINS[ctx.formId] || []) {
+    seq += 1;
+    const spr = roP6StaticSkinSprite(ctx, e, missing);
+    if (spr) items.push({ spr, offset: e.offset, seq });
+  }
+  items.sort(roP6ByOffsetSeq);
+  return { sprites: items.map((it) => it.spr), missingSets: [...missing] };
 }
 
 // ---------------------------------------------------------------------------
@@ -408,12 +544,17 @@ export function roP6KeypadVisible(snap) {
   const morse = variant === 'morse';
   const won = !!(snap && (snap.won || snap.mode === 1));
   const lost = !!(snap && (snap.mode === 2 || (snap.done && !snap.won)));
+  // The cancel touch panel is hidden outside play (intro/pause/outro via
+  // SetVisible(0); the cancel verb itself gates on mode === 0) — and the
+  // bare pre-__Init form paints no cancel at all (its snap carries no mode).
+  const playing = !!(snap && snap.mode === 0);
   return (name) => {
     if (name === 'm_sgSucceedEffect') return won;
     if (name === 'm_sgFailEffect') return lost;
     if (name.indexOf('_Morse_') >= 0) return morse;
     if (name.indexOf('m_sprKeyPush_') === 0) return !morse;
-    return true; // cancel button, number BG group
+    if (name === 'm_sgCancelBtn') return playing;
+    return true; // number BG group
   };
 }
 
@@ -421,13 +562,17 @@ export function roP6DialVisible(snap) {
   const count = snap && Number.isInteger(snap.count) ? snap.count : 0;
   const won = !!(snap && (snap.won || snap.mode === 1));
   const lost = !!(snap && (snap.mode === 2 || (snap.done && !snap.won)));
+  // Cancel touch area visible only in play mode 0 (the cancel verb gates on
+  // it); the bare pre-__Init dial (mode 3, count 0) paints no cancel.
+  const playing = !!(snap && snap.mode === 0);
   return (name) => {
     if (name === 'm_sgSucceedMark') return won;
     if (name === 'm_sgFailMark') return lost;
     if (name === 'm_sgNumberBG_2Digit') return count === 2;
     if (name === 'm_sgNumberBG_3Digit') return count === 3;
     if (name === 'm_sgNumberBG_4Digit') return count === 4;
-    return true; // cancel button
+    if (name === 'm_sgCancelBtn') return playing;
+    return true;
   };
 }
 
@@ -519,15 +664,16 @@ export function planRoP6LockpickWidgets(snap, keyhole, frame234) {
     });
   }
   const pickData = Number.isInteger(snap.pickFrame) ? snap.pickFrame : ROP6_LOCKPICK_PICK;
+  const pickClip = keyhole ? { x: Math.trunc(keyhole.x), y: Math.trunc(keyhole.y), w: Math.trunc(keyhole.w), h: Math.trunc(keyhole.h) } : null;
   if (Number.isInteger(snap.pos) && Number.isInteger(snap.posY) && dataOK(pickData)) {
     sprites.push({
       key: 'pick', set: ROP6_LOCKPICK_SET, data: pickData,
-      cut: Math.max(0, snap.pickCut | 0), x: snap.pos, y: snap.posY,
+      cut: Math.max(0, snap.pickCut | 0), x: snap.pos, y: snap.posY, clip: pickClip,
     });
     if (frame234 !== null && frame234 !== undefined) {
       sprites.push({
         key: 'fx8', set: ROP6_LOCKPICK_SET, data: ROP6_LOCKPICK_FX8,
-        cut: frame234 === null ? 0 : (frame234 % 18), x: snap.pos, y: snap.posY,
+        cut: frame234 === null ? 0 : (frame234 % 18), x: snap.pos, y: snap.posY, clip: pickClip,
       });
     }
   }
@@ -535,7 +681,7 @@ export function planRoP6LockpickWidgets(snap, keyhole, frame234) {
     sprites.push({
       key: 'winanim', set: ROP6_LOCKPICK_SET, data: ROP6_LOCKPICK_WIN_ANIM,
       cut: Math.max(0, snap.winCut | 0),
-      x: Math.trunc(keyhole.x + (keyhole.w >> 1)), y: Math.trunc(keyhole.y + (keyhole.h >> 1)),
+      x: Math.trunc(keyhole.x + (keyhole.w >> 1)), y: Math.trunc(keyhole.y + (keyhole.h >> 1)), clip: pickClip,
     });
   }
   return { sprites, specials: [], missingSets };
@@ -582,7 +728,7 @@ export function planRoP6KeypadDigits(snap, area, base0, base1, variant, bgArea) 
     const x = type2
       ? Math.trunc(area.x + area.w - digitW - (endIdx - 1 - i) * step)
       : Math.trunc(x0 + i * step);
-    sprites.push({ key: `digit${i}`, set: ROP6_KEYPAD_SET, data, cut: 0, x, y });
+    sprites.push({ key: `digit${i}`, set: ROP6_KEYPAD_SET, data, cut: 0, x, y, clip: { x: Math.trunc(area.x), y: Math.trunc(area.y), w: Math.trunc(area.w), h: Math.trunc(area.h) } });
   }
   return { sprites, specials, missingSets: [] };
 }
@@ -601,9 +747,9 @@ export function planRoP6RollWheels(snap, panels) {
     const r = panels && panels[w];
     if (!r) continue;
     const v = ((snap.wheels[w] | 0) % 10 + 10) % 10;
-    sprites.push({ key: `wheel${w}a`, set: ROP6_ROLL_SET, data: v + off, cut: 0, x: Math.trunc(r.x), y: Math.trunc(r.y) });
+    sprites.push({ key: `wheel${w}a`, set: ROP6_ROLL_SET, data: v + off, cut: 0, x: Math.trunc(r.x), y: Math.trunc(r.y), clip: { x: Math.trunc(r.x), y: Math.trunc(r.y), w: Math.trunc(r.w), h: Math.trunc(r.h) } });
     if (duo) {
-      sprites.push({ key: `wheel${w}b`, set: ROP6_ROLL_SET, data: ROP6_ROLL_BANK[w], cut: 0, x: Math.trunc(r.x), y: Math.trunc(r.y) });
+      sprites.push({ key: `wheel${w}b`, set: ROP6_ROLL_SET, data: ROP6_ROLL_BANK[w], cut: 0, x: Math.trunc(r.x), y: Math.trunc(r.y), clip: { x: Math.trunc(r.x), y: Math.trunc(r.y), w: Math.trunc(r.w), h: Math.trunc(r.h) } });
     }
   }
   return { sprites, specials: [], missingSets: [] };
@@ -622,6 +768,7 @@ export function planRoP6PassDecodeKeySprites(rectOf, pressedKey = null) {
       key: `passKey_${suf}`, set: ROP6_PASSDECODE_SET,
       data: (pressedKey === suf ? 89 : 1) + idx, cut: 0,
       x: Math.trunc(r.x), y: Math.trunc(r.y),
+      clip: { x: Math.trunc(r.x), y: Math.trunc(r.y), w: Math.trunc(r.w), h: Math.trunc(r.h) },
     });
   }
   return { sprites, specials: [], missingSets: [] };
@@ -643,6 +790,7 @@ function roP6PassDecodeRecordRows(visAttempts, rowRects, numPitch) {
       rows.push({
         key: `rec${i}_${d}`, set: ROP6_PASSDECODE_SET, data: base + off,
         cut: 0, x: Math.trunc(r.x + d * numPitch), y: Math.trunc(r.y),
+        clip: { x: Math.trunc(r.x), y: Math.trunc(r.y), w: Math.trunc(r.w), h: Math.trunc(r.h) },
       });
     }
     // Result marks are the judge-coloured digit banks (38/50/62); a slot
@@ -673,6 +821,7 @@ export function planRoP6PassDecodeWidgets(snap, numRects, tryArea, rowRects, num
     sprites.push({
       key: `in${i}`, set: ROP6_PASSDECODE_SET, data: ROP6_PASSDECODE_INPUT_BASE + off,
       cut: 0, x: Math.trunc(r.x), y: Math.trunc(r.y),
+      clip: { x: Math.trunc(r.x), y: Math.trunc(r.y), w: Math.trunc(r.w), h: Math.trunc(r.h) },
     });
   }
   if (count <= 2 && numRects && numRects[count]) {
@@ -978,152 +1127,234 @@ function roP6PartsBox(fparts, iset, imgOf, x, y) {
   return x0 === Infinity ? null : { x0, y0, x1, y1 };
 }
 
-export function paintRoP6InplayList(pctx, sprites, specials, host) {
-  let drawn = 0;
-  let parts = 0;
-  let missing = false;
-  const boxes = [];
-  const imgOf = (iset, img) => host.images.get(`${iset}:${img}`) ?? null;
-  for (const s of sprites || []) {
-    const parsed = host.sets.get(s.set) ?? null;
-    if (!parsed) {
-      host.ensureSet(s.set);
-      missing = true;
-      continue;
+/**
+ * Per-form `_pnlBlack` veil alphas (`FillAlphaRect @0x1a057c`, percent ->
+ * trace byte): minigame forms 8..13 fill 50% (128); form 42 fills 80%
+ * (204) first and an opaque cover (255) last. Keyed by the owning sprite
+ * set family (each set belongs to exactly one form's veil); explicit
+ * `dim`/`dimlast` specials always win over derivation.
+ */
+export const ROP6_MINIGAME_DIM_LEAD = Object.freeze({
+  22: 128, 24: 128, 877: 128, 25: 128, 26: 128, 32: 128, 794: 204,
+});
+export const ROP6_MINIGAME_DIM_LAST = Object.freeze({ 794: 255 });
+/** Scratch trailing veil: the settled form-10 frame ends with a full-screen
+ *  black rect at alpha 26 (native blend word 512 = source-over) after the
+ *  FG images — the Process panel's last __OnDraw fill. */
+export const ROP6_SCRATCH_TAIL_ALPHA = 26;
+
+function paintRoP6Dim(pctx, alphaByte) {
+  if (!pctx || typeof pctx.fillRect !== 'function') return;
+  const a = Math.max(0, Math.min(255, Math.trunc(alphaByte)));
+  if (!(a > 0)) return;
+  pctx.save();
+  try {
+    pctx.globalAlpha = a / 255;
+    pctx.fillStyle = '#000000';
+    pctx.fillRect(0, 0, 1280, 768);
+  } finally {
+    pctx.restore();
+  }
+}
+
+/**
+ * Partition specials into leading dims, trailing dims, and the rest,
+ * deriving veil alphas from the sprite set family when no explicit dim
+ * special rides the list (see ROP6_MINIGAME_DIM_*).
+ * @param {any[]} sprites planned sprite tuples.
+ * @param {any[]} specList specials as passed.
+ * @returns {{lead: number[], last: number[], rest: any[]}}
+ */
+function roP6InplayDimPlan(sprites, specList) {
+  const lead = specList.filter((sp) => sp && sp.kind === 'dim').map((sp) => sp.alpha);
+  const last = specList.filter((sp) => sp && sp.kind === 'dimlast').map((sp) => sp.alpha);
+  const rest = specList.filter((sp) => sp && sp.kind !== 'dim' && sp.kind !== 'dimlast');
+  if (lead.length === 0) {
+    const leadSet = (sprites || []).find((s) => s && Number.isInteger(s.set) && ROP6_MINIGAME_DIM_LEAD[s.set] !== undefined)?.set
+      ?? specList.find((sp) => sp && sp.kind === 'rawimg' && ROP6_MINIGAME_DIM_LEAD[sp.iset] !== undefined)?.iset;
+    if (leadSet !== undefined) lead.push(ROP6_MINIGAME_DIM_LEAD[leadSet]);
+  }
+  if (last.length === 0) {
+    const lastSet = (sprites || []).find((s) => s && Number.isInteger(s.set) && ROP6_MINIGAME_DIM_LAST[s.set] !== undefined)?.set;
+    if (lastSet !== undefined) last.push(ROP6_MINIGAME_DIM_LAST[lastSet]);
+    else if (specList.some((sp) => sp && sp.kind === 'scratchfg')) last.push(ROP6_SCRATCH_TAIL_ALPHA);
+  }
+  return { lead, last, rest };
+}
+
+/** Paint one rotated dial face under its optional panel clip. */
+function paintRoP6DialFace(pctx, sp, im) {
+  withRoP6Clip(pctx, sp.clip ?? null, () => {
+    pctx.save();
+    try {
+      pctx.translate(sp.cx, sp.cy);
+      pctx.rotate((sp.deg * Math.PI) / 180);
+      pctx.drawImage({ width: im.w, height: im.h, rgba: im.rgba }, -im.w / 2, -im.h / 2, im.w, im.h);
+    } finally {
+      pctx.restore();
     }
-    const iset = host.imageSetOf(s.set);
-    const fparts = roP6FrameParts(parsed, s.data, s.cut);
-    if (!fparts) {
-      missing = true; // data/cut refused by the blob (stays missing; no fallback art)
-      continue;
+  });
+}
+
+/** Paint one planned sprite tuple; returns {drawn, parts, missing, box}. */
+function paintRoP6InplaySprite(pctx, s, host, imgOf) {
+  const miss = { drawn: 0, parts: 0, missing: true, box: null };
+  const parsed = host.sets.get(s.set) ?? null;
+  if (!parsed) {
+    host.ensureSet(s.set);
+    return miss;
+  }
+  const iset = host.imageSetOf(s.set);
+  const fparts = roP6FrameParts(parsed, s.data, s.cut);
+  if (!fparts) return miss; // data/cut refused by the blob (stays missing; no fallback art)
+  let ready = true;
+  for (const p of fparts) {
+    if (!imgOf(iset, p.image)) {
+      host.ensureImage(iset, p.image);
+      ready = false;
     }
-    let ready = true;
+  }
+  if (!ready) return miss;
+  const fp = planRoP6Frame(
+    // [p6-VPF2] dims rides the FIRST (only) argument: planRoP6Frame takes a
+    // single object (frame.js), so a second {dims} argument is silently
+    // ignored and every part resolves 0x0 (invisible blits that still
+    // claimed the legacy cover — the lockpick/talent black holes).
+    { slots: [{ set: s.set, data: s.data }], state: 0, cutIdx: s.cut, sets: host.sets, dims: (set, img) => { const im = imgOf(iset, img); return im ? { w: im.w, h: im.h } : null; }, x: s.x, y: s.y },
+  );
+  if (!fp) return miss;
+  const parts = paintRoP6FramePlanned(pctx, fp, { image: (set, img) => imgOf(iset, img), clip: s.clip ?? null });
+  const bb = roP6PartsBox(fparts, iset, imgOf, s.x, s.y);
+  return { drawn: 1, parts, missing: false, box: bb ? { key: s.key ?? '', ...bb } : null };
+}
+
+function paintRoP6InplayTryCount(pctx, sp, host, imgOf) {
+  const sizeOf = (img) => { const im = imgOf(ROP6_PASSDECODE_TRY_SET, img); return im ? { w: im.w, h: im.h } : { w: 0, h: 0 }; };
+  let ready = true;
+  for (const ch of sp.str) {
+    const img = ROP6_IMAGEFONT_PASS_TRY.match[ch.codePointAt(0)];
+    if (img === undefined) continue;
+    if (!imgOf(ROP6_PASSDECODE_TRY_SET, img)) {
+      host.ensureImage(ROP6_PASSDECODE_TRY_SET, img);
+      ready = false;
+    }
+  }
+  if (!ready) return { drawn: 0, parts: 0, missing: true, box: null };
+  const plan = planRop6PassDecodeTryCount(sp.str, sp.area, (img) => sizeOf(img));
+  const parts = paintRoP6ImageFontPlanned(pctx, plan, {
+    set: ROP6_PASSDECODE_TRY_SET,
+    image: (set, img) => imgOf(ROP6_PASSDECODE_TRY_SET, img),
+  });
+  let box = null;
+  if (Array.isArray(plan.glyphs) && plan.glyphs.length) {
+    let gx0 = Infinity; let gy0 = Infinity; let gx1 = -Infinity; let gy1 = -Infinity;
+    for (const g of plan.glyphs) {
+      gx0 = Math.min(gx0, g.x); gy0 = Math.min(gy0, g.y);
+      gx1 = Math.max(gx1, g.x + g.w); gy1 = Math.max(gy1, g.y + g.h);
+    }
+    box = { key: sp.key ?? 'trycount', x0: gx0, y0: gy0, x1: gx1, y1: gy1 };
+  }
+  return { drawn: 1, parts, missing: false, box };
+}
+
+function paintRoP6InplayPassCursor(pctx, sp, host, imgOf) {
+  const miss = { drawn: 0, parts: 0, missing: true, box: null };
+  const blink = ((host.frame | 0) % 12) < 6 ? 19 : 20; // +0x264 alternates (794,19)/(794,20) per [0x25b] wrap @0x1fce5c
+  const parsed = host.sets.get(ROP6_PASSDECODE_SET) ?? null;
+  if (!parsed) {
+    host.ensureSet(ROP6_PASSDECODE_SET);
+    return miss;
+  }
+  const iset = host.imageSetOf(ROP6_PASSDECODE_SET);
+  const fparts = roP6FrameParts(parsed, blink, 0);
+  let ready = !!fparts;
+  if (ready) {
     for (const p of fparts) {
       if (!imgOf(iset, p.image)) {
         host.ensureImage(iset, p.image);
         ready = false;
       }
     }
-    if (!ready) {
-      missing = true;
-      continue;
-    }
-    const fp = planRoP6Frame(
-      // [p6-VPF2] dims rides the FIRST (only) argument: planRoP6Frame takes a
-      // single object (frame.js), so a second {dims} argument is silently
-      // ignored and every part resolves 0x0 (invisible blits that still
-      // claimed the legacy cover — the lockpick/talent black holes).
-      { slots: [{ set: s.set, data: s.data }], state: 0, cutIdx: s.cut, sets: host.sets, dims: (set, img) => { const im = imgOf(iset, img); return im ? { w: im.w, h: im.h } : null; }, x: s.x, y: s.y },
-    );
-    if (!fp) {
-      missing = true;
-      continue;
-    }
-    parts += paintRoP6FramePlanned(pctx, fp, { image: (set, img) => imgOf(iset, img) });
-    drawn += 1;
-    const bb = roP6PartsBox(fparts, iset, imgOf, s.x, s.y);
-    if (bb) boxes.push({ key: s.key ?? '', ...bb });
   }
-  for (const sp of specials || []) {
-    if (sp.kind === 'dialface') {
-      const im = imgOf(sp.iset, sp.img);
-      if (!im) {
-        host.ensureImage(sp.iset, sp.img);
-        missing = true;
-        continue;
-      }
-      pctx.save();
-      pctx.translate(sp.cx, sp.cy);
-      pctx.rotate((sp.deg * Math.PI) / 180);
-      pctx.drawImage({ width: im.w, height: im.h, rgba: im.rgba }, -im.w / 2, -im.h / 2, im.w, im.h);
-      pctx.restore();
-      drawn += 1;
-      const rad = ((sp.deg * Math.PI) / 180) % (Math.PI * 2);
-      const hx = (Math.abs(im.w * Math.cos(rad)) + Math.abs(im.h * Math.sin(rad))) / 2;
-      const hy = (Math.abs(im.w * Math.sin(rad)) + Math.abs(im.h * Math.cos(rad))) / 2;
-      boxes.push({ key: sp.key ?? 'dialface', x0: sp.cx - hx, y0: sp.cy - hy, x1: sp.cx + hx, y1: sp.cy + hy });
-    } else if (sp.kind === 'rawimg') {
-      const im = imgOf(sp.iset, sp.img);
-      if (!im) {
-        host.ensureImage(sp.iset, sp.img);
-        missing = true;
-        continue;
-      }
+  if (!ready) return miss;
+  const fp = planRoP6Frame(
+    // [p6-VPF2] dims rides the FIRST (only) argument (see the main loop).
+    { slots: [{ set: ROP6_PASSDECODE_SET, data: blink }], state: 0, cutIdx: 0, sets: host.sets, dims: (set, img) => { const im = imgOf(iset, img); return im ? { w: im.w, h: im.h } : null; }, x: sp.x, y: sp.y },
+  );
+  if (!fp) return miss;
+  const parts = paintRoP6FramePlanned(pctx, fp, { image: (set, img) => imgOf(iset, img), clip: sp.clip ?? null });
+  const cb = roP6PartsBox(fparts, iset, imgOf, sp.x, sp.y);
+  return { drawn: 1, parts, missing: false, box: cb ? { key: sp.key ?? 'passcursor', ...cb } : null };
+}
+
+/** Paint one special; returns {drawn, parts, missing, box}. */
+function paintRoP6InplaySpecial(pctx, sp, host, imgOf) {
+  const miss = { drawn: 0, parts: 0, missing: true, box: null };
+  if (sp.kind === 'dialface') {
+    const im = imgOf(sp.iset, sp.img);
+    if (!im) { host.ensureImage(sp.iset, sp.img); return miss; }
+    paintRoP6DialFace(pctx, sp, im);
+    const rad = ((sp.deg * Math.PI) / 180) % (Math.PI * 2);
+    const hx = (Math.abs(im.w * Math.cos(rad)) + Math.abs(im.h * Math.sin(rad))) / 2;
+    const hy = (Math.abs(im.w * Math.sin(rad)) + Math.abs(im.h * Math.cos(rad))) / 2;
+    return { drawn: 1, parts: 0, missing: false, box: { key: sp.key ?? 'dialface', x0: sp.cx - hx, y0: sp.cy - hy, x1: sp.cx + hx, y1: sp.cy + hy } };
+  }
+  if (sp.kind === 'rawimg') {
+    const im = imgOf(sp.iset, sp.img);
+    if (!im) { host.ensureImage(sp.iset, sp.img); return miss; }
+    withRoP6Clip(pctx, sp.clip ?? null, () => {
       pctx.drawImage({ width: im.w, height: im.h, rgba: im.rgba }, sp.x, sp.y, im.w, im.h);
-      drawn += 1;
-      boxes.push({ key: sp.key ?? 'rawimg', x0: sp.x, y0: sp.y, x1: sp.x + im.w, y1: sp.y + im.h });
-    } else if (sp.kind === 'trycount') {
-      const sizeOf = (img) => { const im = imgOf(ROP6_PASSDECODE_TRY_SET, img); return im ? { w: im.w, h: im.h } : { w: 0, h: 0 }; };
-      let ready = true;
-      for (const ch of sp.str) {
-        const img = ROP6_IMAGEFONT_PASS_TRY.match[ch.codePointAt(0)];
-        if (img === undefined) continue;
-        if (!imgOf(ROP6_PASSDECODE_TRY_SET, img)) {
-          host.ensureImage(ROP6_PASSDECODE_TRY_SET, img);
-          ready = false;
-        }
-      }
-      if (!ready) {
-        missing = true;
-        continue;
-      }
-      const plan = planRop6PassDecodeTryCount(sp.str, sp.area, (img) => sizeOf(img));
-      parts += paintRoP6ImageFontPlanned(pctx, plan, {
-        set: ROP6_PASSDECODE_TRY_SET,
-        image: (set, img) => imgOf(ROP6_PASSDECODE_TRY_SET, img),
-      });
-      drawn += 1;
-      if (Array.isArray(plan.glyphs) && plan.glyphs.length) {
-        let gx0 = Infinity; let gy0 = Infinity; let gx1 = -Infinity; let gy1 = -Infinity;
-        for (const g of plan.glyphs) {
-          gx0 = Math.min(gx0, g.x); gy0 = Math.min(gy0, g.y);
-          gx1 = Math.max(gx1, g.x + g.w); gy1 = Math.max(gy1, g.y + g.h);
-        }
-        boxes.push({ key: sp.key ?? 'trycount', x0: gx0, y0: gy0, x1: gx1, y1: gy1 });
-      }
-    } else if (sp.kind === 'passcursor') {
-      const blink = ((host.frame | 0) % 12) < 6 ? 19 : 20; // +0x264 alternates (794,19)/(794,20) per [0x25b] wrap @0x1fce5c
-      const parsed = host.sets.get(ROP6_PASSDECODE_SET) ?? null;
-      if (!parsed) {
-        host.ensureSet(ROP6_PASSDECODE_SET);
-        missing = true;
-        continue;
-      }
-      const iset = host.imageSetOf(ROP6_PASSDECODE_SET);
-      const fparts = roP6FrameParts(parsed, blink, 0);
-      let ready = !!fparts;
-      if (ready) {
-        for (const p of fparts) {
-          if (!imgOf(iset, p.image)) {
-            host.ensureImage(iset, p.image);
-            ready = false;
-          }
-        }
-      }
-      if (!ready) {
-        missing = true;
-        continue;
-      }
-      const fp = planRoP6Frame(
-        // [p6-VPF2] dims rides the FIRST (only) argument (see the main loop).
-        { slots: [{ set: ROP6_PASSDECODE_SET, data: blink }], state: 0, cutIdx: 0, sets: host.sets, dims: (set, img) => { const im = imgOf(iset, img); return im ? { w: im.w, h: im.h } : null; }, x: sp.x, y: sp.y },
-      );
-      if (!fp) {
-        missing = true;
-        continue;
-      }
-      parts += paintRoP6FramePlanned(pctx, fp, { image: (set, img) => imgOf(iset, img) });
-      drawn += 1;
-      const cb = roP6PartsBox(fparts, iset, imgOf, sp.x, sp.y);
-      if (cb) boxes.push({ key: sp.key ?? 'passcursor', ...cb });
-    } else if (sp.kind === 'scratchfg') {
-      const r = roP6PaintScratchFg(pctx, sp, host);
-      drawn += r.drawn;
-      parts += r.parts;
-      if (r.missing) missing = true;
-      else if (r.drawn) boxes.push({ key: sp.key ?? 'scratchfg', x0: sp.area.x, y0: sp.area.y, x1: sp.area.x + Math.trunc(sp.area.w), y1: sp.area.y + Math.trunc(sp.area.h) });
-    }
+    });
+    return { drawn: 1, parts: 0, missing: false, box: { key: sp.key ?? 'rawimg', x0: sp.x, y0: sp.y, x1: sp.x + im.w, y1: sp.y + im.h } };
   }
+  if (sp.kind === 'trycount') return paintRoP6InplayTryCount(pctx, sp, host, imgOf);
+  if (sp.kind === 'passcursor') return paintRoP6InplayPassCursor(pctx, sp, host, imgOf);
+  if (sp.kind === 'scratchfg') {
+    const r = roP6PaintScratchFg(pctx, sp, host);
+    const box = r.drawn && !r.missing
+      ? { key: sp.key ?? 'scratchfg', x0: sp.area.x, y0: sp.area.y, x1: sp.area.x + Math.trunc(sp.area.w), y1: sp.area.y + Math.trunc(sp.area.h) }
+      : null;
+    return { drawn: r.drawn, parts: r.parts, missing: r.missing, box };
+  }
+  return { drawn: 0, parts: 0, missing: false, box: null };
+}
+
+/** Split the dial-face specials out of the rest: on form 13 the face image
+ *  draws at the DialArea panel (blob off 148), between the BG skin (off
+ *  120) and the FG skin (off 216), so it must paint just before `skinFg13`
+ *  rather than after every sprite. */
+function roP6TakeDialFaces(rest) {
+  const faces = rest.filter((sp) => sp && sp.kind === 'dialface');
+  return { faces, rest: faces.length ? rest.filter((sp) => !sp || sp.kind !== 'dialface') : rest };
+}
+
+export function paintRoP6InplayList(pctx, sprites, specials, host) {
+  let drawn = 0;
+  let parts = 0;
+  let missing = false;
+  const boxes = [];
+  const imgOf = (iset, img) => host.images.get(`${iset}:${img}`) ?? null;
+  const specList = Array.isArray(specials) ? specials : [];
+  const dimPlan = roP6InplayDimPlan(sprites, specList);
+  for (const alpha of dimPlan.lead) paintRoP6Dim(pctx, alpha);
+  const fold = (r) => {
+    drawn += r.drawn;
+    parts += r.parts;
+    if (r.missing) missing = true;
+    if (r.box) boxes.push(r.box);
+  };
+  const { faces, rest } = roP6TakeDialFaces(dimPlan.rest);
+  let facesDone = faces.length === 0;
+  for (const s of sprites || []) {
+    if (!facesDone && s && s.key === 'skinFg13') {
+      for (const sp of faces) fold(paintRoP6InplaySpecial(pctx, sp, host, imgOf));
+      facesDone = true;
+    }
+    fold(paintRoP6InplaySprite(pctx, s, host, imgOf));
+  }
+  if (!facesDone) for (const sp of faces) fold(paintRoP6InplaySpecial(pctx, sp, host, imgOf));
+  for (const sp of rest) fold(paintRoP6InplaySpecial(pctx, sp, host, imgOf));
+  for (const alpha of dimPlan.last) paintRoP6Dim(pctx, alpha);
   return { drawn, parts, missing, boxes };
 }
 

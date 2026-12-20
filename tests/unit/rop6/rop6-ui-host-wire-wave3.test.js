@@ -58,6 +58,8 @@ const OVERLAYS_SRC = fs.readFileSync(new URL('../../../src/packs/rop6/host/overl
 const ASSETS_SRC = fs.readFileSync(new URL('../../../src/packs/rop6/host/assets-prefetch.js', import.meta.url), 'utf8');
 const UI_ART_HOST_SRC = fs.readFileSync(new URL('../../../src/packs/rop6/render/ui-art-host.js', import.meta.url), 'utf8');
 const INGAME_SRC = fs.readFileSync(new URL('../../../src/packs/rop6/host/ingame-menus.js', import.meta.url), 'utf8');
+const BOOT_SRC = fs.readFileSync(new URL('../../../src/packs/rop6/host/boot.js', import.meta.url), 'utf8');
+const STATE_SRC = fs.readFileSync(new URL('../../../src/packs/rop6/host/state.js', import.meta.url), 'utf8');
 const MINIGAMES_SRC = fs.readFileSync(new URL('../../../src/packs/rop6/host/minigames.js', import.meta.url), 'utf8');
 const TALENT_SRC = fs.readFileSync(new URL('../../../src/packs/rop6/host/talent-qte.js', import.meta.url), 'utf8');
 
@@ -271,12 +273,12 @@ test('P6-UI-16: the snapshot and the pick stream both use the live delta', () =>
   assert.match(pick, /Math\.trunc\(down\.x\) - off8\.x/u);
 });
 
-test('P6-UI-16: 0x8000 clears only for Panel touch cells, never kind-3 art sprites', () => {
+test('P6-UI-16: the hit walk keeps authored id-words (BeenHit skips bit15; no clear lane)', () => {
   const hit = sourceSlice('const rop6MgHitNamed = (mount, x, y) => {', 'const rop6MgSnapshot = () => {', 0, MINIGAMES_SRC);
-  assert.match(hit, /el\.name\.startsWith\('m_pnlTouch_'\)/u);
-  assert.match(hit, /el\.kind === 9 \|\| el\.kind === 'Panel' \|\| el\.kind === 15/u);
-  assert.match(hit, /& ~0x8000/u);
-  assert.equal((MINIGAMES_SRC.match(/~0x8000/gu) || []).length, 1, 'exactly one idWord clear in the host');
+  assert.doesNotMatch(hit, /idWordOf/u, 'no id-word override: authored words reach BeenHit verbatim');
+  assert.doesNotMatch(hit, /~0x8000/u, 'no hidden-bit clear: form 42 authored-hidden touch twins stay dead (input rides the m_sg* twins)');
+  assert.equal((MINIGAMES_SRC.match(/~0x8000/gu) || []).length, 0, 'no idWord clear in the host');
+  assert.match(hit, /formHitAt\(mount\.formAdj \|\| mount\.form, Math\.trunc\(x\), Math\.trunc\(y\)\)/u);
 });
 
 test('P6-UI-R3: Lockpick form 8 stays uncancellable (native parity)', () => {
@@ -489,4 +491,33 @@ test('P6-UI-24: map 133 paints the title mask right before the speaker portraits
   assert.equal(masks[0].z, 1);
   assert.match(masks[0].fill, /^rgba\(8,10,14,0\.88\)$/u);
   assert.equal(plan.overlaps.length, 1, 'the portrait rect covers the title card');
+});
+
+test('wave-4B2: settled steady blit + Form 36 fade + back sound wire through the host lanes', () => {
+  // Assets host owns the settle-aware blit (raw blit stays surface-local).
+  assert.match(ASSETS_SRC, /rop6SettledSteady/u);
+  assert.match(ASSETS_SRC, /const rop6VpfSettledBlit =/u);
+  assert.match(ASSETS_SRC, /blitSettled: h\.rop6VpfSettledBlit/u);
+  // In-game menu + mission lanes settle on their form ages.
+  const menuArt = sourceSlice('const rop6VpfMenuArtPaint', 'const rop6VpfMenuRailPaint', 0, INGAME_SRC);
+  assert.match(menuArt, /rop6VpfSettledBlit/u);
+  assert.match(menuArt, /rop6VpfTickFor\('menu'\)/u);
+  assert.match(INGAME_SRC, /rop6VpfTickFor\('hud'\)/u, 'HUD paint reads its own form age');
+  assert.match(INGAME_SRC, /paintRop6FadeOverlay/u);
+  // Form 36 fade lanes live in shared host state (479 mainmenu / 481 ingame).
+  assert.match(STATE_SRC, /ROP6_FADE_FORM_ID = 36/u);
+  assert.match(STATE_SRC, /mainmenu: 479, ingame: 481/u);
+  assert.match(STATE_SRC, /export function rop6NoteFadeOpen/u);
+  assert.match(STATE_SRC, /export function paintRop6FadeOverlay/u);
+  assert.match(HUB_SRC, /rop6NoteFadeOpen\(hostState, 'mainmenu'/u);
+  assert.match(HUB_SRC, /paintRop6FadeOverlay/u);
+  // Device back sounds backbtn_common on the pause + subscreen back lanes.
+  const escapeClose = sourceSlice('c.rop6CloseOverlayForEscape =', 'c.syncOverlayFormStack =', 0, OVERLAYS_SRC);
+  assert.match(escapeClose, /backbtn_common/u);
+  const stepBack = sourceSlice('c.rop6StepBackSubscreen =', 'c.syncHubFormStack =', 0, HUB_SRC);
+  assert.match(stepBack, /backbtn_common/u);
+  // Title drawList settles appear->steady and clips to ancestor panels.
+  assert.match(BOOT_SRC, /rop6TitleSettledFor/u);
+  assert.match(BOOT_SRC, /rop6SettledSteady\(plan\.slots, 1, tick/u);
+  assert.match(BOOT_SRC, /__rop6SpriteQueue/u);
 });

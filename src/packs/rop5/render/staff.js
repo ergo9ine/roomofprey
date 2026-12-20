@@ -64,7 +64,7 @@
  * @module render/rop5/staff
  */
 
-import { layoutRoP5Dialogue, paintRoP5Dialogue } from '../ui/dialogue.js';
+import { layoutRoP5Dialogue } from '../ui/dialogue.js';
 import { describeRoP5Cut, describeRoP5Frame, paintRoP5Frame } from './sprite.js';
 import {
   ROP5_FONT_SLOTS,
@@ -180,13 +180,38 @@ function rowBytes(staff, row) {
  * (default: single line — the engine's @0x181b8e metric is font-fed).
  * Returns the same shape @0x141580 Initialises (payload fields {y,row,h}).
  */
+/** Default EFont temp-tag row height (`GetTxtLineHeightPixel @0x181b8e`):
+ *  the Slot-1 height plus 1px per additional wrapped line. Production
+ *  hosts inject their measured `rowHeight`; this default keeps headless
+ *  hosts on the native spawn cadence (a new row only once the previous
+ *  row's bottom clears the screen bottom, @0x141708). */
+export function rop5StaffDefaultRowHeight(bytes, wrapW) {
+  const buf = bytes ?? new Uint8Array(0);
+  const raw = buf.length > 0 ? new TextDecoder().decode(buf) : '';
+  const layoutLines = layoutRoP5Dialogue(buf, {
+    maxWidth: wrapW,
+    measure: (b, pos, len) => {
+      const text = new TextDecoder().decode(b.subarray(pos, pos + len)).replace(/[\u0000-\u001f]/g, '');
+      let w = 0;
+      for (const ch of text) {
+        const cp = ch.codePointAt(0);
+        w += cp >= 0x1100 ? 20 : Math.round(20 * 0.55);
+      }
+      return w;
+    },
+  }).lines.length;
+  const newlineLines = (raw.match(/\n/g) ?? []).length + (raw ? 1 : 0);
+  const lines = Math.max(1, layoutLines, newlineLines);
+  return ROP5_FONT_SLOTS.slot1.height + (lines - 1);
+}
+
 export function spawnRoP5StaffRow(staff) {
   if (staff.next >= staff.count) return staff; // @0x141652-8 gate
   const row = staff.next;
   const bytes = rowBytes(staff, row);
   const h = staff.rowHeight
     ? staff.rowHeight(bytes ?? new Uint8Array(0), staff.wrapW)
-    : 1;
+    : rop5StaffDefaultRowHeight(bytes ?? new Uint8Array(0), staff.wrapW);
   return {
     ...staff,
     rows: [...staff.rows, { y: staff.viewH, row, h }], // @0x1416a0/@0x1416a2
@@ -519,14 +544,77 @@ function staffFontOf(assets) {
   return { ...font, cssFont: formatRop5CssFont(font) };
 }
 
+function staffCssColor(argb) {
+  const c = Number(argb) >>> 0;
+  const hex = (v) => v.toString(16).padStart(2, '0');
+  return `#${hex((c >>> 16) & 0xff)}${hex((c >>> 8) & 0xff)}${hex(c & 0xff)}`;
+}
+
+/** Visible SET_38 payload text: inline `\x07<digit>`/`\x0b` tags removed,
+ *  newlines (including trailing blank lines) preserved verbatim. */
+function staffLineText(bytes) {
+  const raw = new TextDecoder().decode(bytes ?? new Uint8Array(0));
+  let out = '';
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i];
+    if (ch === '\u0007') { i += 1; continue; }
+    if (ch === '\u000b') continue;
+    out += ch;
+  }
+  return out;
+}
+
+/**
+ * One staff row as the native `EFont::DrawString` @0x181ee0 op: a single
+ * base-colour (IN) text op at the row anchor (align 0xa), carrying the
+ * full SET_38 payload including trailing blank lines. Blank internal
+ * lines advance the next segment by the slot-1 line height; trailing
+ * blank lines ride on the last emitted segment (invisible glyphs, exact
+ * op text). Rows with no bytes paint nothing (never invented text).
+ * @returns ops painted for the row (1 per non-empty segment).
+ */
+function paintStaffLine(ctx, op, font) {
+  if (!op.bytes || op.bytes.length === 0) return 1;
+  const parts = staffLineText(op.bytes).split('\n');
+  let lastSeg = -1;
+  for (let i = 0; i < parts.length; i += 1) if (parts[i]) lastSeg = i;
+  if (lastSeg < 0) return 1;
+  const align = Number.isFinite(op.align) ? Math.trunc(op.align) : ROP5_STAFF_ALIGN;
+  const textAlign = (align & 0x04) !== 0 ? 'right' : (align & 0x02) !== 0 ? 'center' : 'left';
+  const textBaseline = (align & 0x10) !== 0 ? 'middle' : 'top';
+  const lineHeight = Number.isFinite(font.lineHeight) && font.lineHeight > 0
+    ? font.lineHeight : ROP5_FONT_SLOTS.slot1.lineHeight;
+  let painted = 0;
+  ctx.save();
+  try {
+    ctx.font = font.cssFont;
+    ctx.textAlign = textAlign;
+    ctx.textBaseline = textBaseline;
+    ctx.fillStyle = staffCssColor(op.style?.fill ?? ROP5_STAFF_COLOR_IN);
+    ctx.strokeStyle = staffCssColor(op.style?.outline ?? ROP5_STAFF_COLOR_OUT);
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    for (let i = 0; i <= lastSeg; i += 1) {
+      const seg = parts[i];
+      if (!seg) continue;
+      const text = i === lastSeg ? seg + '\n'.repeat(parts.length - 1 - i) : seg;
+      const y = op.y + i * lineHeight;
+      if (typeof ctx.strokeText === 'function') ctx.strokeText(text, op.x, y);
+      ctx.fillText(text, op.x, y);
+      painted += 1;
+    }
+  } finally {
+    ctx.restore();
+  }
+  return painted;
+}
+
 /**
  * Paint a staff plan on a recording-compatible 2D ctx: the backdrop is a
- * plain fillRect; each line runs the frozen tag layout at the proven wrap
- * width then draws via `paintRoP5Dialogue` (translate 0, anchor = the
- * scrolled y at x = viewW>>1, align 0xa, IN/OUT colours, font from
- * `assets.staffFont`/`assets.font` slot1 20px, measuring from the slot1
- * measure). Rows with no bytes emit layout nothing (empty string draws
- * nothing — never invented text).
+ * plain fillRect; each staff line emits the native DrawString op (anchor
+ * = the scrolled y at x = viewW>>1, align 0xa, IN/OUT colours, font from
+ * `assets.staffFont`/`assets.font` slot1 20px).
  * @returns ops painted.
  */
 export function paintRoP5Staff(ctx, plan, assets) {
@@ -548,28 +636,7 @@ export function paintRoP5Staff(ctx, plan, assets) {
     } else if (op.kind === 'staffSkip') {
       painted += paintStaffSkip(ctx, op, assets);
     } else if (op.kind === 'staffLine') {
-      if (!op.bytes || op.bytes.length === 0) {
-        painted += 1; // empty row: layout runs, paints nothing
-        continue;
-      }
-      const measure = font.measure ?? assets?.staffMeasure ?? assets?.measure;
-      const layout = layoutRoP5Dialogue(op.bytes, {
-        maxWidth: op.wrapW,
-        measure,
-      });
-      ctx.save();
-      try {
-        paintRoP5Dialogue(ctx, {
-          bytes: op.bytes,
-          layout,
-          anchor: { x: op.x, y: op.y, align: op.align },
-          font,
-          style: op.style,
-        });
-      } finally {
-        ctx.restore();
-      }
-      painted += 1;
+      painted += paintStaffLine(ctx, op, font);
     }
   }
   return painted;

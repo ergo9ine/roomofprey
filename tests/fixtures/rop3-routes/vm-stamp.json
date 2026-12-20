@@ -1,6 +1,6 @@
 {
  "note": "sha256 fingerprint of the VM source set that produced every replay-derived oracle in this directory. tests/rop3-routes.test.js fails when the sources drift without `npm run rop3:regen`.",
- "hash": "c2f76bf20bbeb1627b8179a69527330037caf69d33b8da94a7bc443ff840412d",
+ "hash": "37a874968c8eb87d632b3d1c6d12c225d826b16a1f7b28d7b5b4b7811a9d60c6",
  "files": [
   "src/packs/rop3/core/audio-policy.js",
   "src/packs/rop3/core/battle-state.js",

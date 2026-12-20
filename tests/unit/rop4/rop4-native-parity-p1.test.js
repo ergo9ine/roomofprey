@@ -4572,7 +4572,8 @@ const synthMap = (id, funcHex) => ({
   conditions: { count: 1, chunks: [{ id: 0, hex: '00' }] },
   strings: { count: 0, entries: [] },
 });
-const freshSession = (maps = [synthMap(950, '11')]) => new RoP4GameSession({
+const freshSession = (maps = [synthMap(950, '11')], patchPolicy = undefined) => new RoP4GameSession({
+  patchPolicy,
   maps, sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]), gamePack: { id: 4 }, clearCount: 0,
 });
 
@@ -4766,10 +4767,17 @@ test('VM: op111 = mission 5, then the native overwrite (2 -> 1), id 36 all-clear
   assert.equal((s.game.missionBytes4[0] >> 5) & 1, 1, 'SetMissionSwitch(5,1) @0x87eb0');
   // a "seen" (2) ending re-latches to 1 on re-reach (Set2BitSwitch(value 1) unconditional)
   K.set2Bit4(s.profile.endings, 5, 2);
-  const again = freshSession([synthMap(952, '6f05' + '11')]);
+  const again = freshSession([synthMap(952, '6f05' + '11')], STRICT_ORIGINAL_ROP4_POLICY);
   K.set2Bit4(again.profile.endings, 5, 2);
   again.loadMap(952);
   assert.equal(K.get2Bit4(again.profile.endings, 5), 1);
+  const repeat = freshSession([synthMap(952, '6f24' + '11')]);
+  for (let i = 0; i < 40; i += 1) K.set2Bit4(repeat.profile.endings, i, i === 36 ? 2 : 1);
+  repeat.loadMap(952);
+  assert.equal(K.get2Bit4(repeat.profile.endings, 36), 2);
+  assert.equal(repeat.game.kgame4.allClear192E, 1);
+  assert.equal((repeat.game.missionBytes4[2] >> 6) & 1, 1);
+  assert.equal(repeat.effects.find(e => e.type === 'ending').isNew, false);
   // id 36 stamps gd+0x192e; all forty -> mission 22 + a popup
   const last = freshSession([synthMap(953, '6f24' + '11')]);
   for (let i = 0; i < 40; i += 1) if (i !== 36) K.set2Bit4(last.profile.endings, i, 1);

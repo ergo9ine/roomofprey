@@ -801,9 +801,14 @@ test('matrix derived fields equal the regen script output (the fixture is no lon
   assert.equal(fresh.counts.pack6.mobileTagged, 27, 'pack6 lane: 27 mobile-tagged (26 phone + the choice-vm seam)');
   assert.equal(fresh.counts.pack6.phoneProfile, 26, 'pack6 lane: 26 phone-profile (round 10: + side-unlock; step b: + costume-buy, inven-drag)');
   // 311 = 245 tracked (218 + the 27 Pack 2 ending canvas/native cases from fd787ac3e, desktop/canvas only so counts / phoneProfileTotal / pack6Phone are unmoved; 218 was 217 + rop3-shell2-front-net, P3-SB-19; 217 was 209 + the four series chooser cases + the four pack-4 collection cases; the P3-SB-19 case carries no phone profile,
-  // so counts / phoneProfileTotal were unmoved) + 20 pack-4 + 19 pack-5 + 27 pack-6
+  // so counts / phoneProfileTotal were unmoved) + 20 pack-4 + 19 pack-5 + 27 pack-6.
+  // The pack-5 seam separation (13 pure-Node runtime-seam cases moved from
+  // tests/headless/rop5-mobile.mjs to tests/unit/rop5/rop5-mobile-seam.test.js)
+  // drops the headless combined registry by 13: 311 -> 298. The seam cases
+  // carried no mobile tag and no phone profile, so counts.pack5 (6/6) and
+  // phoneProfileTotal are unmoved.
   assert.equal(fresh.registryHeadlines.tracked, 245, 'tracked cases.mjs registry');
-  assert.equal(fresh.registryHeadlines.total, 311, 'combined registry: 245 tracked + 20 pack-4 + 19 pack-5 + 27 pack-6');
+  assert.equal(fresh.registryHeadlines.total, 298, 'combined registry: 245 tracked + 20 pack-4 + 6 pack-5 + 27 pack-6 (13 pack-5 seam cases now in tests/unit/rop5/rop5-mobile-seam.test.js)');
 });
 });
 
@@ -976,9 +981,18 @@ test('pack 5: six phone-profile mobile case DEFINITIONS present (profile pinned,
     'rop5-mobile-gameover-touch',
     'rop5-mobile-worldmap-cross',
   ];
+  assert.equal(rop5MobileCases.length, 6, 'rop5-mobile.mjs holds six cases (the browser-live phone lane only; the thirteen pure-Node seam cases moved to tests/unit/rop5/rop5-mobile-seam.test.js)');
   assert.equal(
     rop5MobileCases.filter((c) => c.contextOptions?.isMobile).length, 6,
-    'six pack-5 phone cases (the seam cases ride no profile)',
+    'six pack-5 phone cases',
+  );
+  for (const c of rop5MobileCases) {
+    assert.equal(c.layer, 'browser-live', `${c.id}: browser-live (zero runtime-seam entries remain in rop5-mobile.mjs)`);
+    assertFullPhoneProfile(c);
+  }
+  assert.equal(
+    rop5MobileCases.filter((c) => c.layer === 'runtime-seam').length, 0,
+    'zero runtime-seam entries in tests/headless/rop5-mobile.mjs',
   );
   for (const id of ids) {
     const c = byId(rop5MobileCases, id);
@@ -986,13 +1000,17 @@ test('pack 5: six phone-profile mobile case DEFINITIONS present (profile pinned,
     assert.equal(c.layer, 'browser-live', `${id}: browser-live`);
     assertFullPhoneProfile(c);
   }
-  // The seam cases (no contextOptions by design): the choice-origin gap pin,
-  // the settled choice placement answered by finger, the form router
-  // enter/leave proof, the touch-save round trip, the finger-pageable
-  // collection (P5-AC), the options-volume -> audio round trip (P5-AC), the
-  // three investigation screens of P5-BC (inquiry / subs / insight), the
-  // two popup variants of P5-CC (op204 char popup / op71 printpopup), and the
-  // host-side frame teardown of P5-DC (router.closeForm / vmClose).
+  // The seam cases moved to tests/unit/rop5/rop5-mobile-seam.test.js as
+  // standalone node:test tests: the choice-origin gap pin, the settled
+  // choice placement answered by finger, the form router enter/leave proof,
+  // the touch-save round trip, the finger-pageable collection (P5-AC), the
+  // options-volume -> audio round trip (P5-AC), the three investigation
+  // screens of P5-BC (inquiry / subs / insight), the two popup variants of
+  // P5-CC (op204 char popup / op71 printpopup), the host-side frame teardown
+  // of P5-DC (router.closeForm / vmClose), and the world-map crossing seam.
+  const seamPath = path.join(path.dirname(fileURLToPath(__TESTS_URL)), 'unit', 'rop5', 'rop5-mobile-seam.test.js');
+  assert.ok(fs.existsSync(seamPath), 'tests/unit/rop5/rop5-mobile-seam.test.js exists');
+  const seamText = fs.readFileSync(seamPath, 'utf8');
   for (const id of [
     'rop5-mobile-choice-touch-gap',
     'rop5-mobile-choice-touch',
@@ -1008,12 +1026,11 @@ test('pack 5: six phone-profile mobile case DEFINITIONS present (profile pinned,
     'rop5-mobile-inquiry-host-close',
     'rop5-mobile-worldmap-cross-seam',
   ]) {
-    const c = byId(rop5MobileCases, id);
-    assert.ok(c, `${id} present`);
-    assert.equal(c.layer, 'runtime-seam', `${id} is a seam pin`);
-    assert.equal(c.contextOptions, undefined, `${id} rides no phone profile`);
+    assert.ok(
+      new RegExp(`test\\('${id}'`).test(seamText),
+      `${id} declared in a test('...') call in tests/unit/rop5/rop5-mobile-seam.test.js`,
+    );
   }
-  assert.equal(rop5MobileCases.length, 19, 'rop5-mobile.mjs holds nineteen cases (six phone + thirteen seam; the game-over popup and the world-map crossing pair added across rounds)');
 });
 
 test('pack 6: twenty-six phone-profile mobile case DEFINITIONS present (profile pinned, passing never asserted)', () => {

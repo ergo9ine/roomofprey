@@ -69,7 +69,7 @@ export const ROP5_BACKLOG_IMG = Object.freeze({ // staged image headers (pinned 
 
 const P = (offset, reg, idWord, x, y, w, h, s8a, m1, m2, children = []) => Object.freeze({
   offset, reg, kind: 8, idWord, x, y, w, h,
-  tail: Object.freeze({ UNKNOWN_HEAD_S8: s8a, UNKNOWN_HEAD_U16B: m1, UNKNOWN_HEAD_U16C: m2 }),
+  tail: Object.freeze({ anchorMode: s8a, marginX: m1, marginY: m2 }),
   children: Object.freeze(children),
 });
 const S = (offset, reg, idWord, w, h, dataIdx) => Object.freeze({
@@ -207,14 +207,17 @@ const VOICE_PLAY = (id, via) => ({ type: 'audio', event: { k: 'play', bus: 2, ch
 
 /** Native Slot 0 render height (`50` big / `36` small, `EFont+4`), with the
  * legacy font-size caller value normalized to the render height so the BackLog
- * line pitch is always the native `63` / `49` px. */
+ * line pitch is always the native `63` / `49` px. A caller that configures no
+ * font at all reads the zero-initialised EFont height member (0), matching
+ * OnConstruct's `vt+0x30` read before `SetCurFont(0)` registers a slot;
+ * production hosts always pass the configured slot height. */
 function rop5BacklogRenderHeight(fontHeight, font, smallUi) {
   const slot0 = rop5FontSlot(0, smallUi);
   let raw = null;
   if (font && typeof font === 'object' && Number.isFinite(font.height)) raw = font.height;
   else if (Number.isFinite(fontHeight)) raw = fontHeight;
   else if (font && typeof font === 'object' && Number.isFinite(font.size)) raw = font.size;
-  if (!Number.isFinite(raw) || raw <= 0) return u8(slot0.height);
+  if (!Number.isFinite(raw) || raw <= 0) return 0;
   const n = Math.round(raw);
   const bigSize = ROP5_FONT_SLOTS.slot0.big.size;
   const smallSize = ROP5_FONT_SLOTS.slot0.small.size;
@@ -222,8 +225,29 @@ function rop5BacklogRenderHeight(fontHeight, font, smallUi) {
   return u8(n);
 }
 
+/** `addBackLogData` voice gate @0x13cf50 (tail @0x13cfa2-aa): the stored
+ *  voice is cleared to -1 unless `GetSwitchBuyVoice(chapter)` @0x120060
+ *  returns 1 for the current chapter. A fresh GameSwitch has no BuyVoice
+ *  bit set, so ungated records lose their voice icon/replay and the name
+ *  draws at the full text X with the full wrap width in `__DrawLogData`
+ *  @0x13d564. `voiceBought` may be a boolean or a per-record predicate;
+ *  `undefined` means the caller did not gate (live hosts without the native
+ *  chapter switch wired in) and records pass through uncensored; only
+ *  `false` (or a predicate that does not return true) clears the voice. */
+export function rop5BacklogGateVoices(records, voiceBought) {
+  if (voiceBought === undefined || !Array.isArray(records)) return records;
+  const bought = (rec) => (typeof voiceBought === 'function'
+    ? voiceBought(rec) === true
+    : voiceBought === true);
+  return records.map((rec) => {
+    const voice = Number.isInteger(rec?.voice) ? rec.voice : -1;
+    if (voice < 0 || bought(rec)) return rec;
+    return { ...rec, voice: -1 };
+  });
+}
+
 /** ShowForm -> OnConstruct @0x13d8cc (+ __CheckLogData, __CheckScrollBarEnable). */
-export function createRoP5Backlog({ records, surface, fontHeight, font, measure, nameOf, cache, art, instant, patchPolicy }) {
+export function createRoP5Backlog({ records, surface, fontHeight, font, measure, nameOf, cache, art, instant, patchPolicy, voiceBought }) {
   const geom = roP5BacklogGeometry(surface.width, surface.height);
   const textW = geom.area.w;
   const areaH = geom.area.h;
@@ -233,7 +257,10 @@ export function createRoP5Backlog({ records, surface, fontHeight, font, measure,
   const voiceH = ROP5_BACKLOG_IMG.voice.h;
   const voiceDy = s8((lineH - voiceH) >> 1);
   const visible = s8(Math.trunc(areaH / lineH));
-  const recs = measureRoP5BacklogRecords(records, { textW, measure, nameOf, voiceW, cache });
+  const recs = measureRoP5BacklogRecords(
+    rop5BacklogGateVoices(records, voiceBought),
+    { textW, measure, nameOf, voiceW, cache },
+  );
   let total = 0;
   for (const r of recs) total += s8(r.lines);
   total = s16(total);
@@ -803,7 +830,15 @@ export function roP5BacklogView(st) {
       clip: st.geom.area, rows: st.drawn.rows, rules: st.drawn.rules,
       rule: Object.freeze({
         setNo: cfg.ruleSet, left: cfg.ruleL, mid: cfg.ruleM, right: cfg.ruleR,
-        xLeft: st.geom.area.x, xMid: st.geom.area.x + ROP5_BACKLOG_RULE_CAP,
+        xLeft: st.geom.area.x,
+        // The middle rule segment is centre-anchored on its unscaled slot
+        // centre (@0x13e0d4), so its scaled dest left edge lands left of the
+        // area when the stretch exceeds the slot.
+        xMid: (() => {
+          const midScaleX = Math.trunc(f32(f32(f32(f32(st.textW - ROP5_BACKLOG_RULE_INSET) * 100) / ROP5_BACKLOG_RULE_CAP) + 0.5));
+          const scaledW = Math.floor((ROP5_BACKLOG_RULE_CAP * midScaleX) / 100);
+          return Math.floor((st.geom.area.x + ROP5_BACKLOG_RULE_CAP + ROP5_BACKLOG_RULE_CAP / 2) - scaledW / 2);
+        })(),
         xRight: st.geom.area.x + st.textW - ROP5_BACKLOG_RULE_CAP,
         midScaleX: Math.trunc(f32(f32(f32(f32(st.textW - ROP5_BACKLOG_RULE_INSET) * 100) / ROP5_BACKLOG_RULE_CAP) + 0.5)),
       }),

@@ -41,14 +41,20 @@ tables in `ui/wiring.js` (Forms 44/53/54), `ui/screens.js`
 minigame key tables (`core/minigames/*_KEYS`, Form 40 keypad; the other
 minigame modules and `render/form-paint.js` carry no reg wiring tables).
 Native distinct `(regIndex, eventKind in {1,3})` bindings from the merged
-base+driver `OnConstruct` extraction are matched against that union;
-active forms (not dead/data-only/server-fed) with missing bindings are
-`warning` findings listing every unwired `reg:event` (never `error`, so
-`--check` stays green while Step 2 can inspect
-`summary.wiredForms` / `matchedBindings` / `unwiredActiveBindings` and
-the top-level `wiring` section), dead/data-only/server-fed forms stay
-separate `info` findings, and forms with no native event bindings are
-structural (no finding).
+base+driver `OnConstruct`/`StartUp` extraction (CFG-following, with
+bounded 1-2 hop descents into `Handler*::Init` /
+`GameUtil_UIHandler_*::Init` helpers) are matched against that union.
+Unwired event-1 keys on active forms are missing interactive controls
+(`wiring_ev1_missing`, `warning`); unwired event-3 keys are OnDraw
+painter hooks (`wiring_ev3_painter_hook`, `info`, dispatched by the
+tree painter). Debug form 24 (`cFormSpriteTest`) is offline-unreachable
+`info`, excluded from both active counters. Dead/data-only/server-fed
+forms stay separate `info` findings, and forms with no native event
+bindings are structural (no finding). `form_tree_parity` compares the
+`forms.js` kind/leaf/container tables structurally against the shipped
+`1_*.bin` blobs and proves repeatMode support by a parsed call chain
+(extractor on `node.idWord` -> end-mode branches -> painter forward),
+never by a file-wide substring grep.
 
 CLI:
   --out [path]  write indented UTF-8 JSON report (default path when the
@@ -150,6 +156,8 @@ CATEGORIES = (
     "oob_image",
     "hydration_hidden_mismatch",
     "wiring_mismatch",
+    "wiring_ev1_missing",
+    "wiring_ev3_painter_hook",
     "form_tree_parity",
 )
 
@@ -753,15 +761,20 @@ class OnConstructExtractor:
         self.show_vas: set[int] = set()
         self.show_childs_vas: set[int] = set()
         self.oc_rows: list[tuple] = []
+        self.startup_rows: list[tuple] = []
+        self.by_va_full: dict[int, tuple] = {}
         for row in symbols:
             try:
                 va, size, name = int(row[0]), int(row[1]), str(row[2])
             except Exception:
                 continue
             self.by_va.setdefault(va & ~1, name)
+            self.by_va_full.setdefault(va & ~1, (size, name))
             segs = demangle_segments(name)
             if len(segs) >= 2 and segs[1] == "OnConstruct":
                 self.oc_rows.append((va, size, name, segs[0]))
+            if len(segs) >= 2 and segs[1] == "StartUp":
+                self.startup_rows.append((va, size, name, segs[0]))
             if name.startswith("_ZTV") and len(name) > 4:
                 # _ZTV<len><Class> with nothing after the class segment
                 m = re.fullmatch(r"_ZTV(\d+)(.+)", name)
@@ -774,6 +787,7 @@ class OnConstructExtractor:
             if name == "_ZN14cflUiContainer10ShowChildsEj":
                 self.show_childs_vas.add(va & ~1)
         self._thunk_slot_cache: dict[int, object] = {}
+        self._wrapper_slot_cache: dict[int, object] = {}
         self.md = None
         if Cs is not None:
             self.md = Cs(CS_ARCH_ARM, CS_MODE_THUMB)
@@ -830,201 +844,597 @@ class OnConstructExtractor:
                 return slot, target, sym
         return slot, None, self.by_va.get(thunk_va & ~1)
 
-    # -- one OnConstruct function ---------------------------------------
-    def extract_function(self, va: int, size: int, name: str):
+    # -- small virtual-dispatch wrappers --------------------------------
+    def _wrapper_slot(self, va):
+        """Slot of a tiny `ldr rD,[r0]; ldr rD,[rD,#slot]; blx rD` callee.
+
+        Covers both engine vtable thunks and the unnamed store-then-call
+        helpers used by the Extra handlers (e.g. @0x130cb0/@0x132d9c,
+        which dispatch slot 0x90 and then store the event code). Only
+        tiny callees (no symbol, or symbol size <= 32) qualify, so a
+        large constructor that merely starts with a vtable load is
+        never mistaken for a wrapper.
+        """
+        if va is None or self.md is None:
+            return None
+        key = va & ~1
+        if key in self._wrapper_slot_cache:
+            return self._wrapper_slot_cache[key]
+        slot = None
+        row = self.by_va_full.get(key)
+        if row is None or row[0] <= 32:
+            try:
+                code = self.elf.read(key, 40)
+            except Exception:
+                code = b""
+            insns = list(self.md.disasm(code, key))[:8] if code else []
+            for i in range(len(insns)):
+                if insns[i].mnemonic.split(".")[0] != "ldr":
+                    continue
+                m0 = _RE_LDR_MEM.match(insns[i].op_str.strip())
+                if not (m0 and m0.group(2) == "r0" and (m0.group(3) is None)):
+                    continue
+                dst = m0.group(1)
+                for j in range(i + 1, min(len(insns), i + 5)):
+                    if insns[j].mnemonic.split(".")[0] != "ldr":
+                        continue
+                    m1 = _RE_LDR_MEM.match(insns[j].op_str.strip())
+                    if not (m1 and m1.group(1) == dst and m1.group(2) == dst
+                            and m1.group(3) and m1.group(3).startswith("#")):
+                        continue
+                    for k in range(j + 1, min(len(insns), j + 3)):
+                        if insns[k].mnemonic.split(".")[0] in ("blx", "b") \
+                                and insns[k].op_str.strip() == dst:
+                            slot = _parse_imm(m1.group(3) or "")
+                    if slot is not None:
+                        break
+                if slot is not None:
+                    break
+        self._wrapper_slot_cache[key] = slot
+        return slot
+
+    def _helper_init_info(self, va):
+        """(base, size, name) for a Handler*/GameUtil_UIHandler_* Init."""
+        if va is None:
+            return None
+        row = self.by_va_full.get(va & ~1)
+        if not row:
+            return None
+        size, name = row
+        segs = demangle_segments(name)
+        if len(segs) >= 2 and segs[1] == "Init" and (
+                "Handler" in segs[0] or segs[0].startswith("GameUtil_UIHandler_")):
+            return (va & ~1, size, name)
+        return None
+
+    # -- CFG symbolic simulation of one function -------------------------
+    def _simulate(self, base, size, name, *, depth, entry_regs, frame_id,
+                  stack_base, frames, obj_fields, root_token, root_name,
+                  root_base):
         bindings: list[dict] = []
         visibility: list[dict] = []
         calls: list[int] = []
-        if self.md is None or size < 4 or not self.elf.ok:
+        if self.md is None or size < 4 or not self.elf.ok or depth > 2:
             return bindings, visibility, calls
-        base = va & ~1
+        base = base & ~1
         code = self.elf.read(base, size)
         if len(code) < 4:
             return bindings, visibility, calls
-        # reg -> descriptor tuple: ('const',v) ('lit',v) ('this',)
-        # ('elem',field) ('gotbase',va) ('thunk',va) ('vptr',) ('slot',n)
-        # r0 is the `this` argument on entry (AAPCS first arg).
-        regs: dict[str, tuple] = {"r0": ("this",)}
+        insns = list(self.md.disasm(code, base))
+        if not insns:
+            return bindings, visibility, calls
+        by_addr = {ins.address: ins for ins in insns}
+        fall_of = {ins.address: ins.address + ins.size for ins in insns}
+        frame = frames.setdefault(frame_id, {})
 
-        def get(reg):
-            return regs.get(reg, ("unknown",))
+        def objbase_of(desc):
+            if not desc:
+                return None
+            if desc[0] == "this":
+                return (root_token, 0)
+            if desc[0] == "thisPlus":
+                return (root_token, desc[1])
+            if desc[0] == "objBase":
+                return (desc[1], desc[2])
+            return None
 
-        def set_reg(reg, desc):
-            regs[reg] = desc
+        def const_val(desc):
+            if desc and desc[0] in ("const", "lit") and isinstance(desc[1], int):
+                return desc[1] & 0xFFFFFFFF
+            return None
 
-        def handle_call(target_va, slot, addr):
+        def read_desc(base_desc, off):
+            ob = objbase_of(base_desc)
+            if ob:
+                tok, o = ob
+                key = (tok, o + off)
+                if key in obj_fields:
+                    return obj_fields[key]
+                if isinstance(tok, tuple) and tok and tok[0] == "formThis":
+                    return ("elem", o + off)
+                return ("objField", tok, o + off)
+            if base_desc and base_desc[0] == "stackPtr":
+                return frame.get(base_desc[2] + off, ("unknown",))
+            if base_desc and base_desc[0] == "elem":
+                return obj_fields.get((base_desc, off), ("objField", base_desc, off))
+            return ("unknown",)
+
+        def store_desc(base_desc, off, val):
+            ob = objbase_of(base_desc)
+            if ob:
+                tok, o = ob
+                obj_fields[(tok, o + off)] = val
+                return
+            if base_desc and base_desc[0] == "stackPtr":
+                frame[base_desc[2] + off] = val
+                return
+            if base_desc and base_desc[0] == "elem":
+                obj_fields[(base_desc, off)] = val
+
+        def add_desc(desc, delta):
+            ob = objbase_of(desc)
+            if ob:
+                return ("objBase", ob[0], ob[1] + delta)
+            if desc and desc[0] == "stackPtr":
+                return ("stackPtr", desc[1], desc[2] + delta)
+            if desc and desc[0] in ("const", "lit") and isinstance(desc[1], int):
+                return ("const", (desc[1] + delta) & 0xFFFFFFFF)
+            if desc and desc[0] == "elem":
+                return ("objField", desc, delta)
+            if desc and desc[0] == "gotbase":
+                return ("gotbase", (desc[1] + delta) & 0xFFFFFFFF)
+            return ("unknown",)
+
+        def reg_field_of(desc):
+            if desc and desc[0] == "elem":
+                return desc[1], _reg_index_of_field(desc[1])
+            return None, None
+
+        def handle_call(target_va, slot, addr, regs, sp_delta):
             if isinstance(target_va, int):
                 calls.append(target_va & ~1)
-            r0, r1, r2 = get("r0"), get("r1"), get("r2")
-            field = r0[1] if r0 and r0[0] == "elem" else None
-            reg_idx = _reg_index_of_field(field)
-            event = r1[1] if r1 and r1[0] == "const" else None
+            tgt = (target_va & ~1) if isinstance(target_va, int) else None
+
+            def get(reg):
+                return regs.get(reg, ("unknown",))
+
+            r0d, r1d, r2d = get("r0"), get("r1"), get("r2")
+            field, reg_idx = reg_field_of(r0d)
+            event = r1d[1] if r1d and r1d[0] == "const" else None
             thunk = None
-            if r2 and r2[0] in ("thunk", "const", "lit"):
-                thunk = r2[1] & 0xFFFFFFFF if isinstance(r2[1], int) else None
+            if r2d and r2d[0] in ("thunk", "const", "lit") and isinstance(r2d[1], int):
+                thunk = r2d[1] & 0xFFFFFFFF
+
+            def emit_binding(ev_slot):
+                bindings.append({
+                    "regIndex": reg_idx, "fieldOffset": field,
+                    "eventKind": event, "thunkVa": thunk,
+                    "callVa": addr, "sourceSymbol": name, "sourceVa": base,
+                    "viaSymbol": root_name if depth > 0 else None,
+                    "viaVa": root_base if depth > 0 else None,
+                    "viaCallVa": None,
+                })
+
+            def emit_show(kind, ev_slot):
+                visibility.append({
+                    "kind": kind, "regIndex": reg_idx, "fieldOffset": field,
+                    "visible": event, "slot": ev_slot, "callVa": addr,
+                    "sourceSymbol": name, "sourceVa": base,
+                    "viaSymbol": root_name if depth > 0 else None,
+                    "viaVa": root_base if depth > 0 else None,
+                })
+
+            clobber = lambda: [regs.pop(r, None)
+                               for r in ("r0", "r1", "r2", "r3", "r12", "lr")]
+            # Tiny virtual-dispatch wrapper/thunk callee (slot known).
+            wslot = self._wrapper_slot(tgt) if tgt is not None else None
+            if wslot is not None:
+                if wslot == SLOT_SET_EVENT_HANDLER:
+                    emit_binding(wslot)
+                elif wslot == SLOT_SHOW:
+                    emit_show("show", wslot)
+                clobber()
+                return
+            # PLT bulk copy/clear (memcpy/memset import stubs, no symbol).
+            if tgt is not None and tgt not in self.by_va_full and tgt < 0x101360:
+                size_v = const_val(r2d)
+                if size_v is not None and 0 < size_v <= 0x400 and size_v % 4 == 0:
+                    if objbase_of(r1d) or (r1d and r1d[0] == "stackPtr"):
+                        for i in range(0, size_v, 4):
+                            store_desc(r0d, i, read_desc(r1d, i))
+                    elif const_val(r1d) is not None:
+                        for i in range(0, size_v, 4):
+                            store_desc(r0d, i, ("const", 0))
+                clobber()
+                return
             is_set_handler = (slot == SLOT_SET_EVENT_HANDLER) or \
                 (isinstance(target_va, int) and (target_va & ~1) in self.set_handler_vas)
             is_show = (slot == SLOT_SHOW) or \
                 (isinstance(target_va, int) and (target_va & ~1) in self.show_vas)
             if is_set_handler:
-                bindings.append({
-                    "regIndex": reg_idx, "fieldOffset": field,
-                    "eventKind": event, "thunkVa": thunk,
-                    "callVa": addr, "sourceSymbol": name, "sourceVa": base,
-                })
+                emit_binding(slot)
             elif is_show:
-                visibility.append({
-                    "kind": "show", "regIndex": reg_idx, "fieldOffset": field,
-                    "visible": event, "slot": slot, "callVa": addr,
-                    "sourceSymbol": name, "sourceVa": base,
-                })
+                emit_show("show", slot)
             elif isinstance(target_va, int) and \
                     (target_va & ~1) in self.show_childs_vas:
-                visibility.append({
-                    "kind": "showChilds", "regIndex": reg_idx,
-                    "fieldOffset": field, "visible": event,
-                    "slot": slot, "callVa": addr,
-                    "sourceSymbol": name, "sourceVa": base,
-                })
-            # caller-saved registers are clobbered by any call
-            for r in ("r0", "r1", "r2", "r3", "r12", "lr"):
-                regs.pop(r, None)
+                emit_show("showChilds", slot)
+            # Bounded descent into Handler*/GameUtil_UIHandler_* Init.
+            helper = self._helper_init_info(tgt)
+            if helper is not None and depth < 2:
+                h_base, h_size, h_name = helper
+                child_regs = dict(regs)
+                if objbase_of(child_regs.get("r0")) is None:
+                    tok = ("helperObj", tgt, addr)
+                    child_regs["r0"] = ("objBase", tok, 0)
+                cb, cv, cc = self._simulate(
+                    h_base, h_size, h_name, depth=depth + 1,
+                    entry_regs=child_regs, frame_id=frame_id,
+                    stack_base=stack_base + sp_delta, frames=frames,
+                    obj_fields=obj_fields, root_token=root_token,
+                    root_name=root_name, root_base=root_base)
+                for b in cb:
+                    if b.get("viaCallVa") is None:
+                        b["viaCallVa"] = addr
+                bindings.extend(cb)
+                visibility.extend(cv)
+                calls.extend(cc)
+            clobber()
 
-        for ins in self.md.disasm(code, base):
-            addr = ins.address
+        def cond_taken(mn, cmp_pair):
+            if cmp_pair is None:
+                return None
+            a_u, b_u = cmp_pair
+            a_s = s32(a_u)
+            b_s = s32(b_u)
+            suffix = mn[1:]
+            if suffix == "eq":
+                return a_u == b_u
+            if suffix == "ne":
+                return a_u != b_u
+            if suffix in ("hi",):
+                return a_u > b_u
+            if suffix in ("hs", "cs"):
+                return a_u >= b_u
+            if suffix in ("lo", "cc"):
+                return a_u < b_u
+            if suffix == "ls":
+                return a_u <= b_u
+            if suffix == "gt":
+                return a_s > b_s
+            if suffix == "ge":
+                return a_s >= b_s
+            if suffix == "lt":
+                return a_s < b_s
+            if suffix == "le":
+                return a_s <= b_s
+            if suffix == "mi":
+                return (a_s - b_s) < 0
+            if suffix == "pl":
+                return (a_s - b_s) >= 0
+            return None
+
+        def branch_target(ins):
+            ops = ins.op_str.strip()
+            if ins.mnemonic.split(".")[0] in ("cbz", "cbnz"):
+                last = ops.rsplit(",", 1)[-1].strip()
+                return _parse_imm(last) if last.startswith("#") else None
+            if ops.startswith("#"):
+                return _parse_imm(ops)
+            return None
+
+        visited: set[int] = set()
+        # entries: (addr, regs, sp_delta, cmp_pair)
+        work = [(insns[0].address, dict(entry_regs), 0, None)]
+        while work:
+            addr, regs, sp_delta, cmp_pair = work.pop()
+            if addr in visited:
+                continue
+            ins = by_addr.get(addr)
+            if ins is None:
+                continue
+            visited.add(addr)
             mn_raw = ins.mnemonic
             mn = mn_raw.split(".")[0]
             ops = ins.op_str.strip()
-            if mn == "pop" and "pc" in ops:
-                break
-            if mn == "bx" and ops == "lr":
-                break
-            if mn == "bl":
-                tgt = _parse_imm(ops) if ops.startswith("#") else None
-                handle_call(tgt, None, addr)
-                continue
-            if mn == "blx":
-                if ops.startswith("#"):
-                    handle_call(_parse_imm(ops), None, addr)
+            terminal = False
+            successors: list[int] = []
+            fall = fall_of.get(addr)
+
+            def push_succs(addrs):
+                # push in reverse so the first-listed successor runs first
+                for a in reversed(addrs):
+                    if a in by_addr and a not in visited:
+                        work.append((a, dict(regs), sp_delta, cmp_pair))
+
+            if mn == "pop":
+                regs_in = [r.strip() for r in ops.strip("{}").split(",") if r.strip()]
+                if "pc" in regs_in:
+                    terminal = True
                 else:
-                    d = get(ops)
-                    slot = d[1] if d and d[0] == "slot" else None
-                    tgt = d[1] if d and d[0] in ("thunk", "const") else None
-                    handle_call(tgt, slot, addr)
+                    sp_delta += 4 * len(regs_in)
+                    for r in regs_in:
+                        if r not in ("sp", "lr"):
+                            regs[r] = ("unknown",)
+                if not terminal:
+                    push_succs([fall] if fall is not None else [])
                 continue
-            if mn in ("mov", "movs", "mvn"):
+            if mn == "bx":
+                if ops.startswith("#"):
+                    handle_call(_parse_imm(ops), None, addr, regs, sp_delta)
+                else:
+                    d = regs.get(ops, ("unknown",))
+                    slot = d[1] if d and d[0] == "slot" else None
+                    tgt = d[1] if d and d[0] in ("thunk", "const", "lit") else None
+                    handle_call(tgt, slot, addr, regs, sp_delta)
+                continue
+            if mn in ("tbb", "tbh"):
+                continue
+            if mn == "b":
+                tgt = branch_target(ins)
+                if tgt is not None and (tgt & ~1) in by_addr:
+                    push_succs([tgt & ~1])
+                elif tgt is not None:
+                    handle_call(tgt, None, addr, regs, sp_delta)
+                continue
+            if mn.startswith("b") and mn not in ("bl", "blx", "bic", "bfi", "bfc") \
+                    and branch_target(ins) is not None:
+                # conditional branch (b<cond> #target)
+                tgt = branch_target(ins)
+                taken = cond_taken(mn, cmp_pair)
+                succ = []
+                if taken is not False and tgt is not None:
+                    succ.append(tgt & ~1)
+                if taken is not True and fall is not None:
+                    succ.append(fall)
+                push_succs(succ)
+                continue
+            if mn in ("cbz", "cbnz"):
+                tgt = branch_target(ins)
+                reg = ops.split(",", 1)[0].strip()
+                val = const_val(regs.get(reg, ("unknown",)))
+                taken = None
+                if val is not None:
+                    taken = (val == 0) if mn == "cbz" else (val != 0)
+                succ = []
+                if taken is not False and tgt is not None:
+                    succ.append(tgt & ~1)
+                if taken is not True and fall is not None:
+                    succ.append(fall)
+                push_succs(succ)
+                continue
+            if mn in ("bl", "blx"):
+                if ops.startswith("#"):
+                    handle_call(_parse_imm(ops), None, addr, regs, sp_delta)
+                else:
+                    reg = ops.strip()
+                    d = regs.get(reg, ("unknown",))
+                    slot = d[1] if d and d[0] == "slot" else None
+                    tgt = d[1] if d and d[0] in ("thunk", "const", "lit") else None
+                    handle_call(tgt, slot, addr, regs, sp_delta)
+                if fall is not None:
+                    push_succs([fall])
+                continue
+            if mn == "push" or (mn == "stm" and ops.startswith("sp")):
+                brace = ops[ops.find("{"):] if "{" in ops else ""
+                regs_in = [r.strip() for r in brace.strip("{}").split(",") if r.strip()]
+                cnt = len(regs_in)
+                # stm to sp stores the listed regs at [sp], [sp+4], ...
+                # (outgoing stack arguments); push additionally moves sp.
+                if mn == "stm":
+                    snap = dict(regs)
+                    for i, r in enumerate(regs_in):
+                        frame[stack_base + sp_delta + 4 * i] = snap.get(r, ("unknown",))
+                if "!" in ops or mn == "push":
+                    sp_delta -= 4 * cnt
+                push_succs([fall] if fall is not None else [])
+                continue
+            if mn == "stm":
+                breg = ops.split(",", 1)[0].strip().rstrip("!")
+                brace = ops[ops.find("{"):] if "{" in ops else ""
+                regs_in = [r.strip() for r in brace.strip("{}").split(",") if r.strip()]
+                snap = dict(regs)
+                base_desc = snap.get(breg, ("unknown",))
+                for i, r in enumerate(regs_in):
+                    store_desc(base_desc, 4 * i, snap.get(r, ("unknown",)))
+                if "!" in ops.split("{")[0] and re.fullmatch(_RE_REG, breg):
+                    regs[breg] = add_desc(base_desc, 4 * len(regs_in))
+                push_succs([fall] if fall is not None else [])
+                continue
+            if mn == "ldm":
+                breg = ops.split(",", 1)[0].strip().rstrip("!")
+                brace = ops[ops.find("{"):] if "{" in ops else ""
+                regs_in = [r.strip() for r in brace.strip("{}").split(",") if r.strip()]
+                if "pc" in regs_in:
+                    continue
+                snap = dict(regs)
+                if breg == "sp":
+                    loaded = [frame.get(stack_base + sp_delta + 4 * i, ("unknown",))
+                              for i in range(len(regs_in))]
+                    sp_delta += 4 * len(regs_in)
+                else:
+                    base_desc = snap.get(breg, ("unknown",))
+                    loaded = [read_desc(base_desc, 4 * i) for i in range(len(regs_in))]
+                for r, d in zip(regs_in, loaded):
+                    if r not in ("sp", "lr"):
+                        regs[r] = d
+                if "!" in ops.split("{")[0] and re.fullmatch(_RE_REG, breg) and breg != "sp":
+                    base_desc = snap.get(breg, ("unknown",))
+                    regs[breg] = add_desc(base_desc, 4 * len(regs_in))
+                push_succs([fall] if fall is not None else [])
+                continue
+            if mn in ("cmp", "cmn", "tst"):
+                parts = [p.strip() for p in ops.split(",")]
+                cmp_pair = None
+                if len(parts) == 2:
+                    a_v = const_val(regs.get(parts[0], ("unknown",)))
+                    if parts[1].startswith("#"):
+                        b_v = _parse_imm(parts[1])
+                    else:
+                        b_v = const_val(regs.get(parts[1], ("unknown",)))
+                    if a_v is not None and b_v is not None:
+                        if mn == "cmn":
+                            cmp_pair = (a_v, (-b_v) & 0xFFFFFFFF)
+                        elif mn == "cmp":
+                            cmp_pair = (a_v, b_v & 0xFFFFFFFF)
+                push_succs([fall] if fall is not None else [])
+                continue
+            handled = True
+            if mn in ("mov", "movs", "movw", "mvn"):
                 m = _RE_MOV.match(ops)
                 if m:
                     dst, src = m.group(1), m.group(2).strip()
-                    if src.startswith("#") and mn != "mvn":
-                        v = _parse_imm(src)
-                        set_reg(dst, ("const", v) if v is not None else ("unknown",))
-                    elif re.fullmatch(_RE_REG, src):
-                        set_reg(dst, get(src))
-                    else:
-                        set_reg(dst, ("unknown",))
                     if dst == "pc":
-                        break
-                continue
-            if mn == "ldr":
-                m = _RE_LDR_MEM.match(ops)
-                if not m:
-                    continue
-                dst, rn, third = m.group(1), m.group(2), m.group(3)
-                if rn == "pc" and third is not None and third.startswith("#"):
-                    disp = _parse_imm(third) or 0
-                    lit_va = (((addr + 4) & ~3) + disp) & 0xFFFFFFFF
-                    val = self.elf.u32(lit_va)
-                    set_reg(dst, ("lit", val) if val is not None else ("unknown",))
-                    continue
-                imm = _parse_imm(third) if (third and third.startswith("#")) else None
-                rm = third if (third and not third.startswith("#")) else None
-                rn_desc = get(rn)
-                if rn_desc and rn_desc[0] == "this" and rm is None:
-                    set_reg(dst, ("elem", imm or 0))
-                elif rn_desc and rn_desc[0] == "thisPlus" and rm is None:
-                    set_reg(dst, ("elem", rn_desc[1] + (imm or 0)))
-                elif rn_desc and rn_desc[0] == "gotbase" and rm is not None:
-                    off_desc = get(rm)
-                    if off_desc and off_desc[0] in ("const", "lit") \
-                            and isinstance(off_desc[1], int):
-                        slot_va = (rn_desc[1] + s32(off_desc[1])) & 0xFFFFFFFF
-                        val = self.elf.u32(slot_va)
-                        set_reg(dst, ("thunk", val) if val is not None else ("unknown",))
+                        terminal = True
+                    elif mn == "movt":
+                        regs[dst] = ("unknown",)
+                    elif src.startswith("#") and mn != "mvn":
+                        v = _parse_imm(src)
+                        regs[dst] = ("const", v) if v is not None else ("unknown",)
+                    elif re.fullmatch(_RE_REG, src):
+                        regs[dst] = regs.get(src, ("unknown",))
                     else:
-                        set_reg(dst, ("unknown",))
-                elif rn_desc and rn_desc[0] == "gotbase" and rm is None:
-                    slot_va = (rn_desc[1] + (imm or 0)) & 0xFFFFFFFF
-                    val = self.elf.u32(slot_va)
-                    # GOT entries reached this way hold thunk addresses;
-                    # anything else stays an opaque pointer.
-                    if val is not None and 0x100000 <= (val & ~1) < 0x2549A0:
-                        set_reg(dst, ("thunk", val))
-                    else:
-                        set_reg(dst, ("ptr", slot_va))
-                elif rn_desc and rn_desc[0] in ("elem", "vptr", "thisPlus") \
-                        and rm is None:
-                    if (imm or 0) == 0:
-                        set_reg(dst, ("vptr",))
-                    else:
-                        set_reg(dst, ("slot", imm))
+                        regs[dst] = ("unknown",)
                 else:
-                    set_reg(dst, ("unknown",))
-                continue
-            if mn in ("add", "adds"):
+                    handled = False
+            elif mn == "ldr" or (mn.startswith("ldr") and mn not in ("ldm",)):
+                if mn != "ldr":
+                    m = _RE_MOV.match(ops)
+                    if m and re.fullmatch(_RE_REG, m.group(1)):
+                        regs[m.group(1)] = ("unknown",)
+                else:
+                    m = _RE_LDR_MEM.match(ops)
+                    if m:
+                        dst, rn, third = m.group(1), m.group(2), m.group(3)
+                        imm = _parse_imm(third) if (third and third.startswith("#")) else None
+                        rm = third if (third and not third.startswith("#")) else None
+                        if rn == "pc" and third is not None and third.startswith("#"):
+                            disp = imm or 0
+                            lit_va = (((addr + 4) & ~3) + disp) & 0xFFFFFFFF
+                            val = self.elf.u32(lit_va)
+                            regs[dst] = ("lit", val) if val is not None else ("unknown",)
+                        elif rn == "sp" and rm is None:
+                            regs[dst] = frame.get(stack_base + sp_delta + (imm or 0), ("unknown",))
+                        else:
+                            rn_desc = regs.get(rn, ("unknown",))
+                            if rn_desc and rn_desc[0] == "gotbase" and rm is not None:
+                                off_desc = regs.get(rm, ("unknown",))
+                                if off_desc and off_desc[0] in ("const", "lit") \
+                                        and isinstance(off_desc[1], int):
+                                    slot_va = (rn_desc[1] + s32(off_desc[1])) & 0xFFFFFFFF
+                                    val = self.elf.u32(slot_va)
+                                    regs[dst] = ("thunk", val) if val is not None else ("unknown",)
+                                else:
+                                    regs[dst] = ("unknown",)
+                            elif rn_desc and rn_desc[0] == "gotbase" and rm is None:
+                                slot_va = (rn_desc[1] + (imm or 0)) & 0xFFFFFFFF
+                                val = self.elf.u32(slot_va)
+                                if val is not None and 0x100000 <= (val & ~1) < 0x2549A0:
+                                    regs[dst] = ("thunk", val)
+                                else:
+                                    regs[dst] = ("ptr", slot_va)
+                            elif rn_desc and rn_desc[0] == "vptrOf" and rm is None:
+                                regs[dst] = ("slot", imm or 0)
+                            elif rm is None and (objbase_of(rn_desc) or rn_desc[0] in ("stackPtr", "elem")):
+                                if rn_desc[0] == "elem" and (imm or 0) == 0:
+                                    regs[dst] = ("vptrOf", rn_desc)
+                                else:
+                                    regs[dst] = read_desc(rn_desc, imm or 0)
+                            else:
+                                regs[dst] = ("unknown",)
+                    else:
+                        handled = False
+            elif mn == "str":
+                m = _RE_LDR_MEM.match(ops)
+                if m:
+                    src_r, rn, third = m.group(1), m.group(2), m.group(3)
+                    imm = _parse_imm(third) if (third and third.startswith("#")) else None
+                    rm = third if (third and not third.startswith("#")) else None
+                    src_desc = regs.get(src_r, ("unknown",))
+                    if rn == "sp" and rm is None:
+                        frame[stack_base + sp_delta + (imm or 0)] = src_desc
+                    elif rn == "pc":
+                        pass
+                    elif rm is None:
+                        store_desc(regs.get(rn, ("unknown",)), imm or 0, src_desc)
+                # byte/half stores carry no pointer identity we track
+            elif mn in ("add", "adds", "sub", "subs"):
+                sign = 1 if mn.startswith("add") else -1
                 parts = [p.strip() for p in ops.split(",")]
-                if len(parts) == 2 and parts[1] == "pc" \
-                        and re.fullmatch(_RE_REG, parts[0]):
+                if parts and parts[0] == "sp":
+                    if len(parts) == 2 and parts[1].startswith("#"):
+                        imm_v = _parse_imm(parts[1]) or 0
+                        sp_delta += sign * imm_v
+                    elif len(parts) == 3 and parts[1] == "sp" and parts[2].startswith("#"):
+                        sp_delta += sign * (_parse_imm(parts[2]) or 0)
+                    push_succs([fall] if fall is not None else [])
+                    continue
+                if len(parts) == 2 and parts[1] == "pc" and mn.startswith("add"):
                     dst = parts[0]
-                    cur = get(dst)
+                    cur = regs.get(dst, ("unknown",))
                     if cur and cur[0] in ("const", "lit") and isinstance(cur[1], int):
                         got = ((addr + 4) + s32(cur[1])) & 0xFFFFFFFF
-                        set_reg(dst, ("gotbase", got))
+                        regs[dst] = ("gotbase", got)
                     else:
-                        set_reg(dst, ("unknown",))
-                    continue
-                if len(parts) == 3 and parts[1] == "pc" and parts[2].startswith("#"):
+                        regs[dst] = ("unknown",)
+                elif len(parts) == 3 and parts[1] == "pc" and parts[2].startswith("#"):
                     dst = parts[0]
-                    imm = _parse_imm(parts[2]) or 0
-                    set_reg(dst, ("gotbase", ((addr + 4) + imm) & 0xFFFFFFFF))
-                    continue
-                if len(parts) == 3 and parts[2].startswith("#") \
+                    imm_v = _parse_imm(parts[2]) or 0
+                    regs[dst] = ("gotbase", ((addr + 4) + sign * imm_v) & 0xFFFFFFFF)
+                elif len(parts) == 3 and parts[2].startswith("#") \
                         and re.fullmatch(_RE_REG, parts[0]):
                     dst, rn = parts[0], parts[1]
-                    imm = _parse_imm(parts[2]) or 0
-                    rn_desc = get(rn)
-                    if rn_desc and rn_desc[0] == "this":
-                        set_reg(dst, ("thisPlus", imm))
-                    elif rn_desc and rn_desc[0] in ("const", "lit") \
-                            and isinstance(rn_desc[1], int):
-                        set_reg(dst, ("const", rn_desc[1] + imm))
+                    imm_v = _parse_imm(parts[2]) or 0
+                    if rn == "sp":
+                        regs[dst] = ("stackPtr", frame_id, stack_base + sp_delta + sign * imm_v)
                     else:
-                        set_reg(dst, ("unknown",))
-                    continue
-                if parts and re.fullmatch(_RE_REG, parts[0]):
-                    set_reg(parts[0], ("unknown",))
+                        regs[dst] = add_desc(regs.get(rn, ("unknown",)), sign * imm_v)
+                elif len(parts) == 2 and parts[1].startswith("#") \
+                        and re.fullmatch(_RE_REG, parts[0]):
+                    dst = parts[0]
+                    imm_v = _parse_imm(parts[1]) or 0
+                    regs[dst] = add_desc(regs.get(dst, ("unknown",)), sign * imm_v)
+                elif len(parts) == 3 and re.fullmatch(_RE_REG, parts[0]):
+                    regs[parts[0]] = ("unknown",)
+                elif len(parts) == 2 and re.fullmatch(_RE_REG, parts[0]):
+                    regs[parts[0]] = ("unknown",)
+                else:
+                    handled = False
+            elif mn in ("movt",):
+                handled = False
+            else:
+                handled = False
+            if not handled:
+                if mn in ("sub", "subs", "mul", "and", "ands", "orr", "eor",
+                          "lsl", "lsls", "lsr", "asr", "neg", "negs", "bic",
+                          "sxtb", "sxth", "uxtb", "uxth", "rev", "clz",
+                          "strb", "strh", "ldrb", "ldrh", "ldrsb", "ldrsh",
+                          "ldrd", "strd", "sdiv", "udiv", "mla", "mls", "movt",
+                          "bfi", "bfc", "ubfx", "sbfx", "pkhtb", "sel"):
+                    m = _RE_MOV.match(ops)
+                    if m and re.fullmatch(_RE_REG, m.group(1)):
+                        regs[m.group(1)] = ("unknown",)
+            if terminal:
                 continue
-            if mn in ("sub", "subs", "mul", "and", "ands", "orr", "eor",
-                      "lsl", "lsls", "lsr", "asr", "neg", "negs", "bic",
-                      "sxtb", "sxth", "uxtb", "uxth", "rev", "clz"):
-                m = _RE_MOV.match(ops)
-                if m and re.fullmatch(_RE_REG, m.group(1)):
-                    set_reg(m.group(1), ("unknown",))
-                continue
-            if mn in ("push", "stm", "str", "strb", "strh", "cmp", "cmn",
-                      "tst", "b", "beq", "bne", "bhi", "blo", "bge", "blt",
-                      "bgt", "ble", "bcc", "bcs", "cbz", "cbnz", "nop",
-                      "ldm", "vpush", "vpop", "setend", "cps"):
-                continue
-            # anything else writing its first register operand: unknown
-            m = _RE_MOV.match(ops)
-            if m and re.fullmatch(_RE_REG, m.group(1)):
-                set_reg(m.group(1), ("unknown",))
+            if fall is not None:
+                push_succs([fall])
         return bindings, visibility, calls
+
+    # -- one OnConstruct/StartUp function (root entry) ---------------------
+    def extract_function(self, va: int, size: int, name: str):
+        if self.md is None or size < 4 or not self.elf.ok:
+            return [], [], []
+        root_token = ("formThis", va & ~1)
+        frame_id = ("frame", va & ~1, name)
+        frames = {frame_id: {}}
+        entry_regs = {"r0": ("objBase", root_token, 0)}
+        return self._simulate(
+            va, size, name, depth=0, entry_regs=entry_regs,
+            frame_id=frame_id, stack_base=0, frames=frames, obj_fields={},
+            root_token=root_token, root_name=name, root_base=va & ~1)
 
     def extract_all(self):
         results = {}
-        for va, size, name, _cls in self.oc_rows:
+        for va, size, name, _cls in list(self.oc_rows) + list(self.startup_rows):
             results[name] = self.extract_function(va, size, name)
         return results
 
@@ -1851,6 +2261,181 @@ def _descendant_regs(ctl):
     return out
 
 
+def _js_function_defs(text: str) -> dict:
+    """Top-level `function name(params) { body }` definitions (balanced)."""
+    defs = {}
+    for m in re.finditer(r"(?m)^(export\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(", text):
+        open_at = text.find("(", m.start())
+        close_end = scan_balanced(text, open_at)
+        params_text = text[open_at + 1:close_end - 1]
+        params = [p.split("=")[0].strip() for p in split_top_args(params_text)] \
+            if params_text.strip() else []
+        brace = text.find("{", close_end)
+        if brace < 0:
+            continue
+        end = scan_balanced(text, brace)
+        defs[m.group(2)] = {
+            "params": params, "body": text[brace:end],
+            "exported": bool(m.group(1)), "line": line_of(text, m.start()),
+        }
+    return defs
+
+
+def _js_call_graph(defs: dict) -> dict:
+    graph = {}
+    for name, d in defs.items():
+        callees = set()
+        for callee in defs:
+            if callee != name and re.search(
+                    r"\b" + re.escape(callee) + r"\s*\(", d["body"]):
+                callees.add(callee)
+        graph[name] = callees
+    return graph
+
+
+def _js_reachable(graph: dict, roots) -> set:
+    seen = set(roots)
+    stack = list(roots)
+    while stack:
+        cur = stack.pop()
+        for nxt in graph.get(cur, ()):
+            if nxt not in seen:
+                seen.add(nxt)
+                stack.append(nxt)
+    return seen
+
+
+def _js_object_int_table(text: str, name: str):
+    m = re.search(r"\b" + re.escape(name) + r"\s*=\s*(?:Object\.freeze\s*\(\s*)?\{", text)
+    if not m:
+        return None
+    brace = text.find("{", m.start())
+    end = scan_balanced(text, brace)
+    block = text[brace:end]
+    return {int(k): v for k, v in re.findall(r"(\d+)\s*:\s*'([^']+)'", block)}
+
+
+def _js_map_int_table(text: str, name: str):
+    m = re.search(r"\b" + re.escape(name) + r"\s*=\s*new\s+Map\s*\(", text)
+    if not m:
+        return None
+    bracket = text.find("[", m.end())
+    if bracket < 0:
+        return None
+    end = scan_balanced(text, bracket)
+    block = text[bracket:end]
+    return {int(k): int(v, 0) for k, v in
+            re.findall(r"\[\s*(\d+)\s*,\s*(0x[0-9a-fA-F]+|\d+)\s*\]", block)}
+
+
+def _form_tree_parity_structural(js_files: dict, forms: dict) -> dict:
+    """Structural (non-grep) JS/binary parity for forms.js + repeatMode.
+
+    Tables are parsed out of their balanced object/Map literals and
+    compared against the kinds/sizes the shipped `1_*.bin` blobs actually
+    use. RepeatMode support is proven by a call chain instead of a
+    file-wide token search: an exported tree creator reaches (through
+    the parsed call graph) a step function that calls a single-parameter
+    extractor on `node.idWord`, downstream functions branch on that
+    value (hide-on-end / hold / onSpriteEnd), and the tree painter's
+    `stepFormAnimations` forwards to `tree.stepAnimations` with an
+    `onSpriteEnd` callback.
+    """
+    forms_text = js_files.get("src/packs/rop5/ui/forms.js", "")
+    tree_text = js_files.get("src/packs/rop5/ui/form-tree.js", "")
+    painter_text = js_files.get("src/packs/rop5/render/tree-painter.js", "")
+    binary_kinds = sorted({c["kind"] for f in forms.values() for c in f["flat"]})
+    js_kinds = _js_object_int_table(forms_text, "ROP5_CONTROL_KINDS") or {}
+    js_leaf = _js_map_int_table(forms_text, "LEAF_SIZE") or {}
+    js_cont = _js_map_int_table(forms_text, "CONTAINER_HEADER") or {}
+    kind_missing = [k for k in binary_kinds if k not in js_kinds]
+    leaf_diff = {str(k): [js_leaf.get(k), LEAF_SIZE.get(k)]
+                 for k in sorted(set(js_leaf) | set(LEAF_SIZE))
+                 if js_leaf.get(k) != LEAF_SIZE.get(k)}
+    cont_diff = {str(k): [js_cont.get(k), CONTAINER_HEADER.get(k)]
+                 for k in sorted(set(js_cont) | set(CONTAINER_HEADER))
+                 if js_cont.get(k) != CONTAINER_HEADER.get(k)}
+    forms_defs = _js_function_defs(forms_text)
+    parse_structural = bool(
+        "parseRoP5Form" in forms_defs and "parseControl" in forms_defs
+        and "decodeTail" in forms_defs
+        and re.search(r"\bparseControl\s*\(", forms_defs["parseRoP5Form"]["body"])
+        and re.search(r"\bdecodeTail\s*\(", forms_defs["parseControl"]["body"]))
+
+    ft_defs = _js_function_defs(tree_text)
+    graph = _js_call_graph(ft_defs)
+    extractor = None
+    for fname, d in ft_defs.items():
+        if len(d["params"]) != 1:
+            continue
+        p = re.escape(d["params"][0])
+        if re.search(r"\breturn\b[^;]*\b" + p + r"\s*>>>\s*24\b", d["body"]) \
+                and re.search(r"&\s*3\b", d["body"]):
+            extractor = fname
+            break
+    reachable = _js_reachable(graph, ["createRop5FormTree"]) \
+        if "createRop5FormTree" in ft_defs else set()
+    callers = []
+    downstream = []
+    if extractor:
+        pat = r"\b" + re.escape(extractor) + r"\s*\([^)]*\.idWord"
+        callers = sorted(n for n, d in ft_defs.items()
+                         if n in reachable and re.search(pat, d["body"]))
+        cand = set(callers)
+        frontier = set(callers)
+        for _ in range(2):
+            nxt = set()
+            for c in frontier:
+                nxt.update(graph.get(c, ()))
+            frontier = nxt - cand
+            cand.update(nxt)
+        for fname in sorted(cand):
+            d = ft_defs[fname]
+            for p in d["params"]:
+                pe = re.escape(p)
+                compares = re.search(r"\b" + pe + r"\s*(?:===|!==|==|!=)\s*[01]\b", d["body"]) \
+                    or re.search(r"\b[01]\s*(?:===|!==)\s*" + pe + r"\b", d["body"])
+                if not compares:
+                    continue
+                effect = ("visibleOverride" in d["body"] and "false" in d["body"]) \
+                    or re.search(r"\.onSpriteEnd\s*\([^)]*\b" + pe + r"\b", d["body"]) \
+                    or re.search(r"\bonSpriteEnd\s*\([^)]*\b" + pe + r"\b", d["body"])
+                if effect:
+                    downstream.append(fname)
+                    break
+
+    tp_defs = _js_function_defs(painter_text)
+    painter_forwards = False
+    painter_on_end = False
+    if "createRop5TreePainter" in tp_defs:
+        body = tp_defs["createRop5TreePainter"]["body"]
+        m = re.search(r"stepFormAnimations\s*\(", body)
+        if m:
+            paren = body.find("(", m.start())
+            close_end = scan_balanced(body, paren)
+            brace = body.find("{", close_end)
+            if brace >= 0:
+                mend = scan_balanced(body, brace)
+                mbody = body[brace:mend]
+                painter_forwards = bool(re.search(r"\.stepAnimations\s*\(", mbody))
+                painter_on_end = "onSpriteEnd" in mbody
+    genuine = bool(extractor and callers and downstream and painter_forwards)
+    return {
+        "binaryKinds": binary_kinds,
+        "jsControlKinds": sorted(js_kinds),
+        "kindMissingInJs": kind_missing,
+        "leafSizeDiffs": leaf_diff,
+        "containerHeaderDiffs": cont_diff,
+        "formsParserStructural": parse_structural,
+        "repeatModeGenuine": genuine,
+        "repeatModeExtractorFunction": extractor,
+        "repeatModeExtractorCallers": callers,
+        "repeatModeDownstreamFunctions": downstream,
+        "treePainterForwardsStepAnimations": painter_forwards,
+        "treePainterForwardsOnSpriteEnd": painter_on_end,
+    }
+
+
 def build_report(root: Path) -> dict:
     findings = Findings()
 
@@ -1959,11 +2544,12 @@ def build_report(root: Path) -> dict:
     oc_results = extractor.extract_all() if elf.ok else {}
     oc_by_class: dict[str, list] = {}
     total_raw_bindings = 0
-    for va, size, name, cls in extractor.oc_rows:
+    for va, size, name, cls in list(extractor.oc_rows) + list(extractor.startup_rows):
         bnd, vis, calls = oc_results.get(name, ([], [], []))
         total_raw_bindings += len(bnd)
+        kind = "StartUp" if (va, size, name, cls) in extractor.startup_rows else "OnConstruct"
         oc_by_class.setdefault(cls, []).append({
-            "va": va, "size": size, "name": name,
+            "va": va, "size": size, "name": name, "kind": kind,
             "bindings": bnd, "visibility": vis, "calls": calls,
         })
 
@@ -2004,6 +2590,9 @@ def build_report(root: Path) -> dict:
                         "sourceSymbol": b["sourceSymbol"],
                         "sourceVa": b["sourceVa"],
                         "fieldOffset": b["fieldOffset"],
+                        "viaSymbol": b.get("viaSymbol"),
+                        "viaVa": b.get("viaVa"),
+                        "viaCallVa": b.get("viaCallVa"),
                     })
         return base_cls, drivers, merged, base_only, vis_all
 
@@ -2065,7 +2654,9 @@ def build_report(root: Path) -> dict:
             ],
             "visibilityBindings": [
                 {"regIndex": v["regIndex"], "fieldOffset": v["fieldOffset"],
-                 "visible": v["visible"], "kind": v["kind"]}
+                 "visible": v["visible"], "kind": v["kind"],
+                 "sourceSymbol": v.get("sourceSymbol"),
+                 "viaSymbol": v.get("viaSymbol")}
                 for v in vis_all
             ],
             "shownRegs": sorted(shown_closure),
@@ -2082,17 +2673,42 @@ def build_report(root: Path) -> dict:
             "parents": _parent_map(form["children"]) if form else {},
         }
 
-    # repeat-mode parity: port must interpret (idWord>>>24)&3 somewhere
-    repeat_handling = any(
-        "repeatModeOf" in txt or ">>> 24" in txt
-        for pth, txt in js_files.items() if pth.endswith("form-tree.js"))
+    # form-tree parity (structural, not a substring grep): the JS control
+    # kind/leaf/container tables must match the tables the shipped
+    # `1_*.bin` blobs require, the forms.js parser call chain must be
+    # structurally present, and repeatMode support must be a reachable
+    # extractor -> step -> end-mode chain forwarded by the tree painter.
+    form_tree_parity_detail = _form_tree_parity_structural(js_files, forms)
+    if form_tree_parity_detail["kindMissingInJs"]:
+        findings.add("error", "form_tree_parity",
+                     f"forms.js ROP5_CONTROL_KINDS is missing control kinds present in the shipped 1_*.bin blobs: {form_tree_parity_detail['kindMissingInJs']}",
+                     js_file="src/packs/rop5/ui/forms.js",
+                     actual={"missingKinds": form_tree_parity_detail["kindMissingInJs"],
+                             "binaryKinds": form_tree_parity_detail["binaryKinds"]})
+    if form_tree_parity_detail["leafSizeDiffs"]:
+        findings.add("error", "form_tree_parity",
+                     f"forms.js LEAF_SIZE table disagrees with the binary record sizes: {form_tree_parity_detail['leafSizeDiffs']}",
+                     js_file="src/packs/rop5/ui/forms.js",
+                     actual={"leafSizeDiffs": form_tree_parity_detail["leafSizeDiffs"]})
+    if form_tree_parity_detail["containerHeaderDiffs"]:
+        findings.add("error", "form_tree_parity",
+                     f"forms.js CONTAINER_HEADER table disagrees with the binary record sizes: {form_tree_parity_detail['containerHeaderDiffs']}",
+                     js_file="src/packs/rop5/ui/forms.js",
+                     actual={"containerHeaderDiffs": form_tree_parity_detail["containerHeaderDiffs"]})
+    if not form_tree_parity_detail["formsParserStructural"]:
+        findings.add("error", "form_tree_parity",
+                     "forms.js parser call chain parseRoP5Form -> parseControl -> decodeTail not found structurally",
+                     js_file="src/packs/rop5/ui/forms.js")
+    repeat_handling = form_tree_parity_detail["repeatModeGenuine"]
     for form_id, meta in form_meta.items():
         entry = forms_out[str(form_id)]
         if entry["repeatModeControls"] and not repeat_handling:
             findings.add("warning", "form_tree_parity",
-                         f"form {form_id}: {len(entry['repeatModeControls'])} repeat-mode controls but no repeatMode handling found in form-tree.js",
+                         f"form {form_id}: {len(entry['repeatModeControls'])} repeat-mode controls but no structurally proven repeatMode handling (extractor/step/end-mode/painter chain) in form-tree.js/tree-painter.js",
                          form_id=form_id, native_va=meta["ocVa"],
-                         actual={"repeatControls": len(entry["repeatModeControls"])})
+                         actual={"repeatControls": len(entry["repeatModeControls"]),
+                                 "repeatModeGenuine": repeat_handling,
+                                 "extractor": form_tree_parity_detail["repeatModeExtractorFunction"]})
         if entry["anchoredNegativeRects"]:
             findings.add("warning", "form_tree_parity",
                          f"form {form_id}: 960x640 anchored layout yields negative w/h for {entry['anchoredNegativeRects']} controls",
@@ -2221,6 +2837,12 @@ def build_report(root: Path) -> dict:
     unwired_active_bindings = 0
     unported_native_bindings = 0
     structural_forms = 0
+    wiring_ev1_missing_total = 0
+    wiring_ev3_painter_total = 0
+    wiring_ev1_missing_forms: list[int] = []
+    wiring_ev3_painter_forms: list[int] = []
+    debug_form24_ev1 = 0
+    debug_form24_ev3 = 0
     for fid in range(1, 77):
         meta = form_meta.get(fid, {})
         verdict = meta.get("verdict", "vm-engine")
@@ -2238,6 +2860,16 @@ def build_report(root: Path) -> dict:
                 js_by_key.setdefault((r["regIndex"], r["event"]), []).append(r)
         matched_keys = sorted(k for k in native_by_key if k in js_by_key)
         unwired_keys = sorted(k for k in native_by_key if k not in js_by_key)
+        unwired_ev1 = [k for k in unwired_keys if k[1] == 1]
+        unwired_ev3 = [k for k in unwired_keys if k[1] == 3]
+        native_ev1_total = sum(1 for k in native_by_key if k[1] == 1)
+        native_ev3_total = sum(1 for k in native_by_key if k[1] == 3)
+        matched_ev1 = sum(1 for k in matched_keys if k[1] == 1)
+        matched_ev3 = sum(1 for k in matched_keys if k[1] == 3)
+        # Form 24 (cFormSpriteTest) is a debug arm of LoadState: no script
+        # reaches state 24 offline, so it is offline-unreachable info,
+        # never an active ev1/ev3 warning.
+        is_debug24 = fid == 24
         js_extra_keys = sorted(k for k in js_by_key if k not in native_by_key)
         if not native_by_key and not js_by_key:
             structural_forms += 1
@@ -2307,6 +2939,7 @@ def build_report(root: Path) -> dict:
                     "thunkVa": nb.get("thunkVa"), "slot": nb.get("slot"),
                     "handlerSymbol": nb.get("handlerSymbol"),
                     "sourceSymbol": nb.get("sourceSymbol"),
+                    "viaSymbol": nb.get("viaSymbol"),
                 })
         js_extra_detail = []
         for reg, ev in js_extra_keys:
@@ -2324,13 +2957,22 @@ def build_report(root: Path) -> dict:
                     "table": jr.get("table"),
                 })
         is_js_wired = bool(js_rows)
-        if is_unported:
+        if is_debug24:
+            debug_form24_ev1 = len(unwired_ev1)
+            debug_form24_ev3 = len(unwired_ev3)
+        elif is_unported:
             unported_native_bindings += len(native_by_key)
             if native_by_key:
                 unported_forms.append(fid)
         else:
             matched_bindings_total += len(matched_keys)
             unwired_active_bindings += len(unwired_keys)
+            wiring_ev1_missing_total += len(unwired_ev1)
+            wiring_ev3_painter_total += len(unwired_ev3)
+            if unwired_ev1:
+                wiring_ev1_missing_forms.append(fid)
+            if unwired_ev3:
+                wiring_ev3_painter_forms.append(fid)
             if is_js_wired:
                 wired_active_forms.append(fid)
             if unwired_keys:
@@ -2340,17 +2982,46 @@ def build_report(root: Path) -> dict:
         entry["jsWiringSources"] = sorted({r["file"] for r in js_rows})
         entry["jsMatchedBindings"] = len(matched_keys)
         entry["unwiredBindingCount"] = len(unwired_keys)
+        entry["unwiredEv1Count"] = len(unwired_ev1)
+        entry["unwiredEv3Count"] = len(unwired_ev3)
+        entry["debugOfflineUnreachable"] = bool(is_debug24)
         wiring_forms_detail[str(fid)] = {
             "verdict": verdict,
             "unported": is_unported,
+            "debugOfflineUnreachable": bool(is_debug24),
             "jsRows": js_rows,
             "nativeEv13Bindings": len(native_by_key),
+            "nativeEv1Bindings": native_ev1_total,
+            "nativeEv3Bindings": native_ev3_total,
             "matchedBindings": matched_detail,
             "matchedCount": len(matched_keys),
+            "matchedEv1Count": matched_ev1,
+            "matchedEv3Count": matched_ev3,
             "unwiredBindings": unwired_detail,
+            "unwiredEv1Keys": [list(k) for k in unwired_ev1],
+            "unwiredEv3Keys": [list(k) for k in unwired_ev3],
             "jsExtraBindings": js_extra_detail,
             "symbolMismatches": symbol_mismatches,
         }
+        if is_debug24:
+            if unwired_keys:
+                findings.add(
+                    "info", "wiring_mismatch",
+                    f"form 24 (cFormSpriteTest): debug form, offline-unreachable "
+                    f"(LoadState debug arm, no script reaches state 24 offline); "
+                    f"{len(native_by_key)} native event 1/3 bindings "
+                    f"({len(unwired_ev1)} ev1, {len(unwired_ev3)} ev3 unwired) "
+                    f"reclassified info -- excluded from wiring_ev1_missing and "
+                    f"wiring_ev3_painter_hook active counters",
+                    form_id=fid, native_va=meta.get("ocVa"),
+                    expected={"bindings": len(native_by_key),
+                              "matched": len(matched_keys),
+                              "ev1Unwired": len(unwired_ev1),
+                              "ev3Unwired": len(unwired_ev3)},
+                    actual={"unwiredBindings": unwired_detail,
+                            "unwiredEv1Keys": [list(k) for k in unwired_ev1],
+                            "unwiredEv3Keys": [list(k) for k in unwired_ev3]})
+            continue
         if is_unported:
             if unwired_keys:
                 findings.add(
@@ -2362,24 +3033,50 @@ def build_report(root: Path) -> dict:
                     f"unwiredActiveBindings",
                     form_id=fid, native_va=meta.get("ocVa"),
                     expected={"bindings": len(native_by_key),
-                              "matched": len(matched_keys)},
-                    actual={"unwiredBindings": unwired_detail})
+                              "matched": len(matched_keys),
+                              "ev1Unwired": len(unwired_ev1),
+                              "ev3Unwired": len(unwired_ev3)},
+                    actual={"unwiredBindings": unwired_detail,
+                            "unwiredEv1Keys": [list(k) for k in unwired_ev1],
+                            "unwiredEv3Keys": [list(k) for k in unwired_ev3]})
             continue
-        if unwired_keys:
-            js_sources = sorted({r["file"] for r in js_rows}) or \
-                ["no JS wiring table"]
+        js_sources = sorted({r["file"] for r in js_rows}) or \
+            ["no JS wiring table"]
+        ev1_detail = [d for d in unwired_detail if d["eventKind"] == 1]
+        ev3_detail = [d for d in unwired_detail if d["eventKind"] == 3]
+        if unwired_ev1:
             findings.add(
-                "warning", "wiring_mismatch",
-                f"form {fid}: {len(unwired_keys)} of "
-                f"{len(native_by_key)} native OnConstruct event 1/3 "
-                f"bindings have no JS wiring row (matched "
-                f"{len(matched_keys)} in {js_sources}); unwired reg:event "
-                f"{[f'{r}:{e}' for r, e in unwired_keys]}",
+                "warning", "wiring_ev1_missing",
+                f"form {fid}: {len(unwired_ev1)} of {native_ev1_total} native "
+                f"event-1 (keypress/touch) bindings have no JS wiring row "
+                f"(matched {matched_ev1} ev1 in {js_sources}); unwired "
+                f"reg:event {[f'{r}:{e}' for r, e in unwired_ev1]}",
                 form_id=fid, native_va=meta.get("ocVa"),
-                expected={"bindings": len(native_by_key),
+                expected={"ev1Bindings": native_ev1_total,
+                          "matchedEv1": matched_ev1,
+                          "bindings": len(native_by_key),
                           "matched": len(matched_keys)},
-                actual={"unwiredBindings": unwired_detail,
-                        "unwiredRegEvents": [list(k) for k in unwired_keys]})
+                actual={"unwiredBindings": ev1_detail,
+                        "unwiredRegEvents": [list(k) for k in unwired_ev1],
+                        "unwiredEv1Keys": [list(k) for k in unwired_ev1]})
+        if unwired_ev3:
+            findings.add(
+                "info", "wiring_ev3_painter_hook",
+                f"form {fid}: {len(unwired_ev3)} of {native_ev3_total} native "
+                f"event-3 (OnDraw painter hook) bindings have no JS wiring "
+                f"row (matched {matched_ev3} ev3 in {js_sources}); painter "
+                f"hooks dispatch via tree-painter hooks/direct paint in the "
+                f"port, so this is informational -- not a missing interactive "
+                f"control; unwired reg:event "
+                f"{[f'{r}:{e}' for r, e in unwired_ev3]}",
+                form_id=fid, native_va=meta.get("ocVa"),
+                expected={"ev3Bindings": native_ev3_total,
+                          "matchedEv3": matched_ev3,
+                          "bindings": len(native_by_key),
+                          "matched": len(matched_keys)},
+                actual={"unwiredBindings": ev3_detail,
+                        "unwiredRegEvents": [list(k) for k in unwired_ev3],
+                        "unwiredEv3Keys": [list(k) for k in unwired_ev3]})
         # Forms 44/53/54 keep their stricter dedicated checks above; the
         # generic extra-row warning covers every other active form.
         if js_extra_keys and fid not in (44, 53, 54):
@@ -2408,10 +3105,15 @@ def build_report(root: Path) -> dict:
             actual={"unresolvedTables": unresolved_wiring_tables})
     wiring_reconciliation = {
         "scope": "distinct (regIndex, eventKind in {1,3}) native keys from "
-                 "merged base+driver OnConstruct bindings (regIndex not "
-                 "None) vs union of structured JS wiring tables; summary "
-                 "counters are active-scoped (dead/data-only/server-fed "
-                 "excluded), per-form jsMatchedBindings is not",
+                 "merged base+driver OnConstruct/StartUp bindings (incl. "
+                 "1-2 hop Handler*/GameUtil_UIHandler_* Init descents, "
+                 "regIndex not None) vs union of structured JS wiring "
+                 "tables; summary counters are active-scoped "
+                 "(dead/data-only/server-fed and debug form 24 excluded), "
+                 "per-form jsMatchedBindings is not. ev1 unwired keys are "
+                 "missing interactive controls (wiring_ev1_missing, "
+                 "warning); ev3 unwired keys are OnDraw painter hooks "
+                 "(wiring_ev3_painter_hook, info).",
         "wiredFormIds": sorted(js_wiring.keys()),
         "wiredActiveFormIds": wired_active_forms,
         "unwiredActiveFormIds": unwired_active_forms,
@@ -2419,6 +3121,13 @@ def build_report(root: Path) -> dict:
         "unresolvedTables": unresolved_wiring_tables,
         "matchedBindings": matched_bindings_total,
         "unwiredActiveBindings": unwired_active_bindings,
+        "wiring_ev1_missing": wiring_ev1_missing_total,
+        "wiring_ev3_painter_hook": wiring_ev3_painter_total,
+        "wiringEv1MissingFormIds": wiring_ev1_missing_forms,
+        "wiringEv3PainterHookFormIds": wiring_ev3_painter_forms,
+        "offlineUnreachableFormIds": [24],
+        "debugForm24Ev1Bindings": debug_form24_ev1,
+        "debugForm24Ev3Bindings": debug_form24_ev3,
         "forms": wiring_forms_detail,
     }
 
@@ -2558,13 +3267,13 @@ def build_report(root: Path) -> dict:
         if hidden_entries:
             # One aggregate warning per bank: the bank forces binary-hidden
             # leaves visible, which is the port's rest-page mechanism. The
-            # static OnConstruct-only extraction cannot prove the runtime
-            # reveal (driver StartUp/OnDraw/__ChangeVisible paths), so this
-            # is a proof gap, not a proven mismatch: every entry above was
-            # still required to bind a native control exactly (no-match
-            # entries are flagged individually as warnings).
+            # static OnConstruct/StartUp/helper extraction cannot prove
+            # the runtime reveal (driver __SetData/OnDraw/__ChangeVisible
+            # paths), so this is a proof gap, not a proven mismatch:
+            # every entry above was still required to bind a native
+            # control exactly (no-match entries flagged individually).
             findings.add("warning", "hydration_hidden_mismatch",
-                         f"form {fid}: hydration bank forces {len(hidden_entries)} binary-hidden (0x8000) sprite leaves visible with no Show(1) proof in extracted OnConstruct visibility (runtime reveal not statically proven)",
+                         f"form {fid}: hydration bank forces {len(hidden_entries)} binary-hidden (0x8000) sprite leaves visible with no Show(1) proof in extracted OnConstruct/StartUp/helper visibility (runtime reveal not statically proven)",
                          form_id=fid, native_va=meta.get("ocVa"),
                          js_file=bank["file"], js_line=bank["line"],
                          expected={"shownInOnConstruct": "per-entry"},
@@ -2578,10 +3287,20 @@ def build_report(root: Path) -> dict:
             "spriteSets": len(sprites.sets),
             "imageSets": len(image_sets),
             "onConstructFunctions": len(extractor.oc_rows),
+            "startUpFunctions": len(extractor.startup_rows),
             "extractedBindings": total_raw_bindings,
             "wiredForms": len(wired_active_forms),
             "matchedBindings": matched_bindings_total,
             "unwiredActiveBindings": unwired_active_bindings,
+            "wiring_ev1_missing": wiring_ev1_missing_total,
+            "wiring_ev3_painter_hook": wiring_ev3_painter_total,
+            "wiringEv1MissingForms": wiring_ev1_missing_forms,
+            "wiringEv3PainterHookForms": wiring_ev3_painter_forms,
+            "hydration_hidden_mismatch": by_category.get("hydration_hidden_mismatch", 0),
+            "offlineUnreachableForms": [24],
+            "debugForm24Ev1Bindings": debug_form24_ev1,
+            "debugForm24Ev3Bindings": debug_form24_ev3,
+            "repeatModeGenuine": form_tree_parity_detail["repeatModeGenuine"],
             "jsWiredForms": len(js_wiring),
             "jsWiringRows": sum(len(v) for v in js_wiring.values()),
             "unportedBindings": unported_native_bindings,
@@ -2592,6 +3311,7 @@ def build_report(root: Path) -> dict:
         },
         "forms": forms_out,
         "wiring": wiring_reconciliation,
+        "formTreeParity": form_tree_parity_detail,
         "findings": findings.items,
     }
 
@@ -2613,6 +3333,12 @@ def print_summary(report: dict, out_path) -> None:
               s.get("unwiredActiveBindings", 0), s.get("jsWiredForms", 0),
               s.get("jsWiringRows", 0), s.get("unportedBindings", 0),
               s.get("structuralForms", 0)))
+    print("wiring_ev1_missing=%d wiring_ev3_painter_hook=%d "
+          "hydration_hidden_mismatch=%d errors=%d warnings=%d" % (
+              s.get("wiring_ev1_missing", 0),
+              s.get("wiring_ev3_painter_hook", 0),
+              s.get("hydration_hidden_mismatch", 0),
+              s.get("errorCount", 0), s.get("warningCount", 0)))
     shown = 0
     for f in report["findings"]:
         if f["severity"] == "info":

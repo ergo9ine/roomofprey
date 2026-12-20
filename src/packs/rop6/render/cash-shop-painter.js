@@ -69,6 +69,9 @@ function makeCashTextOp(renderCtx, spec) {
       text: spec.text,
       fill: spec.fill,
       slot: spec.slot,
+      fontSlot: spec.fontSlot,
+      alignMode: spec.alignMode,
+      shadow: spec.shadow,
     };
   }
   const fit = rop6CashShopFitRect(rect, spec.text, {
@@ -175,14 +178,21 @@ function makeCashSpriteOp(renderCtx, name, set, frame, extra = {}) {
   return op;
 }
 
-const SKIN = {
+// Steady slot 1 on every kind-4 record (native cashshop_default: skin
+// data0, close data13, help data17, cash BG data21 — all slot1 steady).
+const HEADER_SKIN = {
   m_sgFormSkin: [ROP6_CASHSHOP_SET_ID, 1],
-  m_sgCloseBtn: [ROP6_CASHSHOP_SET_ID, 14],
-  m_sgHelpBtn: [ROP6_CASHSHOP_SET_ID, 18],
-  m_sgCashPointBG: [ROP6_CASHSHOP_SET_ID, 22],
-  m_sgCouponBtn: [ROP6_CASHSHOP_SET_ID, 25],
-  m_sgFreeCashBtn: [ROP6_CASHSHOP_SET_ID, 29],
-  m_sgSubScriptionNoticeBtn: [ROP6_CASHSHOP_SET_ID, 54],
+  m_sgCloseBtn: [ROP6_CASHSHOP_SET_ID, 1],
+  m_sgHelpBtn: [ROP6_CASHSHOP_SET_ID, 1],
+  m_sgCashPointBG: [ROP6_CASHSHOP_SET_ID, 1],
+};
+// Sections that only appear once the point-status slot list lands
+// (native default with an empty status draws skin/close/help/cash/title
+// only — coupon/free/subscription stay hidden until items exist).
+const STATUS_SKIN = {
+  m_sgCouponBtn: [ROP6_CASHSHOP_SET_ID, 1],
+  m_sgFreeCashBtn: [ROP6_CASHSHOP_SET_ID, 1],
+  m_sgSubScriptionNoticeBtn: [ROP6_CASHSHOP_SET_ID, 1],
 };
 const SLOT_IMAGE_FRAMES = [33, 36, 39, 42, 45];
 
@@ -234,14 +244,17 @@ export function rop6CashShopSubscriptionLinkOps(rect) {
   ];
 }
 
-export function planRoP6CashShopMenu(screen, opts = {}) {
-  const { art = null, tables = null, texts = {} } = opts;
-  const elements = screen.elements;
-  const origin = screen.origin ?? { x: 0, y: 0 };
-  const renderCtx = { elements, origin, art };
-  const ops = [];
-  ops.push({ op: 'bg', screen: 'cashshop', rect: { x: 0, y: 0, w: 1280, h: 768 }, fill: '#101418' });
-  for (const [name, pair] of Object.entries(SKIN)) {
+/** Header skin sprites (`m_sgFormSkin`, `m_sgCloseBtn`, `m_sgHelpBtn`, `m_sgCashPointBG`). */
+function pushCashShopHeaderSkinOps(ops, renderCtx) {
+  for (const [name, pair] of Object.entries(HEADER_SKIN)) {
+    const op = makeCashSpriteOp(renderCtx, name, pair[0], pair[1]);
+    if (op) ops.push(op);
+  }
+}
+
+/** Bottom status sprites + subscription pill, gated on the point-status items. */
+function pushCashShopStatusSkinOps(ops, renderCtx, elements, origin) {
+  for (const [name, pair] of Object.entries(STATUS_SKIN)) {
     const op = makeCashSpriteOp(renderCtx, name, pair[0], pair[1]);
     if (op) ops.push(op);
   }
@@ -249,12 +262,59 @@ export function planRoP6CashShopMenu(screen, opts = {}) {
   // replace it with the legible pill + `자세히 보기` label right after it.
   const subscriptionRect = rectOf(elements, 'm_sgSubScriptionNoticeBtn', origin);
   if (subscriptionRect) ops.push(...rop6CashShopSubscriptionLinkOps(subscriptionRect));
+}
+
+/** Native CashPointViewer digit run (`set 112, baseImg 2`, right-aligned inside `m_pnlCashPointArea`). */
+function makeCashPointImageNumberOp(renderCtx, cash) {
+  const rect = rectOf(renderCtx.elements, 'm_pnlCashPointArea', renderCtx.origin);
+  if (!rect) return null;
+  const value = String(cash ?? '0');
+  return {
+    op: 'imageNumber',
+    screen: 'cashshop',
+    name: 'm_pnlCashPointArea',
+    rect,
+    clip: { ...rect },
+    set: 112,
+    baseImg: 2,
+    value,
+    str: value,
+    x: rect.x + rect.w,
+    y: rect.y,
+    align: 0x14,
+    alpha: 100,
+    digitGap: 0,
+  };
+}
+
+export function planRoP6CashShopMenu(screen, opts = {}) {
+  const { art = null, tables = null, texts = {} } = opts;
+  const elements = screen.elements;
+  const origin = screen.origin ?? { x: 0, y: 0 };
+  const renderCtx = { elements, origin, art };
+  const ops = [];
+  // Genuine form-26 veil (`FillAlphaRect`): black at fade
+  // percent 72 on the settled-open frame (native cashshop_default rect
+  // alpha 184/255).
+  ops.push({ op: 'bg', screen: 'cashshop', rect: { x: 0, y: 0, w: 1280, h: 768 }, fill: '#000000', alpha: 72 });
+  const hasItems = Array.isArray(screen.items) && screen.items.length > 0;
+  // Exact 1_25.bin Z-order: skin (188), close (272), help (356), cashBG (440),
+  // cashPoint ImageFont (488), title (520), then slots + bottom status chrome.
+  pushCashShopHeaderSkinOps(ops, renderCtx);
+  const cashOp = makeCashPointImageNumberOp(renderCtx, screen.cash);
+  if (cashOp) ops.push(cashOp);
+  const titleOp = makeCashTextOp(renderCtx, {
+    // Native title: slot0 align0x11, white glyph fill, outline #f2eee4.
+    name: 'm_pnlTitleTextArea', text: texts.title ?? '', fill: '#ffffff', slot: 0, fitLine: false,
+    fontSlot: 0, alignMode: 0x11, shadow: 0xfff2eee4,
+  });
+  if (titleOp) ops.push(titleOp);
   const slotCount = Math.min(screen.items.length, ROP6_CASHSHOP_SLOT_COUNT);
   for (let i = 0; i < slotCount; i += 1) {
     const item = screen.items[i];
     const imgOp = makeCashSpriteOp(renderCtx, `m_sgSlot${i}_Image`, ROP6_CASHSHOP_SET_ID, SLOT_IMAGE_FRAMES[i], { slot: i });
     if (imgOp) ops.push(imgOp);
-    const buyOp = makeCashSpriteOp(renderCtx, `m_sgSlot${i}_BuyBtn`, ROP6_CASHSHOP_SET_ID, 10, { slot: i });
+    const buyOp = makeCashSpriteOp(renderCtx, `m_sgSlot${i}_BuyBtn`, ROP6_CASHSHOP_SET_ID, 1, { slot: i });
     if (buyOp) ops.push(buyOp);
     const t = tables ? rop6CashShopSlotTexts(tables, item) : { name: '', bonus: '', price: item.priceText };
     const areas = [
@@ -267,14 +327,7 @@ export function planRoP6CashShopMenu(screen, opts = {}) {
       if (op) ops.push(op);
     }
   }
-  const head = [
-    { name: 'm_pnlTitleTextArea', text: texts.title ?? '', fill: '#e4eef2', slot: 0, fitLine: false },
-    { name: 'm_pnlCashPointArea', text: screen.cash ?? '0', fill: '#ffffff', slot: 1, minW: ROP6_CASHSHOP_TEXT_FIT.minCashW, anchor: 'right' },
-  ];
-  for (const area of head) {
-    const op = makeCashTextOp(renderCtx, area);
-    if (op) ops.push(op);
-  }
+  if (hasItems) pushCashShopStatusSkinOps(ops, renderCtx, elements, origin);
   // [P6-UI-19] One shared notice lane (y584..632): fresh feedback replaces a
   // prior receipt and a fresh receipt replaces prior feedback, so two toasts
   // can never stack over each other or the legal footer.

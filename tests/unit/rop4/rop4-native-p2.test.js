@@ -3854,7 +3854,7 @@ test('rop4 fsrecord: every FS file length == its plaintext buffer length (no hea
 
 // ---------- port contract: right less ----------
 
-test('rop4 fsrecord: port round-trips 28 lanes and drops exactly the 6 native-excluded ones', () => {
+test('rop4 fsrecord: port round-trips 29 lanes and drops exactly the 6 native-excluded ones', () => {
   // 20 pre-H1 + the four native-persisted lanes H1 closed: itemSlots (the
   // 16 x s16 Item record `FS_SaveItemData @0x8e7f0` called at `@0x8efdc` /
   // `FS_LoadItemData @0x8f6a0`), heroChar (DGame +0x02: save `@0x8ebb8/
@@ -3871,8 +3871,9 @@ test('rop4 fsrecord: port round-trips 28 lanes and drops exactly the 6 native-ex
   // tests/rop4-parity-saves-lanes.test.js.
   // [rop4-parity-ui] +eventCostume4 (DGame gd+8..0x2b, the event costume bank): `FS_SaveDGameData @0x8eb30` stores it at record
   // +0x1559 and `FS_LoadDGameData @0x8d90c` restores it verbatim (Unicorn: tests/rop4-parity-notebook-costume-save.test.js,
-  // fixtures/rop4-parity-notebook-c/gd-dgame-costume.json) - a native-persisted lane, so the count is 28, not 27.
-  assert.equal(ROP4_SAVED_LANES.length, 28);
+  // fixtures/rop4-parity-notebook-c/gd-dgame-costume.json) - a native-persisted lane, so the count was 28, not 27.
+  // [P4-A10] +epBuyPart4 (cGVar +6, saved DGame +0x0b @0x8ebb0..0x8ebc8, loaded @0x8d9c0..0x8d9c4): the 29th lane.
+  assert.equal(ROP4_SAVED_LANES.length, 29);
   assert.ok(ROP4_SAVED_LANES.includes('eventCostume4'), 'the event costume bank rides (record +0x1559 @0x8eb30)');
   for (const lane of ['itemSlots', 'heroChar', 'passCharBytes4', 'insTimerB4', 'kgame4']) {
     assert.ok(ROP4_SAVED_LANES.includes(lane), `H1/H10 lane ${lane} rides`);
@@ -3884,6 +3885,19 @@ test('rop4 fsrecord: port round-trips 28 lanes and drops exactly the 6 native-ex
   }
   assert.ok(ROP4_SAVED_LANES.includes('profileBytes4'), 'op117 bank rides (gd+0x2ce @0x8e308/@0x8d580)');
   assert.ok(ROP4_SAVED_LANES.includes('passChar4'), 'op40 block rides (gd+0x16B8 @0x8ee2c/@0x8dc64)');
+  assert.ok(ROP4_SAVED_LANES.includes('epBuyPart4'), 'P4-A10 lane rides (cGVar +6, DGame +0x0b @0x8ebb0..0x8ebc8)');
+  const session = new RoP4GameSession({
+    maps: [{
+      id: 1, imageId: 0, doors: [],
+      functions: { count: 1, chunks: [{ id: 0, hex: '11' }] },
+      conditions: { count: 1, chunks: [{ id: 0, hex: '00' }] },
+      strings: { count: 0, entries: [] },
+    }],
+    sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
+    gamePack: { id: 4 }, clearCount: 0,
+  });
+  session.enterMap(1);
+  assert.equal(session.exportRoP4Checkpoint().epBuyPart4, 0, 'P4-A10: fresh checkpoint carries epBuyPart4 at its initial 0-based part 0');
 });
 
 test('rop4 fsrecord: option satellite rides its own file, never the run checkpoint', () => {

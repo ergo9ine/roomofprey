@@ -50,50 +50,8 @@
  * @module ui/rop5/mg-jigsow
  */
 import { rop5UiError } from '../errors.js';
-import { roP5MinigameLayout, roP5MinigameSprite } from './form.js';
-import { describeRoP5NextCut, freshRoP5Anim } from '../sprite-anim.js';
+import { rop5CancelAnimAt, rop5CancelOutroCut, roP5MinigameLayout, roP5MinigameSprite } from './form.js';
 
-const JIGSOW_CANCEL_CUTS = Object.freeze({ 0: 20, 1: 7, 2: 13, 4: 1 });
-
-function jigsawCutIndex(data, dataIdx, frames) {
-  const ticks = Number.isFinite(frames) ? Math.max(0, Math.trunc(frames)) : 0;
-  if (dataIdx === 0) return ticks % 20; // SET_263:0 static 20-cut idle loop
-  const cutData = data?.cuts?.length
-    ? (data.cutCount ? data : { ...data, cutCount: data.cuts.length })
-    : null;
-  if (cutData) {
-    const cycle = cutData.cuts.reduce((sum, cut) => sum + (Number.isFinite(cut?.duration) ? cut.duration : 0) + 1, 0);
-    let anim = freshRoP5Anim(dataIdx);
-    const steps = cycle > 0 ? ticks % cycle : 0;
-    for (let i = 0; i < steps; i += 1) anim = describeRoP5NextCut(cutData, anim).state;
-    if (Number.isInteger(anim.cutIdx)) return Math.min(anim.cutIdx, cutData.cutCount - 1);
-  }
-  const count = JIGSOW_CANCEL_CUTS[dataIdx] ?? 1;
-  return count > 0 ? ticks % count : 0;
-}
-
-function jigsawSet263Set(geometry) {
-  const sets = geometry ? geometry.sets : null;
-  if (sets && sets[263]) return sets[263];
-  const raw = geometry ? geometry.cutData : null;
-  if (raw && raw.spriteDatas) return raw;
-  if (raw && raw[263]) return raw[263];
-  if (geometry && geometry.setNo === 263) return geometry.set;
-  return null;
-}
-
-function jigsawSet263Data(game, dataIdx) {
-  const geometry = game ? game.geometry : null;
-  const set = jigsawSet263Set(geometry);
-  if (set && set.spriteDatas) return set.spriteDatas[dataIdx] ?? null;
-  if (Array.isArray(set)) return set[dataIdx] ?? null;
-  if (set && set.cuts) return set;
-  const cut = game ? game.cutData : null;
-  const direct = typeof cut === 'function' ? cut(263, dataIdx) : cut;
-  if (direct && direct.spriteDatas) return direct.spriteDatas[dataIdx] ?? null;
-  if (Array.isArray(direct)) return direct[dataIdx] ?? null;
-  return null;
-}
 
 function jigsawCancelRect(game) {
   const geometry = game?.geometry;
@@ -106,22 +64,25 @@ function jigsawRectHit(rect, x, y) {
     && x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
 }
 
-function jigsawCancelDataIdx(game) {
-  if (game.cancelPressed === true) return 4;
-  if (game.closing === true || game.state === ROP5_JIGSOW_STATE.EXIT) return 2;
-  if (game.opening === true || game.state === ROP5_JIGSOW_STATE.INTRO) return 1;
-  return 0;
-}
-
 function jigsawCancelOp(game) {
   const geometry = game?.geometry;
   if (!geometry?.layout?.rects && !geometry?.layout?.reg && !geometry?.cancel && !geometry?.cancelRect) return null;
   if (game.state === ROP5_JIGSOW_STATE.COMPLETE || game.state === ROP5_JIGSOW_STATE.SETTLE) return null;
   const rect = geometry?.layout?.reg?.[4] ?? jigsawCancelRect(game);
   if (!rect) return null;
-  const dataIdx = jigsawCancelDataIdx(game);
-  const frames = game.stateFrames ?? game.frames ?? 0;
-  const cutIdx = jigsawCutIndex(jigsawSet263Data(game, dataIdx), dataIdx, frames);
+  // The cancel element ticks once per form draw from Run (intro clip ->
+  // static clip walk); the pressed still and the exit outro are state legs.
+  let dataIdx;
+  let cutIdx;
+  if (game.cancelPressed === true) {
+    dataIdx = 4;
+    cutIdx = 0;
+  } else if (game.closing === true || game.state === ROP5_JIGSOW_STATE.EXIT) {
+    dataIdx = 2;
+    cutIdx = rop5CancelOutroCut(game.stateFrames ?? 0);
+  } else {
+    ({ dataIdx, cutIdx } = rop5CancelAnimAt(game.frames ?? 0));
+  }
   return roP5MinigameSprite(263, dataIdx, cutIdx, rect.x, rect.y, 'jigsow-cancel');
 }
 

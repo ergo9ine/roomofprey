@@ -26,7 +26,6 @@ import {
   describeRoP5Frame,
   paintRoP5Frame,
 } from './sprite.js';
-import { paintRoP5Qte } from './qte-paint.js';
 import {
   ROP5_CHARACTER_ROWS,
   ROP5_CHOICE_ALIGN,
@@ -62,13 +61,8 @@ import {
   paintRoP5TutorialIcon,
   planRoP5TutorialIcon,
   planRoP5TimerFx,
-  planRoP5ChoiceTimerFx,
   roP5TimerArt,
 } from './field.js';
-import {
-  planRoP5Staff,
-  paintRoP5Staff,
-} from './staff.js';
 import {
   paintRoP5CloseupArt,
   paintRoP5CutInArt,
@@ -695,6 +689,54 @@ function mapNameTextRect(W, H, lower) {
     : { x: (W >> 1) - 164, y: (H >> 1) - 67, w: 355, h: 43 };
 }
 
+/** Form 26 backdrop pair (70:18 rest + 70:19 appear-hold glow at cut 8). */
+function pushMapNameBackdropOps(ops, st, { W, H, setNo, tick }) {
+  const bgX = truncHalfRoP5(W - 794);
+  const bgY = truncHalfRoP5(H - 400);
+  const bgGlowCut = Number.isFinite(tick) ? Math.max(0, Math.min(8, Math.trunc(tick) - 37)) : 0;
+  ops.push({
+    stage: st.stage,
+    addr: st.addr,
+    kind: 'sprite',
+    role: 'mapname-bg',
+    x: bgX,
+    y: bgY,
+    clip: { x: bgX, y: bgY, w: 800, h: 336 },
+    sprite: { setNo, dataIdx: 18, cutIdx: 0, tick },
+  });
+  ops.push({
+    stage: st.stage,
+    addr: st.addr,
+    kind: 'sprite',
+    role: 'mapname-bg-glow',
+    x: bgX,
+    y: bgY,
+    clip: { x: bgX, y: bgY, w: 800, h: 336 },
+    sprite: { setNo, dataIdx: 19, cutIdx: bgGlowCut, tick },
+  });
+}
+
+/** TouchSkip (`1022:0` loose loop: first cut holds 36 ticks) under its panel clip. */
+function pushMapNameSkipOp(ops, st, { W, H, tick }) {
+  const skipSteps = Number.isFinite(tick) ? Math.max(0, Math.trunc(tick)) : 0;
+  const skipRest = skipSteps % 60;
+  ops.push({
+    stage: st.stage,
+    addr: st.addr,
+    kind: 'sprite',
+    role: 'mapname-skip',
+    x: Math.max(0, W - 116),
+    y: Math.max(0, H - 57),
+    clip: { x: Math.max(0, W - 116), y: Math.max(0, H - 57), w: 116, h: 48 },
+    sprite: {
+      setNo: 1022,
+      dataIdx: 0,
+      cutIdx: skipRest <= 35 ? 0 : Math.min(24, skipRest - 35),
+      tick,
+    },
+  });
+}
+
 function pushMapNameOps(ops, st, view) {
   const mn = view.mapName;
   if (!mn || mn.active === false) return;
@@ -717,6 +759,7 @@ function pushMapNameOps(ops, st, view) {
   const lowerX = truncHalfRoP5(W - 421) + 37;
   const lowerY = truncHalfRoP5(H - 72) - 3;
   const smallUi = isRoP5SmallUi(W, H);
+  pushMapNameBackdropOps(ops, st, { W, H, setNo, tick });
   if (name) {
     ops.push({
       stage: st.stage,
@@ -737,6 +780,7 @@ function pushMapNameOps(ops, st, view) {
       text: String(name),
       uText: String(name),
       rect: mapNameTextRect(W, H, false),
+      clip: mapNameTextRect(W, H, false),
       fill: '#ffb400',
       outline: '#390200',
       align: 'center',
@@ -767,6 +811,7 @@ function pushMapNameOps(ops, st, view) {
       dText: String(sub),
       subText: String(sub),
       rect: mapNameTextRect(W, H, true),
+      clip: mapNameTextRect(W, H, true),
       fill: '#ffffff',
       outline: '#353535',
       align: 'center',
@@ -776,6 +821,7 @@ function pushMapNameOps(ops, st, view) {
       fontSize: 20,
     });
   }
+  pushMapNameSkipOp(ops, st, { W, H, tick });
 }
 
 /**
@@ -793,7 +839,7 @@ function paintCenteredBannerText(ctx, text, rect, opts = {}) {
   if (alphaPct <= 0) return 0;
   const font = opts.font && typeof opts.font === 'object' ? opts.font : ROP5_FONT_SLOTS.slot1;
   const stroke = typeof ctx.strokeText === 'function' ? (opts.stroke ?? '#000000') : null;
-  const lines = paintRop5TextBlock(ctx, {
+  const spec = {
     text: str,
     font,
     x: rect.x,
@@ -807,8 +853,33 @@ function paintCenteredBannerText(ctx, text, rect, opts = {}) {
     strokeWidth: 2,
     alpha: alphaPct / 100,
     clip: false,
-  });
-  return lines > 0 ? 1 : 0;
+  };
+  return paintBannerTextSpec(ctx, spec, bannerClipRectOf(opts));
+}
+
+function bannerClipRectOf(opts) {
+  const clipRect = opts.clipRect ?? opts.clip;
+  if (!clipRect || ![clipRect.x, clipRect.y, clipRect.w, clipRect.h].every(Number.isFinite)) return null;
+  return clipRect;
+}
+
+function canCanvasClip(ctx) {
+  return typeof ctx.save === 'function' && typeof ctx.restore === 'function'
+    && typeof ctx.beginPath === 'function' && typeof ctx.rect === 'function'
+    && typeof ctx.clip === 'function';
+}
+
+function paintBannerTextSpec(ctx, spec, clipRect) {
+  if (!clipRect || !canCanvasClip(ctx)) return paintRop5TextBlock(ctx, spec) > 0 ? 1 : 0;
+  ctx.save();
+  try {
+    ctx.beginPath();
+    ctx.rect(clipRect.x, clipRect.y, clipRect.w, clipRect.h);
+    ctx.clip();
+    return paintRop5TextBlock(ctx, spec) > 0 ? 1 : 0;
+  } finally {
+    ctx.restore();
+  }
 }
 
 // Form 27 (`1_26.bin`) `BigGoal` sprites (`SET_70`), indexed by state
@@ -863,10 +934,6 @@ function bigGoalAlphaPct(banner) {
   return 100;
 }
 
-function bigGoalText(banner) {
-  return String(banner?.text ?? banner?.goal ?? banner?.goalText ?? banner?.label ?? banner?.name ?? '');
-}
-
 function bigGoalSpriteOp({ role, dataIdx, cutIdx, x, y, alphaPct, tick }) {
   return {
     stage: 'uiOverlay',
@@ -887,7 +954,9 @@ function bigGoalDerivedTicks(banner, state) {
   const leftRaw = banner?.ticksLeft;
   const durationRaw = banner?.duration;
   if (state === 0) return ticks;
-  if (state === 1) return ticks === null ? null : Math.max(0, ticks - 10);
+  // Hold-state ticks start after the 20-tick appear leg (native argC 25
+  // at total tick 45 for the divider/label loops).
+  if (state === 1) return ticks === null ? null : Math.max(0, ticks - 20);
   if (Number.isFinite(leftRaw)) return Math.max(0, 12 - Math.trunc(leftRaw));
   if (ticks !== null && Number.isFinite(durationRaw)) {
     return Math.max(0, ticks - (Math.trunc(durationRaw) - 12));
@@ -909,7 +978,14 @@ function bigGoalStateTicks(banner, state) {
 
 function bigGoalCutIndex(dataIdx, stateTicks) {
   const count = BIGGOAL_DATA_CUTS[dataIdx] ?? 1;
-  return count > 0 ? stateTicks % count : 0;
+  if (!(count > 0)) return 0;
+  // Hold divider (70:9) and label (70:12) loops open with a long first
+  // cut (10 / 15 duration ticks); walk the shipped durations, not %count.
+  const first = dataIdx === 9 ? 10 : (dataIdx === 12 ? 15 : 0);
+  if (first <= 0) return stateTicks % count;
+  const cycle = first + count;
+  const rest = stateTicks % cycle;
+  return rest <= first ? 0 : Math.min(count - 1, rest - first);
 }
 
 /**
@@ -941,6 +1017,8 @@ export function planRoP5BigGoalOps(banner, viewW, viewH) {
     add('biggoal-divider', truncHalfRoP5(W - 553) + 1, bandY + 46, BIGGOAL_DIVIDER_DATA_IDX[state]),
     add('biggoal-label', Math.round(W / 2) - 21, bandY + 23, BIGGOAL_LABEL_DATA_IDX[state]),
   ];
+  // The band panel clips its 1280-wide art to the surface width.
+  ops[0].clip = { x: 0, y: bandY - 22, w: W, h: 179 };
   if (Boolean(banner.achieved)) {
     ops.push(add('biggoal-emblem', 91, 60, BIGGOAL_EMBLEM_DATA_IDX[state]));
   }
@@ -954,60 +1032,6 @@ function bigGoalSurfaceSize(surface) {
     w: Number.isFinite(w) && w > 0 ? w : 960,
     h: Number.isFinite(h) && h > 0 ? h : 640,
   };
-}
-
-/**
- * Paint a Form 27 `BigGoal` banner: the `SET_70` band/divider/label (and
- * emblem for `kind: 'big'`) plus the centred goal text at `alphaPct`.
- * Falls back to a subtle dark band only when `assets` has no `spriteSet(70)`
- * (headless/null mocks); a missing sprite set never throws.
- */
-export function paintRoP5BigGoal(ctx, banner, assets, surface) {
-  if (!ctx || !banner || banner.active === false) return 0;
-  const { w: W, h: H } = bigGoalSurfaceSize(surface);
-  const ops = planRoP5BigGoalOps(banner, W, H);
-  const alphaPct = bigGoalAlphaPct(banner);
-  let hasSet70 = false;
-  try {
-    hasSet70 = typeof assets?.spriteSet === 'function' && Boolean(assets.spriteSet(70));
-  } catch {
-    hasSet70 = false;
-  }
-  let painted = 0;
-  if (hasSet70) {
-    for (const op of ops) {
-      try {
-        painted += paintSpriteOp(ctx, op, assets);
-      } catch {
-        /* expected: a sprite miss paints nothing; the text below still lands */
-      }
-    }
-  } else if (typeof ctx.fillRect === 'function' && ops[0]) {
-    const canSave = typeof ctx.save === 'function' && typeof ctx.restore === 'function';
-    if (canSave) ctx.save();
-    try {
-      ctx.globalAlpha = (alphaPct / 100) * 0.45;
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(ops[0].x, ops[0].y, 1280, 179);
-    } finally {
-      if (canSave) ctx.restore();
-      else ctx.globalAlpha = 1;
-    }
-    painted += 1;
-  }
-  const text = bigGoalText(banner);
-  if (text) {
-    const slot0 = isRoP5SmallUi(W, H) ? ROP5_FONT_SLOTS.slot0.small : ROP5_FONT_SLOTS.slot0.big;
-    painted += paintCenteredBannerText(ctx, text, { x: 0, y: (H >> 1) - 43, w: W, h: 66 }, {
-      font: slot0,
-      fill: '#ffffff',
-      stroke: '#000000',
-      align: 'center',
-      valign: 'top',
-      alphaPct,
-    });
-  }
-  return painted;
 }
 
 function smallGoalFirstFinite(values) {
@@ -1541,8 +1565,8 @@ function pushUiOverlayOps(ops, st, view, uiSize, pushStageFx) {
     const pose = markerPoseRoP5(view.marker.endX, view.marker.height);
     ops.push({ stage: st.stage, addr: st.addr, kind: 'marker', x: pose.x, y: pose.y, sprite: view.marker.sprite });
   }
-  pushMonoOps(ops, st, view);
-  pushMapNameOps(ops, st, view);
+  if (view.monoBridged !== true) pushMonoOps(ops, st, view);
+  if (view.mapNameBridged !== true) pushMapNameOps(ops, st, view);
   for (const sg of planSmallGoalOps(view)) ops.push({ ...sg, stage: st.stage, addr: st.addr });
   pushStageFx(st.stage, st.addr);
 }
@@ -1729,23 +1753,8 @@ function stageTimer(scene, st) {
       scene.ops.push({ stage: st.stage, addr: st.addr, ...fx });
     }
   }
-  if (view.choiceTimer) {
-    const art = view.timer?.art ?? (view.tables ? roP5TimerArt(view.tables) : null);
-    const tick = view.timer?.tick ?? view.phase ?? view.tick ?? 0;
-    for (const fx of planRoP5ChoiceTimerFx(view.choiceTimer, art, view.viewW, tick, view.patchPolicy ?? null)) {
-      scene.ops.push({ stage: st.stage, addr: st.addr, ...fx });
-    }
-  }
-  scene.pushStageFx(st.stage, st.addr);
-}
-
-function stageStaff(scene, st) {
-  const view = scene.view;
-  if (view.staff) {
-    for (const op of planRoP5Staff(view.staff, view.viewW, view.viewH).ops) {
-      scene.ops.push({ stage: st.stage, addr: st.addr, ...op });
-    }
-  }
+  // The choice timer is owned by the choice chrome ops (uiOverlay stage,
+  // after the question TalkBox) — drawing it here too would duplicate it.
   scene.pushStageFx(st.stage, st.addr);
 }
 
@@ -1763,7 +1772,7 @@ const SCENE_STAGE_HANDLERS = {
   cutin: stageCutin,
   effsprite: stageFxOnly,
   tutorial: stageTutorial,
-  staff: stageStaff,
+  staff: stageFxOnly,
   fixedEff: stageFxOnly,
   clue: stageFxOnly,
   qte: stageFxOnly,
@@ -1786,9 +1795,20 @@ export function planRoP5Scene(view) {
   const pushStageFx = (stage, addr) => {
     const list = fxByStage?.get(stage);
     if (!list) return;
+    // QTE draw records for an expired element carry offscreen origins;
+    // the native Draw paints nothing for them (no dim, no sprite).
+    if (stage === 'qte') {
+      const sprites = list.filter((fx) => fx?.kind === 'sprite');
+      const offscreen = (fx) => Number.isFinite(fx?.x) && Number.isFinite(fx?.y)
+        && (fx.x >= view.viewW || fx.y >= view.viewH);
+      if (sprites.length > 0 && sprites.every(offscreen)) return;
+    }
     for (let i = 0; i < list.length; i += 1) {
       let fx = list[i];
       if (fx.external === true) continue;
+      if (stage === 'qte' && fx.kind === 'sprite'
+        && Number.isFinite(fx.x) && Number.isFinite(fx.y)
+        && (fx.x >= view.viewW || fx.y >= view.viewH)) continue;
       if (fx.role === 'chapter-clear-direction' && (view.routerOpen === true || view.chapterClearExternal === true)) continue;
       if (stage === 'flashlight' && isSpotlightOpKind(fx.kind)) continue;
       if (stage === 'inquiryAlpha') {
@@ -2301,8 +2321,11 @@ function paintFadeRectOp(ctx, op) {
   return 1;
 }
 
-function paintStaffSceneOp(ctx, op, _plan, assets) {
-  return paintRoP5Staff(ctx, { ops: [op] }, assets);
+function paintCflUiOverlayOp(ctx, op, _plan, assets) {
+  const fn = op?.bridge?.[op?.method];
+  if (!ctx || typeof fn !== 'function') return 0;
+  const painted = fn.call(op.bridge, ctx, op.payload, assets, op.opts);
+  return Number.isFinite(painted) && painted > 0 ? painted : 0;
 }
 
 function paintChoiceSceneOp(ctx, op, plan, assets) {
@@ -2362,8 +2385,7 @@ const PAINT_OP_HANDLERS = {
   flashlight: (ctx, op) => paintRoP5FlashLight(ctx, op),
   'cutin-art': (ctx, op, _plan, assets) => paintRoP5CutInArt(ctx, op, assets),
   'closeup-art': (ctx, op, _plan, assets) => paintRoP5CloseupArt(ctx, op, assets),
-  staffLine: paintStaffSceneOp,
-  staffSkip: paintStaffSceneOp,
+  'cfl-ui-overlay': paintCflUiOverlayOp,
   print: (ctx, op, _plan, assets) => paintPrintOp(ctx, op, assets),
   name: (ctx, op, plan, assets) => paintNameOp(ctx, op, plan, assets),
   choice: paintChoiceSceneOp,
@@ -2632,20 +2654,30 @@ function paintMapNameOp(ctx, op, plan) {
     align: op.align,
     valign: op.valign,
     alphaPct,
+    // Native text panels clip to their own rect (`1_25.bin` UTxt/DTxt
+    // text regs): the upper line box exceeds its 43px panel, so the
+    // panel clip is load-bearing there.
+    clipRect: op.clip ?? op.rect,
   });
+  const sub = op.subText ?? op.dText;
+  if (sub && sub !== text) painted += paintMapNameSubOp(ctx, op, alphaPct);
+  return painted;
+}
+
+/** Lower sub-caption lane of a combined mapname op (separate lower ops skip it). */
+function paintMapNameSubOp(ctx, op, alphaPct) {
   const subRect = op.subRect ?? op.lowerRect;
   const sub = op.subText ?? op.dText;
-  if (sub && sub !== text && subRect) {
-    painted += paintCenteredBannerText(ctx, String(sub), subRect, {
-      font: ROP5_FONT_SLOTS.slot1,
-      fill: op.fill ?? '#ffffff',
-      stroke: op.outline ?? '#000000',
-      align: op.align,
-      valign: op.valign,
-      alphaPct,
-    });
-  }
-  return painted;
+  if (!sub || !subRect) return 0;
+  return paintCenteredBannerText(ctx, String(sub), subRect, {
+    font: ROP5_FONT_SLOTS.slot1,
+    fill: op.fill ?? '#ffffff',
+    stroke: op.outline ?? '#000000',
+    align: op.align,
+    valign: op.valign,
+    alphaPct,
+    clipRect: op.subClip ?? subRect,
+  });
 }
 
 function firstRoP5Int(values) {
@@ -2936,12 +2968,6 @@ function paintExtendedSceneOp(ctx, op, plan, assets) {
       return paintMapNameOp(ctx, op, plan);
     case 'screenfx-overlay':
       return paintScreenFxOverlay(ctx, op, plan);
-    case 'qte-dim':
-    case 'qte-state-sprite':
-    case 'qte-indicator':
-      // `planRoP5Qte` ops (GameQuickTimeEvent::Draw record shape) paint
-      // through the extracted QTE record painter.
-      return paintRoP5Qte(ctx, { ops: [op] }, assets);
     default:
       fail('scene/op', `unpaintable op ${op.kind}`);
       return 0;

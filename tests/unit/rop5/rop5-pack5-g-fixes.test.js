@@ -17,7 +17,10 @@ import {
 } from '../../../src/packs/rop5/render/field.js';
 import { createRoP5GameSwitch } from '../../../src/packs/rop5/core/vm.js';
 import { planRoP5TalkChrome, paintRoP5ExtraPop, ROP5_FORM_HYDRATION, ROP5_FORM_REQUIRED_SETS } from '../../../src/packs/rop5/render/form-paint.js';
-import { rop5IntroPanelDrawCall, rop5IntroRowMeta } from '../../../src/packs/rop5/render/title-paint.js';
+import { rop5IntroRowMeta } from '../../../src/packs/rop5/ui/intro-meta.js';
+import { drawCflUiForm } from '../../../src/packs/rop5/ui/cfl-ui/index.js';
+import { createCflUiIntroForm } from '../../../src/packs/rop5/ui/cfl-ui/forms/index.js';
+import { parseRoP5Form } from '../../../src/packs/rop5/ui/forms.js';
 import { parseRoP5SpriteSet } from '../../../src/packs/rop5/render/sprite.js';
 import { parseRoP5Tables } from '../../../src/packs/rop5/core/tables.js';
 import { rop5HudControlVerdict } from '../../../src/packs/rop5/ui/hud.js';
@@ -290,25 +293,37 @@ test('P5-G10: an in-band pos wins over the band head; below-band pos keeps nativ
 
 // --- P5-G14: live goal store ---------------------------------------------------
 test('P5-G14: GameSwitch goal lanes are live, fresh -1, and round-trip', () => {
-  const gs = createRoP5GameSwitch({});
+  const gs = createRoP5GameSwitch({ goalSheet: { count: () => 200, row: () => ({ kind: 0, arg: 0 }) } });
   assert.equal(gs.getSwitchGoalIdx(), -1, 'fresh profile arms no goal');
   assert.equal(gs.getSwitchGoalShown(0), 0);
-  gs.setSwitchGoalState(3, 2);
+  assert.equal(gs.getSwitchGoalShown(-1), -1, 'unsigned idx > 0xbb7 answers -1 @0x11a668');
+  gs.setSwitchGoalState(3, 1); // kind-0 row: big scalar + shown bit (tail @0x11a5f2)
   assert.equal(gs.getSwitchGoalIdx(), 3);
-  assert.equal(gs.goalScalars()[2], 2, 'mode lane recorded');
+  assert.deepEqual([...gs.goalScalars()], [3, -1, -1, -1]);
+  assert.equal(gs.getSwitchGoalState(3), 1, '2-bit state field @0x25238');
+  assert.equal(gs.getSwitchGoalShown(3), 1, 'kind-0 tail marks the shown bit');
   gs.startBigGoalIdx(7);
-  assert.equal(gs.goalScalars()[1], 7);
-  assert.equal(gs.getSwitchGoalShown(3), 0);
-  gs.setSwitchGoalShown(3);
-  assert.equal(gs.getSwitchGoalShown(3), 1);
-  assert.equal(gs.getSwitchGoalShown(4), 0);
+  assert.equal(gs.getStartBigGoalIdx(), 7, 'UserData+4 lane @0x11b7b8, not the small0 scalar');
+  assert.equal(gs.goalScalars()[1], -1);
+  gs.setSwitchGoalShown(4);
+  assert.equal(gs.getSwitchGoalShown(4), 1);
+  assert.equal(gs.getSwitchGoalShown(5), 0);
+  assert.equal(gs.getSwitchGoalShown(3000), -1);
+  gs.setSwitchGoalState(3, 2); // mode 2 on a kind-0 row clears all four scalars
+  assert.deepEqual([...gs.goalScalars()], [-1, -1, -1, -1]);
+  assert.equal(gs.getSwitchGoalState(3), 2);
+  gs.setSwitchGoalState(3, 1);
   const saved = gs.goalScalars();
+  const savedStates = gs.goalStateBytes();
   const gs2 = createRoP5GameSwitch({});
   assert.equal(gs2.restoreGoalScalars(saved), null);
+  assert.equal(gs2.restoreGoalStateBytes(savedStates), null);
   assert.equal(gs2.getSwitchGoalIdx(), 3);
-  assert.equal(gs2.getSwitchGoalShown(3), 1);
+  assert.equal(gs2.getSwitchGoalState(3), 1);
+  assert.equal(gs2.getSwitchGoalShown(3), 0, 'shown bits are not part of the D scalars/state spans');
   gs2.initSaveDGameData();
   assert.equal(gs2.getSwitchGoalIdx(), -1, 'InitSaveDGameData resets the goal lanes');
+  assert.equal(gs2.getSwitchGoalState(3), 0);
 });
 
 // --- P5-G15: quick-scroll 8-frame animation ------------------------------------
@@ -350,25 +365,32 @@ test('P5-G19: hideTalkButtons suppresses Auto/BackLog/Skip ops (box still paints
   assert.ok(hidden.some((o) => o.role === 'talk-box'), 'dialogue box still paints');
 });
 
-// --- P5-G20: panel sprite integer snap -------------------------------------------
-test('P5-G20: panel sprite calls snap origin to integers and scale to the 1/256 grid', () => {
+// --- P5-G20: Form 44 portrait integer origin via cfl-ui intro-form ---------------
+test('P5-G20: Form 44 portrait draws at integer origin through cfl-ui intro-form', () => {
   const tables = loadTables();
   const meta = rop5IntroRowMeta(tables, 0);
+  const form44 = parseRoP5Form(
+    new Uint8Array(fs.readFileSync(path.join(ASSETS5, 'blobs/gameui.png/1_43.bin'))),
+    { formIndex: 43 },
+  );
   const faceBytes = new Uint8Array(fs.readFileSync(path.join(ASSETS5, `blobs/sprite.png/1_${meta.face}.bin`)));
   const parsed = parseRoP5SpriteSet(faceBytes, meta.face);
-  const images = new Map();
-  for (const frame of parsed.frames) {
-    for (const part of frame.parts ?? []) images.set(`${parsed.header.imageSetNo}/${part.image}`, { w: 50, h: 50 });
-  }
-  const ctx = {
-    origin: { x: 0, y: 0 }, menu: { b22d: 0, b22e: 0 }, introMeta: meta,
-    spriteSets: new Map([[meta.face, parsed]]), images, rbbPressed: 0, completionRate: 0,
+  const adapter = createCflUiIntroForm(form44, {
     surface: { width: 960, height: 640 },
+    introMeta: meta,
+    menu: { b22c: 1, b22d: 0, b22e: 0 },
+    animatePanels: false,
+  });
+  const ops = [];
+  const assets = {
+    spriteSet: (setNo) => (setNo === meta.face ? parsed : null),
+    spriteImage: () => ({ width: 50, height: 50 }),
+    imageAt: () => null,
   };
-  const call = rop5IntroPanelDrawCall(4, { x: 10, y: 20, w: 300, h: 200 }, ctx);
-  assert.ok(call, 'face panel call built');
-  assert.ok(Number.isInteger(call.x) && Number.isInteger(call.y), `integer origin (${call.x},${call.y})`);
-  assert.ok(Number.isInteger(call.scaleX * 256), 'scale snapped to the 1/256 grid');
+  drawCflUiForm(null, adapter.form, assets, { traceSink: (op) => ops.push(op) });
+  const faceOp = ops.find((op) => op.kind === 'sprite' && op.panel === 'pnlCharcterFace');
+  assert.ok(faceOp, 'face panel sprite op emitted');
+  assert.ok(Number.isInteger(faceOp.x) && Number.isInteger(faceOp.y), `integer origin (${faceOp.x},${faceOp.y})`);
 });
 
 // --- P5-G23: M quick-mute respects editable targets -------------------------------

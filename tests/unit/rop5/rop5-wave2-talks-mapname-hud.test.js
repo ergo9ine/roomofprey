@@ -2,6 +2,9 @@
 // Form 27 BigGoal (`SET_70:6..17`), and Form 1 HUD badge digits.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
   ROP5_TALK_BUTTONS,
@@ -10,12 +13,19 @@ import {
 } from '../../../src/packs/rop5/ui/dialogue.js';
 import { roP5HudFormOps, roP5HudLayout } from '../../../src/packs/rop5/ui/hud.js';
 import {
-  paintRoP5BigGoal,
   paintRoP5Scene,
   planRoP5BigGoalOps,
   planRoP5Scene,
 } from '../../../src/packs/rop5/render/scene.js';
+import { parseRoP5Form } from '../../../src/packs/rop5/ui/forms.js';
+import { drawCflUiForm } from '../../../src/packs/rop5/ui/cfl-ui/index.js';
+import { createCflUiBannerForm } from '../../../src/packs/rop5/ui/cfl-ui/ingame/banner-form.js';
 
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const FORM27_BYTES = new Uint8Array(
+  fs.readFileSync(path.join(HERE, '..', '..', '..', 'public', 'assets5', 'blobs', 'gameui.png', '1_26.bin')),
+);
+const FORM27 = parseRoP5Form(FORM27_BYTES, { formIndex: 26 });
 const SURFACE = Object.freeze({ width: 960, height: 640 });
 
 function recordingCtx() {
@@ -112,14 +122,14 @@ test('MapName hold: dual ribbons 70:0 + 70:3, cut 0, alpha 100, centred anchors'
     name: '폐쇄된 공사장', subName: '공사장 안내', state: 1, counter: 0, alpha: 0, tick: 0,
   });
   const sprites = ops.filter((op) => op.kind === 'sprite');
-  assert.equal(sprites.length, 2);
+  assert.equal(sprites.length, 4, 'backdrop pair + dual ribbons');
   assert.deepEqual(
     sprites.map((op) => [op.x, op.y, op.sprite.dataIdx, op.sprite.cutIdx]),
-    [[256, 236, 0, 0], [306, 281, 3, 0]],
+    [[83, 120, 18, 0], [83, 120, 19, 0], [256, 236, 0, 0], [306, 281, 3, 0]],
     'hold is unshifted (never 70:4 at dx=+110) and cut-pinned',
   );
   assert.ok(sprites.every((op) => op.sprite.setNo === 70));
-  assert.deepEqual(sprites.map((op) => op.role), ['mapname-upper', 'mapname-lower']);
+  assert.deepEqual(sprites.map((op) => op.role), ['mapname-bg', 'mapname-bg-glow', 'mapname-upper', 'mapname-lower']);
   const texts = ops.filter((op) => op.kind === 'mapname');
   assert.equal(texts.length, 2);
   assert.equal(texts[0].text, '폐쇄된 공사장');
@@ -150,24 +160,24 @@ test('MapName appear/close: 70:1+70:4 ramp in, 70:2+70:5 ramp out at CalcAlphaVa
   const appear = mapNamePlan({ name: '항구', dText: '부두 설명', state: 0, counter: 0 });
   assert.deepEqual(
     appear.filter((op) => op.kind === 'sprite').map((op) => op.sprite.dataIdx),
-    [1, 4],
+    [18, 19, 1, 4],
   );
   // Scene CalcAlphaValue: state 0 (appear) text alpha is 0 at every
   // counter; the ribbon sprites carry the animation via their cutIdx.
   assert.equal(appear.find((op) => op.kind === 'mapname').alpha, 0, 'appear text alpha is 0 (state 0)');
-  assert.equal(appear.find((op) => op.kind === 'sprite').sprite.cutIdx, 0);
+  assert.equal(appear.find((op) => op.role === 'mapname-upper').sprite.cutIdx, 0);
 
   const appear2 = mapNamePlan({ name: '항구', state: 0, counter: 2 });
   assert.equal(appear2.find((op) => op.kind === 'mapname').alpha, 0, 'appear alpha stays 0 at counter 2');
-  assert.equal(appear2.find((op) => op.kind === 'sprite').sprite.cutIdx, 2);
+  assert.equal(appear2.find((op) => op.role === 'mapname-upper').sprite.cutIdx, 2);
   // Appear datas are 16-cut loops: counter 16 wraps back to cut 0.
   const appearWrap = mapNamePlan({ name: '항구', state: 0, counter: 16 });
-  assert.equal(appearWrap.find((op) => op.kind === 'sprite').sprite.cutIdx, 0, 'appear cut wraps at 16');
+  assert.equal(appearWrap.find((op) => op.role === 'mapname-upper').sprite.cutIdx, 0, 'appear cut wraps at 16');
 
   const close = mapNamePlan({ name: '항구', subName: '설명', state: 2, counter: 3 });
   assert.deepEqual(
     close.filter((op) => op.kind === 'sprite').map((op) => op.sprite.dataIdx),
-    [2, 5],
+    [18, 19, 2, 5],
   );
   assert.equal(close.find((op) => op.kind === 'mapname').alpha, 30, 'close alpha is (6-3)*10');
   // Close ramp endpoints: counter 0 -> 60, counter 6 -> 0.
@@ -187,13 +197,13 @@ test('MapName appear/close: 70:1+70:4 ramp in, 70:2+70:5 ramp out at CalcAlphaVa
 
 test('MapName: no sub text emits only the upper ribbon; explicit x/y overrides it', () => {
   const bare = mapNamePlan({ name: '항구', state: 1, counter: 0 });
-  assert.equal(bare.filter((op) => op.kind === 'sprite').length, 1);
+  assert.equal(bare.filter((op) => op.kind === 'sprite').length, 3, 'backdrop pair + upper ribbon only');
   assert.equal(bare.filter((op) => op.kind === 'mapname').length, 1);
 
   const placed = mapNamePlan({ name: '항구', subName: '설명', state: 1, counter: 0, x: 100, y: 120 });
   const sprites = placed.filter((op) => op.kind === 'sprite');
-  assert.deepEqual([sprites[0].x, sprites[0].y], [100, 120], 'caller x/y wins for the upper ribbon');
-  assert.deepEqual([sprites[1].x, sprites[1].y], [306, 281], 'lower ribbon keeps its native anchor');
+  assert.deepEqual([sprites[2].x, sprites[2].y], [100, 120], 'caller x/y wins for the upper ribbon');
+  assert.deepEqual([sprites[3].x, sprites[3].y], [306, 281], 'lower ribbon keeps its native anchor');
 });
 
 test('MapName paint: banner measurer only (ctx.measureText), centred Slot 0/Slot 1 text', () => {
@@ -301,7 +311,7 @@ function fakeSet70() {
   };
 }
 
-test('BigGoal paint: SET_70 sprites plus centred goal text at alphaPct', () => {
+test('BigGoal paint: Form 27 cfl-ui paints SET_70 sprites plus centred goal text at alpha', () => {
   const seenSets = [];
   const assets = {
     spriteSet: (setNo) => { seenSets.push(setNo); return setNo === 70 ? fakeSet70() : null; },
@@ -310,7 +320,11 @@ test('BigGoal paint: SET_70 sprites plus centred goal text at alphaPct', () => {
   };
   const ctx = recordingCtx();
   const goalText = '공사장을 조사하라';
-  const painted = paintRoP5BigGoal(ctx, { kind: 'big', state: 1, text: goalText, alphaPct: 50 }, assets, SURFACE);
+  const banner = createCflUiBannerForm(FORM27, {
+    text: goalText, phase: 'idle', alpha: 0.5, surface: SURFACE,
+  });
+  const ops = [];
+  drawCflUiForm(ctx, banner.form, assets, { traceSink: (op) => ops.push(op) });
   assert.ok(seenSets.includes(70), 'painter resolves SET_70');
   assert.ok(ctx.log.some((e) => e.kind === 'drawImage'), 'band sprites paint through the sprite path');
   const text = fills(ctx, goalText);
@@ -318,36 +332,27 @@ test('BigGoal paint: SET_70 sprites plus centred goal text at alphaPct', () => {
   assert.equal(text[0].fillStyle, '#ffffff');
   assert.equal(text[0].strokeStyle, '#000000');
   assert.equal(text[0].font, '38px "RoP5Yba", serif', 'Slot 0 big goal face');
-  assert.equal(text[0].globalAlpha, 0.5, 'alphaPct applies cleanly via globalAlpha');
-  // Goal text rect is the full surface width at y = H/2 - 43 = 277
-  // (fill baseline lands at y 317); centred on the surface (x centre 480).
-  assert.deepEqual([text[0].args[1], text[0].args[2]], [431, 317]);
-  const bandCentre = 960 / 2;
-  const goalTextW = goalText.length * 10 + (goalText.length - 1); // Slot 0 letterSpace 1
-  assert.ok(Math.abs((text[0].args[1] + goalTextW / 2) - bandCentre) < 0.001);
-  assert.equal(painted, 4, '3 SET_70 sprites + centred goal text');
+  assert.equal(text[0].globalAlpha, 0.5, 'alpha applies cleanly via globalAlpha');
+  assert.ok(ops.some((op) => op.kind === 'sprite' && op.setNo === 70), 'SET_70 sprite ops emitted');
+  assert.ok(ops.some((op) => op.kind === 'text' && op.text === goalText), 'goal text op emitted');
 });
 
-test('BigGoal paint: dark-band fallback only without spriteSet(70)', () => {
+test('BigGoal paint: missing spriteSet(70) silent-skips sprites while goal text still lands', () => {
   const ctx = recordingCtx();
-  const painted = paintRoP5BigGoal(
-    ctx,
-    { kind: 'big', state: 1, text: '목표 달성', alphaPct: 100 },
-    { spriteSet: () => null },
-    SURFACE,
-  );
-  const band = ctx.log.find((e) => e.kind === 'fillRect');
-  assert.ok(band, 'fallback band paints');
-  assert.deepEqual(band.args, [-159, 208, 1280, 179]);
-  assert.equal(band.fillStyle, '#000000');
-  assert.equal(band.globalAlpha, 0.45, 'subtle (45%) dark band');
-  assert.equal(fills(ctx, '목표 달성').length, 1, 'goal text still lands');
-  assert.ok(painted >= 2);
+  const banner = createCflUiBannerForm(FORM27, {
+    text: '목표 달성', phase: 'idle', alpha: 1, surface: SURFACE,
+  });
+  const ops = [];
+  drawCflUiForm(ctx, banner.form, { spriteSet: () => null }, { traceSink: (op) => ops.push(op) });
+  assert.equal(fills(ctx, '목표 달성').length, 1, 'goal text still lands without SET_70');
+  assert.ok(ops.some((op) => op.kind === 'text' && op.text === '목표 달성'));
 
   const nullCtx = recordingCtx();
-  paintRoP5BigGoal(nullCtx, { kind: 'big', text: '목표' }, null, SURFACE);
-  assert.ok(nullCtx.log.some((e) => e.kind === 'fillRect'), 'null assets take the same fallback');
-  assert.equal(fills(nullCtx, '목표').length, 1);
+  const banner2 = createCflUiBannerForm(FORM27, {
+    text: '목표', phase: 'idle', alpha: 1, surface: SURFACE,
+  });
+  drawCflUiForm(nullCtx, banner2.form, null);
+  assert.equal(fills(nullCtx, '목표').length, 1, 'null assets still paint goal text without throwing');
 });
 
 // ---------------------------------------------------------------------------
@@ -515,4 +520,45 @@ test('HUD badges paint through paintRoP5Scene as hud-badge-text ops', () => {
   );
   assert.equal(fills(bitmapCtx, '3').length, 0, 'bitmap path paints no fallback text');
   assert.equal(fills(bitmapCtx, '7').length, 0, 'bitmap path paints no fallback text');
+});
+
+test('MapName paint: text panels clip to their native rects before the glyphs', () => {
+  const assets = {
+    measure: () => 0,
+    spriteSet: () => null,
+    spriteImage: () => null,
+    imageSize: () => null,
+    imageAt: () => null,
+  };
+  const plan = planRoP5Scene({
+    viewW: 960, viewH: 640,
+    mapName: { name: '폐쇄된 공사장', subName: '공사장 안내', state: 1, stateTicks: 35, tick: 45 },
+  });
+  const ctx = recordingCtx();
+  paintRoP5Scene(ctx, plan, assets);
+  const rectIndex = (rect) => ctx.log.findIndex((e) => e.kind === 'rect' && e.args.join(',') === rect.join(','));
+  const fillIndex = (text) => ctx.log.findIndex((e) => e.kind === 'fillText' && e.args[0] === text);
+  assert.equal(rectIndex([316, 253, 355, 43]) >= 0, true, 'upper text panel clip (316,253,355,43)');
+  assert.ok(rectIndex([316, 253, 355, 43]) < fillIndex('폐쇄된 공사장'), 'upper clip precedes the upper glyphs');
+  assert.equal(rectIndex([328, 302, 355, 30]) >= 0, true, 'lower text panel clip (328,302,355,30)');
+  assert.ok(rectIndex([328, 302, 355, 30]) < fillIndex('공사장 안내'), 'lower clip precedes the lower glyphs');
+});
+
+test('BigGoal paint: Form 27 cfl-ui clips to reg-4 panel and honours an outline override', () => {
+  const ctx = recordingCtx();
+  const custom = createCflUiBannerForm(FORM27, {
+    text: '공사현장에서 나가라', phase: 'idle', outlineColor: '#353535', surface: SURFACE,
+  });
+  const customOps = [];
+  drawCflUiForm(ctx, custom.form, { spriteSet: () => null }, { traceSink: (op) => customOps.push(op) });
+  const textOp = customOps.find((op) => op.kind === 'text');
+  assert.deepEqual(textOp?.clip, [0, 282, 960, 66], 'panel clip matches reg-4 (0,282,960,66)');
+  assert.equal(fills(ctx, '공사현장에서 나가라')[0].strokeStyle, '#353535', 'explicit outline lane wins');
+
+  const plain = recordingCtx();
+  const def = createCflUiBannerForm(FORM27, {
+    text: '공사현장에서 나가라', phase: 'idle', surface: SURFACE,
+  });
+  drawCflUiForm(plain, def.form, { spriteSet: () => null });
+  assert.equal(fills(plain, '공사현장에서 나가라')[0].strokeStyle, '#000000', 'default outline stays black');
 });

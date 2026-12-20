@@ -1313,6 +1313,13 @@ function installOverlayEscape(c) {
   };
 
   c.rop6CloseOverlayForEscape = (kind) => {
+    // Device back (procBackButtonNative) sounds `backbtn_common` on the
+    // in-game back lanes (pause menu/mode, inventory, backlog) before the
+    // form's own back leg runs; popup/itempop backs keep their own cancel
+    // sounds inside their close legs.
+    if (kind === 'pause-menu' || kind === 'pause-mode' || kind === 'inven' || kind === 'backlog') {
+      try { c.rop6UiSound?.('backbtn_common'); } catch { /* expected: a refused back sound never blocks the close */ }
+    }
     if (c.rop6CloseToolOverlayForEscape(kind)) { c.syncOverlayFormStack(); return; }
     if (c.rop6CloseTheaterOrTutorialForEscape(kind)) { c.syncOverlayFormStack(); return; }
     if (c.rop6ClosePauseMenuForEscape(kind)) { c.syncOverlayFormStack(); return; }

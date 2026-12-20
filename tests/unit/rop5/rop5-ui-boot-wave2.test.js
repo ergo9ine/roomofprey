@@ -19,12 +19,15 @@ import {
   rop5GoalBannerModel,
   rop5MonoFadeModel,
   rop5PrintBoxModel,
+  rop5ProcReplay,
+  rop5ReplayStateForChapter,
   rop5ScriptTextIndex,
   rop5StaffFormRects,
   rop5StepGoalBanner,
   rop5StepMonoFade,
   rop5StepPrintBox,
   rop5DecodeScript,
+  ROP5_INTRO_FRESH_MENU,
 } from '../../../src/packs/rop5/host/boot.js';
 import { parseRoP5Tables } from '../../../src/packs/rop5/core/tables.js';
 import {
@@ -36,17 +39,17 @@ import {
 } from '../../../src/packs/rop5/ui/inven.js';
 
 import { ROP5_TALK_BUTTONS, layoutRoP5Dialogue, rop5TalkButtonRect } from '../../../src/packs/rop5/ui/dialogue.js';
-import {
-  ROP5_BACKLOG_BACK_BOTTOM,
-  planRoP5Backlog,
-} from '../../../src/packs/rop5/render/backlog-paint.js';
+import { CFL_UI_EVENT, drawCflUiForm } from '../../../src/packs/rop5/ui/cfl-ui/index.js';
+import { createCflUiBackLogForm } from '../../../src/packs/rop5/ui/cfl-ui/ingame/index.js';
+import { parseRoP5Form } from '../../../src/packs/rop5/ui/forms.js';
+import { parseRoP5SpriteSet } from '../../../src/packs/rop5/render/sprite.js';
 import {
   ROP5_BACKLOG_DIM,
   ROP5_BACKLOG_IMG,
   roP5BacklogGeometry,
 } from '../../../src/packs/rop5/ui/backlog.js';
-import { rop5IntroHoverRegAt } from '../../../src/packs/rop5/host/title-router.js';
-import { rop5IntroRbbRect } from '../../../src/packs/rop5/render/title-paint.js';
+import { rop5BuildRouteModel, rop5IntroHoverRegAt, rop5TitleReplayState } from '../../../src/packs/rop5/host/title-router.js';
+import { rop5IntroRbbRect } from '../../../src/packs/rop5/ui/intro-meta.js';
 import {
   createRoP5Staff,
   planRoP5Staff,
@@ -129,6 +132,9 @@ test('P5-UI-07: itembut opens canonical Form 3 Inven and consumes every field to
       slots: [3, -1, 5, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
       imgSets: [12, -1, 14, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
     },
+    // The Use/centre sprites paint only with the pass drawer open
+    // (paintModelSprites' native gate), so seed one pass target.
+    passChars: [{ charId: 0 }],
     surface,
   });
   assert.equal(model.open, true);
@@ -176,7 +182,9 @@ test('P5-UI-07: itembut opens canonical Form 3 Inven and consumes every field to
     spriteImage: (setNo, image) => ({ tag: `set${setNo}:${image}`, width: 8, height: 8 }),
     imageSize: () => ({ w: 8, h: 8 }),
     // Belt slot indicators are raw IMG_230 images (DrawItemBelt), not sprite
-    // cuts: selected 230:3, occupied 230:4, empty 230:5 via imageAt.
+    // cuts: the selected slot draws 230:3 and every other belt slot
+    // draws 230:4 (the native empty-bag frame carries the selected
+    // marker plus fourteen 230:4 markers) via imageAt.
     imageAt: (setNo, imgNo) => {
       beltImageCalls.push([setNo, imgNo]);
       return { drawable: { tag: `img${setNo}:${imgNo}`, width: 8, height: 8 }, w: 8, h: 8 };
@@ -187,11 +195,9 @@ test('P5-UI-07: itembut opens canonical Form 3 Inven and consumes every field to
   assert.ok(tags.includes('set230:10'), 'native UseButton sprite SET_230:10 paints (not SET_230:4)');
   assert.ok(!tags.includes('set230:4'), 'belt occupied indicator is raw IMG_230:4, never sprite SET_230:4');
   assert.ok(tags.includes('img230:3'), 'selected belt slot paints raw IMG_230:3');
-  assert.ok(tags.includes('img230:4'), 'occupied belt slot paints raw IMG_230:4');
-  assert.ok(tags.includes('img230:5'), 'empty belt slots paint raw IMG_230:5');
+  assert.ok(tags.includes('img230:4'), 'non-selected belt slots paint raw IMG_230:4');
   assert.ok(beltImageCalls.some(([s, i]) => s === 230 && i === 3), 'imageAt(230,3) requested');
   assert.ok(beltImageCalls.some(([s, i]) => s === 230 && i === 4), 'imageAt(230,4) requested');
-  assert.ok(beltImageCalls.some(([s, i]) => s === 230 && i === 5), 'imageAt(230,5) requested');
   assert.ok(!paintedTexts.includes('사용'), 'baked UseButton label is not duplicated as canvas text');
 
   // Pressed centre panel swaps to SET_230:9 while UseButton stays SET_230:10.
@@ -504,28 +510,37 @@ test('P5-UI-15: BACK pill paints below y=638 while the native hitboxes stay 880/
     '2x 56x76 voice hitbox untouched',
   );
 
-  const view = {
-    surface: { w: 960, h: 640 },
-    dim: { x: 0, y: 0, w: 960, h: 640, color: 0xff000000, alpha: 80 },
-    sprites: [{
-      role: 'title',
-      clip: geom.titlePanel,
-      x: geom.titleSprite.x,
-      y: geom.titleSprite.y,
-      setNo: 15,
-      dataIdx: 6,
-      cutIdx: 0,
-    }],
-    scrollbar: null,
-    area: null,
+  const parsed9 = parseRoP5Form(
+    new Uint8Array(fs.readFileSync(path.join(ROOT, 'public', 'assets5', 'blobs', 'gameui.png', '1_8.bin'))),
+    { formIndex: 8 },
+  );
+  const spr15 = parseRoP5SpriteSet(
+    new Uint8Array(fs.readFileSync(path.join(ROOT, 'public', 'assets5', 'blobs', 'sprite.png', '1_15.bin'))),
+    15,
+    { allowTrailing: true },
+  );
+  const adapter = createCflUiBackLogForm(parsed9, { surface: SURFACE, entries: [] });
+  adapter.form.controlByReg(14).fireEvent(CFL_UI_EVENT.SPRITE_END, {});
+  const trace = [];
+  const stubAssets = {
+    spriteSet: (setNo) => (setNo === 15 ? spr15 : null),
+    spriteImage: (_setNo, imgNo) => (imgNo === 2 ? { width: 169, height: 36 } : { width: 26, height: 167 }),
+    imageAt: () => null,
   };
-  const plan = planRoP5Backlog(view);
-  const backGroup = plan.groups.find((g) => g.items[0].op?.sprite?.setNo === 15);
-  assert.ok(backGroup, 'BACK sprite group is planned');
-  assert.ok(backGroup.clip.y + backGroup.clip.h <= ROP5_BACKLOG_BACK_BOTTOM,
-    `clip bottom ${backGroup.clip.y + backGroup.clip.h} <= ${ROP5_BACKLOG_BACK_BOTTOM}`);
-  const op = backGroup.items[0].op;
-  assert.ok(op.y + 36 <= ROP5_BACKLOG_BACK_BOTTOM, `sprite bottom ${op.y + 36} fits above 638`);
+  const stubCtx = {
+    save() {}, restore() {}, beginPath() {}, rect() {}, clip() {},
+    fillRect() {}, drawImage() {}, translate() {}, scale() {}, rotate() {},
+    fillStyle: '', globalAlpha: 1, globalCompositeOperation: 'source-over',
+  };
+  drawCflUiForm(stubCtx, adapter.form, stubAssets, { traceSink: (op) => trace.push(op) });
+  assert.equal(trace[0].kind, 'rect');
+  assert.equal(trace[0].alpha, 204, 'alpha=80 dim emitted as 204/255');
+  const backOp = trace.find((op) => op.kind === 'sprite' && op.setNo === 15 && op.dataIdx === 6);
+  assert.ok(backOp, 'BACK title rest sprite 15:6 is emitted');
+  assert.deepEqual(backOp.clip, [393, 602, 175, 38], 'title clip rests flush at y=640');
+  assert.equal(backOp.clip[1] + backOp.clip[3], 640, 'clip bottom flush with 640');
+  assert.ok(backOp.y + backOp.h > 638 && backOp.y + backOp.h <= 640,
+    `BACK sprite bottom ${backOp.y + backOp.h} paints below 638 and flush to 640`);
 });
 
 test('P5-UI-11: TalkS corner press is tracked across move/release/cancel and published on sceneView', () => {
@@ -629,4 +644,45 @@ test('P5-UI-10: a router modal above BackLog owns touches and clears TalkS press
   const modalTap = play.handleTouch({ kind: 'touch', phase: 'press', seq: 5, x: auto.x + 2, y: auto.y + 2 });
   assert.equal(modalTap.status, 'router', 'router modal on top of BackLog receives the touch');
   assert.equal(play.sceneView().pressedTalkBtn, null, 'TalkS press does not activate under open modal');
+});
+
+test('m2-p5: replay rows derive from the staged SET_32 chapter row (never UNKNOWN)', () => {
+  const { tables } = rop5PlayFixture();
+  const state0 = rop5ReplayStateForChapter(tables, 0);
+  assert.ok(state0, 'chapter 0 row resolves');
+  assert.equal(state0.chapter, 0);
+  assert.equal(state0.chA, 150, 'chA is the SUBCHAPTER s16@+0xa film id of chapter 0');
+  assert.equal(state0.chB, 150);
+  const state1 = rop5TitleReplayState(tables, { curChapter: 1 });
+  assert.equal(state1.chapter, 1);
+  assert.equal(state1.chA, 151);
+  assert.equal(rop5ReplayStateForChapter(null, 0), null, 'no tables -> null, never invented');
+
+  const run = rop5ProcReplay({ ...ROP5_INTRO_FRESH_MENU, h256: 7 }, { ...state0, periodMs: 5000, startMs: 1000, nowMs: 3000 });
+  assert.equal(run.leg, 'run');
+  assert.equal(run.chA, 150);
+  assert.equal(run.chB, 150);
+  assert.equal(run.remainMs, 3000);
+});
+
+test('wave6b1: rop5BuildRouteModel carries the Form 43 corner badge counts', () => {
+  const { tables } = rop5PlayFixture();
+  // Oracle `routemap_hub_keys99plus` seeding: collData unlocked iff
+  // idx < 64 && idx % 4 !== 3 on every kind (192 gained rows, of which
+  // 6 SET_18 dummy rows with groupId < 0 never count as unread), and
+  // extra entries idx < 16 on every extra kind (64 gained rows).
+  const seeded = (_kind, idx) => (idx < 64 && idx % 4 !== 3 ? 1 : 0);
+  const model = rop5BuildRouteModel(tables, {
+    curChapter: 0,
+    collectionOf: seeded,
+    extraOf: (kind, idx) => (idx < 16 ? 1 : 0),
+  });
+  assert.ok(model, 'seeded route model builds');
+  assert.equal(model.collectionCount, 186, 'collection badge: 192 gained minus 6 SET_18 dummy rows');
+  assert.equal(model.extraCount, 64, 'extra badge: 16 gained rows x 4 extra kinds');
+  assert.ok(model.nodes.length > 0, 'nodes still build alongside the badge counts');
+
+  const plain = rop5BuildRouteModel(tables);
+  assert.equal(plain.collectionCount, undefined, 'no collection lane -> no badge count invented');
+  assert.equal(plain.extraCount, undefined, 'no extra lane -> no badge count invented');
 });

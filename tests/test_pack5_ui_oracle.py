@@ -1,14 +1,14 @@
 """Pack 5 UI oracle tests: registry, golden fixtures, pure helpers, live gate.
 
 Always-on tests (no untracked APK/ARM32 binary needed):
-  - ``pack5_ui_oracle.py --list-scenarios`` registers exactly the 21 canonical
+  - ``pack5_ui_oracle.py --list-scenarios`` registers exactly the 46 canonical
     Pack 5 scenarios, in order.
   - Every checked-in golden trace under ``tests/fixtures/rop5-parity-ui/``
     matches one of those scenarios, is a ``rop5-draw-trace-v1`` /
     ``native-unicorn`` / ``status == "ok"`` trace with a non-empty first-frame
     op list, and leaks no host-specific absolute path.
   - Every checked-in event golden under
-    ``tests/fixtures/rop5-parity-ui-events/`` matches one of the 8 event
+    ``tests/fixtures/rop5-parity-ui-events/`` matches one of the 15 event
     scenarios, is an ``event-timeline`` trace with strictly monotonic
     frame ticks, non-empty ops on every frame, observable reqs whose
     trace-level list equals the concatenation of the per-frame lists,
@@ -62,6 +62,13 @@ EXPECTED_EVENT_SCENARIOS = [
     "event_staging_timeline_and_audio",
     "event_lockpick_play_and_sound",
     "event_extra_and_collection_nav",
+    "event_inven_3_carousel_and_passchar",
+    "event_collection_detail_15_nav",
+    "event_choice_select_18_19_info",
+    "event_worldmap_35_select",
+    "event_insight_22_and_subs_34",
+    "event_minigames_39_to_42_input",
+    "event_extra_ending_49_replay",
 ]
 
 EXPECTED_SCENARIOS = [
@@ -86,6 +93,31 @@ EXPECTED_SCENARIOS = [
     "ingame_inquiry_31",
     "ingame_menus_popups",
     "ingame_minigames_qte",
+    "ingame_talk_s_02",
+    "ingame_talk_b_06",
+    "ingame_talk_na_07",
+    "ingame_backlog_09",
+    "ingame_select2_18",
+    "ingame_select3_19",
+    "ingame_inven_03",
+    "collection_detail_15",
+    "ingame_insight_22",
+    "ingame_subs_34",
+    "ingame_worldmap_35",
+    "ingame_banners_25_26_27",
+    "ingame_item_info_popups_28_29",
+    "ingame_smallpopup_59",
+    "common_popup_yesno_08",
+    "title_s_54",
+    "ingame_staffroll_72",
+    "minigame_jigsaw_37",
+    "minigame_scratch_38",
+    "minigame_montage_39",
+    "minigame_keypad_40",
+    "minigame_roll_41",
+    "minigame_dial_42",
+    "ingame_qte_draw",
+    "ingame_slm_field_live",
 ]
 
 SELF_TEST_SCENARIOS = (
@@ -261,7 +293,7 @@ def _iter_strings(value: object) -> list[str]:
 
 
 class Pack5ScenarioRegistryTests(unittest.TestCase):
-    def test_cli_list_scenarios_exact_21(self) -> None:
+    def test_cli_list_scenarios_exact_46(self) -> None:
         result = subprocess.run(
             [sys.executable, str(ORACLE_PATH), "--list-scenarios"],
             cwd=str(ROOT),
@@ -283,8 +315,8 @@ class Pack5ScenarioRegistryTests(unittest.TestCase):
             self.fail(f"pack5_ui_oracle.py --list-scenarios exited {result.returncode}: {stderr[-2000:]}")
         cli_names = json.loads(result.stdout)
         self.assertEqual(cli_names, EXPECTED_SCENARIOS)
-        self.assertEqual(len(cli_names), 21)
-        self.assertEqual(len(set(cli_names)), 21)
+        self.assertEqual(len(cli_names), 46)
+        self.assertEqual(len(set(cli_names)), 46)
 
     def test_registry_consistency_if_importable(self) -> None:
         try:
@@ -329,9 +361,9 @@ class Pack5GoldenFixtureTests(unittest.TestCase):
         self.assertTrue(FIXTURE_DIR.is_dir(), f"fixture dir missing: {FIXTURE_DIR}")
         return sorted(FIXTURE_DIR.glob("*.json"))
 
-    def test_fixture_inventory_exact_21(self) -> None:
+    def test_fixture_inventory_exact_46(self) -> None:
         paths = self._fixture_paths()
-        self.assertEqual(len(paths), 21)
+        self.assertEqual(len(paths), 46)
         self.assertEqual([p.stem for p in paths], sorted(EXPECTED_SCENARIOS))
         self.assertEqual({p.stem for p in paths}, set(EXPECTED_SCENARIOS))
 
@@ -360,6 +392,45 @@ class Pack5GoldenFixtureTests(unittest.TestCase):
                     self.assertIsInstance(op.get("kind"), str)
                     self.assertTrue(op.get("kind"), "every op must carry a non-empty kind")
 
+    def test_routemap_keys99plus_differs_from_rest(self) -> None:
+        # The 99+ scenario seeds the ServerData currency, intuition and
+        # key-count lanes plus the GameSwitch collection/extra lanes
+        # behind the hub's UpdateCount badges; its frame must genuinely
+        # differ from the unseeded hub (currency/badge number ops).
+        with (FIXTURE_DIR / "routemap_hub_rest.json").open("r", encoding="utf-8") as fh:
+            rest = json.load(fh)
+        with (FIXTURE_DIR / "routemap_hub_keys99plus.json").open("r", encoding="utf-8") as fh:
+            plus = json.load(fh)
+        self.assertNotEqual(rest["frames"][0]["ops"], plus["frames"][0]["ops"])
+        plus_numbers = [
+            op for op in plus["frames"][0]["ops"] if op.get("kind") == "number"
+        ]
+        self.assertTrue(
+            any(op.get("value") == 105 for op in plus_numbers),
+            "seeded ServerData currency must draw (token/cash 105)",
+        )
+        self.assertTrue(
+            any(op.get("setNo") == 32 and int(op.get("value") or 0) > 0 for op in plus_numbers),
+            "seeded collection/extra counts must draw UpdateCount badges",
+        )
+
+    def test_intuition_1183_badge_in_yesno_popup(self) -> None:
+        # DrawIntuitionItemCount renders ServerData's intuition count
+        # in image set 1183 (digits base 9, '+' glyph 10), clamped at
+        # 99; with 109 seeded the YES/NO popup must draw the 99+ badge.
+        path = FIXTURE_DIR / "common_popup_yesno_08.json"
+        with path.open("r", encoding="utf-8") as fh:
+            trace = json.load(fh)
+        ops = trace["frames"][0]["ops"]
+        self.assertTrue(
+            any(op.get("kind") == "number" and op.get("setNo") == 1183 and op.get("value") == 99 for op in ops),
+            "1183 number op clamped at 99 must be present",
+        )
+        self.assertTrue(
+            any(op.get("kind") == "image" and op.get("setNo") == 1183 and op.get("imgNo") == 10 for op in ops),
+            "1183 '+' glyph (img 10) must be present",
+        )
+
     def test_no_host_absolute_path_leaks_in_golden_fixtures(self) -> None:
         root_variants = {str(ROOT).casefold(), ROOT.as_posix().casefold(), str(Path.home()).casefold()}
         for path in self._fixture_paths():
@@ -384,14 +455,14 @@ class Pack5EventGoldenFixtureTests(unittest.TestCase):
         self.assertTrue(EVENT_FIXTURE_DIR.is_dir(), f"event fixture dir missing: {EVENT_FIXTURE_DIR}")
         return sorted(EVENT_FIXTURE_DIR.glob("*.json"))
 
-    def test_event_registry_exact_8(self) -> None:
+    def test_event_registry_exact_15(self) -> None:
         self.assertEqual(_oracle_event_names_via_ast(), EXPECTED_EVENT_SCENARIOS)
-        self.assertEqual(len(EXPECTED_EVENT_SCENARIOS), 8)
-        self.assertEqual(len(set(EXPECTED_EVENT_SCENARIOS)), 8)
+        self.assertEqual(len(EXPECTED_EVENT_SCENARIOS), 15)
+        self.assertEqual(len(set(EXPECTED_EVENT_SCENARIOS)), 15)
 
-    def test_event_fixture_inventory_exact_8(self) -> None:
+    def test_event_fixture_inventory_exact_15(self) -> None:
         paths = self._fixture_paths()
-        self.assertEqual(len(paths), 8)
+        self.assertEqual(len(paths), 15)
         self.assertEqual([p.stem for p in paths], sorted(EXPECTED_EVENT_SCENARIOS))
         self.assertEqual({p.stem for p in paths}, set(EXPECTED_EVENT_SCENARIOS))
 

@@ -217,15 +217,24 @@ test('P0-04: Collection plan emits native mode/bottom/scrollbar blobs with Kind-
   const sbar = blobs.filter((o) => /^sbar/.test(o.name));
   assert.deepEqual(sbar.map((o) => [o.name, o.off, o.state]), [['sbarUpper', 3116, 0], ['sbarLower', 3212, 0]], 'trophy Kind-3 caps at state 0');
   const thumb = trophy.ops.find((o) => o.area === 'scrollbar-thumb');
-  assert.ok(thumb && thumb.x === 1230 && thumb.w === 34 && thumb.h > 0, 'scrollbar thumb rect on the anchored track');
-  const tabNew = blobs.find((o) => o.name === 'tab2New');
-  assert.deepEqual([tabNew?.x, tabNew?.y], [747, -20], 'subtab new-mark lands on the anchored visual tab');
+  // Native collection_main: the thumb is centred 16px wide inside the
+  // (1230,140,34,532) body panel -> x=1239, w=16.
+  assert.ok(thumb && thumb.x === 1239 && thumb.w === 16 && thumb.h > 0, 'scrollbar thumb rect on the anchored track');
+  const tabNew = blobs.find((o) => o.name === 'tab0New');
+  assert.deepEqual([tabNew?.x, tabNew?.y], [438, -20], 'subtab new-mark lands on the anchored visual tab (tab v === sub v)');
+  const countBgs = blobs.filter((o) => /^count-.+-bg$/.test(o.name));
+  assert.deepEqual(
+    countBgs.map((o) => [o.name, o.off, o.state]),
+    [['count-trophy-bg', 6424, 0], ['count-artwork-bg', 7176, 0]],
+    'unread count s=78 pill blobs match digit length (1-digit trophy, 2-digit artwork)',
+  );
   const counts = trophy.ops.filter((o) => o.t === 'text' && String(o.area).startsWith('count-'));
-  assert.deepEqual(counts.map((o) => [o.area, o.str]), [['count-trophy-0', '3'], ['count-artwork-0', '2'], ['count-artwork-1', '1']], 'unread count digits');
-  for (const op of trophy.ops.filter((o) => /^modeTab\d+-label$/.test(o.area || ''))) {
-    assert.equal(op.fallbackBox, true, `${op.area} is a clean fallback label`);
-    assert.equal(op.boxRect, undefined, `${op.area} carries no opaque card`);
-  }
+  assert.deepEqual(counts.map((o) => [o.area, o.str]), [['count-trophy', '3'], ['count-artwork', '12']], 'unread count single texts');
+  assert.deepEqual(
+    trophy.ops.filter((o) => /^modeTab\d+-label$/.test(o.area || '')),
+    [],
+    'native mode blobs carry baked labels; no modeTab*-label text overlays',
+  );
   // Ending / artwork scrollbar twins share the Kind-3 state-0 rule.
   const ending = planRoP6CollectionPaint(collectionFakeScreen('ending', 203));
   assert.deepEqual(
@@ -269,8 +278,8 @@ test('P0-04: Pause/Hub Form 21 Kind-3 caps resolve {set:96} single slots, never 
   paintRop6HubSubscreen({ kind: 'collection', screen: collectionFakeScreen('trophy', 224) }, deps);
   const sbarBlits = events.filter((e) => e[0] === 'blitSteady' && e[3]?.x === 1230);
   assert.deepEqual(sbarBlits.map((b) => [b[1], b[2]]), [[[{ set: 96, data: 0 }], 0], [[{ set: 96, data: 2 }], 0]], 'hub sbar caps blit at state 0');
-  const tabNew = events.find((e) => e[0] === 'blitSteady' && e[3]?.x === 747 && e[3]?.y === -20);
-  assert.ok(tabNew, 'hub tab new-mark rides the anchored rect (747, -20)');
+  const tabNew = events.find((e) => e[0] === 'blitSteady' && e[3]?.x === 438 && e[3]?.y === -20);
+  assert.ok(tabNew, 'hub tab new-mark rides the anchored rect (438, -20)');
 });
 
 // ---------------------------------------------------------------------------
@@ -314,7 +323,10 @@ test('P0-05: rop6PaintHudArt blits the rest expression (data 0), never st.mot', 
   const host = spriteHost(events, { 279: spriteParsed([oneCut]) });
   const res = rop6PaintHudArt(host, { st, tick: 0 });
   assert.ok(events.some((e) => e[0] === 'ensureSprite' && e[1] === 279), 'passface set resolved');
-  assert.equal(res.drawn, 1, 'exactly the passface landed (frames stay cold)');
+  // Frames ride the settled host blit (mock blitSteady reports ready):
+  // every planned op lands — the passface among them at rest data 0.
+  assert.equal(res.drawn, res.total, 'all planned ops landed via the ready mock host');
+  assert.equal(res.total, 6, 'the 5 visible frames + the passface');
   assert.ok(events.some((e) => e[0] === 'drawImage'), 'passface pixels drawn');
 });
 
@@ -501,7 +513,7 @@ test('P1-16: Collection tab marks keep raw 1_20.bin bytes; anchored copy matches
     const el = byOff.get(mark.off);
     assert.deepEqual([mark.x, mark.y, mark.w, mark.h], [el.rect.x, el.rect.y, el.rect.w, el.rect.h], `raw mark @${mark.off}`);
   }
-  assert.deepEqual(ROP6_COLLECTION_TABMARKS.map((t) => t.x), [729, 574, 420, 266], 'raw blob order');
+  assert.deepEqual(ROP6_COLLECTION_TABMARKS.map((t) => t.x), [728, 573, 419, 265], 'raw blob order');
   for (const mark of ROP6_COLLECTION_TABMARKS_ANCHORED) {
     const a = adj.get(mark.off);
     assert.deepEqual([mark.x, mark.y, mark.w, mark.h], [a.x, a.y, a.w, a.h], `anchored mark @${mark.off}`);

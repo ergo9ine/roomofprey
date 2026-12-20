@@ -3,9 +3,8 @@
 // cross-helper calls go through rt.<name> bindings installed by the binder below.
 import { ROP5_HUD_FORM_ID, roP5HudFormOps } from '../ui/hud.js';
 import { createRoP5Backlog, createRoP5BacklogCache, roP5BacklogTouch, stepRoP5Backlog, roP5BacklogView, roP5BacklogSummary, roP5BacklogNameOf, roP5BacklogArtCfg } from '../ui/backlog.js';
-import { paintRoP5Backlog } from '../render/backlog-paint.js';
-import { isRoP5TypingEnd, rop5TalkButtonRect, rop5TalkPressStep, rop5TalkVoiceMarkOp } from '../ui/dialogue.js';
-import { createRoP5InvenModel, handleRoP5InvenTouch, rop5InvenFormGeometry, rop5InvenRequiredImages, rop5InvenRequiredSets } from '../ui/inven.js';
+import { isRoP5TypingEnd, rop5ChoiceInfoRect, rop5TalkButtonRect, rop5TalkPressStep, rop5TalkVoiceMarkOp } from '../ui/dialogue.js';
+import { createRoP5InvenModel, handleRoP5InvenTouch, rop5InvenFormGeometry, rop5InvenRequiredImages, rop5InvenRequiredSets, rop5InvenWithDrawerAnimStart } from '../ui/inven.js';
 import { roP5AcquisitionScreenOf } from '../ui/router.js';
 import { pressRoP5Staff, rop5StaffPressSkip } from '../render/staff.js';
 import { rop5FieldTouchTarget, clampRoP5FieldCamera, setRoP5Cursor } from '../render/field.js';
@@ -284,16 +283,19 @@ function rop5PlayInvenFormOf(rt) {
   return rt.invenForm?.form ?? rt.invenForm ?? null;
 }
 
-export function rop5PlayOpenInvenDrawer(rt, via = 'itembut') {
+export function rop5PlayOpenInvenDrawer(rt, via = 'itembut', opts = null) {
     if (rt.invenDrawer?.open) {
       return rt.frozenPlay({ status: 'drawer-open', screen: 'inven', count: rt.invenDrawer.count, via });
     }
     rop5PlayKickInvenForm(rt);
-    const snap = rt.item.snapshot();
+    // Explicit snapshot/form override: a host that restored its item
+    // belt from save data (or a headless guest-memory seed) mounts the
+    // drawer from that snapshot instead of the live inventory model.
+    const snap = opts?.itemSnapshot ?? rt.item.snapshot();
     const model = createRoP5InvenModel({
       itemSnapshot: snap,
       tables: rt.tables,
-      form: rop5PlayInvenFormOf(rt),
+      form: opts?.form ?? rop5PlayInvenFormOf(rt),
       surface: rt.surface,
       passChars: rt.passChars ?? rt.invenPassChars ?? null,
     });
@@ -308,7 +310,18 @@ export function rop5PlayOpenInvenDrawer(rt, via = 'itembut') {
     rt.hudState.passArt = 'open';
     for (const setId of rop5InvenRequiredSets(model)) rt.mount?.requestSet?.(setId);
     for (const img of rop5InvenRequiredImages(model)) rt.mount?.requestImage?.(img.setNo, img.imgNo);
+    // Canonical Form 3 lifecycle through the router log lane (`onLog`):
+    // the drawer toggle is the genuine ShowForm(3) boundary, so the
+    // form_open lands ahead of every touch sound inside the drawer.
+    rt.router?.noteHostForm?.(3, true, via);
     rt.eventLog.push(`inven:open:${via}:${model.count}`);
+    rt.cflUiBridge?.syncInven?.({
+      active: true,
+      model: rt.invenDrawer,
+      tables: rt.tables ?? null,
+      pressedId: rt.invenPressedId ?? null,
+      slideFrames: rt.invenSlideFrames ?? 0,
+    });
     return rt.frozenPlay({ status: 'drawer-open', screen: 'inven', count: model.count, via });
   }
 
@@ -317,6 +330,10 @@ export function rop5PlayCloseInvenDrawer(rt, via = 'touch') {
     rt.invenDrawer = null;
     rt.invenCapture = null;
     rt.hudState.passArt = 'rest';
+    rt.cflUiBridge?.syncInven?.({ active: false });
+    // Canonical Form 3 close through the router log lane (`onLog`), at
+    // the genuine drawer-teardown boundary (use/pass-char/cancel).
+    rt.router?.noteHostForm?.(3, false, via);
     rt.eventLog.push(`inven:close:${via}`);
     return true;
   }
@@ -334,6 +351,9 @@ function rop5PlayInvenUse(rt, r, rec) {
 }
 
 function rop5PlayInvenPassChar(rt, r, rec) {
+  // The native pass strip answers the release-inside with the same UI
+  // sound 15 click as the carousel arrows (guest-oracle probed).
+  try { rt.audio?.playUiSound?.(15); } catch { /* expected: headless/test host without audio */ }
   if (Number.isInteger(r.charId) && r.charId >= 0) rt.item.setPassChar?.(r.charId);
   rt.eventLog.push(`inven:pass-char:${r.charId}`);
   rt.gameSwitch?.setTutorialSwitch?.(1, 0);
@@ -344,20 +364,55 @@ function rop5PlayInvenPassChar(rt, r, rec) {
   });
 }
 
+/** Carousel arrow touch rects of the open drawer model (the native
+ *  `pnlLArrowTouch`/`pnlRArrowTouch` strips play UI sound 15 on the
+ *  release-inside select, probe-verified in the guest oracle). */
+function rop5PlayInvenArrowHit(model, rec) {
+  const rects = model?.rects;
+  if (!rects || !Number.isFinite(rec?.x) || !Number.isFinite(rec?.y)) return false;
+  const inside = (rect) => Boolean(rect && rec.x >= rect.x && rec.x < rect.x + rect.w
+    && rec.y >= rect.y && rec.y < rect.y + rect.h);
+  return inside(rects.RArrowTouch ?? rects.RArrow) || inside(rects.LArrowTouch ?? rects.LArrow);
+}
+
+/** Stamp the drawer-sweep start on a select model (the touch rec may
+ *  already carry it; otherwise the live drawer clock stamps it). */
+function rop5PlayInvenStampDrawerAnim(rt, model) {
+  return model?.drawerAnimStart != null || !Number.isFinite(rt.invenTick)
+    ? model
+    : rop5InvenWithDrawerAnimStart(model, rt.invenTick);
+}
+
+function rop5PlayInvenPassStrip(rt, r, rec) {
+  // Unassigned pass panel: same UI click as the arrows, drawer
+  // stays open (no pass-char handoff, no cancel-zone fallthrough).
+  rt.invenDrawer = rop5PlayInvenStampDrawerAnim(rt, r.model);
+  try { rt.audio?.playUiSound?.(15); } catch { /* expected: headless/test host without audio */ }
+  rt.eventLog.push(`inven:pass-strip:${r.selected}`);
+  return rt.frozenPlay({
+    status: r.status, seq: rec.seq, handled: true, blocked: true, verb: 'inven-pass-strip', selected: r.selected,
+  });
+}
+
 /** Canonical Form 3 consumes every touch phase, so no field hotspot can fire. */
 export function rop5PlayInvenTouch(rt, rec) {
     if (!rt.invenDrawer?.open) return null;
+    const arrowHit = rop5PlayInvenArrowHit(rt.invenDrawer, rec);
     const r = handleRoP5InvenTouch(rt.invenDrawer, rec, rt.invenCapture);
     if (!r) return null;
     rt.invenCapture = r.captured ?? r.capture ?? r.nextCaptured ?? null;
     if (r.status === 'release') rt.downPoint = null;
     if (r.action === 'select') {
-      rt.invenDrawer = r.model;
+      rt.invenDrawer = rop5PlayInvenStampDrawerAnim(rt, r.model);
       rt.eventLog.push(`inven:select:${r.selected}`);
+      if (arrowHit) {
+        try { rt.audio?.playUiSound?.(15); } catch { /* expected: headless/test host without audio */ }
+      }
       return rt.frozenPlay({
         status: r.status, seq: rec.seq, handled: true, blocked: true, verb: 'inven-select', selected: r.selected,
       });
     }
+    if (r.action === 'pass-strip') return rop5PlayInvenPassStrip(rt, r, rec);
     if (r.action === 'use') return rop5PlayInvenUse(rt, r, rec);
     if (r.action === 'pass-char') return rop5PlayInvenPassChar(rt, r, rec);
     if (r.close || r.action === 'cancel') {
@@ -701,7 +756,10 @@ export function rop5PlayHudControlTouch(rt, rec, touchPhase) {
     const liveState = Object.assign(rt.hudState, props);
     liveState.equippedItem = equipped;
     const toggleHit = rop5PlayHudToggleTouch(rt, rec, touchPhase, liveState);
-    if (toggleHit) return toggleHit;
+    if (toggleHit) {
+      rt.cflUiBridge?.syncHud?.(rop5PlayHudBridgeState(rt) ?? { active: false });
+      return toggleHit;
+    }
     const res = rt.rop5StepHudControl(liveState, touchPhase, rec, {
       surface: rt.surface,
       form: rop5PlayHudFormArg(rt),
@@ -738,8 +796,55 @@ export function rop5PlayHudControlTouch(rt, rec, touchPhase) {
         return true;
       },
     });
+    if (res) rt.cflUiBridge?.syncHud?.(rop5PlayHudBridgeState(rt) ?? { active: false });
     return res ? rt.frozenPlay(res) : null;
   }
+
+function rop5PlayHudPressedPanel(hudState) {
+  if (!hudState) return null;
+  if (hudState.menuArt === 'pressed' || hudState.menuArt === 'press') return 'menuBut';
+  if (hudState.passArt === 'pressed' || hudState.passArt === 'press') return 'itemBut';
+  if (hudState.backArt === 'pressed' || hudState.backArt === 'press') return 'backBtn';
+  if (hudState.observeArt === 'pressed' || hudState.observeArt === 'activatedPressed' || hudState.observeArt === 'press') {
+    return 'observeBtn';
+  }
+  if (hudState.talkArt === 'pressed' || hudState.talkArt === 'press') return 'talkBtn';
+  return null;
+}
+
+/** Live Form-1 (`cFormInGame`) snapshot for `cflUiBridge.syncHud`. */
+export function rop5PlayHudBridgeState(rt) {
+  if (typeof rt.hudSync === 'function') rt.hudSync();
+  const live = typeof rt.hudMenuButLive === 'function' ? rt.hudMenuButLive() : rop5PlayHudMenuButLive(rt);
+  if (!live) return null;
+  const st = typeof rt.hudLiveProps === 'function' ? rt.hudLiveProps() : rop5PlayHudLiveProps(rt);
+  const passVisible = typeof st.passVisible === 'boolean' ? st.passVisible : rop5PlayPassVisible(rt);
+  const equippedItem = rop5PlayHudEquipped(rt, st);
+  const smallUi = typeof rt.rop5IsSmallUi === 'function'
+    ? rt.rop5IsSmallUi(rt.surface)
+    : (rt.surface?.width < 960 || rt.surface?.height < 640);
+  return {
+    active: true,
+    hudVisible: true,
+    menuVisible: true,
+    itemVisible: true,
+    backVisible: Boolean(st.backVisible),
+    talkVisible: Boolean(st.talkVisible),
+    observeVisible: Boolean(st.observeVisible),
+    observeActive: rt.hudState?.observeActive === true,
+    observeCount: rt.hostProfile?.data?.watch ?? null,
+    guestFlag: st.guestFlag ?? 0,
+    tutorialActive: Boolean(rt.tutorialActive),
+    itemActive: Boolean(st.itemActive),
+    equippedItem,
+    passCharSetNo: rop5PlayPassCharSetNo(rt, st),
+    passToggleVisible: Boolean(equippedItem) || passVisible,
+    passOpen: rt.hudState?.passOpen === true,
+    smallUi: Boolean(smallUi),
+    unreadCount: typeof rt.rop5UnreadCount === 'function' ? rt.rop5UnreadCount(rt.gameSwitch, rt.tables) : 0,
+    pressedPanel: rop5PlayHudPressedPanel(rt.hudState),
+  };
+}
 
 /** Real Form-1 (`cFormInGame`, `1_0.bin`) HUD painter ops on `uiOverlay` (@0x114dd8). */
 export function rop5PlayHudFx(rt) {
@@ -796,6 +901,13 @@ function rop5PlayVoiceMarkPressed(rt) {
   return rt.talkPressTracker?.pressed === 'voice' || rt.talkPressTracker?.voice === true;
 }
 
+export function rop5PlayVoiceMarkState(rt) {
+  return {
+    playing: rop5PlayVoiceMarkPlaying(rt),
+    pressed: rop5PlayVoiceMarkPressed(rt),
+  };
+}
+
 /** DrawVoiceMark indicator (voiceMark stage): only while the line has voice. */
 export function rop5PlayVoiceMarkFx(rt) {
   if (!rt.print || !rt.printWindow) return [];
@@ -808,7 +920,7 @@ export function rop5PlayVoiceMarkFx(rt) {
 
 // ---- [/p5-S12 seam: hud] ----
 
-  // ---- [G-BL seam: backlog] form 9 cGameInBackLogMenu (P5-C58); model ui/rop5/backlog.js, paint render/rop5/backlog-paint.js ----
+  // ---- [G-BL seam: backlog] form 9 cGameInBackLogMenu (P5-C58); model ui/rop5/backlog.js, paint ui/cfl-ui/ingame/backlog-form.js ----
   /** CheckExistForm(9) @0x13eae8: FindFormWithType @0x13e5ac skips 0x1800000-flagged forms (SetDead -> ProcClose |= 0x1000000 @0x1a05ee). */
 export function rop5PlayBacklogExists(rt) { return rt.backlog !== null; }
 
@@ -824,6 +936,27 @@ export function rop5PlayBacklogAudio(rt, fx, why) {
       rt.eventLog.push(`backlog:${why}:${e.k}${e.id !== undefined ? `:${e.id}` : ''}`);
     }
   }
+
+const ROP5_BACKLOG_DECODER = new TextDecoder();
+
+function rop5PlayBacklogBridgeView(rt, baseView = null) {
+  if (!rt.backlog) return null;
+  const view = baseView ?? roP5BacklogView(rt.backlog);
+  const entries = Array.isArray(rt.backlog.records)
+    ? rt.backlog.records.map((rec) => ({
+      speaker: Number.isInteger(rec?.speaker) ? rec.speaker : -1,
+      speakerName: rec?.nameBytes instanceof Uint8Array ? ROP5_BACKLOG_DECODER.decode(rec.nameBytes) : null,
+      voice: Number.isInteger(rec?.voice) ? rec.voice : -1,
+      text: typeof rec?.text === 'string' ? rec.text : '',
+    }))
+    : [];
+  const hasOffset = Number.isFinite(rt.backlog.offset);
+  return {
+    ...view,
+    entries,
+    ...(hasOffset ? { scrollOffset: rt.backlog.offset } : {}),
+  };
+}
 
 /** ShowForm<cGameInBackLogMenu>(9) @0x145d68: CreateForm @0x145ca0 -> Construct @0x19dd2c (SetSize(viewBox) @0x19de18,
    *  OnConstruct @0x13d8cc via vt+0x120 @0x19de36) -> SetFocusedForm @0x145d96. Records: the live store (addBackLogData @0x13cf50). */
@@ -842,6 +975,11 @@ export function rop5PlayBacklogOpen(rt, via) {
       patchPolicy: rt.playPatchPolicy,
     });
     rt.backlog = made.state;
+    rt.cflUiBridge?.syncBackLog?.({
+      active: true,
+      view: rt.backlog ? rop5PlayBacklogBridgeView(rt) : null,
+      tables: rt.tables ?? null,
+    });
     if (rt.choiceOpen) rt.session?.choiceTimerPause?.(true, rt.now());
     rt.eventLog.push(`backlog:open:${via}`);
     rt.backlogAudio(made.fx, 'open'); // OnConstruct tail ChStopVoice(0) @0x13da84
@@ -878,10 +1016,12 @@ export function rop5PlayBacklogClose(rt, via = 'host') {
     }
     if (rt.backlog) {
       rt.backlog = null;
+      rt.cflUiBridge?.syncBackLog?.({ active: false });
       if (rt.choiceOpen) rt.session?.choiceTimerPause?.(false, rt.now());
       rt.eventLog.push(`backlog:close:${via}:fallback`);
       return true;
     }
+    rt.cflUiBridge?.syncBackLog?.({ active: false });
     rt.eventLog.push(`backlog:close:${via}`);
     return true;
   }
@@ -895,11 +1035,23 @@ export function rop5PlayBacklogStep(rt) {
       rt.eventLog.push(`backlog:error:${String(err?.message ?? err).slice(0, 80)}`);
       rt.backlog = null;
     }
+    rt.cflUiBridge?.syncBackLog?.({
+      active: Boolean(rt.backlog),
+      view: rt.backlog ? rop5PlayBacklogBridgeView(rt) : null,
+      tables: rt.tables ?? null,
+    });
   }
 
 export function rop5PlayBacklogPaint(rt, ctx, assets) {
-    if (!rt.backlog) return 0;
-    return paintRoP5Backlog(ctx, roP5BacklogView(rt.backlog), assets, { font: rt.slotFonts.slot0 });
+    if (!rt.backlog) {
+      rt.cflUiBridge?.syncBackLog?.({ active: false });
+      return 0;
+    }
+    if (typeof rt.cflUiBridge?.paintBackLog !== 'function') return 0;
+    const painted = rt.cflUiBridge.paintBackLog(ctx, rop5PlayBacklogBridgeView(rt), assets, {
+      tables: rt.tables ?? null,
+    });
+    return painted >= 0 ? painted : 0;
   }
 
 export function rop5PlayBacklogSummary(rt) { return rt.backlog ? roP5BacklogSummary(rt.backlog) : null; }
@@ -1272,6 +1424,7 @@ function rop5PlayRectContains(rect, x, y) {
 
 function rop5PlayDismissMono(rt, rec) {
   rt.monoState = null;
+  rt.cflUiBridge?.syncTalk?.({ active: false });
   try { rt.session?.resolveMonoFade?.(); } catch { /* expected: resolver refusal still clears the overlay */ }
   if (typeof rt.resolveMono === 'function') {
     try { rt.resolveMono(); } catch { /* expected: host resolveMono hook is best-effort */ }
@@ -1285,6 +1438,7 @@ function rop5PlayDismissMono(rt, rec) {
 
 function rop5PlayDismissMapName(rt, rec) {
   rt.mapNameState = null;
+  rt.cflUiBridge?.syncMapName?.({ active: false });
   try { rt.session?.resolveMapName?.(); } catch { /* expected: resolver refusal still clears the banner */ }
   rt.eventLog?.push?.('mapname:close');
   return rt.frozenPlay({
@@ -1297,6 +1451,7 @@ function rop5PlayDismissBigGoal(rt, rec) {
   rt.goalBanner = null;
   if (rt.bigGoal) rt.bigGoal = null;
   if (rt.bigGoalActive === true) rt.bigGoalActive = false;
+  rt.cflUiBridge?.syncGoalBanner?.({ active: false });
   try { rt.session?.resolveBigGoal?.(); } catch { /* expected: resolver refusal still clears the banner */ }
   rt.eventLog?.push?.('bigoal:close');
   return rt.frozenPlay({
@@ -1409,11 +1564,10 @@ if (rt.dialMachine && rt.session?.waits?.().includes('minigame-dial-lock')) {
     return null;
   }
 
-const ROP5_CHOICE_BACKLOG_RECT = Object.freeze({ x: 0, y: 0, w: 160, h: 80 });
-
 function rop5PlayChoiceBacklogTouch(rt, rec) {
   if (!rt.choiceOpen || !rt.choiceState) return null;
-  if (!rop5PlayRectContains(ROP5_CHOICE_BACKLOG_RECT, rec.x, rec.y)) return null;
+  // Native `_pnlInfoBut` rect (Form 18 reg 62 / Form 19 reg 80) via dialogue.js.
+  if (!rop5PlayRectContains(rop5ChoiceInfoRect(rt.choiceState.mode), rec.x, rec.y)) return null;
   const opened = typeof rt.backlogOpen === 'function' ? rt.backlogOpen('choice') : false;
   return rt.frozenPlay({
     status: 'release', seq: rec.seq, handled: true, verb: 'choice-backlog',
@@ -1490,7 +1644,9 @@ export function rop5BindPlayInput(rt) {
   rt.activeHudForm = rop5PlayActiveHudForm.bind(null, rt);
   rt.hudLiveProps = rop5PlayHudLiveProps.bind(null, rt);
   rt.hudControlTouch = rop5PlayHudControlTouch.bind(null, rt);
+  rt.hudBridgeState = rop5PlayHudBridgeState.bind(null, rt);
   rt.hudFx = rop5PlayHudFx.bind(null, rt);
+  rt.voiceMarkState = rop5PlayVoiceMarkState.bind(null, rt);
   rt.voiceMarkFx = rop5PlayVoiceMarkFx.bind(null, rt);
   rt.backlogExists = rop5PlayBacklogExists.bind(null, rt);
   rt.backlogAudio = rop5PlayBacklogAudio.bind(null, rt);

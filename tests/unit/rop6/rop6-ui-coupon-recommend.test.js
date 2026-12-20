@@ -88,10 +88,10 @@ test('P6-UI-17: cash/coupon pills anchor top-right at (792,117)/(974,117)', () =
   assert.deepEqual(rec.twins['coupon-area'], { x: 974, y: 117, w: 39, h: 24 });
 
   // The pre-fix bottom-left pins (pre-anchor footer strip) must not survive.
-  assert.notEqual(rec.twins['cash-area'].x, 419);
-  assert.notEqual(rec.twins['cash-area'].y, 617);
+  assert.notEqual(rec.twins['cash-area'].x, 418);
+  assert.notEqual(rec.twins['cash-area'].y, 616);
   assert.notEqual(rec.twins['coupon-area'].x, 304);
-  assert.notEqual(rec.twins['coupon-area'].y, 617);
+  assert.notEqual(rec.twins['coupon-area'].y, 616);
   assert.ok(rec.twins['cash-area'].x > 640, 'cash pill is on the right half');
   assert.ok(rec.twins['coupon-area'].y < 200, 'coupon pill is in the header row');
 
@@ -102,8 +102,8 @@ test('P6-UI-17: cash/coupon pills anchor top-right at (792,117)/(974,117)', () =
 
   // The table keeps the pre-anchor pins documented for audit only.
   const byRole = new Map(ROP6_RECOMMEND_CELLS.map((cell) => [cell.role, cell]));
-  assert.deepEqual(byRole.get('cash-area').rect, { x: 419, y: 617, w: 103, h: 24 });
-  assert.deepEqual(byRole.get('coupon-area').rect, { x: 304, y: 617, w: 39, h: 24 });
+  assert.deepEqual(byRole.get('cash-area').rect, { x: 418, y: 616, w: 103, h: 24 });
+  assert.deepEqual(byRole.get('coupon-area').rect, { x: 304, y: 616, w: 39, h: 24 });
 });
 
 test('P6-UI-17: the authored tree is the bug (48/50 >2px); the mount is 0', () => {

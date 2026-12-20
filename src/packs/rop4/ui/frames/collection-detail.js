@@ -206,6 +206,8 @@ export class CollectDetail extends BaseFrame {
     const sel = s16(kw.menu.getCurSel());
     const id = g.keywordIdAt(sel);
     if (g.getSwitchKeyword(id) === 1) g.setSwitchKeyword(id, 2);
+    // A second tap on a list cell can already have marked this item as read.
+    if (g.getSwitchKeyword(id) === 2) g.persistCollectionRead?.('keyword', id);
     kw.returnIdx = g.keywordIdAt(s16(kw.menu.getCurSel())); // KW_SetReturnCurIdx
     const sel1 = s16(kw.menu.getCurSel());
     const tab = s8(kw.tab);
@@ -294,6 +296,7 @@ export class CollectDetail extends BaseFrame {
         this.known = 1;
         if (sw === 0) this.known = 0;
         else if (sw === 1) g.setSwitchEnd(eid, 2);
+        if (sw === 1 || sw === 2) g.persistCollectionRead?.('endings', eid);
         const e2 = s8(ce.list[s16(ce.menu.getCurSel())]);
         fp = s16(ce.menu.getCurSel());
         const row = rows.ending(e2);
@@ -329,6 +332,7 @@ export class CollectDetail extends BaseFrame {
         const sw = g.getSwitchProfile(s8(pid));
         if (sw === 1) {
           g.setSwitchProfile(s8(pid), 2);
+          g.persistCollectionRead?.('profile', s8(pid));
           pf.UI_SetComponentAction(sel + 0xb, 1, false);
         }
         const sel2 = s16(pf.menu.getCurSel());

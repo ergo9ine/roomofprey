@@ -2077,3 +2077,92 @@ test('rop6 vm: [P6-C11] kind fixed at 0: the real op198(102) writers 390002/3950
   assert.deepEqual([[0, 103], [0, -1], [1, 29], [1, 30], [2, 30], [3, 0], [-1, 0]].map(([k, i]) => sess.gameState.getSwitchExtra(k, i)), [-1, -1, 0, -1, -1, -1, -1],
     'the GameSwitch guards: id >= count, id < 0, kind > 2 (uxtb: -1 is 0xff)');
 });
+
+test('rop6 vm: [m2-p6-core-vm-save-timer] op248 returns the script costume (stages -1/-1, buy cleared), op246/247 write buy synchronously', () => {
+  const story = [{ id: 1000, cmds: [synthCmd(2, 0, {})] }];
+  const costumeRun = (op, args, preset) => {
+    const gs = createRoP6GameSwitch({ charCount: 8, profileCount: 128 });
+    for (const [slot, v, flag] of preset) gs.setCosData(2, slot, v, flag);
+    const sys = [{ id: 10, cmds: [synthCmd(op, args.length, { argc: 3, args }), synthCmd(2, 0, {})] }];
+    const sess = createRoP6Session({ chunks: synthChunks(sys, story), gs });
+    sess.fireBlock(10);
+    for (let i = 0; i < 30; i++) sess.tick(1000 + i * 16);
+    return { gs, ev: sess.takeEvents().find((e) => e.k === 'costume-wear') };
+  };
+  // op248: preset buy (111,222) via flag-1 writes; the op must RETURN them
+  // (buy reads -1/-1 afterwards) and stage -1/-1 — never the old costume.
+  const r248 = costumeRun(248, [2, 0, 0, 0], [[0, 111, 1], [1, 222, 1]]);
+  assert.deepEqual([r248.ev.s, r248.ev.h, r248.ev.b], [2, -1, -1], 'op248 stages [char,-1,-1] (ARM ReturnScriptCosData @T 0x1a2f0c)');
+  assert.deepEqual([r248.gs.getRealCosDataForNetwork(2, 0, 1), r248.gs.getRealCosDataForNetwork(2, 1, 1)], [-1, -1], 'buy slots cleared locally');
+  // op247: ChangeScriptCos writes land synchronously (flag 1 pair).
+  const r247 = costumeRun(247, [2, 0, 77, 0, 88, 0], [[0, 1, 0], [1, 2, 0]]);
+  assert.deepEqual([r247.ev.s, r247.ev.h, r247.ev.b], [2, 77, 88]);
+  assert.deepEqual([r247.gs.getRealCosDataForNetwork(2, 0, 1), r247.gs.getRealCosDataForNetwork(2, 1, 1)], [77, 88], 'op247 buy writes landed before the park');
+  assert.deepEqual([r247.gs.getRealCosDataForNetwork(2, 0, 0), r247.gs.getRealCosDataForNetwork(2, 1, 0)], [1, 2], 'wear untouched by ChangeScriptCos');
+  // op246: fresh wear (0|0) passes the gate and writes the same pair.
+  const r246 = costumeRun(246, [2, 0, 55, 0, 66, 0], []);
+  assert.deepEqual([r246.gs.getRealCosDataForNetwork(2, 0, 1), r246.gs.getRealCosDataForNetwork(2, 1, 1)], [55, 66], 'op246 buy writes landed');
+});
+
+test('rop6 vm: [m2-p6-core-vm-save-timer] ops202/205 write GetSwitchCharProfile to the dest var; ops214/215/216 emit timer verbs (none refused)', () => {
+  assert.equal(ROP6_VM_UNIMPLEMENTED[202], undefined, 'op202 implemented');
+  assert.equal(ROP6_VM_UNIMPLEMENTED[205], undefined, 'op205 implemented');
+  assert.equal(ROP6_VM_UNIMPLEMENTED[214], undefined, 'op214 implemented');
+  assert.equal(ROP6_VM_UNIMPLEMENTED[215], undefined, 'op215 implemented');
+  assert.equal(ROP6_VM_UNIMPLEMENTED[216], undefined, 'op216 implemented');
+  const gs = createRoP6GameSwitch({ charCount: 8, profileCount: 128 });
+  gs.setSwitchCharProfile(3, 2);
+  gs.setSwitchCharProfile(5, 1);
+  const g202 = (id, dest) => synthCmd(202, 4, { argc: 1, args: [id & 0xff, (id >> 8) & 0xff, dest, 0] });
+  const g205 = (id, dest) => synthCmd(205, 4, { argc: 1, args: [id & 0xff, (id >> 8) & 0xff, dest, 0] });
+  const sys = [{
+    id: 10,
+    cmds: [
+      g202(3, 7), g205(5, 8), g202(200, 9), // id 200 >= profileCount 128 -> -1
+      synthCmd(214, 4, { argc: 2, args: [1, 0, 15, 0] }), // mode 1, delta 15
+      synthCmd(215, 4, { argc: 2, args: [45, 0, 86, 3] }), // sec 45, script 902 (0x386)
+      synthCmd(216, 8, { argc: 2, args: [30, 0, 0, 0, 9, 3, 0, 0] }), // sec 30, script 777
+      synthCmd(2, 0, {}),
+    ],
+  }];
+  const sess = createRoP6Session({ chunks: synthChunks(sys, [{ id: 1000, cmds: [synthCmd(2, 0, {})] }]), gs });
+  sess.fireBlock(10);
+  const st = runTil(sess);
+  assert.equal(st.status, 'done', `timer/profile ops are sync (no park): ${JSON.stringify(st.refusal)}`);
+  assert.deepEqual([sess.readVar('global', 7), sess.readVar('global', 8), sess.readVar('global', 9)], [2, 1, -1], 'ops202/205 dest vars carry the raw profile reads');
+  const timers = sess.takeEvents().filter((e) => e.k === 'timer');
+  assert.deepEqual(timers.map((e) => e.op), [214, 215, 216], 'ops214/215/216 ride the timer emit (timer.js decodes the verbs)');
+});
+
+test('rop6 vm: [m2-p6-core-vm-save-timer] ops122/123/124/126 land in the GameSwitch object pools', () => {
+  const story = [{ id: 1000, cmds: [synthCmd(2, 0, {})] }];
+  const objRun = (cmds, gs) => {
+    const sess = createRoP6Session({ chunks: synthChunks([{ id: 10, cmds }], story), gs });
+    sess.fireBlock(10);
+    for (let i = 0; i < 30; i++) sess.tick(1000 + i * 16);
+    return sess.takeEvents();
+  };
+  const mot = (op, uid, a, motion, sb) => synthCmd(op, 8, { argc: 4, args: [uid & 0xff, (uid >> 8) & 0xff, a & 0xff, (a >> 8) & 0xff, motion & 0xff, (motion >> 8) & 0xff, sb & 0xff, 0] });
+  const gs = createRoP6GameSwitch({ charCount: 8, profileCount: 128 });
+  assert.equal(gs.getSwitchObjMotion(7), 0, 'fresh getter answers 0 without minting a record');
+  assert.equal(gs.mapRecords.length, 0);
+  // op122 (flag stack 0): motion + on bit from sb==0; show bit untouched.
+  objRun([mot(122, 7, 3, 9, 0), synthCmd(2, 0, {})], gs);
+  assert.equal(gs.getSwitchObjMotion(7), 9, 'op122 motion lands in span2');
+  assert.equal(gs.getObjOnBit(7), 1, 'op122 sb=0 -> on=1 (bit2)');
+  assert.equal(gs.getObjShowBit(7), 0, 'op122 flag 0 leaves the show bit clear');
+  // op124 (flag stack 1): show bit set, motion overwritten, on from sb.
+  objRun([mot(124, 7, 3, 4, 1), synthCmd(2, 0, {})], gs);
+  assert.equal(gs.getSwitchObjMotion(7), 4);
+  assert.equal(gs.getObjOnBit(7), 0, 'op124 sb=1 -> on=0');
+  assert.equal(gs.getObjShowBit(7), 1, 'op124 flag 1 sets the show bit (bit0)');
+  // op123: inline SetBitSwitch(cur+uid, 0, 0) — show bit cleared, motion kept.
+  objRun([synthCmd(123, 4, { argc: 2, args: [7, 0, 3, 0] }), synthCmd(2, 0, {})], gs);
+  assert.equal(gs.getObjShowBit(7), 0, 'op123 clears the show bit');
+  assert.equal(gs.getSwitchObjMotion(7), 4, 'op123 leaves the motion pool alone');
+  // op126: door-open pool (span1 ident0) + the obj-door emit fields.
+  const evs = objRun([synthCmd(126, 4, { argc: 2, args: [12, 0, 3, 0] }), synthCmd(2, 0, {})], gs);
+  assert.equal(gs.getSwitchObjDoorOpen(12), 3, 'op126 door value lands');
+  const door = evs.find((e) => e.k === 'obj-door');
+  assert.deepEqual([door.op, door.uid, door.val], [126, 12, 3], 'the obj-door emit carries uid/val for the host lane');
+});

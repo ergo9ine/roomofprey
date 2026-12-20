@@ -1,0 +1,185 @@
+{
+  "format": "rop5-draw-trace-v1",
+  "scenario": "ingame_talk_na_07",
+  "mode": "form-probe",
+  "viewport": [
+    960,
+    640
+  ],
+  "source": "native-unicorn",
+  "status": "ok",
+  "fontMetrics": true,
+  "seed": {
+    "printText": "이것은 자동 줄바꿈 테스트를 위한 \u00076강조 텍스트\u000b 포함 긴 한국어 문장입니다.",
+    "talkMode": 2,
+    "createNaForm": true
+  },
+  "frames": [
+    {
+      "forms": [
+        7
+      ],
+      "ops": [
+        {
+          "kind": "text",
+          "formId": 7,
+          "text": "이것은 자동 줄바꿈 테스트를 위한 \u00076강조 텍스트\u000b 포함 긴 한국어 문장입니다.",
+          "box": [
+            0,
+            0,
+            0,
+            50
+          ],
+          "align": 9,
+          "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
+          "color": "#ffffff",
+          "outlineColor": "#000000",
+          "alpha": 255,
+          "blend": "source-over",
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ],
+          "wrappedLines": [
+            "이것은 자동 줄바꿈 테스트를 위한 강조 텍스트 포함 긴 한국",
+            "어 문장입니다."
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "이것은 자동 줄바꿈 테스트를 위한 "
+            },
+            {
+              "colorIndex": 6,
+              "text": "강조 텍스트"
+            },
+            {
+              "colorIndex": null,
+              "text": " 포함 긴 한국어 문장입니다."
+            }
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 7,
+          "setNo": 5,
+          "dataIdx": 33,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 23,
+          "x": 209,
+          "y": 55,
+          "w": 47,
+          "h": 47,
+          "srcRect": [
+            0,
+            0,
+            47,
+            47
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 7,
+          "setNo": 5,
+          "dataIdx": 33,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 22,
+          "x": 209,
+          "y": 55,
+          "w": 48,
+          "h": 47,
+          "srcRect": [
+            0,
+            0,
+            48,
+            47
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 7,
+          "setNo": 1022,
+          "dataIdx": 0,
+          "cutIdx": 4,
+          "argC": 39,
+          "imgNo": 0,
+          "x": 844,
+          "y": 583,
+          "w": 116,
+          "h": 49,
+          "srcRect": [
+            0,
+            0,
+            116,
+            49
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            844,
+            583,
+            116,
+            48
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 7,
+          "setNo": 1022,
+          "dataIdx": 0,
+          "cutIdx": 4,
+          "argC": 39,
+          "imgNo": 2,
+          "x": 941,
+          "y": 592,
+          "w": 26,
+          "h": 33,
+          "srcRect": [
+            0,
+            0,
+            26,
+            33
+          ],
+          "alpha": 255,
+          "blend": "screen",
+          "rawBlend": 4096,
+          "flip": false,
+          "clip": [
+            844,
+            583,
+            116,
+            48
+          ]
+        }
+      ],
+      "reqs": [],
+      "tick": 45
+    }
+  ]
+}

@@ -8,6 +8,7 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {
     "extraUnlocked": {
       "0": [
@@ -1209,21 +1210,34 @@
           "formId": 48,
           "text": "엑스트라 달성도",
           "box": [
-            524,
+            390,
             603,
             341,
             24
           ],
           "align": 16,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#0c84c8",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             354,
             587,
             341,
             32
+          ],
+          "wrappedLines": [
+            "엑스트라 달성도"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "엑스트라 달성도"
+            }
           ]
         },
         {
@@ -1231,21 +1245,34 @@
           "formId": 48,
           "text": "3% (8/254)",
           "box": [
-            524,
+            547,
             603,
             341,
             24
           ],
           "align": 16,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#84e4f5",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             354,
             587,
             341,
             32
+          ],
+          "wrappedLines": [
+            "3% (8/254)"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "3% (8/254)"
+            }
           ]
         }
       ],
@@ -2405,21 +2432,34 @@
           "formId": 48,
           "text": "엑스트라 달성도",
           "box": [
-            524,
+            390,
             603,
             341,
             24
           ],
           "align": 16,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#0c84c8",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             354,
             587,
             341,
             32
+          ],
+          "wrappedLines": [
+            "엑스트라 달성도"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "엑스트라 달성도"
+            }
           ]
         },
         {
@@ -2427,21 +2467,34 @@
           "formId": 48,
           "text": "3% (8/254)",
           "box": [
-            524,
+            547,
             603,
             341,
             24
           ],
           "align": 16,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#84e4f5",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             354,
             587,
             341,
             32
+          ],
+          "wrappedLines": [
+            "3% (8/254)"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "3% (8/254)"
+            }
           ]
         }
       ],
@@ -2816,14 +2869,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffe700",
           "outlineColor": "#b97000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             166,
             112,
             162,
             394
+          ],
+          "wrappedLines": [
+            "BGM"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "BGM"
+            }
           ]
         },
         {
@@ -2934,14 +3000,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#b2b810",
           "outlineColor": "#321e00",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             166,
             112,
             162,
             394
+          ],
+          "wrappedLines": [
+            "보너스"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "보너스"
+            }
           ]
         },
         {
@@ -3182,18 +3261,31 @@
             510,
             167,
             420,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#01c2ee",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             415,
             123,
             545,
             360
+          ],
+          "wrappedLines": [
+            "Twilight City"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "Twilight City"
+            }
           ]
         },
         {
@@ -3252,18 +3344,31 @@
             510,
             239,
             420,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#01c2ee",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             415,
             123,
             545,
             360
+          ],
+          "wrappedLines": [
+            "방황"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "방황"
+            }
           ]
         },
         {
@@ -3322,18 +3427,31 @@
             510,
             311,
             420,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#7d7d7d",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             415,
             123,
             545,
             360
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -3392,18 +3510,31 @@
             510,
             383,
             420,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#7d7d7d",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             415,
             123,
             545,
             360
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -3462,18 +3593,31 @@
             510,
             455,
             420,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#7d7d7d",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             415,
             123,
             545,
             360
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -4681,14 +4825,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffe700",
           "outlineColor": "#b97000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             166,
             112,
             162,
             394
+          ],
+          "wrappedLines": [
+            "BGM"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "BGM"
+            }
           ]
         },
         {
@@ -4799,14 +4956,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#b2b810",
           "outlineColor": "#321e00",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             166,
             112,
             162,
             394
+          ],
+          "wrappedLines": [
+            "보너스"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "보너스"
+            }
           ]
         },
         {
@@ -5047,18 +5217,31 @@
             510,
             167,
             420,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#ffffff",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             415,
             123,
             545,
             360
+          ],
+          "wrappedLines": [
+            "Twilight City"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "Twilight City"
+            }
           ]
         },
         {
@@ -5117,18 +5300,31 @@
             510,
             239,
             420,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#01c2ee",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             415,
             123,
             545,
             360
+          ],
+          "wrappedLines": [
+            "방황"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "방황"
+            }
           ]
         },
         {
@@ -5187,18 +5383,31 @@
             510,
             311,
             420,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#7d7d7d",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             415,
             123,
             545,
             360
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -5257,18 +5466,31 @@
             510,
             383,
             420,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#7d7d7d",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             415,
             123,
             545,
             360
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -5327,18 +5549,31 @@
             510,
             455,
             420,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#7d7d7d",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             415,
             123,
             545,
             360
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -6589,18 +6824,31 @@
             769,
             162,
             336,
-            28
+            50
           ],
           "align": 6,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f2fa18",
           "outlineColor": "#343a10",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             433,
             162,
             336,
             60
+          ],
+          "wrappedLines": [
+            "총 컬렉션 달성도"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "총 컬렉션 달성도"
+            }
           ]
         },
         {
@@ -6615,14 +6863,27 @@
           ],
           "align": 20,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#99b113",
           "outlineColor": "#4f560a",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             784,
             162,
             176,
             60
+          ],
+          "wrappedLines": [
+            "31% (173/544)"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "31% (173/544)"
+            }
           ]
         },
         {
@@ -6637,14 +6898,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#7a6f69",
           "outlineColor": "#262121",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             343,
             452,
             607,
             32
+          ],
+          "wrappedLines": [
+            "현재 목표와 관련된 정보가 없습니다."
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "현재 목표와 관련된 정보가 없습니다."
+            }
           ]
         },
         {
@@ -7311,14 +7585,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#34a0ea",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             186,
             141,
             162,
             440
+          ],
+          "wrappedLines": [
+            "양시백"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "양시백"
+            }
           ]
         },
         {
@@ -7385,14 +7672,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#f1f403",
           "outlineColor": "#5c5f0c",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             186,
             141,
             162,
             440
+          ],
+          "wrappedLines": [
+            "권혜연"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "권혜연"
+            }
           ]
         },
         {
@@ -7459,14 +7759,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#f1f403",
           "outlineColor": "#5c5f0c",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             186,
             141,
             162,
             440
+          ],
+          "wrappedLines": [
+            "배준혁"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "배준혁"
+            }
           ]
         },
         {
@@ -8001,18 +8314,32 @@
             402,
             160,
             497,
-            28
+            50
           ],
           "align": 9,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#adab92",
           "outlineColor": "#3f401a",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             376,
             118,
             549,
             472
+          ],
+          "wrappedLines": [
+            "아이들을 지켜보면서 사라진 하태",
+            "성을 찾아내겠다고 결심했다."
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "아이들을 지켜보면서 사라진 하태성을 찾아내겠다고 결심했다."
+            }
           ]
         },
         {
@@ -8099,18 +8426,32 @@
             402,
             383,
             497,
-            28
+            50
           ],
           "align": 9,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#adab92",
           "outlineColor": "#3f401a",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             376,
             118,
             549,
             472
+          ],
+          "wrappedLines": [
+            "김주황, 허건오를 죽인 자를 찾지 ",
+            "못했다며 하태성을 만류했다."
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "김주황, 허건오를 죽인 자를 찾지 못했다며 하태성을 만류했다."
+            }
           ]
         },
         {
@@ -9305,14 +9646,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffe700",
           "outlineColor": "#b97000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             186,
             166,
             162,
             394
+          ],
+          "wrappedLines": [
+            "메인스트림"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "메인스트림"
+            }
           ]
         },
         {
@@ -9423,14 +9777,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#b2b810",
           "outlineColor": "#321e00",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             186,
             166,
             162,
             394
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -9541,14 +9908,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#b2b810",
           "outlineColor": "#321e00",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             186,
             166,
             162,
             394
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -9957,18 +10337,31 @@
             510,
             215,
             420,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#c78716",
           "outlineColor": "#361c0b",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             415,
             179,
             545,
             360
+          ],
+          "wrappedLines": [
+            "억울한 채무"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "억울한 채무"
+            }
           ]
         },
         {
@@ -10027,18 +10420,31 @@
             510,
             287,
             420,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#c78716",
           "outlineColor": "#361c0b",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             415,
             179,
             545,
             360
+          ],
+          "wrappedLines": [
+            "관장님의 기억"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "관장님의 기억"
+            }
           ]
         },
         {
@@ -10097,18 +10503,31 @@
             510,
             359,
             420,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#c78716",
           "outlineColor": "#361c0b",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             415,
             179,
             545,
             360
+          ],
+          "wrappedLines": [
+            "유상일과 홍설희"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "유상일과 홍설희"
+            }
           ]
         },
         {
@@ -10167,18 +10586,31 @@
             510,
             431,
             420,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#828282",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             415,
             179,
             545,
             360
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -10237,18 +10669,31 @@
             510,
             503,
             420,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#c78716",
           "outlineColor": "#361c0b",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             415,
             179,
             545,
             360
+          ],
+          "wrappedLines": [
+            "바운티 헌터"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "바운티 헌터"
+            }
           ]
         },
         {

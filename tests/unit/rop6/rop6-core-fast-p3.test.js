@@ -598,7 +598,7 @@ test('rop6 shop screens: paint plans carry device sets + texts; only placed art 
   assert.ok(skins.length >= 8 + 8, `${skins.length} set-333 sprites planned (skin + slots + icons)`);
   assert.ok(skins.every((o) => o.art === 'real'), 'PG6-24: staged set-333 sprites emit real');
   assert.ok(plan.some((o) => o.op === 'text' && o.name === 'm_pnlNotice_Name' && o.text === '포인트 충전'));
-  assert.ok(plan.some((o) => o.op === 'text' && o.name === 'm_pnlCashPoint' && o.text === '34500'));
+  assert.ok(plan.some((o) => o.op === 'imageNumber' && o.name === 'm_pnlCashPoint' && o.set === 112 && o.baseImg === 2 && o.value === '34500'));
   assert.ok(plan.some((o) => o.op === 'banner' && o.assetRoute === 'ea-banner-bytes'));
   assert.equal(plan.filter((o) => o.op === 'twin').length, shop.visible.length);
   // D3: the plan consumes served banner names when present (concrete names
@@ -1338,8 +1338,8 @@ test('rop6 summary VPF: ops plan pins blobs, stills and theater text styles', ()
   const byName = new Map(blobs.map((o) => [o.name, o]));
   // Chrome at the anchored origins (cascade-verified this round).
   assert.deepEqual([byName.get('filmBg').off, byName.get('filmBg').x, byName.get('filmBg').y], [228, 0, 112]);
-  assert.deepEqual([byName.get('topBg').off, byName.get('topBg').x, byName.get('topBg').y], [428, 369, 0]);
-  assert.deepEqual([byName.get('bottomBg').off, byName.get('bottomBg').x, byName.get('bottomBg').y], [512, 179, 597]);
+  assert.deepEqual([byName.get('topBg').off, byName.get('topBg').x, byName.get('topBg').y], [428, 368, 0]);
+  assert.deepEqual([byName.get('bottomBg').off, byName.get('bottomBg').x, byName.get('bottomBg').y], [512, 178, 597]);
   assert.deepEqual([byName.get('bookmarkBg').off, byName.get('bookmarkBg').x, byName.get('bookmarkBg').y], [344, 1174, 160]);
   assert.equal(byName.get('cancel').off, 2256);
   // Tabs: only tabCount painted; active Act, the rest NoAct.
@@ -1357,11 +1357,13 @@ test('rop6 summary VPF: ops plan pins blobs, stills and theater text styles', ()
   // Texts: centered, theater slots + colors + align 0x12.
   const texts = new Map(ops.filter((o) => o.t === 'text').map((o) => [o.area, o]));
   assert.equal(texts.size, 4);
+  // EFont split: SetNOLFontColor words are outline inks (shadow,
+  // channel-swapped); the glyph fill is the default white.
   assert.deepEqual([texts.get('title').x, texts.get('title').y, texts.get('title').slot, texts.get('title').mode, texts.get('title').color],
-    [449 + 178, 58 + 22, 0, 0x12, 0xffc9e5e5]);
-  assert.deepEqual([texts.get('page').slot, texts.get('page').mode, texts.get('page').color], [1, 0x12, 0xff779798]);
-  assert.deepEqual([texts.get('quote').slot, texts.get('quote').mode, texts.get('quote').color], [1, 0x12, 0xffaac4cb]);
-  assert.deepEqual([texts.get('body').slot, texts.get('body').mode, texts.get('body').color], [1, 0x12, 0xff779797]);
+    [449 + 178, 58 + 22, 0, 0x12, 0xffffffff]);
+  assert.deepEqual([texts.get('page').slot, texts.get('page').mode, texts.get('page').color], [1, 0x12, 0xffffffff]);
+  assert.deepEqual([texts.get('quote').slot, texts.get('quote').mode, texts.get('quote').color], [1, 0x12, 0xffffffff]);
+  assert.deepEqual([texts.get('body').slot, texts.get('body').mode, texts.get('body').color], [1, 0x12, 0xffffffff]);
   assert.equal(texts.get('title').str, scr.title());
   // The style table matches the immediates (page 0x1a738c, title 0x1a7334,
   // quote 0x1a7284, body 0x1a72dc).
@@ -1385,7 +1387,7 @@ test('rop6 summary VPF: painter inks every layer; gaps refuse, never throw', () 
   assert.deepEqual(r.refused, []);
   assert.ok(r.painted.text === 4 && r.painted.still > 0 && r.painted.blob > 0);
   const titleCall = calls.find((c) => c[0] === 'text' && c[1] === scr.title());
-  assert.deepEqual([titleCall[2], titleCall[3], titleCall[4], titleCall[5]], [627, 80, 0xffc9e5e5, 0]);
+  assert.deepEqual([titleCall[2], titleCall[3], titleCall[4], titleCall[5]], [627, 80, 0xffffffff, 0]);
   // Missing art refuses by name; texts survive.
   const r2 = paintRoP6SummaryPlan(plan, target, { still: () => null, blob: () => null });
   assert.ok(r2.refused.some((x) => x.startsWith('rop6-summary-still-missing-')));

@@ -16,9 +16,10 @@ import { cursorInitRoP2, cursorOkMotionBusyRoP2, cursorSetMotRoP2, cursorVisualA
 import { POPUP_VALUE, TIMED_SLOTS } from '../../../src/packs/rop2/core/minigames/contract.js';
 import { createMiniGame, KEY, stepMiniGame } from '../../../src/packs/rop2/core/minigames/index.js';
 import * as rules from '../../../src/packs/rop2/core/minigames/index.js';
-import { STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/core/patches/policy.js';
+import { createRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/core/patches/policy.js';
 import { decodeRunSave, encodeRunSave } from '../../../src/packs/rop2/core/saves.js';
-import { decodeRoP2Function, loadRoP2Scenario } from '../../../src/packs/rop2/core/scenario.js';
+import { decodeRoP2Function, decodeRoP2FunctionBytes, loadRoP2Scenario } from '../../../src/packs/rop2/core/scenario.js';
+import { hexToBytes } from '../../../src/game/opening.js';
 import * as rop2Sky from '../../../src/packs/rop2/core/sky.js';
 import { createRoP2CameraFx } from '../../../src/packs/rop2/core/state.js';
 import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
@@ -3316,6 +3317,126 @@ test('P2-DLG-03: a paused faceless flag box owes a repaint every frame (the cont
     lit.push((s.gameFrameCount % 10) <= 4);
   }
   assert.ok(lit.includes(true) && lit.includes(false), 'the blink phase actually toggles across the hold');
+});
+
+test('P2-24 / ROP2-B26: internal game-over 15 (엔딩16) keeps its orange number and paints [농락] black only when patched', { skip: !HAVE_ASSETS2 && 'public/assets2 not staged' }, async () => {
+  // F28: OP54 white delete, OP42 text 78 (mode 8), OP15 game-over 15. Each
+  // case owns an explicit-policy boot (no process-wide policy is touched).
+  async function bootEnding15(mode, overrides = null) {
+    const events = [];
+    const policy = createRoP2PatchPolicy({ mode, ...(overrides ? { overrides } : {}), onPatchFired: (e) => events.push(e) });
+    const { renderer, fetchJson, ops } = makeBootRenderer();
+    const boot = await createRoP2Boot({ renderer, fetchJson, href: 'http://localhost/?game=2', setStatus: () => {}, policy });
+    boot.enterScene(92);
+    const s = boot.session;
+    const paint = ({ dialogue, revealed = null, mapId = 92 }) => {
+      boot.resetDialogueBox();
+      s.dialogue = dialogue; s.wait = 'dialogue'; s.mapId = mapId;
+      boot.tickDialogueReveal();
+      if (revealed === null) {
+        for (let i = 0; i < 60; i += 1) {
+          const st = boot.dialogueRevealState();
+          if (st.pageLen > 0 && st.complete) break;
+          boot.tickDialogueReveal();
+        }
+        const st = boot.dialogueRevealState();
+        assert.ok(st.pageLen > 0 && st.complete, 'the box typed to completion before the paint');
+      }
+      ops.length = 0;
+      events.length = 0;
+      const painted = boot.paintDialogue(dialogue.rawText, revealed === null ? {} : { revealed });
+      const inks = ops.filter((o) => o[0] === 'fillRect' && o[2] >= painted.origin.y && o[2] < painted.origin.y + 16).map((o) => o[5]);
+      return { painted, inks, b26: events.filter((e) => e.id === 'ROP2-B26'), state: boot.dialogueRevealState() };
+    };
+    return { boot, s, policy, paint };
+  }
+  const patchedCtx = await bootEnding15('patched');
+  const s = patchedCtx.s;
+  assert.equal(s.mapId, 92, 'the live scene is map 92 (room 37)');
+  const scene92 = patchedCtx.boot.pack2.scenario.byScene.get(92);
+  const chunk28 = scene92.functions.chunks.find((c) => c.id === 28);
+  assert.ok(chunk28, 'scene 92 carries function chunk 28');
+  const f28 = decodeRoP2FunctionBytes(hexToBytes(chunk28.hex), { mapId: 92, chunkId: 28 });
+  const lastOp = (op) => f28.filter((i) => i.opcode === op).at(-1);
+  assert.deepEqual([lastOp(54).offset, [...lastOp(54).operands]], [76, [1, 1, 5]], 'OP54 [1,1,5] @76: solid white map delete');
+  assert.deepEqual([lastOp(42).offset, [...lastOp(42).operands]], [90, [3, 78, 50]], 'OP42 [3,78,50] @90: mode 8, textId 78, dwell 50');
+  assert.deepEqual([lastOp(15).offset, [...lastOp(15).operands]], [96, [15]], 'OP15 [15] @96: game over 15');
+  const raw = s.mapStringSafe(78);
+  assert.equal(raw, '{엔딩16& [농락]', 'textId 78: orange number, white title');
+
+  const ORANGE = rop2Css565('#d78330'); // CTT '{' ink after the 565 round trip
+  const WHITE = '#ffffff';
+  const BLACK = '#000000';
+  const liveEnding15 = (over = {}) => ({
+    rawText: raw, profileId: null, nameId: null, nameLeft: false, mode: 8, side: 'none',
+    textId: 78, face: null, scroll: { dwell: 50, auto: 0 }, opcode: 42, dsc: 0, closeupId: null,
+    ...over,
+  });
+  function stageFade(session, on, c, n, color, label) {
+    session.setMapFadeInOut(on, c, n);
+    for (let i = 0; i < 40 && session.mapFade.busy; i += 1) session.stepCameraFx();
+    assert.equal(session.mapFade.busy, false, `${label}: fade completed within the bound`);
+    assert.equal(session.mapDelete.on, 1, `${label}: mapDelete active`);
+    assert.equal((session.mapDelete.color >>> 0) & 0x00ffffff, color, `${label}: mapDelete colour staged`);
+  }
+  function assertNumberThenTitle(result, titleInk, label) {
+    assert.ok(result.inks.length > 0, `${label}: glyph pixels painted`);
+    assert.deepEqual([...new Set(result.inks)].sort(), [ORANGE, titleInk].sort(), `${label}: exactly the orange number ink and the title ink`);
+    const firstTitle = result.inks.findIndex((c) => c !== ORANGE);
+    assert.ok(firstTitle > 0, `${label}: the number paints first, in orange`);
+    assert.ok(result.inks.slice(0, firstTitle).every((c) => c === ORANGE)
+      && result.inks.slice(firstTitle).every((c) => c === titleInk),
+    `${label}: every run before the title is orange, every run after it is the title ink`);
+  }
+  const paintPatched = patchedCtx.paint;
+  assert.equal(s.mapDelete.on, 0, 'the patched boot starts with no mapDelete fill');
+  const inactive = paintPatched({ dialogue: liveEnding15() });
+  assertNumberThenTitle(inactive, WHITE, 'patched, fill inactive');
+  assert.deepEqual(inactive.b26, [], 'patched, fill inactive: B26 never fires');
+
+  stageFade(s, 1, 1, 5, 0x00ffffff, 'ending15 white fade (OP54)');
+  const patched = paintPatched({ dialogue: liveEnding15() });
+  assertNumberThenTitle(patched, BLACK, 'patched on white fill');
+  assert.deepEqual(patched.b26.map((e) => [e.id, e.site, e.channels, e.paths]), [['ROP2-B26', 'EventMgr_drawText:ending15-title-contrast', ['visual'], ['visual']]], 'patched on white fill: exactly one visual-only B26 event');
+  assert.equal(s.dialogue.rawText, raw, 'fixture source text unchanged by the paint');
+
+  const partial = paintPatched({ dialogue: liveEnding15(), revealed: 4 });
+  assert.equal(partial.painted.drawn, 4, 'patched partial: only 엔딩16 is drawn');
+  assert.deepEqual([...new Set(partial.inks)], [ORANGE], 'patched partial: number-only ink is orange, no title ink');
+  assert.deepEqual(partial.b26, [], 'patched partial: B26 does not fire before the title is painted');
+
+  for (const [label, over, mapId = 92] of [
+    ['wrong opcode', { opcode: 43 }],
+    ['wrong mode', { mode: 7 }],
+    ['other ending title', { rawText: '{엔딩1& [위험한 선구안]', textId: 25 }],
+    ['same textId outside scene 92', {}, 91],
+  ]) {
+    const r = paintPatched({ dialogue: liveEnding15(over), mapId });
+    assertNumberThenTitle(r, WHITE, `${label} on white fill (patched)`);
+    assert.deepEqual(r.b26, [], `${label}: B26 never fires`);
+  }
+
+  stageFade(s, 1, 0, 10, 0x000000, 'black fill (OP54[1,0,10])');
+  const onBlack = paintPatched({ dialogue: liveEnding15() });
+  assertNumberThenTitle(onBlack, WHITE, 'patched on black fill');
+  assert.deepEqual(onBlack.b26, [], 'patched on black fill: B26 never fires');
+
+  const strictCtx = await bootEnding15('strict-original');
+  stageFade(strictCtx.s, 1, 1, 5, 0x00ffffff, 'strict-original white fade');
+  const strict = strictCtx.paint({ dialogue: liveEnding15() });
+  assertNumberThenTitle(strict, WHITE, 'strict-original on white fill');
+  assert.deepEqual(strict.b26, [], 'strict-original: B26 never fires');
+  assert.deepEqual(strict.painted.origin, patched.painted.origin, 'layout origin unchanged by the patch');
+  assert.deepEqual([strict.painted.drawn, strict.painted.glyphs, strict.painted.pageCount, strict.painted.origin.lines, strict.painted.color, strict.painted.penColor], [patched.painted.drawn, patched.painted.glyphs, patched.painted.pageCount, patched.painted.origin.lines, patched.painted.color, patched.painted.penColor], 'drawn/glyphs/lines/source pen unchanged by the patch');
+  assert.deepEqual([strict.state.cursor, strict.state.glyphs, strict.state.pageLen, strict.state.complete], [patched.state.cursor, patched.state.glyphs, patched.state.pageLen, patched.state.complete], 'reveal state unchanged by the patch');
+
+  const disabledCtx = await bootEnding15('patched', { 'ROP2-B26': false });
+  assert.equal(disabledCtx.policy.isIdEnabled('ROP2-B26'), false, 'the disabled override really disables B26');
+  stageFade(disabledCtx.s, 1, 1, 5, 0x00ffffff, 'disabled-override white fade');
+  const disabled = disabledCtx.paint({ dialogue: liveEnding15() });
+  assertNumberThenTitle(disabled, WHITE, 'patched with B26 disabled on white fill');
+  assert.deepEqual(disabled.b26, [], 'disabled override: B26 never fires');
+  assert.deepEqual(disabled.painted.origin, patched.painted.origin, 'disabled override: layout unchanged');
 });
 });
 

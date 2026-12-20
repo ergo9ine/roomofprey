@@ -8,6 +8,7 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {
     "profileNewRead": [
       0
@@ -403,14 +404,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#34a0ea",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             186,
             141,
             162,
             440
+          ],
+          "wrappedLines": [
+            "양시백"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "양시백"
+            }
           ]
         },
         {
@@ -477,14 +491,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#f1f403",
           "outlineColor": "#5c5f0c",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             186,
             141,
             162,
             440
+          ],
+          "wrappedLines": [
+            "권혜연"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "권혜연"
+            }
           ]
         },
         {
@@ -551,14 +578,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#f1f403",
           "outlineColor": "#5c5f0c",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             186,
             141,
             162,
             440
+          ],
+          "wrappedLines": [
+            "배준혁"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "배준혁"
+            }
           ]
         },
         {
@@ -891,18 +931,31 @@
             556,
             203,
             172,
-            28
+            50
           ],
           "align": 4,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f4f7a2",
           "outlineColor": "#373906",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             394,
             173,
             172,
             357
+          ],
+          "wrappedLines": [
+            "성별"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "성별"
+            }
           ]
         },
         {
@@ -913,18 +966,31 @@
             556,
             248,
             172,
-            28
+            50
           ],
           "align": 4,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f4f7a2",
           "outlineColor": "#373906",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             394,
             173,
             172,
             357
+          ],
+          "wrappedLines": [
+            "연령"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "연령"
+            }
           ]
         },
         {
@@ -935,18 +1001,31 @@
             556,
             293,
             172,
-            28
+            50
           ],
           "align": 4,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f4f7a2",
           "outlineColor": "#373906",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             394,
             173,
             172,
             357
+          ],
+          "wrappedLines": [
+            "생일"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "생일"
+            }
           ]
         },
         {
@@ -957,18 +1036,31 @@
             556,
             338,
             172,
-            28
+            50
           ],
           "align": 4,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f4f7a2",
           "outlineColor": "#373906",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             394,
             173,
             172,
             357
+          ],
+          "wrappedLines": [
+            "신장"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "신장"
+            }
           ]
         },
         {
@@ -979,18 +1071,31 @@
             556,
             383,
             172,
-            28
+            50
           ],
           "align": 4,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f4f7a2",
           "outlineColor": "#373906",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             394,
             173,
             172,
             357
+          ],
+          "wrappedLines": [
+            "체중"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "체중"
+            }
           ]
         },
         {
@@ -1001,18 +1106,31 @@
             556,
             428,
             172,
-            28
+            50
           ],
           "align": 4,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f4f7a2",
           "outlineColor": "#373906",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             394,
             173,
             172,
             357
+          ],
+          "wrappedLines": [
+            "혈액형"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "혈액형"
+            }
           ]
         },
         {
@@ -1023,18 +1141,31 @@
             556,
             473,
             172,
-            28
+            50
           ],
           "align": 4,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f4f7a2",
           "outlineColor": "#373906",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             394,
             173,
             172,
             357
+          ],
+          "wrappedLines": [
+            "직업"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "직업"
+            }
           ]
         },
         {
@@ -1045,18 +1176,31 @@
             587,
             203,
             283,
-            28
+            50
           ],
           "align": 1,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f4f7a2",
           "outlineColor": "#373906",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             577,
             173,
             283,
             357
+          ],
+          "wrappedLines": [
+            "남"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "남"
+            }
           ]
         },
         {
@@ -1067,18 +1211,31 @@
             587,
             248,
             283,
-            28
+            50
           ],
           "align": 1,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f4f7a2",
           "outlineColor": "#373906",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             577,
             173,
             283,
             357
+          ],
+          "wrappedLines": [
+            "27"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "27"
+            }
           ]
         },
         {
@@ -1089,18 +1246,31 @@
             587,
             293,
             283,
-            28
+            50
           ],
           "align": 1,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f4f7a2",
           "outlineColor": "#373906",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             577,
             173,
             283,
             357
+          ],
+          "wrappedLines": [
+            "12월 12일"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "12월 12일"
+            }
           ]
         },
         {
@@ -1111,18 +1281,31 @@
             587,
             338,
             283,
-            28
+            50
           ],
           "align": 1,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f4f7a2",
           "outlineColor": "#373906",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             577,
             173,
             283,
             357
+          ],
+          "wrappedLines": [
+            "182cm"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "182cm"
+            }
           ]
         },
         {
@@ -1133,18 +1316,31 @@
             587,
             383,
             283,
-            28
+            50
           ],
           "align": 1,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f4f7a2",
           "outlineColor": "#373906",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             577,
             173,
             283,
             357
+          ],
+          "wrappedLines": [
+            "76kg"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "76kg"
+            }
           ]
         },
         {
@@ -1155,18 +1351,31 @@
             587,
             428,
             283,
-            28
+            50
           ],
           "align": 1,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f4f7a2",
           "outlineColor": "#373906",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             577,
             173,
             283,
             357
+          ],
+          "wrappedLines": [
+            "A"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "A"
+            }
           ]
         },
         {
@@ -1177,18 +1386,31 @@
             587,
             473,
             283,
-            28
+            50
           ],
           "align": 1,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f4f7a2",
           "outlineColor": "#373906",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             577,
             173,
             283,
             357
+          ],
+          "wrappedLines": [
+            "태권도 사범"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "태권도 사범"
+            }
           ]
         },
         {

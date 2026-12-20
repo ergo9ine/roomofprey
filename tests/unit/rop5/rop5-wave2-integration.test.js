@@ -13,7 +13,10 @@ import { fileURLToPath } from 'node:url';
 
 import { parseRoP5Tables } from '../../../src/packs/rop5/core/tables.js';
 import { rop5RouterForms } from '../../../src/packs/rop5/host/boot.js';
-import { paintRoP5BigGoal, planRoP5BigGoalOps, planRoP5Scene } from '../../../src/packs/rop5/render/scene.js';
+import { planRoP5BigGoalOps, planRoP5Scene } from '../../../src/packs/rop5/render/scene.js';
+import { parseRoP5Form } from '../../../src/packs/rop5/ui/forms.js';
+import { drawCflUiForm } from '../../../src/packs/rop5/ui/cfl-ui/index.js';
+import { createCflUiBannerForm } from '../../../src/packs/rop5/ui/cfl-ui/ingame/banner-form.js';
 import {
   buildRop5FormPaintPlan,
   paintRoP5RouterStack,
@@ -73,7 +76,7 @@ function hiddenSprite(setNo, dataIdx, rect = {}) {
 function container(children, hidden = true) {
   return {
     kind: 8, idWord: hidden ? 0x8001 : 0x0001, x: 0, y: 0, w: 960, h: 640,
-    children, tail: { UNKNOWN_HEAD_S8: 0x11, UNKNOWN_HEAD_U16B: 0, UNKNOWN_HEAD_U16C: 0 },
+    children, tail: { anchorMode: 0x11, marginX: 0, marginY: 0 },
   };
 }
 
@@ -200,7 +203,7 @@ test('wave2 dispatch: gameMenu frame carries live Korean goal + location meta', 
   const plan = buildRop5FormPaintPlan(router, { surface: SURFACE, tables, gameMenuMeta: meta, unreadCount: 3 });
   const frame = plan.frames[0];
   assert.equal(frame.gameMenuMeta.mainGoal, '공사현장에서 나가라');
-  assert.equal(frame.gameMenuMeta.location, '폐쇄된 공사장 - 서대문구 북아현동');
+  assert.equal(frame.gameMenuMeta.location, '폐쇄된 공사장/서대문구 북아현동');
   assert.deepEqual(frame.gameMenuMeta.subGoals, [{ text: '공사현장에서 나가라', done: false }]);
   assert.equal(frame.unreadCount, 3);
 
@@ -210,7 +213,7 @@ test('wave2 dispatch: gameMenu frame carries live Korean goal + location meta', 
   assert.ok(fake.setNos.includes(4), 'GameMenu sprite set requested');
   assertNoWireframeOrHeader(rec, 'gameMenu');
   assert.ok(rec.texts.some((t) => t.text === '공사현장에서 나가라'), 'main goal painted');
-  assert.ok(rec.texts.some((t) => t.text === '폐쇄된 공사장 - 서대문구 북아현동'), 'location painted');
+  assert.ok(rec.texts.some((t) => t.text === '폐쇄된 공사장/서대문구 북아현동'), 'location painted');
 });
 
 test('wave2 dispatch: menu and confirm paint through native painters with no header', () => {
@@ -372,8 +375,14 @@ test('wave2 MapName: two ribbons carry name + subName; BigGoal uses SET_70 sprit
     'BigGoal sprites are SET_70:6..17');
   const rec = recordingCtx();
   const fake = fakeAssets();
-  const painted = paintRoP5BigGoal(rec.ctx, { text: '공사현장에서 나가라', state: 'hold', tick: 5 }, fake.assets, SURFACE);
-  assert.ok(painted > 0, 'BigGoal painted');
+  const form27 = parseRoP5Form(
+    new Uint8Array(fs.readFileSync(path.join(ROOT, 'public/assets5/blobs/gameui.png/1_26.bin'))),
+    { formIndex: 26 },
+  );
+  const banner = createCflUiBannerForm(form27, { text: '공사현장에서 나가라', phase: 'idle', surface: SURFACE });
+  const ops = [];
+  drawCflUiForm(rec.ctx, banner.form, fake.assets, { traceSink: (op) => ops.push(op) });
+  assert.ok(ops.length > 0, 'BigGoal Form 27 cfl-ui painted');
   assert.ok(fake.setNos.includes(70), 'BigGoal reads SET_70');
   assert.ok(rec.texts.some((t) => t.text === '공사현장에서 나가라'), 'BigGoal text painted');
 });

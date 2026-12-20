@@ -810,7 +810,7 @@ test('P5-UI-16 Extra opens at the Form 48 medallion hub before entering category
   assert.ok(router.rowsOf('extra').some((r) => r.kind === 'item' && r.title === '엔딩0'));
   const locked = router.rowsOf('extra').find((r) => r.kind === 'item' && !r.unlocked);
   assert.ok(locked);
-  tap(router, locked.rect);
+  tap(router, locked.hitRect ?? locked.rect);
   assert.ok(router.logOf().some((e) => e.fx === 'refusal' && e.reason === 'rop5-extra-item-locked'));
   tap(router, rowOf(router, 'extra', 'ExtraCancel').rect);
   assert.deepEqual(router.stackOf().map((f) => f.screen), ['extra']);
@@ -896,4 +896,65 @@ test('P5-UI-26 F15 is noted as cBaseFormCommonInfo and option state exposes pain
   const state = createOptionState({ vol: { bg: 50 }, push: 1 });
   assert.equal(optionRowLabel(state, 'Sound_Line1_RBtn'), '배경음 50% +');
   assert.equal(optionRowLabel(state, 'Touch_LogoutBtn'), '로그아웃');
+});
+
+test('Form 49 ExtraEnding item taps emit ui_sound 98 (unlocked and locked)', () => {
+  const tables = makeTables();
+  const state = buildRoP5ExtraState(tables, {
+    [ROP5_EXTRA_CATEGORY.ENDING]: [0],
+    [ROP5_EXTRA_CATEGORY.ACHIEVEMENT]: [],
+    [ROP5_EXTRA_CATEGORY.ARTWORK]: [],
+    [ROP5_EXTRA_CATEGORY.SOUNDTRACK]: [],
+  });
+  const sounds = [];
+  const router = createRoP5FormRouter({
+    forms: makeForms(tables),
+    surface: { width: 960, height: 640 },
+    extra: state,
+    audio: { playUiSound: (id) => { sounds.push(id); } },
+  });
+  assert.equal(router.open('extra').opened, true);
+  tap(router, rowOf(router, 'extra', 'EndingBtn').rect);
+  for (let i = 0; i < ROP5_EXTRA_CLOSE_TICKS; i += 1) router.tick();
+  sounds.length = 0;
+
+  const unlocked = router.rowsOf('extra').find((r) => r.kind === 'item' && r.unlocked);
+  assert.ok(unlocked, 'Ending row 0 is unlocked');
+  tap(router, unlocked.hitRect ?? unlocked.rect);
+  assert.deepEqual(sounds, [98], 'unlocked Ending tap emits ui_sound 98');
+  assert.equal(router.vmViewOf('extra').selected, unlocked.id);
+
+  const locked = router.rowsOf('extra').find((r) => r.kind === 'item' && !r.unlocked);
+  assert.ok(locked, 'locked Ending row present');
+  tap(router, locked.hitRect ?? locked.rect);
+  assert.deepEqual(sounds, [98, 98], 'locked Ending tap also emits ui_sound 98');
+  assert.ok(router.logOf().some((e) => e.fx === 'refusal' && e.reason === 'rop5-extra-item-locked'));
+});
+
+test('Form 15 collection detail exposes 1-based subfolder itemIndex, itemTotal, and categoryLabel', () => {
+  const tables = makeTables();
+  const collection = buildRoP5CollectionState(tables, {
+    [ROP5_COLLECTION_CATEGORY.CHARACTER]: [],
+    [ROP5_COLLECTION_CATEGORY.CASEFILE]: [],
+    [ROP5_COLLECTION_CATEGORY.LOCATION]: [],
+    [ROP5_COLLECTION_CATEGORY.MISCELLANY]: [0, 1],
+  });
+  const router = createRoP5FormRouter({
+    forms: makeForms(tables),
+    surface: { width: 960, height: 640 },
+    collection,
+  });
+  assert.equal(router.open('collection').opened, true);
+  const miscTab = router.rowsOf('collection').find((r) => r.panel === 'CategoryTab_3');
+  assert.ok(miscTab);
+  tap(router, miscTab.rect);
+  for (let i = 0; i < ROP5_COLLECTION_TAB_CLOSE_TICKS; i += 1) router.tick();
+  const firstItem = router.rowsOf('collection').find((r) => r.kind === 'item' && r.unlocked);
+  assert.ok(firstItem);
+  tap(router, firstItem.rect);
+  const detailView = router.collectionViewOf();
+  assert.equal(detailView.tab, 'detail');
+  assert.equal(detailView.categoryLabel, '문화');
+  assert.equal(detailView.itemIndex, 1);
+  assert.equal(detailView.itemTotal, 7);
 });

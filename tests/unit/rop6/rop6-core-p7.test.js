@@ -1771,17 +1771,17 @@ test('paint: aspect-fit BG from real set-465 art + exact text registers', async 
   ]);
 
   // Aspect-fit math (`@0x177e6c`: min-ratio, centred): the real BG art is
-  // 1280x768 and the BG panel is 1281x769, so scale ≈ 1 and the draw
-  // covers the panel.
+  // 1280x768 and the BG panel runtime rect is the authored 1280x768
+  // (zoom-1.0 band store), so scale = 1 and the draw covers the panel.
   const loader = createRop6AssetLoader({
     fetchBytes: async (rel) => new Uint8Array(fs.readFileSync(path.join(ROOT, 'public', 'assets6', rel))),
   });
   const art = await loader.loadImage(465, 0);
   assert.deepEqual([art.w, art.h], [1280, 768]);
-  const f = fitRoP6AspectFit(art.w, art.h, 1281, 769);
-  assert.ok(Math.abs(f.scale - 1281 / 1280) < 1e-9);
-  assert.deepEqual([f.dw, f.dh, f.dx, f.dy], [1281, 769, 0, 0]);
-  assert.match(fitRoP6AspectFit(0, 768, 1281, 769).refusal, /rop6-screenrate-fit-degenerate/);
+  const f = fitRoP6AspectFit(art.w, art.h, 1280, 768);
+  assert.ok(Math.abs(f.scale - 1) < 1e-9);
+  assert.deepEqual([f.dw, f.dh, f.dx, f.dy], [1280, 768, 0, 0]);
+  assert.match(fitRoP6AspectFit(0, 768, 1280, 768).refusal, /rop6-screenrate-fit-degenerate/);
 
   // Real pixels land; a null image refuses with a blank buffer (fails).
   const raster = createRoP6Raster(1280, 768);

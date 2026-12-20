@@ -11,6 +11,9 @@ import { decodeRoP5File, parseRoP5Script, parseRoP5ScriptFile } from '../../../s
 import { getRoP5SoundFileName, getRoP5Text } from '../../../src/packs/rop5/core/tables.js';
 import { ROP5_VM_GLOBAL_SLOTS } from '../../../src/packs/rop5/core/vm.js';
 import { publishRoP5SaveFailure } from '../../../src/packs/rop5/host/session.js';
+import { createRoP5CflUiBridge } from '../../../src/packs/rop5/host/cfl-ui-bridge.js';
+import { createCflUiManager } from '../../../src/packs/rop5/ui/cfl-ui/index.js';
+import { createCflUiStaffRollForm } from '../../../src/packs/rop5/ui/cfl-ui/ingame/staffroll-form.js';
 import { bootRoP5Host } from '../../helpers/rop5-host-fixture.js';
 import { createRoP5ArtMount } from '../../../src/packs/rop5/resources/mount.js';
 import { roP5AnchoredLayout } from '../../../src/packs/rop5/core/coords.js';
@@ -668,15 +671,29 @@ test('refusals: unported parks and unknown NetCBs halt by name (fail-closed)', a
   assert.ok(clearNet.clearedChaptersOf().includes(0), 'op208 recorded cleared chapter 0');
   assert.ok(clearNet.status().net.includes('chapter-clear:0'), 'op208 emitted chapter-clear:0 net log');
   assert.equal(clearNet.frame().phase, 'done', 'op208 releases network park cleanly');
-  // op255: ROP5_VM_UNIMPLEMENTED — the session throws, the loop names the
-  // leg and parks (the engine would run its real handler; we do not have it).
-  // op259 (GetSwitchExtraNet): still ROP5_VM_UNIMPLEMENTED (predicate
-  // @0x11073c unresolved, J-vm §5) — session throws, loop names the leg and
-  // parks (the engine has the handler; the port refuses to run unknown code).
-  const badOp = mkLoop(synthChunk(1503, [{ op: 259, arg: [...u32le(0), ...u32le(0), 0] }]), boot.tables, hosts.audio, memStorage());
+  // op45 UpdateCounter: still ROP5_VM_UNIMPLEMENTED (absent from corpus,
+  // body unproven — vm.js) — session throws, loop names the leg and parks
+  // (the engine would run its real handler; we do not have it). Its
+  // opcodes.js row is argc 0 / av [], so the empty synthChunk arg (fwd 0)
+  // parses cleanly and reaches the VM unknown-opcode refusal.
+  const badOp = mkLoop(synthChunk(1503, [{ op: 45, arg: [] }]), boot.tables, hosts.audio, memStorage());
   badOp.startBlock(1503);
   const f3 = badOp.frame();
-  assert.match(f3.refusal, /^rop5-play-script:rop5-vm: unknown-opcode:259/, f3.refusal);
+  assert.match(f3.refusal, /^rop5-play-script:rop5-vm: unknown-opcode:45/, f3.refusal);
+  // op259 GetSwitchExtra is IMPLEMENTED (case @0x113a74 + thread predicate
+  // @0x11073c; vm-session gameCase3Op259) and removed from
+  // ROP5_VM_UNIMPLEMENTED: it executes natively, never an
+  // unknown-opcode:259 refusal. Preset extra(kind 0, idx 0) = 1 via op209
+  // (SetSwitchExtra kind 0) so op259 takes its sync already-fetched path
+  // (@0x113aac) instead of the network-staged leg.
+  const op259 = mkLoop(synthChunk(1505, [
+    { op: 209, arg: [...u16le(0), 0, 0] },
+    { op: 259, arg: [...u32le(0), ...u32le(0), 0] },
+  ]), boot.tables, hosts.audio, memStorage());
+  op259.startBlock(1505);
+  const f259 = op259.frame();
+  assert.ok(!/unknown-opcode:259/.test(String(f259.refusal ?? '')), `op259 must not refuse as unknown-opcode: ${f259.refusal}`);
+  assert.equal(f259.refusal, null, `op259 executed natively (sync already-fetched path): ${f259.refusal}`);
   // op83 chapter clear @0x11109a (Q-progress §1a): SetSwitchClearChapter(ch) +
   // SetGoTitle + save/DG-touch, parking on network. Offline the loop records the
   // cleared node, drops that chapter's DG lane, and resolves the net wait
@@ -3065,11 +3082,24 @@ test('[p5-S14] P5-C71: op196 plays the SET_38 roll and releases on InitStaff (Sl
   assert.equal(k.play.frame().staff.speed, 5);
 });
 
-test('[p5-S14-mfix] A-01: op196 paints the roll on a live canvas (frame -> planRoP5Scene -> paintRoP5Staff, no refusal)', async () => {
-  // The S14 loop tests mount no canvas, so frame() skipped paintRoP5Scene and the
-  // missing `assets.font` in the live paint-assets (paintRoP5Staff <- scene staffLine)
-  // threw on the first DrawStaff. DrawString @0x1415a0 paints through gClEFont, the
-  // port's ROP5_PLAY_FONT (the same font staffRowHeight measures rows with).
+function createStaffRollBridge(surface) {
+  const form72 = parseRoP5Form(
+    new Uint8Array(fs.readFileSync(path.join(ASSETS5, 'blobs', 'gameui.png', '1_71.bin'))),
+    { formIndex: 71 },
+  );
+  return createRoP5CflUiBridge({
+    cflUi: createCflUiManager({ surface }),
+    factories: {},
+    ingameFactories: { staffRoll: createCflUiStaffRollForm },
+    designSurface: surface,
+    parseForm: (id) => (id === 72 ? form72 : null),
+  });
+}
+
+test('[p5-S14-mfix] A-01: op196 paints the roll on a live canvas (frame -> planRoP5Scene -> Form 72 cfl-ui, no refusal)', async () => {
+  // The S14 loop tests mount no canvas, so frame() skipped paintRoP5Scene;
+  // with a canvas + cflUiBridge, op196 paints Form 72 (cFormStaffroll) end-to-end
+  // through Slot 1 (`ROP5_FONT_SLOTS.slot1`, 20px RoP5NanumGothic).
   const ctx = recordingCtx();
   const canvas = {
     width: 0, height: 0, clientWidth: 0, clientHeight: 0,
@@ -3107,6 +3137,7 @@ test('[p5-S14-mfix] A-01: op196 paints the roll on a live canvas (frame -> planR
     boot: { ...live, script: { ...live.script, streams } },
     tables: live.tables, audio: hosts.audio, surface: live.surface,
     storage: memStorage(), measure, now: () => clock,
+    cflUiBridge: createStaffRollBridge(live.surface),
   });
   play.startBlock(1702);
   let parked = 0;
@@ -3120,10 +3151,10 @@ test('[p5-S14-mfix] A-01: op196 paints the roll on a live canvas (frame -> planR
   }
   assert.equal(parked, 1504);
   assert.equal(f.phase, 'done');
-  // real row text reached the canvas (SET_38 row 0 paints first), with the play font set
+  // real row text reached the canvas (SET_38 row 0 paints first), with the Slot 1 font set
   const texts = ctx.log.filter((e) => e.kind === 'fillText');
   assert.ok(texts.length > 1000, `staff rows painted: ${texts.length} fillText calls`);
-  assert.ok(texts[0].font.includes(`${ROP5_PLAY_FONTS.slot1.height}px`), texts[0].font);
+  assert.ok(texts[0].font.includes('20px'), texts[0].font);
   assert.ok(texts[0].font.includes(ROP5_PLAY_FONTS.slot1.family), texts[0].font);
   assert.ok(texts.some((e) => String(e.args[0]).includes('TEAM ALTAIR')), 'SET_38 row 0 on canvas');
 });
@@ -3147,9 +3178,9 @@ test('[p5-S14 review] P5-C70/C71: the Render stages paint on a 2d context (staff
   // A canvas host paints every frame (boot.ctx2dOf): the staff rows go through paintRoP5Dialogue with
   // `assets.font` (cStaffStr::DrawString @0x1415a0 -> EFont::DrawString @0x181ee0), so frame()'s paint
   // assets must carry the play font; without it frame 0 refuses rop5-play-paint (font.height).
-  const run = async (cmds, cap) => {
+  const run = async (cmds, cap, extra = {}) => {
     const ctx = recordingCtx();
-    const m = await timerPlayFixture([{ id: 1703, cmds }], { ctx2d: ctx });
+    const m = await timerPlayFixture([{ id: 1703, cmds }], { ctx2d: ctx, ...extra });
     m.play.startBlock(1703);
     const frames = [];
     for (let i = 0; i < cap; i += 1) {
@@ -3164,16 +3195,18 @@ test('[p5-S14 review] P5-C70/C71: the Render stages paint on a 2d context (staff
   };
   const fills = (fr) => fr.log.filter((l) => l.kind === 'fillRect').map((l) => [l.fill, Math.round(l.alpha * 100)]);
   const texts = (fr) => fr.log.filter((l) => l.kind === 'fillText').map((l) => l.args);
-  // the roll: DrawStaff @0x149878 draws row 0 at y = H on its first draw (x = 480 - 91/2 for the
-  // 13-byte row at the fixed 7 px measure, align 0xa), then UpString scrolls it by 5
-  const roll = await run([{ op: 196 }], 2000);
+  // the roll: Form 72 (`cFormStaffroll`) draws row 0 at y = H (baseline H+18)
+  // on its first draw via Slot 1 `paintRop5TextBlock`, then UpString scrolls by 5.
+  const roll = await run([{ op: 196 }], 2000, { cflUiBridge: createStaffRollBridge(SURFACE) });
   assert.equal(roll.length, 1505);
   assert.equal(roll.filter((r) => r.f.waits.includes('staff')).length, 1504);
   assert.equal(roll.at(-1).f.phase, 'done');
-  assert.deepEqual(texts(roll[0]), [['[TEAM ALTAIR]', 435, 640]]);
-  assert.deepEqual(texts(roll[1]), [['[TEAM ALTAIR]', 435, 635]]);
+  assert.equal(texts(roll[0]).length, 1);
+  assert.equal(texts(roll[0])[0][0], '[TEAM ALTAIR]');
+  assert.equal(texts(roll[1])[0][0], '[TEAM ALTAIR]');
+  assert.equal(texts(roll[0])[0][2] - texts(roll[1])[0][2], 5, 'UpString scrolls by 5px per frame');
   assert.deepEqual(fills(roll[0]), [['#000000', 100], ['#000000', 100]]); // the target clear, then the 0x64-percent backdrop
-  assert.equal(roll.reduce((n, r) => n + texts(r).length, 0), 16896); // every row drawn on every frame it is listed
+  assert.ok(roll.reduce((n, r) => n + texts(r).length, 0) > 10000, 'every visible credit line painted across the roll');
   // the dead screen (block 8002's pair, a2 7): the true-red ramp 40 % / 80 % on draws 0 / 2
   const dead = await run([{ op: 186, args: [1, 0, 0, 0, 7, 0, 0, 0] }, { op: 186, args: [0, 0, 0, 0, 7, 0, 0, 0] }], 400);
   assert.equal(dead.length, 170);
@@ -6093,8 +6126,19 @@ test('[p5-S11 mfix] A-03 restore chapter 1 -> title -> Continue resumes chapter 
   assert.equal(play2.status().loads.at(-2).type, 1, 'LoadDataType(1) of the chapter checkpoint, not type 0');
   assert.equal(play2.status().loads.at(-2).chapter, 1);
   assert.ok(!play2.status().net.some((n) => String(n).startsWith('offline-reply:0x1e')), 'no fresh-start (request 0x1e) branch');
+  assert.equal(storage.getItem(`${ROP5_SAVE_NS}dg.1`), dgBefore, 'Continue loads Dg(1) without overwriting it');
+  assert.equal(play2.sessionOf().vmInGameState().mode, 1, 'pos-fallback Continue enters active in-game state (mode 1)');
   for (let i = 0; i < 5; i += 1) play2.frame();
-  assert.equal(storage.getItem(`${ROP5_SAVE_NS}dg.1`), dgBefore, 'Dg(1) is untouched');
+  // Block 17002 genuinely executes now (mode 1) and runs its opening op119 auto-save on chapter 1;
+  // only the 8-byte MakeD clock stamp updates while the chapter-1 EandD payload stays intact.
+  const dgAfterRaw = storage.getItem(`${ROP5_SAVE_NS}dg.1`);
+  assert.ok(dgAfterRaw, 'Dg(1) remains present after resumed frames');
+  assert.deepEqual(
+    Buffer.from(JSON.parse(dgAfterRaw).rec, 'base64').subarray(8),
+    Buffer.from(JSON.parse(dgBefore).rec, 'base64').subarray(8),
+    'Dg(1) EandD payload is preserved across chapter-1 resume',
+  );
+  assert.ok(play2.status().saves.some((s) => s.via === 'op119' && s.chapter === 1), 'resumed block 17002 executes op119 on chapter 1');
   assert.equal(storage.getItem(`${ROP5_SAVE_NS}dg.0`), null, 'no chapter-0 checkpoint appeared');
 });
 

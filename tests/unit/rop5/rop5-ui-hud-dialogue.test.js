@@ -1,7 +1,9 @@
 // Focused UI regression suite for the RoP5 HUD / TalkS / BackLog / Intro fixes.
-// Owned scope: hud.js, dialogue.js, backlog-paint.js, text.js, title-paint.js.
+// Owned scope: hud.js, dialogue.js, backlog-form.js, text.js, intro-form.js, intro-meta.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import {
   ROP5_HUD_CONTROLS,
@@ -14,25 +16,28 @@ import {
   rop5HudTouchStep,
 } from '../../../src/packs/rop5/ui/hud.js';
 import {
+  ROP5_BACKLOG_HIGHLIGHT_COLORS,
+  ROP5_CHOICE_INFO_RECT,
   ROP5_DIALOGUE_CLIP_SLACK_X,
   ROP5_DIALOGUE_CLIP_SLACK_Y,
   ROP5_HIGHLIGHT_COLORS,
   ROP5_TALK_BUTTONS,
+  SELECT_THREE_WIRING,
+  SELECT_TWO_WIRING,
   createRoP5TalkPressTracker,
   layoutRoP5Dialogue,
   lineColorsRoP5,
   paintRoP5Dialogue,
+  rop5ChoiceInfoRect,
+  rop5SelectWiringFor,
   rop5TalkButtonArt,
   rop5TalkButtonRect,
   rop5TalkPressStep,
   rop5TalkVoiceMarkOp,
 } from '../../../src/packs/rop5/ui/dialogue.js';
-import {
-  ROP5_BACKLOG_HIGHLIGHT_COLORS,
-  ROP5_BACKLOG_PANEL_RECT,
-  paintRoP5Backlog,
-  planRoP5Backlog,
-} from '../../../src/packs/rop5/render/backlog-paint.js';
+import { CFL_UI_EVENT, drawCflUiForm } from '../../../src/packs/rop5/ui/cfl-ui/index.js';
+import { createCflUiBackLogForm } from '../../../src/packs/rop5/ui/cfl-ui/ingame/index.js';
+import { parseRoP5Form } from '../../../src/packs/rop5/ui/forms.js';
 import {
   ROP5_BACKLOG_LINE_GAP,
   ROP5_BACKLOG_RULE_DY,
@@ -52,14 +57,15 @@ import {
   planRoP5TalkChrome,
   rop5BuildPlayTalkOverlay,
 } from '../../../src/packs/rop5/render/form-paint.js';
+import { createCflUiIntroForm } from '../../../src/packs/rop5/ui/cfl-ui/forms/index.js';
 import {
   ROP5_INTRO_HOVER_STYLE,
   rop5IntroHoverRect,
   rop5IntroRbbGap,
   rop5IntroRbbRect,
-  rop5PaintTitleCalls,
-} from '../../../src/packs/rop5/render/title-paint.js';
+} from '../../../src/packs/rop5/ui/intro-meta.js';
 
+const ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
 const SURFACE = Object.freeze({ width: 960, height: 640 });
 const glyphMeasure = (bytes, pos, len) => len * 10;
 
@@ -223,24 +229,27 @@ test('P5-UI-12: dialogue clip has >=4px horizontal slack and stroke overhang', (
   assert.equal(stroke.lineWidth, ROP5_TEXT_OUTLINE_WIDTH, 'shared outline weight');
 });
 
-test('P5-UI-12: text.js and title-paint share one outline weight', () => {
+test('P5-UI-12: text.js and cfl-ui intro-form share one outline weight', () => {
   const ctx = recordingCtx();
   const plan = layoutRoP5Text(new TextEncoder().encode('AB'), 0, 0, 0,
     { height: 16, lineHeight: 4, letterSpace: 0 }, glyphMeasure);
   paintRoP5Text(ctx, plan, { family: 'sans-serif', size: 16, fill: '#fff', stroke: '#000' });
   assert.equal(ctx.log.find((e) => e.kind === 'strokeText').lineWidth, ROP5_TEXT_OUTLINE_WIDTH);
 
-  const title = recordingCtx();
-  const res = rop5PaintTitleCalls(title, {
-    designSize: SURFACE,
-    calls: [{
-      kind: 'panel-text', reg: 9, role: 'pnlSummaryText_MainEP',
-      rect: { x: 40, y: 40, w: 400, h: 100 }, text: '요약', fontSize: 18, lineHeight: 28,
-      align: 'left', fill: '#fff', outline: '#000',
-    }],
-  }, new Map());
-  assert.ok(res.painted >= 1);
-  assert.equal(title.log.find((e) => e.kind === 'strokeText').lineWidth, ROP5_TEXT_OUTLINE_WIDTH);
+  const form44 = parseRoP5Form(
+    new Uint8Array(fs.readFileSync(path.join(ROOT, 'public/assets5/blobs/gameui.png/1_43.bin'))),
+    { formIndex: 43 },
+  );
+  const adapter = createCflUiIntroForm(form44, {
+    surface: SURFACE,
+    summaryText: '요약',
+    animatePanels: false,
+  });
+  const introCtx = recordingCtx();
+  drawCflUiForm(introCtx, adapter.form, {
+    spriteSet: () => null, spriteImage: () => null, imageAt: () => null,
+  });
+  assert.equal(introCtx.log.find((e) => e.kind === 'strokeText').lineWidth, ROP5_TEXT_OUTLINE_WIDTH);
 });
 
 test('P5-UI-23: 건너뛰기 sits flush at the native right edge (960px)', () => {
@@ -388,47 +397,40 @@ test('P5-UI-11: rop5TalkVoiceMarkOp emits the native Sprite 5 VoiceMark at the F
 // P5-UI-15: BackLog dim/bleed/fractional rows/highlight contrast
 // ---------------------------------------------------------------------------
 
-function backlogView(rows = []) {
-  return {
-    surface: { w: 960, h: 640 },
-    dim: { x: 0, y: 0, w: 960, h: 640, color: 0xff000000, alpha: 80 },
-    sprites: [],
-    scrollbar: null,
-    area: {
-      clip: { x: 65, y: 23, w: 833, h: 559 },
-      rows,
-      rules: [],
-      rule: {
-        setNo: 17, left: 25, mid: 26, right: 27,
-        xLeft: 65, xMid: 105, xRight: 858, midScaleX: 94,
-      },
-    },
-  };
+function loadBacklogForm9(entries = []) {
+  const bytes = new Uint8Array(fs.readFileSync(
+    path.join(ROOT, 'public', 'assets5', 'blobs', 'gameui.png', '1_8.bin'),
+  ));
+  const parsed = parseRoP5Form(bytes, { formIndex: 8 });
+  const adapter = createCflUiBackLogForm(parsed, { surface: SURFACE, entries, measure: glyphMeasure });
+  adapter.form.controlByReg(14).fireEvent(CFL_UI_EVENT.SPRITE_END, {});
+  return adapter;
 }
 
 test('P5-UI-15: native pnlTalkLog clip replaces the synthetic text guard and gradient masks', () => {
-  assert.deepEqual(ROP5_BACKLOG_PANEL_RECT, { x: 65, y: 23, w: 833, h: 559 });
-  const view = backlogView();
-  const plan = planRoP5Backlog(view);
-  assert.equal(plan.mask, null, 'no gradient mask plan');
-  assert.equal(plan.groups.length, 2, 'dim + pnlTalkLog area only');
-  assert.deepEqual(plan.groups[0].items[0].op.el, {
-    color: 0xff000000, alpha: 0.8, box: { x: 0, y: 0, w: 960, h: 640 },
-  });
-  assert.deepEqual(plan.groups[1].clip, ROP5_BACKLOG_PANEL_RECT);
-  assert.equal(plan.groups[1].items.some((it) => it.op?.role === 'backlog-text-guard'), false,
-    'no synthetic dark text guard');
+  const adapter = loadBacklogForm9([{ speaker: -1, voice: -1, text: '로그' }]);
+  assert.deepEqual({ ...adapter.form.controlByReg(25).rect }, { x: 65, y: 23, w: 833, h: 559 });
 
   const ctx = recordingCtx();
-  const painted = paintRoP5Backlog(ctx, view, {
+  const trace = [];
+  drawCflUiForm(ctx, adapter.form, {
     imageAt: () => null, spriteSet: () => null, spriteImage: () => null, imageSize: () => null,
-  }, { font: { family: 'sans-serif', size: 16, height: 16 } });
-  assert.equal(painted, 1, 'only the native alpha=80 dim paints');
-  const clipIdx = ctx.log.findIndex((e) => e.kind === 'clip');
-  assert.ok(clipIdx >= 0, 'ctx.clip() invoked for pnlTalkLog');
-  assert.equal(ctx.log[clipIdx - 1].kind, 'rect');
-  assert.deepEqual(ctx.log[clipIdx - 1].args, [65, 23, 833, 559]);
-  assert.equal(ctx.log[clipIdx - 2].kind, 'beginPath');
+  }, { traceSink: (op) => trace.push(op) });
+  const rectOps = trace.filter((op) => op.kind === 'rect');
+  assert.equal(rectOps.length, 1, 'only the native alpha=80 dim rect is emitted (no synthetic text guard)');
+  assert.deepEqual(rectOps[0].box, [0, 0, 960, 640]);
+  assert.equal(rectOps[0].color, '#000000');
+  assert.equal(rectOps[0].alpha, 204);
+  const textOps = trace.filter((op) => op.kind === 'text');
+  assert.equal(textOps.length, 1);
+  assert.equal(textOps[0].panel, 'pnlTalkLog');
+  assert.deepEqual(textOps[0].clip, [65, 23, 833, 559]);
+
+  const panelClipIdx = ctx.log.findIndex((e, i) => e.kind === 'clip'
+    && ctx.log[i - 1]?.kind === 'rect'
+    && ctx.log[i - 1].args.join(',') === '65,23,833,559');
+  assert.ok(panelClipIdx >= 2, 'ctx.clip() invoked for pnlTalkLog');
+  assert.equal(ctx.log[panelClipIdx - 2].kind, 'beginPath');
   const fills = ctx.log.filter((e) => e.kind === 'fillRect');
   assert.deepEqual(fills.map((e) => e.args), [[0, 0, 960, 640]], 'no synthetic dark scrim');
   assert.equal(fills[0].globalAlpha, 0.8);
@@ -534,18 +536,20 @@ test('P5-UI-15: BackLog highlight index 2 is brighter than the native blue', () 
   assert.equal(nativeCur.fill, ROP5_HIGHLIGHT_COLORS[2]);
   assert.equal(backlogCur.fill, ROP5_BACKLOG_HIGHLIGHT_COLORS[2]);
   assert.notEqual(backlogCur.fill, nativeCur.fill);
+
+  const adapter = loadBacklogForm9([{ speaker: -1, voice: -1, text: '\u00072강조\u000b' }]);
+  const ctx = recordingCtx();
+  drawCflUiForm(ctx, adapter.form, {
+    imageAt: () => null, spriteSet: () => null, spriteImage: () => null, imageSize: () => null,
+  });
+  const highlighted = ctx.log.find((e) => e.kind === 'fillText' && e.args[0] === '강조');
+  assert.ok(highlighted, 'backlog-form paints tagged span');
+  assert.equal(highlighted.fillStyle, '#7cc9ff', 'backlog-form uses brightened ROP5_BACKLOG_HIGHLIGHT_COLORS[2]');
 });
 
 // ---------------------------------------------------------------------------
 // P5-UI-25: Intro native hover parity + RBB spacing
 // ---------------------------------------------------------------------------
-
-function introButtonCall(reg, role, text, rect) {
-  return {
-    kind: 'panel-text', reg, role, text, rect,
-    fontSize: 18, lineHeight: 28, align: 'left', fill: '#fff', outline: '#000',
-  };
-}
 
 test('P5-UI-25: RBB1/RBB2 keep the native 29px touch-row gap', () => {
   const b1 = rop5IntroRbbRect(1, 'touch', SURFACE);
@@ -560,23 +564,52 @@ test('P5-UI-25: RBB1/RBB2 keep the native 29px touch-row gap', () => {
   assert.ok(hover2.y + hover2.h < hover1.y, 'hover bands never overlap');
 });
 
-test('P5-UI-25: hovered Intro button keeps native text and emits no synthetic glow overlay', () => {
-  const list = {
-    designSize: SURFACE,
-    calls: [
-      introButtonCall(78, 'RightBottomBtn1', '시작하기', { x: 621, y: 534, w: 339, h: 101 }),
-      introButtonCall(80, 'RightBottomBtn2', '이어하기', { x: 621, y: 446, w: 339, h: 101 }),
-    ],
-  };
+test('P5-UI-25: cfl-ui Intro Form 44 emits native text and no synthetic hover glow overlay', () => {
+  const form44 = parseRoP5Form(
+    new Uint8Array(fs.readFileSync(path.join(ROOT, 'public/assets5/blobs/gameui.png/1_43.bin'))),
+    { formIndex: 43 },
+  );
+  const adapter = createCflUiIntroForm(form44, {
+    surface: SURFACE,
+    summaryText: '에피소드 요약',
+    hasContinue: true,
+    animatePanels: false,
+  });
   const ctx = recordingCtx();
-  const res = rop5PaintTitleCalls(ctx, list, new Map(), { hoverReg: 78 });
-  assert.equal(res.hovers, 0, 'hover feedback is native sprite state, not a synthetic overlay');
-  assert.equal(res.painted, 2, 'both native RBB labels paint');
+  drawCflUiForm(ctx, adapter.form, {
+    spriteSet: () => null, spriteImage: () => null, imageAt: () => null,
+  });
+  assert.ok(ctx.log.some((e) => e.kind === 'fillText' && e.args[0] === '에피소드 요약'), 'native summary text painted');
   assert.equal(ctx.log.some((e) => e.kind === 'fillRect' && e.fillStyle === ROP5_INTRO_HOVER_STYLE.fill), false,
     'no synthetic cool hover glow');
   assert.equal(ctx.log.some((e) => e.kind === 'strokeRect'), false, 'no synthetic hover ring');
-  const fills = ctx.log.filter((e) => e.kind === 'fillRect');
-  assert.deepEqual(fills.map((e) => e.args), [[0, 0, 960, 640]], 'only the canvas clear fill');
-  const idle = recordingCtx();
-  assert.equal(rop5PaintTitleCalls(idle, list, new Map()).hovers, 0);
+});
+
+test('m2-p5: SelectTwo/Three wiring carries the native ev1 regs + thunks', () => {
+  const ev1 = (table) => table.filter((r) => r.ev === 1).map((r) => [r.reg, r.panel, r.code]);
+  assert.deepEqual(ev1(SELECT_TWO_WIRING), [
+    [60, 'pnlTouchAns0', 0x102d4c],
+    [61, 'pnlTouchAns1', 0x102d58],
+    [62, 'pnlInfoBut', 0x102d64],
+    [63, 'pnlTouch_IntuitionBtn1', 0x102d70],
+    [64, 'pnlTouch_IntuitionBtn2', 0x102d7c],
+  ]);
+  assert.deepEqual(ev1(SELECT_THREE_WIRING), [
+    [77, 'pnlTouchAns0', 0x102f0c],
+    [78, 'pnlTouchAns1', 0x102f18],
+    [79, 'pnlTouchAns2', 0x102f24],
+    [80, 'pnlInfoBut', 0x102f30],
+    [81, 'pnlTouch_IntuitionBtn1', 0x102f3c],
+    [82, 'pnlTouch_IntuitionBtn2', 0x102f48],
+    [83, 'pnlTouch_IntuitionBtn3', 0x102f54],
+  ]);
+  assert.equal(rop5SelectWiringFor(18), SELECT_TWO_WIRING);
+  assert.equal(rop5SelectWiringFor(19), SELECT_THREE_WIRING);
+  assert.equal(rop5SelectWiringFor(1), null);
+});
+
+test('m2-p5: native _pnlInfoBut rect is the blob rect for both select modes', () => {
+  assert.deepEqual(ROP5_CHOICE_INFO_RECT, { x: 0, y: 0, w: 160, h: 80 });
+  assert.equal(rop5ChoiceInfoRect(0), ROP5_CHOICE_INFO_RECT);
+  assert.equal(rop5ChoiceInfoRect(1), ROP5_CHOICE_INFO_RECT);
 });

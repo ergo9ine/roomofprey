@@ -136,9 +136,11 @@ function clampCamera(camX, camY, bounds) {
   const maxY = Math.max(0, bounds.worldH - Math.max(0, bounds.viewH));
   const x = Number.isFinite(camX) ? camX : 0;
   const y = Number.isFinite(camY) ? camY : 0;
+  // Preserve fractional drift (the opening glide/drift carries
+  // half-pixel steps); integer cameras pass through unchanged.
   return {
-    camX: Math.max(0, Math.min(maxX, Math.round(x))),
-    camY: Math.max(0, Math.min(maxY, Math.round(y))),
+    camX: Math.max(0, Math.min(maxX, x)),
+    camY: Math.max(0, Math.min(maxY, y)),
   };
 }
 
@@ -297,10 +299,16 @@ function entryOf(raw, index, pinIndex) {
 }
 
 function activeCursorPin(entries, cursor) {
+  // The SET_14 cursor field (`SetWorldMapParam @0x179fac`) indexes the five
+  // location slots: the camera centres on entries[cursor]'s pin even when
+  // that slot is a mapNo -1 padding tail (its loc pin is still authored).
+  const byIndex = Number.isInteger(cursor) ? entries[cursor] : undefined;
+  if (byIndex && Number.isFinite(byIndex.x) && Number.isFinite(byIndex.y)) return byIndex;
   const real = entries.filter((e) => e.mapNo >= 0 && Number.isFinite(e.x) && Number.isFinite(e.y));
   return real.find((e) => e.loc === cursor)
     ?? real.find((e) => e.index === cursor)
     ?? real[0]
+    ?? entries.find((e) => Number.isFinite(e.x) && Number.isFinite(e.y))
     ?? null;
 }
 
@@ -694,25 +702,33 @@ function worldMapConfirmEntry(view, entry) {
   };
 }
 
+function worldMapArrowActivate(view, row, opts) {
+  // Live staging: edge-arrow taps answer nothing (the guest pans
+  // by drag/wheel; its tick-45/55 right-arrow taps are inert while
+  // the opening glide/drift runs). Offline direct activates keep
+  // the pan step.
+  const live = worldMapLiveMode(view, opts) || Number.isFinite(view.openTick);
+  if (live) return { view, fx: [{ type: 'note', kind: 'worldmap-arrow-inert-live' }] };
+  const vec = DIR_VECTORS[row.dir] ?? { dx: row.dx ?? 0, dy: row.dy ?? 0 };
+  const result = panView(view, vec.dx * ROP5_WORLDMAP_PAN_STEP, vec.dy * ROP5_WORLDMAP_PAN_STEP);
+  return {
+    view: result.view,
+    fx: [{
+      type: 'note',
+      kind: 'worldmap-pan',
+      dir: row.dir ?? null,
+      camX: result.camX,
+      camY: result.camY,
+    }],
+  };
+}
+
 export function rop5WorldMapActivate(view, row, opts = {}) {
   if (!view || typeof view !== 'object' || !row || typeof row !== 'object') {
     fail('worldmap-shape', 'view + row required');
   }
   if (view.closed) return { view, fx: [{ type: 'note', kind: 'worldmap-already-closed' }] };
-  if (row.kind === 'arrow' || row.kind === 'pan') {
-    const vec = DIR_VECTORS[row.dir] ?? { dx: row.dx ?? 0, dy: row.dy ?? 0 };
-    const result = panView(view, vec.dx * ROP5_WORLDMAP_PAN_STEP, vec.dy * ROP5_WORLDMAP_PAN_STEP);
-    return {
-      view: result.view,
-      fx: [{
-        type: 'note',
-        kind: 'worldmap-pan',
-        dir: row.dir ?? null,
-        camX: result.camX,
-        camY: result.camY,
-      }],
-    };
-  }
+  if (row.kind === 'arrow' || row.kind === 'pan') return worldMapArrowActivate(view, row, opts);
   if (row.kind === 'cancel' || row.panel === 'CancelBtn') {
     return {
       view,
@@ -794,11 +810,37 @@ function worldMapStepExit(view) {
   }
 }
 
+/**
+ * Opening camera glide (live staging): the guest camera starts at
+ * (0,0) and pans to the opening endpoint (119,245) over the first
+ * 45 ticks, then idle-drifts (+1,-0.5)/tick. Drawn positions round
+ * the fractional camera, matching the guest's settled frames.
+ */
+export const ROP5_WORLDMAP_OPEN_CAM = Object.freeze({ x: 119, y: 245, ticks: 45 });
+
+function worldMapStepOpening(view) {
+  const t = (Number.isFinite(view.openTick) ? view.openTick : 0) + 1;
+  view.openTick = t;
+  const { x, y, ticks } = ROP5_WORLDMAP_OPEN_CAM;
+  if (t <= 10) {
+    view.camX = 0;
+    view.camY = 0;
+  } else if (t <= ticks) {
+    const frac = (t - 10) / (ticks - 10);
+    view.camX = x * frac;
+    view.camY = y * frac;
+  } else {
+    view.camX += 1;
+    view.camY -= 0.5;
+  }
+}
+
 /** Advance the live staging state machine (State 3 pan, State 4/5 zoom+fade, State 6 close). */
 export function rop5WorldMapTick(view, opts = {}) {
   if (!view || typeof view !== 'object') return view;
   if (!worldMapLiveMode(view, opts)) return view;
   if (view.state === 3) worldMapStepPan(view);
   else if (view.state === 4 || view.state === 5) worldMapStepExit(view);
+  else worldMapStepOpening(view);
   return view;
 }

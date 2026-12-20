@@ -768,6 +768,57 @@ function finalizePostChromeOverlays(rt, result, opts) {
   return result;
 }
 
+function previewDialogueBox(tb, revealed) {
+  if (!Number.isInteger(revealed)) return tb;
+  // explicit oracle override: the first `revealed` glyphs of the page
+  const box = { ...tb };
+  const walk = rop2DrawWalk(tb.raw, { start: tb.pageStart, end: tb.pageStart + tb.pageLen, width: tb.width, pauseSkip: Infinity });
+  const g = walk.glyphs[Math.min(walk.glyphs.length, Math.max(0, revealed)) - 1];
+  const gBytes = g && g.char.charCodeAt(0) > 0x7f ? 2 : 1;
+  box.cursor = revealed <= 0 ? 0 : (g ? Math.min(tb.pageLen, g.rawIndex + gBytes - tb.pageStart) : tb.pageLen);
+  if (revealed >= walk.glyphs.length) box.cursor = tb.pageLen;
+  box.pauseSkip = Number.MAX_SAFE_INTEGER;
+  return box;
+}
+
+function ending15TitleMatches(session, live) {
+  return Boolean(live) && session.mapId === 92 && live.opcode === 42 && live.mode === 8 && live.textId === 78
+    && Boolean(session.mapDelete?.on) && ((session.mapDelete.color >>> 0) & 0x00ffffff) === 0x00ffffff;
+}
+
+function ending15TitleContrast(session, live, glyphs, policy) {
+  // Approved ROP2-B26 (P2-24): only this live ending-15 title on the white
+  // mapDelete fill repaints its white suffix black; the orange number stays.
+  if (!ending15TitleMatches(session, live)) return false;
+  if (!glyphs.some((g) => g.color === '#ffffff' && g.char !== ' ')) return false;
+  return applyRoP2Patch(policy, 'ROP2-B26', 'EventMgr_drawText:ending15-title-contrast', {
+    mapId: session.mapId, opcode: live.opcode, mode: live.mode, textId: live.textId,
+  });
+}
+
+function dialoguePaintView({ tb, plan, dsc, drawn, marker, chrome, face, nameBox, closeup }) {
+  return {
+    drawn, pageIndex: tb.page, pageCount: rop2TextBoxPageCount(tb.raw, tb.width, tb.maxLines), hasMore: tb.pageStart + tb.pageLen < tb.total,
+    dsc, marker, revealed: drawn, revealComplete: !plan.proceeding, glyphs: rop2GlyphCount(tb.raw, tb.pageStart, tb.pageStart + tb.pageLen, tb.width),
+    paused: tb.pauseState === 1, flag: plan.flag, chrome,
+    face, nameBox, closeup,
+    origin: {
+      x: plan.text.x, y: plan.text.y, align: ['left', 'center', 'right'][plan.text.anchor],
+      lines: plan.lines,
+    },
+    popup: plan.popup ? { x: plan.popup.x, y: plan.popup.y, w: plan.popup.w, h: plan.popup.h, alphaPct: plan.popup.alphaPct } : null,
+    color: plan.color ?? '#ffffff',
+    penColor: plan.penColor ?? plan.color ?? '#ffffff',
+  };
+}
+
+function dialoguePaintDsc(session, dialogueBox, live) {
+  const liveDsc = Number.isInteger(session.textDsc) ? session.textDsc : 0; // _eventManager+0xbe
+  return live && dialogueBox.frameDscOwner === live && dialogueBox.frameDscAfter === liveDsc
+    ? dialogueBox.frameDsc
+    : liveDsc;
+}
+
 /**
  * Build the game-2 controller. `renderer` = shared Renderer; `fetchJson(path)`
  * reads against the game-2 dataBase; `href` = location.href; `setStatus` writes
@@ -3000,22 +3051,7 @@ export async function createRoP2Boot({ renderer, fetchJson, href, setStatus = ()
     return { x: view.showX, y: view.showY, w: view.showW, h: view.showH };
   }
 
-  function paintDialogue(rawText, { revealed = null, page = 0 } = {}) {
-    const ctx = canvas();
-    const lcdW = ctx.canvas?.width ?? LOGICAL_WIDTH;
-    const lcdH = ctx.canvas?.height ?? LOGICAL_HEIGHT;
-    const owner = liveTextOwner();
-    const onLive = owner !== null && owner.rawText === rawText;
-    const live = onLive ? owner : null;
-    const liveDsc = Number.isInteger(session.textDsc) ? session.textDsc : 0; // _eventManager+0xbe
-    const dsc = live && dialogueBox.frameDscOwner === live && dialogueBox.frameDscAfter === liveDsc
-      ? dialogueBox.frameDsc
-      : liveDsc;
-    const noView = {
-      drawn: 0, pageIndex: 0, pageCount: 0, hasMore: false, dsc,
-      revealed: 0, revealComplete: true, face: null, nameBox: null, origin: null, popup: null, closeup: null,
-    };
-    if (typeof rawText !== 'string') return noView;
+  function dialogueBoxForPaint(live, rawText, page, lcdW, lcdH) {
     let tb;
     if (live) {
       tb = syncDialogueBox().tb;
@@ -3023,21 +3059,28 @@ export async function createRoP2Boot({ renderer, fetchJson, href, setStatus = ()
     } else {
       tb = observationBox(rawText, Math.max(0, page | 0), lcdW, lcdH);
     }
-    if (!tb) return noView;
     // initTextBox ended the talk state (+0x7e = -1): EventMgr_Render skips
     // drawText (@0x3fbec) — no sheet, faces, name, glyphs, and no +0xbe decay.
-    if (live && tb.closed) return noView;
-    if (Number.isInteger(revealed)) {
-      // explicit oracle override: the first `revealed` glyphs of the page
-      const box = { ...tb };
-      const walk = rop2DrawWalk(tb.raw, { start: tb.pageStart, end: tb.pageStart + tb.pageLen, width: tb.width, pauseSkip: Infinity });
-      const g = walk.glyphs[Math.min(walk.glyphs.length, Math.max(0, revealed)) - 1];
-      const gBytes = g && g.char.charCodeAt(0) > 0x7f ? 2 : 1;
-      box.cursor = revealed <= 0 ? 0 : (g ? Math.min(tb.pageLen, g.rawIndex + gBytes - tb.pageStart) : tb.pageLen);
-      if (revealed >= walk.glyphs.length) box.cursor = tb.pageLen;
-      box.pauseSkip = Number.MAX_SAFE_INTEGER;
-      tb = box;
-    }
+    if (!tb || (live && tb.closed)) return null;
+    return tb;
+  }
+
+  function paintDialogue(rawText, { revealed = null, page = 0 } = {}) {
+    const ctx = canvas();
+    const lcdW = ctx.canvas?.width ?? LOGICAL_WIDTH;
+    const lcdH = ctx.canvas?.height ?? LOGICAL_HEIGHT;
+    const owner = liveTextOwner();
+    const onLive = owner !== null && owner.rawText === rawText;
+    const live = onLive ? owner : null;
+    const dsc = dialoguePaintDsc(session, dialogueBox, live);
+    const noView = {
+      drawn: 0, pageIndex: 0, pageCount: 0, hasMore: false, dsc,
+      revealed: 0, revealComplete: true, face: null, nameBox: null, origin: null, popup: null, closeup: null,
+    };
+    if (typeof rawText !== 'string') return noView;
+    const stagedBox = dialogueBoxForPaint(live, rawText, page, lcdW, lcdH);
+    if (!stagedBox) return noView;
+    const tb = previewDialogueBox(stagedBox, revealed);
     const plan = rop2TextBoxDrawPlan(tb, { lcdW, lcdH, show: dialogueShowRect(lcdW, lcdH), policy });
     // Render order screen-effect → close-up → text (@0x3fde0 → @0x3fdfc →
     // @0x3fe00): the room pass already painted, the close-up goes before the
@@ -3057,25 +3100,15 @@ export async function createRoP2Boot({ renderer, fetchJson, href, setStatus = ()
     }
     let drawn = 0;
     if (fontRenderable && glyphFont) {
-      for (const g of plan.glyphs) glyphFont.drawGlyph(ctx, g.char, g.x, g.y, rop2GlyphInk(g.color)); // HF 565 pen (@0x52c88)
+      const endingTitleContrast = ending15TitleContrast(session, live, plan.glyphs, policy);
+      for (const g of plan.glyphs) {
+        const ink = endingTitleContrast && g.color === '#ffffff' ? rop2GlyphInk('#000000') : rop2GlyphInk(g.color);
+        glyphFont.drawGlyph(ctx, g.char, g.x, g.y, ink); // HF 565 pen (@0x52c88)
+      }
       drawn = plan.glyphs.length;
     }
     const marker = paintTextMarker(ctx, plan.marker);
-    const pageCount = rop2TextBoxPageCount(tb.raw, tb.width, tb.maxLines);
-    const glyphs = rop2GlyphCount(tb.raw, tb.pageStart, tb.pageStart + tb.pageLen, tb.width);
-    return {
-      drawn, pageIndex: tb.page, pageCount, hasMore: tb.pageStart + tb.pageLen < tb.total,
-      dsc, marker, revealed: drawn, revealComplete: !plan.proceeding, glyphs,
-      paused: tb.pauseState === 1, flag: plan.flag, chrome,
-      face, nameBox, closeup,
-      origin: {
-        x: plan.text.x, y: plan.text.y, align: ['left', 'center', 'right'][plan.text.anchor],
-        lines: plan.lines,
-      },
-      popup: plan.popup ? { x: plan.popup.x, y: plan.popup.y, w: plan.popup.w, h: plan.popup.h, alphaPct: plan.popup.alphaPct } : null,
-      color: plan.color ?? '#ffffff',
-      penColor: plan.penColor ?? plan.color ?? '#ffffff',
-    };
+    return dialoguePaintView({ tb, plan, dsc, drawn, marker, chrome, face, nameBox, closeup });
   }
 
   // ---- VM driving ----

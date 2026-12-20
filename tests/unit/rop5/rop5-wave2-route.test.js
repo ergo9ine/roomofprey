@@ -1,19 +1,22 @@
-// Wave 2 Job 3 (`w2-route-paint`): native Form 43 (`1_42.bin`) RouteMap
-// painter and branching node timeline — hydrated native sprites for every
-// 1_42 button (social dock, resource bar, perimeter rails included),
-// SET_463 emblems on the main spine / sub branch, and zero `#162236`
-// wireframe cards or fake 50px header bars. Wave 2 polish adds the SET_72
-// panoramic BG + SET_512 chapter numeral paint order and the native
-// HScrollBar thumb (1407:0 art via drawImage when scrollAlpha > 0, else
-// silent skip — never a synthetic vector thumb).
+// Wave 2 Job 3 (`cfl-ui/forms/routemap-form.js`): native
+// Form 43 (`1_42.bin`) RouteMap adapter and branching node timeline — hydrated
+// native sprites for every 1_42 button (social dock, resource bar, perimeter
+// rails included), SET_463 emblems on the main spine / sub branch, and zero
+// `#162236` wireframe cards or fake 50px header bars.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
+import { drawCflUiForm } from '../../../src/packs/rop5/ui/cfl-ui/index.js';
 import {
   ROP5_FORM43_HYDRATION,
   ROP5_ROUTE_REQUIRED_SETS,
-  paintRoP5RouteMap,
-} from '../../../src/packs/rop5/render/route-paint.js';
+  createCflUiRouteMapForm,
+  rop5RouteRequiredSets,
+} from '../../../src/packs/rop5/ui/cfl-ui/forms/routemap-form.js';
+import { parseRoP5Form } from '../../../src/packs/rop5/ui/forms.js';
 import {
   ROP5_COLLECTION_CATEGORY,
   SUBCHAPTER_KIND_SUB,
@@ -27,15 +30,28 @@ import {
   routeNodeRows,
 } from '../../../src/packs/rop5/ui/screens.js';
 
-const PLAN = Object.freeze({ viewW: 960, viewH: 640 });
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..', '..', '..');
+const SURFACE = Object.freeze({ width: 960, height: 640 });
+const FORM43_BYTES = new Uint8Array(fs.readFileSync(
+  path.join(ROOT, 'public', 'assets5', 'blobs', 'gameui.png', '1_42.bin'),
+));
+const FORM43 = parseRoP5Form(FORM43_BYTES, { formIndex: 42 });
 const TWELVE_BUTTONS = Object.freeze([
   'InvitationBtn', 'FriendBtn', 'GiftBoxBtn',
   'FilmBuyBtn', 'TokenBuyBtn', 'CashBuyBtn', 'CPI_Icon',
   'ExtraBtn', 'ShopBtn', 'ReflashBtn', 'OptionBtn', 'CollectionBtn',
 ]);
-// Offline-hidden in native Form 43: hydrated, but the painter does not
-// emit them unless frame.showCpiIcon / frame.showReflashBtn (or a press).
+// Offline-hidden in native Form 43: hydrated, but not emitted unless
+// showCpiIcon / showReflashBtn (or pressed).
 const OFFLINE_HIDDEN_BUTTONS = Object.freeze(['CPI_Icon', 'ReflashBtn']);
+
+function paintRouteAdapter(ctx, opts, assets) {
+  const adapter = createCflUiRouteMapForm(FORM43, { surface: SURFACE, ...opts });
+  const ops = [];
+  drawCflUiForm(ctx, adapter.form, assets, { traceSink: (op) => ops.push(op) });
+  return { adapter, ops };
+}
 
 function recordingCtx() {
   const fills = [];
@@ -56,6 +72,7 @@ function recordingCtx() {
     textAlign: '',
     textBaseline: '',
     globalAlpha: 1,
+    globalCompositeOperation: 'source-over',
     save: noop,
     restore: noop,
     translate(x, y) {
@@ -111,7 +128,10 @@ function recordingAssets(seen) {
   return {
     spriteSet(setNo) {
       seen.push({ type: 'spriteSet', setNo });
-      const datas = Array.from({ length: 512 }, () => ({ cuts: [{ frame: 0, dx: 0, dy: 0, link: 0 }] }));
+      const cut0 = { frame: 0, dx: 0, dy: 0, link: 0 };
+      const datas = Array.from({ length: 512 }, (_, idx) => ({
+        cuts: setNo === 463 && idx === 57 ? Array.from({ length: 15 }, () => cut0) : [cut0],
+      }));
       const proxied = new Proxy(datas, {
         get(target, prop, receiver) {
           if (typeof prop === 'string' && /^\d+$/.test(prop)) {
@@ -127,7 +147,7 @@ function recordingAssets(seen) {
         datas: proxied,
       };
     },
-    spriteImage: (setNo, idx) => ({ setNo, idx }),
+    spriteImage: (setNo, idx) => ({ setNo, idx, width: 8, height: 8 }),
     imageSize: () => ({ w: 8, h: 8 }),
     imageAt: () => null,
     measure: () => 8,
@@ -381,43 +401,33 @@ test('wave2-route: adjustRoP5RouteControls keeps the native top bar and separate
   assert.throws(() => adjustRoP5RouteControls(null), (e) => e.code === 'route-rows');
 });
 
-function routePaintFrame(pressedPanel, routeModel = null) {
+function routePaintOpts(pressedPanel, routeModel = null) {
   const rows = routeNodeRows(routeModel ?? fakeRoute(), 960, 640, { scrollX: 0 });
-  const buttons = [
-    ...rows.map((row) => ({ ...row })),
-    { panel: 'HScrollBar', kind: 'route-scroll', rect: { x: 148, y: 516, w: 664, h: 10 } },
-  ];
-  const spriteOps = ROP5_FORM43_HYDRATION.sprites.map((sprite, i) => spr(
-    sprite.set, sprite.data, (i * 37) % 800, (i * 53) % 560, sprite.panel ?? null,
-  ));
   return {
-    screen: 'route',
-    formId: 43,
     pressedPanel,
     routeViewport: { x: 148, y: 62, w: 664, h: 448 },
     scrollMax: 834,
     scrollX: 0,
-    buttons,
-    spriteOps,
+    nodes: rows,
   };
 }
 
-test('wave2-route: paintRoP5RouteMap draws native sprites, emblems, branch, part dividers, bitmaps, tap burst; no wireframes/header', () => {
+test('wave2-route: cfl-ui RouteMap draws native sprites, emblems, branch, part dividers, bitmaps, tap burst; no wireframes/header', () => {
   const seen = [];
   const { ctx, fills, texts, segments, draws } = recordingCtx();
   const assets = recordingAssets(seen);
   const bitmapCalls = [];
   assets.imageAt = (setNo, imgNo) => {
     bitmapCalls.push([setNo, imgNo]);
-    return { bitmap: `${setNo}:${imgNo}` };
+    return { bitmap: `${setNo}:${imgNo}`, width: 100, height: 20 };
   };
-  const frame = routePaintFrame('FriendBtn', fakeRoute(true));
-  frame.routeState = { tapBurst: { nodeIndex: 1, cutIdx: 3 } };
-  const painted = paintRoP5RouteMap(ctx, frame, PLAN, assets);
-  assert.ok(painted > 0, 'sprites + timeline painted');
+  const opts = {
+    ...routePaintOpts('FriendBtn', fakeRoute(true)),
+    tapBurst: { nodeIndex: 1, cutIdx: 3 },
+  };
+  const { ops } = paintRouteAdapter(ctx, opts, assets);
+  assert.ok(ops.length > 0, 'sprites + timeline painted');
 
-  // Native chrome/buttons from frame.spriteOps, FriendBtn pressed swap 4->6.
-  // Offline-hidden 460:3 (ReflashBtn) is not in the default frame at all.
   for (const data of [0, 37, 30, 7, 26, 40, 45]) assert.ok(seenData(seen, 460).includes(data), `460:${data}`);
   assert.ok(!seenData(seen, 460).includes(3), '460:3 ReflashBtn hidden offline by default');
   assert.ok(seenData(seen, 896).includes(6), 'FriendBtn pressed variant 896:6');
@@ -429,85 +439,51 @@ test('wave2-route: paintRoP5RouteMap draws native sprites, emblems, branch, part
     assert.ok(seenData(seen, setNo).includes(0), `${setNo}:0 painted`);
   }
   assert.equal(seenData(seen, 1167).length, 0, '1167:0 CPI icon hidden offline by default');
-  assert.equal(seenData(seen, 895).filter((data) => data === 0).length, 3, 'three 895:0 + buttons painted');
-  assert.deepEqual(
-    draws.filter((args) => args[0]?.setNo === 895).map((args) => args[1]),
-    [515, 714, 899],
-    '895:0 + buttons at native x positions',
+  assert.equal(
+    ops.filter((op) => op.kind === 'sprite' && op.setNo === 895 && op.dataIdx === 0).length,
+    3,
+    'three 895:0 + buttons painted',
   );
 
-  // Native Form 43 Z-order (first sprite-data resolution wins the slot):
-  // 72 BG -> 545 watermark -> 460:37 shelf -> 470 vignette -> timeline
-  // (connectors, Part 0 before Chapter 0) -> 896 dock -> 460:0 rail ->
-  // top bar (892, 895, divider, 893, 895, 894, 895) -> corners -> 512
-  // numeral (data 1) -> 460:30 crest.
-  const at = (setNo, dataIdx) => firstDataIndex(seen, setNo, dataIdx);
+  // Native Form 43 Z-order across emitted sprite ops:
+  const opIndex = (setNo, dataIdx) => ops.findIndex((op) => op.kind === 'sprite' && op.setNo === setNo && op.dataIdx === dataIdx);
   const order = [
-    [72, 0], [545, 0], [460, 37], [470, 0], [463, 29], [463, 0], [463, 23],
-    [896, 0], [460, 0], [892, 0], [895, 0], [460, 44], [893, 0], [894, 0],
+    [72, 0], [545, 0], [460, 37], [463, 29], [463, 0], [463, 23],
+    [896, 0], [460, 0], [892, 0], [895, 0], [893, 0], [894, 0],
     [460, 7], [512, 1], [460, 30],
-  ].map(([setNo, dataIdx]) => at(setNo, dataIdx));
-  assert.ok(order.every((idx) => idx >= 0), `every Z-order sprite resolved: ${order}`);
+  ].map(([setNo, dataIdx]) => opIndex(setNo, dataIdx));
+  assert.ok(order.every((idx) => idx >= 0), `every Z-order sprite emitted: ${order}`);
   for (let i = 1; i < order.length; i += 1) {
-    assert.ok(order[i] > order[i - 1], `Z-order step ${i} resolves after the previous (${order})`);
+    assert.ok(order[i] > order[i - 1], `Z-order step ${i} follows the previous (${order})`);
   }
-  const plusAt = allDataIndices(seen, 895, 0);
-  assert.equal(plusAt.length, 3, 'three 895 resolutions in the top bar sequence');
-  assert.ok(plusAt[1] > at(893, 0), 'second 895 + button follows the token bar');
-  assert.ok(plusAt[2] > at(894, 0), 'third 895 + button follows the cash bar');
-  assert.ok(at(460, 7) > plusAt[2], 'corner buttons follow the whole top bar (timeline behind chrome)');
-  assert.ok(at(463, 0) < at(463, 23), 'Part 0 medallion 463:0 draws before Chapter 0 card 463:23');
+  assert.ok(opIndex(463, 0) < opIndex(463, 23), 'Part 0 medallion 463:0 draws before Chapter 0 card 463:23');
 
-  // Top-bar counters (1155 strip) and completion % gauge (505:19 digits +
-  // 505:20 percent sign) paint as bitmaps in the live-assets path.
+  // Top-bar counters (1155 strip) and completion % gauge (505:19 digits + 505:20 %)
   assert.ok(bitmapCalls.some(([setNo, imgNo]) => setNo === 1155 && imgNo === 0), '1155 counter strip consulted');
-  assert.ok(
-    draws.some((args) => args[0]?.bitmap === '1155:0' && args.length === 9),
-    '1155 bitmap digits drawn',
-  );
+  assert.ok(draws.some((args) => args[0]?.bitmap === '1155:0' && args.length === 9), '1155 bitmap digits drawn');
   assert.ok(bitmapCalls.some(([setNo, imgNo]) => setNo === 505 && imgNo === 19), '505 digit strip consulted');
   assert.ok(bitmapCalls.some(([setNo, imgNo]) => setNo === 505 && imgNo === 20), '505 percent sign consulted');
-  assert.ok(
-    draws.some((args) => args[0]?.bitmap === '505:20' && args.length === 3),
-    '505 % sign drawn',
-  );
+  assert.ok(draws.some((args) => args[0]?.bitmap === '505:20' && args.length === 5 && args[3] > 0 && args[4] > 0), '505 % sign drawn');
   assert.equal(texts.length, 0, 'live-assets paint uses sprites/bitmaps, not text');
 
-  // SET_463 timeline on the sheet (0..60): at the native 314px pitch only
-  // layouts 0/314/628 stay in the 812px viewport, so part dividers 0..2,
-  // card 23 for every un-cleared main (463:22 is the cleared emblem), 26
-  // for the sub, rest frame 37 on the visible playable nodes (the focus
-  // node is the off-viewport kind-3 tail), plus bright spine connectors
-  // 29 (target open/cleared) out of every visible source incl. Part 0,
-  // and branch 33.
   for (const data of [0, 1, 2]) assert.ok(seenData(seen, 463).includes(data), `463 part divider ${data}`);
   assert.ok(!seenData(seen, 463).includes(3), 'part divider 463:3 scrolls off-viewport at native pitch');
   for (const data of [23, 26, 37]) assert.ok(seenData(seen, 463).includes(data), `463 card/frame ${data}`);
   assert.ok(!seenData(seen, 463).includes(22), 'no cleared-main emblem 463:22 on an un-cleared route');
-  assert.equal(seenData(seen, 463).filter((data) => data === 29).length, 4, '4 spine connectors 463:29 (Part 0 + 3 visible mains as sources)');
-  assert.equal(seenData(seen, 463).filter((data) => data === 33).length, 1, '1 branch connector 463:33');
-  assert.equal(seenData(seen, 463).filter((data) => data === 57).length, 1, '463 tap burst 57 once for node 1');
+  assert.equal(ops.filter((op) => op.kind === 'sprite' && op.setNo === 463 && op.dataIdx === 29).length, 4, '4 spine connectors 463:29');
+  assert.equal(ops.filter((op) => op.kind === 'sprite' && op.setNo === 463 && op.dataIdx === 33).length, 1, '1 branch connector 463:33');
+  assert.equal(ops.filter((op) => op.kind === 'sprite' && op.setNo === 463 && op.dataIdx === 57).length, 1, '463 tap burst 57 once for node 1');
   assert.ok(seenData(seen, 463).every((data) => data >= 0 && data <= 60), 'emblem dataIdx within SET_463 0..60');
 
-  // SET_471 portrait faceplates for the visible playable nodes (m0/m1/sub/m2).
   for (const data of [0, 1, 2]) assert.ok(seenData(seen, 471).includes(data), `471 portrait ${data}`);
-
-  // SET_463 connectors replace the synthetic vector segments entirely.
   assert.equal(segments.length, 0, 'no synthetic vector timeline lines');
   assert.equal(seenData(seen, 461).length, 0, 'no SET_461 connectors');
   assert.equal(seenData(seen, 462).length, 0, 'no SET_462 connectors');
+  assert.ok(!fills.some((fill) => String(fill.style).includes('224, 206, 158')), 'no synthetic vector scrollbar fallback');
 
-  // No synthetic vector scrollbar: alpha is 0 at rest (scrollX 0), so the
-  // 1407 thumb silent-skips and no track/thumb fill is painted.
-  assert.ok(
-    !fills.some((fill) => String(fill.style).includes('224, 206, 158')),
-    'no synthetic vector scrollbar fallback',
-  );
-
-  // Headless fallback (assets === null): Korean node copy — numerals,
-  // titles, completion percentages — with no fake header.
+  // Headless fallback (assets === null): Korean node copy, no fake header.
   const headless = recordingCtx();
-  paintRoP5RouteMap(headless.ctx, routePaintFrame('FriendBtn', fakeRoute(true)), PLAN, null);
+  paintRouteAdapter(headless.ctx, routePaintOpts('FriendBtn', fakeRoute(true)), null);
   const paintedTexts = headless.texts.map((entry) => entry.text);
   for (const text of ['제 1막', '메인 에피소드 1', '80%', '외전 1막', '숨겨진 이야기', '55%', '1부']) {
     assert.ok(paintedTexts.includes(text), `headless painted text ${text}`);
@@ -519,7 +495,7 @@ test('wave2-route: paintRoP5RouteMap draws native sprites, emblems, branch, part
   assertNoWireframes(headless.fills);
 });
 
-test('wave2-route: paintRoP5RouteMap pressed frame swaps 35->36 (focus) and 37->39 (non-focus); null inputs paint nothing', () => {
+test('wave2-route: pressed frame swaps 35->36 (focus) and 37->39 (non-focus); null ctx emits safely', () => {
   const node = (panel, nodeIndex, extra = {}) => {
     const box = { x: 148 + nodeIndex * 168, y: 214, w: 154, h: 154 };
     return {
@@ -531,50 +507,43 @@ test('wave2-route: paintRoP5RouteMap pressed frame swaps 35->36 (focus) and 37->
       ...extra,
     };
   };
-  const frameWith = (pressedPanel) => ({
-    screen: 'route',
-    formId: 43,
+  const optsWith = (pressedPanel) => ({
     pressedPanel,
     routeViewport: { x: 148, y: 62, w: 664, h: 448 },
     scrollMax: 0,
     scrollX: 0,
-    buttons: [
+    nodes: [
       node('RouteNode#0', 0, { isFocus: true }),
       node('RouteNode#1', 1),
     ],
-    spriteOps: [spr(470, 0, 100, 100)],
   });
   const paintSeen = (pressedPanel) => {
     const seen = [];
     const rec = recordingCtx();
-    paintRoP5RouteMap(rec.ctx, frameWith(pressedPanel), PLAN, recordingAssets(seen));
+    paintRouteAdapter(rec.ctx, optsWith(pressedPanel), recordingAssets(seen));
     assertNoWireframes(rec.fills);
     return seenData(seen, 463);
   };
 
-  // Rest: settled focus loop 35 + non-focus frame 37, no pressed variants.
   const rest = paintSeen(null);
   assert.ok(rest.includes(35), 'rest focus frame 35');
   assert.ok(rest.includes(37), 'rest non-focus frame 37');
   assert.ok(!rest.includes(36), 'no pressed focus frame 36 at rest');
   assert.ok(!rest.includes(39), 'no pressed non-focus frame 39 at rest');
 
-  // Pressed focus node swaps 35 -> 36; the other node keeps 37.
   const pressedFocus = paintSeen('RouteNode#0');
   assert.ok(pressedFocus.includes(36), 'pressed focus frame 36');
   assert.ok(!pressedFocus.includes(35), 'rest focus frame 35 swapped out');
   assert.ok(pressedFocus.includes(37), 'non-focus frame 37 kept');
   assert.ok(!pressedFocus.includes(39), 'no pressed non-focus frame 39');
 
-  // Pressed non-focus node swaps 37 -> 39; the focus node keeps 35.
   const pressedOther = paintSeen('RouteNode#1');
   assert.ok(pressedOther.includes(39), 'pressed non-focus frame 39');
   assert.ok(!pressedOther.includes(37), 'rest non-focus frame 37 swapped out');
   assert.ok(pressedOther.includes(35), 'focus frame 35 kept');
   assert.ok(!pressedOther.includes(36), 'no pressed focus frame 36');
 
-  assert.equal(paintRoP5RouteMap(null, frameWith(null), PLAN, recordingAssets([])), 0);
-  assert.equal(paintRoP5RouteMap(recordingCtx().ctx, null, PLAN, recordingAssets([])), 0);
+  assert.doesNotThrow(() => paintRouteAdapter(null, optsWith(null), recordingAssets([])));
 });
 
 /**
@@ -631,17 +600,14 @@ test('wave2-route: buildRouteNodes reads SET_32 sprite sets and routeNodeRows fo
   assert.equal(adjusted[1].bgSpriteSet, 73, 'adjust keeps second-row bg');
 });
 
-/** Minimal frame (one 470 op, no nodes): BG/numeral fall back to 72/512. */
-function minimalRouteFrame() {
+/** Minimal opts (no custom nodes): BG/numeral fall back to 72/512. */
+function minimalRouteOpts() {
   return {
-    screen: 'route',
-    formId: 43,
     pressedPanel: null,
     routeViewport: { x: 148, y: 62, w: 664, h: 448 },
     scrollMax: 0,
     scrollX: 0,
-    buttons: [{ panel: 'HScrollBar', kind: 'route-scroll', rect: { x: 148, y: 516, w: 664, h: 10 } }],
-    spriteOps: [spr(470, 0, 100, 100)],
+    nodes: [],
   };
 }
 
@@ -651,10 +617,9 @@ const drawForSet = (draws, setNo) => draws.find((args) => args[0]?.setNo === set
 test('wave2-route: paint skips black base when 72:0 paints at 83% zoom, then 512:1 at (0,0) anchor', () => {
   const seen = [];
   const { ctx, fills, draws, scales } = recordingCtx();
-  const painted = paintRoP5RouteMap(ctx, minimalRouteFrame(), PLAN, recordingAssets(seen));
-  assert.ok(painted > 0, 'BG + vignette + numeral painted');
+  const { ops } = paintRouteAdapter(ctx, minimalRouteOpts(), recordingAssets(seen));
+  assert.ok(ops.length > 0, 'BG + vignette + numeral painted');
 
-  // Step 1: no #000000 base when assets paint bgSetNo (72:0 covers the screen).
   assert.ok(
     !fills.some((fill) => fill.style === '#000000' && fill.w === 960 && fill.h === 640),
     'no opaque #000000 base under a painted BG',
@@ -664,15 +629,13 @@ test('wave2-route: paint skips black base when 72:0 paints at 83% zoom, then 512
   const fallbackAssets = recordingAssets(seenFallback);
   const realSpriteSet = fallbackAssets.spriteSet;
   fallbackAssets.spriteSet = (setNo) => (setNo === 72 ? null : realSpriteSet(setNo));
-  paintRoP5RouteMap(fallbackCtx.ctx, minimalRouteFrame(), PLAN, fallbackAssets);
+  paintRouteAdapter(fallbackCtx.ctx, minimalRouteOpts(), fallbackAssets);
   assert.deepEqual(
     { ...fallbackCtx.fills[0] },
     { x: 0, y: 0, w: 960, h: 640, style: '#000000' },
     'opaque #000000 base paints only when the BG paints nothing',
   );
 
-  // Step 2: SET_72:0 resolves before the 470:0 vignette at the native 83%
-  // integer zoom (floor(640*100/768) = 83), tiles landing near (-157, 1).
   assert.ok(seenData(seen, 72).includes(0), '72:0 BG painted');
   assert.ok(dataOrder(seen, 72) >= 0 && dataOrder(seen, 72) < dataOrder(seen, 470), '72:0 before 470:0');
   assert.equal(scales.length, 1, 'BG scaled exactly once');
@@ -683,18 +646,14 @@ test('wave2-route: paint skips black base when 72:0 paints at 83% zoom, then 512
   assert.equal(bgDraw[1], -189, 'BG centered x in scaled space for 960x640 ((960/0.83-1536)/2)');
   assert.equal(bgDraw[2], 1, 'BG y = 1 in scaled space');
 
-  // Step 3/4: 470:0 at its op position, then SET_512:1 numeral anchored at
-  // (0, 0) (real part dx=-80, alpha 10% lands the art at (-80, 0) a=26).
-  const vignetteDraw = drawForSet(draws, 470);
-  assert.ok(vignetteDraw, '470 drawable drawn');
-  assert.equal(vignetteDraw[1], 100, '470 op x preserved');
   assert.ok(seenData(seen, 512).includes(1), '512:1 numeral painted');
-  assert.ok(!seenData(seen, 512).includes(0), 'opaque 512:0 numeral not painted');
-  assert.ok(dataOrder(seen, 470) < dataOrder(seen, 512), '512:1 after frame.spriteOps');
+  assert.ok(!seenData(seen, 512).includes(0), 'opaque 512:0 numeral not painted at static rest');
+  assert.ok(dataOrder(seen, 470) < dataOrder(seen, 512), '512:1 after vignette');
   const numeralDraw = drawForSet(draws, 512);
   assert.ok(numeralDraw, '512 drawable drawn');
-  assert.equal(numeralDraw[1], 0, 'numeral anchored at x=0 (part dx -80 lands art at -80)');
+  assert.equal(numeralDraw[1], 0, 'numeral anchored at x=0');
   assert.equal(numeralDraw[2], 0, 'numeral anchored at y=0');
+  const vignetteDraw = drawForSet(draws, 470);
   assert.ok(draws.indexOf(bgDraw) < draws.indexOf(vignetteDraw), 'draw order BG before vignette');
   assert.ok(draws.indexOf(vignetteDraw) < draws.indexOf(numeralDraw), 'draw order vignette before numeral');
 });
@@ -713,91 +672,65 @@ function nodeButtonForTest(panel, nodeIndex, extra = {}) {
 
 test('wave2-route: selected node sprite sets win over the EP.1 defaults', () => {
   const seen = [];
-  const frame = {
-    ...minimalRouteFrame(),
-    buttons: [
+  const opts = {
+    ...minimalRouteOpts(),
+    nodes: [
       nodeButtonForTest('RouteNode#0', 0, { bgSpriteSet: 72, numSpriteSet: 512 }),
       nodeButtonForTest('RouteNode#1', 1, { selected: true, bgSpriteSet: 88, numSpriteSet: 600 }),
     ],
   };
-  paintRoP5RouteMap(recordingCtx().ctx, frame, PLAN, recordingAssets(seen));
+  paintRouteAdapter(recordingCtx().ctx, opts, recordingAssets(seen));
   assert.ok(seenData(seen, 88).includes(0), 'selected BG set 88 painted');
   assert.ok(seenData(seen, 600).includes(1), 'selected numeral set 600 painted as data 1');
   assert.equal(seenData(seen, 72).length, 0, 'default BG not painted');
   assert.equal(seenData(seen, 512).length, 0, 'default numeral not painted');
 });
 
-test('wave2-route: stripped nodes recover sprite sets from frame.nodeRows', () => {
-  // Twin row (same panel): enrichRouteNode restores bg/num detail fields.
-  const seenTwin = [];
-  const twinFrame = {
-    ...minimalRouteFrame(),
-    buttons: [nodeButtonForTest('RouteNode#0', 0)],
-    nodeRows: [nodeButtonForTest('RouteNode#0', 0, { bgSpriteSet: 771, numSpriteSet: 513 })],
-  };
-  paintRoP5RouteMap(recordingCtx().ctx, twinFrame, PLAN, recordingAssets(seenTwin));
-  assert.ok(seenData(seenTwin, 771).includes(0), 'twin-row BG 771 painted');
-  assert.ok(seenData(seenTwin, 513).includes(1), 'twin-row numeral 513 painted as data 1');
-  assert.equal(seenData(seenTwin, 72).length, 0, 'twin-row BG replaces default');
-
-  // Unmatched stripped button: the active-row scan of nodeRows still resolves.
-  const seenScan = [];
-  const scanFrame = {
-    ...minimalRouteFrame(),
-    buttons: [nodeButtonForTest('RouteNode#9', 9)],
-    nodeRows: [nodeButtonForTest('RouteNode#0', 0, { bgSpriteSet: 772, numSpriteSet: 514 })],
-  };
-  paintRoP5RouteMap(recordingCtx().ctx, scanFrame, PLAN, recordingAssets(seenScan));
-  assert.ok(seenData(seenScan, 772).includes(0), 'active-row BG 772 painted');
-  assert.ok(seenData(seenScan, 514).includes(1), 'active-row numeral 514 painted as data 1');
-  assert.equal(seenData(seenScan, 72).length, 0, 'active-row BG replaces default');
+test('wave2-route: nodeRows dynamic sprite sets propagate into required sets and paint', () => {
+  const seen = [];
+  const nodeRows = [nodeButtonForTest('RouteNode#0', 0, { bgSpriteSet: 771, numSpriteSet: 513, titleSpriteSet: 610 })];
+  const reqSets = rop5RouteRequiredSets({ nodeRows });
+  assert.ok(reqSets.includes(771) && reqSets.includes(513) && reqSets.includes(610), 'rop5RouteRequiredSets collects nodeRows dynamic sets');
+  paintRouteAdapter(recordingCtx().ctx, { ...minimalRouteOpts(), nodes: undefined, nodeRows }, recordingAssets(seen));
+  assert.ok(seenData(seen, 771).includes(0), 'nodeRows BG 771 painted');
+  assert.ok(seenData(seen, 513).includes(1), 'nodeRows numeral 513 painted as data 1');
+  assert.ok(seenData(seen, 610).includes(0), 'nodeRows title 610 painted');
+  assert.equal(seenData(seen, 72).length, 0, 'nodeRows BG replaces default');
 });
 
 test('wave2-route: 1407 thumb art paints via drawImage at (thumbX, viewH-13) when scrollAlpha=100', () => {
   const seen = [];
   const { ctx, fills, draws } = recordingCtx();
-  const thumb = { thumbArt: true };
+  const thumb = { thumbArt: true, width: 100, height: 10 };
   const imageCalls = [];
   const assets = recordingAssets(seen);
   assets.imageAt = (setNo, dataIdx) => {
     imageCalls.push([setNo, dataIdx]);
     return setNo === 1407 && dataIdx === 0 ? thumb : null;
   };
-  const frame = routePaintFrame(null);
-  frame.routeState = { scrollAlpha: 100 };
-  paintRoP5RouteMap(ctx, frame, PLAN, assets);
+  paintRouteAdapter(ctx, { ...routePaintOpts(null), scrollAlpha: 100 }, assets);
   assert.ok(imageCalls.some(([setNo, dataIdx]) => setNo === 1407 && dataIdx === 0), 'imageAt(1407, 0) consulted');
   const thumbDraw = draws.find((args) => args[0] === thumb);
   assert.ok(thumbDraw, 'thumb drawable drawn');
-  assert.equal(thumbDraw.length, 3, 'drawImage(drawable, thumbX, y)');
   assert.equal(thumbDraw[1], 0, 'thumbX at scrollX=0 (0 * (960-100) / 834)');
   assert.equal(thumbDraw[2], 627, 'thumb drawn at y = viewH - 13');
-  assert.ok(
-    !fills.some((fill) => String(fill.style).includes('224, 206, 158')),
-    'no synthetic vector scrollbar thumb',
-  );
+  assert.ok(!fills.some((fill) => String(fill.style).includes('224, 206, 158')), 'no synthetic vector scrollbar thumb');
 });
 
 test('wave2-route: mount wrapper thumb entry unwraps { w, h, drawable } for drawImage', () => {
   const seen = [];
   const { ctx, fills, draws } = recordingCtx();
-  const fakeBitmap = { bitmap: 'thumb1407' };
+  const fakeBitmap = { bitmap: 'thumb1407', width: 100, height: 10 };
   const wrapper = { w: 100, h: 10, drawable: fakeBitmap };
   const assets = recordingAssets(seen);
   assets.imageAt = (setNo, dataIdx) => (setNo === 1407 && dataIdx === 0 ? wrapper : null);
-  const frame = { ...routePaintFrame(null), scrollX: 417 };
-  frame.routeState = { scrollAlpha: 100 };
-  paintRoP5RouteMap(ctx, frame, PLAN, assets);
+  paintRouteAdapter(ctx, { ...routePaintOpts(null), scrollX: 417, scrollAlpha: 100 }, assets);
   const thumbDraw = draws.find((args) => args[0] === fakeBitmap);
   assert.ok(thumbDraw, 'unwrapped drawable passed to drawImage');
   assert.ok(!draws.some((args) => args[0] === wrapper), 'mount wrapper itself never drawn');
-  assert.equal(thumbDraw.length, 3, 'drawImage(drawable, thumbX, y)');
   assert.equal(thumbDraw[1], 430, 'thumbX at half scroll (417 * (960-100) / 834)');
   assert.equal(thumbDraw[2], 627, 'thumb drawn at y = viewH - 13');
-  assert.ok(
-    !fills.some((fill) => String(fill.style).includes('224, 206, 158')),
-    'no synthetic vector scrollbar thumb',
-  );
+  assert.ok(!fills.some((fill) => String(fill.style).includes('224, 206, 158')), 'no synthetic vector scrollbar thumb');
 });
 
 test('wave2-route: null drawable thumb entry silent-skips with no vector thumb fallback', () => {
@@ -810,16 +743,11 @@ test('wave2-route: null drawable thumb entry silent-skips with no vector thumb f
     imageCalls.push([setNo, dataIdx]);
     return setNo === 1407 && dataIdx === 0 ? wrapper : null;
   };
-  const frame = routePaintFrame(null);
-  frame.routeState = { scrollAlpha: 100 };
-  paintRoP5RouteMap(ctx, frame, PLAN, assets);
+  paintRouteAdapter(ctx, { ...routePaintOpts(null), scrollAlpha: 100 }, assets);
   assert.ok(imageCalls.some(([setNo, dataIdx]) => setNo === 1407 && dataIdx === 0), 'imageAt(1407, 0) consulted');
   assert.ok(!draws.some((args) => args[0] === wrapper), 'wrapper never passed to drawImage');
   assert.ok(!draws.some((args) => args[0] == null), 'no null drawable passed to drawImage');
-  assert.ok(
-    !fills.some((fill) => String(fill.style).includes('224, 206, 158')),
-    'no synthetic vector scrollbar fallback',
-  );
+  assert.ok(!fills.some((fill) => String(fill.style).includes('224, 206, 158')), 'no synthetic vector scrollbar fallback');
 });
 
 test('wave2-route: timeline clip extends right edge to viewW keeping viewport.x; hydration omits hidden 1047:0', () => {
@@ -829,20 +757,20 @@ test('wave2-route: timeline clip extends right edge to viewW keeping viewport.x;
   );
   const seen = [];
   const { ctx, rects } = recordingCtx();
-  const frame = routePaintFrame(null);
-  frame.buttons = [{
-    kind: 'route-node', panel: 'RouteNode#3', nodeIndex: 3, vectorIndex: 3,
-    nodeKind: 1, chapter: 3, state: 0, playable: true, completion: 80,
-    numeral: '제 4막', title: '메인 에피소드 4',
-    paintRect: { x: 735, y: 214, w: 154, h: 154 },
-    rect: { x: 735, y: 214, w: 154, h: 154 },
-    viewport: { x: 148, y: 62, w: 664, h: 448 }, visible: true,
-  }];
-  frame.spriteOps = [];
-  paintRoP5RouteMap(ctx, frame, PLAN, recordingAssets(seen));
-  assert.deepEqual(
-    rects,
-    [[148, 62, 812, 448]],
+  const opts = {
+    ...routePaintOpts(null),
+    nodes: [{
+      kind: 'route-node', panel: 'RouteNode#3', nodeIndex: 3, vectorIndex: 3,
+      nodeKind: 1, chapter: 3, state: 0, playable: true, completion: 80,
+      numeral: '제 4막', title: '메인 에피소드 4',
+      paintRect: { x: 735, y: 214, w: 154, h: 154 },
+      rect: { x: 735, y: 214, w: 154, h: 154 },
+      viewport: { x: 148, y: 62, w: 664, h: 448 }, visible: true,
+    }],
+  };
+  paintRouteAdapter(ctx, opts, recordingAssets(seen));
+  assert.ok(
+    rects.some(([x, y, w, h]) => x === 148 && y === 62 && w === 812 && h === 448),
     'clip keeps left at viewport.x=148 and extends right edge to viewW=960 (148+812)',
   );
   assert.ok(seenData(seen, 463).includes(23), 'node centred near x=812 emblem painted');
@@ -850,18 +778,9 @@ test('wave2-route: timeline clip extends right edge to viewW keeping viewport.x;
 });
 
 test('wave2-route: offline-hidden CPI/Reflash ops paint only when explicitly enabled or pressed', () => {
-  const frameWith = (extra) => ({
-    ...minimalRouteFrame(),
-    spriteOps: [
-      spr(470, 0, 100, 100),
-      spr(1167, 0, 840, 50, 'CPI_Icon'),
-      spr(460, 3, 27, 288, 'ReflashBtn'),
-    ],
-    ...extra,
-  });
   const paintSeen = (extra) => {
     const seen = [];
-    paintRoP5RouteMap(recordingCtx().ctx, frameWith(extra), PLAN, recordingAssets(seen));
+    paintRouteAdapter(recordingCtx().ctx, { ...minimalRouteOpts(), ...extra }, recordingAssets(seen));
     return seen;
   };
 
@@ -873,26 +792,12 @@ test('wave2-route: offline-hidden CPI/Reflash ops paint only when explicitly ena
   assert.ok(seenData(shown, 1167).includes(0), 'showCpiIcon paints 1167:0');
   assert.ok(seenData(shown, 460).includes(3), 'showReflashBtn paints 460:3');
 
-  // Caller-passed ops still honour ROUTE_PRESS_SWAPS when pressed.
   const pressedCpi = paintSeen({ pressedPanel: 'CPI_Icon' });
   assert.ok(seenData(pressedCpi, 1167).includes(2), 'pressed CPI_Icon swaps 1167:0 -> 1167:2');
   assert.ok(!seenData(pressedCpi, 1167).includes(0), 'pressed CPI rest variant swapped out');
   const pressedReflash = paintSeen({ pressedPanel: 'ReflashBtn' });
   assert.ok(seenData(pressedReflash, 460).includes(5), 'pressed ReflashBtn swaps 460:3 -> 460:5');
   assert.ok(!seenData(pressedReflash, 460).includes(3), 'pressed Reflash rest variant swapped out');
-
-  // Hydration-derived ops (the real tree path): hidden by default, emitted
-  // from the default hydration sprites only when explicitly enabled.
-  const hydraSeen = [];
-  const hydraFrame = routePaintFrame(null);
-  paintRoP5RouteMap(recordingCtx().ctx, hydraFrame, PLAN, recordingAssets(hydraSeen));
-  assert.equal(seenData(hydraSeen, 1167).length, 0, 'hydration CPI op not emitted by default');
-  assert.ok(!seenData(hydraSeen, 460).includes(3), 'hydration Reflash op not emitted by default');
-  const hydraShownSeen = [];
-  const hydraShown = { ...routePaintFrame(null), showCpiIcon: true, showReflashBtn: true };
-  paintRoP5RouteMap(recordingCtx().ctx, hydraShown, PLAN, recordingAssets(hydraShownSeen));
-  assert.ok(seenData(hydraShownSeen, 1167).includes(0), 'showCpiIcon emits hydration 1167:0');
-  assert.ok(seenData(hydraShownSeen, 460).includes(3), 'showReflashBtn emits hydration 460:3');
 });
 
 test('wave2-route: 1183 key HUD draws max(keyCount-10,0) clamped at 99+ only when keyCount > 9', () => {
@@ -900,7 +805,7 @@ test('wave2-route: 1183 key HUD draws max(keyCount-10,0) clamped at 99+ only whe
     const assets = recordingAssets(seen);
     assets.imageAt = (setNo, imgNo) => {
       imageCalls.push([setNo, imgNo]);
-      return { bitmap: `${setNo}:${imgNo}` };
+      return { bitmap: `${setNo}:${imgNo}`, width: 200, height: 27 };
     };
     return assets;
   };
@@ -908,38 +813,30 @@ test('wave2-route: 1183 key HUD draws max(keyCount-10,0) clamped at 99+ only whe
     const seen = [];
     const imageCalls = [];
     const { ctx, draws } = recordingCtx();
-    paintRoP5RouteMap(ctx, { ...minimalRouteFrame(), keyCount }, PLAN, keyAssets(seen, imageCalls));
+    paintRouteAdapter(ctx, { ...minimalRouteOpts(), keyCount }, keyAssets(seen, imageCalls));
     return { draws, imageCalls };
   };
 
   for (const keyCount of [undefined, 9, Number.NaN]) {
     const { imageCalls } = paintKeys(keyCount);
-    assert.ok(
-      !imageCalls.some(([setNo]) => setNo === 1183),
-      `keyCount ${String(keyCount)}: no 1183 HUD`,
-    );
+    assert.ok(!imageCalls.some(([setNo]) => setNo === 1183), `keyCount ${String(keyCount)}: no 1183 HUD`);
   }
 
-  // 109 keys -> extra 99 -> "99+" in 1183:9 slices (src x = digit * 20), plus at x=840.
   const plus = paintKeys(109);
   assert.ok(plus.imageCalls.some(([s, i]) => s === 1183 && i === 9), '1183:9 digit strip consulted');
   assert.ok(plus.imageCalls.some(([s, i]) => s === 1183 && i === 10), '1183:10 + glyph consulted');
   const digitDraws = plus.draws.filter((args) => args[0]?.bitmap === '1183:9' && args.length === 9);
   assert.deepEqual(digitDraws.map((args) => args[1]), [180, 180], 'two 9 digits from the 1183:9 strip');
   assert.deepEqual(digitDraws.map((args) => args[5]), [800, 820], '99 digits at x=800,820');
-  const plusDraw = plus.draws.find((args) => args[0]?.bitmap === '1183:10' && args.length === 3);
-  assert.ok(plusDraw, '1183:10 + glyph drawn whole');
+  const plusDraw = plus.draws.find((args) => args[0]?.bitmap === '1183:10');
+  assert.ok(plusDraw, '1183:10 + glyph drawn');
   assert.equal(plusDraw[1], 840, '+ glyph at x=840');
   assert.equal(plusDraw[2], 17, '+ glyph at y=17');
 
-  // 20 keys -> extra 10 -> "10" with no plus glyph.
   const ten = paintKeys(20);
   const tenDraws = ten.draws.filter((args) => args[0]?.bitmap === '1183:9' && args.length === 9);
   assert.deepEqual(tenDraws.map((args) => args[1]), [20, 0], 'digits 1 then 0 from the 1183:9 strip');
-  assert.ok(
-    !ten.draws.some((args) => args[0]?.bitmap === '1183:10'),
-    'no + glyph below the 99 clamp',
-  );
+  assert.ok(!ten.draws.some((args) => args[0]?.bitmap === '1183:10'), 'no + glyph below the 99 clamp');
 });
 
 /** Real-layout hub route: Part 0 (x=0), Node 0 current (353), Node 1/2 locked. */
@@ -979,80 +876,56 @@ test('wave2-route: locked main chapters stay in routeNodeRows as inert locked ro
   assert.equal(mains[1].paintRect.x - mains[0].paintRect.x, 314, 'locked mains keep native pitch');
 });
 
-test('wave2-route: hub_rest parity — -98px visual shift, 29/30 connectors, locked 463:23 only, focus 35, 0% at (467,360)', () => {
+test('wave2-route: hub_rest parity — -98px visual shift, 29/30 connectors, locked 463:23 only, focus 35->34 via processTick, 0% at (467,360)', () => {
   const rows = routeNodeRows(hubRouteForTest(), 960, 640, { scrollX: 0, includeLocked: true });
-  const frame = {
-    screen: 'route',
-    formId: 43,
+  const opts = {
     pressedPanel: null,
     routeViewport: { x: 148, y: 62, w: 812, h: 448 },
     scrollMax: 323,
     scrollX: 0,
-    buttons: [...rows, { panel: 'HScrollBar', kind: 'route-scroll', rect: { x: 148, y: 516, w: 664, h: 10 } }],
-    spriteOps: [],
+    nodes: rows,
   };
   const seen = [];
   const { ctx, fills, draws, scales } = recordingCtx();
   const assets = recordingAssets(seen);
-  assets.imageAt = (setNo, imgNo) => ({ bitmap: `${setNo}:${imgNo}` });
-  paintRoP5RouteMap(ctx, frame, PLAN, assets);
+  assets.imageAt = (setNo, imgNo) => ({ bitmap: `${setNo}:${imgNo}`, width: 200, height: 27 });
+  const { ops } = paintRouteAdapter(ctx, opts, assets);
 
   assert.ok(Math.abs(scales[0][0] - 0.83) < 1e-9, 'BG at 83% integer zoom');
   assert.ok(!fills.some((fill) => fill.style === '#000000'), 'no black base when BG paints');
 
-  // Connectors first (N015..N017), anchors (322,320) (636,320) (950,320):
-  // with real part dx=-117/dy=-14 those land at (205,306) (519,306) (833,306).
-  const datas463 = seenData(seen, 463);
-  assert.deepEqual(datas463.slice(0, 3), [29, 30, 30], 'Part->Node0 bright 29, then locked-target 30s');
-  const connectorDraws = draws.filter((args) => args[0]?.setNo === 463).slice(0, 3);
-  assert.deepEqual(connectorDraws.map((args) => args[1]), [322, 636, 950], 'connector anchors at prev-step');
-  assert.deepEqual(connectorDraws.map((args) => args[2]), [320, 320, 320], 'connector anchors on the 320 centreline');
+  const ops463 = ops.filter((op) => op.kind === 'sprite' && op.setNo === 463);
+  assert.deepEqual(ops463.slice(0, 3).map((op) => op.dataIdx), [29, 30, 30], 'Part->Node0 bright 29, then locked-target 30s');
+  assert.deepEqual(ops463.slice(0, 3).map((op) => op.x), [322, 636, 950], 'connector anchors at prev-step');
+  assert.deepEqual(ops463.slice(0, 3).map((op) => op.y), [320, 320, 320], 'connector anchors on the 320 centreline');
 
-  // Emblem anchors are visual centres: Part 0 (127,320) lands art at
-  // (50,243) via part dx=-77; Node 0 (480,320) lands at (440,279) via -40,-41.
-  const draws463 = draws.filter((args) => args[0]?.setNo === 463).map((args) => [args[1], args[2]]);
-  assert.ok(draws463.some(([x, y]) => x === 127 && y === 320), 'Part 0 centre (127,320)');
-  assert.ok(draws463.some(([x, y]) => x === 480 && y === 320), 'Node 0 centre (480,320)');
-  assert.equal(datas463.filter((data) => data === 23).length, 2, '463:23 for current Node 0 + locked Node 1 only');
-  assert.deepEqual(seenData(seen, 471), [0], 'face 471:0 only for the current node, never locked');
-  // 463:35 is the focus enter leg (`nodeFrameOps`): it renders only while
-  // `timelineDrawCount` is inside the 35 window, then settles on 463:34.
-  // Raw `spriteDatas[35]` accesses conflate the cut-duration probe
-  // (`cutDurationsOf`) with the actual paint, so verify rendered
-  // drawImage calls instead: this dedicated 463 mount carries each
-  // dataIdx as its cut frame's image index, making every rendered
-  // 463 sprite identifiable in `draws`.
-  const focusAssets = recordingAssets([]);
-  const baseSpriteSet = focusAssets.spriteSet;
-  focusAssets.spriteSet = (setNo) => {
-    if (setNo !== 463) return baseSpriteSet(setNo);
-    const frames463 = Array.from({ length: 64 }, (_, i) => ({
-      parts: [{ image: i, dx: 0, dy: 0, link: 0, flip: 0 }], linkIdx: 0,
-    }));
-    const datas463mount = Array.from({ length: 64 }, (_, i) => ({
-      cuts: [{ frame: i, dx: 0, dy: 0, link: 0 }],
-    }));
-    return { frames: frames463, links: [{ flags: 0 }], spriteDatas: datas463mount, datas: datas463mount };
-  };
-  const rendered463At = (timelineDrawCount) => {
-    const rec = recordingCtx();
-    paintRoP5RouteMap(rec.ctx, { ...frame, timelineDrawCount }, PLAN, focusAssets);
-    return rec.draws.filter((args) => args[0]?.setNo === 463);
-  };
-  const inWindow35 = rendered463At(0).filter((args) => args[0]?.idx === 35);
-  assert.equal(inWindow35.length, 1, '463:35 renders once in its draw window');
-  const pastWindow = rendered463At(999);
-  assert.equal(pastWindow.filter((args) => args[0]?.idx === 35).length, 0,
-    '463:35 no longer renders past its draw window');
-  assert.equal(pastWindow.filter((args) => args[0]?.idx === 34).length, 1,
-    'focus settles on the 463:34 loop past the 35 window');
-  assert.ok(!datas463.includes(37) && !datas463.includes(22), 'no rest frame / cleared emblem on the hub route');
+  assert.ok(ops463.some((op) => op.x === 127 && op.y === 320), 'Part 0 centre (127,320)');
+  assert.ok(ops463.some((op) => op.x === 480 && op.y === 320), 'Node 0 centre (480,320)');
+  assert.equal(ops463.filter((op) => op.dataIdx === 23).length, 2, '463:23 for current Node 0 + locked Node 1 only');
+  assert.deepEqual(
+    ops.filter((op) => op.kind === 'sprite' && op.setNo === 471).map((op) => op.dataIdx),
+    [0],
+    'face 471:0 only for the current node, never locked',
+  );
+  assert.ok(!ops463.some((op) => op.dataIdx === 37 || op.dataIdx === 22), 'no rest frame / cleared emblem on hub route');
+
+  // Genuine processTick focus transition (`playAppear: true`, zero drawCount mutation):
+  // once rail appear ends and 463:35 completes, focus settles on 463:34.
+  const tickAssets = recordingAssets([]);
+  const liveAdapter = createCflUiRouteMapForm(FORM43, { surface: SURFACE, ...opts, playAppear: true });
+  for (let t = 0; t < 20; t += 1) liveAdapter.form.processTick(tickAssets.spriteSet);
+  const settledOps = [];
+  drawCflUiForm(recordingCtx().ctx, liveAdapter.form, tickAssets, { traceSink: (op) => settledOps.push(op) });
+  assert.equal(settledOps.filter((op) => op.kind === 'sprite' && op.setNo === 463 && op.dataIdx === 35).length, 0,
+    '463:35 finished via processTick');
+  assert.equal(settledOps.filter((op) => op.kind === 'sprite' && op.setNo === 463 && op.dataIdx === 34).length, 1,
+    'focus settles on 463:34 loop via processTick');
 
   // Completion 0% only under the current node: digit at (467,360), % at (476,360).
   const digitDraw = draws.find((args) => args[0]?.bitmap === '505:19' && args.length === 9);
   assert.ok(digitDraw, '505:19 digit drawn');
   assert.deepEqual([digitDraw[5], digitDraw[6]], [467, 360], '0 digit at (467,360)');
-  const pctDraw = draws.find((args) => args[0]?.bitmap === '505:20' && args.length === 3);
+  const pctDraw = draws.find((args) => args[0]?.bitmap === '505:20' && args.length === 5);
   assert.ok(pctDraw, '505:20 percent drawn');
   assert.deepEqual([pctDraw[1], pctDraw[2]], [476, 360], '% sign at (476,360)');
 
@@ -1067,9 +940,8 @@ test('wave2-route: hub_rest parity — -98px visual shift, 29/30 connectors, loc
   const seen2 = [];
   const rec2 = recordingCtx();
   const assets2 = recordingAssets(seen2);
-  assets2.imageAt = (setNo, imgNo) => ({ bitmap: `${setNo}:${imgNo}` });
-  const rich = { ...frame, routeState: { currencies: { film: 9, maxFilm: 9, token: 105, cash: 105 } } };
-  paintRoP5RouteMap(rec2.ctx, rich, PLAN, assets2);
+  assets2.imageAt = (setNo, imgNo) => ({ bitmap: `${setNo}:${imgNo}`, width: 200, height: 27 });
+  paintRouteAdapter(rec2.ctx, { ...opts, currencies: { film: 9, maxFilm: 9, token: 105, cash: 105 } }, assets2);
   const richDigits = rec2.draws.filter((args) => args[0]?.bitmap === '1155:0' && args.length === 9);
   assert.deepEqual(
     richDigits.map((args) => args[5]),

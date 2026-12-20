@@ -7,7 +7,10 @@ import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { createRop6HostState, createRop6CanvasHelpers, syncRop6FormStack } from '../../../src/packs/rop6/host/state.js';
+import {
+  createRop6HostState, createRop6CanvasHelpers, syncRop6FormStack,
+  ROP6_FADE_FORM_ID, ROP6_FADE_CUTS, rop6FadeAge, rop6FadeSetFor, rop6FadeSlots, rop6NoteFadeOpen,
+} from '../../../src/packs/rop6/host/state.js';
 import { createRoP6GameSwitch, serializeRoP6Save } from '../../../src/packs/rop6/core/save.js';
 import { createRop6DcStores } from '../../../src/packs/rop6/host/tools-transfer.js';
 import { createRop6ScratchController } from '../../../src/packs/rop6/host/minigames.js';
@@ -508,7 +511,12 @@ function createIngameHostProbe() {
     images,
     spriteSetsToParsed: () => new Map([[2, parsed]]),
     imageSetOfSprite: (set) => (set === 2 ? 9 : set),
-    blitSteady: () => 'ready',
+    // Record the settled surface tick as a 40px-per-tick x offset so the
+    // HUD tick-progression test can read which tick the painter passed.
+    blitSteady: (_slots, _state, origin, tick) => {
+      draws.push([null, (origin?.x ?? 0) + (Number.isInteger(tick) ? tick : 0) * 40, origin?.y ?? 0]);
+      return 'ready';
+    },
     fetchForm: () => ({ st: 'ready', form: HUD_FORM, bytes: HUD_FORM_BYTES }),
     infoBytes: () => GAMEUI_INFO_BYTES,
     tables: () => ({ sheets: {} }),
@@ -536,7 +544,7 @@ function createIngameHostProbe() {
     rop6TxtFontReady: () => false,
     rop6UiArtHost: () => artHost,
     rop6VpfSteadyBlit: () => 'ready',
-    rop6VpfTickFor: () => 0,
+    rop6VpfTickFor: (surface) => (surface === 'hud' ? live.tkRun : 0),
     rop6VpfTickNote() {},
     get play() { return live.play; },
     set play(value) { live.play = value; },
@@ -652,7 +660,75 @@ test('ingame menus host: the HUD painter passes the live tkRun into the art lane
   live.tkRun = 1;
   drawSet(host, live, draws, 1);
   const x1 = draws.at(-1)[1];
-  assert.equal(x1 - x0, 40, 'tick 1 selects the 40px cut, proving the HUD painter reads c.tkRun live');
+  assert.equal(x1 - x0, 40, 'tick 1 selects the 40px cut, proving the HUD painter reads the HUD form age live');
+});
+
+test('host stack: Form 36 fade lanes open at entry, age per frame and close after the last cut', () => {
+  const state = createRop6HostState({});
+  assert.equal(ROP6_FADE_FORM_ID, 36);
+  assert.equal(rop6FadeAge(state, 'mainmenu', 10), -1, 'closed before any entry');
+  assert.equal(rop6FadeAge(state, 'ingame', 10), -1);
+  assert.equal(rop6FadeSetFor('mainmenu'), 479, 'main-menu entry fade blits set 479');
+  assert.equal(rop6FadeSetFor('ingame'), 481, 'in-game entry fade blits set 481');
+  assert.deepEqual(rop6FadeSlots('ingame'), [{ set: 481, data: 0 }]);
+  assert.equal(rop6NoteFadeOpen(state, 'mainmenu', 100), 100);
+  assert.equal(rop6FadeAge(state, 'mainmenu', 100), 0, 'the opening frame is cut 0');
+  assert.equal(rop6FadeAge(state, 'mainmenu', 103), 3);
+  assert.equal(rop6FadeAge(state, 'mainmenu', 100 + ROP6_FADE_CUTS - 1), ROP6_FADE_CUTS - 1, 'the last cut still paints');
+  assert.equal(rop6FadeAge(state, 'mainmenu', 100 + ROP6_FADE_CUTS), -1, 'closed after the sprite-end cut');
+  assert.equal(rop6FadeAge(state, 'mainmenu', 99), -1, 'a clock before the open never paints');
+  assert.equal(rop6FadeAge(state, 'ingame', 103), -1, 'lanes age independently');
+  assert.equal(rop6NoteFadeOpen(state, 'ingame', 200), 200);
+  assert.equal(rop6FadeAge(state, 'ingame', 201), 1);
+});
+
+test('host stack: device back on the pause lane sounds backbtn_common before closing', () => {
+  const sounds = [];
+  const { c } = createHostStackFixture({
+    titleHosts: { audio: { playUISound: (name) => { sounds.push(name); } } },
+  });
+  withHostStackDom(() => installRop6HostStack(c));
+  c.hostState.ingame.menu = { screen: { menu: { backKey: () => null } } };
+  c.rop6CloseOverlayForEscape('pause-menu');
+  assert.deepEqual(sounds, ['backbtn_common'], 'the JNI back sound fires once on the pause back lane');
+  assert.equal(c.hostState.ingame.menu, null, 'the pause menu still closes');
+  sounds.length = 0;
+  c.hostState.ingame.inven = {};
+  c.rop6CloseOverlayForEscape('inven');
+  assert.deepEqual(sounds, ['backbtn_common'], 'the inventory back lane sounds too');
+  assert.equal(c.hostState.ingame.inven, null);
+});
+
+test('host stack: title drawList settles appear->steady on the form age', async () => {
+  const { createRoP6Boot, createRoP6TitleHosts } = await import('../../../src/packs/rop6/host/boot.js');
+  const fetchBytes = async (rel) => readA6(rel);
+  const fetchJson = async (rel) => JSON.parse(readFileSync(join(A6_DIR, rel), 'utf8'));
+  const boot = await createRoP6Boot({ fetchBytes, fetchJson, surface: { width: 1280, height: 768 } });
+  const hosts = await createRoP6TitleHosts({
+    fetchBytes, fetchJson, tables: boot.tables, manifest: boot.manifest, surface: { width: 1280, height: 768 },
+  });
+  hosts.formHost.enterForm(33);
+  const at = (tick, reg) => hosts.formHost.drawList(tick).calls.find((call) => call.reg === reg);
+  // Vignette @160 (reg 3): slot-0 appear data 7 (19 ticks), then steady
+  // data 6 at the remaining tick — age 45 shows cut 26, never raw cut 5.
+  assert.equal(at(45, 3).data, 6);
+  assert.equal(at(45, 3).cutIdx, 26);
+  assert.equal(at(45, 3).state, 1);
+  assert.equal(at(10, 3).data, 7, 'still appearing before slot-0 finishes');
+  assert.equal(at(10, 3).state, 0);
+  // Logo @612 (reg 9): appear data 20 (62 ticks) precedes steady data 19.
+  assert.equal(at(45, 9).data, 20);
+  assert.equal(at(45, 9).cutIdx, 22);
+  assert.equal(at(62, 9).data, 19);
+  assert.equal(at(62, 9).tick, 0, 'the steady clock restarts at the remaining tick');
+  // Driver visibility: touch prompt hidden until the logo shine moves past
+  // its first steady cut; the account group never paints on idle title.
+  assert.equal(at(45, 7), undefined, 'touch prompt is driver-hidden during the logo appear');
+  assert.equal(at(45, 12), undefined, 'the account group stays hidden on the idle title');
+  assert.ok(at(122, 7), 'the touch prompt appears once the logo shine advances');
+  // Panel clips ride the calls (credit clips to its panel, not to itself).
+  assert.deepEqual(at(45, 6).clip, { x: 494, y: 734, w: 292, h: 34 });
+  assert.deepEqual(at(45, 3).clip, { x: 0, y: 0, w: 1280, h: 768 });
 });
 
 /**

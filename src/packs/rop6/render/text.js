@@ -1005,6 +1005,33 @@ export function roP6ArgbCss(argb) {
  * so it paints exactly as before.
  * @returns {{glyphs:number, box:({x:number,y:number,w:number,h:number}|null), lines:number}} box in design units
  */
+function resolveRoP6OutlineCss(shadow) {
+  if (shadow === undefined || shadow === null || shadow === 0) return null;
+  if (typeof shadow === 'string') {
+    const trimmed = shadow.trim();
+    if (!trimmed || trimmed.toLowerCase() === 'transparent') return null;
+    return trimmed;
+  }
+  if (!Number.isFinite(shadow) || ((shadow >>> 24) & 0xff) === 0) return null;
+  return roP6ArgbCss(shadow);
+}
+
+function paintRoP6LineOutline(ctx, glyphs, { lx, gy, sx, sy, shadowCss, canStroke }) {
+  if (!shadowCss) return;
+  if (canStroke) {
+    for (const g of glyphs) {
+      if (g.sp) continue;
+      ctx.strokeText(String.fromCodePoint(g.cp), (lx + g.x) * sx, gy);
+    }
+    return;
+  }
+  ctx.fillStyle = shadowCss;
+  for (const g of glyphs) {
+    if (g.sp) continue;
+    ctx.fillText(String.fromCodePoint(g.cp), (lx + g.x) * sx + sx, gy + sy);
+  }
+}
+
 export function paintRoP6DeviceText(ctx, plan, place) {
   const slot = roP6FontSlot(place.slot);
   const sx = Number.isFinite(place.sx) ? place.sx : 1;
@@ -1030,23 +1057,27 @@ export function paintRoP6DeviceText(ctx, plan, place) {
     ctx.textBaseline = 'alphabetic';
     ctx.globalAlpha = Math.max(0, Math.min(100, Number.isFinite(place.alpha) ? place.alpha : 100)) / 100;
     const deflt = typeof place.fill === 'string' ? place.fill : roP6ArgbCss(Number.isFinite(place.fill) ? place.fill : 0xffffffff);
-    // [P1-14] optional shadow ink (ARGB or CSS string): an offset pass under
-    // each glyph so light HUD/mission runs stay legible on dark plates.
-    const shadowCss = place.shadow === undefined || place.shadow === null || place.shadow === 0
-      ? null
-      : (typeof place.shadow === 'string' ? place.shadow : roP6ArgbCss(place.shadow));
+    // Native Pack 6 EFont 1px outline (ARGB or CSS string): stroke a 1-design-px
+    // rounded halo for all glyphs on each line before painting fills (matching
+    // FreeType2 ±1px outline), degrading to a +1px offset pass on mock contexts
+    // without strokeText.
+    const shadowCss = resolveRoP6OutlineCss(place.shadow);
+    const canStroke = Boolean(shadowCss && typeof ctx.strokeText === 'function');
+    if (canStroke) {
+      ctx.strokeStyle = shadowCss;
+      ctx.lineWidth = Math.max(1, 2 * Math.min(sx, sy));
+      ctx.lineJoin = 'round';
+      ctx.miterLimit = 2;
+    }
     plan.lines.forEach((ln, i) => {
       const lx = alignRoP6X(align, place.x | 0, ln.width);
       const ly = y0 + (Number.isInteger(ln.row) ? ln.row : i) * slot.height; // [P6-C50] sl steps only on a line step
+      const gy = (ly + slot.ascent) * sy;
+      paintRoP6LineOutline(ctx, ln.glyphs, { lx, gy, sx, sy, shadowCss, canStroke });
       for (const g of ln.glyphs) {
         if (g.sp) continue; // a space/tab is pure advance (no ink on the device either)
         const ch = String.fromCodePoint(g.cp);
         const gx = (lx + g.x) * sx;
-        const gy = (ly + slot.ascent) * sy;
-        if (shadowCss) {
-          ctx.fillStyle = shadowCss;
-          ctx.fillText(ch, gx + sx, gy + sy); // +1 design px shadow pass (never counted as ink)
-        }
         ctx.fillStyle = g.color === null || g.color === undefined ? deflt : ROP6_TEXT_PALETTE[g.color];
         ctx.fillText(ch, gx, gy);
         drawn += 1;

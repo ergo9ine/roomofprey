@@ -1,23 +1,23 @@
-# ROP4 승인된 원본 동작 개선 (Pack 4 Patch Policy & 49-Candidate Disposition)
+# 검은방 4 원본 버그 보정과 판정 기록
 
 > [홈](../README.md) · [문서 허브](README.md) · [아키텍처](ARCHITECTURE.md) · [6팩 총람](PACKS_OVERVIEW.md) · [개발·운영](DEVELOPMENT.md) · [QA·검증](QA_AND_VERIFICATION.md) · [자산·KB](EXTRACTED_ASSETS.md)
 >
-> **Post-Wave-4 모듈 정합**: 이 팩은 `src/packs/rop4/index.js` 진입점 아래 `host/` (9 lanes)·`core/` (58)·`render/` (35)·`ui/` (51)·`resources/` (7)로 모듈화되어 있고, 선언적 패치는 `core/patches/policy.js` (36 rules)에 모여 있다.
+> [패치 정책](../src/packs/rop4/core/patches/policy.js)에 동작 보정 44개와 오프라인 정책 2개가 등록되어 있다.
 
-검은방 4(`Pack 4`)에서 **선언적 패치 정책(`src/packs/rop4/core/patches/policy.js`)** 하에 원본 ARM32 APK(`roomofprey4_64bit_v6.apk` / `assets/guest/libroomofprey4.arm32`) 및 Android v6 호스트와 다르게 처리하도록 승인·선언된 `36`개 규칙(`ROP4-B01`..`ROP4-B34`, `ROP4-D01`, `ROP4-D02`)과, 2·3차 클린룸 감사에서 확인된 출하 도달 가능 `49`개 원본 버그 후보(`2차 21건 + 3차 28건`) 전체의 행동-전용(behavioral-only) 분류 판정을 기록한다.
+원본 APK에서 확인한 후보 **59건** 중 **44건을 보정**하고 **15건은 원본 동작을 유지**한다. 2·3차 감사 49건과 2026-12-19 실플레이에서 확인한 10건을 합산했다. 비교 대상은 `roomofprey4_64bit_v6.apk`의 `assets/guest/libroomofprey4.arm32`와 Android v6 호스트다.
 
 ## 런타임 정책 (RoP4PatchPolicy)
 
 - **모듈**: [`src/packs/rop4/core/patches/policy.js`](../src/packs/rop4/core/patches/policy.js) (`createRoP4PatchPolicy`, `DEFAULT_ROP4_PATCH_POLICY`, `STRICT_ORIGINAL_ROP4_POLICY`, `getActiveRoP4PatchPolicy`, `setActiveRoP4PatchPolicy`, `ROP4_PATCH_CATALOG`, `ROP4_BEHAVIORAL_PATCH_IDS`, `ROP4_PATCH_MODES`, `parseRoP4ApprovedIds`, `applyRoP4Patch`)
-- **`strict-original` 모드**: 모든 `ROP4-B01`..`ROP4-B34`, `ROP4-D01`, `ROP4-D02` 규칙을 비활성화해 ARM32 ELF 및 v6 오프라인 동작을 1:1 재현한다(`onPatchFired` 이벤트 `0`건). URL `?patchMode=strict-original` 또는 `bootPack4({ patchMode: 'strict-original' })`로 전환 가능하다.
-- **`patched` 모드 (기본 제품 모드)**: 아래 표의 승인된 `36`개 규칙(`ROP4-B01`..`ROP4-B34` `34`종 + `ROP4-D01`..`ROP4-D02` `2`종)을 활성화하며, 개별 규칙 단위 재정의(`overrides: { 'ROP4-B01': false }`) 및 구조화 텔레메트리(`applyRoP4Patch(policy, id, site, detail)` -> `onPatchFired({ id, site, detail, channels, paths })`)를 지원한다.
-- **2026-11-28 3차 행동-전용(Behavioral-Only) 분류 기준 (`49/49`)**:
-  - **승인 (`Approved`, `34`건 → `ROP4-B02`..`ROP4-B33` `32`개 규칙 + 사전 선언 `ROP4-B01`, `ROP4-D01`, `ROP4-D02` = 총 `35`개 카탈로그 규칙; 이후 추가된 `ROP4-B34`는 49후보 판정표 밖의 승인 규칙으로 총 `36`개)**: 인게임 BGM/SFX 복원, 미획득 키워드·엔딩 스포일러 차단, 미니게임 검증·입력·오프셋 결함 교정, `GetSwitchEvent` OOB 엔딩 뱅크 누수 차단, `Mission 23` 교착 해소, 다중 행/즉시 대사·이름·푸시/페이드/타이머/팝업 결함 등 플레이·진행·데이터 무결성을 훼손하는 결함.
-  - **원본 유지 (`keep-native`, `15`건)**: 출하 코퍼스 타이밍/연산과 결합된 `ProcEvt procSChange`, `op45` 선행 읽기, `BattleEnd`/`Battle` 틱 타이밍, `onReleasedComponent` 커서 타이머, `Objects::DrawObjects` 오컬링 0건, 고정소수점 절사, 흑색 배경 QVGA 블렌드 등 원작 패리티를 보존하는 비파괴 특성(도달 불가 `6`건은 [rop4-original-bug-candidates.md](rop4-original-bug-candidates.md) 7행 규칙에 따라 [rop4-cleanroom-audit.md](rop4-cleanroom-audit.md)에 분리 기록).
+- `strict-original`은 선언된 패치 규칙을 모두 끈다. `?game=4&patchMode=strict-original` 또는 `bootPack4({ patchMode: 'strict-original' })`로 선택한다.
+- 기본값인 `patched`는 `ROP4-B01`부터 `ROP4-B44`까지와 `ROP4-D01`, `ROP4-D02`를 적용한다. `overrides`로 개별 규칙을 조정하고 `applyRoP4Patch`와 `onPatchFired`로 적용 여부를 추적한다.
+- **후보와 규칙의 수가 다른 이유**
+  - 2·3차 후보 34건을 32개 규칙으로 보정했다. `ROP4-B03`과 `ROP4-B04`가 각각 두 후보를 함께 처리한다. 4차 감사에서 10개 규칙을 추가했다.
+  - 후보 표 외부의 `ROP4-B01`, `ROP4-B34`, 오프라인 동작 `ROP4-D01`과 `ROP4-D02`까지 포함해 총 46개다. 도달 불가 6건은 [클린룸 감사](rop4-cleanroom-audit.md)에 따로 기록했다.
 
 ---
 
-## 승인된 동작 개선 목록 (`ROP4-B01`..`ROP4-B34`, `ROP4-D01`..`ROP4-D02` — 총 `36`개 규칙)
+## 적용 규칙 46개
 
 | ID | 대상 파일 · 원본 근거 | 조건 / 사이트 | 원본 동작 (`strict-original`) | 승인된 제품 동작 (`patched`) |
 |---|---|---|---|---|
@@ -57,6 +57,16 @@
 | **ROP4-B32** | [`src/packs/rop4/index.js`](../src/packs/rop4/index.js), [`src/packs/rop4/ui/quicksave.js`](../src/packs/rop4/ui/quicksave.js)<br>`QuickSave::Init @0xc6070..0xc60d4` (`S15-R3-02`) | `op36` 저장 금지 방에서 퀵세이브 모드 `0` 호출 | `op36` 저장 금지에 막혀 저장되지 않는데도 `ROP4_COUNTER_SAVE`를 먼저 증가시킨다. | 모드 `0`이 `op36` 저장 금지에 차단된 경우 `ROP4_COUNTER_SAVE` 증가를 건너뛴다. |
 | **ROP4-B33** | [`src/packs/rop4/core/minigames/lock.js`](../src/packs/rop4/core/minigames/lock.js), [`microscope.js`](../src/packs/rop4/core/minigames/microscope.js)<br>`MiniGame_checkTouchPoint @0xb1ddc / @0xb22d0 / @0xb22e8` (`S13-R3-05`) | 미니게임 드래그 암 플래그 `m[0x2ec]` | 복붙 오류로 `Lock` 다이얼 드래그 대신 `MicroScope` 드래그에 `m[0x2ec] = 1`을 기록한다. | `Lock` 드래그에서 `m[0x2ec] = 1`을 설정하고 `MicroScope`의 오기입을 제거한다. |
 | **ROP4-B34** | [`src/packs/rop4/ui/frames/save-slot-select.js`](../src/packs/rop4/ui/frames/save-slot-select.js)<br>`SelSaveSlotFrame::onReleasedComponent @0xc8538` | `SelSaveSlotFrame` 하단 `Back`(`comp 3`) 릴리스 | 하단 `Back`(`comp 3`) 릴리스에 대응 암이 없어(`i < 4` 조기 반환) 아무 동작도 하지 않으며, 우상단 `comp 0xb`만 `ChangeFrame(3, 2)`로 나간다. | `comp 3` 릴리스도 이전 프레임으로 복귀한다(`ChangeFrame(3, 2)`, 우상단 `comp 0xb`와 동일). `strict-original`에서는 원본대로 무동작 상태를 유지한다. |
+| **ROP4-B35** | [`ui/collection-facade.js`](../src/packs/rop4/ui/collection-facade.js) (S12-R4-01) | 상세 화면에서 읽은 항목을 닫고 컬렉션에 다시 진입할 때 | `CollectDetail::PD_SetInfo`가 엔딩(`0x5397c`), 프로필(`0x53f50`), 키워드(`0x53fa8`)의 2비트 값을 1에서 2로 바꾼다. 보너스를 처리하는 `CharMenu`의 `0x50180`을 거치지 않으면 `MenuFrame::SelectMenu`가 `0xac130`에서 이전 Common을 다시 읽는다. | 저장된 항목이 1일 때만 2로 바꾼다. 진행 중인 게임에서 새로 얻은 정보와 다른 저장 데이터는 건드리지 않는다. |
+| **ROP4-B36** | [`core/vm.js`](../src/packs/rop4/core/vm.js) (S15-R4-01) | `op111` 직전 같은 엔딩의 상태가 이미 2인 경우 | `op111`의 `SetSwitchEndOn`(`0x87ec4`)이 `SetSwitchEnd`(`0x92f7c`)를 호출해 `0x92fa8`에서 열람 여부에 관계없이 1을 쓴다. | 읽은 엔딩의 값 2만 유지한다. 미션 5와 22, 트루 엔딩의 클리어 표시, 게임 내 저장을 그대로 처리한다. |
+| **ROP4-B37** | [`core/vm.js`](../src/packs/rop4/core/vm.js) (S02-R4-01) | 69번 통로 최초 입장과 재진입 | 69번 방 C0은 646번을 검사하지만 F0의 `op112(26,2,1)`은 38번 방과 같은 538번을 쓴다. `SetSwitch`(`0x87d48`)는 이 두 바이트를 그대로 538로 해석한다. | 69번 방 F0에서 538을 켜는 명령만 646으로 보낸다. 38번의 기록과 기존 저장 형식은 유지한다. |
+| **ROP4-B38** | [`core/vm.js`](../src/packs/rop4/core/vm.js) (S02-R4-02) | 98번 방 철문의 첫 조사와 재조사 | 98번 방 C12는 819번을 검사하지만 F11의 `op112(92,0,1)`은 24번 방 F16의 92번을 그대로 쓴다. `SetSwitch`(`0x87d48`)가 92번을 켠다. | 98번 방 F11에서 켜는 92번만 819번으로 보낸다. 24번 방의 기록과 철문을 여는 조건은 유지한다. |
+| **ROP4-B39** | [`core/vm.js`](../src/packs/rop4/core/vm.js) (S02-R4-03) | 103번 방 금속 막대 사용 전 구멍 재조사 | 103번 방 F4는 첫 조사 후 847번을 켠다. C7의 오프셋 48과 56은 모두 `OnCondDefaultSw`(`0x88d4c`)로 848번을 읽는다. | C7의 오프셋 56만 847번을 읽게 했다. 금속 막대 사용 후의 F7과 해결 후의 F11은 유지한다. |
+| **ROP4-B40** | [`core/vm.js`](../src/packs/rop4/core/vm.js) (S02-R4-04) | 113번 방 서랍 조사 | 113번 방 C12는 882번이 켜져 있으면 F14 대사를 표시한다. 첫 조사 F13에 해당 기록이 없고 다른 대본도 882번을 켜지 않는다. | 첫 조사 F13의 마지막 명령을 실행한 뒤 882번을 기록한다. F14에서 서랍의 내용만 설명한다. |
+| **ROP4-B41** | [`core/vm.js`](../src/packs/rop4/core/vm.js) (S02-R4-05) | 147번 방 센서 조사 | 147번 방 C12는 1061번이 켜져 있으면 F12 대사를 표시한다. 첫 조사 F11에 해당 기록이 없고 다른 대본도 1061번을 켜지 않는다. | 첫 조사 F11의 마지막 명령을 실행한 뒤 1061번을 기록한다. F12에서 간단히 상태를 알린다. 재조사에 드는 5초와 1059번 이후의 F13은 그대로다. |
+| **ROP4-B42** | [`core/vm.js`](../src/packs/rop4/core/vm.js) (S02-R4-06) | 151번 방 녹슨 상자 조사 | 151번 방 C7는 1067번이 켜져 있으면 F11 대사를 표시한다. 첫 조사 F10에 해당 기록이 없고 다른 대본도 1067번을 켜지 않는다. | 첫 조사 F10의 마지막 명령을 실행한 뒤 1067번을 기록한다. F11에서 상자 상태만 표시한다. 녹 제거와 상자를 연 뒤의 분기는 유지한다. |
+| **ROP4-B43** | [`core/vm.js`](../src/packs/rop4/core/vm.js) (S02-R4-07) | 보너스 꿈 297번 방의 8·9번 문 | 조건 305가 켜진 뒤 8·9번 문에 연결된 F22·F24가 7번 문의 F20과 같다. 문 연출과 이동 방향을 7번 기준으로 처리하고 7번의 횟수를 더한다. | 해당 대본에서만 조건 305가 꺼졌을 때의 F21·F23과 같은 문, 방향, 횟수를 적용한다. 296번 방으로 가는 전환은 유지한다. |
+| **ROP4-B44** | [`host/storage-bridge.js`](../src/packs/rop4/host/storage-bridge.js) (S15-R4-02) | 모드 0·1의 저장소 쓰기가 거절된 뒤 다시 저장하는 경우 | 원본은 `QuickSave::Init`에서 저장을 시도하기 전에 횟수를 늘리고 50회이면 미션 8을 연다. `ProcessSave`의 쓰기 결과에 따라 이 값을 되돌리지 않는다. | 저장 모드 0·1의 실제 쓰기가 실패하면 해당 시도에서 바뀐 횟수와 미션, 알림을 되돌린다. 성공한 50번째 저장에는 미션과 횟수를 함께 기록한다. |
 
 ### Pack 4 오프라인 네트워크 정책 상세 (`ROP4-D01`, `ROP4-D02`)
 
@@ -75,9 +85,9 @@
 
 ---
 
-## 3차 클린룸 감사 49개 후보 전체 판정표 (2026-11-28)
+## 원본 버그 후보 59건 전체 판정표 (2026-12-19)
 
-요약: [rop4-original-bug-candidates.md](rop4-original-bug-candidates.md)의 출하 도달 가능 후보 **49/49**(`2차 21건` + `3차 28건`) 전수 분류 완료 — **승인 (`Approved`) 34건** (`ROP4-B02`..`ROP4-B33` `32`개 규칙; 사전 선언 `ROP4-B01`, `ROP4-D01`, `ROP4-D02` 3건 별도 → 총 **35개** `ROP4_PATCH_CATALOG` 정책 규칙; 49후보 판정표 밖에서 이후 추가된 `ROP4-B34`를 포함해 총 **36개**) / **원본 유지 (`keep-native`) 15건** (도달 불가 `6`건은 `candidates.md` 7행 원칙에 따라 제외하고 [rop4-cleanroom-audit.md](rop4-cleanroom-audit.md)에 분리 기록).
+[원본 후보 목록](rop4-original-bug-candidates.md)과 같은 번호로 관리한다. 보정 44건, 원본 유지 15건이다.
 
 | # | 후보 ID | 판정 | 매핑 규칙 / 분류 사유 |
 |---:|---|---|---|
@@ -90,7 +100,7 @@
 | 7 | `S09-R2-01` | `Approved` | `ROP4-B10` — `EFont::GetNextLenEvent @0x7c1f8` `#` 룩 이스케이프를 `bytes[r5 + 1]`로 교정 |
 | 8 | `S10-R2-01` | `Approved` | `ROP4-B11` — `EventMgr::DrawPreRouteSelect @0x82850` 루트 전환 시 `f1` 대신 `f21c = 0` 초기화 |
 | 9 | `S10-R2-02` | `keep-native` | `EventMgr::onReleasedComponent @0x86734` `SetCurSel(sub)` 후 `GetCurSel()==-1` 검사 (`op104..107` 56곳, 1프레임 타이밍 quirk) |
-| 10 | `S11-R2-01` | `keep-native` | `Item::ProcessItemMerge @0xa4208` 단방향 4슬롯 캐시(38조합식 누락 0건) 및 만석 가방 `InsertItem` 무음 탈락 |
+| 10 | `S11-R2-01` | `keep-native` | 조합식 38개는 양방향으로 조회할 수 있다. 가방이 찼을 때 두 결과물을 내는 분해와 빈칸 없는 직접 지급에서 물건이 누락될 수 있다. |
 | 11 | `S12-R2-01` | `Approved` | `ROP4-B03` — `Keyword` ALL 탭(`tab===3, f0a===0`) 잠금 키워드 `known=1`, `"00."` 번호, 스포일러 노출 차단 |
 | 12 | `S12-R2-02` | `Approved` | `ROP4-B04` — `CollectDetail` 미획득(`known===0`) 키워드의 비밀 `title` 및 방명 `line` 마스킹 |
 | 13 | `S12-R2-03` | `Approved` | `ROP4-B12` — `Timeline::PreRender @0xcc80c`·`MiniMap::PreRender @0xb4730` 전체 `g.width x g.height` 감광 |
@@ -130,10 +140,27 @@
 | 47 | `S15-R3-02` | `Approved` | `ROP4-B32` — `QuickSave::Init @0xc6070..0xc60d4` `op36` 저장 금지 시 모드 `0` 카운터 증가 생략 |
 | 48 | `S16-R3-01` | `Approved` | `ROP4-B26` — `SoundMgr::SM_Resume @0xc9380..0xc93f0` BGM 음소거 시 SFX 독립 재개 |
 | 49 | `S18-R3-01` | `keep-native` | `EventMgr::TickEvent` `op45` (`@0x89554..0x8959c`) `durSs > 0` `s8[gd+0x189c]` 선행 읽기 (`S18-R2-02`에서 분리) |
+| 50 | `S12-R4-01` | `Approved` | `ROP4-B35` — 컬렉션 상세를 읽은 뒤 다시 열면 `new` 표시가 되살아남 |
+| 51 | `S15-R4-01` | `Approved` | `ROP4-B36` — 이미 읽은 결말을 재달성하면 다시 새 엔딩으로 표시됨 |
+| 52 | `S02-R4-01` | `Approved` | `ROP4-B37` — 69번 통로가 다른 방에 방문 기록을 남겨 매번 초기화됨 |
+| 53 | `S02-R4-02` | `Approved` | `ROP4-B38` — 98번 방 철문이 24번 방의 조사 기록을 써서 첫 힌트를 반복함 |
+| 54 | `S02-R4-03` | `Approved` | `ROP4-B39` — 103번 방 구멍을 재조사하면 첫 연출이 반복됨 |
+| 55 | `S02-R4-04` | `Approved` | `ROP4-B40` — 113번 방 서랍 첫 조사 기록 누락 |
+| 56 | `S02-R4-05` | `Approved` | `ROP4-B41` — 147번 방 센서 첫 조사 기록 누락 |
+| 57 | `S02-R4-06` | `Approved` | `ROP4-B42` — 151번 방 녹슨 상자 첫 조사 기록 누락 |
+| 58 | `S02-R4-07` | `Approved` | `ROP4-B43` — 297번 방에서 문 두 개가 다른 문으로 기록됨 |
+| 59 | `S15-R4-02` | `Approved` | `ROP4-B44` — 저장 실패가 기록자 미션 횟수에 포함됨 |
 
 ---
 
 ## 검증 참고
+
+| 4차 보정 | 기본 모드와 원본 동작 모드를 대조한 회귀 검사 |
+| --- | --- |
+| `ROP4-B35`·`B36` | [컬렉션 열람과 같은 엔딩 재달성](../tests/unit/rop4/rop4-read-markers.test.js) |
+| `ROP4-B37`~`B42` | [여섯 방의 첫 조사와 재조사](../tests/unit/rop4/rop4-room-markers.test.js) |
+| `ROP4-B43` | [297번 방에서 선택한 문과 방문 횟수](../tests/unit/rop4/rop4-bonus-door.test.js) |
+| `ROP4-B44` | [저장 실패 후 횟수와 미션 해금](../tests/unit/rop4/rop4-save-count.test.js) · [브라우저 저장 공간 부족 재현](rop4-live-parity-audit.md#저장-공간이-부족할-때) |
 
 - 정책 단위 및 통합 검증: [`tests/unit/platform/platform-tooling-p1.test.js`](../tests/unit/platform/platform-tooling-p1.test.js) (`p4-pack4-completion` 스위트) 및 [`tests/unit/rop4/`](../tests/unit/rop4/) (`rop4-round3-original-bug-fixes`, `rop4-audit-H1-vm`, `rop4-offline-service`, `rop4-page-buycollection` 통합 스위트).
 - 전체 Pack 4 클린룸 감사 현황: [`docs/rop4-cleanroom-audit.md`](rop4-cleanroom-audit.md) (도달 불가 6건 및 2·3차 감사 추록 포함).

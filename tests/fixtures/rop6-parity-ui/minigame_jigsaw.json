@@ -1,0 +1,98 @@
+{
+  "format": "rop6-draw-trace-v1",
+  "scenario": "minigame_jigsaw",
+  "mode": "form-probe",
+  "viewport": [
+    1280,
+    768
+  ],
+  "source": "native-unicorn",
+  "status": "ok",
+  "seed": {},
+  "frames": [
+    {
+      "forms": [
+        9
+      ],
+      "ops": [
+        {
+          "kind": "rect",
+          "formId": 9,
+          "box": [
+            0,
+            0,
+            1280,
+            768
+          ],
+          "color": "#000000",
+          "alpha": 128,
+          "blend": "source-over",
+          "clip": [
+            0,
+            0,
+            1280,
+            768
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 9,
+          "setNo": 23,
+          "dataIdx": 0,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 0,
+          "x": 82,
+          "y": 37,
+          "w": 1117,
+          "h": 694,
+          "srcRect": [
+            0,
+            0,
+            1117,
+            694
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            82,
+            37,
+            1117,
+            694
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 9,
+          "setNo": 23,
+          "dataIdx": 0,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 1,
+          "x": 532,
+          "y": 37,
+          "w": 1,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            1,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            82,
+            37,
+            1117,
+            694
+          ]
+        }
+      ],
+      "reqs": [],
+      "tick": 45
+    }
+  ]
+}

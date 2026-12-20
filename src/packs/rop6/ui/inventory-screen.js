@@ -581,13 +581,29 @@ export function invenDetail(state) {
   if (sel !== -1) {
     return { text: rows[sel].desc, from: sel, kind: 'desc', fmtRow: -1, names: [] };
   }
+  // Empty bag: `_pnlItemUseTxt` itself stays hidden (`SetState(2)` shows
+  // it only when `got > 0`, @0x1594ec-0x1594fc), so the static leg draws
+  // nothing — the settled empty frame carries no detail text op.
+  return invenStaticDetail(state, invenGotCount(state) === 0);
+}
+
+/** Static detail leg (`_pnlItemUseTxt__OnDraw` prompt rows 9/10 @0x158640-74). */
+function invenStaticDetail(state, empty) {
   if (state.prompt !== null && state.prompt !== undefined) {
-    return { text: state.prompt, from: -1, kind: 'static', fmtRow: -1, names: [] };
+    return { text: empty ? '' : state.prompt, from: -1, kind: 'static', fmtRow: -1, names: [] };
   }
   const row = state.type === 1 ? ROP6_INVEN_DETAIL_ROWS.USE : ROP6_INVEN_DETAIL_ROWS.OK;
   return {
-    text: set07Row(state.tables, row) || '', from: -1, kind: 'static', fmtRow: row, names: [],
+    text: empty ? '' : (set07Row(state.tables, row) || ''), from: -1, kind: 'static', fmtRow: row, names: [],
   };
+}
+
+/** Filled-slot count (`got`): slots holding an item index (`!== -1`). */
+function invenGotCount(state) {
+  const src = Array.isArray(state.slots)
+    ? state.slots
+    : (state.rows || []).map((r) => (r ? r.item : -1));
+  return src.filter((v) => v !== -1 && v !== undefined && v !== null).length;
 }
 
 /**
@@ -599,12 +615,25 @@ export function invenDetail(state) {
  * for the other filled slots, the add-target light for `[0x47d]`, pass
  * buttons for `c<[0x480]`. GoGame shows for USE only (`SetInvenType
  * @0x158738-@0x1587a0`; OK hides it `@0x15879e`).
+ *
+ * Empty bag (`got == 0`, fresh Form-14 show): the whole detail-header
+ * group stays hidden — `_pnlItemUseTxt` is shown by `SetState(2)` only
+ * when `got > 0` (`Show(got>0?1:0)` on member `+0xb8` @0x1594ec-0x1594fc:
+ * `cmp r0,#0; ite le` after `GetItemCount @0x14de54`), and the bare-show
+ * settled frame draws neither the Option sprite (`SetInvenType`'s
+ * `+0x2a4` Show never ran) nor either TextBack plate. GoGame (authored
+ * shown, type-gated in `SetInvenType`) still paints for USE.
  */
 export function visibleRoP6InvenCells(state) {
   const sel = state.sel ? state.sel.a47a : state.selected;
   const addTgt = state.sel ? state.sel.a47d : -1;
-  const vis = ['_sgInvenBack', '_pnlPassDraw', '_pnlItemUseTxt', '_sgOption', '_pnlTOption'];
-  vis.push('_sgTextBack0', '_pnlText0', '_sgTextBack1', '_pnlText1');
+  const vis = ['_sgInvenBack', '_pnlPassDraw'];
+  if (invenGotCount(state) > 0) {
+    vis.push('_pnlItemUseTxt', '_sgOption', '_pnlTOption');
+    // One detail text-back per inventory type (USE shows TextBack0, OK
+    // shows TextBack1) — the pair never paints together.
+    vis.push(state.type === 1 ? '_sgTextBack0' : '_sgTextBack1', '_pnlText0', '_pnlText1');
+  }
   const passCount = state.passCount > 0 ? Math.min(2, state.passCount) : 0;
   for (let c = 0; c < passCount; c += 1) {
     vis.push(`_sgPassBack${c}`, `_pnlPassName${c}`);
@@ -906,7 +935,9 @@ export function showRoP6InvenMergeFail({ popupMount, tables }) {
  * (`inven-sprite-end-tick`), so one step lands. Returns `{intent}`.
  */
 export function stepRoP6Inven(state) {
-  if (state.ani.state === 0) state.fade += 1;
+  // The opening fade counter ([0x474]) advances per step through the
+  // fade-in states (0 = pre-open, 2 = open) until the veil settles.
+  if (state.ani.state === 0 || state.ani.state === 2) state.fade += 1;
   if (state.ani.state !== 6) return { intent: null };
   const { kind, slot, char } = state.ani;
   state.ani = { state: 7, kind: 0, slot: -1 };

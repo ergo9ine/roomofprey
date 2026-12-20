@@ -51,7 +51,6 @@ export const ROP3_OFFLINE_POLICY = Object.freeze({
 });
 
 export const ROP3_RANKING_STORAGE_KEY = 'rop3:offline:rankings:v1';
-const MAX_RANKING_RECORDS = 1;
 
 function rankRecordShape(rec, source) {
   if (!rec || typeof rec !== 'object') {
@@ -81,64 +80,47 @@ export function createRoP3RankingStore(storage) {
   if (!storage || typeof storage.getItem !== 'function' || typeof storage.setItem !== 'function') {
     throw new TypeError('rop3 ranking store requires storage with getItem/setItem');
   }
-  let fallbackBoards = {};
-  let writeFailed = false;
-  const cloneBoards = (boards) => Object.fromEntries(
-    Object.entries(boards).map(([board, rows]) => [board, rows.map((r) => ({ ...r }))]),
-  );
+  // Each board owns one local score. A failed write for one board must
+  // neither hide that score behind old storage nor replace a different board.
+  const pending = new Map();
+  const lastRead = new Map();
   const readAll = () => {
-    let raw;
     try {
-      raw = storage.getItem(ROP3_RANKING_STORAGE_KEY);
+      const raw = storage.getItem(ROP3_RANKING_STORAGE_KEY);
+      if (raw == null) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
     } catch {
-      return cloneBoards(fallbackBoards);
-    }
-    if (raw == null || raw === '') return writeFailed ? cloneBoards(fallbackBoards) : {};
-    let parsed;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      return {};
-    }
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw new RangeError('rop3 ranking store payload must be a board map');
-    }
-    const out = {};
-    for (const [board, rows] of Object.entries(parsed)) {
-      if (!Array.isArray(rows)) throw new RangeError(`rop3 ranking board "${board}" must be an array`);
-      out[board] = rows.map((r) => rankRecordShape(r, 'storage'));
-    }
-    return out;
-  };
-  const writeAll = (boards) => {
-    fallbackBoards = cloneBoards(boards);
-    try {
-      storage.setItem(ROP3_RANKING_STORAGE_KEY, JSON.stringify(boards));
-      writeFailed = false;
-    } catch {
-      writeFailed = true;
+      return null;
     }
   };
   return {
     /** Records for one board, in the order they were played (may be []). */
     read(rankType) {
-      const rows = readAll()[String(rankType | 0)] || [];
-      return rows.map((r) => ({ ...r }));
+      const key = String(rankType | 0);
+      if (pending.has(key)) return [{ ...pending.get(key) }];
+      const boards = readAll();
+      if (boards) {
+        const rows = Object.hasOwn(boards, key) ? boards[key] : [];
+        if (!Array.isArray(rows)) throw new RangeError(`rop3 ranking board "${key}" must be an array`);
+        lastRead.set(key, rows.map((r) => rankRecordShape(r, 'storage')));
+      }
+      return (lastRead.get(key) ?? []).map((r) => ({ ...r }));
     },
     /** Append one actually-played record; returns the board afterwards. */
     record(rankType, rec) {
       const shaped = rankRecordShape(rec, 'record()');
-      let boards;
-      try {
-        boards = readAll();
-      } catch {
-        boards = {};
-      }
       const key = String(rankType | 0);
-      const rows = [...(boards[key] || []), shaped];
-      boards[key] = rows.slice(-MAX_RANKING_RECORDS);
-      writeAll(boards);
-      return boards[key].map((r) => ({ ...r }));
+      pending.set(key, shaped);
+      lastRead.set(key, [shaped]);
+      const boards = readAll();
+      if (boards) {
+        for (const [board, row] of pending) boards[board] = [row];
+        try {
+          if (storage.setItem(ROP3_RANKING_STORAGE_KEY, JSON.stringify(boards)) !== false) pending.clear();
+        } catch { /* expected: quota or access denial leaves played scores pending for the next submission */ }
+      }
+      return [{ ...shaped }];
     },
   };
 }

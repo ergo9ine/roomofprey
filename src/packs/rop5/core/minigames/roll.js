@@ -102,7 +102,7 @@
  */
 import { createRoP5Minigame, ROP5_MINIGAME_FORMS } from './minigame.js';
 import { rop5UiError } from '../errors.js';
-import { roP5MinigameSprite } from './form.js';
+import { rop5CancelAnimAt, rop5CancelOutroCut, rop5CutWalk, roP5MinigameSprite } from './form.js';
 import { applyRoP5Patch } from '../patches/policy.js';
 
 function fail(kind, message) {
@@ -300,8 +300,12 @@ function beginRollTick(ctl) {
 export function stepRoP5RollNumberLock(ctl) {
   if (!ctl || ctl.kind !== 'roll_number_lock') fail('roll-shape', 'roll controller required');
   const fx = [];
-  if (ctl.closed) return fx;
+  // The ticks clock is the form-draw clock behind the plate/cancel
+  // sprite anims: it counts step calls from Run even after the close
+  // edge (the native element traversal keeps ticking when the form is
+  // ProcessTicked directly), so it must not freeze at `closed`.
   beginRollTick(ctl);
+  if (ctl.closed) return fx;
   // Native form draw order: BGLayer, all four wheel panels, ForeLayer.
   if (ctl.state === ROP5_ROLL_STATE.SUCCESS) {
     if (ctl.successTicks > ROP5_ROLL_SUCCESS_HOLD) {
@@ -452,6 +456,7 @@ export function roP5RollSurface(ctl) {
     targetCode: ctl.targetCode,
     geometry: ctl.geometry, cancelPressed: ctl.cancelPressed === true,
     result: ctl.result,
+    cancelScript: ctl.cancelScript,
     fired: ctl.fired,
     fore: ctl.fore, ticks: ctl.ticks, outroTick: ctl.outroTick,
     wheels: Object.freeze(ctl.wheels.map((w) => Object.freeze({
@@ -534,10 +539,6 @@ function collectRollPlateControl(control, rects, out) {
 const ROLL_FRAME_STATIC_DATA = 42;
 const ROLL_FRAME_INTRO_DATA = 43;
 const ROLL_FRAME_INTRO_CUTS = 9;
-const ROLL_CANCEL_INTRO_CUTS = 7;
-const ROLL_CANCEL_STATIC_CUTS = 20;
-const ROLL_CANCEL_OUTRO_CUTS = 13;
-const ROLL_ARROW_CUTS = 4;
 
 function rollTicksOf(surface) {
   return Number.isFinite(surface?.ticks) ? Math.max(0, Math.trunc(surface.ticks)) : 0;
@@ -554,7 +555,8 @@ function rollPlateVisible(surface, dataIdx, ticks) {
 }
 
 function rollPlateCut(dataIdx, ticks) {
-  if (dataIdx === 44 || dataIdx === 45) return Math.floor(ticks / 2) % ROLL_ARROW_CUTS;
+  // Staged set-458 arrow clips: 4 cuts held 2 ticks each (`1_458.bin`).
+  if (dataIdx === 44 || dataIdx === 45) return rop5CutWalk([2, 2, 2, 2], ticks);
   if (dataIdx === ROLL_FRAME_INTRO_DATA) return Math.min(ticks, ROLL_FRAME_INTRO_CUTS - 1);
   return 0;
 }
@@ -582,18 +584,16 @@ function rollCancelOp(surface) {
   const r = surface?.geometry?.layout?.reg?.[7];
   if (!r) return null;
   const S = ROP5_ROLL_STATE;
-  const ticks = rollTicksOf(surface);
   const sprite = (dataIdx, cutIdx) => roP5MinigameSprite(263, dataIdx, cutIdx, r.x, r.y, 'roll-cancel');
-  if (surface.state === S.CLOSING) {
-    const outroTick = Number.isFinite(surface.outroTick) ? surface.outroTick : 0;
-    return sprite(2, Math.min(Math.max(0, Math.trunc(outroTick)), ROLL_CANCEL_OUTRO_CUTS - 1));
-  }
-  if (surface.state === S.OPENING) {
-    if (ticks < ROLL_CANCEL_INTRO_CUTS) return sprite(1, ticks);
-    return sprite(0, (ticks - ROLL_CANCEL_INTRO_CUTS) % ROLL_CANCEL_STATIC_CUTS);
+  // The outro clip plays only on the cancel-press path (ACT3 arms the
+  // cancel script); a success-close leaves the static clip running.
+  if (surface.state === S.CLOSING && surface.result != null && surface.result === surface.cancelScript) {
+    return sprite(2, rop5CancelOutroCut(surface.outroTick ?? 0));
   }
   if (surface.cancelPressed === true) return sprite(4, 0);
-  return sprite(0, ticks % ROLL_CANCEL_STATIC_CUTS);
+  // Form-draw clock from Run (intro clip -> static walk), every open state.
+  const { dataIdx, cutIdx } = rop5CancelAnimAt(rollTicksOf(surface));
+  return sprite(dataIdx, cutIdx);
 }
 
 /**
@@ -614,7 +614,12 @@ export function roP5RollPlan(surface, viewW = 960, viewH = 640) {
     el: { box: { x: 0, y: 0, w: viewW, h: viewH }, color: 0xff000000, alpha: 0x32 / 100 },
     addr: '@0x16781a', note: 'BGLayer full dim (alpha 0x32)',
   }];
-  for (const plate of rop5RollFormPlates(surface)) ops.push(plate);
+  // Native form-41 draw order: frame plates under the wheels, then the
+  // wheel strips, then the dial arrows + side ornaments above them.
+  const plates = rop5RollFormPlates(surface);
+  for (const plate of plates) {
+    if (plate.sprite.dataIdx === ROLL_FRAME_STATIC_DATA || plate.sprite.dataIdx === ROLL_FRAME_INTRO_DATA) ops.push(plate);
+  }
   const cx = Math.trunc(viewW / 2);
   const cy = Math.trunc(viewH / 2);
   ROP5_ROLL_AUTHORED.drawWheels.forEach((r, i) => {
@@ -632,6 +637,9 @@ export function roP5RollPlan(surface, viewW = 960, viewH = 640) {
       addr: '@0x16792c', note: `wheel ${i} motion ${w.motion} cut ${w.cut}`,
     });
   });
+  for (const plate of plates) {
+    if (plate.sprite.dataIdx !== ROLL_FRAME_STATIC_DATA && plate.sprite.dataIdx !== ROLL_FRAME_INTRO_DATA) ops.push(plate);
+  }
   const cancel = rollCancelOp(surface);
   if (cancel) ops.push(cancel);
   if (surface.fore > 0) {

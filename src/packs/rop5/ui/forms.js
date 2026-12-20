@@ -2,8 +2,7 @@
  *
  * Pure data decode of the `tag_tUiData` blobs (`gameui.png` set `i` =
  * form id `i+1`; see `CreateForm` @0x15afcc `sl=formId-1`). Every field
- * below is read by the engine function cited; anything else stays an
- * opaque `UNKNOWN_*` byte span. No canvas, no DOM, no audio.
+ * below is read by the engine function cited. No canvas, no DOM, no audio.
  *
  * Record: `.analysis/rop5/audit/F-ui.md` §§2-4,7.
  * @module ui/rop5/forms
@@ -52,6 +51,10 @@ export const ROP5_ID_HIDDEN = 0x00008000; // bit15: no-hit @0x19f83c, skip-impl 
 export const ROP5_ID_SWALLOW = 0x00010000; // bit16: no-hit @0x19f83c, swallow touch @0x19ba04
 export const ROP5_ID_TOUCHABLE_MASK = 0x0001c000; // Touchable @0x19b0fd: (id&mask)==0x4000
 export const ROP5_ID_MODAL_MASK = 0x01800000; // bits23-24: HitTestImpl/FireEvent/Draw gates
+export const ROP5_ID_PLAYING = 0x00080000; // bit19: cflUiSprite::StartWithRepeatMode @0x19ec26 / ProcessTick @0x19cdbe
+export const ROP5_ID_AUTO_DIGITS = 0x00200000; // bit21: LabelNum digit-count / LabelStr multiline wrap / SplitContainer flag
+export const ROP5_ID_SINGLE_CHILD = 0x00400000; // bit22: DrawContainerImpl @0x19c04e single-active-child / LabelNum leadingZero
+export const ROP5_ID_SKIP_DRAW = 0x08000000; // bit27: DrawContainerImpl @0x19c01c skip draw
 
 function u16(bytes, at, what) {
   if (at + 2 > bytes.length) {
@@ -63,6 +66,10 @@ function u16(bytes, at, what) {
 function s16(bytes, at, what) {
   const v = u16(bytes, at, what);
   return v >= 0x8000 ? v - 0x10000 : v;
+}
+
+function s8(bytes, at) {
+  return new DataView(bytes.buffer, bytes.byteOffset + at, 1).getInt8(0);
 }
 
 function u32(bytes, at, what) {
@@ -79,99 +86,144 @@ function span(bytes, at, size, what) {
   return bytes.slice(at, at + size);
 }
 
-/** Decode the kind-specific tail; proven refs are named, the rest stays raw. */
-function decodeTail(kind, bytes, at, formIndex) {
-  const formId = formIndex + 1;
-  const loc = `form ${formId} @${at}`;
+/** RGB565 -> `#rrggbb` via shifts @0x19e70a: r=((c>>11)&0x1f)<<3,
+ *  g=((c>>5)&0x3f)<<2, b=(c&0x1f)<<3 (0xf800/0x7e0 masks, low-5 <<3). */
+function unpackRgb565Hex(c565) {
+  const r = ((c565 >> 11) & 0x1f) << 3;
+  const g = ((c565 >> 5) & 0x3f) << 2;
+  const b = (c565 & 0x1f) << 3;
+  return `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
+
+function decodeImageTail(bytes, at, formIndex, idWord) {
+  const loc = `form ${formIndex + 1} @${at}`;
+  return {
+    imageSetId: bytes[at + 0x10], // u8 -> global image-set table @0x19c8c0
+    drawFlagA: bytes[at + 0x11], // -> [img+0x39]
+    imageIndex: s16(bytes, at + 0x12, `${loc} imageIndex`), // sx -> set lookup @0x19c8c6
+    drawFlagB: bytes[at + 0x14], // -> [img+0x38]
+    extraU16: u16(bytes, at + 0x16, `${loc} imageU16B`), // -> [img+0x3a]
+    selectBit: (idWord >>> 27) & 0xf,
+  };
+}
+
+function decodeLabelNumTail(bytes, at, formIndex, idWord) {
+  const loc = `form ${formIndex + 1} @${at}`;
+  return {
+    alignFlags: u32(bytes, at + 0x10, `${loc} labelnumAlignFlags`),
+    labelNumValue: u32(bytes, at + 0x14, `${loc} labelnumValue`), // -> [el+0x44]
+    imageSetId: bytes[at + 0x18],
+    baseImg: s16(bytes, at + 0x1a, `${loc} labelnumBaseImg`),
+    extraBytes: span(bytes, at + 0x1c, 4, `${loc} labelnumExtra`),
+    digitSpacing: (idWord >>> 24) & 0x7f,
+    leadingZero: (idWord & ROP5_ID_SINGLE_CHILD) !== 0,
+    autoDigits: (idWord & ROP5_ID_AUTO_DIGITS) !== 0,
+  };
+}
+
+function decodeLabelStrTail(bytes, at, formIndex, idWord) {
+  const loc = `form ${formIndex + 1} @${at}`;
+  return {
+    alignFlags: u32(bytes, at + 0x10, `${loc} labelstrAlignFlags`),
+    lineParam: u16(bytes, at + 0x14, `${loc} labelstrLineParam`),
+    extraU16: u16(bytes, at + 0x16, `${loc} labelstrExtraU16`),
+    textColor: u32(bytes, at + 0x18, `${loc} labelstrTextColor`),
+    multiline: (idWord & ROP5_ID_AUTO_DIGITS) !== 0,
+    shadowFlags: (idWord >>> 27) & 3,
+  };
+}
+
+/** Decode the kind-specific leaf tail (all fields ARM32-proven). */
+function decodeTail(kind, bytes, at, formIndex, idWord) {
+  const loc = `form ${formIndex + 1} @${at}`;
   switch (kind) {
     case 0: // cflUiImage::Construct @0x19b27f; SetImage @0x19c8a9
-      return {
-        imageSetId: bytes[at + 0x10], // u8 -> global image-set table @0x19c8c0
-        UNKNOWN_IMAGE_U8B: bytes[at + 0x11], // -> [img+0x39], consumer untraced
-        imageIndex: s16(bytes, at + 0x12, `${loc} imageIndex`), // sx -> set lookup @0x19c8c6
-        UNKNOWN_IMAGE_U8D: bytes[at + 0x14], // -> [img+0x38], consumer untraced
-        UNKNOWN_IMAGE_U16B: u16(bytes, at + 0x16, `${loc} imageU16B`), // -> [img+0x3a]
-      };
-    case 1: // cflUiLabelNum::Construct @0x19ce55
-      return {
-        UNKNOWN_LABELNUM_BYTES: span(bytes, at + 0x10, 0x10, `${loc} labelnum`),
-        labelNumValue: u32(bytes, at + 0x14, `${loc} labelnumValue`), // -> [el+0x44]
-      };
-    case 2: // cflUiLabelStr::Construct @0x19e6d5 (no text ref in record: F-ui.md §7)
-      return { UNKNOWN_LABELSTR_BYTES: span(bytes, at + 0x10, 0x0c, `${loc} labelstr`) };
-    case 3: // cflUiSprite::Construct @0x19ec3f
+      return decodeImageTail(bytes, at, formIndex, idWord);
+    case 1: // cflUiLabelNum::Construct @0x19ce54 / DrawImpl @0x19e134
+      return decodeLabelNumTail(bytes, at, formIndex, idWord);
+    case 2: // cflUiLabelStr::Construct @0x19e6d4 / DrawImpl @0x19e780
+      return decodeLabelStrTail(bytes, at, formIndex, idWord);
+    case 3: // cflUiSprite::Construct @0x19ec3e
       return {
         spriteSetId: s16(bytes, at + 0x10, `${loc} spriteSetId`), // ResolveSpriteInfoPtr @0x19ac80
         spriteIndex: s16(bytes, at + 0x12, `${loc} spriteIndex`), // SetSpriteIndex @0x192948
-        UNKNOWN_SPRITE_U16A: u16(bytes, at + 0x14, `${loc} spriteU16A`),
-        UNKNOWN_SPRITE_U16B: u16(bytes, at + 0x16, `${loc} spriteU16B`),
+        originOffsetX: u16(bytes, at + 0x14, `${loc} spriteOriginX`),
+        originOffsetY: u16(bytes, at + 0x16, `${loc} spriteOriginY`),
+        spriteAutoStart: ((idWord >>> 23) & 1) === 0,
+        spriteRepeatMode: (idWord >>> 24) & 3,
       };
-    case 4: // cflUiButton::Construct @0x19c2b7
+    case 4: // cflUiButton::Construct @0x19c2b6: copies data+0x10..0x1f, reads [el+0x3a]=mode
       return {
-        UNKNOWN_BUTTON_BYTES: span(bytes, at + 0x10, 0x10, `${loc} button`),
-        buttonMode: bytes[at + 0x1a], // ==2 -> sprite art branch @0x19c2d2
-        buttonSpriteSetId: s16(bytes, at + 0x14, `${loc} buttonSetId`),
-        buttonSpriteIndex: s16(bytes, at + 0x16, `${loc} buttonIndex`),
+        buttonSpriteSetId: s16(bytes, at + 0x10, `${loc} buttonSetId`),
+        buttonSpriteIndex: s16(bytes, at + 0x12, `${loc} buttonIndex`),
+        buttonMode: bytes[at + 0x16], // ==2 -> sprite art branch @0x19c2d2
+        rawBytes: span(bytes, at + 0x10, 0x10, `${loc} button`),
       };
     case 5: // cflUiImageList::Construct @0x19f0a1
       return {
-        UNKNOWN_IMAGELIST_BYTES: span(bytes, at + 0x10, 0x08, `${loc} imagelist`),
+        listFlags: span(bytes, at + 0x10, 4, `${loc} imagelistFlags`),
         imageSetId: u16(bytes, at + 0x14, `${loc} imagelistSetId`), // global table @0x19f0d8
-        UNKNOWN_IMAGELIST_U16B: u16(bytes, at + 0x16, `${loc} imagelistU16B`),
+        extraU16: u16(bytes, at + 0x16, `${loc} imagelistU16B`),
       };
     case 6: // cflUiEditBox::Construct @0x19c081
       return {
-        UNKNOWN_EDITBOX_BYTES: span(bytes, at + 0x10, 0x04, `${loc} editbox`),
+        editFlags: span(bytes, at + 0x10, 4, `${loc} editboxFlags`),
         editMaxLen: bytes[at + 0x11] === 0 ? 0x20 : bytes[at + 0x11], // cflTextField @0x1c11b8
       };
     case 7: // cflUiCustom::Construct @0x19b739
-      return { UNKNOWN_CUSTOM_U32: u32(bytes, at + 0x10, `${loc} customU32`) };
-    case 11: // cflUiDERect::Construct @0x19be85
-      return { UNKNOWN_DERECT_BYTES: span(bytes, at + 0x10, 0x10, `${loc} derect`) };
-    case 12: // cflUiDEImage::Construct @0x19beb7
+      return { customParam: u32(bytes, at + 0x10, `${loc} customParam`) };
+    case 11: { // cflUiDERect::Construct @0x19be84
+      const colorRgba = u32(bytes, at + 0x14, `${loc} derectColor`);
       return {
-        imageSetId: bytes[at + 0x10],
-        UNKNOWN_IMAGE_U8B: bytes[at + 0x11],
-        imageIndex: s16(bytes, at + 0x12, `${loc} deimageIndex`),
-        UNKNOWN_IMAGE_U8D: bytes[at + 0x14],
-        UNKNOWN_IMAGE_U16B: u16(bytes, at + 0x16, `${loc} deimageU16B`),
-        UNKNOWN_DEIMAGE_BYTES: span(bytes, at + 0x18, 0x08, `${loc} deimage`),
+        rectFlags: u32(bytes, at + 0x10, `${loc} derectFlags`),
+        colorRgba,
+        colorRgb: (colorRgba >>> 8) & 0xffffff,
+        alpha: colorRgba & 0xff,
+        rectExtra: span(bytes, at + 0x18, 8, `${loc} derectExtra`),
       };
-    case 15: // cflUiDockLabelNum::Construct @0x19ce97
+    }
+    case 12: // cflUiDEImage::Construct @0x19beb6
       return {
-        UNKNOWN_LABELNUM_BYTES: span(bytes, at + 0x10, 0x10, `${loc} docklabelnum`),
-        labelNumValue: u32(bytes, at + 0x14, `${loc} docklabelnumValue`),
-        UNKNOWN_DOCKLABELNUM_U16A: u16(bytes, at + 0x1e, `${loc} docknumA`),
-        UNKNOWN_DOCKLABELNUM_U16B: u16(bytes, at + 0x20, `${loc} docknumB`),
-        UNKNOWN_DOCKLABELNUM_U16C: u16(bytes, at + 0x22, `${loc} docknumC`),
+        ...decodeImageTail(bytes, at, formIndex, idWord),
+        deImageExtra: span(bytes, at + 0x18, 8, `${loc} deimageExtra`),
       };
-    case 16: // cflUiDockLabelStr::Construct @0x19e6ff
+    case 15: // cflUiDockLabelNum::Construct @0x19ce96
       return {
-        UNKNOWN_LABELSTR_BYTES: span(bytes, at + 0x10, 0x0c, `${loc} docklabelstr`),
-        textColor565: u16(bytes, at + 0x18, `${loc} textColor565`), // 565 unpack @0x19e70a
-        UNKNOWN_DOCKLABELSTR_U16A: u16(bytes, at + 0x1a, `${loc} dockstrA`),
-        UNKNOWN_DOCKLABELSTR_U16B: u16(bytes, at + 0x1c, `${loc} dockstrB`),
-        UNKNOWN_DOCKLABELSTR_U16C: u16(bytes, at + 0x1e, `${loc} dockstrC`),
+        ...decodeLabelNumTail(bytes, at, formIndex, idWord),
+        dockA: u16(bytes, at + 0x1e, `${loc} docknumA`),
+        dockB: u16(bytes, at + 0x20, `${loc} docknumB`),
+        dockC: u16(bytes, at + 0x22, `${loc} docknumC`),
       };
+    case 16: { // cflUiDockLabelStr::Construct @0x19e6fe
+      const textColor565 = u16(bytes, at + 0x18, `${loc} textColor565`);
+      return {
+        ...decodeLabelStrTail(bytes, at, formIndex, idWord),
+        textColor565,
+        textColorHex: unpackRgb565Hex(textColor565),
+        dockA: u16(bytes, at + 0x1a, `${loc} dockstrA`),
+        dockB: u16(bytes, at + 0x1c, `${loc} dockstrB`),
+        dockC: u16(bytes, at + 0x1e, `${loc} dockstrC`),
+      };
+    }
     default:
       throw rop5UiError('internal', `${loc}: leaf tail for kind ${kind}`);
   }
 }
 
-/** Decode container header extras (offsets past count stay opaque). */
-function decodeContainerHead(kind, bytes, at, formIndex) {
-  const formId = formIndex + 1;
-  const loc = `form ${formId} @${at}`;
+/** Decode container header extras (kinds 8/9/14/17). */
+function decodeContainerHead(kind, bytes, at, formIndex, idWord) {
+  const loc = `form ${formIndex + 1} @${at}`;
   const headSize = CONTAINER_HEADER.get(kind) ?? 0;
   const head = {
     count: bytes[at + 0x10], // child count -> [el+0x34] @0x19c4a4
-    UNKNOWN_HEAD_S8: new DataView(bytes.buffer, bytes.byteOffset + at + 0x11, 1).getInt8(0),
-    UNKNOWN_HEAD_U16A: u16(bytes, at + 0x12, `${loc} headU16A`),
-    UNKNOWN_HEAD_U16B: headSize >= 0x18 ? u16(bytes, at + 0x14, `${loc} headU16B`) : 0,
-    UNKNOWN_HEAD_U16C: headSize >= 0x18 ? u16(bytes, at + 0x16, `${loc} headU16C`) : 0,
+    anchorMode: s8(bytes, at + 0x11),
+    layoutParam: u16(bytes, at + 0x12, `${loc} headLayoutParam`),
+    marginX: headSize >= 0x18 ? u16(bytes, at + 0x14, `${loc} headMarginX`) : 0,
+    marginY: headSize >= 0x18 ? u16(bytes, at + 0x16, `${loc} headMarginY`) : 0,
+    singleActiveChild: (idWord & ROP5_ID_SINGLE_CHILD) !== 0,
   };
   if (kind === 8) {
-    head.scroller = new DataView(bytes.buffer, bytes.byteOffset + at + 0x18, 1).getInt8(0); // InitScroller @0x19fc74
+    head.scroller = s8(bytes, at + 0x18); // InitScroller @0x19fc74
   }
   return head;
 }
@@ -198,11 +250,12 @@ function parseControl(bytes, at, formIndex, depth, chain) {
     throw rop5UiError('record-cycle', `${loc}: containment cycle (engine recurses @0x19fddf)`);
   }
   chain.add(at);
+  const idWord = u32(bytes, at, `${loc} idWord`); // -> [el+0x14] @0x19b11a
   const control = {
     offset: at,
     kind,
     kindName,
-    idWord: u32(bytes, at, `${loc} idWord`), // -> [el+0x14] @0x19b11a
+    idWord,
     id16: u16(bytes, at + 4, `${loc} id16`), // -> [el+0x18] @0x19b11e
     flags8: bytes[at + 7], // -> [el+0x1b] @0x19b126, consumer untraced
     x: s16(bytes, at + 8, `${loc} x`), // -> [el+0x1c] @0x19b12a
@@ -219,7 +272,7 @@ function parseControl(bytes, at, formIndex, depth, chain) {
     if (at + headerSize > bytes.length) {
       throw rop5UiError('control-overrun', `${loc} ${kindName} header past ${bytes.length}`);
     }
-    control.tail = decodeContainerHead(kind, bytes, at, formIndex);
+    control.tail = decodeContainerHead(kind, bytes, at, formIndex, idWord);
     const count = control.tail.count;
     const tableAt = at + headerSize;
     if (tableAt + count * 2 > bytes.length) {
@@ -237,7 +290,7 @@ function parseControl(bytes, at, formIndex, depth, chain) {
   if (at + size > bytes.length) {
     throw rop5UiError('control-overrun', `${loc} ${kindName} tail past ${bytes.length}`);
   }
-  control.tail = decodeTail(kind, bytes, at, formIndex);
+  control.tail = decodeTail(kind, bytes, at, formIndex, idWord);
   chain.delete(at);
   return control;
 }
@@ -268,10 +321,10 @@ export function parseRoP5Form(bytes, opts = {}) {
     w: u16(bytes, 12, `${loc} header w`),
     h: u16(bytes, 14, `${loc} header h`),
     count,
-    UNKNOWN_FORM_S8: new DataView(bytes.buffer, bytes.byteOffset + 0x11, 1).getInt8(0), // -> [form+0x54] @0x19ddbc
-    UNKNOWN_FORM_U16A: u16(bytes, 0x12, `${loc} header u16A`), // -> [form+0x48] @0x19dda6
-    UNKNOWN_FORM_U16B: u16(bytes, 0x14, `${loc} header u16B`), // -> [form+0x4c] @0x19ddaa
-    UNKNOWN_FORM_U16C: u16(bytes, 0x16, `${loc} header u16C`), // -> [form+0x4e] @0x19ddb0
+    formMode: s8(bytes, 0x11), // -> [form+0x54] @0x19ddbc
+    headerParamA: u16(bytes, 0x12, `${loc} headerParamA`), // -> [form+0x48] @0x19dda6
+    headerParamB: u16(bytes, 0x14, `${loc} headerParamB`), // -> [form+0x4c] @0x19ddaa
+    headerParamC: u16(bytes, 0x16, `${loc} headerParamC`), // -> [form+0x4e] @0x19ddb0
   };
   const chain = new Set();
   const children = [];

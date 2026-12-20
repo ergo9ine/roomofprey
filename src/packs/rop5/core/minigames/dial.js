@@ -97,54 +97,11 @@
  * @module ui/rop5/mg-dial
  */
 import { rop5UiError } from '../errors.js';
-import { roP5MinigameDim, roP5MinigameSprite } from './form.js';
+import { rop5CancelAnimAt, rop5CancelOutroCut, roP5MinigameDim, roP5MinigameSprite } from './form.js';
 import { applyRoP5Patch } from '../patches/policy.js';
-import { describeRoP5NextCut, freshRoP5Anim } from '../sprite-anim.js';
 
 function fail(kind, message) {
   throw rop5UiError(kind, message);
-}
-
-const DIAL_CANCEL_CUTS = Object.freeze({ 0: 20, 1: 7, 2: 13, 4: 1 });
-
-function dialCutIndexFromFrames(data, dataIdx, frames) {
-  const ticks = Number.isFinite(frames) ? Math.max(0, Math.trunc(frames)) : 0;
-  if (dataIdx === 0) return ticks % 20; // SET_263:0 static 20-cut idle loop
-  const cutData = data?.cuts?.length
-    ? (data.cutCount ? data : { ...data, cutCount: data.cuts.length })
-    : null;
-  if (cutData) {
-    const cycle = cutData.cuts.reduce((sum, cut) => sum + (Number.isFinite(cut?.duration) ? cut.duration : 0) + 1, 0);
-    let anim = freshRoP5Anim(dataIdx);
-    const steps = cycle > 0 ? ticks % cycle : 0;
-    for (let i = 0; i < steps; i += 1) anim = describeRoP5NextCut(cutData, anim).state;
-    if (Number.isInteger(anim.cutIdx)) return Math.min(anim.cutIdx, cutData.cutCount - 1);
-  }
-  const count = DIAL_CANCEL_CUTS[dataIdx] ?? 1;
-  return count > 0 ? ticks % count : 0;
-}
-
-function dialSet263Set(geometry) {
-  const sets = geometry ? geometry.sets : null;
-  if (sets && sets[263]) return sets[263];
-  const raw = geometry ? geometry.cutData : null;
-  if (raw && raw.spriteDatas) return raw;
-  if (raw && raw[263]) return raw[263];
-  if (geometry && geometry.setNo === 263) return geometry.set;
-  return null;
-}
-
-function dialSet263Data(source, dataIdx) {
-  const geometry = source ? source.geometry : null;
-  const set = dialSet263Set(geometry);
-  if (set && set.spriteDatas) return set.spriteDatas[dataIdx] ?? null;
-  if (Array.isArray(set)) return set[dataIdx] ?? null;
-  if (set && set.cuts) return set;
-  const cut = source ? source.cutData : null;
-  const direct = typeof cut === 'function' ? cut(263, dataIdx) : cut;
-  if (direct && direct.spriteDatas) return direct.spriteDatas[dataIdx] ?? null;
-  if (Array.isArray(direct)) return direct[dataIdx] ?? null;
-  return null;
 }
 
 function resolveDialCancelRect(opts) {
@@ -188,13 +145,6 @@ function dialInCancel(st, x, y) {
   return dialRectHit(dialCancelRect(st), x, y);
 }
 
-function dialCancelDataIdx(surface) {
-  if (surface.cancelPressed === true) return 4;
-  if (surface.closing === true || surface.state === ROP5_DIAL_STATE.FADE_OUT) return 2;
-  if (surface.opening === true || surface.state === ROP5_DIAL_STATE.FADE_IN) return 1;
-  return 0;
-}
-
 function dialCancelVisible(surface) {
   return surface.state === ROP5_DIAL_STATE.INPUT
     || surface.state === ROP5_DIAL_STATE.FADE_IN
@@ -203,9 +153,14 @@ function dialCancelVisible(surface) {
 
 function dialCancelOp(surface, rect) {
   if (!rect) return null;
-  const dataIdx = dialCancelDataIdx(surface);
-  const frames = surface.stateFrames ?? surface.frames ?? 0;
-  const cutIdx = dialCutIndexFromFrames(dialSet263Data(surface, dataIdx), dataIdx, frames);
+  // Form-draw clock from Run (intro clip -> static walk); pressed/outro legs.
+  if (surface.cancelPressed === true) {
+    return roP5MinigameSprite(263, 4, 0, rect.x, rect.y, 'dial-cancel');
+  }
+  if (surface.closing === true || surface.state === ROP5_DIAL_STATE.FADE_OUT) {
+    return roP5MinigameSprite(263, 2, rop5CancelOutroCut(surface.stateFrames ?? 0), rect.x, rect.y, 'dial-cancel');
+  }
+  const { dataIdx, cutIdx } = rop5CancelAnimAt(surface.frames ?? 0);
   return roP5MinigameSprite(263, dataIdx, cutIdx, rect.x, rect.y, 'dial-cancel');
 }
 
@@ -825,14 +780,22 @@ function dialNumberBoxIntroTick(surface) {
 }
 
 function dialNumberOps(surface, rects) {
+  // During the fade-in the number box has not been drawn yet (the
+  // ForeLayer entry still owns the frame); its intro starts at INPUT.
+  if (surface.state === ROP5_DIAL_STATE.FADE_IN) return [];
   const group = { 2: 2, 3: 9, 4: 18 }[surface.count];
   if (group === undefined) return [];
   const bg = rects[group + 1];
   const staticData = DIAL_NUMBER_BOX_STATIC[surface.count];
   const introTick = dialNumberBoxIntroTick(surface);
-  const intro = introTick < DIAL_NUMBER_BOX_INTRO_CUTS;
+  // Untouched dial (no entry, no tick sound yet): the custom draw holds the
+  // 9-cut intro frame at cut 0 and no digit slots are shown; the frame
+  // releases to the live digit sprites once interaction starts.
+  const untouched = surface.entered.length === 0 && surface.index === 0
+    && (!Array.isArray(surface.sounds) || surface.sounds.length === 0);
+  const intro = untouched || introTick < DIAL_NUMBER_BOX_INTRO_CUTS;
   const out = [roP5MinigameSprite(459, intro ? staticData + 1 : staticData,
-    intro ? introTick : 0, bg.x, bg.y + (surface.numberOffsetY ?? 0), 'dial-number-frame')];
+    intro ? (untouched ? 0 : introTick) : 0, bg.x, bg.y + (surface.numberOffsetY ?? 0), 'dial-number-frame')];
   if (intro) return out; // 9-cut number-box intro hides the digit slots until it ends
   for (const [i, n] of surface.numberSprites.entries()) {
     const r = rects[group + 3 + i];

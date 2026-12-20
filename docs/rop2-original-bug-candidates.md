@@ -5,17 +5,19 @@
 >
 > ※ 후보 목록 아래 '항목별 위치'의 파일 경로는 Wave 4 모듈 경로(`src/packs/rop1|2|3/...`)로 표기했으며, 행 번호는 이관 전 구 파일 기준 기록이다.
 
-팩2(검은방 2) 클린룸 감사에서 **원본 APK 자체의 버그로 보이는 동작**을 모은 문서다. 정책상 포트는 이 동작을 원본 그대로 재현한다. 보정 여부는 사용자가 정한다.
+팩2(검은방 2) 클린룸 감사에서 **원본 APK 자체의 버그로 보이는 동작**을 모은 문서다. 기본 `patched`는 승인된 보정을 따르고 `strict-original`은 원본 동작을 그대로 재현한다. 보정 여부는 사용자가 정한다.
 
 - 보정하기로 하면 해당 항목을 [승인된 원본 동작 개선](rop2-original-bug-fixes.md) 표에 ROP2-Bxx로 올리고, 코드의 `ORIGINAL-BUG <ID>` 표시 지점을 보정안대로 고친다.
-- 이미 승인되어 포트가 원본과 다르게 동작하는 항목(ROP2-B01)은 이 문서에 넣지 않는다. [승인된 원본 동작 개선](rop2-original-bug-fixes.md)에 감사 항목 ID와 함께 있다.
+- 아래 표는 1차부터 7차까지 152건과 2026년 12월 18일 승인된 P2-24 한 건을 합친 153건이다. 사전 승인 규칙 ROP2-B01부터 ROP2-B04까지 네 건은 이 153건 집계에서 제외하며 [승인된 원본 동작 개선](rop2-original-bug-fixes.md)에 있다.
 - 원본 코드에는 있지만 출하된 게임 데이터로는 일어나지 않는 동작(도달 불가)은 이 문서에 넣지 않는다. 그 판정과 근거는 감사 기록에만 남긴다.
 - 감사 라운드마다 ID가 새로 매겨진다. 2차 이후 항목은 ID 뒤에 `(2차)`처럼 라운드를 붙인다. 코드의 `ORIGINAL-BUG` 표시는 라운드 없이 원래 ID를 쓰므로, 같은 ID의 표시가 두 곳이면 항목별 위치의 파일 경로로 구분한다.
 - 이 문서는 클린룸 감사 기록에서 생성된다. 이전 감사 문서를 근거로 쓰지 않는다.
 
-> **2026-11-27 7차 클린룸 감사·분류 완료 (152/152)**: 승인(Approved, ROP2-B05..ROP2-B25) **142건**(기존 승인 45건 + 기존 `keep-native` 승격 75건 + 7차 신규 22건) + 원본 유지(keep-native) **10건** = **152건** 전체 판정 완료 (사전 승인 ROP2-B01..ROP2-B04 4건 포함 총 25개 정책 규칙). 상세 보정 위치·정책은 [승인된 원본 동작 개선](rop2-original-bug-fixes.md) 및 `src/packs/rop2/core/patches/policy.js` 참고.
+> **2026년 11월 27일 기준 1차부터 7차까지 152건** 승인 142건, 원본 유지 10건이다. 승인 142건은 기존 승인 45건, 기존 원본 유지 승격 75건, 7차 신규 22건의 합이다. 상세 내용은 [승인된 원본 동작 개선](rop2-original-bug-fixes.md) 및 `src/packs/rop2/core/patches/policy.js`를 참고한다.
 
-| ID | 항목 | 원본 동작 | 버그로 보는 이유 | 현재 포트 | 보정안 | 2026-11-27 판정 |
+[P2-24 엔딩16 ‘농락’ 제목이 흰 배경에 가려지는 문제](#p2-24)는 2026년 12월 18일에 `ROP2-B26`으로 승인됐다.
+
+| ID | 항목 | 원본 동작 | 버그로 보는 이유 | 현재 포트 | 보정안 | 판정 |
 |---|---|---|---|---|---|---|
 | P2-S06-18 | 앱 복귀 때마다 프레임 속도가 20fps(50ms)로 강제된다 | MainFrame_ShowNotify @0x5c048가 MyTimer_setTimer @0x68c04를 호출하고, 그 안에서 MyTimer_setFrameRateMenu @0x68b4c가 mov r0,#0x14(20fps)를 넘겨 50ms를 무조건 설정한다. 미니게임 중이 아닌 일반 방이나 타이틀에서 복귀해도 사용자가 옵션에서 고른 속도가 50ms로 덮어써진다. | 일시정지에서 복귀할 때는 화면 갱신만 재개하면 되는데, 복귀할 때마다 사용자가 고른 프레임 속도를 무시하고 20fps로 되돌린다. 미니게임 복귀용 규칙이 모든 복귀에 적용된 것으로 보인다. | patched: ROP2-B15 보정 / strict-original: 원본 재현 | 복귀 시에는 저장된/선택된 프레임 속도를 유지하고, 미니게임에서 복귀할 때만 50ms를 강제한다. | `Approved (ROP2-B15)` |
 | P2-S08-11 | ResReQ 완료 첫 프레임이 이전 선택지의 회색 펜 색을 물려받는다 | ResReQ_Render 상태 1은 본문 텍스트를 @0x74cf8에서 그린 뒤에야 @0x74d2c에서 HF_SetColor로 흰색을 설정한다. 그래서 완료 화면의 첫 프레임은 직전 선택지(아니오)의 회색(#4c4c4c) 펜으로 그려지고, 다음 프레임부터 흰색이 된다. | 본문을 그리기 전에 펜 색을 설정하지 않아 이전 화면의 색이 그대로 새어 나온다. 같은 프레임 안에서 색을 먼저 지정하면 사라질 단순한 순서 실수다. | patched: ROP2-B21 보정 / strict-original: 원본 재현 | 상태 1 첫 프레임부터 본문을 흰색(p.msg.color)으로 그린다. | `Approved (ROP2-B21)` |
@@ -163,12 +165,13 @@
 | S13-R7-02 (7차) | MiniGame_KeyProc 인트로 팝업에서 비게이트 키 입력 시 _iKeyCode 미초기화로 OK/CLR/터치 차단 | MiniGame_KeyProc @0x67f98의 인트로 팝업 분기(@0x68118)는 OK/CLR 외 비게이트 키가 들어오면 `_iKeyCode`를 `NOKEY`로 비우지 않고 반환한다. 이로 인해 `MiniGame_KeyPressed @0x640d4`가 비어 있지 않은 슬롯을 보고 후속 OK/CLR/터치 입력을 모두 거부한다. | 인트로 화면에서 방향키나 숫자키를 한 번 잘못 누르면 팝업을 닫거나 진행하는 모든 후속 입력이 먹통이 되는 입력 잠금 버그다. | patched: ROP2-B23 보정 / strict-original: 원본 재현 | 인트로 팝업에서 비게이트 키를 1패스 처리한 뒤에도 `miniKeyProcClearsLatch`가 `true`를 반환해 `_iKeyCode` 래치를 즉시 비운다. | `Approved (ROP2-B23)` |
 | S13-R7-03 (7차) | 타이밍(slots 4/8) MiniGame_KeyProc -> Timing_pressKey가 OK/방향키를 오답 100으로 처리해 HP 차감 및 글리프 실패 유발 | 타이밍 미니게임(슬롯 4/8) PLAY 중 `MiniGame_KeyProc @0x682c8`가 `OK(-5)`나 방향키 등 비숫자·비특수 키를 `Timing_pressKey @0x6430c`에 그대로 전달하고, `pressKey`는 이를 `v = 100`으로 매핑한 뒤 `command[pos]`와 불일치로 판정해 HP를 차감하고 글리프를 실패(`flag = 3`) 처리한다. | 커맨드 입력 키(`0..9`, `*`, `#`)가 아닌 확인·방향키를 실수로 눌렀을 뿐인데 오답 패널티로 HP가 깎이고 라운드가 망가진다. | patched: ROP2-B23 보정 / strict-original: 원본 재현 | `Timing_pressKey`에서 매핑되지 않은 키(`v === 100`)는 즉시 무시해 HP 차감과 글리프 실패를 막는다. | `Approved (ROP2-B23)` |
 | S13-R7-04 (7차) | 아날로그 자물쇠(slots 0/1) 회전 중 행 전환 시 회전 미정산으로 새 행 숫자 공백 및 회전 전이 | 아날로그 자물쇠(슬롯 0/1)에서 숫자가 회전 중(`mode <= 1`)일 때 상하 방향키나 다른 행 터치로 `cursor`를 바꾸면 `mode`를 정산(`-1`)하지 않아, 방금 선택한 새 행의 정적 숫자가 공백으로 사라지고 이전 행의 회전 애니메이션이 새 행으로 옮겨간다. | 회전 애니메이션 상태가 이전 행에 종속되지 않고 전역 `mode`에 묶여 있으면서 행 전환 시 초기화되지 않아 시각·상태 불일치를 일으킨다. | patched: ROP2-B23 보정 / strict-original: 원본 재현 | 키보드 또는 터치로 아날로그 자물쇠 행(`cursor`)이 바뀔 때 진행 중이던 회전 `mode <= 1`을 즉시 `-1`로 정산한다. | `Approved (ROP2-B23)` |
-| S15-R7-01 (7차) | Collection_Proc 및 NetMenu_buySuc 12칸 만석 시 열쇠 아이템(130/131/132) 영구 소실·_switchColl 선점·무"at" 신규 "at" 생성 | 가방 12칸이 가득 찬 상태에서 컬렉션 달성 보상(`Collection_Proc @0x7491c`, 아이템 `130/131/132`)이나 캐시샵 구매(`NetMenu_buySuc @0x6ab28`)가 실행되면 삽입이 실패해도 열쇠 아이템을 버린 채 `_switchColl` 비트를 먼저 세우고 거짓 완료 팝업을 띄운다. 또한 런 세이브 `"at"`이 없는 컬렉션 허브에서도 `Collection_Proc @0x74998`이 `GameData_SaveGame`을 호출해 허위 `"at"` 세이브를 생성한다. | 만석으로 인해 열쇠 아이템을 실제로 받지 못했는데도 영구 수령 처리되어 해당 회차에서 다시 획득할 수 없게 되고, 빈 프로필에 가짜 진행 세이브가 생겨난다. | patched: ROP2-B19 보정 / strict-original: 원본 재현 | 가방 만석 시 컬렉션 보상은 `_switchColl`을 `0`으로 유지한 채 보류하고 캐시샵은 만석 거절 안내로 복귀하며, 런이 없을 때는 `"at"` 대신 `"ia"`만 단독 저장한다. | `Approved (ROP2-B19)` |
-| S15-R7-02 (7차) | NewGame_selectNewGame / GameData_LoadGame '처음부터'가 "ia"를 초기화하지 않아 이전 런 컬렉션 열쇠 및 _switchColl 계승 | '처음부터'(`NewGame_selectNewGame @0x75400` / `GameData_LoadGame @0x42330..0x4236c`) 시작 시 아이템 세이브 `"ia"`를 초기화하지 않아 직전 런의 컬렉션 열쇠(`130..132`)와 이미 수령한 `_switchColl` 비트가 새 게임으로 그대로 이어진다. | 새 회차는 모든 진행과 소지품을 비우고 시작해야 하는데(`Restart` 회차 계승과 구분), `"ia"` 미초기화로 이전 회차 열쇠가 처음부터 가방에 남아 있다. | patched: ROP2-B19 보정 / strict-original: 원본 재현 | `'처음부터'`(`beginNewGame`)에서는 `resetItemState`로 가방과 `collSwitch`를 `0`으로 초기화하고, `Restart`(`loadRun({ full: false })`)에서만 기존 컬렉션 아이템 계승을 유지한다. | `Approved (ROP2-B19)` |
+| S15-R7-01 (7차) | Collection_Proc 및 NetMenu_buySuc 12칸 만석 시 열쇠 아이템(130/131/132) 영구 소실·_switchColl 선점·무"at" 신규 "at" 생성 | 가방 12칸이 가득 찬 상태에서 컬렉션 달성 보상(`Collection_Proc @0x7491c`, 아이템 `130/131/132`)이나 캐시샵 구매(`NetMenu_buySuc @0x6ab28`)가 실행되면 삽입이 실패해도 열쇠 아이템을 버린 채 `_switchColl` 비트를 먼저 세우고 거짓 완료 팝업을 띄운다. 또한 런 세이브 `"at"`이 없는 컬렉션 허브에서도 `Collection_Proc @0x74998`이 `GameData_SaveGame`을 호출해 허위 `"at"` 세이브를 생성한다. | 만석으로 인해 열쇠 아이템을 실제로 받지 못했는데도 영구 수령 처리되어 해당 회차에서 다시 획득할 수 없게 되고, 빈 프로필에 가짜 진행 세이브가 생겨난다. | patched: ROP2-B19 보정 / strict-original: 원본 재현 | 가방이 가득해 아직 지급하지 못한 컬렉션 보상은 보류하고 `_switchColl` 비트를 세우지 않으며, 캐시샵은 만석 거절 안내로 복귀하고, 런이 없을 때는 `"at"` 대신 `"ia"`만 단독 저장한다. | `Approved (ROP2-B19)` |
+| S15-R7-02 (7차) | NewGame_selectNewGame / GameData_LoadGame '처음부터'의 "ia" 열쇠와 수집 비트 유지(2026-12-17 정정) 및 첫 자동저장 실패 보호 | 원본 '처음부터'(`NewGame_selectNewGame @0x75400` 삭제는 첫 자동저장 전 직전 `"at"`만 제거, `GameData_LoadGame(1)` @0x42350 -> `Item_removeAllExceptCollItem` @0x57074)는 성공 시작 시 일반 아이템만 비우고 컬렉션 열쇠 `130`/`131`/`132`와 `ia[24]`(`_switchColl`, 플래그 단독 포함)는 유지된다. | 7차 분류 당시에는 `"ia"` 계승을 누락 버그로 기재했으나 2026-12-17 재확인 결과 원본·`strict-original`·`patched` 모두 `130`/`131`/`132`와 `_switchColl`을 유지한다. 실제 보호 대상은 읽기·쓰기 거부 또는 첫 자동저장 실패 시 기존 `ia` 열쇠와 `profile`/`sob` 엔딩을 잃고 허위 진행하는 저장 무결성 위험이다. | patched: ROP2-B19 보정 / strict-original: 원본 재현 | `patched`에서도 `130`/`131`/`132` 및 `ia[24]`(`_switchColl`) 유지와 일반 아이템 초기화를 그대로 두며 `GameData_LoadGame:newgame-reset-ia`는 이름과 달리 관측 텔레메트리 전용이다. `ROP2-B19`는 첫 자동저장 실패 시 `ia` 열쇠·기존 `profile`/`sob` 엔딩을 보존하고 실패 안내를 띄운다. | `Approved (ROP2-B19)` |
 | S15-R7-03 (7차) | GameData_SaveEndSwitch가 "at"+0x1e0 _switchShowHero 저장을 누락해 엔딩/게임오버 저장 시 주인공 해금 초상화 소실 | 엔딩/게임오버 컬렉션 저장 함수 `GameData_SaveEndSwitch @0x414d4`가 다른 컬렉션 스위치는 복사하면서 `"at"+0x1e0` 위치의 `_switchShowHero` 워드를 저장 레코드에 기록하지 않아 엔딩·게임오버 저장 후 주인공 해금 초상화가 소실된다. | 일반 `SaveGame`에는 포함되는 주인공 해금 플래그가 `SaveEndSwitch`에서 누락되어 컬렉션 저장 시 해금 기록이 유실된다. | patched: ROP2-B19 보정 / strict-original: 원본 재현 | `saveEndSwitch`에서 `live.showHero`를 `rec.showHero`에 비트 OR로 병합해 엔딩/게임오버 저장 시에도 주인공 해금 초상화를 보존한다. | `Approved (ROP2-B19)` |
 | S16-R7-01 (7차) | 무음 방 수첩 닫기(GameFrame_Process) 및 옵션 CLR 시 requestedBgmIdx < 0/NULL 클립 무음 방에서 이전 BGM 부활 | `requestedBgmIdx < 0`이거나 `NULL` 클립으로 설정된 무음 방에서 수첩을 닫으면 `GameFrame_Process @0x4590c`의 첫 프레임 재생 플래그가 이전 `_iBgIdx`로 `playBgmSound`를 호출하고, 옵션 메뉴에서 `CLR`(`OptMenu_KeyPressed @0x479bc`)을 누르면 오래된 `optionsRealBgIdx`를 재로드해 무음 방에서 이전 BGM이 되살아난다. | 스크립트가 의도적으로 무음을 유지하는 방에서 수첩·옵션 왕복만으로 엉뚱한 이전 배경음이 다시 재생된다. | patched: ROP2-B25 보정 / strict-original: 원본 재현 | 무음 상태에서 진입한 옵션 `CLR` 및 `requestedBgmIdx < 0`/미로드 클립 상태의 `GameFrame_Process` 첫 프레임 BGM 재무장을 건너뛰어 무음을 유지한다. | `Approved (ROP2-B25)` |
 | S16-R7-02 (7차) | 옵션 탭에서 '1'/'3' 키 또는 상단 탭 터치 이탈 시 SM_loadBgSoundClip 누락으로 수첩 전체 무음 및 SM_ReleaseMenuSnd 누락 | 옵션 메뉴에서 `'1'`/`'3'` 키(`@0x47964`)나 상단 탭 터치(`@0x47528`)로 다른 수첩 탭으로 이동하면 `OptMenu_OnMsgOpen`이 해제했던 BGM 클립을 `SM_loadBgSoundClip`으로 다시 장전하지 않고 `SM_PlayBg(1)`만 호출해 `NULL` 클립 상태가 유지되므로 수첩 전체가 무음이 되며(`ROP2-B14` 재활성화 우회), 상단 탭 터치 이탈 시 `SM_ReleaseMenuSnd`도 누락된다. | `CLR`로 나갈 때만 BGM을 복원하고 탭 전환으로 나갈 때는 클립을 다시 로드하지 않아 수첩을 닫을 때까지 음악이 끊긴 채 남는다. | patched: ROP2-B25 보정 / strict-original: 원본 재현 | 옵션 탭 이탈(`tab-away`) 시 무음 방이 아니면 `requestedBgmIdx`/보존 트랙을 `reloadBgm` + `playBgmSound`로 복원하고, 상단 탭 터치 이탈 시 `releaseMenuSnd`를 호출한다. | `Approved (ROP2-B25)` |
 | S17-R7-01 (7차) | EventMgr_loadSkyImg(op25) u8(370)-u8(400)=-30 엔딩 하늘 1프레임 붕괴 + 게임오버 90% 급암전 + 스태프롤 80% 밴드 캡 | `EventMgr_loadSkyImg @0x3e2f4`(op25)가 8비트 잘림 `(370 & 0xff) - (400 & 0xff) = -30`으로 정지 시간을 계산해 노멀/트루 엔딩 하늘 정지 연출이 1프레임 만에 끝나며, `GameFrame_drawGameOver` state 2 페이드가 90%(`3*30`)에서 멈춘 뒤 state 3에서 100% 검정으로 급암전되고, `EventMgr_drawStaff` 하단 그라데이션 4밴드가 `[70, 80, 90, 100]`이 아닌 `80%` 캡으로 급출현한다. | 엔딩 연출(하늘 스크롤 정지, 게임오버 페이드아웃, 스태프롤 하단 페이드 밴드)의 산술·경계 오차로 3곳 모두 부자연스러운 급격한 전환이 발생한다. | patched: ROP2-B22 보정 / strict-original: 원본 재현 | `op25` 정지 시간을 16비트 높이 차(최소 50프레임 하한)로 계산하고, 게임오버 state 2 페이드를 `0..100%`로 스케일링하며, 스태프롤 하단 밴드 알파를 상단과 대칭인 `[70, 80, 90, 100]`으로 맞춘다. | `Approved (ROP2-B22)` |
+| P2-24 | 엔딩16 ‘농락’ 제목이 흰 배경에 가려지는 문제 | 내부 ID 15에서는 흰 페이드 위에 엔딩16이 주황색으로 보이고, `[농락]`은 흰색이라 읽을 수 없다. | 흰 제목이 흰 배경에 묻힌다. | 기본 `patched`에서는 검은색 제목을 그린다. `strict-original` 모드이거나 `ROP2-B26`을 끄면 제목은 흰색 그대로다. | 흰 배경 위의 `[농락]`만 검은색으로 그린다. 엔딩16은 주황색을 유지한다. | `Approved (ROP2-B26)` |
 
 ## 항목별 위치
 
@@ -240,6 +243,7 @@
 - 원본 위치: `SP_loadSprite` @0x72440, `Objects_getEvtObjCol` @0x6d3f8, `Cursor_checkObject` @0x306fc, `EventMgr_setObjScript` @0x3ae14
 - 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:21806`에서 이관) (`ORIGINAL-BUG P2-S02-08` 표시)
 - 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 rop2WorldObjects에서 colX === -1 체크를 복원하여 col.colX === -1일 때 빈 사각형 { x: 0, y: 0, w: 0, h: 0 }을 생성하도록 수정합니다.
+- **2026-12-17 보정 반영** `colX === -1` 일괄 무효화는 유효한 첫 셀 충돌 박스까지 가릴 수 있으므로, 현재 `ROP2-B17` 구현은 `resolvePlacedSpriteCollision`(`src/packs/rop2/render/sprite.js`, 보정 항목 `Objects_getEvtObjCol:preserve-mixed-first-cell-box`)에서 배치별 혼합 센티넬(첫 셀 유효 박스 + 후속 셀 `colX === -1`) 중 상호작용 가능 배치(`eventId >= 0 && eventId !== 0xfc19`)의 첫 유효 셀 충돌 박스를 복원한다. 씬 69 `event 13`(`sno/SPR_NO_164`)에서 맨손 조사(스위치 `382`) 이후 `action 2`로 전환될 때 첫 유효 셀 박스를 유지해 `item 88`·`actor 5` 상호작용으로 스위치 `303`에 도달할 수 있게 하며, 비상호작용 `-999` 유령 충돌체(`S19-11`)는 계속 제거한다([승인된 원본 동작 개선](rop2-original-bug-fixes.md) 참고).
 - 상태: Approved (ROP2-B17) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S02-V01 (2차) 방 제목 배너(op48)가 떠 있는 동안 앱을 백그라운드로 보내면 챕터 제한 시간과 플레이 시간이 계속 흘러간다
@@ -324,6 +328,7 @@
 - 원본 위치: `GameMenu_Close` @0x49940, `GameFrame_Process` @0x458b4, `Cursor_pressOkKey` @0x30c2c, `Cursor_checkObject` @0x306fc
 - 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:24635`에서 이관) (`ORIGINAL-BUG P2-S05-R3-03` 표시)
 - 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 rop2GameSlice 안에서 if (rop2FirstDrawPending && ...) 블록을 rop2WorldTouchFrameHead() 및 rop2GameFrameKeyProcFrame(animSnap) 호출 앞으로 이동합니다.
+- **2026-12-17 보정 반영** `src/packs/rop2/host/boot.js`가 `cursorHandoffRescan`을 노출하지 않아 `src/packs/rop2/host/frame-loop.js`의 기존 호출이 건너뛰어졌다. 이제 `boot.js`에서 연결해 `patched` 모드에서 `ROP2-B05`(`GameFrame_Process:first-draw-before-keyproc`)가 터치와 `KeyProc`보다 먼저 첫 프레임 재검사를 실행한다([승인된 원본 동작 개선](rop2-original-bug-fixes.md) 참고).
 - 상태: Approved (ROP2-B05) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S05-04 (2차) 월드 0/3 키가 모달을 열기 전에 챕터 시계를 멈추고, 퀵메뉴가 거부되어도 되돌리지 않는다
@@ -450,6 +455,7 @@
 - 원본 위치: `NetMenu_checkTouchPoint` @0x6a368, `NetMenu_drawCash` @0x6b150
 - 포트 재현 지점: `src/packs/rop2/render/title.js:1013` (`ORIGINAL-BUG P2-S07-30` 표시)
 - 보정 방법: ROP2_CASH_OFFLINE.zones의 y 좌표를 CY + 0x70(312)으로 변경합니다.
+- **2026-12-17 보정 반영** `cashOfflineZoneAt`(`src/packs/rop2/render/title.js`)은 `ROP2-B20`(`NetMenu_checkTouchPoint:cash-offline-y312`) 하에서 구매 확인·오프라인 상태 `33`/`34`/`35`의 터치 히트박스를 그려진 버튼 범위 `y = 312..328`(`h - 1` 포함 경계)로 보정하고, `y = 311`부터 그려지는 상세 화면 상태 `31`/`32`는 기존 `y = 311..328` 범위를 유지한다([승인된 원본 동작 개선](rop2-original-bug-fixes.md) 참고).
 - 상태: Approved (ROP2-B20) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S07-V01 (3차) 빠른 키보드 재시작이 회색 HF 펜을 '저장했습니다.' 첫 프레임에 물려받는다
@@ -667,6 +673,7 @@
 - 원본 위치: `MiniGame_Timing_pressKey` @0x6430c
 - 포트 재현 지점: `src/packs/rop2/core/minigames/timing.js:128` (`ORIGINAL-BUG P2-S13-02` 표시)
 - 보정 방법: src/packs/rop2/core/minigames/timing.js의 `pressKey` 함수 시작 부분에 `if (s8(s, O.pos) >= s8(s, O.seqLen) \|\| u8(s, O.roundDone)) return;` 가드를 추가합니다.
+- **2026-12-17 추가 관찰** 미니게임 8번에서 다섯 키를 모두 입력한 직후 키를 한 번 더 누르면 원본은 `pos=5`에서 경계를 넘는다. `flag[5]`가 체력 바이트 `+0x56`을 덮고 `frame[5]`가 첫 판정 바이트 `+0x51`을 0으로 만든다. 기존 `ROP2-B13`(`MiniGame_Timing_pressKey:post-round-guard`)이 이 입력을 차단한다([승인된 원본 동작 개선](rop2-original-bug-fixes.md) 참고).
 - 상태: Approved (ROP2-B13) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S13-06 미니게임 팝업 상태에서 앱 복귀 시 챕터 타이머가 일시정지 해제되어 시간이 흐르는 버그
@@ -884,6 +891,7 @@
 - 원본 위치: `MyTimer_setTimerAfterPaint` @0x68b64, `MyTimer_setTimerAfterPaint` @0x68b84, `MyTimer_setTimerAfterPaint` @0x68b94
 - 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:25443`에서 이관) (`ORIGINAL-BUG P2-S18-R3-07` 표시)
 - 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 rop2FrameOwnerOnce에서 const delayMs = Math.max(10, period - (after - frameStart));를 const delayMs = Math.max(10, period - Math.max(0, after - frameStart));로 바꾼다.
+- **2026-12-17 보정 반영** `src/packs/rop2/host/frame-loop.js`의 `ROP2-B24` 구현은 프레임 도중 시계 역행 시 `MyTimer_setTimerAfterPaint:clamp-negative-wall-delta` 클램프와 함께 `MC_knlSetTimer:align-rollback-sample`로 `lastSample`을 재샘플 시각 `armAt`에 맞춰 재기준화하여 이후 프레임 경과 계산이 왜곡되지 않도록 보정한다([승인된 원본 동작 개선](rop2-original-bug-fixes.md) 참고).
 - 상태: Approved (ROP2-B24) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S18-09 시간제한 미니게임의 카운트다운이 앱이 백그라운드로 간 동안에도 계속 흘러 복귀 즉시 실패한다
@@ -926,6 +934,7 @@
 - 원본 위치: `MiniMap_Render` @0x49784, `OptMenu_Render` @0x49110, `GameMenu_LeftRight` @0x47784, `OptMenu_OnMsgOpen` @0x46d60, `NetMenu_drawBox` @0x6abb8
 - 포트 재현 지점: `src/packs/rop2/ui/menu.js:1149`, `src/packs/rop2/ui/menu.js:1612` (`ORIGINAL-BUG P2-S19-R3-03` 표시)
 - 보정 방법: src/packs/rop2/ui/menu.js의 netmanage 생성 시 fontColor를 항상 '#ffffff'로 고정한다.
+- **2026-12-17 보정 반영** `src/packs/rop2/ui/menu.js`(`resolveNetManageOpenPen`, `state.livePen`)는 `strict-original` 모드에서 직전 렌더(예를 들어 상태 5 `아니오` 뒤 `CLR` 및 즉시 `OK` 재진입)가 남긴 흰색(`#ffffff`) 전역 HF 펜도 미렌더 재진입 시 그대로 유지해 원본 색상을 재현하고, `patched` 모드(`ROP2-B21`)에서는 진입·복귀 경계마다 `#ffffff`로 초기화한다([승인된 원본 동작 개선](rop2-original-bug-fixes.md) 참고).
 - 상태: Approved (ROP2-B21) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S19-11 가스실 NPC의 colX=-1 충돌체가 남아 뒤쪽 환풍구를 막는 원본 버그
@@ -933,6 +942,7 @@
 - 원본 위치: `Objects_getEvtObjCol` @0x6d518, `SP_getColX` @0x719e0, `Cursor_checkObject` @0x309d0, `GameData_setNpcObjectIdx` @0x41d30
 - 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:21810`에서 이관) (`ORIGINAL-BUG P2-S19-11` 표시)
 - 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 rop2WorldObjects에서 rect 계산을 `col ? {...col} : {0,0,0,0}`에서 `col && col.colX !== -1 ? {...col} : {0,0,0,0}`로 되돌리면 된다. 함께 있는 ORIGINAL-BUG P2-S19-11 주석도 제거한다.
+- **2026-12-17 보정 반영** `resolvePlacedSpriteCollision`(`src/packs/rop2/render/sprite.js`)과 `src/packs/rop2/host/world-input.js`는 `ROP2-B17`(`Objects_getEvtObjCol:preserve-mixed-first-cell-box`)으로 배치별 혼합 센티넬을 구분하여 씬 9 `NPC4`(`eventId = -999`) 같은 비상호작용 유령 충돌체는 무효화하고, 씬 69 `event 13`(맨손 조사 스위치 `382` 이후 `action 2`, `item 88`·`actor 5`로 스위치 `303`) 같은 상호작용 배치의 첫 유효 셀 박스는 복원한다([승인된 원본 동작 개선](rop2-original-bug-fixes.md) 참고).
 - 상태: Approved (ROP2-B17) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S21-06 (4차) 월드 퀵세이브 팝업이 전역 HFont 펜을 흰색으로 남김
@@ -968,6 +978,7 @@
 - 원본 위치: `EventMgr_setSwitch (opcode 70 arm)` @0x3a964, `QuikSave_Render` @0x465e4, `SysMenu_ProcessSave` @0x46514, `EventMgr_tickEvent` @0x3fa04
 - 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:29509`에서 이관), `src/packs/rop2/host/` (구 `src/app.js:29531`에서 이관) (`ORIGINAL-BUG P2-S21-19` 표시)
 - 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관) rop2ConsumeMenuHandoff에서 rop2CollSaveStep === 1일 때 완료 팝업을 자동으로 닫고 진행하는 분기를 제거하고, 기존처럼 rop2WorldSaveModalInput의 확인(rop2CollSaveStep = 0)을 기다린 뒤 mapLoad5를 소비하게 되돌린다.
+- **2026-12-17 보정 반영** `src/packs/rop2/host/input-router.js`의 `rop2WorldTouchFrameHead`가 `collSaveStep !== 0`일 때 대기 터치를 가로채지 않고 `rop2SaveTouchFrameHead`(`src/packs/rop2/host/frame-loop.js`)로 넘기도록 연결되어, `patched` 모드(`ROP2-B19`)에서 콜렉션 저장 완료 확인 터치가 하부 방으로 새지 않고 먼저 소비된다([승인된 원본 동작 개선](rop2-original-bug-fixes.md) 참고).
 - 상태: Approved (ROP2-B19) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S21-V01 백그라운드로 간 사이에 뗀 방향키가 복귀 후에도 눌린 채로 남는다
@@ -996,6 +1007,7 @@
 - 원본 위치: `DEX FixedRenderGeometry.<init>` @classes.dex:0x3c62c, `DEX FixedRenderGeometry.touchX/touchY` @classes.dex:0x3c4f8/0x3c548, `MainFrame_checkPointSoftKey2` @0x5baa0
 - 포트 재현 지점: `src/render/rop1-display.js:158` (`ORIGINAL-BUG P2-S22-02` 표시)
 - 보정 방법: src/render/rop1-display.js의 rop1DisplayPoint/rop2DisplayPoint float32 연산을 정수 반올림 규칙으로 바꾸고, `src/packs/rop2/host/` (구 `src/app.js에서 이관) eventLogicalPoint와 handleRoP2SoftkeyTap이 함께 바뀐 별칭을 쓰게 하면 된다. 현재는 원본 float32 규칙을 그대로 재현한다.
+- **2026-12-17 보정 반영** `src/packs/rop2/host/session.js`(`attachRop2Display`)와 런타임 입력 포트의 `projectClientPoint` 경로에 팩 2 전용 DEX float32 입력 변환(`rop2DisplayPoint`)이 실제 호스트에 연결되었으며 `keep-native` 판정은 그대로 유지한다([승인된 원본 동작 개선](rop2-original-bug-fixes.md) 참고).
 - 상태: keep-native (2026-11-27 7차 기준 원본 유지)
 
 ### S22-03 원본은 그리기 오프셋을 정수로 절단하지만 터치 여백은 float로 유지함
@@ -1003,6 +1015,7 @@
 - 원본 위치: `NativeBridge surface display configuration` @arm64:0x1a9dc0, `Texture2D::Texture2D` @0x811e4, `DEX FixedRenderGeometry.<init>` @classes.dex:0x3c62c
 - 포트 재현 지점: `src/render/rop1-display.js:138` (`ORIGINAL-BUG P2-S22-03` 표시)
 - 보정 방법: src/render/rop1-display.js의 rop1DisplayGeometry에서 drawX/drawY 절단을 없애고 marginX/marginY를 그리기 원점으로 함께 쓰면 된다. 현재 attachRop2Display가 정수 draw 오프셋을 사용한다.
+- **2026-12-17 보정 반영** `src/packs/rop2/host/session.js`(`attachRop2Display`)와 `src/render/rop1-display.js`(`rop2DisplayGeometry`, `rop2DisplayPoint`)가 팩 2 전용 정수 그리기 오프셋과 DEX float32 터치 여백 변환을 호스트 런타임에 연결했으며 기존 `keep-native` 판정을 유지한다([승인된 원본 동작 개선](rop2-original-bug-fixes.md) 참고).
 - 상태: keep-native (2026-11-27 7차 기준 원본 유지)
 
 ### S22-05 (3차) 일시정지 후 복귀할 때 원본은 새로 만든 빈 LCD 텍스처를 그대로 보여준다
@@ -1045,6 +1058,7 @@
 - 원본 위치: `NetMenu_checkTouchPoint` @0x6a368, `NetMenu_drawCash` @0x6b150, `MenuFrame_drawSelRectColor` @0x62d48
 - 포트 재현 지점: `src/packs/rop2/render/title.js:1014` (`ORIGINAL-BUG P2-S23-13` 표시)
 - 보정 방법: title.js ROP2_CASH_OFFLINE.zones.yes/no의 y를 CY+0x6f(311)에서 CY+0x70(312)으로 바꾸면 그려진 사각형과 같아진다. cashOfflineZoneAt의 포함 경계 계산은 그대로 둔다.
+- **2026-12-17 보정 반영** `cashOfflineZoneAt`(`src/packs/rop2/render/title.js`)은 `ROP2-B20`(`NetMenu_checkTouchPoint:cash-offline-y312`)에서 확인·오프라인 상태 `33`/`34`/`35`에만 `y = 312..328`(`h - 1` 포함 경계)을 적용하며, `y = 311`에 그려지는 상세 화면 상태 `31`/`32`는 `y = 311..328` 범위를 유지한다([승인된 원본 동작 개선](rop2-original-bug-fixes.md) 참고).
 - 상태: Approved (ROP2-B20) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S24-01 (4차) 월드 틱 사이에 눌렀다 뗀 키가 버려진다
@@ -1107,9 +1121,16 @@
 ### S08-R7-01 (7차) NewGame "at" 삭제, ResReQ 자동저장, OptMenu sob 저장이 저장소 실패 반환값을 무시하고 허위 성공 안내 또는 무음 유실
 
 - 원본 위치: `NewGame_selectNewGame` @0x753bc, `ResReQ_KeyPressed` @0x752d4, `OptMenu_ifChangeThenSave` @0x46724, `OptMenu_saveFile` @0x46690
-- 포트 재현 지점: `src/packs/rop2/ui/host/title.js` (`runNamedTitleSeam`, `runTitleDeleteSeam`, `runResReqAutoSaveSeam`, `seamConfirm`), `src/packs/rop2/ui/host/saves.js`, `src/packs/rop2/index.js`
-- 보정 방법: `patched` 모드(`ROP2-B19`)에서는 `NewGame_selectNewGame:delete-save-failure`, `NewGame:seam-write-failure`, `ResReQ_KeyPressed:restart-save-failure` 등을 통해 저장소 삭제·쓰기 실패 반환값과 예외를 확인해 실패 알림을 띄우고 허위 성공 진행을 차단한다.
+- 포트 재현 지점: `src/packs/rop2/ui/host/title.js` (`runNamedTitleSeam`, `runTitleDeleteSeam`, `runResReqAutoSaveSeam`, `seamConfirm`), `src/packs/rop2/ui/host/saves.js`, `src/packs/rop2/host/state.js` (`activateRop2TitleConfirm`), `src/packs/rop2/host/options.js`, `src/packs/rop2/host/save-flows.js`, `src/packs/rop2/host/menus.js`, `src/packs/rop2/index.js`
+- 보정 방법: `patched` 모드(`ROP2-B19`)에서는 `NewGame_selectNewGame:delete-save-failure`, `NewGame:seam-write-failure`, `ResReQ_KeyPressed:restart-save-failure`, `OptMenu_saveFile:option-save-failure` 등을 통해 저장소 삭제·쓰기 실패 반환값과 예외를 확인해 실패 알림을 띄우고 허위 성공 진행을 차단한다.
+- **2026-12-17 보정 반영** 다시하기(`Restart`) `ResReQ` 경로(`activateRop2TitleConfirm`의 `deferLoaderAutosave` 이후 단일 스탬프 `saveRun`)에서 성공한 자동저장 뒤 `'저장했습니다.'` 안내가 떠 있는 동안 이전 맵으로 다시 덮어쓰던 웹 전용 2차 쓰기를 제거했고, 안내 화면 도중 종료해도 레코드 오프셋 `7..9`가 `0, 0, 0`으로 유지됨을 확인했다. 또한 옵션 저장 거부(`OptMenu_saveFile:option-save-failure`) 시 화면에 실패 알림(`저장 실패`)을 표시하고 재시도(`pendingProfileSave`)를 제공하며 건드리지 않은 엔딩·SMS 바이트와 변경한 토글 상태를 보존한다([승인된 원본 동작 개선](rop2-original-bug-fixes.md) 참고).
 - 상태: Approved (ROP2-B19) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
+
+> **2026-12-17 추가 원본 오류 관찰 (`P2-10` 별칭)** 소스 주석과 테스트에서 `P2-10`으로 부르는 계통은 거부된 저장소 읽기를 빈 기록으로 취급해 이후 덮어쓰는 원본 오류이며, 기존 `ROP2-B19`와 호스트 보정 후속으로 추적한다. 모의 파일 결함을 주입한 에뮬레이터 환경에서 원본 ARM32 바이너리를 실행해 아래를 확인했다(실기기 디스크·결제 검증은 아님).
+>
+> - **25바이트 `ia` 읽기 결함** `MX_sdLoadData`가 헤더 오류 `-1102` 또는 열기 오류 `-1106`을 반환하면 `GameData_LoadItemData`(@0x40d8c)가 이를 빈 상태로 처리해 가방과 `_switchColl`을 비운다 -> 이후 `NetMenu_buySuc`(@0x6ab28)가 `GameData_SaveItemData`(@0x40cfc)로 `ia`만 기록해 기존 `[4, 130]` 보유 상태가 `[130]`만으로 덮어써지며 `131` 구매에서도 같은 덮어쓰기가 발생한다 -> 기대 동작으로는 읽기 거부를 미존재와 구분해 기존 기록을 보호하고 실패를 보고해야 한다.
+> - **508바이트 `at` 및 `sob` 결함** `GameData_SaveEndSwitch`(@0x414d4)는 `at` 읽기 실패 시 `0x41558 -> 0x41694 -> 0x4164c` 경로로 0으로 채운 508바이트 `at`를 재기록해 직전 진행 위치 `31`이나 `49`가 `0`으로 소실될 수 있으며, `sob` 옵션만 읽을 수 없을 때는 기본 옵션 값이 기존 옵션을 대체할 수 있다.
+> - **네이티브·웹 저장 방식 차이 및 웹 보정** 네이티브 APK는 `at`·`ia`·`sob` 파일이 분리되어 있지만 웹 포트는 `at`와 `ia`(및 웹 전용 지연 픽업 대기열)를 한 JSON 저장값에 함께 보관하므로 읽기 거부 뒤 덮어쓰기가 일어나면 부가 데이터까지 함께 소실될 수 있다. `patched` 모드 웹 구현은 `readEnvelopeResult`(`{ throwOnError: true }`)로 예외 발생 읽기를 미존재(`absent`)와 구분해 즉시 거부하고 잘못된 덮어쓰기를 차단하며 실패를 알린다([승인된 원본 동작 개선](rop2-original-bug-fixes.md) 참고). 복원 쓰기까지 연속 실패하면 여러 키를 함께 되돌리지 못할 수 있다.
 
 ### S09-R7-01 (7차) EventMgr_drawText mode 2 226px 폭 오계산(8px 하향 치우침) 및 HF_GetLineWidth start 무시 오측정
 
@@ -1123,6 +1144,7 @@
 - 원본 위치: `EventMgr_increaseItem` (`op31`) @0x3afec, `op32` @0x3f040, `ItemPop_processItemDisAsm` @0x57e4c
 - 포트 재현 지점: `src/packs/rop2/core/vm.js` (`_execOp31Acquire`, `_execOp32Acquire`, `deliverPendingPickup`), `src/packs/rop2/ui/item-menu.js` (`processItemDisAsm`), `src/packs/rop2/ui/quick-menu.js` (`processItemDisAsm`), `src/packs/rop2/index.js`
 - 보정 방법: `patched` 모드(`ROP2-B18`)에서는 만석 시 `EventMgr_increaseItem:queue-full-bag`·`EventMgr_op32:queue-full-bag`으로 획득을 `pendingBagPickups`에 적재하고 빈 슬롯이 생길 때 `deliverPendingPickup()`으로 지연 지급하며, `ItemPop_processItemDisAsm:bag-space-guard`·`quick-bag-space-guard`로 `freeSlots < n - 1` 분해를 차단한다.
+- **2026-12-17 보정 반영** 합성 만석 테스트 기준으로 웹 전용 지연 픽업 대기열(`pendingBagPickups`)은 활성 런 기록(`at`와 함께 저장)을 통해 `Continue` 이후에도 유지되며, 씬 재진입 시 중복 적재를 막고(`EventMgr_op32:skip-duplicate-pending-16`), `Restart`·`처음부터`·시간제한 게임오버 초기화(`GameFrame_freeGameOver:filter-pending-ch2-items`) 시 정리된다([승인된 원본 동작 개선](rop2-original-bug-fixes.md) 참고).
 - 상태: Approved (ROP2-B18) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S11-R7-02 (7차) QuickMenu 단독방 비활성 전달 2연탭 진입, 3번째 조합 미리보기 누락 및 _bag 바이트 인덱싱(bagByte)
@@ -1134,9 +1156,10 @@
 
 ### S11-R7-03 (7차) QuickMenu 장착 슬롯/useData/스크롤 비방향키 및 ItemMenu 팝업 상단 6탭/transferFlag==-2/거절 시 조기 해제
 
-- 원본 위치: `QuickMenu_OnMsgOpen` @0x7090c, `QuickMenu_changeItem` @0x6e428, `QuickMenu_KeyPressed` @0x70a84, `ItemMenu_checkTouchPoint` @0x57a64, `ItemPop_keyPressed` @0x589a8, `ItemPop_select` @0x588d0
-- 포트 재현 지점: `src/packs/rop2/ui/quick-menu.js` (`rop2QuickMenuOpen`, `changeItem`, `keyPressed`), `src/packs/rop2/ui/item-menu.js` (`itemLeafTouch`, `itemPopKey`, `itemPopSelect`)
-- 보정 방법: `patched` 모드(`ROP2-B18`)에서는 `QuickMenu_OnMsgOpen:sync-equipped-slot`, `QuickMenu_changeItem:sync-usedata-slot`, `QuickMenu_KeyPressed:scroll-ignore-non-lr`, `ItemMenu_checkTouchPoint:gate-pills-to-state0`, `ItemPop_keyPressed:transfer-disabled-ignore-non-lr`, `ItemPop_select:skip-init-usedata-on-refusal` 6개 사이트로 상태·입력 무결성을 보장한다.
+- 원본 위치: `QuickMenu_OnMsgOpen` @0x7090c, `QuickMenu_getItemIdx` @0x6e3f4(`0x6e428` 포함), `Cursor_changeItem` @0x31198 -> `GameData_changeUseItem` @0x4202c, `QuickMenu_KeyPressed` @0x70a84, `ItemMenu_checkTouchPoint` @0x57a64, `ItemPop_keyPressed` @0x589a8, `ItemPop_select` @0x588d0
+- 포트 재현 지점: `src/packs/rop2/ui/quick-menu.js` (`rop2QuickMenuOpen`, `changeItem`, `keyPressed`), `src/packs/rop2/ui/item-menu.js` (`itemLeafTouch`, `itemPopKey`, `itemPopSelect`), `src/packs/rop2/host/input-router.js` (`routeRop2SavedInputTap`), `src/packs/rop2/host/quick-menu.js`
+- 보정 방법: `patched` 모드(`ROP2-B18`)에서는 `QuickMenu_OnMsgOpen:sync-equipped-slot`, `QuickMenu_changeItem:sync-usedata-slot`, `QuickMenu_KeyPressed:scroll-ignore-non-lr`, `ItemMenu_checkTouchPoint:gate-pills-to-state0`, `ItemPop_keyPressed:transfer-disabled-ignore-non-lr`, `ItemPop_select:skip-init-usedata-on-refusal` 여섯 경로로 상태와 입력을 유지한다.
+- **2026-12-17 정정·보완** 기존 `원본 위치`에 적었던 `0x6e428`은 `QuickMenu_getItemIdx`(@0x6e3f4) 내부 주소이며 실제 아이템 장착 변경 경로는 `Cursor_changeItem`(@0x31198) -> `GameData_changeUseItem`(@0x4202c)이다(기존 정책 항목 이름 `QuickMenu_changeItem:sync-usedata-slot`은 그대로 유지한다). `P2-11`은 웹 퀵메뉴가 활성 객체 `state.qm.active` 대신 래퍼 `state.qm`을 넘기던 문제였다. 수정 후 실제 터치 장착·조합이 복원됐으며 레거시 `ItemMenu` QA 순서(`selectUseSlot`·`combineSlots`)와는 따로 동작한다([승인된 원본 동작 개선](rop2-original-bug-fixes.md) 참고).
 - 상태: Approved (ROP2-B18) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S11-R7-04 (7차) 출하 데이터 Recipe 27 (118:검은색 칩 + 114:칩 리더기 -> 133:블랙 리더기) Item 114 포화·Item 118.mix 누락으로 조합 불가
@@ -1197,16 +1220,17 @@
 
 ### S15-R7-01 (7차) Collection_Proc 및 NetMenu_buySuc 12칸 만석 시 열쇠 아이템(130/131/132) 영구 소실·_switchColl 선점·무"at" 신규 "at" 생성
 
-- 원본 위치: `Collection_Proc` @0x7491c / @0x74998, `NetMenu_buySuc` @0x6ab28
-- 포트 재현 지점: `src/packs/rop2/core/collection.js` (`tryGrantCollectionReward`, `applyCollectionRewards`, `grantNextCollectionReward`), `src/packs/rop2/ui/host/collection-hub.js` (`deferBagFullHubReward`, `persistRewardSave`), `src/packs/rop2/ui/host/title.js` (`applyCashPurchaseRefusal`), `src/packs/rop2/index.js`
-- 보정 방법: `patched` 모드(`ROP2-B19`)에서는 `Collection_Proc:defer-full-bag-reward`·`defer-bag-full-reward`·`save-ia-only-no-run` 및 `NetMenu_buySuc:bag-full-refusal`로 만석 시 `_switchColl` 비트 선점을 막고 `"ia"`만 저장하며 캐시샵 만석 구매를 안전하게 거절한다.
+- 원본 위치: `Collection_Proc` @0x7491c / @0x74998, `NetMenu_buySuc` @0x6ab28, `MTX_Result_CB` @0x696f8
+- 포트 재현 지점: `src/packs/rop2/core/collection.js` (`tryGrantCollectionReward`, `applyCollectionRewards`, `grantNextCollectionReward`), `src/packs/rop2/ui/host/collection-hub.js` (`deferBagFullHubReward`, `persistRewardSave`), `src/packs/rop2/ui/host/title.js` (`applyCashPurchaseRefusal`), `src/packs/rop2/host/state.js` (`purchaseRop2TitleItem`), `src/packs/rop2/index.js`
+- 보정 방법: `patched` 모드(`ROP2-B19`)에서는 `Collection_Proc:defer-full-bag-reward`·`defer-bag-full-reward`·`save-ia-only-no-run` 및 `NetMenu_buySuc:bag-full-refusal`로 가방이 가득해 아직 지급하지 못한 허브 보상을 보류하고 `_switchColl` 비트를 세우지 않으며, 실행 중인 게임이 없으면 `"ia"`만 저장하고 캐시샵 만석 구매를 거절한다. 공간이 생겨 지급한 허브 보상은 이후 저장이 실패해도 세션에 남으며, 실패 표시와 재저장 요청이 남은 뒤 다음 저장에 포함될 수 있다.
+- **2026-12-17 추가 관찰** 오프라인 모의 타이틀 상점은 일괄 구매 거절 경로가 아니다. 제공된 APK에서는 ARM64 브리지가 두 번째 인자로 `0`을 전달하고 `MTX_Result_CB`(@0x696f8)가 `0` 또는 `-9`를 수락해 `NetMenu_buySuc`(@0x6ab28)이 열쇠 `130`/`131`을 지급한 뒤 상태 `37`/`38`로 전환한다(외부 실제 결제 없음). 만석(`bag-full`)과 저장 쓰기 거부(`save-failed`), 읽기 거부(`storage-read-failed`)는 네트워크 오류 안내(`T_CASH[11]`)와 구분된다. `patched` 모드(`ROP2-B19`)에서는 저장이 거절된 상점 구매만 임시로 넣은 열쇠와 `_switchColl` 비트를 되돌리고 실패 안내를 표시하며, 허브 보상은 이 경로와 분리된다([승인된 원본 동작 개선](rop2-original-bug-fixes.md) 참고).
 - 상태: Approved (ROP2-B19) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
-### S15-R7-02 (7차) NewGame_selectNewGame / GameData_LoadGame '처음부터'가 "ia"를 초기화하지 않아 이전 런 컬렉션 열쇠 및 _switchColl 계승
+### S15-R7-02 (7차) NewGame_selectNewGame / GameData_LoadGame '처음부터'의 "ia" 열쇠와 수집 비트 유지(2026-12-17 정정) 및 첫 자동저장 실패 보호
 
-- 원본 위치: `NewGame_selectNewGame` @0x75400, `GameData_LoadGame` @0x42330..0x4236c
-- 포트 재현 지점: `src/packs/rop2/ui/host/saves.js` (`applyNewGameItemReset`, `beginNewGame`), `src/packs/rop2/core/saves.js` (`resetItemState`)
-- 보정 방법: `patched` 모드(`ROP2-B19`)에서는 `GameData_LoadGame:newgame-reset-ia`로 '처음부터' 시작 시에만 가방과 `collSwitch`를 초기화하고, 다시하기(`Restart`)의 컬렉션 아이템 계승은 유지한다.
+- 원본 위치: `NewGame_selectNewGame` @0x75400, `GameData_LoadGame` @0x42330..0x4236c, `Item_removeAllExceptCollItem` @0x57074
+- 포트 재현 지점: `src/packs/rop2/ui/host/saves.js` (`applyNewGameItemReset`, `beginNewGame`), `src/packs/rop2/host/state.js` (`activateRop2TitleConfirm`)
+- 보정 방법: 원본·`strict-original`·`patched` 모두 `'처음부터'` 성공 시작 시 일반 아이템만 비우고 컬렉션 열쇠(`130`/`131`/`132`)와 `ia[24]`(`_switchColl`, 플래그 단독 상태 포함)는 유지된다. 원작자의 의도는 확인되지 않았다. `src/packs/rop2/core/saves.js`의 `resetItemState`는 `beginNewGame`에서 호출되지 않으며 `src/packs/rop2/ui/host/saves.js`의 `applyNewGameItemReset`이 `ROP2-B19`의 `GameData_LoadGame:newgame-reset-ia` 항목의 실제 함수이고 이름과 달리 가방을 초기화하지 않으며 관측 기록만 남긴다. `'처음부터'` 삭제(`confirm:newGame:delete`)는 첫 자동저장 전 직전 `"at"`만 지우며, `patched` 모드에서는 첫 자동저장 실패 시 `ia` 열쇠와 기존 `profile`/`sob` 엔딩을 보존한 채 실패 안내를 띄우고 허위 시작을 막는다(관련 `Restart` `ResReQ` 단일 스탬프 저장 및 옵션 저장 실패 복구는 `S08-R7-01 (7차)` 및 [승인된 원본 동작 개선](rop2-original-bug-fixes.md) 참고).
 - 상태: Approved (ROP2-B19) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S15-R7-03 (7차) GameData_SaveEndSwitch가 "at"+0x1e0 _switchShowHero 저장을 누락해 엔딩/게임오버 저장 시 주인공 해금 초상화 소실
@@ -1236,3 +1260,14 @@
 - 포트 재현 지점: `src/packs/rop2/core/sky.js` (`rop2SkyHoldByte`, `loadRoP2Sky`, `stepRoP2Sky`), `src/packs/rop2/render/gameover.js` (`computeGameOverFadeAlpha`), `src/packs/rop2/render/credits.js` (`creditsBottomAlphas`)
 - 보정 방법: `patched` 모드(`ROP2-B22`)에서는 `EventMgr_loadSkyImg:hold-duration`으로 16비트 높이 차(50프레임 하한)를 적용하고, `GameFrame_drawGameOver:full-fade-alpha`로 state 2 페이드를 `0..100%`로 보정하며, `EventMgr_drawStaff:mirror-bottom-band-alphas`로 하단 밴드 알파를 `[70, 80, 90, 100]` 대칭으로 맞춘다.
 - 상태: Approved (ROP2-B22) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
+
+<a id="p2-24"></a>
+
+## P2-24 엔딩16 ‘농락’ 제목이 흰 배경에 가려지는 문제 (2026년 12월 18일)
+
+- **상태** 2026년 12월 18일에 승인된 `ROP2-B26`으로, 기본 모드에서는 흰 배경 위의 `[농락]`만 검은색으로 그린다. 제목을 가리려는 의도였는지는 알 수 없다.
+- **보이는 현상** 수정 전에는 흰색 페이드 뒤에 주황색 엔딩16이 보이고 그 오른쪽의 흰색 `[농락]`은 읽을 수 없다.
+- **원본 스크립트** `ms/SCR_M_92` 씬 92 방 37 함수 28에서 함수 시작 기준 `OP54 [1, 1, 5] @76`이 흰색 페이드를 설정하고 `OP42 [3, 78, 50] @90`이 문자열 78을 모드 8로 그리며 `OP15 [15] @96`이 게임 오버 ID 15로 이어진다. 문자열 78은 `{엔딩16& [농락]`이다.
+- **엔진 동작** `Map_drawMap`은 페이드 뒤에 배경을 흰색으로 채운다. `EventMgr_drawText` 모드 8에는 대사창과 외곽선이 없고 `&`가 글자색을 흰색으로 바꾼다.
+- **수정 전 확인** 웹 플레이 프레임 38장에서 흰 제목이 가려졌고 `patched`, `strict-original` 모두 흰 제목이었다. 실기기에서는 확인하지 않았다.
+- **수정 뒤 확인** 기본 모드로 처음부터 플레이해 검은색 제목을 읽었고 내부 ID 15로 끝났다. 프로필, SOB 바이트는 `[0, 128, 0, 0]`이었다.

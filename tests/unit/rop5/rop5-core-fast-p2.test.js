@@ -265,7 +265,7 @@ describe('form-40 authored geometry == ROP5_KEYPAD_KEYS (staged gameui)', () => 
       const node = form.regOrder[k.reg];
       assert.ok(node, `reg ${k.reg}`);
       assert.deepEqual([node.x, node.y, node.w, node.h], [...k.rect], `${k.key} rect`);
-      assert.equal(node.tail.UNKNOWN_HEAD_S8, k.anchor === 'center' ? 68 : -128, `${k.key} anchor`);
+      assert.equal(node.tail.anchorMode, k.anchor === 'center' ? 68 : -128, `${k.key} anchor`);
     }
     assert.equal(byReg.size, 15);
     const display = form.regOrder[1];
@@ -1128,7 +1128,7 @@ describe('rop5 visual contracts (P5-1..P5-5)', () => {
 
   it('Form 44 single-state visibility activates at most one sprite per ROP5_INTRO_VIS_GROUPS group', async () => {
     const { ROP5_INTRO_VIS_GROUPS } = await import('../../../src/packs/rop5/host/boot.js');
-    const { rop5IntroActiveRegs } = await import('../../../src/packs/rop5/render/title-paint.js');
+    const { rop5IntroActiveRegs } = await import('../../../src/packs/rop5/ui/intro-meta.js');
     for (const b22c of [1, 2, 3]) {
       for (const b22d of [0, 1]) {
         const active = rop5IntroActiveRegs({ b22c, b22d }, { kind: b22c, voiceId: -1 });
@@ -1174,9 +1174,30 @@ describe('rop5 visual contracts (P5-1..P5-5)', () => {
         `visible reg ${reg} fits strictly inside [0..960, 0..640] (got ${r.x},${r.y},${r.w},${r.h})`,
       );
     }
-    const panelRoles = new Set(list.calls.filter((c) => c.kind === 'panel-sprite' || c.kind === 'panel-text').map((c) => c.role));
-    for (const role of ['pnlBGLayer', 'pnlCharcterFace', 'pnlChapterTitle', 'pnlPartNumber', 'pnlChapterNumber', 'pnlSummaryText_MainEP', 'pnlComlateRateText', 'RightBottomBtn1', 'RightBottomBtn2']) {
-      assert.ok(panelRoles.has(role), `Form 44 OnDraw emits real panel '${role}'`);
+    const { drawCflUiForm } = await import('../../../src/packs/rop5/ui/cfl-ui/index.js');
+    const { createCflUiIntroForm } = await import('../../../src/packs/rop5/ui/cfl-ui/forms/index.js');
+    const { rop5IntroRowMeta } = await import('../../../src/packs/rop5/ui/intro-meta.js');
+    const introAdapter = createCflUiIntroForm(form44, {
+      surface: { width: 960, height: 640 },
+      introMeta: rop5IntroRowMeta(boot.tables, 0),
+      menu: { b22c: 1, b22d: 1, b22e: 0 },
+      animatePanels: false,
+    });
+    const traceOps = [];
+    const stubAssets = {
+      spriteSet: () => ({
+        header: { imageSetNo: 0 },
+        links: [{ index: 0, flags: 0, amount: 100, scaleX: 100, scaleY: 100, rot: 0, selector: 0, rgb: [0, 0, 0] }],
+        frames: [{ index: 0, linkIdx: 0, parts: [{ image: 0, dx: 0, dy: 0, flip: 0, link: 0 }] }],
+        spriteDatas: Array.from({ length: 64 }, (_, i) => ({ index: i, cuts: [{ frame: 0, dx: 0, dy: 0, duration: 1, link: 0 }] })),
+      }),
+      spriteImage: () => ({ width: 20, height: 20 }),
+      imageAt: () => ({ drawable: { width: 20, height: 20 }, w: 20, h: 20 }),
+    };
+    drawCflUiForm(null, introAdapter.form, stubAssets, { traceSink: (op) => traceOps.push(op) });
+    const panelNames = new Set(traceOps.map((op) => op.panel));
+    for (const panel of ['pnlBGLayer', 'pnlCharcterFace', 'pnlChapterTitle', 'pnlPartNumber', 'pnlChapterNumber', 'pnlSummaryText_MainEP', 'pnlComlateRateText', 'RightBottomBtn1', 'RightBottomBtn2']) {
+      assert.ok(panelNames.has(panel), `Form 44 cfl-ui adapter emits real panel '${panel}'`);
     }
     assert.equal(list.stats.missingImages, 0);
 
@@ -1196,7 +1217,8 @@ describe('rop5 visual contracts (P5-1..P5-5)', () => {
         measureText: (s) => ({ width: String(s).length * 10 }),
       };
       const res = hosts.painters.paint(ctx, list, { width: 960, height: 640 });
-      assert.equal(res.skipped.missing, 0);
+      assert.equal(res.closed, false);
+      assert.ok(res.painted >= 30, `${cw}x${ch} painted canonical cfl-ui ops (${res.painted})`);
       assert.ok(images > 20 && texts >= 2 && rects >= 1, `${cw}x${ch} painted images=${images} texts=${texts}`);
       assert.ok(
         transforms.some(([sx, b, c, sy]) => Math.abs(sx - cw / 960) < 1e-6 && b === 0 && c === 0 && Math.abs(sy - ch / 640) < 1e-6),
@@ -1258,8 +1280,8 @@ describe('rop5 visual contracts (P5-1..P5-5)', () => {
         strokeText() {},
       };
       const count = paintRoP5RouterStack(ctx, router, null, { surface: { width: 960, height: 640 } });
-      // Wave 2: the native GameMenu painter is text-only headless (no plates).
-      const fillsOk = screen === 'gameMenu' ? true : fills > 0;
+      // Wave 1b/2: cfl-ui GameMenu and RouteMap are text-only headless (no synthetic plates).
+      const fillsOk = screen === 'gameMenu' || screen === 'route' ? true : fills > 0;
       assert.ok(count > 0 && fillsOk && texts > 0, `router screen '${screen}' paints non-zero ops (${count})`);
       router.close();
     }

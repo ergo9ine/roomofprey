@@ -1407,6 +1407,109 @@ test('H-CC2: the Extra pools @GS+0x31c0a+51*kind are 2-bit MSB-first with sheet 
   assert.equal(gs.seedChallengeNewread(null), 0, 'null adapter = no-op, never a throw');
 });
 
+test('m2-p6: SetSwitchExtra first-acquisition bumps counters 21/23 (+9 on kind 0), never on repeats or the v=2 release', () => {
+  const counters = (gs) => [gs.getChallengeCounter(21), gs.getChallengeCounter(23), gs.getChallengeCounter(9)];
+  const g0 = createRoP6GameSwitch({});
+  assert.equal(g0.setSwitchExtra(0, 5, 1, [103, 30, 30]), true);
+  assert.deepEqual(counters(g0), [1, 1, 1], 'kind 0 first write bumps 9+21+23 (@T 0x1a220c-2e)');
+  assert.equal(g0.setSwitchExtra(0, 5, 1, [103, 30, 30]), false, 'value-1 re-set skips');
+  assert.deepEqual(counters(g0), [1, 1, 1], 'the skipped re-set does not re-bump');
+  assert.equal(g0.setSwitchExtra(0, 6, 1, [103, 30, 30]), true);
+  assert.deepEqual(counters(g0), [2, 2, 2], 'a different id is a new first acquisition');
+  const g1 = createRoP6GameSwitch({});
+  g1.setSwitchExtra(1, 7, 1, [103, 30, 30]);
+  assert.deepEqual(counters(g1), [1, 1, 0], 'kind 1 bumps 21+23 only');
+  const g2 = createRoP6GameSwitch({});
+  g2.setSwitchExtra(2, 9, 2, [103, 30, 30]);
+  assert.deepEqual(counters(g2), [1, 1, 0], 'kind 2 first write (v=2) bumps 21+23');
+  g2.setSwitchExtra(2, 9, 2, [103, 30, 30]);
+  assert.deepEqual(counters(g2), [1, 1, 0], 'cur==2 is not a first acquisition: no bump');
+});
+
+test('m2-p6: ReturnScriptCosData clears both buy slots to -1 (wear untouched), OOB is silent', () => {
+  const gs = createRoP6GameSwitch({ charCount: 2, profileCount: 4 });
+  gs.setCosData(1, 0, 111, 1); gs.setCosData(1, 1, 222, 1);
+  gs.setCosData(1, 0, 7, 0); gs.setCosData(1, 1, 8, 0);
+  assert.equal(gs.returnScriptCosData(1), true);
+  assert.deepEqual([gs.getRealCosDataForNetwork(1, 0, 1), gs.getRealCosDataForNetwork(1, 1, 1)], [-1, -1], 'buy cleared (@T 0x1a2f1e/@T 0x1a2f2e)');
+  assert.deepEqual([gs.getRealCosDataForNetwork(1, 0, 0), gs.getRealCosDataForNetwork(1, 1, 0)], [7, 8], 'wear untouched');
+  assert.equal(gs.returnScriptCosData(9), false, 'OOB char: both SetCosData legs no-op');
+  assert.equal(gs.returnScriptCosData(-1), false);
+});
+
+test('m2-p6: ShowGoal pool — 278-id guard, SetGoalState state-1 sets the bit, InitNonSave clears it', () => {
+  const gs = createRoP6GameSwitch({});
+  assert.equal(gs.getShowGoal(5), 0, 'fresh pool reads 0');
+  assert.equal(gs.setShowGoal(5), true);
+  assert.equal(gs.getShowGoal(5), 1);
+  assert.equal(gs.getShowGoal(277), 0);
+  assert.equal(gs.getShowGoal(278), -1, 'idx >= GetXlsCount(0x10) -> -1 (@T 0x1a33ea)');
+  assert.equal(gs.getShowGoal(-1), -1);
+  assert.equal(gs.setShowGoal(278), false, 'OOB set is a silent no-op (@T 0x1a33b2)');
+  assert.equal(gs.setShowGoal(5, 0), true, 'the port val leg clears (native sets 1 only)');
+  assert.equal(gs.getShowGoal(5), 0);
+  gs.epiNum = 1;
+  const legs = gs.setGoalState(101, 1, 0);
+  assert.equal(legs.showGoal, true, 'the state-1 type-0 leg calls SetShowGoal(idx) @0x152e28');
+  assert.equal(gs.getShowGoal(101), 1);
+  gs.initNonSaveGameData();
+  assert.equal(gs.getShowGoal(101), 0, 'InitNonSaveGameData memsets GS+0x31200 @T 0x1a440c');
+});
+
+test('m2-p6: object switches — motion (span2 4-bit) / door (span1 2-bit) / on+show bits (span0), SetCurMap find-or-create, D persistence', () => {
+  const gs = createRoP6GameSwitch({ charCount: 2, profileCount: 4 });
+  assert.equal(gs.getSwitchObjMotion(7), 0, 'no current record: getter answers 0 (native cbz leg)');
+  assert.equal(gs.getSwitchObjDoorOpen(7), 0);
+  assert.equal(gs.mapRecords.length, 0, 'getters never mint a record');
+  assert.equal(gs.setSwitchObjMotion(7, 9), true, 'first write materialises the default record');
+  assert.equal(gs.getSwitchObjMotion(7), 9);
+  assert.equal(gs.mapRecords.length, 1);
+  assert.equal(gs.setSwitchObjMotion(7, 15), true);
+  assert.equal(gs.getSwitchObjMotion(7), 15, 'top nibble round-trips (@T 0x1a0e10 ident0)');
+  assert.equal(gs.setSwitchObjMotion(0, 3), true);
+  assert.equal(gs.getSwitchObjMotion(0), 3, 'uids are independent bytes');
+  assert.equal(gs.setSwitchObjDoorOpen(12, 3), true);
+  assert.equal(gs.getSwitchObjDoorOpen(12), 3, 'door ident0 top pair (@T 0x1a0e68)');
+  assert.equal(gs.setSwitchObjMotion(100, 1), false, 'uid > 99 refuses (port span guard; native would overrun)');
+  assert.equal(gs.getSwitchObjMotion(100), 0);
+  assert.equal(gs.setSwitchObjMotion(-1, 1), false);
+  // OnAndMotion: flag sets show bit0 first, motion lands, bit2 = on (==1 only).
+  assert.equal(gs.setSwitchObjOnAndMotion(7, 4, 1, 0), true);
+  assert.deepEqual([gs.getSwitchObjMotion(7), gs.getObjOnBit(7), gs.getObjShowBit(7)], [4, 1, 0], 'flag 0: motion+on, show untouched');
+  assert.equal(gs.setSwitchObjOnAndMotion(7, 6, 0, 1), true);
+  assert.deepEqual([gs.getSwitchObjMotion(7), gs.getObjOnBit(7), gs.getObjShowBit(7)], [6, 0, 1], 'flag 1: show set, on cleared (val!=1)');
+  assert.equal(gs.setObjShowBit(7, 0), true);
+  assert.equal(gs.getObjShowBit(7), 0, 'op123 inline leg clears bit0 (@T 0x19b83c)');
+  // SetCurMap: per-map records are isolated; re-selecting finds the same one.
+  const rec5 = gs.setCurMap(5);
+  assert.equal(rec5.id, 5);
+  assert.equal(gs.getSwitchObjMotion(7), 0, 'a fresh map record starts at 0');
+  gs.setSwitchObjMotion(7, 11);
+  gs.setCurMap(-1);
+  assert.equal(gs.getSwitchObjMotion(7), 6, 'back on the default record, its motion survived');
+  gs.setCurMap(5);
+  assert.equal(gs.getSwitchObjMotion(7), 11);
+  assert.equal(gs.mapRecords.length, 2, 'find-or-create pushed exactly one record per map');
+  // D persistence: spans ride the 609-byte saved record; load re-points cur
+  // by the pre-load current id on the same store.
+  const bytes = saveRoP6DData(gs);
+  const gs2 = createRoP6GameSwitch({ charCount: 2, profileCount: 4 });
+  loadRoP6DData(gs2, bytes);
+  assert.equal(gs2.mapRecords.length, 2);
+  assert.equal(gs2.curMapRecord, null, 'a fresh store has no current record after load (SetCurMap re-wires it)');
+  gs2.setCurMap(5);
+  assert.equal(gs2.getSwitchObjMotion(7), 11, 'span2 bytes survived the D round trip');
+  gs2.setSwitchObjDoorOpen(3, 2);
+  const bytes2 = saveRoP6DData(gs2);
+  loadRoP6DData(gs2, bytes2);
+  assert.equal(gs2.getSwitchObjDoorOpen(3), 2, 'same-store load keeps cur by id');
+  // Init legs release the vector and the current pointer together.
+  gs2.initNonSaveGameData();
+  assert.deepEqual(gs2.mapRecords, []);
+  assert.equal(gs2.curMapRecord, null);
+  assert.equal(gs2.getSwitchObjMotion(7), 0);
+});
+
 test('H-CD1: the mission slots are typed (s16[7] small / 2-bit states / MSB new bits / s16[100] hints)', () => {
   const gs = createRoP6GameSwitch({});
   assert.equal(ROP6_MISSION_HINT_ID_WORDS, 100);

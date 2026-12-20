@@ -40,6 +40,11 @@ import {
 // read-only to aim a REAL gesture; the answer itself stays product-side.
 import { rop4SelectOrigin, resolveRoP4SelectSlot } from '../../src/packs/rop4/render/dialogue.js';
 
+// [P4-A13 follow-up] Runner-side ONLY (never evaluated in the page, whose
+// production build publishes no /src modules): the exact slot validator
+// behind rop4DriftAtIdle, fed a read-only snapshot of the page's slot keys.
+import { peekRoP4Slot, rop4RunKey, rop4SlotKey } from '../../src/packs/rop4/core/save.js';
+
 function rop4Oracle(page) {
   return page.evaluate(() => {
     const canvas = document.getElementById('game');
@@ -421,22 +426,35 @@ async function rop4PlayWaitsToIdle(ctx, { tag = 'waits', row = 0, maxSteps = 100
 /** Lane drift between the stored slot checkpoint and the live session, read AT ROOM IDLE. Continue re-runs the saved map's
  *  entry (native `FS_LoadDataType` mode 1 then the scene's own entry chunk), which now rests on real-time waits (camera
  *  fade, player-owned line) - `exportRoP4Checkpoint` refuses outside room idle, so the page's load-time `rop4Drift`
- *  publication reads 'drift: unknown' there. Once the lane has answered its waits the same comparison is exact. */
-export function rop4DriftAtIdle(page, slot = 0) {
-  return page.evaluate(async (k) => {
-    const mod = await import('/src/packs/rop4/core/save.js');
+ *  publication reads 'drift: unknown' there. Once the lane has answered its waits the same comparison is exact.
+ *  [P4-A13 follow-up] The stored record is validated runner-side with the exact `peekRoP4Slot` (exact slot key, plus
+ *  the legacy run-key fallback on slot 0) over a read-only snapshot of those keys from the page's storage, because a
+ *  production build publishes no in-page `/src` module to import; only the validated checkpoint crosses into the page,
+ *  where the real `boot.checkpoint()` / `boot.driftLine` run the byte comparison. */
+export async function rop4DriftAtIdle(page, slot = 0) {
+  const keys = slot === 0 ? [rop4SlotKey(slot), rop4RunKey()] : [rop4SlotKey(slot)];
+  const snapshot = await page.evaluate((ks) => {
+    const out = {};
+    for (const k of ks) out[k] = localStorage.getItem(k);
+    return out;
+  }, keys);
+  const peeked = peekRoP4Slot({
+    getItem: (k) => (k in snapshot ? snapshot[k] : null),
+    setItem() { throw new TypeError('rop4DriftAtIdle: read-only storage snapshot'); },
+    removeItem() { throw new TypeError('rop4DriftAtIdle: read-only storage snapshot'); },
+  }, { slot });
+  if (!peeked || !peeked.ok) return { line: `no stored slot ${slot}`, advanced: null };
+  const stored = peeked.envelope.checkpoint;
+  return page.evaluate((storedCheckpoint) => {
     const boot = document.getElementById('rop4-shell')._rop4Boot;
-    const peeked = mod.peekRoP4Slot(localStorage, { slot: k });
-    if (!peeked || !peeked.ok) return { line: `no stored slot ${k}`, advanced: null };
-    const stored = peeked.envelope.checkpoint;
     const live = boot.checkpoint();
     // The play clock is the one lane that legitimately moves: `FS_LoadDataType` mode 1 restores the saved play time and
     // `GameData::StartPlayTime` @0x8fddc resumes counting, so by idle the live value is the saved one plus the wall time
     // spent answering the entry. Everything else (incl. allClear192E) must still match byte for byte.
-    const advanced = live.kgame4.playTimeMs - stored.kgame4.playTimeMs;
-    if (advanced >= 0) live.kgame4 = { ...live.kgame4, playTimeMs: stored.kgame4.playTimeMs };
-    return { line: boot.driftLine(stored, live), advanced };
-  }, slot);
+    const advanced = live.kgame4.playTimeMs - storedCheckpoint.kgame4.playTimeMs;
+    if (advanced >= 0) live.kgame4 = { ...live.kgame4, playTimeMs: storedCheckpoint.kgame4.playTimeMs };
+    return { line: boot.driftLine(storedCheckpoint, live), advanced };
+  }, stored);
 }
 
 /** Click a logical 400x240 point on the canvas (host scales to CSS rect). */
@@ -2582,6 +2600,14 @@ const rop4FirstPlaythrough = {
     assert.ok(continuedIdle.rop4Wait === 'idle' || continuedIdle.rop4Wait === null,
       `continued session rests at room idle once answered (wait=${continuedIdle.rop4Wait})`);
     assert.equal(continued.rop4SaveLoaded, 'full:163', 'the load publication names the saved map');
+    // [P4-A13] Continue imports the saved room into a clean session without
+    // draining a New Game opening, so the restored session's transition log
+    // starts empty — no 48/163 funnel prefix precedes the hub play below.
+    const continuedTrans = await page.evaluate(() => (
+      document.getElementById('rop4-shell')._rop4Boot.session.effects
+        .filter((e) => e?.type === 'transition').map((e) => e.targetMapId)
+    ));
+    assert.deepEqual(continuedTrans, [], 'Continue restores the saved 163 room with no boot-funnel opening: the actual host session log holds no 48/163 prefix (or any transition) before the hub taps');
     const driftRead = await rop4DriftAtIdle(page);
     const driftIdle = driftRead.line;
     assert.equal(driftIdle, 'drift: none', `continued lanes are byte-identical at room idle (got ${driftIdle})`);
@@ -2726,7 +2752,7 @@ const rop4FirstPlaythrough = {
     assert.equal(wall1.end, 'idle', `the main path drains to room idle past the old op117 wall position (${wall1.end})`);
     assert.deepEqual(wall1.queue, [], 'the arrival queue is empty (room idle, nothing queued)');
     assert.deepEqual([wall1.scene, wall1.mapId], [1, 1], 'the run arrives at scene/map 1');
-    assert.deepEqual(wall1.trans, [48, 163, 176, 28, 1], 'the transition log holds the funnel (48, 163) then the full 163 -> 176 -> 28 -> 1 chain');
+    assert.deepEqual(wall1.trans, [176, 28, 1], 'the restored session transition log holds exactly the post-restore 163 -> 176 -> 28 -> 1 chain (Continue runs no boot funnel, so no 48/163 prefix)');
     const wallBytes = await hostState();
     const wallDiff = [];
     for (let i = 0; i < Math.max(beforeExit.eventBytes.length, wallBytes.eventBytes.length); i++) {
@@ -2810,7 +2836,7 @@ const rop4FirstPlaythrough = {
     assert.equal(stop46.end, 'idle', `entry 46 drains to room idle past the old op40 wall position (${stop46.end})`);
     assert.deepEqual(stop46.queue, [], 'the arrival queue is empty (room idle, nothing queued)');
     assert.deepEqual([stop46.scene, stop46.mapId], [24, 24], 'the walk arrives at scene/map 24');
-    assert.deepEqual(stop46.trans, [48, 163, 47, 24], 'the transition log holds the Continue boot funnel (scene 0 F1 -> 48 -> 163: the fresh-install Cash default, FS_LoadCashData @0x8e7d0, survives the import), the 47 arrival and the op80 hop to 24');
+    assert.deepEqual(stop46.trans, [47, 24], 'the transition log holds exactly the entry-46 arrivals [47, 24]: Continue restores the hub with no boot funnel (no 48/163 prefix), then the 47 arrival and the op80 hop to 24');
     route.push(`drive-around entry 46 -> route 3 transit -> 2 item cards (no park) -> 108-line spine -> idle-24`);
     ctx.record({ rop4Stop46: { collects: stop46.collects, arrival: stop46 } });
 
@@ -2840,7 +2866,7 @@ const rop4FirstPlaythrough = {
     assert.equal(stop54.end, 'idle', `entry 54 drains to room idle past the old op95 wall position (${stop54.end})`);
     assert.deepEqual(stop54.queue, [], 'the arrival queue is empty (room idle, nothing queued)');
     assert.deepEqual([stop54.scene, stop54.mapId], [53, 53], 'the walk arrives at scene/map 53');
-    assert.deepEqual(stop54.trans, [48, 163, 53], 'the transition log holds the Continue boot funnel (48 -> 163) and the 54 -> 53 arrival');
+    assert.deepEqual(stop54.trans, [53], 'the transition log holds exactly the 54 -> 53 arrival [53]: Continue runs no boot funnel (no 48/163 prefix)');
     route.push(`drive-around entry 54 -> 3 collect cards (no park) -> 160-line spine -> idle-53`);
     ctx.record({ rop4Stop54: { collects: stop54.collects, arrival: stop54 } });
 
@@ -2880,6 +2906,7 @@ const rop4FirstPlaythrough = {
     assert.equal(wall4.end, 'idle', `past both cards entry 4 drains to room idle (${wall4.end})`);
     assert.deepEqual(wall4.queue, [], 'the arrival queue is empty (room idle, nothing queued)');
     assert.deepEqual([wall4.scene, wall4.mapId], [4, 4], 'the drain arrives at scene/map 4');
+    assert.deepEqual(wall4.trans, [], 'no transit on this leg and no Continue boot funnel (no 48/163 prefix): the restored session transition log stays empty');
     route.push('drive-around entry 4 -> 2 collect cards (no park, no shell control) -> idle-4');
     ctx.record({ rop4Wall4: { collects: wall4.collects, controls4, end: wall4.end } });
 
@@ -2921,7 +2948,7 @@ const rop4FirstPlaythrough = {
     assert.equal(stop33.end, 'idle', `entry 33 drains to room idle past the old op46 wall position (${stop33.end})`);
     assert.deepEqual(stop33.queue, [], 'the arrival queue is empty (room idle, nothing queued)');
     assert.deepEqual([stop33.scene, stop33.mapId], [33, 33], 'the walk arrives at scene/map 33');
-    assert.deepEqual(stop33.trans, [48, 163], 'no transit on this leg beyond the Continue boot funnel (48 -> 163): the entry never leaves map 33');
+    assert.deepEqual(stop33.trans, [], 'no transit at all on this leg: Continue runs no boot funnel (no 48/163 prefix) and the entry never leaves map 33');
     route.push(`drive-around entry 33 -> 7-line spine -> idle-33`);
     ctx.record({ rop4Stop33: stop33 });
     await checkpointShot(ctx, 'rop4-playthrough-stop33');

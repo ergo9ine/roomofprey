@@ -6,12 +6,12 @@ import { planRoP5TalkChrome, rop5BuildPlayTalkOverlay } from '../render/form-pai
 import { describeRoP5Cut, describeRoP5Frame, paintRoP5Frame } from '../render/sprite.js';
 import { describeRoP5NextCut, freshRoP5Anim } from '../core/sprite-anim.js';
 import { ROP5_NAME_COLORS, ROP5_TYPE_MAX_LINES, boxKindForPrintType, choiceRowColors, createRoP5Typewriter, getRoP5ChoiceRows, isRoP5TypingEnd, layoutRoP5Dialogue, normalizeRoP5PrintAlign, printAnchorFor, printTextBox, resolveRoP5Speaker, stripRoP5Line, typewriterLineClip } from '../ui/dialogue.js';
-import { paintRoP5BigGoal, paintRoP5Scene, resolveRoP5MarkerSprite } from '../render/scene.js';
+import { paintRoP5Scene, resolveRoP5MarkerSprite } from '../render/scene.js';
 import { roP5TimeUpPlan } from '../ui/screens.js';
 import { alignCflX as alignRoP5X } from '../../../platform/primitives/cfl-draw.js';
 import { stepRoP5Staff } from '../render/staff.js';
 import { roP5FieldSceneView, roP5ClueDrawFx, roP5TimerArt } from '../render/field.js';
-import { paintRoP5Inven } from '../ui/inven.js';
+import { rop5PlayHudBridgeState, rop5PlayVoiceMarkState } from './boot-play-input.js';
 import { roP5QteDraw } from '../core/minigames/qte-engine.js';
 import { ROP5_FIGHT_SHAKE_Y, roP5FightArt, roP5FightStep, planRoP5Fight, setRoP5FightSpr, stepRoP5FightSprites, drawRoP5DeadScreen } from '../core/minigames/minigame.js';
 import { roP5QteLiveSurface } from '../ui/qte.js';
@@ -121,6 +121,7 @@ export function rop5PlayChoiceRowColorsOf(rt, idx) {
   }
 
 const ROP5_PLAY_INQUIRY_ALPHA_COLOR = 0xff271748;
+const ROP5_PLAY_DECODER = new TextDecoder();
 
 function rop5PlayMainCharId(rt) {
   return rt.session?.getMainCharacter?.() ?? 1;
@@ -912,32 +913,291 @@ function rop5PlayApplyCutOps(ops, role, setNo, cutIdx) {
   });
 }
 
+function rop5PlayBridgeOp(stage, role, bridge, method, payload, opts = undefined) {
+  return opts === undefined
+    ? { stage, kind: 'cfl-ui-overlay', role, bridge, method, payload }
+    : { stage, kind: 'cfl-ui-overlay', role, bridge, method, payload, opts };
+}
+
+function rop5PlaySyncStaffBridge(rt, staff) {
+  const bridge = rt.cflUiBridge;
+  if (typeof bridge?.syncStaffRoll !== 'function') return { bridged: false, op: null };
+  if (!staff || staff.active === false) {
+    bridge.syncStaffRoll({ active: false });
+    return { bridged: false, op: null };
+  }
+  const rows = Array.isArray(staff.rows)
+    ? staff.rows.map((r) => ({
+      bytes: staff.texts?.get?.(r.row) ?? new Uint8Array(0),
+      y: r.y,
+      h: r.h,
+    }))
+    : [];
+  const payload = {
+    active: true,
+    rows,
+    scrollY: 0,
+    fastForward: (staff.speed ?? 0) > 5,
+    touchSkip: staff.skipShown === true,
+    skipPressed: staff.skipPressed === true,
+    tables: rt.tables ?? null,
+  };
+  if (!bridge.syncStaffRoll(payload)) return { bridged: false, op: null };
+  return { bridged: true, op: rop5PlayBridgeOp('staff', 'staff-cfl-ui', bridge, 'paintStaffRoll', payload) };
+}
+
+function rop5PlaySyncQteBridge(rt) {
+  const bridge = rt.cflUiBridge;
+  if (typeof bridge?.syncQte !== 'function') return { bridged: false, op: null };
+  const engine = rt.qteEngine;
+  if (!engine || engine.state === -1 || engine.state === undefined || engine.state === null) {
+    bridge.syncQte({ active: false });
+    return { bridged: false, op: null };
+  }
+  const payload = { active: true, qteEngine: engine };
+  if (!bridge.syncQte(payload)) return { bridged: false, op: null };
+  return { bridged: true, op: rop5PlayBridgeOp('qte', 'qte-cfl-ui', bridge, 'paintQte', payload) };
+}
+
+function rop5PlaySyncHudBridge(rt, qteBridged) {
+  const bridge = rt.cflUiBridge;
+  if (typeof bridge?.syncHud !== 'function') return { bridged: false, op: null };
+  if (qteBridged || rop5PlayHudSuppressed(rt)) {
+    bridge.syncHud({ active: false });
+    return { bridged: false, op: null };
+  }
+  const payload = typeof rt.hudBridgeState === 'function' ? rt.hudBridgeState() : rop5PlayHudBridgeState(rt);
+  if (!payload || !bridge.syncHud(payload)) {
+    bridge.syncHud({ active: false });
+    return { bridged: false, op: null };
+  }
+  return { bridged: true, op: rop5PlayBridgeOp('uiOverlay', 'hud-cfl-ui', bridge, 'paintHud', payload) };
+}
+
+function rop5PlayChoiceTimerMs(choiceTimer) {
+  if (!choiceTimer || choiceTimer.active === false) return null;
+  const raw = choiceTimer.remainingMs ?? choiceTimer.ms;
+  return Number.isFinite(raw) ? Math.max(0, Math.trunc(raw)) : null;
+}
+
+function rop5PlaySyncSelectBridge(rt, backlogUp, choiceTimer) {
+  const bridge = rt.cflUiBridge;
+  if (typeof bridge?.syncSelect !== 'function') return { bridged: false, op: null };
+  if (backlogUp || !rt.choiceOpen || !rt.choiceState) {
+    bridge.syncSelect({ active: false });
+    return { bridged: false, op: null };
+  }
+  const kind = rt.choiceState.kind;
+  const choices = (rt.choiceState.answers ?? []).map((ans, idx) => ({
+    text: typeof ans === 'string' ? ans : String(ans?.text ?? ''),
+    visible: typeof rt.rop5ChoiceRowVisible === 'function' ? Boolean(rt.rop5ChoiceRowVisible(rt.choiceState, idx)) : true,
+    firstAns: Number.isInteger(kind) && typeof rt.gameSwitch?.getSwitchSelectBef === 'function'
+      ? rt.gameSwitch.getSwitchSelectBef(kind, idx) === 1
+      : false,
+  }));
+  const timerMs = rop5PlayChoiceTimerMs(choiceTimer);
+  const payload = {
+    active: true,
+    formId: rt.choiceState.mode === 1 || choices.length >= 3 ? 19 : 18,
+    mode: rt.choiceState.mode,
+    choices,
+    question: rt.choiceState.question ?? '',
+    pressedIndex: Number.isInteger(rt.choicePressedIdx) && rt.choicePressedIdx >= 0 ? rt.choicePressedIdx : null,
+    talkBox: rt.printFormOf() === 'B' ? 'B' : 'S',
+    timerActive: timerMs !== null,
+    ...(timerMs !== null ? { timerMs } : {}),
+    ...(Number.isFinite(rt.hostProfile?.data?.intuition) ? { intuitionCount: rt.hostProfile.data.intuition } : {}),
+  };
+  if (!bridge.syncSelect(payload)) return { bridged: false, op: null };
+  return { bridged: true, op: rop5PlayBridgeOp('uiOverlay', 'choice-cfl-ui', bridge, 'paintSelect', payload) };
+}
+
+function rop5PlayTalkPrintPayload(rt, smallUi, mono, hasMono) {
+  const printForm = rt.printFormOf();
+  const names = typeof rt.nameEntries === 'function' ? rt.nameEntries() : [];
+  const speakerEntry = names?.[0] ?? null;
+  const speaker = speakerEntry?.bytes instanceof Uint8Array ? ROP5_PLAY_DECODER.decode(speakerEntry.bytes) : null;
+  const voiceMark = typeof rt.voiceMarkState === 'function' ? rt.voiceMarkState() : rop5PlayVoiceMarkState(rt);
+  const monoAttached = hasMono && printForm === 'NA';
+  return {
+    monoAttached,
+    payload: {
+      active: true,
+      printForm,
+      text: rt.print.text,
+      bytes: rt.print.bytes,
+      tw: rt.print.tw,
+      typingEnd: isRoP5TypingEnd(rt.print.tw),
+      align: rt.print.align,
+      maxLines: rt.print.maxLines,
+      speaker,
+      speakerId: Number.isInteger(rt.print.speaker) ? rt.print.speaker : -1,
+      side: speakerEntry?.side ?? 'L',
+      mainCharId: rop5PlayMainCharId(rt),
+      auto: rt.autoMode === true,
+      pressed: rt.talkPressTracker?.pressed ?? null,
+      hideButtons: typeof rt.talkButtonsHidden === 'function' ? rt.talkButtonsHidden() : false,
+      showAutoMark: rt.autoMode === true && rt.autoSprMotion !== 3,
+      showVoiceMark: Number.isInteger(rt.print.voice) && rt.print.voice >= 0,
+      voicePlaying: voiceMark.playing === true,
+      voicePressed: voiceMark.pressed === true,
+      smallUi,
+      ...(monoAttached ? { mono } : {}),
+    },
+  };
+}
+
+function rop5PlaySyncTalkBridge(rt, backlogUp, smallUi, mono, suppressForSelect) {
+  const bridge = rt.cflUiBridge;
+  if (typeof bridge?.syncTalk !== 'function') {
+    return { bridged: false, suppressLegacy: false, monoBridged: false, op: null };
+  }
+  const hasPrint = !backlogUp && !suppressForSelect && Boolean(rt.print && rt.printWindow);
+  const hasMono = !backlogUp && rt.monoState?.active === true;
+  if (!hasPrint && !hasMono) {
+    bridge.syncTalk({ active: false });
+    return { bridged: false, suppressLegacy: suppressForSelect, monoBridged: false, op: null };
+  }
+  if (hasPrint) {
+    const { payload, monoAttached } = rop5PlayTalkPrintPayload(rt, smallUi, mono, hasMono);
+    if (!bridge.syncTalk(payload)) return { bridged: false, suppressLegacy: false, monoBridged: false, op: null };
+    return {
+      bridged: true,
+      suppressLegacy: true,
+      monoBridged: monoAttached,
+      op: rop5PlayBridgeOp('uiOverlay', 'talk-cfl-ui', bridge, 'paintTalk', payload),
+    };
+  }
+  const monoPayload = {
+    active: true,
+    formId: 7,
+    printForm: 'NA',
+    mono,
+    showSkip: true,
+    pressed: rt.talkPressTracker?.pressed ?? null,
+    showAutoMark: rt.autoMode === true && rt.autoSprMotion !== 3,
+    smallUi,
+  };
+  if (!bridge.syncTalk(monoPayload)) return { bridged: false, suppressLegacy: false, monoBridged: false, op: null };
+  return {
+    bridged: true,
+    suppressLegacy: true,
+    monoBridged: true,
+    op: rop5PlayBridgeOp('uiOverlay', 'talk-cfl-ui', bridge, 'paintTalk', monoPayload),
+  };
+}
+
+function rop5PlaySyncMapNameBridge(rt) {
+  const bridge = rt.cflUiBridge;
+  if (typeof bridge?.syncMapName !== 'function') return { bridged: false, op: null };
+  const banner = rt.mapNameState;
+  if (!banner || banner.active === false) {
+    bridge.syncMapName({ active: false });
+    return { bridged: false, op: null };
+  }
+  const payload = { ...banner, active: true };
+  if (!bridge.syncMapName({ active: true, banner: payload })) return { bridged: false, op: null };
+  return { bridged: true, op: rop5PlayBridgeOp('uiOverlay', 'mapname-cfl-ui', bridge, 'paintMapName', payload) };
+}
+
+function rop5PlayActiveMinigamePayload(rt) {
+  if (rt.lockpickGame) return { active: true, formId: 36, state: rt.lockpickGame };
+  const jigsaw = rt.jigsow ?? rt.jigsaw;
+  if (jigsaw) return { active: true, formId: 37, state: jigsaw };
+  if (rt.scratchGame) return { active: true, formId: 38, state: roP5ScratchSurface(rt.scratchGame) };
+  if (rt.montage) return { active: true, formId: 39, state: rt.montage };
+  if (rt.keypadMachine) {
+    return {
+      active: true,
+      formId: 40,
+      state: roP5KeypadSurface(rt.keypadMachine, { width: rt.surface.width, height: rt.surface.height }),
+    };
+  }
+  if (rt.rollCtl) return { active: true, formId: 41, state: roP5RollSurface(rt.rollCtl) };
+  if (rt.dialMachine) return { active: true, formId: 42, state: roP5DialSurface(rt.dialMachine) };
+  return null;
+}
+
+function rop5PlaySyncMinigameBridge(rt) {
+  const bridge = rt.cflUiBridge;
+  if (typeof bridge?.syncMinigame !== 'function') {
+    rt.jigsowBridged = false;
+    return { bridged: false, op: null };
+  }
+  const payload = rop5PlayActiveMinigamePayload(rt);
+  if (!payload || !bridge.syncMinigame(payload)) {
+    rt.jigsowBridged = false;
+    bridge.syncMinigame({ active: false });
+    return { bridged: false, op: null };
+  }
+  rt.jigsowBridged = payload.formId === 37;
+  return { bridged: true, op: rop5PlayBridgeOp('uiOverlay', 'minigame-cfl-ui', bridge, 'paintMinigame', payload) };
+}
+
+function rop5PlaySyncAllBridges(rt, ctx) {
+  const staff = rop5PlaySyncStaffBridge(rt, ctx.renderPaint?.staff);
+  const qte = rop5PlaySyncQteBridge(rt);
+  const hud = rop5PlaySyncHudBridge(rt, qte.bridged);
+  const minigame = rop5PlaySyncMinigameBridge(rt);
+  const select = rop5PlaySyncSelectBridge(rt, ctx.backlogUp, ctx.choiceTimer);
+  const suppressTalk = select.bridged && Boolean(rt.choiceState?.question);
+  const talk = rop5PlaySyncTalkBridge(rt, ctx.backlogUp, ctx.smallUi, ctx.mono, suppressTalk);
+  const mapName = rop5PlaySyncMapNameBridge(rt);
+  return { staff, qte, hud, minigame, talk, select, mapName };
+}
+
+function rop5PlayFilterLegacyTalkChrome(chromeOps, suppressTalk, selectBridged) {
+  if (!Array.isArray(chromeOps) || chromeOps.length === 0) return [];
+  if (!suppressTalk && !selectBridged) return chromeOps;
+  if (suppressTalk && selectBridged) return [];
+  return chromeOps.filter((op) => {
+    const role = typeof op?.role === 'string' ? op.role : '';
+    const isChoice = role.startsWith('choice-') || role === 'select-timer';
+    return selectBridged ? !isChoice : isChoice;
+  });
+}
+
+function rop5PlaySceneMarkOps(rt, suppressTalk, overlayAutoMark, voiceMarkCutIdx) {
+  if (suppressTalk) return [];
+  const autoOps = (typeof rt.autoMarkFx === 'function' ? rt.autoMarkFx() : [])
+    .map((op) => (overlayAutoMark === true && op?.role === 'auto-mark' ? { ...op, external: true } : op));
+  const voiceOps = typeof rt.voiceMarkFx === 'function'
+    ? rop5PlayApplyCutOps(rt.voiceMarkFx(), 'voice-mark', 5, voiceMarkCutIdx)
+    : [];
+  return [...autoOps, ...voiceOps];
+}
+
+function rop5PlaySceneOverlayBridgeOps(rt, b, p) {
+  const hudOps = b.hud.bridged
+    ? [b.hud.op]
+    : (rop5PlayHudSuppressed(rt) || typeof rt.hudFx !== 'function' ? [] : rt.hudFx());
+  const qteStageOps = b.qte.bridged ? [b.qte.op] : p.qteOps;
+  const mgOps = b.minigame.bridged ? [b.minigame.op] : rop5PlayMinigameOverlayFx(rt, p.keypadFx);
+  const tail = [b.talk.op, b.select.op, b.mapName.op].filter(Boolean);
+  return { qteStageOps, hudOps, mgOps, tail };
+}
+
 function rop5PlaySceneFx(rt, p) {
   const cuts = p.talkCuts ?? {};
-  const autoMarkOps = (typeof rt.autoMarkFx === 'function' ? rt.autoMarkFx() : [])
-    .map((op) => (p.overlayAutoMark === true && op?.role === 'auto-mark' ? { ...op, external: true } : op));
-  const voiceMarkOps = typeof rt.voiceMarkFx === 'function' ? rt.voiceMarkFx() : [];
-  const hudOps = rop5PlayHudSuppressed(rt) || typeof rt.hudFx !== 'function' ? [] : rt.hudFx();
+  const b = p.bridges;
+  const markOps = rop5PlaySceneMarkOps(rt, b.talk.suppressLegacy, p.overlayAutoMark, cuts.voiceMarkCutIdx);
+  const { qteStageOps, hudOps, mgOps, tail } = rop5PlaySceneOverlayBridgeOps(rt, b, p);
   return [
-        // [p5-S14] P5-C70: the event Render's DrawDeadScreen (stage 'dead' @0x1498f0) and DrawFight
-        // (stage 'fight' @0x149902) ops of this frame (renderStageDraw).
-        ...p.renderPaint.dead,
-        ...p.renderPaint.fight,
-        ...p.inquiryAlphaFx,
-        ...rt.rop5EffViewSprites(rt.effState),
-        ...p.clueFx,
-        ...p.fieldBridge.fx,
-        ...(p.subFieldPlan ? [...p.subFieldPlan.ops, ...p.subFieldPlan.fx] : []),
-        // [p5-S13] P5-C50: GameQuickTimeEvent::Draw @0x11def8 on the 'qte' stage
-        // (@0x151686): the 0x3c% dim, the centre alert sprite, then every
-        // element's state sprite / Timer gauge clips / timer sprite / slide text.
-        ...p.qteOps,
-        ...autoMarkOps,
-        ...rop5PlayApplyCutOps(voiceMarkOps, 'voice-mark', 5, cuts.voiceMarkCutIdx),
-        ...hudOps,
-        ...rop5PlayMinigameOverlayFx(rt, p.keypadFx),
-        ...rt.rop5ChapterClearFx(rt.chapterClearDirection, rt.surface),
-      ];
+    ...p.renderPaint.dead,
+    ...p.renderPaint.fight,
+    ...(b.staff.op ? [b.staff.op] : []),
+    ...p.inquiryAlphaFx,
+    ...rt.rop5EffViewSprites(rt.effState),
+    ...p.clueFx,
+    ...p.fieldBridge.fx,
+    ...(p.subFieldPlan ? [...p.subFieldPlan.ops, ...p.subFieldPlan.fx] : []),
+    ...qteStageOps,
+    ...markOps,
+    ...hudOps,
+    ...mgOps,
+    ...tail,
+    ...rt.rop5ChapterClearFx(rt.chapterClearDirection, rt.surface),
+  ];
 }
 
 function rop5PlaySceneBacklogUp(rt) {
@@ -1010,6 +1270,32 @@ function rop5PlayPrefetchVisibleWorldMap(rt) {
   rt.worldMapParkPrefetched = true;
 }
 
+function rop5PlayActiveModel(model) {
+  return model && !model.torn && model.active ? model : null;
+}
+
+function rop5PlaySceneInvenPublish(invenDrawer) {
+  if (!invenDrawer) return null;
+  return {
+    open: true,
+    count: invenDrawer.count,
+    selected: invenDrawer.selected,
+    curSelSlot: invenDrawer.curSelSlot ?? null,
+  };
+}
+
+function rop5PlaySceneTalkPublish(rt, bridges, talkOverlay, legacyChrome) {
+  const suppressTalk = bridges.talk.suppressLegacy;
+  return {
+    print: suppressTalk ? null : talkOverlay.print,
+    names: suppressTalk ? [] : talkOverlay.names,
+    talkChrome: legacyChrome,
+    choice: bridges.select.bridged ? null : talkOverlay.choice,
+    timeup: rop5PlaySceneTimeup(rt),
+    marker: suppressTalk ? null : talkOverlay.marker,
+  };
+}
+
 export function rop5PlaySceneView(rt, timerPaint = null, qteOps = rt.lastQteOps, cluePaint = rt.lastCluePaint, renderPaint = rt.lastRenderPaint) {
     const runner = rt.session ? rt.session.vmRunnerState() : { fight: null, dead: null, qte: null, roll: null, inqDamage: null };
     const liveRunner = rop5PlaySceneLiveRunner(rt, runner);
@@ -1017,106 +1303,79 @@ export function rop5PlaySceneView(rt, timerPaint = null, qteOps = rt.lastQteOps,
     const shakeY = rop5PlayFightShakeY(fightPaint.fight);
     const talkCuts = rop5PlayTalkCuts(rt);
     const observe = rop5PlaySceneObserve(rt);
-    const talkOverlay = rop5PlaySceneTalkOverlay(rt, talkCuts);
-    const { chars, fades, timerState } = rop5PlaySceneCharsFades(rt);
-    const { fieldBridge, subFieldPlan, spotlight, clueFx, keypadFx } = rop5PlaySceneFieldBridge(rt, cluePaint, shakeY);
+    const backlogUp = rop5PlaySceneBacklogUp(rt);
+    const smallUi = rop5PlayIsSmallUi(rt);
     const choiceTimer = rop5PlayChoiceTimer(rt);
     const choiceQuestion = rt.choiceState?.question ?? null;
-    const mainCharId = rop5PlayMainCharId(rt);
+    const mono = rop5PlaySceneMono(rt);
+    const bridges = rop5PlaySyncAllBridges(rt, { backlogUp, smallUi, mono, choiceTimer, renderPaint });
+    const needLegacyTalk = !bridges.talk.suppressLegacy || !bridges.select.bridged;
+    const talkOverlay = needLegacyTalk
+      ? rop5PlaySceneTalkOverlay(rt, talkCuts)
+      : { print: null, names: [], talkChrome: [], choice: null, marker: null };
+    const { chars, fades, timerState } = rop5PlaySceneCharsFades(rt);
+    const { fieldBridge, subFieldPlan, spotlight, clueFx, keypadFx } = rop5PlaySceneFieldBridge(rt, cluePaint, shakeY);
     rop5PlayPrefetchVisibleWorldMap(rt);
+    const legacyChrome = rop5PlayFilterLegacyTalkChrome(
+      talkOverlay.talkChrome,
+      bridges.talk.suppressLegacy,
+      bridges.select.bridged,
+    );
+    const timer = timerState ? { main: timerPaint ?? timerState.main, art: roP5TimerArt(rt.tables), tick: rt.frames } : null;
     return {
       viewW: rt.surface.width,
       viewH: rt.surface.height,
-      state1: rt.world !== 'mainmenu' && (rt.phase === 'scene' || rt.phase === 'done'), // the in-game state is on top (env stack)
-      slm: rop5PlaySceneSlm(fieldBridge, subFieldPlan), // [p5-HA] GB: a mounted room renders (was hardcoded false)
-      // Triple gate: u8[ev+0x13d] fight / [ev+0x15e] inquiry / [ev+0x181] subs
-      // (DrawFight @0x140ae8); the active leg supplies the meter + shake countdown.
+      state1: rt.world !== 'mainmenu' && (rt.phase === 'scene' || rt.phase === 'done'),
+      slm: rop5PlaySceneSlm(fieldBridge, subFieldPlan),
       fight: fightPaint.fight.gate,
       shakeY,
       fieldShakeY: shakeY,
       clear: { color: rop5PlayClearColor(rt) },
-      field: fieldBridge.field, // [p5-HA] GB: the mounted room's elements (null without a field)
+      field: fieldBridge.field,
       subField: subFieldPlan,
-      chars, // [p5-CA] F-BD3: 5 slots, each null | resolveRoP5CharSprite spec
-      // [p5-CA] F-BD4: the live fade ramp (ProcFadeState @0x13fec4). Each layer
-      // {active, alpha 0..1, r, g, b} or null; scene.js draws layer 0 on the
-      // pre-event pass and layer 1 on the post-event pass.
+      chars,
       fade0: fades.layer0,
       fade1: fades.layer1,
-      timer: timerState ? { main: timerPaint ?? timerState.main, art: roP5TimerArt(rt.tables), tick: rt.frames } : null,
-      // [p5-CA] BB H-A: the mounted cut-in / close-up models (frame() steps
-      // them after paint); null when nothing is on screen.
-      cutin: rt.cutin && !rt.cutin.torn && rt.cutin.active ? rt.cutin : null,
-      closeup: rt.closeup && !rt.closeup.torn && rt.closeup.active ? rt.closeup : null,
-      staff: renderPaint.staff, // [p5-S14] P5-C71: DrawStaff @0x149878 (stage 'staff' @0x14991a), the roll as drawn
-      // [p5-CA] op247 flashlight: the field.js model the session publishes;
-      // planRoP5FlashLight silent-returns null until an instance exists.
+      timer,
+      cutin: rop5PlayActiveModel(rt.cutin),
+      closeup: rop5PlayActiveModel(rt.closeup),
+      staff: renderPaint.staff,
       flashlight: rop5PlaySceneFlashlight(rt, runner),
       cameraSpotlight: spotlight,
       spotlight,
       observeActive: observe.active,
       observeSprite: observe.sprite,
       observeCutIdx: observe.cutIdx,
-      markerCutIdx: talkCuts.markerCutIdx,
-      voiceMarkCutIdx: talkCuts.voiceMarkCutIdx,
-      autoMarkCutIdx: talkCuts.autoMarkCutIdx,
-      talkBCutIdx: talkCuts.talkBCutIdx,
-      skipCutIdx: talkCuts.skipCutIdx,
+      ...talkCuts,
       choiceTimer,
       choiceQuestion,
       smallGoals: rt.smallGoalToasts ?? [],
-      mainCharId,
+      mainCharId: rop5PlayMainCharId(rt),
       tutorial: rt.tutorialIcon ?? null,
       tutorialIcon: rt.tutorialIcon ?? null,
       inquiryAlpha: fightPaint.inquiryAlphaState,
-      // [p5-AA] Z-H2: the effect sprites are PUBLISHED now — every op190
-      // operand set is a direct literal (census: 928 uses, 119 sets, zero
-      // var-instances, Z §4), `UNKNOWN_EFFSPRITE_SET` retired; art bytes
-      // resolve through the paint cache (missing = silent skip @0x192aac).
-      // [p5-HA] GB: the mounted field's clue/cursor stage ops ride the SAME fx
-      // array (empty without a field), so the composer draws them on their own
-      // stages (@0x15166e / @0x1516a4) without displacing the effect sprites.
-      // [p5-HE] HB-H3: the op155 SET_25 strip (@0x15166e, screen space) rides
-      // too — a -1/none row resolves to no ops, so a dialogue scene is unchanged.
       fx: rop5PlaySceneFx(rt, {
         renderPaint, clueFx, fieldBridge, subFieldPlan,
-        inquiryAlphaFx: fightPaint.inquiryAlphaFx, keypadFx, qteOps, talkCuts,
-        overlayAutoMark: (talkOverlay.talkChrome ?? []).some((op) => op?.role === 'auto-mark'),
+        inquiryAlphaFx: fightPaint.inquiryAlphaFx, keypadFx, qteOps, talkCuts, bridges,
+        overlayAutoMark: legacyChrome.some((op) => op?.role === 'auto-mark'),
       }),
       chapterClearExternal: true,
-      mono: rop5PlaySceneMono(rt),
+      mono,
+      monoBridged: bridges.talk.monoBridged,
       mapName: rt.mapNameState,
+      mapNameBridged: bridges.mapName.bridged,
       bgeffect: rt.bgEffect,
       tick: rt.frames ?? 0,
       smallGoal: rop5PlaySceneSmallGoal(rt),
-      // P5-UI-09: the remaining opening visual states are published with the
-      // frame (and painted by boot's own overlay pass) instead of being
-      // auto-resolved into blank black frames.
       ...rop5PlaySceneGoalPublish(rt),
       camera: rt.cameraState,
-      // P5-UI-07: the focused F03 drawer (cFormInven) while it is mounted.
-      inven: rt.invenDrawer
-        ? { open: true, count: rt.invenDrawer.count, selected: rt.invenDrawer.selected, curSelSlot: rt.invenDrawer.curSelSlot ?? null }
-        : null,
+      inven: rop5PlaySceneInvenPublish(rt.invenDrawer),
       tables: rt.tables,
       screenfx: rt.screenFx,
-      print: talkOverlay.print,
-      names: talkOverlay.names,
-      talkChrome: talkOverlay.talkChrome,
-      choice: talkOverlay.choice,
-      timeup: rop5PlaySceneTimeup(rt),
-      marker: talkOverlay.marker,
-      // [P5-UI-11] The TalkS corner control held by the current contact
-      // (`'auto' | 'backlog' | 'skip' | null`). form-paint consumes this as
-      // `opts.pressedTalkBtn`/`view.pressedTalkBtn` for pointer-down feedback.
+      ...rop5PlaySceneTalkPublish(rt, bridges, talkOverlay, legacyChrome),
       pressedTalkBtn: rt.talkPressTracker.pressed,
-      autoMode: rt.autoMode, // [p5-S12 mfix A-03] [ev+0xa] for the scene consumer (DrawAutoModeSpr gate @0x13ede2)
-      // [p5-AA] Z-H3 published runner snapshot (tests/headless read this
-      // through status(); the scene plan consumes the fields above).
-      // [p5-GA] FC H-FC2: the QTE record is merged with the projected
-      // verdict-machine surface (see `liveRunner` above).
+      autoMode: rt.autoMode,
       runner: liveRunner,
-      // [p5-S04] P5-C05: the DrawClue record this frame (null = no strip).
       clue: cluePaint,
     };
   }
@@ -1172,7 +1431,6 @@ function rop5PlayPaintJigsowGlow(rt, op, framePlan, assets) {
 }
 
 export function rop5PlayPaintJigsowPieceOp(rt, op, assets) {
-    // the QTE record painter's shape (minigame.js paintQteSpriteRecord):
     // data record = piece id, cut 0, at the piece's board position.
     const parsed = assets.spriteSet(op.image);
     if (!parsed || parsed === rt.ART_NONE) return 0;
@@ -1204,10 +1462,9 @@ export function rop5PlayPaintJigsowPieceOp(rt, op, assets) {
   }
 
 export function rop5PlayPaintJigsowOverlay(rt, assets) {
-    // [P5-C31] paint the mounted Jigsaw over the scene (placed pieces,
-    // then unplaced in list order, then the fore-layer fade): piece art
-    // is the SET_28 image cut by piece id (__DrawPuzzlePiece @0x16345c);
-    // an unloaded set silent-skips like the engine (@0x192aac).
+    // [P5-C31] paint the mounted Jigsaw over the scene when not bridged via
+    // Form 37 `cfl-ui` (an unloaded set silent-skips like the engine).
+    if (rt.jigsowBridged === true) return 0;
     if (!rt.ctx2d || !rt.jigsow || !rt.session?.waits?.().includes('minigame-jigsow')) return 0;
     let added = 0;
     const jp = planRoP5Jigsow(rt.jigsow);
@@ -1458,28 +1715,34 @@ export function rop5PlayBuildPublishedFrame(rt, view, plan, painted, verdicts) {
 // ---- [/G-BL seam: backlog] ----
 
   // ---- P5-UI-09 / P5-UI-07 overlay pass -------------------------------------
-/** SET_08 goal banner (`ShowAllLastSmallGoal @0x11a4d8`): the native Form 27
- *  `SET_70:6..17` BigGoal band/divider/label via `paintRoP5BigGoal` (its own
- *  dark-band fallback covers the headless/no-set path). Frame tick forwards
- *  as the sprite-plan tick so appear/close cuts track the banner clock. */
+/** Canonical Form 27 (`BigGoal`) banner painted via `cfl-ui` bridge. */
 export function rop5PlayPaintRoP5GoalBanner(rt, ctx, assets) {
-    if (!rt.goalBanner || !ctx) return 0;
+    if (!rt.goalBanner) {
+      rt.cflUiBridge?.syncGoalBanner?.({ active: false });
+      return 0;
+    }
+    if (!ctx || typeof rt.cflUiBridge?.paintGoalBanner !== 'function') return 0;
     const banner = {
       ...rt.goalBanner,
       tick: rt.goalBanner.tick ?? rt.goalBanner.ticks ?? 0,
     };
-    return paintRoP5BigGoal(ctx, banner, assets, rt.surface);
+    const painted = rt.cflUiBridge.paintGoalBanner(ctx, banner, assets, { tables: rt.tables ?? null });
+    return painted >= 0 ? painted : 0;
   }
 
-/** Canonical Form 3 (`cFormInven`) painted over the field via ui/inven.js. */
+/** Canonical Form 3 (`cFormInven`) painted over the field via `cfl-ui` bridge. */
 export function rop5PlayPaintRoP5InvenDrawer(rt, ctx, assets) {
-    if (!rt.invenDrawer?.open || !ctx) return 0;
-    return paintRoP5Inven(ctx, rt.invenDrawer, assets, {
-      tick: rt.invenTick ?? 0,
+    if (!rt.invenDrawer?.open || !ctx) {
+      if (!rt.invenDrawer?.open) rt.cflUiBridge?.syncInven?.({ active: false });
+      return 0;
+    }
+    if (typeof rt.cflUiBridge?.paintInven !== 'function') return 0;
+    const painted = rt.cflUiBridge.paintInven(ctx, rt.invenDrawer, assets, {
       pressedId: rt.invenPressedId ?? null,
-      tables: rt.tables,
+      tables: rt.tables ?? null,
       slideFrames: rt.invenSlideFrames ?? 0,
     });
+    return painted >= 0 ? painted : 0;
   }
 
 export function rop5BindPlayView(rt) {

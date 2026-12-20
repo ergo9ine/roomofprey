@@ -122,6 +122,7 @@ function publishSurface(host, key, value) {
 }
 
 function installSurfacePaint(host) {
+  ensureEventBaseState(host);
   host.repaintFrame = () => repaintFrame(host);
   host.paintFrame = (args = {}) => paintFrame(host, args);
   host.frameExtraArgs = (args) => frameExtraArgs(host, args);
@@ -138,16 +139,68 @@ async function repaintFrame(host) {
 
 async function paintFrame(host, args) {
   if (!host.rop4Boot) return null;
+  ensureEventBaseState(host);
+  const bootAtStart = host.rop4Boot;
   host.lastFrameArgs = { ...args };
   host.eventCutinCheck({ repaint: false });
-  if (host.rop4Event !== null) {
+  const eventAtStart = host.rop4Event;
+  const epochAtStart = host.eventEpoch;
+  if (eventAtStart !== null) {
     args = { ...args, caption: null, dialogueRuns: null };
-    host.eventSnapDirty = true;
+    markEventSnapDirty(host);
   }
+  const cleanBase = !(typeof args.caption === 'string' && args.caption.length > 0);
+  const seq = host.eventBaseSeq + 1;
+  host.eventBaseSeq = seq;
   const frame = await host.rop4Boot.paintSceneFrame({ ...args, ...host.frameExtraArgs(args) });
   if (frame?.evtSpr?.layer !== 'event') host.evtSprLast = frame?.evtSpr ?? null;
+  if (cleanBase && frame?.painted !== false && host.rop4Boot === bootAtStart
+    && epochAtStart === host.eventEpoch && seq === host.eventBaseSeq) {
+    host.eventBaseCleanGen = seq;
+  }
   await host.paintFrameOverlays();
   return frame;
+}
+
+// [P4-A12] Backdrop ownership is two numbers, never retained event/boot
+// objects: a paint generation counter and an epoch bumped when the active
+// event mounts or closes. A clean landing (no dialogue caption, successful,
+// same boot and epoch, still the newest generation) records its generation
+// as the clean base; only then may a dirty snapshot capture, in that
+// landing's own overlays. Ticks while a newer paint is pending therefore
+// paint the presenter without capturing or consuming the dirty flag, and
+// an older paint landing afterwards restores the committed snapshot.
+function ensureEventBaseState(host) {
+  if (typeof host.eventBaseSeq !== 'number' || !Number.isFinite(host.eventBaseSeq)) host.eventBaseSeq = 0;
+  if (typeof host.eventBaseCleanGen !== 'number' || !Number.isFinite(host.eventBaseCleanGen)) host.eventBaseCleanGen = 0;
+  if (typeof host.eventEpoch !== 'number' || !Number.isFinite(host.eventEpoch)) host.eventEpoch = 0;
+  if (typeof host.eventSnapEpoch !== 'number' || !Number.isFinite(host.eventSnapEpoch)) host.eventSnapEpoch = -1;
+}
+
+function bumpEventEpoch(host) {
+  ensureEventBaseState(host);
+  host.eventEpoch += 1;
+  host.eventBaseCleanGen = 0;
+}
+
+function markEventSnapDirty(host) {
+  ensureEventBaseState(host);
+  host.eventSnapDirty = true;
+}
+
+function eventSnapReusable(host) {
+  if (host.eventSnap === null || host.eventSnap === undefined || host.eventSnapDirty) return false;
+  ensureEventBaseState(host);
+  if (host.eventSnapEpoch === -1) {
+    host.eventSnapEpoch = host.eventEpoch;
+    return true;
+  }
+  return host.eventSnapEpoch === host.eventEpoch;
+}
+
+function eventSnapCaptureReady(host) {
+  ensureEventBaseState(host);
+  return host.eventBaseCleanGen === host.eventBaseSeq;
 }
 
 function frameExtraArgs(host, args) {
@@ -495,7 +548,8 @@ function mountEvent(host, want, presenter, session) {
   applyEventEffects(host, presenter, session);
   dispatchEventKind(host, want, presenter, session);
   host.canvas.dataset.rop4Event = `${want.kind}:${want.op}`;
-  host.eventSnapDirty = true;
+  bumpEventEpoch(host);
+  markEventSnapDirty(host);
   host.pumpEnsure();
   void host.repaintFrame();
 }
@@ -640,6 +694,8 @@ function eventClose(host, { repaint = true } = {}) {
   host.rop4Event.presenter.close();
   host.rop4Event = null;
   host.eventSnap = null;
+  bumpEventEpoch(host);
+  host.eventSnapEpoch = -1;
   delete host.canvas.dataset.rop4Event;
   delete host.canvas.dataset.rop4QteRegion;
   delete host.canvas.dataset.rop4Route;
@@ -684,7 +740,7 @@ function evtSprEnsure(host) {
   host.rop4Boot.evtSprPrepare()
     .then((names) => host.eventPresenter?.prepareContainers(names))
     .catch(() => { /* expected: the receipt keeps naming the missing sprite */ })
-    .finally(() => { host.evtSprEnsuring = false; host.eventSnapDirty = true; void host.repaintFrame(); });
+    .finally(() => { host.evtSprEnsuring = false; markEventSnapDirty(host); void host.repaintFrame(); });
 }
 
 function evtSprReceipt(unit) {
@@ -767,11 +823,13 @@ function endDialogue(host, ev) {
 function eventPaint(host, ctx) {
   const ev = host.rop4Event;
   if (ev === null || host.eventLoading || eventHidden(host) || typeof ctx.getImageData !== 'function') return;
-  if (host.eventSnap === null || host.eventSnapDirty) {
-    host.eventSnap = ctx.getImageData(0, 0, host.canvas.width, host.canvas.height);
-    host.eventSnapDirty = false;
-  } else {
+  ensureEventBaseState(host);
+  if (eventSnapReusable(host)) {
     ctx.putImageData(host.eventSnap, 0, 0);
+  } else if (eventSnapCaptureReady(host)) {
+    host.eventSnap = ctx.getImageData(0, 0, host.canvas.width, host.canvas.height);
+    host.eventSnapEpoch = host.eventEpoch;
+    host.eventSnapDirty = false;
   }
   const img = ctx.getImageData(0, 0, host.canvas.width, host.canvas.height);
   ev.presenter.paint(img.data, host.canvas.width, host.canvas.height);
@@ -1289,7 +1347,7 @@ function timedWaitNow(host) {
 
 function roomAnimated(host) {
   try {
-    return (Boolean(host.rop4Boot?.roomAnimated?.()) || Boolean(host.rop4Boot?.cursorLive?.(host.rop4Cursor?.blk))
+    return (host.cursorPaintPending || Boolean(host.rop4Boot?.roomAnimated?.()) || Boolean(host.rop4Boot?.cursorLive?.(host.rop4Cursor?.blk))
       || ((host.rop4Boot?.session?.evtSprDraw4?.length ?? 0) > 0 && !host.eventPaints()))
       && host.canvas.dataset.rop4Phase === 'game' && !host.timerHoldNow();
   } catch { return false; }
@@ -1355,8 +1413,11 @@ function surfaceTick(host, frames) {
     timedTail = timedTail || result.timedTail;
     if (result.leave) return;
   }
-  if (timedTail && host.rop4Boot.session.wait !== 'minigame') void host.surfaceTail();
+  // A timed instruction can yield directly into op34 (room 43 F3).
+  // Publish that park too so syncSurfaces mounts its input and renderer.
+  if (timedTail) void host.surfaceTail();
   else if ((host.roomAnimated() || timedRepaint) && !host.roomRepaintBusy) {
+    host.cursorPaintPending = false;
     host.roomRepaintBusy = true;
     void host.repaintFrame().finally(() => { host.roomRepaintBusy = false; });
   }

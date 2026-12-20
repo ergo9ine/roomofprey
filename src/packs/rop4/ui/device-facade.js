@@ -128,7 +128,11 @@ export function createRoP4Device({ storage, content, encode, headerOfMap = () =>
       if (!env) return new Uint8Array(0x46);
       const cp = env.checkpoint;
       const head = headerOfMap(cp.mapId) ?? { room: 0, level: 0 };
-      return slotHeaderBytes({ room: head.room, hero: cp.heroChar ?? 0, level: head.level });
+      // DGame +0xb is this slot's own cGVar+6 episode part (0-based), even when
+      // it is 0 — never the live session's/provider's current level. A legacy
+      // slot without the lane is the zero install (byte 0); slotHeaderBytes
+      // masks the stored integer to the header byte.
+      return slotHeaderBytes({ room: head.room, hero: cp.heroChar ?? 0, level: cp.epBuyPart4 ?? 0 });
     },
     loadSlotKData(slot) {
       let k = null;

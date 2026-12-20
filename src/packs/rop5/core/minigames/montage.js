@@ -81,7 +81,7 @@
  */
 
 import { rop5UiError } from '../errors.js';
-import { roP5MinigameSprite, roP5MinigameDim } from './form.js';
+import { rop5MinigameSpriteClip, roP5MinigameSprite, roP5MinigameDim } from './form.js';
 import { applyRoP5Patch } from '../patches/policy.js';
 
 function fail(kind, message) {
@@ -345,20 +345,66 @@ function geoActionLive(view, action) {
   return !!ui.shown[container] && !!ui.shown[touch];
 }
 
-/** Static form-39 frame plates (`geometry.backdrops`), geometry-anchored. */
+/** Static form-39 frame plates (`geometry.backdrops`), geometry-anchored.
+ *  Each plate sprite is clipped to its form element rect (the container
+ *  clip chain `cflUiContainer::Draw` applies in native). */
 export function rop5MontageFormPlates(view) {
   const g = view?.geometry;
   if (!g?.layout || !Array.isArray(g.backdrops)) return Object.freeze([]);
-  return Object.freeze(g.backdrops.map((p) => roP5MinigameSprite(
-    p.set, p.data, 0, p.rect.x, p.rect.y, 'montage-frame')));
+  return Object.freeze(g.backdrops.map((p) => rop5MinigameSpriteClip(roP5MinigameSprite(
+    p.set, p.data, 0, p.rect.x, p.rect.y, 'montage-frame'), p.rect)));
 }
 
-/** Animated form-39 overlays (data 17/18 loops and the final frame 0). */
+/** Nearest ancestor panel rect of a form control (the container clip the
+ *  native `cflUiContainer::Draw` chain applies to its sprite children).
+ *  Parent links are rebuilt from the form tree when the mounted layout
+ *  does not carry them. */
+const montageParentsCache = new WeakMap();
+function montageParents(g) {
+  const form = g?.form;
+  if (!form) return null;
+  let parents = montageParentsCache.get(form);
+  if (parents) return parents;
+  parents = new Map();
+  const walk = (c, parent) => {
+    parents.set(c, parent);
+    for (const ch of c.children ?? []) walk(ch, c);
+  };
+  for (const top of form.children ?? []) walk(top, null);
+  montageParentsCache.set(form, parents);
+  return parents;
+}
+
+function ancestorPanelRect(g, control) {
+  const parents = g?.layout?.parents ?? montageParents(g);
+  const rects = g?.layout?.rects;
+  if (!parents || !rects || !control) return null;
+  let cur = parents.get(control) ?? null;
+  while (cur) {
+    if (cur.kind === 8) return rects.get(cur) ?? null;
+    cur = parents.get(cur) ?? null;
+  }
+  return null;
+}
+
+/** Animated form-39 overlays (data 17/18 loops and the final frame 0). The
+ *  glint sprites tile a 1600x960 authored area but are children of the
+ *  frame panel, so their clip is that panel's rect, not their own. */
 export function rop5MontageFormOverlays(view) {
   const g = view?.geometry;
   if (!g?.layout || !Array.isArray(g.overlays)) return Object.freeze([]);
-  return Object.freeze(g.overlays.map((p) => roP5MinigameSprite(
-    p.set, p.data, geoLoopCut(g, p.set, p.data, view.frames), p.rect.x, p.rect.y, 'montage-frame')));
+  const clipByData = new Map();
+  const walk = (c) => {
+    if (c.kind === 3 && c.tail?.spriteSetId !== undefined && !clipByData.has(c.tail.spriteIndex)) {
+      const clip = ancestorPanelRect(g, c);
+      if (clip) clipByData.set(c.tail.spriteIndex, clip);
+    }
+    for (const ch of c.children ?? []) walk(ch);
+  };
+  for (const top of g.form?.children ?? []) walk(top);
+  return Object.freeze(g.overlays.map((p) => rop5MinigameSpriteClip(roP5MinigameSprite(
+    p.set, p.data, geoLoopCut(g, p.set, p.data, view.frames), p.rect.x, p.rect.y, 'montage-frame'),
+    clipByData.get(p.data) ?? p.rect)));
 }
 
 /** Authored form39 sprites, portrait layers and SET_39 strings. */
@@ -368,21 +414,30 @@ function nativeMontageOps(view, width, height) {
   const rects = g.layout.reg;
   const ops = [roP5MinigameDim(width, height)]; // BGLayer @0x165699 (0x32)
   const enc = new TextEncoder();
-  const elSprite = (reg, role) => {
+  const elSprite = (reg, role, clipRect = null) => {
     const r = rects[reg];
     const { set, data } = geoSpriteOfReg(g, reg);
     const grp = ui.groups[GEO_REG_GROUP.get(reg)];
     const cut = grp && grp.el === reg ? geoCutAt(g, set, data, grp.frame) : 0;
-    ops.push(roP5MinigameSprite(set, data, cut, r.x, r.y, role));
+    const clip = clipRect ?? ancestorPanelRect(g, g.form?.regOrder?.[reg]) ?? r;
+    ops.push(rop5MinigameSpriteClip(roP5MinigameSprite(set, data, cut, r.x, r.y, role), clip));
   };
-  const groupSprite = (grp, role) => {
+  const groupSprite = (grp, role, clipRect = null) => {
     const el = ui.groups[grp].el;
-    if (el !== null) elSprite(el, role);
+    if (el !== null) elSprite(el, role, clipRect);
+  };
+  // GEO_TEXT literals are native little-endian ABGR words (@0x166d18 etc.);
+  // the label painter consumes ARGB, so swap R/B at emission.
+  const abgrToArgb = (word) => {
+    const n = word >>> 0;
+    return (((n & 0xff) << 16) | (n & 0xff00) | ((n >>> 16) & 0xff) | (n & 0xff000000)) >>> 0;
   };
   const label = (reg, text, style, align = 0x12, dy = 0) => ops.push({
     kind: 'minigame-label', stage: 'uiOverlay',
     rect: { ...rects[reg], y: rects[reg].y + dy },
-    bytes: enc.encode(text), align, color: style.color, outline: style.outline,
+    bytes: enc.encode(text), align,
+    color: typeof style.color === 'number' ? abgrToArgb(style.color) : style.color,
+    outline: typeof style.outline === 'number' ? abgrToArgb(style.outline) : style.outline,
     font: MONTAGE_LABEL_FONT,
   });
   for (const plate of rop5MontageFormPlates(view)) ops.push(plate);
@@ -404,7 +459,7 @@ function nativeMontageOps(view, width, height) {
       g.portrait.nose[nose], g.portrait.mouth[mouth], g.portrait.hairFront[hair],
     ];
     for (const data of layers) {
-      ops.push(roP5MinigameSprite(g.portraitSet, data, 0, r.x, r.y, 'montage-portrait'));
+      ops.push(rop5MinigameSpriteClip(roP5MinigameSprite(g.portraitSet, data, 0, r.x, r.y, 'montage-portrait'), r));
     }
   }
   if (view.partChangeFx?.active) {
@@ -417,7 +472,7 @@ function nativeMontageOps(view, width, height) {
   groupSprite(12, 'montage-control');
   if (ui.shown[48]) label(48, g.texts.testimony, GEO_TEXT.button);
   if (ui.shown[GEO_CONTAINER.accept]) {
-    groupSprite(13, 'montage-dialog');
+    groupSprite(13, 'montage-dialog', rects[GEO_CONTAINER.accept]);
     if (ui.shown[53]) { // _pnlAcceptionDlgText__OnDraw @0x165831
       label(53, view.state === ROP5_MONTAGE_STATE.ACCEPT_OK
         ? g.texts.acceptOk : g.texts.acceptCancel, GEO_TEXT.part);
@@ -428,7 +483,7 @@ function nativeMontageOps(view, width, height) {
     if (ui.shown[61]) label(61, g.texts.no, GEO_TEXT.button);
   }
   if (ui.shown[GEO_CONTAINER.testimony]) {
-    groupSprite(16, 'montage-dialog');
+    groupSprite(16, 'montage-dialog', rects[GEO_CONTAINER.testimony]);
     if (ui.shown[68]) label(68, g.texts.title, GEO_TEXT.part); // @0x1657cd
     if (ui.shown[69]) { // _pnlTestimonyDlg_Text__OnDraw @0x1656b9
       g.texts.body.forEach((line, i) => label(69, line, GEO_TEXT.body, 9, 0x10 + i * 0x1e));
@@ -437,9 +492,9 @@ function nativeMontageOps(view, width, height) {
     if (ui.shown[73]) label(73, g.texts.check, GEO_TEXT.button);
   }
   for (const plate of rop5MontageFormOverlays(view)) ops.push(plate); // data17/18 loops + data0
-  if (view.alpha > 0) { // ForeLayer @0x16625c, drawn every frame at [0x26c]
-    ops.push(roP5MinigameDim(width, height, view.alpha / 100, 'montage-fade'));
-  }
+  // ForeLayer @0x16625c draws the fade rect every frame at [0x26c],
+  // including the alpha-0 rest state.
+  ops.push(roP5MinigameDim(width, height, view.alpha / 100, 'montage-fade'));
   return ops;
 }
 

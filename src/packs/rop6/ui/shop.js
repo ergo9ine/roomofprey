@@ -115,176 +115,172 @@ export function rop6ShopSlots(tables) {
   return slots;
 }
 
-export function mountRoP6ShopMenu(formBytes, infoBytes, opts = {}) {
-  const { tables = null, entry = {}, cash = '0' } = opts;
-  const { form, elements, byName } = dirOf(formBytes, infoBytes);
-  const slots = tables ? rop6ShopSlots(tables) : [];
-  // __Init @0x1757f8-0e: selectType [r6,#0x4cc] @0x1757f8 vs row ldrsh
-  // +0x12 @0x1757fe, cmp/it-eq/mov @0x175808-0c into [sp,#0xc] (default 0);
-  // last match wins (== first match on distinct shipped types). Hub passes
-  // selectType 0 -> row 0 "point charge".
-  const selectType = entry.selectType ?? 0;
-  let selected = slots.find((s) => s.linkType === selectType)?.idx ?? (slots[0]?.idx ?? 0);
-  if (entry.selected != null) selected = entry.selected;
-  let busy = false;
-  let popup = null;
-  const shownTwins = new Set();
-  // Slot twins: shown iff the slot carries row data (the __Init tbh legs
-  // @0x1757b4 arm per-type marks/buttons; the active byte [slot+0x26c] the
-  // tap gate reads @0x17564e is set there -- all 8 shipped rows have data).
-  for (const s of slots) shownTwins.add(`m_pnlTouch_Slot${s.idx}`);
-  // Banner twin is authored SHOWN (id 0x4001 @5832); close/cashbuy are
-  // shown by __Init (`m_pnlCashBuyBtn` @6184 anchors at (1200,688,80,80),
-  // disjoint from `m_pnlTouch_CloseBtn` @6216 at (0,0,116,110)).
-  shownTwins.add('m_pnlTouch_Banner');
-  shownTwins.add('m_pnlTouch_CloseBtn');
-  shownTwins.add('m_pnlCashBuyBtn');
-  const syncBuyLink = () => {
-    shownTwins.delete('m_pnlTouch_BuyBtn');
-    shownTwins.delete('m_pnlTouch_LinkBtn');
-    // __ChangeSelectedSlot @0x1755a0-5f4: buyKind 0 -> Buy trio, 1 -> Link.
-    const kind = slots.find((s) => s.idx === selected)?.buyKind;
-    if (kind === 0) shownTwins.add('m_pnlTouch_BuyBtn');
-    else if (kind === 1) shownTwins.add('m_pnlTouch_LinkBtn');
-  };
-  syncBuyLink();
-  const shownOffsets = () =>
-    new Set([...shownTwins].map((n) => byName.get(n)).filter(Boolean).map((el) => el.offset));
-  const idWordOf = (control) => {
-    const id = control.idWord >>> 0;
-    return shownOffsets().has(control.offset) ? id & ~SHOWN_BIT15 : id;
-  };
+const SHOP_SLOT_GATE_CHECKS = Object.freeze({
+  0: () => true,
+  3: () => true,
+  1: (server) => Boolean(server.cpa),
+  2: (server) => Boolean(server.coupon),
+  4: (_server, characterValid) => Boolean(characterValid),
+  5: (server) => (server.mist | 0) > 0,
+  6: (server) => (typeof server.brandShopUrl === 'string' ? server.brandShopUrl.length > 0 : Boolean(server.brandShopUrl)),
+  '-3': (server) => Boolean(server.episodePack),
+  '-2': (server) => Boolean(server.fullVoice),
+  '-1': (server) => Boolean(server.seasonPass),
+});
 
-  const buyPopup = () => ({
+/** Native `ShopMenu::__Init` per-`linkType` feature-gate check (`[slot+0x2c]`). */
+export function rop6ShopSlotActive(slot, server = {}, characterValid = false) {
+  if (!slot) return false;
+  const check = SHOP_SLOT_GATE_CHECKS[slot.linkType];
+  return check ? check(server || {}, characterValid) : true;
+}
+
+const SHOP_LINK_INTENTS = Object.freeze({
+  cashshop: Object.freeze({ type: 'shop-open', screen: 'cashshop' }),
+  cpa: Object.freeze({ type: 'shop-refused', name: 'shop-link-cpa-server' }),
+  coupon: Object.freeze({ type: 'shop-refused', name: 'shop-link-coupon-webview' }),
+  'close-episode': Object.freeze({ type: 'shop-close', mode: 2, target: 'episode' }),
+  'close-character': Object.freeze({ type: 'shop-close', mode: 3, target: 'character' }),
+  'close-theater': Object.freeze({ type: 'shop-close', mode: 4, target: 'theater' }),
+  external: Object.freeze({ type: 'shop-refused', name: 'shop-link-external' }),
+});
+
+function shopLinkIntents(slot) {
+  const leg = ROP6_SHOP_LINK_LEGS[slot.linkType];
+  const intent = leg == null ? null : SHOP_LINK_INTENTS[leg];
+  return [intent ? { ...intent } : { type: 'shop-noop', reason: 'link-type-exit' }];
+}
+
+function createShopBuyPopup(tables) {
+  return {
     kind: 'buy-confirm',
     title: tables ? getRoP6Text(tables, getCell(tables, ROP6_SHOP_CONFIRM_TITLE_ROW)) : '',
     body: tables ? getRoP6Text(tables, getCell(tables, ROP6_SHOP_CONFIRM_BODY_ROW)) : '',
     rowInferred: 'content-match',
-  });
+  };
+}
 
-  function fireBuy() {
-    // m_sgBuyBtn__OnAction @0x174c2d gates: busy==0, selected<=7, slot data.
-    if (busy) return [];
-    const slot = slots.find((s) => s.idx === selected);
-    if (!slot || selected > 7) return [];
-    popup = buyPopup();
-    return [{ type: 'shop-popup', popup }];
-  }
-
-  function fireLink() {
-    // m_sgLinkBtn__OnAction @0x1751d9 gates: busy==0, selected<=7, row set.
-    if (busy) return [];
-    const slot = slots.find((s) => s.idx === selected);
-    if (!slot || selected > 7) return [];
-    const leg = ROP6_SHOP_LINK_LEGS[slot.linkType];
-    // Type outside 0..6 exits @0x175272 (cmp #6 @0x175202, bhi @0x175204).
-    if (leg == null) return [{ type: 'shop-noop', reason: 'link-type-exit' }];
-    if (leg === 'cashshop') return [{ type: 'shop-open', screen: 'cashshop' }];
-    if (leg === 'cpa') return [{ type: 'shop-refused', name: 'shop-link-cpa-server' }];
-    if (leg === 'coupon') return [{ type: 'shop-refused', name: 'shop-link-coupon-webview' }];
-    if (leg === 'close-episode') return [{ type: 'shop-close', mode: 2, target: 'episode' }];
-    if (leg === 'close-character') return [{ type: 'shop-close', mode: 3, target: 'character' }];
-    if (leg === 'close-theater') return [{ type: 'shop-close', mode: 4, target: 'theater' }];
-    if (leg === 'external') return [{ type: 'shop-refused', name: 'shop-link-external' }];
-    return [{ type: 'shop-noop', reason: 'link-type-exit' }];
-  }
-
-  function tap(x, y) {
-    const out = { hit: null, slot: null, button: null, intents: [] };
-    if (popup) return out;
-    const hit = formHitAt(form, x, y, { idWordOf });
-    if (!hit || !hit.control) return out;
-    const el = elements.find((e) => e.offset === hit.control.offset);
-    if (!el) return out;
-    // H-AS7a bit15 rule: a twin the device hides (ProcTouchEvent @0x1b831e
-    // children-only path) never wins; the idWordOf gate above already skips
-    // it, this re-check keeps the rule explicit at the intent edge.
-    if (!shownTwins.has(el.name)) return out;
-    out.hit = el.name;
-    const slotIdx = slotNameOf(el.name);
-    if (slotIdx >= 0) {
-      out.slot = slotIdx;
-      if (busy) return out;
-      const slot = slots.find((s) => s.idx === slotIdx);
-      if (!slot) return out;
-      if (slotIdx !== selected) {
-        selected = slotIdx;
-        syncBuyLink();
-        out.intents.push({ type: 'shop-select', slot: slotIdx, sound: ROP6_SHOP_SELECT_SOUND });
-        return out;
-      }
-      // Re-tap fires the slot action by buyKind (@0x175678-0xa2).
-      const kind = slot.buyKind;
-      if (kind === 0) out.intents.push(...fireBuy());
-      else if (kind === 1) out.intents.push(...fireLink());
-      else out.intents.push({ type: 'shop-noop', reason: 'retap-kind-exit' });
-      return out;
-    }
-    if (el.name === 'm_pnlTouch_BuyBtn') {
-      out.button = 'buy';
-      out.intents.push(...fireBuy());
-      return out;
-    }
-    if (el.name === 'm_pnlTouch_LinkBtn') {
-      out.button = 'link';
-      out.intents.push(...fireLink());
-      return out;
-    }
-    if (el.name === 'm_pnlCashBuyBtn') {
-      out.button = 'cashbuy';
-      // CashBuyBtn @0x174ac1: busy-gated -> CashShopMenu::Create @0x174ace.
-      if (!busy) out.intents.push({ type: 'shop-open', screen: 'cashshop' });
-      return out;
-    }
-    if (el.name === 'm_pnlTouch_CloseBtn') {
-      out.button = 'close';
-      // CloseBtn @0x1751a5: busy-gated -> [0x4c8]=0 + Disappear @0x17509c.
-      if (!busy) out.intents.push({ type: 'shop-close', mode: 0, target: closeTarget(entry, 0) });
-      return out;
-    }
-    // Banner twin: no bind (dead) -> hit, no intent.
+function handleShopSlotTap(st, slotIdx, out, fireBuy, fireLink) {
+  out.slot = slotIdx;
+  if (st.busy) return out;
+  const slot = st.slots.find((s) => s.idx === slotIdx);
+  if (!slot) return out;
+  if (slotIdx !== st.selected) {
+    st.selected = slotIdx;
+    st.syncBuyLink();
+    out.intents.push({ type: 'shop-select', slot: slotIdx, sound: ROP6_SHOP_SELECT_SOUND });
     return out;
   }
+  if (slot.buyKind === 0) out.intents.push(...fireBuy());
+  else if (slot.buyKind === 1) out.intents.push(...fireLink());
+  else out.intents.push({ type: 'shop-noop', reason: 'retap-kind-exit' });
+  return out;
+}
 
-  function answerPopup(yes) {
-    const had = popup;
-    popup = null;
-    if (!had) return [];
-    if (had.kind !== 'buy-confirm') return [{ type: 'shop-popup-closed', kind: had.kind }];
-    // PopupCB_BuyConfirm @0x174c99: NO (r1==0) returns at once.
-    if (!yes) return [{ type: 'shop-popup-closed', kind: had.kind }];
-    const slot = slots.find((s) => s.idx === selected);
-    const task = slot ? ROP6_SHOP_BUY_TASKS[String(slot.linkType)] : undefined;
-    // Types other than -3/-1 exit @T 0x1c5d4c (row 2 carries -3 -> task 26).
-    if (task == null) return [{ type: 'shop-noop', reason: 'buyconfirm-type-exit' }];
-    busy = true;
-    return [{ type: 'shop-buy', task, slot: selected }];
+function handleShopButtonTap(st, name, out, fireBuy, fireLink) {
+  if (name === 'm_pnlTouch_BuyBtn') {
+    out.button = 'buy';
+    out.intents.push(...fireBuy());
+  } else if (name === 'm_pnlTouch_LinkBtn') {
+    out.button = 'link';
+    out.intents.push(...fireLink());
+  } else if (name === 'm_pnlCashBuyBtn') {
+    out.button = 'cashbuy';
+    if (!st.busy) out.intents.push({ type: 'shop-open', screen: 'cashshop' });
+  } else if (name === 'm_pnlTouch_CloseBtn') {
+    out.button = 'close';
+    if (!st.busy) out.intents.push({ type: 'shop-close', mode: 0, target: closeTarget(st.entry, 0) });
   }
+  return out;
+}
 
+function createShopHandlers(st) {
+  const fireBuy = () => {
+    if (st.busy || st.selected > 7) return [];
+    const slot = st.slots.find((s) => s.idx === st.selected);
+    if (!slot) return [];
+    st.popup = createShopBuyPopup(st.tables);
+    return [{ type: 'shop-popup', popup: st.popup }];
+  };
+  const fireLink = () => {
+    if (st.busy || st.selected > 7) return [];
+    const slot = st.slots.find((s) => s.idx === st.selected);
+    return slot ? shopLinkIntents(slot) : [];
+  };
+  const tap = (x, y) => {
+    const out = { hit: null, slot: null, button: null, intents: [] };
+    if (st.popup) return out;
+    const hit = formHitAt(st.form, x, y, { idWordOf: st.idWordOf });
+    if (!hit || !hit.control) return out;
+    const el = st.elements.find((e) => e.offset === hit.control.offset);
+    if (!el || !st.shownTwins.has(el.name)) return out;
+    out.hit = el.name;
+    const slotIdx = slotNameOf(el.name);
+    if (slotIdx >= 0) return handleShopSlotTap(st, slotIdx, out, fireBuy, fireLink);
+    return handleShopButtonTap(st, el.name, out, fireBuy, fireLink);
+  };
+  const answerPopup = (yes) => {
+    const had = st.popup;
+    st.popup = null;
+    if (!had) return [];
+    if (had.kind !== 'buy-confirm' || !yes) return [{ type: 'shop-popup-closed', kind: had.kind }];
+    const slot = st.slots.find((s) => s.idx === st.selected);
+    const task = slot ? ROP6_SHOP_BUY_TASKS[String(slot.linkType)] : undefined;
+    if (task == null) return [{ type: 'shop-noop', reason: 'buyconfirm-type-exit' }];
+    st.busy = true;
+    return [{ type: 'shop-buy', task, slot: st.selected }];
+  };
+  return { tap, answerPopup };
+}
+
+export function mountRoP6ShopMenu(formBytes, infoBytes, opts = {}) {
+  const { tables = null, entry = {}, cash = '0' } = opts;
+  const { form, elements, byName } = dirOf(formBytes, infoBytes);
+  const allSlots = tables ? rop6ShopSlots(tables) : [];
+  const hasServerGate = opts.server != null || opts.characterValid !== undefined;
+  const slots = hasServerGate
+    ? allSlots.filter((s) => rop6ShopSlotActive(s, opts.server || {}, opts.characterValid === true))
+    : allSlots;
+  const selectType = entry.selectType ?? 0;
+  const initialSelected = entry.selected != null
+    ? entry.selected
+    : (slots.find((s) => s.linkType === selectType)?.idx ?? (slots[0]?.idx ?? 0));
+  const shownTwins = new Set(slots.map((s) => `m_pnlTouch_Slot${s.idx}`));
+  shownTwins.add('m_pnlTouch_Banner');
+  shownTwins.add('m_pnlTouch_CloseBtn');
+  shownTwins.add('m_pnlCashBuyBtn');
+  const st = {
+    form, elements, slots, tables, entry, shownTwins,
+    selected: initialSelected, busy: false, popup: null,
+    syncBuyLink() {
+      shownTwins.delete('m_pnlTouch_BuyBtn');
+      shownTwins.delete('m_pnlTouch_LinkBtn');
+      const kind = slots.find((s) => s.idx === st.selected)?.buyKind;
+      if (kind === 0) shownTwins.add('m_pnlTouch_BuyBtn');
+      else if (kind === 1) shownTwins.add('m_pnlTouch_LinkBtn');
+    },
+    idWordOf(control) {
+      const id = control.idWord >>> 0;
+      const offs = new Set([...shownTwins].map((n) => byName.get(n)).filter(Boolean).map((el) => el.offset));
+      return offs.has(control.offset) ? id & ~SHOWN_BIT15 : id;
+    },
+  };
+  st.syncBuyLink();
+  const { tap, answerPopup } = createShopHandlers(st);
   return {
     formId: ROP6_SHOP_FORM_ID,
     elements,
     slots,
     cash,
     entry,
-    get selected() {
-      return selected;
-    },
-    get busy() {
-      return busy;
-    },
-    get popup() {
-      return popup;
-    },
-    get visible() {
-      return [...shownTwins];
-    },
+    get selected() { return st.selected; },
+    get busy() { return st.busy; },
+    get popup() { return st.popup; },
+    get visible() { return [...shownTwins]; },
     tap,
     answerPopup,
-    // NetCB legs clear [0x4d0] (e.g. @0x174392); the host calls this when
-    // the purchase exchange settles.
     settleBuy(result = 0) {
-      busy = false;
+      st.busy = false;
       return { type: 'shop-bought', result };
     },
   };

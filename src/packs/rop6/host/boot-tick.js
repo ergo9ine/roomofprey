@@ -245,7 +245,20 @@ const ROP6_TICK_EVENT_HANDLERS = Object.freeze({
   minigame: (rt, e) => {
     // [p6-AJ] AB §6 hunk (2): the resolved keypad key rides the park event.
     const spec = roP6MinigameSpec(e.op, e.bytes, { keyText: e.keyText, patchPolicy: rt.patchPolicy });
-    rt.verdicts.minigame = spec ? createRoP6Minigame(spec, { patchPolicy: rt.patchPolicy }) : null;
+    // The models' fireSfx legs (named UI sounds; a numeric id rides the FX
+    // slot-2 stop/vol/play lane like PlayTouchSE) reach the host audio.
+    const onSfx = (sfx) => {
+      if (!rt.audio) return;
+      try {
+        if (typeof sfx === 'string') rt.audio.playUISound?.(sfx);
+        else if (Number.isInteger(sfx)) {
+          rt.audio.stopChannel?.(1, 2);
+          rt.audio.chSetVol?.(1, 2, 100);
+          rt.audio.chPlaySound?.(1, 2, sfx, 1);
+        }
+      } catch { /* expected: best-effort headless host audio */ }
+    };
+    rt.verdicts.minigame = spec ? createRoP6Minigame(spec, { patchPolicy: rt.patchPolicy, onSfx }) : null;
     // [p6-AUA] O-11: stash the terminal pair for the state sounds (see the harvest above).
     rt.mgEnd = spec ? { game: spec.game ?? null, win: spec.win ?? null, lose: spec.lose ?? null } : null;
   },
@@ -264,6 +277,26 @@ const ROP6_TICK_EVENT_HANDLERS = Object.freeze({
   'char-pos': (rt, e) => { rt.routeCharPosEvent(e); }, // [p6-AS step 3] H-AY3: op134 SetCharPosition @0x151d64
   subfield: (rt) => { rt.session.armSubfieldBand(); }, // [p6-AS step 4] op235/236 re-arm the record band while unlocked (@0x1764ae-@0x1764c6)
   obj: (rt, e) => { rt.routeObjEvent(e); }, // [p6-AO round 10] op122's field-verb retarget (ChangeMotion @0x1adcf0) for the AY render hunk
+  'obj-door': (rt, e) => {
+    // op126 SetEvent_DoorState: the VM wrote GameSwitch at emit; the loop
+    // keeps the door leg (IsDoorOpened @0x1ad544 reads it from the field
+    // touch lane) instead of dropping the event.
+    if (typeof rt.routeObjDoorEvent === 'function') { rt.routeObjDoorEvent(e); return; }
+    const args = Array.isArray(e.args) ? e.args : [];
+    const uid = args[0] | 0;
+    const open = (((args[1] | 0) << 24) >> 24) !== 0;
+    if (!rt.objDoorOpen) rt.objDoorOpen = new Map();
+    rt.objDoorOpen.set(uid, open);
+  },
+  'pass-char': (rt, e) => {
+    // op194 SetSwitchPassChar: the VM wrote the pass-char slots at emit; the
+    // AddExtraPop kinds 5/10 @0x19b4c4 queue here for the host pop surface
+    // (rop6-passchar-extrapop-surface) instead of dropping the event.
+    if (e.extraPop && Number.isInteger(e.extraPop.kind)) {
+      if (!rt.passCharPops) rt.passCharPops = [];
+      rt.passCharPops.push({ kind: e.extraPop.kind, char: e.extraPop.char });
+    }
+  },
   cover: (rt, e) => { rt.coverLane.push(e.op, e.args?.[0], e.args?.[1]); }, // [p6-FA] a = s16@8, speed = s16@10 (@0x19b458/@0x19b45c)
   'challenge-pop': (rt, e) => {
     // [p6-SF2] XS-G8: the exact tier hit queues a host toast

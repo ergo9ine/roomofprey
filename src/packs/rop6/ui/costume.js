@@ -166,6 +166,16 @@ export const ROP6_COSTUME_FORM = 20; // cBaseFormCharacterMenu / CharacterMenu (
 export const ROP6_COSTUME_TABS = Object.freeze({ info: 0, costume: 1 });
 export const ROP6_COSTUME_TAB_NAMES = Object.freeze({ 0: 'info', 1: 'costume' });
 export const ROP6_COSTUME_CHAR_WIDTH = 129; // m_pnlTouch_CharacterBtn @10328 width in anchored Form 20
+export const ROP6_COSTUME_SET07 = Object.freeze({
+  infoTab: 21,
+  costumeTab: 22,
+  lockedChar: 25,
+});
+export const ROP6_COSTUME_DEFAULT_LABELS = Object.freeze({
+  info: '인물정보',
+  costume: '복장변경',
+  lockedChar: '???',
+});
 
 /** Engine constants, each byte-cited above. */
 export const ROP6_COS = Object.freeze({
@@ -198,14 +208,15 @@ export const ROP6_COS_ROLES = Object.freeze([
   { role: 'char-arrows', offsets: [10848, 10880], id16: [82, 83], dirs: ['prev', 'next'], cite: 'P6-AD: 10848=@0x2a60 m_pnlTouch_CharacterList_LeftBtn -> OnTouchEvt_CharacterList_LeftBtn @0x182710 (bind @0x180f96) / 10880=@0x2a80 Right -> @0x182744 (@0x180faa); twins m_sgCharacterList_* members +0x1ac/+0x1b0' },
 ]);
 
-export function createRoP6CostumeStore({ charCount = 1, theater = false } = {}) {
+export function createRoP6CostumeStore({ charCount = 1, theater = true } = {}) {
   if (!Number.isInteger(charCount) || charCount < 0) {
     throw rop6UiError('cos-char-count', `charCount ${String(charCount)} must be a non-negative integer`);
   }
   // Theater-device mode (round 10 step c): the T build stubs GetCosBuyState
   // to always-2 (T @0x1a2e44: `movs r0,#2; bx lr` = bytes 02 20 70 47,
   // verified in libmyst2.theater.5579f076.arm32), so every buy-state read
-  // is owned and the unowned leg is dead. Default false = O behavior.
+  // is owned and the unowned leg is dead. Default true = T behavior;
+  // pass { theater: false } for the O pool semantics.
   const slots = ROP6_COS.slotPerChar * charCount;
   const wear = new Int32Array(slots).fill(ROP6_COS.freshWear); // GS+0x33c fresh memset 0
   const buy = new Int32Array(slots).fill(ROP6_COS.freshBuy); // GS+0x340 fresh memset -1
@@ -469,6 +480,24 @@ function adjustCostumeForm(form, formBytes) {
   return adjusted;
 }
 
+function readCostumeSet07String(tables, row, fallback) {
+  const s7 = tables?.sheets?.SET_07;
+  if (!s7 || !s7.rows || row < 0 || row >= s7.count) return fallback;
+  const dv = new DataView(s7.rows.buffer, s7.rows.byteOffset, s7.rows.byteLength);
+  const text = getRoP6Text(tables, dv.getUint32(row * s7.stride, true));
+  return text || fallback;
+}
+
+function decodeCostumeLabels(tables) {
+  return {
+    tabLabels: Object.freeze({
+      info: readCostumeSet07String(tables, ROP6_COSTUME_SET07.infoTab, ROP6_COSTUME_DEFAULT_LABELS.info),
+      costume: readCostumeSet07String(tables, ROP6_COSTUME_SET07.costumeTab, ROP6_COSTUME_DEFAULT_LABELS.costume),
+    }),
+    lockedCharLabel: readCostumeSet07String(tables, ROP6_COSTUME_SET07.lockedChar, ROP6_COSTUME_DEFAULT_LABELS.lockedChar),
+  };
+}
+
 function decodeCostumeTables(tables) {
   if (!tables || !tables.sheets || !tables.sheets.SET_13 || !tables.sheets.SET_14) return null;
   const s13 = tables.sheets.SET_13;
@@ -476,7 +505,8 @@ function decodeCostumeTables(tables) {
   const characters = [];
   for (let i = 0; i < s13.count; i += 1) {
     const b = i * s13.stride;
-    characters.push({ idx: i, name: getRoP6Text(tables, dv13.getUint32(b, true)) });
+    const sortOrder = s13.stride >= 6 ? dv13.getInt16(b + 4, true) : i;
+    characters.push({ idx: i, sortOrder, name: getRoP6Text(tables, dv13.getUint32(b, true)) });
   }
   const s14 = tables.sheets.SET_14;
   const dv14 = new DataView(s14.rows.buffer, s14.rows.byteOffset, s14.rows.byteLength);
@@ -518,16 +548,71 @@ function normalizeCostumeMode(mode) {
   throw rop6UiError('costume-bad-mode', `costume mode must be 0|1|'info'|'costume', got ${String(mode)}`);
 }
 
-function buildCostumeRoster(decodedTables, charCount, charSwitch) {
-  if (decodedTables) {
-    const list = [];
-    for (const c of decodedTables.characters) {
-      if (typeof charSwitch === 'function' && !charSwitch(c.idx)) continue;
-      list.push(c);
-    }
-    return list;
+function calcProfileRatePct(unlockedCount, totalCount) {
+  if (totalCount <= 0) return 0;
+  const pct = Math.trunc((100 * unlockedCount) / totalCount);
+  return unlockedCount > 0 && pct === 0 ? 1 : pct;
+}
+
+function countUnlockedProfiles(rows, profileSwitch) {
+  let n = 0;
+  for (const r of rows) {
+    const state = typeof profileSwitch === 'function' ? profileSwitch(r.idx) : 2;
+    if (state !== 0) n += 1;
   }
-  return Array.from({ length: Math.max(1, charCount) }, (_, idx) => ({ idx, name: `#${idx}` }));
+  return n;
+}
+
+// Retain locked characters in the carousel (native CharacterMenu::__Init keeps
+// every SET_13 row with sortOrder >= 0 sorted by sortOrder and draws locked
+// entries as SET_07[25] "???").
+function buildCostumeRoster(decodedTables, charCount, charSwitch, profileSwitch) {
+  const hasCharSwitch = typeof charSwitch === 'function';
+  if (decodedTables) {
+    const ordered = decodedTables.characters
+      .filter((c) => c.sortOrder >= 0)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+    return ordered.map((c) => {
+      const unlocked = hasCharSwitch ? Boolean(charSwitch(c.idx)) : true;
+      const rows = decodedTables.infoByChar.get(c.idx) ?? [];
+      const unlockedProfiles = unlocked ? countUnlockedProfiles(rows, profileSwitch) : 0;
+      return {
+        idx: c.idx,
+        name: c.name,
+        unlocked,
+        profileUnlocked: unlockedProfiles,
+        profileTotal: unlocked ? rows.length : 0,
+        rate: unlocked ? calcProfileRatePct(unlockedProfiles, rows.length) : 0,
+      };
+    });
+  }
+  return Array.from({ length: Math.max(1, charCount) }, (_, idx) => ({
+    idx,
+    name: `#${idx}`,
+    unlocked: hasCharSwitch ? Boolean(charSwitch(idx)) : true,
+  }));
+}
+
+function resolveInitialCharIndex(charIndex, roster, charSwitch) {
+  if (typeof charSwitch !== 'function') return charIndex;
+  if (Number.isInteger(charIndex) && charIndex >= 0) {
+    if (roster.some((c) => c.idx === charIndex && c.unlocked !== false)) return charIndex;
+  }
+  const firstUnlocked = roster.find((c) => c.unlocked !== false);
+  return firstUnlocked ? firstUnlocked.idx : -1;
+}
+
+function computeTotalProfileRate(roster, decodedTables, charSwitch, profileSwitch) {
+  if (typeof charSwitch === 'function' && roster.every((c) => c.unlocked === false)) return 0;
+  if (!decodedTables || (typeof profileSwitch !== 'function' && typeof charSwitch !== 'function')) return null;
+  let sumUnlocked = 0;
+  let sumTotal = 0;
+  for (const c of roster) {
+    if (c.unlocked === false) continue;
+    sumUnlocked += c.profileUnlocked ?? 0;
+    sumTotal += c.profileTotal ?? 0;
+  }
+  return calcProfileRatePct(sumUnlocked, sumTotal);
 }
 
 function buildInfoList(st, decodedTables, profileSwitch) {
@@ -619,8 +704,8 @@ function resolveExtraControlTap(hitOff, x, cos) {
   }
   if (hitOff === COSTUME_CTRL.charList) {
     const picked = cos.charBands().find((b) => x >= b.left && x < b.right);
-    if (!picked) return { action: 'none', hit: hitOff };
-    return { action: 'char-select', ...cos.selectCharacter(picked.charIndex), cite: 'CharacterList__OnKeypress @T 0x1d6b18 -> __ChangeSelectedCharacter @T 0x1d6a38' };
+    if (!picked || picked.unlocked === false) return { action: 'none', hit: hitOff };
+    return { action: 'char-select', ...cos.selectCharacter(picked.charIndex), cite: 'CharacterList__OnKeypress -> __ChangeSelectedCharacter' };
   }
   if (hitOff === COSTUME_CTRL.cancelBtn) return { action: 'close', cite: 'm_sgCancelBtn__OnAction @T 0x1d398c' };
   if (hitOff === COSTUME_CTRL.cashShopBtn) return { action: 'cashshop', cite: 'm_sgCashShopBtn__OnAction @T 0x1d22a4' };
@@ -801,7 +886,19 @@ function buildCostumeCharBands(ctx) {
   const out = [];
   for (let k = start; k < Math.min(start + visibleCharCount(), roster.length); k += 1) {
     const slot = k - start;
-    out.push({ slot, charIndex: roster[k].idx, name: roster[k].name, left: a.x + slot * charWidth, right: a.x + (slot + 1) * charWidth, y: a.y, h: a.h });
+    const c = roster[k];
+    const unlocked = c.unlocked !== false;
+    out.push({
+      slot,
+      charIndex: c.idx,
+      name: unlocked ? c.name : st.lockedCharLabel,
+      unlocked,
+      ...(unlocked && Number.isInteger(c.rate) ? { rate: c.rate } : {}),
+      left: a.x + slot * charWidth,
+      right: a.x + (slot + 1) * charWidth,
+      y: a.y,
+      h: a.h,
+    });
   }
   return out;
 }
@@ -817,8 +914,10 @@ function costumePriceOf(part, costumeIdx, st, prices) {
   return { price: row.price, discount: row.discount, text: String(row.price), cite: 'slot+0x3c @0x184a7a-@0x184a7c (flag slot+0x40 @0x184a6a-@0x184a74)' };
 }
 
-function selectCostumeCharacter(nextIdx, st, store, catalog, cos) {
+function selectCostumeCharacter(nextIdx, st, store, catalog, cos, roster) {
   if (!Number.isInteger(nextIdx) || nextIdx < 0) return { changed: false, charIndex: st.charIndex };
+  const entry = Array.isArray(roster) ? roster.find((c) => c && c.idx === nextIdx) : null;
+  if (entry && entry.unlocked === false) return { changed: false, charIndex: st.charIndex, locked: true };
   const changed = nextIdx !== st.charIndex;
   st.charIndex = nextIdx;
   st.catalogModel = catalog ? catalog.modelForUid(nextIdx) : null;
@@ -829,63 +928,9 @@ function selectCostumeCharacter(nextIdx, st, store, catalog, cos) {
   return { changed, charIndex: st.charIndex, catalogModel: st.catalogModel };
 }
 
-/**
- * Mount the shipped CharacterMenu form (Form 20), adjusted through
- * `rop6AdjustFormTree` / `rop6CloneFormAdjusted` so `rowBands` aligns at
- * `x=532` (matching `render/costume-paint.js`), supporting both Costume mode
- * (`1`) and Info tab (`0`, `__ChangeMode @T 0x1d4b04`, `__Draw_InfoFile @T 0x1d4054`),
- * plus character list paging/selection (`@T 0x1d3d84/0x1d3db8`, `@T 0x1d6a38`).
- */
-export function mountRoP6CostumeScreen(form, {
-  store = createRoP6CostumeStore(), charIndex = 0, zoom, catalog = null, rowSize = 162,
-  net = null, popupMount = null, priceInfo = null, formBytes = null, mode = 1,
-  tables = null, charSwitch = null, profileSwitch = null, charWidth = ROP6_COSTUME_CHAR_WIDTH,
-  patchPolicy = null, patchMode, search,
-} = {}) {
-  if (!form || form.formId !== ROP6_COSTUME_FORM) {
-    throw rop6UiError('not-costume-form', `costume screen needs form ${ROP6_COSTUME_FORM}, got ${form ? form.formId : String(form)}`);
-  }
-  void zoom;
-  const resolvedPolicy = policyOf({ patchPolicy, patchMode, search });
-  const adjustedForm = adjustCostumeForm(form, formBytes);
-  const decodedTables = decodeCostumeTables(tables);
-  const roster = buildCostumeRoster(decodedTables, store.charCount, charSwitch);
-  const st = {
-    mode: normalizeCostumeMode(mode),
-    charIndex,
-    catalogModel: catalog ? catalog.modelForUid(charIndex) : null,
-    displayed: { 0: store.getCosData(charIndex, 0, 1), 1: store.getCosData(charIndex, 1, 1) },
-    win: { 0: 0, 1: 0 },
-    charWinStart: 0,
-    patchPolicy: resolvedPolicy,
-  };
-  const screen = mountRoP6Screen(adjustedForm, {
-    idWordOf: (control) => costumeIdWordForMode(control, () => st.mode),
-    patchPolicy: resolvedPolicy,
-  });
-  const byOffset = new Map();
-  for (const row of ROP6_COS_ROLES) for (const off of row.offsets) byOffset.set(off, row);
-  const realRows = (part) => (st.catalogModel ? roP6CostumeRows(catalog, st.catalogModel, part) : null);
-  const prices = priceInfo ?? createRoP6ItemPriceInfo();
-  const t18 = { fetched: false, items: 0 };
-  const abs = rop6AbsoluteRects(adjustedForm);
-  const areaRect = (part) => abs.get(part === 0 ? COSTUME_CTRL.headArea : COSTUME_CTRL.bodyArea)
-    ?? (part === 0 ? { x: 532, y: 144, w: 676, h: 176 } : { x: 532, y: 395, w: 676, h: 176 });
-  const charAreaRect = () => abs.get(COSTUME_CTRL.charList) ?? { x: 549, y: 638, w: 645, h: 130 };
-  const rowCount = (part) => { const r = realRows(part); return r ? r.length : ROP6_COS.ownedPartBits; };
-  const visibleCount = (part) => Math.max(1, Math.floor(areaRect(part).w / rowSize));
-  const visibleCharCount = () => Math.max(1, Math.floor(charAreaRect().w / charWidth));
-
-  const ctx = {
-    cos: null, screen, byOffset, st, store, roster, net, popupMount, prices, t18,
-    realRows, areaRect, charAreaRect, rowCount, visibleCount, visibleCharCount,
-    rowBands: null, selectRowAt: null, rowSize, charWidth,
-  };
-  ctx.rowBands = (part) => buildCostumeRowBands(part, ctx);
-  ctx.selectRowAt = (part, x) => {
-    const found = ctx.rowBands(part).find((b) => x >= b.left && x < b.right);
-    return found ? found.row : null;
-  };
+function buildCostumeScreenApi(ctx, adjustedForm, meta) {
+  const { screen, st, store, roster, catalog, net, prices, t18, rowCount, visibleCount, visibleCharCount } = ctx;
+  const { tabLabels, lockedCharLabel, profileCompletionRate, decodedTables, profileSwitch } = meta;
   const cos = {
     ...screen,
     screen,
@@ -895,7 +940,14 @@ export function mountRoP6CostumeScreen(form, {
     catalog,
     catalogModel: st.catalogModel,
     roster,
+    tabLabels,
+    lockedCharLabel,
+    ...(profileCompletionRate !== null ? { completionRate: profileCompletionRate } : {}),
     get charIndex() { return st.charIndex; },
+    get selectedIndex() {
+      if (st.charIndex < 0) return -1;
+      return roster.findIndex((c) => c.idx === st.charIndex && c.unlocked !== false);
+    },
     get mode() { return st.mode; },
     get tab() { return ROP6_COSTUME_TAB_NAMES[st.mode]; },
     setMode(next) {
@@ -906,7 +958,7 @@ export function mountRoP6CostumeScreen(form, {
     },
     setTab: (next) => cos.setMode(next),
     infoList: (targetChar = st.charIndex) => buildInfoList({ ...st, charIndex: targetChar }, decodedTables, profileSwitch),
-    selectCharacter: (nextIdx) => selectCostumeCharacter(nextIdx, st, store, catalog, cos),
+    selectCharacter: (nextIdx) => selectCostumeCharacter(nextIdx, st, store, catalog, cos, roster),
     charWindowStart: () => st.charWinStart,
     charBands: () => buildCostumeCharBands(ctx),
     charScroll(dir) {
@@ -932,7 +984,7 @@ export function mountRoP6CostumeScreen(form, {
         why: 'no offline grant writer: op246/247 read GetCosBuyState + StartScriptNetwork and the park releases, but only the NetCB lane lands the owned bit',
         slot,
         part,
-        cite: 'GetCosBuyState @0x152090 + StartScriptNetwork @0x1484f8 (vm case 246/247 -> ROP6_VM_NET_PARK_KINDS); SetCosBuyState @0x151f54 tail b.w Set2BitSwitch @0x150238 @0x151f76; NetCB_BuyCostume @0x183785 (net.js purchase lane); InitCosBuyableData @0x151f88 seeds base state 2 @0x151fd8-@0x151ff0 only',
+        cite: 'GetCosBuyState + StartScriptNetwork (vm case 246/247 -> ROP6_VM_NET_PARK_KINDS); SetCosBuyState -> Set2BitSwitch; NetCB_BuyCostume (net.js purchase lane); InitCosBuyableData seeds base state 2 only',
       };
     },
     priceOf: (part, costumeIdx) => costumePriceOf(part, costumeIdx, st, prices),
@@ -951,6 +1003,70 @@ export function mountRoP6CostumeScreen(form, {
   };
   ctx.cos = cos;
   return cos;
+}
+
+/**
+ * Mount the shipped CharacterMenu form (Form 20), adjusted through
+ * `rop6AdjustFormTree` / `rop6CloneFormAdjusted` so `rowBands` aligns at
+ * `x=532` (matching `render/costume-paint.js`), supporting both Costume mode
+ * (`1`) and Info tab (`0`), plus character list paging/selection.
+ */
+export function mountRoP6CostumeScreen(form, {
+  store = createRoP6CostumeStore(), charIndex = 0, zoom, catalog = null, rowSize = 162,
+  net = null, popupMount = null, priceInfo = null, formBytes = null, mode = 1,
+  tables = null, charSwitch = null, profileSwitch = null, charWidth = ROP6_COSTUME_CHAR_WIDTH,
+  patchPolicy = null, patchMode, search,
+} = {}) {
+  if (!form || form.formId !== ROP6_COSTUME_FORM) {
+    throw rop6UiError('not-costume-form', `costume screen needs form ${ROP6_COSTUME_FORM}, got ${form ? form.formId : String(form)}`);
+  }
+  void zoom;
+  const resolvedPolicy = policyOf({ patchPolicy, patchMode, search });
+  const adjustedForm = adjustCostumeForm(form, formBytes);
+  const { tabLabels, lockedCharLabel } = decodeCostumeLabels(tables);
+  const decodedTables = decodeCostumeTables(tables);
+  const roster = buildCostumeRoster(decodedTables, store.charCount, charSwitch, profileSwitch);
+  const initialCharIndex = resolveInitialCharIndex(charIndex, roster, charSwitch);
+  const profileCompletionRate = computeTotalProfileRate(roster, decodedTables, charSwitch, profileSwitch);
+  const st = {
+    mode: normalizeCostumeMode(mode),
+    charIndex: initialCharIndex,
+    catalogModel: catalog && initialCharIndex >= 0 ? catalog.modelForUid(initialCharIndex) : null,
+    displayed: { 0: store.getCosData(initialCharIndex, 0, 1), 1: store.getCosData(initialCharIndex, 1, 1) },
+    win: { 0: 0, 1: 0 },
+    charWinStart: 0,
+    lockedCharLabel,
+    patchPolicy: resolvedPolicy,
+  };
+  const screen = mountRoP6Screen(adjustedForm, {
+    idWordOf: (control) => costumeIdWordForMode(control, () => st.mode),
+    patchPolicy: resolvedPolicy,
+  });
+  const byOffset = new Map();
+  for (const row of ROP6_COS_ROLES) for (const off of row.offsets) byOffset.set(off, row);
+  const realRows = (part) => (st.catalogModel ? roP6CostumeRows(catalog, st.catalogModel, part) : null);
+  const prices = priceInfo ?? createRoP6ItemPriceInfo();
+  const t18 = { fetched: false, items: 0 };
+  const abs = rop6AbsoluteRects(adjustedForm);
+  const areaRect = (part) => abs.get(part === 0 ? COSTUME_CTRL.headArea : COSTUME_CTRL.bodyArea)
+    ?? (part === 0 ? { x: 532, y: 144, w: 676, h: 176 } : { x: 532, y: 395, w: 676, h: 176 });
+  const charAreaRect = () => abs.get(COSTUME_CTRL.charList) ?? { x: 549, y: 638, w: 645, h: 130 };
+  const rowCount = (part) => { const r = realRows(part); return r ? r.length : ROP6_COS.ownedPartBits; };
+  const visibleCount = (part) => Math.max(1, Math.floor(areaRect(part).w / rowSize));
+  const visibleCharCount = () => Math.max(1, Math.floor(charAreaRect().w / charWidth));
+  const ctx = {
+    cos: null, screen, byOffset, st, store, roster, catalog, net, popupMount, prices, t18,
+    realRows, areaRect, charAreaRect, rowCount, visibleCount, visibleCharCount,
+    rowBands: null, selectRowAt: null, rowSize, charWidth,
+  };
+  ctx.rowBands = (part) => buildCostumeRowBands(part, ctx);
+  ctx.selectRowAt = (part, x) => {
+    const found = ctx.rowBands(part).find((b) => x >= b.left && x < b.right);
+    return found ? found.row : null;
+  };
+  return buildCostumeScreenApi(ctx, adjustedForm, {
+    tabLabels, lockedCharLabel, profileCompletionRate, decodedTables, profileSwitch,
+  });
 }
 
 function costumeListingData(part, ctx) {

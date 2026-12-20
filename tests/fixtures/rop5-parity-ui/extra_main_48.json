@@ -8,6 +8,7 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {
     "extraUnlocked": {
       "0": [
@@ -1182,21 +1183,34 @@
           "formId": 48,
           "text": "엑스트라 달성도",
           "box": [
-            524,
+            390,
             603,
             341,
             24
           ],
           "align": 16,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#0c84c8",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             354,
             587,
             341,
             32
+          ],
+          "wrappedLines": [
+            "엑스트라 달성도"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "엑스트라 달성도"
+            }
           ]
         },
         {
@@ -1204,21 +1218,34 @@
           "formId": 48,
           "text": "3% (8/254)",
           "box": [
-            524,
+            547,
             603,
             341,
             24
           ],
           "align": 16,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#84e4f5",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             354,
             587,
             341,
             32
+          ],
+          "wrappedLines": [
+            "3% (8/254)"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "3% (8/254)"
+            }
           ]
         }
       ],

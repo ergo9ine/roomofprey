@@ -108,24 +108,27 @@ export function rop6ShopLayout(elements, opts = {}) {
   };
 }
 
-// Kind-4 (set, frame) tails from blob 1_29.bin offsets (see sgsets dump).
+// Steady slot 1 on every kind-4 record (appear slot0 settles to slot1 steady
+// at Show+45 ticks — native shop_default: LeftFrame data0, Slot BG data7,
+// NoticeBG data16, LinkBtn data23, BottomBG data52, CashPointBG data55,
+// CashBuyBtn data58, CloseBtn data3).
 const SKIN = {
   m_sgLeftFrame: [ROP6_SHOP_SET_ID, 1],
-  m_sgNoticeBG: [ROP6_SHOP_SET_ID, 17],
-  m_sgBuyBtn: [ROP6_SHOP_SET_ID, 20],
-  m_sgLinkBtn: [ROP6_SHOP_SET_ID, 24],
-  m_sgBottomBG: [ROP6_SHOP_SET_ID, 53],
-  m_sgCashPointBG: [ROP6_SHOP_SET_ID, 56],
-  m_sgCashBuyBtn: [ROP6_SHOP_SET_ID, 59],
-  m_sgCloseBtn: [ROP6_SHOP_SET_ID, 4],
+  m_sgNoticeBG: [ROP6_SHOP_SET_ID, 1],
+  m_sgBuyBtn: [ROP6_SHOP_SET_ID, 1],
+  m_sgLinkBtn: [ROP6_SHOP_SET_ID, 1],
+  m_sgBottomBG: [ROP6_SHOP_SET_ID, 1],
+  m_sgCashPointBG: [ROP6_SHOP_SET_ID, 1],
+  m_sgCashBuyBtn: [ROP6_SHOP_SET_ID, 1],
+  m_sgCloseBtn: [ROP6_SHOP_SET_ID, 1],
 };
 const SLOT_SPRITES = {
-  BG: [ROP6_SHOP_SET_ID, 8],
+  BG: [ROP6_SHOP_SET_ID, 1],
   SelFrame: [ROP6_SHOP_SET_ID, 27], // [P2-22] m_sprSlotN_SelFrame (kind-3, 198x198)
-  BuyedMark: [ROP6_SHOP_SET_ID, 14],
-  DiscountMark: [ROP6_SHOP_SET_ID, 11],
+  BuyedMark: [ROP6_SHOP_SET_ID, 1],
+  DiscountMark: [ROP6_SHOP_SET_ID, 1],
   NewMark: [ROP6_SHOP_NEWMARK_SET_ID, 1],
-  BonusMark: [ROP6_SHOP_SET_ID, 66],
+  BonusMark: [ROP6_SHOP_SET_ID, 1],
 };
 
 function makeShopSpriteOp(elements, name, set, frame, art, extra = {}) {
@@ -187,6 +190,7 @@ function pushShopBannerOp(ops, elements, layout, opts) {
     authoredRect: { ...layout.bannerAuthored },
     clip: { ...layout.banner },
     separated: 'header-safe',
+    defaultImage: { set: 402, img: 0 },
   };
   if (hasStaged) {
     ops.push({
@@ -208,44 +212,43 @@ function pushShopBannerOp(ops, elements, layout, opts) {
   }
 }
 
-/** Skin sprites (frame/notice/buy/link/bottom/cash/close). The close
- *  sprite keeps its native authored rect (P0-02: the set-333 data-5 part
- *  dx:+80 centres the X glyph at (17,20) inside the touch twin; never
- *  shifted). Only the BUY CTA is label-well clipped when its cost string
- *  is empty — the link CTA (`바로가기`) is never clipped (P0-02). */
-function pushShopSkinOps(ops, elements, screen, layout, art) {
-  for (const [name, pair] of Object.entries(SKIN)) {
-    if (name === 'm_sgBuyBtn' && !screen.visible.includes('m_pnlTouch_BuyBtn')) continue;
-    if (name === 'm_sgLinkBtn' && !screen.visible.includes('m_pnlTouch_LinkBtn')) continue;
-    const op = makeShopSpriteOp(elements, name, pair[0], pair[1], art);
-    if (!op) continue;
-    if (name === 'm_sgBuyBtn' && layout.cta.frame) {
-      op.authoredRect = { ...op.rect };
-      if (layout.cta.costEmpty) {
-        op.clip = { ...layout.cta.frame };
-        op.crop = 'label-well';
+/** Emit one named skin sprite from `SKIN` if present in form elements. */
+function pushNamedShopSkinOp(ops, elements, name, art) {
+  const pair = SKIN[name];
+  if (!pair) return null;
+  const op = makeShopSpriteOp(elements, name, pair[0], pair[1], art);
+  if (op) ops.push(op);
+  return op;
+}
+
+/** Emit the active CTA sprite (`m_sgBuyBtn` or `m_sgLinkBtn`), preserving the
+ *  label-well crop on BUY when cost is empty and never cropping LINK. */
+function pushShopCtaSpriteOp(ops, elements, screen, layout, art) {
+  if (screen.visible.includes('m_pnlTouch_BuyBtn')) {
+    const pair = SKIN.m_sgBuyBtn;
+    const op = makeShopSpriteOp(elements, 'm_sgBuyBtn', pair[0], pair[1], art);
+    if (op) {
+      if (layout.cta.frame) {
+        op.authoredRect = { ...op.rect };
+        if (layout.cta.costEmpty) {
+          op.clip = { ...layout.cta.frame };
+          op.crop = 'label-well';
+        }
       }
+      ops.push(op);
     }
-    ops.push(op);
+  }
+  if (screen.visible.includes('m_pnlTouch_LinkBtn')) {
+    pushNamedShopSkinOp(ops, elements, 'm_sgLinkBtn', art);
   }
 }
 
-/** Slot BG + icon + name ops; marks stay hidden (per-type tbh legs
- *  @0x1757b4 undecoded -> shop-slot-marks-unmapped). [P2-22] the selected
- *  slot (`slot.idx === screen.selected`, `ui/shop.js` getter, or an
- *  explicit `slot.selected === true`) also emits its kind-3 selection
- *  frame `m_sprSlot${idx}_SelFrame` (set 333, frame 27) at the authored
- *  198x198 rect. */
+/** Slot BG + name + icon + optional SelFrame in exact 1_29.bin Z-order. */
 function pushShopSlotOps(ops, elements, screen, art) {
   for (const slot of screen.slots) {
+    const isSelected = slot.selected === true || slot.idx === screen.selected;
     const bgOp = makeShopSpriteOp(elements, `m_sgSlot${slot.idx}_BG`, SLOT_SPRITES.BG[0], SLOT_SPRITES.BG[1], art, { slot: slot.idx });
     if (bgOp) ops.push(bgOp);
-    const iconOp = makeShopSpriteOp(elements, `m_pnlSlot${slot.idx}_Icon`, slot.iconSet, slot.iconImg, art, { slot: slot.idx });
-    if (iconOp) ops.push(iconOp);
-    if (slot.selected === true || slot.idx === screen.selected) {
-      const selOp = makeShopSpriteOp(elements, `m_sprSlot${slot.idx}_SelFrame`, SLOT_SPRITES.SelFrame[0], SLOT_SPRITES.SelFrame[1], art, { slot: slot.idx });
-      if (selOp) ops.push(selOp);
-    }
     const nameRect = rectOf(elements, `m_pnlSlot${slot.idx}_Name`);
     if (nameRect) {
       ops.push({
@@ -254,29 +257,81 @@ function pushShopSlotOps(ops, elements, screen, art) {
         name: `m_pnlSlot${slot.idx}_Name`,
         rect: nameRect,
         text: slot.name,
-        // OnDraw_SlotName @0x1753cd-40: selected -> -1 else 0xff9bb4b8.
-        fill: slot.idx === screen.selected ? '#ffffff' : '#9bb4b8',
+        // Native EFont style (shop_default): slot 1, align 0x12 (centred),
+        // white glyph fill, outline #ffffff when selected else #b8b49b.
+        fill: '#ffffff',
+        fontSlot: 1,
+        alignMode: 0x12,
+        shadow: isSelected ? 0xffffffff : 0xffb8b49b,
         slot: slot.idx,
       });
+    }
+    const iconOp = makeShopSpriteOp(elements, `m_pnlSlot${slot.idx}_Icon`, slot.iconSet, slot.iconImg, art, { slot: slot.idx });
+    if (iconOp) ops.push(iconOp);
+    if (isSelected) {
+      const selOp = makeShopSpriteOp(elements, `m_sprSlot${slot.idx}_SelFrame`, SLOT_SPRITES.SelFrame[0], SLOT_SPRITES.SelFrame[1], art, { slot: slot.idx });
+      if (selOp) ops.push(selOp);
     }
   }
 }
 
-/** Notice + guide + cash-point text ops, the resolved-cost well, and the
- *  clean-label CTA descriptor op. */
-function pushShopTextOps(ops, elements, screen, texts, layout) {
+/** Native top guide label (`m_pnlTopGuideText`): slot 1, right+vcentre (0x14),
+ *  white glyph fill with `#848170` outline. */
+function makeShopTopGuideOp(elements, text, alpha = 100) {
+  const rect = rectOf(elements, 'm_pnlTopGuideText');
+  if (!rect) return null;
+  return {
+    op: 'text',
+    screen: 'shop',
+    name: 'm_pnlTopGuideText',
+    rect,
+    text,
+    fill: '#ffffff',
+    fontSlot: 1,
+    alignMode: 0x14,
+    shadow: 0xff848170,
+    alpha,
+  };
+}
+
+/** Native CashPointViewer digit run (`m_pnlCashPoint`, set 112, baseImg 2, right-aligned). */
+function makeShopCashImageNumberOp(elements, cash, alpha = 100) {
+  const rect = rectOf(elements, 'm_pnlCashPoint');
+  if (!rect) return null;
+  const value = String(cash ?? '0');
+  return {
+    op: 'imageNumber',
+    screen: 'shop',
+    name: 'm_pnlCashPoint',
+    rect,
+    clip: { ...rect },
+    set: 112,
+    baseImg: 2,
+    value,
+    str: value,
+    x: rect.x + rect.w,
+    y: rect.y,
+    align: 0x14,
+    alpha,
+    digitGap: 0,
+  };
+}
+
+/** Notice panel (BG + title + desc), active CTA sprite + cost/descriptor. */
+function pushShopNoticeAndCtaOps(ops, elements, screen, layout, art) {
+  pushNamedShopSkinOp(ops, elements, 'm_sgNoticeBG', art);
   const notice = screen.slots.find((s) => s.idx === screen.selected);
-  const textAreas = [
-    ['m_pnlTopGuideText', texts.topGuide ?? '', '#708184'],
-    ['m_pnlNotice_Name', notice?.name ?? '', '#ffffff'],
-    ['m_pnlNotice_Text', notice?.desc ?? '', '#d8dee6'],
-    ['m_pnlCashPoint', screen.cash ?? '0', '#ffffff'],
+  const noticeAreas = [
+    // Native shop_default: name slot0 align0x11 outline #ede7d9; desc slot1 align0x11 outline #423e38.
+    ['m_pnlNotice_Name', notice?.name ?? '', 0, 0x11, 0xffede7d9],
+    ['m_pnlNotice_Text', notice?.desc ?? '', 1, 0x11, 0xff423e38],
   ];
-  for (const [name, text, fill] of textAreas) {
+  for (const [name, text, fontSlot, alignMode, shadow] of noticeAreas) {
     const rect = rectOf(elements, name);
     if (!rect) continue;
-    ops.push({ op: 'text', screen: 'shop', name, rect, text, fill });
+    ops.push({ op: 'text', screen: 'shop', name, rect, clip: { ...rect }, text, fill: '#ffffff', fontSlot, alignMode, shadow });
   }
+  pushShopCtaSpriteOp(ops, elements, screen, layout, art);
   // [P6-UI-05] A resolved cost keeps its authored well; an empty string is
   // omitted entirely (never a floating empty dark box above 구입하기).
   if (layout.cta.costText && layout.cta.costRect) {
@@ -321,11 +376,24 @@ export function planRoP6ShopMenu(screen, opts = {}) {
     costText: texts.cost,
     buyVisible: screen.visible.includes('m_pnlTouch_BuyBtn'),
   });
-  ops.push({ op: 'bg', screen: 'shop', rect: { x: 0, y: 0, w: 1280, h: 768 }, fill: '#101418' });
+  // Genuine form-30 veil (`FillAlphaRect`): #120600 at settled fade percent 90
+  // (native shop_default.json alpha 230/255).
+  ops.push({ op: 'bg', screen: 'shop', rect: { x: 0, y: 0, w: 1280, h: 768 }, fill: '#120600', alpha: 90 });
+  // Exact 1_29.bin Z-order: banner -> leftFrame -> slots -> topGuide ->
+  // noticeBG/Name/Text -> buy/link CTA -> bottomBG -> cashPointBG ->
+  // cashPoint ImageFont -> cashBuyBtn -> closeBtn.
   pushShopBannerOp(ops, elements, layout, opts);
-  pushShopSkinOps(ops, elements, screen, layout, art);
+  pushNamedShopSkinOp(ops, elements, 'm_sgLeftFrame', art);
   pushShopSlotOps(ops, elements, screen, art);
-  pushShopTextOps(ops, elements, screen, texts, layout);
+  const topGuide = makeShopTopGuideOp(elements, texts.topGuide ?? '', 100);
+  if (topGuide) ops.push(topGuide);
+  pushShopNoticeAndCtaOps(ops, elements, screen, layout, art);
+  pushNamedShopSkinOp(ops, elements, 'm_sgBottomBG', art);
+  pushNamedShopSkinOp(ops, elements, 'm_sgCashPointBG', art);
+  const cashOp = makeShopCashImageNumberOp(elements, screen.cash, 100);
+  if (cashOp) ops.push(cashOp);
+  pushNamedShopSkinOp(ops, elements, 'm_sgCashBuyBtn', art);
+  pushNamedShopSkinOp(ops, elements, 'm_sgCloseBtn', art);
   for (const name of screen.visible) {
     const rect = rectOf(elements, name);
     if (!rect) continue;

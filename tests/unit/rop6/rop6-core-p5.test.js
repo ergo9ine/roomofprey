@@ -56,8 +56,9 @@ const STAGED = path.join(ROOT, 'public', 'assets6');
 // ---------------------------------------------------------------------------
 // A small axis-aware software raster. Supports integer translate, ±1 scale
 // (flip) about a pivot, and 1:1 / nearest image blits of {width,height,rgba}
-// sources, straight-alpha `source-over`, and pixel sampling. fillText/fillRect
-// lay down real pixels so geometry can be PROVEN by sampling, not counting.
+// sources, straight-alpha `source-over` and additive `lighter`, and pixel
+// sampling. fillText/fillRect lay down real pixels so geometry can be
+// PROVEN by sampling, not counting.
 // ---------------------------------------------------------------------------
 function makeRaster(width, height) {
   const data = new Uint8ClampedArray(width * height * 4);
@@ -78,6 +79,13 @@ function makeRaster(width, height) {
   function blendAt(idx, src) { // src = [r,g,b,a0-255]
     const sa = (src[3] / 255) * state.globalAlpha;
     const da = data[idx + 3] / 255;
+    if (state.composite === 'lighter') { // additive: premult sum, alpha saturates
+      const loa = Math.min(1, sa + da);
+      if (loa <= 0) { data[idx] = data[idx + 1] = data[idx + 2] = data[idx + 3] = 0; return; }
+      for (let k = 0; k < 3; k += 1) data[idx + k] = Math.round(Math.min(255, src[k] * sa + data[idx + k] * da) / loa);
+      data[idx + 3] = Math.round(loa * 255);
+      return;
+    }
     const oa = sa + da * (1 - sa);
     if (oa <= 0) { data[idx] = data[idx + 1] = data[idx + 2] = data[idx + 3] = 0; return; }
     for (let k = 0; k < 3; k += 1) data[idx + k] = Math.round((src[k] * sa + data[idx + k] * da * (1 - sa)) / oa);
@@ -94,7 +102,7 @@ function makeRaster(width, height) {
     get globalAlpha() { return state.globalAlpha; },
     set globalAlpha(v) { state.globalAlpha = v; },
     get globalCompositeOperation() { return state.composite; },
-    set globalCompositeOperation(v) { if (v !== 'source-over') throw new Error(`raster composite unhandled: ${v}`); state.composite = v; },
+    set globalCompositeOperation(v) { if (v !== 'source-over' && v !== 'lighter') throw new Error(`raster composite unhandled: ${v}`); state.composite = v; },
     get fillStyle() { return state.fillStyle; },
     set fillStyle(v) { state.fillStyle = v; },
     fillRect(x, y, w, h) {

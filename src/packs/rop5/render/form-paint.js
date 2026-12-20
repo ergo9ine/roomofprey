@@ -18,68 +18,321 @@ import {
   ROP5_FONT_SLOTS,
   measureRop5Text,
   paintRop5TextBlock,
+  rop5FontSlot,
   wrapRop5TextLines,
 } from './typography.js';
+import { isRoP5SmallUi } from '../ui/dialogue.js';
 import { paintRoP5Scene, resolveRoP5MarkerSprite } from './scene.js';
 import { createRop5TreePainter } from './tree-painter.js';
 import { createAsyncFormPrefetchGate } from '../../../platform/ui-stack/prefetch-gate.js';
+import { drawCflUiForm } from '../ui/cfl-ui/index.js';
 import {
-  ROP5_FORM13_HYDRATION,
-  ROP5_FORM4_HYDRATION,
-  ROP5_GAMEMENU_REQUIRED_SETS,
-  ROP5_SYSTEMMENU_REQUIRED_SETS,
-  paintRoP5GameMenu,
-  paintRoP5SystemMenu,
-} from './gamemenu-paint.js';
+  createCflUiCollectionForm,
+  createCflUiExtraForm,
+  createCflUiGameMenuForm,
+  createCflUiOptionsForm,
+  createCflUiPopupForm,
+} from '../ui/cfl-ui/forms/index.js';
 import {
-  ROP5_FORM14_HYDRATION,
-  ROP5_OPTIONS_REQUIRED_SETS,
-  paintRoP5Options,
-  rop5OptionsActiveRegs,
-} from './options-paint.js';
+  createCflUiInquiryForm,
+  createCflUiInsightForm,
+  createCflUiItemInfoPopupForm,
+  createCflUiSubsForm,
+  createCflUiSystemMenuForm,
+  createCflUiWorldMapForm,
+} from '../ui/cfl-ui/ingame/index.js';
 import {
   ROP5_FORM43_HYDRATION,
+  ROP5_ROUTE_BITMAP_IMAGES,
   ROP5_ROUTE_REQUIRED_SETS,
-  paintRoP5RouteMap,
-} from './route-paint.js';
-import {
-  ROP5_FORM28_HYDRATION,
-  ROP5_FORM29_HYDRATION,
-  ROP5_FORM59_HYDRATION,
-  ROP5_FORM8_HYDRATION,
-  ROP5_POPUP_REQUIRED_SETS,
-  paintRoP5NativeInfoPopup,
-  paintRoP5NativeModal,
-  planRoP5ChoiceChromeOps,
-} from './popup-paint.js';
-import {
-  ROP5_COLLECTION_REQUIRED_SETS,
-  ROP5_FORM12_HYDRATION,
-  paintRoP5Collection,
-} from './collection-paint.js';
-import {
-  ROP5_EXTRA_REQUIRED_SETS,
-  ROP5_FORM48_HYDRATION,
-  paintRoP5Extra,
-} from './extra-paint.js';
-import {
-  ROP5_FORM35_HYDRATION,
-  ROP5_WORLDMAP_REQUIRED_SETS,
-  paintRoP5WorldMap,
-} from './worldmap-paint.js';
-import {
-  ROP5_FORM22_HYDRATION,
-  ROP5_FORM31_HYDRATION,
-  ROP5_FORM34_HYDRATION,
-  ROP5_INSIGHT_REQUIRED_SETS,
-  ROP5_INQUIRY_REQUIRED_SETS,
-  ROP5_SUBS_REQUIRED_SETS,
-  paintRoP5Inquiry,
-  paintRoP5Insight,
-  paintRoP5Subs,
-} from './investigation-paint.js';
+  createCflUiRouteMapForm,
+  rop5RouteRequiredSets,
+} from '../ui/cfl-ui/forms/routemap-form.js';
+import { planRoP5ChoiceChromeOps } from './choice-chrome.js';
 
 const TALK_SPRITE_SET = 5;
+
+function hydrationSpriteEntry(set, data, role, panel) {
+  return Object.freeze(panel ? { set, data, role, panel } : { set, data, role });
+}
+
+function emptyFormHydration() {
+  return Object.freeze({
+    panels: Object.freeze([]),
+    sprites: Object.freeze([]),
+    hideSets: Object.freeze([]),
+  });
+}
+
+const ROP5_FORM4_HYDRATION = Object.freeze({
+  panels: Object.freeze([
+    'GameMenuBG', 'MainGoalText', 'SubGoalText', 'LocationText', 'CancelBut', 'SaveBut', 'StoryBut', 'CollBut', 'SystemBut',
+  ]),
+  sprites: Object.freeze([
+    hydrationSpriteEntry(4, 0, 'form-background'),
+    hydrationSpriteEntry(4, 19, 'form-card-label', 'SaveBut'),
+    hydrationSpriteEntry(4, 22, 'form-card-label', 'StoryBut'),
+    hydrationSpriteEntry(4, 25, 'form-card-label', 'CollBut'),
+    hydrationSpriteEntry(4, 28, 'form-card-label', 'SystemBut'),
+    hydrationSpriteEntry(4, 3, 'form-card', 'SaveBut'),
+    hydrationSpriteEntry(4, 7, 'form-card', 'StoryBut'),
+    hydrationSpriteEntry(4, 11, 'form-card', 'CollBut'),
+    hydrationSpriteEntry(4, 15, 'form-card', 'SystemBut'),
+    hydrationSpriteEntry(263, 0, 'form-cancel', 'CancelBut'),
+    hydrationSpriteEntry(30, 0, 'form-unread', 'CollBut'),
+    hydrationSpriteEntry(30, 1, 'form-unread', 'CollBut'),
+    hydrationSpriteEntry(30, 2, 'form-unread', 'CollBut'),
+    hydrationSpriteEntry(10, 0, 'form-panel', 'MainGoalText'),
+    hydrationSpriteEntry(10, 3, 'form-banner'),
+    hydrationSpriteEntry(10, 12, 'form-panel', 'LocationText'),
+    hydrationSpriteEntry(10, 9, 'form-banner'),
+  ]),
+  hideSets: Object.freeze([30]),
+});
+
+const ROP5_FORM13_HYDRATION = Object.freeze({
+  panels: Object.freeze(['OptionBtn', 'HelpBtn', 'MainMenuBtn', 'CancelBtn']),
+  sprites: Object.freeze([
+    hydrationSpriteEntry(21, 23, 'form-background'),
+    hydrationSpriteEntry(17, 23, 'form-banner'),
+    hydrationSpriteEntry(21, 0, 'form-banner'),
+    hydrationSpriteEntry(21, 3, 'form-banner'),
+    hydrationSpriteEntry(18, 0, 'form-banner'),
+    hydrationSpriteEntry(18, 3, 'form-banner'),
+    hydrationSpriteEntry(18, 16, 'form-card', 'OptionBtn'),
+    hydrationSpriteEntry(18, 20, 'form-card-label', 'OptionBtn'),
+    hydrationSpriteEntry(18, 23, 'form-card-label', 'OptionBtn'),
+    hydrationSpriteEntry(18, 26, 'form-card', 'HelpBtn'),
+    hydrationSpriteEntry(18, 30, 'form-card-label', 'HelpBtn'),
+    hydrationSpriteEntry(18, 33, 'form-card-label', 'HelpBtn'),
+    hydrationSpriteEntry(18, 36, 'form-card', 'MainMenuBtn'),
+    hydrationSpriteEntry(18, 40, 'form-card-label', 'MainMenuBtn'),
+    hydrationSpriteEntry(18, 43, 'form-card-label', 'MainMenuBtn'),
+    hydrationSpriteEntry(263, 0, 'form-cancel', 'CancelBtn'),
+  ]),
+  hideSets: Object.freeze([]),
+});
+
+const ROP5_FORM14_HYDRATION = Object.freeze({
+  panels: Object.freeze([
+    'GamePlayBtnA', 'GamePlayBtnB', 'SoundBtnA', 'SoundBtnB', 'CancelBtn', 'DefaultBtn',
+    'IDVersionText', 'GamePlay_TextLine1', 'GamePlay_TextLine2',
+    'GamePlay_Line1_Text', 'GamePlay_Line2_Text',
+    'Sound_TextLine1', 'Sound_TextLine2', 'Sound_TextLine3',
+    'Sound_Line1_Text', 'Sound_Line2_Text', 'Sound_Line3_Text',
+    'Touch_LogoutBtn', 'Touch_WithdrawalBtn', 'Touch_CustomerCenterBtn',
+  ]),
+  sprites: Object.freeze([
+    hydrationSpriteEntry(21, 23, 'form-background'),
+    hydrationSpriteEntry(17, 23, 'form-banner'),
+    hydrationSpriteEntry(17, 15, 'form-rail'),
+    hydrationSpriteEntry(21, 0, 'form-banner'),
+    hydrationSpriteEntry(21, 3, 'form-banner'),
+    hydrationSpriteEntry(28, 23, 'form-rail'),
+    hydrationSpriteEntry(28, 26, 'form-rail'),
+    hydrationSpriteEntry(263, 0, 'form-cancel', 'CancelBtn'),
+    hydrationSpriteEntry(263, 1, 'form-cancel', 'CancelBtn'),
+    hydrationSpriteEntry(28, 19, 'form-card', 'DefaultBtn'),
+    hydrationSpriteEntry(28, 20, 'form-card', 'DefaultBtn'),
+    hydrationSpriteEntry(28, 29, 'form-card', 'GamePlayBtnA'),
+    hydrationSpriteEntry(28, 33, 'form-card', 'GamePlayBtnA'),
+    hydrationSpriteEntry(28, 36, 'form-card', 'SoundBtnA'),
+    hydrationSpriteEntry(28, 40, 'form-card', 'SoundBtnA'),
+    hydrationSpriteEntry(28, 0, 'form-card'),
+    hydrationSpriteEntry(28, 1, 'form-card'),
+    hydrationSpriteEntry(28, 4, 'form-card'),
+    hydrationSpriteEntry(28, 5, 'form-card'),
+    hydrationSpriteEntry(28, 8, 'form-card'),
+    hydrationSpriteEntry(28, 9, 'form-card'),
+    hydrationSpriteEntry(28, 46, 'form-panel'),
+    hydrationSpriteEntry(28, 43, 'form-panel'),
+    hydrationSpriteEntry(28, 49, 'form-card', 'Touch_LogoutBtn'),
+    hydrationSpriteEntry(28, 51, 'form-card', 'Touch_LogoutBtn'),
+    hydrationSpriteEntry(28, 53, 'form-card', 'Touch_WithdrawalBtn'),
+    hydrationSpriteEntry(28, 55, 'form-card', 'Touch_WithdrawalBtn'),
+    hydrationSpriteEntry(28, 57, 'form-card', 'Touch_CustomerCenterBtn'),
+    hydrationSpriteEntry(28, 59, 'form-card', 'Touch_CustomerCenterBtn'),
+  ]),
+  hideSets: Object.freeze([]),
+});
+
+const ROP5_FORM22_HYDRATION = emptyFormHydration();
+const ROP5_FORM31_HYDRATION = emptyFormHydration();
+const ROP5_FORM34_HYDRATION = emptyFormHydration();
+
+const ROP5_FORM35_HYDRATION = Object.freeze({
+  panels: Object.freeze([
+    'pnlWorldMapBG', 'pnlLocationInfoTextArea', 'pnlLocationImageArea', 'pnlHighestLayer',
+    'pnlArrowUp', 'pnlArrowDown', 'pnlArrowLeft', 'pnlArrowRight',
+  ]),
+  sprites: Object.freeze([
+    hydrationSpriteEntry(422, 0, 'form-rail'),
+    hydrationSpriteEntry(422, 3, 'form-arrow'),
+    hydrationSpriteEntry(422, 6, 'form-arrow'),
+    hydrationSpriteEntry(422, 9, 'form-arrow'),
+    hydrationSpriteEntry(422, 12, 'form-arrow'),
+  ]),
+  hideSets: Object.freeze([]),
+});
+
+const ROP5_FORM8_HYDRATION = Object.freeze({
+  panels: Object.freeze([
+    'cusUIDraw', 'SmallTxt_B', 'SmallTxt_S', 'MediumTxt_B', 'MediumTxt_S',
+    'LeftButtonTxt', 'RightButtonTxt', 'AllTouch', 'LeftButton', 'RightButton',
+  ]),
+  sprites: Object.freeze([
+    hydrationSpriteEntry(27, 3, 'modal-card'),
+    hydrationSpriteEntry(27, 7, 'modal-icon'),
+    hydrationSpriteEntry(27, 9, 'form-card', 'LeftButton'),
+    hydrationSpriteEntry(27, 13, 'form-card', 'RightButton'),
+  ]),
+  hideSets: Object.freeze([]),
+});
+
+const ROP5_FORM12_HYDRATION = Object.freeze({
+  panels: Object.freeze([
+    'CategoryTab_0', 'CategoryTab_1', 'CategoryTab_2', 'CategoryTab_3', 'CollectionItem_0',
+  ]),
+  sprites: Object.freeze([
+    hydrationSpriteEntry(17, 23, 'form-background'),
+    hydrationSpriteEntry(17, 0, 'form-chrome'),
+    hydrationSpriteEntry(17, 3, 'form-chrome'),
+    hydrationSpriteEntry(17, 6, 'form-chrome'),
+    hydrationSpriteEntry(17, 9, 'form-chrome'),
+    hydrationSpriteEntry(17, 15, 'form-rail'),
+  ]),
+  hideSets: Object.freeze([]),
+});
+
+const ROP5_FORM28_HYDRATION = Object.freeze({
+  panels: Object.freeze([]),
+  sprites: Object.freeze([
+    hydrationSpriteEntry(85, 3, 'modal-card'),
+    hydrationSpriteEntry(85, 0, 'modal-banner'),
+    hydrationSpriteEntry(85, 6, 'modal-item-frame'),
+    hydrationSpriteEntry(1022, 0, 'form-skip'),
+  ]),
+  hideSets: Object.freeze([]),
+});
+
+const ROP5_FORM29_HYDRATION = Object.freeze({
+  panels: Object.freeze([]),
+  sprites: Object.freeze([
+    hydrationSpriteEntry(86, 3, 'modal-card'),
+    hydrationSpriteEntry(86, 0, 'modal-banner'),
+    hydrationSpriteEntry(86, 6, 'modal-item-frame'),
+    hydrationSpriteEntry(1022, 0, 'form-skip'),
+  ]),
+  hideSets: Object.freeze([]),
+});
+
+const ROP5_FORM48_HYDRATION = Object.freeze({
+  panels: Object.freeze([
+    'pnlBG', 'pnlTitle', 'EndingBtn', 'AchievementBtn', 'ArtworkBtn', 'SoundBtn',
+  ]),
+  sprites: Object.freeze([
+    hydrationSpriteEntry(470, 0, 'form-background'),
+    hydrationSpriteEntry(22, 0, 'form-rail'),
+    hydrationSpriteEntry(465, 0, 'form-header'),
+    hydrationSpriteEntry(22, 23, 'form-cancel', 'ExtraCancel'),
+    hydrationSpriteEntry(465, 43, 'form-banner'),
+    hydrationSpriteEntry(465, 3, 'form-card', 'EndingBtn'),
+    hydrationSpriteEntry(465, 7, 'form-card', 'AchievementBtn'),
+    hydrationSpriteEntry(465, 11, 'form-card', 'ArtworkBtn'),
+    hydrationSpriteEntry(465, 15, 'form-card', 'SoundBtn'),
+    hydrationSpriteEntry(465, 31, 'form-card', 'EndingBtn'),
+    hydrationSpriteEntry(465, 34, 'form-card', 'AchievementBtn'),
+    hydrationSpriteEntry(465, 37, 'form-card', 'ArtworkBtn'),
+    hydrationSpriteEntry(465, 40, 'form-card', 'SoundBtn'),
+    hydrationSpriteEntry(465, 19, 'form-card', 'EndingBtn'),
+    hydrationSpriteEntry(465, 22, 'form-card', 'AchievementBtn'),
+    hydrationSpriteEntry(465, 25, 'form-card', 'ArtworkBtn'),
+    hydrationSpriteEntry(465, 28, 'form-card', 'SoundBtn'),
+  ]),
+  hideSets: Object.freeze([30]),
+});
+
+const ROP5_FORM59_HYDRATION = Object.freeze({
+  panels: Object.freeze([
+    'pnlBg', 'pnlTouch_CloseBtn', 'pnlTouch_LeftBtn', 'pnlTouch_RightBtn',
+  ]),
+  sprites: Object.freeze([
+    hydrationSpriteEntry(906, 0, 'modal-card'),
+    hydrationSpriteEntry(906, 7, 'form-cancel', 'pnlTouch_CloseBtn'),
+  ]),
+  hideSets: Object.freeze([]),
+});
+
+const ROP5_POPUP_REQUIRED_SETS = Object.freeze([27, 28, 32, 85, 86, 564, 906, 918, 1022]);
+const ROP5_COLLECTION_REQUIRED_SETS = Object.freeze([16, 17, 19, 21, 30, 263, 1127, 1128, 1130]);
+const ROP5_EXTRA_REQUIRED_SETS = Object.freeze([22, 30, 72, 263, 465, 466, 467, 468, 469, 470, 929]);
+
+const ROP5_GAMEMENU_REQUIRED_SETS = Object.freeze([4, 10, 263, 30]);
+const ROP5_SYSTEMMENU_REQUIRED_SETS = Object.freeze([17, 18, 21, 263]);
+const ROP5_OPTIONS_REQUIRED_SETS = Object.freeze([21, 17, 28, 263]);
+const ROP5_INSIGHT_REQUIRED_SETS = Object.freeze([31, 37, 67, 564]);
+const ROP5_INQUIRY_REQUIRED_SETS = Object.freeze([67, 201, 289, 564, 918]);
+const ROP5_SUBS_REQUIRED_SETS = Object.freeze([67, 297, 300, 564]);
+const ROP5_WORLDMAP_REQUIRED_SETS = Object.freeze([
+  423, ...Array.from({ length: 22 }, (_, i) => 424 + i), 422,
+]);
+
+const OPTION_CHROME_REGS = Object.freeze([4, 7, 109, 112, 115, 118, 121, 125]);
+const OPTION_GAMEPLAY_ROW_REGS = Object.freeze([13, 17, 21, 27, 31, 35, 41, 44, 48, 49, 53, 57, 58, 59]);
+const OPTION_SOUND_ROW_REGS = Object.freeze([64, 68, 72, 78, 82, 86, 92, 96, 100, 106]);
+const OPTION_BASE_PRESS_PAIRS = Object.freeze([
+  ['CancelBtn', 121, 122], ['DefaultBtn', 125, 126],
+  ['GamePlayBtnA', 129, 130], ['GamePlayBtnB', 129, 130],
+  ['GamePlayBtnA', 133, 134], ['GamePlayBtnB', 133, 134],
+  ['SoundBtnA', 136, 137], ['SoundBtnB', 136, 137],
+  ['SoundBtnA', 140, 141], ['SoundBtnB', 140, 141],
+  ['Touch_LogoutBtn', 44, 46], ['Touch_WithdrawalBtn', 49, 51], ['Touch_CustomerCenterBtn', 53, 55],
+]);
+const OPTION_ARROW_PRESS_ROWS = Object.freeze([
+  ['GamePlay_Line1_LBtn', 'GamePlay_Line1_RBtn', 13, 21, 17],
+  ['GamePlay_Line2_LBtn', 'GamePlay_Line2_RBtn', 27, 35, 31],
+  ['Sound_Line1_LBtn', 'Sound_Line1_RBtn', 64, 72, 68],
+  ['Sound_Line2_LBtn', 'Sound_Line2_RBtn', 78, 86, 82],
+  ['Sound_Line3_LBtn', 'Sound_Line3_RBtn', 92, 100, 96],
+]);
+
+function buildOptionPressPairs() {
+  const pairs = OPTION_BASE_PRESS_PAIRS.map(([panel, rest, pressed]) => Object.freeze({ panel, rest, pressed }));
+  for (const [left, right, leftRest, rightRest, plateRest] of OPTION_ARROW_PRESS_ROWS) {
+    pairs.push(
+      Object.freeze({ panel: left, rest: leftRest, pressed: leftRest + 1 }),
+      Object.freeze({ panel: right, rest: rightRest, pressed: rightRest + 1 }),
+      Object.freeze({ panel: left, rest: plateRest, pressed: plateRest + 1 }),
+      Object.freeze({ panel: right, rest: plateRest, pressed: plateRest + 1 }),
+    );
+  }
+  return Object.freeze(pairs);
+}
+
+const OPTION_PRESS_PAIRS = buildOptionPressPairs();
+
+function optionPressedPanels(value) {
+  if (typeof value === 'string' && value) return [value];
+  if (Array.isArray(value)) return value.filter((entry) => typeof entry === 'string' && entry);
+  if (value && typeof value === 'object' && typeof value.panel === 'string') return [value.panel];
+  return [];
+}
+
+function rop5OptionsActiveRegs(tab = 'gameplay', pressedPanel = null) {
+  const sound = typeof tab === 'string' && tab.trim().toLowerCase() === 'sound';
+  const rowRegs = sound ? OPTION_SOUND_ROW_REGS : OPTION_GAMEPLAY_ROW_REGS;
+  const tabRegs = sound ? [129, 140] : [133, 136];
+  const regs = new Set([...OPTION_CHROME_REGS, ...rowRegs, ...tabRegs]);
+  for (const panel of optionPressedPanels(pressedPanel)) {
+    for (const pair of OPTION_PRESS_PAIRS) {
+      if (pair.panel === panel && regs.has(pair.rest)) {
+        regs.delete(pair.rest);
+        regs.add(pair.pressed);
+      }
+    }
+  }
+  return regs;
+}
 
 /**
  * Canonical native form hydration bank (`cBaseForm*::OnConstruct` +
@@ -395,6 +648,48 @@ const TALK_LOOP_CUTS = Object.freeze({
   skip: 25,
 });
 
+/**
+ * Native `cflUiSpriteGroup` settle for the TalkBox/skip controls: the group
+ * plays its open data first (6 ticks for the SET_5 TalkS box `5:1` and the
+ * skip groups `5:20`/`1022:2`, the second reg of each skip group in Forms
+ * 2/6/7), then the loop data starts from cut 0. TalkB's box (`5:26`) is a
+ * loose looping sprite with no open leg. Loop patterns are the shipped
+ * `1_5.bin`/`1_1022.bin` cut durations: a long first cut, then 1 tick/cut.
+ */
+const TALK_LOOP_PATTERNS = Object.freeze({
+  boxBig: Object.freeze({ first: 30, cuts: 35, appear: 6 }),
+  boxSmall: Object.freeze({ first: 30, cuts: 38, appear: 6 }),
+  skip: Object.freeze({ first: 35, cuts: 25, appear: 6 }),
+  talkB: Object.freeze({ first: 0, cuts: 82, appear: 0 }),
+});
+
+/** Cut a looping sprite reaches after `steps` NextCut ticks (duration walk). */
+function talkLoopCutAt(pattern, steps) {
+  const total = Math.max(0, Math.trunc(steps) || 0);
+  const cycle = pattern.first + pattern.cuts;
+  const rest = total % cycle;
+  if (rest <= pattern.first) return 0;
+  return Math.min(pattern.cuts - 1, rest - pattern.first);
+}
+
+/**
+ * Settle a supplied loop cut: when `supplied` is exactly the cut the loop
+ * data reaches at total `tick` (the harness/live raw-cut contract), return
+ * the cut at `tick - appear` (the open leg has consumed the first ticks).
+ * Any other supplied cut is already settled and forwards verbatim.
+ */
+function settledTalkCut(pattern, tick, supplied) {
+  if (!Number.isFinite(tick) || !(tick > 0)) return supplied;
+  if (supplied !== talkLoopCutAt(pattern, tick)) return supplied;
+  return talkLoopCutAt(pattern, Math.max(0, tick - pattern.appear));
+}
+
+/** Divider glow (`5:48`): one-shot fade-in held at its last cut, starting when the TalkBox gleam sweep starts (open 6 + first cut 31). */
+function talkDividerGlowCut(tick) {
+  if (!Number.isFinite(tick) || !(tick > 0)) return 0;
+  return Math.max(0, Math.min(8, Math.trunc(tick) - 37));
+}
+
 function firstLiveCut(values) {
   for (const value of values) {
     if (Number.isInteger(value) && value >= 0) return value;
@@ -408,59 +703,98 @@ function loopCutValue(values, fallback, count) {
   return count > 0 ? value % count : value;
 }
 
-function talkSChromeOps(W, H, smallUi, names, opts = {}) {
-  const { pressed = null, hideButtons = false, gleam = null, skipCut = 0 } = opts;
-  const boxY = smallUi ? Math.max(0, H - 157) : Math.max(0, H - 245);
-  // Native TalkS chrome only: the `5:0` gleam box (live cut/tick, clipped
-  // cleanly at the surface bottom so the left orange bar never bleeds past
-  // `H`) plus the native `SET_5:47` divider at x=417, y=H-48. No scrim rect.
-  const ops = [
-    talkSpriteOp('talk-box', 0, boxY, smallUi ? 3 : 0, {
-      cutIdx: gleam?.cutIdx ?? 0,
-      tick: gleam?.tick ?? 0,
-      clip: { x: 0, y: boxY, w: W, h: Math.max(0, H - boxY) },
-    }),
-    talkSpriteOp('talk-divider', 417, Math.max(0, H - 48), 47),
+function talkDividerOps(x, y, tick, clip) {
+  return [
+    talkSpriteOp('talk-divider', x, y, 47, { clip }),
+    talkSpriteOp('talk-divider-gleam', x, y, 48, { cutIdx: talkDividerGlowCut(tick), clip }),
   ];
-  for (const nm of names ?? []) {
+}
+
+function talkSkipClip(W, H) {
+  return { x: Math.max(0, W - 116), y: Math.max(0, H - 57), w: 116, h: 48 };
+}
+
+function talkNameplateOps(W, H, smallUi, names) {
+  return (names ?? []).map((nm) => {
     const right = nm?.side === 'R';
     const plateX = right ? (smallUi ? W - 257 : W - 368) : 0;
     const plateY = smallUi ? Math.max(0, H - 202) : Math.max(0, H - 277);
     const dataIdx = right ? (smallUi ? 15 : 12) : (smallUi ? 9 : 6);
-    ops.push(talkSpriteOp('talk-nameplate', plateX, plateY, dataIdx));
-  }
+    return talkSpriteOp('talk-nameplate', plateX, plateY, dataIdx);
+  });
+}
+
+function talkSkipButtonOp(W, H, pressed, hideButtons, skipCut) {
+  if (hideButtons) return [];
+  const skipRect = rop5TalkButtonRect('skip', { width: W, height: H });
+  return [talkButtonSprite(pressed, 'skip', skipRect.x, skipRect.y, {
+    cutIdx: skipCut, clip: talkSkipClip(W, H),
+  })];
+}
+
+function talkMidButtonOps(W, H, pressed, hideButtons) {
+  if (hideButtons) return [];
   const autoX = Math.max(0, Math.round(W / 2) - 33);
   const logX = Math.max(0, Math.round(W / 2) + 145);
   const btnY = Math.max(0, H - 37);
-  const skipRect = rop5TalkButtonRect('skip', { width: W, height: H });
-  // [P5-G19] gated contexts (print type 4 tutorial-field hints, QTE parks,
-  // the [GS+0x26] main-character flag @0x142a44) hide the Auto/BackLog/Skip
-  // corner controls entirely — the box + nameplates still paint.
-  if (!hideButtons) {
-    // The native corner sprites are the plate: no debug box behind them.
-    ops.push(talkButtonSprite(pressed, 'auto', autoX, btnY));
-    ops.push(talkButtonSprite(pressed, 'backlog', logX, btnY));
-    ops.push(talkButtonSprite(pressed, 'skip', skipRect.x, skipRect.y, { cutIdx: skipCut }));
-  }
+  return [
+    talkButtonSprite(pressed, 'auto', autoX, btnY, { clip: { x: autoX, y: btnY, w: 177, h: 37 } }),
+    talkButtonSprite(pressed, 'backlog', logX, btnY, { clip: { x: logX, y: btnY, w: 177, h: 37 } }),
+  ];
+}
+
+function talkSChromeOps(W, H, smallUi, names, opts = {}) {
+  const { pressed = null, hideButtons = false, gleam = null, skipCut = 0, boxCut = null } = opts;
+  const boxY = smallUi ? Math.max(0, H - 157) : Math.max(0, H - 245);
+  // Native TalkS draw order (Form 2 regs): gleam box, skip group, name
+  // plates, Auto/BackLog, then the `5:47` divider + `5:48` glow at
+  // x=417, y=H-48. No scrim rect. [P5-G19] gated contexts hide the
+  // Auto/BackLog/Skip corner controls — box + nameplates still paint.
+  const ops = [
+    talkSpriteOp('talk-box', 0, boxY, smallUi ? 3 : 0, {
+      cutIdx: Number.isInteger(boxCut) ? boxCut : (gleam?.cutIdx ?? 0),
+      tick: gleam?.tick ?? 0,
+      clip: { x: 0, y: boxY, w: W, h: Math.max(0, H - boxY) },
+    }),
+    ...talkSkipButtonOp(W, H, pressed, hideButtons, skipCut),
+    ...talkNameplateOps(W, H, smallUi, names),
+    ...talkMidButtonOps(W, H, pressed, hideButtons),
+  ];
+  const dividerY = Math.max(0, H - 48);
+  ops.push(...talkDividerOps(417, dividerY, gleam?.tick ?? 0, { x: 417, y: dividerY, w: 512, h: 1 }));
   return ops;
 }
 
 function talkBChromeOps(W, H, pressed = null, hideButtons = false, opts = {}) {
-  const { skipCut = 0, talkBCut = 0 } = opts;
+  const { skipCut = 0, talkBCut = 0, tick = 0 } = opts;
   const skipRect = rop5TalkButtonRect('skip', { width: W, height: H });
-  const logX = Math.max(0, W - 513);
-  const autoX = Math.max(0, W - 335);
+  const autoX = Math.max(0, W - 513);
+  const logX = Math.max(0, W - 335);
   const btnY = Math.max(0, H - 37);
-  return [
-    talkSpriteOp('talk-box-b', Math.round((W - 1280) / 2), 0, 26, { cutIdx: talkBCut }),
-    talkSpriteOp('talk-divider', -320, Math.max(0, H - 48), 47),
-    // [P5-G19] same gated-context hide as TalkS.
-    ...(hideButtons ? [] : [
-      talkButtonSprite(pressed, 'backlog', logX, btnY),
-      talkButtonSprite(pressed, 'auto', autoX, btnY),
-      talkButtonSprite(pressed, 'skip', skipRect.x, skipRect.y, { cutIdx: skipCut }),
-    ]),
+  const dividerY = Math.max(0, H - 48);
+  // Native TalkB order (Form 6): `5:26` box at the panel origin (0,0) —
+  // the 1280-wide control is left-anchored, not centred — then skip,
+  // Auto, BackLog, and the divider pair at x=-320 under the full-width
+  // TalkB panel clip. [P5-G19] same gated-context hide as TalkS.
+  const ops = [
+    talkSpriteOp('talk-box-b', 0, 0, 26, {
+      cutIdx: talkBCut,
+      clip: { x: 0, y: 0, w: W, h: H },
+    }),
   ];
+  if (!hideButtons) {
+    ops.push(talkButtonSprite(pressed, 'skip', skipRect.x, skipRect.y, {
+      cutIdx: skipCut, clip: talkSkipClip(W, H),
+    }));
+    ops.push(talkButtonSprite(pressed, 'auto', autoX, btnY, {
+      clip: { x: autoX, y: btnY, w: 177, h: 37 },
+    }));
+    ops.push(talkButtonSprite(pressed, 'backlog', logX, btnY, {
+      clip: { x: logX, y: btnY, w: 177, h: 37 },
+    }));
+  }
+  ops.push(...talkDividerOps(-320, dividerY, tick, { x: 0, y: dividerY, w: Math.max(0, W - 128), h: 1 }));
+  return ops;
 }
 
 function talkChromeSize(surface) {
@@ -542,12 +876,12 @@ function talkNaSkipShown(options, names, view, pressed) {
 function talkChromeFormOps({ key, W, H, smallUi, names, pressed, hideButtons, gleam, cuts, showNaSkip = true }) {
   if (key === 'S') {
     return talkSChromeOps(W, H, smallUi, names, {
-      pressed, hideButtons, gleam, skipCut: cuts?.skipCut ?? 0,
+      pressed, hideButtons, gleam, skipCut: cuts?.skipCut ?? 0, boxCut: cuts?.boxCut ?? null,
     });
   }
   if (key === 'B') {
     return talkBChromeOps(W, H, pressed, hideButtons, {
-      skipCut: cuts?.skipCut ?? 0, talkBCut: cuts?.talkBCut ?? 0,
+      skipCut: cuts?.skipCut ?? 0, talkBCut: cuts?.talkBCut ?? 0, tick: gleam?.tick ?? 0,
     });
   }
   if (key === 'NA') {
@@ -556,6 +890,7 @@ function talkChromeFormOps({ key, W, H, smallUi, names, pressed, hideButtons, gl
     return [talkSpriteOp('talk-skip', Math.max(0, W - 116), Math.max(0, H - 57), skipPressed ? 3 : 0, {
       setNo: 1022,
       cutIdx: skipPressed ? 0 : (cuts?.skipCut ?? 0),
+      clip: talkSkipClip(W, H),
     })];
   }
   return [];
@@ -570,14 +905,13 @@ function choiceQuestionText(choiceRows, value) {
   return typeof raw === 'string' ? raw.trim() : '';
 }
 
-function talkQuestionBoxOp({ key, W, H, smallUi, gleam }) {
-  if (key === 'S') return null;
-  const boxY = smallUi ? Math.max(0, H - 157) : Math.max(0, H - 245);
-  return talkSpriteOp('talk-box', 0, boxY, smallUi ? 3 : 0, {
-    cutIdx: gleam?.cutIdx ?? 0,
-    tick: gleam?.tick ?? 0,
-    clip: { x: 0, y: boxY, w: W, h: Math.max(0, H - boxY) },
-  });
+function talkQuestionBoxOp({ boxCut = null, gleam }) {
+  // The choice chrome (`planRoP5ChoiceChromeOps`) owns the question TalkBox
+  // (settled cut, native driver order); this lane stays only for callers
+  // that plan a question box without choice rows.
+  void boxCut;
+  void gleam;
+  return null;
 }
 
 function talkAutoMarkOp({ view, autoMode, autoSprMotion, autoMarkDataIdx, cuts }) {
@@ -614,10 +948,28 @@ function roleCutOf(view, explicit, viewKeys, baseCut, count) {
 
 function talkChromeCutsOf(params, smallUi, view, gleam) {
   const base = Number.isInteger(gleam.cutIdx) && gleam.cutIdx >= 0 ? gleam.cutIdx : 0;
+  const tick = Number.isFinite(gleam.tick) ? Math.trunc(gleam.tick) : 0;
   const autoValues = [params.autoMarkCutIdx, view?.autoMarkCutIdx, view?.autoMark?.cutIdx];
+  const boxPattern = smallUi ? TALK_LOOP_PATTERNS.boxSmall : TALK_LOOP_PATTERNS.boxBig;
+  const explicitSkip = firstLiveCut([
+    params.skipCutIdx, view?.skipCutIdx, view?.talkSkipCutIdx,
+  ]);
+  const explicitTalkB = firstLiveCut([
+    params.talkBCutIdx, view?.talkBCutIdx, view?.boxBCutIdx, view?.talkBBoxCutIdx,
+  ]);
   return {
-    talkBCut: roleCutOf(view, params.talkBCutIdx, ['talkBCutIdx', 'boxBCutIdx', 'talkBBoxCutIdx'], base, TALK_LOOP_CUTS.talkB),
-    skipCut: roleCutOf(view, params.skipCutIdx, ['skipCutIdx', 'talkSkipCutIdx'], base, TALK_LOOP_CUTS.skip),
+    boxCut: settledTalkCut(boxPattern, tick, base),
+    // TalkB's box loops from tick 0 (no open leg); an explicit live cut wins.
+    talkBCut: explicitTalkB !== null
+      ? explicitTalkB % TALK_LOOP_CUTS.talkB
+      : (tick > 0 ? talkLoopCutAt(TALK_LOOP_PATTERNS.talkB, tick) : base % TALK_LOOP_CUTS.talkB),
+    // Skip settles after its 6-tick open leg; an explicit cut settles only
+    // when it is the raw loop cut at this tick (already-settled cuts pass).
+    skipCut: explicitSkip !== null
+      ? settledTalkCut(TALK_LOOP_PATTERNS.skip, tick, explicitSkip)
+      : (tick > 0
+        ? talkLoopCutAt(TALK_LOOP_PATTERNS.skip, Math.max(0, tick - TALK_LOOP_PATTERNS.skip.appear))
+        : base % TALK_LOOP_CUTS.skip),
     markerCut: roleCutOf(view, params.markerCutIdx, ['markerCutIdx'], base, smallUi ? TALK_LOOP_CUTS.markerSmall : TALK_LOOP_CUTS.markerBig),
     autoCut: loopCutValue(autoValues, base, 0),
   };
@@ -629,10 +981,13 @@ function appendTalkQuestionOp(ops, choiceRows, questionValue, questionArgs) {
   if (questionOp) ops.push(questionOp);
 }
 
-function talkChoiceExtraOf(gleam, view) {
+function talkChoiceExtraOf(gleam, view, options = {}) {
   const choiceExtra = {};
   if (Number.isFinite(gleam.tick)) choiceExtra.tick = Math.trunc(gleam.tick);
   if (typeof view?.pressedPanel === 'string') choiceExtra.pressedPanel = view.pressedPanel;
+  const choiceTimer = options.choiceTimer ?? view?.choiceTimer ?? null;
+  if (choiceTimer) choiceExtra.choiceTimer = choiceTimer;
+  else if (options.choiceTimer === null) choiceExtra.choiceTimer = null;
   return choiceExtra;
 }
 
@@ -663,6 +1018,7 @@ export function planRoP5TalkChrome(options = {}) {
     tick = null,
     pressedChoiceIdx = -1,
     choiceQuestion = null,
+    choiceTimer = null,
   } = options;
   const { W, H } = talkChromeSize(surface);
   const key = typeof printForm === 'string' ? printForm.toUpperCase() : '';
@@ -680,7 +1036,7 @@ export function planRoP5TalkChrome(options = {}) {
     cuts,
   });
   if (autoMark) ops.push(autoMark);
-  const choiceExtra = talkChoiceExtraOf(gleam, view);
+  const choiceExtra = talkChoiceExtraOf(gleam, view, { ...options, choiceTimer });
   return [...ops, ...planRoP5ChoiceChromeOps(W, choiceRows, pressedChoiceIdx, choiceExtra)];
 }
 
@@ -742,13 +1098,14 @@ function playTalkOverlayInput(opts = {}) {
     hideTalkButtons = false, cutIdx = null, tick = null, pressedChoiceIdx = null,
     talkBCutIdx = null, skipCutIdx = null, markerCutIdx = null, autoMarkCutIdx = null,
     autoMarkDataIdx = null, autoMode = null, autoSprMotion = null, choiceQuestion = null,
+    choiceTimer = null,
   } = opts ?? {};
   return {
     print, printWindow, printForm, rawNames, choiceState, choiceOpen, choiceRows, choiceColorsOf,
     smallUi, surface, tables, playFont, printStyle, measureBytes, view, pressedTalkBtn,
     hideTalkButtons, cutIdx, tick, pressedChoiceIdx,
     talkBCutIdx, skipCutIdx, markerCutIdx, autoMarkCutIdx,
-    autoMarkDataIdx, autoMode, autoSprMotion, choiceQuestion,
+    autoMarkDataIdx, autoMode, autoSprMotion, choiceQuestion, choiceTimer,
   };
 }
 
@@ -784,6 +1141,7 @@ function playTalkChromeOf(input, activePrint, names, activeChoiceRows) {
     autoMode: input.autoMode,
     autoSprMotion: input.autoSprMotion,
     choiceQuestion: input.choiceQuestion,
+    choiceTimer: input.choiceTimer,
   });
 }
 
@@ -1258,7 +1616,7 @@ function modalButtonRect(row, form8 = false) {
   return rects[kind];
 }
 
-/** `paintRoP5RouteMap` needs every timeline field the row carries. */
+/** RouteMap adapter needs every timeline field the row carries. */
 function routeNodeButtonFields(row) {
   return {
     title: row.title,
@@ -1379,7 +1737,7 @@ function goalTextOf(tables, idx) {
 }
 
 /** `SET_07[map]` location label: name (`+0`) + joiner + subName (`+4`). */
-function mapLocationOf(tables, mapNo, joiner = ' - ') {
+function mapLocationOf(tables, mapNo, joiner = '/') {
   const sheet = tables?.sheets?.SET_07;
   if (!sheet?.rows || !Number.isInteger(mapNo) || mapNo < 0 || mapNo >= sheet.count) return '';
   const view = new DataView(sheet.rows.buffer, sheet.rows.byteOffset, sheet.rows.byteLength);
@@ -1464,7 +1822,7 @@ function resolvedGoalLocation(supplied, lanes, useDefault) {
   return mapLocationOf(lanes.tables, lanes.fieldMap);
 }
 
-/** Live GameMenu meta (`1_3.bin` regs 49/50/57) for `paintRoP5GameMenu`. */
+/** Live GameMenu meta (`1_3.bin` regs 49/50/57) for GameMenu painters. */
 function gameMenuMetaOf(router, frame, ctx) {
   const supplied = suppliedMetaOf(router, ctx);
   const lanes = gameMenuGoalLanes(router, frame, ctx, supplied);
@@ -1582,6 +1940,14 @@ function optionsTabOf(router, frame) {
   return typeof active?.panel === 'string' && active.panel.includes('Sound') ? 'sound' : 'gameplay';
 }
 
+function routeStateOptionalCounts(metrics) {
+  const out = {};
+  if (Number.isFinite(metrics?.extraCount)) out.extraCount = metrics.extraCount;
+  if (Number.isFinite(metrics?.collectionCount)) out.collectionCount = metrics.collectionCount;
+  if (Number.isFinite(metrics?.bgFadeAlpha)) out.bgFadeAlpha = metrics.bgFadeAlpha;
+  return out;
+}
+
 function routeStateOf(router, frame, nodeRows) {
   if (frame.screen !== 'route') return null;
   const metrics = router.routeMetricsOf?.(frame.screen) ?? router.routeStateOf?.(frame.screen) ?? null;
@@ -1593,7 +1959,9 @@ function routeStateOf(router, frame, nodeRows) {
     focusNodeIndex: metrics?.focusNodeIndex ?? null,
     currencies: metrics?.currencies ?? { film: 5, maxFilm: 5, token: 0, cash: 0 },
     scrollAlpha: metrics?.scrollAlpha ?? 0,
+    dragging: Boolean(metrics?.dragging),
     tapBurst: metrics?.tapBurst ?? null,
+    ...routeStateOptionalCounts(metrics),
   };
 }
 
@@ -1719,19 +2087,11 @@ function routerPayloadFrameOf(router, screen) {
 }
 
 /** Live payload frame for the screens whose painters consume router-owned
- *  per-instance state (Form 43 draw counters, Collection read sets); a fake
- *  stub router whose stack entries ARE the frames falls back to the entry. */
+ *  per-instance state (Collection read sets); a fake stub router whose stack
+ *  entries ARE the frames falls back to the entry. */
 function paintPayloadFrameOf(router, frame) {
-  if (frame?.screen !== 'route' && frame?.screen !== 'collection') return null;
+  if (frame?.screen !== 'collection') return null;
   return routerPayloadFrameOf(router, frame.screen) ?? frame;
-}
-
-/** Form 43 draw counters carried on the live payload frame (0 when absent). */
-function paintRouteDrawCounts(source) {
-  return {
-    drawCount: Number.isInteger(source?.drawCount) ? source.drawCount : 0,
-    timelineDrawCount: Number.isInteger(source?.timelineDrawCount) ? source.timelineDrawCount : 0,
-  };
 }
 
 /** Defensive copy of a router read-key set (null when the lane is absent). */
@@ -1749,15 +2109,8 @@ function paintCollectionReadFields(source) {
 
 /** Extra paint-frame fields sourced from the live payload frame. */
 function paintPayloadFields(frame, payloadFrame) {
-  if (frame.screen === 'route') return paintRouteDrawCounts(payloadFrame);
   if (frame.screen === 'collection') return paintCollectionReadFields(payloadFrame);
   return {};
-}
-
-/** Stamp the Form 43 draw counters onto the route state the painter reads. */
-function paintRouteStateWithDrawCounts(frame, payloadFrame, routeState) {
-  if (frame.screen !== 'route' || !routeState) return routeState;
-  return { ...routeState, ...paintRouteDrawCounts(payloadFrame) };
 }
 
 function normalizedOptionsOrigin(value) {
@@ -1792,6 +2145,24 @@ function optionsOriginOf(router, frame, info, ctx) {
   return router?.fromMainMenuOf?.() === true ? 'route' : null;
 }
 
+function resolveFrameExtraForms(router, frame, offline) {
+  if (typeof router?.formOf !== 'function') return null;
+  let ids = null;
+  if (offline) ids = [59];
+  else if (frame?.screen === 'collection') ids = [12, 15, 55, 56, 57, 58];
+  else if (frame?.screen === 'extra') ids = [48, 49, 50, 51, 52];
+  if (!ids) return null;
+  const out = {};
+  let found = false;
+  for (const id of ids) {
+    const form = router.formOf(id);
+    if (!form) continue;
+    out[id] = form;
+    found = true;
+  }
+  return found ? out : null;
+}
+
 function buildPaintFrame(frame, router, ctx) {
   const { W, H, tables, unreadCount } = ctx;
   const vmView = router.vmViewOf?.(frame.screen) ?? null;
@@ -1807,12 +2178,13 @@ function buildPaintFrame(frame, router, ctx) {
   const optionRows = optionRowsForFrame(router, frame, buttons);
   const routeUnread = resolveRouteUnreadCount(router, frame, unreadCount);
   const form = router.formOf?.(frame.formId) ?? null;
+  const extraForms = resolveFrameExtraForms(router, frame, offline);
   const tab = optionsTabOf(router, frame);
   const spriteOps = frameTreeOpsOf(frame, form, ctx, tab, pressed, routeUnread);
   prefetchFrameAssets(ctx.prefetchAdapter ?? null, frame.formId, infoPayload);
   const nodeRows = nodeRowsForFrame(frame, rawRows);
   const payloadFrame = paintPayloadFrameOf(router, frame);
-  const routeState = paintRouteStateWithDrawCounts(frame, payloadFrame, routeStateOf(router, frame, nodeRows));
+  const routeState = routeStateOf(router, frame, nodeRows);
   const tick = frameTickOfEntry(frame, info);
   if (routeState && tick !== null) routeState.tick = tick;
   const optionsOrigin = optionsOriginOf(router, frame, info, ctx);
@@ -1820,6 +2192,7 @@ function buildPaintFrame(frame, router, ctx) {
     screen: frame.screen,
     formId: frame.formId,
     ...(tick !== null ? { tick } : {}),
+    ...(popupType !== null ? { popupType } : {}),
     ...(optionsOrigin ? { origin: optionsOrigin, fromMainMenu: optionsOrigin === 'route' } : {}),
     optionState: frame.screen === 'options' ? (router.optionStateOf?.() ?? null) : null,
     title: screenTitleOf(frame.screen),
@@ -1828,6 +2201,8 @@ function buildPaintFrame(frame, router, ctx) {
     modal,
     offline,
     nativeFormMounted: Boolean(form),
+    form,
+    ...(extraForms ? { extraForms } : {}),
     info: infoPayload,
     card: frameCard(frame, modal, offline, W, H),
     scrimAlpha: frameScrimAlpha(frame.screen, modal, offline),
@@ -2310,48 +2685,1151 @@ function collectionSubFormIdOf(frame) {
   return Number.isInteger(frame?.formId) && frame.formId >= 55 && frame.formId <= 58 ? frame.formId : null;
 }
 
-function paintOptionsScreenFrame(ctx2d, frame, plan, assets) {
-  const n = paintRoP5Options(ctx2d, frame, plan, assets);
-  // Headless (no sprite assets): keep step/tab captions so structure-only
-  // probes stay readable. With live native sprites, the baked 28:0/4
-  // arrow sprites and 28:29..40 bottom-left tab sprites own the faces.
-  // The MainMenu variant paints the same full page over its background
-  // layer, so the headless rule is identical for both origins.
-  return assets
-    ? n
-    : n + paintOptionStepLabels(ctx2d, frame)
-      + paintFrameButtons(ctx2d, frame.buttons.filter((btn) => btn.role === 'option-tab'), frame);
+const STANDALONE_OPTIONS_PRESS_REGS = Object.freeze(Object.assign(Object.create(null), {
+  CancelBtn: 122,
+  DefaultBtn: 126,
+  Touch_LogoutBtn: 46,
+  Touch_WithdrawalBtn: 51,
+  Touch_CustomerCenterBtn: 55,
+  GamePlay_Line1_LBtn: 14,
+  GamePlay_Line1_RBtn: 22,
+  GamePlay_Line2_LBtn: 28,
+  GamePlay_Line2_RBtn: 36,
+  Sound_Line1_LBtn: 65,
+  Sound_Line1_RBtn: 73,
+  Sound_Line2_LBtn: 79,
+  Sound_Line2_RBtn: 87,
+  Sound_Line3_LBtn: 93,
+  Sound_Line3_RBtn: 101,
+}));
+const STANDALONE_GAMEMENU_PRESS_REGS = Object.freeze(Object.assign(Object.create(null), {
+  CancelBut: 40,
+  SaveBut: 18,
+  StoryBut: 22,
+  CollBut: 26,
+  SystemBut: 36,
+}));
+const STANDALONE_SYSTEMMENU_PRESS_REGS = Object.freeze(Object.assign(Object.create(null), {
+  OptionBtn: 52,
+  HelpBtn: 53,
+  MainMenuBtn: 54,
+  CancelBtn: 55,
+}));
+
+function standaloneSurfaceOf(plan) {
+  return { width: plan?.viewW ?? 960, height: plan?.viewH ?? 640 };
+}
+
+function drawStandaloneCflUi(ctx2d, adapter, assets) {
+  let drawn = 0;
+  drawCflUiForm(ctx2d, adapter.form, assets, {
+    traceSink: () => { drawn += 1; },
+  });
+  return Math.max(1, drawn);
+}
+
+const NO_WIREFRAME_SCREENS = Object.freeze(new Set(['worldmap', 'inquiry', 'subs', 'insight']));
+
+function paintStandaloneHeadlessFallback(ctx2d, frame, plan, assets) {
+  let painted = paintScrim(ctx2d, frame, plan);
+  painted += paintSprites(ctx2d, frame, plan, assets);
+  if (!NO_WIREFRAME_SCREENS.has(frame?.screen)) {
+    painted += paintFrameButtons(ctx2d, frame.buttons, frame);
+  }
+  return painted;
+}
+
+function paintStubOptionRows(ctx2d, frame) {
+  let painted = 0;
+  for (const row of frame.optionRows ?? []) {
+    const r = row?.rect;
+    if (!r) continue;
+    const titleX = Math.max(24, Math.round(r.x * 0.09));
+    const midY = r.y + Math.round(r.h / 2);
+    painted += drawTextLeft(ctx2d, {
+      text: row.title,
+      x: titleX,
+      y: midY,
+      maxW: Math.max(80, r.x - titleX - 18),
+      fontSize: 18,
+      fill: '#f6ffc1',
+      outline: '#096561',
+    });
+    const left = row.left?.rect;
+    const right = row.right?.rect;
+    if (!left || !right) continue;
+    const cx = Math.round((left.x + left.w + right.x) / 2);
+    painted += drawTextCentered(ctx2d, {
+      text: row.value,
+      x: cx,
+      y: midY,
+      maxW: Math.max(48, Math.min(128, Math.round(r.w * 0.28))),
+      fontSize: 15,
+      fill: '#ffffff',
+      outline: '#096561',
+    });
+  }
+  return painted;
+}
+
+function paintStubOptionsFallback(ctx2d, frame, plan, assets) {
+  let painted = paintScrim(ctx2d, frame, plan);
+  painted += paintSprites(ctx2d, frame, plan, assets);
+  painted += paintStubOptionRows(ctx2d, frame);
+  if (!assets) {
+    painted += paintOptionStepLabels(ctx2d, frame);
+    const tabButtons = (frame.buttons ?? []).filter((b) => b.role === 'option-tab');
+    painted += paintFrameButtons(ctx2d, tabButtons, frame);
+  }
+  return painted;
+}
+
+function paintStubGameMenuFallback(ctx2d, frame, plan, assets) {
+  let painted = 0;
+  if (assets) {
+    assets.requestSet?.(4);
+    assets.spriteSet?.(4);
+  }
+  painted += paintSprites(ctx2d, frame, plan, assets);
+  const meta = frame?.gameMenuMeta ?? null;
+  const mainGoal = typeof meta?.mainGoal === 'string' ? meta.mainGoal.trim() : '';
+  if (mainGoal) {
+    painted += drawTextLeft(ctx2d, {
+      text: mainGoal,
+      x: 64,
+      y: 540,
+      maxW: Math.max(120, plan.viewW - 128),
+      fontSize: 20,
+      fill: '#f6ffc1',
+      outline: '#096561',
+    });
+  }
+  const location = typeof meta?.location === 'string' ? meta.location.trim() : '';
+  if (location) {
+    painted += drawTextLeft(ctx2d, {
+      text: location,
+      x: 64,
+      y: 582,
+      maxW: Math.max(120, plan.viewW - 128),
+      fontSize: 16,
+      fill: '#ffffff',
+      outline: '#080c14',
+    });
+  }
+  return painted;
+}
+
+function withDefinedEntries(target, entries) {
+  for (const [key, value] of entries) {
+    if (value !== undefined) target[key] = value;
+  }
+  return target;
+}
+
+function standaloneOptionLevel(optionState, key) {
+  const fromLevel = optionState?.level?.[key];
+  if (Number.isFinite(fromLevel)) return Math.min(10, Math.max(0, Math.trunc(fromLevel)));
+  const fromVol = optionState?.vol?.[key] ?? optionState?.[key];
+  if (Number.isFinite(fromVol)) return Math.min(10, Math.max(0, Math.round(fromVol / 10)));
+  return 5;
+}
+
+function standaloneOptionsPressedReg(pressedPanel, tab) {
+  const panel = typeof pressedPanel === 'string' && pressedPanel ? pressedPanel : null;
+  if (!panel) return null;
+  if (panel === 'GamePlayBtnA' || panel === 'GamePlayBtnB') return tab === 'sound' ? 130 : 134;
+  if (panel === 'SoundBtnA' || panel === 'SoundBtnB') return tab === 'sound' ? 141 : 137;
+  const mapped = STANDALONE_OPTIONS_PRESS_REGS[panel];
+  return Number.isInteger(mapped) ? mapped : null;
+}
+
+function createStandaloneOptionsAdapter(frame, surface) {
+  const optionState = frame?.optionState ?? null;
+  const tab = typeof frame?.tab === 'string' && frame.tab.trim().toLowerCase() === 'sound'
+    ? 'sound'
+    : 'gameplay';
+  const fromMainMenu = frame?.fromMainMenu === true || frame?.origin === 'route';
+  const memberNo = optionState?.memberNo ?? optionState?.kakaoId ?? frame?.memberNo ?? '0';
+  const version = optionState?.version ?? frame?.version ?? '1.0.0';
+  const adapter = createCflUiOptionsForm(frame.form, {
+    surface,
+    fromMainMenu,
+    pressedReg: standaloneOptionsPressedReg(frame?.pressedPanel, tab),
+    initialOptions: {
+      vib: Boolean(optionState?.vib),
+      push: Boolean(optionState?.push),
+      bg: standaloneOptionLevel(optionState, 'bg'),
+      eff: standaloneOptionLevel(optionState, 'eff'),
+      voice: standaloneOptionLevel(optionState, 'voice'),
+      memberNo: String(memberNo),
+      version: String(version),
+    },
+  });
+  if (tab === 'sound') adapter.setTab('sound');
+  return adapter;
+}
+
+function createStandaloneGameMenuAdapter(frame, surface) {
+  const meta = frame?.gameMenuMeta ?? {};
+  const goalHidden = Number.isFinite(meta.goalIdx) && meta.goalIdx < 0;
+  const mainGoal = goalHidden ? '' : String(meta.mainGoal ?? '');
+  const pressedReg = STANDALONE_GAMEMENU_PRESS_REGS[frame?.pressedPanel] ?? null;
+  return createCflUiGameMenuForm(frame.form, {
+    surface,
+    mainGoal,
+    subGoals: Array.isArray(meta.subGoals) ? meta.subGoals : [],
+    location: meta.location ?? '',
+    unreadCount: frame?.unreadCount ?? 0,
+    pressedReg,
+  });
+}
+
+function createStandaloneSystemMenuAdapter(frame, surface) {
+  const pressedReg = STANDALONE_SYSTEMMENU_PRESS_REGS[frame?.pressedPanel] ?? null;
+  return createCflUiSystemMenuForm(frame.form, { surface, pressedReg });
+}
+
+function createStandaloneWorldMapAdapter(frame, surface) {
+  const view = frame?.vmView ?? null;
+  const opts = withDefinedEntries({ surface }, [
+    ['entries', Array.isArray(view?.entries) ? view.entries : []],
+    ['pins', view?.pins ?? null],
+    ['cursor', view?.cursor],
+    ['selected', view?.selected ?? -1],
+    ['camX', view?.camX],
+    ['camY', view?.camY],
+    ['worldW', view?.worldW],
+    ['worldH', view?.worldH],
+    ['panned', view?.panned ?? view?.userPanned],
+    ['showRail', view?.showRail],
+    ['cardShown', view?.cardShown],
+    ['closeEnabled', view?.closeEnabled],
+  ]);
+  return createCflUiWorldMapForm(frame.form, opts);
+}
+
+function createStandaloneInquiryAdapter(frame, surface) {
+  const view = frame?.vmView ?? null;
+  const opts = withDefinedEntries({ surface }, [
+    ['phase', view?.phase ?? view?.stage],
+    ['mode', view?.mode],
+    ['statement', view?.statement ?? view?.question ?? view?.text],
+    ['answerLabel', view?.answerLabel],
+    ['startText', view?.startText ?? view?.titleText],
+    ['answers', view?.answers],
+    ['cursor', view?.cursor],
+    ['count', view?.count],
+    ['gauges', view?.gauges],
+    ['timerSec', view?.timerSec],
+    ['timerMs', view?.timeMs ?? view?.timerMs],
+    ['showTopBar', view?.showTopBar],
+    ['intuitionCount', view?.intuitionCount ?? view?.intu ?? view?.intuNum],
+    ['showIntuition', view?.showIntuition],
+    ['pressedPanel', frame?.pressedPanel ?? view?.pressedPanel],
+  ]);
+  return createCflUiInquiryForm(frame.form, opts);
+}
+
+function createStandaloneSubsAdapter(frame, surface) {
+  const view = frame?.vmView ?? null;
+  const opts = withDefinedEntries({ surface }, [
+    ['phase', view?.phase ?? view?.stage],
+    ['title', view?.title ?? view?.text],
+    ['questions', view?.questions ?? view?.clueTexts ?? view?.clues],
+    ['selectedIdx', view?.selectedIdx ?? view?.selected],
+    ['timerSec', view?.timerSec],
+    ['filmSetNo', view?.filmSetNo],
+    ['titleAlpha', view?.titleAlpha],
+    ['pressedPanel', frame?.pressedPanel ?? view?.pressedPanel],
+  ]);
+  return createCflUiSubsForm(frame.form, opts);
+}
+
+function createStandaloneInsightAdapter(frame, surface) {
+  const view = frame?.vmView ?? null;
+  const hasSideArrays = Array.isArray(view?.left) || Array.isArray(view?.right);
+  const sideClues = hasSideArrays ? { left: view?.left ?? [], right: view?.right ?? [] } : undefined;
+  const opts = withDefinedEntries({ surface }, [
+    ['phase', view?.phase ?? view?.stage],
+    ['prompt', view?.prompt ?? view?.text ?? view?.startText],
+    ['clues', view?.clues ?? sideClues],
+    ['selectedLeft', view?.selectedLeft ?? view?.leftCursor],
+    ['selectedRight', view?.selectedRight ?? view?.rightCursor],
+    ['candles', view?.candles],
+    ['verdict', view?.verdict ?? view?.correct],
+    ['pressedPanel', frame?.pressedPanel ?? view?.pressedPanel],
+  ]);
+  return createCflUiInsightForm(frame.form, opts);
+}
+
+function routeNodesFromFrame(frame) {
+  if (Array.isArray(frame?.nodeRows) && frame.nodeRows.length > 0) return frame.nodeRows;
+  return (Array.isArray(frame?.buttons) ? frame.buttons : []).filter((b) => b?.kind === 'route-node');
+}
+
+const STANDALONE_ROUTE_FIELD_MAP = Object.freeze([
+  ['scrollX', 'scrollX'],
+  ['scrollMax', 'maxScroll'],
+  ['scrollAlpha', 'scrollAlpha'],
+  ['dragging', 'dragging'],
+  ['routeViewport', 'viewport'],
+  ['focusIdx', 'focusNodeIndex'],
+  ['hoveredPanel', 'hoveredPanel'],
+  ['tapBurst', 'tapBurst'],
+  ['currencies', 'currencies'],
+  ['keyCount', 'keyCount'],
+  ['extraCount', 'extraCount'],
+  ['collectionCount', 'collectionCount'],
+  ['bgFadeAlpha', 'bgFadeAlpha'],
+  ['fadeOutAlpha', 'fadeOutAlpha'],
+]);
+
+function createStandaloneRouteMapAdapter(frame, surface) {
+  const rs = frame?.routeState ?? {};
+  const nodes = routeNodesFromFrame(frame);
+  const opts = { surface, pressedPanel: frame?.pressedPanel ?? null };
+  if (nodes.length > 0) opts.nodes = nodes;
+  for (const [frameKey, stateKey] of STANDALONE_ROUTE_FIELD_MAP) {
+    const value = frame?.[frameKey] !== undefined ? frame[frameKey] : rs[stateKey];
+    if (value !== undefined) opts[frameKey] = value;
+  }
+  if (opts.collectionCount === undefined && frame?.unreadCount !== undefined) {
+    opts.collectionCount = frame.unreadCount;
+  }
+  return createCflUiRouteMapForm(frame.form, opts);
+}
+
+function paintStubRouteFallback(ctx2d, frame, plan, assets) {
+  const nodes = routeNodesFromFrame(frame);
+  if (!assets) {
+    let painted = 0;
+    for (const node of nodes) {
+      const r = node?.paintRect ?? node?.rect;
+      const text = node?.numeral || node?.label || node?.title || '';
+      if (!r || !text) continue;
+      painted += drawTextCentered(ctx2d, {
+        text, x: r.x + Math.round(r.w / 2), y: r.y + Math.round(r.h / 2),
+        maxW: Math.max(24, r.w), fontSize: 16, fill: '#ffffff', outline: '#080c14',
+      });
+    }
+    return painted;
+  }
+  warmStandaloneSets(assets, rop5RouteRequiredSets({ nodes }));
+  for (const [setNo, imgNo] of ROP5_ROUTE_BITMAP_IMAGES) warmStandaloneImage(assets, setNo, imgNo);
+  let painted = paintSprites(ctx2d, frame, plan, assets);
+  const ops = [];
+  for (const node of nodes) {
+    const r = node?.paintRect ?? node?.rect;
+    if (!r) continue;
+    const cx = r.x + Math.round(r.w / 2);
+    const cy = r.y + Math.round(r.h / 2);
+    if (node.nodeKind === 0) {
+      ops.push(standaloneSpriteOp(463, Math.max(0, node.partIdx ?? 0), cx, cy, 'route-part'));
+      continue;
+    }
+    ops.push(standaloneSpriteOp(463, 23, cx, cy, 'route-node'));
+    if (node.playable !== false) {
+      ops.push(standaloneSpriteOp(node.faceSet ?? 471, node.faceIdx ?? 0, cx, cy, 'route-face'));
+    }
+  }
+  painted += paintStandaloneSceneOps(ctx2d, ops, plan, assets);
+  return painted;
+}
+
+const STANDALONE_ADAPTERS = Object.freeze({
+  route: createStandaloneRouteMapAdapter,
+  options: createStandaloneOptionsAdapter,
+  gameMenu: createStandaloneGameMenuAdapter,
+  menu: createStandaloneSystemMenuAdapter,
+  worldmap: createStandaloneWorldMapAdapter,
+  inquiry: createStandaloneInquiryAdapter,
+  subs: createStandaloneSubsAdapter,
+  insight: createStandaloneInsightAdapter,
+});
+
+const STANDALONE_NATIVE_SCREENS = Object.freeze(new Set(Object.keys(STANDALONE_ADAPTERS)));
+
+function warmStandaloneImages(screen, assets, frame = null) {
+  if (screen === 'route') {
+    warmStandaloneSets(assets, rop5RouteRequiredSets({ nodes: routeNodesFromFrame(frame) }));
+    for (const [setNo, imgNo] of ROP5_ROUTE_BITMAP_IMAGES) warmStandaloneImage(assets, setNo, imgNo);
+    return;
+  }
+  if (typeof assets?.requestImage !== 'function') return;
+  if (screen === 'worldmap') {
+    for (let imgNo = 0; imgNo < 10; imgNo += 1) assets.requestImage(465, imgNo);
+    return;
+  }
+  if (screen === 'inquiry') {
+    assets.requestImage(658, 0);
+    assets.requestImage(1183, 9);
+    assets.requestImage(1183, 10);
+  }
+}
+
+const STANDALONE_MIN_REG_COUNT = Object.freeze({
+  route: 110,
+  options: 100,
+  gameMenu: 58,
+  menu: 50,
+  worldmap: 15,
+  inquiry: 80,
+  subs: 30,
+  insight: 60,
+});
+
+function hasRealFormRegs(form, screen) {
+  const minRegs = STANDALONE_MIN_REG_COUNT[screen];
+  if (!Number.isInteger(minRegs)) return false;
+  return Array.isArray(form?.children) && Array.isArray(form?.regOrder) && form.regOrder.length >= minRegs;
+}
+
+function paintStandaloneScreenFrame(ctx2d, frame, plan, assets) {
+  const createAdapter = STANDALONE_ADAPTERS[frame.screen];
+  if (hasRealFormRegs(frame?.form, frame.screen) && createAdapter) {
+    const scrim = !assets && frame.screen === 'options' ? paintScrim(ctx2d, frame, plan) : 0;
+    if (assets) warmStandaloneImages(frame.screen, assets, frame);
+    const adapter = createAdapter(frame, standaloneSurfaceOf(plan));
+    return scrim + drawStandaloneCflUi(ctx2d, adapter, assets);
+  }
+  if (frame.screen === 'route') return paintStubRouteFallback(ctx2d, frame, plan, assets);
+  if (frame.screen === 'options') return paintStubOptionsFallback(ctx2d, frame, plan, assets);
+  if (frame.screen === 'gameMenu') return paintStubGameMenuFallback(ctx2d, frame, plan, assets);
+  return paintStandaloneHeadlessFallback(ctx2d, frame, plan, assets);
+}
+
+function paintViaCflUiBridge(ctx2d, frame, plan, assets) {
+  if (!assets || typeof plan?.cflUiBridge?.paintRouterFrame !== 'function') return -1;
+  return plan.cflUiBridge.paintRouterFrame(ctx2d, frame, assets);
+}
+
+function paintBridgedOrFallback(ctx2d, frame, plan, assets, fallback) {
+  const bridged = paintViaCflUiBridge(ctx2d, frame, plan, assets);
+  return bridged >= 0 ? bridged : fallback(ctx2d, frame, plan, assets);
+}
+
+const EXTRA_FORM_IDS = Object.freeze(new Set([48, 49, 50, 51, 52]));
+const COLLECTION_FORM_IDS = Object.freeze(new Set([12, 15, 55, 56, 57, 58]));
+
+function bridgeOwnsCollectionScope(frame, cflUiBridge, assets) {
+  return Boolean(
+    frame?.screen === 'collection'
+    && !frame.offline
+    && !frame.info
+    && !frame.modal
+    && assets
+    && typeof cflUiBridge?.paintRouterFrame === 'function',
+  );
+}
+
+const STANDALONE_FORM_MIN_REGS = Object.freeze({
+  8: 40,
+  12: 18,
+  15: 25,
+  28: 18,
+  29: 18,
+  48: 70,
+  49: 60,
+  50: 60,
+  51: 80,
+  52: 80,
+  55: 24,
+  56: 65,
+  57: 55,
+  58: 70,
+  59: 75,
+});
+
+const EXTRA_WARM_SETS_BY_FORM = Object.freeze({
+  48: Object.freeze([22, 30, 32, 263, 465, 470, 507]),
+  49: Object.freeze([22, 23, 263, 466, 470, 507]),
+  50: Object.freeze([22, 23, 263, 467, 470, 507]),
+  51: Object.freeze([22, 23, 263, 469, 470, 507, 508, 929]),
+  52: Object.freeze([22, 23, 263, 468, 470, 507, 509]),
+});
+
+const EXTRA_CATEGORY_KEY_MAP = Object.freeze({
+  ending: 0, achievement: 1, artwork: 2, soundtrack: 3, sound: 3,
+});
+
+const COLLECTION_TAB_NAMES = Object.freeze(['character', 'case', 'location', 'misc']);
+const COLLECTION_CAT_MAP = Object.freeze({ character: 0, case: 1, other: 1, location: 2, misc: 3 });
+
+function hasRealBinaryForm(form, formId) {
+  const minRegs = STANDALONE_FORM_MIN_REGS[formId];
+  if (!Number.isInteger(minRegs)) return false;
+  return Array.isArray(form?.children) && Array.isArray(form?.regOrder) && form.regOrder.length >= minRegs;
+}
+
+function standaloneExtraFormOf(frame, formId) {
+  if (frame?.extraForms?.[formId]) return frame.extraForms[formId];
+  return frame?.formId === formId ? (frame.form ?? null) : null;
+}
+
+function warmStandaloneSets(assets, sets) {
+  if (typeof assets?.requestSet !== 'function') return;
+  for (const setNo of sets) {
+    try { assets.requestSet(setNo); } catch { /* expected: partial mock mount skips */ }
+  }
+}
+
+function warmStandaloneImage(assets, setNo, imgNo) {
+  if (typeof assets?.requestImage !== 'function') return;
+  if (!Number.isInteger(setNo) || setNo < 0 || !Number.isInteger(imgNo) || imgNo < 0) return;
+  try { assets.requestImage(setNo, imgNo); } catch { /* expected: partial mock mount skips */ }
+}
+
+function standalonePlainText(value) {
+  if (typeof value === 'string') return value;
+  if (value && typeof value === 'object') {
+    return standalonePlainText(value.text ?? value.label ?? value.title ?? value.name ?? '');
+  }
+  return '';
+}
+
+function standaloneNonNegInt(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0;
+}
+
+function standaloneFirstInt(values, fallback = null) {
+  for (const value of values) {
+    if (Number.isFinite(value)) return Math.trunc(Number(value));
+  }
+  return fallback;
+}
+
+function standaloneSlot0(plan) {
+  return rop5FontSlot(0, isRoP5SmallUi(plan?.viewW ?? 960, plan?.viewH ?? 640));
+}
+
+function standaloneSpriteOp(setNo, dataIdx, x, y, role, extra = {}) {
+  const op = { kind: 'sprite', stage: 'uiForm', role, x, y, sprite: { setNo, dataIdx, cutIdx: 0 } };
+  if (extra.panel) op.panel = extra.panel;
+  if (extra.clip) op.clip = extra.clip;
+  return op;
+}
+
+function paintStandaloneSceneOps(ctx2d, ops, plan, assets) {
+  if (!assets || typeof assets.spriteSet !== 'function' || !ops?.length) return 0;
+  try {
+    return paintRoP5Scene(ctx2d, { ops, viewW: plan.viewW, viewH: plan.viewH }, assets) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function paintStandaloneScrimAlpha(ctx2d, plan, color, alpha) {
+  if (typeof ctx2d?.fillRect !== 'function') return 0;
+  const canSave = typeof ctx2d.save === 'function' && typeof ctx2d.restore === 'function';
+  const prevAlpha = ctx2d.globalAlpha;
+  if (canSave) ctx2d.save();
+  try {
+    ctx2d.globalAlpha = alpha;
+    ctx2d.fillStyle = color;
+    ctx2d.fillRect(0, 0, plan.viewW, plan.viewH);
+  } finally {
+    ctx2d.globalAlpha = prevAlpha === undefined ? 1 : prevAlpha;
+    if (canSave) ctx2d.restore();
+  }
+  return 1;
+}
+
+function paintStandaloneText(ctx2d, text, rect, font, style = {}) {
+  if (!text || typeof ctx2d?.fillText !== 'function') return 0;
+  const canStroke = typeof ctx2d.strokeText === 'function';
+  return paintRop5TextBlock(ctx2d, {
+    text: String(text),
+    font,
+    x: rect.x,
+    y: rect.y,
+    w: rect.w,
+    h: rect.h,
+    align: style.align ?? 'left',
+    valign: style.valign ?? 'top',
+    fill: style.fill ?? '#ffffff',
+    outline: canStroke ? (style.outline ?? '#000000') : null,
+    strokeWidth: canStroke ? (style.strokeWidth ?? 2) : 0,
+    wrap: style.wrap !== false,
+    clip: style.clip !== false,
+  }) > 0 ? 1 : 0;
+}
+
+function standalonePopupButton(frame, aliases) {
+  const buttons = Array.isArray(frame?.buttons) ? frame.buttons : [];
+  return buttons.find((btn) => aliases.some(
+    (alias) => String(btn?.panel ?? '').toLowerCase() === alias.toLowerCase(),
+  )) ?? null;
+}
+
+function standaloneDialogButtons(frame) {
+  return (Array.isArray(frame?.buttons) ? frame.buttons : []).filter((btn) => (
+    btn && btn.kind !== 'card' && btn.panel !== 'pnlCard' && !/close|cancel/i.test(String(btn.panel ?? ''))
+  ));
+}
+
+function standalonePopupMode(frame, formId, popupType) {
+  if (frame?.mode === 'notice' || frame?.mode === 'yesno' || frame?.mode === 'ok') return frame.mode;
+  if (formId === 59) {
+    if (frame?.offline === true || frame?.onlyText === true) return 'ok';
+    const dialogs = standaloneDialogButtons(frame);
+    return (popupType === 2 || frame?.popupSubType === 2 || dialogs.length >= 2) ? 'yesno' : 'ok';
+  }
+  if (popupType !== null && ROP5_POPUP_YES_NO_TYPES.has(popupType)) return 'yesno';
+  if (popupType !== null && ROP5_POPUP_ALL_TOUCH_TYPES.has(popupType)) return 'notice';
+  const hasYesNo = standalonePopupButton(frame, ['LeftButton', 'RightButton', 'YesBtn', 'NoBtn']) !== null;
+  if (hasYesNo) return 'yesno';
+  return frame?.onlyText === true ? 'ok' : 'notice';
+}
+
+function standalonePopupLabels(frame, formId, mode) {
+  const is59Ok = formId === 59 && mode === 'ok';
+  const leftAliases = is59Ok
+    ? ['pnlTouch_OkBtn', 'OkBtn', 'ConfirmBtn', 'CenterBtn', 'pnlTouch_LeftBtn', 'LeftButton']
+    : ['LeftButton', 'LeftBtn', 'YesBtn', 'pnlTouch_LeftBtn', 'OkBtn', 'ConfirmBtn'];
+  const leftBtn = standalonePopupButton(frame, leftAliases);
+  const rightBtn = standalonePopupButton(frame, ['RightButton', 'RightBtn', 'NoBtn', 'pnlTouch_RightBtn']);
+  const yesFallback = is59Ok ? '확인' : '예';
+  return {
+    yesLabel: typeof leftBtn?.label === 'string' && leftBtn.label ? leftBtn.label : yesFallback,
+    noLabel: typeof rightBtn?.label === 'string' && rightBtn.label ? rightBtn.label : '아니오',
+  };
+}
+
+function standalonePopupBody(frame, formId) {
+  const raw = formId === 59
+    ? (standalonePlainText(frame?.body) || standalonePlainText(frame?.popupText)
+      || standalonePlainText(frame?.text) || standalonePlainText(frame?.message)
+      || standalonePlainText(frame?.notice) || standalonePlainText(frame?.modalTitle)
+      || standalonePlainText(frame?.title))
+    : (standalonePlainText(frame?.body) || standalonePlainText(frame?.popupText)
+      || standalonePlainText(frame?.message) || standalonePlainText(frame?.text)
+      || standalonePlainText(frame?.modalTitle) || standalonePlainText(frame?.title));
+  return formId === 8 ? raw.replace(/\x07\d?/g, '').replace(/\x0b/g, '') : raw;
+}
+
+function standalonePopupIntuition(frame) {
+  const raw = standaloneFirstInt([
+    frame?.intuitionCount, frame?.vmView?.intuition, frame?.vmView?.intuNum,
+    frame?.intuition, frame?.intuNum,
+  ], null);
+  return raw === null ? null : Math.max(0, raw);
+}
+
+function paintHeadlessForm59CloseLabel(ctx2d, frame, formId, assets) {
+  if (assets || formId !== 59 || frame?.onlyText === true || frame?.offline === true) return 0;
+  const closeBtn = standalonePopupButton(frame, ['pnlTouch_CloseBtn', 'CloseBtn', 'CancelBtn', 'close']);
+  if (!closeBtn) return 0;
+  const label = typeof closeBtn.label === 'string' && closeBtn.label ? closeBtn.label : '닫기';
+  return paintStandaloneText(ctx2d, label, { x: 634, y: 120, w: 67, h: 67 }, ROP5_FONT_SLOTS.slot1, {
+    align: 'center', valign: 'middle', wrap: false, fill: '#ffffff', outline: '#000000',
+  });
+}
+
+function paintRealStandalonePopup(ctx2d, form, formId, frame, plan, assets) {
+  const popupType = standaloneFirstInt([frame?.popupType, frame?.commonType], null);
+  const mode = standalonePopupMode(frame, formId, popupType);
+  const bodyText = standalonePopupBody(frame, formId);
+  const { yesLabel, noLabel } = standalonePopupLabels(frame, formId, mode);
+  const intuitionCount = formId === 8 ? standalonePopupIntuition(frame) : null;
+  if (assets) {
+    warmStandaloneSets(assets, formId === 59 ? [906] : [27, 918]);
+    if (intuitionCount !== null && intuitionCount > 0) {
+      warmStandaloneImage(assets, 1183, 9);
+      warmStandaloneImage(assets, 1183, 10);
+    }
+  }
+  const adapter = createCflUiPopupForm(form, {
+    surface: standaloneSurfaceOf(plan),
+    formId,
+    mode,
+    popupType,
+    bodyText,
+    yesLabel,
+    noLabel,
+    intuitionCount,
+  });
+  return drawStandaloneCflUi(ctx2d, adapter, assets)
+    + paintHeadlessForm59CloseLabel(ctx2d, frame, formId, assets);
+}
+
+function paintStubCardBox(ctx2d, rect) {
+  if (typeof ctx2d?.fillRect !== 'function') return 0;
+  ctx2d.fillStyle = 'rgba(11, 17, 29, 0.86)';
+  ctx2d.fillRect(rect.x, rect.y, rect.w, rect.h);
+  if (typeof ctx2d.strokeRect === 'function') {
+    ctx2d.lineWidth = 2;
+    ctx2d.strokeStyle = '#d8c58d';
+    ctx2d.strokeRect(rect.x + 1, rect.y + 1, Math.max(1, rect.w - 2), Math.max(1, rect.h - 2));
+  }
+  return 1;
+}
+
+function paintStubForm8Modal(ctx2d, frame, plan, assets) {
+  const popupType = standaloneFirstInt([frame?.popupType, frame?.commonType], 0);
+  const mode = standalonePopupMode(frame, 8, popupType);
+  const band = { x: -159, y: 152, w: 1280, h: 276 };
+  let painted = paintStandaloneScrimAlpha(ctx2d, plan, '#000000', 204 / 255);
+  const ops = [standaloneSpriteOp(27, 3, band.x, band.y, 'modal-card')];
+  if (mode === 'yesno') {
+    ops.push(standaloneSpriteOp(27, 9, 190, 408, 'form-card', { panel: 'LeftButton' }));
+    ops.push(standaloneSpriteOp(27, 13, 530, 408, 'form-card', { panel: 'RightButton' }));
+  }
+  const spritePainted = paintStandaloneSceneOps(ctx2d, ops, plan, assets);
+  painted += spritePainted;
+  if (spritePainted === 0) painted += paintStubCardBox(ctx2d, band);
+  const slot0 = standaloneSlot0(plan);
+  const orange = popupType !== 0;
+  painted += paintStandaloneText(ctx2d, standalonePopupBody(frame, 8), { x: 125, y: 297, w: 712, h: 50 }, slot0, {
+    align: 'center', valign: 'middle', fill: orange ? '#ff7800' : '#ffffff', outline: orange ? '#080908' : '#501b1a',
+  });
+  if (mode === 'yesno') {
+    const { yesLabel, noLabel } = standalonePopupLabels(frame, 8, mode);
+    painted += paintStandaloneText(ctx2d, yesLabel, { x: 229, y: 417, w: 190, h: 50 }, slot0, {
+      align: 'center', valign: 'middle', wrap: false, outline: '#b96e35',
+    });
+    painted += paintStandaloneText(ctx2d, noLabel, { x: 569, y: 417, w: 190, h: 50 }, slot0, {
+      align: 'center', valign: 'middle', wrap: false, outline: '#8a3929',
+    });
+  }
+  return painted;
+}
+
+function paintStubForm59Modal(ctx2d, frame, plan, assets, opts = {}) {
+  const onlyText = opts.onlyText === true || frame?.onlyText === true || frame?.offline === true;
+  const popupType = standaloneFirstInt([frame?.popupType, frame?.commonType], null);
+  const mode = onlyText ? 'ok' : standalonePopupMode(frame, 59, popupType);
+  if (assets) warmStandaloneSets(assets, [906]);
+  let painted = paintStandaloneScrimAlpha(ctx2d, plan, '#000000', 204 / 255);
+  const ops = [standaloneSpriteOp(906, 0, 251, 116, 'modal-card', { clip: { x: 251, y: 116, w: 457, h: 391 } })];
+  if (!onlyText) ops.push(standaloneSpriteOp(906, 7, 634, 120, 'form-cancel', { panel: 'pnlTouch_CloseBtn' }));
+  if (mode === 'yesno') {
+    ops.push(standaloneSpriteOp(906, 3, 304, 395, 'form-card', { panel: 'pnlTouch_LeftBtn' }));
+    ops.push(standaloneSpriteOp(906, 3, 506, 395, 'form-card', { panel: 'pnlTouch_RightBtn' }));
+  } else {
+    ops.push(standaloneSpriteOp(906, 3, 403, 395, 'form-card', { panel: 'pnlTouch_OkBtn' }));
+  }
+  const spritePainted = paintStandaloneSceneOps(ctx2d, ops, plan, assets);
+  painted += spritePainted;
+  if (spritePainted === 0) painted += paintStubCardBox(ctx2d, { x: 251, y: 116, w: 423, h: 365 });
+  const noticeRect = onlyText ? { x: 255, y: 205, w: 450, h: 152 } : { x: 315, y: 161, w: 328, h: 214 };
+  painted += paintStandaloneText(ctx2d, standalonePopupBody(frame, 59), noticeRect, ROP5_FONT_SLOTS.slot1, {
+    align: 'center', valign: 'middle', fill: '#ffffff', outline: '#000000',
+  });
+  const { yesLabel, noLabel } = standalonePopupLabels(frame, 59, mode);
+  if (mode === 'yesno') {
+    painted += paintStandaloneText(ctx2d, yesLabel, { x: 321, y: 410, w: 113, h: 40 }, ROP5_FONT_SLOTS.slot1, {
+      align: 'center', valign: 'middle', wrap: false, fill: '#ffd598', outline: '#3d560e',
+    });
+    painted += paintStandaloneText(ctx2d, noLabel, { x: 523, y: 410, w: 113, h: 40 }, ROP5_FONT_SLOTS.slot1, {
+      align: 'center', valign: 'middle', wrap: false, fill: '#ffd598', outline: '#3d560e',
+    });
+  } else {
+    painted += paintStandaloneText(ctx2d, yesLabel, { x: 420, y: 410, w: 113, h: 40 }, ROP5_FONT_SLOTS.slot1, {
+      align: 'center', valign: 'middle', wrap: false, fill: '#98d5ff', outline: '#0e563d',
+    });
+  }
+  return painted + paintHeadlessForm59CloseLabel(ctx2d, frame, 59, assets);
+}
+
+function paintStandaloneOfflineModal(ctx2d, frame, plan, assets) {
+  const modalFrame = { ...frame, formId: 59, modal: true, popupType: 0, onlyText: true };
+  const form59 = standaloneExtraFormOf(frame, 59);
+  if (hasRealBinaryForm(form59, 59)) {
+    return paintRealStandalonePopup(ctx2d, form59, 59, modalFrame, plan, assets);
+  }
+  return paintStubForm59Modal(ctx2d, modalFrame, plan, assets, { onlyText: true });
+}
+
+function paintStandaloneModalPopup(ctx2d, frame, plan, assets) {
+  const isForm8 = frame?.formId === 8 || frame?.screen === 'popup';
+  const formId = isForm8 ? 8 : 59;
+  const form = standaloneExtraFormOf(frame, formId);
+  if (hasRealBinaryForm(form, formId)) {
+    return paintRealStandalonePopup(ctx2d, form, formId, frame, plan, assets);
+  }
+  if (isForm8) return paintStubForm8Modal(ctx2d, frame, plan, assets);
+  return paintStubForm59Modal(ctx2d, frame, plan, assets, {
+    onlyText: frame?.onlyText === true || frame?.offline === true,
+  });
+}
+
+function standaloneInfoImageRef(info, frame) {
+  const nested = info?.img && typeof info.img === 'object' ? info.img : null;
+  const setNo = standaloneFirstInt([info?.imgSet, info?.imgSetNo, nested?.set, nested?.setNo, frame?.imgSet], null);
+  if (setNo === null || setNo < 0) return null;
+  const imgNo = standaloneFirstInt([info?.imgNo, info?.imgIndex, nested?.frame, nested?.imgNo, frame?.imgNo], 0);
+  return { setNo, imgNo: Math.max(0, imgNo ?? 0) };
+}
+
+function paintStubInfoIcon(ctx2d, assets, imgRef, iconRect) {
+  if (!imgRef || typeof assets?.imageAt !== 'function' || typeof ctx2d?.drawImage !== 'function') return 0;
+  let entry = null;
+  try { entry = assets.imageAt(imgRef.setNo, imgRef.imgNo); } catch { return 0; }
+  const drawable = entry?.drawable ?? entry;
+  if (!drawable) return 0;
+  const w = Number(entry?.w ?? drawable.w ?? drawable.width ?? 0);
+  const h = Number(entry?.h ?? drawable.h ?? drawable.height ?? 0);
+  if (!(w > 0) || !(h > 0)) return 0;
+  const dx = iconRect.x + Math.round((iconRect.w - w) / 2);
+  const dy = iconRect.y + Math.round((iconRect.h - h) / 2);
+  ctx2d.drawImage(drawable, dx, dy, w, h);
+  return 1;
+}
+
+function paintStubInfoPopup(ctx2d, frame, plan, assets, isForm29, info, imgRef) {
+  const setNo = isForm29 ? 86 : 85;
+  let painted = assets ? 0 : paintStandaloneScrimAlpha(ctx2d, plan, 'rgba(3, 6, 12, 0.7)', 1);
+  const defaultOps = [
+    standaloneSpriteOp(setNo, 3, 0, isForm29 ? 169 : 145, 'modal-card'),
+    standaloneSpriteOp(setNo, 0, 0, isForm29 ? 177 : 147, 'modal-banner'),
+    standaloneSpriteOp(setNo, 6, isForm29 ? 90 : 116, isForm29 ? 196 : 188, 'modal-item-frame'),
+    standaloneSpriteOp(1022, 0, 844, 583, 'form-skip'),
+  ];
+  const ops = Array.isArray(frame?.spriteOps) && frame.spriteOps.length > 0 ? frame.spriteOps : defaultOps;
+  const spritePainted = paintStandaloneSceneOps(ctx2d, ops, plan, assets);
+  painted += spritePainted;
+  if (spritePainted === 0) {
+    painted += paintStubCardBox(ctx2d, { x: 72, y: 64, w: Math.max(0, plan.viewW - 144), h: Math.max(0, plan.viewH - 128) });
+  }
+  const iconRect = isForm29 ? { x: 113, y: 217, w: 110, h: 110 } : { x: 151, y: 217, w: 120, h: 120 };
+  painted += paintStubInfoIcon(ctx2d, assets, imgRef, iconRect);
+  const titleRect = isForm29 ? { x: 240, y: 220, w: 600, h: 55 } : { x: 310, y: 225, w: 530, h: 55 };
+  const descRect = isForm29 ? { x: 240, y: 263, w: 600, h: 55 } : { x: 310, y: 267, w: 530, h: 55 };
+  const title = standalonePlainText(info?.title) || standalonePlainText(info?.name) || standalonePlainText(frame?.title);
+  const desc = standalonePlainText(info?.text) || standalonePlainText(info?.desc) || standalonePlainText(frame?.body);
+  const slot0 = standaloneSlot0(plan);
+  painted += paintStandaloneText(ctx2d, title, titleRect, slot0, { fill: '#ffffff', outline: '#000000' });
+  painted += paintStandaloneText(ctx2d, desc, descRect, slot0, { fill: '#ffffff', outline: '#000000', clip: false });
+  return painted;
+}
+
+function paintStandaloneInfoPopup(ctx2d, frame, plan, assets) {
+  const isForm29 = frame?.formId === 29 || frame?.screen === 'popupInfo' || frame?.screen === 'popupChar';
+  const formId = isForm29 ? 29 : 28;
+  const info = frame?.info && typeof frame.info === 'object' ? frame.info : {};
+  const imgRef = standaloneInfoImageRef(info, frame);
+  if (assets) {
+    warmStandaloneSets(assets, [85, 86, 1022]);
+    if (imgRef) warmStandaloneImage(assets, imgRef.setNo, imgRef.imgNo);
+  }
+  const form = standaloneExtraFormOf(frame, formId);
+  if (hasRealBinaryForm(form, formId)) {
+    const adapter = createCflUiItemInfoPopupForm(form, {
+      surface: standaloneSurfaceOf(plan),
+      formId,
+      phase: frame?.phase ?? 'idle',
+      title: standalonePlainText(info.title) || standalonePlainText(info.name) || standalonePlainText(frame?.title),
+      desc: standalonePlainText(info.text) || standalonePlainText(info.desc) || standalonePlainText(frame?.body),
+      info,
+      skipPressed: typeof frame?.pressedPanel === 'string' && /skip/i.test(frame.pressedPanel),
+    });
+    return drawStandaloneCflUi(ctx2d, adapter, assets);
+  }
+  return paintStubInfoPopup(ctx2d, frame, plan, assets, isForm29, info, imgRef);
+}
+
+function extraCategoryFromVal(value) {
+  if (Number.isInteger(value)) {
+    if (value >= 49 && value <= 52) return value - 49;
+    if (value >= 0 && value <= 3) return value;
+    return null;
+  }
+  if (typeof value !== 'string') return null;
+  const key = value.trim().toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(EXTRA_CATEGORY_KEY_MAP, key)) return EXTRA_CATEGORY_KEY_MAP[key];
+  return /^\d+$/.test(key) ? extraCategoryFromVal(Number(key)) : null;
+}
+
+function resolveStandaloneExtraFormId(frame) {
+  const view = frame?.extraView ?? frame?.vmView ?? null;
+  const sub = frame?.subScreen ?? frame?.extraSubScreen ?? frame?.subFormId ?? view?.subScreen;
+  const subCat = extraCategoryFromVal(sub);
+  if (subCat !== null) return 49 + subCat;
+  if (sub === 'hub' || sub === 48) return 48;
+  const explicitCat = extraCategoryFromVal(frame?.extraCategory ?? view?.menu);
+  if (explicitCat !== null) return 49 + explicitCat;
+  if (Number.isInteger(view?.formId) && EXTRA_FORM_IDS.has(view.formId)) return view.formId;
+  if (view?.hub === true || view?.menu === 'hub') return 48;
+  const activeCat = extraCategoryFromVal(view?.activeCategory ?? frame?.activeCategory ?? frame?.formId);
+  if (activeCat !== null) return 49 + activeCat;
+  return EXTRA_FORM_IDS.has(frame?.formId) ? frame.formId : 48;
+}
+
+function extractExtraCategoryCounts(view, buttons) {
+  const cats = [0, 1, 2, 3].map((cat) => {
+    const model = Array.isArray(view?.categories) ? (view.categories[cat] ?? null) : null;
+    const btn = buttons.find((entry) => entry?.category === cat || (entry?.kind === 'medallion' && entry?.id === cat)) ?? null;
+    const unlocked = standaloneNonNegInt(model?.unlocked ?? btn?.unlockedCount ?? 0);
+    const total = standaloneNonNegInt(model?.total ?? btn?.totalCount ?? 0);
+    const unread = standaloneNonNegInt(model?.unread ?? btn?.unreadCount ?? (btn?.unread === true ? 1 : 0));
+    return { pair: [unlocked, total], unread };
+  });
+  const totalSum = cats.reduce((sum, entry) => sum + entry.pair[1], 0);
+  const unlockedSum = cats.reduce((sum, entry) => sum + entry.pair[0], 0);
+  return {
+    categoryCounts: totalSum > 0 ? cats.map((entry) => entry.pair) : null,
+    unreadCounts: cats.map((entry) => entry.unread),
+    unlocked: unlockedSum,
+    total: totalSum > 0 ? totalSum : 254,
+  };
+}
+
+function extractStandaloneExtraOpts(frame, formId) {
+  const view = frame?.extraView ?? frame?.vmView ?? null;
+  const buttons = Array.isArray(frame?.buttons) ? frame.buttons : [];
+  const hub = extractExtraCategoryCounts(view, buttons);
+  if (formId === 48) {
+    return { formId, unlocked: hub.unlocked, total: hub.total, categoryCounts: hub.categoryCounts, unreadCounts: hub.unreadCounts };
+  }
+  const catModel = Array.isArray(view?.categories) ? (view.categories[formId - 49] ?? null) : null;
+  const items = Array.isArray(catModel?.items) ? catModel.items : (Array.isArray(view?.items) ? view.items : []);
+  const unlocked = standaloneFirstInt([catModel?.unlocked, view?.unlocked], items.filter((it) => it && it.unlocked !== false && it.locked !== true).length);
+  const total = standaloneFirstInt([catModel?.total, view?.total], items.length);
+  return {
+    formId,
+    items,
+    unlocked: Math.max(0, unlocked ?? 0),
+    total: Math.max(0, total ?? 0),
+    folders: Array.isArray(view?.folders) ? view.folders : (Array.isArray(catModel?.folders) ? catModel.folders : null),
+    folderIndex: standaloneNonNegInt(view?.folderIndex ?? view?.folder ?? 0),
+    page: standaloneNonNegInt(view?.page ?? 0),
+    selectedIndex: standaloneFirstInt([view?.selectedIndex, view?.selected], -1),
+    playingIndex: standaloneFirstInt([view?.playingIndex, view?.bgmIndex], -1),
+  };
+}
+
+function paintStubExtraImageRect(ctx2d, assets, setNo, imgNo, x, y, w, h) {
+  if (!assets || typeof assets.imageAt !== 'function' || typeof ctx2d?.drawImage !== 'function') return 0;
+  let entry = null;
+  try { entry = assets.imageAt(setNo, imgNo); } catch { return 0; }
+  const drawable = entry?.drawable ?? entry;
+  if (!drawable) return 0;
+  ctx2d.drawImage(drawable, x, y, w, h);
+  return 1;
+}
+
+function paintStubExtraDigits(ctx2d, assets, setNo, imgNo, value, x, y) {
+  if (!assets || typeof assets.imageAt !== 'function' || typeof ctx2d?.drawImage !== 'function') return 0;
+  let entry = null;
+  try { entry = assets.imageAt(setNo, imgNo); } catch { return 0; }
+  const drawable = entry?.drawable ?? entry;
+  const w = Number(entry?.w ?? drawable?.width ?? 0);
+  const h = Number(entry?.h ?? drawable?.height ?? 0);
+  if (!drawable || !(w > 0) || !(h > 0)) return 0;
+  const glyphW = Math.max(1, Math.round(w / 10));
+  const digits = String(standaloneNonNegInt(value)).padStart(2, '0');
+  let painted = 0;
+  for (let i = 0; i < digits.length; i += 1) {
+    const d = digits.charCodeAt(i) - 48;
+    if (d < 0 || d > 9) continue;
+    ctx2d.drawImage(drawable, d * glyphW, 0, glyphW, h, x + i * glyphW, y, glyphW, 21);
+    painted += 1;
+  }
+  return painted;
+}
+
+function paintStubExtraHub(ctx2d, frame, plan, assets) {
+  const view = frame?.extraView ?? frame?.vmView ?? null;
+  const hub = extractExtraCategoryCounts(view, Array.isArray(frame?.buttons) ? frame.buttons : []);
+  let painted = paintStandaloneSceneOps(ctx2d, [standaloneSpriteOp(470, 0, -159, -79, 'form-background')], plan, assets);
+  if (assets) painted += paintStandaloneScrimAlpha(ctx2d, plan, '#00436f', 128 / 255);
+  const ops = [
+    standaloneSpriteOp(22, 23, 851, 0, 'form-cancel'),
+    standaloneSpriteOp(465, 3, 207, 225, 'form-card'),
+    standaloneSpriteOp(465, 7, 380, 225, 'form-card'),
+    standaloneSpriteOp(465, 11, 557, 225, 'form-card'),
+    standaloneSpriteOp(465, 15, 724, 225, 'form-card'),
+    standaloneSpriteOp(22, 0, 0, -79, 'form-rail'),
+    standaloneSpriteOp(465, 0, 0, 0, 'form-header'),
+    standaloneSpriteOp(465, 43, 326, 565, 'form-banner'),
+  ];
+  painted += paintStandaloneSceneOps(ctx2d, ops, plan, assets);
+  if (assets) {
+    const counterXs = [252, 422, 596, 763];
+    for (let i = 0; i < 4; i += 1) {
+      const pair = hub.categoryCounts?.[i] ?? [0, 0];
+      painted += paintStubExtraDigits(ctx2d, assets, 507, 13, pair[0], counterXs[i], 411);
+      painted += paintStubExtraImageRect(ctx2d, assets, 507, 14, counterXs[i] + 22, 411, 11, 21);
+      painted += paintStubExtraDigits(ctx2d, assets, 507, 13, pair[1], counterXs[i] + 33, 411);
+    }
+  }
+  const pct = hub.total > 0 ? Math.floor((hub.unlocked * 100) / hub.total) : 0;
+  painted += paintStandaloneText(ctx2d, '엑스트라 달성도', { x: 390, y: 591, w: 341, h: 24 }, ROP5_FONT_SLOTS.slot1, {
+    fill: '#0c84c8', align: 'left', valign: 'middle', wrap: false, clip: false,
+  });
+  painted += paintStandaloneText(ctx2d, `${pct}% (${hub.unlocked}/${hub.total})`, { x: 547, y: 591, w: 341, h: 24 }, ROP5_FONT_SLOTS.slot1, {
+    fill: '#84e4f5', align: 'left', valign: 'middle', wrap: false, clip: false,
+  });
+  return painted;
+}
+
+function paintStandaloneExtra(ctx2d, frame, plan, assets) {
+  const formId = resolveStandaloneExtraFormId(frame);
+  if (assets) {
+    warmStandaloneSets(assets, EXTRA_WARM_SETS_BY_FORM[formId] ?? ROP5_EXTRA_REQUIRED_SETS);
+    warmStandaloneImage(assets, 507, 13);
+    warmStandaloneImage(assets, 507, 14);
+  }
+  const form = standaloneExtraFormOf(frame, formId);
+  if (hasRealBinaryForm(form, formId)) {
+    const adapter = createCflUiExtraForm(form, {
+      surface: standaloneSurfaceOf(plan),
+      ...extractStandaloneExtraOpts(frame, formId),
+    });
+    return drawStandaloneCflUi(ctx2d, adapter, assets);
+  }
+  return paintStubExtraHub(ctx2d, frame, plan, assets);
+}
+
+function resolveStandaloneCollectionSubFormId(frame) {
+  const view = frame?.collectionView ?? null;
+  if (view?.detailOpen === true || view?.detail === true || view?.tab === 'detail' || frame?.formId === 15) return 15;
+  return collectionSubFormIdOf(frame) ?? 55;
+}
+
+function collectionActiveTabOf(view, state) {
+  if (typeof view?.tab === 'string' && view.tab in COLLECTION_CAT_MAP) return view.tab;
+  return COLLECTION_TAB_NAMES[state?.activeCategory ?? 0] ?? 'intro';
+}
+
+function collectionBaseOpts(frame, formId, view, state) {
+  const counts = state?.counts ?? null;
+  const targetGoals = Array.isArray(view?.targetGoals) ? view.targetGoals : [];
+  const hasTargetGoal = typeof view?.hasTargetGoal === 'boolean'
+    ? view.hasTargetGoal
+    : targetGoals.length > 0;
+  return {
+    formId,
+    unlocked: standaloneNonNegInt(counts?.unlocked ?? 0),
+    total: standaloneNonNegInt(counts?.total ?? 544) || 544,
+    hasTargetGoal,
+    tabCounts: Array.isArray(view?.tabCounts) ? view.tabCounts : [0, 0, 0, 0],
+    activeTab: collectionActiveTabOf(view, state),
+  };
+}
+
+function collectionForm56Opts(base, view, state) {
+  return {
+    ...base,
+    characters: Array.isArray(state?.items?.[0]) ? state.items[0] : [],
+    selectedCharIndex: standaloneNonNegInt(view?.selectedCharIndex ?? view?.selected ?? 0),
+    charStart: standaloneNonNegInt(view?.charStart ?? 0),
+    viewMode: view?.viewMode === '1card' ? '1card' : '2card',
+    cardPage: standaloneNonNegInt(view?.page ?? view?.cardPage ?? 0),
+  };
+}
+
+function collectionForm57Opts(base, view, state) {
+  const cat = COLLECTION_CAT_MAP[base.activeTab] ?? 1;
+  return {
+    ...base,
+    rows: Array.isArray(state?.items?.[cat]) ? state.items[cat] : [],
+    folders: Array.isArray(view?.folders) ? view.folders : [],
+    folderIndex: standaloneNonNegInt(view?.folderIndex ?? 0),
+    folderStart: standaloneNonNegInt(view?.folderStart ?? 0),
+    listPage: standaloneNonNegInt(view?.listPage ?? view?.page ?? 0),
+  };
+}
+
+function extractStandaloneCollectionOpts(frame, formId) {
+  const view = frame?.collectionView ?? frame?.vmView ?? null;
+  const state = view?.state ?? frame?.collectionState ?? null;
+  const base = collectionBaseOpts(frame, formId, view, state);
+  if (formId === 56) return collectionForm56Opts(base, view, state);
+  if (formId === 57) return collectionForm57Opts(base, view, state);
+  if (formId === 15) {
+    return {
+      ...base,
+      title: standalonePlainText(view?.title ?? frame?.title),
+      bodyText: standalonePlainText(view?.bodyText ?? view?.body ?? frame?.body),
+    };
+  }
+  return base;
+}
+
+function paintStubCollection(ctx2d, frame, plan, assets) {
+  let painted = 0;
+  if (typeof ctx2d?.fillRect === 'function') {
+    ctx2d.fillStyle = '#0a0d12';
+    ctx2d.fillRect(0, 0, plan.viewW, plan.viewH);
+    painted += 1;
+  }
+  if (assets) painted += paintSprites(ctx2d, frame, plan, assets);
+  for (const btn of frame?.buttons ?? []) {
+    const r = btn?.rect;
+    if (!r || r.w <= 0 || r.h <= 0) continue;
+    if (typeof ctx2d?.fillRect === 'function') {
+      ctx2d.fillStyle = btn.active ? 'rgba(46, 36, 18, 0.94)' : 'rgba(24, 30, 34, 0.92)';
+      ctx2d.fillRect(r.x, r.y, r.w, r.h);
+      painted += 1;
+    }
+    const label = standalonePlainText(btn.title) || standalonePlainText(btn.label);
+    painted += paintStandaloneText(ctx2d, label, r, ROP5_FONT_SLOTS.slot1, {
+      align: 'center', valign: 'middle', fill: btn.active ? '#f4d898' : '#e8edf4', outline: '#080c14',
+    });
+  }
+  return painted;
+}
+
+function paintStandaloneCollection(ctx2d, frame, plan, assets, scope) {
+  if (assets) {
+    warmStandaloneSets(assets, ROP5_COLLECTION_REQUIRED_SETS);
+    warmStandaloneSets(assets, [32]);
+  }
+  const subFormId = resolveStandaloneCollectionSubFormId(frame);
+  const subForm = standaloneExtraFormOf(frame, subFormId);
+  const railForm = standaloneExtraFormOf(frame, 58);
+  if (!hasRealBinaryForm(subForm, subFormId)) {
+    return paintStubCollection(ctx2d, frame, plan, assets);
+  }
+  const surface = standaloneSurfaceOf(plan);
+  const subAdapter = createCflUiCollectionForm(subForm, {
+    surface, ...extractStandaloneCollectionOpts(frame, subFormId),
+  });
+  let painted = drawStandaloneCflUi(ctx2d, subAdapter, assets);
+  if (subFormId !== 15 && hasRealBinaryForm(railForm, 58)) {
+    scope?.(58);
+    const railAdapter = createCflUiCollectionForm(railForm, {
+      surface, ...extractStandaloneCollectionOpts(frame, 58),
+    });
+    painted += drawStandaloneCflUi(ctx2d, railAdapter, assets);
+  }
+  return painted;
 }
 
 function paintCollectionScreenFrame(ctx2d, frame, plan, assets) {
   // Attribute the sub-form pane (55/56/57) before the painter draws;
-  // the painter switches scope to the 58 common rail for its chrome.
+  // bridged frames emit their native scope order (12 -> 55/56/57 -> 58 or 15).
   const scope = typeof frame?.onFormScope === 'function' ? frame.onFormScope : plan?.onFormScope;
   const subFormId = collectionSubFormIdOf(frame);
-  if (typeof scope === 'function' && subFormId) scope(subFormId);
-  return paintRoP5Collection(ctx2d, frame, plan, assets);
+  const tryBridge = COLLECTION_FORM_IDS.has(subFormId) || COLLECTION_FORM_IDS.has(frame?.formId);
+  if (tryBridge) {
+    const bridged = paintViaCflUiBridge(ctx2d, frame, plan, assets);
+    if (bridged >= 0) return bridged;
+  }
+  if (typeof scope === 'function') {
+    if (bridgeOwnsCollectionScope(frame, plan?.cflUiBridge, assets) && frame?.formId) scope(frame.formId);
+    if (subFormId && subFormId !== frame?.formId) scope(subFormId);
+  }
+  return paintStandaloneCollection(ctx2d, frame, plan, assets, scope);
+}
+
+function paintExtraScreenFrame(ctx2d, frame, plan, assets) {
+  if (!frame.offline && EXTRA_FORM_IDS.has(frame.formId)) {
+    const bridged = paintViaCflUiBridge(ctx2d, frame, plan, assets);
+    if (bridged >= 0) return bridged;
+  }
+  return paintStandaloneExtra(ctx2d, frame, plan, assets);
 }
 
 /** @returns {number} painted count, or -1 when the screen has no native page painter. */
 function paintNativeScreenFrame(ctx2d, frame, plan, assets) {
-  if (frame.screen === 'route') {
-    const n = paintRoP5RouteMap(ctx2d, frame, plan, assets);
-    return assets || n !== 0 ? n : n + paintFrameButtons(ctx2d, frame.buttons, frame);
-  }
-  if (frame.screen === 'gameMenu') return paintRoP5GameMenu(ctx2d, frame, plan, assets);
-  if (frame.screen === 'menu') {
-    const n = paintRoP5SystemMenu(ctx2d, frame, plan, assets);
-    // Headless (no sprite assets): the generic plates/labels are the only
-    // faces left to paint; with assets the baked sprite labels own it.
-    return assets ? n : n + paintFrameButtons(ctx2d, frame.buttons, frame);
-  }
-  if (frame.screen === 'options') return paintOptionsScreenFrame(ctx2d, frame, plan, assets);
   if (frame.screen === 'collection') return paintCollectionScreenFrame(ctx2d, frame, plan, assets);
-  if (frame.screen === 'extra' && !frame.offline) return paintRoP5Extra(ctx2d, frame, plan, assets);
-  if (frame.screen === 'worldmap') return paintRoP5WorldMap(ctx2d, frame, plan, assets);
-  if (frame.screen === 'inquiry') return paintRoP5Inquiry(ctx2d, frame, plan, assets);
-  if (frame.screen === 'subs') return paintRoP5Subs(ctx2d, frame, plan, assets);
-  if (frame.screen === 'insight') return paintRoP5Insight(ctx2d, frame, plan, assets);
+  if (frame.screen === 'extra' && !frame.offline) return paintExtraScreenFrame(ctx2d, frame, plan, assets);
+  if (STANDALONE_NATIVE_SCREENS.has(frame.screen)) {
+    return paintBridgedOrFallback(ctx2d, frame, plan, assets, paintStandaloneScreenFrame);
+  }
   return -1;
 }
 
@@ -2367,14 +3845,15 @@ function routerScopeFrameOf(frame, onFormScope, underModal) {
 
 function paintRouterFrameBody(args) {
   const { ctx2d, frame, plan, assets, onFormScope, underModal } = args;
-  if (frame.info) return paintRoP5NativeInfoPopup(ctx2d, frame, plan, assets);
+  if (frame.info) return paintBridgedOrFallback(ctx2d, frame, plan, assets, paintStandaloneInfoPopup);
   if (frame.offline === true && Boolean(assets)) {
     onFormScope?.(59);
-    return paintRoP5NativeModal(ctx2d, {
-      ...frame, formId: 59, modal: true, popupType: 0, onlyText: true, spriteOps: [],
-    }, plan, assets);
+    return paintStandaloneOfflineModal(ctx2d, frame, plan, assets);
   }
-  if (frame.modal && !underModal) return paintRoP5NativeModal(ctx2d, frame, plan, assets);
+  if (frame.modal && !underModal) {
+    const bridged = paintViaCflUiBridge(ctx2d, frame, plan, assets);
+    return bridged >= 0 ? bridged : paintStandaloneModalPopup(ctx2d, frame, plan, assets);
+  }
   const nativePainted = paintNativeScreenFrame(ctx2d, frame, plan, assets);
   if (nativePainted >= 0) return nativePainted;
   let painted = paintScrim(ctx2d, frame, plan);
@@ -2398,31 +3877,6 @@ function paintRouterFrameBody(args) {
   return painted + paintFrameButtons(ctx2d, frame.buttons, frame);
 }
 
-/** Live Form 43 frame to count draws on: the mutable payload frame, else a
- *  mutable stub stack entry. Frozen snapshots (the real router's `stackOf()`
- *  strips) are never mutated. */
-function liveRouteFrameForDrawCount(router) {
-  const payload = routerPayloadFrameOf(router, 'route');
-  if (payload && !Object.isFrozen(payload)) return payload;
-  const stacked = (router?.stackOf?.() ?? []).find((entry) => entry?.screen === 'route');
-  return stacked && !Object.isFrozen(stacked) ? stacked : null;
-}
-
-/**
- * Count one finished Form 43 draw on the live frame: every draw bumps
- * `drawCount`; draws where the timeline was painted (`tick` 0 or >= 13,
- * i.e. not the 1..12 appear leg) also bump `timelineDrawCount`.
- */
-function incrementRouteDrawCounts(router, paintedFrame) {
-  if (paintedFrame?.screen !== 'route') return;
-  const live = liveRouteFrameForDrawCount(router);
-  if (!live) return;
-  live.drawCount = Number.isInteger(live.drawCount) ? live.drawCount + 1 : 1;
-  const tick = Number.isFinite(live.tick) ? live.tick : paintedFrame.tick;
-  if (tick > 0 && tick < 13) return;
-  live.timelineDrawCount = Number.isInteger(live.timelineDrawCount) ? live.timelineDrawCount + 1 : 1;
-}
-
 export function paintRoP5RouterStack(ctx2d, router, assets, opts = {}) {
   const resolvedAssets = resolveRouterAssets(assets, opts);
   const plan = buildRop5FormPaintPlan(router, { ...opts, assets: opts.assets ?? resolvedAssets });
@@ -2433,7 +3887,10 @@ export function paintRoP5RouterStack(ctx2d, router, assets, opts = {}) {
   // their own form splits (Collection 55/56/57 vs the 58 rail) can
   // re-scope before their first op.
   const onFormScope = typeof opts.onFormScope === 'function' ? opts.onFormScope : null;
-  const planWithScope = onFormScope ? { ...plan, onFormScope } : plan;
+  const cflUiBridge = opts.cflUiBridge ?? null;
+  const planWithScope = onFormScope || cflUiBridge
+    ? { ...plan, ...(onFormScope ? { onFormScope } : {}), ...(cflUiBridge ? { cflUiBridge } : {}) }
+    : plan;
   let painted = 0;
   for (let i = 0; i < plan.frames.length; i += 1) {
     const frame = plan.frames[i];
@@ -2446,12 +3903,11 @@ export function paintRoP5RouterStack(ctx2d, router, assets, opts = {}) {
     // underlay stage (e.g. the inquiry quest button hidden while its
     // confirm popup is up) instead of dispatching as the modal itself.
     const underModal = i < plan.modalTop;
-    onFormScope?.(frame.formId);
+    if (!bridgeOwnsCollectionScope(frame, cflUiBridge, resolvedAssets)) onFormScope?.(frame.formId);
     const paintFrame = routerScopeFrameOf(frame, onFormScope, underModal);
     painted += paintRouterFrameBody({
       ctx2d, frame: paintFrame, plan: planWithScope, assets: resolvedAssets, onFormScope, underModal,
     });
-    incrementRouteDrawCounts(router, paintFrame);
   }
   return painted;
 }

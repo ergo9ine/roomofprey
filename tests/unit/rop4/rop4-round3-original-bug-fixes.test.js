@@ -908,8 +908,12 @@ test('Unconditional Round-3 porting fixes: timerhud, gameover, presenter/eventmg
   s75.loadMap(1); // clears, then the entry pump re-queues chunk 0's own icon
   assert.deepEqual(s75.icons75, [{ child: 2, x: 20, y: 30, mapId: 1 }], 'a scene load clears the previous bank (only the fresh entry icon remains)');
 
-  assert.equal(Object.keys(ROP4_PATCH_CATALOG).length, 36);
-  assert.equal(ROP4_BEHAVIORAL_PATCH_IDS.length, 34);
+  assert.equal(Object.keys(ROP4_PATCH_CATALOG).length, 46);
+  assert.equal(ROP4_BEHAVIORAL_PATCH_IDS.length, 44);
   assert.ok(ROP4_PATCH_CATALOG['ROP4-B34'], 'ROP4-B34 documented in the catalog');
   assert.ok(ROP4_BEHAVIORAL_PATCH_IDS.includes('ROP4-B34'), 'ROP4-B34 is a behavioral patch id');
+  assert.ok(ROP4_PATCH_CATALOG['ROP4-B43'], 'ROP4-B43 documented in the catalog');
+  assert.ok(ROP4_BEHAVIORAL_PATCH_IDS.includes('ROP4-B43'), 'ROP4-B43 is a behavioral patch id');
+  assert.ok(ROP4_PATCH_CATALOG['ROP4-B44'], 'ROP4-B44 documented in the catalog');
+  assert.ok(ROP4_BEHAVIORAL_PATCH_IDS.includes('ROP4-B44'), 'ROP4-B44 is a behavioral patch id');
 });

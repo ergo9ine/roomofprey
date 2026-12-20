@@ -1,17 +1,67 @@
-// Wave 3 Job 1 (`w3-collection-paint`): native Collection (Form 12,
-// `1_11.bin`) canvas painter — SET_17 hydration, olive-charcoal tab
-// plates, locked/unlocked item rows, the selected detail inspector,
-// and bottom controls. No fake 50px header bar, no navy wireframes.
-import test from 'node:test';
+// Wave 3 Job 1 (`w3-collection`, migrated Wave 6C Job 3): canonical
+// `createCflUiCollectionForm` + `drawCflUiForm` coverage over the real
+// shipped `gameui.png` Collection blobs (Forms 12, 15, 55, 56, 57, 58:
+// `1_11.bin`, `1_14.bin`, `1_54.bin`..`1_57.bin`), plus `ROP5_FORM_HYDRATION[12]`
+// / `ROP5_FORM_REQUIRED_SETS[12]` and the `ui/screens.js` Form 15 / 58 reducers.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test, { afterEach } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import {
-  ROP5_FORM12_HYDRATION,
-  ROP5_COLLECTION_REQUIRED_SETS,
-  paintRoP5Collection,
-} from '../../../src/packs/rop5/render/collection-paint.js';
+  ROP5_FORM_HYDRATION,
+  ROP5_FORM_REQUIRED_SETS,
+} from '../../../src/packs/rop5/render/form-paint.js';
+import { ROP5_FONT_METRICS } from '../../../src/packs/rop5/render/font-metrics.js';
+import { getRop5FontMetrics, setRop5FontMetrics } from '../../../src/packs/rop5/render/typography.js';
+import {
+  CFL_UI_EVENT,
+  CFL_UI_TOUCH_TYPE,
+  drawCflUiForm,
+} from '../../../src/packs/rop5/ui/cfl-ui/index.js';
+import { createCflUiCollectionForm } from '../../../src/packs/rop5/ui/cfl-ui/forms/index.js';
+import { parseRoP5Form } from '../../../src/packs/rop5/ui/forms.js';
+import {
+  COLLECTION_COMMON_WIRING,
+  COMMON_INFO_WIRING,
+  createRoP5CollectionView,
+  roP5CollectionActivate,
+  roP5CollectionViewRows,
+  rop5CollectionCommonPress,
+  rop5WiringForForm,
+} from '../../../src/packs/rop5/ui/screens.js';
 
-const PLAN = Object.freeze({ viewW: 960, viewH: 640 });
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const GAMEUI_DIR = path.join(ROOT, 'public', 'assets5', 'blobs', 'gameui.png');
+const SURFACE = Object.freeze({ width: 960, height: 640 });
+const PRESS = CFL_UI_TOUCH_TYPE.PRESS;
+const RELEASE_IN = CFL_UI_TOUCH_TYPE.RELEASE_IN;
+
+const ROP5_FORM12_HYDRATION = ROP5_FORM_HYDRATION[12];
+const ROP5_COLLECTION_REQUIRED_SETS = ROP5_FORM_REQUIRED_SETS[12];
+
+const formCache = new Map();
+function realParsedForm(formId) {
+  if (!formCache.has(formId)) {
+    const bytes = new Uint8Array(fs.readFileSync(path.join(GAMEUI_DIR, `1_${formId - 1}.bin`)));
+    formCache.set(formId, parseRoP5Form(bytes, { formIndex: formId - 1 }));
+  }
+  return formCache.get(formId);
+}
+
+afterEach(() => {
+  setRop5FontMetrics(null);
+});
+
+function withFontMetrics(fn) {
+  try {
+    setRop5FontMetrics(ROP5_FONT_METRICS);
+    return fn();
+  } finally {
+    setRop5FontMetrics(null);
+  }
+}
 
 function recordingCtx() {
   const fills = [];
@@ -75,152 +125,102 @@ function recordingCtx() {
   };
 }
 
-/** Fake scene assets: records every (setNo, dataIdx) the scene painter resolves. */
-function recordingAssets(seen, options = {}) {
-  const drawable = options.drawable ?? { marker: 'detail-drawable' };
+function fakeAssets(seen = [], options = {}) {
+  const drawable = options.drawable ?? { marker: 'detail-drawable', width: 80, height: 120 };
   const wrapper = { w: 80, h: 120, drawable };
+  const spriteSet = (setNo) => {
+    seen.push({ type: 'spriteSet', setNo });
+    const datas = Array.from({ length: 512 }, () => ({
+      cuts: [{ frame: 0, dx: 0, dy: 0, duration: 0, link: 0 }],
+      cutCount: 1,
+    }));
+    const proxied = new Proxy(datas, {
+      get(target, prop, receiver) {
+        if (typeof prop === 'string' && /^\d+$/.test(prop)) {
+          seen.push({ type: 'data', setNo, dataIdx: Number(prop) });
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+    return {
+      frames: [{ parts: [{ image: 0, dx: 0, dy: 0, link: 0, flip: 0 }], linkIdx: 0 }],
+      links: [{ flags: 0, index: 0 }],
+      spriteDatas: proxied,
+      datas: proxied,
+    };
+  };
   return {
     wrapper,
     drawable,
-    spriteSet(setNo) {
-      seen.push({ type: 'spriteSet', setNo });
-      const datas = Array.from({ length: 512 }, () => ({ cuts: [{ frame: 0, dx: 0, dy: 0, link: 0 }] }));
-      const proxied = new Proxy(datas, {
-        get(target, prop, receiver) {
-          if (typeof prop === 'string' && /^\d+$/.test(prop)) {
-            seen.push({ type: 'data', setNo, dataIdx: Number(prop) });
-          }
-          return Reflect.get(target, prop, receiver);
-        },
-      });
-      return {
-        frames: [{ parts: [{ image: 0, dx: 0, dy: 0, link: 0, flip: 0 }], linkIdx: 0 }],
-        links: [{ flags: 0 }],
-        spriteDatas: proxied,
-        datas: proxied,
-      };
-    },
-    spriteImage: (setNo, idx) => ({ setNo, idx }),
+    spriteSet,
+    spriteImage: (setNo, idx) => ({ setNo, idx, width: 8, height: 8 }),
     imageSize: () => ({ w: 8, h: 8 }),
     imageAt(setNo, imgNo) {
       seen.push({ type: 'imageAt', setNo, imgNo });
+      if (setNo === 32 && imgNo === 1) {
+        return { w: 80, h: 16, drawable: { marker: 'badge-strip', width: 80, height: 16 } };
+      }
       return wrapper;
-    },
-    requestSet(setNo) {
-      seen.push({ type: 'requestSet', setNo });
-    },
-    requestImage(setNo, idx) {
-      seen.push({ type: 'requestImage', setNo, idx });
     },
     measure: () => 8,
   };
 }
 
-function seenImages(seen) {
-  return seen.filter((entry) => entry.type === 'requestImage')
-    .map((entry) => `${entry.setNo}:${entry.idx}`);
+function drawTrace(ctx, form, assets) {
+  const ops = [];
+  drawCflUiForm(ctx, form, assets, { traceSink: (op) => ops.push(op) });
+  return ops;
 }
 
-function seenData(seen, setNo) {
-  return seen.filter((entry) => entry.type === 'data' && entry.setNo === setNo).map((entry) => entry.dataIdx);
+function findTextOp(ops, text) {
+  return ops.find((op) => op.kind === 'text' && op.text === text) ?? null;
 }
 
-function seenRequests(seen, setNo) {
-  return seen.filter((entry) => entry.type === 'requestSet' && entry.setNo === setNo);
+function findImageOps(ops, setNo, imgNo = null) {
+  return ops.filter(
+    (op) => op.kind === 'image' && op.setNo === setNo && (imgNo === null || op.imgNo === imgNo),
+  );
 }
 
-function seenDataSeq(seen) {
-  return seen.filter((entry) => entry.type === 'data').map((entry) => `${entry.setNo}:${entry.dataIdx}`);
+function findSpriteOps(ops, setNo, dataIdx = null) {
+  return ops.filter(
+    (op) => op.kind === 'sprite' && op.setNo === setNo && (dataIdx === null || op.dataIdx === dataIdx),
+  );
 }
 
-function countSeenData(seen, setNo, dataIdx) {
-  return seenData(seen, setNo).filter((idx) => idx === dataIdx).length;
+function findNumberOps(ops, role) {
+  return ops.filter((op) => op.kind === 'number' && op.role === role);
 }
 
-function spriteDrawIndex(draws, setNo, x, y) {
-  return draws.findIndex((args) => args[0]?.setNo === setNo && args[1] === x && args[2] === y);
-}
-
-function imageDrawIndex(draws, drawable, x, y) {
-  return draws.findIndex((args) => args[0] === drawable && args[1] === x && args[2] === y);
-}
-
-function digitTextAt(draws, y, minX = 0) {
-  const rows = draws.filter((args) => args.length >= 9 && args[6] === y && args[5] >= minX);
+function badgeDigitsAt(draws, y) {
+  const rows = draws.filter((args) => args.length >= 9 && args[0]?.marker === 'badge-strip' && args[6] === y);
   rows.sort((a, b) => a[5] - b[5]);
   return rows.map((args) => String(Math.round(args[1] / 8))).join('');
 }
 
-function collectionTabButtons(active = 0) {
-  const labels = ['인물', '사건', '지역', '잡학'];
-  return labels.map((label, i) => ({
-    panel: `CategoryTab_${i}`,
-    kind: 'tab',
-    active: i === active,
-    label,
-    rect: { x: 0, y: 248 + i * 96, w: 160, h: 80 },
-  }));
+function fireKey(ctrl, touchType) {
+  return ctrl.fireEvent(CFL_UI_EVENT.KEYPRESS, { touchType });
 }
 
-const spr = (setNo, dataIdx, x = 0, y = 0) => ({
-  kind: 'sprite',
-  stage: 'uiForm',
-  x,
-  y,
-  sprite: { setNo, dataIdx, cutIdx: 0 },
-});
-
-function sampleButtons(overrides = {}) {
-  return [
-    {
-      panel: 'CategoryTab_0', kind: 'tab', active: true,
-      rect: { x: 24, y: 70, w: 200, h: 44 }, label: '▶ 인물 2/53', unlockedCount: 2, totalCount: 53,
-    },
-    {
-      panel: 'CategoryTab_1', kind: 'tab', active: false,
-      rect: { x: 232, y: 70, w: 200, h: 44 }, label: '▶ 사건 1/40', unlockedCount: 1, totalCount: 40,
-    },
-    {
-      panel: 'CategoryTab_2', kind: 'tab', active: false,
-      rect: { x: 440, y: 70, w: 200, h: 44 }, label: '▶ 물건 0/31', unlockedCount: 0, totalCount: 31,
-    },
-    {
-      panel: 'CategoryTab_3', kind: 'tab', active: false,
-      rect: { x: 648, y: 70, w: 200, h: 44 }, label: '▶ 기타 0/12', unlockedCount: 0, totalCount: 12,
-    },
-    {
-      panel: 'CollectionItem_0', kind: 'item', index: 0, id: 0, unlocked: false,
-      rect: { x: 24, y: 130, w: 560, h: 54 }, label: '잠김', description: '잠긴 인물 설명',
-      artwork: { sheet: 'SET_06', row: 40, spriteSet: 46 },
-      ...overrides.locked,
-    },
-    {
-      panel: 'CollectionItem_1', kind: 'item', index: 1, id: 1, unlocked: true,
-      rect: { x: 24, y: 192, w: 560, h: 54 }, label: '양태일', description: '양태일은 회색도시 형사다',
-      artwork: { sheet: 'SET_06', row: 5, spriteSet: 33 },
-      ...overrides.selected,
-    },
-    {
-      panel: 'CollectionItem_2', kind: 'item', index: 2, id: 2, unlocked: true,
-      rect: { x: 24, y: 254, w: 560, h: 54 }, label: '박윤서', description: '박윤서는 사건 현장 사진가다',
-      artwork: { sheet: 'SET_06', row: 9, spriteSet: 39 },
-      ...overrides.other,
-    },
-    { panel: 'PagePrev', rect: { x: 24, y: 560, w: 140, h: 48 }, label: '이전', disabled: true },
-    { panel: 'CollectionCancel', rect: { x: 410, y: 560, w: 140, h: 48 }, label: '닫기' },
-    { panel: 'PageNext', rect: { x: 796, y: 560, w: 140, h: 48 }, label: '다음', disabled: true },
-  ];
-}
-
-function assertNoWireframes(fills, texts) {
+function assertNoWireframes(fills, ops) {
   for (const fill of fills) {
     assert.ok(!String(fill.style).includes('22, 34, 54'), `wireframe fill ${fill.style}`);
     assert.notEqual(fill.style, '#162236');
   }
-  for (const entry of texts) {
-    assert.notEqual(entry.text, '컬렉션', 'no fake 50px header bar title');
-    assert.notEqual(entry.text, '잠긴 인물 설명', 'locked description never leaks');
+  for (const op of ops) {
+    if (op.kind === 'text') {
+      assert.notEqual(op.text, '컬렉션', 'no fake 50px header bar title');
+    }
   }
+}
+
+function specNotes() {
+  return [
+    { id: 'n0', label: '성별', value: '남', unlocked: true, read: false, unread: true },
+    { id: 'n1', label: '비밀', value: '숨김', unlocked: false, read: false, unread: true },
+    { id: 'n2', label: '특기', value: '추리', unlocked: true, read: false, unread: true },
+    { id: 'n3', label: '비고', value: '관찰', unlocked: true, read: false, unread: true },
+  ];
 }
 
 test('wave3-collection: FORM12 hydration covers the six SET_17 rest sprites', () => {
@@ -238,813 +238,693 @@ test('wave3-collection: FORM12 hydration covers the six SET_17 rest sprites', ()
   assert.ok(Object.isFrozen(ROP5_FORM12_HYDRATION.sprites));
   assert.ok(Object.isFrozen(ROP5_COLLECTION_REQUIRED_SETS));
   assert.deepEqual([...ROP5_COLLECTION_REQUIRED_SETS], [16, 17, 19, 21, 30, 263, 1127, 1128, 1130]);
-  for (const setNo of [16, 17, 19, 21, 30, 263, 1127, 1128, 1130]) {
-    assert.ok(ROP5_COLLECTION_REQUIRED_SETS.includes(setNo), `required set ${setNo}`);
-  }
 });
 
-test('wave3-collection: headless paint draws tab/item/bottom labels, no header or navy plates', () => {
-  const { ctx, fills, strokes, texts } = recordingCtx();
-  const frame = {
-    screen: 'collection',
-    formId: 12,
-    title: '컬렉션',
-    collectionView: { selected: 1 },
-    buttons: sampleButtons(),
-    spriteOps: [spr(17, 23)],
-  };
-  const painted = paintRoP5Collection(ctx, frame, PLAN, null);
-  assert.ok(painted > 0, 'headless fallback plates + texts painted');
-  const paintedTexts = texts.map((entry) => entry.text);
-  assert.ok(paintedTexts.some((text) => text.includes('인물')), 'active tab label');
-  assert.ok(paintedTexts.includes('잠김'), 'locked row label');
-  assert.ok(paintedTexts.includes('양태일'), 'unlocked selected title');
-  assert.ok(paintedTexts.includes('닫기'), 'cancel label');
-  assert.ok(paintedTexts.includes('이전'), 'prev label');
-  assert.ok(paintedTexts.includes('다음'), 'next label');
-  assert.ok(paintedTexts.some((text) => text.includes('회색도시 형사')), 'selected description excerpt/detail');
-  assert.ok(texts.every((entry) => entry.font.includes('RoP5NanumGothic')), 'crisp Nanum labels');
-  assertNoWireframes(fills, texts);
-  const fillStyles = fills.map((fill) => fill.style);
-  assert.ok(fillStyles.includes('rgba(46, 36, 18, 0.94)'), 'active tab olive plate');
-  assert.ok(fillStyles.includes('rgba(18, 22, 16, 0.88)'), 'inactive tab olive plate');
-  assert.ok(fillStyles.includes('rgba(16, 20, 24, 0.88)'), 'unlocked row plate');
-  assert.ok(fillStyles.includes('rgba(10, 12, 16, 0.82)'), 'locked row plate');
-  assert.ok(fillStyles.includes('rgba(11, 14, 19, 0.94)'), 'detail inspector panel');
-  assert.ok(
-    strokes.some((stroke) => stroke.style === '#e5b352' && stroke.lineWidth === 2),
-    'selected/active gold 2px stroke',
-  );
-  assert.ok(
-    strokes.some((stroke) => stroke.style === 'rgba(182, 162, 118, 0.52)'),
-    'inactive subtle tab border',
-  );
-  assert.equal(paintRoP5Collection(null, frame, PLAN, null), 0, 'null ctx paints nothing');
-  assert.equal(paintRoP5Collection(ctx, null, PLAN, null), 0, 'null frame paints nothing');
-});
-
-test('wave3-collection: locked selection paints no detail inspector copy', () => {
-  const { ctx, fills, texts } = recordingCtx();
-  const frame = {
-    screen: 'collection',
-    formId: 12,
-    title: '컬렉션',
-    collectionView: {
-      selected: 0,
-      state: {
-        activeCategory: 0,
-        items: [[{
-          title: '잠긴 인물 설명', unlocked: false, description: '잠긴 인물 설명',
-        }]],
-      },
-    },
-    buttons: sampleButtons(),
-  };
-  const painted = paintRoP5Collection(ctx, frame, PLAN, null);
-  assert.ok(painted > 0);
-  const paintedTexts = texts.map((entry) => entry.text);
-  assert.ok(paintedTexts.includes('잠김'), 'locked row still labelled');
-  assert.ok(!paintedTexts.some((text) => text.includes('잠긴 인물')), 'locked detail never leaks');
-  assert.ok(
-    !fills.some((fill) => fill.style === 'rgba(11, 14, 19, 0.94)'),
-    'no detail panel for a locked selection',
-  );
-  assertNoWireframes(fills, texts);
-});
-
-test('wave3-collection: live assets paint no opaque base, Form12 17:23 behind subform, sprite portrait detail', () => {
-  const seen = [];
-  const assets = recordingAssets(seen);
-  const { ctx, fills, texts, draws, clipCount } = recordingCtx();
-  const frame = {
-    screen: 'collection',
-    formId: 12,
-    title: '컬렉션',
-    collectionView: { selected: 1 },
-    buttons: sampleButtons(),
-    spriteOps: [
-      spr(17, 23, -159, -79),
-      spr(17, 15, -60, 0),
-      spr(17, 13, 0, 0),
-      spr(17, 21, 0, 0),
-    ],
-  };
-  const painted = paintRoP5Collection(ctx, frame, PLAN, assets);
-  assert.ok(painted > 0, 'background + subform + chrome + texts painted');
-  assert.ok(
-    !fills.some((fill) => fill.style === '#0a0d12'),
-    'no opaque #0a0d12 base paints over the native collection forms',
-  );
-  assert.ok(spriteDrawIndex(draws, 17, -159, -79) >= 0, 'Form12 17:23 drawn at (-159,-79)');
-  assert.equal(spriteDrawIndex(draws, 17, -60, 0), -1, 'stray supplied 17:15 at (-60,0) never paints');
-  assert.ok(spriteDrawIndex(draws, 17, 160, 0) >= 0, 'subform rail 17:15 drawn at (160,0)');
-  assert.equal(countSeenData(seen, 17, 15), 1, '17:15 rail emitted exactly once');
-  assert.ok(!seenData(seen, 17).includes(13), 'hidden #New 17:13 never leaks');
-  assert.ok(!seenData(seen, 17).includes(21), 'hidden #New 17:21 never leaks');
-  assert.ok(!seenData(seen, 17).includes(0), 'Form15 detail frame 17:0 never auto-paints');
-  assert.ok(seenData(seen, 263).includes(0), '263:0 close ornament painted at top-right');
-  assert.ok(
-    spriteDrawIndex(draws, 263, 851, 0) > spriteDrawIndex(draws, 17, 160, 0),
-    'Form58 close X paints after the subform rail',
-  );
-  assert.ok(!seenData(seen, 33).includes(0), '1-card dossier never paints the 33:0 in-game portrait');
-  assert.ok(clipCount() >= 1, 'dossier frame clipped inside its box');
-  const paintedTexts = texts.map((entry) => entry.text);
-  assert.ok(paintedTexts.includes('양태일'), 'strip name painted');
-  assert.ok(!paintedTexts.includes('양태일은 회색도시 형사다'), '1-card dossier paints profile rows, not note paragraphs');
-  assert.ok(paintedTexts.includes('성별'), 'profile row label painted');
-  assert.ok(paintedTexts.includes('직업'), 'profile row label painted');
-  assertNoWireframes(fills, texts);
-});
-
-test('wave3-collection: live imgSet detail unwraps {w,h,drawable} without passing the wrapper to drawImage', () => {
-  const seen = [];
-  const assets = recordingAssets(seen);
-  const { ctx, fills, texts, draws } = recordingCtx();
-  const frame = {
-    screen: 'collection',
-    formId: 12,
-    collectionView: { selected: 1, detailOpen: true },
-    buttons: sampleButtons({
-      selected: { artwork: { sheet: 'SET_44', imgSet: 44, imgNo: 2 } },
+test('wave3-collection: headless, null, and minimal-ctx safety across Forms 12, 15, 55, 56, 57, 58', () => {
+  const adapters = [
+    createCflUiCollectionForm(realParsedForm(12), { surface: SURFACE }),
+    createCflUiCollectionForm(realParsedForm(15), {
+      surface: SURFACE, title: '항목', categoryLabel: '기타', bodyText: '본문', itemIndex: 1, itemTotal: 2,
     }),
-    spriteOps: [spr(17, 23, -159, -79), spr(17, 0, 0, 0)],
-  };
-  let painted = 0;
-  assert.doesNotThrow(() => {
-    painted = paintRoP5Collection(ctx, frame, PLAN, assets);
-  });
-  assert.ok(painted > 0);
-  assert.ok(
-    seen.filter((entry) => entry.type === 'imageAt')
-      .some((entry) => entry.setNo === 44 && entry.imgNo === 2),
-    'detail image fetched from the imgSet',
-  );
-  assert.ok(
-    draws.some((args) => args[0] === assets.drawable),
-    'unwrapped drawable reaches drawImage',
-  );
-  assert.ok(
-    draws.every((args) => args[0] !== assets.wrapper),
-    'the {w,h,drawable} wrapper never reaches drawImage',
-  );
-  assert.ok(seenData(seen, 263).includes(0), '263:0 supplement still painted');
-  const paintedTexts = texts.map((entry) => entry.text);
-  assert.ok(paintedTexts.includes('양태일'), 'detail title with image art');
-  assert.ok(paintedTexts.includes('양태일은 회색도시 형사다'), 'detail description with image art');
-  assertNoWireframes(fills, texts);
-});
-
-test('wave4-collection: Form58 chrome emits 19:0 once, hidden #New never leaks, close X paints after 17:15', () => {
-  const seen = [];
-  const assets = recordingAssets(seen);
-  const formOfCalls = [];
-  const hiddenTree = {
-    children: [
-      {
-        kind: 1,
-        idWord: 0x8000,
-        x: 0,
-        y: 0,
-        children: [
-          { kind: 3, idWord: 0, x: 0, y: 0, tail: { spriteSetId: 17, spriteIndex: 13 } },
-          { kind: 3, idWord: 0, x: 0, y: 0, tail: { spriteSetId: 17, spriteIndex: 21 } },
-        ],
-      },
-      { kind: 3, idWord: 0, x: 10, y: 10, tail: { spriteSetId: 17, spriteIndex: 15 } },
-    ],
-  };
-  assets.formOf = (id) => {
-    formOfCalls.push(id);
-    return hiddenTree;
-  };
-  const { ctx, draws } = recordingCtx();
-  const frame = {
-    screen: 'collection',
-    formId: 12,
-    collectionView: {
-      selected: -1,
-      state: {
-        activeCategory: 0,
-        items: {
-          0: [
-            { title: '양태일', unlocked: true, unread: true },
-            { title: '박윤서', unlocked: true, unread: true },
-          ],
-        },
-      },
-    },
-    buttons: collectionTabButtons(0),
-    spriteOps: [spr(17, 23, -159, -79), spr(19, 0, 0, 0), spr(263, 0, 851, 0)],
-    form58: hiddenTree,
-  };
-  const painted = paintRoP5Collection(ctx, frame, PLAN, assets);
-  assert.ok(painted > 0, 'native collection painted');
-  assert.equal(countSeenData(seen, 19, 0), 1, '19:0 crest emitted exactly once');
-  assert.equal(countSeenData(seen, 19, 3), 1, '19:3 title emitted exactly once');
-  assert.equal(countSeenData(seen, 21, 0), 1, '21:0 header bar emitted exactly once');
-  assert.equal(countSeenData(seen, 263, 0), 1, '263:0 close X deduplicated to one paint');
-  assert.deepEqual(formOfCalls, [], 'raw assets.formOf trees are never dumped at (0,0)');
-  assert.ok(!seenData(seen, 17).includes(13), 'hidden #New 17:13 never leaks');
-  assert.ok(!seenData(seen, 17).includes(21), 'hidden #New 17:21 never leaks');
-  const seq = seenDataSeq(seen);
-  assert.ok(seq.indexOf('263:0') > seq.indexOf('17:15'), 'close X sprite painted after 17:15 rail');
-  assert.ok(
-    spriteDrawIndex(draws, 263, 851, 0) > spriteDrawIndex(draws, 17, 160, 0),
-    'close X draw lands after the character rail draw',
-  );
-  assert.ok(spriteDrawIndex(draws, 263, 851, 0) >= 0, 'close X drawn at (851,0)');
-  assert.ok(
-    spriteDrawIndex(draws, 21, 0, 0) > spriteDrawIndex(draws, 17, 160, 0),
-    'Form58 header bar paints on top of the Form56 subform',
-  );
-  assert.equal(countSeenData(seen, 19, 16), 1, 'active tab 19:16 emitted once (op anchor x=0, parts carry dx=-10)');
-  assert.equal(countSeenData(seen, 19, 15), 0, 'wrong active tab 19:15 never paints');
-  assert.ok(spriteDrawIndex(draws, 19, 0, 248) >= 0, 'active tab drawn at (0,248)');
-  assert.ok(spriteDrawIndex(draws, 19, 0, 344) >= 0, 'inactive tab 19:19 drawn at (0,344)');
-  assert.equal(countSeenData(seen, 30, 1), 1, 'unread badge 30:1 for the 2 unlocked cat-0 items');
-  assert.ok(spriteDrawIndex(draws, 30, 0, 248) >= 0, 'unread badge sprite drawn at (0,248)');
-  assert.equal(digitTextAt(draws, 266), '2', 'badge digits render the unread count at y=266');
-  assert.ok(
-    spriteDrawIndex(draws, 263, 851, 0) > spriteDrawIndex(draws, 30, 0, 248),
-    'close X paints after the tab unread badges',
-  );
-});
-
-test('wave4-collection: Form55 intro receives real view and renders achievement at native boxes, no-info fallback', () => {
-  const seen = [];
-  const assets = recordingAssets(seen);
-  const { ctx, texts, strokeTexts, rects, draws } = recordingCtx();
-  const frame = {
-    screen: 'collection',
-    formId: 12,
-    collectionView: {
-      tab: 'intro',
-      selected: -1,
-      introItems: [],
-      state: {
-        activeCategory: 0,
-        counts: { unlocked: 0, total: 550 },
-        items: { 0: [] },
-      },
-    },
-    buttons: collectionTabButtons(-1),
-    spriteOps: [spr(17, 23, -159, -79)],
-  };
-  const painted = paintRoP5Collection(ctx, frame, PLAN, assets);
-  assert.ok(painted > 0, 'intro painted with a real {viewW,viewH} view');
-  const seq = seenDataSeq(seen);
-  assert.ok(seq.includes('17:15'), 'intro rail 17:15 painted');
-  assert.ok(seq.includes('1127:0'), 'intro plate painted');
-  assert.ok(seq.indexOf('263:0') > seq.indexOf('17:15'), 'close X paints after intro rail');
-  const label = texts.find((entry) => entry.text === '총 컬렉션 달성도');
-  const value = texts.find((entry) => entry.text === '0% (0/550)');
-  assert.ok(label, 'achievement label painted');
-  assert.ok(value, 'achievement value painted');
-  assert.equal(label.y, 191, 'label baseline is box y=162 + Slot0 baseline 29');
-  assert.ok(Math.abs(value.y - 198.5) < 0.01, 'value baseline is middle-anchored at y=192');
-  assert.equal(label.style, '#f2fa18', 'label fill is Slot 0 reg15 yellow');
-  assert.equal(value.style, '#99b113', 'value fill is Slot 1 reg16 olive');
-  assert.ok(label.font.includes('RoP5Yba'), 'label uses Slot 0 RoP5Yba');
-  assert.ok(value.font.includes('RoP5NanumGothic'), 'value uses Slot 1 RoP5NanumGothic');
-  const labelStroke = strokeTexts.find((entry) => entry.text === '총 컬렉션 달성도');
-  const valueStroke = strokeTexts.find((entry) => entry.text === '0% (0/550)');
-  assert.ok(labelStroke, 'label outline painted');
-  assert.ok(valueStroke, 'value outline painted');
-  assert.equal(labelStroke.style, '#343a10', 'label outline is reg15 dark olive');
-  assert.equal(valueStroke.style, '#4f560a', 'value outline is reg16 darker olive');
-  assert.equal(value.x, 862, 'value right-aligns to the 952 right edge of box [952,192,176,24]');
-  assert.equal(value.x + value.text.length * 9, 952, 'value right edge is 952');
-  assert.equal(label.x, 680, 'label right-aligns inside x=433 w=336 with Slot0 letter spacing');
-  assert.equal(label.x + label.text.length * 9 + label.text.length - 1, 769, 'label right edge is 769');
-  assert.ok(
-    rects.some((rect) => rect.x === 431 && rect.y === 160 && rect.w === 340 && rect.h === 32),
-    'label clip is the inflated {433,162,336,28} rect',
-  );
-  assert.ok(
-    rects.some((rect) => rect.x === 774 && rect.y === 178 && rect.w === 180 && rect.h === 28),
-    'value clip is the inflated {776,180,176,24} rect',
-  );
-  for (const dataIdx of [12, 19, 26, 33]) {
-    assert.equal(countSeenData(seen, 19, dataIdx), 1, `intro tab 19:${dataIdx} inactive emitted once`);
-  }
-  assert.equal(countSeenData(seen, 19, 15), 0, 'no active tab paints on the intro form');
-  assert.equal(countSeenData(seen, 19, 16), 0, 'no active tab paints on the intro form');
-  assert.ok(spriteDrawIndex(draws, 19, 0, 248) >= 0, 'inactive intro tab drawn at (0,248)');
-  const noInfo = texts.find((entry) => entry.text === '현재 목표와 관련된 정보가 없습니다.');
-  assert.ok(noInfo, 'empty intro paints the no-target-goal message');
-  assert.equal(noInfo.style, '#7a6f69', 'no-info fill is the native muted brown');
-  assert.ok(noInfo.font.includes('RoP5NanumGothic'), 'no-info uses Slot 1');
-  assert.ok(
-    Math.abs(noInfo.x + (noInfo.text.length * 9) / 2 - 646) < 1,
-    'no-info text is centred at x=646',
-  );
-  assert.ok(Math.abs(noInfo.y - 474.5) < 0.01, 'no-info baseline is middle-anchored at y=468');
-  const noInfoStroke = strokeTexts.find((entry) => entry.text === '현재 목표와 관련된 정보가 없습니다.');
-  assert.ok(noInfoStroke, 'no-info outline painted');
-  assert.equal(noInfoStroke.style, '#262121', 'no-info outline is the native dark brown');
-  assert.ok(
-    rects.some((rect) => rect.x === 341 && rect.y === 454 && rect.w === 611 && rect.h === 28),
-    'no-info clip is the inflated {343,456,607,24} rect',
-  );
-  assert.ok(spriteDrawIndex(draws, 21, 0, 0) > spriteDrawIndex(draws, 17, 790, 0),
-    'Form58 chrome paints after the Form55 intro rail');
-});
-
-test('wave4-collection: locked Form56 character masks bio, no top arrow at start 0, divider at (555,159)', () => {
-  const seen = [];
-  const assets = recordingAssets(seen);
-  const { ctx, texts, strokeTexts, draws } = recordingCtx();
-  const items = [
-    {
-      title: 'SECRETNAME',
-      unlocked: false,
-      job: 'SECRETJOB',
-      gender: 'SECRETGEN',
-      description: 'SECRETDESC',
-      notes: [{ title: 'SECRETNOTE', description: 'SECRETNOTEBODY', unlocked: false }],
-    },
-    { title: '양태일', unlocked: true, description: '형사 설명' },
-    { title: '박윤서', unlocked: true, description: '사진가 설명' },
+    createCflUiCollectionForm(realParsedForm(55), {
+      surface: SURFACE, unlocked: 10, total: 100, hasTargetGoal: false,
+    }),
+    createCflUiCollectionForm(realParsedForm(56), {
+      surface: SURFACE,
+      viewMode: '1card',
+      characters: [{ name: '양태일', unread: true }],
+      notes: [{ label: '성별', value: '남' }],
+    }),
+    createCflUiCollectionForm(realParsedForm(57), {
+      surface: SURFACE,
+      folders: [{ title: '메인스트림', unlocked: 1, total: 2, unread: true }],
+      rows: [{ title: '사건0', unlocked: true }],
+    }),
+    createCflUiCollectionForm(realParsedForm(58), {
+      surface: SURFACE, activeTab: 0, tabCounts: [2, 12, 101, 0],
+    }),
   ];
-  const frame = {
-    screen: 'collection',
-    formId: 12,
-    collectionView: { selected: 0, state: { activeCategory: 0, items: { 0: items } } },
-    buttons: collectionTabButtons(0),
-    spriteOps: [spr(17, 23, -159, -79)],
-  };
-  const painted = paintRoP5Collection(ctx, frame, PLAN, assets);
-  assert.ok(painted > 0, 'character pane painted');
-  const paintedTexts = texts.map((entry) => entry.text);
-  assert.ok(paintedTexts.includes('???'), 'locked character paints ???');
-  const joined = paintedTexts.join('\n');
-  for (const secret of ['SECRETNAME', 'SECRETJOB', 'SECRETGEN', 'SECRETDESC', 'SECRETNOTE', 'SECRETNOTEBODY']) {
-    assert.ok(!joined.includes(secret), `locked bio leak: ${secret}`);
+  const minimalCtx = {};
+  const rec = recordingCtx();
+  assert.doesNotThrow(() => drawCflUiForm(rec.ctx, null, null));
+  assert.doesNotThrow(() => drawCflUiForm(null, null, null));
+
+  for (const adapter of adapters) {
+    assert.doesNotThrow(() => drawCflUiForm(null, adapter.form, null), `null ctx safe for Form ${adapter.formId}`);
+    assert.doesNotThrow(() => drawCflUiForm(minimalCtx, adapter.form, null), `minimal ctx safe for Form ${adapter.formId}`);
+    const traceOps = drawTrace(null, adapter.form, null);
+    assert.ok(Array.isArray(traceOps), `trace emitted safely without ctx/assets for Form ${adapter.formId}`);
+    const localRec = recordingCtx();
+    const ops = drawTrace(localRec.ctx, adapter.form, null);
+    assertNoWireframes(localRec.fills, ops);
   }
-  const railIdx = spriteDrawIndex(draws, 17, 160, 0);
-  const slotIdx = imageDrawIndex(draws, assets.drawable, 212, 161);
-  assert.ok(railIdx >= 0 && slotIdx > railIdx, 'slot paints after the rail');
-  assert.equal(spriteDrawIndex(draws, 21, 238, 151), -1, 'no UP arrow when the strip starts at 0');
-  assert.equal(spriteDrawIndex(draws, 21, 238, 529), -1, 'no DOWN arrow when no characters remain below');
-  assert.equal(spriteDrawIndex(draws, 21, 238, 532), -1, 'old +3-shifted DOWN arrow position (238,532) is gone at cut 0');
-  assert.equal(countSeenData(seen, 1128, 2), 1, '1128:2 divider emitted once');
-  assert.ok(spriteDrawIndex(draws, 1128, 555, 159) >= 0, 'divider drawn at (555,159)');
-  assert.equal(countSeenData(seen, 264, 0), 1, 'settled bust background 264:0 emitted once at (560,0)');
-  assert.ok(spriteDrawIndex(draws, 264, 560, 0) >= 0, 'settled bust background 264:0 drawn at (560,0)');
-  assert.equal(countSeenData(seen, 264, 3), 1, 'settled nameplate 264:3 emitted once');
-  assert.ok(spriteDrawIndex(draws, 264, 835, 171) >= 0, 'settled nameplate 264:3 drawn at (835,171)');
-  assert.equal(countSeenData(seen, 264, 1), 0, 'appear bust background 264:1 never paints settled');
-  assert.equal(countSeenData(seen, 264, 4), 0, 'appear nameplate 264:4 never paints settled');
-  assert.equal(countSeenData(seen, 1128, 8), 1, 'dossier toggle 1128:8 emitted once');
-  assert.ok(spriteDrawIndex(draws, 1128, 878, 556) >= 0, 'toggle drawn at (878,556)');
-  assert.equal(countSeenData(seen, 1128, 5), 0, 'old dossier toggle 1128:5 never paints in 1-card mode');
-  assert.ok(spriteDrawIndex(draws, 17, 827, 609) >= 0, 'counter slash drawn at (827,609)');
-  assert.equal(digitTextAt(draws, 616), '0001', '1-card counter renders unlocked/total notes 00/01 at y=616');
-  assert.equal(spriteDrawIndex(draws, 17, 119, 144), -1, 'Form15 detail frame never auto-paints over Form56');
-  assert.equal(countSeenData(seen, 17, 0), 0, 'Form15 detail sprite 17:0 never paints');
-  assert.ok(imageDrawIndex(draws, assets.drawable, 188, 287) >= 0, 'first strip pip at (188,287)');
-  assert.equal(imageDrawIndex(draws, assets.drawable, 188, 209), -1, 'old pip position (188,209) is gone');
-  const unselected = texts.find((entry) => entry.text === '양태일' && entry.x > 200 && entry.x < 340);
-  assert.ok(unselected, 'unselected strip name painted');
-  assert.equal(unselected.style, '#f1f403', 'unselected strip name fill');
-  const unselectedStroke = strokeTexts.find((entry) => entry.text === '양태일'
-    && entry.x > 200 && entry.x < 340);
-  assert.ok(unselectedStroke, 'unselected strip name outline painted');
-  assert.equal(unselectedStroke.style, '#5c5f0c', 'unselected strip name outline');
 });
 
-test('wave4b-collection: Form56 1-card paints profile rows clear of the divider, no dossier name text', () => {
+test('wave3-collection: Form 12 hides backdrop/chrome roots at rest and wires appear->idle transitions', () => {
+  const coll = createCflUiCollectionForm(realParsedForm(12), { surface: SURFACE });
+  assert.equal(coll.formId, 12);
+  assert.ok(coll.form.roots.length > 0, 'Form 12 parsed roots exist');
+  assert.ok(coll.form.roots.every((root) => root.isHidden()), 'all Form 12 roots hidden at rest');
+
   const seen = [];
-  const assets = recordingAssets(seen);
-  const { ctx, texts, strokeTexts, rects, draws } = recordingCtx();
-  const items = [{
-    title: '홍길동이름',
-    unlocked: true,
-    gender: '남',
-    age: 27,
-    birthday: '12월 12일',
-    heightCm: 182,
-    weightKg: 76,
-    bloodType: 'A',
-    job: '형사직업',
-    description: '형사 설명 본문',
-  }];
-  const frame = {
-    screen: 'collection',
-    formId: 12,
-    collectionView: { selected: 0, state: { activeCategory: 0, items: { 0: items } } },
-    buttons: collectionTabButtons(0),
-    spriteOps: [spr(17, 23, -159, -79)],
-  };
-  const painted = paintRoP5Collection(ctx, frame, PLAN, assets);
-  assert.ok(painted > 0, 'dossier pane painted');
-  assert.ok(spriteDrawIndex(draws, 1128, 555, 159) >= 0, '1128:2 divider drawn at (555,159)');
-  assert.ok(spriteDrawIndex(draws, 264, 835, 171) >= 0, 'vertical watermark sprite at (835,171)');
-  assert.ok(
-    !texts.some((entry) => entry.text === '홍길동이름' && entry.x >= 835),
-    'no dossier name text over the watermark sprite',
-  );
-  assert.ok(!texts.some((entry) => entry.text === '형사 설명 본문'), 'note paragraph never paints in 1-card mode');
-  for (const label of ['성별', '연령', '생일', '신장', '체중', '혈액형', '직업']) {
-    assert.ok(texts.some((entry) => entry.text === label), `profile label ${label} painted`);
+  const rec = recordingCtx();
+  const ops = drawTrace(rec.ctx, coll.form, fakeAssets(seen));
+  assert.equal(ops.length, 0, 'Form 12 emits no stray ops at rest');
+  assert.equal(seen.length, 0, 'no hidden #New or Form 15 sprites leak on Form 12 rest draw');
+  assertNoWireframes(rec.fills, ops);
+
+  // Appear -> idle SPRITE_END legs on Form 12 (3->2, 6->5, 9->8, 12->11, 15->14, 18->17).
+  for (const [appearReg, idleReg] of [[3, 2], [6, 5], [9, 8], [12, 11], [15, 14], [18, 17]]) {
+    const appear = coll.form.controlByReg(appearReg);
+    const idle = coll.form.controlByReg(idleReg);
+    appear.setVisible(true);
+    idle.setVisible(false);
+    assert.equal(appear.fireEvent(CFL_UI_EVENT.SPRITE_END, {}), true, `reg ${appearReg} transitions to ${idleReg}`);
+    assert.equal(appear.isHidden(), true, `appear reg ${appearReg} hidden after SPRITE_END`);
+    assert.equal(idle.isHidden(), false, `idle reg ${idleReg} shown after SPRITE_END`);
+    assert.equal(idle.fireEvent(CFL_UI_EVENT.SPRITE_END, {}), false, `idle reg ${idleReg} suppresses loop end`);
   }
-  const genderLabel = texts.find((entry) => entry.text === '성별');
-  assert.ok(
-    Math.abs(genderLabel.x + genderLabel.text.length * 9 + genderLabel.text.length - 1 - 556) < 2,
-    'profile labels right-align to the 556 divider edge',
-  );
-  assert.ok(rects.some((rect) => rect.x === 382 && rect.y === 201 && rect.w === 176 && rect.h === 32),
-    'first profile label clip is the inflated {384,203,172,28} rect');
-  const job = texts.find((entry) => entry.text === '형사직업' && entry.x === 587);
-  assert.ok(job, 'profile job value paints at x=587');
-  assert.equal(job.style, '#f4f7a2', 'profile value fill');
-  const jobStroke = strokeTexts.find((entry) => entry.text === '형사직업');
-  assert.ok(jobStroke, 'profile value outline painted');
-  assert.equal(jobStroke.style, '#373906', 'profile value outline');
-  assert.ok(texts.some((entry) => entry.text === '27' && entry.x === 587), 'age value paints');
-  assert.ok(texts.some((entry) => entry.text === '182cm' && entry.x === 587), 'height value paints');
-  assert.ok(texts.some((entry) => entry.text === '76kg' && entry.x === 587), 'weight value paints');
 });
 
-test('wave4b-collection: Form56 2-card mode places cards, body text, pips and arrows natively', () => {
+test('wave4-collection: Form 58 common rail hydrates active/inactive tabs, unread badge tiers, and digits', () => {
   const seen = [];
-  const assets = recordingAssets(seen);
-  const { ctx, texts, strokeTexts, draws } = recordingCtx();
-  const items = [
-    { title: '첫째인물', unlocked: true, description: '첫째 설명' },
-    { title: '둘째인물', unlocked: true, description: '둘째 설명' },
-    { title: '셋째인물', unlocked: true, description: '셋째 설명' },
-  ];
-  const frame = {
-    screen: 'collection',
-    formId: 12,
-    collectionView: {
-      selected: 0, dossierMode: 0, state: { activeCategory: 0, items: { 0: items } },
-    },
-    buttons: collectionTabButtons(0),
-    spriteOps: [spr(17, 23, -159, -79)],
-  };
-  const painted = paintRoP5Collection(ctx, frame, PLAN, assets);
-  assert.ok(painted > 0, '2-card pane painted');
-  const card1Idx = spriteDrawIndex(draws, 1128, 376, 134);
-  const card2Idx = spriteDrawIndex(draws, 1128, 376, 357);
-  assert.ok(card1Idx >= 0, 'card 1 1128:0 drawn at (376,134)');
-  assert.ok(card2Idx > card1Idx, 'card 2 1128:0 drawn at (376,357) after card 1');
-  assert.equal(countSeenData(seen, 1128, 0), 2, 'both cards emit 1128:0');
-  assert.equal(countSeenData(seen, 1128, 1), 0, 'shrunken animation card 1128:1 never paints');
-  assert.equal(spriteDrawIndex(draws, 1128, 362, 64), -1, 'old card 1 position (362,64) is gone');
-  assert.equal(spriteDrawIndex(draws, 1128, 362, 324), -1, 'old card 2 position (362,324) is gone');
-  const firstBody = texts.find((entry) => entry.text === '첫째 설명' && entry.x === 402);
-  const secondBody = texts.find((entry) => entry.text === '둘째 설명' && entry.x === 402);
-  assert.ok(firstBody, 'first card body paints in Slot 0 at x=402');
-  assert.ok(secondBody, 'second card body paints in Slot 0 at x=402');
-  assert.ok(secondBody.y > firstBody.y + 200, 'second card body sits in the y=357 card band');
-  assert.equal(firstBody.style, '#adab92', 'card body fill is the native dossier olive');
-  assert.ok(firstBody.font.includes('RoP5Yba'), 'card body uses Slot 0 RoP5Yba');
-  const bodyStroke = strokeTexts.find((entry) => entry.text === '첫째 설명');
-  assert.ok(bodyStroke, 'card body outline painted');
-  assert.equal(bodyStroke.style, '#3f401a', 'card body outline is the native dark olive');
-  assert.ok(
-    !texts.some((entry) => entry.text === '첫째인물' && entry.x === 464),
-    'old white character-name card title is gone',
-  );
-  assert.equal(digitTextAt(draws, 325), '01', 'first card index renders 01 at y=325');
-  assert.equal(digitTextAt(draws, 548), '02', 'second card index renders 02 at y=548');
-  assert.equal(imageDrawIndex(draws, assets.drawable, 384, 118), -1, 'no unread badge without unread items');
-  const pipIdx = imageDrawIndex(draws, assets.drawable, 340, 243);
-  assert.ok(pipIdx >= 0, 'file pips paint at x=340 y=243');
-  assert.ok(imageDrawIndex(draws, assets.drawable, 340, 265) >= 0, 'second file pip steps 22px to y=265');
-  assert.equal(imageDrawIndex(draws, assets.drawable, 344, 203), -1, 'old pip position (344,203) is gone');
-  assert.equal(spriteDrawIndex(draws, 21, 612, 92), -1, 'no UP arrow on file page 0');
-  const downIdx = spriteDrawIndex(draws, 21, 612, 554);
-  assert.ok(downIdx > card2Idx, 'DOWN arrow 21:10 at (612,554) paints after both cards');
-  assert.equal(spriteDrawIndex(draws, 21, 622, 582), -1, 'old DOWN arrow position is gone');
-  assert.equal(countSeenData(seen, 1128, 5), 1, '2-card toggle 1128:5 emitted once');
-  assert.ok(spriteDrawIndex(draws, 1128, 878, 556) >= 0, 'toggle drawn at (878,556)');
-  assert.equal(countSeenData(seen, 1128, 6), 0, 'alpha toggle cut 1128:6 never paints');
-  assert.equal(countSeenData(seen, 1128, 8), 0, '1-card toggle 1128:8 never paints in 2-card mode');
-  assert.equal(countSeenData(seen, 1128, 2), 0, '1-card divider never paints in 2-card mode');
-  assert.equal(countSeenData(seen, 17, 32), 1, 'card slash 17:32 painted exactly once');
-  assert.ok(spriteDrawIndex(draws, 17, 827, 609) >= 0, 'card slash drawn at (827,609)');
-  assert.equal(digitTextAt(draws, 616), '0103', '2-card counter renders 01/03 at y=616');
-  assert.ok(
-    spriteDrawIndex(draws, 263, 851, 0) > card2Idx,
-    'Form58 close X paints after the 2-card pane',
-  );
-});
-
-test('wave4-collection: Form57 derives grouped folders, renders counters, paints arrow pairs, no banner', () => {
-  const seen = [];
-  const assets = recordingAssets(seen);
-  const { ctx, texts, strokeTexts, draws } = recordingCtx();
-  const items = [];
-  for (let i = 0; i < 60; i += 1) {
-    items.push({
-      title: `사건${i}`, tag: '메인스트림', unlocked: i < 10, unread: i === 0,
-    });
-  }
-  for (let i = 0; i < 44; i += 1) {
-    items.push({ title: `후속사건${i}`, tag: '위기의 남자', unlocked: true });
-  }
-  const frame = {
-    screen: 'collection',
-    formId: 12,
-    collectionView: { selected: -1, state: { activeCategory: 1, items: { 1: items } } },
-    buttons: collectionTabButtons(1),
-    spriteOps: [spr(17, 23, -159, -79)],
-  };
-  const painted = paintRoP5Collection(ctx, frame, PLAN, assets);
-  assert.ok(painted > 0, 'other pane painted');
-  const paintedTexts = texts.map((entry) => entry.text);
-  assert.ok(paintedTexts.includes('메인스트림'), 'first derived folder name painted');
-  assert.ok(paintedTexts.includes('위기의 남자'), 'second derived folder name painted');
-  const selectedFolder = texts.find((entry) => entry.text === '메인스트림' && entry.style === '#ffe700');
-  assert.ok(selectedFolder, 'selected folder title uses the native yellow fill');
-  const selectedStroke = strokeTexts.find((entry) => entry.text === '메인스트림' && entry.style === '#b97000');
-  assert.ok(selectedStroke, 'selected folder outline painted');
-  const unselectedFolder = texts.find((entry) => entry.text === '위기의 남자' && entry.style === '#b2b810');
-  assert.ok(unselectedFolder, 'unselected folder title uses the native olive fill');
-  const unselectedStroke = strokeTexts.find((entry) => entry.text === '위기의 남자' && entry.style === '#321e00');
-  assert.ok(unselectedStroke, 'unselected folder outline painted');
-  assert.ok(
-    !texts.some((entry) => entry.text === '메인스트림' && entry.x >= 662),
-    'fabricated banner title never paints',
-  );
-  assert.equal(countSeenData(seen, 17, 18), 0, 'fabricated 17:18 banner header never paints');
-  assert.equal(digitTextAt(draws, 282), '1060', 'folder 0 digits are 10/60, not 00/00');
-  assert.equal(digitTextAt(draws, 401), '4444', 'folder 1 digits are 44/44');
-  assert.equal(digitTextAt(draws, 520), '', 'no ghost third folder digits');
-  assert.equal(digitTextAt(draws, 283), '', 'no stray folder digit row at old y=283');
-  assert.equal(digitTextAt(draws, 616, 900), '60', 'folder total renders full 60 at the native y=616 position');
-  assert.equal(digitTextAt(draws, 616), '1060', 'folder counter renders 10/60 at y=616');
-  assert.ok(spriteDrawIndex(draws, 17, 897, 609) >= 0, 'list counter slash drawn at (897,609)');
-  assert.equal(countSeenData(seen, 17, 32), 1, 'list counter slash 17:32 emitted once');
-  assert.equal(countSeenData(seen, 21, 6), 0, 'no UP arrows at scroll start 0 (folder strip + list)');
-  assert.equal(countSeenData(seen, 21, 10), 2, 'two yellow DOWN arrows (folder strip + list)');
-  const folderSlotIdx = imageDrawIndex(draws, assets.drawable, 216, 178);
-  const folderPipIdx = imageDrawIndex(draws, assets.drawable, 165, 210);
-  assert.ok(folderPipIdx >= 0 && folderPipIdx < folderSlotIdx, 'folder pips paint before folder icons');
-  const folderDownIdx = spriteDrawIndex(draws, 21, 238, 529);
-  assert.ok(folderDownIdx > folderSlotIdx && folderSlotIdx >= 0, 'folder DOWN arrow paints after folder slots');
-  assert.ok(imageDrawIndex(draws, assets.drawable, 238, 181) >= 0, 'folder unread badge at (238,181)');
-  const rowIdx = imageDrawIndex(draws, assets.drawable, 455, 186);
-  const listDownIdx = spriteDrawIndex(draws, 21, 622, 529);
-  const listFrameIdx = spriteDrawIndex(draws, 1130, 340, 146);
-  assert.ok(rowIdx >= 0, 'first row icon 18:13 paints at (455,186)');
-  assert.equal(imageDrawIndex(draws, assets.drawable, 470, 192), -1, 'old row icon position is gone');
-  assert.ok(listDownIdx > -1 && listDownIdx < rowIdx, 'list DOWN arrow paints before list rows');
-  assert.ok(listDownIdx > listFrameIdx && listFrameIdx >= 0, 'list DOWN arrow paints after the 1130 frame');
-  assert.equal(spriteDrawIndex(draws, 21, 238, 532), -1, 'old +3-shifted folder DOWN arrow position (238,532) is gone at cut 0');
-  assert.equal(spriteDrawIndex(draws, 21, 622, 532), -1, 'old +3-shifted list DOWN arrow position (622,532) is gone at cut 0');
-  assert.equal(digitTextAt(draws, 180), '01', 'first row index renders 01 at y=180');
-  const rowTitle = texts.find((entry) => entry.text === '사건0' && entry.x === 510);
-  assert.ok(rowTitle, 'unlocked row title paints in Slot 0 at x=510');
-  assert.equal(rowTitle.style, '#c78716', 'unlocked row title fill');
-  const rowStroke = strokeTexts.find((entry) => entry.text === '사건0');
-  assert.ok(rowStroke, 'unlocked row outline painted');
-  assert.equal(rowStroke.style, '#361c0b', 'unlocked row title outline');
-  assert.ok(
-    spriteDrawIndex(draws, 263, 851, 0) > listFrameIdx,
-    'Form58 close X paints after the Form57 list frame',
-  );
-  const scrolledSeen = [];
-  const scrolled = recordingCtx();
-  const scrolledFrame = {
-    screen: 'collection',
-    formId: 12,
-    collectionView: {
-      selected: -1,
-      folderStart: 1,
-      page: 1,
-      state: { activeCategory: 1, items: { 1: items } },
-    },
-    buttons: collectionTabButtons(1),
-    spriteOps: [spr(17, 23, -159, -79)],
-  };
-  paintRoP5Collection(scrolled.ctx, scrolledFrame, PLAN, recordingAssets(scrolledSeen));
-  assert.equal(countSeenData(scrolledSeen, 21, 6), 2, 'UP arrows paint when scrolled (folder strip + list)');
-  assert.ok(spriteDrawIndex(scrolled.draws, 21, 238, 151) >= 0, 'folder UP arrow at (238,151) when scrolled');
-  assert.ok(spriteDrawIndex(scrolled.draws, 21, 622, 154) >= 0, 'list UP arrow at (622,154) when scrolled');
-});
-
-test('wave3b-collection: standalone Form58 common paints only the common rail chrome', () => {
-  const seen = [];
-  const assets = recordingAssets(seen);
-  const { ctx, fills, draws } = recordingCtx();
-  const items = Array.from({ length: 12 }, (_, i) => ({ title: `인물${i}`, unlocked: true, unread: true }));
-  const frame = {
-    screen: 'collection',
-    formId: 58,
-    collectionView: {
-      tab: 'common', selected: -1, state: { activeCategory: 0, items: { 0: items } },
-    },
-    buttons: collectionTabButtons(0),
-    spriteOps: [spr(17, 23, -159, -79)],
-  };
-  const painted = paintRoP5Collection(ctx, frame, PLAN, assets);
-  assert.ok(painted > 0, 'standalone common chrome painted');
-  assert.equal(countSeenData(seen, 21, 0), 1, '21:0 header bar emitted once');
-  assert.equal(countSeenData(seen, 19, 0), 1, '19:0 crest emitted once');
-  assert.equal(countSeenData(seen, 19, 3), 1, '19:3 title emitted once');
-  for (const dataIdx of [12, 19, 26, 33]) {
-    assert.equal(countSeenData(seen, 19, dataIdx), 1, `standalone tab 19:${dataIdx} inactive once`);
-  }
-  assert.equal(countSeenData(seen, 19, 15), 0, 'no active tab on standalone common');
-  assert.equal(countSeenData(seen, 19, 16), 0, 'no active tab on standalone common');
-  assert.ok(spriteDrawIndex(draws, 19, 0, 248) >= 0, 'inactive standalone tab drawn at (0,248)');
-  assert.equal(countSeenData(seen, 30, 0), 1, 'badge 30:0 for 12 unread cat-0 items');
-  assert.ok(spriteDrawIndex(draws, 30, 0, 248) >= 0, 'badge sprite at (0,248)');
-  assert.equal(digitTextAt(draws, 266), '12', 'badge digits render 12 centred at y=266');
-  assert.equal(countSeenData(seen, 17, 15), 0, 'no subform rail behind standalone common');
-  assert.equal(seenData(seen, 1127).length, 0, 'no Form55 intro sprites');
-  assert.equal(seenData(seen, 1128).length, 0, 'no Form56 sprites');
-  assert.equal(seenData(seen, 1130).length, 0, 'no Form57 sprites');
-  assert.equal(imageDrawIndex(draws, assets.drawable, 212, 161), -1, 'no character portrait');
-  assert.equal(countSeenData(seen, 263, 0), 1, 'close X emitted once');
-  assert.ok(
-    spriteDrawIndex(draws, 263, 851, 0) > spriteDrawIndex(draws, 19, -30, 535),
-    'close X paints after the last tab',
-  );
-  assert.ok(!fills.some((fill) => fill.style === '#0a0d12'), 'no opaque base on standalone common');
-});
-
-test('wave3b-collection: Form15 detail popup paints only when explicitly open', () => {
-  const makeFrame = (extraView) => ({
-    screen: 'collection',
-    formId: 12,
-    collectionView: {
-      selected: 0,
-      ...extraView,
-      state: {
-        activeCategory: 0,
-        items: { 0: [{ title: '홍길동이름', unlocked: true, description: '형사 설명 본문' }] },
-      },
-    },
-    buttons: collectionTabButtons(0),
-    spriteOps: [spr(17, 23, -159, -79)],
+  const assets = fakeAssets(seen);
+  const rec = recordingCtx();
+  const selected = [];
+  const closes = [];
+  const coll = createCflUiCollectionForm(realParsedForm(58), {
+    surface: SURFACE,
+    activeTab: 0,
+    tabCounts: [2, 12, 101, 0],
+    onSelectTab: (arg) => selected.push(arg),
+    onClose: (arg) => closes.push(arg),
   });
-  const closedSeen = [];
-  const closedAssets = recordingAssets(closedSeen);
-  const closed = recordingCtx();
-  paintRoP5Collection(closed.ctx, makeFrame({}), PLAN, closedAssets);
-  assert.equal(
-    spriteDrawIndex(closed.draws, 17, 119, 144), -1,
-    'selected unlocked item alone never opens the Form15 frame',
-  );
-  assert.equal(spriteDrawIndex(closed.draws, 263, 759, 112), -1, 'no detail close X when closed');
-  assert.ok(!closed.texts.some((entry) => entry.x === 450), 'no detail title column when closed');
-  const openSeen = [];
-  const openAssets = recordingAssets(openSeen);
-  const open = recordingCtx();
-  paintRoP5Collection(open.ctx, makeFrame({ detailOpen: true }), PLAN, openAssets);
-  assert.ok(spriteDrawIndex(open.draws, 17, 119, 144) >= 0, 'detail frame paints at (119,144) when open');
-  assert.ok(spriteDrawIndex(open.draws, 263, 759, 112) >= 0, 'detail close X paints when open');
-  assert.ok(
-    open.texts.some((entry) => entry.text === '홍길동이름' && entry.x === 450),
-    'detail title paints at x=450 when open',
-  );
-});
+  assert.equal(coll.formId, 58);
 
-test('wave3b-collection: strip unread badge at (252,y+10), selected name colours, arrows follow start', () => {
-  const seen = [];
-  const assets = recordingAssets(seen);
-  const { ctx, texts, strokeTexts, draws } = recordingCtx();
-  const items = Array.from({ length: 7 }, (_, i) => ({
-    title: `인물${i}`, unlocked: true, unread: i === 3,
-  }));
-  const frame = {
-    screen: 'collection',
-    formId: 12,
-    collectionView: { selected: 3, state: { activeCategory: 0, items: { 0: items } } },
-    buttons: collectionTabButtons(0),
-    spriteOps: [spr(17, 23, -159, -79)],
-  };
-  paintRoP5Collection(ctx, frame, PLAN, assets);
-  assert.ok(imageDrawIndex(draws, assets.drawable, 252, 171) >= 0, 'unread badge 18:7 at (252,171)');
-  assert.equal(imageDrawIndex(draws, assets.drawable, 252, 161), -1, 'old badge position (252,161) is gone');
-  assert.ok(spriteDrawIndex(draws, 21, 238, 151) >= 0, 'UP arrow paints when the strip is scrolled');
-  assert.ok(spriteDrawIndex(draws, 21, 238, 529) >= 0, 'DOWN arrow at (238,529) when more remain');
-  const selectedName = texts.find((entry) => entry.text === '인물3');
-  assert.ok(selectedName, 'selected strip name painted');
-  assert.equal(selectedName.style, '#ffffff', 'selected strip name fill');
-  const selectedStroke = strokeTexts.find((entry) => entry.text === '인물3');
-  assert.ok(selectedStroke, 'selected strip name outline painted');
-  assert.equal(selectedStroke.style, '#34a0ea', 'selected strip name outline');
-});
+  // Idle rail sprites visible; appear/disappear/press overlays hidden.
+  for (const reg of [0, 3, 6, 76]) {
+    assert.equal(coll.form.controlByReg(reg).isHidden(), false, `Form 58 idle reg ${reg} visible`);
+  }
+  for (const reg of [1, 2, 4, 5, 7, 8, 77, 78, 79]) {
+    assert.equal(coll.form.controlByReg(reg).isHidden(), true, `Form 58 overlay reg ${reg} hidden`);
+  }
 
-test('wave3b-collection: 2-card mode draws selected character note bodies, badge and note indices', () => {
-  const seen = [];
-  const assets = recordingAssets(seen);
-  const { ctx, texts, draws } = recordingCtx();
-  const items = [{
-    title: '첫째인물',
-    unlocked: true,
-    description: '인물 설명',
-    notes: [
-      { description: '노트본문일', unread: true, index: 14 },
-      { description: '노트본문이', index: 13 },
+  // Active tab 0 shows active reg 13 (rest 9 hidden); tabs 1..3 show rest regs.
+  assert.equal(coll.form.controlByReg(9).isHidden(), true);
+  assert.equal(coll.form.controlByReg(13).isHidden(), false);
+  for (const [restReg, activeReg] of [[19, 23], [29, 33], [39, 43]]) {
+    assert.equal(coll.form.controlByReg(restReg).isHidden(), false);
+    assert.equal(coll.form.controlByReg(activeReg).isHidden(), true);
+  }
+
+  // Badge width tiers: 2 -> d1 (17), 12 -> d2 (26), 101 -> d3 (38), 0 -> none.
+  const tierChecks = [
+    [16, 17, 18, 17],
+    [26, 27, 28, 26],
+    [36, 37, 38, 38],
+    [46, 47, 48, null],
+  ];
+  for (const [d2, d1, d3, expected] of tierChecks) {
+    for (const reg of [d2, d1, d3]) {
+      assert.equal(
+        coll.form.controlByReg(reg).parent.isHidden(),
+        reg !== expected,
+        `badge reg ${reg} parent visibility (expected ${expected})`,
+      );
+    }
+  }
+
+  const ops = drawTrace(rec.ctx, coll.form, assets);
+  assert.ok(ops.length > 0, 'Form 58 draws rail sprites and badge counters');
+  assertNoWireframes(rec.fills, ops);
+  const badgeOps = findNumberOps(ops, 'tabCount');
+  assert.deepEqual(
+    badgeOps.map((op) => ({ setNo: op.setNo, baseImg: op.baseImg, value: op.value })),
+    [
+      { setNo: 32, baseImg: 1, value: 2 },
+      { setNo: 32, baseImg: 1, value: 12 },
+      { setNo: 32, baseImg: 1, value: 101 },
     ],
-  }];
-  const frame = {
-    screen: 'collection',
-    formId: 12,
-    collectionView: {
-      selected: 0, dossierMode: 0, state: { activeCategory: 0, items: { 0: items } },
-    },
-    buttons: collectionTabButtons(0),
-    spriteOps: [spr(17, 23, -159, -79)],
-  };
-  paintRoP5Collection(ctx, frame, PLAN, assets);
-  assert.ok(texts.some((entry) => entry.text === '노트본문일' && entry.x === 402), 'first note body at x=402');
-  assert.ok(texts.some((entry) => entry.text === '노트본문이' && entry.x === 402), 'second note body at x=402');
-  assert.ok(imageDrawIndex(draws, assets.drawable, 384, 118) >= 0, 'note unread badge at (384,118)');
-  assert.equal(digitTextAt(draws, 325), '15', 'first card index is note index+1 (15)');
-  assert.equal(digitTextAt(draws, 548), '14', 'second card index is note index+1 (14)');
-  assert.equal(digitTextAt(draws, 616), '0202', 'counter renders unlocked/total notes 02/02');
+  );
+  const renderedDigits = badgeOps.map((op) => badgeDigitsAt(rec.draws, op.clip[1]));
+  assert.deepEqual(renderedDigits, ['2', '12', '101'], 'SET_32:1 digit strip renders unread counts');
+
+  // Standalone common (activeTab: null) shows all 4 rest tabs and hides active tabs.
+  coll.setState({ activeTab: null, tabCounts: [0, 0, 0, 101] });
+  for (const [restReg, activeReg] of [[9, 13], [19, 23], [29, 33], [39, 43]]) {
+    assert.equal(coll.form.controlByReg(restReg).isHidden(), false);
+    assert.equal(coll.form.controlByReg(activeReg).isHidden(), true);
+  }
+  assert.equal(coll.form.controlByReg(48).parent.isHidden(), false, 'tab 3 count 101 enables d3 tier');
+  assert.equal(coll.form.controlByReg(17).parent.isHidden(), true, 'tab 0 count 0 hides d1 tier');
+
+  // Re-activating tab 0 and completing appear leg 10 -> shows active reg 13 (not rest 9).
+  coll.setState({ activeTab: 0 });
+  coll.form.controlByReg(10).setVisible(true);
+  coll.form.controlByReg(13).setVisible(false);
+  coll.form.controlByReg(9).setVisible(false);
+  assert.equal(coll.form.controlByReg(10).fireEvent(CFL_UI_EVENT.SPRITE_END, {}), true);
+  assert.equal(coll.form.controlByReg(13).isHidden(), false, 'appear leg 10 lands on active reg 13');
+  assert.equal(coll.form.controlByReg(9).isHidden(), true);
+
+  // Release-inside-only tab selection and cancel close.
+  assert.equal(fireKey(coll.form.controlByReg(51), PRESS), false);
+  assert.equal(selected.length, 0);
+  assert.equal(fireKey(coll.form.controlByReg(52), RELEASE_IN), true);
+  assert.deepEqual(selected.map((e) => ({ category: e.category, tab: e.tab })), [{ category: 1, tab: 'case' }]);
+  assert.equal(fireKey(coll.form.controlByReg(50), RELEASE_IN), true);
+  assert.deepEqual(closes, [{ reason: 'cancel' }]);
 });
 
-test('wave3b-collection: locked Form57 folders and rows mask names as ??????', () => {
-  const seen = [];
-  const assets = recordingAssets(seen);
-  const { ctx, texts, draws } = recordingCtx();
-  const items = Array.from({ length: 5 }, (_, i) => ({
-    title: `SECRETROW${i}`, tag: '잠긴폴더', unlocked: false,
-  }));
-  const frame = {
-    screen: 'collection',
-    formId: 12,
-    collectionView: { selected: -1, state: { activeCategory: 1, items: { 1: items } } },
-    buttons: collectionTabButtons(1),
-    spriteOps: [spr(17, 23, -159, -79)],
-  };
-  paintRoP5Collection(ctx, frame, PLAN, assets);
-  const joined = texts.map((entry) => entry.text).join('\n');
-  assert.ok(!joined.includes('SECRETROW'), 'locked row titles never leak');
-  assert.ok(!joined.includes('잠긴폴더'), 'locked folder name never leaks');
-  assert.ok(texts.some((entry) => entry.text === '??????' && entry.x === 510), 'locked row paints ??????');
-  const lockedRow = texts.find((entry) => entry.text === '??????' && entry.x === 510);
-  assert.equal(lockedRow.style, '#828282', 'locked row fill');
-  assert.ok(imageDrawIndex(draws, assets.drawable, 455, 186) >= 0, 'locked row icon paints at (455,186)');
-  assert.ok(
-    seen.some((entry) => entry.type === 'imageAt' && entry.setNo === 18 && entry.imgNo === 1),
-    'locked row icon is IMG 18:1',
-  );
-  assert.ok(
-    seen.some((entry) => entry.type === 'imageAt' && entry.setNo === 18 && entry.imgNo === 21),
-    'locked row index is IMG 18:21',
-  );
-  assert.equal(digitTextAt(draws, 282), '0005', 'locked folder counts render 00/05');
-});
-
-test('wave3b-collection: intro with hasTargetGoal=false paints no-info instead of goal items', () => {
-  const seen = [];
-  const assets = recordingAssets(seen);
-  const { ctx, texts } = recordingCtx();
-  const frame = {
-    screen: 'collection',
-    formId: 12,
-    collectionView: {
-      tab: 'intro',
-      selected: -1,
+test('wave4-collection: Form 55 intro paints achievement percentage and empty-goal fallback natively', () => {
+  withFontMetrics(() => {
+    const rec = recordingCtx();
+    const coll = createCflUiCollectionForm(realParsedForm(55), {
+      surface: SURFACE,
+      unlocked: 0,
+      total: 550,
       hasTargetGoal: false,
-      introItems: [{ title: '목표항목', unlocked: true }],
-      state: { activeCategory: 0, counts: { unlocked: 1, total: 2 }, items: { 0: [] } },
-    },
-    buttons: collectionTabButtons(0),
-    spriteOps: [spr(17, 23, -159, -79)],
-  };
-  paintRoP5Collection(ctx, frame, PLAN, assets);
-  const paintedTexts = texts.map((entry) => entry.text);
-  assert.ok(paintedTexts.includes('현재 목표와 관련된 정보가 없습니다.'), 'no-info message paints');
-  assert.ok(!paintedTexts.includes('목표항목'), 'goal item title never paints without a target goal');
-  assert.ok(
-    !seen.some((entry) => entry.type === 'imageAt' && entry.setNo === 20),
-    'no intro goal grid images paint',
-  );
+    });
+    assert.equal(coll.formId, 55);
+    for (const reg of [0, 3, 6]) {
+      assert.equal(coll.form.controlByReg(reg).isHidden(), false, `Form 55 rest sprite reg ${reg} visible`);
+    }
+    for (const reg of [1, 2, 4, 5, 7, 8]) {
+      assert.equal(coll.form.controlByReg(reg).isHidden(), true, `Form 55 overlay reg ${reg} hidden`);
+    }
+
+    const ops = drawTrace(rec.ctx, coll.form, fakeAssets());
+    assertNoWireframes(rec.fills, ops);
+
+    const title = findTextOp(ops, '총 컬렉션 달성도');
+    assert.ok(title, 'achievement label emitted');
+    assert.equal(title.fontSlot, 0);
+    assert.equal(title.fontSize, 38);
+    assert.equal(title.color, '#f2fa18');
+    assert.equal(title.outlineColor, '#343a10');
+    assert.deepEqual(title.box, [433, 162, 336, 50]);
+    assert.deepEqual(title.clip, [433, 162, 336, 60]);
+
+    const pct = findTextOp(ops, '0% (0/550)');
+    assert.ok(pct, 'achievement value emitted');
+    assert.equal(pct.fontSlot, 1);
+    assert.equal(pct.fontSize, 20);
+    assert.equal(pct.color, '#99b113');
+    assert.equal(pct.outlineColor, '#4f560a');
+    assert.deepEqual(pct.box, [776, 180, 176, 24]);
+
+    const emptyGoal = findTextOp(ops, '현재 목표와 관련된 정보가 없습니다.');
+    assert.ok(emptyGoal, 'empty target goal message emitted');
+    assert.equal(emptyGoal.fontSlot, 1);
+    assert.equal(emptyGoal.fontSize, 20);
+    assert.equal(emptyGoal.color, '#7a6f69');
+    assert.equal(emptyGoal.outlineColor, '#262121');
+    assert.deepEqual(emptyGoal.box, [343, 456, 607, 24]);
+
+    // Non-empty floor percentage and hiding empty-goal line when a target goal exists.
+    coll.setState({ unlocked: 173, total: 544, hasTargetGoal: true });
+    const withGoalOps = drawTrace(recordingCtx().ctx, coll.form, fakeAssets());
+    assert.ok(findTextOp(withGoalOps, '31% (173/544)'), 'floor percentage updates on setState');
+    assert.equal(findTextOp(withGoalOps, '현재 목표와 관련된 정보가 없습니다.'), null, 'empty goal line hidden when hasTargetGoal=true');
+
+    // Empty targetGoals array also triggers the empty-goal line.
+    const emptyArr = createCflUiCollectionForm(realParsedForm(55), {
+      surface: SURFACE, unlocked: 1, total: 2, targetGoals: [],
+    });
+    const emptyArrOps = drawTrace(recordingCtx().ctx, emptyArr.form, fakeAssets());
+    assert.ok(findTextOp(emptyArrOps, '현재 목표와 관련된 정보가 없습니다.'), 'empty targetGoals shows fallback');
+  });
+  assert.equal(getRop5FontMetrics(), null);
 });
 
-test('wave3b-collection: pressed Cancel swaps the close X to 263:2, badge 30:2 at 100+', () => {
-  const seen = [];
-  const assets = recordingAssets(seen);
-  const { ctx, draws } = recordingCtx();
-  const buttons = collectionTabButtons(0).map((btn, i) => (
-    i === 0 ? { ...btn, unreadCount: 101 } : btn
-  ));
-  const frame = {
-    screen: 'collection',
-    formId: 58,
-    pressedPanel: 'CollectionCancel',
-    collectionView: {
-      tab: 'common', selected: -1, state: { activeCategory: 0, items: { 0: [] } },
-    },
-    buttons,
-    spriteOps: [spr(17, 23, -159, -79)],
-  };
-  paintRoP5Collection(ctx, frame, PLAN, assets);
-  assert.equal(countSeenData(seen, 263, 2), 1, 'pressed Cancel emits 263:2');
-  assert.equal(countSeenData(seen, 263, 0), 0, 'rest close X 263:0 never paints while held');
-  assert.ok(spriteDrawIndex(draws, 263, 851, 0) >= 0, 'pressed close X drawn at (851,0)');
-  assert.equal(countSeenData(seen, 30, 2), 1, 'badge 30:2 for 101 unread');
-  assert.equal(digitTextAt(draws, 266), '101', 'badge digits render 101 centred at y=266');
+test('wave4b-collection: Form 56 1-card profile renders character strip, pips, bust sprites, profile rows, and arrows', () => {
+  withFontMetrics(() => {
+    const characters = [
+      { name: '양태일', unread: true },
+      { name: '박윤서', unread: false },
+      { name: '권혜연', unread: true },
+    ];
+    const notes = [
+      { label: '성별', value: '남' },
+      { label: '연령', value: '27' },
+      { label: '생일', value: '12월 12일' },
+      { label: '신장', value: '182cm' },
+      { label: '체중', value: '76kg' },
+      { label: '혈액형', value: 'A' },
+      { label: '직업', value: '형사직업' },
+    ];
+    const coll = createCflUiCollectionForm(realParsedForm(56), {
+      surface: SURFACE,
+      viewMode: '1card',
+      charIndex: 0,
+      charStart: 0,
+      characters,
+      notes,
+      notesUnlocked: 0,
+      notesTotal: 1,
+    });
+    assert.equal(coll.formId, 56);
+    assert.equal(coll.form.controlByReg(21).isHidden(), false, '1-card panel visible');
+    assert.equal(coll.form.controlByReg(27).isHidden(), true, '2-card panel hidden');
+    assert.equal(coll.form.controlByReg(11).isHidden(), true, 'no UP arrow at charStart 0');
+    assert.equal(coll.form.controlByReg(16).isHidden(), true, 'no DOWN arrow with 3 characters');
+    assert.equal(coll.form.controlByReg(67).isHidden(), false, '1-card toggle appear leg active');
+    assert.equal(coll.form.controlByReg(64).isHidden(), true, '2-card toggle appear leg hidden');
+
+    const rec = recordingCtx();
+    const ops = drawTrace(rec.ctx, coll.form, fakeAssets());
+    assertNoWireframes(rec.fills, ops);
+
+    // Strip portraits (selected set 275, unselected set 276) and unread badge 18:7.
+    const portraits = ops.filter((op) => op.kind === 'image' && op.role === 'characterPortrait');
+    assert.equal(portraits.length, 3);
+    assert.deepEqual(portraits.map((p) => [p.setNo, p.x, p.y]), [
+      [275, 212, 161],
+      [276, 212, 281],
+      [276, 212, 401],
+    ]);
+    const unreadBadges = ops.filter((op) => op.kind === 'image' && op.role === 'characterUnread');
+    assert.deepEqual(unreadBadges.map((b) => [b.setNo, b.imgNo, b.x, b.y]), [
+      [18, 7, 252, 171],
+      [18, 7, 252, 411],
+    ]);
+
+    const selName = findTextOp(ops, '양태일');
+    const unselName = findTextOp(ops, '박윤서');
+    assert.equal(selName.color, '#ffffff');
+    assert.equal(selName.outlineColor, '#34a0ea');
+    assert.equal(unselName.color, '#f1f403');
+    assert.equal(unselName.outlineColor, '#5c5f0c');
+
+    assert.equal(findImageOps(ops, 18, 10).filter((op) => op.role === 'characterPip')[0].x, 188);
+    assert.equal(findImageOps(ops, 18, 10).filter((op) => op.role === 'characterPip')[0].y, 287);
+    assert.equal(findSpriteOps(ops, 264, 0).length, 1, 'bust bg 264:0 painted');
+    assert.equal(findSpriteOps(ops, 264, 3).length, 1, 'bust name 264:3 painted');
+    assert.equal(findSpriteOps(ops, 1128, 0).length, 0, 'no 2-card backs in 1-card mode');
+
+    for (const label of ['성별', '연령', '생일', '신장', '체중', '혈액형', '직업']) {
+      assert.ok(findTextOp(ops, label), `profile label ${label} emitted`);
+    }
+    const genderLabel = findTextOp(ops, '성별');
+    assert.deepEqual(genderLabel.box, [384, 203, 172, 50]);
+    const jobVal = findTextOp(ops, '형사직업');
+    assert.equal(jobVal.x, 587);
+    assert.equal(jobVal.color, '#f4f7a2');
+    assert.equal(jobVal.outlineColor, '#373906');
+    assert.equal(jobVal.fontSlot, 0);
+    assert.equal(jobVal.fontSize, 38);
+
+    assert.equal(findNumberOps(ops, 'notesUnlocked')[0].value, 0);
+    assert.equal(findNumberOps(ops, 'notesTotal')[0].value, 1);
+
+    // Scrolling a 7-character strip reveals both UP and DOWN appear arrow legs.
+    coll.setState({
+      charStart: 1,
+      selectedCharIndex: 3,
+      characters: Array.from({ length: 7 }, (_, i) => ({ name: `인물${i}`, unread: i === 3 })),
+    });
+    assert.equal(coll.form.controlByReg(11).isHidden(), false, 'UP arrow leg visible when charStart > 0');
+    assert.equal(coll.form.controlByReg(16).isHidden(), false, 'DOWN arrow leg visible when more remain');
+    const scrolledOps = drawTrace(recordingCtx().ctx, coll.form, fakeAssets());
+    assert.ok(findTextOp(scrolledOps, '인물3'), 'scrolled selected character visible');
+    assert.equal(findTextOp(scrolledOps, '인물3').color, '#ffffff');
+  });
+  assert.equal(getRop5FontMetrics(), null);
+});
+
+test('wave4b-collection: Form 56 2-card mode renders note cards, locked masking, unread badge, indices, and arrows', () => {
+  withFontMetrics(() => {
+    const coll = createCflUiCollectionForm(realParsedForm(56), {
+      surface: SURFACE,
+      viewMode: '2card',
+      charIndex: 0,
+      characters: [{ name: '첫째인물', unread: false }],
+      cards: [
+        { text: '노트본문일', unlocked: true, unread: true, indexValue: 15 },
+        { text: '노트본문이', unlocked: true, unread: false, indexValue: 14 },
+        { text: '비밀노트삼', unlocked: false, unread: true, indexValue: 13 },
+      ],
+      notesUnlocked: 2,
+      notesTotal: 3,
+    });
+    assert.equal(coll.form.controlByReg(27).isHidden(), false, '2-card panel visible');
+    assert.equal(coll.form.controlByReg(21).isHidden(), true, '1-card panel hidden');
+    assert.equal(coll.form.controlByReg(64).isHidden(), false, '2-card toggle appear leg active');
+    assert.equal(coll.form.controlByReg(67).isHidden(), true, '1-card toggle appear leg hidden');
+    assert.equal(coll.form.controlByReg(36).isHidden(), true, 'no card UP arrow on page 0');
+    assert.equal(coll.form.controlByReg(41).isHidden(), false, 'card DOWN arrow on page 0 with 3 cards');
+
+    const rec = recordingCtx();
+    const ops = drawTrace(rec.ctx, coll.form, fakeAssets());
+    assertNoWireframes(rec.fills, ops);
+
+    const cardSprites = findSpriteOps(ops, 1128, 0);
+    assert.equal(cardSprites.length, 2, 'two 1128:0 card backings drawn');
+    assert.deepEqual(cardSprites.map((op) => [op.x, op.y]), [[376, 134], [376, 357]]);
+
+    const firstBody = findTextOp(ops, '노트본문일');
+    const secondBody = findTextOp(ops, '노트본문이');
+    assert.equal(firstBody.x, 402);
+    assert.equal(secondBody.x, 402);
+    assert.ok(secondBody.y > firstBody.y + 200, 'second card body sits in the y=357 band');
+    assert.equal(firstBody.color, '#adab92');
+    assert.equal(firstBody.outlineColor, '#3f401a');
+    assert.equal(firstBody.fontSlot, 0);
+
+    const cardUnread = ops.filter((op) => op.kind === 'image' && op.role === 'noteCardUnread');
+    assert.deepEqual(cardUnread.map((op) => [op.setNo, op.imgNo, op.x, op.y]), [[18, 6, 384, 118]]);
+    assert.deepEqual(findNumberOps(ops, 'noteCardIndex').map((op) => op.value), [15, 14]);
+    assert.equal(findImageOps(ops, 18, 10).filter((op) => op.role === 'cardPip')[0].x, 340);
+    assert.equal(findImageOps(ops, 18, 10).filter((op) => op.role === 'cardPip')[0].y, 243);
+    assert.equal(findNumberOps(ops, 'notesUnlocked')[0].value, 2);
+    assert.equal(findNumberOps(ops, 'notesTotal')[0].value, 3);
+
+    // Page 1 masks the locked card and reveals the card UP arrow leg.
+    coll.setState({ cardPage: 1 });
+    assert.equal(coll.form.controlByReg(36).isHidden(), false, 'card UP arrow leg visible on page 1');
+    const page1Ops = drawTrace(recordingCtx().ctx, coll.form, fakeAssets());
+    assert.equal(findTextOp(page1Ops, '비밀노트삼'), null, 'locked card text never leaks');
+    assert.ok(findTextOp(page1Ops, '??????'), 'locked card masked as ??????');
+    assert.equal(page1Ops.filter((op) => op.kind === 'image' && op.role === 'noteCardUnread').length, 0);
+  });
+  assert.equal(getRop5FontMetrics(), null);
+});
+
+test('wave4b-collection: Form 56 leave() marks only the top 2 visible unlocked/unread notes read', () => {
+  const notes = specNotes();
+  const marked = [];
+  const closes = [];
+  const coll = createCflUiCollectionForm(realParsedForm(56), {
+    surface: SURFACE,
+    notes,
+    scrollIndex: 0,
+    onMarkRead: (ids) => marked.push(ids),
+    onClose: (arg) => closes.push(arg),
+  });
+  assert.deepEqual(coll.leave(), ['n0'], 'locked n1 skipped; n2/n3 outside top 2 untouched');
+  assert.deepEqual(marked, [['n0']]);
+  assert.deepEqual(closes, [{ reason: 'leave', markedRead: ['n0'] }]);
+  assert.equal(coll.getState().notes[0].read, true);
+  assert.equal(coll.getState().notes[1].read, false);
+  assert.equal(coll.getState().notes[2].read, false);
+  assert.equal(coll.getState().notes[3].read, false);
+  assert.equal(notes[0].read, false, 'caller notes array never mutated');
+  assert.deepEqual(coll.leave(), [], 'second leave is a no-op');
+  assert.equal(marked.length, 1, 'onMarkRead not re-fired when nothing changed');
+
+  // Cancel (reg 50) release-in invokes leave(); scrollIndex=2 marks both n2 and n3.
+  const marked2 = [];
+  const coll2 = createCflUiCollectionForm(realParsedForm(56), {
+    surface: SURFACE,
+    notes: specNotes(),
+    scrollIndex: 2,
+    onMarkRead: (ids) => marked2.push(ids),
+  });
+  assert.equal(fireKey(coll2.form.controlByReg(50), PRESS), false);
+  assert.equal(marked2.length, 0, 'PRESS never invokes leave');
+  assert.equal(fireKey(coll2.form.controlByReg(50), RELEASE_IN), true);
+  assert.deepEqual(marked2, [['n2', 'n3']], 'top 2 visible unlocked/unread notes marked');
+
+  // Profile toggle reg 71 release-in on Form 56 also routes through leave().
+  const marked3 = [];
+  const coll3 = createCflUiCollectionForm(realParsedForm(56), {
+    surface: SURFACE,
+    notes: [
+      { index: 10, unlocked: true, read: false },
+      { row: 11, unlocked: true, read: true },
+      { index: 12, unlocked: true, read: false },
+    ],
+    scrollIndex: 0,
+    onMarkRead: (ids) => marked3.push(ids),
+  });
+  assert.equal(fireKey(coll3.form.controlByReg(71), RELEASE_IN), true);
+  assert.deepEqual(marked3, [[10]], 'index fallback marks only unlocked/unread top-2');
+});
+
+test('wave4-collection: Form 57 case/location/misc theater folders, rows, masking, counters, and arrows', () => {
+  withFontMetrics(() => {
+    const folders = [
+      { title: '메인스트림', unlocked: 10, total: 60, unread: true },
+      { title: '위기의 남자', unlocked: 44, total: 44, unread: false },
+      { title: '잠긴폴더', unlocked: 0, total: 5, locked: true },
+    ];
+    const rows = [
+      { title: '사건0', unlocked: true },
+      { title: 'SECRETROW', unlocked: false },
+    ];
+    const coll = createCflUiCollectionForm(realParsedForm(57), {
+      surface: SURFACE,
+      activeTab: 1,
+      totalFolders: 4,
+      folderStart: 0,
+      folderIndex: 0,
+      folders,
+      rows,
+      listUnlocked: 10,
+      listTotal: 60,
+    });
+    assert.equal(coll.formId, 57);
+    assert.equal(coll.form.controlByReg(16).isHidden(), true, 'folder UP leg hidden at start 0');
+    assert.equal(coll.form.controlByReg(21).isHidden(), false, 'folder DOWN leg visible');
+    assert.equal(coll.form.controlByReg(40).isHidden(), true, 'list UP leg hidden at page 0');
+    assert.equal(coll.form.controlByReg(45).isHidden(), false, 'list DOWN leg visible for total 60');
+
+    const rec = recordingCtx();
+    const ops = drawTrace(rec.ctx, coll.form, fakeAssets());
+    assertNoWireframes(rec.fills, ops);
+
+    // Case-tab folder icons: slot 0 selected -> 41, slot 1 unselected -> 0.
+    const folderIcons = ops.filter((op) => op.kind === 'image' && op.role === 'folderIcon');
+    assert.deepEqual(folderIcons.map((op) => [op.setNo, op.imgNo]), [[21, 41], [21, 0], [21, 2]]);
+    assert.deepEqual(
+      ops.filter((op) => op.kind === 'image' && op.role === 'folderUnread').map((op) => [op.x, op.y]),
+      [[238, 181]],
+    );
+
+    const selFolder = findTextOp(ops, '메인스트림');
+    const unselFolder = findTextOp(ops, '위기의 남자');
+    assert.equal(selFolder.color, '#ffe700');
+    assert.equal(selFolder.outlineColor, '#b97000');
+    assert.equal(unselFolder.color, '#b2b810');
+    assert.equal(unselFolder.outlineColor, '#321e00');
+    assert.equal(findTextOp(ops, '잠긴폴더'), null, 'locked folder name never leaks');
+    assert.equal(ops.filter((op) => op.kind === 'text' && op.role === 'folderTitle' && op.text === '??????').length, 1);
+    assert.deepEqual(findNumberOps(ops, 'folderUnlocked').map((op) => op.value), [10, 44, 0]);
+    assert.deepEqual(findNumberOps(ops, 'folderTotal').map((op) => op.value), [60, 44, 5]);
+    assert.equal(findImageOps(ops, 18, 16).length, 3, 'folder slashes painted');
+
+    const rowTitle = findTextOp(ops, '사건0');
+    assert.equal(rowTitle.x, 510);
+    assert.equal(rowTitle.color, '#c78716');
+    assert.equal(rowTitle.outlineColor, '#361c0b');
+    assert.equal(findTextOp(ops, 'SECRETROW'), null, 'locked row title never leaks');
+    const lockedRow = ops.find((op) => op.kind === 'text' && op.role === 'itemTitle' && op.text === '??????');
+    assert.equal(lockedRow.x, 510);
+    assert.equal(lockedRow.color, '#828282');
+    assert.deepEqual(
+      ops.filter((op) => op.kind === 'image' && op.role === 'rowIcon').map((op) => [op.setNo, op.imgNo, op.x, op.y]),
+      [[18, 13, 455, 186], [18, 1, 455, 258]],
+    );
+    assert.deepEqual(
+      findNumberOps(ops, 'rowNumber').map((op) => [op.baseImg, op.value]),
+      [[19, 1], [21, 2]],
+    );
+    assert.equal(findNumberOps(ops, 'listUnlocked')[0].value, 10);
+    assert.equal(findNumberOps(ops, 'listTotal')[0].value, 60);
+    assert.equal(findImageOps(ops, 18, 10).filter((op) => op.role === 'folderPip')[0].x, 165);
+    assert.equal(findImageOps(ops, 18, 10).filter((op) => op.role === 'listPip')[0].x, 390);
+
+    // Location/misc tabs use index*2 + selected for folder icons; scrolling shows UP legs.
+    for (const tab of [2, 3]) {
+      const theater = createCflUiCollectionForm(realParsedForm(57), {
+        surface: SURFACE,
+        activeTab: tab,
+        folderStart: 1,
+        listPage: 1,
+        folders,
+        rows,
+      });
+      assert.equal(theater.form.controlByReg(16).isHidden(), false, `tab ${tab} folder UP leg visible`);
+      assert.equal(theater.form.controlByReg(40).isHidden(), false, `tab ${tab} list UP leg visible`);
+      const tOps = drawTrace(recordingCtx().ctx, theater.form, fakeAssets());
+      const tIcons = tOps.filter((op) => op.kind === 'image' && op.role === 'folderIcon');
+      assert.deepEqual(tIcons.map((op) => op.imgNo), [1, 2], `tab ${tab} folder icon indices`);
+    }
+  });
+  assert.equal(getRop5FontMetrics(), null);
+});
+
+test('wave3b-collection: Form 15 detail popup renders backdrop, header, body, rules, digits, image, and close leg', () => {
+  withFontMetrics(() => {
+    const seen = [];
+    const assets = fakeAssets(seen);
+    const rec = recordingCtx();
+    const coll = createCflUiCollectionForm(realParsedForm(15), {
+      surface: SURFACE,
+      title: '홍길동이름',
+      categoryLabel: '문화',
+      bodyText: '형사 설명 본문',
+      itemIndex: 1,
+      itemTotal: 20,
+      imageSetNo: 44,
+      imageNo: 2,
+      imageW: 80,
+      imageH: 120,
+    });
+    assert.equal(coll.formId, 15);
+    for (const reg of [4, 13, 17]) {
+      assert.equal(coll.form.controlByReg(reg).isHidden(), false, `Form 15 rest reg ${reg} visible`);
+    }
+    assert.equal(coll.form.controlByReg(22).isHidden(), false, 'Form 15 close appear leg (263:1) starts visible');
+    assert.equal(coll.form.controlByReg(21).isHidden(), true, 'Form 15 close idle leg (263:0) starts hidden');
+
+    const ops = drawTrace(rec.ctx, coll.form, assets);
+    assertNoWireframes(rec.fills, ops);
+
+    const backdrop = ops.find((op) => op.kind === 'rect' && op.role === 'backdrop');
+    assert.equal(backdrop.color, '#000000');
+    assert.deepEqual(backdrop.box, [0, 0, 960, 640]);
+
+    const detailImg = ops.find((op) => op.kind === 'image' && op.role === 'detailImage');
+    assert.ok(detailImg, 'detail image emitted');
+    assert.equal(detailImg.setNo, 44);
+    assert.equal(detailImg.imgNo, 2);
+    assert.ok(rec.draws.some((args) => args[0] === assets.drawable), 'unwrapped drawable reaches drawImage');
+    assert.ok(rec.draws.every((args) => args[0] !== assets.wrapper), 'wrapper never reaches drawImage');
+
+    const title = findTextOp(ops, '홍길동이름');
+    assert.equal(title.color, '#ffd200');
+    assert.equal(title.outlineColor, '#380801');
+    assert.equal(title.fontSlot, 0);
+    assert.deepEqual(title.box, [210, 2, 500, 50]);
+
+    const category = findTextOp(ops, '문화');
+    assert.equal(category.color, '#f0a647');
+    assert.equal(category.outlineColor, '#3c0e03');
+    assert.equal(category.fontSlot, 1);
+
+    const body = findTextOp(ops, '형사 설명 본문');
+    assert.equal(body.color, '#ffffff');
+    assert.equal(body.outlineColor, '#000000');
+    assert.equal(body.fontSlot, 0);
+    assert.deepEqual(body.box, [62, 243, 836, 63]);
+
+    assert.equal(findImageOps(ops, 17, 25).length, 6, '6 left rule caps');
+    assert.equal(findImageOps(ops, 17, 26).length, 6, '6 middle rules');
+    assert.equal(findImageOps(ops, 17, 27).length, 6, '6 right rule caps');
+    assert.equal(findImageOps(ops, 17, 22).length, 1, 'bottom bar 17:22');
+    assert.deepEqual(
+      ops.filter((op) => op.kind === 'image' && op.role === 'indexDigit').map((op) => op.imgNo),
+      [2, 2, 3],
+      'index 001 uses per-glyph 17:(2+digit)',
+    );
+    assert.deepEqual(
+      ops.filter((op) => op.kind === 'image' && op.role === 'totalDigit').map((op) => op.srcRect[0]),
+      [0, 16, 0],
+      'total 020 slices 17:18 strip',
+    );
+
+    // Appear -> idle transition on Form 15 close X (22 -> 21).
+    assert.equal(coll.form.controlByReg(22).fireEvent(CFL_UI_EVENT.SPRITE_END, {}), true);
+    assert.equal(coll.form.controlByReg(22).isHidden(), true);
+    assert.equal(coll.form.controlByReg(21).isHidden(), false);
+
+    // Empty optional fields omit image/title/category/body ops cleanly.
+    const blank = createCflUiCollectionForm(realParsedForm(15), { surface: SURFACE });
+    const blankOps = drawTrace(recordingCtx().ctx, blank.form, fakeAssets());
+    assert.equal(blankOps.some((op) => op.role === 'detailImage'), false);
+    assert.equal(blankOps.some((op) => op.role === 'detailTitle'), false);
+    assert.equal(blankOps.some((op) => op.role === 'detailCategory'), false);
+    assert.equal(blankOps.some((op) => op.role === 'detailBody'), false);
+  });
+  assert.equal(getRop5FontMetrics(), null);
+});
+
+function m2CollectionState() {
+  const item = (idx, unlocked, extra = {}) => Object.freeze({
+    id: idx, title: `항목${idx}`, unlocked, description: '설명', ...extra,
+  });
+  return Object.freeze({
+    activeCategory: 0,
+    selectedIndex: 0,
+    labels: Object.freeze({}),
+    items: Object.freeze({
+      0: Object.freeze([item(0, true, { tag: '갑' }), item(1, false, { tag: '갑' }), item(2, true, { tag: '을' }), item(3, true, { tag: '병' })]),
+      1: Object.freeze([item(0, true)]),
+      2: Object.freeze([]),
+      3: Object.freeze([]),
+    }),
+    counts: Object.freeze({
+      total: 5, unlocked: 4,
+      byCategory: Object.freeze({
+        0: Object.freeze({ unlocked: 3, total: 4 }),
+        1: Object.freeze({ unlocked: 1, total: 1 }),
+        2: Object.freeze({ unlocked: 0, total: 0 }),
+        3: Object.freeze({ unlocked: 0, total: 0 }),
+      }),
+    }),
+  });
+}
+
+test('m2-p5: Form 15 wiring + detail rows page prev/next over valid entries', () => {
+  assert.equal(rop5WiringForForm(15), COMMON_INFO_WIRING);
+  const ev1 = COMMON_INFO_WIRING.filter((r) => r.event === 1).map((r) => r.reg);
+  assert.deepEqual(ev1, [1, 25, 26, 27, 28]);
+  const form15 = createCflUiCollectionForm(realParsedForm(15), { surface: SURFACE }).form;
+  assert.deepEqual(form15.controlByReg(25).rect, { x: 0, y: 100, w: 100, h: 540 });
+  assert.deepEqual(form15.controlByReg(26).rect, { x: 860, y: 100, w: 100, h: 540 });
+  assert.deepEqual(form15.controlByReg(27).rect, { x: 830, y: 0, w: 130, h: 130 });
+
+  const view = createRoP5CollectionView(m2CollectionState(), { tab: 'detail', selected: 0, pageSize: 2 });
+  const rows = roP5CollectionViewRows(view, 960, 640);
+  const prev = rows.find((r) => r.kind === 'detail-prev');
+  const next = rows.find((r) => r.kind === 'detail-next');
+  assert.ok(prev && next, 'detail tab carries Form 15 page rows');
+  assert.equal(prev.panel, 'pnlLeftPageBtn');
+  assert.equal(next.panel, 'pnlRightPageBtn');
+  assert.deepEqual(prev.rect, { x: 0, y: 100, w: 100, h: 540 });
+  assert.deepEqual(next.rect, { x: 860, y: 100, w: 100, h: 540 });
+
+  const stepped = roP5CollectionActivate(view, next);
+  assert.equal(stepped.view.selected, 2, 'next skips the locked entry (valid-index step)');
+  assert.ok(stepped.fx.some((e) => e.type === 'sound' && e.id === 34), '__SetPageScrollDir sound 34');
+  assert.ok(stepped.fx.some((e) => e.type === 'collection-detail-page' && e.index === 2));
+  const back = roP5CollectionActivate(stepped.view, prev);
+  assert.equal(back.view.selected, 0);
+  const wrapped = roP5CollectionActivate(stepped.view, next);
+  assert.equal(wrapped.view.selected, 3);
+  const wrappedBack = roP5CollectionActivate(wrapped.view, next);
+  assert.equal(wrappedBack.view.selected, 0, 'next wraps to the first valid entry');
+});
+
+test('m2-p5: Form 58 common press drives tabs/scrolls/profile/cancel', () => {
+  assert.equal(rop5WiringForForm(58), COLLECTION_COMMON_WIRING);
+  const ev1Regs = COLLECTION_COMMON_WIRING.filter((r) => r.event === 1).map((r) => r.reg);
+  assert.deepEqual(ev1Regs, [50, 51, 52, 53, 54, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 68, 69, 71, 72, 73, 74]);
+
+  const view = createRoP5CollectionView(m2CollectionState(), { tab: 'character', pageSize: 2 });
+  const inert = rop5CollectionCommonPress(view, 51, 1);
+  assert.equal(inert.view, view, 'touch type 1 only swaps sprites natively');
+  assert.deepEqual(inert.fx, []);
+
+  const tabbed = rop5CollectionCommonPress(view, 52);
+  assert.equal(tabbed.view.tab, 'case');
+  assert.ok(tabbed.fx.some((e) => e.type === 'sound' && e.id === 24));
+
+  const pageDown = rop5CollectionCommonPress(view, 68);
+  assert.equal(pageDown.view.page, 1, 'file scroll down steps the page');
+  const pageFloor = rop5CollectionCommonPress(pageDown.view, 68);
+  assert.ok(pageFloor.fx.some((e) => e.type === 'refusal' && e.reason === 'rop5-collection-page-max'));
+
+  const folder = rop5CollectionCommonPress(view, 66);
+  assert.equal(folder.view, view, 'folder window cannot scroll past the last page (3 folders, window 3)');
+  assert.ok(folder.fx.some((e) => e.type === 'refusal' && e.reason === 'rop5-collection-folder-max'));
+
+  const profile = rop5CollectionCommonPress(view, 69);
+  assert.equal(profile.view.dossierMode, 0, 'ProfileBtn toggles dossier mode');
+  assert.ok(profile.fx.some((e) => e.type === 'sound' && e.id === 28));
+
+  const closed = rop5CollectionCommonPress(view, 50);
+  assert.ok(closed.fx.some((e) => e.type === 'close'));
+  assert.ok(closed.fx.some((e) => e.type === 'sound' && e.id === 18));
 });

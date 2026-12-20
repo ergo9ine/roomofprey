@@ -154,6 +154,17 @@ export function restPixelAssetUrl(assetName) {
   return `/assets4/rest/images/${assetName}.json`;
 }
 
+// LoadEvtSpr uses the full 36-entry sprite table, including seven image
+// containers staged only in rest/manifest.json. Avoid a failed HTTP request
+// for each of those during scene playback.
+const EVENT_SPRITE_REST = new Set([
+  'df1496_0', 'df1504_0', 'df1513_0', 'df1514_0', 'df1516_0', 'df1517_0', 'df1518_0',
+]);
+
+export function eventSpritePixelAssetUrl(assetName) {
+  return EVENT_SPRITE_REST.has(assetName) ? restPixelAssetUrl(assetName) : scenePixelAssetUrl(assetName);
+}
+
 /** Background pixel asset for a scene bg id (`0x1E4 + s8`). */
 export function sceneBgPixelAsset(bg) {
   needInt(bg, 'bg');

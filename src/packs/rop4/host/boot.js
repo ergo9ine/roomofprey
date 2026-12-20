@@ -97,6 +97,7 @@ import {
   resolveCallPixels,
   expandStagedChild,
   sceneBgPixelAsset,
+  eventSpritePixelAssetUrl,
 } from '../render/images.js';
 import {
   countRop4PaintedPixels,
@@ -632,13 +633,8 @@ async function evtSprLoad(ctx, t0) {
   const names = spriteResource(evtSprDefs.get(t0), ROP4_EVTSPR_IMG_BASE + t0).containers;
   const missing = names.filter((name) => !evtSprDocs.has(name));
   await Promise.all(missing.map(async (name) => {
-    let doc = null;
-    for (const dir of ['images', 'rest/images']) {
-      try { doc = await fetchJsonImages(`${dir}/${name}.json`); } catch { doc = null; }
-      if (Array.isArray(doc?.children)) break;
-      doc = null;
-    }
-    if (!doc) throw new Error(`rop4 event sprite: ${name} is not staged`);
+    const doc = await fetchJsonImages(eventSpritePixelAssetUrl(name));
+    if (!Array.isArray(doc?.children)) throw new Error(`rop4 event sprite: ${name} is not staged`);
     evtSprDocs.set(name, doc);
   }));
   return names;
@@ -647,7 +643,8 @@ async function evtSprLoad(ctx, t0) {
 async function evtSprPrepare(ctx) {
   const names = new Set();
   const loadedSlots = (ctx.session.evtSpr4?.slots ?? []).filter((slot) => slot.loaded);
-  const lists = await Promise.all(loadedSlots.map((slot) => evtSprLoad(ctx, slot.sprite).catch(() => [])));
+  const sprites = new Set(loadedSlots.map((slot) => slot.sprite));
+  const lists = await Promise.all(Array.from(sprites, (sprite) => evtSprLoad(ctx, sprite).catch(() => [])));
   for (const list of lists) for (const n of list) names.add(n);
   return [...names];
 }
@@ -1489,10 +1486,12 @@ function stepTimedArm(ctx, state, wait) {
   return null;
 }
 
-function runToIdle(ctx, { limit = 2000, holdDialogue = false, holdSelect = false, holdTimed = false } = {}) {
+// The release and its continuation form one presentation window. For example,
+// room 58 F1 yields on op115 between the game-over release and op111(18).
+function runToIdle(ctx, { limit = 2000, holdDialogue = false, holdSelect = false, holdTimed = false } = {}, fxMark = ctx.session.effects.length) {
   const session = ctx.session;
   const state = {
-    fxMark: session.effects.length, steps: 0, dialogue: null, select: null,
+    fxMark, steps: 0, dialogue: null, select: null,
     holdDialogue, holdSelect, holdTimed,
   };
   while (state.steps < limit) {
@@ -1537,8 +1536,7 @@ function resolveGameover(ctx, { holdDialogue = false, holdSelect = false } = {})
   const fxMark = session.effects.length;
   session.resolveGameOver();
   syncSceneFromVm(ctx);
-  const out = runToIdle(ctx, { holdDialogue, holdSelect });
-  return presentEndingIfReached(ctx, out, fxMark);
+  return runToIdle(ctx, { holdDialogue, holdSelect }, fxMark);
 }
 
 function resolveCredits(ctx, { holdDialogue = false, holdSelect = false } = {}) {
@@ -1546,8 +1544,7 @@ function resolveCredits(ctx, { holdDialogue = false, holdSelect = false } = {}) 
   const fxMark = session.effects.length;
   session.resolveCredits();
   syncSceneFromVm(ctx);
-  const out = runToIdle(ctx, { holdDialogue, holdSelect });
-  return presentEndingIfReached(ctx, out, fxMark);
+  return runToIdle(ctx, { holdDialogue, holdSelect }, fxMark);
 }
 
 function dismissEndingQuicksave(ctx) {

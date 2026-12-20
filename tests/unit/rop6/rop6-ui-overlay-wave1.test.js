@@ -272,7 +272,7 @@ test('P6-UI-28/P6-UI-R1: Form 41 anchored mount, filtered painters, count=0 arro
     const a = adjusted.get(el.offset);
     if (a && (a.x !== el.rect.x || a.y !== el.rect.y || a.w !== el.rect.w || a.h !== el.rect.h)) rawDrifts += 1;
   }
-  assert.equal(rawDrifts, 18, 'the raw form carries the 18 native ZOOM_BIAS 1px drifts');
+  assert.equal(rawDrifts, 0, 'the raw form runtime rects equal the authored rects (zoom-1.0 band store)');
 
   const mount = mountRoP6EventPopup(b41, INFO);
   let mountDrifts = 0;
@@ -281,7 +281,7 @@ test('P6-UI-28/P6-UI-R1: Form 41 anchored mount, filtered painters, count=0 arro
     const r = mount.byName.get(el.name).rect;
     if (a && (a.x !== r.x || a.y !== r.y || a.w !== r.w || a.h !== r.h)) mountDrifts += 1;
   }
-  assert.equal(mountDrifts, 0, 'all 18 drifts resolve to 0 after rop6AdjustFormTree');
+  assert.equal(mountDrifts, 0, 'all cells match after rop6AdjustFormTree');
   assert.deepEqual(mount.byName.get(ROP6_EVENTPOPUP_CELLS.banner0).rect, { x: 170, y: 125, w: 928, h: 260 });
 
   const cells = Object.fromEntries([...mount.byName].map(([name, el]) => [name, el.rect]));

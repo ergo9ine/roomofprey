@@ -114,10 +114,12 @@ export function createRoP4QuickSave({
     if (m.state === 1) {
       m.state = 2; // @0xc5e70
     } else if (m.state === 2) {
-      perform(m);
-      m.wrote = true;
+      // An explicit transport refusal must still finish the frame and release
+      // its input owner. Reuse the shipped failure text instead of "saved".
+      m.wrote = perform(m) !== false;
       m.state = 3;
-      m.msgId = ROP4_QUICKSAVE_TEXT[mode].done === 'slot' ? rop4QuickSaveSlotText(slot) : ROP4_QUICKSAVE_TEXT[mode].done;
+      const done = ROP4_QUICKSAVE_TEXT[mode].done;
+      m.msgId = !m.wrote ? ROP4_QUICKSAVE_NOSAVE_TEXT : done === 'slot' ? rop4QuickSaveSlotText(slot) : done;
     }
   };
   return {

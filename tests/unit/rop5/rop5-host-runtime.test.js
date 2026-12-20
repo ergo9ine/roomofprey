@@ -10,14 +10,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { ROP5_DESCRIPTOR, ROP5_PLUGIN, bootPack5 } from '../../../src/packs/rop5/index.js';
-import { ROP5_PLAY_ENTRY_BLOCK } from '../../../src/packs/rop5/host/boot.js';
+import { ROP5_PLAY_ENTRY_BLOCK, roP5UnreadCount } from '../../../src/packs/rop5/host/boot.js';
 import {
   createRoP5StorageErrorReporter,
   publishRoP5SaveFailure,
 } from '../../../src/packs/rop5/host/session.js';
 import { createPackRuntime } from '../../../src/runtime/runtime.js';
+import { createRuntimePorts } from '../../../src/runtime/ports.js';
 import { bootRoP5Host, createRoP5HostPorts } from '../../helpers/rop5-host-fixture.js';
 import { createMockPorts } from '../../helpers/runtime-mock-ports.js';
+import { installRoP5SaveFixture } from '../../fixtures/rop5-saves/index.mjs';
 
 test('surface refusal: a 0x0 live rect refuses cleanly and releases the shell contract', async () => {
   const { mock, ports } = createRoP5HostPorts({ rect: { width: 0, height: 0 } });
@@ -328,4 +330,208 @@ test('title Intro: RBB1 answers New Game through the offline menu policy', async
   assert.equal(typeof handle.play().phaseOf(), 'string', 'the play loop was asked for the New Game handoff');
   runtime.dispose();
   mock.dispose();
+});
+
+test('roP5UnreadCount: kind 3 (SET_18) skips -1 sentinel rows; kinds 0..2 and stub sheets count normally', () => {
+  const makeSet18Rows = (values, stride = 20) => {
+    const bytes = new Uint8Array(values.length * stride);
+    const view = new DataView(bytes.buffer);
+    values.forEach((value, idx) => view.setInt16(idx * stride, value, true));
+    return bytes;
+  };
+  const gameSwitchOf = (collByKind) => ({
+    getSwitchCollData: (kind, idx) => collByKind[kind]?.[idx] ?? 0,
+  });
+
+  // Kinds 0..2 count every collData === 1 row: 1 + 2 + 1.
+  // Kind 3: sentinel -1 rows (0xffff) with collData === 1 are skipped,
+  // valid 0/1/42 rows with collData === 1 count, collData !== 1 is ignored.
+  const gameSwitch = gameSwitchOf({
+    0: [1, 0],
+    1: [1, 1, 2],
+    2: [1],
+    3: [1, 1, 1, 1, 1, 0],
+  });
+  const tables = {
+    sheets: {
+      SET_17: { count: 2 },
+      SET_16: { count: 3 },
+      SET_19: { count: 1 },
+      SET_18: { count: 6, stride: 20, rows: makeSet18Rows([-1, 0, 1, 42, -1, 7]) },
+    },
+  };
+  // 4 from kinds 0..2 + 3 valid kind-3 rows (0, 1, 42); both -1 rows skipped.
+  assert.equal(roP5UnreadCount(gameSwitch, tables), 7);
+
+  // A rows view at a non-zero byteOffset must still be read through its own
+  // window, not from the start of the underlying buffer.
+  const backing = new Uint8Array(4 + 3 * 20);
+  const backingView = new DataView(backing.buffer);
+  [-1, 5, -1].forEach((value, idx) => backingView.setInt16(4 + idx * 20, value, true));
+  const offsetTables = {
+    sheets: {
+      SET_18: { count: 3, stride: 20, rows: backing.subarray(4, 4 + 3 * 20) },
+    },
+  };
+  const offsetSwitch = gameSwitchOf({ 3: [1, 1, 1] });
+  assert.equal(roP5UnreadCount(offsetSwitch, offsetTables), 1, 'offset SET_18 view: only the valid row counts');
+
+  // Stub SET_18 sheets without rows keep the plain collData === 1 behavior
+  // and must not throw.
+  const stubTables = {
+    sheets: {
+      SET_17: { count: 1 },
+      SET_18: { count: 2 },
+    },
+  };
+  const stubSwitch = gameSwitchOf({ 0: [1], 3: [1, 1] });
+  assert.doesNotThrow(() => roP5UnreadCount(stubSwitch, stubTables));
+  assert.equal(roP5UnreadCount(stubSwitch, stubTables), 3);
+});
+
+async function bootPack5WithSave(fixtureName, opts = {}) {
+  const { mock, ports: basePorts } = createRoP5HostPorts(opts);
+  const traces = [];
+  const ports = createRuntimePorts({
+    ...basePorts,
+    diag: {
+      ...basePorts.diag,
+      emitTrace: (ev) => {
+        traces.push(ev);
+        basePorts.diag.emitTrace?.(ev);
+      },
+    },
+  });
+  if (fixtureName) installRoP5SaveFixture(ports.storage, fixtureName);
+  const handle = await bootPack5({
+    ports,
+    win: mock.win,
+    doc: mock.doc,
+    now: mock.clock.now,
+    requestFrame: mock.clock.requestFrame,
+    cancelFrame: mock.clock.cancelFrame,
+  });
+  const stepFrames = (n = 1) => {
+    for (let i = 0; i < n; i += 1) {
+      mock.clock.advance(34);
+      handle.frame();
+    }
+  };
+  return { mock, ports, handle, traces, stepFrames };
+}
+
+function tapPanel(router, screen, panelName) {
+  const row = router.rowsOf(screen).find((r) => r.panel === panelName);
+  assert.ok(row, `${panelName} on ${screen}`);
+  const x = Math.round(row.rect.x + row.rect.w / 2);
+  const y = Math.round(row.rect.y + row.rect.h / 2);
+  router.press(x, y);
+  router.release(x, y);
+}
+
+function openEp1Continue(ctx) {
+  ctx.handle.logo().skip(true);
+  ctx.stepFrames(1);
+  ctx.handle.key(13);
+  ctx.stepFrames(2);
+  const ep1 = ctx.handle.router().rowsOf('route').find((r) => r.kind === 'route-node' && r.chapter === 0);
+  assert.ok(ep1, 'EP.1 node');
+  const x = Math.round(ep1.rect.x + ep1.rect.w / 2);
+  const y = Math.round(ep1.rect.y + ep1.rect.h / 2);
+  ctx.handle.router().press(x, y);
+  ctx.handle.router().release(x, y);
+  ctx.stepFrames(2);
+  ctx.handle.boot().touchPress(790, 585);
+  ctx.handle.boot().touchRelease(790, 585);
+  ctx.stepFrames(1);
+}
+
+test('wave3b host: pos-fallback Continue enters in-game mode 1 and executes saved block (checkpoint_staffroll_72)', async () => {
+  const ctx = await bootPack5WithSave('checkpoint_staffroll_72');
+  try {
+    openEp1Continue(ctx);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    ctx.stepFrames(3);
+    const st = ctx.handle.playStatus();
+    assert.equal(st.world, 'ingame');
+    assert.equal(st.block, 72007);
+    assert.equal(ctx.handle.play().sessionOf().vmInGameState().mode, 1);
+    assert.ok(st.events.includes('126:delay-ms'), 'block 72007 actively executed past map-load mode 3');
+  } finally {
+    ctx.handle.dispose();
+    ctx.mock.dispose();
+  }
+});
+
+test('wave3b host: RouteMap tick-8 Options syncs persisted OptData immediately and traces canonical UI/option sounds', async () => {
+  const ctx = await bootPack5WithSave('options_vib_off');
+  try {
+    ctx.handle.logo().skip(true);
+    ctx.stepFrames(1);
+    ctx.handle.key(13);
+    ctx.stepFrames(2);
+    tapPanel(ctx.handle.router(), 'route', 'OptionBtn');
+    ctx.stepFrames(10);
+    assert.deepEqual(ctx.handle.router().stackOf().map((f) => f.screen), ['options']);
+    const opt = ctx.handle.router().optionStateOf();
+    assert.equal(opt.vib, 0);
+    assert.deepEqual({ ...opt.vol }, { bg: 0, eff: 0, voice: 0 });
+    tapPanel(ctx.handle.router(), 'options', 'SoundBtnA');
+    ctx.stepFrames(1);
+    tapPanel(ctx.handle.router(), 'options', 'Sound_Line1_RBtn');
+    ctx.stepFrames(1);
+    const reqs = ctx.traces.filter((t) => t.kind === 'cflUiReq').map((t) => t.req);
+    assert.ok(reqs.some((r) => Array.isArray(r) && r[0] === 'ui_sound' && r[1] === 98));
+    assert.ok(reqs.some((r) => Array.isArray(r) && r[0] === 'option_sound' && r[1] === 0 && r[2] === 106));
+  } finally {
+    ctx.handle.dispose();
+    ctx.mock.dispose();
+  }
+});
+
+test('wave3b host: RouteMap wires live collection/extra badges, completion, currencies, and Extra unread', async () => {
+  const ctx = await bootPack5WithSave('routemap_keys99plus');
+  try {
+    ctx.handle.logo().skip(true);
+    ctx.stepFrames(1);
+    ctx.handle.key(13);
+    ctx.stepFrames(2);
+    const rs = ctx.handle.router().routeStateOf('route');
+    const ep1 = ctx.handle.router().rowsOf('route').find((r) => r.kind === 'route-node' && r.chapter === 0);
+    assert.equal(ep1.completion, 57);
+    assert.equal(ep1.existDg, false);
+    assert.deepEqual(rs.currencies, { film: 9, maxFilm: 9, token: 105, cash: 105 });
+    assert.equal(rs.extraCount, 64);
+    assert.equal(rs.collectionCount, 186);
+  } finally {
+    ctx.handle.dispose();
+    ctx.mock.dispose();
+  }
+});
+
+test('wave3b host: Continue into 0-wait live field transitions dataset to play/1 and compact viewport selects Form 54', async () => {
+  const ctx = await bootPack5WithSave('checkpoint_map27_minigames');
+  try {
+    openEp1Continue(ctx);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    ctx.stepFrames(5);
+    assert.equal(ctx.handle.playStatus().phase, 'done');
+    assert.equal(ctx.mock.canvas.dataset.rop5State, 'play');
+    assert.equal(ctx.mock.canvas.dataset.rop5Form, '1');
+    assert.equal(ctx.handle.gameManager().state, 'play');
+  } finally {
+    ctx.handle.dispose();
+    ctx.mock.dispose();
+  }
+
+  const compact = await bootPack5WithSave(null, { rect: { width: 800, height: 480 } });
+  try {
+    compact.handle.logo().skip(true);
+    compact.stepFrames(1);
+    assert.equal(compact.mock.canvas.dataset.rop5Form, '54');
+    assert.equal(compact.handle.boot().formIdOf(), 54);
+  } finally {
+    compact.handle.dispose();
+    compact.mock.dispose();
+  }
 });

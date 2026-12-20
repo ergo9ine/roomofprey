@@ -392,6 +392,9 @@ async function bundleJs({ rootDir, tmpDir, onWarning }) {
       entryPoints,
       bundle: true,
       minify: true,
+      // Pack 4 dispatches frames by constructor.name (GameHud, MenuFrame, Slot, …);
+      // minified names (e.g. GameHud→s0) would leave the HUD controller offline.
+      keepNames: true,
       format: 'esm',
       target: 'es2022',
       splitting: true,

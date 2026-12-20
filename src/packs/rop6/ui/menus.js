@@ -1083,7 +1083,7 @@ function adjustOptionForm(form, formBytes) {
  *  base mount augmented with `{ screen, strings, tap, paint, answerPopup, back }`. */
 export function mountRoP6OptionScreen(form, {
   tables, option9, mode = 'ingame', centerDefault = false, canExitToMain = true, createArg = 0,
-  formBytes = null, infoBytes = null, loggedIn = true, patchPolicy = null, ...rest
+  formBytes = null, infoBytes = null, loggedIn = true, fullviewAllowed = undefined, serverFullview = undefined, patchPolicy = null, ...rest
 } = {}) {
   if (!form || form.formId !== 22) {
     throw rop6UiError('not-option-form', `option mount needs form 22, got ${form ? form.formId : String(form)}`);
@@ -1116,7 +1116,7 @@ export function mountRoP6OptionScreen(form, {
   }
   const screen = createRoP6OptionScreen({
     mode, option9, strings, centerDefault, canExitToMain, createArg,
-    form: adjustedForm, formBytes, infoBytes, loggedIn,
+    form: adjustedForm, formBytes, infoBytes, loggedIn, fullviewAllowed, serverFullview,
   });
   return {
     ...base,
@@ -1174,6 +1174,8 @@ function openInGameOptionMode(form, deps, arg, out) {
     formBytes: deps.optionFormBytes ?? deps.formBytes ?? null,
     infoBytes: deps.infoBytes ?? null,
     loggedIn: deps.loggedIn ?? true,
+    fullviewAllowed: deps?.fullviewAllowed,
+    serverFullview: deps?.serverFullview,
     patchPolicy: deps.patchPolicy,
   });
   if (screen.refusal) return { ...out, screen: null, refusal: screen.refusal, why: screen.why, cite: screen.cite };

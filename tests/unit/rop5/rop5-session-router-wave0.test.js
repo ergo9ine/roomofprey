@@ -85,7 +85,7 @@ function container(children, hidden = true) {
     w: 960,
     h: 640,
     children,
-    tail: { UNKNOWN_HEAD_S8: 0x11, UNKNOWN_HEAD_U16B: 0, UNKNOWN_HEAD_U16C: 0 },
+    tail: { anchorMode: 0x11, marginX: 0, marginY: 0 },
   };
 }
 

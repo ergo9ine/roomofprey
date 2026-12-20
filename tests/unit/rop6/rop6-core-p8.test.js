@@ -1145,9 +1145,9 @@ test('banner: states, 40-tick hold, swallowed taps, real SET_16 label', () => {
   const texts = ops.filter((o) => o.t === 'text');
   assert.equal(texts.length, 2);
   assert.deepEqual([texts[0].str, texts[0].color, texts[0].align], [label, ROP6_BANNER_MISSION_STYLE.color, 0x12]);
-  assert.deepEqual([texts[0].x, texts[0].y, texts[0].maxW], [0 + (1281 >> 1), 370 + (45 >> 1), 1281]);
+  assert.deepEqual([texts[0].x, texts[0].y, texts[0].maxW], [0 + (1280 >> 1), 369 + (45 >> 1), 1280]);
   assert.deepEqual([texts[1].str, texts[1].color, texts[1].align], ['테스트맵', ROP6_BANNER_MAP_STYLE.color, 0x12]);
-  assert.deepEqual([texts[1].x, texts[1].y, texts[1].maxW], [0 + (1281 >> 1), 428 + (35 >> 1), 1281]);
+  assert.deepEqual([texts[1].x, texts[1].y, texts[1].maxW], [0 + (1280 >> 1), 427 + (35 >> 1), 1280]);
   // The fullscreen `_pnlTAll` covers every point (labels unreachable).
   assert.match(roP6BannerTap(m6, banner, 640, 50, 'release').k ?? '', /banner-tap/);
 });
@@ -1190,7 +1190,7 @@ test('itempop: variant backs, fade, close legs, real item + real icon pixels', a
   const texts = ops.filter((o) => o.t === 'text');
   assert.equal(texts.length, 2);
   assert.deepEqual([texts[0].str, texts[0].color, texts[0].align], [name, ROP6_ITEMPOP_NAME_STYLE.color, 0x14]);
-  assert.deepEqual([texts[0].x, texts[0].y], [157 + 724, 366 + (45 >> 1)]);
+  assert.deepEqual([texts[0].x, texts[0].y], [156 + 724, 365 + (45 >> 1)]);
   assert.deepEqual([texts[1].str, texts[1].color, texts[1].align], [desc, ROP6_ITEMPOP_DESC_STYLE.color, 0x14]);
   const imgs = ops.filter((o) => o.t === 'img');
   assert.equal(imgs.length, 1);
@@ -2127,20 +2127,21 @@ test('the Register gate is the record link word, not id bit0: kind-11/14 and cyc
 });
 
 // ---------------------------------------------------------------- geometry
-test('fact 1 (1 design unit = 1 surface pixel) HOLDS at the default zoom, with the engine fma artifact', () => {
-  // Element::Construct float path @0x1b81e8-0x1b825a: trunc(v*1.0f + 0.99999f)
-  // in float32 -> every integer |v| >= 256 lands +1 in the RUNTIME rect.
+test('fact 1 (1 design unit = 1 surface pixel) HOLDS at the default zoom (zoom-band raw store)', () => {
+  // Element::Construct @T 0x242a00 / @0x1b81c8: scale inside
+  // [0.99998999f, 1.00001001f] stores the raw authored integer; outside,
+  // trunc(v * scale + 0.5f) in float32.
   const one = uiZoomScale(100);
   assert.equal(one, 1);
   assert.equal(scaleUiCoord(255, one), 255);
-  assert.equal(scaleUiCoord(256, one), 257, 'engine-side rounding artifact, reproduced');
-  assert.equal(scaleUiCoord(1280, one), 1281);
-  assert.equal(scaleUiCoord(-677, one), -676);
+  assert.equal(scaleUiCoord(256, one), 256, 'zoom 1.0 sits in the band: raw store, no +1 drift');
+  assert.equal(scaleUiCoord(1280, one), 1280);
+  assert.equal(scaleUiCoord(-677, one), -677);
   assert.equal(scaleUiCoord(0, one), 0);
-  // zoom in the dead band 1.1e-38..0.5 -> integer path @0x1b8286-0x1b8298
+  // zoom 0.5 is below the band -> float path trunc(v * 0.5 + 0.5f)
   const half = uiZoomScale(50);
-  assert.equal(scaleUiCoord(1280, half), 1280, 'raw authored ints');
-  assert.equal(scaleUiCoord(-677, half), -677);
+  assert.equal(scaleUiCoord(1280, half), 640, 'float path below the band');
+  assert.equal(scaleUiCoord(-677, half), -338);
   // real control: form 44 panel @1588 authored (0,89,1280,575)
   const { forms } = loadForms();
   const f44 = forms[43];
@@ -2148,7 +2149,7 @@ test('fact 1 (1 design unit = 1 surface pixel) HOLDS at the default zoom, with t
   assert.equal(panel.x, 0);
   assert.equal(panel.y, 89);
   assert.equal(panel.w, 1280, 'authored');
-  assert.equal(panel.runtimeW, 1281, 'runtime = the engine value, artifact included');
+  assert.equal(panel.runtimeW, 1280, 'runtime = the authored value (zoom-1.0 band store)');
 });
 
 function findAt(form, offset) {
@@ -2195,7 +2196,7 @@ function absRect(form, control) {
 test('fact 2 HOLDS: [X,X+W) x [Y,Y+H), inclusive low edges, exclusive high edges', () => {
   const { forms } = loadForms();
   const f44 = forms[43];
-  const panel = findAt(f44, 1588); // runtime rect (0,89,1281,575)
+  const panel = findAt(f44, 1588); // runtime rect (0,89,1280,575)
   const { runtimeX: x, runtimeY: y, runtimeW: w, runtimeH: h } = panel;
   assert.equal(beenHit(panel, x, y, null), true, 'low corner inclusive');
   assert.equal(beenHit(panel, x - 1, y, null), false, 'one left of X exclusive');
@@ -2447,16 +2448,16 @@ test('MDI form modes throw the named refusal; shipped set has none', () => {
 });
 
 // --------------------------------------------------------------- the map
-test('the id->class registry covers 56 blobs; 24 and 42 are never constructible (43..56 theater-local: P6-TM H2)', () => {
+test('the id->class registry covers 56 blobs; 24 is never constructible (42 + 43..56 theater-local: P6-TM H2)', () => {
   assert.equal(ROP6_FORM_MAP.length, 56);
   const census = rop6FormMapCensus();
   assert.equal(census.total, 56);
-  assert.deepEqual(census.neverOpenable, [24, 42]);
+  assert.deepEqual(census.neverOpenable, [24]);
   // P6-X H7: EpisodeMenu (28) moved server-fed -> local — its ROW LIST is
   // byte-proven local (screens.js ROP6_EPISODE_*); only the cash/coupon
   // panels + start/unlock REQUEST legs are server-side (registry `net`).
   assert.deepEqual(census.serverFed, [32, 34, 38, 39]); // [p6-EB §S7] 37 wired (GetCouponUrl @0x14f2cd, [M+0x14c] @0x17110d, task 48 @0x171848); [P6-CI D1] 26/27/30 local (hub arms + SET_26 @0x17571a + T27/T28/T38 echo legs)
-  assert.equal(census.localOpenable.length, 56 - 2 - 4, '50 local (36 + theater 43..56 reclassified in: P6-TM H2)');
+  assert.equal(census.localOpenable.length, 56 - 1 - 4, '51 local (36 + theater 42..56 reclassified in: P6-TM H2)');
   assert.ok(census.localOpenable.includes(28), 'form 28 is a LOCAL openable now');
   const row28 = rop6FormClassById(28);
   assert.equal(row28.verdict, 'local');

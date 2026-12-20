@@ -10,10 +10,10 @@
  */
 
 import { getRoP6Text } from '../core/tables.js';
-import { rop6BuildCostumeStoreFromGs, rop6HandleCostumeTapWithPopup, syncRop6FormStack } from './state.js';
+import { rop6BuildCostumeStoreFromGs, rop6HandleCostumeTapWithPopup, syncRop6FormStack, paintRop6FadeOverlay, rop6NoteFadeOpen } from './state.js';
 import { mountRoP6MenuScreen, ROP6_INGAMEMENU_CHROME_BLOBS, roP6InGameMenuOpenMode, rop6InGameMenuRailPlan } from '../ui/menus.js';
 import { roP6SpriteSlots7, roP6MenuRowSteady, roP6MenuChromeSteady } from '../render/spritestate.js';
-import { rop6HandleMenuLiveTap, rop6HandleMenuModePreChild, rop6ResolveSaveLoadCorner, rop6ChoiceFillColor, rop6ChoicePlanFor, paintRop6ModeOptionSprites } from '../render/play-overlay.js';
+import { rop6HandleMenuLiveTap, rop6HandleMenuModePreChild, rop6ResolveSaveLoadCorner, rop6ChoiceFillColor, rop6ChoicePlanFor, paintRop6ModeOptionSprites, rop6PaintImageNumber } from '../render/play-overlay.js';
 import { roP6ChoiceRows, roP6HitChoice, roP6ChoiceForm, ROP6_CHOICE_ART } from '../ui/dialogue.js';
 import { mountRoP6Hud, showRoP6Hud, tapRoP6Hud, stepRoP6Hud, hitsRoP6Hud } from '../ui/hud.js';
 import { mountRoP6Inven, showRoP6Inven, tapRoP6Inven, stepRoP6Inven, ROP6_INVEN_FORM_INDEX, invenDetail } from '../ui/inventory-screen.js';
@@ -21,6 +21,7 @@ import { routeRoP6CollectionIntent } from '../ui/collection.js';
 import { planRoP6MissionPaint, paintRoP6MissionPlan } from '../render/mission-paint.js';
 import { planRoP6SummaryPaint, paintRoP6SummaryPlan } from '../render/summary-paint.js';
 import { planRoP6CollectionPaint, paintRoP6CollectionPlan, paintRoP6CollectionScrollbar, paintRoP6CollectionModeCounts } from '../render/collection-paint.js';
+import { describeRoP6Frame, freshRoP6Fx, paintRoP6Frame } from '../render/sprite.js';
 import { planRoP6CostumePaint, paintRoP6CostumePlan } from '../render/costume-paint.js';
 import { optionOps } from '../render/options-paint.js';
 import {
@@ -31,6 +32,7 @@ import { ROP6_SUMMARY_RECTS, rop6AdjustFormTree } from '../ui/summary.js';
 import { mountRoP6TalkextrasForm } from '../ui/talk-extras.js';
 import { ROP6_TXT_ANSWER_COLOR, ROP6_TXT_ANSWER_COLOR_SELECTED_BEFORE } from '../render/text-painter.js';
 import { roP6SelectRowArt } from './boot.js';
+import { withRoP6Clip } from '../render/frame.js';
 
 function installInvenRouter(c) {
   const { canvas, rop6HostState, rop6ItemPopEnsure, rop6PopupOpen, rop6UiSound } = c;
@@ -257,7 +259,7 @@ function installChoice(c) {
     // auto-advances every visible sprite to state 1 without taps.)
     const rop6VpfTickFor = (surface) => Math.max(0, c.tkRun - (c.vpfOpenedAt[surface] ?? 0));
     const rop6VpfTickNote = () => {
-      canvas.dataset.rop6VpfTick = `g:${c.tkRun} menu@${c.vpfOpenedAt.menu} mode@${c.vpfOpenedAt.mode} choice@${c.vpfOpenedAt.choice} backlog@${c.vpfOpenedAt.backlog} title@0`;
+      canvas.dataset.rop6VpfTick = `g:${c.tkRun} menu@${c.vpfOpenedAt.menu} mode@${c.vpfOpenedAt.mode} choice@${c.vpfOpenedAt.choice} backlog@${c.vpfOpenedAt.backlog} title@${c.vpfOpenedAt.title ?? 0} hud@${c.vpfOpenedAt.hud ?? 0}`;
     };
     // [p6-PERF] PH-08: the form mount (a full element walk) is pure in the
     // fetched form object, so it is built once per form and reused across
@@ -822,8 +824,23 @@ function installPaintBasics(c) {
       let hits = [];
       try { hits = hitsRoP6Hud(st); } catch { return; }
       try { rop6DsSet('rop6HudHits', hits.slice(0, 12).map((h) => `${h.name || h.role || '?'}:${h.x},${h.y},${h.w},${h.h}`).join(';') || 'none'); } catch { /* expected: a publish never breaks the paint */ }
-      const hudRes = rop6PaintHudArt(rop6UiArtHost(), { st, tick: c.tkRun });
+      // HUD loops run on the HUD form's own age (opened at its first paint
+      // or at play entry), not the global run clock: a long title stay must
+      // not phase-shift the HUD blink/rest cuts.
+      if (c.vpfOpenedAt && c.vpfOpenedAt.hud == null) c.vpfOpenedAt.hud = c.tkRun;
+      const hudTick = typeof c.rop6VpfTickFor === 'function' ? c.rop6VpfTickFor('hud') : c.tkRun;
+      const hudRes = rop6PaintHudArt(rop6UiArtHost(), { st, tick: hudTick });
       rop6DsSet('rop6HudArt', `${hudRes.drawn}/${hudRes.total}`);
+      // Form 36 fade overlay over the fresh HUD entry (ingame lane, set 481).
+      if (!rop6HostState.fade || rop6HostState.fade.openedAt?.ingame == null || rop6HostState.fade.openedAt.ingame < 0) {
+        rop6NoteFadeOpen(rop6HostState, 'ingame', c.tkRun);
+      }
+      const fadeAge = paintRop6FadeOverlay({
+        ctx2d: c.ctx2d, blitSettled: c.rop6VpfSettledBlit ?? c.rop6VpfSteadyBlit,
+        hostState: rop6HostState, tkRun: c.tkRun, entry: 'ingame',
+        scaleX: canvas.width / 1280, scaleY: canvas.height / 768,
+      });
+      if (fadeAge >= 0) rop6DsSet('rop6Fade', `ingame:${fadeAge}`);
     };
     const rop6CtTimerFrame = () => {
       if (!c.play || typeof c.play.timerState !== 'function') return;
@@ -992,8 +1009,12 @@ function installMenuPaint(c) {
       ctx2d.save();
       ctx2d.setTransform(sx6, 0, 0, sy6, 0, 0);
       try {
+        const settled6 = c.rop6VpfSettledBlit ?? rop6VpfSteadyBlit;
         const blit6 = (off, state, origin, interim) => {
-          const st = rop6VpfSteadyBlit(slots6.get(off), state, origin, tick6);
+          // Every menu sprite rests at state 1 on the menu age: settle the
+          // construct-appear -> steady clock instead of stepping slot 1 at
+          // the raw age (the trace lane settles identically).
+          const st = settled6(slots6.get(off), state, origin, tick6);
           if (st !== 'ready') {
             if (st !== 'loading' && artSt6 === 'ready') artSt6 = st;
             else if (artSt6 === 'ready') artSt6 = 'loading';
@@ -1121,11 +1142,22 @@ function installVpfCore(c) {
       const keepAlpha = ctx2d.globalAlpha;
       if (Number.isInteger(alpha) && alpha >= 0 && alpha < 100) px.globalAlpha = alpha / 100;
       try {
+        const images = new Map();
         for (const p of fr.parts) {
           const r = rop6VpfImages.get(`${imageSet}/${p.image}`);
           if (!r || r.st !== 'ready') return r && r.st === 'refused' ? `refused:${r.why ?? 'image'}` : 'loading';
-          px.drawImage({ width: r.im.w, height: r.im.h, rgba: r.im.rgba }, x + p.dx, y + p.dy, r.im.w, r.im.h);
+          images.set(p.image, { w: r.im.w, h: r.im.h });
         }
+        // Canonical planner + painter: part flips, frame.linkIdx, part.link
+        // and part fx all honored (the old bare drawImage loop dropped them).
+        const planned = describeRoP6Frame(rec.parsed, frame, { pt: { x, y }, fx: freshRoP6Fx(), images });
+        if (!planned) return `refused:rop6-spritestate-no-frame:${frame}`;
+        paintRoP6Frame(px, { parts: planned.parts }, {
+          image: (i) => {
+            const r = rop6VpfImages.get(`${imageSet}/${i}`);
+            return r && r.st === 'ready' ? { width: r.im.w, height: r.im.h, rgba: r.im.rgba } : null;
+          },
+        });
       } finally {
         px.globalAlpha = keepAlpha;
       }
@@ -1235,10 +1267,11 @@ function installVpfMissionSummary(c) {
       ctx2d.save();
       ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
       try {
+        const settledM = c.rop6VpfSettledBlit ?? rop6VpfSteadyBlit;
         const bgO = rop6VpfModeOrigin(mf, 88);
-        fold(bgO ? rop6VpfSteadyBlit(rop6VpfModeSlots(mf, 88), 1, bgO, mtick) : 'refused:rop6-vpf-mode-origin:88');
+        fold(bgO ? settledM(rop6VpfModeSlots(mf, 88), 1, bgO, mtick) : 'refused:rop6-vpf-mode-origin:88');
         const mbO = rop6VpfModeOrigin(mf, 172);
-        fold(mbO ? rop6VpfSteadyBlit(rop6VpfModeSlots(mf, 172), 1, mbO, mtick) : 'refused:rop6-vpf-mode-origin:172');
+        fold(mbO ? settledM(rop6VpfModeSlots(mf, 172), 1, mbO, mtick) : 'refused:rop6-vpf-mode-origin:172');
         rop6VpfSpriteEnsure(138);
         rop6VpfSpriteEnsure(94);
         const w0 = rop6VpfFrameWidth(138, 0);
@@ -1257,7 +1290,9 @@ function installVpfMissionSummary(c) {
           blit: (set, frame, x, y, o) => { fold(rop6VpfFrameBlit(set, frame, x, y, o ? o.alpha : 100)); },
           blitBlob: (off, x, y, o) => {
             const slots = rop6VpfModeSlots(mf, off);
-            fold(rop6VpfSteadyBlit(slots, rop6VpfModeSlotState(slots, o), rop6VpfModeBlitAt(mf, off, x, y), mtick));
+            // Device container clip (DrawContainerImpl @0x244a2c): the plan's
+            // container clip rides o.clip and must bound the steady blit.
+            withRoP6Clip(ctx2d, o?.clip ?? null, () => fold(rop6VpfSteadyBlit(slots, rop6VpfModeSlotState(slots, o), rop6VpfModeBlitAt(mf, off, x, y), mtick)));
           },
         };
         const art = {
@@ -1279,8 +1314,10 @@ function installVpfMissionSummary(c) {
       for (const t of queuedText) {
         const oo = t.o || {};
         const ab = rop6VpfAlignByte(oo);
-        if (rop6Txt && Number.isInteger(oo.slot)) rop6TxtDraw(null, { text: t.str, slot: oo.slot, x: t.x, y: t.y, w: oo.w ?? 0, align: ab, fill: oo.color }, null);
-        else rop6PpText(t.str, t.x, t.y, 24, typeof oo.color === 'number' ? rop6PpCss(oo.color) : '#f2f4f8', rop6VpfAlignFallback(ab));
+        rop6VpfWithScaledClip(ctx2d, oo.clip, sx, sy, () => {
+          if (rop6Txt && Number.isInteger(oo.slot)) rop6TxtDraw(null, { text: t.str, slot: oo.slot, x: t.x, y: t.y, w: oo.w ?? 0, align: ab, fill: oo.color, alpha: oo.alpha, shadow: oo.shadow }, null);
+          else rop6PpText(t.str, t.x, t.y, 24, typeof oo.color === 'number' ? rop6PpCss(oo.color) : '#f2f4f8', rop6VpfAlignFallback(ab));
+        });
       }
       return st;
     };
@@ -1323,7 +1360,9 @@ function installVpfSummary(c) {
           },
           blitBlob: (off, x, y, o) => {
             const slots = rop6VpfModeSlots(mf, off);
-            fold(rop6VpfSteadyBlit(slots, rop6VpfModeSlotState(slots, o), rop6VpfModeBlitAt(mf, off, x, y), mtick));
+            // Device container clip (DrawContainerImpl @0x244a2c): the plan's
+            // container clip rides o.clip and must bound the steady blit.
+            withRoP6Clip(ctx2d, o?.clip ?? null, () => fold(rop6VpfSteadyBlit(slots, rop6VpfModeSlotState(slots, o), rop6VpfModeBlitAt(mf, off, x, y), mtick)));
           },
           // [P6-UI-18] the film backing fill honours the ARGB alpha byte (the
           // CSS conversion keeps RGB only, so sub-opaque backings need globalAlpha).
@@ -1353,12 +1392,131 @@ function installVpfSummary(c) {
       for (const t of queuedText) {
         const oo = t.o || {};
         const ab = rop6VpfAlignByte(oo);
-        if (rop6Txt && Number.isInteger(oo.slot)) rop6TxtDraw(null, { text: t.str, slot: oo.slot, x: t.x, y: t.y, w: oo.w ?? 0, align: ab, fill: oo.color }, null);
-        else rop6PpText(t.str, t.x, t.y, 24, typeof oo.color === 'number' ? rop6PpCss(oo.color) : '#f2f4f8', rop6VpfAlignFallback(ab));
+        rop6VpfWithScaledClip(ctx2d, oo.clip, sx, sy, () => {
+          if (rop6Txt && Number.isInteger(oo.slot)) rop6TxtDraw(null, { text: t.str, slot: oo.slot, x: t.x, y: t.y, w: oo.w ?? 0, align: ab, fill: oo.color, alpha: oo.alpha, shadow: oo.shadow }, null);
+          else rop6PpText(t.str, t.x, t.y, 24, typeof oo.color === 'number' ? rop6PpCss(oo.color) : '#f2f4f8', rop6VpfAlignFallback(ab));
+        });
       }
       return st;
     };
   Object.assign(c, { rop6VpfModeSummaryPaint });
+}
+
+/**
+ * Apply a design-space clip rectangle in canvas pixels around identity-transform text painting.
+ * @param {any} ctx2d
+ * @param {any} clip
+ * @param {number} sx
+ * @param {number} sy
+ * @param {() => void} fn
+ */
+function rop6VpfWithScaledClip(ctx2d, clip, sx, sy, fn) {
+  if (!clip || !Number.isFinite(clip.x) || !Number.isFinite(clip.y) || !Number.isFinite(clip.w) || !Number.isFinite(clip.h) || clip.w <= 0 || clip.h <= 0) {
+    fn();
+    return;
+  }
+  withRoP6Clip(ctx2d, { x: clip.x * sx, y: clip.y * sy, w: clip.w * sx, h: clip.h * sy }, fn);
+}
+
+/**
+ * Resolve a host object suitable for `rop6PaintImageNumber` inside in-game VPF painters.
+ * @param {any} c
+ */
+function rop6VpfImageNumHost(c) {
+  if (typeof c.rop6UiArtHost === 'function') return c.rop6UiArtHost();
+  return {
+    ctx2d: c.ctx2d,
+    paintCtx: () => c.rop6PaintCtxOf(c.ctx2d),
+    ensureImage: c.rop6VpfImageEnsure,
+  };
+}
+
+/**
+ * Paint one VPF image strip with optional clip and 9-arg srcRect.
+ * @param {any} c
+ * @param {(s: string) => void} fold
+ * @param {{ set: number, cut: number, x: number, y: number, w: number, h: number, opts?: any }} args
+ */
+function rop6VpfDrawStrip(c, fold, args) {
+  if (!Number.isInteger(args.set) || args.set < 0) return;
+  const r = c.rop6VpfImageEnsure(args.set, args.cut | 0);
+  if (!r || r.st !== 'ready') {
+    fold(r && r.st === 'refused' ? `refused:${r.why ?? 'image'}` : 'loading');
+    return;
+  }
+  withRoP6Clip(c.ctx2d, args.opts?.clip ?? null, () => {
+    const img = { width: r.im.w, height: r.im.h, rgba: r.im.rgba };
+    const sr = Array.isArray(args.opts?.srcRect) && args.opts.srcRect.length >= 4 ? args.opts.srcRect : null;
+    if (sr) c.rop6PaintCtxOf(c.ctx2d).drawImage(img, sr[0], sr[1], sr[2], sr[3], args.x, args.y, args.w, args.h);
+    else c.rop6PaintCtxOf(c.ctx2d).drawImage(img, args.x, args.y, args.w, args.h);
+  });
+}
+
+/**
+ * Build the Collection plan `target` + `art` adapters for in-game VPF rendering.
+ * @param {any} c
+ * @param {{ mf: any, mtick: number, fold: (s: string) => void, queuedText: any[], screen: any }} ctx
+ */
+function rop6VpfCollectionBindings(c, ctx) {
+  const { ctx2d, rop6PaintCtxOf, rop6PpCss, rop6VpfImageEnsure, rop6VpfModeBlitAt, rop6VpfModeSlots, rop6VpfModeSlotState, rop6VpfSteadyBlit } = c;
+  const { mf, mtick, fold, queuedText, screen } = ctx;
+  const imgHost = rop6VpfImageNumHost(c);
+  const settledC = c.rop6VpfSettledBlit ?? rop6VpfSteadyBlit;
+  const extraCtx = {
+    setFill: (kind) => { ctx2d.fillStyle = kind === 'scroll-thumb' ? '#8a93a6' : kind === 'tab-mark' ? '#ffd479' : '#f2f4f8'; },
+    fillRect: (x, y, w, h) => { ctx2d.fillRect(x, y, w, h); },
+    text: (str, x, y, w, h, role) => { queuedText.push({ str, x, y, o: { w, area: role, mode: 0x12, color: 0xffffffff, slot: 1 } }); },
+  };
+  const paintScrollbar = () => { try { paintRoP6CollectionScrollbar(extraCtx, screen); } catch { /* expected: a cold scrollbar never breaks the list */ } };
+  const paintModeCounts = () => { try { paintRoP6CollectionModeCounts(extraCtx, screen); } catch { /* expected: cold counts never break the list */ } };
+  const target = {
+    text: (str, x, y, o) => { queuedText.push({ str, x, y, o: o || {} }); },
+    fillRect: (x, y, w, h, fill, o) => {
+      withRoP6Clip(ctx2d, o?.clip ?? null, () => {
+        if (typeof fill === 'string') ctx2d.fillStyle = fill;
+        else if (typeof fill === 'number') ctx2d.fillStyle = rop6PpCss(fill);
+        ctx2d.fillRect(x, y, w, h);
+      });
+    },
+    scrollbar: () => paintScrollbar(),
+    modeCounts: () => paintModeCounts(),
+    strip: (...args) => {
+      const [set, cut, x, y, w, h, o] = args;
+      rop6VpfDrawStrip(c, fold, { set, cut, x, y, w, h, opts: o });
+    },
+    imageNumber: (spec) => {
+      const drawn = rop6PaintImageNumber(ctx2d, spec, { host: imgHost });
+      if (drawn === 0 && spec && String(spec.str ?? spec.value ?? '')) fold('loading');
+    },
+    artwork: (set, cut) => {
+      const r = rop6VpfImageEnsure(set, cut);
+      if (!r || r.st !== 'ready') {
+        fold(r && r.st === 'refused' ? `refused:${r.why ?? 'image'}` : 'loading');
+        return;
+      }
+      rop6PaintCtxOf(ctx2d).drawImage({ width: r.im.w, height: r.im.h, rgba: r.im.rgba }, 0, 0, 1280, 768);
+    },
+    blitBlob: (off, x, y, o) => {
+      const slots = rop6VpfModeSlots(mf, off);
+      const blit = o?.settle === true ? settledC : rop6VpfSteadyBlit;
+      const useTick = Number.isInteger(o?.tick) ? o.tick : mtick;
+      withRoP6Clip(ctx2d, o?.clip ?? null, () => fold(blit(slots, rop6VpfModeSlotState(slots, o), rop6VpfModeBlitAt(mf, off, x, y), useTick)));
+    },
+  };
+  const art = {
+    strip: (set, cut) => {
+      if (!Number.isInteger(set) || set < 0) return null;
+      const r = rop6VpfImageEnsure(set, cut | 0);
+      return r && r.st === 'ready' ? { w: r.im.w, h: r.im.h } : null;
+    },
+    artwork: (set, cut) => {
+      if (!Number.isInteger(set) || set < 0) return null;
+      const r = rop6VpfImageEnsure(set, cut);
+      return r && r.st === 'ready' ? { w: r.im.w, h: r.im.h } : null;
+    },
+    blob: (off) => (rop6VpfModeSlots(mf, off) ? {} : null),
+  };
+  return { target, art, paintScrollbar, paintModeCounts };
 }
 
 /**
@@ -1371,7 +1529,7 @@ function installVpfSummary(c) {
  */
 
 function installVpfCollection(c) {
-  const { ctx2d, rop6HostState, rop6PaintCtxOf, rop6PpCss, rop6PpText, rop6Txt, rop6TxtDraw, rop6VpfAlignByte, rop6VpfAlignFallback, rop6VpfImageEnsure, rop6VpfModeBlitAt, rop6VpfModeSlots, rop6VpfModeSlotState, rop6VpfSteadyBlit, rop6VpfTickFor, rop6VpfTickNote } = c;
+  const { ctx2d, rop6HostState, rop6PpCss, rop6PpText, rop6Txt, rop6TxtDraw, rop6VpfAlignByte, rop6VpfAlignFallback, rop6VpfTickFor, rop6VpfTickNote } = c;
     const rop6VpfModeCollectionPaint = (mf, sx, sy) => {
       const mtick = rop6VpfTickFor('mode');
       rop6VpfTickNote();
@@ -1386,61 +1544,15 @@ function installVpfCollection(c) {
         try {
           plan = planRoP6CollectionPaint(screen);
         } catch { fold('loading'); return st; }
-        // [P0-04] Pause Collection honours the render lane's scrollbar +
-        // new-count painters too: fills land under the design transform now,
-        // count digits queue with the row texts for the identity text pass.
-        const extraCtx = {
-          setFill: (kind) => { ctx2d.fillStyle = kind === 'scroll-thumb' ? '#8a93a6' : kind === 'tab-mark' ? '#ffd479' : '#f2f4f8'; },
-          fillRect: (x, y, w, h) => { ctx2d.fillRect(x, y, w, h); },
-          text: (str, x, y, w, h, role) => { queuedText.push({ str, x, y, o: { w, area: role, mode: 0x12, color: 0xffffffff, slot: 1 } }); },
-        };
-        const paintCollectionScrollbar = () => { try { paintRoP6CollectionScrollbar(extraCtx, screen); } catch { /* expected: a cold scrollbar never breaks the list */ } };
-        const paintCollectionModeCounts = () => { try { paintRoP6CollectionModeCounts(extraCtx, screen); } catch { /* expected: cold counts never break the list */ } };
-        const paintCollectionExtras = () => { paintCollectionScrollbar(); paintCollectionModeCounts(); };
-        const target = {
-          text: (str, x, y, o) => { queuedText.push({ str, x, y, o: o || {} }); },
-          fillRect: (x, y, w, h, fill) => {
-            if (typeof fill === 'string') ctx2d.fillStyle = fill;
-            else if (typeof fill === 'number') ctx2d.fillStyle = rop6PpCss(fill);
-            ctx2d.fillRect(x, y, w, h);
-          },
-          scrollbar: () => paintCollectionScrollbar(),
-          modeCounts: () => paintCollectionModeCounts(),
-          artwork: (set, cut) => {
-            const r = rop6VpfImageEnsure(set, cut);
-            if (!r || r.st !== 'ready') {
-              fold(r && r.st === 'refused' ? `refused:${r.why ?? 'image'}` : 'loading');
-              return;
-            }
-            rop6PaintCtxOf(ctx2d).drawImage({ width: r.im.w, height: r.im.h, rgba: r.im.rgba }, 0, 0, 1281, 769);
-          },
-          blitBlob: (off, x, y, o) => {
-            const slots = rop6VpfModeSlots(mf, off);
-            fold(rop6VpfSteadyBlit(slots, rop6VpfModeSlotState(slots, o), rop6VpfModeBlitAt(mf, off, x, y), mtick));
-          },
-        };
-        const art = {
-          artwork: (set, cut) => {
-            if (!Number.isInteger(set) || set < 0) return null;
-            const r = rop6VpfImageEnsure(set, cut);
-            return r && r.st === 'ready' ? { w: r.im.w, h: r.im.h } : null;
-          },
-          blob: (off) => (rop6VpfModeSlots(mf, off) ? {} : null),
-        };
+        const { target, art, paintScrollbar, paintModeCounts } = rop6VpfCollectionBindings(c, { mf, mtick, fold, queuedText, screen });
         paintRoP6CollectionPlan(plan, target, art);
-        // [P0-04] When the plan already carries the scrollbar/counts ops the
-        // executor drove them above; otherwise paint them directly here.
         const extraPlanned = (plan.ops || []).some((op) => op && (op.t === 'scrollbar' || op.t === 'modeCounts' || op.t === 'collectionScrollbar' || op.t === 'collectionModeCounts' || op.area === 'scrollbar-thumb' || op.name === 'sbarUpper' || op.name === 'sbarLower' || (typeof op.area === 'string' && op.area.startsWith('count-'))));
-        if (!extraPlanned) paintCollectionExtras();
+        if (!extraPlanned) { paintScrollbar(); paintModeCounts(); }
       } finally {
         ctx2d.restore();
       }
       for (const t of queuedText) {
         const oo = t.o || {};
-        // [P0-04] Native mode-tab art (1_89.bin `modeTab*`) already paints the
-        // button faces, so the opaque slate card must NOT cover it: only the
-        // explicit claim plate (`boxStyle === 'claim-slate'`) or a planned
-        // `fallbackBox` (no native art) earns the slate backing.
         if (oo.boxRect && Number.isFinite(oo.boxRect.x) && Number.isFinite(oo.boxRect.y) && (oo.boxStyle === 'claim-slate' || oo.fallbackBox)) {
           const bx = oo.boxRect;
           const bw = Math.max(0, bx.w | 0);
@@ -1455,20 +1567,14 @@ function installVpfCollection(c) {
           ctx2d.restore();
         }
         const ab = rop6VpfAlignByte(oo);
-        // [P6-UI-22] Trophy rows: the claim CTA always rides the accept
-        // sprite in legible white, whatever ink the plan carried.
         const fill6 = typeof oo.area === 'string' && oo.area.endsWith('-claim') ? 0xfff4fbff : oo.color;
-        if (rop6Txt && Number.isInteger(oo.slot)) rop6TxtDraw(null, { text: t.str, slot: oo.slot, x: t.x, y: t.y, w: oo.w ?? 0, align: ab, fill: fill6 }, null);
-        else rop6PpText(t.str, t.x, t.y, 24, typeof fill6 === 'number' ? rop6PpCss(fill6) : '#f2f4f8', rop6VpfAlignFallback(ab));
+        rop6VpfWithScaledClip(ctx2d, oo.clip, sx, sy, () => {
+          if (rop6Txt && Number.isInteger(oo.slot)) rop6TxtDraw(null, { text: t.str, slot: oo.slot, x: t.x, y: t.y, w: oo.w ?? 0, align: ab, fill: fill6, alpha: oo.alpha, shadow: oo.shadow }, null);
+          else rop6PpText(t.str, t.x, t.y, 24, typeof fill6 === 'number' ? rop6PpCss(fill6) : '#f2f4f8', rop6VpfAlignFallback(ab));
+        });
       }
       return st;
     };
-    // [P6-UI-21] Character showcase portrait: the left panel (130..450) holds
-    // the active character's rest-frame preview when the costume catalog +
-    // sprite/image caches are warm. The plan comes from the mount's own
-    // `previewPlan` composer (roP6CostumeRestFrame over the catalog model);
-    // while base sets/images stream in we warm them and paint nothing (the
-    // frame retries, never throws).
   Object.assign(c, { rop6VpfModeCollectionPaint });
 }
 
@@ -1552,7 +1658,7 @@ function installCostumePortrait(c) {
 }
 
 function installVpfCostume(c) {
-  const { ctx2d, rop6HostState, rop6PaintCtxOf, rop6PpCss, rop6PpText, rop6Txt, rop6TxtDraw, rop6VpfAlignByte, rop6VpfAlignFallback, rop6VpfCharacterPortrait, rop6VpfImageEnsure, rop6VpfModeBlitAt, rop6VpfModeSlots, rop6VpfModeSlotState, rop6VpfSteadyBlit, rop6VpfTickFor, rop6VpfTickNote } = c;
+  const { ctx2d, rop6HostState, rop6PpCss, rop6PpText, rop6Txt, rop6TxtDraw, rop6VpfAlignByte, rop6VpfAlignFallback, rop6VpfCharacterPortrait, rop6VpfImageEnsure, rop6VpfModeBlitAt, rop6VpfModeSlots, rop6VpfModeSlotState, rop6VpfSteadyBlit, rop6VpfTickFor, rop6VpfTickNote } = c;
     const rop6VpfModeCostumePaint = (mf, sx, sy) => {
       const mtick = rop6VpfTickFor('mode');
       rop6VpfTickNote();
@@ -1560,6 +1666,7 @@ function installVpfCostume(c) {
       let st = 'ready';
       const fold = (s) => { if (s !== 'ready' && st === 'ready') st = s; };
       const queuedText = [];
+      const imgHost = rop6VpfImageNumHost(c);
       ctx2d.save();
       ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
       try {
@@ -1568,18 +1675,18 @@ function installVpfCostume(c) {
           plan = planRoP6CostumePaint(screen);
         } catch { fold('loading'); return st; }
         const target = {
-          text: (str, x, y, o) => { queuedText.push({ str, x, y, o: o || {} }); }, // [P6-UI-21] CharacterMenu tab/name/rate text (was a dropped op)
-          strip: (set, cut, x, y, w, h) => {
-            const r = rop6VpfImageEnsure(set, cut);
-            if (!r || r.st !== 'ready') {
-              fold(r && r.st === 'refused' ? `refused:${r.why ?? 'image'}` : 'loading');
-              return;
-            }
-            rop6PaintCtxOf(ctx2d).drawImage({ width: r.im.w, height: r.im.h, rgba: r.im.rgba }, x, y, w, h);
+          text: (str, x, y, o) => { queuedText.push({ str, x, y, o: o || {} }); },
+          strip: (...args) => {
+            const [set, cut, x, y, w, h, o] = args;
+            rop6VpfDrawStrip(c, fold, { set, cut, x, y, w, h, opts: o });
+          },
+          imageNumber: (spec) => {
+            const drawn = rop6PaintImageNumber(ctx2d, spec, { host: imgHost });
+            if (drawn === 0 && spec && String(spec.str ?? spec.value ?? '')) fold('loading');
           },
           blitBlob: (off, x, y, o) => {
             const slots = rop6VpfModeSlots(mf, off);
-            fold(rop6VpfSteadyBlit(slots, rop6VpfModeSlotState(slots, o), rop6VpfModeBlitAt(mf, off, x, y), mtick));
+            withRoP6Clip(ctx2d, o?.clip ?? null, () => fold(rop6VpfSteadyBlit(slots, rop6VpfModeSlotState(slots, o), rop6VpfModeBlitAt(mf, off, x, y), mtick)));
           },
         };
         const art = {
@@ -1591,17 +1698,12 @@ function installVpfCostume(c) {
           blob: (off) => (rop6VpfModeSlots(mf, off) ? {} : null),
         };
         paintRoP6CostumePlan(plan, target, art);
-        // [P6-UI-21] rop6Cos (the attached costume catalog) feeds the
-        // left-panel character preview through the mount's own rest-frame
-        // composer; cold caches warm and retry instead of throwing.
         rop6VpfCharacterPortrait(screen);
       } finally {
         ctx2d.restore();
       }
       for (const t of queuedText) {
         const oo = t.o || {};
-        // [P6-UI-21] The rate caption owns an opaque plate: the baked
-        // `달성도 100%` / duplicate-percent ghost stays fully masked.
         if (oo.area === 'rate') {
           ctx2d.save();
           ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
@@ -1610,8 +1712,10 @@ function installVpfCostume(c) {
           ctx2d.restore();
         }
         const ab = rop6VpfAlignByte(oo);
-        if (rop6Txt && Number.isInteger(oo.slot)) rop6TxtDraw(null, { text: t.str, slot: oo.slot, x: t.x, y: t.y, w: oo.w ?? 0, align: ab, fill: oo.color }, null);
-        else rop6PpText(t.str, t.x, t.y, 24, typeof oo.color === 'number' ? rop6PpCss(oo.color) : '#f2f4f8', rop6VpfAlignFallback(ab));
+        rop6VpfWithScaledClip(ctx2d, oo.clip, sx, sy, () => {
+          if (rop6Txt && Number.isInteger(oo.slot)) rop6TxtDraw(null, { text: t.str, slot: oo.slot, x: t.x, y: t.y, w: oo.w ?? 0, align: ab, fill: oo.color, alpha: oo.alpha, shadow: oo.shadow }, null);
+          else rop6PpText(t.str, t.x, t.y, 24, typeof oo.color === 'number' ? rop6PpCss(oo.color) : '#f2f4f8', rop6VpfAlignFallback(ab));
+        });
       }
       return st;
     };
@@ -1673,7 +1777,7 @@ function installInvenPaint(c) {
 export function createRop6IngameMenusHost(deps) {
   const c = deps;
   c.state = deps.hostState.ingame;
-  c.vpfOpenedAt = { menu: 0, mode: 0, choice: 0, backlog: 0, title: 0 };
+  c.vpfOpenedAt = { menu: 0, mode: 0, choice: 0, backlog: 0, title: null, hud: null };
   c.menuActive = 0;
   c.invenMountCache = { form: null, info: null, mount: null };
   c.talkMount = null;

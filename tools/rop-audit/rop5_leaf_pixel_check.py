@@ -25,12 +25,38 @@ Cards:
      since `cfl-draw.js` exposes tiling primitives rather than a native
      repeatMode enum): 0=stretch-to-fill, 1=tile-repeat, 2=tile-repeat with
      8px overlap step (`describeCflTile` overlap), 3=mirror-tile.
+  5. Photoshop/Canvas2D blends through `paintRoP5Frame` (`multiply`,
+     `screen`, `overlay`, `difference`, `color-dodge`, `hard-light`,
+     `color-burn`, `vivid-light`) plus `saturation` through the scene
+     gray overlay (`paintRoP5Scene`), each vs exact per-channel Python
+     reference math (maxChannelDelta <= 2). `vivid-light` is checked
+     against true Photoshop vivid-light even though `sprite.js` currently
+     falls back to `hard-light`: a genuine mismatch is reported, never
+     weakened into a pass.
+  6. `ScreenFx` layers through `planRoP5Scene`+`paintRoP5Scene`:
+     `Flashback` in (3x `overlay` + `source-over`) / hold (`source-over`
+     only) and `Negative` (`difference`) at val 128 and 255.
+  7. Real destination `ctx.clip()` around `paintCflBlit` planned with
+     `plan.clip`: pixels inside the clip match the blit, pixels outside
+     remain the exact `#203040` background; a disjoint clip plans skipped.
+  8. Real wrapped multi-line Korean TTF text with `\\x07` color tags and
+     `\\x0b` pop through `paintRop5TextBlock` (plus `text.js`
+     layout/paint): multi-line row separation, bounding height and
+     distinct tag-color pixel counts.
+
+`--canary` runs adversarial fault injection against the same evaluation
+predicates (wrong blend, missing screenfx pass, dropped destination clip,
+single-line collapse / missing tag color, bad identity coord, bad
+repeatMode, missing fill color) and exits 0 iff 100% of the injected
+faults are detected (the mutated evaluation fails). `--check` exits 0 iff
+ALL active cards pass cleanly.
 
 Stdlib only: no PIL, no numpy. Every file/process handle is a `with`
 resource (see `scripts/check_py_resources.py`).
 
 Usage:
   python rop5_leaf_pixel_check.py [--out <report.json>] [--check]
+  python rop5_leaf_pixel_check.py --canary
   node scripts/run-python.mjs tools/rop-audit/rop5_leaf_pixel_check.py \
       --out .analysis/rop5/parity/leaf-pixel-report.json --check
 """
@@ -39,10 +65,12 @@ from __future__ import annotations
 import argparse
 import base64
 import binascii
+import copy
 import json
 import struct
 import subprocess
 import sys
+import traceback
 import zlib
 from pathlib import Path
 
@@ -266,6 +294,101 @@ def fill_region(w: int, h: int, rgb: tuple[int, int, int]) -> bytearray:
     return buf
 
 
+def blend_channel(mode: str, dst: int, src: int) -> float:
+    """W3C/Photoshop separable blend of one channel (0..255 -> 0..255 float)."""
+    b = dst / 255.0
+    s = src / 255.0
+    if mode == "multiply":
+        r = b * s
+    elif mode == "screen":
+        r = 1.0 - (1.0 - b) * (1.0 - s)
+    elif mode == "overlay":
+        r = 2.0 * b * s if b <= 0.5 else 1.0 - 2.0 * (1.0 - b) * (1.0 - s)
+    elif mode == "difference":
+        r = abs(b - s)
+    elif mode == "color-dodge":
+        r = 1.0 if s >= 1.0 else min(1.0, b / (1.0 - s))
+    elif mode == "color-burn":
+        r = 0.0 if s <= 0.0 else max(0.0, 1.0 - (1.0 - b) / s)
+    elif mode == "hard-light":
+        r = 2.0 * b * s if s <= 0.5 else 1.0 - 2.0 * (1.0 - b) * (1.0 - s)
+    elif mode == "vivid-light":
+        # True Photoshop vivid-light (sprite.js rop5VividLightChannel):
+        # s<=0.5 color-burn with 2s, else color-dodge with 2(s-0.5).
+        if s <= 0.5:
+            denom = 2.0 * s
+            r = 0.0 if denom <= 0.0 else max(0.0, min(1.0, 1.0 - (1.0 - b) / denom))
+        else:
+            denom = 2.0 * (1.0 - s)
+            r = 1.0 if denom <= 0.0 else max(0.0, min(1.0, b / denom))
+    elif mode == "source-over":
+        r = s
+    else:
+        raise ValueError(f"unknown blend mode {mode!r}")
+    return r * 255.0
+
+
+def composite_pixel(mode: str, dst_rgb, src_rgba, global_alpha: float = 1.0):
+    """Composite one source pixel over an opaque destination (W3C formula)."""
+    sa = (src_rgba[3] / 255.0) * global_alpha
+    out = []
+    for c in range(3):
+        if mode == "lighter":
+            v = dst_rgb[c] + src_rgba[c] * sa
+            out.append(int(min(255, round(v))))
+        elif mode == "saturation":
+            # Non-separable saturation with a grey source (scene gray
+            # overlay, src #808080): Sat(src)=0, so the result is a grey
+            # at the destination luminance (W3C Lum weights).
+            lum = 0.3 * dst_rgb[0] + 0.59 * dst_rgb[1] + 0.11 * dst_rgb[2]
+            blended = lum
+            out.append(int(round(dst_rgb[c] * (1.0 - sa) + blended * sa)))
+        else:
+            blended = blend_channel(mode, dst_rgb[c], src_rgba[c])
+            out.append(int(round(dst_rgb[c] * (1.0 - sa) + blended * sa)))
+    return (out[0], out[1], out[2], 255)
+
+
+def blend_tiles(dst_rgba: bytes, src_rgba: bytes, mode: str) -> bytes:
+    """Per-pixel blend of two same-size opaque RGBA tiles (alpha=1)."""
+    out = bytearray(len(src_rgba))
+    for i in range(0, len(src_rgba), 4):
+        px = composite_pixel(mode, dst_rgba[i:i + 3], src_rgba[i:i + 4])
+        out[i:i + 4] = bytes(px)
+    return bytes(out)
+
+
+def apply_passes(bg_rgb, passes) -> tuple[int, int, int]:
+    """Apply (mode, val255) full-screen white passes over a solid bg pixel."""
+    dst = [float(bg_rgb[0]), float(bg_rgb[1]), float(bg_rgb[2])]
+    for mode, val in passes:
+        a = val / 255.0
+        for c in range(3):
+            blended = blend_channel(mode, int(round(dst[c])), 255)
+            dst[c] = dst[c] * (1.0 - a) + blended * a
+    return tuple(int(round(v)) for v in dst)
+
+
+def probe_rgba(w: int, h: int, seed: int) -> bytes:
+    """Deterministic opaque probe tile with varied channels and extremes."""
+    out = bytearray(w * h * 4)
+    state = seed & 0x7FFFFFFF or 1
+    specials = [(0, 0, 0), (255, 255, 255), (255, 0, 0), (0, 255, 0),
+                (0, 0, 255), (128, 128, 128), (32, 48, 64), (200, 30, 90)]
+    for i in range(w * h):
+        o = i * 4
+        if i % 13 == 0:
+            r, g, b = specials[(i // 13) % len(specials)]
+        else:
+            vals = []
+            for _ in range(3):
+                state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+                vals.append((state >> 8) & 0xFF)
+            r, g, b = vals
+        out[o:o + 4] = bytes((r, g, b, 255))
+    return bytes(out)
+
+
 def pixel_metrics(actual: bytes, expected: bytes) -> dict:
     n = min(len(actual), len(expected)) // 4
     max_delta = 0
@@ -390,6 +513,8 @@ try {
     const mDraw = await import('/src/platform/primitives/cfl-draw.js');
     const mSprite = await import('/src/packs/rop5/render/sprite.js');
     const mTypo = await import('/src/packs/rop5/render/typography.js');
+    const mScene = await import('/src/packs/rop5/render/scene.js');
+    const mText = await import('/src/packs/rop5/render/text.js');
     const canvas = document.getElementById('c');
     const ctx = canvas.getContext('2d');
     const makeCanvas = (rgbaB64, w, h) => {
@@ -472,11 +597,74 @@ try {
     }
     modes.m3 = { box: [m3box.x, m3box.y, m3box.w, m3box.h], region: region(ctx, m3box.x, m3box.y, m3box.w, m3box.h) };
 
+    // Card 5: Photoshop/Canvas2D blends via paintRoP5Frame (+ scene saturation).
+    const src5Canvas = makeCanvas(cfg.card5.srcRGBA, cfg.card5.w, cfg.card5.h);
+    const dst5Canvas = makeCanvas(cfg.card5.dstRGBA, cfg.card5.w, cfg.card5.h);
+    const assets5 = { image: (i) => (i === 0 ? src5Canvas : null) };
+    const card5 = {};
+    for (const tile of cfg.card5.tiles) {
+      clear();
+      ctx.drawImage(dst5Canvas, tile.x, tile.y);
+      const fx = { ...mSprite.freshRoP5Fx(), blend: tile.mode, alpha: 100 };
+      const draws = mSprite.paintRoP5Frame(ctx, { parts: [{ image: 0, x: tile.x, y: tile.y, imgW: cfg.card5.w, imgH: cfg.card5.h, flip: 0, fx }] }, assets5);
+      card5[tile.mode] = { box: [tile.x, tile.y, cfg.card5.w, cfg.card5.h], draws, region: region(ctx, tile.x, tile.y, cfg.card5.w, cfg.card5.h) };
+    }
+    // saturation: scene gray overlay (#808080 through 'saturation').
+    clear();
+    ctx.drawImage(dst5Canvas, cfg.card5.satTile.x, cfg.card5.satTile.y);
+    const satPlan = mScene.planRoP5Scene({ viewW: 960, viewH: 640, screenfx: { gray: { alpha: 100 } } });
+    const satDraws = mScene.paintRoP5Scene(ctx, satPlan, assets);
+    card5.saturation = { box: [cfg.card5.satTile.x, cfg.card5.satTile.y, cfg.card5.w, cfg.card5.h], draws: satDraws, planOps: satPlan.ops.map((o) => ({ kind: o.kind, mode: o.mode ?? null, stage: o.stage })), region: region(ctx, cfg.card5.satTile.x, cfg.card5.satTile.y, cfg.card5.w, cfg.card5.h) };
+
+    // Card 6: ScreenFx Flashback/Negative through planRoP5Scene+paintRoP5Scene.
+    const card6 = {};
+    for (const scase of cfg.card6) {
+      clear(); ctx.fillStyle = scase.bg; ctx.fillRect(0, 0, 960, 640);
+      const plan = mScene.planRoP5Scene({ viewW: 960, viewH: 640, screenfx: scase.screenfx });
+      const draws = mScene.paintRoP5Scene(ctx, plan, assets);
+      card6[scase.id] = { draws, planOps: plan.ops.map((o) => ({ kind: o.kind, mode: o.mode ?? null, stage: o.stage })), region: region(ctx, scase.tile[0], scase.tile[1], scase.tile[2], scase.tile[3]) };
+    }
+
+    // Card 7: real destination ctx.clip() around paintCflBlit with plan.clip.
+    const c7 = cfg.card7;
+    const mkClipState = (rect) => {
+      let st = mDraw.freshCflClipState('stack');
+      st = mDraw.pushCflClip(st, rect);
+      return st;
+    };
+    const plan7 = mDraw.describeCflBlit({ imgW: cfg.srcW, imgH: cfg.srcH, sx: c7.sx, sy: c7.sy, sw: c7.sw, sh: c7.sh, dx: c7.dx, dy: c7.dy, align: 0, fx: { flags: 0, scaleX: 100, scaleY: 100, alpha: 100 }, flip: 0, clip: mkClipState(c7.clipRect) });
+    clear(); ctx.fillStyle = c7.bg; ctx.fillRect(0, 0, 960, 640);
+    ctx.save(); ctx.beginPath(); ctx.rect(c7.clipRect.x, c7.clipRect.y, c7.clipRect.w, c7.clipRect.h); ctx.clip();
+    const draws7 = mDraw.paintCflBlit(ctx, plan7, srcCanvas);
+    ctx.restore();
+    const region7 = region(ctx, c7.region[0], c7.region[1], c7.region[2], c7.region[3]);
+    const plan7d = mDraw.describeCflBlit({ imgW: cfg.srcW, imgH: cfg.srcH, sx: c7.sx, sy: c7.sy, sw: c7.sw, sh: c7.sh, dx: c7.dx, dy: c7.dy, align: 0, fx: { flags: 0, scaleX: 100, scaleY: 100, alpha: 100 }, flip: 0, clip: mkClipState(c7.disjointClipRect) });
+    clear(); ctx.fillStyle = c7.bg; ctx.fillRect(0, 0, 960, 640);
+    ctx.save(); ctx.beginPath(); ctx.rect(c7.disjointClipRect.x, c7.disjointClipRect.y, c7.disjointClipRect.w, c7.disjointClipRect.h); ctx.clip();
+    const draws7d = mDraw.paintCflBlit(ctx, plan7d, srcCanvas);
+    ctx.restore();
+    const region7d = region(ctx, c7.region[0], c7.region[1], c7.region[2], c7.region[3]);
+    const card7 = { clipped: { draws: draws7, plan: plan7.draw, skipped: plan7.skipped, region: region7 }, disjoint: { draws: draws7d, plan: plan7d.draw, skipped: plan7d.skipped, region: region7d } };
+
+    // Card 8: multi-line wrapped Korean text with tags (typography + text.js).
+    const c8 = cfg.card8;
+    clear(); ctx.fillStyle = c8.bg; ctx.fillRect(0, 0, 960, 640);
+    const lines8 = mTypo.paintRop5TextBlock(ctx, { text: c8.text, x: c8.box[0], y: c8.box[1], w: c8.box[2], h: c8.box[3], font: mTypo.ROP5_FONT_SLOTS.slot1, fill: '#ffffff', outline: '#000000', strokeWidth: 2, wrap: true, align: 'left', valign: 'top' });
+    const region8 = region(ctx, c8.box[0], c8.box[1], c8.box[2], c8.box[3]);
+    clear(); ctx.fillStyle = c8.bg; ctx.fillRect(0, 0, 960, 640);
+    const bytes8 = new TextEncoder().encode(c8.textModuleText);
+    const dec8 = new TextDecoder();
+    const measure8 = (b, s, l) => { ctx.font = '20px "RoP5NanumGothic", sans-serif'; return ctx.measureText(dec8.decode(b.subarray(s, s + l))).width; };
+    const layout8 = mText.layoutRoP5Text(bytes8, c8.textBox[0], c8.textBox[1], 0, { height: 23, lineHeight: 0, letterSpace: 0 }, measure8, c8.textBox[2], 10);
+    const painted8 = mText.paintRoP5Text(ctx, layout8, { family: 'RoP5NanumGothic', size: 20, fill: '#ffffff', stroke: '#000000', alpha: 100 });
+    const region8t = region(ctx, c8.textBox[0], c8.textBox[1], c8.textBox[2], c8.textBox[3]);
+    const card8 = { lines: lines8, region: region8, textModule: { layoutLines: layout8.lines.length, totalH: layout8.totalH, painted: painted8, region: region8t } };
+
     return { card1: { draws: card1Draws, region: card1Region, full: card1Full, pngDataUrl: card1PngDataUrl },
              card2a: { draws: draws2a, plan: plan2a.draw, region: card2aRegion },
              card2b: { draws: draws2b, region: card2bRegion },
              card3: { fontsEnsure, fontChecks, faces, samples },
-             card4: modes };
+             card4: modes, card5, card6, card7, card8 };
   }, cfg);
   process.stdout.write('ROP5_LEAF_RESULT ' + JSON.stringify({ ...result, pageErrors }) + '\n');
 } catch (err) {
@@ -722,6 +910,413 @@ def eval_card4(probe: dict, pattern: bytes, psize: int) -> dict:
     return {"id": "card4_panel_repeat_modes", "ok": all(m["ok"] for m in modes), "modes": modes}
 
 
+def eval_card5(probe: dict, cfg: dict) -> dict:
+    card5 = probe.get("card5", {})
+    dst = _unb64(cfg["card5"]["dstRGBA"])
+    src = _unb64(cfg["card5"]["srcRGBA"])
+    modes = []
+    for mode in cfg["card5"]["modes"] + ["saturation"]:
+        entry = card5.get(mode)
+        if entry is None:
+            modes.append({"blend": mode, "ok": False, "error": "missing probe tile"})
+            continue
+        accent = "saturation" if mode == "saturation" else mode
+        expected = blend_tiles(dst, src, accent)
+        region = _unb64(entry["region"])
+        metrics = pixel_metrics(region, expected)
+        rec = {
+            "blend": mode,
+            "painter": ("src/packs/rop5/render/scene.js:paintRoP5Scene (gray overlay, saturation)"
+                        if mode == "saturation" else
+                        "src/packs/rop5/render/sprite.js:paintRoP5Frame (ROP5_PS_BLEND_COMPOSITE)"),
+            "ok": metrics["maxChannelDelta"] <= 2 and metrics["lengthMatch"],
+            "maxChannelDelta": metrics["maxChannelDelta"],
+            "differentPixels": metrics["differentPixels"],
+            "pixelsCompared": metrics["pixelsCompared"],
+            "first": metrics.get("first"),
+        }
+        if mode == "vivid-light" and not rec["ok"]:
+            # Diagnostic only: is the mismatch exactly the hard-light fallback?
+            hard_metrics = pixel_metrics(region, blend_tiles(dst, src, "hard-light"))
+            rec["vividLightFallback"] = "hard-light"
+            rec["maxChannelDeltaVsHardLightFallback"] = hard_metrics["maxChannelDelta"]
+            rec["differentPixelsVsHardLightFallback"] = hard_metrics["differentPixels"]
+            rec["note"] = ("current sprite.js maps vivid-light -> hard-light (Canvas2D has no "
+                           "native vivid-light); reported as a genuine vivid-light failure")
+        if mode == "saturation":
+            rec["planOps"] = entry.get("planOps")
+        modes.append(rec)
+    return {"id": "card5_photoshop_blends", "ok": bool(modes) and all(m.get("ok") for m in modes), "modes": modes}
+
+
+def eval_card6(probe: dict, cfg: dict) -> dict:
+    card6 = probe.get("card6", {})
+    cases = []
+    for scase in cfg["card6"]:
+        entry = card6.get(scase["id"])
+        if entry is None:
+            cases.append({"id": scase["id"], "ok": False, "error": "missing probe case"})
+            continue
+        bg = _hex_rgb(scase["bg"])
+        px = apply_passes(bg, [tuple(p) for p in scase["passes"]])
+        w, h = scase["tile"][2], scase["tile"][3]
+        expected = bytes(fill_region(w, h, px))
+        region = _unb64(entry["region"])
+        metrics = pixel_metrics(region, expected)
+        cases.append({
+            "id": scase["id"],
+            "painter": "src/packs/rop5/render/scene.js:planRoP5Scene+paintRoP5Scene (screenfx-overlay)",
+            "passes": [list(p) for p in scase["passes"]],
+            "expectedPixel": list(px),
+            "bg": scase["bg"],
+            "planOps": entry.get("planOps"),
+            "draws": entry.get("draws"),
+            "ok": metrics["maxChannelDelta"] <= 2 and metrics["lengthMatch"],
+            "maxChannelDelta": metrics["maxChannelDelta"],
+            "differentPixels": metrics["differentPixels"],
+            "pixelsCompared": metrics["pixelsCompared"],
+            "first": metrics.get("first"),
+        })
+    return {"id": "card6_screenfx_layers", "ok": bool(cases) and all(c.get("ok") for c in cases), "cases": cases}
+
+
+def _expected_card7_region(cfg: dict, src: dict, clip_rect, clipped: bool) -> bytes:
+    c = cfg["card7"]
+    rw, rh = c["region"][2], c["region"][3]
+    bg = _hex_rgb(c["bg"])
+    expected = fill_region(rw, rh, bg)
+    rgba = src["rgba"]
+    sw = src["w"]
+    for ry in range(rh):
+        for rx in range(rw):
+            ax, ay = c["dx"] + rx, c["dy"] + ry
+            if clipped:
+                if not (clip_rect["x"] <= ax < clip_rect["x"] + clip_rect["w"]
+                        and clip_rect["y"] <= ay < clip_rect["y"] + clip_rect["h"]):
+                    continue
+            lx, ly = rx, ry
+            if not (0 <= lx < c["sw"] and 0 <= ly < c["sh"]):
+                continue
+            so = ((c["sy"] + ly) * sw + (c["sx"] + lx)) * 4
+            do = (ry * rw + rx) * 4
+            sa = rgba[so + 3] / 255.0
+            for ch in range(3):
+                expected[do + ch] = round(rgba[so + ch] * sa + expected[do + ch] * (1.0 - sa))
+            expected[do + 3] = 255
+    return bytes(expected)
+
+
+def eval_card7(probe: dict, src: dict, cfg: dict) -> dict:
+    c7 = probe.get("card7", {})
+    c = cfg["card7"]
+    subcases = []
+    clip_entry = c7.get("clipped", {})
+    if clip_entry:
+        expected = _expected_card7_region(cfg, src, c["clipRect"], True)
+        metrics = pixel_metrics(_unb64(clip_entry.get("region", "")), expected)
+        subcases.append({
+            "id": "destination_clip_inside_outside",
+            "painter": "src/platform/primitives/cfl-draw.js:paintCflBlit (plan.clip) under ctx.clip()",
+            "clipRect": c["clipRect"], "bg": c["bg"],
+            "plan": clip_entry.get("plan"), "skipped": clip_entry.get("skipped"),
+            "draws": clip_entry.get("draws"),
+            "ok": metrics["maxChannelDelta"] <= 2 and metrics["lengthMatch"],
+            "maxChannelDelta": metrics["maxChannelDelta"],
+            "differentPixels": metrics["differentPixels"],
+            "pixelsCompared": metrics["pixelsCompared"],
+            "first": metrics.get("first"),
+        })
+    dis_entry = c7.get("disjoint")
+    if dis_entry is not None:
+        # Disjoint clip: plan test skips the blit entirely -> all background.
+        metrics_d = pixel_metrics(_unb64(dis_entry.get("region", "")),
+                                  bytes(fill_region(c["region"][2], c["region"][3], _hex_rgb(c["bg"]))))
+        subcases.append({
+            "id": "destination_clip_disjoint_skips",
+            "painter": "src/platform/primitives/cfl-draw.js:describeCflBlit clipTest",
+            "clipRect": c["disjointClipRect"], "bg": c["bg"],
+            "plan": dis_entry.get("plan"), "skipped": dis_entry.get("skipped"),
+            "draws": dis_entry.get("draws"),
+            "ok": metrics_d["maxChannelDelta"] == 0 and dis_entry.get("skipped") == "clip"
+                  and not dis_entry.get("draws"),
+            "maxChannelDelta": metrics_d["maxChannelDelta"],
+            "differentPixels": metrics_d["differentPixels"],
+            "pixelsCompared": metrics_d["pixelsCompared"],
+        })
+    return {"id": "card7_destination_clip", "ok": bool(subcases) and all(s.get("ok") for s in subcases), "subcases": subcases}
+
+
+def _ink_bands(region: bytes, w: int, h: int, bg) -> dict:
+    rows = []
+    for y in range(h):
+        ink = 0
+        for x in range(w):
+            o = (y * w + x) * 4
+            if tuple(region[o:o + 3]) != bg or region[o + 3] != 255:
+                ink += 1
+        rows.append(ink)
+    bands = []
+    y = 0
+    while y < h:
+        if rows[y] > 0:
+            start = y
+            while y < h and rows[y] > 0:
+                y += 1
+            bands.append([start, y - 1])
+        else:
+            y += 1
+    ink_rows = [i for i, n in enumerate(rows) if n > 0]
+    return {
+        "bands": bands,
+        "bandCount": len(bands),
+        "firstInkRow": ink_rows[0] if ink_rows else None,
+        "lastInkRow": ink_rows[-1] if ink_rows else None,
+        "boundingHeight": (ink_rows[-1] - ink_rows[0] + 1) if ink_rows else 0,
+        "blankRowsBetweenBands": [bands[i + 1][0] - bands[i][1] - 1 for i in range(len(bands) - 1)],
+    }
+
+
+def _card8_region_metrics(region: bytes, w: int, h: int, bg, tag_colors) -> dict:
+    bands = _ink_bands(region, w, h, bg)
+    counts = {}
+    for name, hexcol in tag_colors.items():
+        rgb = _hex_rgb(hexcol)
+        n = 0
+        for i in range(len(region) // 4):
+            if tuple(region[i * 4:i * 4 + 3]) == rgb and region[i * 4 + 3] == 255:
+                n += 1
+        counts[name] = n
+    return {"bands": bands, "tagColorExactPixels": counts}
+
+
+def eval_card8(probe: dict, cfg: dict) -> dict:
+    card8 = probe.get("card8", {})
+    c = cfg["card8"]
+    bg = _hex_rgb(c["bg"])
+    pitch = 23  # NanumGothic slot1 height, no lineHeight gap
+    region = _unb64(card8.get("region", ""))
+    w, h = c["box"][2], c["box"][3]
+    m = _card8_region_metrics(region, w, h, bg, c["tagColors"]) if len(region) == w * h * 4 else \
+        {"bands": {"bandCount": 0, "boundingHeight": 0}, "tagColorExactPixels": {}}
+    lines = card8.get("lines")
+    orange = m["tagColorExactPixels"].get("orange_f5a11d", 0)
+    blue = m["tagColorExactPixels"].get("blue_0f6edf", 0)
+    white = m["tagColorExactPixels"].get("white_ffffff", 0)
+    main_ok = (isinstance(lines, int) and lines >= 3
+               and m["bands"]["bandCount"] >= 3
+               and m["bands"]["boundingHeight"] >= 2 * pitch
+               and orange >= 10 and blue >= 10 and white >= 10)
+    tm = card8.get("textModule", {})
+    t_region = _unb64(tm.get("region", ""))
+    tw, th = c["textBox"][2], c["textBox"][3]
+    tm_bands = _ink_bands(t_region, tw, th, bg) if len(t_region) == tw * th * 4 else \
+        {"bandCount": 0, "boundingHeight": 0}
+    tm_ok = (tm.get("layoutLines", 0) >= 2 and tm_bands["bandCount"] >= 2
+             and tm_bands["boundingHeight"] >= pitch)
+    return {
+        "id": "card8_multiline_ttf_and_tags",
+        "ok": bool(main_ok and tm_ok),
+        "painter": "src/packs/rop5/render/typography.js:paintRop5TextBlock + render/text.js:layoutRoP5Text/paintRoP5Text",
+        "lines": lines,
+        "box": c["box"],
+        "inkBands": m["bands"],
+        "tagColors": c["tagColors"],
+        "tagColorExactPixels": m["tagColorExactPixels"],
+        "mainOk": main_ok,
+        "textModule": {"layoutLines": tm.get("layoutLines"), "totalH": tm.get("totalH"),
+                       "painted": tm.get("painted"), "inkBands": tm_bands, "ok": tm_ok},
+    }
+
+
+# ---------------------------------------------------------------------------
+# Canary fault injection (--canary)
+# ---------------------------------------------------------------------------
+
+def _mut_region_b64(region_b64: str, fn) -> str:
+    raw = bytearray(_unb64(region_b64))
+    fn(raw)
+    return _b64(bytes(raw))
+
+
+def run_canaries(probe: dict, cfg: dict, src: dict, pattern: bytes, baseline_cards: list) -> list:
+    by_id = {c.get("id"): c for c in baseline_cards}
+    canaries = []
+
+    def record(cid, card_id, fault, detected, detail):
+        canaries.append({"id": cid, "cardId": card_id, "fault": fault,
+                         "detected": bool(detected), "detail": detail})
+
+    # Card 1: bad identity coord (blit landed 8px right of the expected
+    # origin: transparent canvas on the left, image shifted right).
+    try:
+        mut = copy.deepcopy(probe)
+        orig = _unb64(probe["card1"]["region"])
+        iw, ih = src["w"], src["h"]
+        shifted = bytearray(iw * ih * 4)  # transparent cleared canvas
+        for yy in range(ih):
+            for xx in range(iw - 8):
+                so = (yy * iw + xx) * 4
+                do = (yy * iw + xx + 8) * 4
+                shifted[do:do + 4] = orig[so:so + 4]
+        mut["card1"]["region"] = _b64(bytes(shifted))
+        res = eval_card1(mut, src)
+        record("canary_card1_bad_identity_coord", "card1_identity_blit",
+               "identity region rolled by one pixel (bad coord)",
+               not res["ok"] and by_id.get("card1_identity_blit", {}).get("ok") is True,
+               {"mutatedMaxChannelDelta": res["maxChannelDelta"], "mutatedOk": res["ok"]})
+    except Exception as exc:  # noqa: BLE001
+        record("canary_card1_bad_identity_coord", "card1_identity_blit", "identity roll", False, {"error": str(exc)})
+
+    # Card 2: wrong blend for the source-over subcase.
+    try:
+        a = cfg["card2a"]
+        wrong = fill_region(a["sw"], a["sh"], _hex_rgb(a["bg"]))
+        for ly in range(a["sh"]):
+            for lx in range(a["sw"]):
+                so = ((a["sy"] + ly) * src["w"] + (a["sx"] + (a["sw"] - 1 - lx))) * 4
+                # flipX like card2a, but screen blend instead of source-over
+                do = (ly * a["sw"] + lx) * 4
+                px = composite_pixel("screen", tuple(wrong[do:do + 3]), src["rgba"][so:so + 4], 0.5)
+                wrong[do:do + 4] = bytes(px)
+        mut = copy.deepcopy(probe)
+        mut["card2a"]["region"] = _b64(bytes(wrong))
+        res = eval_card2(mut, src, cfg)
+        record("canary_card2_wrong_blend", "card2_clipped_flip_alpha_additive_blend",
+               "card2a recomposited with screen instead of source-over",
+               not res["ok"] and by_id.get("card2_clipped_flip_alpha_additive_blend", {}).get("ok") is True,
+               {"mutatedOk": res["ok"], "mutatedMaxChannelDelta": res["maxChannelDelta"]})
+    except Exception as exc:  # noqa: BLE001
+        record("canary_card2_wrong_blend", "card2_clipped_flip_alpha_additive_blend", "wrong blend", False, {"error": str(exc)})
+
+    # Card 3: fill color erased from the first text sample.
+    try:
+        mut = copy.deepcopy(probe)
+        fill = (0xF2, 0xFA, 0x18)
+
+        def erase(raw):
+            for i in range(0, len(raw) - 3, 4):
+                if tuple(raw[i:i + 3]) == fill:
+                    raw[i:i + 4] = bytes((0x20, 0x20, 0x20, 255))
+        mut["card3"]["samples"][0]["region"] = _mut_region_b64(mut["card3"]["samples"][0]["region"], erase)
+        res = eval_card3(mut)
+        record("canary_card3_missing_fill_color", "card3_font_loading_and_text_color",
+               "exact fill colour #f2fa18 erased from sample 0",
+               not res["ok"] and by_id.get("card3_font_loading_and_text_color", {}).get("ok") is True,
+               {"mutatedOk": res["ok"]})
+    except Exception as exc:  # noqa: BLE001
+        record("canary_card3_missing_fill_color", "card3_font_loading_and_text_color", "fill erase", False, {"error": str(exc)})
+
+    # Card 4: repeatMode tiles swapped (mode1 region replaced by mode2).
+    try:
+        mut = copy.deepcopy(probe)
+        mut["card4"]["m1"]["region"], mut["card4"]["m2"]["region"] = \
+            mut["card4"]["m2"]["region"], mut["card4"]["m1"]["region"]
+        res = eval_card4(mut, pattern, 16)
+        record("canary_card4_bad_repeatmode", "card4_panel_repeat_modes",
+               "repeatMode 1 and 2 regions swapped (bad repeatMode)",
+               not res["ok"] and by_id.get("card4_panel_repeat_modes", {}).get("ok") is True,
+               {"mutatedModeOk": [m.get("ok") for m in res.get("modes", [])]})
+    except Exception as exc:  # noqa: BLE001
+        record("canary_card4_bad_repeatmode", "card4_panel_repeat_modes", "repeat swap", False, {"error": str(exc)})
+
+    # Card 5: wrong blend for the multiply tile (screen-composited actual).
+    try:
+        mut = copy.deepcopy(probe)
+        dst = _unb64(cfg["card5"]["dstRGBA"])
+        src5 = _unb64(cfg["card5"]["srcRGBA"])
+        mut["card5"]["multiply"]["region"] = _b64(blend_tiles(dst, src5, "screen"))
+        res = eval_card5(mut, cfg)
+        mul_ok = next((m.get("ok") for m in res["modes"] if m["blend"] == "multiply"), None)
+        base_mul_ok = next((m.get("ok") for m in by_id.get("card5_photoshop_blends", {}).get("modes", []) if m.get("blend") == "multiply"), None)
+        record("canary_card5_wrong_blend", "card5_photoshop_blends",
+               "multiply tile replaced with screen-blended reference",
+               mul_ok is False and base_mul_ok is True,
+               {"mutatedMultiplyOk": mul_ok, "baselineMultiplyOk": base_mul_ok})
+    except Exception as exc:  # noqa: BLE001
+        record("canary_card5_wrong_blend", "card5_photoshop_blends", "wrong blend", False, {"error": str(exc)})
+
+    # Card 6: missing screenfx pass (flashback_in tile left at background).
+    try:
+        mut = copy.deepcopy(probe)
+        tile = next(c for c in cfg["card6"] if c["id"] == "flashback_in")
+        bg_bytes = bytes(fill_region(tile["tile"][2], tile["tile"][3], _hex_rgb(tile["bg"])))
+        mut["card6"]["flashback_in"]["region"] = _b64(bg_bytes)
+        res = eval_card6(mut, cfg)
+        mut_case_ok = next((c.get("ok") for c in res["cases"] if c["id"] == "flashback_in"), None)
+        base_case_ok = next((c.get("ok") for c in by_id.get("card6_screenfx_layers", {}).get("cases", []) if c.get("id") == "flashback_in"), None)
+        record("canary_card6_missing_screenfx", "card6_screenfx_layers",
+               "flashback_in tile left at plain background (passes dropped)",
+               mut_case_ok is False and base_case_ok is True,
+               {"mutatedOk": mut_case_ok, "baselineOk": base_case_ok})
+    except Exception as exc:  # noqa: BLE001
+        record("canary_card6_missing_screenfx", "card6_screenfx_layers", "missing pass", False, {"error": str(exc)})
+
+    # Card 7: dropped destination clip (unclipped blit reference as actual).
+    try:
+        mut = copy.deepcopy(probe)
+        unclipped = _expected_card7_region(cfg, src, cfg["card7"]["clipRect"], False)
+        mut["card7"]["clipped"]["region"] = _b64(unclipped)
+        res = eval_card7(mut, src, cfg)
+        mut_ok = next((s.get("ok") for s in res["subcases"] if s["id"] == "destination_clip_inside_outside"), None)
+        base_ok = next((s.get("ok") for s in by_id.get("card7_destination_clip", {}).get("subcases", []) if s.get("id") == "destination_clip_inside_outside"), None)
+        record("canary_card7_dropped_clip", "card7_destination_clip",
+               "clipped tile replaced with unclipped blit (ctx.clip dropped)",
+               mut_ok is False and base_ok is True,
+               {"mutatedOk": mut_ok, "baselineOk": base_ok})
+    except Exception as exc:  # noqa: BLE001
+        record("canary_card7_dropped_clip", "card7_destination_clip", "dropped clip", False, {"error": str(exc)})
+
+    # Card 8a: single-line collapse (rows below the first ink band erased).
+    try:
+        mut = copy.deepcopy(probe)
+        c8 = cfg["card8"]
+        w, h = c8["box"][2], c8["box"][3]
+        bg = _hex_rgb(c8["bg"])
+        orig = bytearray(_unb64(probe["card8"]["region"]))
+        bands = _ink_bands(bytes(orig), w, h, bg)
+        first_end = bands["bands"][0][1] if bands["bands"] else 0
+
+        def collapse(raw):
+            for y in range(first_end + 2, h):
+                for x in range(w):
+                    o = (y * w + x) * 4
+                    raw[o:o + 4] = bytes((bg[0], bg[1], bg[2], 255))
+        mut["card8"]["region"] = _mut_region_b64(probe["card8"]["region"], collapse)
+        # A collapsed painter would also report a single line; detection
+        # must come from both the pixel bands and the line count.
+        mut2 = copy.deepcopy(mut)
+        mut2["card8"]["lines"] = 1
+        res2 = eval_card8(mut2, cfg)
+        base_ok = by_id.get("card8_multiline_ttf_and_tags", {}).get("ok")
+        record("canary_card8_single_line_collapse", "card8_multiline_ttf_and_tags",
+               "all ink below the first line band erased (single-line collapse)",
+               (res2["ok"] is False) and (base_ok is True),
+               {"mutatedOk": res2["ok"], "mutatedBands": res2["inkBands"], "baselineOk": base_ok})
+    except Exception as exc:  # noqa: BLE001
+        record("canary_card8_single_line_collapse", "card8_multiline_ttf_and_tags", "collapse", False, {"error": str(exc), "traceback": traceback.format_exc()})
+
+    # Card 8b: missing tag color (orange tag pixels recoloured to white).
+    try:
+        mut = copy.deepcopy(probe)
+        orange = _hex_rgb(cfg["card8"]["tagColors"]["orange_f5a11d"])
+
+        def recolor(raw):
+            for i in range(0, len(raw) - 3, 4):
+                if tuple(raw[i:i + 3]) == orange:
+                    raw[i:i + 4] = bytes((255, 255, 255, 255))
+        mut["card8"]["region"] = _mut_region_b64(mut["card8"]["region"], recolor)
+        res = eval_card8(mut, cfg)
+        base_ok = by_id.get("card8_multiline_ttf_and_tags", {}).get("ok")
+        record("canary_card8_missing_tag_color", "card8_multiline_ttf_and_tags",
+               "orange tag colour #f5a11d recoloured to white",
+               res["ok"] is False and base_ok is True,
+               {"mutatedOk": res["ok"], "mutatedTagCounts": res["tagColorExactPixels"], "baselineOk": base_ok})
+    except Exception as exc:  # noqa: BLE001
+        record("canary_card8_missing_tag_color", "card8_multiline_ttf_and_tags", "tag colour", False, {"error": str(exc)})
+
+    return canaries
+
+
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
@@ -730,6 +1325,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Pack 5 leaf pixel calibrator (rop5_leaf_pixel_check)")
     parser.add_argument("--out", default=None, help="write JSON report to this path (default: stdout)")
     parser.add_argument("--check", action="store_true", help="exit 0 iff all leaf checks pass")
+    parser.add_argument("--canary", action="store_true",
+                        help="exit 0 iff all injected faults are detected by the card predicates")
     args = parser.parse_args(argv)
 
     src = load_source_image()
@@ -737,12 +1334,62 @@ def main(argv: list[str] | None = None) -> int:
     sw, sh = src["w"], src["h"]
     # Clipped sub-rect for card 2a must fit inside the source image.
     sub_w, sub_h = min(40, sw), min(20, sh)
+    blend_modes = ["multiply", "screen", "overlay", "difference",
+                   "color-dodge", "hard-light", "color-burn", "vivid-light"]
+    tiles5 = []
+    for idx, mode in enumerate(blend_modes):
+        tiles5.append({"mode": mode, "x": 16 + (idx % 4) * 48, "y": 16 + (idx // 4) * 40})
+    card8_text = (
+        "회색도시 이야기 시작 "
+        "\x076주황색 강조 표시 문장입니다 계속 이어집니다"
+        "\x0b 기본 흰색 문장으로 돌아갑니다 "
+        "\x072파란색 강조 문장도 계속 이어집니다"
+        "\x0b 마지막 흰색 문장입니다"
+    )
     cfg = {
         "srcRGBA": _b64(src["rgba"]), "srcW": sw, "srcH": sh,
         "card1": {"x": 8, "y": 8},
         "card2a": {"sx": 10, "sy": 5, "sw": sub_w, "sh": sub_h, "dx": 100, "dy": 80, "bg": "#203040"},
         "card2b": {"dx": 300, "dy": 80, "bg": "#102030"},
         "patternRGBA": _b64(pattern), "patternW": 16, "patternH": 16,
+        "card5": {
+            "w": 24, "h": 16,
+            "srcRGBA": _b64(probe_rgba(24, 16, 0x1234ABCD & 0x7FFFFFFF)),
+            "dstRGBA": _b64(probe_rgba(24, 16, 0x0BADF00D & 0x7FFFFFFF)),
+            "modes": blend_modes,
+            "tiles": tiles5,
+            "satTile": {"x": 400, "y": 16},
+        },
+        "card6": [
+            {"id": "flashback_in", "bg": "#203040", "tile": [64, 64, 48, 48],
+             "screenfx": {"flashback": {"state": "in", "tick": 128, "total": 255}},
+             "passes": [["overlay", 128], ["overlay", 128], ["overlay", 128], ["source-over", 128]]},
+            {"id": "flashback_hold", "bg": "#203040", "tile": [64, 64, 48, 48],
+             "screenfx": {"flashback": {"state": "hold"}},
+             "passes": [["source-over", 255]]},
+            {"id": "negative_in", "bg": "#203040", "tile": [64, 64, 48, 48],
+             "screenfx": {"negative": {"state": "in", "tick": 128, "total": 255}},
+             "passes": [["difference", 128]]},
+            {"id": "negative_hold", "bg": "#203040", "tile": [64, 64, 48, 48],
+             "screenfx": {"negative": {"state": "hold"}},
+             "passes": [["difference", 255]]},
+        ],
+        "card7": {
+            "bg": "#203040",
+            "sx": 0, "sy": 0, "sw": min(60, sw), "sh": min(50, sh),
+            "dx": 100, "dy": 80,
+            "clipRect": {"x": 110, "y": 90, "w": 36, "h": 28},
+            "disjointClipRect": {"x": 500, "y": 400, "w": 20, "h": 20},
+            "region": [100, 80, min(60, sw), min(50, sh)],
+        },
+        "card8": {
+            "bg": "#202020",
+            "box": [40, 430, 220, 200],
+            "text": card8_text,
+            "tagColors": {"orange_f5a11d": "#f5a11d", "blue_0f6edf": "#0f6edf", "white_ffffff": "#ffffff"},
+            "textBox": [400, 430, 220, 200],
+            "textModuleText": "첫째 줄 회색도시 이야기입니다\n둘째 줄 긴 문장을 이어서 출력합니다\n셋째 줄 마지막 문장입니다",
+        },
     }
 
     report: dict = {
@@ -757,6 +1404,10 @@ def main(argv: list[str] | None = None) -> int:
         "pageErrors": [],
         "ok": False,
     }
+    if args.canary:
+        report["format"] = "rop5-leaf-pixel-check-canary-v1"
+        report["canaries"] = []
+        report["canaryOk"] = False
 
     probe = None
     try:
@@ -769,11 +1420,21 @@ def main(argv: list[str] | None = None) -> int:
         card2 = eval_card2(probe, src, cfg)
         card3 = eval_card3(probe)
         card4 = eval_card4(probe, pattern, 16)
-        report["cards"] = [card1, card2, card3, card4]
+        card5 = eval_card5(probe, cfg)
+        card6 = eval_card6(probe, cfg)
+        card7 = eval_card7(probe, src, cfg)
+        card8 = eval_card8(probe, cfg)
+        report["cards"] = [card1, card2, card3, card4, card5, card6, card7, card8]
         # Card 3 with a missing font face must fail even if ink was drawn.
         fonts_ok = all(f["exists"] and f["bytes"] > 0 for f in report["assets"]["fonts"].values())
-        report["ok"] = bool(fonts_ok and card1["ok"] and card2["ok"] and card3["ok"] and card4["ok"]
+        report["ok"] = bool(fonts_ok and all(c["ok"] for c in report["cards"])
                             and not report["pageErrors"])
+        if args.canary:
+            canaries = run_canaries(probe, cfg, src, pattern, report["cards"])
+            report["canaries"] = canaries
+            detected = sum(1 for c in canaries if c.get("detected"))
+            report["canaryOk"] = bool(canaries) and detected == len(canaries)
+            report["canarySummary"] = {"total": len(canaries), "detected": detected}
 
     text = json.dumps(report, indent=2, ensure_ascii=False)
     if args.out:
@@ -784,10 +1445,15 @@ def main(argv: list[str] | None = None) -> int:
             fh.write(text + "\n")
         cards = report.get("cards", [])
         passed = sum(1 for c in cards if c.get("ok"))
-        print(f"rop5_leaf_pixel_check: {'PASS' if report['ok'] else 'FAIL'} "
+        label = report.get("ok")
+        if args.canary:
+            label = report.get("canaryOk")
+        print(f"rop5_leaf_pixel_check: {'PASS' if label else 'FAIL'} "
               f"({passed}/{len(cards)} cards ok; report: {out_path})")
     else:
         print(text)
+    if args.canary:
+        return 0 if report.get("canaryOk") else 1
     if args.check:
         return 0 if report["ok"] else 1
     return 0

@@ -158,9 +158,12 @@ function rop5PlayMapFirstPosLeg(rt, p) {
   if (ml.fallback?.kind !== 'pos') return null; // port-only (p5-Y): the checkpoint's own scene head
   rt.armPosBandBase(band, noField); // [P5-G10] band base before the saved-block fire
   const f = rt.startBlock(ml.fallback.block, { entered: !noField }); // enterFire ran above when the field was valid
-  // pos-only storage: scvars @0x10c4f8 then the saved lock state, exactly as the pre-S09 resume applied them after the queued fire
-  if (f.status === 'fired' && ml.fallback.scvars) rt.session.loadScvars(ml.fallback.scvars);
-  if (f.status === 'fired' && ml.fallback.def) rt.session.loadDefOffset(ml.fallback.def.offset, ml.fallback.def.locked);
+  // pos-only storage: enter active event state (mode 1, leaving map-load mode 3/4), then apply saved scvars/def
+  if (f.status === 'fired') {
+    rt.session.setInGameState?.(1);
+    if (ml.fallback.scvars) rt.session.loadScvars(ml.fallback.scvars);
+    if (ml.fallback.def) rt.session.loadDefOffset(ml.fallback.def.offset, ml.fallback.def.locked);
+  }
   if (ml.valid) rt.requestField(ml.map);
   rt.loadLog.push({ ...rec, fired: f.status === 'fired', block: ml.fallback.block, firedVia: 'pos-fallback' });
   return { fired: f.status === 'fired', block: ml.fallback.block, via: 'pos-fallback' };
@@ -173,8 +176,9 @@ function rop5PlayMapFirstCallerLeg(rt, p) {
   rt.session.loadDefOffset(rt.session.defOffsetState().offset, false); // RunMapFirstExec's [0x24]=0 @0x15173c precedes every crossing fire
   if (deferred) { // enterChapter already returned 'pending': fire its caller-named head here
     const f = rt.startBlock(ml.fallback.block, { entered: true });
-    if (rt.mapEdge && f?.status === 'fired') {
-      rt.session.loadDefOffset(rt.mapEdge.bandOfBlock(ml.fallback.block), false);
+    if (f?.status === 'fired') {
+      rt.session.setInGameState?.(1);
+      if (rt.mapEdge) rt.session.loadDefOffset(rt.mapEdge.bandOfBlock(ml.fallback.block), false);
     }
     rt.loadLog.push({ ...rec, fired: f.status === 'fired', block: ml.fallback.block, firedVia: 'caller' });
     return { fired: f.status === 'fired', block: ml.fallback.block, via: 'caller' };
@@ -418,38 +422,30 @@ export function rop5PlayCrossChapter(rt, node, { via = rt.ROP5_ROUTE_ENTER_GAME_
    * `node -> block` magic map (that was a guess): the caller names the proven
    * block, we refuse by name.
    */
+function rop5PlayValidateChapterEntry(rt, node, entryBlock) {
+  if (!Number.isInteger(node) || node < 0 || node > 999) {
+    rt.playFail(`route node ${String(node)} outside the s16 save range 0..999`);
+  }
+  const route = rt.rop5RouteNodes(rt.tables);
+  if (!route.some((r) => r.index === node && r.kind !== 0)) {
+    rt.refuse(`rop5-play-route-node-unknown (SET_32 SUBCHAPTER has no node ${node}; rows ${route.filter((r) => r.kind !== 0 && r.index >= 0).map((r) => r.index).join(',')})`);
+    return rt.frozenPlay({ status: 'refused', reason: rt.refusal });
+  }
+  if (!Number.isInteger(entryBlock) || entryBlock < 1000) {
+    rt.refuse('rop5-play-chapter-entry-unproven (the offline port enters a caller-named, corpus-proven scene block; the node->scene EDGE is the world-map event that is not derivable offline, Q-progress §1c — the route flags themselves are local GameSwitch state, [p5-FA] drained by the route tap via ROP5_ROUTE_HEADS)');
+    return rt.frozenPlay({ status: 'refused', reason: rt.refusal });
+  }
+  if (rt.mapEdge && rt.mapEdge.bandOfBlock(entryBlock) === null) {
+    rt.refuse(`rop5-play-chapter-entry-band-unstaged (no staged slm field record carries the band of block ${entryBlock}; LoadField @0x14f145 has nothing to arm — never a guessed defOffset)`);
+    return rt.frozenPlay({ status: 'refused', reason: rt.refusal });
+  }
+  return null;
+}
+
 export function rop5PlayEnterChapter(rt, node, entryBlock) {
     if (entryBlock === undefined) return rt.crossChapter(node); // [p5-S12] no caller-named head: the native crossing
-    if (!Number.isInteger(node) || node < 0 || node > 999) {
-      rt.playFail(`route node ${String(node)} outside the s16 save range 0..999`);
-    }
-    // [p5-Y] The node must be a real SUBCHAPTER row (SET_32 `index`,
-    // rop5RouteNodes): the route table is proven data, the node->scene EDGE
-    // is not, so the block stays caller-named. An unknown node refuses BY
-    // NAME (never a throw out of the caller, never a guess).
-    const route = rt.rop5RouteNodes(rt.tables);
-    if (!route.some((r) => r.index === node && r.kind !== 0)) {
-      rt.refuse(`rop5-play-route-node-unknown (SET_32 SUBCHAPTER has no node ${node}; rows ${route.filter((r) => r.kind !== 0 && r.index >= 0).map((r) => r.index).join(',')})`);
-      return rt.frozenPlay({ status: 'refused', reason: rt.refusal });
-    }
-    if (!Number.isInteger(entryBlock) || entryBlock < 1000) {
-      rt.refuse('rop5-play-chapter-entry-unproven (the offline port enters a caller-named, corpus-proven scene block; the node->scene EDGE is the world-map event that is not derivable offline, Q-progress §1c — the route flags themselves are local GameSwitch state, [p5-FA] drained by the route tap via ROP5_ROUTE_HEADS)');
-      return rt.frozenPlay({ status: 'refused', reason: rt.refusal });
-    }
-    // [p5-GA] FB H2: the map edge is DATA the crossing consults BEFORE the
-    // episode runs. LoadField @0x14f144-46 reads the staged field record's
-    // `[mapRec+0x58]` (u32@0x1c of `blobs/slm.png/1_<slot>.bin`, Construct
-    // @0x196962-64) and arms it into cGameInGameState+0x20 through the
-    // @0x14f0fa one-shot setter. Without a STAGED record for the head's band
-    // (e.g. 58xxx: 108 shipped blocks, no record names 58000 — the map was
-    // cut) the crossing refuses BY NAME and never arms a guessed offset.
-    if (rt.mapEdge) {
-      const band = rt.mapEdge.bandOfBlock(entryBlock);
-      if (band === null) {
-        rt.refuse(`rop5-play-chapter-entry-band-unstaged (no staged slm field record carries the band of block ${entryBlock}; LoadField @0x14f145 has nothing to arm — never a guessed defOffset)`);
-        return rt.frozenPlay({ status: 'refused', reason: rt.refusal });
-      }
-    }
+    const refused = rop5PlayValidateChapterEntry(rt, node, entryBlock);
+    if (refused) return refused;
     if (rt.world === 'mainmenu') rt.enterInGame(rt.ROP5_ROUTE_ENTER_GAME_VIA);
     // [p5-S09] U4: RunNewGame(false,-1,-1) @0x1600fc after strh [GS] @0x1600ee -> RealRunNewGame -> LoadDataType(1,0):
     // the whole D payload (LoadEandDGameData) or InitEandDGameData, the Item lane through loadChapterItemLane, then K.
@@ -473,8 +469,9 @@ export function rop5PlayEnterChapter(rt, node, entryBlock) {
     // load-then-run order `resumePosition` uses for the save lane (@0x10c4f8
     // precedents above). The lock byte is FALSE: the crossing is a fresh
     // map-load leg (@0x14f0d8 SetNewGame reopens +0x24 before LoadField).
-    if (rt.mapEdge && fired?.status === 'fired') {
-      rt.session.loadDefOffset(rt.mapEdge.bandOfBlock(entryBlock), false);
+    if (fired?.status === 'fired') {
+      if (r?.via === 'caller') rt.session.setInGameState?.(1);
+      if (rt.mapEdge) rt.session.loadDefOffset(rt.mapEdge.bandOfBlock(entryBlock), false);
     }
     return fired;
   }

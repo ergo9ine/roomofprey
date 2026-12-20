@@ -92,7 +92,7 @@ function container(children, hidden = true) {
     w: 960,
     h: 640,
     children,
-    tail: { UNKNOWN_HEAD_S8: 0x11, UNKNOWN_HEAD_U16B: 0, UNKNOWN_HEAD_U16C: 0 },
+    tail: { anchorMode: 0x11, marginX: 0, marginY: 0 },
   };
 }
 
@@ -879,7 +879,7 @@ test('P5-UI-17: offline Form 62 modal paints Form 59 art only, never stale SET_9
   const live = recordingCtx();
   paintRoP5RouterStack(live.ctx, router, modalSpriteAssets(), { surface: SURFACE });
   const tags = live.draws.map((args) => args[0]?.tag);
-  assert.ok(live.fills.some((fill) => fill.style === 'rgba(3, 6, 12, 0.62)'
+  assert.ok(live.fills.some((fill) => fill.style === '#000000'
     && fill.x === 0 && fill.y === 0 && fill.w === 960 && fill.h === 640), 'dim scrim painted');
   assert.ok(tags.includes('set906:0'), 'Form 59 card 906:0 painted');
   // Offline uses Form 59 OnlyText (ShowPopup_OnlyText @0x176434): the 906:7

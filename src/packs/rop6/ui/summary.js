@@ -331,6 +331,18 @@ export const ROP6_SUMMARY_RECTS = Object.freeze({
   tabs: Object.freeze([166, 237, 309, 380, 451, 522].map((ty) => Object.freeze({
     x: 1182, y: ty, w: 98, h: 63, // panels @560+ (0x80 right) + twins @2456+; raw steps 71,72,71,71,71
   }))),
+  // Bookmark caption panels @696+ (64x35 inside each tab panel): the
+  // device draws "N부" centred here. The Act panel (@728+, x=1197) and
+  // NoAct panel (@696+, x=1204) are distinct blob cells — the active tab
+  // captions anchor at (1229, panelY+17), inactive at (1236, panelY+17)
+  // (native fixture summary_default: clip [1197,179,64,35], box centre
+  // [1229,196]).
+  tabTexts: Object.freeze([179, 250, 322, 393, 464, 535].map((ty) => Object.freeze({
+    x: 1204, y: ty, w: 64, h: 35,
+  }))),
+  tabTextsAct: Object.freeze([179, 250, 322, 393, 464, 535].map((ty) => Object.freeze({
+    x: 1197, y: ty, w: 64, h: 35,
+  }))),
   page: Object.freeze({ x: 449, y: 21, w: 356, h: 35 }), // @1760 TopAreaText0 0x40 (unity-zoom raw store)
   title: Object.freeze({ x: 449, y: 58, w: 356, h: 45 }), // @1792 TopAreaText1 0x40 (unity-zoom raw store)
   body: Object.freeze({ x: 259, y: 633, w: 760, h: 100 }), // @1824 BottomAreaText 0x08

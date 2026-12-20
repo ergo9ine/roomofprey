@@ -2138,6 +2138,17 @@ test('V2-A4: checkSituSwOn4 ignores situ-B bits at other map indices', () => {
   assert.equal(checkSituSwOn4(g), 0, 'bit 6 is not the current map-file (5) gate');
 });
 
+test('op119 sets and clears the situation balloon in the current room before another map load', () => {
+  const s = freshSession([synthMap(931, '770001770000', 1)]);
+  s.loadMap(931);
+  assert.equal(s.wait, 'yield');
+  assert.equal(s.game.situDrawOn4, 1);
+  assert.equal(checkSituSwOn4(s.game), 1);
+  s.tick();
+  assert.equal(s.game.situDrawOn4, 0);
+  assert.equal(checkSituSwOn4(s.game), 0);
+});
+
 /* ---------------- V2-D2  StopScript/FreeQTE relabel ---------------- */
 
 test('V2-D2: the stale FreeQTE@0x847e8 labels are corrected (census + test strings)', () => {
@@ -2255,13 +2266,16 @@ test('H7 keypad-dpad-throws: the bridge maps arrows to the native r1 0..3 before
     ['ArrowLeft', 'left', 195, 120],
   ];
   for (const [key, dir, x, y] of steps) {
-    const host = bridgeHost();
+    let paintRequests = 0;
+    const host = bridgeHost({ pumpEnsure() { paintRequests += 1; } });
     host.rop4Cursor = session();
     const event = { key, code: key, preventDefault() {}, stopPropagation() {} };
     assert.doesNotThrow(() => host.onKeyDown(event), `${key} maps to an integer r1 (no RangeError)`);
     await new Promise((resolve) => { setTimeout(resolve, 0); });
     assert.deepEqual({ x: host.rop4Cursor.cursor.x, y: host.rop4Cursor.cursor.y }, { x, y },
       `${key} steps the native axis (+5x / -5y / +5y / -5x)`);
+    assert.equal(host.cursorPaintPending, true);
+    assert.equal(paintRequests, 1);
     assert.ok(host.canvas.dataset.rop4SoftkeyTap.endsWith(`:cursor:${dir}:${x},${y}`),
       `${key} reports the stepped cursor through the boundary map`);
   }

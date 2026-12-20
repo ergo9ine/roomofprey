@@ -270,9 +270,9 @@ test('EP: the arrows and tabs are the ANCHORED form-28 twins (fnUiAdjustAreaByAn
     assert.deepEqual(t.actRect, rectOf(t.act).rect, `tab ${t.page} Act art`);
     assert.deepEqual(t.noactRect, rectOf(t.noact).rect, `tab ${t.page} NoAct art`);
   }
-  // The list area: anchoring keeps the origin and trims 1 px off w and h
-  // (authored 980x508 under the 1281x769 base, anchored 979x507) — the
-  // RUNTIME rect the device's container and the list finger use (V-EP MF2).
+  // The list area: anchoring keeps the origin; the runtime rect is the
+  // authored 979x507 (zoom-1.0 band store) — the rect the device's
+  // container and the list finger use (V-EP MF2).
   const area = rectOf('m_pnlMissionListArea').rect;
   assert.deepEqual(area, { x: ROP6_MISSION_LIST.viewport.x, y: ROP6_MISSION_LIST.viewport.y, w: 979, h: 507 });
   assert.deepEqual(screens.ROP6_EP_LIST_AREA, area, 'ROP6_EP_LIST_AREA = the anchored m_pnlMissionListArea');
@@ -659,12 +659,12 @@ test('EP: the row container reads the ANCHORED list area 979x507 — cflUiForm::
   at(0x1d86c8, 'd4f8e031');
   at(0x1d86dc, '9a6a');
   assert.equal(blTarget(b, 0x1d86f4), 0x1f0f20, 'bl UIHelper_ScrollContainer::Init');
-  // The port's anchoring (rop6AdjustFormTree) of the shipped form: 980x508 -> 979x507.
+  // The port's anchoring (rop6AdjustFormTree) of the shipped form: 979x507.
   const adj = rop6AdjustFormTree(FORM28, FORM_BYTES);
   const els = rop6UiFormElements(FORM_BYTES, INFO_BYTES, FORM28);
   const el = (name) => els.find((e) => e.name === name);
   const anchored = (name) => { const a = adj.get(el(name).offset); return { x: a.x, y: a.y, w: a.w, h: a.h }; };
-  assert.deepEqual(el('m_pnlMissionListArea').rect, { x: 130, y: 244, w: 980, h: 508 }, 'authored');
+  assert.deepEqual(el('m_pnlMissionListArea').rect, { x: 130, y: 244, w: 979, h: 507 }, 'runtime = authored (zoom-1.0 band store)');
   assert.deepEqual(screens.ROP6_EP_LIST_AREA, anchored('m_pnlMissionListArea'));
   assert.deepEqual(screens.ROP6_EP_LIST_AREA, { x: 130, y: 244, w: 979, h: 507 });
   assert.equal(anchored('m_pnlMissionItem').h, ROP6_MISSION_LIST.rowH, 'the item height (Init itemH) stays 96');
@@ -1251,10 +1251,9 @@ test('form 41 mounts with blob-exact cells', () => {
   assert.ok(!m.refusal, m.refusal);
   const rect = (n) => m.byName.get(n).rect;
   // [P6-UI-28] `mountRoP6EventPopup` mounts the canonical `rop6AdjustFormTree`
-  // tree, so these are the anchored rects, not the raw parse. The parse's
-  // float path (`trunc(v * 1.0 + 0.9999901)`) carries the engine's +1
-  // ZOOM_BIAS drift on all 18 form-41 cells; the adjust runs at the zoom-100
-  // raw-integer store, which is why w/h lose a pixel here (929x261 -> 928x260).
+  // tree, so these are the anchored rects, not the raw parse. Both lanes run
+  // at the zoom-100 band store (runtime == authored), so the anchored
+  // w/h here lose a pixel vs the authored 929x261 via the anchor legs.
   assert.deepEqual(rect(ROP6_EVENTPOPUP_CELLS.banner0), { x: 170, y: 125, w: 928, h: 260 });
   assert.deepEqual(rect(ROP6_EVENTPOPUP_CELLS.banner1), { x: 170, y: 399, w: 928, h: 260 });
   assert.deepEqual(rect(ROP6_EVENTPOPUP_CELLS.slotTouch0), { x: 170, y: 125, w: 928, h: 260 });
@@ -3334,7 +3333,7 @@ test('P6-C05 host: Cancel -> pause -> Restart during the opening still closes in
   assert.deepEqual(h.ui, ['popup_center_show', 'talent_cancel_btn'], 'SetPopupValue tail @0x1e0366, then ActionCancelBut tail @0x1ad78a');
   assert.equal(h.canvas.dataset.rop6TalentPop, 'open:100:st6');
   const pop = h.ctx.rop6Ov.popup;
-  assert.deepEqual([pop.kind, pop.short, pop.hits.map((x) => [x.name, x.x, x.y, x.w, x.h])], ['restart', 2, [['_sgRestart', 514, 363, 263, 81]]]);
+  assert.deepEqual([pop.kind, pop.short, pop.hits.map((x) => [x.name, x.x, x.y, x.w, x.h])], ['restart', 2, [['_sgRestart', 513, 362, 262, 81]]]);
   for (let i = 0; i < 3; i += 1) assert.equal(h.tick().paused, 'event');
   assert.deepEqual([pop.phase, pop.fade], ['opening', 30]);
   assert.equal(h.pressRestart(), true);

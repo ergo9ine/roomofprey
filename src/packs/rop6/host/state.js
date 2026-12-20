@@ -725,6 +725,113 @@ export function createRop6CanvasHelpers({ getCanvas = null, getCtx = null } = {}
 }
 
 /**
+ * Form 36 fade overlay (`cFormFade`): the device opens this form over entry
+ * screens as a fullscreen fade sprite. The sprite set differs by entry lane
+ * (`SET_08[0]` mainmenu = 479, `SET_08[1]` ingame = 481, `SET_08[27]`
+ * collection = 508, `SET_08[38]` cashshop = 562; all are single-part data-0
+ * lists whose part-link alpha ramps 10% per cut over 9 cuts, then the
+ * sprite-end closes the form). Ages run on the host frame clock (`tkRun`):
+ * age 0 is the opening frame (cut 0), ages 0..8 paint, age >= 9 is closed.
+ */
+export const ROP6_FADE_FORM_ID = 36;
+export const ROP6_FADE_SETS = Object.freeze({ mainmenu: 479, ingame: 481, collection: 508, cashshop: 562 });
+export const ROP6_FADE_CUTS = 9;
+
+/** @typedef {'mainmenu' | 'ingame' | 'collection' | 'cashshop'} Rop6FadeLane */
+
+/**
+ * Resolve one fade lane name, defaulting unknown values to `'mainmenu'`.
+ * @param {unknown} entry
+ * @returns {Rop6FadeLane}
+ */
+function rop6FadeLane(entry) {
+  if (typeof entry === 'string' && Object.hasOwn(ROP6_FADE_SETS, entry)) {
+    return /** @type {Rop6FadeLane} */ (entry);
+  }
+  return 'mainmenu';
+}
+
+/** @returns {{ mainmenu: number, ingame: number, collection: number, cashshop: number }} */
+function emptyRop6FadeOpenedAt() {
+  return { mainmenu: -1, ingame: -1, collection: -1, cashshop: -1 };
+}
+
+/**
+ * @param {unknown} entry `mainmenu` | `ingame` | `collection` | `cashshop`
+ * @returns {number} sprite set for the fade lane (479 default)
+ */
+export function rop6FadeSetFor(entry) {
+  return ROP6_FADE_SETS[rop6FadeLane(entry)];
+}
+
+/**
+ * Single-pair slot record for one fade lane (kind-3 shape: blit at state 0).
+ * @param {unknown} entry `mainmenu` | `ingame` | `collection` | `cashshop`
+ * @returns {Array<{set:number,data:number}>}
+ */
+export function rop6FadeSlots(entry) {
+  return [{ set: rop6FadeSetFor(entry), data: 0 }];
+}
+
+/**
+ * Note a fade opening on `hostState.fade` at the current host frame.
+ * @param {any} hostState
+ * @param {unknown} entry `mainmenu` | `ingame` | `collection` | `cashshop`
+ * @param {number} tkRun host frame clock
+ * @returns {number} the recorded open frame (or -1 when unusable)
+ */
+export function rop6NoteFadeOpen(hostState, entry, tkRun) {
+  const lane = rop6FadeLane(entry);
+  const at = Number.isInteger(tkRun) && tkRun >= 0 ? tkRun : 0;
+  if (!hostState || typeof hostState !== 'object') return -1;
+  if (!hostState.fade || typeof hostState.fade !== 'object') hostState.fade = { openedAt: emptyRop6FadeOpenedAt() };
+  if (!hostState.fade.openedAt || typeof hostState.fade.openedAt !== 'object') hostState.fade.openedAt = emptyRop6FadeOpenedAt();
+  hostState.fade.openedAt[lane] = at;
+  return at;
+}
+
+/**
+ * Fade age in host frames for one lane, or -1 when closed/not opened.
+ * @param {any} hostState
+ * @param {unknown} entry `mainmenu` | `ingame` | `collection` | `cashshop`
+ * @param {number} tkRun host frame clock
+ * @returns {number} age in frames (0 = opening frame), -1 when closed
+ */
+export function rop6FadeAge(hostState, entry, tkRun) {
+  const lane = rop6FadeLane(entry);
+  const openedAt = hostState?.fade?.openedAt?.[lane];
+  if (!Number.isInteger(openedAt) || openedAt < 0) return -1;
+  const now = Number.isInteger(tkRun) && tkRun >= 0 ? tkRun : 0;
+  const age = now - openedAt;
+  if (age < 0 || age >= ROP6_FADE_CUTS) return -1;
+  return age;
+}
+
+/**
+ * Paint the open fade overlay for one entry lane through the host settled
+ * blit (single-pair record, state 0, age = host frames since open). Returns
+ * the painted fade age, or -1 when the fade is closed/unavailable.
+ * @param {{ctx2d:any, blitSettled:any, hostState:any, tkRun:any, entry:any, scaleX?:number, scaleY?:number}} p
+ * @returns {number}
+ */
+export function paintRop6FadeOverlay(p) {
+  const { ctx2d, blitSettled, hostState, tkRun, entry } = p || {};
+  if (!ctx2d || typeof blitSettled !== 'function') return -1;
+  const age = rop6FadeAge(hostState, entry, tkRun);
+  if (age < 0) return -1;
+  const sx = Number.isFinite(p.scaleX) && p.scaleX > 0 ? p.scaleX : 1;
+  const sy = Number.isFinite(p.scaleY) && p.scaleY > 0 ? p.scaleY : 1;
+  ctx2d.save();
+  try {
+    if (typeof ctx2d.setTransform === 'function') ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
+    blitSettled(rop6FadeSlots(entry), 0, { x: -2, y: -2 }, age);
+  } catch { /* expected: a refused fade never breaks the under-form paint */ } finally {
+    if (typeof ctx2d.restore === 'function') ctx2d.restore();
+  }
+  return age;
+}
+
+/**
  * Create the explicit Pack-6 host state containers shared by the extracted host
  * modules. All mutable surface/mode/play/assets/overlay/hub/theater/tools/
  * ingame/input/tk state has one named owner here instead of loose closure lets.
@@ -825,6 +932,7 @@ export function createRop6HostState({ fetchFormBlob = null } = {}) {
       qte: { claim: null, presses: 0, finger: null, point: null, edges: 0, downFed: false },
     },
     input: { gestureCancelHook: null, downActive: false },
+    fade: { openedAt: emptyRop6FadeOpenedAt() },
     tk: { run: 0, stepper: null, clock: null, owedEntryFire: null },
   };
 }
