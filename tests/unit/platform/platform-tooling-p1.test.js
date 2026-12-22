@@ -1103,14 +1103,17 @@ test('BUG-12: startRoP6 outer boot catch calls rop6DpLoadingStop() before paintR
 
   // Hoisted before outer try so outer catch can invoke it.
   const hoistAt = block.indexOf('let rop6DpLoadingStop = () => {};');
-  const tryAt = block.indexOf('try {', hoistAt);
-  assert.ok(hoistAt > 0 && tryAt > hoistAt, 'rop6DpLoadingStop hoisted above startRoP6 outer try');
+  const releaseAt = block.indexOf('const releaseBootResources = () => {', hoistAt);
+  const tryAt = block.indexOf('\n  try {', releaseAt);
+  assert.ok(hoistAt > 0 && releaseAt > hoistAt && tryAt > releaseAt, 'stop hook and cleanup precede the outer try');
+  assert.match(block.slice(releaseAt, tryAt), /^\s*rop6DpLoadingStop\(\);/m, 'cleanup stops the loading frame');
+  assert.match(block.slice(tryAt), /rop6DpLoadingStop = loading\.stop;/, 'the real stop hook replaces the no-op');
 
-  // Outer catch calls rop6DpLoadingStop() before paintRoP6Refusal.
+  // The same cleanup is used by early returns and the outer catch.
   const outerCatchAt = block.lastIndexOf('} catch (error) {');
   assert.ok(outerCatchAt > 0);
   const outerCatch = block.slice(outerCatchAt);
-  const stopAt = outerCatch.indexOf('rop6DpLoadingStop();');
+  const stopAt = outerCatch.indexOf('releaseBootResources();');
   const paintAt = outerCatch.indexOf('paintRoP6Refusal(');
   assert.ok(stopAt > 0 && paintAt > stopAt, 'outer catch stops loading rAF BEFORE painting refusal');
 

@@ -171,33 +171,36 @@ function installTitlePainter(c) {
     const listAll = titleHosts.formHost.drawList(titleTick);
     c.rop6VpfTickNote();
     const list = { formId: listAll.formId, calls: listAll.calls.filter((call) => !call.live), stats: listAll.stats };
-      const key = rop6DpTitleKey(list);
-    if (c.rop6DpTitleRaster && c.rop6DpTitleRaster.direct && c.rop6DpTitleRaster.key === key) {
-      const vd = rop6DpSceneView();
-      ctx2d.setTransform(canvas.width / Math.max(1, vd.w), 0, 0, canvas.height / Math.max(1, vd.h), 0, 0);
-      const prd = titleHosts.painters.paint(ctx2d, list);
-      ctx2d.setTransform(1, 0, 0, 1, 0, 0);
-      return prd;
-    }
-    if (!c.rop6DpTitleRaster || c.rop6DpTitleRaster.key !== key || c.rop6DpTitleRaster.direct) {
-      if (c.rop6DpTitleRaster && c.rop6DpTitleRaster.cv) releaseDrawable(c.rop6DpTitleRaster.cv);
+    const key = rop6DpTitleKey(list);
+    if (!c.rop6DpTitleRaster || c.rop6DpTitleRaster.key !== key) {
+      if (c.rop6DpTitleRaster?.cv) releaseDrawable(c.rop6DpTitleRaster.cv);
       const cv = document.createElement('canvas');
       cv.width = canvas.width;
       cv.height = canvas.height;
       const c2 = cv.getContext('2d');
       if (!c2) {
         c.rop6DpTitleRaster = { key, cv: null, pr: null, direct: true };
+      } else {
         const v = rop6DpSceneView();
-        ctx2d.setTransform(canvas.width / Math.max(1, v.w), 0, 0, canvas.height / Math.max(1, v.h), 0, 0);
-        const pr = titleHosts.painters.paint(ctx2d, list);
-        ctx2d.setTransform(1, 0, 0, 1, 0, 0);
-        return pr;
+        c2.setTransform(canvas.width / Math.max(1, v.w), 0, 0, canvas.height / Math.max(1, v.h), 0, 0);
+        c.rop6DpTitleRaster = { key, cv, pr: titleHosts.painters.paint(c2, list) };
       }
-      const v = rop6DpSceneView();
-      c2.setTransform(canvas.width / Math.max(1, v.w), 0, 0, canvas.height / Math.max(1, v.h), 0, 0);
-      c.rop6DpTitleRaster = { key, cv, pr: titleHosts.painters.paint(c2, list) };
     }
-    ctx2d.drawImage(c.rop6DpTitleRaster.cv, 0, 0);
+    // Only the static layer uses the cache. Both paths must still draw the
+    // animated vignette, logo and touch prompt on the main canvas every tick.
+    const raster = c.rop6DpTitleRaster;
+    let pr = raster.pr;
+    if (raster.direct) {
+      ctx2d.save();
+      try {
+        c.rop6DpSetScene();
+        pr = titleHosts.painters.paint(ctx2d, list);
+      } finally {
+        ctx2d.restore();
+      }
+    } else {
+      ctx2d.drawImage(raster.cv, 0, 0);
+    }
     const liveCalls = listAll.calls.filter((call) => call.live);
     if (liveCalls.length) {
       const v = rop6DpSceneView();
@@ -210,8 +213,7 @@ function installTitlePainter(c) {
         ctx2d.restore();
       }
     }
-      const rop6DpTitleRaster = c.rop6DpTitleRaster;
-      return rop6DpTitleRaster.pr;
+    return pr;
   };
   Object.assign(c, { paintTitle });
 }
@@ -403,7 +405,11 @@ function installPointerEpisode(c) {
     const w = c.rop6EpisodeRebuild();
     if (!w) { canvas.dataset.rop6Fire = 'tap:episode:forms-pending'; return; }
     const downDp = c.pointerDown ? c.rop6ToDesign(c.pointerDown) : null;
-    const target = rop6ResolveEpisodeTapTarget({ downDp, upDp: dp, entryHitFn: rop6EpisodeEntryHit, closeHitFn: rop6EpCloseHit });
+    const target = rop6ResolveEpisodeTapTarget({
+      downDp, upDp: dp,
+      entryHitFn: (x, y) => rop6EpisodeEntryHit(x, y, c.rop6EpState.ep.hasContinue),
+      closeHitFn: rop6EpCloseHit,
+    });
     if (target?.kind === 'entry') {
       const { entry: kind } = target;
       c.rop6UiSoundLinked(27, ROP6_EPISODE_ENTRY_RECTS[kind]?.name ?? null);
@@ -420,14 +426,8 @@ function installPointerEpisode(c) {
     if (!rop6EpisodeIsTapGesture(downDp, dp)) { canvas.dataset.rop6Fire = 'tap:episode:drag'; return; }
     const ct = c.rop6CouponPanelTap(dp.x, dp.y);
     if (ct.hit && !ct.pending) { canvas.dataset.rop6Fire = `tap:episode:coupon:${ct.hit}`; return; }
-    if (c.rop6HostState.hub.episodeSidePage !== 0) {
-      const sout = c.rop6PpTapSideRow(dp.x, dp.y);
-      const sideStatus = sout.unlocked ? `unlocked:${sout.epi}` : String(sout.refusal ?? sout.twin ?? 'no');
-      canvas.dataset.rop6Fire = `tap:episode:side:${sout.started ? `started:${sout.epi}` : sideStatus}`;
-      return;
-    }
-    const out = c.rop6PpTapMissionRow(dp.x, dp.y);
-    canvas.dataset.rop6Fire = `tap:episode:row:${out.started ? `started:${out.goalIdx}` : String(out.refusal ?? out.twin ?? 'no')}`;
+    // Mission and side rows route exclusively through the active list.
+    canvas.dataset.rop6Fire = 'tap:episode:none';
   };
   const rop6FieldTapLeg = (ft) => {
     if (ft && !ft.refusal && ft.fired !== null && ft.fired !== undefined) return `field:${ft.fired}`;
@@ -590,8 +590,10 @@ function installPlayUpCore(c) {
   const { canvas, rop6ToDesign, rop6QtKinds, rop6QtLiveKind, rop6QtDesign } = c;
   const rop6PlayUpQteClaim = (p, ev) => {
     const qte = c.rop6HostState.ingame.qte;
-    if (qte.claim === null || (ev.pointerId ?? 0) !== qte.claim) return false;
+    if (qte.claim == null) return false;
+    if ((ev.pointerId ?? 0) !== qte.claim) return true;
     qte.claim = null;
+    qte.point = null;
     const dq = rop6QtDesign(p);
     try { c.play.qteTouch('release', dq.x, dq.y); } catch { /* expected: the lift never breaks the scene */ }
     canvas.dataset.rop6Fire = 'tap:qte:timing:down';
@@ -681,6 +683,7 @@ function installPlayUpCore(c) {
 /** @param {any} c */
 function installPlayWaitUp(c) {
   const { canvas } = c;
+  let textTap = 0;
   const rop6PlayWaitUp = (dp, p, play, ev) => {
     const w = play.waits();
     let leg = 'advance';
@@ -701,8 +704,10 @@ function installPlayWaitUp(c) {
     }
     if (w.includes('text')) {
       const tk = c.rop6PpTalkTapAt(dp.x, dp.y);
-      if (tk === 'tap') c.rop6TapAdvanceText(play);
-      else leg = `talk:${canvas.dataset.rop6TalkTap || 'cell'}`;
+      if (tk === 'tap') {
+        const result = c.rop6TapAdvanceText(play);
+        canvas.dataset.rop6TextTap = `${++textTap}:${result ?? 'ignored'}`;
+      } else leg = `talk:${canvas.dataset.rop6TalkTap || 'cell'}`;
       finish();
       return false;
     }
@@ -913,6 +918,9 @@ function installTrailFingers(c) {
     }
     c.rop6HostState.ingame.qte.downFed = false;
     if (!c.rop6PpTrail || !c.rop6QtKinds.has(c.rop6QtLiveKind())) return;
+    // Tab dispatch precedes the shared pointer tracker on pointerdown.
+    const qte = c.rop6HostState.ingame.qte;
+    if (qte.finger != null || qte.claim != null) return;
     try {
       if (c.play.waits().includes('qte')) {
         const dq = c.rop6QtDesign(c.rop6PpTrail[0]);
@@ -961,7 +969,7 @@ function installTrailFingers(c) {
     }
     c.rop6EpState.ep.gesture = null;
     if (!c.guestInputAllowed()) return;
-    if (c.mode !== 'episode' || !c.play) return;
+    if (c.mode !== 'episode' || !c.play || !c.rop6EpListLive()) return;
     const tools = c.rop6ToolsHost;
     if ((tools.consoleScreen && tools.consoleScreen.view.showing) || (tools.couponScreen && tools.couponScreen.kind === 'recommend')) return;
     const dp = c.rop6ToDesign(canvasPoint(ev));
@@ -1011,8 +1019,9 @@ function installGestureCancel(c) {
   const rop6GestureCancel = () => {
     const state = c.rop6HostState;
     const fid = state.ingame.qte.finger;
+    const claimed = state.ingame.qte.claim;
     const point = state.ingame.qte.point;
-    const hadFinger = fid !== null || state.ingame.qte.claim !== null;
+    const hadFinger = fid !== null || claimed !== null;
     state.ingame.qte.finger = null;
     state.ingame.qte.point = null;
     state.ingame.qte.claim = null;
@@ -1029,8 +1038,9 @@ function installGestureCancel(c) {
     if (hadFinger && point && c.play && !c.rop6GuestStopped()) {
       try { c.play.qteTouch('release', point.x, point.y); } catch { /* expected: a cancel never breaks the scene */ }
     }
-    if (fid !== null) {
-      try { canvas.releasePointerCapture(fid); } catch { /* expected: capture is best-effort */ }
+    for (const id of new Set([fid, claimed])) {
+      if (id === null) continue;
+      try { canvas.releasePointerCapture(id); } catch { /* expected: capture is best-effort */ }
     }
   };
   Object.assign(c, { rop6GestureCancel });
@@ -1584,7 +1594,7 @@ function installTickBody(c) {
   const { canvas, gate, token, ctx2d, rop6Rb, rop6GuestStopped, rop6GuestFault, rop6CouponPaintFrame } = c;
   const rop6TkTitleTick = () => {
     const pr = c.paintTitle();
-    if (pr) { c.paintedPixels = c.titleHosts.painters.pixels(); c.rop6DsSet('rop6Paint', `${pr.painted}/${c.paintedPixels}`); }
+    if (pr) { c.paintedPixels = pr.pixels; c.rop6DsSet('rop6Paint', `${pr.painted}/${c.paintedPixels}`); }
   };
   const rop6TkWorldTick = () => {
     c.rop6ReleaseTitleArt();

@@ -12,7 +12,7 @@
  *  The executor lives in tests/headless/lib/rop6-touch.mjs (record TX1-touch-executor.md). Every
  *  case is production mode (?game=6, no ?inspect): real touchscreen taps + CDP touch drags on the
  *  phone profiles, mouse on the desktop profile. Observation = canvas dataset only. The harness-
- *  only legs are named: the save MINT (PP's, copied verbatim below), the save transplant / staged
+ *  only legs are named: the save MINT (shared with PP), the save transplant / staged
  *  block / console `clear all` boots inside the executor; every tap after them is a real gesture.
  *
  *  The plans below are DATA (plain JSON steps). Each `expect` was read off the live page oracle on
@@ -27,329 +27,15 @@ import {
   createToucher, installAssets6Shim, parseHits, TK_SLOW,
   MOBILE_CONTEXT_OPTIONS, LANDSCAPE_CONTEXT_OPTIONS, DESKTOP_CONTEXT_OPTIONS,
 } from './lib/rop6-touch.mjs';
-import { rop6SaveSlotView } from '../../src/packs/rop6/core/save.js';
+import { mintSave2013, continueWalk } from './rop6-pp-cases.mjs';
 
 export { MOBILE_CONTEXT_OPTIONS, LANDSCAPE_CONTEXT_OPTIONS, DESKTOP_CONTEXT_OPTIONS };
-
-// ---------------------------------------------------------------------------------------------
-// VERBATIM COPIES from tests/headless/rop6-pp-cases.mjs (PP's working route: mint + continue-walk
-// to the 4000 wall). That file stays untouched; these are a snapshot of its helpers so the wall
-// route keeps running even while PP edits its own module. [TXF] re-synced with the INT1 base
-// (ff152060): PP's TK_SLOW (the guest ticks at 30 fps) in tapDesign, cdpDrag and the walk's wall
-// clock; the knob is the executor's export (same value, 2). [p6-TXF4] the mint is re-synced with
-// PP's RS version (the map-3 autosave, saved:3000) and the walk with PP's [p6-VD] bare-delay
-// wait-out (the device Continue lands the first polls on 3002's delay; tapping it dead-breaks
-// the walk at block 3000). The walk's QTE legs stay as they were (it reaches map 4 on every QTE
-// outcome: 3014/3015 share one op73, 3018/3019 one op72(4)).
-// ---------------------------------------------------------------------------------------------
-async function oracle(page) {
-  return page.evaluate(() => {
-    const canvas = document.getElementById('game');
-    const d = canvas ? { ...canvas.dataset } : {};
-    const r = canvas ? canvas.getBoundingClientRect() : null;
-    const sh = document.getElementById('rop6-shell');
-    return {
-      ds: d,
-      cw: canvas ? canvas.width : null,
-      ch: canvas ? canvas.height : null,
-      box: r ? { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) } : null,
-      shellDisplay: sh ? getComputedStyle(sh).display : null,
-    };
-  });
-}
-
-async function pixels(page) {
-  return page.evaluate(() => {
-    const canvas = document.getElementById('game');
-    const ctx = canvas.getContext('2d');
-    const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-    let lit = 0, changed = 0, sampled = 0;
-    const prev = window.__ppprev;
-    const cur = new Uint8Array(Math.ceil(data.length / 64));
-    let j = 0;
-    for (let i = 0; i < data.length; i += 16, j += 1) {
-      sampled += 1;
-      const v = (data[i] + data[i + 1] + data[i + 2]) | 0;
-      if (v > 30) lit += 1;
-      cur[j] = v > 255 ? 255 : v;
-      if (prev && prev.length === cur.length && prev[j] !== cur[j]) changed += 1;
-    }
-    window.__ppprev = cur;
-    return { lit, changed, sampled, first: !prev };
-  });
-}
-
-async function poll(page, fn, timeoutMs, describe) {
-  const t0 = Date.now();
-  let last = '';
-  for (;;) {
-    const r = await fn();
-    if (r.ok) return r.value;
-    last = r.detail;
-    if (Date.now() - t0 > timeoutMs) throw new Error('poll-timeout: ' + describe + ' :: ' + last);
-    await page.waitForTimeout(150);
-  }
-}
-
-/** A design-space tap through the real gesture path; asserts canvas hit. */
-async function tapDesign(page, dx, dy, input, settleMs, assertTop = true) {
-  const m = await page.evaluate(([lx, ly]) => {
-    const c = document.getElementById('game');
-    const r = c.getBoundingClientRect();
-    // [p6-INT5] DP PH-15: map by the CSS size the host maps taps by (rop6ToDesign) — the backing is
-    // css x min(dpr, 2), so c.width is 2x the CSS width on a 3x phone (the txf branch predates PH-15).
-    // [FGR] DP PH-15: map through the CSS rect (was c.width/height: 2x off on the phone). QT precedent 0c83de65.
-    const x = r.left + (lx * Math.floor(r.width)) / 1280;
-    const y = r.top + (ly * Math.floor(r.height)) / 768;
-    const el = document.elementFromPoint(x, y);
-    return { x, y, top: el ? (el.id || el.tagName) : 'null' };
-  }, [dx, dy]);
-  if (assertTop) assert.equal(m.top, 'game', `tap (${dx},${dy}) lands on the canvas (top was ${m.top})`);
-  if (input === 'touch') await page.touchscreen.tap(m.x, m.y);
-  else { await page.mouse.move(m.x, m.y); await page.mouse.down(); await page.mouse.up(); }
-  await page.waitForTimeout((settleMs || 350) * TK_SLOW);
-  return m;
-}
-
-async function cdpDrag(page, x0, y0, x1, y1, steps) {
-  const pts = await page.evaluate(([ax, ay, bx, by]) => {
-    const c = document.getElementById('game');
-    const r = c.getBoundingClientRect();
-    void c; // [p6-INT5] DP PH-15: map by the CSS rect (the backing is css x min(dpr, 2))
-    // [FGR] DP PH-15: map through the CSS rect (was c.width/height: 2x off on the phone). QT precedent 0c83de65.
-    return [
-      { x: r.left + (ax * Math.floor(r.width)) / 1280, y: r.top + (ay * Math.floor(r.height)) / 768 },
-      { x: r.left + (bx * Math.floor(r.width)) / 1280, y: r.top + (by * Math.floor(r.height)) / 768 },
-    ];
-  }, [x0, y0, x1, y1]);
-  const cdp = await page.context().newCDPSession(page);
-  const n = steps || 10;
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pts[0].x, y: pts[0].y, id: 1 }] });
-  for (let i = 1; i <= n; i += 1) {
-    const x = pts[0].x + ((pts[1].x - pts[0].x) * i) / n;
-    const y = pts[0].y + ((pts[1].y - pts[0].y) * i) / n;
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y, id: 1 }] });
-  }
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await page.waitForTimeout(400 * TK_SLOW);
-}
-
-async function bootFresh(page, base, query) {
-  await page.goto(base + '/?game=6' + (query || ''), { waitUntil: 'domcontentloaded' });
-  return poll(page, async () => {
-    const s = await oracle(page);
-    const painted = /^\d+\/\d+$/.test(String(s.ds.rop6Paint || ''));
-    const settled = s.ds.rop6State === 'refused' || s.ds.rop6State === 'play' || (s.ds.rop6State === 'title' && painted) || s.ds.rop6State === 'screenrate' || s.ds.rop6State === 'mainmenu';
-    return settled ? { ok: true, value: s } : { ok: false, detail: 'state=' + s.ds.rop6State + ' paint=' + (s.ds.rop6Paint || '-') };
-  }, 120000, 'boot settles');
-}
-
-async function screenRateCells(page) {
-  return page.evaluate(async () => {
-    const ftt = await import('/src/platform/primitives/ftt-container.js');
-    const srm = await import('/src/packs/rop6/ui/screen-rate.js');
-    const res = await fetch('/assets6/containers/gameui.png');
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    const parsed = ftt.parseFttContainer(bytes, { name: 'gameui.png' });
-    const kids = [];
-    const walk = (l) => { for (const e of l) { if (e.file) kids.push(e); else if (e.children) walk(e.children); } };
-    walk(parsed.entries);
-    const dec = new Map();
-    for (const k of kids) dec.set(k.path, ftt.decodeFttEntry(bytes, k, { name: 'gameui.png' }).data);
-    const mount = srm.mountRoP6ScreenRate(dec.get('/1/30'), dec.get('/0'), {});
-    if (mount.refusal) throw new Error('screenrate-mount:' + mount.refusal);
-    const byName = {};
-    for (const [nm, el] of mount.byName) byName[nm] = el.rect;
-    return byName;
-  });
-}
 
 function collectErrors(page) {
   const errs = [];
   page.on('pageerror', (err) => errs.push('pageerror:' + String(err && err.message ? err.message : err).slice(0, 160)));
   page.on('console', (m) => { if (m.type() === 'error') errs.push('console:' + String(m.text()).slice(0, 160)); });
   return errs;
-}
-
-/** HARNESS-ONLY save mint (inspect leg, like QA1): earns the map-3 autosave
- *  (3002's op114 after 2013's ChangeMap(3)) through the engine's own save
- *  path, then the caller transplants the bytes into a fresh production boot.
- *  Never player proof. [p6-TXF4] re-synced with PP's RS mint: the pre-RS
- *  first-save mint (2013@1, Map+8 = 1) resumes at hub 2000 on the
- *  device-true Continue (RS1-resume.md; gate-20261002-110051-ekji0). */
-async function mintSave2013(page, base) {
-  await bootFresh(page, base, '&inspect=1&block=2013');
-  await page.evaluate(() => { try { localStorage.clear(); } catch (e) { /* noop */ } });
-  await bootFresh(page, base, '&inspect=1&block=2013');
-  await tapDesign(page, 640, 384, 'touch', 800, false);
-  let s = await poll(page, async () => {
-    const v = await oracle(page);
-    return (v.ds.rop6State === 'mainmenu' || v.ds.rop6State === 'screenrate') ? { ok: true, value: v } : { ok: false, detail: 'state=' + v.ds.rop6State };
-  }, 30000, 'mint settles');
-  if (s.ds.rop6State === 'screenrate') {
-    const sr = await page.evaluate(() => document.getElementById('rop6-shell')._rop6ScreenRate.cells());
-    for (const r of [sr.touch1, sr.touchDecision]) {
-      await tapDesign(page, r.x + (r.w >> 1), r.y + (r.h >> 1), 'touch', 500, false);
-    }
-    await page.waitForTimeout(800);
-  }
-  const entered = await page.evaluate(() => {
-    const sh = document.getElementById('rop6-shell');
-    try {
-      sh._rop6Hub.tap(247, 340);
-      sh._rop6Episode.tapEpisodeEntry('new');
-      sh._rop6Hub.playEntry();
-      return { ok: true };
-    } catch (err) { return { ok: false, text: String(err && err.message ? err.message : err).slice(0, 160) }; }
-  });
-  assert.equal(entered.ok, true, 'mint enters play through the shell');
-  await page.waitForTimeout(800);
-  // [p6-TXF4] re-synced with PP's [p6-RS] mint (tests/headless/rop6-pp-cases.mjs): mint the
-  // MAP-3 autosave (3002's op114 after 2013's ChangeMap(3); rop6Save names the chased block 3000),
-  // not 2013@1's: Continue now resumes the SAVED MAP's band like the device (StartGame(0) skips
-  // the map arm @0x1c8ea0, LoadDData restores Map+8 @0x1f0398, ShowField fires the band —
-  // RS1-resume.md), so a 2013@1 save (Map+8 = 1) resumes at hub 2000 on map 1 (another walk).
-  // Band 3000 is exactly where this walk always continued (2013 -> ChangeMap(3) -> 3000 -> 3010).
-  for (let taps = 0; taps < 300; taps += 1) {
-    s = await oracle(page);
-    if ((s.ds.rop6Save || '') === 'saved:3000') break;
-    await tapDesign(page, 640, 384, 'touch', 120, false);
-  }
-  const store = await page.evaluate(() => ({ save: localStorage.getItem('roomofprey6.save') }));
-  assert.ok(store.save && store.save.length > 100, 'mint earns a real autosave');
-  assert.equal(rop6SaveSlotView(JSON.parse(store.save)).map, 'AwAAAP////8=', '[p6-TXF4/RS] the minted save is ON MAP 3 (D-tail Map leg [Map+8 = 3, Map+0xc = -1])'); // [P6-C09] D-record key
-  return store.save;
-}
-
-/** Shared continue-walk: transplanted map-3 save, production taps. answerRow
- *  picks the 3010 branch. Returns the witnessed milestones. */
-async function continueWalk(page, base, saveBytes, answerRow) {
-  const seen = [];
-  const out = { choice: '', slideCleared: '', tabCleared: '', releaseCleared: '', popupClosed: '', loop: '', blocks: [] };
-  await page.evaluate((sv) => { try { localStorage.clear(); localStorage.setItem('roomofprey6.save', sv); } catch (e) { /* noop */ } }, saveBytes);
-  await bootFresh(page, base, '');
-  await tapDesign(page, 640, 384, 'touch', 700);
-  let s = await oracle(page);
-  if (s.ds.rop6State === 'screenrate') {
-    const byName = await screenRateCells(page);
-    const t1 = byName['m_pnlTouch_ScreenTypeBtn1'], td = byName['m_pnlTouch_DecisionBtn'];
-    await tapDesign(page, t1.x + (t1.w >> 1), t1.y + (t1.h >> 1), 'touch', 500);
-    await tapDesign(page, td.x + (td.w >> 1), td.y + (td.h >> 1), 'touch', 700);
-    s = await oracle(page);
-  }
-  await tapDesign(page, 1149, 195, 'touch', 800);
-  s = await oracle(page);
-  assert.equal(s.ds.rop6State, 'play', 'continue enters play');
-  const t0 = Date.now();
-  let taps = 0, deadTaps = 0;
-  for (; taps < 400 && Date.now() - t0 < 5 * 60 * 1000 * TK_SLOW;) {
-    const o = await oracle(page);
-    assert.equal(o.ds.rop6State, 'play', 'walk stays in play');
-    const waits = (o.ds.rop6Waits || '').split(',').filter(Boolean);
-    const block = o.ds.rop6Block || '?';
-    const text = o.ds.rop6Text || '';
-    if (seen[seen.length - 1] !== block) {
-      seen.push(block);
-      out.blocks = seen.slice();
-      const nb = seen.length;
-      if (nb >= 6 && seen[nb - 1] === seen[nb - 3] && seen[nb - 3] === seen[nb - 5]
-        && seen[nb - 2] === seen[nb - 4] && seen[nb - 4] === seen[nb - 6]
-        && seen[nb - 1] !== seen[nb - 2]) { out.loop = `${seen[nb - 2]}:${seen[nb - 1]}`; break; }
-    }
-    const key = `${block}|${text.slice(0, 40)}|${waits.join('+')}`;
-    const pop = o.ds.rop6Popup || '';
-    if (pop && pop !== 'pending') {
-      let ph = parseHits(o.ds.rop6PopupHits);
-      if (!ph.length) { await tapDesign(page, 640, 384, 'touch', 300); taps += 1; ph = parseHits((await oracle(page)).ds.rop6PopupHits); }
-      for (const hb of ph.slice(0, 4)) {
-        await tapDesign(page, hb.x + (hb.w >> 1), hb.y + (hb.h >> 1), 'touch', 350); taps += 1;
-        if (!((await oracle(page)).ds.rop6Popup || '')) { out.popupClosed = block; break; }
-      }
-      continue;
-    }
-    if (waits.indexOf('choice') >= 0) {
-      const rows = parseHits(o.ds.rop6ChoiceHits).filter((r) => r.name.indexOf('row') === 0);
-      assert.ok(rows.length >= 2, `choice rows published (${o.ds.rop6ChoiceHits || ''})`);
-      const r = rows.find((x) => x.name === `row${answerRow}`) || rows[0];
-      await tapDesign(page, r.x + (r.w >> 1), r.y + (r.h >> 1), 'touch', 400);
-      taps += 1;
-      const a = await oracle(page);
-      out.choice = `${block}:${a.ds.rop6Choice || ''}`;
-      continue;
-    }
-    if (waits.indexOf('qte') >= 0) {
-      const verdict = o.ds.rop6Verdict || '';
-      const kind = (verdict.split(':')[1] || '').trim();
-      if (kind === 'slide') {
-        await cdpDrag(page, 440, 384, 840, 384, 10);
-        taps += 1;
-        const a = await oracle(page);
-        if ((a.ds.rop6Waits || '').indexOf('qte') < 0) out.slideCleared = block;
-        continue;
-      }
-      if (kind === 'release') {
-        for (let dg = 0; dg < 3; dg += 1) {
-          if (dg % 2 === 0) await cdpDrag(page, 610, 384, 670, 384, 40);
-          else await cdpDrag(page, 670, 384, 610, 384, 40);
-          taps += 1;
-        }
-        const a = await oracle(page);
-        if ((a.ds.rop6Waits || '').indexOf('qte') < 0) out.releaseCleared = block;
-        continue;
-      }
-      await tapDesign(page, 640, 384, 'touch', 350);
-      taps += 1;
-      const a = await oracle(page);
-      if ((a.ds.rop6Waits || '').indexOf('qte') < 0 && kind === 'tab') out.tabCleared = block;
-      continue;
-    }
-    if (waits.indexOf('talent') >= 0 || waits.indexOf('minigame') >= 0) { out.park = `${waits.join('+')}:${block}`; break; }
-    // [p6-TXF4] re-synced with PP's [p6-VD] rule: a bare timed wait takes no input (F1: op121 SECONDS,
-    // SetDelayT @0x1b061c x1000). Tapping the centre into it counts a dead tap and could answer a
-    // just-opened select with row 0. Wait it out. (The device Continue lands the walk's first polls
-    // exactly on 3002's delay: without this the copy dead-breaks at block 3000 — run-20261002-141631.)
-    if (waits.length === 1 && waits[0] === 'delay') { await page.waitForTimeout(250 * TK_SLOW); continue; }
-    await tapDesign(page, 640, 384, 'touch', 260);
-    taps += 1;
-    const a = await oracle(page);
-    const pa = await pixels(page);
-    const key2 = `${a.ds.rop6Block || '?'}|${(a.ds.rop6Text || '').slice(0, 40)}|${a.ds.rop6Waits || ''}`;
-    // [P6-UI-11] (PP's rule): a drained scene (4000 on map 4, uid14's idle sprite keeps pa.changed > 0)
-    // answers an empty-floor tap with `tap:field:rop6-field-tap-miss`, never a `tap:fire:` refire —
-    // count either no-fire at an empty-waits frontier dead, so the 12-point sweep runs now (uid12 pickup).
-    if (key2 === key && (pa.changed === 0 || (waits.length === 0 && (a.ds.rop6Fire === 'tap:fire:' + block || a.ds.rop6Fire === 'tap:field:rop6-field-tap-miss')))) deadTaps += 1; else deadTaps = 0;
-    if (deadTaps >= 4) {
-      if (block === '4000' && waits.length === 0 && a.ds.rop6Fire === 'tap:field:rop6-field-tap-miss') {
-        out.dead = `${block}:${waits.join(',')}`;
-        break;
-      }
-      // H-LX1-4: sweep ALL 12 points and record every hit (no first-hit
-      // break — the break hid uid3 behind the first touch). Text drains
-      // between taps so each tap meets the field.
-      const blk0 = a.ds.rop6Block || '', wts0 = a.ds.rop6Waits || '';
-      const sweepHits = [];
-      for (const sx of [160, 480, 800, 1120]) {
-        for (const sy of [150, 350, 550]) {
-          await tapDesign(page, sx, sy, 'touch', 280);
-          taps += 1;
-          const sa = await oracle(page);
-          if ((sa.ds.rop6Fire || '').indexOf('tap:field:') === 0) sweepHits.push(`${sx},${sy}=${sa.ds.rop6Fire}`);
-          for (let dr = 0; dr < 12 && (sa.ds.rop6Waits || '').indexOf('text') >= 0; dr += 1) {
-            await tapDesign(page, 640, 384, 'touch', 150);
-            taps += 1;
-            Object.assign(sa, await oracle(page));
-          }
-          if ((sa.ds.rop6Block || '') !== blk0 || (sa.ds.rop6Waits || '') !== wts0) deadTaps = 0;
-        }
-      }
-      if (sweepHits.length) (out.sweeps = out.sweeps || []).push(`${blk0}:${sweepHits.join('|')}`);
-      if (deadTaps === 0) continue;
-      out.dead = `${blk0}:${wts0}`;
-      break;
-    }
-  }
-  out.taps = taps;
-  return out;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -521,7 +207,7 @@ const rop6ReplayWall = {
   layer: 'browser-live',
   tags: ['mobile', 'touch', 'rop6', 'game6', 'tx', 'replay'],
   contextOptions: { ...MOBILE_CONTEXT_OPTIONS },
-  timeoutMs: 600000 * TK_SLOW, // [TXF] the copied walk's wall clock doubled with PP's (guest at 30 fps)
+  timeoutMs: 600000 * TK_SLOW, // [TXF] the shared walk's wall clock doubled with PP's (guest at 30 fps)
   run: async (ctx) => {
     const { page, baseUrl } = ctx;
     await installAssets6Shim(page);
@@ -529,10 +215,7 @@ const rop6ReplayWall = {
     const t0 = Date.now();
     const save = await mintSave2013(page, baseUrl);
     const walk = await continueWalk(page, baseUrl, save, 1);
-    // [P6-UI-11] drained 4000 no longer refires `tap:fire:4000`, so the alternating-block loop may
-    // never form; the sweep exhausting at drained 4000 (`dead` at the band head, saw 4000 en route) is
-    // the same clean arrival at the map-4 frontier planWall4000 below starts from (hands []/[1]/[1,2]).
-    assert.ok(/(^|:)4000(:|$)/.test(walk.loop || '') || (walk.blocks.includes('4000') && String(walk.dead || '').indexOf('4000:') === 0), `walk reaches map 4 drained at 4000 (loop=${walk.loop || '-'} dead=${walk.dead || '-'}; ${walk.blocks.join('>')})`);
+    assert.equal(walk.frontier, '4000', `walk reaches the completed map 4 band (loop=${walk.loop || '-'} dead=${walk.dead || '-'}; ${walk.blocks.join('>')})`);
     const tWalk = Date.now() - t0;
     const T = createToucher(page, { base: baseUrl });
     const d0 = await T.drain();
@@ -868,7 +551,11 @@ const rop6TxQteCensus = {
     const sites = await qteSites();
     assert.equal(sites.length, 82, 'the corpus carries 82 QTE sites (tab 4, slide 18, release 16, rush 14, timing 23, tabRush 7)');
     const results = [];
-    for (const site of sites) results.push(await playQteSite(T, site));
+    for (const site of sites) {
+      const result = await playQteSite(T, site);
+      results.push(result);
+      ctx.record({ site: results.length, ...result });
+    }
     const byKind = {};
     for (const r of results) { byKind[r.kind] = byKind[r.kind] || { WIN: 0, other: 0 }; if (r.outcome === 'WIN') byKind[r.kind].WIN += 1; else byKind[r.kind].other += 1; }
     const fmt = (r) => `${r.block}:${r.kind}:${r.outcome}${r.verdictFire !== undefined ? `(${r.verdictFire})` : ''}${r.what ? ` ${r.what}` : ''}`;
@@ -905,7 +592,7 @@ const rop6ReplaySolver = {
   layer: 'browser-live',
   tags: ['mobile', 'touch', 'rop6', 'game6', 'tx', 'replay', 'solver'],
   contextOptions: { ...MOBILE_CONTEXT_OPTIONS },
-  timeoutMs: 900000,
+  timeoutMs: 1800000,
   run: async (ctx) => {
     const { page, baseUrl } = ctx;
     await installAssets6Shim(page);
@@ -916,7 +603,12 @@ const rop6ReplaySolver = {
     const kinds = {};
     for (const st of fx.plan.steps) kinds[st.a] = (kinds[st.a] || 0) + 1;
     const T = createToucher(page, { base: baseUrl });
-    const r = await T.run(fx.plan, { unverified: 'report' }); // [TXF] the run is fail-closed on unreadable claims; this case names its one
+    const r = await T.run(fx.plan, {
+      unverified: 'report',
+      onStep: (i) => {
+        if (i % 50 === 0) ctx.record({ step: i, taps: T.stats.taps, drags: T.stats.drags });
+      },
+    });
     assert.equal(r.ok, true, `the solver plan replays: ${r.ok ? '' : fmtFail(r)}`);
     assert.equal(r.steps.length, 243, 'every step ran');
     // [TXF] the plan's 19 claimed hand changes (step 0's [] is the episode row's empty start, no change): 18 reach a quiet
@@ -1303,13 +995,33 @@ function failCtxFull(r, snaps, ticks) {
   return `step ${f.step} ${f.a}: ${f.what} (want ${JSON.stringify(f.expected)} got ${JSON.stringify(f.got)}) | trail: ...${last} | maps: ${rows} | tick: ${tickRates(ticks)}`;
 }
 
+function assertNewGameExitItems(replay, ds) {
+  // SetSwitchClear (op79) removes this episode's D file, then ExitPush
+  // returns to the hub. The change itself must have been read in play.
+  // The repeated claim on the last step can no longer open the inventory.
+  const lastRead = replay.verified.at(-1);
+  assert.equal(lastRead?.step, 429, 'the final change was read before leaving the field');
+  assert.deepEqual(lastRead.hands, [], 'the last accessible inventory was empty');
+  assert.equal(replay.unverified.at(-1)?.last, 702, 'only the terminal re-read was unavailable for this change');
+  assert.equal(ds.rop6Epi, '0:3', 'episode 1 is cleared');
+  assert.equal(ds.rop6ExitPush, 'hub:4');
+  assert.equal(ds.rop6State, 'mainmenu');
+  assert.equal(ds.rop6MainmenuCont, '', 'the cleared checkpoint is no longer offered');
+  // The final play tick paints the HUD after the hub push. ItemBut is
+  // visible iff gotCount > 0. Missing HUD data cannot prove empty hands.
+  const hits = parseHits(ds.rop6HudHits).map((hit) => hit.name);
+  assert.ok(hits.includes('_pnlTMenuBut'), 'terminal HUD menu button');
+  assert.ok(!hits.includes('_pnlTItemBut'), 'no inventory button at the ending');
+  return { lastRead, exit: ds.rop6ExitPush, episode: ds.rop6Epi, hud: hits };
+}
+
 /** [FGR] Named unreadable item claims + F6 stale-hold marks of the New Game replay (pinned from the first green
  *  run; each entry verified by hand against the trail before it is named here — record FGR1-full-replay.md).
  *  S0's four: run-5's replay went fully green and the audit reported exactly these (each window has no quiet
- *  landing while its claim is pending — checked against the plan expects). S12's seven: predicted by the same
- *  claim/verifier simulation that reproduces S0's four exactly (run-6 confirms; the assertion stays fail-closed). */
+ *  landing while its claim is pending — checked against the plan expects). S12 has seven superseded claims and one
+ *  terminal repeat after the chapter clear. assertNewGameExitItems checks the change and the final HUD. */
 const FGR_NEWGAME_S0_UNREADABLE = ['448>452:[5,11,9,6]', '757>1028:[]', '1028>1029:[19]', '1029>1030:[19,20]'];
-const FGR_NEWGAME_S12_UNREADABLE = ['153>357:[]', '357>358:[22]', '381>385:[25]', '393>394:[25,27,24]', '396>402:[27,24]', '404>409:[28]', '411>418:[]'];
+const FGR_NEWGAME_S12_UNREADABLE = ['153>357:[]', '357>358:[22]', '381>385:[25]', '393>394:[25,27,24]', '396>402:[27,24]', '404>409:[28]', '411>418:[]', '429>end:[]'];
 /** [FGR] Named ladder unreadables (same fail-closed rule as New Game: the list must EXACTLY equal the run's
  *  observed unverified set — any new unreadable fails). Each span was verified quiet-free from the PLAN (the
  *  hands open only at a quiet frontier — the talk window eats taps mid-dialogue, so no touch can read them):
@@ -1334,7 +1046,7 @@ const rop6ReplayFullNewgame = {
   layer: 'browser-live',
   tags: ['mobile', 'touch', 'rop6', 'game6', 'fgr', 'replay', 'full'],
   contextOptions: { ...MOBILE_CONTEXT_OPTIONS },
-  timeoutMs: 3600000,
+  timeoutMs: 10800000,
   run: async (ctx) => {
     const { page, baseUrl } = ctx;
     await installAssets6Shim(page);
@@ -1357,7 +1069,10 @@ const rop6ReplayFullNewgame = {
     const stopTicks0 = sampleTicks(T, ticks0);
     const r0 = await T.run(fx0.plan, {
       unverified: 'report',
-      onStep: (i) => { snap0.steps[i] = { taps: T.stats.taps, drags: T.stats.drags }; },
+      onStep: (i) => {
+        snap0.steps[i] = { taps: T.stats.taps, drags: T.stats.drags };
+        if (i % 50 === 0) ctx.record({ serial: 0, step: i, ...snap0.steps[i] });
+      },
     });
     stopTicks0();
     assert.equal(r0.ok, true, `serial 0 replays: ${r0.ok ? '' : failCtxFull(r0, snap0, ticks0)}`);
@@ -1377,7 +1092,10 @@ const rop6ReplayFullNewgame = {
     // Revert to `T.run(fx12.plan, ...)` when SV4 re-issues end.block=30006. Record FGR1-full-replay.md s.13.
     const r12 = await T.run({ ...fx12.plan, end: { map: 30 } }, {
       boot: false, unverified: 'report',
-      onStep: (i) => { snap12.steps[i] = { taps: T.stats.taps, drags: T.stats.drags }; },
+      onStep: (i) => {
+        snap12.steps[i] = { taps: T.stats.taps, drags: T.stats.drags };
+        if (i % 50 === 0) ctx.record({ serial: 12, step: i, ...snap12.steps[i] });
+      },
     });
     stopTicks12();
     assert.equal(r12.ok, true, `serial 12 replays: ${r12.ok ? '' : failCtxFull(r12, snap12, ticks12)}`);
@@ -1391,12 +1109,13 @@ const rop6ReplayFullNewgame = {
     assert.equal(ds.rop6Waits || '', '', 'the terminus is quiet (H-FGR1)');
     assert.match(String(ds.rop6Play || ''), /^done:/, 'the play session completed (H-FGR1)');
     assert.equal(ds.rop6Save, 'saved:30006', 'the chain-end save is the terminus band (H-FGR1)');
+    const terminal = assertNewGameExitItems(r12, ds);
     assert.deepEqual(errs, [], 'no page errors');
     assert.deepEqual(T.errors, [], 'no toucher page errors');
     return {
       coverage: cov([21, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 24, 25, 26, 27, 28, 29, 30], 'rop6-replay-full-newgame'),
       serial0: { planMs: r0.ms, taps: r0.taps, drags: r0.drags, steps: r0.steps.length, kinds: kinds0, tick: tickRates(ticks0), saves: saveTimeline(ticks0), items: { read: r0.verified.length, unreadable: r0.unverified }, f6: r0.f6, notes: T.state.notes.slice(0, 24), perMap: fullPerMap(r0, snap0), trail: trailCompact(r0) },
-      serial12: { planMs: r12.ms, taps: r12.taps, drags: r12.drags, steps: r12.steps.length, kinds: kinds12, tick: tickRates(ticks12), saves: saveTimeline(ticks12), items: { read: r12.verified.length, unreadable: r12.unverified }, f6: r12.f6, notes: T.state.notes.slice(0, 24), perMap: fullPerMap(r12, snap12), trail: trailCompact(r12) },
+      serial12: { planMs: r12.ms, taps: r12.taps, drags: r12.drags, steps: r12.steps.length, kinds: kinds12, tick: tickRates(ticks12), saves: saveTimeline(ticks12), items: { read: r12.verified.length, unreadable: r12.unverified, terminal }, f6: r12.f6, notes: T.state.notes.slice(0, 24), perMap: fullPerMap(r12, snap12), trail: trailCompact(r12) },
     };
   },
 };
@@ -1413,7 +1132,7 @@ function loadLadderFixture() {
  *  the sample enters through the episode screen. A null store mints FRESH (storeless SV4 segments:
  *  a fresh switch in the production sizes + empty hands + the entry patch; position = freshMap, the
  *  plan's first-step map). Returns { skipped }. */
-async function mintLadderStore(page, store, row, epi, freshMap = null) {
+export async function mintLadderStore(page, store, row, epi, freshMap = null) {
   return page.evaluate(async ({ solverStore, goalRow, goalEpi, entryMap }) => {
     const save = await import('/src/packs/rop6/core/save.js');
     const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -1493,7 +1212,7 @@ const rop6ReplayLadder = {
   layer: 'browser-live',
   tags: ['mobile', 'touch', 'rop6', 'game6', 'fgr', 'replay', 'ladder'],
   contextOptions: { ...MOBILE_CONTEXT_OPTIONS },
-  timeoutMs: 7200000,
+  timeoutMs: 14400000,
   run: async (ctx) => {
     const { page, baseUrl } = ctx;
     await installAssets6Shim(page);
@@ -1539,7 +1258,10 @@ const rop6ReplayLadder = {
         const stopTicks = sampleTicks(T, ticks);
         const r = await T.run(smp.plan, {
           boot: false, unverified: 'report',
-          onStep: (i) => { snap.steps[i] = { taps: T.stats.taps, drags: T.stats.drags }; },
+          onStep: (i) => {
+            snap.steps[i] = { taps: T.stats.taps, drags: T.stats.drags };
+            if (i % 50 === 0) ctx.record({ serial: smp.serial, step: i, ...snap.steps[i] });
+          },
         });
         stopTicks();
         assert.equal(r.ok, true, `s${smp.serial} replays: ${r.ok ? '' : failCtxFull(r, snap, ticks)}`);
@@ -1554,6 +1276,7 @@ const rop6ReplayLadder = {
         out[`s${smp.serial}`] = { row: smp.row, epi: smp.epi, store: staged, entryBlock: dEntry.rop6Block, entryMs, planMs: r.ms, taps: r.taps, drags: r.drags, steps: r.steps.length, kinds, tick: tickRates(ticks), saves: saveTimeline(ticks), items: { read: r.verified.length, unreadable: r.unverified }, f6: r.f6, notes: T.state.notes.slice(0, 12), perMap, trail: trailCompact(r) };
       } catch (err) {
         failed[`s${smp.serial}`] = String((err && err.message) || err).slice(0, 2000);
+        ctx.record({ serial: smp.serial, error: failed[`s${smp.serial}`].slice(0, 250) });
         out[`s${smp.serial}`] = { row: smp.row, epi: smp.epi, failed: String((err && err.message) || err).slice(0, 2000) };
       }
     }

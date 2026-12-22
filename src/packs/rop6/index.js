@@ -328,6 +328,7 @@ export async function startRoP6(hostShell = null) {
   let rop6StorageNotice = null;
   let rop6Ph2Profile = null;
   let rop6AudioDetach = null;
+  let rop6AudioHost = null;
   let rop6RbLife = null;
   let rop6Rb = null;
   const releaseBootResources = () => {
@@ -336,6 +337,8 @@ export async function startRoP6(hostShell = null) {
     try { sessionAbort?.abort(); } catch { /* expected: the session controller may already be aborted */ }
     try { rop6StorageNotice?.stop?.(); } catch { /* expected: the notice may already be stopped */ }
     try { rop6AudioDetach?.(); } catch { /* expected: the audio gesture listeners may already be detached */ }
+    // Title audio can start before the session publishes its normal disposer.
+    try { rop6AudioHost?.dispose(); } catch { /* expected: the audio host may already be disposed */ }
     try { rop6RbLife?.detach?.(); } catch { /* expected: the lifecycle may already be detached */ }
     try { rop6Ph2Profile?.dispose?.(); rop6Ph2Profile?.fetchRange?.dispose?.(); rop6Ph2Profile?.store?.clear?.(); } catch { /* expected: the PH2 profile may already be torn down */ }
     try { rop6Rb?.dispose?.(); } catch { /* expected: the robust host may already be torn down */ }
@@ -370,7 +373,7 @@ export async function startRoP6(hostShell = null) {
     const { rop6PpCss, rop6PpRect, rop6PpText } = createRop6CanvasHelpers({ getCanvas: () => canvas, getCtx: () => ctx2d });
     const measure = createRop6Measure(ctx2d);
     const rop6DsSet = createRop6DsSet(canvas);
-    const rop6AudioHost = createRoP6AudioHost({ doc: document, win: window });
+    rop6AudioHost = createRoP6AudioHost({ doc: document, win: window });
     const rop6CreateAudioElement = createRop6AudioElementFn(rop6AudioHost, INSPECT);
     const rop6AudioAc = typeof AbortController === 'function' ? new AbortController() : null;
     const rop6AudioDetachOwner = { fn: null };

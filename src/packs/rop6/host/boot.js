@@ -2044,26 +2044,29 @@ function rop6FieldObjCenter(fieldView, uid) {
   if (!obj) {
     // @T SetEvent_Move_byObjBase 0x2022fe / SetPosition_byObjBase 0x201c4a:
     // fallback to last touch-effect position scaled by field zoom (e.g. uid=-1).
-    const te = fieldView.touchEffect;
+    const te = fieldView.touchEffect ?? fieldView.lastTouch;
     if (!te) return null;
     const z = fieldView.zoom > 0 ? fieldView.zoom : 100;
     return { x: Math.trunc(((te.px | 0) * z) / 100), y: Math.trunc(((te.py | 0) * z) / 100) };
   }
-  if (obj.real && Number.isFinite(obj.real.x) && Number.isFinite(obj.real.y)) {
-    return {
-      x: Math.round(obj.real.x + (Number.isFinite(obj.real.w) ? obj.real.w / 2 : 0)),
-      y: Math.round(obj.real.y + (Number.isFinite(obj.real.h) ? obj.real.h / 2 : 0)),
-    };
-  }
-  return {
-    x: Math.round((obj.x ?? 0) + ((obj.w ?? 0) / 2)),
-    y: Math.round((obj.y ?? 0) + ((obj.h ?? 0) / 2)),
-  };
+  // GetCenterPosition_BasedOriginPos @T 0x2032d4 adds the integer
+  // half-size (asr #1) to the scaled origin, including odd-sized boxes.
+  const rect = obj.real && Number.isFinite(obj.real.x) && Number.isFinite(obj.real.y) ? obj.real : obj;
+  return { x: (rect.x ?? 0) + (rect.w >> 1), y: (rect.y ?? 0) + (rect.h >> 1) };
 }
 
 function rop6ZoomSteps(rawSteps) {
   const n = rop6S16(rawSteps);
   return n > 1 ? Math.min(n, 300) : 1; // [P0-09] bounded interpolation length
+}
+
+function rop6ApplyZoomFrame(view, uid, pct) {
+  // SetEvent_Zoom @T 0x201dda and EventProc_FieldZoom @T 0x201cdc
+  // recompute the target AFTER scaling, then SetPosition_byObjBase
+  // (0x201c34) clamps against the new field size on each frame.
+  roP6FieldSetZoom(view, pct);
+  const pt = rop6FieldObjCenter(view, uid);
+  roP6FieldCameraFocus(view, pt?.x ?? 0, pt?.y ?? 0);
 }
 
 function rop6ApplyFieldZoom(sceneFx, fieldView, rawUid, rawZoom, rawSteps = 1) {
@@ -2073,17 +2076,15 @@ function rop6ApplyFieldZoom(sceneFx, fieldView, rawUid, rawZoom, rawSteps = 1) {
   // @T cSlmObj_Field::SetEvent_Zoom 0x201d5a..0x201dcc: early no-op when already at target zoom.
   if (Math.abs(targetPct - curPct) <= 0.0001) return;
   const steps = sceneFx.holdMotionParks === true ? rop6ZoomSteps(rawSteps) : 1;
-  const pt = rop6FieldObjCenter(fieldView, rawUid);
   if (steps > 1) {
     // [P1-09] multi-frame zoom: hold the start pct; rop6StepSceneFx lands it.
     sceneFx.fieldZoom = { fieldView, pct: curPct };
-    sceneFx.fieldZoomAnim = { fieldView, fromPct: curPct, toPct: targetPct, steps, elapsed: 0, done: false };
+    sceneFx.fieldZoomAnim = { fieldView, uid: rawUid, fromPct: curPct, toPct: targetPct, steps, elapsed: 0, done: false };
   } else {
     sceneFx.fieldZoomAnim = null;
     sceneFx.fieldZoom = { fieldView, pct: targetPct };
-    if (rawZoom > 0) roP6FieldSetZoom(fieldView, rawZoom);
+    rop6ApplyZoomFrame(fieldView, rawUid, targetPct);
   }
-  if (pt) roP6FieldCameraFocus(fieldView, pt.x, pt.y);
 }
 
 function rop6StepFieldZoomAnim(sceneFx, fieldView) {
@@ -2095,7 +2096,7 @@ function rop6StepFieldZoomAnim(sceneFx, fieldView) {
   const done = anim.elapsed >= anim.steps;
   const pct = done ? anim.toPct : Math.round(anim.fromPct + ((anim.toPct - anim.fromPct) * anim.elapsed) / anim.steps);
   sceneFx.fieldZoom = { fieldView: view, pct };
-  roP6FieldSetZoom(view, pct);
+  rop6ApplyZoomFrame(view, anim.uid, pct);
   if (done) sceneFx.fieldZoomAnim = { ...anim, done: true };
 }
 
@@ -2843,7 +2844,14 @@ export function createRoP6EpisodeWiring({ tables, loop, continueEpi = -1, contin
   const epiStateOf = typeof loop.epiState === 'function' ? ((i) => loop.epiState(i)) : undefined;
   const s15 = tables.sheets.SET_15;
   const s16 = tables.sheets.SET_16;
+  // EpisodeMenu::__ChangeCurrentEpisode @T 0x1dc364..0x1dc396
+  // accumulates both character profiles and collection items before division.
+  const gs = loop.gameSwitch?.();
+  const switches = loop.collectionSw?.();
   const model = roP6EpisodeRowsModel({
+    completionTables: tables,
+    extraOf: switches?.getExtra,
+    charOf: (i) => gs?.getSwitchCharProfile?.(i) ?? 0,
     records: s15.rows, count: s15.count, textAt: (o) => getRoP6Text(tables, o),
     goalRecords: s16.rows, goalCount: s16.count, clearStateOf, bigGoalIdxOf, continueOf,
     ...(epiStateOf ? { epiStateOf } : {}),

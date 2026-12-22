@@ -349,10 +349,10 @@ async function drainToTiming(page, cdp, label, budget) {
       empty = 0;
       continue;
     }
-    if (waits.includes('text')) { await tapDesign(page, 640, 384, 260); empty = 0; continue; }
+    if (waits.includes('text') || waits.includes('mono')) { await tapDesign(page, 640, 384, 150); empty = 0; continue; }
     if (waits.includes('talent') || waits.includes('minigame')) throw new Error(`${label}: parked on ${waits.join('+')} at ${ds.rop6Block} before a timing QTE`);
     empty += 1;
-    if (empty > 40) throw new Error(`${label}: drain stalled at ${ds.rop6Block} (waits empty, state=${ds.rop6State}, play=${ds.rop6Play})`);
+    if (empty > 40) throw new Error(`${label}: drain stalled at ${ds.rop6Block} (waits=${waits.join(',') || '-'}, state=${ds.rop6State}, play=${ds.rop6Play})`);
     await page.waitForTimeout(250);
   }
   throw new Error(`${label}: drain budget spent without a timing quick-time`);

@@ -216,24 +216,8 @@ async function settle(page, until, { choices = [], timeoutMs = 240000, label = '
 
 const crossHas = (ds, s) => String(ds.rop6Cross || '').split('>').includes(s);
 
-/** Count painted ink of the stand-in twin stroke (#7fd4a8) on a rect's
- *  border band (canvas px) — the HUD paint numbers, never an image view.
- *  [P6-C18] The stroke is 1 backing px wide, so most of its pixels are
- *  antialiased blends with the field art under the twin; a pure-colour
- *  match (±24) counted 0 over map 22's bright field in the runner
- *  artifact, while the twin's mint fill+stroke family counted 1713 vs 0
- *  in the control. Count that FAMILY instead: green-max pixels with a
- *  mint hue ((b-r)/d in [0.08,0.92] with d=g-min(r,b)), saturation
- *  d/g < 0.52 and value g/255 > 0.32 (#7fd4a8: hue ~152, sat 0.40;
- *  sky fails hue, saturated field greens fail saturation).
- *  [audit A-02] Only the BORDER PERIMETER counts (within 1 canvas px
- *  of a rect edge, where the 1px stroke is centred): the whole-rect
- *  family also matches the centred #d7ffe9 button label (ratio 0.45,
- *  sat 0.16), so a label-only HUD passed. The perimeter excludes every
- *  centre label and keeps the terrain sample area minimal; deleting
- *  the fill+stroke calls now counts field only (label-only canary:
- *  Talk 0, Back fails the paintedTwin ratio), gated as before. */
-/** Sample real Form-1 HUD sprite art ink inside a twin rect (canvas px) + live rop6HudArt count. */
+// Sample the actual sprite rectangle and the published Form-1 paint count
+// in one frame. Field detail by itself can exceed the stroke threshold.
 async function twinInk(page, h) {
   return page.evaluate((r) => {
     const c = document.getElementById('game');
@@ -259,18 +243,29 @@ async function twinInk(page, h) {
     }
     const hudArt = String(c.dataset.rop6HudArt || '');
     const m = /^(\d+)\/(\d+)$/.exec(hudArt);
-    return { stroke, sampled, hudArt, drawn: m ? +m[1] : 0, total: m ? +m[2] : 0 };
+    const hits = c.dataset.rop6HudHits || '';
+    return { hits, stroke, sampled, hudArt, drawn: m ? +m[1] : 0, total: m ? +m[2] : 0 };
   }, h);
 }
 
 /** Verify the real Form-1 HUD sprite painted (rop6HudArt drawn === total > 0 + live pixel contrast). */
 async function paintedTwin(ctx, h, label) {
   const { page } = ctx;
-  const twin = await twinInk(page, h);
-  ctx.record({ type: 'rop6-hud-twin-ink', label, rect: h, twin });
+  // The hit target is published before its image has necessarily decoded.
+  // Wait only for the same target to finish drawing, then require both the
+  // full sprite count and real ink. Missing art still fails the canary.
+  const deadline = Date.now() + 5000;
+  let twin = await twinInk(page, h);
+  const firstArt = twin.hudArt;
+  while ((!twin.total || twin.drawn < twin.total) && Date.now() < deadline) {
+    await page.waitForTimeout(50);
+    twin = await twinInk(page, h);
+  }
+  assert.deepEqual(parseHits(twin.hits).find((hit) => hit.name === h.name), h, `${label} hit rectangle remains active`);
+  ctx.record({ type: 'rop6-hud-twin-ink', label, rect: h, firstArt, twin });
   assert.ok(twin.total > 0 && twin.drawn === twin.total && twin.stroke >= 12,
     `the ${label} twin is painted (stroke ink ${twin.stroke}/${twin.sampled} art ${twin.hudArt})`);
-  return { stroke: twin.stroke, hudArt: twin.hudArt };
+  return twin;
 }
 
 /** The quiet frontier with the named HUD twin published by the paint. */
@@ -380,7 +375,7 @@ const rop6HtTalkMap22 = {
     assert.deepEqual(errs, [], 'no page errors');
     return {
       coverage: { maps: [20, 22, 23], endings: [], features: ['rop6-ht-talk-map22', 'hud-talk-button', 'inven-fired-script:use'] },
-      cross: String(ds.rop6Cross || '').split('>').slice(-8).join('>'), blocks: trail.join('>'), talkInk: `${ink.stroke}/${ink.control}`,
+      cross: String(ds.rop6Cross || '').split('>').slice(-8).join('>'), blocks: trail.join('>'), talkInk: `${ink.stroke}/${ink.sampled}`,
     };
   },
 };
@@ -416,7 +411,7 @@ const rop6HtBackMap169 = {
     assert.deepEqual(errs, [], 'no page errors');
     return {
       coverage: { maps: [169, 178], endings: [], features: ['rop6-ht-back-map169', 'hud-back-button'] },
-      cross: String(ds.rop6Cross || '').split('>').slice(-6).join('>'), blocks: trail.join('>'), backInk: `${ink.stroke}/${ink.control}`,
+      cross: String(ds.rop6Cross || '').split('>').slice(-6).join('>'), blocks: trail.join('>'), backInk: `${ink.stroke}/${ink.sampled}`,
     };
   },
 };
@@ -522,7 +517,7 @@ const rop6HtTalkLabelOnly = {
     await ctx.page.route('**/src/packs/rop6/host/ingame-menus.js', async (route) => {
       const response = await route.fetch();
       let body = await response.text();
-      const statement = 'const hudRes = rop6PaintHudArt(rop6UiArtHost(), { st, tick: c.tkRun });';
+      const statement = 'const hudRes = rop6PaintHudArt(rop6UiArtHost(), { st, tick: hudTick });';
       assert.equal(body.split(statement).length, 2, 'canary removes exactly one HUD paint statement');
       body = body.replace(statement, 'const hudRes = { drawn: 0, total: 1 }; /* HUD sprite art canary */');
       removed = true;

@@ -23,6 +23,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { openEpisodeList } from './lib/rop6-touch.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6');
@@ -634,6 +635,7 @@ const rop6SwEpisodeConsole = {
     }, 30000, 'form 37 closed');
     say(`SW 37 coupon-close: reach=y open=y ctrls=1/1 back=y ink=- snd=- layout=- | console=${creset.ds.rop6Console} coupon=${cclosed.ds.rop6Coupon} tabs=${cclosed.ds.rop6EpisodeTabs}`);
     // Cleared state: 6 structs, arrows + side tabs.
+    await openEpisodeList(page, (x, y) => tapDesign(page, x, y, input, 100));
     const s6 = await oracle(page);
     const hits6 = parseHits(s6.ds.rop6EpisodeHits);
     const tab1 = hits6.find((h) => h.name === 'tab1');
@@ -650,10 +652,17 @@ const rop6SwEpisodeConsole = {
     }
     const sArrow = await oracle(page);
     const arrows6 = parseHits(sArrow.ds.rop6EpisodeHits).filter((h) => h.name === 'arrow-left' || h.name === 'arrow-right');
-    // [p6-HUB] G1: the same hub-back proof on the CLEARED screen (6 structs).
+    // Close the list first. The same tap can only leave through the overview.
+    await tapDesign(page, 69, 69, input, 100);
+    await poll(page, async () => {
+      const s = await oracle(page);
+      const ok = s.ds.rop6EpisodeMode === '0' && s.ds.rop6Fire === 'tap:episode:list:close';
+      return ok ? { ok: true, value: s } : { ok: false, detail: s.ds.rop6Fire };
+    }, 10000, 'list header closes the list');
     await tapDesign(page, 69, 134, input, 500);
     const sh6 = await oracle(page);
     const back6 = hubRestored(sh6) && sh6.ds.rop6Fire === 'tap:episode:close:hub';
+    assert.ok(back6, 'the overview close returns to the hub');
     say(`SW 28b episode-sides: reach=y open=y ctrls=${tab1 ? 2 : 0}/2 back=${back6 ? 'y' : 'n'} ink=- snd=- layout=list-area:(130,244,979,507) | tabs=${s6.ds.rop6EpisodeTabs} ${sideNote} arrows6=${arrows6.length} fire=${sh6.ds.rop6Fire || '-'}${back6 ? '' : ' KNOWN-GAP:sw-episode-no-hub-back'}`);
     assert.deepEqual(errs, [], 'no page errors on the episode path');
     return { coverage: { maps: [], endings: [], features: ['rop6-sw-episode-console'] }, lines };

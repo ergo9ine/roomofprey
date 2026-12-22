@@ -277,7 +277,9 @@ async function image(set, img) {
   return IMGS.get(k);
 }
 /** Design-space placement of every part of (set, motion, cut) drawn at (x, y). ([p6-FAN] cut 0 default: cover sprites carry no cut — no cut clock there.) */
-async function placedParts(setNo, motion, x, y, cutIdx = 0) {
+async function placedParts(setNo, motion, x, y, cutIdx = 0, zoom = 100) {
+  const scale = zoom / 100;
+  assert.ok(Number.isFinite(scale) && scale >= 1, `field zoom ${zoom}`);
   const fr = expectedFrame(setNo, motion, cutIdx);
   const out = [];
   for (const p of fr.parts) {
@@ -288,7 +290,9 @@ async function placedParts(setNo, motion, x, y, cutIdx = 0) {
     const py = y + fr.cut.dy + p.dy;
     let flip = p.flip | 0;
     if (fr.mirror) { px = 2 * x - px - w; flip ^= 1; }
-    out.push({ im, w, h, x: px, y: py, flipX: (flip & 1) !== 0, flipY: (flip & 2) !== 0, fx: (fr.cut.link | 0) !== 0 || (p.link | 0) !== 0 });
+    // The op point already includes field zoom and the camera. Only the
+    // local part offsets and image dimensions need this second transform.
+    out.push({ im, w, h, scale, x: x + (px - x) * scale, y: y + (py - y) * scale, flipX: (flip & 1) !== 0, flipY: (flip & 2) !== 0, fx: (fr.cut.link | 0) !== 0 || (p.link | 0) !== 0 });
   }
   return out;
 }
@@ -317,8 +321,8 @@ function comparePlaced(canvas, placed, accept) {
         if (!opaque || hi[0] - lo[0] > 10 || hi[1] - lo[1] > 10 || hi[2] - lo[2] > 10) continue;
         const sx = bx + 4;
         const sy = by + 4;
-        const dx = p.x + (p.flipX ? p.w - sx : sx);
-        const dy = p.y + (p.flipY ? p.h - sy : sy);
+        const dx = p.x + (p.flipX ? p.w - sx : sx) * p.scale;
+        const dy = p.y + (p.flipY ? p.h - sy : sy) * p.scale;
         const cx = Math.floor(dx * S);
         const cy = Math.floor(dy * S);
         if (cx < 1 || cy < 1 || cx >= canvas.w - 1 || cy >= canvas.h - 1) continue;
@@ -342,7 +346,7 @@ function comparePlaced(canvas, placed, accept) {
  *  around the sampled pixel spreads <= 10 per RGBA channel, so canvas smoothing
  *  cannot move the value) and carries no cut / part link (no FX). Translucent
  *  overlays are composited, not excluded. Returns eligible / matching points. */
-function compositeCheck(canvas, opsPlaced, accept, step = 16) {
+function compositeCheck(canvas, opsPlaced, accept, step = 16, transmission = 1) {
   const S = canvas.w / 1280;
   let eligible = 0;
   let match = 0;
@@ -376,10 +380,10 @@ function compositeCheck(canvas, opsPlaced, accept, step = 16) {
           continue;
         }
         for (const p of op.parts) {
-          if (dx < p.x || dy < p.y || dx >= p.x + p.w || dy >= p.y + p.h) continue;
+          if (dx < p.x || dy < p.y || dx >= p.x + p.w * p.scale || dy >= p.y + p.h * p.scale) continue;
           if (p.fx) { ok = false; break; }
-          let sx = dx - p.x;
-          let sy = dy - p.y;
+          let sx = Math.floor((dx - p.x) / p.scale);
+          let sy = Math.floor((dy - p.y) / p.scale);
           if (p.flipX) sx = p.w - 1 - sx;
           if (p.flipY) sy = p.h - 1 - sy;
           if (sx < 4 || sy < 4 || sx + 4 > p.w || sy + 4 > p.h) { ok = false; break; }
@@ -410,8 +414,12 @@ function compositeCheck(canvas, opsPlaced, accept, step = 16) {
       eligible += 1;
       if (hits > 0) covered += 1;
       const k = (cy * canvas.w + cx) * 4;
-      const diff = Math.abs(canvas.data[k] - col[0]) + Math.abs(canvas.data[k + 1] - col[1]) + Math.abs(canvas.data[k + 2] - col[2]);
-      if (diff <= 45) { match += 1; if (probeHit) probeMatch += 1; if (topFill) fillMatch += 1; if (top === 'field') fieldMatch += 1; }
+      // A painted narration window has a 68% black backdrop. Scale the
+      // pixel tolerance with the signal, allowing one rounding unit per channel.
+      const diff = Math.abs(canvas.data[k] - col[0] * transmission)
+        + Math.abs(canvas.data[k + 1] - col[1] * transmission)
+        + Math.abs(canvas.data[k + 2] - col[2] * transmission);
+      if (diff <= Math.ceil(45 * transmission) + (transmission < 1 ? 3 : 0)) { match += 1; if (probeHit) probeMatch += 1; if (topFill) fillMatch += 1; if (top === 'field') fieldMatch += 1; }
       else if (misses.length < 4) misses.push({ dx, dy, cx, cy, diff: Math.round(diff), hits, top });
       if (probeHit) probeEligible += 1;
       if (topFill) fillEligible += 1;
@@ -491,7 +499,7 @@ async function proveFieldArt(page, map, { quietRetry = true } = {}) {
   const ink = litIn(canvas, textTop);
   // pixel identity: the canvas = the software composite of every op's decoded images
   const placedAll = [];
-  for (const u of parseUids(shot.ds.rop6FieldUids)) placedAll.push({ u, parts: await placedParts(u.set, u.motion, u.x, u.y, u.cut) });
+  for (const u of parseUids(shot.ds.rop6FieldUids)) placedAll.push({ u, parts: await placedParts(u.set, u.motion, u.x, u.y, u.cut, +shot.ds.rop6FieldZoom) });
   const pbox = livePortraitBox(shot.ds);
   const bbox = shot.ds.rop6Banner ? bannerBackRect() : null; // [p6-KFA8] the mission banner's panel, only while up
   const cmp = compositeCheck(canvas, placedAll, (dx, dy, cx, cy) => {
@@ -499,7 +507,7 @@ async function proveFieldArt(page, map, { quietRetry = true } = {}) {
     if ((dx < 135 || dx >= 1030) && dy < 210) return false; // [P6-C18] Form-1 anchored HUD corners: upper-left MenuBut (0..119) and upper-right ItemBut/ItemBack/Tog/Pass (1033..1280)
     if (bbox && dx >= bbox.x && dx < bbox.x + bbox.w && dy >= bbox.y && dy < bbox.y + bbox.h) return false;
     return !(pbox && cx >= pbox[0] && cx <= pbox[2] && cy >= pbox[1] && cy <= pbox[3]);
-  });
+  }, 16, shot.ds.rop6PaintOverlay?.split(',').includes('mono') ? 0.32 : 1);
   if (cmp.covered < 20 && quietRetry) {
     // a speaker portrait can cover the upper band: take the same proof at the quiet frontier
     const q = await drainToQuiet(page);
@@ -573,13 +581,13 @@ const rop6FaF1Probe = {
     const ink = litIn(canvas, textTop);
     const liveUids = parseUids(shot.ds.rop6FieldUids);
     const placed = [];
-    for (const op of liveUids) placed.push({ op, parts: await placedParts(op.set, op.motion, op.x, op.y, op.cut) });
+    for (const op of liveUids) placed.push({ op, parts: await placedParts(op.set, op.motion, op.x, op.y, op.cut, +shot.ds.rop6FieldZoom) });
     const pbox = livePortraitBox(shot.ds);
     const cmp = compositeCheck(canvas, placed, (dx, dy, cx, cy) => {
       if (cy >= textTop - 2) return false;
       if (dx < 135 && dy < 210) return false;
       return !(pbox && cx >= pbox[0] && cx <= pbox[2] && cy >= pbox[1] && cy <= pbox[3]);
-    });
+    }, 16, shot.ds.rop6PaintOverlay?.split(',').includes('mono') ? 0.32 : 1);
     return {
       coverage: { maps: [map], endings: [], features: ['rop6-fa-f1-probe'] },
       swap: sw, block: o.ds.rop6Block, waits: o.ds.rop6Waits || '', fieldPaint: o.ds.rop6FieldPaint ?? null, fieldArt: o.ds.rop6FieldArt ?? null,
@@ -689,13 +697,13 @@ function faRecorder() {
           }
           const cls = `${mirrored ? 'm' : 'p'}${!talk ? (fillArea >= 32768 ? 'qf' : 'qn') : 't'}`;
           W.px[cls] = W.px[cls] || [];
-          if (W.px[cls].length < (cls.endsWith('qf') ? 3 : 2)) W.px[cls].push({ t, block, ops, cover: d.rop6Cover || '', seg: d.rop6CoverSeg, uids: d.rop6FieldUids || '', art: d.rop6FieldArt || '', pbox: livePb, waits: d.rop6Waits || '', talk: talk ? 1 : 0, fillArea, corner: d.rop6SaveLoadCorner || '', px: snap(c) });
+          if (W.px[cls].length < (cls.endsWith('qf') ? 3 : 2)) W.px[cls].push({ zoom: +d.rop6FieldZoom, t, block, ops, cover: d.rop6Cover || '', seg: d.rop6CoverSeg, uids: d.rop6FieldUids || '', art: d.rop6FieldArt || '', pbox: livePb, waits: d.rop6Waits || '', talk: talk ? 1 : 0, fillArea, corner: d.rop6SaveLoadCorner || '', px: snap(c) });
         }
         if (block === '3110' && seg && +seg[2] === 13 && +seg[3] === 8) {
           // the 3110 reveal (CoverOut 3,8 = 13/8, map 134's first script): every frame's art, and a snapshot of
           // each (the judged one is the frame with the most points where the field is the top layer)
           W.reveal.push({ t, f: +seg[4], art: d.rop6FieldArt || '', uids: d.rop6FieldUids || '', ops: d.rop6CoverOps || '', waits: d.rop6Waits || '', talk: talk ? 1 : 0 });
-          if (W.revealPx.length < 9 && !W.revealPx.some((x) => x.f === +seg[4])) W.revealPx.push({ t, f: +seg[4], ops: d.rop6CoverOps || '', uids: d.rop6FieldUids || '', art: d.rop6FieldArt || '', pbox: livePb, waits: d.rop6Waits || '', talk: talk ? 1 : 0, corner: d.rop6SaveLoadCorner || '', px: snap(c) });
+          if (W.revealPx.length < 9 && !W.revealPx.some((x) => x.f === +seg[4])) W.revealPx.push({ zoom: +d.rop6FieldZoom, t, f: +seg[4], ops: d.rop6CoverOps || '', uids: d.rop6FieldUids || '', art: d.rop6FieldArt || '', pbox: livePb, waits: d.rop6Waits || '', talk: talk ? 1 : 0, corner: d.rop6SaveLoadCorner || '', px: snap(c) });
         }
         if ((map === 4 || map === 6) && d.rop6FieldHits && d.rop6FieldHits !== W.lastHits && W.hits.length < 600) {
           W.lastHits = d.rop6FieldHits;
@@ -715,13 +723,15 @@ function faRecorder() {
           if (!tr.length || tr[tr.length - 1].e !== e) tr.push({ t, e });
         }
         if (art) {
-          const overlay = !!d.rop6PaintOverlay || !!d.rop6Cover || !!d.rop6Ring || !!d.rop6Verdict || !!d.rop6MinigameLive
+          const overlay = !!d.rop6PaintOverlay || !!d.rop6Banner || !!d.rop6Cover || !!d.rop6Ring || !!d.rop6Verdict || !!d.rop6MinigameLive
             || (!!d.rop6Popup && d.rop6Popup !== 'pending') || !!d.rop6Mono || !!d.rop6ItemPop || !!d.rop6Tutorial || !!d.rop6ChallengePop
             || (d.rop6Inven || '').indexOf('shown') === 0 || (d.rop6MenuScreen || '').indexOf('open') === 0
             || (d.rop6Backlog || '').indexOf('open') === 0 || (d.rop6Backlog || '').indexOf('scroll') === 0;
           if ((map === 1 || map === 4 || map === 8) && complete && +art[3] > 0 && !overlay) {
             const portrait = !!d.rop6Text && !(d.rop6Portrait || '').startsWith('refused');
-            const cls = !d.rop6Waits && !d.rop6Text ? 0 : (portrait ? 2 : 1);
+            // A just-mounted field can publish zero waits for a tick before
+            // the fade starts. Only completed scenes are quiet snapshots.
+            const cls = /^done:/.test(d.rop6Play || '') && !d.rop6Waits && !d.rop6Text ? 0 : (portrait ? 2 : 1);
             // [p6-FAN2 MF1] up to MAP_SNAPS qualifying frames, MAP_STRIDE ticks apart, any class (cls
             // recorded per frame): under the live cut clock a single kept frame's cut is timing luck,
             // and a linked (FX) cut vetoes every grid point it covers (compositeCheck) — node proves
@@ -729,8 +739,10 @@ function faRecorder() {
             // are rare on map 1 (the strength-probe run kept a single cls-0 frame), while qualifying
             // dialogue frames are abundant — the stride spreads their cuts across the clock cycle.
             const list = W.maps[map] || (W.maps[map] = []);
-            if (list.length < MAP_SNAPS && (list.length === 0 || t - list[list.length - 1].t >= MAP_STRIDE)) {
-              list.push({ cls, t, art: d.rop6FieldArt, uids: d.rop6FieldUids || '', pbox: portrait ? (d.rop6PortraitBox || '') : '', waits: d.rop6Waits || '', block, cam: d.rop6FieldCam || '', banner: d.rop6Banner || '', px: snap(c) }); // [p6-KFA8] the mission banner (form 6) paints over the field; the composite excludes its back panel while up
+            const firstQuiet = cls === 0 && !list.some((s) => s.cls === 0);
+            if (firstQuiet && list.length === MAP_SNAPS) list.pop();
+            if (list.length < MAP_SNAPS && (firstQuiet || list.length === 0 || t - list[list.length - 1].t >= MAP_STRIDE)) {
+              list.push({ zoom: +d.rop6FieldZoom, cls, t, art: d.rop6FieldArt, uids: d.rop6FieldUids || '', pbox: portrait ? (d.rop6PortraitBox || '') : '', waits: d.rop6Waits || '', block, cam: d.rop6FieldCam || '', banner: d.rop6Banner || '', px: snap(c) }); // [p6-KFA8] the mission banner (form 6) paints over the field; the composite excludes its back panel while up
             }
           }
         }
@@ -750,7 +762,7 @@ async function snapshotComposite(s) {
   const textTop = Math.floor(canvas.h * 0.5);
   const ink = litIn(canvas, textTop);
   const placedAll = [];
-  for (const u of parseUids(s.uids)) placedAll.push({ u, parts: await placedParts(u.set, u.motion, u.x, u.y, u.cut) });
+  for (const u of parseUids(s.uids)) placedAll.push({ u, parts: await placedParts(u.set, u.motion, u.x, u.y, u.cut, s.zoom) });
   const pbox = portraitBoxOf({ rop6PortraitBox: s.pbox });
   const bbox = s.banner ? bannerBackRect() : null; // [p6-KFA8] the mission banner's panel, only while up
   const cmp = compositeCheck(canvas, placedAll, (dx, dy, cx, cy) => {
@@ -796,7 +808,7 @@ function uidsComplete(uidsStr) {
  *  the talk layer paints the lower half (device order: the cover is under it). */
 async function coverComposite(s) {
   const layers = [];
-  for (const u of parseUids(s.uids)) layers.push({ parts: await placedParts(u.set, u.motion, u.x, u.y, u.cut), field: true }); // [p6-FAN] the frame's own live cuts
+  for (const u of parseUids(s.uids)) layers.push({ parts: await placedParts(u.set, u.motion, u.x, u.y, u.cut, s.zoom), field: true }); // [p6-FAN] the frame's own live cuts
   let sprite = '';
   for (const tok of s.ops.split(' ').filter(Boolean)) {
     const sp = /^S(\d+)\/(\d+)@(-?\d+),(-?\d+)$/.exec(tok);

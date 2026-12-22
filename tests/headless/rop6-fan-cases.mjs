@@ -217,7 +217,7 @@ function fanRecorder() {
       if (d && d.rop6State === 'play' && tick && tick !== W.lastTick) {
         W.lastTick = tick;
         if (W.ticks.length < 40000) {
-          W.ticks.push({ t: +tick, block: d.rop6Block || '', waits: d.rop6Waits || '', uids: d.rop6FieldUids || '', fan: d.rop6FanAnim || '', cam: d.rop6FieldCam || '', seg: d.rop6CoverSeg || '', cover: d.rop6Cover || '', ops: d.rop6CoverOps || '', art: d.rop6FieldArt || '' });
+          W.ticks.push({ t: +tick, block: d.rop6Block || '', waits: d.rop6Waits || '', uids: d.rop6FieldUids || '', fan: d.rop6FanAnim || '', zoom: +d.rop6FieldZoom, cam: d.rop6FieldCam || '', seg: d.rop6CoverSeg || '', cover: d.rop6Cover || '', ops: d.rop6CoverOps || '', art: d.rop6FieldArt || '' });
         } else W.overflow = true;
       }
     } catch (e) { W.err = String(e && e.message ? e.message : e).slice(0, 160); }
@@ -296,9 +296,23 @@ const rop6FanCutMap21 = {
       const seen = new Set(seq.slice(a, b + 1).map((s) => s.cut));
       assert.ok(seen.size >= 3, `run ${seq[a].t}..${seq[b].t}: >= 3 distinct cuts (not stuck at first cut)`);
     }
-    // the anchor never moves (the cut offset rides the parts, not the op point)
-    const xs = new Set(seq.map((s) => { const u = parseUids(byT.get(s.t).uids).find((x) => x.uid === 17); return `${u.x},${u.y}`; }));
-    assert.equal(xs.size, 1, `uid 17 op point stable across cuts (${[...xs].join(' ')})`);
+    // The field switches from its initial transform to the scripted 130% zoom.
+    // Compare *every* live cut with the SLM anchor projected through that tick's camera.
+    const xs = new Set();
+    for (const { t } of seq) {
+      const frame = byT.get(t);
+      const u = parseUids(frame.uids).find((x) => x.uid === 17);
+      const [cx, cy] = frame.cam.split(',').map(Number);
+      assert.ok(frame.zoom === 100 || frame.zoom === 130, `map 21 field zoom at tick ${t}: ${frame.zoom}`);
+      const point = [Math.trunc(child.x * frame.zoom / 100) - cx, Math.trunc(child.y * frame.zoom / 100) - cy];
+      assert.deepEqual([u.x, u.y], point, `uid 17 field point at tick ${t}`);
+      if (frame.zoom === 130) xs.add(point.join(','));
+    }
+    // Block 21002 zooms on uid 8 (98,365,737,299). At 130% its
+    // center clamps to the left and bottom of the 1536 x 768 field.
+    // Sprite 17 starts at (126,285), so the camera subtracts 230 px.
+    assert.equal(rec.header.h, 768);
+    assert.deepEqual([...xs], ['163,140'], 'map 21 projects uid 17 through the 130% camera at (0,230)');
     return { samples: seq.length, runs: runs.length, anchor: [...xs][0], coverage: { maps: [21], endings: [], features: ['rop6-fan-cut-map21'] } };
   },
 };
@@ -417,6 +431,10 @@ const rop6FanWalkFadeNudge = {
       let ok = true;
       for (let f = 0; f < 4; f += 1) {
         const m = fanNudgeMag(sg.sub, f);
+        // MoveField clamps against the flashed field, including scripted zoom (e.g. 150%).
+        const zoom = fs[f + 1].zoom;
+        assert.ok(zoom > 0, `live zoom for wipe ${id} on map ${map}`);
+        fake.real = { w: Math.trunc(w * zoom / 100), h: Math.trunc(h * zoom / 100) };
         roP6FieldCameraFocus(fake, fake.cam.x + 640 + m * sx, fake.cam.y + 384 + m * sy);
         const got = cams[f + 1];
         if (got.x !== fake.cam.x || got.y !== fake.cam.y) {

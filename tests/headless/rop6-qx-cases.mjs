@@ -237,7 +237,7 @@ async function drainToPark(page, kind, label, budget = 160) {
       await tapDesign(page, rows[0].x + (rows[0].w >> 1), rows[0].y + (rows[0].h >> 1), 400);
       continue;
     }
-    if (waits.includes('text')) { await tapDesign(page, 640, 384, 300); continue; }
+    if (waits.includes('text') || waits.includes('mono')) { await tapDesign(page, 640, 384, 150); continue; }
     if (waits.includes('talent') || waits.includes('minigame')) throw new Error(`${label}: parked on ${waits.join('+')} at ${ds.rop6Block}`);
     await page.waitForTimeout(150);
   }
@@ -592,8 +592,10 @@ const rop6QxTimingDownBeforeArm = caseBase('rop6-qx-timing-down-before-arm',
     const cdp = await page.context().newCDPSession(page);
     const [mid, rest] = await cssOf(page, [[640, 384], [300, 600]]);
     let armedDown = null;
+    let fingerHeld = false;
     for (let i = 0; i < 60 && !armedDown; i += 1) {
       const o = await oracle(page);
+      if (fingerHeld && o.ds.rop6Verdict === 'qte:timing:0') { armedDown = o; break; }
       if (String(o.ds.rop6Verdict || '').indexOf('qte:timing:') === 0) throw new Error('the timing armed before the trick (no finger was down)');
       const waits = String(o.ds.rop6Waits || '').split(',').filter(Boolean);
       if (!waits.includes('text')) { await page.waitForTimeout(150); continue; }
@@ -603,23 +605,30 @@ const rop6QxTimingDownBeforeArm = caseBase('rop6-qx-timing-down-before-arm',
       // judges a pre-birth edge (unit: play [p6-INT5]). touchEnd lists the points ENDING (probed), so B's
       // lift carries B only and A stays down; B is non-primary, ignored by the QX tracker, but its lift
       // still runs the unfiltered tap leg (advanceText).
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rest.x, y: rest.y, id: 1 }] });
+      // Keep A held across reveal-only taps. Releasing it here can advance the last page.
+      if (!fingerHeld) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rest.x, y: rest.y, id: 1 }] });
+        fingerHeld = true;
+      }
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rest.x, y: rest.y, id: 1 }, { x: mid.x, y: mid.y, id: 2 }] });
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ x: mid.x, y: mid.y, id: 2 }] });
       const t0 = Date.now();
       for (; Date.now() - t0 < 3000;) {
         const v = await oracle(page);
         if (String(v.ds.rop6Verdict || '') === 'qte:timing:0') { armedDown = v; break; }
-        if (String(v.ds.rop6Waits || '').indexOf('text') >= 0 && Date.now() - t0 > 600) break; // another text page: lift and go on
+        if (String(v.ds.rop6Waits || '').indexOf('text') >= 0 && Date.now() - t0 > 600) break; // another text page: tap with B again
         await page.waitForTimeout(40);
       }
-      if (!armedDown) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); // another page: lift A and go on
     }
-    assert.ok(armedDown, 'the timing widget armed while the second finger was down');
+    assert.ok(armedDown, 'the timing widget armed while the first finger was down');
     assert.equal(armedDown.ds.rop6TqPress || '', '', 'the down before the arming claimed nothing (no timing press)');
     await page.waitForTimeout(500); // the finger rests on the screen for ~15 guest ticks
     const resting = await oracle(page);
     assert.equal(resting.ds.rop6Verdict, 'qte:timing:0', 'a resting finger judges nothing');
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rest.x, y: rest.y, id: 1 }, { x: mid.x, y: mid.y, id: 2 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ x: mid.x, y: mid.y, id: 2 }] });
+    const secondary = await oracle(page);
+    assert.equal(secondary.ds.rop6TqPress || '', '', 'a second finger cannot claim timing while the first is held');
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await page.waitForTimeout(300);
     const lifted = await oracle(page);

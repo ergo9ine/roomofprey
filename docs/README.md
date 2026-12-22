@@ -37,7 +37,7 @@
 | 3 · 검은방 3 | [rop3-cleanroom-audit.md](rop3-cleanroom-audit.md) | [rop3-original-bug-candidates.md](rop3-original-bug-candidates.md) | [rop3-original-bug-fixes.md](rop3-original-bug-fixes.md) | `ROP3-B01..B35` + `ROP3-D1` **36**규칙, **108/108** 트리아지 |
 | 4 · 검은방 4 | [rop4-cleanroom-audit.md](rop4-cleanroom-audit.md) | [rop4-original-bug-candidates.md](rop4-original-bug-candidates.md) | [rop4-original-bug-fixes.md](rop4-original-bug-fixes.md) | `ROP4-B01..B44` + `ROP4-D01..D02` **46**규칙, **59/59** 트리아지 |
 | 5 · 회색도시 | [rop5-cleanroom-audit.md](rop5-cleanroom-audit.md) | [rop5-original-bug-candidates.md](rop5-original-bug-candidates.md) | [rop5-original-bug-fixes.md](rop5-original-bug-fixes.md) | `ROP5-B01..B22` + 오프라인 정책 4건, **24/24** 트리아지 |
-| 6 · 회색도시 2 | [rop6-cleanroom-audit.md](rop6-cleanroom-audit.md) | [rop6-original-bug-candidates.md](rop6-original-bug-candidates.md) | [rop6-original-bug-fixes.md](rop6-original-bug-fixes.md) | `ROP6-B01..B24` + 오프라인/호스트 정책 6건, **27/27** 트리아지 |
+| 6 · 회색도시 2 | [rop6-cleanroom-audit.md](rop6-cleanroom-audit.md) · [포팅 결함 11건과 엔딩 검증](rop6-port-fixes.md) | [rop6-original-bug-candidates.md](rop6-original-bug-candidates.md) | [rop6-original-bug-fixes.md](rop6-original-bug-fixes.md) | `ROP6-B01..B24` + 오프라인/호스트 정책 6건, **27/27** 트리아지 |
 
 ## 카테고리 C — 아키텍처 로드맵 및 완료 기준선
 

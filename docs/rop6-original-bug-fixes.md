@@ -107,6 +107,10 @@
 
 ## 검증 참고
 
+2026년 12월 22일에 정책 카탈로그의 24개 ID를 적용 지점과 회귀 검사에 대조했다. [웹 포팅 수정](rop6-port-fixes.md)은 두 정책 모드에 공통으로 적용한다. 예를 들어 대사 페이지를 넘기는 터치 판정과 원본의 타이핑 보정은 각각 별도로 검증한다.
+
+브라우저에서는 `ROP6-B21`의 옵션 미리듣기를 두 모드에서 대조했다. 같은 `s446.mp3` 레코드(음량 100)에 배경음과 효과음을 모두 60으로 설정했다. [원본 모드](../tests/headless/rop6-cases.mjs)는 효과음 비율을 한 번 더 곱해 재생 음량이 36이 됐다. [보정 모드](../tests/headless/rop6-ce-cases.mjs)는 배경음 비율만 적용해 60으로 재생했다. 두 검사의 ID가 모두 `rop6-ce-option-sample`이므로 모듈을 따로 지정해야 두 결과를 볼 수 있다.
+
 - 선언적 패치 정책 모듈: [`src/packs/rop6/core/patches/policy.js`](../src/packs/rop6/core/patches/policy.js) (`ROP6-B01`..`ROP6-B24`, [`tsconfig.check.json`](../tsconfig.check.json) 등록 완료).
 - Phase 4 완료, 엔딩 클라임, `< 1 GiB` 빌드 및 네이티브·게이트 스위트: [`tests/unit/rop6/p4-pack6-completion.test.js`](../tests/unit/rop6/p4-pack6-completion.test.js), [`tests/unit/rop6/rop6-asset-completeness.test.js`](../tests/unit/rop6/rop6-asset-completeness.test.js), [`tests/unit/rop6/rop6-build.test.js`](../tests/unit/rop6/rop6-build.test.js), [`tests/unit/rop6/rop6-gate.test.js`](../tests/unit/rop6/rop6-gate.test.js).
 - Thumb-2 서브 오라클 및 엔딩 클라임: [`tools/diff-harness/pack6_vm_oracle.py`](../tools/diff-harness/pack6_vm_oracle.py), [`scripts/rop6-route-verify.mjs`](../scripts/rop6-route-verify.mjs).

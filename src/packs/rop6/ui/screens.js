@@ -887,12 +887,25 @@ export function rop6MissionTwinRect(rowRect, twin) {
 export const ROP6_EPISODE_FIELDS = Object.freeze({
   typeU16At0: 0, // u16@+0: 0 = main (EpiState lane @0x18bcc0), 1 = special (raw push @0x18bf10); GetEpisodeType @0x14fe48
   groupS16At2: 2, // s16@+2: specials 0..5 (the SetClearMainEpi group match @0x152ee4), mains -1 (the >=0 gate @0x18bc84 skips them from the type-vector lane)
+  titleSetAt4: 4, // THEATER __ChangeCurrentEpisode @0x1dc2fc, m_pnlTitleArea @0x1d8268
+  backgroundSetAt6: 6, // @0x1dc336, m_pnlBGArea @0x1d8310
   raw8At8: 8, // raw u32: mains 247, 569..573; specials 0xffffffff — NEVER reinterpreted here
   titlePoolAt12: 12, // pool string @+0xc (stEpisodeData +4 store @0x18bcee)
   summaryPoolAt16: 16, // pool string — +8 store @0x18bcf2
   raw20At20: 20,
   raw24At24: 24,
 });
+
+function episodeSheetFields(dv, o, textAt) {
+  return {
+    titleSet: dv.getInt16(o + ROP6_EPISODE_FIELDS.titleSetAt4, true),
+    backgroundSet: dv.getInt16(o + ROP6_EPISODE_FIELDS.backgroundSetAt6, true),
+    raw8: dv.getUint32(o + ROP6_EPISODE_FIELDS.raw8At8, true),
+    summary: textAt(dv.getUint32(o + ROP6_EPISODE_FIELDS.summaryPoolAt16, true)),
+    raw20: dv.getUint32(o + ROP6_EPISODE_FIELDS.raw20At20, true), // s16 half consumed by SetCurActiveMapIdxByEpiGoalIdx's false leg -> Map+8 (@0x17644e)
+    raw24: dv.getUint32(o + ROP6_EPISODE_FIELDS.raw24At24, true),
+  };
+}
 
 /** EpiState values with byte-proven writers (SetEpiState caller set above).
  *  P6-AX §13: 1/2/3 append an episode struct in __Init (tbh @0x18bd04 cases
@@ -1178,7 +1191,7 @@ export function roP6EpisodeRowsModel(src = {}) {
       index: i,
       type, // 0 = main (EpiState lane @0x18bcc0), 1 = special (attach @0x18bf10)
       group, // specials 0..5; mains -1 (@0x18bc84 gate)
-      raw8: dv.getUint32(o + ROP6_EPISODE_FIELDS.raw8At8, true),
+      ...episodeSheetFields(dv, o, textAt),
       // [P6-UI-33] Dynamic chapter banner: page 1 (Short) always resolves to
       // `단편 극장`; page 0 returns the shipped SET_15 title.
       get title() {
@@ -1186,9 +1199,6 @@ export function roP6EpisodeRowsModel(src = {}) {
           ? ROP6_EP_SHORT_HEADER
           : textAt(dv.getUint32(o + ROP6_EPISODE_FIELDS.titlePoolAt12, true));
       },
-      summary: textAt(dv.getUint32(o + ROP6_EPISODE_FIELDS.summaryPoolAt16, true)),
-      raw20: dv.getUint32(o + ROP6_EPISODE_FIELDS.raw20At20, true), // s16 half consumed by SetCurActiveMapIdxByEpiGoalIdx's false leg -> Map+8 (@0x17644e)
-      raw24: dv.getUint32(o + ROP6_EPISODE_FIELDS.raw24At24, true),
       epiState: state,
       cleared: state === ROP6_EPI_STATE.cleared, // @0x1485bc writes 3
       hasContinue: state >= 2 ? Boolean(continueOf(i)) : false, // strh leg only on the state2/3 arm @0x18bd10-0x18bd20 (= s16 === 1)
@@ -1320,8 +1330,7 @@ export const ROP6_EPISODE_MENU_STATE = Object.freeze({
  * LEGACY (P6-B006 / MEH-F9): this AUTHORED lane is device-FALSE — the THEATER
  * twins anchor via the fullscreen panel @0xea8 align 0x44 to NEW 497,300,289,123
  * and CONT 493,418,299,95 (the THEATER members are 0x18c/0x190, not 0x17c/0x180).
- * app.js consumes this lane until P6-B049; the device-exact lane is
- * ROP6_EP_OVERVIEW_TWINS + rop6EpOverviewHit below.
+ * The host uses these anchored entries and ROP6_EP_OVERVIEW_TWINS.
  * VISIBILITY (P6-B006 retracts the old "the element HitTest has NO visibility
  * gate" claim): Show IS the touch gate. Every overview twin head is 0xc001
  * (touchable 0x4000 + hidden 0x8000; cflUiElement::Construct @0x242a0e stores
@@ -1356,10 +1365,11 @@ export function rop6EpCloseHit(x, y) {
 
 /** Coordinate hit for the anchored episode-level entries: 'new' | 'continue' | null
  *  (ChildHitTest LAST->FIRST order: Continue @0x1050 over NewStart @0x1030 on y 418..422). */
-export function rop6EpisodeEntryHit(x, y) {
+export function rop6EpisodeEntryHit(x, y, hasContinue = true) {
   const px = Math.trunc(x);
   const py = Math.trunc(y);
   for (const kind of ['continue', 'new']) {
+    if (kind === 'continue' && !hasContinue) continue;
     const e = ROP6_EPISODE_ENTRY_RECTS[kind];
     if (px >= e.rect.x && px < e.rect.x + e.rect.w && py >= e.rect.y && py < e.rect.y + e.rect.h) {
       return {
@@ -2043,9 +2053,8 @@ export function mountRoP6EpisodeScreen(form, model, opts = {}) {
  * The device's mode split (overview mode 0 with the Down buttons, list mode 1
  * entered by OnAction_MissionListBtn_Down @0x1db40c -> __ChangeMode(2)
  * @0x1db430) is MODELLED by `createRoP6EpisodeModeMachine` below (THEATER
- * [0x264]). The host wires it in P6-B049; until then app.js keeps its round-9
- * composite (list and entries on one screen) via the opt-in mount gate
- * (`setEpisodeMode`), and the legacy exports stay byte-compatible. */
+ * [0x264]). The live host passes the current mode to the mount through
+ * setEpisodeMode. Isolated users without a host keep the ungated API. */
 
 /** The episode arrows' TOUCH twins: runtime (anchored) rects of form 28
  *  (gameui 1_27.bin) — authored (0,-79,100,118) under the anchored parents
@@ -2457,9 +2466,8 @@ export function createRoP6EpisodeTransition() {
 }
 
 /* [p6-B006] THE EPISODE MODES (P6-C25). THEATER build
- * (libmyst2.theater.5579f076.arm32; every address THUMB). This is the model
- * the plan's MEH-F10 (two-screen flow missing) needs; the host wires it in
- * P6-B049, so until then app.js keeps its legacy composite.
+ * (libmyst2.theater.5579f076.arm32; every address THUMB). Form 28 handles
+ * overview and list input on separate layers in the live host.
  *
  * `EpisodeMenu::__ChangeMode(m, appear) @0x1d9a5c`: mode word [this+0x264]
  * (ORIGINAL: [0x254]). old==m returns (@0x1d9a6c). Pre-switch on the old mode
@@ -3085,10 +3093,14 @@ export function rop6EpisodeLockState(row, opts = {}) {
 
 /** [P6-UI-24] The achievement line's numeric tail (`@0x18aa6e` sprintf
  *  "%d%%"): always includes the `%` sign, never the bare label. */
-export function rop6EpisodeAchievementText(completion) {
+export function rop6EpisodePercentage(completion) {
   const raw = typeof completion === 'number' ? completion : completion?.pct;
   const pct = Number.isFinite(raw) ? Math.max(0, Math.min(100, Math.trunc(raw))) : 0;
-  return `에피소드 달성도 ${String(pct)}%`;
+  return String(pct) + '%';
+}
+
+export function rop6EpisodeAchievementText(completion) {
+  return '에피소드 달성도 ' + rop6EpisodePercentage(completion);
 }
 
 /** [P6-UI-24] `음성 있음 / 에피소드 달성도 XX%` — the full line the Episode

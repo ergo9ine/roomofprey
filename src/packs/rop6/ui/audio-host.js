@@ -38,7 +38,7 @@ export function rop6AudioChannelOf(domId) {
 /** @param {any} h @param {any} el */
 function audioStateOf(h, el) {
   let s = h.live.get(el);
-  if (!s) { s = { want: false, bg: false, blocked: false, srcNode: null, gain: null, vol: 1, listeners: null }; h.live.set(el, s); }
+  if (!s) { s = { want: false, bg: false, blocked: false, srcNode: null, gain: null, vol: 1, listeners: null, cancelProbe: null }; h.live.set(el, s); }
   return s;
 }
 
@@ -80,7 +80,8 @@ function audioBox(h) {
 /** @param {any} h @param {any} el */
 function audioStart(h, el) {
   const s = audioStateOf(h, el);
-  h.probing.delete(el);
+  // A real clip now owns this channel, even if the silent play is still pending.
+  s.cancelProbe?.();
   s.want = true;
   el.muted = false;
   let p;
@@ -175,8 +176,9 @@ function audioResume(h) {
 // probe simply re-arms `unlocked` for the next gesture.
 /** @param {any} h @param {any} el */
 function audioProbeEl(h, el) {
+  const state = audioStateOf(h, el);
+  state.cancelProbe?.();
   let settled = false;
-  let detachProbeError = () => {};
   const finish = (ok, err) => {
     if (settled) return;
     settled = true;
@@ -190,19 +192,25 @@ function audioProbeEl(h, el) {
         try { el.removeAttribute('src'); } catch { /* expected: clearing the probe clip is best-effort */ }
         try { el.load(); } catch { /* expected: reloading after the probe is best-effort */ }
       }
-      try { if (!audioStateOf(h, el).want) el.muted = false; } catch { /* expected: unmuting after the probe is best-effort */ }
+      try { if (!state.want) el.muted = false; } catch { /* expected: unmuting after the probe is best-effort */ }
     } catch { /* expected: probe cleanup never throws */ } finally {
-      try { h.probing.delete(el); } catch { /* expected: probe bookkeeping cleanup is best-effort */ }
-      try { detachProbeError(); } catch { /* expected: probe listener cleanup is best-effort */ }
+      cancelProbe();
     }
     if (!ok && name !== 'AbortError') h.unlocked = false;
   };
   const onProbeError = () => finish(false, null);
-  detachProbeError = () => {
+  // Cancellation is synchronous. A later promise settlement cannot touch a
+  // disposed channel, unmute a replacement clip or re-arm the next gesture.
+  function cancelProbe() {
+    settled = true;
+    if (state.cancelProbe !== cancelProbe) return;
+    state.cancelProbe = null;
+    h.probing.delete(el);
     try {
       if (el && typeof el.removeEventListener === 'function') el.removeEventListener('error', onProbeError);
     } catch { /* expected: probe listener cleanup is best-effort */ }
-  };
+  }
+  state.cancelProbe = cancelProbe;
   try { h.probing.add(el); } catch { /* expected: probe bookkeeping is best-effort */ }
   try {
     if (el && typeof el.addEventListener === 'function') el.addEventListener('error', onProbeError);
@@ -277,6 +285,7 @@ function audioInstall(h) {
 
 /** @param {any} h @param {any} el @param {any} s */
 function audioDisposeEl(h, el, s) {
+  s.cancelProbe?.();
   if (s.listeners && typeof el.removeEventListener === 'function') {
     try {
       el.removeEventListener('ended', s.listeners.onEnded);

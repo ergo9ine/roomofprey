@@ -58,6 +58,7 @@ function cfOracle(page) {
       rop6State: d.rop6State ?? null,
       rop6Block: d.rop6Block ?? null,
       rop6Text: d.rop6Text ?? null,
+      rop6TextTap: d.rop6TextTap ?? null,
       rop6Fire: d.rop6Fire ?? null,
       rop6Talk: d.rop6Talk ?? null,
       rop6Backlog: d.rop6Backlog ?? null,
@@ -177,7 +178,19 @@ export const cases = [
 
       // A window tap (design 640,700 — inside _pnlTTalk, off every twin)
       // advances the text wait.
-      await rop6TapDesign(page, boxLive, await cwh(), 640, 700);
+      let receipt = (await cfOracle(page)).rop6TextTap;
+      for (let press = 0; press < 4; press += 1) {
+        await rop6TapDesign(page, boxLive, await cwh(), 640, 700);
+        const result = await poll(page, async () => {
+          const s = await cfOracle(page);
+          return s.rop6TextTap && s.rop6TextTap !== receipt
+            ? { ok: true, value: s.rop6TextTap } : { ok: false, detail: 'no dialogue release' };
+        }, { timeoutMs: 5000, describe: 'the window consumes the tap' });
+        receipt = result;
+        if (result.endsWith(':advance')) break;
+        assert.match(result, /:reveal$/, 'a partial page is revealed before advancing');
+      }
+      assert.match(receipt, /:advance$/, 'the current line actually advanced');
       const t1 = await poll(page, async () => {
         const s = await cfOracle(page);
         return s.rop6Text && s.rop6Text !== t0 ? { ok: true, value: s.rop6Text } : { ok: false, detail: 'text unchanged' };

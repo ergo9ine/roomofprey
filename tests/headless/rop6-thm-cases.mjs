@@ -318,21 +318,36 @@ const rop6ThmTabs = {
       const ink = await inkInDesignRect(page, 0, 0, 1280, 768);
       say(`THM ${want} ${nm}: reach=y open=y ctrls=1/1 back=- ink=${ink} | via ${cell} cells=${hc.size}`);
     }
-    // Form 47 link twins answer with intents (navigation = TM handoff H2).
+    // Each Form 47 link opens a hub child. Close it by touch and verify the
+    // actual return target before exercising the next link.
     await tapCell(page, input, 'm_pnlBottomBar_Touch_OtherBtn');
     const linkLegs = [
-      ['m_pnlTouch_PointShopBtn', 'theater-pointshop'],
-      ['m_pnlTouch_PostBoxBtn', 'theater-postbox'],
-      ['m_pnlTouch_OptionBtn', 'theater-option'],
+      ['m_pnlTouch_PointShopBtn', 'theater-pointshop', 'cashshop', 173, 162],
+      ['m_pnlTouch_PostBoxBtn', 'theater-postbox', 'postbox', 173, 172],
+      ['m_pnlTouch_OptionBtn', 'theater-option', 'options', 64, 53],
     ];
     let linkHit = 0;
-    for (const [cell, want] of linkLegs) {
+    for (const [cell, want, kind, x, y] of linkLegs) {
       const s = await tapCell(page, input, cell);
-      if (thmScreen(s.ds).intent === want) linkHit += 1;
+      assert.equal(thmScreen(s.ds).intent, want, `${cell} intent`);
+      await poll(page, async () => {
+        const v = await oracle(page);
+        const screen = v.ds.rop6MainmenuScreen;
+        const expected = kind === 'options' ? 'options:clean' : `${kind}:mounted`;
+        return screen === expected ? { ok: true, value: v } : { ok: false, detail: `screen=${screen}` };
+      }, 15000, `${cell} opens ${kind}`);
+      await tapDesign(page, x, y, input, 350);
+      await poll(page, async () => {
+        const v = await oracle(page);
+        const screen = v.ds.rop6MainmenuScreen;
+        return String(screen).startsWith('theater:') && thmScreen(v.ds).id === '47'
+          ? { ok: true, value: v } : { ok: false, detail: `screen=${screen} theater=${v.ds.rop6Theater}` };
+      }, 15000, `${kind} close returns to Form 47`);
+      linkHit += 1;
     }
-    say(`THM 47 links: reach=y open=y ctrls=${linkHit}/3 back=- ink=- | intents answer; hub-form navigation is TM handoff H2`);
+    say(`THM 47 links: reach=y open=y ctrls=${linkHit}/3 back=y ink=- | each child returned to Other`);
     assert.equal(linkHit, 3, 'all 47 link twins answer');
-    // Exit by touch (MainMenu twin), hub restored.
+
     await tapCell(page, input, 'm_pnlTouch_MainMenuBtn');
     const end = await poll(page, async () => {
       const v = await oracle(page);

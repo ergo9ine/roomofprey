@@ -587,6 +587,7 @@ function installRop6FieldPaint(h) {
     for (const k of want) if (fa.img.get(k)) loaded += 1;
     const sum = (key) => fa.res.reduce((n, r) => n + (r[key] | 0), 0);
     rop6DsSet('rop6FieldArt', `${shown ?? '-'}:${ops.length}:${sum('drawn')}/${sum('parts')}/${fa.res.filter((r) => r.skip).length}:${loaded}/${want.size}`);
+    rop6DsSet('rop6FieldZoom', String(ops[0]?.zoom ?? fv?.zoom ?? 100));
     rop6DsSet('rop6FieldUids', ops.map((o, i) => `${o.uid}:${o.set}:${o.motion}:${o.x | 0},${o.y | 0}:${(fa.res[i] && fa.res[i].drawn) | 0}/${(fa.res[i] && fa.res[i].parts) | 0}:${Number.isInteger(o.cut) ? o.cut : 0}`).join(';').slice(0, 2400));
     rop6DsSet('rop6FanAnim', ops.map((o) => `${o.uid}:${Number.isInteger(o.cut) ? o.cut : 0},${(o.alpha ?? 100) | 0}${o.fade2 && Number.isInteger(o.fade2.motion) ? `>${o.fade2.motion},${Number.isInteger(o.fade2.cut) ? o.fade2.cut : 0},${(o.fade2.alpha ?? 100) | 0}` : ''}`).join(';').slice(0, 2400));
     rop6DsSet('rop6Cover', cv && cv.kind ? `${cv.kind}:${cv.sub}:${drawn.cvDrawn}/${cops.filter((c) => c.op === 'sprite').length}:${drawn.cvFills}:${(cv.applied || []).join(',').slice(0, 60)}` : '');

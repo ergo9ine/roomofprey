@@ -147,16 +147,19 @@ export const cases = [
               rop6Title: d.rop6Title ?? null,
               rop6Paint: d.rop6Paint ?? null,
               rop6PaintLive: d.rop6PaintLive ?? null,
+              rop6AccountLoad: d.rop6AccountLoad ?? null,
               rop6Fire: d.rop6Fire ?? null,
               rop6Play: d.rop6Play ?? null,
               rop6Text: d.rop6Text ?? null,
               canvas: { w: canvas?.width ?? null, h: canvas?.height ?? null, lit },
             };
           });
-          const painted = /^\d+\/\d+$/.test(String(s.rop6Paint ?? ''));
-          const settled = s.rop6State === 'refused' || s.rop6State === 'play' || (s.rop6State === 'title' && painted);
-          return settled ? { ok: true, value: s } : { ok: false, detail: `state=${s.rop6State} paint=${s.rop6Paint ?? '-'}` };
-        }, { timeoutMs: 120000, describe: 'built-site game-6 settles to a painted title / play / named refusal' });
+          // Form 33 first paints the entrance animation. Check the same
+          // settled offline frame as the source-mode title test.
+          const painted = /^9\/\d+$/.test(s.rop6Paint) && /^5\/\d+$/.test(s.rop6PaintLive);
+          const settled = s.rop6State === 'refused' || (s.rop6State === 'title' && painted);
+          return settled ? { ok: true, value: s } : { ok: false, detail: `state=${s.rop6State} paint=${s.rop6Paint} live=${s.rop6PaintLive}` };
+        }, { timeoutMs: 120000, describe: 'built-site game-6 settles to a painted title or a named refusal' });
         if (st.rop6State === 'refused') throw new Error(`built-site game-6 refused to boot: ${st.rop6Refusal}`);
         ctx.record({ settleState: st });
         assert.equal(st.game, '6', '?game=6 routes the pack-6 arm from the built site');
@@ -170,13 +173,12 @@ export const cases = [
         assert.ok(sw > 0 && sh > 0 && st.canvas.w === sw && st.canvas.h === sh, 'canvas mounts 1:1 to the live surface');
         assert.match(String(st.rop6Title), /^ready:16\/9\/9\/\d+$/, 'form 33 title art mounted');
         const [parts, pixels] = String(st.rop6Paint).split('/').map(Number);
-        const [liveParts] = String(st.rop6PaintLive || '0/0').split('/').map(Number);
-        // [p6-VPF] VPF3 splits title paint into 8 static memo calls (12 parts) +
-        // live touch/logo overpaint (3-4 parts, total >= 15; matches rop6-cases.mjs:470-473).
-        assert.ok(
-          parts === 12 && liveParts >= 3 && (parts + liveParts) >= 15 && pixels > 300000 && st.canvas.lit > 2000,
-          `real container art painted on the built site: staticParts=${parts} liveParts=${liveParts} srcPx=${pixels} lit=${st.canvas.lit}`,
-        );
+        const [liveParts, livePixels] = String(st.rop6PaintLive).split('/').map(Number);
+        assert.equal(st.rop6AccountLoad, 'hidden:flag0', 'offline title hides the account load button');
+        assert.equal(parts, 9, 'settled background parts');
+        assert.equal(liveParts, 5, 'settled vignette, logo and touch prompt');
+        assert.ok(pixels > 300000 && livePixels > 300000 && st.canvas.lit > 2000,
+          `real container art painted on the built site: static=${st.rop6Paint} live=${st.rop6PaintLive} lit=${st.canvas.lit}`);
         const a6 = [...a6Requests];
         ctx.record({ a6Count: a6.length, a6Sample: a6.slice(0, 8) });
         assert.ok(a6.every((n) => n.includes('/roomofprey/assets6/')), `every pack-6 fetch rides the /roomofprey/ subpath out of dist/ (saw: ${JSON.stringify(a6.slice(0, 6))})`);

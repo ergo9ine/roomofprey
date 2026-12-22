@@ -797,9 +797,20 @@ const rop6IngTalentCancel26440 = {
     assert.deepEqual(obs.unknown, [], 'every open question matched the walkthrough');
     const f = await oracle(page);
     assert.ok(String(f.ds.rop6Cross || '').indexOf('verdict:talent:26397') >= 0 && String(f.ds.rop6Cross || '').indexOf('verdict:talent:26341') >= 0, `both stop scripts fired (${f.ds.rop6Cross})`);
-    // OBSERVATION ONLY: op195 bank1/bit1026 (the 26000 gate to 26003), read through the production loop
-    const sw = await page.evaluate(() => document.getElementById('rop6-shell')._rop6Host.play.gameSwitch().getSwitchEvent(1026));
-    assert.equal(sw, 1, 'the success set switch 1026');
+    // op152's success card disappears one tick before the VM can run
+    // op195(1026, 1). Wait for the following 26003 dialogue and check
+    // both the live switch and op114's persisted copy without further input.
+    await poll(page, async () => {
+      const { ds } = await oracle(page);
+      const ok = !ds.rop6TalentLive && String(ds.rop6Waits).split(',').includes('text');
+      return { ok, detail: [ds.rop6Block, ds.rop6Waits, ds.rop6Text].join('/') };
+    }, 15000, 'normal dialogue resumes after the success card');
+    const switches = await page.evaluate(async () => {
+      const { readRoP6Save } = await import('/src/packs/rop6/core/save.js');
+      const play = document.getElementById('rop6-shell')._rop6Host.play;
+      return [play.gameSwitch().getSwitchEvent(1026), readRoP6Save(localStorage).gs.getSwitchEvent(1026)];
+    });
+    assert.deepEqual(switches, [1, 1], 'the success sets and saves switch 1026');
     assert.deepEqual(errs, [], 'no page errors on the belt');
     return { coverage: { maps: [26], endings: [], features: ['rop6-ing-talent-cancel-26440'] }, held: JSON.stringify(held && { open: held.open, closing: held.closing, end: held.end, frozen: held.frozen }), swipes: obs.swipes.join(' | ') };
   },

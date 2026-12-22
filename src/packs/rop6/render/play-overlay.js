@@ -1746,8 +1746,13 @@ function rop6FontPageDone(font) {
  *  snapshot carries no typing information (legacy headless mocks). */
 function rop6FontTypingComplete(font) {
   if (!font || typeof font !== 'object') return null;
-  if (font.complete === true || font.budget === 0) return true;
   const total = rop6FontNum(font, 'total');
+  const base = rop6FontNum(font, 'pageBase');
+  const perPage = rop6FontNum(font, 'linesPerPage');
+  // NextPageTyping owns a release as long as there is another page. On the
+  // last draw of this page revealed can still equal lineW for one frame.
+  if (total !== null && base !== null && perPage > 0 && total > base + perPage) return false;
+  if (font.complete === true || font.budget === 0) return true;
   const curLine = rop6FontNum(font, 'curLine');
   if (total !== null && total > 0 && curLine !== null && curLine >= total) return true;
   if (rop6FontPageDone(font)) return true;
@@ -1775,22 +1780,23 @@ function rop6TypingCompleteOf(play) {
 export function rop6TapAdvanceText(play) {
   if (!play) return;
   const complete = rop6TypingCompleteOf(play);
-  if (complete === true) {
-    if (typeof play.advanceText === 'function') play.advanceText();
-    return;
-  }
   if (complete === false) {
     if (typeof play.keyProcPrint === 'function') play.keyProcPrint();
     if (typeof play.stepTypingFrame === 'function') play.stepTypingFrame({ pause: false });
-    return;
+    return 'reveal';
   }
-  let verdict = null;
-  if (typeof play.keyProcPrint === 'function') {
-    try { verdict = play.keyProcPrint(); } catch { verdict = null; /* expected: a refused reveal verdict keeps the advance */ }
+  if (complete === null) {
+    let verdict = null;
+    if (typeof play.keyProcPrint === 'function') {
+      try { verdict = play.keyProcPrint(); } catch { verdict = null; /* expected: a refused reveal verdict keeps the advance */ }
+    }
+    if (typeof play.stepTypingFrame === 'function') play.stepTypingFrame({ pause: false });
+    if (verdict?.held) return 'reveal';
   }
-  if (typeof play.stepTypingFrame === 'function') play.stepTypingFrame({ pause: false });
-  if (verdict && verdict.held === true) return;
-  if (typeof play.advanceText === 'function') play.advanceText();
+  if (typeof play.advanceText === 'function') {
+    play.advanceText();
+    return 'advance';
+  }
 }
 
 /** [P1-11] Finger travel for a backlog drag: the host trail is an ARRAY of

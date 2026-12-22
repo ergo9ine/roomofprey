@@ -684,7 +684,7 @@ const rop6TlMap26BeltStop = {
 // 'int3: TL x RS'.
 const rop6TlContinueBadEnd = {
   id: 'rop6-tl-continue-bad-end-named-stop',
-  title: 'TL1 fix round + INT3 TL x RS: Continue from the save the wrong path wrote (the bad end autosaves position 8398, inside the interrogation) — (a) the DEVICE continue shows the saved map 1 and fires its band (2000 -> 21000 to done, never 8398: no interrogation resumes without its form); (b) the same save without its Map leg (pre-RS) takes the legacy lane and stops BY NAME (rop6-talent-no-form) at its first talent op — never a silent dead end',
+  title: 'TL x RS: op116 at 8398 saves A only. Continue keeps the last D position and map. A legacy 8398 save without a map stops by name.',
   layer: 'browser-live',
   tags: ['mobile', 'touch', 'rop6', 'game6', 'tl', 'talent', 'save'],
   contextOptions: { ...MOBILE_CONTEXT_OPTIONS },
@@ -709,21 +709,21 @@ const rop6TlContinueBadEnd = {
       env.map = btoa(bin);
       localStorage.setItem('roomofprey6.save', JSON.stringify(env));
     });
-    // the wrong path by touch until the bad end's op116 autosave lands
+    // op116 at 8398 is Save(2). It writes A but must leave the prior D position intact.
     const obs = await playTalent(page, 'touch', KEY_WRONG, (o, ds) => String(ds.rop6Save || '') === 'saved:8398', 780000);
     assert.equal(obs.presses.length, 6, `six answers before the bad end (${obs.presses.join(' ')})`);
     // OBSERVATION: the position and the D-tail Map leg the game wrote, read back through the repo's reader
     const wrote = await page.evaluate(async () => {
       const m = await import('/src/packs/rop6/core/save.js');
       const { vm, map } = m.readRoP6Save(localStorage);
-      return { raw: localStorage.getItem('roomofprey6.save'), map, pos: vm && vm.length ? JSON.parse(new TextDecoder().decode(vm)) : null };
+      return { map, pos: vm && vm.length ? JSON.parse(new TextDecoder().decode(vm)) : null };
     });
     const pos = wrote.pos;
-    assert.equal(pos && pos.block, 8398, `the autosave is positioned at the fired leg (${JSON.stringify(pos)})`);
+    assert.deepEqual(pos, { block: 8350, frame: 0 }, 'op116 preserves the previous D position');
     assert.deepEqual(wrote.map, { id: 1, sub: -1 }, `the op116 write carries the STORED Map leg {1,-1} forward (TLC F1; the seeded op114 envelope) (${JSON.stringify(wrote.map)})`);
     // (a) the production Continue: reload with no ?block / ?offset, hub Continue by touch = RS's DEVICE continue
     const s = await hubContinue(page, baseUrl, 'touch', '');
-    assert.equal(s.ds.rop6Resume, '8398:saved', 'the boot reads the saved position');
+    assert.equal(s.ds.rop6Resume, '8350:saved', 'the boot reads the preserved D position');
     assert.equal(s.ds.rop6ResumeMap, '1:-1', 'the boot reads the Map leg');
     assert.equal(s.ds.rop6ResumeLane, 'device:1:2000->2000:map-first-band', 'the DEVICE continue shows the saved map 1 and fires ITS band — never the saved block 8398');
     const dev = await drainResumed(page);
@@ -733,7 +733,7 @@ const rop6TlContinueBadEnd = {
     assert.equal(dev.end.ds.rop6TalentLive || '', '', 'no Talent form was invented');
     assert.equal(dev.texts.some((t) => t.indexOf('엔딩 04') >= 0), false, `the bad end did not replay (${dev.texts.join(' | ')})`);
     assert.equal(String(dev.end.ds.rop6Cross || '').indexOf('verdict:talent:8360'), -1, `no retry fired (${dev.end.ds.rop6Cross})`);
-    // (b) HARNESS-ONLY: the same envelope WITHOUT its Map leg — the bytes this play wrote before RS (a pre-RS save)
+    // (b) HARNESS-ONLY: stage a separate legacy D record at 8398 to cover the no-form branch.
     const staged = await page.evaluate(async (raw) => {
       const m = await import('/src/packs/rop6/core/save.js');
       // [P6-C09] a v1-shaped (pre-RS) envelope written back ON PURPOSE: it migrates at read time
@@ -742,9 +742,9 @@ const rop6TlContinueBadEnd = {
       localStorage.setItem('roomofprey6.save', JSON.stringify(env));
       const { vm, map } = m.readRoP6Save(localStorage);
       return { map, pos: vm && vm.length ? JSON.parse(new TextDecoder().decode(vm)) : null };
-    }, wrote.raw);
+    }, talentSave(8398));
     assert.equal(staged.map, null, 'the staged envelope has no Map leg (a pre-RS save)');
-    assert.equal(staged.pos && staged.pos.block, 8398, 'the same saved position');
+    assert.equal(staged.pos && staged.pos.block, 8398, 'the staged legacy position');
     const l = await hubContinue(page, baseUrl, 'touch', '');
     assert.equal(l.ds.rop6Resume, '8398:saved', 'Continue resumes the saved position');
     assert.equal(l.ds.rop6ResumeLane, 'legacy:no-map-tail', 'the legacy lane is NAMED');
@@ -811,6 +811,7 @@ const rop6TlMap26BeltExit = {
       const o = await oracle(page);
       const p = String(o.ds.rop6Play || '');
       assert.notEqual(p.indexOf('refused:'), 0, `no named stop after the won belt (${p}; cross ${String(o.ds.rop6Cross || '').split('>').slice(-4).join('>')})`);
+      if (await dismissTutorialIfShown(page, o.ds)) continue;
       if (p.indexOf('done:') === 0 && String(o.ds.rop6Cross || '').indexOf('select-answer:26004') >= 0) { end = o; break; }
       const waits = String(o.ds.rop6Waits || '').split(',').filter(Boolean);
       if (waits.indexOf('text') >= 0) { await tapDesign(page, 640, 300, 'touch', 200); texts += 1; continue; }

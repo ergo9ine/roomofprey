@@ -98,7 +98,8 @@ async function buildAmBuyStage(page) {
     const crecs = [];
     for (let k = 0; k < 28; k += 1) crecs.push(new Uint8Array(await (await fetch('/assets6/blobs/costume.png/1_' + k + '.bin')).arrayBuffer()));
     const catalog = cmod.parseRoP6CostumeCatalog({ info: cinfo, records: crecs });
-    const store = cos.createRoP6CostumeStore({ charCount: 1 });
+    // Exercise the original guest's ownership pool. Theater owns every outfit.
+    const store = cos.createRoP6CostumeStore({ charCount: 1, theater: false });
     const net = netm.createRoP6Net();
     const popupMount = pop.mountRoP6Popup(forms[2], blobs[2], dec.get('/0'));
     const root = cos.mountRoP6CostumeScreen(form, { store, charIndex: 0, catalog, net, popupMount });

@@ -40,7 +40,7 @@ import {
 import { rop6CachedFormArt, rop6CreateMainMenuArtBridge, rop6GetBannerImage, rop6PaintEpisodeArt, rop6PaintStandaloneOptionsArt } from '../render/ui-art-host.js';
 import { rop6PaintScreenRateFrame } from '../render/screen-rate-painter.js';
 import { ROP6_SCREENRATE_ROWS, roP6ScreenRateShouldShow } from '../ui/screen-rate.js';
-import { createRoP6ScrollContainer, createRoP6EpisodeListInput, createRoP6EpisodeTransition, rop6EpArrowHit, rop6EpTabHit, rop6EpTabSound, rop6TouchFlickEvent, rop6EpSubGoalParents, ROP6_EP_ARROWS, ROP6_EP_TABS, ROP6_EP_LIST_AREA, ROP6_MISSION_LIST, ROP6_EP_CLOSE, roP6ScreenRateRoute } from '../ui/screens.js';
+import { createRoP6ScrollContainer, createRoP6EpisodeListInput, createRoP6EpisodeTransition, createRoP6EpisodeModeMachine, rop6EpArrowHit, rop6EpOverviewHit, rop6EpListLayerHit, rop6EpTabSound, rop6TouchFlickEvent, rop6EpSubGoalParents, ROP6_EP_ARROWS, ROP6_EP_TABS, ROP6_EP_LIST_AREA, ROP6_MISSION_LIST, ROP6_EP_OVERVIEW_TWINS, ROP6_EP_LIST_CLOSE, ROP6_EP_MODE, roP6ScreenRateRoute } from '../ui/screens.js';
 
 /**
  * @param {any} c
@@ -128,7 +128,8 @@ function installHubEpisodeState(c) {
 
   c.rop6EpTrans = createRoP6EpisodeTransition();
 
-  c.rop6Ep = { gesture: null, ticks: 0 };
+  c.rop6Ep = { gesture: null, ticks: 0, mode: createRoP6EpisodeModeMachine(), hasContinue: false };
+  c.rop6EpVis = (counts) => c.rop6Ep.mode.visibility(counts);
 
   c.rop6EpCounts = (w) => {
     const row = w && w.model && Array.isArray(w.model.rows) ? w.model.rows.find((r) => r.index === w.selected) : null;
@@ -137,6 +138,7 @@ function installHubEpisodeState(c) {
 
   c.rop6EpSync = (w) => {
     if (!w || !w.episode) return w;
+    if (h.mode === 'episode') w.episode.setEpisodeMode(c.rop6Ep.mode.state.mode);
     try {
       w.episode.setSidePage(hostState.hub.episodeSidePage);
       c.rop6EpSc.setItemCount(c.rop6EpCounts(w)[hostState.hub.episodeSidePage] ?? 0);
@@ -829,6 +831,10 @@ function installHubEntry(c) {
     c.rop6EpSc.setFirstItem(0);
     c.rop6EpTrans.cancel();
     c.rop6Ep.gesture = null;
+    c.rop6Ep.ticks = 0;
+    c.rop6Ep.hasContinue = false;
+    c.rop6Ep.mode.reset();
+    c.rop6Ep.mode.init();
     rop6FetchMenuForms();
     // [p6-EB step 2] warm the coupon forms (form 28 strip + form 37
     // recommend) so the strip tap never races the fetch; cached by n.
@@ -1378,7 +1384,7 @@ function installHubEpisodeEntry(c) {
     const out = w.episode.tapSideRow(x, y, { session: h.play });
     hostState.hub.episodeSidePage = out.sidePage;
     c.rop6EpisodePublish(c.rop6EpisodeRebuild());
-    if (out.started) c.rop6PpEpisodeFireStart();
+    if (out.started && c.rop6Ep.mode.beginEpisode().now) c.rop6PpEpisodeFireStart();
     return out;
   };
 
@@ -1387,13 +1393,10 @@ function installHubEpisodeEntry(c) {
     if (!w) return { started: false, refusal: 'rop6-episode-forms-pending' };
     const out = w.tapMissionRow(x, y);
     c.rop6EpisodePublish(c.rop6EpisodeRebuild());
-    if (out.started) c.rop6PpEpisodeFireStart();
+    if (out.started && c.rop6Ep.mode.beginEpisode().now) c.rop6PpEpisodeFireStart();
     return out;
   };
-  // [p6-PP] H6: the episode screen (form 28) paints every frame. Geometry
-  // is device-exact (AX's entry rects + the wiring model's row/twin
-  // rects); fills are stand-in (hub precedent); row labels are shipped
-  // SET_15 text. Nothing here invents a twin: unlisted slots stay empty.
+
 }
 
 /**
@@ -1402,7 +1405,7 @@ function installHubEpisodeEntry(c) {
 function installHubEpisodePaint(c) {
   const { canvas, boot, hostState, rop6DsSet, uiArtHost, h } = c;
   c.rop6PpEpisodePaint = () => {
-    c.rop6EpTick();
+    if (c.rop6EpTick()) return;
     let w = null;
     try { w = c.rop6EpisodeRebuild(); } catch { w = null; }
     if (!w || !w.episode) {
@@ -1413,15 +1416,20 @@ function installHubEpisodePaint(c) {
       canvas.dataset.rop6EpisodePaint = 'pending';
       return;
     }
-    try { w.episode.setSidePage(hostState.hub.episodeSidePage); } catch { /* expected: keep page 0 */ }
-    const rows = c.rop6EpRowsOf(w);
     const counts = c.rop6EpCounts(w);
+    const vis = c.rop6EpVis(counts);
+    if (!vis.listShown) w.episode.setSidePage(0);
+    const rows = vis.listShown ? c.rop6EpRowsOf(w) : [];
     const tabs = c.rop6EpTabsOf(w);
     const hasContinue = typeof w.continueOf === 'function' ? Boolean(w.continueOf(w.selected)) : (Array.isArray(w.continueEpis) ? w.continueEpis.includes(w.selected) : w.continueEpi === w.selected);
-    rop6PaintEpisodeArt(uiArtHost(), {
+    c.rop6Ep.hasContinue = hasContinue;
+    const ready = rop6PaintEpisodeArt(uiArtHost(), {
+      vis, downTick: c.rop6Ep.mode.state.downAppear ? c.rop6Ep.ticks : null,
+      artTick: c.rop6Ep.ticks, transition: c.rop6EpTrans.state,
       w, rows, sidePage: hostState.hub.episodeSidePage, tabs, counts,
       hasContinue, scState: c.rop6EpSc.state, fadeAlpha: c.rop6EpTrans.alpha(), tick: h.tkRun,
     });
+    if (ready) c.rop6Ep.mode.downAppearEnd();
     rop6DsSet('rop6EpisodePaint', `${hostState.hub.episodeSidePage !== 0 ? 'side' : 'main'}:${rows.length}`);
     c.rop6EpPublish(w, rows);
   };
@@ -1461,7 +1469,8 @@ function installHubEpisodePaint(c) {
   };
   // OnKeypress gate @0x1da2ee-@0x1da2fc: no fade running ([0x26d] == 0, [0x29c] == 100).
 
-  c.rop6EpListLive = () => !c.rop6EpTrans.active() && c.rop6EpTrans.alpha() >= 100;
+  c.rop6EpIdle = () => !c.rop6EpTrans.active() && c.rop6EpTrans.alpha() >= 100;
+  c.rop6EpListLive = () => c.rop6Ep.mode.state.mode === ROP6_EP_MODE.list && c.rop6EpIdle();
 
   c.rop6EpScrollState = () => {
     const s = c.rop6EpSc.state;
@@ -1477,6 +1486,15 @@ function installHubEpisodePaint(c) {
   };
 }
 
+function appendEpisodeOverviewHits(hits, vis, hasContinue) {
+  for (const t of ROP6_EP_OVERVIEW_TWINS) {
+    if (t.kind === 'down' && !vis.down[t.page]) continue;
+    if (t.entry === 'continue' && !hasContinue) continue;
+    const name = t.kind === 'down' ? `down${t.page}` : t.key;
+    hits.push(`${name}:${t.rect.x},${t.rect.y},${t.rect.w},${t.rect.h}`);
+  }
+}
+
 /**
  * @param {any} c
  */
@@ -1489,17 +1507,23 @@ function installHubEpisodePublish(c) {
     canvas.dataset.rop6EpisodePage = String(hostState.hub.episodeSidePage);
     canvas.dataset.rop6EpisodeTrans = c.rop6EpTrans.active() ? `fade:${c.rop6EpTrans.state.target}:${c.rop6EpTrans.alpha()}` : (c.rop6EpTrans.alpha() >= 100 ? 'idle' : `settle:${c.rop6EpTrans.alpha()}`);
     const hits = [];
-    { // [p6-HUB] G1: the hub-back cell (m_pnlTouch_CloseBtn @0xef0 (0,0,139,139); entry-first at dispatch — ChildHitTest LAST->FIRST @0x247969)
-      const cr = ROP6_EP_CLOSE.rect;
-      hits.push(`close:${cr.x},${cr.y},${cr.w},${cr.h}`);
-    }
-    if (tabs.length > 1) {
+    const counts = c.rop6EpCounts(w);
+    const vis = c.rop6EpVis(counts);
+    canvas.dataset.rop6EpisodeMode = String(vis.mode);
+    canvas.dataset.rop6EpisodeListY = vis.listShown ? String(vis.listY) : '';
+    if (vis.arrowsLive && tabs.length > 1) {
       for (const k of ['left', 'right']) {
         const r = ROP6_EP_ARROWS[k].rect;
         hits.push(`arrow-${k}:${r.x},${r.y},${r.w},${r.h}`);
       }
     }
-    const counts = c.rop6EpCounts(w);
+    if (!vis.listLive) {
+      if (vis.overviewLive) appendEpisodeOverviewHits(hits, vis, c.rop6Ep.hasContinue);
+      canvas.dataset.rop6EpisodeHits = hits.join(';');
+      return;
+    }
+    const close = ROP6_EP_LIST_CLOSE.rect;
+    hits.push(`list-close:${close.x},${close.y},${close.w},${close.h}`);
     for (const t of ROP6_EP_TABS) if (counts[t.page] > 0) hits.push(`tab${t.page}:${t.rect.x},${t.rect.y},${t.rect.w},${t.rect.h}`);
     const v = ROP6_EP_LIST_AREA; // the runtime list area (V-EP MF2)
     for (const r of rows ?? c.rop6EpRowsOf(w)) {
@@ -1521,8 +1545,10 @@ function installHubEpisodePublish(c) {
     const tab = c.rop6EpTabsOf(c.rop6EpisodeRebuild())[structIdx];
     if (!tab) return null;
     hostState.hub.episodeSelected = tab.epi;
+    c.rop6Ep.ticks = 0;
     const counts = c.rop6EpCounts(c.rop6EpisodeRebuild());
-    if (hostState.hub.episodeSidePage !== 0 && !(counts[hostState.hub.episodeSidePage] > 0)) hostState.hub.episodeSidePage = 0;
+    c.rop6Ep.mode.afterEpisodeSwitch(counts);
+    if (!(counts[hostState.hub.episodeSidePage] > 0)) hostState.hub.episodeSidePage = Math.max(0, counts.findIndex((n) => n > 0));
     c.rop6EpSc.setItemCount(counts[hostState.hub.episodeSidePage] ?? 0);
     c.rop6EpSc.setFirstItem(0);
     c.rop6EpisodePublish(c.rop6EpisodeRebuild());
@@ -1530,28 +1556,30 @@ function installHubEpisodePublish(c) {
   };
 
   c.rop6EpTick = () => {
-    c.rop6Ep.ticks += 1;
+    const ep = c.rop6Ep;
+    ep.ticks += 1;
+    // @T 0x1dd16a starts a selected mission only after the list slid out.
+    if (ep.mode.tick()?.begin) {
+      c.rop6PpEpisodeFireStart();
+      return true;
+    }
     c.rop6EpSc.update();
     const tr = c.rop6EpTrans.tick();
     if (tr && Number.isInteger(tr.switchTo)) {
       const epi = c.rop6EpApplySwitch(tr.switchTo);
       canvas.dataset.rop6EpisodeSwitch = `${tr.switchTo}:${epi ?? 'none'}@${tr.ticks}`;
     }
+    return false;
   };
-  // A release on the episode screen: a list-area gesture (started by
-  // rop6EpDown) always ends here — the flick (type 9) is fed BEFORE the
-  // release (type 10), and only a release inside the pressed twin fires
-  // the row verb; else an arrow (release inside) or a SHOWN tab.
-  // Arrows answer only while shown (count > 1, @0x1dd8a0): a hidden twin's
-  // hittability is unmapped (rop6-ep-tab-hidden-twin), so the tap falls
-  // through to what the finger sees there.
+  // The list owns all releases until the overview is live. Only a press
+  // inside a visible row twin can arm its action.
 
   c.rop6EpWantsUp = (dp) => {
-    if (c.rop6Ep.gesture) return true;
+    // Block releases through the list to the overview, including both slides.
+    if (c.rop6Ep.gesture || !c.rop6EpIdle() || c.rop6Ep.mode.state.mode !== ROP6_EP_MODE.overview) return true;
     const w = c.rop6EpisodeRebuild();
     if (rop6EpArrowHit(dp.x, dp.y) && c.rop6EpTabsOf(w).length > 1) return true;
-    const th = rop6EpTabHit(dp.x, dp.y, c.rop6EpCounts(w));
-    return !!(th && th.page !== null);
+    return rop6EpOverviewHit(dp.x, dp.y, c.rop6EpVis(c.rop6EpCounts(w)))?.target === 'down';
   };
   // [p6-EP] V-EP MF1: the tab-tap sound. PlayUISoundFx @0x18e774 (bl
   // @0x1db3be page 0 "episode_menu_main_mission_btn", @0x1db3ec / @0x1db3dc
@@ -1604,28 +1632,52 @@ function installHubEpisodeTouch(c) {
     return `tap:episode:arrow:${rop6EpArrowHit(dp.x, dp.y)}:${t === null ? `exit:${tabs.length}` : `to:${t}`}`;
   };
 
+  c.rop6EpOpenPage = (page, counts, keepScroll) => {
+    hostState.hub.episodeSidePage = page;
+    c.rop6EpSc.setItemCount(counts[page]);
+    if (!keepScroll) c.rop6EpSc.setFirstItem(0);
+  };
+
+  c.rop6EpListAction = (hit, counts) => {
+    if (hit?.target === 'list-close') {
+      const change = c.rop6Ep.mode.closeList();
+      if (change.sound) c.uiSound?.(change.sound);
+      return 'tap:episode:list:close';
+    }
+    if (hit?.target !== 'tab') return 'tap:episode:none';
+    const action = c.rop6Ep.mode.up(hit.page, hostState.hub.episodeSidePage, counts);
+    if (action.close) {
+      c.rop6EpTabSoundPlay(hit.page);
+      return `tap:episode:tab:${hit.page}:close`;
+    }
+    if (action.switchTo === undefined) return 'tap:episode:none';
+    c.rop6EpOpenPage(action.switchTo, counts, false);
+    c.rop6EpTabSoundPlay(action.switchTo);
+    return `tap:episode:tab:${hit.page}`;
+  };
+
   c.rop6EpPointerUpNoGesture = (dp) => {
     const w = c.rop6EpisodeRebuild();
-    if (c.rop6EpTabsOf(w).length > 1 && rop6EpArrowHit(dp.x, dp.y)) return c.rop6EpPointerUpArrow(dp, w);
     const counts = c.rop6EpCounts(w);
-    const th = rop6EpTabHit(dp.x, dp.y, counts);
-    if (!th || th.page === null) return 'tap:episode:none';
-    if (th.page === hostState.hub.episodeSidePage) {
-      c.rop6EpTabSoundPlay(th.page);
-      return `tap:episode:tab:${th.page}:close-composite`;
-    }
-    hostState.hub.episodeSidePage = th.page;
-    c.rop6EpSc.setItemCount(counts[th.page]);
-    c.rop6EpSc.setFirstItem(0);
-    c.rop6EpPublish(c.rop6EpisodeRebuild());
-    c.rop6EpTabSoundPlay(th.page);
-    return `tap:episode:tab:${th.page}`;
+    const vis = c.rop6EpVis(counts);
+    if (!c.rop6EpIdle() || vis.sliding) return 'tap:episode:transition';
+    if (c.rop6EpTabsOf(w).length > 1 && rop6EpArrowHit(dp.x, dp.y)) return c.rop6EpPointerUpArrow(dp, w);
+    if (vis.listLive) return c.rop6EpListAction(rop6EpListLayerHit(dp.x, dp.y, vis, counts), counts);
+    const hit = rop6EpOverviewHit(dp.x, dp.y, vis);
+    if (hit?.target !== 'down') return 'tap:episode:none';
+    const action = c.rop6Ep.mode.down(hit.page, counts, hostState.hub.episodeSidePage);
+    if (action.refusal) return 'tap:episode:none';
+    c.rop6EpOpenPage(hit.page, counts, action.keepScroll);
+    return `tap:episode:down:${hit.page}`;
   };
 
   c.rop6EpPointerUp = (dp) => {
     const g = c.rop6Ep.gesture;
     c.rop6Ep.gesture = null;
-    return g ? c.rop6EpPointerUpGesture(dp, g) : c.rop6EpPointerUpNoGesture(dp);
+    if (g) return c.rop6EpPointerUpGesture(dp, g);
+    const fire = c.rop6EpPointerUpNoGesture(dp);
+    c.rop6EpPublish(c.rop6EpisodeRebuild());
+    return fire;
   };
 }
 
@@ -1682,6 +1734,7 @@ function installHubStepBack(c) {
   };
   const stepBackNonTheater = () => {
     if (h.mode === 'episode') {
+      if (!c.rop6EpIdle() || !c.rop6Ep.mode.back()?.hub) return;
       c.rop6HubBack();
       c.rop6EnterMainMenu();
       return;

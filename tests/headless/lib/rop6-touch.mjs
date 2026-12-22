@@ -126,6 +126,30 @@ export const parseHits = (s) => String(s || '').split(';').filter(Boolean).map((
 
 export const hitCenter = (h) => ({ x: h.x + (h.w >> 1), y: h.y + (h.h >> 1) });
 
+/** Open Form 28 through its published overview twin. No row is live while
+ *  the list is sliding (modes 2/3), even where a Start sprite is visible. */
+export async function openEpisodeList(page, tap, index = 0) {
+  const opts = { timeout: 20000 };
+  await page.waitForFunction((p) => {
+    const d = document.getElementById('game')?.dataset;
+    return d?.rop6State === 'episode' && d.rop6EpisodeTrans === 'idle' &&
+      ((d.rop6EpisodeMode === '0' && d.rop6EpisodeHits.includes('down' + p + ':')) ||
+       (d.rop6EpisodeMode === '1' && d.rop6EpisodePage === String(p)));
+  }, index, opts);
+  const d = await page.locator('#game').evaluate((c) => ({ ...c.dataset }));
+  if (d.rop6EpisodeMode === '0') {
+    const h = parseHits(d.rop6EpisodeHits).find((t) => t.name === 'down' + index);
+    const { x, y } = hitCenter(h);
+    await tap(x, y);
+  }
+  await page.waitForFunction((p) => {
+    const ds = document.getElementById('game')?.dataset;
+    return ds?.rop6State === 'episode' && ds.rop6EpisodeMode === '1' &&
+      ds.rop6EpisodeListY === '0' && ds.rop6EpisodePage === String(p) &&
+      ds.rop6EpisodeHits.includes('tab' + p + ':');
+  }, index, opts);
+}
+
 /** [FGR] F-FGR7: the tap point on the VISIBLE part of a twin. A player taps the part of a
  *  button they can see; when sibling twins overlap the target, its center may sit inside a
  *  sibling and the press lands on the sibling instead (run-4 step 1059: _sgPassBut0's center
@@ -933,8 +957,14 @@ export function createToucher(page, opts = {}) {
     const r = await dsOf();
     if (String(r.rop6Resume || '').indexOf(`${block}:saved`) !== 0) throw new Divergence('staged save resumes', `${block}:saved`, r.rop6Resume);
     await titleToHub();
-    await tap(1149, 195, { settle: 800 });
-    const ds = await waitPlay(`play starts at staged block ${block}`);
+    // A staged QTE can arm on entry. An 800ms sleep consumes 24 ticks,
+    // including most of block 66097's five-tick release window.
+    await tap(1149, 195, { settle: 0 });
+    const ds = await poll(async () => {
+      const d = await dsOf();
+      return d.rop6State === 'play' && d.rop6Block
+        ? { ok: true, value: d } : { ok: false, detail: `state=${d.rop6State} block=${d.rop6Block}` };
+    }, 30000, `play starts at staged block ${block}`, 35);
     if (String(ds.rop6Block) !== String(block)) throw new Divergence('play runs the staged block', String(block), ds.rop6Block);
     takeCross(ds);
     note(`bootFromBlock ${block}`);
@@ -1011,15 +1041,9 @@ export function createToucher(page, opts = {}) {
       return m && m[1] ? m[1].split(',').map(Number) : [];
     };
     const fullyVisible = (h) => h && h.h >= 80 && h.y >= 200 && h.y + h.h <= 760;
+    await openEpisodeList(page, (x, y) => tap(x, y, { settle: 100 }));
     let ds = await dsOf();
     let twins = twinsOf(ds);
-    if (!twins.length) {
-      // the twins publish after an episode verb: a tap on a row background
-      // (no twin, no entry, no coupon strip) is the harmless verb that asks for it
-      await tap(600, 290, { settle: 500 });
-      ds = await dsOf();
-      twins = twinsOf(ds);
-    }
     let lastScrollDetail = '';
     for (let f = 0; f < 6; f += 1) {
       const hit = twins.find((h) => Number(h.name.split('-g')[1]) === goal);
@@ -1106,7 +1130,7 @@ export function createToucher(page, opts = {}) {
       ds = await poll(async () => {
         const d = await dsOf();
         const c = tabsOf(d);
-        return c && c.cur !== from ? { ok: true, value: d } : { ok: false, detail: `tab=${c ? c.cur : '?'}` };
+        return c && c.cur !== from && d.rop6EpisodeTrans === 'idle' ? { ok: true, value: d } : { ok: false, detail: `tab=${c ? c.cur : '?'}` };
       }, 8000, `episode tab moves ${dir} from strip index ${from}`);
       t = tabsOf(ds);
       if (t.list.indexOf(epi) < 0) throw new Divergence('episode tab still exists after the move', t.list, epi);
@@ -1255,8 +1279,8 @@ export function createToucher(page, opts = {}) {
    *  assumed the pointerup replay (F10, retired). Returns {endedBeforeLift:false}: the lift always
    *  follows the CURRENT exit, so this finger won it — never the stale held point (F6, retired with
    *  H-TQ1: boot.js qteTouch clears `held` on every lift). */
-  async function holdRelease() {
-    const f0 = qxFillOf((await dsOf()).rop6QteFill);
+  async function holdRelease(firstFill) {
+    const f0 = firstFill ?? qxFillOf((await dsOf()).rop6QteFill);
     const pa = await clientPoint(f0 ? f0.x : 640, f0 ? f0.y : 384);
     logInput('hold', f0 ? f0.x : 640, f0 ? f0.y : 384);
     const cdp = mode === 'touch' ? await cdpSession() : null;
@@ -1274,6 +1298,10 @@ export function createToucher(page, opts = {}) {
     await sleep(150);
     return { endedBeforeLift: false };
   }
+  function liveQte(ds) {
+    return waitsOf(ds).includes('qte') && /^qte:[A-Za-z]+:0$/.test(String(ds.rop6Verdict || ''));
+  }
+
   /** [p6-TXF4] Win a tab/tabRush QTE by the device rule (QT1-tabrush.md §3): a ring at x%,y% of
    *  the view, radius 75 (movs r2,#0x4b @0x1f8148); a touch-DOWN inside the CURRENT ring wins, APPEAR
    *  ignores touches, the frame timeout loses. The page publishes every live ring (rop6QteNodes, DESIGN
@@ -1286,19 +1314,19 @@ export function createToucher(page, opts = {}) {
    *  at pointerdown; the lift writes nothing when the down was fed) with NO dataset write. When no ring
    *  is appearing or current the gesture does NOT stop: a chain's spawn gap (the next node spawns within
    *  ~a frame of the last live ring's end by the empty-list rule) looks exactly like the last node's
-   *  success/fail motion before the verdict, so the loop keeps polling — the stillQte check ends it when
+   *  success/fail motion before the verdict, so the loop keeps polling — the liveQte check ends it when
    *  the park releases, the budget stays loud when stuck. (Exiting on quiet lost the 4-5-node chains:
    *  census run-20261002-142522.) A node the finger never strikes times out into LOSE — never hidden,
    *  never retried. */
-  async function tapTabFamily(stillQte) {
+  async function tapTabFamily(first) {
     const t0 = Date.now();
     const budgetMs = 90000 * TK_SLOW;
     const seen = new Set();
     let taps = 0, proven = 0, lastTap = null;
-    for (;;) {
+    // Check the verdict and choose the ring on the same frame. An extra
+    // round trip here could outlive the current ring on short tab windows.
+    for (let ds = first; liveQte(ds); ds = await dsOf()) {
       if (Date.now() - t0 > budgetMs) throw new Divergence('a tab/tabRush QTE resolves (its frame timeout loses what the finger never strikes)', 'the park releases', `still parked after ${taps} taps on rings ${[...seen].sort((a, b) => a - b).join(',') || 'none'}`, { gap: 'tab-family-stuck' });
-      const ds = await dsOf();
-      if (!await stillQte()) break;
       if (lastTap) { // the previous tap's down-proof rides this read (no extra evaluate, no dataset write)
         const m = /^down:(-?\d+),(-?\d+)$/.exec(String(ds.rop6QteTouch || ''));
         if (m && Math.abs(+m[1] - lastTap[0]) <= 3 && Math.abs(+m[2] - lastTap[1]) <= 3) proven += 1;
@@ -1316,7 +1344,7 @@ export function createToucher(page, opts = {}) {
       // the first ring has not spawned yet (plan() is [] on frame 0), or APPEAR ignores touches: wait it out
       if (seen.size === 0 || rings.some((r) => r.state === 'appear')) { await sleep(30); continue; }
       // no ring is appearing or current: a chain's spawn gap or the last motion before the verdict —
-      // both resolve on their own, so keep polling (the stillQte check above ends the gesture)
+      // both resolve on their own, so keep polling (the liveQte check above ends the gesture)
       await sleep(50);
       continue;
     }
@@ -1327,20 +1355,14 @@ export function createToucher(page, opts = {}) {
   async function qteGesture(q, go = {}) {
     st.stats.qteGestures += 1;
     const kind = String(q.kind).toLowerCase();
-    // rop6QteLive cx/cy units ([p6-QX] compat, app.js:34930-34931): EVERY kind is published in BACKING px
-    // (design x canvas.width/1280 — "every kind is in design units now (qteGeomFor), not only the tab family").
-    // Divide by the backing attrs for all kinds (before DP PH-15 backing == CSS, so one divisor served all;
-    // the FGR-era CSS-rect divisor for non-tab kinds 2x-missed on phones: the rush centre (640,384) tapped
-    // (1280,768) = off-canvas on 390x234, replay run-20261003-113352-w0dkk). [p6-INT6]
-    const dims = (await readOracle());
+    // rop6QteLive centres use backing pixels. The timer-family fill
+    // publishes its own centre in design coordinates.
+    const dims = await readOracle();
     const dw = dims.cw;
     const dh = dims.ch;
     const cx = Number.isFinite(q.cx) && dw > 0 ? (q.cx * DESIGN.w) / dw : 640;
     const cy = Number.isFinite(q.cy) && dh > 0 ? (q.cy * DESIGN.h) / dh : 384;
-    const stillQte = async () => {
-      const d = await dsOf();
-      return waitsOf(d).includes('qte') && /^qte:[A-Za-z]+:0$/.test(String(d.rop6Verdict || ''));
-    };
+    const stillQte = async () => liveQte(await dsOf());
     if (go.lose) {
       // [p6-INT5] H-QX-TXF item 4 (QX1 §10): rush / release / slide HAVE a lose leg since QX — real touches
       // that do not satisfy the rule, then the THEATER timer LOSES the element. Only tabRush keeps the
@@ -1411,20 +1433,26 @@ export function createToucher(page, opts = {}) {
           await sleep(40);
         }
       }
-      const hr = await holdRelease();
+      // Reuse this gesture's live frame. The shortest hold starts with
+      // only ten ticks, so an extra browser round trip can cost the press.
+      const hr = await holdRelease(go.staleFilling ? null : qxFillOf(dims.ds.rop6QteFill));
       // endedBeforeLift is always false now (the still finger wins it); the F6 backstop in winQte stays as a tripwire.
       return { finger: true, endedBeforeLift: hr.endedBeforeLift };
     } else if (kind === 'timing') {
       // [TXF] a device-true tap: the finger goes DOWN at the window-entry edge and lifts at once (judged at the down, TQ)
       return { finger: true, timing: await timingTap('win') };
     } else if (kind === 'rush') {
-      for (let b = 0; b < 6 && await stillQte(); b += 1) await tap(cx, cy, { settle: 90 });
-      await sleep(150);
+      // Keep a continuous cadence over successive bursts (372056 needs
+      // eighteen real taps). Stop as soon as the fill exits CURRENT.
+      for (let b = 0; b < 6; b += 1) {
+        const fill = qxFillOf((await dsOf()).rop6QteFill);
+        if (fill?.kind !== 'rush' || fill.state !== 'current') break;
+        await tap(fill.x, fill.y, { settle: 60 });
+      }
     } else if (kind === 'tab' || kind === 'tabrush') {
       // [p6-TXF4] the published CURRENT ring's centre, one node per poll cycle (tapTabFamily); the legacy
       // cx/cy burst is gone (it tapped the first LIVE ring and lost every multi-node chain)
-      const tab = await tapTabFamily(stillQte);
-      return tab;
+      return tapTabFamily(dims.ds);
     } else {
       await tap(cx, cy, { settle: 350 });
     }
@@ -1439,7 +1467,7 @@ export function createToucher(page, opts = {}) {
       if (!q) return null;
       if (q.phase === null || q.phase >= 1) return q;
       if (Date.now() - t0 > ms) return q;
-      await sleep(80);
+      await sleep(q.kind === 'release' || q.kind === 'tab' ? 20 : 80);
     }
   }
   /** [TXF3] V2-TXF MF1: the release rate-settle wait. A release QTE's first live frame is
@@ -1655,7 +1683,7 @@ export function createToucher(page, opts = {}) {
         continue;
       }
       if (waits.some((w) => TAP_WAITS.includes(w))) {
-        await tap(640, 384, { settle: o.textSettle ?? 140 });
+        await tap(640, 384, { settle: o.textSettle ?? (waits.includes('text') ? 80 : 140) });
         out.taps += 1;
         motionSince = 0;
         continue;
@@ -1679,17 +1707,21 @@ export function createToucher(page, opts = {}) {
     const model = mp ? await fieldModel(mp.map) : null;
     const cast = st.castValid ? castOf(ds) : new Map();
     const cam = st.cam;
-    // a point NO object owns (offline model + the published cast with a 16 px margin): the fixed points first, then an 80x64 grid.
+    // Keep the whole quantized touch clear of the published cast and static collision model.
     // NEVER a blind fallback onto an owned point (map 6's uid9 trigger spans the whole top strip): no free point = a named refusal
     const cands = [[640, 30], [640, 738], [1240, 384], [30, 384], [640, 384], [1240, 738], [1240, 30]];
     for (let gy = 40; gy <= 728; gy += 64) for (let gx = 40; gx <= 1240; gx += 80) cands.push([gx, gy]);
+    const offsets = [-6, 0, 6]; // CSS rounding on a 390 px phone with a 1280 px design surface
+    const pad = 15 + 6; // native trigger padding plus rounding
     let pick = null;
     for (const [px, py] of cands) {
-      if (inRect(px, py, HUD_ZONE)) continue;
-      const hit = model && !model.error ? modelHit(model, px + cam[0], py + cam[1]) : null;
-      if (hit) continue;
+      if (inRect(px, py, HUD_ZONE) || inRect(px, py, HUD_ZONE_RIGHT)) continue;
+      const fx = px + cam[0];
+      const fy = py + cam[1];
+      // On map 23 (640,384) is clear but (641,384) opens uid 15.
+      if (offsets.some((dx) => offsets.some((dy) => modelHit(model, fx + dx, fy + dy)))) continue;
       let covered = false;
-      for (const r of cast.values()) if (!r.hidden && px + cam[0] >= r.x - 16 && px + cam[0] < r.x + r.w + 16 && py + cam[1] >= r.y - 16 && py + cam[1] < r.y + r.h + 16) { covered = true; break; }
+      for (const r of cast.values()) if (!r.hidden && fx >= r.x - pad && fx < r.x + r.w + pad && fy >= r.y - pad && fy < r.y + r.h + pad) { covered = true; break; }
       if (!covered) { pick = [px, py]; break; }
     }
     if (!pick) throw new Divergence('a frontier point no object owns (a poke must fire no object)', 'free point', `map ${mp ? mp.map : '?'} cam ${cam.join(',')}`, { gap: 'no-free-poke-point' });
@@ -2425,14 +2457,29 @@ export function createToucher(page, opts = {}) {
   /** Wait until the game reaches a PLAYER wait (text/choice/popup/qte/minigame) or a quiet frontier,
    *  passing through host-driven motion parks WITHOUT a tap (the solver pump: `{end:'wait'|'quiet'|'verdict'}`). */
   async function settlePlayerWait(o = {}) {
-    const budget = o.budgetMs ?? 25000;
+    // An ending can chain 35 timed narration windows (112150). Let each
+    // fresh window renew the idle budget without tapping through any of them.
+    // A frozen window, a stuck popup and the total run still have bounds.
+    const budget = o.budgetMs ?? 180000;
+    const hardLimit = o.budgetMs ?? 900000;
     const quietMs = (o.quietMs ?? 420) * TK_SLOW; // [TXF] guest frames at 30 fps
     const t0 = Date.now();
+    let progress = t0;
+    let previousMono = false;
     let lastKey = null;
     let since = 0;
     for (;;) {
       const ds = await dsOf();
       const w = waitsOf(ds);
+      const mono = w.includes('mono');
+      const now = Date.now();
+      if (now - progress > budget || now - t0 > hardLimit) return { state: 'stuck', ds, waits: w };
+      if (mono && !previousMono) progress = now;
+      previousMono = mono;
+      if (o.notices !== false && ds.rop6Tutorial && w.includes('network') && await dismissTutorialIfShown(ds)) {
+        lastKey = null;
+        continue;
+      }
       if (popupOf(ds) && !w.includes('printpopup') && !w.includes('itempop') && o.notices !== false) {
         // a HOST notice (the op224 hint / goal OnlyText): a modal the VM never waits on, so it is not on the
         // plan's timeline (the solver's facade has no such thing): dismiss it on its OK twin
@@ -2440,16 +2487,16 @@ export function createToucher(page, opts = {}) {
         lastKey = null;
         continue;
       }
-      // [FGR] 'talk' = the Talent form's script park (boot.js: talent parks are 'talk' motion; the form needs a
-      // press/swipe while one holds). Without this a strict settle spins every talent step to its budget ('stuck').
-      // No existing plan ever sees 'talk', so only strict talent plans are affected.
-      if (popupOf(ds) || w.some((x) => PLAYER_WAITS.includes(x) || x === 'talk')) return { state: 'wait', ds, waits: w };
+      // Only a mounted Talent form can require input during 'talk'. An
+      // ordinary scripted talk (e.g. 68451 after tutorial 23) runs on time.
+      if (popupOf(ds) || w.some((x) => PLAYER_WAITS.includes(x)) || (w.includes('talk') && talentOf(ds))) {
+        return { state: 'wait', ds, waits: w };
+      }
       if (w.length === 0) {
         const key = stateKey(ds);
         const now = Date.now();
         if (key !== lastKey) { lastKey = key; since = now; } else if (now - since >= (statusOf(ds) === 'done' ? quietMs * 0.6 : quietMs * 1.6)) return { state: 'quiet', ds, waits: w };
       } else lastKey = null; // a motion park resolves by itself
-      if (Date.now() - t0 > budget) return { state: 'stuck', ds, waits: w };
       await sleep(60);
     }
   }
@@ -2852,6 +2899,42 @@ export function createToucher(page, opts = {}) {
     await settleTalentToExpect(step.expect);
     return { skipped: true };
   }
+  // One DSL advance consumes one print wait. A physical tap may only
+  // finish typing or turn a page. The live result also distinguishes two
+  // consecutive prints with exactly the same text, block and wait kind.
+  async function advanceOnePrint(initial) {
+    let current = initial;
+    let taps = 0;
+    const start = Date.now();
+    while (waitsOf(current).includes('text') && !popupOf(current)) {
+      const previous = current.rop6TextTap;
+      await tap(640, 384, { settle: 80 });
+      taps += 1;
+      const sent = Date.now();
+      current = await dsOf();
+      while (current.rop6TextTap === previous && Date.now() - sent < 2000) {
+        await sleep(34);
+        current = await dsOf();
+      }
+      const result = current.rop6TextTap;
+      if (result !== previous && result?.endsWith(':advance')) {
+        // The pointer release can precede the guest frame publishing the
+        // next VM wait. Never act on the prior print again in that frame.
+        if (current.rop6Tick && waitsOf(current).includes('text') && current.rop6Text === initial.rop6Text) {
+          const tick = current.rop6Tick.split('/')[0];
+          await poll(async () => {
+            const d = await dsOf();
+            return d.rop6Tick?.split('/')[0] !== tick ? { ok: true, value: d } : { ok: false, detail: tick };
+          }, 3000, 'a guest tick published the next wait after the dialogue release', 30);
+        }
+        return taps;
+      }
+      if (result === previous || !result?.endsWith(':reveal') || Date.now() - start > 15000) break;
+    }
+    throw new Divergence('dialogue release acknowledged', 'advance', current.rop6TextTap ?? 'none',
+      { block: current.rop6Block, taps, waits: current.rop6Waits });
+  }
+
   async function stepAdvance(step) {
     const n = Number.isInteger(step.n) ? step.n : 1;
     let taps = 0;
@@ -2873,8 +2956,12 @@ export function createToucher(page, opts = {}) {
           }
         }
         const s3 = await dsOf();
-        if (popupOf(s3)) await strikePopup(s3); else await tap(640, 384, { settle: 150 });
-        taps += 1;
+        if (!popupOf(s3) && waitsOf(s3).includes('text')) {
+          taps += await advanceOnePrint(s3);
+        } else {
+          if (popupOf(s3)) await strikePopup(s3); else await tap(640, 384, { settle: 150 });
+          taps += 1;
+        }
       }
       await settleAdvanceToExpect(step.expect);
       return { taps };
@@ -2896,7 +2983,7 @@ export function createToucher(page, opts = {}) {
   /** [FGR] F-FGR8: after an advance tap the chain may run timed motion (talk) plus a map jump
    *  before the planned post-state parks (S12 step 476: text -> talk seconds -> 26006@8 text) — the
    *  step check must not race it. So the step settles to the PLANNED post-state (the declared
-   *  block/map/waits keys, stable x2), bounded, with NO extra taps (talk resolves by time; a second
+   *  block/map/waits keys, stable x2), bounded, with no extra dialogue taps (talk resolves by time; a second
    *  tap would eat the next line). On expiry it returns and the step check throws precisely. */
   async function settleAdvanceToExpect(expect) {
     if (!expect || typeof expect !== 'object') return;
@@ -2910,13 +2997,20 @@ export function createToucher(page, opts = {}) {
       const d = await dsOf();
       const w = asSet(waitsOf(d).join(','));
       const m = mapOf(d);
+      // Form 36 blocks the clock. Dismiss just that overlay, then wait for
+      // the same declared post-state through any subsequent timed talk.
+      if (d.rop6Tutorial && w === 'network' && await dismissTutorialIfShown(d)) {
+        stable = 0;
+        continue;
+      }
+      const completedNotice = !w && statusOf(d) === 'done' && popupOf(d).startsWith('only:');
       const match = (wantBlock === null || String(d.rop6Block) === wantBlock)
         && (wantMap === null || (m && m.map === wantMap))
         && (wantWaits === null || w === wantWaits)
-        && (w !== '' || !popupOf(d));
+        && (w !== '' || !popupOf(d) || completedNotice);
       stable = match ? stable + 1 : 0;
       if (stable >= 2) return;
-      if (Date.now() - t0 > 90000) {
+      if (Date.now() - t0 > 180000) {
         note(`advance settle expired at block ${d.rop6Block} map ${m ? m.map : '?'} waits ${w || '(quiet)'}`);
         return;
       }
@@ -2926,7 +3020,8 @@ export function createToucher(page, opts = {}) {
   /** The wait a consumer step (choice / qte / minigame) needs. Lenient: advance text/popups until it
    *  appears (a different consumer wait is a divergence). Strict (v1.1): it must be the wait the
    *  previous step left. */
-  async function awaitConsumerWait(kind, timeoutMs = 25000) {
+  // Long conversations can require a reveal and an advance for each line.
+  async function awaitConsumerWait(kind, timeoutMs = 120000) {
     if (st.strict) {
       const s2 = await settlePlayerWait();
       if (s2.waits.includes(kind)) return s2.ds;
@@ -2967,7 +3062,18 @@ export function createToucher(page, opts = {}) {
       if (!ch.startsWith(`${row}:hit`)) throw new Divergence('the row release lands on that row', `${row}:hit:*`, ch);
     }
     if (!/:confirm$/.test(ch)) throw new Divergence('the release on the highlighted row confirms (ChangeAnsMot T @0x1b57b0)', `${row}:hit:*:confirm`, ch);
-    await poll(async () => { const d = await dsOf(); return waitsOf(d).includes('choice') ? { ok: false, detail: `waits=${d.rop6Waits} sel=${d.rop6ChoiceSel || ''}` } : { ok: true, value: d }; }, 4000, 'the select closes at the TalkBack motion-2 end');
+    await poll(async () => {
+      const d = await dsOf();
+      // A confirmed answer can immediately open the next question (e.g.
+      // 223023 -> 223200). Require the engine's answer edge into that block
+      // so a highlighted row or an unconsumed tap cannot count as a close.
+      const nextChoice = d.rop6Block !== ds.rop6Block
+        && crossOf(d).at(-1) === `select-answer:${d.rop6Block}`
+        && d.rop6Cross !== ds.rop6Cross;
+      return waitsOf(d).includes('choice') && !nextChoice
+        ? { ok: false, detail: `block=${d.rop6Block} waits=${d.rop6Waits} sel=${d.rop6ChoiceSel || ''}` }
+        : { ok: true, value: d };
+    }, 4000, 'the select closes at the TalkBack motion-2 end');
     return { row, choice: ch };
   }
   async function stepQte(step) {
@@ -3089,7 +3195,11 @@ export function createToucher(page, opts = {}) {
     // [FGR] `pass` drains like `use` in the lenient dialect; the talent kinds never drain (the next step answers the form)
     const frontierStep = ['tap', 'use', 'pass', 'merge', 'minigame', 'qte', 'choice', 'menu'].includes(step.a);
     if (strict) {
-      if (step.a !== 'wait') { const s2 = await settlePlayerWait(); out.settled = s2.state; }
+      if (step.a !== 'wait') {
+        const s2 = await settlePlayerWait();
+        if (s2.state === 'stuck') throw new Divergence('post-step wait settles', 'quiet or input', s2.ds.rop6Waits || s2.ds.rop6Popup, { block: s2.ds.rop6Block });
+        out.settled = s2.state;
+      }
     } else if (eager && frontierStep && step.a !== 'menu') {
       const dr = await drain({ choiceRow: Number.isInteger(step.choiceRow) ? step.choiceRow : 0, stopAt });
       out.drain = { quiet: dr.quiet, parked: dr.parked, taps: dr.taps, qte: dr.qte, answers: dr.answers, ...(dr.f6.length ? { f6: dr.f6 } : {}) };
@@ -3244,7 +3354,7 @@ export function createToucher(page, opts = {}) {
     // plan
     run, execStep, checkExpect, settlePlayerWait, verifyPendingItem,
     // generic legs
-    drain, awaitQuiet, winQte, poke, ensureCast, choosePoint, panBy,
+    drain, awaitQuiet, winQte, advanceOnePrint, poke, ensureCast, choosePoint, panBy,
     readHands, openInven, closeInven, armItem, passItem, mergeItems, menuRow, playMinigame,
     // primitives + oracle
     tap, drag, dragPath, oracle: readOracle, ds: dsOf, fireSeq, fireAfter, poll, sleep, note, takeCross,

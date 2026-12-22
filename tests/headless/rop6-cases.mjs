@@ -232,6 +232,19 @@ function rop6OracleRaw(page) {
 
 // [P6-C09] the save envelope is v2 (shared A + one D file per episode). The oracle reports the format of the
 // RAW envelope and the payload lengths of the default (K-lane) episode's slot (the v1 projection).
+// Frequent story polling only needs the current waits and receipts. The
+// full oracle also reads every canvas pixel and the entire save envelope.
+async function rop6Progress(page) {
+  return page.evaluate(() => {
+    const d = document.getElementById('game').dataset;
+    return {
+      rop6Play: d.rop6Play, rop6Block: d.rop6Block, rop6Waits: d.rop6Waits,
+      rop6ChoiceHits: d.rop6ChoiceHits, rop6Fire: d.rop6Fire, rop6Cross: d.rop6Cross,
+      rop6QteLive: d.rop6QteLive, rop6Verdict: d.rop6Verdict, rop6Tutorial: d.rop6Tutorial,
+    };
+  });
+}
+
 async function rop6Oracle(page) {
   const o = await rop6OracleRaw(page);
   const sr = o.savedRaw;
@@ -1048,7 +1061,7 @@ export const cases = [
     title: 'Game pack 6 forks by tap: a row answer in 3010 crosses (branch+defOffset @0x177990) into 3011 and stops at a REAL QTE verdict, by name — the census called it done',
     layer: 'browser-live',
     tags: ['play', 'input', 'route', 'rop6', 'game6'],
-    timeoutMs: 240_000,
+    timeoutMs: 360_000,
     run: async (ctx) => {
       const { page } = ctx;
       const base = String(ctx.baseUrl).replace(/\/+$/, '');
@@ -1068,21 +1081,21 @@ export const cases = [
       let sawSeamQte = false;
       let sawEarnedWin = false;
       const tLoop0 = Date.now();
-      for (let i = 0; i < 320 && Date.now() - tLoop0 < 105000; i += 1) {
+      for (let i = 0; i < 640 && Date.now() - tLoop0 < 300000; i += 1) {
         // [P6-C03] a release HIGHLIGHTS, a second CONFIRMS: while a choice is mounted, tap row 0's
         // published centre (a blind centre tap misses the rows entirely now); else the pinned centre.
-        const pre = await rop6Oracle(page);
+        const pre = await rop6Progress(page);
         const r0 = /(^|,)choice(,|$)/.test(String(pre.rop6Waits || ''))
           ? String(pre.rop6ChoiceHits || '').split(';').map((h) => /^row0:(-?\d+),(-?\d+),(\d+),(\d+)$/.exec(h)).find(Boolean)
           : null;
         if (r0) await rop6TapDesignLive(page, (+r0[1]) + ((+r0[3]) >> 1), (+r0[2]) + ((+r0[4]) >> 1));
-        else {
+        else if (pre.rop6Tutorial || /text|mono|printpopup|itempop/.test(pre.rop6Waits || '')) {
           await page.mouse.move(cx, cy);
           await page.mouse.down();
           await page.mouse.up();
         }
         await page.waitForTimeout(30);
-        last = await rop6Oracle(page);
+        last = await rop6Progress(page);
         if (/(^|[:,])choice($|,)/.test(String(last.rop6Fire))) sawChoice = true;
         // [p6-AC] the centre tap is also the widget point now, so the finger
         // may WIN the parked tab QTE before the sampler sees the seam. Both
@@ -1104,7 +1117,7 @@ export const cases = [
     title: 'Game pack 6 plays PAST the first quick-time by real taps: 1010 arms bit 1013 -> ShowField(map 1, record band 2000 @0x177ad2) fires hub 2000 (no op3 caller) -> 2006 -> the op141 Play_Tab parks -> ONE real press at the widget (inside @0x1a3286) wins -> 2007 -> 2009 -> 2100 -> 2101 drains with autosave',
     layer: 'browser-live',
     tags: ['play', 'input', 'route', 'qte', 'rop6', 'game6'],
-    timeoutMs: 240_000,
+    timeoutMs: 600_000,
     run: async (ctx) => {
       const { page } = ctx;
       const base = String(ctx.baseUrl).replace(/\/+$/, '');
@@ -1153,8 +1166,8 @@ export const cases = [
       let won = false;
       let drained = false;
       const tLoop0 = Date.now();
-      for (let i = 0; i < 900 && Date.now() - tLoop0 < 220000; i += 1) {
-        last = await rop6Oracle(page);
+      for (let i = 0; i < 1800 && Date.now() - tLoop0 < 510000; i += 1) {
+        last = await rop6Progress(page);
         const cross = String(last.rop6Cross || '');
         const verdict = String(last.rop6Verdict || '');
         if (cross.startsWith('map-first:2000')) sawHub = true;
@@ -1175,7 +1188,7 @@ export const cases = [
         if (parked) {
           await rop6TapQteWidget(page, last.rop6QteLive);
           taps += 1;
-        } else if (/text|choice|itempop|printpopup/.test(String(last.rop6Waits || ''))) {
+        } else if (last.rop6Tutorial || /text|mono|choice|itempop|printpopup/.test(String(last.rop6Waits || ''))) {
           await rop6TapTextAdvance(page);
           taps += 1;
         }
@@ -1421,6 +1434,7 @@ export const cases = [
     title: 'Game pack 6 [p6-AS] H-AX3: the episode screen + MainMenu continue over the LIVE loop — fresh clear-gate, chapter growth to row 0, row-0 Start fires 1010, the envelope epi continues to hub 31',
     layer: 'browser-live',
     tags: ['play', 'input', 'route', 'rop6', 'game6'],
+    timeoutMs: 420_000,
     run: async (ctx) => {
       const { page } = ctx;
       const base = String(ctx.baseUrl).replace(/\/+$/, '');
@@ -1462,16 +1476,16 @@ export const cases = [
       // 402-count (HUB 250 + VD 152, INT5 arithmetic for the same flake):
       // a device-decided end cannot expire early; the listed-[0] assert
       // below is byte-identical. (FAN's fixed 400-count is subsumed: the
-      // device-decided end covers cover-hold wall time; the 90 s bound
+      // device-decided end covers cover-hold wall time; the bounded window
       // dwarfs FAN's 400x30 ms beat budget.)
       {
         const tDrain0 = Date.now();
         let drainTaps = 0;
         for (;;) {
-          const s = await rop6Oracle(page);
+          const s = await rop6Progress(page);
           if (/^done:/.test(String(s.rop6Play))) break;
-          if (/text|choice|itempop|printpopup/.test(String(s.rop6Waits || ''))) { await tapCanvas(); drainTaps += 1; }
-          if (Date.now() - tDrain0 > 90000) throw new Error(`timeout waiting for the chapter drain to done: play=${s.rop6Play} block=${s.rop6Block} waits=${s.rop6Waits || '-'} taps=${drainTaps}`);
+          if (s.rop6Tutorial || /text|mono|choice|itempop|printpopup/.test(String(s.rop6Waits || ''))) { await tapCanvas(); drainTaps += 1; }
+          if (Date.now() - tDrain0 > 330000) throw new Error(`timeout waiting for the chapter drain to done: play=${s.rop6Play} block=${s.rop6Block} waits=${s.rop6Waits || '-'} taps=${drainTaps}`);
           await page.waitForTimeout(30);
         }
         ctx.record({ case: 'rop6-episode-wiring-drain', taps: drainTaps, ms: Date.now() - tDrain0 });

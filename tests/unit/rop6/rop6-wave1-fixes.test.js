@@ -21,7 +21,7 @@ import { createRop6HostState } from '../../../src/packs/rop6/host/state.js';
 import { createRop6OverlaysHost } from '../../../src/packs/rop6/host/overlays.js';
 import { mountRoP6TalkextrasForm, roP6TalkextrasCell } from '../../../src/packs/rop6/ui/talk-extras.js';
 import { parseRoP6Form } from '../../../src/packs/rop6/ui/forms.js';
-import { createRoP6FieldView, createRoP6SlmResolver, parseRoP6Field, roP6FieldCameraFocus, roP6FieldSetZoom, roP6FieldSetZoomFactor } from '../../../src/packs/rop6/render/field.js';
+import { createRoP6FieldView, createRoP6SlmResolver, parseRoP6Field, roP6FieldCameraFocus, roP6FieldSetZoom, roP6FieldSetZoomFactor, roP6FieldSetTouchEffect, roP6FieldStepTouchEffect } from '../../../src/packs/rop6/render/field.js';
 import { paintRoP6CutOp, paintRoP6FieldOps } from '../../../src/packs/rop6/render/paint.js';
 import { planRoP6Scene } from '../../../src/packs/rop6/render/scene.js';
 import { roP6FadeStageOps } from '../../../src/packs/rop6/render/effects.js';
@@ -329,6 +329,47 @@ test('P1-09: holdMotionParks:true animates op85 zoom over frames (instant when f
   rop6ApplyFieldOrCamEvent(fx2, { k: 'field', op: 85, args: [1, 150, 4] }, view2);
   assert.equal(fx2.fieldZoomAnim, null, 'no multi-frame anim without the hold');
   assert.equal(view2.zoom, 150, 'instant zoom lands immediately');
+});
+
+function fieldSeven() {
+  const bytes = fs.readFileSync(path.join(ASSETS6, 'blobs', 'slm.png', '1_7.bin'));
+  return createRoP6FieldView(parseRoP6Field(new Uint8Array(bytes), 7));
+}
+
+test('map 7 window zoom follows the target on every frame and clamps the final view (7065)', () => {
+  const view = fieldSeven();
+  const fx = makeSceneFx();
+  assert.deepEqual([view.header.w, view.header.h], [1536, 768]);
+  const zoom = (pct) => rop6ApplyFieldOrCamEvent(fx, { k: 'field', op: 85, args: [6, pct, 6] }, view);
+  for (const target of [130, 100]) {
+    zoom(target);
+    for (let i = 0; i < 6; i += 1) {
+      rop6StepSceneFx(fx, stepCtx(view));
+      assert.equal(view.cam.x, Math.trunc(1536 * view.zoom / 100) - 1280, `right edge at ${view.zoom}%`);
+      assert.equal(view.cam.y, 0);
+    }
+  }
+  assert.deepEqual(view.cam, { x: 256, y: 0 });
+});
+
+test('instant field zoom uses the new scaled origin and integer half-size of an interior target', () => {
+  const view = fieldSeven();
+  const fx = makeSceneFx();
+  // uid 9 has x=397 and w=624. At 115% its center is 456 + (717 >> 1).
+  rop6ApplyFieldOrCamEvent(fx, { k: 'field', op: 85, args: [9, 115, 1] }, view);
+  assert.deepEqual(view.cam, { x: 174, y: 0 });
+  rop6ApplyFieldOrCamEvent(fx, { k: 'field', op: 85, args: [9, 100, 1] }, view);
+  assert.deepEqual(view.cam, { x: 69, y: 0 });
+});
+
+test('uid -1 keeps the last field touch after the ring disappears', () => {
+  const view = fieldSeven();
+  const fx = makeSceneFx();
+  roP6FieldSetTouchEffect(view, 900, 400, 0, [1]);
+  roP6FieldStepTouchEffect(view);
+  assert.equal(view.touchEffect, null);
+  rop6ApplyFieldOrCamEvent(fx, { k: 'field', op: 85, args: [-1, 130, 1] }, view);
+  assert.deepEqual(view.cam, { x: 530, y: 136 });
 });
 
 test('P1-09/P2 #15: op90 flashlight move animates; sc===null leaves sceneFx.flashlight untouched', () => {
@@ -693,6 +734,7 @@ function makeAudioEnv(policy) {
     play() {
       plays.push(this.getAttribute('src'));
       if (policy === 'reject') return Promise.reject(Object.assign(new Error('blocked'), { name: 'NotAllowedError' }));
+      if (typeof policy === 'function') return policy(this);
       if (policy === 'pending') return new Promise(() => {});
       this.paused = false;
       return Promise.resolve();
@@ -713,6 +755,49 @@ function makeAudioEnv(policy) {
   };
   return { doc, win, byId, plays };
 }
+
+test('Pack 6 audio dispose cancels in-flight probes before their promises settle', async () => {
+  const completions = [];
+  const env = makeAudioEnv(() => new Promise((resolve, reject) => completions.push({ resolve, reject })));
+  const host = createRoP6AudioHost(env);
+  host.unlock();
+  const channels = [...host.live.keys()];
+  assert.equal(channels.length, ROP6_AUDIO_CHANNEL_IDS.length);
+  assert.equal(completions.length, channels.length);
+  host.dispose();
+  assert.equal(host.live.size, 0);
+  const attached = channels.flatMap((el) => [...el.listeners.values()]).flat().length;
+  for (const [i, task] of completions.entries()) {
+    if (i % 2) task.reject(new Error('late play failure'));
+    else task.resolve();
+  }
+  await flush();
+  assert.deepEqual({ attached, recreated: host.live.size }, { attached: 0, recreated: 0 });
+});
+
+test('Pack 6 audio hands an unlocking channel to a real clip without a stale retry', async () => {
+  let failProbe;
+  const env = makeAudioEnv((el) => {
+    if (el.id === ROP6_AUDIO_CHANNEL_IDS[0] && el.getAttribute('src') === ROP6_SILENT_WAV) {
+      return new Promise((_, reject) => { failProbe = reject; });
+    }
+    return Promise.resolve();
+  });
+  const host = createRoP6AudioHost(env);
+  host.unlock();
+  const el = env.doc.getElementById(ROP6_AUDIO_CHANNEL_IDS[0]);
+  el.setAttribute('src', 'music.wav');
+  await el.play();
+  failProbe(new Error('late play failure'));
+  await flush();
+  host.unlock();
+  assert.equal(env.plays.length, ROP6_AUDIO_CHANNEL_IDS.length + 1, 'late failure must not restart idle channels');
+  assert.equal(el.getAttribute('src'), 'music.wav');
+  assert.equal(el.muted, false);
+  assert.equal(host.live.get(el).want, true);
+  assert.equal(el.listeners.get('error').length, 1, 'only the real error listener remains');
+  host.dispose();
+});
 
 test('P2 #16: audio unlock probe survives play() rejection and error events (cleanup + re-arm)', async () => {
   const rejected = makeAudioEnv('reject');

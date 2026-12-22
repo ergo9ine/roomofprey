@@ -477,7 +477,8 @@ async function buildAbsStage(page, formId, mode) {
 
     let root; let absForm = null; let store = null; let tapFn; let episode = null; let windowKP = null; let catalogInfo = null; let windowMenuRec = null; let episodeStart = null; let missionDragFn = null; let kpDigitOffsets = [];
     if (md === 'costume') {
-      store = cos.createRoP6CostumeStore({ charCount: 1 });
+      // Exercise the original guest's ownership pool. Theater owns every outfit.
+      store = cos.createRoP6CostumeStore({ charCount: 1, theater: false });
       root = cos.mountRoP6CostumeScreen(form, { store, charIndex: 0, formBytes: blobs[fid - 1] });
       absForm = root.form;
       tapFn = (x, y) => root.tapCostume(x, y);
@@ -686,7 +687,8 @@ async function buildAbsStage(page, formId, mode) {
       const crecs = [];
       for (let k = 0; k < 28; k += 1) crecs.push(new Uint8Array(await (await fetch('/assets6/blobs/costume.png/1_' + k + '.bin')).arrayBuffer()));
       const catalog = cmod.parseRoP6CostumeCatalog({ info: cinfo, records: crecs });
-      store = cos.createRoP6CostumeStore({ charCount: 2 });
+      // Exercise the original guest's ownership pool. Theater owns every outfit.
+      store = cos.createRoP6CostumeStore({ charCount: 2, theater: false });
       root = cos.mountRoP6CostumeScreen(form, { store, charIndex: 0, catalog, formBytes: blobs[fid - 1] });
       absForm = root.form;
       const loader = amod.createRop6AssetLoader({
@@ -1651,10 +1653,10 @@ const rop6MobileEpisodeTouch = {
     const offs = Object.entries(stage.reach).filter(([, v]) => v).map(([k]) => Number(k));
     assert.ok(offs.length > 0, 'shown controls resolve through the real hit-test');
     const big = await page.evaluate(() => {
-      const c = window.__r6.cells.find((x) => x.rect.w === 980 && x.rect.h === 508);
+      const c = window.__r6.cells.find(({ rect }) => rect.x === 130 && rect.y === 244 && rect.w === 979 && rect.h === 507);
       return c ? c.offset : null;
     });
-    assert.ok(big, 'the (130,244,980,508) list-area panel ships on the form');
+    assert.ok(big, 'the 980x508 list panel anchors to (130,244,979,507) on the 1280x768 surface');
     const p = await page.evaluate((o) => window.__r6.tapPoint(o), big);
     const t = await realTap(page, p.x, p.y);
     assert.equal(t.out.hit, big, 'the real tap resolved to the list-area control');
@@ -2023,7 +2025,7 @@ const rop6MobileMainMenuContinueTouch = {
     await openOrigin(page, baseUrl);
     const stage = await buildAbsStage(page, 25, 'mainmenu-continue');
     assert.equal(stage.formId, 25);
-    assert.deepEqual(stage.episode.cell, { x: 0, y: 151, w: 262, h: 88 }, 'the shipped Continue touch cell @0xefc');
+    assert.deepEqual(stage.episode.cell, { x: 0, y: 151, w: 261, h: 88 }, 'the anchored Continue touch cell @0xefc');
     assert.equal(stage.episode.continueEpi, 1, 'the save envelope names episode 1 ([GS+6] restored by LoadKData @0x151978)');
     const t = await realTap(page, 100, 180);
     assert.equal(t.out.activated, true, 'release-inside activates the cell the real hit-test resolved');
@@ -2468,7 +2470,8 @@ async function buildAmBuyStage(page) {
     const crecs = [];
     for (let k = 0; k < 28; k += 1) crecs.push(new Uint8Array(await (await fetch('/assets6/blobs/costume.png/1_' + k + '.bin')).arrayBuffer()));
     const catalog = cmod.parseRoP6CostumeCatalog({ info: cinfo, records: crecs });
-    const store = cos.createRoP6CostumeStore({ charCount: 1 });
+    // Exercise the original guest's ownership pool. Theater owns every outfit.
+    const store = cos.createRoP6CostumeStore({ charCount: 1, theater: false });
     const net = netm.createRoP6Net();
     const popupMount = pop.mountRoP6Popup(forms[2], blobs[2], dec.get('/0'));
     const root = cos.mountRoP6CostumeScreen(form, { store, charIndex: 0, catalog, net, popupMount, formBytes: blobs[19] });

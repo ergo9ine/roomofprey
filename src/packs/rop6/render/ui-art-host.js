@@ -18,7 +18,7 @@
  * @module packs/rop6/render/ui-art-host
  */
 import { planRoP6Frame, paintRoP6FramePlanned, withRoP6Clip } from './frame.js';
-import { roP6CutAtTick, rop6SettledSteady } from './spritestate.js';
+import { roP6CutAtTick, rop6CutPeriodTicks, rop6SettledSteady } from './spritestate.js';
 import { rop6AdjustFormTree } from '../ui/summary.js';
 import { rop6UiFormElements } from '../ui/binder.js';
 import { createRop6TreePainter } from './tree-painter.js';
@@ -26,7 +26,7 @@ import { roP6TalkextrasCell, ROP6_TALK_CELLS } from '../ui/talk-extras.js';
 import { hudPaintOps, hudTimerOps, rop6PassFaceRef } from './hud-paint.js';
 import { invenPaintOps, rop6InvenFadeAlpha } from './inventory-painter.js';
 import { ROP6_OPT_TAB_OFFSETS, ROP6_OPT_TAB_SPRITES } from './options-paint.js';
-import { ROP6_EP_ARROWS, ROP6_EP_LIST_AREA, ROP6_EP_TABS, rop6EpHeaderText, rop6EpisodeOverviewAchievementLine, rop6EpisodeTextBackingOps } from '../ui/screens.js';
+import { ROP6_EP_ARROWS, ROP6_EP_OVERVIEW_TWINS, ROP6_EP_LIST_AREA, ROP6_EP_TABS, rop6EpHeaderText, rop6EpisodeOverviewAchievementLine, rop6EpisodePercentage, rop6EpisodeTextBackingOps } from '../ui/screens.js';
 import { ROP6_OPTION_TABS } from '../ui/options.js';
 import { roP6TheaterBarTwinLive } from '../ui/theater.js';
 import { rop6TheaterTitle, ROP6_THEATER_THUMB_ARGB } from './theater-paint.js';
@@ -687,15 +687,15 @@ export function rop6CreateMainMenuArtBridge(host, tick) {
   };
 }
 
-function paintEpisodeListRows(host, rows, tick, sidePage = 0) {
+function paintEpisodeListRows(host, rows, tick, sidePage = 0, listY = 0) {
   const { ctx2d, canvas } = host;
   const sx = canvas.width / ROP6_DESIGN_W;
   const sy = canvas.height / ROP6_DESIGN_H;
   ctx2d.save();
   ctx2d.beginPath();
-  ctx2d.rect(ROP6_EP_LIST_AREA.x * sx, ROP6_EP_LIST_AREA.y * sy, ROP6_EP_LIST_AREA.w * sx, ROP6_EP_LIST_AREA.h * sy);
+  ctx2d.rect(ROP6_EP_LIST_AREA.x * sx, (ROP6_EP_LIST_AREA.y + listY) * sy, ROP6_EP_LIST_AREA.w * sx, ROP6_EP_LIST_AREA.h * sy);
   ctx2d.clip();
-  ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
+  ctx2d.setTransform(sx, 0, 0, sy, 0, listY * sy);
   for (const r of rows) {
     // [P6-UI-33] Short Theater rows carry yellow/olive `[보상: ...]`
     // subtitles over the sky art: a dark plate under every row keeps them
@@ -717,9 +717,9 @@ function paintEpisodeListRows(host, rows, tick, sidePage = 0) {
   for (const r of rows) {
     const label = r.label || r.title || `epi ${r.epi ?? r.goalIdx ?? '?'}`;
     if (host.fontReady()) {
-      host.drawText({ text: label, slot: 1, x: r.rect.x + 28, y: r.rect.y + (r.rect.h >> 1), w: 660, align: 0x11, fill: 0xfff2f4f8 });
+      host.drawText({ text: label, slot: 1, x: r.rect.x + 28, y: r.rect.y + listY + (r.rect.h >> 1), w: 660, align: 0x11, fill: 0xfff2f4f8 });
     } else {
-      host.fallbackText(label, r.rect.x + 28, r.rect.y + r.rect.h / 2, 28, '#f2f4f8', 'left');
+      host.fallbackText(label, r.rect.x + 28, r.rect.y + listY + r.rect.h / 2, 28, '#f2f4f8', 'left');
     }
   }
   ctx2d.restore();
@@ -738,19 +738,35 @@ function paintEpisodeScrollTrack(host, tick) {
   return rop6BlitSpriteData(host, { set: 257, data: 10, x: 1109, y: 244, tick }) > 0;
 }
 
-function paintEpisodeTabsAndArrows(host, { counts, sidePage, tabs, scState, tick }) {
+function paintEpisodeDownButtons(host, f28, counts, tick, appearTick) {
+  let ready = true;
+  for (const t of ROP6_EP_OVERVIEW_TWINS) {
+    if (t.kind !== 'down' || !(counts[t.page] > 0)) continue;
+    const slots = f28?.slotsByName.get(t.art);
+    if (!slots) { ready = false; continue; }
+    const clip = f28.byName.get(t.art)?.clipRect ?? t.artRect;
+    if (appearTick === null) {
+      blitHeldState(host, slots, 1, t.artRect, tick, clip);
+      continue;
+    }
+    const state = rop6SettledSteady(slots, 1, appearTick, rop6ParsedFor(host));
+    const result = blitHeldState(host, slots, state.state, t.artRect, state.tick, clip);
+    if (result !== 'ready' || state.state === 0) ready = false;
+  }
+  return ready;
+}
+
+function paintEpisodeTabs(host, { counts, sidePage, scState, tick, listY }) {
   for (const t of ROP6_EP_TABS) {
     if (!(counts[t.page] > 0)) continue;
+    if (sidePage !== 0 && t.page === 0) continue; // the full Main label below occupies this twin
     const cur = t.page === sidePage;
     const r = cur ? t.actRect : t.noactRect;
     const pair = ROP6_EP_TAB_SPRITES[t.page];
     const sp = cur ? pair.act : pair.noact;
     rop6BlitSpriteData(host, { set: sp.set, data: sp.data, x: r.x, y: r.y, tick });
   }
-  if (tabs.length > 1) {
-    rop6BlitSpriteData(host, { set: 252, data: 0, x: ROP6_EP_ARROWS.left.rect.x, y: ROP6_EP_ARROWS.left.rect.y, tick });
-    rop6BlitSpriteData(host, { set: 252, data: 4, x: ROP6_EP_ARROWS.right.rect.x, y: ROP6_EP_ARROWS.right.rect.y, tick });
-  }
+
   if (scState && scState.max > 0) {
     paintEpisodeScrollTrack(host, tick);
     const body = { x: 1119, y: 254, w: 15, h: 484 };
@@ -761,8 +777,8 @@ function paintEpisodeTabsAndArrows(host, { counts, sidePage, tabs, scState, tick
   }
   // [P6-UI-33] Short Theater (`sidePage !== 0`) paints a clear `본편` return
   // tab in the main-tab hit zone exactly under the `<` back arrow area; the
-  // label sits inside the page-0 Up twin so a tap returns to the overview.
-  if (sidePage !== 0) {
+  // label sits inside the page-0 Up twin to return to the main list.
+  if (sidePage !== 0 && counts[0] > 0) {
     const r = ROP6_EP_TABS[0].rect;
     host.ctx2d.fillStyle = 'rgba(10,14,22,0.88)';
     host.ctx2d.fillRect(r.x, r.y, r.w, r.h);
@@ -776,7 +792,7 @@ function paintEpisodeTabsAndArrows(host, { counts, sidePage, tabs, scState, tick
       host.ctx2d.save();
       host.ctx2d.setTransform(1, 0, 0, 1, 0, 0);
       try {
-        host.drawText({ text: '본편', slot: 0, x: r.x + (r.w >> 1), y: r.y + (r.h >> 1), w: r.w, align: 0x12, fill: 0xffe8f2ff });
+        host.drawText({ text: '본편', slot: 0, x: r.x + (r.w >> 1), y: r.y + listY + (r.h >> 1), w: r.w, align: 0x12, fill: 0xffe8f2ff });
       } finally {
         host.ctx2d.restore();
       }
@@ -835,37 +851,79 @@ function paintEpisodeOverviewButtons(host, { row, rows, hasContinue, fadeAlpha, 
   }
 }
 
-/** Paint Form 28 Episode screen chrome, overview buttons, and mission rows.
- *  Native order: close (249), summary BG (250), title BG (253), rate BG
- *  (254/0), voice mark — no fullscreen BG sprite under the chrome. */
-export function rop6PaintEpisodeArt(host, { w, rows, sidePage, tabs, counts, hasContinue, scState, fadeAlpha, tick }) {
-  const { ctx2d, canvas } = host;
-  const sx = canvas.width / ROP6_DESIGN_W;
-  const sy = canvas.height / ROP6_DESIGN_H;
-  const row = w?.model?.rows ? w.model.rows.find((r) => r.index === w.selected) : null;
-  const headerTitle = rop6EpHeaderText(w?.model, w?.selected, sidePage) || row?.title || '';
-  // [P6-UI-24/33] The overview always carries its numeric line: a row whose
-  // completion tables have not resolved still shows `음성 있음 / ... 0%`.
-  const achLine = rows.length === 0 && row ? rop6EpisodeOverviewAchievementLine(row) : '';
-  const f28 = rop6SafeCachedFormArt(host, 27);
-  ctx2d.save();
-  ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
-  paintEpisodeChromeSprite(host, f28, 'm_sgCloseBtn', 249, 0, tick);
-  if (rows.length === 0) paintEpisodeChromeSprite(host, f28, 'm_sgSummaryTextBG', 250, 0, tick);
+/** THEATER uses SET_15 +4 (title) and +6 (background) for the selected
+ * episode. The title plays 5 on exit, 4 on entry and loops 3. The backdrop
+ * uses 3/4 on exit, 2/1 on entry and loops 0. Use the same guest ticks as
+ * __EpisodeTransration and switch back on the last cut, including cold loads. */
+function paintEpisodeScenePart(host, set, title, rect, tick, transition) {
+  if (!Number.isInteger(set) || set < 0) return false;
+  const sprite = host.ensureSprite(set);
+  if (sprite?.st !== 'ready') return false;
+  const resting = title ? 3 : 0;
+  const outgoing = transition?.active && transition.to === 0;
+  const entering = transition?.active && transition.to === 100;
+  const right = transition?.dir > 0;
+  let data = resting;
+  let time = tick;
+  if (outgoing) {
+    data = title ? 5 : (right ? 3 : 4);
+    time = transition.ticks;
+  } else if (entering || (title && !transition?.ticks)) {
+    data = title ? 4 : (right ? 2 : 1);
+  }
+  if (data !== resting) {
+    const cuts = sprite.parsed?.spriteDatas?.[data]?.cuts;
+    const duration = cuts?.length ? rop6CutPeriodTicks(cuts) : 0;
+    if (time >= duration) {
+      if (outgoing) return true;
+      time -= duration;
+      data = resting;
+    }
+  }
+  return rop6BlitSpriteData(host, { set, data, x: rect.x, y: rect.y, clip: rect, tick: time }) > 0;
+}
+
+function paintEpisodeSummary(host, form, row) {
+  const r = form?.byName.get('m_pnlSummaryText')?.rect;
+  if (!r || !row?.summary || !host.fontReady()) return;
+  // m_pnlSummaryText__OnDraw @0x1d8c8e..0x1d8cd2: SET_15 +0x10,
+  // EFont centred in the panel, keeping the original line breaks.
+  host.drawText({ text: row.summary, slot: 0, x: r.x + (r.w >> 1), y: r.y + (r.h >> 1), w: r.w, align: 0x12, fill: 0xff85949e });
+}
+
+function paintEpisodePercentage(host, form, row) {
+  const r = form?.byName.get('m_pnlEpisodeCompRate_Text')?.rect;
+  if (!r || !row) return;
+  const text = rop6EpisodePercentage(row.completion);
+  const x = r.x + r.w, y = r.y + (r.h >> 1);
+  if (host.fontReady()) host.drawText({ text, slot: 1, x, y, w: r.w, align: 0x14, fill: 0xffeef6ff });
+  else host.fallbackText(text, x, y, 24, '#eef6ff', 'right');
+}
+
+function paintEpisodeChrome(host, f28, { row, w, tick, artTick, transition, showList, short, scene }) {
+  const { ctx2d } = host;
+  // Form 28 is transparent before selection. A selected episode owns the
+  // backdrop, including the frames spent loading its sprite after a switch.
+  if (scene) {
+    ctx2d.fillStyle = '#11151c';
+    ctx2d.fillRect(0, 0, ROP6_DESIGN_W, ROP6_DESIGN_H);
+    const bg = f28?.byName.get('m_pnlBGArea')?.rect;
+    if (bg) paintEpisodeScenePart(host, row.backgroundSet, false, bg, artTick, transition);
+  }
+  if (!showList) paintEpisodeChromeSprite(host, f28, 'm_sgCloseBtn', 249, 0, tick);
+  if (!showList) paintEpisodeChromeSprite(host, f28, 'm_sgSummaryTextBG', 250, 0, tick);
   paintEpisodeChromeSprite(host, f28, 'm_sgTitleBG', 253, 0, tick);
+  const title = f28?.byName.get('m_pnlTitleArea')?.rect;
+  const titlePainted = !short && title && paintEpisodeScenePart(host, row?.titleSet, true, title, artTick, transition);
+  const headerTitle = titlePainted ? '' : rop6EpHeaderText(w?.model, w?.selected, short ? 1 : 0) || row?.title || '';
   paintEpisodeChromeSprite(host, f28, 'm_sgEpisodeCompRate', 254, 0, tick);
   // Fresh GS voice state is OFF (the 254/6 mark); the port has no
   // episode-screen voice toggle, so the off mark is the resting face.
   paintEpisodeChromeSprite(host, f28, 'm_sgVoiceOff_Mark', 254, 6, tick);
-  // Overview bottom-left voice-buy button (255/10 resting face) — the
-  // only bottom overview button a fresh, unpurchased episode shows.
-  if (rows.length === 0) paintEpisodeChromeSprite(host, f28, 'm_sgVoiceBuyBtn_Left', 255, 10, tick);
-  paintEpisodeOverviewButtons(host, { row, rows, hasContinue, fadeAlpha, tick });
-  paintEpisodeTabsAndArrows(host, { counts, sidePage, tabs, scState, tick });
-  if (headerTitle) paintEpisodeTextScrim(ctx2d, 'header', { x: 332, y: 48, w: 620, h: 48 });
-  if (achLine) paintEpisodeTextScrim(ctx2d, 'progress', { x: 360, y: 112, w: 560, h: 36 });
-  ctx2d.restore();
-  if (rows.length > 0) paintEpisodeListRows(host, rows, tick, sidePage);
+  return headerTitle;
+}
+
+function paintEpisodeLabels(host, headerTitle, achLine) {
   if (headerTitle) {
     if (host.fontReady()) {
       host.drawText({ text: headerTitle, slot: 0, x: 642, y: 72, w: 620, align: 0x12, fill: 0xfff4f8fc });
@@ -880,10 +938,52 @@ export function rop6PaintEpisodeArt(host, { w, rows, sidePage, tabs, counts, has
       host.fallbackText(achLine, 642, 130, 24, '#eef6ff');
     }
   }
+}
+
+/** Repaint the selected episode throughout the list's opening and closing slides. */
+export function rop6PaintEpisodeArt(host, { w, rows, sidePage, tabs, counts, hasContinue, scState, fadeAlpha, tick, artTick = tick, transition = null, vis = null, downTick = null }) {
+  const showList = vis ? vis.listShown : rows.length > 0;
+  const listY = vis?.listY ?? 0;
+  let downReady = false;
+  const { ctx2d, canvas } = host;
+  const sx = canvas.width / ROP6_DESIGN_W;
+  const sy = canvas.height / ROP6_DESIGN_H;
+  const row = w?.model?.rows ? w.model.rows.find((r) => r.index === w.selected) : null;
+  const scene = Number.isInteger(row?.backgroundSet) && row.backgroundSet >= 0;
+  const short = (vis && !showList ? 0 : sidePage) === 1;
+  const achLine = !scene && !showList && row ? rop6EpisodeOverviewAchievementLine(row) : '';
+  const f28 = rop6SafeCachedFormArt(host, 27);
+  ctx2d.save();
+  ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
+  const headerTitle = paintEpisodeChrome(host, f28, { row, w, tick, artTick, transition, showList, short, scene });
+  // Overview bottom-left voice-buy button (255/10 resting face) — the
+  // only bottom overview button a fresh, unpurchased episode shows.
+  if (!showList) paintEpisodeChromeSprite(host, f28, 'm_sgVoiceBuyBtn_Left', 255, 10, tick);
+  if (!showList) paintEpisodeOverviewButtons(host, { row, rows, hasContinue, fadeAlpha, tick });
+  if (tabs.length > 1) {
+    rop6BlitSpriteData(host, { set: 252, data: 0, x: ROP6_EP_ARROWS.left.rect.x, y: ROP6_EP_ARROWS.left.rect.y, tick });
+    rop6BlitSpriteData(host, { set: 252, data: 4, x: ROP6_EP_ARROWS.right.rect.x, y: ROP6_EP_ARROWS.right.rect.y, tick });
+  }
+  if (showList || !vis) {
+    ctx2d.save();
+    ctx2d.setTransform(sx, 0, 0, sy, 0, listY * sy);
+    paintEpisodeTabs(host, { counts, sidePage, scState, tick, listY });
+    ctx2d.restore();
+  } else {
+    downReady = paintEpisodeDownButtons(host, f28, counts, tick, downTick);
+  }
+  if (headerTitle) paintEpisodeTextScrim(ctx2d, 'header', { x: 332, y: 48, w: 620, h: 48 });
+  if (achLine) paintEpisodeTextScrim(ctx2d, 'progress', { x: 360, y: 112, w: 560, h: 36 });
+  ctx2d.restore();
+  if (scene) paintEpisodePercentage(host, f28, row);
+  if (!showList) paintEpisodeSummary(host, f28, row);
+  if (rows.length > 0) paintEpisodeListRows(host, rows, tick, sidePage, listY);
+  paintEpisodeLabels(host, headerTitle, achLine);
   if (fadeAlpha < 100) {
     ctx2d.fillStyle = `rgba(0,0,0,${(100 - Math.max(0, fadeAlpha)) / 100})`;
     ctx2d.fillRect(0, 0, canvas.width, canvas.height);
   }
+  return downReady;
 }
 
 function passFaceSetOf(tables, charIdx) {

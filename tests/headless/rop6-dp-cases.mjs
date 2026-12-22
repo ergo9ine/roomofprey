@@ -78,10 +78,13 @@ const PROBE = `(() => {
     const ft = P.fillText;
     P.fillText = function (s, ...a) {
       try {
-        if (this.canvas && this.canvas.id === 'game' && /RoP6NanumGothic/.test(this.font) && dp.text.length < 40) {
+        if (this.canvas && this.canvas.id === 'game' && /RoP6NanumGothic/.test(this.font) &&
+            (!dp.dialogueGlyph || String(s) === dp.dialogueGlyph) && (dp.text.length < 40 || !dp.firstLoaded)) {
           let st = 'absent';
           for (const f of document.fonts) if (f.family.replace(/["']/g, '') === 'RoP6NanumGothic') st = f.status;
-          dp.text.push({ font: this.font, face: st, a: Math.round(this.getTransform().a * 1e6) / 1e6, t: Math.round(performance.now()) });
+          const draw = { glyph: String(s), font: this.font, face: st, a: Math.round(this.getTransform().a * 1e6) / 1e6, t: Math.round(performance.now()) };
+          if (dp.text.length < 40) dp.text.push(draw);
+          if (st === 'loaded' && !dp.firstLoaded) dp.firstLoaded = draw;
         }
       } catch (e) { /* probe */ }
       return ft.call(this, s, ...a);
@@ -211,8 +214,10 @@ async function toHub(page, input = 'touch') {
 }
 
 /** Harness-only staging (MG precedent): a fresh engine save at block N, then continue by touch. */
-async function enterStaged(page, base, block) {
-  await page.goto(`${base}/?game=6`, { waitUntil: 'domcontentloaded' });
+async function stageBlock(page, base, block) {
+  // A neutral same-origin document prevents the previous game from
+  // overwriting the save on unload or starting a second font fetch.
+  await page.goto(`${base}/styles.css`, { waitUntil: 'domcontentloaded' });
   await page.evaluate(async (N) => {
     const save = await import('/src/packs/rop6/core/save.js');
     try { localStorage.clear(); } catch { /* noop */ }
@@ -220,6 +225,10 @@ async function enterStaged(page, base, block) {
     gs.setCurEpisodeIdx(0);
     save.writeRoP6Save(localStorage, gs, new TextEncoder().encode(JSON.stringify({ block: N, frame: 0, clear: [0, 0, 0] })), Date.now(), {});
   }, block);
+}
+
+async function enterStaged(page, base, block) {
+  await stageBlock(page, base, block);
   const b = await bootFresh(page, base);
   assert.ok((b.ds.rop6Resume || '').indexOf(`${block}:saved`) === 0, `staged save resumes at ${block} (${b.ds.rop6Resume})`);
   await toHub(page);
@@ -257,7 +266,7 @@ async function drainFrontier(page) {
       const c = center(rows[0]);
       await soft(tapUntil(page, c.x, c.y, (v) => !(v.ds.rop6Waits || '').includes('choice'), 'choice answers', 'touch', 5000));
     } else if (w.some((x) => ['text', 'printpopup', 'itempop'].includes(x))) {
-      await soft(tapUntil(page, 640, 384, (v, b) => v.ds.rop6Text !== b.ds.rop6Text || v.ds.rop6Waits !== b.ds.rop6Waits || v.ds.rop6Block !== b.ds.rop6Block, 'text advances', 'touch', 5000));
+      await soft(tapUntil(page, 640, 384, (v, b) => v.ds.rop6TextTap !== b.ds.rop6TextTap || v.ds.rop6Text !== b.ds.rop6Text || v.ds.rop6Waits !== b.ds.rop6Waits || v.ds.rop6Block !== b.ds.rop6Block, 'text advances', 'touch', 5000));
     } else if (w.some((x) => ['qte', 'minigame', 'talent'].includes(x))) {
       throw new Error(`the drain met a verdict park (${w.join(',')}) at block ${o.ds.rop6Block} — never auto-won`);
     } else {
@@ -409,7 +418,7 @@ async function stagedChoice(page, baseUrl) {
     if ((v.ds.rop6Waits || '').includes('choice') && v.ds.rop6ChoiceHits) return { ok: true, value: v };
     if ((v.ds.rop6Waits || '').includes('text')) {
       try {
-        await tapUntil(page, 640, 384, (w, b) => w.ds.rop6Text !== b.ds.rop6Text || w.ds.rop6Waits !== b.ds.rop6Waits, 'text advances', 'touch', 5000);
+        await tapUntil(page, 640, 384, (w, b) => w.ds.rop6TextTap !== b.ds.rop6TextTap || w.ds.rop6Text !== b.ds.rop6Text || w.ds.rop6Waits !== b.ds.rop6Waits, 'text advances', 'touch', 5000);
       } catch { /* the next poll decides */ }
     }
     return { ok: false, detail: `waits=${v.ds.rop6Waits}` };
@@ -686,7 +695,7 @@ const rop6DpTapsKeypad = {
       if (/"game":"keypad"/.test(v.ds.rop6MinigameLive || '') && v.ds.rop6MinigameHits) return { ok: true, value: v };
       if ((v.ds.rop6Waits || '').includes('text')) {
         try {
-          await tapUntil(page, 640, 384, (w, b) => w.ds.rop6Text !== b.ds.rop6Text || w.ds.rop6Waits !== b.ds.rop6Waits, 'text advances', 'touch', 5000);
+          await tapUntil(page, 640, 384, (w, b) => w.ds.rop6TextTap !== b.ds.rop6TextTap || w.ds.rop6Text !== b.ds.rop6Text || w.ds.rop6Waits !== b.ds.rop6Waits, 'text advances', 'touch', 5000);
         } catch { /* the next poll decides */ }
       }
       return { ok: false, detail: `waits=${v.ds.rop6Waits}` };
@@ -721,6 +730,18 @@ async function titleWindow(page, cdp, ms) {
   };
 }
 
+async function settledTitle(page) {
+  return poll(page, async () => {
+    const s = await oracle(page);
+    const { rop6Paint: still, rop6PaintLive: live, rop6FrameErr: fault } = s.ds;
+    assert.ok(!fault, `no title frame fault (${fault})`);
+    // Form 33 opens on one background. Wait for all nine static parts
+    // and the five live parts (vignette, logo and touch prompt).
+    const ready = /^9\/\d+$/.test(still) && /^5\/\d+$/.test(live);
+    return ready ? { ok: true, value: s } : { ok: false, detail: `static=${still} live=${live}` };
+  }, 60000, 'complete static and animated title');
+}
+
 const rop6DpTitleCost = {
   id: 'rop6-dp-title-cost',
   title: 'P6-DP PH-07: title idle at CDP CPU 4x — the fixed title (opaque memo + static raster cache) vs the pre-fix painter (per-frame countOpaque + per-frame draw), same page, before-leg sources served by route',
@@ -735,21 +756,14 @@ const rop6DpTitleCost = {
     await cdp.send('Performance.enable');
     const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'host', 'boot.js'), 'utf8');
     const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'host', 'frame-input.js'), 'utf8');
-    const memoLine = 'framePixels += opaqueOf(im.rgba);';
-    const cacheFrom = '      const key = rop6DpTitleKey(list);\n';
-    const cacheTo = '      return rop6DpTitleRaster.pr;\n';
-    const i0 = appSrc.indexOf(cacheFrom);
-    const i1 = appSrc.indexOf(cacheTo, i0);
-    assert.ok(bootSrc.includes(memoLine) && i0 > 0 && i1 > i0, 'the fixed title lines are in the tree');
-    // before = the pre-fix title painter on the SAME backing: rescan every image's alpha plane and
-    // draw every part into the live canvas under the scene transform, every frame.
-    const bootBefore = bootSrc.replace(memoLine, 'framePixels += countOpaque(im.rgba);');
-    const appBefore = appSrc.slice(0, i0)
-      + '      const vBefore = rop6DpSceneView(); ctx2d.setTransform(canvas.width / Math.max(1, vBefore.w), 0, 0, canvas.height / Math.max(1, vBefore.h), 0, 0); // [before leg] direct per-frame paint\n'
-      + '      const prBefore = titleHosts.painters.paint(ctx2d, list);\n'
-      + '      ctx2d.setTransform(1, 0, 0, 1, 0, 0);\n'
-      + '      return prBefore;\n'
-      + appSrc.slice(i1 + cacheTo.length);
+    const memoLine = 'pixels += opaqueOf(im.rgba);';
+    const rasterLine = "const c2 = cv.getContext('2d');";
+    assert.equal(bootSrc.split(memoLine).length, 2, 'one per-part opacity memo');
+    assert.equal(appSrc.split(rasterLine).length, 2, 'one title raster allocation');
+    // Keep the live passes identical. The reference rescans opacity and
+    // forces the real direct painter to redraw the static parts every tick.
+    const bootBefore = bootSrc.replace(memoLine, 'pixels += countOpaque(im.rgba);');
+    const appBefore = appSrc.replace(rasterLine, 'const c2 = null;');
     const measure = async (variant) => {
       if (variant === 'before') {
         await page.route('**/src/packs/rop6/host/boot.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', headers: { 'cache-control': 'no-store' }, body: bootBefore }));
@@ -758,6 +772,7 @@ const rop6DpTitleCost = {
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
       const t = await bootFresh(page, baseUrl);
       assert.equal(t.ds.rop6State, 'title', `${variant}: title`);
+      await settledTitle(page);
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
       await page.waitForTimeout(1500); // let the throttle settle (measurement protocol)
       const w = await titleWindow(page, cdp, 6000);
@@ -769,14 +784,9 @@ const rop6DpTitleCost = {
     const base = await measure('before');
     const fixed = await measure('after');
     ctx.record({ case: 'rop6-dp-title-cost', cpu: 4, before: base, after: fixed });
-    // [p6-VPF] VPF3: slot-1 steady art OVERLAPS (summed part px 904419 vs
-    // the memo blit 365040 + live ~12647), so the memo leg legitimately
-    // publishes fewer px than the direct leg -- equality held only for the
-    // old sparse steady. Same structure (calls equal) + memo does less work
-    // (fewer px) is the optimization's actual contract; busy% below is the
-    // perf proof.
-    assert.equal(String(fixed.paint).split('/')[0], String(base.paint).split('/')[0], `same title call structure (${fixed.paint} vs ${base.paint})`);
-    assert.ok(Number(String(fixed.paint).split('/')[1]) < Number(String(base.paint).split('/')[1]), `the memo leg paints fewer px (${fixed.paint} vs ${base.paint})`);
+    // Both variants publish the static source art, regardless of the
+    // allocation path. The steady-state CPU window measures the saved work.
+    assert.equal(fixed.paint, base.paint, 'identical static parts and source pixels');
     // [p6-VPF] VPF4: the 60% before-floor sat inside the machine-variance
     // band (observed before-busy 57.6/57.7/60+/71 across runs -- VPF3's own
     // workload change 14->11 static parts, 1206198->904419 summed px,
@@ -835,9 +845,11 @@ const rop6DpLoading = {
   },
 };
 
-const rop6DpFont = {
-  id: 'rop6-dp-font-face',
-  title: 'P6-DP PH-18: the staged RoP6NanumGothic face is registered and loaded; the first dialogue line waits for it (held font -> no text; released -> text drawn with the loaded face at 2x)',
+const dpFontCase = (timeout) => ({
+  id: timeout ? 'rop6-dp-font-timeout' : 'rop6-dp-font-face',
+  title: timeout
+    ? 'P6-DP PH-18: delayed face falls back after the gate and recovers in the same dialogue'
+    : 'P6-DP PH-18: first dialogue waits for RoP6NanumGothic and draws with the loaded face',
   layer: 'browser-live',
   tags: ['mobile', 'touch', 'rop6', 'game6', 'dp', 'font'],
   contextOptions: { ...MOBILE_CONTEXT_OPTIONS },
@@ -846,6 +858,9 @@ const rop6DpFont = {
     const { page, baseUrl } = ctx;
     const errs = collectErrors(page);
     await page.addInitScript(PROBE);
+    // New Game has multiple timed monologues before its first dialogue,
+    // well beyond the 5s font gate. Start directly at a dialogue instead.
+    await stageBlock(page, baseUrl, 3010);
     let release = null;
     const held = new Promise((r) => { release = r; });
     let fontRequests = 0;
@@ -865,20 +880,40 @@ const rop6DpFont = {
     const faces = await page.evaluate(() => [...document.fonts].map((f) => `${f.family.replace(/["']/g, '')}:${f.status}`));
     assert.ok(!faces.includes('RoP6NanumGothic:loaded'), `the face is not loaded while its bytes are held (${faces.join(',')})`);
     await toHub(page);
-    await tapUntil(page, 247, 340, (o) => o.ds.rop6State === 'episode', 'episode opens');
-    await tapUntil(page, 641, 361, (o) => o.ds.rop6State === 'play', 'New Game');
+    await tapUntil(page, 1149, 195, (o) => o.ds.rop6State === 'play', 'continue to the dialogue');
     const w = await poll(page, async () => {
       const o = await oracle(page);
       return (o.ds.rop6Waits || '').includes('text') && o.ds.rop6Text ? { ok: true, value: o } : { ok: false, detail: `waits=${o.ds.rop6Waits}` };
-    }, 30000, 'the first dialogue line waits for a tap');
-    const gated = await page.evaluate(() => window.__dp.text.length);
+    }, 120000, 'the first dialogue line waits for a tap');
+    // The skip button can paint first in backing pixels. Only the first
+    // dialogue glyph exercises the CSS transform checked below. Count all
+    // Nanum draws up to this point so the pending-font guard stays strict.
+    const glyph = w.ds.rop6Text.match(/[가-힣]/u)?.[0];
+    assert.equal(glyph, '안', 'the first dialogue glyph in block 3010');
+    const gated = await page.evaluate((target) => {
+      window.__dp.dialogueGlyph = target;
+      return window.__dp.text.length;
+    }, glyph);
     assert.equal(gated, 0, 'no RoP6NanumGothic text is drawn while the face is pending (the gate holds)');
     assert.equal(w.ds.rop6Font, 'pending');
+    if (timeout) {
+      await poll(page, async () => {
+        const o = await oracle(page);
+        assert.equal(o.ds.rop6Text, w.ds.rop6Text, 'same dialogue while waiting');
+        const first = await page.evaluate(() => window.__dp.text[0]);
+        return o.ds.rop6Font === 'timeout:fallback-face' && first?.face === 'absent'
+          ? { ok: true, value: first } : { ok: false, detail: `font=${o.ds.rop6Font}` };
+      }, 20000, 'a stalled download permits an explicit fallback');
+    }
     release();
     const drawn = await poll(page, async () => {
-      const r = await page.evaluate(() => window.__dp.text.slice(0, 3));
+      const r = await page.evaluate((afterTimeout) => {
+        if (afterTimeout) return window.__dp.firstLoaded ? [window.__dp.firstLoaded] : [];
+        return window.__dp.text.slice(0, 3);
+      }, timeout);
       return r.length ? { ok: true, value: r } : { ok: false, detail: 'no text yet' };
     }, 20000, 'the first line paints once the face loads');
+    assert.equal(drawn[0].glyph, glyph, 'sample the dialogue, not the skip button');
     assert.equal(drawn[0].face, 'loaded', `the first dialogue text is drawn with the loaded face (${JSON.stringify(drawn[0])})`);
     assert.equal(drawn[0].a, 2, 'the dialogue text is drawn at 2 backing px per CSS px');
     const f = await oracle(page);
@@ -887,9 +922,9 @@ const rop6DpFont = {
     assert.ok(facesAfter.includes('RoP6NanumGothic:loaded'), `document.fonts holds the pack-6 face, loaded (${facesAfter.join(',')})`); // [p6-INT3] the registration check, after the bytes land
     assert.equal(fontRequests, 1, 'the face is fetched once');
     assert.deepEqual(errs, [], 'no page errors');
-    return { coverage: { maps: [], endings: [], features: ['rop6-dp-font-face'] }, first: drawn[0], font: f.ds.rop6Font };
+    return { coverage: { maps: [], endings: [], features: [timeout ? 'rop6-dp-font-timeout' : 'rop6-dp-font-face'] }, first: drawn[0], font: f.ds.rop6Font };
   },
-};
+});
 
 const rop6DpTitleRasterNull = {
   id: 'rop6-dp-title-raster-null',
@@ -920,21 +955,16 @@ const rop6DpTitleRasterNull = {
         return orig.call(this, kind, ...rest);
       };
     });
-    const t = await bootFresh(page, baseUrl);
-    assert.equal(t.ds.rop6State, 'title', 'the title shows with the raster context refused');
-    assert.match(String(t.ds.rop6Paint || ''), /^\d+\/\d+$/, `rop6Paint published (${t.ds.rop6Paint})`);
-    // [p6-INT7] the title composition is no longer a fixed 14 draw calls (VPF3's steady-art forms: 11 at boot):
-    // the expectation is the call count of a clean reference boot (same browser, no sabotage) -- every part
-    // the clean title draws must also be drawn direct when the raster context is refused.
+    const booted = await bootFresh(page, baseUrl);
+    assert.equal(booted.ds.rop6State, 'title', 'the title shows with the raster context refused');
+    const t = await settledTitle(page);
     const ref = await page.context().newPage();
-    let refCalls;
     try {
-      await ref.addInitScript(() => { window.__sfbRefPage = true; });
-      const r = await bootFresh(ref, baseUrl);
-      refCalls = String(r.ds.rop6Paint || '').split('/')[0];
+      await bootFresh(ref, baseUrl);
+      const r = await settledTitle(ref);
+      assert.equal(t.ds.rop6Paint, r.ds.rop6Paint, 'the direct path paints all static title parts with the same source pixels');
+      assert.equal(t.ds.rop6PaintLive.split('/')[0], r.ds.rop6PaintLive.split('/')[0], 'matching live parts');
     } finally { await ref.close(); }
-    assert.ok(Number(refCalls) >= 8, `the clean reference title draws its parts (${refCalls} calls)`);
-    assert.equal(String(t.ds.rop6Paint || '').split('/')[0], refCalls, `all ${refCalls} title parts painted direct (${t.ds.rop6Paint})`);
     const nulls = await page.evaluate(() => window.__sfbRasterNulls);
     assert.ok(nulls >= 1, `the sabotage engaged (the raster getContext refused ${nulls}x)`);
     assert.equal(String(t.ds.rop6FrameErr || ''), '', 'no frame fault (the fallback throws nothing)');
@@ -969,6 +999,7 @@ export const cases = [
   rop6DpTapsKeypad,
   rop6DpTitleCost,
   rop6DpLoading,
-  rop6DpFont,
+  dpFontCase(false),
+  dpFontCase(true),
   rop6DpTitleRasterNull, // [p6-SFB] the null-context fallback
 ];

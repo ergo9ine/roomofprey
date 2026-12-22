@@ -14,7 +14,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { parseRoP6Tables, getRoP6Text, getRoP6Cell } from '../../../src/packs/rop6/core/tables.js';
-import { createRoP6Boot, createRoP6PlayLoop } from '../../../src/packs/rop6/host/boot.js';
+import { createRoP6Boot, createRoP6EpisodeWiring, createRoP6PlayLoop } from '../../../src/packs/rop6/host/boot.js';
 import { createRop6HostState } from '../../../src/packs/rop6/host/state.js';
 import { createRop6IngameMenusHost } from '../../../src/packs/rop6/host/ingame-menus.js';
 import { createRop6HubMenusHost } from '../../../src/packs/rop6/host/hub-menus.js';
@@ -45,6 +45,7 @@ import {
   rop6CachedFormArt, rop6PaintHudArt, rop6PaintInvenArt, rop6PaintTalkExtraOverlay,
   rop6PaintCouponArt, rop6PaintEpisodeArt,
 } from '../../../src/packs/rop6/render/ui-art-host.js';
+import { createRoP6EpisodeModeMachine, roP6EpisodeRowsModel, rop6EpisodeEntryHit } from '../../../src/packs/rop6/ui/screens.js';
 import { mountRoP6Recommend } from '../../../src/packs/rop6/ui/coupon.js';
 import { mountRoP6ShopMenu } from '../../../src/packs/rop6/ui/shop.js';
 import { planRoP6ShopMenu } from '../../../src/packs/rop6/render/shop-paint.js';
@@ -913,6 +914,79 @@ test('P1-22: rop6NarrEnsure warms Form 7 before Form 16', () => {
   assert.deepEqual(fetches.slice(0, 2), [6, 15], 'Form 7 (idx 6) warms with narration, then Form 16 (idx 15)');
   assert.ok(hostState.overlays.mono, 'mono window mounted');
   assert.equal(hostState.overlays.mono.mono.text, '본문');
+});
+
+test('Form 28 preserves the underlying canvas until an episode is selected', () => {
+  const events = [];
+  const host = spriteHost(events);
+  rop6PaintEpisodeArt(host, {
+    w: { model: { rows: [] }, selected: -1 },
+    rows: [], sidePage: 0, tabs: [], counts: [0, 0, 0], hasContinue: false,
+    scState: null, fadeAlpha: 100, tick: 45,
+  });
+  assert.ok(events.some((e) => e[0] === 'ensureSprite' && e[1] === 249), 'close button still paints');
+  assert.ok(!events.some((e) => e[0] === 'fillRect' && e.slice(2).join(',') === '0,0,1280,768'),
+    'the unselected form has no background of its own');
+});
+
+test('Form 28 restores the chapter background, names and synopsis after each list slide', () => {
+  const { rows, count } = TABLES.sheets.SET_15;
+  const model = roP6EpisodeRowsModel({ records: rows, count, textAt: (off) => getRoP6Text(TABLES, off), epiStateOf: () => 2 });
+  assert.deepEqual(model.rows.slice(0, 6).map((r) => [r.titleSet, r.backgroundSet]),
+    [[248, 542], [564, 543], [565, 544], [566, 545], [567, 546], [568, 547]]);
+  const mode = createRoP6EpisodeModeMachine();
+  const counts = [15, 0, 0];
+  const events = [];
+  const host = spriteHost(events, { 251: spriteParsed([oneCut, { cuts: [oneCut.cuts[0], oneCut.cuts[0]] }]) });
+  host.fontReady = () => true;
+  const paint = (tick) => {
+    events.length = 0;
+    const ready = rop6PaintEpisodeArt(host, {
+      w: { model, selected: 0 }, rows: [], sidePage: 0, tabs: [], counts, hasContinue: true,
+      scState: null, fadeAlpha: 100, tick, downTick: mode.state.downAppear ? tick : null, vis: mode.visibility(counts),
+    });
+    const full = events.findIndex((e) => e[0] === 'fillRect' && e.slice(2).join(',') === '0,0,1280,768');
+    const bg = events.findIndex((e) => e[0] === 'ensureSprite' && e[1] === 542);
+    assert.ok(full >= 0 && bg > full, 'clear even while the background sprite is loading');
+    assert.ok(events.some((e) => e[0] === 'ensureSprite' && e[1] === 248), 'chapter title requested');
+    assert.equal(events.some((e) => e[0] === 'drawText' && e[1] === model.rows[0].summary), !mode.state.listShown);
+    return ready;
+  };
+  mode.init();
+  assert.equal(paint(0), false, 'main Down is still appearing');
+  assert.equal(paint(2), true, 'Down enters the steady state on the last cut');
+  mode.downAppearEnd();
+  mode.down(0, counts, 0);
+  paint(3);
+  assert.ok(events.some((e) => e[0] === 'transform' && e[6] === 527), 'list starts below the overview');
+  while (mode.tick()?.slide !== undefined) { /* guest ticks */ }
+  assert.ok(mode.back().close);
+  mode.tick();
+  paint(18);
+  while (mode.tick()?.slide !== undefined) { /* guest ticks */ }
+  assert.equal(mode.visibility(counts).overviewLive, true);
+  assert.equal(paint(30), true);
+});
+
+test('Form 28 reads the selected episode’s live profile and collection switches', () => {
+  let owned = false;
+  const loop = {
+    startEpisode: () => {}, getClearGoalState: () => 0, bigGoalIdx: () => -1, epiState: () => 2,
+    collectionSw: () => ({ getExtra: (kind) => kind === 0 || owned ? 1 : 0 }),
+    gameSwitch: () => ({ getSwitchCharProfile: () => owned ? 1 : 0 }),
+  };
+  const w = createRoP6EpisodeWiring({ tables: TABLES, loop, selected: 1 });
+  const partial = w.model.rows[1];
+  assert.deepEqual(partial.completion, { epi: 1, got: 14, total: 61, pct: 22 });
+  assert.equal(partial.achievementText, '에피소드 달성도 22%');
+  owned = true;
+  assert.equal(w.selectEpisode(1).model.rows[1].completion.pct, 100);
+});
+
+test('Form 28 hidden Continue lets the overlapping edge reach New Game', () => {
+  assert.equal(rop6EpisodeEntryHit(641, 420, true).entry, 'continue');
+  assert.equal(rop6EpisodeEntryHit(641, 420, false).entry, 'new');
+  assert.equal(rop6EpisodeEntryHit(641, 470, false), null);
 });
 
 test('P1-22: Episode Form 28 Kind-3 scrollbar skin track blits its single slot', () => {

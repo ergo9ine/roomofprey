@@ -91,7 +91,7 @@ function freePort() {
 async function startServer(script, portEnv, port, readyPath) {
   const child = spawn(process.execPath, [path.join(ROOT, 'scripts', script)], {
     cwd: ROOT,
-    env: { ...process.env, [portEnv]: String(port) },
+    env: { ...process.env, ROP_LOCAL_SAVE_DB: ':memory:', [portEnv]: String(port) },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let stderr = '';

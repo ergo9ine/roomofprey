@@ -262,12 +262,13 @@ const rop6TxtNewGameDesktop = {
     assertFirstLine(talk, ink);
     const mono = await page.evaluate(() => window.__txtMono);
     assert.ok(mono, 'the opening narration painted (frame probe)');
-    assert.equal(mono.j.s, '본 게임의 내용은 픽션입니다.', `narration text (${mono.j.s})`);
+    assert.equal(mono.j.s, '본 게임의 내용은 픽션입니다.\n동명의 실제 인물, 단체, 장소, 사건과 무관합니다.', `narration text (${mono.j.s})`);
     assert.deepEqual(mono.j.panel, { x: 0, y: 0, w: 1280, h: 768 }, 'the form-16 narration panel');
     assert.ok(mono.ink > 30, `narration ink (${mono.ink})`);
     const mid = ((mono.minX + mono.maxX) / 2) / mono.sx;
     assert.ok(Math.abs(mid - 640) <= 4, `narration centred on GetViewBoxHW 640 (${mid.toFixed(1)})`);
-    assert.equal(mono.j.box.y, 384 - 22, 'y = GetViewBoxHH - (45 >> 1)');
+    assert.equal(mono.j.l, 2, 'both lines of the opening narration');
+    assert.equal(mono.j.box.y, 384 - 45, 'y = GetViewBoxHH - (90 >> 1)');
     assert.deepEqual(errs, [], 'no page errors');
     return { coverage: { maps: [], endings: [], features: ['rop6-txt-newgame-desktop'] }, talk, ink, mono: { s: mono.j.s, ink: mono.ink, mid } };
   },

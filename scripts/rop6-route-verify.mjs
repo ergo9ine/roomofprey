@@ -1340,7 +1340,7 @@ export function enumeratePolicies(depth, width = 3) {
 const UNJUDGED_STOP = /^(qte-unjudged|minigame-unjudged|verdict-inert|qte-no-model|minigame-no-model|talent-no-model)/;
 
 const ENDING_PLAN_CACHE = new Map();
-const ENDING_ACTION_PLANS = Object.freeze({
+export const ENDING_ACTION_PLANS = Object.freeze({
   'ep2-climax': Object.freeze([{ a: 'choice', row: 0 }, { a: 'tap', uid: 5 }]),
   'ep3-climax': Object.freeze([
     { a: 'pass', item: 163, char: 1 }, { a: 'pass', item: 171, char: 0 },

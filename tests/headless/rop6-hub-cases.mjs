@@ -360,7 +360,8 @@ const rop6HubUnlockWalk = {
     }
     const hub = await poll(page, async () => {
       const s = await oracle(page);
-      return s.ds.rop6State === 'mainmenu' ? { ok: true, value: s } : { ok: false, detail: `state=${s.ds.rop6State}` };
+      return s.ds.rop6State === 'mainmenu' && s.ds.rop6Mainmenu
+        ? { ok: true, value: s } : { ok: false, detail: `state=${s.ds.rop6State} hub=${s.ds.rop6Mainmenu}` };
     }, 30000, 'the hub mounts over the played save');
     assert.match(String(hub.ds.rop6Mainmenu || ''), /^hub:9:/, `played pools open the gates: 9 twins (${hub.ds.rop6Mainmenu})`);
     assert.ok((hub.ds.rop6MainmenuCont || '') !== '', 'the continue line shows the played save');

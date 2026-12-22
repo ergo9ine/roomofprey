@@ -3,7 +3,7 @@
 > [홈](../README.md) · [문서 허브](README.md) · [아키텍처](ARCHITECTURE.md) · [6팩 총람](PACKS_OVERVIEW.md) · [개발·운영](DEVELOPMENT.md) · [QA·검증](QA_AND_VERIFICATION.md) · [자산·KB](EXTRACTED_ASSETS.md)
 
 > **기준 커밋**: `d47a9d04c` (`wave-4-done`) · **상태**: Wave 0–4 모듈 전환 완료 · 전 팩이 `src/entry.js` → `src/packs/ropN/{descriptor.js,index.js}` + 팩별 `host/` 레인 대칭 구조
-> **규모 기준**: `src/` 675파일 / 432,551줄, 팩 디렉터리 합계 548파일(아래 모듈 수 열 합산), `host/` 레인 합계 78파일
+> **Wave 4 당시 규모**: `src/` 675파일 / 432,551줄, 팩 디렉터리 합계 548파일, `host/` 레인 합계 78파일
 
 이 문서는 여섯 팩의 정본 인코딩이다. 해상도·방향·데이터 베이스·오디오 버스는 각 팩 `descriptor.js`에서, 자산 파일/바이트 수는 배포 자산 트리 실측에서, 모듈·레인 수는 디스크 파일 수에서, PatchPolicy 수는 각 팩 `core/patches/policy.js` 카탈로그에서 확인했다. 구조의 일반 원리는 [아키텍처 설계서](ARCHITECTURE.md)를 참조한다.
 
@@ -16,7 +16,7 @@
 | 3 | 검은방 3 | `?game=3` | 240×400 세로 (`portrait`) | EventMgr VM 조합 코어 + 팩별 렌더/UI | `assets3/` 1,712파일 / 15,123,785 B | 98 | 16 | 36 (`ROP3-B01..B35` + `ROP3-D1`) | `ROP3-D1` 로컬 오프라인 서비스(종류 0·1·4·5) |
 | 4 | 검은방 4 | `?game=4` | 400×240 가로 (`landscape`) | EventMgr VM 조합 코어 + 프레임 호스트 | `assets4/` 2,056파일 / 45,690,331 B | 165 | 12 | 46 (`ROP4-B01..B44` + `ROP4-D01..D02`) | `ROP4-D01` 로컬 응답(종류 0·1·2·4·5·6·20·21) |
 | 5 | 회색도시 | `?game=5` | 960×640 가로 (`landscape`) | cflScript + `FormTree`/`TreePainter` + FTT | `assets5/` 6,004파일 / 419,390,288 B | 59 | 5 | 22 (`ROP5-B01..B22`) | 로컬 NetCB 스텁 정책 50개 콜백(`core/net.js`) |
-| 6 | 회색도시 2 | `?game=6` | 1280×768 가로 (`landscape`) | cflScript + `FormTree`/`TreePainter` + FTT/SLM | `assets6/` 14,973파일 / 1,165,367,535 B | 118 | 14 | 24 (`ROP6-B01..B24`) | 로컬 오프라인 서버 재현(`core/offline-server.js`) |
+| 6 | 회색도시 2 | `?game=6` | 1280×768 가로 (`landscape`) | cflScript + `FormTree`/`TreePainter` + FTT/SLM | `assets6/` 14,979파일 / 1,166,268,462 B | 133 | 14 | 24 (`ROP6-B01..B24`) | 로컬 오프라인 서버 재현(`core/offline-server.js`) |
 
 범례:
 
@@ -121,16 +121,16 @@
 |---|---|
 | 진입 | `src/packs/rop6/index.js`의 `bootPack6()` / `ROP6_DESCRIPTOR`·`ROP6_PLUGIN` (`productSlug: 'gray-city-2'`) |
 | 논리 해상도 | 1280×768 가로 (`landscape`, screenOrientation=0) |
-| 데이터 베이스 | `assets6/` (14,973파일, 1,165,367,535 B) |
+| 데이터 베이스 | `assets6/` (배너 6개 포함 14,979파일, 1,166,268,462 B) |
 | 오디오 버스 | `bgm`, `sfx`, `voice` |
 | 저장 네임스페이스 | `roomofprey6.` (극장 상태 키 `rop6.theater.dat.v1` 병용) |
 
 - **네이티브 출처.** `cflScript` 패밀리의 두 번째 팩으로, `libmyst2` 계열이다. 자산은 `ftt` 컨테이너와 SLM 인덱스/레코드 위에서 전송되고, 무거운 디코드는 전용 워커(`resources/decode-worker.js`, 클라이언트 `resources/decode-client.js`·코어 `resources/decode-core.js`)가 맡는다. 빌드는 얇은 부트 매니페스트(`resources/slim-manifest.js`가 읽는 축소 투영)를 함께 만든다.
-- **디렉터리와 Host 레인(14).** 루트 2 + `core/` 24 + `host/` 14 + `render/` 36 + `resources/` 7 + `ui/` 35 = 118파일이다.
+- **디렉터리와 Host 레인(14).** 루트 2 + `core/` 24 + `host/` 24 + `render/` 36 + `resources/` 7 + `ui/` 40 = 133파일이다. `host/`에는 아래 14개 진입 모듈과 `boot-*.js`로 분리한 보조 모듈 10개가 있다.
   `host/assets-prefetch.js` · `host/boot.js` · `host/frame-input.js` · `host/hub-menus.js` · `host/ingame-menus.js` · `host/minigames.js` · `host/overlays.js` · `host/play-session.js` · `host/session-boot.js` · `host/stack.js` · `host/state.js` · `host/talent-qte.js` · `host/theater.js` · `host/tools-transfer.js`
 - **렌더·오디오·저장·UI.** 유지형 `FormTree`(`ui/form-tree.js`)와 `TreePainter`(`render/tree-painter.js`)가 파싱 폼당 트리를 재사용하고 앵커 기하를 프레임마다 다시 만들지 않는다. `host/assets-prefetch.js`는 폰트·폼 블롭·info 프리페치, SLM 인덱스/레코드, 스프라이트·초상화 캐시를 소유하며 모든 비동기 로드를 공용 `createAsyncFormPrefetchGate()`(플랫폼 `prefetch-gate.js`)로 병합한다. 극장(Theater)은 `host/theater.js`와 `core/theater-{state,server,bundle,play}.js`가, 재능(Talent)과 QTE는 `host/talent-qte.js`가 맡는다: Talent는 거짓말 탐지 심문(폼 23, 하트비트와 5단계 게이지), QTE는 타이밍 판정과 단일 손가락 엣지 스트림으로 나뉜다(`core/minigames/talent.js`·`core/minigames/qte.js`·`ui/talent-screen.js`).
 - **PatchPolicy와 오프라인.** `src/packs/rop6/core/patches/policy.js`의 `ROP6_PATCH_CATALOG`가 `ROP6-B01..B24` 24규칙을 선언한다. 오프라인 서버는 `core/offline-server.js`가 브리지 내장 HTTP 서버를 순수 상태 기계로 재현한다(원본 게임 서버는 종료됐고, 게스트가 보는 모든 서버 답변은 이 코드에서 나온다). 오디오 기본값은 공용 런타임 포트 `media`가 맡는다.
-- **감사·원장.** [rop6 클린룸 감사](rop6-cleanroom-audit.md) · [rop6 원본 버그 후보](rop6-original-bug-candidates.md) · [rop6 원본 버그 수정](rop6-original-bug-fixes.md) · [rop6 실동선 패리티 감사](rop6-live-parity-audit.md)
+- **감사·원장.** [rop6 클린룸 감사](rop6-cleanroom-audit.md) · [rop6 원본 버그 후보](rop6-original-bug-candidates.md) · [rop6 원본 버그 수정](rop6-original-bug-fixes.md) · [rop6 포팅 결함 11건과 엔딩 검증](rop6-port-fixes.md) · [rop6 실동선 패리티 감사](rop6-live-parity-audit.md)
 
 ## 3. 잘린 컨텐츠와 영구 보류 클라우드 세이브
 

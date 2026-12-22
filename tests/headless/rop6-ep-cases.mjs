@@ -21,6 +21,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createToucher, openEpisodeList } from './lib/rop6-touch.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6');
@@ -236,10 +237,18 @@ async function driveToClearedEpisodeScreen(page, baseUrl, input) {
   // x 0.55. Wait for a tick that ran AFTER the close was observed (TK's rop6Tick counter).
   const tickOf = (s) => Number(String(s.ds.rop6Tick || '0').split('/')[0]);
   const t0 = tickOf(closed);
-  return poll(page, async () => {
+  await poll(page, async () => {
     const s = await oracle(page);
     return tickOf(s) > t0 ? { ok: true, value: s } : { ok: false, detail: `tick=${s.ds.rop6Tick} closedAt=${t0}` };
   }, 10000, 'a guest tick repaints the episode screen after form 37 closed');
+  const overview = await oracle(page);
+  assert.equal(overview.ds.rop6EpisodeMode, '0');
+  assert.ok(parseHits(overview.ds.rop6EpisodeHits).some((h) => h.name === 'new'));
+  assert.doesNotMatch(overview.ds.rop6EpisodeHits, /(?:start-|tab\d:)/);
+  await openEpisodeList(page, (x, y) => tapDesign(page, x, y, input));
+  const list = await oracle(page);
+  assert.doesNotMatch(list.ds.rop6EpisodeHits, /(?:new:|continue:|down\d:)/);
+  return list;
 }
 
 async function waitIdle(page, describe) {
@@ -534,10 +543,17 @@ const rop6EpTabsSideStart = {
     assert.match(String(s1.ds.rop6EpisodeScroll), /^0\/0:3:idle$/, `page 1 lists 3 side rows: 288 < 507, no scroll (${s1.ds.rop6EpisodeScroll})`);
     const side = parseHits(s1.ds.rop6EpisodeHits).filter((h) => /^(start|unlock)-\d+-e\d+$/.test(h.name));
     assert.deepEqual(side.map((h) => h.name), ['start-0-e6', 'start-1-e7', 'start-2-e8'], `the side rows' Start twins (${s1.ds.rop6EpisodeHits})`);
-    // The current tab: the device closes the list (__ChangeMode(3), the
-    // composite keeps it: rop6-ep-mode-composite) AND plays the sound again.
-    const sAgain = await tapTab(page, tab1, 'tap:episode:tab:1:close-composite', 'episode_menu_secret_mission_btn');
+    // Current Up closes with the same sound. The overview offers Down again.
+    const sAgain = await tapTab(page, tab1, 'tap:episode:tab:1:close', 'episode_menu_secret_mission_btn');
     assert.equal(sAgain.ds.rop6EpisodePage, '1');
+    const overview = await poll(page, async () => {
+      const s = await oracle(page);
+      return s.ds.rop6EpisodeMode === '0' ? { ok: true, value: s } : { ok: false, detail: s.ds.rop6EpisodeMode };
+    }, 15000, 'current Up returns to the overview');
+    assert.match(overview.ds.rop6EpisodeHits, /down1:/);
+    assert.match(overview.ds.rop6EpisodeHits, /new:/);
+    assert.doesNotMatch(overview.ds.rop6EpisodeHits, /(?:start-|tab\d:)/);
+    await openEpisodeList(page, (x, y) => tapDesign(page, x, y, 'touch'), 1);
     // Back to Main: "episode_menu_main_mission_btn" (bl @0x1db3be); the scroll resets.
     await tapTab(page, tab0, 'tap:episode:tab:0', 'episode_menu_main_mission_btn');
     const s2 = await waitIdle(page, 'idle on page 0');
@@ -643,4 +659,53 @@ const rop6EpCloseBack = {
   },
 };
 
-export const cases = [rop6EpPart2Start, rop6EpScrollRow24, rop6EpFlickLastRow, rop6EpDesktopMouse, rop6EpTabsSideStart, rop6EpCloseBack];
+// The actual end-of-chapter save has both mission rows and a Continue file.
+// Restore only before boot. All menu actions use the shipping input path.
+const rop6EpReopen = ['new', 'continue'].map((entry) => ({
+  id: 'rop6-ep-reopen-' + entry,
+  title: 'EP: a cleared chapter can still ' + (entry === 'new' ? 'start over' : 'continue') + ' after opening and closing its mission list',
+  layer: 'browser-live',
+  tags: ['mobile', 'touch', 'rop6', 'game6', 'ep'],
+  contextOptions: { ...MOBILE_CONTEXT_OPTIONS },
+  timeoutMs: 180000,
+  run: async (ctx) => {
+    const { page, baseUrl } = ctx;
+    await installAssets6Shim(page);
+    const errs = collectErrors(page);
+    const T = createToucher(page, { base: baseUrl });
+    const fixture = new URL('./lib/rop6-ladder-samples.plan.json', import.meta.url);
+    const { chainEnd } = JSON.parse(fs.readFileSync(fixture, 'utf8'));
+    await T.neutralPage();
+    await T.restoreStorage(chainEnd.snapshot);
+    await T.bootPage('');
+    await T.titleToHub();
+    await T.hubToEpisode();
+    await openEpisodeList(page, (x, y) => tapDesign(page, x, y, 'touch'));
+    const list = await T.ds();
+    assert.match(list.rop6EpisodeHits, /start-0-g/);
+    assert.doesNotMatch(list.rop6EpisodeHits, /(?:new:|continue:|down\d:)/);
+    // Escape first returns to this chapter. A second press would leave it.
+    await page.keyboard.press('Escape');
+    const overview = await T.poll(async () => {
+      const d = await T.ds();
+      return { ok: d.rop6State === 'episode' && d.rop6EpisodeMode === '0', value: d, detail: d.rop6State + '/' + d.rop6EpisodeMode };
+    }, 10000, 'back from the mission list');
+    assert.equal(overview.rop6EpisodeListY, '');
+    assert.doesNotMatch(overview.rop6EpisodeHits, /(?:start-|tab\d:)/);
+    for (const key of ['new', 'continue', 'down0']) assert.ok(parseHits(overview.rop6EpisodeHits).some((h) => h.name === key), key);
+    const point = centre(parseHits(overview.rop6EpisodeHits).find((h) => h.name === entry));
+    await tapDesign(page, point.x, point.y, 'touch');
+    const block = entry === 'continue' ? '30000' : '21000';
+    const start = await T.poll(async () => {
+      const d = await T.ds();
+      return { ok: d.rop6State === 'play' && d.rop6Block === block, value: d, detail: [d.rop6State, d.rop6Block, d.rop6Fire].join('/') };
+    }, 30000, 'the selected entry reaches its own map');
+    assert.equal(start.rop6Fire, 'tap:episode:entry:' + entry + ':started');
+    assert.deepEqual(errs, []);
+    assert.deepEqual(T.errors, []);
+    ctx.record({ entry, block, list: list.rop6EpisodeScroll, overview: overview.rop6EpisodeHits });
+    return { coverage: { maps: [entry === 'continue' ? 30 : 21], endings: [], features: ['rop6-ep-reopen-' + entry] }, block };
+  },
+}));
+
+export const cases = [rop6EpPart2Start, rop6EpScrollRow24, rop6EpFlickLastRow, rop6EpDesktopMouse, rop6EpTabsSideStart, rop6EpCloseBack, ...rop6EpReopen];
