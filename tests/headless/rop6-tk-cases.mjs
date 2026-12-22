@@ -37,38 +37,9 @@
  *     ONE tick (no burst), a 600 ms main-thread stall grants 2 and forgives the rest.
  */
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 
-const ROOT = fileURLToPath(new URL('../..', import.meta.url));
-const ASSETS6 = path.join(ROOT, 'public', 'assets6');
 const PERIOD_MS = 33; // cNixSystem::SetFps 1000/30 (__aeabi_idiv) = RetailFramePacer FRAME_PERIOD_MILLIS
-
-async function installAssets6Shim(page) {
-  await page.route((url) => url.pathname.startsWith('/assets6/'), async (route) => {
-    let rel = '';
-    try {
-      rel = decodeURIComponent(new URL(route.request().url()).pathname.slice('/assets6/'.length));
-    } catch {
-      return route.continue();
-    }
-    if (!rel || rel.includes('..') || rel.includes('\0')) return route.abort('failed');
-    const full = path.join(ASSETS6, rel);
-    if (!full.startsWith(`${ASSETS6}${path.sep}`)) return route.abort('failed');
-    let body;
-    try {
-      body = fs.readFileSync(full);
-    } catch {
-      return route.continue();
-    }
-    let contentType = 'application/octet-stream';
-    if (full.endsWith('.json')) contentType = 'application/json; charset=utf-8';
-    else if (full.endsWith('.mp3')) contentType = 'audio/mpeg';
-    else if (full.endsWith('.ttf')) contentType = 'font/ttf';
-    return route.fulfill({ status: 200, contentType, body });
-  });
-}
 
 /** Runs in the page before any script: the simulated display (see the header). */
 function installRafDriver({ hz }) {
@@ -131,12 +102,12 @@ function installRafDriver({ hz }) {
   d.probe = d.runOf;
 }
 
-/** Once per case: the transport shim + the simulated display (runs before every page script of every navigation). */
+/** Once per case the QA server serves /assets6/ directly and the simulated display runs before every page script of every navigation.
+ * Copying large containers through Playwright can delay display callbacks. */
 async function prepare(ctx, { hz }) {
   const { page } = ctx;
-  await installAssets6Shim(page);
   await page.addInitScript(installRafDriver, { hz });
-  ctx.record({ helper: 'prepare', simulatedHz: hz, note: 'assets6 shim + requestAnimationFrame driver (window.__tkRaf)' });
+  ctx.record({ helper: 'prepare', simulatedHz: hz, note: 'QA server /assets6/ + requestAnimationFrame driver (window.__tkRaf)' });
 }
 
 async function gotoTitle(ctx, { inspect = true, query = '' } = {}) {
@@ -250,12 +221,14 @@ async function titleToPlay(ctx, { beforePlay = null } = {}) {
     const s = await oracle(page);
     return s.rop6State === 'mainmenu' && s.rop6Mainmenu ? { ok: true, value: s } : { ok: false, detail: `state=${s.rop6State} hub=${s.rop6Mainmenu ?? '-'}` };
   }, { timeoutMs: 30000, describe: 'the hub mounted' });
+  await dismissEntryGuide(page, 'mainmenu', { pointer: 'mouse' });
   const box = await page.locator('#game').boundingBox();
   await tapDesign(page, box, { w: hub.canvas.w, h: hub.canvas.h }, 247, 340);
   await poll(page, async () => {
     const s = await oracle(page);
     return s.rop6State === 'episode' ? { ok: true, value: s } : { ok: false, detail: `state=${s.rop6State} hit=${s.rop6MainmenuHit}` };
   }, { timeoutMs: 30000, describe: 'the episode screen' });
+  await dismissEntryGuide(page, 'episode', { pointer: 'mouse' });
   const arm = await page.evaluate(() => document.getElementById('rop6-shell')._rop6Episode.tapEpisodeEntry('new'));
   assert.equal(arm.started, true, 'entry-new arms the episode');
   if (beforePlay) await beforePlay();
@@ -374,7 +347,6 @@ export const cases = [
     timeoutMs: 120000,
     run: async (ctx) => {
       const { page } = ctx;
-      await installAssets6Shim(page);
       const base = String(ctx.baseUrl).replace(/\/+$/, '');
       await page.goto(`${base}/?game=6&inspect=1`, { waitUntil: 'domcontentloaded' });
       await waitTitle(page);

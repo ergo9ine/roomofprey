@@ -180,6 +180,7 @@ test('rop4 boot: paints a 400x240 frame from staged pixels with the 0xF81F key',
     const boot = await createRoP4Boot({ fetchJson, canvas });
     await boot.drainOpening();
     const calls = { put: 0, stroke: 0, fill: 0, rect: 0 };
+    let lastFrame = null;
     const fakeCtx = {
       get globalAlpha() { return 1; },
       set globalAlpha(_) {},
@@ -188,13 +189,17 @@ test('rop4 boot: paints a 400x240 frame from staged pixels with the 0xF81F key',
       fillRect: () => { calls.rect += 1; },
       strokeRect: () => { calls.stroke += 1; },
       fillText: () => { calls.fill += 1; },
-      putImageData: (img, x, y) => { seen.push({ w: img.width, h: img.height, x, y }); calls.put += 1; },
+      putImageData: (img, x, y) => { seen.push({ w: img.width, h: img.height, x, y }); calls.put += 1; lastFrame = Uint8ClampedArray.from(img.data); },
     };
     canvas.getContext = () => fakeCtx;
     // Re-mount the context path: create a second boot sharing the canvas.
     const boot2 = await createRoP4Boot({ fetchJson, canvas });
     await boot2.drainOpening();
+    await boot2.paintSceneFrame({ caption: '' });
+    const baseFrame = lastFrame;
+    seen.length = 0;
     const report = await boot2.paintSceneFrame({ caption: 'test' });
+    const textFrame = lastFrame;
     assert.equal(report.painted, true);
     assert.deepEqual(report.canvas, { width: 400, height: 240 });
     assert.equal(seen.length, 1);
@@ -213,7 +218,11 @@ test('rop4 boot: paints a 400x240 frame from staged pixels with the 0xF81F key',
     // [rop4-parity-text T1] with the real MX font installed (createRoP4Boot loads font-mx.json) the glyph sink is
     // the bitmap blit (fillRect pixels), not fillText: the host-rasteriser walk was the labelled fallback.
     assert.equal(calls.fill, 0, 'no host fillText once the real MX font is installed');
-    assert.ok(calls.rect >= report.dialogue.glyphs, 'each glyph paints at least one native bitmap pixel');
+    let diffPixels = 0;
+    for (let i = 0; i < baseFrame.length; i += 4) {
+      if (baseFrame[i] !== textFrame[i] || baseFrame[i + 1] !== textFrame[i + 1] || baseFrame[i + 2] !== textFrame[i + 2]) diffPixels += 1;
+    }
+    assert.ok(diffPixels > 0, 'caption glyphs paint real pixels into the presented frame');
   } finally {
     if (realImageData === undefined) delete globalThis.ImageData;
     else globalThis.ImageData = realImageData;

@@ -25,7 +25,7 @@
 
 import { TITLE_CADENCE_MS } from '../../../render/title.js';
 import { GameHaltError } from '../../../game/vm.js';
-import { getActiveGamePack, getPackOrientation } from '../../../game/registry.js';
+import { getActiveGamePack, getPackOrientation } from '../../../game/active-pack.js';
 import { canStartNewCycle, unlockedEndingIds } from '../../../storage/profile.js';
 import { listSaves } from '../../../storage/saves.js';
 import { dialogueLayout, speakerInfo } from '../../../render/scene.js';

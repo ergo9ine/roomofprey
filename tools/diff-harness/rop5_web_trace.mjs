@@ -3,13 +3,11 @@
 /**
  * Pack 5 web draw-trace driver (`rop5-draw-trace-v1`), pure Node.
  *
- * Boots the REAL Pack 5 runtime through `bootPack5()` over the canonical
- * six frozen runtime ports and records every Canvas2D draw op the live
- * painters emit, with genuine pointer/key input through the input port
- * and a deterministic fake clock (33 ms deadline loop). No painter or UI
- * internal is imported or driven directly: observation happens only at
- * the port seams (surface recording context, media elements, storage,
- * dataset) the runtime already publishes.
+ * All modes boot Pack 5 over runtime ports with deterministic time.
+ * The default probes reproduce the native form setup, tick counts and
+ * inputs using the mounted gameui forms. They capture the actual painter
+ * and audio output. --playthrough instead follows normal game navigation
+ * and saves, which generally reach different states at different times.
  *
  * Usage:
  *   node tools/diff-harness/rop5_web_trace.mjs --list-scenarios
@@ -18,11 +16,18 @@
  *   node tools/diff-harness/rop5_web_trace.mjs --list-events
  *   node tools/diff-harness/rop5_web_trace.mjs --event-scenario <name> [--out <path>] [--out-dir <dir>]
  *   node tools/diff-harness/rop5_web_trace.mjs --all-events --out-dir <dir>
+ *   node tools/diff-harness/rop5_web_trace.mjs --all-sessions --out-dir <dir>
+ *   node tools/diff-harness/rop5_web_trace.mjs --scenario <name> --snapshots-dir <dir> [--out-dir <dir>] [--playthrough]
+ * `--snapshots-dir` (with `--all`/`--all-events`/`--all-sessions`/`--scenario`/`--event-scenario`, with or without `--playthrough` except sessions): distinct from `--out-dir`; one UI snapshot `<scenario>.json` per successful scenario after the driver, before disposal (`playthrough-end`/`form-probe-end`/`session-probe-end`).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { runEventProbe } from './rop5_event_probe.mjs';
+import { runFormProbe } from './rop5_form_probe.mjs';
+import { runSessionProbe, SESSION_SCENARIO_NAMES } from './rop5_session_probe.mjs';
+export { SESSION_SCENARIO_NAMES };
 import { bootPack5 } from '../../src/packs/rop5/index.js';
 import { createRuntimePorts } from '../../src/runtime/ports.js';
 import { parseRoP5Tables, getRoP5SoundFileName } from '../../src/packs/rop5/core/tables.js';
@@ -276,6 +281,14 @@ function reconcileCflImageOrSprite(ops, flags, cflOp, sx, sy) {
     if (!isRun) break;
     start -= 1;
   }
+  // Transparent sprite parts have no drawImage call to replace. Preserve
+  // their position in the part stream without stealing the next bitmap.
+  if (cflOp.kind === 'sprite' && cflOp.alpha === 0) {
+    while (start < ops.length && flags[start]) start += 1;
+    ops.splice(start, 0, cflOp);
+    flags.splice(start, 0, true);
+    return;
+  }
   const wantBox = scaledRectOf(cflOp, sx, sy);
   let fallbackIdx = -1;
   for (let i = start; i < ops.length; i += 1) {
@@ -381,10 +394,12 @@ function resolveDrawableFields(meta, img, srcRect, dw, dh) {
 }
 
 class RecordingCanvas2D {
-  constructor(canvas, harness, { scratch = false } = {}) {
+  constructor(canvas, harness, { scratch = false, captureRawImages = false } = {}) {
     this.canvas = canvas;
     this._harness = harness;
     this._scratch = scratch;
+    this._rawImages = (!scratch && captureRawImages) ? [] : null;
+    this._rawImagesByDrained = this._rawImages ? new WeakMap() : null;
     this.ops = [];
     this._cflFlags = [];
     this._stack = [];
@@ -402,6 +417,7 @@ class RecordingCanvas2D {
   }
 
   _pushRaw(op) {
+    if (this._rawImages && op?.kind === 'image') this._rawImages.push(op);
     this.ops.push(op);
     this._cflFlags.push(false);
   }
@@ -556,7 +572,28 @@ class RecordingCanvas2D {
     this._pushRaw(op);
   }
   fillRect(x, y, w, h) { this._flushStrokes(); this._recordRect(x, y, w, h, this._state.fillStyle); }
-  clearRect(x, y, w, h) { this._flushStrokes(); this._recordRect(x, y, w, h, this._state.fillStyle, 'clear'); }
+  _coversCanvas(box) {
+    const cw = this.canvas.width;
+    const ch = this.canvas.height;
+    if (cw <= 0 || ch <= 0) return false;
+    return box.x <= 0 && box.y <= 0 && box.x + box.w >= cw && box.y + box.h >= ch;
+  }
+  _tryFullScratchClear(x, y, w, h) {
+    if (this._state.clip) return false;
+    const m = this._state.transform;
+    if (m[1] !== 0 || m[2] !== 0) return false;
+    const box = transformBoxOf(m, Number(x) || 0, Number(y) || 0, Number(w) || 0, Number(h) || 0);
+    if (!this._coversCanvas(box)) return false;
+    this._pendingStrokes = [];
+    this.ops.length = 0;
+    this._cflFlags.length = 0;
+    return true;
+  }
+  clearRect(x, y, w, h) {
+    if (this._scratch && this._tryFullScratchClear(x, y, w, h)) return;
+    this._flushStrokes();
+    this._recordRect(x, y, w, h, this._state.fillStyle, 'clear');
+  }
   strokeRect(x, y, w, h) { this._flushStrokes(); this._recordRect(x, y, w, h, this._state.strokeStyle); }
 
   _textBoxFor(entry) {
@@ -737,6 +774,7 @@ class RecordingCanvas2D {
 
   _reset() {
     this.ops.length = 0;
+    if (this._rawImages) this._rawImages = [];
     this._cflFlags.length = 0;
     this._pendingStrokes = [];
     this._stack = [];
@@ -750,29 +788,38 @@ class RecordingCanvas2D {
     const sy = this.canvas?.height > 0 ? this.canvas.height / VIEW_H : 1;
     reconcileCflUiOp(this.ops, this._cflFlags, cflOp, sx, sy);
   }
+  /** @param {any} drainedOps @returns {any[] | undefined} */
+  rawImagesFor(drainedOps) {
+    return this._rawImagesByDrained?.get(drainedOps);
+  }
   drainOps() {
     this._flushStrokes();
     const out = this.ops.slice();
     const flags = this._cflFlags.slice();
     this.ops.length = 0;
     this._cflFlags.length = 0;
-    if (out.length > 1 && isLeadingGlClearRect(out[0], flags[0], this.canvas?.width || VIEW_W, this.canvas?.height || VIEW_H)) {
-      return out.slice(1);
+    const drained = (out.length > 1 && isLeadingGlClearRect(out[0], flags[0], this.canvas?.width || VIEW_W, this.canvas?.height || VIEW_H))
+      ? out.slice(1) : out;
+    if (this._rawImages) {
+      this._rawImagesByDrained?.set(drained, this._rawImages);
+      this._rawImages = [];
     }
-    return out;
+    return drained;
   }
 }
 
 /** Canvas stub whose 2d context is a RecordingCanvas2D (main or scratch). */
 class RecordingCanvas {
-  constructor(harness, { width = VIEW_W, height = VIEW_H, scratch = false } = {}) {
+  constructor(harness, { width = VIEW_W, height = VIEW_H, scratch = false, captureRawImages = false } = {}) {
     this._harness = harness;
     this._w = Math.max(0, Math.round(width) || 0);
     this._h = Math.max(0, Math.round(height) || 0);
     this._ctx = null;
     this._scratch = scratch;
+    this._captureRawImages = captureRawImages;
     this.style = {};
     this.dataset = {};
+    this.id = '';
     this.ownerDocument = harness.doc;
     this.clientWidth = scratch ? 0 : this._w;
     this.clientHeight = scratch ? 0 : this._h;
@@ -793,7 +840,7 @@ class RecordingCanvas {
   getContext(type) {
     if (type !== '2d') return null;
     if (!this._ctx) {
-      this._ctx = new RecordingCanvas2D(this, this._harness, { scratch: this._scratch });
+      this._ctx = new RecordingCanvas2D(this, this._harness, { scratch: this._scratch, captureRawImages: this._captureRawImages });
       this._harness.registerScratch(this, this._ctx);
     }
     return this._ctx;
@@ -1320,6 +1367,8 @@ function createHarnessDiagPort(harness) {
         const cloned = cloneSanitizedCflUiOp(event.op);
         harness.cflUiDrawOps.push(cloned);
         harness.mainCtx.mergeCflUiOp(cloned);
+      } else if (event?.kind === 'cflUiPointer') {
+        harness.lastFormPointer = event;
       } else if (event?.kind === 'cflUiReq' && event.req !== undefined) {
         harness.recordCflUiReq(event.req);
       }
@@ -1439,7 +1488,7 @@ function attachHarnessObservation(harness, canvas) {
   harness.formsNow = () => observeMountedForms(harness, canvas);
   harness.formIdForOp = () => {
     const forms = harness.formsNow();
-    return forms.length > 0 ? forms[forms.length - 1] : 0;
+    return forms.length > 0 ? forms[forms.length - 1] : harness.handle?.cflUi?.()?.topForm?.()?.formId ?? 0;
   };
   harness.signature = () => [
     canvas.dataset.rop5Form ?? '', canvas.dataset.rop5State ?? '',
@@ -1634,7 +1683,7 @@ function attachHarnessCaptureAndBoot(harness, win, doc) {
   };
 }
 
-/** @param {{ saveFixture?: string | null, surfaceWidth?: number, surfaceHeight?: number }} [opts] */
+/** @param {{ saveFixture?: string | null, surfaceWidth?: number, surfaceHeight?: number, captureRawImages?: boolean }} [opts] */
 export function createLiveBootHarness(opts = {}) {
   const surfaceW = Number.isInteger(opts.surfaceWidth) && opts.surfaceWidth > 0 ? opts.surfaceWidth : VIEW_W;
   const surfaceH = Number.isInteger(opts.surfaceHeight) && opts.surfaceHeight > 0 ? opts.surfaceHeight : VIEW_H;
@@ -1675,13 +1724,16 @@ export function createLiveBootHarness(opts = {}) {
   harness.registerScratch = (cv, ctx) => { harness._scratchCtxs.set(cv, ctx); };
   const { doc, elements } = createDocStub(harness);
   const win = createWinStub(harness, doc);
-  const canvas = new RecordingCanvas(harness, { width: surfaceW, height: surfaceH, scratch: false });
+  const canvas = new RecordingCanvas(harness, { width: surfaceW, height: surfaceH, scratch: false, captureRawImages: opts.captureRawImages === true });
   canvas.id = 'game';
   canvas.ownerDocument = doc;
   harness.doc = doc;
   harness.win = win;
   harness.canvas = canvas;
   harness.mainCtx = canvas.getContext('2d');
+  if (opts.captureRawImages === true) {
+    harness.rawImagesFor = (/** @type {any} */ drainedOps) => harness.mainCtx.rawImagesFor(drainedOps);
+  }
   elements.set('game', canvas);
   for (const id of ['status', 'dialogue-live', 'frame-error', 'frame-error-text', 'btn-sound', 'btn-start', 'btn-newcycle']) {
     const el = createElementStub(id === 'btn-sound' ? 'button' : 'div', harness);
@@ -1832,7 +1884,7 @@ async function fromRoute(h, settle = 10) {
 }
 
 async function toIntro(h) {
-  await h.tapPanelObserved('route', routeNodeMatch, [578, 320]);
+  await h.tapPanelObserved('route', routeNodeMatch, [480, 320]);
   const ok = await h.stepUntil(() => h.datasetForm() === '44' || h.formsNow().includes(44), 240);
   if (!ok) throw new BlockedError(`episode tap on RouteMap did not open Intro Form 44 (observed forms=${h.formsNow().join(',')})`);
   h.discardOps();
@@ -2234,21 +2286,73 @@ function harnessOptsForScenario(name) {
   return { saveFixture };
 }
 
+/** @param {any} args @returns {void} */
+function validateSnapshotsArgs(args) {
+  if (!args.snapshotsDir) return;
+  const modes = [args.all, args.allEvents, args.allSessions, args.scenario, args.eventScenario].filter(Boolean);
+  const sessionPlaythrough = args.playthrough && (args.allSessions
+    || (args.scenario && SESSION_SCENARIO_NAMES.includes(args.scenario)));
+  if (modes.length !== 1 || sessionPlaythrough || args.list || args.listEvents || args.listSessions) {
+    throw new Error('rop5-web-trace: --snapshots-dir requires exactly one of --all, --all-events, --all-sessions, --scenario or --event-scenario (no list mode; --playthrough not with sessions)');
+  }
+  const snapshotsDir = path.resolve(args.snapshotsDir);
+  const outDir = args.outDir ?? ((args.all || args.allEvents || args.allSessions) ? '.' : null);
+  const single = args.scenario || args.eventScenario;
+  const conflicts = (outDir && path.resolve(outDir) === snapshotsDir)
+    || (single && args.out && path.resolve(args.out) === path.join(snapshotsDir, `${single}.json`));
+  if (conflicts) throw new Error('rop5-web-trace: --snapshots-dir must differ from the trace output directory');
+  const st = fs.existsSync(snapshotsDir) ? fs.statSync(snapshotsDir) : null;
+  if (st && !st.isDirectory()) throw new Error(`rop5-web-trace: --snapshots-dir '${args.snapshotsDir}' is not a directory`);
+}
+
+/** Read-only end-of-driver UI snapshot to `<snapshotsDir>/<scenario>.json`; any failure throws loudly.
+ * @param {any} h @param {string} scenario @param {string} snapshotsDir @param {string} capture @returns {Promise<void>} */
+async function captureUiSnapshot(h, scenario, snapshotsDir, capture) {
+  try {
+    const { snapshotRoP5Ui } = await import('../../src/packs/rop5/host/ui-audit.js');
+    const cflUi = h.handle?.cflUi?.() ?? null;
+    // No designSurface: snapshotRoP5Ui resolves cflUi.surface (960x640),
+    // never the top form's 800-wide header.
+    const snapshot = snapshotRoP5Ui({ cflUi, router: h.router?.() ?? null, canvas: h.canvas });
+    if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) throw new Error('snapshotRoP5Ui returned no snapshot object');
+    snapshot.runtime = { ...(snapshot.runtime ?? {}), scenario, capture };
+    fs.mkdirSync(snapshotsDir, { recursive: true });
+    fs.writeFileSync(path.join(snapshotsDir, `${scenario}.json`), `${JSON.stringify(snapshot, null, 2)}\n`, 'utf8');
+  } catch (err) {
+    throw new Error(`rop5-web-trace: UI snapshot capture failed for '${scenario}': ${sanitizeError(err)}`);
+  }
+}
+
 /** @param {string} name @param {Record<string, any>} [opts] */
 export async function runWebScenario(name, opts = {}) {
-  void opts;
+  if (SESSION_SCENARIO_NAMES.includes(name)) return runWebSessionScenario(name, opts);
   if (!SCENARIO_NAMES.includes(name)) {
     throw new Error(`rop5-web-trace: unknown scenario '${name}' (known: ${SCENARIO_NAMES.join(', ')})`);
+  }
+  if (!opts.playthrough) {
+    const probe = createLiveBootHarness();
+    try {
+      let frames = null;
+      try { frames = await runFormProbe(probe, name); } catch (error) {
+        return blockedTrace(name, 'form-probe', sanitizeError(error));
+      }
+      if (opts.snapshotsDir) await captureUiSnapshot(probe, name, opts.snapshotsDir, 'form-probe-end');
+      return okTrace(name, 'form-probe', frames);
+    } finally {
+      probe.dispose();
+    }
   }
   const driver = STATIC_DRIVERS[name];
   if (!driver) return blockedTrace(name, 'static', 'no live bootPack5 driver configured for this scenario');
   const h = createLiveBootHarness(harnessOptsForScenario(name));
   try {
-    const frame = await driver(h);
+    let frame = null;
+    let driverError = null;
+    try { frame = await driver(h); } catch (err) { driverError = err; }
+    if (driverError instanceof BlockedError) return blockedTrace(name, 'static', driverError.message);
+    if (driverError) return blockedTrace(name, 'static', `live bootPack5 failed: ${sanitizeError(driverError)}`);
+    if (opts.snapshotsDir) await captureUiSnapshot(h, name, opts.snapshotsDir, 'playthrough-end');
     return okTrace(name, 'static', [frame]);
-  } catch (err) {
-    if (err instanceof BlockedError) return blockedTrace(name, 'static', err.message);
-    return blockedTrace(name, 'static', `live bootPack5 failed: ${sanitizeError(err)}`);
   } finally {
     h.dispose();
   }
@@ -2256,9 +2360,13 @@ export async function runWebScenario(name, opts = {}) {
 
 /** @param {Record<string, any>} [opts] */
 export async function runAllWebScenarios(opts = {}) {
+  return runSeries(SCENARIO_NAMES, runWebScenario, opts);
+}
+
+async function runSeries(names, run, opts) {
   const traces = [];
-  for (const name of SCENARIO_NAMES) {
-    const trace = await runWebScenario(name, opts);
+  for (const name of names) {
+    const trace = await run(name, opts);
     traces.push(trace);
     if (opts.outDir) {
       fs.mkdirSync(opts.outDir, { recursive: true });
@@ -2343,7 +2451,7 @@ const EVENT_DRIVERS = {
     frames.push(await evCaptureAt(h, 72));
     await h.tap(463, 422);
     await h.stepUntil(() => h.formsNow().includes(43), 30);
-    await h.tapPanelObserved('route', routeNodeMatch, [578, 320]);
+    await h.tapPanelObserved('route', routeNodeMatch, [480, 320]);
     await h.stepUntil(() => h.formsNow().includes(44), 30);
     frames.push(await evCaptureAt(h, 117));
     frames.push(await evTapAt(h, 895, 65, 177));
@@ -2504,14 +2612,26 @@ const EVENT_DRIVERS = {
     frames.push(await evCaptureAt(h, 10));
     frames.push(await evCaptureAt(h, 45));
     frames.push(await evTapAt(h, 480, 320, 95));
-    frames.push(await evTapAt(h, 479, 190, 105));
+    frames.push(await evTapAt(h, 479, 190, 115));
     const sub = await withSecondaryHarness('checkpoint_subs', h.inputs, async (h2) => {
       await continueIntoPlay(h2, true);
       await advanceCutsceneToForm(h2, 34, 60);
-      h2.beginScenario(70);
-      const f4 = await evCaptureAt(h2, 80);
-      const f5 = await evTapAt(h2, 65, 490, 125);
-      const f6 = await evTapAt(h2, 560, 410, 190);
+      h2.beginScenario(115);
+      const f4 = await evCaptureAt(h2, 125);
+      // This save already has five clues in the answer phase. Exercise the
+      // first live panel and cancel the confirmation. Its authored position
+      // is unshifted, and the native demo's three-clue row has a different span.
+      const clue = h2.routerRows('subs')?.find((r) => r.panel === 'pnlClue_00' && r.revealed)?.rect;
+      if (!clue) throw new BlockedError('Form 34: no revealed first clue');
+      const f5 = await evTapAt(h2, clue.x + clue.w / 2, clue.y + clue.h / 2, 170);
+      const cancel = h2.routerRows('popup')?.find((r) => r.panel === 'RightButton')?.rect;
+      if (!f5.forms.includes(8) || !cancel || h2.router()?.vmViewOf?.('subs')?.selected !== 0) {
+        throw new BlockedError('Form 34: first clue did not open its confirmation');
+      }
+      const f6 = await evTapAt(h2, cancel.x + cancel.w / 2, cancel.y + cancel.h / 2, 235);
+      if (!f6.forms.includes(34) || f6.forms.includes(8)) {
+        throw new BlockedError('Form 34: cancel did not return to the clues');
+      }
       return [f4, f5, f6];
     });
     frames.push(...sub);
@@ -2561,43 +2681,52 @@ const EVENT_DRIVERS = {
 
 /** @param {string} name @param {Record<string, any>} [opts] */
 export async function runWebEventScenario(name, opts = {}) {
-  void opts;
   if (!EVENT_SCENARIO_NAMES.includes(name)) {
     throw new Error(`rop5-web-trace: unknown event scenario '${name}' (known: ${EVENT_SCENARIO_NAMES.join(', ')})`);
   }
-  const driver = EVENT_DRIVERS[name];
-  if (!driver) return blockedTrace(name, 'event-timeline', 'no live bootPack5 driver configured for this event timeline');
-  const h = createLiveBootHarness(harnessOptsForScenario(name));
+  const driver = opts.playthrough ? EVENT_DRIVERS[name] : (h) => runEventProbe(h, name);
+  return runTimeline(name, 'event-timeline', driver, opts);
+}
+
+async function runTimeline(name, mode, driver, opts) {
+  if (!driver) return blockedTrace(name, mode, 'no live driver configured for this timeline');
+  const h = createLiveBootHarness(opts.playthrough ? harnessOptsForScenario(name) : {});
   try {
-    const frames = await driver(h);
-    const useful = frames.filter((f) => f && Array.isArray(f.ops));
-    if (useful.length < 2) {
-      return blockedTrace(name, 'event-timeline', `live drive produced ${useful.length} frame(s); an event timeline needs at least 2 captured frames`);
+    let frames = null;
+    let driverError = null;
+    try { frames = await driver(h); } catch (err) { driverError = err; }
+    if (driverError instanceof BlockedError) return blockedTrace(name, mode, driverError.message);
+    if (driverError) return blockedTrace(name, mode, `live bootPack5 failed: ${sanitizeError(driverError)}`);
+    if (!Array.isArray(frames) || frames.length < 2 || frames.some((f) => !Array.isArray(f?.ops))) {
+      return blockedTrace(name, mode, 'timeline requires at least two valid frames');
     }
-    if (!useful.some((f) => f.ops.length > 0)) {
-      return blockedTrace(name, 'event-timeline', 'live drive produced frames with 0 draw ops at the recording surface');
+    if (!frames.some((f) => f.ops.length > 0)) {
+      return blockedTrace(name, mode, 'timeline produced no draw ops');
     }
-    return okTrace(name, 'event-timeline', useful, h.inputs);
-  } catch (err) {
-    if (err instanceof BlockedError) return blockedTrace(name, 'event-timeline', err.message);
-    return blockedTrace(name, 'event-timeline', `live bootPack5 failed: ${sanitizeError(err)}`);
+    if (opts.snapshotsDir) {
+      let capture = 'form-probe-end';
+      if (mode === 'session') capture = 'session-probe-end';
+      else if (opts.playthrough) capture = 'playthrough-end';
+      await captureUiSnapshot(h, name, opts.snapshotsDir, capture);
+    }
+    return okTrace(name, mode, frames, h.inputs);
   } finally {
     h.dispose();
   }
 }
 
-/** @param {Record<string, any>} [opts] */
 export async function runAllWebEventScenarios(opts = {}) {
-  const traces = [];
-  for (const name of EVENT_SCENARIO_NAMES) {
-    const trace = await runWebEventScenario(name, opts);
-    traces.push(trace);
-    if (opts.outDir) {
-      fs.mkdirSync(opts.outDir, { recursive: true });
-      fs.writeFileSync(path.join(opts.outDir, `${trace.scenario}.json`), serializeTrace(trace), 'utf8');
-    }
-  }
-  return traces;
+  return runSeries(EVENT_SCENARIO_NAMES, runWebEventScenario, opts);
+}
+
+export async function runWebSessionScenario(name, opts = {}) {
+  if (!SESSION_SCENARIO_NAMES.includes(name)) throw new Error('Unknown session: ' + name);
+  if (opts.playthrough) throw new Error('Scripted sessions do not support --playthrough');
+  return runTimeline(name, 'session', (h) => runSessionProbe(h, name), opts);
+}
+
+export async function runAllWebSessionScenarios(opts = {}) {
+  return runSeries(SESSION_SCENARIO_NAMES, runWebSessionScenario, opts);
 }
 
 // ---------------------------------------------------------------------------
@@ -2611,18 +2740,26 @@ function serializeTrace(trace) {
 function parseCli(argv) {
   const args = {
     list: false, all: false, scenario: null, out: null, outDir: null,
-    listEvents: false, allEvents: false, eventScenario: null, help: false,
+    listSessions: false, allSessions: false,
+    listEvents: false, allEvents: false, eventScenario: null, help: false, playthrough: false, snapshotsDir: null,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--list-scenarios' || arg === '--list') args.list = true;
+    else if (arg === '--playthrough') args.playthrough = true;
     else if (arg === '--all') args.all = true;
     else if (arg === '--scenario') args.scenario = argv[++i] ?? null;
     else if (arg === '--list-events') args.listEvents = true;
+    else if (arg === '--list-sessions') args.listSessions = true;
+    else if (arg === '--all-sessions') args.allSessions = true;
     else if (arg === '--all-events') args.allEvents = true;
     else if (arg === '--event-scenario') args.eventScenario = argv[++i] ?? null;
     else if (arg === '--out') args.out = argv[++i] ?? null;
     else if (arg === '--out-dir') args.outDir = argv[++i] ?? null;
+    else if (arg === '--snapshots-dir') {
+      args.snapshotsDir = argv[++i] ?? null;
+      if (!args.snapshotsDir || args.snapshotsDir.startsWith('--')) throw new Error('rop5-web-trace: --snapshots-dir requires a directory path');
+    }
     else if (arg === '--help' || arg === '-h') args.help = true;
     else throw new Error(`rop5-web-trace: unknown argument '${arg}'`);
   }
@@ -2656,6 +2793,7 @@ function reportTraces(traces, withReqs = false) {
 
 async function main(argv) {
   const args = parseCli(argv);
+  validateSnapshotsArgs(args);
   if (args.help) {
     process.stdout.write([
       'Usage:',
@@ -2665,6 +2803,11 @@ async function main(argv) {
       '  node tools/diff-harness/rop5_web_trace.mjs --list-events',
       '  node tools/diff-harness/rop5_web_trace.mjs --event-scenario <name> [--out <path>] [--out-dir <dir>]',
       '  node tools/diff-harness/rop5_web_trace.mjs --all-events --out-dir <dir>',
+      '  node tools/diff-harness/rop5_web_trace.mjs --list-sessions',
+      '  node tools/diff-harness/rop5_web_trace.mjs --all-sessions --out-dir <dir>',
+      '  --scenario also accepts a session name.',
+      '  --playthrough follows ordinary game navigation for static and event scenarios.',
+      '  --snapshots-dir <dir> with --all/--all-events/--all-sessions/--scenario/--event-scenario (with or without --playthrough, except sessions) writes one UI snapshot per successful scenario, distinct from --out-dir.',
       '',
     ].join('\n'));
     return 0;
@@ -2677,29 +2820,37 @@ async function main(argv) {
     process.stdout.write(`${JSON.stringify([...EVENT_SCENARIO_NAMES])}\n`);
     return 0;
   }
+  if (args.listSessions) {
+    process.stdout.write(JSON.stringify(SESSION_SCENARIO_NAMES) + '\n');
+    return 0;
+  }
+  if (args.allSessions) {
+    reportTraces(await runAllWebSessionScenarios({ ...args, outDir: args.outDir ?? '.' }), true);
+    return 0;
+  }
   if (args.eventScenario) {
-    const trace = await runWebEventScenario(args.eventScenario);
+    const trace = await runWebEventScenario(args.eventScenario, args);
     writeTraceOut(trace, args);
     return 0;
   }
   if (args.allEvents) {
-    const traces = await runAllWebEventScenarios({ outDir: args.outDir ?? '.' });
+    const traces = await runAllWebEventScenarios({ ...args, outDir: args.outDir ?? '.' });
     reportTraces(traces, true);
     return 0;
   }
   if (args.scenario) {
-    const trace = await runWebScenario(args.scenario);
+    const trace = await runWebScenario(args.scenario, args);
     writeTraceOut(trace, args);
     return 0;
   }
   if (args.all) {
-    const traces = await runAllWebScenarios({ outDir: args.outDir ?? '.' });
+    const traces = await runAllWebScenarios({ ...args, outDir: args.outDir ?? '.' });
     reportTraces(traces);
     return 0;
   }
   process.stderr.write(
     'rop5-web-trace: expected --list-scenarios, --scenario <name>, --all --out-dir <dir>, '
-    + '--list-events, --event-scenario <name>, or --all-events --out-dir <dir>\n',
+    + '--list-events, --event-scenario <name>, --all-events, --list-sessions or --all-sessions\n',
   );
   return 2;
 }

@@ -152,7 +152,7 @@ function rollSolve() {
 // constant 17.5 @0x1f9aa4 and stamps the r=35 disk into the two FG tiles,
 // completing when the tile-average cleared percent reaches 80. The area is
 // read from the shipped form (env.scratchGeometry(): form 10
-// m_pnlScratchArea, anchored 363,236,548,300) so the hand rubs the same
+// m_pnlScratchArea, anchored 362,235,548,300) so the hand rubs the same
 // rect a finger rubs; re-rubbing cleared pixels earns nothing.
 // ---------------------------------------------------------------------------
 

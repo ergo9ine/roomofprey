@@ -243,7 +243,9 @@ test('MapName paint: banner measurer only (ctx.measureText), centred Slot 0/Slot
   assert.equal(lower[0].strokeStyle, '#353535', 'Slot 1 lower outline colour');
   assert.equal(lower[0].font, '20px "RoP5NanumGothic", sans-serif', 'Slot 1 face for lower ribbon');
   assert.equal(lower[0].globalAlpha, 0.1, 'lower text shares the hold alpha');
-  assert.deepEqual([lower[0].args[1], lower[0].args[2]], [475.5, 320]);
+  // Form 26 native Slot 1 box [505,302,355,24], align 10 (top), baseline 19:
+  // expected raw lower y is 302 + 19 = 321.
+  assert.deepEqual([lower[0].args[1], lower[0].args[2]], [475.5, 321]);
   const lowerCentre = 328 + 355 / 2; // live Slot 1 text rect centre
   const lowerTextW = lowerText.length * 10; // Slot 1 letterSpace 0
   assert.ok(Math.abs((lower[0].args[1] + lowerTextW / 2) - lowerCentre) < 0.001);

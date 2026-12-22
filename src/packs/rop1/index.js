@@ -12,7 +12,7 @@
 import { createPackPlugin } from '../../platform/contracts/pack-plugin.js';
 import { createHostShell } from '../../platform/shell/host-shell.js';
 import { createPackRuntime } from '../../runtime/runtime.js';
-import { ROP1_PACK } from '../../game/registry.js';
+import { ROP1_PACK } from '../../game/packs/rop1-pack.js';
 import { ROP1_DESCRIPTOR } from './descriptor.js';
 import { createRop1SessionHost } from './host/session.js';
 

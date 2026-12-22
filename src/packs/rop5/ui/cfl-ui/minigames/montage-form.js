@@ -347,6 +347,7 @@ function createInitialState(o) {
     pressedPanel: normalizePressed(o.pressedPanel ?? o.pressed ?? null),
     portraitSet: Number.isInteger(o.portraitSet) ? o.portraitSet : null,
     portrait: o.portrait && typeof o.portrait === 'object' ? o.portrait : null,
+    partChangeFx: o.partChangeFx ?? null,
   };
 }
 
@@ -386,6 +387,7 @@ function resetPhaseAppearFlags(state, prevPhase, appearDone) {
 
 /** @param {any} state @param {any} patch */
 function patchMediaFields(state, patch) {
+  if ('partChangeFx' in patch) state.partChangeFx = patch.partChangeFx;
   if ('scrimAlpha' in patch) state.scrimAlpha = clampByte(patch.scrimAlpha, state.scrimAlpha);
   if ('fadeAlpha' in patch) state.fadeAlpha = clampByte(patch.fadeAlpha, state.fadeAlpha);
   if ('pressedPanel' in patch || 'pressed' in patch) {
@@ -494,7 +496,8 @@ function syncEditCluster(form, state, appearDone) {
   const okEnabled = state.phase === 'edit' || appearDone.has(REGS.ok.appear);
   syncButtonGroup(form, REGS.ok, okEnabled, state.pressedPanel === 'ok', appearDone);
   syncButtonGroup(form, REGS.testimonyBtn, true, state.pressedPanel === 'testimony', appearDone);
-  setHidden(form.controlByReg(REGS.editContainer), false);
+  // This rail sits above the dialogs and overlaps the testimony check button.
+  setHidden(form.controlByReg(REGS.editContainer), state.phase !== 'edit' && state.phase !== 'intro');
 }
 
 /** Sync the accept dialog container and its open/idle/yes/no controls. */
@@ -730,7 +733,16 @@ function wireDrawHandlers(form, state) {
     });
   }
   form.setEventHandler(REGS.portrait, CFL_UI_EVENT.DRAW, (/** @type {any} */ arg) => {
-    if (arg?.stage === 1) emitPortraitLayers(arg, state);
+    if (arg?.stage !== 1) return false;
+    emitPortraitLayers(arg, state);
+    const fx = state.partChangeFx;
+    if (fx) {
+      const { x, y } = arg.sender.rect;
+      paintCflUiSprite(arg.ctx, arg.assets, fx.set, fx.data, fx.cutIdx, { x, y }, {
+        form, formId: form.formId, role: 'montage-part-change',
+        clip: cflUiClipRect(arg.clip ?? arg.sender, form), traceSink: arg.traceSink,
+      });
+    }
     return false;
   });
   wireButtonTextDraws(form, state);
@@ -925,6 +937,7 @@ function wireInputHandlers(form, o) {
  *   pressed?: string | null,
  *   portraitSet?: number | null,
  *   portrait?: any,
+ *   partChangeFx?: any,
  *   onSelectTab?: ((arg: any) => void) | null,
  *   onPrevPart?: ((arg: any) => void) | null,
  *   onNextPart?: ((arg: any) => void) | null,

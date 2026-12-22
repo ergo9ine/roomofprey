@@ -1251,6 +1251,10 @@ function mapUrl(urlPath) {
   return null;
 }
 
+const CHROME_LAUNCH_ARGS = process.platform === 'linux'
+  ? ['--no-sandbox', '--use-gl=angle', '--use-angle=gl']
+  : ['--no-sandbox'];
+
 async function startServer() {
   const server = createServer(async (req, res) => {
     try {
@@ -1279,7 +1283,7 @@ test('S22-01: browser 481x801 fractional raster submits native vertices and avoi
   assert.ok(executablePath, 'real Chromium required (set QA_HEADLESS_CHROME_PATH or install Chrome/Edge)');
   const { chromium } = await import('playwright-core');
   const server = await startServer();
-  const browser = await chromium.launch({ executablePath, headless: true, args: ['--no-sandbox'] });
+  const browser = await chromium.launch({ executablePath, headless: true, args: CHROME_LAUNCH_ARGS });
   try {
     const manifest = JSON.parse(readFileSync(join(PUB, 'assets3/manifest.json'), 'utf8'));
     const rec = manifest.records.find((x) => x.name === 'mt/IMG_M_01');
@@ -1468,7 +1472,7 @@ test('S22-01: fractional-DPR presenter uses pixelated sampling and matches nativ
   assert.ok(executablePath, 'real Chromium required (set QA_HEADLESS_CHROME_PATH or install Chrome/Edge)');
   const { chromium } = await import('playwright-core');
   const server = await startServer();
-  const browser = await chromium.launch({ executablePath, headless: true, args: ['--no-sandbox'] });
+  const browser = await chromium.launch({ executablePath, headless: true, args: CHROME_LAUNCH_ARGS });
   try {
     const manifest = JSON.parse(readFileSync(join(PUB, 'assets3/manifest.json'), 'utf8'));
     const rec = manifest.records.find((x) => x.name === 'mt/IMG_M_01');

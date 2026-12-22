@@ -893,6 +893,16 @@ function collectionAdapter(formId, opts = {}) {
   });
 }
 
+/**
+ * Recorded 9-arg `drawImage` digit blits for one set/imgNo at one dest Y.
+ * @param {any[]} draws recorded draws @param {number} setNo @param {number} imgNo
+ * @param {number} y dest Y @returns {any[]} matching draws
+ */
+function digitBlits(draws, setNo, imgNo, y) {
+  return draws.filter((d) => d.args.length === 9 && d.args[0]?.setNo === setNo
+    && d.args[0]?.imgNo === imgNo && d.args[6] === y);
+}
+
 test('parity-collection-counts: four tabs, 550 total, no synthetic fifth profile tab', () => {
   assert.deepEqual([...ROP5_COLLECTION_TAB_KEYS], ['character', 'case', 'location', 'misc']);
   assert.equal(ROP5_COLLECTION_COUNTS.TOTAL, 550);
@@ -965,10 +975,19 @@ test('parity-collection-char: locked slots are 276 silhouettes and the bio never
   const noteCard = trace.find((op) => op.kind === 'sprite' && op.role === 'noteCard' && op.setNo === 1128);
   assert.ok(noteCard, 'Form 56 noteCard 1128:0 trace op emitted');
   assert.deepEqual([noteCard.dataIdx, noteCard.x, noteCard.y], [0, 376, 134]);
-  assert.ok(seenData(seen, 1128).includes(6), 'Form 56 appear toggle 1128:6 painted');
-  fireSpriteEnds(adapter.form);
+  // Toggle lifecycle: hidden behind the bg appear leg (reg2), then the
+  // 2-card fade-in 1128:6 (reg64), then idle 1128:5 (reg63). The old
+  // expectation of 1128:6 at first draw skipped the bg leg entirely.
+  assert.ok(!seenData(seen, 1128).includes(6), 'fade-in toggle not painted before the bg leg ends');
+  assert.ok(!seenData(seen, 1128).includes(5), 'idle toggle not painted before the bg leg ends');
+  adapter.form.controlByReg(2).fireEvent(CFL_UI_EVENT.SPRITE_END, {});
+  const appearing = drawAdapter(adapter);
+  assert.ok(seenData(appearing.seen, 1128).includes(6), 'Form 56 fade-in toggle 1128:6 painted after the bg leg');
+  assert.ok(!seenData(appearing.seen, 1128).includes(5), 'idle 1128:5 not painted during fade-in');
+  adapter.form.controlByReg(64).fireEvent(CFL_UI_EVENT.SPRITE_END, {});
   const settled = drawAdapter(adapter);
   assert.ok(seenData(settled.seen, 1128).includes(5), 'Form 56 settled toggle 1128:5 painted');
+  assert.ok(!seenData(settled.seen, 1128).includes(6), 'fade-in 1128:6 hidden at idle');
 });
 
 test('parity-collection-other: derived folder totals keep 104 whole, four 21:6/10 arrows', () => {
@@ -982,12 +1001,30 @@ test('parity-collection-other: derived folder totals keep 104 whole, four 21:6/1
   const initialAdapter = collectionAdapter(57, { activeTab: 1, folders, folderStart: 0, rows: items });
   fireSpriteEnds(initialAdapter.form);
   const { draws, seen, trace } = drawAdapter(initialAdapter);
-  const totalDigits = draws
-    .filter((d) => d.args[0]?.setNo === 18 && d.args[0]?.imgNo === 19 && d.args.length === 9)
-    .filter((d) => d.args[6] === 609 && d.args[5] >= 974)
-    .map((d) => Math.round(d.args[1] / 8));
-  assert.deepEqual(totalDigits, [1, 0, 4], 'list total 104 never truncates to 04');
-  assert.equal(trace.find((op) => op.kind === 'number' && op.role === 'listTotal')?.value, 104);
+  const counterBlits = digitBlits(draws, 18, 19, 608);
+  assert.equal(digitBlits(draws, 18, 19, 609).length, 0, 'no SET18:19 blits at the old offscreen y609');
+  const totalBlits = counterBlits.filter((d) => d.args[5] >= 912);
+  assert.deepEqual(totalBlits.map((d) => d.args[5]), [916, 928, 940], 'list total 104 centres in its right clip');
+  assert.deepEqual(
+    totalBlits.map((d) => [d.args[6], d.args[7], d.args[8]]),
+    [[608, 17, 22], [608, 17, 22], [608, 17, 22]],
+    'list total blits render at the measured 17x22 glyph size',
+  );
+  assert.deepEqual(totalBlits.map((d) => Math.round(d.args[1] / 8)), [1, 0, 4], 'list total 104 never truncates to 04');
+  assert.deepEqual(
+    totalBlits.map((d) => [d.args[2], d.args[3], d.args[4]]),
+    [[0, 8, 120], [0, 8, 120], [0, 8, 120]],
+    'source crop still derives from the mock sheet width/height',
+  );
+  const unlockedBlits = counterBlits.filter((d) => d.args[5] < 912);
+  assert.deepEqual(unlockedBlits.map((d) => d.args[5]), [859, 871, 883], 'derived list unlocked 104 centres in the left clip');
+  assert.deepEqual(unlockedBlits.map((d) => Math.round(d.args[1] / 8)), [1, 0, 4]);
+  const totalOp = trace.find((op) => op.kind === 'number' && op.role === 'listTotal');
+  assert.deepEqual(
+    [totalOp?.value, totalOp?.digits, totalOp?.align, totalOp?.leadingZero, totalOp?.box],
+    [104, 2, 2, false, [974, 616, 44, 22]],
+    'listTotal trace metadata and flags stay unchanged',
+  );
   const arrows6 = seenData(seen, 21).filter((d) => d === 6).length;
   const arrows10 = seenData(seen, 21).filter((d) => d === 10).length;
   assert.ok(arrows6 === 0 && arrows10 >= 2, 'no UP arrows at scroll start 0, DOWN arrows paint');
@@ -1002,6 +1039,100 @@ test('parity-collection-other: derived folder totals keep 104 whole, four 21:6/1
   assert.ok(
     scrolledArrows6 >= 2 && scrolledArrows10 >= 2,
     'folder and list UP arrows paint when scrolled',
+  );
+});
+
+test('parity-collection-digits: SET18 rows/counters/folders and SET32 badges centre on measured blits', () => {
+  const items137 = Array.from({ length: 137 }, () => ({
+    title: '항목', description: '설명', unlocked: true,
+  }));
+  const adapter57 = collectionAdapter(57, {
+    activeTab: 1,
+    folders: [{ title: '가폴더', unlocked: 48, total: 137 }],
+    folderStart: 0,
+    rows: items137,
+    listUnlocked: 48,
+    listTotal: 137,
+  });
+  fireSpriteEnds(adapter57.form);
+  const draws57 = drawAdapter(adapter57).draws;
+  const counters57 = digitBlits(draws57, 18, 19, 608);
+  const unlocked57 = counters57.filter((d) => d.args[5] < 900);
+  assert.deepEqual(unlocked57.map((d) => d.args[5]), [865, 877], 'listUnlocked 48 centres in the left clip at y608');
+  assert.deepEqual(unlocked57.map((d) => Math.round(d.args[1] / 8)), [4, 8]);
+  assert.deepEqual(unlocked57.map((d) => [d.args[7], d.args[8]]), [[17, 22], [17, 22]]);
+  const total57 = counters57.filter((d) => d.args[5] >= 912);
+  assert.deepEqual(total57.map((d) => d.args[5]), [916, 928, 940], 'listTotal 137 centres in the right clip, not offscreen');
+  assert.deepEqual(total57.map((d) => Math.round(d.args[1] / 8)), [1, 3, 7]);
+  assert.deepEqual(total57.map((d) => [d.args[7], d.args[8]]), [[17, 22], [17, 22], [17, 22]]);
+
+  const rowBlits = digitBlits(draws57, 18, 19, 204);
+  assert.deepEqual(
+    rowBlits.map((d) => [d.args[5], d.args[6], d.args[7], d.args[8]]),
+    [[423, 204, 17, 22], [435, 204, 17, 22]],
+    'first Form 57 row number centres in [415,180,40,70]',
+  );
+  assert.deepEqual(rowBlits.map((d) => Math.round(d.args[1] / 8)), [0, 1]);
+
+  const folderBlits = digitBlits(draws57, 18, 15, 282);
+  assert.deepEqual(folderBlits.map((d) => d.args[5]), [241, 251, 273, 283, 293], 'folder counts right/left align at step 10');
+  assert.deepEqual(folderBlits.map((d) => Math.round(d.args[1] / 8)), [4, 8, 1, 3, 7]);
+  assert.deepEqual(
+    folderBlits.map((d) => [d.args[6], d.args[7], d.args[8]]),
+    [[282, 11, 15], [282, 11, 15], [282, 11, 15], [282, 11, 15], [282, 11, 15]],
+  );
+
+  const adapter56 = collectionAdapter(56, {
+    viewMode: '2card',
+    selectedCharIndex: 0,
+    characters: [{ name: '인물', unlocked: true }],
+    cards: [{ title: '제목', description: '설명', unlocked: true }],
+    notesUnlocked: 12,
+    notesTotal: 15,
+  });
+  const draws56 = drawAdapter(adapter56).draws;
+  const notesBlits = digitBlits(draws56, 18, 19, 608);
+  const notesUnlockedBlits = notesBlits.filter((d) => d.args[5] < 842);
+  assert.deepEqual(notesUnlockedBlits.map((d) => d.args[5]), [800, 812], 'notesUnlocked 12 centres in the left clip');
+  assert.deepEqual(notesUnlockedBlits.map((d) => Math.round(d.args[1] / 8)), [1, 2]);
+  const notesTotalBlits = notesBlits.filter((d) => d.args[5] >= 842);
+  assert.deepEqual(notesTotalBlits.map((d) => d.args[5]), [847, 859], 'notesTotal 15 centres in the right clip');
+  assert.deepEqual(notesTotalBlits.map((d) => Math.round(d.args[1] / 8)), [1, 5]);
+
+  const cardBlits = digitBlits(draws56, 18, 19, 334);
+  assert.deepEqual(
+    cardBlits.map((d) => [d.args[5], d.args[6], d.args[7], d.args[8]]),
+    [[862, 334, 17, 22], [874, 334, 17, 22]],
+    'first Form 56 card index centres in [842,325,64,40]',
+  );
+  assert.deepEqual(cardBlits.map((d) => Math.round(d.args[1] / 8)), [0, 1]);
+
+  adapter56.setState({ notesUnlocked: 5, notesTotal: 9 });
+  const small = drawAdapter(adapter56);
+  const smallUnlocked = digitBlits(small.draws, 18, 19, 608).filter((d) => d.args[5] < 842);
+  assert.deepEqual(smallUnlocked.map((d) => d.args[5]), [800, 812], 'counter below ten still paints two glyphs');
+  assert.deepEqual(smallUnlocked.map((d) => Math.round(d.args[1] / 8)), [0, 5]);
+  const smallOp = small.trace.find((op) => op.kind === 'number' && op.role === 'notesUnlocked');
+  assert.deepEqual(
+    [smallOp?.value, smallOp?.digits, smallOp?.leadingZero],
+    [5, 2, false],
+    'two-glyph painting preserves the leadingZero trace flag',
+  );
+
+  const rail = collectionAdapter(58, { tabCounts: [0, 48, 0, 0], activeTab: 0 });
+  const badgePanel = rail.form.controlByReg(26).rect;
+  const badgeBlits = digitBlits(drawAdapter(rail).draws, 32, 1, badgePanel.y);
+  const badgeX = badgePanel.x + Math.floor((badgePanel.w - 18) / 2);
+  assert.deepEqual(
+    badgeBlits.map((d) => [d.args[5], d.args[6], d.args[7], d.args[8]]),
+    [[badgeX, badgePanel.y, 11, 16], [badgeX + 9, badgePanel.y, 11, 16]],
+    'SET32:1 badge 48 centres inside its panel at advance 9',
+  );
+  assert.deepEqual(badgeBlits.map((d) => Math.round(d.args[1] / 8)), [4, 8]);
+  assert.deepEqual(
+    badgeBlits.map((d) => [d.args[2], d.args[3], d.args[4]]),
+    [[0, 8, 120], [0, 8, 120]],
+    'badge source crop still derives from the mock sheet width/height',
   );
 });
 

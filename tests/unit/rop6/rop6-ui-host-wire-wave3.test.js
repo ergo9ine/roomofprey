@@ -48,6 +48,12 @@ import {
 } from '../../../src/packs/rop6/render/cash-shop-painter.js';
 import { rop6MapTitleMaskOps } from '../../../src/packs/rop6/ui/screens.js';
 import { rop6PaintTalkExtraOverlayGuarded } from '../../../src/packs/rop6/render/play-overlay.js';
+import {
+  createRop6IngameMenusHost,
+  rop6IngameEntryGuideReady,
+  rop6PauseModeGuideKind,
+  rop6PlayFieldTransitionBusy,
+} from '../../../src/packs/rop6/host/ingame-menus.js';
 
 const INDEX_URL = new URL('../../../src/packs/rop6/index.js', import.meta.url);
 const INDEX_SRC = fs.readFileSync(INDEX_URL, 'utf8');
@@ -60,6 +66,7 @@ const UI_ART_HOST_SRC = fs.readFileSync(new URL('../../../src/packs/rop6/render/
 const INGAME_SRC = fs.readFileSync(new URL('../../../src/packs/rop6/host/ingame-menus.js', import.meta.url), 'utf8');
 const BOOT_SRC = fs.readFileSync(new URL('../../../src/packs/rop6/host/boot.js', import.meta.url), 'utf8');
 const STATE_SRC = fs.readFileSync(new URL('../../../src/packs/rop6/host/state.js', import.meta.url), 'utf8');
+const PLAY_SESSION_SRC = fs.readFileSync(new URL('../../../src/packs/rop6/host/play-session.js', import.meta.url), 'utf8');
 const MINIGAMES_SRC = fs.readFileSync(new URL('../../../src/packs/rop6/host/minigames.js', import.meta.url), 'utf8');
 const TALENT_SRC = fs.readFileSync(new URL('../../../src/packs/rop6/host/talent-qte.js', import.meta.url), 'utf8');
 
@@ -386,10 +393,12 @@ test('P6-UI-27: the timing widget renders win/lose verdict art and receives cut 
 });
 
 test('P6-UI-32: Banner 6 paints through the guarded overlay with the Pause menu state', () => {
-  const banner = sourceSlice('c.rop6PaintOverlayBanner = (bn, cellsOf) => {', 'c.rop6TxtOverlays = () => {', 0, OVERLAYS_SRC);
-  assert.match(banner, /rop6PaintTalkExtraOverlayGuarded\(rop6UiArtHost\(\), \{ menuOpen: Boolean\(hostState\.ingame\.menu\), formIdx: 5, ops, tick: h\.tkRun \}\)/u);
-  assert.doesNotMatch(banner, /rop6PaintTalkExtraOverlay\(rop6UiArtHost\(\), \{ formIdx: 5/u);
-  assert.deepEqual(rop6PaintTalkExtraOverlayGuarded(null, { menuOpen: true, formIdx: 5, ops: [], tick: 0 }), []);
+  const banner = sourceSlice('c.rop6PaintOverlayBanner = (bn, cellsOf) => {', 'c.rop6PaintSkipUiOverlay = () => {', 0, OVERLAYS_SRC);
+  const flatBanner = banner.replace(/\s+/gu, ' ');
+  assert.match(flatBanner, /rop6PaintTalkExtraOverlayGuarded\(rop6UiArtHost\(\), \{ menuOpen: Boolean\(hostState\.ingame\.menu\), formIdx: 5, ops, tick: bn\.banner\.age, exitTick: bn\.banner\.exitTick, \}\)/u);
+  assert.doesNotMatch(flatBanner, /rop6PaintTalkExtraOverlay\(rop6UiArtHost\(\), \{ formIdx: 5/u);
+  assert.doesNotMatch(flatBanner, /tick: h\.tkRun\b/u, 'the measured banner age replaces the global tick');
+  assert.deepEqual(rop6PaintTalkExtraOverlayGuarded(null, { menuOpen: true, formIdx: 5, ops: [], tick: 0, exitTick: 0 }), []);
 });
 
 test('P6-UI-08: the pause rail paints Save/Load only when the corner shows and draws legible ink', () => {
@@ -493,7 +502,7 @@ test('P6-UI-24: map 133 paints the title mask right before the speaker portraits
   assert.equal(plan.overlaps.length, 1, 'the portrait rect covers the title card');
 });
 
-test('wave-4B2: settled steady blit + Form 36 fade + back sound wire through the host lanes', () => {
+test('wave-4B2: settled steady blit + Form 36 entry guides + back sound wire through the host lanes', () => {
   // Assets host owns the settle-aware blit (raw blit stays surface-local).
   assert.match(ASSETS_SRC, /rop6SettledSteady/u);
   assert.match(ASSETS_SRC, /const rop6VpfSettledBlit =/u);
@@ -503,14 +512,25 @@ test('wave-4B2: settled steady blit + Form 36 fade + back sound wire through the
   assert.match(menuArt, /rop6VpfSettledBlit/u);
   assert.match(menuArt, /rop6VpfTickFor\('menu'\)/u);
   assert.match(INGAME_SRC, /rop6VpfTickFor\('hud'\)/u, 'HUD paint reads its own form age');
-  assert.match(INGAME_SRC, /paintRop6FadeOverlay/u);
-  // Form 36 fade lanes live in shared host state (479 mainmenu / 481 ingame).
+  // Legacy Form 36 fade lanes stay in shared host state for offline analysis.
   assert.match(STATE_SRC, /ROP6_FADE_FORM_ID = 36/u);
   assert.match(STATE_SRC, /mainmenu: 479, ingame: 481/u);
   assert.match(STATE_SRC, /export function rop6NoteFadeOpen/u);
   assert.match(STATE_SRC, /export function paintRop6FadeOverlay/u);
-  assert.match(HUB_SRC, /rop6NoteFadeOpen\(hostState, 'mainmenu'/u);
-  assert.match(HUB_SRC, /paintRop6FadeOverlay/u);
+  // Live entries open the Form 36 tutorial guides instead of the automatic fade.
+  assert.match(HUB_SRC, /openRop6EntryModal\(hostState, canvas, boot\.tables, h\.play, 'mainmenu', \{\}\)/u);
+  assert.match(HUB_SRC, /openRop6EntryModal\(hostState, canvas, boot\.tables, h\.play, 'collection', hostState\.hub\.screen\)/u);
+  assert.match(INGAME_SRC, /openRop6EntryModal\(/u);
+  assert.match(INGAME_SRC, /'ingame',\s*ingameState\.entryGuideToken/u);
+  assert.match(INGAME_SRC, /rop6PauseModeGuideKind\(rop6HostState\.ingame\.menuMode\)/u, 'pause guides resolve through one helper');
+  assert.match(INGAME_SRC, /guideKind,\s*rop6HostState\.ingame\.menuMode,/u, 'pause guides keep the menuMode owner');
+  assert.match(INGAME_SRC, /ingameState\.entryGuideToken = \{\}/u);
+  assert.match(PLAY_SESSION_SRC, /ingame\.entryGuideToken = \{\}/u);
+  assert.doesNotMatch(HUB_SRC, /paintRop6FadeOverlay/u);
+  assert.doesNotMatch(HUB_SRC, /rop6NoteFadeOpen\(hostState, 'mainmenu'/u);
+  assert.doesNotMatch(INGAME_SRC, /paintRop6FadeOverlay/u);
+  assert.doesNotMatch(INGAME_SRC, /rop6NoteFadeOpen/u);
+  assert.doesNotMatch(PLAY_SESSION_SRC, /rop6NoteFadeOpen/u);
   // Device back sounds backbtn_common on the pause + subscreen back lanes.
   const escapeClose = sourceSlice('c.rop6CloseOverlayForEscape =', 'c.syncOverlayFormStack =', 0, OVERLAYS_SRC);
   assert.match(escapeClose, /backbtn_common/u);
@@ -520,4 +540,280 @@ test('wave-4B2: settled steady blit + Form 36 fade + back sound wire through the
   assert.match(BOOT_SRC, /rop6TitleSettledFor/u);
   assert.match(BOOT_SRC, /rop6SettledSteady\(plan\.slots, 1, tick/u);
   assert.match(BOOT_SRC, /__rop6SpriteQueue/u);
+});
+
+test('entry guides: episode opens with a fresh owner and direct taps stay guarded', () => {
+  assert.match(STATE_SRC, /entryEpisodeOwner: null,/u, 'the episode owner starts empty');
+  const enter = sourceSlice('c.rop6EnterEpisode = () => {', 'c.rop6QueueHubScreen = (screen', 0, HUB_SRC);
+  assert.match(enter, /h\.mode = 'episode';/u);
+  const ownerAt = enter.indexOf('hostState.hub.entryEpisodeOwner = {};');
+  const openAt = enter.indexOf("openRop6EntryModal(hostState, canvas, boot.tables, h.play, 'episode', hostState.hub.entryEpisodeOwner)");
+  assert.ok(ownerAt >= 0 && openAt > ownerAt, 'a fresh owner is created before the episode guide opens');
+  const entryTaps = sourceSlice('c.rop6PpEpisodeFireStart = () => {', 'c.rop6PpTapSideRow = (x, y) => {', 0, HUB_SRC);
+  assert.match(entryTaps, /hasRop6EntryModal\(hostState\)/u);
+  assert.match(entryTaps, /c\.rop6PpTapEpisodeEntry = \(kind\) => \{\s*if \(hasRop6EntryModal\(hostState\)\)/u);
+  const pointerUp = sourceSlice('c.rop6EpPointerUp = (dp) => {', '};\n}\n\n/**\n * @param {any} c\n */\nfunction installHubOptionsPaint', 0, HUB_SRC);
+  assert.match(pointerUp, /hasRop6EntryModal\(hostState\)/u);
+  assert.match(pointerUp, /c\.rop6Ep\.gesture = null;/u, 'a blocked release drops the stale gesture');
+  const stepBack = sourceSlice('c.rop6StepBackSubscreen = () => {', 'c.syncHubFormStack = () => {', 0, HUB_SRC);
+  assert.match(stepBack, /if \(hasRop6EntryModal\(hostState\)\) return;/u, 'back stays inert under the guide');
+  const pauseOpen = sourceSlice('const rop6PpMenuOpenMode = (row) => {', 'function installMenuModeTap(c) {', 0, INGAME_SRC);
+  assert.match(pauseOpen, /rop6PauseModeGuideKind\(rop6HostState\.ingame\.menuMode\)/u, 'pause guides resolve through one helper');
+  assert.match(pauseOpen, /guideKind,\s*rop6HostState\.ingame\.menuMode,/u, 'mission reuses the collection owner pattern');
+});
+
+test('entry guides: costume opens only from a real Costume view or a true tab switch', () => {
+  const entryImport = /import \{ hasRop6EntryModal, openRop6CostumeTabGuide, openRop6EntryModal \} from '\.\/entry-modal\.js';/u;
+  assert.match(HUB_SRC, entryImport, 'the hub imports the shared costume tab guide');
+  assert.match(INGAME_SRC, entryImport, 'the pause lane imports the shared costume tab guide');
+  const hubOpen = sourceSlice('c.rop6HubOpenCharacter = (deps, opts = {}) => {', 'c.rop6HubOpenRecommend = () => {', 0, HUB_SRC);
+  assert.match(hubOpen, /mode: opts\?\.mode \?\? 1,/u, 'the direct helper default stays Costume');
+  assert.match(hubOpen, /screen\?\.mode === 1\) \{\s*openRop6EntryModal\(hostState, canvas, boot\.tables, h\.play, 'costume', hostState\.hub\.screen\)/u);
+  const mainmenuOpen = sourceSlice("if (it.type === 'mainmenu-open') {", "if (it.type === 'mainmenu-continue') {", 0, HUB_SRC);
+  assert.match(mainmenuOpen, /c\.rop6HubOpenScreen\('character', \{ mode: 0 \}\)/u, 'the MainMenu intent opens in the Info tab');
+  assert.match(HUB_SRC, /c\.rop6HubOpenScreen\('character', \{ mode: 1 \}\)/u, 'the shop intent keeps its Costume open');
+  const hubTap = sourceSlice('c.rop6PpCostumeTap = (dx, dy) => {', 'c.rop6PpEventTap = (dx, dy) => {', 0, HUB_SRC);
+  assert.match(hubTap, /if \(hasRop6EntryModal\(hostState\)\) return \{ refusal: 'rop6-entry-guide-active' \};/u);
+  assert.match(hubTap, /const t = rop6HandleCostumeTapWithPopup\(hs\.screen, dx, dy/u, 'the hub passes the real tap result onward');
+  assert.match(hubTap, /hostState\.hub\.screen === hs\) \{\s*openRop6CostumeTabGuide\(hostState, canvas, boot\.tables, h\.play, hs, t\)/u);
+  assert.doesNotMatch(hubTap, /beforeMode|switched|\{ costumeTab: true \}/u, 'no local switch logic or seventh argument remains');
+  const deps = sourceSlice('const rop6PpMenuRouterDeps = () => {', 'const rop6PpMenuModeHitsSummary', 0, INGAME_SRC);
+  assert.match(deps, /mode: 0,[^\n]*\n\s*\.\.\.\(d\.costume \?\? \{\}\)/u, 'pause deps default to Info before caller overrides');
+  const pauseOpen = sourceSlice('const rop6PpMenuOpenMode = (row) => {', 'function installMenuModeTap(c) {', 0, INGAME_SRC);
+  assert.match(pauseOpen, /rop6PauseModeGuideKind\(rop6HostState\.ingame\.menuMode\)/u, 'pause guides resolve through one helper');
+  assert.match(pauseOpen, /guideKind,\s*rop6HostState\.ingame\.menuMode,/u, 'the costume guide keeps the menuMode owner');
+  const pauseTap = sourceSlice('const rop6PpMenuModeTapCharacter = (scr, dx, dy) => {', 'const rop6PpMenuModeTapCollectionRoute', 0, INGAME_SRC);
+  assert.match(pauseTap, /const t = rop6HandleCostumeTapWithPopup\(scr, dx, dy/u, 'the pause lane passes the real tap result onward');
+  assert.match(pauseTap, /rop6HostState\.ingame\.menuMode\?\.screen === scr/u, 'a replaced owner never opens a stale guide');
+  assert.match(pauseTap, /openRop6CostumeTabGuide\(\s*rop6HostState,\s*canvas,\s*c\.boot\?\.tables \?\? null,\s*c\.play,\s*rop6HostState\.ingame\.menuMode,\s*t,/u);
+  assert.doesNotMatch(pauseTap, /beforeMode|switched|\{ costumeTab: true \}/u, 'no local switch logic or seventh argument remains');
+  assert.doesNotMatch(`${HUB_SRC}\n${INGAME_SRC}`, /costumeTab: true/u, 'ordinary entry calls keep six arguments');
+});
+
+/**
+ * Build a minimal rig for ingame guide readiness checks.
+ * @param {any} [playOverrides]
+ * @param {any} [ingameOverrides]
+ * @param {any} [overlayOverrides]
+ * @returns {{c: any, hostState: any}}
+ */
+function guideRig(playOverrides = {}, ingameOverrides = {}, overlayOverrides = {}) {
+  const play = {
+    status: 'done',
+    holdField: () => null,
+    crossState: () => ({ pending: 0 }),
+    ...playOverrides,
+  };
+  const hostState = {
+    ingame: { entryGuideToken: {}, ...ingameOverrides },
+    overlays: {
+      popup: null,
+      popupPending: null,
+      popupOpt: null,
+      backlog: { screen: null },
+      ...overlayOverrides,
+    },
+  };
+  return { c: { mode: 'play', play }, hostState };
+}
+
+test('ingame guide readiness gates pending holds and crosses and recovers when settled', () => {
+  const settled = guideRig();
+  assert.equal(rop6IngameEntryGuideReady(settled.c, settled.hostState), true, 'a settled idle HUD is eligible');
+  const bare = guideRig();
+  delete bare.c.play.holdField;
+  delete bare.c.play.crossState;
+  assert.equal(rop6IngameEntryGuideReady(bare.c, bare.hostState), true, 'missing readers stay eligible');
+  const artHold = guideRig({ holdField: () => ({ map: 10, art: true, frames: 29 }) });
+  assert.equal(rop6IngameEntryGuideReady(artHold.c, artHold.hostState), false, 'an art hold keeps the guide closed');
+  const recordHold = guideRig({ holdField: () => ({ map: 10, frames: 3 }) });
+  assert.equal(rop6IngameEntryGuideReady(recordHold.c, recordHold.hostState), false, 'a record hold keeps the guide closed');
+  const pendingOne = guideRig({ crossState: () => ({ pending: 1 }) });
+  assert.equal(rop6IngameEntryGuideReady(pendingOne.c, pendingOne.hostState), false, 'a pending cross keeps the guide closed');
+  const pendingMore = guideRig({ crossState: () => ({ pending: 2 }) });
+  assert.equal(rop6IngameEntryGuideReady(pendingMore.c, pendingMore.hostState), false, 'any positive pending keeps the guide closed');
+  const crossing = guideRig({ status: 'cross' });
+  assert.equal(rop6IngameEntryGuideReady(crossing.c, crossing.hostState), false, 'a cross status keeps the guide closed');
+  const menuMode = guideRig({}, { menuMode: { driver: 'MissionMenu' } });
+  assert.equal(rop6IngameEntryGuideReady(menuMode.c, menuMode.hostState), false, 'an open menu mode keeps the guide closed');
+  const popup = guideRig({}, {}, { popup: {} });
+  assert.equal(rop6IngameEntryGuideReady(popup.c, popup.hostState), false, 'a popup keeps the guide closed');
+  const backlog = guideRig({}, {}, { backlog: { screen: {} } });
+  assert.equal(rop6IngameEntryGuideReady(backlog.c, backlog.hostState), false, 'a backlog keeps the guide closed');
+  const notPlay = guideRig();
+  notPlay.c.mode = 'title';
+  assert.equal(rop6IngameEntryGuideReady(notPlay.c, notPlay.hostState), false, 'a non play mode keeps the guide closed');
+  const holdThrows = guideRig({ holdField: () => { throw new Error('hold unavailable'); } });
+  assert.equal(rop6IngameEntryGuideReady(holdThrows.c, holdThrows.hostState), false, 'a throwing hold read keeps the guide closed');
+  const crossThrows = guideRig({ crossState: () => { throw new Error('cross unavailable'); } });
+  assert.equal(rop6IngameEntryGuideReady(crossThrows.c, crossThrows.hostState), false, 'a throwing cross read keeps the guide closed');
+  const statusThrows = guideRig();
+  Object.defineProperty(statusThrows.c.play, 'status', {
+    get() { throw new Error('status unavailable'); },
+  });
+  assert.equal(rop6IngameEntryGuideReady(statusThrows.c, statusThrows.hostState), false, 'a throwing status read keeps the guide closed');
+  const rig = guideRig({
+    holdField: () => ({ map: 10, art: true, frames: 29 }),
+    crossState: () => ({ pending: 1 }),
+  });
+  const owner = rig.hostState.ingame.entryGuideToken;
+  assert.equal(rop6IngameEntryGuideReady(rig.c, rig.hostState), false, 'a refused attempt stays closed');
+  assert.equal(rig.hostState.ingame.entryGuideToken, owner, 'a refused attempt keeps the same owner');
+  rig.c.play.holdField = () => null;
+  rig.c.play.crossState = () => ({ pending: 0 });
+  assert.equal(rop6IngameEntryGuideReady(rig.c, rig.hostState), true, 'the same owner is eligible after the field settles');
+  assert.equal(rig.hostState.ingame.entryGuideToken, owner, 'settling keeps the same owner');
+  const hudPaint = sourceSlice('const rop6PpHudPaint = () => {', 'const rop6CtTimerFrame', 0, INGAME_SRC);
+  const readyAt = hudPaint.indexOf('rop6IngameEntryGuideReady(c, rop6HostState)');
+  const openAt = hudPaint.indexOf('openRop6EntryModal(');
+  assert.ok(readyAt >= 0 && openAt > readyAt, 'the HUD paint opens the guide only through the readiness gate');
+  const busy = sourceSlice('export function rop6PlayFieldTransitionBusy', 'export function rop6IngameEntryGuideReady', 0, INGAME_SRC);
+  assert.match(busy, /holdField\?\.\(\)/u);
+  assert.match(busy, /crossState\?\.\(\)\?\.pending/u);
+  assert.match(busy, /status === 'cross'/u);
+  assert.doesNotMatch(busy, /dataset/u, 'readiness reads runtime state only');
+  assert.doesNotMatch(busy, /\bblock\b/u, 'readiness never keys on a block id');
+  const guideReady = sourceSlice('export function rop6IngameEntryGuideReady', 'function installPaintBasics(c) {', 0, INGAME_SRC);
+  assert.match(guideReady, /rop6PlayFieldTransitionBusy\(c\.play\)/u, 'guide readiness shares the transition predicate');
+});
+
+test('pause guide kind maps collection and mission and the costume tab only', () => {
+  assert.equal(rop6PauseModeGuideKind({ driver: 'CollectionMenu' }), 'collection');
+  assert.equal(rop6PauseModeGuideKind({ driver: 'MissionMenu' }), 'mission');
+  assert.equal(rop6PauseModeGuideKind({ driver: 'CharacterMenu', screen: { mode: 1 } }), 'costume');
+  assert.equal(rop6PauseModeGuideKind({ driver: 'CharacterMenu', screen: { mode: 0 } }), null);
+  assert.equal(rop6PauseModeGuideKind({ driver: 'CharacterMenu' }), null);
+  assert.equal(rop6PauseModeGuideKind({ driver: 'SummaryMenu' }), null);
+  assert.equal(rop6PauseModeGuideKind({ driver: 'OptionMenu' }), null);
+  assert.equal(rop6PauseModeGuideKind(null), null);
+  assert.equal(rop6PauseModeGuideKind(undefined), null);
+  assert.equal(rop6PauseModeGuideKind({}), null);
+});
+
+/**
+ * Build a production ingame host rig for field idle ticks.
+ * @param {any} [playOverrides]
+ * @returns {{c: any, play: any, hostState: any, canvas: any}}
+ */
+function fieldIdleRig(playOverrides = {}) {
+  const play = {
+    status: 'running',
+    waits: () => [],
+    fieldState: () => ({ loaded: true }),
+    holdField: () => null,
+    crossState: () => ({ pending: 0 }),
+    ...playOverrides,
+  };
+  const hostState = { ingame: { fieldIdle: 0, entryGuideToken: {} } };
+  const canvas = { dataset: { rop6FieldIdle: '30' }, width: 1280, height: 768 };
+  const c = createRop6IngameMenusHost({ hostState, rop6HostState: hostState, canvas, play, mode: 'play' });
+  return { c, play, hostState, canvas };
+}
+
+test('play field transition busy covers holds and pending and cross and throwing reads', () => {
+  const settled = { status: 'running', holdField: () => null, crossState: () => ({ pending: 0 }) };
+  assert.equal(rop6PlayFieldTransitionBusy(settled), false, 'a settled runtime is not busy');
+  assert.equal(rop6PlayFieldTransitionBusy(null), true, 'a missing play fails closed');
+  assert.equal(rop6PlayFieldTransitionBusy({ ...settled, holdField: () => ({ map: 10, frames: 1 }) }), true, 'a record hold is busy');
+  assert.equal(rop6PlayFieldTransitionBusy({ ...settled, holdField: () => ({ map: 10, art: true, frames: 1 }) }), true, 'an art hold is busy');
+  assert.equal(rop6PlayFieldTransitionBusy({ ...settled, crossState: () => ({ pending: 1 }) }), true, 'a pending cross is busy');
+  assert.equal(rop6PlayFieldTransitionBusy({ ...settled, status: 'cross' }), true, 'a cross status is busy');
+  assert.equal(rop6PlayFieldTransitionBusy({ ...settled, holdField: () => { throw new Error('hold unavailable'); } }), true, 'a throwing hold read is busy');
+  assert.equal(rop6PlayFieldTransitionBusy({ ...settled, crossState: () => { throw new Error('cross unavailable'); } }), true, 'a throwing cross read is busy');
+  const statusThrows = { ...settled };
+  Object.defineProperty(statusThrows, 'status', { get() { throw new Error('status unavailable'); } });
+  assert.equal(rop6PlayFieldTransitionBusy(statusThrows), true, 'a throwing status read is busy');
+});
+
+test('play field transition busy prefers the direct ingame arm read', () => {
+  let crossCalls = 0;
+  const crossState = () => { crossCalls += 1; return { pending: 3 }; };
+  const base = { status: 'running', holdField: () => null, crossState };
+  assert.equal(rop6PlayFieldTransitionBusy({ ...base, ingameArm: () => 0 }), false, 'a direct zero arm settles');
+  assert.equal(crossCalls, 0, 'a direct zero arm never builds the cross state');
+  assert.equal(rop6PlayFieldTransitionBusy({ ...base, ingameArm: () => 1 }), true, 'a direct positive arm is busy');
+  assert.equal(crossCalls, 0, 'a direct positive arm never builds the cross state');
+  assert.equal(rop6PlayFieldTransitionBusy({ ...base, ingameArm: () => undefined }), true, 'an undefined direct arm falls back to pending');
+  assert.equal(crossCalls, 1, 'an undefined direct arm reads the fallback once');
+  const busy = sourceSlice('export function rop6PlayFieldTransitionBusy', 'export function rop6IngameEntryGuideReady', 0, INGAME_SRC);
+  assert.match(busy, /\(play\.ingameArm\?\.\(\) \?\? play\.crossState\?\.\(\)\?\.pending \?\? 0\) > 0/u, 'the direct arm read wins in the predicate');
+});
+
+test('field idle stays at zero during transitions and counts only settled ticks', () => {
+  const rig = fieldIdleRig();
+  const tickN = (n) => { for (let i = 0; i < n; i += 1) rig.c.rop6PpFieldIdleTick(); };
+  rig.play.holdField = () => ({ map: 10, frames: 2 });
+  rig.hostState.ingame.fieldIdle = 45;
+  tickN(35);
+  assert.equal(rig.hostState.ingame.fieldIdle, 0, 'a record hold over thirty ticks never accrues idle');
+  assert.equal(rig.canvas.dataset.rop6FieldIdle, '', 'stale published idle clears at zero');
+  rig.play.holdField = () => ({ map: 10, art: true, frames: 93 });
+  rig.hostState.ingame.fieldIdle = 44;
+  rig.canvas.dataset.rop6FieldIdle = '30';
+  tickN(35);
+  assert.equal(rig.hostState.ingame.fieldIdle, 0, 'an art hold over thirty ticks never accrues idle');
+  assert.equal(rig.canvas.dataset.rop6FieldIdle, '', 'stale published idle clears during an art hold');
+  rig.play.holdField = () => null;
+  rig.play.crossState = () => ({ pending: 1 });
+  rig.hostState.ingame.fieldIdle = 12;
+  rig.canvas.dataset.rop6FieldIdle = '30';
+  tickN(35);
+  assert.equal(rig.hostState.ingame.fieldIdle, 0, 'a pending cross over thirty ticks never accrues idle');
+  rig.play.crossState = () => ({ pending: 0 });
+  rig.play.status = 'cross';
+  rig.hostState.ingame.fieldIdle = 7;
+  rig.c.rop6PpFieldIdleTick();
+  assert.equal(rig.hostState.ingame.fieldIdle, 0, 'a cross status resets idle');
+  rig.play.status = 'running';
+  rig.play.holdField = () => { throw new Error('hold unavailable'); };
+  rig.hostState.ingame.fieldIdle = 7;
+  rig.c.rop6PpFieldIdleTick();
+  assert.equal(rig.hostState.ingame.fieldIdle, 0, 'a throwing hold read resets idle');
+  rig.play.holdField = () => null;
+  rig.hostState.ingame.fieldIdle = 0;
+  rig.canvas.dataset.rop6FieldIdle = '';
+  rig.c.rop6PpFieldIdleTick();
+  assert.equal(rig.hostState.ingame.fieldIdle, 1, 'the first eligible settled tick counts as one');
+  assert.equal(rig.canvas.dataset.rop6FieldIdle, '', 'publication waits for thirty ticks');
+  tickN(28);
+  assert.equal(rig.hostState.ingame.fieldIdle, 29, 'twenty nine settled ticks stay below the gate');
+  assert.equal(rig.canvas.dataset.rop6FieldIdle, '', 'twenty nine settled ticks stay unpublished');
+  rig.c.rop6PpFieldIdleTick();
+  assert.equal(rig.hostState.ingame.fieldIdle, 30, 'thirty settled ticks reach the gate');
+  assert.equal(rig.canvas.dataset.rop6FieldIdle, '30', 'thirty settled ticks publish thirty');
+  rig.c.rop6PpFieldIdleTick();
+  assert.equal(rig.hostState.ingame.fieldIdle, 31, 'idle keeps counting after publication');
+  assert.equal(rig.canvas.dataset.rop6FieldIdle, '30', 'publication stays at the thirty tick mark');
+  rig.play.holdField = () => ({ map: 10, frames: 1 });
+  rig.c.rop6PpFieldIdleTick();
+  assert.equal(rig.hostState.ingame.fieldIdle, 0, 'an interruption resets the count');
+  assert.equal(rig.canvas.dataset.rop6FieldIdle, '', 'an interruption clears published idle');
+  rig.play.holdField = () => null;
+  rig.c.rop6PpFieldIdleTick();
+  assert.equal(rig.hostState.ingame.fieldIdle, 1, 'counting restarts at one after an interruption');
+  const idleTick = sourceSlice('const rop6PpFieldIdleTick = () => {', 'Object.assign(c, { rop6PpInvenPaint, rop6PpFieldIdleTick });', 0, INGAME_SRC);
+  assert.match(idleTick, /rop6PlayFieldTransitionBusy\(c\.play\)/u, 'field idle shares the transition predicate');
+});
+
+test('play entry note resets field idle with the guide token', () => {
+  const source = sourceSlice('function rop6NotePlayEntryFx(c) {', 'function rop6PublishLegacyRunning(c, block) {', 0, PLAY_SESSION_SRC);
+  const ctx = vmHelper(source, {}, 'rop6NotePlayEntryFx');
+  const staleToken = {};
+  const play = { id: 'play-entry' };
+  const warmCalls = [];
+  const c = {
+    tkRun: 7,
+    play,
+    assetsHost: {
+      warmIngameGuide: (arg) => { warmCalls.push(arg); },
+    },
+    hostState: { ingame: { entryGuideToken: staleToken, fieldIdle: 45 } },
+    vpfOpenedAt: { hud: null },
+  };
+  ctx.rop6NotePlayEntryFx(c);
+  assert.equal(c.hostState.ingame.fieldIdle, 0, 'play entry resets idle');
+  assert.notEqual(c.hostState.ingame.entryGuideToken, staleToken, 'play entry mints a fresh guide token');
+  assert.equal(c.vpfOpenedAt.hud, 7, 'play entry still opens the HUD age clock');
+  assert.equal(warmCalls.length, 1, 'play entry warms the ingame guide once');
+  assert.equal(warmCalls[0], play, 'play entry warms the guide for the live play');
 });

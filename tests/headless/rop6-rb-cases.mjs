@@ -56,6 +56,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6');
@@ -306,6 +307,7 @@ async function titleToHub(page) {
     const o = await oracle(page);
     return /^hub:/.test(String(o.ds.rop6Mainmenu || '')) ? { ok: true, value: o } : { ok: false, detail: `mainmenu=${o.ds.rop6Mainmenu || '-'}` };
   }, 30000, 'the hub mounts');
+  await dismissEntryGuide(page, 'mainmenu', { pointer: 'touch' });
 }
 
 /** Hub -> episode twin -> entry-new: New Game by touch (PP B2's path). */
@@ -327,6 +329,7 @@ async function openEpisode(page) {
     } catch { e = null; }
   }
   assert.ok(e, 'episode screen by touch');
+  await dismissEntryGuide(page, 'episode', { pointer: 'touch' });
   return e;
 }
 
@@ -349,7 +352,11 @@ async function enterNewGame(page) {
 /** One REAL player tap chosen from the live oracle (choice row / popup
  *  dismiss / the message area), then wait until two play frames passed. */
 async function playerTap(page) {
-  const o = await oracle(page);
+  let o = await oracle(page);
+  if (String(o.ds.rop6EntryGuide || '').indexOf('ingame:1:') === 0) {
+    await dismissEntryGuide(page, 'ingame', { pointer: 'touch' });
+    o = await oracle(page);
+  }
   const waits = String(o.ds.rop6Waits || '');
   const hits = (s) => String(s || '').split(';').map((h) => /^(.*):(-?\d+),(-?\d+),(\d+),(\d+)$/.exec(h)).filter(Boolean)
     .map((m) => ({ name: m[1], x: +m[2], y: +m[3], w: +m[4], h: +m[5] }));
@@ -1180,4 +1187,46 @@ const rbTransferDenied = {
   },
 };
 
-export const cases = [rbLongSession, rbStorageDenied, rbStorageFull, rbFrameFault, rbCanvasNull, rbLifecycle, rbOfflineIdle, rbOfflineOnline, rbTransferDenied]; // [p6-SFB] + H-RB-5
+// Fail after the title has requested its BGM but before the session publishes
+// its normal disposer. The failed boot must own its cleanup and stop repainting.
+const rbAudioBootFailure = {
+  id: 'rop6-rb-audio-boot-failure',
+  title: '[p6-RB] refusing a late listener registration releases title audio and stops the loading indicator',
+  layer: 'browser-live',
+  tags: ['mobile', 'touch', 'rop6', 'game6', 'rb', 'audio'],
+  contextOptions: { ...MOBILE_CONTEXT_OPTIONS },
+  timeoutMs: 90000,
+  run: async (ctx) => {
+    const { page, baseUrl } = ctx;
+    await installAssets6Shim(page);
+    const errs = collectErrors(page);
+    await page.addInitScript(() => {
+      const add = HTMLCanvasElement.prototype.addEventListener;
+      HTMLCanvasElement.prototype.addEventListener = function register(type, fn, options) {
+        if (this.id === 'game' && type === 'pointerdown' && this.dataset.rop6State === 'title' && !options?.capture) {
+          window.__rbAudioBeforeFailure = document.querySelectorAll('#rop6-audio audio').length;
+          throw new Error('rb-injected-pointer-registration');
+        }
+        return add.call(this, type, fn, options);
+      };
+    });
+    await page.goto(`${baseUrl}/?game=6`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => document.getElementById('game')?.dataset.rop6State === 'refused', null, { timeout: 60000 });
+    const out = await page.evaluate(async () => {
+      const canvas = document.getElementById('game');
+      const before = canvas.toDataURL();
+      for (let i = 0; i < 4; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+      return { created: window.__rbAudioBeforeFailure, remaining: document.querySelectorAll('#rop6-audio, #rop6-audio audio').length,
+        state: canvas.dataset.rop6State, stable: canvas.toDataURL() === before };
+    });
+    ctx.record({ case: 'rop6-rb-audio-boot-failure', ...out });
+    assert.ok(out.created > 0, 'title audio existed before the injected failure');
+    assert.equal(out.remaining, 0, 'failed boot releases all audio nodes');
+    assert.equal(out.state, 'refused');
+    assert.ok(out.stable, 'loading frame cannot overwrite the refusal');
+    assert.deepEqual(errs, []);
+    return { coverage: { maps: [], endings: [], features: ['rop6-rb-audio-boot-failure'] }, out };
+  },
+};
+
+export const cases = [rbAudioBootFailure, rbLongSession, rbStorageDenied, rbStorageFull, rbFrameFault, rbCanvasNull, rbLifecycle, rbOfflineIdle, rbOfflineOnline, rbTransferDenied]; // [p6-SFB] + H-RB-5

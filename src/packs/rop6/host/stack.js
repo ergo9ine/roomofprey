@@ -327,7 +327,7 @@ function installIngameHosts(c) {
     rop6PaintCtxOf: c.rop6PaintCtxOf, rop6VpfSteadyBlit: c.rop6VpfSteadyBlit, rop6VpfSettledBlit: c.rop6VpfSettledBlit, rop6VpfImages: c.rop6VpfImages, rop6VpfSpriteSets: c.rop6VpfSpriteSets, rop6VpfSpriteEnsure: c.rop6VpfSpriteEnsure, rop6VpfImageEnsure: c.rop6VpfImageEnsure,
     rop6SpriteMap: c.rop6SpriteMap, rop6PortraitImgCache: c.rop6PortraitImgCache, rop6Vpf2EnsureSet: c.rop6Vpf2EnsureSet, rop6Vpf2EnsureImage: c.rop6Vpf2EnsureImage,
     rop6ApplyOptionIntent: c.rop6ApplyOptionIntent, rop6CollectionHosts: c.rop6CollectionHosts, rop6CollectionSound: c.rop6CollectionSound, rop6CostumeSound: c.rop6CostumeSound,
-    rop6EnterMainMenu: c.rop6EnterMainMenu, rop6PopupMountReady: c.rop6PopupMountReady, rop6PopupOpen: c.rop6PopupOpen, rop6SummarySound: c.rop6SummarySound, rop6UiSound: c.rop6UiSound,
+    rop6EnterMainMenu: c.rop6EnterMainMenu, rop6PopupMountReady: c.rop6PopupMountReady, rop6PopupOpen: c.rop6PopupOpen, rop6SummarySound: c.rop6SummarySound, rop6UiSound: c.rop6UiSound, rop6CiCash: c.rop6CiCash,
     rop6UiSoundLinked: c.rop6UiSoundLinked, rop6TalkAutoToggle: c.rop6TalkAutoToggle, rop6TalkTap: c.rop6TalkTap, rop6DrainSaveLoadConfirm: c.rop6DrainSaveLoadConfirm,
     rop6ItemPopEnsure: c.rop6ItemPopEnsure, rop6LeaveInvenOnFire: c.rop6LeaveInvenOnFire, rop6AttachCostumeCatalog: c.rop6AttachCostumeCatalog,
     rop6CeFeedSlmNames: c.rop6CeFeedSlmNames, rop6CeMissionLocationText: c.rop6CeMissionLocationText, rop6PpOptionsStrings: c.rop6PpOptionsStrings,
@@ -351,7 +351,7 @@ function installIngameHosts(c) {
 function installSessionHosts(c) {
   const playSessionHost = createRop6PlaySessionHost({
     canvas: c.canvas, gate: c.gate, token: c.token, shell: c.shell, inspect: c.INSPECT, design: c.design, notify: c.notify,
-    hostState: c.hostState, rop6HostState: c.hostState, boot: c.boot, patchPolicy: c.patchPolicy, refusalOf: c.refusalOf,
+    hostState: c.hostState, rop6HostState: c.hostState, boot: c.boot, patchPolicy: c.patchPolicy, refusalOf: c.refusalOf, rop6Txt: c.rop6Txt,
     assetsHost: c.assetsHost, rop6Rb: c.rb, rop6TkClock: c.rop6TkClock, rop6SpriteMap: c.rop6SpriteMap, rop6FaArtReady: c.rop6FaArtReady,
     rop6ApplyFullView: c.rop6ApplyFullView, rop6FetchForm: c.rop6FetchForm, rop6FetchMenuForms: c.rop6FetchMenuForms, rop6SlmRecord: c.rop6SlmRecord,
     rop6CeFeedSlmNames: c.rop6CeFeedSlmNames, rop6CeMissionLocationText: c.rop6CeMissionLocationText, rop6CeFieldBytes: c.rop6CeFieldBytes, rop6Resident: c.rop6Resident,

@@ -446,7 +446,13 @@ function listBaseHidden(L, row, nm, control) {
   return false;
 }
 
-function listBarHidden(S, nm) {
+/**
+ * Whether a theater list bar twin is hidden for the current edit mode.
+ * @param {any} S theater state read for editMode only
+ * @param {string} nm element name
+ * @returns {boolean}
+ */
+export function listBarHidden(S, nm) {
   if (!S.editMode && nm.indexOf('BottomBar_Edit') >= 0) return true;
   if (S.editMode && nm.indexOf('m_pnlBottomBar_Touch_') === 0) return true;
   // __ChangeMode (43 @0x238ff8, 44 @0x22d3b8, 48 @0x21e264, 54 @0x23268c):

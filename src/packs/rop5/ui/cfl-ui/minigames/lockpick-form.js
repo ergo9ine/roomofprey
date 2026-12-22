@@ -18,7 +18,7 @@
  * @module ui/rop5/cfl-ui/minigames/lockpick-form
  */
 
-import { CFL_UI_EVENT, CFL_UI_TOUCH_TYPE } from '../control.js';
+import { bindCflUiContact, CFL_UI_EVENT, CFL_UI_TOUCH_TYPE } from '../control.js';
 import { createCflUiForm } from '../form.js';
 import {
   cflUiAlphaByte,
@@ -251,8 +251,9 @@ function applyPartScale(op, part) {
   if (sx === 100 && sy === 100) return op;
   const w = Math.round(op.w * (sx / 100));
   const h = Math.round(op.h * (sy / 100));
-  const x = op.x + Math.round((op.w - w) / 2);
-  const y = op.y + Math.round((op.h - h) / 2);
+  // Round the transformed origin independently of the destination size.
+  const x = op.x + Math.round(op.w * (100 - sx) / 200);
+  const y = op.y + Math.round(op.h * (100 - sy) / 200);
   return { ...op, x, y, w, h };
 }
 
@@ -597,6 +598,7 @@ function snapshotState(state) {
  *   pressed?: string | null,
  *   cancelReg?: number,
  *   helpReg?: number,
+ *   onContact?: ((arg: any) => boolean | void) | null,
  *   onPinTap?: ((arg: any) => void) | null,
  *   onCancel?: ((arg: any) => void) | null,
  *   onHelp?: ((arg: any) => void) | null,
@@ -617,6 +619,7 @@ export function createCflUiLockPickForm(parsedForm, opts = {}) {
 
   syncSpriteClips(form);
   wireInputHandlers(form, o);
+  bindCflUiContact(form, ALLTOUCH_REG, o.onContact);
   form.setEventHandler(BODY_REST_REG, CFL_UI_EVENT.SPRITE_END, () => false);
   form.setEventHandler(BODY_SUCCESS_REG, CFL_UI_EVENT.SPRITE_END, () => false);
   form.setEventHandler(BG_REG, CFL_UI_EVENT.DRAW, (/** @type {any} */ arg) => {

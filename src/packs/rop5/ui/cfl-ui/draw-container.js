@@ -231,6 +231,41 @@ function resolveActiveClip(ctrl, baseClip) {
   return { activeClip: [...baseClip], explicitClip: null };
 }
 
+/** @param {any} a @param {any} b @returns {boolean} whether two clip tuples are identical. */
+function sameClipTuple(a, b) {
+  return Array.isArray(a) && Array.isArray(b) && a.length === 4 && b.length === 4
+    && a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3];
+}
+
+/**
+ * Whether one painted part could cross `clip`: plain parts are tested by
+ * their `x/y/imgW/imgH` box, any transform is conservatively treated as
+ * crossing, and zero-alpha parts (which never paint) are ignored.
+ * @param {any} part @param {number[]} clip @returns {boolean}
+ */
+function partCrossesClip(part, clip) {
+  if (part?.fx && part.fx.alpha <= 0) return false;
+  if (Array.isArray(part?.fx?.transforms) && part.fx.transforms.length > 0) return true;
+  const { x, y, imgW, imgH } = part ?? {};
+  if (![x, y, imgW, imgH].every(Number.isFinite)) return true;
+  return x < clip[0] || y < clip[1] || x + imgW > clip[0] + clip[2] || y + imgH > clip[1] + clip[3];
+}
+
+/**
+ * Inherited canvas clip to scope around a kind-3 sprite's default paint
+ * (`null` to skip). Skipped when no part could cross the inherited clip,
+ * when an explicit parent/leaf clip already scopes the canvas exactly once
+ * (`appliedClip` is that deepest explicit active clip), or when the
+ * inherited clip is the full surface.
+ * @param {any[]} parts @param {number[]} clip @param {number[] | null} appliedClip @param {any} form
+ * @returns {number[] | null}
+ */
+function spritePaintClipOf(parts, clip, appliedClip, form) {
+  if (appliedClip && sameClipTuple(appliedClip, clip)) return null;
+  if (sameClipTuple(clip, cflUiClipRect(null, form))) return null;
+  return parts.some((part) => partCrossesClip(part, clip)) ? clip : null;
+}
+
 /** @param {any} form @returns {any} */
 function formIdOf(form) {
   return form?.formId ?? null;
@@ -417,8 +452,26 @@ function projectPartScaleRect(part) {
   return { x, y, w, h };
 }
 
-/** Sprite / Button(mode 2) leaf: plan, paint, then trace per visible part. */
-function drawSpriteLeaf(ctx, ctrl, form, assets, opts, activeClip) {
+/**
+ * Shared per-form render state, allocated once by `drawCflUiForm` and
+ * passed unchanged to every descendant draw.
+ * @typedef {Object} CflUiRenderCtx
+ * @property {any} ctx canvas 2d context (or a duck-typed recording mock)
+ * @property {any} form output of `createCflUiForm`
+ * @property {any} assets sprite/image adapter
+ * @property {any} opts draw options (for example `traceSink`)
+ */
+
+/**
+ * Sprite / Button(mode 2) leaf: plan, paint, then trace per visible part.
+ * Only kind-3 default paint may scope the inherited clip.
+ * @param {CflUiRenderCtx} render shared render state from `drawCflUiForm`
+ * @param {any} ctrl
+ * @param {number[]} activeClip leaf trace clip
+ * @param {number[] | null} [appliedClip]
+ */
+function drawSpriteLeaf(render, ctrl, activeClip, appliedClip = null) {
+  const { ctx, form, assets, opts } = render;
   const setNo = ctrl.spriteSetId;
   const dataIdx = ctrl.spriteIndex;
   if (setNo === null || setNo === undefined || dataIdx === null || dataIdx === undefined) return;
@@ -431,10 +484,15 @@ function drawSpriteLeaf(ctx, ctrl, form, assets, opts, activeClip) {
   if (!planned) return;
   const { cutIdx, framePlan, drawables } = planned;
   if (canPaintFrame(ctx)) {
-    paintRoP5Frame(ctx, framePlan, { image: (i) => drawables.get(i) ?? null });
+    const paintClip = ctrl.kind === 3
+      ? spritePaintClipOf(framePlan.parts, activeClip, appliedClip, form)
+      : null;
+    withCtxClip(ctx, paintClip, () => {
+      paintRoP5Frame(ctx, framePlan, { image: (i) => drawables.get(i) ?? null });
+    });
   }
   for (const part of framePlan.parts) {
-    if (part.fx && part.fx.alpha <= 0) continue;
+    if (part.fx && part.fx.alpha <= 0 && !ctrl.traceTransparentParts) continue;
     const rect = projectPartScaleRect(part);
     emitTrace(opts, {
       kind: 'sprite',
@@ -521,12 +579,16 @@ function withCtxClip(ctx, clipRect, fn) {
   }
 }
 
+/** Public alias: run a paint callback clipped to a `[x, y, w, h]` rect. */
+export { withCtxClip as withCflUiCanvasClip };
+
 /** Snapshot trace metadata fields from `paintCflUiSprite` options and indices. */
 function buildSpriteTraceMeta(opts, setNo, dataIdx, cutIdx) {
   return {
     formId: opts.formId ?? opts.form?.formId ?? null,
     role: opts.role,
     panel: opts.panel,
+    projectScale: opts.projectScale === true,
     setNo,
     dataIdx,
     cutIdx,
@@ -538,6 +600,9 @@ function buildSpriteTraceMeta(opts, setNo, dataIdx, cutIdx) {
 
 /** Build a canonical `rop5-draw-trace-v1` sprite op for one visible part. */
 function buildSpriteTraceOp(meta, part, alpha, clip) {
+  // Some custom draw hooks supply their own scale projection in the sink.
+  const rect = meta.projectScale ? projectPartScaleRect(part)
+    : { x: part.x, y: part.y, w: part.imgW, h: part.imgH };
   return {
     kind: 'sprite',
     formId: meta.formId,
@@ -547,10 +612,10 @@ function buildSpriteTraceOp(meta, part, alpha, clip) {
     dataIdx: meta.dataIdx,
     cutIdx: meta.cutIdx,
     imgNo: part.image,
-    x: part.x,
-    y: part.y,
-    w: part.imgW,
-    h: part.imgH,
+    x: rect.x,
+    y: rect.y,
+    w: rect.w,
+    h: rect.h,
     srcRect: [0, 0, truncInt(part.imgW), truncInt(part.imgH)],
     alpha: cflUiAlphaByte(partAlpha({ alpha }, part)),
     blend: cflUiBlendMode(part.fx?.blend),
@@ -586,6 +651,11 @@ export function paintCflUiSprite(ctx, assets, setNo, dataIdx, cutIdx, pt, opts =
       paintRoP5Frame(ctx, framePlan, { image: (i) => drawables.get(i) ?? null });
     }
   });
+  return traceCflUiSpriteFrame({ setNo, dataIdx, cutIdx }, framePlan, o);
+}
+
+/** Emit the exact parts of an already painted frame, including link transforms. */
+export function traceCflUiSpriteFrame({ setNo, dataIdx, cutIdx }, framePlan, o) {
   const meta = buildSpriteTraceMeta(o, setNo, dataIdx, cutIdx);
   let emitted = 0;
   for (const part of framePlan.parts) {
@@ -749,38 +819,70 @@ function drawRectLeaf(ctx, ctrl, form, assets, opts, activeClip) {
   });
 }
 
-/** Leaf dispatch by kind (sequential guards keep nesting shallow). */
-function drawLeaf(ctx, ctrl, form, assets, opts, activeClip) {
-  if (ctrl.kind === 3) { drawSpriteLeaf(ctx, ctrl, form, assets, opts, activeClip); return; }
-  if (ctrl.kind === 4 && ctrl.buttonMode === 2) { drawSpriteLeaf(ctx, ctrl, form, assets, opts, activeClip); return; }
-  if (ctrl.kind === 0 || ctrl.kind === 12) { drawImageLeaf(ctx, ctrl, form, assets, opts, activeClip); return; }
-  if (ctrl.kind === 1 || ctrl.kind === 15) { drawNumberLeaf(ctx, ctrl, form, assets, opts, activeClip); return; }
-  if (ctrl.kind === 2 || ctrl.kind === 16) { drawTextLeaf(ctx, ctrl, form, assets, opts, activeClip); return; }
-  if (ctrl.kind === 11) { drawRectLeaf(ctx, ctrl, form, assets, opts, activeClip); }
+/**
+ * Leaf dispatch by kind (sequential guards keep nesting shallow).
+ * `leafClip` is the inherited parent clip for kind-3 leaves, otherwise
+ * the control's own active clip.
+ * @param {CflUiRenderCtx} render shared render state from `drawCflUiForm`
+ * @param {any} ctrl
+ * @param {number[]} leafClip
+ * @param {number[] | null} [appliedClip]
+ */
+function drawLeaf(render, ctrl, leafClip, appliedClip = null) {
+  const { ctx, form, assets, opts } = render;
+  if (ctrl.kind === 3) { drawSpriteLeaf(render, ctrl, leafClip, appliedClip); return; }
+  if (ctrl.kind === 4 && ctrl.buttonMode === 2) { drawSpriteLeaf(render, ctrl, leafClip); return; }
+  if (ctrl.kind === 0 || ctrl.kind === 12) { drawImageLeaf(ctx, ctrl, form, assets, opts, leafClip); return; }
+  if (ctrl.kind === 1 || ctrl.kind === 15) { drawNumberLeaf(ctx, ctrl, form, assets, opts, leafClip); return; }
+  if (ctrl.kind === 2 || ctrl.kind === 16) { drawTextLeaf(ctx, ctrl, form, assets, opts, leafClip); return; }
+  if (ctrl.kind === 11) { drawRectLeaf(ctx, ctrl, form, assets, opts, leafClip); }
 }
 
-/** Draw container children respecting single-active-child containers. */
-function drawControlChildren(ctx, ctrl, children, form, assets, opts, activeClip) {
+/**
+ * Draw container children respecting single-active-child containers.
+ * @param {CflUiRenderCtx} render shared render state from `drawCflUiForm`
+ * @param {any} ctrl
+ * @param {any[]} children
+ * @param {number[]} activeClip
+ * @param {number[] | null} [appliedClip]
+ */
+function drawControlChildren(render, ctrl, children, activeClip, appliedClip = null) {
   if (isSingleChildCtrl(ctrl)) {
     const active = children[ctrl.activeChildIndex ?? 0];
-    if (active) drawHostControl(ctx, active, form, assets, opts, activeClip);
+    if (active) drawHostControl(render, active, activeClip, appliedClip);
     return;
   }
-  for (const child of children) drawHostControl(ctx, child, form, assets, opts, activeClip);
+  for (const child of children) drawHostControl(render, child, activeClip, appliedClip);
 }
 
-/** Recursive container draw (`DrawContainerImpl 0x19c014`). */
-function drawHostControl(ctx, ctrl, form, assets, opts, parentClip) {
+/**
+ * Recursive container draw (DrawContainerImpl 0x19c014).
+ * @param {CflUiRenderCtx} render shared render state from `drawCflUiForm`
+ * @param {any} ctrl
+ * @param {number[]} [parentClip]
+ * @param {number[] | null} [appliedClip]
+ */
+function drawHostControl(render, ctrl, parentClip, appliedClip = null) {
   if (!ctrl || isHiddenCtrl(ctrl) || isSkipDrawCtrl(ctrl)) return;
+  const { ctx, form, assets, opts } = render;
   const baseClip = parentClip ?? cflUiClipRect(null, form);
   const { activeClip, explicitClip } = resolveActiveClip(ctrl, baseClip);
+  // Deepest explicit clip already scoped on the canvas by an ancestor (or
+  // this control, below). `activeClip` already intersects every parent, so
+  // no cumulative intersection is needed to track it.
+  const scopedClip = explicitClip ? activeClip : appliedClip;
   withCtxClip(ctx, explicitClip ? activeClip : null, () => {
     if (fireDrawStage(ctrl, form, ctx, assets, opts, 0, activeClip)) return;
     const children = Array.isArray(ctrl.children) ? ctrl.children : [];
     if (children.length > 0) {
-      drawControlChildren(ctx, ctrl, children, form, assets, opts, activeClip);
+      drawControlChildren(render, ctrl, children, activeClip, scopedClip);
     } else {
-      drawLeaf(ctx, ctrl, form, assets, opts, activeClip);
+      // `cflUiContainer::Draw @0x19d074` clips children to its rect ∩ parent;
+      // `cflUiSprite::Draw @0x19c1b6` draws at its local position and never
+      // clips to its own rect — kind-3 leaves inherit the parent clip for
+      // the default paint/trace, while onDraw hooks keep `activeClip`.
+      const leafClip = ctrl.kind === 3 && !explicitClip ? baseClip : activeClip;
+      drawLeaf(render, ctrl, leafClip, scopedClip);
     }
     fireDrawStage(ctrl, form, ctx, assets, opts, 1, activeClip);
   });
@@ -797,7 +899,8 @@ export function drawCflUiForm(ctx2d, form, assets, opts = {}) {
   const o = opts && typeof opts === 'object' ? opts : {};
   if (!form || !Array.isArray(form.roots)) return;
   const surfaceClip = cflUiClipRect(null, form);
-  for (const root of form.roots) drawHostControl(ctx2d, root, form, assets, o, surfaceClip);
+  const render = { ctx: ctx2d, form, assets, opts: o };
+  for (const root of form.roots) drawHostControl(render, root, surfaceClip);
 }
 
 /**

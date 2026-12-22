@@ -445,7 +445,7 @@ const rop5MobileCollectionTouch = {
     const initial = rows();
     assert.equal(initial.filter((r) => r.kind === 'tab').length, 4, 'four category tabs');
     assert.ok(initial.every(inBounds), 'every pageable row rests inside the phone surface');
-    assert.equal(initial.filter((r) => r.kind === 'item' && r.unlocked).length, 5, 'first page shows 5 collected tiles');
+    assert.equal(initial.filter((r) => r.kind === 'item' && r.unlocked).length, 3, 'first page shows three collected portraits');
     assert.equal(initial.filter((r) => r.kind === 'item' && !r.unlocked).length, 0);
 
     // page forward (character has 53 entries => 11 pages of 5).
@@ -453,17 +453,19 @@ const rop5MobileCollectionTouch = {
     tapCenter(next.rect);
     assert.ok(router.logOf().some((e) => e.fx === 'collection-page'), 'page step published');
     // on page 1 (idx 5..9) idx 5 collected, 6.. uncollected -> a locked tap refuses, no crash.
-    const page1 = rows();
-    const locked = page1.find((r) => r.kind === 'item' && !r.unlocked);
-    assert.ok(locked, 'page 1 exposes an uncollected tile');
+    assert.deepEqual(rows().filter((r) => r.kind === 'item').map((r) => r.id), [3, 4, 5]);
+    tapCenter(rows().find((r) => r.kind === 'next').rect);
+    const page2 = rows();
+    const locked = page2.find((r) => r.kind === 'item' && !r.unlocked);
+    assert.ok(locked, 'page 2 exposes an uncollected portrait');
     const lt = tapCenter(locked.rect);
     assert.equal(lt.handled, true, 'a locked tap is answered');
     assert.ok(router.logOf().some((e) => /rop5-collection-item-locked/.test(String(e.reason ?? ''))),
       'the locked tile refuses by name (@0x12ac62), never throws');
     // selecting a collected tile publishes a selection.
-    const un = page1.find((r) => r.kind === 'item' && r.unlocked);
+    const un = page2.find((r) => r.kind === 'item' && r.unlocked);
     tapCenter(un.rect);
-    assert.ok(router.logOf().some((e) => e.fx === 'collection-select'), 'a collected tile selects');
+    assert.ok(router.logOf().some((e) => e.fx === 'collection-character-select'), 'a collected portrait selects');
     // switch category by a real tab tap (CaseFile).
     const tab = rows().find((r) => r.kind === 'tab' && r.id === ROP5_COLLECTION_CATEGORY.CASEFILE);
     // After the select, the detail-prev pager overlay covers the tab

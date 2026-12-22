@@ -52,6 +52,7 @@
 import { ROP2_TITLE_LCD, ROP2_SEL_RECT_COLORS, placeRoP2TitlePart } from './title.js';
 import { drawSpriteCell, resolveDrawnCell } from './sprite.js';
 import { paintWidePartOp } from './effects.js';
+import { blitRop2Image, blitRop2SpritePart } from './rop2-draw.js';
 import { dmFillRectRGB, dmFillRectAlphaRGB, rop2MenuFramePopupXYWH, rop2MenuFrameSelRectColor } from './prim565.js';
 import { applyAnchor } from '../../../platform/primitives/anchors.js';
 import { layoutRoP2Text, rop2HfGetWidth, rop2HfGetWidthCapped } from './text.js';
@@ -767,6 +768,58 @@ export const ROP2_SECONDARY_ART_SIZES = Object.freeze({
   CMENU: Object.freeze({ 4: Object.freeze([6, 7]), 16: Object.freeze([9, 14]), 17: Object.freeze([9, 14]), 23: Object.freeze([5, 7]), 24: Object.freeze([5, 7]) }),
 });
 
+function validateSecondaryImageOp(d, assets, missing) {
+  const bank = assets.banks?.[d.bank];
+  const img = Array.isArray(bank) ? bank[d.child] : null;
+  if (!img) { missing.push(`bank ${d.bank}[${d.child}]`); return; }
+  const expect = ROP2_SECONDARY_ART_SIZES[d.bank]?.[d.child];
+  if (!expect) missing.push(`no pinned manifest size for ${d.bank}[${d.child}]`);
+  else if (img.width !== expect[0] || img.height !== expect[1]) missing.push(`${d.bank}[${d.child}] ${img.width}x${img.height} != ${expect[0]}x${expect[1]}`);
+}
+
+function validateSecondaryPopupFrameOp(d, missing) {
+  if (!(d.h >= 7) || !(d.w > 0)) missing.push(`popup-frame ${d.w}x${d.h} under the 7-band minimum`);
+  if (!Number.isInteger(d.alphaPct) || d.alphaPct < 0 || d.alphaPct > 100) {
+    missing.push(`popup-frame alpha ${d.alphaPct} is not an integer PERCENT 0..100 — DM_FillRectAlphaRGB 0x33d14 takes a percent (0x50 = 80, NOT 0x50/0xff)`);
+  }
+}
+
+function validateSecondaryRectOp(d, missing) {
+  if (d.alphaPct !== undefined && (!Number.isInteger(d.alphaPct) || d.alphaPct < 0 || d.alphaPct > 100)) missing.push(`rect alpha ${d.alphaPct} is not an integer PERCENT 0..100`);
+}
+
+/** Per-op asset checks for validateRoP2SecondaryAssets (messages verbatim). */
+function collectSecondaryAssetMissing(d, assets, missing) {
+  switch (d.kind) {
+    case 'image': validateSecondaryImageOp(d, assets, missing); break;
+    case 'text':
+      if (typeof d.text !== 'string' || d.text.length === 0) missing.push(`empty text op at (${d.x},${d.y})`);
+      break;
+    case 'popup-frame': validateSecondaryPopupFrameOp(d, missing); break;
+    case 'sprite': {
+      const rec = assets.sprites?.[d.sprite];
+      const images = assets.spriteImages?.[d.sprite];
+      if (!rec || !Array.isArray(images) || images.length === 0) missing.push(`sprite ${d.sprite}`);
+      break;
+    }
+    case 'sel-rect':
+      if (d.alphaPct !== 100) missing.push(`sel-rect alpha ${d.alphaPct} != 100 (drawMenuSelRect 0x62e94 PERCENT 0x64)`);
+      break;
+    case 'scrollbar':
+      if (!(d.len > 0)) missing.push('scrollbar length must be positive');
+      break;
+    case 'rect': validateSecondaryRectOp(d, missing); break;
+    case 'menu-backdrop':
+    case 'leaf-head':
+    case 'leaf-strip':
+    case 'cancel-band':
+    case 'underlay':
+      break; // host-composited placeholders — resolved by the menu painter, never drawn blind here
+    default:
+      missing.push(`unknown op ${d.kind}`);
+  }
+}
+
 /** Fail closed: every art binding a plan references must exist with the
  *  EXACT manifest size, every text binding must be non-empty, popup frames
  *  must be at least band-tall, and alphas are PERCENT in 0..100 (spec step
@@ -775,56 +828,63 @@ export const ROP2_SECONDARY_ART_SIZES = Object.freeze({
 export function validateRoP2SecondaryAssets(ops, assets = {}) {
   const missing = [];
   requirePlan(ops && Array.isArray(ops.draws), 'plan with a draws list required');
-  for (const d of ops.draws) {
-    switch (d.kind) {
-      case 'image': {
-        const bank = assets.banks?.[d.bank];
-        const img = Array.isArray(bank) ? bank[d.child] : null;
-        if (!img) { missing.push(`bank ${d.bank}[${d.child}]`); break; }
-        const expect = ROP2_SECONDARY_ART_SIZES[d.bank]?.[d.child];
-        if (!expect) missing.push(`no pinned manifest size for ${d.bank}[${d.child}]`);
-        else if (img.width !== expect[0] || img.height !== expect[1]) missing.push(`${d.bank}[${d.child}] ${img.width}x${img.height} != ${expect[0]}x${expect[1]}`);
-        break;
-      }
-      case 'text':
-        if (typeof d.text !== 'string' || d.text.length === 0) missing.push(`empty text op at (${d.x},${d.y})`);
-        break;
-      case 'popup-frame':
-        if (!(d.h >= 7) || !(d.w > 0)) missing.push(`popup-frame ${d.w}x${d.h} under the 7-band minimum`);
-        if (!Number.isInteger(d.alphaPct) || d.alphaPct < 0 || d.alphaPct > 100) {
-          missing.push(`popup-frame alpha ${d.alphaPct} is not an integer PERCENT 0..100 — DM_FillRectAlphaRGB 0x33d14 takes a percent (0x50 = 80, NOT 0x50/0xff)`);
-        }
-        break;
-      case 'sprite': {
-        const rec = assets.sprites?.[d.sprite];
-        const images = assets.spriteImages?.[d.sprite];
-        if (!rec || !Array.isArray(images) || images.length === 0) missing.push(`sprite ${d.sprite}`);
-        break;
-      }
-      case 'sel-rect':
-        if (d.alphaPct !== 100) missing.push(`sel-rect alpha ${d.alphaPct} != 100 (drawMenuSelRect 0x62e94 PERCENT 0x64)`);
-        break;
-      case 'scrollbar':
-        if (!(d.len > 0)) missing.push('scrollbar length must be positive');
-        break;
-      case 'rect':
-        if (d.alphaPct !== undefined && (!Number.isInteger(d.alphaPct) || d.alphaPct < 0 || d.alphaPct > 100)) missing.push(`rect alpha ${d.alphaPct} is not an integer PERCENT 0..100`);
-        break;
-      case 'menu-backdrop':
-      case 'leaf-head':
-      case 'leaf-strip':
-      case 'cancel-band':
-      case 'underlay':
-        break; // host-composited placeholders — resolved by the menu painter, never drawn blind here
-      default:
-        missing.push(`unknown op ${d.kind}`);
-    }
-  }
+  for (const d of ops.draws) collectSecondaryAssetMissing(d, assets, missing);
   if (missing.length) throw new Error(`rop2 secondary art unavailable: ${missing.join(', ')}`);
   return true;
 }
 
 /* ------------------------------------------------------------------ paint */
+
+function paintSecondarySpriteOp(ctx, d, assets, audit) {
+  const rec = assets.sprites?.[d.sprite];
+  const images = assets.spriteImages?.[d.sprite];
+  const frame = drawSpriteCell(rec, [{ children: (images ?? []).map((c) => ({ width: c.width, height: c.height })) }],
+    { action: d.action, dir: d.dir, cell: resolveDrawnCell(rec, d.action, d.dir, d.cell).drawnCell, x: d.x, y: d.y, flags: d.flags });
+  let n = 0;
+  for (const rawPart of frame.parts) {
+    const part = placeRoP2TitlePart(rawPart);
+    const surface = images[part.child];
+    if (!surface) throw new Error(`rop2 secondary paint: ${d.sprite} child ${part.child} missing`);
+    if (!Number.isInteger(part.left) || !Number.isInteger(part.top)) {
+      throw new Error(`rop2 secondary paint: ${d.sprite} child ${part.child} part box unresolved`);
+    }
+    blitRop2SpritePart(ctx, part, surface, { paintWidePartOp, tag: 'secondary' });
+    n += 1;
+  }
+  audit.push({ kind: 'sprite', sprite: d.sprite, cell: d.cell, parts: n });
+}
+
+function paintSecondaryImageOp(ctx, d, assets, audit) {
+  const img = assets.banks[d.bank][d.child];
+  const [x, y] = applyAnchor(d.x, d.y, img.width, img.height, d.anchor); // 0x11 = centre-X/top; 9 = top-left
+  ctx.globalAlpha = 1;
+  blitRop2Image(ctx, img, Math.round(x), Math.round(y), {
+    alpha255: d.alpha ?? 255,
+    flipH: Boolean(d.flipH),
+    flipV: Boolean(d.flipV),
+  });
+  audit.push({ kind: 'image', bank: d.bank, child: d.child, x: Math.round(x), y: Math.round(y) });
+}
+
+function paintSecondaryTextOp(ctx, d, assets, audit) {
+  const font = assets.font;
+  // HF_DrawTextAnchorH2 @0x55188 mode 1: the centre measure can be the
+  // native capped HF_GetWidth2 value (centreWidth), not the printed
+  // line's full advance (S08-09).
+  const centreWidth = Number.isFinite(d.centreWidth) ? d.centreWidth : rop2HfGetWidth(d.text);
+  const drawX = d.mode === 'center' ? d.x - (centreWidth >> 1) : d.x; // HF_DrawTextAnchorH mode 1 @0x55f78
+  if (font?.layout && font?.drawPage) {
+    const laid = font.layout(d.text, { font: font.font, width: d.strWidth ?? 1000, maxLines: 1, lineHeight: 15, defaultColor: d.color });
+    const page = laid?.pages?.[0];
+    if (page) font.drawPage(ctx, font.font, page, drawX, d.y, { lineHeight: 15 });
+  } else {
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = d.color;
+    ctx.textBaseline = 'top';
+    ctx.fillText(d.text, drawX, d.y);
+  }
+  audit.push({ kind: 'text', x: drawX, y: d.y, text: d.text });
+}
 
 /** Execute a secondary plan on a 2D context (240x400 logical). 'image' ops
  *  blit the pinned CMENU child; 'rect' ops are the level-bar segments
@@ -839,32 +899,9 @@ export function paintRoP2SecondaryPlan(ctx, ops, assets = {}) {
   const audit = [];
   for (const d of ops.draws) {
     switch (d.kind) {
-      case 'sprite': {
-        const rec = assets.sprites?.[d.sprite];
-        const images = assets.spriteImages?.[d.sprite];
-        const frame = drawSpriteCell(rec, [{ children: (images ?? []).map((c) => ({ width: c.width, height: c.height })) }],
-          { action: d.action, dir: d.dir, cell: resolveDrawnCell(rec, d.action, d.dir, d.cell).drawnCell, x: d.x, y: d.y, flags: d.flags });
-        let n = 0;
-        for (const rawPart of frame.parts) {
-          const part = placeRoP2TitlePart(rawPart);
-          const surface = images[part.child];
-          if (!surface) throw new Error(`rop2 secondary paint: ${d.sprite} child ${part.child} missing`);
-          if (!Number.isInteger(part.left) || !Number.isInteger(part.top)) {
-            throw new Error(`rop2 secondary paint: ${d.sprite} child ${part.child} part box unresolved`);
-          }
-          if (part.op === 'drawEffect') paintWidePartOp(ctx, part, surface, undefined, 'secondary');
-          else if (part.op === 'drawImageMirror') {
-            ctx.save();
-            if (part.mode === 4) { ctx.translate(part.left, part.top + surface.height); ctx.scale(1, -1); }
-            else { ctx.translate(part.left + surface.width, part.top); ctx.scale(-1, 1); }
-            ctx.drawImage(surface, 0, 0);
-            ctx.restore();
-          } else ctx.drawImage(surface, part.left, part.top);
-          n += 1;
-        }
-        audit.push({ kind: 'sprite', sprite: d.sprite, cell: d.cell, parts: n });
+      case 'sprite':
+        paintSecondarySpriteOp(ctx, d, assets, audit);
         break;
-      }
       case 'rect': {
         // OptMenu_drawLevel's DM_SetFgColor + DM_FillRect is OPAQUE (a pct-100
         // DM_FillRectAlphaRGB would requantise the colour) — 565-exact.
@@ -873,34 +910,12 @@ export function paintRoP2SecondaryPlan(ctx, ops, assets = {}) {
         audit.push({ kind: 'rect', x: d.x, y: d.y, w: d.w, h: d.h });
         break;
       }
-      case 'image': {
-        const img = assets.banks[d.bank][d.child];
-        const [x, y] = applyAnchor(d.x, d.y, img.width, img.height, d.anchor); // 0x11 = centre-X/top; 9 = top-left
-        ctx.globalAlpha = 1;
-        ctx.drawImage(img, Math.round(x), Math.round(y));
-        audit.push({ kind: 'image', bank: d.bank, child: d.child, x: Math.round(x), y: Math.round(y) });
+      case 'image':
+        paintSecondaryImageOp(ctx, d, assets, audit);
         break;
-      }
-      case 'text': {
-        const font = assets.font;
-        // HF_DrawTextAnchorH2 @0x55188 mode 1: the centre measure can be the
-        // native capped HF_GetWidth2 value (centreWidth), not the printed
-        // line's full advance (S08-09).
-        const centreWidth = Number.isFinite(d.centreWidth) ? d.centreWidth : rop2HfGetWidth(d.text);
-        const drawX = d.mode === 'center' ? d.x - (centreWidth >> 1) : d.x; // HF_DrawTextAnchorH mode 1 @0x55f78
-        if (font?.layout && font?.drawPage) {
-          const laid = font.layout(d.text, { font: font.font, width: d.strWidth ?? 1000, maxLines: 1, lineHeight: 15, defaultColor: d.color });
-          const page = laid?.pages?.[0];
-          if (page) font.drawPage(ctx, font.font, page, drawX, d.y, { lineHeight: 15 });
-        } else {
-          ctx.globalAlpha = 1;
-          ctx.fillStyle = d.color;
-          ctx.textBaseline = 'top';
-          ctx.fillText(d.text, drawX, d.y);
-        }
-        audit.push({ kind: 'text', x: drawX, y: d.y, text: d.text });
+      case 'text':
+        paintSecondaryTextOp(ctx, d, assets, audit);
         break;
-      }
       case 'sel-rect': {
         const c = d.selected ? d.colors.selected : d.colors.unselected;
         const [x] = applyAnchor(d.x, d.y, d.w, d.h, d.anchor); // 0x11 centres the body on x

@@ -50,7 +50,7 @@ import {
   rop1WallNow,
 } from './state.js';
 import { getActivePatchPolicy } from '../core/patches/policy.js';
-import { getActiveGamePack } from '../../../game/registry.js';
+import { getActiveGamePack } from '../../../game/active-pack.js';
 import { isRoomIdle } from '../../../game/player-actions.js';
 import { isChoiceSoftkeyPoint, isUnconfirmedChoiceSnapshot } from '../../../game/native-choice-host.js';
 import { isWorldPointInDisplayedMap } from '../../../game/vm.js';

@@ -31,7 +31,7 @@
  * `patchFired` events.
  */
 
-import { getActiveGamePack } from '../../../game/registry.js';
+import { getActiveGamePack } from '../../../game/active-pack.js';
 import {
   eligibleRoomEdge,
   hitTest,

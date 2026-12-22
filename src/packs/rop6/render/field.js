@@ -629,7 +629,8 @@ export function createRoP6FieldView(bytesOrParsed, opts = {}) {
     shake,
     zoom: ROP6_FIELD_ZOOM_DEFAULT,
     sprites: opts.sprites || null, // setNo -> parsed set (live sprite rects)
-    touchEffect: null, // [field+0x8c/0x90/0x94] lane (@0x1ac920)
+    lastTouch: null, // field+0x8c/0x90 remain valid after the sprite expires
+    touchEffect: null, // field+0x94
     viewW,
     viewH,
   };
@@ -956,6 +957,9 @@ export function roP6FieldSetTouchEffect(view, x, y, kind, cutCounts = null) {
     cut: 0, // [spr+6] at arm (SetActionIndex zeroes it @0x1c339c)
     life, // null -> released only by the next arm (@0x1ac92e-38)
   };
+  // DrawTouchEffect @T 0x20159e clears only the sprite. Positioning
+  // commands with uid -1 still use the last touch in unscaled field units.
+  view.lastTouch = { px: view.touchEffect.px, py: view.touchEffect.py };
   return view.touchEffect;
 }
 

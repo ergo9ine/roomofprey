@@ -110,6 +110,7 @@ function installFrontendMount(host) {
     }
     const frontFont = getNativeMxFont();
     host.frontFont = frontFont;
+    host.renderer?.setFont?.(frontFont);
     host.frontDevice = createRoP4Device({
       storage: host.storageOf() ?? { getItem: () => null, setItem() {}, removeItem() {} },
       content: host.content,
@@ -133,7 +134,7 @@ function installFrontendMount(host) {
     mountCollectServices(host, frontFont);
     host.menuBootEnsure();
     host.frontMount = createFrontMount({
-      canvas: host.canvas, shell: host.shell, fetchJson: (path) => host.fetchJson(String(path).replace(/^assets4\//, '')), font: frontFont,
+      canvas: host.canvas, shell: host.shell, fetchJson: (path) => host.fetchJson(String(path).replace(/^assets4\//, '')), font: frontFont, renderer: host.renderer,
       gesture: host.rop4Gesture, doc: host.doc, win: host.win,
       services: host.collectServices,
       gf: host.hudGf,
@@ -481,7 +482,7 @@ async function showFunnel(host, { restore = false, preview = null } = {}) {
 async function bootFunnelScene(host) {
   host.rop4Boot = await createRoP4Boot({
     fetchJson: host.fetchJson, canvas: host.canvas, base: host.siteBase(), setStatus: (m) => host.notify(m),
-    vibrate: host.vibrate, patchPolicy: host.patchPolicy,
+    vibrate: host.vibrate, patchPolicy: host.patchPolicy, renderer: host.renderer,
   });
   if (!host.gate.isCurrent(host.token)) return false;
   host.shell._rop4Boot = host.rop4Boot;

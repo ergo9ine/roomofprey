@@ -5,7 +5,9 @@ import * as M from '../../../src/packs/rop3/core/minigames/index.js';
 import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
 import { createRoP3MissionPop, createRoP3PlayClock, defaultProfileSave, encodeItemSave, encodeProfileSave, isCollItemRop3, playtimeAdvanceRoP3, playtimePauseRoP3, pushRoP3MissionPop, RUN_SAVE_BYTES, setMissionSwitchRoP3, stepRoP3MissionPop } from '../../../src/packs/rop3/core/saves.js';
 import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
+import { describeRoP3AcquireDraw } from '../../../src/packs/rop3/render/acquire.js';
 import { describeHudBandDraw } from '../../../src/packs/rop3/render/hud.js';
+import { getRop3RendererForCanvas } from '../../../src/packs/rop3/render/index.js';
 import { describeRoP3MissionPopDraw } from '../../../src/packs/rop3/render/missionpop.js';
 import { rop3QmOpen, rop3QmSetState } from '../../../src/packs/rop3/render/quickmenu.js';
 import { loadTouchLayouts as __imp_0_loadTouchLayouts } from '../../../src/packs/rop3/resources/touch-layout.js';
@@ -21,11 +23,13 @@ import { scheduledHost } from '../../helpers/rop3-s21-host.js';
 import { driveSession, sliceHost } from '../../helpers/rop3-s21-r2-host.js';
 import { walkRoP3WaitsByInput } from '../../helpers/rop3-wait-walk.js';
 import { createMockPorts } from '../../helpers/runtime-mock-ports.js';
-import { createFakeImageClass } from '../../helpers/dom-canvas-stub.js';
+import { createFakeImageClass, createLocalFetch } from '../../helpers/dom-canvas-stub.js';
 import { createRop3SessionHost } from '../../../src/packs/rop3/host/session.js';
 import { ROP3_DESCRIPTOR } from '../../../src/packs/rop3/descriptor.js';
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 const __TRACKED_GLOBALS = [
   'window', 'document', 'location', 'localStorage', 'sessionStorage', 'navigator',
@@ -989,14 +993,17 @@ test('S18-07: the production host wires the wall clock, not performance.now', as
     'manifest.json', 'maps.json', 'sprites.json', 'font.json', 'font-glyphs.json',
     'content.json', 'particles.json', 'shell-records.json', 'catalogs.json',
   ]) jsonMap[name] = readJson(name);
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
   const previousDocument = globalThis.document;
   const previousImage = globalThis.Image;
+  const previousFetch = globalThis.fetch;
   const originalSetParticleWallClock = RoP3GameSession.prototype.setParticleWallClock;
   let particleWallClock = null;
   try {
     const mock = createMockPorts({ descriptor: ROP3_DESCRIPTOR, jsonMap });
     globalThis.document = mock.doc;
     globalThis.Image = createFakeImageClass();
+    globalThis.fetch = createLocalFetch(path.join(repoRoot, 'public'));
     RoP3GameSession.prototype.setParticleWallClock = function setParticleWallClockSpy(fn) {
       particleWallClock = fn;
       return originalSetParticleWallClock.call(this, fn);
@@ -1019,6 +1026,7 @@ test('S18-07: the production host wires the wall clock, not performance.now', as
     RoP3GameSession.prototype.setParticleWallClock = originalSetParticleWallClock;
     globalThis.document = previousDocument;
     globalThis.Image = previousImage;
+    globalThis.fetch = previousFetch;
   }
 });
     });
@@ -1257,7 +1265,10 @@ test('S18-03: the elapsed arithmetic is signed (a wall step back is not clamped 
  *
  *  Drive: the real src/app.js on the fake-DOM host: New Game, the tutorial declined by native input
  *  (scene 0 / F4 pc15 -> profile notice op102), then the held notice is painted for 1100 timer frames.
- *  The arrow is read from the canvas calls: GUI children blitted at (211, y) and (214, y).
+ *  The arrow is read from the Rop3Renderer framebuffer: the 14x12 box at the
+ *  acquire-plan arrow position is snapshotted right after each popup-chrome
+ *  blit and compared with the end-of-frame box; GUI 0x11 (x 211..213) and
+ *  0x12 (x 214..219) must both change for an arrow-on frame.
  */
 
 
@@ -1275,23 +1286,56 @@ await walkRoP3WaitsByInput({
 
 test('S19-01: a notice held over the MainFrame wrap shows a seven-frame arrow-on interval', async () => {
   assert.equal(ds().rop3State, 'wait:popup', 'the profile notice (op102) owns the frame');
-  const calls = canvas.context2d.calls;
+  const renderer = getRop3RendererForCanvas(canvas);
+  assert.ok(renderer, 'Rop3Renderer registered on canvas');
+  const fb = renderer.fb;
+  const plan = describeRoP3AcquireDraw({
+    type: 3, arg: 0, item: 0, lcdW: 240, lcdH: 400, frameW: 120, frameH: 30, names: {},
+  });
+  const arrowCall = plan.calls.find((c) => c[0] === 'arrow');
+  assert.ok(arrowCall);
+  const arrowY = arrowCall[2];
+  function snapshotArrowBox(words, y0) {
+    const out = new Uint16Array(14 * 12);
+    for (let row = 0; row < 12; row += 1) {
+      const src = (y0 + row) * fb.width + 210;
+      out.set(words.subarray(src, src + 14), row * 14);
+    }
+    return out;
+  }
+  function boxChangedIn(before, after, col0, col1) {
+    for (let row = 0; row < 12; row += 1) {
+      for (let col = col0; col <= col1; col += 1) {
+        if (before[row * 14 + col] !== after[row * 14 + col]) return true;
+      }
+    }
+    return false;
+  }
+  const origBlit = fb.blitImage;
+  let frameBlits = 0;
+  let afterPopupBlits = null;
   // One sample per COMPLETED timer callback. flushFramesFast awaits the promise rop3Pump returns
   // (rop3GameSlice: MainFrame_Process @0x6e4d8, then EventMgr_Render / drawDnArrow). A fixed 2 ms
   // delay samples the canvas before that paint lands and splits a five-frame blink.
   const on = [];
-  for (let f = 0; f < 4000 && on.length < 1100; f += 1) {
-    calls.length = 0; // the canvas call log is this test's own observation buffer
-    const turns = await flushFramesFast(1);
-    if (!calls.some(([name]) => name === 'drawImage')) continue;
-    assert.equal(turns[0]?.completed, true, 'the painted frame waited for the timer callback render promise');
-    const xs = new Map();
-    for (const [name, args] of calls) {
-      // S11-03 rasterizes GUI 0x11/0x12 with DM_DrawEffect blend mode 4 via putImageData(dst, x, y).
-      if ((name !== 'putImageData' && name !== 'drawImage') || (args[1] !== 211 && args[1] !== 214)) continue;
-      xs.set(args[2], (xs.get(args[2]) ?? new Set()).add(args[1]));
+  try {
+    fb.blitImage = function wrappedBlit(...args) {
+      frameBlits += 1;
+      const result = origBlit.call(fb, ...args);
+      afterPopupBlits = snapshotArrowBox(fb.words, arrowY);
+      return result;
+    };
+    for (let f = 0; f < 4000 && on.length < 1100; f += 1) {
+      frameBlits = 0;
+      afterPopupBlits = null;
+      const turns = await flushFramesFast(1);
+      if (frameBlits === 0 || afterPopupBlits === null) continue;
+      assert.equal(turns[0]?.completed, true, 'the painted frame waited for the timer callback render promise');
+      const finalBox = snapshotArrowBox(fb.words, arrowY);
+      on.push(boxChangedIn(afterPopupBlits, finalBox, 1, 3) && boxChangedIn(afterPopupBlits, finalBox, 4, 9));
     }
-    on.push([...xs.values()].some((set) => set.has(211) && set.has(214)));
+  } finally {
+    fb.blitImage = origBlit;
   }
   assert.equal(on.length, 1100, 'collected 1100 painted frames');
   assert.equal(ds().rop3State, 'wait:popup', 'the notice was held throughout');

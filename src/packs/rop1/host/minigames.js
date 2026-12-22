@@ -27,7 +27,7 @@
 import { GameHaltError } from '../../../game/vm.js';
 import { MiniGameSession, slateChildDims, slateLimitsFromAssets } from '../../../minigames/index.js';
 import { presentMini, restoreMini } from '../../../minigames/present.js';
-import { mountMiniGame } from '../../../minigames/view.js';
+import { miniSurfaceFbOf, mountMiniGame } from '../../../minigames/view.js';
 import { groupChildren, singleImage } from '../../../resources/assets.js';
 import { native565RasterCanvas } from '../../../render/native-presentation.js';
 import { attachRop1Display } from '../../../render/rop1-display.js';
@@ -553,6 +553,28 @@ function miniTimerPaintIsCurrent(c, owner, receipt) {
 }
 
 /**
+ * Atomically retain the mini surface through the RGB565 framebuffer when
+ * the live renderer owns one. Returns false when the caller must fall
+ * back to the legacy Canvas2D copy.
+ * @param {any} c
+ * @param {any} source
+ * @param {string} readMessage
+ * @returns {boolean}
+ */
+function tryRetainMiniFb565(c, source, readMessage) {
+  if (c.renderer?.fb?.kind !== 'rop1-fb565') return false;
+  const sourceFb = miniSurfaceFbOf(source) ?? (source?.fb?.kind === 'rop1-fb565' ? source.fb : null);
+  if (!sourceFb) return false;
+  if (sourceFb.width !== ROP1_MINI_SURFACE_W || sourceFb.height !== ROP1_MINI_SURFACE_H) {
+    throw new Error(readMessage);
+  }
+  c.renderer.invalidate?.();
+  c.renderer.fb.copyFrom(sourceFb);
+  c.renderer.present?.();
+  return true;
+}
+
+/**
  * Copy the actual 240x400 mini surface into the room canvas. The caller has
  * already validated ownership and the source identity.
  * @param {any} c
@@ -568,6 +590,7 @@ function rop1RetainMiniSurface(c, source, sizeMessage, readMessage) {
     || canvas.width !== ROP1_MINI_SURFACE_W || canvas.height !== ROP1_MINI_SURFACE_H) {
     throw new Error(sizeMessage);
   }
+  if (tryRetainMiniFb565(c, source, readMessage)) return true;
   const sourceContext = native565RasterCanvas(source).getContext('2d');
   const target = c.renderer?.ctx ?? canvas.getContext('2d');
   const pixels = sourceContext.getImageData(0, 0, ROP1_MINI_SURFACE_W, ROP1_MINI_SURFACE_H);

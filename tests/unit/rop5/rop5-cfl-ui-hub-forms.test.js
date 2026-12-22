@@ -27,7 +27,12 @@ import {
   createCflUiTitleForm,
 } from '../../../src/packs/rop5/ui/cfl-ui/forms/index.js';
 import { ROP5_FONT_METRICS } from '../../../src/packs/rop5/render/font-metrics.js';
-import { getRop5FontMetrics, setRop5FontMetrics } from '../../../src/packs/rop5/render/typography.js';
+import {
+  ROP5_FONT_SLOTS,
+  getRop5FontMetrics,
+  measureRop5CharWidth,
+  setRop5FontMetrics,
+} from '../../../src/packs/rop5/render/typography.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..', '..');
@@ -154,6 +159,21 @@ function drawOps(form) {
 /** @param {any[]} ops @param {string} text first text op with this copy */
 function findText(ops, text) {
   return ops.find((op) => op.kind === 'text' && op.text === text) ?? null;
+}
+
+/**
+ * Expected raw per-glyph paints for one structured text op: each glyph
+ * starts at the op box x plus the cumulative FreeType advances of the
+ * preceding glyphs and their letterSpace; y is box top + baseline.
+ */
+function expectedGlyphPaints(text, box, font, letterSpace) {
+  const y = box[1] + font.baselineOffset;
+  let x = box[0];
+  return Array.from(text).map((ch) => {
+    const paint = { text: ch, x, y };
+    x += measureRop5CharWidth(ch, font) + letterSpace;
+    return paint;
+  });
 }
 
 /** Fire a KEYPRESS touch phase on a control; returns the handler result. */
@@ -293,7 +313,11 @@ test('options Form 14 (fromMainMenu): backdrop sets, 38px rows, 20px footer', ()
     assert.equal(footer.outlineColor, '#2e2c01');
     assert.equal(footer.alpha, 255);
     assert.equal(footer.blend, 'source-over');
-    assert.deepEqual(footer.box, [266, 411, 589, 46]);
+    assert.equal(footer.lineHeight, 24);
+    assert.equal(footer.baselineOffset, 19);
+    // Canonical fixture box [560,434,589,24] is center-anchored (align 18):
+    // web top-left y = native center 434 minus half the 2-line extent (2*24).
+    assert.deepEqual(footer.box, [266, 410, 589, 48]);
     assert.deepEqual(footer.clip, [266, 407, 589, 54]);
     assert.deepEqual(footer.wrappedLines, ['카카오 회원번호 : 0', '현재 버전 : 1.0.0']);
   });
@@ -567,6 +591,93 @@ test('gamemenu Form 4: badge emits only above zero; setMeta updates location and
     assert.equal(ops.some((op) => op.kind === 'badge'), false, 'no non-canonical badge op emitted');
     assert.equal(ops.some((op) => op.role === 'unread-badge'), false, 'badge suppressed again at 0');
     assert.equal(menu.getMeta().unreadCount, 0);
+  });
+  assert.equal(getRop5FontMetrics(), null, 'metrics cleared in finally');
+});
+
+test('gamemenu Form 4: installed metrics paint goal/location per glyph, ops stay whole', () => {
+  withFontMetrics(() => {
+    const slot0 = ROP5_FONT_SLOTS.slot0.big;
+    const letterSpace = ROP5_FONT_METRICS.slots.slot0_big.letterSpace;
+    assert.equal(letterSpace, slot0.letterSpace, 'metrics slot0_big letterSpace matches the slot-0 font spec');
+    // Distinct slot0_big overrides (not the hangul default) make the
+    // cumulative x steps observable glyph by glyph.
+    const mainGoal = '가고구';
+    const location = '용산구';
+    const advances = Array.from(mainGoal, (ch) => measureRop5CharWidth(ch, slot0));
+    assert.equal(new Set(advances).size, advances.length, 'mainGoal glyphs carry distinct FreeType advances');
+
+    const menu = createCflUiGameMenuForm(PARSED_4, {
+      surface: SURFACE, mainGoal, location, unreadCount: 0,
+    });
+
+    // Raw context spy (no renderer mock). measureText is a sentinel
+    // (7px/code point) that no FreeType advance equals: with metrics
+    // installed it must never drive glyph positions.
+    const fills = [];
+    const strokes = [];
+    const ctx = {
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 0,
+      font: '',
+      textBaseline: '',
+      globalAlpha: 1,
+      save() {},
+      restore() {},
+      drawImage() {},
+      fillRect() {},
+      fillText(text, x, y) {
+        fills.push({ text: String(text), x, y, args: arguments.length });
+      },
+      strokeText(text, x, y) {
+        strokes.push({ text: String(text), x, y, args: arguments.length });
+      },
+      measureText(text) { return { width: Array.from(String(text)).length * 7 }; },
+      beginPath() {},
+      rect() {},
+      clip() {},
+    };
+    const ops = [];
+    drawCflUiForm(ctx, menu.form, fakeAssets(), { traceSink: (op) => ops.push(op) });
+    assertCanonicalOps(ops, 'gamemenu-glyphs');
+    assertNoDuplicateTexts(ops, 'gamemenu-glyphs');
+
+    // Structured trace: exactly one complete op per goal/location text.
+    const goals = ops.filter((op) => op.kind === 'text' && op.role === 'MainGoalText');
+    const locations = ops.filter((op) => op.kind === 'text' && op.role === 'LocationText');
+    assert.equal(ops.filter((op) => op.kind === 'text').length, 2, 'per-glyph paint never splits structured text ops');
+    assert.equal(goals.length, 1, 'strictly 1 MainGoalText op');
+    assert.equal(locations.length, 1, 'strictly 1 LocationText op');
+    assert.equal(goals[0].text, mainGoal);
+    assert.deepEqual(goals[0].wrappedLines, [mainGoal]);
+    assert.deepEqual(goals[0].box, [34, 62, 446, 50]);
+    assert.equal(locations[0].text, location);
+    assert.deepEqual(locations[0].wrappedLines, [location]);
+    assert.deepEqual(locations[0].box, [34, 572, 886, 50]);
+
+    // Raw paint: single-glyph fillText/strokeText at FreeType steps.
+    const expectedGoal = expectedGlyphPaints(mainGoal, goals[0].box, slot0, letterSpace);
+    const expectedLocation = expectedGlyphPaints(location, locations[0].box, slot0, letterSpace);
+    const glyphCount = expectedGoal.length + expectedLocation.length;
+    assert.equal(fills.length, glyphCount, 'paint is exactly one fillText per glyph');
+    assert.equal(strokes.length, glyphCount, 'paint is exactly one strokeText per glyph');
+    assert.equal(
+      fills.some((entry) => entry.text === mainGoal || entry.text === location),
+      false,
+      'no whole-string fillText slips through',
+    );
+    for (const entry of [...fills, ...strokes]) {
+      assert.equal(Array.from(entry.text).length, 1, `painted unit '${entry.text}' is a single glyph`);
+      assert.equal(entry.args, 3, 'fillText/strokeText never receive a 4th maxW arg');
+    }
+    const atY = (entries, y) => entries
+      .filter((entry) => entry.y === y)
+      .map((entry) => ({ text: entry.text, x: entry.x, y: entry.y }));
+    assert.deepEqual(atY(fills, expectedGoal[0].y), expectedGoal, 'MainGoalText glyphs at advance+letterSpace steps');
+    assert.deepEqual(atY(fills, expectedLocation[0].y), expectedLocation, 'LocationText glyphs at advance+letterSpace steps');
+    assert.deepEqual(atY(strokes, expectedGoal[0].y), expectedGoal, 'MainGoalText outline strokes follow the same glyph steps');
+    assert.deepEqual(atY(strokes, expectedLocation[0].y), expectedLocation, 'LocationText outline strokes follow the same glyph steps');
   });
   assert.equal(getRop5FontMetrics(), null, 'metrics cleared in finally');
 });

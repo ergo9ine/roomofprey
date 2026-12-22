@@ -19,16 +19,20 @@ import {
   createRoP6ItemPop, roP6TalkTap, roP6TalkAutoToggle, roP6NarrTap, roP6ItemPopTap,
   roP6OnlySkipTap, roP6TalkextrasCell,
 } from '../ui/talk-extras.js';
+import { createRop6SmallGoals } from '../ui/small-goals.js';
 import { mountRoP6BacklogOverlay } from '../ui/screens.js';
 import { planRoP6Backlog, paintRoP6Backlog } from '../render/backlog-paint.js';
 import { itemPopOps as roP6ItemPopOps, bannerOps as roP6BannerOps } from '../render/talk-extras-painter.js';
 import { popupPaintOps } from '../render/popup-paint.js';
+import { paintRop6SmallGoals } from '../render/small-goals.js';
 import { rop6ItemIconRef, rop6PaintCommonPopArt, rop6PaintTalkExtraOverlay } from '../render/ui-art-host.js';
 import { paintRop6MonoBackdrop, rop6SyncVibFromOptionIntent, rop6HandleOverlayPopupClose, rop6OpenSaveLoadConfirm, rop6PaintTalkExtraOverlayGuarded } from '../render/play-overlay.js';
 import * as rop6PlayOverlay from '../render/play-overlay.js';
 import { roP6MonoPlace, roP6TxtLineCount } from '../render/text-painter.js';
+import { roP6DeviceBlockHeight, layoutRoP6DeviceText } from '../render/text.js';
 import { ROP6_COLLECTION_SHEETS } from '../ui/collection.js';
 import { rop6MeasureContainerSurface, rop6DismissOverlayPopupForEscape, syncRop6FormStack } from './state.js';
+import { hasRop6EntryModal } from './entry-modal.js';
 
 const ROP6_FORM_STACK_SPECS = Object.freeze({
   popup: Object.freeze({ formId: 3, modal: true, blocksBack: false }),
@@ -67,9 +71,39 @@ function rop6MonoDismissHost(ov, h) {
   return { done: true };
 }
 
-/** [P0-09] Release leg of the narration window: `_sgSkipBut` dismisses at
- *  once; win-0 taps reveal first (typing latch) and dismiss on the next;
- *  other windows walk the fade via `roP6NarrTap`. */
+/**
+ * Win0 release leg for the narration window.
+ * A real typed win0 consumes the tap through tapMonoTyping.
+ * Phase 0 reveals typing while hold and outro consume without resolving.
+ * A null typed verdict keeps the legacy reveal then dismiss latch for mock hosts and invalid state.
+ * @param {any} ov
+ * @param {any} h
+ * @param {any} mo
+ * @returns {any} the win0 tap verdict
+ */
+function rop6MonoTypingRelease(ov, h, mo) {
+  let typedTap = null;
+  try { typedTap = typeof h.play?.tapMonoTyping === 'function' ? h.play.tapMonoTyping() : null; } catch { typedTap = null; }
+  if (typedTap && typeof typedTap === 'object') {
+    return { k: 'mono-tap', done: false, reveal: typedTap.reveal === true };
+  }
+  if (ov.mono.revealed || rop6MonoTypingComplete(h.play)) {
+    rop6MonoDismissHost(ov, h);
+    return { k: 'mono-tap', done: true };
+  }
+  ov.mono.revealed = true;
+  try { if (h.play && typeof h.play.keyProcPrint === 'function') h.play.keyProcPrint(); } catch { /* expected: the reveal lane never throws into a tap */ }
+  try { if (h.play && typeof h.play.stepTypingFrame === 'function') h.play.stepTypingFrame({ pause: false }); } catch { /* expected: the reveal lane never throws into a tap */ }
+  if (mo && typeof mo.tap === 'function') {
+    let r = null;
+    try { r = mo.tap(); } catch { r = null; }
+    if (r && r.done) { rop6MonoDismissHost(ov, h); return { k: 'mono-tap', done: true }; }
+  }
+  return { k: 'mono-tap', done: false, reveal: true };
+}
+
+/** [P0-09] Release leg of the narration window where `_sgSkipBut` dismisses at
+ *  once and win0 plus other windows keep their own tap lanes. */
 function rop6MonoReleaseTap(ov, h, dx, dy) {
   const skipRect = rop6MonoSkipRect(ov.mono.mount);
   if (rop6PointInRect(skipRect, dx, dy)) {
@@ -77,22 +111,9 @@ function rop6MonoReleaseTap(ov, h, dx, dy) {
     return { k: 'mono-skip', done: true, skipped: true };
   }
   const mo = ov.mono.mono;
-  if (mo && mo.win === 0) {
-    if (ov.mono.revealed || rop6MonoTypingComplete(h.play)) {
-      rop6MonoDismissHost(ov, h);
-      return { k: 'mono-tap', done: true };
-    }
-    ov.mono.revealed = true;
-    try { if (h.play && typeof h.play.keyProcPrint === 'function') h.play.keyProcPrint(); } catch { /* expected: the reveal lane never throws into a tap */ }
-    try { if (h.play && typeof h.play.stepTypingFrame === 'function') h.play.stepTypingFrame({ pause: false }); } catch { /* expected: the reveal lane never throws into a tap */ }
-    if (mo && typeof mo.tap === 'function') {
-      let r = null;
-      try { r = mo.tap(); } catch { r = null; }
-      if (r && r.done) { rop6MonoDismissHost(ov, h); return { k: 'mono-tap', done: true }; }
-    }
-    return { k: 'mono-tap', done: false, reveal: true };
-  }
-  const out = roP6NarrTap(ov.mono.mount, ov.mono.mono, dx, dy, 'release');
+  if (mo && mo.win === 0) return rop6MonoTypingRelease(ov, h, mo);
+  const timedTapMono = mo.win === 1 || mo.win === 2 ? { tap: () => h.play?.tapMonoFade?.() ?? mo.tap() } : mo;
+  const out = roP6NarrTap(ov.mono.mount, timedTapMono, dx, dy, 'release');
   if (out.done && h.play) { h.play.resolveMono(); ov.mono = null; ov.monoPending = null; }
   return out;
 }
@@ -112,6 +133,41 @@ function rop6OverlayLiveTap(c, ov, dx, dy) {
   return false;
 }
 
+/**
+ * Modal capture verdict for a release taken on pointer down.
+ * A goal capture always consumes the release.
+ * A stale ItemPop capture consumes before any lane behind the removed pop.
+ * A tagged cash help capture routes a live owner onward to cashshop.
+ * A stale or covered cash help capture consumes the release instead.
+ * @param {any} downOwner - the focusDown value recorded for the released pointer
+ * @param {any} ov - the overlay state carrying the live popup and itempop lanes
+ * @param {any} hostState - the shared host state carrying the live hub screen
+ * @returns {boolean|null} true to consume and false to route onward and null when uncaptured
+ */
+function rop6ModalRelease(downOwner, ov, hostState) {
+  if (downOwner === 'goal') return true;
+  if (downOwner?.pop && (ov?.popup || downOwner !== ov?.itempop)) return true;
+  if (downOwner?.cashHelp) return Boolean(ov?.popup)
+    || downOwner.cashHelp !== hostState.hub?.screen?.cashHelp;
+  return null;
+}
+
+/**
+ * Take and clear the focusDown capture for the releasing pointer.
+ * @param {any} ov - the overlay state carrying the focusDown map
+ * @returns {any} the pointer id and captured owner for this release
+ */
+function rop6TakeFocusDownOwner(ov) {
+  const pid = ov.upPointerId;
+  ov.upPointerId = null;
+  const downOwner = pid !== null
+    ? ov.focusDown.get(pid)
+    : (!ov.popup && ov.focusDown.size === 1 ? [...ov.focusDown.values()][0] : null);
+  if (pid !== null) ov.focusDown.delete(pid);
+  else if (!ov.popup && downOwner && downOwner !== 'talent') ov.focusDown.clear();
+  return { pid, downOwner };
+}
+
 /** [P0-09] Typing completion for the win-0 mono window. True only on a
  *  positive snapshot verdict; unknown snapshots stay false so the first
  *  tap takes the reveal leg (the wrapper latch then dismisses tap two). */
@@ -126,6 +182,136 @@ function rop6MonoTypingComplete(play) {
     return false;
   }
   return ts.awaitingReveal === false || ts.typing === false;
+}
+
+/**
+ * Real typing snapshot for a timed win0 draw.
+ * @param {any} play - the play loop facade or a partial mock host
+ * @param {number} win - the mono window kind
+ * @returns {any} the snapshot object or null when no snapshot is available
+ */
+function rop6MonoTypingSnapshot(play, win) {
+  if (win !== 0 || !play || typeof play.typingState !== 'function') return null;
+  let snapshot = null;
+  try { snapshot = play.typingState(); } catch { snapshot = null; }
+  return snapshot && typeof snapshot === 'object' ? snapshot : null;
+}
+
+/** [P6 mono fade] A named mode other than play never activates narration. */
+function rop6MonoModeBlocked(h) {
+  return Boolean(h && h.mode && h.mode !== 'play');
+}
+
+/** [P6 mono fade] Read the authoritative timed state from play without advancing it. */
+function rop6MonoFadeRead(play) {
+  let state = null;
+  try { state = play?.monoFadeState?.() ?? null; } catch { state = null; }
+  if (!state || typeof state !== 'object' || !Array.isArray(state.lines)) return null;
+  const tracks = state.fade?.tracks;
+  if (!Array.isArray(tracks) || tracks.length < 1 || tracks.length > 2) return null;
+  if (state.lines.length !== tracks.length) return null;
+  for (const track of tracks) {
+    if (!track || typeof track !== 'object' || ![-1, 0, 1, 2].includes(track.phase)) return null;
+  }
+  return state;
+}
+
+/** [P6 mono fade] Publish read phases onto the visible mono slots padded to two entries. */
+function rop6MonoFadeSync(mo, play) {
+  const state = rop6MonoFadeRead(play);
+  if (!state) return null;
+  const slots = state.fade.tracks.map((track) => track.phase);
+  while (slots.length < 2) slots.push(-1);
+  mo.slots = slots.slice(0, 2);
+  return state;
+}
+
+/** [P6 mono fade] Clamp a track alpha to the telemetry percent domain. */
+function rop6MonoTrackAlpha(track) {
+  const rawAlpha = Number(track.alpha);
+  return Number.isFinite(rawAlpha) ? Math.max(0, Math.min(100, Math.round(rawAlpha))) : 0;
+}
+
+/** [P6 mono fade] Merge drawn result boxes into one union box. */
+function rop6MonoBoxUnion(drawn) {
+  let box = null;
+  for (const entry of drawn) {
+    const next = entry.result.box;
+    if (!next || !Number.isFinite(next.x) || !Number.isFinite(next.y) || !Number.isFinite(next.w) || !Number.isFinite(next.h)) continue;
+    if (!box) {
+      box = { x: next.x, y: next.y, w: next.w, h: next.h };
+      continue;
+    }
+    const x0 = Math.min(box.x, next.x);
+    const y0 = Math.min(box.y, next.y);
+    const x1 = Math.max(box.x + box.w, next.x + next.w);
+    const y1 = Math.max(box.y + box.h, next.y + next.h);
+    box = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  return box;
+}
+
+/** [P6 mono fade] Publish one composite payload from actually drawn timed lines. */
+function rop6PublishTimedMono(c, drawn, alphas) {
+  const { rop6DsSet, rop6TxtFontReady } = c;
+  if (!drawn.length) {
+    const pending = typeof rop6TxtFontReady === 'function' && !rop6TxtFontReady();
+    rop6DsSet('rop6TxtMono', pending ? 'pending:font' : '');
+    return;
+  }
+  let glyphs = 0;
+  let lines = 0;
+  let oob = 0;
+  const colors = [];
+  for (const entry of drawn) {
+    const result = entry.result;
+    glyphs += Number.isFinite(Number(result.glyphs)) ? Number(result.glyphs) : 0;
+    lines += Number.isFinite(Number(result.lines)) ? Number(result.lines) : 0;
+    oob += Number(result.oob) || 0;
+    if (Array.isArray(result.colors)) colors.push(...result.colors);
+  }
+  const payload = {
+    g: glyphs,
+    l: lines,
+    box: rop6MonoBoxUnion(drawn),
+    panel: { x: 0, y: 0, w: 1280, h: 768 },
+    s: drawn.map((entry) => entry.text).join('\n').slice(0, 64),
+    c: [...new Set(colors)],
+    oob,
+    slot: 0,
+    alphas,
+  };
+  rop6DsSet('rop6TxtMono', JSON.stringify(payload));
+}
+
+/** [P6 mono fade] Paint every nonhidden timed line at its reserved position. */
+function rop6PaintTimedMono(c, mo, fadeState) {
+  const { h, rop6Txt, rop6TxtDraw, rop6UiArtHost, rop6DsSet } = c;
+  const tracks = fadeState.fade.tracks;
+  if (!rop6Txt || typeof rop6TxtDraw !== 'function' || !tracks.some((track) => track.phase !== -1)) {
+    rop6DsSet('rop6TxtMono', '');
+    return;
+  }
+  paintRop6MonoBackdrop(rop6UiArtHost(), mo, h.tkRun);
+  const counts = fadeState.lines.map((text) => roP6TxtLineCount(rop6Txt, text, 0, 1280));
+  const heights = counts.map((count) => roP6DeviceBlockHeight(count, 0));
+  const sumHeights = heights.reduce((sum, height) => sum + height, 0);
+  const alphas = tracks.map((track) => (track.phase === -1 ? -1 : rop6MonoTrackAlpha(track)));
+  const panel = { x: 0, y: 0, w: 1280, h: 768 };
+  const typing = rop6MonoTypingSnapshot(h.play, mo.win);
+  const drawn = [];
+  let y = 384 - (sumHeights >> 1);
+  for (let i = 0; i < tracks.length; i += 1) {
+    const lineY = y;
+    y += heights[i];
+    if (tracks[i].phase === -1) continue;
+    const place = roP6MonoPlace(counts[i]);
+    const result = rop6TxtDraw(null, { text: fadeState.lines[i], ...place, y: lineY, alpha: alphas[i], ...(typing ? { typing } : {}) }, panel);
+    if (result && typeof result === 'object') {
+      drawn.push({ result, text: typeof result.text === 'string' ? result.text : String(fadeState.lines[i] ?? '') });
+    }
+  }
+  rop6PublishTimedMono(c, drawn, alphas);
 }
 
 /**
@@ -182,7 +368,7 @@ function createRop6OverlayContext(h) {
  * @param {any} c
  */
 function installOverlayCore(c) {
-  const { ov, h, canvas, ROP6_DESIGN, rop6DpCss, rop6DsSet } = c;
+  const { ov, h, hostState, canvas, ROP6_DESIGN, rop6DpCss, rop6DsSet } = c;
 c.rop6ToDesign = (p) => ({
     // [p6-DP] PH-15: canvasPoint yields CSS px, so divide by the CSS size the backing
     // maps (rop6DpCss) — the backing is now k x larger (was canvas.width/height).
@@ -212,10 +398,12 @@ c.rop6ToDesign = (p) => ({
   // reaches 'closed' (the 10th paused tick after the press).
 
   c.rop6IngTalentPaused = () => ov.ingTalentPop !== null && ov.popup === ov.ingTalentPop;
-  /** [P6-C05] the host's GameUtilUtil::IsInGameEventPause @0x1e6038: talent restart CommonPop + active tutorials. */
+  /** [P6-C05] The host event pause predicate (GameUtilUtil::IsInGameEventPause @0x1e6038).
+   *  Talent restart CommonPop plus active tutorials plus the entry guide. */
 
   c.rop6EventPaused = () => {
     if (c.rop6IngTalentPaused()) return true;
+    if (hasRop6EntryModal(hostState)) return true;
     const tut = h.play?.tutorialState?.();
     return Boolean(tut && (tut.paused !== undefined ? tut.paused : tut.shown));
   };
@@ -286,9 +474,21 @@ function installOverlayPopup(c) {
   };
 
   c.rop6PopupStep = () => {
-    if (ov.popup && ov.popup.phase !== 'closed') stepRoP6Popup(ov.popup);
+    const pop = ov.popup;
+    if (pop && pop.phase !== 'closed') stepRoP6Popup(pop);
     // [P6-C05] the talent popup's 10th close step = _sgPopBack__OnSpriteEnd state 2 (@0x1e0266): PopCloseCB + SetDead.
     if (c.rop6IngTalentPaused() && ov.popup.phase === 'closed') c.rop6IngTalentPopEnd('close');
+    // Deferred close end for the shop confirm and the medal and point rewards.
+    // The owner clears before any shop callback so a reentrant step cannot fire twice.
+    if (pop && pop.deferredClose && ov.popup === pop && pop.phase === 'closed') {
+      const deferredShop = pop.deferredShopClose === true;
+      pop.deferredClose = false;
+      pop.deferredShopClose = false;
+      ov.popup = null;
+      if (deferredShop && ov.popupShop === true) {
+        rop6HandleOverlayPopupClose({ close: closeRoP6Popup(pop).intent, ov, onShopPopupAnswer: (confirm) => c.onShopPopupAnswer?.(confirm) });
+      }
+    }
     if (!ov.popup && ov.popupPending && c.rop6PopupMountReady()) c.rop6PopupOpen(ov.popupPending);
   };
   // [P6-UI-07/32] Pause -> Load always opens the Form-3 confirm: the host
@@ -380,6 +580,15 @@ function installOverlayTalkLane(c) {
       rop6DsSet('rop6TalentPop', ov.ingTalentStamp);
       return { intent: t.intent, close: null, talent: true };
     }
+    // Deferred host timing for the shop confirm and the medal and point rewards.
+    // The fade restarts at 100 even on an early tap and the owner stays in place until rop6PopupStep ends the motion.
+    if (pop.phase === 'closing' && ((ov.popupShop === true && pop.kind === 'only') || pop.kind === 'medal' || pop.kind === 'point')) {
+      pop.fade = 100;
+      pop.hits = [];
+      pop.deferredClose = true;
+      pop.deferredShopClose = ov.popupShop === true && pop.kind === 'only';
+      return { intent: t.intent, close: null };
+    }
     const closed = closeRoP6Popup(pop); // -> {intent:{type:'rop6-popup-close',confirm,pressed}}
     ov.popup = null;
     return { intent: t.intent, close: closed.intent ?? null };
@@ -418,6 +627,7 @@ function installOverlayTalkLane(c) {
   };
 
   c.rop6NarrEnsure = (text, params, win) => {
+    if (rop6MonoModeBlocked(h)) return false;
     rop6FetchForm(6); // [P1-22] Form 7 EventCommon (skip-only wrapper) warm with narration
     const f = rop6FetchForm(15); // form 16 = narration
     if (f.st !== 'ready' || !assetsHost.infoBytes) { ov.monoPending = { text, params, win }; return false; }
@@ -450,16 +660,13 @@ function installOverlayTalkLane(c) {
     return true;
   };
 
+  // One measured tick per surfaces frame. The banner model owns every
+  // state transition and the host only retires it at the terminal state.
   c.rop6BannerStep = () => {
     const b = ov.banner;
-    if (!b) return;
-    b.banner.tick();
-    // Sprite-end ticks are refused (lengths are runtime data) — the host
-    // keys them on fade bounds like the popup phase (CA §4 precedent):
-    // intro done at alpha 100, outro done at alpha 0.
-    if (b.banner.state === 0 && b.banner.alpha >= 100) b.banner.spriteEnd(0);
-    else if (b.banner.state === 2 && b.banner.alpha <= 0) { b.banner.spriteEnd(2); }
-    if (b.banner.state === 3) ov.banner = null; // done: re-show legs, no park
+    if (!b || !b.banner) return;
+    if (typeof b.banner.tick === 'function') b.banner.tick();
+    if (b.banner.state === 3) ov.banner = null;
   };
 
   c.rop6ItemPopEnsure = (itemIdx, back) => {
@@ -473,16 +680,29 @@ function installOverlayTalkLane(c) {
     ov.itempop = { mount, pop };
     return true;
   };
-  // [P6-UI-06] drain the cold-event queue (arrival order, one live owner per
-  // lane). Each attempt re-asks its form; a still-pending form keeps the
-  // entry for the next surfaces frame instead of dropping it.
+  // [P6-UI-06] Drain the cold-event queue in arrival order with one live
+  // owner per lane. A loading form keeps its head queued for the next
+  // frame while a refused or unmountable ready form drops the head.
+}
+
+/**
+ * Drop a queued overlay head whose form can never mount after a failed ensure.
+ * @param {Array<any>} queue - the pending lane queue mutated in place
+ * @param {any} fetched - the form fetch record after the failed ensure
+ * @returns {boolean} true when the head was dropped
+ */
+function rop6DropDeadOverlayHead(queue, fetched) {
+  const dead = fetched && (fetched.st === 'refused' || fetched.st === 'ready');
+  if (!dead) return false;
+  queue.shift();
+  return true;
 }
 
 /**
  * @param {any} c
  */
 function installOverlayQueues(c) {
-  const { hostState, ov, h, canvas, assetsHost, rop6FetchForm, rop6PpInvenOpen } = c;
+  const { hostState, ov, h, canvas, assetsHost, rop6FetchForm, rop6PpInvenOpen, rop6DsSet } = c;
   c.rop6DrainOverlayQueues = () => {
     if (ov.queue.inven.length && !hostState.ingame.inven) {
       if (rop6PpInvenOpen(ov.queue.inven[0])) ov.queue.inven.shift();
@@ -490,10 +710,12 @@ function installOverlayQueues(c) {
     if (ov.queue.banner.length && !ov.banner) {
       const [goalIdx, flag] = ov.queue.banner[0];
       if (c.rop6BannerEnsure(goalIdx, flag)) ov.queue.banner.shift();
+      else rop6DropDeadOverlayHead(ov.queue.banner, rop6FetchForm(5));
     }
     if (ov.queue.itempop.length && !ov.itempop) {
       const [itemIdx, back] = ov.queue.itempop[0];
       if (c.rop6ItemPopEnsure(itemIdx, back)) ov.queue.itempop.shift();
+      else rop6DropDeadOverlayHead(ov.queue.itempop, rop6FetchForm(14));
     }
   };
 
@@ -510,33 +732,47 @@ function installOverlayQueues(c) {
     canvas.dataset.rop6Inven = `fired:${fired}`;
   };
 
+  // The touch dispatcher stays the sole hit gate. A release only asks the
+  // pop model to begin its timed close and never runs a play callback here.
   c.rop6ItemPopTap = (dx, dy, phase = 'release') => {
     if (!ov.itempop) return { refusal: 'rop6-itempop-none' };
-    const out = roP6ItemPopTap(ov.itempop.mount, ov.itempop.pop, dx, dy, phase);
-    if (out.k === 'itempop-close' && h.play) { h.play.closePopup(); ov.itempop = null; }
-    // [p6-CH round 13] merge-pop close by touch (device RELEASE on _pnlTAll
-    // @0x1e0992, [0xd4]!=0 -> CheckMergePop @0x1a9610 -> queue drains ->
-    // ItemPop::SetState(2) @0x1a9678 -> PopBack end finds form 14 ->
-    // InvenGame::SetState(5) @0x1e0a6e-70 -> RunEventScript([0x4b4],0)
-    // @0x1aa28a-9a): fire the pending merge script and RUN it.
-    // [p6-HT] Fired merge scripts run RunEventScript -> SetIngameState(1) ->
-    // FreeIngameState form-0xe SetDead teardown (via rop6LeaveInvenOnFire),
-    // while op251 scripts re-open via ingame-state and scriptless (-1)
-    // merges leave hostState.ingame.inven open.
-    if (out.k === 'itempop-inven' && h.play) {
-      const pr = h.play.invenMergePopClose();
-      ov.itempop = null;
-      canvas.dataset.rop6ItemPopHits = 'none';
+    return roP6ItemPopTap(ov.itempop.mount, ov.itempop.pop, dx, dy, phase);
+  };
+
+  /**
+   * Step the pop model once and close the play wait at its terminal state.
+   * The owner and its published hit state clear before the callback runs so
+   * a reentrant step or drain cannot fire the same grant a second time.
+   * The inventory branch keeps the pending merge script semantics where a
+   * fired script runs through startBlock after the inventory slot leaves.
+   */
+  c.rop6ItemPopStep = () => {
+    const ip = ov.itempop;
+    if (!ip || !ip.pop) return;
+    const pop = ip.pop;
+    if (typeof pop.tick === 'function') pop.tick();
+    if (pop.state !== 3) return;
+    ov.itempop = null;
+    canvas.dataset.rop6ItemPopHits = 'none';
+    rop6DsSet('rop6ItemPop', '');
+    rop6DsSet('rop6ItemPopLeft', '');
+    rop6DsSet('rop6ItemPopClosing', '');
+    if (!h.play) return;
+    if (pop.fromInven) {
+      // Merge-pop close by touch on _pnlTAll @0x1e0992 with [0xd4]!=0 reaches
+      // CheckMergePop @0x1a9610 then ItemPop SetState(2) @0x1a9678 and the
+      // PopBack end at form 14 runs InvenGame SetState(5) @0x1e0a6e-70.
+      const pr = typeof h.play.invenMergePopClose === 'function' ? h.play.invenMergePopClose() : null;
       if (pr && Number.isInteger(pr.fired)) {
         c.rop6LeaveInvenOnFire(pr.fired);
-        h.play.startBlock(pr.fired);
+        if (typeof h.play.startBlock === 'function') h.play.startBlock(pr.fired);
         canvas.dataset.rop6InvenTap = `mergefired:${pr.fired}`;
       } else {
         canvas.dataset.rop6InvenTap = 'mergepop-empty';
       }
-      return { ...out, fired: pr && pr.fired !== undefined ? pr.fired : null };
+      return;
     }
-    return out;
+    if (typeof h.play.closePopup === 'function') h.play.closePopup();
   };
 
   c.rop6SkipUiEnsure = () => {
@@ -741,11 +977,11 @@ function installOverlayMission(c) {
 function installOverlayInput(c) {
   const { hostState, ov, h, canvas } = c;
   c.rop6OverlayTap = (dx, dy) => {
-    const pid = ov.upPointerId;
-    ov.upPointerId = null;
-    const downOwner = pid !== null ? ov.focusDown.get(pid) : (!ov.popup && ov.focusDown.size === 1 ? [...ov.focusDown.values()][0] : null);
-    if (pid !== null) ov.focusDown.delete(pid);
-    else if (!ov.popup && downOwner && downOwner !== 'talent') ov.focusDown.clear();
+    const { pid, downOwner } = rop6TakeFocusDownOwner(ov);
+    // Captured modal owners settle here before the popup lane
+    // Uncaptured releases fall through to the lanes below
+    const captured = rop6ModalRelease(downOwner, ov, hostState);
+    if (captured !== null) return captured;
     if (ov.popup) {
       // [p6-PP] H8: the modal finger reads the button rects (new key —
       // published on every overlay tap so the driver strikes the OK,
@@ -797,11 +1033,19 @@ function installOverlayInput(c) {
       }
       return true;
     }
-    if (downOwner && downOwner !== 'talent') return true; // [P6-C05] DOWN occurred on CommonPop (or lost capture to SetFocusedForm @0x23e08e); UP after SetDead (@0x23de90, [cflUi+0x1c]==0) never hit-tests Talent
+    // A still-live ItemPop owner falls through to the pressId check and tap below
+    if (downOwner && downOwner !== 'talent' && downOwner !== ov.itempop) return true; // [P6-C05] DOWN occurred on CommonPop (or lost capture to SetFocusedForm @0x23e08e); UP after SetDead (@0x23de90, [cflUi+0x1c]==0) never hit-tests Talent
     // [P0-09] narration window + credits-skip hold eat the release (the
     // factored live-lane helper runs their skip/two-tap and 1x rules).
     if (rop6OverlayLiveTap(c, ov, dx, dy)) return true;
-    if (ov.itempop) { c.rop6ItemPopTap(dx, dy); return true; }
+    if (ov.itempop) {
+      if (pid !== null) {
+        if (ov.itempop.pressId !== pid) return true;
+        ov.itempop.pressId = null;
+      }
+      c.rop6ItemPopTap(dx, dy);
+      return true;
+    }
     return false;
   };
 }
@@ -922,16 +1166,17 @@ function installOverlayPaints(c) {
   };
 
   c.rop6PaintOverlayItemPop = (ip, cellsOf) => {
-    if (!ip || !ip.pop || ip.pop.state === -1) { rop6DsSet('rop6TxtItemPop', ''); return; }
+    if (!ip || !ip.pop || ip.pop.state === -1 || ip.pop.state === 3 || ip.pop.age === 0) { rop6DsSet('rop6TxtItemPop', ''); return; }
     const idx = ip.pop.itemIdx | 0;
     let name = '';
     let desc = '';
     try { name = getRoP6Text(boot.tables, getRoP6Cell(boot.tables, 11, idx, 0)); desc = getRoP6Text(boot.tables, getRoP6Cell(boot.tables, 11, idx, 1)); } catch { /* expected: missing text row */ }
     const iconRef = rop6ItemIconRef(boot.tables, idx);
     try {
-      const ops = roP6ItemPopOps(ip.pop, cellsOf(ip.mount, ['_sgPopBack0', '_sgPopBack1', '_pnlItemName', '_pnlItemDsc', '_pnlItemIcon']), { name, desc, ...(iconRef || {}) });
+      const cells = cellsOf(ip.mount, ['_sgPopBack0', '_sgPopBack1', '_pnlItemName', '_pnlItemDsc', '_pnlItemIcon']);
+      const ops = roP6ItemPopOps(ip.pop, cells, { name, desc, ...(iconRef || {}) });
       const out = rop6PaintTalkExtraOverlay(rop6UiArtHost(), {
-        formIdx: 14, ops, tick: h.tkRun,
+        formIdx: 14, ops, tick: ip.pop.age, exitTick: ip.pop.exitTick,
         extraSprites: [{ name: '_sgItemBack' }, { name: '_sgUpStr' }, { name: '_sgNew' }],
       });
       rop6DsSet('rop6TxtItemPop', JSON.stringify(out));
@@ -939,14 +1184,18 @@ function installOverlayPaints(c) {
   };
 
   c.rop6PaintOverlayBanner = (bn, cellsOf) => {
-    if (!bn || !bn.banner || bn.banner.state === -1) { rop6DsSet('rop6TxtBanner', ''); return; }
+    if (!bn || !bn.banner || bn.banner.state === -1 || bn.banner.state === 3 || bn.banner.age === 0) { rop6DsSet('rop6TxtBanner', ''); return; }
     let label = '';
     try { label = getRoP6Text(boot.tables, getRoP6Cell(boot.tables, 16, bn.banner.goalIdx | 0, 0)); } catch { label = ''; }
     let mapName = '';
     try { mapName = rop6CeMissionLocationText() || ''; } catch { mapName = ''; }
     try {
-      const ops = roP6BannerOps(bn.banner, cellsOf(bn.mount, ['_sgMissionBack', '_pnlMissionName', '_pnlMapName', '_sprMissionComp']), { label, mapName });
-      const out = rop6PaintTalkExtraOverlayGuarded(rop6UiArtHost(), { menuOpen: Boolean(hostState.ingame.menu), formIdx: 5, ops, tick: h.tkRun }); // [P6-UI-32] the Pause menu suppresses Banner 6
+      const cells = cellsOf(bn.mount, ['_sgMissionBack', '_pnlMissionName', '_pnlMapName', '_sprMissionComp']);
+      const ops = roP6BannerOps(bn.banner, cells, { label, mapName });
+      const out = rop6PaintTalkExtraOverlayGuarded(rop6UiArtHost(), {
+        menuOpen: Boolean(hostState.ingame.menu), formIdx: 5, ops,
+        tick: bn.banner.age, exitTick: bn.banner.exitTick,
+      }); // [P6-UI-32] the Pause menu suppresses Banner 6
       rop6DsSet('rop6TxtBanner', JSON.stringify(out));
     } catch { rop6DsSet('rop6TxtBanner', 'refused'); }
   };
@@ -972,7 +1221,11 @@ function installOverlayPaints(c) {
     if (pop && pop !== ov.ingTalentPop) c.rop6PopupPaint(pop);
     else if (!pop) rop6DsSet('rop6TxtPopup', '');
     const mo = ov.mono && ov.mono.mono;
-    if (mo && mo.win !== -1 && mo.text && mo.slots.some((s6) => s6 !== -1) && rop6Txt) {
+    const monoBlocked = rop6MonoModeBlocked(h);
+    const fadeState = mo && !monoBlocked ? rop6MonoFadeSync(mo, h.play) : null;
+    if (mo && fadeState) {
+      rop6PaintTimedMono(c, mo, fadeState);
+    } else if (!monoBlocked && mo && mo.win !== -1 && mo.text && mo.slots.some((s6) => s6 !== -1) && rop6Txt) {
       paintRop6MonoBackdrop(rop6UiArtHost(), mo, h.tkRun);
       const place = roP6MonoPlace(roP6TxtLineCount(rop6Txt, mo.text, 0, 1280));
       const typing = mo.win === 0 && typeof h.play.typingState === 'function' ? h.play.typingState() : null;
@@ -983,8 +1236,93 @@ function installOverlayPaints(c) {
       for (const nm of names) { const cell = roP6TalkextrasCell(mount, nm); if (cell && cell.rect) out[nm] = cell.rect; }
       return out;
     };
+    if (ov.smallGoals && ov.smallGoals.rows) {
+      const rows = ov.smallGoals.rows;
+      paintRop6SmallGoals(rop6UiArtHost(), rows);
+    }
     c.rop6PaintOverlayItemPop(ov.itempop, cellsOf);
     c.rop6PaintOverlayBanner(ov.banner, cellsOf);
+  };
+}
+
+/**
+ * Measure a small-goal label in slot 1 for its full background width.
+ * @param {any} c - the overlay context with the slot measurer
+ * @param {string} text - the SET_16 label text
+ * @returns {number|null} the truncated first line width or null when unmeasurable
+ */
+function rop6SmallGoalWidth(c, text) {
+  if (!text || !c.rop6Txt) return null;
+  if (typeof c.rop6Txt.advance !== 'function') return null;
+  if (typeof c.rop6Txt.space !== 'function') return null;
+  try {
+    const options = {
+      slot: 1, maxWidth: 1280, advance: c.rop6Txt.advance(1),
+      space: c.rop6Txt.space(1), patchPolicy: c.patchPolicy,
+    };
+    const plan = layoutRoP6DeviceText(new globalThis.TextEncoder().encode(text), options);
+    const width = plan?.lines?.[0]?.width;
+    return Number.isFinite(width) ? Math.trunc(width) : null;
+  } catch { return null; }
+}
+
+/**
+ * Enqueue one changed nonzero goal into the lazy small-goal lane.
+ * @param {any} c - the overlay context with tables and the slot measurer
+ * @param {any} ov - the shared overlay state
+ * @param {any} goal - the save legs carried by the goal event
+ * @returns {boolean} true when the goal was enqueued
+ */
+function rop6EnqueueSmallGoal(c, ov, goal) {
+  if (!c.boot?.tables) return false;
+  let text = '';
+  try { text = getRoP6Text(c.boot.tables, getRoP6Cell(c.boot.tables, 16, goal.idx, 0)); } catch { return false; }
+  const width = rop6SmallGoalWidth(c, text);
+  if (!text || width === null) return false;
+  if (!ov.smallGoals) ov.smallGoals = { model: createRop6SmallGoals(), rows: [] };
+  ov.smallGoals.model.enqueue({ idx: goal.idx, text, width, complete: goal.state === 2 });
+  return true;
+}
+
+/**
+ * Tick the lazy small-goal lane once and publish its visible goal indexes.
+ * @param {any} ov - the shared overlay state
+ * @param {any} rop6DsSet - the dataset publisher
+ * @returns {Array<object>} the rows shown this frame
+ */
+function rop6SurfacesSmallGoalTick(ov, rop6DsSet) {
+  if (!ov.smallGoals) {
+    rop6DsSet('rop6SmallGoals', '');
+    return [];
+  }
+  const rows = ov.smallGoals.model.tick();
+  ov.smallGoals.rows = rows;
+  if (!rows.length) ov.smallGoals = null;
+  rop6DsSet('rop6SmallGoals', rows.map((row) => row.idx).join(','));
+  return rows;
+}
+
+/**
+ * @param {any} c
+ */
+function installOverlayGoalEvents(c) {
+  const { ov } = c;
+  c.rop6SurfacesBannerEvent = (e6) => {
+    // A goal event mounts Form 6 only from a changed type-zero goal bit.
+    // Op221 mounts through map-mission alone because goal-show only notifies.
+    if (e6.k === 'goal' && e6.goal?.goalBit === true
+      && Number.isInteger(e6.goal?.type) && e6.goal?.type !== 0) {
+      rop6EnqueueSmallGoal(c, ov, e6.goal);
+      return;
+    }
+    const isGoalLeg = e6.goal?.goalBit === true && e6.goal?.type === 0;
+    if (e6.k === 'goal' && !isGoalLeg) return;
+    let idx = 0;
+    if (Number.isInteger(e6.goalIdx)) idx = e6.goalIdx;
+    else if (Number.isInteger(e6.idx)) idx = e6.idx;
+    else if (Number.isInteger(e6.args?.[0])) idx = e6.args[0];
+    const flag = e6.op === 223 ? 1 : 0;
+    if (!c.rop6BannerEnsure(idx, flag)) c.rop6QueueOverlay('banner', [idx, flag]);
   };
 }
 
@@ -996,18 +1334,14 @@ function installOverlayFrames(c) {
   c.rop6SurfacesStepBasics = () => {
     c.rop6PopupStep();
     c.rop6BannerStep();
+    c.rop6ItemPopStep();
     c.rop6DrainOverlayQueues();
-    if (ov.itempop) ov.itempop.pop.tick();
     if (ov.monoPending) {
       const pending = ov.monoPending;
-      c.rop6NarrEnsure(pending.text, pending.params, pending.win);
+      const waitsNow = typeof h.play?.waits === 'function' ? h.play.waits() : null;
+      if (Array.isArray(waitsNow) && !waitsNow.includes('mono')) ov.monoPending = null;
+      else c.rop6NarrEnsure(pending.text, pending.params, pending.win);
     }
-  };
-
-  c.rop6SurfacesBannerEvent = (e6) => {
-    const idx = Number.isInteger(e6.idx) ? e6.idx : (Number.isInteger(e6.args?.[0]) ? e6.args[0] : 0);
-    const flag = e6.op === 223 ? 1 : 0;
-    if (!c.rop6BannerEnsure(idx, flag)) c.rop6QueueOverlay('banner', [idx, flag]);
   };
 
   c.rop6SurfacesItemEvent = (e6) => {
@@ -1027,7 +1361,6 @@ function installOverlayFrames(c) {
     // the two-line window text instead of losing the second line.
     'mono-show': (e6) => c.rop6NarrEnsure(Array.isArray(e6.lines) && e6.lines.length ? e6.lines.join('\n') : (e6.text ?? ''), Array.isArray(e6.params) ? e6.params : [], e6.win | 0),
     goal: (e6) => c.rop6SurfacesBannerEvent(e6),
-    'goal-show': (e6) => c.rop6SurfacesBannerEvent(e6),
     'map-mission': (e6) => c.rop6SurfacesBannerEvent(e6),
     item: (e6) => { if (e6.popup === true) c.rop6SurfacesItemEvent(e6); },
     'hint-show': (e6) => c.rop6HintNotice(e6.shown),
@@ -1057,9 +1390,14 @@ function installOverlayFrames(c) {
 
   c.rop6SurfacesPublish = () => {
     c.rop6SurfacesPublishPopup();
+    if (ov.mono?.mono && !rop6MonoModeBlocked(h)) rop6MonoFadeSync(ov.mono.mono, h.play);
     rop6DsSet('rop6Mono', ov.mono ? `${ov.mono.mono.win}:${ov.mono.mono.slots.join(',')}` : (ov.monoPending ? 'pending' : ''));
     rop6DsSet('rop6Banner', ov.banner ? `${ov.banner.banner.state}:${ov.banner.banner.alpha}` : '');
-    rop6DsSet('rop6ItemPop', ov.itempop ? `${ov.itempop.pop.state ?? 0}` : '');
+    rop6DsSet('rop6ItemPop', ov.itempop?.pop ? `${ov.itempop.pop.state ?? 0}` : '');
+    const livePop = ov.itempop?.pop;
+    const remainingItems = livePop?.remainingItems;
+    rop6DsSet('rop6ItemPopLeft', livePop ? String(1 + (Array.isArray(remainingItems) ? remainingItems.length : 0)) : '');
+    rop6DsSet('rop6ItemPopClosing', livePop?.state === 2 ? '1' : '');
     rop6DsSet('rop6Talk', ov.talk ? `${ov.talk.sa.skip},${ov.talk.sa.auto},${ov.talk.sa.autoFrames}` : '');
     rop6DsSet('rop6Opt', `${c.rop6OptRate.countdown}:${c.rop6OptRate.fullview}:${c.rop6OptRate.dirty ? 1 : 0}`);
   };
@@ -1070,7 +1408,10 @@ function installOverlayFrames(c) {
     const frameEvents = h.play.events();
     const frameKinds = new Set(frameEvents.map((e6) => e6.k));
     const frameWaits = h.play.waits();
-    if (ov.mono && !frameKinds.has('mono-show') && !frameWaits.includes('mono')) ov.mono = null;
+    if (!frameKinds.has('mono-show') && !frameWaits.includes('mono')) {
+      ov.mono = null;
+      ov.monoPending = null;
+    }
     if (ov.skipui && !frameKinds.has('staff-start') && !frameWaits.includes('staff')) {
       const wasHeld = Boolean(ov.skipuiHeld);
       ov.skipui = null;
@@ -1080,6 +1421,7 @@ function installOverlayFrames(c) {
       }
     }
     for (const e6 of frameEvents) c.rop6SurfacesApplyEvent(e6);
+    rop6SurfacesSmallGoalTick(ov, rop6DsSet);
     c.rop6TickOptRateCountdown();
     c.rop6SurfacesPublish();
     c.syncOverlayFormStack();
@@ -1271,10 +1613,11 @@ function installOverlayEscape(c) {
     canvas.dataset.rop6PopupEscape = `answered:${r.answered ? 1 : 0}:closed:${r.closed ? 1 : 0}`;
   };
 
+  // Escape asks for the same timed close as a touch release. The terminal
+  // step owns retiring the pop and running its play callback exactly once.
   c.rop6CloseItemPopForEscape = () => {
-    if (h.play) h.play.closePopup();
-    ov.itempop = null;
-    canvas.dataset.rop6ItemPop = '';
+    const pop = ov.itempop?.pop;
+    if (pop && typeof pop.tap === 'function') pop.tap();
   };
 
   c.rop6CloseInvenForEscape = () => {
@@ -1357,6 +1700,7 @@ export function createRop6OverlaysHost(h) {
   installOverlayInput(c);
   installOverlayFullView(c);
   installOverlayPaints(c);
+  installOverlayGoalEvents(c);
   installOverlayFrames(c);
   installOverlayOptions(c);
   installOverlayEscape(c);
@@ -1385,6 +1729,7 @@ export function createRop6OverlaysHost(h) {
     queueOverlay: c.rop6QueueOverlay,
     leaveInvenOnFire: c.rop6LeaveInvenOnFire,
     itemPopTap: c.rop6ItemPopTap,
+    itemPopStep: c.rop6ItemPopStep,
     skipUiEnsure: c.rop6SkipUiEnsure,
     skipUiTap: c.rop6SkipUiTap,
     monoDismiss: c.rop6MonoDismiss,

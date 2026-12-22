@@ -1140,6 +1140,24 @@ def _effective_advance(slot: int, size: int, ch: str, adv: float) -> float:
     return adv
 
 
+def _native_char_step(slot: int, size: int, ch: str, adv: float,
+                      letter_space: float, space_advance: float) -> float:
+    """One pen step in px following the native ``flDrawText`` spacing rules.
+
+    Spaces step by the slot space advance and tabs by ``fixedTab`` or four
+    spaces with no letter space after either. Every other character steps
+    by its glyph advance plus letter space including at line end. Glyph
+    advances themselves stay exactly as hinted FreeType reports them.
+    """
+    if ch == '\t':
+        if slot == 1:
+            return 32.0 * float(size) / 28.0
+        return space_advance * 4.0
+    if ch == ' ':
+        return space_advance
+    return adv + letter_space
+
+
 class TextEngine:
     def __init__(self, assets6: Path):
         self.assets6 = assets6
@@ -1188,11 +1206,15 @@ class TextEngine:
         return entry
 
     def line_width(self, slot: int, size: int, chars, letter_space: float) -> float:
+        """Logical line width with native spacing after each nonspace char."""
         if not chars:
             return 0.0
-        total = sum(_effective_advance(slot, size, ch, self.glyph(slot, size, ch)[3])
-                    for ch, _ in chars)
-        return total + letter_space * (len(chars) - 1)
+        space_advance = _effective_advance(
+            slot, size, ' ', self.glyph(slot, size, ' ')[3])
+        return sum(_native_char_step(slot, size, ch,
+                                     self.glyph(slot, size, ch)[3],
+                                     letter_space, space_advance)
+                   for ch, _ in chars)
 
     def layout_layer(self, slot, size, lines, line_starts, baselines,
                      letter_space, outline_rgb):
@@ -1206,11 +1228,14 @@ class TextEngine:
         stamps = []  # (is_outline, cov, rgb, gx, gy)
         min_x = min_y = None
         max_x = max_y = None
+        space_advance = (_effective_advance(
+            slot, size, ' ', self.glyph(slot, size, ' ')[3])
+            if any(lines) else 0.0)
         for li, chars in enumerate(lines):
             pen = float(line_starts[li])
             baseline_y = _rint(baselines[li])
             acc = 0.0
-            for idx, (ch, rgb) in enumerate(chars):
+            for ch, rgb in chars:
                 cov, left, top, adv = self.glyph(slot, size, ch)
                 gx = _rint(pen + acc) + left
                 gy = baseline_y - top
@@ -1223,9 +1248,8 @@ class TextEngine:
                     min_y = y0 if min_y is None else min(min_y, y0)
                     max_x = x1 if max_x is None else max(max_x, x1)
                     max_y = y1 if max_y is None else max(max_y, y1)
-                acc += _effective_advance(slot, size, ch, adv)
-                if idx + 1 < len(chars):
-                    acc += letter_space
+                acc += _native_char_step(slot, size, ch, adv,
+                                         letter_space, space_advance)
         if min_x is None:
             return None
         lw, lh = max_x - min_x, max_y - min_y
@@ -1294,18 +1318,8 @@ def _text_align_bits(v) -> int:
     return 0
 
 
-def _font_slot_of(op) -> int:
-    v = op.get('fontSlot', op.get('font_slot', op.get('slot')))
-    if isinstance(v, str) and v.strip().lower() in ('1', 'slot1', 'slot-1'):
-        return 1
-    if v == 1 and not isinstance(v, bool):
-        return 1
-    if 'nanum' in str(op.get('font', '')).lower():
-        return 1
-    return 0
-
-
-def _font_size_of(op, slot: int, box=None) -> int:
+def _explicit_px_size(op):
+    """Explicit px size from the size fields or the font string, else None."""
     for k in ('fontSize', 'size', 'font_size'):
         n = _as_int(op.get(k))
         if n is not None and n > 0:
@@ -1313,9 +1327,63 @@ def _font_size_of(op, slot: int, box=None) -> int:
     m = re.search(r'(\d+(?:\.\d+)?)\s*px', str(op.get('font', '')))
     if m:
         return max(1, _rint(float(m.group(1))))
+    return None
+
+
+def _font_slot_of(op) -> int:
+    """Resolve the canonical slot with explicit values winning over hints.
+
+    Both slots use NanumBarunGothic so the family name alone cannot tell
+    them apart. An explicit numeric or string slot wins first and an
+    explicit canonical px size wins over the family fallback next.
+    """
+    v = None
+    for k in ('fontSlot', 'font_slot', 'slot'):
+        if op.get(k) is not None:
+            v = op.get(k)
+            break
+    if isinstance(v, bool):
+        pass
+    elif isinstance(v, (int, float)) and math.isfinite(float(v)) \
+            and float(v) in (0.0, 1.0):
+        return int(float(v))
+    elif isinstance(v, str):
+        s = v.strip().lower()
+        if s in ('0', 'slot0', 'slot-0', 'slot_0'):
+            return 0
+        if s in ('1', 'slot1', 'slot-1', 'slot_1'):
+            return 1
+    px = _explicit_px_size(op)
+    if px == _FONT_DEFAULT_SIZE[0]:
+        return 0
+    if px == _FONT_DEFAULT_SIZE[1]:
+        return 1
+    if 'nanum' in str(op.get('font', '')).lower():
+        return 1
+    return 0
+
+
+def _font_size_of(op, slot: int, box=None) -> int:
+    n = _explicit_px_size(op)
+    if n is not None:
+        return n
     # Canonical Pack 6 slot sizes. Native traces store the font ascent in
     # box[3], so box geometry never hints the size here.
     return _FONT_DEFAULT_SIZE[1 if slot == 1 else 0]
+
+
+def _centered_anchor(anchor, size) -> float:
+    """Native centred anchor with exact fractional fallback.
+
+    Integer anchors and sizes use anchor minus size shifted right by one
+    mirroring ``alignRoP6X`` and ``alignRoP6Y``. Fractional inputs keep
+    the exact half offset so scaled layouts stay subpixel exact.
+    """
+    a = float(anchor)
+    s = float(size)
+    if a.is_integer() and s.is_integer():
+        return float(int(a) - (int(s) >> 1))
+    return a - s / 2.0
 
 
 def _styled_run_rgb(color_index, base_rgb):
@@ -1765,7 +1833,7 @@ class ReferenceRasterizer:
             if align_bits & 4:
                 starts.append(box[0] - w)
             elif align_bits & 2:
-                starts.append(box[0] - w / 2.0)
+                starts.append(_centered_anchor(box[0], w))
             else:
                 starts.append(box[0])
         # Line pitch: an explicit positive lineHeight wins; otherwise the
@@ -1781,7 +1849,7 @@ class ReferenceRasterizer:
         if align_bits & 0x20:  # BOTTOM: box[1] is the block bottom
             first_top = box[1] - pitch * n_lines
         elif align_bits & 0x10:  # VCENTRE: box[1] is the block centre
-            first_top = box[1] - pitch * n_lines / 2.0
+            first_top = _centered_anchor(box[1], pitch * n_lines)
         else:
             first_top = box[1]
         boff = _baseline_offset(slot, size)
@@ -2167,9 +2235,77 @@ def _self_check_text(raster: ReferenceRasterizer) -> str:
     outside[cy:cy + ch2, cx:cx + cw2] = 0
     outside[..., 3] = 0
     assert not bool(np.any(outside[..., :3] > 0)), 'text ink escaped the clip rect'
+    # Explicit slots win over the shared Nanum family name and an explicit
+    # canonical px size wins over the family fallback when no slot is given.
+    nanum_font = 'NanumBarunGothic'
+    assert _font_slot_of({'fontSlot': 0, 'font': nanum_font}) == 0, \
+        'explicit slot 0 lost to the Nanum family'
+    assert _font_slot_of({'fontSlot': 1, 'font': nanum_font}) == 1, \
+        'explicit slot 1 not honored'
+    assert _font_slot_of({'fontSlot': '0', 'font': nanum_font}) == 0, \
+        'string slot 0 not honored'
+    assert _font_slot_of({'fontSlot': 'slot1', 'font': nanum_font}) == 1, \
+        'string slot1 not honored'
+    assert _font_slot_of({'font': nanum_font, 'fontSize': 38}) == 0, \
+        'canonical 38px size lost to the Nanum family'
+    assert _font_slot_of({'font': '38px ' + nanum_font}) == 0, \
+        'font string 38px lost to the Nanum family'
+    assert _font_slot_of({'font': nanum_font, 'fontSize': 28}) == 1, \
+        'canonical 28px size not resolved to slot 1'
+
+    def styled(s):
+        return [(c, (255, 255, 255)) for c in s]
+
+    # Slot 0 letter space follows each nonspace char including the last
+    # char and never follows a space or a tab.
+    adv_a0 = eng.glyph(0, 38, 'A')[3]
+    adv_space0 = eng.glyph(0, 38, ' ')[3]
+    assert math.isclose(eng.line_width(0, 38, styled('A'), 1.0),
+                        adv_a0 + 1.0), 'trailing nonspace letter space missing'
+    assert math.isclose(eng.line_width(0, 38, styled('AA'), 1.0),
+                        2.0 * (adv_a0 + 1.0)), 'nonspace letter space mismatch'
+    assert math.isclose(eng.line_width(0, 38, styled('A '), 1.0),
+                        adv_a0 + 1.0 + adv_space0), 'letter space added after trailing space'
+    assert math.isclose(eng.line_width(0, 38, styled(' A'), 1.0),
+                        adv_space0 + adv_a0 + 1.0), 'letter space added after leading space'
+    assert math.isclose(eng.line_width(0, 38, styled('A\tA'), 1.0),
+                        adv_a0 + 1.0 + adv_space0 * 4.0 + adv_a0 + 1.0), \
+        'tab step mismatch in slot 0'
+    assert math.isclose(eng.line_width(0, 38, styled('A\t'), 1.0),
+                        adv_a0 + 1.0 + adv_space0 * 4.0), \
+        'letter space added after trailing tab'
+    # Slot 1 uses the fixed 8px space and the fixed 32px tab at 28px.
+    adv_a1 = eng.glyph(1, 28, 'A')[3]
+    assert math.isclose(eng.line_width(1, 28, styled('A A'), 0.0),
+                        adv_a1 + 8.0 + adv_a1), 'slot 1 fixed space mismatch'
+    assert math.isclose(eng.line_width(1, 28, styled('\t'), 0.0), 32.0), \
+        'slot 1 fixed tab mismatch'
+    # layout_layer applies the same pen steps between glyphs as line_width.
+    hangul = '가'
+    laid_aa = eng.layout_layer(0, 38, [styled(hangul * 2)], [0.0], [60], 1.0, None)
+    laid_asa = eng.layout_layer(0, 38, [styled(hangul + ' ' + hangul)],
+                                [0.0], [60], 1.0, None)
+    laid_ata = eng.layout_layer(0, 38, [styled(hangul + '\t' + hangul)],
+                                [0.0], [60], 1.0, None)
+    assert laid_aa is not None and laid_asa is not None and laid_ata is not None, \
+        'spacing layout produced no ink'
+    width_aa = int(laid_aa[0].shape[1])
+    assert abs((int(laid_asa[0].shape[1]) - width_aa) - adv_space0) <= 1.0, \
+        'layout_layer space step mismatch'
+    assert abs((int(laid_ata[0].shape[1]) - width_aa) - adv_space0 * 4.0) <= 1.0, \
+        'layout_layer tab step mismatch'
+    # Integer centering shifts by size >> 1 while fractional inputs keep
+    # the exact half offset.
+    assert _centered_anchor(100.0, 41.0) == 80.0, 'integer centering mismatch'
+    assert _centered_anchor(100.0, 40.0) == 80.0, 'even integer centering mismatch'
+    assert math.isclose(_centered_anchor(100.0, 41.5), 79.25), \
+        'fractional size centering mismatch'
+    assert math.isclose(_centered_anchor(100.5, 41.0), 80.0), \
+        'fractional anchor centering mismatch'
     return (f'white={white_layer} palette2={palette_layer} blackOutline={black_layer} '
             f'canvasWhite={white_canvas} canvasPalette2={palette_canvas} '
-            f'alpha0NoPaint=True clipHonored=True')
+            f'alpha0NoPaint=True clipHonored=True explicitSlots=True '
+            f'nativeSpacing=True integerCenter=True')
 
 
 def _self_check_vivid() -> str:

@@ -136,7 +136,7 @@ async function resolvePack6AudioSet(srcDir, audioMode) {
 }
 
 /** Project a manifest with an explicit `--audio` deploy filter (`reachable`/`core`/`none`). */
-function projectFilteredManifest(manifest, audioMode, allowedNames) {
+function projectFilteredManifest(manifest, audioMode, allowedNames, sourceManifestBytes) {
   const files = {};
   let keptAudio = 0;
   let prunedAudio = 0;
@@ -171,6 +171,8 @@ function projectFilteredManifest(manifest, audioMode, allowedNames) {
         keptAudio,
         prunedAudio,
         audioBytes,
+        // Keep the boot link probe independent of the selected audio catalog.
+        sourceManifestBytes,
         files: Object.keys(files).filter((rel) => rel.startsWith('audio/')),
       },
     },
@@ -450,8 +452,11 @@ async function copyPackTree(rootDir, distDir, tree, { audioMode = 'all' } = {}) 
   const srcDir = join(rootDir, 'public', tree);
   const outDir = join(distDir, tree);
   let manifest;
+  let sourceManifestBytes;
   try {
-    manifest = JSON.parse(await readFile(join(srcDir, 'manifest.json'), 'utf-8'));
+    const raw = await readFile(join(srcDir, 'manifest.json'));
+    sourceManifestBytes = raw.length;
+    manifest = JSON.parse(raw.toString('utf-8'));
   } catch (e) {
     throw err(`${tree}/manifest.json is missing or unparsable (${e.message}) — the build follows the record`, e);
   }
@@ -467,7 +472,7 @@ async function copyPackTree(rootDir, distDir, tree, { audioMode = 'all' } = {}) 
   let extraDropped = 0;
   if (tree === 'assets6' && audioMode !== 'all') {
     const allowedAudio = await resolvePack6AudioSet(srcDir, audioMode);
-    shippedManifest = projectFilteredManifest(manifest, audioMode, allowedAudio);
+    shippedManifest = projectFilteredManifest(manifest, audioMode, allowedAudio, sourceManifestBytes);
     extraDropped = shippedManifest.delivery.audioDecision.prunedAudio;
   }
   const { keep, drop, record, decision } = resolveDelivery(shippedManifest);

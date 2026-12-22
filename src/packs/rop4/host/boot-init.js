@@ -3,15 +3,16 @@
 
 import { loadRoP4Scenario } from '../core/scenario.js';
 import { RoP4GameSession } from '../core/vm.js';
-import { ROP4_PACK } from '../../../game/registry.js';
+import { ROP4_PACK } from '../../../game/packs/rop4-pack.js';
 import { resolveAssetSrc } from '../../../resources/assets.js';
 import { safeBrowserStorage } from '../../../storage/safe-storage.js';
 import { createRoP4AudioHost } from '../ui/audio-host.js';
 import {
   ROP4_OPTION_DEFAULTS, rop4AudioBytesFromOptions, sanitizeRoP4Options, loadRoP4Profile,
 } from '../core/save.js';
-import { setNativeMxFont } from '../render/nativefont.js';
+import { setNativeMxFont, getNativeMxFont } from '../render/nativefont.js';
 import { createMxFont } from '../render/mxtext.js';
+import { Rop4Renderer, getRop4RendererForCanvas } from '../render/index.js';
 
 export async function loadBootJsonSet(ctx) {
   const fetchJson = ctx.fetchJson;
@@ -112,6 +113,19 @@ export function makeBootSession(vmMaps, vibrate, getOptions, patchPolicy = null)
     vibrate: makeBootVibrateHook(vibrate, getOptions),
     patchPolicy,
   });
+}
+
+export function bindRenderer(ctx, renderer = null) {
+  if (renderer) {
+    ctx.renderer = renderer;
+  } else if (ctx.canvas) {
+    ctx.renderer = getRop4RendererForCanvas(ctx.canvas) ?? new Rop4Renderer(ctx.canvas);
+  } else {
+    ctx.renderer = new Rop4Renderer(null);
+  }
+  const font = getNativeMxFont();
+  if (font) ctx.renderer.setFont(font);
+  return ctx.renderer;
 }
 
 export function bindCanvas2d(ctx) {

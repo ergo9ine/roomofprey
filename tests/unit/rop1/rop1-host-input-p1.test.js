@@ -1286,7 +1286,7 @@ test('timeout is disabled by default and the app enables it only for Pack 1', as
       timers.restore();
     }
   });
-  assert.match(bootLane, /c\.renderer = new Renderer\(canvas, \{\s*nativeRgb565Presentation: pack\?\.id === 1,\s*assetLoadTimeoutMs: pack\?\.id === 1 \? 30000 : 0,?\s*\}\);/);
+  assert.match(bootLane, /c\.renderer = new Rop1Renderer\(canvas, \{\s*nativeRgb565Presentation: pack\?\.id === 1,\s*assetLoadTimeoutMs: pack\?\.id === 1 \? 30000 : 0,?\s*\}\);/);
 });
 
 test('PNG fetch, body, and bitmap decode stalls time out, abort, clear timers, and evict cache entries', async () => {

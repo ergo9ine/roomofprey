@@ -345,7 +345,7 @@ function paintImageNumberUnclipped(ctx2d, spec, resolver) {
   const cb = typeof resolver?.drawImageNumber === 'function' ? resolver.drawImageNumber
     : (typeof resolver?.art?.drawImageNumber === 'function' ? resolver.art.drawImageNumber : null);
   if (cb) return ciInvokeImageNumberCallback(ctx2d, spec, cb);
-  const rawVal = spec.value ?? spec.str ?? spec.text;
+  const rawVal = spec.glyphText ?? spec.value ?? spec.str ?? spec.text;
   const str = String(rawVal === null || rawVal === undefined ? '' : rawVal);
   if (!str) return 0;
   const set = Number.isInteger(spec.set) ? spec.set : 112;
@@ -546,21 +546,39 @@ function paintCiBaseOp(ctx2d, o, hsKind, paintVpfOp, host = null) {
     }
     return { ink: 1, vpf2n: 0 };
   }
-  if (o.op === 'banner' && !o.pixels && !o.image && !o.img && !Number.isInteger(o.set)) {
-    const nativeDefault = paintCiBannerDefaultImage(ctx2d, o, host);
-    if (nativeDefault) return nativeDefault;
+  const execute = () => {
+    if (o.op === 'banner' && !o.pixels && !o.image && !o.img && !Number.isInteger(o.set)) {
+      const nativeDefault = paintCiBannerDefaultImage(ctx2d, o, host);
+      if (nativeDefault) return nativeDefault;
+    }
+    const clip = ciClipOf(o);
+    if (!clip) return paintCiDrawOp(ctx2d, o, hsKind, paintVpfOp, host);
+    ctx2d.save();
+    try {
+      ctx2d.beginPath();
+      ctx2d.rect(clip.x, clip.y, clip.w, clip.h);
+      ctx2d.clip();
+      return paintCiDrawOp(ctx2d, o, hsKind, paintVpfOp, host);
+    } finally {
+      ctx2d.restore();
+    }
+  };
+  if (o.op === 'banner' && Number.isFinite(o.alpha)) {
+    const frac = Math.max(0, Math.min(1, o.alpha / 100));
+    if (frac < 1) {
+      const prevAlpha = Number.isFinite(ctx2d.globalAlpha) ? ctx2d.globalAlpha : 1;
+      const canSave = typeof ctx2d.save === 'function' && typeof ctx2d.restore === 'function';
+      if (canSave) ctx2d.save();
+      ctx2d.globalAlpha = prevAlpha * frac;
+      try {
+        return execute();
+      } finally {
+        if (canSave) ctx2d.restore();
+        else ctx2d.globalAlpha = prevAlpha;
+      }
+    }
   }
-  const clip = ciClipOf(o);
-  if (!clip) return paintCiDrawOp(ctx2d, o, hsKind, paintVpfOp, host);
-  ctx2d.save();
-  try {
-    ctx2d.beginPath();
-    ctx2d.rect(clip.x, clip.y, clip.w, clip.h);
-    ctx2d.clip();
-    return paintCiDrawOp(ctx2d, o, hsKind, paintVpfOp, host);
-  } finally {
-    ctx2d.restore();
-  }
+  return execute();
 }
 
 function ciTextUnits(text) {
@@ -1208,11 +1226,19 @@ function paintFullScreenHubForm(host, hs, deps) {
 /** Paint every open `rop6HubScreen.kind` variant over the hub (`PG6-15`, `PG6-09`). */
 export function paintRop6HubSubscreen(hs, deps) {
   if (!hs) return 0;
-  if (hs.kind === 'shop' || hs.kind === 'cashshop' || hs.kind === 'postbox') {
+  if (hs.kind === 'shop') {
+    deps.drawShopBackground();
+    return deps.paintCi();
+  }
+  if (hs.kind === 'cashshop' || hs.kind === 'postbox') {
     deps.drawHubBackdrop();
     return deps.paintCi();
   }
   if (hs.kind === 'theater') return deps.paintTheater();
+  // Standalone Form 22 owns the full screen and paints over its own backdrop with no hub layer under it
+  if (hs.kind === 'options') {
+    return typeof deps?.paintOptions === 'function' ? deps.paintOptions() : 0;
+  }
   const host = deps.artHost();
   // Native full-screen forms (Summary 19 / Collection 21 / Character 20)
   // paint over solid #000000 rather than the MainMenu photo so translucent
@@ -1224,9 +1250,6 @@ export function paintRop6HubSubscreen(hs, deps) {
   if (hs.kind === 'recommend') {
     rop6PaintCouponArt(host, { screen: deps.couponScreen, tick: deps.tick });
     return 1;
-  }
-  if (hs.kind === 'options' && hs.screen) {
-    return typeof deps.paintOptions === 'function' ? deps.paintOptions() : 0;
   }
   if (hs.kind === 'event') return paintEventSubscreen(host, hs, deps);
   return 0;
@@ -1746,8 +1769,13 @@ function rop6FontPageDone(font) {
  *  snapshot carries no typing information (legacy headless mocks). */
 function rop6FontTypingComplete(font) {
   if (!font || typeof font !== 'object') return null;
-  if (font.complete === true || font.budget === 0) return true;
   const total = rop6FontNum(font, 'total');
+  const base = rop6FontNum(font, 'pageBase');
+  const perPage = rop6FontNum(font, 'linesPerPage');
+  // NextPageTyping owns a release as long as there is another page. On the
+  // last draw of this page revealed can still equal lineW for one frame.
+  if (total !== null && base !== null && perPage > 0 && total > base + perPage) return false;
+  if (font.complete === true || font.budget === 0) return true;
   const curLine = rop6FontNum(font, 'curLine');
   if (total !== null && total > 0 && curLine !== null && curLine >= total) return true;
   if (rop6FontPageDone(font)) return true;
@@ -1775,22 +1803,23 @@ function rop6TypingCompleteOf(play) {
 export function rop6TapAdvanceText(play) {
   if (!play) return;
   const complete = rop6TypingCompleteOf(play);
-  if (complete === true) {
-    if (typeof play.advanceText === 'function') play.advanceText();
-    return;
-  }
   if (complete === false) {
     if (typeof play.keyProcPrint === 'function') play.keyProcPrint();
     if (typeof play.stepTypingFrame === 'function') play.stepTypingFrame({ pause: false });
-    return;
+    return 'reveal';
   }
-  let verdict = null;
-  if (typeof play.keyProcPrint === 'function') {
-    try { verdict = play.keyProcPrint(); } catch { verdict = null; /* expected: a refused reveal verdict keeps the advance */ }
+  if (complete === null) {
+    let verdict = null;
+    if (typeof play.keyProcPrint === 'function') {
+      try { verdict = play.keyProcPrint(); } catch { verdict = null; /* expected: a refused reveal verdict keeps the advance */ }
+    }
+    if (typeof play.stepTypingFrame === 'function') play.stepTypingFrame({ pause: false });
+    if (verdict?.held) return 'reveal';
   }
-  if (typeof play.stepTypingFrame === 'function') play.stepTypingFrame({ pause: false });
-  if (verdict && verdict.held === true) return;
-  if (typeof play.advanceText === 'function') play.advanceText();
+  if (typeof play.advanceText === 'function') {
+    play.advanceText();
+    return 'advance';
+  }
 }
 
 /** [P1-11] Finger travel for a backlog drag: the host trail is an ARRAY of
@@ -2005,15 +2034,56 @@ export function rop6BannerOverlayAllowed({ menuOpen = false, banner = null } = {
   return Boolean(banner && banner.banner && banner.banner.state !== -1);
 }
 
-/** Form-6/15 overlay painter with the Pause-menu guard; calls without `menuOpen` stay unchanged (`P6-UI-32`). */
-export function rop6PaintTalkExtraOverlayGuarded(host, { menuOpen = false, formIdx, ops, tick, extraSprites = [] } = {}) {
+/** Form-6/15 overlay painter with the Pause-menu guard and optional exit tick (`P6-UI-32`). */
+export function rop6PaintTalkExtraOverlayGuarded(host, { menuOpen = false, formIdx, ops, tick, exitTick, extraSprites = [] } = {}) {
   if (menuOpen && formIdx === 5) return [];
-  return rop6PaintTalkExtraOverlayNative(host, { formIdx, ops, tick, extraSprites });
+  return rop6PaintTalkExtraOverlayNative(host, { formIdx, ops, tick, exitTick, extraSprites });
 }
 
-/** Paint active Form-36 Tutorial / TimerTutorial / Talent tutorial overlay (`PG6-31`). */
-export function paintRop6TutorialOverlay(host, tut, tick) {
+/** Warm sprite 478 image 0 for framed tutorial tag paints. */
+function rop6WarmTutorialTagSprite(host) {
+  const rec = host?.ensureSprite?.(478);
+  if (rec?.st === 'ready' && Number.isInteger(rec.parsed?.header?.imageSetNo)) {
+    host.ensureImage?.(rec.parsed.header.imageSetNo, 0);
+  }
+}
+
+/** Paint visible Form-36 corner tags through steady legacy slots or resolved frame cuts. */
+function rop6PaintTutorialTags(host, f36, tut, tick, frame) {
+  if (!host || !f36 || frame?.tagData < 0) return 0;
+  let drawn = 0;
+  for (const name of rop6TutorialVisibleTags(tut)) {
+    const slots = f36.slotsByName?.get(name);
+    const rect = f36.byName?.get(name)?.rect;
+    if (!slots || !rect) continue;
+    if (!frame) {
+      if (typeof host.blitSteady === 'function') {
+        host.blitSteady(slots, 1, rect, tick);
+        drawn += 1;
+      }
+      continue;
+    }
+    const slot = Array.isArray(slots)
+      ? slots.find((s) => s && s.set !== 0xffff && s.data === frame.tagData)
+      : null;
+    if (slot && typeof host.ensureSprite === 'function') {
+      drawn += rop6BlitSpriteData(host, {
+        set: slot.set,
+        data: frame.tagData,
+        cutIdx: frame.tagCut,
+        x: rect.x,
+        y: rect.y,
+      });
+    }
+  }
+  return drawn;
+}
+
+/** Paint active Form-36 Tutorial / TimerTutorial / Talent tutorial overlay (`PG6-31`) with an optional resolved frame driving body and tag cuts exactly. */
+export function paintRop6TutorialOverlay(host, tut, tick, frame = null) {
   if (!host || !host.ctx2d || !host.canvas || !tut || !tut.shown) return 0;
+  if (frame?.done) return 0;
+  if (frame) rop6WarmTutorialTagSprite(host);
   const f36 = rop6CachedFormArt(host.fetchForm(35), host.infoBytes());
   const { ctx2d, canvas } = host;
   const sx = canvas.width / DESIGN_W;
@@ -2024,24 +2094,20 @@ export function paintRop6TutorialOverlay(host, tut, tick) {
   try {
     ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
     const art = rop6TutorialStepArt(tut);
-    if (art) {
-      drawn += rop6BlitSpriteData(host, {
-        set: art.set,
-        data: art.data,
-        x: area.x,
-        y: area.y,
-        w: area.w,
-        h: area.h,
-        centered: true,
-        tick,
-      });
-    }
-    for (const name of rop6TutorialVisibleTags(tut)) {
-      const slots = f36?.slotsByName.get(name);
-      const rect = f36?.byName.get(name)?.rect;
-      if (!slots || !rect) continue;
-      host.blitSteady(slots, 1, rect, tick);
-      drawn += 1;
+    const bodyDrawn = art ? rop6BlitSpriteData(host, {
+      set: art.set,
+      data: frame?.data ?? art.data,
+      cutIdx: frame?.cut,
+      x: area.x,
+      y: area.y,
+      w: area.w,
+      h: area.h,
+      centered: true,
+      tick,
+    }) : 0;
+    drawn += bodyDrawn;
+    if (!frame || (frame.tagData >= 0 && bodyDrawn > 0)) {
+      drawn += rop6PaintTutorialTags(host, f36, tut, tick, frame);
     }
   } finally {
     ctx2d.restore();

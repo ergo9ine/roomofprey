@@ -90,6 +90,7 @@ import {
   validateStartupSplashDecoded,
   validateStartupSplashItems,
 } from '../../../render/native-startup-splash.js';
+import { startupSplashToDrawList, executeDrawList, menuPlanToDrawList } from '../render/index.js';
 import {
   RUN_SLOT,
   migrateLegacyRunSlots,
@@ -1591,6 +1592,22 @@ function notebookHeadingChild(secondary) {
 }
 
 /**
+ * Paint a title menu plan through the fb565 Draw-List IR when the renderer
+ * supports it, else the legacy canvas painter.
+ * @param {any} renderer
+ * @param {any} assets
+ * @param {any} plan
+ * @param {any} [opts]
+ */
+function paintTitleMenuSurface(renderer, assets, plan, opts = {}) {
+  if (renderer?.fb?.kind === 'rop1-fb565' && typeof renderer.executeUiDrawList === 'function') {
+    renderer.executeUiDrawList(menuPlanToDrawList(plan, assets, renderer.font, opts));
+  } else {
+    paintMenuPlan(renderer, assets, plan, opts);
+  }
+}
+
+/**
  * Paint the retained main frame at full alpha before the ranking notebook.
  * @param {any} c
  * @param {any} noteGroups
@@ -1610,7 +1627,7 @@ function paintRetainedTitleBackdrop(c, noteGroups, plan) {
   // never state.anim; the retained rows and label frame are repainted as
   // drawn, at full alpha (1) like ROP1-B134, before the notebook.
   const correctedOps = retained.ops.map((op, idx) => (idx === 1 ? { ...op, alpha: 1 } : op));
-  paintMenuPlan(c?.renderer ?? null, noteGroups, { ...retained, ops: correctedOps }, { nativeAlpha: true });
+  paintTitleMenuSurface(c?.renderer ?? null, noteGroups, { ...retained, ops: correctedOps }, { nativeAlpha: true });
   firePatch(c, 'ROP1-B289', 'title-front:retained-backdrop', { view: plan.view }, true);
   firePatch(c, 'ROP1-B134', 'title-front:retained-backdrop-alpha', { alpha: 1 }, true);
   return true;
@@ -1648,7 +1665,7 @@ async function paintNogameNotebookBase(c, token, plan, headingChild) {
     return 'failed';
   }
   try {
-    paintMenuPlan(c?.renderer ?? null, noteGroups, { ops: noteOps });
+    paintTitleMenuSurface(c?.renderer ?? null, noteGroups, { ops: noteOps });
   } catch (error) {
     notifyTitle(c, `타이틀 화면 자료가 부족합니다: ${error.message}`);
     return 'failed';
@@ -2829,29 +2846,43 @@ function preflightStartupMainSprites(c) {
 }
 
 /**
- * Commit one splash frame for the current counter: compose privately,
- * then present with a single drawImage only when still current. Records
- * the accepted presentation on the controller. Returns 'painted' |
- * 'stale' | 'not-ready' (art still resolving: the previous complete
- * frame stands, nothing counts).
+ * Paint one splash frame onto the live renderer. The RGB565 framebuffer
+ * path stages privately, then commits atomically; the legacy Canvas2D
+ * path composes a frame and presents it with a single drawImage. Both
+ * re-check liveness after staging. Returns false when stale.
  * @param {any} c
  * @param {number} token
- * @returns {string}
+ * @param {any} renderer
+ * @param {any} screenState
+ * @returns {boolean}
  */
-function commitSplashPaint(c, token) {
-  const screenState = screenBucket(c);
-  const splash = screenState.splash;
-  if (!splashLive(c, token) || !screenState.splashArt || splash.loadWhat) return 'not-ready';
-  const counter = splash.counter;
+function paintSplashFrame(c, token, renderer, screenState) {
+  if (renderer?.fb?.kind === 'rop1-fb565' && typeof renderer.fb.clone === 'function'
+    && typeof renderer.fb.copyFrom === 'function') {
+    let stageFb = null;
+    try {
+      stageFb = renderer.fb.clone();
+      executeDrawList(stageFb, startupSplashToDrawList(screenState.splashArt.ea, screenState.splashArt.mobile));
+    } catch {
+      return false;
+    }
+    if (!splashLive(c, token) || !screenState.splashArt) return false;
+    try {
+      renderer.fb.copyFrom(stageFb);
+    } catch {
+      return false;
+    }
+    renderer.present?.();
+    return true;
+  }
   let frame = null;
   try {
     frame = composeStartupSplashFrame(docOf(c), screenState.splashArt.ea, screenState.splashArt.mobile);
   } catch {
-    return 'stale';
+    return false;
   }
-  if (!splashLive(c, token) || !screenState.splashArt) return 'stale';
+  if (!splashLive(c, token) || !screenState.splashArt) return false;
   try {
-    const renderer = c?.renderer ?? null;
     const ctx = renderer.ctx;
     ctx.save();
     try {
@@ -2865,9 +2896,28 @@ function commitSplashPaint(c, token) {
       }
     }
   } catch {
-    return 'stale';
+    return false;
   }
   c?.renderer?.present?.();
+  return true;
+}
+
+/**
+ * Commit one splash frame for the current counter: paint privately via
+ * `paintSplashFrame`, then record the accepted presentation. Returns
+ * 'painted' | 'stale' | 'not-ready' (art still resolving: the previous
+ * complete frame stands, nothing counts).
+ * @param {any} c
+ * @param {number} token
+ * @returns {string}
+ */
+function commitSplashPaint(c, token) {
+  const screenState = screenBucket(c);
+  const splash = screenState.splash;
+  if (!splashLive(c, token) || !screenState.splashArt || splash.loadWhat) return 'not-ready';
+  const counter = splash.counter;
+  const renderer = c?.renderer ?? null;
+  if (!paintSplashFrame(c, token, renderer, screenState)) return 'stale';
   const firstPaint = !splash.presented;
   if (splash.notePaintSuccess(counter) && firstPaint && packIdOf(c) === 1) {
     // The first accepted frame starts the cadence, not the following RAF.

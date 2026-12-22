@@ -22,7 +22,8 @@
  * @module ui/rop5/cfl-ui/minigames/dial-form
  */
 
-import { CFL_UI_EVENT, CFL_UI_TOUCH_TYPE } from '../control.js';
+import { roP5DialNumberData } from '../../../core/minigames/dial.js';
+import { bindCflUiContact, CFL_UI_EVENT, CFL_UI_TOUCH_TYPE } from '../control.js';
 import { createCflUiForm } from '../form.js';
 import {
   cflUiAlphaByte,
@@ -193,6 +194,8 @@ function createInitialState(o) {
     angle: Number.isFinite(o.angle) ? Number(o.angle) : 0,
     targetCode,
     digits: normalizeIntArray(o.digits),
+    numberSprites: Array.isArray(o.numberSprites) ? o.numberSprites : [],
+    numberOffsetY: Number.isFinite(o.numberOffsetY) ? o.numberOffsetY : 0,
     slotCount: resolveSlotCount(o.slotCount, targetCode),
     stepIndex: Number.isInteger(o.stepIndex) && o.stepIndex >= 0 ? o.stepIndex : 0,
     fade: clampNumber(o.fade, 0, 100, 0),
@@ -206,6 +209,8 @@ function applyDialPatch(state, patch) {
   if ('angle' in patch && Number.isFinite(patch.angle)) state.angle = Number(patch.angle);
   if ('targetCode' in patch) state.targetCode = normalizeIntArray(patch.targetCode);
   if ('digits' in patch) state.digits = normalizeIntArray(patch.digits);
+  if (Array.isArray(patch.numberSprites)) state.numberSprites = patch.numberSprites;
+  if (Number.isFinite(patch.numberOffsetY)) state.numberOffsetY = patch.numberOffsetY;
   if ('slotCount' in patch) {
     state.slotCount = resolveSlotCount(patch.slotCount, state.targetCode);
   } else if ('targetCode' in patch) {
@@ -548,9 +553,22 @@ function paintScaledParts(arg, form, setNo, dataIdx, cutIdx, ctrl, parts, drawab
   }
 }
 
-/** Emit static entered/current digits when the active number box is open in `input`. */
+/** The core provides one sprite per digit, including the blinking current pair. */
 function emitInputDigits(arg, form, state, group, appearDone) {
-  if (state.phase !== 'input' || state.digits.length === 0 || !appearDone.has(group.appear)) return;
+  if (state.phase !== 'input' || !appearDone.has(group.appear)) return;
+  if (state.numberSprites.length > 0) {
+    const clip = cflUiClipRect(arg?.clip ?? arg?.sender, form);
+    for (const [i, reg] of group.slots.entries()) {
+      const sprite = state.numberSprites[i];
+      const rect = form.controlByReg(reg)?.rect;
+      if (!sprite || !rect) continue;
+      const dest = { ...rect, y: rect.y + state.numberOffsetY };
+      paintCflUiSprite(arg.ctx, arg.assets, DIAL_DIGIT_SPRITE_SET, roP5DialNumberData(sprite), sprite.cut, dest, {
+        form, formId: form.formId, clip: cflUiIntersectClip(dest, clip), traceSink: arg.traceSink,
+      });
+    }
+    return;
+  }
   const maxSlots = Math.min(state.digits.length, group.slots.length);
   for (let i = 0; i < maxSlots; i += 1) {
     const digit = state.digits[i];
@@ -659,6 +677,9 @@ function wireDrawHandlers(form, state, appearDone) {
  *   angle?: number,
  *   targetCode?: number[],
  *   digits?: number[],
+ *   numberSprites?: Array<{mode:number, digit:number, cut:number}>,
+ *   numberOffsetY?: number,
+ *   onContact?: ((arg: any) => boolean | void) | null,
  *   slotCount?: 2 | 3 | 4,
  *   stepIndex?: number,
  *   fade?: number,
@@ -700,6 +721,7 @@ export function createCflUiDialForm(parsedForm, opts = {}) {
 
   syncSpriteClips(form);
   wireInputHandlers(form, o);
+  bindCflUiContact(form, REGS.touchAll, o.onContact);
   wireAppearHandlers(form, state, appearDone);
   wireDrawHandlers(form, state, appearDone);
   syncVisibility();

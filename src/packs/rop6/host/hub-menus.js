@@ -13,10 +13,12 @@ import { getRoP6Text, getRoP6Cell } from '../core/tables.js';
 import { readRoP6Save, readRoP6SaveContinueEpis } from '../core/save.js';
 import {
   rop6BuildCostumeStoreFromGs, rop6ExtractLobbyFlags, rop6HandleCostumeTapWithPopup,
-  rop6IsMistTheaterTwinHit, syncRop6FormStack, rop6NoteFadeOpen, paintRop6FadeOverlay,
+  rop6IsMistTheaterTwinHit, syncRop6FormStack,
 } from './state.js';
+import { hasRop6EntryModal, openRop6CostumeTabGuide, openRop6EntryModal } from './entry-modal.js';
 import { createRoP6EpisodeWiring } from './boot.js';
 import { publishRop6LandingStatus } from './session-boot.js';
+import { createRop6CashHelp, createRop6FirstCashHelp } from './cash-help.js';
 import { createRop6AssetLoader } from '../resources/assets.js';
 import { rop6AudioHasFromManifest } from '../resources/slim-manifest.js';
 import { mountRoP6MainMenuHub } from '../ui/main-menu.js';
@@ -24,7 +26,7 @@ import { planRoP6MainMenu, paintRoP6MainMenu } from '../render/main-menu-painter
 import { mountRoP6ShopMenu } from '../ui/shop.js';
 import { mountRoP6CashShopMenu, rop6CashShopItemsFromT21, runRoP6CashShopBuy } from '../ui/cash-shop.js';
 import { mountRoP6PostboxMenu, rop6PostboxTexts } from '../ui/post-box.js';
-import { planRoP6ShopMenu } from '../render/shop-paint.js';
+import { planRoP6ShopMenu, rop6ShopAppearPct } from '../render/shop-paint.js';
 import { planRoP6CashShopMenu, rop6CashShopFeedbackForIntent, rop6CashShopPurchaseConfirmation } from '../render/cash-shop-painter.js';
 import { planRoP6PostboxMenu } from '../render/post-box-painter.js';
 import { createRoP6OptionScreen, ROP6_OPTION_TABS, ROP6_OPTION_GAME_ROWS, ROP6_OPTION_SOUND_ROWS, ROP6_OPTION_STRING_CELLS } from '../ui/options.js';
@@ -37,10 +39,10 @@ import {
   rop6ResolveEpisodeInfo, rop6OpenEventPopupState as openEventPopupState, rop6UpgradeEventPopup as upgradeEventPopup,
   paintRop6CiOps, paintRop6HubSubscreen, rop6PlanCiPopupButtons,
 } from '../render/play-overlay.js';
-import { rop6CachedFormArt, rop6CreateMainMenuArtBridge, rop6GetBannerImage, rop6PaintEpisodeArt, rop6PaintStandaloneOptionsArt } from '../render/ui-art-host.js';
+import { rop6CachedFormArt, rop6CreateMainMenuArtBridge, rop6GetBannerImage, rop6PaintEpisodeArt, rop6PaintShopBackground, rop6PaintStandaloneOptionsArt } from '../render/ui-art-host.js';
 import { rop6PaintScreenRateFrame } from '../render/screen-rate-painter.js';
 import { ROP6_SCREENRATE_ROWS, roP6ScreenRateShouldShow } from '../ui/screen-rate.js';
-import { createRoP6ScrollContainer, createRoP6EpisodeListInput, createRoP6EpisodeTransition, rop6EpArrowHit, rop6EpTabHit, rop6EpTabSound, rop6TouchFlickEvent, rop6EpSubGoalParents, ROP6_EP_ARROWS, ROP6_EP_TABS, ROP6_EP_LIST_AREA, ROP6_MISSION_LIST, ROP6_EP_CLOSE, roP6ScreenRateRoute } from '../ui/screens.js';
+import { createRoP6ScrollContainer, createRoP6EpisodeListInput, createRoP6EpisodeTransition, createRoP6EpisodeModeMachine, rop6EpArrowHit, rop6EpOverviewHit, rop6EpListLayerHit, rop6EpTabSound, rop6TouchFlickEvent, rop6EpSubGoalParents, ROP6_EP_ARROWS, ROP6_EP_TABS, ROP6_EP_LIST_AREA, ROP6_MISSION_LIST, ROP6_EP_OVERVIEW_TWINS, ROP6_EP_LIST_CLOSE, ROP6_EP_MODE, roP6ScreenRateRoute } from '../ui/screens.js';
 
 /**
  * @param {any} c
@@ -51,6 +53,66 @@ function returnToTheaterOrBack(c, returnTo) {
   if (returnTo === 'theater') return typeof c.tmResume === 'function' ? c.tmResume() : c.tmEnter();
   c.rop6HubBack();
   return null;
+}
+
+/**
+ * Local shop age for hub screens carrying an `openedAt` stamp.
+ * The first post-mount paint is age 1.
+ * @param {any} hs
+ * @param {any} now
+ * @returns {number | null}
+ */
+function rop6ShopScreenAge(hs, now) {
+  if (!hs || !Number.isInteger(hs.openedAt) || hs.openedAt < 0) return null;
+  const current = Number.isInteger(now) && now >= 0 ? now : hs.openedAt;
+  return Math.max(0, current - hs.openedAt) + 1;
+}
+
+/**
+ * Live cash help controller on a cashshop hub screen.
+ * @param {any} hs
+ * @returns {any}
+ */
+function rop6CashHelpOf(hs) {
+  if (!hs || hs.kind !== 'cashshop' || !hs.cashHelp) return null;
+  return hs.cashHelp;
+}
+
+/**
+ * Queue the first cash help dismiss.
+ * @param {any} controller
+ * @param {any} tick
+ * @returns {boolean}
+ */
+function rop6QueueCashHelpRelease(controller, tick) {
+  if (!controller || typeof controller.release !== 'function') return false;
+  try { return controller.release(tick) === true; } catch { return false; } // expected a refused queue keeps the shop covered
+}
+
+/**
+ * Paint the active cash help over the cashshop and publish its status.
+ * Terminal statuses clear the controller and the dataset marker.
+ * @param {any} canvas
+ * @param {any} hs
+ * @param {any} host
+ * @param {any} tick
+ * @returns {number}
+ */
+function rop6PaintCashHelp(canvas, hs, host, tick) {
+  const controller = rop6CashHelpOf(hs);
+  if (!controller || typeof controller.paint !== 'function') return 0;
+  let painted = null;
+  try { painted = controller.paint(host, tick); } catch { painted = null; } // expected a refused paint takes the unavailable path
+  const status = painted && typeof painted.status === 'string' && painted.status ? painted.status : 'unavailable';
+  const ink = painted && Number.isFinite(painted.ink) && painted.ink > 0 ? painted.ink : 0;
+  if (status === 'done' || status === 'unavailable') {
+    hs.cashHelp = null;
+    if (status === 'unavailable') hs.feedback = rop6CashShopFeedbackForIntent({ type: 'cashshop-help' });
+    canvas.dataset.rop6CashHelp = '';
+    return ink;
+  }
+  canvas.dataset.rop6CashHelp = status;
+  return ink;
 }
 
 /**
@@ -128,7 +190,8 @@ function installHubEpisodeState(c) {
 
   c.rop6EpTrans = createRoP6EpisodeTransition();
 
-  c.rop6Ep = { gesture: null, ticks: 0 };
+  c.rop6Ep = { gesture: null, ticks: 0, mode: createRoP6EpisodeModeMachine(), hasContinue: false };
+  c.rop6EpVis = (counts) => c.rop6Ep.mode.visibility(counts);
 
   c.rop6EpCounts = (w) => {
     const row = w && w.model && Array.isArray(w.model.rows) ? w.model.rows.find((r) => r.index === w.selected) : null;
@@ -137,6 +200,7 @@ function installHubEpisodeState(c) {
 
   c.rop6EpSync = (w) => {
     if (!w || !w.episode) return w;
+    if (h.mode === 'episode') w.episode.setEpisodeMode(c.rop6Ep.mode.state.mode);
     try {
       w.episode.setSidePage(hostState.hub.episodeSidePage);
       c.rop6EpSc.setItemCount(c.rop6EpCounts(w)[hostState.hub.episodeSidePage] ?? 0);
@@ -220,15 +284,24 @@ function installHubShop(c) {
 
   c.rop6CiMountShop = (f, opts = {}) => {
     rop6GetBannerImage('banners/shop_left_0.png');
+    let pointBonus = false;
+    try {
+      const t21 = h.play.net.shopStatus();
+      const items = rop6CashShopItemsFromT21(t21?.json);
+      pointBonus = items.some((item) => item.badge === 1);
+    } catch { /* expected: a missing or invalid T21 payload leaves the shop usable without the point bonus mark */ }
     const screen = mountRoP6ShopMenu(f.bytes, assetsHost.infoBytes, { tables: boot.tables, cash: c.rop6CiCash(), entry: { from: 0 } });
-    hostState.hub.screen = { kind: 'shop', screen, texts: { topGuide: c.rop6CiSet07(100), cost: '' }, returnTo: opts.returnTo ?? null };
+    hostState.hub.screen = { kind: 'shop', pointBonus, openedAt: Number.isInteger(h.tkRun) && h.tkRun >= 0 ? h.tkRun : 0, screen, texts: { topGuide: c.rop6CiSet07(100), cost: '' }, returnTo: opts.returnTo ?? null };
+    canvas.dataset.rop6CashHelp = '';
   };
 
   c.rop6CiMountCashShop = (f, opts = {}) => {
     const t21 = h.play.net.shopStatus();
     const items = rop6CashShopItemsFromT21(t21.json);
     const screen = mountRoP6CashShopMenu(f.bytes, assetsHost.infoBytes, { tables: boot.tables, items, cash: c.rop6CiCash() });
-    hostState.hub.screen = { kind: 'cashshop', screen, items, texts: { title: c.rop6CiSet07(77) }, returnTo: opts.returnTo ?? null };
+    const cashHelp = createRop6FirstCashHelp(boot.tables, h.play);
+    hostState.hub.screen = { kind: 'cashshop', cashHelp, screen, items, texts: { title: c.rop6CiSet07(77) }, returnTo: opts.returnTo ?? null };
+    canvas.dataset.rop6CashHelp = cashHelp ? 'pending' : '';
   };
 
   c.rop6CiMountPostbox = (f, opts = {}) => {
@@ -237,6 +310,7 @@ function installHubShop(c) {
     const list = raw.map((e, i) => ({ id: e.post_idx ?? e.id ?? i, name: String(e.post_name ?? e.name ?? ''), days: '' }));
     const screen = mountRoP6PostboxMenu(f.bytes, assetsHost.infoBytes, { tables: boot.tables, list, cash: c.rop6CiCash() });
     hostState.hub.screen = { kind: 'postbox', screen, texts: rop6PostboxTexts(boot.tables), returnTo: opts.returnTo ?? null };
+    canvas.dataset.rop6CashHelp = '';
   };
 
   c.rop6CiEnsure = (kind, opts = {}) => {
@@ -270,7 +344,7 @@ function installHubShop(c) {
  * @param {any} c
  */
 function installHubShopIntent(c) {
-  const { canvas, hostState, tmEnter, h } = c;
+  const { canvas, boot, hostState, tmEnter, h } = c;
   c.ROP6_CI_INTENT_HANDLERS = Object.freeze({
     'shop-popup': (it) => {
       canvas.dataset.rop6ShopTap = `${it.type}:${it.slot ?? it.popup?.kind ?? it.reason ?? ''}`;
@@ -330,7 +404,17 @@ function installHubShopIntent(c) {
     'cashshop-help': (it) => {
       const hs = hostState.hub.screen;
       canvas.dataset.rop6ShopTap = 'cashshop:help';
-      if (hs) hs.feedback = rop6CashShopFeedbackForIntent(it);
+      if (!hs) return it;
+      if (rop6CashHelpOf(hs)) return it;
+      const controller = hs.kind === 'cashshop' ? createRop6CashHelp(boot.tables) : null;
+      if (!controller) {
+        hs.feedback = rop6CashShopFeedbackForIntent(it);
+        canvas.dataset.rop6CashHelp = '';
+        return it;
+      }
+      hs.cashHelp = controller;
+      hs.feedback = null;
+      canvas.dataset.rop6CashHelp = 'pending';
       return it;
     },
     'postbox-receive': (it) => {
@@ -379,6 +463,12 @@ function installHubShopInput(c) {
     if (!hs || (hs.kind !== 'shop' && hs.kind !== 'cashshop' && hs.kind !== 'postbox') || !h.play) {
       return { refusal: 'rop6-ci-not-mounted' };
     }
+    const cashHelp = rop6CashHelpOf(hs);
+    if (cashHelp) {
+      rop6QueueCashHelpRelease(cashHelp, h.tkRun);
+      canvas.dataset.rop6MainmenuHit = 'cashhelp';
+      return { hit: 'cashhelp', button: 'dismiss', intents: [] };
+    }
     if (hs.kind === 'shop' && hs.screen.popup && !hostState.overlays.popup) {
       const buttons = rop6PlanCiPopupButtons({ kind: hs.screen.popup.kind, rect: { x: 340, y: 234, w: 600, h: 300 } });
       const btn = buttons.find((b) => dx >= b.rect.x && dx < b.rect.x + b.rect.w && dy >= b.rect.y && dy < b.rect.y + b.rect.h);
@@ -423,10 +513,14 @@ function installHubShopInput(c) {
     const cash = c.rop6CiCash();
     const probe = { ...hs.screen, cash };
     const bannerImg = hs.kind === 'shop' ? rop6GetBannerImage('banners/shop_left_0.png') : null;
+    const shopAge = hs.kind === 'shop' ? rop6ShopScreenAge(hs, h.tkRun) : null;
+    // Cash help covers both shop notices while it is open.
+    const cashHelp = hs.kind === 'cashshop' ? rop6CashHelpOf(hs) : null;
+    const notices = cashHelp ? {} : { feedback: hs.feedback, confirmation: hs.confirmation };
     let ops = hs.kind === 'shop'
-      ? planRoP6ShopMenu(probe, { texts: hs.texts, ...(bannerImg ? { bannerArt: { image: bannerImg } } : {}) })
+      ? planRoP6ShopMenu(probe, { texts: hs.texts, ...(hs.pointBonus === true ? { pointBonus: true } : {}), ...(shopAge === null ? {} : { appearTick: shopAge }), ...(bannerImg ? { bannerArt: { image: bannerImg } } : {}) })
       : hs.kind === 'cashshop'
-        ? planRoP6CashShopMenu(probe, { tables: boot.tables, texts: hs.texts, feedback: hs.feedback, confirmation: hs.confirmation })
+        ? planRoP6CashShopMenu(probe, { tables: boot.tables, texts: hs.texts, ...notices })
         : planRoP6PostboxMenu(probe, { texts: hs.texts });
     if (hostState.overlays.popupShop) ops = ops.filter((op) => op.op !== 'popup');
     const host = uiArtHost ? uiArtHost() : null;
@@ -451,15 +545,64 @@ function installHubShopInput(c) {
     const texts = ops.filter((o) => o.op === 'text' && o.text).length;
     rop6DsSet('rop6ShopPaint', `${hs.kind}:${ops.length}:${texts}`);
     canvas.dataset.rop6Vpf2Shop = `${hs.kind}:${vpf2n}`; // [p6-VPF2]
-    return ink;
+    const helpInk = hs.kind === 'cashshop' ? rop6PaintCashHelp(canvas, hs, host, h.tkRun) : 0;
+    return ink + helpInk;
   };
+}
+
+/**
+ * Fire one optional hub warm method without breaking hub landing.
+ * The method runs on its own host so any receiver it uses stays intact.
+ * A synchronous refusal or a rejected warm promise stays silent here.
+ * @param {any} assetsHost
+ * @param {string} method
+ * @param {any} play
+ * @returns {void}
+ */
+function rop6FireHubWarm(assetsHost, method, play) {
+  try {
+    if (typeof assetsHost?.[method] !== 'function') return;
+    const warm = assetsHost[method](play);
+    if (warm && typeof warm.catch === 'function') void warm.catch(() => {});
+  } catch { /* expected: hub warming never blocks hub landing */ }
+}
+
+/**
+ * Warm the hub landing forms and best effort guide art.
+ * @param {any} c
+ * @param {boolean} fromScreenRate
+ * @returns {void}
+ */
+function rop6WarmHubLanding(c, fromScreenRate) {
+  const { assetsHost, rop6FetchForm, vpfSpriteEnsure, vpfImageEnsure, h } = c;
+  // [p6-EB step 2] warm the recommend form for the hub invite button
+  // (same race as the episode strip; cached by n).
+  rop6FetchForm(36);
+  rop6FetchForm(21); // [P1-21] Form 22 OptionMenu prefetch (index 21 = 1_21.bin)
+  rop6FetchForm(2);
+  rop6GetBannerImage('banners/epi_0.png');
+  rop6GetBannerImage('banners/shop_0.png');
+  rop6GetBannerImage('banners/movie_0.png');
+  // [p6-CI] warm the shop forms (30/26/27 = idx 29/25/26; cached by n)
+  // and reset the T5 lobby cache for the fresh hub entry.
+  rop6FetchForm(29);
+  rop6FetchForm(25);
+  rop6FetchForm(26);
+  rop6FireHubWarm(assetsHost, 'warmFirstCashHelp', h.play);
+  // ScreenRate already started this warm so the hub adds it only on other routes.
+  if (!fromScreenRate) rop6FireHubWarm(assetsHost, 'warmHubEntryGuides', h.play);
+  // [p6-PH3] warm Continue sprite blobs (1_241.bin, 1_248.bin) and placed
+  // image set 317 (image31.png) while online so offline saves never 404.
+  vpfSpriteEnsure(241);
+  vpfSpriteEnsure(248);
+  vpfImageEnsure(317, 0);
 }
 
 /**
  * @param {any} c
  */
 function installHubMainMenu(c) {
-  const { canvas, boot, assetsHost, gate, token, titleHosts, hostState, rop6FetchForm, rop6DsSet, ensurePlay, vpfSpriteEnsure, vpfImageEnsure, refusalOf, notify, h } = c;
+  const { canvas, boot, assetsHost, gate, token, titleHosts, hostState, rop6FetchForm, rop6DsSet, ensurePlay, refusalOf, notify, h } = c;
   c.rop6HubEnsure = () => {
     if (hostState.hub.current || !h.play) return hostState.hub.current;
     const f = rop6FetchForm(24); // form 25 = MainMenu
@@ -533,35 +676,21 @@ function installHubMainMenu(c) {
   c.rop6EnterMainMenu = () => {
     const p = ensurePlay();
     if (!p) return; // creation refused (the dataset already names it)
-    rop6NoteFadeOpen(hostState, 'mainmenu', h.tkRun); // Form 36 fade opens over the hub entry
     if (hostState.overlays.ingTalentPop) h.overlays.ingTalentPopEnd('mode'); // [P6-C05] never leave play with gClEFont+0x3b set (no device path; defensive)
+    const fromScreenRate = h.mode === 'screenrate';
     h.mode = 'mainmenu';
     canvas.dataset.rop6State = 'mainmenu';
     publishRop6LandingStatus(notify, 'mainmenu'); // [P6-STATUS] landed on the hub: replace any loading line
     c.rop6AudioBgmSwap(472, 'rop6MainmenuBgm'); // SET_07 row 130 @0x191f5e-64 -> ChPlaySound @0x13dc94 @0x191f9c (s472.mp3)
     hostState.hub.current = null; // a fresh mount per entry (feeds re-read live state)
     hostState.hub.screen = null;
+    canvas.dataset.rop6CashHelp = '';
     hostState.hub.voiceAsk = null;
     hostState.hub.lobby = null;
     c.rop6HubEnsure();
-    // [p6-EB step 2] warm the recommend form for the hub invite button
-    // (same race as the episode strip; cached by n).
-    rop6FetchForm(36);
-    rop6FetchForm(21); // [P1-21] Form 22 OptionMenu prefetch (index 21 = 1_21.bin)
-    rop6FetchForm(2);
-    rop6GetBannerImage('banners/epi_0.png');
-    rop6GetBannerImage('banners/shop_0.png');
-    rop6GetBannerImage('banners/movie_0.png');
-    // [p6-CI] warm the shop forms (30/26/27 = idx 29/25/26; cached by n)
-    // and reset the T5 lobby cache for the fresh hub entry.
-    rop6FetchForm(29);
-    rop6FetchForm(25);
-    rop6FetchForm(26);
-    // [p6-PH3] warm Continue sprite blobs (1_241.bin, 1_248.bin) and placed
-    // image set 317 (image31.png) while online so offline saves never 404.
-    vpfSpriteEnsure(241);
-    vpfSpriteEnsure(248);
-    vpfImageEnsure(317, 0);
+    // Form 36 first-entry guide for this hub visit.
+    openRop6EntryModal(hostState, canvas, boot.tables, h.play, 'mainmenu', {});
+    rop6WarmHubLanding(c, fromScreenRate);
   };
   // [P6-UI-04] Option 22 -> 메인메뉴로 -> 예: the exit not only closes the
   // popup, it tears down every play overlay and returns to the hub (native
@@ -583,13 +712,18 @@ function installHubMainMenu(c) {
     hostState.overlays.mono = null;
     hostState.overlays.monoPending = null;
     hostState.overlays.banner = null;
+    hostState.overlays.smallGoals = null;
     hostState.overlays.itempop = null;
+    const overlayQueues = hostState.overlays.queue;
+    if (Array.isArray(overlayQueues?.banner)) overlayQueues.banner.length = 0;
+    if (Array.isArray(overlayQueues?.itempop)) overlayQueues.itempop.length = 0;
     hostState.overlays.skipui = null;
     hostState.overlays.backlog.screen = null;
     hostState.overlays.backlog.plan = null;
     try {
       for (const key of ['popup', 'itempop', 'backlog', 'banner', 'mono', 'skipui']) syncRop6FormStack(hostState.formStack, key, false);
     } catch { /* expected: a dead form stack never blocks the hub exit */ }
+    if (canvas && canvas.dataset) canvas.dataset.rop6SmallGoals = '';
     canvas.dataset.rop6MenuScreen = 'closed';
     canvas.dataset.rop6MenuMode = '';
     c.rop6EnterMainMenu();
@@ -646,6 +780,8 @@ function installHubScreenRate(c) {
     // The mount completes in the frame loop once the blobs land (the
     // rop6HubEnsure precedent — form fetches are async).
     hostState.hub.screenRate = { gate: g, route: null, cells: null, strings: null, art: null, artSt: 'pending', rasterKey: '', lastPx: 0, lastTexts: 0 };
+    // Start the hub guide warm now so slow sprite metadata lands during ScreenRate.
+    rop6FireHubWarm(assetsHost, 'warmHubEntryGuides', h.play);
   };
 
   c.rop6ScreenRateFrame = () => {
@@ -743,6 +879,14 @@ function installHubScreenRate(c) {
  */
 function installHubPaint(c) {
   const { canvas, ctx2d, hostState, rop6DsSet, tmPaint, uiArtHost, rop6Txt, rop6TxtFontReady, rop6TxtDraw, toolsHost, h } = c;
+  const drawShopBackground = () => {
+    const host = uiArtHost ? uiArtHost() : null;
+    if (!host || !host.ctx2d || !host.canvas) return 0;
+    const age = rop6ShopScreenAge(hostState.hub.screen, h.tkRun);
+    const now = Number.isInteger(h.tkRun) && h.tkRun >= 0 ? h.tkRun : 0;
+    const background = hostState.hub.current?.plan?.bg ?? { set: 247, data: 0 };
+    return rop6PaintShopBackground(host, { background, tick: age ?? now, alphaPct: rop6ShopAppearPct(age) }) ? 1 : 0;
+  };
   c.rop6PaintMainMenuBase = () => {
     const m = c.rop6HubEnsure();
     if (!m || m.refusal || !ctx2d || !m.plan || m.plan.refusal) return 0;
@@ -768,13 +912,6 @@ function installHubPaint(c) {
     }) : ctx2d;
     const out = paintRoP6MainMenu(rop6TxtHubCtx, m.plan, rop6CreateMainMenuArtBridge(uiArtHost(), h.tkRun));
     ctx2d.restore();
-    // Form 36 fade overlay over the fresh main-menu entry (mainmenu lane,
-    // set 479), painted after the hub base like the device container.
-    const fadeAge = paintRop6FadeOverlay({
-      ctx2d, blitSettled: c.rop6VpfSettledBlit ?? c.rop6VpfSteadyBlit,
-      hostState, tkRun: h.tkRun, entry: 'mainmenu', scaleX: sx, scaleY: sy,
-    });
-    if (fadeAge >= 0) rop6DsSet('rop6Fade', `mainmenu:${fadeAge}`);
     rop6DsSet('rop6MainmenuPaint', `${out.real ?? 0}/${out.standin ?? 0}/${out.texts ?? 0}`);
     return (out.real ?? 0) + (out.standin ?? 0) + (out.texts ?? 0);
   };
@@ -783,6 +920,7 @@ function installHubPaint(c) {
     if (hostState.hub.screen) {
       return paintRop6HubSubscreen(hostState.hub.screen, {
         drawHubBackdrop: c.rop6PaintMainMenuBase,
+        drawShopBackground,
         paintCi: c.rop6CiPaint,
         paintTheater: tmPaint,
         paintOptions: c.rop6PpHubScreenPaint,
@@ -807,7 +945,7 @@ function installHubPaint(c) {
  * @param {any} c
  */
 function installHubEntry(c) {
-  const { canvas, hostState, rop6FetchForm, rop6FetchMenuForms, enterPlay, notify, h } = c;
+  const { canvas, boot, hostState, rop6FetchForm, rop6FetchMenuForms, enterPlay, notify, h } = c;
   c.rop6HubContinue = (epi) => {
     if (!h.play) return;
     // [P6-C08] MainMenu Continue = StartGame(0, 0, ldrsh [GS+0xa], -1, 0) @0x1e2d44-0x1e2d4e: the LIVE episode
@@ -829,6 +967,10 @@ function installHubEntry(c) {
     c.rop6EpSc.setFirstItem(0);
     c.rop6EpTrans.cancel();
     c.rop6Ep.gesture = null;
+    c.rop6Ep.ticks = 0;
+    c.rop6Ep.hasContinue = false;
+    c.rop6Ep.mode.reset();
+    c.rop6Ep.mode.init();
     rop6FetchMenuForms();
     // [p6-EB step 2] warm the coupon forms (form 28 strip + form 37
     // recommend) so the strip tap never races the fetch; cached by n.
@@ -842,6 +984,8 @@ function installHubEntry(c) {
     h.mode = 'episode';
     canvas.dataset.rop6State = 'episode';
     publishRop6LandingStatus(notify, 'episode'); // [P6-STATUS] landed on Episode: replace any loading line
+    hostState.hub.entryEpisodeOwner = {};
+    openRop6EntryModal(hostState, canvas, boot.tables, h.play, 'episode', hostState.hub.entryEpisodeOwner);
     canvas.dataset.rop6MainmenuHit = 'episode';
     // [p6-INT5] HUB x TXF: entering the episode screen publishes the mission listing (every verb already
     // does; without this the first publish needs a publishing verb, and a list-background tap releases
@@ -893,6 +1037,7 @@ function installHubScreenOpeners(c) {
     }
     hostState.hub.screen = {
       kind: 'options',
+      openedAt: Number.isInteger(h.tkRun) && h.tkRun >= 0 ? h.tkRun : 0,
       // Offline hub entry: no account session is wired on this lane, so the
       // native offline cFormOption hides the account tab (loggedIn false)
       // unless a caller explicitly passes a logged-in session through.
@@ -921,6 +1066,8 @@ function installHubScreenOpeners(c) {
     const model = roP6CollectionRowsModel({ tables: boot.tables, sw: deps.sw });
     hostState.hub.screen = { kind: 'collection', screen: mountRoP6CollectionScreen(f.form, model, { sw: deps.sw, patchPolicy }) };
     canvas.dataset.rop6MainmenuScreen = 'collection:mounted';
+    // Form 36 first-entry guide for this collection visit.
+    openRop6EntryModal(hostState, canvas, boot.tables, h.play, 'collection', hostState.hub.screen);
     return hostState.hub.screen;
   };
 
@@ -958,6 +1105,9 @@ function installHubScreenOpeners(c) {
       }),
     };
     canvas.dataset.rop6MainmenuScreen = 'character:mounted';
+    if (hostState.hub.screen.screen?.mode === 1) {
+      openRop6EntryModal(hostState, canvas, boot.tables, h.play, 'costume', hostState.hub.screen);
+    }
     return hostState.hub.screen;
   };
 
@@ -1008,6 +1158,7 @@ function installHubScreens(c) {
   };
 
   c.rop6HubOpenScreen = (screen, opts = {}) => {
+    if (hasRop6EntryModal(hostState)) return { refusal: 'rop6-entry-guide-active' };
     if (!h.play) return { refusal: 'rop6-menu-no-play' };
     const deps = h.play.surfaceDeps();
     if (screen === 'options') return c.rop6HubOpenOptions(deps, opts);
@@ -1026,16 +1177,20 @@ function installHubScreens(c) {
     hostState.hub.current = null; // [P6-UI-19] the hub remounts on return (live 🔑/badges; CashShop close)
     canvas.dataset.rop6MainmenuScreen = '';
     canvas.dataset.rop6MainmenuRefused = '';
+    canvas.dataset.rop6CashHelp = '';
   };
 
   c.returnToTheaterOrBack = (returnTo) => returnToTheaterOrBack(c, returnTo);
 
   c.rop6HubIntent = (it) => {
+    if (hasRop6EntryModal(hostState)) return { refusal: 'rop6-entry-guide-active' };
     if (!it) return null;
     if (it.type === 'mainmenu-open') {
       canvas.dataset.rop6MainmenuHit = it.screen;
       if (it.screen === 'episode') { c.rop6EnterEpisode(); return { entered: 'episode' }; }
       if (it.screen === 'theater') return tmEnter();
+      // Native MainMenu opens CharacterMenu in the Info tab.
+      if (it.screen === 'character') return c.rop6HubOpenScreen('character', { mode: 0 });
       return c.rop6HubOpenScreen(it.screen);
     }
     if (it.type === 'mainmenu-continue') {
@@ -1084,7 +1239,7 @@ function installHubScreens(c) {
  * @param {any} c
  */
 function installHubOptionsTap(c) {
-  const { canvas, boot, assetsHost, hostState, rop6FetchForm, uiSound, uiSoundLinked, applyOptionIntent } = c;
+  const { canvas, boot, assetsHost, hostState, rop6FetchForm, uiSound, uiSoundLinked, applyOptionIntent, h } = c;
   c.rop6CeOptionsTap = (dx, dy) => {
     const scr = hostState.hub.screen && hostState.hub.screen.kind === 'options' ? hostState.hub.screen.screen : null;
     if (!scr || typeof scr.tap !== 'function') return { refusal: 'rop6-options-not-open' };
@@ -1165,9 +1320,10 @@ function installHubOptionsTap(c) {
   // no module role, so the host closes to the hub on its hit.
 
   c.rop6PpCostumeTap = (dx, dy) => {
+    if (hasRop6EntryModal(hostState)) return { refusal: 'rop6-entry-guide-active' };
     const hs = hostState.hub.screen;
     if (!hs || hs.kind !== 'character' || !hs.screen || typeof hs.screen.tapCostume !== 'function') return { refusal: 'rop6-character-not-mounted' };
-    rop6HandleCostumeTapWithPopup(hs.screen, dx, dy, {
+    const t = rop6HandleCostumeTapWithPopup(hs.screen, dx, dy, {
       gs: boot.gameSwitch,
       onSound: c.rop6CostumeSound,
       onClose: c.rop6HubBack,
@@ -1176,6 +1332,9 @@ function installHubOptionsTap(c) {
         if (hitsVal !== null) canvas.dataset.rop6CostumeHits = hitsVal;
       },
     });
+    if (hostState.hub.screen === hs) {
+      openRop6CostumeTabGuide(hostState, canvas, boot.tables, h.play, hs, t);
+    }
     return { hit: 'character' };
   };
   // [p6-PP] hub event tap routing: slot twins no-op, arrows turn pages,
@@ -1226,6 +1385,7 @@ function installHubTap(c) {
   c.rop6CollectionLoader = null;
 
   c.rop6CollectionTapCollection = (dx, dy) => {
+    if (hasRop6EntryModal(hostState)) return { refusal: 'rop6-entry-guide-active' };
     try {
       const pr = c.rop6CollectionTap(dx, dy);
       if (pr && typeof pr.catch === 'function') pr.catch((err) => { canvas.dataset.rop6CollectionRefused = String((err && err.message) || err).slice(0, 80); });
@@ -1263,6 +1423,7 @@ function installHubTap(c) {
   };
 
   c.rop6HubTap = (dx, dy) => {
+    if (hasRop6EntryModal(hostState)) return { refusal: 'rop6-entry-guide-active' };
     const hs = hostState.hub.screen;
     if (hs) {
       const handler = c.ROP6_HUB_SCREEN_TAP[hs.kind];
@@ -1306,11 +1467,12 @@ function installHubTap(c) {
     if (out && out.restored) canvas.dataset.rop6CollectionAudio = 'soundmode:restored';
     if (out && out.medal) {
       canvas.dataset.rop6CollectionMedal = `${out.medal.id}:${out.medal.grade}:${out.medal.gradeName}`;
-      popupOpen({ kind: 'medal', grade: out.medal.grade, text: out.medal.body, title: out.medal.title, short: 0, hideCancel: false });
+      popupOpen({ kind: 'medal', grade: out.medal.grade, small: out.medal.body, curPoint: Number(c.rop6CiCash()), title: out.medal.title, short: 0, hideCancel: false });
     }
   };
 
   c.rop6CollectionTap = async (dx, dy) => {
+    if (hasRop6EntryModal(hostState)) return { refusal: 'rop6-entry-guide-active' };
     const hs = hostState.hub.screen;
     if (!hs || hs.kind !== 'collection' || !h.play) return { refusal: 'rop6-collection-not-mounted' };
     rop6FetchForm(20);
@@ -1331,6 +1493,7 @@ function installHubTap(c) {
 function installHubEpisodeEntry(c) {
   const { canvas, hostState, enterPlay, gameStartAudio, warmOwedArt, deferEntryFire, notify, h } = c;
   c.rop6PpEpisodeFireStart = () => {
+    if (hasRop6EntryModal(hostState)) return { refusal: 'rop6-entry-guide-active' };
     if (!h.play) return { refusal: 'rop6-menu-no-play' };
     const r = h.play.mapFirstScript();
     if (r && r.pending) { // [p6-FA8B] art-pending: the frame pump fires when the host reports resident
@@ -1360,6 +1523,7 @@ function installHubEpisodeEntry(c) {
   };
 
   c.rop6PpTapEpisodeEntry = (kind) => {
+    if (hasRop6EntryModal(hostState)) return { started: false, refusal: 'rop6-entry-guide-active' };
     const w = c.rop6EpisodeRebuild();
     if (!w) return { started: false, refusal: 'rop6-episode-forms-pending' };
     const out = w.tapEpisodeEntry(kind);
@@ -1372,28 +1536,27 @@ function installHubEpisodeEntry(c) {
   };
 
   c.rop6PpTapSideRow = (x, y) => {
+    if (hasRop6EntryModal(hostState)) return { started: false, unlocked: false, refusal: 'rop6-entry-guide-active' };
     const w = c.rop6EpisodeRebuild();
     if (!w || !w.episode) return { started: false, unlocked: false, refusal: 'rop6-episode-forms-pending' };
     w.episode.setSidePage(hostState.hub.episodeSidePage);
     const out = w.episode.tapSideRow(x, y, { session: h.play });
     hostState.hub.episodeSidePage = out.sidePage;
     c.rop6EpisodePublish(c.rop6EpisodeRebuild());
-    if (out.started) c.rop6PpEpisodeFireStart();
+    if (out.started && c.rop6Ep.mode.beginEpisode().now) c.rop6PpEpisodeFireStart();
     return out;
   };
 
   c.rop6PpTapMissionRow = (x, y) => {
+    if (hasRop6EntryModal(hostState)) return { started: false, refusal: 'rop6-entry-guide-active' };
     const w = c.rop6EpisodeRebuild();
     if (!w) return { started: false, refusal: 'rop6-episode-forms-pending' };
     const out = w.tapMissionRow(x, y);
     c.rop6EpisodePublish(c.rop6EpisodeRebuild());
-    if (out.started) c.rop6PpEpisodeFireStart();
+    if (out.started && c.rop6Ep.mode.beginEpisode().now) c.rop6PpEpisodeFireStart();
     return out;
   };
-  // [p6-PP] H6: the episode screen (form 28) paints every frame. Geometry
-  // is device-exact (AX's entry rects + the wiring model's row/twin
-  // rects); fills are stand-in (hub precedent); row labels are shipped
-  // SET_15 text. Nothing here invents a twin: unlisted slots stay empty.
+
 }
 
 /**
@@ -1402,7 +1565,7 @@ function installHubEpisodeEntry(c) {
 function installHubEpisodePaint(c) {
   const { canvas, boot, hostState, rop6DsSet, uiArtHost, h } = c;
   c.rop6PpEpisodePaint = () => {
-    c.rop6EpTick();
+    if (c.rop6EpTick()) return;
     let w = null;
     try { w = c.rop6EpisodeRebuild(); } catch { w = null; }
     if (!w || !w.episode) {
@@ -1413,15 +1576,20 @@ function installHubEpisodePaint(c) {
       canvas.dataset.rop6EpisodePaint = 'pending';
       return;
     }
-    try { w.episode.setSidePage(hostState.hub.episodeSidePage); } catch { /* expected: keep page 0 */ }
-    const rows = c.rop6EpRowsOf(w);
     const counts = c.rop6EpCounts(w);
+    const vis = c.rop6EpVis(counts);
+    if (!vis.listShown) w.episode.setSidePage(0);
+    const rows = vis.listShown ? c.rop6EpRowsOf(w) : [];
     const tabs = c.rop6EpTabsOf(w);
     const hasContinue = typeof w.continueOf === 'function' ? Boolean(w.continueOf(w.selected)) : (Array.isArray(w.continueEpis) ? w.continueEpis.includes(w.selected) : w.continueEpi === w.selected);
-    rop6PaintEpisodeArt(uiArtHost(), {
+    c.rop6Ep.hasContinue = hasContinue;
+    const ready = rop6PaintEpisodeArt(uiArtHost(), {
+      vis, downTick: c.rop6Ep.mode.state.downAppear ? c.rop6Ep.ticks : null,
+      artTick: c.rop6Ep.ticks, transition: c.rop6EpTrans.state,
       w, rows, sidePage: hostState.hub.episodeSidePage, tabs, counts,
       hasContinue, scState: c.rop6EpSc.state, fadeAlpha: c.rop6EpTrans.alpha(), tick: h.tkRun,
     });
+    if (ready) c.rop6Ep.mode.downAppearEnd();
     rop6DsSet('rop6EpisodePaint', `${hostState.hub.episodeSidePage !== 0 ? 'side' : 'main'}:${rows.length}`);
     c.rop6EpPublish(w, rows);
   };
@@ -1461,7 +1629,8 @@ function installHubEpisodePaint(c) {
   };
   // OnKeypress gate @0x1da2ee-@0x1da2fc: no fade running ([0x26d] == 0, [0x29c] == 100).
 
-  c.rop6EpListLive = () => !c.rop6EpTrans.active() && c.rop6EpTrans.alpha() >= 100;
+  c.rop6EpIdle = () => !c.rop6EpTrans.active() && c.rop6EpTrans.alpha() >= 100;
+  c.rop6EpListLive = () => c.rop6Ep.mode.state.mode === ROP6_EP_MODE.list && c.rop6EpIdle();
 
   c.rop6EpScrollState = () => {
     const s = c.rop6EpSc.state;
@@ -1477,6 +1646,15 @@ function installHubEpisodePaint(c) {
   };
 }
 
+function appendEpisodeOverviewHits(hits, vis, hasContinue) {
+  for (const t of ROP6_EP_OVERVIEW_TWINS) {
+    if (t.kind === 'down' && !vis.down[t.page]) continue;
+    if (t.entry === 'continue' && !hasContinue) continue;
+    const name = t.kind === 'down' ? `down${t.page}` : t.key;
+    hits.push(`${name}:${t.rect.x},${t.rect.y},${t.rect.w},${t.rect.h}`);
+  }
+}
+
 /**
  * @param {any} c
  */
@@ -1489,17 +1667,23 @@ function installHubEpisodePublish(c) {
     canvas.dataset.rop6EpisodePage = String(hostState.hub.episodeSidePage);
     canvas.dataset.rop6EpisodeTrans = c.rop6EpTrans.active() ? `fade:${c.rop6EpTrans.state.target}:${c.rop6EpTrans.alpha()}` : (c.rop6EpTrans.alpha() >= 100 ? 'idle' : `settle:${c.rop6EpTrans.alpha()}`);
     const hits = [];
-    { // [p6-HUB] G1: the hub-back cell (m_pnlTouch_CloseBtn @0xef0 (0,0,139,139); entry-first at dispatch — ChildHitTest LAST->FIRST @0x247969)
-      const cr = ROP6_EP_CLOSE.rect;
-      hits.push(`close:${cr.x},${cr.y},${cr.w},${cr.h}`);
-    }
-    if (tabs.length > 1) {
+    const counts = c.rop6EpCounts(w);
+    const vis = c.rop6EpVis(counts);
+    canvas.dataset.rop6EpisodeMode = String(vis.mode);
+    canvas.dataset.rop6EpisodeListY = vis.listShown ? String(vis.listY) : '';
+    if (vis.arrowsLive && tabs.length > 1) {
       for (const k of ['left', 'right']) {
         const r = ROP6_EP_ARROWS[k].rect;
         hits.push(`arrow-${k}:${r.x},${r.y},${r.w},${r.h}`);
       }
     }
-    const counts = c.rop6EpCounts(w);
+    if (!vis.listLive) {
+      if (vis.overviewLive) appendEpisodeOverviewHits(hits, vis, c.rop6Ep.hasContinue);
+      canvas.dataset.rop6EpisodeHits = hits.join(';');
+      return;
+    }
+    const close = ROP6_EP_LIST_CLOSE.rect;
+    hits.push(`list-close:${close.x},${close.y},${close.w},${close.h}`);
     for (const t of ROP6_EP_TABS) if (counts[t.page] > 0) hits.push(`tab${t.page}:${t.rect.x},${t.rect.y},${t.rect.w},${t.rect.h}`);
     const v = ROP6_EP_LIST_AREA; // the runtime list area (V-EP MF2)
     for (const r of rows ?? c.rop6EpRowsOf(w)) {
@@ -1521,8 +1705,10 @@ function installHubEpisodePublish(c) {
     const tab = c.rop6EpTabsOf(c.rop6EpisodeRebuild())[structIdx];
     if (!tab) return null;
     hostState.hub.episodeSelected = tab.epi;
+    c.rop6Ep.ticks = 0;
     const counts = c.rop6EpCounts(c.rop6EpisodeRebuild());
-    if (hostState.hub.episodeSidePage !== 0 && !(counts[hostState.hub.episodeSidePage] > 0)) hostState.hub.episodeSidePage = 0;
+    c.rop6Ep.mode.afterEpisodeSwitch(counts);
+    if (!(counts[hostState.hub.episodeSidePage] > 0)) hostState.hub.episodeSidePage = Math.max(0, counts.findIndex((n) => n > 0));
     c.rop6EpSc.setItemCount(counts[hostState.hub.episodeSidePage] ?? 0);
     c.rop6EpSc.setFirstItem(0);
     c.rop6EpisodePublish(c.rop6EpisodeRebuild());
@@ -1530,28 +1716,30 @@ function installHubEpisodePublish(c) {
   };
 
   c.rop6EpTick = () => {
-    c.rop6Ep.ticks += 1;
+    const ep = c.rop6Ep;
+    ep.ticks += 1;
+    // @T 0x1dd16a starts a selected mission only after the list slid out.
+    if (ep.mode.tick()?.begin) {
+      c.rop6PpEpisodeFireStart();
+      return true;
+    }
     c.rop6EpSc.update();
     const tr = c.rop6EpTrans.tick();
     if (tr && Number.isInteger(tr.switchTo)) {
       const epi = c.rop6EpApplySwitch(tr.switchTo);
       canvas.dataset.rop6EpisodeSwitch = `${tr.switchTo}:${epi ?? 'none'}@${tr.ticks}`;
     }
+    return false;
   };
-  // A release on the episode screen: a list-area gesture (started by
-  // rop6EpDown) always ends here — the flick (type 9) is fed BEFORE the
-  // release (type 10), and only a release inside the pressed twin fires
-  // the row verb; else an arrow (release inside) or a SHOWN tab.
-  // Arrows answer only while shown (count > 1, @0x1dd8a0): a hidden twin's
-  // hittability is unmapped (rop6-ep-tab-hidden-twin), so the tap falls
-  // through to what the finger sees there.
+  // The list owns all releases until the overview is live. Only a press
+  // inside a visible row twin can arm its action.
 
   c.rop6EpWantsUp = (dp) => {
-    if (c.rop6Ep.gesture) return true;
+    // Block releases through the list to the overview, including both slides.
+    if (c.rop6Ep.gesture || !c.rop6EpIdle() || c.rop6Ep.mode.state.mode !== ROP6_EP_MODE.overview) return true;
     const w = c.rop6EpisodeRebuild();
     if (rop6EpArrowHit(dp.x, dp.y) && c.rop6EpTabsOf(w).length > 1) return true;
-    const th = rop6EpTabHit(dp.x, dp.y, c.rop6EpCounts(w));
-    return !!(th && th.page !== null);
+    return rop6EpOverviewHit(dp.x, dp.y, c.rop6EpVis(c.rop6EpCounts(w)))?.target === 'down';
   };
   // [p6-EP] V-EP MF1: the tab-tap sound. PlayUISoundFx @0x18e774 (bl
   // @0x1db3be page 0 "episode_menu_main_mission_btn", @0x1db3ec / @0x1db3dc
@@ -1604,28 +1792,56 @@ function installHubEpisodeTouch(c) {
     return `tap:episode:arrow:${rop6EpArrowHit(dp.x, dp.y)}:${t === null ? `exit:${tabs.length}` : `to:${t}`}`;
   };
 
+  c.rop6EpOpenPage = (page, counts, keepScroll) => {
+    hostState.hub.episodeSidePage = page;
+    c.rop6EpSc.setItemCount(counts[page]);
+    if (!keepScroll) c.rop6EpSc.setFirstItem(0);
+  };
+
+  c.rop6EpListAction = (hit, counts) => {
+    if (hit?.target === 'list-close') {
+      const change = c.rop6Ep.mode.closeList();
+      if (change.sound) c.uiSound?.(change.sound);
+      return 'tap:episode:list:close';
+    }
+    if (hit?.target !== 'tab') return 'tap:episode:none';
+    const action = c.rop6Ep.mode.up(hit.page, hostState.hub.episodeSidePage, counts);
+    if (action.close) {
+      c.rop6EpTabSoundPlay(hit.page);
+      return `tap:episode:tab:${hit.page}:close`;
+    }
+    if (action.switchTo === undefined) return 'tap:episode:none';
+    c.rop6EpOpenPage(action.switchTo, counts, false);
+    c.rop6EpTabSoundPlay(action.switchTo);
+    return `tap:episode:tab:${hit.page}`;
+  };
+
   c.rop6EpPointerUpNoGesture = (dp) => {
     const w = c.rop6EpisodeRebuild();
-    if (c.rop6EpTabsOf(w).length > 1 && rop6EpArrowHit(dp.x, dp.y)) return c.rop6EpPointerUpArrow(dp, w);
     const counts = c.rop6EpCounts(w);
-    const th = rop6EpTabHit(dp.x, dp.y, counts);
-    if (!th || th.page === null) return 'tap:episode:none';
-    if (th.page === hostState.hub.episodeSidePage) {
-      c.rop6EpTabSoundPlay(th.page);
-      return `tap:episode:tab:${th.page}:close-composite`;
-    }
-    hostState.hub.episodeSidePage = th.page;
-    c.rop6EpSc.setItemCount(counts[th.page]);
-    c.rop6EpSc.setFirstItem(0);
-    c.rop6EpPublish(c.rop6EpisodeRebuild());
-    c.rop6EpTabSoundPlay(th.page);
-    return `tap:episode:tab:${th.page}`;
+    const vis = c.rop6EpVis(counts);
+    if (!c.rop6EpIdle() || vis.sliding) return 'tap:episode:transition';
+    if (c.rop6EpTabsOf(w).length > 1 && rop6EpArrowHit(dp.x, dp.y)) return c.rop6EpPointerUpArrow(dp, w);
+    if (vis.listLive) return c.rop6EpListAction(rop6EpListLayerHit(dp.x, dp.y, vis, counts), counts);
+    const hit = rop6EpOverviewHit(dp.x, dp.y, vis);
+    if (hit?.target !== 'down') return 'tap:episode:none';
+    const action = c.rop6Ep.mode.down(hit.page, counts, hostState.hub.episodeSidePage);
+    if (action.refusal) return 'tap:episode:none';
+    c.rop6EpOpenPage(hit.page, counts, action.keepScroll);
+    return `tap:episode:down:${hit.page}`;
   };
 
   c.rop6EpPointerUp = (dp) => {
+    if (hasRop6EntryModal(hostState)) {
+      c.rop6Ep.gesture = null;
+      return 'tap:episode:entry-guide-active';
+    }
     const g = c.rop6Ep.gesture;
     c.rop6Ep.gesture = null;
-    return g ? c.rop6EpPointerUpGesture(dp, g) : c.rop6EpPointerUpNoGesture(dp);
+    if (g) return c.rop6EpPointerUpGesture(dp, g);
+    const fire = c.rop6EpPointerUpNoGesture(dp);
+    c.rop6EpPublish(c.rop6EpisodeRebuild());
+    return fire;
   };
 }
 
@@ -1652,14 +1868,24 @@ function installHubOptionsPaint(c) {
   };
 
   c.rop6PpHubScreenPaint = () => {
-    if (!hostState.hub.screen || hostState.hub.screen.kind !== 'options') return;
-    const scr = hostState.hub.screen.screen;
+    const hubScreen = hostState.hub.screen;
+    if (!hubScreen || hubScreen.kind !== 'options') return;
+    const scr = hubScreen.screen;
     if (!scr || typeof scr.snapshot !== 'function') return;
     let ops = null;
     try {
       ops = optionOps({ shot: scr.snapshot(), strings: c.rop6PpOptionsStrings(), view: { mode: 'standalone', centerDefault: true, canExitToMain: false } });
     } catch { return; }
-    rop6PaintStandaloneOptionsArt(uiArtHost(), { tab: scr.tab, ops, tick: h.tkRun });
+    // The painter ticks from this mount only so the appear leg settles once
+    const openedAt = Number.isInteger(hubScreen.openedAt) && hubScreen.openedAt >= 0 ? hubScreen.openedAt : 0;
+    const now = Number.isInteger(h.tkRun) && h.tkRun >= 0 ? h.tkRun : 0;
+    const tick = Math.max(0, now - openedAt);
+    rop6PaintStandaloneOptionsArt(uiArtHost(), {
+      tab: scr.tab,
+      ops,
+      tick,
+      background: hostState.hub.current?.plan?.bg ?? null,
+    });
     rop6DsSet('rop6OptionsPaint', `tab${scr.tab}:${ops.length}`);
   };
 }
@@ -1682,6 +1908,7 @@ function installHubStepBack(c) {
   };
   const stepBackNonTheater = () => {
     if (h.mode === 'episode') {
+      if (!c.rop6EpIdle() || !c.rop6Ep.mode.back()?.hub) return;
       c.rop6HubBack();
       c.rop6EnterMainMenu();
       return;
@@ -1700,10 +1927,16 @@ function installHubStepBack(c) {
     c.returnToTheaterOrBack(returnTo);
   };
   c.rop6StepBackSubscreen = () => {
+    if (hasRop6EntryModal(hostState)) return;
     // Device back sounds `backbtn_common` (PlayUISoundFx stop+play on FX
     // slot 2) before the subscreen back leg; only when a back step exists.
     if (h.mode === 'episode' || hostState.hub.screen) {
       try { c.uiSound?.('backbtn_common'); } catch { /* expected: a refused back sound never blocks the step-back */ }
+    }
+    const cashHelp = rop6CashHelpOf(hostState.hub.screen);
+    if (cashHelp) {
+      rop6QueueCashHelpRelease(cashHelp, h.tkRun);
+      return;
     }
     if (h.mode === 'episode') {
       stepBackNonTheater();
@@ -1740,6 +1973,7 @@ function installHubStepBack(c) {
   };
 
   c.syncHubFormStack = () => {
+    if (!rop6CashHelpOf(hostState.hub.screen)) canvas.dataset.rop6CashHelp = '';
     const fs = hostState.formStack;
     syncRop6FormStack(fs, 'screenrate', h.mode === 'screenrate', { modal: false });
     syncRop6FormStack(fs, 'hub-screen', Boolean(hostState.hub.screen), { modal: true, blocksBack: false });

@@ -35,6 +35,7 @@ import { fileURLToPath } from 'node:url';
 import { rop6FieldRecord } from '../../src/packs/rop6/host/boot.js';
 import { rop6SaveSlotView } from '../../src/packs/rop6/core/save.js'; // [P6-C09] the v1 projection of the default episode's D file
 import { createRoP6SlmResolver } from '../../src/packs/rop6/render/field.js';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6');
@@ -184,6 +185,7 @@ async function titleToHub(page) {
     const v = await oracle(page);
     return v.ds.rop6State === 'mainmenu' && /^hub:/.test(String(v.ds.rop6Mainmenu || '')) ? { ok: true, value: v } : { ok: false, detail: 'state=' + v.ds.rop6State + ' hub=' + (v.ds.rop6Mainmenu || '-') };
   }, 30000, 'hub mounts');
+  await dismissEntryGuide(page, 'mainmenu', { pointer: 'touch' });
   return s;
 }
 
@@ -194,6 +196,10 @@ async function drainDialogue(page, until, budget, describe) {
   let o = await oracle(page);
   for (let i = 0; i < budget; i += 1) {
     o = await oracle(page);
+    if (String(o.ds.rop6EntryGuide || '').indexOf('ingame:1:') === 0) {
+      await dismissEntryGuide(page, 'ingame', { pointer: 'touch' });
+      o = await oracle(page);
+    }
     const waits = String(o.ds.rop6Waits || '').split(',').filter(Boolean);
     const pop = o.ds.rop6Popup || '';
     if (!waits.length && (!pop || pop === 'pending') && until(o)) return o;
@@ -238,6 +244,7 @@ async function goal24Hub(page, base) {
       return v.ds.rop6State === 'mainmenu' ? { ok: true, value: v } : { ok: false, detail: 'state=' + v.ds.rop6State };
     }, 30000, 'mint hub');
   }
+  await dismissEntryGuide(page, 'mainmenu', { pointer: 'touch' });
 }
 
 /** HARNESS-ONLY save mint (see header): the map-20 save, earned by real taps
@@ -472,6 +479,7 @@ export const cases = [
         const v = await oracle(page);
         return v.ds.rop6State === 'episode' ? { ok: true, value: v } : { ok: false, detail: 'state=' + v.ds.rop6State };
       }, 20000, 'episode screen');
+      await dismissEntryGuide(page, 'episode', { pointer: 'touch' });
       await poll(page, async () => {
         const v = await oracle(page);
         if (v.ds.rop6Coupon === 'recommend:shown') return { ok: true, value: v };

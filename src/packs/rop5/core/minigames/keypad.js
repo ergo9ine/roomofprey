@@ -506,12 +506,13 @@ const KEYPAD_CUT_DURATIONS = Object.freeze({
   34: Object.freeze([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]),
 });
 
-/** Default cut walk when the host supplies no `cutIdxOf`: NextCut over the
- *  staged durations. The cursor slot sprite is drawn through the direct
- *  DrawSprite path (`DrawNumberArea` @0x163e6c), whose counter freezes at
- *  the last cut (`counter+1 < GetCutCount` gate @0x181592) instead of
- *  wrapping; every other slot/plate ticks as a form element (wrap). */
-function keypadDefaultCut(setNo, dataIdx, elapsed, freezeLast = false) {
+/** Digit sprites advance on draws, including the blinking cursor. A
+ * new digit resets only its slot and the following cursor. */
+export function roP5KeypadSlotCut(dataIdx, elapsed) {
+  return keypadDefaultCut(ROP5_KEYPAD_SPRITE_SET, dataIdx, elapsed);
+}
+
+function keypadDefaultCut(setNo, dataIdx, elapsed) {
   const steps = Number.isFinite(elapsed) ? Math.max(0, Math.trunc(elapsed)) : 0;
   if (setNo === 263) {
     if (dataIdx === 0) return rop5CutWalk(ROP5_CANCEL_DURATIONS.static, steps - ROP5_CANCEL_DURATIONS.intro.length);
@@ -520,9 +521,6 @@ function keypadDefaultCut(setNo, dataIdx, elapsed, freezeLast = false) {
   }
   const durations = KEYPAD_CUT_DURATIONS[dataIdx];
   if (!durations) return 0;
-  // Freeze-at-last for the all-zero-duration cursor clip: one cut per draw
-  // until the counter pins at the final cut.
-  if (freezeLast) return Math.min(steps, durations.length - 1);
   return rop5CutWalk(durations, steps);
 }
 
@@ -558,9 +556,9 @@ export function rop5KeypadFormPlates(surface) {
  */
 export function roP5KeypadFx(surface, { tables = null, cutIdxOf = null, width = 960, height = 640 } = {}) {
   if (!surface || surface.finished) return [];
-  const cut = (setNo, dataIdx, elapsed, freezeLast = false) => (cutIdxOf
+  const cut = (setNo, dataIdx, elapsed) => (cutIdxOf
     ? cutIdxOf(setNo, dataIdx, Math.max(0, elapsed | 0))
-    : keypadDefaultCut(setNo, dataIdx, elapsed, freezeLast));
+    : keypadDefaultCut(setNo, dataIdx, elapsed));
   const ops = [{
     kind: 'rect', stage: 'uiOverlay',
     el: { color: 0xff000000, alpha: ROP5_KEYPAD_DIM_ALPHA / 100, box: { x: 0, y: 0, w: width, h: height } },
@@ -581,7 +579,7 @@ export function roP5KeypadFx(surface, { tables = null, cutIdxOf = null, width = 
         if (d.kind === 'cursor' && surface.state === ROP5_KEYPAD_STATE.INTRO) return;
         const dataIdx = d.kind === 'digit' ? art.byCode[d.code] : d.kind === 'cursor' ? art.cursor : art.empty;
         if (!Number.isInteger(dataIdx)) return;
-        ops.push(spriteOp(art.set, dataIdx, cut(art.set, dataIdx, surface.frames - d.born, d.kind === 'cursor'), {
+        ops.push(spriteOp(art.set, dataIdx, cut(art.set, dataIdx, surface.frames - d.born), {
           x: x0 + i * ROP5_KEYPAD_DISPLAY.slotW, y: surface.display.y,
         }));
       });

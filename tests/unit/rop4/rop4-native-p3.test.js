@@ -3062,17 +3062,27 @@ test('boot paints the plate where EventMgr::PostRender draws it (unicorn: DrawSD
     constructor(w, h) { this.width = w; this.height = h; this.data = new Uint8ClampedArray(w * h * 4); }
   };
   try {
-    const log = [];
+    let puts = 0;
+    let lastFrame = null;
+    let lastW = 0;
+    const changedPixels = (a, b, w) => {
+      const out = [];
+      for (let p = 0; p * 4 < a.length; p += 1) {
+        const i = p * 4;
+        if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2] || a[i + 3] !== b[i + 3]) out.push([p % w, Math.floor(p / w)]);
+      }
+      return out;
+    };
     const fakeCtx = {
       get globalAlpha() { return 1; },
       set globalAlpha(_) {},
       set fillStyle(_) {},
       set strokeStyle(_) {},
-      fillRect: (x, y, w, h) => { if (w === 1 && h === 1) log.push(['px', x, y]); },
+      fillRect: () => {},
       strokeRect: () => {},
       fillText: () => {},
-      putImageData: () => { log.push(['put']); },
-      getImageData: (x, y, w, h) => { log.push(['get']); return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }; },
+      putImageData: (img) => { puts += 1; lastFrame = Uint8ClampedArray.from(img.data); lastW = img.width; },
+      getImageData: (x, y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
     };
     const canvas = { width: 0, height: 0, getContext: () => fakeCtx };
     const boot = await createRoP4Boot({ fetchJson, canvas });
@@ -3082,30 +3092,50 @@ test('boot paints the plate where EventMgr::PostRender draws it (unicorn: DrawSD
     assert.equal(s.plate4, null, 'the opening raised its plate and op76 closed it');
     let report = await boot.paintSceneFrame({});
     assert.equal(report.plate, null, 'no plate up: none drawn');
+    assert.ok(puts > 0 && lastFrame !== null, 'the 565 frame is presented via putImageData');
+    const frameW = lastW;
+    const baseFrame = Uint8ClampedArray.from(lastFrame);
     const hexOf = (id) => s.mapsById.get(163).strings.entries.find((e) => e.id === id).hex;
     s.plate4 = { textId: 1, hex: hexOf(1), mapId: 163 };
-    log.length = 0;
     report = await boot.paintSceneFrame({});
     assert.equal(report.plate.painted, true);
     assert.deepEqual(report.plate.placement, { x: 180, y: 107, w: 284, i4: 1, flag: 0 });
     assert.deepEqual([report.plate.start, report.plate.end, report.plate.wrap, report.plate.maxLines], [0, 61, 284, 5]);
     assert.deepEqual(report.plate.lineYs, [107, 123]);
     assert.equal(report.plate.bar, null, 'no black bar');
-    const px = log.filter((e) => e[0] === 'px');
-    assert.ok(report.plate.glyphs > 0 && px.length > 0, 'the MX glyphs are painted');
-    assert.ok(px.every(([, x, y]) => x >= 18 && x < 342 && y >= 107 && y < 107 + 2 * 16), 'inside the room view, on the two lines');
+    assert.ok(puts > 0, 'the 565 frame is presented via putImageData');
+    assert.ok(report.plate.glyphs > 0, 'the MX glyphs are painted');
+    const plateFrame = Uint8ClampedArray.from(lastFrame);
+    const changed = changedPixels(baseFrame, plateFrame, frameW);
+    assert.ok(changed.length > 0, 'presented pixels differ with the plate up');
+    assert.ok(changed.every(([x, y]) => x >= 18 && x < 342 && y >= 107 && y < 107 + 2 * 16), 'inside the room view, on the two lines');
     // string 0: one line
     s.plate4 = { textId: 0, hex: hexOf(0), mapId: 163 };
     report = await boot.paintSceneFrame({});
     assert.deepEqual([report.plate.placement.y, report.plate.end, report.plate.lineYs], [115, 12, [115]]);
-    // the palette tone is read back and drawn over the plate (PostRender @0x8a55c after DrawText @0x8a688)
+    // the palette tone is drawn over the plate (PostRender @0x8a55c after DrawText @0x8a688):
+    // the same plate presented with the tone off captures its glyph pixels, and with
+    // P_ON on at least one of those exact glyph coordinates must change colour in the
+    // presented frame — only possible if the 565 tone pass runs after the plate glyphs.
+    s.plate4 = { textId: 1, hex: hexOf(1), mapId: 163 };
+    // boot leaves the tone cells at alpha 0 / colour 0, so P_ON alone would present a
+    // transparent (no-op) fill: arm a real mode-0 fillAlpha tone (black at 50%) first.
+    s.game.evtFx4.w32(EVTFX4.P_COLOR, 0x000000);
+    s.game.evtFx4.w16(EVTFX4.P_ALPHA, 50);
+    s.game.evtFx4.w8(EVTFX4.P_MODE, 0);
+    s.game.evtFx4.w8(EVTFX4.P_ON, 0);
+    report = await boot.paintSceneFrame({});
+    const plateBeforeTone = Uint8ClampedArray.from(lastFrame);
     s.game.evtFx4.w8(EVTFX4.P_ON, 1);
-    log.length = 0;
     report = await boot.paintSceneFrame({});
     s.game.evtFx4.w8(EVTFX4.P_ON, 0);
-    const lastPx = log.map((e) => e[0]).lastIndexOf('px');
-    const firstGet = log.map((e) => e[0]).indexOf('get');
-    assert.ok(lastPx >= 0 && firstGet > lastPx, 'the tone pass reads the frame back after the plate glyphs');
+    const plateAfterTone = Uint8ClampedArray.from(lastFrame);
+    let tonedGlyphPixels = 0;
+    for (const [x, y] of changed) {
+      const i = (y * frameW + x) * 4;
+      if (plateBeforeTone[i] !== plateAfterTone[i] || plateBeforeTone[i + 1] !== plateAfterTone[i + 1] || plateBeforeTone[i + 2] !== plateAfterTone[i + 2] || plateBeforeTone[i + 3] !== plateAfterTone[i + 3]) tonedGlyphPixels += 1;
+    }
+    assert.ok(tonedGlyphPixels > 0, 'the tone pass recolours presented plate glyph pixels (PostRender runs after the plate glyphs)');
     // the skip flag: PostRender draws nothing (@0x8a488-0x8a490)
     s.skipping = true;
     report = await boot.paintSceneFrame({});

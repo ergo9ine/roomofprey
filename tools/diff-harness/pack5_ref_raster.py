@@ -81,9 +81,9 @@ _LUT5 = np.array([round(i * 255 / 31) for i in range(32)], dtype=np.uint8)
 _LUT6 = np.array([round(i * 255 / 63) for i in range(64)], dtype=np.uint8)
 
 # Canonical font-slot geometry (typography.js: slot0 big 38/50/40, small
-# 28/36/29; slot1 20/23/18). Baseline = lineTopY + baselineOffset.
-_FONT_BASELINE = {(0, 38): 40, (0, 28): 29, (1, 20): 18}
-_FONT_HEIGHT = {(0, 38): 50, (0, 28): 36, (1, 20): 23}
+# 28/36/29; slot1 20/24/19). Baseline = lineTopY + baselineOffset.
+_FONT_BASELINE = {(0, 38): 40, (0, 28): 29, (1, 20): 19}
+_FONT_HEIGHT = {(0, 38): 50, (0, 28): 36, (1, 20): 24}
 _FONT_LETTER_SPACE = {0: 1, 1: 0}
 
 
@@ -1161,6 +1161,56 @@ def _text_lines_of(op, base_rgb):
     return _split_styled_lines(_parse_styled_chars('' if text is None else str(text), base_rgb))
 
 
+def _raw_text_of(op) -> str:
+    """Full raw text from op['text'], else joined styledRuns, else ''."""
+    text = op.get('text')
+    if isinstance(text, str) and text:
+        return text
+    runs = op.get('styledRuns')
+    if isinstance(runs, list):
+        parts = []
+        for entry in runs:
+            txt = entry.get('text', '') if isinstance(entry, dict) else entry
+            parts.append('' if txt is None else str(txt))
+        return ''.join(parts)
+    return ''
+
+
+def _restore_leading_blank_lines(op, lines, base_rgb):
+    """Reinsert leading blank lines omitted from wrappedLines.
+
+    Only for the full text: the visible characters must equal the raw
+    text without newlines, so suffix pages keep their starting line.
+    Color tags in the raw text are resolved by the existing parser.
+    """
+    raw = _raw_text_of(op)
+    if not raw:
+        return lines
+    parsed = _parse_styled_chars(raw, base_rgb)
+    raw_visible = ''.join(ch for ch, _ in parsed if ch != '\n')
+    if not raw_visible:
+        return lines
+    leading = 0
+    for ch, _ in parsed:
+        if ch != '\n':
+            break
+        leading += 1
+    if not leading:
+        return lines
+    visible = ''.join(ch for line in lines for ch, _ in line)
+    if visible != raw_visible:
+        return lines
+    kept = 0
+    for line in lines:
+        if line:
+            break
+        kept += 1
+    missing = leading - kept
+    if missing <= 0:
+        return lines
+    return [[] for _ in range(missing)] + list(lines)
+
+
 # --------------------------------------------------------------------------
 # Compositor
 # --------------------------------------------------------------------------
@@ -1411,6 +1461,7 @@ class ReferenceRasterizer:
         base_rgb = _color_rgb(op.get('color'), (255, 255, 255))
         outline_rgb = _color_rgb(op.get('outlineColor'))
         lines = _text_lines_of(op, base_rgb)
+        lines = _restore_leading_blank_lines(op, lines, base_rgb)
         if not any(lines):
             return False
         eng = self.text_engine
@@ -1437,7 +1488,14 @@ class ReferenceRasterizer:
             first_top = box[1] - pitch * n_lines / 2.0
         else:
             first_top = box[1]
+        # Explicit trace baselineOffset takes precedence over the slot default.
+        boff_raw = op.get('baselineOffset')
         boff = _baseline_offset(slot, size)
+        if isinstance(boff_raw, int) and not isinstance(boff_raw, bool):
+            if boff_raw >= 0:
+                boff = boff_raw
+        elif isinstance(boff_raw, float) and math.isfinite(boff_raw) and boff_raw >= 0:
+            boff = boff_raw
         baselines = [first_top + i * pitch + boff for i in range(n_lines)]
         laid = eng.layout_layer(slot, size, lines, starts, baselines,
                                 letter_space, outline_rgb)

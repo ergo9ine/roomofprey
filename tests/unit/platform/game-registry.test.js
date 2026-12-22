@@ -1,6 +1,11 @@
 // Consolidated unit suite (1 source file): tests/unit/platform/game-registry.test.js
 import { createProfile, ENDING_BANK_BYTES, ENDING_MAX_ID, getSwitchEnd, PROFILE_LAYOUT, setSwitchEndOn } from '../../../src/game/profile.js';
-import { DEFAULT_GAME_ID, getActiveGamePack, getGamePack, parseGameSelection, resolveGamePackFromSearch, ROP1_PACK, ROP2_PACK, ROP3_PACK, SERIES_GAME_IDS, SERIES_PACKS, setActiveGamePack } from '../../../src/game/registry.js';
+import { DEFAULT_GAME_ID, getActiveGamePack, getGamePack, parseGameSelection, resolveGamePackFromSearch, ROP1_PACK, ROP2_PACK, ROP3_PACK, ROP4_PACK, SERIES_GAME_IDS, SERIES_PACKS, setActiveGamePack } from '../../../src/game/registry.js';
+import { ROP1_PACK as ROP1_PACK_DIRECT } from '../../../src/game/packs/rop1-pack.js';
+import { ROP2_PACK as ROP2_PACK_DIRECT } from '../../../src/game/packs/rop2-pack.js';
+import { ROP3_PACK as ROP3_PACK_DIRECT } from '../../../src/game/packs/rop3-pack.js';
+import { ROP4_PACK as ROP4_PACK_DIRECT } from '../../../src/game/packs/rop4-pack.js';
+import { getActiveGamePack as getActiveGamePackDirect, setActiveGamePack as setActiveGamePackDirect } from '../../../src/game/active-pack.js';
 import { CONDITION_CODE_MAX, CONDITION_WIDTHS, decodeFunctionChunk, FUNCTION_OPCODE_MAX, FUNCTION_WIDTHS, functionWidth, normalizeGeometry, ROP1_GEOMETRY, ScriptDecodeError } from '../../../src/game/script.js';
 import { MINIGAME_IDS } from '../../../src/minigames/constants.js';
 import { CONDITION_WIDTHS_ROP2, FUNCTION_WIDTHS_ROP2 } from '../../../src/packs/rop2/core/opcode.js';
@@ -149,6 +154,28 @@ test('setActiveGamePack publishes the chosen pack and refuses unregistered value
     setActiveGamePack(ROP1_PACK);
   }
   assert.equal(getActiveGamePack(), ROP1_PACK);
+});
+
+test('split pack modules: registry re-exports are identical objects sharing the live active-pack slot', () => {
+  assert.equal(ROP1_PACK_DIRECT, ROP1_PACK);
+  assert.equal(ROP2_PACK_DIRECT, ROP2_PACK);
+  assert.equal(ROP3_PACK_DIRECT, ROP3_PACK);
+  assert.equal(ROP4_PACK_DIRECT, ROP4_PACK);
+  assert.equal(getActiveGamePackDirect, getActiveGamePack);
+  assert.equal(setActiveGamePackDirect, setActiveGamePack);
+  const previous = getActiveGamePack();
+  try {
+    setActiveGamePackDirect(ROP2_PACK);
+    assert.equal(getActiveGamePack(), ROP2_PACK);
+    assert.equal(getActiveGamePackDirect(), ROP2_PACK);
+    setActiveGamePack(ROP1_PACK);
+    assert.equal(getActiveGamePackDirect(), ROP1_PACK);
+    assert.equal(getActiveGamePack(), ROP1_PACK);
+  } finally {
+    setActiveGamePackDirect(previous);
+  }
+  assert.equal(getActiveGamePack(), previous);
+  assert.equal(getActiveGamePackDirect(), previous);
 });
 
 test('script geometry seam: default decodes byte-identical, foreign pack widens the opcode space', () => {

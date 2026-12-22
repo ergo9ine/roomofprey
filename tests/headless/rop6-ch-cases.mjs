@@ -244,12 +244,13 @@ async function buildDragStage(page) {
         const item = [dv.getInt16(4, true), dv.getInt16(6, true), dv.getInt16(8, true)].find((v) => v !== -1);
         mpop = txmod.createRoP6ItemPop();
         mpop.show(item, 0, { fromInven: true });
+        for (let i = 0; i < txmod.ROP6_ITEMPOP_TIMING.holdStartAge; i += 1) mpop.tick();
         const els = popMount.elements || [];
         const tall = els.find((el) => el.name === '_pnlTAll');
         const ar = tall && popMount.adj ? popMount.adj.get(tall.offset) : null;
         const rc = ar || (tall ? tall.rect : null);
         if (!rc) return { shown: false, refusal: 'no-talltwin' };
-        return { shown: true, item, x: rc.x + (rc.w >> 1), y: rc.y + (rc.h >> 1) };
+        return { shown: true, item, state: mpop.state, age: mpop.age, x: rc.x + (rc.w >> 1), y: rc.y + (rc.h >> 1) };
       },
       failText: () => imod.showRoP6InvenMergeFail({ popupMount, tables }).texts.main,
       async paintFrames() {
@@ -265,8 +266,11 @@ async function buildDragStage(page) {
     canvas.addEventListener('touchstart', (ev) => {
       ev.preventDefault();
       window.__r6ch.moves = 0;
-      if (mpop) return; // modal pop swallows press (OnKeypress key 6 -> return 1)
       const d = window.__r6ch.toDesign(ev);
+      if (mpop) {
+        txmod.roP6ItemPopTap(popMount, mpop, d.x, d.y, 'press');
+        return;
+      }
       imod.keyRoP6Inven(st, imod.ROP6_INVEN_KEY.PRESS, d.x, d.y);
     }, { passive: false });
     canvas.addEventListener('touchmove', (ev) => {
@@ -285,9 +289,11 @@ async function buildDragStage(page) {
         const o = txmod.roP6ItemPopTap(popMount, mpop, d.x, d.y, 'release');
         let out;
         if (o.k === 'itempop-inven') {
-          const f = loop.invenMergePopClose();
+          for (let i = 0; i < txmod.ROP6_ITEMPOP_TIMING.exitTicks; i += 1) mpop.tick();
+          const exitTick = mpop.exitTick;
+          const f = mpop.state === 3 ? loop.invenMergePopClose() : null;
           mpop = null;
-          out = { pop: 'merge', tap: o.k, fired: f.fired === undefined ? null : f.fired };
+          out = { pop: 'merge', tap: o.k, exitTick, fired: f && f.fired !== undefined ? f.fired : null };
         } else {
           out = { pop: 'merge', tap: o.k || null, refusal: o.refusal || null };
         }
@@ -339,8 +345,10 @@ const rop6MobileInvenDragTouch = {
     const mpop = await page.evaluate(() => window.__r6ch.mergePopShow());
     assert.equal(mpop.shown, true, `merge pop mounts (${mpop.refusal || 'ok'})`);
     assert.equal(mpop.item, 11, 'the pop shows the merged cutter (SET_12 head)');
+    assert.deepEqual([mpop.state, mpop.age], [1, 19], 'hold begins at age 19');
     const ptap = await realTap(page, mpop.x, mpop.y);
     assert.equal(ptap.out.tap, 'itempop-inven', 'RELEASE on _pnlTAll takes the inven leg');
+    assert.equal(ptap.out.exitTick, 25, 'exit completes at tick 25');
     assert.equal(ptap.out.fired, 15, 'touch close fires [0x4b4] (SetState(5) @0x1aa28a)');
     // the ItemPop-close verb re-fires [0x4b4] (sticky, SetState(5) @0x18efd4 -> @0x159426).
     const fired = await page.evaluate(() => window.__r6ch.mergePopClose());

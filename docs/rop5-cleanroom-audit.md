@@ -6,6 +6,8 @@
 
 회색도시(팩5, Gray City 1) 웹 포팅(`src/packs/rop5/**`)을 원본 APK(`회색도시_64bit_v5.apk`)와 대조하는 클린룸 감사의 현재 상태다. 이 문서와 [원본 버그 후보](rop5-original-bug-candidates.md)는 감사 및 포트 검증 기록에서 정리된다.
 
+2026년 12월 22일 [포팅 결함 18건](rop5-port-fixes.md)과 [화면 비교 실패 49개](rop5-port-fixes.md#화면-비교-실패-49개-수정과-재검증)를 수정했다. 원본과 초기 상태를 맞춘 화면 비교 64개가 모두 통과했다. 실제 조작 경로와 자동 검사에서 직접 진입한 장면은 수정 기록에서 구분한다.
+
 ## 방법
 
 - 근거는 `tools/apk-kb/packs.mjs`에 정의된 단일 APK 정본이다: 원본 APK `회색도시_64bit_v5.apk` (`apkTracked: false`), 게스트 ARM32 Thumb-2 ELF `assets/guest/libmyst.original.arm32` (`2,843,384` B; `PT_LOAD` `0x0..0x29b980` RX, `0x29cd98..0x2bd24c` RW, `.cache/apk-kb/rop5/binaries/libmyst.original.arm32`), 데이터 컨테이너 `assets/game/city1.offline.pack`, Android 호스트 브리지(`classes.dex`, `lib/arm64-v8a/libmoderncity_bridge.so`), 스테이징 자산 `public/assets5/` (`6,004` 파일, `419,390,288` B, `blobs/{gameui.png,sprite.png,slm.png,xlsx.png,script000.png}/`).
@@ -34,7 +36,7 @@
 | S13 | 미니게임·QTE A (`Montage` 폼 39, `op241` 등) | 도달 불가 1<br>7종 미니게임·QTE(`op140..146`, `op239..245`) 동작 확인; 데드 `chunk 29 blk 27041@892` 도달 불가 제외 | 승인된 보정 5 (`ROP5-B16`, `ROP5-B17`, `ROP5-B18`, `ROP5-B19`, `ROP5-B20`)<br>`QTE` 틱 누적(`B16`), 슬라이드 `hasDown`/동일프레임(`B17`), MiniRush `spawnTimer`/`TDown` 분리(`B18`), `DialLock` 데드존/`RollNumberLock` `s32`(`B19`), `Montage` `reg 74` 숨김(`B20`); `ROP5_QTE_DIM_ALPHA/100` 포팅 수정 |
 | S14 | 미니게임·QTE B (타임업·게임오버 재시도 폼 59 등) | 이상 없음 · 웹 적응 (유료 재시도 거절)<br>타임업(`op256`) 및 게임오버 폼 59(`op255` 110건, `StartNetwork(0x1d) @0x1424e8` 오프라인 거절) 확인 | 결함 없음<br>QTE 종료·재시도 전환 및 `ROP5-OFFLINE-FORMS` 유료 재시도 정직 거절 유지 |
 | S15 | 저장·불러오기·IndexedDB 11+ MB 다챕터 세이브 (`SfA`, `dg.<0..24>`) | 이상 없음 · 웹 적응 (`ROP5-STORAGE-IDB`)<br>`SfA/0,2,3,4`·`dg.<0..24>`·`11+ MB` IndexedDB 저장 및 미사용 `SaveSfBFile @0x18ad00`(0-caller) 비호출 패리티 확인 | 결함 없음 (포팅 수정 완결, 도달 불가/고유 구조 1 `SaveUserData stage8`)<br>`save.js`/`save-archive.js` (`b64ToBytes`, `rop5ListSavedChapters`, `installRoP5Save`, `rop5TransferFlushLive`/`applyImport` 롤백) 포팅 수정 |
-| S16 | 오디오·보이스·진동 (`SOUND` 4,177행, `voice-stub`) | 원본 무동작 유지 1 (`ROP5-VOICE-STUB`); 1차 감사 이상 없음<br>`SOUND` 4,177행·`PlayUISoundFxForOption @0x10f7ac`·`SetBgmVolDown @0x10f542`(70%)·`@0x13e15c` 무동작 유지 확인 | 승인된 보정 2 (`ROP5-B11`, `ROP5-B21`)<br>`CheckAndPlayForFirstPlay` 루프 SFX 채널 `c` 볼륨(`B11`), 명시적 BGM 정지/교체/볼륨 변경 시 `duckRef` 정리(`B21`); `audio.js` `freshChannel(100)`·`op97` `isLoop`·`baseVol>0` 및 `boot.js` `dispatchAudio`/`playAudioEvent` 정책 전달 수정 |
+| S16 | 오디오·보이스·진동 (`SOUND` 4,177행, 음성 다시 재생) | 원본은 무동작, 웹판은 현재 음성을 다시 재생한다.<br>`SOUND` 4,177행·`PlayUISoundFxForOption @0x10f7ac`·`SetBgmVolDown @0x10f542`(70%)·`@0x13e15c` 무동작 확인 | 승인된 보정 2 (`ROP5-B11`, `ROP5-B21`)<br>`CheckAndPlayForFirstPlay` 루프 SFX 채널 `c` 볼륨(`B11`), 명시적 BGM 정지/교체/볼륨 변경 시 `duckRef` 정리(`B21`); `audio.js` `freshChannel(100)`·`op97` `isLoop`·`baseVol>0` 및 `boot.js` `dispatchAudio`/`playAudioEvent` 정책 전달 수정 |
 | S17 | 챕터 클리어·엔딩·16/16 루트 (`op83`, `chapter-clear:15`) | 이상 없음<br>메인 16/16 루트(`op83`, `chapter-clear:15`) 및 추가 챕터 `op208` (`SetNetworkCB @0x112d35`, 8블록) 챕터 클리어 패리티 확인 | 결함 없음<br>2차 수정 후에도 `16/16` 루트 앵커(`endingSignal: "chapter-clear:15"`) 불변 확인 |
 | S18 | 타이머·시계·프레임 루프 | 이상 없음<br>`InitTimer`/`DrawTimer`/`ProcTimer2`, `ETimer` 레인 0·1 일시정지·`+4000ms` 유예(`NotifyResume @0x1511b8`) 및 `33ms` rAF 펌프 확인 | 승인된 보정 2 (`ROP5-B03`, `ROP5-B14`)<br>`DrawTimer` `00:60:00`/OOB `sx=190` 해소(`B03`), `NotifyResume` `+4000ms` 유예의 최초 타이머 지속 시간 상한 제한(`B14`) |
 | S19 | 프롤로그·챕터 분기·컷 콘텐츠 (`P5-01` `splash.mp4` 등) | 도달 불가·컷 콘텐츠 보존 (`P5-01` `splash.mp4` `418,814` B, 비직접 SLM `13+20`건)<br>스플래시 미참조·`198`개 `slm` 중 `SET_32`/`op77` 간접 참조 `13`건 및 정적 미참조 `20`건 보존 확인 | 결함 없음<br>컷 콘텐츠 100% 원형 보존 유지 |
@@ -103,7 +105,7 @@ Pack 5는 `roomofprey5.sfa`(`SfA` 인벨로프), 챕터별 체크포인트 `room
   - 루트 Form 43(`1_42.bin`)은 [`src/packs/rop5/ui/router.js`](../src/packs/rop5/ui/router.js)에서 비어 있지 않은 서피스 클립 가드와 함께 `layout: 'anchor'`를 채택해 12개 버튼 모두 `960x640` 위 겹침 없이 네이티브 앵커 좌표에 배치된다.
   - [`src/packs/rop5/render/scene.js`](../src/packs/rop5/render/scene.js) (`case 'choice'`)는 화면 밖 원시 블롭 사각형 대신 앵커 배치된 `ch.rows` (`placeRoP5ChoiceRows`)로 그린다.
 
-#### 2.4 `k2` 프로필 소멸자, `k10` `RunSelectEvent`, `PlayDirection_ChapterClear`, 오프라인 폼 목적지 및 네이티브 `voice-stub`
+#### 2.4 `k2` 프로필 소멸자, `k10` `RunSelectEvent`, `PlayDirection_ChapterClear`, 오프라인 폼 목적지 및 대사 음성
 - **`k10` (`GS+0x2588a` `SwitchSelectBef`) & `m4` (`GS+0x257ce` `SwitchSelectCur`)**:
   - `GetIndexSwitchSelect @0x11b06c` (`(kind & 0xffff) < 500 && 0 <= sel <= 2 ? 3*kind + sel : -1`), `SetSwitchSelectCur @0x11b138` / `@0x11b1b0` (`SelectBef` 설정, 형제 `SelectCur` 비트 클리어 후 `SelectCur` 설정), `GetSwitchSelectCur @0x11b0b8`, `GetSwitchSelectBef @0x11b1d4` (OOB 시 `-1` 반환, Thumb-2 ELF 교차 검증 완료).
   - `createRoP5GameSwitch`, `boot.js` `select-answer`(`RunSelectEvent @0x14054a`), `choiceRowColorsOf`(`DrawSelectAns @0x14067e`), `buildEandD`(`m4`), `kGameFields` / `applyKLane`(`k10`)에 배선 완료.
@@ -116,8 +118,7 @@ Pack 5는 `roomofprey5.sfa`(`SfA` 인벨로프), 챕터별 체크포인트 `room
 - **오프라인 폼 목적지**:
   - 루트 선택자 `0`(`intro`)은 `enter-intro`(`router.takeEnterIntro()`, `boot.js`에서 `world = 'title'` 갱신)을 방출한다.
   - 루트 선택자 `3..7`(`extra` 폼 48, `shop` 폼 62, `invitation` 폼 63, `friend` 폼 64, `boasting` 폼 67) 및 `profile`(폼 66)은 포트 기반 오프라인 화면을 열어 손가락 터치 가능한 `CancelBtn`으로 `route` 화면에 안전하게 복귀한다(오프라인 정책: 에피소드·소모품 보유 처리, 카카오 소셜 화면 안전 종료).
-- **`voice-stub` (네이티브 충실 무동작 유지)**:
-  - `cEventTalkS::_pnlTouchVoice__OnKeypress @0x13e15c`는 `libmyst.original.arm32`에서 정확히 4바이트 `movs r0, #0; bx lr` (부작용 없이 미처리 `0` 반환)로 컴파일된다. `boot.js` (`where: 'voice-stub'`)에서 그대로 보존했다.
+- **대사 음성**은 원본과 웹판의 처리 방식을 구분한다. 원본 `cEventTalkS::_pnlTouchVoice__OnKeypress @0x13e15c`는 0을 반환한다. 웹판은 음성이 있는 현재 대사를 다시 재생하고 진행 위치를 유지한다. [호스트 정책](rop5-original-bug-fixes.md)에 근거를 기록했다.
 
 ### 3. 좁은 Thumb-2 `cflScript` VM 서브 오라클
 

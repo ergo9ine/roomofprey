@@ -318,6 +318,7 @@ test('title Intro: RBB1 answers New Game through the offline menu policy', async
   assert.equal(mock.canvas.dataset.rop5Form, '43', 'Enter on the pre-title opens the RouteMap');
   const node = handle.router().rowsOf('route').find((r) => r.kind === 'route-node' && r.chapter === 0);
   assert.ok(node, 'EP.1 route node present');
+  await Promise.resolve(); // the first node now shares the pre-title tap coordinates
   mock.emitPointer('pointerdown', { clientX: node.rect.x + Math.round(node.rect.w / 2), clientY: node.rect.y + Math.round(node.rect.h / 2) });
   mock.emitPointer('pointerup', { clientX: node.rect.x + Math.round(node.rect.w / 2), clientY: node.rect.y + Math.round(node.rect.h / 2) });
   handle.frame();

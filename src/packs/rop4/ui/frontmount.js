@@ -20,6 +20,7 @@ import { createFrontEnd } from './frontend.js';
 import { FRAME } from './framehost.js';
 import { createGameHud } from './frames/gamehud.js';
 import { EpisodeBuy4 } from './episode-buy.js';
+import { Rop4Renderer, getRop4RendererForCanvas } from '../render/index.js';
 import { createGestureGate, observeHostLayout } from '../../../ui/gesture-gate.js';
 
 /** Phase names the page publishes (canvas.dataset.rop4Phase) per frame class. */
@@ -185,7 +186,9 @@ const keyMask = (event) => {
  * @param {object} o.hooks page seams: sound(entry), exit(), vibrate(ms), optionsRead(), optionsWrite(bytes), external(id, ctl),
  *   onFrame(name, frame), periodChanged(periodMs), isCurrent(), error(error), openUrl(url, kind), episodeBuyReturn()
  */
-export function createFrontMount({ canvas, shell, fetchJson, font = null, services = {}, hooks = {}, gf = null, inv = null, gesture = createGestureGate(), lcd = { w: 400, h: 240 }, now = () => performance.now() }) {
+export function createFrontMount({ canvas, shell, fetchJson, font = null, services = {}, hooks = {}, gf = null, inv = null, renderer = null, gesture = createGestureGate(), lcd = { w: 400, h: 240 }, now = () => performance.now() }) {
+  const activeRenderer = renderer
+    ?? (canvas ? (getRop4RendererForCanvas(canvas) ?? new Rop4Renderer(canvas, { width: lcd.w, height: lcd.h })) : null);
   let fe = null;
   let ensurePromise = null;
   let timer = null;
@@ -243,6 +246,20 @@ export function createFrontMount({ canvas, shell, fetchJson, font = null, servic
 
   const paintNow = () => {
     if (!fe) return;
+    if (activeRenderer && typeof fe.paintFb === 'function') {
+      if (episodeModal) {
+        activeRenderer.restoreSnapshot('episode');
+        const g = fe.host.gfx;
+        g.reset();
+        episodeModal.draw(g);
+        fe.paintOverFb(activeRenderer.fb, g.ops);
+        activeRenderer.present();
+      } else {
+        fe.paintFb(activeRenderer.fb);
+        activeRenderer.present();
+      }
+      return;
+    }
     const ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
     if (!ctx) return;
     if (!rgba) rgba = new Uint8ClampedArray(lcd.w * lcd.h * 4);
@@ -482,6 +499,7 @@ export function createFrontMount({ canvas, shell, fetchJson, font = null, servic
     for (const [target, type, fn, opt] of listeners.splice(0)) target.removeEventListener(type, fn, opt);
     episodeModal = null;
     episodeBase = null;
+    activeRenderer?.clearSnapshot?.('episode');
   }
 
   /** The GameFrame HUD at the bottom of the frame stack (GameImpl ChangeFrame(1, 2) created it), or null. */
@@ -530,9 +548,12 @@ export function createFrontMount({ canvas, shell, fetchJson, font = null, servic
       if (episodeModal?.session === session && episodeModal.active) return true;
       if (session.wait !== 'episodebuy' || !session.epBuy4) return false;
       if (active) stop();
-      const ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
-      episodeBase = ctx?.getImageData?.(0, 0, lcd.w, lcd.h)?.data.slice()
-        ?? rgba?.slice() ?? new Uint8ClampedArray(lcd.w * lcd.h * 4);
+      if (activeRenderer) activeRenderer.captureSnapshot('episode');
+      else {
+        const ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
+        episodeBase = ctx?.getImageData?.(0, 0, lcd.w, lcd.h)?.data.slice()
+          ?? rgba?.slice() ?? new Uint8ClampedArray(lcd.w * lcd.h * 4);
+      }
       fe.host.touchInitAll();
       episodeModal = new EpisodeBuy4(fe.host, session);
       episodeModal.open();
@@ -590,6 +611,7 @@ export function createFrontMount({ canvas, shell, fetchJson, font = null, servic
         if (fe.frame !== hudFrame() && !active) activate();
       },
       paintOver(rgbaFrame, ops) { fe.paintOver(rgbaFrame, ops); },
+      paintOverFb(fb, ops) { fe.paintOverFb(fb, ops); },
       /** A page-owned frame the HUD pushed (inventory, ...) closed: ReturnFrame onto the GameFrame. */
       popExternal() {
         if (!fe) return;

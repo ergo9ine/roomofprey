@@ -547,6 +547,14 @@ class Pack5EventGoldenFixtureTests(unittest.TestCase):
                         f"(setNo=231 x{count_231})",
                     )
 
+    def test_event_insight_exact_tick_sequence(self) -> None:
+        # Exact ticks pin the measured cumulative timeline for this scenario.
+        path = EVENT_FIXTURE_DIR / "event_insight_22_and_subs_34.json"
+        with path.open("r", encoding="utf-8") as fh:
+            trace = json.load(fh)
+        ticks = [frame.get("tick") for frame in trace.get("frames") or []]
+        self.assertEqual(ticks, [10, 45, 95, 115, 125, 170, 235])
+
 
 class Pack5PureHelperTests(unittest.TestCase):
     @classmethod

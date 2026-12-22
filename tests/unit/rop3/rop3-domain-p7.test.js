@@ -2652,7 +2652,7 @@ test('DEFECT PIN (green): the port has no chapter-countdown paint and calls none
   // strip through timerhud.js from the host-read clock (move back means the
   // minigame frame drops the countdown again).
   const mini = fs.readFileSync(path.join(ROOT, 'src/packs/rop3/render/minigame.js'), 'utf8');
-  assert.ok(mini.includes("from './timerhud.js'") && mini.includes('paintRoP3TimerHud(ctx, plan.roomClock'), 'roomTimer paints the native strip');
+  assert.ok(mini.includes("from './timerhud.js'") && mini.includes('paintRoP3TimerHud(run.ctx, run.plan.roomClock'), 'roomTimer paints the native strip');
 });
 
 test('display coupling: snapshot remainingMs is derived, never baked (DEVICE-DERIVED)', () => {

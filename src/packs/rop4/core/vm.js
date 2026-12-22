@@ -507,6 +507,238 @@ const COND_CASE_ADDRS = Object.freeze([
   0x8bd78, 0x8bdb0, 0x8bde0, 0x8be44, 0x8badc, 0x8bb00, 0x8bb0c, 0x8bb54, 0x8bb88,
 ]);
 
+function evalCondBuyItem(_session, g, op) {
+  // cond 0 getBuyItem, case @0x8bbc4: GetBuyItem(gd, 2, op-1) @0x8bbdc =
+  // GetBitSwitch(gd+0x1847, op-1): bit (op-1)&7 of byte (op-1)>>3, LSB first.
+  const id = u8(op[0]);
+  if (id === 0) return false;
+  const idx = id - 1;
+  if (idx > 1) return false;
+  return g.buyItems[idx] === 1;
+}
+
+function evalCondCharSwitch(session, g, op, node, chunkId) {
+  // cond 1 charSwitchEq, case @0x8bc04: u8(op1) vs the s8 2-bit field
+  // GetSwitchChar4(g, s8(op0)) reads. Negative ids halt (unmodelled).
+  const id = s8(op[0]);
+  if (id < 0) {
+    session.halt({
+      message: `Game(rop4): cond 1 char id ${id} is negative (native floor-maps, unmodelled) at map ${session.mapId} chunk ${chunkId} offset ${node.offset}`,
+      chunkId, offset: node.offset, opcode: 1,
+    });
+    return false;
+  }
+  return u8(op[1]) === getSwitchChar4(g, id);
+}
+
+function evalCondDefaultSwTriple(session, _g, op, node, chunkId) {
+  // cond 3 defaultSwTriple, case @0x8bc68 tail-calls OnCondDefaultSw
+  // @0x88d4c: three s16-LE ids; -1 skipped, others must read non-zero.
+  const ids = [s16(op[0], op[1]), s16(op[2], op[3]), s16(op[4], op[5])];
+  // Room 103 C7 repeats the rod test at +56, hiding F5 even after F4 set 847.
+  if (session.mapId === 103 && chunkId === 7 && node.offset === 56 &&
+      ids[0] === 848 && ids[1] === -1 && ids[2] === -1 &&
+      applyRoP4Patch(session.patchPolicy, 'ROP4-B39', 'vm.roomCondition', { mapId: 103, from: 848, to: 847 })) {
+    ids[0] = 847;
+  }
+  for (const id of ids) {
+    if (id === -1) continue;
+    if (session.switchEventBit4(id, node, chunkId) === 0) return false;
+  }
+  return true;
+}
+
+function evalCondEndBit(session, _g, op) {
+  // cond 5 endBit, case @0x8bc88: s8(GetEndBit(id)) > 0 (call @0x90458).
+  const id = u8(op[0]);
+  if (id > session.endingLayout.maxId) return false;
+  return getSwitchEnd(session.profile, id, session.endingLayout) > 0;
+}
+
+function evalCondKeywordSwitch(_s, g, op) {
+  // cond 7 keywordSwitchEq, case @0x8bcdc: field via keywordField4;
+  // pol 1|2 -> field !== 0, any other pol -> field === 0.
+  const id = u8(op[0]);
+  const pol = u8(op[1]);
+  const field = keywordField4(g, id);
+  if (pol === 1 || pol === 2) return field !== 0;
+  return field === 0;
+}
+
+function evalCondParamValue(session, g, op, node, chunkId) {
+  // cond 8 checkParamValue, case @0x8bd18 tail-calls @0x909a4: mode 0 ->
+  // mem < threshold, else mem >= threshold. Negative ids halt.
+  const id = s8(op[0]);
+  if (id < 0) {
+    session.halt({
+      message: `Game(rop4): cond 8 param id ${id} is negative (native floor-maps, unmodelled) at map ${session.mapId} chunk ${chunkId} offset ${node.offset}`,
+      chunkId, offset: node.offset, opcode: 8,
+    });
+    return false;
+  }
+  const threshold = s8(op[1]);
+  const mode = s8(op[2]);
+  const mem = getParamValue4(g, id);
+  if (mode === 0) return mem < threshold;
+  return mem >= threshold;
+}
+
+function evalCondTimerRemain(session, g, op) {
+  // cond 12 timerRemain, case @0x8bde0: armed timer required, else false;
+  // mode 0 -> threshold > remain, else threshold <= remain.
+  const t = g.insTimer4;
+  if (!t || typeof t !== 'object' || !(t.accMs > 0)) return false;
+  const remain = clk4.curRemain(session.clock4(), Number.isFinite(session.nowMs4) ? session.nowMs4 : 0);
+  const threshold = u8(op[0]) * 1000;
+  return u8(op[1]) === 0 ? threshold > remain : threshold <= remain;
+}
+
+function evalCondSetEdgeMap(session, g, op, node, chunkId) {
+  // cond 18 setEdgeMap, case @0x8bb88: store verbatim, always true;
+  // slot > 3 halts. Every evaluation sets mapSetBack4 = (slot === 1).
+  const slot = u8(op[0]);
+  const eventId = u8(op[1]);
+  if (slot > 3) {
+    session.halt({
+      message: `Game(rop4): cond 18 edge slot ${slot} outside 0..3 at map ${session.mapId} chunk ${chunkId} offset ${node.offset}`,
+      chunkId, offset: node.offset, opcode: 18,
+    });
+    return false;
+  }
+  setEdgeMap(g, slot, eventId);
+  g.mapSetBack4 = slot === 1 ? 1 : 0;
+  session.effects.push({ type: 'edgeMap', mapId: session.mapId, chunkId, slot, eventId });
+  return true;
+}
+
+function evalCondUnsupported(session, node, chunkId) {
+  const addr = node.code >= 0 && node.code < COND_CASE_ADDRS.length
+    ? ` (native case @0x${COND_CASE_ADDRS[node.code].toString(16)})` : '';
+  session.halt({
+    message: `Game(rop4): unsupported condition code ${node.code}${addr} at map ${session.mapId} chunk ${chunkId} offset ${node.offset}`,
+    chunkId, offset: node.offset, opcode: node.code,
+  });
+  return false;
+}
+
+const ROP4_COND_EVALUATORS = Object.freeze({
+  0: evalCondBuyItem,
+  1: evalCondCharSwitch,
+  2: (_s, g, op) => (g.cursorType & 0xff) === (op[0] & 0xff),
+  3: evalCondDefaultSwTriple,
+  4: (_s, g) => g.contextFlag !== 0,
+  5: evalCondEndBit,
+  6: (_s, g, op) => hasItem4(g, op[0] & 0xff),
+  7: evalCondKeywordSwitch,
+  8: evalCondParamValue,
+  9: (_s, g, op) => (op[0] & 0xff) === g.contextByte,
+  10: (_s, g, op) => getSwitchSelect4(g, (u8(op[1]) + (u8(op[0]) << 2)) | 0) === 1,
+  11: (_s, g, op) => getSwitchSitu4(g, op[0] & 0xff) === 1,
+  12: evalCondTimerRemain,
+  13: (_s, g, op) => u8(op[0]) === s8(g.triggerType ?? 0),
+  14: (_s, g, op) => (g.cursorType & 0xff) === 1 && (op[0] & 0xff) === (g.useData[0] | 0),
+  15: () => false,
+  18: evalCondSetEdgeMap,
+});
+
+function checkpointU8(v, label) {
+  if (!Number.isInteger(v) || v < 0 || v > 255) throw new RangeError(`importRoP4Checkpoint: ${label} must be a u8, got ${String(v)}`);
+  return v;
+}
+
+function checkpointBytes(arr, label, maxLen = null) {
+  if (!Array.isArray(arr)) throw new TypeError(`importRoP4Checkpoint: ${label} must be a byte array`);
+  if (maxLen !== null && arr.length > maxLen) {
+    throw new RangeError(`importRoP4Checkpoint: ${label} holds ${arr.length} bytes, past the ${maxLen}-byte record width`);
+  }
+  return arr.map((v) => checkpointU8(v, label));
+}
+
+function assertCheckpointPreconditions(session, data) {
+  session.throwIfBlocked();
+  if (data === null || typeof data !== 'object' || data.kind !== 'room-checkpoint-rop4' || data.version !== 1) {
+    throw new TypeError(`importRoP4Checkpoint: unsupported checkpoint ${data?.kind ?? 'missing'} v${data?.version ?? 'missing'}`);
+  }
+  if (session.wait !== null || session.funcQueue.length > 0) {
+    throw new Error(`importRoP4Checkpoint: room busy (wait=${session.wait}, queued=${session.funcQueue.length})`);
+  }
+  if (session.pendingRequest !== null || session.pendingMapId !== null) {
+    throw new Error('importRoP4Checkpoint: pending handoff or transition in flight');
+  }
+  if (!session.mapsById.has(data.mapId)) {
+    throw new RangeError(`importRoP4Checkpoint: unknown map ${data.mapId}`);
+  }
+}
+
+function importCheckpointCoreBanks(g, data) {
+  g.eventBytes = checkpointBytes(data.eventBytes ?? [], 'eventBytes');
+  g.situBytes4 = checkpointBytes(data.situBytes4 ?? [], 'situBytes4');
+  g.situBBytes4 = checkpointBytes(data.situBBytes ?? [], 'situBBytes', 0x17);
+  g.charBytes4 = checkpointBytes(data.charBytes4 ?? [], 'charBytes4');
+  g.charMirrorBytes4 = checkpointBytes(data.charMirrorBytes4 ?? [], 'charMirrorBytes4');
+  g.keywordBytes4 = checkpointBytes(data.keywordBytes4 ?? [], 'keywordBytes4', 0x33);
+  g.profileBytes4 = checkpointBytes(data.profileBytes4 ?? [], 'profileBytes4', 0x17);
+  if (!Array.isArray(data.paramBytes4) || data.paramBytes4.length !== ROP4_PARAM_CELL_COUNT) {
+    throw new TypeError(`importRoP4Checkpoint: paramBytes4 must hold exactly ${ROP4_PARAM_CELL_COUNT} cells`);
+  }
+  g.paramBytes4 = data.paramBytes4.map((v) => {
+    if (!Number.isInteger(v) || v < -128 || v > 255) {
+      throw new RangeError(`importRoP4Checkpoint: paramBytes4 cell must be an s8/u8 byte, got ${String(v)}`);
+    }
+    return v;
+  });
+  if (!Array.isArray(data.menuBytes) || data.menuBytes.length !== 4) {
+    throw new TypeError('importRoP4Checkpoint: menuBytes must hold the 4-lane tail gd+0x1878..0x187B');
+  }
+  g.menuFlags4 = data.menuBytes.slice(0, 3).map((v) => checkpointU8(v, 'menuBytes'));
+  g.menuByte4 = checkpointU8(data.menuBytes[3], 'menuBytes[3]');
+  g.saveByte4 = checkpointU8(data.saveByte4, 'saveByte4');
+  g.showTitleBusy4 = checkpointU8(data.showTitleBusy4, 'showTitleBusy4');
+}
+
+function importCheckpointObjectMap(data, key) {
+  if (!Array.isArray(data[key])) throw new TypeError(`importRoP4Checkpoint: ${key} must be an entry array`);
+  return new Map(data[key].map(([k, v]) => {
+    if (typeof k !== 'string') throw new TypeError(`importRoP4Checkpoint: ${key} key must be a string`);
+    return [k, checkpointU8(v, `${key}[${k}]`)];
+  }));
+}
+
+function importCheckpointTailLanes(g, data) {
+  if (data.passCharBytes4 === undefined) {
+    g.passCharBytes4 = [];
+  } else {
+    if (!Array.isArray(data.passCharBytes4) || data.passCharBytes4.length !== 3) {
+      throw new TypeError('importRoP4Checkpoint: passCharBytes4 must hold exactly the 3-byte record lane (+0x58..+0x5A)');
+    }
+    g.passCharBytes4 = data.passCharBytes4.map((v) => checkpointU8(v, 'passCharBytes4'));
+  }
+  if (data.itemSlots === undefined) {
+    g.itemSlots = [];
+  } else {
+    installItemBag4(g, data.itemSlots, 'itemSlots');
+  }
+  g.timeSwitches4 = [0, 1, 2, 3, 4].map((i) => (Array.isArray(data.timeSwitches4) && data.timeSwitches4[i] === 1 ? 1 : 0));
+  g.timelineSel4 = [0, 1].map((i) => (Array.isArray(data.timelineSel4) ? checkpointU8(data.timelineSel4[i] ?? 0, 'timelineSel4') : 0));
+  if (!Number.isInteger(data.timerLatch4)) throw new TypeError('importRoP4Checkpoint: timerLatch4 must be an integer');
+  g.timerLatch4 = data.timerLatch4;
+  for (const key of ['objSwitch4', 'objMotion4']) {
+    g[key] = importCheckpointObjectMap(data, key);
+  }
+  if (!Array.isArray(data.passChar4) || data.passChar4.length !== ROP4_PASSCHAR_CELL_COUNT) {
+    throw new TypeError(`importRoP4Checkpoint: passChar4 must hold exactly ${ROP4_PASSCHAR_CELL_COUNT} s16 cells`);
+  }
+  g.passChar4 = data.passChar4.map((v) => {
+    if (!Number.isInteger(v) || v < -32768 || v > 32767) {
+      throw new RangeError(`importRoP4Checkpoint: passChar4 cell must be an s16, got ${String(v)}`);
+    }
+    return v;
+  });
+  g.eventCostume4 = Array.from({ length: 36 }, (_, i) => (Array.isArray(data.eventCostume4) ? checkpointU8(data.eventCostume4[i] ?? 0, 'eventCostume4') : 0));
+  g.opaqueDGameBytes = checkpointBytes(data.opaqueDGameBytes ?? [], 'opaqueDGame');
+  g.opaqueCommonBytes = checkpointBytes(data.opaqueCommonBytes ?? [], 'opaqueCommon');
+}
+
 /** Thrown by RoP4GameSession.tickSkipping to end the frame once a pump parks a fresh wait. */
 const TICK_SKIP_STOP4 = { skipFrameEnd: true };
 
@@ -875,206 +1107,9 @@ export class RoP4GameSession {
    */
   evaluateCondition(node, chunkId) {
     const op = Array.from(node.operands);
-    const g = this.game;
-    switch (node.code) {
-      case 0: { // getBuyItem — case @0x8bbc4: operand 0 -> false, else kind-2 bit op-1
-        // [rop4-parity-vm] CORRECTION from the real onCondition under unicorn
-        // (rop4-vm-cpu.py condfuzz): the call is `GetBuyItem(gd, r1=2, r2=op-1)`
-        // @0x8bbdc-0x8bbec — `sub r2,r2,#1` is NOT dead, it is the s16 bit
-        // index. GetBuyItem @0x91404 kind 2 (@0x9144c) = `GetBitSwitch(gd+0x1847,
-        // op-1)` @0x8fefc: bit (op-1)&7 of byte (op-1)>>3, LSB first. So
-        // operand 1 tests bit 0 and operand 2 bit 1 of the SAME byte (two
-        // different cells, not one): `buyItems[op-1]`. Bits >= 2 have no
-        // in-port writer (corpus domain {1,2}) and read 0.
-        const id = u8(op[0]);
-        if (id === 0) return false;
-        const idx = id - 1;
-        if (idx > 1) return false;
-        return g.buyItems[idx] === 1;
-      }
-      case 1: { // charSwitchEq — case @0x8bc04: `u8(op1)` vs the s8 2-bit
-        // field `GameData @0x90244` reads (`Get2BitSwitch(gd+2, s8(op0))`
-        // `@0x8fe70`, MSB-first, then `lsl #0x18 / asr #0x18`). The reader
-        // is op110's bank (gd+2, written by `@0x903c8`); the comparison is
-        // strict (`cmp u8(op1), s8(field)`). ZERO corpus sites: native
-        // shape only, covered by synthetic units in rop4-switch.test.js.
-        // Negative s8 ids would floor-map into neighbouring bytes natively:
-        // halt rather than read a neighbour field.
-        const id = s8(op[0]);
-        if (id < 0) {
-          this.halt({
-            message: `Game(rop4): cond 1 char id ${id} is negative (native floor-maps, unmodelled) at map ${this.mapId} chunk ${chunkId} offset ${node.offset}`,
-            chunkId, offset: node.offset, opcode: 1,
-          });
-          return false;
-        }
-        return u8(op[1]) === getSwitchChar4(g, id);
-      }
-      case 2: { // cursorTypeEq — case @0x8bc38: `u8(operand)` vs the s8
-        // cursor-type byte returned by @0x5e5a8 (callee name unaudited,
-        // comparison shape exact: `cmp u8(op), s8(result)`).
-        return (g.cursorType & 0xff) === (op[0] & 0xff);
-      }
-      case 3: { // defaultSwTriple — case @0x8bc68 tail-calls `OnCondDefaultSw @0x88d4c` (`b` @0x8bc74):
-        // GetCondByteToken(6) @0x88d0c copies the 6 operand bytes, three `UM_ByteToInt16 @0xd2818`
-        // reads give s16-LE ids; an id of -1 is skipped (`cmn r5,#1` @0x88da8/@0x88df4), any other
-        // must read non-zero through `GameData::GetSwitchEvent` (`bl @0x88dd0; cmp r0,#0; beq FALSE`
-        // @0x88dd4-d8), TRUE after the third slot (`mov r0,#1` @0x88e08). The read is the RAW
-        // GameData bit, past the event bank too — see switchEventBit4.
-        const ids = [s16(op[0], op[1]), s16(op[2], op[3]), s16(op[4], op[5])];
-        // Room 103 C7 repeats the rod test at +56, hiding F5 even after F4 set 847.
-        if (this.mapId === 103 && chunkId === 7 && node.offset === 56 &&
-            ids[0] === 848 && ids[1] === -1 && ids[2] === -1 &&
-            applyRoP4Patch(this.patchPolicy, 'ROP4-B39', 'vm.roomCondition', { mapId: 103, from: 848, to: 847 })) {
-          ids[0] = 847;
-        }
-        for (const id of ids) {
-          if (id === -1) continue;
-          if (this.switchEventBit4(id, node, chunkId) === 0) return false;
-        }
-        return true;
-      }
-      case 4: // contextFlag — case @0x8bc78 returns the raw context byte
-        // (`ldrb r0,[ctx+#0xf]`, w0, no operands). Writer unaudited.
-        return g.contextFlag !== 0;
-      case 5: { // endBit — case @0x8bc88: `s8(GetEndBit(id)) > 0`
-        // (call @0x90458, `movle #0 / movgt #1`). 5 corpus sites.
-        const id = u8(op[0]);
-        if (id > this.endingLayout.maxId) return false;
-        return getSwitchEnd(this.profile, id, this.endingLayout) > 0;
-      }
-      case 6: { // haveItem — case @0x8bcb8 (`ldrb r1,[r5,#0xcc]` = u8
-        // item id) tail-calls `Item::HaveItem @0xa3d00`, which scans the 16
-        // halfword slots at `[0xb8obj+0x2e]` via `@0xa3c6c`
-        // (`ldrsh [obj+i*2+#0x2e] == u8(item)`): the compare is UNSIGNED, so
-        // the native domain is the full u8 (corpus: cond-6 ids 1..179 over 75
-        // sites, op48 writers 1..180 — 16 cond-6 sites above 127). The shared
-        // `haveItem` seam enforces RoP1's SIGNED (-128..127) item type and
-        // throws RangeError on ids 128..255, so RoP4 reads through the
-        // inventory model (`hasItem4` in `./inventory4.js`, the one owner of
-        // the held set) instead of routing through it.
-        const id = op[0] & 0xff;
-        return hasItem4(g, id);
-      }
-      case 7: { // keywordSwitchEq — case @0x8bcdc: `u8(op0)` keyword id
-        // via `GetSwitchKeyword @0x90474` (`Get2BitSwitch(gd+0x10b, id)`
-        // `@0x8fe70`, 2-bit MSB-first, s8-extended then `and #0xff`;
-        // bank written by op114 = SetSwitch number 0x72, arm `@0x87d7c`
-        // via `SetSwitchKeyword @0x90494`, guard id <= 199). Polarity
-        // is the u8 second operand: op1 in {1,2} takes the `@0x8be88`
-        // arm (true iff the field != 0); any other op1 takes the
-        // `rsbs/movlo` arm (true iff the field == 0). Corpus op1 is
-        // always 1 (19 sites); the zero-test arm is native-shape-only.
-        const id = u8(op[0]);
-        const pol = u8(op[1]);
-        const field = keywordField4(g, id);
-        if (pol === 1 || pol === 2) return field !== 0;
-        return field === 0;
-      }
-      case 8: { // checkParamValue — case @0x8bd18 tail-calls `@0x909a4`
-        // with s8 index `ldrsb [token+0xcc]`, s8 threshold
-        // `ldrsb [token+0xcd]`, s8 mode `ldrsb [token+0xce]`:
-        // `mem = ldrsb [g90+index+0x2fa]`; mode == 0 -> `1 iff
-        // mem < threshold` (`movlt #1`); mode != 0 -> `1 iff
-        // mem >= threshold` (`movge #1`). The 15 s8 cells are
-        // save-persisted (loader `r2=#0xf` copies `@0x8d7d4/@0x8dad4/
-        // @0x8ea20`); script writers are op116 (`SetParamValue @0x92ef8`,
-        // ids 1,3,6,7,8,9 over 75 corpus sites) and op60 (cell 0 only,
-        // unread — zero cond-8 sites read cell 0).
-        // Negative ids would floor-map below the bank natively
-        // (unmodelled): halt rather than read a neighbour cell.
-        const id = s8(op[0]);
-        if (id < 0) {
-          this.halt({
-            message: `Game(rop4): cond 8 param id ${id} is negative (native floor-maps, unmodelled) at map ${this.mapId} chunk ${chunkId} offset ${node.offset}`,
-            chunkId, offset: node.offset, opcode: 8,
-          });
-          return false;
-        }
-        const threshold = s8(op[1]);
-        const mode = s8(op[2]);
-        const mem = getParamValue4(g, id);
-        if (mode === 0) return mem < threshold;
-        return mem >= threshold;
-      }
-      case 9: { // contextByteEq — case @0x8bd44: `u8(operand)` vs the s8
-        // game-context byte (`ldrsb [g+0x90]+0x1855`). Strict integer
-        // equality (so s8 -1 matches only u8 255 arithmetically — here
-        // both sides are small ints, `===` is exact). Writer unaudited.
-        return (op[0] & 0xff) === g.contextByte;
-      }
-      case 10: { // selectSwitchEq — case @0x8bd78: index `op1 + (op0<<2)`
-        // (32-bit `add r1,r2,r1,lsl #2`, no masking), bit must be 1
-        // (call @0x909e4, low-byte-is-1). Bank packing re-verify vs
-        // @0x909e4 (see state4.js); fresh reads are 0 either way.
-        const index = (u8(op[1]) + (u8(op[0]) << 2)) | 0;
-        return getSwitchSelect4(g, index) === 1;
-      }
-      case 11: // situSwitchEq — case @0x8bdb0: bit must be 1 (call
-        // @0x90a88, low-byte-is-1). Same packing caveat as case 10.
-        return getSwitchSitu4(g, op[0] & 0xff) === 1;
-      case 12: { // timerRemain — case @0x8bde0 [rop4-parity-vm; native replayed under unicorn,
-        // tools/rop-audit/rop4-vm-cpu.py condfuzz, 60 random timer states]: operands u8 seconds, u8 mode.
-        // The chapter timer must be armed (64-bit limit [gd+0x18a0] > 0, `@0x8be04-0x8bea8`: hi > 0, or
-        // hi == 0 and lo != 0), else FALSE. remain = GetCurRemainTime @0x91c44 (live clock), threshold =
-        // seconds * 1000: mode 0 -> `threshold > remain` (`@0x8be30-0x8be3c`, signed hi then unsigned lo),
-        // mode != 0 -> `threshold <= remain` (`@0x8bec4-0x8bed8`). Zero corpus sites.
-        const t = g.insTimer4;
-        if (!t || typeof t !== 'object' || !(t.accMs > 0)) return false;
-        const remain = clk4.curRemain(this.clock4(), Number.isFinite(this.nowMs4) ? this.nowMs4 : 0);
-        const threshold = u8(op[0]) * 1000;
-        return u8(op[1]) === 0 ? threshold > remain : threshold <= remain;
-      }
-      case 13: // eventTrigger — case @0x8be44 [rop4-parity-vm]: `u8(operand) == s8([evmgr+#0xc0])`, the
-        // trigger byte CheckAndDoEvent stores (`strb r1,[r0,#0xc0]` @0x88ebc). Trigger 255 reads as -1 and
-        // so never equals an operand byte. Zero corpus sites.
-        return u8(op[0]) === s8(g.triggerType ?? 0);
-      case 14: { // useItemEq — case @0x8badc gates on the cursor type
-        // (`@0x5e5a8` low byte == 1, else @0x8be64 skipped = false), then
-        // @0x8be64 compares `u8(operand)` vs the s16 use-item id
-        // (`ldrsh [g+0x90]+0x1852`). Mirrors RoP2's cond-11 port shape;
-        // the _useData analogy is flagged (struct offset unaudited).
-        if ((g.cursorType & 0xff) !== 1) return false;
-        return (op[0] & 0xff) === (g.useData[0] | 0);
-      }
-      case 15: // hardFalse — case @0x8bacc targets the dispatch DEFAULT
-        // epilogue @0x8bb00 (`mov r0,#0`): always false, still encoded
-        // (190 corpus sites).
-        return false;
-      case 18: { // setEdgeMap — case @0x8bb88: `strb op1,[token+op0+#0xeb]`,
-        // always true (call @0x93e14, `mov r0,#1`). Corpus slots {1,2,3},
-        // event ids {1,2,3} (236 sites). Stored verbatim in the shared
-        // edge bank; alignment of the token-relative base vs the world
-        // edge test is flagged UNKNOWN. Out-of-range slots halt rather
-        // than corrupt neighbouring bytes.
-        const slot = u8(op[0]);
-        const eventId = u8(op[1]);
-        if (slot > 3) {
-          this.halt({
-            message: `Game(rop4): cond 18 edge slot ${slot} outside 0..3 at map ${this.mapId} chunk ${chunkId} offset ${node.offset}`,
-            chunkId, offset: node.offset, opcode: 18,
-          });
-          return false;
-        }
-        setEdgeMap(g, slot, eventId);
-        // `GameFrame::SetMapSetBack(slot == 1) @0x8bbb8 -> @0x93e14` (`strb r1,[frame,#0x180]`): EVERY
-        // cond-18 evaluation overwrites the GameFrame map-set-back flag with (slot == 1); the state-3
-        // room paint (`@0x96704` `ldrb [+0x180]; bne` -> DrawMapSetBack @0x94a64) reads it. The sole
-        // writer binary-wide (B/BL sweep: only @0x8bbb8).
-        g.mapSetBack4 = slot === 1 ? 1 : 0;
-        this.effects.push({ type: 'edgeMap', mapId: this.mapId, chunkId, slot, eventId });
-        return true;
-      }
-      default: {
-        const addr = node.code >= 0 && node.code < COND_CASE_ADDRS.length
-          ? ` (native case @0x${COND_CASE_ADDRS[node.code].toString(16)})` : '';
-        this.halt({
-          message: `Game(rop4): unsupported condition code ${node.code}${addr} at map ${this.mapId} chunk ${chunkId} offset ${node.offset}`,
-          chunkId, offset: node.offset, opcode: node.code,
-        });
-        return false;
-      }
-    }
+    const fn = Object.hasOwn(ROP4_COND_EVALUATORS, node.code) ? ROP4_COND_EVALUATORS[node.code] : null;
+    if (!fn) return evalCondUnsupported(this, node, chunkId);
+    return fn(this, this.game, op, node, chunkId);
   }
 
   /**
@@ -3401,54 +3436,9 @@ export class RoP4GameSession {
    * (NOT the shared-profile 5-byte shape).
    */
   importRoP4Checkpoint(data) {
-    this.throwIfBlocked();
-    if (data === null || typeof data !== 'object' || data.kind !== 'room-checkpoint-rop4' || data.version !== 1) {
-      throw new TypeError(`importRoP4Checkpoint: unsupported checkpoint ${data?.kind ?? 'missing'} v${data?.version ?? 'missing'}`);
-    }
-    if (this.wait !== null || this.funcQueue.length > 0) {
-      throw new Error(`importRoP4Checkpoint: room busy (wait=${this.wait}, queued=${this.funcQueue.length})`);
-    }
-    if (this.pendingRequest !== null || this.pendingMapId !== null) {
-      throw new Error('importRoP4Checkpoint: pending handoff or transition in flight');
-    }
-    if (!this.mapsById.has(data.mapId)) {
-      throw new RangeError(`importRoP4Checkpoint: unknown map ${data.mapId}`);
-    }
-    const u8 = (v, label) => {
-      if (!Number.isInteger(v) || v < 0 || v > 255) throw new RangeError(`importRoP4Checkpoint: ${label} must be a u8, got ${String(v)}`);
-      return v;
-    };
-    const bytes = (arr, label, maxLen = null) => {
-      if (!Array.isArray(arr)) throw new TypeError(`importRoP4Checkpoint: ${label} must be a byte array`);
-      if (maxLen !== null && arr.length > maxLen) {
-        throw new RangeError(`importRoP4Checkpoint: ${label} holds ${arr.length} bytes, past the ${maxLen}-byte record width`);
-      }
-      return arr.map((v) => u8(v, label));
-    };
+    assertCheckpointPreconditions(this, data);
     const g = this.game;
-    g.eventBytes = bytes(data.eventBytes ?? [], 'eventBytes');
-    g.situBytes4 = bytes(data.situBytes4 ?? [], 'situBytes4');
-    g.situBBytes4 = bytes(data.situBBytes ?? [], 'situBBytes', 0x17);
-    g.charBytes4 = bytes(data.charBytes4 ?? [], 'charBytes4');
-    g.charMirrorBytes4 = bytes(data.charMirrorBytes4 ?? [], 'charMirrorBytes4');
-    g.keywordBytes4 = bytes(data.keywordBytes4 ?? [], 'keywordBytes4', 0x33);
-    g.profileBytes4 = bytes(data.profileBytes4 ?? [], 'profileBytes4', 0x17);
-    if (!Array.isArray(data.paramBytes4) || data.paramBytes4.length !== ROP4_PARAM_CELL_COUNT) {
-      throw new TypeError(`importRoP4Checkpoint: paramBytes4 must hold exactly ${ROP4_PARAM_CELL_COUNT} cells`);
-    }
-    g.paramBytes4 = data.paramBytes4.map((v) => {
-      if (!Number.isInteger(v) || v < -128 || v > 255) {
-        throw new RangeError(`importRoP4Checkpoint: paramBytes4 cell must be an s8/u8 byte, got ${String(v)}`);
-      }
-      return v;
-    });
-    if (!Array.isArray(data.menuBytes) || data.menuBytes.length !== 4) {
-      throw new TypeError('importRoP4Checkpoint: menuBytes must hold the 4-lane tail gd+0x1878..0x187B');
-    }
-    g.menuFlags4 = data.menuBytes.slice(0, 3).map((v) => u8(v, 'menuBytes'));
-    g.menuByte4 = u8(data.menuBytes[3], 'menuBytes[3]');
-    g.saveByte4 = u8(data.saveByte4, 'saveByte4');
-    g.showTitleBusy4 = u8(data.showTitleBusy4, 'showTitleBusy4');
+    importCheckpointCoreBanks(g, data);
     this.installTimerRecord4(data.insTimer4 === undefined ? null : data.insTimer4);
     this.installInsTimerB4Record(data.insTimerB4 === undefined ? null : data.insTimerB4);
     // [p4-H10] V2-D1: restore the KGame record (FS_LoadKGameData @0x8f820 →
@@ -3460,56 +3450,11 @@ export class RoP4GameSession {
     this.startPlayTime4();
     // DGame +0x02 (gd+0 hero byte, load `strb [gd] @0x8d9bc`): s8 view (the
     // port cell keeps op28's signed form; the record byte is unsigned).
-    g.heroChar = s8(u8(data.heroChar === undefined ? 0 : u8(data.heroChar, 'heroChar')));
+    g.heroChar = s8(checkpointU8(data.heroChar === undefined ? 0 : data.heroChar, 'heroChar'));
     // DGame +0xb (cGVar+6 episode part, load @0x8d9c0..8d9c4): a legacy v1 record without
     // the lane is the zero install (byte 0) — never the importing session's live part.
-    this.epBuyPart4 = data.epBuyPart4 === undefined ? 0 : u8(data.epBuyPart4, 'epBuyPart4');
-    // DGame +0x58 (gd+0x05/06/07 pass-char bank): the 3-byte record lane.
-    // Native load OVERWRITES the three bytes from the record (absent/legacy
-    // = the zero-filled install), so a missing lane resets the bank.
-    if (data.passCharBytes4 === undefined) {
-      g.passCharBytes4 = [];
-    } else {
-      if (!Array.isArray(data.passCharBytes4) || data.passCharBytes4.length !== 3) {
-        throw new TypeError('importRoP4Checkpoint: passCharBytes4 must hold exactly the 3-byte record lane (+0x58..+0x5A)');
-      }
-      g.passCharBytes4 = data.passCharBytes4.map((v) => u8(v, 'passCharBytes4'));
-    }
-    // The Item record (FS_Load @0x8f6a0 -> Item::LoadData @0xa44e0, install
-    // step 4 @0x8fdb8): 16 s16 cells re-banked wholesale (native install is
-    // unconditional — a legacy record without the lane resets to empty,
-    // matching the FS_Load of a record whose item file was never written).
-    if (data.itemSlots === undefined) {
-      g.itemSlots = [];
-    } else {
-      installItemBag4(g, data.itemSlots, 'itemSlots');
-    }
-    // gd+0x58..0x5c (`FS_LoadDGameData @0x8dc68-0x8dcfc`: each byte `== 1 ? 1 : 0`) and gd+0x187c / 0x187d (raw);
-    // a legacy record without the lanes is the zero install.
-    g.timeSwitches4 = [0, 1, 2, 3, 4].map((i) => (Array.isArray(data.timeSwitches4) && data.timeSwitches4[i] === 1 ? 1 : 0));
-    g.timelineSel4 = [0, 1].map((i) => (Array.isArray(data.timelineSel4) ? u8(data.timelineSel4[i] ?? 0, 'timelineSel4') : 0));
-    if (!Number.isInteger(data.timerLatch4)) throw new TypeError('importRoP4Checkpoint: timerLatch4 must be an integer');
-    g.timerLatch4 = data.timerLatch4;
-    for (const [label, key] of [['objSwitch4', 'objSwitch4'], ['objMotion4', 'objMotion4']]) {
-      if (!Array.isArray(data[key])) throw new TypeError(`importRoP4Checkpoint: ${label} must be an entry array`);
-      g[key] = new Map(data[key].map(([k, v]) => {
-        if (typeof k !== 'string') throw new TypeError(`importRoP4Checkpoint: ${label} key must be a string`);
-        return [k, u8(v, `${label}[${k}]`)];
-      }));
-    }
-    if (!Array.isArray(data.passChar4) || data.passChar4.length !== ROP4_PASSCHAR_CELL_COUNT) {
-      throw new TypeError(`importRoP4Checkpoint: passChar4 must hold exactly ${ROP4_PASSCHAR_CELL_COUNT} s16 cells`);
-    }
-    g.passChar4 = data.passChar4.map((v) => {
-      if (!Number.isInteger(v) || v < -32768 || v > 32767) {
-        throw new RangeError(`importRoP4Checkpoint: passChar4 cell must be an s16, got ${String(v)}`);
-      }
-      return v;
-    });
-    // gd+8..0x2b (`FS_LoadDGameData @0x8d90c`: the 36 record bytes back, raw); a legacy record without the lane is the zero install
-    g.eventCostume4 = Array.from({ length: 36 }, (_, i) => (Array.isArray(data.eventCostume4) ? u8(data.eventCostume4[i] ?? 0, 'eventCostume4') : 0));
-    g.opaqueDGameBytes = bytes(data.opaqueDGameBytes ?? [], 'opaqueDGame');
-    g.opaqueCommonBytes = bytes(data.opaqueCommonBytes ?? [], 'opaqueCommon');
+    this.epBuyPart4 = data.epBuyPart4 === undefined ? 0 : checkpointU8(data.epBuyPart4, 'epBuyPart4');
+    importCheckpointTailLanes(g, data);
     extendRoP4State(g);
     mergeProfileEndings(this.profile, { endings: data.endings }, this.endingLayout);
     this.route = null;

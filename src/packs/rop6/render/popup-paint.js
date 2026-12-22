@@ -2,17 +2,23 @@
  *
  * Pure op builders (the wave convention; cf. `talkextras-paint.js`): every op
  * carries the device's geometry (form-3 blob rects), strings (host-resolved),
- * and style (size / color / alpha from the OnDraw bodies). Op shapes:
+ * and style (size / raw outline word / alpha from the OnDraw bodies). Op shapes:
  * - {t:'dim', ...} — the `_pnlBlack` full-screen dim (`FillAlphaRect
  *   @0x1a057c`, alpha 0x50, via `_pnlBlack__OnDraw @0x18e04c`).
  * - {t:'marker', ...} — a visible art sprite's GEOMETRY. Explicitly not
  *   device art: sprite frames refuse (`rop6-popup-sprite-frame`); the host
  *   paints frames via the sprite path (`paintRoP6Frame`).
- * - {t:'text', ...} — an `EFont::DrawString @0x1930a0` run: 18px, centred
- *   (`asrs #1` halves `@0x18e9ac/@0x18e9b8`), body/small `0xffaab8c8`,
- *   title white. Rasterization belongs to the host (`text.js` contract).
- * - {t:'num', ...} — a `UIHelper_ImageFont::Draw @0x19dc94` number: 20px,
- *   `"%d"` / `"999999+"` (`"%d+"` fmt `@0x7b228c`, clamp `@0x18ea5c`).
+ * - {t:'text', ...} — an `EFont::DrawString @0x1930a0` run in slot 1 at
+ *   28 px and centred (`asrs #1` halves `@0x18e9ac/@0x18e9b8`). The `color`
+ *   field carries the raw `SetNOLFontColor` outline word with body/small
+ *   `0xffaab8c8` and title `0xffffffff` while the glyph fill rests at the
+ *   font default white `0xffffffff`. Rasterization belongs to the host
+ *   (`text.js` contract).
+ * - {t:'num', ...} — a `UIHelper_ImageFont::Draw @0x19dc94` number in the
+ *   raw `"%d"` / `"999999+"` format (`"%d+"` fmt `@0x7b228c`, clamp
+ *   `@0x18ea5c`). The raw `size` 20 is the DrawPoint alignment operand
+ *   `0x14 @0x18ea94` rather than a pixel size and the host paints the
+ *   actual SET112 24px digit images right-aligned inside the panel rect.
  * - {t:'custom', ...} — a SmallText/WithDraw custom-draw panel (the host
  *   calls the state's `draw`; `_pnlSText` instead-of `@0x18e9e6`,
  *   `_pnlText` in-addition `@0x18ea30`).
@@ -24,18 +30,28 @@
 import { ROP6_FONT_SLOTS } from './text.js'; // [p6-TXT] RC2-04 device font slots
 import { rop6PopupControlRect } from '../ui/popup.js';
 
-/** Body/small ink (`movw/movt 0xffaab8c8` in the four text OnDraws).
- *  [p6-TXT] RC2-04: font SLOT 1 = 28 px - every popup string goes through
- *  CommonPop::DrawCenterStr (theater @0x1e041c: SetNOLFontColor(1, ink)
- *  `movs r1,#1` @0x1e042e; DrawString(w>>1, h>>1, w, 0x12) @0x1e0448-56);
- *  the old 18 was the DrawString ALIGN operand 0x12, not a size. */
+/** Body/small outline word (`movw/movt 0xffaab8c8` passed to
+ *  SetNOLFontColor in the four text OnDraws). The raw word stays in
+ *  `color` for the existing op contract and the host paints the glyph
+ *  fill white with the channel swapped word as the outline stroke.
+ *  [p6-TXT] RC2-04: font SLOT 1 = 28 px and every popup string goes
+ *  through CommonPop::DrawCenterStr (theater @0x1e041c with
+ *  `movs r1,#1` @0x1e042e and DrawString(w>>1, h>>1, w, 0x12)
+ *  @0x1e0448-56). The old 18 was the DrawString ALIGN operand 0x12 and
+ *  never a size. */
 export const ROP6_POPUP_BODY_STYLE = Object.freeze({ size: ROP6_FONT_SLOTS[1].size, slot: 1, color: 0xffaab8c8 });
 
-/** Title ink (`mov.w r2,#-1` in `_pnlTitleText__OnDraw @0x18ea50`; theater
- *  DrawCenterStr call @0x1e04ec-f0). [p6-TXT] slot 1, 28 px. */
+/** Title outline word (`mov.w r2,#-1` passed to SetNOLFontColor in
+ *  `_pnlTitleText__OnDraw @0x18ea50` and the theater DrawCenterStr call
+ *  @0x1e04ec-f0). The raw word stays in `color` for the existing op
+ *  contract and the glyph fill rests at the font default white.
+ *  [p6-TXT] slot 1, 28 px. */
 export const ROP6_POPUP_TITLE_STYLE = Object.freeze({ size: ROP6_FONT_SLOTS[1].size, slot: 1, color: 0xffffffff });
 
-/** Point-number style (`movs r3,#0x14` in `DrawPoint @0x18ea94`). */
+/** Point-number style. The `movs r3,#0x14` operand in `DrawPoint @0x18ea94`
+ *  is right alignment rather than a size and the raw `size` 20 stays in
+ *  the op by the existing contract. The host paints SET112 24px digit
+ *  images right-aligned. */
 export const ROP6_POPUP_POINT_STYLE = Object.freeze({ size: 20 });
 
 /** Dim alpha (`movs r5,#0x50` in `_pnlBlack__OnDraw @0x18e062`). */
@@ -61,7 +77,7 @@ function textOp(cells, origin, spec) {
   const r = rop6PopupControlRect(cells, name, origin);
   if (!r || !str) return null;
   return {
-    t: 'text', str, panel: name,
+    t: 'text', str, panel: name, clip: r,
     cx: r.x + asrHalf(r.w), cy: r.y + asrHalf(r.h), w: r.w, h: r.h,
     size: style.size, slot: style.slot, deviceAlign: 0x12, color: style.color, alpha, align: 'center', cite, // [p6-TXT] slot + the device align byte
   };
@@ -126,9 +142,8 @@ export function popupPaintOps(state, cells = state.mount.cells, origin = state.o
       ops.push({
         t: 'num', str: formatRoP6PopupPoint(state.point), panel: '_pnlPointNum',
         cx: r.x + asrHalf(r.w), cy: r.y + asrHalf(r.h), w: r.w, h: r.h,
-        size: ROP6_POPUP_POINT_STYLE.size, alpha,
+        size: ROP6_POPUP_POINT_STYLE.size, alpha, align: 'right',
         cite: 'DrawPoint @0x18ea5c via _pnlPointNum__OnDraw @0x18eac8',
-        alignRefusal: 'rop6-popup-num-align (DrawPoint takes &panel+0x1c @0x18ea90; centred by family)',
       });
     }
   }
@@ -138,9 +153,8 @@ export function popupPaintOps(state, cells = state.mount.cells, origin = state.o
       ops.push({
         t: 'num', str: formatRoP6PopupPoint(state.curPoint), panel: '_pnlCurPoint',
         cx: r.x + asrHalf(r.w), cy: r.y + asrHalf(r.h), w: r.w, h: r.h,
-        size: ROP6_POPUP_POINT_STYLE.size, alpha,
+        size: ROP6_POPUP_POINT_STYLE.size, alpha, align: 'right',
         cite: 'DrawPoint @0x18ea5c via _pnlCurPoint__OnDraw @0x18eab8',
-        alignRefusal: 'rop6-popup-num-align (DrawPoint takes &panel+0x1c @0x18ea90; centred by family)',
       });
     }
   }

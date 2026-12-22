@@ -14,7 +14,7 @@ import { unlockRoP5Touch, roP5QteExit } from '../core/minigames/qte-engine.js';
 import { rop5MinigameForWaitKind, stepRoP5MinigameController } from '../core/minigames/minigame.js';
 import { roP5MontageTick } from '../core/minigames/montage.js';
 import { stepRoP5LockPick } from '../core/minigames/lockpick.js';
-import { createRoP5Jigsow, moveRoP5Jigsow, pressRoP5Jigsow, releaseRoP5Jigsow, roP5JigsowFormGeometry, stepRoP5Jigsow, takeRoP5JigsowSounds } from '../core/minigames/jigsaw.js';
+import { createRoP5Jigsow, handleRoP5JigsowInput, roP5JigsowFormGeometry, stepRoP5Jigsow, takeRoP5JigsowSounds } from '../core/minigames/jigsaw.js';
 import { setRoP5ScratchForeSizes, stepRoP5Scratch, roP5ScratchSurface } from '../core/minigames/scratch.js';
 import { pressRoP5Keypad, tickRoP5Keypad, takeRoP5KeypadSounds } from '../core/minigames/keypad.js';
 import { stepRoP5RollNumberLock } from '../core/minigames/roll.js';
@@ -26,7 +26,7 @@ export function rop5PlayStaffRowHeight(rt, bytes, wrapW) {
   return lineHeightRoP5(
     rt.slotFonts.slot1.height,
     rt.slotFonts.slot1.lineHeight,
-    layoutRoP5Dialogue(bytes, { maxWidth: wrapW, measure: rt.staffMeasure }).lines.length,
+    layoutRoP5Dialogue(bytes, { maxWidth: wrapW, measure: rt.staffMeasure, patchPolicy: rt.playPatchPolicy }).lines.length,
   );
 }
 
@@ -180,6 +180,7 @@ export function rop5PlayResetSceneState(rt) {
     rt.flashMove = null;
     rt.subfield = null;
     rt.parentField = null;
+    rt.itemChangeBlock = null;
     rt.bgEffectParkTicks = 0;
     rt.invenDrawer = null;
     rt.invenCapture = null;
@@ -209,7 +210,7 @@ export function rop5PlayResetSceneState(rt) {
     roP5QteExit(rt.qteEngine); // [p5-S13] a new fire never inherits a live QTE (ExitQTE: [0x1a] kept)
     rt.jigsow = null; // [P5-C31] a new fire never inherits a mounted Jigsaw
     rt.jigsowPending = null;
-    rt.jigsowTouch = { down: null, up: false, point: null, held: false };
+    rt.jigsowInputs = [];
     rt.jigsowGeom = null;
     rt.minigameMounted = null; // [p5-S01] P5-C06: same rule for a minigame mount
     rt.minigamePress = null;
@@ -332,11 +333,14 @@ export function rop5PlayDismissBoast(rt) {
   }
 
 /** [p5-S11] P5-C13: cGameInGameState::Finalize @0x150310 — slm ResetObserveMode_AllField @0x15031e (no port model),
-   *  ChStopAll @0x15032a, FreeState @0x150334, DTor @0x15033a — then the main menu. The router already ran CloseUI and
-   *  mounted the route (it owns the forms). */
+   *  ChStopAll @0x15032a, FreeState @0x150334, DTor @0x15033a — then the main menu. Router-driven exits may already
+   *  have mounted the route. Script-driven exits still own stale forms. */
 export function rop5PlayLeaveInGame(rt, via) {
     if (typeof rt.audio.stopAllForChapter === 'function') { try { rt.audio.stopAllForChapter(); } catch { /* expected: best effort */ } }
-    rt.enterMainMenu({ via, openRoute: false });
+    const stack = rt.router?.stackOf?.() ?? [];
+    const routed = stack.length === 1 && stack[0].screen === 'route';
+    if (!routed) rt.router?.closeUI?.(via);
+    rt.enterMainMenu({ via, openRoute: !routed });
   }
 
 /** Chapter-clear op83 leaves [ev+0xe8] pending; the host lane returns to RouteMap
@@ -368,6 +372,7 @@ export function rop5PlayStartBlock(rt, id, { entered = false } = {}) {
     if (!Number.isInteger(id)) rt.playFail(`script id ${String(id)} is not an integer (FireScript 0x10a295 takes the block id directly)`);
     if (!entered) rt.enterFire();
     rt.session.fireBlock(id);
+    rt.itemChangeBlock = null;
     rt.lastBlock = id;
     rt.phase = 'scene';
     rt.world = 'ingame';
@@ -658,7 +663,7 @@ export function rop5PlayDrainRouterPrePump(rt) {
       // a loaded Dg already restored scvars/def; pos-only storage carries them (resumePosition's shape guards, posLanesOf)
       const pl = ld.dg === 'loaded' ? null : rt.posLanesOf(pos);
       rt.loadStateMap(4, { via: loadReq.via, fallback: pos && pos.chapter === rt.chapter && Number.isInteger(pos.block) && pos.block >= 1000
-        ? { kind: 'pos', block: pos.block, def: pl?.def ?? null, scvars: pl?.scvars ?? null } : null });
+        ? { kind: 'pos', block: pos.block, afterItem: pos.afterItem, def: pl?.def ?? null, scvars: pl?.scvars ?? null } : null });
     }
     // [p5-S11] P5-C13: the leave-game / route-opened drain ran above (drainWorldTransition), before the enter-game leg.
   }
@@ -745,12 +750,10 @@ export function rop5PlayStepJigsowMinigame(rt) {
     if (!rt.session?.waits?.().includes('minigame-jigsow')) return;
     if (!rt.jigsow && rt.jigsowPending) rt.mountJigsow();
     if (!rt.jigsow) return;
-    // __Update @0x16374c: press, else release, else CURRENT held point.
-    if (rt.jigsowTouch.down) pressRoP5Jigsow(rt.jigsow, ...rt.jigsowTouch.down);
-    else if (rt.jigsowTouch.up) releaseRoP5Jigsow(rt.jigsow);
-    else if (rt.jigsowTouch.held && rt.jigsowTouch.point) moveRoP5Jigsow(rt.jigsow, ...rt.jigsowTouch.point);
-    rt.jigsowTouch.down = null;
-    rt.jigsowTouch.up = false;
+    // __Update @0x16374c takes only one input leg per draw. A pointerup
+    // received with the press stays queued for the next frame.
+    const input = rt.jigsowInputs.shift();
+    if (input) handleRoP5JigsowInput(rt.jigsow, input);
     stepRoP5Jigsow(rt.jigsow);
     for (const id of takeRoP5JigsowSounds(rt.jigsow)) {
       rt.eventLog.push(`jigsow-sound:${id}`);
@@ -765,6 +768,7 @@ export function rop5PlayStepJigsowMinigame(rt) {
     }
     rt.eventLog.push(`jigsow:${fired === null ? 'none' : fired}`);
     rt.jigsow = null;
+    rt.jigsowInputs.length = 0;
     rt.jigsowGeom = null;
   }
 
@@ -1596,6 +1600,8 @@ function rop5PlayDoSaveWriteDg(rt, state, dg, t) {
       format: rt.ROP5_LOOP_POS_FORMAT, chapter: rt.chapter, block: rt.lastBlock ?? rt.finishedBlock,
       scvars: [...dg.ed.scvars], sw: [...dg.ed.m2], item: rt.item.saveItem(), def: dg.def, at: t,
     };
+    pos.afterItem = Number.isInteger(rt.itemChangeBlock)
+      && (rt.itemChangeBlock === pos.block || rt.phase === 'done');
     const p = rop5StorageSet(rt.storage, rt.rop5LoopPosKey(), JSON.stringify(pos));
     if (p.ok) { state.written.push(p.key); rt.invalidatedPosChapters.delete(rt.chapter); } else state.failed.push(p);
     return p.ok;

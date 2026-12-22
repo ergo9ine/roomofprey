@@ -404,9 +404,13 @@ function installQteState(c) {
   Object.assign(c, { rop6QtKinds, rop6QtLiveKind, rop6QtDesign });
 }
 
-/**
- * @param {any} c
- */
+/** @param {HTMLCanvasElement} canvas @param {number} id */
+function captureQtePointer(canvas, id) {
+  if (!Number.isInteger(id)) return;
+  try { canvas.setPointerCapture(id); } catch { /* synthetic or inactive pointer */ }
+}
+
+/** @param {any} c */
 function installQteTiming(c) {
   const { canvasPoint, rop6QtDesign, refusalOf, getPlay, getMode } = c;
   const rop6TqDown = (ev) => {
@@ -422,6 +426,9 @@ function installQteTiming(c) {
     let q = null;
     try { q = play.verdictState().qte; } catch { q = null; }
     if (!q || q.kind !== 'timing' || q.verdict !== 0) return;
+    // cflInputSingleTouchParser @T 0x27b766..0x27b786 ignores other
+    // pointers and repeated downs until the tracked finger is lifted.
+    if (c.state.qte.claim != null || c.state.qte.finger != null) return;
     const p = canvasPoint(ev);
     const st = q.state || {};
     const seen = `tk${play.frame}:ph${st.phase}:pos${st.pos}:inw${st.inWindow ? 1 : 0}:frm${st.frames}`;
@@ -430,14 +437,23 @@ function installQteTiming(c) {
     c.state.qte.point = pq;
     try { t = play.qteTouch('press', pq.x, pq.y); } catch (err) { t = { status: `refused:${refusalOf(err)}` }; }
     c.state.qte.claim = ev.pointerId ?? 0;
+    // Timing consumes the down here, before the shared gesture handler.
+    // Capture this pointer so lifting outside the canvas still ends the claim.
+    captureQtePointer(c.canvas, ev.pointerId);
     c.state.qte.presses += 1;
     c.canvas.dataset.rop6TqPress = `${c.state.qte.presses}:${seen}:${JSON.stringify(t ? (t.verdicts ?? t.status) : null)}`.slice(0, 200);
   };
   const rop6TqCancel = (ev) => {
     if (c.state.qte.claim === null || (ev && (ev.pointerId ?? 0) !== c.state.qte.claim)) return;
-    c.state.qte.claim = null;
-    // QX owns the single tracked hardware finger and delivers its lift at
-    // the last point below (cancelActiveTouches @0x41b30..0x41b4a).
+    const qte = c.state.qte;
+    const id = qte.claim;
+    qte.claim = null;
+    // The general handler only releases pointers it tracks. Timing normally
+    // bypasses it, so cancel and lost capture must lift the stored press here.
+    if (qte.finger === id || !qte.point) return;
+    const point = qte.point;
+    if (qte.finger === null) qte.point = null;
+    try { getPlay()?.qteTouch('release', point.x, point.y); } catch { /* the session may have ended */ }
   };
   Object.assign(c, { rop6TqDown, rop6TqCancel });
 }
@@ -469,16 +485,17 @@ function installQteFinger(c) {
     if (!c.rop6GuestInputAllowed()) return; // [p6-HL] P6-C14
     const play = getPlay();
     if (getMode() !== 'play' || !play) return;
+    if (c.state.qte.claim != null) return;
     if (!rop6QxOwnsDown() && rop6QtLiveKind() === 'timing') return;
     // a second finger while one is tracked: ignored (@0x27b76a-@0x27b772). A new PRIMARY pointer means the tracked one is
     // gone (its lift never reached the canvas): it is lifted first, so no pressed point outlives the real finger.
     if (c.state.qte.finger !== null) {
-      if (!ev.isPrimary) return;
+      if (!ev.isPrimary || rop6QtLiveKind() !== null) return;
       rop6QxFeed('release', ev);
     }
     c.state.qte.finger = ev.pointerId ?? 0;
     c.state.qte.point = rop6QtDesign(canvasPoint(ev));
-    try { if (Number.isInteger(ev.pointerId)) c.canvas.setPointerCapture(ev.pointerId); } catch { /* expected: a synthetic event has no capture */ }
+    captureQtePointer(c.canvas, ev.pointerId);
     if (rop6QxOwnsDown()) rop6QxFeed('press', ev);
   };
   const rop6QxMove = (ev) => {

@@ -18,6 +18,8 @@
  *  Evidence is structured NUMBERS only (dataset records + ink counts).
  */
 import assert from 'node:assert/strict';
+import { createToucher, tapCountedMergePop } from './lib/rop6-touch.mjs';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -353,6 +355,7 @@ async function driveToHub(page, base, input, { seedClearedEpisode = false } = {}
     await tapDesign(page, td.x + (td.w >> 1), td.y + (td.h >> 1), input, 700);
     s = await oracle(page);
   }
+  if (s.ds.rop6State === 'mainmenu') await dismissEntryGuide(page, 'mainmenu');
   return s;
 }
 
@@ -380,13 +383,14 @@ async function driveToHubInspect(page, base) {
       return v.ds.rop6State === 'mainmenu' ? { ok: true, value: v } : { ok: false, detail: 'state=' + v.ds.rop6State };
     }, 30000, 'hub mounts after Decision');
   }
+  if (s.ds.rop6State === 'mainmenu') await dismissEntryGuide(page, 'mainmenu');
   return s;
 }
 
 /** Open a hub sub-screen through its QA entry (harness-only, see above);
  *  re-invokes until mounted (CC's pattern: the form streams in behind). */
 async function openHubScreen(page, name, want) {
-  return poll(page, async () => {
+  const opened = await poll(page, async () => {
     await page.evaluate((n) => {
       const sh = document.getElementById('rop6-shell');
       if (n === 'collection') sh._rop6Collection.open();
@@ -396,15 +400,28 @@ async function openHubScreen(page, name, want) {
     const ok = want ? String(v.ds.rop6MainmenuScreen || '').indexOf(want) === 0 : !!v.ds.rop6MainmenuScreen;
     return ok ? { ok: true, value: v } : { ok: false, detail: 'screen=' + (v.ds.rop6MainmenuScreen || '-') };
   }, 25000, 'open ' + name);
+  if (name === 'collection') await dismissEntryGuide(page, 'collection');
+  if (name === 'character') await dismissEntryGuide(page, 'costume');
+  return opened;
 }
 
 /** HARNESS-ONLY play entry (inspect context): the shell episode verb +
- *  playEntry, exactly like the save-mint. Every later tap is real touch. */
+ *  playEntry, exactly like the save-mint. Every later tap is real touch.
+ *  The episode entry guide is dismissed between the episode entry and
+ *  the scripted follow-up calls. */
 async function enterPlayInspect(page) {
-  const entered = await page.evaluate(() => {
+  const enteredHub = await page.evaluate(() => {
     const sh = document.getElementById('rop6-shell');
     try {
       sh._rop6Hub.tap(247, 340);
+      return { ok: true };
+    } catch (err) { return { ok: false, text: String(err && err.message ? err.message : err).slice(0, 160) }; }
+  });
+  assert.equal(enteredHub.ok, true, 'harness enters the episode screen through the shell');
+  await dismissEntryGuide(page, 'episode');
+  const entered = await page.evaluate(() => {
+    const sh = document.getElementById('rop6-shell');
+    try {
       sh._rop6Episode.tapEpisodeEntry('new');
       sh._rop6Hub.playEntry();
       return { ok: true };
@@ -418,7 +435,7 @@ async function enterPlayInspect(page) {
  *  earns the real map-3 autosave that follows it ([p6-RS]) through the
  *  engine's own save path, then the caller transplants the bytes into a
  *  fresh production boot. Never player proof. */
-async function mintSave2013(page, base) {
+export async function mintSave2013(page, base) {
   await bootFresh(page, base, '&inspect=1&block=2013');
   await page.evaluate(() => { try { localStorage.clear(); } catch (e) { /* noop */ } });
   await bootFresh(page, base, '&inspect=1&block=2013');
@@ -434,17 +451,10 @@ async function mintSave2013(page, base) {
     }
     await page.waitForTimeout(800);
   }
-  const entered = await page.evaluate(() => {
-    const sh = document.getElementById('rop6-shell');
-    try {
-      sh._rop6Hub.tap(247, 340);
-      sh._rop6Episode.tapEpisodeEntry('new');
-      sh._rop6Hub.playEntry();
-      return { ok: true };
-    } catch (err) { return { ok: false, text: String(err && err.message ? err.message : err).slice(0, 160) }; }
-  });
-  assert.equal(entered.ok, true, 'mint enters play through the shell');
-  await page.waitForTimeout(800);
+  await page.evaluate(() => { const sh = document.getElementById('rop6-shell'); if (sh) sh.style.display = 'none'; });
+  s = await oracle(page);
+  if (s.ds.rop6State === 'mainmenu') await dismissEntryGuide(page, 'mainmenu');
+  await enterPlayInspect(page);
   // [p6-RS] mint the MAP-3 autosave (3002's op114 after 2013's ChangeMap(3);
   // rop6Save names the chased block 3000), not 2013@1's: Continue now resumes
   // the SAVED MAP's band like the device (StartGame(0) skips the map arm
@@ -501,6 +511,7 @@ const rop6PpB2EpisodeNewgame = {
     assert.equal(h.ds.rop6State, 'mainmenu', 'hub reached');
     await pixels(page);
     await tapDesign(page, 247, 340, 'touch', 700);
+    await dismissEntryGuide(page, 'episode');
     const s = await oracle(page);
     const px = await pixels(page);
     assert.equal(s.ds.rop6State, 'episode', 'episode screen opens');
@@ -561,11 +572,16 @@ const rop6PpCellsSkipBacklog = {
     const h = await driveToHub(page, baseUrl, 'touch');
     assert.equal(h.ds.rop6State, 'mainmenu', 'hub reached');
     await tapDesign(page, 247, 340, 'touch', 700);
+    await dismissEntryGuide(page, 'episode');
     await tapDesign(page, 641, 361, 'touch', 900);
     let s = await oracle(page);
     assert.equal(s.ds.rop6State, 'play', 'in play');
     for (let i = 0; i < 30; i += 1) {
       const w = await oracle(page);
+      if (String(w.ds.rop6EntryGuide || '').indexOf('ingame:1:') === 0) {
+        await dismissEntryGuide(page, 'ingame');
+        continue;
+      }
       if ((w.ds.rop6Waits || '').indexOf('text') >= 0) break;
       await tapDesign(page, 640, 384, 'touch', 250);
     }
@@ -617,6 +633,7 @@ async function continueFromTitle(page) {
     await tapDesign(page, td.x + (td.w >> 1), td.y + (td.h >> 1), 'touch', 700);
     s = await oracle(page);
   }
+  if (s.ds.rop6State === 'mainmenu') await dismissEntryGuide(page, 'mainmenu');
   await tapDesign(page, 1149, 195, 'touch', 800); // [p6-VPF] F1: anchored continue twin (1019,151,261,88)
   s = await oracle(page);
   assert.equal(s.ds.rop6State, 'play', 'continue enters play');
@@ -629,6 +646,10 @@ async function continueFromTitle(page) {
 async function parkOnChoice(page, timeoutMs) {
   return poll(page, async () => {
     const o = await oracle(page);
+    if (String(o.ds.rop6EntryGuide || '').indexOf('ingame:1:') === 0) {
+      await dismissEntryGuide(page, 'ingame');
+      return { ok: false, detail: 'ingame entry guide' };
+    }
     const w = (o.ds.rop6Waits || '').split(',').filter(Boolean);
     if (w.indexOf('choice') >= 0 && String(o.ds.rop6ChoiceHits || '').indexOf('row0:') === 0) return { ok: true, value: o };
     const pop = o.ds.rop6Popup || '';
@@ -666,20 +687,24 @@ async function stagedPlay(page, base, block) {
 
 /** Shared continue-walk: transplanted 2013 save, production taps. answerRow
  *  picks the 3010 branch. Returns the witnessed milestones. */
-async function continueWalk(page, base, saveBytes, answerRow) {
+export async function continueWalk(page, base, saveBytes, answerRow) {
   const seen = [];
   const out = { choice: '', slideCleared: '', tabCleared: '', releaseCleared: '', popupClosed: '', loop: '', blocks: [] };
   await page.evaluate((sv) => { try { localStorage.clear(); localStorage.setItem('roomofprey6.save', sv); } catch (e) { /* noop */ } }, saveBytes);
   await bootFresh(page, base, '');
   await continueFromTitle(page);
+  const T = createToucher(page, { base });
   const t0 = Date.now();
-  let taps = 0, deadTaps = 0;
-  for (; taps < 400 && Date.now() - t0 < 5 * 60 * 1000 * TK_SLOW;) {
+  let taps = 0;
+  for (; taps < 600 && Date.now() - t0 < 5 * 60 * 1000 * TK_SLOW;) {
     const o = await oracle(page);
     assert.equal(o.ds.rop6State, 'play', 'walk stays in play');
+    if (String(o.ds.rop6EntryGuide || '').indexOf('ingame:1:') === 0) {
+      await dismissEntryGuide(page, 'ingame');
+      continue;
+    }
     const waits = (o.ds.rop6Waits || '').split(',').filter(Boolean);
     const block = o.ds.rop6Block || '?';
-    const text = o.ds.rop6Text || '';
     if (seen[seen.length - 1] !== block) {
       seen.push(block);
       out.blocks = seen.slice();
@@ -688,8 +713,16 @@ async function continueWalk(page, base, saveBytes, answerRow) {
         && seen[nb - 2] === seen[nb - 4] && seen[nb - 4] === seen[nb - 6]
         && seen[nb - 1] !== seen[nb - 2]) { out.loop = `${seen[nb - 2]}:${seen[nb - 1]}`; break; }
     }
-    const key = `${block}|${text.slice(0, 40)}|${waits.join('+')}`;
     const pop = o.ds.rop6Popup || '';
+    // P6-UI-11 keeps the completed band head quiet. A further centre tap
+    // can select a different object before the planned investigation.
+    if (block === '4000' && !waits.length && !pop && /^done:/.test(o.ds.rop6Play || '')) {
+      // Hit rectangles are published on a real frontier touch. Probe a
+      // verified empty spot rather than firing the object under the centre.
+      await T.ensureCast([3, 4]);
+      out.frontier = block;
+      break;
+    }
     if (pop && pop !== 'pending') {
       let ph = parseHits(o.ds.rop6PopupHits);
       if (!ph.length) { await tapDesign(page, 640, 384, 'touch', 300); taps += 1; ph = parseHits((await oracle(page)).ds.rop6PopupHits); }
@@ -727,60 +760,30 @@ async function continueWalk(page, base, saveBytes, answerRow) {
         void a;
         continue;
       }
+      if (kind === 'tab') {
+        // At 3111 the 75px ring is centered at (640,460). The canvas
+        // center is just outside. Follow the published current ring.
+        const before = T.stats.taps;
+        const result = await T.winQte({ kind });
+        assert.ok(result.won && T.stats.taps > before, 'tab resolved after a ring tap');
+        const after = await T.ds();
+        assert.ok(after.rop6Cross.split('>').includes('verdict:qte:3016'), 'the 3111 tab takes its win branch');
+        out.tabCleared = block;
+        taps += T.stats.taps - before;
+        continue;
+      }
       await tapDesign(page, 640, 384, 'touch', 350);
       taps += 1;
-      const a = await oracle(page);
-      if ((a.ds.rop6Waits || '').indexOf('qte') < 0 && kind === 'tab') out.tabCleared = block;
       continue;
     }
     if (waits.indexOf('talent') >= 0 || waits.indexOf('minigame') >= 0) { out.park = `${waits.join('+')}:${block}`; break; }
-    // [p6-VD] a bare timed wait takes no input (drainFrontier's rule; F1: op121 SECONDS, SetDelayT @0x1b061c x1000).
-    // Tapping the centre into it counts a dead tap and could answer a just-opened select with row 0. Wait it out.
-    if (waits.length === 1 && waits[0] === 'delay') { await page.waitForTimeout(250 * TK_SLOW); continue; }
-    await tapDesign(page, 640, 384, 'touch', 260);
-    taps += 1;
-    const a = await oracle(page);
-    const pa = await pixels(page);
-    const key2 = `${a.ds.rop6Block || '?'}|${(a.ds.rop6Text || '').slice(0, 40)}|${a.ds.rop6Waits || ''}`;
-    // [P6-UI-11] a drained scene (4000 on map 4, uid14's idle sprite keeps pa.changed > 0) answers an
-    // empty-floor tap with the clean miss `tap:field:rop6-field-tap-miss`, never a `tap:fire:` refire —
-    // count it dead too, so the 12-point sweep runs now and finds the live field sprites (uid12's pickup).
-    if (key2 === key && (pa.changed === 0 || (waits.length === 0 && (a.ds.rop6Fire === 'tap:fire:' + block || a.ds.rop6Fire === 'tap:field:rop6-field-tap-miss')))) deadTaps += 1; else deadTaps = 0;
-    if (deadTaps >= 4) {
-      if (block === '4000' && waits.length === 0 && a.ds.rop6Fire === 'tap:field:rop6-field-tap-miss') {
-        out.dead = `${block}:${waits.join(',')}`;
-        break;
-      }
-      // H-LX1-4: sweep ALL 12 points and record every hit (no first-hit
-      // break — the break hid uid3 behind the first touch). Text drains
-      // between taps so each tap meets the field.
-      const blk0 = a.ds.rop6Block || '', wts0 = a.ds.rop6Waits || '';
-      // [p6-VD] the sweep drains text through 3104-style line-plus-1s-delay alternations, so every
-      // check can land back on (blk0, wts0) while the game advances. A drained line, a changed text,
-      // or an advancing play counter is progress too.
-      const txt0 = a.ds.rop6Text || '', play0 = a.ds.rop6Play || '';
-      let sweptText = false;
-      const sweepHits = [];
-      for (const sx of [160, 480, 800, 1120]) {
-        for (const sy of [150, 350, 550]) {
-          await tapDesign(page, sx, sy, 'touch', 280);
-          taps += 1;
-          const sa = await oracle(page);
-          if ((sa.ds.rop6Fire || '').indexOf('tap:field:') === 0) sweepHits.push(`${sx},${sy}=${sa.ds.rop6Fire}`);
-          for (let dr = 0; dr < 12 && (sa.ds.rop6Waits || '').indexOf('text') >= 0; dr += 1) {
-            await tapDesign(page, 640, 384, 'touch', 150);
-            taps += 1;
-            sweptText = true;
-            Object.assign(sa, await oracle(page));
-          }
-          if ((sa.ds.rop6Block || '') !== blk0 || (sa.ds.rop6Waits || '') !== wts0 || sweptText
-            || (sa.ds.rop6Text || '') !== txt0 || (sa.ds.rop6Play || '') !== play0) deadTaps = 0;
-        }
-      }
-      if (sweepHits.length) (out.sweeps = out.sweeps || []).push(`${blk0}:${sweepHits.join('|')}`);
-      if (deadTaps === 0) continue;
-      out.dead = `${blk0}:${wts0}`;
-      break;
+    // Do not sweep arbitrary points while a fade or camera movement is
+    // running. The next frame may contain an active ring or a field object.
+    if (waits.includes('text') || waits.includes('mono')) {
+      await tapDesign(page, 640, 384, 'touch', 85);
+      taps += 1;
+    } else {
+      await page.waitForTimeout(100);
     }
   }
   out.taps = taps;
@@ -802,7 +805,7 @@ const rop6PpRow1ReleaseMenu = {
     const out = await continueWalk(page, baseUrl, save, 1);
     assert.ok(out.choice.indexOf('1:hit') >= 0, `row 1 answered (${out.choice})`);
     assert.equal(out.slideCleared, '3012', '3012 slide won by a real drag');
-    assert.equal(out.tabCleared, '3111', '3111 tab won by a centre tap');
+    assert.equal(out.tabCleared, '3111', '3111 tab won by a tap on the live ring');
     assert.equal(out.releaseCleared, '3016', '3016 release won by hold-drags');
     // [p6-QX2 MF2] cleared-by-polling is not won (a LOSE clears the wait too, and 3015/3019 rejoin the same path):
     // 3012 -> 3013 -> 3101 slide win14/lose15, so 3014 is visited ONLY on the WIN (3014/3015 end in op73, neither
@@ -810,19 +813,9 @@ const rop6PpRow1ReleaseMenu = {
     // op72, neither calls the other). The hands' own receipts must show the wins too.
     assert.ok(out.blocks.includes('3014') && out.blocks.includes('3018'), `3012 slide WON to 3014 and 3016 release WON to 3018 (${out.blocks.join('>')})`);
     qxHandsWon((out.qx || []).filter((h) => h.indexOf('slide@') === 0 || h.indexOf('release@') === 0), 'row1');
-    // [P6-UI-11] drained 4000 no longer refires `tap:fire:4000`, so the alternating-block loop may
-    // never form; the sweep exhausting at drained 4000 (`dead` at the band head, saw 4000 en route) is
-    // the same clean arrival at the map-4 frontier the wall legs below start from.
-    assert.ok(/(^|:)4000(:|$)/.test(out.loop || '') || (out.blocks.includes('4000') && String(out.dead || '').indexOf('4000:') === 0), `walk reaches map 4 drained at 4000 (loop=${out.loop || '-'} dead=${out.dead || '-'}; ${out.blocks.join('>')})`);
+    assert.equal(out.frontier, '4000', `walk reaches the completed map 4 band (loop=${out.loop || '-'} taps=${out.taps}; ${out.blocks.join('>')})`);
     // Frontier: HUD twins -> menu open -> all rows -> cancel strip -> toggle on/off.
-    await tapDesign(page, 640, 700, 'touch', 500);
-    let f0 = await oracle(page);
-    for (let dd = 0; dd < 40; dd += 1) {
-      const dw = (f0.ds.rop6Waits || '').split(',').filter(Boolean);
-      if (!dw.some((w) => ['text', 'itempop', 'printpopup'].indexOf(w) >= 0)) break;
-      await tapDesign(page, 640, 384, 'touch', 250);
-      f0 = await oracle(page);
-    }
+    const f0 = await oracle(page);
     assert.equal(f0.ds.rop6Waits || '', '', 'frontier waits drain to empty');
     const hits = parseHits(f0.ds.rop6HudHits);
     assert.ok(hits.some((h) => h.name === '_pnlTMenuBut'), `menu twin published (${f0.ds.rop6HudHits || ''})`);
@@ -851,6 +844,9 @@ const rop6PpRow1ReleaseMenu = {
         q = await oracle(page);
       }
       assert.ok(/:mode:/.test(q.ds.rop6MenuRow || ''), `row ${r.name} opens its mode (${q.ds.rop6MenuRow || ''})`);
+      const modeDriver = String(q.ds.rop6MenuMode || '').split(':')[0];
+      if (modeDriver === 'CollectionMenu') await dismissEntryGuide(page, 'collection');
+      if (modeDriver === 'MissionMenu') await dismissEntryGuide(page, 'mission');
       await tapDesign(page, cancelX, cancelY, 'touch', 400);
       q = await oracle(page);
       assert.equal(q.ds.rop6MenuMode || '', '', `mode backs out to the rows (${r.name})`);
@@ -940,6 +936,27 @@ const rop6PpRow0Slide = {
   },
 };
 
+async function advanceEntryText(page, base, desktop) {
+  const T = createToucher(page, { base, desktop });
+  const before = await poll(page, async () => {
+    const ds = await T.ds();
+    if (String(ds.rop6EntryGuide || '').indexOf('ingame:1:') === 0) {
+      await dismissEntryGuide(page, 'ingame');
+      return { ok: false, detail: 'ingame entry guide' };
+    }
+    return ds.rop6Waits?.includes('text') ? { ok: true, value: ds }
+      : { ok: false, detail: `waits=${ds.rop6Waits} block=${ds.rop6Block}` };
+  }, 120000, 'the first dialogue follows the opening narration and field load');
+  // An early release completes the typewriter. Require an actual advance
+  // from the next release, then check the visible dialogue changed.
+  await T.advanceOnePrint(before);
+  await poll(page, async () => {
+    const ds = await T.ds();
+    return ds.rop6Text !== before.rop6Text || ds.rop6Block !== before.rop6Block
+      ? { ok: true, value: ds } : { ok: false, detail: ds.rop6TextTap };
+  }, 5000, 'entry dialogue advances');
+}
+
 const rop6PpLandscapeEntry = {
   id: 'rop6-pp-landscape-entry',
   title: 'P6-PP landscape lane: fresh boot -> hub -> episode -> entry-new -> text advance, all by touch at 844x390',
@@ -954,20 +971,11 @@ const rop6PpLandscapeEntry = {
     const h = await driveToHub(page, baseUrl, 'touch');
     assert.equal(h.ds.rop6State, 'mainmenu', 'landscape hub reached');
     await tapDesign(page, 247, 340, 'touch', 700);
+    await dismissEntryGuide(page, 'episode');
     await tapDesign(page, 641, 361, 'touch', 900);
     const e = await oracle(page);
     assert.equal(e.ds.rop6State, 'play', 'landscape entry-new enters play');
-    // [p6-VD] 21002's first line sits behind op121(1) + op121(2) + op120(16) + op121(2): 27 guest ticks before F1/F2,
-    // 176 now (+30 + 60 + 60 - 1 = +149: op121 waits SECONDS, SetDelayT @0x1b061c x1000), i.e. ~5.8 s, longer than
-    // the entry settle above. Wait for the text wait itself before reading tx0 (the assertion is unchanged).
-    // [p6-FA] MF3: the first line follows the map-21 ShowField moment, which now waits for
-    // that field's art (the device's synchronous load) — wait on the oracle, not a fixed settle
-    // [p6-INT6] merge: both causes hold on the merged tree, so the bound is fa's 60 s (covers VD's ~5.8 s + the art hold).
-    await poll(page, async () => { const v = await oracle(page); return (v.ds.rop6Waits || '').includes('text') ? { ok: true, value: v } : { ok: false, detail: `waits=${v.ds.rop6Waits || '-'} block=${v.ds.rop6Block || '-'}` }; }, 60000, 'landscape: the first text wait');
-    const tx0 = (await oracle(page)).ds.rop6Text || '';
-    await tapDesign(page, 640, 384, 'touch', 350);
-    const tx1 = (await oracle(page)).ds.rop6Text || '';
-    assert.ok(tx1 !== tx0 || (await oracle(page)).ds.rop6Block !== e.ds.rop6Block, 'landscape text tap advances');
+    await advanceEntryText(page, baseUrl, false);
     assert.deepEqual(errs, [], 'no page errors on the landscape path');
     return { coverage: { maps: [], endings: [], features: ['rop6-pp-landscape-entry'] }, state: e.ds.rop6State };
   },
@@ -987,20 +995,12 @@ const rop6PpDesktopEntry = {
     const h = await driveToHub(page, baseUrl, 'mouse');
     assert.equal(h.ds.rop6State, 'mainmenu', 'desktop hub reached');
     await tapDesign(page, 247, 340, 'mouse', 700);
+    await dismissEntryGuide(page, 'episode');
     await tapDesign(page, 641, 361, 'mouse', 900);
     const e = await oracle(page);
     assert.equal(e.ds.rop6State, 'play', 'desktop entry-new enters play');
     assert.equal(e.ds.rop6Block, '21000', 'desktop New Game at 21000');
-    // [p6-VD] 21002's first line sits behind op121(1) + op121(2) + op120(16) + op121(2): 27 guest ticks before F1/F2,
-    // 176 now (+30 + 60 + 60 - 1 = +149: op121 waits SECONDS, SetDelayT @0x1b061c x1000), i.e. ~5.8 s, longer than
-    // the entry settle above. Wait for the text wait itself before reading tx0 (the assertion is unchanged).
-    // [p6-FA] MF3: the first line follows the map-21 ShowField art hold — wait on the oracle
-    // [p6-INT6] merge: both causes hold on the merged tree, so the bound is fa's 60 s (covers VD's ~5.8 s + the art hold).
-    await poll(page, async () => { const v = await oracle(page); return (v.ds.rop6Waits || '').includes('text') ? { ok: true, value: v } : { ok: false, detail: `waits=${v.ds.rop6Waits || '-'} block=${v.ds.rop6Block || '-'}` }; }, 60000, 'desktop: the first text wait');
-    const tx0 = (await oracle(page)).ds.rop6Text || '';
-    await tapDesign(page, 640, 384, 'mouse', 350);
-    const tx1 = (await oracle(page)).ds.rop6Text || '';
-    assert.ok(tx1 !== tx0 || (await oracle(page)).ds.rop6Block !== e.ds.rop6Block, 'desktop text click advances');
+    await advanceEntryText(page, baseUrl, true);
     assert.deepEqual(errs, [], 'no page errors on the desktop path');
     return { coverage: { maps: [], endings: [], features: ['rop6-pp-desktop-entry'] }, block: e.ds.rop6Block };
   },
@@ -1175,6 +1175,10 @@ const rop6PpMenuModes = {
     let talkHits = '';
     for (let i = 0; i < 30; i += 1) {
       const w = await oracle(page);
+      if (String(w.ds.rop6EntryGuide || '').indexOf('ingame:1:') === 0) {
+        await dismissEntryGuide(page, 'ingame');
+        continue;
+      }
       if (w.ds.rop6TalkHits && w.ds.rop6TalkHits !== 'none') { talkHits = w.ds.rop6TalkHits; break; }
       await tapDesign(page, 640, 384, 'touch', 250, false);
     }
@@ -1186,6 +1190,10 @@ const rop6PpMenuModes = {
       s = await oracle(page);
       assert.equal(s.ds.rop6State, 'play', 'walk stays in play');
       if ((s.ds.rop6MenuScreen || '').indexOf('open:') === 0) { menuOpen = true; break; }
+      if (String(s.ds.rop6EntryGuide || '').indexOf('ingame:1:') === 0) {
+        await dismissEntryGuide(page, 'ingame');
+        continue;
+      }
       const waits = s.ds.rop6Waits || '';
       if (waits.indexOf('choice') >= 0) {
         const rows = parseHits(s.ds.rop6ChoiceHits || '').filter((c) => c.name.indexOf('row') === 0);
@@ -1218,7 +1226,9 @@ const rop6PpMenuModes = {
       assert.ok(/:mode:/.test(String(s.ds.rop6MenuRow || '')), `row ${row} opens its mode (${s.ds.rop6MenuRow || ''})`);
       const driver = String(s.ds.rop6MenuMode || '').split(':')[0];
       drivers.push(driver);
+      if (driver === 'CollectionMenu') await dismissEntryGuide(page, 'collection');
       if (driver === 'MissionMenu') {
+        await dismissEntryGuide(page, 'mission');
         await cdpDrag(page, 640, 600, 640, 300, 12);
         s = await oracle(page);
         assert.ok(/^scroll:/.test(String(s.ds.rop6MenuModeTap || '')), `mission drag scrolls (${s.ds.rop6MenuModeTap || ''})`);
@@ -1300,22 +1310,25 @@ const rop6PpWall4000Staging = {
     const errs = collectErrors(page);
     const save = await mintSave2013(page, baseUrl);
     const out = await continueWalk(page, baseUrl, save, 1);
-    // [P6-UI-11] drained 4000 no longer refires `tap:fire:4000`, so the alternating-block loop may
-    // never form; the sweep exhausting at drained 4000 (`dead` at the band head, saw 4000 en route) is
-    // the same clean arrival at the map-4 frontier the wall legs below start from.
-    assert.ok(/(^|:)4000(:|$)/.test(out.loop || '') || (out.blocks.includes('4000') && String(out.dead || '').indexOf('4000:') === 0), `walk reaches map 4 drained at 4000 (loop=${out.loop || '-'} dead=${out.dead || '-'}; ${out.blocks.join('>')})`);
+    assert.equal(out.frontier, '4000', `walk reaches the completed map 4 band (loop=${out.loop || '-'} taps=${out.taps}; ${out.blocks.join('>')})`);
     const drainFrontier = async (pickRow) => {
       const noteCross = (ds) => { // [p6-HX] retain every cross entry while fresh (see crossSeen)
         for (const e of String((ds || {}).rop6Cross || '').split('>').filter(Boolean)) crossSeen.add(e);
       };
+      const tickOf = (ds) => Number(String((ds || {}).rop6Tick || '').split('/')[0]) || 0;
+      let quietAnchor = null;
       let f = await oracle(page);
       noteCross(f.ds);
-      for (let dd = 0; dd < 60; dd += 1) {
+      for (let dd = 0; dd < 180; dd += 1) {
         // [p6-FA] FA3 MF1: a held ShowField moment is a loading state, not quiet — wait it out, never tap it.
-        // Bounded by this loop (60 polls); the loop's own budget is ROP6_FIELD_HOLD_FRAMES (600 ticks).
-        if (f.ds.rop6Hold) {
+        // Bounded by this loop (180 polls, including reveal and advance taps); the loop's own budget is ROP6_FIELD_HOLD_FRAMES (600 ticks).
+        // On the rope exit, 8000 is published on the cross tick before
+        // its network and dialogue waits. The previous HUD is still stale.
+        if (f.ds.rop6Hold || /^cross:/.test(f.ds.rop6Play || '')) {
+          quietAnchor = null;
           await page.waitForTimeout(250 * TK_SLOW);
           f = await oracle(page);
+          noteCross(f.ds);
           continue;
         }
         const dw = (f.ds.rop6Waits || '').split(',').filter(Boolean);
@@ -1327,7 +1340,19 @@ const rop6PpWall4000Staging = {
         // OnlyText up with zero waits, which stranded every later tap
         // on stale keys until this leg dismissed it.
         const pop = f.ds.rop6Popup || '';
-        if (dw.length === 0 && (!pop || pop === 'pending')) break;
+        // an empty sample is not quiet until play is done or the tick counter advances at least two on the same block
+        if (dw.length === 0 && (!pop || pop === 'pending')) {
+          if (/^done:/.test(f.ds.rop6Play || '')) return f;
+          const block = f.ds.rop6Block || '';
+          const tick = tickOf(f.ds);
+          if (!quietAnchor || quietAnchor.block !== block || tick <= quietAnchor.tick) quietAnchor = { block, tick };
+          else if (tick >= quietAnchor.tick + 2) return f;
+          await page.waitForTimeout(40 * TK_SLOW);
+          f = await oracle(page);
+          noteCross(f.ds);
+          continue;
+        }
+        quietAnchor = null;
         if (pop && pop !== 'pending') {
           const ph = parseHits(f.ds.rop6PopupHits || '');
           if (ph[0]) await tapDesign(page, ph[0].x + (ph[0].w >> 1), ph[0].y + (ph[0].h >> 1), 'touch', 350);
@@ -1380,7 +1405,8 @@ const rop6PpWall4000Staging = {
           } else {
             await tapDesign(page, 640, 384, 'touch', 350);
           }
-        } else if (dw.length === 1 && dw[0] === 'delay') {
+        } else if (dw.length === 1 && (dw[0] === 'delay' || dw[0] === 'obj')) {
+          // a bare obj wait is an animation park and takes no input either
           // [p6-VD] a bare timed wait (op120 frames, op121 SECONDS since F1: SetDelayT @0x1b061c x1000)
           // takes no input, and F1 makes it ~30x longer, so the drain would fire ~30x more blind centre
           // taps into it. A centre tap (640,384) MISSES both Sel2 rows (y 175..259, 296..380); since P6-C03
@@ -1388,14 +1414,13 @@ const rop6PpWall4000Staging = {
           // Wait it out instead, like settleMotion does.
           await page.waitForTimeout(250 * TK_SLOW);
         } else {
-          await tapDesign(page, 640, 384, 'touch', 220);
+          await tapDesign(page, 640, 384, 'touch', dw.includes('text') || dw.includes('mono') ? 100 : 220);
         }
         f = await oracle(page);
         noteCross(f.ds);
       }
-      const last = await oracle(page);
-      noteCross(last.ds);
-      return last;
+      // the 180 batch is spent so the caller continues from this sample and this return is not a quiet verdict
+      return f;
     };
     // R13 pan: published rects are FIELD-space, taps ride SCREEN-space
     // (field - cam). camOf reads the live cam from the SAME oracle as the
@@ -1403,6 +1428,25 @@ const rop6PpWall4000Staging = {
     const camOf = (ds) => {
       const m = /^(\d+),(\d+)$/.exec(ds.rop6FieldCam || '');
       return m ? [+m[1], +m[2]] : [0, 0];
+    };
+    // Pan the target's field center on-screen by real drags (a player
+    // pans to off-view triggers — map-8 uid5's center sits at field
+    // 1328, off-canvas at cam 0). No-op when already on-screen or
+    // set-pending (the residency path owns that). Drag left to see
+    // right: fieldPan(down − up) shifts cam toward down − up.
+    const panUidIntoView = async (uid) => {
+      for (let i = 0; i < 6; i += 1) {
+        const g = await oracle(page);
+        const c = parseHits(g.ds.rop6FieldHits || '').find((h) => h.name === `uid${uid}`);
+        if (!c || c.w <= 0) return;
+        const [ccx, ccy] = camOf(g.ds);
+        const sx = c.x + (c.w >> 1) - ccx;
+        const sy = c.y + (c.h >> 1) - ccy;
+        if (sx >= 0 && sx < 1280 && sy >= 0 && sy < 768) return;
+        const dx = sx < 0 ? 1 : sx >= 1280 ? -1 : 0;
+        const dy = sy < 0 ? 1 : sy >= 768 ? -1 : 0;
+        await cdpDrag(page, 640 - dx * 260, 384 - dy * 260, 640 + dx * 260, 384 + dy * 260, 10);
+      }
     };
     const uidCenter = async (uid) => {
       const f = await oracle(page);
@@ -1496,6 +1540,7 @@ const rop6PpWall4000Staging = {
       slots = await held();
     }
     assert.ok(slots.some((n) => /i2$/.test(n)), `item 2 held (${slots.join(',')})`);
+    await panUidIntoView(3);
     // Arm item 1 and spend it: select by live third, USE by live twin.
     f = await openInven();
     const s1 = parseHits(f.ds.rop6InvenHits || '').find((h) => /i1$/.test(h.name) && h.name.indexOf('slot') === 0);
@@ -1526,6 +1571,7 @@ const rop6PpWall4000Staging = {
     // so the USE result itself proves the selection), then uid3: the
     // 4030 band fires, 4036 -> 4037 release QTE (won by hold-drags)
     // -> 4039 run interiorly, back at the 4000 band head.
+    await panUidIntoView(3);
     f = await openInven();
     const s2 = parseHits(f.ds.rop6InvenHits || '').find((h) => h.name === 'slot0i2');
     assert.ok(s2, `item-2 slot published (${f.ds.rop6InvenHits || ''})`);
@@ -1566,6 +1612,7 @@ const rop6PpWall4000Staging = {
     assert.ok((f.ds.rop6Block || '') === '4000' || (f.ds.rop6Block || '') === '4039', `chain returns to the hub frontier (block=${f.ds.rop6Block || '-'} waits=${f.ds.rop6Waits || '-'} fire=${f.ds.rop6Fire || '-'} cam=${f.ds.rop6FieldCam || '-'} hits=${f.ds.rop6FieldHits || '-'} hold=${f.ds.rop6Hold || '-'} trace=${wallTrace.slice(-6).join(' ; ')})`);
     slots = await held();
     assert.deepEqual(slots, ['slot0i2'], `item 2 still held (${slots.join(',')})`);
+    await panUidIntoView(3);
     // Plain uid3: the 4030 band fires, 4034 runs interiorly -> map 5.
     const castBefore = (await oracle(page)).ds.rop6FieldHits || '';
     const [cx, cy] = await uidCenter(3);
@@ -1733,25 +1780,6 @@ const rop6PpWall4000Staging = {
         .filter(([x, y]) => x >= 0 && x < 1280 && y >= 0 && y < 768);
       return cands[0] || null;
     };
-    // Pan the target's field center on-screen by real drags (a player
-    // pans to off-view triggers — map-8 uid5's center sits at field
-    // 1328, off-canvas at cam 0). No-op when already on-screen or
-    // set-pending (the residency path owns that). Drag left to see
-    // right: fieldPan(down − up) shifts cam toward down − up.
-    const panUidIntoView = async (uid) => {
-      for (let i = 0; i < 6; i += 1) {
-        const g = await oracle(page);
-        const c = parseHits(g.ds.rop6FieldHits || '').find((h) => h.name === `uid${uid}`);
-        if (!c || c.w <= 0) return;
-        const [ccx, ccy] = camOf(g.ds);
-        const sx = c.x + (c.w >> 1) - ccx;
-        const sy = c.y + (c.h >> 1) - ccy;
-        if (sx >= 0 && sx < 1280 && sy >= 0 && sy < 768) return;
-        const dx = sx < 0 ? 1 : sx >= 1280 ? -1 : 0;
-        const dy = sy < 0 ? 1 : sy >= 768 ? -1 : 0;
-        await cdpDrag(page, 640 - dx * 260, 384 - dy * 260, 640 + dx * 260, 384 + dy * 260, 10);
-      }
-    };
     const fireUid = async (uid, want, finalDrain) => {
       await settleMotion();
       const pre = await residentUid(`uid${uid}`);
@@ -1879,6 +1907,8 @@ const rop6PpWall4000Staging = {
       f = await drainFrontier();
       let preTap = null;
       const tapLive = async () => {
+        // A pickup can leave the next item target outside the viewport.
+        if (!pt) await panUidIntoView(Number(uid.slice(3)));
         const g = await oracle(page);
         preTap = g;
         if (pt) {
@@ -1990,6 +2020,7 @@ const rop6PpWall4000Staging = {
     slots = await heldQuiet();
     assert.ok(slots.some((n) => /i5$/.test(n)), `item 5 held (${slots.join(',')})`);
     await residentUid('uid2');
+    await panUidIntoView(2);
     f = await openInvenQuiet();
     await armSlot('slot0i5', '_sgUseBut0', 'use:0:armed');
     f = await fireLive('uid2', 'tap:field:6020');
@@ -2040,17 +2071,27 @@ const rop6PpWall4000Staging = {
     f = await openInvenQuiet();
     await armSlot('slot0i5', '_sgUseBut0', 'use:0:armed');
     f = await fireLive('uid6', 'tap:field:7060');
-    {
-      const g = await oracle(page);
-      const c = parseHits(g.ds.rop6FieldHits || '').find((h) => h.name === 'uid2');
-      if (c && c.w > 0 && c.x + (c.w >> 1) < 1280) {
-        await settleMotion();
-        await tapDesign(page, c.x + (c.w >> 1), c.y + (c.h >> 1), 'touch', 500);
-        f = await oracle(page);
-        assert.ok((f.ds.rop6Fire || '').indexOf('tap:field:70') === 0, `uid2 fires a map-7 band (${f.ds.rop6Fire || ''})`);
-        f = await drainFrontier();
+    // The window cut-in returns from 130% to 100%. The last-frame
+    // camera used to stay at x=716, leaving a black strip 460px wide.
+    await settleMotion();
+    const windowScene = await oracle(page);
+    assert.equal(windowScene.ds.rop6FieldZoom, '100');
+    assert.deepEqual(camOf(windowScene.ds), [256, 0], 'map 7 window returns to the right edge of the 1536px field');
+    const lit = await page.evaluate(() => {
+      const canvas = document.getElementById('game');
+      const data = canvas.getContext('2d').getImageData(
+        Math.floor(canvas.width * 0.75), Math.floor(canvas.height * 0.3),
+        Math.floor(canvas.width * 0.2), Math.floor(canvas.height * 0.45),
+      ).data;
+      let painted = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] + data[i + 1] + data[i + 2] > 30) painted += 1;
       }
-    }
+      return painted / (data.length / 4);
+    });
+    assert.ok(lit > 0.1, `the right side of the room has visible art (${lit})`);
+    ctx.record({ block: '7060', windowCam: windowScene.ds.rop6FieldCam, rightLit: lit });
+    f = await fireUid(2, 'tap:field:7020');
     // Round 13: THE WALL IS DOWN — the rope chain (LX2-map7-wall). One
     // pan opens the right band (uid5 shell + uid15 door are off-screen
     // at cam 0); merges assemble cutter 11 -> rope 9 -> rope 10;
@@ -2084,10 +2125,14 @@ const rop6PpWall4000Staging = {
       f = await oracle(page);
       assert.ok((f.ds.rop6InvenTap || '').indexOf(`add:`) === 0, `merge tap merges (${f.ds.rop6InvenTap || ''})`);
       if (/:itempop:/.test(f.ds.rop6InvenTap || '')) {
-        const popHits = parseHits(f.ds.rop6ItemPopHits || '');
-        const all = popHits.find((h) => h.name === '_pnlTAll') || popHits[0];
-        await tapDesign(page, all ? all.x + (all.w >> 1) : 640, all ? all.y + (all.h >> 1) : 384, 'touch', 450);
-        f = await oracle(page);
+        // Tap each counted ready result once and let the close marker prove the landing.
+        const readDs = async () => (await oracle(page)).ds;
+        const tapHit = async (hit) => {
+          await tapDesign(page, hit.x + (hit.w >> 1), hit.y + (hit.h >> 1), 'touch', 100);
+        };
+        const pollFn = (fn, ms, msg) => poll(page, fn, ms, msg);
+        const closedPop = await tapCountedMergePop(readDs, tapHit, pollFn, 10000 * TK_SLOW);
+        f = { ds: closedPop.ds };
       }
       if ((f.ds.rop6Inven || '').indexOf('shown:') === 0) {
         const gg = parseHits(f.ds.rop6InvenHits || '').find((h) => h.name === '_sgGoGame');
@@ -2420,6 +2465,7 @@ const rop6PpSf2ExitHub = {
         return v.ds.rop6State === 'mainmenu' ? { ok: true, value: v } : { ok: false, detail: 'state=' + v.ds.rop6State };
       }, 30000, 'hub mounts after Decision');
     }
+    if (s.ds.rop6State === 'mainmenu') await dismissEntryGuide(page, 'mainmenu');
     await enterPlayInspect(page);
     s = await poll(page, async () => {
       const v = await oracle(page);
@@ -2477,6 +2523,7 @@ const rop6PpSf2ChallengeToast = {
         }, 30000, 'hub mounts after Decision');
       }
     }
+    await dismissEntryGuide(page, 'mainmenu');
     await enterPlayInspect(page);
     await poll(page, async () => {
       const v = await oracle(page);

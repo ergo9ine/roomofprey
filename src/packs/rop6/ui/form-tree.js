@@ -15,11 +15,13 @@
  */
 
 import {
+  ROP6_CONTAINER_KINDS,
   ROP6_ID_DRAWPAGE,
   ROP6_ID_HIDDEN,
   ROP6_ID_MODAL_MASK,
   ROP6_ID_SELF_HIT,
   ROP6_ID_SWALLOW,
+  rop6RuntimeSpriteIdWord,
   rop6UiStringAt,
 } from './forms.js';
 import { rop6AdjustFormTree } from './summary.js';
@@ -57,7 +59,7 @@ export const ROP6_SPRITEGROUP_STATE_TO_SLOT = Object.freeze({ 0: 0, 1: 1, 2: 2, 
  * @property {string | null} text
  * @property {boolean} dirty
  * @property {FormTreeNode[]} children
- * @typedef {{ offset: number, name: string | null, kind: number, rect: TreeRect, set: number, data: number, cutIdx: number, tick: number, state: number }} SpriteOp
+ * @typedef {{ offset: number, name: string | null, kind: number, rect: TreeRect, clip: TreeRect, set: number, data: number, cutIdx: number, tick: number, state: number }} SpriteOp
  * @typedef {{ stateOverride?: number | null, drawPageOf?: ((node: FormTreeNode) => number) | null }} HitOpts
  */
 
@@ -174,7 +176,7 @@ function tailFieldOf(control, kind, field, fallback) {
  */
 function baseNode(control, regIndex, ctx, rect) {
   const kind = intOf(control?.kind, -1);
-  const idWord = (control?.idWord ?? 0) >>> 0;
+  const idWord = rop6RuntimeSpriteIdWord(kind, control?.idWord ?? 0);
   return {
     offset: intOf(control?.offset, -1),
     kind,
@@ -259,12 +261,47 @@ function inside(rect, x, y) {
   return x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
 }
 
+/** @param {number} kind @returns {boolean} */
+function isContainerKind(kind) {
+  return Object.prototype.hasOwnProperty.call(ROP6_CONTAINER_KINDS, kind);
+}
+
+/**
+ * Native container draw pushes the inherited clip at original 0x1ba240 and theater 0x244a78.
+ * @param {TreeRect} a
+ * @param {TreeRect} b
+ * @returns {TreeRect}
+ */
+function intersectRect(a, b) {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const right = Math.min(a.x + a.w, b.x + b.w);
+  const bottom = Math.min(a.y + a.h, b.y + b.h);
+  return { x, y, w: Math.max(0, right - x), h: Math.max(0, bottom - y) };
+}
+
+/**
+ * Draw clip for one control from its inherited ancestor clip.
+ * Container controls intersect the inherited clip with their own rect.
+ * Sprite controls inherit the clip without their own rect.
+ * Other controls keep the direct own rect intersection used by cached rows.
+ * @param {number} kind
+ * @param {TreeRect} rect
+ * @param {TreeRect} inherited
+ * @returns {TreeRect}
+ */
+export function rop6FormDrawClip(kind, rect, inherited) {
+  if (kind === 3 || kind === 4) return { ...inherited };
+  return intersectRect(inherited, rect);
+}
+
 /**
  * @param {FormTreeNode} node
  * @param {SpriteOp[]} ops
  * @param {number | null} stateValue
+ * @param {TreeRect} clip
  */
-function pushGroupOp(node, ops, stateValue) {
+function pushGroupOp(node, ops, stateValue, clip) {
   const state = stateValue === null ? node.state : stateValue;
   const idx = slotIndexForState(state);
   if (idx === null) return;
@@ -275,6 +312,7 @@ function pushGroupOp(node, ops, stateValue) {
     name: node.name,
     kind: node.kind,
     rect: { ...node.rect },
+    clip: { ...clip },
     set: slot.set,
     data: slot.data,
     cutIdx: node.cutIdx,
@@ -286,14 +324,16 @@ function pushGroupOp(node, ops, stateValue) {
 /**
  * @param {FormTreeNode} node
  * @param {SpriteOp[]} ops
+ * @param {TreeRect} clip
  */
-function pushSpriteOp(node, ops) {
+function pushSpriteOp(node, ops, clip) {
   if (node.spriteSetId < 0 || node.spriteIndex < 0) return;
   ops.push({
     offset: node.offset,
     name: node.name,
     kind: node.kind,
     rect: { ...node.rect },
+    clip: { ...clip },
     set: node.spriteSetId,
     data: node.spriteIndex,
     cutIdx: node.cutIdx,
@@ -305,24 +345,31 @@ function pushSpriteOp(node, ops) {
 /**
  * @param {FormTreeNode[]} roots
  * @param {number | null} stateOverride
+ * @param {TreeSurface} surface
  * @returns {SpriteOp[]}
  */
-function collectSprites(roots, stateOverride) {
+function collectSprites(roots, stateOverride, surface) {
   /** @type {SpriteOp[]} */
   const ops = [];
-  /** @param {FormTreeNode} node */
-  const visit = (node) => {
+  /**
+   * @param {FormTreeNode} node
+   * @param {TreeRect} clip
+   */
+  const visit = (node, clip) => {
     if (!node.effectiveVisible) return;
-    if (node.kind === 3) pushSpriteOp(node, ops);
-    if (node.kind === 4) pushGroupOp(node, ops, stateOverride);
+    const drawClip = rop6FormDrawClip(node.kind, node.rect, clip);
+    if (node.kind === 3) pushSpriteOp(node, ops, drawClip);
+    if (node.kind === 4) pushGroupOp(node, ops, stateOverride, drawClip);
+    const childClip = isContainerKind(node.kind) ? drawClip : clip;
     if ((node.idWord & ROP6_ID_DRAWPAGE) !== 0) {
       const page = node.children[node.drawPage];
-      if (page) visit(page);
+      if (page) visit(page, childClip);
       return;
     }
-    for (const child of node.children) visit(child);
+    for (const child of node.children) visit(child, childClip);
   };
-  for (const root of roots) visit(root);
+  const surfaceClip = { x: 0, y: 0, w: surface.width, h: surface.height };
+  for (const root of roots) visit(root, surfaceClip);
   return ops;
 }
 
@@ -652,7 +699,11 @@ function buildTreeApi(state) {
     nodeByName: (name) => state.byName.get(name) ?? null,
     nodeByReg: (regIndex) => state.byReg.get(regIndex) ?? null,
     requiredSpriteSets: () => requiredTreeSpriteSets(state),
-    collectVisibleSprites: (opts = {}) => collectSprites(state.roots, Number.isInteger(opts.stateOverride) ? /** @type {number} */ (opts.stateOverride) : null),
+    collectVisibleSprites: (opts = {}) => collectSprites(
+      state.roots,
+      Number.isInteger(opts.stateOverride) ? /** @type {number} */ (opts.stateOverride) : null,
+      state.surface,
+    ),
     hitTest: (x, y, opts = {}) => treeHitTest(state, x, y, opts),
     snapshot: () => snapshotTree(state),
   });

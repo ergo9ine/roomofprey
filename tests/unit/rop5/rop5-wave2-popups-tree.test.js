@@ -344,13 +344,20 @@ test('wave2-popups: modal Form 59 paints 906:0 card, 906:3 plates, and 906:7 clo
   assert.equal(fills[0].style, '#000000', 'native Form 59 scrim is black at 204/255');
   assert.equal(fills[0].alpha, 204 / 255, 'native Form 59 scrim alpha 204/255');
   const paintedTexts = texts.map((t) => t.text);
+  // Native Form 59 anchors (ingame_smallpopup_59.json, align 18 = centre):
+  // body centre y268 and label centre y430 at 24px give baselines
+  // 268-24/2+19=275 and 430-24/2+19=437 (the ok-only popup shares y437).
   assert.ok(paintedTexts.includes('저장하시겠습니까?'), 'modal body');
+  const body = texts.find((t) => t.text === '저장하시겠습니까?');
+  assert.ok(body, 'modal body text');
+  assert.equal(body.y, 275, 'one-line body at the native centred baseline y=275');
   const yes = texts.find((t) => t.text === '예');
   assert.ok(yes, 'yes label');
-  assert.deepEqual([yes.x, yes.y], [373, 428], 'yes label in the slot-1 label rect on its 906:3 plate');
+  assert.deepEqual([yes.x, yes.y], [373, 437], 'yes label in the slot-1 label rect on its 906:3 plate');
   assert.equal(yes.style, '#ffd598', 'yes label native ink');
   const no = texts.find((t) => t.text === '아니오');
   assert.ok(no, 'no label');
+  assert.equal(no.y, 437, 'no label at the native centred baseline y=437');
   assert.equal(no.style, '#ffd598', 'no label native ink');
   assert.ok(!paintedTexts.includes('닫기'), 'close X art speaks, no text label over it');
 });
@@ -379,7 +386,7 @@ test('wave2-popups: modal Form 59 single button uses the centred reg-21 906:3 pl
   assert.equal(fills.length, 1, 'only the scrim fills');
   const ok = texts.find((t) => t.text === '확인');
   assert.ok(ok, 'ok label');
-  assert.deepEqual([ok.x, ok.y], [467.5, 428], 'ok label centred in the slot-1 label rect on the 906:3 plate');
+  assert.deepEqual([ok.x, ok.y], [467.5, 437], 'ok label centred in the slot-1 label rect on the 906:3 plate');
   assert.equal(ok.style, '#98d5ff', 'ok label native ink');
 
   // Notice mode hides all button plates while keeping the 906:0 card and 906:7
@@ -522,7 +529,7 @@ test('wave2-popups: Form 8 type-1 SET_1183 intuition digits render genuine singl
   const baseImageAt = assets.imageAt;
   assets.imageAt = (setNo, imgNo) => {
     if (setNo === 1183 && imgNo === 9) {
-      return { drawable: { setNo: 1183, idx: 9, tag: 'digits9' }, w: 190, h: 27 };
+      return { drawable: { setNo: 1183, idx: 9, tag: 'digits9' }, w: 200, h: 27 };
     }
     if (setNo === 1183 && imgNo === 10) {
       return { drawable: { setNo: 1183, idx: 10, tag: 'plus10' }, w: 20, h: 27 };
@@ -543,27 +550,27 @@ test('wave2-popups: Form 8 type-1 SET_1183 intuition digits render genuine singl
     .filter((args) => args[0]?.tag === 'digits9')
     .map((args) => ({ sx: args[1], sy: args[2], sw: args[3], sh: args[4], dx: args[5], dy: args[6], dw: args[7], dh: args[8] }));
 
-  // Single digit: one 19x27 crop (digit 5 -> src x 95) centred in the
-  // [886,107,38,27] box, no `+` glyph.
+  // Single digit: one 20x27 crop (digit 5 -> src x 100) at x906 y107,
+  // no `+` glyph.
   {
     const { ctx, draws } = recordingCtx();
     drawForm(ctx, intuAdapter(5).form, assets);
     assert.ok(seenData(918).includes(16) && seenData(918).includes(10), 'intuition panel + icon sprites paint');
     assert.deepEqual(digitDrawsOf(draws), [
-      { sx: 95, sy: 0, sw: 19, sh: 27, dx: 895, dy: 107, dw: 19, dh: 27 },
-    ], 'single digit 5 centred in the 38-wide box');
+      { sx: 100, sy: 0, sw: 20, sh: 27, dx: 906, dy: 107, dw: 20, dh: 27 },
+    ], 'single digit 5 at (906,107)');
     assert.ok(!draws.some((args) => args[0]?.tag === 'plus10'), 'no + glyph at or below 99');
   }
   reset();
 
-  // Two digits: fills the box left-to-right, still no `+` glyph.
+  // Two digits: 20x27 crops (src x=digit*20) at 18px advance, no `+` glyph.
   {
     const { ctx, draws } = recordingCtx();
     drawForm(ctx, intuAdapter(12).form, assets);
     assert.deepEqual(digitDrawsOf(draws), [
-      { sx: 19, sy: 0, sw: 19, sh: 27, dx: 886, dy: 107, dw: 19, dh: 27 },
-      { sx: 38, sy: 0, sw: 19, sh: 27, dx: 905, dy: 107, dw: 19, dh: 27 },
-    ], 'two digits 12 fill the box at 19px steps');
+      { sx: 20, sy: 0, sw: 20, sh: 27, dx: 897, dy: 107, dw: 20, dh: 27 },
+      { sx: 40, sy: 0, sw: 20, sh: 27, dx: 915, dy: 107, dw: 20, dh: 27 },
+    ], 'two digits 12 at 18px steps (897,915)');
     assert.ok(!draws.some((args) => args[0]?.tag === 'plus10'), 'no + glyph at 12');
   }
   reset();
@@ -573,8 +580,8 @@ test('wave2-popups: Form 8 type-1 SET_1183 intuition digits render genuine singl
     const { ctx, draws } = recordingCtx();
     drawForm(ctx, intuAdapter(109).form, assets);
     assert.deepEqual(digitDrawsOf(draws), [
-      { sx: 171, sy: 0, sw: 19, sh: 27, dx: 886, dy: 107, dw: 19, dh: 27 },
-      { sx: 171, sy: 0, sw: 19, sh: 27, dx: 905, dy: 107, dw: 19, dh: 27 },
+      { sx: 180, sy: 0, sw: 20, sh: 27, dx: 887, dy: 107, dw: 20, dh: 27 },
+      { sx: 180, sy: 0, sw: 20, sh: 27, dx: 905, dy: 107, dw: 20, dh: 27 },
     ], '109 clamps to the 99 digit crops');
     const plus = draws.find((args) => args[0]?.tag === 'plus10');
     assert.ok(plus, 'clamped count appends the 1183:10 + glyph');
@@ -854,6 +861,38 @@ test('wave2-popups: FormTree activeRegs reveals an active panel but not its inac
 test('wave6b1-popups: Form 8 type-1 body with a leading newline paints under the panel clip', () => {
   const { assets } = realAssets();
   const { ctx, texts } = recordingCtx();
+  // Spy on the actual canvas clip state at the body fillText, not the trace plan.
+  const clipStack = [[]];
+  let pendingRect = null;
+  let clipsAtBodyFill = null;
+  const baseSave = ctx.save;
+  const baseRestore = ctx.restore;
+  const baseRect = ctx.rect;
+  const baseClip = ctx.clip;
+  const baseFillText = ctx.fillText;
+  ctx.save = function (...args) {
+    clipStack.push([...clipStack.at(-1)]);
+    return baseSave.apply(this, args);
+  };
+  ctx.restore = function (...args) {
+    if (clipStack.length > 1) clipStack.pop();
+    return baseRestore.apply(this, args);
+  };
+  ctx.rect = function (...args) {
+    pendingRect = args.slice(0, 4);
+    return baseRect.apply(this, args);
+  };
+  ctx.clip = function (...args) {
+    if (pendingRect) clipStack.at(-1).push(pendingRect);
+    pendingRect = null;
+    return baseClip.apply(this, args);
+  };
+  ctx.fillText = function (...args) {
+    if (String(args[0]) === '이 실마리를 대입하시겠습니까?') {
+      clipsAtBodyFill = [...clipStack.at(-1)];
+    }
+    return baseFillText.apply(this, args);
+  };
   const adapter = createCflUiPopupForm(parsedForm(8), {
     surface: SURFACE,
     formId: 8,
@@ -868,12 +907,22 @@ test('wave6b1-popups: Form 8 type-1 body with a leading newline paints under the
   const body = texts.find((t) => t.text === '이 실마리를 대입하시겠습니까?');
   assert.ok(body, 'second paragraph line paints (leading newline no longer truncates the body)');
   assert.equal(body.style, '#ff7800', 'type-1 orange ink');
-  assert.equal(body.y, 362, 'blank first paragraph line shifts the second line down by one line pitch');
+  assert.equal(body.y, 362, 'blank first paragraph line shifts the second line down (native y=264+58+40)');
   const bodyOp = trace.find((op) => op.kind === 'text' && op.role === 'body');
   assert.deepEqual(
     bodyOp?.clip,
     [81, 264, 800, 117],
     'body paints under the native panel clip (81,264,800,117)',
+  );
+  assert.ok(clipsAtBodyFill, 'body fillText observed by the canvas clip spy');
+  const hasClip = (wanted) => clipsAtBodyFill.some(
+    (clip) => clip.every((value, idx) => value === wanted[idx]),
+  );
+  assert.ok(hasClip([81, 264, 800, 117]), 'actual ctx clips the body at [81,264,800,117] at fillText time');
+  assert.ok(!hasClip([79, 295, 804, 54]), 'body is not clipped by the too-small inner [79,295,804,54]');
+  assert.ok(
+    clipsAtBodyFill.every(([, y, , h]) => y + h > 368),
+    'no active clip bottom cuts the body line at y368 (inner bottom would be 349)',
   );
 });
 
@@ -976,17 +1025,17 @@ test('wave6b1-popups: Form 43 corner badges interleave with the corner sprites a
     .map((args) => ({ sx: args[1], dx: args[5], dy: args[6] }));
   assert.deepEqual(
     digitDraws.filter((d) => d.dy === 533),
-    [{ sx: 66, dx: 21, dy: 533 }, { sx: 44, dx: 32, dy: 533 }],
-    'extra count 64 in the (21,533) number panel',
+    [{ sx: 66, dx: 23, dy: 533 }, { sx: 44, dx: 32, dy: 533 }],
+    'extra count 64 at y533 starting x23',
   );
   assert.deepEqual(
     digitDraws.filter((d) => d.dy === 451),
     [
-      { sx: 11, dx: 21, dy: 451 },
-      { sx: 88, dx: 32, dy: 451 },
-      { sx: 66, dx: 43, dy: 451 },
+      { sx: 11, dx: 24, dy: 451 },
+      { sx: 88, dx: 33, dy: 451 },
+      { sx: 66, dx: 42, dy: 451 },
     ],
-    'collection count 186 in the (21,451) number panel',
+    'collection count 186 at y451 starting x24',
   );
   const firstIndexOf = (pred) => draws.findIndex(pred);
   const extraDigitIdx = firstIndexOf((args) => args[0]?.setNo === 32);

@@ -1,0 +1,898 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>팩 5 · 폼 격리 검수</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0d1218;
+  --panel: #151d27;
+  --panel-soft: #101722;
+  --line: #2c3a49;
+  --text: #e7eef5;
+  --muted: #9db0c5;
+  --accent: #7fb6d9;
+  --accent-strong: #1f4b66;
+  --warn: #e8c87a;
+  --radius: 12px;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", "Noto Sans KR", sans-serif;
+}
+header,
+main {
+  width: min(1320px, 100%);
+  margin-inline: auto;
+  min-width: 0;
+}
+header {
+  padding: 20px 20px 6px;
+}
+main {
+  display: grid;
+  grid-template-columns: 290px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  padding: 10px 20px 28px;
+}
+h1 {
+  margin: 0;
+  font-size: 1.28rem;
+  line-height: 1.25;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+h2 {
+  margin: 0;
+  font-size: 1.08rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.result-summary {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+  text-wrap: balance;
+}
+.scope {
+  margin: 8px 0 0;
+  max-width: 72ch;
+  color: var(--muted);
+  font-size: 0.92rem;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.failure-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid #584a2d;
+  border-radius: 10px;
+  background: #211c12;
+}
+.failure-title {
+  margin: 0 0 6px;
+  color: var(--warn);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+.failure-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  color: #eadfc2;
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+.failure-list li + li {
+  margin-top: 3px;
+}
+aside,
+.detail {
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+aside {
+  position: sticky;
+  top: 14px;
+  padding: 12px;
+}
+.detail {
+  padding: 16px 18px 18px;
+}
+label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+input[type="search"] {
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 10px;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-soft);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.95rem;
+}
+ul#formList {
+  display: grid;
+  gap: 6px;
+  max-height: max(180px, calc(100dvh - 275px));
+  margin: 0;
+  padding: 0 2px 0 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+ul#formList li {
+  min-width: 0;
+}
+button {
+  font: inherit;
+  font-size: 0.88rem;
+  color: var(--text);
+  background: #1a2532;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.36rem 0.62rem;
+  cursor: pointer;
+}
+button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #082f49;
+  font-weight: 650;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.form-btn {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  text-align: left;
+  background: var(--panel-soft);
+}
+.form-btn.selected {
+  background: var(--accent-strong);
+  border-color: var(--accent);
+  color: #f2f8fc;
+}
+.form-main {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.form-name {
+  min-width: 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.form-id {
+  flex: none;
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.form-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+.form-kind {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  word-break: keep-all;
+}
+.form-sep {
+  flex: none;
+  opacity: 0.7;
+}
+.form-count {
+  flex: none;
+  white-space: nowrap;
+  word-break: keep-all;
+  overflow-wrap: normal;
+}
+.form-btn.selected .form-id,
+.form-btn.selected .form-sub {
+  color: inherit;
+  opacity: 0.85;
+}
+#formMeta {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 10px;
+}
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 7px 8px;
+  background: var(--panel-soft);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.group-label {
+  margin-right: 1px;
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+#ticks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+#ticks button {
+  font-variant-numeric: tabular-nums;
+}
+#stats {
+  margin: 8px 0 0;
+  font-size: 0.92rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#noOps {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border: 1px solid #5b4b27;
+  border-left: 3px solid var(--warn);
+  border-radius: 8px;
+  background: #1d1a12;
+  color: #ecd9a8;
+  font-size: 0.9rem;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 14px;
+  margin-top: 12px;
+}
+figure.panel {
+  min-width: 0;
+  margin: 0;
+}
+figcaption {
+  margin-bottom: 6px;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+.shot {
+  position: relative;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  background: #05080b;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.shot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+svg#overlaySvg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.layout-rect {
+  fill: rgba(127, 182, 217, 0.05);
+  stroke: #9fd3ef;
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+.snapshot-label {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.hit-point {
+  pointer-events: all;
+}
+.hit-valid {
+  fill: #ff6b4a;
+  stroke: #ffffff;
+  stroke-width: 2;
+}
+.hit-miss {
+  fill: rgba(203, 213, 225, 0.28);
+  stroke: #dbe7f3;
+  stroke-width: 2;
+  stroke-dasharray: 2 2;
+}
+[hidden] {
+  display: none !important;
+}
+@media (max-width: 980px) {
+  main {
+    grid-template-columns: 250px minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  header {
+    padding: 16px 12px 4px;
+  }
+  main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 10px 12px 22px;
+  }
+  aside {
+    position: static;
+    padding: 10px;
+  }
+  .detail {
+    padding: 14px;
+  }
+  h1 {
+    font-size: 1.16rem;
+  }
+  ul#formList {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-height: 32vh;
+  }
+  .form-btn {
+    padding: 7px 8px;
+  }
+  .form-sub {
+    font-size: 0.72rem;
+  }
+  .controls {
+    gap: 6px;
+  }
+  .group {
+    padding: 6px;
+  }
+  button {
+    font-size: 0.84rem;
+    padding: 0.34rem 0.55rem;
+  }
+}
+</style>
+</head>
+<body>
+<header>
+<h1>팩 5 · 폼 격리 검수</h1>
+<p id="resultSummary" class="result-summary" aria-live="polite">결과를 불러오는 중입니다.</p>
+<p class="scope">폼별 기본 배치와 일부 폼의 오프라인 초기화를 검사했습니다. 실제 게임 진행과 서버 응답은 검사 범위에서 제외했습니다. 원본 그리기 명령을 재현한 화면과 웹 화면을 비교합니다. 30번 폼은 시작 상태(tick 0)만 확인합니다.</p>
+<div id="failureBox" class="failure-box" hidden>
+<p class="failure-title">실패 항목</p>
+<ul id="failureList" class="failure-list"></ul>
+</div>
+</header>
+<main>
+<aside>
+<label for="searchInput">폼 검색</label>
+<input id="searchInput" type="search" autocomplete="off" placeholder="번호, 이름, 분류">
+<ul id="formList" aria-label="폼 목록"></ul>
+</aside>
+<section class="detail" aria-label="선택한 폼">
+<h2 id="formTitle"></h2>
+<p id="formMeta"></p>
+<div class="controls" aria-label="보기 도구">
+<div class="group" role="group" aria-label="보기 방식">
+<span class="group-label" aria-hidden="true">방식</span>
+<button id="modeGeneric" type="button" aria-pressed="true">기본 배치</button>
+<button id="modeStartup" type="button" aria-pressed="false" disabled>오프라인 초기화</button>
+</div>
+<div class="group" role="group" aria-label="tick 선택">
+<span class="group-label" aria-hidden="true">tick</span>
+<div id="ticks"></div>
+</div>
+<div class="group" role="group" aria-label="이미지 선택">
+<span class="group-label" aria-hidden="true">화면</span>
+<button type="button" data-view="both" aria-pressed="true">나란히</button>
+<button type="button" data-view="ref" aria-pressed="false">원본 명령 재현</button>
+<button type="button" data-view="web" aria-pressed="false">웹</button>
+<button type="button" data-view="diff" aria-pressed="false">차이</button>
+</div>
+<div class="group" role="group" aria-label="웹 레이어 표시 선택">
+<span class="group-label" aria-hidden="true">웹 표시</span>
+<button id="overlayBtn" type="button" aria-pressed="false">배치 겹쳐보기</button>
+<button id="hitBtn" type="button" aria-pressed="false">터치 표본</button>
+</div>
+</div>
+<p id="stats" aria-live="polite"></p>
+<p id="snapshotLabel" class="snapshot-label"></p>
+<p id="noOps" hidden></p>
+<div class="panels">
+<figure class="panel" id="panelRef">
+<figcaption>원본 명령 재현</figcaption>
+<div class="shot"><img id="imgRef" alt="원본 명령으로 재현한 이미지"></div>
+</figure>
+<figure class="panel" id="panelWeb">
+<figcaption>웹</figcaption>
+<div class="shot">
+<img id="imgWeb" alt="웹 이미지">
+<svg id="overlaySvg" viewBox="0 0 960 640" preserveAspectRatio="none" role="img" aria-label="네이티브 배치와 터치 표본 겹쳐보기" hidden><g id="layoutLayer"></g><g id="hitLayer"></g></svg>
+</div>
+</figure>
+<figure class="panel" id="panelDiff" hidden>
+<figcaption>차이</figcaption>
+<div class="shot"><img id="imgDiff" alt="차이 이미지"></div>
+</figure>
+</div>
+</section>
+</main>
+<script id="rop5-report-data" type="application/json">__ROP5_REPORT_DATA_JSON__</script>
+<script>
+'use strict';
+const DATA = JSON.parse(document.getElementById('rop5-report-data').textContent);
+const LABELS = {
+  'data-only': '데이터만 있음',
+  dead: '미사용',
+  'server-fed': '서버 데이터 필요',
+  router: '터치 경로',
+  investigation: '조사',
+  'vm-engine': '스크립트',
+  'game-state': '게임 상태',
+  host: '시작 화면',
+  collection: '컬렉션',
+};
+const forms = Array.isArray(DATA.forms) ? DATA.forms : [];
+const state = {
+  formId: null,
+  mode: 'generic',
+  tick: null,
+  view: 'both',
+  overlay: false,
+  blankOverlay: true,
+  blankFrame: false,
+  touch: false,
+};
+const byId = new Map(forms.map((form) => [form.id, form]));
+const el = (id) => document.getElementById(id);
+const viewButtons = [...document.querySelectorAll('[data-view]')];
+const diffButton = document.querySelector('[data-view="diff"]');
+// Chromium ignores the hidden IDL property on SVG elements, so switch the attribute itself.
+function setHidden(node, shouldHide) {
+  node.toggleAttribute('hidden', Boolean(shouldHide));
+}
+function shortBase(base) {
+  const text = String(base || '');
+  return text.replace(/^cBaseForm/, '') || text;
+}
+function verdictLabel(form) {
+  return form.id === 24 ? '디버그' : (LABELS[form.verdict] || form.verdict);
+}
+function imgSrc(index) {
+  return index === null || index === undefined ? '' : 'data:image/png;base64,' + DATA.images[index];
+}
+function ssimText(frame) {
+  if (!frame || frame.ops === 0 || typeof frame.ssim !== 'number' || !Number.isFinite(frame.ssim)) {
+    return '—';
+  }
+  return frame.ssim.toFixed(4);
+}
+function numeric(value) {
+  return Number.isFinite(value) ? value : 0;
+}
+function layoutRows(form, startup) {
+  const rows = startup ? form.startupLayout : form.layout;
+  return Array.isArray(rows) ? rows : [];
+}
+function settledFor(form, startup) {
+  const settled = startup ? form.startupSettled : form.settled;
+  return settled && typeof settled === 'object' ? settled : null;
+}
+function snapshotFor(form, startup, tick) {
+  const initialRows = layoutRows(form, startup);
+  const initialHits = startup ? form.startupHits : form.hits;
+  if (tick !== 45) {
+    return {
+      tick,
+      phase: 'initial',
+      rows: initialRows,
+      hits: tick === 0 && Array.isArray(initialHits) ? initialHits : null,
+    };
+  }
+  const settled = settledFor(form, startup);
+  if (!settled) {
+    return { tick, phase: 'missing-settled', rows: initialRows, hits: null };
+  }
+  return {
+    tick,
+    phase: 'settled',
+    rows: Array.isArray(settled.layout) ? settled.layout : initialRows,
+    hits: Array.isArray(settled.hits) ? settled.hits : null,
+  };
+}
+function snapshotLabelText(snapshot) {
+  const hasHits = Array.isArray(snapshot.hits);
+  if (snapshot.phase === 'settled') {
+    return hasHits
+      ? '최종 상태(tick 45) 배치와 터치 표본입니다.'
+      : '최종 상태(tick 45) 배치입니다.';
+  }
+  if (snapshot.phase === 'missing-settled') {
+    return '최종 배치 정보가 없어 초기 배치만 표시합니다.';
+  }
+  if (snapshot.tick === 0) {
+    return hasHits
+      ? '초기 상태(tick 0) 배치와 터치 표본입니다.'
+      : '초기 상태(tick 0) 배치입니다.';
+  }
+  return '초기 상태 배치만 표시합니다. 터치 표본은 없습니다.';
+}
+function blankExplanation(kind, phaseWord, hasLayout, overlayShown, showWeb) {
+  if (!hasLayout) {
+    if (kind === 'dim') {
+      return (
+        '배경을 어둡게 하는 사각형만 그려졌습니다. ' +
+        '그래서 오프라인 화면이 비어 보일 수 있습니다. 표시할 컨트롤도 없습니다.'
+      );
+    }
+    return '그리기 명령이 없고 표시할 컨트롤도 없습니다.';
+  }
+  const lead =
+    kind === 'dim'
+      ? '배경을 어둡게 하는 사각형만 그려졌습니다. 그래서 오프라인 화면이 비어 보일 수 있습니다.'
+      : '그리기 명령이 없어 화면이 비어 있습니다.';
+  if (overlayShown) {
+    return lead + ' ' + phaseWord + ' 윤곽을 자동으로 겹쳐 표시합니다.';
+  }
+  if (!showWeb) {
+    return lead + ' ' + phaseWord + ' 윤곽은 웹 화면에서만 볼 수 있습니다.';
+  }
+  return lead + ' ' + phaseWord + ' 윤곽은 꺼져 있습니다.';
+}
+function summaryHitCount(form, startup) {
+  if (startup && form.startup && form.startup.hitSamples !== null && form.startup.hitSamples !== undefined) {
+    return form.startup.hitSamples;
+  }
+  return form.hitSamples;
+}
+function touchStatsText(form, startup, snapshot, showTouch) {
+  if (Array.isArray(snapshot.hits)) {
+    let valid = 0;
+    for (const sample of snapshot.hits) {
+      if (sample && typeof sample.target === 'number' && sample.target >= 0) valid += 1;
+    }
+    const text = '터치 표본 적중 ' + valid + '/' + snapshot.hits.length;
+    return showTouch ? text + ' · 적중 ● / 비적중 ○' : text;
+  }
+  if (snapshot.tick !== 0) return '';
+  const hits = summaryHitCount(form, startup);
+  return hits === null || hits === undefined ? '터치 표본 —' : '터치 표본 ' + hits + '개';
+}
+function renderResultSummary() {
+  const failures = Array.isArray(DATA.failures) ? DATA.failures : [];
+  const summaryText = DATA.summaryOk ? '통과' : '실패';
+  const visualText = DATA.visualOk ? '통과' : '실패';
+  el('resultSummary').textContent =
+    '전체 폼 ' + forms.length + '개 · 명령·터치 검사 ' + summaryText +
+    ' · 화면 비교 ' + visualText + ' · 실패 ' + failures.length + '건';
+  const list = el('failureList');
+  list.textContent = '';
+  for (const failure of failures) {
+    const item = document.createElement('li');
+    item.textContent = String(failure);
+    list.append(item);
+  }
+  setHidden(el('failureBox'), failures.length === 0);
+}
+function createFormButton(form) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'form-btn';
+  button.dataset.formId = String(form.id);
+  button.dataset.search =
+    (form.id + ' ' + form.base + ' ' + form.verdict + ' ' +
+    verdictLabel(form) + ' ' + (form.driver || '')).toLowerCase();
+  const mainRow = document.createElement('span');
+  mainRow.className = 'form-main';
+  const name = document.createElement('span');
+  name.className = 'form-name';
+  name.textContent = shortBase(form.base);
+  const idLabel = document.createElement('span');
+  idLabel.className = 'form-id';
+  idLabel.textContent = '#' + form.id;
+  mainRow.append(name, idLabel);
+  const subRow = document.createElement('span');
+  subRow.className = 'form-sub';
+  const kind = document.createElement('span');
+  kind.className = 'form-kind';
+  kind.textContent = verdictLabel(form);
+  const separator = document.createElement('span');
+  separator.className = 'form-sep';
+  separator.textContent = '·';
+  separator.setAttribute('aria-hidden', 'true');
+  const count = document.createElement('span');
+  count.className = 'form-count';
+  count.textContent = '컨트롤 ' + form.controls + '개';
+  subRow.append(kind, separator, count);
+  button.append(mainRow, subRow);
+  button.addEventListener('click', () => selectForm(form.id, true));
+  return button;
+}
+for (const form of forms) {
+  const item = document.createElement('li');
+  item.append(createFormButton(form));
+  el('formList').append(item);
+}
+function drawOverlay(rows) {
+  const layer = el('layoutLayer');
+  const ns = layer.namespaceURI;
+  layer.textContent = '';
+  for (const row of rows) {
+    const x = numeric(row.x);
+    const y = numeric(row.y);
+    const width = Math.max(0, numeric(row.w));
+    const height = Math.max(0, numeric(row.h));
+    const rect = document.createElementNS(ns, 'rect');
+    rect.setAttribute('x', String(x));
+    rect.setAttribute('y', String(y));
+    rect.setAttribute('width', String(width));
+    rect.setAttribute('height', String(height));
+    rect.setAttribute('class', 'layout-rect');
+    const title = document.createElementNS(ns, 'title');
+    const registered = row.regIndex === null || row.regIndex === undefined ? '없음' : row.regIndex;
+    title.textContent =
+      '등록 ' + registered + ' · 종류 ' + row.kind + ' · ' +
+      x + ',' + y + ' ' + width + '×' + height;
+    rect.append(title);
+    layer.append(rect);
+  }
+}
+function registeredForTarget(rows, target) {
+  const row = rows[target];
+  if (!row || row.regIndex === null || row.regIndex === undefined) return '없음';
+  return row.regIndex;
+}
+function drawHitSamples(hits, rows) {
+  const layer = el('hitLayer');
+  const ns = layer.namespaceURI;
+  layer.textContent = '';
+  if (!Array.isArray(hits)) return;
+  for (const sample of hits) {
+    if (!sample || typeof sample !== 'object') continue;
+    const x = numeric(sample.x);
+    const y = numeric(sample.y);
+    const valid = typeof sample.target === 'number' && sample.target >= 0;
+    const circle = document.createElementNS(ns, 'circle');
+    circle.setAttribute('cx', String(x));
+    circle.setAttribute('cy', String(y));
+    circle.setAttribute('r', valid ? '7' : '5.5');
+    circle.setAttribute('class', valid ? 'hit-point hit-valid' : 'hit-point hit-miss');
+    const title = document.createElementNS(ns, 'title');
+    const targetText = valid
+      ? '대상 행 ' + sample.target + ' (등록 ' + registeredForTarget(rows, sample.target) + ')'
+      : '대상 없음';
+    title.textContent = x + ',' + y + ' · ' + targetText;
+    circle.append(title);
+    layer.append(circle);
+  }
+}
+function scrollListToSelected(button) {
+  const list = el('formList');
+  if (!button || button.offsetParent === null) return;
+  const listRect = list.getBoundingClientRect();
+  const buttonRect = button.getBoundingClientRect();
+  const buttonCenter = buttonRect.top - listRect.top + buttonRect.height / 2;
+  list.scrollTop += buttonCenter - list.clientHeight / 2;
+}
+function render() {
+  const form = byId.get(state.formId);
+  if (!form) return;
+  const startup = Boolean(form.driver) && state.mode === 'startup';
+  const frames = startup ? form.startupFrames : form.genericFrames;
+  if (!Array.isArray(frames) || frames.length === 0) return;
+  let frame = frames.find((item) => item.tick === state.tick) || null;
+  if (!frame) {
+    state.tick = frames[0].tick;
+    frame = frames[0];
+  }
+  const snapshot = snapshotFor(form, startup, frame.tick);
+  const rows = snapshot.rows;
+  const hasLayout = rows.length > 0;
+  const hasTouchData = Array.isArray(snapshot.hits);
+  const hasDiff = frame.diff !== null && frame.diff !== undefined;
+  if (state.view === 'diff' && !hasDiff) state.view = 'both';
+  const showRef = state.view === 'both' || state.view === 'ref';
+  const showWeb = state.view === 'both' || state.view === 'web';
+  const showDiff = hasDiff && state.view === 'diff';
+  const noOps = frame.ops === 0;
+  const dimOnly = frame.dimOnly === true;
+  const isBlank = noOps || dimOnly;
+  state.blankFrame = isBlank;
+  const overlayPreference = isBlank ? state.blankOverlay : state.overlay;
+  const overlayVisible = hasLayout && overlayPreference;
+  const layoutShown = overlayVisible && showWeb;
+  const hitVisible = Boolean(state.touch && hasTouchData && showWeb);
+  el('formTitle').textContent = form.id + '번 폼 · ' + form.base;
+  el('formMeta').textContent =
+    verdictLabel(form) + ' · 컨트롤 ' + form.controls + '개 · 등록 ' +
+    form.registered + '개 · 초기화 검사 ' + (form.driver || '없음');
+  el('modeGeneric').setAttribute('aria-pressed', String(!startup));
+  el('modeStartup').setAttribute('aria-pressed', String(startup));
+  el('modeStartup').disabled = !form.driver;
+  el('overlayBtn').disabled = !showWeb || !hasLayout;
+  el('overlayBtn').setAttribute('aria-pressed', String(layoutShown));
+  el('hitBtn').disabled = !showWeb || !hasTouchData;
+  el('hitBtn').setAttribute('aria-pressed', String(hitVisible));
+  for (const button of el('ticks').children) {
+    button.setAttribute('aria-pressed', String(Number(button.dataset.tick) === state.tick));
+  }
+  for (const button of viewButtons) {
+    button.setAttribute('aria-pressed', String(button.dataset.view === state.view));
+  }
+  if (diffButton) diffButton.disabled = !hasDiff;
+  el('imgRef').src = imgSrc(frame.ref);
+  el('imgWeb').src = imgSrc(frame.web);
+  el('imgDiff').src = imgSrc(frame.diff);
+  setHidden(el('panelRef'), !showRef);
+  setHidden(el('panelWeb'), !showWeb);
+  setHidden(el('panelDiff'), !showDiff);
+  drawOverlay(rows);
+  drawHitSamples(hitVisible ? snapshot.hits : null, rows);
+  setHidden(el('layoutLayer'), !(overlayVisible && showWeb));
+  setHidden(el('hitLayer'), !hitVisible);
+  setHidden(el('overlaySvg'), !(showWeb && (overlayVisible || hitVisible)));
+  const noOpsEl = el('noOps');
+  if (isBlank) {
+    const phaseWord = snapshot.phase === 'settled' ? '최종 배치' : '초기 배치';
+    const blankKind = noOps ? 'zero' : 'dim';
+    noOpsEl.textContent = blankExplanation(
+      blankKind,
+      phaseWord,
+      hasLayout,
+      layoutShown,
+      showWeb
+    );
+  }
+  setHidden(noOpsEl, !isBlank);
+  el('snapshotLabel').textContent = snapshotLabelText(snapshot);
+  const touchText = touchStatsText(form, startup, snapshot, hitVisible);
+  el('stats').textContent =
+    '그리기 명령 ' + frame.ops + '개 · SSIM ' + ssimText(frame) +
+    (touchText ? ' · ' + touchText : '');
+}
+function buildTicks(form) {
+  const ticksEl = el('ticks');
+  ticksEl.textContent = '';
+  for (const frame of form.genericFrames) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = 'tick ' + frame.tick;
+    button.dataset.tick = String(frame.tick);
+    button.setAttribute('aria-pressed', 'false');
+    button.addEventListener('click', () => {
+      state.tick = frame.tick;
+      render();
+    });
+    ticksEl.append(button);
+  }
+}
+function selectForm(id, updateHash) {
+  const form = byId.get(id);
+  if (!form) return false;
+  if (!Array.isArray(form.genericFrames) || form.genericFrames.length === 0) return false;
+  state.formId = id;
+  if (!form.driver) state.mode = 'generic';
+  if (!form.genericFrames.some((frame) => frame.tick === state.tick)) {
+    state.tick = form.genericFrames[0].tick;
+  }
+  buildTicks(form);
+  let selectedButton = null;
+  for (const button of el('formList').querySelectorAll('button')) {
+    const selected = Number(button.dataset.formId) === state.formId;
+    button.classList.toggle('selected', selected);
+    if (selected) {
+      button.setAttribute('aria-current', 'true');
+      selectedButton = button;
+    } else {
+      button.removeAttribute('aria-current');
+    }
+  }
+  render();
+  scrollListToSelected(selectedButton);
+  if (updateHash) history.replaceState(null, '', '#' + id);
+  return true;
+}
+function parseHash() {
+  const match = /^#(\d+)$/.exec(window.location.hash);
+  return match ? Number(match[1]) : null;
+}
+function setMode(mode) {
+  state.mode = mode;
+  render();
+}
+function toggleOverlay() {
+  if (state.blankFrame) {
+    state.blankOverlay = !state.blankOverlay;
+  } else {
+    state.overlay = !state.overlay;
+  }
+  render();
+}
+function toggleHits() {
+  state.touch = !state.touch;
+  render();
+}
+el('searchInput').addEventListener('input', () => {
+  const query = el('searchInput').value.trim().toLowerCase();
+  for (const item of el('formList').children) {
+    const button = item.querySelector('button');
+    if (!button) continue;
+    setHidden(item, query !== '' && !(button.dataset.search || '').includes(query));
+  }
+});
+el('modeGeneric').addEventListener('click', () => setMode('generic'));
+el('modeStartup').addEventListener('click', () => {
+  if (byId.get(state.formId)?.driver) setMode('startup');
+});
+for (const button of viewButtons) {
+  button.addEventListener('click', () => {
+    state.view = button.dataset.view;
+    render();
+  });
+}
+el('overlayBtn').addEventListener('click', toggleOverlay);
+el('hitBtn').addEventListener('click', toggleHits);
+window.addEventListener('hashchange', () => {
+  const id = parseHash();
+  if (id !== null) selectForm(id, false);
+});
+renderResultSummary();
+const initial = parseHash();
+let selected = false;
+if (initial !== null) selected = selectForm(initial, false);
+if (!selected) selected = selectForm(70, false);
+if (!selected && forms.length > 0) selectForm(forms[0].id, false);
+</script>
+</body>
+</html>

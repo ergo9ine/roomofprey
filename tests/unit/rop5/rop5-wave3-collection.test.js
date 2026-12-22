@@ -488,8 +488,18 @@ test('wave4b-collection: Form 56 1-card profile renders character strip, pips, b
     assert.equal(coll.form.controlByReg(27).isHidden(), true, '2-card panel hidden');
     assert.equal(coll.form.controlByReg(11).isHidden(), true, 'no UP arrow at charStart 0');
     assert.equal(coll.form.controlByReg(16).isHidden(), true, 'no DOWN arrow with 3 characters');
-    assert.equal(coll.form.controlByReg(67).isHidden(), false, '1-card toggle appear leg active');
-    assert.equal(coll.form.controlByReg(64).isHidden(), true, '2-card toggle appear leg hidden');
+    // The native frame trace includes the common fade-in before the mode-specific idle.
+    for (const reg of [63, 64, 65, 66, 67]) {
+      assert.equal(coll.form.controlByReg(reg).isHidden(), true, `toggle reg ${reg} waits for the bg appear leg`);
+    }
+    assert.equal(coll.form.controlByReg(2).fireEvent(CFL_UI_EVENT.SPRITE_END, {}), true, 'bg appear leg ends');
+    assert.equal(coll.form.controlByReg(64).isHidden(), false, 'toggle fade-in begins after the background');
+    assert.equal(coll.form.controlByReg(64).fireEvent(CFL_UI_EVENT.SPRITE_END, {}), true);
+    assert.equal(coll.form.controlByReg(66).isHidden(), false, '1-card toggle reaches idle (1128:8)');
+    for (const reg of [63, 64, 65, 67]) {
+      assert.equal(coll.form.controlByReg(reg).isHidden(), true, `toggle reg ${reg} stays hidden in 1-card mode`);
+    }
+    assert.equal(coll.form.controlByReg(66).fireEvent(CFL_UI_EVENT.SPRITE_END, {}), false, 'idle toggle suppresses loop end');
 
     const rec = recordingCtx();
     const ops = drawTrace(rec.ctx, coll.form, fakeAssets());
@@ -517,7 +527,7 @@ test('wave4b-collection: Form 56 1-card profile renders character strip, pips, b
     assert.equal(unselName.outlineColor, '#5c5f0c');
 
     assert.equal(findImageOps(ops, 18, 10).filter((op) => op.role === 'characterPip')[0].x, 188);
-    assert.equal(findImageOps(ops, 18, 10).filter((op) => op.role === 'characterPip')[0].y, 287);
+    assert.equal(findImageOps(ops, 18, 10).filter((op) => op.role === 'characterPip')[0].y, 353, 'three names fit a single window, centered in the 310px rail');
     assert.equal(findSpriteOps(ops, 264, 0).length, 1, 'bust bg 264:0 painted');
     assert.equal(findSpriteOps(ops, 264, 3).length, 1, 'bust name 264:3 painted');
     assert.equal(findSpriteOps(ops, 1128, 0).length, 0, 'no 2-card backs in 1-card mode');
@@ -569,8 +579,19 @@ test('wave4b-collection: Form 56 2-card mode renders note cards, locked masking,
     });
     assert.equal(coll.form.controlByReg(27).isHidden(), false, '2-card panel visible');
     assert.equal(coll.form.controlByReg(21).isHidden(), true, '1-card panel hidden');
-    assert.equal(coll.form.controlByReg(64).isHidden(), false, '2-card toggle appear leg active');
-    assert.equal(coll.form.controlByReg(67).isHidden(), true, '1-card toggle appear leg hidden');
+    // 2-card toggle lifecycle: hidden at construction, fade-in reg64
+    // (1128:6) after the bg leg, then idle reg63 (1128:5) on its end.
+    for (const reg of [63, 64, 65, 66, 67]) {
+      assert.equal(coll.form.controlByReg(reg).isHidden(), true, `toggle reg ${reg} waits for the bg appear leg`);
+    }
+    assert.equal(coll.form.controlByReg(2).fireEvent(CFL_UI_EVENT.SPRITE_END, {}), true, 'bg appear leg ends');
+    assert.equal(coll.form.controlByReg(64).isHidden(), false, '2-card toggle fade-in leg (1128:6) active');
+    assert.equal(coll.form.controlByReg(63).isHidden(), true, '2-card idle not shown yet');
+    assert.equal(coll.form.controlByReg(67).isHidden(), true, '1-card fade-out leg hidden');
+    assert.equal(coll.form.controlByReg(64).fireEvent(CFL_UI_EVENT.SPRITE_END, {}), true, 'fade-in leg ends');
+    assert.equal(coll.form.controlByReg(64).isHidden(), true, 'fade-in leg hidden at rest');
+    assert.equal(coll.form.controlByReg(63).isHidden(), false, '2-card toggle idle (1128:5) shown');
+    assert.equal(coll.form.controlByReg(66).isHidden(), true, '1-card idle stays hidden');
     assert.equal(coll.form.controlByReg(36).isHidden(), true, 'no card UP arrow on page 0');
     assert.equal(coll.form.controlByReg(41).isHidden(), false, 'card DOWN arrow on page 0 with 3 cards');
 
@@ -595,7 +616,7 @@ test('wave4b-collection: Form 56 2-card mode renders note cards, locked masking,
     assert.deepEqual(cardUnread.map((op) => [op.setNo, op.imgNo, op.x, op.y]), [[18, 6, 384, 118]]);
     assert.deepEqual(findNumberOps(ops, 'noteCardIndex').map((op) => op.value), [15, 14]);
     assert.equal(findImageOps(ops, 18, 10).filter((op) => op.role === 'cardPip')[0].x, 340);
-    assert.equal(findImageOps(ops, 18, 10).filter((op) => op.role === 'cardPip')[0].y, 243);
+    assert.equal(findImageOps(ops, 18, 10).filter((op) => op.role === 'cardPip')[0].y, 353, 'one selectable pair has a centered marker');
     assert.equal(findNumberOps(ops, 'notesUnlocked')[0].value, 2);
     assert.equal(findNumberOps(ops, 'notesTotal')[0].value, 3);
 
@@ -916,9 +937,14 @@ test('m2-p5: Form 58 common press drives tabs/scrolls/profile/cancel', () => {
   const pageFloor = rop5CollectionCommonPress(pageDown.view, 68);
   assert.ok(pageFloor.fx.some((e) => e.type === 'refusal' && e.reason === 'rop5-collection-page-max'));
 
+  // CharForm folder scroll (kind 1) steps the 3-portrait window by one
+  // (4 characters => last full-window start is 1), then refuses at max.
   const folder = rop5CollectionCommonPress(view, 66);
-  assert.equal(folder.view, view, 'folder window cannot scroll past the last page (3 folders, window 3)');
-  assert.ok(folder.fx.some((e) => e.type === 'refusal' && e.reason === 'rop5-collection-folder-max'));
+  assert.equal(folder.view.charStart, 1, 'folder scroll down steps the character window');
+  assert.ok(folder.fx.some((e) => e.type === 'collection-folder-scroll' && e.start === 1));
+  const folderFloor = rop5CollectionCommonPress(folder.view, 66);
+  assert.equal(folderFloor.view, folder.view, 'character window cannot scroll past the last full window');
+  assert.ok(folderFloor.fx.some((e) => e.type === 'refusal' && e.reason === 'rop5-collection-folder-max'));
 
   const profile = rop5CollectionCommonPress(view, 69);
   assert.equal(profile.view.dossierMode, 0, 'ProfileBtn toggles dossier mode');

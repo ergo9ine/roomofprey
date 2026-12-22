@@ -15,9 +15,10 @@ import { roP6InGameMenuOpenMode } from '../ui/menus.js';
 import { ROP6_EPISODE_ENTRY_RECTS } from '../ui/screens.js';
 import { ROP6_SCREENRATE_CELLS } from '../ui/screen-rate.js';
 import { rop6SyncBootFullViewOption } from '../render/play-overlay.js';
+import { layoutRoP6DeviceText } from '../render/text.js';
 import { createRoP6PlayLoop } from './boot.js';
 import { publishRop6LandingStatus } from './session-boot.js';
-import { rop6IsContinueVia, rop6NoteFadeOpen } from './state.js';
+import { rop6IsContinueVia } from './state.js';
 
 /**
  * @param {any} deps
@@ -111,21 +112,28 @@ function rop6PublishPlayStatus(c) {
 }
 
 /**
+ * Open the native HUD age clock and mint a fresh ingame guide token for this play entry.
+ * Reset the field idle counter so a stale count never carries into the new session.
+ * A later controlled HUD paint lazily creates the token when an entry path skipped this note.
  * @param {any} c
- * @param {number} block
- */
-/**
- * In-game entry clocks: the HUD form age and the Form 36 fade overlay both
- * open fresh at play entry (the device shows the HUD + fade form together).
- * @param {any} c
+ * @returns {void}
  */
 function rop6NotePlayEntryFx(c) {
   const tk = typeof c.getTkRun === 'function' ? c.getTkRun() : c.tkRun;
   const at = Number.isInteger(tk) && tk >= 0 ? tk : 0;
-  if (c.hostState) rop6NoteFadeOpen(c.hostState, 'ingame', at);
+  const ingame = c.hostState?.ingame && typeof c.hostState.ingame === 'object' ? c.hostState.ingame : null;
+  if (ingame) ingame.entryGuideToken = {};
+  if (ingame) ingame.fieldIdle = 0;
   if (c.vpfOpenedAt && typeof c.vpfOpenedAt === 'object') c.vpfOpenedAt.hud = at;
+  try {
+    void c.assetsHost?.warmIngameGuide?.(c.play);
+  } catch { /* expected: ingame guide warming is best effort */ }
 }
 
+/**
+ * @param {any} c
+ * @param {number} block
+ */
 function rop6PublishLegacyRunning(c, block) {
   c.mode = 'play';
   c.canvas.dataset.rop6State = 'play';
@@ -448,6 +456,37 @@ function rop6PreloadPlayResidency(c) {
 }
 
 /**
+ * Actual mono narration win0 line widths at a passed wrap width.
+ * @param {any} c
+ * @returns {((text: string, width: number) => number[])|null}
+ */
+function rop6MeasureMonoLines(c) {
+  if (!c.rop6Txt || typeof c.rop6Txt.advance !== 'function' || typeof c.rop6Txt.space !== 'function') return null;
+  return (text, width) => {
+    const options = {
+      slot: 0, maxWidth: width, advance: c.rop6Txt.advance(0), space: c.rop6Txt.space(0), patchPolicy: c.patchPolicy,
+    };
+    const plan = layoutRoP6DeviceText(new globalThis.TextEncoder().encode(text), options);
+    return plan.lines.map((line) => line.width);
+  };
+}
+
+/**
+ * Whether the live host owns a goal banner or a queued banner whose form 6 is loading or ready.
+ * Form index 5 carries form 6. A refused or absent form returns false.
+ * @param {any} c
+ * @returns {boolean}
+ */
+function rop6GoalBannerActive(c) {
+  const overlays = c.rop6HostState?.overlays;
+  if (!overlays) return false;
+  if (overlays.banner) return true;
+  if (!overlays.queue?.banner?.length) return false;
+  const st = c.rop6FetchForm?.(5)?.st;
+  return st === 'loading' || st === 'ready';
+}
+
+/**
  * [p6-AS step 7] H-CI1: startNewGame splits in two. rop6EnsurePlay builds the
  * loop (creation + shell verbs + field-1 + the residency lane + the costume
  * catalog; IDEMPOTENT — the hub mounts over the SAME loop the entries play
@@ -465,6 +504,7 @@ function installEnsurePlay(c) {
       // [p6-AJ] the loop gets the title-hosts' AUDIO: every sound emit's
       // byte-built action executes on the real controller and the injected
       // elements, refused plays record nothing and never throw (AA §6).
+      const measureMonoLines = rop6MeasureMonoLines(c);
       const play = createRoP6PlayLoop({
         boot: c.boot,
         tables: c.boot.tables,
@@ -479,7 +519,9 @@ function installEnsurePlay(c) {
         artReady: c.rop6FaArtReady,
         tutorialPause: true,
         patchPolicy: c.patchPolicy,
+        measureMonoLines,
         holdMotionParks: true, // [P0-09] live host only (default loops stay instant)
+        goalBannerActive: () => rop6GoalBannerActive(c), // [p6-banner-gate] live goal waits follow the host banner
         holdUnshownField: true,
       });
       c.play = play;

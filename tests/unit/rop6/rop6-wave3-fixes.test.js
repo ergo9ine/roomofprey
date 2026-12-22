@@ -25,9 +25,11 @@ import {
   ROP6_PASSDECODE_TRY_GLYPHS, ROP6_PASSDECODE_TRY_SET,
 } from '../../../src/packs/rop6/render/inplay-art.js';
 import { planRoP6TimingWidget } from '../../../src/packs/rop6/render/timing-paint.js';
+import { parseRoP6SpriteSet } from '../../../src/packs/rop6/render/sprite.js';
 import { createRoP6TalentUi, ROP6_TALENT_UI_TICKS } from '../../../src/packs/rop6/ui/talent-screen.js';
 import { rop6CreateFaCaches } from '../../../src/packs/rop6/host/state.js';
 import { packMemoryBudget } from '../../../src/platform/adapters/resource-scope.js';
+import { createPassDecodeHarness } from '../../../tools/diff-harness/rop6_passdecode_review.mjs';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const ASSETS6 = path.join(ROOT, 'public', 'assets6');
@@ -780,6 +782,13 @@ test('wave3 polish: Talent mono slots use slot 0 and w=620 anchored on _pnlMono0
 
 test('wave3 polish: minigame/talent VPF2 prewarm warms all set frame images including passDecode pushed keys and try-count glyphs', async () => {
   const loadedImages = new Set();
+  const set169Calls = [];
+  const set170Calls = [];
+  const spriteMap = new Map();
+  const portraitImgCache = new Map();
+  const play = { block: 0 };
+  const flushPrewarm = () => new Promise((resolve) => setImmediate(resolve));
+  const sortedCalls = (calls) => [...calls].sort((a, b) => a - b);
   const host = createRop6MinigamesHost({
     canvas: { width: 1280, height: 768 },
     ctx2d: { save() {}, restore() {}, setTransform() {} },
@@ -788,17 +797,19 @@ test('wave3 polish: minigame/talent VPF2 prewarm warms all set frame images incl
       assets: {
         loadImage: (iset, img) => {
           loadedImages.add(`${iset}:${img}`);
+          if (iset === 169) set169Calls.push(img);
+          if (iset === 170) set170Calls.push(img);
           return Promise.resolve({ w: 1, h: 1 });
         },
       },
     },
     fetchBytes6: fetchBytes,
     memBudget: 160 * 1024 * 1024,
-    play: { block: 0 },
+    play,
     rop6DsSet: () => {},
     rop6FetchForm: () => null,
-    rop6SpriteMap: new Map(),
-    rop6PortraitImgCache: new Map(),
+    rop6SpriteMap: spriteMap,
+    rop6PortraitImgCache: portraitImgCache,
     refusalOf: (err) => String(err?.message ?? err),
     guestInputAllowed: () => false,
   });
@@ -825,10 +836,85 @@ test('wave3 polish: minigame/talent VPF2 prewarm warms all set frame images incl
   for (const set of [141, 142, 143, 145, 146, 147, 148, 149, 152, 245, 246]) {
     assert.ok(host.vpf2.wantedPrewarm.has(set), `talent prewarm wants lean interactive sprite set ${set}`);
   }
+  for (const set of [150, 151]) {
+    assert.ok(!host.vpf2.wantedPrewarm.has(set), `general talent prewarm does not want stop cue sprite set ${set} before a stop line starts`);
+  }
   for (const set of [137, 144, 155]) {
     assert.ok(!host.vpf2.wantedPrewarm.has(set), `talent prewarm skips oversized set ${set} to avoid LRU eviction`);
   }
-  await Promise.resolve();
+  await flushPrewarm();
+  assert.deepEqual(set169Calls, [], 'general talent prewarm does not warm image set 169 before a stop line starts');
+  assert.deepEqual(set170Calls, [], 'general talent prewarm does not warm sprite set 151 images before a stop line starts');
+
+  const sprite151 = parseRoP6SpriteSet(await fetchBytes('blobs/sprite.png/1_151.bin'), 151);
+  assert.equal(sprite151.header.imageSetNo, 170, 'sprite 151 draws from image set 170');
+  const referenced170 = [...new Set(
+    sprite151.frames.flatMap((fr) => fr.parts.map((part) => part.image)),
+  )].sort((a, b) => a - b);
+  assert.deepEqual(referenced170, Array.from({ length: 17 }, (_, img) => img),
+    'sprite 151 references image set 170 images 0..16 across all frames');
+
+  const expected170Calls = (...extras) => [...referenced170, ...extras].sort((a, b) => a - b);
+  // Call a stop line with the given k and flush its async sprite and image work once.
+  const prewarmStopLine = async (k) => {
+    host.rop6Vpf2PrewarmTalent({ talk: { stop: { k, armed: false, act: false } } });
+    await flushPrewarm();
+  };
+
+  await prewarmStopLine(0);
+  for (const set of [150, 151]) {
+    assert.ok(host.vpf2.wantedPrewarm.has(set), `a new stop line wants stop cue sprite set ${set}`);
+  }
+  assert.deepEqual(sortedCalls(set169Calls), [0, 1], 'a new stop line warms sprite set 150 images 0 and 1 from image set 169');
+  assert.equal(set170Calls.length, 17, 'a new stop line requests exactly 17 image set 170 images');
+  assert.deepEqual(sortedCalls(set170Calls), referenced170,
+    'all image set 170 images 0..16 are already requested including frames after the first cut');
+
+  await prewarmStopLine(0);
+  assert.deepEqual(sortedCalls(set170Calls), referenced170,
+    'repeating the same stop line requests no duplicate image set 170 images');
+
+  play.block = 26351;
+  await prewarmStopLine(0);
+  assert.deepEqual(sortedCalls(set170Calls), referenced170,
+    'starting the stop cue on a different play block requests no duplicate image set 170 images');
+
+  portraitImgCache.delete('170:11');
+  await prewarmStopLine(1);
+  assert.deepEqual(sortedCalls(set170Calls), referenced170,
+    'an increasing k during the same stop does not reload the evicted image set 170 image 11');
+
+  await prewarmStopLine(0);
+  assert.deepEqual(sortedCalls(set170Calls), expected170Calls(11),
+    'a decreased k without a stop gap reloads only the evicted image set 170 image 11');
+  assert.deepEqual(sortedCalls(set169Calls), [0, 1],
+    'a decreased k without a stop gap requests no duplicate image set 169 images');
+
+  portraitImgCache.delete('170:11');
+  play.block = 26352;
+  await prewarmStopLine(0);
+  assert.deepEqual(sortedCalls(set170Calls), expected170Calls(11, 11),
+    'a new play block reloads only the evicted image set 170 image 11 without k decreasing');
+  assert.deepEqual(sortedCalls(set169Calls), [0, 1],
+    'a new play block requests no duplicate image set 169 images');
+
+  portraitImgCache.delete('170:10');
+  host.rop6Vpf2PrewarmTalent({ talk: { stop: null } });
+  await prewarmStopLine(0);
+  assert.deepEqual(sortedCalls(set170Calls), expected170Calls(10, 11, 11),
+    'another stop line reloads only the evicted image set 170 image 10');
+  assert.deepEqual(sortedCalls(set169Calls), [0, 1],
+    'another stop line requests no duplicate image set 169 images');
+
+  spriteMap.delete(151);
+  portraitImgCache.delete('170:10');
+  host.rop6Vpf2PrewarmTalent({ talk: { stop: null } });
+  await prewarmStopLine(0);
+  assert.equal(spriteMap.get(151)?.header?.imageSetNo, 170, 'another stop line refetches an evicted sprite set 151');
+  assert.deepEqual(sortedCalls(set170Calls), expected170Calls(10, 10, 11, 11),
+    'another stop line reloads only the evicted image set 170 image 10 when sprite set 151 was also evicted');
+  assert.deepEqual(sortedCalls(set169Calls), [0, 1],
+    'another stop line with an evicted sprite set 151 requests no duplicate image set 169 images');
 });
 
 /* ------------------------------------------------------------------ */
@@ -850,8 +936,8 @@ test('wave3 polish: Pack 6 cache rebalance (0.38 FA + 0.33 Portrait) fits a full
   const portraitBytes = Math.floor(budget * 0.33);
   assert.ok(portraitBytes > 50 * 1024 * 1024,
     `portrait cache ${portraitBytes} bytes (0.33 of budget) exceeds 50 MiB`);
-  assert.ok(portraitBytes > Math.ceil(35.4 * 1024 * 1024) + Math.ceil(9.25 * 1024 * 1024),
-    'portrait cache holds a ~35.4 MiB live Talent frame (rgba*2) plus ~9.25 MiB prewarm');
+  assert.ok(portraitBytes >= Math.ceil(35.4 * 1024 * 1024) + Math.ceil(12.35 * 1024 * 1024),
+    'portrait cache covers at least a full 35.4 MiB live Talent frame plus 12.35 MiB prewarm (9.253 plus 3.091 MiB)');
   const assetsSrc = readSrc('src/packs/rop6/host/assets-prefetch.js');
   assert.match(assetsSrc, /Math\.floor\(ROP6_MEM_BUDGET \* 0\.33\)/u,
     'assets-prefetch.js allocates the portrait cache at 0.33 of the budget');
@@ -877,4 +963,372 @@ test('wave3 polish: Pack 6 cache rebalance (0.38 FA + 0.33 Portrait) fits a full
   assert.equal(fa.img.has('overflow'), true);
   assert.equal(fa.img.bytes, 1);
   assert.equal(fa.img.evictions, 1);
+});
+
+/* ------------------------------------------------------------------ */
+/* 12. PassDecode host mode gating for Form 42 keys                    */
+/* ------------------------------------------------------------------ */
+
+test('wave3 passDecode host Key targets publish and accept input only in mode 0 and a disabled live down stays inactive on up', () => {
+  const key9 = { x: 908, y: 537 };
+  const { mg, host, ds, sounds, linkedSounds, mount } = createPassDecodeHarness({ game: 'passDecode', keyText: '481', maxTries: 9, win: 27, lose: 0 });
+  assert.ok(mount, 'real staged Form 42 mount resolves');
+  assert.equal(host.rop6MgHitNamed(mount, key9.x, key9.y)?.name, 'm_pnlTouch_Key9', 'the design point hits real Form 42 Key9');
+
+  const publishedLabels = () => {
+    host.rop6MgPublish(host.rop6MgSnapshot());
+    return String(ds.rop6MinigameHits || '').split(';').filter(Boolean).map((part) => part.split(':')[0]);
+  };
+  for (const mode of [0, 4, 3, 1, 2, 5]) {
+    mg.state.mode = mode;
+    const labels = publishedLabels();
+    const keyLabels = labels.filter((label) => label.startsWith('Key'));
+    if (mode === 0) {
+      assert.deepEqual(keyLabels, ['Key1', 'Key2', 'Key3', 'Key4', 'Key5', 'Key6', 'Key7', 'Key8', 'Key9', 'KeyStar', 'Key0', 'KeySharp', 'KeyBack', 'KeyEnter'],
+        'mode 0 publishes all 14 passDecode Key targets');
+    } else {
+      assert.deepEqual(keyLabels, [], `mode ${mode} publishes no passDecode Key targets`);
+    }
+    assert.ok(labels.includes('CancelBtn'), `mode ${mode} keeps the separate CancelBtn target`);
+    assert.ok(labels.includes('TutorialBtn'), `mode ${mode} keeps the separate TutorialBtn target`);
+  }
+
+  mg.state.mode = 4;
+  host.rop6MgLiveDown(key9, 77);
+  assert.equal(host.pressedPassKey, null, 'a Key9 down in mode 4 never presses the key');
+  host.rop6MgLiveMove(key9, 77);
+  assert.equal(host.pressedPassKey, null, 'a live move inside Key9 after a mode 4 down stays unpressed');
+  mg.state.mode = 0;
+  assert.equal(host.rop6MgLiveUp(key9, 77), 'minigame:passDecode:inactive', 'live up returns the inactive leg for a down that started in mode 4');
+  assert.equal(host.pressedPassKey, null, 'the inactive live up clears any pressed key');
+  assert.deepEqual([mg.state.read().count, mg.state.read().input], [0, [0, 0, 0]], 'the disabled live down accepts no digit');
+
+  mg.state.mode = 4;
+  const soundCount = sounds.length;
+  const linkedCount = linkedSounds.length;
+  assert.equal(host.rop6MgTapAt(key9.x, key9.y), 'minigame:passDecode:inactive', 'a direct tap on Key9 in mode 4 returns the inactive leg');
+  assert.deepEqual([sounds.length, linkedSounds.length, mg.state.read().count], [soundCount, linkedCount, 0],
+    'a direct disabled tap makes no sound and accepts no digit');
+
+  mg.state.mode = 0;
+  assert.equal(host.rop6MgTapAt(key9.x, key9.y), 'minigame:passDecode:key:9', 'a direct tap on Key9 in mode 0 returns the key leg');
+  assert.ok(sounds.includes('minigame_passdecoder_number_btn'), 'a mode 0 Key9 tap plays the passDecode number sound');
+  assert.deepEqual([mg.state.read().count, mg.state.read().input[0]], [1, '9'], 'a mode 0 Key9 tap accepts digit 9');
+
+  host.rop6MgLiveDown(key9, 88);
+  assert.equal(host.pressedPassKey, '9', 'a mode 0 live down presses Key9');
+  assert.equal(host.rop6MgLiveCancel(88), true, 'live cancel retires the mode 0 live down');
+  assert.deepEqual([host.pressedPassKey, host.liveDrag], [null, null], 'live cancel clears the pressed key and drag');
+  host.rop6MgLiveDown(key9, 89);
+  assert.equal(host.pressedPassKey, '9', 'the next legitimate live press after cancel registers');
+  host.rop6MgLiveUp(key9, 89);
+  assert.equal(host.rop6MgTapAt(key9.x, key9.y), 'minigame:passDecode:key:9', 'a legitimate tap after cancel still returns the key leg');
+  assert.equal(mg.state.read().count, 2, 'a legitimate tap after cancel accepts another digit');
+});
+
+/* ------------------------------------------------------------------ */
+/* 13. Minigame target readiness gate                                  */
+/* ------------------------------------------------------------------ */
+
+test('wave3 minigame targets ready blocks empty partial and malformed hit lists and accepts published targets', async () => {
+  const { minigameParked, minigameTargetsReady } = await import('../../headless/lib/rop6-touch.mjs');
+  const scratchHits = 'area:362,235,548,300;CancelBtn:0,0,130,121';
+  const rollHits = 'W0:100,200,180,90;W1:300,200,180,90;W2:500,200,180,90;W3:700,200,180,90;CancelBtn:0,0,130,121';
+  const keypadHits = 'Key1:100,300,120,80;KeyEnter:900,600,180,90;CancelBtn:0,0,130,121';
+  const passDecodeHits = 'Key9:908,537,120,80;KeyEnter:900,600,180,90;CancelBtn:0,0,130,121;TutorialBtn:1100,40,120,60';
+  const dialHits = 'C:640,384,60,160';
+
+  for (const game of ['scratch', 'rollNumber', 'keypad', 'passDecode', 'dialLock']) {
+    assert.equal(minigameTargetsReady(game, ''), false, `${game} stays blocked on an empty hit list`);
+    assert.equal(minigameTargetsReady(game, undefined), false, `${game} stays blocked without a hit list`);
+    assert.equal(minigameTargetsReady(game, 'not-a-hit-list'), false, `${game} stays blocked on malformed hits`);
+  }
+  assert.equal(minigameTargetsReady('lockpick', ''), true, 'lockpick stays ready without published hits');
+
+  assert.equal(minigameTargetsReady('scratch', scratchHits), true, 'scratch accepts its published area and cancel targets');
+  assert.equal(minigameTargetsReady('scratch', 'area:362,235,548,300'), false, 'scratch needs the cancel target too');
+  assert.equal(minigameTargetsReady('scratch', 'area:362,235,0,300;CancelBtn:0,0,130,121'), false, 'scratch needs a nonzero area');
+  assert.equal(minigameTargetsReady('scratch', 'area:362,235,548,300;CancelBtn'), false, 'scratch rejects a malformed cancel entry');
+
+  assert.equal(minigameTargetsReady('rollNumber', rollHits), true, 'roll accepts every wheel target and cancel');
+  assert.equal(minigameTargetsReady('rollNumber', 'W0:100,200,180,90;W1:300,200,180,90;W3:700,200,180,90;CancelBtn:0,0,130,121'), false, 'roll needs every wheel target');
+  assert.equal(minigameTargetsReady('rollNumber', 'W0:100,200,180,90;W1:300,200,180,90;W2:500,200,180,90;W3:700,200,180,90'), false, 'roll needs the cancel target');
+
+  assert.equal(minigameTargetsReady('keypad', keypadHits), true, 'keypad accepts its published KeyEnter target');
+  assert.equal(minigameTargetsReady('keypad', 'Key1:100,300,120,80'), false, 'keypad needs KeyEnter');
+  assert.equal(minigameTargetsReady('keypad', 'KeyEnter'), false, 'keypad rejects a malformed KeyEnter entry');
+
+  assert.equal(minigameTargetsReady('passDecode', passDecodeHits), true, 'passDecode accepts its published KeyEnter target');
+  assert.equal(minigameTargetsReady('passDecode', 'KeyEnter:900,600,180,90'), true, 'passDecode typing needs KeyEnter without the separate cancel target');
+  assert.equal(minigameTargetsReady('passDecode', 'CancelBtn:0,0,130,121'), false, 'passDecode typing needs KeyEnter');
+
+  assert.equal(minigameTargetsReady('dialLock', dialHits), true, 'dial accepts its published centre target');
+  assert.equal(minigameTargetsReady('dialLock', 'CancelBtn:0,0,130,121'), false, 'dial needs its centre target');
+
+  assert.equal(minigameTargetsReady('scratch', 'area:362,235,548,300;CancelBtn:0,0,0,121'), false, 'scratch needs a positive cancel target');
+  assert.equal(minigameTargetsReady('rollNumber', 'W0:100,200,180,90;W1:300,200,0,90;W2:500,200,180,90;W3:700,200,180,90;CancelBtn:0,0,130,121'), false, 'roll needs positive wheel targets');
+  assert.equal(minigameTargetsReady('keypad', 'KeyEnter:900,600,180,0'), false, 'keypad needs a positive KeyEnter target');
+  assert.equal(minigameTargetsReady('passDecode', 'KeyEnter:900,600,0,90'), false, 'passDecode needs a positive KeyEnter target');
+  assert.equal(minigameTargetsReady('dialLock', 'C:640,384,60,0'), false, 'dial needs a positive centre target');
+
+  const scratchParked = minigameParked('scratch');
+  assert.equal(scratchParked({ game: 'scratch', terminal: false }, scratchHits), true, 'the shared parked predicate accepts a fresh scratch park');
+  assert.equal(scratchParked({ game: 'scratch', terminal: true }, scratchHits), false, 'the shared parked predicate rejects a stale terminal snapshot');
+  assert.equal(scratchParked({ game: 'keypad', terminal: false }, scratchHits), false, 'the shared parked predicate rejects the wrong game');
+
+  const passParked = minigameParked('passDecode', (l) => l.mode === 0);
+  const passCancelParked = minigameParked('passDecode', undefined, { cancelOnly: true });
+  const passLive = { game: 'passDecode', terminal: false, mode: 4 };
+  assert.equal(passCancelParked(passLive, 'CancelBtn:0,0,130,121'), true, 'passDecode cancel-only accepts the standalone cancel target while keys are hidden');
+  assert.equal(passCancelParked(passLive, 'CancelBtn:0,0,0,121'), false, 'passDecode cancel-only needs a positive cancel target');
+  assert.equal(passParked(passLive, 'CancelBtn:0,0,130,121'), false, 'passDecode typing still needs mode 0 and KeyEnter');
+  assert.equal(passParked({ ...passLive, mode: 0 }, 'CancelBtn:0,0,130,121'), false, 'passDecode typing still needs KeyEnter at mode 0');
+  assert.equal(passParked({ ...passLive, mode: 0 }, passDecodeHits), true, 'passDecode typing accepts mode 0 with published targets');
+});
+
+/* ------------------------------------------------------------------ */
+/* 14. Field transition pending predicate and strict waiter            */
+/* ------------------------------------------------------------------ */
+
+test('wave3 field transition pending flags hold and owed cross and cross status and clears missing and zero state', async () => {
+  const { fieldTransitionPending } = await import('../../headless/lib/rop6-touch.mjs');
+  assert.equal(fieldTransitionPending({ rop6Hold: '1:art:64' }), true, 'an art hold is pending');
+  assert.equal(fieldTransitionPending({ rop6Hold: '5:record:28' }), true, 'a record hold is pending');
+  assert.equal(fieldTransitionPending({ rop6CrossOwed: '1' }), true, 'an owed cross is pending');
+  assert.equal(fieldTransitionPending({ rop6CrossOwed: 2 }), true, 'a numeric owed cross is pending');
+  assert.equal(fieldTransitionPending({ rop6Play: 'cross:2101' }), true, 'a cross status is pending');
+  assert.equal(fieldTransitionPending({ rop6Play: 'cross' }), true, 'a bare cross status is pending');
+  assert.equal(fieldTransitionPending({}), false, 'a missing fields dataset is not pending');
+  assert.equal(fieldTransitionPending({ rop6Hold: '', rop6CrossOwed: '0', rop6Play: 'running:2101' }), false, 'empty and zero fields are not pending');
+  assert.equal(fieldTransitionPending({ rop6CrossOwed: 0 }), false, 'a numeric zero owed cross is not pending');
+  assert.equal(fieldTransitionPending({ rop6CrossOwed: '-1' }), false, 'a negative owed cross is not pending');
+});
+
+test('wave3 strict waiter polls through pending field frames to the real text wait', async () => {
+  const { createToucher } = await import('../../headless/lib/rop6-touch.mjs');
+  const frames = [
+    { rop6Block: '2100', rop6Waits: '', rop6Hold: '1:art:64' },
+    { rop6Block: '2100', rop6Waits: '', rop6Hold: '5:record:28' },
+    { rop6Block: '2101', rop6Waits: '', rop6CrossOwed: '1' },
+    { rop6Block: '2101', rop6Waits: '', rop6Play: 'cross:2101' },
+    { rop6Block: '2101', rop6Waits: 'text', rop6Play: 'running:2101' },
+  ];
+  let reads = 0;
+  // Scripted frames advance only on oracle reads and timeouts resolve at once so the check needs no real waiting.
+  const fakePage = {
+    on() {},
+    evaluate() {
+      const ds = frames[Math.min(reads, frames.length - 1)];
+      reads += 1;
+      return Promise.resolve({ ds: { ...ds }, cw: 1280, ch: 768, box: { x: 0, y: 0, w: 1280, h: 768 } });
+    },
+    waitForTimeout() { return Promise.resolve(); },
+  };
+  const toucher = createToucher(fakePage, { desktop: true });
+  toucher.state.strict = true;
+  const settled = await toucher.settlePlayerWait({ quietMs: 0 });
+  assert.equal(settled.state, 'wait', 'pending frames never read as quiet before the real wait');
+  assert.deepEqual(settled.waits, ['text'], 'the real text wait surfaces');
+  assert.equal(settled.ds.rop6Block, '2101', 'the waiter lands on the frame after the transition');
+  assert.equal(reads, frames.length, 'every pending frame was polled before the real wait returned');
+});
+
+/* ------------------------------------------------------------------ */
+/* 15. ItemPop drain gating at block 4120                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Build a toucher over scripted frames that advance only on waitForTimeout.
+ * Repeated oracle reads therefore hold the current frame.
+ * Mouse down records the click point with the frame and pop fields live at that moment.
+ * @param {Function} createToucher toucher factory imported by the caller
+ * @param {Array<object>} frames dataset frames in script order
+ * @param {{ strict?: boolean }} [options] strict mode flag for the toucher
+ * @returns {{ toucher: object, sentTaps: Array<object>, frameAt: () => number }}
+ */
+function itemPopHarness(createToucher, frames, options = {}) {
+  let frameIdx = 0;
+  const sentTaps = [];
+  let mouseX = 0;
+  let mouseY = 0;
+  const fakePage = {
+    on() {},
+    evaluate(_fn, arg) {
+      if (Array.isArray(arg)) return Promise.resolve({ x: arg[0], y: arg[1], top: 'game' });
+      return Promise.resolve({
+        ds: { ...frames[frameIdx] },
+        cw: 1280,
+        ch: 768,
+        box: { x: 0, y: 0, w: 1280, h: 768 },
+      });
+    },
+    waitForTimeout() {
+      frameIdx = Math.min(frameIdx + 1, frames.length - 1);
+      return Promise.resolve();
+    },
+    mouse: {
+      move(x, y) { mouseX = x; mouseY = y; },
+      down() {
+        const ds = frames[frameIdx];
+        sentTaps.push({
+          x: mouseX,
+          y: mouseY,
+          frame: frameIdx,
+          pop: ds.rop6ItemPop || '',
+          popup: ds.rop6Popup || '',
+        });
+      },
+      up() {},
+    },
+  };
+  const toucher = createToucher(fakePage, { desktop: true });
+  if (options.strict) toucher.state.strict = true;
+  return { toucher, sentTaps, frameAt: () => frameIdx };
+}
+
+test('wave3 itempop drain only taps the ready state 1 frame once', async () => {
+  const { createToucher } = await import('../../headless/lib/rop6-touch.mjs');
+  const frames = [
+    { rop6Block: '4120', rop6Waits: 'itempop', rop6ItemPop: '0', rop6ItemPopClosing: '' },
+    { rop6Block: '4120', rop6Waits: 'itempop', rop6ItemPop: '1', rop6ItemPopClosing: '' },
+    { rop6Block: '4120', rop6Waits: 'itempop', rop6ItemPop: '2', rop6ItemPopClosing: '1' },
+    { rop6Block: '4120', rop6Waits: 'itempop', rop6ItemPop: '', rop6ItemPopClosing: '' },
+    { rop6Block: '4120', rop6Waits: '', rop6ItemPop: '', rop6ItemPopClosing: '' },
+  ];
+  const { toucher, sentTaps, frameAt } = itemPopHarness(createToucher, frames);
+  const drained = await toucher.drain({ quietMs: 0 });
+  assert.equal(drained.quiet, true, 'drain settles quiet after the stale itempop wait clears');
+  assert.deepEqual(sentTaps, [{ x: 640, y: 384, frame: 1, pop: '1', popup: '' }],
+    'only a single real tap lands and it lands in ready state 1');
+  assert.equal(drained.taps, 1, 'drain counts the single ready tap and no tap in closing or empty');
+  assert.equal(frameAt(), frames.length - 1, 'the script reaches the quiet frame');
+  assert.deepEqual([drained.ds.rop6ItemPop || '', drained.ds.rop6Waits || ''], ['', ''],
+    'the settled frame has no live itempop and no stale wait');
+});
+
+/* ------------------------------------------------------------------ */
+/* 16. ItemPop advance gating in non-strict and strict modes           */
+/* ------------------------------------------------------------------ */
+
+test('wave3 itempop advance non-strict only taps ready state 1', async () => {
+  const { createToucher } = await import('../../headless/lib/rop6-touch.mjs');
+  const frames = [
+    { rop6Block: '4120', rop6Waits: 'itempop', rop6ItemPop: '0', rop6ItemPopClosing: '' },
+    { rop6Block: '4120', rop6Waits: 'itempop', rop6ItemPop: '1', rop6ItemPopClosing: '' },
+    { rop6Block: '4120', rop6Waits: 'choice', rop6ItemPop: '', rop6ItemPopClosing: '' },
+  ];
+  const { toucher, sentTaps } = itemPopHarness(createToucher, frames);
+  const out = await toucher.execStep({ a: 'advance', wait: 'itempop', drain: false });
+  assert.equal(out.taps, 1, 'non-strict advance counts one ready tap');
+  assert.deepEqual(sentTaps, [{ x: 640, y: 384, frame: 1, pop: '1', popup: '' }],
+    'non-strict advance sends no tap in intro state 0');
+});
+
+test('wave3 itempop advance strict clears a higher modal then only taps ready state 1', async () => {
+  const { createToucher } = await import('../../headless/lib/rop6-touch.mjs');
+  const frames = [
+    {
+      rop6Block: '4120',
+      rop6Waits: 'itempop',
+      rop6ItemPop: '0',
+      rop6ItemPopClosing: '',
+      rop6Popup: 'only:shown:100',
+      rop6PopupHits: 'ok:100,100,18,18',
+    },
+    { rop6Block: '4120', rop6Waits: 'itempop', rop6ItemPop: '0', rop6ItemPopClosing: '' },
+    { rop6Block: '4120', rop6Waits: 'itempop', rop6ItemPop: '1', rop6ItemPopClosing: '' },
+    { rop6Block: '4120', rop6Waits: 'choice', rop6ItemPop: '', rop6ItemPopClosing: '' },
+  ];
+  const { toucher, sentTaps } = itemPopHarness(createToucher, frames, { strict: true });
+  const out = await toucher.execStep({ a: 'advance', wait: 'itempop', drain: false });
+  assert.deepEqual(sentTaps, [
+    { x: 109, y: 109, frame: 0, pop: '0', popup: 'only:shown:100' },
+    { x: 640, y: 384, frame: 2, pop: '1', popup: '' },
+  ], 'strict advance sends one modal tap then one ready tap with no intro tap');
+  assert.equal(out.taps, 1, 'strict advance counts the ready tap as the advance tap');
+  assert.equal(out.settled, 'wait', 'strict advance settles on the following choice wait');
+});
+
+test('wave3 itempop advance strict rejects when the modal clears to choice without itempop', async () => {
+  const { createToucher } = await import('../../headless/lib/rop6-touch.mjs');
+  const frames = [
+    {
+      rop6Block: '4120',
+      rop6Waits: 'itempop',
+      rop6ItemPop: '0',
+      rop6ItemPopClosing: '',
+      rop6Popup: 'only:shown:100',
+      rop6PopupHits: 'ok:100,100,18,18',
+    },
+    { rop6Block: '4120', rop6Waits: 'choice', rop6ItemPop: '', rop6ItemPopClosing: '' },
+  ];
+  const { toucher, sentTaps } = itemPopHarness(createToucher, frames, { strict: true });
+  await assert.rejects(
+    toucher.execStep({ a: 'advance', wait: 'itempop', drain: false }),
+    /advance finds a tap wait/u,
+    'strict advance rejects when no tap wait remains after the modal clears',
+  );
+  assert.deepEqual(sentTaps, [
+    { x: 109, y: 109, frame: 0, pop: '0', popup: 'only:shown:100' },
+  ], 'strict rejection sends the modal tap only and no second tap escapes');
+});
+
+/* ------------------------------------------------------------------ */
+/* 17. Advance print budget starts at first dispatch                    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Scripted text frames for advanceOnePrint with no tick publish leg.
+ * @returns {Array<object>} old advance then reveal then advance frames
+ */
+function advancePrintFrames() {
+  const base = { rop6Block: '1364', rop6Waits: 'text', rop6Text: 'line' };
+  return [
+    { ...base, rop6TextTap: '1363:advance' },
+    { ...base, rop6TextTap: '1364:reveal' },
+    { ...base, rop6TextTap: '1365:advance' },
+  ];
+}
+
+test('wave3 advance print budget ignores a slow first coordinate lookup', async (t) => {
+  const { createToucher } = await import('../../headless/lib/rop6-touch.mjs');
+  const frames = advancePrintFrames();
+  const { toucher, sentTaps } = itemPopHarness(createToucher, frames);
+  let now = 100000;
+  t.mock.method(Date, 'now', () => now);
+  const evaluate = toucher.page.evaluate.bind(toucher.page);
+  const waitForTimeout = toucher.page.waitForTimeout.bind(toucher.page);
+  let slowed = false;
+  toucher.page.evaluate = (...args) => {
+    if (!slowed && Array.isArray(args[1])) { slowed = true; now += 18590; }
+    return evaluate(...args);
+  };
+  // Advancing the clock by each wait keeps any guard loop bounded.
+  toucher.page.waitForTimeout = (ms) => { now += ms; return waitForTimeout(ms); };
+  const taps = await toucher.advanceOnePrint(frames[0]);
+  assert.equal(taps, 2, 'a slow lookup before dispatch still yields reveal then advance');
+  assert.equal(sentTaps.length, 2, 'exactly two physical taps are sent');
+});
+
+test('wave3 advance print budget charges a slow settle after dispatch', async (t) => {
+  const { createToucher } = await import('../../headless/lib/rop6-touch.mjs');
+  const frames = advancePrintFrames();
+  const { toucher, sentTaps } = itemPopHarness(createToucher, frames);
+  let now = 100000;
+  t.mock.method(Date, 'now', () => now);
+  const waitForTimeout = toucher.page.waitForTimeout.bind(toucher.page);
+  let slowed = false;
+  // The first wait is the tap settle after dispatch. Advancing the clock
+  // by each wait also keeps any guard loop bounded.
+  toucher.page.waitForTimeout = (ms) => {
+    if (!slowed) { slowed = true; now += 18590; }
+    now += ms;
+    return waitForTimeout(ms);
+  };
+  await assert.rejects(
+    toucher.advanceOnePrint(frames[0]),
+    /dialogue release acknowledged/u,
+    'a slow settle after dispatch spends the post-dispatch budget',
+  );
+  assert.equal(sentTaps.length, 1, 'exactly one physical tap is sent before rejection');
 });

@@ -10,6 +10,7 @@ import { createTitleFlow } from '../core/titleflow.js';
 import { buildRoP4RoomDrawList } from '../render/scene.js';
 import { parseRoP4Markup } from '../render/markup.js';
 import { layoutRoP4Dialogue, layoutRoP4Select } from '../render/dialogue.js';
+import { Rop4Renderer, getRop4RendererForCanvas } from '../render/index.js';
 import { tapAction4, touchPhase4, classifyKey4 } from '../core/input.js';
 import { resolveEvtIdx } from '../core/events.js';
 import { launchMinigame, VERDICT_TRIGGER } from '../core/minigames/host.js';
@@ -71,6 +72,7 @@ function createSessionState(ports, options) {
   const token = gate.issue();
   const host = {
     ports, options, hostOptions, win, doc, canvas, gate, token,
+    renderer: canvas ? (getRop4RendererForCanvas(canvas) ?? new Rop4Renderer(canvas, { doc })) : new Rop4Renderer(null, { doc }),
     scope: options.runtimeScope ?? null,
     inspect: options.inspect === true,
     notify: (message) => { try { ports.diag?.setStatus?.(message); } catch { /* expected: status is best-effort */ } },
@@ -394,6 +396,7 @@ function disposeSession(host) {
   try { host.cursorCanvases.clear(); } catch { /* expected: cache clear is best-effort */ }
   try { host.childCache.clear(); } catch { /* expected: cache clear is best-effort */ }
   try { host.rop4Boot?.dispose?.(); } catch { /* expected: boot dispose is best-effort */ }
+  try { host.renderer?.dispose?.(); } catch { /* expected: teardown is best-effort */ }
   releasePatchPolicy(host.patchCtx);
   host.eventSnap = null;
   try { host.scope?.dispose?.(); } catch { /* expected: scope dispose is best-effort */ }

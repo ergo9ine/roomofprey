@@ -1785,6 +1785,24 @@ function fakeCtx() {
   };
 }
 
+// The 565 presenter reuses ONE ImageData buffer across presents, so a
+// presented frame must be COPIED (Uint8ClampedArray.from) right after the
+// paint that produced it, before the next paint overwrites the buffer.
+function presentedFrame(ctx) {
+  const img = ctx.putImage[ctx.putImage.length - 1];
+  if (!img) return { width: 0, height: 0, data: new Uint8ClampedArray(0) };
+  return { width: img.width, height: img.height, data: Uint8ClampedArray.from(img.data) };
+}
+function presentedSnapshot(ctx) { return presentedFrame(ctx).data; }
+function presentedDiffPixels(a, b) {
+  let n = 0;
+  const m = Math.min(a.length, b.length);
+  for (let i = 0; i < m; i += 4) {
+    if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) n += 1;
+  }
+  return n;
+}
+
 async function bootedPaint() {
   const realImageData = globalThis.ImageData;
   globalThis.ImageData = class {
@@ -1818,10 +1836,26 @@ test('H2 room-wireframe-overlay: the live room paints ZERO door/zone strokes', a
 test('H2 room-wireframe-overlay: debugOverlay keeps the inspect geometry strokes', async () => {
   const { boot, ctx, restore } = await bootedPaint();
   try {
+    await boot.paintSceneFrame({ debugOverlay: false });
+    const plain = presentedSnapshot(ctx); // copy: the presenter reuses one buffer
+    ctx.strokes = 0;
     const report = await boot.paintSceneFrame({ debugOverlay: true });
+    const overlaid = presentedSnapshot(ctx);
     const want = report.geometry.doors.length + report.geometry.zones.length;
     assert.ok(want > 0, 'scene 163 carries doors/zones to outline');
-    assert.equal(ctx.strokes, want, 'one stroke per hotspot ONLY on the debug arm');
+    assert.equal(ctx.strokes, 0, 'no Canvas2D strokeRect: the debug rects are 565 fb fills');
+    // Doors paint #ffffff, zones #888888 (bit-replicated 565 expansion:
+    // 0x11 -> (0x11<<3)|(0x11>>2) = 140, 0x22 -> (0x22<<2)|(0x22>>4) = 138).
+    let outlinePixels = 0;
+    const m = Math.min(plain.length, overlaid.length);
+    for (let i = 0; i < m; i += 4) {
+      if (plain[i] === overlaid[i] && plain[i + 1] === overlaid[i + 1] && plain[i + 2] === overlaid[i + 2]) continue;
+      const isDoor = overlaid[i] === 255 && overlaid[i + 1] === 255 && overlaid[i + 2] === 255;
+      const isZone = overlaid[i] === 140 && overlaid[i + 1] === 138 && overlaid[i + 2] === 140;
+      if (isDoor || isZone) outlinePixels += 1;
+    }
+    assert.ok(presentedDiffPixels(plain, overlaid) > 0, 'the debug overlay wrote real pixels into Rop4Fb565');
+    assert.ok(outlinePixels > 0, `door (#ffffff) / zone (#888888) outline pixels presented (outline=${outlinePixels})`);
     assert.match(report.overlay, /inspect=1 gated/);
   } finally { restore(); }
 });
@@ -1831,7 +1865,12 @@ test('H2 room-wireframe-overlay: debugOverlay keeps the inspect geometry strokes
 test('H2 dialogue: the caption walks the native grid and the y-arm is SELECTED by mode', async () => {
   const { boot, ctx, restore } = await bootedPaint();
   try {
+    await boot.paintSceneFrame({ caption: null });
+    const plainBytes = presentedSnapshot(ctx); // copy: the presenter reuses one buffer
+    ctx.texts.length = 0;
     const r0 = await boot.paintSceneFrame({ caption: 'ab cd 가' });
+    const captionedBytes = presentedSnapshot(ctx);
+    const changedPixels = presentedDiffPixels(plainBytes, captionedBytes);
     assert.equal(r0.text, ROP4_NATIVE_FONT_STATUS, 'the report carries the walker status (face unresolved, honest)');
     // Default arm @0x843b4: y = d4 + d8 - 0x27 over the live halves (0, 240).
     assert.equal(r0.dialogue.mode, 0);
@@ -1849,7 +1888,7 @@ test('H2 dialogue: the caption walks the native grid and the y-arm is SELECTED b
     // EFont::LoadFont faces df1683_0/df1684_0): glyphs are native bitmap blits (1x1 fillRect), never fillText.
     // The host-rasteriser fillText walk this assertion used to pin was only the labelled fallback.
     assert.equal(ctx.texts.length, 0, 'no host fillText once the real MX font is installed');
-    assert.ok(ctx.fills.length > 20, 'the glyphs painted as native bitmap pixels');
+    assert.ok(changedPixels > 20, `the MX glyphs blitted real pixels into Rop4Fb565 (changed=${changedPixels})`);
     assert.ok(r0.dialogue.glyphs > 0 && r0.dialogue.advancePx >= r0.dialogue.glyphs);
     // Mode 2: clamp-5 @0x84450/54 + pitch-11 @0x84460 on the labelled fallback anchor.
     const r2 = await boot.paintSceneFrame({ caption: '1\n2\n3\n4\n5\n6\n7', textMode: 2 });
@@ -1871,7 +1910,32 @@ test('H2 camera: the paint composites the plan between the room and the dialogue
     assert.equal(report.camera.hidesRoom, true);
     assert.equal(report.spritesPainted, 0, 'covered hides the room body (Map::DrawMap early-return shape)');
     assert.ok(report.camera.overlays.includes('covered'));
-    assert.ok(ctx.fills.length >= 2, 'the exact black fill + the dialogue box fill');
+    // Presented pixels (copied: the presenter reuses one buffer): covered
+    // leaves the room region pure black (0,0,0); the dialogue band (mode-0
+    // fallback box for 'hi': firstY = 240-0x27 = 201, boxY = 201-14 = 187,
+    // boxH = 26) carries the non-black glyph pixels.
+    const presented = presentedFrame(ctx);
+    const scaleY = presented.height > 0 ? presented.height / 240 : 1;
+    const bandTop = Math.round(187 * scaleY);
+    const bandBottom = Math.round(240 * scaleY);
+    let roomBlack = 0; let roomTotal = 0;
+    for (let y = 0; y < bandTop; y += 1) {
+      for (let x = 0; x < presented.width; x += 1) {
+        const o = (y * presented.width + x) * 4;
+        roomTotal += 1;
+        if (presented.data[o] === 0 && presented.data[o + 1] === 0 && presented.data[o + 2] === 0) roomBlack += 1;
+      }
+    }
+    assert.ok(roomTotal > 0 && roomBlack === roomTotal, `covered room region is pure black above the dialogue box (${roomBlack}/${roomTotal})`);
+    let glyphPixels = 0;
+    for (let y = bandTop; y < bandBottom; y += 1) {
+      for (let x = 0; x < presented.width; x += 1) {
+        const o = (y * presented.width + x) * 4;
+        if (o + 2 >= presented.data.length) break;
+        if (presented.data[o] !== 0 || presented.data[o + 1] !== 0 || presented.data[o + 2] !== 0) glyphPixels += 1;
+      }
+    }
+    assert.ok(glyphPixels > 0, `non-black glyph pixels painted inside the dialogue band (glyphPixels=${glyphPixels})`);
     fx.covered = 0;
     fx.shakeX = 3;
     const shaken = await boot.paintSceneFrame({});
@@ -2000,10 +2064,13 @@ test('P4-G03: slot header resolves the canonical scenario room entry and the liv
 test('H2 showtitle: the op81 card paints the VM\'s DrawShowTitle frame as the original\'s leaf calls (@0x8290c) [P4-C27]', async () => {
   const { boot, ctx, restore } = await bootedPaint();
   try {
+    await boot.paintSceneFrame({});
+    const plainBytes = presentedSnapshot(ctx); // copy: the presenter reuses one buffer
     // the record vm-rop4 drawShowTitle4 leaves for a frame of the opening's card (room 69, motion 0x16: action 23 carries the name)
     boot.session.showTitleDraw4 = { action: 23, frame: 0, motion: 0x16, entry: 69, text: true };
     const puts = ctx.put;
     const report = await boot.paintSceneFrame({});
+    const titledBytes = presentedSnapshot(ctx);
     assert.equal(report.showTitle?.draw, '@0x8290c');
     assert.deepEqual([report.showTitle.def, report.showTitle.asset], ['df1536_0', 'df1500_0']);
     // the original's draw list of that frame (unicorn, B-S10 Appendix B, scenario A f6; scene 163's view: viewX 18, viewY 0, viewH 240)
@@ -2017,7 +2084,8 @@ test('H2 showtitle: the op81 card paints the VM\'s DrawShowTitle frame as the or
     assert.equal(report.showTitle.painted, true);
     assert.equal(report.showTitle.parts, 4);
     assert.ok(report.showTitle.glyphs > 0, 'the room name (CP949 bab4bdc7) drew through the MX glyphs');
-    assert.ok(ctx.put >= puts + 2, 'the PostRender 565 pass wrote the frame back');
+    assert.ok(ctx.put >= puts + 1, 'the single-pass present wrote the frame back');
+    assert.ok(presentedDiffPixels(plainBytes, titledBytes) > 0, 'the PostRender 565 pass wrote the card into the presented pixels');
     boot.session.showTitleDraw4 = null;
     const none = await boot.paintSceneFrame({});
     assert.equal(none.showTitle, null, 'no Draw this frame -> no card');
@@ -3021,8 +3089,36 @@ test('H4: the reached ending writes roomofprey4.profile and the quicksave tap re
   const paintMark = canvas.context2d.calls.length;
   await host().quickSavePump(2); // Process: state 1 -> 2, then the WRITE and state 3
   const paintOps = canvas.context2d.calls.slice(paintMark).map(([name]) => name);
-  assert.ok(paintOps.filter((n) => n === 'fillRect').length >= 8,
-    `[P4-G02] QuickSave frames paint the box/spinner/message pixels (fillRects=${paintOps.filter((n) => n === 'fillRect').length})`);
+  assert.ok(paintOps.includes('putImageData'), '[P4-G02] QuickSave frames present real pixels (single-buffer putImageData)');
+  const presentedPut = canvas.context2d.calls.slice(paintMark).filter(([n]) => n === 'putImageData').pop();
+  assert.ok(presentedPut, '[P4-G02] a presented ImageData was captured');
+  const qimg = presentedPut[1][0];
+  const qbytes = Uint8ClampedArray.from(qimg.data); // copy now: the presenter reuses one buffer
+  const qw = qimg.width;
+  const qh = qimg.height;
+  // #cbc4ba border through RGB565 bit replication: r5 = 0xcb>>3, g6 = 0xc4>>2, b5 = 0xba>>3.
+  const expR = ((0xcb >> 3) << 3) | ((0xcb >> 3) >> 2);
+  const expG = ((0xc4 >> 2) << 2) | ((0xc4 >> 2) >> 4);
+  const expB = ((0xba >> 3) << 3) | ((0xba >> 3) >> 2);
+  const qboxW = Math.min(320, qw);
+  const qboxH = Math.min(84, qh);
+  const qbx = Math.round((qw - qboxW) / 2);
+  const qby = Math.round((qh - qboxH) / 2);
+  let borderPixels = 0;
+  for (const edgeY of [qby, qby + qboxH - 1]) {
+    for (let x = qbx; x < qbx + qboxW; x += 1) {
+      const o = (edgeY * qw + x) * 4;
+      if (qbytes[o] === expR && qbytes[o + 1] === expG && qbytes[o + 2] === expB) borderPixels += 1;
+    }
+  }
+  for (let y = qby; y < qby + qboxH; y += 1) {
+    for (const edgeX of [qbx, qbx + qboxW - 1]) {
+      const o = (y * qw + edgeX) * 4;
+      if (qbytes[o] === expR && qbytes[o + 1] === expG && qbytes[o + 2] === expB) borderPixels += 1;
+    }
+  }
+  assert.ok(borderPixels > 300,
+    `[P4-G02] QuickSave #cbc4ba border pixels presented (border=${borderPixels}, expected rgb=${expR},${expG},${expB})`);
   assert.ok(!paintOps.includes('strokeRect'), '[P4-G02] no wireframe strokeRect over native art');
   assert.match(canvas.dataset.rop4QuickSave ?? '', /^2:state3:/, 'the dataset contract is unchanged');
   // STORE leg: 2-bit MSB bank byte 39>>2 = 9, shift 2*(3-(39&3)) = 0 -> 1.

@@ -37,7 +37,7 @@ import {
 } from '../../core/saves.js';
 import { npcSwitchBank } from '../../core/state.js';
 import { computeCompPercent, countCollections } from '../../core/collection.js';
-import { ROP2_PACK } from '../../../../game/registry.js';
+import { ROP2_PACK } from '../../../../game/packs/rop2-pack.js';
 import { safeBrowserStorage } from '../../../../storage/safe-storage.js';
 import { makePublisher, callSeam, jsonCap } from '../../../../platform/shell/surface-contract.js';
 import { applyRoP2Patch, resolveRoP2PatchPolicy } from '../../core/patches/policy.js';

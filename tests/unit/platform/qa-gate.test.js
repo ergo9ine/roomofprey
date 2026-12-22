@@ -8,7 +8,7 @@ import { parseDiffChangedLines, parseStandardsArgs, runStandardsCanary } from ".
 import { ESLint } from "eslint";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { globSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -22,6 +22,30 @@ const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 const ROOT = fileURLToPath(new URL('../', __TESTS_URL));
 const TIERS_PATH = join(ROOT, 'scripts', 'lib', 'qa-gate', 'tiers.json');
 const KNOWN_RED_PATH = join(ROOT, 'scripts', 'lib', 'qa-gate', 'known-red.json');
+
+const PYTHON_GLOB_PATTERNS = [
+  'tests/test_*.py',
+  'tests/python/**/test_*.py',
+  'tests/unit/**/test_*.py',
+];
+
+const PACK5_PACK6_PYTHON = [
+  'tests/test_pack5_ui_oracle.py',
+  'tests/test_pack5_vm_oracle.py',
+  'tests/python/test_pack5_remaining.py',
+  'tests/test_pack6_static_contract.py',
+  'tests/test_pack6_ui_oracle.py',
+  'tests/test_pack6_vm_oracle.py',
+];
+
+function listPythonInventory() {
+  return PYTHON_GLOB_PATTERNS
+    .flatMap((pattern) => globSync(pattern, { cwd: ROOT }))
+    .map((file) => file.replaceAll('\\', '/'))
+    .filter((file) => !file.split('/').includes('__pycache__'))
+    .filter((file) => lstatSync(join(ROOT, file)).isFile())
+    .sort();
+}
 
 test('qa-gate classifier classifies 100% of tests/ with 0 unclassified files', () => {
   const cfg = loadTiersConfig(TIERS_PATH);
@@ -37,9 +61,13 @@ test('qa-gate classifier classifies 100% of tests/ with 0 unclassified files', (
   assert.equal(miniDiff.tier, 'T3');
   assert.equal(miniDiff.runner, 'node-test-vm-modules');
 
-  // All 12 Python unittest files are classified under python / T3
+  // Python unittest files match the direct filesystem inventory
   const pyTests = res.tests.filter((t) => t.pack === 'python');
-  assert.equal(pyTests.length, 12);
+  const pyPaths = pyTests.map((t) => t.path);
+  assert.deepEqual([...pyPaths].sort(), listPythonInventory());
+  for (const required of PACK5_PACK6_PYTHON) {
+    assert.ok(pyPaths.includes(required), `${required} must be classified as python`);
+  }
   for (const py of pyTests) {
     assert.equal(py.tier, 'T3');
     assert.equal(py.runner, 'python-unittest');
@@ -108,7 +136,7 @@ test('selectClassifiedTests supports pack, fast, shared, native, audit-tools, py
   assert.ok(audit.some((t) => t.path === 'tests/rop1-mini-difference-sets.test.mjs'));
 
   const py = selectClassifiedTests(classified, { python: true });
-  assert.equal(py.length, 12);
+  assert.deepEqual(py.map((t) => t.path).sort(), listPythonInventory());
 });
 
 test('qa-gate known-red.json passes strict single-consumption validation', () => {
@@ -148,7 +176,7 @@ test('qa-gate CLI --list --json exits 0 with 0 unclassified files and --help / b
   assert.equal(doc.tool, 'qa-gate');
   assert.equal(doc.counts.unclassified, 0);
   assert.deepEqual(doc.unclassified, []);
-  assert.equal(doc.counts.python, 12);
+  assert.equal(doc.counts.python, listPythonInventory().length);
   assert.ok(doc.counts.total >= 260);
 
   const helpRun = spawnSync(process.execPath, [join(ROOT, 'scripts', 'qa-gate.mjs'), '--help'], {

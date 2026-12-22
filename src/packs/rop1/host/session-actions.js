@@ -44,6 +44,7 @@ import {
   acquisitionFramePhase,
   paintAcquisition,
 } from '../../../render/native-acquisition.js';
+import { acquisitionToDrawList } from '../render/index.js';
 import { createNativeMenu } from '../../../ui/native-menu.js';
 import { selectedControlId } from '../../../ui/native-title-menu.js';
 import { getProfileName } from '../../../resources/catalogs.js';
@@ -947,6 +948,22 @@ function popupForSnapshotOf(h, popup, snap) {
 }
 
 /**
+ * Paint the acquisition overlay through the fb565 Draw-List IR when the
+ * renderer supports it, else the legacy canvas painter.
+ * @param {any} renderer
+ * @param {any} model
+ * @param {any} assets
+ * @param {any} framePhase
+ */
+function paintAcquireSurface(renderer, model, assets, framePhase) {
+  if (renderer?.fb?.kind === 'rop1-fb565' && typeof renderer.executeUiDrawList === 'function') {
+    renderer.executeUiDrawList(acquisitionToDrawList(model, assets, framePhase, renderer.font));
+  } else {
+    paintAcquisition(renderer, model, assets, framePhase);
+  }
+}
+
+/**
  * Paint the genuine session acquisition frame (types 0/1/2) over the
  * committed room frame (native EventMgr_drawEvtPopup overlay order).
  * @param {any} h
@@ -972,7 +989,7 @@ async function paintSessionAcquisitionOverlayAction(h, token) {
       capturedSeq,
       sessionState(h).sessionPopupSeq,
     )) return 'stale';
-    paintAcquisition(h.c.renderer, model, assets, acquisitionFramePhase(screenState(h).gameFrame));
+    paintAcquireSurface(h.c.renderer, model, assets, acquisitionFramePhase(screenState(h).gameFrame));
   } catch (error) {
     try {
       const fallback = popupForSnapshotOf(h, lastSnapOf(h)?.popup, lastSnapOf(h));

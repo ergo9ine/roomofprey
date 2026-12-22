@@ -19,6 +19,7 @@
  * which dies on every close path (OK/dwell/skip/event-end).
  */
 import { dmFillRectAlphaRGB } from './prim565.js';
+import { blitRop2Image } from './rop2-draw.js';
 
 /** The close-up record prefix (@0x86040), formatted with "%s%02d" (@0x85e20). */
 export const ROP2_CLOSEUP_PREFIX = 'ic/IMG_CU_';
@@ -46,6 +47,6 @@ export function paintRoP2CloseUp(ctx, img, lcdW, lcdH) {
   const h = img.height | 0;
   const { x, y } = rop2CloseUpOrigin(lcdW, lcdH, w, h);
   dmFillRectAlphaRGB(ctx, 0, 0, lcdW | 0, lcdH | 0, 0x50, 0);
-  ctx.drawImage(img, Math.round(x), Math.round(y));
+  blitRop2Image(ctx, img, Math.round(x), Math.round(y));
   return { x, y, w, h };
 }

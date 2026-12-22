@@ -61,7 +61,7 @@ function pushPostboxHeadTextOps(ops, elements, origin, texts) {
   for (const [name, text, fill, fontSlot, alignMode, shadow] of head) {
     const rect = rectOf(elements, name, origin);
     if (!rect) continue;
-    ops.push({ op: 'text', screen: 'postbox', name, rect, text, fill, fontSlot, alignMode, shadow });
+    ops.push({ op: 'text', screen: 'postbox', name, rect, clip: { ...rect }, text, fill, fontSlot, alignMode, shadow });
   }
 }
 
@@ -138,7 +138,7 @@ export function planRoP6PostboxMenu(screen, opts = {}) {
     const rect = rectOf(elements, 'm_pnlEmptyTextArea', origin);
     if (rect) {
       ops.push({
-        op: 'text', screen: 'postbox', name: 'm_pnlEmptyTextArea', rect,
+        op: 'text', screen: 'postbox', name: 'm_pnlEmptyTextArea', rect, clip: { ...rect },
         text: texts.empty ?? '', fill: ROP6_POSTBOX_EMPTY_INK,
         fontSlot: 1, alignMode: 0x12, shadow: 0xff363226,
       });

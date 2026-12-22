@@ -29,6 +29,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6');
@@ -143,17 +144,20 @@ function collectErrors(page) {
 /** Production staged entry (TQ/MG1): an engine save at block N through the engine's own writer, then title ->
  *  ScreenRate -> hub -> continue, all by real touch. `screenType` is the ScreenRate choice (default 1,
  *  fullview — under [P6-UI-25] it fills the whole surface); the mouse-capture case passes 0 for the 5:3
- *  letterbox, whose gutters are genuinely off-canvas. */
-async function enterStagedBlock(page, base, block, screenType = 1) {
+ *  letterbox, whose gutters are genuinely off-canvas. `explorationTutorialSeen` defaults to false and
+ *  marks tutorial switch 1 seen in the staged save when the caller sets it. */
+async function enterStagedBlock(page, base, block, screenType = 1, { explorationTutorialSeen = false } = {}) {
   await page.goto(base + '/?game=6', { waitUntil: 'domcontentloaded' });
-  await page.evaluate(async (N) => {
+  await page.evaluate(async ({ block: N, explorationTutorialSeen }) => {
     const save = await import('/src/packs/rop6/core/save.js');
     try { localStorage.clear(); } catch (e) { /* noop */ }
     const gs = save.createRoP6GameSwitch({});
     gs.setCurEpisodeIdx(0); // the hub-continue twin gates on save epi >= 0
+    // Exploration guide switch 1 takes seen state 2 in the staged save
+    if (explorationTutorialSeen) gs.setSwitchTutorial(1, 2);
     const vmBlob = new TextEncoder().encode(JSON.stringify({ block: N, frame: 0, clear: [0, 0, 0] }));
     save.writeRoP6Save(localStorage, gs, vmBlob, Date.now(), {});
-  }, block);
+  }, { block, explorationTutorialSeen });
   await bootFresh(page, base, '');
   const r = await oracle(page);
   assert.ok((r.ds.rop6Resume || '').indexOf(`${block}:saved`) === 0, `staged save resumes at ${block} (rop6Resume=${r.ds.rop6Resume})`);
@@ -167,6 +171,7 @@ async function enterStagedBlock(page, base, block, screenType = 1) {
     s = await oracle(page);
   }
   assert.equal(s.ds.rop6State, 'mainmenu', `hub reached (block ${block})`);
+  await dismissEntryGuide(page, 'mainmenu');
   await tapDesign(page, 1149, 195, 800); // hub-continue: rop6EnterPlay -> startBlock(N)
   return poll(page, async () => {
     const v = await oracle(page);
@@ -217,8 +222,18 @@ async function drainToPark(page, kind, label, budget = 160) {
   for (let i = 0; i < budget; i += 1) {
     const o = await oracle(page);
     const ds = o.ds;
+    if (String(ds.rop6EntryGuide || '').indexOf('ingame:1:') === 0) {
+      await dismissEntryGuide(page, 'ingame');
+      continue;
+    }
     const verdict = String(ds.rop6Verdict || '');
-    if (verdict === `qte:${kind}:0` && pubOf(ds)) return o;
+    const pub = verdict === `qte:${kind}:0` ? pubOf(ds) : null;
+    // Geometry is still loading during a frozen APPEAR. Preserve the first real radius for the assertions below.
+    if (pub && pub.kind === kind && (kind === 'rush' || kind === 'release') && pub.state === 'appear' && pub.r === null) {
+      await page.waitForTimeout(80);
+      continue;
+    }
+    if (pub) return o;
     const waits = String(ds.rop6Waits || '').split(',').filter(Boolean);
     if (waits.includes('qte')) {
       if (verdict.indexOf(`qte:${kind}:`) === 0 || !verdict) { await page.waitForTimeout(80); continue; } // the widget publishes next tick / a verdict's chase is one tick away
@@ -237,7 +252,7 @@ async function drainToPark(page, kind, label, budget = 160) {
       await tapDesign(page, rows[0].x + (rows[0].w >> 1), rows[0].y + (rows[0].h >> 1), 400);
       continue;
     }
-    if (waits.includes('text')) { await tapDesign(page, 640, 384, 300); continue; }
+    if (waits.includes('text') || waits.includes('mono')) { await tapDesign(page, 640, 384, 150); continue; }
     if (waits.includes('talent') || waits.includes('minigame')) throw new Error(`${label}: parked on ${waits.join('+')} at ${ds.rop6Block}`);
     await page.waitForTimeout(150);
   }
@@ -592,8 +607,10 @@ const rop6QxTimingDownBeforeArm = caseBase('rop6-qx-timing-down-before-arm',
     const cdp = await page.context().newCDPSession(page);
     const [mid, rest] = await cssOf(page, [[640, 384], [300, 600]]);
     let armedDown = null;
+    let fingerHeld = false;
     for (let i = 0; i < 60 && !armedDown; i += 1) {
       const o = await oracle(page);
+      if (fingerHeld && o.ds.rop6Verdict === 'qte:timing:0') { armedDown = o; break; }
       if (String(o.ds.rop6Verdict || '').indexOf('qte:timing:') === 0) throw new Error('the timing armed before the trick (no finger was down)');
       const waits = String(o.ds.rop6Waits || '').split(',').filter(Boolean);
       if (!waits.includes('text')) { await page.waitForTimeout(150); continue; }
@@ -603,23 +620,30 @@ const rop6QxTimingDownBeforeArm = caseBase('rop6-qx-timing-down-before-arm',
       // judges a pre-birth edge (unit: play [p6-INT5]). touchEnd lists the points ENDING (probed), so B's
       // lift carries B only and A stays down; B is non-primary, ignored by the QX tracker, but its lift
       // still runs the unfiltered tap leg (advanceText).
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rest.x, y: rest.y, id: 1 }] });
+      // Keep A held across reveal-only taps. Releasing it here can advance the last page.
+      if (!fingerHeld) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rest.x, y: rest.y, id: 1 }] });
+        fingerHeld = true;
+      }
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rest.x, y: rest.y, id: 1 }, { x: mid.x, y: mid.y, id: 2 }] });
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ x: mid.x, y: mid.y, id: 2 }] });
       const t0 = Date.now();
       for (; Date.now() - t0 < 3000;) {
         const v = await oracle(page);
         if (String(v.ds.rop6Verdict || '') === 'qte:timing:0') { armedDown = v; break; }
-        if (String(v.ds.rop6Waits || '').indexOf('text') >= 0 && Date.now() - t0 > 600) break; // another text page: lift and go on
+        if (String(v.ds.rop6Waits || '').indexOf('text') >= 0 && Date.now() - t0 > 600) break; // another text page: tap with B again
         await page.waitForTimeout(40);
       }
-      if (!armedDown) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); // another page: lift A and go on
     }
-    assert.ok(armedDown, 'the timing widget armed while the second finger was down');
+    assert.ok(armedDown, 'the timing widget armed while the first finger was down');
     assert.equal(armedDown.ds.rop6TqPress || '', '', 'the down before the arming claimed nothing (no timing press)');
     await page.waitForTimeout(500); // the finger rests on the screen for ~15 guest ticks
     const resting = await oracle(page);
     assert.equal(resting.ds.rop6Verdict, 'qte:timing:0', 'a resting finger judges nothing');
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rest.x, y: rest.y, id: 1 }, { x: mid.x, y: mid.y, id: 2 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ x: mid.x, y: mid.y, id: 2 }] });
+    const secondary = await oracle(page);
+    assert.equal(secondary.ds.rop6TqPress || '', '', 'a second finger cannot claim timing while the first is held');
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await page.waitForTimeout(300);
     const lifted = await oracle(page);
@@ -648,7 +672,8 @@ const rop6QxTimingMouseCapture = {
       // [P6-UI-25] ScreenRate type 1 (fullview) fills all 1280x800 here, leaving no off-canvas gutter;
       // type 0 letterboxes the canvas to 1280x768 (y=16..784), so a release in the top gutter is
       // genuinely off the canvas and only the captured pointer can deliver it.
-      await enterStagedBlock(page, baseUrl, 5017, 0);
+      // Seed switch 1 as seen so the 2019 guide cannot consume the sentinel click
+      await enterStagedBlock(page, baseUrl, 5017, 0, { explorationTutorialSeen: true });
       await drainToPark(page, 'timing', 'timing-mouse');
       const geo = await page.evaluate(() => { const r = document.getElementById('game').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, vw: window.innerWidth, vh: window.innerHeight }; });
       const [c] = await cssOf(page, [[640, 600]]);
@@ -669,6 +694,9 @@ const rop6QxTimingMouseCapture = {
       await page.waitForTimeout(400);
       // The NEXT click must run the page's normal tap leg, not the claimed-lift leg of a stale gesture (which would answer
       // `tap:qte:timing:down` again and return). A harness sentinel in the dataset shows which leg the click ran.
+      const beforeSentinel = await oracle(page);
+      assert.ok(!beforeSentinel.ds.rop6EntryGuide,
+        `no active entry guide before the sentinel click (rop6EntryGuide=${beforeSentinel.ds.rop6EntryGuide || '-'})`);
       await page.evaluate(() => { document.getElementById('game').dataset.rop6Fire = 'qx-sentinel'; });
       await tapDesign(page, 640, 384, 400, 'mouse');
       const after = await oracle(page);

@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { chromium } from 'playwright-core';
 
 const DEFAULT_CHROME_CANDIDATES = [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -10,7 +11,18 @@ const DEFAULT_CHROME_CANDIDATES = [
   'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
 ];
 
+function playwrightChromePath() {
+  try {
+    return chromium.executablePath();
+  } catch {
+    return null;
+  }
+}
+
 export function chromePath() {
-  return [process.env.QA_HEADLESS_CHROME_PATH, ...DEFAULT_CHROME_CANDIDATES]
-    .find((p) => p && existsSync(p));
+  return [
+    process.env.QA_HEADLESS_CHROME_PATH,
+    ...DEFAULT_CHROME_CANDIDATES,
+    playwrightChromePath(),
+  ].find((p) => p && existsSync(p));
 }

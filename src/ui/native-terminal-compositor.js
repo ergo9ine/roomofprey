@@ -90,18 +90,111 @@ function stageFacade(stage, font) {
   };
 }
 
+function isFb565Renderer(renderer) { return renderer?.fb?.kind === 'rop1-fb565' && typeof renderer.fb.clone === 'function' && typeof renderer.fb.copyFrom === 'function'; }
+
+/**
+ * Facade over a cloned fb565 stage. Painters see the same method shape as
+ * the Canvas2D facade, but every draw blits straight into the pure
+ * framebuffer stage: no canvas allocation and no raster reads on sources.
+ */
+function fbStageFacade(stageFb, stageCtx, font, renderer, onDrawList) {
+  return {
+    ctx: stageCtx,
+    fb: stageFb,
+    font,
+    executeUiDrawList(drawList, opts) {
+      if (typeof renderer?.executeDrawListOn !== 'function') {
+        throw new TypeError('native-terminal-compositor: renderer.executeDrawListOn required');
+      }
+      renderer.executeDrawListOn(stageFb, drawList, opts);
+      if (typeof onDrawList === 'function') onDrawList(drawList);
+      return 'painted';
+    },
+    clear() {
+      stageFb.clear(0);
+    },
+    drawAnchored(source, x, y, anchor, alpha = 1, nativeAlpha = false) {
+      const [left, top] = applyAnchor(x, y, source.width, source.height, anchor);
+      stageFb.blitImage(source, Math.round(left), Math.round(top), {
+        alpha: Math.round(Math.max(0, Math.min(1, alpha)) * 255),
+        nativeAlpha: nativeAlpha === true,
+      });
+    },
+    drawSpriteParts(images, parts, originX, originY, alpha = 1, nativeAlpha = false) {
+      for (const part of parts) {
+        const source = images[part.image];
+        if (!source) throw new Error(`native-terminal-compositor: sprite part images[${part.image}] missing`);
+        stageFb.blitImage(source, Math.round(originX + part.x), Math.round(originY + part.y), {
+          alpha: Math.round(Math.max(0, Math.min(1, alpha)) * 255),
+          nativeAlpha: nativeAlpha === true,
+        });
+      }
+    },
+    drawRunText(text, x, y, color, align = 'left') {
+      if (!font) throw new Error('native-terminal-compositor: recovered font required for text');
+      let left = x;
+      if (align === 'center' || align === 'right') {
+        const width = font.measureLine(text).width;
+        const nativeWidth = width === 0 ? 0 : width + 1;
+        left = align === 'center' ? x - (nativeWidth >> 1) : x - nativeWidth;
+      }
+      font.drawLine(stageCtx, text, left, y, { color: color || '#fff' });
+    },
+  };
+}
+
 /**
  * Stage `paint(facade, assets, plan)` offscreen, then commit with one
  * synchronous blit after `isCurrent()` revalidates. Returns
  * 'painted' | 'stale' | 'failed'. 'failed' touches zero visible pixels.
  * `paint` must be synchronous (no awaits between final draw and commit).
+ * fb565 renderers stage on a cloned framebuffer and commit atomically via
+ * `copyFrom`; every other renderer keeps the legacy Canvas2D path.
  */
 export function stageAndCommitTerminalPlan(renderer, assets, plan, paint, isCurrent) {
+  if (typeof paint !== 'function') throw new TypeError('native-terminal-compositor: paint function required');
+  if (typeof isCurrent !== 'function') throw new TypeError('native-terminal-compositor: isCurrent function required');
+  if (renderer?.fb?.kind === 'rop1-fb565') return stageAndCommitFb565(renderer, assets, plan, paint, isCurrent);
+  return stageAndCommitLegacy(renderer, assets, plan, paint, isCurrent);
+}
+
+function stageAndCommitFb565(renderer, assets, plan, paint, isCurrent) {
+  if (!isFb565Renderer(renderer)) {
+    throw new TypeError('native-terminal-compositor: visible renderer required');
+  }
+  if (isCurrent() !== true) return 'stale';
+  let stageFb;
+  let stageCtx;
+  try {
+    stageFb = renderer.fb.clone();
+    stageCtx = typeof renderer.createContextShim === 'function' ? renderer.createContextShim(stageFb) : null;
+  } catch {
+    return 'failed';
+  }
+  if (!stageFb || !stageCtx) return 'failed';
+  let stagedDrawList = null;
+  const facade = fbStageFacade(stageFb, stageCtx, renderer.font ?? null, renderer, (list) => { stagedDrawList = list; });
+  try {
+    const out = paint(facade, assets, plan);
+    if (out !== 'painted' && out !== undefined) return out === 'stale' ? 'stale' : 'failed';
+  } catch {
+    return 'failed';
+  }
+  if (isCurrent() !== true) return 'stale';
+  try {
+    renderer.fb.copyFrom(stageFb);
+    if (stagedDrawList !== null) renderer.lastDrawList = stagedDrawList;
+    renderer.present?.();
+  } catch {
+    return 'failed';
+  }
+  return 'painted';
+}
+
+function stageAndCommitLegacy(renderer, assets, plan, paint, isCurrent) {
   if (!renderer || !renderer.ctx || typeof renderer.ctx.drawImage !== 'function') {
     throw new TypeError('native-terminal-compositor: visible renderer required');
   }
-  if (typeof paint !== 'function') throw new TypeError('native-terminal-compositor: paint function required');
-  if (typeof isCurrent !== 'function') throw new TypeError('native-terminal-compositor: isCurrent function required');
   if (isCurrent() !== true) return 'stale';
   let stage;
   try {

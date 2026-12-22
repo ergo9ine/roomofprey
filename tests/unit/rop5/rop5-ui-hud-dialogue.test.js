@@ -468,6 +468,30 @@ test('P5-UI-15: Slot-0 big UI paints 50px rows at 63px pitch with +55px rule off
   assert.equal(legacy.lineH, 63);
 });
 
+test('P5-UI-15: Form 9 paints Slot-0 rows on the alphabetic baseline (top+40)', () => {
+  const adapter = loadBacklogForm9([
+    { speaker: -1, voice: -1, text: 'A' },
+    { speaker: -1, voice: -1, text: 'B' },
+  ]);
+  const ctx = recordingCtx();
+  const baselines = [];
+  const paintFillText = ctx.fillText;
+  ctx.fillText = (s, x, y) => {
+    baselines.push(ctx.textBaseline);
+    paintFillText(s, x, y);
+  };
+  const trace = [];
+  drawCflUiForm(ctx, adapter.form, {
+    imageAt: () => null, spriteSet: () => null, spriteImage: () => null, imageSize: () => null,
+  }, { traceSink: (op) => trace.push(op) });
+  const fills = ctx.log.filter((e) => e.kind === 'fillText');
+  assert.deepEqual(fills.map((e) => e.args[0]), ['A', 'B']);
+  assert.deepEqual(fills.map((e) => e.args[2]), [63, 126], 'panel y=23 + baselineOffset 40, then 63px pitch');
+  assert.deepEqual(baselines, ['alphabetic', 'alphabetic']);
+  const textOps = trace.filter((op) => op.kind === 'text');
+  assert.deepEqual(textOps.map((op) => op.top ?? op.box[1]), [23, 86], 'structured op tops stay at panel y / +63 pitch');
+});
+
 test('P5-UI-15: VScrollBar thumb drag downward and rop5BacklogWheel scroll toward newer lines', () => {
   const records = Array.from({ length: 25 }, (_, i) => ({
     speaker: -1, voice: -1, text: String.fromCharCode(65 + (i % 26)),

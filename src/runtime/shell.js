@@ -9,7 +9,7 @@
  * host for Packs 1-6 until Waves 2-4 cut over.
  */
 
-import { getPackOrientation } from '../game/registry.js';
+import { getPackOrientation } from '../game/active-pack.js';
 import { frameErrorText } from '../ui/frame-shell.js';
 import { clientToLogical } from '../platform/primitives/viewport.js';
 

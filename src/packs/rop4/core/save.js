@@ -51,7 +51,7 @@
  * Browser-safe: no DOM, Audio, Buffer, process, or fs.
  */
 
-import { ROP4_PACK } from '../../../game/registry.js';
+import { ROP4_PACK } from '../../../game/packs/rop4-pack.js';
 import { ROP4_ENDING_LAYOUT } from './state.js';
 import { get2Bit4, isCommonRecord4, ROP4_COMMON_LAYOUT, set2Bit4 } from './common-record.js';
 
@@ -920,13 +920,15 @@ export function loadRoP4Profile(storage, { storageKeys = null, publish = null } 
   return { options: [...ROP4_OPTION_DEFAULTS], endings: new Array(ROP4_ENDING_LAYOUT.bankBytes).fill(0), common: null, via: 'default' };
 }
 
+const ROP4_COLLECTION_LANE_COUNTS = Object.freeze({ endings: 40, profile: 90, keyword: 200 });
+
 /**
  * Record a detail view without autosaving the active run. In particular a
  * newly discovered, unsaved entry must stay locked on disk. Common is the
  * source of truth when present. Older profiles only have an ending bank.
  */
 export function saveRoP4CollectionRead(storage, lane, id) {
-  const count = lane === 'endings' ? 40 : lane === 'profile' ? 90 : lane === 'keyword' ? 200 : 0;
+  const count = Object.hasOwn(ROP4_COLLECTION_LANE_COUNTS, lane) ? ROP4_COLLECTION_LANE_COUNTS[lane] : 0;
   if (!Number.isInteger(id) || id < 0 || id >= count) return false;
   return writeRoP4SaveGroup(storage, (store) => {
     const p = loadRoP4Profile(store);
@@ -946,6 +948,60 @@ const eqEntries = (a, b) => {
   const norm = (v) => (v instanceof Map ? [...v.entries()] : v);
   return eqJson(norm(a), norm(b));
 };
+const eqPadded = (x, y) => {
+  const xs = Array.isArray(x) ? x : [];
+  const ys = Array.isArray(y) ? y : [];
+  return xs.length === ys.length && xs.every((v, i) => v === ys[i]);
+};
+// Frozen zero installs: still Arrays, so eqBytes treats them identically
+// to the fresh literals they replace (read-only compare, never mutated).
+const ZERO_TIME_SWITCHES = Object.freeze([0, 0, 0, 0, 0]);
+const ZERO_EVENT_COSTUME = Object.freeze(new Array(36).fill(0));
+const ZERO_TIMELINE_SEL = Object.freeze([0, 0]);
+const sameStrict = (key) => (a, b) => a[key] === b[key];
+const sameByteLane = (key) => (a, b) => eqBytes(a[key], b[key]);
+const samePaddedLane = (key) => (a, b) => eqPadded(a[key], b[key]);
+const sameJsonLane = (key) => (a, b) => eqJson(a[key], b[key]);
+const sameEntriesLane = (key) => (a, b) => eqEntries(a[key], b[key]);
+const sameOptionalBytes = (key, fallback) => (a, b) => (a[key] === undefined && b[key] === undefined) || eqBytes(a[key] ?? fallback, b[key] ?? fallback);
+// Lane rules in original drift order. Notes: `itemSlots` is the 16 x s16
+// Item record — exact equality over padded cells (-1 = free), absent on
+// both sides is the same zero-filled install. A legacy record without
+// `epBuyPart4` is the zero install (byte 0). `passChar4` holds signed s16
+// cells (op40 bulk-clears to -1), so identity is exact element equality
+// over the 165-cell block. `kgame4` [p4-H10] V2-D1 is object identity over
+// the KGame record cells (play-time u64 + id-36 all-clear byte).
+const CHECKPOINT_DIFF_RULES = Object.freeze([
+  ['mapId', sameStrict('mapId')],
+  ['eventBytes', sameByteLane('eventBytes')],
+  ['itemSlots', samePaddedLane('itemSlots')],
+  ['heroChar', sameStrict('heroChar')],
+  ['epBuyPart4', (a, b) => (a.epBuyPart4 ?? 0) === (b.epBuyPart4 ?? 0)],
+  ['passCharBytes4', samePaddedLane('passCharBytes4')],
+  ['insTimerB4', sameJsonLane('insTimerB4')],
+  ['situBytes4', sameByteLane('situBytes4')],
+  ['situBBytes', (a, b) => eqBytes(a.situBBytes ?? a.situBBytes4, b.situBBytes ?? b.situBBytes4)],
+  ['charBytes4', sameByteLane('charBytes4')],
+  ['charMirrorBytes4', sameByteLane('charMirrorBytes4')],
+  ['keywordBytes4', sameByteLane('keywordBytes4')],
+  ['profileBytes4', sameByteLane('profileBytes4')],
+  ['paramBytes4', sameByteLane('paramBytes4')],
+  ['endings', sameByteLane('endings')],
+  ['menuBytes', sameByteLane('menuBytes')],
+  ['saveByte4', sameStrict('saveByte4')],
+  ['showTitleBusy4', sameStrict('showTitleBusy4')],
+  ['insTimer4', sameJsonLane('insTimer4')],
+  ['timerLatch4', sameStrict('timerLatch4')],
+  ['objSwitch4', sameEntriesLane('objSwitch4')],
+  ['objMotion4', sameEntriesLane('objMotion4')],
+  ['passChar4', sameByteLane('passChar4')],
+  ['timeSwitches4', sameOptionalBytes('timeSwitches4', ZERO_TIME_SWITCHES)],
+  ['eventCostume4', (a, b) => eqBytes(a.eventCostume4 ?? ZERO_EVENT_COSTUME, b.eventCostume4 ?? ZERO_EVENT_COSTUME)],
+  ['timelineSel4', sameOptionalBytes('timelineSel4', ZERO_TIMELINE_SEL)],
+  ['opaqueDGameBytes', sameByteLane('opaqueDGameBytes')],
+  ['opaqueCommonBytes', sameByteLane('opaqueCommonBytes')],
+  ['kgame4', sameJsonLane('kgame4')],
+]);
 
 /**
  * Lane-by-lane drift between two checkpoints (or two live exports).
@@ -954,55 +1010,11 @@ const eqEntries = (a, b) => {
  * headless `drift:` line (which must stay verbatim-stable).
  */
 export function diffRoP4Checkpoint(a, b) {
-  const drift = [];
   if (!a || !b) return ['missing-side'];
-  if (a.mapId !== b.mapId) drift.push('mapId');
-  if (!eqBytes(a.eventBytes, b.eventBytes)) drift.push('eventBytes');
-  // The 16 x s16 Item record (H1 blocker `checkpoint-drops-inventory`):
-  // exact element equality over the padded cells (-1 = free). A lane
-  // ABSENT on BOTH sides is the same zero-filled install — no drift
-  // (legacy-vs-legacy records must compare clean; the blind-spot pin in
-  // tests/rop4-save-record-faithful.test.js rides exactly that).
-  const eqPadded = (x, y) => {
-    const xs = Array.isArray(x) ? x : [];
-    const ys = Array.isArray(y) ? y : [];
-    return xs.length === ys.length && xs.every((v, i) => v === ys[i]);
-  };
-  if (!eqPadded(a.itemSlots, b.itemSlots)) drift.push('itemSlots');
-  if (a.heroChar !== b.heroChar) drift.push('heroChar');
-  // A legacy record without the lane is the zero install (byte 0), so absent
-  // compares equal to a saved 0 and only a real part difference drifts.
-  if ((a.epBuyPart4 ?? 0) !== (b.epBuyPart4 ?? 0)) drift.push('epBuyPart4');
-  if (!eqPadded(a.passCharBytes4, b.passCharBytes4)) drift.push('passCharBytes4');
-  if (!eqJson(a.insTimerB4, b.insTimerB4)) drift.push('insTimerB4');
-  if (!eqBytes(a.situBytes4, b.situBytes4)) drift.push('situBytes4');
-  if (!eqBytes(a.situBBytes ?? a.situBBytes4, b.situBBytes ?? b.situBBytes4)) drift.push('situBBytes');
-  if (!eqBytes(a.charBytes4, b.charBytes4)) drift.push('charBytes4');
-  if (!eqBytes(a.charMirrorBytes4, b.charMirrorBytes4)) drift.push('charMirrorBytes4');
-  if (!eqBytes(a.keywordBytes4, b.keywordBytes4)) drift.push('keywordBytes4');
-  if (!eqBytes(a.profileBytes4, b.profileBytes4)) drift.push('profileBytes4');
-  if (!eqBytes(a.paramBytes4, b.paramBytes4)) drift.push('paramBytes4');
-  if (!eqBytes(a.endings, b.endings)) drift.push('endings');
-  if (!eqBytes(a.menuBytes, b.menuBytes)) drift.push('menuBytes');
-  if (a.saveByte4 !== b.saveByte4) drift.push('saveByte4');
-  if (a.showTitleBusy4 !== b.showTitleBusy4) drift.push('showTitleBusy4');
-  if (!eqJson(a.insTimer4, b.insTimer4)) drift.push('insTimer4');
-  if (a.timerLatch4 !== b.timerLatch4) drift.push('timerLatch4');
-  if (!eqEntries(a.objSwitch4, b.objSwitch4)) drift.push('objSwitch4');
-  if (!eqEntries(a.objMotion4, b.objMotion4)) drift.push('objMotion4');
-  // passChar4 holds signed s16 cells (op40 bulk-clears to -1), so identity
-  // is exact element equality over the 165-cell block, not u8 bytes.
-  if (!Array.isArray(a.passChar4) || !Array.isArray(b.passChar4)
-    || a.passChar4.length !== b.passChar4.length
-    || a.passChar4.some((v, i) => v !== b.passChar4[i])) drift.push('passChar4');
-  if ((a.timeSwitches4 !== undefined || b.timeSwitches4 !== undefined) && !eqBytes(a.timeSwitches4 ?? [0, 0, 0, 0, 0], b.timeSwitches4 ?? [0, 0, 0, 0, 0])) drift.push('timeSwitches4');
-  if (!eqBytes(a.eventCostume4 ?? new Array(36).fill(0), b.eventCostume4 ?? new Array(36).fill(0))) drift.push('eventCostume4');
-  if ((a.timelineSel4 !== undefined || b.timelineSel4 !== undefined) && !eqBytes(a.timelineSel4 ?? [0, 0], b.timelineSel4 ?? [0, 0])) drift.push('timelineSel4');
-  if (!eqBytes(a.opaqueDGameBytes, b.opaqueDGameBytes)) drift.push('opaqueDGameBytes');
-  if (!eqBytes(a.opaqueCommonBytes, b.opaqueCommonBytes)) drift.push('opaqueCommonBytes');
-  // [p4-H10] V2-D1: the KGame record (play-time u64 + id-36 all-clear byte) —
-  // object identity over the two cells (the FS_SaveSGameData @0x8ef00 lane).
-  if (!eqJson(a.kgame4, b.kgame4)) drift.push('kgame4');
+  const drift = [];
+  for (const [name, same] of CHECKPOINT_DIFF_RULES) {
+    if (!same(a, b)) drift.push(name);
+  }
   return drift;
 }
 

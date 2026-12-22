@@ -151,6 +151,7 @@ function pushOptionTabTextAndMarkerOps(ops, shot, strings, markers, inGame, layo
       t: 'text', str: strings.tab[i], cx: rectCx(area), cy: rectCy(area), w: area.w,
       color: i === shot.tab ? ROP6_OPTION_TAB_STYLE.active : ROP6_OPTION_TAB_STYLE.inactive,
       size: ROP6_OPTION_TAB_STYLE.size, slot: ROP6_OPTION_TAB_STYLE.slot, align: 'center', cite: 'OnDraw_TabBtnText @0x17ab60',
+      clip: { x: area.x, y: area.y, w: area.w, h: area.h },
     });
     if (!markers) continue;
     ops.push({
@@ -183,12 +184,14 @@ function pushOptionRowOps(ops, shot, strings, markers, inGame, layout) {
       t: 'text', str: rowTitles[i], cx: g.title.x + g.title.w, cy: rectCy(g.title), w: g.title.w,
       color: ROP6_OPTION_TITLE_STYLE.color, size: ROP6_OPTION_TITLE_STYLE.size, slot: ROP6_OPTION_TITLE_STYLE.slot,
       align: ROP6_OPTION_TITLE_STYLE.align, cite: 'OnDraw_*_Title @0x17abdc/@0x17acc9',
+      clip: { x: g.title.x, y: g.title.y, w: g.title.w, h: g.title.h },
     });
     if (s.label !== null && s.label !== undefined) {
       ops.push({
         t: 'text', str: s.label, cx: rectCx(g.center), cy: rectCy(g.center), w: g.center.w,
         color: ROP6_OPTION_CENTER_STYLE.color, size: ROP6_OPTION_CENTER_STYLE.size, slot: ROP6_OPTION_CENTER_STYLE.slot,
         align: 'center', cite: 'CenterText @0x17ac4c/@0x17ad39',
+        clip: { x: g.center.x, y: g.center.y, w: g.center.w, h: g.center.h },
       });
     }
     if (markers) {
@@ -295,9 +298,10 @@ function pushOptionBottomAndSpriteOps(ops, shot, states, { showBottom, ingameBar
   }
   markBtn('cancel', !inGame);
 
-  // Shown chrome holds NORMAL faces: slot 0 (Show -> ChangeState(0)
-  // @0x1bc5c2). SelEffect/SelFrameEff slot 0 is none, so they construct at
-  // state 1 (@0x24708e-9e); the cancel twin likewise rests at state 1.
+  // Shown chrome starts at state 0 through Show and ChangeState(0)
+  // at @0x1bc5c2. SelEffect and SelFrameEff have no slot 0 so they
+  // construct at state 1 (@0x24708e-9e). Cancel starts at state 0 and
+  // settles from its set 71 slot 0 data 1 to slot 1 data 0.
   ops.push({ t: 'sprite', kind: 'bg', blob: 140, state: 0, cite: 'm_sgBackGround @140' });
   ops.push({ t: 'sprite', kind: 'bg', blob: 224, state: 0, cite: 'm_sgContentsAreaBG @224' });
   for (let i = 0; i < 4; i += 1) {
@@ -322,7 +326,7 @@ function pushOptionBottomAndSpriteOps(ops, shot, states, { showBottom, ingameBar
     }
     if (!s.visible) continue;
     const blob = ROP6_OPT_BOTTOM_BLOBS[s.name];
-    if (blob !== undefined) ops.push({ t: 'sprite', kind: 'bottom', name: s.name, blob, state: s.name === 'm_sgCancelBtn' ? 1 : 0, cite: `${s.name}@${blob}` });
+    if (blob !== undefined) ops.push({ t: 'sprite', kind: 'bottom', name: s.name, blob, state: 0, cite: `${s.name}@${blob}` });
   }
   // SelFrameEff last: blob order 7072/7156/7240/7324 follows the bottom
   // bar (6652..6988) — the native frame draws it after the bottom sprites.

@@ -11,6 +11,7 @@ import { loadShellTexts } from '../../../src/packs/rop3/resources/texts.js';
 import { loadTouchLayouts } from '../../../src/packs/rop3/resources/touch-layout.js';
 import { createRoP3FrontAdapter, createRoP3TitleAdapter } from '../../../src/packs/rop3/ui/index.js';
 import { createRoP3QuickSaveMachine, SAVE_STATE, SAVE_STEP } from '../../../src/packs/rop3/ui/quicksave.js';
+import { getRop3RendererForCanvas } from '../../../src/packs/rop3/render/index.js';
 import { ASCII_BASELINE_SHIFT, createBitmapFont } from '../../../src/render/font.js';
 import { createRop3HostContext } from '../../helpers/rop3-host-test-harness.js';
 import { createRoP3RepaintHost } from '../../helpers/rop3-s04-host-repaint.js';
@@ -694,42 +695,46 @@ test('S07-V01: GameInfo splash frame timing and callback ownership', async () =>
   // Let initial async tasks settle without running RAF callbacks yet
   await settle(50);
 
-  // Helper to check if context calls contain a GameInfo paint (white fillRect #ffffff)
-  const isWhiteGameInfoPaint = (calls) => calls.some(([fn, args]) => fn === 'fillRect' && args[4] === '#ffffff');
-  // Helper to check if context calls contain an EA logo paint (black fillRect #000000)
-  const isBlackEaLogoPaint = (calls) => calls.some(([fn, args]) => fn === 'fillRect' && args[4] === '#000000');
+  const renderer = getRop3RendererForCanvas(canvas);
+  assert.ok(renderer, 'Rop3Renderer registered on canvas');
+  assert.notEqual(renderer.fb.words[0], 0xffff, 'setup must not paint GameInfo before the first scheduled callback');
 
-  // 1. Initial setup check: setup must NOT paint GameInfo before the first scheduled callback.
-  // At base, await rop3.paintTitle() was called at setup, producing 1 white fillRect call before callback 1.
-  // 1. Initial setup check: setup must NOT paint GameInfo before the first scheduled callback.
-  // At base, await rop3.paintTitle() was called at setup, producing 1 white fillRect call before callback 1.
-  const setupWhitePaints = canvas.ctx.calls.filter(([fn, args]) => fn === 'fillRect' && args[4] === '#ffffff').length;
-  assert.equal(setupWhitePaints, 0, 'setup must not paint GameInfo before the first scheduled callback');
+  const fillCalls = [];
+  const origFillRect = renderer.ctx.fillRect;
+  renderer.ctx.fillRect = (x, y, w, h) => {
+    fillCalls.push([x, y, w, h, String(renderer.ctx.fillStyle).toLowerCase()]);
+    return origFillRect.call(renderer.ctx, x, y, w, h);
+  };
+  // Helper: GameInfo paints a white full-frame clear; the EA logo a black one.
+  const isWhiteGameInfoPaint = () => fillCalls.some(([x, y, w, h, color]) => x === 0 && y === 0 && w === 240 && h === 400 && color === '#ffffff');
+  const isBlackEaLogoPaint = () => fillCalls.some((call) => call[4] === '#000000');
+  const isWhitePaint = () => fillCalls.some((call) => call[4] === '#ffffff');
 
-  // Clear calls before scheduled callbacks begin
-  canvas.ctx.calls.length = 0;
+  try {
+    // 2. Callbacks 1..70: each callback must paint GameInfo (white full-frame fill)
+    for (let cb = 1; cb <= 70; cb += 1) {
+      fillCalls.length = 0;
+      await flushFrames(1);
+      assert.ok(isWhiteGameInfoPaint(), `callback ${cb} must paint GameInfo rating splash (white fill)`);
+      assert.equal(isBlackEaLogoPaint(), false, `callback ${cb} must not paint EA logo`);
+    }
 
-  // 2. Callbacks 1..70: each callback must paint GameInfo (white background)
-  for (let cb = 1; cb <= 70; cb += 1) {
-    canvas.ctx.calls.length = 0;
+    // 3. Callback 71: native GameInfo_Render @0x40468 reads MainFrame[0]=71, which is > 70,
+    // paints the 71st GameInfo frame and transitions at the end of Render.
+    // At base, callback 71 already painted EA logo (black background) because setup consumed frame 1.
+    fillCalls.length = 0;
     await flushFrames(1);
-    assert.ok(isWhiteGameInfoPaint(canvas.ctx.calls), `callback ${cb} must paint GameInfo rating splash (white fill)`);
-    assert.equal(isBlackEaLogoPaint(canvas.ctx.calls), false, `callback ${cb} must not paint EA logo`);
+    assert.ok(isWhiteGameInfoPaint(), 'callback 71 must paint the final (71st) GameInfo frame');
+    assert.equal(isBlackEaLogoPaint(), false, 'callback 71 must not paint EA logo');
+
+    // 4. Callback 72: first scheduled callback to paint EA logo (black background)
+    fillCalls.length = 0;
+    await flushFrames(1);
+    assert.ok(isBlackEaLogoPaint(), 'callback 72 must paint the first EA logo frame');
+    assert.equal(isWhitePaint(), false, 'callback 72 must not paint GameInfo');
+  } finally {
+    renderer.ctx.fillRect = origFillRect;
   }
-
-  // 3. Callback 71: native GameInfo_Render @0x40468 reads MainFrame[0]=71, which is > 70,
-  // paints the 71st GameInfo frame and transitions at the end of Render.
-  // At base, callback 71 already painted EA logo (black background) because setup consumed frame 1.
-  canvas.ctx.calls.length = 0;
-  await flushFrames(1);
-  assert.ok(isWhiteGameInfoPaint(canvas.ctx.calls), 'callback 71 must paint the final (71st) GameInfo frame');
-  assert.equal(isBlackEaLogoPaint(canvas.ctx.calls), false, 'callback 71 must not paint EA logo');
-
-  // 4. Callback 72: first scheduled callback to paint EA logo (black background)
-  canvas.ctx.calls.length = 0;
-  await flushFrames(1);
-  assert.ok(isBlackEaLogoPaint(canvas.ctx.calls), 'callback 72 must paint the first EA logo frame');
-  assert.equal(isWhiteGameInfoPaint(canvas.ctx.calls), false, 'callback 72 must not paint GameInfo');
 });
     });
   } finally {
@@ -1849,17 +1854,17 @@ const manifest = JSON.parse(fs.readFileSync(new URL('../public/assets3/manifest.
 const mapRecord = manifest.records.find((record) => record.name === 'i/MGR_MAP_F');
 const delayedImage = manifest.images.find((image) => image.id === mapRecord.imageIds[0]);
 
-const BaseImage = globalThis.Image;
+const baseFetch = globalThis.fetch;
 let holding = true;
 const held = [];
-globalThis.Image = class extends BaseImage {
-  set src(value) {
-    if (holding && String(value) === delayedImage.src) {
-      held.push(() => { super.src = value; });
-    } else {
-      super.src = value;
-    }
+globalThis.fetch = (url, init) => {
+  const p = new URL(String(url), 'http://127.0.0.1/').pathname;
+  if (holding && p === delayedImage.src) {
+    return new Promise((resolve, reject) => {
+      held.push(() => { Promise.resolve(baseFetch(url, init)).then(resolve, reject); });
+    });
   }
+  return baseFetch(url, init);
 };
 const releaseDelayedImage = () => {
   holding = false;
@@ -1870,7 +1875,7 @@ const { bootPack3 } = await import("../../../src/packs/rop3/index.js?__m=12");
 await bootPack3();
 
 test('P3R2J-INT-01: Quit loader waits for an admitted Process while the previous callback is pending', async (t) => {
-  t.after(() => { globalThis.Image = BaseImage; });
+  t.after(() => { globalThis.fetch = baseFetch; });
   const key = (k) => doc.dispatch('keydown', { key: k, preventDefault() {}, stopPropagation() {}, target: null });
   try {
     // Enable the shipped fast-menu option through its ordinary keyboard UI

@@ -15,7 +15,7 @@
  *   on any failure (a partial stage still boots).
  * - The slim part carries `fullBytes` + `slimBytes` (stamped by the build) so PH2's
  *   adaptive deferral can size-normalize its link probe: `effectiveMs =
- *   manifestMs * fullBytes / slimBytes`. Full records carry no stamps and get
+ *   manifestMs * referenceBytes / slimBytes`. Full records carry no stamps and get
  *   factor 1 = PH2's `manifestMs >= deferAfterMs` predicate exactly.
  */
 
@@ -43,14 +43,17 @@ export async function rop6FetchManifest(fetchJson) {
 }
 
 /** Size-normalized link probe for PH2's adaptive deferral (PH2 S4: 2500 ms for the
- *  1,751,980 B full record ~= 0.7 MB/s). Stamped slims scale up to the full-record
- *  equivalent; anything unstamped (every full record, every test fake) is returned
- *  unchanged, so the predicate is PH2's exactly. */
+ *  original staged record). Audio filtering can shrink the deployed record by
+ *  over 70% without changing the script or image data needed by the story.
+ *  Use the unfiltered size when available. Older builds retain their own
+ *  full/boot ratio, and an unstamped full record uses the observed time. */
 export function rop6Ph3EffectiveMs(manifestMs, manifest) {
   const full = manifest ? Number(manifest.fullBytes) : NaN;
   const slim = manifest ? Number(manifest.slimBytes) : NaN;
   if (!Number.isFinite(full) || !Number.isFinite(slim) || full <= 0 || slim <= 0 || full < slim) return manifestMs;
-  return (manifestMs * full) / slim;
+  const source = manifest?.delivery?.audioDecision?.sourceManifestBytes;
+  const reference = Number.isSafeInteger(source) && source > full ? source : full;
+  return (manifestMs * reference) / slim;
 }
 
 const AUDIO_ALL_MODES = new Set(['all', 'keep-all', 'ship-all', 'keep', 'ship']);

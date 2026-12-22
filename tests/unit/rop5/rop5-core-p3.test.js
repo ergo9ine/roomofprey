@@ -2876,7 +2876,7 @@ describe('rop5-ui P5-FC game-over popup (op255, form 59, router screen)', () => 
     assert.equal(opened2.screen, 'gameover');
   });
 
-  it('a REAL tap on YES closes the popup and REFUSES by name — it never releases the park', async () => {
+  it('a REAL tap on YES refuses the charge and keeps offline give-up available', async () => {
     const { createRoP5FormRouter } = await import("../../../src/packs/rop5/ui/router.js");
     const router = createRoP5FormRouter({ forms: {}, surface: { width: 358, height: 239 } });
     const opened = router.vmOpen('gameover', { retryScript: 1003, giveUpScript: 1004, text: 't' });
@@ -2890,7 +2890,13 @@ describe('rop5-ui P5-FC game-over popup (op255, form 59, router screen)', () => 
     assert.ok(refusals.some((r) => /rop5-gameover-retry-charge-pending/.test(r) && /0x1424e8/.test(r)),
       `the YES leg names its network evidence (${refusals.join(' | ')})`);
     assert.ok(refusals.some((r) => /0x142528/.test(r)), 'the refusal cites the NetCB gate too');
-    assert.deepEqual(router.stackOf(), [], 'the popup closed like the native (strb [0x240] + __CloseForm @0x176356-5a)');
+    assert.equal(router.stackOf().at(-1).screen, 'gameover');
+    assert.match(router.vmViewOf('gameover').text, /오프라인/);
+    const no = router.rowsOf('gameover').find((r) => r.kind === 'no');
+    router.press(no.rect.x + 2, no.rect.y + 2);
+    router.release(no.rect.x + 2, no.rect.y + 2);
+    assert.deepEqual(router.vmVerbs(), [{ screen: 'gameover', verb: 'answerGameOverRetryGiveUp' }]);
+    assert.deepEqual(router.stackOf(), [], 'the subsequent give-up closes the popup');
   });
 
   it('the paint plan carries the strings and the dim behind the card', async () => {

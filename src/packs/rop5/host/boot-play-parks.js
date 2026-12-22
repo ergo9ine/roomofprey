@@ -5,6 +5,7 @@ import { roP5QteUpdate } from '../core/minigames/qte-engine.js';
 import { rop5MinigameForWaitKind } from '../core/minigames/minigame.js';
 import { rop5FieldCameraBusy, rop5FieldCameraStep } from '../render/field.js';
 import { rop5CameraSpotlightDone } from '../core/field-state.js';
+import { rop5ParkSubfield } from './boot-play-subfield.js';
 
 function rop5ParkSkip(rt) {
   try { return rt.session?.state?.().skip === true; } catch { return false; }
@@ -82,7 +83,7 @@ const ROP5_PLAY_PARK_HANDLERS = {
   "qte": rop5PlayParkQte,
   "mapname": rop5PlayParkMapname,
   "mono": rop5PlayParkMono,
-  "subfield": rop5PlayParkSubfield,
+  "subfield": rop5ParkSubfield,
   "clue": rop5PlayParkClue,
   "staff": rop5PlayParkStaff,
   "focusline": rop5PlayParkFocusline,
@@ -291,14 +292,6 @@ function rop5PlayParkMono(rt, _w) {
   }
   if (rop5ParkLiveSurface(rt) && rt.monoState?.active) return;
   rt.session.resolveMonoFade();
-}
-
-function rop5PlayParkSubfield(rt, _w) {
-  if (typeof rt.loadField !== 'function' || !rt.subfield) {
-    rt.session.resolveSubField();
-    return;
-  }
-  if (rt.fieldMap === rt.subfield.map && rt.fieldView) rt.session.resolveSubField();
 }
 
 // ---- [p5-BA] seams the seam census (`.analysis/rop5/audit/BA-seams.md`)
@@ -537,7 +530,14 @@ export function rop5PlaySettleIdleSceneState(rt, st) {
     if (rt.phase !== 'scene' || st.state === 2 || st.gmFired) return;
     if (st.pending !== 0 || st.queue.length !== 0 || st.stacked.length !== 0) return;
     if (rt.session.waits().length !== 0) return;
-    if (!rop5PlayDrainDeferredProc(rt) && !rt.mapLoad) rt.phase = 'done';
+    if (rop5PlayDrainDeferredProc(rt) || rt.mapLoad) return;
+    rt.phase = 'done';
+    // The office and refrigerator return to free inspection after a final
+    // print with no op69. Its dismissed box would cover the active back arrow.
+    if (rt.subfield?.ready && rt.print && rt.session.vmInGameState().mode === 0) {
+      rt.print = null;
+      rt.printWindow = 0;
+    }
   }
 
 export function rop5PlayPumpScriptFrame(rt) {
@@ -557,7 +557,15 @@ export function rop5PlayPumpScriptFrame(rt) {
     rt.pump = t.state;
     rt.lastBlock = t.block ?? rt.lastBlock;
     try {
-      for (const e of rt.session.takeEvents()) rt.applyEvent(e);
+      for (const e of rt.session.takeEvents()) {
+      rt.applyEvent(e);
+      // Proc @0x14977c checks the exit every frame. A suspended battle
+      // or deduction script can still have callbacks on the stack.
+      if ((e.op === 81 || e.op === 248) && rt.world === 'ingame' && rt.session.takeGoMainMenu?.()) {
+        rt.leaveInGame('cGameInGameEvent::Proc [ev+0xe8] @0x14977c (SetGoMainMenu op81/op248)');
+        return;
+      }
+    }
     } catch (err) {
       rt.refuse(`rop5-play-event:${String(err?.message ?? err)}`);
     }

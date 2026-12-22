@@ -38,7 +38,7 @@ export const ROP6_SCRATCH_TILES = Object.freeze([
   Object.freeze({ x: 448, y: 0, w: 100, h: 300 }),
 ]);
 export const ROP6_SCRATCH_DISK2 = 1224; // cmp #0x4c8 @0x1f957a
-export const ROP6_SCRATCH_ORIGIN = Object.freeze({ x: 363, y: 236 }); // form 10 m_pnlScratchArea
+export const ROP6_SCRATCH_ORIGIN = Object.freeze({ x: 362, y: 235 }); // form 10 reg2 post-layout m_pnlScratchArea getter vtable offsets 0x20 and 0x24 in both ARM variants
 export const ROP6_SCRATCH_INNER2 = 624; // cmp #0x270 @0x1f9580
 export const ROP6_SCRATCH_STEP = 17.5; // pool @0x1f9aa4
 export const ROP6_SCRATCH_COMPLETE_AT = 80; // pool @0x1f9aac (80.0f)

@@ -59,6 +59,7 @@ import {
   resolveDrawnCell,
   getMaxFrame } from './sprite.js';
 import { paintWidePartOp } from './effects.js';
+import { blitRop2Image, blitRop2SpritePart, hasFbBlit } from './rop2-draw.js';
 import { rop2HfGetWidth } from './text.js';
 import { paintRoP2PopupFrameStyle1 } from './title.js';
 import { ROP2_SAVE_POPUP } from './secondary.js';
@@ -548,8 +549,50 @@ export function validateRoP2GameOverAssets(plan, assets = {}, opts = null) {
 
 /* -------------------------------------------------------------------- paint */
 
-function blit(ctx, image, x, y) {
-  ctx.drawImage(image, Math.round(x), Math.round(y));
+/** One IMG_GOV mosaic tile (GameFrame_drawGameOver 0x4387c-0x43a18): anchor
+ *  offset + mirror flips ride the shared rop2 blitter (fb fast path, or the
+ *  save/translate/scale fallback with identical pixel math). */
+function paintGameOverMosaic(ctx, d, assets) {
+  const img = assets.banks.GOV[ROP2_GAMEOVER_ART.mosaic.child];
+  const [ax, ay] = applyAnchor(d.x, d.y, img.width, img.height, d.anchor ?? ROP2_GAMEOVER_MOSAIC.anchor);
+  if (hasFbBlit(ctx)) {
+    blitRop2Image(ctx, img, ax, ay, { flipH: Boolean(d.mirrorX), flipV: Boolean(d.mirrorY) });
+    return;
+  }
+  ctx.save();
+  ctx.translate(ax + (d.mirrorX ? img.width : 0), ay + (d.mirrorY ? img.height : 0));
+  ctx.scale(d.mirrorX ? -1 : 1, d.mirrorY ? -1 : 1);
+  ctx.drawImage(img, 0, 0);
+  ctx.restore();
+}
+
+/** SPR_GA_OV logo cell parts (state0 0x43bb4 / state1-2 0x43c2c): wide parts
+ *  ride the shared 565 rasterizer, mirror/plain parts blit straight — all
+ *  through blitRop2SpritePart. Returns the drawn cell + part count. */
+function paintGameOverLogo(ctx, d, assets) {
+  const rec = assets.sprites.GA_OV;
+  const children = assets.spriteImages.GA_OV;
+  const images = [{ children: children.map((c) => ({ width: c.width, height: c.height })) }];
+  const drawn = resolveDrawnCell(rec, d.action, d.dir, d.cell).drawnCell;
+  const frame = drawSpriteCell(rec, images, { action: d.action, dir: d.dir, cell: drawn, x: d.x, y: d.y, flags: d.flags, firstFrame: false });
+  let n = 0;
+  for (const part of frame.parts) {
+    const surface = children[part.child];
+    if (!surface) throw new Error(`rop2 gameover paint: i/IMG_GA_OV child ${part.child} missing`);
+    // part.left/top is the NATIVE draw box (room-paint §1.3): the
+    // Unknowns #5 note ("p5/p7 size/alpha semantics unresolved") is
+    // RESOLVED — p5 = the Y scale and p7 = the alpha BYTE, and the
+    // placement rule is 100/100 top-left, centred when scaled/gray,
+    // transposed at 90/270. SPR_GA_OV carries 80 wide parts; they now
+    // ride the shared 565 rasterizer (DM_DrawEffect @0x3662c), not an
+    // anchored box blit.
+    if (!Number.isInteger(part.left) || !Number.isInteger(part.top)) {
+      throw new Error(`rop2 gameover paint: i/IMG_GA_OV child ${part.child} part box unresolved (no child w/h)`);
+    }
+    blitRop2SpritePart(ctx, part, surface, { paintWidePartOp, tag: 'gameover' });
+    n += 1;
+  }
+  return { drawn, parts: n };
 }
 
 /** Execute a frozen plan on a 240x400 logical 2D context. Validates EVERY op
@@ -574,55 +617,13 @@ export function paintRoP2GameOverPlan(ctx, plan, assets = {}) {
         break;
       }
       case 'mosaic': {
-        const img = assets.banks.GOV[ROP2_GAMEOVER_ART.mosaic.child];
-        const [ax, ay] = applyAnchor(d.x, d.y, img.width, img.height, d.anchor ?? ROP2_GAMEOVER_MOSAIC.anchor);
-        ctx.save();
-        ctx.translate(Math.round(ax) + (d.mirrorX ? img.width : 0), Math.round(ay) + (d.mirrorY ? img.height : 0));
-        ctx.scale(d.mirrorX ? -1 : 1, d.mirrorY ? -1 : 1);
-        ctx.drawImage(img, 0, 0);
-        ctx.restore();
+        paintGameOverMosaic(ctx, d, assets);
         audit.ops.push({ kind: 'mosaic', x: d.x, y: d.y, flip: d.flip });
         break;
       }
       case 'logo': {
-        const rec = assets.sprites.GA_OV;
-        const children = assets.spriteImages.GA_OV;
-        const images = [{ children: children.map((c) => ({ width: c.width, height: c.height })) }];
-        const drawn = resolveDrawnCell(rec, d.action, d.dir, d.cell).drawnCell;
-        const frame = drawSpriteCell(rec, images, { action: d.action, dir: d.dir, cell: drawn, x: d.x, y: d.y, flags: d.flags, firstFrame: false });
-        let n = 0;
-        for (const part of frame.parts) {
-          const surface = children[part.child];
-          if (!surface) throw new Error(`rop2 gameover paint: i/IMG_GA_OV child ${part.child} missing`);
-          // part.left/top is the NATIVE draw box (room-paint §1.3): the
-          // Unknowns #5 note ("p5/p7 size/alpha semantics unresolved") is
-          // RESOLVED — p5 = the Y scale and p7 = the alpha BYTE, and the
-          // placement rule is 100/100 top-left, centred when scaled/gray,
-          // transposed at 90/270. SPR_GA_OV carries 80 wide parts; they now
-          // ride the shared 565 rasterizer (DM_DrawEffect @0x3662c), not an
-          // anchored box blit.
-          if (!Number.isInteger(part.left) || !Number.isInteger(part.top)) {
-            throw new Error(`rop2 gameover paint: i/IMG_GA_OV child ${part.child} part box unresolved (no child w/h)`);
-          }
-          if (part.op === 'drawEffect') {
-            paintWidePartOp(ctx, part, surface, undefined, 'gameover');
-          } else if (part.op === 'drawImageMirror') {
-            ctx.save();
-            if (part.mode === 4) { // V mirror (mode 8 is H)
-              ctx.translate(part.left, part.top + surface.height);
-              ctx.scale(1, -1);
-            } else {
-              ctx.translate(part.left + surface.width, part.top);
-              ctx.scale(-1, 1);
-            }
-            ctx.drawImage(surface, 0, 0);
-            ctx.restore();
-          } else {
-            blit(ctx, surface, part.left, part.top);
-          }
-          n += 1;
-        }
-        audit.ops.push({ kind: 'logo', action: d.action, cell: drawn, parts: n });
+        const { drawn, parts } = paintGameOverLogo(ctx, d, assets);
+        audit.ops.push({ kind: 'logo', action: d.action, cell: drawn, parts });
         break;
       }
       case 'popup-frame': {

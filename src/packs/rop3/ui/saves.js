@@ -40,7 +40,7 @@ import {
   RUN_SAVE_BYTES, ITEM_SAVE_BYTES, RECORD_NAMES,
   ROP3_SAVED_LANES, OPT_RECORD_NAME, OPT_SAVE_BYTES, OPT_FIRST_CELLS, encodeOptSave, decodeOptSave, migrateLegacyOptionLane,
 } from '../core/saves.js';
-import { ROP3_PACK } from '../../../game/registry.js';
+import { ROP3_PACK } from '../../../game/packs/rop3-pack.js';
 import { safeBrowserStorage } from '../../../storage/safe-storage.js';
 import { createRoP3SaveStorage } from './save-storage.js';
 import { computeRoP3CompPercent } from '../core/checkpoint.js';

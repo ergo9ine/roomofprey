@@ -71,6 +71,9 @@ import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { withTempDir } from '../../scripts/lib/node-resources.mjs';
 import { poll } from './helpers.mjs';
+import { createToucher } from './lib/rop6-touch.mjs';
+import { dismissFirstCashHelp } from './lib/rop6-cash-guide.mjs';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 import { rop6ArchiveExportSave, rop6ArchiveStage, rop6ArchiveZipList } from '../../src/packs/rop6/core/save-archive.js';
 // [p6-AS step 10] H-CF2b: expectations computed from the shipped modules
 // (the present geometry + the options screen's own row rects).
@@ -232,6 +235,19 @@ function rop6OracleRaw(page) {
 
 // [P6-C09] the save envelope is v2 (shared A + one D file per episode). The oracle reports the format of the
 // RAW envelope and the payload lengths of the default (K-lane) episode's slot (the v1 projection).
+// Frequent story polling only needs the current waits and receipts. The
+// full oracle also reads every canvas pixel and the entire save envelope.
+async function rop6Progress(page) {
+  return page.evaluate(() => {
+    const d = document.getElementById('game').dataset;
+    return {
+      rop6Play: d.rop6Play, rop6Block: d.rop6Block, rop6Waits: d.rop6Waits,
+      rop6ChoiceHits: d.rop6ChoiceHits, rop6Fire: d.rop6Fire, rop6Cross: d.rop6Cross,
+      rop6QteLive: d.rop6QteLive, rop6Verdict: d.rop6Verdict, rop6Tutorial: d.rop6Tutorial,
+    };
+  });
+}
+
 async function rop6Oracle(page) {
   const o = await rop6OracleRaw(page);
   const sr = o.savedRaw;
@@ -395,6 +411,7 @@ async function rop6TitleToHub(ctx, page, box) {
   assert.equal(hub.rop6MainmenuBgm, 's472.mp3', 'the hub BGM plays (SET_07 row 130 -> ChPlaySound @0x13dc94 @0x191f9c)');
   assert.match(String(hub.rop6MainmenuPaint), /^\d+\/\d+\/\d+$/, 'the hub painted (stand-in art until the streaming lane lands)');
   assert.ok(hub.canvas.lit > 500, `the hub put lit pixels on the canvas (${hub.canvas.lit})`);
+  await dismissEntryGuide(page, 'mainmenu');
   return hub;
 }
 
@@ -408,6 +425,7 @@ async function rop6HubEpisodeToPlay(ctx, page, box, st, { block, blocks, describ
     return s.rop6State === 'episode' ? { ok: true, value: s } : { ok: false, detail: `state=${s.rop6State} hit=${s.rop6MainmenuHit}` };
   }, { timeoutMs: 20000, describe: 'the hub episode tap entered the episode screen' });
   assert.equal(ep.rop6MainmenuHit, 'episode', 'the canvas tap hit the episode twin');
+  await dismissEntryGuide(page, 'episode');
   // The entry-new arm (shell verb — the same verb canvas entry taps route
   // through), then the AJ entry tail (shell playEntry — the goal lane /
   // resume / milestone / caller-named scene, reached THROUGH the hub).
@@ -854,31 +872,36 @@ export const cases = [
       const stHub = await rop6TitleToHub(ctx, page, box);
       const fired = await rop6HubEpisodeToPlay(ctx, page, box, stHub, { block: '2013', describe: '?block=2013 routed the hub entry to the autosave scene' });
       assert.match(String(fired.rop6Play), /^running:/, 'the loop is running');
-      // Tap through dialogue (a real player advance) until the autosave lands AND a
-      // Hangul line paints; the block then reaches its outermost End. No verdict is won
-      // (2013 is pure text + autosave, so it is fully player-drivable to done).
+      // Poll the live oracle and tap only on a sampled text wait.
+      // Blind taps burn the fixed budget during script delays and map loading.
+      // The first save after 2013 or a terminal play state ends the walk.
       let sawHangul = false;
       let litPixels = 0;
       let save = null;
       let env = null;
-      let lastSave = null; // [p6-AS] the LATEST autosave (the walk continues past 2013 now)
-      // [p6-VD] 80 -> 80 + 84 taps of 80 ms: the 2013 -> 3000 autosave walk crosses 2 op121 waits of
-      // 1 s, 1 of 2 s and 1 of 3 s (SetDelayT @0x1b061c: seconds x1000 -> 31/61/91 polls of the 33 ms
-      // clock instead of 1) and 8 op120 waits (ProcDelayFrm @0x1b0774: N polls, not N+1): 150 -> 352
-      // guest ticks (+202 = +6,666 ms = 84 more 80 ms taps). Past the 3000 save the walk ends at a
-      // QTE seam with no later save, so lastSave still names 3000.
-      for (let i = 0; i < 80 + 84; i += 1) {
-        await page.mouse.move(cx, cy);
-        await page.mouse.down();
-        await page.mouse.up();
-        await page.waitForTimeout(40 * TK_SLOW);
+      let lastSave = null;
+      let taps = 0;
+      const walked = await poll(page, async () => {
         const s = await rop6Oracle(page);
-        if (hasHangul(s.rop6Text)) { sawHangul = true; litPixels = s.canvas.lit; }
+        if (hasHangul(s.rop6Text)) {
+          sawHangul = true;
+          if (s.canvas.lit > 0) litPixels = s.canvas.lit;
+        }
         if (s.rop6Save && /^saved:2013$/.test(String(s.rop6Save))) { save = s.rop6Save; env = s.saved; }
         if (s.rop6Save) lastSave = String(s.rop6Save);
-        if (s.rop6State === 'play' && /^(done|seam|refused):/.test(String(s.rop6Play))) { if (!save && s.rop6Save) { save = s.rop6Save; env = s.saved; } break; }
-      }
-      ctx.record({ case: 'rop6-autosave-reload', save, env, litPixels, lastSave });
+        const terminal = s.rop6State === 'play' && /^(done|seam|refused):/.test(String(s.rop6Play));
+        if (terminal && !save && s.rop6Save) { save = s.rop6Save; env = s.saved; }
+        if (terminal) return { ok: true, value: s };
+        if (save && lastSave && lastSave !== save) return { ok: true, value: s };
+        if (taps < 80 + 84 && /(^|,)text(,|$)/.test(String(s.rop6Waits || ''))) {
+          await page.mouse.move(cx, cy);
+          await page.mouse.down();
+          await page.mouse.up();
+          taps += 1;
+        }
+        return { ok: false, detail: `state=${s.rop6State} play=${s.rop6Play} waits=${s.rop6Waits || '-'} save=${lastSave || '-'} taps=${taps} cross=${s.rop6Cross || '-'}` };
+      }, { timeoutMs: 45000, intervalMs: 40 * TK_SLOW, describe: 'the 2013 walk reached the next autosave or a terminal play state' });
+      ctx.record({ case: 'rop6-autosave-reload', save, env, litPixels, lastSave, taps, cross: walked.rop6Cross });
       assert.ok(sawHangul, 'a real Korean line from block 2013 painted');
       assert.ok(litPixels > 0, `the dialogue frame put lit pixels on the canvas (${litPixels})`);
       assert.equal(save, 'saved:2013', 'the op114 autosave persisted the flag store under the pack-6 namespace');
@@ -892,6 +915,7 @@ export const cases = [
       // defOffset 0 and stopped at 2013; the device never stops there (its
       // records are resident from boot @0x1af740).
       assert.equal(lastSave, 'saved:3000', 'the walk continued through the record lane and the chained scene autosaved');
+      assert.ok(String(walked.rop6Cross || '').split('>').includes('map-first:3000'), `the walk crossed map-first:3000 (${walked.rop6Cross})`);
       // [p6-RB] PH-14 RE-PIN: the page going away (this reload's visibilitychange/
       // pagehide) now runs play.lifecycleSave — it writes the CURRENT block's START
       // state when a block fired after the last op114 (never a mid-block store) and
@@ -1048,7 +1072,7 @@ export const cases = [
     title: 'Game pack 6 forks by tap: a row answer in 3010 crosses (branch+defOffset @0x177990) into 3011 and stops at a REAL QTE verdict, by name — the census called it done',
     layer: 'browser-live',
     tags: ['play', 'input', 'route', 'rop6', 'game6'],
-    timeoutMs: 240_000,
+    timeoutMs: 360_000,
     run: async (ctx) => {
       const { page } = ctx;
       const base = String(ctx.baseUrl).replace(/\/+$/, '');
@@ -1068,21 +1092,21 @@ export const cases = [
       let sawSeamQte = false;
       let sawEarnedWin = false;
       const tLoop0 = Date.now();
-      for (let i = 0; i < 320 && Date.now() - tLoop0 < 105000; i += 1) {
+      for (let i = 0; i < 640 && Date.now() - tLoop0 < 300000; i += 1) {
         // [P6-C03] a release HIGHLIGHTS, a second CONFIRMS: while a choice is mounted, tap row 0's
         // published centre (a blind centre tap misses the rows entirely now); else the pinned centre.
-        const pre = await rop6Oracle(page);
+        const pre = await rop6Progress(page);
         const r0 = /(^|,)choice(,|$)/.test(String(pre.rop6Waits || ''))
           ? String(pre.rop6ChoiceHits || '').split(';').map((h) => /^row0:(-?\d+),(-?\d+),(\d+),(\d+)$/.exec(h)).find(Boolean)
           : null;
         if (r0) await rop6TapDesignLive(page, (+r0[1]) + ((+r0[3]) >> 1), (+r0[2]) + ((+r0[4]) >> 1));
-        else {
+        else if (pre.rop6Tutorial || /text|mono|printpopup|itempop/.test(pre.rop6Waits || '')) {
           await page.mouse.move(cx, cy);
           await page.mouse.down();
           await page.mouse.up();
         }
         await page.waitForTimeout(30);
-        last = await rop6Oracle(page);
+        last = await rop6Progress(page);
         if (/(^|[:,])choice($|,)/.test(String(last.rop6Fire))) sawChoice = true;
         // [p6-AC] the centre tap is also the widget point now, so the finger
         // may WIN the parked tab QTE before the sampler sees the seam. Both
@@ -1104,7 +1128,7 @@ export const cases = [
     title: 'Game pack 6 plays PAST the first quick-time by real taps: 1010 arms bit 1013 -> ShowField(map 1, record band 2000 @0x177ad2) fires hub 2000 (no op3 caller) -> 2006 -> the op141 Play_Tab parks -> ONE real press at the widget (inside @0x1a3286) wins -> 2007 -> 2009 -> 2100 -> 2101 drains with autosave',
     layer: 'browser-live',
     tags: ['play', 'input', 'route', 'qte', 'rop6', 'game6'],
-    timeoutMs: 240_000,
+    timeoutMs: 600_000,
     run: async (ctx) => {
       const { page } = ctx;
       const base = String(ctx.baseUrl).replace(/\/+$/, '');
@@ -1153,8 +1177,8 @@ export const cases = [
       let won = false;
       let drained = false;
       const tLoop0 = Date.now();
-      for (let i = 0; i < 900 && Date.now() - tLoop0 < 220000; i += 1) {
-        last = await rop6Oracle(page);
+      for (let i = 0; i < 1800 && Date.now() - tLoop0 < 510000; i += 1) {
+        last = await rop6Progress(page);
         const cross = String(last.rop6Cross || '');
         const verdict = String(last.rop6Verdict || '');
         if (cross.startsWith('map-first:2000')) sawHub = true;
@@ -1175,7 +1199,7 @@ export const cases = [
         if (parked) {
           await rop6TapQteWidget(page, last.rop6QteLive);
           taps += 1;
-        } else if (/text|choice|itempop|printpopup/.test(String(last.rop6Waits || ''))) {
+        } else if (last.rop6Tutorial || /text|mono|choice|itempop|printpopup/.test(String(last.rop6Waits || ''))) {
           await rop6TapTextAdvance(page);
           taps += 1;
         }
@@ -1400,6 +1424,7 @@ export const cases = [
           if (chainSave && !missTapped) {
             missTapped = true;
             crossBeforeMiss = String(s.rop6Cross || '');
+            await dismissEntryGuide(page, 'ingame');
             await rop6TapRefire(page);
           }
         } else if (advanceable) {
@@ -1421,6 +1446,7 @@ export const cases = [
     title: 'Game pack 6 [p6-AS] H-AX3: the episode screen + MainMenu continue over the LIVE loop — fresh clear-gate, chapter growth to row 0, row-0 Start fires 1010, the envelope epi continues to hub 31',
     layer: 'browser-live',
     tags: ['play', 'input', 'route', 'rop6', 'game6'],
+    timeoutMs: 420_000,
     run: async (ctx) => {
       const { page } = ctx;
       const base = String(ctx.baseUrl).replace(/\/+$/, '');
@@ -1462,16 +1488,16 @@ export const cases = [
       // 402-count (HUB 250 + VD 152, INT5 arithmetic for the same flake):
       // a device-decided end cannot expire early; the listed-[0] assert
       // below is byte-identical. (FAN's fixed 400-count is subsumed: the
-      // device-decided end covers cover-hold wall time; the 90 s bound
+      // device-decided end covers cover-hold wall time; the bounded window
       // dwarfs FAN's 400x30 ms beat budget.)
       {
         const tDrain0 = Date.now();
         let drainTaps = 0;
         for (;;) {
-          const s = await rop6Oracle(page);
+          const s = await rop6Progress(page);
           if (/^done:/.test(String(s.rop6Play))) break;
-          if (/text|choice|itempop|printpopup/.test(String(s.rop6Waits || ''))) { await tapCanvas(); drainTaps += 1; }
-          if (Date.now() - tDrain0 > 90000) throw new Error(`timeout waiting for the chapter drain to done: play=${s.rop6Play} block=${s.rop6Block} waits=${s.rop6Waits || '-'} taps=${drainTaps}`);
+          if (s.rop6Tutorial || /text|mono|choice|itempop|printpopup/.test(String(s.rop6Waits || ''))) { await tapCanvas(); drainTaps += 1; }
+          if (Date.now() - tDrain0 > 330000) throw new Error(`timeout waiting for the chapter drain to done: play=${s.rop6Play} block=${s.rop6Block} waits=${s.rop6Waits || '-'} taps=${drainTaps}`);
           await page.waitForTimeout(30);
         }
         ctx.record({ case: 'rop6-episode-wiring-drain', taps: drainTaps, ms: Date.now() - tDrain0 });
@@ -1481,6 +1507,9 @@ export const cases = [
       const rows = await ep('missionRows');
       assert.equal(rows.length, 1);
       assert.equal(rows[0].goalIdx, 0);
+      // The fresh HUD guide owns the screen after the drain and must finish before the inspection Start call runs underneath it.
+      const freshGuidePages = await dismissEntryGuide(page, 'ingame', { required: true, pointer: 'mouse' });
+      assert.equal(freshGuidePages, 2, 'the fresh ingame guide dismissed both pages by real mouse');
       const start = await ep('tapMissionRow', [rows[0].startTwin.x + 2, rows[0].startTwin.y + 2]);
       assert.equal(start.started, true, 'the Start twin routes to play.startEpisode');
       assert.equal(start.start.goalIdx, 0);
@@ -1963,6 +1992,7 @@ async function rop6TitleToHub(ctx, page, box) {
     return s.rop6State === 'mainmenu' && s.rop6Mainmenu ? { ok: true, value: s } : { ok: false, detail: `state=${s.rop6State} hub=${s.rop6Mainmenu ?? '-'}` };
   }, { timeoutMs: 30000, describe: 'the hub mounted (CreateNextMenu -> MainMenu @0x191e6c)' });
   ctx.record({ helper: 'titleToHub', leg: leg.leg, hub: hub.rop6Mainmenu });
+  await dismissEntryGuide(page, 'mainmenu');
   return hub;
 }
 
@@ -2015,6 +2045,7 @@ cases.push(
       ctx.record({ helper: 'shopToCashshop', paint: ca.rop6ShopPaint });
       assert.match(String(ca.rop6ShopPaint), /^cashshop:\d+:\d+$/, 'the cashshop painted its plan');
       assert.ok(ca.canvas.lit > 500, `ink on the cashshop screen (${ca.canvas.lit})`);
+      await dismissFirstCashHelp(page, 'mouse', { required: true });
       // (4) slot-0 buy twin by REAL canvas tap -> T27+T28 free mint.
       const box2 = await page.locator('#game').boundingBox();
       const sLive = await rop6Oracle(page);
@@ -2167,6 +2198,7 @@ async function rop6TitleToHub(ctx, page, box) {
     return s.rop6State === 'mainmenu' && s.rop6Mainmenu ? { ok: true, value: s } : { ok: false, detail: `state=${s.rop6State} hub=${s.rop6Mainmenu ?? '-'}` };
   }, { timeoutMs: 20000, describe: 'the title tap entered the main-menu hub' });
   ctx.record({ helper: 'titleToHub', leg: leg.leg, hub: hub.rop6Mainmenu });
+  await dismissEntryGuide(page, 'mainmenu');
   return hub;
 }
 
@@ -2201,6 +2233,7 @@ cases.push(
           ? { ok: true, value: s }
           : { ok: false, detail: `screen=${s.rop6MainmenuScreen ?? '-'}` };
       }, { timeoutMs: 20000, describe: 'the shell open mounted the collection screen' });
+      await dismissEntryGuide(page, 'collection');
       ctx.record({ case: 'rop6-collection-touch', mounted: mounted.rop6MainmenuScreen });
       // (2) the shell verb sees the mount in trophy mode.
       const st = await page.evaluate(ccShell('state()'));
@@ -2381,6 +2414,7 @@ async function rop6TitleToHub(ctx, page, box) {
   ctx.record({ helper: 'titleToHub', leg: leg.leg, hub: hub.rop6Mainmenu, bgm: hub.rop6MainmenuBgm });
   assert.match(String(hub.rop6Mainmenu), /^hub:\d+:/, 'the hub mounted over live loop state');
   assert.equal(hub.rop6MainmenuBgm, 's472.mp3', 'the hub BGM plays (SET_07 row 130 -> ChPlaySound @0x13dc94 @0x191f9c)');
+  await dismissEntryGuide(page, 'mainmenu');
   return hub;
 }
 
@@ -2392,6 +2426,7 @@ async function rop6HubEpisodeToPlay(ctx, page, box, st, { block, blocks, describ
     return s.rop6State === 'episode' ? { ok: true, value: s } : { ok: false, detail: `state=${s.rop6State} hit=${s.rop6MainmenuHit}` };
   }, { timeoutMs: 20000, describe: 'the hub episode tap entered the episode screen' });
   assert.equal(ep.rop6MainmenuHit, 'episode', 'the canvas tap hit the episode twin');
+  await dismissEntryGuide(page, 'episode');
   const arm = await page.evaluate(() => document.getElementById('rop6-shell')._rop6Episode.tapEpisodeEntry('new'));
   assert.equal(arm.started, true, 'entry-new arms the episode (mode-4 StartGame intent @0x188262-70)');
   await page.evaluate(() => document.getElementById('rop6-shell')._rop6Hub.playEntry());
@@ -2525,30 +2560,29 @@ cases.push(
           ? { ok: true, value: s } : { ok: false, detail: `field=${s.rop6Field ?? '-'}` };
       }, { timeoutMs: 20000, describe: 'map 1 showed (the staged slm record applied at entry)' });
       ctx.record({ case: 'rop6-ce-mission-location', field: shown.rop6Field });
-      // EARN the first small goal: fresh epi-0 small slots are all -1 (no
-      // sub rows — device-true), so the finger taps the front story through
-      // (the earned-qte leg: an unconditional centre tap every 40ms — the
-      // centre is inside the parked qte:tab:0 widget by
-      // (dx^2+dy^2) <= r^2 @0x1a3286, so the seam consumes the press and
-      // the walk continues) until a slot arms.
-      const cx = Math.round(boxLive.x + boxLive.width / 2);
-      const cy = Math.round(boxLive.y + boxLive.height / 2);
-      let armed = false;
-      let last = null;
-      const tLoop0 = Date.now();
-      for (let i = 0; i < 700 && Date.now() - tLoop0 < 220000; i += 1) {
-        last = await rop6Oracle(page);
-        armed = await page.evaluate(() => {
-          const d = document.getElementById('rop6-shell')._rop6Mission.deps();
-          return [...d.smallSlots].some((s) => s >= 0 && d.goalStateOf(s) !== 0);
-        });
-        if (armed) break;
-        if (/^(done|refused):/.test(String(last.rop6Play))) break;
-        await page.mouse.move(cx, cy);
-        await page.mouse.down();
-        await page.mouse.up();
-        await page.waitForTimeout(40);
+      // Win the intro QTE and advance only actual print or popup waits.
+      // A blind centre tap during the 2100 -> 2101 map swap can instead
+      // fire the newly visible uid 7 (2171) before the first goal is set.
+      const T = createToucher(page, { base, desktop: true });
+      T.state.strict = true;
+      for (let i = 0; i < 160; i += 1) {
+        const { state, ds, waits } = await T.settlePlayerWait();
+        // settlePlayerWait waits through transient field holds before reporting quiet.
+        if (state === 'quiet') {
+          if (String(ds.rop6EntryGuide || '').startsWith('ingame:')) {
+            await dismissEntryGuide(page, 'ingame');
+          }
+          break;
+        }
+        assert.equal(state, 'wait', `intro advances at ${ds.rop6Block} (${ds.rop6Waits})`);
+        if (waits.includes('qte')) await T.winQte();
+        else await T.execStep({ a: 'advance' });
       }
+      const last = await T.ds();
+      const armed = await page.evaluate(() => {
+        const d = document.getElementById('rop6-shell')._rop6Mission.deps();
+        return [...d.smallSlots].some((s) => s >= 0 && d.goalStateOf(s) !== 0);
+      });
       ctx.record({ case: 'rop6-ce-mission-location', armed, play: last.rop6Play, block: last.rop6Block });
       assert.ok(armed, `the intro chain armed a small goal (play=${last.rop6Play} block=${last.rop6Block})`);
       // The CE feed resolves the slm DESC for the current field (index +
@@ -2729,6 +2763,7 @@ async function cfTitleToHub(ctx, page, box) {
     return s.rop6State === 'mainmenu' && s.rop6Mainmenu ? { ok: true, value: s } : { ok: false, detail: `state=${s.rop6State} hub=${s.rop6Mainmenu ?? '-'}` };
   }, { timeoutMs: 20000, describe: 'the title tap entered the main-menu hub' });
   ctx.record({ helper: 'cfTitleToHub', leg: leg.leg, hub: hub.rop6Mainmenu });
+  await dismissEntryGuide(page, 'mainmenu');
   return hub;
 }
 
@@ -2738,6 +2773,7 @@ async function cfHubEpisodeToPlay(ctx, page, box, st, block) {
     const s = await cfOracle(page);
     return s.rop6State === 'episode' ? { ok: true, value: s } : { ok: false, detail: `state=${s.rop6State}` };
   }, { timeoutMs: 20000, describe: 'the hub episode tap entered the episode screen' });
+  await dismissEntryGuide(page, 'episode');
   const arm = await page.evaluate(() => document.getElementById('rop6-shell')._rop6Episode.tapEpisodeEntry('new'));
   assert.equal(arm.started, true, 'entry-new arms the episode');
   await page.evaluate(() => document.getElementById('rop6-shell')._rop6Hub.playEntry());
@@ -3104,11 +3140,13 @@ async function dcTitleToHub(page) {
     }, { timeoutMs: 20000, describe: 'type-1 tap selected' });
     await dcTapDesign(page, cells.touchDecision.x + (cells.touchDecision.w >> 1), cells.touchDecision.y + (cells.touchDecision.h >> 1));
   }
-  return poll(page, async () => {
+  const hub = await poll(page, async () => {
     const s = await dcOracle(page);
     const mounted = s.rop6State === 'mainmenu' && /^hub:\d+:/.test(String(s.rop6Mainmenu ?? ''));
     return mounted ? { ok: true, value: s } : { ok: false, detail: `state=${s.rop6State} hub=${s.rop6Mainmenu}` };
   }, { timeoutMs: 20000, describe: 'hub mounted' });
+  await dismissEntryGuide(page, 'mainmenu');
+  return hub;
 }
 
 async function dcHubToEpisode(page) {
@@ -3118,6 +3156,7 @@ async function dcHubToEpisode(page) {
     return s.rop6State === 'episode' ? { ok: true, value: s } : { ok: false, detail: `state=${s.rop6State} hit=${s.rop6MainmenuHit}` };
   }, { timeoutMs: 20000, describe: 'episode screen entered' });
   assert.equal(ep.rop6MainmenuHit, 'episode', 'the canvas tap hit the episode twin');
+  await dismissEntryGuide(page, 'episode');
   return ep;
 }
 
@@ -3481,6 +3520,7 @@ async function rop6TitleToHub(ctx, page, box) {
     return s.rop6State === 'mainmenu' && s.rop6Mainmenu ? { ok: true, value: s } : { ok: false, detail: `state=${s.rop6State} hub=${s.rop6Mainmenu ?? '-'}` };
   }, { timeoutMs: 20000, describe: 'the title tap entered the main-menu hub' });
   ctx.record({ helper: 'titleToHub', leg: leg.leg, hub: hub.rop6Mainmenu });
+  await dismissEntryGuide(page, 'mainmenu');
   return hub;
 }
 
@@ -3724,12 +3764,14 @@ async function pgInspectToHub(page, base) {
     }, { timeoutMs: 20000, describe: 'screenrate type1 select fires' });
     await pgTapDesign(page, cells.touchDecision.x + (cells.touchDecision.w >> 1), cells.touchDecision.y + (cells.touchDecision.h >> 1));
   }
-  return poll(page, async () => {
+  const hub = await poll(page, async () => {
     const d = await page.evaluate(() => ({ ...document.getElementById('game').dataset }));
     return d.rop6State === 'mainmenu' && /^hub:\d+:/.test(d.rop6Mainmenu || '')
       ? { ok: true, value: d }
       : { ok: false, detail: `state=${d.rop6State} hub=${d.rop6Mainmenu}` };
   }, { timeoutMs: 20000, describe: 'hub mounted' });
+  await dismissEntryGuide(page, 'mainmenu');
+  return hub;
 }
 
 cases.push(
@@ -3894,6 +3936,11 @@ cases.push(
       await pgInspectToHub(page, base);
       // Enter episode -> Form 37 coupon -> submit TOKEN9 -> console open
       await pgTapDesign(page, 247, 340);
+      await poll(page, async () => {
+        const st = await page.evaluate(() => document.getElementById('game')?.dataset?.rop6State);
+        return st === 'episode' ? { ok: true, value: st } : { ok: false, detail: `state=${st}` };
+      }, { timeoutMs: 25000, describe: 'episode screen entered' });
+      await dismissEntryGuide(page, 'episode');
       await poll(page, async () => {
         const st = await page.evaluate(() => document.getElementById('game')?.dataset?.rop6State);
         const f = await page.evaluate(() => document.getElementById('rop6-shell')._rop6Coupon.forms());

@@ -163,12 +163,14 @@ test('ROP3_PLUGIN boots headlessly over mock ports and rolls back a failed boot'
   const previousPolicy = getActiveRoP3PatchPolicy();
   const previousDocument = globalThis.document;
   const previousImage = globalThis.Image;
+  const previousFetch = globalThis.fetch;
   try {
     const mock = createMockPorts({ descriptor: ROP3_DESCRIPTOR, jsonMap: diskJsonMap() });
     // The shared Renderer decodes the pack art through the process document +
     // Image constructor; the mock host supplies both deterministically.
     globalThis.document = mock.doc;
     globalThis.Image = createFakeImageClass();
+    globalThis.fetch = createLocalFetch(path.join(ROOT, 'public'));
     const runtime = createPackRuntime({
       plugin: ROP3_PLUGIN,
       ports: mock.ports,
@@ -209,6 +211,7 @@ test('ROP3_PLUGIN boots headlessly over mock ports and rolls back a failed boot'
     setActiveRoP3PatchPolicy(previousPolicy);
     globalThis.document = previousDocument;
     globalThis.Image = previousImage;
+    globalThis.fetch = previousFetch;
   }
 });
 

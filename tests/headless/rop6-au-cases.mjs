@@ -35,6 +35,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { chromium } from 'playwright-core';
+import { dismissFirstCashHelp } from './lib/rop6-cash-guide.mjs';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 
 export const MOBILE_CONTEXT_OPTIONS = {
   viewport: { width: 390, height: 844 },
@@ -48,6 +50,15 @@ export const AUTOPLAY_POLICY_ARG = '--autoplay-policy=document-user-activation-r
 const TK_SLOW = 2;
 const SAVE_KEY = 'roomofprey6.save';
 
+function playwrightChromePath() {
+  try {
+    const pw = typeof chromium?.executablePath === 'function' ? chromium.executablePath() : null;
+    return typeof pw === 'string' && pw ? pw : null;
+  } catch {
+    return null;
+  }
+}
+
 function chromePath() {
   const c = [
     process.env.QA_HEADLESS_CHROME_PATH,
@@ -57,6 +68,7 @@ function chromePath() {
     '/usr/bin/google-chrome',
     '/usr/bin/chromium',
     'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+    playwrightChromePath(),
   ].filter(Boolean);
   const hit = c.find((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } });
   if (!hit) throw new Error(`no Chrome executable (checked ${c.join(' | ')})`);
@@ -198,7 +210,9 @@ async function toHub(R) {
     await tapDesign(R, t1.x + (t1.w >> 1), t1.y + (t1.h >> 1), 500);
     await tapDesign(R, td.x + (td.w >> 1), td.y + (td.h >> 1), 700);
   }
-  return poll(R, async () => { const v = await oracle(R); return v.ds.rop6State === 'mainmenu' ? { ok: true, value: v } : { ok: false, detail: `state=${v.ds.rop6State}` }; }, 30000, 'hub mounts');
+  const hub = await poll(R, async () => { const v = await oracle(R); return v.ds.rop6State === 'mainmenu' ? { ok: true, value: v } : { ok: false, detail: `state=${v.ds.rop6State}` }; }, 30000, 'hub mounts');
+  await dismissEntryGuide(R.page, 'mainmenu', { pointer: 'touch' });
+  return hub;
 }
 
 /** READ-ONLY snapshot of the game's real channel elements. */
@@ -273,7 +287,7 @@ const rop6AuBlockedRetry = {
 
 const rop6AuTitleBgm = {
   id: 'rop6-au-title-bgm',
-  title: 'AUA: after the first tap the title music sounds at the device level mix(50,50) = 0.25 and keeps decoding; the hub then plays s472 at 0.25',
+  title: 'AUA: after the first tap the title music sounds at the ROP6-B21 level mix(50,100) = 0.5 and keeps decoding. The hub then plays s472 at 0.5',
   layer: 'browser-live',
   tags: ['mobile', 'touch', 'rop6', 'game6', 'audio', 'au'],
   contextOptions: { ...MOBILE_CONTEXT_OPTIONS },
@@ -285,13 +299,13 @@ const rop6AuTitleBgm = {
     const t = await advancing(R, 'rop6-snd-bgm', 1500);
     assert.ok(t.ok, `title music advancing ${JSON.stringify(t)}`);
     assert.equal(t.b.file, 's471.mp3');
-    assert.ok(near(t.b.vol, 0.25), `InitFirstVolValue 50 + ChSetVol(0, 50, 0): mix(50,50) = 25 -> ${t.b.vol}`);
+    assert.ok(near(t.b.vol, 0.5), `ROP6-B21 initFirstVolLinear: mix(50,100) = 50 -> ${t.b.vol}`);
     assert.ok(t.b.decoded === null || t.b.decoded > t.a.decoded, 'decoded bytes grow');
     await toHub(R);
     const h = await advancing(R, 'rop6-snd-bgm', 1500);
     assert.equal(h.b.file, 's472.mp3', 'MainMenuState::__CreateNextMenu: ChPlaySound(0, 472) on the ONE BGM channel (T @0x1e3ce6)');
     assert.ok(h.ok, `hub music advancing ${JSON.stringify(h)}`);
-    assert.ok(near(h.b.vol, 0.25), `hub music at mix(50,50): ${h.b.vol}`);
+    assert.ok(near(h.b.vol, 0.5), `hub music at mix(50,100): ${h.b.vol}`);
     const all = await audioSnap(R);
     assert.ok(!all.some((e) => e.id === 'rop6-bgm'), 'no separate hub element (H4)');
     assert.deepEqual(errs, [], 'no page errors');
@@ -332,7 +346,7 @@ const rop6AuUiTap = {
 
 const rop6AuUiScreens = {
   id: 'rop6-au-ui-screens',
-  title: 'AUA O-11: REAL taps on the hub screens sound their device UI ids on FX slot 2 at mix(EFF 60,100) = 0.6 — options row/tab/CS/cancel, shop slot/link/close, cashshop buy/close, postbox receive-all/close, collection subtab/mode/cancel, theater entry/cancel, episode screen',
+  title: 'AUA O-11: REAL taps on the hub screens sound their device UI ids on FX slot 2 at mix(EFF 60,100) = 0.6 — options row/tab/CS/cancel, shop slot/link/close, cashshop buy/close, empty postbox silence/close, collection subtab/mode/cancel, theater entry/cancel, episode screen',
   layer: 'browser-live',
   tags: ['mobile', 'touch', 'rop6', 'game6', 'audio', 'au'],
   contextOptions: { ...MOBILE_CONTEXT_OPTIONS },
@@ -398,14 +412,17 @@ const rop6AuUiScreens = {
     await tapSounds(1152, 579, 's450.mp3', 'shop_menu_link_btn (linked form 30)');
     s = await oracle(R);
     assert.ok((s.ds.rop6MainmenuScreen || '').indexOf('cashshop') === 0, 'row 0 links to the cashshop');
-    // (8) cashshop close -> s457; back on the hub; shop again for its own close twin.
+    await dismissFirstCashHelp(R.page, 'touch', { required: true });
+    // (8) The child returns to the existing shop, which has its own close twin.
     await tapSounds(173, 162, 's457.mp3', 'cash_shop_close_btn (linked form 26)');
-    await tapSounds(247, 572, 's450.mp3', 'main_menu_shop_btn (linked form 25)');
+    assert.equal((await oracle(R)).ds.rop6MainmenuScreen, 'shop:mounted', 'cashshop returns to shop');
     await tapSounds(58, 55, 's457.mp3', 'shop_menu_close_btn (linked form 30)');
+    assert.equal((await oracle(R)).ds.rop6MainmenuScreen || '', '', 'shop closes to the hub');
     // (9) hub pointbuy twin -> s450; cashshop opens.
     await tapSounds(857, 732, 's450.mp3', 'main_menu_cashshop_btn (linked form 25; [p6-INT7] pointbuy twin ANCHORED 746,696,223,72)');
     s = await oracle(R);
     assert.ok((s.ds.rop6MainmenuScreen || '').indexOf('cashshop') === 0, 'cashshop opens');
+    assert.equal((await oracle(R)).ds.rop6CashHelp || '', '', 'the completed cash help stays hidden on reopen');
     // (10) slot0 buy twin -> s450 (cash_shop_slot_btn); close -> s457.
     await tapSounds(230, 363, 's450.mp3', 'cash_shop_slot_btn (linked form 26)');
     await tapSounds(173, 162, 's457.mp3', 'cash_shop_close_btn (linked form 26)');
@@ -413,8 +430,17 @@ const rop6AuUiScreens = {
     await tapSounds(106, 732, 's450.mp3', 'main_menu_postbox_btn (linked form 25; [p6-INT7] postbox twin ANCHORED 0,696,212,72)');
     s = await oracle(R);
     assert.ok((s.ds.rop6MainmenuScreen || '').indexOf('postbox') === 0, 'postbox opens');
-    // (12) receive-all -> s450; close -> s457.
-    await tapSounds(976, 171, 's450.mp3', 'postbox_receive_all_btn (linked form 27)');
+    // (12) P6-UI-26 hides the receive-all hit area in an empty postbox.
+    // The opening sound uses the same file. Count new play events to detect
+    // an accidental re-trigger even when the channel's URL stays unchanged.
+    await R(() => {
+      const fx = document.getElementById('rop6-snd-1:2');
+      fx.dataset.replayed = 'no';
+      fx.addEventListener('play', () => { fx.dataset.replayed = 'yes'; }, { once: true });
+    });
+    await tapDesign(R, 976, 171, 400);
+    assert.equal((await oracle(R)).ds.rop6MainmenuHit, '', 'no receive-all hit in the empty postbox');
+    assert.equal(await R(() => document.getElementById('rop6-snd-1:2').dataset.replayed), 'no', 'hidden receive-all is silent');
     await tapSounds(173, 172, 's457.mp3', 'postbox_close_btn (linked form 27)');
     // (13) collection via the QA opener (the hub twin hides until a sound unlocks; form 21 streams in, retry
     // until mounted — the rop6-collection-touch pattern); subtab/mode/cancel by real taps.
@@ -426,6 +452,7 @@ const rop6AuUiScreens = {
       await R.page.waitForTimeout(500);
     }
     assert.equal(s.ds.rop6MainmenuScreen, 'collection:mounted', 'collection opens');
+    await dismissEntryGuide(R.page, 'collection', { pointer: 'touch' });
     await tapSounds(...c(geo.colTab1), 's445.mp3', 'collection_menu_tab_btn (direct @T 0x1bb7b4)');
     await tapSounds(...c(geo.colMode1), 's445.mp3', 'collection_menu_mode_btn (direct @T 0x1bb930)');
     await tapSounds(...c(geo.colCancel), 's457.mp3', 'collection_menu_close_btn (linked form 21)');
@@ -616,8 +643,8 @@ const rop6AuIosGainRoute = {
       gainVals.push(gv.result.value);
     }
     assert.equal(gainVals.length, 6, `six real GainNodes on the heap (the six channel gains, got ${gainVals.length})`);
-    const bgmGains = gainVals.filter((v) => near(v, 0.25));
-    assert.equal(bgmGains.length, 1, `exactly one channel gain carries the device mix(50,50) (gains: ${JSON.stringify(gainVals)})`);
+    const bgmGains = gainVals.filter((v) => near(v, 0.5));
+    assert.equal(bgmGains.length, 1, `exactly one channel gain carries the ROP6-B21 mix(50,100) (gains: ${JSON.stringify(gainVals)})`);
     const stray = [...graph.contexts.values()].filter((c) => c.contextId !== ctxId);
     assert.deepEqual(errs, [], 'no page errors');
     return cov('rop6-au-ios-gain-route', { host: host[0].contextState, sources: sources.length, gains: gains.length, links: graph.links.filter((l) => l.contextId === ctxId).length, routed: bgmGains[0], element: vols.element, heapGains: gainVals, strayContexts: stray.map((c) => `${c.contextType}:${c.contextState}`) });
@@ -637,9 +664,17 @@ async function mintSave2013(browser, base) {
       for (const r of [sr.touch1, sr.touchDecision]) await tapDesign(R, r.x + (r.w >> 1), r.y + (r.h >> 1), 500);
       await R.page.waitForTimeout(800);
     }
+    s = await poll(R, async () => { const v = await oracle(R); return v.ds.rop6State === 'mainmenu' ? { ok: true, value: v } : { ok: false, detail: `state=${v.ds.rop6State}` }; }, 30000, 'mint hub mounts');
+    await dismissEntryGuide(R.page, 'mainmenu', { pointer: 'touch' });
+    const opened = await R(() => {
+      const sh = document.getElementById('rop6-shell');
+      try { sh._rop6Hub.tap(247, 340); return { ok: true }; } catch (err) { return { ok: false, text: String(err && err.message ? err.message : err).slice(0, 160) }; }
+    });
+    assert.equal(opened.ok, true, 'mint opens the episode screen through the shell');
+    await dismissEntryGuide(R.page, 'episode', { pointer: 'touch' });
     const entered = await R(() => {
       const sh = document.getElementById('rop6-shell');
-      try { sh._rop6Hub.tap(247, 340); sh._rop6Episode.tapEpisodeEntry('new'); sh._rop6Hub.playEntry(); return { ok: true }; } catch (err) { return { ok: false, text: String(err && err.message ? err.message : err).slice(0, 160) }; }
+      try { sh._rop6Episode.tapEpisodeEntry('new'); sh._rop6Hub.playEntry(); return { ok: true }; } catch (err) { return { ok: false, text: String(err && err.message ? err.message : err).slice(0, 160) }; }
     });
     assert.equal(entered.ok, true, 'mint enters play through the shell');
     await R.page.waitForTimeout(800);

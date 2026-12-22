@@ -23,6 +23,7 @@
  */
 
 import { CFL_UI_EVENT, CFL_UI_TOUCH_TYPE } from '../control.js';
+import { drawIntuitionCount, resolveImageEntry } from '../bitmap-numbers.js';
 import { createCflUiForm } from '../form.js';
 import {
   cflUiAlphaByte,
@@ -44,15 +45,6 @@ import {
   rop5FontSlot,
   wrapRop5TextLines,
 } from '../../../render/typography.js';
-
-const INTU_SET_NO = 1183;
-const INTU_BASE_IMG = 9;
-const INTU_PLUS_IMG = 10;
-const INTU_MAX_VAL = 99;
-const INTU_DIGIT_W = 19;
-const INTU_DIGIT_H = 27;
-const INTU_BOX_W = 38;
-const INTU_PLUS_W = 20;
 
 const TIMER_DIGIT_SET = 656;
 const TIMER_COLON_IMG = 0;
@@ -358,9 +350,10 @@ function syncRow(form, row, idx, choices, state, appearDone) {
 
 /** Synchronize info button, TalkBox B/S, timer chrome, and intuition icon/plate/count. */
 function syncChrome(form, spec, state, appearDone) {
+  setHidden(form.controlByReg(spec.info.touchReg), state.closing || state.infoOpen);
   setHidden(form.controlByReg(spec.info.closeReg), true);
-  setHidden(form.controlByReg(spec.info.pressedReg), !state.infoPressed);
-  syncPair(form, spec.info.appearReg, spec.info.restReg, !state.infoPressed, appearDone);
+  setHidden(form.controlByReg(spec.info.pressedReg), !state.infoPressed || state.infoOpen);
+  syncPair(form, spec.info.appearReg, spec.info.restReg, !state.infoPressed && !state.infoOpen, appearDone);
 
   const useSmall = state.talkBox === 'S';
   setHidden(form.controlByReg(spec.talkB.containerReg), useSmall);
@@ -387,21 +380,6 @@ function syncChrome(form, spec, state, appearDone) {
   setHidden(form.controlByReg(spec.intuPlate.timedReg), !timed);
   syncPair(form, spec.intuPlate.appearReg, spec.intuPlate.restReg, intuShown && !timerOn, appearDone);
   setHidden(form.controlByReg(spec.intuCountReg), !isIntuitionCountShown(state));
-}
-
-/** Resolve an image entry (`{ drawable, w, h }`) from the optional assets adapter. */
-function resolveImageEntry(assets, setNo, imgNo) {
-  if (!assets || typeof assets.imageAt !== 'function') return null;
-  try {
-    const raw = assets.imageAt(setNo, imgNo);
-    if (!raw) return null;
-    const drawable = raw.drawable ?? raw;
-    const w = Number.isFinite(raw.w) ? raw.w : (drawable?.width ?? drawable?.w ?? 0);
-    const h = Number.isFinite(raw.h) ? raw.h : (drawable?.height ?? drawable?.h ?? 0);
-    return { drawable, w: Math.trunc(w), h: Math.trunc(h) };
-  } catch {
-    return null;
-  }
 }
 
 /** Paint + emit one text op using `cflUiAnchoredBox` and inherited `arg.clip`. */
@@ -443,88 +421,8 @@ function emitText(arg, spec, textSpec) {
   });
 }
 
-/** Paint `SET_1183` bitmap intuition count digits and optional `+` glyph. */
-function paintIntuitionDrawables(arg, panelX, panelY, count, clamped) {
-  const ctx2d = arg?.ctx;
-  if (!ctx2d || typeof ctx2d.drawImage !== 'function' || !arg?.assets) return;
-  const text = String(clamped);
-  const totalW = text.length * INTU_DIGIT_W;
-  const startX = panelX + Math.trunc((INTU_BOX_W - totalW) / 2);
-  if (count > INTU_MAX_VAL) {
-    const plus = resolveImageEntry(arg.assets, INTU_SET_NO, INTU_PLUS_IMG);
-    if (plus?.drawable) {
-      ctx2d.drawImage(plus.drawable, startX + totalW + 1, panelY, plus.w || INTU_PLUS_W, plus.h || INTU_DIGIT_H);
-    }
-  }
-  const strip = resolveImageEntry(arg.assets, INTU_SET_NO, INTU_BASE_IMG);
-  if (!strip?.drawable) return;
-  for (let i = 0; i < text.length; i += 1) {
-    const digit = text.charCodeAt(i) - 0x30;
-    if (digit < 0 || digit > 9) continue;
-    ctx2d.drawImage(
-      strip.drawable, digit * INTU_DIGIT_W, 0, INTU_DIGIT_W, INTU_DIGIT_H,
-      startX + i * INTU_DIGIT_W, panelY, INTU_DIGIT_W, INTU_DIGIT_H,
-    );
-  }
-}
-
-/** Emit the `SET_1183` intuition count (`+` glyph first when `count > 99`, then number op). */
 function emitIntuitionCount(arg, spec, state) {
-  if (!isIntuitionCountShown(state)) return;
-  const count = /** @type {number} */ (state.intuitionCount);
-  const clamped = Math.min(INTU_MAX_VAL, count);
-  const rect = arg?.sender?.rect ?? { x: 900, y: spec.rowCount >= 3 ? 79 : 99, w: 60, h: 27 };
-  paintIntuitionDrawables(arg, rect.x, rect.y, count, clamped);
-  if (typeof arg?.traceSink !== 'function') return;
-  const clip = cflUiClipRect(arg?.clip ?? arg?.sender ?? null, arg?.form ?? null);
-  const formId = arg?.form?.formId ?? spec.formId;
-  const text = String(clamped);
-  const totalW = text.length * INTU_DIGIT_W;
-  const startX = rect.x + Math.trunc((INTU_BOX_W - totalW) / 2);
-  if (count > INTU_MAX_VAL) {
-    arg.traceSink({
-      kind: 'image',
-      formId,
-      role: 'choice-intuition-plus',
-      panel: 'pnlIntuitionItem_Count',
-      setNo: INTU_SET_NO,
-      imgNo: INTU_PLUS_IMG,
-      x: startX + totalW + 1,
-      y: rect.y,
-      w: INTU_PLUS_W,
-      h: INTU_DIGIT_H,
-      srcRect: [0, 0, INTU_PLUS_W, INTU_DIGIT_H],
-      alpha: cflUiAlphaByte(1),
-      blend: cflUiBlendMode(null),
-      flip: false,
-      align: 9,
-      clip: [...clip],
-    });
-  }
-  const numBox = [rect.x + 1, rect.y, INTU_BOX_W, INTU_DIGIT_H];
-  const displayText = count > INTU_MAX_VAL ? '99+' : text;
-  arg.traceSink({
-    kind: 'number',
-    formId,
-    role: 'choice-intuition-count',
-    panel: 'pnlIntuitionItem_Count',
-    box: numBox,
-    rect: { x: numBox[0], y: numBox[1], w: numBox[2], h: numBox[3] },
-    x: numBox[0], y: numBox[1], w: numBox[2], h: numBox[3],
-    value: clamped,
-    maxVal: INTU_MAX_VAL,
-    displayText,
-    text: displayText,
-    setNo: INTU_SET_NO,
-    baseImg: INTU_BASE_IMG,
-    digits: 1,
-    align: 2,
-    leadingZero: true,
-    alpha: cflUiAlphaByte(1),
-    blend: cflUiBlendMode(null),
-    flip: false,
-    clip: [...clip],
-  });
+  if (isIntuitionCountShown(state)) drawIntuitionCount(arg, spec, state.intuitionCount);
 }
 
 /** Emit one timer digit or colon image op (canonical `rop5-draw-trace-v1`). */
@@ -779,7 +677,8 @@ function wireSelectDraw(form, spec, choices, state) {
     form.setEventHandler(row.textReg, CFL_UI_EVENT.DRAW, (/** @type {any} */ arg) => {
       if (arg?.stage !== 1) return false;
       const entry = choices[idx];
-      if (!entry?.visible || entry.text === '') return false;
+      if (!entry?.visible || entry.text === '' || state.infoOpen) return false;
+      if (state.stagger && !state.readyRows.has(row.appearReg)) return false;
       const colors = choiceRowColors({
         rowVisible: true,
         pressed: state.pressedIndex === idx,
@@ -875,6 +774,7 @@ function applyStatePatch(state, patch, rowCount) {
     else state.intuitionCount = normalizeIntuitionCount(patch.intuition);
   }
   if ('showIntuition' in patch) state.showIntuition = typeof patch.showIntuition === 'boolean' ? patch.showIntuition : null;
+  if ('infoOpen' in patch) state.infoOpen = Boolean(patch.infoOpen);
   if ('infoPressed' in patch) state.infoPressed = Boolean(patch.infoPressed);
   if ('pressedIndex' in patch) state.pressedIndex = normalizeRowIndex(patch.pressedIndex, rowCount);
   if ('selectedIndex' in patch) state.selectedIndex = normalizeRowIndex(patch.selectedIndex, rowCount);
@@ -884,7 +784,7 @@ function applyStatePatch(state, patch, rowCount) {
 /**
  * Create an in-game Choice Select adapter (Form 18 or 19) over a fresh cfl-ui form.
  * @param {any} parsedForm output of `parseRoP5Form` for `1_17.bin` or `1_18.bin`
- * @param {{ surface?: any, formId?: number, choices?: any[], question?: string, talkBox?: 'B' | 'S', timerActive?: boolean, timerMs?: number | null, timerSec?: number | null, intuitionCount?: number | null, intuition?: number | boolean | null, showIntuition?: boolean | null, pressedIndex?: number | null, selectedIndex?: number | null, closing?: boolean, infoPressed?: boolean, onSelect?: ((index: number) => void) | null, onInfo?: ((arg: any) => void) | null, onCancel?: ((arg: any) => void) | null, onIntuition?: ((index: number) => void) | null }} [opts]
+ * @param {{ surface?: any, formId?: number, choices?: any[], question?: string, talkBox?: 'B' | 'S', stagger?: boolean, timerActive?: boolean, timerMs?: number | null, timerSec?: number | null, intuitionCount?: number | null, intuition?: number | boolean | null, showIntuition?: boolean | null, pressedIndex?: number | null, selectedIndex?: number | null, closing?: boolean, infoPressed?: boolean, onSelect?: ((index: number) => void) | null, onInfo?: ((arg: any) => void) | null, onCancel?: ((arg: any) => void) | null, onIntuition?: ((index: number) => void) | null }} [opts]
  * @returns {{ form: any, setChoices: (next: any[]) => void, getChoices: () => any[], setState: (patch: any) => void, getState: () => any, setPressedIndex: (idx: number | null) => void }}
  */
 export function createCflUiSelectForm(parsedForm, opts = {}) {
@@ -900,6 +800,9 @@ export function createCflUiSelectForm(parsedForm, opts = {}) {
     timerMs: initialTimerMs(o),
     intuitionCount: initialIntuitionCount(o),
     showIntuition: initialShowIntuition(o),
+    stagger: o.stagger === true,
+    readyRows: appearDone,
+    infoOpen: false,
     infoPressed: Boolean(o.infoPressed),
     pressedIndex: normalizeRowIndex(o.pressedIndex ?? null, spec.rowCount),
     selectedIndex: normalizeRowIndex(o.selectedIndex ?? null, spec.rowCount),
@@ -916,6 +819,20 @@ export function createCflUiSelectForm(parsedForm, opts = {}) {
   wireSelectInput(form, spec, choices, o);
   wireAppearTransitions(form, appearPairs, appearDone, (reg) => isAppearPartnerActive(spec, choices, state, reg));
   wireSelectDraw(form, spec, choices, state);
+  // The second and third rows follow four Process calls behind their
+  // predecessor. The text appears only at the end of the individual leg.
+  if (state.stagger) {
+    const process = form.processTick;
+    let elapsed = 0;
+    form.processTick = (lookup) => {
+      spec.rows.forEach((row, i) => {
+        if (elapsed < 4 * i) setHidden(form.controlByReg(row.appearReg), true);
+        else if (elapsed === 4 * i && i > 0) syncRow(form, row, i, choices, state, appearDone);
+      });
+      elapsed += 1;
+      return process(lookup);
+    };
+  }
   syncVisibility();
   for (const [appearReg] of appearPairs) {
     if (isAppearPartnerActive(spec, choices, state, appearReg)) ensurePlaying(form.controlByReg(appearReg));

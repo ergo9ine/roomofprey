@@ -152,6 +152,11 @@ import {
   secondaryTabIconDecision,
   validateOverviewArt,
 } from '../../../render/native-menu-overview.js';
+import {
+  acquisitionToDrawList,
+  commonNoticeToDrawList,
+  notebookPlanToDrawList,
+} from '../render/index.js';
 
 export { MENU_IMAGE_LOAD_CONCURRENCY };
 
@@ -5639,6 +5644,53 @@ async function preflightMenuComposition(c, token, menuSnap) {
 // ---------------------------------------------------------------------------
 
 /**
+ * Notebook paint via the Draw-List IR on fb565, legacy canvas fallback otherwise.
+ * @param {any} renderer
+ * @param {any} ops
+ * @param {any} assets
+ * @param {any} catalogs
+ * @param {any} extra
+ * @returns {void}
+ */
+function paintNotebookSurface(renderer, ops, assets, catalogs, extra) {
+  if (renderer?.fb?.kind === 'rop1-fb565' && typeof renderer.executeUiDrawList === 'function') {
+    renderer.executeUiDrawList(notebookPlanToDrawList(ops, assets, catalogs, extra, renderer.font));
+    return;
+  }
+  paintNativeMenu(renderer, ops, assets, catalogs, extra);
+}
+
+/**
+ * Acquisition paint via the Draw-List IR on fb565, legacy canvas fallback otherwise.
+ * @param {any} renderer
+ * @param {any} model
+ * @param {any} assets
+ * @param {any} framePhase
+ * @returns {void}
+ */
+function paintAcquireSurface(renderer, model, assets, framePhase) {
+  if (renderer?.fb?.kind === 'rop1-fb565' && typeof renderer.executeUiDrawList === 'function') {
+    renderer.executeUiDrawList(acquisitionToDrawList(model, assets, framePhase, renderer.font));
+    return;
+  }
+  paintAcquisition(renderer, model, assets, framePhase);
+}
+
+/**
+ * Common-notice paint via the Draw-List IR on fb565, legacy canvas fallback otherwise.
+ * @param {any} renderer
+ * @param {any} notice
+ * @returns {void}
+ */
+function paintNoticeSurface(renderer, notice) {
+  if (renderer?.fb?.kind === 'rop1-fb565' && typeof renderer.executeUiDrawList === 'function') {
+    renderer.executeUiDrawList(commonNoticeToDrawList(notice, renderer.font));
+    return;
+  }
+  paintCommonNotice(renderer, notice);
+}
+
+/**
  * @param {any} c
  * @param {any} prepared
  * @param {any} itemPoint
@@ -5647,7 +5699,7 @@ async function preflightMenuComposition(c, token, menuSnap) {
 function paintItemMenuPoint(c, prepared, itemPoint) {
   // ItemMenu_Render@4b0bc: drawBack, then drawBg/checkTouchPoint,
   // then the still-entered callback draws its current bag/cancel/popup.
-  paintNativeMenu(c.renderer, prepared.ops, prepared.assets, prepared.texts, { nativeAlpha: true, part: 'back' });
+  paintNotebookSurface(c.renderer, prepared.ops, prepared.assets, prepared.texts, { nativeAlpha: true, part: 'back' });
   menuBucket(c).pendingItemMenuPoint = null;
   menuBucket(c).admittedItemMenuRender = itemPoint;
   try {
@@ -5675,7 +5727,7 @@ function paintItemMenuPoint(c, prepared, itemPoint) {
     transferDisabled: menuTransferDisabled(c),
     transferList: [],
   });
-  paintNativeMenu(c.renderer, body, prepared.assets, prepared.texts, { nativeAlpha: true, part: 'item' });
+  paintNotebookSurface(c.renderer, body, prepared.assets, prepared.texts, { nativeAlpha: true, part: 'item' });
   return { itemPoint, itemPointMenu, acquire: itemMenuAcquireAfterPoint(c, prepared) };
 }
 
@@ -5688,7 +5740,7 @@ function paintItemMenuPoint(c, prepared, itemPoint) {
 function paintCharSelPoint(c, prepared, charPoint) {
   // CharSel_Render@2fb68: back, checkTouchPoint inside drawBg,
   // then the still-entered CharMenu rows/underline/scrollbar/cancel.
-  paintNativeMenu(c.renderer, prepared.ops, prepared.assets, prepared.texts, { nativeAlpha: true, part: 'back' });
+  paintNotebookSurface(c.renderer, prepared.ops, prepared.assets, prepared.texts, { nativeAlpha: true, part: 'back' });
   menuBucket(c).pendingCharSelPoint = null;
   menuBucket(c).admittedCharSelRender = charPoint;
   try {
@@ -5721,7 +5773,7 @@ function paintCharSelPoint(c, prepared, charPoint) {
     transferList: transferEntries,
     transferDisabled: menuTransferDisabled(c),
   });
-  paintNativeMenu(c.renderer, body, { ...prepared.assets, transferEntries }, prepared.texts,
+  paintNotebookSurface(c.renderer, body, { ...prepared.assets, transferEntries }, prepared.texts,
     { nativeAlpha: true, part: 'item' });
   return { charPoint, charPointMenu };
 }
@@ -5742,7 +5794,7 @@ function paintPlainBase(c, prepared) {
     ? describeNativeMenuDraw({ ...live, tab: helpTab }, lastSnapOf(c), catalogsOf(c),
       { activeSecondary: { kind: secondaryBucket(c).secondary.kind } })
     : prepared.ops;
-  paintNativeMenu(c.renderer, baseOps, prepared.assets, prepared.texts,
+  paintNotebookSurface(c.renderer, baseOps, prepared.assets, prepared.texts,
     { nativeAlpha: packIdOf(c) === 1 });
   return {};
 }
@@ -5810,7 +5862,7 @@ function commitAcquireOverlay(c, acquire) {
   const bucket = acquireBucket(c);
   if (acquire.gen !== bucket.menuAcquireGen) return false;
   if (bucket.menuAcquireQueue.length === 0 || bucket.menuAcquireQueue[0].itemId !== acquire.item) return false;
-  paintAcquisition(c.renderer, acquire.model, acquire.assets, acquisitionFramePhase(stateOf(c).screen.gameFrame));
+  paintAcquireSurface(c.renderer, acquire.model, acquire.assets, acquisitionFramePhase(stateOf(c).screen.gameFrame));
   return true;
 }
 
@@ -5863,7 +5915,7 @@ function commitMenuNotice(c, pointMenu, prepared) {
   const notice = pointMenu
     ? (pointMenu.notice ? describeCommonNoticeDraw({ text: pointMenu.notice, width: pointMenu.noticeWidth }) : null)
     : prepared.notice;
-  if (notice) paintCommonNotice(c.renderer, notice);
+  if (notice) paintNoticeSurface(c.renderer, notice);
 }
 
 /**

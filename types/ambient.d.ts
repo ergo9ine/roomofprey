@@ -50,6 +50,7 @@ interface NodeTimeoutHandle {
 
 declare function setTimeout(callback: (...args: any[]) => void, ms?: number, ...args: any[]): number & NodeTimeoutHandle;
 declare function clearTimeout(id: number | NodeTimeoutHandle | null | undefined): void;
+declare function setImmediate(callback: (...args: unknown[]) => void, ...args: unknown[]): NodeTimeoutHandle;
 
 interface Buffer extends Uint8Array<ArrayBufferLike> {
   equals(otherBuffer: Uint8Array): boolean;
@@ -77,8 +78,11 @@ interface NodeProcess {
   readonly env: Record<string, string | undefined>;
   readonly execPath: string;
   readonly platform: string;
+  readonly stdin: AsyncIterable<Uint8Array | string> & { setEncoding(encoding: 'utf8'): unknown };
   readonly stdout: { write(chunk: string | Uint8Array): boolean };
   readonly stderr: { write(chunk: string | Uint8Array): boolean };
+  exitCode: number | string | undefined;
+  cwd(): string;
   exit(code?: number): never;
   kill(pid: number, signal?: string | number): true;
   on(event: string, listener: (...args: any[]) => void): this;
@@ -98,6 +102,25 @@ declare module 'node:child_process' {
     timeout?: number;
     windowsHide?: boolean;
   }
+  export interface SpawnOptions {
+    cwd?: string;
+    env?: Record<string, string | undefined>;
+    shell?: boolean | string;
+    stdio?: string | string[];
+    windowsHide?: boolean;
+  }
+  export interface ChildProcessStream {
+    pipe<T>(destination: T, options?: { end?: boolean }): T;
+    resume(): this;
+    unpipe(destination?: unknown): this;
+  }
+  export interface ChildProcess {
+    readonly stderr: ChildProcessStream | null;
+    readonly stdout: ChildProcessStream | null;
+    on(event: 'error', listener: (error: Error) => void): this;
+    on(event: 'close', listener: (code: number | null, signal: string | null) => void): this;
+  }
+  export function spawn(command: string, args?: readonly string[], options?: SpawnOptions): ChildProcess;
   export interface SpawnSyncReturns {
     pid: number;
     stdout: string;
@@ -123,6 +146,7 @@ declare module 'node:fs' {
     readonly size: number;
     isFile(): boolean;
     isDirectory(): boolean;
+    isSymbolicLink(): boolean;
   }
   export interface Dirent {
     readonly name: string;
@@ -140,11 +164,21 @@ declare module 'node:fs' {
     on(event: string, listener: (...args: any[]) => void): this;
     off(event: string, listener: (...args: any[]) => void): this;
   }
+  export interface WriteStream {
+    readonly destroyed: boolean;
+    end(): this;
+    on(event: 'error', listener: (error: Error) => void): this;
+    once(event: 'error', listener: (error?: Error) => void): this;
+    once(event: 'finish', listener: () => void): this;
+    once(event: 'finish', listener: (value: unknown) => void): this;
+  }
   export function closeSync(fd: number): void;
   export function cpSync(src: string, dest: string, opts?: { recursive?: boolean; force?: boolean }): void;
   export function createReadStream(path: string, opts?: { start?: number; end?: number }): ReadStream;
+  export function createWriteStream(path: string, opts?: { flags?: string }): WriteStream;
   export function existsSync(path: string): boolean;
   export function fstatSync(fd: number): Stats;
+  export function lstatSync(path: string): Stats;
   export function mkdirSync(path: string, opts?: { recursive?: boolean }): string | undefined;
   export function mkdtempSync(prefix: string): string;
   export function openSync(path: string, flags: string | number): number;
@@ -165,7 +199,12 @@ declare module 'node:fs/promises' {
   export function readdir(path: string): Promise<string[]>;
   export function readFile(path: string, encoding: string): Promise<string>;
   export function readFile(path: string): Promise<Buffer>;
+  export function lstat(path: string): Promise<Stats>;
+  export function mkdir(path: string, opts: { recursive: true }): Promise<string | undefined>;
+  export function realpath(path: string): Promise<string>;
   export function stat(path: string): Promise<Stats>;
+  export function writeFile(path: string, data: string | Uint8Array, encoding?: string): Promise<void>;
+  export function writeFile(path: string, data: string | Uint8Array, options: { flag?: string }): Promise<void>;
 }
 
 declare module 'node:http' {
@@ -216,6 +255,7 @@ declare module 'node:path' {
   export function basename(p: string, suffix?: string): string;
   export function dirname(p: string): string;
   export function extname(p: string): string;
+  export function isAbsolute(p: string): boolean;
   export function join(...paths: string[]): string;
   export function relative(from: string, to: string): string;
   export function resolve(...paths: string[]): string;
@@ -224,6 +264,7 @@ declare module 'node:path' {
     basename: typeof basename;
     dirname: typeof dirname;
     extname: typeof extname;
+    isAbsolute: typeof isAbsolute;
     join: typeof join;
     relative: typeof relative;
     resolve: typeof resolve;
@@ -251,6 +292,41 @@ declare module 'node:sqlite' {
 
 declare module 'node:url' {
   export function fileURLToPath(url: string | URL): string;
+  export function pathToFileURL(path: string): URL;
+}
+
+declare module 'node:util' {
+  export interface ParseArgsStringOption {
+    type: 'string';
+    short?: string;
+    default?: string;
+  }
+  export interface ParseArgsBooleanOption {
+    type: 'boolean';
+    short?: string;
+    default?: boolean;
+  }
+  export type ParseArgsOption = ParseArgsStringOption | ParseArgsBooleanOption;
+  export type ParseArgsValues<Options extends Record<string, ParseArgsOption>> = {
+    [Name in keyof Options]: Options[Name] extends { default: boolean }
+      ? boolean
+      : Options[Name] extends { default: string }
+        ? string
+        : Options[Name] extends { type: 'boolean' }
+          ? boolean | undefined
+          : string | undefined;
+  };
+  export interface ParseArgsResult<Options extends Record<string, ParseArgsOption>> {
+    values: ParseArgsValues<Options>;
+    positionals: string[];
+  }
+  export interface ParseArgsConfig<Options extends Record<string, ParseArgsOption>> {
+    args?: readonly string[];
+    options?: Options;
+    strict?: boolean;
+    allowPositionals?: boolean;
+  }
+  export function parseArgs<const Options extends Record<string, ParseArgsOption>>(config: ParseArgsConfig<Options>): ParseArgsResult<Options>;
 }
 
 declare module 'node:worker_threads' {

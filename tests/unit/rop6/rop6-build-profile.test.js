@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { rop6Ph3EffectiveMs } from '../../../src/packs/rop6/resources/slim-manifest.js';
+import { ROP6_PH2_DEFER_AFTER_MS } from '../../../src/packs/rop6/resources/asset-transport.js';
 
 import {
   SITE_LIMIT,
@@ -42,6 +44,15 @@ test('Phase 4 Pack 6: scripts/build.mjs deploy profile flags filter Pack 6 audio
     assert.equal(coreRes.trees.assets6.dropped, 12430, 'core drops voice + unreferenced MP3s in dist/ only');
     assert.equal(fs.existsSync(path.join(dist, 'assets')), false, '--packs=6 omits pack 1 assets from dist/');
     assert.equal(fs.existsSync(path.join(dist, 'assets6/audio/s472.mp3')), true, 'core retains BGM MP3');
+    const slimPath = path.join(dist, 'assets6/manifest.boot.json');
+    const slim = JSON.parse(fs.readFileSync(slimPath, 'utf8'));
+    const stagedBytes = fs.statSync(path.join(ROOT, 'public/assets6/manifest.json')).size;
+    assert.equal(slim.fullBytes, fs.statSync(path.join(dist, 'assets6/manifest.json')).size);
+    assert.equal(slim.slimBytes, fs.statSync(slimPath).size);
+    assert.ok(slim.fullBytes < stagedBytes, 'the filtered record shrank');
+    assert.ok(rop6Ph3EffectiveMs(100, slim) >= ROP6_PH2_DEFER_AFTER_MS, 'a 100 ms core boot defers the story data');
+    assert.ok(rop6Ph3EffectiveMs(10, slim) < ROP6_PH2_DEFER_AFTER_MS, 'local core boot stays fast');
+    assert.equal(rop6Ph3EffectiveMs(100, slim), 100 * stagedBytes / slim.slimBytes);
     const distAudio = fs.readdirSync(path.join(dist, 'assets6/audio')).filter((f) => f.endsWith('.mp3'));
     assert.equal(distAudio.length, 552, 'core keeps 552 BGM+SFX MP3s in dist/');
     const afterSourceAudio = fs.readdirSync(path.join(ROOT, 'public/assets6/audio')).filter((f) => f.endsWith('.mp3'));

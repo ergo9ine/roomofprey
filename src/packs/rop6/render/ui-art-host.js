@@ -18,19 +18,21 @@
  * @module packs/rop6/render/ui-art-host
  */
 import { planRoP6Frame, paintRoP6FramePlanned, withRoP6Clip } from './frame.js';
-import { roP6CutAtTick, rop6SettledSteady } from './spritestate.js';
+import { roP6CutAtTick, rop6CutPeriodTicks, rop6SettledSteady, rop6SlotCuts } from './spritestate.js';
 import { rop6AdjustFormTree } from '../ui/summary.js';
 import { rop6UiFormElements } from '../ui/binder.js';
+import { ROP6_CONTAINER_KINDS } from '../ui/forms.js';
+import { rop6FormDrawClip } from '../ui/form-tree.js';
 import { createRop6TreePainter } from './tree-painter.js';
 import { roP6TalkextrasCell, ROP6_TALK_CELLS } from '../ui/talk-extras.js';
 import { hudPaintOps, hudTimerOps, rop6PassFaceRef } from './hud-paint.js';
 import { invenPaintOps, rop6InvenFadeAlpha } from './inventory-painter.js';
 import { ROP6_OPT_TAB_OFFSETS, ROP6_OPT_TAB_SPRITES } from './options-paint.js';
-import { ROP6_EP_ARROWS, ROP6_EP_LIST_AREA, ROP6_EP_TABS, rop6EpHeaderText, rop6EpisodeOverviewAchievementLine, rop6EpisodeTextBackingOps } from '../ui/screens.js';
+import { ROP6_EP_ARROWS, ROP6_EP_OVERVIEW_TWINS, ROP6_EP_LIST_AREA, ROP6_EP_TABS, rop6EpHeaderText, rop6EpisodeOverviewAchievementLine, rop6EpisodePercentage, rop6EpisodeTextBackingOps } from '../ui/screens.js';
 import { ROP6_OPTION_TABS } from '../ui/options.js';
 import { roP6TheaterBarTwinLive } from '../ui/theater.js';
 import { rop6TheaterTitle, ROP6_THEATER_THUMB_ARGB } from './theater-paint.js';
-import { rop6TalkSkipLabelOps } from './talk-extras-painter.js';
+import { rop6TalkSkipLabelOps, rop6SwapRgbChannels } from './talk-extras-painter.js';
 
 const ROP6_DESIGN_W = 1280;
 const ROP6_DESIGN_H = 768;
@@ -165,9 +167,9 @@ function blitSettled(host, slots, state, origin, tick, clip = null) {
 }
 
 /**
- * Steady blit at the driver-held state with NO settle conversion (lanes
- * whose driver re-asserts the state every frame, e.g. Form 22 options
- * NORMAL faces): the full guest tick rides, `clip` still applies.
+ * Steady blit at the driver-held state with NO settle conversion for
+ * lanes whose driver re-asserts the state every frame. The full guest
+ * tick rides and `clip` still applies.
  * @param {any} host
  * @param {any} slots record slot pairs.
  * @param {number} state driver-held state.
@@ -196,29 +198,25 @@ export function rop6CachedFormArt(formRec, infoBytes) {
     tree = UI_ART_TREE_PAINTER.ensureTree(formRec.form, { formBytes: formRec.bytes, infoBytes });
   } catch { /* expected: unreadable form falls back cleanly */ }
   if (tree) {
-    // Device panel clip (`cflUiContainer::Draw @0x244a2c`): every panel
-    // ancestor (kinds 9/15/8) intersects the clip handed to descendants;
-    // a sprite's own clip is that intersection with its anchored rect.
-    const ROP6_CLIP_KINDS = new Set([8, 9, 15]);
-    const intersectClip = (a, b) => {
-      if (!a) return b ? { ...b } : null;
-      if (!b) return { ...a };
-      const x = Math.max(a.x, b.x);
-      const y = Math.max(a.y, b.y);
-      const r = Math.min(a.x + a.w, b.x + b.w);
-      const bot = Math.min(a.y + a.h, b.y + b.h);
-      return { x, y, w: Math.max(0, r - x), h: Math.max(0, bot - y) };
-    };
-    const walk = (node, ancestorClip = null) => {
-      adj.set(node.offset, { x: node.rect.x, y: node.rect.y, w: node.rect.w, h: node.rect.h });
-      clipByOff.set(node.offset, intersectClip(ancestorClip, { x: node.rect.x, y: node.rect.y, w: node.rect.w, h: node.rect.h }));
-      const ownRect = { x: node.rect.x, y: node.rect.y, w: node.rect.w, h: node.rect.h };
-      const clipRect = ROP6_CLIP_KINDS.has(node.kind)
-        ? intersectClip(ancestorClip, ownRect)
-        : intersectClip(ancestorClip, ownRect);
+    // Native container draw pushes the inherited clip through container ancestors only.
+    // The shared form-tree helper keeps cached rows aligned with sprite ops.
+    const viewportClip = { x: 0, y: 0, w: ROP6_DESIGN_W, h: ROP6_DESIGN_H };
+    const walk = (node, ancestorClip, isRoot) => {
+      const rect = { x: node.rect.x, y: node.rect.y, w: node.rect.w, h: node.rect.h };
+      adj.set(node.offset, { ...rect });
+      const inheritedClip = ancestorClip ?? viewportClip;
+      const clipRect = rop6FormDrawClip(node.kind, rect, inheritedClip);
+      clipByOff.set(node.offset, { ...clipRect });
       if (node.name) {
         byName.set(node.name, {
-          offset: node.offset, name: node.name, kind: node.kind, idWord: node.idWord, rect: { ...node.rect }, regIndex: node.regIndex, clipRect,
+          offset: node.offset,
+          name: node.name,
+          kind: node.kind,
+          idWord: node.idWord,
+          rect: { ...rect },
+          regIndex: node.regIndex,
+          clipRect: { ...clipRect },
+          parentClip: isRoot ? null : { ...inheritedClip },
         });
       }
       if (node.kind === 4 && node.name) {
@@ -240,12 +238,13 @@ export function rop6CachedFormArt(formRec, infoBytes) {
         if (node.name) slotsByName.set(node.name, slots);
         slotsByOff.set(node.offset, slots);
       }
-      const childClip = ROP6_CLIP_KINDS.has(node.kind) ? clipRect : ancestorClip;
-      for (const child of node.children) walk(child, childClip);
+      const isContainer = Object.prototype.hasOwnProperty.call(ROP6_CONTAINER_KINDS, node.kind);
+      const childClip = isContainer ? clipRect : inheritedClip;
+      for (const child of node.children) walk(child, childClip, false);
     };
     for (const root of formRec.form.children ?? []) {
       const node = tree.nodeByOffset(root.offset);
-      if (node) walk(node);
+      if (node) walk(node, null, true);
     }
   } else {
     let els = [];
@@ -256,7 +255,7 @@ export function rop6CachedFormArt(formRec, infoBytes) {
     } catch { /* expected: unreadable form falls back cleanly */ }
     for (const el of els) {
       const r = rawAdj?.get(el.offset) || el.rect;
-      byName.set(el.name, { offset: el.offset, name: el.name, kind: el.kind, idWord: 0, rect: r, regIndex: null });
+      byName.set(el.name, { offset: el.offset, name: el.name, kind: el.kind, idWord: 0, rect: r, regIndex: null, parentClip: null });
       if (rawAdj) adj.set(el.offset, { x: r.x, y: r.y, w: r.w, h: r.h });
     }
   }
@@ -687,15 +686,15 @@ export function rop6CreateMainMenuArtBridge(host, tick) {
   };
 }
 
-function paintEpisodeListRows(host, rows, tick, sidePage = 0) {
+function paintEpisodeListRows(host, rows, tick, sidePage = 0, listY = 0) {
   const { ctx2d, canvas } = host;
   const sx = canvas.width / ROP6_DESIGN_W;
   const sy = canvas.height / ROP6_DESIGN_H;
   ctx2d.save();
   ctx2d.beginPath();
-  ctx2d.rect(ROP6_EP_LIST_AREA.x * sx, ROP6_EP_LIST_AREA.y * sy, ROP6_EP_LIST_AREA.w * sx, ROP6_EP_LIST_AREA.h * sy);
+  ctx2d.rect(ROP6_EP_LIST_AREA.x * sx, (ROP6_EP_LIST_AREA.y + listY) * sy, ROP6_EP_LIST_AREA.w * sx, ROP6_EP_LIST_AREA.h * sy);
   ctx2d.clip();
-  ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
+  ctx2d.setTransform(sx, 0, 0, sy, 0, listY * sy);
   for (const r of rows) {
     // [P6-UI-33] Short Theater rows carry yellow/olive `[보상: ...]`
     // subtitles over the sky art: a dark plate under every row keeps them
@@ -717,9 +716,9 @@ function paintEpisodeListRows(host, rows, tick, sidePage = 0) {
   for (const r of rows) {
     const label = r.label || r.title || `epi ${r.epi ?? r.goalIdx ?? '?'}`;
     if (host.fontReady()) {
-      host.drawText({ text: label, slot: 1, x: r.rect.x + 28, y: r.rect.y + (r.rect.h >> 1), w: 660, align: 0x11, fill: 0xfff2f4f8 });
+      host.drawText({ text: label, slot: 1, x: r.rect.x + 28, y: r.rect.y + listY + (r.rect.h >> 1), w: 660, align: 0x11, fill: 0xfff2f4f8 });
     } else {
-      host.fallbackText(label, r.rect.x + 28, r.rect.y + r.rect.h / 2, 28, '#f2f4f8', 'left');
+      host.fallbackText(label, r.rect.x + 28, r.rect.y + listY + r.rect.h / 2, 28, '#f2f4f8', 'left');
     }
   }
   ctx2d.restore();
@@ -738,19 +737,35 @@ function paintEpisodeScrollTrack(host, tick) {
   return rop6BlitSpriteData(host, { set: 257, data: 10, x: 1109, y: 244, tick }) > 0;
 }
 
-function paintEpisodeTabsAndArrows(host, { counts, sidePage, tabs, scState, tick }) {
+function paintEpisodeDownButtons(host, f28, counts, tick, appearTick) {
+  let ready = true;
+  for (const t of ROP6_EP_OVERVIEW_TWINS) {
+    if (t.kind !== 'down' || !(counts[t.page] > 0)) continue;
+    const slots = f28?.slotsByName.get(t.art);
+    if (!slots) { ready = false; continue; }
+    const clip = f28.byName.get(t.art)?.clipRect ?? t.artRect;
+    if (appearTick === null) {
+      blitSettled(host, slots, 1, t.artRect, tick, clip);
+      continue;
+    }
+    const state = rop6SettledSteady(slots, 1, appearTick, rop6ParsedFor(host));
+    const result = blitHeldState(host, slots, state.state, t.artRect, state.tick, clip);
+    if (result !== 'ready' || state.state === 0) ready = false;
+  }
+  return ready;
+}
+
+function paintEpisodeTabs(host, { counts, sidePage, scState, tick, listY }) {
   for (const t of ROP6_EP_TABS) {
     if (!(counts[t.page] > 0)) continue;
+    if (sidePage !== 0 && t.page === 0) continue; // the full Main label below occupies this twin
     const cur = t.page === sidePage;
     const r = cur ? t.actRect : t.noactRect;
     const pair = ROP6_EP_TAB_SPRITES[t.page];
     const sp = cur ? pair.act : pair.noact;
     rop6BlitSpriteData(host, { set: sp.set, data: sp.data, x: r.x, y: r.y, tick });
   }
-  if (tabs.length > 1) {
-    rop6BlitSpriteData(host, { set: 252, data: 0, x: ROP6_EP_ARROWS.left.rect.x, y: ROP6_EP_ARROWS.left.rect.y, tick });
-    rop6BlitSpriteData(host, { set: 252, data: 4, x: ROP6_EP_ARROWS.right.rect.x, y: ROP6_EP_ARROWS.right.rect.y, tick });
-  }
+
   if (scState && scState.max > 0) {
     paintEpisodeScrollTrack(host, tick);
     const body = { x: 1119, y: 254, w: 15, h: 484 };
@@ -761,8 +776,8 @@ function paintEpisodeTabsAndArrows(host, { counts, sidePage, tabs, scState, tick
   }
   // [P6-UI-33] Short Theater (`sidePage !== 0`) paints a clear `본편` return
   // tab in the main-tab hit zone exactly under the `<` back arrow area; the
-  // label sits inside the page-0 Up twin so a tap returns to the overview.
-  if (sidePage !== 0) {
+  // label sits inside the page-0 Up twin to return to the main list.
+  if (sidePage !== 0 && counts[0] > 0) {
     const r = ROP6_EP_TABS[0].rect;
     host.ctx2d.fillStyle = 'rgba(10,14,22,0.88)';
     host.ctx2d.fillRect(r.x, r.y, r.w, r.h);
@@ -776,7 +791,7 @@ function paintEpisodeTabsAndArrows(host, { counts, sidePage, tabs, scState, tick
       host.ctx2d.save();
       host.ctx2d.setTransform(1, 0, 0, 1, 0, 0);
       try {
-        host.drawText({ text: '본편', slot: 0, x: r.x + (r.w >> 1), y: r.y + (r.h >> 1), w: r.w, align: 0x12, fill: 0xffe8f2ff });
+        host.drawText({ text: '본편', slot: 0, x: r.x + (r.w >> 1), y: r.y + listY + (r.h >> 1), w: r.w, align: 0x12, fill: 0xffe8f2ff });
       } finally {
         host.ctx2d.restore();
       }
@@ -797,8 +812,11 @@ function paintEpisodeTextScrim(ctx2d, kind, rect) {
 /** One Form-28 chrome sprite through the steady lane (tagged sprite
  *  parts under its control clip). Named controls resolve their record
  *  slots + anchored rect from the cached form art; the explicit
- *  `(set, data)` lane is the cold fallback. */
-function paintEpisodeChromeSprite(host, f28, name, set, data, tick) {
+ *  `(set, data)` lane is the cold fallback.
+ *  The optional fallback rect preserves the cold origin.
+ * @param {any} spec */
+function paintEpisodeChromeSprite(host, f28, name, spec) {
+  const { set, data, tick, fallbackRect = null } = spec;
   const slots = name ? f28?.slotsByName.get(name) : null;
   const rect = name ? f28?.byName.get(name)?.rect : null;
   // Device container clip: the immediate panel ancestor ∩ viewport
@@ -809,19 +827,39 @@ function paintEpisodeChromeSprite(host, f28, name, set, data, tick) {
     return blitSettled(host, slots, 1, rect, tick, clip) === 'ready';
   }
   if (typeof host.blitSteady === 'function') {
-    const origin = rect ?? { x: 0, y: 0 };
+    const origin = rect ?? fallbackRect ?? { x: 0, y: 0 };
     if (blitSettled(host, [{ set, data }], 0, origin, tick, clip) === 'ready') return true;
   }
-  return rop6BlitSpriteData(host, { set, data, x: rect?.x ?? 0, y: rect?.y ?? 0, tick, clip: clip ?? null }) > 0;
+  return rop6BlitSpriteData(host, { set, data, x: rect?.x ?? fallbackRect?.x ?? 0, y: rect?.y ?? fallbackRect?.y ?? 0, tick, clip: clip ?? null }) > 0;
+}
+
+/**
+ * Paints the overview voice buy button and New mark for the selected episode.
+ * Native theater EpisodeMenu::__ChangeCurrentEpisode @0x1dc6be selects the initialized suffix.
+ * The Center leg sits at @0x1dc96a in that build.
+ * A bare pre-init show paints only the Left button.
+ * @param {any} host
+ * @param {any} f28
+ * @param {any} opts
+ */
+function paintEpisodeVoiceBuy(host, f28, opts) {
+  if (opts.showList || !f28) return;
+  if (!opts.scene) {
+    paintEpisodeChromeSprite(host, f28, 'm_sgVoiceBuyBtn_Left', { set: 255, data: 10, tick: opts.artTick });
+    return;
+  }
+  const suffix = opts.counts?.[0] > 0 ? 'Left' : 'Center';
+  paintEpisodeChromeSprite(host, f28, `m_sgVoiceBuyBtn_${suffix}`, { set: 255, data: 10, tick: opts.artTick });
+  paintEpisodeChromeSprite(host, f28, `m_sgVoiceBuy_NewMark_${suffix}`, { set: 98, data: 0, tick: opts.artTick });
 }
 
 /** Form-28 overview buttons + banner draw area (overview row-empty lane). */
-function paintEpisodeOverviewButtons(host, { row, rows, hasContinue, fadeAlpha, tick }) {
+function paintEpisodeOverviewButtons(host, f28, { row, rows, hasContinue, fadeAlpha, artTick }) {
   // The NewStart/continue buttons belong to a selected episode's
   // detail view; with no selected row there is nothing to start.
   if (rows.length === 0 && row) {
-    rop6BlitSpriteData(host, { set: 256, data: 0, x: 497, y: 301, tick });
-    if (hasContinue) rop6BlitSpriteData(host, { set: 256, data: 28, x: 493, y: 407, tick });
+    paintEpisodeChromeSprite(host, f28, 'm_sgNewStartBtn', { set: 256, data: 0, tick: artTick, fallbackRect: { x: 497, y: 301 } });
+    if (hasContinue) paintEpisodeChromeSprite(host, f28, 'm_sgContinueBtn', { set: 256, data: 28, tick: artTick, fallbackRect: { x: 493, y: 407 } });
   }
   // Banner draw area (m_pnlBannerDrawArea2): with no selected row the
   // banner image index stays at its bare default 0, drawn under the
@@ -835,37 +873,138 @@ function paintEpisodeOverviewButtons(host, { row, rows, hasContinue, fadeAlpha, 
   }
 }
 
-/** Paint Form 28 Episode screen chrome, overview buttons, and mission rows.
- *  Native order: close (249), summary BG (250), title BG (253), rate BG
- *  (254/0), voice mark — no fullscreen BG sprite under the chrome. */
-export function rop6PaintEpisodeArt(host, { w, rows, sidePage, tabs, counts, hasContinue, scState, fadeAlpha, tick }) {
-  const { ctx2d, canvas } = host;
-  const sx = canvas.width / ROP6_DESIGN_W;
-  const sy = canvas.height / ROP6_DESIGN_H;
-  const row = w?.model?.rows ? w.model.rows.find((r) => r.index === w.selected) : null;
-  const headerTitle = rop6EpHeaderText(w?.model, w?.selected, sidePage) || row?.title || '';
-  // [P6-UI-24/33] The overview always carries its numeric line: a row whose
-  // completion tables have not resolved still shows `음성 있음 / ... 0%`.
-  const achLine = rows.length === 0 && row ? rop6EpisodeOverviewAchievementLine(row) : '';
-  const f28 = rop6SafeCachedFormArt(host, 27);
+/** THEATER uses SET_15 +4 (title) and +6 (background) for the selected
+ * episode. The title plays 5 on exit, 4 on entry and loops 3. The backdrop
+ * uses 3/4 on exit, 2/1 on entry and loops 0. Use the same guest ticks as
+ * __EpisodeTransration and switch back on the last cut, including cold loads. */
+function paintEpisodeScenePart(host, set, title, rect, tick, transition) {
+  if (!Number.isInteger(set) || set < 0) return false;
+  const sprite = host.ensureSprite(set);
+  if (sprite?.st !== 'ready') return false;
+  const resting = title ? 3 : 0;
+  const outgoing = transition?.active && transition.to === 0;
+  const entering = transition?.active && transition.to === 100;
+  const right = transition?.dir > 0;
+  let data = resting;
+  let time = tick;
+  if (outgoing) {
+    data = title ? 5 : (right ? 3 : 4);
+    time = transition.ticks;
+  } else if (entering || (title && !transition?.ticks)) {
+    data = title ? 4 : (right ? 2 : 1);
+  }
+  if (data !== resting) {
+    const cuts = sprite.parsed?.spriteDatas?.[data]?.cuts;
+    const duration = cuts?.length ? rop6CutPeriodTicks(cuts) : 0;
+    if (time >= duration) {
+      if (outgoing) return true;
+      time -= duration;
+      data = resting;
+    }
+  }
+  return rop6BlitSpriteData(host, { set, data, x: rect.x, y: rect.y, clip: rect, tick: time }) > 0;
+}
+
+function paintEpisodeSummary(host, form, row, sx, sy) {
+  const r = form?.byName.get('m_pnlSummaryText')?.rect;
+  if (!r || !row?.summary || !host.fontReady()) return;
+  // m_pnlSummaryText__OnDraw @0x1d8c8e..0x1d8cd2: SET_15 +0x10,
+  // EFont centred in the panel, keeping the original line breaks.
+  const clip = { x: r.x * sx, y: r.y * sy, w: r.w * sx, h: r.h * sy };
+  withRoP6Clip(host.ctx2d, clip, () => host.drawText({
+    text: row.summary,
+    slot: 0,
+    x: r.x + (r.w >> 1),
+    y: r.y + (r.h >> 1),
+    w: r.w,
+    align: 0x12,
+    fill: 0xffffffff,
+    shadow: 0xff9e9485,
+  }));
+}
+
+/**
+ * Ready set 323 glyphs for a percentage string or null when any glyph is unavailable.
+ * @param {any} host
+ * @param {string} text
+ * @returns {{img: number, w: number}[] | null}
+ */
+function episodePercentageGlyphs(host, text) {
+  if (typeof host?.ensureImage !== 'function' || !text) return null;
+  const glyphs = [...text].map((ch) => {
+    const img = ch === '%' ? 1 : 2 + Number(ch);
+    const rec = Number.isInteger(img) ? host.ensureImage(323, img) : null;
+    const w = rec?.st === 'ready' ? rec.im?.w : null;
+    return Number.isFinite(w) && w > 0 ? { img, w } : null;
+  });
+  return glyphs.every(Boolean) ? glyphs : null;
+}
+
+/**
+ * Draw ready set 323 percentage glyphs right aligned in the panel rect.
+ * @param {any} host
+ * @param {any} r
+ * @param {{img: number, w: number}[]} glyphs
+ */
+function paintEpisodePercentageGlyphs(host, r, glyphs) {
+  const sx = host.canvas.width / ROP6_DESIGN_W;
+  const sy = host.canvas.height / ROP6_DESIGN_H;
+  let x = r.x + r.w - glyphs.reduce((sum, glyph) => sum + glyph.w, 0);
+  const { ctx2d } = host;
   ctx2d.save();
-  ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
-  paintEpisodeChromeSprite(host, f28, 'm_sgCloseBtn', 249, 0, tick);
-  if (rows.length === 0) paintEpisodeChromeSprite(host, f28, 'm_sgSummaryTextBG', 250, 0, tick);
-  paintEpisodeChromeSprite(host, f28, 'm_sgTitleBG', 253, 0, tick);
-  paintEpisodeChromeSprite(host, f28, 'm_sgEpisodeCompRate', 254, 0, tick);
+  try {
+    ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
+    withRoP6Clip(ctx2d, r, () => {
+      for (const glyph of glyphs) {
+        rop6BlitImage(host, 323, glyph.img, { x, y: r.y });
+        x += glyph.w;
+      }
+    });
+  } finally {
+    ctx2d.restore();
+  }
+}
+
+function paintEpisodePercentage(host, form, row) {
+  const r = form?.byName.get('m_pnlEpisodeCompRate_Text')?.rect;
+  if (!r || !row) return;
+  const text = rop6EpisodePercentage(row.completion);
+  const glyphs = episodePercentageGlyphs(host, text);
+  if (glyphs) {
+    // EpisodeMenu::m_pnlEpisodeCompRate_Text__OnDraw @0x1d8c04 draws set 323 glyph images.
+    paintEpisodePercentageGlyphs(host, r, glyphs);
+    return;
+  }
+  const x = r.x + r.w, y = r.y + (r.h >> 1);
+  if (host.fontReady()) host.drawText({ text, slot: 1, x, y, w: r.w, align: 0x14, fill: 0xffeef6ff });
+  else host.fallbackText(text, x, y, 24, '#eef6ff', 'right');
+}
+
+function paintEpisodeChrome(host, f28, { row, w, tick, artTick, transition, showList, short, scene }) {
+  const { ctx2d } = host;
+  // Form 28 is transparent before selection. A selected episode owns the
+  // backdrop, including the frames spent loading its sprite after a switch.
+  if (scene) {
+    // Native graphics init clears opaque black in both builds at theater 0x2824fc and original 0x1e62ac.
+    ctx2d.fillStyle = '#000000';
+    ctx2d.fillRect(0, 0, ROP6_DESIGN_W, ROP6_DESIGN_H);
+    const bg = f28?.byName.get('m_pnlBGArea')?.rect;
+    if (bg) paintEpisodeScenePart(host, row.backgroundSet, false, bg, artTick, transition);
+  }
+  if (!showList) paintEpisodeChromeSprite(host, f28, 'm_sgCloseBtn', { set: 249, data: 0, tick: artTick });
+  if (!showList) paintEpisodeChromeSprite(host, f28, 'm_sgSummaryTextBG', { set: 250, data: 0, tick: artTick });
+  paintEpisodeChromeSprite(host, f28, 'm_sgTitleBG', { set: 253, data: 0, tick: artTick });
+  const title = f28?.byName.get('m_pnlTitleArea')?.rect;
+  const titlePainted = !short && title && paintEpisodeScenePart(host, row?.titleSet, true, title, artTick, transition);
+  const headerTitle = titlePainted ? '' : rop6EpHeaderText(w?.model, w?.selected, short ? 1 : 0) || row?.title || '';
+  paintEpisodeChromeSprite(host, f28, 'm_sgEpisodeCompRate', { set: 254, data: 0, tick: artTick });
   // Fresh GS voice state is OFF (the 254/6 mark); the port has no
   // episode-screen voice toggle, so the off mark is the resting face.
-  paintEpisodeChromeSprite(host, f28, 'm_sgVoiceOff_Mark', 254, 6, tick);
-  // Overview bottom-left voice-buy button (255/10 resting face) — the
-  // only bottom overview button a fresh, unpurchased episode shows.
-  if (rows.length === 0) paintEpisodeChromeSprite(host, f28, 'm_sgVoiceBuyBtn_Left', 255, 10, tick);
-  paintEpisodeOverviewButtons(host, { row, rows, hasContinue, fadeAlpha, tick });
-  paintEpisodeTabsAndArrows(host, { counts, sidePage, tabs, scState, tick });
-  if (headerTitle) paintEpisodeTextScrim(ctx2d, 'header', { x: 332, y: 48, w: 620, h: 48 });
-  if (achLine) paintEpisodeTextScrim(ctx2d, 'progress', { x: 360, y: 112, w: 560, h: 36 });
-  ctx2d.restore();
-  if (rows.length > 0) paintEpisodeListRows(host, rows, tick, sidePage);
+  paintEpisodeChromeSprite(host, f28, 'm_sgVoiceOff_Mark', { set: 254, data: 6, tick: artTick });
+  return headerTitle;
+}
+
+function paintEpisodeLabels(host, headerTitle, achLine) {
   if (headerTitle) {
     if (host.fontReady()) {
       host.drawText({ text: headerTitle, slot: 0, x: 642, y: 72, w: 620, align: 0x12, fill: 0xfff4f8fc });
@@ -880,10 +1019,81 @@ export function rop6PaintEpisodeArt(host, { w, rows, sidePage, tabs, counts, has
       host.fallbackText(achLine, 642, 130, 24, '#eef6ff');
     }
   }
+}
+
+/**
+ * Paints the episode tab list or the overview down buttons.
+ * @param {any} host
+ * @param {any} f28
+ * @param {any} opts
+ * @returns {boolean}
+ */
+function paintEpisodeListSection(host, f28, opts) {
+  const { ctx2d } = host;
+  if (opts.showList || !opts.vis) {
+    ctx2d.save();
+    ctx2d.setTransform(opts.sx, 0, 0, opts.sy, 0, opts.listY * opts.sy);
+    paintEpisodeTabs(host, { counts: opts.counts, sidePage: opts.sidePage, scState: opts.scState, tick: opts.tick, listY: opts.listY });
+    ctx2d.restore();
+    return false;
+  }
+  return paintEpisodeDownButtons(host, f28, opts.counts, opts.artTick, opts.downTick);
+}
+
+/**
+ * @param {any} ctx2d
+ * @param {string} headerTitle
+ * @param {string} achLine
+ */
+function paintEpisodeTextScrims(ctx2d, headerTitle, achLine) {
+  if (headerTitle) paintEpisodeTextScrim(ctx2d, 'header', { x: 332, y: 48, w: 620, h: 48 });
+  if (achLine) paintEpisodeTextScrim(ctx2d, 'progress', { x: 360, y: 112, w: 560, h: 36 });
+}
+
+/**
+ * Paints episode texts placed after the design transform restore.
+ * @param {any} host
+ * @param {any} f28
+ * @param {any} opts
+ */
+function paintEpisodeAfterChrome(host, f28, opts) {
+  if (opts.scene) paintEpisodePercentage(host, f28, opts.row);
+  if (!opts.showList) paintEpisodeSummary(host, f28, opts.row, opts.sx, opts.sy);
+  if (opts.rows.length > 0) paintEpisodeListRows(host, opts.rows, opts.tick, opts.sidePage, opts.listY);
+}
+
+/** Repaint the selected episode throughout the list's opening and closing slides. */
+export function rop6PaintEpisodeArt(host, { w, rows, sidePage, tabs, counts, hasContinue, scState, fadeAlpha, tick, artTick = tick, transition = null, vis = null, downTick = null }) {
+  const showList = vis ? vis.listShown : rows.length > 0;
+  const listY = vis?.listY ?? 0;
+  let downReady = false;
+  const { ctx2d, canvas } = host;
+  const sx = canvas.width / ROP6_DESIGN_W;
+  const sy = canvas.height / ROP6_DESIGN_H;
+  const row = w?.model?.rows ? w.model.rows.find((r) => r.index === w.selected) : null;
+  const scene = Number.isInteger(row?.backgroundSet) && row.backgroundSet >= 0;
+  const short = (vis && !showList ? 0 : sidePage) === 1;
+  const achLine = !scene && !showList && row ? rop6EpisodeOverviewAchievementLine(row) : '';
+  const f28 = rop6SafeCachedFormArt(host, 27);
+  ctx2d.save();
+  ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
+  const headerTitle = paintEpisodeChrome(host, f28, { row, w, tick, artTick, transition, showList, short, scene });
+  paintEpisodeVoiceBuy(host, f28, { showList, scene, counts, artTick });
+  if (!showList) paintEpisodeOverviewButtons(host, f28, { row, rows, hasContinue, fadeAlpha, artTick });
+  if (tabs.length > 1) {
+    paintEpisodeChromeSprite(host, f28, ROP6_EP_ARROWS.left.sprite, { set: 252, data: 0, tick: artTick, fallbackRect: ROP6_EP_ARROWS.left.rect });
+    paintEpisodeChromeSprite(host, f28, ROP6_EP_ARROWS.right.sprite, { set: 252, data: 4, tick: artTick, fallbackRect: ROP6_EP_ARROWS.right.rect });
+  }
+  downReady = paintEpisodeListSection(host, f28, { showList, vis, counts, sidePage, scState, tick, listY, downTick, sx, sy, artTick });
+  paintEpisodeTextScrims(ctx2d, headerTitle, achLine);
+  ctx2d.restore();
+  paintEpisodeAfterChrome(host, f28, { row, scene, showList, rows, tick, sidePage, listY, sx, sy });
+  paintEpisodeLabels(host, headerTitle, achLine);
   if (fadeAlpha < 100) {
     ctx2d.fillStyle = `rgba(0,0,0,${(100 - Math.max(0, fadeAlpha)) / 100})`;
     ctx2d.fillRect(0, 0, canvas.width, canvas.height);
   }
+  return downReady;
 }
 
 function passFaceSetOf(tables, charIdx) {
@@ -1147,27 +1357,17 @@ function paintInvenPassFace(host, op, tick) {
   }
 }
 
-/** Immediate panel-ancestor clip rect for a form cell, intersected
- *  with the design viewport (the device container clip). */
+/**
+ * Accumulated parent container clip for a named row from cached art.
+ * Roots carry a null parent clip.
+ * @param {any} f14
+ * @param {string} panelName
+ * @returns {any}
+ */
 function formParentPanelClip(f14, panelName) {
   const row = f14?.byName.get(panelName);
-  if (!row || !f14.form) return null;
-  let parentRect = null;
-  const walk = (nodes, parent) => {
-    for (const n of nodes) {
-      if (n.offset === row.offset) { parentRect = parent; return true; }
-      const r = f14.adj?.get(n.offset) ?? null;
-      if (n.children?.length && walk(n.children, r ?? parent)) return true;
-    }
-    return false;
-  };
-  walk(f14.form.children ?? [], null);
-  if (!parentRect) return null;
-  const x = Math.max(0, parentRect.x);
-  const y = Math.max(0, parentRect.y);
-  const rgt = Math.min(ROP6_DESIGN_W, parentRect.x + parentRect.w);
-  const bot = Math.min(ROP6_DESIGN_H, parentRect.y + parentRect.h);
-  return { x, y, w: Math.max(0, rgt - x), h: Math.max(0, bot - y) };
+  if (!row || !row.parentClip) return null;
+  return { ...row.parentClip };
 }
 
 /** Opening fade fraction for Form 14 (`_cusFadeDraw`): while the form
@@ -1253,60 +1453,205 @@ export function rop6PaintInvenArt(host, { st, detail, tick }) {
   return collectInvenDrawnTexts(host, ops);
 }
 
-/** Paint Form 3 CommonPop sprites (`12` / `390`) + dim + text/num runs. */
-export function rop6PaintCommonPopArt(host, { pop, ops, tick }) {
-  const f3 = rop6CachedFormArt(host.fetchForm(2), host.infoBytes());
-  const { ctx2d, canvas } = host;
-  const sx = canvas.width / ROP6_DESIGN_W;
-  const sy = canvas.height / ROP6_DESIGN_H;
-  const alphaFrac = Math.max(0, Math.min(1, (pop.fade ?? 100) / 100));
-  const out = [];
+/** Paint the Form 3 dim veil under the identity transform. */
+function paintCommonPopDim(host, ops, sx, sy) {
+  const { ctx2d } = host;
   ctx2d.save();
   ctx2d.setTransform(1, 0, 0, 1, 0, 0);
   for (const o of ops) {
-    if (o.t === 'dim') {
-      // FillAlphaRect alpha is a percent (0x50 = 80% -> trace 204), never a
-      // 0..255 byte (`movs r5,#0x50` in _pnlBlack__OnDraw @0x18e04c).
-      const frac = Math.max(0, Math.min(1, (Number(o.alpha) || 0) / 100));
-      withRoP6Clip(ctx2d, { x: o.x * sx, y: o.y * sy, w: o.w * sx, h: o.h * sy }, () => {
-        ctx2d.fillStyle = `rgba(0,0,0,${frac})`;
-        ctx2d.fillRect(o.x * sx, o.y * sy, o.w * sx, o.h * sy);
-      });
-    }
+    if (o.t !== 'dim') continue;
+    const frac = Math.max(0, Math.min(1, (Number(o.alpha) || 0) / 100));
+    withRoP6Clip(ctx2d, { x: o.x * sx, y: o.y * sy, w: o.w * sx, h: o.h * sy }, () => {
+      ctx2d.fillStyle = `rgba(0,0,0,${frac})`;
+      ctx2d.fillRect(o.x * sx, o.y * sy, o.w * sx, o.h * sy);
+    });
   }
-  ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
-  for (const o of ops) {
-    if (o.t !== 'marker') continue;
-    const cellName = String(o.label || '').split(' ')[0];
-    const slots = f3?.slotsByName.get(cellName);
-    const clip = { x: o.x, y: o.y, w: o.w, h: o.h };
-    const st = slots ? blitSettled(host, slots, 1, { x: o.x, y: o.y }, tick, clip) : 'loading';
+  ctx2d.restore();
+}
+
+/** Authored parent panel clip for a marker shifted by its custom origin. */
+function commonPopMarkerClip(f3, o, cellName) {
+  const parent = formParentPanelClip(f3, cellName);
+  if (!parent) return { x: o.x, y: o.y, w: o.w, h: o.h };
+  const rect = f3?.byName.get(cellName)?.rect;
+  const dx = rect ? o.x - rect.x : 0;
+  const dy = rect ? o.y - rect.y : 0;
+  return { x: parent.x + dx, y: parent.y + dy, w: parent.w, h: parent.h };
+}
+
+/** Paint one Form 3 marker from a timing object with tick and alphaFrac and exitTick. */
+function paintCommonPopMarker(host, f3, o, timing) {
+  if (timing.exitTick !== null && timing.exitTick > 8) return;
+  const { ctx2d, canvas } = host;
+  const cellName = String(o.label || '').split(' ')[0];
+  const slots = f3?.slotsByName.get(cellName);
+  const clip = commonPopMarkerClip(f3, o, cellName);
+  ctx2d.save();
+  try {
+    ctx2d.setTransform(canvas.width / ROP6_DESIGN_W, 0, 0, canvas.height / ROP6_DESIGN_H, 0, 0);
+    const origin = { x: o.x, y: o.y };
+    const st = !slots ? 'loading'
+      : timing.exitTick !== null ? blitHeldState(host, slots, 2, origin, timing.exitTick, clip)
+        : blitSettled(host, slots, 1, origin, timing.tick, clip);
     if (st !== 'ready' && cellName === '_sgPopBack') {
-      const fill = `rgba(34,38,48,${0.92 * alphaFrac})`;
       withRoP6Clip(ctx2d, clip, () => {
-        ctx2d.fillStyle = fill;
+        ctx2d.fillStyle = `rgba(34,38,48,${0.92 * timing.alphaFrac})`;
         ctx2d.fillRect(o.x, o.y, Math.max(1, o.w), Math.max(1, o.h));
       });
     }
+  } finally {
+    ctx2d.restore();
   }
-  ctx2d.restore();
-  if (pop.phase !== 'closing') {
-    for (const o of ops) {
-      if ((o.t === 'text' || o.t === 'num') && o.str) {
-        const rect = { x: o.cx - (o.w >> 1), y: o.cy - (o.h >> 1), w: o.w, h: o.h };
-        const rr = host.drawText({
-          text: o.str, slot: o.slot === 0 ? 0 : 1, x: o.cx, y: o.cy, w: o.w,
-          align: 0x12, fill: o.color ?? 0xffffffff, alpha: o.alpha,
-        });
-        if (rr) out.push({ p: o.panel, g: rr.glyphs, box: rr.box, rect, s: rr.text.slice(0, 40) });
+}
+
+/** Fresh op array ordered by serialized Form 3 control offset. */
+function commonPopOrderedOps(pop, f3, ops) {
+  const decorated = ops.map((o, index) => {
+    const name = o.t === 'marker' ? String(o.label || '').split(' ')[0] : o.panel || '';
+    const off = pop?.mount?.cells?.[name]?.offset ?? f3?.byName.get(name)?.offset;
+    return { o, index, off: Number.isFinite(off) ? off : Infinity };
+  });
+  decorated.sort((a, b) => (a.off !== b.off ? a.off - b.off : a.index - b.index));
+  return decorated.map((d) => d.o);
+}
+
+/** Design panel rect for a text op from the object `o.clip` or the reconstructed box. */
+function commonPopTextRect(o) {
+  const clip = o.clip;
+  if (clip && Number.isFinite(clip.x) && Number.isFinite(clip.y) && Number.isFinite(clip.w) && Number.isFinite(clip.h)) {
+    return { x: clip.x, y: clip.y, w: clip.w, h: clip.h };
+  }
+  return { x: o.cx - (o.w >> 1), y: o.cy - (o.h >> 1), w: o.w, h: o.h };
+}
+
+/** Paint one popup text op with a white fill and the swapped outline stroke. */
+function paintCommonPopTextOp(host, o, sx, sy) {
+  const rect = commonPopTextRect(o);
+  const clip = { x: rect.x * sx, y: rect.y * sy, w: rect.w * sx, h: rect.h * sy };
+  const rr = withRoP6Clip(host.ctx2d, clip, () => host.drawText({
+    text: o.str, slot: o.slot === 0 ? 0 : 1, x: o.cx, y: o.cy, w: o.w,
+    align: 0x12, fill: 0xffffffff, shadow: rop6SwapRgbChannels(o.color ?? 0xffffffff), alpha: o.alpha,
+  }));
+  return rr ? { p: o.panel, g: rr.glyphs, box: rr.box, rect, s: rr.text.slice(0, 40) } : null;
+}
+
+/** Set 112 image number for one popup number character. */
+function commonPopNumGlyphImg(ch) {
+  if (ch === '-') return 12;
+  if (ch === '+') return 13;
+  return ch >= '0' && ch <= '9' ? 2 + Number(ch) : null;
+}
+
+/** Ready set 112 glyphs or null when any glyph is unavailable. */
+function commonPopNumGlyphs(host, text) {
+  if (typeof host?.ensureImage !== 'function' || !text) return null;
+  const glyphs = [...text].map((ch) => {
+    const img = commonPopNumGlyphImg(ch);
+    const rec = Number.isInteger(img) ? host.ensureImage(112, img) : null;
+    const w = rec?.st === 'ready' ? rec.im?.w : null;
+    return Number.isFinite(w) && w > 0 ? { img, w } : null;
+  });
+  return glyphs.every(Boolean) ? glyphs : null;
+}
+
+/** Popup age when the native `_pnlCurPoint` numeral first appears.
+ * Measured native frames show `_sgCurPoint` entrance data 43 cuts 1
+ * through 8 settle to data 42 cut 0 at popup age 9 and the numeral
+ * starts on that frame. */
+const ROP6_POPUP_CURPOINT_NUM_TICKS = 9;
+
+/** Paint one popup number op as right aligned set 112 glyph images. */
+function paintCommonPopNumOp(host, o, sx, sy, markerTick) {
+  if (o.panel === '_pnlCurPoint' && !(markerTick >= ROP6_POPUP_CURPOINT_NUM_TICKS)) return null;
+  const rect = { x: o.cx - (o.w >> 1), y: o.cy - (o.h >> 1), w: o.w, h: o.h };
+  const glyphs = commonPopNumGlyphs(host, String(o.str));
+  if (!glyphs) return null;
+  const total = glyphs.reduce((sum, glyph) => sum + glyph.w, 0);
+  const startX = rect.x + rect.w - total;
+  const { ctx2d } = host;
+  ctx2d.save();
+  try {
+    ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
+    withRoP6Clip(ctx2d, rect, () => {
+      let x = startX;
+      for (const glyph of glyphs) {
+        rop6BlitImage(host, 112, glyph.img, { x, y: rect.y, alpha: o.alpha / 100 });
+        x += glyph.w;
       }
+    });
+  } finally {
+    ctx2d.restore();
+  }
+  return { p: o.panel, g: glyphs.length, box: { x: startX, y: rect.y, w: total, h: rect.h }, rect, s: String(o.str).slice(0, 40) };
+}
+
+/** Paint Form 3 CommonPop sprites (`12` / `390`) + dim + text/num runs.
+ * The dim paints first and the remaining ops paint in serialized Form 3
+ * control offset order. Every marker follows popup age when
+ * `pop.ageTicks` is present and the global tick otherwise. Closing
+ * markers hold state 2 at the elapsed close tick through exit 8 and
+ * exit 9 keeps the dim with the current point numeral fading when it
+ * had already appeared.
+ * @param {any} host
+ * @param {any} arg0
+ * @param {any} arg0.pop
+ * @param {any} arg0.ops
+ * @param {number} arg0.tick
+ * @returns {any[]}
+ */
+export function rop6PaintCommonPopArt(host, { pop, ops, tick }) {
+  if (pop.phase === 'closed') return [];
+  const f3 = rop6CachedFormArt(host.fetchForm(2), host.infoBytes());
+  const { canvas } = host;
+  const sx = canvas.width / ROP6_DESIGN_W;
+  const sy = canvas.height / ROP6_DESIGN_H;
+  const alphaFrac = Math.max(0, Math.min(1, (pop.fade ?? 100) / 100));
+  const markerTick = pop.ageTicks ?? tick;
+  const exitTick = pop.phase === 'closing' ? (100 - (pop.fade ?? 100)) / 10 : null;
+  const timing = { tick: markerTick, alphaFrac, exitTick };
+  if (exitTick !== null && exitTick >= 10) return [];
+  const out = [];
+  paintCommonPopDim(host, ops, sx, sy);
+  for (const o of commonPopOrderedOps(pop, f3, ops)) {
+    if (o.t === 'marker') {
+      paintCommonPopMarker(host, f3, o, timing);
+    } else if (pop.phase !== 'closing' && o.t === 'text' && o.str) {
+      const record = paintCommonPopTextOp(host, o, sx, sy);
+      if (record) out.push(record);
+    } else if (o.t === 'num' && o.str && (exitTick === null || (exitTick <= 9 && o.panel === '_pnlCurPoint'))) {
+      const record = paintCommonPopNumOp(host, o, sx, sy, markerTick);
+      if (record) out.push(record);
     }
   }
   return out;
 }
 
+/**
+ * Blit one talk-extra sprite through settled or held timing.
+ * @param {any} host
+ * @param {any} fm
+ * @param {string} name
+ * @param {any} origin
+ * @param {any} clip
+ * @param {{tick: number, exitTick: number|null}} timing
+ * @returns {string}
+ */
+function blitTalkExtra(host, fm, name, origin, clip, timing) {
+  const { tick, exitTick } = timing;
+  const slots = fm?.slotsByName.get(name);
+  if (!slots) return 'loading';
+  const heldState = name === '_sprMissionComp' && exitTick != null ? 0 : exitTick > 0 ? 2 : null;
+  if (heldState === null) {
+    return blitSettled(host, slots, rop6FormCellState(fm, name), origin, tick, clip);
+  }
+  const elapsed = heldState === 0 ? tick : exitTick;
+  const period = rop6CutPeriodTicks(rop6SlotCuts(slots[heldState], rop6ParsedFor(host)));
+  if (period > 0 && elapsed >= period) return 'ready';
+  return blitHeldState(host, slots, heldState, origin, elapsed, clip);
+}
+
 /** One Form 15/6 overlay op (`dim` veil, `marker` sprite, or `img`). */
-function paintTalkExtraOp(host, fm, o, tick) {
+function paintTalkExtraOp(host, fm, o, tick, exitTick = null) {
   const { ctx2d } = host;
   if (o.t === 'dim') {
     // Form _pnlBlack veil (FillAlphaRect percent, e.g. 80% -> trace 204).
@@ -1317,9 +1662,9 @@ function paintTalkExtraOp(host, fm, o, tick) {
     });
   } else if (o.t === 'marker') {
     const cellName = String(o.label || '').split(' ')[0];
-    const slots = fm?.slotsByName.get(cellName);
-    const clip = { x: o.x, y: o.y, w: o.w, h: o.h };
-    const st = slots ? blitSettled(host, slots, rop6FormCellState(fm, cellName), { x: o.x, y: o.y }, tick, clip) : 'loading';
+    const ownBox = { x: o.x, y: o.y, w: o.w, h: o.h };
+    const clip = exitTick != null ? (fm?.byName.get(cellName)?.clipRect ?? ownBox) : ownBox;
+    const st = blitTalkExtra(host, fm, cellName, { x: o.x, y: o.y }, clip, { tick, exitTick });
     if (st !== 'ready') {
       withRoP6Clip(ctx2d, clip, () => {
         ctx2d.fillStyle = 'rgba(34,38,48,0.88)';
@@ -1327,24 +1672,27 @@ function paintTalkExtraOp(host, fm, o, tick) {
       });
     }
   } else if (o.t === 'img' && o.box) {
-    rop6BlitImage(host, o.set, o.img, {
+    const drawIcon = () => rop6BlitImage(host, o.set, o.img, {
       cx: o.box.x + (o.box.w >> 1),
       cy: o.box.y + (o.box.h >> 1),
       scalePct: o.box.size ?? 100,
       alpha: (o.alpha ?? 100) / 100,
     });
+    if (exitTick != null) withRoP6Clip(ctx2d, o.box, drawIcon);
+    else drawIcon();
   }
 }
 
 /** Extra overlay sprites (`_sgNew`, `_sgUpStr`, `_sprMissionComp`) after the pop ops. */
-function paintTalkExtraSprites(host, fm, extraSprites, tick) {
+function paintTalkExtraSprites(host, fm, extraSprites, tick, exitTick = null) {
   for (const sp of extraSprites) {
-    const slots = fm?.slotsByName.get(sp.name);
     const rect = fm?.byName.get(sp.name)?.rect;
     // Device container clip: the immediate panel ancestor (e.g.
     // `_sgNew` crops to [1193,382,87,74]), not the sprite's own rect.
-    const clip = formParentPanelClip(fm, sp.name) ?? fm?.byName.get(sp.name)?.clipRect ?? rect;
-    if (slots && rect) blitSettled(host, slots, rop6FormCellState(fm, sp.name), rect, tick, clip);
+    const parentClip = formParentPanelClip(fm, sp.name);
+    const ownClip = fm?.byName.get(sp.name)?.clipRect;
+    const clip = exitTick != null ? (ownClip ?? parentClip ?? rect) : (parentClip ?? ownClip ?? rect);
+    if (rect) blitTalkExtra(host, fm, sp.name, rect, clip, { tick, exitTick });
   }
 }
 
@@ -1362,20 +1710,59 @@ function paintTalkExtraTexts(host, ops) {
   return out;
 }
 
-/** Paint Form 15 ItemPop or Form 6 Banner sprites, icons, and texts. */
-export function rop6PaintTalkExtraOverlay(host, { formIdx, ops, tick, extraSprites = [] }) {
-  const fm = rop6CachedFormArt(host.fetchForm(formIdx), host.infoBytes());
+/**
+ * Run sprite work under the design transform with a balanced stack.
+ * @param {any} host
+ * @param {() => void} render
+ */
+function withTalkExtraDesign(host, render) {
   const { ctx2d, canvas } = host;
-  const sx = canvas.width / ROP6_DESIGN_W;
-  const sy = canvas.height / ROP6_DESIGN_H;
   ctx2d.save();
-  ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
-  for (const o of ops) paintTalkExtraOp(host, fm, o, tick);
-  // [P1-19] Extra sprites paint AFTER the pop/banner ops so they ride
-  // on top, never buried under the marker background or icon.
-  paintTalkExtraSprites(host, fm, extraSprites, tick);
-  ctx2d.restore();
-  return paintTalkExtraTexts(host, ops);
+  try {
+    ctx2d.setTransform(canvas.width / ROP6_DESIGN_W, 0, 0, canvas.height / ROP6_DESIGN_H, 0, 0);
+    render();
+  } finally {
+    ctx2d.restore();
+  }
+}
+
+/**
+ * Paint Form 15 ItemPop or Form 6 Banner sprites icons and texts.
+ * Live calls pass exitTick so texts sit between sprite layers.
+ * @param {any} host
+ * @param {any} arg0
+ * @returns {any[]}
+ */
+export function rop6PaintTalkExtraOverlay(host, { formIdx, ops, tick, exitTick = null, extraSprites = [] }) {
+  const fm = rop6CachedFormArt(host.fetchForm(formIdx), host.infoBytes());
+  const banner = formIdx === 5 && exitTick != null;
+  const popup = formIdx === 14 && exitTick != null;
+  const late = banner ? ops.filter((o) => o.t === 'marker' && o.label?.startsWith('_sprMissionComp ')) : [];
+  const images = popup ? ops.filter((o) => o.t === 'img') : [];
+  withTalkExtraDesign(host, () => {
+    for (const o of ops) {
+      if (late.includes(o) || images.includes(o)) continue;
+      paintTalkExtraOp(host, fm, o, tick, exitTick);
+    }
+    if (popup) {
+      paintTalkExtraSprites(host, fm, extraSprites.filter((sp) => sp.name === '_sgUpStr'), tick, exitTick);
+    }
+    for (const o of images) paintTalkExtraOp(host, fm, o, tick, exitTick);
+    const others = popup
+      ? extraSprites.filter((sp) => sp.name !== '_sgUpStr' && sp.name !== '_sgNew')
+      : extraSprites;
+    paintTalkExtraSprites(host, fm, others, tick, exitTick);
+  });
+  const out = paintTalkExtraTexts(host, banner ? [...ops].reverse() : ops);
+  if (late.length > 0 || popup) {
+    withTalkExtraDesign(host, () => {
+      for (const o of late) paintTalkExtraOp(host, fm, o, tick, exitTick);
+      if (popup) {
+        paintTalkExtraSprites(host, fm, extraSprites.filter((sp) => sp.name === '_sgNew'), tick, exitTick);
+      }
+    });
+  }
+  return out;
 }
 
 function drawQteArc(ctx2d, spec) {
@@ -1498,40 +1885,11 @@ export function rop6PaintActionQteArt(host, plan, tick, qteState = null) {
   ctx2d.restore();
 }
 
-/** One Form-22 sprite op at its held state under its panel clip; the
- *  blitOff core of the former all-sprites-first lane (now interleaved).
- *  SelEffect/SelFrameEff hold at their rest cut (tick 0): the device
- *  draws them at cut 0 whatever the settle tick (their alpha pulse is
- *  driven by appear progress, not the cut clock). */
-/** Device container clip for one Form-22 sprite offset: the panel
- *  ancestors' rects intersected along the tree path (a sprite's own
- *  rect never clips its parts — e.g. the L/R arrows crop to their
- *  [480,y,82,74] / [1016,y,82,74] panels, not their 74-wide rects, and
- *  the bottom-bar buttons crop to their [395/541/543/701,645,300,108]
- *  container panels, not their 280x88 rects). */
-function optionAncestorPanelClip(f22, blob) {
-  if (!f22?.tree || typeof f22.tree.nodeByOffset !== 'function' || !f22.form) return null;
-  const intersect = (a, b) => {
-    const x = Math.max(a.x, b.x);
-    const y = Math.max(a.y, b.y);
-    return { x, y, w: Math.max(0, Math.min(a.x + a.w, b.x + b.w) - x), h: Math.max(0, Math.min(a.y + a.h, b.y + b.h) - y) };
-  };
-  let found = null;
-  const walk = (node, clip) => {
-    if (found) return;
-    if (node.offset === blob) { found = clip; return; }
-    const r = f22.adj?.get(node.offset) ?? node.rect;
-    const next = [8, 9, 15].includes(node.kind) && r ? (clip ? intersect(clip, r) : { x: r.x, y: r.y, w: r.w, h: r.h }) : clip;
-    for (const c of node.children ?? []) walk(c, next);
-  };
-  for (const root of f22.form.children ?? []) {
-    const n = f22.tree.nodeByOffset(root.offset);
-    if (n) walk(n, null);
-    if (found) break;
-  }
-  return found;
-}
-
+/** One Form-22 sprite op settled under its panel clip at the form age.
+ *  State 0 runs its appear cuts once and then settles to the rest slot
+ *  through `blitSettled`. An invalid slot 0 falls back to state 1 as
+ *  before. SelEffect and SelFrameEff ride state 1 at the genuine form
+ *  tick so their cuts advance normally. */
 function blitOptionSpriteOp(host, f22, sp, tick) {
   const slots = f22.slotsByOff.get(sp.blob);
   const r = sp.rect || f22.adj?.get(sp.blob);
@@ -1539,19 +1897,15 @@ function blitOptionSpriteOp(host, f22, sp, tick) {
   const state = Number.isInteger(sp.state) ? sp.state : 0;
   const slot0 = slots[0];
   const effState = state === 0 && slot0 && (slot0.set === 0xffff || slot0.set < 0) ? 1 : state;
-  const clip = (sp.kind === 'arrow' || sp.kind === 'bottom')
-    ? (optionAncestorPanelClip(f22, sp.blob) ?? f22.clipByOff?.get(sp.blob) ?? r)
-    : (f22.clipByOff?.get(sp.blob) ?? r);
-  const effTick = sp.kind === 'selEffect' || sp.kind === 'selFrameEff' ? 0 : tick;
-  return blitHeldState(host, slots, effState, r, effTick, clip) === 'ready';
+  const clip = f22.clipByOff?.get(sp.blob) ?? r;
+  return blitSettled(host, slots, effState, r, tick, clip) === 'ready';
 }
 
 function drawOptionFormSprites(host, f22, tab, ops, tick) {
   let artReady = false;
-  // Form 22 drivers hold NORMAL faces (slot 0) for shown chrome
-  // (__ShowCommonUI Show -> ChangeState(0) @0x1bc5c2; slot-0-none effects
-  // fall back to state 1 at construction @0x24708e-9e): held-state blits at
-  // the full tick under each control's panel clip, never settled to slot 1.
+  // Form 22 shown chrome starts at state 0 under each control panel
+  // clip and settles to its rest slot at the form age through
+  // `blitOptionSpriteOp`. Slot 0 none effects fall back to state 1.
   const blitOff = (off, rectOverride, state = 0) => {
     if (blitOptionSpriteOp(host, f22, { blob: off, rect: rectOverride, state }, tick)) artReady = true;
   };
@@ -1566,7 +1920,7 @@ function drawOptionFormSprites(host, f22, tab, ops, tick) {
     }
   }
   for (const off of ROP6_OPT_TAB_SPRITES[tab] || ROP6_OPT_TAB_SPRITES[3]) blitOff(off, null, 0);
-  blitOff(6988, null, 1);
+  blitOff(6988, null, 0);
   return artReady;
 }
 
@@ -1592,27 +1946,77 @@ function standaloneOptionTextStyle(op) {
   return { slot: op.slot, fill: op.color, shadow: op.shadow };
 }
 
-function drawStandaloneOptionText(host, op) {
+/**
+ * Explicit panel clip for one standalone text op with the legacy
+ * synthesized tab panel as fallback for tab ops without one.
+ * @param {any} op
+ * @param {string} cite
+ * @returns {{x: number, y: number, w: number, h: number} | null}
+ */
+function standaloneOptionClip(op, cite) {
+  const explicit = op.clip;
+  if (explicit && Number.isFinite(explicit.x) && Number.isFinite(explicit.y)
+    && Number.isFinite(explicit.w) && Number.isFinite(explicit.h)
+    && explicit.w > 0 && explicit.h > 0) {
+    return { x: explicit.x, y: explicit.y, w: explicit.w, h: explicit.h };
+  }
+  if (cite.includes('OnDraw_TabBtnText') && op.w > 0) {
+    return { x: op.cx - (op.w >> 1), y: op.cy - 17, w: op.w, h: 35 };
+  }
+  return null;
+}
+
+/**
+ * Draw one standalone text run at the caller supplied appear percent.
+ * @param {any} host
+ * @param {any} op
+ * @param {number} [alphaPct]
+ */
+function drawStandaloneOptionText(host, op, alphaPct = 100) {
+  const pct = Number.isFinite(alphaPct) ? Math.max(0, Math.min(100, alphaPct)) : 100;
   const style = standaloneOptionTextStyle(op);
   const cite = typeof op.cite === 'string' ? op.cite : '';
-  // Tab panels (h35) are shorter than the slot-0 line box (h45): the
-  // device container clip crops the run to the panel, so clip to it.
-  const clip = cite.includes('OnDraw_TabBtnText') && op.w > 0
-    ? { x: op.cx - (op.w >> 1), y: op.cy - 17, w: op.w, h: 35 }
-    : null;
+  const clip = standaloneOptionClip(op, cite);
   const run = () => {
     if (host.fontReady() && Number.isInteger(style.slot)) {
       host.drawText({
         text: op.str, slot: style.slot, x: op.cx, y: op.cy, w: style.w ?? op.w ?? 0,
         align: op.align === 'left' ? 0x11 : (op.align === 'right' ? 0x14 : 0x12),
-        fill: style.fill, shadow: style.shadow,
+        fill: style.fill, shadow: style.shadow, alpha: pct,
       });
+    } else if (pct < 100) {
+      const prevAlpha = Number.isFinite(host.ctx2d.globalAlpha) ? host.ctx2d.globalAlpha : 1;
+      host.ctx2d.globalAlpha = prevAlpha * pct / 100;
+      try {
+        host.fallbackText(op.str, op.cx, op.cy, op.size, op.color, op.align);
+      } finally {
+        host.ctx2d.globalAlpha = prevAlpha;
+      }
     } else {
       host.fallbackText(op.str, op.cx, op.cy, op.size, op.color, op.align);
     }
   };
-  if (clip) withRoP6Clip(host.ctx2d, clip, run);
-  else run();
+  if (!clip) {
+    run();
+    return;
+  }
+  // The clip rect is defined in design units while the text lanes scale
+  // their own coordinates under identity. Install the design scale for
+  // the clip path only and restore identity inside so text is not scaled
+  // twice. Outer save and restore leave the caller transform untouched.
+  const { ctx2d } = host;
+  const sx = Number.isFinite(host.canvas?.width) ? host.canvas.width / ROP6_DESIGN_W : 1;
+  const sy = Number.isFinite(host.canvas?.height) ? host.canvas.height / ROP6_DESIGN_H : 1;
+  ctx2d.save();
+  try {
+    ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
+    withRoP6Clip(ctx2d, clip, () => {
+      ctx2d.setTransform(1, 0, 0, 1, 0, 0);
+      run();
+    });
+  } finally {
+    ctx2d.restore();
+  }
 }
 
 /** Sprite-driven Form-22 interleave: texts are queued by cite and
@@ -1620,7 +2024,7 @@ function drawStandaloneOptionText(host, op) {
  *  row title right after contents / the previous row's right arrow, a
  *  centre label right after its centre sprite). Marker ops collect
  *  into `markers` for the caller's no-art fallback lane. */
-function paintStandaloneOptionsInterleaved(host, { f22, ops, spriteOps, tick, sx, sy, markers }) {
+function paintStandaloneOptionsInterleaved(host, { f22, ops, spriteOps, tick, sx, sy, markers, textAlphaPct = 100 }) {
   const { ctx2d } = host;
   const tabTexts = [];
   const rowTitles = [];
@@ -1638,7 +2042,7 @@ function paintStandaloneOptionsInterleaved(host, { f22, ops, spriteOps, tick, sx
   const paintText = (op) => {
     if (!op) return;
     ctx2d.setTransform(1, 0, 0, 1, 0, 0);
-    drawStandaloneOptionText(host, op);
+    drawStandaloneOptionText(host, op, textAlphaPct);
   };
   let artReady = false;
   let tabSpriteIdx = 0;
@@ -1663,14 +2067,95 @@ function paintStandaloneOptionsInterleaved(host, { f22, ops, spriteOps, tick, sx
   return artReady;
 }
 
+/**
+ * Shared standalone appear percent for the city backdrop and its texts.
+ * NetCB_Init calls base Show and __Appear at @T 0x1cd4a4 on the visible
+ * standalone entry and progress rises by ten percent per tick to full.
+ * @param {number} tick form age in ticks
+ * @returns {number}
+ */
+function standaloneOptionsAppearPct(tick) {
+  const age = Number.isInteger(tick) && tick >= 0 ? tick : 0;
+  return Math.min(100, 10 * age);
+}
+
+/**
+ * Paint the supplied main menu city backdrop over a black cleared canvas.
+ * `rop6BlitSpriteData` preserves the host global alpha and this helper
+ * saves and restores the wider canvas state.
+ * @param {any} host
+ * @param {{set: number, data: number} | null} background
+ * @param {number} tick form age in ticks
+ * @param {number} sx design scale for x
+ * @param {number} sy design scale for y
+ * @param {number} alphaPct explicit backdrop alpha percent
+ * @returns {boolean}
+ */
+function paintCityBackdropBackground(host, background, tick, sx, sy, alphaPct) {
+  if (!host?.ctx2d || !background || !Number.isInteger(background.set) || background.set < 0 || background.set === 0xffff) return false;
+  const age = Number.isInteger(tick) && tick >= 0 ? tick : 0;
+  const pct = Number.isFinite(alphaPct) ? Math.max(0, Math.min(100, alphaPct)) : 100;
+  const { ctx2d } = host;
+  const canSave = typeof ctx2d.save === 'function' && typeof ctx2d.restore === 'function';
+  if (canSave) ctx2d.save();
+  try {
+    ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
+    ctx2d.fillStyle = '#000000';
+    ctx2d.fillRect(0, 0, ROP6_DESIGN_W, ROP6_DESIGN_H);
+    rop6BlitSpriteData(host, {
+      set: background.set,
+      data: background.data ?? 0,
+      x: 0,
+      y: 0,
+      tick: age,
+      alpha: pct / 100,
+      clip: { x: 0, y: 0, w: ROP6_DESIGN_W, h: ROP6_DESIGN_H },
+    });
+  } finally {
+    if (canSave) ctx2d.restore();
+  }
+  return true;
+}
+
+/**
+ * Paint the standalone Options city backdrop at its own appear percent.
+ * @param {any} host
+ * @param {{set: number, data: number} | null} background
+ * @param {number} tick form age in ticks
+ * @param {number} sx design scale for x
+ * @param {number} sy design scale for y
+ * @returns {boolean}
+ */
+function paintStandaloneOptionsBackground(host, background, tick, sx, sy) {
+  const age = Number.isInteger(tick) && tick >= 0 ? tick : 0;
+  return paintCityBackdropBackground(host, background, age, sx, sy, standaloneOptionsAppearPct(age));
+}
+
+/**
+ * Paint the Shop city backdrop at an explicit alpha percent.
+ * The caller owns frame age and alpha derivation.
+ * @param {any} host
+ * @param {{background?: {set: number, data: number} | null, tick?: number, alphaPct?: number}} [args]
+ * @returns {boolean}
+ */
+export function rop6PaintShopBackground(host, { background = null, tick = 0, alphaPct = 100 } = {}) {
+  if (!host?.ctx2d || !host.canvas) return false;
+  const sx = Number.isFinite(host.canvas.width) ? host.canvas.width / ROP6_DESIGN_W : 1;
+  const sy = Number.isFinite(host.canvas.height) ? host.canvas.height / ROP6_DESIGN_H : 1;
+  return paintCityBackdropBackground(host, background, tick, sx, sy, alphaPct);
+}
+
 /** Paint Form 22 standalone Options screen chrome, arrows, SelEffect, bottom bar & texts.
  *  Native order interleaves each text run right after its own sprite
  *  (tab text after its tab sprite, row label after its row sprite), so
- *  sprite and text ops paint in one pass over `ops`; texts forward
+ *  sprite and text ops paint in one pass over `ops`. Texts forward
  *  `shadow` as the device outline ink. Sprite blits run under the
- *  design transform, device texts under identity (their lane carries
- *  its own sx/sy scale). */
-export function rop6PaintStandaloneOptionsArt(host, { tab, ops, tick }) {
+ *  design transform and device texts under identity because their lane
+ *  carries its own sx/sy scale.
+ * @param {any} host
+ * @param {{tab: number, ops: any[], tick: number, background?: {set: number, data: number} | null}} args
+ */
+export function rop6PaintStandaloneOptionsArt(host, { tab, ops, tick, background = null }) {
   const f22 = rop6CachedFormArt(host.fetchForm(21), host.infoBytes());
   const { ctx2d, canvas } = host;
   const sx = canvas.width / ROP6_DESIGN_W;
@@ -1679,12 +2164,17 @@ export function rop6PaintStandaloneOptionsArt(host, { tab, ops, tick }) {
   const spriteOps = Array.isArray(ops) ? ops.filter((o) => o && o.t === 'sprite') : [];
   const markers = [];
   ctx2d.save();
+  const backdrop = paintStandaloneOptionsBackground(host, background, tick, sx, sy);
+  const textAlphaPct = backdrop ? standaloneOptionsAppearPct(tick) : 100;
   if (!f22) {
-    // Cold lane only: with form art the BG sprite owns the backdrop, so the
-    // synthetic scrim must never paint over (or under) real art.
-    ctx2d.setTransform(1, 0, 0, 1, 0, 0);
-    ctx2d.fillStyle = '#14161c';
-    ctx2d.fillRect(0, 0, canvas.width, canvas.height);
+    // Cold lane only applies without a supplied backdrop. With form art
+    // present the Options sprites own the foreground and a supplied
+    // backdrop stays under them.
+    if (!backdrop) {
+      ctx2d.setTransform(1, 0, 0, 1, 0, 0);
+      ctx2d.fillStyle = '#14161c';
+      ctx2d.fillRect(0, 0, canvas.width, canvas.height);
+    }
   } else if (spriteOps.length === 0) {
     // Text-only callers (unit lanes): the fallback chrome block paints
     // first, then the texts in op order (below).
@@ -1696,11 +2186,11 @@ export function rop6PaintStandaloneOptionsArt(host, { tab, ops, tick }) {
       if (op.t === 'marker') markers.push(op);
       else if (op.t === 'text') {
         ctx2d.setTransform(1, 0, 0, 1, 0, 0);
-        drawStandaloneOptionText(host, op);
+        drawStandaloneOptionText(host, op, textAlphaPct);
       }
     }
   } else {
-    artReady = paintStandaloneOptionsInterleaved(host, { f22, ops, spriteOps, tick, sx, sy, markers });
+    artReady = paintStandaloneOptionsInterleaved(host, { f22, ops, spriteOps, tick, sx, sy, markers, textAlphaPct });
   }
   if (!artReady) {
     ctx2d.setTransform(1, 0, 0, 1, 0, 0);

@@ -15,6 +15,7 @@ import {
   createLocalFetch,
   createMemoryStorage,
 } from './dom-canvas-stub.js';
+import { getRop2RendererForCanvas } from '../../src/packs/rop2/render/index.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -147,5 +148,10 @@ export async function bootRoP2Host() {
     throw new Error(`opening never reached idle: ${JSON.stringify(dataset()).slice(0, 600)}`);
   }
 
-  return { canvas, dataset, key, pointer, pump, waitFor, toTitleMenu, startRunToIdle };
+  return {
+    canvas, dataset, key, pointer, pump, waitFor, toTitleMenu, startRunToIdle,
+    get renderer() { return getRop2RendererForCanvas(canvas); },
+    get renderCtx() { return getRop2RendererForCanvas(canvas)?.ctx ?? null; },
+    get fb() { return getRop2RendererForCanvas(canvas)?.fb ?? null; },
+  };
 }

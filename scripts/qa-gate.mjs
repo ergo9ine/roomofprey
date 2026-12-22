@@ -43,7 +43,7 @@ Usage: node scripts/qa-gate.mjs [quick|regression|release] [options]
   --shared                run shared/cross-pack unit tests
   --native                run T3 native-backed JS suites + Python suites
   --audit-tools           run T3 rop-audit-* + rop1-mini-difference-sets.test.mjs (--experimental-vm-modules)
-  --python                run all 14 tests/test_*.py suites via unittest
+  --python                run all Python suites via unittest
   --changed               diff-scoped static / touched-pack selection
   --base <ref>            git base ref for --changed
   --jobs N / --unit-jobs N parallel unit workers (default 4)

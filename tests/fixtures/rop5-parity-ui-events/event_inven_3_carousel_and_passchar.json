@@ -4678,6 +4678,14 @@
         [
           "ui_sound",
           15
+        ],
+        [
+          "form_close",
+          3
+        ],
+        [
+          "form_open",
+          3
         ]
       ],
       "tick": 95
@@ -4699,6 +4707,14 @@
     [
       "ui_sound",
       15
+    ],
+    [
+      "form_close",
+      3
+    ],
+    [
+      "form_open",
+      3
     ]
   ],
   "events": [
@@ -4717,6 +4733,14 @@
     [
       "ui_sound",
       15
+    ],
+    [
+      "form_close",
+      3
+    ],
+    [
+      "form_open",
+      3
     ]
   ]
 }

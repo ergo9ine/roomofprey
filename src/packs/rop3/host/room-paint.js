@@ -525,19 +525,24 @@ async function paintRop3DialogueFrame(c, text, opts) {
  * @returns {Promise<void>}
  */
 async function rop3PaintRoomAndDialogue(c, text, opts = {}) {
-  // [battle staging] the fetch settles before the room commits or the box
-  // advances; a retired owner paints nothing at all (see stageRop3BattleArt).
-  if (text && typeof c.rop3.prepareBattleArt === 'function') {
-    if ((await stageRop3BattleArt(c)) !== true) return;
+  c.renderer?.beginPresentBatch?.();
+  try {
+    // [battle staging] the fetch settles before the room commits or the box
+    // advances; a retired owner paints nothing at all (see stageRop3BattleArt).
+    if (text && typeof c.rop3.prepareBattleArt === 'function') {
+      if ((await stageRop3BattleArt(c)) !== true) return;
+    }
+    c.state.frame.waitFrameRepainted = true; // EventMgr_Render frame: overlays ride on top (rop3PaintWaitOverlays)
+    const advanceToken = c.rop3.session?._hostFrameSeq ?? 0;
+    const room = await paintRop3RoomFrame(c, {
+      animate: Boolean(rop3OptionOrDefault(opts.animate, true)), eventTop: !text, advanceToken,
+    });
+    publishRoP3RoomStats(c, room);
+    if (text) await paintRop3DialogueFrame(c, text, opts);
+    await paintRoP3HudBandFromLoop(c);
+  } finally {
+    c.renderer?.endPresentBatch?.();
   }
-  c.state.frame.waitFrameRepainted = true; // EventMgr_Render frame: overlays ride on top (rop3PaintWaitOverlays)
-  const advanceToken = c.rop3.session?._hostFrameSeq ?? 0;
-  const room = await paintRop3RoomFrame(c, {
-    animate: Boolean(rop3OptionOrDefault(opts.animate, true)), eventTop: !text, advanceToken,
-  });
-  publishRoP3RoomStats(c, room);
-  if (text) await paintRop3DialogueFrame(c, text, opts);
-  await paintRoP3HudBandFromLoop(c);
 }
 
 // [rop3-host-r4]

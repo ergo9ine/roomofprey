@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RUN_SAVE_BYTES, ITEM_SAVE_BYTES } from '../../src/packs/rop2/core/saves.js';
+import { getRop2RendererForCanvas } from '../../src/packs/rop2/render/index.js';
 import {
   FakeAudio,
   createFakeDocument,
@@ -144,5 +145,10 @@ export async function bootS08Host({ stepMs = 250, seedRunSave = false } = {}) {
     key('Enter');
     await waitFor((d) => d.rop2OptOverlay === 'open' && overlayPaint()?.kind === 'rop2-opt-menu', 'title options');
   }
-  return { canvas, store, docListeners, dataset, key, tap, pump, waitFor, toTitleMenu, menuTo, subMenuTo, openStartMenu, overlayPaint, titlePaint, openTitleOptions };
+  return {
+    canvas, store, docListeners, dataset, key, tap, pump, waitFor, toTitleMenu, menuTo, subMenuTo, openStartMenu, overlayPaint, titlePaint, openTitleOptions,
+    get renderer() { return getRop2RendererForCanvas(canvas); },
+    get renderCtx() { return getRop2RendererForCanvas(canvas)?.ctx ?? null; },
+    get fb() { return getRop2RendererForCanvas(canvas)?.fb ?? null; },
+  };
 }

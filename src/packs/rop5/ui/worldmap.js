@@ -33,6 +33,35 @@
  */
 import { rop5UiError } from '../core/errors.js';
 
+// GameWorldMapForm's scroll bounds exclude the padded tile edges.
+export const ROP5_WORLDMAP_CONTENT = Object.freeze({ width: 1485, height: 1515 });
+
+/**
+ * SetWorldMapParam can request an automatic move from the current pin to
+ * a destination. This path runs on Draw, independently of UI Process.
+ * __ProcState_MoveToGoalLocation (0x17a804) keeps the fractional remainder
+ * of each axis and uses distance travelled to ramp the speed.
+ */
+export function createRoP5MapGlide(start, end) {
+  const dx = end.camX - start.camX;
+  const dy = end.camY - start.camY;
+  const distance = Math.hypot(dx, dy);
+  let speed = 1;
+  let travelled = 0;
+  return () => {
+    travelled += speed;
+    if (travelled >= distance) return { camX: end.camX, camY: end.camY, arrived: true };
+    const ratio = travelled / distance;
+    if (ratio < 0.2) speed += 0.5;
+    else if (ratio >= 0.9) speed = Math.max(1, speed - 1);
+    return {
+      camX: start.camX + Math.trunc(dx * ratio),
+      camY: start.camY + Math.trunc(dy * ratio),
+      arrived: false,
+    };
+  };
+}
+
 /** Form 35 id (`cBaseFormWorldMap::ID` @0x2b60a8). */
 export const ROP5_FORM_WORLDMAP = 35;
 
@@ -813,14 +842,34 @@ function worldMapStepExit(view) {
 /**
  * Opening camera glide (live staging): the guest camera starts at
  * (0,0) and pans to the opening endpoint (119,245) over the first
- * 45 ticks, then idle-drifts (+1,-0.5)/tick. Drawn positions round
- * the fractional camera, matching the guest's settled frames.
+ * 45 ticks, then SETTLES — it never idle-drifts. A single real
+ * destination settles centred on its pin (the initial reachable
+ * camera, clamped to the canvas); otherwise the camera holds the
+ * clamped native endpoint. Once the player has panned (drag,
+ * wheel, or arrow) the opening is over: ticks only re-clamp the
+ * player's camera and never move it again. Drawn positions round
+ * the fractional glide camera, matching the guest's settled frames.
  */
 export const ROP5_WORLDMAP_OPEN_CAM = Object.freeze({ x: 119, y: 245, ticks: 45 });
 
+function worldMapSettledCamera(view, bounds) {
+  const real = (Array.isArray(view.entries) ? view.entries : [])
+    .filter((e) => e && e.mapNo >= 0 && Number.isFinite(e.x) && Number.isFinite(e.y));
+  if (real.length === 1) return centerCameraOnPin(real[0], bounds);
+  return clampCamera(ROP5_WORLDMAP_OPEN_CAM.x, ROP5_WORLDMAP_OPEN_CAM.y, bounds);
+}
+
 function worldMapStepOpening(view) {
+  if (view.closed) return;
   const t = (Number.isFinite(view.openTick) ? view.openTick : 0) + 1;
   view.openTick = t;
+  const bounds = viewBounds(view);
+  if (view.userPanned === true) {
+    const clamped = clampCamera(view.camX, view.camY, bounds);
+    view.camX = clamped.camX;
+    view.camY = clamped.camY;
+    return;
+  }
   const { x, y, ticks } = ROP5_WORLDMAP_OPEN_CAM;
   if (t <= 10) {
     view.camX = 0;
@@ -830,8 +879,9 @@ function worldMapStepOpening(view) {
     view.camX = x * frac;
     view.camY = y * frac;
   } else {
-    view.camX += 1;
-    view.camY -= 0.5;
+    const settled = worldMapSettledCamera(view, bounds);
+    view.camX = settled.camX;
+    view.camY = settled.camY;
   }
 }
 

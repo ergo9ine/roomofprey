@@ -14,6 +14,61 @@ function safeName(id) {
   return String(id).replace(/[^A-Za-z0-9._-]+/g, '_');
 }
 
+function blockedReason({ root, lane, unitFiles }) {
+  for (const need of lane.requires || []) {
+    if (!existsSync(join(root, need))) {
+      return `${need} is missing: build the site first; the gate never builds (scripts/build.mjs restages assets)`;
+    }
+  }
+  // a lane that needs a unit suite's output (the pages lane needs the dist/ that
+  // tests/rop6-build.test.js writes) is blocked when that suite ran in THIS run
+  // and did not pass: a killed or failed build leaves a half-written dist/
+  for (const suite of lane.requiresPass || []) {
+    const ran = unitFiles.find((f) => f.path === suite);
+    if (ran && ran.status !== 'pass' && ran.status !== 'known-red') {
+      return `${suite} did not pass in this run (${ran.status}), so the output the lane needs may be partial`;
+    }
+  }
+  return null;
+}
+
+async function runLaneAttempt({ root, lane, stageDir, timeoutMs, plan, matchKnownRed, tracker, log, leaks, sweep, res, attempt }) {
+  const dirName = attempt === 1 ? safeName(lane.id) : `${safeName(lane.id)}-rerun${attempt - 1}`;
+  const outDir = join(stageDir, dirName);
+  mkdirSync(outDir, { recursive: true });
+  const cmd = laneCommand(root, lane, outDir);
+  log(`lane ${lane.id}: ${lane.module} --filter ${JSON.stringify(lane.filter)} (${plan.selected.length} case(s), watchdog ${Math.round(timeoutMs / 1000)}s)${attempt > 1 ? ` [re-run ${attempt - 1}]` : ''}`);
+  const run = await runProcess({
+    file: cmd.file,
+    args: cmd.args,
+    cwd: root,
+    env: cmd.env,
+    timeoutMs,
+    tracker,
+    label: `lane ${lane.id}`,
+    onLine: (line) => log(`  | ${line}`),
+  });
+  try {
+    writeFileSync(join(outDir, 'gate-stdout.txt'), run.stdout, 'utf8');
+    if (run.stderr) writeFileSync(join(outDir, 'gate-stderr.txt'), run.stderr, 'utf8');
+  } catch {
+    /* expected: forensic copies are best-effort and the child result still carries the output */
+  }
+  if (sweep && run.pid) {
+    const found = sweepLeaks([{ pid: run.pid, spawnedAt: run.spawnedAt, exitedAt: run.exitedAt, label: `lane ${lane.id}` }], { log, tracker });
+    leaks.push(...found.leaks);
+    if (found.leaks.length > 0) res.notes.push(`killed ${found.leaks.length} leftover process(es) after the lane`);
+  }
+  const ev = evaluateLane({ lane, plan, run, outDir, matchKnownRed });
+  return { ev, run, outDir };
+}
+
+function retryKind(ev, driftLeft, failLeft) {
+  if (isDriftOnly(ev) && driftLeft > 0) return 'drift';
+  if ((ev.status === 'fail' || ev.status === 'timeout') && failLeft > 0) return 'fail';
+  return null;
+}
+
 // lane: { id, stage, title, module, filter, requires?, source }
 // -> lane result (see the gate report)
 export async function runLane({
@@ -41,23 +96,10 @@ export async function runLane({
   };
   const t0 = Date.now();
   // a blocked lane is said in the progress log too, not only in the final table
-  const blocked = (note) => {
-    log(`lane ${lane.id}: BLOCKED - ${note}`);
-    return { ...res, status: 'blocked', notes: [note], durationMs: Date.now() - t0 };
-  };
-  for (const need of lane.requires || []) {
-    if (!existsSync(join(root, need))) {
-      return blocked(`${need} is missing: build the site first; the gate never builds (scripts/build.mjs restages assets)`);
-    }
-  }
-  // a lane that needs a unit suite's output (the pages lane needs the dist/ that
-  // tests/rop6-build.test.js writes) is blocked when that suite ran in THIS run
-  // and did not pass: a killed or failed build leaves a half-written dist/
-  for (const suite of lane.requiresPass || []) {
-    const ran = unitFiles.find((f) => f.path === suite);
-    if (ran && ran.status !== 'pass' && ran.status !== 'known-red') {
-      return blocked(`${suite} did not pass in this run (${ran.status}), so the output the lane needs may be partial`);
-    }
+  const reason = blockedReason({ root, lane, unitFiles });
+  if (reason) {
+    log(`lane ${lane.id}: BLOCKED - ${reason}`);
+    return { ...res, status: 'blocked', notes: [reason], durationMs: Date.now() - t0 };
   }
   const plan = planLane(root, lane);
   res.moduleCases = plan.moduleCases;
@@ -75,43 +117,18 @@ export async function runLane({
   let driftLeft = driftRetries;
   let failLeft = failRetries;
   for (let attempt = 1; ; attempt += 1) {
-    const dirName = attempt === 1 ? safeName(lane.id) : `${safeName(lane.id)}-rerun${attempt - 1}`;
-    const outDir = join(stageDir, dirName);
-    mkdirSync(outDir, { recursive: true });
-    const cmd = laneCommand(root, lane, outDir);
-    log(`lane ${lane.id}: ${lane.module} --filter ${JSON.stringify(lane.filter)} (${plan.selected.length} case(s), watchdog ${Math.round(timeoutMs / 1000)}s)${attempt > 1 ? ` [re-run ${attempt - 1}]` : ''}`);
-    const run = await runProcess({
-      file: cmd.file,
-      args: cmd.args,
-      cwd: root,
-      env: cmd.env,
-      timeoutMs,
-      tracker,
-      label: `lane ${lane.id}`,
-      onLine: (line) => log(`  | ${line}`),
-    });
-    try {
-      writeFileSync(join(outDir, 'gate-stdout.txt'), run.stdout, 'utf8');
-      if (run.stderr) writeFileSync(join(outDir, 'gate-stderr.txt'), run.stderr, 'utf8');
-    } catch {
-      // forensic copy only
-    }
-    if (sweep && run.pid) {
-      const found = sweepLeaks([{ pid: run.pid, spawnedAt: run.spawnedAt, exitedAt: run.exitedAt, label: `lane ${lane.id}` }], { log });
-      leaks.push(...found.leaks);
-      if (found.leaks.length > 0) res.notes.push(`killed ${found.leaks.length} leftover process(es) after the lane`);
-    }
-    const ev = evaluateLane({ lane, plan, run, outDir, matchKnownRed });
+    const { ev, run, outDir } = await runLaneAttempt({ root, lane, stageDir, timeoutMs, plan, matchKnownRed, tracker, log, leaks, sweep, res, attempt });
     last = { ...ev, durationMs: run.durationMs };
     res.attempts.push({
       attempt, status: ev.status, counts: ev.counts, durationMs: run.durationMs, reportDir: outDir, exitCode: run.exitCode, notes: ev.notes, failures: ev.failures.slice(0, 3),
     });
-    if (isDriftOnly(ev) && driftLeft > 0) {
+    const retry = retryKind(ev, driftLeft, failLeft);
+    if (retry === 'drift') {
       driftLeft -= 1;
       log(`lane ${lane.id}: only the drift gate failed (${ev.drift.length} file(s) changed mid-run) - re-running once`);
       continue;
     }
-    if ((ev.status === 'fail' || ev.status === 'timeout') && failLeft > 0) {
+    if (retry === 'fail') {
       failLeft -= 1;
       log(`lane ${lane.id}: attempt ${attempt} ended ${ev.status}${ev.failures.length > 0 ? ` (${ev.failures.map((x) => x.id).join(', ')})` : ''} - running the lane again`);
       continue;

@@ -12,8 +12,7 @@ import { createFrameHost, BaseFrame } from './framehost.js';
 import { createUiAssets } from '../resources/ui-assets.js';
 import { EventMgrUi } from './eventmgr.js';
 import { Fb565, prepareImage } from '../render/ui565.js';
-import { drawSDKString } from '../render/efont.js';
-import { paintOps565 } from '../render/mxtext.js';
+import { paintRop4GfxOps565 } from '../render/rop4-draw.js';
 import { ROP4_UI_DEF_BASE, ROP4_UI_CONTAINER_BASE } from '../render/uisprite.js';
 import { rop4CharSpriteDef, rop4CharGbmIdx } from '../resources/character-sprites.js';
 import { changeHsbPalette565 } from '../../../platform/primitives/rgb565.js';
@@ -23,26 +22,11 @@ import { routeAssetNames, RT_DEF, RT_IMG, RT_COMP_LEFT, RT_COMP_RIGHT, RT_COMP_O
 import { QTE_DEF, QTE_IMG } from '../core/qte.js';
 import { spriteResource } from '../render/uisprite.js';
 import { sceneView } from '../core/textbox.js';
-import { fillRectAlpha4, fillRectColor4, fillRectBlend4 } from '../render/prim565.js';
 
 const UP5 = new Uint8Array(32);
 for (let i = 0; i < 32; i += 1) UP5[i] = (i << 3) | (i >> 2);
 const UP6 = new Uint8Array(64);
 for (let i = 0; i < 64; i += 1) UP6[i] = (i << 2) | (i >> 4);
-const HEX_NIBBLE = new Int8Array(128).fill(-1);
-for (let i = 0; i < 10; i += 1) HEX_NIBBLE[48 + i] = i;
-for (let i = 0; i < 6; i += 1) { HEX_NIBBLE[65 + i] = 10 + i; HEX_NIBBLE[97 + i] = 10 + i; }
-
-function hexToBytes(hex) {
-  const n = hex.length >> 1;
-  const out = new Uint8Array(n);
-  for (let i = 0, p = 0; i < n; i += 1, p += 2) {
-    const hi = hex.charCodeAt(p);
-    const lo = hex.charCodeAt(p + 1);
-    out[i] = ((hi < 128 ? HEX_NIBBLE[hi] : 0) << 4) | (lo < 128 ? HEX_NIBBLE[lo] : 0);
-  }
-  return out;
-}
 
 /** UI scenes the event frame lives on: 1 = TALK WINDOW, 2 = TALK_QUARRAL (EventMgr::SetDefSkip @0x7f4ec). */
 const EVENT_SCENES = Object.freeze([1, 2]);
@@ -122,7 +106,6 @@ export async function createEventPresenter({
   let ops = [];
   let pauseCount = 0;
   const fb = new Fb565(lcd.w, lcd.h);
-  const surf = { w: lcd.w, h: lcd.h, px: fb.data }; // the room's 565 surface shape (prim565.js)
 
   const boot = (make) => {
     host = createFrameHost({
@@ -257,33 +240,17 @@ export async function createEventPresenter({
       for (let i = 0, p = 0; i < fb.data.length; i += 1, p += 4) {
         fb.data[i] = ((rgba[p] >> 3) << 11) | ((rgba[p + 1] >> 2) << 5) | (rgba[p + 2] >> 3);
       }
-      for (const op of ops) {
-        if (op.op === 'region' || op.op === 'region2' || op.op === 'rot' || op.op === 'rot2') {
-          fb.alpha = op.alpha; fb.blendMode = op.mode;
-          const img = imageOf(op.rec, op.child);
-          if (op.op === 'region') fb.drawRegion(img, op.sx, op.sy, op.w, op.h, op.t, op.x, op.y, op.anchor);
-          else if (op.op === 'rot') fb.drawRegionRotate(img, op.sx, op.sy, op.w, op.h, op.t, op.x, op.y, op.anchor); // SDKGraphics::drawRegionRoatate @0x64b74
-          else if (op.op === 'rot2') fb.drawRegionRotateScaled(img, op.sx, op.sy, op.w, op.h, op.t, op.x, op.y, op.pctW, op.pctH, op.anchor); // @0x6368c (A-01)
-          else fb.drawRegionScaled(img, op.sx, op.sy, op.w, op.h, op.t, op.x, op.y, op.pctW, op.pctH, op.anchor);
-          fb.alpha = 0xff; fb.blendMode = 0;
-        } else if (op.op === 'fill') {
-          fillRectColor4(surf, op.x, op.y, op.w, op.h, op.rgb | 0xff000000);
-        } else if (op.op === 'fillA') {
-          fillRectAlpha4(surf, op.x, op.y, op.w, op.h, op.argb);
-        } else if (op.op === 'fillBlend') {
-          fillRectBlend4(surf, op.x, op.y, op.w, op.h, op.mode, op.argb);
-        } else if (op.op === 'text' && font) {
-          const bytes = hexToBytes(op.hex);
-          const [start, , end, mode, fcolor, bcolor, sb, fp, b3] = op.args;
-          const activePause = (op.alpha === undefined && sb === 0 && b3 === 1) ? pauseCount : 0;
-          const d = drawSDKString(bytes, { x: op.x, y: op.y, width: op.w, start, end, mode, fcolor, bcolor, sb, fp, b3, pauseCount: activePause, mx: { mode: 0, fore: fcolor, bold: bcolor } });
-          paintOps565(fb.data, fb.width, fb.height, font, bytes, d.ops, null, op.alpha ?? 0xff); // EFont::SetAlpha of the alpha lines
-        }
-      }
+      paintRop4GfxOps565(fb, ops, { imageOf, font, pauseCount });
       for (let i = 0, p = 0; i < fb.data.length; i += 1, p += 4) {
         const v = fb.data[i];
         rgba[p] = UP5[(v >> 11) & 31]; rgba[p + 1] = UP6[(v >> 5) & 63]; rgba[p + 2] = UP5[v & 31]; rgba[p + 3] = 255;
       }
+    },
+    paintFb(targetFb) {
+      if (!targetFb || targetFb.width !== lcd.w || targetFb.height !== lcd.h) {
+        throw new RangeError('rop4 event presenter: the screen is 400x240');
+      }
+      return paintRop4GfxOps565(targetFb, ops, { imageOf, font, pauseCount });
     },
   };
   return presenter;

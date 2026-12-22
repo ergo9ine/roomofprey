@@ -275,6 +275,10 @@ function installHudInput(host) {
     if (host.hudOps === null || !host.frontMount.hud.live) return;
     const hud = host.frontMount.hud.frame;
     if (hud.state !== 2 && hud.state !== 3 && hud.state !== 4) return;
+    if (host.renderer && typeof host.frontMount.hud.paintOverFb === 'function') {
+      host.frontMount.hud.paintOverFb(host.renderer.fb, host.hudOps);
+      return;
+    }
     const img = ctx.getImageData(0, 0, host.canvas.width, host.canvas.height);
     host.frontMount.hud.paintOver(img.data, host.hudOps);
     ctx.putImageData(img, 0, 0);

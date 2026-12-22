@@ -10,7 +10,8 @@
  */
 
 import { getRoP6Text } from '../core/tables.js';
-import { rop6BuildCostumeStoreFromGs, rop6HandleCostumeTapWithPopup, syncRop6FormStack, paintRop6FadeOverlay, rop6NoteFadeOpen } from './state.js';
+import { rop6BuildCostumeStoreFromGs, rop6HandleCostumeTapWithPopup, syncRop6FormStack } from './state.js';
+import { hasRop6EntryModal, openRop6CostumeTabGuide, openRop6EntryModal } from './entry-modal.js';
 import { mountRoP6MenuScreen, ROP6_INGAMEMENU_CHROME_BLOBS, roP6InGameMenuOpenMode, rop6InGameMenuRailPlan } from '../ui/menus.js';
 import { roP6SpriteSlots7, roP6MenuRowSteady, roP6MenuChromeSteady } from '../render/spritestate.js';
 import { rop6HandleMenuLiveTap, rop6HandleMenuModePreChild, rop6ResolveSaveLoadCorner, rop6ChoiceFillColor, rop6ChoicePlanFor, paintRop6ModeOptionSprites, rop6PaintImageNumber } from '../render/play-overlay.js';
@@ -84,14 +85,16 @@ function installInvenRouter(c) {
     // [0xd4]=1 @0x1aa2ca, [0xce]=queue head @0x1aa2ce-da). Modal over
     // the inven; its _pnlTAll tap (talkextras ROP6_ITEMPOP_CELLS.tap)
     // closes via the itempop-inven leg -> SetState(5) fires [0x4b4]
-    // (T @0x1aa28a-9a). First non--1 SET_12 result mirrors the
-    // [0x4a4] head (the port holds a single merge, no queue).
+    // (T @0x1aa28a-9a). Non--1 SET_12 results mirror the [0x4a4] queue
+    // head first with extras held on the pop for later hold taps.
     try {
       const s12 = c.boot.tables?.sheets?.SET_12;
       const mdv = new DataView(s12.rows.buffer, s12.rows.byteOffset + r.row * s12.stride, s12.stride);
-      const mres = [mdv.getInt16(4, true), mdv.getInt16(6, true), mdv.getInt16(8, true)].find((v) => v !== -1);
+      const results = [mdv.getInt16(4, true), mdv.getInt16(6, true), mdv.getInt16(8, true)].filter((v) => v !== -1);
+      const mres = results[0];
       if (mres !== undefined && rop6ItemPopEnsure(mres, 0) && rop6HostState.overlays.itempop) {
         rop6HostState.overlays.itempop.pop.fromInven = true;
+        rop6HostState.overlays.itempop.pop.remainingItems = results.slice(1);
         const mels = rop6HostState.overlays.itempop.mount ? rop6HostState.overlays.itempop.mount.elements || [] : [];
         const mtall = mels.find((el) => el.name === '_pnlTAll');
         const madj = mtall && rop6HostState.overlays.itempop.mount.adj ? rop6HostState.overlays.itempop.mount.adj.get(mtall.offset) : null;
@@ -499,6 +502,19 @@ function installMenuOpen(c) {
 }
 
 /**
+ * Map a pause menu mode to its first-entry guide kind.
+ * The costume guide applies only while the character screen shows the costume tab.
+ * @param {any} menuMode
+ * @returns {string|null}
+ */
+export function rop6PauseModeGuideKind(menuMode) {
+  if (menuMode?.driver === 'CollectionMenu') return 'collection';
+  if (menuMode?.driver === 'MissionMenu') return 'mission';
+  if (menuMode?.driver === 'CharacterMenu' && menuMode.screen?.mode === 1) return 'costume';
+  return null;
+}
+
+/**
  * @param {any} c
  */
 function installMenuRouter(c) {
@@ -523,6 +539,7 @@ function installMenuRouter(c) {
       patchPolicy,
       mission: { ...(d.mission ?? {}), ...(loc ? { locationText: loc } : {}) },
       costume: {
+        mode: 0, // pause CharacterMenu opens in the Info tab
         ...(d.costume ?? {}),
         store: cosStore,
         catalog,
@@ -566,6 +583,7 @@ function installMenuRouter(c) {
     } catch { /* expected: the record never breaks the open */ }
   };
   const rop6PpMenuOpenMode = (row) => {
+    if (hasRop6EntryModal(rop6HostState)) return { refusal: 'rop6-entry-guide-active' };
     let out = null;
     try {
       rop6CeFeedSlmNames();
@@ -589,6 +607,18 @@ function installMenuRouter(c) {
     canvas.dataset.rop6MenuRow = `row${row}:mode:${out.driver}`;
     c.rop6SyncForm('pause-mode', true, { kind: out.driver });
     rop6PpMenuPublishModeHits(out);
+    // Form 36 first-entry guide for this pause visit when the mode carries one.
+    const guideKind = rop6PauseModeGuideKind(rop6HostState.ingame.menuMode);
+    if (guideKind) {
+      openRop6EntryModal(
+        rop6HostState,
+        canvas,
+        c.boot?.tables ?? null,
+        c.play,
+        guideKind,
+        rop6HostState.ingame.menuMode,
+      );
+    }
     return rop6HostState.ingame.menuMode;
   };
   Object.assign(c, { rop6PpMenuRouterDeps, rop6PpMenuModeHitsSummary, rop6PpMenuModeHitsCharacter, ROP6_MENU_MODE_HITS, rop6PpMenuOpenMode });
@@ -607,12 +637,22 @@ function installMenuModeTap(c) {
       if (t && t.kind === 'close') rop6PpMenuModeClose();
     };
     const rop6PpMenuModeTapCharacter = (scr, dx, dy) => {
-      rop6HandleCostumeTapWithPopup(scr, dx, dy, {
+      const t = rop6HandleCostumeTapWithPopup(scr, dx, dy, {
         gs: c.boot.gameSwitch,
         onSound: rop6CostumeSound,
         onClose: rop6PpMenuModeClose,
         onDataset: (tapVal) => { canvas.dataset.rop6MenuModeTap = tapVal; },
       });
+      if (rop6HostState.ingame.menuMode?.screen === scr) {
+        openRop6CostumeTabGuide(
+          rop6HostState,
+          canvas,
+          c.boot?.tables ?? null,
+          c.play,
+          rop6HostState.ingame.menuMode,
+          t,
+        );
+      }
     };
     const rop6PpMenuModeTapCollectionRoute = (scr, intent) => {
       if (intent.kind === 'none') return;
@@ -624,7 +664,7 @@ function installMenuModeTap(c) {
             if (o && o.refusal) canvas.dataset.rop6MenuModeRefused = String(o.refusal).slice(0, 60);
             if (o && o.medal) {
               canvas.dataset.rop6MenuModeTap = `medal:${o.medal.id}:${o.medal.grade}`;
-              rop6PopupOpen({ kind: 'medal', grade: o.medal.grade, text: o.medal.body, title: o.medal.title, short: 0, hideCancel: false });
+              rop6PopupOpen({ kind: 'medal', grade: o.medal.grade, small: o.medal.body, curPoint: Number(c.rop6CiCash?.() ?? 0), title: o.medal.title, short: 0, hideCancel: false });
             }
           }).catch((err) => { canvas.dataset.rop6MenuModeRefused = String((err && err.message) || err).slice(0, 60); });
         }
@@ -676,6 +716,7 @@ function installMenuModeTap(c) {
       OptionMenu: rop6PpMenuModeTapOptions,
     };
     const rop6PpMenuModeTapAt = (dx, dy) => {
+      if (hasRop6EntryModal(rop6HostState)) return;
       const m = rop6HostState.ingame.menuMode;
       if (!m) return;
       const scr = m.screen;
@@ -807,6 +848,45 @@ function installInven(c) {
   Object.assign(c, { rop6PpInvenSlotHits, rop6PpInvenHitsPublish, rop6PpInvenShow, rop6PpInvenOpen, rop6PpInvenTapAt });
 }
 
+/**
+ * Test whether a play runtime field transition is still owed.
+ * A hold of either kind or a positive pending cross or a cross status is busy.
+ * A throwing transition read is busy so callers fail closed.
+ * @param {any} play
+ * @returns {boolean}
+ */
+export function rop6PlayFieldTransitionBusy(play) {
+  try {
+    if (!play) return true;
+    if (play.status === 'cross') return true;
+    if (play.holdField?.()) return true;
+    if ((play.ingameArm?.() ?? play.crossState?.()?.pending ?? 0) > 0) return true;
+  } catch { /* expected: a throwing transition read counts as busy */ return true; }
+  return false;
+}
+
+/**
+ * Test whether the ingame guide may open beside a controlled HUD paint.
+ * The sole caller paints the HUD only with no waits and a loaded field
+ * at done or idle 30 and with no menu or inventory open.
+ * A pending field hold or pending cross or a cross status keeps it closed.
+ * Blocking menuMode and popup and backlog overlays still keep it closed.
+ * @param {any} c
+ * @param {any} hostState
+ * @returns {boolean}
+ */
+export function rop6IngameEntryGuideReady(c, hostState) {
+  if (!c.play || c.mode !== 'play') return false;
+  const ingame = hostState?.ingame;
+  if (!ingame || typeof ingame !== 'object') return false;
+  if (ingame.menuMode) return false;
+  const overlays = hostState?.overlays;
+  if (overlays?.popup || overlays?.popupPending || overlays?.popupOpt) return false;
+  if (overlays?.backlog?.screen) return false;
+  if (rop6PlayFieldTransitionBusy(c.play)) return false;
+  return true;
+}
+
 function installPaintBasics(c) {
   const { assetsHost, canvas, rop6DsSet, rop6FetchForm, rop6HostState, rop6PpHudShow, rop6UiArtHost } = c;
     const rop6PpTalkMountReady = () => {
@@ -831,16 +911,21 @@ function installPaintBasics(c) {
       const hudTick = typeof c.rop6VpfTickFor === 'function' ? c.rop6VpfTickFor('hud') : c.tkRun;
       const hudRes = rop6PaintHudArt(rop6UiArtHost(), { st, tick: hudTick });
       rop6DsSet('rop6HudArt', `${hudRes.drawn}/${hudRes.total}`);
-      // Form 36 fade overlay over the fresh HUD entry (ingame lane, set 481).
-      if (!rop6HostState.fade || rop6HostState.fade.openedAt?.ingame == null || rop6HostState.fade.openedAt.ingame < 0) {
-        rop6NoteFadeOpen(rop6HostState, 'ingame', c.tkRun);
+      // Form 36 first-entry guide opens at the first controlled HUD paint.
+      if (rop6IngameEntryGuideReady(c, rop6HostState)) {
+        const ingameState = rop6HostState.ingame;
+        if (!ingameState.entryGuideToken || typeof ingameState.entryGuideToken !== 'object') {
+          ingameState.entryGuideToken = {};
+        }
+        openRop6EntryModal(
+          rop6HostState,
+          canvas,
+          c.boot?.tables ?? null,
+          c.play,
+          'ingame',
+          ingameState.entryGuideToken,
+        );
       }
-      const fadeAge = paintRop6FadeOverlay({
-        ctx2d: c.ctx2d, blitSettled: c.rop6VpfSettledBlit ?? c.rop6VpfSteadyBlit,
-        hostState: rop6HostState, tkRun: c.tkRun, entry: 'ingame',
-        scaleX: canvas.width / 1280, scaleY: canvas.height / 768,
-      });
-      if (fadeAge >= 0) rop6DsSet('rop6Fade', `ingame:${fadeAge}`);
     };
     const rop6CtTimerFrame = () => {
       if (!c.play || typeof c.play.timerState !== 'function') return;
@@ -1761,12 +1846,16 @@ function installInvenPaint(c) {
       rop6DsSet('rop6TxtInven', JSON.stringify(rop6TxtInv));
     };
     const rop6PpFieldIdleTick = () => {
-      if (c.mode === 'play' && c.play && c.play.waits().length === 0 && c.play.fieldState().loaded) {
-        c.state.fieldIdle += 1;
-      } else {
-        c.state.fieldIdle = 0;
+      const idle = c.mode === 'play' && c.play && c.play.waits().length === 0
+        && c.play.fieldState().loaded && !rop6PlayFieldTransitionBusy(c.play);
+      c.state.fieldIdle = idle ? (c.state.fieldIdle || 0) + 1 : 0;
+      const dataset = canvas && canvas.dataset ? canvas.dataset : null;
+      if (!dataset) return;
+      if (c.state.fieldIdle === 0) {
+        if (dataset.rop6FieldIdle) dataset.rop6FieldIdle = '';
+      } else if (c.state.fieldIdle % 30 === 0 && dataset.rop6FieldIdle !== String(c.state.fieldIdle)) {
+        dataset.rop6FieldIdle = String(c.state.fieldIdle);
       }
-      if (c.state.fieldIdle > 0 && c.state.fieldIdle % 30 === 0) canvas.dataset.rop6FieldIdle = String(c.state.fieldIdle);
     };
   Object.assign(c, { rop6PpInvenPaint, rop6PpFieldIdleTick });
 }

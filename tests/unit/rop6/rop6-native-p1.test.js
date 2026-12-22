@@ -527,16 +527,22 @@ test('custom tile sets: denominators are per-image (w*h), count averaged', () =>
 // Actual THEATER __Update + __ProcImageScratch executed in Unicorn at
 // 5579f07661438243aa19ca02af8fd28e68f5b6d34eedcb39774edef542ac72a6.
 // Absolute interpolation @0x1f99fc-22 precedes widget translation @0x1f92f8.
+// The 84,293 to 76,192 segment rounds interpolated centers in absolute
+// screen coordinates before widget translation. Its third dab lands at
+// local 80,242 with the post-layout origin and would land at 80,243 with
+// the stale origin because f32 accumulation crosses an integer boundary.
 for (const [name, points, sum, hash] of [
   ['left', [-20, 150, 120, 150], 1510896, '48987c22bffce7df2502803c1f977878ff3728ad46a324b34543069cf5d8150f'],
   ['top', [50, -20, 50, 120], 2184531, '1ae59f52603a004fd8118a2c6dac6ac625991f698e86ab5d94b990469822ef6c'],
   ['corner', [-20, -20, 20, 20], 575435, '2670ffce53d3ed549d6e3fbedb5f457425b683836a840355750339e6f51c854e'],
+  ['diagonal', [84, 293, 76, 192], 1666072, '5c63980ced8e2b62f07eb7e90ec720a4204aef6df9133ddc593aefe0ed8e2cc7'],
 ]) {
   test(`screen-frame interpolation matches every native mask byte crossing the ${name} edge`, () => {
     const r = createRoP6ScratchRaster();
     const dabs = roP6ScratchDabPoints(...points);
     if (name === 'left') assert.deepEqual(dabs.map((p) => p.x), [-4, 11, 27, 42, 58, 73, 89, 104, 120]);
     if (name === 'top') assert.deepEqual(dabs.map((p) => p.y), [-4, 11, 27, 42, 58, 73, 89, 104, 120]);
+    if (name === 'diagonal') assert.deepEqual(dabs[2], { x: 80, y: 242 });
     for (const p of dabs) r.dab(p.x, p.y);
     assert.equal(r.tiles[0].sum, sum);
     assert.equal(createHash('sha256').update(r.tiles[0].mask).digest('hex'), hash);
@@ -545,7 +551,7 @@ for (const [name, points, sum, hash] of [
 }
 
 test('fractional boundary feeds convert absolute screen coordinates to s16 before translating', () => {
-  assert.deepEqual(ROP6_SCRATCH_ORIGIN, { x: 363, y: 236 });
+  assert.deepEqual(ROP6_SCRATCH_ORIGIN, { x: 362, y: 235 });
   assert.deepEqual(roP6ScratchDabPoints(-0.75, -0.75, -0.75, -0.75), [{ x: -1, y: -1 }]);
   const m = createRoP6Minigame({ game: 'scratch', win: 302, lose: 303 }).state;
   m.scratchPress(-0.75, -0.75);
@@ -2342,19 +2348,90 @@ test('H-CF2: narr/banner/itempop mounts drive taps into loop verbs', () => {
   out = narr.tap(640, 400);
   assert.equal(out.done, true, 'third post-reveal tap walks both slots to -1');
   assert.deepEqual(fired, ['mono'], 'done -> resolveMono');
-  // Banner (form 6): intro -> hold (taps swallowed @0x16322c) -> outro.
+  // Banner named path is tick only.
   const ban = mountRoP6BannerSurface({ formBytes: blobs[5], infoBytes: UIINFO, goalIdx: 111, flag: 0 });
   assert.equal(ban.formId, 6);
-  assert.equal(ban.spriteEnd(1).advanced, false, 'only sprite 0/2 advance (@0x16322c)');
-  assert.equal(ban.spriteEnd(0).advanced, true, 'intro -> hold');
-  assert.equal(ban.tap(640, 400).k, 'banner-swallowed', 'hold taps swallow');
-  for (let i = 0; i < 39; i += 1) assert.equal(ban.tick().advanced, false);
-  assert.equal(ban.tick().advanced, true, 'hold auto-past 40');
-  // ItemPop (form 15, script leg): close routes to loop.closePopup.
+  const want = {
+    1: [0, 10, 0, 0, { advanced: false }],
+    15: [1, 100, 0, 0, { advanced: true }],
+    55: [1, 100, 40, 0, { advanced: false }],
+    56: [2, 100, 41, 1, { advanced: true }],
+    57: [2, 90, 41, 2, { advanced: false }],
+    64: [2, 20, 41, 9, { advanced: false }],
+    65: [3, 10, 41, 10, { advanced: true, done: true, dead: true }],
+  };
+  const advancedAges = [];
+  for (let age = 1; age <= 65; age += 1) {
+    const out = ban.tick();
+    if (out.advanced) advancedAges.push(age);
+    if (want[age]) {
+      assert.deepEqual(
+        [ban.banner.state, ban.banner.alpha, ban.banner.ticks, ban.banner.exitTick, out],
+        want[age],
+      );
+    }
+  }
+  assert.deepEqual(advancedAges, [15, 56, 65]);
+  assert.deepEqual(ban.tick(), { advanced: false });
+  assert.equal(ban.banner.age, 65);
+
+  // Explicit mount marks stay separate from the tick-only path.
+  const early = mountRoP6BannerSurface({ formBytes: blobs[5], infoBytes: UIINFO, goalIdx: 111, flag: 0 });
+  early.tick();
+  assert.equal(early.spriteEnd(1).advanced, false);
+  assert.equal(early.spriteEnd(0).advanced, true);
+  assert.deepEqual([early.banner.state, early.banner.age], [1, 1]);
+  assert.equal(early.tap(640, 400).k, 'banner-swallowed');
+
+  // The script surface delivers closePopup on the terminal tick only.
   const pop = mountRoP6ItemPopSurface({ formBytes: blobs[14], infoBytes: UIINFO, itemIdx: 1, back: 1, loop });
-  assert.equal(pop.formId, 15);
   assert.equal(pop.back, 1, 'op107 variant');
-  assert.equal(pop.tap(640, 400).k, 'itempop-close', '[0xd4]==0 script leg -> SetState(2) @0x18eef0');
+  assert.deepEqual(pop.tap(640, 400), { k: 'itempop-wait' });
+  assert.deepEqual([pop.pop.state, pop.pop.blockedPress], [0, false]);
+  for (let age = 1; age <= 19; age += 1) {
+    const state = age < 19 ? 0 : 1;
+    const alpha = Math.min(100, age * 10);
+    assert.deepEqual(pop.tick(), { state, alpha });
+  }
+  assert.deepEqual(pop.tap(640, 400, 'press'), { k: 'itempop-press' });
+  assert.equal(pop.pop.blockedPress, false);
+  assert.deepEqual(pop.tap(640, 400), { k: 'itempop-close' });
+  assert.deepEqual([pop.pop.state, pop.pop.age, pop.pop.exitTick], [2, 19, 0]);
+  for (let age = 20; age <= 44; age += 1) {
+    const exitTick = age - 19;
+    const state = exitTick >= 25 ? 3 : 2;
+    const alpha = Math.max(0, 100 - 10 * exitTick);
+    assert.deepEqual(pop.tick(), { state, alpha });
+    assert.deepEqual(fired, age < 44 ? ['mono'] : ['mono', 'close']);
+  }
+  assert.deepEqual(pop.tick(), { state: 3, alpha: 0 });
+  assert.deepEqual(pop.tap(640, 400), { k: 'itempop-closing' });
+  assert.deepEqual(fired, ['mono', 'close']);
+
+  // The standalone inventory pop steps remaining items without the script call.
+  const invPop = mountRoP6ItemPopSurface({ formBytes: blobs[14], infoBytes: UIINFO, itemIdx: 77, back: 0, loop });
+  invPop.pop.fromInven = true;
+  invPop.pop.remainingItems = [76];
+  for (let i = 0; i < 6; i += 1) invPop.tick();
+  assert.deepEqual(invPop.tap(640, 400), { k: 'itempop-wait' });
+  assert.deepEqual([invPop.pop.itemIdx, invPop.pop.remainingItems], [77, [76]]);
+  for (let i = 0; i < 13; i += 1) invPop.tick();
+  assert.deepEqual(invPop.tap(640, 400), { k: 'itempop-next', itemIdx: 76 });
+  assert.deepEqual(
+    [invPop.pop.state, invPop.pop.age, invPop.pop.alpha, invPop.pop.remainingItems],
+    [1, 19, 100, []],
+  );
+  assert.deepEqual(fired, ['mono', 'close']);
+  assert.deepEqual(invPop.tap(640, 400), { k: 'itempop-inven' });
+  assert.deepEqual([invPop.pop.state, invPop.pop.exitTick], [2, 0]);
+  for (let age = 20; age <= 44; age += 1) {
+    const exitTick = age - 19;
+    const state = exitTick >= 25 ? 3 : 2;
+    const alpha = Math.max(0, 100 - 10 * exitTick);
+    assert.deepEqual(invPop.tick(), { state, alpha });
+  }
+  assert.deepEqual([invPop.pop.state, invPop.pop.age, invPop.pop.exitTick], [3, 44, 25]);
+  assert.deepEqual(invPop.tick(), { state: 3, alpha: 0 });
   assert.deepEqual(fired, ['mono', 'close']);
 });
 

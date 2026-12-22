@@ -2414,7 +2414,7 @@ test('S07-V01 regression: ordinary New Game -> quit -> fast Restart at the title
 
   // First scheduled ResReQ state-1 Render: the body at y=205..217 inherits the
   // real native pen (white), not a stale title StartMenu colour.
-  const [firstBodyInks] = await recordGlyphInks(host.canvas.context2d, [[205, 217]], () => pump(1));
+  const [firstBodyInks] = await recordGlyphInks(host.renderCtx, [[205, 217]], () => pump(1));
   assert.equal(d().rop2TitleSel, 'resreq:1,1');
   assert.deepEqual(firstBodyInks, [rop2GlyphInk('#ffffff')],
     'post-quit fast Restart must inherit the white native QuitGame HF pen');
@@ -2593,7 +2593,7 @@ test('S07-V01 host key route: fast OK, Left, OK after Yes-selected Restart confi
 
   // Move cursor to 예 (confirm:0) and let NewGame_Render paint once (leaving 아니오's #4c4c4c pen).
   key('ArrowLeft');
-  const [confirmNoInks] = await recordGlyphInks(host.canvas.context2d, [[278, 290]], () => pump(1));
+  const [confirmNoInks] = await recordGlyphInks(host.renderCtx, [[278, 290]], () => pump(1));
   assert.equal(dataset().rop2TitleSel, 'confirm:0');
   assert.ok(confirmNoInks.includes(rop2GlyphInk('#4c4c4c')), 'confirm paint draws unselected 아니오 in quantized #4c4c4c');
 
@@ -2605,7 +2605,7 @@ test('S07-V01 host key route: fast OK, Left, OK after Yes-selected Restart confi
 
   // First scheduled ResReQ state-1 Render: body at y=205..217 inherits #4c4c4c, OK label at y=292..304 resets white.
   const [firstBodyInks, firstOkInks] = await recordGlyphInks(
-    host.canvas.context2d,
+    host.renderCtx,
     [[205, 217], [292, 304]],
     () => pump(1),
   );
@@ -2617,7 +2617,7 @@ test('S07-V01 host key route: fast OK, Left, OK after Yes-selected Restart confi
     'first saved-notice OK label resets HF pen to #ffffff (@0x74d28..0x74d2c)');
 
   // Second scheduled ResReQ state-1 Render: body now paints white.
-  const [secondBodyInks] = await recordGlyphInks(host.canvas.context2d, [[205, 217]], () => pump(1));
+  const [secondBodyInks] = await recordGlyphInks(host.renderCtx, [[205, 217]], () => pump(1));
   assert.deepEqual(secondBodyInks, [rop2GlyphInk('#ffffff')],
     'second saved-notice body draws in #ffffff after post-body white reset');
 }));

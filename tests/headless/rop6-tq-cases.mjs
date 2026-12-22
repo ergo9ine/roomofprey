@@ -36,6 +36,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6');
@@ -258,6 +259,7 @@ async function enterStagedBlock(page, base, block) {
     s = await oracle(page);
   }
   assert.equal(s.ds.rop6State, 'mainmenu', `hub reached (block ${block})`);
+  await dismissEntryGuide(page, 'mainmenu');
   await tapDesign(page, 1149, 195, 800); // [p6-VPF] F1 hub-continue ANCHORED: rop6EnterPlay -> startBlock(N)
   s = await poll(page, async () => {
     const v = await oracle(page);
@@ -298,6 +300,10 @@ async function drainToTiming(page, cdp, label, budget) {
   for (let i = 0; i < (budget || 120); i += 1) {
     const o = await oracle(page);
     const ds = o.ds;
+    if (String(ds.rop6EntryGuide || '').indexOf('ingame:1:') === 0) {
+      await dismissEntryGuide(page, 'ingame');
+      continue;
+    }
     if (liveTiming(ds)) return { o, log };
     const waits = String(ds.rop6Waits || '').split(',').filter(Boolean);
     const pop = ds.rop6Popup || '';
@@ -349,10 +355,18 @@ async function drainToTiming(page, cdp, label, budget) {
       empty = 0;
       continue;
     }
-    if (waits.includes('text')) { await tapDesign(page, 640, 384, 260); empty = 0; continue; }
+    if (waits.includes('mono')) {
+      // Timed narration advances on its own now and a tap would only reveal text or spend one tick.
+      // Consecutive automatic narrations chain with no non-mono frame published between them, so the run is one wait here.
+      await page.waitForFunction(() => { const c = document.getElementById('game'); return !!c && !String(c.dataset.rop6Waits || '').split(',').includes('mono'); }, null, { timeout: 30000 });
+      log.push(`mono@${ds.rop6Block}`);
+      empty = 0;
+      continue;
+    }
+    if (waits.includes('text')) { await tapDesign(page, 640, 384, 150); empty = 0; continue; }
     if (waits.includes('talent') || waits.includes('minigame')) throw new Error(`${label}: parked on ${waits.join('+')} at ${ds.rop6Block} before a timing QTE`);
     empty += 1;
-    if (empty > 40) throw new Error(`${label}: drain stalled at ${ds.rop6Block} (waits empty, state=${ds.rop6State}, play=${ds.rop6Play})`);
+    if (empty > 40) throw new Error(`${label}: drain stalled at ${ds.rop6Block} (waits=${waits.join(',') || '-'}, state=${ds.rop6State}, play=${ds.rop6Play})`);
     await page.waitForTimeout(250);
   }
   throw new Error(`${label}: drain budget spent without a timing quick-time`);

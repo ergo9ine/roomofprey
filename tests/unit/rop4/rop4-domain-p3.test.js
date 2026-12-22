@@ -28,6 +28,7 @@ import { createServer } from 'node:http';
 import path, { extname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { chromePath as resolveChromePath } from '../../helpers/chrome-path.mjs';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
 // --- tests/rop4-farside.test.js ---
@@ -430,7 +431,7 @@ async function findChrome() {
       if (info.isFile()) return c;
     } catch { /* try next */ }
   }
-  return null;
+  return resolveChromePath() ?? null;
 }
 
 async function bootPack4ToGame(page) {
@@ -1092,7 +1093,8 @@ test('host modules: SFX range, DrawMapSetBack gate, cancel-as-release, HUD pump 
   const hud = src('src/packs/rop4/host/hud-controller.js');
   assert.ok(!/<= 0x150\b/.test(audio), 'no BGM test with the 0x150 range');
   assert.match(audio, /if \(bg >= 0 && bg <= 0x15\) \{/);
-  assert.match(surfaces, /mapSetBack4[\s\S]{0,240}hudF\.state !== 3\)[\s\S]{0,80}mapSetBackFrame = null/);
+  assert.match(surfaces, /function mapSetBackWanted\(host\) \{[\s\S]{0,400}?Boolean\(s\?\.game\?\.mapSetBack4\)[\s\S]{0,240}?hudF\.state === 3;/);
+  assert.match(surfaces, /function paintMapSetBackTail\(host, ctx\) \{[\s\S]{0,120}?if \(!mapSetBackWanted\(host\)\) \{[\s\S]{0,80}?host\.mapSetBackFrame = null;/);
   assert.match(input, /for \(const entry of host\.rop4Gesture\.cancel\(\)\) void host\.canvasRelease\(event, entry\)/, 'cancel releases EACH id at its last tracked XY (mid 181)');
   assert.match(input, /onBar\(host\.onCanvasCancel\)/);
   assert.match(hud, /createDynamicIntervalLoop\(\{/);

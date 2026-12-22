@@ -48,6 +48,7 @@ import { getRoP5Text, getRoP5CharIndex } from '../core/tables.js';
 import { ROP5_OPT_VOL_DEFAULTS } from '../core/audio.js';
 import { answerRoP5Net } from '../core/net.js';
 import { formHitAt } from './hittest.js';
+import { collectionFolderIndices } from './collection-reader.js';
 import { PackError } from '../../../platform/primitives/errors.js';
 
 function fail(code, message) {
@@ -1300,7 +1301,13 @@ function routeTimelineGeometry(opts) {
   const minX = layoutXs.length > 0 ? Math.min(...layoutXs) : 0;
   const maxX = layoutXs.length > 0 ? Math.max(...layoutXs) : minX;
   const span = Math.round((maxX - minX) * (pitch / nativePitch));
-  const contentW = layoutXs.length > 0 ? span + tileW : 0;
+  // Align the first episode after the opening part marker to the centre
+  // before clipping. Input, drawing and the scrollbar use this same origin.
+  const firstMain = distinctMains[0] ?? minX;
+  const firstX = Math.round((firstMain - minX) * (pitch / nativePitch));
+  const originX = firstMain > minX
+    ? Math.round(surfW / 2 - layout.viewport.x - tileW / 2) - firstX : 0;
+  const contentW = layoutXs.length > 0 ? span + tileW + originX : 0;
   const halfH = Math.floor(tileH / 2);
   const vpTop = layout.viewport.y;
   const vpBottom = layout.viewport.y + layout.viewport.h;
@@ -1313,6 +1320,7 @@ function routeTimelineGeometry(opts) {
     contentW,
     maxScroll: Math.max(0, contentW - layout.viewport.w),
     minX,
+    originX,
     nativePitch,
     yMain,
     ySub,
@@ -1470,7 +1478,7 @@ function routeNodeRowFor(entry, context, index) {
   const offset = Math.round((entry.layoutX - geometry.minX) * (geometry.pitch / geometry.nativePitch));
   const centerY = entry.nodeKind === SUBCHAPTER_KIND_SUB ? geometry.ySub : geometry.yMain;
   const paintRect = Object.freeze({
-    x: viewport.x + offset - scrollX,
+    x: viewport.x + geometry.originX + offset - scrollX,
     y: centerY - Math.floor(geometry.tileH / 2),
     w: geometry.tileW,
     h: geometry.tileH,
@@ -1499,6 +1507,7 @@ function routeNodeRowFor(entry, context, index) {
     vectorIndex: entry.vectorIndex,
     chapter: node.chapter,
     state: node.state,
+    playable: node.playable,
     bgSpriteSet: node.bgSpriteSet,
     numSpriteSet: node.numSpriteSet,
     titleSpriteSet: node.titleSpriteSet ?? null,
@@ -3250,6 +3259,14 @@ const COLLECTION_TAB_W = 160;
 const COLLECTION_TAB_H = 80;
 const COLLECTION_CREST_RECT = Object.freeze({ x: 0, y: 0, w: 114, h: 231 });
 const COLLECTION_DOSSIER_TOGGLE_RECT = Object.freeze({ x: 878, y: 556, w: 80, h: 80 });
+/** Form 56 painted character portraits (`CharSlot_*` panels in `1_55.bin`):
+ *  three 110x130 slots at x=212, y=161/281/401. Hit rows must use these
+ *  rects (scaled), not the generic five-row list pane. */
+const COLLECTION_CHARACTER_SLOTS = 3;
+const COLLECTION_CHARACTER_PORTRAIT_X = 212;
+const COLLECTION_CHARACTER_SLOT_Y = Object.freeze([161, 281, 401]);
+const COLLECTION_CHARACTER_PORTRAIT_W = 110;
+const COLLECTION_CHARACTER_PORTRAIT_H = 130;
 const COLLECTION_DETAIL_THUMB_RECT = Object.freeze({ x: 159, y: 200, w: 260, h: 260 });
 /** Form 15 (`1_14.bin`) page-button touch rects: regs 25/26. */
 const COLLECTION_DETAIL_PREV_RECT = Object.freeze({ x: 0, y: 100, w: 100, h: 540 });
@@ -3335,6 +3352,32 @@ export function rop5CollectionIntroItems(tables, chapter, state = null) {
 /** First finite non-negative tick wins (explicit opts first, then a tick
  *  carried on the source model/state across a rebuild); else 0. Keeps the
  *  per-frame ProcessTick count alive when a view is rebuilt mid-appear. */
+/** Form 56 character-window start: explicit `charStart` (view, then state),
+ *  else the window holding `selected` — the same derivation the cfl-ui
+ *  bridge snapshot uses, so painted portraits and hit rows stay aligned. */
+function collectionCharStartOf(view) {
+  if (Number.isInteger(view?.charStart) && view.charStart >= 0) return view.charStart;
+  const stateStart = view?.state?.charStart;
+  if (Number.isInteger(stateStart) && stateStart >= 0) return stateStart;
+  const sel = view?.selected;
+  return Number.isInteger(sel) && sel >= 0
+    ? Math.floor(sel / COLLECTION_CHARACTER_SLOTS) * COLLECTION_CHARACTER_SLOTS
+    : 0;
+}
+
+/** Last full-page character-window start (windows step by the 3 slots). */
+function collectionCharWindowMaxStart(list) {
+  const n = Array.isArray(list) ? list.length : 0;
+  return n === 0 ? 0 : Math.floor((n - 1) / COLLECTION_CHARACTER_SLOTS) * COLLECTION_CHARACTER_SLOTS;
+}
+
+/** An item may open/select only when the live list itself says it is open
+ *  (mirrors the bridge painter: unflagged is open, `unlocked:false` /
+ *  `locked:true` is withheld). Row flags alone are never trusted. */
+function collectionItemOpenable(item) {
+  return Boolean(item) && item.unlocked !== false && item.locked !== true;
+}
+
 function viewTickOf(primary, secondary) {
   if (Number.isFinite(primary) && primary >= 0) return Math.trunc(primary);
   if (Number.isFinite(secondary) && secondary >= 0) return Math.trunc(secondary);
@@ -3367,6 +3410,7 @@ export function createRoP5CollectionView(state, opts = {}) {
     chapter = null,
     dossierMode = 1,
     detailFullscreen = false,
+    charStart = null,
     tick = 0,
     subformTick = null,
   } = opts;
@@ -3386,6 +3430,12 @@ export function createRoP5CollectionView(state, opts = {}) {
     pageSize,
     page,
     selected,
+    // Form 56 character window start (see `collectionCharStartOf`).
+    charStart: Number.isInteger(charStart) && charStart >= 0
+      ? charStart
+      : (Number.isInteger(selected) && selected >= 0
+        ? Math.floor(selected / COLLECTION_CHARACTER_SLOTS) * COLLECTION_CHARACTER_SLOTS
+        : 0),
     tab: resolvedTab,
     formId: collectionFormIdOfTab(resolvedTab),
     dossierMode: dossierMode === 0 ? 0 : 1,
@@ -3410,7 +3460,14 @@ export function createRoP5CollectionView(state, opts = {}) {
 export function roP5CollectionPageCount(view) {
   checkCollectionView(view);
   const list = view.state.items[view.state.activeCategory] ?? [];
-  return Math.max(1, Math.ceil(list.length / view.pageSize));
+  if (view.tab === 'character') {
+    if (view.dossierMode !== 0) return Math.max(1, Math.ceil(list.length / COLLECTION_CHARACTER_SLOTS));
+    const selected = list[view.selected >= 0 ? view.selected : 0];
+    const notes = selected?.notes?.filter(collectionItemOpenable) ?? [];
+    return collectionItemOpenable(selected) ? Math.max(1, Math.ceil(notes.length / 2)) : 1;
+  }
+  const count = view.formId === ROP5_FORM_COLLECTION_OTHER ? collectionFolderView(view).ids.length : list.length;
+  return Math.max(1, Math.ceil(count / view.pageSize));
 }
 
 function collectionItemRow(it, idx, catCounts, pane, row) {
@@ -3439,35 +3496,97 @@ function collectionItemRow(it, idx, catCounts, pane, row) {
   });
 }
 
-function collectionItemRows(view, pane, bodyY, bodyH, page) {
+function collectionFolderView(view) {
+  const groups = collectionFolderIndices(view.state.items[view.state.activeCategory] ?? []);
+  const start = view.folderWindowStart ?? 0;
+  const slot = view.folderIndex ?? 0;
+  return { groups, start, slot, ids: groups[start + slot] ?? [] };
+}
+
+function collectionOtherRows(view, sx, sy, page) {
+  const { groups, start, ids } = collectionFolderView(view);
   const list = view.state.items[view.state.activeCategory] ?? [];
-  const baseH = Math.floor(bodyH / view.pageSize);
-  const extraH = bodyH % view.pageSize;
-  const catCounts = view.state.counts?.byCategory?.[view.state.activeCategory] ?? { unlocked: 0, total: 0 };
-  const start = page * view.pageSize;
+  const counts = view.state.counts?.byCategory?.[view.state.activeCategory] ?? { unlocked: 0, total: 0 };
   const rows = [];
-  let rowY = bodyY;
-  for (let r = 0; r < view.pageSize; r += 1) {
-    const rowH = baseH + (r < extraH ? 1 : 0); // zero-gap distribution (P5-UI-02)
-    const idx = start + r;
-    if (idx >= list.length) break;
-    rows.push(collectionItemRow(list[idx], idx, catCounts, pane, { y: rowY, h: rowH }));
-    rowY += rowH;
+  for (let i = 0; i < 3 && i + start < groups.length; i++) {
+    rows.push(Object.freeze({
+      kind: 'folder', panel: `Folder_${i}`, id: i, reg: 12 + i,
+      rect: collectionScaleRect({ x: 186, y: 178 + 119 * i, w: 162, h: 118 }, sx, sy),
+    }));
+  }
+  const offset = page * view.pageSize;
+  ids.slice(offset, offset + view.pageSize).forEach((id, i) => {
+    // Each 70px label is centred inside one of the five 72px rows.
+    const rect = collectionScaleRect({ x: 415, y: 179 + 72 * i, w: 545, h: 72 }, sx, sy);
+    rows.push(collectionItemRow(list[id], id, counts, rect, rect));
+  });
+  return rows;
+}
+
+// The left strip moves the three visible folders. The right strip pages
+// through their contents. In portrait mode only the left strip is drawn.
+const COLLECTION_ARROWS = [
+  { side: 'prev', label: '이전', folder: 'FolderUp', panel: 'PagePrev', reg: 400, folderY: 151, dossierY: 119, pageY: 154 },
+  { side: 'next', label: '다음', folder: 'FolderDown', panel: 'PageNext', reg: 401, folderY: 529, dossierY: 554, pageY: 529 },
+];
+
+function collectionScrollRows(view, sx, sy, page, count) {
+  const char = view.tab === 'character';
+  const portraits = char && view.dossierMode !== 0;
+  const start = char ? collectionCharStartOf(view) : (view.folderWindowStart ?? 0);
+  const total = char ? view.state.items[0].length : collectionFolderView(view).groups.length;
+  const folderEdges = [start <= 0, start + 3 >= total];
+  const pageEdges = portraits ? folderEdges : [page <= 0, page >= count - 1];
+  const folderReg = char ? 65 : 71;
+  const rows = [];
+  for (const [index, arrow] of COLLECTION_ARROWS.entries()) {
+    const { side, label } = arrow;
+    const left = collectionScaleRect({ x: 238, y: arrow.folderY, w: 58, h: 38 }, sx, sy);
+    if (!portraits && !folderEdges[index]) {
+      rows.push(Object.freeze({
+        kind: 'folder-scroll', panel: arrow.folder, id: side,
+        commonReg: folderReg + index, reg: 500, label, rect: left,
+      }));
+    }
+    const right = char ? { x: 612, y: arrow.dossierY } : { x: 622, y: arrow.pageY };
+    const disabled = pageEdges[index];
+    rows.push(Object.freeze({
+      kind: side, panel: arrow.panel, id: side, label,
+      reg: disabled ? 1 : arrow.reg, disabled,
+      rect: portraits ? left : collectionScaleRect({ ...right, w: 58, h: 38 }, sx, sy),
+    }));
   }
   return rows;
 }
 
-function collectionBottomRows({ surfW, surfH, pane, bottomH, page, pageCount }) {
-  const halfW = Math.trunc(pane.w / 2);
-  const btnY = surfH - bottomH;
-  // Native Form 58 file-scroll regs: CharForm 67/68, OtherForm 73/74
-  // (up = page-1). `collectionBottomRows` has no tab context beyond the
-  // page, so the router resolves the reg from the frame formId.
-  return [
-    Object.freeze({ id: 'prev', kind: 'prev', panel: 'PagePrev', label: '이전', reg: 400, disabled: page <= 0, rect: Object.freeze({ x: pane.x, y: btnY, w: halfW, h: bottomH }) }),
-    collectionCancelRow(surfW, surfH),
-    Object.freeze({ id: 'next', kind: 'next', panel: 'PageNext', label: '다음', reg: 401, disabled: page >= pageCount - 1, rect: Object.freeze({ x: pane.x + halfW, y: btnY, w: pane.w - halfW, h: bottomH }) }),
-  ];
+/** Form 56 character rows: the three painted portrait slots for the
+ *  current window (`charStart`), scaled to the surface — the rects the
+ *  portraits are actually drawn at, so a tap lands on the character the
+ *  finger is on. Row shape stays the generic item row (masked when
+ *  locked) plus `category`/`charIndex`/`slot` provenance. */
+function collectionCharacterRows(view, sx, sy) {
+  const list = view.state.items[ROP5_COLLECTION_CATEGORY.CHARACTER] ?? [];
+  const catCounts = view.state.counts?.byCategory?.[ROP5_COLLECTION_CATEGORY.CHARACTER] ?? { unlocked: 0, total: 0 };
+  const start = collectionCharStartOf(view);
+  const rows = [];
+  for (let slot = 0; slot < COLLECTION_CHARACTER_SLOTS; slot += 1) {
+    const idx = start + slot;
+    if (idx >= list.length) break;
+    const rect = collectionScaleRect({
+      x: COLLECTION_CHARACTER_PORTRAIT_X,
+      y: COLLECTION_CHARACTER_SLOT_Y[slot],
+      w: COLLECTION_CHARACTER_PORTRAIT_W,
+      h: COLLECTION_CHARACTER_PORTRAIT_H,
+    }, sx, sy);
+    const row = collectionItemRow(list[idx], idx, catCounts, { x: rect.x, w: rect.w }, { y: rect.y, h: rect.h });
+    rows.push(Object.freeze({
+      ...row,
+      category: ROP5_COLLECTION_CATEGORY.CHARACTER,
+      charIndex: idx,
+      slot,
+    }));
+  }
+  return rows;
 }
 
 /**
@@ -3488,11 +3607,6 @@ export function roP5CollectionViewRows(view, surfW, surfH) {
   }
   const sx = surfW / 960;
   const sy = surfH / 640;
-  const bottomH = Math.max(28, Math.trunc(surfH * 0.16));
-  const bodyY = Math.round(132 * sy);
-  const bodyH = Math.max(1, surfH - bodyY - bottomH);
-  const paneX = Math.round(200 * sx);
-  const pane = Object.freeze({ x: paneX, w: Math.max(1, surfW - paneX) });
   const pageCount = roP5CollectionPageCount(view);
   const page = Math.min(view.page, pageCount - 1);
   if (view.tab === 'detail' && view.detailFullscreen === true) {
@@ -3521,9 +3635,10 @@ export function roP5CollectionViewRows(view, surfW, surfH) {
     : [];
   return Object.freeze([
     ...common,
-    ...collectionItemRows(view, pane, bodyY, bodyH, page),
+    ...(view.tab === 'character' ? collectionCharacterRows(view, sx, sy) : collectionOtherRows(view, sx, sy, page)),
     ...extras,
-    ...collectionBottomRows({ surfW, surfH, pane, bottomH, page, pageCount }),
+    ...collectionScrollRows(view, sx, sy, page, pageCount),
+    collectionCancelRow(surfW, surfH),
   ]);
 }
 
@@ -3531,8 +3646,8 @@ function collectionScaleRect(base, sx, sy) {
   return Object.freeze({
     x: Math.round(base.x * sx),
     y: Math.round(base.y * sy),
-    w: Math.max(1, Math.round(base.w * sx)),
-    h: Math.max(1, Math.round(base.h * sy)),
+    w: Math.max(1, Math.round((base.x + base.w) * sx) - Math.round(base.x * sx)),
+    h: Math.max(1, Math.round((base.y + base.h) * sy) - Math.round(base.y * sy)),
   });
 }
 
@@ -3675,7 +3790,8 @@ function collectionTabActivate(view, row) {
   return {
     view: Object.freeze({
       ...view, state, tab, formId,
-      page: 0, selected: -1, detailFullscreen: false, subformTick: 0,
+      page: 0, selected: -1, charStart: 0, folderIndex: 0, folderWindowStart: 0,
+      detailFullscreen: false, subformTick: 0,
     }),
     // Native tab switch (event_extra_and_collection_nav): ui_sound(24)
     // then the sub-form opens (56 Character / 57 CaseFile) over the
@@ -3687,20 +3803,92 @@ function collectionTabActivate(view, row) {
   };
 }
 
+function collectionLockedRefusal(view) {
+  return {
+    view,
+    fx: Object.freeze([{ type: 'refusal', reason: 'rop5-collection-item-locked', at: '@0x12ac62 (locked tile, identity withheld)' }]),
+  };
+}
+
+/**
+ * Character portrait tap: select that character on Form 56 (bust/profile
+ * or note cards follow `selected` + `dossierMode` in the bridge snapshot).
+ * It never opens the Form 15 common-info detail — that form is the
+ * case/location/misc reader, and feeding it a character index used to
+ * surface the same-numbered case (locked or not). Locked characters are
+ * a data refusal with the view untouched.
+ */
+function collectionCharacterSelectActivate(view, idx) {
+  const charState = view.state.activeCategory === ROP5_COLLECTION_CATEGORY.CHARACTER
+    ? view.state
+    : selectRoP5CollectionCategory(view.state, ROP5_COLLECTION_CATEGORY.CHARACTER);
+  const list = charState.items[ROP5_COLLECTION_CATEGORY.CHARACTER] ?? [];
+  const item = Number.isInteger(idx) ? list[idx] : null;
+  if (!collectionItemOpenable(item)) return collectionLockedRefusal(view);
+  const state = selectRoP5CollectionItem(charState, idx);
+  return {
+    view: Object.freeze({
+      ...view, state, tab: 'character', formId: ROP5_FORM_COLLECTION_CHAR,
+      selected: idx, charStart: collectionCharStartOf(view), page: view.dossierMode === 0 ? 0 : view.page, detailFullscreen: false,
+    }),
+    fx: Object.freeze([{
+      type: 'collection-character-select',
+      category: ROP5_COLLECTION_CATEGORY.CHARACTER,
+      index: idx,
+      dossierMode: view.dossierMode,
+    }]),
+  };
+}
+
 function collectionDetailOpenActivate(view, row) {
-  if (!row.unlocked) {
-    return {
-      view,
-      fx: Object.freeze([{ type: 'refusal', reason: 'rop5-collection-item-locked', at: '@0x12ac62 (locked tile, identity withheld)' }]),
-    };
+  // Characters select on Form 56; only case/location/misc open Form 15.
+  if (view.state.activeCategory === ROP5_COLLECTION_CATEGORY.CHARACTER) {
+    return collectionCharacterSelectActivate(view, row?.id);
   }
+  // Validate against the live list, not the (possibly stale/forged) row:
+  // a locked or out-of-range entry can never reach the detail reader.
+  const list = view.state.items[view.state.activeCategory] ?? [];
+  const item = Number.isInteger(row?.id) ? list[row.id] : null;
+  if (!collectionItemOpenable(item)) return collectionLockedRefusal(view);
   const state = selectRoP5CollectionItem(view.state, row.id);
   return {
     view: Object.freeze({
       ...view, state, tab: 'detail', formId: ROP5_FORM_COMMON_INFO,
-      selected: row.id, detailFullscreen: false, subformTick: 0,
+      selected: row.id, bodyLine: 0, detailFullscreen: false, subformTick: 0,
     }),
     fx: Object.freeze([{ type: 'collection-select', category: state.activeCategory, index: row.id }]),
+  };
+}
+
+function collectionFolderActivate(view, row) {
+  const { groups, start } = collectionFolderView(view);
+  if (!Number.isInteger(row.id) || row.id < 0 || row.id >= 3 || !groups[start + row.id]) return collectionLockedRefusal(view);
+  return {
+    view: Object.freeze({ ...view, folderIndex: row.id, page: 0, selected: -1 }),
+    fx: Object.freeze([{ type: 'collection-folder', index: start + row.id }]),
+  };
+}
+
+function collectionDetailStep(view, row) {
+  // `__SetPageScrollDir` @0x12d8f0: dir>0 (LeftPageBtn) -> Prev valid,
+  // dir<0 (RightPageBtn) -> Next valid, wrapping at both ends; sound 34
+  // tails the call (@0x12d97c). The native dir latch `[form+0x13d]` is
+  // cleared when `__ProcPageScroll` @0x12d3ae finishes, so successive
+  // ACT taps step one valid entry each.
+  const dir = row.kind === 'detail-next' ? 1 : -1;
+  const list = view.state.items[view.state.activeCategory] ?? [];
+  const from = Number.isInteger(view.selected) && view.selected >= 0 ? view.selected : 0;
+  const to = collectionValidStepIndex(list, from, dir);
+  if (to < 0 || to === from) {
+    return { view, fx: Object.freeze([{ type: 'refusal', reason: 'rop5-collection-detail-no-valid' }]) };
+  }
+  const state = selectRoP5CollectionItem(view.state, to);
+  return {
+    view: Object.freeze({ ...view, state, selected: to, bodyLine: 0, detailFullscreen: false }),
+    fx: Object.freeze([
+      { type: 'sound', id: 34 },
+      { type: 'collection-detail-page', dir, index: to, category: state.activeCategory },
+    ]),
   };
 }
 
@@ -3712,8 +3900,11 @@ function collectionDetailOpenActivate(view, row) {
 export function roP5CollectionActivate(view, row) {
   checkCollectionView(view);
   if (!row || !row.kind) fail('collection-row', 'activate needs a collection row');
-  const pageCount = roP5CollectionPageCount(view);
   if (row.kind === 'tab') return collectionTabActivate(view, row);
+  if (row.kind === 'folder-scroll') return rop5CollectionCommonPress(view, row.commonReg);
+  if (row.kind === 'folder' && view.formId === ROP5_FORM_COLLECTION_OTHER) {
+    return collectionFolderActivate(view, row);
+  }
   if (row.kind === 'crest') {
     return {
       view: Object.freeze({
@@ -3725,7 +3916,7 @@ export function roP5CollectionActivate(view, row) {
   if (row.kind === 'dossier-toggle') {
     const dossierMode = view.dossierMode === 0 ? 1 : 0;
     return {
-      view: Object.freeze({ ...view, dossierMode }),
+      view: Object.freeze({ ...view, dossierMode, page: dossierMode ? Math.floor(collectionCharStartOf(view) / COLLECTION_CHARACTER_SLOTS) : 0 }),
       fx: Object.freeze([{ type: 'collection-dossier', dossierMode }]),
     };
   }
@@ -3736,26 +3927,7 @@ export function roP5CollectionActivate(view, row) {
     };
   }
   if (row.kind === 'detail-prev' || row.kind === 'detail-next') {
-    // `__SetPageScrollDir` @0x12d8f0: dir>0 (LeftPageBtn) -> Prev valid,
-    // dir<0 (RightPageBtn) -> Next valid, wrapping at both ends; sound 34
-    // tails the call (@0x12d97c). The native dir latch `[form+0x13d]` is
-    // cleared when `__ProcPageScroll` @0x12d3ae finishes, so successive
-    // ACT taps step one valid entry each.
-    const dir = row.kind === 'detail-next' ? 1 : -1;
-    const list = view.state.items[view.state.activeCategory] ?? [];
-    const from = Number.isInteger(view.selected) && view.selected >= 0 ? view.selected : 0;
-    const to = collectionValidStepIndex(list, from, dir);
-    if (to < 0 || to === from) {
-      return { view, fx: Object.freeze([{ type: 'refusal', reason: 'rop5-collection-detail-no-valid' }]) };
-    }
-    const state = selectRoP5CollectionItem(view.state, to);
-    return {
-      view: Object.freeze({ ...view, state, selected: to, detailFullscreen: false }),
-      fx: Object.freeze([
-        { type: 'sound', id: 34 },
-        { type: 'collection-detail-page', dir, index: to, category: state.activeCategory },
-      ]),
-    };
+    return collectionDetailStep(view, row);
   }
   if (row.kind === 'detail-fullscreen-close') {
     return {
@@ -3763,19 +3935,18 @@ export function roP5CollectionActivate(view, row) {
       fx: Object.freeze([{ type: 'collection-detail-fullscreen', fullscreen: false, category: view.state.activeCategory, index: view.selected }]),
     };
   }
-  if (row.kind === 'prev') {
-    if (row.disabled) return { view, fx: Object.freeze([{ type: 'refusal', reason: 'rop5-collection-page-min' }]) };
-    return { view: Object.freeze({ ...view, page: view.page - 1, selected: -1 }), fx: Object.freeze([{ type: 'collection-page', page: view.page - 1 }]) };
-  }
-  if (row.kind === 'next') {
-    if (row.disabled) return { view, fx: Object.freeze([{ type: 'refusal', reason: 'rop5-collection-page-max' }]) };
-    const next = Math.min(view.page + 1, pageCount - 1);
-    return { view: Object.freeze({ ...view, page: next, selected: -1 }), fx: Object.freeze([{ type: 'collection-page', page: next }]) };
+  if (row.kind === 'prev' || row.kind === 'next') {
+    return collectionFileScroll(view, row.kind === 'prev' ? -1 : 1, 'page-row');
   }
   if (row.kind === 'cancel') {
     return { view, fx: Object.freeze([{ type: 'close' }]) };
   }
-  if (row.kind === 'item') return collectionDetailOpenActivate(view, row);
+  if (row.kind === 'item') {
+    if (view.tab === 'character' || view.state.activeCategory === ROP5_COLLECTION_CATEGORY.CHARACTER) {
+      return collectionCharacterSelectActivate(view, row.id);
+    }
+    return collectionDetailOpenActivate(view, row);
+  }
   if (row.kind === 'intro-item') {
     const castView = view.state.activeCategory === ROP5_COLLECTION_CATEGORY.CASEFILE
       ? view
@@ -3787,17 +3958,26 @@ export function roP5CollectionActivate(view, row) {
 
 /** Form 58 folder count (distinct folder keys of the active category, paint's grouping). */
 function collectionFolderTotal(view) {
-  const list = view.state?.items?.[view.state.activeCategory] ?? [];
-  const seen = new Set();
-  for (const item of list) {
-    const key = item?.folder ?? item?.tag ?? item?.area ?? item?.categoryName ?? item?.artwork?.tag ?? item?.artwork?.area ?? item?.artwork?.categoryName ?? '';
-    seen.add(typeof key === 'string' ? key : String(key));
-  }
-  return seen.size;
+  return collectionFolderView(view).groups.length;
 }
 
 /** Folder scroll (`__SetScrollValue(1, dir)` @0x125da2/@0x12b588): window start +-1, clamped. */
 function collectionFolderScroll(view, dir, role) {
+  // CharForm folder scroll moves the 3-portrait window itself (step 1,
+  // clamped to the last full window), not a folder grouping.
+  if (view.state.activeCategory === ROP5_COLLECTION_CATEGORY.CHARACTER) {
+    const list = view.state.items[ROP5_COLLECTION_CATEGORY.CHARACTER] ?? [];
+    const maxStart = Math.max(0, list.length - COLLECTION_CHARACTER_SLOTS);
+    const start = collectionCharStartOf(view);
+    const next = Math.max(0, Math.min(maxStart, start - (dir > 0 ? 1 : -1)));
+    if (next === start) {
+      return { view, fx: Object.freeze([{ type: 'refusal', reason: dir > 0 ? 'rop5-collection-folder-min' : 'rop5-collection-folder-max' }]) };
+    }
+    return {
+      view: Object.freeze({ ...view, charStart: next, folderWindowStart: next }),
+      fx: Object.freeze([{ type: 'collection-folder-scroll', dir, start: next, role }]),
+    };
+  }
   const total = collectionFolderTotal(view);
   const maxStart = Math.max(0, total - 3);
   const start = Number.isInteger(view.folderWindowStart) ? view.folderWindowStart : 0;
@@ -3806,20 +3986,37 @@ function collectionFolderScroll(view, dir, role) {
     return { view, fx: Object.freeze([{ type: 'refusal', reason: dir > 0 ? 'rop5-collection-folder-min' : 'rop5-collection-folder-max' }]) };
   }
   return {
-    view: Object.freeze({ ...view, folderWindowStart: next }),
+    view: Object.freeze({ ...view, folderWindowStart: next, page: 0, selected: -1 }),
     fx: Object.freeze([{ type: 'collection-folder-scroll', dir, start: next, role }]),
   };
 }
 
 /** File scroll (`__SetScrollValue(2, dir)`): the item page steps with the list. */
 function collectionFileScroll(view, dir, role) {
+  // 1-card CharForm: paging steps the portrait window by a full slot page
+  // (selection preserved; `page` follows as the window index). 2-card
+  // CharForm keeps paging the note-card file list via `page`.
+  if (view.tab === 'character' && view.dossierMode !== 0) {
+    const list = view.state.items[ROP5_COLLECTION_CATEGORY.CHARACTER] ?? [];
+    const maxStart = collectionCharWindowMaxStart(list);
+    const start = collectionCharStartOf(view);
+    const next = Math.max(0, Math.min(maxStart, start + (dir > 0 ? COLLECTION_CHARACTER_SLOTS : -COLLECTION_CHARACTER_SLOTS)));
+    if (next === start) {
+      return { view, fx: Object.freeze([{ type: 'refusal', reason: dir > 0 ? 'rop5-collection-page-max' : 'rop5-collection-page-min' }]) };
+    }
+    const page = Math.floor(next / COLLECTION_CHARACTER_SLOTS);
+    return {
+      view: Object.freeze({ ...view, charStart: next, page }),
+      fx: Object.freeze([{ type: 'collection-page', page, dir, role, charStart: next }]),
+    };
+  }
   const pageCount = roP5CollectionPageCount(view);
   const next = view.page + dir;
   if (next < 0 || next >= pageCount) {
     return { view, fx: Object.freeze([{ type: 'refusal', reason: dir > 0 ? 'rop5-collection-page-max' : 'rop5-collection-page-min' }]) };
   }
   return {
-    view: Object.freeze({ ...view, page: next, selected: -1 }),
+    view: Object.freeze({ ...view, page: next, selected: view.tab === 'character' ? view.selected : -1 }),
     fx: Object.freeze([{ type: 'collection-page', page: next, dir, role }]),
   };
 }
@@ -4056,6 +4253,14 @@ function buildExtraCategoryFolders(def, items, unreadPred) {
   }));
 }
 
+function extraEndingIcon(tables, idx) {
+  // Handler1::__DrawItemIcon_Ending @0x131892. SET_12+6 indexes the
+  // BAD, normal and true images in reverse order in SET_40.
+  const kind = extraInt16(tables, 'SET_12', idx, 6);
+  if (![0, 1, 2].includes(kind)) return null;
+  return extraInt16(tables, 'SET_40', 215 - kind, 2); // +0x35e, +0x35a, +0x356
+}
+
 function buildExtraItem(tables, def, idx, total, isUnlocked, unreadPred) {
   const open = isUnlocked(def.category, idx) === true;
   const unread = unreadPred ? Boolean(open && unreadPred(def.category, idx)) : false;
@@ -4084,6 +4289,8 @@ function buildExtraItem(tables, def, idx, total, isUnlocked, unreadPred) {
     condition,
     unlocked: open,
     ...(unreadPred ? { unread } : {}),
+    ...(open && def.category === ROP5_EXTRA_CATEGORY.ENDING ? { endingIcon: extraEndingIcon(tables, idx) } : {}),
+    ...(!open && def.category === ROP5_EXTRA_CATEGORY.ENDING ? { lockedHint: extraText(tables, 'SET_39', 131, 0) } : {}),
     ...folderFields,
     bgmId,
     bgmTrackId: bgmId,
@@ -4318,7 +4525,7 @@ function extraPageItemRow(view, item, idx, layout) {
     spriteSetNo: item.unlocked ? (item.imgSet ?? item.spriteSetNo ?? null) : null,
     selected: view.selected === idx,
     playing,
-    unread: 0,
+    unread: item.unread ? 1 : 0,
     reg: 100 + r,
     rect: Object.freeze({ x: itemX, y: rowY, w: itemW, h }),
     // Ending/Achievement rows hit-test on the icon touch panel only
@@ -4382,7 +4589,11 @@ function extraPageBottomRows(view, ctx) {
   const btnY = surfH - bottomH;
   const rows = [];
   const rect = (x, w) => Object.freeze({ x, y: btnY, w, h: bottomH });
-  rows.push(Object.freeze({ id: 'prev', kind: 'prev', panel: 'ExtraPrev', label: '이전', reg: 400, disabled: page <= 0, rect: rect(0, btnW) }));
+  // Forms 49..52 place the two arrows above and below the list, with
+  // a slightly wider left panel on the two folder forms.
+  const arrowX = view.activeCategory <= ROP5_EXTRA_CATEGORY.ACHIEVEMENT ? 614 : 622;
+  const arrow = (y) => extraScaleRect({ x: arrowX, y, w: 60, h: 42 }, surfW, surfH);
+  rows.push(Object.freeze({ id: 'prev', kind: 'prev', panel: 'ExtraPrev', label: '이전', reg: 400, disabled: page <= 0, rect: arrow(90) }));
   if (view.activeCategory === ROP5_EXTRA_CATEGORY.ARTWORK) {
     const fs = view.fullscreen === true || (view.fullscreenArtwork && typeof view.fullscreenArtwork === 'object');
     rows.push(Object.freeze({
@@ -4393,7 +4604,7 @@ function extraPageBottomRows(view, ctx) {
   } else if (view.activeCategory === ROP5_EXTRA_CATEGORY.SOUNDTRACK) {
     rows.push(extraJukeboxRow(view, surfW, surfH));
   }
-  rows.push(Object.freeze({ id: 'next', kind: 'next', panel: 'ExtraNext', label: '다음', reg: 401, disabled: page >= pageCount - 1, rect: rect(btnW * 2, surfW - btnW * 2) }));
+  rows.push(Object.freeze({ id: 'next', kind: 'next', panel: 'ExtraNext', label: '다음', reg: 401, disabled: page >= pageCount - 1, rect: arrow(476) }));
   rows.push(Object.freeze({ id: 'cancel', kind: 'cancel', panel: 'ExtraCancel', label: '뒤로', reg: 999, rect: extraCancelRect(surfW, surfH) }));
   return rows;
 }
@@ -4479,6 +4690,7 @@ function extraHubActivate(view, row) {
     activeCategory: category,
     page: 0,
     selected: -1,
+    previewIndex: null,
     hub: false,
     formId: ROP5_EXTRA_FIRST_PAGE_FORM + category,
     menu: def?.key ?? 'ending',
@@ -4523,6 +4735,7 @@ function extraCancelActivate(view) {
     formId: ROP5_EXTRA_HUB_FORM,
     menu: 'hub',
     selected: -1,
+    previewIndex: null,
     fullscreen: false,
     artworkFullscreen: false,
     fullscreenArtwork: null,
@@ -4624,7 +4837,38 @@ function extraSoundtrackActivate(view, row) {
   };
 }
 
+function readEnding(view, idx) {
+  const cat = view.categories[ROP5_EXTRA_CATEGORY.ENDING];
+  const item = cat?.items[idx];
+  if (!item?.unlocked || !item.unread) return view;
+  const items = cat.items.slice();
+  items[idx] = Object.freeze({ ...item, unread: false });
+  const categories = view.categories.slice();
+  categories[ROP5_EXTRA_CATEGORY.ENDING] = Object.freeze({
+    ...cat, items: Object.freeze(items), unread: Math.max(0, cat.unread - 1),
+  });
+  return { ...view, categories: Object.freeze(categories) };
+}
+
 function extraItemActivate(view, row) {
+  // The ending list previews the locked card and plays its focus sound.
+  // Only unlocked items become replay targets or consume the unread flag.
+  if (view.activeCategory === ROP5_EXTRA_CATEGORY.ENDING && view.categories[view.activeCategory].items[row.id]) {
+    const item = view.categories[view.activeCategory].items[row.id];
+    const open = Boolean(row.unlocked && item.unlocked);
+    const current = open ? readEnding(view, row.id) : view;
+    return {
+      view: Object.freeze({
+        ...current, selected: open ? row.id : -1, previewIndex: open ? null : row.id,
+        fullscreen: false, artworkFullscreen: false, fullscreenArtwork: null,
+      }),
+      fx: Object.freeze([
+        { type: 'sound', id: 98 },
+        open ? { type: 'extra-select', category: view.activeCategory, index: row.id }
+          : { type: 'refusal', reason: 'rop5-extra-item-locked' },
+      ]),
+    };
+  }
   if (!row.unlocked) return { view, fx: Object.freeze([{ type: 'refusal', reason: 'rop5-extra-item-locked' }]) };
   const category = view.activeCategory;
   if (category === ROP5_EXTRA_CATEGORY.ARTWORK) return extraArtworkActivate(view, row);
@@ -4726,7 +4970,7 @@ function extraPageStepActivate(view, row, pageCount) {
   }
   const page = row.kind === 'prev' ? view.page - 1 : Math.min(view.page + 1, pageCount - 1);
   return {
-    view: Object.freeze({ ...view, page, selected: -1 }),
+    view: Object.freeze({ ...view, page, selected: -1, previewIndex: null }),
     fx: Object.freeze([{ type: 'extra-page', page }]),
   };
 }
@@ -4780,7 +5024,7 @@ export function rop5ExtraActivate(view, row) {
   if (!row || !row.kind) fail('extra-row', 'activate needs an Extra row');
   if (row.kind === 'medallion' || row.kind === 'tab') {
     if (extraIsHub(view) || row.kind === 'medallion') return extraHubActivate(view, row);
-    return { view: Object.freeze({ ...view, activeCategory: row.id, page: 0, selected: -1, fullscreenArtwork: null, fullscreen: false, artworkFullscreen: false }), fx: Object.freeze([{ type: 'extra-category', category: row.id }]) };
+    return { view: Object.freeze({ ...view, activeCategory: row.id, page: 0, selected: -1, previewIndex: null, fullscreenArtwork: null, fullscreen: false, artworkFullscreen: false }), fx: Object.freeze([{ type: 'extra-category', category: row.id }]) };
   }
   if (row.kind === 'folder') return extraFolderActivate(view, row);
   if (row.kind === 'prev' || row.kind === 'next') {

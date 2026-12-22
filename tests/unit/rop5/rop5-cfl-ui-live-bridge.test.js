@@ -21,6 +21,7 @@ import {
   parseImageInfos,
   parseImageMappings,
 } from '../../../src/platform/primitives/ftt-container.js';
+import { roP5SubsHit, roP5SubsRows } from '../../../src/packs/rop5/ui/inquiry.js';
 import { createRoP5CflUiBridge, loadRoP5TitleForms } from '../../../src/packs/rop5/host/cfl-ui-bridge.js';
 import {
   rop5PlayBacklogClose,
@@ -34,6 +35,7 @@ import {
   rop5PlayPaintRoP5GoalBanner,
   rop5PlayPaintRoP5InvenDrawer,
   rop5PlayPaintJigsowOverlay,
+  rop5PlayPaintJigsowPieceOp,
   rop5PlaySceneView,
 } from '../../../src/packs/rop5/host/boot-play-view.js';
 import { paintRoP5RouterStack } from '../../../src/packs/rop5/render/form-paint.js';
@@ -1193,6 +1195,76 @@ test('live bridge: WorldMap Form 35 mounts, updates selected pin without remount
   });
 });
 
+test('audit #06: changing the inquiry cursor updates the answer independently from the action', () => {
+  withFontMetrics(() => {
+    const { assets, events, bridge } = createHarness();
+    const answerTexts = ['첫 번째 진술입니다.', '두 번째 진술입니다.'];
+    for (const cursor of [0, 1, 0]) {
+      events.length = 0;
+      bridge.paintRouterFrame(recordingCtx(), {
+        screen: 'inquiry', formId: 31,
+        inquiryView: { stage: 'answer', statement: '누구입니까?', answerLabel: '추궁하기', answerTexts, cursor },
+      }, assets);
+      assertCanonicalTraceEvents(events, 'inquiry cursor');
+      const copy = (role) => events.find((e) => e.op.role === role)?.op.text;
+      assert.equal(copy('inquiry-answer'), answerTexts[cursor]);
+      assert.equal(copy('inquiry-statement'), '누구입니까?');
+      assert.equal(copy('inquiry-answer-label'), '추궁하기');
+    }
+  });
+});
+
+test('audit #10: Subs draws the active question, revealed cards and labels at their hit areas', () => {
+  withFontMetrics(() => {
+    const { assets, events, bridge } = createHarness();
+    const clueTexts = ['쇠파이프: 피 묻은 쇠파이프', '발자국: 신발', '문의 혈흔: 흔적', '단서 4', '단서 5'];
+    for (const [shown, clueImgSet] of [[3, 299], [4, 1327], [5, 1329]]) {
+      const subsView = {
+        stage: 'answer', phase: 'mot', question: { text: '유상일이 든 무기는?' },
+        clueTexts, clueImgSet, shown, selected: 0,
+      };
+      events.length = 0;
+      bridge.paintRouterFrame(recordingCtx(), { screen: 'subs', formId: 34, subsView }, assets);
+      assertCanonicalTraceEvents(events, 'subs cards');
+      const byRole = (role) => events.map((e) => e.op).filter((op) => op.role === role);
+      assert.equal(byRole('subs-prompt')[0].text, subsView.question.text);
+      assert.deepEqual(byRole('subs-clue-label').map((op) => op.text), clueTexts.slice(0, shown).map((s) => s.split(':')[0]));
+      const rows = roP5SubsRows(subsView, 960, 640);
+      const cards = byRole('subs-clue');
+      assert.equal(cards.length, shown * 2);
+      assert.equal(rows.filter((r) => r.kind === 'clue').length, shown);
+      for (let i = 0; i < shown; i++) {
+        const pair = cards.slice(i * 2, i * 2 + 2);
+        assert.deepEqual(pair.map((op) => op.imgNo), [2 * i + 1, 2 * i]);
+        assert.ok(pair.every((op) => op.setNo === clueImgSet));
+        const { x, y, w, h } = rows.find((r) => r.kind === 'clue' && r.index === i).rect;
+        assert.deepEqual(pair[1].box, [x, y, w, h]);
+        assert.equal(roP5SubsHit(rows, x + w / 2, y + h / 2)?.index, i);
+      }
+    }
+  });
+});
+
+test('audit #14: Insight keeps both multiline clues on screen through confirmation', () => {
+  withFontMetrics(() => {
+    const { assets, events, bridge } = createHarness();
+    const left = '서랍 안의\n미용도구들';
+    const right = '미용실 원장은\n오미정일 것이다';
+    for (const stage of ['select', 'confirm']) {
+      events.length = 0;
+      bridge.paintRouterFrame(recordingCtx(), {
+        screen: 'insight', formId: 22,
+        insightView: { stage, phase: 'mot', clues: { left: [left], right: [right] }, selectedLeft: 0, selectedRight: 0 },
+      }, assets);
+      assertCanonicalTraceEvents(events, 'insight ' + stage);
+      const clues = events.map((e) => e.op).filter((op) => op.role?.startsWith('insight-clue-'));
+      assert.deepEqual(clues.map((op) => op.text), [left, right]);
+      assert.ok(clues.every((op) => op.box[3] >= 2 * op.lineHeight));
+      assert.equal(events.some((e) => e.op.role === 'insight-action' && e.op.text === '통찰'), stage === 'select');
+    }
+  });
+});
+
 test('live bridge: Inquiry Form 31 mounts, diffs state without remount, warms sets, unmounts, and falls back', () => {
   withFontMetrics(() => {
     const { cflUi, assets, warmed, events, bridge } = createHarness();
@@ -1285,6 +1357,15 @@ test('live bridge: Insight Form 22 mounts, diffs state without remount, warms se
     assert.equal(ops1.find((op) => op.kind === 'text' && op.role === 'insight-clue-left')?.text, '쪽지');
     assert.equal(ops1.find((op) => op.kind === 'text' && op.role === 'insight-clue-right')?.text, '시계');
     assert.equal((insForm.controlByReg(60).idWord & 0x8000) === 0, true, 'pressedPanel reveals plus pressed sprite');
+
+    events.length = 0;
+    bridge.paintRouterFrame(ctx, {
+      screen: 'insight', formId: 22,
+      insightView: { stage: 'confirm', confirmText: '이 조합으로 통찰하시겠습니까?', intu: 3 },
+    }, assets);
+    assert.equal(cflUi.getForm(22), insForm);
+    assert.equal(events.find(({ op }) => op?.role === 'insight-confirm')?.op.text,
+      '이 조합으로 통찰하시겠습니까?', 'the live confirmation uses the VM label');
 
     assert.equal(bridge.syncRouter({ stackOf: () => [] }), false);
     assert.equal(cflUi.getForm(22), null);
@@ -2379,4 +2460,113 @@ test('live bridge (Wave 2b): boot-play-view + scene.js suppress legacy overlays 
     bridge.dispose();
     assert.equal(cflUi.visibleForms().length, 0, 'dispose leaves zero visible forms');
   });
+});
+
+test('live bridge: jigsow-glow pools the 960x640 offscreen across frames, invalidates on factory swap, and releases when inactive', () => {
+  const previousOffscreenCanvas = globalThis.OffscreenCanvas;
+  const makeCountingCanvasClass = (counter) => class CountingOffscreenCanvas {
+    constructor(width, height) {
+      counter.count += 1;
+      counter.instances.push(this);
+      this.width = width;
+      this.height = height;
+      const events = [];
+      this.events = events;
+      this._ctx = {
+        canvas: this,
+        fillStyle: '',
+        globalAlpha: 1,
+        get globalCompositeOperation() { return this._gco ?? 'source-over'; },
+        set globalCompositeOperation(value) { this._gco = value; events.push(['globalCompositeOperation', value]); },
+        setTransform(...args) { events.push(['setTransform', ...args]); },
+        clearRect(...args) { events.push(['clearRect', ...args]); },
+        fillRect(...args) { events.push(['fillRect', ...args]); },
+        drawImage(...args) { events.push(['drawImage', ...args]); },
+        save() {}, restore() {}, translate() {}, scale() {}, rotate() {},
+      };
+    }
+    getContext(kind) { return kind === '2d' ? this._ctx : null; }
+  };
+
+  const drawImageCalls = [];
+  const ctx2d = {
+    fillStyle: '',
+    globalAlpha: 1,
+    globalCompositeOperation: 'source-over',
+    save() {}, restore() {}, translate() {}, scale() {}, rotate() {},
+    setTransform() {}, clearRect() {}, fillRect() {},
+    drawImage(...args) { drawImageCalls.push(args); },
+  };
+  const rt = { surface: { width: 960, height: 640 }, ctx2d, ART_NONE: Symbol('none') };
+  const parsed = {
+    spriteDatas: [{ unknown1: 0, cuts: [{ frame: 0, dx: 0, dy: 0, link: 0 }] }],
+    frames: [{ linkIdx: 0, parts: [{ image: 0, dx: 0, dy: 0, flip: 0, link: 0 }] }],
+    links: [{ flags: 0 }],
+  };
+  const assets = {
+    spriteSet: () => parsed,
+    imageSize: () => ({ w: 0, h: 0 }),
+    spriteImage: () => ({ width: 4, height: 4 }),
+  };
+  const op = { kind: 'jigsow-glow', id: 0, image: 7, x: 0, y: 0, alpha: 128 };
+
+  const first = { count: 0, instances: [] };
+  globalThis.OffscreenCanvas = makeCountingCanvasClass(first);
+  try {
+    const frameEvents = [];
+    const frameBlits = [];
+    const frameReturns = [];
+    for (let frame = 0; frame < 3; frame += 1) {
+      const eventMark = first.instances.length > 0 ? first.instances[0].events.length : 0;
+      const blitMark = drawImageCalls.length;
+      frameReturns.push(rop5PlayPaintJigsowPieceOp(rt, op, assets));
+      frameEvents.push(first.instances[0].events.slice(eventMark));
+      frameBlits.push(drawImageCalls.slice(blitMark));
+    }
+    assert.deepEqual(frameReturns, [1, 1, 1], 'each glow frame paints its single part');
+    assert.equal(first.count, 1, 'exactly one OffscreenCanvas constructed across 3 glow frames');
+    assert.equal(first.instances.length, 1, 'pooled offscreen instance is reused');
+    const off = first.instances[0];
+    for (let frame = 0; frame < 3; frame += 1) {
+      const events = frameEvents[frame];
+      const atopIdx = events.findIndex((e) => e[0] === 'globalCompositeOperation' && e[1] === 'source-atop');
+      assert.ok(atopIdx >= 0, `frame ${frame} sets source-atop`);
+      assert.ok(
+        events.some((e) => e[0] === 'fillRect' && e[1] === 0 && e[2] === 0 && e[3] === 960 && e[4] === 640),
+        `frame ${frame} fills 960x640`,
+      );
+      assert.equal(frameBlits[frame].length, 1, `frame ${frame} blits once onto rt.ctx2d`);
+      assert.equal(frameBlits[frame][0][0], off, `frame ${frame} blits the pooled offscreen`);
+      assert.equal(frameBlits[frame][0][1], 0, `frame ${frame} blit x`);
+      assert.equal(frameBlits[frame][0][2], 0, `frame ${frame} blit y`);
+      if (frame > 0) {
+        const clearIdx = events.findIndex((e) => e[0] === 'clearRect' && e[1] === 0 && e[2] === 0 && e[3] === 960 && e[4] === 640);
+        const resetIdx = events.findIndex((e) => e[0] === 'globalCompositeOperation' && e[1] === 'source-over');
+        assert.ok(clearIdx >= 0, `frame ${frame} resets with clearRect(0, 0, 960, 640)`);
+        assert.ok(resetIdx >= 0 && resetIdx < atopIdx, `frame ${frame} resets composite to source-over before source-atop`);
+        assert.ok(clearIdx < atopIdx, `frame ${frame} clears before source-atop paint`);
+      } else {
+        assert.ok(!events.some((e) => e[0] === 'clearRect'), 'fresh first frame needs no pooled clear');
+      }
+    }
+
+    const second = { count: 0, instances: [] };
+    const SecondCanvas = makeCountingCanvasClass(second);
+    globalThis.OffscreenCanvas = SecondCanvas;
+    const blitMark = drawImageCalls.length;
+    assert.equal(rop5PlayPaintJigsowPieceOp(rt, op, assets), 1, 'glow paints after factory swap');
+    assert.equal(second.count, 1, 'factory swap constructs a fresh offscreen instance');
+    assert.equal(first.count, 1, 'first factory untouched after swap');
+    assert.equal(rt._jigsowGlowOff?.source, SecondCanvas, 'pool rebinds to the new factory');
+    const swapBlits = drawImageCalls.slice(blitMark);
+    assert.equal(swapBlits.length, 1, 'swapped frame blits once');
+    assert.equal(swapBlits[0][0], second.instances[0], 'swapped frame blits the fresh offscreen');
+
+    rt.jigsow = null;
+    assert.equal(rop5PlayPaintJigsowOverlay(rt, assets), 0, 'inactive overlay paints nothing');
+    assert.equal(rt._jigsowGlowOff, null, 'inactive overlay releases the pooled glow buffer');
+  } finally {
+    if (previousOffscreenCanvas === undefined) delete globalThis.OffscreenCanvas;
+    else globalThis.OffscreenCanvas = previousOffscreenCanvas;
+  }
 });

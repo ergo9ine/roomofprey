@@ -28,6 +28,7 @@ import { applyObjectEffect as platformApplyObjectEffect } from '../../../platfor
 import { parseSpriteRecord, resolvePlacedSpriteCollision, drawSpriteCell, stepSprite, createLoadedMotionState, nativeRoomDrawOrder } from './sprite.js';
 import { ROP2_VIEWPORT, rop2MapView, rop2WorldToScreen, rop2ScreenToWorld } from '../../../render/viewport.js';
 import { applyRoP2Patch, resolveRoP2PatchPolicy } from '../core/patches/policy.js';
+import { hasFbBlit, blitRop2Image } from './rop2-draw.js';
 
 const pad2 = (id) => String(id).padStart(2, '0');
 export const signed16 = (v) => (v >= 0x8000 ? v - 0x10000 : v);
@@ -705,7 +706,7 @@ export function planTimerHud({ readout, showY, visible = true, lcdW = 240 }) {
  */
 export function paintRoP2TimerHud(ctx, ops, strip) {
   if (!Array.isArray(ops) || ops.length === 0) return { painted: 0 };
-  if (!ctx || typeof ctx.drawImage !== 'function') throw new TypeError('rop2 timer: ctx with drawImage required');
+  if (!ctx || (!hasFbBlit(ctx) && typeof ctx.drawImage !== 'function')) throw new TypeError('rop2 timer: ctx with drawImage required');
   if (!strip) throw new TypeError('rop2 timer: i/IMG_TIMER strip required');
   let painted = 0;
   for (const o of ops) {
@@ -719,14 +720,14 @@ export function paintRoP2TimerHud(ctx, ops, strip) {
       const w = Math.min(o.w, strip.width - prevX);
       const h = o.h - 1;
       if (w > 0 && h > 0) {
-        ctx.drawImage(strip, prevX, 0, w, h, Math.round(o.x), Math.round(o.y + 1), w, h);
+        blitRop2Image(ctx, strip, Math.round(o.x), Math.round(o.y + 1), { sx: prevX, sy: 0, sw: w, sh: h });
         painted += 1;
       }
       continue;
     }
     const sx = o.srcX;
     const sw = o.w;
-    ctx.drawImage(strip, sx, 0, sw, o.h, Math.round(o.x), Math.round(o.y), sw, o.h);
+    blitRop2Image(ctx, strip, Math.round(o.x), Math.round(o.y), { sx, sy: 0, sw, sh: o.h });
     painted += 1;
   }
   return { painted };

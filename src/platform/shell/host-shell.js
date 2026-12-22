@@ -8,7 +8,7 @@
  * helpers, and `src/game/registry.js` orientation/active-pack accessors.
  */
 
-import { getPackOrientation, setActiveGamePack } from '../../game/registry.js';
+import { getPackOrientation, setActiveGamePack } from '../../game/active-pack.js';
 import { frameErrorText, isInspectMode } from '../../ui/frame-shell.js';
 import { installHostGestureBoundary, observeHostLayout } from '../../ui/gesture-gate.js';
 

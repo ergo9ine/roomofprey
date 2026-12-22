@@ -58,6 +58,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rop6SaveSlotView } from '../../src/packs/rop6/core/save.js';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6');
@@ -317,10 +318,30 @@ async function mintSave2013(page, base) {
     }
     await page.waitForTimeout(800);
   }
-  const entered = await page.evaluate(() => {
+  await page.evaluate(() => { const sh = document.getElementById('rop6-shell'); if (sh) sh.style.display = 'none'; });
+  s = await poll(page, async () => {
+    const v = await oracle(page);
+    return v.ds.rop6State === 'mainmenu' ? { ok: true, value: v } : { ok: false, detail: 'state=' + v.ds.rop6State };
+  }, 30000, 'hub mounts after Decision');
+  await dismissEntryGuide(page, 'mainmenu');
+  const enteredEpisode = await page.evaluate(() => {
     const sh = document.getElementById('rop6-shell');
     try {
       sh._rop6Hub.tap(247, 340);
+      return { ok: true };
+    } catch (err) { return { ok: false, text: String(err && err.message ? err.message : err).slice(0, 160) }; }
+  });
+  assert.equal(enteredEpisode.ok, true, 'mint enters the episode screen through the shell');
+  await poll(page, async () => {
+    const v = await oracle(page);
+    return v.ds.rop6State === 'episode'
+      ? { ok: true, value: v }
+      : { ok: false, detail: 'state=' + v.ds.rop6State };
+  }, 30000, 'episode screen mounts');
+  await dismissEntryGuide(page, 'episode');
+  const entered = await page.evaluate(() => {
+    const sh = document.getElementById('rop6-shell');
+    try {
       sh._rop6Episode.tapEpisodeEntry('new');
       sh._rop6Hub.playEntry();
       return { ok: true };
@@ -631,6 +652,7 @@ async function walkToTabPark(page, base, saveBytes, answerRow, hold = null) {
     await tapDesign(page, td.x + (td.w >> 1), td.y + (td.h >> 1), 'touch', 700);
     s = await oracle(page);
   }
+  if (s.ds.rop6State === 'mainmenu') await dismissEntryGuide(page, 'mainmenu');
   // Continue: the hub's twin may still be streaming its form on a cold context — re-tap until play starts
   for (let attempt = 0; attempt < 8 && s.ds.rop6State !== 'play'; attempt += 1) {
     await tapDesign(page, 1149, 195, 'touch', 1000); // [p6-VPF] F1: anchored continue twin
@@ -641,6 +663,10 @@ async function walkToTabPark(page, base, saveBytes, answerRow, hold = null) {
   for (let taps = 0; taps < 400 && Date.now() - t0 < 4 * 60 * 1000 * TK_SLOW;) {
     const o = await oracle(page);
     assert.equal(o.ds.rop6State, 'play', 'walk stays in play');
+    if (String(o.ds.rop6EntryGuide || '').indexOf('ingame:1:') === 0) {
+      await dismissEntryGuide(page, 'ingame');
+      continue;
+    }
     const waits = (o.ds.rop6Waits || '').split(',').filter(Boolean);
     const verdict = o.ds.rop6Verdict || '';
     if (waits.indexOf('qte') >= 0 && /^qte:tab:/.test(verdict)) {
@@ -910,11 +936,26 @@ async function enterChain(page, base, block) {
       return v.ds.rop6State === 'mainmenu' ? { ok: true, value: v } : { ok: false, detail: 'state=' + v.ds.rop6State };
     }, 30000, 'hub mounts after Decision');
   }
+  if (s.ds.rop6State === 'mainmenu') await dismissEntryGuide(page, 'mainmenu');
   await installRingRecorder(page);
-  const entered = await page.evaluate(() => {
+  const enteredEpisode = await page.evaluate(() => {
     const sh = document.getElementById('rop6-shell');
     try {
       sh._rop6Hub.tap(247, 340);
+      return { ok: true };
+    } catch (err) { return { ok: false, text: String(err && err.message ? err.message : err).slice(0, 160) }; }
+  });
+  assert.equal(enteredEpisode.ok, true, 'the harness enters the episode screen through the shell');
+  await poll(page, async () => {
+    const v = await oracle(page);
+    return v.ds.rop6State === 'episode'
+      ? { ok: true, value: v }
+      : { ok: false, detail: 'state=' + v.ds.rop6State };
+  }, 30000, 'episode screen mounts');
+  await dismissEntryGuide(page, 'episode');
+  const entered = await page.evaluate(() => {
+    const sh = document.getElementById('rop6-shell');
+    try {
       sh._rop6Episode.tapEpisodeEntry('new');
       sh._rop6Hub.playEntry();
       return { ok: true };

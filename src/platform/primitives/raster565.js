@@ -12,7 +12,9 @@ import {
   canvasFillRectFallback,
   clipRect565,
   css565,
+  fbClipBounds565,
   getBlendTable565,
+  pack565Rgb,
   pctToAlphaByte,
   withFb565Batch,
   wordToCss565,
@@ -139,7 +141,29 @@ function createTempFromOwner(ctx, w, h) {
   return { canvas, ctx: canvas.getContext('2d', { willReadFrequently: true }) };
 }
 
+function expandImage565Pixels(image) {
+  const count = image.width * image.height;
+  const px = new Uint8ClampedArray(count * 4);
+  for (let i = 0; i < count; i += 1) {
+    const word = image.words[i] & 0xffff;
+    const o = i * 4;
+    px[o] = UP5[(word >> 11) & 0x1f];
+    px[o + 1] = UP6[(word >> 5) & 0x3f];
+    px[o + 2] = UP5[word & 0x1f];
+    px[o + 3] = image.alpha[i];
+  }
+  return px;
+}
+
 function wideSrcPixels(ctx, image, makeTemp) {
+  if (image?.words instanceof Uint16Array && image?.alpha instanceof Uint8Array) {
+    let hit = wideSrcCache.get(image);
+    if (!hit) {
+      hit = { width: image.width, height: image.height, px: expandImage565Pixels(image) };
+      wideSrcCache.set(image, hit);
+    }
+    return hit;
+  }
   if (image && image.px) return { width: image.width, height: image.height, px: image.px };
   let hit = wideSrcCache.get(image);
   if (!hit) {
@@ -201,98 +225,167 @@ function resolveClippedBounds(canvasW, canvasH, box, clip) {
   return { x0, y0, x1, y1 };
 }
 
+function resolveWideLeafParams(leaf565, alpha255) {
+  const rev = Boolean(leaf565?.alphaRevision);
+  const customTableValue = typeof leaf565?.tableValue === 'function' ? leaf565.tableValue : null;
+  let flatTable = null;
+  if (leaf565?.table instanceof Uint8Array) {
+    flatTable = leaf565.table;
+  } else if (!customTableValue || customTableValue === effectBlendTableValue) {
+    flatTable = getBlendTable565(32);
+  } else if (leaf565?.mode5Divisor === 31 || leaf565?.mode5Divisor === 32) {
+    flatTable = getBlendTable565(leaf565.mode5Divisor);
+  }
+  return {
+    flatTable,
+    tableValue: customTableValue ?? effectBlendTableValue,
+    weights: computeAlphaWeights(alpha255, rev),
+  };
+}
+
+function wideSampleContext(sw, sh, box, mirrorU, mirrorV, transpose) {
+  const du = transpose ? box.height : box.width;
+  const dv = transpose ? box.width : box.height;
+  return {
+    left: box.left,
+    top: box.top,
+    sw,
+    sh,
+    mirrorU,
+    mirrorV,
+    transpose,
+    stepU: Math.trunc((sw * 1024) / du) + 1,
+    stepV: Math.trunc((sh * 1024) / dv) + 1,
+  };
+}
+
+function wideSampleIndex(x, y, sample) {
+  const iu = sample.transpose ? y - sample.top : x - sample.left;
+  const iv = sample.transpose ? x - sample.left : y - sample.top;
+  const u = (iu * sample.stepU) >> 10;
+  const v = (iv * sample.stepV) >> 10;
+  const uu = sample.mirrorU ? sample.sw - 1 - u : u;
+  const vv = sample.mirrorV ? sample.sh - 1 - v : v;
+  if (uu < 0 || uu >= sample.sw || vv < 0 || vv >= sample.sh) return -1;
+  return vv * sample.sw + uu;
+}
+
+function wideSrcPixelAt(sp, sample, x, y) {
+  const srcIdx = wideSampleIndex(x, y, sample);
+  if (srcIdx < 0) return null;
+  const si = srcIdx * 4;
+  if (sp[si + 3] === 0) return null;
+  const sr = sp[si];
+  const sg = sp[si + 1];
+  const sb = sp[si + 2];
+  if (pack565Rgb(sr, sg, sb) === 0) return null;
+  return [sr, sg, sb];
+}
+
+/**
+ * Blended destination word for one wide-part pixel. Word-domain form of
+ * the Canvas2D byte math (`dR = r8 >> 3`, `dG5 = g8 >> 3` since the
+ * packed 6-bit green is `g8 >> 2`, `dB = b8 >> 3`), so results are
+ * 0-diff against the `getImageData` branch for every blend/alpha leaf.
+ */
+function wideBlendedWord(sr, sg, sb, dstWord, blend, params) {
+  if (blend === 16) return grayWordFromRgb(sr, sg, sb);
+  const { flatTable, tableValue, weights } = params;
+  if (!flatTable) {
+    return blendPixelWord(
+      sr, sg, sb,
+      upscale5(dstWord >> 11),
+      upscale6((dstWord >> 5) & 0x3f),
+      upscale5(dstWord & 0x1f),
+      blend, tableValue, weights,
+    );
+  }
+  const base = blend << 10;
+  const dR = dstWord >> 11;
+  const dG5 = ((dstWord >> 5) & 0x3f) >> 1;
+  const dB = dstWord & 0x1f;
+  const tR = flatTable[base + ((sr >> 3) << 5) + dR];
+  const tG = flatTable[base + ((sg >> 3) << 5) + dG5];
+  const tB = flatTable[base + ((sb >> 3) << 5) + dB];
+  if (weights.opaque) {
+    return (((tR & 0x1f) << 11) | (((tG << 1) & 0x3f) << 5) | (tB & 0x1f)) & 0xffff;
+  }
+  const { a5, a5inv, a6, a6inv } = weights;
+  const r5 = ((tR * a5 + dR * a5inv) >> 5) & 0x1f;
+  const g6 = ((((tG << 1) * a6 + (dG5 << 1) * a6inv) >> 6) & 0x3f);
+  const b5 = ((tB * a5 + dB * a5inv) >> 5) & 0x1f;
+  return ((r5 << 11) | (g6 << 5) | b5) & 0xffff;
+}
+
+/**
+ * Direct-word form of the wide-part rasterizer for Fb565 context shims
+ * (`ctx.fb.words`): zero `getImageData`/`putImageData`, zero temp
+ * canvases for `Image565` sources, `fb.clip` honoured.
+ */
+function paintWidePartWords(ctx, fb, image, args) {
+  const { box, blend, alpha255, mirrorU, mirrorV, transpose, makeTemp, clip, leaf565 } = args;
+  const src = wideSrcPixels(ctx, image, makeTemp);
+  const { width: sw, height: sh, px: sp } = src;
+  const canvasW = Math.min(fb.width, ctx?.canvas?.width ?? fb.width);
+  const canvasH = Math.min(fb.height, ctx?.canvas?.height ?? fb.height);
+  const bounds = resolveClippedBounds(canvasW, canvasH, box, clip);
+  const [clipX0, clipY0, clipX1, clipY1] = fbClipBounds565(fb);
+  const x0 = Math.max(bounds.x0, clipX0);
+  const y0 = Math.max(bounds.y0, clipY0);
+  const x1 = Math.min(bounds.x1, clipX1);
+  const y1 = Math.min(bounds.y1, clipY1);
+  if (x1 <= x0 || y1 <= y0 || sw <= 0 || sh <= 0) return 0;
+  const sample = wideSampleContext(sw, sh, box, mirrorU, mirrorV, transpose);
+  const params = resolveWideLeafParams(leaf565, alpha255);
+  const words = fb.words;
+  let written = 0;
+  for (let y = y0; y < y1; y += 1) {
+    for (let x = x0; x < x1; x += 1) {
+      const rgb = wideSrcPixelAt(sp, sample, x, y);
+      if (!rgb) continue;
+      const di = y * fb.width + x;
+      words[di] = wideBlendedWord(rgb[0], rgb[1], rgb[2], words[di], blend, params);
+      written += 1;
+    }
+  }
+  if (written > 0) fb.markDirty?.();
+  return written;
+}
+
 /**
  * Exact RGB565 per-pixel rasterizer for one wide sprite part (`RotateEx` /
  * blending / gray leaves). Accepts optional `leaf565 = { tableValue, alphaRevision }`
  * for Pack 3's `GM_RevisionAlpha565` (`FF-08`).
  */
-export function paintWidePart565(
-  ctx,
-  image,
-  box,
-  blend,
-  alpha255,
-  mirrorU,
-  mirrorV,
-  transpose,
-  makeTemp = null,
-  clip = null,
-  leaf565 = null,
-) {
+export function paintWidePart565(ctx, image, box, blend, alpha255, ...rest) {
+  const [mirrorU, mirrorV, transpose, makeTemp = null, clip = null, leaf565 = null] = rest;
+  if (ctx?.fb?.words instanceof Uint16Array) {
+    return paintWidePartWords(ctx, ctx.fb, image, {
+      box, blend, alpha255, mirrorU, mirrorV, transpose, makeTemp, clip, leaf565,
+    });
+  }
   const src = wideSrcPixels(ctx, image, makeTemp);
   const { width: sw, height: sh, px: sp } = src;
   const { x0, y0, x1, y1 } = resolveClippedBounds(ctx.canvas.width, ctx.canvas.height, box, clip);
   if (x1 <= x0 || y1 <= y0 || sw <= 0 || sh <= 0) return 0;
-
-  const du = transpose ? box.height : box.width;
-  const dv = transpose ? box.width : box.height;
-  const stepU = Math.trunc((sw * 1024) / du) + 1;
-  const stepV = Math.trunc((sh * 1024) / dv) + 1;
+  const sample = wideSampleContext(sw, sh, box, mirrorU, mirrorV, transpose);
   const outW = x1 - x0;
   const dst = ctx.getImageData(x0, y0, outW, y1 - y0);
   const dp = dst.data;
-  const rev = Boolean(leaf565?.alphaRevision);
-  const customTableValue = typeof leaf565?.tableValue === 'function' ? leaf565.tableValue : null;
-  const flatTable = leaf565?.table instanceof Uint8Array
-    ? leaf565.table
-    : (!customTableValue || customTableValue === effectBlendTableValue)
-      ? getBlendTable565(32)
-      : (leaf565?.mode5Divisor === 31 || leaf565?.mode5Divisor === 32)
-        ? getBlendTable565(leaf565.mode5Divisor)
-        : null;
-  const tableValue = customTableValue ?? effectBlendTableValue;
-  const weights = computeAlphaWeights(alpha255, rev);
-  const { a5, a5inv, a6, a6inv, opaque } = weights;
-  const gray = blend === 16;
-  const base = blend << 10;
+  const params = resolveWideLeafParams(leaf565, alpha255);
 
   let written = 0;
   for (let y = y0; y < y1; y += 1) {
     for (let x = x0; x < x1; x += 1) {
-      const iu = transpose ? y - box.top : x - box.left;
-      const iv = transpose ? x - box.left : y - box.top;
-      const u = (iu * stepU) >> 10;
-      const v = (iv * stepV) >> 10;
-      const uu = mirrorU ? sw - 1 - u : u;
-      const vv = mirrorV ? sh - 1 - v : v;
-      if (uu < 0 || uu >= sw || vv < 0 || vv >= sh) continue;
-      const si = (vv * sw + uu) * 4;
-      if (sp[si + 3] === 0) continue;
-      const sr = sp[si];
-      const sg = sp[si + 1];
-      const sb = sp[si + 2];
-      if ((((sr >> 3) << 11) | ((sg >> 2) << 5) | (sb >> 3)) === 0) continue;
+      const rgb = wideSrcPixelAt(sp, sample, x, y);
+      if (!rgb) continue;
       const di = ((y - y0) * outW + (x - x0)) * 4;
-      if (gray) {
-        const word = grayWordFromRgb(sr, sg, sb);
-        dp[di] = UP5[(word >> 11) & 0x1f];
-        dp[di + 1] = UP6[(word >> 5) & 0x3f];
-        dp[di + 2] = UP5[word & 0x1f];
-        dp[di + 3] = 255;
-      } else if (flatTable) {
-        const dR = dp[di] >> 3;
-        const dG5 = dp[di + 1] >> 3;
-        const dB = dp[di + 2] >> 3;
-        const tR = flatTable[base + ((sr >> 3) << 5) + dR];
-        const tG = flatTable[base + ((sg >> 3) << 5) + dG5];
-        const tB = flatTable[base + ((sb >> 3) << 5) + dB];
-        if (opaque) {
-          dp[di] = UP5[tR & 0x1f];
-          dp[di + 1] = UP6[(tG << 1) & 0x3f];
-          dp[di + 2] = UP5[tB & 0x1f];
-        } else {
-          dp[di] = UP5[((tR * a5 + dR * a5inv) >> 5) & 0x1f];
-          dp[di + 1] = UP6[(((tG << 1) * a6 + (dG5 << 1) * a6inv) >> 6) & 0x3f];
-          dp[di + 2] = UP5[((tB * a5 + dB * a5inv) >> 5) & 0x1f];
-        }
-        dp[di + 3] = 255;
-      } else {
-        const word = blendPixelWord(sr, sg, sb, dp[di], dp[di + 1], dp[di + 2], blend, tableValue, weights);
-        dp[di] = UP5[(word >> 11) & 0x1f];
-        dp[di + 1] = UP6[(word >> 5) & 0x3f];
-        dp[di + 2] = UP5[word & 0x1f];
-        dp[di + 3] = 255;
-      }
+      const dstWord = pack565Rgb(dp[di], dp[di + 1], dp[di + 2]);
+      const word = wideBlendedWord(rgb[0], rgb[1], rgb[2], dstWord, blend, params);
+      dp[di] = upscale5(word >> 11);
+      dp[di + 1] = upscale6((word >> 5) & 0x3f);
+      dp[di + 2] = upscale5(word & 0x1f);
+      dp[di + 3] = 255;
       written += 1;
     }
   }
@@ -462,6 +555,53 @@ export function paintRoomBackground(ctx, image, {
   };
 }
 
+function maskFeatherAlpha(d2, r2, rings) {
+  if (d2 > r2) return 255;
+  for (const [edge, a] of rings) {
+    if (d2 > edge) return a;
+  }
+  return 0;
+}
+
+function maskFeatherWord(word, alpha) {
+  const a5inv = 31 - (alpha >> 3);
+  const a6inv = 62 - ((alpha & 0xf8) >> 2);
+  const r5 = (((word >> 11) * a5inv) >> 5) & 0x1f;
+  const g6 = ((((((word >> 5) & 0x3f) >> 1) << 1) * a6inv) >> 6) & 0x3f;
+  const b5 = (((word & 0x1f) * a5inv) >> 5) & 0x1f;
+  return ((r5 << 11) | (g6 << 5) | b5) & 0xffff;
+}
+
+/**
+ * Direct-word feather pass for `paintMaskShape` on Fb565 shims: same
+ * ring/black math as the `getImageData` branch (`dR = r8 >> 3`,
+ * green `(g8 >> 3) << 1` = `((g6 >> 1) << 1)`), zero image-data traffic,
+ * `fb.clip` honoured.
+ */
+function paintMaskShapeWords(fb, cx, cy, r, rings, region) {
+  const [clipX0, clipY0, clipX1, clipY1] = fbClipBounds565(fb);
+  const x0 = Math.max(region.x0, clipX0);
+  const y0 = Math.max(region.y0, clipY0);
+  const x1 = Math.min(region.x1, clipX1, fb.width);
+  const y1 = Math.min(region.y1, clipY1, fb.height);
+  if (x1 <= x0 || y1 <= y0) return;
+  const words = fb.words;
+  const r2 = r * r;
+  let written = 0;
+  for (let y = y0; y < y1; y += 1) {
+    const dy = y - cy;
+    for (let x = x0; x < x1; x += 1) {
+      const dx = x - cx;
+      const alpha = maskFeatherAlpha(dx * dx + dy * dy, r2, rings);
+      if (alpha === 0) continue;
+      const di = y * fb.width + x;
+      words[di] = alpha === 255 ? 0 : maskFeatherWord(words[di], alpha);
+      written += 1;
+    }
+  }
+  if (written > 0) fb.markDirty?.();
+}
+
 /** `DM_MaskShape`: feathered (`shape=0`) or hard (`shape=1`) black spotlight mask. */
 export function paintMaskShape(ctx, { cx, cy, shape = 0, radius, full = false }, lcdW, lcdH) {
   const W = lcdW ?? ctx.canvas.width;
@@ -493,6 +633,10 @@ export function paintMaskShape(ctx, { cx, cy, shape = 0, radius, full = false },
   const rings = shape === 0
     ? [[(r - 2) * (r - 2), 0xc8], [(r - 5) * (r - 5), 0x96], [(r - 8) * (r - 8), 0x64], [(r - 12) * (r - 12), 0x32]]
     : [];
+  if (ctx?.fb?.words instanceof Uint16Array) {
+    paintMaskShapeWords(ctx.fb, cx, cy, r, rings, { x0, y0, x1, y1 });
+    return { mask: 'circle', radius: r };
+  }
   const img = ctx.getImageData(x0, y0, x1 - x0, y1 - y0);
   const dp = img.data;
   const outW = x1 - x0;
@@ -552,7 +696,8 @@ export function fillOpaque565(fb, x, y, w, h, word) {
   const x1 = Math.min(cx + cw, fb.width);
   const y1 = Math.min(cy + ch, fb.height);
   if (x1 <= cx || y1 <= cy) return 'none';
-  if (fb.ctx && !fb.isBatchLocked?.()) {
+  const directFb = fb.ctx?.fb?.words instanceof Uint16Array && fb.data === fb.ctx.fb.words;
+  if (fb.ctx && !directFb && !fb.isBatchLocked?.()) {
     canvasFillRectFallback(fb.ctx, { x: x - fb.ox, y: y - fb.oy, w, h }, wordToCss565(word), 1);
   } else {
     fb.fillOpaque(cx, cy, x1, y1, word);

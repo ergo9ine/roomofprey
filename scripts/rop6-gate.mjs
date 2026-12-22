@@ -210,22 +210,7 @@ function skippedStage(id, note) {
   return { id, status: 'skipped', durationMs: 0, note };
 }
 
-async function main() {
-  const { opts, errors } = parseArgs(process.argv.slice(2));
-  if (opts.help) {
-    console.log(USAGE);
-    return 0;
-  }
-  if (errors.length > 0) {
-    console.error(`${errors.join('\n')}\n\n${USAGE}`);
-    return 2;
-  }
-  const root = opts.worktree ? resolve(opts.worktree) : SELF_ROOT;
-  if (!existsSync(join(root, '.git'))) {
-    console.error(`--worktree ${root} is not a git worktree (no .git)`);
-    return 2;
-  }
-  const configDir = opts.configDir ? resolve(opts.configDir) : DEFAULT_CONFIG_DIR;
+function loadGateConfig(opts, configDir) {
   let cfg;
   let entries;
   let allow;
@@ -237,10 +222,12 @@ async function main() {
     if (opts.compare) compareDoc = JSON.parse(readFileSync(resolve(opts.compare), 'utf8'));
   } catch (error) {
     console.error(`config error: ${error.message}`);
-    return 2;
+    return null;
   }
+  return { cfg, entries, allow, compareDoc };
+}
 
-  // what exists and what was asked for
+function resolveGateSelection(opts, root, cfg) {
   const suites = unitSuites(root, cfg);
   const addSuite = (path, group) => {
     if (!suites.some((s) => s.path === path)) suites.push({ path, group, exists: existsSync(join(root, path)) });
@@ -254,7 +241,7 @@ async function main() {
   if (sel.unmatched.length > 0) {
     console.error(`unknown --only token(s): ${sel.unmatched.join(', ')}\n`
       + `stages: hygiene, unit, browser, smoke\nlanes: ${lanes.map((l) => l.id).join(', ')}\nunit suites: ${suites.length} (path, basename or name)`);
-    return 2;
+    return null;
   }
   let hygieneBase = null;
   if (sel.stages.hygiene) {
@@ -262,34 +249,54 @@ async function main() {
       hygieneBase = resolveBase(root, opts.base);
     } catch (error) {
       console.error(error.message);
-      return 2;
+      return null;
     }
   }
   const unitRun = sel.suites || suites.filter((s) => s.group !== 'pack1' || opts.pack1);
   const laneRun = (stage) => sel.lanesFor(stage);
+  return { suites, lanes, sel, hygieneBase, unitRun, laneRun };
+}
 
-  if (opts.list) {
-    const out = [];
-    out.push(`worktree ${root}`);
-    out.push(`hygiene: ${sel.stages.hygiene ? `changed files vs ${opts.base || 'merge-base with master'}` : 'not selected'}`);
-    out.push(`unit: ${sel.stages.unit ? `${unitRun.length} suite(s), ${opts.unitJobs} in parallel` : 'not selected'}`);
-    if (sel.stages.unit) for (const s of unitRun) out.push(`  ${s.exists ? '' : '(MISSING) '}${s.path} [${s.group}]`);
-    let bad = 0;
-    for (const stage of ['browser', 'smoke']) {
-      out.push(`${stage}: ${sel.stages[stage] ? `${laneRun(stage).length} lane(s)` : 'not selected'}`);
-      if (!sel.stages[stage]) continue;
-      for (const lane of laneRun(stage)) {
-        const plan = planLane(root, lane);
-        if (!plan.ok) bad += 1;
-        out.push(`  ${lane.id}: ${lane.module} /${lane.filter}/ -> ${plan.selected.length} of ${plan.moduleCases} case(s)${plan.ok ? '' : ` ERROR ${plan.error}`} [${lane.source}${lane.optIn ? `, opt-in ${lane.optIn}` : ''}]`);
-      }
+function runListPlan({ opts, root, sel, unitRun, laneRun, entries }) {
+  const out = [];
+  out.push(`worktree ${root}`);
+  out.push(`hygiene: ${sel.stages.hygiene ? `changed files vs ${opts.base || 'merge-base with master'}` : 'not selected'}`);
+  out.push(`unit: ${sel.stages.unit ? `${unitRun.length} suite(s), ${opts.unitJobs} in parallel` : 'not selected'}`);
+  if (sel.stages.unit) for (const s of unitRun) out.push(`  ${s.exists ? '' : '(MISSING) '}${s.path} [${s.group}]`);
+  let bad = 0;
+  for (const stage of ['browser', 'smoke']) {
+    out.push(`${stage}: ${sel.stages[stage] ? `${laneRun(stage).length} lane(s)` : 'not selected'}`);
+    if (!sel.stages[stage]) continue;
+    for (const lane of laneRun(stage)) {
+      const plan = planLane(root, lane);
+      if (!plan.ok) bad += 1;
+      out.push(`  ${lane.id}: ${lane.module} /${lane.filter}/ -> ${plan.selected.length} of ${plan.moduleCases} case(s)${plan.ok ? '' : ` ERROR ${plan.error}`} [${lane.source}${lane.optIn ? `, opt-in ${lane.optIn}` : ''}]`);
     }
-    out.push(`known-red entries: ${entries.map((e) => e.id).join(', ') || '(none)'}`);
-    console.log(out.join('\n'));
-    return bad > 0 ? 1 : 0;
   }
+  out.push(`known-red entries: ${entries.map((e) => e.id).join(', ') || '(none)'}`);
+  console.log(out.join('\n'));
+  return bad > 0 ? 1 : 0;
+}
 
-  // run
+function createReportPublisher({ meta, stages, entries, compareDoc, leaks, environment, selection, partial, t0, outDir }) {
+  return (mode) => {
+    // mode: 'running' (between stages), 'final', 'aborted'
+    const report = assembleReport({
+      meta: { ...meta, finishedAt: mode === 'running' ? null : new Date().toISOString(), elapsedMs: Date.now() - t0, running: mode === 'running' },
+      stages, knownRed: entries, compareDoc, leaks, environment: environment(), selection, partial,
+    });
+    if (mode === 'aborted') report.overall = { status: 'ABORTED', exitCode: 130, reasons: ['aborted by signal'] };
+    try {
+      writeFileSync(join(outDir, 'gate-report.json'), reportJsonText(report), 'utf8');
+      if (mode !== 'running') writeFileSync(join(outDir, 'gate-report.txt'), renderTable(report), 'utf8');
+    } catch (error) {
+      console.error(`cannot write the report: ${error.message}`);
+    }
+    return report;
+  };
+}
+
+function createRunContext({ opts, root, configDir, cfg, entries, allow, compareDoc, hygieneBase, sel, unitRun, laneRun }) {
   const startedAt = new Date();
   const runId = `gate-${stamp(startedAt)}-${Math.random().toString(36).slice(2, 7)}`;
   const outDir = opts.out ? resolve(opts.out) : join(root, '.analysis', 'qa', runId);
@@ -306,9 +313,13 @@ async function main() {
       // the console copy stands
     }
   };
-  const tracker = new ProcTracker();
+  const tracker = new ProcTracker({ observeLinuxChildren: !opts.noSweep });
   const leaks = [];
-  let reporting = null;
+  const stages = [];
+  const ctx = {
+    opts, root, configDir, cfg, entries, allow, compareDoc, hygieneBase, sel, unitRun, laneRun,
+    outDir, log, tracker, leaks, stages, stop: false, unitFiles: [], reporting: null,
+  };
   const abort = (why) => {
     const killed = tracker.killAll();
     if (killed.length > 0) log(`${why}: killed ${killed.length} child process tree(s)`);
@@ -319,7 +330,7 @@ async function main() {
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK']) {
     process.on(sig, () => {
       abort(`caught ${sig}`);
-      if (reporting) reporting('aborted');
+      if (ctx.reporting) ctx.reporting('aborted');
       process.exit(130);
     });
   }
@@ -328,7 +339,6 @@ async function main() {
     console.error(error);
     process.exit(2);
   });
-
   const meta = {
     runId,
     startedAt: startedAt.toISOString(),
@@ -363,39 +373,20 @@ async function main() {
     retries: { unit: opts.unitRetries, lane: opts.laneRetries, drift: opts.driftRetries },
   };
   const partial = opts.only.length > 0;
-  const stages = [];
-  // mode: 'running' (between stages), 'final', 'aborted'
-  const publish = (mode) => {
-    const report = assembleReport({
-      meta: { ...meta, finishedAt: mode === 'running' ? null : new Date().toISOString(), elapsedMs: Date.now() - t0, running: mode === 'running' },
-      stages, knownRed: entries, compareDoc, leaks, environment: environment(), selection, partial,
-    });
-    if (mode === 'aborted') report.overall = { status: 'ABORTED', exitCode: 130, reasons: ['aborted by signal'] };
-    try {
-      writeFileSync(join(outDir, 'gate-report.json'), reportJsonText(report), 'utf8');
-      if (mode !== 'running') writeFileSync(join(outDir, 'gate-report.txt'), renderTable(report), 'utf8');
-    } catch (error) {
-      console.error(`cannot write the report: ${error.message}`);
-    }
-    return report;
-  };
-  reporting = (mode) => publish(mode);
-  log(`rop6-gate ${runId} in ${root} (head ${meta.head.slice(0, 8)}, branch ${meta.branch}); out ${relative(root, outDir).replace(/\\/g, '/')}`);
-
-  let stop = false;
-  let unitFiles = []; // the unit stage's results, for lanes that need a suite to have passed
-  // the gate must leave the working tree as it found it (checked by content after the last stage)
-  const watchTree = sel.stages.unit || sel.stages.browser || sel.stages.smoke;
-  const treeBefore = watchTree ? treeSnapshot(root, { exclude: [outDir] }) : null;
-  // the gitignored, hard-linked public/assets* trees: git status cannot see a restage there
-  const assetsBefore = watchTree ? assetsSnapshot(root) : null;
-  const settle = (stage) => {
+  const publish = createReportPublisher({ meta, stages, entries, compareDoc, leaks, environment, selection, partial, t0, outDir });
+  ctx.publish = publish;
+  ctx.reporting = (mode) => publish(mode);
+  ctx.settle = (stage) => {
     stages.push(stage);
     publish('running');
-    if (opts.failFast && (stage.status === 'fail' || stage.status === 'incomplete')) stop = true;
+    if (opts.failFast && (stage.status === 'fail' || stage.status === 'incomplete')) ctx.stop = true;
   };
+  log(`rop6-gate ${runId} in ${root} (head ${meta.head.slice(0, 8)}, branch ${meta.branch}); out ${relative(root, outDir).replace(/\\/g, '/')}`);
+  return ctx;
+}
 
-  // 1 hygiene
+async function runHygieneStageStep(ctx) {
+  const { sel, root, opts, hygieneBase, allow, log, settle } = ctx;
   if (!sel.stages.hygiene) settle(skippedStage('hygiene', 'not selected'));
   else {
     try {
@@ -410,54 +401,114 @@ async function main() {
       });
     }
   }
+}
 
-  // 2 unit
-  if (stop) settle(skippedStage('unit', 'skipped by --fail-fast'));
-  else if (!sel.stages.unit) settle(skippedStage('unit', 'not selected'));
+async function runUnitStageStep(ctx) {
+  const { sel, root, opts, unitRun, cfg, entries, tracker, log, outDir, leaks, settle } = ctx;
+  if (ctx.stop) {
+    settle(skippedStage('unit', 'skipped by --fail-fast'));
+    return ctx.unitFiles;
+  }
+  if (!sel.stages.unit) {
+    settle(skippedStage('unit', 'not selected'));
+    return ctx.unitFiles;
+  }
+  const t = Date.now();
+  log(`unit: ${unitRun.length} suite(s), ${opts.unitJobs} in parallel`);
+  const files = await runUnitStage({
+    root, suites: unitRun, jobs: opts.unitJobs, timeoutMs: Math.ceil(opts.unitTimeoutMs * opts.timeoutScale), entries, tracker, log, outDir, slowFirst: cfg.unit.slowFirst || [], exclusive: cfg.unit.exclusive || [], retries: opts.unitRetries,
+  });
+  if (!opts.noSweep) {
+    const found = sweepLeaks(files.flatMap((f) => (f.procs || []).filter((p) => p.pid).map((p) => ({ pid: p.pid, spawnedAt: p.spawnedAt, exitedAt: p.exitedAt, label: `unit ${f.path}` }))), { log, tracker });
+    leaks.push(...found.leaks);
+  }
+  ctx.unitFiles = files;
+  const totals = unitTotals(files);
+  const status = stageStatusFromItems(files);
+  log(`unit ${status.toUpperCase()}: ${totals.pass}/${totals.tests} tests over ${totals.files} file(s), ${totals.knownRed} known-red, ${formatDuration(Date.now() - t)}`);
+  settle({ id: 'unit', status, durationMs: Date.now() - t, files, totals });
+  return files;
+}
+
+async function runLaneStageStep(ctx, id, label) {
+  const { sel, root, opts, laneRun, outDir, entries, tracker, log, leaks, settle } = ctx;
+  if (ctx.stop) settle(skippedStage(id, 'skipped by --fail-fast'));
+  else if (!sel.stages[id]) settle(skippedStage(id, opts.noBrowser ? '--no-browser' : 'not selected'));
   else {
     const t = Date.now();
-    log(`unit: ${unitRun.length} suite(s), ${opts.unitJobs} in parallel`);
-    const files = await runUnitStage({
-      root, suites: unitRun, jobs: opts.unitJobs, timeoutMs: Math.ceil(opts.unitTimeoutMs * opts.timeoutScale), entries, tracker, log, outDir, slowFirst: cfg.unit.slowFirst || [], exclusive: cfg.unit.exclusive || [], retries: opts.unitRetries,
+    const todo = laneRun(id);
+    log(`${label}: ${todo.length} lane(s), one after another`);
+    const results = await runLaneStage({
+      root, lanes: todo, stageId: id, outDir, scale: opts.timeoutScale, driftRetries: opts.driftRetries, failRetries: opts.laneRetries, entries, tracker, log, leaks, sweep: !opts.noSweep, unitFiles: ctx.unitFiles,
     });
-    if (!opts.noSweep) {
-      const found = sweepLeaks(files.flatMap((f) => (f.procs || []).filter((p) => p.pid).map((p) => ({ pid: p.pid, spawnedAt: p.spawnedAt, exitedAt: p.exitedAt, label: `unit ${f.path}` }))), { log });
-      leaks.push(...found.leaks);
-    }
-    unitFiles = files;
-    const totals = unitTotals(files);
-    const status = stageStatusFromItems(files);
-    log(`unit ${status.toUpperCase()}: ${totals.pass}/${totals.tests} tests over ${totals.files} file(s), ${totals.knownRed} known-red, ${formatDuration(Date.now() - t)}`);
-    settle({ id: 'unit', status, durationMs: Date.now() - t, files, totals });
+    const status = stageStatusFromItems(results);
+    log(`${id} ${status.toUpperCase()}: ${results.map((l) => `${l.id} ${l.status} ${l.counts.pass}/${l.counts.total}`).join(', ')}`);
+    settle({ id, status, durationMs: Date.now() - t, lanes: results });
   }
+}
+
+function runIntegrityStageStep(ctx, treeBefore, assetsBefore) {
+  if (!treeBefore) return;
+  const t = Date.now();
+  const integrity = integrityStage({
+    before: treeBefore, after: treeSnapshot(ctx.root, { exclude: [ctx.outDir] }), assetsBefore, assetsAfter: assetsSnapshot(ctx.root), durationMs: 0,
+  });
+  integrity.durationMs = Date.now() - t;
+  ctx.log(`integrity ${integrity.status.toUpperCase()}: ${integrity.note}`);
+  ctx.stages.push(integrity);
+}
+
+async function main() {
+  const { opts, errors } = parseArgs(process.argv.slice(2));
+  if (opts.help) {
+    console.log(USAGE);
+    return 0;
+  }
+  if (errors.length > 0) {
+    console.error(`${errors.join('\n')}\n\n${USAGE}`);
+    return 2;
+  }
+  const root = opts.worktree ? resolve(opts.worktree) : SELF_ROOT;
+  if (!existsSync(join(root, '.git'))) {
+    console.error(`--worktree ${root} is not a git worktree (no .git)`);
+    return 2;
+  }
+  const configDir = opts.configDir ? resolve(opts.configDir) : DEFAULT_CONFIG_DIR;
+  const loaded = loadGateConfig(opts, configDir);
+  if (!loaded) return 2;
+  const { cfg, entries, allow, compareDoc } = loaded;
+  // what exists and what was asked for
+  const resolved = resolveGateSelection(opts, root, cfg);
+  if (!resolved) return 2;
+  const { sel, hygieneBase, unitRun, laneRun } = resolved;
+
+  if (opts.list) return runListPlan({ opts, root, sel, unitRun, laneRun, entries });
+
+  // run
+  const ctx = createRunContext({
+    opts, root, configDir, cfg, entries, allow, compareDoc, hygieneBase, sel, unitRun, laneRun,
+  });
+
+  // the gate must leave the working tree as it found it (checked by content after the last stage)
+  const watchTree = sel.stages.unit || sel.stages.browser || sel.stages.smoke;
+  const treeBefore = watchTree ? treeSnapshot(root, { exclude: [ctx.outDir] }) : null;
+  // the gitignored, hard-linked public/assets* trees: git status cannot see a restage there
+  const assetsBefore = watchTree ? assetsSnapshot(root) : null;
+
+  // 1 hygiene
+  await runHygieneStageStep(ctx);
+
+  // 2 unit
+  // the unit stage's results, for lanes that need a suite to have passed
+  ctx.unitFiles = await runUnitStageStep(ctx);
 
   // 3 browser, 4 smoke
   for (const [id, label] of [['browser', 'BROWSER'], ['smoke', 'SMOKE']]) {
-    if (stop) settle(skippedStage(id, 'skipped by --fail-fast'));
-    else if (!sel.stages[id]) settle(skippedStage(id, opts.noBrowser ? '--no-browser' : 'not selected'));
-    else {
-      const t = Date.now();
-      const todo = laneRun(id);
-      log(`${label}: ${todo.length} lane(s), one after another`);
-      const results = await runLaneStage({
-        root, lanes: todo, stageId: id, outDir, scale: opts.timeoutScale, driftRetries: opts.driftRetries, failRetries: opts.laneRetries, entries, tracker, log, leaks, sweep: !opts.noSweep, unitFiles,
-      });
-      const status = stageStatusFromItems(results);
-      log(`${id} ${status.toUpperCase()}: ${results.map((l) => `${l.id} ${l.status} ${l.counts.pass}/${l.counts.total}`).join(', ')}`);
-      settle({ id, status, durationMs: Date.now() - t, lanes: results });
-    }
+    await runLaneStageStep(ctx, id, label);
   }
 
-  if (treeBefore) {
-    const t = Date.now();
-    const integrity = integrityStage({
-      before: treeBefore, after: treeSnapshot(root, { exclude: [outDir] }), assetsBefore, assetsAfter: assetsSnapshot(root), durationMs: 0,
-    });
-    integrity.durationMs = Date.now() - t;
-    log(`integrity ${integrity.status.toUpperCase()}: ${integrity.note}`);
-    stages.push(integrity);
-  }
-  const report = publish('final');
+  runIntegrityStageStep(ctx, treeBefore, assetsBefore);
+  const report = ctx.publish('final');
   if (opts.json) process.stdout.write(reportJsonText(report));
   else process.stdout.write(renderTable(report));
   return report.overall.exitCode;

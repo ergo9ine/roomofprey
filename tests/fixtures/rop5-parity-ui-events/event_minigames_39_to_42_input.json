@@ -7842,6 +7842,10 @@
       ],
       "reqs": [
         [
+          "form_close",
+          41
+        ],
+        [
           "form_open",
           42
         ]
@@ -8128,10 +8132,10 @@
           "kind": "sprite",
           "formId": 42,
           "setNo": 459,
-          "dataIdx": 4,
+          "dataIdx": 8,
           "cutIdx": 0,
           "argC": 0,
-          "imgNo": 12,
+          "imgNo": 16,
           "x": 302,
           "y": 94,
           "w": 29,
@@ -8156,10 +8160,10 @@
           "kind": "sprite",
           "formId": 42,
           "setNo": 459,
-          "dataIdx": 4,
+          "dataIdx": 8,
           "cutIdx": 0,
           "argC": 0,
-          "imgNo": 12,
+          "imgNo": 16,
           "x": 331,
           "y": 94,
           "w": 29,
@@ -8439,6 +8443,18 @@
       "reqs": [
         [
           "ui_sound",
+          64
+        ],
+        [
+          "ui_sound",
+          64
+        ],
+        [
+          "ui_sound",
+          64
+        ],
+        [
+          "ui_sound",
           65
         ]
       ],
@@ -8495,8 +8511,24 @@
       60
     ],
     [
+      "form_close",
+      41
+    ],
+    [
       "form_open",
       42
+    ],
+    [
+      "ui_sound",
+      64
+    ],
+    [
+      "ui_sound",
+      64
+    ],
+    [
+      "ui_sound",
+      64
     ],
     [
       "ui_sound",
@@ -8553,8 +8585,24 @@
       60
     ],
     [
+      "form_close",
+      41
+    ],
+    [
       "form_open",
       42
+    ],
+    [
+      "ui_sound",
+      64
+    ],
+    [
+      "ui_sound",
+      64
+    ],
+    [
+      "ui_sound",
+      64
     ],
     [
       "ui_sound",

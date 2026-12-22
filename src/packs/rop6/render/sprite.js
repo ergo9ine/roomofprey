@@ -706,6 +706,44 @@ function makeScratchCanvas(w, h, ctx) {
   }
 }
 
+// Pooled scratch canvases (module-level, factory-identity invalidated):
+// the readback canvas renders the part under its device transform, the
+// raster canvas holds plain {width,height,rgba} sources. Separate holders
+// so the readback pool never aliases its own source drawable. Same-size
+// reuse skips width/height assignment (a same-value set still resets the
+// backing store on a real canvas).
+let pooledReadbackCanvas = null;
+let pooledReadbackSource = null;
+
+function acquireReadbackCanvas(w, h, ctx) {
+  const source = scratchCanvasSource(ctx);
+  if (!source) return null;
+  if (pooledReadbackCanvas && pooledReadbackSource === source) {
+    if (pooledReadbackCanvas.width !== w) pooledReadbackCanvas.width = w;
+    if (pooledReadbackCanvas.height !== h) pooledReadbackCanvas.height = h;
+    return pooledReadbackCanvas;
+  }
+  pooledReadbackCanvas = makeScratchCanvas(w, h, ctx);
+  pooledReadbackSource = pooledReadbackCanvas ? source : null;
+  return pooledReadbackCanvas;
+}
+
+let pooledRasterCanvas = null;
+let pooledRasterSource = null;
+
+function acquireRasterCanvas(w, h, ctx) {
+  const source = scratchCanvasSource(ctx);
+  if (!source) return null;
+  if (pooledRasterCanvas && pooledRasterSource === source) {
+    if (pooledRasterCanvas.width !== w) pooledRasterCanvas.width = w;
+    if (pooledRasterCanvas.height !== h) pooledRasterCanvas.height = h;
+    return pooledRasterCanvas;
+  }
+  pooledRasterCanvas = makeScratchCanvas(w, h, ctx);
+  pooledRasterSource = pooledRasterCanvas ? source : null;
+  return pooledRasterCanvas;
+}
+
 /** Canvas-ready drawable: real canvases pass through; plain
  *  `{width,height,rgba}` records are rasterized onto a scratch canvas
  *  (the scratch ctx is a raw 2D context with no host drawImage glue). */
@@ -715,7 +753,7 @@ function rasterDrawable(drawable, w, h, ctx) {
   if (!rgba) return null;
   const iw = Math.max(1, Math.round(w));
   const ih = Math.max(1, Math.round(h));
-  const canvas = makeScratchCanvas(iw, ih, ctx);
+  const canvas = acquireRasterCanvas(iw, ih, ctx);
   const sctx = canvas && typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
   if (!sctx || typeof sctx.createImageData !== 'function' || typeof sctx.putImageData !== 'function') return null;
   const img = sctx.createImageData(iw, ih);
@@ -728,12 +766,14 @@ function rasterDrawable(drawable, w, h, ctx) {
  *  canvas covering its device bounds, translated so device pixel (0,0) of
  *  the scratch is `bounds` origin. Null when no scratch lane exists. */
 function renderPartToScratch(ctx, part, drawable, bounds, full) {
-  const scratch = makeScratchCanvas(bounds.w, bounds.h, ctx);
-  const sctx = scratch && typeof scratch.getContext === 'function' ? scratch.getContext('2d') : null;
+  const scratch = acquireReadbackCanvas(bounds.w, bounds.h, ctx);
+  const sctx = scratch && typeof scratch.getContext === 'function' ? scratch.getContext('2d', { willReadFrequently: true }) : null;
   if (!sctx || typeof sctx.drawImage !== 'function' || typeof sctx.getImageData !== 'function'
     || typeof sctx.putImageData !== 'function' || typeof sctx.setTransform !== 'function') return null;
   const art = rasterDrawable(drawable, part.imgW, part.imgH, ctx);
   if (!art) return null;
+  sctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (typeof sctx.clearRect === 'function') sctx.clearRect(0, 0, bounds.w, bounds.h);
   sctx.setTransform(full.a, full.b, full.c, full.d, full.e - bounds.x, full.f - bounds.y);
   sctx.globalAlpha = 1;
   sctx.globalCompositeOperation = 'source-over';

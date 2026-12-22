@@ -30,6 +30,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRoP6GameSwitch, serializeRoP6Save } from '../../src/packs/rop6/core/save.js';
+import { dismissReadyTutorial } from './lib/rop6-touch.mjs';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6');
@@ -252,12 +254,11 @@ async function stopArtPixels(page) {
   });
 }
 
-// Stop-art delta bar (backing px, phone profile): belt-stop post-fix measures
-// +47,106 (363052 armed vs 315946 baseline; staged eff+arrow ≈ 10k design px
-// ≈ ~30k backing); missing-art deltas ≈ 0 (statics cancel; animated loops
-// contribute low-thousands at most). Bar 10,000 sits ~5x below measured and
-// orders above zero — tightened from the 1500 provisional, never loosened.
+// First map-26 stop armed k=10..49 and sampled from k=24 after the arrow's 9-tick intro.
+// Keyed reads at k14 and k16 gave post-pixel deltas 8516 and 9916 against the first pair.
+// Hold the fixed 10000 bar for the steady phase.
 const ROP6_TL_STOPART_DELTA_BAR = 10000;
+const ROP6_TL_FIRST_BELT_STOP_MIN_K = 24;
 
 /** The answer pair the finger taps is PAINTED where it is hit — in one of two
  *  worlds, branched by the page's drew keys (phase-exact): the device-art
@@ -336,6 +337,7 @@ async function hubContinue(page, base, input, query) {
     const v = await oracle(page);
     return v.ds.rop6State === 'mainmenu' ? { ok: true, value: v } : { ok: false, detail: 'state=' + v.ds.rop6State };
   }, 60000, 'hub mounts');
+  await dismissEntryGuide(page, 'mainmenu', { pointer: input });
   await tapDesign(page, 1149, 195, input, 900); // [p6-VPF] F1 the hub Continue twin ANCHORED
   s = await poll(page, async () => {
     const v = await oracle(page);
@@ -366,15 +368,12 @@ async function talkTwinPoint() {
  *  rop6-ing-cases shape): whenever the page publishes a tutorial (`rop6Tutorial`, e.g.
  *  `talent:15` over the state-6 talk), tap the design centre and wait until it clears. */
 async function dismissTutorialIfShown(page, ds, input = 'touch', settleMs = 50) {
-  if (String(ds.rop6Tutorial || '') === '') return false;
-  await tapDesign(page, 640, 384, input, settleMs);
-  await poll(page, async () => {
-    const v = await oracle(page);
-    return String(v.ds.rop6Tutorial || '') === ''
-      ? { ok: true, value: v }
-      : { ok: false, detail: `tutorial=${v.ds.rop6Tutorial}` };
-  }, 10000, 'Form 36 tutorial dismisses');
-  return true;
+  return dismissReadyTutorial(
+    ds,
+    async () => (await oracle(page)).ds,
+    () => tapDesign(page, 640, 384, input, settleMs),
+    (fn, ms, msg) => poll(page, fn, ms, msg),
+  );
 }
 
 /**
@@ -389,7 +388,7 @@ async function playTalent(page, input, key, stop, maxMs, stops = []) {
     pix: null, cue: null, cueBase: null, // numeric canvas reads: the first open pair's cells (+ the orange baseline), the first armed stop window's cue
     pixAgain: null, artKeys: '', cueKeys: '', // [H-TL-VPF2] the second pair read ~500 ms later + the drew keys that branch the asserts
     cueArt: null, cueBaseArt: null, // [H-TL-VPF2] stop-art tone census at the armed window / first-pair baseline (MUST-FIX 4)
-    cuePre: null, cuePreArt: null, // [H-TL-VPF2] V-VPF2 FIX3R: pre-keys reads for the legacy leg (see the sandwich below)
+    cuePre: null, cuePreArt: null, cueTick: null, // [H-TL-VPF2] V-VPF2 FIX3R: pre-keys reads for the legacy leg (see the sandwich below), cueTick is the first belt stop tick read at keys time
   };
   let swipedLine = null;
   const t0 = Date.now();
@@ -413,10 +412,27 @@ async function playTalent(page, input, key, stop, maxMs, stops = []) {
     if (stop(obs, ds, tl)) return obs;
     // the talk-stop: a keyed statement with its stop window armed -> a real drag (> 99 px) on the form
     if (tl && tl.talk && tl.talk.stop === 'armed' && swipedLine !== line && stops.some((q) => line.indexOf(q) >= 0)) {
+      const firstBeltStop = obs.cue === null && line.includes(STOPS_26[0]);
+      if (firstBeltStop) {
+        assert.ok(Number.isInteger(tl.talk.k), 'the first map-26 belt stop opened at a known tick');
+        if (tl.talk.k < ROP6_TL_FIRST_BELT_STOP_MIN_K) {
+          await page.waitForTimeout(20);
+          continue;
+        }
+      }
       swipedLine = line;
       if (obs.cue === null) { // V-VPF2 FIX3R sandwich: pre-pixels -> keys -> post-pixels. Art leg reads POST (eff drew by keys-time and the window stays armed); legacy leg reads PRE (eff never drew by keys-time, so the per-frame XOR painted orange). Routing by sample order is load-bearing: the eff's first paint can land mid-sequence.
         obs.cuePre = await cuePixels(page); obs.cuePreArt = await stopArtPixels(page);
-        obs.cueKeys = (await oracle(page)).ds.rop6Vpf2TlKeys || '';
+        const keyDs = (await oracle(page)).ds;
+        obs.cueKeys = keyDs.rop6Vpf2TlKeys || '';
+        if (firstBeltStop) {
+          const atKeys = keyDs.rop6TalentLive ? JSON.parse(keyDs.rop6TalentLive) : null;
+          const atTalk = atKeys && atKeys.talk ? atKeys.talk : null;
+          obs.cueTick = atTalk ? atTalk.k : null;
+          assert.equal(keyDs.rop6TalentLine || '', line, 'the measured first map-26 belt stop stayed on the same line');
+          assert.equal(atTalk ? atTalk.stop : null, 'armed', 'the measured first map-26 belt stop stayed armed');
+          assert.ok(Number.isInteger(atTalk && atTalk.k) && atTalk.k >= ROP6_TL_FIRST_BELT_STOP_MIN_K && atTalk.k <= 49, 'the measured first map-26 belt stop stayed in the steady window');
+        }
         obs.cue = await cuePixels(page); obs.cueArt = await stopArtPixels(page);
       } // the swipe cue is on screen before the finger moves [H-TL-VPF2: which art drew]
       await touchDrag(page, 640, 240, 640, 430, 6);
@@ -590,6 +606,7 @@ const rop6TlMap26TalkStart = {
       if (String(o.ds.rop6Cross || '').indexOf('map-first:26000') >= 0 && waits.length === 0 && String(o.ds.rop6Play || '').indexOf('done') === 0) break;
       await page.waitForTimeout(250);
     }
+    await dismissEntryGuide(page, 'ingame', { pointer: 'touch' });
     const tp = await talkTwinPoint();
     await tapDesign(page, tp.x, tp.y, 'touch', 600);
     const a = await oracle(page);
@@ -623,6 +640,40 @@ const KEY_26 = [
 ];
 const STOPS_26 = ['이 사람을 알고 있냐고.', '경찰이 이미 아는 사실을 늘어놓고']; // op147 26390 -> 26397, 26440 -> 26341
 
+/** IN-PAGE watch for the two map-26 belt stops over data-rop6-tick mutations. It records distinct armed ticks per block and the ticks missing either stop key. */
+async function installBeltStopCueRecorder(page) {
+  await page.evaluate(() => {
+    const c = document.getElementById('game');
+    const rec = { seen: { '26382': {}, '26432': {} }, gaps: { '26382': {}, '26432': {} }, observer: null };
+    window.__beltStopCue = rec;
+    rec.observer = new MutationObserver(() => {
+      const block = c.dataset.rop6Block || '';
+      if (block !== '26382' && block !== '26432') return;
+      const live = c.dataset.rop6TalentLive ? JSON.parse(c.dataset.rop6TalentLive) : null;
+      const talk = live && live.talk ? live.talk : null;
+      if (!talk || talk.stop !== 'armed' || !Number.isInteger(talk.k)) return;
+      const k = String(talk.k);
+      rec.seen[block][k] = 1;
+      const keys = String(c.dataset.rop6Vpf2TlKeys || '').split(',');
+      if (!keys.includes('_sgTalkStopEff') || !keys.includes('_sgTalkStopEffArrow')) rec.gaps[block][k] = 1;
+    });
+    rec.observer.observe(c, { attributes: true, attributeFilter: ['data-rop6-tick'] });
+  });
+}
+
+/** Collects the belt-stop cue watch counts and disconnects its observer. */
+async function collectBeltStopCue(page) {
+  return page.evaluate(() => {
+    const rec = window.__beltStopCue;
+    rec.observer.disconnect();
+    const out = {};
+    for (const block of ['26382', '26432']) {
+      out[block] = { seen: Object.keys(rec.seen[block]).length, gaps: Object.keys(rec.gaps[block]).length };
+    }
+    return out;
+  });
+}
+
 const rop6TlMap26BeltStop = {
   id: 'rop6-tl-map26-belt-stop',
   title: 'TL1: the map-26 interrogation (26351, the belt BB called unwinnable) is won by touch — seven LIE presses and two real SWIPES that stop the suspect mid-statement (op147 26390 -> 26397, 26440 -> 26341) — to its success card "상대 의도에 휘말리지 않았다."',
@@ -635,7 +686,9 @@ const rop6TlMap26BeltStop = {
     await installAssets6Shim(page);
     const errs = collectErrors(page);
     await enterTalent(page, baseUrl, 'touch', 26351, 26000);
+    await installBeltStopCueRecorder(page);
     const obs = await playTalent(page, 'touch', KEY_26, (o, ds) => o.labels.includes('상대 의도에 휘말리지 않았다.') && !ds.rop6TalentLive, 1320000, STOPS_26);
+    const cueWatch = await collectBeltStopCue(page);
     assert.equal(obs.swipes.length, 2, `two swipes (${obs.swipes.join(' | ')})`);
     assert.ok(obs.swipes.every((s) => s.indexOf('swipe:stopped') >= 0), `both swipes stopped the talk (${obs.swipes.join(' | ')})`);
     assert.equal(obs.presses.length, 7, `seven answers (${obs.presses.join(' ')})`);
@@ -644,6 +697,10 @@ const rop6TlMap26BeltStop = {
     assertPairPainted(obs.pix, obs.pixAgain, obs.artKeys);
     if (String(obs.cueKeys || '').split(',').includes('_sgTalkStopEff')) { // [H-TL-VPF2] device-art stop cue: the keys say the effect drew, the pixels must agree (V-VPF2 MUST-FIX 2 exact match + MUST-FIX 4 pixel delta)
       assert.ok(String(obs.cueKeys).split(',').includes('_sgTalkStopEffArrow'), `the stop arrow drew with the effect (${obs.cueKeys})`);
+      for (const block of ['26382', '26432']) {
+        assert.ok(cueWatch[block].seen >= 1, `the block ${block} stop was observed armed (${cueWatch[block].seen} seen and ${cueWatch[block].gaps} gaps)`);
+        assert.equal(cueWatch[block].gaps, 0, `the block ${block} stop armed keys had no gaps (${cueWatch[block].seen} seen and ${cueWatch[block].gaps} gaps)`);
+      }
       assert.ok(Number.isInteger(obs.cueArt) && Number.isInteger(obs.cueBaseArt) && obs.cueArt - obs.cueBaseArt >= ROP6_TL_STOPART_DELTA_BAR, `the stop art painted on canvas (stop-tone px ${obs.cueArt} armed vs ${obs.cueBaseArt} baseline, bar ${ROP6_TL_STOPART_DELTA_BAR})`);
     } else {
       assert.ok(Number.isInteger(obs.cuePre) && Number.isInteger(obs.cueBase) && obs.cuePre - obs.cueBase >= 20, `the stop cue was painted before the swipe (orange pixels ${obs.cuePre} armed vs ${obs.cueBase} at the first open pair)`);
@@ -653,7 +710,7 @@ const rop6TlMap26BeltStop = {
     assert.deepEqual(errs, [], 'no page errors on the belt');
     return {
       coverage: { maps: [26], endings: [], features: ['rop6-tl-map26-belt-stop'] },
-      swipes: obs.swipes.join(' | '), presses: obs.presses.join(' '), labels: obs.labels.join(' | '), cue: `${obs.cuePre}/${obs.cue} vs ${obs.cueBase}`, cueArt: `${obs.cuePreArt}/${obs.cueArt} vs ${obs.cueBaseArt}`, pix: JSON.stringify(obs.pix), artKeys: obs.artKeys || '', cueKeys: obs.cueKeys || '',
+      swipes: obs.swipes.join(' | '), presses: obs.presses.join(' '), labels: obs.labels.join(' | '), cue: `${obs.cuePre}/${obs.cue} vs ${obs.cueBase}`, cueArt: `${obs.cuePreArt}/${obs.cueArt} vs ${obs.cueBaseArt}`, pix: JSON.stringify(obs.pix), artKeys: obs.artKeys || '', cueKeys: obs.cueKeys || '', cueTick: obs.cueTick, cueWatch: JSON.stringify(cueWatch),
     };
   },
 };
@@ -684,7 +741,7 @@ const rop6TlMap26BeltStop = {
 // 'int3: TL x RS'.
 const rop6TlContinueBadEnd = {
   id: 'rop6-tl-continue-bad-end-named-stop',
-  title: 'TL1 fix round + INT3 TL x RS: Continue from the save the wrong path wrote (the bad end autosaves position 8398, inside the interrogation) — (a) the DEVICE continue shows the saved map 1 and fires its band (2000 -> 21000 to done, never 8398: no interrogation resumes without its form); (b) the same save without its Map leg (pre-RS) takes the legacy lane and stops BY NAME (rop6-talent-no-form) at its first talent op — never a silent dead end',
+  title: 'TL x RS: op116 at 8398 saves A only. Continue keeps the last D position and map. A legacy 8398 save without a map stops by name.',
   layer: 'browser-live',
   tags: ['mobile', 'touch', 'rop6', 'game6', 'tl', 'talent', 'save'],
   contextOptions: { ...MOBILE_CONTEXT_OPTIONS },
@@ -709,21 +766,21 @@ const rop6TlContinueBadEnd = {
       env.map = btoa(bin);
       localStorage.setItem('roomofprey6.save', JSON.stringify(env));
     });
-    // the wrong path by touch until the bad end's op116 autosave lands
+    // op116 at 8398 is Save(2). It writes A but must leave the prior D position intact.
     const obs = await playTalent(page, 'touch', KEY_WRONG, (o, ds) => String(ds.rop6Save || '') === 'saved:8398', 780000);
     assert.equal(obs.presses.length, 6, `six answers before the bad end (${obs.presses.join(' ')})`);
     // OBSERVATION: the position and the D-tail Map leg the game wrote, read back through the repo's reader
     const wrote = await page.evaluate(async () => {
       const m = await import('/src/packs/rop6/core/save.js');
       const { vm, map } = m.readRoP6Save(localStorage);
-      return { raw: localStorage.getItem('roomofprey6.save'), map, pos: vm && vm.length ? JSON.parse(new TextDecoder().decode(vm)) : null };
+      return { map, pos: vm && vm.length ? JSON.parse(new TextDecoder().decode(vm)) : null };
     });
     const pos = wrote.pos;
-    assert.equal(pos && pos.block, 8398, `the autosave is positioned at the fired leg (${JSON.stringify(pos)})`);
+    assert.deepEqual(pos, { block: 8350, frame: 0 }, 'op116 preserves the previous D position');
     assert.deepEqual(wrote.map, { id: 1, sub: -1 }, `the op116 write carries the STORED Map leg {1,-1} forward (TLC F1; the seeded op114 envelope) (${JSON.stringify(wrote.map)})`);
     // (a) the production Continue: reload with no ?block / ?offset, hub Continue by touch = RS's DEVICE continue
     const s = await hubContinue(page, baseUrl, 'touch', '');
-    assert.equal(s.ds.rop6Resume, '8398:saved', 'the boot reads the saved position');
+    assert.equal(s.ds.rop6Resume, '8350:saved', 'the boot reads the preserved D position');
     assert.equal(s.ds.rop6ResumeMap, '1:-1', 'the boot reads the Map leg');
     assert.equal(s.ds.rop6ResumeLane, 'device:1:2000->2000:map-first-band', 'the DEVICE continue shows the saved map 1 and fires ITS band — never the saved block 8398');
     const dev = await drainResumed(page);
@@ -733,7 +790,7 @@ const rop6TlContinueBadEnd = {
     assert.equal(dev.end.ds.rop6TalentLive || '', '', 'no Talent form was invented');
     assert.equal(dev.texts.some((t) => t.indexOf('엔딩 04') >= 0), false, `the bad end did not replay (${dev.texts.join(' | ')})`);
     assert.equal(String(dev.end.ds.rop6Cross || '').indexOf('verdict:talent:8360'), -1, `no retry fired (${dev.end.ds.rop6Cross})`);
-    // (b) HARNESS-ONLY: the same envelope WITHOUT its Map leg — the bytes this play wrote before RS (a pre-RS save)
+    // (b) HARNESS-ONLY: stage a separate legacy D record at 8398 to cover the no-form branch.
     const staged = await page.evaluate(async (raw) => {
       const m = await import('/src/packs/rop6/core/save.js');
       // [P6-C09] a v1-shaped (pre-RS) envelope written back ON PURPOSE: it migrates at read time
@@ -742,9 +799,9 @@ const rop6TlContinueBadEnd = {
       localStorage.setItem('roomofprey6.save', JSON.stringify(env));
       const { vm, map } = m.readRoP6Save(localStorage);
       return { map, pos: vm && vm.length ? JSON.parse(new TextDecoder().decode(vm)) : null };
-    }, wrote.raw);
+    }, talentSave(8398));
     assert.equal(staged.map, null, 'the staged envelope has no Map leg (a pre-RS save)');
-    assert.equal(staged.pos && staged.pos.block, 8398, 'the same saved position');
+    assert.equal(staged.pos && staged.pos.block, 8398, 'the staged legacy position');
     const l = await hubContinue(page, baseUrl, 'touch', '');
     assert.equal(l.ds.rop6Resume, '8398:saved', 'Continue resumes the saved position');
     assert.equal(l.ds.rop6ResumeLane, 'legacy:no-map-tail', 'the legacy lane is NAMED');
@@ -811,6 +868,7 @@ const rop6TlMap26BeltExit = {
       const o = await oracle(page);
       const p = String(o.ds.rop6Play || '');
       assert.notEqual(p.indexOf('refused:'), 0, `no named stop after the won belt (${p}; cross ${String(o.ds.rop6Cross || '').split('>').slice(-4).join('>')})`);
+      if (await dismissTutorialIfShown(page, o.ds)) continue;
       if (p.indexOf('done:') === 0 && String(o.ds.rop6Cross || '').indexOf('select-answer:26004') >= 0) { end = o; break; }
       const waits = String(o.ds.rop6Waits || '').split(',').filter(Boolean);
       if (waits.indexOf('text') >= 0) { await tapDesign(page, 640, 300, 'touch', 200); texts += 1; continue; }

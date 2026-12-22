@@ -24,6 +24,7 @@ import {
   cflUiIntersectClip,
 } from '../index.js';
 import { ROP5_ID_HIDDEN, ROP5_ID_PLAYING } from '../../forms.js';
+import { ROP5_INQUIRY_NATIVE } from '../../inquiry.js';
 import { isRoP5SmallUi } from '../../dialogue.js';
 import {
   paintRop5TextBlock,
@@ -274,6 +275,7 @@ function initialTextState(o) {
   return {
     statement: rawStatement !== undefined ? textOf(rawStatement) : DEFAULT_STATEMENT,
     answerLabel: o.answerLabel !== undefined ? textOf(o.answerLabel) : DEFAULT_ANSWER_LABEL,
+    answerText: textOf(o.answerText ?? ''),
     startText: o.startText !== undefined ? textOf(o.startText) : textOf(o.titleText ?? ''),
   };
 }
@@ -314,6 +316,7 @@ function patchTextState(state, patch) {
     state.statement = textOf(patch.statement ?? patch.question ?? patch.text);
   }
   if ('answerLabel' in patch) state.answerLabel = textOf(patch.answerLabel);
+  if ('answerText' in patch) state.answerText = textOf(patch.answerText);
   if ('startText' in patch || 'titleText' in patch) {
     state.startText = textOf(patch.startText ?? patch.titleText);
   }
@@ -423,11 +426,12 @@ function syncSpriteGroup(form, group, enabled, pressed, appearDone) {
   }
   const done = appearDone.has(group.appear);
   const wasAppearHidden = !isVisibleCtrl(appearCtrl);
+  const wasIdleHidden = !isVisibleCtrl(idleCtrl);
   setHidden(appearCtrl, done);
   setHidden(idleCtrl, !done);
   if (done) {
     stopPlaying(appearCtrl);
-    if (!isVisibleCtrl(idleCtrl)) ensurePlaying(idleCtrl);
+    if (wasIdleHidden) ensurePlaying(idleCtrl);
     return;
   }
   stopPlaying(idleCtrl);
@@ -437,20 +441,21 @@ function syncSpriteGroup(form, group, enabled, pressed, appearDone) {
 /** Hide or show top bar, timer, gauges, faces, names, and props. */
 function syncTopHud(form, state, appearDone) {
   const topShown = isTopBarShown(state) && state.phase !== 'closing' && state.phase !== 'done';
-  setHidden(form.controlByReg(REGS.cusBefDraw), true);
+  setHidden(form.controlByReg(REGS.cusBefDraw), state.phase !== 'start');
   setHidden(form.controlByReg(REGS.cusCharDraw), true);
   setHidden(form.controlByReg(REGS.topBarPanel), !topShown);
   syncSpriteGroup(form, REGS.topBar, topShown, false, appearDone);
   const timerOn = topShown && isTimerActive(state);
   setHidden(form.controlByReg(REGS.timerOuter), !timerOn);
   setHidden(form.controlByReg(REGS.timerNum), !timerOn);
-  setHidden(form.controlByReg(REGS.leftGaugeOuter), !topShown);
-  setHidden(form.controlByReg(REGS.leftGauge), !topShown);
-  setHidden(form.controlByReg(REGS.rightGaugeOuter), !topShown);
-  setHidden(form.controlByReg(REGS.rightGauge), !topShown);
-  for (const reg of [REGS.leftFace, REGS.rightFace, REGS.leftName, REGS.rightName, REGS.leftProp, REGS.rightProp]) {
-    setHidden(form.controlByReg(reg), true);
+  const hasGauges = topShown && Boolean(state.gauges?.length);
+  for (const reg of [REGS.leftGaugeOuter, REGS.leftGauge, REGS.rightGaugeOuter, REGS.rightGauge]) {
+    setHidden(form.controlByReg(reg), !hasGauges);
   }
+  for (const reg of [REGS.leftFace, REGS.rightFace, REGS.leftName, REGS.rightName]) {
+    setHidden(form.controlByReg(reg), !topShown);
+  }
+  for (const reg of [REGS.leftProp, REGS.rightProp]) setHidden(form.controlByReg(reg), true);
 }
 
 /** Sync main answer/statement cluster, arrows, quest button, and intuition chrome. */
@@ -459,6 +464,9 @@ function syncMainCluster(form, state, appearDone) {
   const isAnswer = phase === 'answer' || phase === 'verdict';
   const isMain = isAnswer || phase === 'confirm';
   const infoShown = isAnswer || phase === 'confirm';
+  setHidden(form.controlByReg(REGS.touchAll), phase !== 'start');
+  setHidden(form.controlByReg(REGS.touchQuest), !isAnswer);
+  setHidden(form.controlByReg(REGS.touchInfo), !infoShown);
   syncSpriteGroup(form, REGS.info, infoShown, state.pressedPanel === 'pnlInfoBut', appearDone);
   setHidden(form.controlByReg(REGS.mainContainer), !isMain);
   syncSpriteGroup(form, REGS.bottomBar, isMain, false, appearDone);
@@ -537,6 +545,33 @@ function emitTextOp(arg, spec) {
 }
 
 /** Emit `SET_658` countdown digit pairs when timer is active. */
+function paintTile(arg, setNo, imgNo, srcRect, box, flip = false) {
+  const image = arg.assets?.imageAt?.(setNo, imgNo);
+  const [x, y, w, h] = box;
+  const ctx = arg.ctx;
+  if (image?.drawable && ctx?.drawImage) {
+    if (flip && ctx.save && ctx.restore && ctx.translate && ctx.scale) {
+      ctx.save();
+      try {
+        ctx.translate(x + w, y);
+        ctx.scale(-1, 1);
+        ctx.drawImage(image.drawable, ...srcRect, 0, 0, w, h);
+      } finally {
+        ctx.restore();
+      }
+    } else {
+      ctx.drawImage(image.drawable, ...srcRect, x, y, w, h);
+    }
+  }
+  arg.traceSink?.({
+    kind: 'image', formId: arg.form.formId, setNo, imgNo, srcRect,
+    role: setNo === TIMER_DIGIT_SET ? 'inquiry-timer-digit' : 'inquiry-portrait',
+    panel: setNo === TIMER_DIGIT_SET ? 'pnlTimerNum' : arg.sender.name,
+    x, y, w, h, alpha: cflUiAlphaByte(1), blend: cflUiBlendMode(null), flip,
+    clip: cflUiClipRect(arg.clip ?? arg.sender, arg.form),
+  });
+}
+
 function emitTimerDigits(arg, form, state) {
   if (!isTopBarShown(state) || !isTimerActive(state)) return;
   const rawMs = state.timerMs ?? (state.timerSec ?? 0) * 1000;
@@ -551,28 +586,14 @@ function emitTimerDigits(arg, form, state) {
   const view = viewSize(form);
   const sx = view.width / 960;
   const sy = view.height / 640;
-  const clip = cflUiClipRect(arg?.clip ?? arg?.sender ?? null, form);
-  if (typeof arg?.traceSink !== 'function') return;
   for (let pair = 0; pair < 3; pair += 1) {
     for (let slot = 0; slot < 2; slot += 1) {
       const digit = digits[pair * 2 + slot];
-      arg.traceSink({
-        kind: 'image',
-        formId: form.formId ?? 31,
-        role: 'inquiry-timer-digit',
-        panel: 'pnlTimerNum',
-        setNo: TIMER_DIGIT_SET,
-        imgNo: 0,
-        x: Math.round((433 + pair * TIMER_PAIR_STEP + slot * TIMER_DIGIT_STEP) * sx),
-        y: Math.round(13 * sy),
-        w: Math.round(TIMER_DIGIT_W * sx),
-        h: Math.round(TIMER_DIGIT_H * sy),
-        srcRect: [digit * TIMER_DIGIT_W, 0, TIMER_DIGIT_W, TIMER_DIGIT_H],
-        alpha: cflUiAlphaByte(1),
-        blend: cflUiBlendMode(null),
-        flip: false,
-        clip: [...clip],
-      });
+      const src = [digit * TIMER_DIGIT_W, 0, TIMER_DIGIT_W, TIMER_DIGIT_H];
+      paintTile(arg, TIMER_DIGIT_SET, 0, src, [
+        Math.round((433 + pair * TIMER_PAIR_STEP + slot * TIMER_DIGIT_STEP) * sx),
+        Math.round(13 * sy), Math.round(TIMER_DIGIT_W * sx), Math.round(TIMER_DIGIT_H * sy),
+      ]);
     }
   }
 }
@@ -651,7 +672,35 @@ function isAppearPartnerActive(state, appearReg) {
 }
 
 /** Wire pure stage-1 draw hooks for statement, quest button label, start text, and timer. */
-function wireDrawHandlers(form, state) {
+function wireDrawHandlers(form, state, portraits) {
+  form.setEventHandler(REGS.cusBefDraw, CFL_UI_EVENT.DRAW, (arg) => {
+    if (arg.stage !== 0 || state.phase !== 'start') return false;
+    const { width, height } = viewSize(form);
+    const color = '#' + (ROP5_INQUIRY_NATIVE.verdictFlash & 0xffffff).toString(16).padStart(6, '0');
+    const box = [0, 0, width, height];
+    if (arg.ctx?.fillRect && arg.ctx.save && arg.ctx.restore) {
+      arg.ctx.save();
+      arg.ctx.fillStyle = color;
+      arg.ctx.globalAlpha = 0.5;
+      arg.ctx.fillRect(...box);
+      arg.ctx.restore();
+    }
+    arg.traceSink?.({ kind: 'rect', formId: form.formId, box, color, alpha: cflUiAlphaByte(0.5),
+      blend: cflUiBlendMode(null), clip: [...box] });
+    return true;
+  });
+  const panels = [REGS.leftFace, REGS.rightFace, REGS.leftName, REGS.rightName];
+  panels.forEach((reg, i) => {
+    form.setEventHandler(reg, CFL_UI_EVENT.DRAW, (arg) => {
+      if (arg.stage !== 1 || !isTopBarShown(state)) return false;
+      const { x, y, w, h } = arg.sender.rect;
+      const set = portraits?.[i % 2] ?? 278;
+      const image = i < 2 ? 0 : 1;
+      const tile = arg.assets?.imageAt?.(set, image);
+      paintTile(arg, set, image, [0, 0, tile?.w ?? w, tile?.h ?? h], [x, y, w, h], i === 1);
+      return false;
+    });
+  });
   form.setEventHandler(REGS.talkBox, CFL_UI_EVENT.DRAW, (/** @type {any} */ arg) => {
     if (arg?.stage !== 1 || state.statement === '') return false;
     const view = viewSize(form);
@@ -669,6 +718,17 @@ function wireDrawHandlers(form, state) {
       outline: DEFAULT_OUTLINE_COLOR,
       wrap: false,
     });
+    if (state.answerText) {
+      // Keep the action on the button. The witness's answer is the second
+      // part of the talk panel and changes when the player steps the cursor.
+      const answerFont = rop5FontSlot(1);
+      emitTextOp(arg, {
+        role: 'inquiry-answer', panel: 'pnlTalkBox', text: state.answerText,
+        anchorBox: [r.x, r.y + font.height, r.w, answerFont.height * 2],
+        align: 'left', valign: 'top', font: answerFont,
+        fill: '#ffdb90', outline: DEFAULT_OUTLINE_COLOR, wrap: true,
+      });
+    }
     return false;
   });
 
@@ -763,6 +823,7 @@ function snapshotState(state) {
  *   cursor?: number,
  *   count?: number,
  *   gauges?: number[] | null,
+ *   portraits?: number[],
  *   timerSec?: number | null,
  *   timerMs?: number | null,
  *   showTopBar?: boolean | null,
@@ -801,7 +862,7 @@ export function createCflUiInquiryForm(parsedForm, opts = {}) {
   syncSpriteClips(form);
   wireInputHandlers(form, o);
   wireAppearHandlers(form, appearDone, (appearReg) => isAppearPartnerActive(state, appearReg));
-  wireDrawHandlers(form, state);
+  wireDrawHandlers(form, state, o.portraits);
   syncVisibility();
 
   const baseResize = form.resize;

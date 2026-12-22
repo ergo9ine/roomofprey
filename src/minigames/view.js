@@ -133,6 +133,18 @@ import { stripPngTrns, applyPngColorkey, restorePackedOpaqueBlack } from '../res
 import { paintNativeAlphaRect } from '../render/native-alpha.js';
 import { native565SurfaceFor, presentNative565Surface } from '../render/native-presentation.js';
 import { attachRop1Display } from '../render/rop1-display.js';
+import { Rop1Fb565, createFb565ContextShim } from '../packs/rop1/render/fb565.js';
+import { createRop1FbPresenter } from '../packs/rop1/render/presenter.js';
+import { executeDrawList } from '../packs/rop1/render/draw-list.js';
+import {
+  createMiniFb565Surface,
+  planMiniLockDrawList,
+  planMiniPopupDrawList,
+  planMiniPuzzleDrawList,
+  planMiniSteamDrawList,
+  planMiniWallDrawList,
+} from '../packs/rop1/render/minigame-fb565.js';
+import { decodePngToImage565 } from '../packs/rop1/render/png565.js';
 import { pack1NativeRandom } from '../game/native-random.js';
 import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
 import {
@@ -725,18 +737,82 @@ function readFrameContext(rt) {
   }
 }
 
+/** Retained Pack-1 RGB565 surfaces by visible minigame canvas. */
+const miniFbSurfaces = new WeakMap();
+
+/** Last IR draw list executed per visible canvas (kept off the surface). */
+const miniLastDrawLists = new WeakMap();
+
+/** Retained RGB565 framebuffer for one visible canvas (null when none). */
+export function miniSurfaceFbOf(canvas) {
+  return miniFbSurfaces.get(canvas)?.fb ?? null;
+}
+
+/** Last RGB565 draw list executed for one visible canvas (null when none). */
+export function miniSurfaceLastDrawListOf(canvas) {
+  return miniLastDrawLists.get(canvas) ?? null;
+}
+
+function miniFbSurfaceFor(rt, canvas) {
+  const existing = miniFbSurfaces.get(canvas);
+  if (existing) return existing;
+  let surface = null;
+  try {
+    surface = createMiniFb565Surface(canvas, {
+      enabled: true,
+      policy: resolveViewPolicy(rt.deps),
+      doc: rt.doc,
+      Fb565: Rop1Fb565,
+      createContextShim: createFb565ContextShim,
+      createPresenter: createRop1FbPresenter,
+    });
+  } catch { return null; }
+  if (surface) miniFbSurfaces.set(canvas, surface);
+  return surface;
+}
+
+function disposeMiniFbSurface(canvas) {
+  if (!canvas) return;
+  miniLastDrawLists.delete(canvas);
+  const surface = miniFbSurfaces.get(canvas);
+  if (!surface) return;
+  miniFbSurfaces.delete(canvas);
+  try { surface.dispose?.(); } catch { /* expected: fb teardown is best-effort */ }
+}
+
+/**
+ * Execute one planned Pack-1 minigame draw list directly on the active
+ * RGB565 framebuffer for `canvas`, recording it as that surface's last
+ * list. Returns false (painting nothing) when RGB565 presentation is
+ * off or no surface is active, so callers keep their legacy paint.
+ */
+function paintMiniListViaFb565(rt, canvas, list, { font = null } = {}) {
+  if (!list || rt.deps.nativeRgb565Presentation !== true) return false;
+  const fb = miniSurfaceFbOf(canvas);
+  if (!fb) return false;
+  executeDrawList(fb, list, { font, policy: resolveViewPolicy(rt.deps) });
+  miniLastDrawLists.set(canvas, list);
+  return true;
+}
+
 // DOM/input/receipts keep the visible family canvas. Only drawing moves
 // to a persistent raw raster; normalized display bytes never feed alpha.
 function drawingContext(rt, canvas) {
   if (!canvas || typeof canvas.getContext !== 'function') return null;
   const enabled = rt.deps.nativeRgb565Presentation === true
     && (rt.session.id !== 0 || canvas !== rt.frame);
+  if (enabled) {
+    const surface = miniFbSurfaceFor(rt, canvas);
+    if (surface?.ctx) return surface.ctx;
+  }
   return native565SurfaceFor(canvas, { enabled })?.ctx ?? canvas.getContext('2d');
 }
 
 function presentCanvas(rt, canvas) {
   if (rt.deps.nativeRgb565Presentation !== true || !canvas
     || rt.signal.aborted || rt.ctl.destroyed || !rt.ctl.active || rt.nativeAckRetained) return false;
+  const surface = miniFbSurfaces.get(canvas);
+  if (surface) return surface.present();
   return presentNative565Surface(canvas);
 }
 
@@ -802,15 +878,24 @@ function cachedImageLoad(cache, key, create) {
 export function loadPngImage(rt, url) {
   const policy = resolveViewPolicy(rt.deps);
   const keepTrns = policy.isEnabled('ROP1-B143');
-  const cacheKey = `png|${policy.mode}|${keepTrns ? 'b143' : 'native'}|${url}`;
+  const native565 = rt.deps.nativeRgb565Presentation === true;
+  const cacheKey = `png|${native565 ? '565' : 'canvas'}|${policy.mode}|${keepTrns ? 'b143' : 'native'}|${url}`;
   return cachedImageLoad(rt.imageCache, cacheKey, () => (async () => {
-    if (typeof globalThis.fetch !== 'function'
-      || typeof globalThis.createImageBitmap !== 'function') {
+    const canBitmap = typeof globalThis.createImageBitmap === 'function';
+    if (typeof globalThis.fetch !== 'function' || (!native565 && !canBitmap)) {
       throw new Error('minigame art: fetch/createImageBitmap unavailable for PNG art');
     }
     const response = await globalThis.fetch(url);
     if (!response.ok) throw new Error(`minigame view: art failed ${url}`);
     const raw = new Uint8Array(await response.arrayBuffer());
+    if (native565) {
+      try {
+        return decodePngToImage565(raw, { format: 'png', url, policy, pack1: true });
+      } catch { /* expected: unsupported PNG flavour falls through to browser decode */ }
+    }
+    if (!canBitmap) {
+      throw new Error('minigame art: fetch/createImageBitmap unavailable for PNG art');
+    }
     // Approved ROP1-B143 (S20-02): the APK's _knlGrpCreateImagePNG 0x633b8 discards tRNS (0x63600-0x63628) and internalGrpCopyFrameBuffer 0x5f10c skips only 0xF81F; the port honours PNG tRNS alpha while keeping the 0xF81F magenta key transparent.
     // When B143 is disabled the tRNS chunk must be stripped BEFORE the
     // browser decodes: a kept tRNS makes the decoder emit those pixels
@@ -895,6 +980,26 @@ function loadPackedImage(rt, item) {
   return loadKeyedImage(rt, url);
 }
 
+/** Working RGBA for one decoded art source (Image565 words+alpha, else canvas pixels). */
+function rasterDataOf(img) {
+  if (img?.kind === 'rop1-image565' && img.words && img.alpha) {
+    const data = new Uint8ClampedArray(img.width * img.height * 4);
+    for (let i = 0; i < img.words.length; i += 1) {
+      const word = img.words[i];
+      const o = i * 4;
+      data[o] = (word >>> 11) << 3;
+      data[o + 1] = ((word >>> 5) & 0x3f) << 2;
+      data[o + 2] = (word & 0x1f) << 3;
+      data[o + 3] = img.alpha[i];
+    }
+    return { width: img.width, height: img.height, data };
+  }
+  const ctx = typeof img?.getContext === 'function'
+    ? img.getContext('2d', { willReadFrequently: true }) : null;
+  const image = ctx.getImageData(0, 0, img.width, img.height);
+  return { width: img.width, height: img.height, data: image.data };
+}
+
 /** Opaque RGBA snapshots for native topmost-pixel hit tests (null when unreadable). */
 function buildHitImages(canvases) {
   if (!Array.isArray(canvases)) return null;
@@ -906,11 +1011,7 @@ function buildHitImages(canvases) {
     if (!Number.isInteger(w) || !Number.isInteger(h) || w <= 0 || h <= 0) { imgs.push(null); continue; }
     let rgba = null;
     try {
-      const ctx = typeof c.getContext === 'function' ? c.getContext('2d', { willReadFrequently: true }) : null;
-      if (ctx && typeof ctx.getImageData === 'function') {
-        const data = ctx.getImageData(0, 0, w, h);
-        rgba = data.data;
-      }
+      rgba = rasterDataOf(c).data;
     } catch { /* expected: no alpha -> null entry, skipped by the hit test */ }
     if (rgba === null) { imgs.push(null); continue; }
     imgs.push({ width: w, height: h, rgba });
@@ -1427,7 +1528,7 @@ function loadSteamArtStage(rt) {
     if (rt.signal.aborted || rt.exited || rt.steam !== st || st.gen !== gen) return;
     steamImgs[6] = [toolImg];
     const steamPixels = steamImgs.map(images => images.map(img => ({ w: img.width, h: img.height,
-      data: img.getContext('2d').getImageData(0, 0, img.width, img.height).data })));
+      data: rasterDataOf(img).data })));
     st.art = { entries, toolEntry, mirror, toolImg, toolImgs: [toolImg], steamImgs, steamPixels, bg };
     st.loading = false;
     rt.note.textContent = '';
@@ -1453,6 +1554,17 @@ function createSteamView(rt) {
     // function with its full nested behavior.
     function paintSteamPicture(drawContext, state, list) {
       try {
+        // Mirror/steam/tool are a pure draw list: route them directly to
+        // the RGB565 framebuffer when active (the planner's native-alpha
+        // steam blits match paintSteamImageAlpha exactly); the dimmed
+        // background painted before this call stays on the ctx.
+        const fbList = planMiniSteamDrawList(list, {
+          mirror: state.art.mirror,
+          steamPixels: state.art.steamPixels,
+          toolImgs: state.art.toolImgs,
+          toolImg: state.art.toolImg,
+        });
+        if (paintMiniListViaFb565(rt, rt.frame, fbList)) return true;
         drawContext.drawImage(state.art.mirror, list.mirror.x, list.mirror.y);
         for (const s of list.steams) {
           if (!s.parts?.length) continue;
@@ -1617,9 +1729,14 @@ function paintPuzzle(rt, snap) {
     return;
   }
   try {
-    ctx.drawImage(rt.puzzleArt.tiles[0], drawList.base.x, drawList.base.y);
-    for (const t of drawList.tiles) {
-      ctx.drawImage(rt.puzzleArt.tiles[t.child], t.x, t.y);
+    // Base + tiles are a pure draw list (dimmed background above stays
+    // on the ctx); route directly to the IR when RGB565 is active.
+    const fbList = planMiniPuzzleDrawList(drawList, rt.puzzleArt);
+    if (!paintMiniListViaFb565(rt, rt.frame, fbList)) {
+      ctx.drawImage(rt.puzzleArt.tiles[0], drawList.base.x, drawList.base.y);
+      for (const t of drawList.tiles) {
+        ctx.drawImage(rt.puzzleArt.tiles[t.child], t.x, t.y);
+      }
     }
   } catch { /* expected: puzzle paint is best-effort */ }
 }
@@ -1797,12 +1914,18 @@ function paintLockPicture(rt, snap) {
     return;
   }
   try {
-    ctx.drawImage(rt.lockArt.kids[0], drawList.base.x, drawList.base.y);
-    for (const g of drawList.glyphs) {
-      ctx.drawImage(rt.lockArt.kids[g.child], g.x, g.y);
+    // Base + glyphs + indicators are a pure draw list (dimmed
+    // background above stays on the ctx); route directly to the IR
+    // when RGB565 is active.
+    const fbList = planMiniLockDrawList(drawList, rt.lockArt);
+    if (!paintMiniListViaFb565(rt, rt.frame, fbList)) {
+      ctx.drawImage(rt.lockArt.kids[0], drawList.base.x, drawList.base.y);
+      for (const g of drawList.glyphs) {
+        ctx.drawImage(rt.lockArt.kids[g.child], g.x, g.y);
+      }
+      ctx.drawImage(rt.lockArt.kids[1], drawList.up.x, drawList.up.y);
+      ctx.drawImage(rt.lockArt.kids[2], drawList.down.x, drawList.down.y);
     }
-    ctx.drawImage(rt.lockArt.kids[1], drawList.up.x, drawList.up.y);
-    ctx.drawImage(rt.lockArt.kids[2], drawList.down.x, drawList.down.y);
   } catch { /* expected: lock paint is best-effort */ }
 }
 
@@ -1963,7 +2086,11 @@ function createSlateView(rt) {
     } catch {
       return;
     }
-    // Canvas path (real frame).
+    // Canvas path (real frame). Deliberately NOT routed through
+    // planMiniSlateDrawList: the compositeSlate putImageData pass below
+    // (not modeled by the planner) overwrites this path, and its boxes
+    // sit inside the composite rect, so an IR blit pass would not be
+    // pixel-identical. Slate stays on the ctx/shim paint.
     if (typeof ctx.drawImage === 'function') {
       try {
         ctx.drawImage(slate.base.img, drawList.base.x, drawList.base.y);
@@ -2373,10 +2500,18 @@ function loadWallArt(rt) {
 /** Cached full-screen background: 12 bands + dimmed crop + outer + border.
  * Outer GameFrame bands/lines/deco/rules bake in here (native 0x55bf8). */
 function buildWallCache(rt, bg) {
-  const cache = rt.doc.createElement('canvas');
-  cache.width = WALL_LOGICAL_W;
-  cache.height = WALL_LOGICAL_H;
-  const ctx = cache.getContext('2d');
+  let cache;
+  let ctx;
+  if (rt.deps.nativeRgb565Presentation === true) {
+    const fb = new Rop1Fb565(WALL_LOGICAL_W, WALL_LOGICAL_H);
+    ctx = createFb565ContextShim(fb);
+    cache = ctx.canvas;
+  } else {
+    cache = rt.doc.createElement('canvas');
+    cache.width = WALL_LOGICAL_W;
+    cache.height = WALL_LOGICAL_H;
+    ctx = cache.getContext('2d');
+  }
   for (let i = 0; i < 12; i += 1) {
     ctx.fillStyle = `rgb(${WALL_BAND_R[i]},${WALL_BAND_G[i]},${WALL_BAND_B[i]})`;
     ctx.fillRect(0, i * 33, WALL_LOGICAL_W, i < 11 ? 33 : 37);
@@ -2467,6 +2602,32 @@ function paintWall(rt, snap, { advance = true } = {}) {
   if (paintTimer(rt, ctx, snap) !== true) presentCanvas(rt, st.canvas);
 }
 
+/** Pure wall layers (base/walls/debris/hammer): IR route when RGB565 is
+ * active, otherwise the legacy ctx blits in the same order. */
+function paintWallLayers(rt, ctx, st, drawList) {
+  const wallList = planMiniWallDrawList(drawList, {
+    wallImgs: st.art.wallImgs, hammerImgs: st.art.hamImgs,
+  });
+  if (paintMiniListViaFb565(rt, st.canvas, wallList)) return;
+  const put = (img, x, y) => {
+    ctx.drawImage(img, Math.round(x), Math.round(y));
+  };
+  put(st.art.hamImgs[2], drawList.base.x, drawList.base.y);
+  for (const seg of drawList.walls) {
+    for (const part of seg.parts) {
+      put(st.art.wallImgs[part.image], seg.x + part.x, seg.y + part.y);
+    }
+  }
+  if (drawList.debris) {
+    for (const part of drawList.debris.parts) {
+      put(st.art.wallImgs[part.image], drawList.debris.x + part.x, drawList.debris.y + part.y);
+    }
+  }
+  for (const part of drawList.hammer.parts) {
+    put(st.art.hamImgs[part.image], drawList.hammer.x + part.x, drawList.hammer.y + part.y);
+  }
+}
+
 function paintWallCanvas(rt, st, drawList) {
   if (!st.canvas || typeof st.canvas.getContext !== 'function') return;
   const ctx = drawingContext(rt, st.canvas);
@@ -2491,24 +2652,11 @@ function paintWallCanvas(rt, st, drawList) {
       notePatchFired(policy, 'ROP1-B258', 'minigame.wallShakeEdge', Object.freeze({ shakeX, shakeY }));
     }
     // Full-frame cache copy with the shake offset (native source (0,0)).
+    // The B258 edge clear above and this cached-background copy stay on
+    // the ctx (shim in RGB565 mode): the planner models only the pure
+    // base/walls/debris/hammer blits, which route directly to the IR.
     ctx.drawImage(st.art.cache, shakeX, shakeY);
-    const put = (img, x, y) => {
-      ctx.drawImage(img, Math.round(x), Math.round(y));
-    };
-    put(st.art.hamImgs[2], drawList.base.x, drawList.base.y);
-    for (const seg of drawList.walls) {
-      for (const part of seg.parts) {
-        put(st.art.wallImgs[part.image], seg.x + part.x, seg.y + part.y);
-      }
-    }
-    if (drawList.debris) {
-      for (const part of drawList.debris.parts) {
-        put(st.art.wallImgs[part.image], drawList.debris.x + part.x, drawList.debris.y + part.y);
-      }
-    }
-    for (const part of drawList.hammer.parts) {
-      put(st.art.hamImgs[part.image], drawList.hammer.x + part.x, drawList.hammer.y + part.y);
-    }
+    paintWallLayers(rt, ctx, st, drawList);
   } catch { /* expected: paint is best-effort; visuals advance only after real paints */ }
 }
 
@@ -2525,9 +2673,20 @@ function paintPopup(rt, ctx, snap) {
     return;
   }
   try {
-    paintMiniPopup(ctx, snap, { font: rt.assets?.font, arrow: rt.art12.arrow,
-      frame: typeof rt.assets?.frame === 'function' ? rt.assets.frame() : 0,
-      policy: resolveViewPolicy(rt.deps) });
+    const policy = resolveViewPolicy(rt.deps);
+    const frame = typeof rt.assets?.frame === 'function' ? rt.assets.frame() : 0;
+    const font = rt.assets.font;
+    // RGB565 route: the planner mirrors paintMiniPopup exactly (fill,
+    // outline, glyph lines, arrow), but the executor draws glyphs via
+    // fb.drawGlyph, so only glyphForChar-capable fonts (the recovered
+    // bitmap font) take this path; other fonts keep the legacy painter.
+    const canvas = rt.session.id === 0 ? rt.wall?.canvas : rt.frame;
+    if (rt.deps.nativeRgb565Presentation === true && canvas && miniSurfaceFbOf(canvas)
+      && typeof font.glyphForChar === 'function') {
+      const list = planMiniPopupDrawList(snap, { font, arrow: rt.art12.arrow, frame, policy });
+      if (list && paintMiniListViaFb565(rt, canvas, list, { font })) return;
+    }
+    paintMiniPopup(ctx, snap, { font: rt.assets?.font, arrow: rt.art12.arrow, frame, policy });
   } catch { reportPopupFailure(rt, '원본 팝업을 그리지 못했습니다.'); }
 }
 
@@ -3421,6 +3580,8 @@ function createViewHandle(rt) {
       // produce zero writes after destroy.
       if (rt.wall) rt.wall.gen += 1;
       if (rt.steam) rt.steam.gen += 1;
+      disposeMiniFbSurface(rt.frame);
+      disposeMiniFbSurface(rt.wall?.canvas);
       rt.wall = null;
       rt.steam = null;
       rt.abort.abort();

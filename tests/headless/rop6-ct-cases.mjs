@@ -20,6 +20,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6');
@@ -152,6 +153,7 @@ async function enterStagedBlock(page, base, block, extra = {}) {
     s = await oracle(page);
   }
   assert.equal(s.ds.rop6State, 'mainmenu', `hub reached (block ${block})`);
+  await dismissEntryGuide(page, 'mainmenu');
   await tapDesign(page, 1149, 195, 800); // [p6-VPF] F1 hub-continue ANCHORED (1019,151,261,88): rop6EnterPlay -> startBlock(N)
   s = await poll(page, async () => {
     const v = await oracle(page);
@@ -172,25 +174,26 @@ function timerSlot(o, idx) {
 }
 const hangul = (t) => [...String(t || '')].some((ch) => ch.codePointAt(0) >= 0xac00 && ch.codePointAt(0) <= 0xd7a3);
 
-/** Count the countdown stand-in's ink (the #ffd479 = 255,212,121 border +
- *  digits) inside the design rect of the slot-2 frame (x 493..789, y 0..143
- *  — hudTimerOps, pinned by tests/rop6-timer.test.js). Numbers only. */
+/** Count white sprite digits in the three 54x52 design cells at x=560,618,676.
+ *  The temporary gold fallback disappears once the image font loads. */
 async function countdownInk(page) {
   return page.evaluate(() => {
     const c = document.getElementById('game');
     const g = c.getContext('2d');
     const sx = c.width / 1280;
     const sy = c.height / 768;
-    const x0 = Math.floor(493 * sx);
-    const y0 = 0;
-    const w = Math.max(1, Math.ceil(296 * sx));
-    const h = Math.max(1, Math.ceil(143 * sy));
-    const px = g.getImageData(x0, y0, w, h).data;
-    let ink = 0;
-    for (let i = 0; i < px.length; i += 4) {
-      if (px[i] >= 200 && px[i + 1] >= 160 && px[i + 1] <= 235 && px[i + 2] >= 60 && px[i + 2] <= 170) ink += 1;
-    }
-    return { ink, w, h };
+    const y0 = Math.floor(40 * sy);
+    const w = Math.max(1, Math.ceil(54 * sx));
+    const h = Math.max(1, Math.ceil(52 * sy));
+    const groups = [560, 618, 676].map((x) => {
+      const px = g.getImageData(Math.floor(x * sx), y0, w, h).data;
+      let lit = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        if (px[i] >= 220 && px[i + 1] >= 220 && px[i + 2] >= 220) lit += 1;
+      }
+      return lit;
+    });
+    return { ink: groups.reduce((a, b) => a + b, 0), groups, w, h };
   });
 }
 
@@ -221,6 +224,10 @@ async function tapTextsUntil(page, pred, budget, describe) {
   for (let i = 0; i < budget; i += 1) {
     const o = await oracle(page);
     if (pred(o)) return o;
+    if (String(o.ds.rop6EntryGuide || '').indexOf('ingame:1:') === 0) {
+      await dismissEntryGuide(page, 'ingame');
+      continue;
+    }
     const w = waitsOf(o);
     if (w.includes('text') && !w.includes('choice')) { await tapDesign(page, 640, 384, 300); continue; } // never answer a choice by accident
     await page.waitForTimeout(200);
@@ -434,12 +441,15 @@ const rop6CtFieldCountdown = {
     const t0 = timerSlot(frontier, 2);
     assert.equal(t0.script, 340015, 'op213 u32@12 = 340015');
     assert.ok(String(frontier.ds.rop6Play || '').startsWith('done:'), `the frontier (rop6Play=${frontier.ds.rop6Play})`);
+    if (String(frontier.ds.rop6EntryGuide || '').indexOf('ingame:1:') === 0) {
+      await dismissEntryGuide(page, 'ingame');
+    }
     const shown = await poll(page, async () => {
       const o = await oracle(page);
       const t = timerSlot(o, 2);
       if (!t || !t.running) return { ok: false, detail: `timer=${o.ds.rop6Timer}` };
       const k = await countdownInk(page);
-      return k.ink > 20 ? { ok: true, value: { t, k } } : { ok: false, detail: `ink=${k.ink}` };
+      return k.ink > 20 && k.groups.every((n) => n > 5) ? { ok: true, value: { t, k } } : { ok: false, detail: `ink=${k.ink}` };
     }, 30000, 'the countdown frame + digits paint (numeric pixel count)');
     const fired = await poll(page, async () => {
       const o = await oracle(page);
@@ -492,6 +502,9 @@ const rop6CtContinueCarry = {
       return t && t.running && t.on && waitsOf(o).length === 0;
     }, 80, 'the resumed scene drains and the HUD resumes the countdown');
     assert.ok(timerSlot(frontier, 2).remainingMs <= 6700);
+    if (String(frontier.ds.rop6EntryGuide || '').indexOf('ingame:1:') === 0) {
+      await dismissEntryGuide(page, 'ingame');
+    }
     const fired = await poll(page, async () => {
       const o = await oracle(page);
       return /^2:340015@\d+$/.test(String(o.ds.rop6TimerFired || '')) ? { ok: true, value: o } : { ok: false, detail: `fired=${o.ds.rop6TimerFired} timer=${o.ds.rop6Timer}` };
@@ -566,7 +579,7 @@ const rop6CtSelectTimeout = {
     assert.equal(timerSlot(after.o, 0), null, 'InitTimer(0) @0x1b5ce8: the select slot is clear');
     const line = await poll(page, async () => {
       const o = await oracle(page);
-      return o.ds.rop6Block === '89004' && hangul(o.ds.rop6Text) ? { ok: true, value: o.ds.rop6Text } : { ok: false, detail: `block=${o.ds.rop6Block} text=${o.ds.rop6Text}` };
+      return o.ds.rop6Block === '89004' && waitsOf(o).includes('text') && hangul(o.ds.rop6Text) ? { ok: true, value: o.ds.rop6Text } : { ok: false, detail: `block=${o.ds.rop6Block} text=${o.ds.rop6Text}` };
     }, 30000, "89004's first line prints");
     assert.ok(String(line).includes(SELECT_TIMEOUT_LINE), `89004's first line is the shipped "왜 그렇게 뜸을 들입니까?" (rop6Text=${line})`);
     assert.deepEqual(errs, [], 'no page errors on the select-timeout path');

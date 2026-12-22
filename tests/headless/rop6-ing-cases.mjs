@@ -41,6 +41,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRoP6GameSwitch, serializeRoP6Save } from '../../src/packs/rop6/core/save.js';
+import { dismissReadyTutorial, ingameEntryGuideReady } from './lib/rop6-touch.mjs';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6');
@@ -278,7 +280,13 @@ async function enterNewGame(page, base, input) {
     const v = await oracle(page);
     return v.ds.rop6State === 'mainmenu' ? { ok: true, value: v } : { ok: false, detail: 'state=' + v.ds.rop6State };
   }, 60000, 'hub mounts');
+  await dismissEntryGuide(page, 'mainmenu', { pointer: input });
   await tapDesign(page, 247, 340, input, 700); // the hub episode twin (SW HUB.episode)
+  s = await poll(page, async () => {
+    const v = await oracle(page);
+    return v.ds.rop6State === 'episode' ? { ok: true, value: v } : { ok: false, detail: 'state=' + v.ds.rop6State };
+  }, 60000, 'the episode screen mounts');
+  await dismissEntryGuide(page, 'episode', { pointer: input });
   await tapDesign(page, 641, 361, input, 900); // anchored entry-new twin
   s = await poll(page, async () => {
     const v = await oracle(page);
@@ -316,6 +324,7 @@ async function hubContinue(page, base, input, query) {
     const v = await oracle(page);
     return v.ds.rop6State === 'mainmenu' ? { ok: true, value: v } : { ok: false, detail: 'state=' + v.ds.rop6State };
   }, 60000, 'hub mounts');
+  await dismissEntryGuide(page, 'mainmenu', { pointer: input });
   await tapDesign(page, 1149, 195, input, 900); // the hub Continue twin
   s = await poll(page, async () => {
     const v = await oracle(page);
@@ -348,6 +357,24 @@ async function hudTwinRect(name, inputs) {
   return h;
 }
 
+/** Dismiss the ingame guide only when `ds` proves a quiet HUD. */
+async function dismissIngameGuideIfReady(page, ds, input) {
+  if (!ingameEntryGuideReady(ds)) return 0;
+  return dismissEntryGuide(page, 'ingame', { pointer: input });
+}
+
+/** Wait for a late HUD to clear the ingame guide before a HUD tap. */
+async function awaitIngameGuideClear(page, input) {
+  return poll(page, async () => {
+    const ds = (await oracle(page)).ds;
+    const dismissed = await dismissIngameGuideIfReady(page, ds, input);
+    if (dismissed > 0) return { ok: true, value: dismissed };
+    const hudOpen = parseHits(ds.rop6HudHits || '').length > 0;
+    if (hudOpen && !String(ds.rop6EntryGuide || '')) return { ok: true, value: 0 };
+    return { ok: false, detail: 'guide=' + (ds.rop6EntryGuide || '-') };
+  }, 30000, 'the ingame guide clears before the HUD tap');
+}
+
 /** Drain a scene by player verbs only (text / choice row 0 / popups); stops
  *  at a stable frontier (empty waits 3x) or a terminal play state. Anything
  *  else (qte/minigame/talent/merge/...) fails BY NAME — never tapped blind.
@@ -368,6 +395,7 @@ async function drainScene(page, input, maxMs) {
     assert.equal(ds.rop6State, 'play', `the drain stays in play (${ds.rop6State}:${ds.rop6Play || ''})`);
     const play = String(ds.rop6Play || '');
     if (play.indexOf('refused:') === 0) throw new Error(`drain hit a named stop: ${play}`);
+    if (await dismissIngameGuideIfReady(page, ds, input)) continue;
     if (play.indexOf('done:') === 0) return { end: 'done', texts, choices, pops, ds };
     const waits = String(ds.rop6Waits || '').split(',').filter(Boolean);
     if (waits.length === 0) {
@@ -472,6 +500,7 @@ const rop6IngInvenWithItems = {
     assert.ok(d.pops >= 1, `the InsertItem popup showed and closed (${d.pops})`);
     // the ItemBut twin is published only now (gotCount 1)
     const item = await hudTwinRect('_pnlTItemBut', { gotCount: 1, useArmed: false, armedSlot: -1, armedItem: -1, talkScript: -1, backFlag: -1, mot: -1 });
+    await awaitIngameGuideClear(page, 'touch');
     await tapDesign(page, item.x + (item.w >> 1), item.y + (item.h >> 1), 'touch', 600);
     let s = await oracle(page);
     assert.equal(s.ds.rop6HudTap, 'mot0:state2', `the ItemBut tap arms mot 0 and lands state 2 (${s.ds.rop6HudTap})`);
@@ -529,15 +558,12 @@ const KEY_WRONG = [
 
 /** PG6-31 Form-36 tutorial overlay pauses Talent clocks until dismissed by tap. */
 async function dismissTutorialIfShown(page, ds, input = 'touch', settleMs = 50) {
-  if (String(ds.rop6Tutorial || '') === '') return false;
-  await tapDesign(page, 640, 384, input, settleMs);
-  await poll(page, async () => {
-    const v = await oracle(page);
-    return String(v.ds.rop6Tutorial || '') === ''
-      ? { ok: true, value: v }
-      : { ok: false, detail: `tutorial=${v.ds.rop6Tutorial}` };
-  }, 10000, 'Form 36 tutorial dismisses');
-  return true;
+  return dismissReadyTutorial(
+    ds,
+    async () => (await oracle(page)).ds,
+    () => tapDesign(page, 640, 384, input, settleMs),
+    (fn, ms, msg) => poll(page, fn, ms, msg),
+  );
 }
 
 /** The finger over the live Talent form (the TL playTalent shape): the open
@@ -713,6 +739,32 @@ const rop6IngTalentCancel = {
   },
 };
 
+/** Resolve on the first animation frame at Talent state 10.
+ *  The resolved value is the tutorial string from that frame or an empty string. */
+async function waitTalentState10(page) {
+  return page.evaluate(() => new Promise((resolve, reject) => {
+    let raf = 0;
+    const timer = setTimeout(() => {
+      cancelAnimationFrame(raf);
+      reject(new Error('timed out waiting for Talent state 10 within 120000ms'));
+    }, 120000);
+    const check = () => {
+      const el = document.getElementById('game');
+      const ds = el ? el.dataset : null;
+      const rop6Tutorial = ds && typeof ds.rop6Tutorial === 'string' ? ds.rop6Tutorial : '';
+      let st = null;
+      try { st = ds && ds.rop6TalentLive ? JSON.parse(ds.rop6TalentLive).st : null; } catch { st = null; }
+      if (st === 10) {
+        clearTimeout(timer);
+        resolve(rop6Tutorial);
+        return;
+      }
+      raf = requestAnimationFrame(check);
+    };
+    raf = requestAnimationFrame(check);
+  }));
+}
+
 const rop6IngTalentCancel26365 = {
   id: 'rop6-ing-talent-cancel-26365',
   title: 'P6-C05 TALENT-01: the map-26 26365 attack (op148, Talent state 10) holds under the Cancel modal by touch — state 10 at the open, through 50+ paused ticks and the 10-tick close (the s10 counter sits behind IsInGameEventPause @0x1ace3c/@0x1ace44) — then ends and the scene reaches 26370',
@@ -731,9 +783,9 @@ const rop6IngTalentCancel26365 = {
     const c = cancelRect((await oracle(page)).ds);
     assert.ok(c, 'the cancel twin is published');
     const pt = await page.evaluate(([lx, ly]) => { const r = document.getElementById('game').getBoundingClientRect(); return { x: r.left + (lx * r.width) / 1280, y: r.top + (ly * r.height) / 768 }; }, [c.x + (c.w >> 1), c.y + (c.h >> 1)]);
-    // the attack lasts 12 guest ticks (~0.4 s): wait for state 10 per animation frame and tap at once
-    await page.waitForFunction(() => { try { return JSON.parse(document.getElementById('game').dataset.rop6TalentLive || 'null').st === 10; } catch { return false; } }, null, { polling: 'raf', timeout: 120000 });
-    await dismissTutorialIfShown(page, (await oracle(page)).ds, 'touch', 30);
+    // One browser trip avoids a second full state read that can outlive the 12 tick attack.
+    const rop6Tutorial = await waitTalentState10(page);
+    if (rop6Tutorial) await dismissTutorialIfShown(page, { rop6Tutorial }, 'touch', 30);
     await page.touchscreen.tap(pt.x, pt.y);
     const s = await waitModal(page);
     assert.equal(s.ds.rop6TalentTap, 'cancel:paused');
@@ -797,9 +849,20 @@ const rop6IngTalentCancel26440 = {
     assert.deepEqual(obs.unknown, [], 'every open question matched the walkthrough');
     const f = await oracle(page);
     assert.ok(String(f.ds.rop6Cross || '').indexOf('verdict:talent:26397') >= 0 && String(f.ds.rop6Cross || '').indexOf('verdict:talent:26341') >= 0, `both stop scripts fired (${f.ds.rop6Cross})`);
-    // OBSERVATION ONLY: op195 bank1/bit1026 (the 26000 gate to 26003), read through the production loop
-    const sw = await page.evaluate(() => document.getElementById('rop6-shell')._rop6Host.play.gameSwitch().getSwitchEvent(1026));
-    assert.equal(sw, 1, 'the success set switch 1026');
+    // op152's success card disappears one tick before the VM can run
+    // op195(1026, 1). Wait for the following 26003 dialogue and check
+    // both the live switch and op114's persisted copy without further input.
+    await poll(page, async () => {
+      const { ds } = await oracle(page);
+      const ok = !ds.rop6TalentLive && String(ds.rop6Waits).split(',').includes('text');
+      return { ok, detail: [ds.rop6Block, ds.rop6Waits, ds.rop6Text].join('/') };
+    }, 15000, 'normal dialogue resumes after the success card');
+    const switches = await page.evaluate(async () => {
+      const { readRoP6Save } = await import('/src/packs/rop6/core/save.js');
+      const play = document.getElementById('rop6-shell')._rop6Host.play;
+      return [play.gameSwitch().getSwitchEvent(1026), readRoP6Save(localStorage).gs.getSwitchEvent(1026)];
+    });
+    assert.deepEqual(switches, [1, 1], 'the success sets and saves switch 1026');
     assert.deepEqual(errs, [], 'no page errors on the belt');
     return { coverage: { maps: [26], endings: [], features: ['rop6-ing-talent-cancel-26440'] }, held: JSON.stringify(held && { open: held.open, closing: held.closing, end: held.end, frozen: held.frozen }), swipes: obs.swipes.join(' | ') };
   },
@@ -944,6 +1007,7 @@ const rop6IngReturnHub = {
       if (v.ds.rop6State === 'mainmenu' && String(v.ds.rop6ExitPush || '') === 'hub:4') return { ok: true, value: { v, stay } };
       return { ok: false, detail: `state=${v.ds.rop6State} exitPush=${v.ds.rop6ExitPush || '-'} play=${v.ds.rop6Play || '-'}` };
     }, 30000, 'play pushes the hub without a reload');
+    await dismissEntryGuide(page, 'mainmenu', { pointer: 'touch' });
     assert.equal(hub.stay, 1, 'no page navigation happened between play done and the hub (same DOM world)');
     assert.match(String(hub.v.ds.rop6Mainmenu || ''), /^hub:\d+:nosave$/, `the hub mounted with no last-save record (${hub.v.ds.rop6Mainmenu || '-'})`);
     assert.equal(hub.v.ds.rop6MainmenuCont || '', '', '[P6-C08] no Continue line: SetLastSaveEpiNumAndClear(0,-1,0,0) @0x198cd2 -> MainMenu::__Init beq.w @0x1e33ca hides [0x130]');
@@ -966,6 +1030,7 @@ const rop6IngReturnHub = {
       const v = await oracle(page);
       return v.ds.rop6State === 'episode' && typeof v.ds.rop6ContinueEpis === 'string' ? { ok: true, value: v } : { ok: false, detail: `state=${v.ds.rop6State} epis=${v.ds.rop6ContinueEpis ?? '-'}` };
     }, 60000, 'the hub episode twin opens the episode screen');
+    await dismissEntryGuide(page, 'episode', { pointer: 'touch' });
     assert.equal(String(back.ds.rop6ContinueEpis).split(',').includes('0'), false, 'row 0 offers no Continue');
     assert.deepEqual(errs, [], 'no page errors on the return leg');
     return {

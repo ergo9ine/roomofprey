@@ -33,7 +33,7 @@ import {
   ROP6_POSTBOX_EMPTY_OUTLINE,
   ROP6_POSTBOX_MUTED_INK,
 } from '../../../src/packs/rop6/render/post-box-painter.js';
-import { planRoP6ShopMenu, rop6ShopLayout, ROP6_SHOP_BANNER_CARD } from '../../../src/packs/rop6/render/shop-paint.js';
+import { planRoP6ShopMenu, rop6ShopAppearPct, rop6ShopLayout, ROP6_SHOP_BANNER_CARD } from '../../../src/packs/rop6/render/shop-paint.js';
 import { mountRoP6PostboxMenu } from '../../../src/packs/rop6/ui/post-box.js';
 import {
   mountRoP6EpisodeScreen,
@@ -58,7 +58,8 @@ import { ROP6_MAINMENU_BUTTONS } from '../../../src/packs/rop6/ui/main-menu.js';
 import { parseRoP6Form } from '../../../src/packs/rop6/ui/forms.js';
 import { mountRoP6ShopMenu } from '../../../src/packs/rop6/ui/shop.js';
 import { rop6ContrastRatio } from '../../../src/packs/rop6/ui/menus.js';
-import { paintRop6CiOps } from '../../../src/packs/rop6/render/play-overlay.js';
+import { parseRoP6Tables } from '../../../src/packs/rop6/core/tables.js';
+import { paintRop6CiOps, rop6PaintImageNumber } from '../../../src/packs/rop6/render/play-overlay.js';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6', 'blobs', 'gameui.png');
@@ -72,8 +73,8 @@ const F30 = blob(29); // shop (form 30)
 
 function fakeCashTables() {
   const s7 = { index: 7, count: 157, stride: 4, rows: new Uint8Array(157 * 4) };
-  new DataView(s7.rows.buffer).setUint32(156 * 4, 0, true);
-  return { sheets: { SET_07: s7 }, pool: new TextEncoder().encode('%d포인트\0') };
+  new DataView(s7.rows.buffer).setUint32(78 * 4, 0, true);
+  return { sheets: { SET_07: s7 }, pool: new TextEncoder().encode('%d개\0') };
 }
 
 function fakeMainMenuHub() {
@@ -214,6 +215,106 @@ test('P6-UI-05: Shop header / X / banner separate cleanly and the empty-cost CTA
   assert.ok(plan.filter((o) => o.op === 'twin').every((o) => o.edge === null && o.debug === true), 'no cyan debug outlines');
 });
 
+test('P6-UI-05: Shop appear fades veil, banner, text and cash over ages 1..9 and then holds settled', () => {
+  const mount = mountRoP6ShopMenu(F30, INFO, { tables: null, cash: '1345' });
+  const shop = { ...mount, visible: [...mount.visible, 'm_pnlTouch_BuyBtn'] };
+  const texts = { topGuide: '구입할 항목을 선택하세요.', cost: '1000' };
+  const planAt = (appearTick) => planRoP6ShopMenu(shop, { texts, ...(appearTick === undefined ? {} : { appearTick }) });
+  const alphaPct = (op) => op.alpha ?? 100;
+  assert.equal(rop6ShopAppearPct(), 100, 'a missing age defaults to fully settled');
+  assert.equal(rop6ShopAppearPct(undefined), 100, 'an undefined age defaults to fully settled');
+  assert.equal(rop6ShopAppearPct(0), 0, 'age 0 sits at the start of the fade');
+  assert.equal(rop6ShopAppearPct(-2), 0, 'negative ages clamp to the start of the fade');
+  assert.equal(rop6ShopAppearPct(10), 100, 'ages past 9 clamp to settled');
+  assert.equal(rop6ShopAppearPct(45), 100, 'age 45 still holds settled');
+  const appearPcts = [11, 22, 33, 44, 56, 67, 78, 89, 100];
+  for (const [index, pct] of appearPcts.entries()) {
+    const age = index + 1;
+    assert.equal(rop6ShopAppearPct(age), pct, `age ${age} appear percent`);
+    const plan = planAt(age);
+    const veil = plan.find((o) => o.op === 'bg');
+    assert.ok(veil, `age ${age} veil exists`);
+    assert.equal(veil.alpha, Math.floor(0.9 * pct), `age ${age} veil alpha`);
+    const banner = plan.find((o) => o.op === 'banner');
+    assert.ok(banner, `age ${age} banner exists`);
+    assert.equal(alphaPct(banner), pct, `age ${age} banner alpha`);
+    assert.ok(plan.some((o) => o.op === 'text' && o.name === 'm_pnlTopGuideText'), `age ${age} top guide text exists`);
+    assert.ok(plan.some((o) => o.op === 'imageNumber' && o.name === 'm_pnlCashPoint'), `age ${age} cash imageNumber exists`);
+    for (const op of plan.filter((o) => o.op === 'text' || o.op === 'imageNumber')) {
+      assert.equal(alphaPct(op), pct, `age ${age} ${op.op} ${op.name} alpha`);
+    }
+    for (const op of plan.filter((o) => o.op === 'sprite')) {
+      assert.equal(op.tint, undefined, `age ${age} sprite ${op.name} carries no appear tint`);
+      assert.ok(op.alpha === undefined || op.alpha === 100, `age ${age} sprite ${op.name} carries no appear alpha`);
+    }
+  }
+  for (const plan of [planAt(9), planAt(45), planAt()]) {
+    const veil = plan.find((o) => o.op === 'bg');
+    assert.ok(veil, 'settled veil exists');
+    assert.equal(veil.alpha, 90, 'settled veil alpha');
+    const banner = plan.find((o) => o.op === 'banner');
+    assert.ok(banner, 'settled banner exists');
+    assert.equal(alphaPct(banner), 100, 'settled banner alpha');
+    for (const op of plan.filter((o) => o.op === 'text' || o.op === 'imageNumber')) {
+      assert.equal(alphaPct(op), 100, `settled ${op.op} ${op.name} alpha`);
+    }
+  }
+});
+
+test('P6-UI-05: Shop point bonus ribbon paints only on slot 0 when pointBonus is opted in', () => {
+  const tables = parseRoP6Tables(new Uint8Array(fs.readFileSync(path.join(ROOT, 'public', 'assets6', 'blobs', 'xlsx.png', 'container.bin'))));
+  const mount = mountRoP6ShopMenu(F30, INFO, { tables, cash: '1345' });
+  const bonusEl = mount.elements.find((e) => e.name === 'm_sgSlot0_BonusMark');
+  assert.ok(bonusEl, 'Form 30 carries the slot 0 bonus mark element');
+  assert.deepEqual(bonusEl.rect, { x: 606, y: 85, w: 62, h: 61 }, 'bonus mark keeps its authored Form 30 rect');
+  const twoSlots = mount.slots.filter((s) => s.idx === 0 || s.idx === 1);
+  assert.deepEqual(twoSlots.map((s) => s.idx), [0, 1], 'fixture carries slot 0 and slot 1');
+  const slotsBefore = twoSlots.map((s) => ({ ...s }));
+  const badgeOpsOf = (plan) => plan.filter((o) => o.name === 'm_sgSlot0_BonusMark');
+  const shopWith = (slots, selected) => ({ ...mount, slots, selected });
+  const texts = { topGuide: '구입할 항목을 선택하세요.', cost: '' };
+
+  assert.equal(badgeOpsOf(planRoP6ShopMenu(shopWith(twoSlots, 0), { texts })).length, 0, 'no bonus ribbon without the pointBonus opt-in');
+  assert.equal(badgeOpsOf(planRoP6ShopMenu(shopWith(twoSlots, 0), { texts, pointBonus: false })).length, 0, 'no bonus ribbon when pointBonus is false');
+
+  const plan = planRoP6ShopMenu(shopWith(twoSlots, 0), { texts, pointBonus: true });
+  const badges = badgeOpsOf(plan);
+  assert.equal(badges.length, 1, 'exactly one bonus ribbon op');
+  const badge = badges[0];
+  assert.equal(badge.op, 'sprite', 'bonus ribbon is a sprite op');
+  assert.equal(badge.name, 'm_sgSlot0_BonusMark', 'bonus ribbon carries the slot 0 group name');
+  assert.equal(badge.set, 333, 'bonus ribbon uses set 333');
+  assert.equal(badge.frame, 65, 'bonus ribbon uses the settled frame 65');
+  assert.equal(badge.slot, 0, 'bonus ribbon stays tied to slot 0');
+  assert.deepEqual(badge.rect, bonusEl.rect, 'bonus ribbon keeps the authored element rect');
+  assert.deepEqual(badge.clip, { ...bonusEl.rect, h: bonusEl.rect.h + 9 }, 'bonus ribbon clip covers the sprite step down to y94');
+  assert.equal(badge.alpha, undefined, 'bonus ribbon carries no extra appear fade');
+  assert.equal(plan.filter((o) => o.name?.includes('BonusMark')).length, 1, 'no bonus ribbon on any other slot');
+  assert.equal(plan.some((o) => o.op === 'twin' && o.name?.includes('BonusMark')), false, 'no twin hits the bonus ribbon');
+  const selIdx = plan.findIndex((o) => o.op === 'sprite' && o.name === 'm_sprSlot0_SelFrame');
+  assert.ok(selIdx >= 0, 'slot 0 selection frame is planned');
+  assert.equal(plan.indexOf(badge), selIdx + 1, 'bonus ribbon paints directly after the slot 0 selection frame');
+  const slot1Idx = plan.findIndex((o) => o.op === 'sprite' && o.name === 'm_sgSlot1_BG');
+  assert.ok(slot1Idx > plan.indexOf(badge), 'bonus ribbon paints before slot 1');
+
+  const agedBadge = badgeOpsOf(planRoP6ShopMenu(shopWith(twoSlots, 0), { texts, pointBonus: true, appearTick: 1 }))[0];
+  assert.ok(agedBadge, 'bonus ribbon still paints at appear age 1');
+  assert.equal(agedBadge.alpha, undefined, 'appear fade never reaches the independent bonus ribbon');
+
+  const unselectedPlan = planRoP6ShopMenu(shopWith(twoSlots, 1), { texts, pointBonus: true });
+  const unselectedBadges = badgeOpsOf(unselectedPlan);
+  assert.equal(unselectedBadges.length, 1, 'bonus ribbon remains while slot 0 is not selected');
+  assert.equal(unselectedPlan.some((o) => o.op === 'sprite' && o.name === 'm_sprSlot0_SelFrame'), false, 'slot 0 has no selection frame when slot 1 is selected');
+  const iconIdx = unselectedPlan.findIndex((o) => o.op === 'sprite' && o.name === 'm_pnlSlot0_Icon');
+  const unselectedSlot1Idx = unselectedPlan.findIndex((o) => o.op === 'sprite' && o.name === 'm_sgSlot1_BG');
+  assert.ok(iconIdx >= 0 && unselectedPlan.indexOf(unselectedBadges[0]) > iconIdx, 'unselected bonus ribbon paints after the slot 0 icon');
+  assert.ok(unselectedSlot1Idx > unselectedPlan.indexOf(unselectedBadges[0]), 'unselected bonus ribbon paints before slot 1');
+
+  const onlySlot1 = mount.slots.filter((s) => s.idx === 1);
+  assert.equal(badgeOpsOf(planRoP6ShopMenu(shopWith(onlySlot1, 1), { texts, pointBonus: true })).length, 0, 'no bonus ribbon without slot 0 in the fixture');
+  assert.deepEqual(twoSlots, slotsBefore, 'planning never mutates the slot fixtures');
+});
+
 test('P6-UI-18: MainMenu cards use native plates, the 0+ mail badge is padded, and hub ink stays high contrast', () => {
   const hub = fakeMainMenuHub();
   const plan = planRoP6MainMenu(hub, { charNew: 2, collNew: 1, postNew: 0, mailBadge: true, owned: 42, total: 100 });
@@ -243,7 +344,7 @@ test('P6-UI-18: MainMenu cards use native plates, the 0+ mail badge is padded, a
   assert.equal(out2.mailBadges, 1, 'the standalone 0+ badge paints through the mail lane');
 });
 
-test('P6-UI-19: CashShop bonus/total strings are single-line fitted; feedback and purchase confirm surface', () => {
+test('P6-UI-19: CashShop name/price are authored-clip text and bonus is native imageNumber; feedback and purchase confirm surface', () => {
   const tables = fakeCashTables();
   const screen = mountRoP6CashShopMenu(F26, INFO, {
     tables,
@@ -256,12 +357,126 @@ test('P6-UI-19: CashShop bonus/total strings are single-line fitted; feedback an
     feedback: 'help',
     confirmation: { text: '1,000포인트 구입 완료' },
   });
-  const bonus = plan.find((o) => o.op === 'text' && o.name === 'm_pnlSlot0_BonusText');
-  assert.equal(bonus.text, '+1500');
-  assert.equal(bonus.nowrap, true);
-  assert.equal(bonus.singleLine, true);
-  assert.equal(bonus.maxLines, 1);
-  assert.ok(bonus.rect.w >= ROP6_CASHSHOP_TEXT_FIT.minBonusW, `bonus box widened (${bonus.rect.w})`);
+  const slot0Names = plan.filter((o) => o.name?.startsWith('m_pnlSlot0_') || o.name?.startsWith('m_sgSlot0_')).map((o) => o.name);
+  assert.deepEqual(slot0Names, [
+    'm_pnlSlot0_NameText', 'm_sgSlot0_Image', 'm_sgSlot0_BonusBG',
+    'm_pnlSlot0_BonusText', 'm_sgSlot0_BuyBtn', 'm_pnlSlot0_BuyBtnText',
+  ], 'slot order matches Form 26 with no BonusTag when the badge bit is clear');
+  const slotSprite = (name) => {
+    const op = plan.find((o) => o.op === 'sprite' && o.name === name);
+    assert.ok(op, `missing sprite ${name}`);
+    return op;
+  };
+  assert.equal(slotSprite('m_sgSlot0_Image').set, 243);
+  assert.equal(slotSprite('m_sgSlot0_Image').frame, 1, 'slot image uses steady local frame 1');
+  assert.equal(slotSprite('m_sgSlot0_BonusBG').set, 243);
+  assert.equal(slotSprite('m_sgSlot0_BonusBG').frame, 1, 'BonusBG uses steady local frame 1');
+  assert.equal(slotSprite('m_sgSlot0_BuyBtn').set, 243);
+  assert.equal(slotSprite('m_sgSlot0_BuyBtn').frame, 1, 'BuyBtn uses steady local frame 1');
+  assert.equal(plan.some((o) => o.name === 'm_sgSlot0_BonusTag'), false, 'no BonusTag without badge bit 1');
+  const nameOp = plan.find((o) => o.op === 'text' && o.name === 'm_pnlSlot0_NameText');
+  assert.equal(nameOp.text, '1000개');
+  assert.ok(nameOp.fill === '#ffffff' || nameOp.fill === 0xffffffff, 'name fill is opaque white');
+  assert.equal(nameOp.fontSlot, 1);
+  assert.equal(nameOp.alignMode, 0x12);
+  assert.equal(nameOp.singleLine, true);
+  assert.equal(nameOp.nowrap, true);
+  assert.equal(nameOp.shadow, 0xff323232);
+  assert.deepEqual(nameOp.rect, { x: 145, y: 228, w: 167, h: 35 }, 'name keeps the authored rect when it fits');
+  assert.deepEqual(nameOp.clip, nameOp.rect, 'name clip matches the authored rect');
+  const priceOp = plan.find((o) => o.op === 'text' && o.name === 'm_pnlSlot0_BuyBtnText');
+  assert.equal(priceOp.text, '179000');
+  assert.ok(priceOp.fill === '#ffffff' || priceOp.fill === 0xffffffff, 'price fill is opaque white');
+  assert.equal(priceOp.fontSlot, 1);
+  assert.equal(priceOp.alignMode, 0x12);
+  assert.equal(priceOp.singleLine, true);
+  assert.equal(priceOp.nowrap, true);
+  assert.equal(priceOp.shadow, 0xffebe8d6);
+  assert.deepEqual(priceOp.rect, { x: 163, y: 448, w: 135, h: 35 }, 'price keeps the authored rect when it fits');
+  assert.deepEqual(priceOp.clip, priceOp.rect, 'price clip matches the authored rect');
+  const bonus = plan.find((o) => o.op === 'imageNumber' && o.name === 'm_pnlSlot0_BonusText');
+  assert.ok(bonus, 'bonus is a native imageNumber op');
+  assert.equal(plan.some((o) => o.op === 'text' && o.name === 'm_pnlSlot0_BonusText'), false, 'standard bonus is not plain text');
+  assert.equal(bonus.set, 312);
+  assert.equal(bonus.baseImg, 13);
+  assert.deepEqual(bonus.charMap, { '+': 12, c: 11 });
+  assert.equal(bonus.value, '+1500');
+  assert.equal(bonus.glyphText, '+1500c');
+  assert.equal(bonus.align, 0x12);
+  assert.equal(bonus.alpha, 100);
+  assert.equal(bonus.digitGap ?? bonus.gap, 0);
+  assert.deepEqual(bonus.rect, { x: 156, y: 394, w: 70, h: 24 });
+  assert.deepEqual(bonus.clip, bonus.rect);
+  // Real glyph geometry from the native trace for +1500 (img widths + trailing 1px c).
+  const glyphWidths = { 11: 1, 12: 11, 13: 13, 14: 9, 18: 13 };
+  const placements = [];
+  const glyphCtx = {
+    save() {}, restore() {}, beginPath() {}, rect() {}, clip() {},
+    setTransform() {},
+    drawImage(img, x, y, w, h) { placements.push({ img: img.img, x, y, w, h }); },
+  };
+  const drawn = rop6PaintImageNumber(glyphCtx, bonus, {
+    art: { get: (set, img) => (set === 312 && glyphWidths[img] ? { w: glyphWidths[img], h: 24, pixels: { img } } : null) },
+  });
+  assert.equal(drawn, 6, 'six glyphs paint including the trailing spacing glyph');
+  assert.deepEqual(placements, [
+    { img: 12, x: 161, y: 394, w: 11, h: 24 },
+    { img: 14, x: 172, y: 394, w: 9, h: 24 },
+    { img: 18, x: 181, y: 394, w: 13, h: 24 },
+    { img: 13, x: 194, y: 394, w: 13, h: 24 },
+    { img: 13, x: 207, y: 394, w: 13, h: 24 },
+    { img: 11, x: 220, y: 394, w: 1, h: 24 },
+  ], 'glyphs center in the 70px rect at 0 gap');
+  // Without glyph art the CI fallback text is the value only and never shows the spacing c.
+  const fallbackRuns = [];
+  const { ctx: fbCtx } = fakeCtx();
+  paintRop6CiOps({
+    ctx2d: fbCtx,
+    canvas: { width: 1280, height: 768 },
+    ops: [bonus],
+    hsKind: 'cashshop',
+    paintVpfOp: () => false,
+    drawText: (d) => { fallbackRuns.push(d); return { glyphs: 1 }; },
+  });
+  assert.deepEqual(fallbackRuns.map((r) => r.text), ['+1500'], 'fallback shows +1500 with no trailing c');
+  // Oversized bonus keeps the fitted one-line text fallback. Badge and bonus gate independently.
+  const oddScreen = mountRoP6CashShopMenu(F26, INFO, {
+    tables,
+    items: [
+      { amount: 1000, bonus: 15000, priceText: '123456789원', pid: 1, badge: 0 },
+      { amount: 2000, bonus: 0, priceText: '3300원', pid: 2, badge: 1 },
+      { amount: 3000, bonus: 1500, priceText: '3300원', pid: 3, badge: 0 },
+    ],
+    cash: '0',
+  });
+  const oddPlan = planRoP6CashShopMenu(oddScreen, { tables, texts: { title: '포인트 구입하기' } });
+  const oddBonus = oddPlan.find((o) => o.op === 'text' && o.name === 'm_pnlSlot0_BonusText');
+  assert.ok(oddBonus, 'five-digit bonus falls back to text');
+  assert.equal(oddBonus.text, '+15000');
+  assert.equal(oddBonus.nowrap, true);
+  assert.equal(oddBonus.singleLine, true);
+  assert.equal(oddBonus.maxLines, 1);
+  assert.ok(oddBonus.rect.w >= ROP6_CASHSHOP_TEXT_FIT.minBonusW, `oversized bonus box widened (${oddBonus.rect.w})`);
+  assert.equal(oddPlan.some((o) => o.op === 'imageNumber' && o.name === 'm_pnlSlot0_BonusText'), false);
+  assert.equal(oddPlan.some((o) => o.op === 'sprite' && o.name === 'm_sgSlot0_BonusBG' && o.set === 243 && o.frame === 1), true, 'oversized bonus still has BonusBG at steady local frame 1');
+  assert.equal(oddPlan.some((o) => o.name === 'm_sgSlot0_BonusTag'), false, 'no BonusTag when badge bit is clear');
+  const oddPrice = oddPlan.find((o) => o.op === 'text' && o.name === 'm_pnlSlot0_BuyBtnText');
+  assert.equal(oddPrice.text, '123456789원');
+  assert.equal(oddPrice.singleLine, true);
+  assert.equal(oddPrice.nowrap, true);
+  assert.ok(oddPrice.rect.w > 135, `extra-long price is fitted wider than authored (${oddPrice.rect.w})`);
+  assert.equal(oddPlan.some((o) => o.name === 'm_pnlSlot1_BonusText'), false, 'zero bonus has no BonusText op');
+  assert.equal(oddPlan.some((o) => o.name === 'm_sgSlot1_BonusBG'), false, 'zero bonus has no BonusBG');
+  const oddTag = oddPlan.find((o) => o.op === 'sprite' && o.name === 'm_sgSlot1_BonusTag');
+  assert.ok(oddTag, 'badge bit alone shows BonusTag');
+  assert.equal(oddTag.set, 243);
+  assert.equal(oddTag.frame, 1, 'BonusTag uses steady local frame 1');
+  assert.equal(oddPlan.some((o) => o.op === 'imageNumber' && o.name === 'm_pnlSlot2_BonusText' && o.value === '+1500'), true);
+  assert.equal(oddPlan.some((o) => o.name === 'm_sgSlot2_BonusTag'), false, 'bonus alone shows no BonusTag');
+  for (const op of oddPlan.filter((o) => o.op === 'sprite' && /^m_sgSlot[0-2]_/.test(o.name))) {
+    assert.equal(op.set, 243, `${op.name} uses set 243`);
+    assert.equal(op.frame, 1, `${op.name} uses steady local frame 1`);
+  }
   const cash = plan.find((o) => o.op === 'imageNumber' && o.name === 'm_pnlCashPointArea');
   assert.ok(cash, 'six-digit balance renders as native imageNumber op');
   assert.equal(cash.set, 112);

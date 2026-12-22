@@ -437,7 +437,7 @@ test('S08-07: the title data-management timeout paints one more connecting frame
   // P2L9-NAT-01: First resumed host frame executes ShowNotify (same-ms sample not admitted)
   await pump(1);
 
-  const firstResumedInks = await recordGlyphInksInBand(host.canvas.context2d, 185, 197, () => pump(1));
+  const firstResumedInks = await recordGlyphInksInBand(host.renderCtx, 185, 197, () => pump(1));
   assert.equal(overlayPaint()?.kind, 'rop2-net-manage',
     'first Render after ShowNotify draws state-23 text directly (@0x6bd50), never a carried connecting frame');
   assert.equal(sliceAfterHide, 50, 'NetMenu_HideNotify -> Network_Close @0x693a4 restores 50 ms menu cadence on hide');
@@ -445,7 +445,7 @@ test('S08-07: the title data-management timeout paints one more connecting frame
   assert.deepEqual(firstResumedInks, [rop2GlyphInk('#4c4c4c')],
     'first resumed state-23 body frame preserves inherited grey #4c4c4c pen');
 
-  const secondResumedInks = await recordGlyphInksInBand(host.canvas.context2d, 185, 197, () => pump(1));
+  const secondResumedInks = await recordGlyphInksInBand(host.renderCtx, 185, 197, () => pump(1));
   assert.deepEqual(secondResumedInks, [rop2GlyphInk('#ffffff')],
     'second resumed state-23 body frame uses white pen left by OK label');
 }));
@@ -540,13 +540,13 @@ test('S08-03: a tap on the 저장했습니다 prompt only latches and starts the
   assert.notEqual(titlePaint()?.cancel, null,
     'ResReQ_Render state-0 arm calls GameMenu_drawCancel @0x74c3c on the tap-consuming frame');
 
-  const firstState1Inks = await recordGlyphInksInBand(host.canvas.context2d, 205, 217, () => pump(1));
+  const firstState1Inks = await recordGlyphInksInBand(host.renderCtx, 205, 217, () => pump(1));
   assert.equal(titlePaint()?.cancel, null,
     'ResReQ_Render state-1 arm (@0x74c54..0x74d68) skips GameMenu_drawCancel');
   assert.deepEqual(firstState1Inks, [rop2GlyphInk('#4c4c4c')],
     'first state-1 Render (@0x74cb4..0x74cf8) draws 저장했습니다. with the inherited grey #4c4c4c pen');
 
-  const secondState1Inks = await recordGlyphInksInBand(host.canvas.context2d, 205, 217, () => pump(1));
+  const secondState1Inks = await recordGlyphInksInBand(host.renderCtx, 205, 217, () => pump(1));
   assert.deepEqual(secondState1Inks, [rop2GlyphInk('#ffffff')],
     'second state-1 Render draws 저장했습니다. with the white pen left by the previous OK label (@0x74d28)');
   assert.equal(dataset().rop2TitlePhase, 'resreq');
@@ -3026,10 +3026,10 @@ test('S09-01 live ?game=2 Title_Render motion-1 presents "v.1.0.1" (0x3186) at (
         if (!globalThis.__s09TitleCapture && c?.dataset?.rop2Presentation === 'nearest') {
           const game = globalThis.document.getElementById('game');
           if (game?.dataset?.rop2TitlePhase === 'title' && game?.dataset?.rop2TitlePaint?.includes('"v.1.0.1"')) {
-            const working = Uint8Array.from(game.getContext('2d').getImageData(0, 0, 240, 400).data);
+            const display = Uint8Array.from(game.getContext('2d').getImageData(0, 0, 240, 400).data);
             const presented = new Uint8Array(c.width * c.height * 4);
             this.readPixels(0, 0, c.width, c.height, this.RGBA, this.UNSIGNED_BYTE, presented);
-            globalThis.__s09TitleCapture = { working, presented };
+            globalThis.__s09TitleCapture = { display, presented };
             globalThis.requestAnimationFrame = () => 0;
           }
         }
@@ -3042,34 +3042,40 @@ test('S09-01 live ?game=2 Title_Render motion-1 presents "v.1.0.1" (0x3186) at (
     await page.waitForFunction(() => globalThis.__s09TitleCapture !== null, null, { timeout: 60_000 });
 
     const check = await page.evaluate(() => {
-      const { working, presented } = globalThis.__s09TitleCapture;
+      const { display, presented } = globalThis.__s09TitleCapture;
       let versionGlyphPixels = 0;
+      let replicatedPixels = 0;
       let badPresented = 0;
-      let sampleWorking = null;
+      let sampleDisplay = null;
       let samplePresented = null;
       // Title_Render @0x38940..0x3894c draws "v.1.0.1" in 0x333333 (0x3186 ->
-      // working [49, 48, 49]) across x = 100..139, y = 82..88.
+      // UNORM display [49, 49, 49]) across x = 100..139, y = 82..88; the
+      // single-buffer presenter uploads #game verbatim to WebGL.
       for (let y = 82; y <= 88; y += 1) {
         for (let x = 100; x <= 139; x += 1) {
           const wi = (y * 240 + x) * 4;
-          if (working[wi] === 49 && working[wi + 1] === 48 && working[wi + 2] === 49) {
+          const gi = ((399 - y) * 240 + x) * 4;
+          const isReplicatedDisplay = display[wi] === 49 && display[wi + 1] === 48 && display[wi + 2] === 49;
+          const isReplicatedPresented = presented[gi] === 49 && presented[gi + 1] === 48 && presented[gi + 2] === 49;
+          if (isReplicatedDisplay || isReplicatedPresented) replicatedPixels += 1;
+          if (display[wi] === 49 && display[wi + 1] === 49 && display[wi + 2] === 49) {
             versionGlyphPixels += 1;
-            const gi = ((399 - y) * 240 + x) * 4;
             const pr = [presented[gi], presented[gi + 1], presented[gi + 2], presented[gi + 3]];
-            if (!sampleWorking) {
-              sampleWorking = [working[wi], working[wi + 1], working[wi + 2], working[wi + 3]];
+            if (!sampleDisplay) {
+              sampleDisplay = [display[wi], display[wi + 1], display[wi + 2], display[wi + 3]];
               samplePresented = pr;
             }
             if (pr[0] !== 49 || pr[1] !== 49 || pr[2] !== 49 || pr[3] !== 255) badPresented += 1;
           }
         }
       }
-      return { versionGlyphPixels, badPresented, sampleWorking, samplePresented };
+      return { versionGlyphPixels, replicatedPixels, badPresented, sampleDisplay, samplePresented };
     });
 
     assert.equal(check.versionGlyphPixels, 54, 'live Title_Render motion 1 paints 54 "v.1.0.1" glyph pixels at x=100..139, y=82..88');
-    assert.deepEqual(check.sampleWorking, [49, 48, 49, 255], 'working #game raster holds bit-replicated 0x3186');
-    assert.deepEqual(check.samplePresented, [49, 49, 49, 255], 'presented WebGL screen normalizes 0x3186 to RGB(49, 49, 49)');
+    assert.equal(check.replicatedPixels, 0, 'no bit-replicated [49, 48, 49] leakage on #game or WebGL');
+    assert.deepEqual(check.sampleDisplay, [49, 49, 49, 255], 'display #game raster holds UNORM 0x3186');
+    assert.deepEqual(check.samplePresented, [49, 49, 49, 255], 'presented WebGL screen holds UNORM 0x3186 verbatim from #game');
     assert.equal(check.badPresented, 0, 'every live "v.1.0.1" glyph pixel presents as RGB(49, 49, 49)');
     assert.deepEqual(errors, []);
   } finally {

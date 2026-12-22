@@ -30,6 +30,10 @@ import {
 } from '../render/credits.js';
 import { createSurface4 } from '../render/prim565.js';
 import { surface565ToRgba4 } from '../render/roompaint.js';
+import {
+  blitRgbaKeyedTo565, paintRop4TimerHud565, paintRop4GameOverFrame565, applyRgbaOverlay565,
+  paintRop4EndingQuicksave565,
+} from '../render/index.js';
 import { umRand4 as rop4MiniRand } from '../core/rng.js';
 
 const ROP4_EVENT_TEXT_OPS = new Set([55, 56, 57, 58, 61, 63, 65, 66, 67, 69, 71, 72, 73, 74, 78]);
@@ -152,13 +156,34 @@ async function paintFrame(host, args) {
   const cleanBase = !(typeof args.caption === 'string' && args.caption.length > 0);
   const seq = host.eventBaseSeq + 1;
   host.eventBaseSeq = seq;
+  const receipt = { bootAtStart, epochAtStart, seq, cleanBase };
+  let frame = null;
+  if (host.renderer) {
+    host.renderer.beginPresentBatch();
+    try {
+      frame = await paintSceneFrameAndReceipt(host, args, receipt);
+      await host.paintFrameOverlays();
+    } finally {
+      host.renderer.endPresentBatch();
+    }
+    if (host.renderer._presentBatchDepth === 0) {
+      host.renderer._presentDirty = false;
+      host.renderer.present();
+    }
+    return frame;
+  }
+  frame = await paintSceneFrameAndReceipt(host, args, receipt);
+  await host.paintFrameOverlays();
+  return frame;
+}
+
+async function paintSceneFrameAndReceipt(host, args, receipt) {
   const frame = await host.rop4Boot.paintSceneFrame({ ...args, ...host.frameExtraArgs(args) });
   if (frame?.evtSpr?.layer !== 'event') host.evtSprLast = frame?.evtSpr ?? null;
-  if (cleanBase && frame?.painted !== false && host.rop4Boot === bootAtStart
-    && epochAtStart === host.eventEpoch && seq === host.eventBaseSeq) {
-    host.eventBaseCleanGen = seq;
+  if (receipt.cleanBase && frame?.painted !== false && host.rop4Boot === receipt.bootAtStart
+    && receipt.epochAtStart === host.eventEpoch && receipt.seq === host.eventBaseSeq) {
+    host.eventBaseCleanGen = receipt.seq;
   }
-  await host.paintFrameOverlays();
   return frame;
 }
 
@@ -248,9 +273,8 @@ function installSurfaceOverlays(host) {
 async function paintFrameOverlays(host) {
   try {
     if (host.canvas.dataset.rop4Phase !== 'game') return;
-    if (typeof host.canvas.getContext !== 'function') return;
-    const ctx = host.canvas.getContext('2d');
-    if (!ctx || typeof ctx.getImageData !== 'function') return;
+    const ctx = typeof host.canvas.getContext === 'function' ? host.canvas.getContext('2d') : null;
+    if (!host.renderer && (!ctx || typeof ctx.getImageData !== 'function')) return;
     host.paintMapSetBackTail(ctx);
     host.hudPaintTail(ctx);
     host.eventPaint(ctx);
@@ -265,31 +289,47 @@ function installSurfaceMapSetBack(host) {
   host.paintMapSetBackTail = (ctx) => paintMapSetBackTail(host, ctx);
 }
 
-function paintMapSetBackTail(host, ctx) {
+function mapSetBackWanted(host) {
   const s = host.rop4Boot?.session;
   const hudF = host.frontMount.hud.live ? host.frontMount.hud.frame : null;
-  if (!s?.game?.mapSetBack4 || host.rop4Mini !== null || ROP4_EVENT_HIDING_WAITS.has(s.wait ?? '') || !hudF || hudF.state !== 3) {
-    host.mapSetBackFrame = null; return;
-  }
-  if (host.mapSetBack === null) {
-    if (!host.mapSetBackLoading) {
-      host.mapSetBackLoading = true;
-      const m = createMapSetBack({ assets: createUiAssets({ fetchJson: (p) => host.fetchJson(String(p).replace(/^assets4\//, '')), root: 'assets4' }) });
-      m.preload().then(() => { host.mapSetBack = m; void host.repaintFrame(); }).catch(() => { host.mapSetBackLoading = false; });
-    }
-    return;
-  }
-  const fx = s.game.cameraFx4;
-  let dims = null;
-  try { dims = host.rop4Boot.roomDims(); } catch { dims = null; }
-  if (!fx || !dims) return;
+  return Boolean(s?.game?.mapSetBack4) && host.rop4Mini === null
+    && !ROP4_EVENT_HIDING_WAITS.has(s.wait ?? '') && Boolean(hudF) && hudF.state === 3;
+}
+
+function loadMapSetBack(host) {
+  if (host.mapSetBackLoading) return;
+  host.mapSetBackLoading = true;
+  const m = createMapSetBack({ assets: createUiAssets({ fetchJson: (p) => host.fetchJson(String(p).replace(/^assets4\//, '')), root: 'assets4' }) });
+  m.preload().then(() => { host.mapSetBack = m; void host.repaintFrame(); }).catch(() => { host.mapSetBackLoading = false; });
+}
+
+function stepMapSetBack(host, fx, dims) {
   const nowFrame = host.effectiveClockMs();
   const period = host.pumpPeriodNow();
   const n = host.mapSetBackFrame === null ? 1 : Math.max(0, Math.min(64, Math.floor((nowFrame - host.mapSetBackFrame) / period)));
   host.mapSetBackFrame = host.mapSetBackFrame === null || n === 64 ? nowFrame : host.mapSetBackFrame + n * period;
   for (let i = 0; i < n; i += 1) host.mapSetBack.step({ curY: fx.curY, viewH: fx.viewH, imgH: dims.h });
+}
+
+function paintMapSetBackTail(host, ctx) {
+  if (!mapSetBackWanted(host)) {
+    host.mapSetBackFrame = null; return;
+  }
+  if (host.mapSetBack === null) {
+    loadMapSetBack(host);
+    return;
+  }
+  const fx = host.rop4Boot.session.game.cameraFx4;
+  let dims = null;
+  try { dims = host.rop4Boot.roomDims(); } catch { dims = null; }
+  if (!fx || !dims) return;
+  stepMapSetBack(host, fx, dims);
   const ops = host.mapSetBack.lastOps;
   if (ops === null) return;
+  if (host.renderer) {
+    applyRgbaOverlay565(host.renderer.fb, (rgba, w, h) => host.mapSetBack.paint(rgba, ops, w, h));
+    return;
+  }
   const img = ctx.getImageData(0, 0, host.canvas.width, host.canvas.height);
   host.mapSetBack.paint(img.data, ops, host.canvas.width, host.canvas.height);
   ctx.putImageData(img, 0, 0);
@@ -307,18 +347,26 @@ async function paintTimerHudTail(host, ctx) {
   s.timerHold4 = host.timerHoldNow();
   if (s.wait !== 'minigame' && s.wait !== 'qte') { delete host.canvas.dataset.rop4TimerHud; return; }
   if (!show || !run || !s.timerRunning4()) { delete host.canvas.dataset.rop4TimerHud; return; }
+  const resolved = await resolveTimerHudPlan(host, s);
+  if (resolved === null) return;
+  const receipt = host.renderer
+    ? paintRop4TimerHud565(host.renderer.fb, resolved.plan, { frame: resolved.frame, strip: resolved.strip })
+    : paintRoP4TimerHud(ctx, resolved.plan, { frame: resolved.frame, strip: resolved.strip });
+  host.canvas.dataset.rop4TimerHud = `${resolved.plan.text}:${receipt.painted}`;
+}
+
+async function resolveTimerHudPlan(host, s) {
   const [frame, strip] = await Promise.all([
     host.stagedChild('df2119_0', 0), host.stagedChild('df2120_0', 0),
   ]);
-  if (!frame || !strip) return;
+  if (!frame || !strip) return null;
   const remaining = s.timerRemain4(host.effectiveClockMs());
-  if (remaining === null) return;
+  if (remaining === null) return null;
   const plan = buildRoP4TimerHud({
     w: Number(host.canvas.width), h: Number(host.canvas.height),
     remainingMs: remaining, show: 1, run: 1, stripW: strip.w, stripH: strip.h,
   });
-  const receipt = paintRoP4TimerHud(ctx, plan, { frame, strip });
-  host.canvas.dataset.rop4TimerHud = `${plan.text}:${receipt.painted}`;
+  return { plan, frame, strip };
 }
 
 function installSurfaceCursor(host) {
@@ -331,6 +379,10 @@ async function paintCursorTail(host, ctx) {
   if (host.canvas.dataset.rop4EndingPrompt !== undefined) return;
   const art = host.rop4Cursor.art ?? { s14: 0, s15: 0, s16: 0 };
   const name = cursorArtRecordName4(art);
+  if (host.renderer) {
+    await paintCursorTailFb(host, art, name);
+    return;
+  }
   const stagedArt = await resolveCursorArt(host, art, name);
   const plan = buildRoP4CursorPaint4({
     cursor: cursorScreenPoint(host),
@@ -341,6 +393,22 @@ async function paintCursorTail(host, ctx) {
     canvasH: Number(host.canvas.height) > 0 ? Number(host.canvas.height) : null,
   });
   paintRoP4Cursor(ctx, plan);
+  host.canvas.dataset.rop4CursorPaint = `${plan.art.name}:${plan.art.status}:${plan.pixelCalls.length}`;
+}
+
+async function paintCursorTailFb(host, art, name) {
+  const child = await resolveCursorChild(host, art, name);
+  const plan = buildRoP4CursorPaint4({
+    cursor: cursorScreenPoint(host),
+    drawGate: host.rop4Cursor.drawGate ?? 1,
+    art,
+    stagedArt: child ? { [name]: child } : {},
+    canvasW: Number(host.canvas.width) > 0 ? Number(host.canvas.width) : null,
+    canvasH: Number(host.canvas.height) > 0 ? Number(host.canvas.height) : null,
+  });
+  if (plan.pixelCalls.length > 0) {
+    blitRgbaKeyedTo565(host.renderer.fb, child, plan.rect.x, plan.rect.y);
+  }
   host.canvas.dataset.rop4CursorPaint = `${plan.art.name}:${plan.art.status}:${plan.pixelCalls.length}`;
 }
 
@@ -363,6 +431,19 @@ async function resolveCursorArt(host, art, name) {
   const cv = host.rasterCanvas(kids[cell]);
   host.cursorCanvases.set(name, cv ?? null);
   return cv ? { [name]: cv } : {};
+}
+
+async function resolveCursorChild(host, art, name) {
+  const cached = host.cursorCanvases.get(name);
+  if (cached !== undefined) return cached;
+  const slot = (art.s14 | 0) === 2 ? 1 : (art.s14 | 0) === 3 ? 2 : 0;
+  const asset = CURSOR_ART_STAGED[slot] ?? CURSOR_ART_STAGED[0];
+  const kids = asset ? await host.stagedChildren(asset) : [];
+  if (kids.length === 0) { host.cursorCanvases.set(name, null); return null; }
+  const cell = (((art.s16 | 0) % kids.length) + kids.length) % kids.length;
+  const child = kids[cell] ?? null;
+  host.cursorCanvases.set(name, child);
+  return child;
 }
 
 function installSurfaceTail(host) {
@@ -822,7 +903,12 @@ function endDialogue(host, ev) {
 
 function eventPaint(host, ctx) {
   const ev = host.rop4Event;
-  if (ev === null || host.eventLoading || eventHidden(host) || typeof ctx.getImageData !== 'function') return;
+  if (ev === null || host.eventLoading || eventHidden(host)) return;
+  if (host.renderer && typeof ev.presenter.paintFb === 'function') {
+    paintEventFb(host, ev);
+    return;
+  }
+  if (!ctx || typeof ctx.getImageData !== 'function') return;
   ensureEventBaseState(host);
   if (eventSnapReusable(host)) {
     ctx.putImageData(host.eventSnap, 0, 0);
@@ -834,6 +920,18 @@ function eventPaint(host, ctx) {
   const img = ctx.getImageData(0, 0, host.canvas.width, host.canvas.height);
   ev.presenter.paint(img.data, host.canvas.width, host.canvas.height);
   ctx.putImageData(img, 0, 0);
+}
+
+function paintEventFb(host, ev) {
+  ensureEventBaseState(host);
+  if (host.renderer.hasSnapshot('event') && eventSnapReusable(host)) {
+    host.renderer.restoreSnapshot('event');
+  } else if (eventSnapCaptureReady(host)) {
+    host.eventSnap = host.renderer.captureSnapshot('event');
+    host.eventSnapEpoch = host.eventEpoch;
+    host.eventSnapDirty = false;
+  }
+  ev.presenter.paintFb(host.renderer.fb);
 }
 
 function eventPointer(host, kind, x, y) {
@@ -872,7 +970,12 @@ function installMiniController(host) {
 
 function miniPaint(host, ctx) {
   const m = host.rop4Mini;
-  if (!m || !m.ready || typeof ctx?.getImageData !== 'function') return;
+  if (!m || !m.ready) return;
+  if (host.renderer && typeof m.presenter.paintFb === 'function') {
+    paintMiniFb(host, m);
+    return;
+  }
+  if (!ctx || typeof ctx.getImageData !== 'function') return;
   if (host.miniSnap === null || host.miniSnapDirty) {
     host.miniSnap = ctx.getImageData(0, 0, host.canvas.width, host.canvas.height);
     host.miniSnapDirty = false;
@@ -882,6 +985,16 @@ function miniPaint(host, ctx) {
   const img = ctx.getImageData(0, 0, host.canvas.width, host.canvas.height);
   m.presenter.paint(img.data, host.canvas.width, host.canvas.height);
   ctx.putImageData(img, 0, 0);
+}
+
+function paintMiniFb(host, m) {
+  if (host.miniSnap === null || host.miniSnapDirty || !host.renderer.hasSnapshot('mini')) {
+    host.miniSnap = host.renderer.captureSnapshot('mini');
+    host.miniSnapDirty = false;
+  } else {
+    host.renderer.restoreSnapshot('mini');
+  }
+  m.presenter.paintFb(host.renderer.fb);
 }
 
 async function miniSync(host) {
@@ -1054,17 +1167,22 @@ function installGameOverController(host) {
   host.gameOverStep = () => gameOverStep(host);
 }
 
+function captureGameOverBase(host) {
+  try {
+    if (host.renderer) return host.renderer.captureSnapshot('gameover');
+    const ctx = host.canvasCtx();
+    return ctx && typeof ctx.getImageData === 'function'
+      ? ctx.getImageData(0, 0, host.canvas.width, host.canvas.height) : null;
+  } catch { return null; }
+}
+
 async function gameOverMount(host) {
   if (host.rop4GameOver !== null || host.gameOverLoading || !host.rop4Boot) return;
   host.gameOverLoading = true;
   try {
     if (host.gameOverAssets === null) host.gameOverAssets = await loadGameOverAssets(host);
     if (!host.gate.isCurrent(host.token) || host.rop4Boot?.session?.wait !== 'gameover' || host.rop4GameOver !== null) return;
-    let base = null;
-    try {
-      const ctx = host.canvasCtx();
-      if (ctx && typeof ctx.getImageData === 'function') base = ctx.getImageData(0, 0, host.canvas.width, host.canvas.height);
-    } catch { base = null; }
+    const base = captureGameOverBase(host);
     host.rop4GameOver = { roll: startRoP4GameOverRoll(), ...host.gameOverAssets, base };
     host.canvas.dataset.rop4Gameover = JSON.stringify({ overlay: 'gameover', roll: true, defAsset: 'df1535_0', imgAsset: 'df1499_0' });
     host.pumpEnsure();
@@ -1088,11 +1206,13 @@ async function loadGameOverAssets(host) {
 
 function gameOverUnmount(host) {
   host.rop4GameOver = null;
+  host.renderer?.clearSnapshot?.('gameover');
   delete host.canvas.dataset.rop4Gameover;
 }
 
 async function gameOverFree(host) {
   host.rop4GameOver = null;
+  host.renderer?.clearSnapshot?.('gameover');
   delete host.canvas.dataset.rop4Gameover;
   if (!host.rop4Boot || host.rop4Boot.session.wait !== 'gameover') return;
   try {
@@ -1110,16 +1230,8 @@ function gameOverStep(host) {
   const g = host.rop4GameOver;
   if (g === null) return;
   try {
-    const ctx = host.canvasCtx();
-    if (ctx && g.def && g.base && typeof ctx.putImageData === 'function') {
-      const img = ctx.createImageData ? ctx.createImageData(g.base.width, g.base.height) : null;
-      if (img) {
-        img.data.set(g.base.data);
-        const resolved = resolveRoP4GameOverFrame({ def: g.def, children: g.children, column: g.roll.column, frame: g.roll.frame, w: host.canvas.width, h: host.canvas.height });
-        paintRoP4GameOverFrame(img, resolved, g.children);
-        ctx.putImageData(img, 0, 0);
-      }
-    }
+    if (host.renderer && g.def && g.base instanceof Uint16Array) paintGameOverFb(host, g);
+    else paintGameOverCanvas(host, g);
   } catch (error) {
     host.canvas.dataset.rop4GameoverError = String(error?.message ?? error).slice(0, 200);
   }
@@ -1127,6 +1239,24 @@ function gameOverStep(host) {
   g.roll = next;
   host.canvas.dataset.rop4GameoverRoll = `${next.column}:${next.frame}:${next.pumps}`;
   if (next.released) void host.gameOverFree();
+}
+
+function paintGameOverFb(host, g) {
+  host.renderer.restoreSnapshot('gameover');
+  const resolved = resolveRoP4GameOverFrame({ def: g.def, children: g.children, column: g.roll.column, frame: g.roll.frame, w: host.canvas.width, h: host.canvas.height });
+  paintRop4GameOverFrame565(host.renderer.fb, resolved, g.children);
+  host.renderer.present();
+}
+
+function paintGameOverCanvas(host, g) {
+  const ctx = host.canvasCtx();
+  if (!ctx || !g.def || !g.base || typeof ctx.putImageData !== 'function') return;
+  const img = ctx.createImageData ? ctx.createImageData(g.base.width, g.base.height) : null;
+  if (!img) return;
+  img.data.set(g.base.data);
+  const resolved = resolveRoP4GameOverFrame({ def: g.def, children: g.children, column: g.roll.column, frame: g.roll.frame, w: host.canvas.width, h: host.canvas.height });
+  paintRoP4GameOverFrame(img, resolved, g.children);
+  ctx.putImageData(img, 0, 0);
 }
 
 function installCreditsController(host) {
@@ -1173,10 +1303,10 @@ function createCreditsState(host) {
     host.canvas.dataset.rop4CreditsError = 'native MX font not installed: the roll runs unpainted';
   }
   const state = createRoP4CreditsState({ roll: host.creditsRoll, metrics, lineCount });
-  const ctx = host.canvasCtx();
+  const ctx = host.renderer ? null : host.canvasCtx();
   return {
     state, layout, font, fast: false,
-    surface: createSurface4(400, 240),
+    surface: host.renderer ? null : createSurface4(400, 240),
     image: ctx && typeof ctx.createImageData === 'function' ? ctx.createImageData(400, 240) : null,
   };
 }
@@ -1221,16 +1351,31 @@ function creditsStep(host) {
 
 function drawCredits(host, c, state) {
   try {
-    const ctx = host.canvasCtx();
-    if (ctx && c.font && c.layout && c.image && typeof ctx.putImageData === 'function') {
-      c.surface.px.fill(0);
-      paintRoP4CreditsFrame565(c.surface, state, { font: c.font, layout: c.layout });
-      surface565ToRgba4(c.surface, c.image.data);
-      ctx.putImageData(c.image, 0, 0);
+    if (host.renderer && c.font && c.layout) {
+      drawCreditsFb(host, c, state);
+      return;
     }
+    drawCreditsCanvas(host, c, state);
   } catch (error) {
     host.canvas.dataset.rop4CreditsError = String(error?.message ?? error).slice(0, 200);
   }
+}
+
+function drawCreditsCanvas(host, c, state) {
+  const ctx = host.canvasCtx();
+  if (ctx && c.font && c.layout && c.image && typeof ctx.putImageData === 'function') {
+    c.surface.px.fill(0);
+    paintRoP4CreditsFrame565(c.surface, state, { font: c.font, layout: c.layout });
+    surface565ToRgba4(c.surface, c.image.data);
+    ctx.putImageData(c.image, 0, 0);
+  }
+}
+
+function drawCreditsFb(host, c, state) {
+  host.renderer.fb.words.fill(0);
+  paintRoP4CreditsFrame565(host.renderer.fb.asSurface4(), state, { font: c.font, layout: c.layout });
+  host.renderer.fb.markDirty();
+  host.renderer.present();
 }
 
 function installEndingController(host) {
@@ -1272,24 +1417,29 @@ function paintEndingQuicksave(host, ending) {
   const { w, h } = host.liveFrame();
   const copy = ending.copy ?? null;
   try {
-    const ctx = host.canvasCtx();
-    if (ctx) {
-      // [P4-G02] a clean filled box (no wireframe stroke): dark fill, 1px
-      // filled edges, then the ending copy lines.
-      const bw = Math.min(320, w);
-      const bh = Math.min(120, h);
-      const box = { x: Math.round((w - bw) / 2), y: Math.round((h - bh) / 2), w: bw, h: bh };
-      ctx.fillStyle = '#000';
-      ctx.fillRect(box.x, box.y, box.w, box.h);
-      ctx.fillStyle = '#fff';
-      ctx.fillRect(box.x, box.y, box.w, 1);
-      ctx.fillRect(box.x, box.y + box.h - 1, box.w, 1);
-      ctx.fillRect(box.x, box.y, 1, box.h);
-      ctx.fillRect(box.x + box.w - 1, box.y, 1, box.h);
-      try { ctx.font = '11px sans-serif'; } catch { /* expected: font is best-effort chrome */ }
-      ctx.fillText(String(copy?.title ?? `ENDING ${ending.id}`).slice(0, 32), box.x + 8, box.y + 22);
-      ctx.fillText(String(copy?.dsc ?? '').slice(0, 36), box.x + 8, box.y + 44);
-      ctx.fillText('저장 — 확인 터치 (QuickSave (2,0xd) @0x97bc8)', box.x + 8, box.y + 96);
+    if (host.renderer?.fb) {
+      paintRop4EndingQuicksave565(host.renderer.fb, ending);
+      host.renderer.present();
+    } else {
+      const ctx = host.canvasCtx();
+      if (ctx) {
+        // [P4-G02] a clean filled box (no wireframe stroke): dark fill, 1px
+        // filled edges, then the ending copy lines.
+        const bw = Math.min(320, w);
+        const bh = Math.min(120, h);
+        const box = { x: Math.round((w - bw) / 2), y: Math.round((h - bh) / 2), w: bw, h: bh };
+        ctx.fillStyle = '#000';
+        ctx.fillRect(box.x, box.y, box.w, box.h);
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(box.x, box.y, box.w, 1);
+        ctx.fillRect(box.x, box.y + box.h - 1, box.w, 1);
+        ctx.fillRect(box.x, box.y, 1, box.h);
+        ctx.fillRect(box.x + box.w - 1, box.y, 1, box.h);
+        try { ctx.font = '11px sans-serif'; } catch { /* expected: font is best-effort chrome */ }
+        ctx.fillText(String(copy?.title ?? `ENDING ${ending.id}`).slice(0, 32), box.x + 8, box.y + 22);
+        ctx.fillText(String(copy?.dsc ?? '').slice(0, 36), box.x + 8, box.y + 44);
+        ctx.fillText('저장 — 확인 터치 (QuickSave (2,0xd) @0x97bc8)', box.x + 8, box.y + 96);
+      }
     }
   } catch { /* expected: chrome paint is best-effort */ }
   host.publishSurface('rop4Ending', JSON.stringify({

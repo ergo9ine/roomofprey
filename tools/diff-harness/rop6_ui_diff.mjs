@@ -226,6 +226,10 @@ export const OP_FIELDS = Object.freeze({
   number: Object.freeze(['setNo', 'baseImg', 'value', 'digits', 'align', 'leadingZero', 'box', 'clip']),
 });
 
+/**
+ * @param {unknown} v
+ * @returns {v is Record<string, unknown>}
+ */
 function isPlainObject(v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
@@ -391,7 +395,10 @@ function looselyCompatible(a, b) {
   return true;
 }
 
-/** Known FX flag bits that select a blend mode (link-blend amplitudes). */
+/**
+ * Known FX flag bits that select a blend mode (link-blend amplitudes).
+ * @type {ReadonlyArray<readonly [number, string]>}
+ */
 const BLEND_FLAG_BITS = Object.freeze([
   [0x400000, 'hard-light'],
   [0x20000, 'color-dodge'],
@@ -518,7 +525,7 @@ function fontSizePxOf(op) {
  * so both sides normalize to the same horizontal token and vertical
  * bits never cause false positives.
  * @param {unknown} value
- * @returns {string}
+ * @returns {'left' | 'center' | 'right'}
  */
 export function normalizeTextAlign(value) {
   if (typeof value === 'number' && Number.isFinite(value)) {
@@ -559,6 +566,11 @@ export function normalizeTextAlign(value) {
  * mismatches. Width/height are not comparable across the two
  * conventions (area vs measured text) and are skipped.
  * @returns {string | null} mismatch path or null when equal
+ */
+/**
+ * Numeric CFL align bits of a text op or null when not numeric.
+ * @param {unknown} value
+ * @returns {number | null}
  */
 function textAlignBits(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return Math.trunc(value) >>> 0;
@@ -1671,7 +1683,7 @@ class DiagSink {
  * Compare one aligned op pair field by field.
  * @param {any} nOp native op
  * @param {any} wOp web op
- * @param {{tick: any, nativeIndex: number, webIndex: number, coordTol: number, alphaTol: number, sink: DiagSink}} ctx
+ * @param {{tick: any, nativeIndex: number, webIndex: number, coordTol: number, alphaTol: number, sink: DiagSink, strict?: boolean}} ctx
  */
 function compareOpPair(nOp, wOp, ctx) {
   const before = ctx.sink.total;
@@ -1719,6 +1731,9 @@ function compareOpPair(nOp, wOp, ctx) {
       hit = deepFieldMismatch(field, a, b, ctx.coordTol, ctx.alphaTol, field);
     }
     if (hit) {
+      /**
+       * @type {{tick: unknown, kind: unknown, formId: unknown, nativeIndex: number, webIndex: number, category: string, field: string, path: string, nativeValue: unknown, webValue: unknown, message: string, normalizedNativeValue?: string, normalizedWebValue?: string}}
+       */
       const diag = {
         ...base,
         category: 'field_mismatch',

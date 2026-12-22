@@ -188,6 +188,8 @@
  *    W/H/CX and never guesses a CY use.
  */
 
+import { hasFbBlit, blitRop3Image } from './rop3-draw.js';
+
 /** THE frozen select table — single source of truth for every consumer. */
 export const ROP3_SELECT = Object.freeze({
   opBase: 0x59, // cmp r0,#0x59 @0x430cc (pack 2 uses 0x40)
@@ -808,6 +810,76 @@ export function validateRoP3SelectAssets(ops) {
   return true;
 }
 
+/** Row texts — colour follows the cursor cell (strhne @0x41f10). */
+function paintSelectTexts(ctx, texts, font, audit) {
+  for (const t of texts) {
+    ctx.fillStyle = t.color;
+    let lines = 1;
+    if (font?.font && typeof font.layout === 'function' && typeof font.drawPage === 'function') {
+      const laid = font.layout(t.text, { font: font.font, width: t.width, maxLines: 99, lineHeight: t.lineAdvance, defaultColor: t.color });
+      const page = laid?.pages?.[0];
+      if (page && page.lines.length) {
+        const originX = t.align === 'center' ? t.x - (t.width >> 1) : t.x;
+        for (const line of page.lines) {
+          const off = t.align === 'center' && line.width < t.width ? (t.width - line.width) >> 1 : 0;
+          font.drawPage(ctx, font.font, { lines: [{ ...line, lineIndex: 0 }] }, originX + off, t.y + line.lineIndex * t.lineAdvance, { lineHeight: t.lineAdvance });
+        }
+        lines = page.lines.length;
+      }
+    } else {
+      ctx.textBaseline = 'top';
+      ctx.textAlign = t.align === 'center' ? 'center' : 'left';
+      ctx.fillText(t.text, t.x, t.y);
+    }
+    audit.texts.push({ row: t.row, x: t.x, y: t.y, color: t.color, align: t.align, lines });
+    audit.painted += 1;
+  }
+}
+
+// Clock — the digit cells ARE the served children 0x11 (9x5, the
+// frame-GATED overlay — "tens" is the legacy key name, native computes
+// tens then DISCARDS it @0x420bc-@0x420c4) and 0x12 (15x8, steady) of
+// `i/MGR_GUI` (rec 82, `_cGUIImage` [GOT+0x5a4], Gbm_getGbm bl @0x5a374)
+// at the pinned (W-19, H-25) anchor (@0x47600-@0x47604), on their NATIVE
+// offsets: gate OPEN -> 0x11 at (x+3, y) (`add r1,r6,#3 @0x421dc`)
+// drawn FIRST, then 0x12 at (x, y) (`mov r1,r6 @0x4214c`, `bl @0x4215c`
+// after `b @0x420e0`); gate CLOSED -> 0x12 at (x, y) only (@0x420d8
+// arm). Host seam: `assets.clockBank` (the served children in manifest
+// order) or an explicit `assets.clockSprites` pair (wins). With
+// NEITHER the CLOCK fails closed, by name, quoting the RECORD — every
+// other pixel above already landed.
+function paintSelectClock(ctx, clock, assets, audit) {
+  if (!clock) return;
+  const pw = ROP3_PAINT.paint;
+  const cells = pw.clock.cells;
+  const bank = Array.isArray(assets?.clockBank) ? assets.clockBank : null;
+  const gatedImg = assets?.clockSprites?.[cells.tens.sprite] ?? (bank ? bank[cells.tens.child] : null);
+  const steadyImg = assets?.clockSprites?.[cells.units.sprite] ?? (bank ? bank[cells.units.child] : null);
+  const needGated = clock.gateOpen === true;
+  const gatedOk = gatedImg && Number.isInteger(gatedImg.width);
+  const steadyOk = steadyImg && Number.isInteger(steadyImg.width);
+  if (!steadyOk || (needGated && !gatedOk)) {
+    audit.clock = {
+      refused: `rop3 select clock paint: ${pw.clock.record} (manifest rec ${pw.clock.recordIndex}, _cGUIImage bank GOT+0x5a4 @0xbcba8, Gbm_getGbm bl @0x5a374, draw bl @0x3da44) children 0x11/0x12 are not supplied by the host (assets.clockBank / assets.clockSprites) — failing closed on the CLOCK only, by name`,
+      at: { x: clock.x, y: clock.y }, value: clock.value,
+    };
+    return;
+  }
+  if (!hasFbBlit(ctx) && typeof ctx.drawImage !== 'function') {
+    throw new Error('rop3 select paint: served clock cells need ctx.drawImage (fail closed)');
+  }
+  if (needGated) {
+    blitRop3Image(ctx, gatedImg, clock.x + cells.tens.dx, clock.y);
+    audit.painted += 1;
+  }
+  blitRop3Image(ctx, steadyImg, clock.x + cells.units.dx, clock.y);
+  audit.clock = {
+    x: clock.x, y: clock.y, value: clock.value,
+    frameNo: clock.frameNo ?? null, units: clock.units ?? null, gateOpen: clock.gateOpen === true,
+  };
+  audit.painted += 1;
+}
+
 /** Canvas execution of the decoded paint, in native order:
  *  backdrop -> divider -> row texts (cursor-decided colour map) -> clock.
  *  Every position comes from the plan's LIVE screen inputs; a plan built
@@ -861,70 +933,9 @@ export function paintRoP3SelectPlan(ctx, plan, assets = {}) {
     audit.painted += 1;
   }
   // 3. Row texts — colour follows the cursor cell (strhne @0x41f10).
-  const font = assets?.font ?? null;
-  for (const t of texts) {
-    ctx.fillStyle = t.color;
-    let lines = 1;
-    if (font?.font && typeof font.layout === 'function' && typeof font.drawPage === 'function') {
-      const laid = font.layout(t.text, { font: font.font, width: t.width, maxLines: 99, lineHeight: t.lineAdvance, defaultColor: t.color });
-      const page = laid?.pages?.[0];
-      if (page && page.lines.length) {
-        const originX = t.align === 'center' ? t.x - (t.width >> 1) : t.x;
-        for (const line of page.lines) {
-          const off = t.align === 'center' && line.width < t.width ? (t.width - line.width) >> 1 : 0;
-          font.drawPage(ctx, font.font, { lines: [{ ...line, lineIndex: 0 }] }, originX + off, t.y + line.lineIndex * t.lineAdvance, { lineHeight: t.lineAdvance });
-        }
-        lines = page.lines.length;
-      }
-    } else {
-      ctx.textBaseline = 'top';
-      ctx.textAlign = t.align === 'center' ? 'center' : 'left';
-      ctx.fillText(t.text, t.x, t.y);
-    }
-    audit.texts.push({ row: t.row, x: t.x, y: t.y, color: t.color, align: t.align, lines });
-    audit.painted += 1;
-  }
-  // 4. Clock — the digit cells ARE the served children 0x11 (9x5, the
-  //    frame-GATED overlay — "tens" is the legacy key name, native computes
-  //    tens then DISCARDS it @0x420bc-@0x420c4) and 0x12 (15x8, steady) of
-  //    `i/MGR_GUI` (rec 82, `_cGUIImage` [GOT+0x5a4], Gbm_getGbm bl @0x5a374)
-  //    at the pinned (W-19, H-25) anchor (@0x47600-@0x47604), on their NATIVE
-  //    offsets: gate OPEN -> 0x11 at (x+3, y) (`add r1,r6,#3 @0x421dc`)
-  //    drawn FIRST, then 0x12 at (x, y) (`mov r1,r6 @0x4214c`, `bl @0x4215c`
-  //    after `b @0x420e0`); gate CLOSED -> 0x12 at (x, y) only (@0x420d8
-  //    arm). Host seam: `assets.clockBank` (the served children in manifest
-  //    order) or an explicit `assets.clockSprites` pair (wins). With
-  //    NEITHER the CLOCK fails closed, by name, quoting the RECORD — every
-  //    other pixel above already landed.
-  if (clock) {
-    const cells = pw.clock.cells;
-    const bank = Array.isArray(assets?.clockBank) ? assets.clockBank : null;
-    const gatedImg = assets?.clockSprites?.[cells.tens.sprite] ?? (bank ? bank[cells.tens.child] : null);
-    const steadyImg = assets?.clockSprites?.[cells.units.sprite] ?? (bank ? bank[cells.units.child] : null);
-    const needGated = clock.gateOpen === true;
-    const gatedOk = gatedImg && Number.isInteger(gatedImg.width);
-    const steadyOk = steadyImg && Number.isInteger(steadyImg.width);
-    if (!steadyOk || (needGated && !gatedOk)) {
-      audit.clock = {
-        refused: `rop3 select clock paint: ${pw.clock.record} (manifest rec ${pw.clock.recordIndex}, _cGUIImage bank GOT+0x5a4 @0xbcba8, Gbm_getGbm bl @0x5a374, draw bl @0x3da44) children 0x11/0x12 are not supplied by the host (assets.clockBank / assets.clockSprites) — failing closed on the CLOCK only, by name`,
-        at: { x: clock.x, y: clock.y }, value: clock.value,
-      };
-    } else {
-      if (typeof ctx.drawImage !== 'function') {
-        throw new Error('rop3 select paint: served clock cells need ctx.drawImage (fail closed)');
-      }
-      if (needGated) {
-        ctx.drawImage(gatedImg, clock.x + cells.tens.dx, clock.y);
-        audit.painted += 1;
-      }
-      ctx.drawImage(steadyImg, clock.x + cells.units.dx, clock.y);
-      audit.clock = {
-        x: clock.x, y: clock.y, value: clock.value,
-        frameNo: clock.frameNo ?? null, units: clock.units ?? null, gateOpen: clock.gateOpen === true,
-      };
-      audit.painted += 1;
-    }
-  }
+  paintSelectTexts(ctx, texts, assets?.font ?? null, audit);
+  // 4. Clock (see paintSelectClock).
+  paintSelectClock(ctx, clock, assets, audit);
   ctx.restore();
   return audit;
 }

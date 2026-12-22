@@ -28,7 +28,7 @@ import { createRoP3RepaintHost } from '../../helpers/rop3-s04-host-repaint.js';
 import { makeCanvas } from '../../helpers/rop3-s06-assets.js';
 import { createLivePump } from '../../helpers/rop3-s06-live-pump.js';
 import { createRop3HostContext } from '../../helpers/rop3-host-test-harness.js';
-import { createFakeImageClass } from '../../helpers/dom-canvas-stub.js';
+import { createFakeImageClass, createLocalFetch } from '../../helpers/dom-canvas-stub.js';
 import { createMockPorts } from '../../helpers/runtime-mock-ports.js';
 import { ROP3_DESCRIPTOR } from '../../../src/packs/rop3/descriptor.js';
 import { createRop3SessionHost } from '../../../src/packs/rop3/host/session.js';
@@ -3317,12 +3317,14 @@ test('S04-08 host wiring: the opener passes the real pending interval (0 when no
   ]) jsonMap[name] = readJson(name);
   const previousDocument = globalThis.document;
   const previousImage = globalThis.Image;
+  const previousFetch = globalThis.fetch;
   const originalSetParticleWallClock = RoP3GameSession.prototype.setParticleWallClock;
   let particleWallClock = null;
   try {
     const mock = createMockPorts({ descriptor: ROP3_DESCRIPTOR, jsonMap });
     globalThis.document = mock.doc;
     globalThis.Image = createFakeImageClass();
+    globalThis.fetch = createLocalFetch(path.join(ROOT, 'public'));
     RoP3GameSession.prototype.setParticleWallClock = function setParticleWallClockSpy(fn) {
       particleWallClock = fn;
       return originalSetParticleWallClock.call(this, fn);
@@ -3342,6 +3344,7 @@ test('S04-08 host wiring: the opener passes the real pending interval (0 when no
     RoP3GameSession.prototype.setParticleWallClock = originalSetParticleWallClock;
     globalThis.document = previousDocument;
     globalThis.Image = previousImage;
+    globalThis.fetch = previousFetch;
   }
 
   // 3. GameFrame_ShowNotify @0x50154 advances particles through the hidden

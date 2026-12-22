@@ -2732,9 +2732,29 @@ test('every 400/240 declaration is scoped behind html[data-pack="4"]', () => {
 // Pack-1 frame to fit its available surface, with a dedicated CSS scope.
 test('stylesheet frame scopes are limited to packs 1, 2, 4, 5 and 6', () => {
   const rules = css.replace(/\/\*[\s\S]*?\*\//g, '');
-  const refs = [...rules.matchAll(/\[data-pack(="([^"]*)")?\]/g)].map((m) => m[2] ?? '');
-  assert.ok(refs.length > 0, 'pack-4 selectors present');
-  assert.deepEqual([...new Set(refs)].sort(), ['1', '2', '4', '5', '6']);
+  const allowedFramePacks = ['1', '2', '4', '5', '6'];
+  const frameRefs = new Set();
+  for (const [, selector, body] of rules.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    for (const part of selector.split(',').map((s) => s.trim().replace(/\s+/g, ' '))) {
+      const refs = [...part.matchAll(/\[data-pack(="([^"]*)")?\]/g)].map((m) => m[2] ?? '');
+      if (!refs.length) continue;
+      if (refs.includes('')) {
+        assert.equal(part, 'html[data-pack] #boot-loading', 'unnumbered data-pack selector names only the boot loader');
+        continue;
+      }
+      if (refs.includes('3')) {
+        assert.match(part, /^html\[data-pack="3"\](?::not\(\[data-inspect="1"\]\))? canvas#game:focus-visible$/, 'pack 3 appears only in the canvas focus ring');
+        const props = body.split(';').map((d) => d.split(':')[0].trim()).filter(Boolean);
+        assert.ok(props.length > 0 && props.every((p) => p === 'outline' || p === 'outline-offset'), 'pack 3 focus ring declares only outline properties');
+        continue;
+      }
+      for (const ref of refs) {
+        assert.ok(allowedFramePacks.includes(ref), `unexpected data-pack scope ${ref}`);
+        if (/\.frame-wrap(?![\w-])/.test(part)) frameRefs.add(ref);
+      }
+    }
+  }
+  assert.deepEqual([...frameRefs].sort(), allowedFramePacks);
 });
 
 test('normal-play frame width keeps the 0.6 portrait factor outside pack-4 scope', () => {

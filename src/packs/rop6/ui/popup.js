@@ -15,11 +15,13 @@
  * editor vestige: center-containment is asserted (pairing), but only
  * sprites are hit-tested.
  *
- * Cells come from form 3 (`1_2.bin`): center-relative main-cluster
- * controls carry (0,0)-centered coordinates shifted by the host `origin`,
+ * Cells come from form 3 (`1_2.bin`). Center-relative main-cluster
+ * controls carry (0,0)-centered coordinates shifted by the host `origin`
  * while `ROP6_POPUP_ABSOLUTE` controls (dim backdrop, popup frame, X cancel,
  * cur-point pair, agree controls) stay anchored at screen coordinates via
- * `rop6PopupControlRect`.
+ * `rop6PopupControlRect`. The point and medal cells `_sgPointBox`,
+ * `_pnlPointNum`, `_sgMedalEff`, `_sgBronze`, `_sgSilver` and `_sgGold`
+ * take only the origin x shift and keep their screen absolute y.
  *
  * Owned by P6-CA. Imports siblings, edits none. Browser-safe (no fs).
  */
@@ -169,6 +171,7 @@ export function showRoP6Popup(opts = {}) {
     agree: { l: false, r: false },
     phase: 'opening',
     fade: 0,
+    ageTicks: 0,
     pressed: 0,
     confirm: false,
     done: false,
@@ -198,14 +201,25 @@ export const ROP6_POPUP_ABSOLUTE = new Set([
   '_sgLAgree', '_sgRAgree', '_sgLNAgree', '_sgRNAgree',
 ]);
 
-/** Resolve one popup control's screen rect: `ROP6_POPUP_ABSOLUTE` stays
- *  unshifted while cluster-relative controls shift by `origin`. */
+/** Form-3 point and medal cells with center-relative x and screen absolute
+ *  y. These cells take only the origin x shift in `rop6PopupControlRect`
+ *  while every other cluster-relative cell keeps the full origin shift. */
+const ROP6_POPUP_X_ONLY_ORIGIN = new Set([
+  '_sgPointBox', '_pnlPointNum',
+  '_sgMedalEff', '_sgBronze', '_sgSilver', '_sgGold',
+]);
+
+/** Resolve one popup control screen rect. `ROP6_POPUP_ABSOLUTE` cells stay
+ *  unshifted and cluster-relative cells shift by `origin`. The cells in
+ *  `ROP6_POPUP_X_ONLY_ORIGIN` shift only by origin x and keep their screen
+ *  absolute y. */
 export function rop6PopupControlRect(cells, name, origin) {
   const c = cells && cells[name];
   if (!c) return null;
   const abs = ROP6_POPUP_ABSOLUTE.has(name);
+  const xOnly = ROP6_POPUP_X_ONLY_ORIGIN.has(name);
   const ox = !abs && origin && Number.isInteger(origin.x) ? origin.x : 0;
-  const oy = !abs && origin && Number.isInteger(origin.y) ? origin.y : 0;
+  const oy = !abs && !xOnly && origin && Number.isInteger(origin.y) ? origin.y : 0;
   return { x: c.x + ox, y: c.y + oy, w: c.w, h: c.h };
 }
 
@@ -275,8 +289,11 @@ export function visibleRoP6PopupCells(state) {
 /** Advance the fade (`_cusAfterProc__OnProcess @0x18de34`): opening +10 to
  *  100 then shown; closing -10 to 0 then closed (callbacks fire via
  *  `closeRoP6Popup`). The sprite-end tick (`@0x18e7c2`) is keyed on the
- *  fade reaching its bound (record §7). */
+ *  fade reaching its bound (record §7). Every nonclosed step advances
+ *  `ageTicks` by one and the count stays independent of the fade so
+ *  sprite entrance timing follows popup age rather than a host tick. */
 export function stepRoP6Popup(state) {
+  if (state.phase !== 'closed') state.ageTicks = (state.ageTicks ?? 0) + 1;
   if (state.phase === 'opening') {
     state.fade = Math.min(ROP6_POPUP_FADE_MAX, state.fade + ROP6_POPUP_FADE_STEP);
     if (state.fade >= ROP6_POPUP_FADE_MAX) state.phase = 'shown';
@@ -285,6 +302,7 @@ export function stepRoP6Popup(state) {
     if (state.fade <= 0) {
       state.phase = 'closed';
       state.done = true;
+      state.visible = visibleRoP6PopupCells(state);
     }
   }
   return state;
@@ -302,7 +320,8 @@ function beginClose(state, pressed, confirm) {
   if (state.phase !== 'closed') state.phase = 'closing';
   state.buttons = [];
   state.hits = [];
-  state.visible = visibleRoP6PopupCells(state);
+  // Keep the displayed cells through closing so button sprites can animate
+  // their native closing frames while no buttons remain interactive.
 }
 
 /** Tap (device `OnAction` has no phase gate; taps live in opening+shown).

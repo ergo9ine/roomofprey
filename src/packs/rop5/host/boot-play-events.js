@@ -3,6 +3,9 @@
 // cross-helper calls go through rt.<name> bindings installed by the binder below.
 import { getRoP5Text, getRoP5SubsClue, getRoP5SubsAns, getRoP5InsightStr, getRoP5InsightRightIdx } from '../core/tables.js';
 import { createRoP5Choice } from '../ui/dialogue.js';
+import { popupSet39Text } from '../ui/screens.js';
+import { roP5SubsClueImageSet } from '../ui/inquiry.js';
+import { rop5BeginSubfield, rop5EndSubfield } from './boot-play-subfield.js';
 import { roP5SetCutIn, createRoP5CutIn, roP5SetCloseup } from '../render/cutin.js';
 import { roP5InquirySetAnswers, roP5InquiryClose, roP5InquiryDamage, roP5InquiryGaugePreview, roP5InquiryAnsRecord, createRoP5Inquiry, createRoP5SubsView, roP5SubsSetQuestion, roP5SubsAnswer, roP5SubsReveal, roP5SubsRevealCount, roP5InsightAnswerKey, roP5SubsDamage, roP5SubsSetEndSucMot, rop5SubsChangeFilmMot, roP5InsightContinue, ROP5_INSIGHT_NATIVE } from '../ui/inquiry.js';
 import { rop5InfoPopupContent, rop5ItemPopupContent } from '../ui/item-info-popup.js';
@@ -95,6 +98,7 @@ export function rop5PlayApplyWorldMapEvent(rt, e) { // [P5-G06] op77 -> form 35 
   }
 
 export function rop5PlayApplyEvent(rt, e) {
+  if (e.op >= 113 && e.op <= 115) rt.itemChangeBlock = e.block;
   rt.eventLog.push(`${e.op}:${e.k}`);
   const handler = ROP5_PLAY_EVENT_HANDLERS[e.k];
   if (handler) return handler(rt, e);
@@ -1001,12 +1005,10 @@ function rop5PlayEventCaseInqAns(rt, e) {
         // resolve the static table per slot so the QuestBut verb can carry the
         // consequence result (ExitInquiryAns @0x140c80).
         const answers = e.answers ?? [];
-        const results = answers.map((id) => {
-          if (id === -1) return null;
-          const rec = roP5InquiryAnsRecord(rt.tables, id);
-          return Number.isInteger(rec.result) ? rec.result : null;
-        });
-        if (!view || !rt.router.vmSetView('inquiry', roP5InquirySetAnswers(view, answers, results))) {
+        const records = answers.map((id) => id === -1 ? null : roP5InquiryAnsRecord(rt.tables, id));
+        const results = records.map((rec) => rec?.result ?? null);
+        const texts = records.map((rec) => rec?.text ?? '');
+        if (!view || !rt.router.vmSetView('inquiry', roP5InquirySetAnswers(view, answers, results, texts))) {
           rt.session.resolveInquiryOpen();
           rt.session.resolveInquiryAns(); // no frame mounted: don't strand the walk
         }
@@ -1234,6 +1236,8 @@ function rop5PlayEventCaseSubsQuestion(rt, e) {
           // to the NEXT op160 (9385 -> 9387) on the same open form.
           v = roP5SubsSetQuestion(v, e.a, e.text, e.b, e.c, e.d);
           v = roP5SubsAnswer(v, getRoP5SubsAns(rt.tables, v.idx, e.a));
+          const clueImgSet = roP5SubsClueImageSet(rt.tables, v.idx);
+          if (clueImgSet !== null && clueImgSet >= 0) v = { ...v, clueImgSet, filmSetNo: clueImgSet };
           const rv = roP5SubsRevealCount(rt.tables, v.idx);
           if (rv !== null) v = roP5SubsReveal(v, rv);
           if (Number.isInteger(rt.subsFilmMot)) {
@@ -1257,6 +1261,14 @@ function rop5PlayEventCaseSubsFilmMot(rt, e) {
   rop5PlaySetSubsView(rt, rop5SubsChangeFilmMot(view, e.mot));
 }
 
+function insightPanelData(rt) {
+  const intuition = rt.hostProfile?.data?.intuition;
+  return {
+    confirmText: rt.tables?.sheets?.SET_39?.count > 76 ? popupSet39Text(rt.tables, 76) : '',
+    ...(Number.isFinite(intuition) ? { intu: intuition } : {}),
+  };
+}
+
 function rop5PlayEventCaseInsightStart(rt, e) {
 { // op163 StartInsight @0x148e4c
         // [p5-S05] P5-C04: the form mounts so YES/NO are real taps; op163's
@@ -1271,6 +1283,7 @@ function rop5PlayEventCaseInsightStart(rt, e) {
         // lanes stay server-fed refusals inside the screen (inquiry.js).
         if (!rt.router?.vmViewOf?.('insight')) {
           const opened = rt.router?.vmOpen?.('insight', {
+            ...insightPanelData(rt),
             stage: 'title', // [p5-S06] StartInsight -> SetInsightState(0) @0x148e4c
             text: typeof e.text === 'string' ? e.text : null,
             candles: e.candles, // c == -1 resolved to [ev+0x185] in the VM @0x148e82-8c
@@ -1294,6 +1307,7 @@ function rop5PlayEventCaseInsightContinue(rt, e) {
         // @0x148e10) with the op's a/b columns and the current [ev+0x185]
         // candles; state 1 re-arms [ev+0x184] (the insight park).
         const model = {
+          ...insightPanelData(rt),
           text: null,
           candles: e.candles, // s8 [ev+0x185] @0x148e1c
           left: rt.insightCols(e.a),
@@ -1582,19 +1596,8 @@ export function rop5PlayApplyZoomFieldEvent(rt, e) {
 
 /** op250/251 sub-field push/pop: separate inset overlay view; parent field stays mounted. */
 export function rop5PlayApplySubfieldEvent(rt, e) {
-  if (e.show) {
-    const map = e.map ?? e.args?.[0];
-    if (!Number.isInteger(map) || map < 0) return;
-    rt.subfield = { map, sub: e.sub ?? e.args?.[1] ?? null, flag: e.flag ?? e.args?.[2] ?? null };
-    rt.subFieldView = null;
-    rt.requestedSubFieldMap = map;
-    const sub = rt.requestSubField?.(map);
-    if (sub && typeof sub === 'object') rt.subFieldView = sub;
-    return;
-  }
-  rt.subfield = null;
-  rt.subFieldView = null;
-  rt.requestedSubFieldMap = null;
+  if (e.show) rop5BeginSubfield(rt, e);
+  else rop5EndSubfield(rt);
 }
 
 function rop5PickObjFields(p, keys) {

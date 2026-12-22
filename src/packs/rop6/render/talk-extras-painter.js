@@ -227,7 +227,10 @@ export function bannerOps(banner, cells, content = {}) {
       cite: 'DrawMapName @0x1632c4',
     });
   }
-  if (banner.flag !== 0 && banner.state >= 0 && banner.state < 3) {
+  const compShown = typeof banner.compShown === 'function'
+    ? banner.compShown()
+    : banner.flag !== 0 && banner.state >= 0 && banner.state < 3;
+  if (compShown) {
     const comp = cells[ROP6_BANNER_COMP] || cells.missionComp;
     if (comp) {
       ops.push({
@@ -263,7 +266,7 @@ export function itemPopOps(pop, cells, item = {}) {
     });
   }
   const name = cells._pnlItemName || cells.name;
-  if (name && item.name) {
+  if (pop.state !== 2 && name && item.name) {
     ops.push({
       t: 'text', str: item.name,
       x: name.x + name.w, y: name.y + asrHalf(name.h),
@@ -275,7 +278,7 @@ export function itemPopOps(pop, cells, item = {}) {
     });
   }
   const desc = cells._pnlItemDsc || cells.desc;
-  if (desc && item.desc) {
+  if (pop.state !== 2 && desc && item.desc) {
     ops.push({
       t: 'text', str: item.desc,
       x: desc.x + desc.w, y: desc.y + asrHalf(desc.h),

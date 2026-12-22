@@ -87,6 +87,7 @@ import {
   rop2MenuFramePopupXYWH, rop2MenuFrameItemDscBox, rop2MenuFrameEdgeDrawBox, rop2MenuFrameSelRectColor,
   rop2MenuFrameScrollBar,
 } from './prim565.js';
+import { blitRop2Image, blitRop2SpritePart } from './rop2-draw.js';
 import { applyRoP2Patch, resolveRoP2PatchPolicy } from '../core/patches/policy.js';
 
 /** _lcdG metrics (DM_Initialize 0x37de8). */
@@ -1577,9 +1578,15 @@ export function validateRoP2MenuAssets(ops, assets) {
 }
 
 function blit(ctx, image, x, y) {
-  if (!image) return false;
-  ctx.drawImage(image, Math.round(x), Math.round(y));
-  return true;
+  return blitRop2Image(ctx, image, x, y);
+}
+
+/** Plain sprite parts keep the byte-alpha guard the Canvas lane applied
+ *  (`assertAlpha255`); the shared lane then applies the exact `alpha255`
+ *  byte. Wide (`drawEffect`) and mirror parts had no such guard here. */
+function assertPlainSpritePartAlpha255(part, site) {
+  if (part.op === 'drawEffect' || part.op === 'drawImageMirror') return;
+  if (part.alpha255 !== undefined && part.alpha255 !== 255) assertAlpha255(part.alpha255, site);
 }
 
 /** One/multi-line HF draw through the RoP2 drawer at the native y.
@@ -1656,27 +1663,9 @@ function paintAnchoredSprite(ctx, assets, d, audit) {
   let n = 0;
   for (const part of parts) {
     const surface = surfaces[part.child];
-    if (part.op === 'drawEffect') {
-      paintWidePartOp(ctx, part, surface, undefined, 'menu'); // SPR_GM_T/SPR_M_SUB/SPR_MAIN carry 60/60/68 wide parts
-      n += 1;
-      continue;
-    }
-    if (part.op === 'drawImageMirror') {
-      ctx.save();
-      if (part.mode === 4) { // V mirror (mode 8 is H)
-        ctx.translate(part.left, part.top + surface.height);
-        ctx.scale(1, -1);
-      } else {
-        ctx.translate(part.left + surface.width, part.top);
-        ctx.scale(-1, 1);
-      }
-      ctx.drawImage(surface, 0, 0);
-      ctx.restore();
-    } else {
-      if (part.alpha255 !== undefined && part.alpha255 !== 255) ctx.globalAlpha = assertAlpha255(part.alpha255, 'sprite part alpha');
-      blit(ctx, surface, part.left, part.top);
-      ctx.globalAlpha = 1;
-    }
+    assertPlainSpritePartAlpha255(part, 'sprite part alpha');
+    // SPR_GM_T/SPR_M_SUB/SPR_MAIN carry 60/60/68 wide parts; mirror 4=V / 8=H.
+    blitRop2SpritePart(ctx, part, surface, { paintWidePartOp, tag: 'menu' });
     n += 1;
   }
   audit.sprites.push({ sprite: d.sprite, action: d.action, parts: n, x: d.x, y: d.y });
@@ -1705,12 +1694,12 @@ function paintScrollbar(ctx, d, audit) {
  * T(src,dst)=(src*dst)//31 for each top-five-bit channel; green is written as
  * T<<1 into RGB565, matching the shared wide-part rasterizer. */
 export function paintRoP2BackdropBlend565(ctx, d) {
-  if (!ctx?.canvas || typeof ctx.getImageData !== 'function' || typeof ctx.putImageData !== 'function') return false;
   const fb = rop2Fb565(ctx);
   if (fb.exact && /^#[0-9a-f]{6}$/i.test(String(d.rgb)) && Number.isInteger(d.blendMode) && d.blendMode >= 0 && d.blendMode <= 17) {
     dmFillRectBlendingRGB(fb, d.x, d.y, d.w, d.h, d.blendMode, d.rgb); // prim565: the native clip + table leaf
     return true;
   }
+  if (!ctx?.canvas || typeof ctx.getImageData !== 'function' || typeof ctx.putImageData !== 'function') return false;
   let x0 = d.x | 0;
   let y0 = d.y | 0;
   let x1 = (d.x + d.w) | 0;
@@ -1907,26 +1896,9 @@ function paintMenuUpPill(p, d) {
 function paintMenuTitleSpritePart(ctx, part, surface) {
   if (!surface) return 0;
   if (!Number.isInteger(part.left) || !Number.isInteger(part.top)) return 0; // box unresolved
-  if (part.op === 'drawEffect') {
-    paintWidePartOp(ctx, part, surface, undefined, 'menu'); // wide parts of GM_T/M_SUB: native DM_DrawEffect, not a blit
-    return 1;
-  }
-  if (part.op === 'drawImageMirror') {
-    ctx.save();
-    if (part.mode === 4) { // V mirror (mode 8 is H)
-      ctx.translate(part.left, part.top + surface.height);
-      ctx.scale(1, -1);
-    } else {
-      ctx.translate(part.left + surface.width, part.top);
-      ctx.scale(-1, 1);
-    }
-    ctx.drawImage(surface, 0, 0);
-    ctx.restore();
-    return 1;
-  }
-  if (part.alpha255 !== undefined && part.alpha255 !== 255) ctx.globalAlpha = assertAlpha255(part.alpha255, 'GM_T effect part alpha');
-  blit(ctx, surface, part.left, part.top);
-  ctx.globalAlpha = 1;
+  assertPlainSpritePartAlpha255(part, 'GM_T effect part alpha');
+  // Wide parts of GM_T/M_SUB: native DM_DrawEffect, not a blit; mirror 4=V / 8=H.
+  blitRop2SpritePart(ctx, part, surface, { paintWidePartOp, tag: 'menu' });
   return 1;
 }
 

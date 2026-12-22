@@ -1066,7 +1066,7 @@ const host4 = [
 ].join('\n');
 const hostShell = readFileSync(join(root, 'src', 'platform', 'shell', 'host-shell.js'), 'utf8');
 const css = readFileSync(join(root, 'public', 'styles.css'), 'utf8');
-const registry = readFileSync(join(root, 'src', 'game', 'registry.js'), 'utf8');
+const registry = readFileSync(join(root, 'src', 'game', 'registry.js'), 'utf8') + '\n' + readFileSync(join(root, 'src', 'game', 'packs', 'rop4-pack.js'), 'utf8');
 const boot4 = readFileSync(join(root, 'src', 'packs', 'rop4', 'host', 'boot.js'), 'utf8');
 
 test('packs 1-3 native geometry was fingerprinted per APK, not inherited', () => {

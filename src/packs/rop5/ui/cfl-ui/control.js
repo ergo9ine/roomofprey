@@ -29,6 +29,22 @@ export const CFL_UI_TOUCH_TYPE = Object.freeze({
   NONE: 0, PRESS: 1, MOVE_OUT: 2, RELEASE_IN: 3, RELEASE_OUT: 4,
 });
 
+/** Forward pointer samples to a draw-polled control. Capture and clipping
+ * remain in the form manager, including the release outside a drag target.
+ * @param {any} form @param {number} reg @param {any} onContact
+ */
+export function bindCflUiContact(form, reg, onContact) {
+  if (typeof onContact !== 'function') return;
+  const ctrl = form.controlByReg(reg);
+  if (!ctrl) return;
+  ctrl.setVisible(true);
+  ctrl.idWord |= ROP5_ID_SELF_HIT;
+  form.setEventHandler(reg, CFL_UI_EVENT.KEYPRESS, (arg) => {
+    const phase = arg.touchType === CFL_UI_TOUCH_TYPE.PRESS ? (arg.moving ? 'move' : 'press') : 'release';
+    return onContact({ phase, x: arg.x, y: arg.y, regIndex: reg }) !== false;
+  });
+}
+
 /**
  * @typedef {object} CflUiControl
  * @property {number} kind
@@ -49,6 +65,7 @@ export const CFL_UI_TOUCH_TYPE = Object.freeze({
  * @property {number | null} spriteSetId
  * @property {number | null} spriteIndex
  * @property {any} anim
+ * @property {(spriteLookup: any) => boolean} processTick
  * @property {number} repeatMode
  * @property {number} originOffsetX
  * @property {number} originOffsetY
@@ -114,7 +131,7 @@ function normalizeAlpha(alpha) {
  * @param {number | null} setNo
  * @returns {any}
  */
-function resolveSpriteSet(spriteLookup, setNo) {
+export function resolveSpriteSet(spriteLookup, setNo) {
   if (!spriteLookup || setNo === null || setNo === undefined) return null;
   if (typeof spriteLookup === 'function') return spriteLookup(setNo) ?? null;
   if (typeof spriteLookup.spriteSet === 'function') return spriteLookup.spriteSet(setNo) ?? null;
@@ -130,17 +147,23 @@ function resolveSpriteData(set, anim) {
   return set.spriteDatas?.[anim.dataIdx] ?? set.datas?.[anim.dataIdx] ?? null;
 }
 
-/** Repeat disposition after a wrapped animation (`ProcessTick 0x19cdb0`). */
+/**
+ * Repeat disposition after a wrapped animation, mirroring ProcessTick.
+ * Mode 1 hides only: PLAYING is retained, a hidden sprite does not tick
+ * until shown, then it can resume. Mode 2 holds the last cut: PLAYING is
+ * retained and the wrapping NextCut already left tick/countA at 0 with
+ * endFlag set, so only the cut index moves; on a later tick the held cut
+ * can wrap again and the end handler may run again. Explicit stopSprite()
+ * still disarms separately.
+ */
 function applyRepeatDisposition(ctrl, data) {
   if (ctrl.repeatMode === 1) {
     ctrl.setVisible(false);
-    ctrl.stopSprite();
     return;
   }
   if (ctrl.repeatMode === 2) {
     const count = data.cutCount ?? data.cuts?.length ?? 1;
     if (ctrl.anim) ctrl.anim.cutIdx = Math.max(0, count - 1);
-    ctrl.stopSprite();
   }
   // Mode 0 (and any other bit pair): keep looping, nothing to apply.
 }

@@ -16,6 +16,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6');
@@ -160,10 +161,12 @@ async function driveToHub(page, base, input, { clear = true } = {}) {
       await page.waitForTimeout(400);
     }
   }
-  return poll(page, async () => {
+  const hub = await poll(page, async () => {
     const s = await oracle(page);
     return s.ds.rop6State === 'mainmenu' ? { ok: true, value: s } : { ok: false, detail: `state=${s.ds.rop6State}` };
   }, 30000, 'the hub mounts');
+  await dismissEntryGuide(page, 'mainmenu', { pointer: input === 'touch' ? 'touch' : 'mouse' });
+  return hub;
 }
 
 const hubRestored = (s) => s.ds.rop6State === 'mainmenu' && (s.ds.rop6MainmenuScreen || '') === '';
@@ -271,6 +274,10 @@ async function openTouchClose(page, input, key, screenPrefix, tapDs) {
     if ((s.ds.rop6MainmenuScreen || '').indexOf(screenPrefix) === 0) opened = s;
   }
   assert.ok(opened, `${key} opens by its hub twin :: ${last}`);
+  if (key === 'collection') {
+    // Clear the collection guide before the first body tap.
+    await dismissEntryGuide(page, 'collection', { pointer: input === 'touch' ? 'touch' : 'mouse' });
+  }
   let touched = null;
   if (key === 'summary') {
     await tapDesign(page, 1231, 197, input); // tab0 (1182,166,98,63)
@@ -279,6 +286,15 @@ async function openTouchClose(page, input, key, screenPrefix, tapDs) {
       return String(s.ds[tapDs] || '').indexOf('tab0') === 0 ? { ok: true, value: s } : { ok: false, detail: `${tapDs}=${s.ds[tapDs] || '-'}` };
     }, 20000, 'summary answers the tab0 tap');
   } else if (key === 'character') {
+    // The hub twin opens Info with no guide. Tap the real Costume tab
+    // (696,0,235,87) so the bands below run in Costume mode, then clear
+    // the costume guide before the centre tap publishes the bands.
+    await tapDesign(page, 813, 43, input);
+    await poll(page, async () => {
+      const s = await oracle(page);
+      return String(s.ds[tapDs] || '').indexOf('tab:') === 0 ? { ok: true, value: s } : { ok: false, detail: `${tapDs}=${s.ds[tapDs] || '-'}` };
+    }, 20000, 'character Costume tab switches from Info');
+    await dismissEntryGuide(page, 'costume', { pointer: input === 'touch' ? 'touch' : 'mouse' });
     await tapDesign(page, 640, 384, input); // publishes rop6CostumeHits bands
     await page.waitForTimeout(800);
     const s0 = await oracle(page);
@@ -329,6 +345,7 @@ const rop6HubUnlockWalk = {
       const ok = s.ds.rop6State === 'episode' && s.ds.rop6EpisodeReady === 'forms:28,25' && /^(main|side):\d+$/.test(String(s.ds.rop6EpisodePaint || ''));
       return ok ? { ok: true, value: s } : { ok: false, detail: `state=${s.ds.rop6State} ready=${s.ds.rop6EpisodeReady} paint=${s.ds.rop6EpisodePaint}` };
     }, 30000, 'the episode screen is up and painting');
+    await dismissEntryGuide(page, 'episode', { pointer: 'touch' });
     await tapDesign(page, 641, 361, 'touch'); // anchored entry-new twin
     await poll(page, async () => {
       const s = await oracle(page);
@@ -360,8 +377,10 @@ const rop6HubUnlockWalk = {
     }
     const hub = await poll(page, async () => {
       const s = await oracle(page);
-      return s.ds.rop6State === 'mainmenu' ? { ok: true, value: s } : { ok: false, detail: `state=${s.ds.rop6State}` };
+      return s.ds.rop6State === 'mainmenu' && s.ds.rop6Mainmenu
+        ? { ok: true, value: s } : { ok: false, detail: `state=${s.ds.rop6State} hub=${s.ds.rop6Mainmenu}` };
     }, 30000, 'the hub mounts over the played save');
+    await dismissEntryGuide(page, 'mainmenu', { pointer: 'touch' });
     assert.match(String(hub.ds.rop6Mainmenu || ''), /^hub:9:/, `played pools open the gates: 9 twins (${hub.ds.rop6Mainmenu})`);
     assert.ok((hub.ds.rop6MainmenuCont || '') !== '', 'the continue line shows the played save');
     const sum = await openTouchClose(page, 'touch', 'summary', 'summary', 'rop6SummaryTap');

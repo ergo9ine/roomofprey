@@ -34,6 +34,7 @@
 import {
   dmFillRectBlendingRGB3, rop3Css565, ROP3_LEAF565, rop3AsFb565, rop3DrawBlendText565, paintWidePartOp,
 } from './prim565.js';
+import { hasFbBlit, blitRop3Image } from './rop3-draw.js';
 import { ACT_BASE } from '../resources/touch-layout.js';
 import { applyAnchor } from '../../../platform/primitives/anchors.js';
 import { planRoP3TimerHud, paintRoP3TimerHud, ROP3_TIMER_HUD } from './timerhud.js';
@@ -293,16 +294,9 @@ function paintHudGbmOp(ctx2d, op, banks, list, images, missing) {
   const rx = Math.round(left);
   const ry = Math.round(top);
   ctx2d.globalAlpha = 1;
-  if (op.mirror === true || (op.kind === 'gbmEffect' && (op.mode ?? 0x10) === 8)) {
-    // GM_DrawEffect mode word 8 = H-mirror (pass2 @0x5093c str #8,[sp,#0x14])
-    ctx2d.save();
-    ctx2d.translate(rx + img.width, ry);
-    ctx2d.scale(-1, 1);
-    ctx2d.drawImage(img, 0, 0);
-    ctx2d.restore();
-  } else {
-    ctx2d.drawImage(img, rx, ry);
-  }
+  // GM_DrawEffect mode word 8 = H-mirror (pass2 @0x5093c str #8,[sp,#0x14])
+  const mirrored = op.mirror === true || (op.kind === 'gbmEffect' && (op.mode ?? 0x10) === 8);
+  blitRop3Image(ctx2d, img, rx, ry, { flipH: mirrored });
   images.push({ record: op.record, child: op.child, x: rx, y: ry, w: img.width, h: img.height, anchor: op.anchor ?? 9, mode: op.mode ?? null, mirror: op.mirror === true });
   return 1;
 }
@@ -353,7 +347,7 @@ function paintHudOutlineTextOp(ctx2d, op, font, lcdW, missing) {
 
 export function paintRoP3HudBand(ctx2d, plan, art = {}) {
   if (!plan || plan.suppressed) return { suppressed: true, painted: 0, images: [], missing: [] };
-  if (!ctx2d || typeof ctx2d.drawImage !== 'function') {
+  if (!ctx2d || (!hasFbBlit(ctx2d) && typeof ctx2d.drawImage !== 'function')) {
     throw new TypeError('rop3 hud paint: a 2D context is required');
   }
   const banks = art?.banks ?? art ?? {};
@@ -567,9 +561,9 @@ function paintBannerGbmEffect(ctx2d, banks, op, missing, images) {
   const img = bannerBankImage(banks, op, missing);
   if (!img) return 0;
   const [left, top] = applyAnchor(op.x, op.y, img.width, img.height, op.anchor ?? 0x12);
-  if (typeof ctx2d?.drawImage === 'function') {
+  if (hasFbBlit(ctx2d) || typeof ctx2d?.drawImage === 'function') {
     ctx2d.globalAlpha = 1;
-    ctx2d.drawImage(img, Math.round(left), Math.round(top));
+    blitRop3Image(ctx2d, img, left, top);
   }
   images.push({ record: op.record, child: op.child, x: Math.round(left), y: Math.round(top), w: img.width, h: img.height });
   return 1;
@@ -587,9 +581,9 @@ function paintBannerSpriteFallback(ctx2d, banks, op, images) {
   const fallbackImg = Array.isArray(legacyBank) ? legacyBank[op.step ?? op.cell ?? 0] : null;
   if (!fallbackImg) return 0;
   const [left, top] = applyAnchor(op.x, op.y, fallbackImg.width, fallbackImg.height, 0x12);
-  if (typeof ctx2d?.drawImage === 'function') {
+  if (hasFbBlit(ctx2d) || typeof ctx2d?.drawImage === 'function') {
     ctx2d.globalAlpha = 1;
-    ctx2d.drawImage(fallbackImg, Math.round(left), Math.round(top));
+    blitRop3Image(ctx2d, fallbackImg, left, top);
   }
   images.push({ record: 'i/MGR_TITLE', child: op.step ?? 0, x: Math.round(left), y: Math.round(top), w: fallbackImg.width, h: fallbackImg.height });
   return 1;
@@ -634,7 +628,7 @@ function paintBannerTitleBackLeaf(ctx2d, op, img, left, top) {
     // A recorder context without pixel access documents the source-over
     // approximation; the production canvas always takes the exact leaf.
     ctx2d.globalAlpha = 1;
-    ctx2d.drawImage(img, Math.round(left), Math.round(top));
+    blitRop3Image(ctx2d, img, left, top);
     return 'fallback:no-pixels';
   }
 }

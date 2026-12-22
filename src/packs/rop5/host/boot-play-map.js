@@ -4,6 +4,29 @@
 import { ROP5_VM_GLOBAL_SLOTS, freshRoP5EandDLanes } from '../core/vm.js';
 import { createRoP5FieldView, parseRoP5SlmRecord, rop5ApplyAutoObjSetting } from '../render/field.js';
 import { isLegacyRoP5EandD, readRoP5Dg } from '../core/save.js';
+import { rop5BeginSubfield, rop5AlignSubfield } from './boot-play-subfield.js';
+
+// Dg already contains op113/114/115 effects. Replaying the award can even
+// take another branch (progressive items). For legacy positions, infer a
+// commit only if the first save in the block follows an inventory operation.
+function isItemCheckpoint(rt, pos) {
+  if (pos?.kind !== 'pos') return false;
+  if (typeof pos.afterItem === 'boolean') return pos.afterItem;
+  for (const chunk of rt.boot.script.decoded?.chunks ?? []) {
+    const block = chunk.blocks.find((b) => b.id === pos.block);
+    if (!block) continue;
+    const save = block.commands.findIndex((c) => c.op === 119);
+    return save > 0 && block.commands.slice(0, save).some((c) => c.op >= 113 && c.op <= 115);
+  }
+  return false;
+}
+
+function savedSubfield(rt, lanes) {
+  if (!rt.loadField || lanes.next < 0 || lanes.cur < 0 || lanes.next === lanes.cur) return null;
+  if (rt.mapEdge && lanes.cur >= rt.mapEdge.size) return null;
+  if (![0, 1, 2].includes(lanes.p1e)) return null;
+  return { map: lanes.cur, sub: lanes.p1c, flag: lanes.p1e };
+}
 
 // ---- [p5-HE] paint art cache: `render/rop5/mount.js` (HB-H1) --------------
   // The set/image tri-state cache, the part prefetch and the cutData lookup
@@ -21,8 +44,14 @@ import { isLegacyRoP5EandD, readRoP5Dg } from '../core/save.js';
   // throw out of the frame loop — the reachable invariant).
 export function rop5PlayMountFieldBytes(rt, mapNo, bytes) {
     const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    // A restored child may finish while the parent is still loading. Validate
+    // preloaded bytes too, before they can be mounted from the cache.
+    if (rt.requestedFieldMap !== mapNo) {
+      parseRoP5SlmRecord(u8);
+      rt.fieldSets.set(mapNo, u8);
+      return;
+    }
     rt.fieldSets.set(mapNo, u8);
-    if (rt.requestedFieldMap !== null && rt.requestedFieldMap !== mapNo) return;
     rt.fieldMap = mapNo;
     rt.fieldView = rop5ApplyAutoObjSetting(
       createRoP5FieldView(u8, { viewW: rt.surface.width, viewH: rt.surface.height }),
@@ -34,6 +63,7 @@ export function rop5PlayMountFieldBytes(rt, mapNo, bytes) {
 
 export function rop5PlayFailFieldLoad(rt, mapNo, err) {
     rt.fieldSets.set(mapNo, null); // named record, no field from here on
+    if (rt.requestedFieldMap === mapNo) { rt.fieldMap = null; rt.fieldView = null; }
     rt.fieldLog.push(`map${mapNo}:${String(err?.message ?? err).slice(0, 96)}`);
   }
 
@@ -44,13 +74,8 @@ export function rop5PlayRequestField(rt, mapNo) {
     if (rt.fieldSets.has(mapNo)) {
       const cached = rt.fieldSets.get(mapNo);
       if (cached) {
-        rt.fieldMap = mapNo;
-        rt.fieldView = rop5ApplyAutoObjSetting(
-          createRoP5FieldView(cached, { viewW: rt.surface.width, viewH: rt.surface.height }),
-          rt.autoObjState,
-          mapNo,
-          { objShow: (uid) => rt.objShowBit(mapNo, uid), tables: rt.tables },
-        );
+        try { rt.mountFieldBytes(mapNo, cached); }
+        catch (err) { rt.failFieldLoad(mapNo, err); }
       } else if (cached === null) { rt.fieldMap = null; rt.fieldView = null; }
       return;
     }
@@ -63,10 +88,9 @@ export function rop5PlayRequestField(rt, mapNo) {
       return;
     }
     if (raw && typeof raw.then === 'function') {
-      Promise.resolve(raw).then(
-        (bytes) => rt.mountFieldBytes(mapNo, bytes),
-        (err) => rt.failFieldLoad(mapNo, err),
-      );
+      Promise.resolve(raw)
+        .then((bytes) => rt.mountFieldBytes(mapNo, bytes))
+        .catch((err) => rt.failFieldLoad(mapNo, err));
       return;
     }
     try {
@@ -108,8 +132,13 @@ export function rop5PlayLoadStateMap(rt, mode, ctx = {}) {
       return null;
     }
     // mode 4: PausePlayTime(1) @0x150d2c — gClUserData unmodelled (S08 U2); ShowLoadingView(0) @0x150d38: host view
-    rt.mapLoad = { mode, map, valid, via: ctx.via ?? 'host', firstPlay: Boolean(ctx.firstPlay), fallback: ctx.fallback ?? null };
+    const child = valid ? savedSubfield(rt, lanes) : null;
+    rt.subfield = null;
+    rt.parentField = null;
+    rt.mapLoad = { mode, map, child, valid, via: ctx.via ?? 'host', firstPlay: Boolean(ctx.firstPlay), fallback: ctx.fallback ?? null };
     if (rt.liveSession()) rt.session.setInGameState(mode);
+    // Cache both fields before opening a saved inset.
+    if (child) rt.requestField(child.map);
     if (valid) rt.requestField(map);
     return rt.mapLoad;
   }
@@ -123,10 +152,23 @@ export function rop5PlayArmPosBandBase(rt, band, noField) { // [P5-G10] pos-resu
     rt.session.loadDefOffset(rt.session.defOffsetState().offset, false);
   }
 
+function failSavedSubfield(rt, ml) {
+  const reason = 'rop5-play-subfield-load:' + ml.child.map;
+  rt.parentField = null;
+  rt.subfield = null;
+  rt.refuse(reason);
+  return { fired: false, via: 'subfield', reason };
+}
+
 function rop5PlayMapFirstBandLeg(rt, p) {
   const { ml, band, rec } = p;
   rt.enterFire(); // menu/refused resets + the pending VM lanes, before the view request
   if (ml.valid) rt.requestField(ml.map);
+  if (ml.child) {
+    rop5BeginSubfield(rt, ml.child);
+    if (!rt.fieldView || rt.fieldMap !== ml.child.map) return failSavedSubfield(rt, ml);
+    rop5AlignSubfield(rt);
+  }
   const d0 = rt.session.defOffsetState();
   const arm = !d0.locked && Number.isInteger(band.band); // SetDefScriptOffset([rec+0x58], 0) @0x151734 (-1 = null: no arm)
   const target = arm ? band.band : d0.offset;
@@ -137,13 +179,16 @@ function rop5PlayMapFirstBandLeg(rt, p) {
 // saved block's opening. Below-band pos keeps the native Continue (band
 // head). The pos branch below still arms the band as its defOffset base.
   let nextBand = null;
-  try { nextBand = ml.valid && rt.mapEdge ? rt.mapEdge.bandOfSlot(ml.map + 1) : null; } catch { nextBand = null; }
-  if (!rt.rop5PosWinsOverBand(ml.fallback, band.band, nextBand) && (target >= 1000 || !ml.fallback)) { // a fallback never mutates the offset or its lock
+  try { nextBand = ml.valid && rt.mapEdge ? rt.mapEdge.bandOfSlot((ml.child?.map ?? ml.map) + 1) : null; } catch { nextBand = null; }
+  const usePosition = rt.rop5PosWinsOverBand(ml.fallback, band.band, nextBand)
+    && !isItemCheckpoint(rt, ml.fallback);
+  if (!usePosition && (target >= 1000 || !ml.fallback)) { // a fallback never mutates the offset or its lock
     if (arm) rt.session.setDefScriptOffset(band.band, false);
     rt.session.loadDefOffset(rt.session.defOffsetState().offset, false); // [state+0x24] = 0 @0x15173c
-    // RunEventScript(0, b1=1, b2=0, b3=0) @0x151746 (Run passes b=0 @0x15178c): FireScript(0+[0x20]) @0x150f14,
-    // then the b1 cover SetFadeState(0,2,InitRGB,0) @0x150f22-44 and [state+0x25]++ @0x150f56-66 (S09 hand-off 4).
-    rt.session.runEventScript(0, false, { b1: true, b2: false, rgb: rt.dPass.initRgb });
+    // A restored child uses the same b2 flag as a live op250. Only the
+    // outer map starts under the opaque first-exec cover (@0x150f22).
+    // Applying it again here leaves op167 gated until the next entry.
+    rt.session.runEventScript(0, false, { b1: true, b2: Boolean(ml.child), rgb: rt.dPass.initRgb });
     rt.lastBlock = target;
     rt.phase = 'scene';
     rt.world = 'ingame';
@@ -157,16 +202,23 @@ function rop5PlayMapFirstPosLeg(rt, p) {
   const { ml, band, rec, noField } = p;
   if (ml.fallback?.kind !== 'pos') return null; // port-only (p5-Y): the checkpoint's own scene head
   rt.armPosBandBase(band, noField); // [P5-G10] band base before the saved-block fire
-  const f = rt.startBlock(ml.fallback.block, { entered: !noField }); // enterFire ran above when the field was valid
+  // An older position-only save may have a valid offset but no map number.
+  // Only use that offset if the corresponding entry script is present.
+  let block = ml.fallback.block;
+  if (noField && isItemCheckpoint(rt, ml.fallback)) {
+    const offset = ml.fallback.def?.offset ?? rt.pendingVmLanes?.lanes?.def?.offset ?? rt.session?.defOffsetState().offset;
+    if (offset >= 1000 && rt.boot.script.decoded?.chunks?.some((c) => c.blocks.some((b) => b.id === offset))) block = offset;
+  }
+  const f = rt.startBlock(block, { entered: !noField }); // enterFire ran above when the field was valid
   // pos-only storage: enter active event state (mode 1, leaving map-load mode 3/4), then apply saved scvars/def
   if (f.status === 'fired') {
     rt.session.setInGameState?.(1);
     if (ml.fallback.scvars) rt.session.loadScvars(ml.fallback.scvars);
     if (ml.fallback.def) rt.session.loadDefOffset(ml.fallback.def.offset, ml.fallback.def.locked);
   }
-  if (ml.valid) rt.requestField(ml.map);
-  rt.loadLog.push({ ...rec, fired: f.status === 'fired', block: ml.fallback.block, firedVia: 'pos-fallback' });
-  return { fired: f.status === 'fired', block: ml.fallback.block, via: 'pos-fallback' };
+  if (ml.valid && noField) rt.requestField(ml.map);
+  rt.loadLog.push({ ...rec, fired: f.status === 'fired', block, firedVia: 'pos-fallback' });
+  return { fired: f.status === 'fired', block, via: 'pos-fallback' };
 }
 
 function rop5PlayMapFirstCallerLeg(rt, p) {
@@ -194,7 +246,8 @@ export function rop5PlayRunMapFirstExec(rt, { deferred = false } = {}) { // defe
     // before RunMapFirstExec (@0x151720). Track field-construction completion separately from
     // band availability and offset locking so the first script never fires before fieldView mounts.
     const fieldPending = ml.valid && typeof rt.loadField === 'function' && rt.fieldSets.get(ml.map) === undefined;
-    const band = ml.valid ? rt.mapBandOf(ml.map) : { record: false };
+    if (ml.child && rt.fieldSets.get(ml.child.map) === undefined) return { pending: true };
+    const band = ml.valid ? rt.mapBandOf(ml.child?.map ?? ml.map) : { record: false };
     // a stashed restore locks the fresh session's offset unless it is -1 (SetDefScriptOffset @0x14f100-02)
     const lockedNow = rt.pendingVmLanes?.kind === 'full' ? rt.pendingVmLanes.lanes.def.offset !== -1 : Boolean(rt.session?.defOffsetState().locked);
     if (fieldPending || (band.pending && !lockedNow)) return { pending: true };
@@ -202,6 +255,7 @@ export function rop5PlayRunMapFirstExec(rt, { deferred = false } = {}) { // defe
     if (ml.firstPlay && typeof rt.audio.resumeSavedSound === 'function') { try { rt.audio.resumeSavedSound(); } catch { /* expected: best effort */ } }
     const rec = { via: ml.via, mapLoad: ml.mode, map: ml.map };
     const noField = !ml.valid || band.record === false;
+    if (ml.child && (noField || !rt.fieldSets.get(ml.map))) return failSavedSubfield(rt, ml);
     const p = { ml, band, rec, noField, deferred };
     const bandResult = noField ? null : rop5PlayMapFirstBandLeg(rt, p);
     if (bandResult) return bandResult;
@@ -286,7 +340,7 @@ export function rop5PlayResumePosition(rt) {
     // LoadDataType(6) @0x15187a: User passthrough. SetGameState(3,1) @0x151888:
     // pos-only storage carries its scvars/def into the fallback (applied after the fire, also when deferred); a Dg already loaded both
     rt.loadStateMap(3, { via: 'resumePosition', firstPlay: true,
-      fallback: { kind: 'pos', block: pos.block, def: hasDg ? null : (pl?.def ?? null), scvars: hasDg ? null : (pl?.scvars ?? null) } });
+      fallback: { kind: 'pos', block: pos.block, afterItem: pos.afterItem, def: hasDg ? null : (pl?.def ?? null), scvars: hasDg ? null : (pl?.scvars ?? null) } });
     const r = rt.runMapFirstExec() ?? { fired: false, block: pos.block, via: 'pos-fallback' };
     if (r.pending) { // unlocked offset + the host field record still loading: the next frame fires (§3.5)
       return rt.frozenPlay({ status: 'pending', resumed: true, chapter: rt.chapter, block: null, varsRestored: true, via: 'map-load-pending' });
@@ -303,7 +357,7 @@ function rop5PlayContinueEntry(rt, ed, target) {
   const mapOk = Number.isInteger(map) && map >= 0 && (!rt.mapEdge || map < rt.mapEdge.size);
   const pos = rt.positionOf();
   const fb = pos && pos.chapter === target && Number.isInteger(pos.block) && pos.block >= 1000
-    ? { kind: 'pos', block: pos.block, def: null, scvars: null } : null; // S09 §2.4g port fallback (a loaded Dg carries scvars/def)
+    ? { kind: 'pos', block: pos.block, afterItem: pos.afterItem, def: null, scvars: null } : null; // S09 §2.4g port fallback (a loaded Dg carries scvars/def)
   return { ok: mapOk || Boolean(fb), map, fb };
 }
 

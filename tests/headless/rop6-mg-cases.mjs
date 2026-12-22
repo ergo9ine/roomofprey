@@ -23,6 +23,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { minigameParked, minigameTargetsReady } from './lib/rop6-touch.mjs';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
+
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6');
 
@@ -212,6 +215,7 @@ async function enterStagedBlock(page, base, block) {
     s = await oracle(page);
   }
   assert.equal(s.ds.rop6State, 'mainmenu', `hub reached (block ${block})`);
+  await dismissEntryGuide(page, 'mainmenu');
   await tapDesign(page, 1149, 195, 'touch', 800); // [p6-VPF] F1 hub-continue ANCHORED (1019,151,261,88) (PP continueWalk): rop6EnterPlay -> startBlock(N)
   s = await poll(page, async () => {
     const v = await oracle(page);
@@ -262,6 +266,10 @@ async function drainToMinigame(page, block, budget) {
   for (let i = 0; i < (budget || 40); i += 1) {
     const o = await oracle(page);
     const waits = (o.ds.rop6Waits || '').split(',').filter(Boolean);
+    if (String(o.ds.rop6EntryGuide || '').indexOf('ingame:1:') === 0) {
+      await dismissEntryGuide(page, 'ingame');
+      continue;
+    }
     const step = rop6MgDrainStep(waits); // [p6-SFB] INT2(a): one pure decision (motion parks wait, verdicts throw)
     if (step === 'minigame') return o;
     if (step === 'choice') {
@@ -307,8 +315,10 @@ const readHits = async (page) => {
 
 async function waitLive(page, pred, timeoutMs, describe) {
   return poll(page, async () => {
-    const live = await readLive(page);
-    if (live && pred(live)) return { ok: true, value: live };
+    const o = await oracle(page);
+    const raw = o.ds.rop6MinigameLive || '';
+    const live = raw ? JSON.parse(raw) : null;
+    if (live && pred(live, o.ds.rop6MinigameHits || '')) return { ok: true, value: live };
     return { ok: false, detail: 'live=' + JSON.stringify(live).slice(0, 120) };
   }, timeoutMs, describe);
 }
@@ -330,24 +340,33 @@ const hitsByName = (hits) => { const m = new Map(); for (const h of hits) m.set(
 
 const keyHitName = (ch) => (ch === '*' ? 'KeyStar' : ch === '#' ? 'KeySharp' : `Key${ch}`);
 
-/** Tap one pad cell by its published hit name; returns the tap leg. */
+/** Tap one pad cell by its published hit name; returns the tap leg and the live snapshot from the same oracle read. */
 async function tapPadCell(page, hits, name) {
   const h = hits.get(name);
   assert.ok(h, `hit ${name} published (${[...hits.keys()].join(',')})`);
   const c = hitCenter(h);
   await tapDesign(page, c.x, c.y, 'touch', 250);
   const o = await oracle(page);
-  return o.ds.rop6MinigameTap || '';
+  const raw = o.ds.rop6MinigameLive || '';
+  return { leg: o.ds.rop6MinigameTap || '', live: raw ? JSON.parse(raw) : null };
 }
 
 /** Type a full code on a keypad/passDecode pad + ENTER, all by touch. */
-async function typePadCode(page, code) {
+async function typePadCode(page, code, opts = {}) {
   const hits = hitsByName(await readHits(page));
-  for (const ch of code) {
-    const leg = await tapPadCell(page, hits, keyHitName(ch));
-    assert.ok(leg.indexOf(':key:') >= 0, `digit ${ch} routes (${leg})`);
+  const digits = String(code);
+  for (let i = 0; i < digits.length; i += 1) {
+    const { leg, live } = await tapPadCell(page, hits, keyHitName(digits[i]));
+    assert.ok(leg.indexOf(':key:') >= 0, `digit ${digits[i]} routes (${leg})`);
+    if (opts.passDecode) {
+      assert.ok(live, `passDecode live snapshot after digit ${digits[i]}`);
+      assert.equal(live.game, 'passDecode', `passDecode digit ${digits[i]} game (game=${live.game})`);
+      assert.equal(live.mode, 0, `passDecode digit ${digits[i]} lands in mode 0 (mode=${live.mode})`);
+      assert.equal(live.count, i + 1, `passDecode digit ${digits[i]} count (input=${JSON.stringify(live.input)})`);
+      assert.deepEqual(Array.isArray(live.input) ? live.input.slice(0, i + 1) : [], [...digits.slice(0, i + 1)], `passDecode input prefix ${digits.slice(0, i + 1)} (input=${JSON.stringify(live.input)})`);
+    }
   }
-  const eleg = await tapPadCell(page, hits, 'KeyEnter');
+  const { leg: eleg } = await tapPadCell(page, hits, 'KeyEnter');
   assert.ok(eleg.indexOf(':enter') >= 0, `ENTER routes (${eleg})`);
 }
 
@@ -393,7 +412,7 @@ const rop6MgRoll = {
     // WIN at 8021 (T231 key 3195 win 23 lose 24 — the PP wall block).
     await enterStagedBlock(page, baseUrl, 8021);
     await drainToMinigame(page, 8021, 40);
-    let live = await waitLive(page, (l) => l.game === 'rollNumber' && Array.isArray(l.wheels), 15000, 'roll parks');
+    let live = await waitLive(page, minigameParked('rollNumber', (l) => Array.isArray(l.wheels)), 15000, 'roll parks');
     assert.deepEqual(live.wheels, [0, 0, 0, 0], 'wheels start 0000 (T __Init @0x1fe3a1)');
     const hits = hitsByName(await readHits(page));
     assert.ok(hits.has('W0') && hits.has('W3') && hits.has('CancelBtn'), 'roll strips + cancel published');
@@ -408,7 +427,7 @@ const rop6MgRoll = {
     // LOSE at 8022 by the cancel button (same spec, fresh boot).
     await enterStagedBlock(page, baseUrl, 8022);
     await drainToMinigame(page, 8022, 40);
-    await waitLive(page, (l) => l.game === 'rollNumber', 15000, 'roll parks (lose boot)');
+    await waitLive(page, minigameParked('rollNumber'), 15000, 'roll parks (lose boot)');
     const hits2 = hitsByName(await readHits(page));
     const w0 = hits2.get('W0'); // tap path routes (A1 upper-half=+1 assumed; the byte proof is the drag rule above)
     await tapDesign(page, w0.x + (w0.w >> 1), w0.y + 100, 'touch', 300);
@@ -438,7 +457,7 @@ const rop6MgKeypad = {
     // WIN: 9400 key "1189" (T228 u32@8=1087 -> bank text "1189"), win 25.
     await enterStagedBlock(page, baseUrl, 9400);
     await drainToMinigame(page, 9400, 10);
-    await waitLive(page, (l) => l.game === 'keypad', 15000, 'keypad parks');
+    await waitLive(page, minigameParked('keypad'), 15000, 'keypad parks');
     let s = await oracle(page);
     assert.equal(s.ds.rop6MinigamePaint, 'painted:keypad', 'keypad overlay paints');
     await typePadCode(page, '1189');
@@ -448,7 +467,7 @@ const rop6MgKeypad = {
     // LOSE: wrong last digit.
     await enterStagedBlock(page, baseUrl, 9400);
     await drainToMinigame(page, 9400, 10);
-    await waitLive(page, (l) => l.game === 'keypad', 15000, 'keypad parks (lose boot)');
+    await waitLive(page, minigameParked('keypad'), 15000, 'keypad parks (lose boot)');
     await typePadCode(page, '1188');
     const term2 = await waitTerminal(page, 20000, 'keypad lose terminal');
     assert.equal(term2.verdictScp, 26, 'keypad wrong code fires scp 26');
@@ -461,7 +480,7 @@ const rop6MgKeypad = {
 async function playKeypadBoot(page, baseUrl, block, code, wantScp, label) {
   await enterStagedBlock(page, baseUrl, block);
   await drainToMinigame(page, block, 20);
-  await waitLive(page, (l) => l.game === 'keypad', 15000, `keypad parks (${label})`);
+  await waitLive(page, minigameParked('keypad'), 15000, `keypad parks (${label})`);
   await typePadCode(page, code);
   const term = await waitTerminal(page, 20000, `keypad terminal (${label})`);
   assert.equal(term.verdictScp, wantScp, `${label} fires scp ${wantScp}`);
@@ -505,21 +524,21 @@ const rop6MgPassDecode = {
     // WIN: 357037 key "962" maxTries 6 (T233), win 35.
     await enterStagedBlock(page, baseUrl, 357037);
     await drainToMinigame(page, 357037, 10);
-    let live = await waitLive(page, (l) => l.game === 'passDecode', 15000, 'passDecode parks');
+    let live = await waitLive(page, minigameParked('passDecode', (l) => l.mode === 0), 15000, 'passDecode parks at mode 0');
     assert.equal(live.maxTries, 6, 'maxTries 6 from the T233 bytes');
     let s = await oracle(page);
     assert.equal(s.ds.rop6MinigamePaint, 'painted:passDecode', 'passDecode overlay paints');
-    await typePadCode(page, '962');
+    await typePadCode(page, '962', { passDecode: true });
     const term = await waitTerminal(page, 20000, 'passDecode win terminal');
     assert.equal(term.verdictScp, 35, 'passDecode win fires scp 35');
     await waitWaitsClear(page, 15000, 'passDecode win releases the park');
     // LOSE: six wrong codes exhaust the tries.
     await enterStagedBlock(page, baseUrl, 357037);
     await drainToMinigame(page, 357037, 10);
-    await waitLive(page, (l) => l.game === 'passDecode', 15000, 'passDecode parks (lose boot)');
+    await waitLive(page, minigameParked('passDecode', (l) => l.mode === 0), 15000, 'passDecode parks at mode 0 (lose boot)');
     for (let t = 0; t < 6; t += 1) {
-      await typePadCode(page, '000');
-      if (t < 5) await waitLive(page, (l) => !l.terminal && l.tries === t + 1, 15000, `tries climb to ${t + 1} (model counts UP to maxTries)`);
+      await typePadCode(page, '000', { passDecode: true });
+      if (t < 5) await waitLive(page, (l, rawHits) => !l.terminal && l.game === 'passDecode' && l.mode === 0 && l.tries === t + 1 && minigameTargetsReady('passDecode', rawHits), 15000, `tries climb to ${t + 1} (model counts UP to maxTries)`);
     }
     const term2 = await waitTerminal(page, 20000, 'passDecode lose terminal');
     assert.equal(term2.verdictScp, 36, 'tries-exhaust fires scp 36');
@@ -586,7 +605,7 @@ const rop6MgDial = {
     // WIN: 222075 key (6,33,35) count 3 (T232), win 76.
     await enterStagedBlock(page, baseUrl, 222075);
     await drainToMinigame(page, 222075, 10);
-    await waitLive(page, (l) => l.game === 'dialLock' && l.mode === 0, 15000, 'dial intro runs to mode 0');
+    await waitLive(page, minigameParked('dialLock', (l) => l.mode === 0), 15000, 'dial intro runs to mode 0');
     let s = await oracle(page);
     assert.equal(s.ds.rop6MinigamePaint, 'painted:dialLock', 'dial overlay paints');
     const dc = parseDialC(s.ds.rop6MinigameHits);
@@ -599,7 +618,7 @@ const rop6MgDial = {
     // LOSE: three ring-taps commit r5 0/0/0 (wrong) -> scp 77.
     await enterStagedBlock(page, baseUrl, 222075);
     await drainToMinigame(page, 222075, 10);
-    await waitLive(page, (l) => l.game === 'dialLock' && l.mode === 0, 15000, 'dial parks (lose boot)');
+    await waitLive(page, minigameParked('dialLock', (l) => l.mode === 0), 15000, 'dial parks (lose boot)');
     s = await oracle(page);
     const dc2 = parseDialC(s.ds.rop6MinigameHits);
     for (let wi = 0; wi < 3; wi += 1) await tapDesign(page, dc2.cx + 130, dc2.cy, 'touch', 350);
@@ -735,7 +754,7 @@ const rop6MgLockpick = {
     // WIN: 36025 cylinder set 0 (T225), win 22.
     await enterStagedBlock(page, baseUrl, 36025);
     await drainToMinigame(page, 36025, 10);
-    await waitLive(page, (l) => l.game === 'lockpick' && l.mode === 0, 15000, 'lockpick intro runs to mode 0');
+    await waitLive(page, minigameParked('lockpick', (l) => l.mode === 0), 15000, 'lockpick intro runs to mode 0');
     let s = await oracle(page);
     assert.equal(s.ds.rop6MinigamePaint, 'painted:lockpick', 'lockpick overlay paints');
     await drivePickWin(page);
@@ -749,7 +768,7 @@ const rop6MgLockpick = {
     for (let attempt = 0; attempt < 3 && !term2; attempt += 1) {
       await enterStagedBlock(page, baseUrl, 36025);
       await drainToMinigame(page, 36025, 10);
-      await waitLive(page, (l) => l.game === 'lockpick' && l.mode === 0, 15000, `lockpick parks (lose boot ${attempt})`);
+      await waitLive(page, minigameParked('lockpick', (l) => l.mode === 0), 15000, `lockpick parks (lose boot ${attempt})`);
       if (await drivePickDeath(page) === 'dead') term2 = await waitTerminal(page, 20000, 'lockpick death terminal');
     }
     assert.ok(term2, 'an armed-pin touch died within 3 attempts');
@@ -774,7 +793,7 @@ const rop6MgScratch = {
     // WIN: 178301 (T227 key 0), win 302.
     await enterStagedBlock(page, baseUrl, 178301);
     await drainToMinigame(page, 178301, 10);
-    await waitLive(page, (l) => l.game === 'scratch', 15000, 'scratch parks');
+    await waitLive(page, minigameParked('scratch'), 15000, 'scratch parks');
     let s = await oracle(page);
     assert.equal(s.ds.rop6MinigamePaint, 'painted:scratch', 'scratch overlay paints');
     const area = hitsByName(await readHits(page)).get('area');
@@ -797,7 +816,7 @@ const rop6MgScratch = {
     // LOSE: the cancel button.
     await enterStagedBlock(page, baseUrl, 178301);
     await drainToMinigame(page, 178301, 10);
-    await waitLive(page, (l) => l.game === 'scratch', 15000, 'scratch parks (lose boot)');
+    await waitLive(page, minigameParked('scratch'), 15000, 'scratch parks (lose boot)');
     const cc = hitCenter(hitsByName(await readHits(page)).get('CancelBtn'));
     await tapDesign(page, cc.x, cc.y, 'touch', 400);
     const term2 = await waitTerminal(page, 15000, 'scratch cancel terminal');

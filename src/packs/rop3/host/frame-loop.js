@@ -2855,6 +2855,7 @@ function foldPumpPlaytime(c) {
  * @returns {any}
  */
 function beginPumpFrame(c, now) {
+  c.renderer?.beginPresentBatch?.();
   const pumpState = c.rop3.session;
   const frameStart = now;
   /** @returns {number} */
@@ -2869,9 +2870,19 @@ function beginPumpFrame(c, now) {
   // its id before either the slice or the banner starts painting.
   pumpState._hostFrameSeq = (pumpState._hostFrameSeq ?? 0) + 1;
   foldPumpPlaytime(c);
+  let batchEnded = false;
   /** @returns {void} */
-  const completeFrame = () => completePumpFrame(c, frameStart, completionStart, sampleCompletionClock);
-  return { completeFrame };
+  const endBatch = () => {
+    if (batchEnded) return;
+    batchEnded = true;
+    c.renderer?.endPresentBatch?.();
+  };
+  /** @returns {void} */
+  const completeFrame = () => {
+    completePumpFrame(c, frameStart, completionStart, sampleCompletionClock);
+    endBatch();
+  };
+  return { completeFrame, endBatch };
 }
 
 /**
@@ -3142,9 +3153,16 @@ function pumpFrame(c, ts) {
   }
   quitPendingLoadWhat5(c);
   const pipe = beginPumpFrame(c, clock.now);
-  const menuSliceMs = pumpMenuSliceMs(c);
-  pumpOwnerSlices(c, menuSliceMs);
-  return pumpRunFrame(c, pipe);
+  let handedOff = false;
+  try {
+    const menuSliceMs = pumpMenuSliceMs(c);
+    pumpOwnerSlices(c, menuSliceMs);
+    const result = pumpRunFrame(c, pipe);
+    handedOff = true;
+    return result;
+  } finally {
+    if (!handedOff) pipe.endBatch();
+  }
 }
 
 // [p3-G3] pump-auto-dismisses-dialogue-select-popup: the ORIGINAL parks

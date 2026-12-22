@@ -482,33 +482,16 @@ function readNeedOf(lo, hi) {
   return (((compSize + 3) & ~3) + sum) >>> 0;
 }
 
-export function createRoP6ContainerStore({ fetchBytes, fetchRange = null, decoder, scheduler, rangeMinBytes = ROP6_PH2_RANGE_MIN_BYTES, budgetBytes = ROP6_PH2_STORE_BUDGET, onChange = null } = {}) {
-  const changed = () => { if (onChange) { try { onChange(); } catch { /* an observer never fails a load */ } } };
-  const recs = new Map();
-  const st = { wholeFetches: 0, wholeBytes: 0, headFetches: 0, headBytes: 0, spanFetches: 0, spanBytes: 0, rangeIgnored: 0, upgrades: 0, childDecodes: 0, imageDecodes: 0, reDecodes: 0, evictions: 0, held: 0 };
-  let clock = 0;
-  const touch = (rec) => { clock += 1; rec.touched = clock; };
-  const hold = (rec, n) => { rec.held += n; st.held += n; };
-  const evict = (keep) => {
-    if (st.held <= budgetBytes) return;
-    const victims = [...recs.values()].filter((r) => r !== keep && r.held > 0).sort((a, b) => a.touched - b.touched);
-    for (const r of victims) {
-      if (st.held <= budgetBytes) break;
-      st.held -= r.held;
-      r.held = 0;
-      r.whole = null;
-      r.parsed = null;
-      r.spans.clear();
-      r.decoded.clear();
-      // MEM-10 / WK-01: keep decode worker cache synchronized with main-thread eviction.
-      if (decoder && typeof decoder.drop === 'function') {
-        Promise.resolve(decoder.drop(`${r.name}/*`)).catch(() => {});
-      }
-      // Keep evicted 'whole' records in `recs` (with whole/parsed cleared) so any
-      // in-flight or subsequent `spanOf` re-read stays tracked by LRU eviction.
-      st.evictions += 1;
-    }
-  };
+/**
+ * Whole-container access for the shared container store.
+ * @param {any} deps {scheduler, fetchBytes, fetchRange, rangeMinBytes, st, recs, touch, hold, evict}
+ * @returns {{fetchWhole: any, adoptWhole: any, container: any}}
+ */
+function createContainerAccess(deps) {
+  const {
+    scheduler, fetchBytes, fetchRange, rangeMinBytes,
+    st, recs, touch, hold, evict,
+  } = deps;
 
   // DL-02: coalesce concurrent whole-container downloads on the same record.
   const fetchWhole = (rec) => {
@@ -592,6 +575,110 @@ export function createRoP6ContainerStore({ fetchBytes, fetchRange = null, decode
     return rec.ready;
   }
 
+  return { fetchWhole, adoptWhole, container };
+}
+
+/**
+ * Child decode and image extraction for the shared container store.
+ * @param {any} deps {decoder, st, spanOf, changed}
+ * @returns {{decodeChild: any, image: any}}
+ */
+function createContainerDecoder(deps) {
+  const { decoder, st, spanOf, changed } = deps;
+
+  /** Decode one child into the decoder (resident under `name+path`); `want` returns its bytes too. */
+  function decodeChild(rec, path, { want = false } = {}) {
+    const key = `${rec.name}${path}`;
+    if (!want) {
+      const have = rec.decoded.get(path);
+      if (have) return have;
+    }
+    const p = (async () => {
+      const span = await spanOf(rec, path);
+      const meta = await decoder.child(key, rec.name, span, { want });
+      st.childDecodes += 1;
+      changed();
+      return meta;
+    })();
+    if (!want) {
+      rec.decoded.set(path, p);
+      p.catch(() => { if (rec.decoded.get(path) === p) rec.decoded.delete(path); });
+    }
+    return p;
+  }
+
+  /**
+   * One image RGBA value from a decoded child.
+   * An eviction gets one restore retry when the decoder offers it.
+   * Legacy decoders retry through `decodeChild` once instead.
+   */
+  async function image(rec, path, req) {
+    const key = `${rec.name}${path}`;
+    const pending = decodeChild(rec, path);
+    await pending;
+    try {
+      const out = await decoder.image(key, req);
+      st.imageDecodes += 1;
+      return out;
+    } catch (err) {
+      if (!err || err.name !== 'Rop6DecodeEvicted') throw err;
+      st.reDecodes += 1;
+      if (typeof decoder.restoreImage === 'function') {
+        const span = await spanOf(rec, path);
+        const restoredOut = await decoder.restoreImage(key, rec.name, span, req);
+        if (restoredOut.restored) {
+          st.childDecodes += 1;
+          changed();
+        }
+        st.imageDecodes += 1;
+        if (!Object.hasOwn(restoredOut, 'restored')) return restoredOut;
+        const clean = { ...restoredOut };
+        delete clean.restored;
+        return clean;
+      }
+      if (rec.decoded.get(path) === pending) rec.decoded.delete(path);
+      await decodeChild(rec, path);
+      const out = await decoder.image(key, req);
+      st.imageDecodes += 1;
+      return out;
+    }
+  }
+
+  return { decodeChild, image };
+}
+
+export function createRoP6ContainerStore({ fetchBytes, fetchRange = null, decoder, scheduler, rangeMinBytes = ROP6_PH2_RANGE_MIN_BYTES, budgetBytes = ROP6_PH2_STORE_BUDGET, onChange = null } = {}) {
+  const changed = () => { if (onChange) { try { onChange(); } catch { /* expected: a failing progress observer cannot abort an asset load */ } } };
+  const recs = new Map();
+  const st = { wholeFetches: 0, wholeBytes: 0, headFetches: 0, headBytes: 0, spanFetches: 0, spanBytes: 0, rangeIgnored: 0, upgrades: 0, childDecodes: 0, imageDecodes: 0, reDecodes: 0, evictions: 0, held: 0 };
+  let clock = 0;
+  const touch = (rec) => { clock += 1; rec.touched = clock; };
+  const hold = (rec, n) => { rec.held += n; st.held += n; };
+  const evict = (keep) => {
+    if (st.held <= budgetBytes) return;
+    const victims = [...recs.values()].filter((r) => r !== keep && r.held > 0).sort((a, b) => a.touched - b.touched);
+    for (const r of victims) {
+      if (st.held <= budgetBytes) break;
+      st.held -= r.held;
+      r.held = 0;
+      r.whole = null;
+      r.parsed = null;
+      r.spans.clear();
+      r.decoded.clear();
+      // MEM-10 / WK-01: keep decode worker cache synchronized with main-thread eviction.
+      if (decoder && typeof decoder.drop === 'function') {
+        Promise.resolve(decoder.drop(`${r.name}/*`)).catch(() => {});
+      }
+      // Keep evicted 'whole' records in `recs` (with whole/parsed cleared) so any
+      // in-flight or subsequent `spanOf` re-read stays tracked by LRU eviction.
+      st.evictions += 1;
+    }
+  };
+  const { fetchWhole, adoptWhole, container } = createContainerAccess({
+    scheduler, fetchBytes, fetchRange, rangeMinBytes,
+    st, recs, touch, hold, evict,
+  });
+
   /** The byte span of one FILE child (12-byte chunk header + payload [+ read slack]). */
   async function spanOf(rec, path) {
     touch(rec);
@@ -654,45 +741,7 @@ export function createRoP6ContainerStore({ fetchBytes, fetchRange = null, decode
     return p;
   }
 
-  /** Decode one child into the decoder (resident under `name+path`); `want` returns its bytes too. */
-  function decodeChild(rec, path, { want = false } = {}) {
-    const key = `${rec.name}${path}`;
-    if (!want) {
-      const have = rec.decoded.get(path);
-      if (have) return have;
-    }
-    const p = (async () => {
-      const span = await spanOf(rec, path);
-      const meta = await decoder.child(key, rec.name, span, { want });
-      st.childDecodes += 1;
-      changed();
-      return meta;
-    })();
-    if (!want) {
-      rec.decoded.set(path, p);
-      p.catch(() => { if (rec.decoded.get(path) === p) rec.decoded.delete(path); });
-    }
-    return p;
-  }
-
-  /** One image's RGBA out of a decoded child (re-decodes once if the decoder evicted it). */
-  async function image(rec, path, req) {
-    const key = `${rec.name}${path}`;
-    await decodeChild(rec, path);
-    try {
-      const out = await decoder.image(key, req);
-      st.imageDecodes += 1;
-      return out;
-    } catch (err) {
-      if (!err || err.name !== 'Rop6DecodeEvicted') throw err;
-      rec.decoded.delete(path);
-      st.reDecodes += 1;
-      await decodeChild(rec, path);
-      const out = await decoder.image(key, req);
-      st.imageDecodes += 1;
-      return out;
-    }
-  }
+  const { decodeChild, image } = createContainerDecoder({ decoder, st, spanOf, changed });
 
   return {
     container,

@@ -233,7 +233,7 @@ test('boost parity typography: canonical native font slot table and CSS builders
   });
   assert.deepEqual(ROP5_FONT_SLOTS.slot1, {
     id: 1, family: 'RoP5NanumGothic', cssFamily: '"RoP5NanumGothic", sans-serif',
-    size: 20, height: 23, baselineOffset: 18, letterSpace: 0, lineHeight: 0,
+    size: 20, height: 24, baselineOffset: 19, letterSpace: 0, lineHeight: 0,
   });
   assert.ok(Object.isFrozen(ROP5_FONT_SLOTS));
   for (const spec of [ROP5_FONT_SLOTS.slot0.big, ROP5_FONT_SLOTS.slot0.small, ROP5_FONT_SLOTS.slot1]) {
@@ -249,7 +249,12 @@ test('boost parity typography: canonical native font slot table and CSS builders
 test('boost parity typography: baseline offsets, family quoting, crisp CSS formatting', () => {
   assert.equal(rop5BaselineOffset(ROP5_FONT_SLOTS.slot0.big), 40);
   assert.equal(rop5BaselineOffset({ family: 'RoP5Yba', size: 30 }), 32);
-  assert.equal(rop5BaselineOffset({ family: 'RoP5NanumGothic', size: 20 }), 18);
+  assert.equal(rop5BaselineOffset({ family: 'RoP5NanumGothic', size: 20 }), 19);
+  assert.equal(
+    rop5BaselineOffset({ family: 'RoP5NanumGothic', size: 20, baselineOffset: 18 }),
+    18,
+    'explicit baselineOffset wins over family ratio',
+  );
   assert.equal(rop5BaselineOffset({ family: 'Other', size: 20 }), 0);
   assert.equal(rop5BaselineOffset(null), 0);
   assert.equal(rop5QuoteFontFamily('RoP5Yba'), 'RoP5Yba');
@@ -1422,6 +1427,9 @@ test('boost parity extra: item rows stay in right-pane columns clear of the blue
         // Jukebox row uses EXTRA_JUKEBOX_BASE (0,540,93,100), not the strip.
         assert.deepEqual({ ...row.rect }, { x: 0, y: 540, w: 93, h: 100 },
           `category ${category} ${panel} jukebox rect`);
+      } else if (panel === 'ExtraPrev' || panel === 'ExtraNext') {
+        const arrowX = category <= ROP5_EXTRA_CATEGORY.ACHIEVEMENT ? 614 : 622;
+        assert.deepEqual({ ...row.rect }, { x: arrowX, y: panel === 'ExtraPrev' ? 90 : 476, w: 60, h: 42 });
       } else {
         assert.equal(row.rect.y, 538, `category ${category} ${panel} sits in the bottom strip`);
         assert.equal(row.rect.h, 102, `category ${category} ${panel} bottom strip height`);

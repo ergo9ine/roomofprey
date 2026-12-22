@@ -110,6 +110,9 @@ class FakeCanvas extends FakeElement {
 
 const RAF_QUEUE = [];
 let rafNow = 0;
+const realDateNow = Date.now.bind(Date);
+let wallNow = realDateNow();
+Date.now = () => Math.max(wallNow, realDateNow());
 
 globalThis.requestAnimationFrame = (cb) => { RAF_QUEUE.push(cb); return RAF_QUEUE.length; };
 globalThis.cancelAnimationFrame = () => {};
@@ -213,8 +216,10 @@ const settle = (ms = 0) => new Promise((done) => setTimeout(done, ms));
 async function flushFrames(n) {
   for (let i = 0; i < n; i += 1) {
     rafNow += 50;
+    wallNow += 50;
     const queue = RAF_QUEUE.splice(0, RAF_QUEUE.length);
     for (const cb of queue) { try { cb(rafNow); } catch { /* ignore */ } }
+    for (let guard = 0; guard < 200 && canvas.dataset.rop3FrameBusy === '1'; guard += 1) await settle(1);
     await settle(1);
   }
 }

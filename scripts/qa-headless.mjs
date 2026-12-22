@@ -338,6 +338,11 @@ async function findChrome(candidates) {
   for (const c of candidates) {
     if (await fileExists(c)) return c;
   }
+  try {
+    const { chromium } = await import('playwright-core');
+    const pwChrome = chromium.executablePath();
+    if (pwChrome && await fileExists(pwChrome)) return pwChrome;
+  } catch { /* expected: playwright-core or managed chromium may be absent */ }
   return null;
 }
 

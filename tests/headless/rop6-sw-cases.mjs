@@ -23,6 +23,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { openEpisodeList, seedOfflineClearedEpisode } from './lib/rop6-touch.mjs';
+import { dismissFirstCashHelp } from './lib/rop6-cash-guide.mjs';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6');
@@ -218,8 +221,10 @@ async function formCells(formId, modPath, mountFn) {
   return byName;
 }
 
-async function driveToHub(page, base, input) {
+async function driveToHub(page, base, input, opts = {}) {
   await bootFresh(page, base, '');
+  // Seeded profiles seed after boot settles on the title and before the title tap (the THM point).
+  if (opts.seededClearedEpisode) await seedOfflineClearedEpisode(page);
   await tapDesign(page, 640, 384, input, 700);
   let s = await oracle(page);
   if (s.ds.rop6State === 'screenrate') {
@@ -233,6 +238,11 @@ async function driveToHub(page, base, input) {
       return v.ds.rop6State === 'mainmenu' ? { ok: true, value: v } : { ok: false, detail: `state=${v.ds.rop6State}` };
     }, 30000, 'hub mounts after Decision');
   }
+  s = await poll(page, async () => {
+    const v = await oracle(page);
+    return v.ds.rop6State === 'mainmenu' ? { ok: true, value: v } : { ok: false, detail: `state=${v.ds.rop6State}` };
+  }, 30000, 'hub mounts');
+  await dismissEntryGuide(page, 'mainmenu', { pointer: input });
   return s;
 }
 
@@ -261,6 +271,24 @@ const HUB = Object.freeze({
   restore: { x: 979, y: 356, rect: '702,321,554,70' },
   collabo: { x: 589, y: 732, rect: '475,696,229,72' },
 });
+
+/**
+ * Tap the hub Episode twin and wait for the episode forms before the entry guide.
+ * The guide call runs only after the ready poll settles the transition.
+ * @param {import('playwright-core').Page} page
+ * @param {string} input tap input kind
+ * @returns {Promise<object>} the settled episode oracle
+ */
+async function enterEpisodeScreen(page, input) {
+  await tapDesign(page, HUB.episode.x, HUB.episode.y, input, 700);
+  const settled = await poll(page, async () => {
+    const s = await oracle(page);
+    const ok = s.ds.rop6State === 'episode' && s.ds.rop6EpisodeReady === 'forms:28,25';
+    return ok ? { ok: true, value: s } : { ok: false, detail: `state=${s.ds.rop6State} ready=${s.ds.rop6EpisodeReady}` };
+  }, 30000, 'the episode screen is up');
+  await dismissEntryGuide(page, 'episode', { pointer: input });
+  return settled;
+}
 
 const rop6SwTitleHub = {
   id: 'rop6-sw-title-hub',
@@ -333,7 +361,8 @@ async function probeHubScreen(page, base, input, say, spec) {
   await tapDesign(page, t.x, t.y, input, 700);
   let opened = null;
   let s1 = null;
-  const tries = spec.retry ? 20 : 1;
+  // expectClosed specs get one tap only so a missing open is never retried into a pass.
+  const tries = spec.expectClosed ? 1 : spec.retry ? 20 : 1;
   for (let i = 0; i < tries; i += 1) {
     s1 = await oracle(page);
     if (spec.isOpen(s1)) { opened = s1; break; }
@@ -349,17 +378,40 @@ async function probeHubScreen(page, base, input, say, spec) {
     say(`SW ${spec.form} ${spec.name}: reach=y open=n ctrls=0/0 back=- ink=- snd=${sndDelta(snd0, s1.ds.rop6Sound ?? '')} layout=twin:${t.rect} | hit=${s1.ds.rop6MainmenuHit || '-'} refused=${s1.ds.rop6MainmenuRefused || '-'} screen=${s1.ds.rop6MainmenuScreen || '-'} KNOWN-GAP:sw-${spec.key}-unopenable`);
     return;
   }
+  assert.ok(!spec.expectClosed, `${spec.key} opened on a fresh profile (screen=${opened.ds.rop6MainmenuScreen || '-'}) gate-closed expected`);
+  if (spec.key === 'collection') {
+    await dismissEntryGuide(page, 'collection', { pointer: input });
+  }
+  if (spec.key === 'episode') {
+    await dismissEntryGuide(page, 'episode', { pointer: input });
+  }
+  // A fresh cashshop visit shows the first guide over the products.
+  if (spec.key === 'pointbuy') {
+    await dismissFirstCashHelp(page, input, { required: true });
+  }
   const px = await pixels(page);
   const ink = await inkInDesignRect(page, ...spec.textRect);
-  // Controls: tap each probe point, count oracle-answered ones.
+  // Controls tap each probe point and count oracle-answered ones. An optional
+  // afterTap hook runs the follow-up taps a control needs before the next probe.
   let hit = 0;
   let tapNote = '';
   for (const c of spec.ctrls) {
     await tapDesign(page, c.x, c.y, input, 500);
     const sc = await oracle(page);
-    const ok = c.sees(sc);
+    let ok = c.sees(sc);
+    if (c.afterTap) ok = (await c.afterTap(page, input, sc)) && ok;
     if (ok) hit += 1;
     tapNote += `${c.tag}=${ok ? 'y' : `n(${(sc.ds[c.ds] || '-').toString().slice(0, 40)})`} `;
+  }
+  // Negative checks tap an area that must stay silent and never count as positive controls.
+  let negHit = 0;
+  for (const c of spec.negatives || []) {
+    const before = String((await oracle(page)).ds[c.ds] || '');
+    await tapDesign(page, c.x, c.y, input, 500);
+    const sc = await oracle(page);
+    const ok = c.absent(sc, before);
+    if (ok) negHit += 1;
+    tapNote += `${c.tag}=${ok ? 'negative-no-purchase' : `negative-triggered(${(sc.ds[c.ds] || '-').toString().slice(0, 40)})`} `;
   }
   const snd1 = (await oracle(page)).ds.rop6Sound ?? '';
   // Back / close (resyncOnly: close covered elsewhere; reload resyncs, no gap).
@@ -370,6 +422,7 @@ async function probeHubScreen(page, base, input, say, spec) {
     backNote = spec.resyncOnly;
     await resyncHub(page, base, input);
     say(`SW ${spec.form} ${spec.name}: reach=y open=y ctrls=${hit}/${spec.ctrls.length} back=- ink=${ink} snd=${sndDelta(snd0, snd1)} layout=${spec.layout} | changed=${px.changed} ${tapNote.trim()} ${backNote}`.trim());
+    assert.equal(negHit, (spec.negatives || []).length, `${spec.key} negative check triggered a purchase`);
     return;
   }
   for (const c of spec.close) {
@@ -384,6 +437,7 @@ async function probeHubScreen(page, base, input, say, spec) {
     await resyncHub(page, base, input);
   }
   say(`SW ${spec.form} ${spec.name}: reach=y open=y ctrls=${hit}/${spec.ctrls.length} back=${back} ink=${ink} snd=${sndDelta(snd0, snd1)} layout=${spec.layout} | changed=${px.changed} ${tapNote.trim()} ${back === 'y' ? '' : `${backNote} KNOWN-GAP:sw-${spec.key}-no-back`}`.trim());
+  assert.equal(negHit, (spec.negatives || []).length, `${spec.key} negative check triggered a purchase`);
 }
 
 const rop6SwHubScreens = {
@@ -432,16 +486,41 @@ const rop6SwHubScreens = {
     await probeHubScreen(page, base, input, say, {
       key: 'postbox', form: 27, name: 'postbox', textRect: [64, 100, 1152, 600], layout: 'unpublished',
       isOpen: (s) => (s.ds.rop6MainmenuScreen || '').indexOf('postbox') === 0,
-      ctrls: [
-        { x: 976, y: 171, tag: 'recv-all', ds: 'rop6ShopBought', sees: (s) => /^postbox:40:0:/.test(String(s.ds.rop6ShopBought || '')) },
+      ctrls: [],
+      // P6-UI-26 hides receive-all in an empty inbox so this area is a negative check only.
+      negatives: [
+        { x: 976, y: 171, tag: 'recv-all-area', ds: 'rop6ShopBought', absent: (s, before) => { const v = String(s.ds.rop6ShopBought || ''); return v === before && !/^postbox:40:0:/.test(v); } },
       ],
       close: [postCloseC, { x: 170, y: 170 }],
     });
+    // Form 26 Help opens the device tutorial modal. One tap on the first card
+    // interior consumes the dismiss only and must not buy that card.
+    const dismissCashHelp = async (helpPage, helpInput) => {
+      const shown = await poll(helpPage, async () => {
+        const s = await oracle(helpPage);
+        const ok = s.ds.rop6CashHelp === 'shown';
+        return ok ? { ok: true, value: s } : { ok: false, detail: `cashHelp=${s.ds.rop6CashHelp || '-'} screen=${s.ds.rop6MainmenuScreen || '-'}` };
+      }, 30000, 'the cash help tutorial is shown');
+      assert.equal((shown.ds.rop6MainmenuScreen || '').indexOf('cashshop'), 0, 'the cashshop stays mounted while help is shown');
+      const boughtBefore = String((await oracle(helpPage)).ds.rop6ShopBought || '');
+      await tapDesign(helpPage, 190, 300, helpInput, 500);
+      const dismissed = await poll(helpPage, async () => {
+        const s = await oracle(helpPage);
+        return s.ds.rop6CashHelp === '' ? { ok: true, value: s } : { ok: false, detail: `cashHelp=${s.ds.rop6CashHelp || '-'}` };
+      }, 15000, 'the cash help tutorial is dismissed');
+      assert.equal((dismissed.ds.rop6MainmenuScreen || '').indexOf('cashshop'), 0, 'the cashshop stays mounted after the help dismissal');
+      assert.equal(String(dismissed.ds.rop6ShopBought || ''), boughtBefore, 'the help dismissal tap leaves rop6ShopBought unchanged');
+      return true;
+    };
     await probeHubScreen(page, base, input, say, {
       key: 'pointbuy', form: 26, name: 'cashshop', textRect: [64, 100, 1152, 600], layout: 'unpublished',
       isOpen: (s) => (s.ds.rop6MainmenuScreen || '').indexOf('cashshop') === 0,
       ctrls: [
-        { x: cashHelpC.x, y: cashHelpC.y, tag: 'help', ds: 'rop6ShopTap', sees: (s) => (s.ds.rop6ShopTap || '').indexOf('cashshop:help') >= 0 },
+        {
+          x: cashHelpC.x, y: cashHelpC.y, tag: 'help', ds: 'rop6ShopTap',
+          sees: (s) => (s.ds.rop6ShopTap || '').indexOf('cashshop:help') >= 0,
+          afterTap: dismissCashHelp,
+        },
       ],
       close: [cashCloseC],
     });
@@ -474,17 +553,19 @@ const rop6SwHubScreens = {
       closedNote: 'shut offline (device-exact: [ServerData+0x384] = 0, gate @0x1e3216-24) — rop6-hub-event-server (writer IsResponseIsJson @0x1eba76, server JSON only)',
     });
     await probeHubScreen(page, base, input, say, {
-      key: 'theater', form: 43, name: 'theater-hub', textRect: [64, 100, 1152, 600], layout: 'unpublished', retry: true,
+      key: 'theater', form: 43, name: 'theater-hub', textRect: [64, 100, 1152, 600], layout: 'unpublished', expectClosed: true,
       isOpen: (s) => (s.ds.rop6MainmenuScreen || '').indexOf('theater:') === 0,
       ctrls: [{ x: 640, y: 384, tag: 'body', ds: 'rop6Theater', sees: (s) => (s.ds.rop6Theater || '').indexOf('screen:43') === 0 }],
       close: [],
       resyncOnly: 'exit covered by rop6-sw-theater-walk',
+      closedNote: 'gate-closed fresh (MistTheaterBtn needs mistCount > 0 from T5 theatre_onoff and a fresh profile has none, seeded entry lives in rop6-sw-theater-walk)',
     });
     await probeHubScreen(page, base, input, say, {
       key: 'invite', form: 37, name: 'coupon(hub-invite)', textRect: [64, 100, 1152, 600], layout: 'unpublished',
       isOpen: (s) => (s.ds.rop6Coupon || '') !== '' && (s.ds.rop6Coupon || '') !== 'closed:close-twin',
       ctrls: [],
       close: [{ x: 178, y: 131 }],
+      closedNote: 'gate-closed fresh (inviteCount = 0 without T5 recommend support so the hub InviteBtn stays hidden and form 37 opens from the episode AddBtn instead)',
     });
     await probeHubScreen(page, base, input, say, {
       key: 'continue', form: 'RS', name: 'hub-continue', textRect: [64, 100, 1152, 600], layout: 'unpublished',
@@ -492,6 +573,7 @@ const rop6SwHubScreens = {
       ctrls: [],
       close: [],
       resyncOnly: 'resume covered by the RS lane',
+      closedNote: 'gate-closed fresh (no save exists on a fresh profile and Continue shows only when a save exists)',
     });
     await probeHubScreen(page, base, input, say, {
       key: 'restore', form: 32, name: 'restore(server)', textRect: [64, 100, 1152, 600], layout: 'unpublished',
@@ -499,6 +581,7 @@ const rop6SwHubScreens = {
       ctrls: [],
       close: [],
       resyncOnly: 'server lane (no offline content expected)',
+      closedNote: 'gate-closed offline (PurchaseRestoreBtn stays hidden while IsExistTransactionData = 0 and billing restore stays refused by name)',
     });
     await probeHubScreen(page, base, input, say, {
       key: 'collabo', form: 'CPA', name: 'collabo(server)', textRect: [64, 100, 1152, 600], layout: 'unpublished',
@@ -506,6 +589,7 @@ const rop6SwHubScreens = {
       ctrls: [],
       close: [],
       resyncOnly: 'server lane (no offline content expected)',
+      closedNote: 'gate-closed offline (collaboUrl is empty offline so the external collabo lane stays refused by name)',
     });
     // Episode twin last: the episode screen has no hub-back twin (verified by case 3).
     await probeHubScreen(page, base, input, say, {
@@ -539,12 +623,7 @@ const rop6SwEpisodeConsole = {
     await driveToHub(page, base, input);
     const snd0 = (await oracle(page)).ds.rop6Sound ?? '';
     await pixels(page);
-    await tapDesign(page, HUB.episode.x, HUB.episode.y, input, 700);
-    const se = await poll(page, async () => {
-      const s = await oracle(page);
-      const ok = s.ds.rop6State === 'episode' && s.ds.rop6EpisodeReady === 'forms:28,25';
-      return ok ? { ok: true, value: s } : { ok: false, detail: `state=${s.ds.rop6State} ready=${s.ds.rop6EpisodeReady}` };
-    }, 30000, 'the episode screen is up');
+    const se = await enterEpisodeScreen(page, input);
     const pxe = await pixels(page);
     const listInk = await inkInDesignRect(page, 130, 244, 979, 507);
     const hits0 = parseHits(se.ds.rop6EpisodeHits);
@@ -583,6 +662,7 @@ const rop6SwEpisodeConsole = {
         const s = await oracle(page);
         return s.ds.rop6State === 'episode' ? { ok: true, value: s } : { ok: false, detail: `state=${s.ds.rop6State}` };
       }, 30000, 'the episode screen re-opens after the hub-back proof');
+      await dismissEntryGuide(page, 'episode', { pointer: input });
     }
     say(`SW 28 episode: reach=y open=y ctrls=${arrows.length === 2 ? 2 : 1}/2 back=${back28} ink=${listInk} snd=${sndDelta(snd0, ss.ds.rop6Sound ?? '')} layout=list-area:(130,244,979,507) | ready=${se.ds.rop6EpisodeReady} paint=${se.ds.rop6EpisodePaint} changed=${pxe.changed} ${arrowNote} scroll=${ss.ds.rop6EpisodeScroll || '-'}:${scrolled ? 'y' : 'n'} tabs0=${tabs0.map((t) => t.name).join(',') || '-'} ${back28Note}`);
     // COUPON form 37 via the AddBtn (107,350), then the token field + submit.
@@ -634,6 +714,7 @@ const rop6SwEpisodeConsole = {
     }, 30000, 'form 37 closed');
     say(`SW 37 coupon-close: reach=y open=y ctrls=1/1 back=y ink=- snd=- layout=- | console=${creset.ds.rop6Console} coupon=${cclosed.ds.rop6Coupon} tabs=${cclosed.ds.rop6EpisodeTabs}`);
     // Cleared state: 6 structs, arrows + side tabs.
+    await openEpisodeList(page, (x, y) => tapDesign(page, x, y, input, 100));
     const s6 = await oracle(page);
     const hits6 = parseHits(s6.ds.rop6EpisodeHits);
     const tab1 = hits6.find((h) => h.name === 'tab1');
@@ -650,10 +731,17 @@ const rop6SwEpisodeConsole = {
     }
     const sArrow = await oracle(page);
     const arrows6 = parseHits(sArrow.ds.rop6EpisodeHits).filter((h) => h.name === 'arrow-left' || h.name === 'arrow-right');
-    // [p6-HUB] G1: the same hub-back proof on the CLEARED screen (6 structs).
+    // Close the list first. The same tap can only leave through the overview.
+    await tapDesign(page, 69, 69, input, 100);
+    await poll(page, async () => {
+      const s = await oracle(page);
+      const ok = s.ds.rop6EpisodeMode === '0' && s.ds.rop6Fire === 'tap:episode:list:close';
+      return ok ? { ok: true, value: s } : { ok: false, detail: s.ds.rop6Fire };
+    }, 10000, 'list header closes the list');
     await tapDesign(page, 69, 134, input, 500);
     const sh6 = await oracle(page);
     const back6 = hubRestored(sh6) && sh6.ds.rop6Fire === 'tap:episode:close:hub';
+    assert.ok(back6, 'the overview close returns to the hub');
     say(`SW 28b episode-sides: reach=y open=y ctrls=${tab1 ? 2 : 0}/2 back=${back6 ? 'y' : 'n'} ink=- snd=- layout=list-area:(130,244,979,507) | tabs=${s6.ds.rop6EpisodeTabs} ${sideNote} arrows6=${arrows6.length} fire=${sh6.ds.rop6Fire || '-'}${back6 ? '' : ' KNOWN-GAP:sw-episode-no-hub-back'}`);
     assert.deepEqual(errs, [], 'no page errors on the episode path');
     return { coverage: { maps: [], endings: [], features: ['rop6-sw-episode-console'] }, lines };
@@ -674,7 +762,7 @@ const rop6SwTheaterWalk = {
     const errs = collectErrors(page);
     const { lines, say } = makeLines(ctx);
     const input = 'touch';
-    await driveToHub(page, base, input);
+    await driveToHub(page, base, input, { seededClearedEpisode: true });
     const snd0 = (await oracle(page)).ds.rop6Sound ?? '';
     await pixels(page);
     let entered = null;
@@ -686,8 +774,9 @@ const rop6SwTheaterWalk = {
     }
     if (!entered) {
       const s = await oracle(page);
-      say(`SW 43 theater: reach=y open=n ctrls=0/0 back=- ink=- snd=${sndDelta(snd0, s.ds.rop6Sound ?? '')} layout=twin:704,396,551,99 | hit=${s.ds.rop6MainmenuHit || '-'} refused=${s.ds.rop6TheaterRefused || s.ds.rop6MainmenuRefused || '-'} KNOWN-GAP:sw-theater-unopenable`);
+      say(`SW 43 theater: reach=y open=n ctrls=0/0 back=- ink=- snd=${sndDelta(snd0, s.ds.rop6Sound ?? '')} layout=twin:704,396,551,99 | condition=seeded episode_cleared=1,0,... hit=${s.ds.rop6MainmenuHit || '-'} refused=${s.ds.rop6TheaterRefused || s.ds.rop6MainmenuRefused || '-'} KNOWN-GAP:sw-theater-unopenable`);
       for (const id of [44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56]) say(`SW ${id} theater-${id}: reach=n open=- ctrls=0/0 back=- ink=- snd=- layout=- | behind unentered 43 KNOWN-GAP:sw-theater-${id}-unentered`);
+      assert.ok(entered, 'seeded profile opens theater form 43');
       assert.deepEqual(errs, [], 'no page errors on the theater path');
       return { coverage: { maps: [], endings: [], features: ['rop6-sw-theater-walk'] }, lines };
     }
@@ -737,7 +826,7 @@ const rop6SwTheaterWalk = {
     };
     const px = await pixels(page);
     const ink43 = await inkInDesignRect(page, 64, 100, 1152, 600);
-    seen.set(43, { ink: ink43, note: `cells=${(await swHits()).size} changed=${px.changed}` });
+    seen.set(43, { ink: ink43, note: `condition=seeded episode_cleared=1,0,... cells=${(await swHits()).size} changed=${px.changed}` });
     // Tabs 44-47 + back by canvas touch on published cells.
     for (const [cell, want] of [
       ['m_pnlBottomBar_Touch_SceneBtn', '44'],
@@ -750,9 +839,25 @@ const rop6SwTheaterWalk = {
       await mark(+want, `via ${cell}`);
     }
     let links = 0;
-    for (const [cell, want] of [['m_pnlTouch_PointShopBtn', 'theater-pointshop'], ['m_pnlTouch_PostBoxBtn', 'theater-postbox'], ['m_pnlTouch_OptionBtn', 'theater-option']]) {
-      if (swAt((await swTapCell(cell)).ds).intent === want) links += 1;
+    // Close each 47 child by its own twin before the next link tap.
+    for (const [cell, want, kind, x, y] of [['m_pnlTouch_PointShopBtn', 'theater-pointshop', 'cashshop', 173, 162], ['m_pnlTouch_PostBoxBtn', 'theater-postbox', 'postbox', 173, 172], ['m_pnlTouch_OptionBtn', 'theater-option', 'options', 64, 53]]) {
+      const s = await swTapCell(cell);
+      assert.equal(swAt(s.ds).intent, want, `${cell} intent`);
+      await poll(page, async () => {
+        const v = await oracle(page);
+        const expected = kind === 'options' ? 'options:clean' : `${kind}:mounted`;
+        return v.ds.rop6MainmenuScreen === expected ? { ok: true, value: v } : { ok: false, detail: `screen=${v.ds.rop6MainmenuScreen}` };
+      }, 15000, `${cell} opens ${kind}`);
+      if (kind === 'cashshop') await dismissFirstCashHelp(page, input);
+      await tapDesign(page, x, y, input, 350);
+      await poll(page, async () => {
+        const v = await oracle(page);
+        const back = String(v.ds.rop6MainmenuScreen || '').startsWith('theater:') && swAt(v.ds).id === '47';
+        return back ? { ok: true, value: v } : { ok: false, detail: `screen=${v.ds.rop6MainmenuScreen} theater=${v.ds.rop6Theater}` };
+      }, 15000, `${kind} close returns to form 47`);
+      links += 1;
     }
+    assert.equal(links, 3, 'all 47 links close back to form 47');
     seen.get(47).note += ` links=${links}/3`;
     await swTapCell('m_pnlBottomBar_Touch_StartBtn');
     assert.equal(swAt((await oracle(page)).ds).id, '43', 'Start tab returns to 43');
@@ -918,7 +1023,7 @@ const rop6SwIngameWalk = {
     const { lines, say } = makeLines(ctx);
     const input = 'touch';
     await driveToHub(page, base, input);
-    await tapDesign(page, HUB.episode.x, HUB.episode.y, input, 700);
+    await enterEpisodeScreen(page, input);
     await tapDesign(page, 641, 361, input, 900);
     let s = await oracle(page);
     assert.equal(s.ds.rop6State, 'play', 'entry-new enters play by touch');
@@ -1013,6 +1118,7 @@ const rop6SwIngameWalk = {
       else await tapDesign(page, 640, 384, input, 200);
       sF = await oracle(page);
     }
+    await dismissEntryGuide(page, 'ingame', { pointer: input });
     const hud = parseHits(sF.ds.rop6HudHits || '');
     const menuTwin = hud.find((x) => /menu/i.test(x.name));
     const menuRectOk = menuTwin && menuTwin.x === 0 && menuTwin.y === 0 && menuTwin.w === 119 && menuTwin.h === 120;
@@ -1036,12 +1142,11 @@ const rop6SwIngameWalk = {
       const sM = await oracle(page);
       const mInk = await inkInDesignRect(page, 0, 0, 1280, 768);
       const rows = [0, 1, 2, 3, 4].map((n) => parseHits(sM.ds.rop6MenuHits || '').find((c) => c.name === `row${n}`));
-      // Device Ys are the blob's own runtime rects (node-read from 1_16.bin:
-      // 4,136,269,401,533 — the +1 steps at rows 2+ are the float-path zoom
-      // bias for v>=256 at zoom 1.0, forms.js ZOOM_BIAS @0x1b8206).
-      const wantY = [4, 136, 269, 401, 533];
-      const rowsOk = rows.every((r, n) => r && r.x === -3 && r.y === wantY[n] && r.w === 132 && r.h === 128);
-      say(`SW 17 ingame-menu: reach=y open=y ctrls=- back=? ink=${mInk} snd=- layout=${rows.every(Boolean) ? (rowsOk ? 'ok:rows-blob+bias' : `mismatch:${rows.map((r) => (r ? `${r.x},${r.y},${r.w},${r.h}` : '?')).join(' ')}`) : 'unpublished'} | rows=${rows.filter(Boolean).length}/5 cancel=${parseHits(sM.ds.rop6MenuHits || '').some((c) => c.name === 'cancel') ? 'y' : 'n'}`);
+      // Anchored device rects match the original and theater arm32 post-layout references.
+      const wantY = [108, 240, 372, 504, 636];
+      const rowsOk = rows.every((r, n) => r && r.x === -4 && r.y === wantY[n] && r.w === 132 && r.h === 128);
+      say(`SW 17 ingame-menu: reach=y open=y ctrls=- back=? ink=${mInk} snd=- layout=${rows.every(Boolean) ? (rowsOk ? 'ok:rows-anchored' : `mismatch:${rows.map((r) => (r ? `${r.x},${r.y},${r.w},${r.h}` : '?')).join(' ')}`) : 'unpublished'} | rows=${rows.filter(Boolean).length}/5 cancel=${parseHits(sM.ds.rop6MenuHits || '').some((c) => c.name === 'cancel') ? 'y' : 'n'}`);
+      assert.ok(rowsOk, `form 17 rail rows match anchored device rects (got ${rows.map((r) => (r ? `${r.x},${r.y},${r.w},${r.h}` : '?')).join(' ')})`);
       const drivers = [];
       for (let row = 0; row < 5; row += 1) {
         let sR = await oracle(page);
@@ -1058,6 +1163,12 @@ const rop6SwIngameWalk = {
         const driver = String(sR.ds.rop6MenuMode || '').split(':')[0];
         drivers.push(driver || '?');
         if (!mounted) { say(`SW ${18 + row} mode${row}: reach=y open=n ctrls=0/0 back=- ink=- snd=- layout=- | row=${sR.ds.rop6MenuRow || '-'} KNOWN-GAP:sw-menu-mode${row}-unmounted`); continue; }
+        if (driver === 'CollectionMenu') {
+          await dismissEntryGuide(page, 'collection', { pointer: input });
+        }
+        if (driver === 'MissionMenu') {
+          await dismissEntryGuide(page, 'mission', { pointer: input });
+        }
         const modeInk = await inkInDesignRect(page, 64, 100, 1152, 600);
         let tapOk = 'n';
         if (driver === 'MissionMenu') {
@@ -1140,7 +1251,7 @@ const rop6SwScriptWalk = {
     const { lines, say } = makeLines(ctx);
     const input = 'touch';
     await driveToHub(page, base, input);
-    await tapDesign(page, HUB.episode.x, HUB.episode.y, input, 700);
+    await enterEpisodeScreen(page, input);
     await tapDesign(page, 641, 361, input, 900);
     let s = await oracle(page);
     assert.equal(s.ds.rop6State, 'play', 'entry-new enters play by touch');
@@ -1148,6 +1259,7 @@ const rop6SwScriptWalk = {
     const tappedUids = new Set();
     let taps = 0;
     let verdictAt = null;
+    let ingameGuideDone = false;
     for (let i = 0; i < 150 && !verdictAt; i += 1) {
       const w = await oracle(page);
       if ((w.ds.rop6QteLive || '') !== '' && !seen.qte) seen.qte = `block=${w.ds.rop6Block} live=${String(w.ds.rop6QteLive).slice(0, 80)}`;
@@ -1165,6 +1277,11 @@ const rop6SwScriptWalk = {
         await tapDesign(page, 640, 384, input, 150);
         taps += 1;
       } else if (waits === '') {
+        if (!ingameGuideDone) {
+          ingameGuideDone = true;
+          await dismissEntryGuide(page, 'ingame', { pointer: input });
+          continue;
+        }
         const uids = parseHits(w.ds.rop6FieldHits || '').filter((h) => h.name.indexOf('uid') === 0 && !tappedUids.has(h.name) && h.w > 0);
         if (uids.length === 0) {
           // Frontier with nothing left to tap: stop (a menu/inven leg, not a verdict).

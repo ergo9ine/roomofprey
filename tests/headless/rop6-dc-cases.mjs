@@ -44,6 +44,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withTempDir } from '../../scripts/lib/node-resources.mjs';
 import { poll } from './helpers.mjs';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 import { rop6ArchiveExportSave, rop6ArchiveStage, rop6ArchiveZipList } from '../../src/packs/rop6/core/save-archive.js';
 import { rop6SaveSlotView, rop6DFileName } from '../../src/packs/rop6/core/save.js'; // [P6-C09] the v1 projection of the default episode's D file
 
@@ -232,11 +233,13 @@ async function dcTitleToHub(page) {
     }, { timeoutMs: 20000, describe: 'type-1 tap selected' });
     await dcTapDesign(page, cells.touchDecision.x + (cells.touchDecision.w >> 1), cells.touchDecision.y + (cells.touchDecision.h >> 1));
   }
-  return poll(page, async () => {
+  const hub = await poll(page, async () => {
     const s = await dcOracle(page);
     const mounted = s.rop6State === 'mainmenu' && /^hub:\d+:/.test(String(s.rop6Mainmenu ?? ''));
     return mounted ? { ok: true, value: s } : { ok: false, detail: `state=${s.rop6State} hub=${s.rop6Mainmenu}` };
   }, { timeoutMs: 20000, describe: 'hub mounted' });
+  await dismissEntryGuide(page, 'mainmenu', { pointer: 'mouse' });
+  return hub;
 }
 
 async function dcHubToEpisode(page) {
@@ -246,6 +249,7 @@ async function dcHubToEpisode(page) {
     return s.rop6State === 'episode' ? { ok: true, value: s } : { ok: false, detail: `state=${s.rop6State} hit=${s.rop6MainmenuHit}` };
   }, { timeoutMs: 20000, describe: 'episode screen entered' });
   assert.equal(ep.rop6MainmenuHit, 'episode', 'the canvas tap hit the episode twin');
+  await dismissEntryGuide(page, 'episode', { pointer: 'mouse' });
   return ep;
 }
 

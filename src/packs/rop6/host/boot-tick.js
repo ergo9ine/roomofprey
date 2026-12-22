@@ -78,6 +78,27 @@ function rop6TickSkipFlag(rt) {
   try { return rt.session?.vmPrintState?.()?.skip === true; } catch { return false; }
 }
 
+/**
+ * Whether this loop runs under the live host banner gate.
+ * @param {any} rt
+ * @returns {boolean}
+ */
+function rop6GoalBannerLive(rt) {
+  return rt.holdMotionParks === true && typeof rt.opts?.goalBannerActive === 'function';
+}
+
+/**
+ * Release a goal park left by an earlier tick after the host banner retired.
+ * The tick that arms the goal runs this check before the park exists.
+ * @param {any} rt
+ */
+function rop6ReleaseRetiredGoalPark(rt) {
+  if (!rop6GoalBannerLive(rt)) return;
+  if (!rt.session.waits().includes('goal')) return;
+  if (rt.opts.goalBannerActive()) return;
+  rt.session.resolveGoal();
+}
+
 /** Chase an engine fire lane to its target block. `via` names the lane
  *  ('select-answer' | 'select-timeout' | 'show-field'); a missing target is
  *  the engine's own silent miss (FireScript -> SearchScriptNo fail), which the
@@ -390,6 +411,8 @@ function rop6TickBusyScan(rt, st, coverPreStepReleased) {
     if (w === 'talk' && rt.talentRetryHold) { flags.talentRetryStop = w; continue; }
     if (rt.ROP6_PLAY_TAP_WAITS.includes(w)) continue; // hold: only a player verb releases
     if (w === 'delay') continue; // clock-driven
+    // [p6-banner-gate] a live goal park holds for the host banner instead of the instant motion release below
+    if (w === 'goal' && rop6GoalBannerLive(rt)) continue;
     // [p6-AS step 8] net-family parks pump the offline server BEFORE
     // any release: the owed exchanges run (URL + params -> response
     // legs -> GameScript_NetCB) and the park releases iff every NetCB
@@ -397,7 +420,7 @@ function rop6TickBusyScan(rt, st, coverPreStepReleased) {
     // releases nothing) stops BY NAME below — the host answers via
     // netPopupChoice, like a verdict seam. On shipped bytes every
     // script exchange returns 0, so walks release exactly as before.
-    if (w === 'network' || w === 'clear' || w === 'costume') {
+    if (rt.ROP6_PLAY_NET_WAITS.includes(w)) {
       const pumped = rt.pumpNetParks();
       if (!pumped.released) rt.netParkHold = pumped;
       else rt.session.resolveNet();
@@ -552,6 +575,7 @@ function rop6LoopTick(rt, opts) {
   // it holds (cbz r6 @0x198436 not taken -> pop @0x198438): no op runs, no park is polled (the talent
   // ProcessStart/ProcessSpecifyState polls sit behind it, tbh @0x19849e), no fired script starts.
   if (eventPaused) return rt.pausedFrame();
+  rop6ReleaseRetiredGoalPark(rt);
   const st = rt.session.tick(nowMs);
   rt.lastEvents = rt.session.takeEvents(); // this frame's ops: op114/116/198 emit {k:'save'}
   rt.netDue = []; // [p6-AS step 8] this frame's owed script exchanges (rebuilt below)

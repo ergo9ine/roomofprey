@@ -321,6 +321,10 @@ export const OP_FIELDS = Object.freeze({
   number: Object.freeze(['setNo', 'baseImg', 'value', 'digits', 'align', 'leadingZero', 'box', 'clip']),
 });
 
+/**
+ * @param {unknown} v
+ * @returns {v is Record<string, unknown>}
+ */
 function isPlainObject(v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
@@ -366,7 +370,7 @@ export function normalizeInlineColorTags(value) {
 function normalizeStyledRunColorIndex(value) {
   if (value === null || value === undefined) return null;
   if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) return Number(value);
-  return value;
+  return (/** @type {number | string | null} */ (value));
 }
 
 /**
@@ -519,7 +523,8 @@ function looselyCompatible(a, b) {
   return true;
 }
 
-/** Known FX flag bits that select a blend mode (link-blend amplitudes). */
+/** Known FX flag bits that select a blend mode (link-blend amplitudes).
+ * @type {ReadonlyArray<readonly [number, string]>} */
 const BLEND_FLAG_BITS = Object.freeze([
   [0x400000, 'hard-light'],
   [0x20000, 'color-dodge'],
@@ -646,7 +651,7 @@ function fontSizePxOf(op) {
  * so both sides normalize to the same horizontal token and vertical
  * bits never cause false positives.
  * @param {unknown} value
- * @returns {string}
+ * @returns {'left' | 'center' | 'right'}
  */
 export function normalizeTextAlign(value) {
   if (typeof value === 'number' && Number.isFinite(value)) {
@@ -666,7 +671,7 @@ export function normalizeTextAlign(value) {
 }
 
 /**
- * Semantic text-box comparison.
+ * Numeric CFL align bits of a text op, for the semantic text-box comparison.
  *
  * Native EFont boxes are anchor-relative: box[0] is the anchor X
  * passed by the caller (left edge for LEFT, centre X for HCENTRE
@@ -686,7 +691,8 @@ export function normalizeTextAlign(value) {
  * two anchors (coordTol applied): any real anchor shift >= 2px still
  * mismatches. Width/height are not comparable across the two
  * conventions (area vs measured text) and are skipped.
- * @returns {string | null} mismatch path or null when equal
+ * @param {unknown} value raw `align` value (numeric CFL bits or numeric string)
+ * @returns {number | null} numeric CFL align bits, or null when not numeric
  */
 function textAlignBits(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return Math.trunc(value) >>> 0;
@@ -1363,6 +1369,7 @@ function pushDigitGeometryCheck(args) {
     // axes within tolBand — never X from one ref rect and Y from another.
     // Deterministic selection: minimize dx + dy, tie-break earlier
     // ref/start (iteration order, only strictly-smaller sums replace).
+    /** @type {{expX: number, expY: number, dx: number, dy: number, sum: number} | null} */
     let best = null;
     refs.forEach((ref, ri) => {
       for (const start of startsList[ri]) {
@@ -1863,6 +1870,15 @@ function compareOpPair(nOp, wOp, ctx) {
       hit = deepFieldMismatch(field, a, b, ctx.coordTol, ctx.alphaTol, field);
     }
     if (hit) {
+      /**
+       * @type {{
+       *   tick: unknown, kind: unknown, formId: unknown,
+       *   nativeIndex: number, webIndex: number, category: string,
+       *   field: string, path: string, nativeValue: unknown,
+       *   webValue: unknown, message: string,
+       *   normalizedNativeValue?: string, normalizedWebValue?: string
+       * }}
+       */
       const diag = {
         ...base,
         category: 'field_mismatch',
@@ -2476,13 +2492,38 @@ function checkTraceLevelReqs(nativeTrace, webTrace, nFrames, wFrames, requireEve
 }
 
 /**
+ * Per-scenario comparison summary: the numeric counters and diff samples
+ * consumers read directly, plus the remaining flexible summary fields.
+ * Fields set only after frame comparison are optional because this type
+ * also annotates the summary while `compareTraces` builds it
+ * incrementally; fields absent on blocked CLI summaries are likewise
+ * optional rather than faked as zero. `matchedOps` and `byCategory` are
+ * seeded by the initial literal and stay required.
+ * @typedef {{matchedOps: number, byCategory: Record<string, number>,
+ *   fieldMismatches?: number, missingNativeOps?: number,
+ *   extraWebOps?: number, zOrderSwaps?: number, totalDiagnostics?: number,
+ *   missedInputsNative?: number, missedInputsWeb?: number,
+ *   missedInputs?: number, missingEvents?: number,
+ *   opsNative?: number, opsWeb?: number, opsCompared?: number,
+ *   framesNative?: number, framesWeb?: number, framesCompared?: number,
+ *   observableReqsNative?: number, observableReqsWeb?: number,
+ *   matchedWebOps?: number, matchedNativeOps?: number,
+ *   digitOpsMatched?: number, numberOpsCompared?: number,
+ *   numberOpsMatched?: number, missingOps?: number, extraOps?: number,
+ *   pairedOps?: number, frameTimingMismatches?: number,
+ *   reqMismatches?: number,
+ *   topDiffSamples?: Array<Record<string, unknown>>,
+ *   diffSamples?: Array<Record<string, unknown>>} & Record<string, unknown>} CompareSummary
+ */
+
+/**
  * Compare a native `rop5-draw-trace-v1` trace against its web counterpart.
  *
  * @param {any} nativeTrace
  * @param {any} webTrace
  * @param {{coordTol?: number, alphaTol?: number, maxDiagnostics?: number, requireEvents?: boolean, strict?: boolean, rejectMissedInputs?: boolean}} [opts]
  * @returns {{ok: boolean, scenario: string | null, blocked: boolean,
- *   summary: Record<string, unknown>, diagnostics: any[], diagnosticsTruncated: boolean}}
+ *   summary: CompareSummary, diagnostics: any[], diagnosticsTruncated: boolean}}
  */
 export function compareTraces(nativeTrace, webTrace, opts = {}) {
   const coordTol = Number.isFinite(opts.coordTol) ? Math.max(0, opts.coordTol) : 0;
@@ -2498,7 +2539,7 @@ export function compareTraces(nativeTrace, webTrace, opts = {}) {
   const traceFontMetrics = nativeTrace?.fontMetrics === true || webTrace?.fontMetrics === true;
   const sink = new DiagSink(maxDiagnostics);
   const scenario = nativeTrace?.scenario ?? webTrace?.scenario ?? null;
-  /** @type {Record<string, any>} */
+  /** @type {CompareSummary} */
   const summary = {
     scenario,
     coordTol,
@@ -2566,7 +2607,9 @@ export function compareTraces(nativeTrace, webTrace, opts = {}) {
   summary.missedInputsNative = missedNative.length;
   summary.missedInputsWeb = missedWeb.length;
   if (rejectMissedInputs) {
-    for (const [side, missed] of [['native', missedNative], ['web', missedWeb]]) {
+    for (const [side, missed] of (/** @type {Array<[string, ReturnType<typeof collectMissedInputs>]>} */ (
+      [['native', missedNative], ['web', missedWeb]]
+    ))) {
       for (const entry of missed) {
         sink.push({
           category: 'missed_input', tick: entry.tick ?? null, kind: null, formId: null,
@@ -3532,6 +3575,31 @@ export function scenarioRequireEvents(opts, scenario) {
     || (Boolean(opts?.allEvents) && isEventScenario(scenario));
 }
 
+/**
+ * One per-scenario entry in a `buildReport` result. Blocked entries carry
+ * `loadErrors` and omit `diagnosticsTruncated`; compared entries carry
+ * `diagnosticsTruncated` and omit `loadErrors`.
+ * @typedef {Object} ScenarioResult
+ * @property {string} scenario
+ * @property {boolean} ok
+ * @property {boolean} blocked
+ * @property {string[]} modules
+ * @property {string} nativeSource
+ * @property {string} webSource
+ * @property {Array<{side: string, error: unknown}>} [loadErrors]
+ * @property {unknown} statusNative
+ * @property {unknown} statusWeb
+ * @property {number} matchedOps
+ * @property {number} fieldMismatches
+ * @property {number} missingNativeOps
+ * @property {number} extraWebOps
+ * @property {number} zOrderSwaps
+ * @property {Array<Record<string, unknown>>} topDiffSamples
+ * @property {CompareSummary} summary
+ * @property {Array<Record<string, unknown>>} diagnostics
+ * @property {boolean} [diagnosticsTruncated]
+ */
+
 /** Compare the requested scenario(s) and build the JSON report. */
 export function buildReport(opts) {
   const scenarios = opts.scenario
@@ -3549,6 +3617,7 @@ export function buildReport(opts) {
     : (effectiveStrict ? 0 : 2);
   const genAllCache = Object.create(null);
   const tmpDirs = [];
+  /** @type {ScenarioResult[]} */
   const results = [];
   try {
     for (const scenario of scenarios) {

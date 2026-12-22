@@ -262,6 +262,7 @@ export function createCflUiTitleForm(parsedForm, opts = {}) {
   let titleState = normalizeTitleState(o.titleState ?? o.state ?? TITLE_STATE_IDLE, TITLE_STATE_IDLE);
   let pressedReg = normalizePressedReg(o.pressedReg ?? null);
   let staging = freshButtonStaging();
+  const completedLogos = new Set();
 
   /**
    * Assign the canonical per-form sprite set/data to every `G0`..`G6`
@@ -303,7 +304,8 @@ export function createCflUiTitleForm(parsedForm, opts = {}) {
     const phaseIdx = titleState === TITLE_STATE_APPEAR ? 1 : (titleState === TITLE_STATE_DISAPPEAR ? 2 : 0);
     const pressedButton = pressedButtonOf(pressedReg);
     for (const group of TITLE_SPRITE_GROUPS) {
-      const visibleIdx = resolveGroupVisibleIdx(group, phaseIdx, pressedButton, titleState, staging, showButtons);
+      const leg = titleState === TITLE_STATE_APPEAR && completedLogos.has(group) ? 0 : phaseIdx;
+      const visibleIdx = resolveGroupVisibleIdx(group, leg, pressedButton, titleState, staging, showButtons);
       group.regs.forEach((/** @type {number} */ reg, index) => {
         setControlVisible(form.controlByReg(reg), index === visibleIdx);
       });
@@ -350,6 +352,13 @@ export function createCflUiTitleForm(parsedForm, opts = {}) {
   regs.forEach((ctrl, index) => {
     form.setEventHandler(index, CFL_UI_EVENT.SPRITE_END, (/** @type {any} */ arg) => {
       const res = notifySpritePhase(o.onSpritePhase ?? null, ctrl, arg);
+      if (titleState === TITLE_STATE_APPEAR) {
+        const logo = TITLE_SPRITE_GROUPS.find((group) => !group.button && group.regs[1] === index);
+        if (logo) {
+          completedLogos.add(logo);
+          syncTitleVisibility();
+        }
+      }
       handleButtonStageEnd(index);
       return res;
     });
@@ -394,6 +403,7 @@ export function createCflUiTitleForm(parsedForm, opts = {}) {
     },
     setTitleState(nextState) {
       titleState = normalizeTitleState(nextState, titleState);
+      completedLogos.clear();
       staging = freshButtonStaging();
       resetGroupCuts();
       syncTitleVisibility();

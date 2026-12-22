@@ -31,6 +31,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseFttContainer, decodeFttEntry } from '../../src/platform/primitives/ftt-container.js';
 import { mountRoP6ScreenRate } from '../../src/packs/rop6/ui/screen-rate.js';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -91,7 +92,7 @@ function freePort() {
 async function startServer(script, portEnv, port, readyPath) {
   const child = spawn(process.execPath, [path.join(ROOT, 'scripts', script)], {
     cwd: ROOT,
-    env: { ...process.env, [portEnv]: String(port) },
+    env: { ...process.env, ROP_LOCAL_SAVE_DB: ':memory:', [portEnv]: String(port) },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let stderr = '';
@@ -200,7 +201,9 @@ async function titleToHub(page) {
   }
   // The HUB MOUNT, not only state == mainmenu (AV21: state sets before the hub mounts;
   // a tap into the gap is swallowed — probed on LTE).
-  return poll(page, (x) => x.ds.rop6State === 'mainmenu' && /^hub:\d+:/.test(x.ds.rop6Mainmenu || ''), 180000, 'the hub mounts');
+  const hub = await poll(page, (x) => x.ds.rop6State === 'mainmenu' && /^hub:\d+:/.test(x.ds.rop6Mainmenu || ''), 180000, 'the hub mounts');
+  await dismissEntryGuide(page, 'mainmenu', { pointer: 'touch' });
+  return hub;
 }
 
 /** A fresh phone context + CDP: optional network throttle, per-request wire accounting, SW-hit counting. */
@@ -543,6 +546,7 @@ export const cases = [
         // The episode state sets before the episode view mounts its harness handle (over a
         // throttled link the mount lags by seconds): wait for the handle, like AV21's hub.
         await fp.page.waitForFunction(() => !!document.getElementById('rop6-shell')._rop6Episode, null, { timeout: 60000 });
+        await dismissEntryGuide(fp.page, 'episode', { pointer: 'touch' });
         const arm = await fp.page.evaluate(() => document.getElementById('rop6-shell')._rop6Episode.tapEpisodeEntry('new'));
         assert.equal(arm.started, true, 'entry-new arms the episode');
         await fp.page.evaluate(() => document.getElementById('rop6-shell')._rop6Hub.playEntry());

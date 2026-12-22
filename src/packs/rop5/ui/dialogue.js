@@ -46,6 +46,22 @@ function consumeColorTagOn(bytes, pos, end, patchPolicy) {
 
 /** Style-on: `\x07` + exactly 1 letter byte (`@0x198314`). */
 export const ROP5_TAG_ON = 0x07;
+
+/** The CFL text renderer uses strings. Resolve malformed on-tags in the
+ * original byte stream before decoding so strict mode consumes one byte
+ * of the following UTF-8 character exactly as layoutRoP5Dialogue does. */
+export function rop5TalkDisplayText(text, bytes, patchPolicy) {
+  if (!text.includes('\x07')) return text;
+  const visible = [];
+  for (let i = 0; i < bytes.length;) {
+    if (bytes[i] === ROP5_TAG_ON && !isAsciiDigitByte(bytes[i + 1])) {
+      i += consumeColorTagOn(bytes, i, bytes.length, patchPolicy).advance;
+    } else {
+      visible.push(bytes[i++]);
+    }
+  }
+  return new TextDecoder().decode(Uint8Array.from(visible));
+}
 /** Style-off / pop (`@0x198332`). Also terminates `GotoEndTag` scans. */
 export const ROP5_TAG_OFF = 0x0b;
 /** Skip-tag open: `\x0c`, body skipped to 0x08/0x0b (`@0x198394`). */

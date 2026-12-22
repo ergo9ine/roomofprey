@@ -21,6 +21,7 @@ import { applyAnchor } from '../../../platform/primitives/anchors.js';
 import {
   dmFillRectAlphaRGB, dmFillRoundRectRGB, rop2MenuFrameArrow, rop2MenuFrameRoundLineRect, rop2MenuFrameMenuSelRect,
 } from './prim565.js';
+import { blitRop2Image } from './rop2-draw.js';
 import { hfAnchorX, ROP2_MENU_GEOMETRY } from './menu.js';
 import { paintWidePartOp } from './effects.js';
 import { rop2Change255Alpha } from '../core/effect-math.js';
@@ -42,20 +43,77 @@ function drawHf(assets, ctx, text, x, y, color) {
 
 const css = (rgb) => `#${(rgb & 0xffffff).toString(16).padStart(6, '0')}`;
 
+/** Guest bank child image or null (`bank` lifted out of paintRoP2QuickMenu). */
+function qmBankImage(assets, name, child) {
+  return assets.banks?.[ROP2_QM_BANKS[name] ?? name]?.[child] ?? null;
+}
+
+/** Anchored blit via blitRop2Image (`blitAt` lifted out); false when no image. */
+function qmBlitAt(ctx, img, x, y, anchor, alpha = 1) {
+  if (!img) return false;
+  const [ax, ay] = applyAnchor(x, y, img.width, img.height, anchor);
+  return blitRop2Image(ctx, img, Math.round(ax), Math.round(ay), {
+    alpha255: Math.round(Math.max(0, Math.min(1, alpha)) * 255),
+  });
+}
+
+/** Wide-part paint shared by the icon2/effect leaves (scale 0, mode 0x10). */
+function qmPaintWidePart(ctx, img, ax, ay, alpha255) {
+  paintWidePartOp(ctx, {
+    left: Math.round(ax), top: Math.round(ay), boxW: img.width, boxH: img.height,
+    scale: 0, alpha255, angle: 0, mode: 0x10, effectParams: {}, child: 0,
+  }, img, undefined, 'quickmenu');
+}
+
+/** icon2 leaf: IMG_I icon (or the empty-slot GMEM child) at anchor 0x12. */
+function qmPaintIcon2Leaf(ctx, d, assets, audit) {
+  const [, x, y, type, pct] = d;
+  const img = type < 0 ? qmBankImage(assets, '_cGMImage', 0) : (assets.banks?.I?.[assets.iconOf?.(type) ?? type] ?? null);
+  if (!img) return;
+  const [ax, ay] = applyAnchor(x, y, img.width, img.height, 0x12);
+  const alpha255 = rop2Change255Alpha(pct);
+  if (canReadPixels(ctx) && (img.px || typeof document !== 'undefined')) {
+    qmPaintWidePart(ctx, img, ax, ay, alpha255);
+    audit.icons += 1;
+    return;
+  }
+  if (qmBlitAt(ctx, img, x, y, 0x12, pct / 100)) audit.icons += 1;
+}
+
+/** effect leaf: bank image at the leaf anchor with its alpha byte (d[9]). */
+function qmPaintEffectLeaf(ctx, d, assets, audit) {
+  const img = qmBankImage(assets, d[1][0], d[1][1]);
+  if (!img) return;
+  const alpha255 = d[9] & 0xff;
+  const [ax, ay] = applyAnchor(d[2], d[3], img.width, img.height, d[11]);
+  if (canReadPixels(ctx) && (img.px || typeof document !== 'undefined')) {
+    qmPaintWidePart(ctx, img, ax, ay, alpha255);
+    audit.images += 1;
+    return;
+  }
+  if (qmBlitAt(ctx, img, d[2], d[3], d[11], alpha255 / 255)) audit.images += 1;
+}
+
+/** text/dtext leaf: token string anchored and drawn through the HF font path. */
+function qmPaintTextLeaf(ctx, d, assets, color, audit) {
+  const text = assets.text?.(d[3]) ?? '';
+  const anchor = d[0] === 'text' ? d[5] : d[4];
+  if (drawHf(assets, ctx, text, hfAnchorX(d[1], text, anchor), d[2], css(color))) audit.text += 1;
+}
+
+/** cancel leaf: band fill + label blit; the audit flag is always set. */
+function qmPaintCancelLeaf(ctx, assets, audit) {
+  const { band, label } = ROP2_MENU_GEOMETRY.cancel;
+  dmFillRectAlphaRGB(ctx, band.x, band.y, band.w, band.h, band.alphaPct, band.rgb);
+  qmBlitAt(ctx, qmBankImage(assets, '_cCMImage', label.child), label.x, label.y, label.anchor);
+  audit.cancel = true;
+}
+
 /** Paint one QuickMenu frame. `assets` = { banks: {GUI, GMEM, CMENU, I},
  *  font, text(token) → string (T:1:id / N:type / C:id / J:id), iconOf(type)
  *  → i/IMG_I child }. Missing art degrades silently (the fills still land). */
 export function paintRoP2QuickMenu(ctx, draws, assets = {}) {
   const audit = { ops: draws.length, fills: 0, icons: 0, images: 0, text: 0, evt: null, cancel: false };
-  const bank = (name, child) => assets.banks?.[ROP2_QM_BANKS[name] ?? name]?.[child] ?? null;
-  const blitAt = (img, x, y, anchor, alpha = 1) => {
-    if (!img) return false;
-    const [ax, ay] = applyAnchor(x, y, img.width, img.height, anchor);
-    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-    ctx.drawImage(img, Math.round(ax), Math.round(ay));
-    ctx.globalAlpha = 1;
-    return true;
-  };
   let color = 0xffffff;
   ctx.save();
   for (const d of draws) {
@@ -66,58 +124,14 @@ export function paintRoP2QuickMenu(ctx, draws, assets = {}) {
       case 'arrow': rop2MenuFrameArrow(ctx, d[1], d[2], d[3]); audit.fills += 1; break;
       case 'rline': rop2MenuFrameRoundLineRect(ctx, d[1], d[2], d[3], d[4], d[5], d[6], d[7]); audit.fills += 1; break;
       case 'selrect': rop2MenuFrameMenuSelRect(ctx, d[1], d[2], d[3], d[4], d[5], d[6]); audit.fills += 1; break;
-      case 'icon2': {
-        const [, x, y, type, pct] = d;
-        const img = type < 0 ? bank('_cGMImage', 0) : (assets.banks?.I?.[assets.iconOf?.(type) ?? type] ?? null);
-        if (img) {
-          const [ax, ay] = applyAnchor(x, y, img.width, img.height, 0x12);
-          const alpha255 = rop2Change255Alpha(pct);
-          if (canReadPixels(ctx) && (img.px || typeof document !== 'undefined')) {
-            paintWidePartOp(ctx, {
-              left: Math.round(ax), top: Math.round(ay), boxW: img.width, boxH: img.height,
-              scale: 0, alpha255, angle: 0, mode: 0x10, effectParams: {}, child: 0,
-            }, img, undefined, 'quickmenu');
-            audit.icons += 1;
-          } else {
-            if (blitAt(img, x, y, 0x12, pct / 100)) audit.icons += 1;
-          }
-        }
-        break;
-      }
-      case 'img': if (blitAt(bank(d[1], d[2]), d[3], d[4], d[5])) audit.images += 1; break;
-      case 'effect': {
-        const img = bank(d[1][0], d[1][1]);
-        if (img) {
-          const alpha255 = d[9] & 0xff;
-          const [ax, ay] = applyAnchor(d[2], d[3], img.width, img.height, d[11]);
-          if (canReadPixels(ctx) && (img.px || typeof document !== 'undefined')) {
-            paintWidePartOp(ctx, {
-              left: Math.round(ax), top: Math.round(ay), boxW: img.width, boxH: img.height,
-              scale: 0, alpha255, angle: 0, mode: 0x10, effectParams: {}, child: 0,
-            }, img, undefined, 'quickmenu');
-            audit.images += 1;
-          } else {
-            if (blitAt(img, d[2], d[3], d[11], alpha255 / 255)) audit.images += 1;
-          }
-        }
-        break;
-      }
+      case 'icon2': qmPaintIcon2Leaf(ctx, d, assets, audit); break;
+      case 'img': if (qmBlitAt(ctx, qmBankImage(assets, d[1], d[2]), d[3], d[4], d[5])) audit.images += 1; break;
+      case 'effect': qmPaintEffectLeaf(ctx, d, assets, audit); break;
       case 'color': color = d[1]; break;
       case 'text':
-      case 'dtext': {
-        const text = assets.text?.(d[3]) ?? '';
-        const anchor = d[0] === 'text' ? d[5] : d[4];
-        if (drawHf(assets, ctx, text, hfAnchorX(d[1], text, anchor), d[2], css(color))) audit.text += 1;
-        break;
-      }
+      case 'dtext': qmPaintTextLeaf(ctx, d, assets, color, audit); break;
       case 'evt': audit.evt = d[1]; break;
-      case 'cancel': {
-        const { band, label } = ROP2_MENU_GEOMETRY.cancel;
-        dmFillRectAlphaRGB(ctx, band.x, band.y, band.w, band.h, band.alphaPct, band.rgb);
-        blitAt(bank('_cCMImage', label.child), label.x, label.y, label.anchor);
-        audit.cancel = true;
-        break;
-      }
+      case 'cancel': qmPaintCancelLeaf(ctx, assets, audit); break;
       default: throw new Error(`rop2 quickmenu paint: unknown leaf ${d[0]}`);
     }
   }

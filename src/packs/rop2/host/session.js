@@ -6,10 +6,9 @@
 
 import { createGate, clampTouchToFrame } from '../../../runtime/shell.js';
 import { PACK_MEMORY_BUDGETS } from '../../../platform/adapters/resource-scope.js';
-import { ROP2_PACK } from '../../../game/registry.js';
-import { Renderer } from '../../../render/renderer.js';
+import { ROP2_PACK } from '../../../game/packs/rop2-pack.js';
 import { ROP2_HUD_DESCRIPTOR } from '../../../render/native-hud.js';
-import { nativeNearestSurfaceFor } from '../../../render/native-presentation.js';
+import { Rop2Renderer } from '../render/index.js';
 import { attachRop2Display } from '../../../render/rop1-display.js';
 import {
   DEFAULT_ROP2_PATCH_POLICY,
@@ -196,11 +195,7 @@ function createRop2SessionContext(ports, options) {
   const reportError = (error, tok) => {
     try { ports.diag?.reportError?.(error, tok); } catch { /* expected: diag report is best-effort */ }
   };
-  const renderer = new Renderer(canvas, {
-    nativeRgb565Presentation: false,
-    assetLoadTimeoutMs: 0,
-    maxCacheBytes: PACK_MEMORY_BUDGETS[2],
-  });
+  const renderer = new Rop2Renderer(canvas, { assetLoadTimeoutMs: 0, maxCacheBytes: PACK_MEMORY_BUDGETS[2] });
   renderer.setEffectsHost({ playBg() {}, playEffect() {}, notify });
   const setMarginTapHandler = createRop2MarginTapController({ doc, canvas, shell, signal: sessionSignal });
   const INSPECT = options.inspect === true;
@@ -281,7 +276,7 @@ function clearRop2SessionDisposePointers(c) {
 function prepareRop2BootCanvas(c, rop2) {
   const display = c.canvas ? attachRop2Display(c.canvas) : null;
   c.state.session.display = display;
-  if (display) c.renderer.installPresentation(nativeNearestSurfaceFor(c.canvas, display));
+  if (display) c.renderer.installPresentation(display);
   if (c.canvas?.dataset) {
     c.canvas.dataset.game = '2';
     c.canvas.dataset.rop2PatchMode = c.patchPolicy.mode;
@@ -295,6 +290,7 @@ function prepareRop2BootCanvas(c, rop2) {
     c.renderer.ctx.fillStyle = '#000';
     c.renderer.ctx.fillRect(0, 0, c.canvas.width, c.canvas.height);
   }
+  c.renderer.present?.();
   if (!c.gate.isCurrent(c.token)) return false;
   if (c.startBtn) c.startBtn.hidden = true;
   if (c.newcycleBtn) c.newcycleBtn.hidden = true;

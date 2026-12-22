@@ -28,30 +28,14 @@ import { MiniGame4, GBM_RES } from '../core/minigames/core.js';
 import { Mem } from '../core/minigames/memory.js';
 import { createUmRand } from '../core/rng.js';
 import { Fb565, prepareImage } from '../render/ui565.js';
-import { drawSDKString } from '../render/efont.js';
-import { paintOps565 } from '../render/mxtext.js';
+import { paintRop4GfxOps565 } from '../render/rop4-draw.js';
 import { ROP4_UI_DEF_BASE, ROP4_UI_CONTAINER_BASE, spDrawEff, spMaxFrame, spriteResource } from '../render/uisprite.js';
 import { sceneView } from '../core/textbox.js';
-import { fillRectAlpha4, fillRectColor4, fillRectBlend4 } from '../render/prim565.js';
 
 const UP5 = new Uint8Array(32);
 for (let i = 0; i < 32; i += 1) UP5[i] = (i << 3) | (i >> 2);
 const UP6 = new Uint8Array(64);
 for (let i = 0; i < 64; i += 1) UP6[i] = (i << 2) | (i >> 4);
-const HEX_NIBBLE = new Int8Array(128).fill(-1);
-for (let i = 0; i < 10; i += 1) HEX_NIBBLE[48 + i] = i;
-for (let i = 0; i < 6; i += 1) { HEX_NIBBLE[65 + i] = 10 + i; HEX_NIBBLE[97 + i] = 10 + i; }
-
-function hexToBytes(hex) {
-  const n = hex.length >> 1;
-  const out = new Uint8Array(n);
-  for (let i = 0, p = 0; i < n; i += 1, p += 2) {
-    const hi = hex.charCodeAt(p);
-    const lo = hex.charCodeAt(p + 1);
-    out[i] = ((hi < 128 ? HEX_NIBBLE[hi] : 0) << 4) | (lo < 128 ? HEX_NIBBLE[lo] : 0);
-  }
-  return out;
-}
 
 /** Sprite definitions / image containers each body loads (SP_LoadSpriteRes calls of the Initialize routines). */
 const BODY_SPRITES = Object.freeze({
@@ -197,31 +181,12 @@ function setupMinigameFrame(frame, _mg, inGame, lcd) {
 }
 
 function paintMinigameFrame(st, rgba, w, h) {
-  const { fb, surf, imageOf, font, ops } = st;
+  const { fb, imageOf, font, ops } = st;
   if (w !== fb.width || h !== fb.height) throw new RangeError('rop4 minigame presenter: the screen is 400x240');
   for (let i = 0, p = 0; i < fb.data.length; i += 1, p += 4) {
     fb.data[i] = ((rgba[p] >> 3) << 11) | ((rgba[p + 1] >> 2) << 5) | (rgba[p + 2] >> 3);
   }
-  for (const op of ops) {
-    if (op.op === 'region' || op.op === 'region2') {
-      fb.alpha = op.alpha; fb.blendMode = op.mode;
-      const img = imageOf(op.rec, op.child);
-      if (op.op === 'region') fb.drawRegion(img, op.sx, op.sy, op.w, op.h, op.t, op.x, op.y, op.anchor);
-      else fb.drawRegionScaled(img, op.sx, op.sy, op.w, op.h, op.t, op.x, op.y, op.pctW, op.pctH, op.anchor);
-      fb.alpha = 0xff; fb.blendMode = 0;
-    } else if (op.op === 'fill') {
-      fillRectColor4(surf, op.x, op.y, op.w, op.h, op.rgb | 0xff000000);
-    } else if (op.op === 'fillA') {
-      fillRectAlpha4(surf, op.x, op.y, op.w, op.h, op.argb);
-    } else if (op.op === 'fillBlend') {
-      fillRectBlend4(surf, op.x, op.y, op.w, op.h, op.mode, op.argb);
-    } else if (op.op === 'text' && font) {
-      const bytes = hexToBytes(op.hex);
-      const [start, , end, mode, fcolor, bcolor, sb, fp, b3] = op.args;
-      const d = drawSDKString(bytes, { x: op.x, y: op.y, width: op.w, start, end, mode, fcolor, bcolor, sb, fp, b3, mx: { mode: 0, fore: fcolor, bold: bcolor } });
-      paintOps565(fb.data, fb.width, fb.height, font, bytes, d.ops);
-    }
-  }
+  paintRop4GfxOps565(fb, ops, { imageOf, font });
   for (let i = 0, p = 0; i < fb.data.length; i += 1, p += 4) {
     const v = fb.data[i];
     rgba[p] = UP5[(v >> 11) & 31]; rgba[p + 1] = UP6[(v >> 5) & 63]; rgba[p + 2] = UP5[v & 31]; rgba[p + 3] = 255;
@@ -257,7 +222,7 @@ export async function createMinigamePresenter({ fetchJson, root = 'assets4', clo
   };
   const fb = new Fb565(lcd.w, lcd.h);
   const st = {
-    assets, strings, loaded, imageOf, fb, surf: { w: lcd.w, h: lcd.h, px: fb.data },
+    assets, strings, loaded, imageOf, fb,
     efont: createEFont(), font, lcd, patchPolicy,
     host: null, frame: null, mg: null, ops: [], verdict: null, rand: createUmRand(0), popupHost: null,
   };
@@ -291,6 +256,12 @@ export async function createMinigamePresenter({ fetchJson, root = 'assets4', clo
     close() { st.host = null; st.frame = null; st.mg = null; st.ops = []; },
     free() { if (st.mg) st.mg.finalize(); if (st.frame) st.frame.UI_SetComponentSingle(0x13, false); },
     paint: (rgba, w = lcd.w, h = lcd.h) => paintMinigameFrame(st, rgba, w, h),
+    paintFb(targetFb) {
+      if (!targetFb || targetFb.width !== lcd.w || targetFb.height !== lcd.h) {
+        throw new RangeError('rop4 minigame presenter: the screen is 400x240');
+      }
+      return paintRop4GfxOps565(targetFb, st.ops, { imageOf: st.imageOf, font: st.font });
+    },
   };
   return presenter;
 }

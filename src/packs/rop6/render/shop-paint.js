@@ -36,6 +36,18 @@ export const ROP6_SHOP_BANNER_CARD = Object.freeze({
   minContrast: 4.5,
 });
 
+/**
+ * Shop appear percent over the first nine local ticks.
+ * A missing age means fully settled for standalone callers.
+ * @param {number} [age]
+ * @returns {number}
+ */
+export function rop6ShopAppearPct(age) {
+  if (age === undefined || age === null) return 100;
+  const boundedAge = Number.isFinite(age) ? Math.max(0, Math.min(9, Math.trunc(age))) : 0;
+  return Math.round((100 * boundedAge) / 9);
+}
+
 function rectOf(elements, name) {
   const el = elements.find((e) => e.name === name);
   return el ? { ...el.rect } : null;
@@ -128,7 +140,7 @@ const SLOT_SPRITES = {
   BuyedMark: [ROP6_SHOP_SET_ID, 1],
   DiscountMark: [ROP6_SHOP_SET_ID, 1],
   NewMark: [ROP6_SHOP_NEWMARK_SET_ID, 1],
-  BonusMark: [ROP6_SHOP_SET_ID, 1],
+  BonusMark: [ROP6_SHOP_SET_ID, 65],
 };
 
 function makeShopSpriteOp(elements, name, set, frame, art, extra = {}) {
@@ -177,7 +189,7 @@ function stagedBannerArtOf(opts) {
  *  the canvas at that rect when it is ready. Served file names stay
  *  art:'named' and the unstaged fallback keeps the header-safe inset
  *  card geometry only. */
-function pushShopBannerOp(ops, elements, layout, opts) {
+function pushShopBannerOp(ops, elements, layout, opts, appearPct) {
   const banner = rectOf(elements, 'm_pnlBannerArea');
   if (!banner) return;
   const names = Array.isArray(opts.banners) ? opts.banners.filter((n) => typeof n === 'string' && n) : [];
@@ -191,6 +203,7 @@ function pushShopBannerOp(ops, elements, layout, opts) {
     clip: { ...layout.banner },
     separated: 'header-safe',
     defaultImage: { set: 402, img: 0 },
+    ...(appearPct < 100 ? { alpha: appearPct } : {}),
   };
   if (hasStaged) {
     ops.push({
@@ -244,7 +257,7 @@ function pushShopCtaSpriteOp(ops, elements, screen, layout, art) {
 }
 
 /** Slot BG + name + icon + optional SelFrame in exact 1_29.bin Z-order. */
-function pushShopSlotOps(ops, elements, screen, art) {
+function pushShopSlotOps(ops, elements, screen, art, appearPct, pointBonus) {
   for (const slot of screen.slots) {
     const isSelected = slot.selected === true || slot.idx === screen.selected;
     const bgOp = makeShopSpriteOp(elements, `m_sgSlot${slot.idx}_BG`, SLOT_SPRITES.BG[0], SLOT_SPRITES.BG[1], art, { slot: slot.idx });
@@ -256,6 +269,7 @@ function pushShopSlotOps(ops, elements, screen, art) {
         screen: 'shop',
         name: `m_pnlSlot${slot.idx}_Name`,
         rect: nameRect,
+        clip: { ...nameRect },
         text: slot.name,
         // Native EFont style (shop_default): slot 1, align 0x12 (centred),
         // white glyph fill, outline #ffffff when selected else #b8b49b.
@@ -264,6 +278,7 @@ function pushShopSlotOps(ops, elements, screen, art) {
         alignMode: 0x12,
         shadow: isSelected ? 0xffffffff : 0xffb8b49b,
         slot: slot.idx,
+        ...(appearPct < 100 ? { alpha: appearPct } : {}),
       });
     }
     const iconOp = makeShopSpriteOp(elements, `m_pnlSlot${slot.idx}_Icon`, slot.iconSet, slot.iconImg, art, { slot: slot.idx });
@@ -271,6 +286,13 @@ function pushShopSlotOps(ops, elements, screen, art) {
     if (isSelected) {
       const selOp = makeShopSpriteOp(elements, `m_sprSlot${slot.idx}_SelFrame`, SLOT_SPRITES.SelFrame[0], SLOT_SPRITES.SelFrame[1], art, { slot: slot.idx });
       if (selOp) ops.push(selOp);
+    }
+    if (pointBonus === true && slot.idx === 0) {
+      const bonusRect = rectOf(elements, 'm_sgSlot0_BonusMark');
+      if (bonusRect) {
+        const bonusOp = makeShopSpriteOp(elements, 'm_sgSlot0_BonusMark', SLOT_SPRITES.BonusMark[0], SLOT_SPRITES.BonusMark[1], art, { slot: slot.idx, clip: { x: bonusRect.x, y: bonusRect.y, w: bonusRect.w, h: bonusRect.h + 9 } });
+        if (bonusOp) ops.push(bonusOp);
+      }
     }
   }
 }
@@ -285,6 +307,7 @@ function makeShopTopGuideOp(elements, text, alpha = 100) {
     screen: 'shop',
     name: 'm_pnlTopGuideText',
     rect,
+    clip: { ...rect },
     text,
     fill: '#ffffff',
     fontSlot: 1,
@@ -318,7 +341,7 @@ function makeShopCashImageNumberOp(elements, cash, alpha = 100) {
 }
 
 /** Notice panel (BG + title + desc), active CTA sprite + cost/descriptor. */
-function pushShopNoticeAndCtaOps(ops, elements, screen, layout, art) {
+function pushShopNoticeAndCtaOps(ops, elements, screen, layout, art, appearPct) {
   pushNamedShopSkinOp(ops, elements, 'm_sgNoticeBG', art);
   const notice = screen.slots.find((s) => s.idx === screen.selected);
   const noticeAreas = [
@@ -329,7 +352,7 @@ function pushShopNoticeAndCtaOps(ops, elements, screen, layout, art) {
   for (const [name, text, fontSlot, alignMode, shadow] of noticeAreas) {
     const rect = rectOf(elements, name);
     if (!rect) continue;
-    ops.push({ op: 'text', screen: 'shop', name, rect, clip: { ...rect }, text, fill: '#ffffff', fontSlot, alignMode, shadow });
+    ops.push({ op: 'text', screen: 'shop', name, rect, clip: { ...rect }, text, fill: '#ffffff', fontSlot, alignMode, shadow, ...(appearPct < 100 ? { alpha: appearPct } : {}) });
   }
   pushShopCtaSpriteOp(ops, elements, screen, layout, art);
   // [P6-UI-05] A resolved cost keeps its authored well; an empty string is
@@ -344,6 +367,7 @@ function pushShopNoticeAndCtaOps(ops, elements, screen, layout, art) {
       fill: '#ffd76a',
       nowrap: true,
       singleLine: true,
+      ...(appearPct < 100 ? { alpha: appearPct } : {}),
     });
   }
   // [P6-UI-05] The cost well only exists when a cost string resolves; the
@@ -370,27 +394,28 @@ function pushShopNoticeAndCtaOps(ops, elements, screen, layout, art) {
 
 export function planRoP6ShopMenu(screen, opts = {}) {
   const { art = null, texts = {} } = opts;
+  const appearPct = rop6ShopAppearPct(opts.appearTick);
   const elements = screen.elements;
   const ops = [];
   const layout = rop6ShopLayout(elements, {
     costText: texts.cost,
     buyVisible: screen.visible.includes('m_pnlTouch_BuyBtn'),
   });
-  // Genuine form-30 veil (`FillAlphaRect`): #120600 at settled fade percent 90
-  // (native shop_default.json alpha 230/255).
-  ops.push({ op: 'bg', screen: 'shop', rect: { x: 0, y: 0, w: 1280, h: 768 }, fill: '#120600', alpha: 90 });
+  // Genuine form-30 veil (`FillAlphaRect`): #120600 at ninety percent of
+  // settled fade percent 90 (native shop_default.json alpha 230/255).
+  ops.push({ op: 'bg', screen: 'shop', rect: { x: 0, y: 0, w: 1280, h: 768 }, fill: '#120600', alpha: Math.floor(0.9 * appearPct) });
   // Exact 1_29.bin Z-order: banner -> leftFrame -> slots -> topGuide ->
   // noticeBG/Name/Text -> buy/link CTA -> bottomBG -> cashPointBG ->
   // cashPoint ImageFont -> cashBuyBtn -> closeBtn.
-  pushShopBannerOp(ops, elements, layout, opts);
+  pushShopBannerOp(ops, elements, layout, opts, appearPct);
   pushNamedShopSkinOp(ops, elements, 'm_sgLeftFrame', art);
-  pushShopSlotOps(ops, elements, screen, art);
-  const topGuide = makeShopTopGuideOp(elements, texts.topGuide ?? '', 100);
+  pushShopSlotOps(ops, elements, screen, art, appearPct, opts.pointBonus === true);
+  const topGuide = makeShopTopGuideOp(elements, texts.topGuide ?? '', appearPct);
   if (topGuide) ops.push(topGuide);
-  pushShopNoticeAndCtaOps(ops, elements, screen, layout, art);
+  pushShopNoticeAndCtaOps(ops, elements, screen, layout, art, appearPct);
   pushNamedShopSkinOp(ops, elements, 'm_sgBottomBG', art);
   pushNamedShopSkinOp(ops, elements, 'm_sgCashPointBG', art);
-  const cashOp = makeShopCashImageNumberOp(elements, screen.cash, 100);
+  const cashOp = makeShopCashImageNumberOp(elements, screen.cash, appearPct);
   if (cashOp) ops.push(cashOp);
   pushNamedShopSkinOp(ops, elements, 'm_sgCashBuyBtn', art);
   pushNamedShopSkinOp(ops, elements, 'm_sgCloseBtn', art);

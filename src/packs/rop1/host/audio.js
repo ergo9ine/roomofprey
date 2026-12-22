@@ -35,7 +35,7 @@
  * optional `policy`/`c` seam resolves `getActivePatchPolicy()` when omitted.
  */
 
-import { getActiveGamePack } from '../../../game/registry.js';
+import { getActiveGamePack } from '../../../game/active-pack.js';
 import { bgmAudio } from '../../../resources/assets.js';
 import {
   NATIVE_EFFECT_HANDLES,

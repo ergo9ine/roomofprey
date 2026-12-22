@@ -2922,14 +2922,22 @@ test('defect 8 FIXED: boot.js renderRoom plans and paints sprites/overlays with 
   // 565 rasterizer, mirrors narrow parts, and returns spritesDrawn/partsDrawn.
   const src = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'boot.js'), 'utf8');
   assert.match(src, /planRoomSprites3\(/, 'FIXED: renderRoom plans room sprites');
-  assert.match(src, /paintWidePartOp\(ctx, \{ \.\.\.part, leaf565: ROP3_LEAF565 \}, surface, undefined, 'room'\)/,
-    'FIXED: wide parts paint through the shared rasterizer with pack 3\'s blending leaf (GM_RevisionAlpha565)');
+  assert.match(src, /blitRop3SpritePart\(ctx, part, surface, \{ paintWidePartOp, tag: 'room' \}\)/,
+    'FIXED: wide parts blit through blitRop3SpritePart with the shared rasterizer and the room tag');
+  const drawSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'render', 'rop3-draw.js'), 'utf8');
+  const blitStart = drawSrc.indexOf('export function blitRop3SpritePart');
+  assert.ok(blitStart >= 0, 'FIXED: blitRop3SpritePart is defined in rop3-draw.js');
+  const blitEnd = drawSrc.indexOf('\n}\n', blitStart);
+  assert.ok(blitEnd > blitStart, 'FIXED: blitRop3SpritePart body is bounded in rop3-draw.js');
+  const blitBody = drawSrc.slice(blitStart, blitEnd);
+  assert.match(blitBody, /leaf565: part\.leaf565 \?\? ROP3_LEAF565/,
+    'FIXED: blitRop3SpritePart injects pack 3\'s blending leaf (GM_RevisionAlpha565) when the part has none');
   // [P3-S21-08] the advance is gated by animateNow (the advanceToken replay
   // rule); a direct oracle call without a token still advances.
   assert.match(src, /if \(animateNow\) roomTick \+= 1/, 'FIXED: renderRoom animates on an explicit tick');
   assert.match(src, /spritesDrawn/, 'FIXED: renderRoom publishes the drawn sprite count');
   assert.match(src, /partsDrawn/, 'FIXED: renderRoom publishes the drawn part count');
-  assert.match(src, /drawImageMirror/, 'FIXED: narrow mirror parts blit mirrored (mode 4 = V)');
+  assert.match(blitBody, /drawImageMirror/, 'FIXED: narrow mirror parts blit mirrored (mode 4 = V)');
   // move back means: renderRoom returns only background + raw placement counts
   // and paints ZERO sprites (empty rooms).
 });

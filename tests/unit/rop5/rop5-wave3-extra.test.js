@@ -532,7 +532,14 @@ test('wave3-extra: Forms 49..52 sub-forms render SET_466..469, never the hub or 
     assert.ok(spriteOpAt(ops, 22, 7) === null && spriteOpAt(ops, 22, 11) === null,
       `Form ${def.formId} 2-item list hides appear arrows`);
     const closeX = spriteOpAt(ops, 22, 23, 851, 0);
-    const sidebar = spriteOpAt(ops, def.setNo, def.sidebar, 0, -63);
+    // The ending sidebar slides in on 466:7, then changes to the idle 466:6.
+    const sidebar = spriteOpAt(ops, def.setNo, def.formId === 49 ? 7 : def.sidebar, 0, -63);
+    if (def.formId === 49) {
+      assert.equal(extra.form.controlByReg(59).fireEvent(CFL_UI_EVENT.SPRITE_END, {}), true);
+      const settled = renderExtra(extra.form, recordingAssets([]));
+      assert.ok(spriteOpAt(settled.ops, def.setNo, def.sidebar, 0, -63), 'ending sidebar at rest');
+      assert.equal(spriteOpAt(settled.ops, def.setNo, 7), null);
+    }
     const rail = spriteOpAt(ops, 22, 0, 0, -79);
     const header = spriteOpAt(ops, def.setNo, 0, 0, 0);
     assert.ok(closeX && sidebar && rail && header, `Form ${def.formId} chrome sprites emitted`);
@@ -726,8 +733,8 @@ test('wave3-extra: untagged 113-item Artwork partitions 27/4/82 (23 pips) and 39
     })),
   });
   const artRun = renderExtra(artExtra.form, folderAssets([], d));
-  assert.equal(digitText(artRun.rec, d.digits17, 17, 609, 900), '113', 'total renders full 113, never 13');
-  assert.equal(digitText(artRun.rec, d.digits17, 17, 609), '0113', 'bottom counter unpadded 0/113');
+  assert.equal(digitText(artRun.rec, d.digits17, 17, 608, 900), '113', 'total renders full 113, never 13');
+  assert.equal(digitText(artRun.rec, d.digits17, 17, 608), '00113', 'bottom counter padded 00/113');
   assert.ok(spriteOpAt(artRun.ops, 22, 32, 907, 609), 'bottom slash 22:32 at (907, 609)');
   assert.equal(artRun.ops.filter((op) => op.setNo === 929).length, 0, 'list view paints no 929 stamp');
   assert.equal(digitText(artRun.rec, d.digits15, 11, 228), '0027', 'folder 0 digits partition to 00/27');
@@ -762,7 +769,7 @@ test('wave3-extra: untagged 113-item Artwork partitions 27/4/82 (23 pips) and 39
   assert.equal(digitText(soundRun.rec, d.digits15, 11, 224), '0024', 'soundtrack folder 0 digits partition to 00/24 at y=224');
   assert.equal(digitText(soundRun.rec, d.digits15, 11, 343), '0015', 'soundtrack folder 1 digits partition to 00/15 at y=343');
   assert.equal(pipDraws(soundRun.rec, d).length, 20, 'Soundtrack folder 0 emits 20 scroll pips (24 - 4)');
-  assert.equal(digitText(soundRun.rec, d.digits17, 17, 609), '039', 'soundtrack counter 0/39');
+  assert.equal(digitText(soundRun.rec, d.digits17, 17, 608), '0039', 'soundtrack counter padded 00/39');
   const bgm = soundRun.ops.find((op) => op.role === 'folderTitle' && op.text === 'BGM');
   assert.ok(bgm && bgm.anchorX === 247 && bgm.color === '#ffe700', 'selected BGM folder');
   assert.ok(!soundRun.rec.draws.some((draw) => draw.args[0]?.img === 'folder21-4'),
@@ -866,9 +873,11 @@ test('wave3-extra: Form 51 folders derive 2/27, 0/4, 0/82 with badge, 23 pips, t
   const pips = pipDraws(rec, d);
   assert.equal(pips.length, 23, '23 pips for 27 story items');
   assert.deepEqual([pips[0].args[1], pips[0].args[2]], [390, 147]);
-  assert.equal(pips[1].args[2], 168);
-  assert.equal(pips[pips.length - 1].args[2], 609);
-  assert.equal(digitText(rec, d.digits17, 17, 609), '2113');
+  assert.deepEqual(pips.map((draw) => draw.args[2]), [
+    147, 161, 174, 187, 200, 213, 226, 239, 252, 265, 278, 291,
+    305, 318, 331, 344, 357, 370, 383, 396, 409, 422, 435,
+  ], 'Form 51 overlaps 23 markers to stay inside the native rail');
+  assert.equal(digitText(rec, d.digits17, 17, 608), '02113');
   assert.ok(spriteOpAt(ops, 22, 32, 907, 609));
   assert.equal(ops.filter((op) => op.setNo === 929).length, 0, '929:0 stamp stays hidden in list view');
 
@@ -919,7 +928,7 @@ test('wave3-extra: Form 51 active folder filtering, explicit folders, and partia
   const bonusRun = renderExtra(first.form, folderAssets([], d));
   assert.ok(bonusRun.ops.some((op) => op.role === 'itemTitle' && op.text === '보너스 1'));
   assert.ok(!bonusRun.ops.some((op) => op.role === 'itemTitle' && op.text === '스토리 1'));
-  assert.equal(digitText(bonusRun.rec, d.digits17, 17, 609), '35', 'bottom counter keeps category 3/5');
+  assert.equal(digitText(bonusRun.rec, d.digits17, 17, 608), '0305', 'bottom counter keeps category padded 03/05');
 
   // Explicit folder array overrides titles/counts/items cleanly.
   const explicit = createCflUiExtraForm(PARSED_FORMS[51], {
@@ -938,7 +947,7 @@ test('wave3-extra: Form 51 active folder filtering, explicit folders, and partia
   });
   const expRun = renderExtra(explicit.form, folderAssets([], d));
   assert.ok(expRun.ops.some((op) => op.role === 'itemTitle' && op.text === '항목 6'));
-  assert.equal(digitText(expRun.rec, d.digits17, 17, 609), '29');
+  assert.equal(digitText(expRun.rec, d.digits17, 17, 608), '0209');
   const expBadges = expRun.rec.draws.filter((draw) => draw.args[0] === d.badge23);
   assert.equal(expBadges.length, 1);
   assert.deepEqual([expBadges[0].args[1], expBadges[0].args[2]], [203, 258]);
@@ -993,8 +1002,10 @@ test('wave3-extra: Form 52 folders derive 2/24, 0/15, playing row highlight, res
   const pips = pipDraws(rec, d);
   assert.equal(pips.length, 20, '20 pips for 24 BGM items');
   assert.deepEqual([pips[0].args[1], pips[0].args[2]], [390, 147]);
-  assert.equal(pips[pips.length - 1].args[2], 546);
-  assert.equal(digitText(rec, d.digits17, 17, 609), '239');
+  assert.deepEqual(pips.map((draw) => draw.args[2]), [
+    147, 163, 178, 193, 208, 223, 238, 254, 269, 284, 299, 314, 329, 345, 360, 375, 390, 405, 420, 435,
+  ], 'Form 52 scroll markers span the 310px rail');
+  assert.equal(digitText(rec, d.digits17, 17, 608), '0239');
   assert.ok(spriteOpAt(ops, 22, 32, 907, 609));
 
   // Playing row styling vs idle unlocked vs locked (locked never highlights as playing).
@@ -1040,9 +1051,9 @@ test('wave3-extra: Form 52 folders derive 2/24, 0/15, playing row highlight, res
 
 test('wave3-extra: Forms 49/50 pips and counters use category totals with native Z-order', () => {
   const cases = [
-    { formId: 49, panelSet: 466, panelData: 45, downAppear: 37, total: 55, pips: 51, lastY: 1197, counter: '255' },
-    { formId: 49, panelSet: 466, panelData: 45, downAppear: 37, total: 31, pips: 27, lastY: 693, counter: '231' },
-    { formId: 50, panelSet: 467, panelData: 9, downAppear: 34, total: 71, pips: 67, lastY: 1533, counter: '271' },
+    { formId: 49, panelSet: 466, panelData: 45, downAppear: 37, total: 55, pips: 51, secondY: 153, lastY: 436, counter: '0255' },
+    { formId: 49, panelSet: 466, panelData: 45, downAppear: 37, total: 31, pips: 27, secondY: 159, lastY: 436, counter: '0231' },
+    { formId: 50, panelSet: 467, panelData: 9, downAppear: 34, total: 71, pips: 67, secondY: 152, lastY: 435, counter: '0271' },
   ];
   for (const entry of cases) {
     const d = folderDrawables();
@@ -1063,9 +1074,10 @@ test('wave3-extra: Forms 49/50 pips and counters use category totals with native
     const pips = pipDraws(rec, d);
     assert.equal(pips.length, entry.pips, `${mode} pips are total-4`);
     assert.deepEqual([pips[0].args[1], pips[0].args[2]], [459, 147], `${mode} first pip`);
-    assert.equal(pips[1].args[2], 168, `${mode} pips step 21px`);
+    assert.equal(pips[1].args[2], entry.secondY, `${mode} overlap uses the actual list length`);
+    assert.ok(pips.every(({ args }, i) => i === 0 || args[2] > pips[i - 1].args[2]), `${mode} monotone rail`);
     assert.equal(pips[pips.length - 1].args[2], entry.lastY, `${mode} last pip y`);
-    assert.equal(digitText(rec, d.digits17, 17, 609), entry.counter, `${mode} counter`);
+    assert.equal(digitText(rec, d.digits17, 17, 608), entry.counter, `${mode} counter`);
     assert.ok(spriteOpAt(ops, 22, 32, 907, 609), `${mode} bottom slash`);
 
     const at = (op) => ops.indexOf(op);

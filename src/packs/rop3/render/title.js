@@ -20,6 +20,7 @@ import { ROP3_SCREEN } from '../resources/touch-layout.js';
 import { ROP3_LOADWHAT, gmAnchorTopLeft } from '../ui/frames.js';
 import { drawSpriteCell3 } from './sprite.js';
 import { ROP3_LEAF565, rop3Css565, paintWidePartOp } from './prim565.js';
+import { blitRop3Image, blitRop3SpritePart } from './rop3-draw.js';
 import { rop3Cells, rop3DrawWalk, rop3DrawGlyph, rop3DrawOutlineGlyphs } from './textbox.js';
 
 /** _lcdG metrics (DM_Initialize @0x3f5e0). _lcdG[0x48]=CX=120, +0x4a=CY=200. */
@@ -369,6 +370,105 @@ export function assertRoP3Screen() {
 
 /* ------------------------------------------------------------------ paint */
 
+/** Resolve one bank image slot from `assets.banks` (array slot -> first
+ *  truthy child). Throws fail-closed when the record is missing. */
+function titleBankImage(assets, name) {
+  const slot = assets.banks?.[name];
+  const img = Array.isArray(slot) ? slot.find(Boolean) ?? null : slot ?? null;
+  if (!img) throw new Error(`rop3 title paint: gm-image ${name} missing (fail closed)`);
+  return img;
+}
+
+function paintTitleClear(ctx, d) {
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = d.color;
+  ctx.fillRect(d.x, d.y, d.w, d.h);
+  return { kind: 'clear' };
+}
+
+function paintTitleSprite(ctx, d, assets) {
+  const rec = assets.sprites?.[d.sprite];
+  const images = assets.spriteImages?.[d.sprite];
+  if (!rec) throw new Error(`rop3 title paint: sprite ${d.sprite} record missing (fail closed)`);
+  if (!Array.isArray(images) || images.length === 0) {
+    throw new Error(`rop3 title paint: sprite ${d.sprite} container missing (fail closed)`);
+  }
+  // SP_drawSprite @0x8af58 draws the clamped cell it is GIVEN: a zero
+  // part count returns the cell with no draw (@0x8b050-@0x8b058 ->
+  // @0x8afa0), it never searches for a later non-empty cell. s/SPR_TITLE
+  // action 5 dir 0 cell 0 is such a valid blank cell (9 cells,
+  // partCounts 0,23,...) and the leave-title animation starts on it.
+  // The menu/notebook cursor effects also rely on that blank first frame.
+  const frame = drawSpriteCell3(
+    rec, [{ children: images.map((c) => ({ width: c.width, height: c.height })) }],
+    { action: d.action, dir: d.dir ?? 0, cell: d.cell, x: d.x, y: d.y, flags: d.flags, firstFrame: false });
+  if (frame.skipped) throw new Error(`rop3 title paint: ${d.sprite} action ${d.action} out of range`);
+  let n = 0;
+  for (const part of frame.parts) {
+    const surface = images[part.child];
+    if (!surface) throw new Error(`rop3 title paint: ${d.sprite} child ${part.child} missing`);
+    if (!Number.isInteger(part.left) || !Number.isInteger(part.top)) {
+      throw new Error(`rop3 title paint: ${d.sprite} child ${part.child} part box unresolved (no child w/h)`);
+    }
+    // SPR_TITLE / SPR_PRESS carry ONLY wide drawEffect parts at action 0
+    // (census: 14,099 `s/` wide parts). They route through the SAME
+    // pack-2 565 rasterizer as the room (DM_DrawEffect), which owns the
+    // native placement (uniformly centred on footprint), the blend
+    // (p8>>2), the alpha byte (p7) and the 180/270 mirror fold; a plain
+    // drawImage was live-wrong (opaque square blocks for blended glows).
+    blitRop3SpritePart(ctx, part.mirror && part.op !== 'drawEffect' && part.op !== 'drawImageMirror' ? { ...part, op: 'drawImageMirror' } : part, surface, { paintWidePartOp, tag: 'title' });
+    n += 1;
+  }
+  return { kind: 'sprite', sprite: d.sprite, action: d.action, parts: n };
+}
+
+const TITLE_BANK_NAME = Object.freeze({ EA: 'i/IMG_EA', GRADE: 'i/IMG_GRADE_12', GAME_GRADE: 'i/IMG_GAME_GRADE', VIOLENCE: 'i/IMG_GAME_GRADE' });
+
+function paintTitleGmImage(ctx, d, assets) {
+  const name = TITLE_BANK_NAME[d.bank] ?? 'i/IMG_TITLE_GRA';
+  const img = titleBankImage(assets, name);
+  if (Number.isInteger(d.blend) && d.blend !== 0) {
+    // Table blend through the exact 565 DrawEffect rasterizer.
+    const w = img.width; const h = img.height;
+    const [left, top] = d.angle === 180
+      ? [d.x - 2 * (w >> 1), d.y - 2 * (h >> 1)]
+      : gmAnchorTopLeft(d.x, d.y, w, h, d.anchor);
+    paintWidePartOp(ctx, {
+      op: 'drawEffect', child: name, left, top, boxW: w, boxH: h,
+      mode: d.flip, scale: d.blend, alpha255: d.alpha255, angle: d.angle,
+      effectParams: { arg4: 100, arg5: 100, arg6: d.angle, arg7: d.alpha255 }, leaf565: ROP3_LEAF565,
+    }, img, undefined, 'title');
+    return { kind: 'gm-image', bank: d.bank, x: left, y: top, blend: d.blend, flip: d.flip, angle: d.angle };
+  }
+  const [x, y] = gmAnchorTopLeft(d.x, d.y, img.width, img.height, d.anchor);
+  blitRop3Image(ctx, img, x, y);
+  return { kind: 'gm-image', bank: d.bank, x: Math.round(x), y: Math.round(y) };
+}
+
+function paintTitleTextOutline(ctx, d, assets) {
+  const font = assets.font;
+  if (font?.font && typeof font.font.glyphForChar === 'function') {
+    // Title_Render @0x40274-@0x402a8: HF_SetColor(0xa1855a), X=CX=120,
+    // Y=CY-0x65=99, outline 0x282828, anchor 1, HF_DrawTextOutline
+    // @0x662dc. The HF drawer centres by the measured width (34px ->
+    // origin 103) and completes each glyph's outline before its fill.
+    const walk = rop3DrawWalk(rop3Cells(String(d.text)), {
+      width: 0x3e8, anchor: d.mode === 1 ? 1 : 0, x: d.x, y: d.y, baseColor: rop3Css565(d.fill),
+    });
+    if (typeof d.outline === 'string' || Number.isInteger(d.outline)) {
+      rop3DrawOutlineGlyphs(ctx, font.font, walk.glyphs, rop3Css565(d.outline), rop3Css565);
+    } else {
+      for (const g of walk.glyphs) rop3DrawGlyph(ctx, font.font, g.char, g.x, g.y, rop3Css565(g.color));
+    }
+  } else if (typeof ctx.fillText === 'function') {
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = d.fill;
+    ctx.textBaseline = 'top';
+    ctx.fillText(d.text, d.x, d.y);
+  }
+  return { kind: 'text-outline', x: d.x, y: d.y, text: d.text };
+}
+
 /** Execute a frozen title plan on a 2D context (240x400 logical). Sprite
  *  cells paint as multiple per-part blits through drawSpriteCell3 (the parts
  *  carry their own centred draw boxes, like RoP2's painter); gm-image ops
@@ -383,128 +483,20 @@ export function paintRoP3TitlePlan(ctx, ops, assets = {}) {
   const can = (name) => typeof ctx[name] === 'function';
   if (can('save')) ctx.save();
   const audit = [];
-  const bankImage = (name) => {
-    const slot = assets.banks?.[name];
-    const img = Array.isArray(slot) ? slot.find(Boolean) ?? null : slot ?? null;
-    if (!img) throw new Error(`rop3 title paint: gm-image ${name} missing (fail closed)`);
-    return img;
-  };
   for (const d of ops.draws) {
     switch (d.kind) {
       case 'clear':
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = d.color;
-        ctx.fillRect(d.x, d.y, d.w, d.h);
-        audit.push({ kind: 'clear' });
+        audit.push(paintTitleClear(ctx, d));
         break;
-      case 'sprite': {
-        const rec = assets.sprites?.[d.sprite];
-        const images = assets.spriteImages?.[d.sprite];
-        if (!rec) throw new Error(`rop3 title paint: sprite ${d.sprite} record missing (fail closed)`);
-        if (!Array.isArray(images) || images.length === 0) {
-          throw new Error(`rop3 title paint: sprite ${d.sprite} container missing (fail closed)`);
-        }
-        // SP_drawSprite @0x8af58 draws the clamped cell it is GIVEN: a zero
-        // part count returns the cell with no draw (@0x8b050-@0x8b058 ->
-        // @0x8afa0), it never searches for a later non-empty cell. s/SPR_TITLE
-        // action 5 dir 0 cell 0 is such a valid blank cell (9 cells,
-        // partCounts 0,23,...) and the leave-title animation starts on it.
-        // The menu/notebook cursor effects also rely on that blank first frame.
-        const frame = drawSpriteCell3(
-          rec, [{ children: images.map((c) => ({ width: c.width, height: c.height })) }],
-          { action: d.action, dir: d.dir ?? 0, cell: d.cell, x: d.x, y: d.y, flags: d.flags, firstFrame: false });
-        if (frame.skipped) throw new Error(`rop3 title paint: ${d.sprite} action ${d.action} out of range`);
-        let n = 0;
-        for (const part of frame.parts) {
-          const surface = images[part.child];
-          if (!surface) throw new Error(`rop3 title paint: ${d.sprite} child ${part.child} missing`);
-          if (!Number.isInteger(part.left) || !Number.isInteger(part.top)) {
-            throw new Error(`rop3 title paint: ${d.sprite} child ${part.child} part box unresolved (no child w/h)`);
-          }
-          // SPR_TITLE / SPR_PRESS carry ONLY wide drawEffect parts at action 0
-          // (census: 14,099 `s/` wide parts). They route through the SAME
-          // pack-2 565 rasterizer as the room (DM_DrawEffect), which owns the
-          // native placement (uniformly centred on footprint), the blend
-          // (p8>>2), the alpha byte (p7) and the 180/270 mirror fold; a plain
-          // drawImage was live-wrong (opaque square blocks for blended glows).
-          if (part.op === 'drawEffect') {
-            paintWidePartOp(ctx, { ...part, leaf565: ROP3_LEAF565 }, surface, undefined, 'title');
-          } else if (part.op === 'drawImageMirror' || part.mirror) {
-            if (can('save') && can('translate') && can('scale') && can('restore')) {
-              ctx.save();
-              if (part.mode === 4) { // DM_DrawImageMirror V (mode 8 is H)
-                ctx.translate(part.left, part.top + surface.height);
-                ctx.scale(1, -1);
-              } else {
-                ctx.translate(part.left + surface.width, part.top);
-                ctx.scale(-1, 1);
-              }
-              ctx.drawImage(surface, 0, 0);
-              ctx.restore();
-            } else {
-              ctx.drawImage(surface, part.left, part.top);
-            }
-          } else {
-            ctx.drawImage(surface, part.left, part.top);
-          }
-          n += 1;
-        }
-        audit.push({ kind: 'sprite', sprite: d.sprite, action: d.action, parts: n });
+      case 'sprite':
+        audit.push(paintTitleSprite(ctx, d, assets));
         break;
-      }
-      case 'gm-image': {
-        const name = d.bank === 'EA'
-          ? 'i/IMG_EA'
-          : d.bank === 'GRADE'
-            ? 'i/IMG_GRADE_12'
-            : (d.bank === 'GAME_GRADE' || d.bank === 'VIOLENCE')
-              ? 'i/IMG_GAME_GRADE'
-              : 'i/IMG_TITLE_GRA';
-        const img = bankImage(name);
-        if (Number.isInteger(d.blend) && d.blend !== 0) {
-          // Table blend through the exact 565 DrawEffect rasterizer.
-          const w = img.width; const h = img.height;
-          const [left, top] = d.angle === 180
-            ? [d.x - 2 * (w >> 1), d.y - 2 * (h >> 1)]
-            : gmAnchorTopLeft(d.x, d.y, w, h, d.anchor);
-          paintWidePartOp(ctx, {
-            op: 'drawEffect', child: name, left, top, boxW: w, boxH: h,
-            mode: d.flip, scale: d.blend, alpha255: d.alpha255, angle: d.angle,
-            effectParams: { arg4: 100, arg5: 100, arg6: d.angle, arg7: d.alpha255 }, leaf565: ROP3_LEAF565,
-          }, img, undefined, 'title');
-          audit.push({ kind: 'gm-image', bank: d.bank, x: left, y: top, blend: d.blend, flip: d.flip, angle: d.angle });
-          break;
-        }
-        const [x, y] = gmAnchorTopLeft(d.x, d.y, img.width, img.height, d.anchor);
-        ctx.globalAlpha = 1;
-        ctx.drawImage(img, Math.round(x), Math.round(y));
-        audit.push({ kind: 'gm-image', bank: d.bank, x: Math.round(x), y: Math.round(y) });
+      case 'gm-image':
+        audit.push(paintTitleGmImage(ctx, d, assets));
         break;
-      }
-      case 'text-outline': {
-        const font = assets.font;
-        if (font?.font && typeof font.font.glyphForChar === 'function') {
-          // Title_Render @0x40274-@0x402a8: HF_SetColor(0xa1855a), X=CX=120,
-          // Y=CY-0x65=99, outline 0x282828, anchor 1, HF_DrawTextOutline
-          // @0x662dc. The HF drawer centres by the measured width (34px ->
-          // origin 103) and completes each glyph's outline before its fill.
-          const walk = rop3DrawWalk(rop3Cells(String(d.text)), {
-            width: 0x3e8, anchor: d.mode === 1 ? 1 : 0, x: d.x, y: d.y, baseColor: rop3Css565(d.fill),
-          });
-          if (typeof d.outline === 'string' || Number.isInteger(d.outline)) {
-            rop3DrawOutlineGlyphs(ctx, font.font, walk.glyphs, rop3Css565(d.outline), rop3Css565);
-          } else {
-            for (const g of walk.glyphs) rop3DrawGlyph(ctx, font.font, g.char, g.x, g.y, rop3Css565(g.color));
-          }
-        } else if (can('fillText')) {
-          ctx.globalAlpha = 1;
-          ctx.fillStyle = d.fill;
-          ctx.textBaseline = 'top';
-          ctx.fillText(d.text, d.x, d.y);
-        }
-        audit.push({ kind: 'text-outline', x: d.x, y: d.y, text: d.text });
+      case 'text-outline':
+        audit.push(paintTitleTextOutline(ctx, d, assets));
         break;
-      }
       default:
         throw new Error(`rop3 title paint: unknown op ${d.kind}`);
     }

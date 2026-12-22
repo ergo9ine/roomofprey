@@ -31,7 +31,7 @@
  */
 
 import { isRoomIdle } from '../../../game/player-actions.js';
-import { getActiveGamePack } from '../../../game/registry.js';
+import { getActiveGamePack } from '../../../game/active-pack.js';
 import { GameHaltError } from '../../../game/vm.js';
 import { TITLE_CADENCE_MS, TITLE_FRAME_COUNT } from '../../../render/title.js';
 import { isEditableKeyTarget } from '../../../runtime/shell.js';

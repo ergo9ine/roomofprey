@@ -91,8 +91,13 @@ import {
 import {
   createRoP5Backlog,
   roP5BacklogTouch,
+  createRoP5BacklogCache,
+  measureRoP5BacklogRecords,
   stepRoP5Backlog,
 } from '../../../src/packs/rop5/ui/backlog.js';
+import { rop5PlayMountLine, rop5PlayPrintableText } from '../../../src/packs/rop5/host/boot-play-view.js';
+import { rop5TitleEnterForm } from '../../../src/packs/rop5/host/boot-title.js';
+import { planRoP5Scene } from '../../../src/packs/rop5/render/scene.js';
 import {
   createRoP5Choice,
   createRoP5ChoiceTimer,
@@ -315,6 +320,75 @@ test('RoP5PatchPolicy contract, overrides, URL resolution, and telemetry', () =>
 // ---------------------------------------------------------------------------
 // 2. Behavioral rules ROP5-B01 .. ROP5-B22 (dual-mode)
 // ---------------------------------------------------------------------------
+
+test('ROP5-B01: the play loop and cached backlog use the selected byte policy', () => {
+  const { strict, patched } = mkPolicies();
+  const previous = getActiveRoP5PatchPolicy();
+  const cache = createRoP5BacklogCache();
+  const text = '\x07옥상\x0b';
+  const measure = (_bytes, _pos, len) => len;
+  try {
+    for (const [policy, other, expected, width] of [
+      [strict, patched, '\ufffd\ufffd상', 5], [patched, strict, '옥상', 6],
+    ]) {
+      setActiveRoP5PatchPolicy(other);
+      const rt = {
+        playPatchPolicy: policy, setAutoMode() {}, rop5IsSmallUi: () => false,
+        printFormOf: () => 'S', slotFonts: { slot0: { height: 30 } }, measureBytes: measure,
+      };
+      rop5PlayMountLine(rt, { text });
+      assert.equal(rt.print.layout.lines[0].width, width);
+      assert.equal(rop5PlayPrintableText(rt), expected);
+      assert.equal(rt.print.displayText, expected + '\x0b');
+      const [record] = measureRoP5BacklogRecords([{ text, speaker: 0 }], {
+        cache, textW: 650, measure, nameOf: () => text, patchPolicy: policy,
+      });
+      assert.equal(record.bodyLayout.lines[0].width, width);
+      assert.equal(record.nameLayout.lines[0].width, width);
+      rop5PlayMountLine(rt, { text: '\x070옥상\x0b' });
+      assert.equal(rt.print.displayText, '\x070옥상\x0b', 'valid formatting survives in either mode');
+    }
+  } finally {
+    setActiveRoP5PatchPolicy(previous);
+  }
+});
+
+test('ROP5-B03/B05: mounted scene uses its own policy for the timer and attack cut-in', async () => {
+  const boot = await createRoP5Boot({ fetchJson, fetchBytes, surface: SURFACE, hosts: {} });
+  const { strict, patched } = mkPolicies();
+  const previous = getActiveRoP5PatchPolicy();
+  const timer = {
+    main: { on: true, show: true, remainingMs: 60000, motion: { set: 11, action: 0 } },
+    art: { digitSet: 656, digitImg: 0, colonImg: 1 },
+  };
+  const cuts = { loop: 0, cutCount: 12, cuts: Array.from({ length: 12 }, () => ({ duration: 0 })) };
+  const cutin = createRoP5CutIn(
+    { art: { set: 10 }, style: 0, side: 0, img1: 0, img2: 1 }, { cutData1: cuts, cutData2: cuts },
+  );
+  try {
+    for (const [policy, other, digits, rects] of [
+      [strict, patched, [0, 0, 6, 0, 0, 0], 2], [patched, strict, [0, 1, 0, 0, 0, 0], 1],
+    ]) {
+      setActiveRoP5PatchPolicy(other);
+      const hosts = await createRoP5TitleHosts({
+        fetchJson, fetchBytes, tables: boot.tables, surface: SURFACE, patchPolicy: policy,
+        createDrawable: async ({ w, h }) => ({ w, h }), createAudioElement: createFakeAudioPort().createElement,
+      });
+      const play = createRoP5PlayLoop({
+        boot, tables: boot.tables, surface: SURFACE, patchPolicy: policy,
+        audio: hosts.audio, measure: fixedMeasure,
+      });
+      play.startBlock(154004);
+      play.frame([]);
+      const plan = planRoP5Scene({ ...play.sceneView(), timer, cutin });
+      assert.equal(plan.patchPolicy, policy);
+      assert.deepEqual(plan.ops.filter((op) => op.kind === 'clip' && op.stage === 'timer').map((op) => op.el.sx / 19), digits);
+      assert.equal(plan.ops.filter((op) => op.kind === 'rect').length, rects);
+    }
+  } finally {
+    setActiveRoP5PatchPolicy(previous);
+  }
+});
 
 test('ROP5-B01: invalid inline 0x07 preserves UTF-8 syllable in patched vs consumes lead byte in strict', () => {
   const p = mkPolicies();
@@ -729,6 +803,20 @@ test('ROP5-B15: ProcessInputEvent_Touch checks 0x18000 before beenHit on release
   const outPatched = sPatched.release(500, 500);
   assert.equal(outPatched.status, 'drag-end');
   assert.ok(p.fired.some((e) => e.id === 'ROP5-B15'));
+
+  // Also exercise the host which creates the session on a title form change.
+  for (const [policy, status] of [[p.strict, 'fire'], [p.patched, 'drag-end']]) {
+    child.idWord = 0x4001;
+    const title = {
+      form: { ...form, regOrder: [] }, wiring, titlePatchPolicy: policy, activeFormId: 44,
+      activateTitleMount() {}, origin: { x: 0, y: 0 }, anims: new Map(), spriteCtrls: [],
+      visOverride: new Map(), freezeTitle: Object.freeze,
+    };
+    rop5TitleEnterForm(title, 44);
+    title.session.press(20, 20);
+    child.idWord = 0x8001;
+    assert.equal(title.session.release(500, 500).status, status);
+  }
 });
 
 test('ROP5-B16: QTEElement_Tab accumulates ticks across multi-poll frames vs overwrite', () => {
@@ -1002,7 +1090,7 @@ test('Pack 5 docs stay in 1:1 sync with ROP5_PATCH_CATALOG and 24/24 triage', ()
   assert.match(fixesDoc, /RoP5PatchPolicy/);
   assert.match(fixesDoc, /24\/24/);
   assert.match(fixesDoc, /AddParamGray/);
-  for (const offlineId of ['ROP5-OFFLINE-NET', 'ROP5-OFFLINE-FORMS', 'ROP5-VOICE-STUB', 'ROP5-STORAGE-IDB']) {
+  for (const offlineId of ['ROP5-OFFLINE-NET', 'ROP5-OFFLINE-FORMS', 'ROP5-VOICE-REPLAY', 'ROP5-STORAGE-IDB']) {
     assert.ok(fixesDoc.includes(offlineId), `missing ${offlineId}`);
   }
   for (const id of Object.keys(ROP5_PATCH_CATALOG)) {

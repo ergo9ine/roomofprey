@@ -6,6 +6,10 @@
 
 회색도시 2(팩6, Gray City 2) 웹 포팅(`src/packs/rop6/**`)을 원본 APK(`회색도시2_64bit_v5.apk`)와 대조하는 클린룸 감사의 현재 상태다. 이 문서와 [원본 버그 후보](rop6-original-bug-candidates.md)는 감사 및 포트 검증 기록에서 정리된다.
 
+## 2026년 12월 22일 재검증
+
+[포팅 결함 수정 기록](rop6-port-fixes.md)에 에피소드 메뉴와 달성도, 대사 넘김, 지도 확대와 카메라, QTE 입력, 타이틀 애니메이션, 오디오를 줄인 빌드의 로딩과 오디오 채널 정리 문제 등 11건을 정리했다. 원본 후보 27건의 판정은 유지한다. 아래 1·2차 감사의 파일 수와 빌드 크기는 당시 수치다. 현재 `public/assets6/`에는 배너 6개를 포함해 14,979개 파일이 있다.
+
 ## 방법
 
 - 근거는 `tools/apk-kb/packs.mjs`에 정의된 단일 APK 정본이다: 원본 APK `회색도시2_64bit_v5.apk` (`apkTracked: false`), 1차 참조 게스트 `assets/guest/libmyst2.theater.5579f076.arm32` (`THEATER` 릴리스 `@T`, 추적 참조 `reference/assets/rop6/files/004566.bin`), 교차 대조 게스트 `assets/guest/libmyst2.original.4a6c17d3.arm32` (`ORIGINAL` 릴리스 `@O`), 데이터 컨테이너 `assets/game/city2.offline.pack`, Android 호스트 브리지(`classes.dex`, `lib/arm64-v8a/libmoderncity2_bridge.so` `@B`), 스테이징 자산 `public/assets6/` (`14,973` 파일, `1,165,367,535` B).

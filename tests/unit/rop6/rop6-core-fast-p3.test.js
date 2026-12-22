@@ -9,6 +9,7 @@ import { decodeRoP6File } from '../../../src/packs/rop6/core/script.js';
 import { getRoP6Text, parseRoP6Tables } from '../../../src/packs/rop6/core/tables.js';
 import { planRoP6CashShopMenu } from '../../../src/packs/rop6/render/cash-shop-painter.js';
 import { parseRoP6Field, roP6FieldSpriteAreas } from '../../../src/packs/rop6/render/field.js';
+import { roP6ElementSkin } from '../../../src/packs/rop6/render/inplay-art.js';
 import { planRoP6PostboxMenu } from '../../../src/packs/rop6/render/post-box-painter.js';
 import { planRoP6ShopMenu } from '../../../src/packs/rop6/render/shop-paint.js';
 import { describeRoP6NextCut, freshRoP6Anim, parseRoP6SpriteSet } from '../../../src/packs/rop6/render/sprite.js';
@@ -458,8 +459,8 @@ test('rop6 cashshop: form 26 mounts the bridge T21 catalog at price text', () =>
   assert.equal(screen.visible.length, 10, '5 buy twins + close/coupon/freecash/help/subnotice');
   assert.ok(!screen.visible.includes('m_pnlTouch_PurchaseRestoreBtn'), 'restore hidden: no txn data @0x17f8b5');
   const t0 = rop6CashShopSlotTexts(T, items[0]);
-  assert.equal(t0.name, '3000포인트', 'fmt SET_07 row 156, composed');
-  assert.equal(t0.nameComposed, 'amount+point-suffix');
+  assert.equal(t0.name, '3000개', 'fmt SET_07 row 78, composed');
+  assert.equal(t0.nameComposed, 'amount+count-suffix');
   assert.equal(t0.bonus, '', 'slot 0 has no bonus');
   assert.equal(rop6CashShopSlotTexts(T, items[2]).bonus, '+1500');
   assert.equal(t0.price, '3300원', 'bridge price_text verbatim');
@@ -638,8 +639,88 @@ test('rop6 shop screens: paint plans carry device sets + texts; only placed art 
   assert.deepEqual(cash.origin, { x: 0, y: 0 }, 'PG6-06: Form 26 anchored to screen coords');
   const cplan = planRoP6CashShopMenu(cash, { tables: T, texts: { title: '포인트 구입하기' } });
   assert.ok(cplan.some((o) => o.op === 'text' && o.text === '포인트 구입하기'), 'title row 77');
-  assert.ok(cplan.some((o) => o.op === 'text' && o.text === '3000포인트' && o.slot === 0));
-  assert.ok(cplan.some((o) => o.op === 'text' && o.text === '33000원' && o.slot === 2));
+  // Real T21 cards from trace clips. Names row 78, prices, native bonus glyphs and tag gating per slot.
+  const cardNames = ['3000개', '10000개', '30000개', '50000개', '80000개'];
+  const cardPrices = ['3300원', '11000원', '33000원', '55000원', '88000원'];
+  const cardNameClips = [
+    { x: 145, y: 228, w: 167, h: 35 }, { x: 345, y: 228, w: 167, h: 35 },
+    { x: 543, y: 228, w: 167, h: 35 }, { x: 744, y: 228, w: 167, h: 35 },
+    { x: 944, y: 228, w: 167, h: 35 },
+  ];
+  const cardPriceClips = [
+    { x: 163, y: 448, w: 135, h: 35 }, { x: 363, y: 448, w: 135, h: 35 },
+    { x: 561, y: 448, w: 135, h: 35 }, { x: 762, y: 448, w: 135, h: 35 },
+    { x: 962, y: 448, w: 135, h: 35 },
+  ];
+  const cardBonusClips = [null, null,
+    { x: 554, y: 394, w: 70, h: 24 }, { x: 755, y: 394, w: 70, h: 24 },
+    { x: 955, y: 394, w: 70, h: 24 }];
+  const cardImageData = [32, 35, 38, 41, 44];
+  const skinSlotOf = (name) => {
+    const el = cash.elements.find((e) => e.name === name);
+    assert.ok(el, `missing Form 26 element ${name}`);
+    return roP6ElementSkin(F26, el.offset).slots[1];
+  };
+  for (let i = 0; i < 5; i += 1) {
+    const at = (name) => cplan.find((o) => o.name === name);
+    const expectedOrder = [
+      `m_pnlSlot${i}_NameText`, `m_sgSlot${i}_Image`,
+      ...(items[i].bonus > 0 ? [`m_sgSlot${i}_BonusBG`, `m_pnlSlot${i}_BonusText`] : []),
+      `m_sgSlot${i}_BuyBtn`, `m_pnlSlot${i}_BuyBtnText`,
+      ...(items[i].badge & 1 ? [`m_sgSlot${i}_BonusTag`] : []),
+    ];
+    assert.deepEqual(
+      cplan.filter((o) => o.name?.startsWith(`m_pnlSlot${i}_`) || o.name?.startsWith(`m_sgSlot${i}_`)).map((o) => o.name),
+      expectedOrder, `slot ${i} op order`,
+    );
+    const cardName = at(`m_pnlSlot${i}_NameText`);
+    assert.equal(cardName.op, 'text');
+    assert.equal(cardName.text, cardNames[i]);
+    assert.deepEqual(cardName.rect, cardNameClips[i]);
+    assert.deepEqual(cardName.clip, cardNameClips[i]);
+    const cardPrice = at(`m_pnlSlot${i}_BuyBtnText`);
+    assert.equal(cardPrice.op, 'text');
+    assert.equal(cardPrice.text, cardPrices[i]);
+    assert.deepEqual(cardPrice.rect, cardPriceClips[i]);
+    assert.deepEqual(cardPrice.clip, cardPriceClips[i]);
+    assert.equal(at(`m_sgSlot${i}_Image`).set, 243);
+    assert.equal(at(`m_sgSlot${i}_Image`).frame, 1, `slot ${i} image uses steady local frame 1`);
+    assert.equal(skinSlotOf(`m_sgSlot${i}_Image`).set, 243);
+    assert.equal(skinSlotOf(`m_sgSlot${i}_Image`).data, cardImageData[i], `slot ${i} image local slot 1 maps to data ${cardImageData[i]}`);
+    assert.equal(at(`m_sgSlot${i}_BuyBtn`).set, 243);
+    assert.equal(at(`m_sgSlot${i}_BuyBtn`).frame, 1, `slot ${i} BuyBtn uses steady local frame 1`);
+    assert.equal(skinSlotOf(`m_sgSlot${i}_BuyBtn`).set, 243);
+    assert.equal(skinSlotOf(`m_sgSlot${i}_BuyBtn`).data, 9, `slot ${i} BuyBtn local slot 1 maps to data 9`);
+    if (items[i].bonus > 0) {
+      const expectedBonus = `+${items[i].bonus}`;
+      const cardBonus = at(`m_pnlSlot${i}_BonusText`);
+      assert.equal(cardBonus.op, 'imageNumber');
+      assert.equal(cardBonus.set, 312);
+      assert.equal(cardBonus.baseImg, 13);
+      assert.deepEqual(cardBonus.charMap, { '+': 12, c: 11 });
+      assert.equal(cardBonus.value, expectedBonus);
+      assert.equal(cardBonus.glyphText, `${expectedBonus}c`);
+      assert.equal(cardBonus.align, 0x12);
+      assert.equal(cardBonus.alpha, 100);
+      assert.deepEqual(cardBonus.rect, cardBonusClips[i]);
+      assert.deepEqual(cardBonus.clip, cardBonusClips[i]);
+      assert.equal(at(`m_sgSlot${i}_BonusBG`).set, 243);
+      assert.equal(at(`m_sgSlot${i}_BonusBG`).frame, 1, `slot ${i} BonusBG uses steady local frame 1`);
+      assert.equal(skinSlotOf(`m_sgSlot${i}_BonusBG`).set, 243);
+      assert.equal(skinSlotOf(`m_sgSlot${i}_BonusBG`).data, 3, `slot ${i} BonusBG local slot 1 maps to data 3`);
+    } else {
+      assert.equal(at(`m_pnlSlot${i}_BonusText`), undefined, `slot ${i} has no bonus text`);
+      assert.equal(at(`m_sgSlot${i}_BonusBG`), undefined, `slot ${i} has no BonusBG`);
+    }
+    if (items[i].badge & 1) {
+      assert.equal(at(`m_sgSlot${i}_BonusTag`).set, 243);
+      assert.equal(at(`m_sgSlot${i}_BonusTag`).frame, 1, `slot ${i} BonusTag uses steady local frame 1`);
+      assert.equal(skinSlotOf(`m_sgSlot${i}_BonusTag`).set, 243);
+      assert.equal(skinSlotOf(`m_sgSlot${i}_BonusTag`).data, 50, `slot ${i} BonusTag local slot 1 maps to data 50`);
+    } else {
+      assert.equal(at(`m_sgSlot${i}_BonusTag`), undefined, `slot ${i} has no BonusTag`);
+    }
+  }
   assert.ok(cplan.filter((o) => o.op === 'sprite').every((o) => o.art === 'real'));
   // Popup-frame rects land on-screen (anchored form, exact zoom-100 THEATER bypass).
   const twin0 = cplan.find((o) => o.op === 'twin' && o.name === 'm_pnlTouch_Slot0_BuyBtn');

@@ -130,6 +130,10 @@ export async function createFrontEnd({ fetchJson, root = 'assets4', font = null,
     paint(rgba) { painter.paint(rgba, ops); },
     /** Composite a draw list over `rgba` that already holds a painted frame (the in-game HUD over the room). */
     paintOver(rgba, list) { painter.paintOver(rgba, list); },
+    /** Blit the last frame's draw list directly into an RGB565 framebuffer (zero RGBA round-trip). */
+    paintFb(targetFb) { painter.paintFb(targetFb, ops); },
+    /** Composite a draw list directly over an RGB565 framebuffer (the in-game HUD over the room). */
+    paintOverFb(targetFb, list) { painter.paintOverFb(targetFb, list); },
     /** Collision rectangle centre of component `comp`, frame `j` of the current frame's scene (automation / accessibility mirror). */
     rectCenter(comp, j = 0) {
       const r = host.frame.ui.collisionRect(comp, j);

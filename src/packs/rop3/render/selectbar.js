@@ -34,6 +34,7 @@
 import { rop3Cells, rop3NativeLineCount } from './textbox.js';
 import { rop3STimerSeconds } from '../core/select-timer.js';
 import { applyRoP3Patch } from '../core/patches/policy.js';
+import { blitRop3Image } from './rop3-draw.js';
 
 /** Resolve a policy passed directly or as { policy } wrapper. */
 function selectPolicyFrom(arg) {
@@ -208,6 +209,33 @@ export function rop3STimerDraw({ x, y, limitMs, elapsedMs, totalSec, show = 1, l
   return { calls, seconds, timeout };
 }
 
+/** MenuFrame_drawCMEff check sprite of a 'cmEff' call (audit.cmEff). */
+function paintRoP3SelectCmEff(ctx, assets, c, plan, audit) {
+  if (typeof assets.cmEff === 'function') {
+    const cm = assets.cmEff(ctx, { slot: c[1], x: c[2], y: c[3], dir: c[4], flags: c[5], advance: plan.advance ?? true });
+    audit.cmEff = 'drawn';
+    // the drawn motion/cell (SP_drawSprite return), published alongside the
+    // call list so a host lane can observe the check sprite's live state
+    if (cm && Number.isInteger(cm.action) && Number.isInteger(cm.cell)) audit.cmEffState = { action: cm.action, cell: cm.cell };
+  } else audit.cmEff = 'refused: s/SPR_CM_EFF sprite drawer not supplied by the host';
+}
+
+/** HF glyph texts of a plan; returns how many labels were drawn. */
+function paintRoP3SelectTexts(ctx, plan, assets, prims) {
+  const { drawGlyph, cells, walk, css } = prims;
+  const font = assets.font?.font ?? assets.font ?? null;
+  if (!font || typeof font.glyphForChar !== 'function') return 0;
+  let texts = 0;
+  for (const t of plan.texts) {
+    const hex = `#${t.rgb.toString(16).padStart(6, '0')}`;
+    // Choice option labels use HF_DrawText2/3 (@0x42df4 -> @0x68b8c -> @0x68ac0 -> @0x67d78),
+    // which never treats PanicR tokens (pause/look/speed) as controls.
+    for (const g of walk(cells(t.label), { x: t.x, y: t.y, width: t.width, pauseSkip: 0x7f, baseColor: hex, panicControls: false }).glyphs) drawGlyph(ctx, font, g.char, g.x, g.y, css(g.color));
+    texts += 1;
+  }
+  return texts;
+}
+
 /** Execute a drawSelect plan on a 2D context through the pack-3 565
  *  primitives (DM_FillRectBlendingAlphaRGB @0x39570, DM_FillRectAlphaRGB
  *  @0x39260) and the HF glyphs. `assets.font` = the RoP3 bitmap font
@@ -217,38 +245,22 @@ export function rop3STimerDraw({ x, y, limitMs, elapsedMs, totalSec, show = 1, l
  *  dmFillRectBlendingRGB3 / dmFillRectRGB and `assets.stimerImage`
  *  (i/IMG_STIMER, GM_DrawEffectClip anchor 9). */
 export function paintRoP3SelectBar(ctx, plan, assets = {}, prims) {
-  const { dmFillRectBlendingAlphaRGB3, dmFillRectAlphaRGB, drawGlyph, cells, walk, css } = prims;
+  const { dmFillRectBlendingAlphaRGB3, dmFillRectAlphaRGB } = prims;
   const audit = { fills: 0, blends: 0, texts: 0, cmEff: null, stimer: null };
   for (const c of plan.calls) {
     if (c[0] === 'blendA') { dmFillRectBlendingAlphaRGB3(ctx, c[1], c[2], c[3], c[4], c[5], c[6], c[7]); audit.blends += 1; }
     else if (c[0] === 'fillA') { dmFillRectAlphaRGB(ctx, c[1], c[2], c[3], c[4], c[5], c[6]); audit.fills += 1; }
-    else if (c[0] === 'cmEff') {
-      if (typeof assets.cmEff === 'function') {
-        const cm = assets.cmEff(ctx, { slot: c[1], x: c[2], y: c[3], dir: c[4], flags: c[5], advance: plan.advance ?? true });
-        audit.cmEff = 'drawn';
-        // the drawn motion/cell (SP_drawSprite return), published alongside the
-        // call list so a host lane can observe the check sprite's live state
-        if (cm && Number.isInteger(cm.action) && Number.isInteger(cm.cell)) audit.cmEffState = { action: cm.action, cell: cm.cell };
-      } else audit.cmEff = 'refused: s/SPR_CM_EFF sprite drawer not supplied by the host';
-    } else if (c[0] === 'stimer') audit.stimer = 'refused: no live timer state (EventMgr_drawSTimer @0x48d64 needs limit/elapsed)';
+    else if (c[0] === 'cmEff') paintRoP3SelectCmEff(ctx, assets, c, plan, audit);
+    else if (c[0] === 'stimer') audit.stimer = 'refused: no live timer state (EventMgr_drawSTimer @0x48d64 needs limit/elapsed)';
     else if (c[0] === 'round') { if (prims.roundLineRect) prims.roundLineRect(ctx, c[1], c[2], c[3], c[4], c[5], c[6], c[7]); audit.stimer = 'drawn'; }
     else if (c[0] === 'blend') { if (prims.dmFillRectBlendingRGB3) prims.dmFillRectBlendingRGB3(ctx, c[1], c[2], c[3], c[4], c[5], c[6]); }
     else if (c[0] === 'fill') { if (prims.dmFillRectRGB) prims.dmFillRectRGB(ctx, c[1], c[2], c[3], c[4], c[5]); }
     else if (c[0] === 'clip') {
       const img = assets.stimerImage ?? null;
-      if (img) ctx.drawImage(img, c[5], c[6], c[3], c[4], c[1], c[2], c[3], c[4]); // anchor 9 = top-left
+      if (img) blitRop3Image(ctx, img, c[1], c[2], { sx: c[5], sy: c[6], sw: c[3], sh: c[4], dw: c[3], dh: c[4] }); // anchor 9 = top-left
       else audit.stimer = 'refused: i/IMG_STIMER not supplied by the host';
     }
   }
-  const font = assets.font?.font ?? assets.font ?? null;
-  if (font && typeof font.glyphForChar === 'function') {
-    for (const t of plan.texts) {
-      const hex = `#${t.rgb.toString(16).padStart(6, '0')}`;
-      // Choice option labels use HF_DrawText2/3 (@0x42df4 -> @0x68b8c -> @0x68ac0 -> @0x67d78),
-      // which never treats PanicR tokens (pause/look/speed) as controls.
-      for (const g of walk(cells(t.label), { x: t.x, y: t.y, width: t.width, pauseSkip: 0x7f, baseColor: hex, panicControls: false }).glyphs) drawGlyph(ctx, font, g.char, g.x, g.y, css(g.color));
-      audit.texts += 1;
-    }
-  }
+  audit.texts += paintRoP3SelectTexts(ctx, plan, assets, prims);
   return audit;
 }

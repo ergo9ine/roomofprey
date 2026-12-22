@@ -4,13 +4,15 @@
 import { ROP5_HUD_FORM_ID, roP5HudFormOps } from '../ui/hud.js';
 import { createRoP5Backlog, createRoP5BacklogCache, roP5BacklogTouch, stepRoP5Backlog, roP5BacklogView, roP5BacklogSummary, roP5BacklogNameOf, roP5BacklogArtCfg } from '../ui/backlog.js';
 import { isRoP5TypingEnd, rop5ChoiceInfoRect, rop5TalkButtonRect, rop5TalkPressStep, rop5TalkVoiceMarkOp } from '../ui/dialogue.js';
+import { rop5HudTouchStep } from '../ui/hud.js';
 import { createRoP5InvenModel, handleRoP5InvenTouch, rop5InvenFormGeometry, rop5InvenRequiredImages, rop5InvenRequiredSets, rop5InvenWithDrawerAnimStart } from '../ui/inven.js';
+import { rop5FireInvenItemEvent } from './boot-inventory-action.js';
 import { roP5AcquisitionScreenOf } from '../ui/router.js';
 import { pressRoP5Staff, rop5StaffPressSkip } from '../render/staff.js';
 import { rop5FieldTouchTarget, clampRoP5FieldCamera, setRoP5Cursor } from '../render/field.js';
 import { noteRoP5Touch } from '../core/minigames/qte-engine.js';
 import { roP5MontageAction, roP5MontagePress, roP5MontageControlAt } from '../core/minigames/montage.js';
-import { cancelRoP5Jigsow } from '../core/minigames/jigsaw.js';
+import { cancelRoP5Jigsow, handleRoP5JigsowInput } from '../core/minigames/jigsaw.js';
 import { ROP5_SCRATCH_CANCEL_RECT, ROP5_SCRATCH_STATE, cancelRoP5Scratch } from '../core/minigames/scratch.js';
 import { pressRoP5Keypad, roP5KeypadSurface, hitTestRoP5Keypad } from '../core/minigames/keypad.js';
 import { roP5RollTouchDown, roP5RollDrag, roP5RollFlick, roP5RollCancel, roP5RollSurface, roP5RollRows } from '../core/minigames/roll.js';
@@ -79,17 +81,27 @@ function rop5PlayDoorCursorMot(rt, hit) {
 
 function rop5PlayItemCursorSetNo(rt) {
   try {
+    const snap = typeof rt.item?.snapshot === 'function' ? rt.item.snapshot() : null;
+    if (snap && typeof snap === 'object') {
+      // The Item snapshot is authoritative: an explicitly empty cursor
+      // (consumed/force-removed/unequipped, or the row-0 placeholder)
+      // must never be overridden by a stale HUD equipped copy.
+      const equipped = rop5PlayEquippedItem(rt, snap);
+      if (equipped && Number.isInteger(equipped.imgSet) && equipped.imgSet >= 0) return equipped.imgSet;
+      const cursorItem = rt.item?.isItemCursorState?.() ? rt.item.cursorItem?.() : null;
+      if (Number.isInteger(cursorItem) && cursorItem > 0) {
+        const ref = rop5PlayTableImgRef(rt, cursorItem);
+        if (Number.isInteger(ref.imgSet) && ref.imgSet >= 0) return ref.imgSet;
+      }
+      return -1;
+    }
+    // No readable snapshot lane at all (not-yet-queried): only then may
+    // a directly published equipped value stand.
     const direct = rt.equippedItem ?? rt.hudState?.equippedItem;
+    const directIdx = direct?.itemIdx;
+    if (Number.isInteger(directIdx) && directIdx <= 0) return -1;
     const directSet = direct?.itemSetNo ?? direct?.imgSet;
     if (Number.isInteger(directSet) && directSet >= 0) return directSet;
-    const snap = typeof rt.item?.snapshot === 'function' ? rt.item.snapshot() : null;
-    const equipped = snap ? rop5PlayEquippedItem(rt, snap) : null;
-    if (equipped && Number.isInteger(equipped.imgSet) && equipped.imgSet >= 0) return equipped.imgSet;
-    const cursorItem = rt.item?.isItemCursorState?.() ? rt.item.cursorItem?.() : null;
-    if (Number.isInteger(cursorItem) && cursorItem >= 0) {
-      const ref = rop5PlayTableImgRef(rt, cursorItem);
-      if (Number.isInteger(ref.imgSet) && ref.imgSet >= 0) return ref.imgSet;
-    }
   } catch { /* expected: partial item mock leaves the cursor item set unset */ }
   return -1;
 }
@@ -121,7 +133,11 @@ export function rop5PlayFieldTouch(rt, rec, x, y) {
       rt.refuse(`rop5-play-event:${String(err?.message ?? err)}`);
     }
     rt.eventLog.push(`field-touch:uid${hit.uid}:ev${hit.event}`);
-    if (fired === 'fired') { rt.phase = 'scene'; rt.world = 'ingame'; }
+    if (fired === 'fired') {
+      rt.itemChangeBlock = null;
+      rt.phase = 'scene';
+      rt.world = 'ingame';
+    }
     return rt.frozenPlay({ status: 'release', seq: rec.seq, handled: true, verb: 'field-event', uid: hit.uid, event: hit.event, fired });
   }
 
@@ -341,12 +357,25 @@ export function rop5PlayCloseInvenDrawer(rt, via = 'touch') {
 function rop5PlayInvenUse(rt, r, rec) {
   if (Number.isInteger(r.slot) && r.slot >= 0) rt.item.setCurSelItemSlotIdx?.(r.slot);
   if (Number.isInteger(r.itemIdx) && r.itemIdx >= 0) rt.item.useSpecificItem(r.itemIdx);
+  // Reconcile the HUD badge with the authoritative cursor right away:
+  // a placeholder (item 0) or a refused equip leaves it empty, never stale.
+  if (rt.hudState) {
+    try { rt.hudState.equippedItem = rop5PlayEquippedItem(rt); }
+    catch { rt.hudState.equippedItem = null; }
+  }
   rt.eventLog.push(`inven:use:${r.itemIdx}`);
   rt.gameSwitch?.setTutorialSwitch?.(1, 0);
   rt.gameSwitch?.setTutorialSwitch?.(2, 0);
   rt.closeInvenDrawer('use');
+  // CloseInven use leg (@0x1540fe): queue the SET_03 +8 event through the
+  // session dispatch (relative id; the session adds defOffset). Firing
+  // after the equip mirrors the native close tail landing before the
+  // queued block's next manager tick. Suppressed rows fire nothing.
+  const actionEvent = rop5FireInvenItemEvent(rt, r.itemIdx, 'use');
+  if (actionEvent.fired) rt.eventLog.push(`inven:event:${actionEvent.eventId}`);
   return rt.frozenPlay({
     status: r.status, seq: rec.seq, handled: true, blocked: true, verb: 'inven-use', slot: r.slot, itemIdx: r.itemIdx,
+    useEventId: actionEvent.eventId, eventId: actionEvent.eventId, eventFired: actionEvent.fired,
   });
 }
 
@@ -354,13 +383,18 @@ function rop5PlayInvenPassChar(rt, r, rec) {
   // The native pass strip answers the release-inside with the same UI
   // sound 15 click as the carousel arrows (guest-oracle probed).
   try { rt.audio?.playUiSound?.(15); } catch { /* expected: headless/test host without audio */ }
+  // CloseInven pass leg (@0x15407a): queue the SET_03 +12 event before
+  // the pass-char byte is stored; the queued block runs next tick.
+  const actionEvent = rop5FireInvenItemEvent(rt, r.itemIdx, 'pass-char');
   if (Number.isInteger(r.charId) && r.charId >= 0) rt.item.setPassChar?.(r.charId);
   rt.eventLog.push(`inven:pass-char:${r.charId}`);
+  if (actionEvent.fired) rt.eventLog.push(`inven:event:${actionEvent.eventId}`);
   rt.gameSwitch?.setTutorialSwitch?.(1, 0);
   rt.gameSwitch?.setTutorialSwitch?.(6, 0);
   rt.closeInvenDrawer('pass-char');
   return rt.frozenPlay({
     status: r.status, seq: rec.seq, handled: true, blocked: true, verb: 'inven-pass-char', charId: r.charId,
+    passEventId: actionEvent.eventId, eventId: actionEvent.eventId, eventFired: actionEvent.fired,
   });
 }
 
@@ -428,6 +462,9 @@ export function rop5PlayHudSync(rt) {
     if (serial === rt.hudFormSerial) return;
     rt.hudFormSerial = serial;
     Object.assign(rt.hudState, rt.rop5InitPlayHudState());
+    // The fresh-Form-1 state carries no equipped key: clear any stale
+    // badge explicitly instead of letting it survive the reset.
+    rt.hudState.equippedItem = null;
   }
 
 function rop5PlayHudBacklogUp(rt) {
@@ -601,7 +638,16 @@ function rop5PlayTableImgRef(rt, itemIdx) {
 
 export function rop5PlayEquippedItem(rt, snap = null) {
   const s = snap ?? rt.item.snapshot();
-  if (s.useMode !== 1 || !(s.curItem >= 0)) return null;
+  if (!s || typeof s !== 'object') return null;
+  // Authoritative cursor only: `IsItemCursorState` needs a live slot
+  // (`curSlot != -1` @0x14f1cc) with useMode 1, and the row-0 placeholder
+  // (item 0, `none`) is never an equipped tool — it is the empty-belt
+  // sentinel the carousel draws in blank slots. Consumption and script
+  // force-removal land here as curItem -1 / curSlot -1, i.e. empty.
+  if (s.useMode !== 1 || !Number.isInteger(s.curItem) || s.curItem <= 0) return null;
+  if (Number.isInteger(s.curSlot) && s.curSlot < 0) return null;
+  if (Number.isInteger(s.curSlot) && Array.isArray(s.slots)
+    && Number.isInteger(s.slots[s.curSlot]) && s.slots[s.curSlot] !== s.curItem) return null;
   const tableRef = rop5PlayTableImgRef(rt, s.curItem);
   const givenSet = Number.isInteger(s.curSlot) && s.curSlot >= 0 ? s.imgSets?.[s.curSlot] : -1;
   const givenNo = Number.isInteger(s.curSlot) && s.curSlot >= 0 ? s.imgNos?.[s.curSlot] : undefined;
@@ -687,10 +733,27 @@ function rop5PlayPassCharSetNo(rt, st) {
   } catch { /* expected: malformed SET_06 row leaves the pass char box hidden */ return null; }
 }
 
+function rop5ValidHudEquipped(equipped) {
+  if (!equipped || typeof equipped !== 'object') return null;
+  if (Number.isInteger(equipped.itemIdx) && equipped.itemIdx <= 0) return null;
+  const setNo = equipped.itemSetNo ?? equipped.imgSet;
+  if (!Number.isInteger(setNo) || setNo < 0) return null;
+  return equipped;
+}
+
 function rop5PlayHudEquipped(rt, st) {
-  const live = st?.equippedItem ?? rt.hudState?.equippedItem ?? null;
-  if (live !== null) return live;
-  try { return rop5PlayEquippedItem(rt); } catch { return null; }
+  // Explicit live props win — including an explicit `null`, which is the
+  // authoritative "nothing equipped" after consumption, script
+  // force-removal, or manual unequip. Falling back to the cached HUD
+  // copy there resurrected the consumed tool and trapped `itemBut` in
+  // its unequip branch forever.
+  if (st && typeof st === 'object' && 'equippedItem' in st && st.equippedItem !== undefined) {
+    return rop5ValidHudEquipped(st.equippedItem);
+  }
+  // No live props yet (not-yet-queried): derive from the Item snapshot.
+  // Only an unreadable snapshot lane may fall back to the cached copy.
+  try { return rop5ValidHudEquipped(rop5PlayEquippedItem(rt)); }
+  catch { return rop5ValidHudEquipped(rt.hudState?.equippedItem); }
 }
 
 function rop5PlayHudToggleTouch(rt, rec, touchPhase, state) {
@@ -760,6 +823,7 @@ export function rop5PlayHudControlTouch(rt, rec, touchPhase) {
       rt.cflUiBridge?.syncHud?.(rop5PlayHudBridgeState(rt) ?? { active: false });
       return toggleHit;
     }
+    const capturedBefore = rt.hudState.capturedControl ?? null;
     const res = rt.rop5StepHudControl(liveState, touchPhase, rec, {
       surface: rt.surface,
       form: rop5PlayHudFormArg(rt),
@@ -768,7 +832,14 @@ export function rop5PlayHudControlTouch(rt, rec, touchPhase) {
         try { rt.audio.playUiSound(id); } catch { /* expected: : headless/test host without audio element or unloaded SET_31 */ }
       },
       openMenu: (via) => (via === 'itembut' ? rt.frozenPlay(rt.openInvenDrawer(via)) : rt.openInGameMenu(via)),
-      unequipItem: () => { rt.item.useSpecificItem(-1); rt.eventLog.push('inven:unequip'); },
+      unequipItem: () => {
+        rt.item.useSpecificItem(-1);
+        // Manual unequip is authoritative immediately: drop the cached
+        // badge so the next `itemBut` press opens the drawer instead of
+        // repeating the unequip branch against a stale equipped copy.
+        if (rt.hudState) rt.hudState.equippedItem = null;
+        rt.eventLog.push('inven:unequip');
+      },
       runScript: (id) => {
         if (!Number.isInteger(id) || id < 0) return;
         try { rt.session.runEventScript(id, false); } catch (err) { rt.refuse(`rop5-play-event:${String(err?.message ?? err)}`); }
@@ -796,8 +867,28 @@ export function rop5PlayHudControlTouch(rt, rec, touchPhase) {
         return true;
       },
     });
-    if (res) rt.cflUiBridge?.syncHud?.(rop5PlayHudBridgeState(rt) ?? { active: false });
-    return res ? rt.frozenPlay(res) : null;
+    if (res) {
+      rt.cflUiBridge?.syncHud?.(rop5PlayHudBridgeState(rt) ?? { active: false });
+      return rt.frozenPlay(res);
+    }
+    // Gate-blocked HUD taps are consumed by the HUD form, never leaked
+    // to the field hotspot behind the panel (tutorial-gated pause at
+    // 916,51 fired uid12 in the audit). The bound step lane normally
+    // answers these itself; this lane keeps the guarantee for hosts
+    // whose step returns null on a gated verdict. Pure `null` (outside
+    // every HUD rect) still falls through to normal field taps.
+    if (capturedBefore) liveState.capturedControl = capturedBefore;
+    const gated = rop5HudTouchStep(liveState, touchPhase, rec.x, rec.y, rt.surface, rop5PlayHudFormArg(rt));
+    if (gated && gated.consumed && !gated.fallthrough && gated.gate) {
+      rt.hudState.capturedControl = gated.nextCaptured;
+      const status = touchPhase === 'press' ? 'down' : touchPhase === 'moved' ? 'moved' : 'release';
+      rt.cflUiBridge?.syncHud?.(rop5PlayHudBridgeState(rt) ?? { active: false });
+      return rt.frozenPlay({
+        status, seq: rec.seq, handled: true, blocked: true,
+        panel: gated.control, verb: `${gated.control}-gated`, type: 0, gate: gated.gate,
+      });
+    }
+    return null;
   }
 
 function rop5PlayHudPressedPanel(hudState) {
@@ -954,6 +1045,7 @@ function rop5PlayBacklogBridgeView(rt, baseView = null) {
   return {
     ...view,
     entries,
+    patchPolicy: rt.playPatchPolicy,
     ...(hasOffset ? { scrollOffset: rt.backlog.offset } : {}),
   };
 }
@@ -1161,7 +1253,10 @@ export function rop5PlayHandlePlayCancelledTouch(rt, rec) {
     if (rt.dialMachine) rt.dialMachine.cancelPressed = false;
     rt.dialPointer = { down: null, move: null, up: false, cancel: false };
     if (rt.montage) rt.montage = roP5MontagePress(rt.montage, null);
-    if (rt.jigsow) { rt.jigsowTouch.held = false; rt.jigsow.cancelPressed = false; }
+    if (rt.jigsow) {
+      rt.jigsowInputs.length = 0;
+      handleRoP5JigsowInput(rt.jigsow, { type: 'clear' });
+    }
     const r = rt.routerHandles(rec);
     const b = rt.backlogTouch(rec);
     const h = rt.hudControlTouch(rec, 'cancelled');
@@ -1281,11 +1376,18 @@ function rop5PlayMovedKeypad(rt, rec) {
   return rt.frozenPlay({ status: 'moved', seq: rec.seq, handled: true, verb: 'keypad-move' });
 }
 
+function queueJigsowPoint(rt, type, x, y) {
+  const queue = rt.jigsowInputs;
+  const last = queue.at(-1);
+  // Only the latest coordinates matter between two draws. Keep both
+  // gesture boundaries even when the browser delivers a complete drag.
+  if (last?.type === 'move' || (last?.type === 'release' && type === 'release')) queue.pop();
+  queue.push({ type, x, y });
+}
+
 function rop5PlayMovedJigsowDial(rt, rec) {
   if (rt.jigsowLive()) {
-    rt.jigsowTouch.point = [rec.x, rec.y];
-    if (rt.jigsowGeom?.cancel && rt.downPoint) rt.jigsow.cancelPressed = rt.rectHit(rt.jigsowGeom.cancel, rec.x, rec.y)
-      && rt.rectHit(rt.jigsowGeom.cancel, rt.downPoint.x, rt.downPoint.y);
+    queueJigsowPoint(rt, 'move', rec.x, rec.y);
     return rt.frozenPlay({ status: 'moved', seq: rec.seq, verb: 'jigsow-move' });
   }
   if (rt.dialMachine && rt.session?.waits?.().includes('minigame-dial-lock')) {
@@ -1371,10 +1473,7 @@ function rop5PlayHandleTouchMoved(rt, rec) {
 
 function rop5PlayHandlePressOwners(rt, rec) {
   if (rt.jigsowLive()) { // __Update press leg @0x163784 (first-hit grab)
-    rt.jigsowTouch.down = [rec.x, rec.y];
-    rt.jigsowTouch.point = [rec.x, rec.y];
-    rt.jigsowTouch.held = true;
-    rt.jigsow.cancelPressed = rt.jigsow.state === 0 && rt.jigsowGeom?.cancel && rt.rectHit(rt.jigsowGeom.cancel, rec.x, rec.y);
+    rt.jigsowInputs.push({ type: 'press', x: rec.x, y: rec.y });
     return rt.frozenPlay({ status: 'down', seq: rec.seq, verb: 'jigsow-press' });
   }
   // [p5-C33 fix] touch-type 1 shows the key's press overlay (Show(1)
@@ -1542,13 +1641,12 @@ if (rt.jigsowLive() && rt.jigsowGeom?.cancel
       // CancelBtn ACT3 @0x163666 (release-inside, the ACT @0x1a067e rule):
       // arms the cancel id and starts the exit fade (controller gate:
       // INTRO/PLAYING only — ChangeState(1) disables the button).
+      rt.jigsowInputs.length = 0;
       cancelRoP5Jigsow(rt.jigsow);
       return rt.frozenPlay({ status: 'release', seq: rec.seq, handled: true, verb: 'jigsow-cancel' });
     }
 if (rt.jigsowLive()) { // __Update release leg @0x163844 (snap-or-stay)
-      rt.jigsowTouch.up = true;
-      rt.jigsowTouch.held = false;
-      rt.jigsow.cancelPressed = false;
+      queueJigsowPoint(rt, 'release', x, y);
       return rt.frozenPlay({ status: 'release', seq: rec.seq, handled: true, verb: 'jigsow-release' });
     }
 if (rt.dialMachine && rt.session?.waits?.().includes('minigame-dial-lock')) {

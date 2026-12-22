@@ -5,7 +5,7 @@ import { getRoP5Text } from '../core/tables.js';
 import { planRoP5TalkChrome, rop5BuildPlayTalkOverlay } from '../render/form-paint.js';
 import { describeRoP5Cut, describeRoP5Frame, paintRoP5Frame } from '../render/sprite.js';
 import { describeRoP5NextCut, freshRoP5Anim } from '../core/sprite-anim.js';
-import { ROP5_NAME_COLORS, ROP5_TYPE_MAX_LINES, boxKindForPrintType, choiceRowColors, createRoP5Typewriter, getRoP5ChoiceRows, isRoP5TypingEnd, layoutRoP5Dialogue, normalizeRoP5PrintAlign, printAnchorFor, printTextBox, resolveRoP5Speaker, stripRoP5Line, typewriterLineClip } from '../ui/dialogue.js';
+import { ROP5_NAME_COLORS, ROP5_TYPE_MAX_LINES, boxKindForPrintType, choiceRowColors, createRoP5Typewriter, getRoP5ChoiceRows, isRoP5TypingEnd, layoutRoP5Dialogue, normalizeRoP5PrintAlign, printAnchorFor, printTextBox, resolveRoP5Speaker, rop5TalkDisplayText, stripRoP5Line, typewriterLineClip } from '../ui/dialogue.js';
 import { paintRoP5Scene, resolveRoP5MarkerSprite } from '../render/scene.js';
 import { roP5TimeUpPlan } from '../ui/screens.js';
 import { alignCflX as alignRoP5X } from '../../../platform/primitives/cfl-draw.js';
@@ -56,10 +56,11 @@ export function rop5PlayMountLine(rt, e) {
       ROP5_TYPE_MAX_LINES,
       Math.max(1, Math.round(box.h / layoutPitch)),
     );
-    const layout = layoutRoP5Dialogue(bytes, { maxWidth: box.w, maxLines, measure: rt.measureBytes });
+    const layout = layoutRoP5Dialogue(bytes, { maxWidth: box.w, maxLines, measure: rt.measureBytes, patchPolicy: rt.playPatchPolicy });
     rt.print = {
       bytes,
       text: e.text,
+      displayText: rop5TalkDisplayText(e.text, bytes, rt.playPatchPolicy),
       speaker: e.speaker,
       voice: e.voice,
       layout,
@@ -78,7 +79,7 @@ export function rop5PlayMountLine(rt, e) {
 export function rop5PlayPrintableText(rt) {
     if (!rt.print) return null;
     return rt.print.layout.lines
-      .map((ln) => new TextDecoder().decode(stripRoP5Line(rt.print.bytes, ln.start, ln.end)))
+      .map((ln) => new TextDecoder().decode(stripRoP5Line(rt.print.bytes, ln.start, ln.end, { patchPolicy: rt.playPatchPolicy })))
       .join('\n');
   }
 
@@ -687,6 +688,7 @@ function rop5PlayFieldSceneOpts(rt, opts = {}) {
   const map = opts.map ?? rt.fieldMap;
   const fieldOpts = {
     clues: [],
+    assets: rt.mount?.assets,
     cursor: opts.cursor ?? null,
     phase: rt.frames,
     objShow: (uid) => (typeof rt.objShowBit === 'function' ? rt.objShowBit(map, uid) : 1),
@@ -717,29 +719,26 @@ function rop5PlayOffsetFieldView(view, shakeY) {
   };
 }
 
-function rop5PlaySubFieldInset(surface) {
-  const W = surface?.width ?? 960;
-  const H = surface?.height ?? 640;
-  const w = Math.max(0, Math.min(W, 610));
-  const h = Math.max(0, Math.min(H, 384));
+function rop5PlaySubFieldInset(view) {
+  const { field, camera } = view;
   return Object.freeze({
-    x: Math.max(0, Math.round((W - w) / 2)),
-    y: Math.max(0, Math.round((H - h) / 2)),
-    w,
-    h,
+    x: -(camera.offsetX ?? 0), y: -(camera.offsetY ?? 0),
+    w: Math.min(field.width, camera.viewW), h: Math.min(field.height, camera.viewH),
   });
 }
 
 function rop5PlaySceneSubFieldPlan(rt, shakeY = 0) {
-  const subView = rop5PlayOffsetFieldView(rt.subFieldView, shakeY);
+  if (!rt.subfield?.ready) return null;
+  const subView = rop5PlayOffsetFieldView(rt.fieldView, shakeY);
   if (!subView) return null;
   const W = rt.surface?.width ?? 960;
   const H = rt.surface?.height ?? 640;
   const bridge = roP5FieldSceneView(subView, rop5PlayFieldSceneOpts(rt, {
-    observeActive: false,
-    map: rt.subfield?.map ?? rt.fieldMap,
+    observeActive: rt.hudState?.observeActive === true && rt.fieldObservable !== false,
+    cursor: rt.fieldCursor,
+    map: rt.subfield.map,
   }));
-  const inset = rop5PlaySubFieldInset(rt.surface);
+  const inset = rop5PlaySubFieldInset(subView);
   const dimBox = Object.freeze({ x: 0, y: 0, w: W, h: H });
   const dim = Object.freeze({
     stage: 'slmBg',
@@ -756,8 +755,8 @@ function rop5PlaySceneSubFieldPlan(rt, shakeY = 0) {
     stage: 'slmBg',
     kind: 'sprite',
     role: 'subfield-border',
-    x: W >> 1,
-    y: H >> 1,
+    x: inset.x + (inset.w >> 1),
+    y: inset.y + (inset.h >> 1),
     setNo: pair.setNo,
     dataIdx: pair.dataIdx,
     cutIdx: 0,
@@ -775,19 +774,21 @@ function rop5PlaySceneSubFieldPlan(rt, shakeY = 0) {
     field: bridge.field,
     elements: bridge.elements ?? bridge.field?.elements ?? [],
     fx: bridge.fx,
-    ops: Object.freeze([dim, border]),
+    ops: Object.freeze([border]),
   };
 }
 
 function rop5PlaySceneFieldBridge(rt, cluePaint, shakeY = 0) {
   const observeActive = rt.hudState?.observeActive === true && rt.fieldObservable !== false;
   const spotState = rop5PlayCameraSpotlightState(rt);
-  const fieldView = rop5PlayOffsetFieldView(rt.fieldView, shakeY);
+  const parent = rt.parentField;
+  const fieldView = rop5PlayOffsetFieldView(parent ? parent.view : rt.fieldView, shakeY);
   const fieldBridge = fieldView
     ? roP5FieldSceneView(fieldView, rop5PlayFieldSceneOpts(rt, {
-      cursor: rt.fieldCursor,
+      map: parent ? parent.map : rt.fieldMap,
+      cursor: parent ? null : rt.fieldCursor,
       cameraSpotlight: spotState,
-      observeActive,
+      observeActive: !parent && observeActive,
     }))
     : { slm: false, field: null, fx: [] };
   const subFieldPlan = rop5PlaySceneSubFieldPlan(rt, shakeY);
@@ -1024,7 +1025,7 @@ function rop5PlayTalkPrintPayload(rt, smallUi, mono, hasMono) {
     payload: {
       active: true,
       printForm,
-      text: rt.print.text,
+      text: rt.print.displayText ?? rt.print.text,
       bytes: rt.print.bytes,
       tw: rt.print.tw,
       typingEnd: isRoP5TypingEnd(rt.print.tw),
@@ -1325,6 +1326,7 @@ export function rop5PlaySceneView(rt, timerPaint = null, qteOps = rt.lastQteOps,
     return {
       viewW: rt.surface.width,
       viewH: rt.surface.height,
+      patchPolicy: rt.playPatchPolicy,
       state1: rt.world !== 'mainmenu' && (rt.phase === 'scene' || rt.phase === 'done'),
       slm: rop5PlaySceneSlm(fieldBridge, subFieldPlan),
       fight: fightPaint.fight.gate,
@@ -1380,6 +1382,39 @@ export function rop5PlaySceneView(rt, timerPaint = null, qteOps = rt.lastQteOps,
     };
   }
 
+function rop5PlayOffscreenSource() {
+  if (typeof globalThis.OffscreenCanvas === 'function') return globalThis.OffscreenCanvas;
+  const doc = globalThis.document;
+  if (doc && typeof doc.createElement === 'function') return doc;
+  return null;
+}
+
+function rop5PlayAcquireJigsowOffscreen(rt, width, height) {
+  const source = rop5PlayOffscreenSource();
+  if (!source) return null;
+  const pool = rt._jigsowGlowOff;
+  if (pool && pool.source === source && pool.off && pool.ctx) {
+    if (pool.width !== width) { pool.off.width = width; pool.width = width; }
+    if (pool.height !== height) { pool.off.height = height; pool.height = height; }
+    if (typeof pool.ctx.setTransform === 'function') pool.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    pool.ctx.globalAlpha = 1;
+    pool.ctx.globalCompositeOperation = 'source-over';
+    if (typeof pool.ctx.clearRect === 'function') pool.ctx.clearRect(0, 0, width, height);
+    return { off: pool.off, ctx: pool.ctx };
+  }
+  const off = rop5PlayCreateOffscreen(width, height);
+  let offCtx = null;
+  try {
+    offCtx = off?.getContext?.('2d') ?? null;
+  } catch { /* expected: offscreen context unavailable */ }
+  if (!off || !offCtx || typeof offCtx.fillRect !== 'function') {
+    rt._jigsowGlowOff = null;
+    return null;
+  }
+  rt._jigsowGlowOff = { off, ctx: offCtx, width, height, source };
+  return { off, ctx: offCtx };
+}
+
 function rop5PlayCreateOffscreen(width, height) {
   try {
     const Ctor = globalThis.OffscreenCanvas;
@@ -1400,12 +1435,8 @@ function rop5PlayCreateOffscreen(width, height) {
 function rop5PlayPaintJigsowGlow(rt, op, framePlan, assets) {
   const W = rt.surface?.width ?? 960;
   const H = rt.surface?.height ?? 640;
-  const off = rop5PlayCreateOffscreen(W, H);
-  let offCtx = null;
-  try {
-    offCtx = off && typeof off.getContext === 'function' ? off.getContext('2d') : null;
-  } catch { offCtx = null; }
-  if (!off || !offCtx || typeof offCtx.fillRect !== 'function') {
+  const acquired = rop5PlayAcquireJigsowOffscreen(rt, W, H);
+  if (!acquired) {
     rt.ctx2d.save();
     try {
       if ('globalCompositeOperation' in rt.ctx2d) rt.ctx2d.globalCompositeOperation = 'lighter';
@@ -1415,6 +1446,8 @@ function rop5PlayPaintJigsowGlow(rt, op, framePlan, assets) {
       rt.ctx2d.restore();
     }
   }
+  const off = acquired.off;
+  const offCtx = acquired.ctx;
   const count = paintRoP5Frame(offCtx, framePlan, { image: (i) => assets.spriteImage?.(op.image, i) });
   offCtx.globalCompositeOperation = 'source-atop';
   offCtx.fillStyle = '#ffffff';
@@ -1464,8 +1497,14 @@ export function rop5PlayPaintJigsowPieceOp(rt, op, assets) {
 export function rop5PlayPaintJigsowOverlay(rt, assets) {
     // [P5-C31] paint the mounted Jigsaw over the scene when not bridged via
     // Form 37 `cfl-ui` (an unloaded set silent-skips like the engine).
-    if (rt.jigsowBridged === true) return 0;
-    if (!rt.ctx2d || !rt.jigsow || !rt.session?.waits?.().includes('minigame-jigsow')) return 0;
+    if (rt.jigsowBridged === true) {
+      if (rt._jigsowGlowOff) rt._jigsowGlowOff = null;
+      return 0;
+    }
+    if (!rt.ctx2d || !rt.jigsow || !rt.session?.waits?.().includes('minigame-jigsow')) {
+      if (rt._jigsowGlowOff) rt._jigsowGlowOff = null;
+      return 0;
+    }
     let added = 0;
     const jp = planRoP5Jigsow(rt.jigsow);
     const scenePaint = rt.jigsowScenePaint === true;

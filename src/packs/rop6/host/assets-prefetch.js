@@ -10,6 +10,7 @@
  */
 
 import { BoundedAssetCache, releaseDrawable } from '../../../platform/adapters/resource-scope.js';
+import { Rop6FrameImageCache } from './ui-image-cache.js';
 import { createAsyncFormPrefetchGate } from '../../../platform/ui-stack/prefetch-gate.js';
 import { parseRoP6FaceMetrics, layoutRoP6DeviceText, paintRoP6DeviceText, roP6DeviceTextString } from '../render/text.js';
 import { createRoP6TxtMeasurer, roP6TxtFormRects } from '../render/text-painter.js';
@@ -17,13 +18,19 @@ import { createRoP6SlmResolver, parseRoP6Field } from '../render/field.js';
 import { rop6MissionLocationForField } from '../ui/mission.js';
 import { parseRoP6CostumeCatalog } from '../render/costume.js';
 import { parseRoP6Form } from '../ui/forms.js';
-import { rop6PrefetchFormArt } from '../render/ui-art-host.js';
+import { ROP6_HUD_FORM_INDEX, ROP6_HUD_FRAME_CELLS } from '../ui/hud.js';
+import { rop6CachedFormArt, rop6PrefetchFormArt } from '../render/ui-art-host.js';
 import { sliceRop6TypingPlan } from '../render/play-overlay.js';
 import { planRoP6Frame, paintRoP6FramePlanned, roP6SpriteGroupSlotForState } from '../render/frame.js';
 import { roP6CutAtTick, rop6SettledSteady } from '../render/spritestate.js';
 import { parseRoP6SpriteSet } from '../render/sprite.js';
 import { paintRoP6FieldOps } from '../render/paint.js';
 import { rop6CreateFaCaches } from './state.js';
+import {
+  rop6HubGuideWarmSets,
+  rop6IngameGuideWarmSets,
+} from './entry-guide.js';
+import { rop6FirstCashHelpWarmSets } from './cash-help.js';
 
 /** @param {any} h */
 function installRop6Font(h) {
@@ -146,6 +153,214 @@ function installRop6TxtDraw(h) {
   Object.assign(h, { rop6TxtDraw });
 }
 
+/** Leading slot counts to warm for the hidden-at-first mission banner (form index 5). */
+const ROP6_MISSION_WARM_CELLS = Object.freeze([
+  Object.freeze({ name: '_sgMissionBack', slots: 3 }),
+  Object.freeze({ name: '_sprMissionComp', slots: 1 }),
+]);
+
+/** Leading slot counts to warm for the hidden-at-first item popup (form index 14). */
+const ROP6_ITEMPOP_WARM_CELLS = Object.freeze([
+  Object.freeze({ name: '_sgPopBack0', slots: 3 }),
+  Object.freeze({ name: '_sgPopBack1', slots: 3 }),
+  Object.freeze({ name: '_sgItemBack', slots: 3 }),
+  Object.freeze({ name: '_sgUpStr', slots: 3 }),
+  Object.freeze({ name: '_sgNew', slots: 3 }),
+]);
+
+/**
+ * Scoped image warming per form index. The HUD entry keeps the prior
+ * hud-frames gate key and its two leading slots per cell in cell order.
+ * @type {Map<number, { gateKey: string, cells: ReadonlyArray<{ name: string, slots: number }> }>}
+ */
+const ROP6_FORM_IMAGE_WARM_SPECS = new Map([
+  [ROP6_HUD_FORM_INDEX, {
+    gateKey: 'hud-frames',
+    cells: ROP6_HUD_FRAME_CELLS.map((name) => ({ name, slots: 2 })),
+  }],
+  [5, { gateKey: 'mission-frames', cells: ROP6_MISSION_WARM_CELLS }],
+  [14, { gateKey: 'itempop-frames', cells: ROP6_ITEMPOP_WARM_CELLS }],
+]);
+
+/**
+ * Warm declared form images once their sprite metadata is ready through the art gate.
+ * Only the named leading slots in the spec are read from the corrected art tree.
+ * Hidden slots are requested alongside the visible form art so their images are not
+ * cold when those controls first appear. The warm stays best effort and it returns
+ * without warming when the ID caches were cleared while metadata loaded.
+ * @param {any} h
+ * @param {any} rec
+ * @param {any} ib
+ * @param {number} formIndex
+ * @returns {Promise<void>}
+ */
+async function warmRop6FormImages(h, rec, ib, formIndex) {
+  const spec = ROP6_FORM_IMAGE_WARM_SPECS.get(formIndex);
+  if (!spec) return;
+  try {
+    const slotsByName = rop6CachedFormArt(rec, ib)?.slotsByName;
+    if (!slotsByName) return;
+    const slots = spec.cells
+      .flatMap((cell) => slotsByName.get(cell.name)?.slice(0, cell.slots) ?? [])
+      .filter((slot) => slot && Number.isInteger(slot.set) && slot.set >= 0 && slot.set < 0xffff);
+    if (!slots.length) return;
+    const epoch = h.rop6WarmEpoch ?? 0;
+    await h.artPrefetchGate.prefetchForm(spec.gateKey, slots.map((slot) => String(slot.set)));
+    if ((h.rop6WarmEpoch ?? 0) !== epoch) return;
+    const pairs = new Map();
+    for (const slot of slots) {
+      collectRop6FormImagePairs(h.rop6VpfSpriteSets.get(slot.set), slot.data, pairs);
+    }
+    for (const [imageSetNo, image] of pairs.values()) h.rop6VpfImageEnsure(imageSetNo, image);
+  } catch { /* expected: hidden form image warming is best effort */ }
+}
+
+/**
+ * Warm SmallGoalManager icons from sprite set 307 without blocking activation.
+ * The art gate loads the sprite metadata and the epoch guard drops the warm
+ * when the ID caches were cleared while that metadata loaded. Data 0 and 1
+ * carry the icon pairs and every ready pair is ensured through the cache.
+ * @param {any} h
+ * @returns {Promise<void>}
+ */
+async function warmRop6SmallGoalImages(h) {
+  if (!h.artPrefetchGate) return;
+  try {
+    const epoch = h.rop6WarmEpoch ?? 0;
+    await h.artPrefetchGate.prefetchForm('small-goals', ['307']);
+    if ((h.rop6WarmEpoch ?? 0) !== epoch) return;
+    const pairs = new Map();
+    collectRop6FormImagePairs(h.rop6VpfSpriteSets.get(307), 0, pairs);
+    collectRop6FormImagePairs(h.rop6VpfSpriteSets.get(307), 1, pairs);
+    for (const [imageSetNo, image] of pairs.values()) h.rop6VpfImageEnsure(imageSetNo, image);
+  } catch { /* expected: SmallGoalManager icon warming is best effort */ }
+}
+
+/**
+ * Load sprite metadata through the art gate and visit each ready image set.
+ * The epoch guard drops the visit when caches were cleared while metadata loaded.
+ * Only the verified ready header image set reaches the visitor.
+ * @param {any} h
+ * @param {string} gateKey
+ * @param {number[]} sets
+ * @param {(imageSetNo: number) => void} visit
+ * @returns {Promise<void>}
+ */
+async function warmRop6SpriteSets(h, gateKey, sets, visit) {
+  const epoch = h.rop6WarmEpoch ?? 0;
+  await h.artPrefetchGate.prefetchForm(gateKey, sets.map((setNo) => String(setNo)));
+  if ((h.rop6WarmEpoch ?? 0) !== epoch) return;
+  for (const setNo of sets) {
+    const rec = h.rop6VpfSpriteSets?.get(setNo);
+    const imageSetNo = rec?.st === 'ready' ? rec.parsed?.header?.imageSetNo : null;
+    if (!Number.isInteger(imageSetNo) || imageSetNo < 0) continue;
+    visit(imageSetNo);
+  }
+}
+
+/**
+ * Queue the compressed container for one ready image set.
+ * Hosts without a background set prefetch skip the speculative warm.
+ * A refused warm stays silent so other sets can keep visiting.
+ * @param {any} h
+ * @param {number} imageSetNo
+ * @returns {void}
+ */
+function prefetchRop6CompressedSet(h, imageSetNo) {
+  try {
+    if (typeof h.boot?.assets?.prefetchSet !== 'function') return;
+    const pending = h.boot.assets.prefetchSet(imageSetNo);
+    if (pending && typeof pending.catch === 'function') void pending.catch(() => {});
+  } catch { /* expected: a refused speculative warm keeps going */ }
+}
+
+/**
+ * Warm eligible ingame guide sprite sets without opening the guide.
+ * The art gate loads the sprite metadata and the epoch guard drops the warm
+ * when the ID caches were cleared while that metadata loaded.
+ * @param {any} h
+ * @param {any} play
+ * @returns {Promise<void>}
+ */
+async function warmRop6IngameGuide(h, play) {
+  if (!h.artPrefetchGate) return;
+  try {
+    const sets = rop6IngameGuideWarmSets(h.boot?.tables, play);
+    if (!sets.length) return;
+    await warmRop6SpriteSets(h, 'ingame-guide', sets, (imageSetNo) => {
+      h.rop6VpfImageEnsure(imageSetNo, 0);
+    });
+  } catch { /* expected: ingame guide warming is best effort */ }
+}
+
+/**
+ * Warm eligible first CashShop help sprite sets without opening the guide.
+ * The metadata gate still runs on hosts without a background set prefetch.
+ * Without that capability the speculative container warm is skipped.
+ * @param {any} h
+ * @param {any} play
+ * @returns {Promise<void>}
+ */
+async function warmRop6FirstCashHelp(h, play) {
+  if (!h.artPrefetchGate) return;
+  try {
+    const sets = rop6FirstCashHelpWarmSets(h.boot?.tables, play);
+    if (!sets.length) return;
+    // Unlike the ingame warm, the cash warm only queues the compressed container.
+    // It avoids decoded RGBA work on a guide the player may never open.
+    await warmRop6SpriteSets(h, 'cash-help', sets, (imageSetNo) => {
+      prefetchRop6CompressedSet(h, imageSetNo);
+    });
+  } catch { /* expected: first cash help warming is best effort */ }
+}
+
+/**
+ * Warm eligible hub entry guide sprite sets without opening a guide.
+ * Each set loads under its own gate key in parallel.
+ * One stalled or refused set never holds back the visits for the others.
+ * The epoch guard inside the sprite warm still drops stale visits.
+ * @param {any} h
+ * @param {any} play
+ * @returns {Promise<void>}
+ */
+async function warmRop6HubEntryGuides(h, play) {
+  try {
+    if (!h.artPrefetchGate) return;
+    const sets = rop6HubGuideWarmSets(h.boot?.tables, play);
+    if (!sets.length) return;
+    await Promise.allSettled(sets.map((setNo) => warmRop6SpriteSets(
+      h,
+      `hub-guide-${setNo}`,
+      [setNo],
+      (imageSetNo) => { prefetchRop6CompressedSet(h, imageSetNo); },
+    )));
+  } catch { /* expected: hub entry guide warming is best effort */ }
+}
+
+/**
+ * Collect distinct image pairs from every cut of one ready sprite record.
+ * @param {any} spriteRec
+ * @param {number} dataIdx
+ * @param {Map<string, [number, number]>} pairs
+ */
+function collectRop6FormImagePairs(spriteRec, dataIdx, pairs) {
+  if (!spriteRec || spriteRec.st !== 'ready') return;
+  const parsed = spriteRec.parsed;
+  const imageSetNo = parsed?.header?.imageSetNo;
+  if (!Number.isInteger(imageSetNo) || imageSetNo < 0) return;
+  const cuts = parsed?.spriteDatas?.[dataIdx]?.cuts;
+  if (!Array.isArray(cuts)) return;
+  for (const cut of cuts) {
+    const parts = parsed.frames?.[cut?.frame]?.parts;
+    if (!Array.isArray(parts)) continue;
+    for (const part of parts) {
+      if (Number.isInteger(part?.image) && part.image >= 0) {
+        pairs.set(`${imageSetNo}:${part.image}`, [imageSetNo, part.image]);
+      }
+    }
+  }
+}
+
 /** @param {any} h */
 function installRop6Forms(h) {
   const { canvas, ROP6_MEM_BUDGET, hostState, formBytes, robustHost, gate, token, listenerOpts, parseMenuForms, getMode, onMenuFormsLanded } = h;
@@ -202,7 +417,10 @@ function installRop6Forms(h) {
         rec.form = parseRoP6Form(bytes, { formIndex: n });
         rec.bytes = bytes;
         rec.st = 'ready';
-        if (ib && h.artPrefetchGate) rop6PrefetchFormArt(rec, ib, h.artPrefetchGate);
+        if (ib && h.artPrefetchGate) {
+          rop6PrefetchFormArt(rec, ib, h.artPrefetchGate);
+          warmRop6FormImages(h, rec, ib, n);
+        }
       } catch (error) { rec.st = 'refused'; rec.why = String(error?.message ?? error); }
       publishForms();
       settle(n, rec);
@@ -372,9 +590,13 @@ function installRop6Drawables(h) {
     sizeOf: (p) => (p ? Math.max(2048, ((p.frames?.length ?? 0) * 128) + ((p.spriteDatas?.length ?? 0) * 256)) : 64),
   });
   const rop6PortraitImgCache = new BoundedAssetCache({
-    // Rebalanced with rop6FaImg (0.38 + 0.33 = 0.71): one live Talent frame
-    // (_sgColorBack + _sgShadow0..2 + UI/pads) needs ~35.4 MiB (rgba*2) plus
-    // ~9.25 MiB interactive prewarm, which thrashed the old 0.16 (25.6 MiB) cap.
+    // Rebalanced with rop6FaImg at 0.38 plus 0.33 for 0.71 of the 160 MiB budget.
+    // One live Talent frame (_sgColorBack + _sgShadow0..2 + UI/pads) needs about
+    // 35.4 MiB with rgba bytes counted twice. General interactive prewarm is
+    // about 9.25 MiB and the talk stop cue adds about 3.09 MiB when that line
+    // starts for about 12.34 MiB combined at that point. The 52.8 MiB cap fits
+    // live art plus this warming while oversized sets stay out of prewarm.
+    // The old 0.16 cap at 25.6 MiB thrashed under the live frame alone.
     maxBytes: Math.floor(ROP6_MEM_BUDGET * 0.33),
     sizeOf: (v) => (v?.rgba?.byteLength ? v.rgba.byteLength * 2 : 64),
     onEvict: (_k, v) => rop6ReleaseImgDrawable(v),
@@ -450,13 +672,37 @@ function installRop6FieldAssets(h) {
       rop6SpriteMap.set(setNo, parseRoP6SpriteSet(b instanceof Uint8Array ? b : new Uint8Array(b), setNo));
     }).catch(() => { rop6SpriteMap.delete(setNo); });
   };
+  /** @type {Map<string, object>} in-flight field image tickets by key */
+  const rop6FaTickets = new Map();
+  /**
+   * Take the ticket for one completed field image load.
+   * The ticket is removed only when it is still the current ticket for
+   * the key. True is returned only when the cache still holds the null
+   * marker for that key so a stale completion cannot repopulate or
+   * clear a reissued request.
+   * @param {string} k
+   * @param {object} ticket
+   * @returns {boolean}
+   */
+  const rop6FaTakeTicket = (k, ticket) => {
+    if (rop6FaTickets.get(k) !== ticket) return false;
+    rop6FaTickets.delete(k);
+    return rop6FaImg.peek(k) === null;
+  };
+  /**
+   * Forget every in-flight field image ticket after a cache clear.
+   * @returns {void}
+   */
+  const rop6FaClearTickets = () => { rop6FaTickets.clear(); };
   const rop6FaImgReq = (k, imageSetNo, img, keep) => {
     if (keep) { fa.keep.add(k); rop6FaImg.pin(k); }
     if (rop6FaImg.has(k)) return !!rop6FaImg.get(k);
+    const ticket = {};
+    rop6FaTickets.set(k, ticket);
     rop6FaImg.set(k, null);
     boot.assets.loadImage(imageSetNo, img)
-      .then((im) => { if (rop6FaImg.has(k)) rop6FaImg.set(k, im); })
-      .catch(() => { rop6FaImg.delete(k); });
+      .then((im) => { if (rop6FaTakeTicket(k, ticket)) rop6FaImg.set(k, im); })
+      .catch(() => { if (rop6FaTakeTicket(k, ticket)) rop6FaImg.delete(k); });
     return false;
   };
   const rop6FaWant = (setNo, dataIdx, cutIdx, want, keep) => {
@@ -523,7 +769,7 @@ function installRop6FieldAssets(h) {
   Object.assign(h, {
     rop6FaSet, rop6FaImgReq, rop6FaImg, rop6FaRecs, rop6FaWant, rop6FaWantSet,
     rop6FaFieldArt, rop6FaCoverArt, rop6FaArtReady, rop6FaPrefetchMap, rop6FaPlanned,
-    fa, ROP6_FA_DESIGN, ROP6_FA_RING_SET,
+    fa, ROP6_FA_DESIGN, ROP6_FA_RING_SET, rop6FaClearTickets,
   });
 }
 
@@ -587,6 +833,7 @@ function installRop6FieldPaint(h) {
     for (const k of want) if (fa.img.get(k)) loaded += 1;
     const sum = (key) => fa.res.reduce((n, r) => n + (r[key] | 0), 0);
     rop6DsSet('rop6FieldArt', `${shown ?? '-'}:${ops.length}:${sum('drawn')}/${sum('parts')}/${fa.res.filter((r) => r.skip).length}:${loaded}/${want.size}`);
+    rop6DsSet('rop6FieldZoom', String(ops[0]?.zoom ?? fv?.zoom ?? 100));
     rop6DsSet('rop6FieldUids', ops.map((o, i) => `${o.uid}:${o.set}:${o.motion}:${o.x | 0},${o.y | 0}:${(fa.res[i] && fa.res[i].drawn) | 0}/${(fa.res[i] && fa.res[i].parts) | 0}:${Number.isInteger(o.cut) ? o.cut : 0}`).join(';').slice(0, 2400));
     rop6DsSet('rop6FanAnim', ops.map((o) => `${o.uid}:${Number.isInteger(o.cut) ? o.cut : 0},${(o.alpha ?? 100) | 0}${o.fade2 && Number.isInteger(o.fade2.motion) ? `>${o.fade2.motion},${Number.isInteger(o.fade2.cut) ? o.fade2.cut : 0},${(o.fade2.alpha ?? 100) | 0}` : ''}`).join(';').slice(0, 2400));
     rop6DsSet('rop6Cover', cv && cv.kind ? `${cv.kind}:${cv.sub}:${drawn.cvDrawn}/${cops.filter((c) => c.op === 'sprite').length}:${drawn.cvFills}:${(cv.applied || []).join(',').slice(0, 60)}` : '');
@@ -701,7 +948,7 @@ function installRop6Vpf(h) {
   const { ROP6_MEM_BUDGET, boot, fetchBytes6, refusalOf, rop6ReleaseImgDrawable } = h;
   const rop6VpfSpriteSets = new BoundedAssetCache({ maxBytes: Math.floor(ROP6_MEM_BUDGET * 0.04), maxEntries: 128 });
   const rop6VpfSpriteInflight = new Map();
-  const rop6VpfImages = new BoundedAssetCache({
+  const rop6VpfImages = new Rop6FrameImageCache({
     maxBytes: Math.floor(ROP6_MEM_BUDGET * 0.12),
     sizeOf: (v) => (v?.im?.rgba?.byteLength ? v.im.rgba.byteLength * 2 : 64),
     onEvict: (_k, v) => rop6ReleaseImgDrawable(v),
@@ -748,7 +995,9 @@ function installRop6Vpf(h) {
     const rec = { st: 'loading' };
     rop6VpfImages.set(key, rec);
     boot.assets.loadImage(imageSet, img).then((im) => {
+      if (rop6VpfImages.peek(key) !== rec) return;
       rec.im = im; rec.st = 'ready';
+      rop6VpfImages.set(key, rec);
     }).catch((error) => { rec.st = 'refused'; rec.why = refusalOf(error); });
     return rec;
   };
@@ -778,6 +1027,8 @@ function installRop6VpfBlit(h) {
     const cutIdx = roP6CutAtTick(sd.cuts, Number.isInteger(tick) && tick >= 0 ? tick : 0);
     const cutFrame = parsed.frames[sd.cuts[cutIdx].frame];
     if (!cutFrame) return `refused:rop6-spritestate-no-frame:${slot.data}`;
+    // An empty frame is a valid blank exit and needs no image or plan
+    if (Array.isArray(cutFrame.parts) && cutFrame.parts.length === 0) return 'ready';
     const imageSet = parsed.header.imageSetNo;
     for (const p of cutFrame.parts) rop6VpfImageEnsure(imageSet, p.image);
     const plan = planRoP6Frame({
@@ -881,6 +1132,7 @@ function installRop6ArtHost(h) {
     for (const n of ROP6_ACTIVATE_FORM_BLOBS) {
       try { if (typeof h.rop6FetchForm === 'function') h.rop6FetchForm(n); } catch { /* expected: a warm-up never breaks activation */ }
     }
+    warmRop6SmallGoalImages(h);
     h.rop6SlmRecord(1).then((b) => {
       h.setField1Bytes(b);
       rop6DsSet('rop6Field', 'prefetched:1');
@@ -899,6 +1151,7 @@ function installRop6ArtHost(h) {
     }
   };
   const clearIdCaches = () => {
+    h.rop6WarmEpoch = (h.rop6WarmEpoch ?? 0) + 1;
     h.rop6SlmRecords.clear();
     h.rop6CeFieldBytes.clear();
     rop6SpriteMap.clear();
@@ -910,6 +1163,8 @@ function installRop6ArtHost(h) {
     h.artPrefetchGate?.invalidate();
   };
   const clearUiCaches = () => {
+    // Drop field load tickets first so completions landing after the clear stay stale.
+    h.rop6FaClearTickets?.();
     rop6FaImg.clear();
     rop6FaRecs.clear();
     rop6TxtRects.clear();
@@ -977,6 +1232,9 @@ function buildRop6AssetsApi(h) {
     rop6AttachCostumeCatalog: h.rop6AttachCostumeCatalog,
     getField1Bytes: h.getField1Bytes,
     getCostumeCatalogFailed: h.getCostumeCatalogFailed,
+    warmIngameGuide: (play) => warmRop6IngameGuide(h, play),
+    warmFirstCashHelp: (play) => warmRop6FirstCashHelp(h, play),
+    warmHubEntryGuides: (play) => warmRop6HubEntryGuides(h, play),
     activate: h.activate,
     clearIdCaches: h.clearIdCaches,
     clearUiCaches: h.clearUiCaches,

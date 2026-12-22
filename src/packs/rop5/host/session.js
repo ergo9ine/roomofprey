@@ -69,6 +69,7 @@ import {
   buildRoP5ExtraState,
 } from '../ui/screens.js';
 import { isRoP5SmallUi } from '../ui/dialogue.js';
+import { createFormSurface } from './form-surface.js';
 import { createCflUiManager, drawCflUiForm } from '../ui/cfl-ui/index.js';
 import { createRoP5CflUiBridge, loadRoP5TitleForms } from './cfl-ui-bridge.js';
 import {
@@ -213,6 +214,58 @@ export function syncRoP5InspectLayout(canvas, shell) {
 }
 
 /**
+ * Whether this session is in inspect mode: only the explicit
+ * `documentElement.dataset.inspect === '1'` gate qualifies. A mounted
+ * shell alone never qualifies (normal sessions mount `rop5-shell` too).
+ * @param {any} state
+ * @returns {boolean}
+ */
+function isRoP5UiAuditInspect(state) {
+  const doc = state?.doc ?? state?.canvas?.ownerDocument
+    ?? (typeof document !== 'undefined' ? document : null);
+  return doc?.documentElement?.dataset?.inspect === '1';
+}
+
+/**
+ * Forward one already-emitted `cflUiDrawOp` op to the inspect audit's
+ * bounded draw ring. No-op outside inspect mode; the op is the exact
+ * object the existing trace sink received (the audit copies it).
+ * @param {any} state
+ * @param {any} op
+ * @returns {void}
+ */
+function noteUiAuditDraw(state, op) {
+  if (!state?.uiAudit) return;
+  try { state.uiAudit.recordDraw?.(op); } catch { /* expected: audit recording is best-effort */ }
+}
+
+/**
+ * Inspect-only lazy mount of the UI audit (`shell._rop5Audit` + panel),
+ * after the host handle is mounted. The dynamic import runs only when
+ * the inspect gate is set, so normal sessions never load the audit
+ * modules (and never await this). A dispose landing during the import
+ * wins via `isCurrent()`/`disposed`: the late mount is dropped instead
+ * of resurrecting the shell slot, and any already-mounted handle is
+ * disposed through its own cleanup (which only clears its own slot).
+ * @param {any} state
+ * @returns {Promise<void>}
+ */
+async function mountUiAuditAfterHost(state) {
+  if (state.uiAudit || !isRoP5UiAuditInspect(state) || !state.shell || !state.canvas) return;
+  try {
+    const mod = await import('./ui-audit-mount.js');
+    if (!state.isCurrent() || state.uiAudit) return;
+    const mounted = mod.mountRoP5UiAudit({ state, canvas: state.canvas, shell: state.shell });
+    if (!mounted) return;
+    if (!state.isCurrent() || state.uiAudit) {
+      try { mounted.dispose?.(); } catch { /* expected: late audit dispose */ }
+      return;
+    }
+    state.uiAudit = mounted;
+  } catch { /* expected: the read-only audit mount is best-effort and never blocks boot */ }
+}
+
+/**
  * Read the live CSS content-box size, falling back to the bounding rect when a
  * headless canvas mock has no clientWidth/clientHeight.
  * @param {any} canvas
@@ -354,6 +407,7 @@ function createSessionState(ports, options) {
     layoutObserver: null,
     storageErrors: null,
     patchCtx: null,
+    uiAudit: null,
     handle: null,
     hidden: false,
     touches: 0,
@@ -1031,6 +1085,7 @@ async function mountSessionRouter(state, fetchBytes5) {
         : { saved: false, refusal: 'rop5-play-unavailable' }),
       audio: state.audioHost,
       onProfileClose: (viewed) => state.play?.closeProfileMenu?.(viewed),
+      onEndingRead: (idx) => state.play?.markEndingRead?.(idx),
       extraUnlocked: (kind, idx) => Boolean(state.play?.extraOf?.(kind, idx) > 0),
       existDg: (row) => Boolean(state.play?.continueAvailableOf?.(row?.chapter ?? row?.index)),
       onExit: () => { try { exitToSelector(state); } catch { /* expected: exit teardown is best-effort */ } },
@@ -1753,16 +1808,31 @@ function drainTitleRouteTransitions(state) {
   if (state.router?.takeEnterIntro?.()) openIntroState(state);
 }
 
+function isStandaloneForm(state, form) {
+  return form && !state.cflUiBridge?.ownsForm?.(form);
+}
+
+function routeFormPointer(state, phase, x, y) {
+  const manager = state.cflUi;
+  if (!manager || !isStandaloneForm(state, manager.capturedForm ?? manager.topForm())) return false;
+  const { hitTested, handled, formId, regIndex } = manager[phase](x, y);
+  state.ports.diag.emitTrace?.({ kind: 'cflUiPointer', phase, x, y, hitTested, handled, formId, regIndex });
+  return true;
+}
+
 /** @param {any} state @returns {void} */
 function drawCflUiIfVisible(state) {
   if (!state.cflUi) return;
-  const standalone = state.cflUi.visibleForms().filter((form) => !state.cflUiBridge?.ownsForm?.(form));
+  const standalone = state.cflUi.visibleForms().filter((form) => isStandaloneForm(state, form));
   if (standalone.length === 0) return;
   const ctx2d = state.boot?.ctx2dOf?.() ?? null;
   if (!ctx2d) return;
   const w = state.designSurface?.width ?? ROP5_DESIGN_SURFACE.width;
   const h = state.designSurface?.height ?? ROP5_DESIGN_SURFACE.height;
-  const traceSink = (op) => state.ports.diag.emitTrace?.({ kind: 'cflUiDrawOp', op });
+  const traceSink = (op) => {
+    noteUiAuditDraw(state, op);
+    state.ports.diag.emitTrace?.({ kind: 'cflUiDrawOp', op });
+  };
   rop5WithDesignTransform(ctx2d, w, h, () => {
     for (const form of standalone) {
       drawCflUiForm(ctx2d, form, state.artMount ?? null, { traceSink });
@@ -2225,6 +2295,7 @@ function buildInputBridge(state) {
     getBoot: () => state.boot,
     getRouter: () => state.router,
     isPlayActive: () => isPlayActive(state),
+    onFormPointer: (phase, x, y) => routeFormPointer(state, phase, x, y),
     onRouteTitle: (phase, x, y) => routeTitlePointer(state, phase, x, y),
     repaintTitle: () => repaintTitleFrame(state),
     syncRouterDataset: () => syncRouterDataset(state),
@@ -2257,13 +2328,21 @@ function disposeSessionArt(state) {
 }
 
 /** @param {any} state @returns {void} */
-function disposeSession(state) {
-  if (state.disposed) return;
-  state.disposed = true;
+function disposeSessionUiAndClock(state) {
+  const uiAudit = state.uiAudit ?? null;
+  try { uiAudit?.dispose?.(); } catch { /* expected: ui audit teardown */ }
+  if (state.uiAudit === uiAudit) state.uiAudit = null;
   try { state.loop?.stop(); } catch { /* expected: loop teardown */ }
   try { state.cflUiBridge?.dispose?.(); } catch { /* expected: cfl-ui bridge teardown */ }
   try { state.cflUi?.cancel?.(); } catch { /* expected: cfl-ui teardown */ }
   try { state.clock?.pause?.(); } catch { /* expected: clock teardown */ }
+}
+
+/** @param {any} state @returns {void} */
+function disposeSession(state) {
+  if (state.disposed) return;
+  state.disposed = true;
+  disposeSessionUiAndClock(state);
   try { setRop5FontMetrics(null); } catch { /* expected: font metrics teardown */ }
   try { state.inputBridge?.dispose(); } catch { /* expected: input teardown */ }
   try { state.layoutObserver?.disconnect?.(); } catch { /* expected: layout observer teardown */ }
@@ -2291,6 +2370,7 @@ function createShellHandle(state) {
     ...createShellPlayOracles(state),
     router: () => state.router,
     cflUi: () => state.cflUi ?? null,
+    cflUiSurface: createFormSurface(state, isStandaloneForm, () => drawCflUiIfVisible(state)),
     gameManager: () => state.gameManager ?? null,
     cflUiForms: () => state.cflUiFormFactories ?? null,
     cflUiInGameForms: () => state.cflUiInGameFactories ?? null,
@@ -2385,6 +2465,45 @@ function createShellPlayOracles(state) {
   };
 }
 
+/** @param {any} state @returns {void} */
+function assignSessionCflUiFactories(state) {
+  state.cflUiFormFactories = Object.freeze({
+    title: createCflUiTitleForm,
+    options: createCflUiOptionsForm,
+    gameMenu: createCflUiGameMenuForm,
+    routeMap: createCflUiRouteMapForm,
+    intro: createCflUiIntroForm,
+    popup: createCflUiPopupForm,
+    extra: createCflUiExtraForm,
+    collection: createCflUiCollectionForm,
+  });
+  state.cflUiInGameFactories = Object.freeze({
+    hud: createCflUiHudForm,
+    talk: createCflUiTalkForm,
+    select: createCflUiSelectForm,
+    inven: createCflUiInvenForm,
+    backLog: createCflUiBackLogForm,
+    banner: createCflUiBannerForm,
+    itemInfoPopup: createCflUiItemInfoPopupForm,
+    worldMap: createCflUiWorldMapForm,
+    systemMenu: createCflUiSystemMenuForm,
+    staffRoll: createCflUiStaffRollForm,
+    inquiry: createCflUiInquiryForm,
+    insight: createCflUiInsightForm,
+    subs: createCflUiSubsForm,
+  });
+  state.cflUiMinigameFactories = Object.freeze({
+    lockPick: createCflUiLockPickForm,
+    jigsaw: createCflUiJigsawForm,
+    scratch: createCflUiScratchForm,
+    montage: createCflUiMontageForm,
+    keypad: createCflUiKeypadForm,
+    roll: createCflUiRollForm,
+    dial: createCflUiDialForm,
+    qte: createCflUiQteForm,
+  });
+}
+
 /** @param {any} state @returns {Promise<void>} */
 async function bootSession(state) {
   if (state.disposed) return;
@@ -2438,48 +2557,17 @@ async function bootSession(state) {
       clock: state.clock,
       onReq: (req) => state.ports.diag.emitTrace?.({ kind: 'cflUiReq', req }),
     });
-    state.cflUiFormFactories = Object.freeze({
-      title: createCflUiTitleForm,
-      options: createCflUiOptionsForm,
-      gameMenu: createCflUiGameMenuForm,
-      routeMap: createCflUiRouteMapForm,
-      intro: createCflUiIntroForm,
-      popup: createCflUiPopupForm,
-      extra: createCflUiExtraForm,
-      collection: createCflUiCollectionForm,
-    });
-    state.cflUiInGameFactories = Object.freeze({
-      hud: createCflUiHudForm,
-      talk: createCflUiTalkForm,
-      select: createCflUiSelectForm,
-      inven: createCflUiInvenForm,
-      backLog: createCflUiBackLogForm,
-      banner: createCflUiBannerForm,
-      itemInfoPopup: createCflUiItemInfoPopupForm,
-      worldMap: createCflUiWorldMapForm,
-      systemMenu: createCflUiSystemMenuForm,
-      staffRoll: createCflUiStaffRollForm,
-      inquiry: createCflUiInquiryForm,
-      insight: createCflUiInsightForm,
-      subs: createCflUiSubsForm,
-    });
-    state.cflUiMinigameFactories = Object.freeze({
-      lockPick: createCflUiLockPickForm,
-      jigsaw: createCflUiJigsawForm,
-      scratch: createCflUiScratchForm,
-      montage: createCflUiMontageForm,
-      keypad: createCflUiKeypadForm,
-      roll: createCflUiRollForm,
-      dial: createCflUiDialForm,
-      qte: createCflUiQteForm,
-    });
+    assignSessionCflUiFactories(state);
     state.cflUiBridge = createRoP5CflUiBridge({
       cflUi: state.cflUi,
       factories: state.cflUiFormFactories,
       ingameFactories: state.cflUiInGameFactories,
       designSurface: state.designSurface,
       artMount: state.artMount,
-      emitTrace: (event) => state.ports.diag.emitTrace?.(event),
+      emitTrace: (event) => {
+        if (event?.kind === 'cflUiDrawOp') noteUiAuditDraw(state, event.op);
+        state.ports.diag.emitTrace?.(event);
+      },
       parseForm: (formId) => state.titleForms?.[formId]
         ?? state.router?.formOf?.(formId)
         ?? state.routerForms?.[formId]
@@ -2513,6 +2601,8 @@ async function bootSession(state) {
     state.handle = createShellHandle(state);
     state.shell._rop5Host = state.handle;
     if (state.router) state.shell._rop5Router = state.router;
+    if (isRoP5UiAuditInspect(state)) await mountUiAuditAfterHost(state);
+    if (!state.isCurrent()) return;
     state.loop.resetAnchor();
     state.loop.stepNow(); // unpaced initial step, anchored to boot clock
     state.loop.start();

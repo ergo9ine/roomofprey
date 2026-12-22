@@ -35,6 +35,7 @@ import {
 import { planRoP6Frame, withRoP6Clip } from '../../src/packs/rop6/render/frame.js';
 import { parseRoP6Tables } from '../../src/packs/rop6/core/tables.js';
 import { createRoP6GameSwitch } from '../../src/packs/rop6/core/save.js';
+import { createRoP6OfflineServer } from '../../src/packs/rop6/core/offline-server.js';
 import { parseRoP6Form } from '../../src/packs/rop6/ui/forms.js';
 import { createRop6FormTree } from '../../src/packs/rop6/ui/form-tree.js';
 import {
@@ -106,6 +107,7 @@ import { describeRoP6Frame, freshRoP6Fx } from '../../src/packs/rop6/render/spri
 import { roP6SpriteGroupSlotForState } from '../../src/packs/rop6/render/frame.js';
 import {
   ROP6_FONT_SLOTS, layoutRoP6DeviceText, roP6FontCss, roP6ArgbCss, roP6DeviceBlockHeight, roP6FontSlot,
+  parseRoP6FaceMetrics, roP6DeviceAdvance, roP6SpaceAdvance,
 } from '../../src/packs/rop6/render/text.js';
 import { alignCflX, alignCflY } from '../../src/platform/primitives/cfl-draw.js';
 import { getRoP6Text, getRoP6Cell } from '../../src/packs/rop6/core/tables.js';
@@ -221,6 +223,39 @@ const STATIC_SCENARIOS = Object.freeze({
 // Deterministic text metrics (pack-6 faces: slot 0 38px / slot 1 28px).
 // ---------------------------------------------------------------------------
 
+/** @type {any} */
+let stagedFaceMetrics = null;
+const faceAdvanceCache = new Map();
+
+/**
+ * Lazily load the staged face and cache the per-slot advance function.
+ * A missing staged file propagates the read error.
+ * @param {number} slot
+ * @returns {(ch: string) => number}
+ */
+function stagedFaceAdvance(slot) {
+  const slotNo = roP6FontSlot(slot).slot;
+  let faceAdvance = faceAdvanceCache.get(slotNo);
+  if (faceAdvance) return faceAdvance;
+  if (!stagedFaceMetrics) {
+    stagedFaceMetrics = parseRoP6FaceMetrics(new Uint8Array(fs.readFileSync(path.join(ASSETS6, 'fonts', 'NanumBarunGothic.ttf'))));
+  }
+  faceAdvance = stagedFaceMetrics.faceAdvance(slotNo);
+  faceAdvanceCache.set(slotNo, faceAdvance);
+  return faceAdvance;
+}
+
+/**
+ * Canonical slot for a pixel size or -1 for generic sizes.
+ * @param {number} sizePx
+ * @returns {number}
+ */
+function canonicalSlotForSize(sizePx) {
+  if (sizePx === 38) return 0;
+  if (sizePx === 28) return 1;
+  return -1;
+}
+
 function isWideCodePoint(cp) {
   return (cp >= 0x1100 && cp <= 0x115f) || (cp >= 0x2e80 && cp <= 0xa4cf)
     || (cp >= 0xac00 && cp <= 0xd7a3) || (cp >= 0xf900 && cp <= 0xfaff)
@@ -228,12 +263,38 @@ function isWideCodePoint(cp) {
     || (cp >= 0x20000 && cp <= 0x2fffd) || (cp >= 0x30000 && cp <= 0x3fffd);
 }
 
-function charAdvancePx(cp, sizePx) {
+/**
+ * Generic deterministic advance for noncanonical sizes.
+ * @param {number} cp
+ * @param {number} sizePx
+ * @returns {number}
+ */
+function genericCharAdvancePx(cp, sizePx) {
   if (cp === 0x20) return Math.round(sizePx * 0.28);
   if (cp === 0x09) return Math.round(sizePx * 0.56);
   if (isWideCodePoint(cp)) return sizePx;
   if (cp >= 0x21 && cp <= 0x7e) return Math.round(sizePx * 0.55);
   return Math.round(sizePx * 0.75);
+}
+
+/**
+ * Advance for one code point at a pixel size. Canonical sizes use the
+ * staged face through the genuine device advance model. Other sizes
+ * keep the generic deterministic model.
+ * @param {number} cp
+ * @param {number} sizePx
+ * @returns {number}
+ */
+function charAdvancePx(cp, sizePx) {
+  const slot = canonicalSlotForSize(sizePx);
+  if (slot < 0) return genericCharAdvancePx(cp, sizePx);
+  const faceAdvance = stagedFaceAdvance(slot);
+  if (cp === 0x20) return roP6SpaceAdvance(slot, faceAdvance);
+  if (cp === 0x09) {
+    const space = roP6SpaceAdvance(slot, faceAdvance);
+    return ROP6_FONT_SLOTS[slot].fixedTab || space * 4;
+  }
+  return roP6DeviceAdvance(cp, slot, faceAdvance);
 }
 
 function textWidthPx(text, sizePx, letterSpace = 0) {
@@ -291,7 +352,7 @@ function byteMeasure(bytes, pos = 0, len = undefined) {
   } else if (bytes && typeof bytes === 'object' && typeof bytes.text === 'string') {
     text = bytes.text;
   }
-  return textWidthPx(text.replace(/[\x00-\x1f]/g, ''), 28, 0);
+  return textWidthPx(text.replace(/[\x00-\x08\x0a-\x1f]/g, ''), 28, 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -1393,7 +1454,7 @@ export function createRop6TraceContext(width = 1280, height = 768, opts = {}) {
     measureText(text) {
       const spec = parseFontSpec(state.font);
       const raw = Number.parseFloat(String(state.letterSpacing ?? '0px'));
-      const letterSpace = Number.isFinite(raw) && raw > 0 ? raw : 0;
+      const letterSpace = Number.isFinite(raw) && raw > 0 ? raw : spec.letterSpace;
       const width = textWidthPx(String(text ?? ''), spec.size, letterSpace);
       return {
         width,
@@ -2375,15 +2436,15 @@ function paintDeviceText(env, d) {
   const bytes = d.bytes instanceof Uint8Array
     ? d.bytes
     : new TextEncoder().encode(String(d.text ?? ''));
-  const size = slotRec.size;
+  const faceAdvance = stagedFaceAdvance(slot);
   let plan;
   try {
     plan = layoutRoP6DeviceText(bytes, {
       slot,
       maxWidth: Number.isFinite(d.w) ? Number(d.w) : 0,
       maxLines: d.maxLines,
-      advance: (cp) => charAdvancePx(cp, size),
-      space: charAdvancePx(0x20, size),
+      advance: (cp) => roP6DeviceAdvance(cp, slot, faceAdvance),
+      space: roP6SpaceAdvance(slot, faceAdvance),
     });
   } catch { return null; }
   const align = (Number(d.align) | 0) & 0xff;
@@ -2816,10 +2877,9 @@ function createScenarioSession(env, spec) {
     audio: null,
     onSfx: null,
     linkSounds: new Map(),
-    // Form-36 fade draw ledger (draw-driven sprite-end lane, mirrors the
-    // live host's rop6NoteFadeOpen/paintRop6FadeOverlay ages): per-lane
-    // paint count of the underlying form (+ the oracle form-probe
-    // warm-up draws on static sessions).
+    // Form-36 fade draw ledger for the offline initial fade probe.
+    // Static probes use 8 warm-up draws and compare only the initial
+    // data0 cuts 0..8. See `paintFadeOverlay` for the live entry scope.
     fadeDraws: { ingame: 0, mainmenu: 0, collection: 0, cashshop: 0 },
     fadeOpen: null,
     // Minigame forms shown bare (ShowForm without __Init, the oracle's
@@ -3124,7 +3184,10 @@ function mgMount(session, formId) {
       adj = rop6AdjustFormTree(form, bytes);
       formAdj = rop6CloneFormAdjusted(form, adj);
     } catch { adj = null; }
-    return { formId, form, elements, byName, adj, formAdj };
+    let cached = null;
+    try { cached = rop6CachedFormArt({ st: 'ready', form, bytes }, session.infoBytes); } catch { cached = null; }
+    const clipOf = (name) => cached?.byName?.get(name)?.clipRect ?? null;
+    return { formId, form, elements, byName, adj, formAdj, clipOf };
   });
 }
 
@@ -3138,68 +3201,6 @@ function mgSkin(mount, formId, name) {
   const el = mountElement(mount, name);
   if (!el || !Number.isInteger(el.offset)) return null;
   try { return roP6ElementSkin(loadFormBytesSync(formId), el.offset); } catch { return null; }
-}
-
-/**
- * Device panel-clip map for a minigame/talent mount: a sprite's clip
- * is its panel ancestors' rect intersection (kinds 9/15/8), bounded
- * by the viewport — DrawContainerImpl @0x244a2c. Sprites with no
- * panel ancestor clip to their own rect ∩ viewport. Names join by
- * blob offset (adjusted-clone nodes carry runtime rects, no names).
- * @param {any} mount mgMount record
- * @returns {Map<string, {x:number,y:number,w:number,h:number}>}
- */
-function mgClipByName(mount) {
-  if (mount && mount._clipByName) return mount._clipByName;
-  const out = new Map();
-  try {
-    const CLIP_KINDS = new Set([8, 9, 15]);
-    const VIEW = { x: 0, y: 0, w: SURFACE.width, h: SURFACE.height };
-    /**
-     * @param {any} a @param {any} b @returns {any}
-     */
-    const intersect = (a, b) => {
-      const x = Math.max(a.x, b.x);
-      const y = Math.max(a.y, b.y);
-      const r = Math.min(a.x + a.w, b.x + b.w);
-      const bot = Math.min(a.y + a.h, b.y + b.h);
-      return { x, y, w: Math.max(0, r - x), h: Math.max(0, bot - y) };
-    };
-    const nameByOffset = new Map();
-    for (const el of mount.elements || []) {
-      if (el && el.name && Number.isInteger(el.offset)) nameByOffset.set(el.offset, el.name);
-    }
-    if (mount.byName && typeof mount.byName.forEach === 'function') {
-      mount.byName.forEach((el, name) => {
-        if (el && Number.isInteger(el.offset) && !nameByOffset.has(el.offset)) nameByOffset.set(el.offset, name);
-      });
-    }
-    /**
-     * @param {any} node @param {any} panelClip
-     */
-    const walk = (node, panelClip) => {
-      if (!node || typeof node !== 'object') return;
-      const adjRect = mount.adj && Number.isInteger(node.offset) ? mount.adj.get(node.offset) : null;
-      const rect = adjRect && Number.isFinite(adjRect.x)
-        ? { x: adjRect.x | 0, y: adjRect.y | 0, w: adjRect.w | 0, h: adjRect.h | 0 }
-        : (Number.isFinite(node.runtimeX)
-          ? { x: node.runtimeX | 0, y: node.runtimeY | 0, w: node.runtimeW | 0, h: node.runtimeH | 0 }
-          : null);
-      const elName = node.name || (Number.isInteger(node.offset) ? nameByOffset.get(node.offset) : undefined);
-      if (elName && rect && (node.kind === 3 || node.kind === 4)) {
-        out.set(elName, panelClip ? intersect(panelClip, VIEW) : intersect(rect, VIEW));
-      }
-      const childClip = rect && CLIP_KINDS.has(node.kind)
-        ? intersect(panelClip || VIEW, rect)
-        : panelClip;
-      for (const c of node.children || []) walk(c, childClip);
-      if (node.form && node.form !== node) walk(node.form, panelClip);
-    };
-    const root = mount.formAdj || mount.form;
-    for (const c of (root && root.children) || []) walk(c, null);
-  } catch { /* clip map stays empty; sprites paint unclipped */ }
-  if (mount) mount._clipByName = out;
-  return out;
 }
 
 /**
@@ -3431,13 +3432,18 @@ function paintMainMenuForm(session, tick) {
   };
   paintRoP6MainMenu(hubTextCtx, c.plan, orderedBridge);
   flushBanners(undefined);
-  // Form 36 fade overlay over the fresh main-menu entry (mainmenu lane,
-  // set 479 — the live hub paint's fade lane).
+  // Offline initial fade probe over the fresh main-menu entry.
+  // The mainmenu lane paints set 479 data0 cuts 0..8 in this trace.
+  // The live first-visit tutorial stays covered by the entry reviews.
   paintFadeOverlay(session, 'mainmenu', 25);
 }
 
-/** @param {any} session @returns {any} */
-function episodeController(session) {
+/**
+ * @param {any} session
+ * @param {number} [selected]
+ * @returns {any}
+ */
+function episodeController(session, selected = -1) {
   return sessionController(session, 28, () => {
     const tables = session.tables;
     const gs = session.gs;
@@ -3457,15 +3463,27 @@ function episodeController(session) {
     // the DeltaFrame fade veil keeps its constructor-zeroed value 0 —
     // __Init's Init(100, 100, 0) never runs in this timeline.
     const screen = mountRoP6EpisodeScreen(loadFormSync(28), model, {
-      formBytes: loadFormBytesSync(28), infoBytes: session.infoBytes, selected: -1,
+      formBytes: loadFormBytesSync(28), infoBytes: session.infoBytes, selected,
     });
     const sc = createRoP6ScrollContainer({
       axis: 0, viewport: ROP6_EP_LIST_AREA.h, itemH: ROP6_MISSION_LIST.rowH, gap: 0,
     });
     const trans = createRoP6EpisodeTransition();
     trans.state.v = 0;
-    return { model, screen, sc, trans, selected: -1, sidePage: 0 };
+    return { model, screen, sc, trans, selected, sidePage: 0 };
   });
+}
+
+/**
+ * @param {any} row
+ * @returns {number[]}
+ */
+function episodeMissionCounts(row) {
+  return [
+    row?.listedMissions?.length ?? 0,
+    row?.sideMissions?.length ?? 0,
+    row?.sideMissions2?.length ?? 0,
+  ];
 }
 
 /** @param {any} session @param {number} tick */
@@ -3484,11 +3502,7 @@ function paintEpisodeForm(session, tick) {
     rows = rows.map((r) => (set && set.has(r.goalIdx) ? r : { ...r, detailTwin: null }));
   } catch { /* keep the mount rows */ }
   const row = c.model.rows?.[c.selected];
-  const counts = [
-    row && row.listedMissions ? row.listedMissions.length : 0,
-    row && row.sideMissions ? row.sideMissions.length : 0,
-    row && row.sideMissions2 ? row.sideMissions2.length : 0,
-  ];
+  const counts = episodeMissionCounts(row);
   try {
     c.sc.setItemCount(counts[c.sidePage] ?? 0);
     c.sc.setFirstItem(0);
@@ -3673,7 +3687,10 @@ function ciController(session, formId) {
       return { kind: 'shop', screen, texts: { topGuide: set07Text(session, 100), cost: '' } };
     }
     if (kind === 'cashshop') {
-      const items = [];
+      // The standalone overview preset feeds its genuine goods through
+      // this session field and every other session keeps the zero-item
+      // cold fixture.
+      const items = Array.isArray(session.cashShopOverviewItems) ? session.cashShopOverviewItems : [];
       const screen = mountRoP6CashShopMenu(bytes, session.infoBytes, {
         tables: session.tables, items, cash: '0',
       });
@@ -3877,8 +3894,13 @@ function optionsStrings(session) {
   };
 }
 
-/** @param {any} session @returns {any} */
-function optionsController(session) {
+/**
+ * @param {any} session
+ * @param {boolean} [standalone] shown standalone hub leg instead of the ingame probe leg
+ * @param {boolean} [serverFullview] List2 gate for the shown leg and false keeps the bare offline probe row hidden
+ * @returns {any}
+ */
+function optionsController(session, standalone = false, serverFullview = false) {
   return sessionController(session, 22, () => {
     const strings = optionsStrings(session);
     const option9 = session.gs.option ? Uint8Array.from(session.gs.option.subarray(0, 9)) : new Uint8Array(9);
@@ -3890,15 +3912,22 @@ function optionsController(session) {
       // Show([0x56c]=0); the middle bottom sprite is m_sgHelpBtn
       // (@6820, never Show()-touched there), not the center default.
       // No Cancel in-game. No account session: the account tab /
-      // section stays hidden (loggedIn false).
-      mode: 'ingame',
+      // section stays hidden (loggedIn false). The standalone flag
+      // takes the hub leg instead with mode 'standalone' and createArg
+      // 0 and no MainMenuBtn exit. LoggedIn stays false to match the
+      // bare offline guest with no netLogin while serverFullview
+      // follows the caller flag and defaults false for the probe.
+      mode: standalone ? 'standalone' : 'ingame',
       option9,
       strings,
-      canExitToMain: true,
+      centerDefault: standalone,
+      canExitToMain: !standalone,
       createArg: 0,
-      // Bare offline probe: netLogin never ran, so [ServerData+0x2e5]
-      // is 0 and List2 (game row 2) stays hidden, as on device.
-      serverFullview: false,
+      // The ingame probe never ran netLogin so [ServerData+0x2e5] is 0
+      // and List2 stays hidden there. The shown standalone leg passes
+      // the caller flag through so the offline bridge T4 result_switch
+      // can arm the same gate to 1.
+      serverFullview,
       loggedIn: false,
       form: loadFormSync(22),
       formBytes: loadFormBytesSync(22),
@@ -3919,10 +3948,18 @@ function paintOptionsForm(session, tick) {
     strings: c.strings,
     view: { mode: 'ingame', centerDefault: false, canExitToMain: true, createArg: 0 },
   });
+  // The cold static probe precreates Form 22 hidden and only runs its
+  // isolated __Appear leg. THEATER cflUiForm::ProcessTick @0x243672-86
+  // returns before ticking children while the 0x8000 hidden bit is set,
+  // so the hidden form sprite clock stays at 0 however many global
+  // ticks the trace settles. Shown forms keep their form age as the
+  // sprite clock. The trace tick reported by frameOf stays unchanged.
+  const spriteTick = session.staticProbe ? 0 : tick;
   rop6PaintStandaloneOptionsArt(createUiArtHost(env), {
     tab: Number.isInteger(c.screen.tab) ? c.screen.tab : (shot?.tab ?? 0),
     ops,
-    tick,
+    tick: spriteTick,
+    background: null,
   });
 }
 
@@ -4154,13 +4191,16 @@ function hudState(session) {
 }
 
 /**
- * Paint the Form-36 `cFormFade` overlay for one entry lane (ingame set
- * 481 over the HUD, mainmenu set 479 over the hub — the live host's
- * `paintRop6FadeOverlay` lane in host/state.js). The fade sprite is
- * draw-driven: each paint of the underlying form advances it one cut
- * (ages 0..8 paint, then the sprite-end closes the form — the oracle
- * form-probe's eight warm-up draws leave the captured static frame at
- * the last cut, so static sessions start from that warm-up count).
+ * Paint the Form-36 `cFormFade` initial fade for this offline probe.
+ * Lanes paint their `rop6FadeSlots` data0 sprite with ingame set 481
+ * over the HUD and mainmenu set 479 over the hub. Static probes start
+ * after 8 warm-up draws. Each paint advances one cut and this trace
+ * intentionally compares only the initial data0 cuts 0..8.
+ * Live mainmenu, ingame HUD and collection entries run the actual
+ * first-visit Form 36 tutorial controller in `entry-guide.js` and
+ * `entry-modal.js`. Their full timelines live in
+ * `pack6_entry_review.py`. Cashshop uses `host/cash-help.js` with
+ * full timeline coverage in `pack6_cashhelp_review.py`.
  * Records the open fade on the session so frame `forms` can list 36.
  * @param {any} session
  * @param {'ingame' | 'mainmenu' | 'collection' | 'cashshop'} lane
@@ -4456,14 +4496,13 @@ function paintTalentForm(session, tick, delta) {
     return true;
   };
   const steps = Math.max(1, delta);
-  const clipByName = mgClipByName(mount);
   for (let i = 0; i < steps; i += 1) {
     fa = planRoP6FormArt({
       formId: 23,
       elements: mount.elements,
       rectOf: (n) => mountRect(mount, n),
       skinOf: (n) => mgSkin(mount, 23, n),
-      clipOf: (n) => clipByName.get(n) ?? null,
+      clipOf: mount.clipOf,
       clocks: session.clocks,
       getSet,
     }, vis);
@@ -4632,14 +4671,13 @@ function paintMinigameForm(session, formId, tick, delta) {
     return;
   }
   const getSet = (s) => loadSpriteSetSync(s);
-  const clipByName = mgClipByName(mount);
   const ctx = {
     formId,
     park: `${ctrl.game}:0`,
     elements: mount.elements,
     rectOf: (n) => mountRect(mount, n),
     skinOf: (n) => mgSkin(mount, formId, n),
-    clipOf: (n) => clipByName.get(n) ?? null,
+    clipOf: mount.clipOf,
     clocks: session.clocks,
     getSet,
   };
@@ -5326,6 +5364,190 @@ export async function runWebScenario(name, opts = {}) {
     seed,
     formId: spec.formId,
     frames: [{ tick: frame.tick, forms: frame.forms, ops, reqs: normalizeReqs(frame.reqs) }],
+  };
+}
+
+/**
+ * One settled episode overview frame for parity checks. The legacy
+ * static scenario lane keeps its bare pre-init episode paint.
+ * @returns {Promise<{tick: number, forms: number[], ops: any[], reqs: any[]}>}
+ */
+export async function runWebEpisodeOverview() {
+  const env = createRop6TraceContextEnv(1280, 768);
+  const session = createScenarioSession(env, { formId: 28 });
+  const epiCount = session.tables.sheets.SET_15.count;
+  for (let i = 0; i < epiCount; i += 1) session.gs.setEpiState(i, 2, 0);
+  session.gs.setSwitchTutorial(23, 2);
+  const c = episodeController(session, 0);
+  const w = { episode: c.screen, model: c.model, selected: c.selected };
+  const frame = await frameOf(env, 45, [28], 28, async () => {
+    rop6PaintEpisodeArt(createUiArtHost(env), {
+      w,
+      rows: [],
+      sidePage: 0,
+      tabs: c.model.tabs ?? [],
+      counts: episodeMissionCounts(c.model.rows?.[0]),
+      hasContinue: false,
+      scState: c.sc.state,
+      fadeAlpha: 100,
+      tick: 45,
+      artTick: 45,
+      vis: { listShown: false, listY: 0 },
+    });
+  });
+  return {
+    tick: 45,
+    forms: [28],
+    ops: finalizeFrameOps(frame.ops, 45),
+    reqs: normalizeReqs(frame.reqs),
+  };
+}
+
+/**
+ * Popup overview frames at the requested popup ages. The popup opens at
+ * global clock 1000 and steps once per frame from age 1. Age 45 draws while
+ * the popup is shown and then taps the genuine OK button for short 0 or the
+ * genuine NO button for short 1 when a later age is requested. Ages above
+ * 45 then paint the natural closing fade.
+ * @param {any} opts plain popup options for the genuine open lane
+ * @param {number[]} ticks sorted unique popup ages within 1 to 54
+ * @returns {Promise<Array<{tick: number, forms: number[], ops: any[]}>>}
+ */
+export async function runWebPopupOverview(opts, ticks) {
+  if (!opts || typeof opts !== 'object' || Array.isArray(opts)) {
+    throw new Error('rop6-web-trace popup overview opts must be a plain object');
+  }
+  if (!['only', 'medal', 'point'].includes(opts.kind)) {
+    throw new Error('rop6-web-trace popup overview kind must be only medal or point');
+  }
+  if (opts.short !== undefined && opts.short !== 0 && opts.short !== 1) {
+    throw new Error('rop6-web-trace popup overview short must be 0 or 1');
+  }
+  if (opts.hideCancel !== undefined && typeof opts.hideCancel !== 'boolean') {
+    throw new Error('rop6-web-trace popup overview hideCancel must be a boolean');
+  }
+  if (!Array.isArray(ticks) || ticks.length === 0) {
+    throw new Error('rop6-web-trace popup overview ticks must be sorted unique integer ages within 1 to 54');
+  }
+  for (let i = 0; i < ticks.length; i += 1) {
+    const tick = ticks[i];
+    if (!Number.isSafeInteger(tick) || tick < 1 || tick > 54) {
+      throw new Error('rop6-web-trace popup overview ticks must be sorted unique integer ages within 1 to 54');
+    }
+    if (i > 0 && tick <= ticks[i - 1]) {
+      throw new Error('rop6-web-trace popup overview ticks must be sorted unique integer ages within 1 to 54');
+    }
+  }
+  const requested = new Set(ticks);
+  const last = ticks[ticks.length - 1];
+  const hasLater = last > 45;
+  const env = createRop6TraceContextEnv(1280, 768);
+  const session = createScenarioSession(env, { formId: 3, ticks: 45 });
+  const pop = openScenarioPopup(session, opts, 0);
+  const out = [];
+  for (let age = 1; age <= last; age += 1) {
+    const fr = await frameOf(env, age, [3], 3, async () => {
+      paintPopupBody(session, 1000 + age, 1);
+    });
+    if (requested.has(age)) {
+      out.push({ tick: age, forms: [3], ops: finalizeFrameOps(fr.ops, age) });
+    }
+    if (age === 45 && hasLater) {
+      const button = pop.short === 0 ? 'ok' : pop.short === 1 ? 'no' : null;
+      if (!button) {
+        throw new Error('rop6-web-trace popup overview requires short 0 or 1 for the closing tap');
+      }
+      const hit = Array.isArray(pop.hits)
+        ? pop.hits.find((h) => h && h.role === 'button' && h.button === button)
+        : null;
+      if (!hit) {
+        throw new Error(`rop6-web-trace popup overview missing ${button} hit at age 45`);
+      }
+      const tapped = tapRoP6Popup(pop, hit.x + hit.w / 2, hit.y + hit.h / 2);
+      if (!tapped?.intent) {
+        throw new Error('rop6-web-trace popup overview closing tap produced no intent at age 45');
+      }
+      if (pop.phase !== 'closing') {
+        throw new Error('rop6-web-trace popup overview closing tap did not enter the closing phase at age 45');
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * One shown standalone Options frame for parity checks at a chosen form
+ * age. Form 22 is visible on its own so form ticks reach its sprites and
+ * the supplied tick is the sprite clock, unlike the hidden cold probe
+ * mapped to tick 0 in paintOptionsForm. The backdrop is the genuine
+ * active hub plan.bg under the Options sprites with appear progress
+ * rising per tick inside the shared painter. The serverFullview flag
+ * arms the third game row when the offline bridge supplied its T4
+ * result_switch value of 1 and the plain default keeps that row hidden.
+ * @param {number} [tick] form age in ticks
+ * @param {{ serverFullview?: boolean }} [opts] List2 gate for the shown leg
+ * @returns {Promise<{tick: number, forms: number[], ops: any[], reqs: any[]}>}
+ */
+export async function runWebOptionsOverview(tick = 45, { serverFullview = false } = {}) {
+  if (!Number.isSafeInteger(tick) || tick < 0) {
+    throw new Error('rop6-web-trace options overview tick must be a nonnegative safe integer');
+  }
+  if (typeof serverFullview !== 'boolean') {
+    throw new Error('rop6-web-trace options overview serverFullview must be a boolean');
+  }
+  const env = createRop6TraceContextEnv(1280, 768);
+  const session = createScenarioSession(env, { formId: 22, initOptionData: true });
+  const hubBg = mainMenuController(session)?.plan?.bg;
+  if (!hubBg || !Number.isInteger(hubBg.set) || !Number.isInteger(hubBg.data)) {
+    throw new Error('rop6-web-trace options overview requires the genuine hub plan bg');
+  }
+  const background = { set: hubBg.set, data: hubBg.data };
+  const c = optionsController(session, true, serverFullview);
+  const shot = c.screen.snapshot();
+  const ops = optionOps({
+    shot,
+    strings: c.strings,
+    view: { mode: 'standalone', centerDefault: true, canExitToMain: false, createArg: 0, serverFullview },
+  });
+  const tab = Number.isInteger(c.screen.tab) ? c.screen.tab : (shot?.tab ?? 0);
+  const frame = await frameOf(env, tick, [22], 22, async () => {
+    rop6PaintStandaloneOptionsArt(createUiArtHost(env), { tab, ops, tick, background });
+  });
+  return {
+    tick,
+    forms: [22],
+    ops: finalizeFrameOps(frame.ops, tick),
+    reqs: normalizeReqs(frame.reqs),
+  };
+}
+
+/**
+ * One settled standalone CashShop frame with the five genuine goods from
+ * a fresh local shop/status result and no tutorial veil. The cashshop
+ * fade lane is settled on this session only so the Form-36 veil stays
+ * closed while the genuine form panel dimmer still paints underneath.
+ * The cold static probe keeps its zero-item fixture and its fade lane
+ * warm-up untouched.
+ * @returns {Promise<{tick: number, forms: number[], ops: any[], reqs: any[]}>}
+ */
+export async function runWebCashShopOverview() {
+  const statusBody = createRoP6OfflineServer().request('/shop/status').body;
+  const items = rop6CashShopItemsFromT21(JSON.parse(statusBody));
+  if (items.length !== 5) {
+    throw new Error('rop6-web-trace cashshop overview requires exactly five point items');
+  }
+  const env = createRop6TraceContextEnv(1280, 768);
+  const session = createScenarioSession(env, { formId: 26 });
+  session.cashShopOverviewItems = items;
+  session.fadeDraws.cashshop = ROP6_FADE_CUTS;
+  const frame = await frameOf(env, 45, [26], 26, async () => {
+    paintCiShopForm(session, 26, 45);
+  });
+  return {
+    tick: 45,
+    forms: [26],
+    ops: finalizeFrameOps(frame.ops, 45),
+    reqs: normalizeReqs(frame.reqs),
   };
 }
 

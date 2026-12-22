@@ -34,6 +34,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { poll } from './helpers.mjs';
+import { createToucher } from './lib/rop6-touch.mjs';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 import { ROP6_OPTION_SOUND_ROWS, ROP6_OPTION_TABS } from '../../src/packs/rop6/ui/options.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -169,6 +171,7 @@ async function rop6TitleToHub(ctx, page, box) {
     const s = await rop6Oracle(page);
     return s.rop6State === 'mainmenu' && s.rop6Mainmenu ? { ok: true, value: s } : { ok: false, detail: `state=${s.rop6State} fire=${s.rop6Fire} hub=${s.rop6Mainmenu ?? '-'}` };
   }, { timeoutMs: 20000, describe: 'the title tap entered the main-menu hub (CreateNextMenu -> MainMenu @0x191e6c)' });
+  await dismissEntryGuide(page, 'mainmenu', { pointer: 'mouse' });
   ctx.record({ helper: 'titleToHub', leg: leg.leg, hub: hub.rop6Mainmenu, bgm: hub.rop6MainmenuBgm });
   assert.match(String(hub.rop6Mainmenu), /^hub:\d+:/, 'the hub mounted over live loop state');
   assert.equal(hub.rop6MainmenuBgm, 's472.mp3', 'the hub BGM plays (SET_07 row 130 -> ChPlaySound @0x13dc94 @0x191f9c)');
@@ -183,6 +186,7 @@ async function rop6HubEpisodeToPlay(ctx, page, box, st, { block, blocks, describ
     return s.rop6State === 'episode' ? { ok: true, value: s } : { ok: false, detail: `state=${s.rop6State} hit=${s.rop6MainmenuHit}` };
   }, { timeoutMs: 20000, describe: 'the hub episode tap entered the episode screen' });
   assert.equal(ep.rop6MainmenuHit, 'episode', 'the canvas tap hit the episode twin');
+  await dismissEntryGuide(page, 'episode', { pointer: 'mouse' });
   const arm = await page.evaluate(() => document.getElementById('rop6-shell')._rop6Episode.tapEpisodeEntry('new'));
   assert.equal(arm.started, true, 'entry-new arms the episode (mode-4 StartGame intent @0x188262-70)');
   await page.evaluate(() => document.getElementById('rop6-shell')._rop6Hub.playEntry());
@@ -299,6 +303,7 @@ export const cases = [
     title: 'Game pack 6 [p6-CE]: epi 0 map 1 shows, openMode(0) shows >= 1 goal row, and the mission location EQUALS the slm DESC the case walks itself off the shipped blobs (the feed inputs are REAL)',
     layer: 'browser-live',
     tags: ['mission', 'input', 'route', 'rop6', 'game6'],
+    timeoutMs: 360_000,
     run: async (ctx) => {
       const { page } = ctx;
       const base = String(ctx.baseUrl).replace(/\/+$/, '');
@@ -319,29 +324,23 @@ export const cases = [
           ? { ok: true, value: s } : { ok: false, detail: `field=${s.rop6Field ?? '-'}` };
       }, { timeoutMs: 20000, describe: 'map 1 showed (the staged slm record applied at entry)' });
       ctx.record({ case: 'rop6-ce-mission-location', field: shown.rop6Field });
-      // EARN the first small goal: fresh epi-0 small slots are all -1 (no
-      // sub rows — device-true), so the finger taps the front story through
-      // (the earned-qte leg: an unconditional centre tap every 40ms — the
-      // centre is inside the parked qte:tab:0 widget by
-      // (dx^2+dy^2) <= r^2 @0x1a3286, so the seam consumes the press and
-      // the walk continues) until a slot arms.
-      const cx = Math.round(boxLive.x + boxLive.width / 2);
-      const cy = Math.round(boxLive.y + boxLive.height / 2);
-      let armed = false;
-      let last = null;
-      for (let i = 0; i < 420; i += 1) {
-        last = await rop6Oracle(page);
-        armed = await page.evaluate(() => {
-          const d = document.getElementById('rop6-shell')._rop6Mission.deps();
-          return [...d.smallSlots].some((s) => s >= 0 && d.goalStateOf(s) !== 0);
-        });
-        if (armed) break;
-        if (/^(done|refused):/.test(String(last.rop6Play))) break;
-        await page.mouse.move(cx, cy);
-        await page.mouse.down();
-        await page.mouse.up();
-        await page.waitForTimeout(40);
+      // Win the intro QTE and advance only actual print or popup waits.
+      // A blind centre tap during the 2100 -> 2101 map swap can instead
+      // fire the newly visible uid 7 (2171) before the first goal is set.
+      const T = createToucher(page, { base, desktop: true });
+      T.state.strict = true;
+      for (let i = 0; i < 160; i += 1) {
+        const { state, ds, waits } = await T.settlePlayerWait();
+        if (state === 'quiet') break;
+        assert.equal(state, 'wait', `intro advances at ${ds.rop6Block} (${ds.rop6Waits})`);
+        if (waits.includes('qte')) await T.winQte();
+        else await T.execStep({ a: 'advance' });
       }
+      const last = await T.ds();
+      const armed = await page.evaluate(() => {
+        const d = document.getElementById('rop6-shell')._rop6Mission.deps();
+        return [...d.smallSlots].some((s) => s >= 0 && d.goalStateOf(s) !== 0);
+      });
       ctx.record({ case: 'rop6-ce-mission-location', armed, play: last.rop6Play, block: last.rop6Block });
       assert.ok(armed, `the intro chain armed a small goal (play=${last.rop6Play} block=${last.rop6Block})`);
       // The CE feed resolves the slm DESC for the current field (index +

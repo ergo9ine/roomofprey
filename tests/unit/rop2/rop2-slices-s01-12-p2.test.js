@@ -2714,15 +2714,6 @@ test('S02-V01 / S02-REVIEW2-01: retained quicksave completion popup survives roo
     },
   });
 
-  const context = host.canvas.context2d;
-  const originalFill = context.fillRect.bind(context);
-  context.fillRect = (...args) => {
-    if (args[0] === 0 && args[1] === 0 && args[2] === 240 && args[3] === 400) {
-      visual.push({ frame, operation: 'clear' });
-    }
-    originalFill(...args);
-  };
-
   const pump = async () => {
     frame += 1;
     await host.pump(1);
@@ -2736,55 +2727,82 @@ test('S02-V01 / S02-REVIEW2-01: retained quicksave completion popup survives roo
   }
 
   await host.startRunToIdle();
-  assert.equal(host.dataset().rop2State, 'idle');
-  visual.length = 0;
+  const fb = host.fb;
+  assert.ok(fb, 'live Rop2Fb565 available');
+  const originalClear = fb.clear;
+  const originalFillRect565 = fb.fillRect565;
+  const originalFillRectRgb = fb.fillRectRgb;
+  fb.clear = (...args) => {
+    visual.push({ frame, operation: 'clear' });
+    return originalClear.apply(fb, args);
+  };
+  fb.fillRect565 = (x, y, w, h, ...args) => {
+    if (x === 0 && y === 0 && w === 240 && h === 400) {
+      visual.push({ frame, operation: 'clear' });
+    }
+    return originalFillRect565.apply(fb, [x, y, w, h, ...args]);
+  };
+  fb.fillRectRgb = (x, y, w, h, ...args) => {
+    if (x === 0 && y === 0 && w === 240 && h === 400) {
+      visual.push({ frame, operation: 'clear' });
+    }
+    return originalFillRectRgb.apply(fb, [x, y, w, h, ...args]);
+  };
+  try {
+    assert.equal(host.dataset().rop2State, 'idle');
+    visual.length = 0;
 
-  // --- Phase 0 (room animation clear occurs on saving frame) ---
-  // Frame 1: saving frame (step 2, T_SYS[14] "저장중")
-  host.key('0');
-  await pump();
-  assert.equal(JSON.parse(host.dataset().rop2WorldSave).step, 2);
-  assert.equal(JSON.parse(host.dataset().rop2WorldSave).id, 14);
+    // --- Phase 0 (room animation clear occurs on saving frame) ---
+    // Frame 1: saving frame (step 2, T_SYS[14] "저장중")
+    host.key('0');
+    await pump();
+    assert.equal(JSON.parse(host.dataset().rop2WorldSave).step, 2);
+    assert.equal(JSON.parse(host.dataset().rop2WorldSave).id, 14);
 
-  // Park tap during saving frame
-  host.pointer(100, 200);
+    // Park tap during saving frame
+    host.pointer(100, 200);
 
-  // Frame 2: completion frame (save written, touch acked, T_SYS[15] "저장완료")
-  await pump();
-  assert.equal(host.dataset().rop2WorldSave, 'idle', 'live modal closed to idle');
-  assert.equal(getPresentedId(2), 15, 'Phase 0 completion frame presents T_SYS[15]');
+    // Frame 2: completion frame (save written, touch acked, T_SYS[15] "저장완료")
+    await pump();
+    assert.equal(host.dataset().rop2WorldSave, 'idle', 'live modal closed to idle');
+    assert.equal(getPresentedId(2), 15, 'Phase 0 completion frame presents T_SYS[15]');
 
-  // Frame 3: post-completion idle frame (popup must expire and not paint)
-  await pump();
-  assert.equal(getPresentedId(3), null, 'Phase 0 post-completion frame paints no popup');
+    // Frame 3: post-completion idle frame (popup must expire and not paint)
+    await pump();
+    assert.equal(getPresentedId(3), null, 'Phase 0 post-completion frame paints no popup');
 
-  // --- Phase 1 (room animation clear occurs on completion frame) ---
-  // Frame 4: saving frame (step 2, T_SYS[14] "저장중")
-  host.key('0');
-  await pump();
-  assert.equal(JSON.parse(host.dataset().rop2WorldSave).step, 2);
-  assert.equal(JSON.parse(host.dataset().rop2WorldSave).id, 14);
+    // --- Phase 1 (room animation clear occurs on completion frame) ---
+    // Frame 4: saving frame (step 2, T_SYS[14] "저장중")
+    host.key('0');
+    await pump();
+    assert.equal(JSON.parse(host.dataset().rop2WorldSave).step, 2);
+    assert.equal(JSON.parse(host.dataset().rop2WorldSave).id, 14);
 
-  // Park tap during saving frame
-  host.pointer(100, 200);
+    // Park tap during saving frame
+    host.pointer(100, 200);
 
-  // Frame 5: completion frame with room repaint clear
-  await pump();
-  assert.equal(host.dataset().rop2WorldSave, 'idle', 'live modal closed to idle');
+    // Frame 5: completion frame with room repaint clear
+    await pump();
+    assert.equal(host.dataset().rop2WorldSave, 'idle', 'live modal closed to idle');
 
-  const v5 = visual.filter((e) => e.frame === 5);
-  const clear5Index = v5.findLastIndex((e) => e.operation === 'clear');
-  const popup5Index = v5.findLastIndex((e) => e.operation === 'popup');
-  assert.ok(clear5Index >= 0, 'Phase 1 completion frame triggers room repaint clear');
-  assert.ok(popup5Index > clear5Index, 'Phase 1 completion popup repainted after room clear');
-  assert.equal(getPresentedId(5), 15, 'Phase 1 completion frame presents T_SYS[15]');
+    const v5 = visual.filter((e) => e.frame === 5);
+    const clear5Index = v5.findLastIndex((e) => e.operation === 'clear');
+    const popup5Index = v5.findLastIndex((e) => e.operation === 'popup');
+    assert.ok(clear5Index >= 0, 'Phase 1 completion frame triggers room repaint clear');
+    assert.ok(popup5Index > clear5Index, 'Phase 1 completion popup repainted after room clear');
+    assert.equal(getPresentedId(5), 15, 'Phase 1 completion frame presents T_SYS[15]');
 
-  // Frame 6: post-completion idle frame
-  await pump();
-  assert.equal(getPresentedId(6), null, 'Phase 1 post-completion frame paints no popup');
+    // Frame 6: post-completion idle frame
+    await pump();
+    assert.equal(getPresentedId(6), null, 'Phase 1 post-completion frame paints no popup');
 
-  const presentedSequence = [1, 2, 3, 4, 5].map(getPresentedId);
-  assert.deepEqual(presentedSequence, [14, 15, null, 14, 15], 'presented popup sequence across both save phases');
+    const presentedSequence = [1, 2, 3, 4, 5].map(getPresentedId);
+    assert.deepEqual(presentedSequence, [14, 15, null, 14, 15], 'presented popup sequence across both save phases');
+  } finally {
+    fb.clear = originalClear;
+    fb.fillRect565 = originalFillRect565;
+    fb.fillRectRgb = originalFillRectRgb;
+  }
 }));
     });
   } finally {
@@ -3088,18 +3106,24 @@ test('S03-01 live ?game=2 app.js boot presents normalized RGB565 channels across
           globalThis.__s03DrawSeq += 1;
           if (!globalThis.__s03Capture) {
             const game = globalThis.document.getElementById('game');
-            const working = Uint8Array.from(game.getContext('2d').getImageData(0, 0, 240, 400).data);
-            // Wait for the first non-black painted frame that contains at least
-            // one channel where normalized 565 != bit-replicated 565.
+            const display = Uint8Array.from(game.getContext('2d').getImageData(0, 0, 240, 400).data);
+            // Wait for the first painted frame where exact UNORM 565 != bit-replicated 565.
             let differing = 0;
-            for (let i = 0; i < working.length; i += 4) {
-              const nr = Math.round((working[i] >> 3) * 255 / 31);
-              const ng = Math.round((working[i + 1] >> 2) * 255 / 63);
-              const nb = Math.round((working[i + 2] >> 3) * 255 / 31);
-              if (nr !== working[i] || ng !== working[i + 1] || nb !== working[i + 2]) differing += 1;
+            for (let i = 0; i < display.length; i += 4) {
+              const r = display[i], g = display[i + 1], b = display[i + 2];
+              const r5 = Math.round((r * 31) / 255);
+              const g6 = Math.round((g * 63) / 255);
+              const b5 = Math.round((b * 31) / 255);
+              const ur = Math.round((r5 * 255) / 31);
+              const ug = Math.round((g6 * 255) / 63);
+              const ub = Math.round((b5 * 255) / 31);
+              const rr = (r5 << 3) | (r5 >> 2);
+              const rg = (g6 << 2) | (g6 >> 4);
+              const rb = (b5 << 3) | (b5 >> 2);
+              if (r === ur && g === ug && b === ub && (ur !== rr || ug !== rg || ub !== rb)) differing += 1;
             }
             if (differing > 0) {
-              globalThis.__s03Capture = { working, presented, differing, w: c.width, h: c.height };
+              globalThis.__s03Capture = { display, presented, differing, w: c.width, h: c.height };
               globalThis.requestAnimationFrame = () => 0;
             }
           }
@@ -3113,32 +3137,32 @@ test('S03-01 live ?game=2 app.js boot presents normalized RGB565 channels across
     await page.waitForFunction(() => globalThis.__s03Capture !== null, null, { timeout: 60000 });
 
     const check = await page.evaluate(() => {
-      const { working, presented, differing } = globalThis.__s03Capture;
+      const { display, presented, differing } = globalThis.__s03Capture;
       let mismatches = 0;
       for (let y = 0; y < 400; y += 1) {
         for (let x = 0; x < 240; x += 1) {
           const wi = (y * 240 + x) * 4;
           const gi = ((399 - y) * 240 + x) * 4;
-          const er = Math.round((working[wi] >> 3) * 255 / 31);
-          const eg = Math.round((working[wi + 1] >> 2) * 255 / 63);
-          const eb = Math.round((working[wi + 2] >> 3) * 255 / 31);
-          if (presented[gi] !== er || presented[gi + 1] !== eg || presented[gi + 2] !== eb || presented[gi + 3] !== 255) {
+          const r5 = Math.round((display[wi] * 31) / 255), g6 = Math.round((display[wi + 1] * 63) / 255), b5 = Math.round((display[wi + 2] * 31) / 255);
+          const ur = Math.round((r5 * 255) / 31), ug = Math.round((g6 * 255) / 63), ub = Math.round((b5 * 255) / 31);
+          if (display[wi] !== ur || display[wi + 1] !== ug || display[wi + 2] !== ub
+            || presented[gi] !== ur || presented[gi + 1] !== ug || presented[gi + 2] !== ub || presented[gi + 3] !== 255) {
             mismatches += 1;
           }
         }
       }
-      // Verify #game working canvas still holds exact bit-replicated pixels (not overwritten).
-      const afterWorking = globalThis.document.getElementById('game').getContext('2d').getImageData(0, 0, 240, 400).data;
-      let workingMutated = 0;
-      for (let i = 0; i < working.length; i += 1) {
-        if (afterWorking[i] !== working[i]) workingMutated += 1;
+      // Verify #game still holds the exact UNORM display bytes (not overwritten).
+      const afterDisplay = globalThis.document.getElementById('game').getContext('2d').getImageData(0, 0, 240, 400).data;
+      let displayMutated = 0;
+      for (let i = 0; i < display.length; i += 1) {
+        if (afterDisplay[i] !== display[i]) displayMutated += 1;
       }
-      return { differing, mismatches, workingMutated };
+      return { differing, mismatches, displayMutated };
     });
 
     assert.ok(check.differing > 0, `captured live frame has ${check.differing} normalized-vs-replicated pixels`);
     assert.equal(check.mismatches, 0, 'every live presented pixel matches normalized RGB565');
-    assert.equal(check.workingMutated, 0, 'live #game working raster is never mutated by presentation');
+    assert.equal(check.displayMutated, 0, 'live #game UNORM display buffer is never mutated by presentation');
 
     // Verify context loss + restoration re-uploads the normalized lastFrame.
     await page.evaluate(() => {

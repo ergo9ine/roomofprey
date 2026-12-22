@@ -50,6 +50,11 @@ import {
   paintAcquisition,
   validateAcquisitionAssets,
 } from '../../../render/native-acquisition.js';
+import {
+  acquisitionToDrawList,
+  choicePlanToDrawList,
+  commonNoticeToDrawList,
+} from '../render/index.js';
 import { acquisitionIdentityOf, popupAckStillValid } from '../../../ui/native-acquisition.js';
 import { describePopup } from '../../../ui/panels.js';
 import {
@@ -2432,6 +2437,74 @@ function publishQuickSaveNotice(c, ctx, notice) {
 }
 
 /**
+ * Drawable-probe parity with `paintNativeChoice`: probe the cursor art on
+ * the target context before any draw-list op exists, so broken/pending
+ * art still aborts with the clear unavailable-art error.
+ * @param {any} target
+ * @param {any} choiceAssets
+ * @returns {void}
+ */
+function probeChoiceCursorArt(target, choiceAssets) {
+  const art = choiceAssets?.rmgm?.[1];
+  if (art === null || art === undefined) return;
+  const ctx = target?.ctx;
+  if (!ctx || typeof ctx.createPattern !== 'function') {
+    throw new Error('native choice art unavailable: p/RMGM[1] cannot be validated (target context has no drawable probe)');
+  }
+  let pattern = null;
+  try {
+    pattern = ctx.createPattern(art, 'no-repeat');
+  } catch (err) {
+    const name = err?.name ?? 'Error';
+    throw new Error(`native choice art unavailable: p/RMGM[1] not drawable on target context (${name})`, { cause: err });
+  }
+  if (pattern === null || pattern === undefined) {
+    throw new Error('native choice art unavailable: p/RMGM[1] not drawable on target context (rejected source)');
+  }
+}
+
+/**
+ * Route one composed-scene choice callback: on fb565 targets return the
+ * Draw-List IR envelope (executed once by `Rop1Renderer.paintComposedScene`
+ * onto the stage framebuffer); elsewhere paint imperatively as before.
+ * @param {any} target
+ * @param {any} choicePlan
+ * @param {any} choiceAssets
+ * @returns {any}
+ */
+function commitChoiceOverlay(target, choicePlan, choiceAssets) {
+  if (choicePlan?.close === true) return undefined;
+  if (target?.fb?.kind !== 'rop1-fb565') return paintNativeChoice(target, choicePlan, choiceAssets);
+  validateNativeChoiceAssets(choicePlan, choiceAssets);
+  probeChoiceCursorArt(target, choiceAssets);
+  return choicePlanToDrawList(choicePlan, choiceAssets, target.font);
+}
+
+/**
+ * Route one composed-scene acquisition callback (see `commitChoiceOverlay`).
+ * @param {any} target
+ * @param {any} model
+ * @param {any} assets
+ * @param {boolean} framePhase
+ * @returns {any}
+ */
+function commitAcquireOverlay(target, model, assets, framePhase) {
+  if (target?.fb?.kind === 'rop1-fb565') return acquisitionToDrawList(model, assets, framePhase, target.font);
+  return paintAcquisition(target, model, assets, framePhase);
+}
+
+/**
+ * Route one composed-scene common-notice callback (see `commitChoiceOverlay`).
+ * @param {any} target
+ * @param {any} notice
+ * @returns {any}
+ */
+function commitNoticeOverlay(target, notice) {
+  if (target?.fb?.kind === 'rop1-fb565') return commonNoticeToDrawList(notice, target.font);
+  return paintCommonNotice(target, notice);
+}
+
+/**
  * Commit the visible room+notice frame and publish its receipt.
  * @param {any} c
  * @param {any} ctx
@@ -2445,7 +2518,7 @@ function commitQuickSaveFrame(c, ctx, prepared, notice) {
   let result = null;
   try {
     result = c.renderer.commitPreparedScene(prepared, {
-      choice: (target) => paintCommonNotice(target, notice),
+      choice: (target) => commitNoticeOverlay(target, notice),
     });
   } catch {
     /* expected: a failed notice stroke keeps the preceding complete frame */
@@ -2942,12 +3015,9 @@ async function paintChoiceCommittedFrame(c, ctx, preflight, gate, outcome) {
   let commitResult = null;
   try {
     commitResult = c.renderer.commitPreparedScene(prep, {
-      choice: (target) => {
-        if (choicePlan.close === true) return;
-        paintNativeChoice(target, choicePlan, preflight.choiceAssets);
-      },
+      choice: (target) => commitChoiceOverlay(target, choicePlan, preflight.choiceAssets),
       ...(capturedAcquire ? {
-        acquire: (target) => paintAcquisition(target, capturedAcquire.model, capturedAcquire.assets,
+        acquire: (target) => commitAcquireOverlay(target, capturedAcquire.model, capturedAcquire.assets,
           acquisitionFramePhase(state.screen.gameFrame)),
       } : {}),
     });
@@ -2992,7 +3062,7 @@ async function paintAcquireCommittedFrame(c, ctx, gate, outcome) {
   let result = null;
   try {
     result = c.renderer.commitPreparedScene(prep, capturedRoomAcquire ? {
-      acquire: (target) => paintAcquisition(target, capturedRoomAcquire.model, capturedRoomAcquire.assets,
+      acquire: (target) => commitAcquireOverlay(target, capturedRoomAcquire.model, capturedRoomAcquire.assets,
         acquisitionFramePhase(state.screen.gameFrame)),
     } : {});
   } catch (error) {

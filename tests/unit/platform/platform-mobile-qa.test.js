@@ -1,6 +1,7 @@
 // Consolidated unit suite (6 source files): tests/unit/platform/platform-mobile-qa.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { analyzeComplexityAst, buildComplexityBaseline, COMPLEXITY_THRESHOLDS, evaluateComplexityRatchet, exceededMetrics, runComplexityCanary } from '../../../scripts/lib/qa-static-complexity.mjs';
+import { selectEslintConcurrency } from '../../../scripts/qa-static.mjs';
 import { CHROME_RESTRICTED_PORTS, isChromeRestrictedPort, listenLocalhost } from '../../../scripts/qa-headless.mjs';
 import { diffDerived, regenMobileParityMatrix } from '../../fixtures/mobile-parity-matrix/regen.mjs';
 import { cases } from '../../headless/cases.mjs';
@@ -15,7 +16,7 @@ import fs, { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer as __imp_1_createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { createServer as __imp_0_createServer } from 'node:net';
-import os, { tmpdir } from 'node:os';
+import os, { availableParallelism, tmpdir } from 'node:os';
 import path, { dirname, join, sep } from 'node:path';
 import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -387,7 +388,7 @@ test('unwatched paths verified on disk and excluded in source (not copied)', () 
 
 test('no unwatched path can affect a pack-1 browser result', () => {
   const src = runner();
-  const reg = read('src/game/registry.js');
+  const reg = read('src/game/registry.js') + '\n' + read('src/game/packs/rop1-pack.js');
   assert.ok(reg.includes("dataBase: 'assets/',"), 'pack 1 serves asset bytes only from public/assets/ (watched)');
   // The static server CAN serve unwatched bytes, but a pack-1 run never asks:
   for (const route of ["if (urlPath.startsWith('/assets2/'))", "if (urlPath.startsWith('/assets3/'))", "if (urlPath.startsWith('/assets4/'))"]) {
@@ -1340,6 +1341,30 @@ test('evaluateComplexityRatchet allows baselined legacy functions and improvemen
   const added = evaluateComplexityRatchet(newFile, baseline, COMPLEXITY_THRESHOLDS);
   assert.equal(added.newViolations.length, 1);
   assert.equal(added.newViolations[0].file, 'src/new-bad.js');
+});
+
+test('selectEslintConcurrency caps pack workers portably', () => {
+  const half = Math.floor(availableParallelism() / 2);
+  const cap = Math.min(3, half);
+  for (const count of [0, 63]) {
+    assert.equal(selectEslintConcurrency(count, false), 'off');
+    assert.equal(selectEslintConcurrency(count, true), 'off');
+  }
+  for (const count of [64, 300]) {
+    assert.equal(selectEslintConcurrency(count, false), 'auto');
+  }
+  assert.equal(selectEslintConcurrency(64, true), 'off');
+  for (const count of [65, 128]) {
+    assert.equal(selectEslintConcurrency(count, true), cap >= 2 ? 2 : 'off');
+  }
+  for (const count of [129, 229, 300, 10000]) {
+    assert.equal(selectEslintConcurrency(count, true), cap <= 1 ? 'off' : cap);
+  }
+  for (const count of [64, 65, 128, 129, 229, 300, 10000]) {
+    const got = selectEslintConcurrency(count, true);
+    if (got === 'off') continue;
+    assert.ok(got <= 3 && got <= half && got <= Math.ceil(count / 64));
+  }
 });
 
 test('scripts/complexity-baseline.json exists with valid ratchet schema and qa-static --complexity-strict passes with low RSS', () => {

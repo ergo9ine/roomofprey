@@ -265,3 +265,228 @@ test('freetype typography 6: surrogate pairs, empty string and letterSpace arith
     setRop5FontMetrics(null);
   }
 });
+
+test('freetype typography 7: slot1 raw native 24/19 from title_b_idle fixture', () => {
+  try {
+    const metrics = installMetrics();
+    const op = loadFixtureTextOp('title_b_idle');
+    assert.equal(op.fontSlot, 1);
+    assert.equal(op.text, '1.0.0');
+    assert.equal(op.lineHeight, 24, 'fixture raw native lineHeight');
+    assert.equal(op.baselineOffset, 19, 'fixture raw native baselineOffset');
+
+    const metricsSlot1 = metrics.slots.slot1;
+    assert.ok(metricsSlot1, 'ROP5_FONT_METRICS slot1');
+    assert.equal(metricsSlot1.lineHeight, 24);
+    assert.equal(metricsSlot1.baselineOffset, 19);
+    assert.equal(metricsSlot1.lineHeight, op.lineHeight);
+    assert.equal(metricsSlot1.baselineOffset, op.baselineOffset);
+
+    const slot1 = ROP5_FONT_SLOTS.slot1;
+    assert.equal(slot1.height, 24);
+    assert.equal(slot1.baselineOffset, 19);
+    assert.equal(slot1.height, op.lineHeight);
+    assert.equal(slot1.baselineOffset, op.baselineOffset);
+
+    const texts = [];
+    const strokes = [];
+    // No measureText: installed FreeType metrics drive slot1 widths,
+    // following the highlight-run fake in test 5.
+    const ctx = {
+      fillStyle: '',
+      strokeStyle: '',
+      font: '',
+      textBaseline: '',
+      globalAlpha: 1,
+      save() {},
+      restore() {},
+      fillText(text, x, y) {
+        texts.push({
+          text: String(text),
+          x,
+          y,
+          baseline: this.textBaseline,
+          style: this.fillStyle,
+          font: this.font,
+          args: arguments.length,
+        });
+      },
+      strokeText(text, x, y) {
+        strokes.push({ text: String(text), x, y, args: arguments.length });
+      },
+    };
+    assert.equal(typeof ctx.measureText, 'undefined');
+    const count = paintRop5TextBlock(ctx, {
+      text: `${op.text}\n${op.text}`,
+      font: slot1,
+      x: 10,
+      y: 10,
+      w: 1000,
+      h: 100,
+      align: 'left',
+      valign: 'top',
+      clip: false,
+    });
+    assert.equal(count, 2, 'two fixture lines painted');
+    assert.deepEqual(texts.map((entry) => entry.text), ['1.0.0', '1.0.0']);
+    assert.deepEqual(texts.map((entry) => entry.y), [29, 53], 'y=10 + baseline 19, + pitch 24');
+    assert.deepEqual(texts.map((entry) => entry.baseline), ['alphabetic', 'alphabetic']);
+    for (const entry of texts) {
+      assert.equal(entry.args, 3, 'fillText never receives a 4th maxW arg');
+      assert.equal(entry.font, '20px "RoP5NanumGothic", sans-serif');
+    }
+    assert.deepEqual(strokes.map((entry) => entry.y), [29, 53]);
+  } finally {
+    setRop5FontMetrics(null);
+  }
+});
+
+const GLYPH_TEXT = 'a\u00076b😀\u000b회';
+
+/** Recording canvas fake for paint-mode tests; no measureText unless requested. */
+function makePaintRecordingCtx({ withMeasureText = false } = {}) {
+  const ops = [];
+  const ctx = {
+    fillStyle: '',
+    strokeStyle: '',
+    font: '',
+    textBaseline: '',
+    globalAlpha: 1,
+    save() {},
+    restore() {},
+    fillText(text, x, y) {
+      ops.push({
+        kind: 'fill',
+        text: String(text),
+        x,
+        y,
+        style: this.fillStyle,
+        font: this.font,
+        baseline: this.textBaseline,
+        args: arguments.length,
+      });
+    },
+    strokeText(text, x, y) {
+      ops.push({
+        kind: 'stroke',
+        text: String(text),
+        x,
+        y,
+        style: this.strokeStyle,
+        args: arguments.length,
+      });
+    },
+  };
+  if (withMeasureText) {
+    ctx.measureText = (text) => ({ width: Array.from(String(text)).length * 10 });
+  }
+  return { ctx, ops };
+}
+
+test('freetype typography 8: glyphAdvances draws per-code-point strokes-then-fills', () => {
+  try {
+    installMetrics();
+    const rec = makePaintRecordingCtx();
+    assert.equal(typeof rec.ctx.measureText, 'undefined', 'widths must come from metrics');
+    const count = paintRop5TextBlock(rec.ctx, {
+      text: GLYPH_TEXT,
+      font: BIG,
+      x: 10.6,
+      y: 20.6,
+      w: 1000,
+      h: 100,
+      align: 'left',
+      valign: 'top',
+      clip: false,
+      glyphAdvances: true,
+    });
+    assert.equal(count, 1);
+    // Known slot0_big advances (tests 2/5/6): a=19, b=22, 😀=20, letterSpace=1.
+    // Rounded positions from x=10.6: a=11, b=11+19+1, 😀=+22+1, 회=+20+1.
+    // Baseline: round(20.6 + 40) = 61. Per run: all strokes, then all fills.
+    assert.deepEqual(rec.ops.map((op) => [op.kind, op.text, op.x, op.y]), [
+      ['stroke', 'a', 11, 61],
+      ['fill', 'a', 11, 61],
+      ['stroke', 'b', 31, 61],
+      ['stroke', '😀', 54, 61],
+      ['fill', 'b', 31, 61],
+      ['fill', '😀', 54, 61],
+      ['stroke', '회', 75, 61],
+      ['fill', '회', 75, 61],
+    ]);
+    const fills = rec.ops.filter((op) => op.kind === 'fill');
+    assert.deepEqual(
+      fills.map((op) => op.style),
+      ['#ffffff', '#f5a11d', '#f5a11d', '#ffffff'],
+      'styled-run colours apply per glyph',
+    );
+    for (const op of rec.ops) assert.equal(op.args, 3, 'no 4th maxW arg');
+    for (const op of fills) {
+      assert.equal(op.baseline, 'alphabetic');
+      assert.equal(op.font, '38px "RoP5Yba", serif');
+    }
+  } finally {
+    setRop5FontMetrics(null);
+  }
+});
+
+test('freetype typography 9: glyphAdvances without metrics and default mode keep full runs', () => {
+  try {
+    setRop5FontMetrics(null);
+    const absent = makePaintRecordingCtx({ withMeasureText: true });
+    assert.equal(paintRop5TextBlock(absent.ctx, {
+      text: GLYPH_TEXT,
+      font: BIG,
+      x: 10,
+      y: 20,
+      w: 1000,
+      h: 100,
+      align: 'left',
+      valign: 'top',
+      clip: false,
+      glyphAdvances: true,
+    }), 1);
+    // ctx fallback widths: a=10, 'b😀'=20+1 letterSpace, +1 between runs.
+    assert.deepEqual(absent.ops.map((op) => [op.kind, op.text, op.x, op.y]), [
+      ['stroke', 'a', 10, 60],
+      ['fill', 'a', 10, 60],
+      ['stroke', 'b😀', 21, 60],
+      ['fill', 'b😀', 21, 60],
+      ['stroke', '회', 43, 60],
+      ['fill', '회', 43, 60],
+    ]);
+    assert.deepEqual(
+      absent.ops.filter((op) => op.kind === 'fill').map((op) => op.style),
+      ['#ffffff', '#f5a11d', '#ffffff'],
+    );
+
+    installMetrics();
+    const plain = makePaintRecordingCtx();
+    assert.equal(paintRop5TextBlock(plain.ctx, {
+      text: GLYPH_TEXT,
+      font: BIG,
+      x: 10,
+      y: 20,
+      w: 1000,
+      h: 100,
+      align: 'left',
+      valign: 'top',
+      clip: false,
+    }), 1);
+    // Default mode unchanged: full runs at FreeType run offsets (test 5).
+    assert.deepEqual(plain.ops.map((op) => [op.kind, op.text, op.x, op.y]), [
+      ['stroke', 'a', 10, 60],
+      ['fill', 'a', 10, 60],
+      ['stroke', 'b😀', 30, 60],
+      ['fill', 'b😀', 30, 60],
+      ['stroke', '회', 74, 60],
+      ['fill', '회', 74, 60],
+    ]);
+    assert.deepEqual(
+      plain.ops.filter((op) => op.kind === 'fill').map((op) => op.style),
+      ['#ffffff', '#f5a11d', '#ffffff'],
+    );
+  } finally {
+    setRop5FontMetrics(null);
+  }
+});

@@ -30,6 +30,7 @@ import {
 } from '../index.js';
 import { ROP5_ID_HIDDEN, ROP5_ID_PLAYING } from '../../forms.js';
 import {
+  roP5KeypadSlotCut,
   ROP5_KEYPAD_CHARS,
   ROP5_KEYPAD_DIM_ALPHA,
   ROP5_KEYPAD_DISPLAY,
@@ -41,7 +42,8 @@ import {
 const FORM_ID = 40;
 const SLOT_CURSOR_DATA = 16;
 const SLOT_EMPTY_DATA = 17;
-const SLOT_DIGIT_BASE = 18;
+// SET_40 digit sprite rows, indexed by ROP5_KEYPAD_CHARS.
+const SLOT_DIGITS = Object.freeze([28, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 29]);
 const DIM_ALPHA01 = ROP5_KEYPAD_DIM_ALPHA / 100;
 
 const REGS = Object.freeze({
@@ -250,6 +252,7 @@ function createInitialState(o) {
     phase,
     digits,
     maxDigits,
+    slotAges: o.slotAges ?? null,
     fade: normalizeFade(o.fade, phase),
     pressedKey,
     pressedPanel: pressedKey ? (ROUTE_BY_KEY[pressedKey]?.panel ?? null) : null,
@@ -261,6 +264,7 @@ function applyStatePatch(state, patch) {
   if (!patch || typeof patch !== 'object') return { phaseChanged: false, digitsChanged: false };
   const prevPhase = state.phase;
   const prevDigits = state.digits;
+  if ('slotAges' in patch) state.slotAges = patch.slotAges;
   const prevMax = state.maxDigits;
   if ('phase' in patch || 'stage' in patch) {
     state.phase = normalizePhase(patch.phase ?? patch.stage);
@@ -346,7 +350,7 @@ function slotSpriteSpec(state, i) {
   if (i >= state.maxDigits) return null;
   if (i < state.digits.length) {
     const code = ROP5_KEYPAD_CHARS.indexOf(state.digits[i]);
-    return { dataIdx: SLOT_DIGIT_BASE + Math.max(0, code), repeatMode: 0 };
+    return { dataIdx: SLOT_DIGITS[code], repeatMode: 0 };
   }
   if (i === state.digits.length) {
     if (state.phase === 'intro') return null;
@@ -493,9 +497,11 @@ function wireDrawHandlers(form, state, slotSprites) {
   form.setEventHandler(REGS.display, CFL_UI_EVENT.DRAW, (/** @type {any} */ arg) => {
     if (arg?.stage !== 0) return false;
     const clip = cflUiClipRect(arg?.clip ?? arg?.sender ?? null, form);
-    for (const ctrl of slotSprites) {
+    for (const [i, ctrl] of slotSprites.entries()) {
       if (!ctrl || !isVisibleCtrl(ctrl) || ctrl.spriteIndex === null) continue;
-      const cutIdx = Number.isInteger(ctrl.anim?.cutIdx) ? ctrl.anim.cutIdx : 0;
+      const cutIdx = Number.isInteger(state.slotAges?.[i])
+        ? roP5KeypadSlotCut(ctrl.spriteIndex, state.slotAges[i])
+        : ctrl.anim?.cutIdx ?? 0;
       paintCflUiSprite(
         arg?.ctx ?? null,
         arg?.assets ?? null,
@@ -586,6 +592,7 @@ function snapshotState(state) {
  * @param {{
  *   surface?: any,
  *   digits?: string | Array<string | number>,
+ *   slotAges?: number[],
  *   entered?: string | Array<string | number>,
  *   maxDigits?: number,
  *   len?: number,

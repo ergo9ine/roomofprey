@@ -30,10 +30,15 @@
  *
  * Protocol (structured-clone messages; `id` echoes back):
  *   {op:'child', key, name, span, want}       -> {outSize, codec, compSize, checksum, readBytes, data?}
- *   {op:'image', key, info, offset, byteLength, atlasBit12} -> {width, height, rgba}
+ *   {op:'image', key, info, offset, byteLength, atlasBit12, name?, span?}
+ *                                             -> {width, height, rgba, restored?}
  *   {op:'alone', items:[{key, bytes}]}         -> {items:[{key, out}]}
  *   {op:'drop', key?}                          -> {dropped}
  *   {op:'stats'}                               -> {stats}
+ * A retry image carries `name` and `span`. The core uses `span` only after a
+ * cache miss, in the same handle call, and sets `restored` to report whether
+ * that decode ran. A cache hit sets `restored` false. No span keeps the
+ * evicted error on a miss.
  * Errors answer {ok:false, error:{name, message, info}} — an `Ftt6Error` /
  * `LzmaError` keeps its name so the caller re-throws it by name.
  */
@@ -160,8 +165,16 @@ export function createRoP6DecodeCore({ budgetBytes = ROP6_DECODE_BUDGET, now = (
     return { reply: meta, transfer: [] };
   }
 
-  function image({ key, info, offset, byteLength, atlasBit12 = false }) {
-    const k = kids.get(key);
+  /** One image out of a resident child, with optional span retry on a miss. */
+  function image({ key, name, span, info, offset, byteLength, atlasBit12 = false }) {
+    const hasSpan = span !== undefined;
+    let restored = false;
+    let k = kids.get(key);
+    if (!k && hasSpan) {
+      child({ key, name, span });
+      restored = true;
+      k = kids.get(key);
+    }
     if (!k) {
       const e = new Error(`rop6-decode-evicted: child ${key} is not resident in the decoder`);
       e.name = 'Rop6DecodeEvicted';
@@ -176,7 +189,9 @@ export function createRoP6DecodeCore({ budgetBytes = ROP6_DECODE_BUDGET, now = (
     const out = decodeImageRgba(info, k.data.subarray(offset, offset + byteLength), { atlasBit12: !!atlasBit12 });
     stats.decodeMs += now() - t0;
     stats.image += 1;
-    return { reply: { width: out.width, height: out.height, rgba: out.rgba }, transfer: [out.rgba.buffer] };
+    const reply = { width: out.width, height: out.height, rgba: out.rgba };
+    if (hasSpan) reply.restored = restored;
+    return { reply, transfer: [out.rgba.buffer] };
   }
 
   function alone({ items }) {

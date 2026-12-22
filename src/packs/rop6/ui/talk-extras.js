@@ -125,12 +125,27 @@ export const ROP6_ITEM_LAYOUT = Object.freeze({
  *  (`_pnlMissionName__OnDraw @0x15efd8`: idx*5 words, col0, `GetXlsString`). */
 export const ROP6_GOAL_LABEL_LAYOUT = Object.freeze({ set: 16, wordsPerRow: 5, labelCol: 0 });
 
-/** Banner timing (`EventMapMission::_cusBef__OnProcess @0x163264`,
- *  `NextState @0x163210`): state-1 hold 40 ticks, fades 10/tick. */
-export const ROP6_BANNER_TIMING = Object.freeze({ holdTicks: 40, fadeStep: 10, fadeMax: 100 });
+/** Banner timing from shipped SET16 data 1/0/2/3 periods.
+ * Timer and `NextState` sites are `@0x163264` and `@0x163210`.
+ */
+export const ROP6_BANNER_TIMING = Object.freeze({
+  introTicks: 15,
+  holdTicks: 40,
+  fadeStep: 10,
+  fadeMax: 100,
+  compEndAge: 58,
+  exitTicks: 10,
+});
 
-/** ItemPop fade (`_pnlItemIcon__OnDraw @0x18dfb0`): same 10/tick, max 100. */
-export const ROP6_ITEMPOP_TIMING = Object.freeze({ fadeStep: 10, fadeMax: 100 });
+/** ItemPop timing from shipped SET11 data 1/7 intro and 2/8 outro periods.
+ * The icon fade site is `_pnlItemIcon__OnDraw @0x18dfb0`.
+ */
+export const ROP6_ITEMPOP_TIMING = Object.freeze({
+  holdStartAge: 19,
+  exitTicks: 25,
+  fadeStep: 10,
+  fadeMax: 100,
+});
 
 /** Auto-mode frame budget (`SetAutoModeFrm @0x15f3f8`: [auto+8] = 30 when on). */
 export const ROP6_AUTO_FRAMES = 30;
@@ -565,26 +580,14 @@ export function roP6NarrTap(mount, mono, x, y, phase = 'release') {
  * 0) and from `SetGoalState @0x152dba` (op220 state 1 → flag 0, op223
  * state 2 → flag 1, guarded on the IngameEvent singleton).
  *
- * State machine (`SetState @0x163168` TBB `[0x1d,0x02,0x11,0x0b]`,
- * `NextState @0x163210`, timer `_cusBef__OnProcess @0x163264`),
- * re-derived round 10 (the round-9 0/3 legs were swapped):
- * - 0 intro (`SetMissionIdx @0x163390` arms it via `SetState(0)`): SHOWS
- *   back+touch+labels @0x1631b0 (+ `_sprMissionComp` iff flag), alpha 0,
- *   fade-in +10/tick; the `_sgMissionBack` sprite-end (`@0x163240`: sprite
- *   states 0/2) or a tap advances. `StartMapMission` plays the open sound
- *   (`mission_show_normal` / `mission_show_complete` by flag @0x164f86/98:
- *   pools u32 0x64c50e @0x164fb8 + pc 0x164f82 = 0x7b1490 / u32 0x64c4e4
- *   @0x164fbc + pc 0x164f94 = 0x7b1478; SET_03 rec161 id 94 → s94.mp3 /
- *   rec162 id 462 → s462.mp3, one-shot @vol 100).
- * - 1 hold (`@0x16317a`: ticks 0, alpha 100): +1 tick; auto-advances past
- *   40 (`> 0x27` gate); panel taps are SWALLOWED
- *   (`_pnlTAll__OnKeypress @0x16322c` returns 1). NO hold sound exists
- *   (the round-9 `banner-hold` was `SetDead` in the state-3 leg, misread).
- * - 2 outro (`@0x163198`): alpha -10/tick to 0, NO auto-advance at 0;
- *   the sprite-end or a tap advances.
- * - 3 dead (`@0x16318c`): `SetDead(this, 1)`; the host drops the banner.
- * Sprite-end arrivals are host inputs (`spriteEnd()`); the animation
- * lengths themselves are runtime sprite data (refused, never guessed).
+ * State machine (`SetState @0x163168`, `NextState @0x163210`, timer `@0x163264`).
+ * Timing lives in `ROP6_BANNER_TIMING` from SET16 data 1/0/2/3.
+ * `tick()` drives the named path including sprite ends at ages 15 and 65.
+ * Hold taps swallow at `@0x16322c` and explicit `next()` keeps its past-39 guard.
+ * State 3 is `SetDead(this, 1) @0x16318c` and idle or dead ticks freeze age.
+ * Sound pools are `0x64c50e @0x164fb8` and `0x64c4e4 @0x164fbc`.
+ * SET_03 rec161 s94 and rec162 s462 give the normal and complete sounds.
+ * NO hold sound exists.
  */
 export function createRoP6MapBanner() {
   const T = ROP6_BANNER_TIMING;
@@ -599,61 +602,79 @@ export function createRoP6MapBanner() {
     alpha: 0,
     /** Hold counter (`[this+0xc4]`). */
     ticks: 0,
+    /** Live ticks since show. Birth is age 0. */
+    age: 0,
+    /** Outro ticks since state 2 began. Autonomous entry counts its tick. */
+    exitTick: 0,
     show(goalIdx, flag = 0) {
       this.goalIdx = goalIdx | 0;
       this.flag = flag ? 1 : 0;
       this.state = 0;
       this.alpha = 0;
       this.ticks = 0;
+      this.age = 0;
+      this.exitTick = 0;
       return { state: 0, sound: this.flag !== 0 ? 'mission_show_complete' : 'mission_show_normal' };
     },
-    /** The completion sprite shows in states 0..2 iff flag (state-0 SHOW
-     *  leg @0x1631b0; states 1/2 never hide it; state 3 is dead). */
+    /** True iff flag is set, state is live and age is before 58. */
     compShown() {
-      return this.flag !== 0 && this.state >= 0 && this.state < 3;
+      return this.flag !== 0
+        && this.state >= 0
+        && this.state < 3
+        && this.age < T.compEndAge;
     },
-    /** One device tick. Returns {advanced} when state 1 auto-fires. */
+    /** Advance one live tick and return only the advance marker.
+     *  Tick invokes `spriteEnd` at the intro and outro boundaries.
+     *  Idle and dead banners freeze age and return unadvanced.
+     */
     tick() {
+      if (this.state < 0 || this.state >= 3) return { advanced: false };
+      this.age += 1;
       if (this.state === 0) {
         this.alpha = Math.min(T.fadeMax, this.alpha + T.fadeStep);
+        if (this.age === T.introTicks) return this.spriteEnd(0);
         return { advanced: false };
       }
       if (this.state === 1) {
         this.ticks += 1;
-        if (this.ticks > 0x27) {
+        this.alpha = T.fadeMax;
+        if (this.ticks > T.holdTicks) {
           this.state = 2;
           this.alpha = T.fadeMax;
+          this.exitTick = 1;
           return { advanced: true };
         }
         return { advanced: false };
       }
-      if (this.state === 2) {
-        this.alpha = Math.max(0, this.alpha - T.fadeStep);
-        return { advanced: false };
-      }
+      this.exitTick += 1;
+      this.alpha = Math.max(0, this.alpha - T.fadeStep);
+      if (this.exitTick === T.exitTicks) return this.spriteEnd(2);
       return { advanced: false };
     },
-    /** The `_sgMissionBack`/`_sprMissionComp` sprite-end (`@0x163240`). */
+    /** Explicit `_sgMissionBack` sprite-end input (`@0x163240`).
+     *  Tick also invokes it at the measured boundaries.
+     */
     spriteEnd(spriteState) {
       if (spriteState !== 0 && spriteState !== 2) return { advanced: false };
       return this.next();
     },
+    /** Advance one explicit state, keeping the hold guard past 39. */
     next() {
-      if (this.state === 1 && this.ticks <= 0x27) return { advanced: false };
-      if (this.state < 3) {
-        this.state += 1;
-        if (this.state === 1) {
-          this.ticks = 0; // `SetState(1) @0x16317a`: ticks 0, alpha 100, no sound
-          this.alpha = T.fadeMax;
-          return { advanced: true };
-        }
-        if (this.state === 2) this.alpha = T.fadeMax;
-        if (this.state === 3) {
-          return { advanced: true, done: true, dead: true }; // `SetDead(this,1) @0x16318c`
-        }
+      if (this.state < 0 || this.state >= 3) return { advanced: false };
+      if (this.state === 1 && this.ticks <= 39) return { advanced: false };
+      this.state += 1;
+      if (this.state === 1) {
+        this.ticks = 0;
+        this.alpha = T.fadeMax;
+        this.exitTick = 0;
         return { advanced: true };
       }
-      return { advanced: false };
+      if (this.state === 2) {
+        this.alpha = T.fadeMax;
+        this.exitTick = 0;
+        return { advanced: true };
+      }
+      return { advanced: true, done: true, dead: true };
     },
     /** A release on `_pnlTAll`: swallowed in state 1, else `NextState`. */
     tap() {
@@ -690,16 +711,18 @@ export function roP6BannerTap(mount, banner, x, y, phase = 'release') {
  * 100). Gate AV38 corrected the round-10 "stale pool" reading: THUMB
  * `add r1,pc` resolves to insn+4 (0x18ef66), not +2 (0x18ef64).
  *
- * Close (`_pnlTAll__OnKeypress @0x18eef0`, release = touch type 10):
- * with `[ItemPop+0xd4] == 0` (the script leg) → `SetState(2)` (fade-out,
- * the `closePopup` park release); with `[0xd4] != 0` (the InvenGame
- * `@0x159458` leg) → back to the inventory (`ChangeState(1)` + show
- * back `r3 OR 0x8000`, sound `@0x18e379`).
+ * Close (`_pnlTAll__OnKeypress @0x18eef0`, release = touch type 10).
+ * Only a press made in hold can release into action through routing.
+ * Early releases return `itempop-wait` and start no exit.
+ * Inventory hold taps shift `remainingItems` while extras remain.
+ * The final hold tap returns the leg intent and starts the timed exit.
+ * Script terminal delivery stays with the surface host.
+ * The inventory device route cites `@0x18e379`.
  */
 export function createRoP6ItemPop() {
   const T = ROP6_ITEMPOP_TIMING;
   return {
-    /** Popup state s8 `[this+0xcc]`: -1 idle, 0 in, 1 hold, 2 out. */
+    /** Popup state s8 `[this+0xcc]`: -1 idle, 0 in, 1 hold, 2 out, 3 dead. */
     state: -1,
     /** Item index (s16 `[ItemPop+0xce]`, op u16@8). */
     itemIdx: -1,
@@ -709,43 +732,96 @@ export function createRoP6ItemPop() {
     alpha: 0,
     /** From-inventory leg (`[ItemPop+0xd4] != 0`). */
     fromInven: false,
+    /** Live ticks since show. Birth is age 0. */
+    age: 0,
+    /** Outro ticks since state 2 began. A ready tap leaves it at 0. */
+    exitTick: 0,
+    /** Inventory result indexes after `itemIdx`. Hosts set `results.slice(1)`. */
+    remainingItems: [],
+    /** True when the routed press cannot release into action. */
+    blockedPress: false,
     show(itemIdx, variant = 0, { fromInven = false } = {}) {
       this.itemIdx = itemIdx | 0;
       this.variant = variant ? 1 : 0;
       this.fromInven = !!fromInven;
       this.state = 0;
       this.alpha = 0;
+      this.age = 0;
+      this.exitTick = 0;
+      this.remainingItems = [];
+      this.blockedPress = false;
       return { state: 0, sound: 'popup_item_show' };
     },
-    /** One device tick (alpha chases the state target at 10/tick). */
+    /** Advance one live tick and return the current state and alpha. */
     tick() {
+      if (this.state < 0 || this.state >= 3) {
+        return { state: this.state, alpha: this.alpha };
+      }
+      this.age += 1;
       if (this.state === 0) {
         this.alpha = Math.min(T.fadeMax, this.alpha + T.fadeStep);
-        if (this.alpha >= T.fadeMax) this.state = 1;
+        if (this.age >= T.holdStartAge) {
+          this.state = 1;
+          this.alpha = T.fadeMax;
+        }
+      } else if (this.state === 1) {
+        this.alpha = T.fadeMax;
       } else if (this.state === 2) {
-        this.alpha = Math.max(0, this.alpha - T.fadeStep);
+        this.exitTick += 1;
+        this.alpha = Math.max(0, T.fadeMax - T.fadeStep * this.exitTick);
+        if (this.exitTick >= T.exitTicks) {
+          this.state = 3;
+          this.alpha = 0;
+        }
       }
       return { state: this.state, alpha: this.alpha };
     },
-    /** A release on `_pnlTAll`. */
+    /** Handle an atomic release on `_pnlTAll`.
+     *  Enter releases return `itempop-wait` with no exit.
+     *  Inventory hold taps shift one remaining result before the final tap.
+     *  The final hold tap returns the leg intent and starts state 2.
+     *  Idle or closing or dead taps return `itempop-closing`.
+     *  Atomic taps do not read `blockedPress`.
+     */
     tap() {
-      if (this.fromInven) return { k: 'itempop-inven' };
+      if (this.state < 0 || this.state >= 3 || this.state === 2) {
+        return { k: 'itempop-closing' };
+      }
+      if (this.state === 0) return { k: 'itempop-wait' };
+      if (this.fromInven && this.remainingItems.length > 0) {
+        this.itemIdx = this.remainingItems.shift();
+        return { k: 'itempop-next', itemIdx: this.itemIdx };
+      }
       this.state = 2;
-      return { k: 'itempop-close' };
+      this.exitTick = 0;
+      return { k: this.fromInven ? 'itempop-inven' : 'itempop-close' };
     },
   };
 }
 
-/** Route an ItemPop-form (15) tap: only `_pnlTAll` closes. */
+/**
+ * Route an ItemPop-form (15) press or release.
+ * A press records `blockedPress` from its hit and the pop state.
+ * Only a press made in hold on `_pnlTAll` leaves the flag false.
+ * The next release consumes the flag and returns `itempop-wait` when blocked.
+ * An unblocked release falls through to the atomic pop tap.
+ */
 export function roP6ItemPopTap(mount, pop, x, y, phase = 'release') {
   const hit = roP6TalkextrasHit(mount, x, y);
-  if (hit.refusal) return hit;
-  if (!hit.hit) return { refusal: `rop6-talkextras-miss (form 15 tap at ${x},${y} hits nothing)` };
-  if (hit.hit.name !== ROP6_ITEMPOP_CELLS.tap) {
-    return { refusal: `rop6-talkextras-dead-cell (form 15 '${hit.hit.name}' is display-only)` };
+  let badHit = null;
+  if (hit.refusal) badHit = hit;
+  else if (!hit.hit) badHit = { refusal: `rop6-talkextras-miss (form 15 tap at ${x},${y} hits nothing)` };
+  else if (hit.hit.name !== ROP6_ITEMPOP_CELLS.tap) {
+    badHit = { refusal: `rop6-talkextras-dead-cell (form 15 '${hit.hit.name}' is display-only)` };
   }
-  if (phase !== 'release') return { k: 'itempop-press' };
-  return pop.tap();
+  if (phase === 'press') {
+    if (pop) pop.blockedPress = badHit !== null || pop.state !== 1;
+    return badHit ?? { k: 'itempop-press' };
+  }
+  const blocked = pop ? pop.blockedPress === true : false;
+  if (pop) pop.blockedPress = false;
+  if (blocked) return { k: 'itempop-wait' };
+  return badHit ?? pop.tap();
 }
 
 /**

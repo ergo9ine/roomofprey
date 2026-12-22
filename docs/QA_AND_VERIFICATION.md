@@ -62,13 +62,13 @@ flowchart LR
 
 | 명령 | 용도 |
 |---|---|
-| `npm test` | 통합 추적 JS 테스트 전체. **322**파일: `tests/unit/` 264 + 루트 `tests/rop-audit-*.test.js` 55 + 루트 `tests/{minigames-view,native-network-menu}.test.js` 및 `tests/rop1-mini-difference-sets.test.mjs` 3 (`--experimental-vm-modules` 포함) |
+| `npm test` | `--experimental-vm-modules`로 `tests/unit/*/*.test.js`, `tests/rop-audit-*.test.js`, `tests/rop1-mini-difference-sets.test.mjs`, `tests/minigames-view.test.js`, `tests/native-network-menu.test.js`를 실행한다. 현재 명령은 `npm pkg get scripts.test`로 확인한다. |
 | `npm run test:shared` | 공용 플랫폼·인프라 고속 순수 JS 테스트 (T1, `--shared`) |
 | `npm run test:pack1:fast` ~ `test:pack6:fast` | 팩 1~6 고속 순수 JS 단위 테스트 (T1, 무음 skip 0건) |
 | `npm run test:pack1` ~ `test:pack6` | 팩별 전체 단위 테스트 (T1+T2) |
 | `npm run test:native` | T3 네이티브 연동 JS + Python 스위트 (`--native`) |
 | `npm run test:audit-tools` | T3 감사 도구 스위트 (`rop-audit-*` + `rop1-mini-difference-sets`, `--experimental-vm-modules`) |
-| `npm run test:python` | 전체 Python **14**개 테스트 (루트 6 + `tests/python/` 8, `python-unittest`) |
+| `npm run test:python` | 전체 Python 테스트 (현재 파일은 `node scripts/qa-gate.mjs --list --python`으로 확인, `python-unittest`) |
 | `npm run test:extract` | Python 추출기 테스트 (`tests/python/test_extract_assets.py`, 로컬 APK 필요) |
 | `npm run qa:standards` | 코딩 표준 게이트 ([scripts/qa-standards.mjs](../scripts/qa-standards.mjs), [eslint.standards.config.mjs](../eslint.standards.config.mjs)). 기본 `--diff`는 변경 라인만, `--all`은 전체 파일 감사. 음성 카나리 포함 |
 | `npm run qa:static` | ESLint + 스트리밍 AST 링크/DAG + 자산 스키마 검사 ([scripts/qa-static.mjs](../scripts/qa-static.mjs)) |

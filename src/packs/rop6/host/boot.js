@@ -86,6 +86,7 @@ import { roP6PortraitOrigin, roP6PortraitSlotTick, roP6CostumeCutTick, roP6Portr
 import { planRoP6Scene } from '../render/scene.js';
 import { ROP6_OPCODES } from '../core/opcodes.js';
 import { ROP6_TYPING_PAUSE_FORM, ROP6_TYPING_TALK_LINES, ROP6_TYPING_MONO_LINES, createRoP6TypingFont, roP6KeyProcPrint } from '../core/text-print.js';
+import { createRoP6MonoFade, stepRoP6MonoFade, tapRoP6MonoFade } from '../core/mono-fade.js';
 import { beginRoP6SpriteFade, stepRoP6FadeHide, stepRoP6FadeShow, stepRoP6FadeChange } from '../render/field-animation.js'; // [p6-FAN] the cut/fade animator (guest ticks)
 import { resolveRoP6PatchPolicy, applyRoP6Patch } from '../core/patches/policy.js';
 import { createRoP6GameSwitch } from '../core/save.js';
@@ -1616,6 +1617,47 @@ function rop6MeasureTalkWidths(text, measureBytes, maxWidth, patchPolicy = null)
   }
 }
 
+/**
+ * Whether a mono record carries a valid typed win0 fade.
+ * @param {any} m - the sceneFx mono record or a falsy value
+ * @returns {boolean} true only for win0 records built from a typed fade
+ */
+function rop6MonoIsTypedWin0(m) {
+  return Boolean(m && m.win === 0 && m.fade && Array.isArray(m.fade.tracks)
+    && m.fade.tracks.length === 1 && m.fade.tracks[0] && typeof m.fade.tracks[0] === 'object');
+}
+
+/**
+ * Whether a typed win0 fade has reached its hidden end state.
+ * @param {any} m - the sceneFx mono record or a falsy value
+ * @returns {boolean} true when no further typing draw may run for the record
+ */
+function rop6MonoTypedHidden(m) {
+  if (!rop6MonoIsTypedWin0(m)) return false;
+  return m.done === true || m.fade.done === true || m.fade.tracks[0].phase === -1;
+}
+
+/**
+ * Line widths for a typed win0 text at the full surface width.
+ * The host measurement callback wins when it returns integer widths.
+ * The talk measurement fallback runs at the same full width otherwise.
+ * @param {string} text - the mono text
+ * @param {any} sceneFx - the live scene effects state
+ * @param {any} measureBytes - the talk byte measurement callback
+ * @returns {number[]} measured line widths in design pixels
+ */
+function rop6MonoWin0Widths(text, sceneFx, measureBytes) {
+  const fullWidth = sceneFx.surface.width;
+  if (typeof sceneFx.measureMonoLines === 'function') {
+    let widths = null;
+    try { widths = sceneFx.measureMonoLines(text, fullWidth); } catch { widths = null; }
+    if (Array.isArray(widths) && widths.length > 0 && widths.every((w) => Number.isInteger(w) && w >= 0)) {
+      return widths.slice();
+    }
+  }
+  return rop6MeasureTalkWidths(text, measureBytes, fullWidth, sceneFx.patchPolicy);
+}
+
 /** Read initial vibration enable bit from a session's `GameSwitch.option[0]` (`@T GS+0x329de`). */
 function rop6OptionVib(session) {
   const opt = session?.gameSwitch?.option;
@@ -1752,7 +1794,7 @@ function rop6BuildTypingState(sceneFx, session, publishedPrint) {
     nameId: publishedPrint?.nameId ?? -1,
     prevNameId: p.prevNameId ?? -1,
     align: p.align | 0,
-    typing: Boolean(p.typing),
+    typing: Boolean(p.typing || rop6MonoIsTypedWin0(mono)),
     ack: Boolean(p.ack),
     inputMode: p.inputMode | 0,
     autoTimer: p.autoTimer | 0,
@@ -2044,26 +2086,29 @@ function rop6FieldObjCenter(fieldView, uid) {
   if (!obj) {
     // @T SetEvent_Move_byObjBase 0x2022fe / SetPosition_byObjBase 0x201c4a:
     // fallback to last touch-effect position scaled by field zoom (e.g. uid=-1).
-    const te = fieldView.touchEffect;
+    const te = fieldView.touchEffect ?? fieldView.lastTouch;
     if (!te) return null;
     const z = fieldView.zoom > 0 ? fieldView.zoom : 100;
     return { x: Math.trunc(((te.px | 0) * z) / 100), y: Math.trunc(((te.py | 0) * z) / 100) };
   }
-  if (obj.real && Number.isFinite(obj.real.x) && Number.isFinite(obj.real.y)) {
-    return {
-      x: Math.round(obj.real.x + (Number.isFinite(obj.real.w) ? obj.real.w / 2 : 0)),
-      y: Math.round(obj.real.y + (Number.isFinite(obj.real.h) ? obj.real.h / 2 : 0)),
-    };
-  }
-  return {
-    x: Math.round((obj.x ?? 0) + ((obj.w ?? 0) / 2)),
-    y: Math.round((obj.y ?? 0) + ((obj.h ?? 0) / 2)),
-  };
+  // GetCenterPosition_BasedOriginPos @T 0x2032d4 adds the integer
+  // half-size (asr #1) to the scaled origin, including odd-sized boxes.
+  const rect = obj.real && Number.isFinite(obj.real.x) && Number.isFinite(obj.real.y) ? obj.real : obj;
+  return { x: (rect.x ?? 0) + (rect.w >> 1), y: (rect.y ?? 0) + (rect.h >> 1) };
 }
 
 function rop6ZoomSteps(rawSteps) {
   const n = rop6S16(rawSteps);
   return n > 1 ? Math.min(n, 300) : 1; // [P0-09] bounded interpolation length
+}
+
+function rop6ApplyZoomFrame(view, uid, pct) {
+  // SetEvent_Zoom @T 0x201dda and EventProc_FieldZoom @T 0x201cdc
+  // recompute the target AFTER scaling, then SetPosition_byObjBase
+  // (0x201c34) clamps against the new field size on each frame.
+  roP6FieldSetZoom(view, pct);
+  const pt = rop6FieldObjCenter(view, uid);
+  roP6FieldCameraFocus(view, pt?.x ?? 0, pt?.y ?? 0);
 }
 
 function rop6ApplyFieldZoom(sceneFx, fieldView, rawUid, rawZoom, rawSteps = 1) {
@@ -2073,17 +2118,15 @@ function rop6ApplyFieldZoom(sceneFx, fieldView, rawUid, rawZoom, rawSteps = 1) {
   // @T cSlmObj_Field::SetEvent_Zoom 0x201d5a..0x201dcc: early no-op when already at target zoom.
   if (Math.abs(targetPct - curPct) <= 0.0001) return;
   const steps = sceneFx.holdMotionParks === true ? rop6ZoomSteps(rawSteps) : 1;
-  const pt = rop6FieldObjCenter(fieldView, rawUid);
   if (steps > 1) {
     // [P1-09] multi-frame zoom: hold the start pct; rop6StepSceneFx lands it.
     sceneFx.fieldZoom = { fieldView, pct: curPct };
-    sceneFx.fieldZoomAnim = { fieldView, fromPct: curPct, toPct: targetPct, steps, elapsed: 0, done: false };
+    sceneFx.fieldZoomAnim = { fieldView, uid: rawUid, fromPct: curPct, toPct: targetPct, steps, elapsed: 0, done: false };
   } else {
     sceneFx.fieldZoomAnim = null;
     sceneFx.fieldZoom = { fieldView, pct: targetPct };
-    if (rawZoom > 0) roP6FieldSetZoom(fieldView, rawZoom);
+    rop6ApplyZoomFrame(fieldView, rawUid, targetPct);
   }
-  if (pt) roP6FieldCameraFocus(fieldView, pt.x, pt.y);
 }
 
 function rop6StepFieldZoomAnim(sceneFx, fieldView) {
@@ -2095,7 +2138,7 @@ function rop6StepFieldZoomAnim(sceneFx, fieldView) {
   const done = anim.elapsed >= anim.steps;
   const pct = done ? anim.toPct : Math.round(anim.fromPct + ((anim.toPct - anim.fromPct) * anim.elapsed) / anim.steps);
   sceneFx.fieldZoom = { fieldView: view, pct };
-  roP6FieldSetZoom(view, pct);
+  rop6ApplyZoomFrame(view, anim.uid, pct);
   if (done) sceneFx.fieldZoomAnim = { ...anim, done: true };
 }
 
@@ -2289,10 +2332,21 @@ const ROP6_SCENE_EVENT_DISPATCH = Object.freeze({
     // [P0-09] bounded hold: a Job-3 tap/resolveMono (or a done signal on
     // this record) completes it sooner; the cap only stops a true hang.
     const holdFrames = Math.min(600, 180 + text.length * 4);
-    sceneFx.mono = { win, text, ...(lines ? { lines } : {}), params: e.params || [], typing: win === 0, linesPerPage: ROP6_TYPING_MONO_LINES, done: false, elapsed: 0, holdFrames };
+    const params = e.params || [];
+    const twoLines = Array.isArray(lines) && lines.length === 2 && lines.every((line) => typeof line === 'string');
+    const timedFade = win === 1 || (win === 2 && twoLines) ? createRoP6MonoFade(win, params) : null;
+    const typedFade = win === 0 ? createRoP6MonoFade(0, params) : null;
+    const fade = timedFade ?? typedFade;
+    const typedWin0 = typedFade !== null;
+    sceneFx.mono = { win, text, ...(lines ? { lines } : {}), ...(fade ? { fade } : {}), params, typing: win === 0, linesPerPage: ROP6_TYPING_MONO_LINES, done: false, elapsed: 0, holdFrames };
     if (win === 0 && text) {
-      const maxW = sceneFx.surface.width - 80;
-      sceneFx.typingFont.setTyping({ widths: rop6MeasureTalkWidths(text, ctx.measureBytes, maxW, sceneFx.patchPolicy), linesPerPage: ROP6_TYPING_MONO_LINES, width: maxW });
+      if (typedWin0) {
+        const fullWidth = sceneFx.surface.width;
+        sceneFx.typingFont.setTyping({ widths: rop6MonoWin0Widths(text, sceneFx, ctx.measureBytes), linesPerPage: ROP6_TYPING_MONO_LINES, width: fullWidth });
+      } else {
+        const maxW = sceneFx.surface.width - 80;
+        sceneFx.typingFont.setTyping({ widths: rop6MeasureTalkWidths(text, ctx.measureBytes, maxW, sceneFx.patchPolicy), linesPerPage: ROP6_TYPING_MONO_LINES, width: maxW });
+      }
     }
   },
   print(sceneFx, e, ctx) {
@@ -2387,6 +2441,21 @@ function rop6StepMonoPark(sceneFx) {
   const m = sceneFx.mono;
   if (!m || m.done === true) return;
   const elapsed = (m.elapsed | 0) + 1;
+  if (m.fade) {
+    let fade = null;
+    if (rop6MonoIsTypedWin0(m)) {
+      let typingEnded = false;
+      if (elapsed > 1 && sceneFx.typingFont && typeof sceneFx.typingFont.isTypingEnd === 'function') {
+        typingEnded = sceneFx.typingFont.isTypingEnd() === true;
+      }
+      fade = stepRoP6MonoFade(m.fade, typingEnded);
+    } else {
+      fade = stepRoP6MonoFade(m.fade);
+    }
+    const nextFade = fade ?? m.fade;
+    sceneFx.mono = { ...m, fade: nextFade, elapsed, done: nextFade.done === true };
+    return;
+  }
   const cap = Number.isInteger(m.holdFrames) && m.holdFrames > 0 ? m.holdFrames : 600;
   sceneFx.mono = elapsed >= cap ? { ...m, elapsed, done: true } : { ...m, elapsed };
 }
@@ -2411,7 +2480,7 @@ function rop6StepSceneFx(sceneFx, ctx) {
     if (r.freed) { sceneFx.portraitAnim.delete(charId); continue; }
     sceneFx.portraitAnim.set(charId, { ...st, mode: r.mode, d: r.d, motion: r.motion, cutIdx: r.cut.cutIdx, tick: r.cut.tick, slide: r.slide, jitterDrawn: r.jitterDrawn });
   }
-  if (ctx.typingActive) sceneFx.typingFont.draw({ pause: Boolean(ctx.backlogOpen || sceneFx.manualTypingPause) });
+  if (ctx.typingActive && !rop6MonoTypedHidden(sceneFx.mono)) sceneFx.typingFont.draw({ pause: Boolean(ctx.backlogOpen || sceneFx.manualTypingPause) });
   if (ctx.fieldView) {
     const step = roP6FieldStepPan(ctx.fieldView);
     sceneFx.lastPanStep = step;
@@ -2585,6 +2654,36 @@ function rop6AttachPlayFacade(facade, ctx) {
     // or flag the sceneFx.mono record done for the next tick's park poll.
     completeMonoPark: () => { if (sceneFx.mono) sceneFx.mono = { ...sceneFx.mono, done: true }; return { done: true }; },
     monoParkDone: () => !sceneFx.mono || sceneFx.mono.done === true,
+    monoFadeState: () => {
+      const m = sceneFx.mono;
+      return m?.fade ? { fade: m.fade, lines: m.lines ?? [m.text] } : null;
+    },
+    tapMonoFade: () => {
+      const m = sceneFx.mono;
+      if (!m?.fade || rop6MonoIsTypedWin0(m)) return null;
+      const fade = tapRoP6MonoFade(m.fade);
+      const done = m.done === true || fade.done === true;
+      sceneFx.mono = { ...m, fade, done };
+      return { done };
+    },
+    /**
+     * Consume one release for a typed win0 mono without advancing its fade.
+     * KeypressMonoFade delegates to NextPageTyping only during phase 0.
+     * Holds and outros consume the release here and never resolve the park.
+     * @returns {{done: boolean, reveal: boolean}|null} the tap verdict or null without a typed win0
+     */
+    tapMonoTyping: () => {
+      const m = sceneFx.mono;
+      if (!rop6MonoIsTypedWin0(m) || m.done === true) return null;
+      const track = m.fade.tracks[0];
+      if (!track || track.phase === -1) return null;
+      if (track.phase !== 0) return { done: false, reveal: false };
+      let reveal = false;
+      if (sceneFx.typingFont && typeof sceneFx.typingFont.nextPageTyping === 'function') {
+        reveal = sceneFx.typingFont.nextPageTyping(true) !== 0;
+      }
+      return { done: false, reveal };
+    },
     motionParkReady: (wait, skip = false) => rop6MotionParkReady({ holdMotionParks: sceneFx.holdMotionParks === true, sceneFx, fieldView: getFieldView() }, wait, skip),
     tutorialState: () => rop6TutorialState(sceneFx, talentUi, getTimerTutorial(), talentTutorialPause),
     dismissTutorial: () => rop6DismissTutorial(sceneFx, talentUi, completeTimerTutorial, getTimerTutorial(), session.gameSwitch),
@@ -2843,7 +2942,14 @@ export function createRoP6EpisodeWiring({ tables, loop, continueEpi = -1, contin
   const epiStateOf = typeof loop.epiState === 'function' ? ((i) => loop.epiState(i)) : undefined;
   const s15 = tables.sheets.SET_15;
   const s16 = tables.sheets.SET_16;
+  // EpisodeMenu::__ChangeCurrentEpisode @T 0x1dc364..0x1dc396
+  // accumulates both character profiles and collection items before division.
+  const gs = loop.gameSwitch?.();
+  const switches = loop.collectionSw?.();
   const model = roP6EpisodeRowsModel({
+    completionTables: tables,
+    extraOf: switches?.getExtra,
+    charOf: (i) => gs?.getSwitchCharProfile?.(i) ?? 0,
     records: s15.rows, count: s15.count, textAt: (o) => getRoP6Text(tables, o),
     goalRecords: s16.rows, goalCount: s16.count, clearStateOf, bigGoalIdxOf, continueOf,
     ...(epiStateOf ? { epiStateOf } : {}),

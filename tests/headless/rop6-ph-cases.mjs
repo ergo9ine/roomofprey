@@ -15,6 +15,7 @@
  *  Observation = the canvas dataset oracle + CDP Network events + a PerformanceObserver('longtask').
  */
 import assert from 'node:assert/strict';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 
 export const PHONE_CONTEXT_OPTIONS = {
   viewport: { width: 390, height: 844 },
@@ -158,6 +159,7 @@ async function titleToHub(page) {
     await tapDesign(page, Math.max(4, td.x + (td.w >> 1)), td.y + (td.h >> 1), 500);
   }
   o = await poll(page, (x) => x.ds.rop6State === 'mainmenu', 180000, 'the hub mounts');
+  await dismissEntryGuide(page, 'mainmenu', { pointer: 'touch' });
   return o;
 }
 
@@ -189,6 +191,7 @@ async function hubToEpisode(page) {
     try { ep = await poll(page, (x) => x.ds.rop6State === 'episode', 1500, 'episode screen', 100); } catch { ep = null; }
   }
   assert.ok(ep, 'the episode twin opens the episode screen by touch');
+  await dismissEntryGuide(page, 'episode', { pointer: 'touch' });
   return ep;
 }
 
@@ -234,12 +237,14 @@ async function titleToFirstText(page) {
   }
   o = await poll(page, (x) => x.ds.rop6State === 'mainmenu', 180000, 'the hub mounts');
   const hubAt = o.now;
+  await dismissEntryGuide(page, 'mainmenu', { pointer: 'touch' });
   let ep = null;
   for (let i = 0; i < 120 && !ep; i += 1) {
     await tapDesign(page, 247, 340, 0);
     try { ep = await poll(page, (x) => x.ds.rop6State === 'episode', 1500, 'episode screen', 100); } catch { ep = null; }
   }
   assert.ok(ep, 'the episode twin opens the episode screen by touch');
+  await dismissEntryGuide(page, 'episode', { pointer: 'touch' });
   let pl = null;
   for (let i = 0; i < 120 && !pl; i += 1) {
     await tapDesign(page, 641, 361, 0);

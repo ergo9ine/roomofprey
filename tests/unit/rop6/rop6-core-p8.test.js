@@ -1096,7 +1096,7 @@ test('MAJOR pin AV12: rest visual off→1 on→4 (_sgAutoBut only); frames end o
   assert.equal(off.autoFrames, 0);
 });
 
-test('banner: states, 40-tick hold, swallowed taps, real SET_16 label', () => {
+test('banner: measured frames, explicit guards, swallowed taps, real SET_16 label', () => {
   const m6 = mountRoP6TalkextrasForm(blob(5), INFO, 6);
   const banner = createRoP6MapBanner();
   // Goal 0 is type-0 (byte@+4 == 0) with a real Korean label.
@@ -1104,40 +1104,79 @@ test('banner: states, 40-tick hold, swallowed taps, real SET_16 label', () => {
   assert.equal(label, '핸들이 올 때까지 대기하라');
   assert.equal(countFFFD(label), 0);
 
-  // `StartMapMission @0x164f38` plays the open sound by flag
-  // (`@0x164f86/98`); state 0 intros from alpha 0 (`@0x1631b0`).
+  // The named path is tick only with no external sprite marks.
   assert.deepEqual(banner.show(0, 0), { state: 0, sound: 'mission_show_normal' });
-  assert.deepEqual([banner.state, banner.alpha, banner.ticks], [0, 0, 0]);
+  assert.deepEqual(
+    [banner.state, banner.alpha, banner.ticks, banner.age, banner.exitTick],
+    [0, 0, 0, 0, 0],
+  );
+  const snap = {};
+  const advancedAges = [];
+  for (let age = 1; age <= 65; age += 1) {
+    const out = banner.tick();
+    if (out.advanced) advancedAges.push(age);
+    assert.deepEqual(
+      Object.keys(out).sort(),
+      age === 65 ? ['advanced', 'dead', 'done'] : ['advanced'],
+    );
+    if ([1, 10, 14, 15, 55, 56, 57, 64, 65].includes(age)) {
+      snap[age] = [banner.state, banner.alpha, banner.ticks, banner.exitTick, out];
+    }
+  }
+  assert.deepEqual(advancedAges, [15, 56, 65]);
+  assert.deepEqual(snap[1], [0, 10, 0, 0, { advanced: false }]);
+  assert.deepEqual(snap[10], [0, 100, 0, 0, { advanced: false }]);
+  assert.deepEqual(snap[14], [0, 100, 0, 0, { advanced: false }]);
+  assert.deepEqual(snap[15], [1, 100, 0, 0, { advanced: true }]);
+  assert.deepEqual(snap[55], [1, 100, 40, 0, { advanced: false }]);
+  assert.deepEqual(snap[56], [2, 100, 41, 1, { advanced: true }]);
+  assert.deepEqual(snap[57], [2, 90, 41, 2, { advanced: false }]);
+  assert.deepEqual(snap[64], [2, 20, 41, 9, { advanced: false }]);
+  assert.deepEqual(snap[65], [3, 10, 41, 10, { advanced: true, done: true, dead: true }]);
   assert.deepEqual(banner.tick(), { advanced: false });
-  assert.equal(banner.alpha, 10);
-  // Intro ends on the sprite-end (`@0x163240` states 0/2 only);
-  // `SetState(1) @0x16317a` snaps ticks 0 / alpha 100 with NO sound.
-  assert.deepEqual(banner.spriteEnd(1), { advanced: false });
-  const s1 = banner.spriteEnd(0);
-  assert.deepEqual(s1, { advanced: true });
-  assert.deepEqual([banner.state, banner.alpha, banner.ticks], [1, 100, 0]);
-  // Hold: taps swallowed, auto-advance past 40 ticks (`> 0x27`).
-  assert.deepEqual(roP6BannerTap(m6, banner, 640, 400, 'release'), { k: 'banner-swallowed' });
-  for (let i = 0; i < 39; i += 1) assert.equal(banner.tick().advanced, false);
-  assert.equal(banner.tick().advanced, true);
-  assert.equal(banner.state, 2);
-  // Outro fades 10/tick with NO auto-advance at 0; a tap walks
-  // `NextState` into state 3 = `SetDead(this,1) @0x16318c`.
-  banner.tick();
-  assert.equal(banner.alpha, 90);
-  const tap = roP6BannerTap(m6, banner, 640, 400, 'release');
-  assert.equal(tap.k, 'banner-tap');
-  assert.equal(tap.done, true);
-  assert.equal(tap.dead, true);
+  assert.deepEqual([banner.state, banner.age, banner.exitTick], [3, 65, 10]);
 
-  // Flag 1: the complete sound + the comp sprite in states 0..2 only.
+  // Explicit marks stay separate from the tick-only path.
+  const explicit = createRoP6MapBanner();
+  explicit.show(0, 0);
+  explicit.tick();
+  assert.deepEqual(explicit.spriteEnd(1), { advanced: false });
+  assert.deepEqual([explicit.state, explicit.age], [0, 1]);
+  assert.deepEqual(explicit.spriteEnd(0), { advanced: true });
+  assert.deepEqual([explicit.state, explicit.ticks, explicit.age], [1, 0, 1]);
+  for (let i = 0; i < 39; i += 1) explicit.tick();
+  assert.equal(explicit.ticks, 39);
+  assert.deepEqual(roP6BannerTap(m6, explicit, 640, 400, 'release'), { k: 'banner-swallowed' });
+  assert.deepEqual(explicit.next(), { advanced: false });
+  explicit.tick();
+  assert.equal(explicit.ticks, 40);
+  assert.deepEqual(roP6BannerTap(m6, explicit, 640, 400, 'release'), { k: 'banner-swallowed' });
+  assert.deepEqual(explicit.next(), { advanced: true });
+  assert.deepEqual([explicit.state, explicit.exitTick], [2, 0]);
+  explicit.tick();
+  assert.deepEqual([explicit.state, explicit.alpha, explicit.exitTick], [2, 90, 1]);
+  const outTap = roP6BannerTap(m6, explicit, 640, 400, 'release');
+  assert.deepEqual([outTap.k, outTap.done, outTap.dead, explicit.state], ['banner-tap', true, true, 3]);
+
+  const tapped = createRoP6MapBanner();
+  tapped.show(0, 0);
+  tapped.tick();
+  assert.equal(roP6BannerTap(m6, tapped, 640, 400, 'release').k, 'banner-tap');
+  assert.deepEqual([tapped.state, tapped.ticks, tapped.age], [1, 0, 1]);
+
+  // Flag 1 completion art ends at age 58 on the tick-only path.
   const comp = createRoP6MapBanner();
   assert.deepEqual(comp.show(0, 1), { state: 0, sound: 'mission_show_complete' });
   assert.equal(comp.compShown(), true);
-  comp.state = 2;
-  assert.equal(comp.compShown(), true);
-  assert.deepEqual(comp.next(), { advanced: true, done: true, dead: true });
-  assert.equal(comp.compShown(), false);
+  const shown = [];
+  for (let age = 1; age <= 65; age += 1) {
+    comp.tick();
+    shown.push(comp.compShown());
+  }
+  assert.deepEqual([shown[56], shown[57]], [true, false]);
+  assert.equal(shown.slice(0, 57).every(Boolean), true);
+  assert.equal(shown.slice(57).every((v) => !v), true);
+  assert.deepEqual([comp.state, comp.age], [3, 65]);
 
   // Paint: the two centred DrawString registers + colours + alpha.
   const cells = Object.fromEntries([...m6.byName].map(([k, v]) => [k, v.rect]));
@@ -1150,6 +1189,15 @@ test('banner: states, 40-tick hold, swallowed taps, real SET_16 label', () => {
   assert.deepEqual([texts[1].x, texts[1].y, texts[1].maxW], [0 + (1280 >> 1), 427 + (35 >> 1), 1280]);
   // The fullscreen `_pnlTAll` covers every point (labels unreachable).
   assert.match(roP6BannerTap(m6, banner, 640, 50, 'release').k ?? '', /banner-tap/);
+
+  // A repeat show resets every lifecycle counter.
+  assert.deepEqual(banner.show(0, 0), { state: 0, sound: 'mission_show_normal' });
+  assert.deepEqual(
+    [banner.state, banner.alpha, banner.ticks, banner.age, banner.exitTick],
+    [0, 0, 0, 0, 0],
+  );
+  assert.deepEqual(banner.tick(), { advanced: false });
+  assert.deepEqual([banner.age, banner.alpha], [1, 10]);
 });
 
 test('itempop: variant backs, fade, close legs, real item + real icon pixels', async () => {
@@ -1166,25 +1214,174 @@ test('itempop: variant backs, fade, close legs, real item + real icon pixels', a
   assert.deepEqual(icon, { set: 51, img: 0 });
   assert.match(roP6ItemIconFromRowBytes(row.subarray(0, 8)).refusal, /rop6-talkextras-item-short/);
 
-  // op108 shows variant 0; the fade runs 10/tick to the hold state.
-  // `StartPop @0x18ef48` tail PLAYS `popup_item_show` (pool 0x62338a
-  // @0x18ef7c + pc 0x18ef66 = 0x7b22f0; SET_03 rec0 id 449 → s449.mp3).
+  // op108 shows variant 0.
+  // `StartPop @0x18ef48` tail plays `popup_item_show`.
+  // SET_03 rec0 id 449 maps that name to s449.mp3.
   assert.deepEqual(pop.show(1, 0), { state: 0, sound: 'popup_item_show' });
   assert.equal(getRoP6Text(TABLES, getRoP6Cell(TABLES, 3, 0, 0)), 'popup_item_show');
-  assert.deepEqual([pop.state, pop.variant, pop.alpha], [0, 0, 0]);
-  for (let i = 0; i < 10; i += 1) pop.tick();
-  assert.deepEqual([pop.state, pop.alpha], [1, 100]);
-  // Release on the fullscreen tap closes (`SetState(2)`); the inventory
-  // leg (`[0xd4] != 0`) routes back instead.
+  assert.deepEqual(
+    [pop.state, pop.variant, pop.alpha, pop.age, pop.exitTick, pop.blockedPress],
+    [0, 0, 0, 0, 0, false],
+  );
+  assert.deepEqual(pop.remainingItems, []);
+  for (let age = 1; age <= 19; age += 1) {
+    const state = age < 19 ? 0 : 1;
+    const alpha = Math.min(100, age * 10);
+    assert.deepEqual(pop.tick(), { state, alpha });
+    assert.deepEqual([pop.age, pop.exitTick], [age, 0]);
+  }
+  for (let age = 20; age <= 36; age += 1) {
+    assert.deepEqual(pop.tick(), { state: 1, alpha: 100 });
+    assert.deepEqual([pop.age, pop.exitTick], [age, 0]);
+  }
+  // A release without a press is atomic in hold after age 36.
   assert.deepEqual(roP6ItemPopTap(m15, pop, 640, 400, 'release'), { k: 'itempop-close' });
-  assert.equal(pop.state, 2);
-  const inven = createRoP6ItemPop();
-  assert.deepEqual(inven.show(1, 0, { fromInven: true }), { state: 0, sound: 'popup_item_show' });
-  assert.deepEqual(roP6ItemPopTap(m15, inven, 640, 400, 'release'), { k: 'itempop-inven' });
+  assert.deepEqual(
+    [pop.state, pop.alpha, pop.age, pop.exitTick, pop.blockedPress],
+    [2, 100, 36, 0, false],
+  );
+  assert.deepEqual(roP6ItemPopTap(m15, pop, 640, 400, 'release'), { k: 'itempop-closing' });
+  assert.deepEqual([pop.state, pop.age, pop.exitTick], [2, 36, 0]);
+  for (let age = 37; age <= 61; age += 1) {
+    const exitTick = age - 36;
+    const state = exitTick >= 25 ? 3 : 2;
+    const alpha = Math.max(0, 100 - 10 * exitTick);
+    assert.deepEqual(pop.tick(), { state, alpha });
+  }
+  assert.deepEqual(pop.tick(), { state: 3, alpha: 0 });
+  assert.deepEqual([pop.age, pop.exitTick], [61, 25]);
+  assert.deepEqual(roP6ItemPopTap(m15, pop, 640, 400, 'release'), { k: 'itempop-closing' });
+  assert.deepEqual([pop.state, pop.age, pop.exitTick], [3, 61, 25]);
 
-  // Paint: name/desc DrawString registers + the icon blit op.
-  pop.show(1, 0);
-  for (let i = 0; i < 10; i += 1) pop.tick();
+  // Variant 1 presents hold at the same age.
+  const pop1 = createRoP6ItemPop();
+  assert.deepEqual(pop1.show(1, 1), { state: 0, sound: 'popup_item_show' });
+  assert.equal(pop1.variant, 1);
+  for (let age = 1; age <= 19; age += 1) {
+    const state = age < 19 ? 0 : 1;
+    const alpha = Math.min(100, age * 10);
+    assert.deepEqual(pop1.tick(), { state, alpha });
+  }
+  assert.deepEqual([pop1.state, pop1.age, pop1.exitTick], [1, 19, 0]);
+
+  // Press 5 and release 7 are both ignored with no later exit.
+  const onlyEarly = createRoP6ItemPop();
+  onlyEarly.show(1, 0);
+  for (let i = 0; i < 5; i += 1) onlyEarly.tick();
+  assert.deepEqual(roP6ItemPopTap(m15, onlyEarly, 640, 400, 'press'), { k: 'itempop-press' });
+  assert.equal(onlyEarly.blockedPress, true);
+  onlyEarly.tick();
+  onlyEarly.tick();
+  assert.deepEqual(roP6ItemPopTap(m15, onlyEarly, 640, 400, 'release'), { k: 'itempop-wait' });
+  assert.deepEqual([onlyEarly.state, onlyEarly.age, onlyEarly.blockedPress], [0, 7, false]);
+  for (let age = 8; age <= 18; age += 1) {
+    assert.equal(onlyEarly.tick().state, 0);
+    assert.equal(onlyEarly.age, age);
+  }
+  for (let age = 19; age <= 61; age += 1) {
+    assert.equal(onlyEarly.tick().state, 1);
+    assert.equal(onlyEarly.age, age);
+  }
+  assert.deepEqual([onlyEarly.state, onlyEarly.age, onlyEarly.exitTick], [1, 61, 0]);
+
+  // A press at age 18 blocks a release well into hold.
+  // A fresh hold press and release then works.
+  const blocked = createRoP6ItemPop();
+  blocked.show(1, 0);
+  for (let i = 0; i < 18; i += 1) blocked.tick();
+  assert.deepEqual(roP6ItemPopTap(m15, blocked, 640, 400, 'press'), { k: 'itempop-press' });
+  for (let i = 0; i < 6; i += 1) blocked.tick();
+  assert.deepEqual([blocked.state, blocked.age], [1, 24]);
+  assert.deepEqual(roP6ItemPopTap(m15, blocked, 640, 400, 'release'), { k: 'itempop-wait' });
+  assert.deepEqual([blocked.state, blocked.exitTick, blocked.blockedPress], [1, 0, false]);
+  assert.deepEqual(roP6ItemPopTap(m15, blocked, 640, 400, 'press'), { k: 'itempop-press' });
+  assert.equal(blocked.blockedPress, false);
+  assert.deepEqual(roP6ItemPopTap(m15, blocked, 640, 400, 'release'), { k: 'itempop-close' });
+  assert.deepEqual([blocked.state, blocked.age, blocked.exitTick], [2, 24, 0]);
+  for (let age = 25; age <= 49; age += 1) {
+    const exitTick = age - 24;
+    const state = exitTick >= 25 ? 3 : 2;
+    const alpha = Math.max(0, 100 - 10 * exitTick);
+    assert.deepEqual(blocked.tick(), { state, alpha });
+  }
+  assert.deepEqual(blocked.tick(), { state: 3, alpha: 0 });
+  assert.deepEqual(roP6ItemPopTap(m15, blocked, 640, 400, 'release'), { k: 'itempop-closing' });
+
+  // Atomic tap ignores blockedPress. Show resets it and remainingItems.
+  // An invalid press outside the hit also blocks its release.
+  const atomic = createRoP6ItemPop();
+  atomic.show(1, 0);
+  for (let i = 0; i < 18; i += 1) atomic.tick();
+  roP6ItemPopTap(m15, atomic, 640, 400, 'press');
+  atomic.tick();
+  assert.deepEqual(atomic.tap(), { k: 'itempop-close' });
+  assert.deepEqual([atomic.state, atomic.blockedPress], [2, true]);
+  atomic.show(1, 0);
+  assert.deepEqual([atomic.blockedPress, atomic.remainingItems], [false, []]);
+  for (let i = 0; i < 19; i += 1) atomic.tick();
+  assert.match(roP6ItemPopTap(m15, atomic, 2000, 2000, 'press').refusal, /miss/);
+  assert.equal(atomic.blockedPress, true);
+  assert.deepEqual(roP6ItemPopTap(m15, atomic, 640, 400, 'release'), { k: 'itempop-wait' });
+  assert.deepEqual([atomic.state, atomic.blockedPress], [1, false]);
+
+  // Idle taps and ticks stay inert.
+  const idle = createRoP6ItemPop();
+  assert.deepEqual(
+    [idle.state, idle.age, idle.exitTick, idle.blockedPress],
+    [-1, 0, 0, false],
+  );
+  assert.deepEqual(idle.remainingItems, []);
+  assert.deepEqual(idle.tap(), { k: 'itempop-closing' });
+  assert.deepEqual(idle.tick(), { state: -1, alpha: 0 });
+  assert.deepEqual([idle.age, idle.exitTick], [0, 0]);
+
+  // Inventory results step in hold. Early taps shift nothing.
+  for (const results of [[77, 76], [77, 76, 75]]) {
+    const inv = createRoP6ItemPop();
+    assert.equal(inv.show(results[0], 0, { fromInven: true }).sound, 'popup_item_show');
+    inv.remainingItems = results.slice(1);
+    for (let i = 0; i < 6; i += 1) inv.tick();
+    assert.deepEqual(inv.tap(), { k: 'itempop-wait' });
+    assert.deepEqual([inv.itemIdx, inv.remainingItems], [results[0], results.slice(1)]);
+    for (let i = 0; i < 13; i += 1) inv.tick();
+    assert.deepEqual([inv.state, inv.age], [1, 19]);
+    for (const nextIdx of results.slice(1)) {
+      assert.deepEqual(inv.tap(), { k: 'itempop-next', itemIdx: nextIdx });
+      assert.deepEqual(
+        [inv.state, inv.age, inv.alpha, inv.exitTick, inv.itemIdx],
+        [1, 19, 100, 0, nextIdx],
+      );
+    }
+    assert.deepEqual(inv.remainingItems, []);
+    assert.deepEqual(inv.tap(), { k: 'itempop-inven' });
+    assert.deepEqual([inv.state, inv.age, inv.exitTick], [2, 19, 0]);
+    assert.deepEqual(inv.tap(), { k: 'itempop-closing' });
+    for (let age = 20; age <= 44; age += 1) {
+      const exitTick = age - 19;
+      const state = exitTick >= 25 ? 3 : 2;
+      const alpha = Math.max(0, 100 - 10 * exitTick);
+      assert.deepEqual(inv.tick(), { state, alpha });
+    }
+    assert.deepEqual([inv.state, inv.age, inv.exitTick], [3, 44, 25]);
+  }
+
+  // Script pops do not step through remainingItems.
+  const scriptNext = createRoP6ItemPop();
+  scriptNext.show(77, 0);
+  scriptNext.remainingItems = [76];
+  for (let i = 0; i < 19; i += 1) scriptNext.tick();
+  assert.deepEqual(scriptNext.tap(), { k: 'itempop-close' });
+  assert.deepEqual([scriptNext.state, scriptNext.itemIdx, scriptNext.remainingItems], [2, 77, [76]]);
+
+  // Paint uses a repeat show on the dead main pop.
+  assert.deepEqual(pop.show(1, 0), { state: 0, sound: 'popup_item_show' });
+  assert.deepEqual(
+    [pop.state, pop.alpha, pop.age, pop.exitTick, pop.blockedPress],
+    [0, 0, 0, 0, false],
+  );
+  assert.deepEqual(pop.remainingItems, []);
+  for (let i = 0; i < 19; i += 1) pop.tick();
+  assert.deepEqual([pop.state, pop.alpha, pop.age], [1, 100, 19]);
   const cells = Object.fromEntries([...m15.byName].map(([k, v]) => [k, v.rect]));
   const ops = itemPopOps(pop, cells, { name, desc, ...icon });
   const texts = ops.filter((o) => o.t === 'text');

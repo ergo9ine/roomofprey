@@ -6,8 +6,11 @@
  *   slots: slot 0 `yba.ttf` (윤바탕150 serif; big UI size 38 / height 50 /
  *   baselineOffset 40 / letterSpace 1; small UI size 28 / height 36 /
  *   baselineOffset 29 / letterSpace 1) and slot 1 `NanumGothic.ttf`
- *   (나눔고딕 Bold, SFNT usWeightClass 600 + macStyle 1; size 20 / height 23 /
- *   baselineOffset 18 / letterSpace 0 for both big and small UI).
+ *   (나눔고딕 Bold, SFNT usWeightClass 600 + macStyle 1; size 20 / height 24 /
+ *   baselineOffset 19 / letterSpace 0 for both big and small UI;
+ *   `cflFreeTypeFont::flCompleteInit 0x1d38de..ec`
+ *   height=max(23,asc19+desc5), baseline=24-5, proven by 127 measured
+ *   native slot-1 text ops).
  * - `DrawCharImpl @0x1d32ee` places the alphabetic baseline at
  *   `lineTopY + baselineOffset`.
  * - `cSmartCacheFont::flDrawText @0x1b5208` draws an 8-neighbor ±1px outline
@@ -83,8 +86,8 @@ const ROP5_SLOT1 = rop5FreezeFontSpec({
   family: 'RoP5NanumGothic',
   cssFamily: '"RoP5NanumGothic", sans-serif',
   size: 20,
-  height: 23,
-  baselineOffset: 18,
+  height: 24,
+  baselineOffset: 19,
   letterSpace: 0,
   lineHeight: 0,
 });
@@ -119,7 +122,10 @@ export function rop5BaselineOffset(fontSpec) {
   if (!Number.isFinite(size) || size <= 0) return 0;
   const family = rop5FamilyText(fontSpec);
   if (family.includes('RoP5Yba')) return Math.round(size * 1.0526);
-  if (family.includes('RoP5NanumGothic')) return Math.round(size * 0.90);
+  if (family.includes('RoP5NanumGothic')) {
+    if (size === ROP5_SLOT1.size) return ROP5_SLOT1.baselineOffset;
+    return Math.round(size * 0.90);
+  }
   return 0;
 }
 
@@ -345,11 +351,37 @@ function rop5MeasureChars(ctx, chars, fontSpec) {
   return measureRop5Text(ctx, rop5JoinStyled(chars), fontSpec);
 }
 
-function rop5WrapStyledParagraph(ctx, chars, maxW, fontSpec) {
+// CalculateLine and the dialogue wait cursor share the same advances.
+// EFont adds spacing after each printable glyph except a space.
+export function measureRop5DialogueAdvance(ctx, text, fontSpec) {
+  const metrics = getRop5FontMetrics();
+  const spacing = rop5LetterSpace(fontSpec);
+  let width = 0;
+  for (const ch of text) {
+    const advance = measureRop5CharWidth(ch, fontSpec, metrics);
+    if (advance === null) return measureRop5Text(ctx, text, fontSpec);
+    width += advance + (ch === ' ' ? 0 : spacing);
+  }
+  return width;
+}
+
+function rop5WrapStyledParagraph(ctx, chars, maxW, fontSpec, dialogue = false) {
   if (chars.length === 0) return [[]];
   const lines = [];
   let line = [];
+  let advance = 0;
   for (const item of chars) {
+    if (dialogue) {
+      const w = measureRop5DialogueAdvance(ctx, item.ch, fontSpec);
+      if (line.length && item.ch !== ' ' && item.ch !== '\t' && advance + w > maxW) {
+        lines.push(line);
+        line = [];
+        advance = 0;
+      }
+      line.push(item);
+      advance += w;
+      continue;
+    }
     if (line.length === 0) {
       line = [item];
       continue;
@@ -378,9 +410,10 @@ function rop5LayoutStyledLines(ctx, text, opts, fontSpec) {
   const canWrap = opts.wrap === true && Number.isFinite(rawMaxW) && rawMaxW > 0;
   const lines = [];
   for (const para of paragraphs) {
-    const part = canWrap ? rop5WrapStyledParagraph(ctx, para, rawMaxW, fontSpec) : [para];
+    const part = canWrap ? rop5WrapStyledParagraph(ctx, para, rawMaxW, fontSpec, opts.dialogue) : [para];
     for (const line of part) lines.push(line);
   }
+  if (Number.isInteger(opts.firstLine) && opts.firstLine > 0) lines.splice(0, opts.firstLine);
   const rawMaxLines = Number(opts.maxLines);
   if (Number.isFinite(rawMaxLines) && rawMaxLines > 0) {
     return lines.slice(0, Math.floor(rawMaxLines));
@@ -389,8 +422,8 @@ function rop5LayoutStyledLines(ctx, text, opts, fontSpec) {
 }
 
 /** Wrap text to `maxW` lines, preserving spaces/newlines and stripping tags. */
-export function wrapRop5TextLines(ctx, text, maxW, fontSpec) {
-  const lines = rop5LayoutStyledLines(ctx, text, { wrap: true, maxW, maxLines: 0 }, fontSpec);
+export function wrapRop5TextLines(ctx, text, maxW, fontSpec, dialogue = false) {
+  const lines = rop5LayoutStyledLines(ctx, text, { wrap: true, maxW, maxLines: 0, dialogue }, fontSpec);
   return lines.map(rop5JoinStyled);
 }
 
@@ -428,8 +461,50 @@ function rop5VerticalStart(valign, y, h, totalH) {
   return y;
 }
 
-function rop5DrawStyledLine(ctx, chars, lineX, drawY, style, fontSpec) {
+/** Resolved native glyph advances for opt-in painting; null without metrics. */
+function rop5GlyphAdvanceContext(fontSpec) {
+  const metrics = fontSpec?.metrics ?? getRop5FontMetrics();
+  if (!metrics) return null;
+  const resolved = resolveRop5MetricsSlot(fontSpec, metrics);
+  if (!resolved) return null;
+  return { metrics, letterSpace: rop5MetricsLetterSpace(fontSpec, resolved) };
+}
+
+/**
+ * Paint styled runs code point by code point. Advances are measured once
+ * into an unrounded pen; only the final x/y passed to canvas are rounded.
+ * All strokes in a run precede its fills so outlines are not overpainted.
+ */
+function rop5DrawStyledGlyphLine(ctx, runs, lineX, drawY, style, glyphCtx) {
+  const { fontSpec } = style;
+  const roundedY = Math.round(drawY);
+  let pen = lineX;
+  for (const run of runs) {
+    if (run.text === '') continue;
+    const glyphs = [];
+    for (const ch of run.text) {
+      glyphs.push({ ch, x: Math.round(pen) });
+      const advance = measureRop5CharWidth(ch, fontSpec, glyphCtx.metrics) ?? 0;
+      pen += advance + glyphCtx.letterSpace;
+    }
+    ctx.fillStyle = run.color ?? style.fill;
+    if (style.doStroke) {
+      for (const glyph of glyphs) ctx.strokeText(glyph.ch, glyph.x, roundedY);
+    }
+    for (const glyph of glyphs) ctx.fillText(glyph.ch, glyph.x, roundedY);
+  }
+}
+
+function rop5DrawStyledLine(ctx, chars, lineX, drawY, style) {
+  const { fontSpec } = style;
   const runs = rop5StyledToRuns(chars);
+  if (style.glyphAdvances === true) {
+    const glyphCtx = rop5GlyphAdvanceContext(fontSpec);
+    if (glyphCtx) {
+      rop5DrawStyledGlyphLine(ctx, runs, lineX, drawY, style, glyphCtx);
+      return;
+    }
+  }
   const letterSpace = rop5LetterSpace(fontSpec);
   let runX = lineX;
   for (let i = 0; i < runs.length; i += 1) {
@@ -496,7 +571,6 @@ function rop5ApplyBlockStyles(ctx, fontSpec, geom, style) {
 }
 
 function rop5PaintStyledLines(ctx, lines, info) {
-  const style = { fill: info.fill, doStroke: info.doStroke };
   for (let i = 0; i < lines.length; i += 1) {
     const chars = lines[i];
     const lineText = rop5JoinStyled(chars);
@@ -504,11 +578,17 @@ function rop5PaintStyledLines(ctx, lines, info) {
     const lineX = rop5HorizontalStart(info.align, info.x, info.w, lineW);
     const lineTop = info.startY + i * info.pitch;
     const drawY = lineTop + (info.baselineOffset > 0 ? info.baselineOffset : 0);
-    rop5DrawStyledLine(ctx, chars, lineX, drawY, style, info.fontSpec);
+    rop5DrawStyledLine(ctx, chars, lineX, drawY, info);
   }
 }
 
-/** Paint a native-metric RoP5 text block with tag runs, wrapping and outline. */
+/**
+ * Paint a native-metric RoP5 text block with tag runs, wrapping and outline.
+ * Opt-in `glyphAdvances: true` paints one Unicode code point at a time with
+ * native per-glyph advances, since browser kerning/shaping in a whole-run
+ * draw can drift from native EFont advances; without resolvable metrics the
+ * default whole-run painting is used unchanged.
+ */
 export function paintRop5TextBlock(ctx, opts = {}) {
   if (!ctx || typeof ctx.fillText !== 'function') return 0;
   const o = opts && typeof opts === 'object' ? opts : {};
@@ -521,6 +601,8 @@ export function paintRop5TextBlock(ctx, opts = {}) {
     wrap: o.wrap === true,
     maxW: box.w,
     maxLines: o.maxLines,
+    firstLine: o.firstLine,
+    dialogue: o.dialogue,
   }, fontSpec);
   if (lines.length === 0) return 0;
   const totalH = geom.height + geom.pitch * (lines.length - 1);
@@ -533,6 +615,7 @@ export function paintRop5TextBlock(ctx, opts = {}) {
     startY,
     pitch: geom.pitch,
     baselineOffset: geom.baselineOffset,
+    glyphAdvances: o.glyphAdvances === true,
     fontSpec,
   };
   const canSave = typeof ctx.save === 'function';

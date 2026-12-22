@@ -688,6 +688,11 @@ export function roP5DialSurface(st) {
 }
 
 const DIAL_NUMBER_BASE = [0, 1, 2, 3, 4, 14, 38]; // SET_40 +0x47a..0x492
+/** Resolve the SET_40 sprite shared by stepping and both renderers. */
+export function roP5DialNumberData({ mode, digit }) {
+  return DIAL_NUMBER_BASE[mode] + (mode >= 4 ? digit : 0);
+}
+
 const DIAL_NUMBER_BOX_STATIC = Object.freeze({ 2: 26, 3: 28, 4: 30 });
 function setDialNumberSprites(st, index, number) {
   const digits = roP5DialDigits(number);
@@ -708,7 +713,7 @@ function nextDialNumberMode(mode, current) {
 
 function stepDialNumberSprites(st) {
   return { ...st, numberSprites: st.numberSprites.map((n, i) => {
-    const data = DIAL_NUMBER_BASE[n.mode] + (n.mode >= 4 ? n.digit : 0);
+    const data = roP5DialNumberData(n);
     const cuts = st.geometry?.set?.spriteDatas[data]?.cuts;
     const count = cuts?.length ?? [1, 9, 10, 18, 1, 9, 18][n.mode];
     const prev = n.cut;
@@ -799,7 +804,7 @@ function dialNumberOps(surface, rects) {
   if (intro) return out; // 9-cut number-box intro hides the digit slots until it ends
   for (const [i, n] of surface.numberSprites.entries()) {
     const r = rects[group + 3 + i];
-    const dataIdx = DIAL_NUMBER_BASE[n.mode] + (n.mode >= 4 ? n.digit : 0);
+    const dataIdx = roP5DialNumberData(n);
     out.push(roP5MinigameSprite(459, dataIdx, n.cut, r.x,
       r.y + (surface.numberOffsetY ?? 0), 'dial-number'));
   }

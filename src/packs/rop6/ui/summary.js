@@ -76,6 +76,7 @@
  * @module ui/rop6/summary
  */
 import { rop6UiError } from './errors.js';
+import { rop6RuntimeSpriteIdWord } from './forms.js';
 import { getRoP6Text } from '../core/tables.js';
 
 export const ROP6_SUMMARY_FORM = 19; // cBaseFormSummaryMenu (forms.js registry row 19)
@@ -253,9 +254,16 @@ export function rop6CloneFormAdjusted(form, adj) {
   const clone = (nodes, parentAbs) => nodes.map((node) => {
     const a = adj ? adj.get(node.offset) : null;
     const kids = node.children && node.children.length ? clone(node.children, a ?? parentAbs) : node.children;
-    if (!a) return { ...node, children: kids };
+    if (!a) {
+      return {
+        ...node,
+        idWord: rop6RuntimeSpriteIdWord(node.kind, node.idWord),
+        children: kids,
+      };
+    }
     return {
       ...node,
+      idWord: rop6RuntimeSpriteIdWord(node.kind, node.idWord),
       runtimeX: a.x - parentAbs.x, runtimeY: a.y - parentAbs.y,
       runtimeW: a.w, runtimeH: a.h,
       children: kids,

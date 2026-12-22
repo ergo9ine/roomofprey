@@ -48,6 +48,7 @@
  *    visibility blink, NOT RoP1's %6==1 y-jitter.
  */
 import { applyAnchor } from '../../../platform/primitives/anchors.js';
+import { blitRop2Image } from './rop2-draw.js';
 import { ROP2_POPUP_BANDS, paintRoP2PopupFrameStyle1 } from './title.js';
 
 /** The four blocking popup types (EventMgr_setEvtPopup 0x39da8 +
@@ -248,14 +249,14 @@ export function paintRoP2Acquisition(ctx, ops, assets = {}) {
       case 'icon': {
         const img = assets.banks[d.bank][d.child];
         const [x, y] = applyAnchor(d.x, d.y, img.width, img.height, d.anchor);
-        ctx.drawImage(img, Math.round(x), Math.round(y));
+        blitRop2Image(ctx, img, Math.round(x), Math.round(y));
         audit.push({ kind: 'icon', bank: d.bank, child: d.child, box: [Math.round(x), Math.round(y), img.width, img.height] });
         break;
       }
       case 'arrow': {
         const img = assets.banks[d.bank][d.child];
         const [x, y] = applyAnchor(d.x, d.y, img.width, img.height, d.anchor);
-        ctx.drawImage(img, Math.round(x), Math.round(y));
+        blitRop2Image(ctx, img, Math.round(x), Math.round(y));
         audit.push({ kind: 'arrow', child: d.child, box: [Math.round(x), Math.round(y), img.width, img.height] });
         break;
       }

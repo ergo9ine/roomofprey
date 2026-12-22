@@ -15,6 +15,7 @@
 
 import { drawCflUiForm } from '../ui/cfl-ui/index.js';
 import { parseRoP5Form } from '../ui/forms.js';
+import { collectionFolderNameOf as collFolderNameOf } from '../ui/collection-reader.js';
 import { rop5WithDesignTransform } from '../render/surface.js';
 import { rop5IntroRequiredSets } from '../ui/cfl-ui/forms/intro-form.js';
 import {
@@ -640,7 +641,7 @@ function extraItemKey(item) {
   const unlockedFlag = item.unlocked === false || item.locked === true ? 0 : 1;
   const folder = item.folder ?? item.folderIndex ?? item.folderName ?? '';
   return `${item.id ?? ''}\x01${plainText(item.title ?? item.name ?? '')}\x01`
-    + `${plainText(item.description ?? item.desc ?? '')}\x01${unlockedFlag}\x01${folder}`;
+    + `${plainText(item.description ?? item.desc ?? '')}\x01${unlockedFlag}\x01${folder}\x01${item.endingIcon ?? ''}\x01${Boolean(item.unread)}`;
 }
 
 /** @param {any} list @returns {string} */
@@ -666,7 +667,7 @@ function extractExtraSubformFields(view, frame, formId) {
   const rawScroll = firstFiniteVal([view?.scrollIndex, frame?.scrollIndex]);
   const rawPage = firstFiniteVal([view?.page, frame?.page]);
   const page = rawPage !== undefined ? nonNegInt(rawPage) : (rawScroll !== undefined ? Math.floor(nonNegInt(rawScroll) / 5) : 0);
-  const rawSel = firstFiniteVal([view?.selectedIndex, view?.selected, frame?.selectedIndex, frame?.selected]);
+  const rawSel = firstFiniteVal([view?.previewIndex, view?.selectedIndex, view?.selected, frame?.selectedIndex, frame?.selected]);
   const rawPlay = firstFiniteVal([view?.playingIndex, view?.bgmIndex, frame?.playingIndex]);
   const rawUnlocked = firstFiniteVal([catModel?.unlocked, view?.unlocked, frame?.unlocked]);
   const rawTotal = firstFiniteVal([catModel?.total, view?.total, frame?.total]);
@@ -680,6 +681,7 @@ function extractExtraSubformFields(view, frame, formId) {
     scrollIndex: rawScroll !== undefined ? nonNegInt(rawScroll) : page,
     selectedIndex: extraSignedIndex(rawSel),
     playingIndex: extraSignedIndex(rawPlay),
+    bgmPlaying: (view?.bgmPlaying ?? view?.playing ?? frame?.bgmPlaying) === true,
     detailOpen: Boolean(view?.detailOpen ?? view?.fullscreen ?? view?.artworkFullscreen ?? frame?.detailOpen),
     subUnlocked: rawUnlocked !== undefined ? nonNegInt(rawUnlocked) : items.filter(extraItemUnlocked).length,
     subTotal: rawTotal !== undefined && rawTotal > 0 ? nonNegInt(rawTotal) : items.length,
@@ -712,6 +714,7 @@ function extractExtraSnapshot(frame, router, formId = EXTRA_HUB_FORM_ID) {
       scrollIndex: 0,
       selectedIndex: 0,
       playingIndex: -1,
+      bgmPlaying: false,
       detailOpen: false,
       pressedReg,
     };
@@ -732,6 +735,7 @@ function extractExtraSnapshot(frame, router, formId = EXTRA_HUB_FORM_ID) {
     scrollIndex: sub.scrollIndex,
     selectedIndex: sub.selectedIndex,
     playingIndex: sub.playingIndex,
+    bgmPlaying: sub.bgmPlaying,
     detailOpen: sub.detailOpen,
     pressedReg,
   };
@@ -764,6 +768,7 @@ function extraSubformEqual(a, b) {
     && a.scrollIndex === b.scrollIndex
     && a.selectedIndex === b.selectedIndex
     && a.playingIndex === b.playingIndex
+    && a.bgmPlaying === b.bgmPlaying
     && a.detailOpen === b.detailOpen
     && a.itemsKey === b.itemsKey
     && a.foldersKey === b.foldersKey;
@@ -1082,8 +1087,9 @@ function collProfileNotesOf(ch) {
 /** @param {any[]} charNotes @returns {any[]} */
 function collCardsFromNotes(charNotes) {
   if (!Array.isArray(charNotes) || charNotes.length === 0) return [];
-  const unlocked = charNotes.map((note, idx) => ({ note, idx })).filter((e) => collItemUnlocked(e.note));
-  const pool = unlocked.length > 0 ? unlocked : charNotes.map((note, idx) => ({ note, idx }));
+  // Only unlocked notes become cards. Falling back to every note when
+  // none are unlocked would hand locked note text to the painter.
+  const pool = charNotes.map((note, idx) => ({ note, idx })).filter((e) => collItemUnlocked(e.note));
   const ord = (e) => (Number.isInteger(e.note?.index) ? e.note.index : e.idx);
   return [...pool]
     .sort((a, b) => ord(b) - ord(a))
@@ -1110,8 +1116,11 @@ function extractCollectionCharSnapshot(frame, collectionView, state) {
   const charStart = rawCharStart !== undefined ? nonNegInt(rawCharStart) : Math.floor(selectedCharIndex / 3) * 3;
   const selectedChar = characters[selectedCharIndex] ?? characters[0] ?? null;
   const charNotes = collNotesOf(selectedChar);
-  const cards = firstArrayVal([collectionView?.cards]) ?? collCardsFromNotes(charNotes);
-  const notes = firstArrayVal([collectionView?.notes]) ?? collProfileNotesOf(selectedChar);
+  // A locked selected character exposes no notes/cards at all (the
+  // painter still draws its silhouette slot from `characters`).
+  const selectedLocked = selectedChar ? !collItemUnlocked(selectedChar) : false;
+  const cards = selectedLocked ? [] : (firstArrayVal([collectionView?.cards]) ?? collCardsFromNotes(charNotes));
+  const notes = selectedLocked ? [] : (firstArrayVal([collectionView?.notes]) ?? collProfileNotesOf(selectedChar));
   const rawUnlocked = firstFiniteVal([collectionView?.notesUnlocked]);
   const rawTotal = firstFiniteVal([collectionView?.notesTotal]);
   const notesUnlocked = rawUnlocked !== undefined ? nonNegInt(rawUnlocked) : (charNotes.length > 0 ? charNotes.filter(collItemUnlocked).length : undefined);
@@ -1136,16 +1145,6 @@ function extractCollectionCharSnapshot(frame, collectionView, state) {
     collListKey(snap.characters), collListKey(snap.cards), collListKey(snap.notes),
   ].join('\x03');
   return { ...snap, key };
-}
-
-/** @param {any} item @returns {string} */
-function collFolderNameOf(item) {
-  for (const src of [item, item?.artwork]) {
-    for (const key of ['tag', 'area', 'categoryName']) {
-      if (typeof src?.[key] === 'string' && src[key].length > 0) return src[key];
-    }
-  }
-  return '';
 }
 
 /** @param {any[]} items @returns {any[]} */
@@ -1216,16 +1215,57 @@ function extractCollectionOtherSnapshot(frame, collectionView, state) {
   return { ...snap, key };
 }
 
-/** @param {any} collectionView @param {any} state @param {any} list @returns {any} */
+/**
+ * Detail (Form 15) category: the tab's own category first, then any
+ * explicit numeric category on the view/state/frame — including 0
+ * (character), which must stay character and never be re-read as the
+ * case list. Only a frame carrying no category information at all
+ * keeps the legacy case default.
+ * @param {any} frame @param {any} collectionView @param {any} state @returns {number}
+ */
+function collDetailCategoryOf(frame, collectionView, state) {
+  const tab = collectionView?.tab ?? frame?.vmView?.tab ?? frame?.collectionTab ?? null;
+  if (typeof tab === 'string' && tab in COLLECTION_CAT_BY_TAB && tab !== 'other') {
+    return COLLECTION_CAT_BY_TAB[tab];
+  }
+  const explicit = firstFiniteVal([
+    collectionView?.activeCategory, state?.activeCategory, frame?.activeCategory,
+    collectionView?.activeTab, state?.activeTab, frame?.activeTab,
+  ]);
+  if (explicit !== undefined && explicit >= 0 && explicit <= 3) return Math.trunc(explicit);
+  const activeTab = collectionView?.activeTab ?? state?.activeTab ?? frame?.activeTab;
+  if (typeof activeTab === 'string' && activeTab in COLLECTION_CAT_BY_TAB && activeTab !== 'other') {
+    return COLLECTION_CAT_BY_TAB[activeTab];
+  }
+  return 1;
+}
+
+/**
+ * Resolve the Form 15 detail item, failing closed: a locked, missing,
+ * or wrong-list entry yields null (blank detail) instead of leaking
+ * that entry's title/image/body. A direct `detailItem` must itself be
+ * open and must not point at a locked list entry.
+ * @param {any} collectionView @param {any} state @param {any} list @returns {any}
+ */
 function pickCollectionDetailItem(collectionView, state, list) {
   const direct = firstPresentVal([
     collectionView?.detailItem,
     collectionView?.detail && typeof collectionView.detail === 'object' ? collectionView.detail : null,
     state?.detailItem,
   ]);
-  if (direct) return direct;
+  if (direct) {
+    if (!collItemUnlocked(direct)) return null;
+    const idxRaw = firstFiniteVal([direct.index, direct.id]);
+    if (idxRaw !== undefined && Array.isArray(list)) {
+      const pointed = list[Math.trunc(idxRaw)];
+      if (pointed && !collItemUnlocked(pointed)) return null;
+    }
+    return direct;
+  }
   const sel = firstFiniteVal([collectionView?.selected]);
-  return Array.isArray(list) && sel !== undefined && sel >= 0 ? (list[Math.trunc(sel)] ?? null) : null;
+  if (!Array.isArray(list) || sel === undefined || sel < 0) return null;
+  const item = list[Math.trunc(sel)] ?? null;
+  return item && collItemUnlocked(item) ? item : null;
 }
 
 /** @param {any} frame @param {any} collectionView @param {any} detail @param {number} activeCat @returns {Record<string, any>} */
@@ -1251,21 +1291,37 @@ function collectionDetailImageFields(collectionView, detail) {
   };
 }
 
+/** Blank Form 15 detail (no item may be shown). */
+function blankCollectionDetailSnapshot() {
+  return {
+    title: '', categoryLabel: '', bodyText: '', bodyLine: 0, itemIndex: 0, itemTotal: 0,
+    imageSetNo: null, imageNo: 0, imageX: null, imageY: null, imageW: null, imageH: null,
+    key: 'detail-blank',
+  };
+}
+
 /** @param {any} frame @param {any} collectionView @param {any} state @returns {any} */
 function extractCollectionDetailSnapshot(frame, collectionView, state) {
-  const activeCat = collOtherCategoryOf(frame, collectionView, state);
+  const activeCat = collDetailCategoryOf(frame, collectionView, state);
+  // Characters live on Form 56; a character-category detail frame must
+  // not fall through to the case list (the original leak path).
+  if (activeCat === 0) return blankCollectionDetailSnapshot();
   const list = state?.items?.[activeCat] ?? state?.items?.[String(activeCat)];
   const detail = pickCollectionDetailItem(collectionView, state, list);
+  // No validated item: when a list exists to check against, the detail
+  // stays blank rather than trusting view/frame text fallbacks.
+  if (!detail && Array.isArray(list)) return blankCollectionDetailSnapshot();
   const sel = firstFiniteVal([collectionView?.selected, detail?.index]);
   const text = collectionDetailTextFields(frame, collectionView, detail, activeCat);
   const image = collectionDetailImageFields(collectionView, detail);
   const itemIndex = nonNegInt(firstFiniteVal([collectionView?.itemIndex, detail?.itemIndex, sel]) ?? 0);
   const itemTotal = nonNegInt(firstFiniteVal([collectionView?.itemTotal, detail?.itemTotal, Array.isArray(list) ? list.length : undefined]) ?? 0);
+  const bodyLine = nonNegInt(collectionView?.bodyLine ?? 0);
   const key = [
-    text.title, text.categoryLabel, text.bodyText, itemIndex, itemTotal,
+    text.title, text.categoryLabel, text.bodyText, bodyLine, itemIndex, itemTotal,
     image.imageSetNo ?? '', image.imageNo, image.imageX ?? '', image.imageY ?? '', image.imageW ?? '', image.imageH ?? '',
   ].join('\x03');
-  return { ...text, itemIndex, itemTotal, ...image, key };
+  return { ...text, bodyLine, itemIndex, itemTotal, ...image, key };
 }
 
 /** @param {any[]} lines @returns {string} */
@@ -1669,6 +1725,7 @@ function extractInquirySnapshot(frame, router) {
     mode: typeof view?.mode === 'string' && view.mode ? view.mode : undefined,
     statement: textOrUndef(firstPresentVal([view?.statement, view?.question, view?.text, frame?.statement, frame?.question])),
     answerLabel: textOrUndef(firstPresentVal([view?.answerLabel, frame?.answerLabel])),
+    answerText: textOrUndef(view?.answerTexts?.[view.cursor] ?? ''),
     startText: textOrUndef(firstPresentVal([view?.startText, view?.titleText, frame?.startText])),
     answers,
     answersKey: answers ? textListKey(answers) : '',
@@ -1705,13 +1762,15 @@ function extractInsightSnapshot(frame, router) {
   const right = insightClueList(view, frame, 'right');
   const clues = left !== undefined || right !== undefined ? { left: left ?? [], right: right ?? [] } : undefined;
   return {
-    phase: normalizePhaseOpt(firstPresentVal([view?.phase, view?.stage, frame?.phase, frame?.stage])),
+    phase: normalizePhaseOpt(firstPresentVal([view?.stage, view?.phase, frame?.stage, frame?.phase])),
     prompt: textOrUndef(firstPresentVal([view?.prompt, view?.text, view?.startText, frame?.prompt])),
     clues,
     cluesKey: clues ? `${textListKey(clues.left)}\x02${textListKey(clues.right)}` : '',
     selectedLeft: firstFiniteVal([view?.selectedLeft, view?.leftCursor, frame?.selectedLeft]),
     selectedRight: firstFiniteVal([view?.selectedRight, view?.rightCursor, frame?.selectedRight]),
     candles: firstFiniteVal([view?.candles, frame?.candles]),
+    intuitionCount: firstFiniteVal([view?.intuitionCount, view?.intu, frame?.intuitionCount]),
+    confirmText: textOrUndef(firstPresentVal([view?.confirmText, frame?.confirmText])),
     verdict: resolveInsightVerdict(view, frame),
     pressedPanel: pressedFromView(view, frame, router),
   };
@@ -1720,11 +1779,13 @@ function extractInsightSnapshot(frame, router) {
 /** @param {any} frame @param {any} router @returns {any} */
 function extractSubsSnapshot(frame, router) {
   const view = firstPresentVal([frame?.subsView, frame?.vmView, router?.vmViewOf?.('subs')]) ?? null;
-  const questions = firstArrayVal([view?.questions, view?.clueTexts, view?.clues, frame?.questions]);
+  const clues = firstArrayVal([view?.questions, view?.clueTexts, view?.clues, frame?.questions]);
+  const questions = Number.isInteger(view?.shown) ? clues?.slice(0, view.shown) : clues;
   const rawSel = firstFiniteVal([view?.selectedIdx, frame?.selectedIdx, view?.selected]);
   return {
-    phase: normalizePhaseOpt(firstPresentVal([view?.phase, view?.stage, frame?.phase, frame?.stage])),
-    title: textOrUndef(firstPresentVal([view?.title, view?.text, frame?.title])),
+    phase: normalizePhaseOpt(firstPresentVal([view?.stage, view?.phase, frame?.phase, frame?.stage])),
+    title: textOrUndef(firstPresentVal([view?.question?.text, view?.title, view?.text, frame?.title])),
+    clueImgSet: firstFiniteVal([view?.clueImgSet, frame?.clueImgSet]),
     questions,
     questionsKey: questions ? textListKey(questions) : '',
     selectedIdx: rawSel !== undefined ? Math.max(0, Math.trunc(rawSel)) : undefined,
@@ -1856,14 +1917,14 @@ const WORLDMAP_SCALAR_KEYS = Object.freeze([
   'cursor', 'camX', 'camY', 'worldW', 'worldH', 'panned', 'showRail', 'cardShown', 'closeEnabled',
 ]);
 const INQUIRY_SCALAR_KEYS = Object.freeze([
-  'phase', 'mode', 'statement', 'answerLabel', 'startText', 'cursor', 'count',
+  'phase', 'mode', 'statement', 'answerLabel', 'answerText', 'startText', 'cursor', 'count',
   'timerSec', 'timerMs', 'showTopBar', 'intuitionCount', 'showIntuition',
 ]);
 const INSIGHT_SCALAR_KEYS = Object.freeze([
-  'phase', 'prompt', 'selectedLeft', 'selectedRight', 'candles', 'verdict',
+  'phase', 'prompt', 'selectedLeft', 'selectedRight', 'candles', 'verdict', 'confirmText', 'intuitionCount',
 ]);
 const SUBS_SCALAR_KEYS = Object.freeze([
-  'phase', 'title', 'selectedIdx', 'timerSec', 'filmSetNo', 'titleAlpha',
+  'phase', 'title', 'selectedIdx', 'timerSec', 'filmSetNo', 'clueImgSet', 'titleAlpha',
 ]);
 const ITEM_INFO_KEYS = Object.freeze([
   'title', 'desc', 'imgSet', 'imgNo', 'page', 'kind', 'pageFrameShown',
@@ -2724,6 +2785,7 @@ function mountOrUpdateGameMenu(bridgeCtx, factories, parsed4, next) {
     if (!parsed4 || typeof factories?.gameMenu !== 'function') return false;
     const adapter = factories.gameMenu(parsed4, {
       surface: bridgeCtx.surface,
+      playAppear: true,
       mainGoal: next.meta.mainGoal,
       subGoals: next.meta.subGoals,
       location: next.meta.location,
@@ -2810,6 +2872,7 @@ function buildExtraInitOpts(surface, next) {
     folderIndex: next.folderIndex,
     page: next.page,
     playingIndex: next.playingIndex,
+    bgmPlaying: next.bgmPlaying,
     selectedIndex: next.selectedIndex,
   };
 }
@@ -2832,6 +2895,7 @@ function buildExtraUpdatePatch(existing, next) {
     folderIndex: next.folderIndex,
     page: next.page,
     playingIndex: next.playingIndex,
+    bgmPlaying: next.bgmPlaying,
     selectedIndex: next.selectedIndex,
   };
 }
@@ -3529,6 +3593,7 @@ function mountOrUpdateBackLog(bridgeCtx, backLogFactory, args) {
     const resolved9 = parsedForm ?? bridgeCtx.parseForm?.(BACKLOG_FORM_ID) ?? null;
     if (!resolved9 || typeof backLogFactory !== 'function') return false;
     const adapter = backLogFactory(resolved9, {
+      patchPolicy: view.patchPolicy,
       surface: bridgeCtx.surface,
       tables: next.tables,
       entries: next.entries,
@@ -4199,12 +4264,13 @@ function resolveMinigameMeta(args) {
     : null;
 }
 
-const MONTAGE_PHASE_BY_STATE = Object.freeze(['open-fade', 'edit', 'accept', 'testimony', 'close-fade']);
-const KEYPAD_PHASE_BY_STATE = Object.freeze(['intro', 'play', 'success', 'fail', 'exit']);
+// Numeric order follows ROP5_MONTAGE_STATE and ROP5_KEYPAD_STATE.
+const MONTAGE_PHASE_BY_STATE = Object.freeze(['edit', 'intro', 'accept-ok', 'accept-cancel', 'testimony', 'open-fade', 'close-fade']);
+const KEYPAD_PHASE_BY_STATE = Object.freeze(['play', 'success', 'fail', 'intro', 'exit']);
 const SCRATCH_PHASE_BY_STATE = Object.freeze(['intro', 'play', 'complete', 'hold', 'exit']);
 
 /** @param {number} formId @param {any} args @returns {Record<string, any>} */
-function extractMinigamePayload(formId, args) {
+export function extractMinigamePayload(formId, args) {
   const src = args?.state && typeof args.state === 'object' ? args.state : (args ?? {});
   if (formId === 36) return extractLockPickPayload(src, args);
   if (formId === 37) return extractJigsawPayload(src, args);
@@ -4213,6 +4279,15 @@ function extractMinigamePayload(formId, args) {
   if (formId === 40) return extractKeypadPayload(src, args);
   if (formId === 41) return extractRollPayload(src, args);
   return extractDialPayload(src, args);
+}
+
+/** @param {any} src @returns {number} */
+function lockPickFadeAlpha(src) {
+  if (src.kind !== 'lockpick') return src.alpha;
+  // The lock pick draws before advancing its ten-point fade.
+  if (src.opening || src.state === 4) return Math.max(0, src.alpha - 10) / 100;
+  if (src.closing || src.state === 5) return Math.min(100, src.alpha + 10) / 100;
+  return 0;
 }
 
 /** @param {any} src @param {any} args @returns {Record<string, any>} */
@@ -4224,10 +4299,13 @@ function extractLockPickPayload(src, args) {
   delete out.surface;
   if (out.pins === undefined && Array.isArray(src.pins ?? src.cylinders)) out.pins = src.pins ?? src.cylinders;
   if (out.tension === undefined && Number.isFinite(src.tension ?? src.progress)) out.tension = src.tension ?? src.progress;
-  if (out.fadeAlpha === undefined && Number.isFinite(src.alpha)) out.fadeAlpha = src.alpha;
+  if (out.fadeAlpha === undefined && Number.isFinite(src.alpha)) {
+    out.fadeAlpha = lockPickFadeAlpha(src);
+  }
   if (out.showHint === undefined && typeof src.hint === 'boolean') out.showHint = src.hint;
   if (out.hintCut === undefined && Number.isFinite(src.hintFrame)) out.hintCut = src.hintFrame;
   if (out.pickCut === undefined && Number.isFinite(src.clipFrame)) out.pickCut = src.clipFrame;
+  if (out.endCut === undefined && Number.isFinite(src.clipFrame)) out.endCut = src.clipFrame;
   if (out.pressedPanel === undefined && (src.cancelPressed || args?.pressedPanel)) {
     out.pressedPanel = args?.pressedPanel ?? 'cancel';
   }
@@ -4281,6 +4359,23 @@ function extractMontagePayload(src, args) {
   if (out.phase === undefined && Number.isInteger(src.state) && MONTAGE_PHASE_BY_STATE[src.state]) {
     out.phase = MONTAGE_PHASE_BY_STATE[src.state];
   }
+  const geo = src.geometry;
+  if (geo?.portrait) {
+    out.portrait = geo.portrait;
+    out.portraitSet = geo.portraitSet;
+    out.partChangeFx = geo.change && src.partChangeFx?.active
+      ? { ...geo.change, cutIdx: src.partChangeFx.cutIdx } : null;
+    const text = geo.texts;
+    if (text) {
+      out.partLabels = text.parts;
+      out.okLabel = text.ok;
+      out.cancelLabel = text.cancel;
+      out.testimonyLabel = text.testimony;
+      out.testimonyTitle = text.title;
+      out.testimonyBody = text.body;
+      out.checkLabel = text.check;
+    }
+  }
   const sel = firstArrayVal([src.selections, src.picks, args?.selections]);
   if (sel) out.selections = [...sel];
   if (out.fadeAlpha === undefined && Number.isFinite(src.alpha)) out.fadeAlpha = src.alpha;
@@ -4300,6 +4395,12 @@ function extractKeypadPayload(src, args) {
   }
   if (src.digits !== undefined && typeof src.digits === 'string') out.digits = src.digits;
   else if (typeof src.entered === 'string') out.digits = src.entered;
+  else if (Array.isArray(src.entered) && Number.isInteger(src.cursor)) {
+    out.digits = String.fromCharCode(...src.entered.slice(0, src.cursor));
+  }
+  if (Array.isArray(src.digits) && Number.isInteger(src.frames)) {
+    out.slotAges = src.digits.map((slot) => src.frames - slot.born);
+  }
   const maxD = firstFiniteVal([src.maxDigits, src.len, args?.maxDigits]);
   if (maxD !== undefined && maxD > 0) out.maxDigits = Math.trunc(maxD);
   if (out.pressedKey === undefined && typeof src.pressed === 'string') out.pressedKey = src.pressed;
@@ -4319,6 +4420,9 @@ function extractRollPayload(src, args) {
       ? src.wheels.map((w) => w.mode) : null,
   ]);
   if (modes) out.wheelModes = [...modes];
+  if (Array.isArray(src.wheels) && src.wheels.every((w) => Number.isInteger(w?.cut))) {
+    out.wheelCuts = src.wheels.map((w) => w.cut);
+  }
   if (out.fade === undefined && Number.isFinite(src.fore)) out.fade = src.fore;
   if (out.cancelled === undefined && src.result === 'cancel') out.cancelled = true;
   if (out.pressedPanel === undefined && (src.cancelPressed || args?.pressedPanel)) {
@@ -4335,6 +4439,10 @@ function extractDialPayload(src, args) {
   if (targetCode) out.targetCode = [...targetCode];
   const digits = firstArrayVal([src.digits, src.entered]);
   if (digits) out.digits = [...digits];
+  if (Array.isArray(src.numberSprites)) {
+    out.numberSprites = src.numberSprites.map(({ mode, digit, cut }) => ({ mode, digit, cut }));
+    out.numberOffsetY = src.numberOffsetY ?? 0;
+  }
   if (out.slotCount === undefined && Number.isInteger(src.count)) out.slotCount = src.count;
   if (out.stepIndex === undefined && Number.isInteger(src.index)) out.stepIndex = src.index;
   if (out.pressedPanel === undefined && (src.cancelPressed || args?.pressedPanel)) {

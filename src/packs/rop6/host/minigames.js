@@ -25,6 +25,7 @@ import {
   ROP6_DIAL_FACE_IMG, ROP6_SCRATCH_BG, ROP6_SCRATCH_SET, ROP6_INPLAY_IMAGE_SETS,
   ROP6_PASSDECODE_TRY_SET, ROP6_PASSDECODE_TRY_GLYPHS,
 } from '../render/inplay-art.js';
+import { rop6CachedFormArt } from '../render/ui-art-host.js';
 
 const ROP6_VPF2_MG_PREWARM_SETS = Object.freeze({
   lockpick: Object.freeze([22]),
@@ -36,12 +37,22 @@ const ROP6_VPF2_MG_PREWARM_SETS = Object.freeze({
   passDecode: Object.freeze([794, 142]),
 });
 
-// Keep Talent prewarm to lean interactive UI/button/timer/STOP sets (~9.25 MiB total)
-// so oversized fullscreen backs/cards/heartbeat (137..140, 144, 155 = >52 MiB) never
-// overflow rop6PortraitImgCache (25.6 MiB budget) and evict active UI sprites.
+// Keep general Talent prewarm to lean interactive UI button timer and STOP sets
+// at about 9.25 MiB with rgba bytes counted twice. Oversized fullscreen backs
+// cards and heartbeat sets 137..140, 144 and 155 stay out to avoid overflowing
+// rop6PortraitImgCache at 52.8 MiB from the 160 MiB budget at 0.33. Live Talent
+// art near 35.4 MiB fits the cap with the general prewarm.
+// Warm the stop cue sets only when a talk stop line starts. Set 150 has two
+// one-pixel tags in image set 169 and set 151 has the STOP effect and arrow
+// with 17 images in image set 170. Both add about 3.09 MiB for about 12.34 MiB
+// combined at that point and stay out of the general prewarm.
 const ROP6_VPF2_TALENT_PREWARM_SETS = Object.freeze([
   141, 142, 143, 145, 146, 147, 148, 149, 152, 245, 246,
 ]);
+const ROP6_VPF2_TALENT_STOP_CUE_SETS = Object.freeze([150, 151]);
+
+/** Form 42 keys answer only in mode 0 while the touch panel stays hidden in every other mode. @param {any} snap */
+const rop6PassDecodeKeysInactive = (snap) => !!snap && snap.game === 'passDecode' && snap.mode !== 0;
 
 /**
  * The ONE tracked scratch finger (native cflInputSingleTouchParser+0xc).
@@ -179,7 +190,10 @@ function installMinigameForms(c) {
         adj = rop6AdjustFormTree(f.form, f.bytes);
         formAdj = rop6CloneFormAdjusted(f.form, adj);
       } catch (err) { adjRefusal = err && err.message ? err.message : String(err); }
-      const mount = { formId, form: f.form, elements, byName, adj, formAdj, adjRefusal };
+      let cached = null;
+      try { cached = rop6CachedFormArt(f, assetsHost.infoBytes); } catch { cached = null; }
+      const clipOf = (name) => cached?.byName?.get(name)?.clipRect ?? null;
+      const mount = { formId, form: f.form, elements, byName, adj, formAdj, adjRefusal, clipOf };
       rop6MgMounts.set(formId, mount);
       return mount;
     };
@@ -293,12 +307,13 @@ function installMinigameKeyTaps(c) {
       if (typeof rop6DsSet === 'function') { try { rop6DsSet('rop6MinigameTutorial', `45:${row.switchId}`); } catch { /* expected: publish never breaks the tap */ } }
       return `minigame:${game}:tutorial`;
     };
-    const rop6MgTapKeys = (game, mount, down, up) => { // [p6-MG] keypad/passDecode: release-inside (type 3 @0x248cc4; T TBBs judge on r0==2) on a cell
+    const rop6MgTapKeys = (game, mount, down, up, snap) => { // [p6-MG] keypad/passDecode: release-inside (type 3 @0x248cc4; T TBBs judge on r0==2) on a cell
       const dn = rop6MgHitNamed(mount, down.x, down.y);
       const un = rop6MgHitNamed(mount, up.x, up.y);
       const dnn = dn ? dn.name : null;
       const unn = un ? un.name : null;
       if (!unn || dnn !== unn) return `minigame:${game}:release-outside`;
+      if (unn.startsWith('m_pnlTouch_Key') && rop6PassDecodeKeysInactive(snap)) return 'minigame:passDecode:inactive';
       // [p6-AUA] the pad sounds (release-inside, PlayUISoundFx): keypad number / back / enter @T 0x1fef44 / 0x1ff00e / 0x1ff1b8,
       // passDecode OnKeyPress_KeyPad id 0..11 / 12 / 13 @T 0x1fd578 / 0x1fd5b2 / 0x1fd59c; the cancel twin plays its linked
       // sprite group's *_close_btn (forms 11 / 42).
@@ -437,7 +452,7 @@ function installMinigameTapAt(c) {
         if (game === 'keypad' || game === 'passDecode') {
           const mount = rop6MgMount(ROP6_MG_FORM[game]);
           if (!mount) return `minigame:${game}:forms-pending`;
-          return rop6MgTapKeys(game, mount, down, up);
+          return rop6MgTapKeys(game, mount, down, up, snap);
         }
         if (game === 'rollNumber') {
           const mount = rop6MgMount(ROP6_MG_FORM.rollNumber);
@@ -501,12 +516,16 @@ function installMinigameLiveHelpers(c) {
 /** [p6-MG] Live drag press: feed the initial press as the finger lands. @param {any} c */
 function installMinigameLiveDown(c) {
   const { ROP6_MG_DIAL_RING_HI, ROP6_MG_DIAL_RING_LO, ROP6_MG_FORM, liveCancelAt, liveRollWheelOf, liveSnap, rop6MgFeed, rop6MgForm8Off, rop6MgHitNamed, rop6MgMount, rop6MgRect } = c;
-    const liveDownKeys = (game, dp, pointerId) => {
+    const liveDownKeys = (game, dp, pointerId, snap) => {
       const mount = rop6MgMount(ROP6_MG_FORM[game]);
       if (!mount || game !== 'passDecode') return false;
       const hit = rop6MgHitNamed(mount, dp.x, dp.y);
       const nm = hit ? hit.name : null;
       if (!nm || !nm.startsWith('m_pnlTouch_Key')) return false;
+      if (rop6PassDecodeKeysInactive(snap)) {
+        c.liveDrag = { game, pointerId, passKeyOnly: true, passKeyInactive: true };
+        return false;
+      }
       c.pressedPassKey = nm.slice(14);
       c.liveDrag = { game, pointerId, passKeyOnly: true };
       return false;
@@ -566,7 +585,7 @@ function installMinigameLiveDown(c) {
       if (snap.game === 'jigsaw') return liveDownJigsaw(dp, pointerId);
       if (snap.game === 'dialLock') return liveDownDial(dp, pointerId);
       if (snap.game === 'rollNumber') return liveDownRoll(dp, pointerId);
-      if (snap.game === 'passDecode' || snap.game === 'keypad') return liveDownKeys(snap.game, dp, pointerId);
+      if (snap.game === 'passDecode' || snap.game === 'keypad') return liveDownKeys(snap.game, dp, pointerId, snap);
       return false;
     };
   Object.assign(c, { rop6MgLiveDown });
@@ -574,11 +593,16 @@ function installMinigameLiveDown(c) {
 
 /** [p6-MG] Live drag move: stream drags to the model as the finger moves. @param {any} c */
 function installMinigameLiveMove(c) {
-  const { ROP6_MG_DIAL_RING_HI, ROP6_MG_DIAL_RING_LO, ROP6_MG_FORM, ROP6_MG_ROLL_DRAG_PX, liveMatches, rop6MgFeed, rop6MgForm8Off, rop6MgHitNamed, rop6MgMount } = c;
-    const liveMovePassKey = (dp) => {
+  const { ROP6_MG_DIAL_RING_HI, ROP6_MG_DIAL_RING_LO, ROP6_MG_FORM, ROP6_MG_ROLL_DRAG_PX, liveMatches, liveSnap, rop6MgFeed, rop6MgForm8Off, rop6MgHitNamed, rop6MgMount } = c;
+    const liveMovePassKey = (ld, dp) => {
+      if (ld.passKeyInactive) return true;
       const mount = rop6MgMount(ROP6_MG_FORM.passDecode);
       const hit = mount ? rop6MgHitNamed(mount, dp.x, dp.y) : null;
       const nm = hit ? hit.name : null;
+      if (nm && nm.startsWith('m_pnlTouch_Key') && rop6PassDecodeKeysInactive(liveSnap())) {
+        c.pressedPassKey = null;
+        return true;
+      }
       c.pressedPassKey = nm && nm.startsWith('m_pnlTouch_Key') ? nm.slice(14) : null;
       return true;
     };
@@ -631,7 +655,7 @@ function installMinigameLiveMove(c) {
     const rop6MgLiveMove = (dp, pointerId) => {
       const ld = c.liveDrag;
       if (!liveMatches(ld, pointerId)) return false;
-      if (ld.passKeyOnly) return liveMovePassKey(dp);
+      if (ld.passKeyOnly) return liveMovePassKey(ld, dp);
       if (ld.game === 'lockpick') return liveMoveLockpick(ld, dp);
       if (ld.game === 'jigsaw') return liveMoveJigsaw(ld, dp);
       if (ld.game === 'dialLock') return liveMoveDial(ld, dp);
@@ -643,9 +667,11 @@ function installMinigameLiveMove(c) {
 
 /** [p6-MG] Live drag release: commit on lift (passDecode falls through to the tap path). @param {any} c */
 function installMinigameLiveUp(c) {
-  const { ROP6_MG_FORM, liveCancelAt, liveDialShed, liveMatches, rop6MgFeed, rop6MgRect, rop6UiSoundLinked } = c;
-    const liveUpPassKey = () => {
+  const { ROP6_MG_FORM, liveCancelAt, liveDialShed, liveMatches, liveSnap, rop6MgFeed, rop6MgRect, rop6UiSoundLinked } = c;
+    const liveUpPassKey = (ld) => {
       c.pressedPassKey = null;
+      if (ld.passKeyInactive) return 'minigame:passDecode:inactive';
+      if (rop6PassDecodeKeysInactive(liveSnap())) return 'minigame:passDecode:inactive';
       return null;
     };
     const liveUpLockpick = () => {
@@ -699,7 +725,7 @@ function installMinigameLiveUp(c) {
       const ld = c.liveDrag;
       if (!liveMatches(ld, pointerId)) return null;
       c.liveDrag = null;
-      if (ld.passKeyOnly) return liveUpPassKey();
+      if (ld.passKeyOnly) return liveUpPassKey(ld);
       if (ld.game === 'lockpick') return liveUpLockpick();
       if (ld.game === 'jigsaw') return liveUpJigsaw(ld, dp);
       if (ld.game === 'dialLock') return liveUpDial(ld, dp);
@@ -731,10 +757,12 @@ function installMinigamePublish(c) {
       if (r) return `${label}:${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.w)},${Math.round(r.h)}`;
       return null;
     };
-    const rop6MgPublishKeys = (game, parts) => {
+    const rop6MgPublishKeys = (game, snap, parts) => {
       const mount = rop6MgMount(ROP6_MG_FORM[game]);
       if (!mount) return;
+      const keysInactive = rop6PassDecodeKeysInactive(snap);
       for (const nm of ['m_pnlTouch_Key1', 'm_pnlTouch_Key2', 'm_pnlTouch_Key3', 'm_pnlTouch_Key4', 'm_pnlTouch_Key5', 'm_pnlTouch_Key6', 'm_pnlTouch_Key7', 'm_pnlTouch_Key8', 'm_pnlTouch_Key9', 'm_pnlTouch_KeyStar', 'm_pnlTouch_Key0', 'm_pnlTouch_KeySharp', 'm_pnlTouch_KeyBack', 'm_pnlTouch_KeyEnter', 'm_pnlTouch_CancelBtn']) {
+        if (keysInactive && nm.startsWith('m_pnlTouch_Key')) continue;
         const part = rop6MgRectPart(mount, nm, nm.slice(11)); // [p6-MG] 'm_pnlTouch_' is 11 chars
         if (part) parts.push(part);
       }
@@ -788,8 +816,8 @@ function installMinigamePublish(c) {
       parts.push(`pieces:${Number.isInteger(snap.count) ? snap.count : (Array.isArray(snap.pieces) ? snap.pieces.length : 0)}`);
     };
     const ROP6_MG_PUBLISH = {
-      keypad: (snap, parts) => rop6MgPublishKeys('keypad', parts),
-      passDecode: (snap, parts) => rop6MgPublishKeys('passDecode', parts),
+      keypad: (snap, parts) => rop6MgPublishKeys('keypad', snap, parts),
+      passDecode: (snap, parts) => rop6MgPublishKeys('passDecode', snap, parts),
       rollNumber: (snap, parts) => rop6MgPublishRoll(parts),
       dialLock: (snap, parts) => rop6MgPublishDial(parts),
       scratch: (snap, parts) => rop6MgPublishScratch(parts),
@@ -877,8 +905,9 @@ function installVpf2Core(c) {
 
 function installVpf2Prewarm(c) {
   const { rop6SpriteMap, rop6Vpf2EnsureImage, rop6Vpf2EnsureSet } = c;
-    const rop6Vpf2WarmParsedSet = (setNo, parsed) => {
-      if (c.vpf2.prewarmedSets.has(setNo) || !parsed) return;
+    // Refresh bypasses the prewarmed mark so a new stop line can re-request cue images that were evicted.
+    const rop6Vpf2WarmParsedSet = (setNo, parsed, refresh = false) => {
+      if (!parsed || (!refresh && c.vpf2.prewarmedSets.has(setNo))) return;
       c.vpf2.prewarmedSets.add(setNo);
       const iset = parsed?.header?.imageSetNo;
       if (!Number.isInteger(iset) || iset < 0) return;
@@ -888,12 +917,16 @@ function installVpf2Prewarm(c) {
       }
       for (const img of imgs) rop6Vpf2EnsureImage(iset, img);
     };
-    const rop6Vpf2PrewarmSets = (sets) => {
+    const rop6Vpf2PrewarmSets = (sets, refresh = false) => {
       for (const set of sets || []) {
         c.vpf2.wantedPrewarm.add(set);
         const parsed = rop6SpriteMap.get(set) ?? null;
-        if (parsed) rop6Vpf2WarmParsedSet(set, parsed);
-        else rop6Vpf2EnsureSet(set);
+        if (parsed) rop6Vpf2WarmParsedSet(set, parsed, refresh);
+        else {
+          // Clearing the mark here lets the fetch callback warm a set that was evicted after an earlier warm.
+          if (refresh) c.vpf2.prewarmedSets.delete(set);
+          rop6Vpf2EnsureSet(set);
+        }
       }
     };
     const rop6Vpf2PrewarmMg = (game, snap) => {
@@ -911,11 +944,23 @@ function installVpf2Prewarm(c) {
         for (const img of [0, 1, 2, 3]) rop6Vpf2EnsureImage(ROP6_SCRATCH_SET, img);
       }
     };
-    const rop6Vpf2PrewarmTalent = () => {
-      const key = `talent:${c.play?.block || 0}`;
-      if (c.vpf2.prewarmedParks.has(key)) return;
-      c.vpf2.prewarmedParks.add(key);
-      rop6Vpf2PrewarmSets(ROP6_VPF2_TALENT_PREWARM_SETS);
+    // Only the last talk stop line is tracked here. The optional view keeps older callers on general prewarm alone.
+    let talentStopLine = null;
+    const rop6Vpf2PrewarmTalent = (v) => {
+      const block = c.play?.block || 0;
+      const key = `talent:${block}`;
+      if (!c.vpf2.prewarmedParks.has(key)) {
+        c.vpf2.prewarmedParks.add(key);
+        rop6Vpf2PrewarmSets(ROP6_VPF2_TALENT_PREWARM_SETS);
+      }
+      if (!v) return;
+      const stop = v.talk?.stop || null;
+      if (!stop) { talentStopLine = null; return; }
+      const k = Number.isFinite(stop.k) ? stop.k : 0;
+      const startsLine = !talentStopLine || talentStopLine.block !== block || k < talentStopLine.k;
+      talentStopLine = { block, k };
+      if (stop.act || !startsLine) return;
+      rop6Vpf2PrewarmSets(ROP6_VPF2_TALENT_STOP_CUE_SETS, true);
     };
   Object.assign(c, { rop6Vpf2WarmParsedSet, rop6Vpf2PrewarmSets, rop6Vpf2PrewarmMg, rop6Vpf2PrewarmTalent });
 }
@@ -1064,6 +1109,7 @@ function installVpf2Paint(c) {
         elements: mount.elements,
         rectOf: (n) => rop6MgRect(mount, n),
         skinOf: (n) => rop6Vpf2Skin(mount, formId, n),
+        clipOf: mount.clipOf,
         clocks: rop6Vpf2Clocks,
         getSet,
       };
@@ -1128,6 +1174,7 @@ function installTalentArt(c) {
         elements: mount.elements,
         rectOf: (n) => rop6MgRect(mount, n),
         skinOf: (n) => rop6Vpf2Skin(mount, 23, n),
+        clipOf: mount.clipOf,
         clocks: rop6Vpf2Clocks,
         getSet,
       }, roP6TalentVisible(v));
@@ -1158,7 +1205,7 @@ function installTalentArt(c) {
         if (!v || !v.alive || !ctx2d) return rop6Vpf2Empty;
         const mount = rop6MgMount(23);
         if (!mount) return rop6Vpf2Empty;
-        c.rop6Vpf2PrewarmTalent();
+        c.rop6Vpf2PrewarmTalent(v);
         c.vpf2.frame += 1;
         const getSet = (s) => rop6SpriteMap.get(s) ?? null;
         const sprites = rop6Vpf2TalentSprites(v, mount, getSet);
@@ -1215,6 +1262,17 @@ function stepShopIconAppearCut(clocks, key, parsedSet, data) {
 function installShopArt(c) {
   const { ctx2d, rop6FetchForm, rop6PaintCtxOf, rop6SpriteMap, rop6Vpf2Clocks, rop6Vpf2EnsureSet, rop6Vpf2Host } = c;
     const ROP6_VPF2_SHOP_FORM = { shop: 30, cashshop: 26, postbox: 27 };
+    // Fresh shop mounts replay group and icon appears on per-screen clocks.
+    const shopClocksByScreen = new WeakMap();
+    const rop6Vpf2ShopClocksFor = (kind, hs) => {
+      if (kind !== 'shop' || !hs?.screen || typeof hs.screen !== 'object') return null;
+      let clocks = shopClocksByScreen.get(hs.screen);
+      if (!clocks) {
+        clocks = createRoP6GroupClock();
+        shopClocksByScreen.set(hs.screen, clocks);
+      }
+      return clocks;
+    };
     const rop6Vpf2ShopBlit = (pctx, clip5, list, host) => { // [P6-UI-05] paint only inside the CTA label well
       if (!clip5) return paintRoP6InplayList(pctx, list, [], host);
       pctx.save();
@@ -1230,13 +1288,14 @@ function installShopArt(c) {
     const rop6Vpf2ShopClip = (op) => (op.clip && [op.clip.x, op.clip.y, op.clip.w, op.clip.h].every((n) => Number.isFinite(n)) && op.clip.w > 0 && op.clip.h > 0 ? op.clip : null);
     const rop6Vpf2ShopSprite = (kind, op, el, ctx, blitList) => {
       const { formId, at, getSet } = ctx;
+      const clocks = ctx.clocks ?? rop6Vpf2Clocks;
       const f = rop6FetchForm(formId - 1);
       if (!f || f.st !== 'ready' || !f.bytes || !Number.isInteger(el.offset)) return false;
       let skin = null;
       try { skin = roP6ElementSkin(f.bytes, el.offset); } catch { return false; }
       for (const slot of (skin.slots || []).slice(0, 2)) if (slot && slot.set >= 0) rop6Vpf2EnsureSet(slot.set);
       c.vpf2.frame += 1;
-      const art = planRoP6ElementArt(rop6Vpf2Clocks, `${kind}:${op.name}`, (el.kind === 4 || el.kind === 'SpriteGroup') ? 4 : 3, skin, true, getSet);
+      const art = planRoP6ElementArt(clocks, `${kind}:${op.name}`, (el.kind === 4 || el.kind === 'SpriteGroup') ? 4 : 3, skin, true, getSet);
       if (!art) return false;
       let res = blitList([{ key: op.name, set: art.set, data: art.data, cut: art.cut, x: at.x, y: at.y }]);
       // [P6-UI-31] An animated frame with zero parts must not drop the
@@ -1257,14 +1316,15 @@ function installShopArt(c) {
         const pctx = rop6PaintCtxOf(ctx2d);
         const clip5 = rop6Vpf2ShopClip(op);
         const blitList = (list) => rop6Vpf2ShopBlit(pctx, clip5, list, host);
+        const clocks = rop6Vpf2ShopClocksFor(kind, hs);
         if (el && (el.kind === 4 || el.kind === 'SpriteGroup' || el.kind === 3 || el.kind === 'Sprite')) {
-          return rop6Vpf2ShopSprite(kind, op, el, { formId, at, getSet }, blitList);
+          return rop6Vpf2ShopSprite(kind, op, el, { formId, at, getSet, clocks }, blitList);
         }
         if (op.name && op.name.indexOf('_Icon') >= 0) { // slot icon panels (kind-9): one-shot appear on (set, iconImg+1), holding at settled final cut
           rop6Vpf2EnsureSet(op.set);
           c.vpf2.frame += 1;
           const data = roP6ShopIconData(op.frame);
-          const cut = stepShopIconAppearCut(rop6Vpf2Clocks, `${kind}:${op.name}:${op.set}:${data}`, getSet(op.set), data);
+          const cut = stepShopIconAppearCut(clocks ?? rop6Vpf2Clocks, `${kind}:${op.name}:${op.set}:${data}`, getSet(op.set), data);
           const res = blitList([{ key: op.name, set: op.set, data, cut, x: at.x, y: at.y }]);
           return res.drawn > 0;
         }

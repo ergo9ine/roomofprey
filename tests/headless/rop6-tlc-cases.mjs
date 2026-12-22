@@ -35,6 +35,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRoP6GameSwitch, serializeRoP6Save } from '../../src/packs/rop6/core/save.js';
+import { dismissReadyTutorial } from './lib/rop6-touch.mjs';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6');
@@ -181,6 +183,7 @@ async function hubContinue(page, base, query) {
     const v = await oracle(page);
     return v.ds.rop6State === 'mainmenu' ? { ok: true, value: v } : { ok: false, detail: 'state=' + v.ds.rop6State };
   }, 60000, 'hub mounts');
+  await dismissEntryGuide(page, 'mainmenu', { pointer: 'touch' });
   await tapDesign(page, 1149, 195, 'touch', 900); // the hub Continue twin
   s = await poll(page, async () => {
     const v = await oracle(page);
@@ -219,15 +222,12 @@ async function talkTwinPoint() {
  *  rop6-ing-cases shape): whenever the page publishes a tutorial (`rop6Tutorial`, e.g.
  *  `talent:15` over the state-6 talk), tap the design centre and wait until it clears. */
 async function dismissTutorialIfShown(page, ds, input = 'touch', settleMs = 50) {
-  if (String(ds.rop6Tutorial || '') === '') return false;
-  await tapDesign(page, 640, 384, input, settleMs);
-  await poll(page, async () => {
-    const v = await oracle(page);
-    return String(v.ds.rop6Tutorial || '') === ''
-      ? { ok: true, value: v }
-      : { ok: false, detail: `tutorial=${v.ds.rop6Tutorial}` };
-  }, 10000, 'Form 36 tutorial dismisses');
-  return true;
+  return dismissReadyTutorial(
+    ds,
+    async () => (await oracle(page)).ds,
+    () => tapDesign(page, 640, 384, input, settleMs),
+    (fn, ms, msg) => poll(page, fn, ms, msg),
+  );
 }
 
 /** Drain print-window text by touch until `until(o)` with no text wait up
@@ -308,6 +308,7 @@ const rop6TlcMap26ContinueReenters = {
     const intro = await drainText(page, (o) => String(o.ds.rop6Save || '') === 'saved:26000' && String(o.ds.rop6Play || '').indexOf('done:') === 0 && !String(o.ds.rop6Waits || ''), 200, 'the 26002 intro');
     assert.ok(String(intro.ds.rop6Cross || '').split('>').indexOf('map-first-band:26000') === 0, `the band fired first (${intro.ds.rop6Cross})`);
     // the field is idle on map 26: a real Talk-tap starts the interrogation
+    await dismissEntryGuide(page, 'ingame', { pointer: 'touch' });
     const tp = await talkTwinPoint();
     await tapDesign(page, tp.x, tp.y, 'touch', 600);
     const a = await oracle(page);
@@ -335,7 +336,7 @@ const rop6TlcMap26ContinueReenters = {
 
 const rop6TlcMap8InsideSaveContinuesBand = {
   id: 'rop6-tlc-map8-inside-save-continues-band',
-  title: 'TLC1: the save the map-8 wrong path writes inside the interrogation (8356 op116, position 8398) carries the stored Map leg {8,-1} (TLC-F1); its Continue fires band 8000 (device lane — never 8398, never the named stop) and replays to a live map-8 field whose exit answers by touch',
+  title: 'TLC1: the save the map-8 wrong path writes inside the interrogation (8356 op116, fired from 8398, previous D position 8350) carries the stored Map leg {8,-1} (TLC-F1); its Continue fires band 8000 (device lane — never 8398, never the named stop) and replays to a live map-8 field whose exit answers by touch',
   layer: 'browser-live',
   tags: ['mobile', 'touch', 'rop6', 'game6', 'tlc', 'talent', 'save'],
   contextOptions: { ...MOBILE_CONTEXT_OPTIONS },
@@ -381,28 +382,36 @@ const rop6TlcMap8InsideSaveContinuesBand = {
       return { map, pos: vm && vm.length ? JSON.parse(new TextDecoder().decode(vm)) : null };
     });
     assert.deepEqual(leg.map, { id: 8, sub: -1 }, `the in-session op116 carried the STORED leg (F1: ${JSON.stringify(leg.map)})`);
-    assert.equal(leg.pos && leg.pos.block, 8398, `the position is still the fired leg (${JSON.stringify(leg.pos)})`);
+    assert.deepEqual(leg.pos, { block: 8350, frame: 0 }, 'Save(2) leaves the last D position intact');
     // the production Continue: reload with no ?block / ?offset, hub Continue by touch
     const s = await hubContinue(page, baseUrl, '');
-    assert.equal(s.ds.rop6ResumeLane, 'device:8:8000->8000:map-first-band', `the device lane fired the band, not position 8398 (${s.ds.rop6ResumeLane})`);
+    assert.equal(s.ds.rop6ResumeLane, 'device:8:8000->8000:map-first-band', `the device lane fired the map band (${s.ds.rop6ResumeLane})`);
     assert.equal(s.ds.rop6Swap, '8:8000', `ShowField showed map 8 (${s.ds.rop6Swap})`);
     // the 8002 scene by touch (fresh flags take the else leg) to a live field.
     // NOTE: 8000 calls 8002 via op3 (script-internal), so the port position stays the chain head 8000.
     const scene = await drainText(page, (o) => String(o.ds.rop6Save || '') === 'saved:8000' && String(o.ds.rop6Play || '').indexOf('done:') === 0 && !String(o.ds.rop6Waits || ''), 300, 'the 8002 scene');
     assert.ok(String(scene.ds.rop6Cross || '').split('>').indexOf('map-first-band:8000') === 0, `the band fired first (${scene.ds.rop6Cross})`);
-    // The replay is live: the exit uid answers by touch and its branch plays
-    // out. rop6FieldHits publishes as a frontier-tap side effect (app.js
-    // pointerup), so the case taps the exit's visible strip FIRST (static
-    // geometry from the map-8 slm record: uid5 scr50 @ field
-    // (1125,16,407,720); map loads reset the cam, and the 8002 scene has no
-    // camera op, so screen == field and x 1125..1280 is on-screen), then
-    // reads the published cast.
-    await tapDesign(page, 1200, 376, 'touch', 500);
+    // uid5 (map 8 slm) is published on the first field tap. A restored camera
+    // can already be off the origin. Tap the center of the visible intersection.
+    const cam = /^(\d+),(\d+)$/.exec(scene.ds.rop6FieldCam || '');
+    assert.ok(cam, `map 8 camera before the exit tap (${scene.ds.rop6FieldCam})`);
+    const [, cx, cy] = cam.map(Number);
+    const midpoint = (start, size, limit) => {
+      const lo = Math.max(0, start);
+      const hi = Math.min(limit, start + size);
+      assert.ok(lo < hi, `the exit is visible at ${cx},${cy}`);
+      return Math.floor((lo + hi) / 2);
+    };
+    const x = midpoint(1125 - cx, 407, 1280);
+    const y = midpoint(16 - cy, 720, 768);
+    await dismissEntryGuide(page, 'ingame', { pointer: 'touch' });
+    await tapDesign(page, x, y, 'touch', 500);
     const g = await oracle(page);
     assert.equal(String(g.ds.rop6Fire || ''), 'tap:field:8050', `the exit tap fired 8050 (${g.ds.rop6Fire})`);
     const exit = parseHits(g.ds.rop6FieldHits || '').find((h) => h.name === 'uid5');
     assert.ok(exit && exit.w > 0, `the exit rect is live on the map-8 field (${g.ds.rop6FieldHits || '-'})`);
-    assert.equal(String(g.ds.rop6FieldCam || ''), '0,0', `the cam is home (the static tap math holds: ${g.ds.rop6FieldCam})`);
+    assert.ok(x + cx >= exit.x && x + cx < exit.x + exit.w && y + cy >= exit.y && y + cy < exit.y + exit.h,
+      `the tap at ${x},${y} with camera ${cx},${cy} hits the published exit`);
     const h = await drainText(page, (o) => String(o.ds.rop6Play || '').indexOf('done:') === 0 && !String(o.ds.rop6Waits || ''), 120, 'the exit branch');
     assert.notEqual(String(h.ds.rop6Play || '').indexOf('refused:'), 0, `no named stop anywhere on the replay (${h.ds.rop6Play})`);
     assert.deepEqual(errs, [], 'no page errors');

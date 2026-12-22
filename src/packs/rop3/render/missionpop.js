@@ -22,6 +22,7 @@
 import {
   dmFillRectAlphaRGB, dmFillRectBlendingAlphaRGB3, rop3AsFb565, rop3DrawBlendText565,
 } from './prim565.js';
+import { blitRop3Image } from './rop3-draw.js';
 import { rop3HfLineWidth } from './text.js';
 import { applyRoP3Patch } from '../core/patches/policy.js';
 
@@ -92,10 +93,7 @@ export function paintRoP3MissionPop(ctx, ops, art = {}, opts = {}) {
     if (op.kind === 'gbm') {
       const img = art.cm?.[op.child];
       if (!img) { audit.missing.push(`${op.record}[${op.child}]`); continue; }
-      if (typeof ctx?.drawImage === 'function') {
-        ctx.globalAlpha = 1;
-        ctx.drawImage(img, op.x - img.width, op.y); // DM_CalcAnchor 0x21: x -= w, top
-      }
+      blitRop3Image(ctx, img, op.x - img.width, op.y); // DM_CalcAnchor 0x21: x -= w, top
     } else if (op.kind === 'fillAlpha') {
       dmFillRectAlphaRGB(fb, op.x, op.y, op.w, op.h, op.pct, op.color);
     } else if (op.kind === 'fillBlendAlpha') {

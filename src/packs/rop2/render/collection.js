@@ -90,6 +90,7 @@ import { ROP2_LEAF_GEOMETRY, ROP2_MENU_GEOMETRY, paintRoP2MenuSelRect, rop2DscFu
 import { layoutRoP2Text, rop2HfGetWidth } from './text.js';
 import { drawSpriteCell, resolveDrawnCell } from './sprite.js';
 import { paintWidePartOp } from './effects.js';
+import { hasFbBlit, blitRop2Image, blitRop2SpritePart } from './rop2-draw.js';
 import {
   dmFillRectRGB, dmFillRectAlphaRGB, dmFillRoundRectRGB, rop2MenuFrameEdgeDrawBox, rop2MenuFrameItemDscBox, rop2MenuFrameScrollBar,
 } from './prim565.js';
@@ -1024,6 +1025,358 @@ function collectionCss(color, fallback = '#ffffff') {
   return color;
 }
 
+function createCollectionPaintState(ctx, plan, assets) {
+  const audit = {
+    kind: plan.kind, view: plan.view, ops: 0, score: 0,
+    texts: [], icons: [], rects: [], bars: [], cells: [], art: [], sprites: [], missingArt: [],
+  };
+  let finalPen = null;
+  if (plan.view === 'endmenu') finalPen = '#959595';
+  else if (plan.view === 'profile' || plan.view === 'detail') finalPen = '#ffffff';
+  const hfFont = assets?.font?.font && assets?.font?.layout && assets?.font?.drawPage ? assets.font : null;
+  return {
+    ctx,
+    plan,
+    assets,
+    audit,
+    hfFont,
+    finalPen,
+    penColor: null,
+    canBlit: typeof ctx.drawImage === 'function' || hasFbBlit(ctx),
+    rect: (x, y, w, h) => { ctx.fillRect(x, y, w, h); },
+    bankImage: (bank, child) => assets?.banks?.[bank]?.[child] ?? null,
+  };
+}
+
+// HF text through the game's bitmap font (assets.font = the host trio
+// {font, layout, drawPage}): HF_DrawItemTextAnchorH2 @0x544b8 /
+// ItemData_DrawTextAnchor @0x56858 — mode 1 centres each line independently
+// on x - HF_GetWidth(line)/2; mode 0 draws at x.
+function collectionPaintHfRun(state, text, x, y, runOpts) {
+  const { ctx, hfFont } = state;
+  if (!hfFont) return false;
+  const { color, centred, lineHeight = 16 } = runOpts ?? {};
+  const str = String(text ?? '');
+  if (!str) return true;
+  const laid = hfFont.layout(str, { font: hfFont.font, width: 1000, maxLines: 99, lineHeight, defaultColor: collectionCss(color) });
+  const page = laid?.pages?.[0];
+  if (page && Array.isArray(page.lines)) {
+    for (const line of page.lines) {
+      if (!line || !line.items || line.items.length === 0) continue;
+      const lineText = line.items.map((it) => it.char ?? '').join('');
+      const lineWidth = rop2HfGetWidth(lineText);
+      const lineX = centred ? x - (lineWidth >> 1) : x;
+      const lineY = y + (line.lineIndex ?? 0) * lineHeight;
+      hfFont.drawPage(ctx, hfFont.font, { lines: [{ ...line, lineIndex: 0 }] }, lineX, lineY, { lineHeight });
+    }
+  }
+  return true;
+}
+
+// Anchored bank blit with exact-geometry fallback. Returns the painted box.
+function collectionPaintBlitOrBox(state, d, auditKind) {
+  const { ctx } = state;
+  const img = state.bankImage(d.bank, d.child);
+  const anchor = d.anchor ?? 9;
+  if (img && state.canBlit) {
+    const [x, y] = applyAnchor(d.x, d.y, img.width, img.height, anchor);
+    ctx.globalAlpha = 1;
+    blitRop2Image(ctx, img, x, y);
+    ctx.globalAlpha = 1;
+    return { x: Math.round(x), y: Math.round(y), w: img.width, h: img.height, blitted: true };
+  }
+  const [w, h] = collectionFallbackBox(d.bank, d.child, d.kind);
+  const [x, y] = applyAnchor(d.x, d.y, w, h, anchor);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = collectionFallbackFill(auditKind, d.child);
+  state.rect(x, y, w, h);
+  state.audit.missingArt.push({ kind: auditKind, bank: d.bank ?? null, child: d.child ?? null, x, y });
+  return { x, y, w, h, blitted: false };
+}
+
+function paintCollectionOpClear(state, d) {
+  dmFillRectRGB(state.ctx, d.x, d.y, d.w, d.h, d.color); // DM_FillRectRGB, 565-exact colour
+  state.audit.ops += 1;
+}
+
+function paintCollectionOpMenuBackdrop(state) {
+  state.audit.ops += 1;
+}
+
+function paintCollectionOpNumTitle(state, d) {
+  const { ctx, audit } = state;
+  // KeywordMenu_drawTitle @0x594e8 measures prefix '%02d.' and subject
+  // separately, centers their combined widths, draws prefix at x0 and
+  // subject at x0 + w1.
+  const num = `${String((d.number | 0) + 1).padStart(2, '0')}.`;
+  const subject = String(d.text ?? '');
+  const cx = d.x ?? d.cx ?? 120;
+  const w1 = rop2HfGetWidth(num);
+  const w2 = rop2HfGetWidth(subject);
+  const x0 = cx - ((w1 + w2) >> 1);
+  ctx.fillStyle = collectionCss(d.color);
+  state.penColor = collectionCss(d.color);
+  const drawn = collectionPaintHfRun(state, num, x0, d.y, { color: d.color, centred: false })
+    && collectionPaintHfRun(state, subject, x0 + w1, d.y, { color: d.color, centred: false });
+  if (!drawn) {
+    if (typeof ctx.fillText === 'function') {
+      ctx.textBaseline = 'top';
+      ctx.textAlign = 'left';
+      ctx.fillText(num, x0, d.y);
+      ctx.fillText(subject, x0 + w1, d.y);
+    } else {
+      state.rect(x0, d.y, w1 + w2, 10);
+    }
+  }
+  audit.score += 1; audit.ops += 1;
+  audit.texts.push({ kind: d.kind, x: cx, y: d.y, text: `${num}${subject}`.slice(0, 48), color: d.color });
+}
+
+function paintCollectionOpText(state, d) {
+  const { ctx, audit } = state;
+  const label = d.text;
+  const cx = d.x ?? d.cx ?? 0;
+  // Native mode-1 centres the run on the anchor (HF_DrawTextAnchorH @0x55f84).
+  const centred = d.mode === 'center' || d.anchor === 1;
+  ctx.fillStyle = collectionCss(d.color);
+  state.penColor = collectionCss(d.color);
+  if (!collectionPaintHfRun(state, label, cx, d.y, { color: d.color, centred })) {
+    if (typeof ctx.fillText === 'function') {
+      ctx.textBaseline = 'top';
+      ctx.textAlign = centred ? 'center' : 'left';
+      ctx.fillText(String(label), cx, d.y);
+    } else {
+      state.rect(centred ? cx - 5 : cx, d.y, 10, 10);
+    }
+  }
+  if (typeof d.color === 'string') state.finalPen = d.color;
+  audit.score += 1; audit.ops += 1;
+  audit.texts.push({ kind: d.kind, x: cx, y: d.y, text: String(d.text ?? label).slice(0, 48) });
+}
+
+function paintCollectionOpDesc(state, d) {
+  const desc = paintCollectionDesc(state.ctx, d, state.hfFont, state.rect);
+  state.penColor = desc.penColor;
+  state.finalPen = '#ffffff';
+  state.audit.score += 1; state.audit.ops += 1;
+  state.audit.texts.push({ kind: d.kind, x: d.x, y: d.y, page: d.page | 0, pages: desc.pagesCount, lines: desc.linesCount, text: String(d.text ?? '').slice(0, 48) });
+}
+
+function paintCollectionOpSelRect(state, d) {
+  const box = paintRoP2MenuSelRect(state.ctx, d);
+  state.audit.score += 1; state.audit.ops += 1;
+  state.audit.rects.push({ x: box.x, y: box.y, w: box.w, h: box.h, selected: Boolean(d.selected) });
+}
+
+function paintCollectionOpFrame(state, d) {
+  paintRoP2RoundLineRect(state.ctx, d);
+  state.audit.score += 1; state.audit.ops += 1;
+  state.audit.rects.push({ x: d.x, y: d.y, w: d.w, h: d.h, frame: true });
+}
+
+function paintCollectionOpRect(state, d) {
+  dmFillRectRGB(state.ctx, d.x, d.y, d.w, d.h, d.rgb ?? '#4c4c4c'); // opaque DM_FillRectRGB, 565-exact
+  state.audit.score += 1; state.audit.ops += 1;
+  state.audit.rects.push({ x: d.x, y: d.y, w: d.w, h: d.h });
+}
+
+function paintCollectionOpPopupFrame(state, d) {
+  paintRoP2PopupFrameStyle1(state.ctx, { x: d.x, y: d.y, w: d.w, h: d.h, alphaPct: d.alphaPct ?? 0x50 });
+  state.audit.score += 1; state.audit.ops += 1;
+  state.audit.rects.push({ x: d.x, y: d.y, w: d.w, h: d.h, popup: true });
+}
+
+function paintCollectionOpEdgeBox(state, d) {
+  // MenuFrame_drawEdgeDrawBox @0x62c28 (mirrors menu.js paintEdgeBox):
+  // anchored 1px edges short of the corners + inset fill, 565-exact.
+  const [ax, ay] = applyAnchor(d.x, d.y, d.w, d.h, d.anchor ?? 9);
+  rop2MenuFrameEdgeDrawBox(state.ctx, ax, ay, d.w, d.h, 0, d.alphaPct ?? 100, d.edge ?? '#383838', d.fill ?? '#000000');
+  state.audit.score += 1; state.audit.ops += 1;
+  state.audit.rects.push({ x: ax, y: ay, w: d.w, h: d.h, edgeBox: true });
+}
+
+function paintCollectionOpDscBox(state, d) {
+  // MenuFrame_drawItemDscBox @0x628cc (mirrors menu.js): side+bottom edges,
+  // the rows y..y+2, then the body — all PERCENT 0x3c, 565-exact. An op
+  // without an integer y paints nothing — a plan defect, never a box at y 0.
+  const y = d.y;
+  if (Number.isInteger(y)) rop2MenuFrameItemDscBox(state.ctx, y);
+  state.audit.score += 1; state.audit.ops += 1;
+  state.audit.rects.push({ x: 0, y, w: 240, h: 400 - y, dscBox: true });
+}
+
+function paintCollectionOpRoundFill(state, d) {
+  // FillRoundRectRGB @0x36fb8 (mirrors menu.js roundFill): the native
+  // integer-arc rounded fill at PERCENT alpha, 565-exact.
+  dmFillRoundRectRGB(state.ctx, d.x, d.y, d.size ?? d.w, d.size ?? d.h, d.radius ?? 4, d.alphaPct ?? 100, collectionCss(d.rgb, '#1e2217'));
+  state.audit.score += 1; state.audit.ops += 1;
+  state.audit.rects.push({ kind: d.kind, x: d.x, y: d.y, w: d.size ?? d.w, h: d.size ?? d.h });
+}
+
+function paintCollectionOpStripFill(state, d) {
+  // ci-sep is DM_FillRectRGB (CharInfoMenu_drawBg 0x2efec, no alpha slot);
+  // the strip fill DM_FillRectAlphaRGB — both 565-exact.
+  if (d.alphaPct === undefined) dmFillRectRGB(state.ctx, d.x, d.y, d.w, d.h, collectionCss(d.rgb));
+  else dmFillRectAlphaRGB(state.ctx, d.x, d.y, d.w, d.h, d.alphaPct, collectionCss(d.rgb));
+  state.audit.score += 1; state.audit.ops += 1;
+  state.audit.rects.push({ kind: d.kind, x: d.x, y: d.y, w: d.w, h: d.h });
+}
+
+function paintCollectionOpCiBand(state, d) {
+  dmFillRectAlphaRGB(state.ctx, d.x, d.y, d.w, d.h, d.alphaPct ?? 100, collectionCss(d.rgb, '#000000')); // CharInfoMenu_drawBg 0x2ef50
+  state.audit.score += 1; state.audit.ops += 1;
+  state.audit.rects.push({ kind: d.kind, x: d.x, y: d.y, w: d.w, h: d.h });
+}
+
+function paintCollectionOpBankIcon(state, d) {
+  const box = collectionPaintBlitOrBox(state, d, d.kind);
+  const { audit } = state;
+  audit.score += 1; audit.ops += 1;
+  audit.icons.push({ kind: d.kind, bank: d.bank ?? null, child: d.child ?? null, x: box.x, y: box.y, cell: d.cell ?? null, open: d.open ?? null, blitted: box.blitted });
+  audit.art.push({ kind: d.kind, bank: d.bank ?? null, child: d.child ?? null, x: box.x, y: box.y, blitted: box.blitted });
+  if (d.kind === 'kw-icon' && d.cell !== undefined) audit.cells.push({ cell: d.cell, child: d.child, open: d.open ?? null, blitted: box.blitted });
+}
+
+function paintCollectionOpDscArrow(state, d) {
+  const { audit } = state;
+  if (d.visible) {
+    const box = collectionPaintBlitOrBox(state, d, d.kind);
+    audit.icons.push({ kind: d.kind, bank: d.bank ?? null, child: d.child ?? null, x: box.x, y: box.y, blitted: box.blitted });
+    audit.art.push({ kind: d.kind, bank: d.bank ?? null, child: d.child ?? null, x: box.x, y: box.y, blitted: box.blitted });
+  }
+  audit.score += 1; audit.ops += 1;
+}
+
+function paintCollectionOpSlotIcon(state, d) {
+  const { audit } = state;
+  const box = collectionPaintBlitOrBox(state, d, d.kind);
+  audit.score += 1; audit.ops += 1;
+  audit.icons.push({ kind: d.kind, bank: d.bank ?? null, child: d.child ?? null, x: box.x, y: box.y, blitted: box.blitted });
+  audit.art.push({ kind: d.kind, bank: d.bank ?? null, child: d.child ?? null, x: box.x, y: box.y, blitted: box.blitted });
+}
+
+function paintCollectionOpRewardArrow(state, d) {
+  const { audit } = state;
+  // EventMgr_drawDnArrow @0x39ec4: GUI child 14 at x+4 then child 13 at x, anchor 9
+  if (d.visible !== false) {
+    const box = collectionPaintBlitOrBox(state, d, d.kind);
+    audit.icons.push({ kind: d.kind, bank: d.bank ?? null, child: d.child ?? null, x: box.x, y: box.y, blitted: box.blitted });
+    audit.art.push({ kind: d.kind, bank: d.bank ?? null, child: d.child ?? null, x: box.x, y: box.y, blitted: box.blitted });
+    audit.rects.push({ kind: d.kind, x: box.x, y: box.y, w: box.w, h: box.h });
+  }
+  audit.score += 1; audit.ops += 1;
+}
+
+function paintCollectionOpCiPortrait(state, d) {
+  const { ctx, assets, audit } = state;
+  // CharInfo portrait: s/SPR_CH_%02d + i/IMG_CH_%02d via the shared sprite
+  // celler (mirrors menu.js paintAnchoredSprite). Without art (or without a
+  // blit lane) the audit still records sprite+action and the miss is listed.
+  const rec = assets?.sprites?.[d.sprite] ?? null;
+  const surfaces = assets?.spriteImages?.[d.sprite] ?? null;
+  let painted = 0;
+  if (rec && surfaces && state.canBlit && typeof ctx.save === 'function') {
+    const drawn = resolveDrawnCell(rec, d.action, d.dir ?? 0, Number.isInteger(d.tick) ? d.tick : (assets?.tick | 0));
+    const containers = [{ children: surfaces.map((c) => ({ width: c?.width ?? null, height: c?.height ?? null })) }];
+    const frame = drawSpriteCell(rec, containers, { action: d.action, dir: d.dir ?? 0, cell: drawn.drawnCell, x: d.x, y: d.y });
+    const parts = (frame?.parts ?? []).filter((p) => surfaces[p.child] && Number.isInteger(p.left) && Number.isInteger(p.top));
+    painted = paintCollectionPortraitParts(ctx, parts, surfaces);
+  }
+  if (painted === 0) audit.missingArt.push({ kind: d.kind, sprite: d.sprite, action: d.action, x: d.x, y: d.y });
+  audit.sprites.push({ sprite: d.sprite, action: d.action, parts: painted, x: d.x, y: d.y });
+  audit.score += 1; audit.ops += 1;
+}
+
+function paintCollectionFieldText(state, d, centred) {
+  const { ctx, audit } = state;
+  ctx.fillStyle = collectionCss(d.color);
+  state.penColor = collectionCss(d.color);
+  if (!collectionPaintHfRun(state, d.text, d.x, d.y, { color: d.color, centred })) {
+    if (typeof ctx.fillText === 'function') {
+      ctx.textBaseline = 'top';
+      ctx.textAlign = centred ? 'center' : 'left';
+      ctx.fillText(String(d.text ?? ''), d.x, d.y);
+    } else {
+      state.rect(d.x, d.y, 10, 10);
+    }
+  }
+  state.finalPen = d.color ?? '#ffffff';
+  audit.score += 1; audit.ops += 1;
+  audit.texts.push({ kind: d.kind, x: d.x, y: d.y, text: String(d.text ?? '').slice(0, 48) });
+}
+
+function paintCollectionOpCiField(state, d) {
+  // HF_DrawText (CharInfoMenu_drawBg @0x2f118): left-aligned at x.
+  paintCollectionFieldText(state, d, false);
+}
+
+function paintCollectionOpCharField(state, d) {
+  // Native anchor 1 centres the run (drawChar 0x2ee34, same leaf rule as menu.js).
+  paintCollectionFieldText(state, d, d.anchor === 1);
+}
+
+function paintCollectionOpScrollbar(state, d) {
+  // MenuFrame_drawScrollBar @0x62270 (mirrors menu.js paintScrollbar):
+  // arrows, 2px track, thumb step = idiv(len, total), arrows — opaque
+  // 565-exact fills in guest order.
+  const step = d.total === 0 ? 0 : Math.trunc(d.len / d.total);
+  const thumbY = d.cur === d.total ? d.y + d.len - step : d.y + (d.cur - 1) * step;
+  rop2MenuFrameScrollBar(state.ctx, d.x, d.y, d.total, d.cur, d.len);
+  state.audit.score += 1; state.audit.ops += 1;
+  state.audit.bars.push({ x: d.x, y: d.y, len: d.len, total: d.total, cur: d.cur, step, thumbY });
+}
+
+function finishCollectionPaintState(state) {
+  const { audit, plan } = state;
+  if (plan.view === 'endmenu') state.finalPen = '#959595';
+  audit.pen = state.finalPen;
+  if (state.penColor) audit.penColor = state.penColor;
+  else if (state.finalPen) audit.penColor = state.finalPen;
+  return audit;
+}
+
+const COLLECTION_PAINT_OP_HANDLERS = Object.freeze({
+  clear: paintCollectionOpClear,
+  'menu-backdrop': paintCollectionOpMenuBackdrop,
+  'num-title': paintCollectionOpNumTitle,
+  text: paintCollectionOpText,
+  desc: paintCollectionOpDesc,
+  'sel-rect': paintCollectionOpSelRect,
+  frame: paintCollectionOpFrame,
+  'round-rect': paintCollectionOpFrame,
+  rect: paintCollectionOpRect,
+  'popup-frame': paintCollectionOpPopupFrame,
+  'edge-box': paintCollectionOpEdgeBox,
+  'dsc-box': paintCollectionOpDscBox,
+  'kw-rect': paintCollectionOpRoundFill,
+  'ci-cell': paintCollectionOpRoundFill,
+  'kw-strip-fill': paintCollectionOpStripFill,
+  'ci-sep': paintCollectionOpStripFill,
+  'ci-band': paintCollectionOpCiBand,
+  'kw-icon': paintCollectionOpBankIcon,
+  'kw-badge': paintCollectionOpBankIcon,
+  'kw-cursor': paintCollectionOpBankIcon,
+  'kw-tab': paintCollectionOpBankIcon,
+  'kw-tab-cursor': paintCollectionOpBankIcon,
+  'ci-label': paintCollectionOpBankIcon,
+  'ci-icon': paintCollectionOpBankIcon,
+  'ci-grid-icon': paintCollectionOpBankIcon,
+  'ci-grid-badge': paintCollectionOpBankIcon,
+  'ci-cursor': paintCollectionOpBankIcon,
+  'cell-sel-art': paintCollectionOpBankIcon,
+  'dsc-dot': paintCollectionOpBankIcon,
+  'dsc-dot-sep': paintCollectionOpBankIcon,
+  'dsc-arrow': paintCollectionOpDscArrow,
+  'slot-icon': paintCollectionOpSlotIcon,
+  'reward-arrow': paintCollectionOpRewardArrow,
+  'ci-portrait': paintCollectionOpCiPortrait,
+  'ci-field': paintCollectionOpCiField,
+  scrollbar: paintCollectionOpScrollbar,
+  'char-row': paintCollectionOpSelRect,
+  'char-name': paintCollectionOpCharField,
+  'char-job': paintCollectionOpCharField,
+});
+
 /**
  * Canvas painter for NATIVE collection plans (all op kinds above) with real
  * bank art when `assets` carries it (`assets.banks[bank][child]` surfaces +
@@ -1065,28 +1418,7 @@ function paintCollectionDesc(ctx, d, hfFont, rect) {
 function paintCollectionPortraitParts(ctx, parts, surfaces) {
   let painted = 0;
   for (const part of parts) {
-    const surface = surfaces[part.child];
-    if (part.op === 'drawEffect') {
-      paintWidePartOp(ctx, part, surface, undefined, 'collection');
-      painted += 1;
-      continue;
-    }
-    if (part.op === 'drawImageMirror' && typeof ctx.translate === 'function') {
-      ctx.save();
-      if (part.mode === 4) { // V mirror (mode 8 is H)
-        ctx.translate(part.left, part.top + surface.height);
-        ctx.scale(1, -1);
-      } else {
-        ctx.translate(part.left + surface.width, part.top);
-        ctx.scale(-1, 1);
-      }
-      ctx.drawImage(surface, 0, 0);
-      ctx.restore();
-    } else {
-      if (part.alpha255 !== undefined && part.alpha255 !== 255) ctx.globalAlpha = part.alpha255 / 255;
-      ctx.drawImage(surface, Math.round(part.left), Math.round(part.top));
-      ctx.globalAlpha = 1;
-    }
+    blitRop2SpritePart(ctx, part, surfaces[part.child], { paintWidePartOp, tag: 'collection' });
     painted += 1;
   }
   return painted;
@@ -1094,309 +1426,17 @@ function paintCollectionPortraitParts(ctx, parts, surfaces) {
 
 export function paintRoP2CollectionPlan(ctx, plan, assets = {}) {
   if (!plan || !Array.isArray(plan.draws)) throw new Error('rop2 collection paint: bad plan');
-  const audit = {
-    kind: plan.kind, view: plan.view, ops: 0, score: 0,
-    texts: [], icons: [], rects: [], bars: [], cells: [], art: [], sprites: [], missingArt: [],
-  };
-  let finalPen = null;
-  if (plan.view === 'endmenu') finalPen = '#959595';
-  else if (plan.view === 'profile' || plan.view === 'detail') finalPen = '#ffffff';
-  const rect = (x, y, w, h) => { ctx.fillRect(x, y, w, h); };
-  const bankImage = (bank, child) => assets?.banks?.[bank]?.[child] ?? null;
-  const canBlit = typeof ctx.drawImage === 'function';
-  // Anchored bank blit with exact-geometry fallback. Returns the painted box.
-  const blitOrBox = (d, auditKind) => {
-    const img = bankImage(d.bank, d.child);
-    const anchor = d.anchor ?? 9;
-    if (img && canBlit) {
-      const [x, y] = applyAnchor(d.x, d.y, img.width, img.height, anchor);
-      ctx.globalAlpha = 1;
-      ctx.drawImage(img, Math.round(x), Math.round(y));
-      ctx.globalAlpha = 1;
-      return { x: Math.round(x), y: Math.round(y), w: img.width, h: img.height, blitted: true };
-    }
-    const [w, h] = collectionFallbackBox(d.bank, d.child, d.kind);
-    const [x, y] = applyAnchor(d.x, d.y, w, h, anchor);
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = collectionFallbackFill(auditKind, d.child);
-    rect(x, y, w, h);
-    audit.missingArt.push({ kind: auditKind, bank: d.bank ?? null, child: d.child ?? null, x, y });
-    return { x, y, w, h, blitted: false };
-  };
-  // HF text through the game's bitmap font (assets.font = the host trio
-  // {font, layout, drawPage}): HF_DrawItemTextAnchorH2 @0x544b8 / ItemData_DrawTextAnchor @0x56858
-  // mode 1 centres each line independently on x - HF_GetWidth(line)/2; mode 0 draws at x.
-  const hfFont = assets?.font?.font && assets?.font?.layout && assets?.font?.drawPage ? assets.font : null;
-  const hfRun = (text, x, y, color, centred, lineHeight = 16) => {
-    if (!hfFont) return false;
-    const str = String(text ?? '');
-    if (!str) return true;
-    const laid = hfFont.layout(str, { font: hfFont.font, width: 1000, maxLines: 99, lineHeight, defaultColor: collectionCss(color) });
-    const page = laid?.pages?.[0];
-    if (page && Array.isArray(page.lines)) {
-      for (const line of page.lines) {
-        if (!line || !line.items || line.items.length === 0) continue;
-        const lineText = line.items.map((it) => it.char ?? '').join('');
-        const lineWidth = rop2HfGetWidth(lineText);
-        const lineX = centred ? x - (lineWidth >> 1) : x;
-        const lineY = y + (line.lineIndex ?? 0) * lineHeight;
-        hfFont.drawPage(ctx, hfFont.font, { lines: [{ ...line, lineIndex: 0 }] }, lineX, lineY, { lineHeight });
-      }
-    }
-    return true;
-  };
+  const state = createCollectionPaintState(ctx, plan, assets);
   ctx.save();
-  let penColor = null;
   try {
     for (const d of plan.draws) {
-      switch (d.kind) {
-        case 'clear':
-          dmFillRectRGB(ctx, d.x, d.y, d.w, d.h, d.color); // DM_FillRectRGB, 565-exact colour
-          audit.ops += 1;
-          break;
-        case 'menu-backdrop':
-          audit.ops += 1;
-          break;
-        case 'num-title': {
-          // KeywordMenu_drawTitle @0x594e8 measures prefix '%02d.' and subject separately,
-          // centers their combined widths, and draws prefix at x0 and subject at x0 + w1.
-          const num = `${String((d.number | 0) + 1).padStart(2, '0')}.`;
-          const subject = String(d.text ?? '');
-          const cx = d.x ?? d.cx ?? 120;
-          const w1 = rop2HfGetWidth(num);
-          const w2 = rop2HfGetWidth(subject);
-          const x0 = cx - ((w1 + w2) >> 1);
-          ctx.fillStyle = collectionCss(d.color);
-          penColor = collectionCss(d.color);
-          if (hfRun(num, x0, d.y, d.color, false) && hfRun(subject, x0 + w1, d.y, d.color, false)) {
-            // Drawn through hfFont
-          } else if (typeof ctx.fillText === 'function') {
-            ctx.textBaseline = 'top';
-            ctx.textAlign = 'left';
-            ctx.fillText(num, x0, d.y);
-            ctx.fillText(subject, x0 + w1, d.y);
-          } else {
-            rect(x0, d.y, w1 + w2, 10);
-          }
-          audit.score += 1; audit.ops += 1;
-          audit.texts.push({ kind: d.kind, x: cx, y: d.y, text: `${num}${subject}`.slice(0, 48), color: d.color });
-          break;
-        }
-        case 'text': {
-          const label = d.text;
-          const cx = d.x ?? d.cx ?? 0;
-          // Native mode-1 centres the run on the anchor (HF_DrawTextAnchorH @0x55f84 x - getWidth/2)
-          const centred = d.mode === 'center' || d.anchor === 1;
-          ctx.fillStyle = collectionCss(d.color);
-          penColor = collectionCss(d.color);
-          if (hfRun(label, cx, d.y, d.color, centred)) { /* HF_DrawTextAnchorH (Collection_Render @0x745b8) */ } else if (typeof ctx.fillText === 'function') {
-            ctx.textBaseline = 'top';
-            ctx.textAlign = centred ? 'center' : 'left';
-            ctx.fillText(String(label), cx, d.y);
-          } else rect(centred ? cx - 5 : cx, d.y, 10, 10);
-          if (typeof d.color === 'string') finalPen = d.color;
-          audit.score += 1; audit.ops += 1;
-          audit.texts.push({ kind: d.kind, x: cx, y: d.y, text: String(d.text ?? label).slice(0, 48) });
-          break;
-        }
-        case 'desc': {
-          const desc = paintCollectionDesc(ctx, d, hfFont, rect);
-          penColor = desc.penColor;
-          finalPen = '#ffffff';
-          audit.score += 1; audit.ops += 1;
-          audit.texts.push({ kind: d.kind, x: d.x, y: d.y, page: d.page | 0, pages: desc.pagesCount, lines: desc.linesCount, text: String(d.text ?? '').slice(0, 48) });
-          break;
-        }
-        case 'sel-rect': {
-          const box = paintRoP2MenuSelRect(ctx, d);
-          audit.score += 1; audit.ops += 1;
-          audit.rects.push({ x: box.x, y: box.y, w: box.w, h: box.h, selected: Boolean(d.selected) });
-          break;
-        }
-        case 'frame':
-        case 'round-rect':
-          paintRoP2RoundLineRect(ctx, d);
-          audit.score += 1; audit.ops += 1;
-          audit.rects.push({ x: d.x, y: d.y, w: d.w, h: d.h, frame: true });
-          break;
-        case 'rect':
-          dmFillRectRGB(ctx, d.x, d.y, d.w, d.h, d.rgb ?? '#4c4c4c'); // opaque DM_FillRectRGB, 565-exact
-          audit.score += 1; audit.ops += 1;
-          audit.rects.push({ x: d.x, y: d.y, w: d.w, h: d.h });
-          break;
-        case 'popup-frame':
-          paintRoP2PopupFrameStyle1(ctx, { x: d.x, y: d.y, w: d.w, h: d.h, alphaPct: d.alphaPct ?? 0x50 });
-          audit.score += 1; audit.ops += 1;
-          audit.rects.push({ x: d.x, y: d.y, w: d.w, h: d.h, popup: true });
-          break;
-        case 'edge-box': {
-          // MenuFrame_drawEdgeDrawBox @0x62c28 (mirrors menu.js paintEdgeBox):
-          // anchored 1px edges short of the corners + inset fill, 565-exact.
-          const [ax, ay] = applyAnchor(d.x, d.y, d.w, d.h, d.anchor ?? 9);
-          rop2MenuFrameEdgeDrawBox(ctx, ax, ay, d.w, d.h, 0, d.alphaPct ?? 100, d.edge ?? '#383838', d.fill ?? '#000000');
-          audit.score += 1; audit.ops += 1;
-          audit.rects.push({ x: ax, y: ay, w: d.w, h: d.h, edgeBox: true });
-          break;
-        }
-        case 'dsc-box': {
-          // MenuFrame_drawItemDscBox @0x628cc (mirrors menu.js): side+bottom
-          // edges, the rows y..y+2, then the body — all PERCENT 0x3c, 565-exact.
-          // An op without an integer y paints nothing (the old NaN rects did
-          // not either) — a plan defect, never a box at y 0.
-          const y = d.y;
-          if (Number.isInteger(y)) rop2MenuFrameItemDscBox(ctx, y);
-          audit.score += 1; audit.ops += 1;
-          audit.rects.push({ x: 0, y, w: 240, h: 400 - y, dscBox: true });
-          break;
-        }
-        case 'kw-rect':
-        case 'ci-cell': {
-          // FillRoundRectRGB @0x36fb8 (mirrors menu.js roundFill): the native
-          // integer-arc rounded fill at PERCENT alpha, 565-exact.
-          dmFillRoundRectRGB(ctx, d.x, d.y, d.size ?? d.w, d.size ?? d.h, d.radius ?? 4, d.alphaPct ?? 100, collectionCss(d.rgb, '#1e2217'));
-          audit.score += 1; audit.ops += 1;
-          audit.rects.push({ kind: d.kind, x: d.x, y: d.y, w: d.size ?? d.w, h: d.size ?? d.h });
-          break;
-        }
-        case 'kw-strip-fill':
-        case 'ci-sep': {
-          // ci-sep is DM_FillRectRGB (CharInfoMenu_drawBg 0x2efec, no alpha
-          // slot); the strip fill DM_FillRectAlphaRGB — both 565-exact.
-          if (d.alphaPct === undefined) dmFillRectRGB(ctx, d.x, d.y, d.w, d.h, collectionCss(d.rgb));
-          else dmFillRectAlphaRGB(ctx, d.x, d.y, d.w, d.h, d.alphaPct, collectionCss(d.rgb));
-          audit.score += 1; audit.ops += 1;
-          audit.rects.push({ kind: d.kind, x: d.x, y: d.y, w: d.w, h: d.h });
-          break;
-        }
-        case 'ci-band': {
-          dmFillRectAlphaRGB(ctx, d.x, d.y, d.w, d.h, d.alphaPct ?? 100, collectionCss(d.rgb, '#000000')); // CharInfoMenu_drawBg 0x2ef50
-          audit.score += 1; audit.ops += 1;
-          audit.rects.push({ kind: d.kind, x: d.x, y: d.y, w: d.w, h: d.h });
-          break;
-        }
-        case 'kw-icon':
-        case 'kw-badge':
-        case 'kw-cursor':
-        case 'kw-tab':
-        case 'kw-tab-cursor':
-        case 'ci-label':
-        case 'ci-icon':
-        case 'ci-grid-icon':
-        case 'ci-grid-badge':
-        case 'ci-cursor':
-        case 'cell-sel-art':
-        case 'dsc-dot':
-        case 'dsc-dot-sep': {
-          const box = blitOrBox(d, d.kind);
-          audit.score += 1; audit.ops += 1;
-          audit.icons.push({ kind: d.kind, bank: d.bank ?? null, child: d.child ?? null, x: box.x, y: box.y, cell: d.cell ?? null, open: d.open ?? null, blitted: box.blitted });
-          audit.art.push({ kind: d.kind, bank: d.bank ?? null, child: d.child ?? null, x: box.x, y: box.y, blitted: box.blitted });
-          if (d.kind === 'kw-icon' && d.cell !== undefined) audit.cells.push({ cell: d.cell, child: d.child, open: d.open ?? null, blitted: box.blitted });
-          break;
-        }
-        case 'dsc-arrow': {
-          if (d.visible) {
-            const box = blitOrBox(d, d.kind);
-            audit.icons.push({ kind: d.kind, bank: d.bank ?? null, child: d.child ?? null, x: box.x, y: box.y, blitted: box.blitted });
-            audit.art.push({ kind: d.kind, bank: d.bank ?? null, child: d.child ?? null, x: box.x, y: box.y, blitted: box.blitted });
-          }
-          audit.score += 1; audit.ops += 1;
-          break;
-        }
-        case 'slot-icon': {
-          const box = blitOrBox(d, d.kind);
-          audit.score += 1; audit.ops += 1;
-          audit.icons.push({ kind: d.kind, bank: d.bank ?? null, child: d.child ?? null, x: box.x, y: box.y, blitted: box.blitted });
-          audit.art.push({ kind: d.kind, bank: d.bank ?? null, child: d.child ?? null, x: box.x, y: box.y, blitted: box.blitted });
-          break;
-        }
-        case 'reward-arrow': {
-          // EventMgr_drawDnArrow @0x39ec4: GUI child 14 at x+4 then child 13 at x, anchor 9
-          if (d.visible !== false) {
-            const box = blitOrBox(d, d.kind);
-            audit.icons.push({ kind: d.kind, bank: d.bank ?? null, child: d.child ?? null, x: box.x, y: box.y, blitted: box.blitted });
-            audit.art.push({ kind: d.kind, bank: d.bank ?? null, child: d.child ?? null, x: box.x, y: box.y, blitted: box.blitted });
-            audit.rects.push({ kind: d.kind, x: box.x, y: box.y, w: box.w, h: box.h });
-          }
-          audit.score += 1; audit.ops += 1;
-          break;
-        }
-        case 'ci-portrait': {
-          // CharInfo portrait: s/SPR_CH_%02d + i/IMG_CH_%02d via the shared
-          // sprite celler (mirrors menu.js paintAnchoredSprite). Without art
-          // (or without drawImage) the audit still records sprite+action and
-          // the miss is listed — never a silent hole.
-          const rec = assets?.sprites?.[d.sprite] ?? null;
-          const surfaces = assets?.spriteImages?.[d.sprite] ?? null;
-          let painted = 0;
-          if (rec && surfaces && canBlit && typeof ctx.save === 'function') {
-            const drawn = resolveDrawnCell(rec, d.action, d.dir ?? 0, Number.isInteger(d.tick) ? d.tick : (assets?.tick | 0));
-            const containers = [{ children: surfaces.map((c) => ({ width: c?.width ?? null, height: c?.height ?? null })) }];
-            const frame = drawSpriteCell(rec, containers, { action: d.action, dir: d.dir ?? 0, cell: drawn.drawnCell, x: d.x, y: d.y });
-            const parts = (frame?.parts ?? []).filter((p) => surfaces[p.child] && Number.isInteger(p.left) && Number.isInteger(p.top));
-            painted = paintCollectionPortraitParts(ctx, parts, surfaces);
-          }
-          if (painted === 0) audit.missingArt.push({ kind: d.kind, sprite: d.sprite, action: d.action, x: d.x, y: d.y });
-          audit.sprites.push({ sprite: d.sprite, action: d.action, parts: painted, x: d.x, y: d.y });
-          audit.score += 1; audit.ops += 1;
-          break;
-        }
-        case 'ci-field': {
-          ctx.fillStyle = collectionCss(d.color);
-          penColor = collectionCss(d.color);
-          if (hfRun(d.text, d.x, d.y, d.color, false)) { /* HF_DrawText (CharInfoMenu_drawBg @0x2f118) */ } else if (typeof ctx.fillText === 'function') {
-            ctx.textBaseline = 'top';
-            ctx.textAlign = 'left';
-            ctx.fillText(String(d.text ?? ''), d.x, d.y);
-          } else rect(d.x, d.y, 10, 10);
-          finalPen = d.color ?? '#ffffff';
-          audit.score += 1; audit.ops += 1;
-          audit.texts.push({ kind: d.kind, x: d.x, y: d.y, text: String(d.text ?? '').slice(0, 48) });
-          break;
-        }
-        case 'scrollbar': {
-          // MenuFrame_drawScrollBar @0x62270 (mirrors menu.js paintScrollbar):
-          // arrows, 2px track, thumb step = idiv(len, total), arrows — opaque
-          // 565-exact fills in guest order.
-          const step = d.total === 0 ? 0 : Math.trunc(d.len / d.total);
-          const thumbY = d.cur === d.total ? d.y + d.len - step : d.y + (d.cur - 1) * step;
-          rop2MenuFrameScrollBar(ctx, d.x, d.y, d.total, d.cur, d.len);
-          audit.score += 1; audit.ops += 1;
-          audit.bars.push({ x: d.x, y: d.y, len: d.len, total: d.total, cur: d.cur, step, thumbY });
-          break;
-        }
-        case 'char-row': {
-          // Notebook CharMenu pill (drawMenuSelRect @0x62e60): anchored + edged.
-          const box = paintRoP2MenuSelRect(ctx, d);
-          audit.score += 1; audit.ops += 1;
-          audit.rects.push({ x: box.x, y: box.y, w: box.w, h: box.h, selected: Boolean(d.selected) });
-          break;
-        }
-        case 'char-name':
-        case 'char-job': {
-          // Native anchor 1 centres the run (drawChar 0x2ee34, same leaf rule as menu.js).
-          ctx.fillStyle = collectionCss(d.color);
-          penColor = collectionCss(d.color);
-          if (hfRun(d.text, d.x, d.y, d.color, d.anchor === 1)) { /* HF_DrawTextAnchorH */ } else if (typeof ctx.fillText === 'function') {
-            ctx.textBaseline = 'top';
-            ctx.textAlign = d.anchor === 1 ? 'center' : 'left';
-            ctx.fillText(String(d.text), d.x, d.y);
-          } else rect(d.x, d.y, 10, 10);
-          finalPen = d.color ?? '#ffffff';
-          audit.score += 1; audit.ops += 1;
-          audit.texts.push({ kind: d.kind, x: d.x, y: d.y, text: String(d.text ?? '').slice(0, 48) });
-          break;
-        }
-        default:
-          throw new Error(`rop2 collection paint: unknown op ${d.kind}`);
-      }
+      const handler = COLLECTION_PAINT_OP_HANDLERS[d.kind];
+      if (!handler) throw new Error(`rop2 collection paint: unknown op ${d.kind}`);
+      handler(state, d);
     }
   } finally {
     ctx.restore();
   }
-  if (plan.view === 'endmenu') finalPen = '#959595';
-  audit.pen = finalPen;
-  if (penColor) audit.penColor = penColor;
-  else if (finalPen) audit.penColor = finalPen;
-  return audit;
+  return finishCollectionPaintState(state);
 }
+

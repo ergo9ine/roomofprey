@@ -31,7 +31,7 @@ import {
 import { RoP2GameSession } from '../core/vm.js';
 import { applyRoP2Patch } from '../core/patches/policy.js';
 import { createMiniGame, stepMiniGame, renderMiniGame, describeSlot, SUC_SWITCH, FAIL_SWITCH, KEY } from '../core/minigames/index.js';
-import { ROP2_PACK } from '../../../game/registry.js';
+import { ROP2_PACK } from '../../../game/packs/rop2-pack.js';
 import { getSwitchEvent } from '../../../game/state.js';
 import { LOGICAL_WIDTH, LOGICAL_HEIGHT } from '../../../resources/maps.js';
 import {
@@ -50,6 +50,7 @@ import {
 } from '../core/cursor.js';
 import { drawSpriteCell, parseSpriteRecord, resolveDrawnCell, getMaxFrame } from '../render/sprite.js';
 import { rop2GameOverDestination } from '../render/gameover.js';
+import { Rop2Fb565, createRop2Fb565ContextShim } from '../render/rop2-fb565.js';
 import {
   ROP2_TITLE_MOTIONS,
   describeRoP2TitleDraw,
@@ -89,6 +90,7 @@ import { rop2CloseUpRecordName, paintRoP2CloseUp } from '../render/closeup.js';
 import {
   ROP2_TITLE_BANNER, describeRoP2TitleBannerDraw, paintRoP2TitleBanner, rop2TitleBannerVariant,
 } from '../render/banner.js';
+import { blitRop2Image, blitRop2SpritePart } from '../render/index.js';
 import { driveRoP2MovieSkip } from '../ui/host/skip.js';
 import { isRop2RendererImageError } from './state.js';
 
@@ -649,6 +651,68 @@ async function paintGameFrameChrome(deps) {
   return { drawUI, hudBand, situation, actorBadge };
 }
 
+/** EventMgr_drawTextFrame SKIP soft label (mode <= 1 flag box @0x3cc58,
+ *  painted after the DSC sheet @0x3ca88..0x3cab4; position LIVE:
+ *  (_lcdG[0x4c]-29, _lcdG[0x4e]-8) @0x3ca94-0x3cab4). The room pass defers
+ *  it to paintDialogue; only the textFrame pass blits here. */
+function paintDialogueSkipLabel(ctx, art, dialogue, phase, descriptor) {
+  const mode = Number.isInteger(dialogue.mode) ? dialogue.mode : 0;
+  if (mode > 1) return { owner: 'event-none', skipLabel: null, gated: 'flag-0' };
+  const label = descriptor.skipLabel;
+  const pos = typeof label.at === 'function'
+    ? label.at(ctx.canvas?.width ?? LOGICAL_WIDTH, ctx.canvas?.height ?? LOGICAL_HEIGHT)
+    : { x: label.x, y: label.y };
+  const image = art.get(label.child);
+  const [x, y] = applyAnchor(pos.x, pos.y, image.width, image.height, label.anchor);
+  if (phase === 'textFrame') blitRop2Image(ctx, image, x, y);
+  return {
+    owner: 'event-skip',
+    skipLabel: { child: label.child, x: Math.round(x), y: Math.round(y), w: image.width, h: image.height },
+    painted: phase === 'textFrame' ? 'textFrame' : 'deferred',
+  };
+}
+
+/** Bottom softkey band repaint: drawUIBack kind2 fill (@0x444a0) + the five
+ *  kind1 quick icons with rounded backings (@0x44624..0x446b8, alpha 0x64) +
+ *  child 12 MENU label (@0x444c4). The band/row/label words are LIVE
+ *  (_lcdG[0x4c]/[0x4e]/[0x48] via GameFrame_drawUIBack kind2
+ *  @0x4446c-@0x444c4 and drawGameBotUI @0x44be4-@0x44bf4) — the canvas device
+ *  IS _lcdG here; the descriptor's numbers are the 240x400 reference instance
+ *  (audit hud-band-device-baked, D4's pattern). `paintRoundedBacking` is the
+ *  createRoP2Boot-scoped DM_FillRoundRectRGB wrapper, passed in. */
+function paintSoftkeyBandHud(ctx, art, isSelect, paint, phase, paintRoundedBacking) {
+  const bandW = ctx.canvas?.width ?? LOGICAL_WIDTH;
+  const bandH = ctx.canvas?.height ?? LOGICAL_HEIGHT;
+  const fill = rop2HudBandFill(bandW, bandH);
+  if (paint) {
+    // drawUIBack kind2 @0x444a0: DM_FillRectAlphaRGB PERCENT 0x50, 565-exact
+    dmFillRectAlphaRGB(ctx, fill.x, fill.y, fill.w, fill.h, Math.round(fill.alpha * 100), fill.rgb);
+  }
+  const icons = [];
+  if (!isSelect) {
+    const row = rop2HudQuickRow(bandW, bandH);
+    for (let k = 0; k < row.count; k += 1) {
+      const x = row.x0 + row.pitch * k;
+      const b = row.backing;
+      paintRoundedBacking(ctx, x + b.dx, row.y + b.dy, b.size, b.radius, b.alpha, b.rgb);
+      const image = art.get(row.childFirst + k);
+      blitRop2Image(ctx, image, x + row.icon.dx, row.y + row.icon.dy, { alpha255: Math.round(row.icon.alpha * 255) });
+      icons.push({ child: row.childFirst + k, x: x + row.icon.dx, y: row.y + row.icon.dy, w: image.width, h: image.height });
+    }
+  }
+  const label = rop2HudMenuLabelAt(bandW, bandH);
+  const image = art.get(label.child);
+  const [mx, my] = applyAnchor(label.x, label.y, image.width, image.height, label.anchor);
+  if (paint) blitRop2Image(ctx, image, mx, my);
+  return {
+    owner: isSelect ? 'select-menu' : 'idle',
+    fill: { x: fill.x, y: fill.y, w: fill.w, h: fill.h },
+    icons,
+    menuLabel: { child: label.child, x: Math.round(mx), y: Math.round(my), w: image.width, h: image.height },
+    painted: paint ? phase : 'deferred',
+  };
+}
+
 function resolveRoomEventFrameFlag(frameOwnerHold, session) {
   if (frameOwnerHold) return false;
   return session.wait !== null || (Array.isArray(session.funcQueue) && session.funcQueue.length > 0);
@@ -817,6 +881,38 @@ function dialoguePaintDsc(session, dialogueBox, live) {
   return live && dialogueBox.frameDscOwner === live && dialogueBox.frameDscAfter === liveDsc
     ? dialogueBox.frameDsc
     : liveDsc;
+}
+
+function createMosaicTempFactory(renderer) {
+  // One reused temp canvas for the mosaic down/up scale (DM_ProdLcdMosaic
+  // reads the LCD; the port scales through here instead). On the fb565
+  // renderer the temp is an Rop2Fb565 (zero DOM canvas); other renderers
+  // keep the DOM canvas. DOM-guarded: node lanes never paint, so they
+  // never reach for document.
+  let mosaicTemp = null;
+  let mosaicFb = null;
+  let mosaicFbCtx = null;
+  function makeTempCanvas(w, h) {
+    if (renderer?.fb?.kind === 'rop2-fb565') {
+      if (!mosaicFb || mosaicFb.width !== w || mosaicFb.height !== h) {
+        mosaicFb = new Rop2Fb565(w, h);
+        mosaicFbCtx = createRop2Fb565ContextShim(mosaicFb);
+      }
+      return { canvas: mosaicFb, ctx: mosaicFbCtx };
+    }
+    if (typeof document === 'undefined') throw new Error('rop2 boot: mosaic needs a DOM canvas');
+    if (!mosaicTemp) mosaicTemp = document.createElement('canvas');
+    mosaicTemp.width = w;
+    mosaicTemp.height = h;
+    return { canvas: mosaicTemp, ctx: mosaicTemp.getContext('2d', { willReadFrequently: true }) };
+  }
+  makeTempCanvas.dispose = () => {
+    if (mosaicTemp) {
+      releaseDrawable(mosaicTemp);
+      mosaicTemp = null;
+    }
+  };
+  return makeTempCanvas;
 }
 
 /**
@@ -1172,17 +1268,7 @@ export async function createRoP2Boot({ renderer, fetchJson, href, setStatus = ()
     ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
   }
 
-  // One reused temp canvas for the mosaic down/up scale (DM_ProdLcdMosaic
-  // reads the LCD; the port scales through here instead). DOM-guarded: node
-  // lanes never paint, so they never reach for document.
-  let mosaicTemp = null;
-  function makeTempCanvas(w, h) {
-    if (typeof document === 'undefined') throw new Error('rop2 boot: mosaic needs a DOM canvas');
-    if (!mosaicTemp) mosaicTemp = document.createElement('canvas');
-    mosaicTemp.width = w;
-    mosaicTemp.height = h;
-    return { canvas: mosaicTemp, ctx: mosaicTemp.getContext('2d', { willReadFrequently: true }) };
-  }
+  const makeTempCanvas = createMosaicTempFactory(renderer);
 
   async function loadRecordImage(name) {
     const record = manifest.recordByName.get(name);
@@ -1773,16 +1859,7 @@ export async function createRoP2Boot({ renderer, fetchJson, href, setStatus = ()
       }
       // alpha 255 is the native plain copy leaf (@0x4bd4c b #0x4afb4), a
       // drawImage; without pixel access the same blit is the audited fallback.
-      ctx.save();
-      ctx.globalAlpha = s.alpha255 / 255;
-      if (s.vflip) {
-        ctx.translate(s.x, s.y + s.h);
-        ctx.scale(1, -1);
-        ctx.drawImage(img, 0, 0);
-      } else {
-        ctx.drawImage(img, s.x, s.y);
-      }
-      ctx.restore();
+      blitRop2Image(ctx, img, s.x, s.y, { flipV: Boolean(s.vflip), alpha255: s.alpha255 });
     }
     const drawnFrm = spaceFrm;
     spaceDrawnFrame = roomFrameSerial;
@@ -1860,7 +1937,7 @@ export async function createRoP2Boot({ renderer, fetchJson, href, setStatus = ()
     dmFillRectAlphaRGB(ctx, plan.back.x, plan.back.y, plan.back.w, plan.back.h, plan.back.alphaPct, plan.back.rgb); // DM_FillRectAlphaRGB PERCENT, 565-exact
     const icon = art.get(plan.icon.child);
     const [ix, iy] = applyAnchor(plan.icon.x, plan.icon.y, icon.width, icon.height, plan.icon.anchor);
-    ctx.drawImage(icon, ix, iy);
+    blitRop2Image(ctx, icon, ix, iy);
     for (const d of plan.dots) dmFillRectRGB(ctx, d.x, d.y, d.w, d.h, d.rgb); // opaque DM_FillRectRGB, 565-exact colour
     ctx.restore();
     return { x: plan.back.x, alphaPct: plan.back.alphaPct, dots: plan.dots.length, mode: situOverride.mode };
@@ -1875,7 +1952,7 @@ export async function createRoP2Boot({ renderer, fetchJson, href, setStatus = ()
     const art = await ensureHudArt();
     const icon = art.get(plan.icon.child);
     const [ix, iy] = applyAnchor(plan.icon.x, plan.icon.y, icon.width, icon.height, plan.icon.anchor);
-    ctx.drawImage(icon, ix, iy);
+    blitRop2Image(ctx, icon, ix, iy);
     const name = content?.charById?.get(plan.actor)?.name ?? '';
     let drawn = 0;
     if (name && fontRenderable && glyphFont) {
@@ -1935,20 +2012,7 @@ export async function createRoP2Boot({ renderer, fetchJson, href, setStatus = ()
       // alpha) and paints it after the DSC sheet (@0x3c9e4 → @0x3ca88), so
       // the room pass defers it to paintDialogue. Position LIVE:
       // (_lcdG[0x4c]-29, _lcdG[0x4e]-8) @0x3ca94-0x3cab4.
-      const mode = Number.isInteger(s.dialogue.mode) ? s.dialogue.mode : 0;
-      if (mode > 1) return { owner: 'event-none', skipLabel: null, gated: 'flag-0' };
-      const label = d.skipLabel;
-      const pos = typeof label.at === 'function'
-        ? label.at(ctx.canvas?.width ?? LOGICAL_WIDTH, ctx.canvas?.height ?? LOGICAL_HEIGHT)
-        : { x: label.x, y: label.y };
-      const image = art.get(label.child);
-      const [x, y] = applyAnchor(pos.x, pos.y, image.width, image.height, label.anchor);
-      if (phase === 'textFrame') ctx.drawImage(image, Math.round(x), Math.round(y));
-      return {
-        owner: 'event-skip',
-        skipLabel: { child: label.child, x: Math.round(x), y: Math.round(y), w: image.width, h: image.height },
-        painted: phase === 'textFrame' ? 'textFrame' : 'deferred',
-      };
+      return paintDialogueSkipLabel(ctx, art, s.dialogue, phase, d);
     }
     const isSelect = selectPopupOnFrame;
     if (!isSelect && (wait !== null || queueBusy)) {
@@ -1960,43 +2024,7 @@ export async function createRoP2Boot({ renderer, fetchJson, href, setStatus = ()
     // after that box's DSC sheet: the room pass only measures it unless this
     // is the held confirming GameFrame pass (where paintDialogue is deferred).
     const paint = !isSelect || hold || phase === 'textFrame';
-    // The band/row/label words are LIVE (_lcdG[0x4c]/[0x4e]/[0x48] via
-    // GameFrame_drawUIBack kind2 @0x4446c-@0x444c4 and drawGameBotUI
-    // @0x44be4-@0x44bf4) — the canvas device IS _lcdG here; the descriptor's
-    // numbers are the 240x400 reference instance (audit
-    // hud-band-device-baked, D4's pattern).
-    const bandW = ctx.canvas?.width ?? LOGICAL_WIDTH;
-    const bandH = ctx.canvas?.height ?? LOGICAL_HEIGHT;
-    const fill = rop2HudBandFill(bandW, bandH);
-    if (paint) {
-      // drawUIBack kind2 @0x444a0: DM_FillRectAlphaRGB PERCENT 0x50, 565-exact
-      dmFillRectAlphaRGB(ctx, fill.x, fill.y, fill.w, fill.h, Math.round(fill.alpha * 100), fill.rgb);
-    }
-    const icons = [];
-    if (!isSelect) {
-      const row = rop2HudQuickRow(bandW, bandH);
-      for (let k = 0; k < row.count; k += 1) {
-        const x = row.x0 + row.pitch * k;
-        const b = row.backing;
-        paintRoundedBacking(ctx, x + b.dx, row.y + b.dy, b.size, b.radius, b.alpha, b.rgb);
-        const image = art.get(row.childFirst + k);
-        ctx.globalAlpha = row.icon.alpha;
-        ctx.drawImage(image, x + row.icon.dx, row.y + row.icon.dy);
-        ctx.globalAlpha = 1;
-        icons.push({ child: row.childFirst + k, x: x + row.icon.dx, y: row.y + row.icon.dy, w: image.width, h: image.height });
-      }
-    }
-    const label = rop2HudMenuLabelAt(bandW, bandH);
-    const image = art.get(label.child);
-    const [mx, my] = applyAnchor(label.x, label.y, image.width, image.height, label.anchor);
-    if (paint) ctx.drawImage(image, Math.round(mx), Math.round(my));
-    return {
-      owner: isSelect ? 'select-menu' : 'idle',
-      fill: { x: fill.x, y: fill.y, w: fill.w, h: fill.h },
-      icons,
-      menuLabel: { child: label.child, x: Math.round(mx), y: Math.round(my), w: image.width, h: image.height },
-      painted: paint ? phase : 'deferred',
-    };
+    return paintSoftkeyBandHud(ctx, art, isSelect, paint, phase, paintRoundedBacking);
   }
 
   /** Blit planned room parts (Objects_drawObject → SP_drawSprite(Eff) →
@@ -2028,22 +2056,7 @@ export async function createRoP2Boot({ renderer, fetchJson, href, setStatus = ()
         // An unresolved box skips the part (fail closed — the `?? part.x`
         // fallback silently anchored wide parts on the wrong box).
         if (!Number.isInteger(part.left) || !Number.isInteger(part.top)) continue;
-        if (part.op === 'drawEffect') {
-          paintWidePartOp(ctx, part, surface, undefined, 'room'); // the one DM_DrawEffect rasterizer the effect layer uses (§1.1)
-        } else if (part.op === 'drawImageMirror') {
-          ctx.save();
-          if (part.mode === 4) { // DM_DrawImageMirror V (mode 8 is H)
-            ctx.translate(part.left, part.top + surface.height);
-            ctx.scale(1, -1);
-          } else {
-            ctx.translate(part.left + surface.width, part.top);
-            ctx.scale(-1, 1);
-          }
-          ctx.drawImage(surface, 0, 0);
-          ctx.restore();
-        } else {
-          ctx.drawImage(surface, Math.round(part.left), Math.round(part.top));
-        }
+        blitRop2SpritePart(ctx, part, surface, { paintWidePartOp, tag: 'room' });
         partsDrawn += 1;
         any = true;
       }
@@ -2867,22 +2880,7 @@ export async function createRoP2Boot({ renderer, fetchJson, href, setStatus = ()
       if (art.images[part.image]) sticky = art.images[part.image];
       const image = bank?.[part.child] ?? null;
       if (!image || !Number.isInteger(part.left) || !Number.isInteger(part.top)) continue;
-      if (part.op === 'drawEffect') {
-        paintWidePartOp(ctx, part, image, undefined, 'dialogue-face');
-      } else if (part.op === 'drawImageMirror') {
-        ctx.save();
-        if (part.mode === 4) {
-          ctx.translate(part.left, part.top + image.height);
-          ctx.scale(1, -1);
-        } else {
-          ctx.translate(part.left + image.width, part.top);
-          ctx.scale(-1, 1);
-        }
-        ctx.drawImage(image, 0, 0);
-        ctx.restore();
-      } else {
-        ctx.drawImage(image, Math.round(part.left), Math.round(part.top));
-      }
+      blitRop2SpritePart(ctx, part, image, { paintWidePartOp, tag: 'dialogue-face' });
       painted += 1;
     }
     return { cell: frame.drawnCell, parts: painted };
@@ -2979,7 +2977,7 @@ export async function createRoP2Boot({ renderer, fetchJson, href, setStatus = ()
     const drawn = [];
     const put = (img, child, x) => {
       const [px, py] = applyAnchor(x, marker.y, img.width, img.height, m.anchor);
-      ctx.drawImage(img, Math.round(px), Math.round(py));
+      blitRop2Image(ctx, img, px, py);
       drawn.push({ child, x: Math.round(px), y: Math.round(py) });
     };
     if (marker.kind === 'arrow') {
@@ -4190,10 +4188,7 @@ export async function createRoP2Boot({ renderer, fetchJson, href, setStatus = ()
       parsedEvtDefs.clear();
       cursorArt.clear();
       containerChildren.clear();
-      if (mosaicTemp) {
-        releaseDrawable(mosaicTemp);
-        mosaicTemp = null;
-      }
+      makeTempCanvas.dispose();
     },
   };
 }

@@ -32,6 +32,7 @@ import { isRoP5SmallUi } from '../../dialogue.js';
 import {
   ROP5_INVEN_SLOT_COUNT,
   ROP5_INVEN_SPRITE_SET,
+  rop5InvenItemActionEventIds,
   rop5InvenSlotIndex,
 } from '../../inven.js';
 import { getRoP5Text } from '../../../core/tables.js';
@@ -271,11 +272,14 @@ function normalizeItemRecord(raw, slot, tables) {
   const imgSet = !isNum && Number.isInteger(raw.imgSet) && raw.imgSet >= 0 ? raw.imgSet : tableRef.imgSet;
   const imgNo = !isNum && Number.isInteger(raw.imgNo) && raw.imgNo >= 0 ? raw.imgNo : tableRef.imgNo;
   const isPlaceholder = itemIdx === 0;
+  const actionEvents = rop5InvenItemActionEventIds(tables, itemIdx);
   return {
     slot: resolvedSlot,
     itemIdx,
     imgSet: imgSet >= 0 ? imgSet : (isPlaceholder ? EMPTY_SLOT_ITEM.imgSet : -1),
     imgNo: imgNo >= 0 ? imgNo : 0,
+    useEventId: actionEvents.useEventId,
+    passEventId: actionEvents.passEventId,
     name: (!isNum && typeof raw.name === 'string') ? raw.name : (tableTxt.name ?? (isPlaceholder ? EMPTY_SLOT_ITEM.name : '')),
     desc: (!isNum && typeof raw.desc === 'string') ? raw.desc : (tableTxt.desc ?? (isPlaceholder ? EMPTY_SLOT_ITEM.desc : '')),
   };
@@ -314,6 +318,8 @@ function emptySlotItem(tables, slotIdx) {
     itemIdx: 0,
     imgSet: tableRef.imgSet >= 0 ? tableRef.imgSet : EMPTY_SLOT_ITEM.imgSet,
     imgNo: tableRef.imgNo >= 0 ? tableRef.imgNo : EMPTY_SLOT_ITEM.imgNo,
+    useEventId: -1,
+    passEventId: -1,
     name: tableTxt.name ?? EMPTY_SLOT_ITEM.name,
     desc: tableTxt.desc ?? EMPTY_SLOT_ITEM.desc,
   };
@@ -349,10 +355,11 @@ function slotAlphaPct(dist, passOpen) {
 
 /** Paint a scaled centered image and emit its canonical `image` trace op. */
 function paintCenteredImage(arg, entry, setNo, imgNo, anchorX, anchorY, scalePct, alphaPct) {
-  const scaledW = Math.trunc((entry.w * scalePct) / 100);
-  const scaledH = Math.trunc((entry.h * scalePct) / 100);
-  const left = anchorX - Math.trunc(scaledW / 2);
-  const top = anchorY - Math.trunc(scaledH / 2);
+  // Anchors use integer division. The renderer rounds the destination size.
+  const left = anchorX - Math.trunc((entry.w * scalePct) / 200);
+  const top = anchorY - Math.trunc((entry.h * scalePct) / 200);
+  const scaledW = Math.round((entry.w * scalePct) / 100);
+  const scaledH = Math.round((entry.h * scalePct) / 100);
   const alpha01 = Math.min(1, Math.max(0, alphaPct / 100));
   const ctx = arg?.ctx;
   if (ctx && typeof ctx.drawImage === 'function') {
@@ -482,6 +489,7 @@ function syncAppearPair(form, appearReg, idleReg, enabled, appearDone, idleSuppr
  *   onUseItem?: ((arg: any) => void) | null,
  *   onPrev?: ((arg: any) => void) | null,
  *   onNext?: ((arg: any) => void) | null,
+ *   onClosed?: (() => void) | null,
  *   onClose?: ((arg: any) => void) | null,
  * }} [opts]
  * @returns {{ form: any, setState: (patch: any) => void, getState: () => any, setPressedPanel: (panel: string | null) => void }}
@@ -497,6 +505,9 @@ export function createCflUiInvenForm(parsedForm, opts = {}) {
   const drawHost = form.roots[form.roots.length - 1] ?? null;
 
   let tables = o.tables ?? null;
+  // The uninitialised inventory is zero-filled (item 0). Once the
+  // inventory is initialised, unoccupied slots are -1, not item 0.
+  let initialized = Array.isArray(o.items) || Array.isArray(o.slots);
   let items = buildItemsFromSource(o, tables);
   let passChars = normalizePassChars(o.passChars ?? null, tables);
   let passOpenOverride = typeof o.passOpen === 'boolean' ? o.passOpen : null;
@@ -519,7 +530,13 @@ export function createCflUiInvenForm(parsedForm, opts = {}) {
   };
   const itemBySlot = (slotIdx) => {
     const s = rop5InvenSlotIndex(slotIdx);
-    return items.find((item) => rop5InvenSlotIndex(item.slot) === s) ?? emptySlotItem(tables, s);
+    const item = items.find((entry) => rop5InvenSlotIndex(entry.slot) === s);
+    if (item) return item;
+    if (!initialized) return emptySlotItem(tables, s);
+    return {
+      slot: s, itemIdx: -1, imgSet: ROP5_INVEN_SPRITE_SET, imgNo: 2,
+      useEventId: -1, passEventId: -1, name: '', desc: '',
+    };
   };
   const selectedIndexOf = () => {
     const idx = items.findIndex((item) => rop5InvenSlotIndex(item.slot) === curSelSlot);
@@ -527,12 +544,19 @@ export function createCflUiInvenForm(parsedForm, opts = {}) {
   };
   const eventPayload = (extra) => {
     const item = itemBySlot(curSelSlot);
+    const actionEvents = rop5InvenItemActionEventIds(tables, item.itemIdx);
     return {
       selected: selectedIndexOf(),
       curSelSlot,
       slot: curSelSlot,
       itemIdx: item.itemIdx,
       imgSet: item.imgSet,
+      // Relative SET_03 close-action ids (+8 use / +12 pass). The host
+      // queues them through RunEventScript (defOffset added there);
+      // this adapter only reports them, it never fires a script.
+      useEventId: actionEvents.useEventId,
+      passEventId: actionEvents.passEventId,
+      eventId: extra?.action === 'pass-char' ? actionEvents.passEventId : actionEvents.useEventId,
       item: { ...item },
       ...extra,
     };
@@ -651,7 +675,7 @@ export function createCflUiInvenForm(parsedForm, opts = {}) {
     for (let i = 0; i < ROP5_INVEN_SLOT_COUNT; i += 1) {
       const panel = form.controlByReg(INVEN_INDICATOR_FIRST_REG + i)?.rect;
       if (!panel) continue;
-      const imgNo = i === curSelSlot ? 3 : 4;
+      const imgNo = i === curSelSlot ? 3 : (initialized && itemBySlot(i).itemIdx < 0 ? 5 : 4);
       const entry = resolveImageEntry(assets, ROP5_INVEN_SPRITE_SET, imgNo);
       if (!entry) continue;
       const cx = panel.x + Math.trunc(panel.w / 2);
@@ -724,10 +748,37 @@ export function createCflUiInvenForm(parsedForm, opts = {}) {
   };
 
   /** @param {number} reg @param {() => void} action release-inside handler */
+  // The large backdrop (reg 57) and cancel button share a sweep. Ignore
+  // new actions until the strip and background have finished sliding out.
+  let closing = false;
+  const playOut = (rest, exit) => {
+    setHidden(form.controlByReg(rest), true);
+    const ctrl = form.controlByReg(exit);
+    setHidden(ctrl, false);
+    ensurePlaying(ctrl);
+  };
+  form.setEventHandler(INVEN_CANCEL_SWEEP, CFL_UI_EVENT.SPRITE_END, () => {
+    if (!closing) return false;
+    setHidden(form.controlByReg(INVEN_CANCEL_SWEEP), true);
+    playOut(INVEN_BG_REST, INVEN_BG_CLOSE);
+    playOut(INVEN_STRIP_REST, INVEN_STRIP_CLOSE);
+    if (isPassOpen()) {
+      playOut(INVEN_USE_REST, INVEN_USE_CLOSE);
+      playOut(INVEN_CENTER_REST, INVEN_CENTER_CLOSE);
+    }
+    return true;
+  });
+  form.setEventHandler(INVEN_STRIP_CLOSE, CFL_UI_EVENT.SPRITE_END, () => {
+    if (!closing) return false;
+    closing = false;
+    o.onClosed?.();
+    return true;
+  });
+
   const wireKeypress = (reg, action) => {
     form.setEventHandler(reg, CFL_UI_EVENT.KEYPRESS, (/** @type {any} */ arg) => {
       if (!isReleaseIn(arg)) return false;
-      action();
+      if (!closing) action();
       return true;
     });
   };
@@ -776,7 +827,11 @@ export function createCflUiInvenForm(parsedForm, opts = {}) {
   }
   for (const reg of [INVEN_CANCEL_BTN_REG, INVEN_CANCEL_ZONE_REG]) {
     wireKeypress(reg, () => {
-      if (typeof o.onClose === 'function') o.onClose({ reason: 'cancel', regIndex: reg });
+      if (o.onClosed) {
+        closing = true;
+        playOut(INVEN_CANCEL_REST, INVEN_CANCEL_SWEEP);
+      }
+      o.onClose?.({ reason: 'cancel', regIndex: reg });
     });
   }
   for (const group of [INVEN_PASS_TOUCH_3V, INVEN_PASS_TOUCH_3H, INVEN_PASS_TOUCH_6G, INVEN_PASS_TOUCH_6R]) {
@@ -830,6 +885,7 @@ export function createCflUiInvenForm(parsedForm, opts = {}) {
       const p = patch && typeof patch === 'object' ? patch : {};
       if ('tables' in p) tables = p.tables ?? null;
       if ('items' in p || 'slots' in p || 'imgSets' in p || 'imgNos' in p) {
+        initialized = true;
         items = buildItemsFromSource(p, tables);
       }
       if ('curSelSlot' in p || 'curSlot' in p || 'selected' in p || 'curItem' in p) {

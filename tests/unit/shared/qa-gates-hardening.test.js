@@ -145,7 +145,7 @@ test('qa-static-arch: synthetic core->render inversion and isolated unreachable 
   assert.equal(ratchet.legacyInversions, analysis.layerInversions.length, 'baselined inversions stay legacy');
 });
 
-test('qa-gate tiers: Pack 6 split suites classify as T3/T4/T1 with zero unclassified files', () => {
+test('qa-gate tiers: Pack 6 split suites classify as T1/T2/T3/T4 with zero unclassified files', () => {
   const tiersConfig = loadTiersConfig(path.join(ROOT, 'scripts/lib/qa-gate/tiers.json'));
   const classified = classifyTests(ROOT, tiersConfig);
   assert.deepEqual(classified.unclassified, [], 'every test file must classify');
@@ -162,10 +162,18 @@ test('qa-gate tiers: Pack 6 split suites classify as T3/T4/T1 with zero unclassi
   assert.equal(buildProfile.pack, 'pack6');
   assert.equal(buildProfile.exclusive, true);
 
+  // Direct host/boot.js import makes this host-ast and therefore T2 rather than fast T1.
   const completion = byPath.get('tests/unit/rop6/p4-pack6-completion.test.js');
   assert.ok(completion, 'p4-pack6-completion.test.js is classified');
-  assert.equal(completion.tier, 'T1');
+  assert.equal(completion.tier, 'T2');
+  assert.equal(completion.tags.includes('host-ast'), true, 'p4-pack6-completion.test.js carries the host-ast tag');
   assert.equal(completion.pack, 'pack6');
+
+  const tutorialClock = byPath.get('tests/unit/rop6/rop6-tutorial-clock.test.js');
+  assert.ok(tutorialClock, 'rop6-tutorial-clock.test.js is classified');
+  assert.equal(tutorialClock.tier, 'T1');
+  assert.equal(tutorialClock.tags.includes('fast'), true, 'rop6-tutorial-clock.test.js carries the fast tag');
+  assert.equal(tutorialClock.pack, 'pack6');
 
   const patchPolicy = byPath.get('tests/unit/shared/patch-policy-unify.test.js');
   assert.ok(patchPolicy, 'patch-policy-unify.test.js is classified');

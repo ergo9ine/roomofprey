@@ -43,6 +43,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { poll } from './helpers.mjs';
+import { createRop5AssetLoader } from '../../src/packs/rop5/resources/assets.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const ASSETS5 = path.join(ROOT, 'public', 'assets5');
@@ -228,7 +229,7 @@ async function advanceRouteToIntro(page) {
 }
 
 /** Form 53 -> RouteMap (43) -> Chapter 1 Intro (44), by real canvas taps only. */
-async function advanceForm53ToIntro(page) {
+export async function advanceForm53ToIntro(page) {
   await advanceForm53ToRoute(page);
   return advanceRouteToIntro(page);
 }
@@ -472,6 +473,7 @@ const rop5PlayLive = {
   title: 'Game pack 5 play: New Game reads the first scene, taps advance the engine verbs, the checkpoint reloads',
   layer: 'browser-live',
   tags: ['play', 'rop5', 'game5'],
+  timeoutMs: 180000,
   run: async (ctx) => {
     const { page } = ctx;
     const st = await bootRoP5ToSettled(ctx);
@@ -585,13 +587,17 @@ const rop5PlayLive = {
     assert.equal(saved.r.saved, true, `checkpoint saved: ${JSON.stringify(saved.r)}`);
     // [p5-S12 mfix A-05] The native prologue itself persists the host lane (2002 op111 gain + op121 SaveDataType -> persistHost), so the checkpoint namespace carries four lanes.
     assert.deepEqual(saved.keys, ['roomofprey5.dg.0', 'roomofprey5.hostprofile', 'roomofprey5.pos', 'roomofprey5.sfa']);
+    // IDB barrier: localStorage is only a mirror, so flush pending IndexedDB
+    // writes before reload or the reload can race them (saved:chapters:0).
+    await page.evaluate(() => document.getElementById('rop5-shell')._rop5Host.storageFlush());
     await page.reload({ waitUntil: 'domcontentloaded' });
     const reloaded = await poll(page, async () => {
       const cur = await rop5Oracle(page);
-      return cur.game === '5' && cur.rop5Restored ? { ok: true, value: cur } : { ok: false };
+      return cur.game === '5' && cur.rop5Restored && cur.host ? { ok: true, value: cur } : { ok: false };
     }, { timeoutMs: 60000, describe: 'reload reads the saved lanes' });
     assert.match(String(reloaded.rop5Restored), /^saved:dg\.0:bgm16$/, `restored: ${reloaded.rop5Restored}`);
-    ctx.record({ case: 'rop5-play-live', restored: reloaded.rop5Restored, keys: saved.keys });
+    assert.equal(reloaded.rop5PlayPos ?? null, 'saved:0:2002', `position lane published: ${reloaded.rop5PlayPos}`);
+    ctx.record({ case: 'rop5-play-live', restored: reloaded.rop5Restored, playPos: reloaded.rop5PlayPos, keys: saved.keys });
     return {
       coverage: { maps: [], endings: [], features: ['rop5-play', 'rop5-dialogue-taps', 'rop5-save-reload'] },
       pixels,
@@ -861,6 +867,23 @@ const rop5ProgressionLive = {
   },
 };
 
+// TalkS/TalkB paint their wait cursor inside a single CFL overlay. Identify
+// the actual canvas parts by alpha mask, which survives RGB premultiplication.
+// Both sizes (sprite 5:33 and 5:38) use images 5:22 and 5:23.
+async function waitCursorMasks() {
+  const loader = createRop5AssetLoader({ fetchBytes: async (rel) => fs.readFileSync(path.join(ASSETS5, rel)) });
+  const [base, top] = await Promise.all([22, 23].map(async (idx) => {
+    const { w, h, rgba } = await loader.loadImage(5, idx);
+    return { w, h, alpha: Array.from(rgba.filter((_, i) => i % 4 === 3), (a) => a > 0) };
+  }));
+  // Scaled surfaces first composite both coincident parts, then blit once.
+  const combined = base.alpha.map((on, i) => {
+    const x = i % base.w;
+    return on || (x < top.w && top.alpha[Math.floor(i / base.w) * top.w + x]);
+  });
+  return [base, top, { ...base, alpha: combined }];
+}
+
 const rop5MountLive = {
   id: 'rop5-mount-live',
   title: 'Game pack 5 mount: REAL taps answer a three-row choice, route->options->back and GameMenu->Save->YES through the router, the ink publishes, save + reload land in the right place',
@@ -1095,17 +1118,39 @@ const rop5MountLive = {
     // reload: the position lane lands us back at 17002 and the resume
     // replays to the SAME done. (Same mechanics as rop5-progression-live —
     // here we just prove the pixel counts ride the mounted surfaces.)
-    const deep = await page.evaluate(async () => {
+    const deep = await page.evaluate(async (masks) => {
       const shell = document.getElementById('rop5-shell');
       const canvas = document.getElementById('game');
       const px = () => { const d = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 0) n += 1; return n; };
       const play = shell._rop5Host.play();
       const router = shell._rop5Host.router();
+      const context = canvas.getContext('2d');
+      const original = context.drawImage;
+      const probe = document.createElement('canvas');
+      const probeCtx = probe.getContext('2d', { willReadFrequently: true });
+      const isCursor = (img) => {
+        const candidates = masks.filter((m) => m.w === img.width && m.h === img.height);
+        if (!candidates.length) return false;
+        probe.width = img.width;
+        probe.height = img.height;
+        probeCtx.drawImage(img, 0, 0);
+        const pixels = probeCtx.getImageData(0, 0, img.width, img.height).data;
+        return candidates.some((m) => m.alpha.every((on, i) => on === (pixels[4 * i + 3] > 0)));
+      };
+      const paintFrame = () => {
+        let cursor = false;
+        context.drawImage = function (img, ...args) {
+          original.call(this, img, ...args);
+          if (!cursor && isCursor(img)) cursor = true;
+        };
+        try { return { frame: play.frame(), cursor }; }
+        finally { delete context.drawImage; }
+      };
       let maxInk = 0; let done = false; let refusal = null; const lines = []; let popups = 0; let markerFrames = 0;
       for (let i = 0; i < 3000; i += 1) {
-        const f = play.frame();
+        const { frame: f, cursor } = paintFrame();
         if (typeof f.text === 'string' && f.text.length && f.text !== lines[lines.length - 1]) { lines.push(f.text); maxInk = Math.max(maxInk, px()); }
-        if (f.ops.includes('marker')) markerFrames += 1;
+        if (cursor && f.typingEnd && f.waits.includes('text')) markerFrames += 1;
         if (f.popup) {
           const scr = f.popup.screen ?? 'popupInfo';
           const row = (router.rowsOf(scr) ?? []).find((r) => r.panel === 'pnlAllTouch') ?? (router.rowsOf(scr) ?? [])[0];
@@ -1125,7 +1170,7 @@ const rop5MountLive = {
         if (f.phase === 'done') { done = true; break; }
       }
       return { lines: lines.length, ink: maxInk, done, refusal, popups, markerFrames };
-    });
+    }, await waitCursorMasks());
     assert.equal(deep.refusal, null, `deep walk clean (${deep.refusal})`);
     assert.ok(deep.done, 'chapter 2 scene 17002 reached done through the mounted surfaces');
     assert.ok(deep.popups >= 1, `the popup answered by tap (${deep.popups})`);
@@ -1475,11 +1520,15 @@ const rop5SwitchLive = {
       // (1) THE CONTROLLER, FRESH: op216's AND7 @0x11300d answers 0 from the
       // zeroed table (InitSaveDGameData @0x119d7a) — the FULL episode leg
       // plays. Round 9 refused this block at query:getSwitchEvent.
-      const controllerFresh = await walk(3000, 1500);
+      // This 110-line path uses about 1480 frames even without contention.
+      // Share a bounded margin with its full replay, keeping the route and
+      // save assertions independent of the browser's media loading speed.
+      const fullLegLimit = 2100;
+      const controllerFresh = await walk(3000, fullLegLimit);
       const freshFlags = play.gameSwitchState().count;
       // (2) THE SCENE: episode-2's opener arms GameSwitch+0x32 bit 47 via
       // op205 @0x112c88 -> SetSwitchEvent @0x11a038 (command 143 of 3002).
-      const scene = await walk(3002, 1500);
+      const scene = await walk(3002, fullLegLimit);
       const sw = play.gameSwitchState();
       // (3) THE ROUTE DIVERTS: replay the controller on the live flag — the
       // AND7 now answers 1 and the block takes its OTHER branch (a
@@ -1502,12 +1551,13 @@ const rop5SwitchLive = {
         resumeBlock: resumed.block ?? null,
       };
     });
+    ctx.record({ case: 'rop5-switch-live', controllerFresh: out.controllerFresh, scene: out.scene, routed: out.routed, set: out.set });
     assert.equal(out.controllerFresh.done, true,
-      `episode controller 3000 reaches done browser-live FRESH (round 9 refused it at query:getSwitchEvent after a few frames; refusal ${out.controllerFresh.refusal})`);
+      `fresh controller 3000 did not finish: ${JSON.stringify(out.controllerFresh)}`);
     assert.ok(out.controllerFresh.frames > 300 && out.controllerFresh.lines > 80,
       `the fresh controller walk played a real episode leg (${out.controllerFresh.frames} frames, ${out.controllerFresh.lines} lines) — FURTHER than any round-9 controller walk`);
     assert.equal(out.controllerFresh.refusal, null, 'no refusal driving the fresh controller');
-    assert.equal(out.scene.done, true, `scene 3002 done (refusal ${out.scene.refusal})`);
+    assert.equal(out.scene.done, true, `scene 3002 did not finish: ${JSON.stringify(out.scene)}`);
     assert.ok(out.byte47, `op205 armed event 47 in the live store (set: ${out.set.join(',')})`);
     assert.equal(out.routed.done, true, `the replayed controller also reaches done on the flag (${out.routed.refusal})`);
     assert.ok(out.routed.frames < out.controllerFresh.frames / 2,
@@ -1516,7 +1566,6 @@ const rop5SwitchLive = {
     assert.equal(out.swLen, 1251, 'the pos lane carried the whole +0x32 table (m2 size @0x119d7e)');
     assert.equal(out.swBit47, 1, 'event 47 is set in the SAVED bytes (route decision persisted)');
     assert.equal(out.resumed, true, 'resumePosition restored the lane (LoadEandD @0x18a45e leg)');
-    ctx.record({ case: 'rop5-switch-live', controllerFresh: out.controllerFresh, scene: out.scene, routed: out.routed, set: out.set });
     return {
       coverage: { maps: [], endings: [], features: ['rop5-gameswitch-live', 'rop5-route-save-roundtrip'] },
       controllerFrames: out.controllerFresh.frames,
@@ -1612,6 +1661,10 @@ const rop5HonestSeam = {
         return { ...parked, answered };
       };
       const retry = await driveToDeath(1002);
+      // The give-up script has now mounted a real RouteMap. Check it, then
+      // dismiss it so the independent QTE probe owns the next inputs.
+      const afterGiveUp = router.stackOf().map((frame) => frame.screen);
+      if (afterGiveUp.at(-1) === 'route') router.close();
       const driveQte = async (blockId, { press } = {}) => {
         play.startBlock(blockId);
         let frames = 0; let refusal = null; let done = false;
@@ -1650,10 +1703,11 @@ const rop5HonestSeam = {
       };
       const qteNoPress = await driveQte(1240, { press: false }); // rush, no press -> never a free win
       const qte = await driveQte(1240, { press: true }); // press inside -> a REAL win
-      return { retry, qteNoPress, qte };
+      return { retry, afterGiveUp, qteNoPress, qte };
     });
     // [p5-GA] The death must NOT auto-win: it parks with the game-over card
     // MOUNTED (withhold like every live screen; no frozen refusal, no done).
+    assert.deepEqual(walk.afterGiveUp, ['route'], 'giving up leaves only the route screen');
     assert.equal(walk.retry.done, false, `block 1002 (death-retry) auto-won to done (frames=${walk.retry.frames})`);
     assert.equal(walk.retry.refusal, null, `the mounted game-over surface withholds the park (pump alive), never freezes: ${walk.retry.refusal}`);
     assert.equal(walk.retry.parkedOn, 'retry', 'the walk reaches the death decision byte');

@@ -3493,28 +3493,26 @@ test('S22-V02 cold notebook frame is uploaded/drawn before the parked CLR closes
         held: [], hold: true, uploads: [], draws: [], closedAt: null, sawOpen: false,
       };
       const heldSet = new Set(heldList);
-      // A cold GameMenu_LoadRes is a slow browser image request. Defer only the
-      // Image src assignment of the menu-only bank; every other request and
+      // A cold GameMenu_LoadRes is a slow AssetStore565 fetch request. Defer
+      // only the window.fetch of the menu-only bank; every other request and
       // the room/title art load normally. Releasing runs the production
-      // renderer.loadImage -> onload path unchanged.
-      const srcDesc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
-      Object.defineProperty(HTMLImageElement.prototype, 'src', {
-        configurable: true,
-        get() { return srcDesc.get.call(this); },
-        set(value) {
-          let pathname = null;
-          try { pathname = new URL(String(value), location.href).pathname; } catch { pathname = null; }
-          if (probe.hold && pathname && heldSet.has(pathname)) {
-            probe.held.push({ img: this, value: String(value) });
-            return;
-          }
-          srcDesc.set.call(this, value);
-        },
-      });
+      // AssetStore565 path unchanged.
+      const origFetch = window.fetch.bind(window);
+      window.fetch = function (input, init) {
+        const raw = typeof input === 'string' ? input : (input?.url ?? String(input));
+        let pathname = null;
+        try { pathname = new URL(raw, location.href).pathname; } catch { pathname = null; }
+        if (probe.hold && pathname && heldSet.has(pathname)) {
+          return new Promise((resolve, reject) => { probe.held.push({ input, init, resolve, reject }); });
+        }
+        return origFetch(input, init);
+      };
       probe.release = () => {
         probe.hold = false;
         const queued = probe.held.splice(0);
-        for (const { img, value } of queued) srcDesc.set.call(img, value);
+        for (const { input, init, resolve, reject } of queued) {
+          origFetch(input, init).then(resolve, reject);
+        }
         return queued.length;
       };
       // Observe the production presenter's physical calls on the pack-2

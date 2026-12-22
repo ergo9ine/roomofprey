@@ -57,6 +57,7 @@ import {
   dmFillRectRGB, dmFillRectAlphaRGB, rop2MenuFramePopupXYWH, rop2MenuFrameRoundLineRect,
   rop2MenuFrameSelRectColor, rop2MenuFrameItemDscBox, rop2MenuFrameScrollBar,
 } from './prim565.js';
+import { blitRop2Image, blitRop2SpritePart } from './rop2-draw.js';
 
 /** _lcdG metrics (DM_Initialize 0x37de8) — the 240x400 REFERENCE instance.
  *  The ORIGINAL never bakes these: DM_Initialize writes them live from the
@@ -826,10 +827,14 @@ export function validateRoP2TitleAssets(ops, assets = {}) {
 /* ------------------------------------------------------------------ paint */
 
 function blit(ctx, image, x, y, alpha = 1) {
-  const prev = ctx.globalAlpha;
-  ctx.globalAlpha = prev * alpha;
-  ctx.drawImage(image, Math.round(x), Math.round(y));
-  ctx.globalAlpha = prev;
+  // alpha === 1 delegates without an alpha255 override so a pre-set
+  // ctx.globalAlpha (< 1) survives the fallback draw untouched; any other
+  // alpha goes through blitRop2Image, which multiplies prevAlpha itself.
+  if (alpha === 1) {
+    blitRop2Image(ctx, image, x, y);
+    return;
+  }
+  blitRop2Image(ctx, image, x, y, { alpha255: Math.round(Math.max(0, Math.min(1, alpha)) * 255) });
 }
 
 /**
@@ -866,6 +871,33 @@ export function placeRoP2TitlePart(part) {
   return part;
 }
 
+/** One `sprite` draw op: resolve the cell, paint every part (wide parts via
+ *  `paintWidePartOp`, mirror/plain via the rop2-draw blit), and append the
+ *  audit entry. Extracted from paintRoP2TitlePlan to keep it within the
+ *  qa-standards ceilings; validation order and audit shape are unchanged. */
+function paintTitleSpriteOp(ctx, d, assets, audit) {
+  const rec = assets.sprites[d.sprite];
+  const images = assets.spriteImages[d.sprite];
+  const frame = drawSpriteCell(rec, [{ children: images.map((c) => ({ width: c.width, height: c.height })) }],
+    { action: d.action, dir: d.dir, cell: resolveDrawnCell(rec, d.action, d.dir, d.cell).drawnCell, x: d.x, y: d.y, flags: d.flags });
+  let n = 0;
+  const boxes = [];
+  for (const rawPart of frame.parts) {
+    const part = placeRoP2TitlePart(rawPart);
+    const surface = images[part.child];
+    if (!surface) throw new Error(`rop2 title paint: ${d.sprite} child ${part.child} missing`);
+    if (!Number.isInteger(part.left) || !Number.isInteger(part.top)) {
+      throw new Error(`rop2 title paint: ${d.sprite} child ${part.child} part box unresolved (no child w/h)`);
+    }
+    // All SP_drawSprite calls hardcode anchor 0x12 (@0x72184/@0x72194).
+    // drawSpriteCell centres every wide part on its footprint natively.
+    blitRop2SpritePart(ctx, part, surface, { paintWidePartOp, tag: 'title' });
+    boxes.push({ child: part.child, left: part.left, top: part.top, w: part.boxW ?? part.width, h: part.boxH ?? part.height });
+    n += 1;
+  }
+  audit.push({ kind: 'sprite', sprite: d.sprite, action: d.action, parts: n, boxes });
+}
+
 /** Execute a frozen title/menu plan on a 2D context (240x400 logical).
  *  Centre math mirrors HF_DrawTextAnchorH mode 1: x -= HF_GetWidth/2 via
  *  rope2TextWidth (native advance sum). */
@@ -883,41 +915,7 @@ export function paintRoP2TitlePlan(ctx, ops, assets = {}) {
         audit.push({ kind: 'menu-backdrop' }); // MARKER only — the host paints GameMenu_drawBack @0x47fd4 underneath (paintRoP2HostBackdrop); this painter never paints it
         break;
       case 'sprite': {
-        const rec = assets.sprites[d.sprite];
-        const images = assets.spriteImages[d.sprite];
-        const frame = drawSpriteCell(rec, [{ children: images.map((c) => ({ width: c.width, height: c.height })) }],
-          { action: d.action, dir: d.dir, cell: resolveDrawnCell(rec, d.action, d.dir, d.cell).drawnCell, x: d.x, y: d.y, flags: d.flags });
-        let n = 0;
-        const boxes = [];
-        for (const rawPart of frame.parts) {
-          const part = placeRoP2TitlePart(rawPart);
-          const surface = images[part.child];
-          if (!surface) throw new Error(`rop2 title paint: ${d.sprite} child ${part.child} missing`);
-          if (!Number.isInteger(part.left) || !Number.isInteger(part.top)) {
-            throw new Error(`rop2 title paint: ${d.sprite} child ${part.child} part box unresolved (no child w/h)`);
-          }
-          // All SP_drawSprite calls hardcode anchor 0x12 (@0x72184/@0x72194).
-          // drawSpriteCell centres every wide part on its footprint natively.
-          if (part.op === 'drawEffect') {
-            paintWidePartOp(ctx, part, surface, undefined, 'title');
-          } else if (part.op === 'drawImageMirror') {
-            ctx.save();
-            if (part.mode === 4) { // V mirror (mode 8 is H)
-              ctx.translate(part.left, part.top + surface.height);
-              ctx.scale(1, -1);
-            } else {
-              ctx.translate(part.left + surface.width, part.top);
-              ctx.scale(-1, 1);
-            }
-            ctx.drawImage(surface, 0, 0);
-            ctx.restore();
-          } else {
-            ctx.drawImage(surface, part.left, part.top);
-          }
-          boxes.push({ child: part.child, left: part.left, top: part.top, w: part.boxW ?? part.width, h: part.boxH ?? part.height });
-          n += 1;
-        }
-        audit.push({ kind: 'sprite', sprite: d.sprite, action: d.action, parts: n, boxes });
+        paintTitleSpriteOp(ctx, d, assets, audit);
         break;
       }
       case 'image': {

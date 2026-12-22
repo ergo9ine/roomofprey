@@ -14,7 +14,7 @@ import { PackError } from '../platform/primitives/errors.js';
 import { ResourceScope, releaseDrawable } from '../platform/adapters/resource-scope.js';
 import { createIndexedDbBackedStorage } from '../platform/adapters/storage-idb.js';
 import { createLocalStoragePort } from '../platform/adapters/storage-local.js';
-import { setActiveGamePack } from '../game/registry.js';
+import { setActiveGamePack } from '../game/active-pack.js';
 import { installHostGestureBoundary, observeHostLayout } from '../ui/gesture-gate.js';
 import { isInspectMode } from '../ui/frame-shell.js';
 import {

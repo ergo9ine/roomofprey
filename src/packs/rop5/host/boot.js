@@ -210,7 +210,7 @@ export function classifyRoP5Flick(dx, dy, elapsed) {
 // rotation, and releases the park through `session.resolveMinigameDialLock`
 // (the [0x144] result, RunEventScript @0x1624e8) — the QTE pattern.
 import { pressRoP5DialLock, moveRoP5DialLock, releaseRoP5DialLock, cancelRoP5DialLock } from '../core/minigames/dial.js';
-import { ROP5_SAVE_NS, createRoP5EandDPass } from '../core/save.js';
+import { ROP5_HOST_WRITE_POINTS, ROP5_SAVE_NS, createRoP5EandDPass } from '../core/save.js';
 import { createRoP5ServerData, loadRoP5HostProfile } from '../core/net.js';
 import { createRoP5ExtraPop } from '../ui/extra-unlock-popup.js';
 import { applyRoP5Patch } from '../core/patches/policy.js';
@@ -1689,7 +1689,7 @@ playBgmBySheetId(id) {
         throw new Error(`rop5 title: BGM id ${String(id)} outside SOUND rows 0..${rt.soundCount - 1}`);
       }
       const file = rt.audioFile(id);
-      rt.dispatchAudio({ k: 'play', bus: 0, ch: 0, id, loop: ROP5_LOOP_INFINITE, vol: 100 }, false);
+      rt.dispatchAudio({ k: 'play', bus: 0, ch: 0, id, loop: ROP5_LOOP_INFINITE, vol: 100 }, true);
       if (!rt.elements.has('bgm')) {
         if (!rt.createAudioElement) throw new Error('rop5 audio: createAudioElement required to sound');
         const el = rt.createAudioElement({ key: 'bgm', domId: 'rop5-bgm' });
@@ -2793,10 +2793,10 @@ function rop5MonoLayout(text, opts, measure) {
   }
 }
 
-function rop5MonoGlyphCums(bytes, layout, measure) {
+function rop5MonoGlyphCums(bytes, layout, measure, patchPolicy) {
   const out = [];
   for (const line of layout?.lines ?? []) {
-    const plain = stripRoP5Line(bytes, line.start, line.end);
+    const plain = stripRoP5Line(bytes, line.start, line.end, { patchPolicy });
     const cums = [];
     let acc = 0;
     let p = 0;
@@ -2815,7 +2815,7 @@ function rop5MonoGlyphCums(bytes, layout, measure) {
 
 function rop5MonoVisibleCount(text, opts, measure) {
   const laid = rop5MonoLayout(text, opts, measure);
-  const cums = rop5MonoGlyphCums(laid.bytes, laid.layout, measure);
+  const cums = rop5MonoGlyphCums(laid.bytes, laid.layout, measure, opts.patchPolicy);
   let count = 0;
   for (const line of cums) count += line.length;
   return { laid, cums, count };
@@ -3628,6 +3628,7 @@ function rop5ScreenFxEmitTransitions(sfx, next, onStateChange) {
   return out;
 }
 
+/** @param {boolean | {skip?: boolean, mount?: any, onStateChange?: (name: string, state: number) => void}} skipOrOpts */
 export function rop5StepScreenFx(sfx, skipOrOpts = false, maybeMount = null) {
   if (!sfx) return sfx;
   const asOpts = typeof skipOrOpts === 'object' && skipOrOpts !== null;
@@ -5358,11 +5359,11 @@ rt.touchParser = createRoP5TouchParser({ patchPolicy: rt.playPatchPolicy });
 rt.lastQteOps = [];
 rt.jigsow = null;
 rt.jigsowPending = null;
+rt.jigsowInputs = [];
 rt.jigsowGeom = null;
 }
 
 function rop5InitPlayB(rt) {
-rt.jigsowTouch = { down: null, up: false, point: null, held: false };
 rt.minigameMounted = null;
 rt.minigamePress = null;
 rt.minigameRefusal = null;
@@ -5558,6 +5559,7 @@ function rop5BindPlayBootHelpers(rt) {
   rt.rop5GoalBannerModel = rop5GoalBannerModel;
   rt.rop5MountRawImageSize = roP5MountRawImageSize;
   rt.rop5MonoFadeModel = (e, textIndex) => rop5MonoFadeModel(e, textIndex, {
+    patchPolicy: rt.playPatchPolicy,
     font: rt.slotFonts?.slot0 ?? ROP5_PLAY_FONTS.slot0.big,
     measure: rt.measureBytes ?? null,
   });
@@ -5656,6 +5658,12 @@ function rop5PlayBuildApi(rt, enterChapter) {
     gameSwitchBytes: () => rt.gameSwitch.serializeEvents(), // [p5-DA] the m2 lane shape
     mapBackOf: (idx) => rt.gameSwitch.getSwitchMapBackScpIdx(idx), // [p5-EA] op132's write
     collectionOf: (kind, idx) => rt.gameSwitch.getSwitchCollData(kind, idx), // [p5-S07] P5-C40
+    markEndingRead: (idx) => {
+      if (rt.gameSwitch.getSwitchExtra(0, idx) !== 1) return false;
+      rt.gameSwitch.setSwitchExtra(0, idx, 2);
+      rt.doSave(ROP5_HOST_WRITE_POINTS.extraMenuItemRead);
+      return true;
+    },
     extraOf: (kind, idx) => rt.gameSwitch.getSwitchExtra(kind, idx), // [p5-S07-mfix] A-02
     tutorialStateOf: () => rt.gameSwitch.tutorialState(), // GS+0x2c1b1 (op252 @0x11a6e4 / @0x11a750)
     setTutorialSwitch: (idx, val) => rt.gameSwitch.setTutorialSwitch(idx, val),
@@ -5806,12 +5814,14 @@ export function rop5PlayGameMenuMeta(rt) {
     goalIdx = rt.gameSwitch.getSwitchGoalIdx();
   } catch { /* expected: a fresh GameSwitch still answers goal -1 */ goalIdx = -1; }
   const curMap = rt.session?.mapState?.()?.cur;
-  const fieldMap = Number.isInteger(curMap) && curMap >= 0 ? curMap : rt.fieldMap;
+  // The mounted room is the one visible behind the pause menu. The VM's
+  // transition lane may still refer to the previous room on Continue.
+  const fieldMap = Number.isInteger(rt.fieldMap) && rt.fieldMap >= 0 ? rt.fieldMap : curMap;
   return {
     mainGoal: rop5GoalText(rt.tables, goalIdx),
     subGoals: rop5SubGoalsForMeta(rt),
     goalIdx,
-    fieldMap: Number.isInteger(fieldMap) ? fieldMap : null,
+    fieldMap: Number.isInteger(fieldMap) && fieldMap >= 0 ? fieldMap : null,
     chapter: Number.isInteger(rt.chapter) ? rt.chapter : null,
   };
 }
@@ -5927,6 +5937,7 @@ function stepCutInAndCloseup(rt) {
     if (rt.mount && rt.cutin && !rt.cutin.torn) {
       const loading = rop5CutsceneLoading(rt, rt.cutin);
       rt.cutin = stepRoP5CutIn(rt.cutin, {
+        patchPolicy: rt.playPatchPolicy,
         skip: !!rt.session.state().skip, // [p5-EA H-DB2] u8[ev+8] @0x1418dc -> InitCutIn
         // (the fast-forward release leg BB specified; without it the mounted
         // cut-in can only self-end on the art sprite wrap, so a real skip tap

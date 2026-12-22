@@ -1085,10 +1085,25 @@ test('BUG-11: stalled Range socket times out, aborts signal, and releases schedu
   assert.equal(await bgP, 'bg-done', 'background queue resumes once hung foreground fetch times out');
   assert.equal(bgRan, true);
 
-  // Verify Pack 6 host (src/packs/rop6/index.js) routes both fetchJson6 and createRoP6RangeFetch through rop6Rb.net.
-  assert.match(ROP6_INDEX_SRC, /const fetchJson6 = \(rel\) => rop6Rb\.net\.run\(rel, async \(\) => \{/);
-  assert.match(ROP6_INDEX_SRC, /fetchRange: createRoP6RangeFetch\(\{[\s\S]{0,360}?rop6Rb\.net\.failed\(/);
-  assert.match(ROP6_INDEX_SRC, /onSuccess: \(rel\) => \{ rop6Rb\.net\.ok\(rel\); \}/);
+  // Verify Pack 6 host wiring sends the same rop6Rb through the fetchers and the PH2 profile.
+  const hostStart = ROP6_INDEX_SRC.indexOf('export async function startRoP6(');
+  const hostEnd = ROP6_INDEX_SRC.indexOf('\nexport async function bootPack6(', hostStart);
+  assert.ok(hostStart > 0 && hostEnd > hostStart);
+  const hostBlock = ROP6_INDEX_SRC.slice(hostStart, hostEnd);
+  const fetchersAt = ROP6_INDEX_SRC.indexOf('function createRop6Fetchers(rb, readBody) {');
+  const profileAt = ROP6_INDEX_SRC.indexOf('function createRop6Ph2ProfileForBoot(deps) {', fetchersAt);
+  const profileEnd = ROP6_INDEX_SRC.indexOf('\nexport async function startRoP6(', profileAt);
+  assert.ok(fetchersAt > 0 && profileAt > fetchersAt && profileEnd > profileAt);
+  const fetchersBlock = ROP6_INDEX_SRC.slice(fetchersAt, profileAt);
+  const profileBlock = ROP6_INDEX_SRC.slice(profileAt, profileEnd);
+
+  assert.match(hostBlock, /createRop6Fetchers\(rop6Rb, rop6DpRead\)/);
+  assert.match(hostBlock, /createRop6Ph2ProfileForBoot\(\{[^}]*?fetchBytes6, fetchJson6, [^}]*?rb: rop6Rb,/);
+  assert.match(fetchersBlock, /const fetchJson6 = \(rel\) => rb\.net\.run\(rel, async \(\) => \{/);
+  assert.match(fetchersBlock, /const fetchBytes6 = \(rel\) => rb\.net\.run\(rel, async \(\) => \{/);
+  assert.match(profileBlock, /fetchBytes: deps\.fetchBytes6,\s+fetchJson: deps\.fetchJson6,\s+fetchRange: createRoP6RangeFetch\(\{/);
+  assert.match(profileBlock, /fetchRange: createRoP6RangeFetch\(\{[\s\S]{0,420}?onFailure: \(rel, err\) => \{[\s\S]{0,360}?deps\.rb\.net\.failed\(rel,/);
+  assert.match(profileBlock, /fetchRange: createRoP6RangeFetch\(\{[\s\S]{0,700}?onSuccess: \(rel\) => \{ deps\.rb\.net\.ok\(rel\); \} \}\),/);
 });
 
 // ---------------------------------------------------------------------------
@@ -1103,14 +1118,17 @@ test('BUG-12: startRoP6 outer boot catch calls rop6DpLoadingStop() before paintR
 
   // Hoisted before outer try so outer catch can invoke it.
   const hoistAt = block.indexOf('let rop6DpLoadingStop = () => {};');
-  const tryAt = block.indexOf('try {', hoistAt);
-  assert.ok(hoistAt > 0 && tryAt > hoistAt, 'rop6DpLoadingStop hoisted above startRoP6 outer try');
+  const releaseAt = block.indexOf('const releaseBootResources = () => {', hoistAt);
+  const tryAt = block.indexOf('\n  try {', releaseAt);
+  assert.ok(hoistAt > 0 && releaseAt > hoistAt && tryAt > releaseAt, 'stop hook and cleanup precede the outer try');
+  assert.match(block.slice(releaseAt, tryAt), /^\s*rop6DpLoadingStop\(\);/m, 'cleanup stops the loading frame');
+  assert.match(block.slice(tryAt), /rop6DpLoadingStop = loading\.stop;/, 'the real stop hook replaces the no-op');
 
-  // Outer catch calls rop6DpLoadingStop() before paintRoP6Refusal.
+  // The same cleanup is used by early returns and the outer catch.
   const outerCatchAt = block.lastIndexOf('} catch (error) {');
   assert.ok(outerCatchAt > 0);
   const outerCatch = block.slice(outerCatchAt);
-  const stopAt = outerCatch.indexOf('rop6DpLoadingStop();');
+  const stopAt = outerCatch.indexOf('releaseBootResources();');
   const paintAt = outerCatch.indexOf('paintRoP6Refusal(');
   assert.ok(stopAt > 0 && paintAt > stopAt, 'outer catch stops loading rAF BEFORE painting refusal');
 

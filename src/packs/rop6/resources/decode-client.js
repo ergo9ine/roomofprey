@@ -348,6 +348,9 @@ function buildDecodeClient(d) {
     child: (key, name, span, { want = false } = {}) => decodeRequest(d, 'child', { key, name, span: compact(span), want }, key),
     /** One image's RGBA out of a resident child (pinned to the same worker slot as `child(key)`). */
     image: (key, { info, offset, byteLength, atlasBit12 = false }) => decodeRequest(d, 'image', { key, info, offset, byteLength, atlasBit12 }, key),
+    /** Image retry with a compact span copy for restoring a missing child. */
+    restoreImage: (key, name, span, { info, offset, byteLength, atlasBit12 = false }) =>
+      decodeRequest(d, 'image', { key, name, span: compact(span), info, offset, byteLength, atlasBit12 }, key),
     /** LZMA-alone payloads (xlsx leaves, script chunks): [{key, bytes}] -> [{key, out}]. */
     alone: (items) => decodeAlone(d, items),
     drop: (key = null) => decodeDrop(d, key),

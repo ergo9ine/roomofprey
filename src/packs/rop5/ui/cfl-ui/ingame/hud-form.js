@@ -4,8 +4,8 @@
  * A fresh `createCflUiForm` per call (non-singleton). Hydrates Form 1
  * (`OnConstruct 0x14be44`) rest, pressed, and appear-leg sprite groups
  * for Pass/Item (`SET_3`), MenuBut (`SET_231`), BackButton (`SET_6`, art
- * shifted by `SetBackButtonPosition 0x14aedc` = `-160` while touch reg 87
- * keeps its anchored rect), ObserveButton (`SET_919` normal `0..3` and
+ * shifted by `SetBackButtonPosition 0x14aedc` = `-160` with matching web hit
+ * target on reg 87), ObserveButton (`SET_919` normal `0..3` and
  * activated `4..7` plus `SET_1184:3` observe counter), TalkButton (`SET_8`),
  * optional equipped item icon + pass-character portrait/name slots, and the
  * `SET_30` / `SET_32:1` unread badge (`0x18b8f0`).
@@ -17,6 +17,7 @@
 
 import { CFL_UI_EVENT, CFL_UI_TOUCH_TYPE } from '../control.js';
 import { createCflUiForm } from '../form.js';
+import { centeredDigitX } from '../bitmap-numbers.js';
 import {
   cflUiAlphaByte,
   cflUiAnchoredBox,
@@ -33,6 +34,9 @@ const HUD_BACK_SHIFT_X = -160;
 const BACK_PANEL_REG = 57;
 const BADGE_DIGIT_SET = 32;
 const BADGE_DIGIT_IMG = 1;
+const BADGE_DIGIT_W = 11;
+const BADGE_DIGIT_H = 16;
+const BADGE_DIGIT_ADVANCE = 9;
 const OBSERVE_DIGIT_SET = 1184;
 const OBSERVE_DIGIT_IMG = 3;
 const OBSERVE_PLUS_IMG = 24;
@@ -264,10 +268,12 @@ function viewClipOf(form) {
 /**
  * Apply `SetBackButtonPosition 0x14aedc` horizontal offset (`-160`) to the
  * BackButton art container (reg 57) and its sprite children (regs 58..61).
- * Touch panel reg 87 keeps its anchored rect.
+ * On the web, move touch reg 87 with the visible arrow as in roP5HudLayout.
  * @param {any} form
  */
-function applyBackArtShift(form) {
+function applyBackShift(form) {
+  const target = form.controlByReg(HUD_GROUPS.backBtn.touchReg);
+  if (target?.rect) target.rect.x += HUD_BACK_SHIFT_X;
   const panel = form.controlByReg(BACK_PANEL_REG);
   if (!panel?.rect) return;
   panel.rect.x += HUD_BACK_SHIFT_X;
@@ -345,6 +351,22 @@ function paintStripDigits(ctx, entry, value, panelBox, plusEntry) {
   }
 }
 
+/** Paint `SET_32:1` badge digits as native 11x16 glyphs at a 9px advance, centred in the panel. */
+function paintBadgeDigits(ctx, entry, value, panelBox) {
+  if (!ctx || typeof ctx.drawImage !== 'function' || !entry || !(entry.w > 0) || !(entry.h > 0)) return;
+  const srcW = Math.max(1, Math.round(entry.w / 10));
+  const digits = String(value);
+  const startX = centeredDigitX(panelBox[0], panelBox[2], digits.length, BADGE_DIGIT_ADVANCE);
+  for (let i = 0; i < digits.length; i += 1) {
+    const digit = digits.charCodeAt(i) - 48;
+    if (digit < 0 || digit > 9) continue;
+    ctx.drawImage(
+      entry.drawable, digit * srcW, 0, srcW, entry.h,
+      startX + i * BADGE_DIGIT_ADVANCE, panelBox[1], BADGE_DIGIT_W, BADGE_DIGIT_H,
+    );
+  }
+}
+
 /** Paint + emit the Form 1 `SET_32:1` unread badge numeral on its active panel. */
 function emitBadgeNumberOp(arg, count) {
   const value = normalizeCount(count);
@@ -352,7 +374,7 @@ function emitBadgeNumberOp(arg, count) {
   const r = arg?.sender?.rect ?? { x: 0, y: 0, w: 0, h: 0 };
   const box = cflUiAnchoredBox([r.x, r.y, r.w, r.h], 'left', 'top');
   const entry = resolveImageEntry(arg?.assets, BADGE_DIGIT_SET, BADGE_DIGIT_IMG);
-  paintStripDigits(arg?.ctx, entry, value, box, null);
+  paintBadgeDigits(arg?.ctx, entry, value, box);
   if (typeof arg?.traceSink !== 'function') return;
   arg.traceSink({
     kind: 'number',
@@ -711,7 +733,7 @@ function snapshotState(state) {
  *   onObserve?: ((arg: any) => void) | null,
  *   onPassToggle?: ((arg: any) => void) | null,
  * }} [opts]
- * @returns {{ form: any, setState: (patch: any) => void, getState: () => any, setPressedPanel: (panel: string | null) => void, getPressedPanel: () => string | null, setHudVisible: (visible: boolean) => void, setControlsState: (patch: any) => void }}
+ * @returns {{ form: any, setState: (patch: any) => void, getState: () => any, setPressedPanel: (panel: string | null) => void, getPressedPanel: () => string | null, setHudVisible: (visible: boolean) => void, beginDialogue: () => void, setControlsState: (patch: any) => void }}
  */
 export function createCflUiHudForm(parsedForm, opts = {}) {
   const o = opts && typeof opts === 'object' ? opts : {};
@@ -747,7 +769,7 @@ export function createCflUiHudForm(parsedForm, opts = {}) {
   };
   applyControlsPatch(state, o);
 
-  applyBackArtShift(form);
+  applyBackShift(form);
   syncSpriteClips(form);
   for (const key of HUD_GROUP_KEYS) {
     const spec = HUD_GROUPS[/** @type {keyof typeof HUD_GROUPS} */ (key)];
@@ -776,6 +798,26 @@ export function createCflUiHudForm(parsedForm, opts = {}) {
     setHudVisible(visible) {
       state.hudVisible = Boolean(visible);
       syncAllVisibility(form, state, appearDone);
+    },
+    // Entering conversation keeps the item tab and plays the authored
+    // exit animations on the other buttons. Disable their hit regions now.
+    beginDialogue() {
+      const exits = [];
+      for (const key of ['menuBut', 'backBtn', 'observeBtn', 'talkBtn']) {
+        const group = key === 'observeBtn' && state.observeActive ? OBSERVE_ACTIVE_SPEC : HUD_GROUPS[key];
+        if (!state[group.visKey] || !isGroupAllowed(key, state)) continue;
+        state[group.visKey] = false;
+        exits.push(group.appear + 1);
+      }
+      syncAllVisibility(form, state, appearDone);
+      for (const reg of exits) {
+        const ctrl = form.controlByReg(reg);
+        showControl(ctrl, true);
+        form.setEventHandler(reg, CFL_UI_EVENT.SPRITE_END, () => {
+          showControl(ctrl, false);
+          return true;
+        });
+      }
     },
     setControlsState,
   };

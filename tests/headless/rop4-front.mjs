@@ -19,6 +19,27 @@ export async function tapFrontControl(page, label, tap, { timeoutMs = 60000 } = 
   }
 }
 
+async function waitForOp74Settle(page, before) {
+  const until = Date.now() + 450;
+  while (Date.now() < until) {
+    await page.waitForTimeout(40);
+    const cur = await page.evaluate(() => {
+      const boot = document.getElementById('rop4-shell')._rop4Boot;
+      const canvas = document.getElementById('game');
+      const fx = [...(boot?.session?.effects ?? [])].reverse().find((e) => e?.type === 'dialogue');
+      return {
+        wait: boot?.session?.wait ?? null,
+        op: fx?.opcode ?? null,
+        event: canvas?.dataset?.rop4Event ?? null,
+        caption: canvas?.dataset?.rop4Caption ?? null,
+      };
+    });
+    if (cur.wait !== 'dialogue' || (cur.op !== 74 && cur.event !== 'dialogue:74') || cur.caption !== before.caption) {
+      return;
+    }
+  }
+}
+
 /**
  * Answer the entry waits of a fresh game like a player and return once the room rests idle. The funnel PARKS the entry line (TickMovie BUSY
  * terminus @0x86dd0, released only by the box-tap OK @0x86d30), and the script behind it (audio ops, frame-clock waits) only continues after
@@ -40,10 +61,14 @@ export async function drainEntryToIdle(page, { stableMs = 1200, timeoutMs = 9000
     }
     idleSince = null;
     if (wait === 'dialogue') {
-      const aimed = await page.evaluate(() => {
+      const before = await page.evaluate(() => {
         const boot = document.getElementById('rop4-shell')._rop4Boot;
-        if (boot?.session?.wait !== 'dialogue') return false;
+        if (boot?.session?.wait !== 'dialogue') return null;
         const canvas = document.getElementById('game');
+        const fx = [...(boot.session.effects ?? [])].reverse().find((e) => e?.type === 'dialogue');
+        const op = fx?.opcode ?? null;
+        const event = canvas.dataset.rop4Event ?? null;
+        const caption = canvas.dataset.rop4Caption ?? null;
         const rect = canvas.getBoundingClientRect();
         const init = {
           clientX: rect.left + (200.5 * rect.width) / 400, clientY: rect.top + (120.5 * rect.height) / 240,
@@ -51,9 +76,13 @@ export async function drainEntryToIdle(page, { stableMs = 1200, timeoutMs = 9000
         };
         canvas.dispatchEvent(new PointerEvent('pointerdown', { ...init, buttons: 1 }));
         canvas.dispatchEvent(new PointerEvent('pointerup', { ...init, buttons: 0 }));
-        return true;
+        return { op, event, caption };
       });
-      if (aimed) onTap();
+      if (before) onTap();
+      if (before && (before.op === 74 || before.event === 'dialogue:74')) {
+        await waitForOp74Settle(page, before);
+        continue;
+      }
     }
     await page.waitForTimeout(60);
   }

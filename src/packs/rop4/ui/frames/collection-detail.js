@@ -243,112 +243,113 @@ export class CollectDetail extends BaseFrame {
     return sel1;
   }
 
-  /** CollectDetail::PD_SetInfo(caller, button) @0x53558: fills the page of the caller's selected entry (button 0xb / 0xc: next / previous). */
-  pdSetInfo(caller, button) {
+  pdAdvanceMenu(frame, button) {
+    if (button === 0xb) frame.menu.keyLeftRight(8);
+    else if (button === 0xc) frame.menu.keyLeftRight(4);
+  }
+
+  pdUpdateArrows(fp) {
+    this.UI_SetComponentActivated(0xb, this.count - 1 > fp);
+    this.UI_SetComponentActivated(0xc, fp > 0);
+  }
+
+  pdSetPictureButton(b4) {
+    if (b4 === 0xff) this.UI_SetComponentActivated(0xd, false);
+    else { this.picIdx = b4; this.UI_SetComponentActivated(0xd, true); }
+  }
+
+  pdSetMissionInfo(button) {
+    const g = this.host.game;
+    const rows = this.host.services.csvRows;
+    this.descShown = 0;
+    const ms = this.ref(9);
+    this.pdAdvanceMenu(ms, button);
+    const mid = g.missionListAt(s16(ms.menu.getCurSel()));
+    const row = rows.mission(mid);
+    this.setTitle(mid + 1, 2, row.title);
+    this.group = row.group;
+    if (g.getMissionSwitch(mid) !== 0 || s8(this.group) <= 0) { this.descShown = 1; this.body = row.desc; } else this.descShown = 0;
+    return s16(ms.menu.getCurSel());
+  }
+
+  pdSetEndingInfo(button) {
     const h = this.host;
     const g = h.game;
     const rows = h.services.csvRows;
+    const ce = this.ref(8);
+    this.endScene = -1;
+    this.pdAdvanceMenu(ce, button);
+    const eid = s8(ce.list[s16(ce.menu.getCurSel())]);
+    const sw = g.getSwitchEnd(eid);
+    this.known = 1;
+    if (sw === 0) this.known = 0;
+    else if (sw === 1) g.setSwitchEnd(eid, 2);
+    if (sw === 1 || sw === 2) g.persistCollectionRead?.('endings', eid);
+    const e2 = s8(ce.list[s16(ce.menu.getCurSel())]);
+    const fp = s16(ce.menu.getCurSel());
+    const row = rows.ending(e2);
+    this.setTitle(e2 + 1, 2, row.title);
+    this.line = rows.charName(s8(row.b1));
+    if (this.known === 0) {
+      if (applyRoP4Patch(h.patchPolicy, 'ROP4-B04', 'collectDetail.lockedEndingMask', { endingId: e2 })) {
+        this.title = [];
+        this.line = null;
+      }
+      this.header = this.getString(0xca);
+      return fp;
+    }
+    this.body = row.desc;
+    if (h.cGVar.f0a !== 0) return fp;
+    if (s16(row.scene) === -1) this.UI_SetComponentActivated(0xd, false);
+    else { this.endScene = s16(row.scene); this.UI_SetComponentActivated(0xd, true); }
+    return fp;
+  }
+
+  pdSetProfileInfo(button) {
+    const g = this.host.game;
+    const rows = this.host.services.csvRows;
+    const pf = this.ref(5);
+    this.pdAdvanceMenu(pf, button);
+    for (let k = 0; k < this.count; k += 1) { // the profile frame below keeps its cells in step
+      const sw = g.getSwitchProfile(s8(g.profileIdAt(k)));
+      if (sw === 1) pf.UI_SetComponentAction(0xb + k, 2, false);
+      else if (sw === 2) pf.UI_SetComponentAction(0xb + k, 0, false);
+    }
+    const sel = s16(pf.menu.getCurSel());
+    const pid = g.profileIdAt(sel);
+    const sw = g.getSwitchProfile(s8(pid));
+    if (sw === 1) {
+      g.setSwitchProfile(s8(pid), 2);
+      g.persistCollectionRead?.('profile', s8(pid));
+      pf.UI_SetComponentAction(sel + 0xb, 1, false);
+    }
+    const sel2 = s16(pf.menu.getCurSel());
+    const id = g.profileIdAt(sel2);
+    const row = rows.profile(id);
+    this.setTitle(id - 10 * s8(pf.charIdx) + 1, 2, row.subject);
+    this.line = rows.room(s8(row.b1)).name;
+    this.body = row.desc;
+    if (s8(row.pic) === -1) this.UI_SetComponentActivated(0xd, false);
+    else { this.picIdx = row.pic; this.UI_SetComponentActivated(0xd, true); }
+    return sel2;
+  }
+
+  /** CollectDetail::PD_SetInfo(caller, button) @0x53558: fills the page of the caller's selected entry (button 0xb / 0xc: next / previous). */
+  pdSetInfo(caller, button) {
     this.known = 0;
     this.title = [];
     this.line = null;
     this.body = null;
     this.UI_SetComponentActivated(0xd, false);
-    let fp = 0; // the caller's menu cell the arrows compare with
-    const arrows = () => {
-      if (this.count - 1 > fp) {
-        this.UI_SetComponentActivated(0xb, true);
-        this.UI_SetComponentActivated(0xc, fp > 0);
-      } else {
-        this.UI_SetComponentActivated(0xb, false);
-        this.UI_SetComponentActivated(0xc, fp > 0);
-      }
-    };
-    const picture = (b4) => { // @0x53d30 / @0x53764: the picture button follows the row's picture byte
-      if (b4 === 0xff) this.UI_SetComponentActivated(0xd, false);
-      else { this.picIdx = b4; this.UI_SetComponentActivated(0xd, true); }
-    };
+    let fp = 0;
     switch (caller) {
-      case 7: // a keyword
-        fp = this.pdSetKeywordInfo(button, picture);
-        arrows();
-        return;
-      case 9: { // a mission
-        this.descShown = 0;
-        const ms = this.ref(9);
-        if (button === 0xb) ms.menu.keyLeftRight(8);
-        else if (button === 0xc) ms.menu.keyLeftRight(4);
-        const mid = g.missionListAt(s16(ms.menu.getCurSel()));
-        const row = rows.mission(mid);
-        this.setTitle(mid + 1, 2, row.title);
-        this.group = row.group;
-        if (g.getMissionSwitch(mid) !== 0 || s8(this.group) <= 0) { this.descShown = 1; this.body = row.desc; } else this.descShown = 0;
-        fp = s16(ms.menu.getCurSel());
-        arrows();
-        return;
-      }
-      case 8: { // an ending
-        const ce = this.ref(8);
-        this.endScene = -1;
-        if (button === 0xb) ce.menu.keyLeftRight(8);
-        else if (button === 0xc) ce.menu.keyLeftRight(4);
-        const eid = s8(ce.list[s16(ce.menu.getCurSel())]);
-        const sw = g.getSwitchEnd(eid);
-        this.known = 1;
-        if (sw === 0) this.known = 0;
-        else if (sw === 1) g.setSwitchEnd(eid, 2);
-        if (sw === 1 || sw === 2) g.persistCollectionRead?.('endings', eid);
-        const e2 = s8(ce.list[s16(ce.menu.getCurSel())]);
-        fp = s16(ce.menu.getCurSel());
-        const row = rows.ending(e2);
-        this.setTitle(e2 + 1, 2, row.title);
-        this.line = rows.charName(s8(row.b1));
-        if (this.known === 0) {
-          if (applyRoP4Patch(h.patchPolicy, 'ROP4-B04', 'collectDetail.lockedEndingMask', { endingId: e2 })) {
-            this.title = [];
-            this.line = null;
-          }
-          this.header = this.getString(0xca);
-          arrows();
-          return;
-        }
-        this.body = row.desc;
-        if (h.cGVar.f0a !== 0) { arrows(); return; }
-        if (s16(row.scene) === -1) this.UI_SetComponentActivated(0xd, false);
-        else { this.endScene = s16(row.scene); this.UI_SetComponentActivated(0xd, true); }
-        arrows();
-        return;
-      }
-      case 5: { // a profile
-        const pf = this.ref(5);
-        if (button === 0xb) pf.menu.keyLeftRight(8);
-        else if (button === 0xc) pf.menu.keyLeftRight(4);
-        for (let k = 0; k < this.count; k += 1) { // the profile frame below keeps its cells in step
-          const sw = g.getSwitchProfile(s8(g.profileIdAt(k)));
-          if (sw === 1) pf.UI_SetComponentAction(0xb + k, 2, false);
-          else if (sw === 2) pf.UI_SetComponentAction(0xb + k, 0, false);
-        }
-        const sel = s16(pf.menu.getCurSel());
-        const pid = g.profileIdAt(sel);
-        const sw = g.getSwitchProfile(s8(pid));
-        if (sw === 1) {
-          g.setSwitchProfile(s8(pid), 2);
-          g.persistCollectionRead?.('profile', s8(pid));
-          pf.UI_SetComponentAction(sel + 0xb, 1, false);
-        }
-        const sel2 = s16(pf.menu.getCurSel());
-        fp = sel2;
-        const id = g.profileIdAt(sel2);
-        const row = rows.profile(id);
-        this.setTitle(id - 10 * s8(pf.charIdx) + 1, 2, row.subject);
-        this.line = rows.room(s8(row.b1)).name;
-        this.body = row.desc;
-        if (s8(row.pic) === -1) this.UI_SetComponentActivated(0xd, false);
-        else { this.picIdx = row.pic; this.UI_SetComponentActivated(0xd, true); }
-        arrows();
-        return;
-      }
-      default: arrows();
+      case 7: fp = this.pdSetKeywordInfo(button, (b4) => this.pdSetPictureButton(b4)); break;
+      case 9: fp = this.pdSetMissionInfo(button); break;
+      case 8: fp = this.pdSetEndingInfo(button); break;
+      case 5: fp = this.pdSetProfileInfo(button); break;
+      default: break;
     }
+    this.pdUpdateArrows(fp);
   }
 
   preRender(g) { // @0x53390

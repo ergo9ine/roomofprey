@@ -52,6 +52,7 @@ import { createRoP6Stepper, createRoP6TickClock } from './core/stepper.js';
 import { createRoP6Ph2Profile, createRoP6RangeFetch, rop6Ph2RegisterProfile } from './resources/asset-transport.js';
 import { rop6Ph2PageDecoder } from './resources/decode-client.js';
 import { rop6DismissTutorialTap } from './render/play-overlay.js';
+import { captureRop6EntryPointer, hasRop6EntryModal } from './host/entry-modal.js';
 
 export { ROP6_DESCRIPTOR };
 
@@ -153,7 +154,7 @@ function installRop6TitleAccountGate(c) {
 function installRop6PointerListeners(p) {
   const { canvas, listenerOpts, captureOpts, sessionAbort } = p;
   const {
-    rop6ModalPointer, rop6TlOnDown, rop6TlOnMove, rop6TlOnCancel,
+    rop6ModalPointer, rop6EntryLostPointer, rop6TlOnDown, rop6TlOnMove, rop6TlOnCancel,
     onPointerDown, onPointerMove, onPointerUp, onPointerCancel,
     rop6PpDown, rop6PpMove, rop6PpCancel, rop6PpUpClear,
     rop6EpDown, rop6EpMove, rop6EpCancel, rop6TqDown, rop6TqCancel,
@@ -162,6 +163,7 @@ function installRop6PointerListeners(p) {
   try {
     for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) canvas.addEventListener(type, rop6ModalPointer, captureOpts);
   } catch { /* expected: listener registration is best-effort */ }
+  canvas.addEventListener('lostpointercapture', rop6EntryLostPointer, captureOpts);
   canvas.addEventListener('pointerdown', rop6TlOnDown, listenerOpts);
   canvas.addEventListener('pointermove', rop6TlOnMove, listenerOpts);
   canvas.addEventListener('pointercancel', rop6TlOnCancel, listenerOpts);
@@ -172,6 +174,7 @@ function installRop6PointerListeners(p) {
   canvas.addEventListener('pointercancel', onPointerCancel);
   canvas.addEventListener('lostpointercapture', onPointerCancel);
   sessionAbort?.signal?.addEventListener('abort', () => {
+    canvas.removeEventListener('lostpointercapture', rop6EntryLostPointer, captureOpts);
     canvas.removeEventListener('pointercancel', onPointerCancel);
     canvas.removeEventListener('lostpointercapture', onPointerCancel);
   }, { once: true });
@@ -200,9 +203,36 @@ function installRop6PointerListeners(p) {
  */
 function installRop6SessionListeners(c) {
   const fi = c.frameInputHost;
+  /**
+   * Route capture phase pointers to the tools modal first and the entry guide second.
+   * A captured guide press cancels any underlying pointer gesture.
+   * @param {any} ev
+   * @returns {void}
+   */
+  const rop6ModalPointer = (ev) => {
+    if (c.toolsHost.modalActive()) {
+      c.toolsHost.modalPointer(ev);
+      return;
+    }
+    if (!c.gate.isCurrent(c.token) || c.rop6GuestStopped()) return;
+    const captured = captureRop6EntryPointer(c.hostState, c.canvas, ev, c.tkRun);
+    if (captured && ev.type === 'pointerdown' && typeof fi?.rop6GestureCancel === 'function') {
+      try { fi.rop6GestureCancel(); } catch { /* expected: A cancel refusal never blocks the guide press. */ }
+    }
+  };
+  /**
+   * Forward a genuine pointer capture loss to the active entry guide.
+   * The tools modal lane stays untouched on this fifth event.
+   * @param {any} ev
+   * @returns {void}
+   */
+  const rop6EntryLostPointer = (ev) => {
+    if (!c.gate.isCurrent(c.token) || c.rop6GuestStopped()) return;
+    captureRop6EntryPointer(c.hostState, c.canvas, ev, c.tkRun);
+  };
   installRop6PointerListeners({
     canvas: c.canvas, listenerOpts: c.listenerOpts, captureOpts: c.captureOpts, sessionAbort: c.sessionAbort,
-    rop6ModalPointer: (ev) => c.toolsHost.modalPointer(ev),
+    rop6ModalPointer, rop6EntryLostPointer,
     rop6TlOnDown: c.rop6TlOnDown, rop6TlOnMove: c.rop6TlOnMove, rop6TlOnCancel: c.rop6TlOnCancel,
     onPointerDown: fi.onPointerDown, onPointerUp: fi.onPointerUp, onPointerMove: fi.onPointerMove, onPointerCancel: fi.onPointerCancel,
     rop6PpDown: fi.rop6PpDown, rop6PpMove: fi.rop6PpMove, rop6PpCancel: fi.rop6PpCancel, rop6PpUpClear: fi.rop6PpUpClear,
@@ -221,7 +251,11 @@ function installRop6SessionEscape(c, live) {
   installRoP6EscapeHandler({
     listenerOpts: c.listenerOpts,
     readState: () => ({
-      isBlocked: !c.gate.isCurrent(c.token) || c.rop6GuestStopped() || c.rop6ModalActive() || c.rop6DpLoad.active,
+      isBlocked: !c.gate.isCurrent(c.token)
+        || c.rop6GuestStopped()
+        || c.rop6ModalActive()
+        || c.rop6DpLoad.active
+        || hasRop6EntryModal(c.hostState),
       mode: live.getMode(),
       hubScreenKind: c.hostState.hub.screen ? c.hostState.hub.screen.kind : null,
       overlayKind: c.rop6ActiveOverlayEscapeKind() }),
@@ -245,6 +279,31 @@ function exposeRop6HostHandle(c, live) {
     status: () => ({ mode: live.getMode(), state: c.canvas.dataset.rop6State, pixels: c.frameInputHost.pixels, refusal: c.frameInputHost.lastRefusal }),
     clock: () => ({ run: c.tkRun, granted: c.rop6TkStepper.ticks, forgiven: c.rop6TkStepper.forgiven, suspends: c.rop6TkStepper.suspends, suspended: c.rop6TkStepper.suspended, periodMs: c.rop6TkStepper.periodMs, maxCatchUp: c.rop6TkStepper.maxCatchUp, clockMs: c.rop6TkClock.ms }),
     dispose: c.frameInputHost.rop6SessionDispose });
+}
+
+/**
+ * Lazily mount the inspect UI audit after session setup finishes.
+ * The gate is rechecked after loading because mount subscribes to abort synchronously.
+ * @param {any} c
+ * @param {boolean} inspect
+ * @returns {void}
+ */
+function scheduleRop6UiAuditMount(c, inspect) {
+  /** @returns {boolean} */
+  const open = () => {
+    try {
+      return Boolean(inspect)
+        && c?.canvas?.ownerDocument?.documentElement?.dataset?.inspect === '1'
+        && !c?.sessionAbort?.signal?.aborted
+        && typeof c?.gate?.isCurrent === 'function'
+        && Boolean(c.gate.isCurrent(c.token));
+    } catch { return false; }
+  };
+  if (!open()) return;
+  void import('./host/ui-audit-mount.js').then((mod) => {
+    if (!open()) return;
+    try { mod.mountRoP6UiAudit?.(c); } catch { /* expected: audit mount stays best effort */ }
+  }).catch(() => { /* expected: audit loading never blocks the session */ });
 }
 
 /**
@@ -328,6 +387,7 @@ export async function startRoP6(hostShell = null) {
   let rop6StorageNotice = null;
   let rop6Ph2Profile = null;
   let rop6AudioDetach = null;
+  let rop6AudioHost = null;
   let rop6RbLife = null;
   let rop6Rb = null;
   const releaseBootResources = () => {
@@ -336,6 +396,8 @@ export async function startRoP6(hostShell = null) {
     try { sessionAbort?.abort(); } catch { /* expected: the session controller may already be aborted */ }
     try { rop6StorageNotice?.stop?.(); } catch { /* expected: the notice may already be stopped */ }
     try { rop6AudioDetach?.(); } catch { /* expected: the audio gesture listeners may already be detached */ }
+    // Title audio can start before the session publishes its normal disposer.
+    try { rop6AudioHost?.dispose(); } catch { /* expected: the audio host may already be disposed */ }
     try { rop6RbLife?.detach?.(); } catch { /* expected: the lifecycle may already be detached */ }
     try { rop6Ph2Profile?.dispose?.(); rop6Ph2Profile?.fetchRange?.dispose?.(); rop6Ph2Profile?.store?.clear?.(); } catch { /* expected: the PH2 profile may already be torn down */ }
     try { rop6Rb?.dispose?.(); } catch { /* expected: the robust host may already be torn down */ }
@@ -370,7 +432,7 @@ export async function startRoP6(hostShell = null) {
     const { rop6PpCss, rop6PpRect, rop6PpText } = createRop6CanvasHelpers({ getCanvas: () => canvas, getCtx: () => ctx2d });
     const measure = createRop6Measure(ctx2d);
     const rop6DsSet = createRop6DsSet(canvas);
-    const rop6AudioHost = createRoP6AudioHost({ doc: document, win: window });
+    rop6AudioHost = createRoP6AudioHost({ doc: document, win: window });
     const rop6CreateAudioElement = createRop6AudioElementFn(rop6AudioHost, INSPECT);
     const rop6AudioAc = typeof AbortController === 'function' ? new AbortController() : null;
     const rop6AudioDetachOwner = { fn: null };
@@ -410,6 +472,7 @@ export async function startRoP6(hostShell = null) {
     installRop6HostStack(c); rop6TmAudioEndedHook = c.rop6TmAudioEnded;
     installRop6SessionListeners(c);
     finishRop6Session(c, accessors, { setModal: (fn) => { rop6ModalActive = fn; }, setGestureCancel: (fn) => { rop6GestureCancelHook = fn; }, stopLoading: rop6DpLoadingStop, setDispose: (fn) => { rop6SessionDisposeRef.value = fn; rop6LastSessionDispose = fn; } });
+    scheduleRop6UiAuditMount(c, INSPECT);
   } catch (error) {
     releaseBootResources();
     if (!gate.isCurrent(token)) return;

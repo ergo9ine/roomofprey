@@ -51,6 +51,7 @@ import { rope2LineCount } from './text.js';
 import { alphaFraction,
 } from '../../../platform/primitives/alpha-domains.js';
 import { dmFillRectRGB, dmFillRectAlphaRGB, rop2MenuFrameSelRectColor } from './prim565.js';
+import { blitRop2Image } from './rop2-draw.js';
 import { LOGICAL_WIDTH, LOGICAL_HEIGHT } from '../../../resources/maps.js';
 import { applyRoP2Patch, resolveRoP2PatchPolicy } from '../core/patches/policy.js';
 import { ROP2_SELECT, rop2SelectTimerValue } from '../core/select-rules.js';
@@ -323,7 +324,7 @@ export function paintRoP2SelectPlan(ctx, ops, assets = {}) {
       }
       case 'strip-cell': {
         const img = assets.banks.STIMER[0] ?? assets.banks.STIMER;
-        ctx.drawImage(img, d.srcX, 0, d.w, d.h, Math.round(d.x), Math.round(d.y), d.w, d.h); // GM_DrawEffectClip plain 100/100/255 blit
+        blitRop2Image(ctx, img, Math.round(d.x), Math.round(d.y), { sx: d.srcX, sy: 0, sw: d.w, sh: d.h }); // GM_DrawEffectClip plain 100/100/255 blit
         audit.push({ kind: 'strip-cell', srcX: d.srcX, x: d.x, y: d.y });
         break;
       }
@@ -346,7 +347,7 @@ export function paintRoP2SelectPlan(ctx, ops, assets = {}) {
         const img = Array.isArray(bank) ? bank[d.child] : (d.child === undefined ? bank : null);
         if (img) {
           const [x, y] = applyAnchor(d.x, d.y, img.width, img.height, d.anchor ?? 9);
-          ctx.drawImage(img, Math.round(x), Math.round(y));
+          blitRop2Image(ctx, img, Math.round(x), Math.round(y));
           audit.push({ kind: 'image', bank: d.bank, child: d.child, x: Math.round(x), y: Math.round(y) });
         }
         break;

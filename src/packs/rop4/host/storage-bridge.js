@@ -18,7 +18,8 @@ import { enterGameFromSave } from '../core/titleflow.js';
 import { createRoP4QuickSave, rop4QuickSaveRefused, rop4QuickSaveShouldBumpCounter } from '../ui/quicksave.js';
 import { applyRoP4Patch } from '../core/patches/policy.js';
 import { loadRoP4SpriteDef } from '../render/spritedef.js';
-import { paintNativeMetricsRun } from '../render/nativefont.js';
+import { paintRop4QuickSave565 } from '../render/index.js';
+import { paintNativeMetricsRun, getNativeMxFont } from '../render/nativefont.js';
 
 /** @param {any} host @returns {void} */
 export function createRop4StorageBridge(host) {
@@ -242,35 +243,77 @@ function paintQuickSaveSpinner(ctx, cx, cy, anim, done) {
  */
 function paintQuickSaveCanvas(host, q, m) {
   try {
-    const ctx = host.canvasCtx?.() ?? null;
-    if (!ctx || typeof ctx.fillRect !== 'function') return;
+    if (host.renderer) {
+      paintQuickSaveFb(host, q, m);
+      return;
+    }
+    const ctx = quickSaveCanvasCtx(host);
+    if (ctx === null) return;
     const w = Number(host.canvas.width) > 0 ? Number(host.canvas.width) : 400;
     const h = Number(host.canvas.height) > 0 ? Number(host.canvas.height) : 240;
-    const snap = q?.snap;
-    if (snap && snap.width === w && snap.height === h && typeof ctx.putImageData === 'function') {
-      try { ctx.putImageData(snap, 0, 0); } catch { /* expected: a stale snapshot never blocks the popup */ }
-    }
-    const boxW = Math.min(320, w);
-    const boxH = Math.min(84, h);
-    const bx = Math.round((w - boxW) / 2);
-    const by = Math.round((h - boxH) / 2);
-    ctx.fillStyle = 'rgba(8, 8, 8, 0.88)';
-    ctx.fillRect(bx, by, boxW, boxH);
-    ctx.fillStyle = '#cbc4ba';
-    ctx.fillRect(bx, by, boxW, 1);
-    ctx.fillRect(bx, by + boxH - 1, boxW, 1);
-    ctx.fillRect(bx, by, 1, boxH);
-    ctx.fillRect(bx + boxW - 1, by, 1, boxH);
-    paintQuickSaveSpinner(ctx, bx + 26, by + (boxH >> 1), m.anim, m.state >= 3);
-    const tx = bx + 48;
-    const ty = by + (boxH >> 1) - 5;
-    try {
-      paintNativeMetricsRun(ctx, quickSaveMessageText(q.mode, m), { x: tx, y: ty, top: true, color: 0xffffff });
-    } catch {
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText?.(quickSaveMessageText(q.mode, m), tx, ty + 9);
-    }
+    restoreQuickSaveSnap(ctx, q, w, h);
+    const at = paintQuickSaveBox(ctx, w, h, m);
+    paintQuickSaveText(ctx, q, m, at);
   } catch { /* expected: the QuickSave paint is best-effort chrome */ }
+}
+
+function quickSaveCanvasCtx(host) {
+  const ctx = host.canvasCtx?.() ?? null;
+  return ctx && typeof ctx.fillRect === 'function' ? ctx : null;
+}
+
+function restoreQuickSaveSnap(ctx, q, w, h) {
+  const snap = q?.snap;
+  if (snap && snap.width === w && snap.height === h && typeof ctx.putImageData === 'function') {
+    try { ctx.putImageData(snap, 0, 0); } catch { /* expected: a stale snapshot never blocks the popup */ }
+  }
+}
+
+function paintQuickSaveBox(ctx, w, h, m) {
+  const boxW = Math.min(320, w);
+  const boxH = Math.min(84, h);
+  const bx = Math.round((w - boxW) / 2);
+  const by = Math.round((h - boxH) / 2);
+  ctx.fillStyle = 'rgba(8, 8, 8, 0.88)';
+  ctx.fillRect(bx, by, boxW, boxH);
+  ctx.fillStyle = '#cbc4ba';
+  ctx.fillRect(bx, by, boxW, 1);
+  ctx.fillRect(bx, by + boxH - 1, boxW, 1);
+  ctx.fillRect(bx, by, 1, boxH);
+  ctx.fillRect(bx + boxW - 1, by, 1, boxH);
+  paintQuickSaveSpinner(ctx, bx + 26, by + (boxH >> 1), m.anim, m.state >= 3);
+  return { x: bx + 48, y: by + (boxH >> 1) - 5 };
+}
+
+function paintQuickSaveText(ctx, q, m, at) {
+  try {
+    paintNativeMetricsRun(ctx, quickSaveMessageText(q.mode, m), { x: at.x, y: at.y, top: true, color: 0xffffff });
+  } catch {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText?.(quickSaveMessageText(q.mode, m), at.x, at.y + 9);
+  }
+}
+
+function paintQuickSaveFb(host, q, m) {
+  if (q?.snap instanceof Uint16Array && host.renderer.hasSnapshot('quicksave')) {
+    host.renderer.restoreSnapshot('quicksave');
+  }
+  const label = quickSaveMessageText(q.mode, m);
+  const detail = '';
+  paintRop4QuickSave565(host.renderer.fb, m, { font: getNativeMxFont(), label, detail });
+  if (host.renderer._presentBatchDepth === 0) {
+    host.renderer._presentDirty = false;
+    host.renderer.present();
+  }
+}
+
+function captureQuickSaveSnap(host) {
+  try {
+    if (host.renderer) return host.renderer.captureSnapshot('quicksave');
+    const ctx = host.canvasCtx();
+    return ctx && typeof ctx.getImageData === 'function'
+      ? ctx.getImageData(0, 0, host.canvas.width, host.canvas.height) : null;
+  } catch { return null; }
 }
 
 function installQuickSaveOpen(host) {
@@ -357,11 +400,7 @@ function installQuickSaveOpen(host) {
     }
     let optAnim = true;
     try { optAnim = host.optionsRead()[10] === 1; } catch { /* expected: default option byte 1 */ }
-    let snap = null;
-    try {
-      const ctx = host.canvasCtx();
-      if (ctx && typeof ctx.getImageData === 'function') snap = ctx.getImageData(0, 0, host.canvas.width, host.canvas.height);
-    } catch { /* expected: QuickSave::Init CopyFrameBuffer @0xc60c0 is best-effort */ }
+    const snap = captureQuickSaveSnap(host);
     host.rop4QuickSave = {
       mode, snap, onQuit,
       machine: createRoP4QuickSave({ mode, optAnim, noSave, slot, maxFrames: frames, perform }),
@@ -418,6 +457,7 @@ function installQuickSaveFrame(host) {
     const q = host.rop4QuickSave;
     if (q === null || !host.rop4Boot) return;
     host.rop4QuickSave = null;
+    host.renderer?.clearSnapshot?.('quicksave');
     delete host.canvas.dataset.rop4QuickSave;
     if (q.mode === 0) host.normalSaveFree(0);
     await q.onQuit();

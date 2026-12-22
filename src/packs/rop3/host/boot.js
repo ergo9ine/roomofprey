@@ -68,7 +68,7 @@ import {
   paintOneWidePart, paintWidePartOp, paintRoomBackground,
 } from '../render/prim565.js';
 import { signedPctToAlpha255 } from '../../../platform/primitives/alpha-domains.js';
-import { ROP3_PACK } from '../../../game/registry.js';
+import { ROP3_PACK } from '../../../game/packs/rop3-pack.js';
 import {
   describeRoP3TitleDraw, paintRoP3TitlePlan, initialRoP3TitleState,
   stepRoP3Title, titleGoNext, titleKeyPress, titleDrawPhase,
@@ -81,6 +81,7 @@ import { createPaperMachine, describeRoP3GameMenuFrame, describeRoP3SysLeaf, des
 import { describeRoP3QuickMenu } from '../render/quickmenu.js';
 import { rop3NotebookOps, paintRoP3NotebookOps } from '../render/notebook.js';
 import { dmBoxBlurLCD, rop3OffscreenProcess, ROP3_LEAF565 } from '../render/prim565.js';
+import { blitRop3Image, blitRop3SpritePart, hsbTransformImage565, mirrorDoubleImage565 } from '../render/index.js';
 import { rop3CloseUpOrigin, describeRoP3CloseUpImage, rop3CloseUpLive, ROP3_CLOSEUP_BLUR_ARG } from '../render/event-closeup.js';
 import {
   createRoP3MainMenuAnim, rop3MainMenuSetSelMot, describeRoP3MainMenuNative, paintRoP3MainMenuNative, rop3HfLineCount,
@@ -269,6 +270,26 @@ async function fetchAll(fetchJson) {
     fetchJson('particles.json').catch(() => null), // [rop3-parity-room] p/P_CUR
   ]);
   return { manifestJson, mapsJson, fontJson, glyphsJson, spritesJson, contentJson, particlesJson };
+}
+
+/** Frame snapshot fast path: clone the fb565 words when the ctx is
+ *  fb-backed, else fall back to a Canvas2D `getImageData` copy. */
+function snapshotRop3Frame(ctx, w, h) {
+  if (ctx?.fb && typeof ctx.fb.clone === 'function') {
+    return { kind: 'fb565-snap', fb: ctx.fb.clone() };
+  }
+  return typeof ctx?.getImageData === 'function' ? ctx.getImageData(0, 0, w, h) : null;
+}
+
+/** Restore a `snapshotRop3Frame` snapshot: fb `copyFrom` on the fast
+ *  path, else Canvas2D `putImageData`. A null snapshot is a no-op. */
+function restoreRop3Frame(ctx, snap) {
+  if (!snap) return;
+  if (snap.kind === 'fb565-snap' && ctx?.fb && typeof ctx.fb.copyFrom === 'function') {
+    ctx.fb.copyFrom(snap.fb);
+    return;
+  }
+  if (typeof ctx?.putImageData === 'function') ctx.putImageData(snap, 0, 0);
 }
 
 /**
@@ -500,7 +521,9 @@ export async function createRoP3Boot({ renderer, fetchJson, href, setStatus = ()
     const W = img.width; const H = img.height;
     const outW = src.mode === 'double' ? W * 2 : W;
     let canvas = null;
-    if (img.px) { // software image (tests): compose the RGBA rows
+    if (img?.words instanceof Uint16Array && img?.alpha instanceof Uint8Array) {
+      canvas = mirrorDoubleImage565(img, src.mode);
+    } else if (img.px) { // software image (tests): compose the RGBA rows
       const px = new Uint8ClampedArray(outW * H * 4);
       for (let y = 0; y < H; y += 1) {
         for (let x = 0; x < W; x += 1) {
@@ -572,22 +595,7 @@ export async function createRoP3Boot({ renderer, fetchJson, href, setStatus = ()
       // part (fail closed, never a silent x/y fallback).
       if (!Number.isInteger(part.left) || !Number.isInteger(part.top)) continue;
       if (!surface) continue; // not preloaded: nothing to blit (the audit names it)
-      if (part.op === 'drawEffect') {
-        paintWidePartOp(ctx, { ...part, leaf565: ROP3_LEAF565 }, surface, undefined, 'room');
-      } else if (part.op === 'drawImageMirror') {
-        ctx.save();
-        if (part.mode === 4) { // DM_DrawImageMirror V (mode 8 is H)
-          ctx.translate(part.left, part.top + surface.height);
-          ctx.scale(1, -1);
-        } else {
-          ctx.translate(part.left + surface.width, part.top);
-          ctx.scale(-1, 1);
-        }
-        ctx.drawImage(surface, 0, 0);
-        ctx.restore();
-      } else {
-        ctx.drawImage(surface, Math.round(part.left), Math.round(part.top));
-      }
+      blitRop3SpritePart(ctx, part, surface, { paintWidePartOp, tag: 'room' });
       drawn += 1;
     }
     return drawn;
@@ -753,7 +761,7 @@ export async function createRoP3Boot({ renderer, fetchJson, href, setStatus = ()
     const ctx = canvas();
     const W = ctx.canvas?.width ?? LOGICAL_WIDTH; const H = ctx.canvas?.height ?? LOGICAL_HEIGHT;
     const status = rop3OffscreenProcess(ctx, load.kind);
-    const data = typeof ctx.getImageData === 'function' ? ctx.getImageData(0, 0, W, H) : null;
+    const data = snapshotRop3Frame(ctx, W, H);
     return { load, data, status };
   }
 
@@ -1010,7 +1018,7 @@ export async function createRoP3Boot({ renderer, fetchJson, href, setStatus = ()
     let offscreenPaint = null;
     if (offscreenReady) {
       dmFillRectRGB(ctx, 0, 0, lcdW, lcdH, 0);
-      if (offscreenReady.data && typeof ctx.putImageData === 'function') ctx.putImageData(offscreenReady.data, 0, 0);
+      restoreRop3Frame(ctx, offscreenReady.data);
 
       offscreenPaint = {
         mode: offscreenReady.load.kind, seq: offscreenReady.load.seq, status: offscreenReady.status,
@@ -1599,7 +1607,7 @@ export async function createRoP3Boot({ renderer, fetchJson, href, setStatus = ()
     const ctx = canvas();
     const W = ctx.canvas?.width ?? 240; const H = ctx.canvas?.height ?? 400;
     dmBoxBlurLCD(ctx, 2);
-    return typeof ctx.getImageData === 'function' ? ctx.getImageData(0, 0, W, H) : null;
+    return snapshotRop3Frame(ctx, W, H);
   }
   /** One in-game GameMenu frame (the shared backdrop of every leaf). */
   async function paintGameMenuFrame({ ui, paper, tab, isMain, snapshot, leaf = null }) {
@@ -1608,7 +1616,7 @@ export async function createRoP3Boot({ renderer, fetchJson, href, setStatus = ()
     const W = ctx.canvas?.width ?? 240; const H = ctx.canvas?.height ?? 400;
     const maxFrame = (key, action) => getMaxFrame3(art.sprites[key], action, 0);
     const plan = describeRoP3GameMenuFrame({ ui, paper, tab, isMain, maxFrame, lcd: { W, H, CX: W >> 1, CY: H >> 1 } });
-    if (snapshot && typeof ctx.putImageData === 'function') ctx.putImageData(snapshot, 0, 0);
+    restoreRop3Frame(ctx, snapshot);
     const draws = [...plan.draws];
     let cm = null;
     if (leaf?.kind === 'sys') {
@@ -1720,7 +1728,7 @@ export async function createRoP3Boot({ renderer, fetchJson, href, setStatus = ()
       session.menuRenderFrame({ drawCursor: 0, elapsedMs: elapsedMs ?? undefined, stepMainFrame: false }); // @0x89b78-@0x89b80
       roomOps = (await renderRoom({ animate: false, stepObjects: true, eventTop: true, drawCursor: 0 })).mapFx.ops;
     } catch {
-      if (snapshot && typeof ctx.putImageData === 'function') ctx.putImageData(snapshot, 0, 0);
+      restoreRop3Frame(ctx, snapshot);
     }
     // The room load above is the last await: a CLR that retired this leaf
     // while it ran must keep the replacement frame (the bounds owner checks in
@@ -1762,7 +1770,7 @@ export async function createRoP3Boot({ renderer, fetchJson, href, setStatus = ()
     await renderRoom({ animate: false, drawCursor: 0 });
     const ctx = canvas();
     const W = ctx.canvas?.width ?? 240; const H = ctx.canvas?.height ?? 400;
-    return typeof ctx.getImageData === 'function' ? ctx.getImageData(0, 0, W, H) : null;
+    return snapshotRop3Frame(ctx, W, H);
   }
 
   // ---- notebook leaves (MissionMenu / MiniMap / CharMenu / KeywordMenu /
@@ -1840,12 +1848,12 @@ export async function createRoP3Boot({ renderer, fetchJson, href, setStatus = ()
     const ctx = canvas();
     const W = ctx.canvas?.width ?? LOGICAL_WIDTH; const H = ctx.canvas?.height ?? LOGICAL_HEIGHT;
     const blur = dmBoxBlurLCD(ctx, ROP3_CLOSEUP_BLUR_ARG);            // DM_BoxBlurLCD @0x4a520
-    const data = typeof ctx.getImageData === 'function' ? ctx.getImageData(0, 0, W, H) : null;
+    const data = snapshotRop3Frame(ctx, W, H);
     return { load, cu, data, blur, unstaged: false };
   }
   function paintCloseUpLayer(ctx, snap, fresh, lcdW, lcdH) {
     if (snap.unstaged) return { image: snap.load.image, seq: snap.load.seq, painted: false, reason: 'unstaged' }; // gate @0x46864
-    if (snap.data && typeof ctx.putImageData === 'function') ctx.putImageData(snap.data, 0, 0); // MC_grpCopyFrameBuffer @0x468c8
+    restoreRop3Frame(ctx, snap.data); // MC_grpCopyFrameBuffer @0x468c8
     const { x, y } = rop3CloseUpOrigin(lcdW, lcdH, snap.cu.image.width, snap.cu.image.height);
     const r = paintRoP3MainMenuNative(ctx, { kind: 'rop3-closeup', draws: describeRoP3CloseUpImage(x, y) },
       { gbm: { 'ic/MGR_CU': snap.cu.frame, 'ic/IMG_CU': [snap.cu.image] } }); // drawCloseUpImage @0x50b64
@@ -2577,15 +2585,7 @@ export async function createRoP3Boot({ renderer, fetchJson, href, setStatus = ()
     const art = guiArt[0x10];
     if (!art) return null;
     const plan = rop3NameBoxPlan({ ...args, boxY, lcdW, artW: art.width || 77, artH: art.height || 22, heroChar: session.game?.heroChar ?? -1 });
-    if (plan.art.mirror) {
-      ctx.save();
-      ctx.translate(plan.art.x + (art.width || 77), plan.art.y);
-      ctx.scale(-1, 1);
-      ctx.drawImage(art, 0, 0);
-      ctx.restore();
-    } else {
-      ctx.drawImage(art, plan.art.x, plan.art.y);
-    }
+    blitRop3Image(ctx, art, plan.art.x, plan.art.y, { flipH: Boolean(plan.art.mirror) });
     const t = plan.text;
     const name = typeof nameOf === 'function' ? nameOf(t.source) : fallbackName;
     let drawn = 0;
@@ -2611,11 +2611,7 @@ export async function createRoP3Boot({ renderer, fetchJson, href, setStatus = ()
         const mode = c[4]; const angle = c[5];
         const sx = mode === 8 || angle === 180 ? -1 : 1;
         const sy = mode === 4 || angle === 180 ? -1 : 1;
-        ctx.save();
-        ctx.translate(Math.round(l) + (sx < 0 ? frame.width : 0), Math.round(t) + (sy < 0 ? frame.height : 0));
-        ctx.scale(sx, sy);
-        ctx.drawImage(frame, 0, 0);
-        ctx.restore();
+        blitRop3Image(ctx, frame, l, t, { flipH: sx < 0, flipV: sy < 0 });
         drawn += 1;
       } else if (c[0] === 'fill') {
         dmFillRectRGB(ctx, c[1], c[2], c[3], c[4], c[5]);
@@ -2737,11 +2733,7 @@ export async function createRoP3Boot({ renderer, fetchJson, href, setStatus = ()
         const [l, t] = applyAnchor(c[1], c[2], art.width, art.height, 0x12);
         const rot = c[5] === 180;
         const vflip = c[4] === 4;
-        ctx.save();
-        ctx.translate(Math.round(l) + (rot ? art.width : 0), Math.round(t) + (rot || vflip ? art.height : 0));
-        ctx.scale(rot ? -1 : 1, rot || vflip ? -1 : 1);
-        ctx.drawImage(art, 0, 0);
-        ctx.restore();
+        blitRop3Image(ctx, art, l, t, { flipH: rot, flipV: rot || vflip });
       } else if (c[0] === 'nbText' && fontRenderable) {
         const name = typeof nameOf === 'function' ? nameOf(c[3]) : null;
         if (typeof name !== 'string' || !name) { audit.missing.push('battle name'); continue; }
@@ -2872,13 +2864,7 @@ export async function createRoP3Boot({ renderer, fetchJson, href, setStatus = ()
     for (const part of cell.parts) {
       const surface = cmArt.surfaces[part.child];
       if (!surface || !Number.isInteger(part.left) || !Number.isInteger(part.top)) continue;
-      if (part.op === 'drawEffect') paintWidePartOp(ctx, { ...part, leaf565: ROP3_LEAF565 }, surface, undefined, 'room');
-      else if (part.op === 'drawImageMirror') {
-        ctx.save();
-        if (part.mode === 4) { ctx.translate(part.left, part.top + surface.height); ctx.scale(1, -1); } else { ctx.translate(part.left + surface.width, part.top); ctx.scale(-1, 1); }
-        ctx.drawImage(surface, 0, 0);
-        ctx.restore();
-      } else ctx.drawImage(surface, part.left, part.top);
+      blitRop3SpritePart(ctx, part, surface, { paintWidePartOp, tag: 'room' });
     }
     if (advance) {
       selectCm.lastDrawnCell = cell.drawnCell ?? 0;
@@ -2956,6 +2942,9 @@ export async function createRoP3Boot({ renderer, fetchJson, href, setStatus = ()
     if (art.levels.has(level)) return art.levels.get(level);
     const out = art.surfaces.map((src) => {
       try {
+        if (src?.words instanceof Uint16Array && src?.alpha instanceof Uint8Array) {
+          return hsbTransformImage565(src, 0, 0, level);
+        }
         const w = src.width; const h = src.height;
         const c = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(w, h)
           : (typeof document !== 'undefined' ? Object.assign(document.createElement('canvas'), { width: w, height: h }) : null);
@@ -3000,16 +2989,7 @@ export async function createRoP3Boot({ renderer, fetchJson, href, setStatus = ()
       for (const part of cell.parts) {
         const surface = surfaces[part.child];
         if (!surface || !Number.isInteger(part.left) || !Number.isInteger(part.top)) continue;
-        if (part.op === 'drawEffect') {
-          paintWidePartOp(ctx, { ...part, leaf565: ROP3_LEAF565 }, surface, undefined, 'room');
-        } else if (part.op === 'drawImageMirror') {
-          ctx.save();
-          if (part.mode === 4) { ctx.translate(part.left, part.top + surface.height); ctx.scale(1, -1); } else { ctx.translate(part.left + surface.width, part.top); ctx.scale(-1, 1); }
-          ctx.drawImage(surface, 0, 0);
-          ctx.restore();
-        } else {
-          ctx.drawImage(surface, part.left, part.top);
-        }
+        blitRop3SpritePart(ctx, part, surface, { paintWidePartOp, tag: 'room' });
         drawn += 1;
       }
     }
@@ -3124,7 +3104,7 @@ export async function createRoP3Boot({ renderer, fetchJson, href, setStatus = ()
       const frame = guiArt?.[arms.popupFrame.child] ?? null;
       if (frame) {
         const [fl, ft] = applyAnchor(arms.popupFrame.x, arms.popupFrame.y, frame.width, frame.height, 0x12);
-        ctx.drawImage(frame, Math.round(fl), Math.round(ft));
+        blitRop3Image(ctx, frame, fl, ft);
       } else {
         void ensureGuiArt();
       }
@@ -3148,7 +3128,7 @@ export async function createRoP3Boot({ renderer, fetchJson, href, setStatus = ()
     if (!guiArt) void ensureGuiArt();
     if (plan.skip && guiArt?.[plan.skip.child]) {
       const art = guiArt[plan.skip.child];
-      ctx.drawImage(art, plan.skip.x, lcdH - (art.height || 18));
+      blitRop3Image(ctx, art, plan.skip.x, lcdH - (art.height || 18));
     }
     if (plan.marker && guiArt) {
       // EventMgr_initTextBox @0x48bdc and initBattleTextBox @0x48b54..0x48b5c
@@ -3162,7 +3142,7 @@ export async function createRoP3Boot({ renderer, fetchJson, href, setStatus = ()
       if (plan.marker.kind === 'arrow') {
         // EventMgr_drawDnArrow @0x42204: children 0x11 at (x+3,y) and 0x12 at (x,y) while frame%10 <= 4
         let cells = 0;
-        if (blinkOn) for (const c of ROP3_TEXTBOX_MARKER.cells) { const art = guiArt[c.child]; if (art) { ctx.drawImage(art, plan.marker.x + c.dx, plan.marker.y); cells += 1; } }
+        if (blinkOn) for (const c of ROP3_TEXTBOX_MARKER.cells) { const art = guiArt[c.child]; if (art) { blitRop3Image(ctx, art, plan.marker.x + c.dx, plan.marker.y); cells += 1; } }
         marker = { kind: 'arrow', visible: blinkOn, x: plan.marker.x, y: plan.marker.y, cells };
       } else {
         // EventMgr_drawContinue @0x42094 (drawTextFrame bl @0x47618, paused while
@@ -3177,7 +3157,7 @@ export async function createRoP3Boot({ renderer, fetchJson, href, setStatus = ()
           for (const c of ROP3_TEXTBOX_MARKER.cells) {
             if (c.sprite === 0x11 && !blinkOn) continue;
             const art = guiArt[c.child];
-            if (art) { ctx.drawImage(art, plan.marker.x + c.dx, plan.marker.y); cells += 1; }
+            if (art) { blitRop3Image(ctx, art, plan.marker.x + c.dx, plan.marker.y); cells += 1; }
           }
         }
         marker = { kind: 'continue', visible: livePhase, x: plan.marker.x, y: plan.marker.y, cells };
@@ -3233,16 +3213,10 @@ export async function createRoP3Boot({ renderer, fetchJson, href, setStatus = ()
     const blit = (img, x, y, anchor, mode = 0x10, angle = 0) => {
       if (!img) return false;
       const [l, t] = applyAnchor(x, y, img.width, img.height, anchor);
-      const rx = Math.round(l); const ry = Math.round(t);
-      if (mode === 8 || mode === 4 || angle === 180) {
-        ctx.save();
-        const sx = mode === 8 || angle === 180 ? -1 : 1;
-        const sy = mode === 4 || angle === 180 ? -1 : 1;
-        ctx.translate(rx + (sx < 0 ? img.width : 0), ry + (sy < 0 ? img.height : 0));
-        ctx.scale(sx, sy);
-        ctx.drawImage(img, 0, 0);
-        ctx.restore();
-      } else ctx.drawImage(img, rx, ry);
+      blitRop3Image(ctx, img, l, t, {
+        flipH: mode === 8 || angle === 180,
+        flipV: mode === 4 || angle === 180,
+      });
       return true;
     };
     const audit = { drawn: 0, missing: [] };

@@ -56,6 +56,8 @@ import { rop2HudSpaceAlpha255 } from '../../../render/native-hud.js'; // the sha
 import { rope2TextWidth, rope2LineCount } from './text.js';
 import { paintRoP2PopupFrameStyle1 } from './title.js';
 import { dmFillRectRGB, dmFillRectAlphaRGB, dmFillRectBlendingRGB, dmFillRoundRectRGB, dmDrawRectRGB, rop2Fb565 } from './prim565.js';
+import { blitRop2Image, blitRop2SpritePart } from './rop2-draw.js';
+import { fbClipBounds565 } from '../../../platform/primitives/rgb565.js';
 
 /** MiniGame_Render 0x686e0 `mov ip,#0x50` → DM_FillRectAlphaRGB @0x33d14 is a
  *  PERCENT slot (inlined ×255/100 divide 0x33d64..0x33de0, no clamp —
@@ -352,14 +354,31 @@ export function validateRoP2MinigameArt(plan, assets) {
 
 function blit(ctx, image, x, y) {
   if (!image) return false;
-  ctx.drawImage(image, Math.round(x), Math.round(y));
-  return true;
+  return blitRop2Image(ctx, image, x, y);
 }
 
 /* ------------------------------------------------ native 565 blend paths -- */
 
 const upscale5 = (v) => (v << 3) | (v >> 2);
 const upscale6 = (v) => (v << 2) | (v >> 4);
+
+/** Device rect for a `ctx.fb.words` fast path: the requested rect clipped
+ *  to the frame and `fb.clip`. Null when the fb is not word-addressable. */
+function wordsRect(fb, x, y, w, h) {
+  if (!(fb?.words instanceof Uint16Array)) return null;
+  const width = Number.isInteger(fb.width) && fb.width > 0 ? fb.width : 0;
+  const height = Number.isInteger(fb.height) && fb.height > 0 ? fb.height : 0;
+  if (!width || !height) return null;
+  const [cx0, cy0, cx1, cy1] = fbClipBounds565(fb);
+  return {
+    words: fb.words,
+    width,
+    x0: Math.max(0, Math.trunc(x), cx0),
+    y0: Math.max(0, Math.trunc(y), cy0),
+    x1: Math.min(width, Math.trunc(x + w), cx1),
+    y1: Math.min(height, Math.trunc(y + h), cy1),
+  };
+}
 
 function defaultTemp(w, h) {
   const doc = typeof document === 'undefined' ? null : document;
@@ -384,6 +403,23 @@ function subImage(img, sx, sy, w, h, makeTemp) {
   return perImage.get(k);
 }
 function cutSubImage(img, sx, sy, w, h, makeTemp) {
+  // Image565 source: crop straight from the words (replicate expansion +
+  // per-pixel alpha) - zero temp DOM canvas.
+  if (img?.words instanceof Uint16Array && img?.alpha instanceof Uint8Array) {
+    const px = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        const si = (sy + y) * img.width + (sx + x);
+        const word = img.words[si] & 0xffff;
+        const di = (y * w + x) * 4;
+        px[di] = upscale5(word >> 11);
+        px[di + 1] = upscale6((word >> 5) & 0x3f);
+        px[di + 2] = upscale5(word & 0x1f);
+        px[di + 3] = img.alpha[si];
+      }
+    }
+    return { width: w, height: h, px };
+  }
   if (img.px) {
     const px = new Uint8ClampedArray(w * h * 4);
     for (let y = 0; y < h; y += 1) {
@@ -401,6 +437,58 @@ function cutSubImage(img, sx, sy, w, h, makeTemp) {
   return t.canvas;
 }
 
+/** True when the plain drawImage lane applies: blend 0 at full alpha always,
+ *  otherwise only when neither exact lane exists — readable Canvas2D pixels
+ *  nor a word framebuffer (the wide rasterizer then runs on `fb.words` with
+ *  zero readback). */
+function isPlainEffectBlit(ctx, blend, alpha255) {
+  return (blend === 0 && alpha255 === 0xff)
+    || (!canReadPixels(ctx) && !(ctx?.fb?.words instanceof Uint16Array));
+}
+
+/** Rotated / H-mirrored sub-branch of the plain lane (ctx already saved,
+ *  globalAlpha already set): centre-anchored translate/rotate/scale, then
+ *  the source sub-rect drawn centred. */
+function effectBlitPlainTransformed(ctx, img, o) {
+  const transpose = o.rot === 90 || o.rot === 270;
+  const bw = transpose ? o.h : o.w;
+  const bh = transpose ? o.w : o.h;
+  ctx.translate(o.left + bw / 2, o.top + bh / 2);
+  if (o.rot) ctx.rotate((o.rot * Math.PI) / 180);
+  if (o.mirror === 0x08) ctx.scale(-1, 1);
+  ctx.drawImage(img, o.sx, o.sy, o.w, o.h, -o.w / 2, -o.h / 2, o.w, o.h);
+}
+
+/** The plain lane: whole-image fast path, else save/alpha + transformed or
+ *  straight sub-rect draw under save/restore. Returns 'plain' only for
+ *  blend 0 at full alpha, else 'fallback'. */
+function effectBlitPlain(ctx, img, o) {
+  const whole = o.sx === 0 && o.sy === 0 && o.w === img.width && o.h === img.height;
+  if (whole && !o.rot && o.mirror !== 0x08 && o.alpha255 === 0xff) {
+    ctx.drawImage(img, o.left, o.top);
+    return o.blend === 0 ? 'plain' : 'fallback';
+  }
+  ctx.save();
+  if (o.alpha255 !== 0xff) ctx.globalAlpha = o.alpha255 / 255;
+  if (o.rot || o.mirror === 0x08) effectBlitPlainTransformed(ctx, img, o);
+  else ctx.drawImage(img, o.sx, o.sy, o.w, o.h, o.left, o.top, o.w, o.h);
+  ctx.restore();
+  return o.blend === 0 && o.alpha255 === 0xff ? 'plain' : 'fallback';
+}
+
+/** The exact lane: the sub-image through the wide 565 rasterizer, falling
+ *  back to a straight drawImage when no sub-image can be cut. */
+function effectBlitWide(ctx, img, o, makeTemp) {
+  const src = subImage(img, o.sx, o.sy, o.w, o.h, makeTemp);
+  if (!src) { ctx.drawImage(img, o.sx, o.sy, o.w, o.h, o.left, o.top, o.w, o.h); return 'fallback'; }
+  const transpose = o.rot === 90 || o.rot === 270;
+  paintWidePartOp(ctx, {
+    left: o.left, top: o.top, boxW: transpose ? o.h : o.w, boxH: transpose ? o.w : o.h,
+    scale: o.blend, alpha255: o.alpha255, angle: o.rot, mode: o.mirror, effectParams: {}, child: 0,
+  }, src, makeTemp, 'minigame');
+  return 'exact';
+}
+
 /** GM_DrawEffect/GM_DrawEffectClip @0x4bee8/0x4bcc0 with a NONZERO blend byte
  *  (or alpha < 255) take GM_DrawImageBlendingRotateClip → the 565 blending
  *  leaf (DM table mode·1024+src5·32+dst5, alpha lerp, colour-0 skip) — the
@@ -409,43 +497,43 @@ function cutSubImage(img, sx, sy, w, h, makeTemp) {
  *  GM_DrawImageRotateClip copy (a drawImage). `box` is the anchored top-left.
  *  Returns 'exact' | 'plain' | 'fallback'. */
 function effectBlit(ctx, img, { sx = 0, sy = 0, w = img.width, h = img.height, left, top, blend = 0, alpha255 = 0xff, mirror = 0x10, rot = 0 }, makeTemp = defaultTemp) {
-  const plain = (blend === 0 && alpha255 === 0xff) || !canReadPixels(ctx);
-  if (plain) {
-    const whole = sx === 0 && sy === 0 && w === img.width && h === img.height;
-    if (whole && !rot && mirror !== 0x08 && alpha255 === 0xff) {
-      ctx.drawImage(img, left, top);
-      return blend === 0 ? 'plain' : 'fallback';
-    }
-    ctx.save();
-    if (alpha255 !== 0xff) ctx.globalAlpha = alpha255 / 255;
-    if (rot || mirror === 0x08) {
-      const bw = rot === 90 || rot === 270 ? h : w;
-      const bh = rot === 90 || rot === 270 ? w : h;
-      ctx.translate(left + bw / 2, top + bh / 2);
-      if (rot) ctx.rotate((rot * Math.PI) / 180);
-      if (mirror === 0x08) ctx.scale(-1, 1);
-      ctx.drawImage(img, sx, sy, w, h, -w / 2, -h / 2, w, h);
-    } else {
-      ctx.drawImage(img, sx, sy, w, h, left, top, w, h);
-    }
-    ctx.restore();
-    return blend === 0 && alpha255 === 0xff ? 'plain' : 'fallback';
-  }
-  const src = subImage(img, sx, sy, w, h, makeTemp);
-  if (!src) { ctx.drawImage(img, sx, sy, w, h, left, top, w, h); return 'fallback'; }
-  const transpose = rot === 90 || rot === 270;
-  paintWidePartOp(ctx, {
-    left, top, boxW: transpose ? h : w, boxH: transpose ? w : h,
-    scale: blend, alpha255, angle: rot, mode: mirror, effectParams: {}, child: 0,
-  }, src, makeTemp, 'minigame');
-  return 'exact';
+  const o = { sx, sy, w, h, left, top, blend, alpha255, mirror, rot };
+  if (isPlainEffectBlit(ctx, blend, alpha255)) return effectBlitPlain(ctx, img, o);
+  return effectBlitWide(ctx, img, o, makeTemp);
 }
 
 /** DM_FillRectBlendingRGB @0x33a68 (565 arm 0x33c48..0x33d04): per pixel,
  *  T = DM table[mode·1024 + src5·32 + dst5] for R, B and the TOP five green
  *  bits (`and r5,r1,#0x7e0 / lsr #6`), stored R<<11 | (T_G<<6)&0x7e0 | T_B —
  *  opaque, no alpha slot. Clipped to the canvas like the native. */
-function fillRectBlend(ctx, x, y, w, h, mode, rgb) {
+/** `fillRectBlend` straight on `fb.words`: identical table math to the
+ *  Canvas2D loop below (the dst fields are the exact inverse of its expanded
+ *  byte reads), clipped to the frame and `fb.clip`. False when the fb is not
+ *  word-addressable (the caller keeps its other lanes). */
+function fillRectBlendWords(fb, rect, mode, rgb) {
+  const r = wordsRect(fb, rect.x, rect.y, rect.w, rect.h);
+  if (!r) return false;
+  const sR = ((rgb >> 16) & 0xff) >> 3; const sG = ((rgb >> 8) & 0xff) >> 3; const sB = (rgb & 0xff) >> 3;
+  for (let yy = r.y0; yy < r.y1; yy += 1) {
+    let p = yy * r.width + r.x0;
+    for (let xx = r.x0; xx < r.x1; xx += 1, p += 1) {
+      const word = r.words[p];
+      const tR = effectBlendTableValue(mode, sR, word >> 11);
+      const tG = effectBlendTableValue(mode, sG, ((word >> 5) & 0x3f) >> 1);
+      const tB = effectBlendTableValue(mode, sB, word & 0x1f);
+      const g6 = ((tG << 6) & 0x7e0) >> 5;
+      r.words[p] = (((tR & 0x1f) << 11) | (g6 << 5) | (tB & 0x1f)) & 0xffff;
+    }
+  }
+  return true;
+}
+
+function fillRectBlend(ctx, rect, mode, rgb) {
+  const { x, y, w, h } = rect;
+  if (ctx?.fb?.words instanceof Uint16Array && mode >= 0 && mode <= 17
+    && fillRectBlendWords(ctx.fb, rect, mode, rgb)) {
+    return 'exact';
+  }
   if (canReadPixels(ctx) && rop2Fb565(ctx).exact && mode >= 0 && mode <= 17) {
     dmFillRectBlendingRGB(ctx, x, y, w, h, mode, rgb >>> 0); // prim565: pinned to the Unicorn vectors
     return 'exact';
@@ -568,340 +656,345 @@ function triggerNonFamilyTimingExpiry(plan, audit) {
   audit.popup = 'failure';
 }
 
+function paintFamilyOp(run, d) {
+  const emitted = [];
+  run.plan.state = run.plan.env.renderFamily((op) => {
+    const draw = { ...op, ox: run.plan.origin.ox, oy: run.plan.origin.oy };
+    emitted.push(draw);
+    run.paintDraws([draw]);
+  });
+  run.renderedDraws.set(d, emitted);
+  run.plan.popup = run.plan.state.popup;
+  run.audit.popup = run.plan.popup;
+}
+
+function paintFamilyTailOp(run, d) {
+  let tail;
+  if (run.plan.popup === POPUP.PLAY) {
+    tail = { op: 'roomTimer', record: 'i/IMG_TIMER', cells: [], showY: run.plan.env.roomTimer?.showY ?? 20 };
+  } else {
+    tail = describeMiniPopup(run.plan.popup, run.plan.meta, run.plan.origin, run.plan.lcdW,
+      run.plan.texts?.entries, run.plan.gameFrameCount ?? run.plan.state.frameCount);
+  }
+  run.paintDraws([tail]);
+  run.renderedDraws.set(d, [tail]);
+}
+
+function paintFillRectOp(run, d) {
+  dmFillRectRGB(run.ctx, d.x, d.y, d.w, d.h, d.rgb || rgbHex(d.color)); // MiniGame_Render 0x68690 DM_FillRectRGB
+  run.audit.painted += 1;
+}
+
+function paintRectOp(run, d) {
+  // Balance/Timing rects are the opaque DM_FillRectRGB (@0x672ac..,
+  // @0x64e20/0x64e6c); an alpha-carrying rect is DM_FillRectAlphaRGB.
+  alphaOf(d);
+  if (d.alphaPct !== undefined && d.alphaPct !== null) dmFillRectAlphaRGB(run.ctx, d.ox + d.x, d.oy + d.y, d.w, d.h, d.alphaPct, d.rgb || rgbHex(d.color));
+  else dmFillRectRGB(run.ctx, d.ox + d.x, d.oy + d.y, d.w, d.h, d.rgb || rgbHex(d.color));
+  run.audit.painted += 1;
+}
+
+function paintStrokeRectOp(run, d) { // DM_DrawRectRGB @0x36a1c
+  strokeRectNative(run.ctx, d.ox + d.x, d.oy + d.y, d.w, d.h, d.color);
+  run.audit.painted += 1;
+}
+
+function paintFillBlendOp(run, d) { // DM_FillRectBlendingRGB @0x33a68
+  const how = fillRectBlend(run.ctx, { x: d.ox + d.x, y: d.oy + d.y, w: d.w, h: d.h }, d.mode, d.rgb);
+  run.audit.painted += 1;
+  if (how !== 'exact') run.audit.placeholders.push(`fillBlend-${d.mode}-${how}`);
+}
+
+function paintRoundRectOp(run, d, i) {
+  const x = (d.ox ?? d.x0 ?? 0) + d.x, y = (d.oy ?? d.y0 ?? 0) + d.y;
+  alphaOf(d);
+  // DM_FillRoundRectRGB @0x36fb8 (Balance @0x6726c/0x6741c, Timing @0x65da0)
+  dmFillRoundRectRGB(run.ctx, x, y, d.w, d.h, d.r ?? 4, d.alphaPct ?? 100, d.rgb || rgbHex(d.color));
+  run.audit.painted += 1;
+  sampleTimingAfterRoundRect(run, d, i);
+}
+
+function isTimingSamplingRoundRect(plan, d) {
+  return !plan.env?.renderFamily && (plan.family === 'Timing' || plan.family === 'timing') && plan.popup === 'play' && d.w === 22 && d.h === 17;
+}
+
+function sampleTimingAfterRoundRect(run, d, i) {
+  // S13-V02: MiniGame_Timing_drawTimer @0x65d2c paints the timer box at 0x65da0,
+  // then takes two samples of MC_knlCurrentTime at 0x660b8 (remaining) and 0x660dc
+  // (elapsed). If second-read elapsed >= duration, seconds are forced to 0; otherwise
+  // derived from first-read remaining. All three clips are drawn, and only afterwards
+  // SetPop(2) @0x660a0 takes a fresh sample at 0x64d18 to pause.
+  const { plan } = run;
+  if (!isTimingSamplingRoundRect(plan, d)) return;
+  const sampleFn = planCallback(plan, 'sampleNow') ?? (() => Date.now());
+  const read1 = sampleFn();
+  const read2 = sampleFn();
+  if (!Number.isFinite(read1) || !Number.isFinite(read2) || !plan.state?.timer) return;
+  const timer = plan.state.timer;
+  const elapsed2 = timer.accumMs + (timer.paused ? 0 : read2 - timer.startMs);
+  if (timer.durationMs <= elapsed2) {
+    run.timingSampledSecs = 0;
+  } else {
+    run.timingSampledSecs = displaySeconds(timer, read1);
+  }
+  run.timingDigitsRemaining = 3;
+  const w = 7; // STIMER_CELL.w
+  const tens = Math.trunc(run.timingSampledSecs / 10);
+  const ones = run.timingSampledSecs - tens * 10;
+  const clipXs = [w * tens, w * ones, 70];
+  let clipIdx = 0;
+  for (let j = i + 1; j < plan.draws.length && clipIdx < 3; j += 1) {
+    const nextOp = plan.draws[j];
+    if (nextOp.op === 'effectClip' && nextOp.src === 'i/IMG_STIMER') {
+      nextOp.clipX = clipXs[clipIdx];
+      nextOp.secs = run.timingSampledSecs;
+      clipIdx += 1;
+    }
+  }
+}
+
+function paintWashOp(run, d) {
+  assertAlphaPct(d.alphaPct, 'MiniGame_Render 0x686e0 wash');
+  dmFillRectAlphaRGB(run.ctx, d.x, d.y, d.w, d.h, d.alphaPct, d.rgb || '#000000'); // DM_FillRectAlphaRGB @0x686ec, 565-exact
+  run.audit.painted += 1;
+}
+
+function paintBackdropOp(run, d) {
+  // Centre-anchored backdrop (GM_DrawImage flag 0x12 = HCENTER|VCENTER,
+  // GM_CalcAnchor @0x4ad64; §ctx-geometry): (ox,oy) is the image CENTRE,
+  // top-left falls out of the image's own w/h — imb 174×206 → (33,97).
+  const img = imgOf(run.assets, d.src, 0);
+  if (img) {
+    const [x, y] = applyAnchor(d.ax, d.ay, img.width, img.height, d.anchor ?? DRAW_FLAG_0x12);
+    if (blit(run.ctx, img, x, y)) run.audit.images.push({ src: d.src, role: d.op, x, y });
+  }
+}
+
+function paintImageOp(run, d) {
+  const img = imgOf(run.assets, d.src, d.child ?? 0);
+  const [x, y] = img ? applyAnchor(d.ox + d.x, d.oy + d.y, img.width, img.height, d.anchor ?? 0x09) : [0, 0];
+  if (blit(run.ctx, img, x, y)) run.audit.images.push({ src: d.src, child: d.child ?? 0, x, y });
+}
+
+function paintClipOp(run, d) {
+  // DM_DrawImageClip / GM_DrawEffectClip: the clip box (w×h) is anchored
+  // (all minigame clips are anchor 9 top-left), blend byte honoured.
+  const img = imgOf(run.assets, d.src, d.child ?? 0);
+  if (img && d.w > 0 && d.h > 0) {
+    const [left, top] = applyAnchor(d.ox + d.x, d.oy + d.y, d.w, d.h, d.anchor ?? 0x09);
+    const how = effectBlit(run.ctx, img, { sx: d.clipX ?? 0, sy: d.clipY ?? 0, w: d.w, h: d.h, left, top, blend: d.blendMode ?? 0, alpha255: d.alpha255 ?? 0xff, mirror: d.mirror ?? 0x10, rot: d.rot ?? 0 });
+    run.audit.images.push({ src: d.src, child: d.child ?? 0, clipX: d.clipX, x: left, y: top, blend: d.blendMode ?? 0, how });
+  }
+  if (run.timingDigitsRemaining > 0 && d.src === 'i/IMG_STIMER') {
+    run.timingDigitsRemaining -= 1;
+    if (run.timingDigitsRemaining === 0 && run.timingSampledSecs === 0) {
+      run.timingExpired = true;
+      triggerNonFamilyTimingExpiry(run.plan, run.audit);
+    }
+  }
+}
+
+function paintEffectImageOp(run, d) {
+  const img = imgOf(run.assets, d.src, d.child ?? 0);
+  if (img) {
+    const [left, top] = applyAnchor(d.ox + d.x, d.oy + d.y, img.width, img.height, d.anchor ?? 0x09);
+    const how = effectBlit(run.ctx, img, { left, top, blend: d.blendMode ?? 0, alpha255: d.alpha255 ?? 0xff, mirror: d.mirror ?? 0x10, rot: d.rot ?? 0 });
+    run.audit.images.push({ src: d.src, child: d.child ?? 0, effect: true, x: left, y: top, blend: d.blendMode ?? 0, how });
+  }
+}
+
+function paintSpriteOp(run, d) {
+  const rec = run.assets?.sprites?.[d.src];
+  const images = run.assets?.spriteImages?.[SPRITE_ATLAS[d.src]];
+  if (!rec || !Array.isArray(rec.actions) || !images) return;
+  const cell = Number.isInteger(d.cell) ? d.cell : resolveDrawnCell(rec, d.action, 0, 0).drawnCell;
+  const containers = [{ children: images.map((c) => ({ width: c?.width ?? null, height: c?.height ?? null })) }];
+  // firstFrame:false — SP_drawSprite draws the clamped cell it is given
+  // (0x7202c..0x72058), never a substituted "first non-empty" one.
+  const frame = drawSpriteCell(rec, containers, { action: d.action, dir: 0, cell, x: d.ox + d.x, y: d.oy + d.y, firstFrame: false });
+  // part.left/top is the NATIVE draw box (room-paint §1.3 — SP_drawSpriteEff/
+  // SP_drawSprite marshal the one DM_DrawEffect @0x3662c); blitRop2SpritePart
+  // routes drawEffect/drawImageMirror/plain parts to the shared lanes.
+  for (const part of frame?.parts ?? []) {
+    const surface = images[part.child];
+    if (!surface) continue;
+    if (!Number.isInteger(part.left) || !Number.isInteger(part.top)) continue; // box unresolved
+    blitRop2SpritePart(run.ctx, part, surface, { paintWidePartOp, tag: 'minigame' });
+  }
+  run.audit.sprites += 1;
+}
+
+function paintCursorOp(run, d) {
+  const img = imgOf(run.assets, d.src, d.child ?? 0);
+  // balance cursor = GM_DrawEffect in drawTimer @0x66d78 (blend 0, alpha
+  // byte 0xff, opaque); the op carries alpha255 so the domain stays explicit.
+  if (img) { const [x, y] = applyAnchor(d.ox + d.x, d.oy + d.y, img.width, img.height, d.anchor ?? 0x09); run.ctx.globalAlpha = alphaOf(d); blit(run.ctx, img, x, y); run.ctx.globalAlpha = 1; run.audit.images.push({ src: d.src, child: d.child ?? 0, cursor: true, x, y }); }
+}
+
+function paintPressFlashOp(run, d) {
+  // Resolved DIGI_PRESS_GEOMETRY: the module carries child/anchor/mirror/rot
+  // and the blend byte 4 (Digi_Press `mov r1,#4 / str r1,[sp,#0x1c]`
+  // @0x651cc/0x65268/0x652cc → screen through the 565 blending leaf).
+  const f = Number.isInteger(d.child) ? d : DIGI_FLAG_FLASH[d.digit];
+  if (f && f.src) {
+    const img = imgOf(run.assets, f.src, f.child ?? 0);
+    if (img) {
+      const ax = d.ox + (Number.isInteger(d.child) ? d.x : f.x);
+      const ay = d.oy + (Number.isInteger(d.child) ? d.y : f.y);
+      const [left, top] = applyAnchor(ax, ay, img.width, img.height, d.anchor ?? f.anchor);
+      const how = effectBlit(run.ctx, img, { left, top, blend: d.blendMode ?? 4, alpha255: d.alpha255 ?? 0xff, mirror: d.mirror ?? f.mirror, rot: d.rot ?? f.rot });
+      run.audit.images.push({ src: f.src, flash: d.digit ?? 'cell', x: left, y: top, blend: d.blendMode ?? 4, how });
+    }
+  }
+}
+
+function paintFingerOp(run, d) {
+  // Resolved DIGI_FINGER_GEOMETRY: child = d%3, CENTER anchor, per-row
+  // mirror/rot — row 1 mirrored, row 2 rotated 90°; blend 0xb
+  // (Digi_Finger `mov r1,#0xb / str r1,[sp,#0x1c]` @0x6540c).
+  const img = imgOf(run.assets, d.src, d.child ?? 0);
+  if (img) {
+    const [left, top] = applyAnchor(d.ox + d.x, d.oy + d.y, img.width, img.height, d.anchor ?? 0x12);
+    const how = effectBlit(run.ctx, img, { left, top, blend: d.blendMode ?? 0x0b, alpha255: d.alpha255 ?? 0xff, mirror: d.mirror ?? 0x10, rot: d.rot === 0x5a ? 90 : (d.rot ?? 0) });
+    run.audit.images.push({ src: d.src, child: d.child ?? 0, hint: true, x: left, y: top, blend: d.blendMode ?? 0x0b, how });
+  }
+}
+
+function paintPopupPlanOp(run, d) {
+  const postFn = typeof run.plan.onPostFamilyResult === 'function' ? run.plan.onPostFamilyResult : run.plan.env?.onPostFamilyResult;
+  if (typeof postFn === 'function') postFn();
+  paintPopupOp(run.ctx, d, run.assets, run.audit);
+}
+
+function paintHudIcon(run, icon) {
+  const img = imgOf(run.assets, icon.src, icon.child ?? 0);
+  if (!img) return; // host bank not loaded — degrades like the font
+  // @0x42bf8: top icon y = 0x32 − the art's own height (rsb of the
+  // u16 height word the loader stored at GF+4 @0x44ce8/0x4bfd8).
+  const iy = icon.top ? ROP2_MINI_HUD.bandH - img.height : icon.y;
+  const [x, y] = applyAnchor(icon.x, iy, img.width, img.height, icon.anchor);
+  const alpha255 = icon.alpha255 ?? 0xff;
+  if (alpha255 !== 0xff && canReadPixels(run.ctx)) {
+    // The shared drawUI's fading blits: blend slot 0 + byte alpha
+    // through the 565 blending leaf (@0x4bd48 bne) — the same exact
+    // rasterizer as every other effect blit (effectBlit).
+    effectBlit(run.ctx, img, { left: x, top: y, blend: 0, alpha255, mirror: icon.mirror ?? ROP2_MINI_HUD.iconMirrorTop, rot: 0 });
+  } else {
+    // alpha 255 is the native plain copy leaf (@0x4bd4c b #0x4afb4),
+    // a drawImage; without pixel access the same blit is the audited
+    // fallback (P2-MINI-HUD-FADE pins this lane). alphaFraction still
+    // validates the icon's alpha field (invalid values throw).
+    blitRop2Image(run.ctx, img, x, y, { flipV: icon.mirror === ROP2_MINI_HUD.iconMirrorBottom, alpha255: Math.round(alphaFraction(icon, 'rop2 minigame hud icon') * 255) });
+  }
+  run.ctx.globalAlpha = 1;
+  run.audit.images.push({ src: icon.src, child: icon.child ?? 0, hud: true, x, y });
+}
+
+function paintHudOp(run, d) {
+  // GameFrame_drawUI @0x42b0c (MiniGame_Render step 4 @0x686f0).
+  if (d.skipped) return; // lcdH ≤ 300 @0x42b2c — drawUI paints nothing
+  for (const bar of d.bars) {
+    dmFillRectRGB(run.ctx, bar.x, bar.y, bar.w, bar.h, bar.rgb); // drawUI 0x42b60/0x42b7c DM_FillRectRGB
+    run.audit.painted += 1;
+  }
+  for (const icon of d.icons) paintHudIcon(run, icon);
+}
+
+function paintTimingFailurePopup(run) {
+  const popupOp = describeMiniPopup(
+    'failure',
+    run.plan.meta || describeSlot(run.plan.slot),
+    run.plan.origin,
+    run.plan.lcdW || MINIGAME_SCREEN.W,
+    run.plan.texts?.entries || run.plan.env?.texts?.entries,
+    Number.isInteger(run.plan.gameFrameCount) ? run.plan.gameFrameCount : (run.plan.state?.frameCount ?? 0)
+  );
+  paintPopupOp(run.ctx, popupOp, run.assets, run.audit);
+}
+
+function paintRoomTimerOp(run, d) {
+  const preFn = typeof run.plan.onPreRoomTimer === 'function' ? run.plan.onPreRoomTimer : run.plan.env?.onPreRoomTimer;
+  if (typeof preFn === 'function') {
+    const freshRemainMs = preFn(d);
+    if (Number.isFinite(freshRemainMs)) {
+      d.cells = planTimerHud({
+        readout: roP2TimerReadout(freshRemainMs),
+        showY: d.showY ?? 20,
+        lcdW: run.plan.lcdW ?? MINIGAME_SCREEN.W,
+      });
+    }
+  }
+  if (run.timingExpired) {
+    paintTimingFailurePopup(run);
+    run.failurePopupPainted = true;
+    return;
+  }
+  // GameFrame_drawTimer(1) @0x45108 via MiniGame_Render @0x6879c..0x687a8:
+  // the SAME eight i/IMG_TIMER cells the room HUD blits (planTimerHud).
+  const strip = imgOf(run.assets, d.record, 0);
+  for (const c of strip ? d.cells : []) {
+    blitRop2Image(run.ctx, strip, Math.round(c.x), Math.round(c.y), { sx: c.srcX, sy: 0, sw: c.w, sh: c.h });
+    run.audit.painted += 1;
+  }
+  if (d.cells.length) run.audit.text.push({ kind: 'roomTimer', cells: d.cells.length });
+  // The expiry comparison 0x457c0/0x45824 uses the saved pre-digit
+  // sample only after all eight GameFrame_drawTimer clips.
+  run.plan.env?.onPostRoomTimer?.();
+}
+
+function paintMinigameDraws(run, draws) {
+  for (let i = 0; i < draws.length; i += 1) {
+    const d = draws[i];
+    if (Object.hasOwn(MINIGAME_OP_HANDLERS, d.op)) MINIGAME_OP_HANDLERS[d.op](run, d, i);
+  }
+}
+
+/** Per-op painters for `paintRoP2Minigame`, dispatched by `d.op` (unknown
+ *  ops fall through as no-ops, as the old switch's `default` did). */
+const MINIGAME_OP_HANDLERS = Object.freeze({
+  family: paintFamilyOp,
+  familyTail: paintFamilyTailOp,
+  blackFill: paintFillRectOp,
+  fillRect: paintFillRectOp,
+  rect: paintRectOp,
+  strokeRect: paintStrokeRectOp,
+  fillBlend: paintFillBlendOp,
+  roundRect: paintRoundRectOp,
+  wash: paintWashOp,
+  roomBack: paintBackdropOp,
+  imb: paintBackdropOp,
+  image: paintImageOp,
+  imageClip: paintClipOp,
+  effectClip: paintClipOp,
+  effectImage: paintEffectImageOp,
+  sprite: paintSpriteOp,
+  cursor: paintCursorOp,
+  pressFlash: paintPressFlashOp,
+  finger: paintFingerOp,
+  popup: paintPopupPlanOp,
+  hud: paintHudOp,
+  roomTimer: paintRoomTimerOp,
+});
+
 export function paintRoP2Minigame(ctx, plan, assets) {
   const audit = { slot: plan.slot, family: plan.family, popup: plan.popup, origin: plan.origin, painted: 0, images: [], sprites: 0, text: [], placeholders: [] };
   ctx.save();
   ctx.globalAlpha = 1;
-  let timingExpired = false;
-  let failurePopupPainted = false;
-  let timingSampledSecs = null;
-  let timingDigitsRemaining = 0;
-  const renderedDraws = new Map();
-  const paintDraws = (draws) => {
-  for (let i = 0; i < draws.length; i += 1) {
-    const d = draws[i];
-    switch (d.op) {
-      case 'family': {
-        const emitted = [];
-        plan.state = plan.env.renderFamily((op) => {
-          const draw = { ...op, ox: plan.origin.ox, oy: plan.origin.oy };
-          emitted.push(draw);
-          paintDraws([draw]);
-        });
-        renderedDraws.set(d, emitted);
-        plan.popup = plan.state.popup;
-        audit.popup = plan.popup;
-        break;
-      }
-      case 'familyTail': {
-        let tail;
-        if (plan.popup === POPUP.PLAY) {
-          tail = { op: 'roomTimer', record: 'i/IMG_TIMER', cells: [], showY: plan.env.roomTimer?.showY ?? 20 };
-        } else {
-          tail = describeMiniPopup(plan.popup, plan.meta, plan.origin, plan.lcdW,
-            plan.texts?.entries, plan.gameFrameCount ?? plan.state.frameCount);
-        }
-        paintDraws([tail]);
-        renderedDraws.set(d, [tail]);
-        break;
-      }
-      case 'blackFill':
-      case 'fillRect': {
-        dmFillRectRGB(ctx, d.x, d.y, d.w, d.h, d.rgb || rgbHex(d.color)); // MiniGame_Render 0x68690 DM_FillRectRGB
-        audit.painted += 1; break;
-      }
-      case 'rect': {
-        // Balance/Timing rects are the opaque DM_FillRectRGB (@0x672ac..,
-        // @0x64e20/0x64e6c); an alpha-carrying rect is DM_FillRectAlphaRGB.
-        alphaOf(d);
-        if (d.alphaPct !== undefined && d.alphaPct !== null) dmFillRectAlphaRGB(ctx, d.ox + d.x, d.oy + d.y, d.w, d.h, d.alphaPct, d.rgb || rgbHex(d.color));
-        else dmFillRectRGB(ctx, d.ox + d.x, d.oy + d.y, d.w, d.h, d.rgb || rgbHex(d.color));
-        audit.painted += 1; break;
-      }
-      case 'strokeRect': { // DM_DrawRectRGB @0x36a1c
-        strokeRectNative(ctx, d.ox + d.x, d.oy + d.y, d.w, d.h, d.color);
-        audit.painted += 1; break;
-      }
-      case 'fillBlend': { // DM_FillRectBlendingRGB @0x33a68
-        const how = fillRectBlend(ctx, d.ox + d.x, d.oy + d.y, d.w, d.h, d.mode, d.rgb);
-        audit.painted += 1;
-        if (how !== 'exact') audit.placeholders.push(`fillBlend-${d.mode}-${how}`);
-        break;
-      }
-      case 'roundRect': {
-        const x = (d.ox ?? d.x0 ?? 0) + d.x, y = (d.oy ?? d.y0 ?? 0) + d.y;
-        alphaOf(d);
-        // DM_FillRoundRectRGB @0x36fb8 (Balance @0x6726c/0x6741c, Timing @0x65da0)
-        dmFillRoundRectRGB(ctx, x, y, d.w, d.h, d.r ?? 4, d.alphaPct ?? 100, d.rgb || rgbHex(d.color));
-        audit.painted += 1;
-        // S13-V02: MiniGame_Timing_drawTimer @0x65d2c paints the timer box at 0x65da0,
-        // then takes two samples of MC_knlCurrentTime at 0x660b8 (remaining) and 0x660dc
-        // (elapsed). If second-read elapsed >= duration, seconds are forced to 0; otherwise
-        // derived from first-read remaining. All three clips are drawn, and only afterwards
-        // SetPop(2) @0x660a0 takes a fresh sample at 0x64d18 to pause.
-        if (!plan.env?.renderFamily && (plan.family === 'Timing' || plan.family === 'timing') && plan.popup === 'play' && d.w === 22 && d.h === 17) {
-          const sampleFn = typeof plan.sampleNow === 'function'
-            ? plan.sampleNow
-            : (typeof plan.env?.sampleNow === 'function' ? plan.env.sampleNow : () => Date.now());
-          const read1 = sampleFn();
-          const read2 = sampleFn();
-          if (Number.isFinite(read1) && Number.isFinite(read2) && plan.state?.timer) {
-            const timer = plan.state.timer;
-            const elapsed2 = timer.accumMs + (timer.paused ? 0 : read2 - timer.startMs);
-            if (timer.durationMs <= elapsed2) {
-              timingSampledSecs = 0;
-            } else {
-              timingSampledSecs = displaySeconds(timer, read1);
-            }
-            timingDigitsRemaining = 3;
-            const w = 7; // STIMER_CELL.w
-            const tens = Math.trunc(timingSampledSecs / 10);
-            const ones = timingSampledSecs - tens * 10;
-            const clipXs = [w * tens, w * ones, 70];
-            let clipIdx = 0;
-            for (let j = i + 1; j < plan.draws.length && clipIdx < 3; j += 1) {
-              const nextOp = plan.draws[j];
-              if (nextOp.op === 'effectClip' && nextOp.src === 'i/IMG_STIMER') {
-                nextOp.clipX = clipXs[clipIdx];
-                nextOp.secs = timingSampledSecs;
-                clipIdx += 1;
-              }
-            }
-          }
-        }
-        break;
-      }
-      case 'wash': {
-        assertAlphaPct(d.alphaPct, 'MiniGame_Render 0x686e0 wash');
-        dmFillRectAlphaRGB(ctx, d.x, d.y, d.w, d.h, d.alphaPct, d.rgb || '#000000'); // DM_FillRectAlphaRGB @0x686ec, 565-exact
-        audit.painted += 1; break;
-      }
-      case 'roomBack':
-      case 'imb': {
-        // Centre-anchored backdrop (GM_DrawImage flag 0x12 = HCENTER|VCENTER,
-        // GM_CalcAnchor @0x4ad64; §ctx-geometry): (ox,oy) is the image CENTRE,
-        // top-left falls out of the image's own w/h — imb 174×206 → (33,97).
-        const img = imgOf(assets, d.src, 0);
-        if (img) {
-          const [x, y] = applyAnchor(d.ax, d.ay, img.width, img.height, d.anchor ?? DRAW_FLAG_0x12);
-          if (blit(ctx, img, x, y)) audit.images.push({ src: d.src, role: d.op, x, y });
-        }
-        break;
-      }
-      case 'image': {
-        const img = imgOf(assets, d.src, d.child ?? 0);
-        const [x, y] = img ? applyAnchor(d.ox + d.x, d.oy + d.y, img.width, img.height, d.anchor ?? 0x09) : [0, 0];
-        if (blit(ctx, img, x, y)) audit.images.push({ src: d.src, child: d.child ?? 0, x, y });
-        break;
-      }
-      case 'imageClip':
-      case 'effectClip': {
-        // DM_DrawImageClip / GM_DrawEffectClip: the clip box (w×h) is anchored
-        // (all minigame clips are anchor 9 top-left), blend byte honoured.
-        const img = imgOf(assets, d.src, d.child ?? 0);
-        if (img && d.w > 0 && d.h > 0) {
-          const [left, top] = applyAnchor(d.ox + d.x, d.oy + d.y, d.w, d.h, d.anchor ?? 0x09);
-          const how = effectBlit(ctx, img, { sx: d.clipX ?? 0, sy: d.clipY ?? 0, w: d.w, h: d.h, left, top, blend: d.blendMode ?? 0, alpha255: d.alpha255 ?? 0xff, mirror: d.mirror ?? 0x10, rot: d.rot ?? 0 });
-          audit.images.push({ src: d.src, child: d.child ?? 0, clipX: d.clipX, x: left, y: top, blend: d.blendMode ?? 0, how });
-        }
-        if (timingDigitsRemaining > 0 && d.src === 'i/IMG_STIMER') {
-          timingDigitsRemaining -= 1;
-          if (timingDigitsRemaining === 0 && timingSampledSecs === 0) {
-            timingExpired = true;
-            triggerNonFamilyTimingExpiry(plan, audit);
-          }
-        }
-        break;
-      }
-      case 'effectImage': {
-        const img = imgOf(assets, d.src, d.child ?? 0);
-        if (img) {
-          const [left, top] = applyAnchor(d.ox + d.x, d.oy + d.y, img.width, img.height, d.anchor ?? 0x09);
-          const how = effectBlit(ctx, img, { left, top, blend: d.blendMode ?? 0, alpha255: d.alpha255 ?? 0xff, mirror: d.mirror ?? 0x10, rot: d.rot ?? 0 });
-          audit.images.push({ src: d.src, child: d.child ?? 0, effect: true, x: left, y: top, blend: d.blendMode ?? 0, how });
-        }
-        break;
-      }
-      case 'sprite': {
-        const rec = assets?.sprites?.[d.src];
-        const images = assets?.spriteImages?.[SPRITE_ATLAS[d.src]];
-        if (rec && Array.isArray(rec.actions) && images) {
-          const cell = Number.isInteger(d.cell) ? d.cell : resolveDrawnCell(rec, d.action, 0, 0).drawnCell;
-          const containers = [{ children: images.map((c) => ({ width: c?.width ?? null, height: c?.height ?? null })) }];
-          // firstFrame:false — SP_drawSprite draws the clamped cell it is given
-          // (0x7202c..0x72058), never a substituted "first non-empty" one.
-          const frame = drawSpriteCell(rec, containers, { action: d.action, dir: 0, cell, x: d.ox + d.x, y: d.oy + d.y, firstFrame: false });
-          for (const part of frame?.parts ?? []) {
-            const surface = images[part.child];
-            if (!surface) continue;
-            if (!Number.isInteger(part.left) || !Number.isInteger(part.top)) continue; // box unresolved
-            // part.left/top is the NATIVE draw box: narrow parts centred
-            // (GM_CalcAnchor 0x12), wide (t1/t2) parts top-left at 100/100
-            // and centred when scaled/gray, transposed footprint at 90/270
-            // (room-paint §1.3 — SP_drawSpriteEff/SP_drawSprite marshal the
-            // one DM_DrawEffect @0x3662c, 0x71bb0-0x71c1c vs 0x72114-0x7219c).
-            if (part.op === 'drawEffect') {
-              paintWidePartOp(ctx, part, surface, undefined, 'minigame');
-            } else if (part.op === 'drawImageMirror') {
-              ctx.save();
-              if (part.mode === 4) { // V mirror (mode 8 is H — the old code painted every V part H)
-                ctx.translate(part.left, part.top + surface.height);
-                ctx.scale(1, -1);
-              } else {
-                ctx.translate(part.left + surface.width, part.top);
-                ctx.scale(-1, 1);
-              }
-              ctx.drawImage(surface, 0, 0);
-              ctx.restore();
-            } else {
-              if (part.alpha255 !== undefined && part.alpha255 !== 255) ctx.globalAlpha = part.alpha255 / 255;
-              blit(ctx, surface, part.left, part.top);
-              ctx.globalAlpha = 1;
-            }
-          }
-          audit.sprites += 1;
-        }
-        break;
-      }
-      case 'cursor': {
-        const img = imgOf(assets, d.src, d.child ?? 0);
-        // balance cursor = GM_DrawEffect in drawTimer @0x66d78 (blend 0, alpha
-        // byte 0xff, opaque); the op carries alpha255 so the domain stays explicit.
-        if (img) { const [x, y] = applyAnchor(d.ox + d.x, d.oy + d.y, img.width, img.height, d.anchor ?? 0x09); ctx.globalAlpha = alphaOf(d); blit(ctx, img, x, y); ctx.globalAlpha = 1; audit.images.push({ src: d.src, child: d.child ?? 0, cursor: true, x, y }); }
-        break;
-      }
-      case 'pressFlash': {
-        // Resolved DIGI_PRESS_GEOMETRY: the module carries child/anchor/mirror/rot
-        // and the blend byte 4 (Digi_Press `mov r1,#4 / str r1,[sp,#0x1c]`
-        // @0x651cc/0x65268/0x652cc → screen through the 565 blending leaf).
-        const f = Number.isInteger(d.child) ? d : DIGI_FLAG_FLASH[d.digit];
-        if (f && f.src) {
-          const img = imgOf(assets, f.src, f.child ?? 0);
-          if (img) {
-            const ax = d.ox + (Number.isInteger(d.child) ? d.x : f.x);
-            const ay = d.oy + (Number.isInteger(d.child) ? d.y : f.y);
-            const [left, top] = applyAnchor(ax, ay, img.width, img.height, d.anchor ?? f.anchor);
-            const how = effectBlit(ctx, img, { left, top, blend: d.blendMode ?? 4, alpha255: d.alpha255 ?? 0xff, mirror: d.mirror ?? f.mirror, rot: d.rot ?? f.rot });
-            audit.images.push({ src: f.src, flash: d.digit ?? 'cell', x: left, y: top, blend: d.blendMode ?? 4, how });
-          }
-        }
-        break;
-      }
-      case 'finger': {
-        // Resolved DIGI_FINGER_GEOMETRY: child = d%3, CENTER anchor, per-row
-        // mirror/rot — row 1 mirrored, row 2 rotated 90°; blend 0xb
-        // (Digi_Finger `mov r1,#0xb / str r1,[sp,#0x1c]` @0x6540c).
-        const img = imgOf(assets, d.src, d.child ?? 0);
-        if (img) {
-          const [left, top] = applyAnchor(d.ox + d.x, d.oy + d.y, img.width, img.height, d.anchor ?? 0x12);
-          const how = effectBlit(ctx, img, { left, top, blend: d.blendMode ?? 0x0b, alpha255: d.alpha255 ?? 0xff, mirror: d.mirror ?? 0x10, rot: d.rot === 0x5a ? 90 : (d.rot ?? 0) });
-          audit.images.push({ src: d.src, child: d.child ?? 0, hint: true, x: left, y: top, blend: d.blendMode ?? 0x0b, how });
-        }
-        break;
-      }
-      case 'popup': {
-        const postFn = typeof plan.onPostFamilyResult === 'function' ? plan.onPostFamilyResult : plan.env?.onPostFamilyResult;
-        if (typeof postFn === 'function') postFn();
-        paintPopupOp(ctx, d, assets, audit);
-        break;
-      }
-      case 'hud': {
-        // GameFrame_drawUI @0x42b0c (MiniGame_Render step 4 @0x686f0).
-        if (d.skipped) break; // lcdH ≤ 300 @0x42b2c — drawUI paints nothing
-        for (const bar of d.bars) {
-          dmFillRectRGB(ctx, bar.x, bar.y, bar.w, bar.h, bar.rgb); // drawUI 0x42b60/0x42b7c DM_FillRectRGB
-          audit.painted += 1;
-        }
-        for (const icon of d.icons) {
-          const img = imgOf(assets, icon.src, icon.child ?? 0);
-          if (!img) continue; // host bank not loaded — degrades like the font
-          // @0x42bf8: top icon y = 0x32 − the art's own height (rsb of the
-          // u16 height word the loader stored at GF+4 @0x44ce8/0x4bfd8).
-          const iy = icon.top ? ROP2_MINI_HUD.bandH - img.height : icon.y;
-          const [x, y] = applyAnchor(icon.x, iy, img.width, img.height, icon.anchor);
-          const alpha255 = icon.alpha255 ?? 0xff;
-          if (alpha255 !== 0xff && canReadPixels(ctx)) {
-            // The shared drawUI's fading blits: blend slot 0 + byte alpha
-            // through the 565 blending leaf (@0x4bd48 bne) — the same exact
-            // rasterizer as every other effect blit (effectBlit).
-            effectBlit(ctx, img, { left: x, top: y, blend: 0, alpha255, mirror: icon.mirror ?? ROP2_MINI_HUD.iconMirrorTop, rot: 0 });
-          } else {
-            // alpha 255 is the native plain copy leaf (@0x4bd4c b #0x4afb4),
-            // a drawImage; without pixel access the same blit is the audited
-            // fallback (P2-MINI-HUD-FADE pins this lane).
-            ctx.save();
-            ctx.globalAlpha = alphaFraction(icon, 'rop2 minigame hud icon');
-            if (icon.mirror === ROP2_MINI_HUD.iconMirrorBottom) { // byte 4 = vertical flip
-              ctx.translate(x, y + img.height);
-              ctx.scale(1, -1);
-              ctx.drawImage(img, 0, 0);
-            } else {
-              ctx.drawImage(img, x, y);
-            }
-            ctx.restore();
-          }
-          ctx.globalAlpha = 1;
-          audit.images.push({ src: icon.src, child: icon.child ?? 0, hud: true, x, y });
-        }
-        break;
-      }
-      case 'roomTimer': {
-        const preFn = typeof plan.onPreRoomTimer === 'function' ? plan.onPreRoomTimer : plan.env?.onPreRoomTimer;
-        if (typeof preFn === 'function') {
-          const freshRemainMs = preFn(d);
-          if (Number.isFinite(freshRemainMs)) {
-            d.cells = planTimerHud({
-              readout: roP2TimerReadout(freshRemainMs),
-              showY: d.showY ?? 20,
-              lcdW: plan.lcdW ?? MINIGAME_SCREEN.W,
-            });
-          }
-        }
-        if (timingExpired) {
-          const popupOp = describeMiniPopup(
-            'failure',
-            plan.meta || describeSlot(plan.slot),
-            plan.origin,
-            plan.lcdW || MINIGAME_SCREEN.W,
-            plan.texts?.entries || plan.env?.texts?.entries,
-            Number.isInteger(plan.gameFrameCount) ? plan.gameFrameCount : (plan.state?.frameCount ?? 0)
-          );
-          paintPopupOp(ctx, popupOp, assets, audit);
-          failurePopupPainted = true;
-          break;
-        }
-        // GameFrame_drawTimer(1) @0x45108 via MiniGame_Render @0x6879c..0x687a8:
-        // the SAME eight i/IMG_TIMER cells the room HUD blits (planTimerHud).
-        const strip = imgOf(assets, d.record, 0);
-        for (const c of strip ? d.cells : []) {
-          ctx.drawImage(strip, c.srcX, 0, c.w, c.h, Math.round(c.x), Math.round(c.y), c.w, c.h);
-          audit.painted += 1;
-        }
-        if (d.cells.length) audit.text.push({ kind: 'roomTimer', cells: d.cells.length });
-        // The expiry comparison 0x457c0/0x45824 uses the saved pre-digit
-        // sample only after all eight GameFrame_drawTimer clips.
-        plan.env?.onPostRoomTimer?.();
-        break;
-      }
-      default: break;
-    }
-  }
+  const run = {
+    ctx, plan, assets, audit,
+    renderedDraws: new Map(),
+    timingExpired: false,
+    failurePopupPainted: false,
+    timingSampledSecs: null,
+    timingDigitsRemaining: 0,
+    paintDraws: null,
   };
-  paintDraws(plan.draws);
+  run.paintDraws = (draws) => paintMinigameDraws(run, draws);
+  paintMinigameDraws(run, plan.draws);
   // Retain the actual emitted operations for inspection/replay after painting.
   // Replace deferred nodes only after iteration, so no operation paints twice.
-  if (renderedDraws.size) plan.draws = plan.draws.flatMap(draw => renderedDraws.get(draw) ?? [draw]);
-  if (timingExpired && !failurePopupPainted) {
-    const popupOp = describeMiniPopup(
-      'failure',
-      plan.meta || describeSlot(plan.slot),
-      plan.origin,
-      plan.lcdW || MINIGAME_SCREEN.W,
-      plan.texts?.entries || plan.env?.texts?.entries,
-      Number.isInteger(plan.gameFrameCount) ? plan.gameFrameCount : (plan.state?.frameCount ?? 0)
-    );
-    paintPopupOp(ctx, popupOp, assets, audit);
-  }
+  if (run.renderedDraws.size) plan.draws = plan.draws.flatMap(draw => run.renderedDraws.get(draw) ?? [draw]);
+  if (run.timingExpired && !run.failurePopupPainted) paintTimingFailurePopup(run);
   const postFn = typeof plan.onPostFamilyResult === 'function' ? plan.onPostFamilyResult : plan.env?.onPostFamilyResult;
   if (typeof postFn === 'function') postFn();
   ctx.restore();

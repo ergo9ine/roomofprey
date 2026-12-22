@@ -39,6 +39,7 @@
  *  - hub unlocked Summary (792,591), Collection (1167,591)
  *  - Shop Slot 5 Character (767,391), Slot 6 Mist Theater (965,391),
  *    LinkBtn (1151,578)
+ *  - Character Info tab (573,40) inside m_pnlTouch_InfoTabBtn
  *  - Mist Theater bottom-bar tabs read from live rop6TheaterHits
  *  - episode New Game entry twin (641,361)
  *
@@ -49,9 +50,10 @@
  */
 
 import * as childProcess from 'node:child_process';
+import { createHash } from 'node:crypto';
 import * as fsPromises from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // The repo ambient node types omit these members; bind them through any.
@@ -66,6 +68,8 @@ import {
   launchBrowserBounded,
   trackServerSockets,
 } from '../../scripts/lib/node-resources.mjs';
+import { dismissFirstCashHelp } from './lib/rop6-cash-guide.mjs';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 
 /**
  * @typedef {object} ParityScreen
@@ -111,6 +115,9 @@ import {
  * @property {string | null} episodePaint
  * @property {string | null} shopPaint
  * @property {string | null} shopTap
+ * @property {string | null} rop6CashHelp
+ * @property {string | null} rop6EntryGuide
+ * @property {string | null} costumeTap
  * @property {string | null} theater
  * @property {string | null} theaterHits
  * @property {string | null} save
@@ -166,6 +173,8 @@ import {
  * @property {string | null} webPng
  * @property {string | null} refPng
  * @property {string | null} diffPng
+ * @property {string | null} dismissedPng
+ * @property {string | null} dismissedSha256
  * @property {string[]} navigationLog
  * @property {ScreenFonts} fontsLoaded
  * @property {string | null} error
@@ -246,6 +255,22 @@ class UsageError extends Error {}
 /** @type {readonly [number, number, number, number]} */
 const POSTBOX_FORM_SKIN_REGION = Object.freeze([121, 119, 1018, 516]);
 
+/** Entry guide lanes with a dismissed supplemental capture. */
+/** @type {ReadonlyMap<string, 'mainmenu' | 'collection'>} */
+const ENTRY_GUIDE_LANE_BY_SCREEN = new Map([
+  ['mainmenu_rest', 'mainmenu'],
+  ['collection_main', 'collection'],
+]);
+
+/** @type {Readonly<Record<string, number>>} */
+const ENTRY_GUIDE_PAGES = Object.freeze({ mainmenu: 2, collection: 1 });
+
+/** @type {Readonly<Record<string, string>>} */
+const ENTRY_GUIDE_PARENT_KIND = Object.freeze({
+  mainmenu: 'hub',
+  collection: 'collection',
+});
+
 /** @type {readonly ParityScreen[]} */
 const STRICT_SCREENS = Object.freeze([
   Object.freeze({
@@ -282,25 +307,28 @@ const DIAGNOSTIC_SCREENS = Object.freeze([
     id: 'title_idle',
     goldenFixture: `${FIXTURE_DIR}/title_idle.json`,
     diagnostic: true,
-    note: 'Diagnostic: standalone golden overlays black #000000 while live runtime renders animated title backdrop',
+    note: 'Diagnostic cold capture stays static black vs initialized live title backdrop',
   }),
   Object.freeze({
     id: 'mainmenu_rest',
     goldenFixture: `${FIXTURE_DIR}/mainmenu_rest.json`,
     diagnostic: true,
-    note: 'Diagnostic: golden freezes Form 36 set 479 tutorial + offline gray banners vs live staged banners',
+    note: 'Diagnostic. The golden freezes the Form 36 set 479 tutorial and offline gray banners. '
+      + 'The live raw capture keeps the first mainmenu entry guide page. '
+      + 'The dismissed supplemental capture follows clearing that guide in the same session.',
   }),
   Object.freeze({
     id: 'episode_menu_default',
     goldenFixture: `${FIXTURE_DIR}/episode_menu_default.json`,
     diagnostic: true,
-    note: 'Diagnostic: bare ShowForm golden has refNonBlack=0 (no __Init selection)',
+    note: 'Diagnostic: bare ShowForm golden has refNonBlack=0 (no __Init selection). '
+      + 'The capture is a second visit after the first entry guide was dismissed.',
   }),
   Object.freeze({
     id: 'options_default',
     goldenFixture: `${FIXTURE_DIR}/options_default.json`,
     diagnostic: true,
-    note: 'Diagnostic: standalone golden captured mid-fade at alpha=26',
+    note: 'Diagnostic cold form Create(1,0) + __Appear without Show remains hidden at alpha 26 vs live shown via main menu',
   }),
   Object.freeze({
     id: 'shop_default',
@@ -312,19 +340,23 @@ const DIAGNOSTIC_SCREENS = Object.freeze([
     id: 'cashshop_default',
     goldenFixture: `${FIXTURE_DIR}/cashshop_default.json`,
     diagnostic: true,
-    note: 'Diagnostic: offline golden shows Form 36 set 562 + 0 cards vs live 5 IAP cards',
+    note: 'Diagnostic cold Form 36 tutorial with zero items vs local T21 five items',
   }),
   Object.freeze({
     id: 'costume_character_default',
     goldenFixture: `${FIXTURE_DIR}/costume_character_default.json`,
     diagnostic: true,
-    note: 'Diagnostic: live rop6HubOpenCharacter omits mode:0/charSwitch/profileSwitch + bleeds hub backdrop',
+    note: 'Diagnostic. Shop slot 5 opens Costume. We tap Info to match the CharacterMenu::Create(0,0) reference tab. '
+      + 'The costume entry guide is dismissed before the Info tap.',
   }),
   Object.freeze({
     id: 'collection_main',
     goldenFixture: `${FIXTURE_DIR}/collection_main.json`,
     diagnostic: true,
-    note: 'Diagnostic: golden includes Form 36 set 508 tutorial; live hub Collection omits Form 36 + bleeds hub backdrop',
+    note: 'Diagnostic. The cold reference includes the Form 36 tutorial for set 508. '
+      + 'The live raw capture keeps the first collection entry guide page. '
+      + 'The dismissed supplemental capture follows clearing that guide in the same session. '
+      + 'The separate menu comparison marks tutorial 25 as seen in the reference.',
   }),
   Object.freeze({
     id: 'summary_default',
@@ -336,7 +368,9 @@ const DIAGNOSTIC_SCREENS = Object.freeze([
     id: 'ingame_hud',
     goldenFixture: `${FIXTURE_DIR}/ingame_hud.json`,
     diagnostic: true,
-    note: 'Diagnostic: standalone golden paints HUD + Form 36 set 481 over #000000 black vs live play field',
+    note: 'Diagnostic. The standalone golden paints HUD and Form 36 set 481 over #000000 black. '
+      + 'The live capture uses the new game intro. '
+      + 'The log records the actual HUD and entry guide marker at capture time.',
   }),
 ]);
 
@@ -643,12 +677,25 @@ function listenLocalhost(server) {
 /* ---------------- browser resolution (system Chrome/Edge) ---------------- */
 
 /**
+ * @returns {string | null}
+ */
+function playwrightChromePath() {
+  try {
+    const pw = typeof chromium?.executablePath === 'function' ? chromium.executablePath() : null;
+    return typeof pw === 'string' && pw ? pw : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * @returns {string[]}
  */
 function chromeCandidates() {
   const fromEnv = process.env.QA_HEADLESS_CHROME_PATH
     || process.env.PLAYWRIGHT_CHROME_PATH
     || process.env.CHROME_PATH;
+  const pw = playwrightChromePath();
   return [
     ...(fromEnv ? [fromEnv] : []),
     'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -657,6 +704,7 @@ function chromeCandidates() {
     '/usr/bin/google-chrome',
     '/usr/bin/chromium',
     'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+    ...(pw ? [pw] : []),
   ];
 }
 
@@ -703,6 +751,9 @@ async function oracle(page) {
       episodePaint: pick(d?.rop6EpisodePaint),
       shopPaint: pick(d?.rop6ShopPaint),
       shopTap: pick(d?.rop6ShopTap),
+      rop6CashHelp: pick(d?.rop6CashHelp),
+      rop6EntryGuide: pick(d?.rop6EntryGuide),
+      costumeTap: pick(d?.rop6CostumeTap),
       theater: pick(d?.rop6Theater),
       theaterHits: pick(d?.rop6TheaterHits),
       save: pick(d?.rop6Save),
@@ -734,7 +785,9 @@ function summarize(o) {
     + `screenRate=${o.screenRate} hub=${o.mainmenu} hubPaint=${o.mainmenuPaint} `
     + `screen=${o.mainmenuScreen} hit=${o.mainmenuHit} `
     + `episodeReady=${o.episodeReady} episodePaint=${o.episodePaint} `
-    + `shopPaint=${o.shopPaint} theater=${o.theater} save=${o.save} `
+    + `shopPaint=${o.shopPaint} rop6CashHelp=${o.rop6CashHelp} `
+    + `entryGuide=${o.rop6EntryGuide ?? ''} `
+    + `theater=${o.theater} save=${o.save} `
     + `block=${o.block} fieldPaint=${o.fieldPaint} hud=${o.hud} waits=${o.waits} `
     + `text=${text} tick=${o.tick} refusal=${o.refusal ?? ''}`;
 }
@@ -808,9 +861,10 @@ async function tapDesign(page, log, label, dx, dy) {
  * @param {string} label
  * @param {number} timeoutMs
  * @param {OraclePredicate} predicate
+ * @param {number} [clockStepMs]
  * @returns {Promise<OracleSnapshot>}
  */
-async function waitForOracle(page, label, timeoutMs, predicate) {
+async function waitForOracle(page, label, timeoutMs, predicate, clockStepMs = 0) {
   const start = Date.now();
   let last = null;
   for (;;) {
@@ -825,7 +879,11 @@ async function waitForOracle(page, label, timeoutMs, predicate) {
         `${label} did not settle within ${timeoutMs}ms; last: ${summarize(last)}`,
       );
     }
-    await page.waitForTimeout(250);
+    if (clockStepMs > 0) {
+      await page.clock.runFor(clockStepMs);
+    } else {
+      await page.waitForTimeout(250);
+    }
   }
 }
 
@@ -944,9 +1002,45 @@ function isPaintedMainMenu(o) {
     && /^\d+\/\d+\/\d+$/.test(o.mainmenuPaint ?? '');
 }
 
-/** Title -> ScreenRate (fresh) -> hub, then a 2000ms hub settle so the
- *  prefetched subscreen form blobs land before any hub twin is tapped. */
-async function goToMainMenu(page, log) {
+/**
+ * @typedef {object} MainMenuGuideOptions
+ * @property {boolean} [keepEntryGuide]
+ * @property {boolean} [entryGuideRequired]
+ */
+
+/**
+ * Wait until page 1 of an entry guide is shown for the named lane.
+ * Visibility only is awaited here and no tap is fired.
+ * @param {import('playwright-core').Page} page
+ * @param {string[]} log
+ * @param {string} lane
+ * @returns {Promise<OracleSnapshot>}
+ */
+async function waitForEntryGuidePage1Shown(page, log, lane) {
+  const shown = await waitForOracle(
+    page,
+    `${lane} entry guide page 1`,
+    20_000,
+    (o) => o.rop6EntryGuide === `${lane}:1:shown`,
+  );
+  log.push(
+    `${lane} entry guide page 1 shown rop6EntryGuide=${shown.rop6EntryGuide ?? ''} `
+    + `state=${shown.state} screen=${shown.mainmenuScreen ?? ''} hit=${shown.mainmenuHit ?? ''}`,
+  );
+  return shown;
+}
+
+/** Title arrival at the hub through ScreenRate on a fresh profile.
+ *  A 2000ms hub settle runs first so prefetched subscreen form blobs land.
+ *  The mainmenu entry guide is then cleared before any hub twin is tapped.
+ *  Callers that need the raw first visit keep the guide instead.
+ *  Reload arrivals pass entryGuideRequired false because the guide is seen.
+ * @param {import('playwright-core').Page} page
+ * @param {string[]} log
+ * @param {MainMenuGuideOptions} [guideOptions]
+ * @returns {Promise<OracleSnapshot>}
+ */
+async function goToMainMenu(page, log, guideOptions = {}) {
   await tapDesign(page, log, 'title centre', 640, 384);
   const leg = await waitForOracle(
     page,
@@ -963,7 +1057,21 @@ async function goToMainMenu(page, log) {
     `hub settled: mainmenu=${hub.mainmenu} paint=${hub.mainmenuPaint} hit=${hub.mainmenuHit}`,
   );
   await page.waitForTimeout(2000);
-  log.push('hub settle wait 2000ms (Form 36 fade open + prefetched blobs + banners)');
+  log.push('hub settle wait 2000ms (prefetched blobs + banners)');
+  if (guideOptions.keepEntryGuide) {
+    const kept = await oracle(page);
+    log.push(`hub entry guide kept rop6EntryGuide=${kept.rop6EntryGuide ?? ''}`);
+    return hub;
+  }
+  const dismissedPages = await dismissEntryGuide(page, 'mainmenu', {
+    required: guideOptions.entryGuideRequired ?? true,
+  });
+  const afterGuide = await oracle(page);
+  log.push(
+    `mainmenu entry guide handled pages=${dismissedPages} `
+    + `rop6EntryGuide=${afterGuide.rop6EntryGuide ?? ''} `
+    + `mainmenu=${afterGuide.mainmenu ?? ''} hit=${afterGuide.mainmenuHit ?? ''}`,
+  );
   return hub;
 }
 
@@ -978,25 +1086,108 @@ function isEpisodeReady(o) {
 }
 
 /**
- * Reach the episode screen (settling only when settleMs is positive).
+ * @typedef {object} EpisodeMenuGuideOptions
+ * @property {boolean} [entryGuideRequired]
+ */
+
+/**
+ * Tap the hub Episode twin and wait for the episode screen to settle.
+ * The episode entry guide is handled after readiness before any further tap.
  * @param {import('playwright-core').Page} page
  * @param {string[]} log
- * @param {number} settleMs
+ * @param {EpisodeMenuGuideOptions} [guideOptions]
  * @returns {Promise<OracleSnapshot>}
  */
-async function goToEpisodeMenu(page, log, settleMs) {
-  await goToMainMenu(page, log);
+async function openEpisodeFromHub(page, log, guideOptions = {}) {
   await tapDesign(page, log, 'hub EpisodeSelect', 246, 340);
   const settled = await waitForOracle(page, 'Episode menu', 20_000, isEpisodeReady);
   log.push(
     `episode settled: episodeReady=${settled.episodeReady} `
     + `episodePaint=${settled.episodePaint} hit=${settled.mainmenuHit}`,
   );
+  const dismissedPages = await dismissEntryGuide(page, 'episode', {
+    required: guideOptions.entryGuideRequired ?? false,
+  });
+  log.push(`episode entry guide handled pages=${dismissedPages}`);
+  return settled;
+}
+
+/**
+ * Reach the episode screen from the title through the hub.
+ * The hub guide is cleared by goToMainMenu before the Episode twin is tapped.
+ * @param {import('playwright-core').Page} page
+ * @param {string[]} log
+ * @param {number} settleMs
+ * @param {EpisodeMenuGuideOptions} [guideOptions]
+ * @returns {Promise<OracleSnapshot>}
+ */
+async function goToEpisodeMenu(page, log, settleMs, guideOptions = {}) {
+  await goToMainMenu(page, log);
+  const settled = await openEpisodeFromHub(page, log, guideOptions);
   if (settleMs > 0) {
     await page.waitForTimeout(settleMs);
     log.push(`episode settle wait ${settleMs}ms`);
   }
   return settled;
+}
+
+/**
+ * Return from the episode screen to the hub with the episode close twin.
+ * The close twin sits at design (69,134) inside m_pnlTouch_CloseBtn.
+ * @param {import('playwright-core').Page} page
+ * @param {string[]} log
+ * @returns {Promise<OracleSnapshot>}
+ */
+async function returnToHubFromEpisode(page, log) {
+  await tapDesign(page, log, 'episode CloseBtn back twin', 69, 134);
+  const hub = await waitForOracle(
+    page, 'hub after episode back', 20_000, isPaintedMainMenu,
+  );
+  log.push(
+    `hub restored: mainmenu=${hub.mainmenu} paint=${hub.mainmenuPaint} `
+    + `hit=${hub.mainmenuHit}`,
+  );
+  await page.waitForTimeout(1500);
+  log.push('hub settle wait 1500ms');
+  return hub;
+}
+
+/**
+ * Re-enter the episode screen from the hub on the deterministic clock.
+ * The first visit already dismissed the guide so the marker must stay empty.
+ * Stepping avoids one frame catching up on several guest ticks and skipping age 45.
+ * @param {import('playwright-core').Page} page
+ * @param {string[]} log
+ * @param {number} settleMs
+ * @returns {Promise<OracleSnapshot>}
+ */
+async function openEpisodeFromHubMeasured(page, log, settleMs) {
+  log.push('episode_menu_default measured with deterministic 16ms clock steps');
+  try {
+    await page.clock.pauseAt(
+      new Date((await page.evaluate(() => Date.now())) + 1100),
+    );
+    await tapDesign(page, log, 'hub EpisodeSelect', 246, 340);
+    const settled = await waitForOracle(page, 'Episode menu', 20_000, isEpisodeReady, 16);
+    log.push(
+      `episode settled: episodeReady=${settled.episodeReady} `
+      + `episodePaint=${settled.episodePaint} hit=${settled.mainmenuHit} `
+      + `rop6EntryGuide=${settled.rop6EntryGuide ?? ''}`,
+    );
+    if ((settled.rop6EntryGuide ?? '') !== '') {
+      throw new Error(
+        `episode entry guide appeared on the measured second visit `
+        + `marker=${settled.rop6EntryGuide}`,
+      );
+    }
+    if (settleMs > 0) {
+      await page.clock.runFor(settleMs);
+      log.push(`episode settle wait ${settleMs}ms`);
+    }
+    return settled;
+  } finally {
+    await page.clock.resume();
+  }
 }
 
 /**
@@ -1163,6 +1354,11 @@ async function driveNewGameToSave21002(page, log) {
         `block 21002 autosave timed out after ${taps} taps; last: ${summarize(snap)}`,
       );
     }
+    if (snap.rop6EntryGuide === 'ingame:1:shown') {
+      const dismissedIngamePages = await dismissEntryGuide(page, 'ingame', { required: true });
+      log.push(`ingame entry guide handled pages=${dismissedIngamePages}`);
+      continue;
+    }
     if (/text/.test(snap.waits ?? '')) {
       await tapDesign(page, log, `dialogue advance #${taps + 1}`, 640, 384);
       taps += 1;
@@ -1185,7 +1381,7 @@ async function goToUnlockedMainMenu(page, log, baseUrl) {
   await bootToTitle(page, log);
   await ensureFonts(page);
   await page.waitForTimeout(300);
-  return goToMainMenu(page, log);
+  return goToMainMenu(page, log, { entryGuideRequired: false });
 }
 
 /**
@@ -1224,7 +1420,7 @@ async function navigateTitleIdle(page, log, boot) {
 async function navigateScreenRateDefault(page, log) {
   await goToScreenRate(page, log);
   await page.waitForTimeout(1500);
-  log.push('screenrate settle wait 1500ms (set 465 BG decode + fade settle)');
+  log.push('screenrate settle wait 1500ms (set 465 BG decode)');
 }
 
 async function navigateTheaterStoryDefault(page, log) {
@@ -1250,11 +1446,26 @@ async function navigateTheaterBoardDefault(page, log) {
 }
 
 async function navigateMainMenuRest(page, log) {
-  await goToMainMenu(page, log);
+  await goToMainMenu(page, log, { keepEntryGuide: true });
+  await waitForEntryGuidePage1Shown(page, log, 'mainmenu');
 }
 
-async function navigateEpisodeMenuDefault(page, log) {
-  await goToEpisodeMenu(page, log, 1500);
+/**
+ * Capture the episode menu on a second visit after the entry guide is seen.
+ * The first visit requires the hub guide and the episode guide.
+ * The tick observer is armed after the return to the hub for the measured visit.
+ * @param {import('playwright-core').Page} page
+ * @param {string[]} log
+ * @param {OracleSnapshot} _boot
+ * @param {string} _baseUrl
+ * @param {EpisodeTickHolder} episodeTick
+ * @returns {Promise<void>}
+ */
+async function navigateEpisodeMenuDefault(page, log, _boot, _baseUrl, episodeTick) {
+  await goToEpisodeMenu(page, log, 0, { entryGuideRequired: true });
+  await returnToHubFromEpisode(page, log);
+  episodeTick.handle = await armEpisodeTick(page);
+  await openEpisodeFromHubMeasured(page, log, 1500);
 }
 
 async function navigateOptionsDefault(page, log) {
@@ -1282,6 +1493,25 @@ async function navigateCashshopDefault(page, log) {
   );
 }
 
+/**
+ * Wait for the automatic first-visit CashShop help on a fresh mount.
+ * @param {import('playwright-core').Page} page
+ * @param {string[]} log
+ * @returns {Promise<void>}
+ */
+async function waitForFirstCashShopHelp(page, log) {
+  const shown = await waitForOracle(
+    page,
+    'CashShop first-visit help',
+    20_000,
+    (o) => o.rop6CashHelp === 'shown',
+  );
+  log.push(`cashshop first help shown rop6CashHelp=${shown.rop6CashHelp}`);
+}
+
+/** Shop Slot 5 opens the Costume tab at mode 1.
+ *  The costume entry guide is dismissed before the Info tap.
+ *  Tap Info so this diagnostic matches the golden Create 0,0 Info tab. */
 async function navigateCostumeCharacterDefault(page, log) {
   await goToShop(page, log, 800);
   await tapDesign(page, log, 'Shop Slot 5 (Character/Costume)', 767, 391);
@@ -1297,10 +1527,23 @@ async function navigateCostumeCharacterDefault(page, log) {
   log.push(`character settled: screen=${settled.mainmenuScreen}`);
   await page.waitForTimeout(1500);
   log.push('character settle wait 1500ms');
+  const dismissedCostumePages = await dismissEntryGuide(page, 'costume', { required: true });
+  log.push(`costume entry guide handled pages=${dismissedCostumePages}`);
+  await tapDesign(page, log, 'Character Info tab (m_pnlTouch_InfoTabBtn)', 573, 40);
+  const infoTab = await waitForOracle(
+    page,
+    'Character Info tab',
+    20_000,
+    (o) => (o.costumeTap ?? '').startsWith('tab:'),
+  );
+  log.push(`character Info tab settled: costumeTap=${infoTab.costumeTap}`);
+  await page.waitForTimeout(1250);
+  log.push('character Info tab settle wait 1250ms');
 }
 
 async function navigateCollectionMain(page, log, _boot, baseUrl) {
   await openUnlockedHubScreen(page, log, baseUrl, 'hub CollectionBtn', 1167, 591, 'collection:');
+  await waitForEntryGuidePage1Shown(page, log, 'collection');
 }
 
 async function navigateSummaryDefault(page, log, _boot, baseUrl) {
@@ -1318,13 +1561,29 @@ async function navigateIngameHud(page, log) {
   );
   log.push(
     `play started: state=${started.state} block=${started.block} `
-    + `fieldPaint=${started.fieldPaint} hud=${started.hud}`,
+    + `fieldPaint=${started.fieldPaint} hud=${started.hud} `
+    + `rop6EntryGuide=${started.rop6EntryGuide ?? ''}`,
   );
   await page.waitForTimeout(2500);
   log.push('play settle wait 2500ms (opening play scene + HUD paint)');
+  const settledPlay = await oracle(page);
+  log.push(
+    `play capture state=${settledPlay.state} block=${settledPlay.block} `
+    + `fieldPaint=${settledPlay.fieldPaint} hud=${settledPlay.hud} `
+    + `rop6EntryGuide=${settledPlay.rop6EntryGuide ?? ''}`,
+  );
 }
 
-/** @typedef {(page: import('playwright-core').Page, log: string[], boot: OracleSnapshot, baseUrl: string) => Promise<void>} ScreenNavigator */
+/**
+ * @typedef {object} EpisodeTickHolder
+ * @property {import('playwright-core').JSHandle | null} handle
+ */
+
+/**
+ * @typedef {(page: import('playwright-core').Page, log: string[],
+ *   boot: OracleSnapshot, baseUrl: string,
+ *   episodeTick: EpisodeTickHolder) => Promise<void>} ScreenNavigator
+ */
 
 /** @type {Map<string, ScreenNavigator>} */
 const SCREEN_NAVIGATORS = new Map([
@@ -1352,14 +1611,15 @@ const SCREEN_NAVIGATORS = new Map([
  * @param {string} screenId
  * @param {OracleSnapshot} boot
  * @param {string} baseUrl
+ * @param {EpisodeTickHolder} episodeTick
  * @returns {Promise<void>}
  */
-async function navigateToScreen(page, log, screenId, boot, baseUrl) {
+async function navigateToScreen(page, log, screenId, boot, baseUrl, episodeTick) {
   const navigator = SCREEN_NAVIGATORS.get(screenId);
   if (!navigator) {
     throw new UnreachableError(`no navigation defined for screen ${screenId}`);
   }
-  await navigator(page, log, boot, baseUrl);
+  await navigator(page, log, boot, baseUrl, episodeTick);
 }
 
 /* ---------------- reference rasterizer + comparator ---------------------- */
@@ -1457,6 +1717,8 @@ function emptyScreenResult(screen) {
     webPng: null,
     refPng: null,
     diffPng: null,
+    dismissedPng: null,
+    dismissedSha256: null,
     navigationLog: [],
     fontsLoaded: { RoP6NanumGothic: null, slot0: null, slot1: null },
     error: null,
@@ -1501,6 +1763,7 @@ async function openScreenPage(browser, baseUrl, result, log) {
       deviceScaleFactor: 1,
     });
     const page = await context.newPage();
+    if (result.id === 'episode_menu_default') await page.clock.install();
     /** @type {PageDiagnostics} */
     const diag = { httpErrors: [], requestFailures: [], pageErrors: [] };
     attachPageDiagnostics(page, diag);
@@ -1562,6 +1825,131 @@ async function captureCanvasPng(page, screen, outDirAbs, result, log) {
     throw new Error(`captured PNG is ${dims.width}x${dims.height}, want ${VIEW_W}x${VIEW_H}`);
   }
   return webAbs;
+}
+
+/**
+ * Capture the bounded dismissed supplemental screenshot for one screen.
+ * The file name is confined to the output directory and must be exact.
+ * Dimensions and file presence and the sha256 digest are verified after writing.
+ * @param {import('playwright-core').Page} page
+ * @param {ParityScreen} screen
+ * @param {string} outDirAbs
+ * @param {ScreenResult} result
+ * @param {string[]} log
+ * @param {string} label
+ * @returns {Promise<string>}
+ */
+async function captureDismissedPng(page, screen, outDirAbs, result, log, label) {
+  const fileName = `${screen.id}.dismissed.png`;
+  const dismissedAbs = join(outDirAbs, fileName);
+  const confined = basename(dismissedAbs) === fileName
+    && resolve(dirname(dismissedAbs)) === resolve(outDirAbs);
+  if (!confined) {
+    throw new Error(`dismissed screenshot path is not confined for ${screen.id}`);
+  }
+  await page.locator('#game').screenshot({ path: dismissedAbs });
+  const info = await stat(dismissedAbs);
+  if (!info.isFile()) {
+    throw new Error(`dismissed screenshot is not a real file for ${screen.id}`);
+  }
+  const dims = await pngDimensions(dismissedAbs);
+  if (dims.width !== VIEW_W || dims.height !== VIEW_H) {
+    throw new Error(
+      `dismissed ${label} PNG is ${dims.width}x${dims.height}, want ${VIEW_W}x${VIEW_H}`,
+    );
+  }
+  const bytes = await readFile(dismissedAbs);
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  result.dismissedPng = toRepoRelative(dismissedAbs);
+  result.dismissedSha256 = sha256;
+  log.push(
+    `captured dismissed ${label} screenshot ${dims.width}x${dims.height} sha256=${sha256}`,
+  );
+  return dismissedAbs;
+}
+
+/**
+ * Read the available parent kind for one entry lane from oracle fields.
+ * The mainmenu parent kind is hub and the collection parent kind is collection.
+ * @param {OracleSnapshot} o
+ * @param {string} lane
+ * @returns {string | null}
+ */
+function entryGuideParentKind(o, lane) {
+  if (lane === 'mainmenu') {
+    return o.state === 'mainmenu' && (o.mainmenu ?? '').startsWith('hub:') ? 'hub' : null;
+  }
+  if (lane === 'collection') {
+    return o.state === 'mainmenu' && (o.mainmenuScreen ?? '').startsWith('collection:')
+      ? 'collection'
+      : null;
+  }
+  return null;
+}
+
+/**
+ * Verify entry guide dismissal left the available parent unchanged.
+ * The parent kind and hit marker must match the pre dismissal values.
+ * The entry guide marker must be empty afterwards.
+ * @param {OracleSnapshot} before
+ * @param {OracleSnapshot} after
+ * @param {'mainmenu' | 'collection'} lane
+ * @returns {void}
+ */
+function assertEntryGuideParentUnchanged(before, after, lane) {
+  const expectedKind = ENTRY_GUIDE_PARENT_KIND[lane];
+  const beforeKind = entryGuideParentKind(before, lane);
+  const afterKind = entryGuideParentKind(after, lane);
+  const unchanged = beforeKind === expectedKind
+    && afterKind === beforeKind
+    && after.state === before.state
+    && after.mainmenuHit === before.mainmenuHit
+    && after.rop6EntryGuide === '';
+  if (!unchanged) {
+    throw new Error(
+      `entry guide dismissal changed the available parent lane=${lane} `
+      + `beforeKind=${beforeKind ?? '-'} afterKind=${afterKind ?? '-'} `
+      + `beforeHit=${before.mainmenuHit ?? ''} afterHit=${after.mainmenuHit ?? ''} `
+      + `marker=${after.rop6EntryGuide ?? ''}`,
+    );
+  }
+}
+
+/**
+ * Dismiss one required entry guide and capture its supplemental screenshot.
+ * The parent kind is verified before dismissal and again afterwards.
+ * @param {import('playwright-core').Page} page
+ * @param {ParityScreen} screen
+ * @param {string} outDirAbs
+ * @param {ScreenResult} result
+ * @param {string[]} log
+ * @param {'mainmenu' | 'collection'} lane
+ * @returns {Promise<void>}
+ */
+async function dismissEntryGuideAndCapture(page, screen, outDirAbs, result, log, lane) {
+  const before = await oracle(page);
+  const beforeKind = entryGuideParentKind(before, lane);
+  if (beforeKind !== ENTRY_GUIDE_PARENT_KIND[lane]) {
+    throw new Error(
+      `entry guide dismissal expected the ${ENTRY_GUIDE_PARENT_KIND[lane] ?? '-'} parent `
+      + `lane=${lane} screen=${before.mainmenuScreen ?? ''} `
+      + `marker=${before.rop6EntryGuide ?? ''}`,
+    );
+  }
+  const dismissedPages = await dismissEntryGuide(page, lane, { required: true });
+  if (dismissedPages !== ENTRY_GUIDE_PAGES[lane]) {
+    throw new Error(
+      `entry guide dismissal returned pages=${dismissedPages} for lane=${lane}`,
+    );
+  }
+  const after = await oracle(page);
+  assertEntryGuideParentUnchanged(before, after, lane);
+  log.push(
+    `entry guide dismissed lane=${lane} pages=${dismissedPages} `
+    + `parentKind=${entryGuideParentKind(after, lane) ?? ''} `
+    + `hit=${after.mainmenuHit ?? ''} rop6EntryGuide=${after.rop6EntryGuide ?? ''}`,
+  );
+  await captureDismissedPng(page, screen, outDirAbs, result, log, screen.id);
 }
 
 /**
@@ -1688,6 +2076,111 @@ async function compareWithReference(screen, webAbs, outDirAbs, result, log, note
   await compareReference(screen, refAbs, webAbs, outDirAbs, result, log);
 }
 
+/* ---------------- episode tick 45 evidence ------------------------------- */
+
+/**
+ * Arm an observer that resolves once at episode age 45 with the live canvas PNG.
+ * @param {import('playwright-core').Page} page
+ * @returns {Promise<import('playwright-core').JSHandle | null>}
+ */
+async function armEpisodeTick(page) {
+  try {
+    return await page.evaluateHandle(() => {
+      const canvas = /** @type {HTMLCanvasElement | null} */ (document.getElementById('game'));
+      if (!canvas) return { done: Promise.resolve(null) };
+      /** @type {number | null} */
+      let entry = null;
+      /** @type {number | null} */
+      let last = null;
+      /** @type {(value: any) => void} */
+      let settle = () => {};
+      const done = new Promise((resolve) => { settle = resolve; });
+      /** @type {MutationObserver | null} */
+      let observer = null;
+      const finish = (/** @type {any} */ value) => {
+        if (observer) observer.disconnect();
+        settle(value);
+      };
+      const tickNow = () => {
+        const first = String(canvas.dataset.rop6Tick ?? '').split('/')[0] ?? '';
+        const now = Number(first);
+        return /^\d+$/.test(first) && Number.isSafeInteger(now) && now >= 0 ? now : null;
+      };
+      observer = new MutationObserver(() => {
+        if (entry === null) {
+          if (canvas.dataset.rop6State !== 'episode') return;
+          const now = tickNow();
+          if (now === null) finish(null);
+          else { entry = now; last = now; }
+          return;
+        }
+        const now = tickNow();
+        if (canvas.dataset.rop6State !== 'episode' || now === null || (last !== null && now < last)) { finish(null); return; }
+        last = now;
+        if (now > entry + 45) finish(null);
+        else if (now === entry + 45) {
+          if (canvas.dataset.rop6EpisodePaint !== 'main:0' || canvas.width !== 1280 || canvas.height !== 768) {
+            finish(null);
+          } else {
+            try {
+              finish({
+                entryTick: entry, capturedTick: now, width: canvas.width, height: canvas.height,
+                dataUrl: canvas.toDataURL('image/png'),
+              });
+            } catch {
+              finish(null);
+            }
+          }
+        }
+      });
+      observer.observe(canvas, { attributes: true, attributeFilter: ['data-rop6-state', 'data-rop6-tick'] });
+      return { done };
+    });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolve the tick 45 handle and write its PNG and sidecar when valid.
+ * @param {import('playwright-core').JSHandle | null} handle
+ * @param {string} outDirAbs
+ * @param {string[]} log
+ * @returns {Promise<void>}
+ */
+async function collectEpisodeTick(handle, outDirAbs, log) {
+  try {
+    if (!handle) { log.push('episode tick 45 evidence unavailable observer arm failed'); return; }
+    const shot = await handle.evaluate(({ done }) => Promise.race([
+      done, new Promise((resolve) => setTimeout(() => resolve(null), 8000))]));
+    const prefix = 'data:image/png;base64,';
+    if (!shot || !Number.isSafeInteger(shot.entryTick) || shot.entryTick < 0
+      || shot.capturedTick - shot.entryTick !== 45 || shot.width !== VIEW_W || shot.height !== VIEW_H
+      || typeof shot.dataUrl !== 'string' || !shot.dataUrl.startsWith(prefix)) { log.push('episode tick 45 evidence unavailable'); return; }
+    const png = /** @type {any} */ (Buffer).from(shot.dataUrl.slice(prefix.length), 'base64');
+    const pngAbs = join(outDirAbs, 'episode_menu_default.tick45.png');
+    await writeFile(pngAbs, png, { flag: 'wx' });
+    const dims = await pngDimensions(pngAbs);
+    if (dims.width !== VIEW_W || dims.height !== VIEW_H) { log.push('episode tick 45 evidence unavailable'); return; }
+    const sha256 = createHash('sha256').update(png).digest('hex');
+    const sidecar = {
+      format: 'rop6-episode-tick-v1',
+      id: 'episode_menu_default',
+      formId: 28,
+      entryTick: shot.entryTick,
+      capturedTick: shot.capturedTick,
+      tick: 45,
+      width: dims.width,
+      height: dims.height,
+      sha256,
+    };
+    const jsonAbs = join(outDirAbs, 'episode_menu_default.tick45.json');
+    await writeFile(jsonAbs, `${JSON.stringify(sidecar, null, 2)}\n`, { flag: 'wx' });
+    log.push(`episode tick 45 evidence written entryTick=${shot.entryTick} capturedTick=${shot.capturedTick} `
+      + `tick=45 formId=28 width=${dims.width} height=${dims.height} sha256=${sha256}`);
+  } catch { log.push('episode tick 45 evidence unavailable'); }
+}
+
 /**
  * @param {import('playwright-core').Browser} browser
  * @param {string} baseUrl
@@ -1703,8 +2196,25 @@ async function captureScreen(browser, baseUrl, screen, outDirAbs) {
   try {
     const opened = await openScreenPage(browser, baseUrl, result, log);
     context = opened.context;
-    await navigateToScreen(opened.page, log, screen.id, opened.boot, baseUrl);
+    /** @type {EpisodeTickHolder} */
+    const episodeTick = { handle: null };
+    await navigateToScreen(opened.page, log, screen.id, opened.boot, baseUrl, episodeTick);
+    if (screen.id === 'cashshop_default') {
+      await waitForFirstCashShopHelp(opened.page, log);
+    }
     const webAbs = await captureCanvasPng(opened.page, screen, outDirAbs, result, log);
+    if (screen.id === 'cashshop_default') {
+      await dismissFirstCashHelp(opened.page, 'mouse', { required: true });
+      log.push('cashshop first help dismissed by real mouse tap on product');
+      await captureDismissedPng(opened.page, screen, outDirAbs, result, log, 'cashshop');
+    }
+    const entryLane = ENTRY_GUIDE_LANE_BY_SCREEN.get(screen.id);
+    if (entryLane) {
+      await dismissEntryGuideAndCapture(opened.page, screen, outDirAbs, result, log, entryLane);
+    }
+    if (screen.id === 'episode_menu_default') {
+      await collectEpisodeTick(episodeTick.handle, outDirAbs, log);
+    }
     const notes = assetNotesOf(result, opened.diag);
     await compareWithReference(screen, webAbs, outDirAbs, result, log, notes);
     if (result.status !== 'no_golden') applyCaptureOutcome(result, notes);

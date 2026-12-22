@@ -76,6 +76,7 @@ import { keywordDscTapOutcome } from './keyword.js';
 import { layoutRoP3Text, drawRoP3Page } from '../render/text.js';
 import { rop3Cells, rop3DrawWalk, rop3DrawGlyph, rop3DrawOutlineGlyphs } from '../render/textbox.js';
 import { rop3Css565, dmFillRectBlendingRGB3 } from '../render/prim565.js';
+import { blitRop3Image } from '../render/index.js';
 import { createRoP3SelectAdapter } from './select.js';
 import { describeRoP3StartConfirmDraw, describeRoP3QuitMenuDraw } from '../render/startconfirm.js';
 import {
@@ -162,43 +163,16 @@ export function paintRoP3Plan(ctx, plan, assets = {}) {
     (audit.textLines ??= []).push(walk.lines);
     return walk.lines;
   };
+  const shell = { ctx, audit, font, assets, drawText, drawWalk };
   for (const d of plan.draws) {
-    if (d.kind === 'clear' || d.kind === 'fill' || d.kind === 'menu-bg') {
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = d.color ?? '#000';
-      ctx.fillRect(d.x ?? 0, d.y ?? 0, d.w ?? 240, d.h ?? 400);
-      audit.ops += 1;
-    } else if (d.kind === 'overlay') {
-      if (d.blend === 3) {
-        dmFillRectBlendingRGB3(ctx, d.x, d.y, d.w, d.h, 3, d.color ?? '#dfdfdf');
-      } else {
-        ctx.globalAlpha = Math.max(0, Math.min(1, (d.alphaPct ?? 100) / 100));
-        ctx.fillStyle = d.color ?? '#000';
-        ctx.fillRect(d.x, d.y, d.w, d.h);
-        ctx.globalAlpha = 1;
-      }
+    if (paintShellBgOp(shell, d)) {
       audit.ops += 1;
     } else if (d.kind === 'mm-row' || d.kind === 'sm-row') {
       ctx.globalAlpha = 1;
       if (d.selected) { ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(d.x, d.y, d.w, d.h); }
       if (d.label) drawText(d.label, d.x + (d.w >> 1), d.y + 5, '#e8e8e8', 'center');
       audit.ops += 1;
-    } else if (d.kind === 'text-outline') {
-      if (Number.isInteger(d.outline)) {
-        // ORIGINAL-BUG P3-S09-11: MainMenu_drawYesNo / drawOkPop draw the
-        // SELECTED label through HF_DrawTextOutline @0x662dc, one glyph's
-        // outline + fill at a time. The yes/no outline word is the label's
-        // Text_getTextSize @0x8f448 byte length (black for the shipped
-        // labels); the result-card OK uses the explicit 0x37322a.
-        const bitmap = font?.font;
-        if (bitmap && typeof bitmap.glyphForChar === 'function') {
-          const width = Number.isInteger(d.wrap) ? d.wrap : 0x3e8;
-          const walk = rop3DrawWalk(rop3Cells(String(d.text ?? '')), { width, anchor: d.mode === 1 ? 1 : 0, x: d.x, y: d.y, baseColor: d.fill ?? '#fff' });
-          rop3DrawOutlineGlyphs(ctx, bitmap, walk.glyphs, rop3Css565(d.outline), rop3Css565);
-        }
-      } else if (Number.isInteger(d.wrap)) drawWalk(d.text, d.x, d.y, d.fill ?? '#fff', d.mode === 1 ? 1 : 0, d.wrap);
-      else if (d.mode !== 1) drawWalk(d.text, d.x, d.y, d.fill ?? '#fff', 0, 0x3e8); // HF_DrawTextAnchorH anchor 0
-      else drawText(d.text, d.x, d.y, d.fill ?? '#fff', 'center');
+    } else if (paintShellTextOutlineOp(shell, d)) {
       audit.ops += 1;
     } else if (d.kind === 'rect') {
       // DM_DrawRectRGB outline (start-menu read-data frame).
@@ -210,30 +184,11 @@ export function paintRoP3Plan(ctx, plan, assets = {}) {
       // Native art this replay cannot prove from the bundle (MenuFrame_drawCMEff
       // cursor, _cMMImage title): recorded in the audit, never invented.
       audit.markers = (audit.markers ?? 0) + 1;
-    } else if (d.kind === 'popup-frame') {
-      // MenuFrame_drawPopupFrame style 1 (the message-notice body).
-      ctx.globalAlpha = Math.max(0, Math.min(1, (d.alphaPct ?? 100) / 100));
-      ctx.fillStyle = '#000';
-      ctx.fillRect(d.x, d.y, d.w, d.h);
-      ctx.globalAlpha = 1;
-      audit.ops += 1;
     } else if (d.kind === 'popup-msg') {
       // The t/T_SYS notice word (MenuFrame_setPopupMsg bank lookup).
       drawText(d.text, d.x, d.y, d.color ?? '#ffffff', d.mode === 'center' ? 'center' : 'left');
       audit.ops += 1;
-    } else if (d.kind === 'gm-image') {
-      const name = d.bank === 'EA' ? 'i/IMG_EA' : d.bank === 'GRADE' ? 'i/IMG_GRADE_12' : 'i/IMG_TITLE_GRA';
-      const img = firstImage(assets.banks?.[name]);
-      if (!img) throw new Error(`rop3 paint: gm-image ${name} missing (fail closed)`);
-      ctx.globalAlpha = 1;
-      ctx.drawImage(img, d.x, d.y);
-      audit.ops += 1;
-    } else if (d.kind === 'sprite') {
-      const cells = assets.spriteCells?.[d.sprite] ?? assets.banks?.[d.sprite];
-      const img = Array.isArray(cells) ? cells[d.cell | 0] ?? cells[0] : cells;
-      if (!img) throw new Error(`rop3 paint: sprite ${d.sprite} missing (fail closed)`);
-      ctx.globalAlpha = 1;
-      ctx.drawImage(img, d.x, d.y);
+    } else if (paintShellImageOp(shell, d)) {
       audit.ops += 1;
     } else {
       throw new Error(`rop3 paint: unknown shell op "${d.kind}" (fail closed)`);
@@ -245,6 +200,78 @@ export function paintRoP3Plan(ctx, plan, assets = {}) {
 function firstImage(value) {
   if (!value) return null;
   return Array.isArray(value) ? value.find(Boolean) ?? null : value;
+}
+
+/** Background-fill shell ops (clear/fill/menu-bg, overlay, popup-frame). */
+function paintShellBgOp(shell, d) {
+  const { ctx } = shell;
+  if (d.kind === 'clear' || d.kind === 'fill' || d.kind === 'menu-bg') {
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = d.color ?? '#000';
+    ctx.fillRect(d.x ?? 0, d.y ?? 0, d.w ?? 240, d.h ?? 400);
+    return true;
+  }
+  if (d.kind === 'overlay') {
+    if (d.blend === 3) {
+      dmFillRectBlendingRGB3(ctx, d.x, d.y, d.w, d.h, 3, d.color ?? '#dfdfdf');
+    } else {
+      ctx.globalAlpha = Math.max(0, Math.min(1, (d.alphaPct ?? 100) / 100));
+      ctx.fillStyle = d.color ?? '#000';
+      ctx.fillRect(d.x, d.y, d.w, d.h);
+      ctx.globalAlpha = 1;
+    }
+    return true;
+  }
+  if (d.kind === 'popup-frame') {
+    // MenuFrame_drawPopupFrame style 1 (the message-notice body).
+    ctx.globalAlpha = Math.max(0, Math.min(1, (d.alphaPct ?? 100) / 100));
+    ctx.fillStyle = '#000';
+    ctx.fillRect(d.x, d.y, d.w, d.h);
+    ctx.globalAlpha = 1;
+    return true;
+  }
+  return false;
+}
+
+/** text-outline shell op: HF_DrawTextOutline / anchored walk / centered text. */
+function paintShellTextOutlineOp(shell, d) {
+  if (d.kind !== 'text-outline') return false;
+  const { ctx, font, drawText, drawWalk } = shell;
+  if (Number.isInteger(d.outline)) {
+    // ORIGINAL-BUG P3-S09-11: MainMenu_drawYesNo / drawOkPop draw the
+    // SELECTED label through HF_DrawTextOutline @0x662dc, one glyph's
+    // outline + fill at a time. The yes/no outline word is the label's
+    // Text_getTextSize @0x8f448 byte length (black for the shipped
+    // labels); the result-card OK uses the explicit 0x37322a.
+    const bitmap = font?.font;
+    if (bitmap && typeof bitmap.glyphForChar === 'function') {
+      const width = Number.isInteger(d.wrap) ? d.wrap : 0x3e8;
+      const walk = rop3DrawWalk(rop3Cells(String(d.text ?? '')), { width, anchor: d.mode === 1 ? 1 : 0, x: d.x, y: d.y, baseColor: d.fill ?? '#fff' });
+      rop3DrawOutlineGlyphs(ctx, bitmap, walk.glyphs, rop3Css565(d.outline), rop3Css565);
+    }
+  } else if (Number.isInteger(d.wrap)) drawWalk(d.text, d.x, d.y, d.fill ?? '#fff', d.mode === 1 ? 1 : 0, d.wrap);
+  else if (d.mode !== 1) drawWalk(d.text, d.x, d.y, d.fill ?? '#fff', 0, 0x3e8); // HF_DrawTextAnchorH anchor 0
+  else drawText(d.text, d.x, d.y, d.fill ?? '#fff', 'center');
+  return true;
+}
+
+/** gm-image / sprite shell ops, blitted through the fb-aware helper. */
+function paintShellImageOp(shell, d) {
+  if (d.kind === 'gm-image') {
+    const name = d.bank === 'EA' ? 'i/IMG_EA' : d.bank === 'GRADE' ? 'i/IMG_GRADE_12' : 'i/IMG_TITLE_GRA';
+    const img = firstImage(shell.assets.banks?.[name]);
+    if (!img) throw new Error(`rop3 paint: gm-image ${name} missing (fail closed)`);
+    blitRop3Image(shell.ctx, img, d.x, d.y);
+    return true;
+  }
+  if (d.kind === 'sprite') {
+    const cells = shell.assets.spriteCells?.[d.sprite] ?? shell.assets.banks?.[d.sprite];
+    const img = Array.isArray(cells) ? cells[d.cell | 0] ?? cells[0] : cells;
+    if (!img) throw new Error(`rop3 paint: sprite ${d.sprite} missing (fail closed)`);
+    blitRop3Image(shell.ctx, img, d.x, d.y);
+    return true;
+  }
+  return false;
 }
 
 /** Compose a text-bank lookup for shell labels (t/ banks, no placeholder). */

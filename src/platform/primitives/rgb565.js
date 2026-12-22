@@ -256,6 +256,43 @@ export function createArrayFb565(width, height, data = new Uint16Array(width * h
   };
 }
 
+/**
+ * Resolve `fb.clip` (`Fb565` `{x, y, w, h}`, `{x0, y0, x1, y1}`, or
+ * `[x0, y0, x1, y1]`) to clamped device bounds `[x0, y0, x1, y1]`; a
+ * missing or invalid clip resolves to `[0, 0, fb.width, fb.height]`.
+ */
+export function fbClipBounds565(fb) {
+  const width = fb?.width;
+  const height = fb?.height;
+  const full = [0, 0, width, height];
+  const clip = fb?.clip;
+  if (!clip || !Number.isFinite(width) || !Number.isFinite(height)) return full;
+  let x0;
+  let y0;
+  let x1;
+  let y1;
+  if (Array.isArray(clip)) {
+    [x0, y0, x1, y1] = clip;
+  } else if (clip.x1 !== undefined || clip.y1 !== undefined) {
+    x0 = clip.x0 ?? clip.x;
+    y0 = clip.y0 ?? clip.y;
+    x1 = clip.x1;
+    y1 = clip.y1;
+  } else {
+    x0 = clip.x;
+    y0 = clip.y;
+    x1 = clip.x + clip.w;
+    y1 = clip.y + clip.h;
+  }
+  if (![x0, y0, x1, y1].every((v) => Number.isFinite(v))) return full;
+  return [
+    Math.max(0, Math.trunc(x0)),
+    Math.max(0, Math.trunc(y0)),
+    Math.min(width, Math.trunc(x1)),
+    Math.min(height, Math.trunc(y1)),
+  ];
+}
+
 function readCanvasOffset(ctx) {
   const t = typeof ctx.getTransform === 'function' ? ctx.getTransform() : null;
   if (!t) return [0, 0];
@@ -265,8 +302,67 @@ function readCanvasOffset(ctx) {
   return [t.e, t.f];
 }
 
+/**
+ * Direct-`Uint16Array` adapter over `ctx.fb.words` (Fb565 context shim):
+ * reads/writes land straight on the framebuffer words with zero
+ * `getImageData`/`putImageData` traffic. `set`/`fillOpaque` honour the
+ * live `fb.clip`; out-of-clip and out-of-frame writes are skipped.
+ */
+function createDirectFb565Adapter(ctx, fb, offset) {
+  const words = fb.words;
+  const width = Number.isInteger(fb.width) && fb.width >= 0 ? fb.width : (ctx?.canvas?.width ?? 0);
+  const height = Number.isInteger(fb.height) && fb.height >= 0 ? fb.height : (ctx?.canvas?.height ?? 0);
+  return {
+    [FB565_BRAND]: true,
+    exact: true,
+    ctx,
+    ox: offset[0],
+    oy: offset[1],
+    width,
+    height,
+    lcdW: width,
+    lcdH: height,
+    data: words,
+    lock() { return true; },
+    get(x, y) {
+      if (x < 0 || y < 0 || x >= width || y >= height) return 0;
+      return words[y * width + x];
+    },
+    set(x, y, v) {
+      if (x < 0 || y < 0 || x >= width || y >= height) return;
+      const [cx0, cy0, cx1, cy1] = fbClipBounds565(fb);
+      if (x < cx0 || x >= cx1 || y < cy0 || y >= cy1) return;
+      words[y * width + x] = v;
+    },
+    commit() { fb.markDirty?.(); },
+    fillOpaque(x0, y0, x1, y1, word) {
+      const [cx0, cy0, cx1, cy1] = fbClipBounds565(fb);
+      const ix0 = Math.max(x0, cx0, 0);
+      const iy0 = Math.max(y0, cy0, 0);
+      const ix1 = Math.min(x1, cx1, width);
+      const iy1 = Math.min(y1, cy1, height);
+      if (ix1 <= ix0 || iy1 <= iy0) return;
+      const value = word & 0xffff;
+      for (let y = iy0; y < iy1; y += 1) words.fill(value, y * width + ix0, y * width + ix1);
+      fb.markDirty?.();
+    },
+    beginBatch() { return true; },
+    endBatch() {},
+    isBatchLocked() { return false; },
+  };
+}
+
+function directFb565Adapter(ctx) {
+  const fb = ctx?.fb;
+  if (!(fb?.words instanceof Uint16Array)) return null;
+  const offset = readCanvasOffset(ctx);
+  if (offset === null) return null;
+  return createDirectFb565Adapter(ctx, fb, offset);
+}
+
 /** Canvas2D-backed RGB565 framebuffer adapter with single-lock batching and graceful fallback. */
 export function createCanvasFb565(ctx, { defaultW = 240, defaultH = 400 } = {}) {
+  const direct = directFb565Adapter(ctx); if (direct) return direct;
   const canRead = typeof ctx?.getImageData === 'function' && typeof ctx?.putImageData === 'function';
   const offset = ctx ? readCanvasOffset(ctx) : null;
   const exact = !!ctx && canRead && offset !== null;
@@ -275,10 +371,7 @@ export function createCanvasFb565(ctx, { defaultW = 240, defaultH = 400 } = {}) 
   const cw = dim(ctx?.canvas?.width, exact ? defaultW : Infinity);
   const ch = dim(ctx?.canvas?.height, exact ? defaultH : Infinity);
   let img = null;
-  let rx = 0;
-  let ry = 0;
-  let rw = 0;
-  let rh = 0;
+  let rx = 0, ry = 0, rw = 0, rh = 0;
   let batchDepth = 0;
 
   function acquire(x0, y0, x1, y1) {

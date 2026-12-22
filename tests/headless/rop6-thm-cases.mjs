@@ -24,6 +24,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { seedOfflineClearedEpisode } from './lib/rop6-touch.mjs';
+import { dismissFirstCashHelp } from './lib/rop6-cash-guide.mjs';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6');
@@ -154,37 +157,27 @@ async function formCells(formId, modPath, mountFn) {
   return byName;
 }
 
-/** [P6-G05] Seed episode 0 cleared on the boot gameSwitch before hub entry,
- *  exactly as rop6-cases.mjs `desktop/rop6-tm-author-play` does: the hub's
- *  MainMenu gate reads T5 theatre_onoff, so the offline lobby/status carry
- *  (episode_cleared=1,0,...) sets mistCount > 0 and shows the anchored twin
- *  m_pnlTouch_MistTheaterBtn that enterTheater taps. */
-async function seedOfflineClearedEpisode(page) {
-  await page.evaluate(() => {
-    const gs = document.getElementById('rop6-shell')?._rop6Host?.boot?.gameSwitch;
-    if (gs) {
-      const cleared64 = [1, ...new Array(63).fill(0)].join(',');
-      gs.netServer = `MODERNCITY_OFFLINE_STATE_V1\nepisode_cleared=${cleared64}\n`;
-    }
-  });
-}
-
 async function driveToHub(page, base, input) {
   await bootFresh(page, base, '');
   await seedOfflineClearedEpisode(page);
   await tapDesign(page, 640, 384, input, 700);
-  const s = await oracle(page);
+  let s = await oracle(page);
   if (s.ds.rop6State === 'screenrate') {
     const byName = await formCells(31, 'screen-rate.js', 'mountRoP6ScreenRate');
     const t1 = byName.m_pnlTouch_ScreenTypeBtn1;
     const td = byName.m_pnlTouch_DecisionBtn;
     await tapDesign(page, t1.x + (t1.w >> 1), t1.y + (t1.h >> 1), input, 500);
     await tapDesign(page, td.x + (td.w >> 1), td.y + (td.h >> 1), input, 700);
-    return poll(page, async () => {
+    s = await poll(page, async () => {
       const v = await oracle(page);
       return v.ds.rop6State === 'mainmenu' ? { ok: true, value: v } : { ok: false, detail: `state=${v.ds.rop6State}` };
     }, 30000, 'hub mounts after Decision');
   }
+  s = await poll(page, async () => {
+    const v = await oracle(page);
+    return v.ds.rop6State === 'mainmenu' ? { ok: true, value: v } : { ok: false, detail: `state=${v.ds.rop6State}` };
+  }, 30000, 'hub mounts');
+  await dismissEntryGuide(page, 'mainmenu', { pointer: input });
   return s;
 }
 
@@ -318,21 +311,37 @@ const rop6ThmTabs = {
       const ink = await inkInDesignRect(page, 0, 0, 1280, 768);
       say(`THM ${want} ${nm}: reach=y open=y ctrls=1/1 back=- ink=${ink} | via ${cell} cells=${hc.size}`);
     }
-    // Form 47 link twins answer with intents (navigation = TM handoff H2).
+    // Each Form 47 link opens a hub child. Close it by touch and verify the
+    // actual return target before exercising the next link.
     await tapCell(page, input, 'm_pnlBottomBar_Touch_OtherBtn');
     const linkLegs = [
-      ['m_pnlTouch_PointShopBtn', 'theater-pointshop'],
-      ['m_pnlTouch_PostBoxBtn', 'theater-postbox'],
-      ['m_pnlTouch_OptionBtn', 'theater-option'],
+      ['m_pnlTouch_PointShopBtn', 'theater-pointshop', 'cashshop', 173, 162],
+      ['m_pnlTouch_PostBoxBtn', 'theater-postbox', 'postbox', 173, 172],
+      ['m_pnlTouch_OptionBtn', 'theater-option', 'options', 64, 53],
     ];
     let linkHit = 0;
-    for (const [cell, want] of linkLegs) {
+    for (const [cell, want, kind, x, y] of linkLegs) {
       const s = await tapCell(page, input, cell);
-      if (thmScreen(s.ds).intent === want) linkHit += 1;
+      assert.equal(thmScreen(s.ds).intent, want, `${cell} intent`);
+      await poll(page, async () => {
+        const v = await oracle(page);
+        const screen = v.ds.rop6MainmenuScreen;
+        const expected = kind === 'options' ? 'options:clean' : `${kind}:mounted`;
+        return screen === expected ? { ok: true, value: v } : { ok: false, detail: `screen=${screen}` };
+      }, 15000, `${cell} opens ${kind}`);
+      if (kind === 'cashshop') await dismissFirstCashHelp(page, input);
+      await tapDesign(page, x, y, input, 350);
+      await poll(page, async () => {
+        const v = await oracle(page);
+        const screen = v.ds.rop6MainmenuScreen;
+        return String(screen).startsWith('theater:') && thmScreen(v.ds).id === '47'
+          ? { ok: true, value: v } : { ok: false, detail: `screen=${screen} theater=${v.ds.rop6Theater}` };
+      }, 15000, `${kind} close returns to Form 47`);
+      linkHit += 1;
     }
-    say(`THM 47 links: reach=y open=y ctrls=${linkHit}/3 back=- ink=- | intents answer; hub-form navigation is TM handoff H2`);
+    say(`THM 47 links: reach=y open=y ctrls=${linkHit}/3 back=y ink=- | each child returned to Other`);
     assert.equal(linkHit, 3, 'all 47 link twins answer');
-    // Exit by touch (MainMenu twin), hub restored.
+
     await tapCell(page, input, 'm_pnlTouch_MainMenuBtn');
     const end = await poll(page, async () => {
       const v = await oracle(page);

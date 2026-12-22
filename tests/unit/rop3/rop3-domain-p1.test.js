@@ -1377,13 +1377,15 @@ const popIds = new Set(manifest.records.find((r) => r.name === 'i/MGR_MINI_POP')
 const heldSrcs = new Set(manifest.images.filter((i) => popIds.has(i.id)).map((i) => i.src));
 let holdArt = true;
 const heldLoads = [];
-const BaseImage = globalThis.Image;
-globalThis.Image = class extends BaseImage {
-  set src(value) {
-    const p = new URL(String(value), 'http://127.0.0.1/').pathname;
-    if (holdArt && heldSrcs.has(p)) { heldLoads.push(() => { super.src = value; }); return; }
-    super.src = value;
+const baseFetch = globalThis.fetch;
+globalThis.fetch = (url, init) => {
+  const p = new URL(String(url), 'http://127.0.0.1/').pathname;
+  if (holdArt && heldSrcs.has(p)) {
+    return new Promise((resolve, reject) => {
+      heldLoads.push(() => { Promise.resolve(baseFetch(url, init)).then(resolve, reject); });
+    });
   }
+  return baseFetch(url, init);
 };
 function releaseArt() { holdArt = false; for (const go of heldLoads.splice(0)) go(); }
 

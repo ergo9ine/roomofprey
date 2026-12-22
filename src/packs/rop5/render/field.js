@@ -23,6 +23,11 @@ import {
   paintRoP5Frame,
   rop5PixelBleedRect,
 } from './sprite.js';
+import {
+  normalizeRoP5FieldFootprintSource,
+  roP5FieldElementCullRect,
+  roP5FieldRectVisibleInViewport,
+} from './field-plan.js';
 import { describeCflBlit as describeRoP5Blit, paintCflBlit as paintRoP5Blit } from '../../../platform/primitives/cfl-draw.js';
 import { PackError } from '../../../platform/primitives/errors.js';
 import { applyRoP5Patch } from '../core/patches/policy.js';
@@ -36,6 +41,14 @@ import {
 function fail(kind, message) {
   throw new PackError('ROP5_FIELD', `rop5-field/${kind}: ${message}`, { pack: 'rop5', kind });
 }
+
+export {
+  normalizeRoP5FieldFootprintSource,
+  resolveRoP5ImageFootprint,
+  resolveRoP5SpriteFootprint,
+  roP5FieldElementCullRect,
+  roP5FieldRectVisibleInViewport,
+} from './field-plan.js';
 
 /** Standard design viewport dimensions (Ux == Phy). */
 export const ROP5_VIEWPORT_W = 960;
@@ -608,10 +621,26 @@ export function planRoP5Field(field, camera, arg3 = {}, arg4 = undefined, arg5 =
   const ops = [];
   const plannedElements = [];
 
+  // Issue #07: cull by painted footprint, not the 64x64 placement box.
+  // Art resolvers arrive via opts.assets / opts.spriteSet+imageSize (the
+  // painter-assets shape); without them the record box is the fallback.
+  const footprintSource = normalizeRoP5FieldFootprintSource(opts);
+  const footprintCache = footprintSource ? new Map() : null;
   const collapsed = fieldCameraZoomPct(camera) === 0;
+  const cullZoomPct = collapsed ? 100 : fieldCameraZoomPct(camera);
   for (const elem of field.elements) {
     const { vx, vy } = fieldElemScreenPos(elem, camX, camY, viewW, viewH, collapsed);
-    if (vx + elem.w < 0 || vx > viewW || vy + elem.h < 0 || vy > viewH) continue;
+    const shake = fieldObjectShakeOffset(elem);
+    // A visible placement needs no art lookup. Only ask for the painted
+    // bounds when the record alone would discard the element.
+    const x = vx + shake.dx;
+    const y = vy + shake.dy;
+    const rect = roP5FieldElementCullRect(elem, x, y);
+    if (!roP5FieldRectVisibleInViewport(rect, viewW, viewH, cullZoomPct)) {
+      if (!footprintSource) continue;
+      const painted = roP5FieldElementCullRect(elem, x, y, footprintSource, footprintCache);
+      if (!roP5FieldRectVisibleInViewport(painted, viewW, viewH, cullZoomPct)) continue;
+    }
     plannedElements.push({ ...elem, screenX: vx, screenY: vy });
     const op = fieldElementOp(elem, vx, vy);
     if (op) ops.push(op);
@@ -2122,7 +2151,10 @@ export const ROP5_FIELD_FADE_STEP = 10;
  * runtime entry too (visibility gates the hit-test). Pure data, no assets.
  *
  * @param {Uint8Array|object} fieldOrBytes parsed `parseRoP5Field` result or blob
- * @param {{viewW?:number, viewH?:number, zoomPct?:number, centerOrigin?:boolean}} [opts]
+ * @param {{viewW?:number, viewH?:number, zoomPct?:number, centerOrigin?:boolean, fitBackdrop?:boolean,
+ *   assets?:object, spriteSet?:Function|object, imageSize?:Function}} [opts]
+ *   assets/spriteSet/imageSize, when supplied, are kept on the view as the
+ *   painted-footprint source for plan culling (issue #07).
  */
 export function createRoP5FieldView(fieldOrBytes, opts = {}) {
   const field = fieldOrBytes && fieldOrBytes.elements
@@ -2137,7 +2169,9 @@ export function createRoP5FieldView(fieldOrBytes, opts = {}) {
   // until a SetZoom/ShowField leg sets it (`GetPosition` scales element
   // positions by zoom/100, collapsing them to the parent centre; that
   // zero-zoom collapse is honoured by `fieldElemScreenPos`).
-  const camera = opts.centerOrigin === true
+  const camera = opts.fitBackdrop === true
+    ? createBackdropCamera(field, viewW, viewH)
+    : opts.centerOrigin === true
     ? createRoP5FieldCamera(
         field.initialX - Math.round(viewW / 2),
         field.initialY - Math.round(viewH / 2),
@@ -2198,7 +2232,7 @@ export function createRoP5FieldView(fieldOrBytes, opts = {}) {
     objects.push(obj);
     if (Number.isInteger(el.uid) && !byUid.has(el.uid)) byUid.set(el.uid, index);
   });
-  return {
+  const view = {
     field,
     camera,
     viewW,
@@ -2208,6 +2242,12 @@ export function createRoP5FieldView(fieldOrBytes, opts = {}) {
     clues: [],
     cursor: null,
   };
+  // Optional painted-footprint resolvers for the plan cull (#07): only
+  // attached when supplied, so the bare view shape is unchanged.
+  if (opts.assets != null) view.assets = opts.assets;
+  if (opts.spriteSet != null) view.spriteSet = opts.spriteSet;
+  if (opts.imageSize != null) view.imageSize = opts.imageSize;
+  return view;
 }
 
 /** Resolve an object target (uid number or element array index) to an index.
@@ -3226,10 +3266,24 @@ function zoomFieldBox(box, scale, cx, cy) {
   };
 }
 
-function zoomFieldOp(op, scale, cx, cy, zoomPct) {
+// ShowField fits a whole background to the viewport before a playable
+// camera is attached. GetPosition (0x193794) truncates the scaled element
+// offset separately from its parent's screen origin.
+function createBackdropCamera(field, viewW, viewH) {
+  const zoomPct = Math.max(1, Math.round(100 * Math.max(viewW / field.width, viewH / field.height)));
+  const x = Math.trunc((field.width - viewW) / 2);
+  const y = Math.trunc((field.height - viewH) / 2);
+  return { ...createRoP5FieldCamera(x, y, { viewW, viewH, zoomPct }), fitBackdrop: true };
+}
+
+function zoomFieldOp(op, scale, cx, cy, zoomPct, camera) {
   const next = { ...op, zoomPct };
-  if (Number.isFinite(next.x)) next.x = Math.round(cx + (next.x - cx) * scale);
-  if (Number.isFinite(next.y)) next.y = Math.round(cy + (next.y - cy) * scale);
+  const project = (n, center, offset) => {
+    if (!camera.fitBackdrop) return Math.round(center + (n - center) * scale);
+    return Math.trunc(center - (center + offset) * scale) + Math.trunc(Math.fround((n + offset) * Math.fround(scale)));
+  };
+  if (Number.isFinite(next.x)) next.x = project(next.x, cx, camera.x);
+  if (Number.isFinite(next.y)) next.y = project(next.y, cy, camera.y);
   if (Number.isFinite(next.cx)) next.cx = Math.round(cx + (next.cx - cx) * scale);
   if (Number.isFinite(next.cy)) next.cy = Math.round(cy + (next.cy - cy) * scale);
   if (Number.isFinite(next.screenX)) next.screenX = Math.round(cx + (next.screenX - cx) * scale);
@@ -3256,7 +3310,7 @@ function applyFieldPlanZoom(plan, view) {
   const cx = plan.viewW / 2;
   const cy = plan.viewH / 2;
   plan.ops = plan.ops.map((op) => (
-    op.kind === 'clue' || op.kind === 'cursor' ? op : zoomFieldOp(op, scale, cx, cy, zoomPct)
+    op.kind === 'clue' || op.kind === 'cursor' ? op : zoomFieldOp(op, scale, cx, cy, zoomPct, view.camera)
   ));
   plan.zoomPct = zoomPct;
   plan.zoomApplied = true;
@@ -3425,11 +3479,13 @@ export function roP5FieldViewPlan(view, opts = {}) {
     ...(o.kind === 'image' ? { imgNo: o.motion } : {}),
     ...(o.kind === 'trigger' ? { active: o.visible } : {}),
   }));
+  const footprintAssets = normalizeRoP5FieldFootprintSource(opts) ?? normalizeRoP5FieldFootprintSource(view);
   const plan = planRoP5Field({ ...view.field, elements: runtimeElements }, cam, {
     clues: opts.clues ?? view.clues,
     cursor: opts.cursor ?? view.cursor,
     debugTriggers: opts.debugTriggers,
     debugClues: opts.debugClues,
+    assets: footprintAssets,
   });
   plan.ops = applyFieldViewRuntime(plan.ops, view, opts);
   const tut = opts.tutorial ?? opts.tutorialIcon ?? view.tutorial ?? view.tutorialIcon ?? null;

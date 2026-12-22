@@ -17,8 +17,8 @@ import {
   shouldSkipVisibleBlurForFocusLoss,
 } from '../../../platform/shell/host-shell.js';
 import { PACK_MEMORY_BUDGETS } from '../../../platform/adapters/resource-scope.js';
-import { ROP3_PACK } from '../../../game/registry.js';
-import { Renderer } from '../../../render/renderer.js';
+import { ROP3_PACK } from '../../../game/packs/rop3-pack.js';
+import { Rop3Renderer } from '../render/index.js';
 import { attachRop3Display } from '../../../render/rop1-display.js';
 import {
   DEFAULT_ROP3_PATCH_POLICY,
@@ -207,8 +207,7 @@ function createRop3SessionContext(ports, options) {
   const reportError = (error, tok) => {
     try { ports.diag?.reportError?.(error, tok); } catch { /* expected: diag report is best-effort */ }
   };
-  const renderer = new Renderer(canvas, {
-    nativeRgb565Presentation: false,
+  const renderer = new Rop3Renderer(canvas, {
     assetLoadTimeoutMs: 0,
     maxCacheBytes: PACK_MEMORY_BUDGETS[3],
   });
@@ -364,6 +363,7 @@ function prepareRop3BootSeams(c, rop3) {
   };
   if (c.canvas) attachPolicyToRoP3Session(rop3.session, c.patchPolicy, c.canvas);
   c.state.session.display = c.canvas ? attachRop3Display(c.canvas) : null;
+  if (c.state.session.display) c.renderer.installPresentation(c.state.session.display);
   // MC_knlCurrentTime seam: every REAL pack-3 draw samples the native integer
   // wall clock (ParticleOnIdle @0x85a78/@0x85f40), and the minigame
   // TimerSet/Pause arms read the same source (S18-07/S18-08).
@@ -530,6 +530,7 @@ function disposeSession(c) {
   c.disposed = true;
   c.gate.issue();
   disposeRop3HostStack(c);
+  try { c.renderer?.dispose?.(); } catch { /* expected: renderer teardown is best-effort */ }
   clearRop3SessionDisposePointers(c);
 }
 

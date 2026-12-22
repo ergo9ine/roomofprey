@@ -40,11 +40,11 @@ import { loadCatalogs, getCharacterProfile, getProfileName } from '../../../reso
 import { loadLinkedText } from '../../../resources/linked-text.js';
 import { createBitmapFont, isFontData } from '../../../render/font.js';
 import { exactIconAdvances, createGate } from '../../../render/scene.js';
-import { Renderer } from '../../../render/renderer.js';
+import { Rop1Renderer } from '../render/index.js';
 import { fingerprintOf } from '../../../storage/saves.js';
 import { PROFILE_KEY, storeProfile } from '../../../storage/profile.js';
 import { safeBrowserStorage } from '../../../storage/safe-storage.js';
-import { ROP1_PACK } from '../../../game/registry.js';
+import { ROP1_PACK } from '../../../game/packs/rop1-pack.js';
 import { SPLASH_COUNTER_LIMIT } from '../../../ui/native-startup-splash.js';
 import {
   createRop1HostState,
@@ -467,7 +467,7 @@ function ensureRenderer(c) {
   if (!canvas || typeof canvas.getContext !== 'function') return null;
   const pack = packOf(c);
   try {
-    c.renderer = new Renderer(canvas, {
+    c.renderer = new Rop1Renderer(canvas, {
       nativeRgb565Presentation: pack?.id === 1,
       assetLoadTimeoutMs: pack?.id === 1 ? 30000 : 0,
     });

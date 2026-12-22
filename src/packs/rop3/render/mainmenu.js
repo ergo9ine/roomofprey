@@ -31,6 +31,7 @@ import { rop3HfLineWidth } from './text.js';
 import {
   rop3Css565, dmFillRectAlphaRGB, dmFillRectBlendingRGB3, dmFillRectBlendingAlphaRGB3, dmFillRectRGB, dmDrawRectRGB, rop3ConstantDrawBorderRect, ROP3_LEAF565, paintWidePartOp,
 } from './prim565.js';
+import { hasFbBlit, blitRop3Image } from './rop3-draw.js';
 
 const s16 = (v) => (((v & 0xffff) >= 0x8000 ? (v & 0xffff) - 0x10000 : (v & 0xffff)) | 0);
 
@@ -260,6 +261,10 @@ const ROP3_PLAIN_MIRROR = Object.freeze({
  *  alpha-0 key), mirrored per ROP3_PLAIN_MIRROR. */
 function rop3PlainBlit(ctx, img, left, top, [mirrorH, mirrorV]) {
   ctx.globalAlpha = 1;
+  if (hasFbBlit(ctx)) {
+    blitRop3Image(ctx, img, left, top, { flipH: Boolean(mirrorH), flipV: Boolean(mirrorV) });
+    return;
+  }
   if (!mirrorH && !mirrorV) {
     ctx.drawImage(img, left, top);
     return;
@@ -269,6 +274,73 @@ function rop3PlainBlit(ctx, img, left, top, [mirrorH, mirrorV]) {
   ctx.scale(mirrorH ? -1 : 1, mirrorV ? -1 : 1);
   ctx.drawImage(img, 0, 0);
   ctx.restore();
+}
+
+/** The `gbm` arm of paintRoP3MainMenuNative, split out to keep that
+ *  dispatcher under the complexity gate. Returns the audit entry. */
+function paintMainMenuGbmOp(ctx, d, assets) {
+  const img = assets?.gbm?.[d.record]?.[d.child];
+  if (!img) throw new Error(`rop3 main menu paint: ${d.record} child ${d.child} missing (fail closed)`);
+  const [left, top] = rop3DmAnchorTopLeft(d.x, d.y, img.width, img.height, d.anchor);
+  // DM_DrawEffect (@0x3dae8) and GM_DrawEffect (@0x5c074) both enter
+  // GM_DrawEffectClip @0x5bd60, which dispatches on blend/alpha BEFORE the
+  // flip: blend 0 + alpha 0xff (sel 5, 100/100 — every op here) takes the
+  // plain GM_DrawImageRotateClip copy (@0x5bddc-@0x5bde4 -> b @0x5be3c);
+  // only blend != 0 or alpha != 0xff reaches the 565 blending leaf
+  // GM_DrawImageBlendingRotateClip (b @0x5bf70), whose opaque store keeps
+  // just the top five green bits (the event/notebook close-up art).
+  const plainMirror = (d.blend ?? 0) === 0 && (d.alpha255 ?? 0xff) === 0xff ? ROP3_PLAIN_MIRROR[d.flip ?? 0x10] : undefined;
+  if (plainMirror) {
+    rop3PlainBlit(ctx, img, left, top, plainMirror);
+  } else if (Number.isInteger(d.flip) || Number.isInteger(d.blend)) {
+    // DM_DrawEffect / GM_DrawEffect(child, x, y, flip, 0, 100, 100, blend,
+    // alpha, mode 5, anchor) with a blend slot or a byte alpha — the
+    // QuickMenu carousel caps (blend 3), faded icons and highlights.
+    paintWidePartOp(ctx, {
+      op: 'drawEffect', child: d.child, left, top, boxW: img.width, boxH: img.height,
+      mode: d.flip ?? 0x10, scale: d.blend ?? 0, alpha255: d.alpha255 ?? 0xff, angle: 0,
+      effectParams: { arg4: 100, arg5: 100, arg6: 0, arg7: d.alpha255 ?? 0xff }, leaf565: ROP3_LEAF565,
+    }, img, undefined, 'mainmenu');
+  } else if (Number.isInteger(d.alpha255) && d.alpha255 !== 0xff) {
+    paintWidePartOp(ctx, {
+      op: 'drawEffect', child: d.child, left, top, boxW: img.width, boxH: img.height,
+      mode: 0x10, scale: d.blend ?? 0, alpha255: d.alpha255, angle: 0,
+      effectParams: { arg4: 100, arg5: 100, arg6: 0, arg7: d.alpha255 }, leaf565: ROP3_LEAF565,
+    }, img, undefined, 'mainmenu');
+  } else {
+    blitRop3Image(ctx, img, left, top);
+  }
+  return { kind: 'gbm', child: d.child, x: left, y: top, alpha255: d.alpha255 ?? 0xff };
+}
+
+/** The fill/rect/border arms of paintRoP3MainMenuNative, split out for the
+ *  complexity gate. Returns the audit entry, or null for any other kind. */
+function paintMainMenuFillOp(ctx, d) {
+  if (d.kind === 'fillBlend') {
+    dmFillRectBlendingRGB3(ctx, d.x, d.y, d.w, d.h, d.mode, d.color); // DM_FillRectBlendingRGB @0x38fb0
+    return { kind: 'fillBlend', mode: d.mode, x: d.x, y: d.y, w: d.w, h: d.h };
+  }
+  if (d.kind === 'rect') {
+    dmFillRectRGB(ctx, d.x, d.y, d.w, d.h, d.color); // DM_FillRectRGB @0x3e2b4 / DM_FillRect in the fg pen (565 store)
+    return { kind: 'rect', x: d.x, y: d.y, w: d.w, h: d.h };
+  }
+  if (d.kind === 'border') {
+    rop3ConstantDrawBorderRect(ctx, d.x, d.y, d.w, d.h, d.t, d.color, d.pct); // Constant_drawBorderRect @0x345bc
+    return { kind: 'border', x: d.x, y: d.y };
+  }
+  if (d.kind === 'fillBlendAlpha') {
+    dmFillRectBlendingAlphaRGB3(ctx, d.x, d.y, d.w, d.h, d.mode, d.alpha, d.color); // DM_FillRectBlendingAlphaRGB @0x39570
+    return { kind: 'fillBlendAlpha', mode: d.mode, alpha: d.alpha };
+  }
+  if (d.kind === 'fillAlpha') {
+    dmFillRectAlphaRGB(ctx, d.x, d.y, d.w, d.h, d.pct, d.color); // DM_FillRectAlphaRGB @0x39260 (percent)
+    return { kind: 'fillAlpha', pct: d.pct };
+  }
+  if (d.kind === 'rectOutline') {
+    dmDrawRectRGB(ctx, d.x, d.y, d.w, d.h, d.color); // DM_DrawRectRGB @0x3de8c
+    return { kind: 'rectOutline', x: d.x, y: d.y, w: d.w, h: d.h };
+  }
+  return null;
 }
 
 /** Paint a describeRoP3MainMenuNative plan. `assets` = the title art bundle
@@ -284,54 +356,7 @@ export function paintRoP3MainMenuNative(ctx, plan, assets) {
       paintRoP3TitlePlan(ctx, { kind: 'rop3-title', draws: describeRoP3TitleUDGra() }, assets);
       audit.push({ kind: 'udgra' });
     } else if (d.kind === 'gbm') {
-      const img = assets?.gbm?.[d.record]?.[d.child];
-      if (!img) throw new Error(`rop3 main menu paint: ${d.record} child ${d.child} missing (fail closed)`);
-      const [left, top] = rop3DmAnchorTopLeft(d.x, d.y, img.width, img.height, d.anchor);
-      // DM_DrawEffect (@0x3dae8) and GM_DrawEffect (@0x5c074) both enter
-      // GM_DrawEffectClip @0x5bd60, which dispatches on blend/alpha BEFORE the
-      // flip: blend 0 + alpha 0xff (sel 5, 100/100 — every op here) takes the
-      // plain GM_DrawImageRotateClip copy (@0x5bddc-@0x5bde4 -> b @0x5be3c);
-      // only blend != 0 or alpha != 0xff reaches the 565 blending leaf
-      // GM_DrawImageBlendingRotateClip (b @0x5bf70), whose opaque store keeps
-      // just the top five green bits (the event/notebook close-up art).
-      const plainMirror = (d.blend ?? 0) === 0 && (d.alpha255 ?? 0xff) === 0xff ? ROP3_PLAIN_MIRROR[d.flip ?? 0x10] : undefined;
-      if (plainMirror) {
-        rop3PlainBlit(ctx, img, left, top, plainMirror);
-      } else if (Number.isInteger(d.flip) || Number.isInteger(d.blend)) {
-        // DM_DrawEffect / GM_DrawEffect(child, x, y, flip, 0, 100, 100, blend,
-        // alpha, mode 5, anchor) with a blend slot or a byte alpha — the
-        // QuickMenu carousel caps (blend 3), faded icons and highlights.
-        paintWidePartOp(ctx, {
-          op: 'drawEffect', child: d.child, left, top, boxW: img.width, boxH: img.height,
-          mode: d.flip ?? 0x10, scale: d.blend ?? 0, alpha255: d.alpha255 ?? 0xff, angle: 0,
-          effectParams: { arg4: 100, arg5: 100, arg6: 0, arg7: d.alpha255 ?? 0xff }, leaf565: ROP3_LEAF565,
-        }, img, undefined, 'mainmenu');
-      } else if (Number.isInteger(d.alpha255) && d.alpha255 !== 0xff) {
-        paintWidePartOp(ctx, {
-          op: 'drawEffect', child: d.child, left, top, boxW: img.width, boxH: img.height,
-          mode: 0x10, scale: d.blend ?? 0, alpha255: d.alpha255, angle: 0,
-          effectParams: { arg4: 100, arg5: 100, arg6: 0, arg7: d.alpha255 }, leaf565: ROP3_LEAF565,
-        }, img, undefined, 'mainmenu');
-      } else {
-        ctx.globalAlpha = 1;
-        ctx.drawImage(img, left, top);
-      }
-      audit.push({ kind: 'gbm', child: d.child, x: left, y: top, alpha255: d.alpha255 ?? 0xff });
-    } else if (d.kind === 'fillBlend') {
-      dmFillRectBlendingRGB3(ctx, d.x, d.y, d.w, d.h, d.mode, d.color); // DM_FillRectBlendingRGB @0x38fb0
-      audit.push({ kind: 'fillBlend', mode: d.mode, x: d.x, y: d.y, w: d.w, h: d.h });
-    } else if (d.kind === 'rect') {
-      dmFillRectRGB(ctx, d.x, d.y, d.w, d.h, d.color); // DM_FillRectRGB @0x3e2b4 / DM_FillRect in the fg pen (565 store)
-      audit.push({ kind: 'rect', x: d.x, y: d.y, w: d.w, h: d.h });
-    } else if (d.kind === 'border') {
-      rop3ConstantDrawBorderRect(ctx, d.x, d.y, d.w, d.h, d.t, d.color, d.pct); // Constant_drawBorderRect @0x345bc
-      audit.push({ kind: 'border', x: d.x, y: d.y });
-    } else if (d.kind === 'fillBlendAlpha') {
-      dmFillRectBlendingAlphaRGB3(ctx, d.x, d.y, d.w, d.h, d.mode, d.alpha, d.color); // DM_FillRectBlendingAlphaRGB @0x39570
-      audit.push({ kind: 'fillBlendAlpha', mode: d.mode, alpha: d.alpha });
-    } else if (d.kind === 'fillAlpha') {
-      dmFillRectAlphaRGB(ctx, d.x, d.y, d.w, d.h, d.pct, d.color); // DM_FillRectAlphaRGB @0x39260 (percent)
-      audit.push({ kind: 'fillAlpha', pct: d.pct });
+      audit.push(paintMainMenuGbmOp(ctx, d, assets));
     } else if (d.kind === 'hfpage') {
       paintRoP3HfPage(ctx, d, assets?.font ?? null);
       audit.push({ kind: 'hfpage', from: d.from, anchor: d.anchor ?? 0, x: d.x, y: d.y });
@@ -343,11 +368,10 @@ export function paintRoP3MainMenuNative(ctx, plan, assets) {
       // centres each line; the optional outline is HF_DrawTextOutlineH2.
       const lines = paintRoP3HfWrap(ctx, d, assets?.font ?? null);
       audit.push({ kind: 'hfwrap', x: d.x, y: d.y, outline: d.outline ?? null, anchor: d.anchor ?? 0, lines });
-    } else if (d.kind === 'rectOutline') {
-      dmDrawRectRGB(ctx, d.x, d.y, d.w, d.h, d.color); // DM_DrawRectRGB @0x3de8c
-      audit.push({ kind: 'rectOutline', x: d.x, y: d.y, w: d.w, h: d.h });
     } else {
-      throw new Error(`rop3 main menu paint: unknown op ${d.kind}`);
+      const filled = paintMainMenuFillOp(ctx, d);
+      if (!filled) throw new Error(`rop3 main menu paint: unknown op ${d.kind}`);
+      audit.push(filled);
     }
   }
   return { kind: plan.kind, audit };

@@ -28,7 +28,8 @@ import {
   dmFillRectRGB, dmFillRectAlphaRGB, dmDrawRectRGB, dmFillRectBlendingRGB3, rop3Fb565,
   ROP3_LEAF565, rop3Css565, paintWidePartOp,
 } from './prim565.js';
-import { changeHsb565 } from '../../../platform/primitives/rgb565.js';
+import { changeHsb565, fbClipBounds565 } from '../../../platform/primitives/rgb565.js';
+import { hasFbBlit, blitRop3Image, blitRop3SpritePart, hsbTransformImage565, cropImage565 } from './rop3-draw.js';
 import { drawSpriteCell3 } from './sprite.js';
 import { rop3Cells, rop3DrawWalk, rop3DrawGlyph, rop3DrawOutlineGlyphs } from './textbox.js';
 import { paintRoP3TimerHud } from './timerhud.js';
@@ -85,6 +86,7 @@ function hsbWords(d, hsb) {
   }
 }
 function hsbImage(img, hsb, makeTemp) {
+  if (img?.words instanceof Uint16Array && img?.alpha instanceof Uint8Array) return hsbTransformImage565(img, hsb.h, hsb.s, hsb.b);
   if (img.px) { const px = new Uint8ClampedArray(img.px); hsbWords(px, hsb); return { width: img.width, height: img.height, px }; }
   const t = makeTemp?.(img.width, img.height);
   if (!t) return img;
@@ -105,6 +107,7 @@ function defaultTemp(w, h) {
 const pxCache = new WeakMap();
 function decodedPx(img, makeTemp) {
   if (!img || typeof img !== 'object') return null;
+  if (img.words instanceof Uint16Array) return null; // Image565: word lanes handle it (no temp decode)
   if (pxCache.has(img)) return pxCache.get(img);
   const t = makeTemp?.(img.width, img.height);
   if (!t || typeof t.ctx?.getImageData !== 'function') return null;
@@ -113,9 +116,40 @@ function decodedPx(img, makeTemp) {
   pxCache.set(img, out);
   return out;
 }
+/** Direct `fb.words` form of the plain mirror/180° copy for `Image565`
+ *  sources: clipped to `fbClipBounds565(fb)`, alpha-0 / word-0 pixels
+ *  skipped (the native transparent key), one `markDirty` when anything
+ *  was written. Zero get/putImageData traffic. */
+function plainCopyWordsFb(ctx, src, left, top, mir, rot) {
+  const fb = ctx.fb;
+  let flipX = mir === 8; let flipY = mir === 4;
+  if (rot === 180) { flipX = !flipX; flipY = !flipY; }
+  const [cx0, cy0, cx1, cy1] = fbClipBounds565(fb);
+  const fw = Number.isInteger(fb.width) && fb.width > 0 ? fb.width : (ctx.canvas?.width ?? 0);
+  const fh = Number.isInteger(fb.height) && fb.height > 0 ? fb.height : (ctx.canvas?.height ?? 0);
+  const x0 = Math.max(left, cx0, 0); const y0 = Math.max(top, cy0, 0);
+  const x1 = Math.min(left + src.width, cx1 ?? fw, fw); const y1 = Math.min(top + src.height, cy1 ?? fh, fh);
+  if (x1 <= x0 || y1 <= y0) return;
+  const dst = fb.words; const sp = src.words; const sa = src.alpha;
+  let written = 0;
+  for (let y = y0; y < y1; y += 1) {
+    const v = flipY ? src.height - 1 - (y - top) : y - top;
+    const sRow = v * src.width; const dRow = y * fw;
+    for (let x = x0; x < x1; x += 1) {
+      const si = sRow + (flipX ? src.width - 1 - (x - left) : x - left);
+      if (sa[si] === 0) continue;
+      const word = sp[si];
+      if (word === 0) continue;
+      dst[dRow + x] = word;
+      written += 1;
+    }
+  }
+  if (written > 0) fb.markDirty?.();
+}
+
 /** Plain mirror/180° copy of the source words (staged alpha-0 / word-0 pixels
  *  are the native transparent key and are skipped, as in the blending leaf). */
-function plainCopy565(ctx, src, left, top, mir, rot) {
+function plainCopyLegacy565(ctx, src, left, top, mir, rot) {
   const W = ctx.canvas.width; const H = ctx.canvas.height;
   const x0 = Math.max(0, left); const y0 = Math.max(0, top);
   const x1 = Math.min(W, left + src.width); const y1 = Math.min(H, top + src.height);
@@ -137,6 +171,98 @@ function plainCopy565(ctx, src, left, top, mir, rot) {
   ctx.putImageData(dst, x0, y0);
 }
 
+/** Plain mirror/180° copy: direct `fb.words` writes for `Image565` sources
+ *  on a word framebuffer, else the legacy get/putImageData copy. */
+function plainCopy565(ctx, src, left, top, mir, rot) {
+  if (ctx?.fb?.words instanceof Uint16Array && src?.words instanceof Uint16Array && src?.alpha instanceof Uint8Array) {
+    plainCopyWordsFb(ctx, src, left, top, mir, rot);
+    return;
+  }
+  plainCopyLegacy565(ctx, src, left, top, mir, rot);
+}
+
+/** GM_DrawEffectClip source window (cx, cy, w, h) cut from staged `.px`
+ *  pixels; out-of-window pixels stay transparent. */
+function cropPx565(img, cx, cy, sw, sh) {
+  const px = new Uint8ClampedArray(sw * sh * 4);
+  for (let yy = 0; yy < sh; yy += 1) {
+    const sy = cy + yy; if (sy < 0 || sy >= img.height) continue;
+    for (let xx = 0; xx < sw; xx += 1) {
+      const sx = cx + xx; if (sx < 0 || sx >= img.width) continue;
+      px.set(img.px.subarray((sy * img.width + sx) * 4, (sy * img.width + sx) * 4 + 4), (yy * sw + xx) * 4);
+    }
+  }
+  return { width: sw, height: sh, px };
+}
+
+/** The raster a drawEffect samples: the whole image, or its (cx, cy, w, h)
+ *  clip window — cut straight from `Image565` words when available (zero
+ *  temp canvases), else from staged pixels, else via a temp canvas. */
+function effectSource(img, d, sw, sh, makeTemp) {
+  if (d.k !== 'effClip') return img;
+  if (img?.words instanceof Uint16Array && img?.alpha instanceof Uint8Array) return cropImage565(img, d.cx, d.cy, sw, sh);
+  if (img.px) return cropPx565(img, d.cx, d.cy, sw, sh);
+  const t = makeTemp?.(sw, sh);
+  if (t) { t.ctx.drawImage(img, d.cx, d.cy, sw, sh, 0, 0, sw, sh); return t.canvas; }
+  return img;
+}
+
+/** GM_DrawEffect on an `fb.words` surface: the plain copy keeps the full
+ *  565 word (GM_DrawEffectClip @0x5bde4); every other shape goes through
+ *  the exact wide-part rasterizer, which writes `fb.words` directly.
+ *  Always 'exact' on this lane. */
+function drawEffectFb(ctx, d, src, geo) {
+  if (d.blend === 0 && d.alpha255 === 0xff && (geo.rot === 0 || geo.rot === 180) && src.words) {
+    plainCopy565(ctx, src, geo.left, geo.top, d.mir, geo.rot);
+    return 'exact';
+  }
+  paintWidePartOp(ctx, { left: geo.left, top: geo.top, boxW: geo.bw, boxH: geo.bh, scale: d.blend, alpha255: d.alpha255, angle: geo.rot, mode: d.mir, effectParams: {}, child: d.c, leaf565: ROP3_LEAF565 }, src, undefined, 'rop3-minigame');
+  return 'exact';
+}
+
+/** Non-pixel GM_DrawEffect lanes: recording contexts (no translate) record
+ *  the anchored box (and alpha) only; transform contexts draw the raster
+ *  centred under rotate/mirror. Both return 'plain' (the audited fallback). */
+function drawEffectPlain(ctx, img, d, src, geo) {
+  ctx.save();
+  if (d.alpha255 !== 0xff) ctx.globalAlpha = alphaFraction({ alpha255: d.alpha255 }, 'GM_DrawEffect');
+  if (typeof ctx.translate !== 'function') {
+    if (d.k === 'effClip') ctx.drawImage(img, d.cx, d.cy, geo.sw, geo.sh, geo.left, geo.top, geo.sw, geo.sh);
+    else ctx.drawImage(img, geo.left, geo.top);
+    ctx.restore();
+    return 'plain';
+  }
+  ctx.translate(geo.left + geo.bw / 2, geo.top + geo.bh / 2);
+  if (geo.rot) ctx.rotate((geo.rot * Math.PI) / 180);
+  if (d.mir === 8) ctx.scale(-1, 1); else if (d.mir === 4) ctx.scale(1, -1);
+  if (src === img && d.k === 'effClip') ctx.drawImage(img, d.cx, d.cy, geo.sw, geo.sh, -geo.sw / 2, -geo.sh / 2, geo.sw, geo.sh);
+  else ctx.drawImage(src, -geo.sw / 2, -geo.sh / 2);
+  ctx.restore();
+  return 'plain';
+}
+
+/** GM_DrawEffect on Canvas2D/pixel surfaces (the pre-fb lanes, unchanged):
+ *  the exact 565 rasterizer when pixels are readable, else the plain lanes. */
+function drawEffectLegacy(ctx, img, d, src, makeTemp, geo) {
+  const rasterOk = src.px || typeof OffscreenCanvas === 'function' || typeof document !== 'undefined';
+  // Every GM_DrawEffect(Clip) leaf goes through the exact 565 rasterizer when the
+  // target exposes pixels (plain mirror/rotate copies included): proven against
+  // the original GM_DrawEffect @0x5bfd0 / Clip @0x5bd60 in rop3-parity-minigames.
+  if (canReadPixels(ctx) && !src.px) src = decodedPx(src, makeTemp) ?? src; // browser images/canvases → staged pixels
+  if (canReadPixels(ctx) && rasterOk && d.blend === 0 && d.alpha255 === 0xff && (geo.rot === 0 || geo.rot === 180) && src.px) {
+    // GM_DrawEffectClip @0x5bde4: blend 0 / alpha 0xff / q 5 / 100 % is the plain
+    // GM_DrawImageRotateClip copy — the FULL 565 word (green LSB kept), not the
+    // blending leaf's 5-bit green table.
+    plainCopy565(ctx, src, geo.left, geo.top, d.mir, geo.rot);
+    return 'exact';
+  }
+  if (canReadPixels(ctx) && rasterOk) {
+    paintWidePartOp(ctx, { left: geo.left, top: geo.top, boxW: geo.bw, boxH: geo.bh, scale: d.blend, alpha255: d.alpha255, angle: geo.rot, mode: d.mir, effectParams: {}, child: d.c, leaf565: ROP3_LEAF565 }, src, undefined, 'rop3-minigame');
+    return 'exact';
+  }
+  return drawEffectPlain(ctx, img, d, src, geo);
+}
+
 /** GM_DrawEffect / GM_DrawEffectClip: anchored box, then the 565 effect raster
  *  (blend/alpha) or the plain mirror/rotate copy. */
 function drawEffect(ctx, img, d, makeTemp) {
@@ -144,53 +270,10 @@ function drawEffect(ctx, img, d, makeTemp) {
   const rot = ((d.rot % 360) + 360) % 360; const transpose = rot === 90 || rot === 270;
   const bw = transpose ? sh : sw; const bh = transpose ? sw : sh;
   const [left, top] = applyAnchor(d.x, d.y, bw, bh, d.anchor);
-  let src = img;
-  if (d.k === 'effClip' && img.px) { // GM_DrawEffectClip source window (cx, cy, w, h)
-    const px = new Uint8ClampedArray(sw * sh * 4);
-    for (let yy = 0; yy < sh; yy += 1) {
-      const sy = d.cy + yy; if (sy < 0 || sy >= img.height) continue;
-      for (let xx = 0; xx < sw; xx += 1) {
-        const sx = d.cx + xx; if (sx < 0 || sx >= img.width) continue;
-        px.set(img.px.subarray((sy * img.width + sx) * 4, (sy * img.width + sx) * 4 + 4), (yy * sw + xx) * 4);
-      }
-    }
-    src = { width: sw, height: sh, px };
-  } else if (d.k === 'effClip') {
-    const t = makeTemp(sw, sh);
-    if (t) { t.ctx.drawImage(img, d.cx, d.cy, sw, sh, 0, 0, sw, sh); src = t.canvas; }
-  }
-  const rasterOk = src.px || typeof OffscreenCanvas === 'function' || typeof document !== 'undefined';
-  // Every GM_DrawEffect(Clip) leaf goes through the exact 565 rasterizer when the
-  // target exposes pixels (plain mirror/rotate copies included): proven against
-  // the original GM_DrawEffect @0x5bfd0 / Clip @0x5bd60 in rop3-parity-minigames.
-  if (canReadPixels(ctx) && !src.px) src = decodedPx(src, makeTemp) ?? src; // browser images/canvases → staged pixels
-  if (canReadPixels(ctx) && rasterOk && d.blend === 0 && d.alpha255 === 0xff && (rot === 0 || rot === 180) && src.px) {
-    // GM_DrawEffectClip @0x5bde4: blend 0 / alpha 0xff / q 5 / 100 % is the plain
-    // GM_DrawImageRotateClip copy — the FULL 565 word (green LSB kept), not the
-    // blending leaf's 5-bit green table.
-    plainCopy565(ctx, src, left, top, d.mir, rot);
-    return 'exact';
-  }
-  if (canReadPixels(ctx) && rasterOk) {
-    paintWidePartOp(ctx, { left, top, boxW: bw, boxH: bh, scale: d.blend, alpha255: d.alpha255, angle: rot, mode: d.mir, effectParams: {}, child: d.c, leaf565: ROP3_LEAF565 }, src, undefined, 'rop3-minigame');
-    return 'exact';
-  }
-  if (typeof ctx.translate !== 'function') { // recording contexts: the anchored box (and alpha) only
-    ctx.save();
-    if (d.alpha255 !== 0xff) ctx.globalAlpha = alphaFraction({ alpha255: d.alpha255 }, 'GM_DrawEffect');
-    if (d.k === 'effClip') ctx.drawImage(img, d.cx, d.cy, sw, sh, left, top, sw, sh); else ctx.drawImage(img, left, top);
-    ctx.restore();
-    return 'plain';
-  }
-  ctx.save();
-  if (d.alpha255 !== 0xff) ctx.globalAlpha = alphaFraction({ alpha255: d.alpha255 }, 'GM_DrawEffect');
-  ctx.translate(left + bw / 2, top + bh / 2);
-  if (rot) ctx.rotate((rot * Math.PI) / 180);
-  if (d.mir === 8) ctx.scale(-1, 1); else if (d.mir === 4) ctx.scale(1, -1);
-  if (src === img && d.k === 'effClip') ctx.drawImage(img, d.cx, d.cy, sw, sh, -sw / 2, -sh / 2, sw, sh);
-  else ctx.drawImage(src, -sw / 2, -sh / 2);
-  ctx.restore();
-  return 'plain';
+  const src = effectSource(img, d, sw, sh, makeTemp);
+  const geo = { sw, sh, rot, bw, bh, left, top };
+  if (ctx?.fb?.words instanceof Uint16Array) return drawEffectFb(ctx, d, src, geo);
+  return drawEffectLegacy(ctx, img, d, src, makeTemp, geo);
 }
 
 /** HF_DrawTextOutlineH2 @0x6522c / HF_DrawTextAnchorH2 (DrawPopUp @0x7aef0..):
@@ -280,130 +363,180 @@ const hsbPxCache = new WeakMap(); // base pixels -> Map(h,s,b -> adjusted pixels
  *  frames do not pay the pixel readback of each image (output unchanged). */
 export function warmRoP3MinigameArt(assets, { makeTemp = defaultTemp } = {}) {
   let n = 0;
-  for (const bank of Object.values(assets?.images ?? {})) for (const img of bank ?? []) if (img && !img.px && decodedPx(img, makeTemp)) n += 1;
+  for (const bank of Object.values(assets?.images ?? {})) for (const img of bank ?? []) if (img && !img.px && !(img.words instanceof Uint16Array) && decodedPx(img, makeTemp)) n += 1;
   return n;
 }
+
+/** Palette-adjusted raster for one bank child: the DM_ChangeHSB state in
+ *  `run.pal` (keyed `${src}:${c}`) applied over the base image. `Image565`
+ *  bases go through the memoized word transform directly; staged `.px`
+ *  bases cache per (pixels, h, s, b) across frames. */
+function imageFor(run, src, c) {
+  const img = bankOf(run.assets, src)?.[c] ?? null;
+  if (!img) return null;
+  const key = `${src}:${c}`; const p = run.pal.get(key);
+  if (!p) return img;
+  const base = run.batched && !img.px ? (decodedPx(img, run.makeTemp) ?? img) : img;
+  if (base.words instanceof Uint16Array) return hsbTransformImage565(base, p.h, p.s, p.b);
+  if (base.px) { // DM_ChangeHSB result per (pixels, h, s, b), reused across frames
+    let m = hsbPxCache.get(base); if (!m) { m = new Map(); hsbPxCache.set(base, m); }
+    const hk = `${p.h},${p.s},${p.b}`; if (!m.has(hk)) m.set(hk, hsbImage(base, p, run.makeTemp));
+    return m.get(hk);
+  }
+  const ck = `${key}:${p.h},${p.s},${p.b}`;
+  if (!run.hsbCache.has(ck)) run.hsbCache.set(ck, hsbImage(base, p, run.makeTemp));
+  return run.hsbCache.get(ck);
+}
+
+function paintFillOp(run, d) { dmFillRectRGB(run.ctx, d.x, d.y, d.w, d.h, d.rgb); }
+function paintFillAlphaOp(run, d) { dmFillRectAlphaRGB(run.ctx, d.x, d.y, d.w, d.h, d.alphaPct, d.rgb); }
+function paintBlendFillOp(run, d) { dmFillRectBlendingRGB3(run.ctx, d.x, d.y, d.w, d.h, d.mode, d.rgb); }
+function paintRectOp(run, d) { dmDrawRectRGB(run.ctx, d.x, d.y, d.w, d.h, d.rgb); }
+function paintFgOp(run, d) { run.fg = d.rgb; }
+function paintFillFgOp(run, d) { dmFillRectRGB(run.ctx, d.x, d.y, d.w, d.h, run.fg); }
+
+function paintRoundRectOp(run, d) {
+  // DM_DrawRoundRectRGB @0x3e310 at the minigame's (r 4, 100 %): Unicorn shows a
+  // one-pixel corner-cut outline, opaque (top/bottom x+1..x+w-2, sides y+1..y+h-2).
+  if (d.alphaPct !== 100) run.audit.modes.roundRect = 'unproven-alpha';
+  dmFillRectRGB(run.ctx, d.x + 1, d.y, d.w - 2, 1, d.rgb);
+  dmFillRectRGB(run.ctx, d.x + 1, d.y + d.h - 1, d.w - 2, 1, d.rgb);
+  dmFillRectRGB(run.ctx, d.x, d.y + 1, 1, d.h - 2, d.rgb);
+  dmFillRectRGB(run.ctx, d.x + d.w - 1, d.y + 1, 1, d.h - 2, d.rgb);
+}
+
+function paintRestorePalOp(run, d) { run.pal.delete(`${d.src}:${d.c}`); }
+function paintHsbOp(run, d) { run.pal.set(`${d.src}:${d.c}`, { h: d.h, s: d.s, b: d.b }); }
+function paintColorOp(run, d) { run.textColor = d.rgb; }
+
+/** GM_LoadDoubleImageResID @0x5c0b4: a 2W-wide image whose every row is the
+ *  record row then the same row reversed (@0x5c368 `strb r1,[r2,#-1]!`).
+ *  The mirrored half is skipped only where no flip lane exists at all
+ *  (recording contexts without translate/fb — the pre-existing behaviour). */
+function paintRoomDouble(run, img, d) {
+  const [left, top] = applyAnchor(d.x, d.y, img.width * 2, img.height, d.anchor);
+  blitRop3Image(run.ctx, img, left, top);
+  if (hasFbBlit(run.ctx) || typeof run.ctx.translate === 'function') blitRop3Image(run.ctx, img, left + img.width, top, { flipH: true });
+}
+
+function paintImgOp(run, d) {
+  const name = d.src === 'room' ? run.plan.roomImage : d.src;
+  const img = name ? imageFor(run, name, d.src === 'room' ? 0 : d.c) : null;
+  if (!img) return;
+  if (d.src === 'room' && run.plan.roomDouble) paintRoomDouble(run, img, d);
+  else {
+    const [left, top] = applyAnchor(d.x, d.y, img.width, img.height, d.anchor);
+    blitRop3Image(run.ctx, img, left, top, d.src === 'room' && run.plan.roomMirror === 8 ? { flipH: true } : {});
+  }
+  run.audit.images += 1;
+}
+
+function paintEffectOp(run, d) {
+  const img = imageFor(run, d.src, d.c);
+  if (!img) return;
+  const mode = drawEffect(run.ctx, img, d, run.makeTemp);
+  run.audit.modes[mode] = (run.audit.modes[mode] ?? 0) + 1;
+  run.audit.images += 1;
+}
+
+/** Sprite part on a word framebuffer with an `Image565` surface: effect
+ *  parts through the wide rasterizer (direct `fb.words` writes), plain /
+ *  mirror parts through the plain word copy. Returns false when the lane
+ *  does not apply (no fb words, or a non-Image565 surface). */
+function paintSpritePartFb(run, part, img) {
+  if (!(run.ctx?.fb?.words instanceof Uint16Array)) return false;
+  if (!(img.words instanceof Uint16Array && img.alpha instanceof Uint8Array)) return false;
+  if (part.op === 'drawEffect') paintWidePartOp(run.ctx, { ...part, leaf565: ROP3_LEAF565 }, img, undefined, 'rop3-minigame-sprite');
+  else plainCopy565(run.ctx, img, part.left, part.top, part.op === 'drawImageMirror' ? (part.mode === 4 ? 4 : 8) : 16, 0);
+  return true;
+}
+
+/** Sprite part on a pixel-readable Canvas2D surface (the exact 565 leaves,
+ *  proven vs SP_drawSprite @0x8af58 in tests/rop3-parity-minigames.test.js:
+ *  plain/mirror copies keep the full word). */
+function paintSpritePartPx(run, part, img) {
+  if (!canReadPixels(run.ctx)) return false;
+  const px = img.px ? img : decodedPx(img, run.makeTemp);
+  if (!px) return false;
+  if (part.op === 'drawEffect') paintWidePartOp(run.ctx, { ...part, leaf565: ROP3_LEAF565 }, px, undefined, 'rop3-minigame-sprite');
+  else plainCopy565(run.ctx, px, part.left, part.top, part.op === 'drawImageMirror' ? (part.mode === 4 ? 4 : 8) : 16, 0);
+  return true;
+}
+
+/** Sprite part on recording/other contexts: effect parts keep the wide
+ *  painter when a temp raster is available at all (the pre-existing
+ *  guard), everything else blits (mirror flips where the ctx allows). */
+function paintSpritePartFallback(run, part, img) {
+  const tempOk = img.px || typeof OffscreenCanvas === 'function' || typeof document !== 'undefined';
+  if (part.op === 'drawEffect' && !tempOk) { run.ctx.drawImage(img, part.left, part.top); return; }
+  blitRop3SpritePart(run.ctx, part, img, { tag: 'rop3-minigame-sprite' });
+}
+
+function paintSpritePart(run, part, cells) {
+  const img = cells[part.child];
+  if (!img || !Number.isInteger(part.left) || !Number.isInteger(part.top)) return;
+  if (paintSpritePartFb(run, part, img)) return;
+  if (paintSpritePartPx(run, part, img)) return;
+  paintSpritePartFallback(run, part, img);
+}
+
+function paintSpriteOp(run, d) { // SP_drawSprite @0x8af58 via the pack-3 cell planner (drawSpriteCell3)
+  const rec = run.assets?.sprites?.['s/SPR_MINI_06_1']; const cells = run.assets?.spriteImages?.['s/SPR_MINI_06_1'];
+  if (!rec || !Array.isArray(cells) || !rec.header || !rec.actions?.[d.a]) { run.audit.placeholders.push('sprite-unloaded'); return; }
+  const frame = drawSpriteCell3(rec, [cells], { action: d.a, dir: d.d, cell: d.frame, x: d.x, y: d.y, flags: d.flags, firstFrame: false });
+  for (const part of frame.parts) paintSpritePart(run, part, cells);
+  run.audit.images += 1;
+}
+
+function paintTextOp(run, d) {
+  if (drawText(run.ctx, run.assets, d, run.textColor, d.k === 'textOutline' ? d.args[3] : null)) run.audit.text += 1;
+}
+
+function paintDnArrowOp(run, d) {
+  if (d.x >= (run.ctx.canvas?.width ?? 240)) run.audit.offscreen += 1;
+  else run.audit.placeholders.push('dnArrow');
+}
+
+function paintRoomTimerOp(run, _d) {
+  // GameFrame_drawTimer(1) @0x5129c via the @0x7dff4 tail: the host reads the
+  // VM clock cell (describeChapterClock, mode 1) and the strip paints here, in frame order.
+  if (run.plan.roomClock) { const r = paintRoP3TimerHud(run.ctx, run.plan.roomClock, run.assets); run.audit.roomClock = r.visible ? r.painted : 0; }
+  else run.audit.placeholders.push('roomTimer'); // no clock read supplied (host-owned seam)
+}
+
+/** Per-op painters for `paintRoP3Minigame`, dispatched by `d.k` (unknown
+ *  ops fall through as no-ops, as the old switch's `default` did). */
+const MINIGAME_OP_HANDLERS = Object.freeze({
+  fill: paintFillOp, fillA: paintFillAlphaOp, blendFill: paintBlendFillOp, rect: paintRectOp,
+  fg: paintFgOp, fillFg: paintFillFgOp, roundRect: paintRoundRectOp,
+  restorePal: paintRestorePalOp, hsb: paintHsbOp, img: paintImgOp,
+  eff: paintEffectOp, effClip: paintEffectOp, sprite: paintSpriteOp,
+  color: paintColorOp, textOutline: paintTextOp, text: paintTextOp,
+  dnArrow: paintDnArrowOp, roomTimer: paintRoomTimerOp,
+});
 
 /** Replay a frozen plan over the 240×400 LCD. */
 export function paintRoP3Minigame(realCtx, plan, assets, { makeTemp = defaultTemp, batch = true } = {}) {
   // A real canvas with pixel access gets one batched framebuffer per frame.
-  const batched = batch && canReadPixels(realCtx) && Number.isInteger(realCtx?.canvas?.width) && identityTransform(realCtx) && typeof realCtx.drawImage === 'function';
+  // An `Rop3Fb565` surface (`ctx.fb`) skips `frameBuffer()` completely:
+  // every leaf writes `fb.words` directly (zero get/putImageData).
+  const batched = batch && !hasFbBlit(realCtx) && canReadPixels(realCtx) && Number.isInteger(realCtx?.canvas?.width) && identityTransform(realCtx) && typeof realCtx.drawImage === 'function';
   const ctx = batched ? frameBuffer(realCtx, makeTemp) : realCtx;
-  const audit = { slot: plan.slot, family: plan.family, popup: plan.popup, ops: 0, images: 0, text: 0, placeholders: [], offscreen: 0, modes: {} };
-  const pal = new Map(); // `${src}:${c}` → {h,s,b} | undefined (restored)
-  const hsbCache = new Map();
-  let fg = 0; let textColor = 0xffffff;
-  const imageFor = (src, c) => {
-    const img = bankOf(assets, src)?.[c] ?? null;
-    if (!img) return null;
-    const key = `${src}:${c}`; const p = pal.get(key);
-    if (!p) return img;
-    const base = batched && !img.px ? (decodedPx(img, makeTemp) ?? img) : img;
-    if (base.px) { // DM_ChangeHSB result per (pixels, h, s, b), reused across frames
-      let m = hsbPxCache.get(base); if (!m) { m = new Map(); hsbPxCache.set(base, m); }
-      const hk = `${p.h},${p.s},${p.b}`; if (!m.has(hk)) m.set(hk, hsbImage(base, p, makeTemp));
-      return m.get(hk);
-    }
-    const ck = `${key}:${p.h},${p.s},${p.b}`;
-    if (!hsbCache.has(ck)) hsbCache.set(ck, hsbImage(base, p, makeTemp));
-    return hsbCache.get(ck);
+  const run = {
+    ctx, plan, assets, makeTemp, batched,
+    pal: new Map(), hsbCache: new Map(), fg: 0, textColor: 0xffffff, // pal: `${src}:${c}` → {h,s,b} | undefined (restored)
+    audit: { slot: plan.slot, family: plan.family, popup: plan.popup, ops: 0, images: 0, text: 0, placeholders: [], offscreen: 0, modes: {} },
   };
   ctx.save();
   ctx.globalAlpha = 1;
   for (const d of plan.draws) {
-    audit.ops += 1;
-    switch (d.k) {
-      case 'fill': dmFillRectRGB(ctx, d.x, d.y, d.w, d.h, d.rgb); break;
-      case 'fillA': dmFillRectAlphaRGB(ctx, d.x, d.y, d.w, d.h, d.alphaPct, d.rgb); break;
-      case 'blendFill': dmFillRectBlendingRGB3(ctx, d.x, d.y, d.w, d.h, d.mode, d.rgb); break;
-      case 'rect': dmDrawRectRGB(ctx, d.x, d.y, d.w, d.h, d.rgb); break;
-      case 'fg': fg = d.rgb; break;
-      case 'fillFg': dmFillRectRGB(ctx, d.x, d.y, d.w, d.h, fg); break;
-      case 'roundRect': { // DM_DrawRoundRectRGB @0x3e310 at the minigame's (r 4, 100 %): Unicorn shows a
-        // one-pixel corner-cut outline, opaque (top/bottom x+1..x+w-2, sides y+1..y+h-2).
-        if (d.alphaPct !== 100) { audit.modes.roundRect = 'unproven-alpha'; }
-        dmFillRectRGB(ctx, d.x + 1, d.y, d.w - 2, 1, d.rgb);
-        dmFillRectRGB(ctx, d.x + 1, d.y + d.h - 1, d.w - 2, 1, d.rgb);
-        dmFillRectRGB(ctx, d.x, d.y + 1, 1, d.h - 2, d.rgb);
-        dmFillRectRGB(ctx, d.x + d.w - 1, d.y + 1, 1, d.h - 2, d.rgb);
-        break;
-      }
-      case 'restorePal': pal.delete(`${d.src}:${d.c}`); break;
-      case 'hsb': pal.set(`${d.src}:${d.c}`, { h: d.h, s: d.s, b: d.b }); break;
-      case 'img': {
-        const name = d.src === 'room' ? plan.roomImage : d.src;
-        const img = name ? imageFor(name, d.src === 'room' ? 0 : d.c) : null;
-        if (!img) break;
-        if (d.src === 'room' && plan.roomDouble) {
-          // GM_LoadDoubleImageResID @0x5c0b4: a 2W-wide image whose every row is the
-          // record row then the same row reversed (@0x5c368 `strb r1,[r2,#-1]!`).
-          const [left, top] = applyAnchor(d.x, d.y, img.width * 2, img.height, d.anchor);
-          ctx.drawImage(img, left, top);
-          if (typeof ctx.translate === 'function') {
-            ctx.save(); ctx.translate(left + img.width * 2, top); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0); ctx.restore();
-          }
-          audit.images += 1;
-          break;
-        }
-        const [left, top] = applyAnchor(d.x, d.y, img.width, img.height, d.anchor);
-        if (d.src === 'room' && plan.roomMirror === 8 && typeof ctx.translate === 'function') {
-          ctx.save(); ctx.translate(left + img.width, top); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0); ctx.restore();
-        } else ctx.drawImage(img, left, top);
-        audit.images += 1;
-        break;
-      }
-      case 'eff': case 'effClip': {
-        const img = imageFor(d.src, d.c);
-        if (!img) break;
-        const mode = drawEffect(ctx, img, d, makeTemp);
-        audit.modes[mode] = (audit.modes[mode] ?? 0) + 1;
-        audit.images += 1;
-        break;
-      }
-      case 'sprite': { // SP_drawSprite @0x8af58 via the pack-3 cell planner (drawSpriteCell3)
-        const rec = assets?.sprites?.['s/SPR_MINI_06_1']; const cells = assets?.spriteImages?.['s/SPR_MINI_06_1'];
-        if (!rec || !Array.isArray(cells) || !rec.header || !rec.actions?.[d.a]) { audit.placeholders.push('sprite-unloaded'); break; }
-        const frame = drawSpriteCell3(rec, [cells], { action: d.a, dir: d.d, cell: d.frame, x: d.x, y: d.y, flags: d.flags, firstFrame: false });
-        for (const part of frame.parts) {
-          const img = cells[part.child];
-          if (!img || !Number.isInteger(part.left) || !Number.isInteger(part.top)) continue;
-          // Pixel targets: the exact 565 leaves (proven vs SP_drawSprite @0x8af58 in
-          // tests/rop3-parity-minigames.test.js): plain/mirror copies keep the full word.
-          const px = canReadPixels(ctx) ? (img.px ? img : decodedPx(img, makeTemp)) : null;
-          if (px) {
-            if (part.op === 'drawEffect') paintWidePartOp(ctx, { ...part, leaf565: ROP3_LEAF565 }, px, undefined, 'rop3-minigame-sprite');
-            else plainCopy565(ctx, px, part.left, part.top, part.op === 'drawImageMirror' ? (part.mode === 4 ? 4 : 8) : 16, 0);
-            continue;
-          }
-          if (part.op === 'drawEffect') {
-            if (img.px || typeof OffscreenCanvas === 'function' || typeof document !== 'undefined') paintWidePartOp(ctx, { ...part, leaf565: ROP3_LEAF565 }, img, undefined, 'rop3-minigame-sprite');
-            else ctx.drawImage(img, part.left, part.top);
-          }
-          else if (part.op === 'drawImageMirror') {
-            ctx.save();
-            if (part.mode === 4) { ctx.translate(part.left, part.top + img.height); ctx.scale(1, -1); }
-            else { ctx.translate(part.left + img.width, part.top); ctx.scale(-1, 1); }
-            ctx.drawImage(img, 0, 0); ctx.restore();
-          } else ctx.drawImage(img, part.left, part.top);
-        }
-        audit.images += 1;
-        break;
-      }
-      case 'color': textColor = d.rgb; break;
-      case 'textOutline': if (drawText(ctx, assets, d, textColor, d.args[3])) audit.text += 1; break;
-      case 'text': if (drawText(ctx, assets, d, textColor, null)) audit.text += 1; break;
-      case 'dnArrow': if (d.x >= (ctx.canvas?.width ?? 240)) audit.offscreen += 1; else audit.placeholders.push('dnArrow'); break;
-      case 'roomTimer': // GameFrame_drawTimer(1) @0x5129c via the @0x7dff4 tail: the host reads the
-        // VM clock cell (describeChapterClock, mode 1) and the strip paints here, in frame order.
-        if (plan.roomClock) { const r = paintRoP3TimerHud(ctx, plan.roomClock, assets); audit.roomClock = r.visible ? r.painted : 0; }
-        else audit.placeholders.push('roomTimer'); // no clock read supplied (host-owned seam)
-        break;
-      default: break;
-    }
+    run.audit.ops += 1;
+    const handler = MINIGAME_OP_HANDLERS[d.k];
+    if (handler) handler(run, d);
   }
   ctx.restore();
-  if (batched) { ctx.flush(); audit.batched = true; }
-  return audit;
+  if (batched) { ctx.flush(); run.audit.batched = true; }
+  return run.audit;
 }
 
 export { rop3Fb565, POPUP };

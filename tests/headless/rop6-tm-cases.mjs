@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { poll } from './helpers.mjs';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const ASSETS6 = path.join(ROOT, 'public', 'assets6');
@@ -119,6 +120,7 @@ async function rop6TitleToHub(ctx, page, box) {
     const s = await rop6Oracle(page);
     return s.rop6State === 'mainmenu' && s.rop6Mainmenu ? { ok: true, value: s } : { ok: false, detail: `state=${s.rop6State} hub=${s.rop6Mainmenu ?? '-'}` };
   }, { timeoutMs: 20000, describe: 'the title tap entered the main-menu hub' });
+  await dismissEntryGuide(page, 'mainmenu', { pointer: 'mouse' });
   ctx.record({ helper: 'titleToHub', leg: leg.leg, hub: hub.rop6Mainmenu });
   return hub;
 }

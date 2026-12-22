@@ -132,8 +132,8 @@ const FADE_MAX = 100; // fire gate `cmp #0x63` (99) @0x1662aa
 /** Slot-1 label font metadata (`RoP5NanumGothic` 20px, baseline/layout
  *  fields matching the native EFont slot 1). */
 const MONTAGE_LABEL_FONT = Object.freeze({
-  id: 1, family: 'RoP5NanumGothic', size: 20, height: 23,
-  baselineOffset: 18, letterSpace: 0,
+  id: 1, family: 'RoP5NanumGothic', size: 20, height: 24,
+  baselineOffset: 19, letterSpace: 0,
 });
 
 function clearMontageCancelState(view) {

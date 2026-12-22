@@ -87,6 +87,7 @@ export function rop5TitleEnterForm(rt, id) {
     rt.activateTitleMount(id);
     rt.titleAdvancePending = false;
     rt.session = createUiSession(rt.form, {
+      patchPolicy: rt.titlePatchPolicy,
       originX: rt.origin.x, originY: rt.origin.y, layout: rt.layout, wiring: rt.wiring, registryIndex: rt.registryIndex, idWordOf: rt.idWordOf,
     });
     rt.anims.clear();

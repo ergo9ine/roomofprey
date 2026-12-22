@@ -29,6 +29,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { poll } from './helpers.mjs';
+import { dismissFirstCashHelp } from './lib/rop6-cash-guide.mjs';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const ASSETS6 = path.join(ROOT, 'public', 'assets6');
@@ -111,7 +113,7 @@ async function rop6TapDesign(page, box, canvasWH, dx, dy) {
   await page.mouse.up();
 }
 
-async function rop6TitleToHub(ctx, page, box) {
+async function rop6TitleToHub(ctx, page, box, assertHubGuidePrefetch) {
   const cx = Math.round(box.x + box.width / 2);
   const cy = Math.round(box.y + box.height / 2);
   await page.mouse.move(cx, cy);
@@ -133,12 +135,14 @@ async function rop6TitleToHub(ctx, page, box) {
       const s = await rop6Oracle(page);
       return s.rop6Fire === 'tap:screenrate:screenrate-select' ? { ok: true, value: s } : { ok: false, detail: `fire=${s.rop6Fire}` };
     }, { timeoutMs: 20000, describe: 'the type-1 tap selected' });
+    assertHubGuidePrefetch();
     await rop6TapDesign(page, boxLive, cwh, cells.touchDecision.x + (cells.touchDecision.w >> 1), cells.touchDecision.y + (cells.touchDecision.h >> 1));
   }
   const hub = await poll(page, async () => {
     const s = await rop6Oracle(page);
     return s.rop6State === 'mainmenu' && s.rop6Mainmenu ? { ok: true, value: s } : { ok: false, detail: `state=${s.rop6State} hub=${s.rop6Mainmenu ?? '-'}` };
   }, { timeoutMs: 30000, describe: 'the hub mounted (CreateNextMenu -> MainMenu @0x191e6c)' });
+  await dismissEntryGuide(page, 'mainmenu', { pointer: 'mouse' });
   ctx.record({ helper: 'titleToHub', leg: leg.leg, hub: hub.rop6Mainmenu });
   return hub;
 }
@@ -162,7 +166,50 @@ export const cases = [
       if (st0.rop6State === 'refused') throw new Error('game-6 refused to boot');
       const { page } = ctx;
       const box0 = await page.locator('#game').boundingBox();
-      const hub = await rop6TitleToHub(ctx, page, box0);
+      // Watch for guide sprite warms issued during real hub entry.
+      let firstCashHelpSpriteRequested = false;
+      const hubGuideSpritesRequested = [];
+      /**
+       * Flag guide sprite requests issued during hub entry.
+       * @param {{ url: () => string }} request
+       * @returns {void}
+       */
+      const onGuideSpriteRequest = (request) => {
+        const pathname = new URL(request.url()).pathname;
+        if (pathname.endsWith('/assets6/blobs/sprite.png/1_562.bin')) {
+          firstCashHelpSpriteRequested = true;
+        }
+        for (const name of ['1_504.bin', '1_508.bin']) {
+          if (pathname.endsWith(`/assets6/blobs/sprite.png/${name}`)) {
+            hubGuideSpritesRequested.push(name);
+          }
+        }
+      };
+      /**
+       * Require both hub guide sprites to have been requested exactly once.
+       * @returns {void}
+       */
+      const assertHubGuidePrefetch = () => {
+        assert.deepEqual(
+          [...hubGuideSpritesRequested].sort(),
+          ['1_504.bin', '1_508.bin'],
+          'both hub guide sprites were requested exactly once by this point',
+        );
+      };
+      let hub;
+      page.on('request', onGuideSpriteRequest);
+      try {
+        hub = await rop6TitleToHub(ctx, page, box0, assertHubGuidePrefetch);
+      } finally {
+        page.off('request', onGuideSpriteRequest);
+      }
+      ctx.record({
+        helper: 'firstCashHelpPrefetch',
+        firstCashHelpSpriteRequested,
+        hubGuideSpritesRequested: [...hubGuideSpritesRequested],
+      });
+      assert.equal(firstCashHelpSpriteRequested, true, 'hub entry issued the first cash help sprite request before the shop tap');
+      assertHubGuidePrefetch();
       assert.match(String(hub.rop6Mainmenu), /^hub:\d+:/, 'the hub mounted over live loop state');
       assert.equal(hub.rop6MainmenuBgm, 's472.mp3', 'the hub BGM plays (SET_07 row 130 @0x191f9c)');
       const box = await page.locator('#game').boundingBox();
@@ -193,6 +240,7 @@ export const cases = [
       ctx.record({ helper: 'shopToCashshop', paint: ca.rop6ShopPaint });
       assert.match(String(ca.rop6ShopPaint), /^cashshop:\d+:\d+$/, 'the cashshop painted its plan');
       assert.ok(ca.canvas.lit > 500, `ink on the cashshop screen (${ca.canvas.lit})`);
+      await dismissFirstCashHelp(page, 'mouse', { required: true });
       // (4) slot-0 buy twin by REAL canvas tap -> T27+T28 free mint.
       const box2 = await page.locator('#game').boundingBox();
       const sLive = await rop6Oracle(page);

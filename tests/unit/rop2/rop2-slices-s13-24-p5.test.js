@@ -1256,23 +1256,34 @@ const gmTitleFirstImage = manifestJson.images.find((i) => i.id === gmTitleRecord
 const DELAYED_MENU_IMAGE_SRC = gmTitleFirstImage.src;
 
 function delaySingleImageLoad(targetPathname) {
-  const RealImage = globalThis.Image;
+  const realFetch = globalThis.fetch;
   const pending = [];
   let delayedOnce = false;
 
-  globalThis.Image = class extends RealImage {
-    set src(value) {
-      const pathname = new URL(String(value), 'http://127.0.0.1/').pathname;
-      if (!delayedOnce && pathname === targetPathname) {
-        delayedOnce = true;
-        pending.push(() => {
-          this.onload?.();
-        });
-        return;
-      }
-      super.src = value;
+  function delayedFetch(input, init) {
+    const raw = typeof input === 'string' ? input : (input?.url ?? String(input));
+    let pathname;
+    try {
+      pathname = new URL(raw, 'http://127.0.0.1/').pathname;
+    } catch {
+      pathname = raw;
     }
-  };
+    if (!delayedOnce && pathname === targetPathname) {
+      delayedOnce = true;
+      return new Promise((resolve, reject) => {
+        pending.push(() => realFetch.call(this, input, init).then(resolve, reject));
+      });
+    }
+    return realFetch.call(this, input, init);
+  }
+
+  globalThis.fetch = delayedFetch;
+
+  function restore() {
+    if (globalThis.fetch === delayedFetch) {
+      globalThis.fetch = realFetch;
+    }
+  }
 
   return {
     pendingCount: () => pending.length,
@@ -1281,7 +1292,9 @@ function delaySingleImageLoad(targetPathname) {
         const finish = pending.shift();
         finish();
       }
+      restore();
     },
+    restore,
   };
 }
 
@@ -1323,25 +1336,29 @@ test('P2L5b-INT-01: finite one-image delay at the first shipped choice opens on 
   const host = await bootRoP2Host();
   const delayed = delaySingleImageLoad(DELAYED_MENU_IMAGE_SRC);
 
-  await startRunToFirstChoice(host);
-  assert.equal(host.dataset().rop2State, 'wait:select', 'reached first shipped choice in scene 0');
-  assert.equal(delayed.pendingCount(), 1, 'one GameMenu image is still in flight at the first choice');
+  try {
+    await startRunToFirstChoice(host);
+    assert.equal(host.dataset().rop2State, 'wait:select', 'reached first shipped choice in scene 0');
+    assert.equal(delayed.pendingCount(), 1, 'one GameMenu image is still in flight at the first choice');
 
-  // 1st CLR: EventMgr_KeyPressed @0x3d464 -> GameMenu_OnMsgOpen @0x49ff4 installs GameMenu synchronously.
-  host.key('Escape');
-  await host.pump(2);
-  const menuAfterFirstClr = host.dataset().rop2Menu;
+    // 1st CLR: EventMgr_KeyPressed @0x3d464 -> GameMenu_OnMsgOpen @0x49ff4 installs GameMenu synchronously.
+    host.key('Escape');
+    await host.pump(2);
+    const menuAfterFirstClr = host.dataset().rop2Menu;
 
-  // 2nd CLR: GameMenu_KeyPressed @0x49fd4 -> GameMenu_Close @0x49940 closes GameMenu immediately.
-  host.key('Escape');
-  await host.pump(1);
+    // 2nd CLR: GameMenu_KeyPressed @0x49fd4 -> GameMenu_Close @0x49940 closes GameMenu immediately.
+    host.key('Escape');
+    await host.pump(1);
 
-  // Release the finite one-image delay and pump frames: notebook must remain closed.
-  delayed.releaseAll();
-  await host.pump(4);
-  assert.equal(host.dataset().rop2Menu, 'closed', 'second CLR closes the notebook and late image load keeps it closed');
-  assert.equal(menuAfterFirstClr, 'open', 'first CLR installs GameMenu synchronously while menu image is delayed');
-  assert.equal(host.dataset().rop2State, 'wait:select', 'choice remains standing after notebook closes');
+    // Release the finite one-image delay and pump frames: notebook must remain closed.
+    delayed.releaseAll();
+    await host.pump(4);
+    assert.equal(host.dataset().rop2Menu, 'closed', 'second CLR closes the notebook and late image load keeps it closed');
+    assert.equal(menuAfterFirstClr, 'open', 'first CLR installs GameMenu synchronously while menu image is delayed');
+    assert.equal(host.dataset().rop2State, 'wait:select', 'choice remains standing after notebook closes');
+  } finally {
+    delayed.restore();
+  }
 });
     });
   } finally {

@@ -989,9 +989,15 @@ function successTask13(ctx, task, json, rec, _args) {
 
 function successTask14(ctx, task, json, rec, args) {
   const { didPersist } = ctx;
-  ctx.sd.tutorialDone.push(netInt(args.i, -1));
-  rec.applied.push(`t14:tutorial(${netInt(args.i, -1)})`); // SetSwitchTutorial @0x1996ba: pool shape refused, recorded
-  didPersist('t14', rec, 7); // Save(7,-1,-1) @0x1ec5dc-0x1ec5e4 (THEATER, after SetSwitchTutorial @0x1ec5d2): A{tutorial}
+  const i = netInt(args.i, -1);
+  ctx.sd.tutorialDone.push(i);
+  // Theater OnHttpSuccess calls SetSwitchTutorial(i, 2, false)
+  // at 0x1ec5d2 before Save(7) at 0x1ec5dc.
+  if (i >= 0 && i <= 199 && typeof ctx.gs?.setSwitchTutorial === 'function') {
+    ctx.gs.setSwitchTutorial(i, 2);
+  }
+  rec.applied.push(`t14:tutorial(${i})`);
+  didPersist('t14', rec, 7); // Save(7,-1,-1) at 0x1ec5dc-0x1ec5e4 and A{tutorial}
 }
 
 function successTask15(ctx, task, json, rec, args) {

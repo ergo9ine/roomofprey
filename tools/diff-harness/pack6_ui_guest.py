@@ -482,6 +482,7 @@ class Pack6UiGuest:
         self.next_fd = 3
         self.next_file_obj = HEAP + 0x1000  # (allocated properly in fopen instead)
         self.ops: list[dict] = []
+        self.record_sprite_fx = False
         self.reqs: list[list] = []
         # Cumulative genuine side-effect timeline for the current scenario
         # (reset by restore()/clear_event_reqs()). `reqs` is the per-frame
@@ -985,7 +986,8 @@ class Pack6UiGuest:
         return int(math.floor(float(v) + 0.5))
 
     def _scaled_sprite_rect(
-        self, gfx: int, dx: int, dy: int, w: int, h: int, fx: int, pt_local: tuple[int, int] | None
+        self, gfx: int, dx: int, dy: int, w: int, h: int, fx: int, pt_local: tuple[int, int] | None,
+        capture: dict | None = None,
     ) -> tuple[int, int, int, int]:
         """True rendered screen rect for a DrawImageImpl part.
 
@@ -1006,6 +1008,17 @@ class Pack6UiGuest:
         vb = self._view_box(gfx)
         x, y = int(dx + vb[0]), int(dy + vb[1])
         w, h = int(w), int(h)
+        # Raw pre-transform capture populates only when the caller opts in.
+        if capture is not None:
+            capture["px"] = x
+            capture["py"] = y
+            capture["tags"] = []
+            capture["root"] = None
+            if fx:
+                try:
+                    capture["root"] = [self.rs16(fx + 0xC), self.rs16(fx + 0xE)]
+                except Exception:
+                    capture["root"] = None
         if not fx or (w <= 0 and h <= 0):
             return (x, y, w, h)
         try:
@@ -1038,6 +1051,8 @@ class Pack6UiGuest:
                 nxt = self.r32(sub + 8)
             except Exception:
                 break
+            if capture is not None:
+                capture["tags"].append([hex(tag), sx, sy])
             if tag in (0x100, 0x101) and (sx != 100 or sy != 100) and sx > 0 and sy > 0:
                 if tag == 0x100:
                     px, py = x + w / 2.0, y + h / 2.0
@@ -1921,7 +1936,10 @@ class Pack6UiGuest:
                     blend_fields = g._fx_blend_fields(fx)
                     flags = s32(a[5])
                     img_no = g._resolve_img_no(sctx.get("image_set_ptr", 0), img_ptr)
-                    sx, sy, sw, sh = g._scaled_sprite_rect(gfx, dx, dy, w, h, fx, sctx.get("pt"))
+                    fx_meta = {} if g.record_sprite_fx else None
+                    sx, sy, sw, sh = g._scaled_sprite_rect(gfx, dx, dy, w, h, fx, sctx.get("pt"), fx_meta)
+                    if fx_meta is not None:
+                        fx_meta["pct"] = int(alpha_pct)
                     g._emit({
                         "kind": "sprite", "formId": g.current_form_id(),
                         "setNo": int(g._resolve_sprite_set_no(sctx.get("set_ptr", 0))),
@@ -1932,6 +1950,7 @@ class Pack6UiGuest:
                         "alpha": g._alpha255(alpha_pct), **blend_fields,
                         "flip": bool(fx_flip or (flags & 3)),
                         "clip": g.current_clip(),
+                        **(fx_meta or {}),
                     })
                     g.suppress_tokens.append({"kind": "blit", "img": img_ptr, "x": int(dx), "y": int(dy), "w": int(w), "h": int(h)})
                     return PASS

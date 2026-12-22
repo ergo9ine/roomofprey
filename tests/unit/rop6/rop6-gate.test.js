@@ -2110,33 +2110,75 @@ test('rop6-gate procs: runProcess captures output and the exit code; a hung chil
   assert.ok(missing.error, 'a spawn failure is reported, not thrown');
 });
 
-test('rop6-gate procs: a server left behind by a finished lane is found by its dead parent pid and killed', { timeout: 120000 }, async (t) => {
+test('rop6-gate procs: a server left behind by a finished lane is found and killed', { timeout: 120000 }, async (t) => {
   const table = snapshotProcesses();
   if (table === null) {
     t.skip('process table unavailable on this host');
     return;
   }
-  // lane stand-in: starts a long-lived grandchild (like preview-pages.mjs) and exits at once
+  // The lane stand-in starts a detached long-lived grandchild and stays alive
+  // long enough for Linux observation before exiting.
   const grandchildPidFile = join(tmp(), 'grandchild.pid');
-  const lane = spawn(process.execPath, ['-e', `
-    const { spawn } = require('node:child_process');
-    const g = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true, detached: true });
-    g.unref();
-    require('node:fs').writeFileSync(${JSON.stringify(grandchildPidFile)}, String(g.pid));
-    setTimeout(() => process.exit(0), 300);
-  `], { stdio: 'ignore', windowsHide: true });
-  const spawnedAt = Date.now();
-  await new Promise((r) => lane.on('exit', r));
-  const exitedAt = Date.now();
-  const gpid = Number(readFileSync(grandchildPidFile, 'utf8'));
+  const tracker = new ProcTracker();
+  let lane = null;
+  let gpid = null;
+  let completed = false;
   const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-  assert.equal(alive(gpid), true, 'the grandchild outlived its parent');
-  const found = sweepLeaks([{ pid: lane.pid, spawnedAt, exitedAt, label: 'lane test' }]);
-  assert.equal(found.snapshot, true);
-  assert.ok(found.leaks.map((l) => l.pid).includes(gpid), 'the orphan is found through its dead parent pid');
-  assert.equal(found.leaks.find((l) => l.pid === gpid).parent, lane.pid);
-  for (let i = 0; i < 50 && alive(gpid); i += 1) await new Promise((r) => setTimeout(r, 100));
-  assert.equal(alive(gpid), false, 'the leftover process is dead');
+  const cleanup = () => {
+    let pid = gpid;
+    if (!pid) {
+      try { pid = Number(readFileSync(grandchildPidFile, 'utf8')); } catch { pid = null; }
+    }
+    if (Number.isInteger(pid) && pid > 0 && pid !== process.pid && alive(pid)) {
+      try { process.kill(pid, 'SIGKILL'); } catch { }
+    }
+    if (lane && lane.exitCode === null && lane.signalCode === null) {
+      try { lane.kill('SIGKILL'); } catch { }
+      tracker.exited(lane.pid);
+    }
+  };
+  try {
+    const spawnedAt = Date.now();
+    lane = spawn(process.execPath, ['-e', `
+      const { spawn } = require('node:child_process');
+      const g = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true, detached: true });
+      g.unref();
+      require('node:fs').writeFileSync(${JSON.stringify(grandchildPidFile)}, String(g.pid));
+      setTimeout(() => process.exit(0), 1000);
+    `], { stdio: 'ignore', windowsHide: true });
+    tracker.add(lane.pid, { spawnedAt, label: 'lane test' });
+    await new Promise((resolvePromise, reject) => {
+      lane.on('exit', resolvePromise);
+      lane.on('error', reject);
+    });
+    tracker.exited(lane.pid);
+    const exitedAt = Date.now();
+    gpid = Number(readFileSync(grandchildPidFile, 'utf8'));
+    assert.equal(alive(gpid), true, 'the grandchild outlived its parent');
+    const record = { pid: lane.pid, spawnedAt, exitedAt, label: 'lane test' };
+    const excluded = sweepLeaks([record], { tracker, exclude: new Set([process.pid, gpid]) });
+    assert.equal(excluded.snapshot, true);
+    assert.equal(excluded.leaks.some((l) => l.pid === gpid), false, 'an excluded grandchild is not signalled');
+    assert.equal(alive(gpid), true, 'the excluded grandchild is still alive');
+    if (process.platform === 'linux') {
+      const seen = tracker.observedChildren(lane.pid, spawnedAt).find((child) => child.pid === gpid);
+      assert.ok(seen, 'the grandchild was observed while its parent was live');
+      const mismatchedTracker = { observedChildren: () => [{ ...seen, startTick: `${seen.startTick}0` }] };
+      const mismatched = sweepLeaks([record], { tracker: mismatchedTracker });
+      assert.equal(mismatched.snapshot, true);
+      assert.equal(mismatched.leaks.some((l) => l.pid === gpid), false, 'a mismatched start tick is not signalled');
+      assert.equal(alive(gpid), true, 'the mismatched grandchild is still alive');
+    }
+    const found = sweepLeaks([record], { tracker });
+    assert.equal(found.snapshot, true);
+    assert.ok(found.leaks.map((l) => l.pid).includes(gpid), 'the orphan is found from observations made while its parent was live');
+    assert.equal(found.leaks.find((l) => l.pid === gpid).parent, lane.pid);
+    for (let i = 0; i < 50 && alive(gpid); i += 1) await new Promise((r) => setTimeout(r, 100));
+    assert.equal(alive(gpid), false, 'the leftover process is dead');
+    completed = true;
+  } finally {
+    if (!completed) cleanup();
+  }
 });
 
 // ---------------------------------------------------------------------------

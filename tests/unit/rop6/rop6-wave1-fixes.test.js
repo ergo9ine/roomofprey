@@ -11,7 +11,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { parseRoP6Tables } from '../../../src/packs/rop6/core/tables.js';
+import { parseRoP6Tables, getRoP6Cell, getRoP6Text } from '../../../src/packs/rop6/core/tables.js';
 import { createRoP6GameSwitch, readRoP6Save, ROP6_SAVE_NS, serializeRoP6Save } from '../../../src/packs/rop6/core/save.js';
 import { ROP6_COSTUME_NET_TASK } from '../../../src/packs/rop6/core/vm.js';
 import { ROP6_OPCODES } from '../../../src/packs/rop6/core/opcodes.js';
@@ -21,7 +21,7 @@ import { createRop6HostState } from '../../../src/packs/rop6/host/state.js';
 import { createRop6OverlaysHost } from '../../../src/packs/rop6/host/overlays.js';
 import { mountRoP6TalkextrasForm, roP6TalkextrasCell } from '../../../src/packs/rop6/ui/talk-extras.js';
 import { parseRoP6Form } from '../../../src/packs/rop6/ui/forms.js';
-import { createRoP6FieldView, createRoP6SlmResolver, parseRoP6Field, roP6FieldCameraFocus, roP6FieldSetZoom, roP6FieldSetZoomFactor } from '../../../src/packs/rop6/render/field.js';
+import { createRoP6FieldView, createRoP6SlmResolver, parseRoP6Field, roP6FieldCameraFocus, roP6FieldSetZoom, roP6FieldSetZoomFactor, roP6FieldSetTouchEffect, roP6FieldStepTouchEffect } from '../../../src/packs/rop6/render/field.js';
 import { paintRoP6CutOp, paintRoP6FieldOps } from '../../../src/packs/rop6/render/paint.js';
 import { planRoP6Scene } from '../../../src/packs/rop6/render/scene.js';
 import { roP6FadeStageOps } from '../../../src/packs/rop6/render/effects.js';
@@ -34,6 +34,8 @@ import { rop6BacklogNameColor } from '../../../src/packs/rop6/ui/backlog.js';
 import { createRoP6AudioHost, ROP6_AUDIO_CHANNEL_IDS, ROP6_SILENT_WAV } from '../../../src/packs/rop6/ui/audio-host.js';
 import { createRoP6DecodeClient } from '../../../src/packs/rop6/resources/decode-client.js';
 import { createRoP6RangeFetch } from '../../../src/packs/rop6/resources/asset-transport.js';
+import { createRoP6MonoFade } from '../../../src/packs/rop6/core/mono-fade.js';
+import { createRoP6TypingFont } from '../../../src/packs/rop6/core/text-print.js';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const ASSETS6 = path.join(ROOT, 'public', 'assets6');
@@ -57,9 +59,9 @@ function fieldBytes(m) {
   if (f.refusal) throw new Error(`map ${m}: ${f.refusal}`);
   return new Uint8Array(fs.readFileSync(path.join(ASSETS6, ...f.path.split('/'))));
 }
-async function makeLoop(storage) {
+async function makeLoop(storage, opts = {}) {
   const b = await createRoP6Boot({ fetchJson, fetchBytes, surface: SURFACE });
-  const loop = createRoP6PlayLoop({ boot: b, tables: b.tables, surface: SURFACE, storage });
+  const loop = createRoP6PlayLoop({ boot: b, tables: b.tables, surface: SURFACE, storage, ...opts });
   const lf = loop.loadFieldBytes(fieldBytes(1), 1);
   assert.ok(!lf.refusal && lf.fieldNo === 1, `field 1 shows up front (${JSON.stringify(lf)})`);
   return loop;
@@ -68,7 +70,7 @@ function field1View() {
   const parsed = parseRoP6Field(new Uint8Array(fs.readFileSync(path.join(ASSETS6, 'blobs', 'slm.png', '1_1.bin'))), 1);
   return createRoP6FieldView(parsed, { fieldNo: 1, viewW: 1280, viewH: 768 });
 }
-function makeOverlaysRig(playOverrides = {}) {
+function makeOverlaysRig(playOverrides = {}, hostOverrides = {}) {
   const hostState = createRop6HostState();
   const canvas = { dataset: {}, width: 1280, height: 768 };
   const play = { events: () => [], waits: () => [], ...playOverrides };
@@ -78,6 +80,7 @@ function makeOverlaysRig(playOverrides = {}) {
     rop6FetchForm: (n) => ({ st: 'ready', bytes: blob(n), form: parseRoP6Form(blob(n), { formIndex: n }) }),
     rop6DsSet: (k, v) => { canvas.dataset[k] = String(v); },
     toolsHost: () => ({}), vpfOpenedAt: {}, mode: 'play', tkRun: 0, play,
+    ...hostOverrides,
   };
   return { oh: createRop6OverlaysHost(h), hostState, canvas, play };
 }
@@ -206,6 +209,139 @@ test('P0-09: ov.mono win-0 two-tap reveal -> dismiss', () => {
   assert.equal(rig.cleared(), 1);
 });
 
+test('valid typed win0 release tap uses tapMonoTyping and never resolves during hold or outro', () => {
+  const peerFade = createRoP6MonoFade(0, [40, 10]);
+  if (!peerFade) {
+    const legacy = monoRig();
+    assert.equal(legacy.oh.narrTap(500, 500, 'release').reveal, true, 'without the peer fade the legacy reveal lane still answers');
+    return;
+  }
+  const calls = [];
+  let phase = 0;
+  let cleared = 0;
+  const mount = {
+    formId: 16,
+    byName: new Map([['_sgSkipBut', { offset: 1, rect: { x: 10, y: 10, w: 60, h: 24 }, kindName: 'SpriteGroup', id16: 1 }]]),
+    adj: new Map(),
+  };
+  const rig = makeOverlaysRig({
+    typingState: () => ({ typing: true, font: { total: 1, curLine: 0 } }),
+    tapMonoTyping: () => { calls.push('typed'); return { done: false, reveal: phase === 0 }; },
+    keyProcPrint: () => calls.push('key'),
+    stepTypingFrame: () => calls.push('step'),
+    resolveMono: () => calls.push('resolve'),
+  });
+  const mono = { win: 0, skipClear: () => { cleared += 1; }, tap: () => { calls.push('moTap'); return { done: false }; } };
+  rig.hostState.overlays.mono = { mount, mono, revealed: false };
+  assert.deepEqual(rig.oh.narrTap(500, 500, 'release'), { k: 'mono-tap', done: false, reveal: true });
+  assert.deepEqual(calls, ['typed'], 'the typed tap ran once with no legacy reveal advance');
+  assert.equal(rig.hostState.overlays.mono.revealed, false, 'the legacy latch stayed untouched');
+  phase = 2;
+  assert.deepEqual(rig.oh.narrTap(500, 500, 'release'), { k: 'mono-tap', done: false, reveal: false });
+  phase = 1;
+  assert.deepEqual(rig.oh.narrTap(500, 500, 'release'), { k: 'mono-tap', done: false, reveal: false });
+  assert.deepEqual(calls, ['typed', 'typed', 'typed'], 'hold and outro taps were consumed without resolving');
+  assert.ok(rig.hostState.overlays.mono, 'the window stayed through hold and outro taps');
+  assert.equal(cleared, 0);
+  assert.deepEqual(rig.oh.narrTap(20, 15, 'release'), { k: 'mono-skip', done: true, skipped: true });
+  assert.equal(cleared, 1, 'the skip button still dismisses at once');
+  assert.equal(rig.hostState.overlays.mono, null);
+  assert.ok(calls.includes('resolve'), 'the skip button released the park');
+});
+
+test('win0 release tap with a null typed verdict keeps the legacy two tap latch', () => {
+  const calls = [];
+  let cleared = 0;
+  const mount = {
+    formId: 16,
+    byName: new Map([['_sgSkipBut', { offset: 1, rect: { x: 10, y: 10, w: 60, h: 24 }, kindName: 'SpriteGroup', id16: 1 }]]),
+    adj: new Map(),
+  };
+  const rig = makeOverlaysRig({
+    typingState: () => ({ font: { total: 5, curLine: 0 } }),
+    tapMonoTyping: () => null,
+    keyProcPrint: () => calls.push('key'),
+    stepTypingFrame: (o) => calls.push(['step', o]),
+    resolveMono: () => calls.push('resolve'),
+  });
+  const mono = { win: 0, skipClear: () => { cleared += 1; }, tap: () => ({ done: false }) };
+  rig.hostState.overlays.mono = { mount, mono, revealed: false };
+  const first = rig.oh.narrTap(500, 500, 'release');
+  assert.equal(first.reveal, true, 'a null typed verdict falls through to the legacy reveal');
+  assert.equal(first.done, false);
+  assert.ok(rig.hostState.overlays.mono, 'the mock window stays after the reveal tap');
+  const second = rig.oh.narrTap(500, 500, 'release');
+  assert.equal(second.done, true, 'the mock window dismisses on the second tap');
+  assert.equal(rig.hostState.overlays.mono, null);
+  assert.equal(cleared, 1);
+});
+
+test('timed win0 paint passes the real typing snapshot to the text draw', () => {
+  const snapshot = { typing: true, font: { total: 1, curLine: 0, revealed: 10, pageBase: 0, linesPerPage: 8, budget: 10, complete: false } };
+  const draws = [];
+  const rig = makeOverlaysRig({
+    monoFadeState: () => ({ fade: { tracks: [{ phase: 0, alpha: 100 }], done: false }, lines: ['안녕'] }),
+    typingState: () => snapshot,
+  }, {
+    rop6UiArtHost: () => null,
+    rop6Txt: { advance: () => () => 10, space: () => 10 },
+    rop6TxtDraw: (key, draw) => { draws.push(draw); return { glyphs: 1, lines: 1, oob: 0, colors: [], box: { x: 0, y: 0, w: 10, h: 10 }, text: draw.text }; },
+  });
+  const mount = {
+    formId: 16,
+    byName: new Map([['_sgSkipBut', { offset: 1, rect: { x: 10, y: 10, w: 60, h: 24 }, kindName: 'SpriteGroup', id16: 1 }]]),
+    adj: new Map(),
+  };
+  rig.hostState.overlays.mono = { mount, mono: { win: 0, text: '안녕', slots: [0, -1] } };
+  rig.oh.txtOverlays();
+  assert.equal(draws.length, 1, 'the timed line drew once');
+  assert.equal(draws[0].typing, snapshot, 'the draw carried the typing snapshot for glyph slicing');
+  assert.equal(draws[0].alpha, 100);
+  assert.equal(draws[0].text, '안녕');
+});
+
+test('typed win0 scene step ignores stale typing end on its first tick and holds at age 17', () => {
+  const fade = createRoP6MonoFade(0, [40, 10]);
+  if (!fade) return;
+  const font = createRoP6TypingFont();
+  font.setTyping({ widths: [153], linesPerPage: 8, pixel: 10, width: 1280 });
+  assert.equal(font.isTypingEnd(), true, 'a fresh font reads stale end before its first draw');
+  let draws = 0;
+  const realDraw = font.draw;
+  font.draw = (opts) => { draws += 1; return realDraw(opts); };
+  const fx = makeSceneFx();
+  fx.typingFont = font;
+  fx.mono = { win: 0, text: 'x', fade, params: [40, 10], typing: true, linesPerPage: 8, done: false, elapsed: 0, holdFrames: 600 };
+  const ctx = { ...stepCtx(fakeFieldView()), typingActive: true, waits: ['mono'] };
+  const snap = () => [fx.mono.fade.tracks[0].phase, fx.mono.fade.tracks[0].alpha];
+  const stepTo = (age) => { while (fx.mono.elapsed < age) rop6StepSceneFx(fx, ctx); };
+  stepTo(1);
+  assert.deepEqual(snap(), [0, 100], 'the first tick stayed in phase 0 at full alpha');
+  stepTo(16);
+  assert.deepEqual(snap(), [0, 100], 'typing still owned the window at age 16');
+  stepTo(17);
+  assert.deepEqual(snap(), [2, 100], 'the hold began at age 17');
+  stepTo(57);
+  assert.deepEqual(snap(), [2, 100], 'the hold held at age 57');
+  stepTo(58);
+  assert.deepEqual(snap(), [1, 90], 'the outro began at age 58');
+  stepTo(68);
+  assert.deepEqual(snap(), [1, 0], 'the outro reached zero alpha at age 68');
+  const drawsBeforeHidden = draws;
+  stepTo(69);
+  assert.deepEqual(snap(), [-1, 0], 'the window hid at age 69');
+  assert.equal(fx.mono.done, true);
+  assert.equal(draws, drawsBeforeHidden, 'the hidden tick drew no typing frame');
+  rop6StepSceneFx(fx, ctx);
+  assert.equal(draws, drawsBeforeHidden, 'no typing frame drew after the hidden tick');
+});
+
+test('play tapMonoTyping answers null without a typed win0 mono', async () => {
+  const loop = await makeLoop(memStorage());
+  assert.equal(typeof loop.tapMonoTyping, 'function');
+  assert.equal(loop.tapMonoTyping(), null);
+});
+
 test('P0-09: ov.skipui hold writes setStaffWord(10); release/cancel restore setStaffWord(5)', () => {
   const words = [];
   const rig = makeOverlaysRig({ setStaffWord: (v) => words.push(v) });
@@ -329,6 +465,47 @@ test('P1-09: holdMotionParks:true animates op85 zoom over frames (instant when f
   rop6ApplyFieldOrCamEvent(fx2, { k: 'field', op: 85, args: [1, 150, 4] }, view2);
   assert.equal(fx2.fieldZoomAnim, null, 'no multi-frame anim without the hold');
   assert.equal(view2.zoom, 150, 'instant zoom lands immediately');
+});
+
+function fieldSeven() {
+  const bytes = fs.readFileSync(path.join(ASSETS6, 'blobs', 'slm.png', '1_7.bin'));
+  return createRoP6FieldView(parseRoP6Field(new Uint8Array(bytes), 7));
+}
+
+test('map 7 window zoom follows the target on every frame and clamps the final view (7065)', () => {
+  const view = fieldSeven();
+  const fx = makeSceneFx();
+  assert.deepEqual([view.header.w, view.header.h], [1536, 768]);
+  const zoom = (pct) => rop6ApplyFieldOrCamEvent(fx, { k: 'field', op: 85, args: [6, pct, 6] }, view);
+  for (const target of [130, 100]) {
+    zoom(target);
+    for (let i = 0; i < 6; i += 1) {
+      rop6StepSceneFx(fx, stepCtx(view));
+      assert.equal(view.cam.x, Math.trunc(1536 * view.zoom / 100) - 1280, `right edge at ${view.zoom}%`);
+      assert.equal(view.cam.y, 0);
+    }
+  }
+  assert.deepEqual(view.cam, { x: 256, y: 0 });
+});
+
+test('instant field zoom uses the new scaled origin and integer half-size of an interior target', () => {
+  const view = fieldSeven();
+  const fx = makeSceneFx();
+  // uid 9 has x=397 and w=624. At 115% its center is 456 + (717 >> 1).
+  rop6ApplyFieldOrCamEvent(fx, { k: 'field', op: 85, args: [9, 115, 1] }, view);
+  assert.deepEqual(view.cam, { x: 174, y: 0 });
+  rop6ApplyFieldOrCamEvent(fx, { k: 'field', op: 85, args: [9, 100, 1] }, view);
+  assert.deepEqual(view.cam, { x: 69, y: 0 });
+});
+
+test('uid -1 keeps the last field touch after the ring disappears', () => {
+  const view = fieldSeven();
+  const fx = makeSceneFx();
+  roP6FieldSetTouchEffect(view, 900, 400, 0, [1]);
+  roP6FieldStepTouchEffect(view);
+  assert.equal(view.touchEffect, null);
+  rop6ApplyFieldOrCamEvent(fx, { k: 'field', op: 85, args: [-1, 130, 1] }, view);
+  assert.deepEqual(view.cam, { x: 530, y: 136 });
 });
 
 test('P1-09/P2 #15: op90 flashlight move animates; sc===null leaves sceneFx.flashlight untouched', () => {
@@ -507,8 +684,62 @@ test('P1-13: bannerOps shows _sprMissionComp iff flag!==0 && 0<=state<3; paintOv
   assert.ok(mapOp && mapOp.shadow !== undefined, 'map-name op carries its shadow ink');
   assert.match(readSrc('src/packs/rop6/host/overlays.js'), /'_sgMissionBack', '_pnlMissionName', '_pnlMapName', '_sprMissionComp'/u, 'rop6PaintOverlayBanner cells include _sprMissionComp');
   const overlaySrc = readSrc('src/packs/rop6/host/overlays.js');
+  const mapMissions = overlaySrc.match(/'map-mission':/gu)?.length ?? 0;
+  assert.equal(mapMissions, 1, 'single map-mission surface handler');
   const goalShows = overlaySrc.match(/'goal-show':/gu)?.length ?? 0;
-  assert.equal(goalShows, 1, "single 'goal-show' surface handler");
+  assert.equal(goalShows, 0, 'goal-show adds no duplicate banner lane');
+});
+
+test('P1-13 banner dispatch mounts Form 6 only for a changed type-zero goal or map-mission', () => {
+  const run = (events) => {
+    let sent = false;
+    const rig = makeOverlaysRig({
+      events: () => {
+        if (sent) return [];
+        sent = true;
+        return events;
+      },
+    });
+    rig.oh.surfacesFrame();
+    return rig;
+  };
+  const bannerOf = (rig) => rig.hostState.overlays.banner?.banner ?? null;
+
+  const changed = run([{
+    k: 'goal', op: 223, goalIdx: 4, idx: 9, goal: { goalBit: true, type: 0 },
+  }]);
+  assert.deepEqual(
+    { goalIdx: bannerOf(changed)?.goalIdx, flag: bannerOf(changed)?.flag },
+    { goalIdx: 4, flag: 1 },
+    'goalIdx wins over idx and op223 sets the complete flag',
+  );
+  const byIdx = run([{
+    k: 'goal', op: 220, idx: 3, goal: { goalBit: true, type: 0 },
+  }]);
+  assert.deepEqual(
+    { goalIdx: bannerOf(byIdx)?.goalIdx, flag: bannerOf(byIdx)?.flag },
+    { goalIdx: 3, flag: 0 },
+    'idx is the fallback and op220 clears the complete flag',
+  );
+
+  const refused = [
+    [{ k: 'goal', op: 220, goalIdx: 5, goal: { goalBit: true, type: 1 } }],
+    [{ k: 'goal', op: 220, goalIdx: 5, goal: { goalBit: false, type: 0 } }],
+    [{ k: 'goal', op: 220, goalIdx: 5 }],
+    [{ k: 'goal-show', idx: 6 }],
+  ];
+  for (const events of refused) {
+    const rig = run(events);
+    assert.equal(bannerOf(rig), null, 'a refused banner event mounts nothing');
+    assert.deepEqual(rig.hostState.overlays.queue.banner, [], 'a refused banner event queues nothing');
+  }
+
+  const shown = run([{ k: 'map-mission', idx: 7 }, { k: 'goal-show', idx: 8 }]);
+  assert.deepEqual(
+    { goalIdx: bannerOf(shown)?.goalIdx, flag: bannerOf(shown)?.flag },
+    { goalIdx: 7, flag: 0 },
+    'map-mission mounts once and the goal-show notification does not remount',
+  );
 });
 
 test('P1-13: shadow forwards op -> host.drawText -> paintRoP6DeviceText offset pass', () => {
@@ -693,6 +924,7 @@ function makeAudioEnv(policy) {
     play() {
       plays.push(this.getAttribute('src'));
       if (policy === 'reject') return Promise.reject(Object.assign(new Error('blocked'), { name: 'NotAllowedError' }));
+      if (typeof policy === 'function') return policy(this);
       if (policy === 'pending') return new Promise(() => {});
       this.paused = false;
       return Promise.resolve();
@@ -713,6 +945,49 @@ function makeAudioEnv(policy) {
   };
   return { doc, win, byId, plays };
 }
+
+test('Pack 6 audio dispose cancels in-flight probes before their promises settle', async () => {
+  const completions = [];
+  const env = makeAudioEnv(() => new Promise((resolve, reject) => completions.push({ resolve, reject })));
+  const host = createRoP6AudioHost(env);
+  host.unlock();
+  const channels = [...host.live.keys()];
+  assert.equal(channels.length, ROP6_AUDIO_CHANNEL_IDS.length);
+  assert.equal(completions.length, channels.length);
+  host.dispose();
+  assert.equal(host.live.size, 0);
+  const attached = channels.flatMap((el) => [...el.listeners.values()]).flat().length;
+  for (const [i, task] of completions.entries()) {
+    if (i % 2) task.reject(new Error('late play failure'));
+    else task.resolve();
+  }
+  await flush();
+  assert.deepEqual({ attached, recreated: host.live.size }, { attached: 0, recreated: 0 });
+});
+
+test('Pack 6 audio hands an unlocking channel to a real clip without a stale retry', async () => {
+  let failProbe;
+  const env = makeAudioEnv((el) => {
+    if (el.id === ROP6_AUDIO_CHANNEL_IDS[0] && el.getAttribute('src') === ROP6_SILENT_WAV) {
+      return new Promise((_, reject) => { failProbe = reject; });
+    }
+    return Promise.resolve();
+  });
+  const host = createRoP6AudioHost(env);
+  host.unlock();
+  const el = env.doc.getElementById(ROP6_AUDIO_CHANNEL_IDS[0]);
+  el.setAttribute('src', 'music.wav');
+  await el.play();
+  failProbe(new Error('late play failure'));
+  await flush();
+  host.unlock();
+  assert.equal(env.plays.length, ROP6_AUDIO_CHANNEL_IDS.length + 1, 'late failure must not restart idle channels');
+  assert.equal(el.getAttribute('src'), 'music.wav');
+  assert.equal(el.muted, false);
+  assert.equal(host.live.get(el).want, true);
+  assert.equal(el.listeners.get('error').length, 1, 'only the real error listener remains');
+  host.dispose();
+});
 
 test('P2 #16: audio unlock probe survives play() rejection and error events (cleanup + re-arm)', async () => {
   const rejected = makeAudioEnv('reject');
@@ -740,4 +1015,64 @@ test('P2 #16: audio unlock probe survives play() rejection and error events (cle
   elb.fire('error');
   assert.equal(elb.getAttribute('src'), null, 'second error is a no-op, never a throw');
   await flush();
+});
+
+test('banner gate holds big-goal waits until the banner retires and releases to delay', async () => {
+  const cases = [
+    { block: 85005, goalIdx: 131, state: 1, type: 0, hold: true },
+    { block: 17035, goalIdx: 21, state: 2, type: 0, hold: true },
+    { block: 45013, goalIdx: 72, state: 2, type: 1, hold: false },
+  ];
+  for (const spec of cases) {
+    let bannerActive = spec.hold;
+    const loop = await makeLoop(memStorage(), { holdMotionParks: true, goalBannerActive: () => bannerActive });
+    loop.startBlock(spec.block);
+    let goal = null;
+    for (let i = 0; i < 12 && !goal; i += 1) {
+      loop.tick();
+      goal = loop.events().find((e) => e.k === 'goal') ?? null;
+    }
+    assert.ok(goal, `block ${spec.block} reaches its goal within 12 ticks`);
+    assert.equal(goal.goalIdx, spec.goalIdx, `block ${spec.block} goal index`);
+    assert.equal(goal.goal.state, spec.state, `block ${spec.block} goal state`);
+    assert.equal(goal.goal.type, spec.type, `block ${spec.block} goal type`);
+    if (spec.hold) {
+      assert.ok(loop.waits().includes('goal'), `block ${spec.block} parks on goal`);
+      for (let i = 0; i < 3; i += 1) {
+        assert.ok(loop.tick().waits.includes('goal'), `block ${spec.block} goal wait holds`);
+      }
+      bannerActive = false;
+      const released = loop.tick();
+      assert.ok(!released.waits.includes('goal'), `block ${spec.block} goal releases with the banner`);
+      assert.ok(released.waits.includes('delay'), `block ${spec.block} releases to delay`);
+    } else {
+      const next = loop.tick();
+      assert.ok(!next.waits.includes('goal'), 'small goal does not hold');
+      assert.ok(loop.events().some((e) => e.k === 'print'), 'text follows the small goal next tick');
+      assert.ok(next.waits.includes('text'), 'text park follows the small goal');
+    }
+  }
+});
+
+test('host small label for goal 72 mounts no banner and leaves after 75 ticks', () => {
+  let sent = false;
+  const goalEvent = { k: 'goal', op: 223, goalIdx: 72, goal: { type: 1, goalBit: true, idx: 72, state: 2 } };
+  const rig = makeOverlaysRig({
+    events: () => { if (sent) return []; sent = true; return [goalEvent]; },
+  }, { rop6Txt: { advance: () => () => 20, space: () => 8 } });
+  rig.oh.surfacesFrame();
+  const rows = rig.hostState.overlays.smallGoals?.rows ?? [];
+  assert.equal(rows.length, 1, 'one small-goal row shows');
+  const row = rows[0];
+  assert.equal(row.idx, 72);
+  assert.equal(row.complete, true, 'state 2 marks the label complete');
+  assert.equal(row.top, 120);
+  assert.ok(row.width > 55, `measured background width exceeds the pad (${row.width})`);
+  assert.equal(row.text, getRoP6Text(TABLES, getRoP6Cell(TABLES, 16, 72, 0)), 'label uses the real SET_16 row');
+  assert.ok(!rig.hostState.overlays.banner, 'small goal mounts no big banner');
+  assert.deepEqual(rig.hostState.overlays.queue.banner, [], 'small goal queues no big banner');
+  for (let i = 0; i < 74; i += 1) rig.oh.surfacesFrame();
+  assert.equal(rig.hostState.overlays.smallGoals?.rows?.length, 1, 'row still shows after 74 ticks');
+  rig.oh.surfacesFrame();
+  assert.equal(rig.hostState.overlays.smallGoals, null, 'row leaves after 75 ticks');
 });

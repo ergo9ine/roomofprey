@@ -260,6 +260,63 @@ test('P0-02: ShopMenu native close/link/banner geometry and Z-order', () => {
   assert.ok(staged.indexOf(banner) < staged.findIndex((o) => o.name === 'm_sgLeftFrame'), 'banner before m_sgLeftFrame');
 });
 
+test('P0-02: shop mount stores pointBonus only for a T21 item with badge_switch exactly 1', () => {
+  const item = (badgeSwitch, bonusAmount) => ({
+    item_idx_market: 1,
+    point_amount: 1000,
+    bonus_amount: bonusAmount,
+    badge_switch: badgeSwitch,
+    item_price_krw: 1000,
+    item_price_text: '1,000',
+    product_id: 'myst2.local.points.1000',
+  });
+  const mountWithItems = (items) => {
+    const rig = makeHubRig();
+    let calls = 0;
+    rig.play.net.shopStatus = () => {
+      calls += 1;
+      return { json: { point_status: { point_items: items } } };
+    };
+    const hs = rig.hub.ciEnsure('shop');
+    return { rig, hs, calls: () => calls };
+  };
+  const cases = [
+    ['badge 1 with zero bonus shows the ribbon flag', [item(1, 0)], true],
+    ['badge 1 with a bonus shows the ribbon flag', [item(1, 1500)], true],
+    ['badge 0 with a bonus hides the ribbon flag', [item(0, 1500)], false],
+    ['badge 2 with zero bonus hides the ribbon flag', [item(2, 0)], false],
+    ['badge 2 with a bonus hides the ribbon flag', [item(2, 1500)], false],
+    ['badge 1 on a later item shows the ribbon flag', [item(0, 0), item(1, 0)], true],
+    ['badge 2 and badge 0 together hide the ribbon flag', [item(2, 1500), item(0, 1500)], false],
+  ];
+  for (const [label, items, expected] of cases) {
+    const { rig, hs, calls } = mountWithItems(items);
+    assert.equal(hs, rig.hostState.hub.screen, label);
+    assert.equal(hs.kind, 'shop', label);
+    assert.equal(hs.pointBonus, expected, label);
+    assert.equal(calls(), 1, `${label} with one status read for the mount`);
+    assert.equal(hs.items, undefined, `${label} without exposing product data`);
+    assert.equal(hs.screen?.slots?.length, 8, `${label} with a functional shop screen`);
+    assert.equal(rig.canvas.dataset.rop6MainmenuScreen, 'shop:mounted', label);
+  }
+
+  const graceful = [
+    ['a missing shopStatus', (rig) => { rig.play.net.shopStatus = undefined; }],
+    ['an empty point item list', (rig) => { rig.play.net.shopStatus = () => ({ json: { point_status: { point_items: [] } } }); }],
+    ['a payload without point items', (rig) => { rig.play.net.shopStatus = () => ({ json: {} }); }],
+    ['a null status reply', (rig) => { rig.play.net.shopStatus = () => null; }],
+  ];
+  for (const [label, install] of graceful) {
+    const rig = makeHubRig();
+    install(rig);
+    const hs = rig.hub.ciEnsure('shop');
+    assert.equal(hs?.pointBonus, false, `${label} leaves the ribbon off`);
+    assert.equal(hs?.kind, 'shop', `${label} leaves a functional shop screen`);
+    assert.ok(hs?.screen?.slots?.length === 8, `${label} keeps every shop slot`);
+    assert.equal(rig.canvas.dataset.rop6MainmenuScreen, 'shop:mounted', label);
+  }
+});
+
 test('P0-02: MainMenu banner files + drawBanner lane, BANNER_URL_PREFIX and the 6 staged banners', () => {
   assert.deepEqual({ ...ROP6_MAINMENU_BANNER_FILES }, { 0: 'banners/epi_0.png', 1: 'banners/shop_0.png', 2: 'banners/movie_0.png' });
   const byName = new Map();
@@ -862,4 +919,109 @@ test('Wave0: rop6ModalPass in mainmenu mode publishes dataset.rop6Popup (Shop Co
   rig.canvas.dataset.rop6Popup = '';
   rig.oh.modalPass();
   assert.ok(String(rig.canvas.dataset.rop6Popup || '').startsWith('only:'), `dataset.rop6Popup published in mainmenu mode (got ${rig.canvas.dataset.rop6Popup})`);
+});
+
+test('Wave0 Form3 shop popup holds the answer until the tenth closing step', () => {
+  const cases = [
+    { button: 'yes', confirm: true, pressed: 0 },
+    { button: 'no', confirm: false, pressed: 1 },
+  ];
+  for (const { button, confirm, pressed } of cases) {
+    const answers = [];
+    const resolved = [];
+    const rig = makeOverlaysRig({
+      play: { resolvePrintPopup: (c1, p1) => resolved.push([c1, p1]) },
+      h: {
+        mode: 'mainmenu',
+        drainPendingHubOpen: () => {},
+        onShopPopupAnswer: (c1) => answers.push(c1),
+      },
+    });
+    rig.hostState.overlays.popupShop = true;
+    const opened = rig.oh.popupOpen({ kind: 'only', title: '구입 확인', text: '이 항목을 구입하시겠습니까?', short: 1, hideCancel: false });
+    assert.equal(opened.opened, true, `${button} shop popup opens`);
+    const pop = rig.hostState.overlays.popup;
+    assert.equal(pop.kind, 'only');
+    assert.equal(pop.short, 1);
+    assert.equal(pop.phase, 'opening', 'popup tapped before opening completes');
+    const hit = pop.hits.find((x) => x.button === button);
+    const other = pop.hits.find((x) => x.button === (confirm ? 'no' : 'yes'));
+    assert.ok(hit, `${button} hit planned`);
+    assert.ok(other, 'opposite hit planned');
+    const [hx, hy] = centerOf(hit);
+    const [ox, oy] = centerOf(other);
+    assert.equal(rig.oh.overlayTap(hx, hy), true, 'first tap consumed');
+    assert.equal(rig.hostState.overlays.popup, pop, 'same popup stays after the tap');
+    assert.equal(pop.phase, 'closing');
+    assert.equal(pop.confirm, confirm);
+    assert.equal(pop.pressed, pressed);
+    assert.deepEqual(answers, [], 'no shop answer at the tap');
+    assert.equal(rig.oh.overlayTap(ox, oy), true, 'opposite repeat tap consumed');
+    assert.equal(rig.oh.overlayTap(hx, hy), true, 'same button repeat tap consumed');
+    assert.equal(pop.confirm, confirm, 'repeat taps keep the first selection');
+    assert.equal(pop.pressed, pressed, 'repeat taps keep the first pressed id');
+    assert.deepEqual(answers, [], 'repeat taps do not answer');
+    for (let step = 1; step <= 9; step += 1) {
+      rig.oh.popupStep();
+      assert.equal(rig.hostState.overlays.popup, pop, `same popup remains at closing step ${step}`);
+      assert.equal(rig.hostState.overlays.popupShop, true, `shop flag held at closing step ${step}`);
+      assert.deepEqual(answers, [], `no answer at closing step ${step}`);
+    }
+    rig.oh.popupStep();
+    assert.deepEqual(answers, [confirm], 'shop answered once at the tenth closing step');
+    assert.deepEqual(resolved, [], 'print popup lane untouched');
+    assert.equal(rig.hostState.overlays.popup, null, 'popup clears at the tenth closing step');
+    assert.equal(rig.hostState.overlays.popupShop, false, 'shop flag drops at the tenth closing step');
+    rig.oh.popupStep();
+    rig.oh.popupStep();
+    assert.deepEqual(answers, [confirm], 'extra steps do not answer again');
+  }
+});
+
+test('Wave0 Form3 medal display popup closes over ten steps and frees the queued popup', () => {
+  const answers = [];
+  const resolved = [];
+  const rig = makeOverlaysRig({
+    play: { resolvePrintPopup: (c1, p1) => resolved.push([c1, p1]) },
+    h: {
+      mode: 'mainmenu',
+      drainPendingHubOpen: () => {},
+      onShopPopupAnswer: (c1) => answers.push(c1),
+    },
+  });
+  const opened = rig.oh.popupOpen({ kind: 'medal', small: '메달을 획득했습니다', grade: 1, title: '메달', curPoint: 4321, short: 0, hideCancel: false });
+  assert.equal(opened.opened, true, 'medal popup opens');
+  const pop = rig.hostState.overlays.popup;
+  assert.equal(pop.kind, 'medal');
+  assert.equal(pop.grade, 1);
+  assert.equal(pop.texts.small, '메달을 획득했습니다');
+  assert.ok(pop.visible.includes('_sgSilver'), 'grade 1 medal sprite visible');
+  assert.ok(pop.visible.includes('_pnlCurPoint'), 'current point panel visible');
+  assert.equal(rig.hostState.overlays.popupShop, false);
+  const hit = pop.hits.find((x) => x.button === 'ok');
+  assert.ok(hit, 'ok hit planned');
+  const [hx, hy] = centerOf(hit);
+  assert.equal(rig.oh.overlayTap(hx, hy), true, 'ok tap consumed');
+  assert.equal(rig.hostState.overlays.popup, pop, 'same popup stays after the tap');
+  assert.equal(pop.phase, 'closing');
+  const queued = rig.oh.popupOpen({ kind: 'only', text: '다음 팝업', short: 0, hideCancel: true });
+  assert.equal(queued.opened, false, 'next popup waits behind the closing popup');
+  assert.equal(rig.hostState.overlays.popup, pop, 'queued popup does not replace the closing popup');
+  assert.equal(rig.oh.overlayTap(hx, hy), true, 'repeat tap consumed');
+  for (let step = 1; step <= 9; step += 1) {
+    rig.oh.popupStep();
+    assert.equal(rig.hostState.overlays.popup, pop, `same medal popup remains at closing step ${step}`);
+    assert.deepEqual(answers, [], `no shop answer at closing step ${step}`);
+    assert.deepEqual(resolved, [], `no print answer at closing step ${step}`);
+  }
+  rig.oh.popupStep();
+  assert.deepEqual(answers, [], 'shop answer never fires for a medal popup');
+  assert.deepEqual(resolved, [], 'print lane never fires for a medal popup');
+  const next = rig.hostState.overlays.popup;
+  assert.ok(next && next !== pop, 'queued popup opens after the medal popup clears');
+  assert.equal(next.kind, 'only');
+  assert.equal(next.texts.main, '다음 팝업');
+  rig.oh.popupStep();
+  assert.deepEqual(answers, []);
+  assert.deepEqual(resolved, []);
 });

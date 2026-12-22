@@ -25,6 +25,7 @@
  */
 
 import { ROP3_KEYS, isOkKey, isCancelKey, cursorTapOutcome } from './frames.js';
+import { hasFbBlit, blitRop3Image } from '../render/index.js';
 
 /** Text bank 0 (t/T_SYS) ids the popups use. */
 export const ROP3_POPUP_MSG = Object.freeze({
@@ -218,12 +219,16 @@ export function paintRoP3PopupMsg(ctx, plan, art = {}) {
     if (d.kind === 'gbm') {
       const img = art.gui?.[d.child];
       if (!img) throw new Error(`rop3 popup: ${d.record} child ${d.child} missing (fail closed)`);
-      ctx.save();
-      ctx.globalAlpha = 1;
-      ctx.translate(d.left + (d.mirrorX ? img.width : 0), d.top + (d.mirrorY ? img.height : 0));
-      ctx.scale(d.mirrorX ? -1 : 1, d.mirrorY ? -1 : 1);
-      ctx.drawImage(img, 0, 0);
-      ctx.restore();
+      if (hasFbBlit(ctx)) {
+        blitRop3Image(ctx, img, d.left, d.top, { flipH: Boolean(d.mirrorX), flipV: Boolean(d.mirrorY) });
+      } else {
+        ctx.save();
+        ctx.globalAlpha = 1;
+        ctx.translate(d.left + (d.mirrorX ? img.width : 0), d.top + (d.mirrorY ? img.height : 0));
+        ctx.scale(d.mirrorX ? -1 : 1, d.mirrorY ? -1 : 1);
+        ctx.drawImage(img, 0, 0);
+        ctx.restore();
+      }
     } else if (d.kind === 'text' && d.text) {
       const f = art.font;
       if (!f?.font || typeof f.layout !== 'function') throw new Error('rop3 popup: font missing (fail closed)');

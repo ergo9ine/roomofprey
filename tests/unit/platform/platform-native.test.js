@@ -16,7 +16,7 @@ import { createRoP5EmptyPayload, ROP5_SAVE_NS, ROP5_SAVE_SIZES, rop5ListSavedCha
 import { createRoP5GameSwitch } from '../../../src/packs/rop5/core/vm.js';
 import { placeRoP5ChoiceRows, ROP5_SELECT_THREE, ROP5_SELECT_TWO } from '../../../src/packs/rop5/ui/dialogue.js';
 import { roP5HudFormOps, roP5HudMenuButRect } from '../../../src/packs/rop5/ui/hud.js';
-import { createRoP5FormRouter } from '../../../src/packs/rop5/ui/router.js';
+import { createRoP5FormRouter, ROP5_ROUTE_CLOSE_TICKS } from '../../../src/packs/rop5/ui/router.js';
 import { createIndexedDbBackedStorage, DEFAULT_IDB_STORAGE_NOTICE } from '../../../src/platform/adapters/storage-idb.js';
 import { PackError } from '../../../src/platform/primitives/errors.js';
 import { decodeFttEntry as decodeRop6Entry, foldChecksum, FTT_CHECKSUM_BIT as FTT6_CHECKSUM_BIT, FTT_CODEC_RAW as FTT6_CODEC_RAW, parseFttContainer as parseRop6Container } from '../../../src/platform/primitives/ftt-container.js';
@@ -1497,7 +1497,7 @@ test('[p4-pack5] storage adapter falls back to in-memory + player notice when ID
   assert.equal(store.getItem(`${ROP5_SAVE_NS}dg.0`), null);
 });
 
-test('[p4-pack5] source audit: all 4 boot.js stubs removed and native voice-stub preserved', () => {
+test('[p4-pack5] source audit: boot, HUD, choice and voice stubs removed', () => {
   const bootSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop5/host/boot.js'), 'utf8');
   const hudSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop5/ui/hud.js'), 'utf8');
   const dlgSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop5/ui/dialogue.js'), 'utf8');
@@ -1509,7 +1509,36 @@ test('[p4-pack5] source audit: all 4 boot.js stubs removed and native voice-stub
   assert.equal(bootSrc.includes('rop5-play-choice-origin-unpinned'), false, 'boot choice-origin refusal removed');
   assert.equal(dlgSrc.includes('rop5-play-choice-origin-unpinned'), false, 'dialogue choice-origin refusal removed');
   assert.equal(routerSrc.includes('rop5-play-choice-origin-unpinned'), false, 'router choice-origin refusal removed');
-  assert.equal(bootSrc.includes("where: 'voice-stub'"), true, 'native @0x13e15c voice no-op preserved');
+  assert.equal(bootSrc.includes("where: 'voice-stub'"), false, 'the web voice button supports replay');
+});
+
+test('[p4-pack5] voice button replays the current spoken line without advancing it', async () => {
+  const { boot, forms, hudForm, surface } = await makeBootDeps();
+  const events = [];
+  const play = createRoP5PlayLoop({
+    boot, tables: boot.tables, hudForm, surface, storage: createQuotaLocalStorage(15_000_000),
+    router: createRoP5FormRouter({ forms, surface }),
+    audio: { ...stubAudio(), playAudioEvent: (event) => events.push(event) },
+    measure: (_b, _p, len) => (len === 3 ? 14 : 7),
+  });
+  play.startBlock(154004);
+  let frame = play.frame([]);
+  for (let i = 0; i < 60 && !frame.waits.includes('text'); ++i) frame = play.frame([]);
+  assert.ok(frame.waits.includes('text'));
+  assert.match(frame.text, /선생님/);
+  events.length = 0;
+  const point = { kind: 'touch', x: 42, y: 41 };
+  play.handleTouch({ ...point, seq: 1, phase: 'press' });
+  const replay = play.handleTouch({ ...point, seq: 2, phase: 'release' });
+  assert.equal(replay.verb, 'voice-replay');
+  assert.equal(replay.voice, 3479);
+  assert.deepEqual(events.filter((event) => event.line), [
+    { k: 'play', bus: 2, ch: 0, id: 3479, loop: 1, line: true },
+  ]);
+  const after = play.frame([]);
+  assert.equal(after.block, frame.block);
+  assert.equal(after.text, frame.text);
+  assert.ok(after.waits.includes('text'));
 });
 
 test('[p4-pack5] closed stubs runtime: op252 tutorial bits, Form-1 HUD, anchored choice/route, k2/k10, PlayDirection_ChapterClear, offline routes', async () => {
@@ -1585,6 +1614,9 @@ test('[p4-pack5] closed stubs runtime: op252 tutorial bits, Form-1 HUD, anchored
     const row = router.rowsOf('route').find((r) => r.panel === panel);
     assert.ok(row, `route row ${panel} present`);
     tapRect(row.rect);
+    for (let i = 1; i < ROP5_ROUTE_CLOSE_TICKS; ++i) router.tick();
+    assert.deepEqual(router.stackOf().map((f) => f.screen), ['route'], `${panel} waits for the closing animation`);
+    router.tick();
     assert.deepEqual(router.stackOf().map((f) => f.screen), [screen], `${panel} opens ${screen}`);
     const cancel = router.rowsOf(screen).find((r) => r.panel === closePanel);
     tapRect(cancel.rect);

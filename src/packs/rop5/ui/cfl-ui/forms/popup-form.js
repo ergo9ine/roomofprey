@@ -13,21 +13,23 @@
  * band/emblem/buttons and type-1 `SET_918` intuition chrome on Form 8,
  * `SET_906` card/close/buttons on Form 59) so `drawCflUiForm` traverses
  * them in exact native z-order without duplicate emission; per-panel
- * stage-1 hooks emit body/button labels in slot 0 via `rop5FontSlot`
- * (38px on 960x640) using `cflUiAnchoredBox` top-left boxes and
- * inherited `arg.clip` (plus optional `SET_1183` intuition count on
- * Form 8 reg 32).
+ * stage-1 hooks emit body/button labels (Form 8 slot 0 via
+ * `rop5FontSlot`, 38px on 960x640; Form 59 slot 1) using
+ * `cflUiAnchoredBox` top-left boxes and inherited `arg.clip`
+ * (plus optional `SET_1183` intuition count on Form 8 reg 32).
  * @module ui/rop5/cfl-ui/forms/popup-form
  */
 
 import { CFL_UI_EVENT, CFL_UI_TOUCH_TYPE } from '../control.js';
 import { createCflUiForm } from '../form.js';
+import { centeredDigitX, intuitionDigitBox } from '../bitmap-numbers.js';
 import {
   cflUiAlphaByte,
   cflUiAnchoredBox,
   cflUiBlendMode,
   cflUiClipRect,
 } from '../index.js';
+import { withCflUiCanvasClip } from '../draw-container.js';
 import { ROP5_ID_HIDDEN, ROP5_ID_PLAYING } from '../../forms.js';
 import { isRoP5SmallUi } from '../../dialogue.js';
 import {
@@ -49,6 +51,8 @@ const FORM8_RIGHT_TXT_REG = 23;
 const FORM8_INTU_PANEL_REG = 25;
 const FORM8_INTU_ICON_REG = 29;
 const FORM8_INTU_COUNT_REG = 32;
+const FORM8_INTU_RING_APPEAR_REG = 34;
+const FORM8_INTU_APPEAR = [FORM8_INTU_PANEL_REG + 1, FORM8_INTU_ICON_REG + 1, FORM8_INTU_RING_APPEAR_REG];
 const FORM8_ALLTOUCH_REG = 43;
 const FORM8_LEFT_REG = 44;
 const FORM8_RIGHT_REG = 45;
@@ -84,13 +88,16 @@ const FORM59_YESNO_FILL = '#ffd598';
 const FORM59_YESNO_OUTLINE = '#3d560e';
 const FORM59_OK_FILL = '#98d5ff';
 const FORM59_OK_OUTLINE = '#0e563d';
-/** Native Form 8 `SET_1183` intuition count geometry (`common_popup_yesno_08`). */
+/** Native Form 8 `SET_1183` intuition panel (`common_popup_yesno_08`): full
+ * 60px panel at 1..99, narrowed 38px overflow box at panelX+1 above 99. */
 const INTU_SET_NO = 1183;
 const INTU_BASE_IMG = 9;
 const INTU_PLUS_IMG = 10;
 const INTU_MAX_VAL = 99;
-const INTU_DIGIT_BOX = Object.freeze([886, 107, 38, 27]);
-const INTU_DIGIT_W = 19;
+const INTU_PANEL_X = 885;
+const INTU_PANEL_Y = 107;
+const INTU_DIGIT_W = 20;
+const INTU_DIGIT_ADVANCE = 18;
 const INTU_DIGIT_H = 27;
 const INTU_PLUS_RECT = Object.freeze([924, 107, 20, 27]);
 /** Native popup scrim alpha byte (80% black, fixtures `*_08`/`*_59`). */
@@ -175,9 +182,13 @@ function paintTextSpec(arg, spec) {
     wrapRop5TextLines(arg?.ctx, spec.text, topLeft[2], font),
   );
   if (arg?.ctx && typeof arg.ctx.fillText === 'function') {
-    paintRop5TextBlock(arg.ctx, {
-      text: spec.text, font, x: topLeft[0], y: topLeft[1], w: topLeft[2], h: topLeft[3],
-      fill: spec.fill, outline: spec.outline, align: spec.align, valign, wrap: true,
+    // Use inherited panel clip, not anchor-box clip: the 50px Form 8 anchor
+    // would crop wrapped text that fits within the taller native panel.
+    withCflUiCanvasClip(arg.ctx, clip, () => {
+      paintRop5TextBlock(arg.ctx, {
+        text: spec.text, font, x: topLeft[0], y: topLeft[1], w: topLeft[2], h: topLeft[3],
+        fill: spec.fill, outline: spec.outline, align: spec.align, valign, wrap: true, clip: false,
+      });
     });
   }
   if (typeof arg?.traceSink !== 'function') return;
@@ -231,12 +242,14 @@ function bodySpec(state, font, text) {
   let outline = BODY_OUTLINE;
   if (small) outline = FORM59_BODY_OUTLINE;
   else if (orange) outline = BODY_ORANGE_OUTLINE;
+  // Form 59 (`ingame_smallpopup_59`, align 18 HCENTRE|VCENTRE): body center
+  // [479,268] with clip [315,161,328,214]; anchored-box conversion restores it.
   return {
     slot: 'body', role: 'body', panel: small ? 'NoticeText' : 'MediumTxt_B',
     text,
-    box: small ? [479, 161, 328, 214] : [481, 322, 800, 50],
+    box: small ? [479, 268, 328, 214] : [481, 322, 800, 50],
     align: 'center',
-    valign: small ? 'top' : 'middle',
+    valign: 'middle',
     font,
     fill: orange ? BODY_ORANGE_FILL : BODY_FILL,
     outline,
@@ -248,9 +261,9 @@ function yesSpec(small, font, text) {
   return {
     slot: 'confirm', role: 'yes', panel: small ? 'pnlLeftBtn_Text' : 'LeftButtonTxt',
     text,
-    box: small ? [377, 410, 113, 40] : [324, 442, 190, 50],
+    box: small ? [377, 430, 113, 40] : [324, 442, 190, 50],
     align: 'center',
-    valign: small ? 'top' : 'middle',
+    valign: 'middle',
     font,
     fill: small ? FORM59_YESNO_FILL : LABEL_FILL,
     outline: small ? FORM59_YESNO_OUTLINE : YES_OUTLINE,
@@ -262,9 +275,9 @@ function noSpec(small, font, text) {
   return {
     slot: 'cancel', role: 'no', panel: small ? 'pnlRightBtn_Text' : 'RightButtonTxt',
     text,
-    box: small ? [579, 410, 113, 40] : [664, 442, 190, 50],
+    box: small ? [579, 430, 113, 40] : [664, 442, 190, 50],
     align: 'center',
-    valign: small ? 'top' : 'middle',
+    valign: 'middle',
     font,
     fill: small ? FORM59_YESNO_FILL : LABEL_FILL,
     outline: small ? FORM59_YESNO_OUTLINE : NO_OUTLINE,
@@ -276,9 +289,9 @@ function okSpec(small, font, text) {
   return {
     slot: 'confirm', role: 'ok', panel: small ? 'pnlCenterBtn_Text' : 'LeftButtonTxt',
     text,
-    box: small ? [476, 410, 113, 40] : [324, 442, 190, 50],
+    box: small ? [476, 430, 113, 40] : [324, 442, 190, 50],
     align: 'center',
-    valign: small ? 'top' : 'middle',
+    valign: 'middle',
     font,
     fill: small ? FORM59_OK_FILL : LABEL_FILL,
     outline: small ? FORM59_OK_OUTLINE : YES_OUTLINE,
@@ -323,13 +336,14 @@ function paintIntuitionDrawables(arg, count, clamped) {
   const strip = resolveImageDrawable(arg.assets, INTU_SET_NO, INTU_BASE_IMG);
   if (!strip) return;
   const text = String(clamped);
-  const startX = Math.trunc(INTU_DIGIT_BOX[0] + (INTU_DIGIT_BOX[2] - text.length * INTU_DIGIT_W) / 2);
+  const box = intuitionDigitBox(INTU_PANEL_X, INTU_PANEL_Y, count);
+  const startX = centeredDigitX(box[0], box[2], text.length, INTU_DIGIT_ADVANCE);
   for (let i = 0; i < text.length; i += 1) {
     const digit = text.charCodeAt(i) - 0x30;
     if (digit < 0 || digit > 9) continue;
     ctx2d.drawImage(
       strip, digit * INTU_DIGIT_W, 0, INTU_DIGIT_W, INTU_DIGIT_H,
-      startX + i * INTU_DIGIT_W, INTU_DIGIT_BOX[1], INTU_DIGIT_W, INTU_DIGIT_H,
+      startX + i * INTU_DIGIT_ADVANCE, box[1], INTU_DIGIT_W, INTU_DIGIT_H,
     );
   }
 }
@@ -364,15 +378,16 @@ function emitIntuitionCount(arg, state) {
       clip: [...clip],
     });
   }
+  const digitBox = intuitionDigitBox(INTU_PANEL_X, INTU_PANEL_Y, count);
   const displayText = count > INTU_MAX_VAL ? '99+' : String(clamped);
   arg.traceSink({
     kind: 'number',
     formId,
     role: 'intuition-count',
     panel: 'IntuNum',
-    box: [...INTU_DIGIT_BOX],
-    rect: { x: INTU_DIGIT_BOX[0], y: INTU_DIGIT_BOX[1], w: INTU_DIGIT_BOX[2], h: INTU_DIGIT_BOX[3] },
-    x: INTU_DIGIT_BOX[0], y: INTU_DIGIT_BOX[1], w: INTU_DIGIT_BOX[2], h: INTU_DIGIT_BOX[3],
+    box: [...digitBox],
+    rect: { x: digitBox[0], y: digitBox[1], w: digitBox[2], h: digitBox[3] },
+    x: digitBox[0], y: digitBox[1], w: digitBox[2], h: digitBox[3],
     value: clamped,
     maxVal: INTU_MAX_VAL,
     displayText,
@@ -449,20 +464,29 @@ function syncPopupVisibility(form, state) {
   }
   const showLeft = state.mode === 'yesno' || state.mode === 'ok';
   const showRight = state.mode === 'yesno';
+  setHidden(form.controlByReg(FORM8_ALLTOUCH_REG), state.mode !== 'notice');
+  setHidden(form.controlByReg(FORM8_LEFT_REG), !showLeft);
+  setHidden(form.controlByReg(FORM8_RIGHT_REG), !showRight);
   const showIntuChrome = effectivePopupType(state) === 1 && state.intuitionCount !== 0;
   const showIntuCount = showIntuChrome && state.intuitionCount !== null && state.intuitionCount > 0;
   const playEmblemAppear = state.playAppear && !state.emblemAppearDone;
-  setHidden(form.controlByReg(FORM8_BAND_SPR_REG), false);
-  setHidden(form.controlByReg(FORM8_BODY_REG), false);
+  setHidden(form.controlByReg(FORM8_BAND_SPR_REG), playEmblemAppear);
+  setHidden(form.controlByReg(FORM8_BAND_SPR_REG + 1), !playEmblemAppear);
+  setHidden(form.controlByReg(FORM8_BODY_REG), playEmblemAppear);
   setHidden(form.controlByReg(FORM8_EMBLEM_REST_REG), playEmblemAppear);
   setHidden(form.controlByReg(FORM8_EMBLEM_APPEAR_REG), !playEmblemAppear);
-  setHidden(form.controlByReg(FORM8_LEFT_SPR_REG), !showLeft);
-  setHidden(form.controlByReg(FORM8_LEFT_TXT_REG), !showLeft);
-  setHidden(form.controlByReg(FORM8_RIGHT_SPR_REG), !showRight);
-  setHidden(form.controlByReg(FORM8_RIGHT_TXT_REG), !showRight);
-  setHidden(form.controlByReg(FORM8_INTU_PANEL_REG), !showIntuChrome);
-  setHidden(form.controlByReg(FORM8_INTU_ICON_REG), !showIntuChrome);
-  setHidden(form.controlByReg(FORM8_INTU_COUNT_REG), !showIntuCount);
+  for (const [reg, caption, visible] of [
+    [FORM8_LEFT_SPR_REG, FORM8_LEFT_TXT_REG, showLeft],
+    [FORM8_RIGHT_SPR_REG, FORM8_RIGHT_TXT_REG, showRight],
+  ]) {
+    setHidden(form.controlByReg(reg), !visible || playEmblemAppear);
+    setHidden(form.controlByReg(Number(reg) + 1), !visible || !playEmblemAppear);
+    setHidden(form.controlByReg(caption), !visible || playEmblemAppear);
+  }
+  for (const reg of FORM8_INTU_APPEAR) setHidden(form.controlByReg(reg), !showIntuChrome || !playEmblemAppear);
+  setHidden(form.controlByReg(FORM8_INTU_PANEL_REG), !showIntuChrome || playEmblemAppear);
+  setHidden(form.controlByReg(FORM8_INTU_ICON_REG), !showIntuChrome || playEmblemAppear);
+  setHidden(form.controlByReg(FORM8_INTU_COUNT_REG), !showIntuCount || playEmblemAppear);
 }
 
 /** Route one release-inside press by kind and mode to the host callbacks. */
@@ -512,6 +536,7 @@ function wireSpriteEnd(form, callback, state) {
   form.setEventHandler(FORM8_EMBLEM_APPEAR_REG, CFL_UI_EVENT.SPRITE_END, () => {
     if (state.emblemAppearDone) return false;
     state.emblemAppearDone = true;
+    syncPopupVisibility(form, state);
     const appearCtrl = form.controlByReg(FORM8_EMBLEM_APPEAR_REG);
     const restCtrl = form.controlByReg(FORM8_EMBLEM_REST_REG);
     setHidden(appearCtrl, true);
@@ -575,6 +600,14 @@ export function createCflUiPopupForm(parsedForm, opts = {}) {
     wireKeypress(form, FORM8_ALLTOUCH_REG, () => press('touch'));
     wireKeypress(form, FORM8_LEFT_REG, () => press('confirm'));
     wireKeypress(form, FORM8_RIGHT_REG, () => press('cancel'));
+  }
+  if (state.playAppear && !state.small) {
+    const appear = [FORM8_BAND_SPR_REG + 1, FORM8_LEFT_SPR_REG + 1, FORM8_RIGHT_SPR_REG + 1];
+    for (const reg of [...appear, ...FORM8_INTU_APPEAR]) {
+      const ctrl = form.controlByReg(reg);
+      if (ctrl?.parent?.rect) ctrl.clip = { ...ctrl.parent.rect };
+      startControlFromCut0(ctrl);
+    }
   }
   wirePopupDraw(form, state);
   wireSpriteEnd(form, o.onDismiss ?? null, state);

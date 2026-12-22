@@ -1671,10 +1671,10 @@ test('screens: the collection is a finger-pageable port screen (tabs, paging, se
   const view = createRoP5CollectionView(all, { pageSize: 5, tab: 'character' });
   assert.equal(view.tab, 'character');
   assert.equal(view.formId, 56);
-  assert.equal(roP5CollectionPageCount(view), Math.ceil(9 / 5)); // 2 pages
+  assert.equal(roP5CollectionPageCount(view), Math.ceil(9 / 3)); // 3 portrait pages
 
   const rows = roP5CollectionViewRows(view, surf.w, surf.h);
-  // 4 category tabs (인물/사건/지역/잡학, no synthetic 5th tab) + 5 items +
+  // 4 category tabs (인물/사건/지역/잡학, no synthetic 5th tab) + 3 portraits +
   // prev/cancel/next on page 0.
   const tabs = rows.filter((r) => r.kind === 'tab');
   assert.equal(tabs.length, 4);
@@ -1682,7 +1682,7 @@ test('screens: the collection is a finger-pageable port screen (tabs, paging, se
   assert.ok(!tabs.some((r) => r.label.includes('프로필')), 'no synthetic 프로필 tab');
   assert.ok(tabs[0].label.endsWith('인물 9/9'), 'character tab carries its native 9/9 count');
   assert.ok(tabs[1].label.endsWith('사건 304/304'), 'casefile tab carries its native 304/304 count');
-  assert.equal(rows.filter((r) => r.kind === 'item').length, 5);
+  assert.equal(rows.filter((r) => r.kind === 'item').length, 3);
   for (const need of ['prev', 'cancel', 'next']) {
     assert.ok(rows.some((r) => r.kind === need), `${need} button present`);
   }
@@ -1703,15 +1703,16 @@ test('screens: the collection is a finger-pageable port screen (tabs, paging, se
   assert.equal(sw.view.state.activeCategory, ROP5_COLLECTION_CATEGORY.CASEFILE);
   assert.deepEqual(sw.fx[0], { type: 'sound', id: 24 });
   assert.equal(sw.fx[1].type, 'collection-category');
-  // page forward (unlocked all -> items exist); page 1 holds the last 4 chars.
+  // page forward (unlocked all -> items exist); page 1 shows the middle three characters.
   const np = roP5CollectionActivate(view, next);
   assert.equal(np.view.page, 1);
   assert.equal(np.fx[0].type, 'collection-page');
   const page1Rows = roP5CollectionViewRows(np.view, surf.w, surf.h);
-  assert.equal(page1Rows.filter((r) => r.kind === 'item').length, 4);
+  assert.deepEqual(page1Rows.filter((r) => r.kind === 'item').map((r) => r.id), [3, 4, 5]);
   // select an unlocked item -> a selection, not a throw
   const sel = roP5CollectionActivate(view, item0);
-  assert.equal(sel.fx[0].type, 'collection-select');
+  assert.equal(sel.fx[0].type, 'collection-character-select');
+  assert.equal(sel.view.formId, 56);
   assert.equal(sel.view.state.selectedIndex, 0);
   // cancel -> close
   const cancel = rows.find((r) => r.kind === 'cancel');
@@ -2052,7 +2053,7 @@ test('router: the collection opens as a pageable screen by touch (route Collecti
   assert.ok(unlockedItem, 'page 0 shows a collected item');
   const tsel = tapAt(router, unlockedItem.rect);
   assert.equal(tsel.handled, true, 'a collected item tap is answered');
-  assert.ok(router.logOf().some((e) => e.fx === 'collection-select'), 'selection published');
+  assert.ok(router.logOf().some((e) => e.fx === 'collection-character-select'), 'portrait selection published');
   // a locked item answers with a data refusal, never a crash (@0x12ac62).
   const lockedItem = router.rowsOf('collection').find((r) => r.kind === 'item' && !r.unlocked);
   if (lockedItem) {
@@ -4019,7 +4020,9 @@ test('router & ui Round-1 fixes: PG-02 sound-option, PG-06 optionsOpen/Close, PG
   const hudState = { guestFlag: 1, tutoAvailable: 1, closeMode: -1, itemActive: true, backVisible: true, observeVisible: true, talkVisible: true, mapBackScp: 12, talkEvent: 7 };
   assert.equal(rop5HudHitTest(900, 30, { width: 960, height: 640 }, form1, hudState), null, 'guestFlag blocks MenuBut');
   assert.equal(rop5HudHitTest(20, 580, { width: 960, height: 640 }, form1, hudState), null, 'guestFlag blocks ObserveBtn');
-  assert.equal(rop5HudHitTest(450, 600, { width: 960, height: 640 }, form1, hudState), 'backBtn', 'BackButton active in guest mode');
+  assert.deepEqual(hudLayout.backTouch, { x: 268, y: 587, w: 105, h: 53 });
+  assert.equal(rop5HudHitTest(320, 614, { width: 960, height: 640 }, form1, hudState), 'backBtn', 'BackButton active in guest mode');
+  assert.equal(rop5HudHitTest(450, 600, { width: 960, height: 640 }, form1, hudState), null, 'authored anchor is free for field events');
   const obsPress = rop5HudTouchStep({ ...hudState, guestFlag: 0 }, 'press', 20, 580, { width: 960, height: 640 }, form1);
   assert.equal(obsPress.control, 'observeBtn');
   assert.equal(obsPress.verdict.art, 'pressed');

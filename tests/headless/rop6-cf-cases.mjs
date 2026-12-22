@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { poll } from './helpers.mjs';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const ASSETS6 = path.join(ROOT, 'public', 'assets6');
@@ -58,6 +59,7 @@ function cfOracle(page) {
       rop6State: d.rop6State ?? null,
       rop6Block: d.rop6Block ?? null,
       rop6Text: d.rop6Text ?? null,
+      rop6TextTap: d.rop6TextTap ?? null,
       rop6Fire: d.rop6Fire ?? null,
       rop6Talk: d.rop6Talk ?? null,
       rop6Backlog: d.rop6Backlog ?? null,
@@ -122,6 +124,7 @@ async function cfTitleToHub(ctx, page, box) {
     const s = await cfOracle(page);
     return s.rop6State === 'mainmenu' && s.rop6Mainmenu ? { ok: true, value: s } : { ok: false, detail: `state=${s.rop6State} hub=${s.rop6Mainmenu ?? '-'}` };
   }, { timeoutMs: 20000, describe: 'the title tap entered the main-menu hub' });
+  await dismissEntryGuide(page, 'mainmenu', { pointer: 'mouse' });
   ctx.record({ helper: 'cfTitleToHub', leg: leg.leg, hub: hub.rop6Mainmenu });
   return hub;
 }
@@ -132,6 +135,7 @@ async function cfHubEpisodeToPlay(ctx, page, box, st, block) {
     const s = await cfOracle(page);
     return s.rop6State === 'episode' ? { ok: true, value: s } : { ok: false, detail: `state=${s.rop6State}` };
   }, { timeoutMs: 20000, describe: 'the hub episode tap entered the episode screen' });
+  await dismissEntryGuide(page, 'episode', { pointer: 'mouse' });
   const arm = await page.evaluate(() => document.getElementById('rop6-shell')._rop6Episode.tapEpisodeEntry('new'));
   assert.equal(arm.started, true, 'entry-new arms the episode');
   await page.evaluate(() => document.getElementById('rop6-shell')._rop6Hub.playEntry());
@@ -177,7 +181,19 @@ export const cases = [
 
       // A window tap (design 640,700 — inside _pnlTTalk, off every twin)
       // advances the text wait.
-      await rop6TapDesign(page, boxLive, await cwh(), 640, 700);
+      let receipt = (await cfOracle(page)).rop6TextTap;
+      for (let press = 0; press < 4; press += 1) {
+        await rop6TapDesign(page, boxLive, await cwh(), 640, 700);
+        const result = await poll(page, async () => {
+          const s = await cfOracle(page);
+          return s.rop6TextTap && s.rop6TextTap !== receipt
+            ? { ok: true, value: s.rop6TextTap } : { ok: false, detail: 'no dialogue release' };
+        }, { timeoutMs: 5000, describe: 'the window consumes the tap' });
+        receipt = result;
+        if (result.endsWith(':advance')) break;
+        assert.match(result, /:reveal$/, 'a partial page is revealed before advancing');
+      }
+      assert.match(receipt, /:advance$/, 'the current line actually advanced');
       const t1 = await poll(page, async () => {
         const s = await cfOracle(page);
         return s.rop6Text && s.rop6Text !== t0 ? { ok: true, value: s.rop6Text } : { ok: false, detail: 'text unchanged' };

@@ -73,6 +73,7 @@ import { ROP2_DRAW_BACK, rop2DrawBackStep } from '../../render/menu.js';
 import { applyAnchor } from '../../../../platform/primitives/anchors.js';
 import { dmFillRectAlphaRGB, dmFillRectRGB } from '../../render/prim565.js';
 import { ROP2_SAVE_POPUP } from '../../render/secondary.js';
+import { blitRop2Image } from '../../render/index.js';
 import { applyRoP2Patch, resolveRoP2PatchPolicy } from '../../core/patches/policy.js';
 
 function deferBagFullHubReward(g, result, state, policy) {
@@ -1349,7 +1350,7 @@ export function createRoP2CollectionHubAdapter(ctx = {}) {
     if (pic) {
       const x = 120 - (pic.width >> 1);
       const y = 200 - (pic.height >> 1);
-      ctx.ctx.drawImage(pic, x, y);
+      blitRop2Image(ctx.ctx, pic, x, y);
       for (const [rx, ry, rw, rh] of [[x - 3, y - 3, 0x77, 3], [x - 3, y - 3, 3, 0x77], [x - 3 + 0x74, y - 3, 3, 0x77], [x - 3, y - 3 + 0x74, 0x77, 3]]) dmFillRectRGB(ctx.ctx, rx, ry, rw, rh, 0x262e21);
     }
     return { shown: true };
@@ -1363,7 +1364,7 @@ export function createRoP2CollectionHubAdapter(ctx = {}) {
       const im = bank[child];
       if (!im) continue;
       const [ax, ay] = applyAnchor(x, 398, im.width, im.height, 0xc);
-      ctx.ctx.drawImage(im, Math.round(ax), Math.round(ay));
+      blitRop2Image(ctx.ctx, im, ax, ay);
     }
   }
 

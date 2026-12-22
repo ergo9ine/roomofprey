@@ -3,10 +3,14 @@
 // Kind-4 tails from blob 1_25.bin: skin/slots/buttons on set 243
 // (imageSetNo 312), PurchaseRestore on set 676 (imageSetNo 870). Both sets
 // ship staged sprite/image assets, so sprite ops emit real art descriptors
-// (and attach pixels when `opts.art` is provided). Slot images are per-slot
-// frames (33/36/39/42/45 for slots 0..4). Texts: title SET_07 row 77; cash
-// point (bridge cash, server+0x40); slot name `${amount}포인트` (fmt row 156),
-// bonus `+N` iff bonus>0, buy-button price_text verbatim from the bridge.
+// (and attach pixels when `opts.art` is provided). Every slot image op
+// uses frame 1 as the local kind-4 slot index and genuine Form 26 slot 1
+// maps to data 32/35/38/41/44 downstream. The title text uses SET_07
+// row 77 and the cash point uses bridge cash from server+0x40. The slot
+// name is `${amount}개` from fmt row 78. The bonus display `+N` appears
+// iff bonus>0 and paints as native imageNumber glyphs for up to four
+// digits and as fitted text beyond that. The buy-button price_text is
+// verbatim from the bridge.
 
 import {
   ROP6_CASHSHOP_NOTICE_RECT,
@@ -65,6 +69,7 @@ function makeCashTextOp(renderCtx, spec) {
       screen: 'cashshop',
       name: spec.name,
       rect,
+      clip: { ...rect },
       authoredRect: rect,
       text: spec.text,
       fill: spec.fill,
@@ -72,6 +77,7 @@ function makeCashTextOp(renderCtx, spec) {
       fontSlot: spec.fontSlot,
       alignMode: spec.alignMode,
       shadow: spec.shadow,
+      ...(spec.singleLine ? { singleLine: true, nowrap: true, maxLines: 1 } : {}),
     };
   }
   const fit = rop6CashShopFitRect(rect, spec.text, {
@@ -93,6 +99,10 @@ function makeCashTextOp(renderCtx, spec) {
     fit: 'shrink',
     align: 0x12,
     wordBreak: false,
+    ...(spec.fontSlot !== undefined ? { fontSlot: spec.fontSlot } : {}),
+    ...(spec.alignMode !== undefined ? { alignMode: spec.alignMode } : {}),
+    ...(spec.shadow !== undefined ? { shadow: spec.shadow } : {}),
+    ...(spec.clipToFit ? { clip: { ...fit } } : {}),
   };
 }
 
@@ -194,8 +204,6 @@ const STATUS_SKIN = {
   m_sgFreeCashBtn: [ROP6_CASHSHOP_SET_ID, 1],
   m_sgSubScriptionNoticeBtn: [ROP6_CASHSHOP_SET_ID, 1],
 };
-const SLOT_IMAGE_FRAMES = [33, 36, 39, 42, 45];
-
 /** [P6-UI-19 wave-4b] `"자세히 보기"` is baked into sprite 243/54 as dark
  *  red/brown ink on the `#0f1218` bar (image part 33, the right 90 px), so it
  *  was never a text op and `CI_LEGIBLE_LABELS` could not re-ink it. The plan
@@ -287,6 +295,85 @@ function makeCashPointImageNumberOp(renderCtx, cash) {
   };
 }
 
+/** Native bonus glyph run on set 312 with fitted text beyond four digits. */
+function makeCashBonusOp(renderCtx, slotIndex, bonusText) {
+  const name = `m_pnlSlot${slotIndex}_BonusText`;
+  const digits = bonusText.startsWith('+') ? bonusText.slice(1) : bonusText;
+  if (digits.length > 4) {
+    return makeCashTextOp(renderCtx, {
+      name,
+      text: bonusText,
+      fill: '#e04a3a',
+      slot: slotIndex,
+      minW: ROP6_CASHSHOP_TEXT_FIT.minBonusW,
+    });
+  }
+  const rect = rectOf(renderCtx.elements, name, renderCtx.origin);
+  if (!rect) return null;
+  return {
+    op: 'imageNumber',
+    screen: 'cashshop',
+    name,
+    rect,
+    clip: { ...rect },
+    slot: slotIndex,
+    set: 312,
+    baseImg: 13,
+    charMap: { '+': 12, c: 11 },
+    value: bonusText,
+    glyphText: `${bonusText}c`,
+    align: 0x12,
+    alpha: 100,
+    digitGap: 0,
+  };
+}
+
+/** Push one cash shop item card in native Form 26 order. */
+function pushCashShopItemOps(ops, renderCtx, i, item, tables) {
+  if (!item) return;
+  const fallbackBonus = item.bonus > 0 ? `+${item.bonus}` : '';
+  const slotTexts = tables
+    ? rop6CashShopSlotTexts(tables, item)
+    : { name: '', bonus: fallbackBonus, price: item.priceText };
+  const nameOp = makeCashTextOp(renderCtx, {
+    name: `m_pnlSlot${i}_NameText`,
+    text: slotTexts.name,
+    fill: '#ffffff',
+    slot: i,
+    fitLine: false,
+    singleLine: true,
+    fontSlot: 1,
+    alignMode: 0x12,
+    shadow: 0xff323232,
+  });
+  if (nameOp) ops.push(nameOp);
+  const imageOp = makeCashSpriteOp(renderCtx, `m_sgSlot${i}_Image`, ROP6_CASHSHOP_SET_ID, 1, { slot: i });
+  if (imageOp) ops.push(imageOp);
+  if (slotTexts.bonus) {
+    const bonusBgOp = makeCashSpriteOp(renderCtx, `m_sgSlot${i}_BonusBG`, ROP6_CASHSHOP_SET_ID, 1, { slot: i });
+    if (bonusBgOp) ops.push(bonusBgOp);
+    const bonusOp = makeCashBonusOp(renderCtx, i, slotTexts.bonus);
+    if (bonusOp) ops.push(bonusOp);
+  }
+  const buyOp = makeCashSpriteOp(renderCtx, `m_sgSlot${i}_BuyBtn`, ROP6_CASHSHOP_SET_ID, 1, { slot: i });
+  if (buyOp) ops.push(buyOp);
+  const priceOp = makeCashTextOp(renderCtx, {
+    name: `m_pnlSlot${i}_BuyBtnText`,
+    text: slotTexts.price,
+    fill: '#ffffff',
+    slot: i,
+    minW: ROP6_CASHSHOP_TEXT_FIT.minPriceW,
+    clipToFit: true,
+    fontSlot: 1,
+    alignMode: 0x12,
+    shadow: 0xffebe8d6,
+  });
+  if (priceOp) ops.push(priceOp);
+  if ((item.badge & 1) === 0) return;
+  const tagOp = makeCashSpriteOp(renderCtx, `m_sgSlot${i}_BonusTag`, ROP6_CASHSHOP_SET_ID, 1, { slot: i });
+  if (tagOp) ops.push(tagOp);
+}
+
 export function planRoP6CashShopMenu(screen, opts = {}) {
   const { art = null, tables = null, texts = {} } = opts;
   const elements = screen.elements;
@@ -311,21 +398,7 @@ export function planRoP6CashShopMenu(screen, opts = {}) {
   if (titleOp) ops.push(titleOp);
   const slotCount = Math.min(screen.items.length, ROP6_CASHSHOP_SLOT_COUNT);
   for (let i = 0; i < slotCount; i += 1) {
-    const item = screen.items[i];
-    const imgOp = makeCashSpriteOp(renderCtx, `m_sgSlot${i}_Image`, ROP6_CASHSHOP_SET_ID, SLOT_IMAGE_FRAMES[i], { slot: i });
-    if (imgOp) ops.push(imgOp);
-    const buyOp = makeCashSpriteOp(renderCtx, `m_sgSlot${i}_BuyBtn`, ROP6_CASHSHOP_SET_ID, 1, { slot: i });
-    if (buyOp) ops.push(buyOp);
-    const t = tables ? rop6CashShopSlotTexts(tables, item) : { name: '', bonus: '', price: item.priceText };
-    const areas = [
-      { name: `m_pnlSlot${i}_NameText`, text: t.name, fill: '#323232', slot: i, fitLine: false },
-      { name: `m_pnlSlot${i}_BonusText`, text: t.bonus, fill: '#e04a3a', slot: i, minW: ROP6_CASHSHOP_TEXT_FIT.minBonusW },
-      { name: `m_pnlSlot${i}_BuyBtnText`, text: t.price, fill: '#ffffff', slot: i, minW: ROP6_CASHSHOP_TEXT_FIT.minPriceW },
-    ];
-    for (const area of areas) {
-      const op = makeCashTextOp(renderCtx, area);
-      if (op) ops.push(op);
-    }
+    pushCashShopItemOps(ops, renderCtx, i, screen.items[i], tables);
   }
   if (hasItems) pushCashShopStatusSkinOps(ops, renderCtx, elements, origin);
   // [P6-UI-19] One shared notice lane (y584..632): fresh feedback replaces a

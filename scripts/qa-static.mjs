@@ -276,7 +276,26 @@ async function phaseBootJson() {
 }
 
 // ---- ESLint gate + negative canary (official API only) ----
-async function phaseEslint(files) {
+/**
+ * Choose ESLint concurrency from scan size and kind.
+ * Small scans stay single-process and non-pack scans keep ESLint auto mode.
+ * Pack scans cap workers because each worker carries its own parser heap in CI.
+ * @param {number} fileCount Number of files to lint
+ * @param {boolean} isPack Whether this is a pack scan
+ * @returns {'auto' | 'off' | number} ESLint concurrency setting
+ */
+export function selectEslintConcurrency(fileCount, isPack) {
+  if (fileCount < 64) return 'off';
+  if (!isPack) return 'auto';
+  const workers = Math.min(
+    3,
+    Math.floor(availableParallelism() / 2),
+    Math.ceil(fileCount / 64),
+  );
+  return workers <= 1 ? 'off' : workers;
+}
+
+async function phaseEslint(files, isPack) {
   let eslintMod;
   try {
     eslintMod = await import('eslint');
@@ -290,7 +309,7 @@ async function phaseEslint(files) {
   const { ESLint } = eslintMod;
   let cli;
   try {
-    cli = new ESLint({ fix: false, concurrency: files.length >= 64 ? 'auto' : 'off' });
+    cli = new ESLint({ fix: false, concurrency: selectEslintConcurrency(files.length, isPack) });
   } catch (error) {
     phases.eslint = 'blocked';
     fail('eslint', 'blocked', 'eslint.config.mjs', `ESLint init failed (globals missing?): ${error.message}`);
@@ -872,7 +891,7 @@ async function main() {
   }
   const files = gateFiles(opts);
   const rop2Pack = phaseRoP2Pack();
-  const [boot, eslintOut] = await Promise.all([phaseBootJson(), phaseEslint(files)]);
+  const [boot, eslintOut] = await Promise.all([phaseBootJson(), phaseEslint(files, opts.pack != null)]);
   let complexityOut = null;
   let architectureOut = null;
   if (phases.eslint !== 'blocked') {

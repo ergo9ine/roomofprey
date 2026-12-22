@@ -130,54 +130,17 @@ function imageFor(host, opts, parsed, setNo) {
   };
 }
 
-const ROP6_TREE_CLIP_KINDS = new Set([8, 9, 15]);
-
-/**
- * Per-offset device panel clips (container Draw intersection): the
- * intersection of every panel ancestor (kinds 8/9/15) with the node's own
- * anchored rect.
- * @param {any} tree retained FormTree.
- * @returns {Map<number, any>}
- */
-function treeClipByOffset(tree) {
-  const map = new Map();
-  const roots = Array.isArray(tree?.roots) ? tree.roots : (typeof tree?.roots === 'function' ? tree.roots() : []);
-  const intersect = (a, b) => {
-    if (!a) return { ...b };
-    if (!b) return { ...a };
-    const x = Math.max(a.x, b.x);
-    const y = Math.max(a.y, b.y);
-    const r = Math.min(a.x + a.w, b.x + b.w);
-    const bot = Math.min(a.y + a.h, b.y + b.h);
-    return { x, y, w: Math.max(0, r - x), h: Math.max(0, bot - y) };
-  };
-  const walk = (node, ancestorClip) => {
-    if (!node || typeof node !== 'object') return;
-    const rect = { x: node.rect.x, y: node.rect.y, w: node.rect.w, h: node.rect.h };
-    const clipRect = intersect(ancestorClip, rect);
-    if (Number.isInteger(node.offset)) map.set(node.offset, clipRect);
-    const childClip = ROP6_TREE_CLIP_KINDS.has(node.kind) ? clipRect : ancestorClip;
-    for (const child of node.children ?? []) walk(child, childClip);
-  };
-  for (const root of roots) {
-    const node = typeof tree.nodeByOffset === 'function' && Number.isInteger(root?.offset)
-      ? tree.nodeByOffset(root.offset) ?? root
-      : root;
-    walk(node, null);
-  }
-  return map;
-}
-
 /**
  * Paint one visible op through the shared frame planner.
  * @param {any} ctx
  * @param {import('../ui/form-tree.js').SpriteOp} op
  * @param {any} host
  * @param {TreeOpts} opts
- * @param {Map<number, any> | null} [clipByOff]
  * @returns {number}
  */
-function paintOp(ctx, op, host, opts, clipByOff = null) {
+function paintOp(ctx, op, host, opts) {
+  const clip = op.clip;
+  if (clip.w <= 0 || clip.h <= 0) return 0;
   const sets = opts.sets instanceof Map ? opts.sets : null;
   const parsed = resolveParsed(host, sets, op.set);
   if (!parsed) return 0;
@@ -192,8 +155,6 @@ function paintOp(ctx, op, host, opts, clipByOff = null) {
     y: op.rect.y,
   });
   if (!plan) return 0;
-  // Device container clip: panel-ancestor intersection for this control.
-  const clip = clipByOff?.get(op.offset) ?? op.rect;
   return paintRoP6FramePlanned(ctx, plan, { image: imageFor(host, opts, parsed, op.set), clip });
 }
 
@@ -211,8 +172,7 @@ export function paintRop6FormTree(ctx, tree, host, opts = {}) {
     stateOverride: Number.isInteger(opts.stateOverride) ? /** @type {number} */ (opts.stateOverride) : null,
   });
   let painted = 0;
-  const clipByOff = treeClipByOffset(tree);
-  for (const op of ops) painted += paintOp(ctx, op, host, opts, clipByOff);
+  for (const op of ops) painted += paintOp(ctx, op, host, opts);
   tree.markClean();
   return painted;
 }

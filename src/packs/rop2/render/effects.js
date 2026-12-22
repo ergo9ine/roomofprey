@@ -16,7 +16,7 @@
  * blend table + byte alpha + top-left placement + flip/angle fold). Narrow
  * parts keep the plain centred drawImage path.
  */
-import { getBlendTable565 } from '../../../platform/primitives/rgb565.js';
+import { fbClipBounds565, getBlendTable565 } from '../../../platform/primitives/rgb565.js';
 import {
   EFFECT_WIDE_BLEND_NAMES as PLATFORM_EFFECT_WIDE_BLEND_NAMES,
   effectBlendTableValue as platformEffectBlendTableValue,
@@ -29,7 +29,8 @@ import { pctToAlpha255 } from '../../../platform/primitives/alpha-domains.js';
 import { resolveEffectDrawnFrame, rop2Change255Alpha } from '../core/effect-math.js';
 import { drawSpriteCell, getMaxFrame } from './sprite.js';
 import { containerImages } from './room.js';
-import { rop2Css565, dmFillRectAlphaRGB, dmFillRectBlendingRGB, dmFillRectBlendingAlphaRGB, dmProdLcdMosaic, rop2Fb565 } from './prim565.js';
+import { blitRop2SpritePart } from './rop2-draw.js';
+import { rop2Css565, dmFillRectAlphaRGB, dmFillRectBlendingRGB, dmFillRectBlendingAlphaRGB, dmFillRectRGB, dmProdLcdMosaic, rop2Fb565 } from './prim565.js';
 import { applyRoP2Patch, resolveRoP2PatchPolicy } from '../core/patches/policy.js';
 
 /** Two EvtSpr slots (the `ev[0x458] > 1` guard at 0x3e7e8). */
@@ -343,35 +344,18 @@ export function paintEffectSlots(ctx, plans, resolveChild, makeTemp = defaultEff
         skipped.push(`${plan.slot}:missing-child-${part.child}`);
         continue;
       }
-      if (part.op === 'drawEffect') {
-        const result = paintOneWidePart(ctx, plan, part, image, makeTemp);
+      // blitRop2SpritePart drops the wide painter's return value, so this
+      // adapter (over paintOneWidePart with this plan/makeTemp) collects the
+      // audit/skip/fallback classification as before; mirror parts keep the
+      // SP_drawSprite flip semantics (@0x72274-0x722f0) inside the helper.
+      const paintWidePart = (wideCtx, widePart, wideImage) => {
+        const result = paintOneWidePart(wideCtx, plan, widePart, wideImage, makeTemp);
         if (result.skipped) skipped.push(result.skipped);
         if (result.fallback) fallback.push(result.fallback);
         wide.push(result.audit);
-        parts += 1;
-        continue;
-      }
-      if (part.op === 'drawImageMirror') {
-        // SP_drawSprite narrow path @0x72274-0x722f0: render type (b0>>5)&3
-        // 1 selects flip 8 (0x72280 `moveq r0,#8`), 2/3 select flip 4
-        // (0x72284 `movne r0,#4`), then DM_DrawImageMirror @0x3465c blits the
-        // part mirrored about its own box (GM_DrawImageMirrorClip565
-        // @0x51b78/`cmp #8` = H, @0x51b80/`cmp #4` = V). Same blit box
-        // (anchor 0x12 @0x7228c), only the sample order flips.
-        ctx.save();
-        if (part.mode === 4) { // flip 4 = vertical
-          ctx.translate(part.left, part.top + image.height);
-          ctx.scale(1, -1);
-        } else { // flip 8 = horizontal
-          ctx.translate(part.left + image.width, part.top);
-          ctx.scale(-1, 1);
-        }
-        ctx.drawImage(image, 0, 0);
-        ctx.restore();
-        parts += 1;
-        continue;
-      }
-      ctx.drawImage(image, part.left, part.top);
+        return result;
+      };
+      blitRop2SpritePart(ctx, part, image, { paintWidePartOp: paintWidePart, tag: 'effects' });
       parts += 1;
     }
     images += 1;
@@ -387,9 +371,86 @@ export function color24ToCss(color) {
 
 /** Map-delete solid fill (Map_drawMap head 0x5f0d0) / black event clear. */
 export function paintMapDeleteFill(ctx, color, w, h) {
-  ctx.fillStyle = color24ToCss(color);
-  ctx.fillRect(0, 0, w, h);
+  if (ctx?.fb?.words instanceof Uint16Array) {
+    dmFillRectRGB(ctx, 0, 0, w, h, color >>> 0);
+  } else {
+    ctx.fillStyle = color24ToCss(color);
+    ctx.fillRect(0, 0, w, h);
+  }
   return { fill: 'mapDelete', color: color >>> 0, w, h };
+}
+
+/**
+ * Device rect for a `ctx.fb.words` fast path: the requested rect clipped to
+ * the framebuffer and `fb.clip` (`fbClipBounds565`). Null when the fb cannot
+ * be addressed as words (the caller keeps its Canvas2D loop); an empty
+ * intersection still returns a rect so the caller's loops no-op in place
+ * instead of falling back to a full-frame `getImageData`.
+ */
+function fbWordsRect(fb, x, y, w, h) {
+  if (!(fb?.words instanceof Uint16Array)) return null;
+  const width = Number.isInteger(fb.width) && fb.width > 0 ? fb.width : 0;
+  const height = Number.isInteger(fb.height) && fb.height > 0 ? fb.height : 0;
+  if (!width || !height) return null;
+  const [cx0, cy0, cx1, cy1] = fbClipBounds565(fb);
+  return {
+    words: fb.words,
+    width,
+    x0: Math.max(0, Math.trunc(x), cx0),
+    y0: Math.max(0, Math.trunc(y), cy0),
+    x1: Math.min(width, Math.trunc(x + w), cx1),
+    y1: Math.min(height, Math.trunc(y + h), cy1),
+  };
+}
+
+/** `paintFadeOverlay` modes 1..17 straight on `fb.words`: the same
+ *  blend-table + quantised-alpha math as the Canvas2D loop below, read and
+ *  written as 565 words (the dst fields are the exact inverse of the
+ *  replicate-expanded bytes that loop reads). False when not word-addressable. */
+function paintFadeOverlayWords(fb, color, alpha01, w, h, mode) {
+  const r = fbWordsRect(fb, 0, 0, w, h);
+  if (!r) return false;
+  const T = getBlendTable565(32);
+  const base = mode << 10;
+  const unsigned = color >>> 0; // validated native/mobile word is 0x00RRGGBB
+  const sRBase = base + ((((unsigned >>> 16) & 0xff) >> 3) << 5);
+  const sGBase = base + ((((unsigned >>> 8) & 0xff) >> 3) << 5);
+  const sBBase = base + (((unsigned & 0xff) >> 3) << 5);
+  const alpha255 = Math.min(255, Math.max(0, Math.trunc(alpha01 * 255)));
+  const a5 = alpha255 >> 3;
+  const a6 = (alpha255 & 0xf8) >> 2;
+  if (a5 === 31) {
+    for (let y = r.y0; y < r.y1; y += 1) {
+      let p = y * r.width + r.x0;
+      for (let x = r.x0; x < r.x1; x += 1, p += 1) {
+        const word = r.words[p];
+        const tR = T[sRBase + (word >> 11)];
+        const tG = T[sGBase + (((word >> 5) & 0x3f) >> 1)];
+        const tB = T[sBBase + (word & 0x1f)];
+        r.words[p] = (((tR & 0x1f) << 11) | (((tG << 1) & 0x3f) << 5) | (tB & 0x1f)) & 0xffff;
+      }
+    }
+  } else {
+    const a5inv = 31 - a5;
+    const a6inv = 62 - a6;
+    for (let y = r.y0; y < r.y1; y += 1) {
+      let p = y * r.width + r.x0;
+      for (let x = r.x0; x < r.x1; x += 1, p += 1) {
+        const word = r.words[p];
+        const dR = word >> 11;
+        const dG5 = ((word >> 5) & 0x3f) >> 1;
+        const dB = word & 0x1f;
+        const tR = T[sRBase + dR];
+        const tG = T[sGBase + dG5];
+        const tB = T[sBBase + dB];
+        const oR = ((tR * a5 + dR * a5inv) >> 5) & 0x1f;
+        const oG = (((tG << 1) * a6 + (dG5 << 1) * a6inv) >> 6) & 0x3f;
+        const oB = ((tB * a5 + dB * a5inv) >> 5) & 0x1f;
+        r.words[p] = ((oR << 11) | (oG << 5) | oB) & 0xffff;
+      }
+    }
+  }
+  return true;
 }
 
 /** Fullscreen map-fade / PTone overlay.
@@ -404,6 +465,10 @@ export function paintMapDeleteFill(ctx, color, w, h) {
 export function paintFadeOverlay(ctx, color, alpha01, w, h, mode = 0) {
   if (!(alpha01 > 0)) return { overlay: 'none', alpha: 0 };
   if (mode !== 0 && Number.isInteger(mode) && mode > 0 && mode <= 17) {
+    // Rop2Fb565 lane: same 565 math straight on the words, no readback.
+    if (paintFadeOverlayWords(ctx?.fb, color, alpha01, w, h, mode)) {
+      return { overlay: 'fade', color: color >>> 0, alpha: alpha01, mode, w, h };
+    }
     const dst = ctx.getImageData(0, 0, w, h);
     const dp = dst.data;
     const T = getBlendTable565(32);
@@ -447,7 +512,13 @@ export function paintFadeOverlay(ctx, color, alpha01, w, h, mode = 0) {
   }
   // mode 0 = DM_FillRectAlphaRGB (EventMgr_Render @0x3fd64): the 565
   // read-modify-write at the PERCENT, never canvas source-over.
-  dmFillRectAlphaRGB(ctx, 0, 0, w, h, Math.round(Math.min(1, Math.max(0, alpha01)) * 100), (color >>> 0) & 0xffffff);
+  const pct = Math.round(Math.min(1, Math.max(0, alpha01)) * 100);
+  if (fbWordsRect(ctx?.fb, 0, 0, w, h)) {
+    // Same PERCENT->byte + lerp math as dmFillRectAlphaRGB, on the words.
+    fillRectAlphaRGB565(ctx, 0, 0, w, h, (color >>> 0) & 0xffffff, pct);
+  } else {
+    dmFillRectAlphaRGB(ctx, 0, 0, w, h, pct, (color >>> 0) & 0xffffff);
+  }
   return { overlay: 'fade', color: color >>> 0, alpha: alpha01, mode, w, h };
 }
 
@@ -893,7 +964,9 @@ function paintPinLight(ctx, op) {
       if (!res.skipped) blits += 1;
     } else if (step.fill) {
       const [x, y, w, h] = step.fill;
-      if (step.mode === 0) {
+      if (step.mode === 0 && ctx?.fb?.words instanceof Uint16Array) {
+        dmFillRectRGB(ctx, x, y, w, h, step.color); // black bars straight on the words
+      } else if (step.mode === 0) {
         ctx.save();
         ctx.globalAlpha = 1;
         ctx.fillStyle = color24ToCss(step.color);
@@ -926,9 +999,31 @@ function zoomSpotlight(camFx, box, camera, lcd, radius, kind = 'zoom') {
 /** DM_FillRectAlphaRGB @0x33d14, 565 arm @0x33ecc-0x33f54: a = pct*255/100,
  *  out R5 = (inv*R8d + a*R8s)>>11, G6 = (inv*G8d + a*G8s)>>10, B5 likewise,
  *  with d8 = d5<<3 / g6<<2 and inv = 255-a. pct 0 draws nothing (@0x33d28). */
-export function fillRectAlphaRGB565(ctx, x, y, w, h, color, pct) {
+export function fillRectAlphaRGB565(ctx, x, y, w, h, ...tail) {
+  const [color, pct] = tail;
   const a = rop2PercentToAlpha255(pct);
   if ((pct & 0xff) === 0) return 0;
+  // Rop2Fb565 lane: identical percent lerp on the words (dst fields are the
+  // exact inverse of the expanded bytes read below), `fb.clip` honoured.
+  const rect = fbWordsRect(ctx?.fb, x, y, w, h);
+  if (rect) {
+    const inv = 255 - a;
+    const unsigned = color >>> 0;
+    const sR = (unsigned >>> 16) & 0xff;
+    const sG = (unsigned >>> 8) & 0xff;
+    const sB = unsigned & 0xff;
+    for (let yy = rect.y0; yy < rect.y1; yy += 1) {
+      let p = yy * rect.width + rect.x0;
+      for (let xx = rect.x0; xx < rect.x1; xx += 1, p += 1) {
+        const word = rect.words[p];
+        const r5 = ((inv * (((word >> 11) & 0x1f) << 3) + a * sR) >> 11) & 0x1f;
+        const g6 = ((inv * (((word >> 5) & 0x3f) << 2) + a * sG) >> 10) & 0x3f;
+        const b5 = ((inv * ((word & 0x1f) << 3) + a * sB) >> 11) & 0x1f;
+        rect.words[p] = ((r5 << 11) | (g6 << 5) | b5) & 0xffff;
+      }
+    }
+    return (rect.x1 - rect.x0) * (rect.y1 - rect.y0);
+  }
   const cw = ctx.canvas.width;
   const ch = ctx.canvas.height;
   const x0 = Math.max(0, x);
@@ -1056,6 +1151,39 @@ function paintMapDrawInvertPixel(px, i, alpha255) {
   return true;
 }
 
+/** Word-domain twin of paintMapDrawInvertPixel: at alpha 255 the byte-wise
+ *  `255 - byte` invert of replicate-expanded channels is exactly `~word`;
+ *  below it the same mode-17 lerp on the extracted fields. */
+function paintMapDrawInvertWord(words, p, alpha255) {
+  const word = words[p];
+  // RGB565 black (0x0000) is the transparent color key (@0x5e64c).
+  if (word === 0) return false;
+  if (alpha255 === 255) {
+    words[p] = ~word & 0xffff;
+    return true;
+  }
+  const dR = word >> 11;
+  const g6 = (word >> 5) & 0x3f;
+  const dB = word & 0x1f;
+  const tR = 31 - dR;
+  const dG5 = g6 >> 1;
+  const tG = 31 - dG5;
+  const tB = 31 - dB;
+  const a5 = alpha255 >> 3;
+  if (a5 > 30) {
+    words[p] = (((tR & 0x1f) << 11) | (((tG << 1) & 0x3f) << 5) | (tB & 0x1f)) & 0xffff;
+    return true;
+  }
+  const a5inv = 31 - a5;
+  const a6 = alpha255 >> 2;
+  const a6inv = 62 - a6;
+  const r5 = ((tR * a5 + dR * a5inv) >> 5) & 0x1f;
+  const oG6 = (((tG << 1) * a6 + (dG5 << 1) * a6inv) >> 6) & 0x3f;
+  const b5 = ((tB * a5 + dB * a5inv) >> 5) & 0x1f;
+  words[p] = ((r5 << 11) | (oG6 << 5) | b5) & 0xffff;
+  return true;
+}
+
 export function paintMapDrawEffect(ctx, effect, w, h) {
   if (!effect || !effect.on) return { overlay: 'none', kind: 0, alpha: 0 };
   const kind = effect.kind | 0;
@@ -1064,6 +1192,18 @@ export function paintMapDrawEffect(ctx, effect, w, h) {
   if (kind !== 17) {
     // Only invert is byte-decoded; any other kind is documented, not guessed.
     return { overlay: 'mapDrawEffect-unmodelled', kind, alpha: alpha255 };
+  }
+  // Rop2Fb565 lane: identical invert math word-by-word (opaque = ~word).
+  const rect = fbWordsRect(ctx?.fb, 0, 0, w, h);
+  if (rect) {
+    let pixels = 0;
+    for (let y = rect.y0; y < rect.y1; y += 1) {
+      let p = y * rect.width + rect.x0;
+      for (let x = rect.x0; x < rect.x1; x += 1, p += 1) {
+        if (paintMapDrawInvertWord(rect.words, p, alpha255)) pixels += 1;
+      }
+    }
+    return { overlay: 'mapDrawEffect-invert', kind, alpha: alpha255, pixels };
   }
   const img = ctx.getImageData(0, 0, w, h);
   const px = img.data;

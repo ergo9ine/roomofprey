@@ -38,8 +38,13 @@ SLOTS = (
      "lineHeight": 50, "baselineOffset": 40, "letterSpace": 1},
     {"name": "slot0_small", "fontSlot": 0, "file": "fonts/yba.ttf", "size": 28,
      "lineHeight": 36, "baselineOffset": 29, "letterSpace": 1},
+    # slot1: cflFreeTypeFont::flCompleteInit 0x1d38de..ec derives
+    # lineHeight=max(FT height, ascender + positive descent) and
+    # baselineOffset=lineHeight - positive descent; FT height/ascender/
+    # positive descent 23/19/5 give 24/19, confirmed in all 127 measured
+    # native ops.
     {"name": "slot1", "fontSlot": 1, "file": "fonts/NanumGothic.ttf", "size": 20,
-     "lineHeight": 23, "baselineOffset": 18, "letterSpace": 0},
+     "lineHeight": 24, "baselineOffset": 19, "letterSpace": 0},
 )
 
 # Curated UI/Korean extras (codepoints); cmap misses are omitted per slot.

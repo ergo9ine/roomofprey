@@ -21,6 +21,7 @@ import {
 import { createRoP6CostumeStore } from '../ui/costume.js';
 import { ROP6_THEATER_HUB_TWIN } from '../ui/theater.js';
 import { paintRoP6FieldOps } from '../render/paint.js';
+import { Rop6FrameImageCache } from './ui-image-cache.js';
 
 /**
  * @param {any} target
@@ -415,12 +416,14 @@ export function rop6PaintCoverLayer(ctx2d, cops, paintCtx, deps, plannedFn, desi
 
 /**
  * Field-art image + record caches sized for peak 45 MiB single-field RGBA budget.
+ * The image cache pins the working set touched by each guest frame so one
+ * ready field can stay resident above the nominal cap.
  * @param {number} memBudget
  * @param {any} onEvict
- * @returns {{ img: BoundedAssetCache, recs: BoundedAssetCache }}
+ * @returns {{ img: Rop6FrameImageCache, recs: BoundedAssetCache }}
  */
 export function rop6CreateFaCaches(memBudget, onEvict) {
-  const img = new BoundedAssetCache({
+  const img = new Rop6FrameImageCache({
     maxBytes: Math.floor(memBudget * 0.38),
     sizeOf: (v) => (v?.rgba?.byteLength ? v.rgba.byteLength : 64),
     onEvict,
@@ -725,13 +728,10 @@ export function createRop6CanvasHelpers({ getCanvas = null, getCtx = null } = {}
 }
 
 /**
- * Form 36 fade overlay (`cFormFade`): the device opens this form over entry
- * screens as a fullscreen fade sprite. The sprite set differs by entry lane
- * (`SET_08[0]` mainmenu = 479, `SET_08[1]` ingame = 481, `SET_08[27]`
- * collection = 508, `SET_08[38]` cashshop = 562; all are single-part data-0
- * lists whose part-link alpha ramps 10% per cut over 9 cuts, then the
- * sprite-end closes the form). Ages run on the host frame clock (`tkRun`):
- * age 0 is the opening frame (cut 0), ages 0..8 paint, age >= 9 is closed.
+ * Legacy Form 36 fade lane kept for offline analysis and compatibility.
+ * The live first-entry path uses the Form 36 tutorial guides through the entry modal wrapper.
+ * Form 36 is not only a fade in the live path and these helpers must not open over live entries.
+ * Sprite sets differ by lane and ages run on the host frame clock with age 9 closed.
  */
 export const ROP6_FADE_FORM_ID = 36;
 export const ROP6_FADE_SETS = Object.freeze({ mainmenu: 479, ingame: 481, collection: 508, cashshop: 562 });
@@ -808,7 +808,7 @@ export function rop6FadeAge(hostState, entry, tkRun) {
 }
 
 /**
- * Paint the open fade overlay for one entry lane through the host settled
+ * Legacy helper. Paint the open fade overlay for one entry lane through the host settled
  * blit (single-pair record, state 0, age = host frames since open). Returns
  * the painted fade age, or -1 when the fade is closed/unavailable.
  * @param {{ctx2d:any, blitSettled:any, hostState:any, tkRun:any, entry:any, scaleX?:number, scaleY?:number}} p
@@ -890,6 +890,7 @@ export function createRop6HostState({ fetchFormBlob = null } = {}) {
       mono: null,
       monoPending: null,
       banner: null,
+      smallGoals: null,
       itempop: null,
       skipui: null,
       queue: { banner: [], itempop: [], inven: [] },
@@ -911,6 +912,7 @@ export function createRop6HostState({ fetchFormBlob = null } = {}) {
       screenRate: null,
       episodeSelected: -1,
       episodeSidePage: 0,
+      entryEpisodeOwner: null,
     },
     theater: { server: null, mounted: null, wantOpen: false, chainArmed: false, scrollKey: '' },
     tools: {
@@ -928,6 +930,7 @@ export function createRop6HostState({ fetchFormBlob = null } = {}) {
       invenPref: { selected: -1, type: 0 },
       choice: { capture: null, epoch: null, token: null },
       fieldIdle: 0,
+      entryGuideToken: null,
       talent: { down: null },
       qte: { claim: null, presses: 0, finger: null, point: null, edges: 0, downFed: false },
     },

@@ -26,12 +26,14 @@ import {
   ROP6_ID_SWALLOW,
   ROP6_ID_TOUCHABLE_MASK,
   parseRoP6Form,
+  rop6RuntimeSpriteIdWord,
   rop6UiStringAt,
 } from '../../../src/packs/rop6/ui/forms.js';
-import { rop6AdjustFormTree } from '../../../src/packs/rop6/ui/summary.js';
+import { rop6AdjustFormTree, rop6CloneFormAdjusted } from '../../../src/packs/rop6/ui/summary.js';
 import {
   ROP6_SPRITEGROUP_STATE_TO_SLOT,
   createRop6FormTree,
+  rop6FormDrawClip,
 } from '../../../src/packs/rop6/ui/form-tree.js';
 import {
   createRop6TreePainter,
@@ -152,6 +154,68 @@ test('ELF leaf tails: Sprite decodes cflUiSprite::Construct fields (0x1bc2d4)', 
       raw: sample.tail.raw.length,
     },
     { spriteSetId: 4, spriteIndex: 14, tileStepX: 0, tileStepY: 0, loopFlag: false, animMode: 0, raw: 8 },
+  );
+});
+
+test('runtime sprite idWord gains the repeat playback bit in tree and clone only', () => {
+  const sample = controlsOf(formOf(2)).find((control) => control.offset === 680);
+  assert.equal(sample.idWord, 0x8001);
+  assert.equal(sample.tail.loopFlag, false);
+
+  const retainedTree = treeFor(2);
+  const retained = retainedTree.nodeByOffset(680);
+  assert.equal(retainedTree.nodeByName('_sprVoiceIcon'), retained);
+  assert.equal(retained.idWord, 0x88001);
+
+  const adjusted = rop6CloneFormAdjusted(formOf(2), rop6AdjustFormTree(formOf(2), bytesOf(2)));
+  const cloned = controlsOf(adjusted).find((control) => control.offset === 680);
+  assert.equal(cloned.idWord, 0x88001);
+  assert.equal(cloned.tail.loopFlag, false);
+  assert.equal(sample.idWord, 0x8001, 'raw parsed idWord stays unchanged');
+
+  assert.equal(rop6RuntimeSpriteIdWord(3, 0x00800001), 0x00800001, 'kind 3 loop flag suppresses the bit');
+  assert.equal(rop6RuntimeSpriteIdWord(3, 0x80008001), 0x80088001, 'kind 3 high bit stays unsigned');
+  assert.equal(rop6RuntimeSpriteIdWord(3, 0x80800001), 0x80800001, 'kind 3 loop flag and high bit stay unchanged');
+  assert.equal(rop6RuntimeSpriteIdWord(4, 0x8001), 0x8001, 'non sprite kind stays unchanged');
+  assert.equal(rop6RuntimeSpriteIdWord(4, 0x80008001), 0x80008001, 'non sprite high bit stays unchanged');
+
+  const leaf = (offset, kind, idWord) => ({
+    offset,
+    kind,
+    kindName: kind === 3 ? 'Sprite' : 'SpriteGroup',
+    idWord,
+    x: 0,
+    y: 0,
+    w: 10,
+    h: 10,
+    runtimeX: 0,
+    runtimeY: 0,
+    runtimeW: 10,
+    runtimeH: 10,
+    children: [],
+    tail: kind === 3 ? { spriteSetId: 1, spriteIndex: 0 } : { slots: [] },
+  });
+  const leaves = [leaf(10, 3, 0x00800001), leaf(20, 4, 0x8001), leaf(30, 3, 0x80008001)];
+  const synthetic = {
+    formId: 92,
+    header: { idWord: 0, x: 0, y: 0, w: 1280, h: 768 },
+    children: leaves,
+    regOrder: leaves,
+  };
+  const clonedSynthetic = rop6CloneFormAdjusted(synthetic, null);
+  assert.deepEqual(
+    clonedSynthetic.children.map((control) => control.idWord),
+    [0x00800001, 0x8001, 0x80088001],
+  );
+  const syntheticTree = createRop6FormTree(synthetic, { surface: SURFACE });
+  assert.deepEqual(
+    [10, 20, 30].map((offset) => syntheticTree.nodeByOffset(offset).idWord),
+    [0x00800001, 0x8001, 0x80088001],
+  );
+  assert.deepEqual(
+    leaves.map((control) => control.idWord),
+    [0x00800001, 0x8001, 0x80008001],
+    'synthetic inputs stay unchanged',
   );
 });
 
@@ -285,6 +349,7 @@ test('FormTree: setSprite/setText/setTick/setDrawPage/markClean are targeted dir
     name: '_sgMenuBut',
     kind: 4,
     rect: { ...tree.nodeByOffset(menuOffset).rect },
+    clip: { x: 0, y: 0, w: 115, h: 114 },
     set: 999,
     data: 7,
     cutIdx: 2,
@@ -491,6 +556,80 @@ function paintCtx() {
   };
 }
 
+test('container clip threads ancestor intersections to sprite and group ops', () => {
+  const shipped = treeFor(13).collectVisibleSprites().find((op) => op.set === 26 && op.data === 25);
+  assert.ok(shipped);
+  assert.deepEqual(shipped.rect, { x: 417, y: 207, w: 307, h: 307 });
+  assert.deepEqual(shipped.clip, { x: 417, y: 207, w: 435, h: 421 });
+
+  const control = (offset, kind, kindName, idWord, x, y, w, h, children, tail) => ({
+    offset, kind, kindName, idWord, x, y, w, h,
+    runtimeX: x, runtimeY: y, runtimeW: w, runtimeH: h, children, tail,
+  });
+  const sprite = (offset, x, y, w, h) => control(
+    offset, 3, 'Sprite', 0, x, y, w, h, [], { spriteSetId: 2, spriteIndex: 0 },
+  );
+  const group = (offset, x, y, w, h) => control(
+    offset, 4, 'SpriteGroup', 0, x, y, w, h, [], { slots: [{ set: 2, data: 1 }] },
+  );
+  const makeTree = (children) => createRop6FormTree({
+    formId: 93,
+    header: { idWord: 0, x: 0, y: 0, w: 1280, h: 768 },
+    children,
+    regOrder: children,
+  }, { surface: SURFACE });
+  const opAt = (tree, offset) => tree.collectVisibleSprites().find((op) => op.offset === offset);
+
+  const nestedInner = control(200, 10, 'SplitContainer', 0, 50, 50, 200, 200, [
+    sprite(310, 100, 100, 200, 200),
+    group(320, 120, 120, 50, 50),
+  ], {});
+  const nestedOuter = control(100, 9, 'Panel', 0, 0, 0, 200, 200, [nestedInner], {});
+  const nestedTree = makeTree([nestedOuter]);
+  const nestedSprite = opAt(nestedTree, 310);
+  assert.ok(nestedSprite);
+  assert.deepEqual(nestedSprite.rect, { x: 150, y: 150, w: 200, h: 200 });
+  assert.deepEqual(nestedSprite.clip, { x: 50, y: 50, w: 150, h: 150 });
+  const nestedGroup = opAt(nestedTree, 320);
+  assert.ok(nestedGroup);
+  assert.deepEqual(nestedGroup.clip, { x: 50, y: 50, w: 150, h: 150 });
+  nestedSprite.clip.x = -1;
+  assert.equal(nestedGroup.clip.x, 50, 'emitted clips are independent copies');
+  assert.deepEqual(opAt(nestedTree, 310).clip, { x: 50, y: 50, w: 150, h: 150 });
+
+  const zeroInner = control(220, 18, 'SplitCell', 0, 150, 0, 100, 100, [sprite(330, 0, 0, 10, 10)], {});
+  const zeroOuter = control(120, 9, 'Panel', 0, 0, 0, 100, 100, [zeroInner], {});
+  const zeroTree = makeTree([zeroOuter]);
+  const zeroOp = opAt(zeroTree, 330);
+  assert.ok(zeroOp);
+  assert.deepEqual(zeroOp.clip, { x: 150, y: 0, w: 0, h: 100 });
+
+  let draws = 0;
+  const zeroCtx = {
+    globalAlpha: 1,
+    globalCompositeOperation: 'source-over',
+    save() {}, restore() {}, translate() {}, scale() {}, rotate() {},
+    drawImage() { draws += 1; },
+  };
+  const zeroHost = {
+    ensureSprite: (setNo) => (setNo === 2 ? { st: 'ready', parsed: fakeSet() } : { st: 'loading' }),
+    ensureImage: () => ({ st: 'ready', im: { w: 8, h: 8, rgba: new Uint8Array(256) } }),
+  };
+  assert.equal(paintRop6FormTree(zeroCtx, zeroTree, zeroHost), 0, 'zero area clip skips painting');
+  assert.equal(draws, 0);
+
+  const drawPanel = control(400, 15, 'DrawPanel', ROP6_ID_DRAWPAGE, 10, 10, 100, 100, [
+    sprite(410, 80, 80, 60, 60),
+    sprite(420, 90, 90, 60, 60),
+  ], {});
+  const drawTree = makeTree([drawPanel]);
+  assert.deepEqual(drawTree.collectVisibleSprites().map((op) => op.offset), [410]);
+  assert.deepEqual(opAt(drawTree, 410).clip, { x: 10, y: 10, w: 100, h: 100 });
+  assert.equal(drawTree.setDrawPage(400, 1), true);
+  assert.deepEqual(drawTree.collectVisibleSprites().map((op) => op.offset), [420]);
+  assert.deepEqual(opAt(drawTree, 420).clip, { x: 10, y: 10, w: 100, h: 100 });
+});
+
 test('TreePainter: paintRop6FormTree blits through the planner and marks the tree clean', () => {
   const tree = treeFor(1);
   const set = fakeSet();
@@ -511,6 +650,40 @@ test('TreePainter: paintRop6FormTree blits through the planner and marks the tre
   const stored = paintRop6FormTree(paintCtx(), tree, null, store);
   assert.equal(stored, 1, 'the {sets,dims,image} store path paints too');
   assert.equal(paintRop6FormTree(paintCtx(), null, host), 0);
+});
+
+test('cached form art clips match retained tree ops on all shipped forms', () => {
+  const inherited = { x: 10, y: 10, w: 100, h: 100 };
+  assert.deepEqual(rop6FormDrawClip(9, { x: 0, y: 0, w: 50, h: 60 }, inherited), { x: 10, y: 10, w: 40, h: 50 });
+  const spriteClip = rop6FormDrawClip(3, { x: 0, y: 0, w: 5, h: 5 }, inherited);
+  assert.deepEqual(spriteClip, inherited);
+  assert.notEqual(spriteClip, inherited);
+  assert.deepEqual(rop6FormDrawClip(4, { x: 0, y: 0, w: 5, h: 5 }, inherited), inherited);
+  assert.deepEqual(rop6FormDrawClip(0, { x: 0, y: 0, w: 50, h: 60 }, inherited), { x: 10, y: 10, w: 40, h: 50 });
+
+  let totalOps = 0;
+  for (const [index, form] of FORMS.entries()) {
+    const formId = index + 1;
+    const art = rop6CachedFormArt({ st: 'ready', form, bytes: bytesOf(formId) }, INFO);
+    assert.ok(art, `form ${formId} has cached art`);
+    assert.ok(art.tree, `form ${formId} has a retained tree`);
+    for (const node of allNodes(art.tree)) {
+      assert.ok(art.clipByOff.has(node.offset), `form ${formId} offset ${node.offset} has a cached clip`);
+    }
+    const ops = art.tree.collectVisibleSprites();
+    totalOps += ops.length;
+    for (const op of ops) {
+      assert.deepEqual(art.clipByOff.get(op.offset), op.clip, `form ${formId} offset ${op.offset} clipByOff matches op clip`);
+      const named = op.name ? art.byName.get(op.name) : null;
+      if (named && named.offset === op.offset) {
+        assert.deepEqual(named.clipRect, op.clip, `form ${formId} offset ${op.offset} clipRect matches op clip`);
+      }
+    }
+  }
+  assert.ok(totalOps > 0, 'shipped forms emit visible sprite ops');
+
+  const art13 = rop6CachedFormArt({ st: 'ready', form: formOf(13), bytes: bytesOf(13) }, INFO);
+  assert.deepEqual(art13.clipByOff.get(216), { x: 417, y: 207, w: 435, h: 421 });
 });
 
 test('ui-art-host: rop6CachedFormArt reuses the retained tree and normalized slots', () => {

@@ -14,11 +14,12 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { parseRoP6Tables, getRoP6Text, getRoP6Cell } from '../../../src/packs/rop6/core/tables.js';
-import { createRoP6Boot, createRoP6PlayLoop } from '../../../src/packs/rop6/host/boot.js';
+import { createRoP6Boot, createRoP6EpisodeWiring, createRoP6PlayLoop } from '../../../src/packs/rop6/host/boot.js';
 import { createRop6HostState } from '../../../src/packs/rop6/host/state.js';
 import { createRop6IngameMenusHost } from '../../../src/packs/rop6/host/ingame-menus.js';
 import { createRop6HubMenusHost } from '../../../src/packs/rop6/host/hub-menus.js';
 import { createRop6OverlaysHost } from '../../../src/packs/rop6/host/overlays.js';
+import { installPointerDown } from '../../../src/packs/rop6/host/frame-input.js';
 import { createRop6ToolsHost } from '../../../src/packs/rop6/host/tools-transfer.js';
 import { parseRoP6Form, ROP6_ID_HIDDEN, ROP6_ID_DRAWPAGE, ROP6_ID_SELF_HIT } from '../../../src/packs/rop6/ui/forms.js';
 import { rop6AdjustFormTree } from '../../../src/packs/rop6/ui/summary.js';
@@ -45,6 +46,9 @@ import {
   rop6CachedFormArt, rop6PaintHudArt, rop6PaintInvenArt, rop6PaintTalkExtraOverlay,
   rop6PaintCouponArt, rop6PaintEpisodeArt,
 } from '../../../src/packs/rop6/render/ui-art-host.js';
+import { parseRoP6SpriteSet } from '../../../src/packs/rop6/render/sprite.js';
+import { rop6CutPeriodTicks, rop6SlotCuts } from '../../../src/packs/rop6/render/spritestate.js';
+import { createRoP6EpisodeModeMachine, roP6EpisodeRowsModel, rop6EpisodeEntryHit } from '../../../src/packs/rop6/ui/screens.js';
 import { mountRoP6Recommend } from '../../../src/packs/rop6/ui/coupon.js';
 import { mountRoP6ShopMenu } from '../../../src/packs/rop6/ui/shop.js';
 import { planRoP6ShopMenu } from '../../../src/packs/rop6/render/shop-paint.js';
@@ -915,6 +919,79 @@ test('P1-22: rop6NarrEnsure warms Form 7 before Form 16', () => {
   assert.equal(hostState.overlays.mono.mono.text, '본문');
 });
 
+test('Form 28 preserves the underlying canvas until an episode is selected', () => {
+  const events = [];
+  const host = spriteHost(events);
+  rop6PaintEpisodeArt(host, {
+    w: { model: { rows: [] }, selected: -1 },
+    rows: [], sidePage: 0, tabs: [], counts: [0, 0, 0], hasContinue: false,
+    scState: null, fadeAlpha: 100, tick: 45,
+  });
+  assert.ok(events.some((e) => e[0] === 'ensureSprite' && e[1] === 249), 'close button still paints');
+  assert.ok(!events.some((e) => e[0] === 'fillRect' && e.slice(2).join(',') === '0,0,1280,768'),
+    'the unselected form has no background of its own');
+});
+
+test('Form 28 restores the chapter background, names and synopsis after each list slide', () => {
+  const { rows, count } = TABLES.sheets.SET_15;
+  const model = roP6EpisodeRowsModel({ records: rows, count, textAt: (off) => getRoP6Text(TABLES, off), epiStateOf: () => 2 });
+  assert.deepEqual(model.rows.slice(0, 6).map((r) => [r.titleSet, r.backgroundSet]),
+    [[248, 542], [564, 543], [565, 544], [566, 545], [567, 546], [568, 547]]);
+  const mode = createRoP6EpisodeModeMachine();
+  const counts = [15, 0, 0];
+  const events = [];
+  const host = spriteHost(events, { 251: spriteParsed([oneCut, { cuts: [oneCut.cuts[0], oneCut.cuts[0]] }]) });
+  host.fontReady = () => true;
+  const paint = (tick) => {
+    events.length = 0;
+    const ready = rop6PaintEpisodeArt(host, {
+      w: { model, selected: 0 }, rows: [], sidePage: 0, tabs: [], counts, hasContinue: true,
+      scState: null, fadeAlpha: 100, tick, downTick: mode.state.downAppear ? tick : null, vis: mode.visibility(counts),
+    });
+    const full = events.findIndex((e) => e[0] === 'fillRect' && e.slice(2).join(',') === '0,0,1280,768');
+    const bg = events.findIndex((e) => e[0] === 'ensureSprite' && e[1] === 542);
+    assert.ok(full >= 0 && bg > full, 'clear even while the background sprite is loading');
+    assert.ok(events.some((e) => e[0] === 'ensureSprite' && e[1] === 248), 'chapter title requested');
+    assert.equal(events.some((e) => e[0] === 'drawText' && e[1] === model.rows[0].summary), !mode.state.listShown);
+    return ready;
+  };
+  mode.init();
+  assert.equal(paint(0), false, 'main Down is still appearing');
+  assert.equal(paint(2), true, 'Down enters the steady state on the last cut');
+  mode.downAppearEnd();
+  mode.down(0, counts, 0);
+  paint(3);
+  assert.ok(events.some((e) => e[0] === 'transform' && e[6] === 527), 'list starts below the overview');
+  while (mode.tick()?.slide !== undefined) { /* guest ticks */ }
+  assert.ok(mode.back().close);
+  mode.tick();
+  paint(18);
+  while (mode.tick()?.slide !== undefined) { /* guest ticks */ }
+  assert.equal(mode.visibility(counts).overviewLive, true);
+  assert.equal(paint(30), true);
+});
+
+test('Form 28 reads the selected episode’s live profile and collection switches', () => {
+  let owned = false;
+  const loop = {
+    startEpisode: () => {}, getClearGoalState: () => 0, bigGoalIdx: () => -1, epiState: () => 2,
+    collectionSw: () => ({ getExtra: (kind) => kind === 0 || owned ? 1 : 0 }),
+    gameSwitch: () => ({ getSwitchCharProfile: () => owned ? 1 : 0 }),
+  };
+  const w = createRoP6EpisodeWiring({ tables: TABLES, loop, selected: 1 });
+  const partial = w.model.rows[1];
+  assert.deepEqual(partial.completion, { epi: 1, got: 14, total: 61, pct: 22 });
+  assert.equal(partial.achievementText, '에피소드 달성도 22%');
+  owned = true;
+  assert.equal(w.selectEpisode(1).model.rows[1].completion.pct, 100);
+});
+
+test('Form 28 hidden Continue lets the overlapping edge reach New Game', () => {
+  assert.equal(rop6EpisodeEntryHit(641, 420, true).entry, 'continue');
+  assert.equal(rop6EpisodeEntryHit(641, 420, false).entry, 'new');
+  assert.equal(rop6EpisodeEntryHit(641, 470, false), null);
+});
+
 test('P1-22: Episode Form 28 Kind-3 scrollbar skin track blits its single slot', () => {
   const events = [];
   const host = fakeOverlayHost(events);
@@ -957,4 +1034,367 @@ test('P1-22: Form 35 menu-reach verdict documents its 14 touchless controls', ()
   const walk = (n) => { total += 1; for (const ch of n.children || []) walk(ch); };
   for (const ch of form.children) walk(ch);
   assert.equal(total, 14, 'the shipped blob really carries 14 controls');
+});
+
+// ItemPop host lifecycle against the shipped cut periods.
+/**
+ * Build a real overlays host on a synthetic play lane with a large host tick.
+ * @param {{mergeResult?: any}} [opts] inventory close result
+ * @returns {{hostState: any, canvas: any, oh: any, play: any, calls: any, pop: () => any, step: (n?: number) => void}}
+ */
+function makeItemPopRig(opts = {}) {
+  const hostState = createRop6HostState();
+  const canvas = { dataset: {}, width: 1280, height: 768 };
+  const calls = { close: [], merge: 0, mergeInput: [], start: [] };
+  const play = {
+    events: () => [], waits: () => [], saveOpt: () => {},
+    surfaceDeps: () => ({ tables: TABLES, option9: [1, 1, 0, 1, 50, 60, 100, 0, 0], infoBytes: INFO, formBytes: blob(21) }),
+    closePopup: () => calls.close.push({ owner: hostState.overlays.itempop, state: canvas.dataset.rop6ItemPop, left: canvas.dataset.rop6ItemPopLeft, closing: canvas.dataset.rop6ItemPopClosing }),
+    invenMergePopClose: () => { calls.merge += 1; return opts.mergeResult ?? { fired: 15 }; },
+    startBlock: (fired) => calls.start.push(fired),
+  };
+  const oh = createRop6OverlaysHost({
+    hostState, canvas, surface: canvas, boot: { tables: TABLES }, tkRun: 780,
+    design: { w: 1280, h: 768 }, rop6DpCss: { w: 1280, h: 768 },
+    assetsHost: { infoBytes: INFO }, rop6FetchForm: (n) => formRec(n),
+    rop6DsSet: (k, v) => { canvas.dataset[k] = v; },
+    rop6CeMissionLocationText: () => '', toolsHost: () => ({}),
+    theaterHost: () => ({ hasPendingInput: () => false }), mode: 'play', play,
+  });
+  const step = (n = 1) => { for (let i = 0; i < n; i += 1) oh.surfacesFrame(); };
+  return { hostState, canvas, oh, play, calls, step, pop: () => hostState.overlays.itempop?.pop };
+}
+
+test('Shipped Form 6 and 15 slots carry the measured cut periods', () => {
+  const parsed = new Map();
+  const parsedFor = (set) => {
+    if (!parsed.has(set)) {
+      const rel = path.join(ASSETS6, 'blobs', 'sprite.png', `1_${set}.bin`);
+      parsed.set(set, parseRoP6SpriteSet(new Uint8Array(fs.readFileSync(rel)), set));
+    }
+    return parsed.get(set);
+  };
+  const periods = (formIdx, name) => {
+    const slots = rop6CachedFormArt(formRec(formIdx), INFO)?.slotsByName.get(name);
+    assert.ok(slots, `${name} slots resolve`);
+    return slots.map((s) => rop6CutPeriodTicks(rop6SlotCuts(s, parsedFor)));
+  };
+  assert.deepEqual(periods(5, '_sgMissionBack').slice(0, 3), [15, 40, 10]);
+  assert.deepEqual(periods(5, '_sprMissionComp'), [58]);
+  for (const name of ['_sgPopBack0', '_sgPopBack1']) {
+    const p = periods(14, name);
+    assert.deepEqual([p[0], p[2]], [19, 25]);
+  }
+});
+
+test('ItemPop ready tap and Escape close only at the terminal tick', () => {
+  const rig = makeItemPopRig();
+  const { oh, canvas, calls, step } = rig;
+  assert.equal(oh.itemPopEnsure(1, 0), true);
+  let pop = rig.pop();
+  assert.deepEqual([pop.state, pop.age, pop.alpha, pop.exitTick, pop.remainingItems], [0, 0, 0, 0, []]);
+  oh.paintOverlayItemPop(rig.hostState.overlays.itempop, () => ({}));
+  assert.equal(canvas.dataset.rop6TxtItemPop, '');
+  step(1);
+  assert.deepEqual([pop.age, pop.alpha, canvas.dataset.rop6ItemPop, canvas.dataset.rop6ItemPopLeft], [1, 10, '0', '1']);
+  step(18);
+  assert.deepEqual([pop.state, pop.age, pop.alpha], [1, 19, 100]);
+  step(17);
+  assert.deepEqual([pop.state, pop.age, pop.exitTick], [1, 36, 0]);
+  assert.deepEqual(oh.itemPopTap(640, 400, 'press'), { k: 'itempop-press' });
+  assert.deepEqual(oh.itemPopTap(640, 400, 'release'), { k: 'itempop-close' });
+  assert.deepEqual([pop.state, pop.age, pop.exitTick, pop.alpha], [2, 36, 0, 100]);
+  assert.deepEqual(oh.itemPopTap(640, 400, 'release'), { k: 'itempop-closing' });
+  assert.equal(pop.exitTick, 0);
+  step(1);
+  assert.deepEqual([pop.age, pop.exitTick, pop.alpha], [37, 1, 90]);
+  assert.deepEqual([canvas.dataset.rop6ItemPop, canvas.dataset.rop6ItemPopLeft, canvas.dataset.rop6ItemPopClosing], ['2', '1', '1']);
+  step(23);
+  assert.deepEqual([pop.age, pop.exitTick, pop.alpha, calls.close.length], [60, 24, 0, 0]);
+  step(1);
+  assert.equal(rig.hostState.overlays.itempop, null);
+  assert.deepEqual(calls.close, [{ owner: null, state: '', left: '', closing: '' }]);
+  assert.deepEqual(pop.tap(), { k: 'itempop-closing' });
+  assert.deepEqual([pop.state, pop.age], [3, 61]);
+  step(2); assert.equal(calls.close.length, 1);
+  assert.equal(oh.itemPopEnsure(2, 1), true);
+  pop = rig.pop();
+  assert.deepEqual([pop.variant, pop.state, pop.age, pop.alpha, pop.exitTick, pop.remainingItems], [1, 0, 0, 0, 0, []]);
+  step(6);
+  assert.equal(oh.activeOverlayEscapeKind(), 'itempop');
+  oh.closeOverlayForEscape('itempop');
+  assert.deepEqual([pop.state, pop.age, pop.exitTick, calls.close.length], [0, 6, 0, 1]);
+  step(13);
+  assert.deepEqual([pop.state, pop.age], [1, 19]);
+  oh.closeOverlayForEscape('itempop');
+  assert.deepEqual([pop.state, pop.exitTick, calls.close.length], [2, 0, 1]);
+  oh.closeOverlayForEscape('itempop');
+  assert.equal(pop.exitTick, 0);
+  step(24);
+  step(1);
+  assert.equal(rig.hostState.overlays.itempop, null);
+  assert.equal(calls.close.length, 2);
+  assert.equal(calls.merge, 0);
+});
+
+test('ItemPop intro presses are ignored and a hold atomic release removes at age 50', () => {
+  const rig = makeItemPopRig();
+  const { oh, canvas, calls, step } = rig;
+  assert.equal(oh.itemPopEnsure(1, 1), true);
+  const pop = rig.pop();
+  step(5);
+  assert.deepEqual(oh.itemPopTap(640, 400, 'press'), { k: 'itempop-press' });
+  assert.deepEqual([pop.age, pop.state, pop.exitTick], [5, 0, 0]);
+  step(2);
+  assert.deepEqual(oh.itemPopTap(640, 400, 'release'), { k: 'itempop-wait' });
+  assert.deepEqual([pop.age, pop.state, pop.exitTick], [7, 0, 0]);
+  assert.deepEqual(oh.itemPopTap(640, 400, 'release'), { k: 'itempop-wait' });
+  step(11);
+  assert.deepEqual(oh.itemPopTap(640, 400, 'press'), { k: 'itempop-press' });
+  assert.deepEqual([pop.age, pop.state], [18, 0]);
+  step(6);
+  assert.deepEqual(oh.itemPopTap(640, 400, 'release'), { k: 'itempop-wait' });
+  assert.deepEqual([pop.age, pop.state, pop.exitTick], [24, 1, 0]);
+  step(1);
+  assert.deepEqual([pop.age, pop.state, pop.alpha, canvas.dataset.rop6ItemPopClosing, canvas.dataset.rop6ItemPopLeft], [25, 1, 100, '', '1']);
+  assert.deepEqual(oh.itemPopTap(640, 400, 'release'), { k: 'itempop-close' });
+  assert.deepEqual([pop.age, pop.state, pop.exitTick], [25, 2, 0]);
+  assert.deepEqual(oh.itemPopTap(640, 400, 'release'), { k: 'itempop-closing' });
+  assert.equal(pop.exitTick, 0);
+  step(1);
+  assert.deepEqual([pop.age, pop.state, pop.exitTick, pop.alpha], [26, 2, 1, 90]);
+  assert.equal(canvas.dataset.rop6ItemPopClosing, '1');
+  step(23);
+  assert.deepEqual([pop.age, pop.exitTick, calls.close.length], [49, 24, 0]);
+  step(1);
+  assert.equal(rig.hostState.overlays.itempop, null);
+  assert.equal(calls.close.length, 1);
+  assert.deepEqual([canvas.dataset.rop6ItemPop, canvas.dataset.rop6ItemPopLeft, canvas.dataset.rop6ItemPopClosing], ['', '', '']);
+});
+
+test('ItemPop inventory dispatch fires or keeps inventory at the terminal tick', () => {
+  for (const firedCase of [true, false]) {
+    const rig = makeItemPopRig({ mergeResult: { fired: firedCase ? 15 : null } });
+    const { oh, canvas, calls, step, hostState } = rig;
+    const inven = { rows: [] };
+    hostState.ingame.inven = inven;
+    hostState.ingame.invenPref.selected = 3;
+    assert.equal(oh.itemPopEnsure(1, 0), true);
+    const pop = rig.pop();
+    pop.fromInven = true;
+    step(19);
+    assert.equal(canvas.dataset.rop6ItemPopLeft, '1');
+    assert.deepEqual(oh.itemPopTap(640, 400, 'release'), { k: 'itempop-inven' });
+    assert.deepEqual([pop.state, pop.exitTick, pop.remainingItems], [2, 0, []]);
+    step(24);
+    assert.deepEqual([pop.state, pop.exitTick, calls.merge, calls.close.length], [2, 24, 0, 0]);
+    step(1);
+    assert.equal(hostState.overlays.itempop, null);
+    assert.equal(canvas.dataset.rop6ItemPopLeft, '');
+    assert.deepEqual([calls.merge, calls.start, calls.close.length], [1, firedCase ? [15] : [], 0]);
+    if (firedCase) {
+      assert.equal(canvas.dataset.rop6InvenTap, 'mergefired:15');
+      assert.equal(canvas.dataset.rop6Inven, 'fired:15');
+      assert.deepEqual([hostState.ingame.inven, hostState.ingame.invenPref.selected], [null, -1]);
+    } else {
+      assert.equal(canvas.dataset.rop6InvenTap, 'mergepop-empty');
+      assert.equal(hostState.ingame.inven, inven);
+      assert.equal(hostState.ingame.invenPref.selected, 3);
+    }
+  }
+});
+
+test('ItemPop SET_12 row 23 grants advance in hold before script 16 fires at age 68', () => {
+  const s12 = TABLES.sheets.SET_12;
+  const dv = new DataView(s12.rows.buffer, s12.rows.byteOffset + 23 * s12.stride, s12.stride);
+  assert.deepEqual([dv.getUint16(0, true), dv.getUint16(2, true)].sort((a, b) => a - b), [45, 76]);
+  assert.deepEqual([dv.getInt16(4, true), dv.getInt16(6, true), dv.getInt16(8, true)], [77, 76, -1]);
+  assert.equal(dv.getInt32(12, true), 16);
+  const rig = makeItemPopRig({ mergeResult: { fired: 16 } });
+  const { oh, canvas, calls, step, hostState, play } = rig;
+  play.invenMerge = (from, to) => {
+    calls.mergeInput.push([from, to]);
+    return { rc: 2, row: 23, mergeScript: 16, popup: { itempop: true }, fired: null };
+  };
+  hostState.ingame.inven = { rows: [] };
+  hostState.ingame.invenPref.selected = 2;
+  const ingame = createRop6IngameMenusHost({
+    hostState, rop6HostState: hostState, canvas,
+    boot: { tables: TABLES, gameSwitch: {} }, assetsHost: { infoBytes: INFO }, play,
+    rop6FetchForm: (n) => formRec(n), rop6ItemPopEnsure: oh.itemPopEnsure,
+    rop6PopupOpen: (opts) => oh.popupOpen(opts), rop6UiSound: (name) => oh.uiSound(name),
+    rop6CeFeedSlmNames: () => {}, rop6CeMissionLocationText: () => '',
+    rop6PopupMountReady: () => false, rop6AttachCostumeCatalog: () => {}, rop6CouponNetEnsure: () => null,
+  });
+  const routed = ingame.rop6InvenRoute({ type: 'rop6-inven-add', from: 0, to: 1 }, null);
+  assert.deepEqual(calls.mergeInput, [[0, 1]]);
+  assert.deepEqual([routed.result.row, routed.result.mergeScript], [23, 16]);
+  assert.equal(canvas.dataset.rop6InvenTap, 'add:0+1:itempop:16');
+  const pop = rig.pop();
+  assert.deepEqual([pop.itemIdx, pop.remainingItems, pop.fromInven, pop.variant, pop.age], [77, [76], true, 0, 0]);
+  step(34);
+  assert.deepEqual([pop.state, pop.age, canvas.dataset.rop6ItemPopLeft], [1, 34, '2']);
+  assert.deepEqual(oh.itemPopTap(640, 400, 'press'), { k: 'itempop-press' });
+  step(2);
+  assert.deepEqual(oh.itemPopTap(640, 400, 'release'), { k: 'itempop-next', itemIdx: 76 });
+  assert.deepEqual([pop.itemIdx, pop.remainingItems, pop.state, pop.age, pop.alpha, pop.exitTick], [76, [], 1, 36, 100, 0]);
+  step(1);
+  assert.deepEqual([pop.itemIdx, pop.state, pop.age, canvas.dataset.rop6ItemPopLeft], [76, 1, 37, '1']);
+  step(4);
+  assert.deepEqual(oh.itemPopTap(640, 400, 'press'), { k: 'itempop-press' });
+  step(2);
+  assert.deepEqual(oh.itemPopTap(640, 400, 'release'), { k: 'itempop-inven' });
+  assert.deepEqual([pop.age, pop.state, pop.exitTick], [43, 2, 0]);
+  assert.deepEqual(oh.itemPopTap(640, 400, 'release'), { k: 'itempop-closing' });
+  assert.equal(pop.exitTick, 0);
+  step(24);
+  assert.deepEqual([pop.age, pop.exitTick, calls.merge, calls.start, calls.close.length], [67, 24, 0, [], 0]);
+  assert.ok(hostState.overlays.itempop);
+  step(1);
+  assert.equal(hostState.overlays.itempop, null);
+  assert.deepEqual([pop.age, pop.state, calls.merge, calls.start, calls.close.length], [68, 3, 1, [16], 0]);
+  assert.equal(canvas.dataset.rop6InvenTap, 'mergefired:16');
+  assert.equal(canvas.dataset.rop6Inven, 'fired:16');
+  assert.deepEqual([hostState.ingame.inven, hostState.ingame.invenPref.selected, canvas.dataset.rop6ItemPopLeft], [null, -1, '']);
+  step(1);
+  assert.deepEqual([calls.merge, calls.start], [1, [16]]);
+});
+
+/**
+ * Wire one held pointer over an ItemPop rig through the real down leg.
+ * @param {any} rig rig built by makeItemPopRig
+ * @param {{mode?: string}} [opts] down leg mode, defaults to play
+ * @returns {{press: (pid: number) => void, release: (pid: number) => boolean}}
+ */
+function makeHeldPointer(rig, opts = {}) {
+  const mode = opts.mode ?? 'play';
+  const input = {
+    gate: { isCurrent: () => true }, token: 1, mode, play: rig.play,
+    rop6HostState: rig.hostState, guestInputAllowed: () => true,
+    canvasPoint: (ev) => ({ x: ev.x, y: ev.y }), rop6ToDesign: (p) => ({ x: p.x, y: p.y }),
+    rop6ItemPopTap: rig.oh.itemPopTap, rop6BannerTap: rig.oh.bannerTap,
+    rop6ToolsHost: { consoleScreen: null, couponScreen: null },
+  };
+  installPointerDown(input);
+  const press = (pid) => {
+    if (mode === 'play') rig.hostState.overlays.focusDown.set(pid, 'talent');
+    input.onPointerDown({ pointerId: pid, x: 640, y: 400 });
+  };
+  const release = (pid) => {
+    rig.hostState.overlays.upPointerId = pid;
+    return rig.oh.overlayTap(640, 400);
+  };
+  return { press, release };
+}
+
+test('ItemPop finger held past disappearance has its release consumed once', () => {
+  const rig = makeItemPopRig();
+  const { press, release } = makeHeldPointer(rig);
+  const { oh, calls, step, hostState } = rig;
+  assert.equal(oh.itemPopEnsure(1, 0), true);
+  const pop = rig.pop();
+  step(35);
+  assert.deepEqual([pop.state, pop.age], [1, 35], 'hold state at age 35');
+  press(41);
+  assert.equal(hostState.overlays.itempop.pressId, 41, 'hold finger recorded');
+  step(2);
+  assert.equal(release(41), true, 'hold release is consumed');
+  assert.deepEqual([pop.state, pop.age, pop.exitTick], [2, 37, 0], 'matched press closes');
+  assert.equal(hostState.overlays.itempop.pressId, null, 'matched press clears');
+  assert.equal(hostState.overlays.focusDown.has(41), false, 'hold focus clears');
+  step(20);
+  assert.deepEqual([pop.state, pop.age, pop.exitTick], [2, 57, 20], 'closing at age 57');
+  press(42);
+  assert.equal(hostState.overlays.itempop.pressId, 42, 'closing finger recorded');
+  step(8);
+  assert.equal(hostState.overlays.itempop, null, 'owner clears at disappearance');
+  assert.equal(pop.state, 3, 'pop is dead before the late release');
+  assert.equal(calls.close.length, 1, 'terminal close fires once at disappearance');
+  assert.equal(release(99), false, 'unrelated finger is not consumed while the owner is gone');
+  assert.equal(release(42), true, 'late release of the recorded finger stays consumed');
+  assert.equal(hostState.overlays.focusDown.has(42), false, 'late finger focus owner clears');
+  assert.equal(hostState.overlays.upPointerId, null, 'late finger pointer id clears');
+  assert.equal(calls.close.length, 1, 'late release does not fire close again');
+  step(2);
+  assert.equal(calls.close.length, 1, 'close still fires only once after extra ticks');
+  press(43);
+  assert.equal(release(43), false, 'fresh finger after the late release is not consumed');
+  assert.equal(oh.itemPopEnsure(2, 1), true);
+  const nextPop = rig.pop();
+  assert.notEqual(nextPop, pop, 'replacement pop is a fresh model');
+  step(19);
+  assert.deepEqual([nextPop.state, nextPop.age], [1, 19], 'replacement reaches hold');
+  press(44);
+  assert.equal(hostState.overlays.itempop.pressId, 44, 'replacement records its own finger');
+  step(2);
+  assert.equal(release(44), true, 'replacement hold release is consumed');
+  assert.deepEqual([nextPop.state, nextPop.exitTick], [2, 0], 'replacement matched press closes');
+  step(24);
+  assert.ok(hostState.overlays.itempop, 'replacement still closing before its terminal tick');
+  step(1);
+  assert.equal(hostState.overlays.itempop, null, 'replacement owner clears');
+  assert.equal(calls.close.length, 2, 'replacement close fires once');
+});
+
+test('Blocking goal banner consumes a release after the banner disappears', () => {
+  const rig = makeItemPopRig();
+  const { press, release } = makeHeldPointer(rig);
+  let waits = ['goal'];
+  rig.play.waits = () => waits;
+  assert.equal(rig.oh.bannerEnsure(1, 0), true);
+  const banner = rig.hostState.overlays.banner.banner;
+  rig.step(59);
+  assert.deepEqual([banner.state, banner.age, banner.exitTick], [2, 59, 4], 'banner closing at 59');
+  press(51);
+  rig.step(7);
+  assert.equal(rig.hostState.overlays.banner, null, 'banner owner clears past age 65');
+  waits = ['text'];
+  assert.equal(release(99), false, 'unrelated finger not consumed while the owner is gone');
+  assert.equal(release(51), true, 'late banner release stays consumed');
+  assert.equal(rig.hostState.overlays.focusDown.has(51), false, 'late banner focus clears');
+  assert.equal(rig.hostState.overlays.upPointerId, null, 'late banner pointer clears');
+  press(52);
+  assert.equal(release(52), false, 'fresh text finger not consumed');
+});
+
+// Main menu cashshop help uses the real down leg over the ItemPop rig.
+test('Main menu cashshop help live release falls through and stale release is consumed once', () => {
+  const rig = makeItemPopRig();
+  const { press, release } = makeHeldPointer(rig, { mode: 'mainmenu' });
+  const ov = rig.hostState.overlays;
+  rig.hostState.hub.screen = { kind: 'cashshop', cashHelp: { paint() {}, release() {} } };
+  press(61);
+  assert.equal(release(61), false, 'live help release reaches the hub lane');
+  assert.equal(ov.focusDown.has(61), false, 'live help capture clears');
+  press(62);
+  rig.hostState.hub.screen.cashHelp = null;
+  press(63);
+  assert.equal(release(63), false, 'second finger with no help is not consumed');
+  assert.equal(release(62), true, 'stale release after help removal is consumed');
+  assert.equal(ov.focusDown.has(62), false, 'stale help capture clears once');
+  assert.equal(release(62), false, 'second stale release is not consumed again');
+  press(64);
+  assert.equal(release(64), false, 'fresh finger with no help is not consumed');
+  assert.equal(rig.oh.overlayTap(640, 400), false, 'unowned release with no pointer id still reaches the hub');
+  rig.hostState.hub.screen = null;
+  assert.equal(rig.oh.overlayTap(640, 400), false, 'unowned release with no screen still reaches the hub');
+});
+
+test('Main menu cashshop help release is consumed when replaced or covered', () => {
+  const rig = makeItemPopRig();
+  const { press, release } = makeHeldPointer(rig, { mode: 'mainmenu' });
+  const ov = rig.hostState.overlays;
+  rig.hostState.hub.screen = { kind: 'cashshop', cashHelp: { paint() {}, release() {} } };
+  press(71);
+  rig.hostState.hub.screen.cashHelp = { paint() {}, release() {} };
+  assert.equal(release(71), true, 'replaced help release is consumed');
+  assert.equal(ov.focusDown.has(71), false, 'replaced help capture clears');
+  assert.equal(release(71), false, 'replaced help second release is not consumed');
+  rig.hostState.hub.screen = { kind: 'cashshop', cashHelp: { paint() {}, release() {} } };
+  press(72);
+  ov.popup = { hits: [] };
+  assert.equal(release(72), true, 'popup covered help release is consumed');
+  assert.equal(ov.focusDown.has(72), false, 'popup covered capture clears');
+  ov.popup = null;
+  assert.equal(release(72), false, 'popup covered second release is not consumed');
 });

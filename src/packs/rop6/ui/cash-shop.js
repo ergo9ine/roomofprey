@@ -5,8 +5,9 @@
 // @0x18045e/@0x17f140) fill from ItemPriceInfo::GetPointInfo @0x14fd9c
 // (@0x17fab4 in __Init @0x17f901). The port feeds slots from the bridge's
 // shop/status point_items (5 entries: idx, amount, bonus, krw, price_text,
-// pid); slot name/bonus texts are composed (fmt SET_07 row 156 "%d포인트"),
-// the buy-button text is the bridge price_text verbatim.
+// pid); the slot name uses fmt SET_07 row 78 "%d개" read from
+// [xls+0x18]+0x138 in __Init @T0x1d116a @O0x17f900 and the buy-button text
+// is the bridge price_text verbatim.
 // Buy: m_sgBuyBtn__OnAction @0x17ffdd: busy gates ([0x391] @0x17ffea,
 // [0x394] ldrb @0x17ffec), net-state [0x13eef4]+6==0 @0x17fffa-8000, no pending
 // transaction (bl IsExistTransactionData @0x1d193c @0x180004, else
@@ -29,8 +30,9 @@
 // SubScriptionNoticeBtn has NO bind (dead twin, hit without intent).
 // Close @0x17f861 -> __Disappear @0x17f769; CheckClose @0x17ffa5 invokes the
 // Create-passed owner callback ([0x38c] @0x17ffc0), so close returns to the
-// opener (hub). Slot text colors: name 0xff323232 @0x180106-10, title
-// 0xffe4eef2 @0x17e98e-9e.
+// opener (hub). Native slot glyphs are white with outline shadow
+// 0xff323232 for the name @0x180106-10 and 0xffebe8d6 for the price, and
+// title 0xffe4eef2 @0x17e98e-9e.
 
 import { parseRoP6Form } from './forms.js';
 import { rop6UiFormElements } from './binder.js';
@@ -57,7 +59,8 @@ export function rop6CashShopNoticeState(notices = {}) {
 // Title text (content-matched; the device reads a store cell [store+0x134]
 // @0x17e9c8, whose join is unmapped, so the row is flagged on every plan).
 export const ROP6_CASHSHOP_TITLE_ROW = 77;
-export const ROP6_CASHSHOP_POINT_FMT_ROW = 156;
+// Slot name fmt "%d개" from [xls+0x18]+0x138 in __Init @T0x1d116a @O0x17f900.
+export const ROP6_CASHSHOP_POINT_FMT_ROW = 78;
 
 function dirOf(formBytes, infoBytes) {
   const rawForm = parseRoP6Form(formBytes, { formIndex: ROP6_CASHSHOP_FORM_ID - 1 });
@@ -74,11 +77,12 @@ function slotNameOf(twinName) {
   return m ? Number(m[1]) : -1;
 }
 
+/** Slot display strings with the row 78 count suffix and the bonus display string. */
 export function rop6CashShopSlotTexts(tables, item) {
   const fmt = getRoP6Text(tables, getCell(tables, ROP6_CASHSHOP_POINT_FMT_ROW));
   return {
     name: fmt.replace('%d', String(item.amount)),
-    nameComposed: 'amount+point-suffix',
+    nameComposed: 'amount+count-suffix',
     bonus: item.bonus > 0 ? `+${item.bonus}` : '',
     price: item.priceText,
   };

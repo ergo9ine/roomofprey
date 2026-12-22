@@ -38,6 +38,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { openEpisodeList } from './lib/rop6-touch.mjs';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6');
@@ -219,11 +221,13 @@ async function runMap331(ctx, input) {
     const s = await oracle(page);
     return s.ds.rop6State === 'mainmenu' && /^hub:/.test(String(s.ds.rop6Mainmenu || '')) ? { ok: true, value: s } : { ok: false, detail: `state=${s.ds.rop6State} hub=${s.ds.rop6Mainmenu || '-'}` };
   }, 60000, 'the hub mounted');
+  await dismissEntryGuide(page, 'mainmenu', { pointer: input });
   await tapDesign(page, 247, 340, input);
   await poll(page, async () => {
     const s = await oracle(page);
     return s.ds.rop6State === 'episode' && s.ds.rop6EpisodeReady === 'forms:28,25' ? { ok: true, value: s } : { ok: false, detail: `state=${s.ds.rop6State} ready=${s.ds.rop6EpisodeReady || '-'}` };
   }, 60000, 'the episode screen entered with forms 28 + 25 parsed');
+  await dismissEntryGuide(page, 'episode', { pointer: input });
   // --- 2. the coupon entry -> console -> clear all (real taps + the real DOM fields)
   // The AddBtn twin: one tap, then wait on the oracle; a re-tap happens only
   // while the form-28 strip / form 37 are still streaming in (the tap then
@@ -263,6 +267,7 @@ async function runMap331(ctx, input) {
     return s.ds.rop6Coupon === 'closed:close-twin' ? { ok: true, value: s } : { ok: false, detail: `coupon=${s.ds.rop6Coupon || '-'}` };
   }, 60000, 'the close twin dismissed form 37');
   // --- 3. episode 5's row 233 Start twin
+  await openEpisodeList(page, (x, y) => tapDesign(page, x, y, input));
   const twin = await startTwin(page, slot, mint.epi5.length);
   await tapDesign(page, twin.x + (twin.w >> 1), twin.y + (twin.h >> 1), input);
   const started = await poll(page, async () => {

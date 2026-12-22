@@ -162,13 +162,17 @@ function publishTheaterInputs(h, canvas, oracleStrings) {
   if (!hs || hs.kind !== 'theater' || !hs.screen) {
     canvas.dataset.rop6TheaterHits = '';
     canvas.dataset.rop6TheaterRows = '';
+    canvas.dataset.rop6TheaterHitScreen = '';
     return;
   }
   try {
+    const S = hs.screen.state;
     const o = oracleStrings(hs.screen);
     canvas.dataset.rop6TheaterHits = o.hits;
     canvas.dataset.rop6TheaterRows = o.rows;
-  } catch { /* expected: a publish never breaks the tap */ }
+    // Live hit screen differs from the last action recorded in rop6Theater
+    canvas.dataset.rop6TheaterHitScreen = S ? `screen:${S.screen}${S.popup ? `+${S.popup.form}` : ''}` : '';
+  } catch { /* expected: a publish never breaks the tap */ canvas.dataset.rop6TheaterHitScreen = ''; }
 }
 
 /** @param {any} deps @param {any} set @param {any} imgSet @param {any} cut */

@@ -10,9 +10,9 @@
  *  Evidence is NUMERIC: the page's per-surface text oracle (JSON in the
  *  canvas dataset: glyph count, design box, panel, drawn text, palette set)
  *  plus canvas getImageData ink counts and colours inside the device rects.
- *  No image is ever written or viewed. The narration paints for one frame
- *  (the loop releases the mono park host-side), so its pixels are read by a
- *  MutationObserver in that same frame (observation only, never driving).
+ *  No image is ever written or viewed. The narration fades in over many
+ *  frames so its pixels are read by a MutationObserver in those same
+ *  frames (observation only, never driving).
  *  Helpers are copied from tests/headless/rop6-pp-cases.mjs (not exported).
  */
 import assert from 'node:assert/strict';
@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rop6SaveSlotView } from '../../src/packs/rop6/core/save.js';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6');
@@ -130,23 +131,47 @@ async function driveToHub(page, base, input) {
   await tapDesign(page, 640, 384, input, 700);
   let s = await oracle(page);
   if (s.ds.rop6State === 'screenrate') { await passScreenRate(page, input); s = await oracle(page); }
+  if (s.ds.rop6State === 'mainmenu') await dismissEntryGuide(page, 'mainmenu', { pointer: input });
   return s;
 }
 
-/** The narration frame probe: when the page publishes `rop6TxtMono`, read
- *  that same frame's pixels inside the published glyph box (observation). */
+/** The narration frame probe records one early fade frame and the first
+ *  full hold frame with pixels read in the observer callback. */
 async function installMonoProbe(page) {
   await page.addInitScript(() => {
     window.__txtMono = null;
+    window.__txtMonoEarly = null;
+    const ROWS = [[0, 339, 1280, 42], [0, 384, 1280, 42]];
     const arm = () => {
       const c = document.getElementById('game');
       if (!c) { requestAnimationFrame(arm); return; }
+      const rowInk = (r) => {
+        const sx = c.width / 1280;
+        const sy = c.height / 768;
+        const x0 = Math.max(0, Math.floor(r[0] * sx));
+        const y0 = Math.max(0, Math.floor(r[1] * sy));
+        const w = Math.max(1, Math.min(c.width, Math.ceil((r[0] + r[2]) * sx)) - x0);
+        const h = Math.max(1, Math.min(c.height, Math.ceil((r[1] + r[3]) * sy)) - y0);
+        const d = c.getContext('2d').getImageData(x0, y0, w, h).data;
+        let ink = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          if ((d[i] + d[i + 1] + d[i + 2]) / 3 > 153) ink += 1;
+        }
+        return ink;
+      };
       new MutationObserver(() => {
+        if (window.__txtMono && window.__txtMonoEarly) return;
         const v = c.dataset.rop6TxtMono;
-        if (window.__txtMono || !v || v[0] !== '{') return;
+        if (!v || v[0] !== '{') return;
         let j = null;
         try { j = JSON.parse(v); } catch { return; }
-        if (!j || !j.box) return;
+        if (!j || !j.box || !Array.isArray(j.alphas)) return;
+        const early = j.alphas[0] >= 70 && j.alphas[0] <= 90 && j.alphas[1] === -1;
+        const full = j.alphas[0] === 100 && j.alphas[1] === 100;
+        if (early && !window.__txtMonoEarly) {
+          window.__txtMonoEarly = { alphas: [...j.alphas], rows: ROWS.map(rowInk) };
+        }
+        if (!full || window.__txtMono) return;
         const sx = c.width / 1280;
         const sy = c.height / 768;
         const x0 = Math.max(0, Math.floor(j.box.x * sx));
@@ -165,7 +190,7 @@ async function installMonoProbe(page) {
             maxX = Math.max(maxX, px);
           }
         }
-        window.__txtMono = { j, ink, minX, maxX, sx, sy, cw: c.width, ch: c.height };
+        window.__txtMono = { j, ink, minX, maxX, sx, sy, cw: c.width, ch: c.height, rows: ROWS.map(rowInk) };
       }).observe(c, { attributes: true, attributeFilter: ['data-rop6-txt-mono'] });
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', arm);
@@ -220,6 +245,7 @@ async function newGameFirstLine(ctx, input) {
   const h = await driveToHub(page, baseUrl, input);
   assert.equal(h.ds.rop6State, 'mainmenu', 'hub reached');
   await tapDesign(page, 247, 340, input, 700); // episode twin
+  await dismissEntryGuide(page, 'episode', { pointer: input });
   await tapDesign(page, 641, 361, input, 900); // anchored entry-new twin
   const s = await poll(page, async () => {
     const o = await oracle(page);
@@ -262,14 +288,23 @@ const rop6TxtNewGameDesktop = {
     assertFirstLine(talk, ink);
     const mono = await page.evaluate(() => window.__txtMono);
     assert.ok(mono, 'the opening narration painted (frame probe)');
-    assert.equal(mono.j.s, '본 게임의 내용은 픽션입니다.', `narration text (${mono.j.s})`);
+    assert.equal(mono.j.s, '본 게임의 내용은 픽션입니다.\n동명의 실제 인물, 단체, 장소, 사건과 무관합니다.', `narration text (${mono.j.s})`);
     assert.deepEqual(mono.j.panel, { x: 0, y: 0, w: 1280, h: 768 }, 'the form-16 narration panel');
     assert.ok(mono.ink > 30, `narration ink (${mono.ink})`);
     const mid = ((mono.minX + mono.maxX) / 2) / mono.sx;
     assert.ok(Math.abs(mid - 640) <= 4, `narration centred on GetViewBoxHW 640 (${mid.toFixed(1)})`);
-    assert.equal(mono.j.box.y, 384 - 22, 'y = GetViewBoxHH - (45 >> 1)');
+    assert.equal(mono.j.l, 2, 'both lines of the opening narration');
+    assert.equal(mono.j.box.y, 384 - 45, 'y = GetViewBoxHH - (90 >> 1)');
+    const early = await page.evaluate(() => window.__txtMonoEarly);
+    assert.ok(early, 'the early fade frame painted');
+    assert.ok(early.alphas[0] >= 70 && early.alphas[0] <= 90 && early.alphas[1] === -1, `early fade alphas (${early.alphas})`);
+    assert.ok(early.rows[0] > 30, `early first row ink (${early.rows[0]})`);
+    assert.equal(early.rows[1], 0, `early second row ink (${early.rows[1]})`);
+    assert.deepEqual(mono.j.alphas, [100, 100], 'both lines at full alpha at hold');
+    assert.ok(mono.rows[0] > 30, `hold first row ink (${mono.rows[0]})`);
+    assert.ok(mono.rows[1] > 30, `hold second row ink (${mono.rows[1]})`);
     assert.deepEqual(errs, [], 'no page errors');
-    return { coverage: { maps: [], endings: [], features: ['rop6-txt-newgame-desktop'] }, talk, ink, mono: { s: mono.j.s, ink: mono.ink, mid } };
+    return { coverage: { maps: [], endings: [], features: ['rop6-txt-newgame-desktop'] }, talk, ink, mono: { s: mono.j.s, ink: mono.ink, mid, alphas: mono.j.alphas, rows: mono.rows, early } };
   },
 };
 
@@ -335,15 +370,31 @@ async function mintSave2013(page, base) {
     for (const r of [sr.touch1, sr.touchDecision]) await tapDesign(page, r.x + (r.w >> 1), r.y + (r.h >> 1), 'touch', 500, false);
     await page.waitForTimeout(800);
   }
+  await page.evaluate(() => { const sh = document.getElementById('rop6-shell'); if (sh) sh.style.display = 'none'; });
+  await poll(page, async () => {
+    const v = await oracle(page);
+    return v.ds.rop6State === 'mainmenu' ? { ok: true, value: v } : { ok: false, detail: `state=${v.ds.rop6State}` };
+  }, 30000, 'mint hub mounts');
+  await dismissEntryGuide(page, 'mainmenu', { pointer: 'touch' });
+  const enteredHub = await page.evaluate(() => {
+    const sh = document.getElementById('rop6-shell');
+    try { sh._rop6Hub.tap(247, 340); return { ok: true }; } catch (err) { return { ok: false, text: String(err && err.message ? err.message : err).slice(0, 160) }; }
+  });
+  assert.equal(enteredHub.ok, true, `mint enters the episode screen (${enteredHub.text || ''})`);
+  await dismissEntryGuide(page, 'episode', { pointer: 'touch' });
   const entered = await page.evaluate(() => {
     const sh = document.getElementById('rop6-shell');
-    try { sh._rop6Hub.tap(247, 340); sh._rop6Episode.tapEpisodeEntry('new'); sh._rop6Hub.playEntry(); return { ok: true }; } catch (err) { return { ok: false, text: String(err && err.message ? err.message : err).slice(0, 160) }; }
+    try { sh._rop6Episode.tapEpisodeEntry('new'); sh._rop6Hub.playEntry(); return { ok: true }; } catch (err) { return { ok: false, text: String(err && err.message ? err.message : err).slice(0, 160) }; }
   });
   assert.equal(entered.ok, true, 'mint enters play through the shell');
   await page.waitForTimeout(800);
   for (let taps = 0; taps < 300; taps += 1) {
     const v = await oracle(page);
     if ((v.ds.rop6Save || '') === 'saved:3000') break; // [p6-INT3] RS: the map-3 autosave (was the first 'saved:')
+    if (String(v.ds.rop6EntryGuide || '').indexOf('ingame:1:') === 0) {
+      await dismissEntryGuide(page, 'ingame', { pointer: 'touch' });
+      continue;
+    }
     await tapDesign(page, 640, 384, 'touch', 120, false);
   }
   const store = await page.evaluate(() => ({ save: localStorage.getItem('roomofprey6.save') }));
@@ -378,6 +429,12 @@ const rop6TxtWalkPhone = {
     await bootFresh(page, baseUrl, '');
     await tapDesign(page, 640, 384, 'touch', 700);
     if ((await oracle(page)).ds.rop6State === 'screenrate') await passScreenRate(page, 'touch');
+    await poll(page, async () => {
+      const v = await oracle(page);
+      const ok = v.ds.rop6State === 'mainmenu' && /^hub:/.test(String(v.ds.rop6Mainmenu || ''));
+      return ok ? { ok: true, value: v } : { ok: false, detail: `state=${v.ds.rop6State}` };
+    }, 30000, 'the hub mounts');
+    await dismissEntryGuide(page, 'mainmenu', { pointer: 'touch' });
     await tapDesign(page, 1149, 195, 'touch', 800); // [p6-VPF] F1 hub Continue twin ANCHORED
     // [p6-INT3] RS: the device Continue may hold 'pending:<map>' while the saved map's record
     // lands (it fires when it lands) — wait on the oracle for play, never a fixed settle.
@@ -395,6 +452,10 @@ const rop6TxtWalkPhone = {
     for (; taps < 420 && Date.now() - t0 < 6 * 60 * 1000 && !(got.nameTag && got.choice);) {
       const o = await oracle(page);
       assert.equal(o.ds.rop6State, 'play', 'the walk stays in play');
+      if (String(o.ds.rop6EntryGuide || '').indexOf('ingame:1:') === 0) {
+        await dismissEntryGuide(page, 'ingame', { pointer: 'touch' });
+        continue;
+      }
       const waits = (o.ds.rop6Waits || '').split(',').filter(Boolean);
       if (trail[trail.length - 1] !== o.ds.rop6Block) trail.push(o.ds.rop6Block);
       const nt = json(o.ds.rop6TxtName);
@@ -485,7 +546,7 @@ const rop6TxtWalkPhone = {
  *  touch and the popup paint lane is the production one (not inspect-gated). */
 const rop6TxtPopupPhone = {
   id: 'rop6-txt-popup-phone',
-  title: 'TXT1 phone: a shipped op68 popup (block 69011, advanced by touch) rasterizes its text at slot 1 inside the CommonPop panel (0xffaab8c8 ink)',
+  title: 'TXT1 phone: a shipped op68 popup (block 69011, advanced by touch) rasterizes its text at slot 1 inside the CommonPop panel with white fill and swapped outline 0xffc8b8aa',
   layer: 'browser-live',
   tags: ['mobile', 'touch', 'rop6', 'game6', 'txt'],
   contextOptions: { ...MOBILE },
@@ -508,9 +569,20 @@ const rop6TxtPopupPhone = {
       for (const r of [sr.touch1, sr.touchDecision]) await tapDesign(page, r.x + (r.w >> 1), r.y + (r.h >> 1), 'touch', 500, false);
       await page.waitForTimeout(800);
     }
+    await poll(page, async () => {
+      const v = await oracle(page);
+      return v.ds.rop6State === 'mainmenu' ? { ok: true, value: v } : { ok: false, detail: `state=${v.ds.rop6State}` };
+    }, 30000, 'the hub mounts');
+    await dismissEntryGuide(page, 'mainmenu', { pointer: 'touch' });
+    const enteredHub = await page.evaluate(() => {
+      const sh = document.getElementById('rop6-shell');
+      try { sh._rop6Hub.tap(247, 340); return { ok: true }; } catch (err) { return { ok: false, text: String(err && err.message ? err.message : err).slice(0, 160) }; }
+    });
+    assert.equal(enteredHub.ok, true, `harness enters the episode screen (${enteredHub.text || ''})`);
+    await dismissEntryGuide(page, 'episode', { pointer: 'touch' });
     const entered = await page.evaluate(() => {
       const sh = document.getElementById('rop6-shell');
-      try { sh._rop6Hub.tap(247, 340); sh._rop6Episode.tapEpisodeEntry('new'); sh._rop6Hub.playEntry(); return { ok: true }; } catch (err) { return { ok: false, text: String(err && err.message ? err.message : err).slice(0, 160) }; }
+      try { sh._rop6Episode.tapEpisodeEntry('new'); sh._rop6Hub.playEntry(); return { ok: true }; } catch (err) { return { ok: false, text: String(err && err.message ? err.message : err).slice(0, 160) }; }
     });
     assert.equal(entered.ok, true, `harness entry (${entered.text || ''})`);
     const s0 = await poll(page, async () => {
@@ -523,6 +595,10 @@ const rop6TxtPopupPhone = {
     const trail = [];
     for (; taps < 260 && !got;) {
       const o = await oracle(page);
+      if (String(o.ds.rop6EntryGuide || '').indexOf('ingame:1:') === 0) {
+        await dismissEntryGuide(page, 'ingame', { pointer: 'touch' });
+        continue;
+      }
       if (trail[trail.length - 1] !== o.ds.rop6Block) trail.push(o.ds.rop6Block);
       const pop = o.ds.rop6Popup || '';
       const pt = json(o.ds.rop6TxtPopup);
@@ -553,12 +629,277 @@ const rop6TxtPopupPhone = {
     }
     const body = got.texts.find((t) => t.p === '_pnlText');
     assert.ok(body, 'the body text op painted');
-    assert.ok(near(body.ink.mean, [0xaa, 0xb8, 0xc8], 40), `body ink 0xffaab8c8 (${body.ink.mean})`);
+    // Paint swaps the raw outline 0xffaab8c8 to 0xffc8b8aa and fills glyphs white.
+    assert.ok(body.ink.white > 10, `body white fill ink (${body.ink.white})`);
+    assert.ok(near(body.ink.mean, [255, 255, 255], 8), `body fill ink white (${body.ink.mean})`);
+    const outline = await inkIn(page, body.box, 70, [0xc8, 0xb8, 0xaa, 8]);
+    assert.ok(outline.ink > 10, `body outline ink (${outline.ink})`);
     assert.deepEqual(errs, [], 'no page errors');
     return {
       coverage: { maps: [], endings: [], features: ['rop6-txt-popup-phone'] },
-      taps, trail, popup: { block: got.block, state: got.state, ops: got.ops, texts: got.texts.map((t) => ({ p: t.p, s: t.s, rect: t.rect, box: t.box, ink: t.ink.ink, mean: t.ink.mean })) },
+      taps, trail, popup: { block: got.block, state: got.state, ops: got.ops, bodyOutlineInk: outline.ink, texts: got.texts.map((t) => ({ p: t.p, s: t.s, rect: t.rect, box: t.box, ink: t.ink.ink, mean: t.ink.mean })) },
     };
+  },
+};
+
+/** Typed win0 mono at block 118006 must type partially, hold full and fade out on its own clock.
+ *  The save is staged through the engine writer and every later gesture is the production mouse path.
+ *  The observer only reads tick, mono and text payloads plus pixels in the centred box during each tick. */
+const rop6TxtTypedMonoDesktop = {
+  id: 'rop6-txt-typed-mono-desktop',
+  title: 'TXT1 desktop typed mono at staged block 118006 by mouse Continue with no further input (partial typing, hold and fadeout pixels)',
+  layer: 'browser-live',
+  tags: ['desktop', 'mouse', 'rop6', 'game6', 'txt'],
+  contextOptions: { ...DESKTOP },
+  timeoutMs: 150000,
+  run: async (ctx) => {
+    const { page, baseUrl } = ctx;
+    await installAssets6Shim(page);
+    const errs = collectErrors(page);
+    await page.goto(`${baseUrl}/?game=6`, { waitUntil: 'domcontentloaded' });
+    await page.evaluate(async () => {
+      const save = await import('/src/packs/rop6/core/save.js');
+      try { localStorage.clear(); } catch { /* noop */ }
+      const gs = save.createRoP6GameSwitch({});
+      gs.setCurEpisodeIdx(0);
+      const vmBlob = new TextEncoder().encode(JSON.stringify({ block: 118006, frame: 0, clear: [0, 0, 0] }));
+      save.writeRoP6Save(localStorage, gs, vmBlob, Date.now(), {});
+    });
+    const hub = await driveToHub(page, baseUrl, 'mouse');
+    assert.equal(hub.ds.rop6State, 'mainmenu', 'hub reached');
+    assert.ok(String(hub.ds.rop6Resume || '').startsWith('118006:saved'), `staged save resumes at 118006 (${hub.ds.rop6Resume || '-'})`);
+    const installed = await page.evaluate(() => {
+      const c = document.getElementById('game');
+      if (!c) return false;
+      const rows = [];
+      window.__txtTypedMonoRows = rows;
+      let lastTick = -1;
+      const inkNow = () => {
+        const sx = c.width / 1280;
+        const sy = c.height / 768;
+        const x0 = Math.max(0, Math.floor(500 * sx));
+        const y0 = Math.max(0, Math.floor(350 * sy));
+        const w = Math.max(1, Math.min(c.width, Math.ceil(780 * sx)) - x0);
+        const h = Math.max(1, Math.min(c.height, Math.ceil(415 * sy)) - y0);
+        const d = c.getContext('2d').getImageData(x0, y0, w, h).data;
+        let ink = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          if ((d[i] + d[i + 1] + d[i + 2]) / 3 > 150) ink += 1;
+        }
+        return ink;
+      };
+      const obs = new MutationObserver(() => {
+        const mono = c.dataset.rop6Mono || '';
+        if (!mono.startsWith('0:')) return;
+        const tick = Number.parseInt(String(c.dataset.rop6Tick || '').split('/')[0], 10);
+        if (!Number.isInteger(tick) || tick === lastTick) return;
+        lastTick = tick;
+        let g = null;
+        let alpha = null;
+        try {
+          const j = JSON.parse(c.dataset.rop6TxtMono || '');
+          if (j && Number.isInteger(j.g)) g = j.g;
+          if (j && Array.isArray(j.alphas) && Number.isInteger(j.alphas[0])) alpha = j.alphas[0];
+        } catch { /* an empty payload keeps null numbers for this tick */ }
+        rows.push({ tick, mono, g, alpha, ink: inkNow() });
+      });
+      obs.observe(c, { attributes: true, attributeFilter: ['data-rop6-tick', 'data-rop6-mono', 'data-rop6-txt-mono'] });
+      window.__txtTypedMonoObs = obs;
+      return true;
+    });
+    assert.equal(installed, true, 'typed mono observer installed on the canvas');
+    await tapDesign(page, 1149, 195, 'mouse', 800); // Continue only. No further input advances this narration.
+    const cleared = await poll(page, async () => {
+      const o = await oracle(page);
+      const seen = await page.evaluate(() => (window.__txtTypedMonoRows || []).length);
+      const waits = String(o.ds.rop6Waits || '').split(',').filter(Boolean);
+      const tick = Number.parseInt(String(o.ds.rop6Tick || '').split('/')[0], 10);
+      const done = seen > 0 && !waits.includes('mono');
+      return done ? { ok: true, value: { tick, waits } } : { ok: false, detail: `state=${o.ds.rop6State} mono=${o.ds.rop6Mono || '-'} waits=${waits.join('+') || '-'} rows=${seen}` };
+    }, 60000, 'typed mono wait clears without input');
+    const rows = await page.evaluate(() => {
+      if (window.__txtTypedMonoObs) window.__txtTypedMonoObs.disconnect();
+      return window.__txtTypedMonoRows || [];
+    });
+    const early = rows.filter((r) => r.mono === '0:0,-1' && r.g > 0 && r.g < 7);
+    const hold = rows.filter((r) => r.mono === '0:2,-1' && r.g === 7 && r.alpha === 100);
+    const fade = rows.filter((r) => r.mono === '0:1,-1' && r.alpha >= 10 && r.alpha <= 90);
+    const lateRows = fade.filter((r) => r.alpha <= 40);
+    assert.ok(rows.every((r, i) => i === 0 || r.tick > rows[i - 1].tick), 'mono rows follow the tick clock');
+    assert.ok(early.length > 0, `partial typed frames painted (${rows.length} mono rows)`);
+    assert.ok(hold.length > 0, 'full hold frames painted');
+    assert.ok(fade.length > 0, 'fadeout frames painted');
+    assert.ok(lateRows.length > 0, 'late fadeout frames at alpha 40 or below painted');
+    assert.ok(early[0].tick < hold[0].tick && hold[0].tick < fade[0].tick, 'typed phases painted in tick order');
+    assert.ok(fade[0].tick < cleared.tick, 'fadeout painted before the mono wait cleared');
+    const holdInk = Math.max(...hold.map((r) => r.ink));
+    const earlyInk = early.find((r) => r.ink > 0 && r.ink < holdInk);
+    assert.ok(earlyInk, `some early partial ink is above zero and below hold ink (${holdInk})`);
+    // The strongest late frame (the largest alpha still at most 40) must already carry less bright ink than hold.
+    const late = lateRows.reduce((best, r) => (best && best.alpha >= r.alpha ? best : r), null);
+    assert.ok(late && late.ink < holdInk, `late fade ink below hold ink (late ${late ? late.ink : '-'} against hold ${holdInk})`);
+    assert.deepEqual(errs, [], 'no page errors');
+    return {
+      coverage: { maps: [], endings: [], features: ['rop6-txt-typed-mono-desktop'] },
+      resume: hub.ds.rop6Resume,
+      rows: rows.length,
+      ticks: { early: early[0].tick, hold: hold[0].tick, fade: fade[0].tick, cleared: cleared.tick },
+      early: { g: earlyInk.g, ink: earlyInk.ink, tick: earlyInk.tick },
+      hold: { g: 7, alpha: 100, ink: holdInk },
+      fade: { alphaMin: Math.min(...fade.map((r) => r.alpha)), alphaMax: Math.max(...fade.map((r) => r.alpha)) },
+      late: { alpha: late.alpha, ink: late.ink, tick: late.tick },
+    };
+  },
+};
+
+/** Live tutorial at staged block 38004 through the production mouse path.
+ *  An early release before age 29 is ignored and a later release closes the tutorial
+ *  while the draw observer records body and tag blits by tick. */
+const rop6TxtTutorialDesktop = {
+  id: 'rop6-txt-tutorial-desktop',
+  title: 'TXT1 desktop tutorial at staged block 38004 by mouse Continue with an ignored early tap and a closing tap (body and tag alpha ticks)',
+  layer: 'browser-live',
+  tags: ['desktop', 'mouse', 'rop6', 'game6', 'txt'],
+  contextOptions: { ...DESKTOP },
+  timeoutMs: 150000,
+  run: async (ctx) => {
+    const { page, baseUrl } = ctx;
+    await installAssets6Shim(page);
+    const errs = collectErrors(page);
+    await page.goto(`${baseUrl}/?game=6`, { waitUntil: 'domcontentloaded' });
+    await page.evaluate(async () => {
+      const save = await import('/src/packs/rop6/core/save.js');
+      try { localStorage.clear(); } catch { /* noop */ }
+      const gs = save.createRoP6GameSwitch({});
+      gs.setCurEpisodeIdx(0);
+      const vmBlob = new TextEncoder().encode(JSON.stringify({ block: 38004, frame: 0, clear: [0, 0, 0] }));
+      save.writeRoP6Save(localStorage, gs, vmBlob, Date.now(), {});
+    });
+    const hub = await driveToHub(page, baseUrl, 'mouse');
+    assert.equal(hub.ds.rop6State, 'mainmenu', 'hub reached');
+    assert.ok(String(hub.ds.rop6Resume || '').startsWith('38004:saved'), `staged save resumes at 38004 (${hub.ds.rop6Resume || '-'})`);
+    const installed = await page.evaluate(() => {
+      const c = document.getElementById('game');
+      const ctx = c ? c.getContext('2d') : null;
+      if (!c || !ctx || typeof ctx.drawImage !== 'function') return false;
+      const rows = [];
+      window.__txtTutRows = rows;
+      window.__txtTutReleases = [];
+      const original = ctx.drawImage;
+      const draw = function (...args) {
+        const [dx, dy, dw, dh] = args.slice(1, 5);
+        const kind = args.length === 5 && dw === 1284 && dh === 772 && dx === -2 && dy === -2 ? 'body'
+          : args.length === 5 && dw === 244 && dh === 47 && dx === 1036 && dy === 0 ? 'tag' : null;
+        // Post-play mainmenu reuses the same body geometry so only play rows count
+        if (kind && c.dataset.rop6State === 'play') rows.push({ tick: Number.parseInt(c.dataset.rop6Tick || '', 10), kind, alpha: Math.round(ctx.globalAlpha * 100), dest: [dx, dy], blend: ctx.globalCompositeOperation });
+        return Reflect.apply(original, this, args);
+      };
+      ctx.drawImage = draw;
+      const onUp = () => {
+        if (c.dataset.rop6Tutorial !== 'op240:23') return;
+        window.__txtTutReleases.push(Number.parseInt(c.dataset.rop6Tick || '', 10));
+      };
+      c.addEventListener('pointerup', onUp, true);
+      window.__txtTutRestore = () => {
+        ctx.drawImage = original;
+        c.removeEventListener('pointerup', onUp, true);
+      };
+      return true;
+    });
+    try {
+      assert.equal(installed, true, 'tutorial draw observer installed on the canvas');
+      await tapDesign(page, 1149, 195, 'mouse', 800); // Continue only
+      await poll(page, async () => {
+        const o = await oracle(page);
+        if (o.ds.rop6Tutorial === 'op240:23') return { ok: true, value: o };
+        const waits = String(o.ds.rop6Waits || '').split(',').filter(Boolean);
+        if (waits.includes('text') || waits.includes('mono')) await tapDesign(page, 650, 474, 'mouse', 300);
+        return { ok: false, detail: `state=${o.ds.rop6State} waits=${waits.join('+') || '-'} tutorial=${o.ds.rop6Tutorial || '-'}` };
+      }, 60000, 'tutorial opens');
+      await poll(page, async () => {
+        const n = await page.evaluate(() => (window.__txtTutRows || []).filter((r) => r.kind === 'body').length);
+        return n ? { ok: true, value: n } : { ok: false, detail: `body rows=${n}` };
+      }, 30000, 'tutorial body paints');
+      await tapDesign(page, 644, 383, 'mouse', 350); // the early release tap ignored before age 29
+      await poll(page, async () => {
+        const o = await oracle(page);
+        const bodyAge = await page.evaluate(() => {
+          const bodies = (window.__txtTutRows || []).filter((r) => r.kind === 'body');
+          return bodies.length ? bodies[bodies.length - 1].tick - bodies[0].tick : -1;
+        });
+        const done = bodyAge >= 35 && o.ds.rop6TutorialPhase === 'ready';
+        return done
+          ? { ok: true, value: bodyAge }
+          : { ok: false, detail: `phase=${o.ds.rop6TutorialPhase || '-'} bodyAge=${bodyAge}` };
+      }, 60000, 'tutorial body age reaches 35 in ready phase');
+      const beforeSecond = await page.evaluate(() => ({
+        rows: window.__txtTutRows || [],
+        releases: window.__txtTutReleases || [],
+      }));
+      const stillOpen = await oracle(page);
+      assert.equal(stillOpen.ds.rop6Tutorial, 'op240:23', 'tutorial still open after the early release');
+      assert.equal(stillOpen.ds.rop6TutorialPhase, 'ready', 'tutorial phase ready after the early release');
+      assert.equal(beforeSecond.releases.length, 1, 'only the early release is recorded before the second tap');
+      const bodiesBefore = beforeSecond.rows.filter((r) => r.kind === 'body');
+      assert.ok(bodiesBefore.length, 'tutorial body painted before the second tap');
+      assert.equal(
+        bodiesBefore.find((r) => r.tick - bodiesBefore[0].tick === 33)?.alpha,
+        100,
+        'body alpha at age 33 is full before the second tap',
+      );
+      await tapDesign(page, 644, 383, 'mouse', 350); // the closing release tap
+      await poll(page, async () => {
+        const o = await oracle(page);
+        const releases = await page.evaluate(() => window.__txtTutReleases || []);
+        const done = o.ds.rop6Tutorial !== 'op240:23' && releases.length >= 2;
+        return done
+          ? { ok: true, value: releases }
+          : { ok: false, detail: `tutorial=${o.ds.rop6Tutorial || '-'} releases=${releases.join(',')}` };
+      }, 60000, 'tutorial exit clears after the second observed release');
+      const seen = await page.evaluate(() => ({
+        rows: window.__txtTutRows || [],
+        releases: window.__txtTutReleases || [],
+      }));
+      const bodies = seen.rows.filter((r) => r.kind === 'body');
+      const tags = seen.rows.filter((r) => r.kind === 'tag');
+      assert.ok(bodies.length && tags.length, 'tutorial body and tag draws painted');
+      assert.equal(seen.releases.length, 2, 'exactly two pointerup releases recorded for op240:23');
+      const [earlyReleaseTick, releaseTick] = seen.releases;
+      assert.ok(Number.isInteger(earlyReleaseTick) && Number.isInteger(releaseTick), 'both observed release ticks are integers');
+      const firstBodyTick = bodies[0].tick;
+      assert.ok(earlyReleaseTick >= firstBodyTick && earlyReleaseTick <= firstBodyTick + 28, 'the EARLY release tick is from firstBodyTick through firstBodyTick+28 inclusive');
+      const age = (r) => r.tick - firstBodyTick;
+      const e = releaseTick - firstBodyTick;
+      assert.ok(e >= 29, `the accepted release age is at least 29 (${e})`);
+      const bodyAt = (a) => bodies.find((r) => age(r) === a);
+      assert.ok(tags.every((r) => age(r) >= 28), 'no tag painted before age 28');
+      assert.equal(bodyAt(0)?.alpha, 10, 'age 0 body alpha is 10');
+      assert.equal(bodyAt(8)?.alpha, 90, 'age 8 body alpha is 90');
+      assert.equal(bodyAt(9)?.alpha, 100, 'age 9 body alpha is 100');
+      assert.equal(age(tags[0]), 28, 'the first tag paints at age 28');
+      assert.equal(tags[0].alpha, 10, 'the first tag alpha is 10');
+      assert.deepEqual(bodies.map((r) => r.tick), Array.from({ length: e + 4 }, (_, i) => firstBodyTick + i), 'one body draw per tick through the exit end');
+      assert.deepEqual([0, 1, 2, 3].map((i) => bodyAt(e + i)?.alpha), [80, 60, 40, 20], 'the last four body alphas fade 80 60 40 20');
+      assert.equal(tags.find((r) => age(r) === e)?.alpha, 10, 'the exit tag alpha is 10 at the exit age');
+      assert.equal(tags.find((r) => age(r) === e + 1)?.alpha, 5, 'the exit tag alpha is 5 one tick later');
+      assert.ok(tags.every((r) => age(r) <= e + 1), 'no tag painted after the exit tag frames');
+      assert.ok(seen.rows.every((r) => r.blend === 'source-over'), 'tutorial blits use source-over');
+      assert.deepEqual(errs, [], 'no page errors');
+      return {
+        coverage: { maps: [], endings: [], features: ['rop6-txt-tutorial-desktop'] },
+        resume: hub.ds.rop6Resume,
+        rows: seen.rows.length,
+        bodies: bodies.length,
+        tags: tags.length,
+        firstBodyTick, earlyReleaseTick, releaseTick, exitAge: e,
+        bodyAlphas: { age0: bodyAt(0).alpha, age8: bodyAt(8).alpha, age9: bodyAt(9).alpha, exit: [0, 1, 2, 3].map((i) => bodyAt(e + i).alpha) },
+        firstTag: { age: age(tags[0]), alpha: tags[0].alpha },
+        tagExitAlphas: [e, e + 1].map((a) => tags.find((r) => age(r) === a)?.alpha),
+        blends: [...new Set(seen.rows.map((r) => r.blend))],
+      };
+    } finally {
+      await page.evaluate(() => { if (window.__txtTutRestore) window.__txtTutRestore(); }).catch(() => {});
+    }
   },
 };
 
@@ -567,4 +908,6 @@ export const cases = [
   rop6TxtNewGamePhone,
   rop6TxtWalkPhone,
   rop6TxtPopupPhone,
+  rop6TxtTypedMonoDesktop,
+  rop6TxtTutorialDesktop,
 ];

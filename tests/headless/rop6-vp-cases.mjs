@@ -37,6 +37,8 @@ import { parseRoP6Form } from '../../src/packs/rop6/ui/forms.js';
 import { rop6AdjustFormTree } from '../../src/packs/rop6/ui/summary.js';
 import { rop6UiElementName } from '../../src/packs/rop6/ui/binder.js';
 import { createRoP6GameSwitch, serializeRoP6Save } from '../../src/packs/rop6/core/save.js';
+import { dismissFirstCashHelp } from './lib/rop6-cash-guide.mjs';
+import { dismissEntryGuide } from './lib/rop6-entry-guide.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6');
@@ -573,6 +575,24 @@ const HUB = Object.freeze({
   event: { x: 60, y: 146 },
 });
 
+/**
+ * Tap the hub Episode twin and wait for the episode forms before the entry guide.
+ * The guide call runs only after the ready poll settles the transition.
+ * @param {import('playwright-core').Page} page
+ * @param {string} input tap input kind
+ * @returns {Promise<object>} the settled episode oracle
+ */
+async function enterEpisodeScreen(page, input) {
+  await tapDesign(page, HUB.episode.x, HUB.episode.y, input, 700);
+  const settled = await poll(page, async () => {
+    const v = await oracle(page);
+    const ok = v.ds.rop6State === 'episode' && v.ds.rop6EpisodeReady === 'forms:28,25';
+    return ok ? { ok: true, value: v } : { ok: false, detail: `state=${v.ds.rop6State} ready=${v.ds.rop6EpisodeReady}` };
+  }, 30000, 'the episode screen is up');
+  await dismissEntryGuide(page, 'episode', { pointer: input });
+  return settled;
+}
+
 async function driveToHub(page, base, input) {
   await bootFresh(page, base, '');
   await tapDesign(page, 640, 384, input, 700);
@@ -584,6 +604,11 @@ async function driveToHub(page, base, input) {
       return v.ds.rop6State === 'mainmenu' ? { ok: true, value: v } : { ok: false, detail: `state=${v.ds.rop6State}` };
     }, 30000, 'hub mounts after Decision');
   }
+  s = await poll(page, async () => {
+    const v = await oracle(page);
+    return v.ds.rop6State === 'mainmenu' ? { ok: true, value: v } : { ok: false, detail: `state=${v.ds.rop6State}` };
+  }, 30000, 'hub mounts');
+  await dismissEntryGuide(page, 'mainmenu', { pointer: input });
   return s;
 }
 
@@ -618,6 +643,7 @@ async function enterStagedBlock(page, base, block, input = 'touch', expectBlocks
     s = await oracle(page);
   }
   assert.equal(s.ds.rop6State, 'mainmenu', `hub reached (block ${block})`);
+  await dismissEntryGuide(page, 'mainmenu', { pointer: input });
   await tapDesign(page, 1149, 195, input, 800); // [p6-VPF] F1: anchored continue twin (1019,151,261,88)
   s = await poll(page, async () => {
     const v = await oracle(page);
@@ -797,6 +823,7 @@ const rop6VpWalkPhone = {
       const ok = /^hub:/.test(o.ds.rop6Mainmenu || '') && /^[1-9]\d*\/0\/\d+$/.test(o.ds.rop6MainmenuPaint || '');
       return ok ? { ok: true, value: o } : { ok: false, detail: `hub=${o.ds.rop6Mainmenu} paint=${o.ds.rop6MainmenuPaint}` };
     }, 60000, 'the hub mounts with real sprite art');
+    await dismissEntryGuide(page, 'mainmenu', { pointer: input });
     const t25 = vpAnchored(25, ['m_pnlTouch_PostBoxBtn', 'm_pnlTouch_CharacterBtn', 'm_pnlTouch_EpisodeSelectBtn', 'm_sgBottomBG']);
     const sh = await samplePanels(page, [
       { key: 'postboxDev', ...t25.m_pnlTouch_PostBoxBtn },
@@ -889,6 +916,7 @@ const rop6VpWalkPhone = {
     }
     // CASHSHOP (form 26).
     if (await openSub('pointbuy', (s) => (s.ds.rop6MainmenuScreen || '').indexOf('cashshop') === 0, 'cashshop')) {
+      await dismissFirstCashHelp(page, input);
       const t26 = vpAnchored(26, ['m_sgSlot2_BuyBtn', 'm_pnlSlot2_NameText', 'm_pnlTouch_CloseBtn']);
       const s26 = await samplePanels(page, [
         { key: 'buy2', ...t26.m_sgSlot2_BuyBtn },
@@ -903,12 +931,7 @@ const rop6VpWalkPhone = {
     {
       let s = await oracle(page);
       if (!hubRestored(s)) s = await resyncHub(page, base, input);
-      await tapDesign(page, HUB.episode.x, HUB.episode.y, input, 700);
-      const se = await poll(page, async () => {
-        const v = await oracle(page);
-        const ok = v.ds.rop6State === 'episode' && v.ds.rop6EpisodeReady === 'forms:28,25';
-        return ok ? { ok: true, value: v } : { ok: false, detail: `state=${v.ds.rop6State} ready=${v.ds.rop6EpisodeReady}` };
-      }, 30000, 'the episode screen is up');
+      const se = await enterEpisodeScreen(page, input);
       const t28 = vpAnchored(28, ['m_pnlMissionListArea', 'm_pnlTitleArea', 'm_pnlTouch_MissionList_Close']);
       const s28 = await samplePanels(page, [
         { key: 'list', ...t28.m_pnlMissionListArea },
@@ -996,7 +1019,7 @@ const rop6VpIngamePhone = {
     const { lines, say } = makeLines(ctx);
     const input = 'touch';
     await driveToHub(page, base, input);
-    await tapDesign(page, HUB.episode.x, HUB.episode.y, input, 700);
+    await enterEpisodeScreen(page, input);
     await tapDesign(page, 641, 361, input, 900);
     let s = await oracle(page);
     assert.equal(s.ds.rop6State, 'play', 'entry-new enters play by touch');
@@ -1146,6 +1169,7 @@ const rop6VpIngamePhone = {
       await tapDesign(page, 640, 384, input, 200);
       sF = await oracle(page);
     }
+    await dismissEntryGuide(page, 'ingame', { pointer: input });
     {
       const t1 = vpAnchored(1, ['_pnlTMenuBut', '_pnlTTalk', '_pnlTimer', '_pnlTItemBut']);
       const s1h = await samplePanels(page, [
@@ -1374,6 +1398,12 @@ const rop6VpIngamePhone = {
         if (!/:mode:/.test(String(sR.ds.rop6MenuRow || '')) || !spec) {
           say(`VP ${18 + row} mode${row}: dev=- port=- verdict=KNOWN-DEFECT:vp-menu-mode${row}-unmounted | row=${sR.ds.rop6MenuRow || '-'} driver=${driver || '-'}`);
         } else {
+          if (driver === 'CollectionMenu') {
+            await dismissEntryGuide(page, 'collection', { pointer: input });
+          }
+          if (driver === 'MissionMenu') {
+            await dismissEntryGuide(page, 'mission', { pointer: input });
+          }
           // [p6-VPF] F3: the mode paints its REAL form (bg art + driver
           // content) — the H8 driver-band detector is retired (real titles
           // ink the old drv window legitimately). Settle the art lane, then
@@ -1687,6 +1717,7 @@ async function enterTalent8350(page, base, input) {
     }, 60000, 'hub mounts (talent 8350)');
   }
   assert.equal(s.ds.rop6State, 'mainmenu', 'hub reached (talent 8350)');
+  await dismissEntryGuide(page, 'mainmenu', { pointer: input });
   await tapDesign(page, 1149, 195, input, 900); // [p6-VPF] F1: anchored continue twin (1019,151,261,88)
   s = await poll(page, async () => {
     const v = await oracle(page);
@@ -2128,12 +2159,7 @@ const rop6VpWalkDesktop = {
     const vh = hubReasons.length > 0 ? 'KNOWN-DEFECT:vp-d-hub-art' : (jh.every((j) => j.verdict === 'pass') ? 'pass' : jh.find((j) => j.verdict !== 'pass').verdict);
     say(`VP 25d hub: dev=${vpDevField(25, t25)} port=paint[${hubPaint}] postboxDev[${vpInkShort(sh.panels.postboxDev)}] episode[${vpInkShort(sh.panels.episode)}] bottomBG[${vpInkShort(sh.panels.bottomBG)}] verdict=${vh} | ${[...hubReasons, ...jh.map((j) => j.reasons.join('+'))].filter(Boolean).join(';') || 'desktop hub sampled'}`);
     // Episode fresh + New Game talk + staged choice + HUD.
-    await tapDesign(page, HUB.episode.x, HUB.episode.y, input, 700);
-    await poll(page, async () => {
-      const v = await oracle(page);
-      const ok = v.ds.rop6State === 'episode' && v.ds.rop6EpisodeReady === 'forms:28,25';
-      return ok ? { ok: true, value: v } : { ok: false, detail: `state=${v.ds.rop6State} ready=${v.ds.rop6EpisodeReady}` };
-    }, 30000, 'the episode screen is up');
+    await enterEpisodeScreen(page, input);
     const t28 = vpAnchored(28, ['m_pnlMissionListArea', 'm_pnlTitleArea']);
     const s28 = await samplePanels(page, [
       { key: 'list', ...t28.m_pnlMissionListArea },

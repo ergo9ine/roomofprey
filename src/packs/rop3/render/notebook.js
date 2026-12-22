@@ -24,6 +24,7 @@ import { paintRoP3MainMenuNative, rop3DmAnchorTopLeft } from './mainmenu.js';
 import { describeRoP3ScrollBar } from './menu.js';
 import { describeRoP3CloseUpImage } from './event-closeup.js';
 import { rop3ConstantDrawBorderRectBlending, dmDrawRectRGB, rop3Css565 } from './prim565.js';
+import { hasFbBlit, blitRop3Image } from './rop3-draw.js';
 import { tokenizeRoP3, rope3CharAdvance, ROPE3_COLOR, rop3HfLineWidth } from './text.js';
 import { ROP3_ENG_WIDTHS, ROP3_HF } from './textbox.js';
 import { miniMapFloor, miniMapMot } from '../resources/catalogs.js';
@@ -2118,6 +2119,27 @@ export function rop3NotebookOps(calls, ctx) {
   return ops;
 }
 
+/** GM_DrawEffect mode 4 (V-mirror) / angle 180 (H+V): the MenuFrame_DrawPopupY quads. */
+function paintNotebookGbmTurn(target, op, art) {
+  const img = art?.gbm?.[op.record]?.[op.child];
+  if (!img) throw new Error(`rop3 notebook: ${op.record} child ${op.child} missing (fail closed)`);
+  const [l, t] = rop3DmAnchorTopLeft(op.x, op.y, img.width, img.height, op.anchor);
+  const flipH = op.flip === 8 || op.angle === 180;
+  const flipV = op.flip === 4 || op.angle === 180;
+  if (hasFbBlit(target)) {
+    blitRop3Image(target, img, l, t, { flipH, flipV });
+  } else {
+    const sx = flipH ? -1 : 1;
+    const sy = flipV ? -1 : 1;
+    target.save?.();
+    target.translate?.(l + (sx < 0 ? img.width : 0), t + (sy < 0 ? img.height : 0));
+    target.scale?.(sx, sy);
+    target.drawImage(img, 0, 0);
+    target.restore?.();
+  }
+  return { kind: 'gbmTurn', child: op.child, x: l, y: t, flip: op.flip, angle: op.angle };
+}
+
 /** Paint notebook ops: the leaf-only kinds here, the rest through the shared
  *  painter (sprites, gbm, fills, borders, HF text). */
 export function paintRoP3NotebookOps(target, ops, art) {
@@ -2141,19 +2163,8 @@ export function paintRoP3NotebookOps(target, ops, art) {
       const px = rop3RoundRectPixels(op.x, op.y, op.w, op.h, op.r).map(([x, y]) => ({ kind: 'rect', x, y, w: 1, h: 1, color: op.color }));
       audit.push(...paintRoP3MainMenuNative(target, { kind: 'rop3-notebook', draws: px }, art).audit);
     } else if (op.kind === 'gbmTurn') {
-      // GM_DrawEffect mode 4 (V-mirror) / angle 180 (H+V): the MenuFrame_DrawPopupY quads.
       flush();
-      const img = art?.gbm?.[op.record]?.[op.child];
-      if (!img) throw new Error(`rop3 notebook: ${op.record} child ${op.child} missing (fail closed)`);
-      const [l, t] = rop3DmAnchorTopLeft(op.x, op.y, img.width, img.height, op.anchor);
-      const sx = op.flip === 8 || op.angle === 180 ? -1 : 1;
-      const sy = op.flip === 4 || op.angle === 180 ? -1 : 1;
-      target.save?.();
-      target.translate?.(l + (sx < 0 ? img.width : 0), t + (sy < 0 ? img.height : 0));
-      target.scale?.(sx, sy);
-      target.drawImage(img, 0, 0);
-      target.restore?.();
-      audit.push({ kind: 'gbmTurn', child: op.child, x: l, y: t, flip: op.flip, angle: op.angle });
+      audit.push(paintNotebookGbmTurn(target, op, art));
     } else if (op.kind === 'nbpage') {
       flush();
       paintNbPage(target, op, art?.font ?? null);

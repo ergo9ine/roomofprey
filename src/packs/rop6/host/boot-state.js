@@ -149,6 +149,7 @@ function rop6InitLoopGroup2(rt) {
   rt.session = createRoP6Session({ chunks: rt.boot.chunks, rng: rt.rng, gs: rt.boot.gameSwitch, patchPolicy: rt.patchPolicy, gameState: { goalTypeOf: rt.goalTypeOf, challengeTiers: rt.challengeTiers, summarySet18: rt.summarySet18, extraCounts: rt.extraCounts, goalXls17: rt.goalXls17, mergeTables: rt.mergeTables, charLink: rt.charLink, passCharTable: rt.passCharTable, talentUi: rt.talentUi !== null, patchPolicy: rt.patchPolicy } });
   // [p6-TL] talentUi: the host runs the Talent form
   rt.sceneFx = rt.rop6InitLoopFx(rt.surface, rt.audio, rt.session.gameSwitch, rt.patchPolicy);
+  if (typeof rt.opts?.measureMonoLines === 'function') rt.sceneFx.measureMonoLines = rt.opts.measureMonoLines;
   rt.sceneFx.holdMotionParks = rt.holdMotionParks === true; // [P0-09] dispatch-side mirror (boot-tick passes rt's flag too)
   // [p6-AS step 8] the guest's GameUtilNetwork bound to the offline server
   // (net.js): every net-park emit carries its script task, and the pump in

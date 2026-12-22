@@ -14,6 +14,7 @@ import {
   rop6TheaterFormBatch,
 } from '../../../src/packs/rop6/host/state.js';
 import { createRop6HubMenusHost } from '../../../src/packs/rop6/host/hub-menus.js';
+import { clearRop6EntryModal } from '../../../src/packs/rop6/host/entry-modal.js';
 import { paintRop6HubSubscreen } from '../../../src/packs/rop6/render/play-overlay.js';
 import { parseRoP6Tables } from '../../../src/packs/rop6/core/tables.js';
 import { createRoP6GameSwitch } from '../../../src/packs/rop6/core/save.js';
@@ -189,6 +190,7 @@ test('P6-UI-21: CharacterMenu mode implements target.text, wires live GameSwitch
     const host = { ctx2d, canvas: { width: 1280, height: 768 } };
     paintRop6HubSubscreen({ kind, screen: null }, {
       drawHubBackdrop: () => events.push(['backdrop']),
+      drawShopBackground: () => events.push(['shopBackdrop']),
       paintCi: () => { events.push(['paintCi']); return 1; },
       artHost: () => host,
       tick: 0,
@@ -203,7 +205,14 @@ test('P6-UI-21: CharacterMenu mode implements target.text, wires live GameSwitch
   for (const kind of ['postbox', 'cashshop']) {
     const ev = runHubPaint(kind);
     assert.equal(ev.some((e) => e[0] === 'backdrop'), true, `${kind} modal keeps the dimmed MainMenu hub backdrop`);
+    assert.equal(ev.some((e) => e[0] === 'shopBackdrop'), false, `${kind} modal never swaps in the city backdrop`);
   }
+  const shopEv = runHubPaint('shop');
+  assert.deepEqual(
+    shopEv.map((e) => e[0]),
+    ['shopBackdrop', 'paintCi'],
+    'shop paints only the city backdrop before the Shop UI and never the hub backdrop',
+  );
 });
 
 test('P6-UI-21b: rop6HubOpenCharacter gates fresh save characters as ??? / 0% via live GameSwitch', () => {
@@ -218,8 +227,10 @@ test('P6-UI-21b: rop6HubOpenCharacter gates fresh save characters as ??? / 0% vi
   });
   const charCount = tables.sheets.SET_13.count;
   const gs = createRoP6GameSwitch({ charCount, profileCount: tables.sheets.SET_14.count });
+  const hostState = createRop6HostState();
+  const canvas = { dataset: {}, width: 1280, height: 768 };
   const hub = createRop6HubMenusHost({
-    hostState: createRop6HostState(), canvas: { dataset: {}, width: 1280, height: 768 }, ctx2d: null,
+    hostState, canvas, ctx2d: null,
     boot: { tables, gameSwitch: gs, manifest: {} },
     assetsHost: { infoBytes, getCostumeCatalogFailed: () => false },
     gate: { isCurrent: () => true }, token: 1, patchPolicy: null,
@@ -243,6 +254,13 @@ test('P6-UI-21b: rop6HubOpenCharacter gates fresh save characters as ??? / 0% vi
   assert.equal(fresh.screen.charIndex, -1, 'fresh save leaves no character selected');
   assert.equal(fresh.screen.completionRate, 0, 'fresh save reports 0% completion');
   assert.deepEqual(fresh.screen.charBands().map((b) => b.name), ['???', '???', '???', '???', '???']);
+  assert.equal(canvas.dataset.rop6EntryGuide, 'costume:1:pending');
+  const blocked = hub.hubOpenScreen('character');
+  assert.equal(blocked.refusal, 'rop6-entry-guide-active');
+  // Clearing here only isolates the two menu visits in this non-rendering rig.
+  // It does not mark guide completion for the cleared visit.
+  clearRop6EntryModal(hostState, canvas);
+  assert.equal(canvas.dataset.rop6EntryGuide, '');
   gs.setSwitchCharProfile(0, 1);
   gs.setSwitchChar(0, 1);
   const unlocked = hub.hubOpenScreen('character');

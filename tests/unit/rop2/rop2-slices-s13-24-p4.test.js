@@ -3725,7 +3725,7 @@ test('S19-03 production host route: cold Options UP+OK draws white, row 0 render
   key('ArrowUp');
   key('Enter');
 
-  const ctx = host.canvas.getContext('2d');
+  const ctx = host.renderCtx;
   let fills = new Set();
   const orig = ctx.fillRect;
   ctx.fillRect = function recordFills(x, y, w, h) {

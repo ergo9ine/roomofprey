@@ -37,6 +37,12 @@ import { gameOverPlan, paintGameOverPlan } from '../../../render/native-gameover
 import { createNativeCredits } from '../../../ui/native-credits.js';
 import { creditsPlan, paintCreditsPlan } from '../../../render/native-credits.js';
 import { paintMenuPlan } from '../../../render/native-title-menu.js';
+import {
+  gameOverPlanToDrawList,
+  creditsPlanToDrawList,
+  menuPlanToDrawList,
+  networkPlanToDrawList,
+} from '../render/index.js';
 import { stageAndCommitTerminalPlan } from '../../../ui/native-terminal-compositor.js';
 import {
   createNativeNetworkMenu,
@@ -66,7 +72,7 @@ import { groupChildren } from '../../../resources/assets.js';
 import { describeAcquisitionDraw, mountNativeAcquisitionLayer } from '../../../ui/native-acquisition.js';
 import { TITLE_CADENCE_MS } from '../../../render/title.js';
 import { writeLastGame } from '../../../ui/game-select.js';
-import { getActiveGamePack } from '../../../game/registry.js';
+import { getActiveGamePack } from '../../../game/active-pack.js';
 import {
   isInspectMode,
   registerRop1LaneApi,
@@ -1645,6 +1651,98 @@ function gameOverRetryDue(h, owner, now) {
 }
 
 /**
+ * Game-over paint via the Draw-List IR on fb565, legacy painter otherwise.
+ * @param {any} facade
+ * @param {any} assets
+ * @param {any} stagedPlan
+ * @param {boolean} nativeAlpha
+ * @returns {string}
+ */
+function paintGameOverSurface(facade, assets, stagedPlan, nativeAlpha) {
+  if (facade?.fb?.kind === 'rop1-fb565' && typeof facade.executeUiDrawList === 'function') {
+    facade.executeUiDrawList(gameOverPlanToDrawList(stagedPlan, assets, facade.font));
+    return 'painted';
+  }
+  return paintGameOverPlan(facade, assets, stagedPlan, { nativeAlpha });
+}
+
+/**
+ * Credits paint via the Draw-List IR on fb565, legacy painter otherwise.
+ * @param {any} facade
+ * @param {any} assets
+ * @param {any} stagedPlan
+ * @param {boolean} nativeAlpha
+ * @returns {string}
+ */
+function paintCreditsSurface(facade, assets, stagedPlan, nativeAlpha) {
+  if (facade?.fb?.kind === 'rop1-fb565' && typeof facade.executeUiDrawList === 'function') {
+    facade.executeUiDrawList(creditsPlanToDrawList(stagedPlan, facade.font));
+    return 'painted';
+  }
+  return paintCreditsPlan(facade, assets, stagedPlan, { nativeAlpha });
+}
+
+/**
+ * Title-menu paint via the Draw-List IR on fb565, legacy painter otherwise.
+ * @param {any} renderer
+ * @param {any} assets
+ * @param {any} plan
+ * @param {any} [opts]
+ * @returns {string}
+ */
+function paintTitleMenuSurface(renderer, assets, plan, opts = {}) {
+  if (renderer?.fb?.kind === 'rop1-fb565' && typeof renderer.executeUiDrawList === 'function') {
+    renderer.executeUiDrawList(menuPlanToDrawList(plan, assets, renderer.font, opts));
+    return 'painted';
+  }
+  return paintMenuPlan(renderer, assets, plan, opts);
+}
+
+/**
+ * Network paint via a staged Draw-List on fb565, legacy guarded paint
+ * otherwise. Mirrors `prepareAndPaintNetwork`: assets resolve first,
+ * then the LIVE owner/plan is rechecked before any write. A staged
+ * failure is rethrown (with its original error) so
+ * `paintRankingOverlay` keeps its exact `laneNotify`/stale handling
+ * instead of silently returning `'failed'`.
+ * @param {any} h
+ * @param {any} overlay
+ * @param {any} plan
+ * @param {() => boolean} ownerCurrent
+ * @returns {Promise<string>}
+ */
+async function prepareAndPaintNetworkSurface(h, overlay, plan, ownerCurrent) {
+  const renderer = h.c.renderer;
+  const pack1 = lanePackId(h) === 1;
+  const controller = overlay?.controller;
+  const getCurrent = () => (!pack1 || ownerCurrent() ? controller?.state ?? null : null);
+  if (!(renderer?.fb?.kind === 'rop1-fb565' && typeof renderer.executeDrawListOn === 'function')) {
+    return prepareAndPaintNetwork(renderer, () => rankingArt(h), plan, getCurrent);
+  }
+  const assets = await rankingArt(h);
+  const current = getCurrent();
+  if (!plan || typeof plan.owner !== 'object' || !current
+    || plan.owner !== current.owner || plan.revision !== current.revision) return 'stale';
+  let paintError = null;
+  const status = stageAndCommitTerminalPlan(
+    renderer,
+    assets,
+    plan,
+    (facade, a, p) => {
+      try {
+        return facade.executeUiDrawList(networkPlanToDrawList(p, a, facade.font));
+      } catch (error) {
+        paintError = error;
+        throw error;
+      }
+    },
+    () => ownerCurrent(),
+  );
+  if (status === 'failed') throw paintError ?? new Error('native-network-render: terminal paint failed');
+  return status;
+}
+
+/**
  * Retry the SAME retained GO frame under the SAME live owner.
  * No controller.step, no receipt, no typed callback, no frame skip.
  * Returns true when the failed branch was handled (caller returns).
@@ -1662,7 +1760,7 @@ function retryGameOverOwner(h, now, owner) {
     h.c.renderer,
     owner.assets,
     plan,
-    (facade, assets, stagedPlan) => paintGameOverPlan(facade, assets, stagedPlan, { nativeAlpha: lanePackId(h) === 1 }),
+    (facade, assets, stagedPlan) => paintGameOverSurface(facade, assets, stagedPlan, lanePackId(h) === 1),
     () => {
       if (h.c.state.terminal.terminalGo !== owner) return false;
       if (laneSession(h) !== owner.sessionRef || !laneGateCurrent(h, owner.token) || state.session.request !== owner.token) return false;
@@ -1785,7 +1883,7 @@ function commitGameOverStep(h, owner, result) {
     h.c.renderer,
     owner.assets,
     plan,
-    (facade, assets, stagedPlan) => paintGameOverPlan(facade, assets, stagedPlan, { nativeAlpha: lanePackId(h) === 1 }),
+    (facade, assets, stagedPlan) => paintGameOverSurface(facade, assets, stagedPlan, lanePackId(h) === 1),
     () => {
       if (h.c.state.terminal.terminalGo !== owner) return false;
       if (laneSession(h) !== owner.sessionRef || !laneGateCurrent(h, owner.token)) return false;
@@ -1930,7 +2028,7 @@ function retryCreditsOwner(h, now, owner) {
     h.c.renderer,
     {},
     plan,
-    (facade, assets, stagedPlan) => paintCreditsPlan(facade, assets, stagedPlan, { nativeAlpha: lanePackId(h) === 1 }),
+    (facade, assets, stagedPlan) => paintCreditsSurface(facade, assets, stagedPlan, lanePackId(h) === 1),
     () => {
       if (h.c.state.terminal.terminalCredits !== owner) return false;
       if (laneSession(h) !== owner.sessionRef || !laneGateCurrent(h, owner.token) || state.session.request !== owner.token) return false;
@@ -2008,7 +2106,7 @@ function stepCreditsOwner(h, now, sharedFrame = false) {
     h.c.renderer,
     {},
     plan,
-    (facade, assets, stagedPlan) => paintCreditsPlan(facade, assets, stagedPlan, { nativeAlpha: lanePackId(h) === 1 }),
+    (facade, assets, stagedPlan) => paintCreditsSurface(facade, assets, stagedPlan, lanePackId(h) === 1),
     () => {
       if (h.c.state.terminal.terminalCredits !== owner) return false;
       if (laneSession(h) !== owner.sessionRef || !laneGateCurrent(h, owner.token)) return false;
@@ -2298,7 +2396,7 @@ async function repaintRankingBackdrop(h, overlay, ownerCurrent) {
     const titleAssets = await h.c.api?.resolveTitleArt?.();
     if (!ownerCurrent()) return 'stale';
     const correctedOps = retained.ops.map((op, idx) => (idx === 1 ? { ...op, alpha: 1 } : op));
-    paintMenuPlan(h.c.renderer, titleAssets, { ...retained, ops: correctedOps }, { nativeAlpha: true });
+    paintTitleMenuSurface(h.c.renderer, titleAssets, { ...retained, ops: correctedOps }, { nativeAlpha: true });
     rop1FirePatch(h.c, 'ROP1-B289', 'terminal.paintRankingOverlay.backdropAlpha', {
       fromAlpha: retained.ops[1].alpha,
       toAlpha: 1,
@@ -2466,8 +2564,7 @@ async function paintRankingOverlay(h, token) {
   let status = 'stale';
   try {
     if (pack1) overlay.paintPending = true;
-    status = await prepareAndPaintNetwork(h.c.renderer, () => rankingArt(h), plan,
-      () => (!pack1 || ownerCurrent() ? controller.state : null));
+    status = await prepareAndPaintNetworkSurface(h, overlay, plan, ownerCurrent);
   } catch (error) {
     if (pack1 && !ownerCurrent()) return 'stale';
     laneNotify(h, `순위 화면 자료가 부족합니다: ${error.message}`);

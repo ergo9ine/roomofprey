@@ -736,6 +736,18 @@ function vividImageDataLike(sctx, w, h, data) {
   return img;
 }
 
+function putVividScratchImage(sctx, bounds, dstImg) {
+  if (dstImg && dstImg.data && dstImg.width === bounds.w && dstImg.height === bounds.h) {
+    try {
+      sctx.putImageData(dstImg, 0, 0);
+      return;
+    } catch {
+      /* expected: native canvas rejecting plain ImageData-like mock */
+    }
+  }
+  sctx.putImageData(vividImageDataLike(sctx, bounds.w, bounds.h, dstImg.data), 0, 0);
+}
+
 /** Write blended pixels back at device bounds (clip-safe 'copy' draw). */
 function writeVividBack(ctx, scratch, bounds, dstImg) {
   if (typeof ctx.setTransform === 'function' && typeof ctx.drawImage === 'function') {
@@ -769,8 +781,10 @@ function paintVividLightPart(ctx, part, drawable, fx, geom) {
   const full = readCtxMatrix(ctx) ?? partLocalMatrix(part, fx, geom);
   const bounds = deviceBounds(full, x, y, w, h, ctx);
   if (bounds.w <= 0 || bounds.h <= 0) return 1;
-  const scratch = scratchCanvas(bounds.w, bounds.h, ctx);
-  const sctx = scratch && typeof scratch.getContext === 'function' ? scratch.getContext('2d') : null;
+  const scratch = acquireVividScratchCanvas(bounds.w, bounds.h, ctx);
+  const sctx = scratch && typeof scratch.getContext === 'function'
+    ? scratch.getContext('2d', { willReadFrequently: true })
+    : null;
   if (!sctx || typeof sctx.drawImage !== 'function' || typeof sctx.getImageData !== 'function'
     || typeof sctx.putImageData !== 'function') {
     throw rop5SpriteError('rop5sprite: vivid-light blend needs a scratch canvas context', { blend: fx.blend });
@@ -788,12 +802,13 @@ function paintVividLightPart(ctx, part, drawable, fx, geom) {
   const srcData = sctx.getImageData(0, 0, bounds.w, bounds.h).data;
   const dstImg = ctx.getImageData(bounds.x, bounds.y, bounds.w, bounds.h);
   blendVividLightPixels(dstImg.data, srcData, Math.min(1, Math.max(0, fx.alpha / 100)));
-  sctx.putImageData(vividImageDataLike(sctx, bounds.w, bounds.h, dstImg.data), 0, 0);
+  putVividScratchImage(sctx, bounds, dstImg);
   writeVividBack(ctx, scratch, bounds, dstImg);
   return 1;
 }
 
 const TINT_CANVAS_CACHE = new WeakMap();
+const MAX_TINT_ENTRIES_PER_DRAWABLE = 8;
 
 function scratchCanvasSource(ctx) {
   if (typeof OffscreenCanvas !== 'undefined') return OffscreenCanvas;
@@ -815,10 +830,6 @@ function createScratchCanvas(w, h, ctx) {
   }
 }
 
-function scratchCanvas(w, h, ctx) {
-  return createScratchCanvas(w, h, ctx);
-}
-
 let pooledScratchCanvas = null;
 let pooledScratchSource = null;
 
@@ -828,8 +839,8 @@ function acquireScratchCanvas(w, h, ctx) {
   const source = scratchCanvasSource(ctx);
   if (!source) return null;
   if (pooledScratchCanvas && pooledScratchSource === source) {
-    pooledScratchCanvas.width = w;
-    pooledScratchCanvas.height = h;
+    if (pooledScratchCanvas.width !== w) pooledScratchCanvas.width = w;
+    if (pooledScratchCanvas.height !== h) pooledScratchCanvas.height = h;
     return pooledScratchCanvas;
   }
   pooledScratchCanvas = createScratchCanvas(w, h, ctx);
@@ -837,13 +848,40 @@ function acquireScratchCanvas(w, h, ctx) {
   return pooledScratchCanvas;
 }
 
+let pooledVividCanvas = null;
+let pooledVividSource = null;
+
+function acquireVividScratchCanvas(w, h, ctx) {
+  const source = scratchCanvasSource(ctx);
+  if (!source) return null;
+  if (pooledVividCanvas && pooledVividSource === source) {
+    if (pooledVividCanvas.width !== w) pooledVividCanvas.width = w;
+    if (pooledVividCanvas.height !== h) pooledVividCanvas.height = h;
+    return pooledVividCanvas;
+  }
+  pooledVividCanvas = createScratchCanvas(w, h, ctx);
+  pooledVividSource = pooledVividCanvas ? source : null;
+  return pooledVividCanvas;
+}
+
 function tintDrawable(drawable, w, h, tintColor, ctx) {
   if (!Number.isFinite(tintColor) || w <= 0 || h <= 0) return drawable;
   if (typeof drawable !== 'object' || drawable === null) return drawable;
+  const source = scratchCanvasSource(ctx);
+  if (!source) return drawable;
   const key = `${w}x${h}:${tintColor >>> 0}`;
-  let entry = TINT_CANVAS_CACHE.get(drawable);
-  if (entry?.key === key) return entry.canvas;
-  const canvas = scratchCanvas(w, h, ctx);
+  let record = TINT_CANVAS_CACHE.get(drawable);
+  if (!record || record.source !== source) {
+    record = { source, entries: new Map() };
+    TINT_CANVAS_CACHE.set(drawable, record);
+  }
+  if (record.entries.has(key)) {
+    const hit = record.entries.get(key);
+    record.entries.delete(key);
+    record.entries.set(key, hit);
+    return hit;
+  }
+  const canvas = createScratchCanvas(w, h, ctx);
   const c = canvas && typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
   if (!c) return drawable;
   c.clearRect(0, 0, w, h);
@@ -855,8 +893,11 @@ function tintDrawable(drawable, w, h, tintColor, ctx) {
   c.globalCompositeOperation = 'destination-in';
   c.drawImage(drawable, 0, 0, w, h);
   c.globalCompositeOperation = 'source-over';
-  entry = { key, canvas };
-  TINT_CANVAS_CACHE.set(drawable, entry);
+  record.entries.set(key, canvas);
+  if (record.entries.size > MAX_TINT_ENTRIES_PER_DRAWABLE) {
+    const oldest = record.entries.keys().next().value;
+    record.entries.delete(oldest);
+  }
   return canvas;
 }
 
@@ -1017,6 +1058,8 @@ function paintFrameViaScratch(ctx, entries, bounds) {
   if (!sctx || typeof sctx.drawImage !== 'function') return null;
   if (typeof sctx.save !== 'function' || typeof sctx.restore !== 'function') return null;
   if (entries.some((entry) => entry.part.fx.gray > 0 && !('filter' in sctx))) return null;
+  if (typeof sctx.setTransform === 'function') sctx.setTransform(1, 0, 0, 1, 0, 0);
+  if ('filter' in sctx) sctx.filter = 'none';
   if (typeof sctx.clearRect === 'function') sctx.clearRect(0, 0, bounds.w, bounds.h);
   sctx.globalAlpha = 1;
   sctx.globalCompositeOperation = 'source-over';

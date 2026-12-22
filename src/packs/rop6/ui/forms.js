@@ -81,6 +81,22 @@ export const ROP6_ID_DRAG_MASK = 0x00018000; // bits15-16: move/release drag-end
 export const ROP6_ID_TOUCHABLE_MASK = 0x0001c000; // Touchable: (id&0x1c000)==0x4000 @0x10f2f5-0x10f304
 export const ROP6_ID_DRAWPAGE = 0x00400000; // bit22: DrawPanel single-page hit test @0x1bd1f6
 export const ROP6_ID_MODAL_MASK = 0x01800000; // bits23-24: HitTestImpl/FireEvent gates @0x1bd29a/@0x1bb28a
+
+/**
+ * Runtime id word for one control after sprite construction.
+ * Native provenance is `cflUiSprite::Construct` at original 0x1bc300 and theater 0x246b38.
+ * The clear loop-flag leg calls `StartWithRepeatMode` at original 0x1bc33a and theater 0x246b72.
+ * That helper ORs 0x00080000 into the element word at +0x14 at original 0x1bc2ba and theater 0x246af2.
+ * Raw parsed id words stay unchanged and callers store this value only on runtime copies.
+ * @param {number} kind
+ * @param {number} idWord
+ * @returns {number}
+ */
+export function rop6RuntimeSpriteIdWord(kind, idWord) {
+  const word = idWord >>> 0;
+  if (kind === 3 && (word & 0x00800000) === 0) return (word | 0x00080000) >>> 0;
+  return word;
+}
 // bit0 was pack 5's Register gate; in pack 6 the gate is the record link
 // word (@0x1127b8 reads [el+0x34]). No consumer of id-word bit0 was found in
 // this build — it stays ROP6_UNKNOWN_IDBITS, recorded raw, never interpreted.

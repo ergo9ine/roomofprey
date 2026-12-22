@@ -21,6 +21,8 @@
 | [전 6팩 총람](PACKS_OVERVIEW.md) | 팩별 해상도·자산·`host/` 진입점·PatchPolicy·청크 규모 총람 |
 | [개발·운영 안내](DEVELOPMENT.md) | 실행·빌드·테스트 명령, 모듈 위치, 호스트 입력 정책, 오프라인 로컬 응답 |
 | [QA·검증 가이드](QA_AND_VERIFICATION.md) | 3-도메인(Domain A/B/C) 검증 절차, 명령 매트릭스, 물리 기기 경계, 릴리스 게이트 |
+| [팩 5 화면 검수 가이드](rop5-inspection-plan.md) | 화면별 검수 절차와 수정 전후 비교 결과 |
+| [팩 6 화면 검수 가이드](rop6-inspection-plan.md) | 검수 패널 사용법, 원본과 웹의 화면·입력 대조, 자동 검사와 판정 범위 |
 | [추출 자산 및 6-APK KB](EXTRACTED_ASSETS.md) | 6팩 추출 자산 계약 표, `reference/kb/` 6-APK 역공학 KB, `pack-manifest.v2.json` 및 `< 1 GiB` 프로파일 |
 | [잘린 게임 컨텐츠 43건](CUT_CONTENT_CATALOG.md) | 팩 1~6 미사용·잘린 인게임 컨텐츠 43건(삭제 금지, 영구 보존 목록) |
 | [ROP1 계정 세이브(영구 보류)](ROP1_CLOUD_SAVES.md) | 독립 저장·계정 모듈, 로컬 SQLite API, 검증 방법 및 **영구 보류(제품 런타임 미배선)** 상태 |
@@ -37,7 +39,7 @@
 | 3 · 검은방 3 | [rop3-cleanroom-audit.md](rop3-cleanroom-audit.md) | [rop3-original-bug-candidates.md](rop3-original-bug-candidates.md) | [rop3-original-bug-fixes.md](rop3-original-bug-fixes.md) | `ROP3-B01..B35` + `ROP3-D1` **36**규칙, **108/108** 트리아지 |
 | 4 · 검은방 4 | [rop4-cleanroom-audit.md](rop4-cleanroom-audit.md) | [rop4-original-bug-candidates.md](rop4-original-bug-candidates.md) | [rop4-original-bug-fixes.md](rop4-original-bug-fixes.md) | `ROP4-B01..B44` + `ROP4-D01..D02` **46**규칙, **59/59** 트리아지 |
 | 5 · 회색도시 | [rop5-cleanroom-audit.md](rop5-cleanroom-audit.md) | [rop5-original-bug-candidates.md](rop5-original-bug-candidates.md) | [rop5-original-bug-fixes.md](rop5-original-bug-fixes.md) | `ROP5-B01..B22` + 오프라인 정책 4건, **24/24** 트리아지 |
-| 6 · 회색도시 2 | [rop6-cleanroom-audit.md](rop6-cleanroom-audit.md) | [rop6-original-bug-candidates.md](rop6-original-bug-candidates.md) | [rop6-original-bug-fixes.md](rop6-original-bug-fixes.md) | `ROP6-B01..B24` + 오프라인/호스트 정책 6건, **27/27** 트리아지 |
+| 6 · 회색도시 2 | [rop6-cleanroom-audit.md](rop6-cleanroom-audit.md) · [포팅 결함 11건과 엔딩 검증](rop6-port-fixes.md) | [rop6-original-bug-candidates.md](rop6-original-bug-candidates.md) | [rop6-original-bug-fixes.md](rop6-original-bug-fixes.md) | `ROP6-B01..B24` + 오프라인/호스트 정책 6건, **27/27** 트리아지 |
 
 ## 카테고리 C — 아키텍처 로드맵 및 완료 기준선
 

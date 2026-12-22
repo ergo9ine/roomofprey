@@ -61,7 +61,7 @@
 
 import { BoundedAssetCache, PACK_MEMORY_BUDGETS } from '../../../platform/adapters/resource-scope.js';
 import { ROP4_COUNTER_OK } from '../core/common-record.js';
-import { ROP4_PACK } from '../../../game/registry.js';
+import { ROP4_PACK } from '../../../game/packs/rop4-pack.js';
 import { currentSiteBase } from '../../../resources/assets.js';
 import { buildRoP4RoomDrawList } from '../render/scene.js';
 import { parseRoP4Markup } from '../render/markup.js';
@@ -105,7 +105,7 @@ import {
   readRoP4DisplayLive,
 } from '../render/layout-helpers.js';
 import {
-  paintRoom4, surface565ToRgba4, ROP4_ROOM_LCD, coverResource4, roomSpriteRes4, paintOutOfFrame4, ROP4_COVER_SPRITE,
+  paintRoom4, ROP4_ROOM_LCD, coverResource4, roomSpriteRes4, paintOutOfFrame4, ROP4_COVER_SPRITE,
 } from '../render/roompaint.js';
 import { drawObjects4, makeObjectEnv4 } from '../render/objectrt.js';
 import { Fb565, prepareImage } from '../render/ui565.js';
@@ -117,7 +117,12 @@ import { drawCursor4, drawEffect4 } from '../core/cursor-frame.js';
 import { loadCursorSprites4, makeCursorDrawEnv4 } from '../render/cursordraw.js';
 import { CUR4, cs8 as curS8, cs16 as curS16 } from '../core/cursor-move.js';
 import { runEvtFxOps4 } from '../render/roomfx.js';
-import { createSurface4, pack565v4 } from '../render/prim565.js';
+import { fillRectColor4 } from '../render/prim565.js';
+import {
+  blitRgbaKeyedTo565, paintRop4DialogueStep565, paintRop4Plate565,
+  paintRop4NativeMetricsLines565, paintRop4DebugGeometry565,
+} from '../render/index.js';
+import { rop4WideBox } from '../render/wide-anchor.js';
 import { createRoP4CameraFx, getObjSwitch4 } from '../core/state.js';
 import { createParObjects4, drawParObjects4 } from '../core/room-particles.js';
 import { loadParAssets4 } from '../resources/particle-assets.js';
@@ -126,7 +131,7 @@ import {
   getNativeMxFont, paintNativeMetricsLines, ROP4_NATIVE_FONT_STATUS,
 } from '../render/nativefont.js';
 import { createCp949Encoder } from '../render/mxtext.js';
-import { dialogueSteps, paintDialogueStep, paintPlate, stepLines, ROP4_LCD as ROP4_DIALOGUE_LCD } from '../render/dialoguepaint.js';
+import { dialogueSteps, stepLines, ROP4_LCD as ROP4_DIALOGUE_LCD } from '../render/dialoguepaint.js';
 import { loadRoP4SpriteDef as loadSpriteDefDoc, loadRoP4SpriteDef } from '../render/spritedef.js';
 import {
   evtSprUnitOps,
@@ -139,10 +144,9 @@ import {
   focusChildIndex,
   resolveFocusChild,
   eyeRecordGate,
-  compositeEffectSprite,
 } from '../render/effect-sprites.js';
 import {
-  loadBootJsonSet, initAudioHost, initOptionRow, makeBootSession, bindCanvas2d,
+  loadBootJsonSet, initAudioHost, initOptionRow, makeBootSession, bindCanvas2d, bindRenderer,
 } from './boot-init.js';
 import { initStorageSeams } from './boot-save.js';
 import { buildBootFacade } from './boot-facade.js';
@@ -359,6 +363,12 @@ function activeIcons75(session, sceneId) {
 }
 
 function clearBootCanvas(ctx) {
+  if (ctx.renderer?.fb) {
+    try {
+      ctx.renderer.fb.words.fill(0);
+      return true;
+    } catch { return false; }
+  }
   const { ctx2d, logical } = ctx;
   if (!ctx2d) return false;
   try {
@@ -980,10 +990,44 @@ async function prepareCoverSlot(ctx, frame) {
   frame.coverSlot = roomSpriteRes4(frame.roomFx, coverRes);
 }
 
+function copySurfaceWordsToFb(fb, src) {
+  if (src.w === fb.w && src.h === fb.h) {
+    fb.words.set(src.px);
+    return;
+  }
+  const w = Math.min(src.w, fb.w);
+  const h = Math.min(src.h, fb.h);
+  for (let y = 0; y < h; y += 1) {
+    fb.words.set(src.px.subarray(y * src.w, y * src.w + w), y * fb.w);
+  }
+}
+
+function paintRoomEvtSprLayer(ctx, frame, roomFb) {
+  if (frame.evtSprUnitNow === null || frame.evtSpr?.layer !== 'room') return;
+  try {
+    const done = paintEvtSprUnit565(roomFb, frame.evtSprUnitNow.ops, (rec, child) => evtSprImageOf(ctx, rec, child));
+    frame.evtSpr = { ...frame.evtSpr, painted: true, parts: done.parts, fills: done.fills, skipped: done.skipped };
+  } catch (error) {
+    frame.evtSpr = { ...frame.evtSpr, painted: false, reason: String(error?.message ?? error).slice(0, 160) };
+  }
+}
+
+function roomCameraPaint(frame, room) {
+  return {
+    hidesRoom: frame.roomHides,
+    overlays: [
+      ...(frame.roomFx.covered !== 0 ? ['covered'] : []),
+      ...(frame.roomFx.fadeDark !== 0 ? ['mapDelete'] : []),
+      ...room.ops.filter((o) => o[0] === 'fillRectA' || o[0] === 'fillRectB' || o[0] === 'mask').slice(1).map((o) => o[0]),
+    ],
+    shake: { x: frame.roomOx, y: frame.roomOy },
+    ops: room.ops.length,
+    view: { x: frame.roomFx.viewX, y: frame.roomFx.viewY, w: frame.roomFx.viewW, h: frame.roomFx.viewH, curX: frame.roomFx.curX, curY: frame.roomFx.curY },
+  };
+}
+
 function paintRoomSurface(ctx, frame) {
   const session = ctx.session;
-  const { logical } = ctx;
-  frame.composite = new ImageData(logical.width, logical.height);
   const bgChildren = resolveCallPixels(frame.list.calls[0], frame.pixels);
   const bgChild = bgChildren[0];
   const paintParLayer = (fb, op) => {
@@ -1019,32 +1063,12 @@ function paintRoomSurface(ctx, frame) {
     spriteRes: frame.coverSlot.spriteRes, gray: Boolean(session.game?.grayScale4), patchPolicy: session.patchPolicy,
   });
   frame.coverPaint = frame.coverSlot.receipt() ?? frame.coverPaint;
-  if (frame.evtSprUnitNow !== null && frame.evtSpr?.layer === 'room') {
-    try {
-      const done = paintEvtSprUnit565(room.fb, frame.evtSprUnitNow.ops, (rec, child) => evtSprImageOf(ctx, rec, child));
-      frame.evtSpr = { ...frame.evtSpr, painted: true, parts: done.parts, fills: done.fills, skipped: done.skipped };
-    } catch (error) {
-      frame.evtSpr = { ...frame.evtSpr, painted: false, reason: String(error?.message ?? error).slice(0, 160) };
-    }
-  }
+  paintRoomEvtSprLayer(ctx, frame, room.fb);
   paintOutOfFrame4(room.fb, frame.roomFx);
-  const rgbaFrame = new Uint8ClampedArray(ROP4_ROOM_LCD.w * ROP4_ROOM_LCD.h * 4);
-  surface565ToRgba4(room.fb, rgbaFrame);
-  for (let y = 0; y < logical.height && y < ROP4_ROOM_LCD.h; y += 1) {
-    const n = Math.min(logical.width, ROP4_ROOM_LCD.w) * 4;
-    frame.composite.data.set(rgbaFrame.subarray(y * ROP4_ROOM_LCD.w * 4, y * ROP4_ROOM_LCD.w * 4 + n), y * logical.width * 4);
-  }
-  frame.cameraPaint = {
-    hidesRoom: frame.roomHides,
-    overlays: [
-      ...(frame.roomFx.covered !== 0 ? ['covered'] : []),
-      ...(frame.roomFx.fadeDark !== 0 ? ['mapDelete'] : []),
-      ...room.ops.filter((o) => o[0] === 'fillRectA' || o[0] === 'fillRectB' || o[0] === 'mask').slice(1).map((o) => o[0]),
-    ],
-    shake: { x: frame.roomOx, y: frame.roomOy },
-    ops: room.ops.length,
-    view: { x: frame.roomFx.viewX, y: frame.roomFx.viewY, w: frame.roomFx.viewW, h: frame.roomFx.viewH, curX: frame.roomFx.curX, curY: frame.roomFx.curY },
-  };
+  copySurfaceWordsToFb(ctx.renderer.fb, room.fb);
+  ctx.renderer.fb.markDirty();
+  frame.composite = null;
+  frame.cameraPaint = roomCameraPaint(frame, room);
 }
 
 function readLiveDisplay(ctx, frame) {
@@ -1063,19 +1087,12 @@ function readLiveDisplay(ctx, frame) {
 }
 
 function paintDebugGeometryOverlay(ctx, frame) {
-  const { ctx2d } = ctx;
   const dbgX = frame.roomFx.viewX - frame.roomFx.curX;
   const dbgY = frame.roomFx.viewY - frame.roomFx.curY;
-  ctx2d.strokeStyle = '#fff';
-  for (const d of frame.geometry.doors) ctx2d.strokeRect(d.x + dbgX + 0.5, d.y + dbgY + 0.5, d.w, d.h);
-  ctx2d.strokeStyle = '#888';
-  for (const z of frame.geometry.zones) ctx2d.strokeRect(z.x + dbgX + 0.5, z.y + dbgY + 0.5, z.w, z.h);
+  paintRop4DebugGeometry565(ctx.renderer.fb, frame.geometry, dbgX, dbgY);
 }
 
 function finalizePaintFrame(ctx, frame) {
-  const { ctx2d } = ctx;
-  if (!ctx2d) return;
-  ctx2d.putImageData(frame.composite, 0, 0);
   frame.cameraPaint = {
     ...frame.cameraPaint,
     cells: ctx.session.game?.cameraFx4 ? {
@@ -1093,15 +1110,31 @@ function finalizePaintFrame(ctx, frame) {
   frame.painted = true;
 }
 
+function flushRendererPresent(ctx, frame) {
+  const renderer = ctx.renderer;
+  if (!renderer || renderer._presentBatchDepth !== 0 || !frame.painted) return;
+  renderer._presentDirty = false;
+  try { renderer.present(); } catch { /* expected: a broken host canvas must not lose the composed frame */ }
+}
+
 async function paintRoomComposite(ctx, frame) {
-  if (typeof ImageData !== 'function') return;
+  if (!ctx.renderer) bindRenderer(ctx, null);
+  const renderer = ctx.renderer;
+  renderer.beginPresentBatch();
   try {
     paintRoomSurface(ctx, frame);
     readLiveDisplay(ctx, frame);
     frame.icons75 = await paintIcons75Pass(ctx, frame);
     await paintEffectSpritesPass(ctx, frame);
     finalizePaintFrame(ctx, frame);
-  } catch { frame.painted = false; }
+  } catch { frame.painted = false; } finally {
+    // Clear the dirty flag before releasing the batch so the release does
+    // not also schedule a microtask present: the synchronous flush below
+    // (or the outer batch owner's) is the one present for this frame.
+    renderer._presentDirty = false;
+    renderer.endPresentBatch();
+  }
+  flushRendererPresent(ctx, frame);
 }
 
 function buildPaintReport(ctx, frame) {
@@ -1135,6 +1168,28 @@ function buildPaintReport(ctx, frame) {
   };
 }
 
+function paintIcon75Row(ctx, frame, doc, row) {
+  const { entry, decoded } = row;
+  if (!decoded) return { skipped: `op75 operands ${JSON.stringify(entry?.operands ?? entry)} are not [child,x,y]` };
+  const { child: childIdx, px, py } = decoded;
+  const child = (doc?.children ?? [])[childIdx] ?? null;
+  if (!child) return { skipped: `df2196_0 child ${childIdx} not staged` };
+  const rgba = expandStagedChild(child);
+  const atX = frame.halves.d2 + px;
+  const atY = frame.halves.d4 + py;
+  const box = rop4WideBox(atX, atY, { w: child.w, h: child.h });
+  const wrote = blitRgbaKeyedTo565(ctx.renderer.fb, { w: child.w, h: child.h, rgba }, box.x, box.y);
+  return {
+    child: childIdx,
+    at: { x: atX, y: atY },
+    drawnBox: { x: box.x, y: box.y, w: child.w, h: child.h },
+    w: child.w, h: child.h,
+    wrote,
+    draw: '@0x8000c',
+    host: '@0x843f4',
+  };
+}
+
 async function paintIcons75Pass(ctx, frame) {
   const session = ctx.session;
   if (session.wait !== 'dialogue') return [];
@@ -1148,34 +1203,50 @@ async function paintIcons75Pass(ctx, frame) {
     if (!frame.halves) throw new Error('rop4 op75: live display halves unavailable');
     const cg = await cgPixelsForBoot(ctx);
     const doc = cg.pixels.get('df2196_0');
-    for (const { entry, decoded } of rows) {
-      if (!decoded) {
-        out.push({ skipped: `op75 operands ${JSON.stringify(entry?.operands ?? entry)} are not [child,x,y]` });
-        continue;
-      }
-      const { child: childIdx, px, py } = decoded;
-      const child = (doc?.children ?? [])[childIdx] ?? null;
-      if (!child) {
-        out.push({ skipped: `df2196_0 child ${childIdx} not staged` });
-        continue;
-      }
-      const rgba = expandStagedChild(child);
-      const done = compositeEffectSprite(frame.composite, { w: child.w, h: child.h, rgba },
-        { x: frame.halves.d2 + px, y: frame.halves.d4 + py });
-      out.push({
-        child: childIdx,
-        at: { x: frame.halves.d2 + px, y: frame.halves.d4 + py },
-        drawnBox: done.placedAt,
-        w: child.w, h: child.h,
-        wrote: done.painted,
-        draw: '@0x8000c',
-        host: '@0x843f4',
-      });
-    }
+    for (const row of rows) out.push(paintIcon75Row(ctx, frame, doc, row));
   } catch (error) {
     return [{ skipped: String(error?.message ?? error).slice(0, 160) }];
   }
   return out;
+}
+
+function paintFocus93(ctx, frame, cgFx) {
+  try {
+    const at = focusScreenPos(frame.halves);
+    const raw = ctx.focusCounter310 & 0xff;
+    ctx.focusCounter310 = (ctx.focusCounter310 + 1) & 0xff;
+    const staged = cgFx.pixels.get('df1493_0');
+    const idx = focusChildIndex(raw, (staged?.children ?? []).length);
+    const spr = resolveFocusChild(cgFx.pixels, idx);
+    const box = rop4WideBox(at.x, at.y, { w: spr.w, h: spr.h });
+    const wrote = blitRgbaKeyedTo565(ctx.renderer.fb, spr, box.x, box.y);
+    frame.focus93 = {
+      asset: spr.asset,
+      child: idx,
+      placedAt: { x: at.x, y: at.y },
+      drawnBox: { x: box.x, y: box.y },
+      wrote,
+      paintedPixels: countRop4PaintedPixels(spr.rgba, spr.w * spr.h),
+      key: spr.key,
+      draw: '@0x8373c',
+      arm: '@0x8a558',
+      position: `live display ${frame.liveView.w}x${frame.liveView.h} centre (d2/d4 origin 0, d6/d8 live size — zero baked values)`,
+    };
+  } catch (error) {
+    frame.focus93 = { skipped: String(error?.message ?? error).slice(0, 160) };
+  }
+}
+
+function paintEye25Gate(frame, session) {
+  // op25 fails closed: [evm+0x10C] has no port source — the skip names @0x819ec.
+  const eyeFx = [...session.effects].reverse().find((e) => e?.type === 'battleCheck');
+  if (!eyeFx || eyeFx.applied !== true) return;
+  try {
+    eyeRecordGate({ flagF7: 1 });
+    frame.eye25 = { skipped: 'rop4 effect-sprites: record gate read vanished (unreachable)' };
+  } catch (error) {
+    frame.eye25 = { skipped: String(error?.message ?? error).slice(0, 160) };
+  }
 }
 
 async function paintEffectSpritesPass(ctx, frame) {
@@ -1185,52 +1256,18 @@ async function paintEffectSpritesPass(ctx, frame) {
     const cgFx = await cgPixelsForBoot(ctx);
     const focusFx = [...session.effects].reverse().find((e) => e?.type === 'focusLine');
     const latch2CE = focusFx && focusFx.load === true ? 0 : 0xff;
-    if (focusRecordGate(latch2CE)) {
-      try {
-        const at = focusScreenPos(frame.halves);
-        const raw = ctx.focusCounter310 & 0xff;
-        ctx.focusCounter310 = (ctx.focusCounter310 + 1) & 0xff;
-        const staged = cgFx.pixels.get('df1493_0');
-        const idx = focusChildIndex(raw, (staged?.children ?? []).length);
-        const spr = resolveFocusChild(cgFx.pixels, idx);
-        const done = compositeEffectSprite(frame.composite, spr, { x: at.x, y: at.y });
-        frame.focus93 = {
-          asset: spr.asset,
-          child: idx,
-          placedAt: { x: at.x, y: at.y },
-          drawnBox: done.placedAt,
-          wrote: done.painted,
-          paintedPixels: countRop4PaintedPixels(spr.rgba, spr.w * spr.h),
-          key: spr.key,
-          draw: '@0x8373c',
-          arm: '@0x8a558',
-          position: `live display ${frame.liveView.w}x${frame.liveView.h} centre (d2/d4 origin 0, d6/d8 live size — zero baked values)`,
-        };
-      } catch (error) {
-        frame.focus93 = { skipped: String(error?.message ?? error).slice(0, 160) };
-      }
-    }
-    // op25 fails closed: [evm+0x10C] has no port source — the skip names @0x819ec.
-    const eyeFx = [...session.effects].reverse().find((e) => e?.type === 'battleCheck');
-    if (eyeFx && eyeFx.applied === true) {
-      try {
-        eyeRecordGate({ flagF7: 1 });
-        frame.eye25 = { skipped: 'rop4 effect-sprites: record gate read vanished (unreachable)' };
-      } catch (error) {
-        frame.eye25 = { skipped: String(error?.message ?? error).slice(0, 160) };
-      }
-    }
+    if (focusRecordGate(latch2CE)) paintFocus93(ctx, frame, cgFx);
+    paintEye25Gate(frame, session);
   } catch { /* expected: display-live read failure leaves all three null — never breaks the room paint */ }
 }
 
 function paintPlateOverlay(ctx, frame, nativeFont) {
   const session = ctx.session;
-  const { ctx2d } = ctx;
   const plate = session.plate4 ?? null;
   if (plate === null || session.skipping === true) return null;
   try {
     if (!nativeFont) throw new Error('the native MX font is not installed');
-    const rec = paintPlate(ctx2d, nativeFont, stripNul(hexToBytes(plate.hex), 'plate'), { map: ctx.lastMapSize });
+    const rec = paintRop4Plate565(ctx.renderer.fb, nativeFont, stripNul(hexToBytes(plate.hex), 'plate'), { map: ctx.lastMapSize });
     return rec === null ? null : {
       textId: plate.textId, op: 0x4d, painted: true, placement: rec.placement, start: rec.start, end: rec.end,
       wrap: rec.st.wrap, maxLines: rec.st.maxLines, lineYs: [...new Set(rec.ops.map((o) => o.y))], glyphs: rec.glyphs, bar: rec.bar,
@@ -1240,21 +1277,35 @@ function paintPlateOverlay(ctx, frame, nativeFont) {
   }
 }
 
+function dialogueCaptionMismatch(frame, nativeFx) {
+  const { caption, dialogueRuns } = frame;
+  if (Array.isArray(dialogueRuns) && dialogueRuns[0]?.nativeStep) return false;
+  return caption !== captionForHex(nativeFx.hex);
+}
+
+function nativeDialogueFx(session, frame, nativeFont) {
+  const { caption } = frame;
+  if (!nativeFont || typeof caption !== 'string' || caption.length === 0) return null;
+  const nativeFx = [...session.effects].reverse().find((e) => e?.type === 'dialogue' && e?.hex) ?? null;
+  if (nativeFx && dialogueCaptionMismatch(frame, nativeFx)) return null;
+  return nativeFx;
+}
+
+function askedDialogueStep(steps, dialogueRuns) {
+  const asked = Array.isArray(dialogueRuns) ? dialogueRuns[0]?.nativeStep?.index : undefined;
+  return steps[Number.isInteger(asked) && asked < steps.length ? asked : 0] ?? null;
+}
+
 function paintNativeDialogueOverlay(ctx, frame, nativeFont) {
   const session = ctx.session;
-  const { ctx2d } = ctx;
-  const { caption, dialogueRuns } = frame;
-  let nativeFx = nativeFont && typeof caption === 'string' && caption.length > 0
-    ? [...session.effects].reverse().find((e) => e?.type === 'dialogue' && e?.hex) : null;
-  if (nativeFx && !(Array.isArray(dialogueRuns) && dialogueRuns[0]?.nativeStep) && caption !== captionForHex(nativeFx.hex)) nativeFx = null;
+  const nativeFx = nativeDialogueFx(session, frame, nativeFont);
   if (!nativeFx) return null;
   const bytes = stripNul(hexToBytes(nativeFx.hex), 'dialogue-native');
   const meta = { op: nativeFx.opcode ?? 0x3f, mode: nativeFx.mode ?? 0, map: ctx.lastMapSize };
   const { steps } = dialogueSteps(bytes, meta);
-  const asked = Array.isArray(dialogueRuns) ? dialogueRuns[0]?.nativeStep?.index : undefined;
-  const step = steps[Number.isInteger(asked) && asked < steps.length ? asked : 0];
+  const step = askedDialogueStep(steps, frame.dialogueRuns);
   if (!step) return null;
-  const rec = paintDialogueStep(ctx2d, nativeFont, bytes, step, meta);
+  const rec = paintRop4DialogueStep565(ctx.renderer.fb, nativeFont, bytes, step, meta);
   return {
     native: true, lines: rec.ops.length ? new Set(rec.ops.map((o) => o.y)).size : 0, glyphs: rec.glyphs,
     step: step.index, pages: steps.length, placement: rec.placement, bar: rec.bar,
@@ -1263,28 +1314,34 @@ function paintNativeDialogueOverlay(ctx, frame, nativeFont) {
   };
 }
 
-function paintFallbackDialogueOverlay(ctx, frame) {
-  const { caption, displayW, displayH, textMode, dialogueRuns } = frame;
-  const { canvas, logical, ctx2d } = ctx;
-  if (typeof caption !== 'string' || caption.length === 0) return null;
-  // Native DrawTextFrame @0x83e40 draws body lines at pitch 21 @0x84108 inside a
-  // DrawTextBackGround box @0x8450c (0x2a insets @0x84664/@0x84674). The y arm is
-  // selected from the VM dialogue mode cell via rop4DialogueTextY (default
-  // D+4+D+8-0x27 @0x843b4; mode-1 D+12+5 @0x843dc; modes 3/5/6/7
-  // D+16+D+12-0x39 @0x84324; mode-8 scaled @0x84388 with -0x13; mode-4
-  // -0x1d @0x844e0; mode-2 clamp-5 @0x84450 pitch-11 @0x84460). W is read LIVE.
-  const argW = Number.isInteger(displayW) && displayW > 0 ? displayW : null;
-  const argH = Number.isInteger(displayH) && displayH > 0 ? displayH : null;
-  const liveW = argW
-    ?? (canvas && Number.isInteger(canvas.width) && canvas.width > 0 ? canvas.width : logical.width);
-  const liveH = argH
-    ?? (canvas && Number.isInteger(canvas.height) && canvas.height > 0 ? canvas.height : logical.height);
-  const mode = Number.isInteger(textMode) ? textMode : 0;
+function positiveIntOrNull(v) {
+  return Number.isInteger(v) && v > 0 ? v : null;
+}
+
+function fallbackDialogueSize(ctx, frame) {
+  const liveW = positiveIntOrNull(frame.displayW)
+    ?? positiveIntOrNull(ctx.canvas?.width) ?? ctx.logical.width;
+  const liveH = positiveIntOrNull(frame.displayH)
+    ?? positiveIntOrNull(ctx.canvas?.height) ?? ctx.logical.height;
+  return { liveW, liveH };
+}
+
+function fallbackDialogueLines(frame, liveW, caption) {
   const wrapped = layoutRoP4CaptionLines(caption, liveW, 'dialogue-paint');
-  const lines = Array.isArray(dialogueRuns) && dialogueRuns.length > 0
-    ? dialogueRuns.map((l) => (typeof l === 'string'
-      ? layoutRoP4CaptionLines(l, liveW, 'dialogue-paint')[0] ?? '' : l))
-    : wrapped;
+  const { dialogueRuns } = frame;
+  if (!Array.isArray(dialogueRuns) || dialogueRuns.length === 0) return wrapped;
+  return dialogueRuns.map((l) => (typeof l === 'string'
+    ? layoutRoP4CaptionLines(l, liveW, 'dialogue-paint')[0] ?? '' : l));
+}
+
+// Native DrawTextFrame @0x83e40 draws body lines at pitch 21 @0x84108 inside a
+// DrawTextBackGround box @0x8450c (0x2a insets @0x84664/@0x84674). The y arm is
+// selected from the VM dialogue mode cell via rop4DialogueTextY (default
+// D+4+D+8-0x27 @0x843b4; mode-1 D+12+5 @0x843dc; modes 3/5/6/7
+// D+16+D+12-0x39 @0x84324; mode-8 scaled @0x84388 with -0x13; mode-4
+// -0x1d @0x844e0; mode-2 clamp-5 @0x84450 pitch-11 @0x84460). W is read LIVE.
+function fallbackDialogueGeom(frame, lines, liveW, liveH) {
+  const mode = Number.isInteger(frame.textMode) ? frame.textMode : 0;
   let pitch = ROP4_DIALOGUE_BODY_PITCH;
   let paintedLines = lines;
   let firstY = null;
@@ -1302,61 +1359,84 @@ function paintFallbackDialogueOverlay(ctx, frame) {
       yArm = `${mode}->default(arm-selector unaudited)`;
     }
   }
-  if (firstY === null) {
-    firstY = liveH - 12 - pitch * (paintedLines.length - 1);
-  }
+  if (firstY === null) firstY = liveH - 12 - pitch * (paintedLines.length - 1);
   const inset = ROP4_DIALOGUE_BG_INSET;
-  const textX = inset;
   const boxW = liveW - 2 * inset;
   const boxY = firstY - 14;
   const boxH = pitch * (paintedLines.length - 1) + 14 + 12;
-  if (boxW > 0 && boxH > 0) {
-    ctx2d.fillStyle = '#000';
-    ctx2d.fillRect(inset, boxY, boxW, boxH);
-  }
-  const walked = paintNativeMetricsLines(ctx2d, paintedLines, {
-    x: textX, y: firstY, pitch,
-  });
   return {
-    lines: paintedLines.length,
+    pitch, paintedLines, firstY, yArm,
+    inset, textX: inset, boxW, boxY, boxH,
+    box: (boxW > 0 && boxH > 0) ? { x: inset, y: boxY, w: boxW, h: boxH } : null,
+  };
+}
+
+function paintFallbackLines(ctx, geom) {
+  const { inset, textX, boxY, boxW, boxH, firstY, pitch, paintedLines } = geom;
+  if (getNativeMxFont()) {
+    if (boxW > 0 && boxH > 0) {
+      fillRectColor4(ctx.renderer.fb.asSurface4(), inset, boxY, boxW, boxH, 0xff000000);
+    }
+    return paintRop4NativeMetricsLines565(ctx.renderer.fb, paintedLines, { x: textX, y: firstY, pitch });
+  }
+  if (typeof ctx.ctx2d?.fillText !== 'function') return null;
+  if (boxW > 0 && boxH > 0) {
+    ctx.ctx2d.fillStyle = '#000';
+    ctx.ctx2d.fillRect(inset, boxY, boxW, boxH);
+  }
+  return paintNativeMetricsLines(ctx.ctx2d, paintedLines, { x: textX, y: firstY, pitch });
+}
+
+function paintFallbackDialogueOverlay(ctx, frame) {
+  const { caption } = frame;
+  if (typeof caption !== 'string' || caption.length === 0) return null;
+  const { liveW, liveH } = fallbackDialogueSize(ctx, frame);
+  const lines = fallbackDialogueLines(frame, liveW, caption);
+  const geom = fallbackDialogueGeom(frame, lines, liveW, liveH);
+  const walked = paintFallbackLines(ctx, geom);
+  if (!walked) return null;
+  return {
+    lines: geom.paintedLines.length,
     widthPx: liveW,
-    mode: yArm,
-    firstY,
-    pitch,
+    mode: geom.yArm,
+    firstY: geom.firstY,
+    pitch: geom.pitch,
     glyphs: walked.glyphs,
     advancePx: walked.cells,
-    box: (boxW > 0 && boxH > 0)
-      ? { x: inset, y: boxY, w: boxW, h: boxH } : null,
+    box: geom.box,
   };
+}
+
+function postRenderPlan(ctx, frame) {
+  const session = ctx.session;
+  const lane = session.game?.evtFx4;
+  const roomFx = frame.roomFx;
+  const view = { x: roomFx.frameX, y: roomFx.frameY, w: roomFx.frameW, h: roomFx.frameH };
+  const plan = lane && typeof lane.r8 === 'function'
+    ? [...evtPToneOps4(lane, view, { patchPolicy: session.patchPolicy }), ...evtMosaicOps4(lane, view)] : [];
+  const ripple = frame.curBlk !== null && ctx.cursorRes !== null && curS8(frame.curBlk, 0xfc) >= 0;
+  return { plan, ripple };
+}
+
+function paintPostRenderTitle(ctx, frame, nativeFont) {
+  if (frame.showTitleCard === null) return;
+  try {
+    const done = paintShowTitleCard565(ctx.renderer.fb.asUiFb565(), frame.showTitleCard.ops, { imageOf: frame.showTitleCard.imageOf, font: nativeFont });
+    frame.showTitlePaint = { ...frame.showTitlePaint, painted: true, parts: done.parts, glyphs: done.glyphs };
+  } catch (error) {
+    frame.showTitlePaint = { ...frame.showTitlePaint, painted: false, reason: String(error?.message ?? error).slice(0, 160) };
+  }
 }
 
 function paintPostRenderPass(ctx, frame, nativeFont) {
   const session = ctx.session;
-  const { ctx2d } = ctx;
-  const { roomFx, curBlk, showTitleCard } = frame;
   try {
-    const lane = session.game?.evtFx4;
-    const view = { x: roomFx.frameX, y: roomFx.frameY, w: roomFx.frameW, h: roomFx.frameH };
-    const plan = lane && typeof lane.r8 === 'function' ? [...evtPToneOps4(lane, view, { patchPolicy: session.patchPolicy }), ...evtMosaicOps4(lane, view)] : [];
-    const ripple = curBlk !== null && ctx.cursorRes !== null && curS8(curBlk, 0xfc) >= 0;
-    if ((plan.length === 0 && !ripple && showTitleCard === null) || typeof ctx2d.getImageData !== 'function') return;
-    const w = ROP4_ROOM_LCD.w;
-    const h = ROP4_ROOM_LCD.h;
-    const shot = ctx2d.getImageData(0, 0, w, h);
-    const fb = createSurface4(w, h);
-    for (let i = 0; i < w * h; i += 1) fb.px[i] = pack565v4(shot.data[i * 4], shot.data[i * 4 + 1], shot.data[i * 4 + 2]);
-    if (showTitleCard !== null) {
-      try {
-        const done = paintShowTitleCard565(new Fb565(w, h, fb.px), showTitleCard.ops, { imageOf: showTitleCard.imageOf, font: nativeFont });
-        frame.showTitlePaint = { ...frame.showTitlePaint, painted: true, parts: done.parts, glyphs: done.glyphs };
-      } catch (error) {
-        frame.showTitlePaint = { ...frame.showTitlePaint, painted: false, reason: String(error?.message ?? error).slice(0, 160) };
-      }
-    }
-    if (plan.length > 0) runEvtFxOps4(fb, plan, (lo, hi) => session._randIn4(lo, hi));
-    if (ripple) drawEffect4(curBlk, roomFx, { x: roomFx.curX, y: roomFx.curY }, makeCursorDrawEnv4(ctx.cursorRes, fb, ctx.cursorImageCache), true, { patchPolicy: session.patchPolicy });
-    surface565ToRgba4(fb, shot.data);
-    ctx2d.putImageData(shot, 0, 0);
+    const { plan, ripple } = postRenderPlan(ctx, frame);
+    if (plan.length === 0 && !ripple && frame.showTitleCard === null) return;
+    paintPostRenderTitle(ctx, frame, nativeFont);
+    if (plan.length > 0) runEvtFxOps4(ctx.renderer.fb.asSurface4(), plan, (lo, hi) => session._randIn4(lo, hi));
+    if (ripple) drawEffect4(frame.curBlk, frame.roomFx, { x: frame.roomFx.curX, y: frame.roomFx.curY }, makeCursorDrawEnv4(ctx.cursorRes, ctx.renderer.fb.asSurface4(), ctx.cursorImageCache), true, { patchPolicy: session.patchPolicy });
+    ctx.renderer.fb.markDirty();
   } catch { /* expected: the tone / ripple pass never breaks the frame */ }
 }
 
@@ -1687,7 +1767,7 @@ function wireBootApi(ctx) {
  * visible status line.
  */
 export async function createRoP4Boot({
-  fetchJson, canvas = null, setStatus = () => {}, resolveBg = rop4UnstagedBg, storage = null, base = undefined, vibrate = null, patchPolicy = null,
+  fetchJson, canvas = null, setStatus = () => {}, resolveBg = rop4UnstagedBg, storage = null, base = undefined, vibrate = null, patchPolicy = null, renderer = null,
 } = {}) {
   if (typeof fetchJson !== 'function') throw new TypeError('rop4 boot: fetchJson required');
   const ctx = {
@@ -1699,7 +1779,7 @@ export async function createRoP4Boot({
     textbanksJson: null, manifestJson: null, scenario: null,
     audioHost: null, audioSrcByRecord: null, audioSrcForTrack: null,
     stagedAudioTracks: [], audioFirstSrc: null, optionBytes: [], optionsVia: 'default',
-    fetchJsonImages: null, mapsByFile: null, vmMaps: null, session: null, ctx2d: null,
+    fetchJsonImages: null, mapsByFile: null, vmMaps: null, session: null, ctx2d: null, renderer: null,
     currentSceneId: null, lastMapSize: null, lastRoomDims: null,
     endingScreen: null, endingDisplay: null, endingDisplayFor: null,
     pixelCache: { sceneId: null, group: null, pixels: null },
@@ -1719,6 +1799,7 @@ export async function createRoP4Boot({
     canvas.height = logical.height;
     bindCanvas2d(ctx);
   }
+  bindRenderer(ctx, renderer);
   wireBootApi(ctx);
   ctx.setStatus('검은방 4 — 장면 부트 준비');
   initStorageSeams(ctx);

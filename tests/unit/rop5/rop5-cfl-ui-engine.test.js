@@ -26,6 +26,7 @@ import {
   ROP5_ID_REGISTER,
   ROP5_ID_SELF_HIT,
   ROP5_ID_SINGLE_CHILD,
+  ROP5_ID_SKIP_DRAW,
   ROP5_ID_SWALLOW,
 } from '../../../src/packs/rop5/ui/forms.js';
 import { roP5AnchoredLayout } from '../../../src/packs/rop5/core/coords.js';
@@ -480,7 +481,7 @@ function makeModeSprite(mode) {
   }));
 }
 
-test('cfl-ui processTick: repeat modes 0 loop, 1 hide+stop, 2 hold-last+stop', () => {
+test('cfl-ui processTick: repeat modes 0 loop, 1 hide-on-end, 2 hold-last-cut', () => {
   const lookup = twoCutLookup();
 
   const loop = makeModeSprite(0);
@@ -496,14 +497,43 @@ test('cfl-ui processTick: repeat modes 0 loop, 1 hide+stop, 2 hold-last+stop', (
   hide.processTick(lookup);
   hide.processTick(lookup);
   assert.equal(hide.isHidden(), true, 'mode 1 hides on end');
-  assert.equal(hide.idWord & ROP5_ID_PLAYING, 0, 'mode 1 stops on end');
+  assert.notEqual(hide.idWord & ROP5_ID_PLAYING, 0, 'mode 1 only hides; playing bit is retained');
+  assert.equal(hide.processTick(lookup), false, 'hidden mode-1 sprite does not tick');
+  hide.setVisible(true);
+  assert.equal(hide.processTick(lookup), true, 're-showing without a restart resumes ticking');
+  assert.equal(hide.anim.cutIdx, 1);
+  hide.stopSprite();
+  assert.equal(hide.idWord & ROP5_ID_PLAYING, 0, 'explicit stop disarms a mode-1 sprite');
+  assert.equal(hide.processTick(lookup), false, 'explicit stop prevents further ticks');
+  assert.equal(hide.anim.cutIdx, 1, 'stopped sprite stays on its cut');
 
   const hold = makeModeSprite(2);
+  const holdEnds = [];
+  hold.setEventHandler(CFL_UI_EVENT.SPRITE_END, (payload) => {
+    holdEnds.push(payload);
+    return false;
+  });
   hold.processTick(lookup);
   hold.processTick(lookup);
-  assert.equal(hold.anim.cutIdx, 1, 'mode 2 holds the last cut');
+  assert.equal(holdEnds.length, 1, 'first wrap notifies; handler returning false does not intercept');
+  assert.deepEqual(
+    [hold.anim.cutIdx, hold.anim.tick, hold.anim.countA, hold.anim.endFlag],
+    [1, 0, 0, 1],
+    'mode 2 jumps to the last cut with tick/countA reset and endFlag set',
+  );
   assert.equal(hold.isHidden(), false);
-  assert.equal(hold.idWord & ROP5_ID_PLAYING, 0, 'mode 2 stops on end');
+  assert.notEqual(hold.idWord & ROP5_ID_PLAYING, 0, 'mode 2 only holds the last cut; playing bit is retained');
+  assert.equal(hold.processTick(lookup), true, 'armed held sprite ticks again');
+  assert.equal(holdEnds.length, 2, 'expiring the held last cut notifies again');
+  assert.deepEqual(
+    [hold.anim.cutIdx, hold.anim.tick, hold.anim.countA, hold.anim.endFlag],
+    [1, 0, 0, 1],
+    'second wrap re-holds the last cut',
+  );
+  hold.stopSprite();
+  assert.equal(hold.idWord & ROP5_ID_PLAYING, 0, 'explicit stop disarms a mode-2 sprite');
+  assert.equal(hold.processTick(lookup), false, 'explicit stop prevents further ticks');
+  assert.equal(holdEnds.length, 2, 'stopped held sprite never notifies again');
 
   hold.startWithRepeatMode(2);
   assert.equal(hold.anim.cutIdx, 0, 'restarting a held sprite rewinds it');
@@ -557,6 +587,119 @@ test('cfl-ui processTick: a real Form 44 tree ticks its playing sprites', () => 
     spriteDatas: [{ cuts: [{ frame: 0, dx: 0, dy: 0, duration: 0, link: 0 }], cutCount: 1 }],
   });
   assert.equal(form.processTick(lookup), true, 'at least the looping hero advances');
+});
+
+/** Fresh two-sprite container form for `form.processTick` gating tests. */
+function tickContainerForm(kind, { single = false, active = 0 } = {}) {
+  const container = parsedControl(kind, {
+    children: [spriteParsed(5, 0), spriteParsed(5, 0)],
+    tail: { count: 2 },
+  });
+  const form = createCflUiForm(parsedFormOf([container], 99), { surface: SURFACE });
+  const ctrl = form.roots[0];
+  if (single) ctrl.idWord |= ROP5_ID_SINGLE_CHILD;
+  ctrl.activeChildIndex = active;
+  return { form, container: ctrl, a: ctrl.children[0], b: ctrl.children[1] };
+}
+
+test('cfl-ui processTick: hidden ancestor freezes a nested sprite until shown', () => {
+  const lookup = twoCutLookup();
+  const sprite = spriteParsed(5, 0, { tail: { spriteRepeatMode: 1 } });
+  const inner = panelOf([sprite]);
+  const form = createCflUiForm(parsedFormOf([panelOf([inner])], 99), { surface: SURFACE });
+  const innerCtrl = form.roots[0].children[0];
+  const spriteCtrl = innerCtrl.children[0];
+  const ends = [];
+  spriteCtrl.setEventHandler(CFL_UI_EVENT.SPRITE_END, (payload) => {
+    ends.push(payload);
+    return false;
+  });
+  innerCtrl.setVisible(false);
+  assert.equal(form.processTick(lookup), false);
+  assert.equal(form.processTick(lookup), false);
+  assert.deepEqual([spriteCtrl.anim.cutIdx, spriteCtrl.anim.tick], [0, 0]);
+  assert.notEqual(spriteCtrl.idWord & ROP5_ID_PLAYING, 0, 'playing state survives the freeze');
+  assert.equal(spriteCtrl.isHidden(), false, 'mode-1 end disposition never ran while hidden');
+  assert.deepEqual(ends, []);
+
+  innerCtrl.setVisible(true);
+  assert.equal(form.processTick(lookup), true);
+  assert.equal(spriteCtrl.anim.cutIdx, 1, 'showing the ancestor resumes the animation');
+  assert.equal(form.processTick(lookup), true);
+  assert.equal(ends.length, 1);
+  assert.equal(ends[0].sender, spriteCtrl);
+  assert.equal(spriteCtrl.isHidden(), true, 'resumed mode-1 sprite ends by hiding');
+  assert.notEqual(spriteCtrl.idWord & ROP5_ID_PLAYING, 0, 'mode-1 end retains the playing bit');
+  assert.equal(form.processTick(lookup), false, 'now-hidden sprite stays frozen');
+  assert.equal(ends.length, 1, 'hidden sprite fires no further end event');
+  spriteCtrl.setVisible(true);
+  assert.equal(form.processTick(lookup), true, 're-showing the sprite itself resumes without a restart');
+  assert.equal(spriteCtrl.anim.cutIdx, 1);
+});
+
+test('cfl-ui processTick: hidden sibling subtree is skipped without stopping later siblings', () => {
+  const hiddenSprite = spriteParsed(5, 0, { tail: { spriteRepeatMode: 1 } });
+  const first = spriteParsed(5, 0);
+  const last = spriteParsed(5, 0);
+  const root = panelOf([first, panelOf([hiddenSprite]), last]);
+  const form = createCflUiForm(parsedFormOf([root], 99), { surface: SURFACE });
+  const [firstCtrl, hiddenPanel, lastCtrl] = form.roots[0].children;
+  const hiddenCtrl = hiddenPanel.children[0];
+  hiddenPanel.setVisible(false);
+  lastCtrl.idWord |= ROP5_ID_SKIP_DRAW;
+  assert.equal(form.processTick(twoCutLookup()), true);
+  assert.equal(firstCtrl.anim.cutIdx, 1, 'first sibling advanced');
+  assert.equal(lastCtrl.anim.cutIdx, 1, 'later sibling still runs; skip-draw never gates ticks');
+  assert.equal(hiddenCtrl.anim.cutIdx, 0, 'hidden subtree stayed frozen');
+  assert.notEqual(hiddenCtrl.idWord & ROP5_ID_PLAYING, 0);
+});
+
+test('cfl-ui processTick: hidden and modal form gates freeze every sprite', () => {
+  const lookup = twoCutLookup();
+  const { form, a, b } = tickContainerForm(8);
+  form.show(false);
+  assert.equal(form.processTick(lookup), false);
+  assert.deepEqual([a.anim.cutIdx, b.anim.cutIdx], [0, 0]);
+  form.show(true);
+  form.idWord |= ROP5_ID_MODAL_MASK;
+  assert.equal(form.modal, true);
+  assert.equal(form.processTick(lookup), false);
+  assert.deepEqual([a.anim.cutIdx, b.anim.cutIdx], [0, 0]);
+  form.idWord &= ~ROP5_ID_MODAL_MASK;
+  assert.equal(form.processTick(lookup), true);
+  assert.deepEqual([a.anim.cutIdx, b.anim.cutIdx], [1, 1], 'both sprites resume once ungated');
+});
+
+test('cfl-ui processTick: only a single-child Panel restricts ticks to the active child', () => {
+  const cases = [
+    { kind: 8, single: true, active: 1, cuts: [0, 1] },
+    { kind: 8, single: false, active: 1, cuts: [1, 1] },
+    { kind: 14, single: true, active: 0, cuts: [1, 1] },
+    { kind: 9, single: true, active: 0, cuts: [1, 1] },
+    { kind: 17, single: true, active: 0, cuts: [1, 1] },
+  ];
+  for (const entry of cases) {
+    const { form, a, b } = tickContainerForm(entry.kind, {
+      single: entry.single,
+      active: entry.active,
+    });
+    const label = `kind ${entry.kind} single=${entry.single}`;
+    assert.equal(form.processTick(twoCutLookup()), true, label);
+    assert.deepEqual([a.anim.cutIdx, b.anim.cutIdx], entry.cuts, label);
+  }
+
+  const outOfRange = tickContainerForm(8, { single: true, active: 99 });
+  assert.equal(outOfRange.form.processTick(twoCutLookup()), false, 'out-of-range active slot ticks nothing');
+  assert.deepEqual([outOfRange.a.anim.cutIdx, outOfRange.b.anim.cutIdx], [0, 0]);
+
+  const hiddenActive = tickContainerForm(8, { single: true, active: 0 });
+  hiddenActive.a.setVisible(false);
+  assert.equal(hiddenActive.form.processTick(twoCutLookup()), false);
+  assert.deepEqual(
+    [hiddenActive.a.anim.cutIdx, hiddenActive.b.anim.cutIdx],
+    [0, 0],
+    'inactive sibling stays frozen and the hidden active sprite skips itself',
+  );
 });
 
 test('cfl-ui pure draw: ten draws never mutate anim, idWord or visibility', () => {
@@ -1237,9 +1380,14 @@ test('cfl-ui hierarchical clip: activeClip intersects parent rect, preserves par
   assert.deepEqual(ops.map((op) => [op.setNo, op.clip]), [
     [111, [231, 370, 466, 100]],
     [222, [231, 370, 466, 100]],
-    [333, [650, 390, 47, 80]],
+    [333, [231, 370, 466, 100]],
   ]);
-  assert.equal(spy.clipCalls.filter((c) => c[0] === 'rect').length, 0, 'implicit rect clips do not call ctx.clip()');
+  // No canvas clip is emitted here: the paintable 8x6 parts all fit the
+  // parent panel, so the redundant paint clip is optimized away even though
+  // the cropped leaf rect [650,390,100,200] exceeds it (see the form70 test
+  // below for a part that actually spills past its panel).
+  assert.equal(spy.clipCalls.filter((c) => c[0] === 'rect').length, 0,
+    'implicit rect clips do not call ctx.clip() when the 8x6 parts fit the parent panel');
 
   // Explicit ctrl.clip intersects with parent clip and applies ctx.clip().
   innerCtrl.clip = [200, 360, 200, 60];
@@ -1252,7 +1400,99 @@ test('cfl-ui hierarchical clip: activeClip intersects parent rect, preserves par
   assert.deepEqual(explicitOps.map((op) => [op.setNo, op.clip]), [
     [111, [200, 360, 200, 60]],
     [222, [200, 360, 200, 60]],
-    [333, [650, 390, 0, 30]],
+    [333, [200, 360, 200, 60]],
+  ]);
+});
+
+test('cfl-ui hierarchical clip: sprite beyond its authored box paints to the panel clip, not its own rect', () => {
+  // Native cflUiSprite::Draw @0x19c1b6 does not clip parts to the sprite's
+  // own rect; cflUiContainer::Draw @0x19d074 clips only to the parent panel.
+  // Form-70-like stage: parent abs [55,66,850,612] clipped by the 960x640
+  // surface gives inherited [55,66,850,574] for its children.
+  const assets = {
+    spriteSet: (setNo) => ({
+      frames: [{
+        parts: [{
+          image: 0,
+          dx: setNo === 701 ? 10 : 5,
+          dy: setNo === 701 ? 530 : 560,
+          link: 0,
+          flip: 0,
+        }],
+        linkIdx: 0,
+      }],
+      links: [{ flags: 0, index: 0 }],
+      spriteDatas: Array.from({ length: 64 }, () => ({
+        cuts: [{ frame: 0, dx: 0, dy: 0, duration: 0, link: 0 }],
+        cutCount: 1,
+      })),
+      datas: null,
+    }),
+    spriteImage: (setNo, idx) => (setNo === 701
+      ? { tag: `s${setNo}:${idx}`, width: 40, height: 20 }
+      : { tag: `s${setNo}:${idx}`, width: 40, height: 40 }),
+    imageAt: (setNo, idx) => ({
+      drawable: { tag: `i${setNo}:${idx}`, width: 40, height: 40 },
+      w: 40,
+      h: 40,
+    }),
+  };
+  const stripSprite = spriteParsed(701, 0, { x: 0, y: 0, w: 200, h: 512 });
+  const pastSprite = spriteParsed(702, 0, { x: 245, y: 0, w: 120, h: 600 });
+  const panel = panelOf([stripSprite, pastSprite], { x: 55, y: 66, w: 850, h: 612 });
+  const form = createCflUiForm(parsedFormOf([panel], 70), { surface: SURFACE });
+  const panelCtrl = form.roots[0];
+  const [stripCtrl, pastCtrl] = panelCtrl.children;
+  panelCtrl.rect = { x: 55, y: 66, w: 850, h: 612 };
+  stripCtrl.rect = { x: 55, y: 66, w: 200, h: 512 };
+  pastCtrl.rect = { x: 300, y: 66, w: 120, h: 600 };
+  const hookClips = [];
+  stripCtrl.setEventHandler(CFL_UI_EVENT.DRAW, (e) => {
+    hookClips.push([...e.clip]);
+    return false;
+  });
+
+  const spy = clipSpyCtx();
+  const ops = [];
+  drawCflUiForm(spy.ctx, form, assets, { traceSink: (op) => ops.push(op) });
+
+  // The DRAW hook still sees the leaf-intersected clip, but the default
+  // sprite trace carries only the inherited panel clip: the strip sprite
+  // (part at y=596, below its h=512 box ending at 578) stays visible.
+  assert.deepEqual(hookClips, [[55, 66, 200, 512], [55, 66, 200, 512]]);
+  assert.deepEqual(ops.map((op) => [op.setNo, op.x, op.y, op.w, op.h, op.clip]), [
+    [701, 65, 596, 40, 20, [55, 66, 850, 574]],
+    [702, 305, 626, 40, 40, [55, 66, 850, 574]],
+  ]);
+  const inheritedIdx = spy.clipCalls.findIndex(
+    (c) => c[0] === 'rect' && c[1] === 55 && c[2] === 66 && c[3] === 850 && c[4] === 574,
+  );
+  assert.notEqual(inheritedIdx, -1, 'part past the panel is canvas-clipped to the panel');
+  assert.deepEqual(spy.clipCalls.slice(inheritedIdx - 2, inheritedIdx + 2), [
+    ['save'], ['beginPath'], ['rect', 55, 66, 850, 574], ['clip'],
+  ]);
+  assert.ok(spy.clipCalls.slice(inheritedIdx + 2).some((c) => c[0] === 'restore'),
+    'panel clip restores after painting');
+  assert.equal(spy.clipCalls.some((c) => c[0] === 'rect' && c[1] === 55 && c[2] === 66 && c[3] === 200),
+    false, 'strip sprite authored box never scopes the canvas clip');
+  assert.equal(spy.clipCalls.some((c) => c[0] === 'rect' && c[1] === 300 && c[2] === 66),
+    false, 'past-panel sprite authored box never scopes the canvas clip');
+
+  // An explicit leaf clip overrides the inherited panel clip for that sprite.
+  pastCtrl.clip = [100, 100, 300, 200];
+  const explicitSpy = clipSpyCtx();
+  const explicitOps = [];
+  drawCflUiForm(explicitSpy.ctx, form, assets, { traceSink: (op) => explicitOps.push(op) });
+  assert.deepEqual(explicitOps.map((op) => [op.setNo, op.clip]), [
+    [701, [55, 66, 850, 574]],
+    [702, [100, 100, 300, 200]],
+  ]);
+  const explicitIdx = explicitSpy.clipCalls.findIndex(
+    (c) => c[0] === 'rect' && c[1] === 100 && c[2] === 100 && c[3] === 300 && c[4] === 200,
+  );
+  assert.notEqual(explicitIdx, -1, 'explicit leaf clip scopes the canvas paint');
+  assert.deepEqual(explicitSpy.clipCalls.slice(explicitIdx - 2, explicitIdx + 2), [
+    ['save'], ['beginPath'], ['rect', 100, 100, 300, 200], ['clip'],
   ]);
 });
 

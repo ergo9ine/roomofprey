@@ -28,6 +28,8 @@
  *  No DOM, no baked 240/400: the show box and the LCD dims are passed live.
  */
 
+import { blitRop3Image } from './rop3-draw.js';
+
 /** map+0x76 covered / map+0xcc mapDelete: the room (bg + objects) is not drawn. */
 export function mapFxHidesRoom(fx) {
   return !!(fx && (fx.covered !== 0 || fx.mapDelete !== 0));
@@ -177,7 +179,7 @@ export function planWorldCursor(cursor, { ox = 0, oy = 0 } = {}) {
 
 export function paintWorldCursor(ctx, plan, surface) {
   if (!plan || !surface) return { overlay: 'none' };
-  ctx.drawImage(surface, Math.round(plan.x), Math.round(plan.y));
+  blitRop3Image(ctx, surface, plan.x, plan.y);
   return { overlay: 'cursor', child: plan.child };
 }
 

@@ -12,6 +12,7 @@ import {
   ROP5_ID_MODAL_MASK,
   ROP5_ID_REGISTER,
   ROP5_ID_SELF_HIT,
+  ROP5_ID_SINGLE_CHILD,
 } from '../forms.js';
 import { roP5AnchoredLayout } from '../../core/coords.js';
 import { createCflUiControl } from './control.js';
@@ -58,6 +59,46 @@ function walkControl(ctrl, visit) {
   for (const child of ctrl.children ?? []) walkControl(child, visit);
 }
 
+/** Tick-time hidden check: bit15 read at dispatch (`isHidden` mirrors it). */
+function tickHidden(ctrl) {
+  return typeof ctrl?.isHidden === 'function'
+    ? ctrl.isHidden()
+    : ((ctrl?.idWord ?? 0) & ROP5_ID_HIDDEN) !== 0;
+}
+
+/** Kind-8 Panel with bit22 set: single-active-child tick (`0x19cb22`). */
+function isSinglePanel(ctrl) {
+  if (ctrl?.kind !== 8) return false;
+  return typeof ctrl.isSingleActiveChild === 'function'
+    ? ctrl.isSingleActiveChild()
+    : ((ctrl.idWord ?? 0) & ROP5_ID_SINGLE_CHILD) !== 0;
+}
+
+/**
+ * Native tick traversal: `cflUiContainer::ProcessTick (0x19b98a)` forward,
+ * skipping a hidden child with its subtree; `cflUiPanel::ProcessTick (0x19cb22)` single-child
+ * dispatches only the active slot (no parent hidden check; the child's
+ * own tick still skips itself when hidden). Visibility is re-read per
+ * child, so earlier callbacks affect later siblings. Skip-draw never
+ * gates ticks.
+ */
+function tickControl(ctrl, spriteLookup) {
+  let advanced = false;
+  if (typeof ctrl.processTick === 'function' && ctrl.processTick(spriteLookup)) advanced = true;
+  const children = Array.isArray(ctrl.children) ? ctrl.children : [];
+  if (isSinglePanel(ctrl)) {
+    const active = children[ctrl.activeChildIndex ?? 0];
+    if (active && tickControl(active, spriteLookup)) advanced = true;
+    return advanced;
+  }
+  for (let i = 0; i < children.length; i += 1) {
+    const child = children[i];
+    if (!child || tickHidden(child)) continue;
+    if (tickControl(child, spriteLookup)) advanced = true;
+  }
+  return advanced;
+}
+
 /** Fill `regOrder` + `regIndex` from the parsed registration order. */
 function collectRegOrder(form, roots, parsedForm, byParsed) {
   const parsedReg = Array.isArray(parsedForm?.regOrder) ? parsedForm.regOrder : null;
@@ -91,7 +132,9 @@ function descendChildren(ctrl, x, y) {
   const children = ctrl.children ?? [];
   for (let i = children.length - 1; i >= 0; i -= 1) {
     const hit = childHitTest(children[i], x, y);
-    if (hit) return hit;
+    // An empty overlay or a decorative sprite with no touchable parent
+    // must not mask an actionable sibling underneath it.
+    if (hit && resolveTouchable(hit)) return hit;
   }
   return null;
 }
@@ -193,10 +236,14 @@ export function createCflUiForm(parsedForm, { surface, formId } = {}) {
       return target;
     },
     processTick(spriteLookup) {
+      // cflUiForm::ProcessTick @0x19bbcc: hidden|modal gates all children.
+      if ((form.idWord & (ROP5_ID_HIDDEN | ROP5_ID_MODAL_MASK)) !== 0) return false;
       let advanced = false;
-      walkControls(roots, (ctrl) => {
-        if (typeof ctrl.processTick === 'function' && ctrl.processTick(spriteLookup)) advanced = true;
-      });
+      for (let i = 0; i < roots.length; i += 1) {
+        const root = roots[i];
+        if (!root || tickHidden(root)) continue;
+        if (tickControl(root, spriteLookup)) advanced = true;
+      }
       return advanced;
     },
     hitTest(x, y) {
@@ -205,8 +252,8 @@ export function createCflUiForm(parsedForm, { surface, formId } = {}) {
       if ((form.idWord & ROP5_ID_MODAL_MASK) !== 0) return null;
       for (let i = roots.length - 1; i >= 0; i -= 1) {
         const hit = childHitTest(roots[i], x, y);
-        if (!hit) continue;
-        return resolveTouchable(hit);
+        const target = resolveTouchable(hit);
+        if (target) return target;
       }
       return null;
     },

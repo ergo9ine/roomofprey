@@ -12,7 +12,7 @@
  * boundary that the former app.js installed directly at module scope.
  */
 
-import { ROP1_PACK } from '../../../game/registry.js';
+import { ROP1_PACK } from '../../../game/packs/rop1-pack.js';
 import {
   DEFAULT_PATCH_POLICY,
   STRICT_ORIGINAL_POLICY,
