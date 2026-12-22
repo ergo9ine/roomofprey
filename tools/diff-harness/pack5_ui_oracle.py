@@ -503,12 +503,15 @@ def show_form(g: Pack5UiGuest, ui: int, form_id: int) -> int:
     cls = FORM_DRIVERS[form_id]
     show_sym = showform_symbol(cls)
     if g.has_sym(show_sym):
-        return g.call(show_sym, ui, form_id, 0, 0, 0, timeout_ms=300000)
+        form = g.call(show_sym, ui, form_id, 0, 0, 0, timeout_ms=300000)
+        g.bind_live_form(form, form_id)
+        return form
     create_sym = createform_symbol(cls)
     if not g.has_sym(create_sym):
         raise RuntimeError(f"no ShowForm/CreateForm[{cls}] symbol for form {form_id}")
     form = g.call(create_sym, ui, form_id, 0, 1, 0, timeout_ms=300000)
     if form:
+        g.bind_live_form(form, form_id)
         g.call(SYM_FORM_SHOW, form, 1, timeout_ms=60000)
         if g.has_sym(SYM_SET_FOCUSED):
             try:
@@ -843,6 +846,12 @@ KOREAN_LONG_TEXT = (
     "이것은 자동 줄바꿈 테스트를 위한 "
     "\x076강조 텍스트\x0b 포함 긴 한국어 문장입니다."
 )
+# The session covers explicit line breaks as well as wrapping within a line.
+KOREAN_PROLOGUE_TEXT = (
+    "이것은 강제 줄바꿈 테스트를 위한 긴 한국어 문장입니다. "
+    "\x076강조 텍스트\x0b를 포함하여 두 줄 이상으로 감싸지도록 충분히 길게 작성합니다.\n"
+    "창이 실제로 열리고 타이핑이 끝난 뒤에도 계속 이어지는 문장으로 두 번째 줄까지 확실히 넘어가도록 합니다."
+)
 KOREAN_SELECT_Q = "\x076두 가지 중 하나를 선택하십시오\x0b"
 KOREAN_SELECT_A = ["왼쪽 선택지입니다", "오른쪽 선택지입니다", "세 번째 선택지입니다"]
 KOREAN_INSIGHT_TITLE = "\x076직감의 단서를 찾으십시오\x0b"
@@ -877,7 +886,7 @@ def _skip_print_typing(g: Pack5UiGuest, ev: int) -> None:
 
 
 def _seed_print_text(g: Pack5UiGuest, seed: dict, mode: int | None,
-                     create_na: bool = False) -> int:
+                     create_na: bool = False, text: str = KOREAN_LONG_TEXT) -> int:
     """Genuine print entry: backlog manager, talk mode
     ([ev+0x14]=0 TalkS / 1 TalkB / 2 TalkN, plus InitMonoPrint(-1) and
     CreateNaFormEv for TalkN so _pnlTalkBox__OnDraw @0x13f3da takes
@@ -913,12 +922,12 @@ def _seed_print_text(g: Pack5UiGuest, seed: dict, mode: int | None,
         try:
             g.call(
                 "_ZN16cGameInGameEvent14PrintTextStartEsPKcs",
-                ev, 0, _guest_text(g, KOREAN_LONG_TEXT), -1, timeout_ms=120000,
+                ev, 0, _guest_text(g, text), -1, timeout_ms=120000,
             )
         except Exception:
             pass
     _skip_print_typing(g, ev)
-    seed["printText"] = KOREAN_LONG_TEXT
+    seed["printText"] = text
     if mode is not None:
         seed["talkMode"] = mode
     if create_na:
@@ -2020,6 +2029,7 @@ def _find_form_by_id(g: Pack5UiGuest, ui: int, form_id: int) -> int:
         if fid == form_id and ptr:
             try:
                 if g.rs16(ptr + 0x58) == form_id:
+                    g.bind_live_form(ptr, form_id)
                     return ptr
             except Exception:
                 pass
@@ -2032,7 +2042,7 @@ def _find_form_by_id(g: Pack5UiGuest, ui: int, form_id: int) -> int:
             if ptr and 0x34000000 <= ptr < 0x38000000:
                 try:
                     if g.rs16(ptr + 0x58) == form_id:
-                        g.form_ptr_to_id[ptr] = form_id
+                        g.bind_live_form(ptr, form_id)
                         return ptr
                 except Exception:
                     continue
@@ -3707,7 +3717,7 @@ def run_event_minigames_39_to_42_input(g: Pack5UiGuest, ctx: dict) -> dict:
             form = show_form(g, ui, fid)
         if not form:
             raise RuntimeError(f"show minigame form {fid} returned null")
-        g.form_ptr_to_id[form] = fid
+        g.bind_live_form(form, fid)
         # Warmup >=15 draws so the intro fades settle into PLAY
         # (Montage state byte [form+0x265], Roll state word
         # [form+0xd0], Dial state byte [form+0x142]).
@@ -3977,90 +3987,54 @@ def run_extra_qte_all_modes(g: Pack5UiGuest, ctx: dict) -> dict:
 
 
 def run_extra_session_vm_prologue(g: Pack5UiGuest, ctx: dict) -> dict:
-    ui = ctx["ui"]
-    state = ctx.get("ingame_state", 0)
+    ui, state, slm = ctx["ui"], ctx["ingame_state"], ctx["slm"]
+    if not (ui and state and slm and ctx["game_mgr"]):
+        raise RuntimeError("missing VM prologue singleton")
     seed: dict = {}
+
+    # SetGameState(3, true) calls ShowField. The boot-only placeholders
+    # are not field instances and do not provide the required SLM data.
+    g.w32(slm + 0x14, 0)
+    g.w32(slm + 0x18, 0)
+    g.call("_ZN20cSlmEngineController20LoadSlmBasicInitDataEv", slm, timeout_ms=300000)
     _ensure_backlog_mgr(g)
     _seed_ingame_timer_idle(g, ctx, seed)
-    # Genuine new-game entry into the in-game state (guarded: either
-    # leaf may fault on not-yet-loaded field data offline, in which
-    # case the loop below still drives the live HUD+print stack).
-    if state and g.has_sym("_ZN16cGameInGameState12SetGameStateEab"):
-        try:
-            g.call("_ZN16cGameInGameState12SetGameStateEab", state, 3, 1, timeout_ms=300000)
-            seed["setGameState"] = [3, 1]
-        except Exception:
-            pass
-    if state and "setGameState" not in seed and g.has_sym(
-        "_ZN16cGameInGameState14RealRunNewGameEbii"
-    ):
-        try:
-            g.call("_ZN16cGameInGameState14RealRunNewGameEbii",
-                   state, 1, 0, -1, timeout_ms=300000)
-            seed["realRunNewGame"] = [1, 0, -1]
-        except Exception:
-            pass
+    g.call("_ZN16cGameInGameState12SetGameStateEab", state, 3, 1, timeout_ms=300000)
+    seed["setGameState"] = [3, 1]
     form = _show_ingame_form1(g, ctx, ui)
     if not form:
         raise RuntimeError("show form 1 returned null")
     g.form_ptr_to_id[form] = 1
-    # Dialogue line over the HUD so frames carry FreeType text ops
-    # alongside the SLM/CG sprite/image ops.
-    _seed_print_text(g, seed, 0)
+    _seed_print_text(g, seed, 0, text=KOREAN_PROLOGUE_TEXT)
     talk2 = _find_form_by_id(g, ui, 2)
-    if talk2:
-        g.form_ptr_to_id[talk2] = 2
-    if state and g.has_sym("_ZN16cGameInGameState12AddSmallGoalEsai"):
-        try:
-            g.call("_ZN16cGameInGameState12AddSmallGoalEsai",
-                   state, 0, 1, 0, timeout_ms=120000)
-            seed["addSmallGoal"] = [0, 1, 0]
-        except Exception:
-            pass
-    # Fire the prologue script block through the game manager
-    # (silent no-op when the block is absent offline).
-    mgr = ctx.get("game_mgr", 0)
-    if mgr and g.has_sym("_ZN12cGameManager10FireScriptEi"):
-        try:
-            g.call("_ZN12cGameManager10FireScriptEi", mgr, 0, timeout_ms=120000)
-            seed["fireScript"] = 0
-        except Exception:
-            pass
-    eng = 0
-    if g.has_sym("_ZN13cScriptEngine11GetInstanceEv"):
-        try:
-            eng = g.call("_ZN13cScriptEngine11GetInstanceEv", timeout_ms=60000)
-        except Exception:
-            eng = 0
+    if not talk2:
+        raise RuntimeError("the prologue did not create TalkS")
+    g.form_ptr_to_id[talk2] = 2
+    g.call("_ZN16cGameInGameState12AddSmallGoalEsai", state, 0, 1, 0, timeout_ms=120000)
+    seed["addSmallGoal"] = [0, 1, 0]
+    g.call("_ZN12cGameManager10FireScriptEi", ctx["game_mgr"], 0, timeout_ms=120000)
+    seed["fireScript"] = 0
+    eng = g.call("_ZN13cScriptEngine11GetInstanceEv", timeout_ms=60000)
+    if not eng:
+        raise RuntimeError("missing script engine in VM prologue")
     seed["scriptEngine"] = int(eng)
     g.clear_event_reqs()
+
+    # A failed setup or VM step invalidates the trace. run_extra_scenario
+    # reports it as blocked instead of recording a partially started HUD.
     frames: list[dict] = []
     tick = 0
     for i in range(4):
-        # One genuine engine round per frame at the 33ms cadence:
-        # cflScriptEngine::Run -> cGameInGameState::Run ->
-        # cflUi::Process (via _ui_ticks) -> Draw (in _event_frame).
         g.tick_ms += FRAME_MS
-        if eng and g.has_sym("_ZN15cflScriptEngine3RunEv"):
-            try:
-                g.call("_ZN15cflScriptEngine3RunEv", eng, timeout_ms=120000)
-            except Exception:
-                pass
-        if state and g.has_sym("_ZN16cGameInGameState3RunEv"):
-            try:
-                g.call("_ZN16cGameInGameState3RunEv", state, timeout_ms=300000)
-            except Exception:
-                pass
+        g.call("_ZN15cflScriptEngine3RunEv", eng, timeout_ms=120000)
+        g.call("_ZN16cGameInGameState3RunEv", state, timeout_ms=300000)
         _ui_ticks(g, ui, 10)
         tick += 11
-        if i % 2 == 1 and talk2:
-            # Touch advance on the print form (unrecorded: this is a
-            # session loop, not a tap-verified event timeline).
+        if i % 2 == 1:
             _event_tap_draw_poll(g, ui, talk2, 480, 320, ticks_after=5)
-        extra: tuple[tuple[str, int], ...] = ()
-        if state and g.has_sym("_ZN16cGameInGameState4DrawEv"):
-            extra = (("_ZN16cGameInGameState4DrawEv", state),)
+        extra = (("_ZN16cGameInGameState4DrawEv", state),)
         frames.append(_event_frame(g, ui, tick, extra_calls=extra))
+
     trace = _event_trace("session_ingame_vm_prologue", seed, frames)
     trace["mode"] = "session"
     trace["reqs"] = [list(r) for r in g.event_reqs]
@@ -4178,6 +4152,27 @@ def self_test() -> int:
         t0 = time.time()
         snap = g.snapshot()
         print(f"snapshot ok in {(time.time() - t0) * 1000:.0f}ms", file=sys.stderr)
+        # Check the guest's soft-float ABI without deriving any expectations
+        # from web rendering. These fractions used to become zero in R0.
+        for value in (0.5, -0.25, 1.75):
+            g._set_float_return(value)
+            if g._float_arg0() != value:
+                raise RuntimeError(f"guest float return failed for {value}")
+        # Duplicate close callbacks for one object count once. Reuse of its
+        # address on the next open (same ID or different ID) counts afresh.
+        g.clear_event_reqs()
+        ptr = g.alloc(0x80, zero=True)
+        expected = []
+        for form_id in (3, 3, 41):
+            g._record_form_open(form_id)
+            g.bind_live_form(ptr, form_id)
+            g._record_form_close(ptr)
+            g._record_form_close(ptr)
+            expected.extend([["form_open", form_id], ["form_close", form_id]])
+        if g.event_reqs != expected:
+            raise RuntimeError(f"form lifetime tracking mismatch: {g.event_reqs}")
+        g.form_ptr_to_id.pop(ptr, None)
+        g.restore(snap)
         traces = {}
         # collection_detail_56_1card included because its settled frame
         # genuinely emits DrawImg image ops (profile dossier art), unlike

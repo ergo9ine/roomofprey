@@ -434,7 +434,7 @@ function drawSpriteLeaf(ctx, ctrl, form, assets, opts, activeClip) {
     paintRoP5Frame(ctx, framePlan, { image: (i) => drawables.get(i) ?? null });
   }
   for (const part of framePlan.parts) {
-    if (part.fx && part.fx.alpha <= 0) continue;
+    if (part.fx && part.fx.alpha <= 0 && !ctrl.traceTransparentParts) continue;
     const rect = projectPartScaleRect(part);
     emitTrace(opts, {
       kind: 'sprite',
@@ -527,6 +527,7 @@ function buildSpriteTraceMeta(opts, setNo, dataIdx, cutIdx) {
     formId: opts.formId ?? opts.form?.formId ?? null,
     role: opts.role,
     panel: opts.panel,
+    projectScale: opts.projectScale === true,
     setNo,
     dataIdx,
     cutIdx,
@@ -538,6 +539,9 @@ function buildSpriteTraceMeta(opts, setNo, dataIdx, cutIdx) {
 
 /** Build a canonical `rop5-draw-trace-v1` sprite op for one visible part. */
 function buildSpriteTraceOp(meta, part, alpha, clip) {
+  // Some custom draw hooks supply their own scale projection in the sink.
+  const rect = meta.projectScale ? projectPartScaleRect(part)
+    : { x: part.x, y: part.y, w: part.imgW, h: part.imgH };
   return {
     kind: 'sprite',
     formId: meta.formId,
@@ -547,10 +551,10 @@ function buildSpriteTraceOp(meta, part, alpha, clip) {
     dataIdx: meta.dataIdx,
     cutIdx: meta.cutIdx,
     imgNo: part.image,
-    x: part.x,
-    y: part.y,
-    w: part.imgW,
-    h: part.imgH,
+    x: rect.x,
+    y: rect.y,
+    w: rect.w,
+    h: rect.h,
     srcRect: [0, 0, truncInt(part.imgW), truncInt(part.imgH)],
     alpha: cflUiAlphaByte(partAlpha({ alpha }, part)),
     blend: cflUiBlendMode(part.fx?.blend),
@@ -586,6 +590,11 @@ export function paintCflUiSprite(ctx, assets, setNo, dataIdx, cutIdx, pt, opts =
       paintRoP5Frame(ctx, framePlan, { image: (i) => drawables.get(i) ?? null });
     }
   });
+  return traceCflUiSpriteFrame({ setNo, dataIdx, cutIdx }, framePlan, o);
+}
+
+/** Emit the exact parts of an already painted frame, including link transforms. */
+export function traceCflUiSpriteFrame({ setNo, dataIdx, cutIdx }, framePlan, o) {
   const meta = buildSpriteTraceMeta(o, setNo, dataIdx, cutIdx);
   let emitted = 0;
   for (const part of framePlan.parts) {

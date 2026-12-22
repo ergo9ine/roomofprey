@@ -28,7 +28,7 @@
  * @module ui/rop5/cfl-ui/ingame/talk-form
  */
 
-import { CFL_UI_EVENT, CFL_UI_TOUCH_TYPE } from '../control.js';
+import { CFL_UI_EVENT, CFL_UI_TOUCH_TYPE, resolveSpriteSet } from '../control.js';
 import { createCflUiForm } from '../form.js';
 import {
   cflUiAlphaByte,
@@ -57,10 +57,9 @@ import {
   tagStepRoP5,
   typewriterLineClip,
 } from '../../dialogue.js';
-import { freshRoP5Anim } from '../../../core/sprite-anim.js';
+import { describeRoP5NextCut, freshRoP5Anim } from '../../../core/sprite-anim.js';
 import {
-  getRop5FontMetrics,
-  measureRop5CharWidth,
+  measureRop5DialogueAdvance,
   measureRop5Text,
   paintRop5TextBlock,
   rop5FontSlot,
@@ -920,7 +919,7 @@ function paintAndEmitText(arg, spec) {
   const alpha01 = Number.isFinite(spec.alpha) ? Math.max(0, Math.min(1, spec.alpha)) : 1;
   const anchorX = horizontalAnchorX(spec.align, spec.x, wrapW);
   const topLeft = cflUiAnchoredBox([anchorX, spec.y, wrapW, font.height], spec.align, 'top');
-  const rawWrapped = wrapRop5TextLines(arg?.ctx, spec.text, wrapW, font);
+  const rawWrapped = spec.rows ?? wrapRop5TextLines(arg?.ctx, spec.text, wrapW, font);
   const wrappedLines = spec.maxLines ? rawWrapped.slice(0, spec.maxLines) : rawWrapped;
   const clip = cflUiClipRect(arg?.clip ?? arg?.sender ?? null, arg?.form ?? null);
   const paintH = Math.max(topLeft[3], spec.boxH);
@@ -938,6 +937,7 @@ function paintAndEmitText(arg, spec) {
       valign,
       alpha: alpha01,
       wrap: true,
+      ...(spec.rows ? { dialogue: true, firstLine: spec.firstLine } : {}),
       ...(spec.maxLines ? { maxLines: spec.maxLines } : {}),
       ...(spec.noBlockClip ? { clip: false } : {}),
     };
@@ -978,30 +978,10 @@ function paintAndEmitText(arg, spec) {
 }
 
 /** Measure dialogue endX for the wait cursor (`EFont` skips letterSpace on spaces). */
-function measureWaitCursorAdvance(ctx, text, font) {
-  const str = textOf(text);
-  if (str === '') return 0;
-  const metrics = getRop5FontMetrics();
-  if (!metrics) return Math.round(measureRop5Text(ctx, str, font));
-  const ls = Number.isFinite(font?.letterSpace) && font.letterSpace > 0 ? font.letterSpace : 0;
-  let width = 0;
-  for (let i = 0; i < str.length; i += 1) {
-    const cp = str.codePointAt(i);
-    if (cp === undefined) break;
-    if (cp > 0xffff) i += 1;
-    const ch = String.fromCodePoint(cp);
-    const chW = measureRop5CharWidth(ch, font, metrics);
-    if (chW === null) return Math.round(measureRop5Text(ctx, str, font));
-    width += chW + (ch === ' ' ? 0 : ls);
-  }
-  return Math.round(width);
-}
-
-/** Draw the wait-cursor sprite right after the last wrapped dialogue line. */
 function emitWaitCursor(arg, emitted, font, anim, small) {
   const lines = emitted.wrappedLines;
   const lastLine = lines.length > 0 ? lines[lines.length - 1] : '';
-  const lineW = measureWaitCursorAdvance(arg?.ctx, lastLine, font);
+  const lineW = Math.round(measureRop5DialogueAdvance(arg?.ctx, lastLine, font));
   const dataIdx = small ? WAIT_CURSOR_SMALL_DATA_IDX : WAIT_CURSOR_DATA_IDX;
   const pt = {
     x: emitted.topLeft[0] + lineW,
@@ -1012,21 +992,28 @@ function emitWaitCursor(arg, emitted, font, anim, small) {
     form: arg?.form ?? null,
     role: 'wait-cursor',
     panel: 'WaitCursor',
+    projectScale: true,
     clip: emitted.clip,
     traceSink: arg?.traceSink,
   });
 }
 
 /** Resolve active per-line reveal clips for body text (or null when settled/unclipped). */
-function resolveDialogueClips(dialogue, ctx, wrapW, font) {
-  if (Array.isArray(dialogue.clips)) return dialogue.clips;
-  if (!dialogue.tw || !Array.isArray(dialogue.tw.widths)) return null;
-  const rawWrapped = wrapRop5TextLines(ctx, dialogue.text, wrapW, font);
-  const lines = dialogue.maxLines ? rawWrapped.slice(0, dialogue.maxLines) : rawWrapped;
-  return lines.map((_, idx) => typewriterLineClip(dialogue.tw, idx));
+function dialogueWindow(dialogue, ctx, wrapW, height, font) {
+  const lines = wrapRop5TextLines(ctx, dialogue.text, wrapW, font, true);
+  const capacity = Math.max(1, Math.floor(height / font.height));
+  const maxLines = Math.min(capacity, dialogue.maxLines ?? capacity, dialogue.tw?.max ?? capacity);
+  // A skipped line shows the trailing page. During typing keep the current
+  // line in view and clip only the visible rows with their original indices.
+  const last = dialogue.tw?.current ?? lines.length - 1;
+  const start = Math.max(0, last - maxLines + 1, dialogue.tw?.first ?? 0);
+  const firstLine = Math.min(start, Math.max(0, lines.length - maxLines));
+  const rows = lines.slice(firstLine, firstLine + maxLines);
+  let lineClips = dialogue.clips?.slice(firstLine, firstLine + maxLines) ?? null;
+  if (!lineClips && dialogue.tw) lineClips = rows.map((_, i) => typewriterLineClip(dialogue.tw, firstLine + i));
+  return { rows, firstLine, maxLines, lineClips };
 }
 
-/** Resolve whether typing reveal has finished (drives wait cursor gate). */
 function resolveTypingEnded(dialogue, state) {
   if (state.typingEndOverride !== null) return state.typingEndOverride;
   if (dialogue.tw && Array.isArray(dialogue.tw.widths)) return isRoP5TypingEnd(dialogue.tw);
@@ -1167,7 +1154,11 @@ function wireAllAppearPairs(form, spec, appearDone, getState) {
 
 /** Draw one dialogue body panel (or TalkN mono slots when mono is active). */
 function handleBodyPanelDraw(arg, reg, form, spec, ctx) {
-  if (arg?.stage !== 1) return false;
+  // The original cEventTalkB handler returns false for the pre-paint
+  // callback and is invoked again after painting the panel. The normal
+  // game coalesces these passes to avoid overprinting the same line.
+  const bothStages = spec.kind === 'B' && ctx.preserveDrawStages;
+  if (arg?.stage !== 1 && !(bothStages && arg?.stage === 0)) return false;
   const state = ctx.getState();
   const mono = ctx.getMono();
   if (spec.kind === 'NA' && mono) {
@@ -1182,7 +1173,7 @@ function handleBodyPanelDraw(arg, reg, form, spec, ctx) {
   const rect = arg?.sender?.rect ?? { x: 0, y: 0, w: 960, h: 640 };
   const font = rop5FontSlot(0, small);
   const wrapW = Math.max(0, rect.w - spec.margin);
-  const lineClips = resolveDialogueClips(dialogue, arg?.ctx, wrapW, font);
+  const windowRows = dialogueWindow(dialogue, arg?.ctx, wrapW, rect.h, font);
   const emitted = paintAndEmitText(arg, {
     role: 'dialogue-body',
     panel: `TalkBox_${spec.kind}`,
@@ -1193,15 +1184,20 @@ function handleBodyPanelDraw(arg, reg, form, spec, ctx) {
     boxH: rect.h,
     align: dialogue.align,
     valign: dialogue.valign,
-    maxLines: dialogue.maxLines,
-    lineClips,
+    ...windowRows,
     font,
     fill: dialogue.textColor,
     outline: dialogue.outlineColor,
   });
   const typingEnded = resolveTypingEnded(dialogue, state);
   if (spec.hasWaitCursor && typingEnded && state.showWaitCursor) {
-    emitWaitCursor(arg, emitted, font, ctx.getWaitCursorAnim(), small);
+    let cursor = ctx.getWaitCursorAnim();
+    if (bothStages && arg.stage === 1) {
+      const set = arg.assets?.spriteSet?.(WAIT_CURSOR_SET);
+      const data = set?.spriteDatas?.[small ? WAIT_CURSOR_SMALL_DATA_IDX : WAIT_CURSOR_DATA_IDX];
+      cursor = describeRoP5NextCut(data, cursor).state;
+    }
+    emitWaitCursor(arg, emitted, font, cursor, small);
   }
   return false;
 }
@@ -1295,6 +1291,7 @@ function snapshotTalkState(state) {
  *   clips?: number[] | null,
  *   mono?: any,
  *   typingEnd?: boolean,
+ *   preserveDrawStages?: boolean,
  *   showWaitCursor?: boolean,
  *   textColor?: string,
  *   outlineColor?: string,
@@ -1349,6 +1346,26 @@ export function createCflUiTalkForm(parsedForm, opts = {}) {
     lastPlateKey: null,
   };
 
+  // The wait marker advances when the text panel is presented. Asset
+  // retries and offscreen UI processing alone must not advance it.
+  form.presentationTick = (lookup) => {
+    const { dialogue, state } = runtime;
+    if (!spec.hasWaitCursor || !dialogue.text || !state.showWaitCursor || !resolveTypingEnded(dialogue, state)) return;
+    const small = isSmallLayout(state, form);
+    const set = resolveSpriteSet(lookup, WAIT_CURSOR_SET);
+    const data = set?.spriteDatas?.[small ? WAIT_CURSOR_SMALL_DATA_IDX : WAIT_CURSOR_DATA_IDX];
+    if (!data) return;
+    const stages = spec.kind === 'B' && o.preserveDrawStages ? 2 : 1;
+    for (let i = 0; i < stages; i += 1) {
+      runtime.waitCursorAnim = describeRoP5NextCut(data, runtime.waitCursorAnim).state;
+    }
+  };
+  const processTick = form.processTick;
+  form.processTick = (lookup, present = false) => {
+    const changed = processTick(lookup);
+    if (present) form.presentationTick(lookup);
+    return changed;
+  };
   const sync = () => syncTalkVisibility(form, spec, runtime);
   seedImmediateIdlePairs(spec, runtime.appearDone);
   wireTalkKeypress(form, spec, o, {
@@ -1359,6 +1376,7 @@ export function createCflUiTalkForm(parsedForm, opts = {}) {
   });
   wireAllAppearPairs(form, spec, runtime.appearDone, () => runtime.state);
   wireTalkDrawHooks(form, spec, {
+    preserveDrawStages: o.preserveDrawStages === true,
     getDialogue: () => runtime.dialogue,
     getMono: () => runtime.mono,
     getState: () => runtime.state,

@@ -23,7 +23,7 @@
  * @module ui/rop5/cfl-ui/minigames/roll-form
  */
 
-import { CFL_UI_EVENT, CFL_UI_TOUCH_TYPE, createCflUiControl } from '../control.js';
+import { bindCflUiContact, CFL_UI_EVENT, CFL_UI_TOUCH_TYPE, createCflUiControl } from '../control.js';
 import { createCflUiForm } from '../form.js';
 import {
   cflUiAlphaByte,
@@ -214,6 +214,7 @@ function createInitialState(o) {
     wheels: normalizeWheels(o.wheels ?? o.digits, [0, 0, 0, 0]),
     wheelCount: normalizeWheelCount(o.wheelCount),
     wheelModes: normalizeWheelModes(o.wheelModes ?? o.modes, defaultMode),
+    wheelCuts: o.wheelCuts ?? null,
     fade: normalizeFade(o.fade ?? o.fore, phase),
     cancelled: Boolean(o.cancelled),
     pressedPanel: normalizePressedPanel(o.pressedPanel ?? o.pressed ?? null),
@@ -248,6 +249,7 @@ function applyStatePatch(state, patch) {
   const prevPhase = state.phase;
   const prevOpen = state.open;
   applyPhaseAndOpenPatch(state, patch);
+  if ('wheelCuts' in patch) state.wheelCuts = patch.wheelCuts;
   if ('wheelCount' in patch) state.wheelCount = normalizeWheelCount(patch.wheelCount);
   if ('wheels' in patch || 'digits' in patch) {
     state.wheels = normalizeWheels(patch.wheels ?? patch.digits, state.wheels);
@@ -327,20 +329,20 @@ function scaledPartBox(part) {
   }
   const w = Math.round((part.imgW * sx) / 100);
   const h = Math.round((part.imgH * sy) / 100);
-  const x = part.x + Math.round((part.imgW - w) / 2);
-  const y = part.y + Math.round((part.imgH - h) / 2);
+  const x = part.x + Math.round(part.imgW * (100 - sx) / 200);
+  const y = part.y + Math.round(part.imgH * (100 - sy) / 200);
   return { x, y, w, h, srcRect: [0, 0, srcW, srcH] };
 }
 
 /** Paint + emit one wheel sprite cut with exact center-pivoted part scaling (pure draw). */
-function paintWheelCut(arg, form, ctrl, activeClip) {
+function paintWheelCut(arg, form, ctrl, activeClip, wheelCut) {
   const setNo = ROP5_ROLL_SPRITE.setNo;
   const dataIdx = ctrl.spriteIndex;
   if (dataIdx === null || dataIdx === undefined) return;
   const set = resolveSpriteSet(arg?.assets ?? null, setNo);
   const data = set?.spriteDatas?.[dataIdx] ?? set?.datas?.[dataIdx] ?? null;
   if (!data || !Array.isArray(data.cuts)) return;
-  const cutIdx = Number.isInteger(ctrl.anim?.cutIdx) ? ctrl.anim.cutIdx : 0;
+  const cutIdx = wheelCut ?? ctrl.anim?.cutIdx ?? 0;
   const cut = data.cuts[cutIdx];
   if (!cut) return;
   const pt = { x: ctrl.rect.x, y: ctrl.rect.y };
@@ -587,19 +589,19 @@ function wireDrawHandlers(form, state, wheelSprites) {
     return true;
   });
 
-  for (const ctrl of wheelSprites) {
+  for (const [i, ctrl] of wheelSprites.entries()) {
     if (!ctrl) continue;
     ctrl.setEventHandler(CFL_UI_EVENT.DRAW, (/** @type {any} */ arg) => {
       if (arg?.stage !== 0) return false;
       const clip = cflUiClipRect(arg?.clip ?? ctrl.rect, form);
-      paintWheelCut(arg, form, ctrl, clip);
+      paintWheelCut(arg, form, ctrl, clip, state.wheelCuts?.[i]);
       return true;
     });
   }
 
   form.setEventHandler(REGS.foreLayer, CFL_UI_EVENT.DRAW, (/** @type {any} */ arg) => {
     if (arg?.stage !== 0) return false;
-    if (state.fade > 0) emitFullscreenRect(arg, form, state.fade / 100);
+    emitFullscreenRect(arg, form, state.fade / 100);
     return true;
   });
 }
@@ -682,6 +684,8 @@ function snapshotState(state) {
  *   cancelled?: boolean,
  *   pressedPanel?: string | null,
  *   pressed?: string | null,
+ *   wheelCuts?: number[],
+ *   onContact?: ((arg: any) => boolean | void) | null,
  *   onSpinWheel?: ((arg: any) => void) | null,
  *   onConfirm?: ((arg: any) => void) | null,
  *   onCancel?: ((arg: any) => void) | null,
@@ -706,11 +710,14 @@ export function createCflUiRollForm(parsedForm, opts = {}) {
     if (resetIntro) animDone.delete(REGS.frameIntro);
     syncFramePlates(form, animDone, resetIntro);
     syncWheels(form, wheelSprites, state);
-    syncCancelCluster(form, state, animDone, restart);
+    syncCancelCluster(form, state, animDone, restart && state.phase !== 'play');
     syncTouchLayer(form, state);
   };
 
   wireInputHandlers(form, o);
+  if (o.onContact) {
+    REGS.wheelTouch.forEach((reg, wheel) => bindCflUiContact(form, reg, (arg) => o.onContact({ ...arg, wheel })));
+  }
   wireSpriteEndHandlers(form, state, animDone);
   wireDrawHandlers(form, state, wheelSprites);
   syncAll(true, false);

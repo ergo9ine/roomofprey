@@ -181,7 +181,8 @@ function shiftedRect(rect, dx, dy) {
  * carry observe (+50,+46) and talk (+101,+106) internally, so the painted
  * art lands at observe (-1,555) and talk (850,547) with NO extra offset
  * here — adding either offset again double-shifts the rendered sprite.
- * Touch panels keep their anchored rects.
+ * The web hit target follows the shifted back art. Keeping reg 87 at its
+ * authored anchor would make the arrow inert and steal a field tap 160px away.
  */
 const HUD_BACK_SHIFT_X = -160;
 
@@ -216,7 +217,7 @@ export function roP5HudLayout(form = null, surface = null) {
     unreadTwo: formRect(anchored, form, C.unreadBadge.variants.two.reg, adj(C.unreadBadge.variants.two.authored, C.unreadBadge.anchor)),
     unreadThree: formRect(anchored, form, C.unreadBadge.variants.three.reg, adj(C.unreadBadge.variants.three.authored, C.unreadBadge.anchor)),
     backBtn: shiftedRect(formRect(anchored, form, C.backBtn.reg, adj(C.backBtn.authored, C.backBtn.anchor)), HUD_BACK_SHIFT_X, 0),
-    backTouch: formRect(anchored, form, C.backBtn.touchReg, adj(C.backBtn.touchAuthored, C.backBtn.anchor)),
+    backTouch: shiftedRect(formRect(anchored, form, C.backBtn.touchReg, adj(C.backBtn.touchAuthored, C.backBtn.anchor)), HUD_BACK_SHIFT_X, 0),
     observeBtn: formRect(anchored, form, C.observeBtn.reg, adj(C.observeBtn.authored, C.observeBtn.anchor)),
     observeTouch: formRect(anchored, form, C.observeBtn.touchReg, adj(C.observeBtn.touchAuthored, C.observeBtn.anchor)),
     talkBtn: formRect(anchored, form, C.talkBtn.reg, adj(C.talkBtn.authored, C.talkBtn.anchor)),
@@ -469,9 +470,13 @@ const HUD_CONTROL_ACTIONS = Object.freeze({
   talkBtn: Object.freeze({ artKey: 'talkArt', releaseArt: 'disappear', closeThisForm: null, sound: ROP5_HUD_CONTROLS.talkBtn.sound, runTalk: true }),
 });
 
-/** An equipped item (`useMode` 1) badge is live only with a real icon set. */
+/** An equipped item (`useMode` 1) badge is live only with a real icon set.
+ *  The `SET_03` row-0 placeholder (item 0, `none`) and the `-1` empty
+ *  sentinel are never equipped tools, however stale a cached badge is. */
 function hudEquippedValid(equippedItem) {
-  return Boolean(equippedItem && Number.isInteger(equippedItem.imgSet) && equippedItem.imgSet >= 0);
+  if (!equippedItem || typeof equippedItem !== 'object') return false;
+  if (Number.isInteger(equippedItem.itemIdx) && equippedItem.itemIdx <= 0) return false;
+  return Number.isInteger(equippedItem.imgSet) && equippedItem.imgSet >= 0;
 }
 
 function hudArtForType(type, pressedArt = 'pressed', restArt = 'rest') {
@@ -566,24 +571,40 @@ export function rop5HudHitTest(x, y, surface = null, form = null, state = {}) {
   return null;
 }
 
+/** Gates that mean the control itself is absent (hidden sprite): a tap
+ *  there belongs to the field behind, not to the HUD. Every other gate
+ *  (tutorial, close-mode, busy art, guest, no-item) is a present panel
+ *  whose handler consumed the touch natively ([form+0x235]=1). */
+function hudGateConsumes(gate) {
+  return !/-hidden\b/.test(String(gate ?? ''));
+}
+
 /** Step Form-1 HUD touch capture/release uniformly across all 6 Form-1 buttons (`press`/`moved`/`release`). */
 export function rop5HudTouchStep(state = {}, touchPhase, x, y, surface = null, form = null) {
   const captured = state.capturedControl ?? null;
   let control = captured ?? (touchPhase === 'press' ? rop5HudHitTest(x, y, surface, form, state) : null);
-  if (!control && touchPhase === 'press' && inRect(rop5HudControlRect('itemBut', surface, form), x, y)) {
-    // P5-UI-07: the empty `도구 >` panel is gated (`no-item`) but must still
-    // capture the press so it never falls through to a scene hotspot.
-    control = 'itemBut';
+  if (!control && touchPhase === 'press') {
+    // P5-UI-07 + audit #08: a gated-but-present panel (`no-item` 도구,
+    // tutorial-gated pause, ...) must still capture the press so it
+    // never falls through to a scene hotspot behind the HUD. Absent
+    // (pure *-hidden) controls keep the field tap.
+    for (const key of HUD_HIT_ORDER) {
+      if (!inRect(rop5HudControlRect(key, surface, form), x, y)) continue;
+      const pressGate = rop5HudControlGate(key, state);
+      if (pressGate === null || hudGateConsumes(pressGate)) { control = key; break; }
+    }
   }
   if (!control) return null;
   const rect = rop5HudControlRect(control, surface, form);
   const inside = inRect(rect, x, y);
   const gate = rop5HudControlGate(control, state);
   if (gate !== null) {
-    if (control === 'itemBut') {
-      // P5-UI-07: the empty drawer consumes BOTH the press and the release.
-      // `verdict` is the inert type-0 row so the play loop's HUD dispatch
-      // reports a handled touch without opening a form or reaching a hotspot.
+    if (hudGateConsumes(gate)) {
+      // The gated panel consumes BOTH the press and the release.
+      // `verdict` is the inert type-0 row (with `gated: null`, the
+      // established itemBut encoding) so the play loop's HUD dispatch
+      // reports a handled touch without activating the control or
+      // reaching a hotspot. `gate`/`refusal` keep the native reason.
       return Object.freeze({
         control,
         inside,

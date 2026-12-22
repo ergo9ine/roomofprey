@@ -270,6 +270,7 @@ function paintBacklogTextOp(arg, spec) {
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     paintRoP5Dialogue(ctx, {
+      patchPolicy: spec.patchPolicy,
       bytes: spec.bytes,
       layout: spec.layout,
       anchor: { x: box[0], y: box[1], align: 9 },
@@ -432,6 +433,7 @@ function remeasureBacklog(st, snapToBottom) {
     nameOf: (speaker) => resolveBacklogSpeakerName(st, speaker),
     voiceW: ROP5_BACKLOG_IMG.voice.w,
     cache: st.cache,
+    patchPolicy: st.opts.patchPolicy,
   });
   const m = computeScrollMetrics(st.measured, backlogAreaRect(st.form).h, backlogBodyRect(st.form).h, lineH, st.scrollOffset);
   st.scrollOffset = snapToBottom ? m.bottom : m.offset;
@@ -560,6 +562,7 @@ function paintBacklogRow(st, arg, row, font, vis) {
     if (rec.nameBytes) {
       paintBacklogTextOp(arg, {
         role: 'speakerName',
+        patchPolicy: st.opts.patchPolicy,
         bytes: rec.nameBytes,
         layout: rec.nameLayout,
         x: area.x + ROP5_BACKLOG_TEXT_X + nameX,
@@ -575,6 +578,7 @@ function paintBacklogRow(st, arg, row, font, vis) {
   if (area.h > bodyY) {
     paintBacklogTextOp(arg, {
       role: 'bodyText',
+      patchPolicy: st.opts.patchPolicy,
       bytes: rec.bytes,
       layout: rec.bodyLayout,
       x: area.x + ROP5_BACKLOG_TEXT_X,

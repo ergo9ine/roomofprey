@@ -18,6 +18,7 @@
 
 import { CFL_UI_EVENT, CFL_UI_TOUCH_TYPE } from '../control.js';
 import { createCflUiForm } from '../form.js';
+import { scrollPipY } from '../scroll-pips.js';
 import {
   cflUiAlphaByte,
   cflUiAnchoredBox,
@@ -25,7 +26,7 @@ import {
   cflUiClipRect,
   cflUiIntersectClip,
 } from '../index.js';
-import { ROP5_ID_HIDDEN } from '../../forms.js';
+import { ROP5_ID_HIDDEN, ROP5_ID_SELF_HIT } from '../../forms.js';
 import { isRoP5SmallUi } from '../../dialogue.js';
 import {
   ROP5_FONT_SLOTS,
@@ -489,7 +490,7 @@ function paintTextSpec(arg, spec) {
   const wrappedLines = wrapRop5TextLines(arg?.ctx, spec.text, width, font);
   if (arg?.ctx && typeof arg.ctx.fillText === 'function') {
     paintRop5TextBlock(arg.ctx, {
-      text: spec.text, font, x: left, y: top, w: width, h: height,
+      text: spec.text, font, x: left, y: top, w: width, h: spec.paintHeight ?? height,
       fill: spec.fill, outline: spec.outline, align: spec.align, valign: 'top', wrap: true,
     });
   }
@@ -941,19 +942,23 @@ function paintExtraFolderRail(arg, formId, folders, activeFolder) {
 }
 
 /** @param {any} cfg @param {boolean} unlocked @param {boolean} isPlaying @returns {{ iconImg: number, fill: string }} */
-function extraRowStyle(cfg, unlocked, isPlaying) {
+function extraRowStyle(cfg, unlocked, isPlaying, item) {
+  if (unlocked && Number.isInteger(item?.endingIcon) && item.endingIcon >= 0) {
+    return { iconImg: item.endingIcon + (item.unread ? 5 : 0), fill: ITEM_FILL };
+  }
   if (isPlaying) return { iconImg: 27, fill: ITEM_PLAYING_FILL };
   if (unlocked) return { iconImg: cfg.unlockedIcon, fill: ITEM_FILL };
   return { iconImg: cfg.lockedIcon, fill: ITEM_LOCKED_FILL };
 }
 
 /** Paint + emit one Extra subform list row (number, icon, title text). */
-function paintExtraRow(arg, cfg, item, absIndex, rowIndex, font, playingIndex) {
+function paintExtraRow(arg, cfg, item, absIndex, rowIndex, font, playingIndex, selectedIndex) {
   const unlocked = isItemUnlocked(item);
   const y = 132 + rowIndex * 72;
   const clip = [...cfg.rowClip];
   const isPlaying = arg?.form?.formId === 52 && unlocked && absIndex === playingIndex;
-  const { iconImg, fill } = extraRowStyle(cfg, unlocked, isPlaying);
+  const { iconImg, fill } = extraRowStyle(cfg, unlocked, isPlaying, item);
+  const selected = arg?.form?.formId === 49 && absIndex === selectedIndex && item?.artwork?.sheet === 'SET_12';
   paintDigitStrip(arg, {
     setNo: 23, baseImg: unlocked ? 17 : 18, value: absIndex + 1, digits: 2, leadingZero: true,
     x: cfg.numX, y: y + 24, cellW: 20, cellH: 22,
@@ -969,7 +974,8 @@ function paintExtraRow(arg, cfg, item, absIndex, rowIndex, font, playingIndex) {
   paintTextSpec(arg, {
     role: 'itemTitle', panel: 'ListItemText', text: unlocked ? itemTitle(item) : '??????',
     box: [cfg.textX, y + 35, cfg.textW, 50], align: 'left', valign: 'middle', font,
-    fill, outline: ITEM_OUTLINE, clip,
+    fill: selected ? (unlocked ? '#ffffff' : '#cccccc') : fill,
+    outline: selected && !unlocked ? '#3f3f3f' : ITEM_OUTLINE, clip,
   });
 }
 
@@ -981,7 +987,7 @@ function paintExtraPips(arg, cfg, total, start) {
   for (let i = 0; i < count; i += 1) {
     emitImageTrace(arg, {
       role: 'scrollPip', panel: 'ListScrollPips', setNo: 23, imgNo: i === active ? 20 : 21,
-      x: cfg.pipX, y: 147 + i * 21, w: 24, h: 22, align: 9, clip,
+      x: cfg.pipX, y: scrollPipY(clip[1], clip[3], count, i), w: 24, h: 22, align: 9, clip,
     });
   }
 }
@@ -1071,10 +1077,16 @@ function wireSubformDraws(form, formId, cfg, hooks) {
     showDrawPanel(form.controlByReg(cfg.folderPanelReg));
   }
   if (cfg.detailTitleReg !== null) {
-    form.setEventHandler(cfg.detailTitleReg, CFL_UI_EVENT.DRAW, () => false);
+    form.setEventHandler(cfg.detailTitleReg, CFL_UI_EVENT.DRAW, (arg) => {
+      if (arg?.stage === 1 && hooks.hasCard()) hooks.paintDetailTitle(arg);
+      return false;
+    });
   }
   if (cfg.detailDescReg !== null) {
-    form.setEventHandler(cfg.detailDescReg, CFL_UI_EVENT.DRAW, () => false);
+    form.setEventHandler(cfg.detailDescReg, CFL_UI_EVENT.DRAW, (arg) => {
+      if (arg?.stage === 1 && hooks.hasCard()) hooks.paintDetailDesc(arg);
+      return false;
+    });
   }
   form.setEventHandler(cfg.rowsPanelReg, CFL_UI_EVENT.DRAW, (/** @type {any} */ arg) => {
     if (arg?.stage === 1) {
@@ -1083,9 +1095,9 @@ function wireSubformDraws(form, formId, cfg, hooks) {
       for (let i = 0; i < 5; i += 1) {
         const item = view.filtered[view.start + i] ?? null;
         if (!item) continue;
-        paintExtraRow(arg, cfg, item, view.start + i, i, font, view.playingIndex);
+        paintExtraRow(arg, cfg, item, view.start + i, i, font, view.playingIndex, view.selectedIndex);
       }
-      if (cfg.detailTitleReg !== null || cfg.detailDescReg !== null) {
+      if (!hooks.hasCard() && (cfg.detailTitleReg !== null || cfg.detailDescReg !== null)) {
         const surf = arg?.form?.surface ?? { width: 960, height: 640 };
         const fullArg = { ...arg, clip: [0, 0, Math.trunc(surf.width || 960), Math.trunc(surf.height || 640)] };
         hooks.paintDetailTitle(fullArg);
@@ -1146,6 +1158,7 @@ function initExtraState(o, formId) {
     explicitFolders: Array.isArray(o.folders) ? cloneItems(o.folders) : null,
     folderIndex: normalizeIndex(o.folderIndex ?? 0),
     page: normalizeIndex(o.page ?? 0),
+    bgmPlaying: o.bgmPlaying === true,
     playingIndex: 'playingIndex' in o ? normalizeOptionalIndex(o.playingIndex) : -1,
     selectedIndex: 'selectedIndex' in o ? normalizeSelection(o.selectedIndex, formId) : defaultSel,
   };
@@ -1170,7 +1183,7 @@ function buildSubformView(formId, state) {
   return {
     folders, folderIndex: activeFolder, filtered, start,
     unlocked: listUnlocked, total: listTotal, pipTotal, arrowTotal,
-    playingIndex: state.playingIndex,
+    selectedIndex: state.selectedIndex, playingIndex: state.playingIndex,
   };
 }
 
@@ -1184,8 +1197,10 @@ function wireExtraInputs(form, formId, o, actions) {
     });
   };
   if (formId === 48) {
+    setHidden(form.controlByReg(72), false);
     for (const [regText, info] of Object.entries(HUB_CATEGORY_BY_REG)) {
       const reg = Number(regText);
+      setHidden(form.controlByReg(reg), false);
       wireKeypress(reg, () => {
         if (typeof o.onSelectCategory === 'function') {
           o.onSelectCategory({
@@ -1196,6 +1211,7 @@ function wireExtraInputs(form, formId, o, actions) {
     }
   }
   const closeReg = CLOSE_BY_FORM[formId] ?? HUB_CLOSE_REG;
+  setHidden(form.controlByReg(closeReg), false);
   wireKeypress(closeReg, () => {
     if (typeof o.onClose === 'function') o.onClose({ reason: 'cancel' });
   });
@@ -1213,6 +1229,10 @@ function wireExtraInputs(form, formId, o, actions) {
     wireKeypress(reg, () => actions.scroll(info, reg));
   }
   (ROW_REGS_BY_FORM[formId] ?? []).forEach((reg, rowIndex) => {
+    // Native lists poll the row panels during Draw. Register the authored
+    // row rectangles as touch targets for the shared press/release path.
+    const rowPanel = form.controlByReg(reg);
+    if (rowPanel) rowPanel.idWord |= ROP5_ID_SELF_HIT;
     wireKeypress(reg, () => actions.selectItemAt(rowIndex, reg, 'row'));
   });
   for (const reg of FIRST_ROW_SUB_REGS[formId] ?? []) {
@@ -1253,6 +1273,7 @@ function applyExtraPatch(p, state, formId) {
   if ('folders' in p) state.explicitFolders = Array.isArray(p.folders) ? cloneItems(p.folders) : null;
   if ('folderIndex' in p) state.folderIndex = normalizeIndex(p.folderIndex);
   if ('page' in p) state.page = normalizeIndex(p.page);
+  if ('bgmPlaying' in p) state.bgmPlaying = p.bgmPlaying === true;
   if ('playingIndex' in p) state.playingIndex = normalizeOptionalIndex(p.playingIndex);
   if ('selectedIndex' in p) state.selectedIndex = normalizeSelection(p.selectedIndex, formId);
 }
@@ -1278,7 +1299,7 @@ function snapshotExtraState(formId, state) {
 /**
  * Create an Extra hub adapter (Forms 48-52) over a fresh cfl-ui form.
  * @param {any} parsedForm output of `parseRoP5Form` for `1_47.bin`-`1_51.bin`
- * @param {{ surface?: any, formId?: number, unlocked?: number, total?: number, categoryCounts?: Array<[number, number] | { unlocked: number, total: number }> | null, unreadCounts?: number[] | null, items?: any[], folders?: any[] | null, folderIndex?: number, page?: number, playingIndex?: number, selectedIndex?: number, onSelectCategory?: ((arg: any) => void) | null, onSelectItem?: ((arg: any) => void) | null, onReplay?: ((arg: any) => void) | null, onClose?: ((arg: any) => void) | null }} [opts]
+ * @param {{ surface?: any, formId?: number, unlocked?: number, total?: number, categoryCounts?: Array<[number, number] | { unlocked: number, total: number }> | null, unreadCounts?: number[] | null, items?: any[], folders?: any[] | null, folderIndex?: number, page?: number, bgmPlaying?: boolean, playingIndex?: number, selectedIndex?: number, onSelectCategory?: ((arg: any) => void) | null, onSelectItem?: ((arg: any) => void) | null, onReplay?: ((arg: any) => void) | null, onClose?: ((arg: any) => void) | null }} [opts]
  * @returns {{ form: any, formId: number, getState: () => any, setState: (patch: any) => void }}
  */
 export function createCflUiExtraForm(parsedForm, opts = {}) {
@@ -1311,6 +1332,31 @@ export function createCflUiExtraForm(parsedForm, opts = {}) {
     return rop5FontSlot(0, isRoP5SmallUi(view.width, view.height));
   };
   const selectedItem = () => cloneItem(state.items[state.selectedIndex] ?? null);
+  const hasCard = () => formId === 49 && state.items[state.selectedIndex]?.artwork?.sheet === 'SET_12';
+  const syncDetail = () => {
+    if (formId === 52) {
+      const playing = state.bgmPlaying && state.playingIndex >= 0;
+      setHidden(form.controlByReg(83), playing);
+      const anim = form.controlByReg(84);
+      if (playing && anim?.isHidden()) anim.startWithRepeatMode(0);
+      setHidden(anim, !playing);
+      syncSpriteParentClip(anim);
+      return;
+    }
+    if (formId !== 49) return;
+    const card = hasCard();
+    const item = state.items[state.selectedIndex];
+    const skin = card && isItemUnlocked(item) ? ({ 29: 3, 28: 6, 27: 9 })[item.endingIcon] ?? 12 : 15;
+    for (let reg = 3; reg <= 17; reg += 1) {
+      const ctrl = form.controlByReg(reg);
+      syncSpriteParentClip(ctrl);
+      setHidden(ctrl, !card || reg !== skin);
+      if (reg === skin) setHidden(ctrl?.parent, !card);
+    }
+    for (const reg of [18, 19, 20]) setHidden(form.controlByReg(reg), !card);
+    const rule = form.controlByReg(18);
+    for (const ctrl of rule?.children ?? []) syncSpriteParentClip(ctrl);
+  };
   const footerSpecs = () => {
     const font = ROP5_FONT_SLOTS.slot1;
     const pct = percentOf(state.unlocked, state.total);
@@ -1333,6 +1379,20 @@ export function createCflUiExtraForm(parsedForm, opts = {}) {
   const detailSpecs = (/** @type {any} */ font) => {
     const item = state.items[state.selectedIndex] ?? null;
     if (!item) return [];
+    if (hasCard()) {
+      const open = isItemUnlocked(item);
+      return [{
+        role: 'detailTitle', panel: 'DetailTitle', text: open ? itemTitle(item) : '??????',
+        box: [276, 148, 308, 50], align: 'center', valign: 'middle', font,
+        fill: open ? '#9de2ff' : '#b6b6b6', outline: open ? '#246c69' : '#4a4a4a',
+        clip: [122, 113, 308, 70],
+      }, {
+        role: 'detailDescription', panel: 'DetailMain', text: open ? itemDescription(item) : item.lockedHint,
+        box: [276, 194, 308, 50], align: 'center', font, paintHeight: 235,
+        fill: open ? '#01c2ee' : '#797979', outline: open ? '#083a43' : '#1a1a1a',
+        clip: [122, 194, 308, 235],
+      }];
+    }
     const fill = itemFill(item);
     const title = itemTitle(item);
     const desc = itemDescription(item);
@@ -1373,6 +1433,7 @@ export function createCflUiExtraForm(parsedForm, opts = {}) {
   };
   const selectItemAt = (/** @type {number} */ index, /** @type {number} */ regIndex, /** @type {string} */ kind) => {
     state.selectedIndex = normalizeIndex(index);
+    syncDetail();
     notifySelectItem(regIndex, kind);
   };
   wireExtraInputs(form, formId, o, {
@@ -1411,7 +1472,16 @@ export function createCflUiExtraForm(parsedForm, opts = {}) {
     const initialView = resolveSubformView();
     hydrateSubformRest(form, subformCfg, initialView.start, initialView.arrowTotal);
     wireSubformAppearHandlers(form, subformCfg);
+    if (formId === 49) {
+      const slide = form.controlByReg(59);
+      setHidden(form.controlByReg(58), true);
+      syncSpriteParentClip(slide);
+      setHidden(slide, false);
+      slide?.startWithRepeatMode(2);
+    }
+    syncDetail();
     wireSubformDraws(form, formId, subformCfg, {
+      hasCard,
       getView: resolveSubformView,
       slot0,
       paintDetailTitle: (/** @type {any} */ arg) => {
@@ -1435,7 +1505,8 @@ export function createCflUiExtraForm(parsedForm, opts = {}) {
       applyExtraPatch(p, state, formId);
       if (formId === 48) syncForm48Badges(form, resolveUnreadCounts());
       if (subformCfg) {
-        const nextView = resolveSubformView();
+        syncDetail();
+      const nextView = resolveSubformView();
         syncSubformArrows(form, subformCfg, nextView.start, nextView.arrowTotal);
       }
     },

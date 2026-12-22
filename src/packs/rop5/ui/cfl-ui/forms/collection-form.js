@@ -17,6 +17,7 @@
 
 import { CFL_UI_EVENT, CFL_UI_TOUCH_TYPE } from '../control.js';
 import { createCflUiForm } from '../form.js';
+import { scrollPipY } from '../scroll-pips.js';
 import {
   cflUiAlphaByte,
   cflUiAnchoredBox,
@@ -26,13 +27,11 @@ import {
 } from '../index.js';
 import { ROP5_ID_HIDDEN } from '../../forms.js';
 import { isRoP5SmallUi } from '../../dialogue.js';
+import { COLLECTION_BODY, collectionBodyLayout, wrapCflTextLines } from '../../collection-reader.js';
 import {
   ROP5_FONT_SLOTS,
-  getRop5FontMetrics,
-  measureRop5CharWidth,
   paintRop5TextBlock,
   rop5FontSlot,
-  wrapRop5TextLines,
 } from '../../../render/typography.js';
 
 const CANCEL_REG = 50;
@@ -440,71 +439,6 @@ function showDrawPanel(ctrl) {
   }
 }
 
-/** Strip inline color tags (`\x07<0-9>`, `\x0b`) and normalize newlines. */
-function stripInlineTags(text) {
-  const raw = String(text ?? '').replace(/\r\n?/g, '\n');
-  let out = '';
-  for (let i = 0; i < raw.length; i += 1) {
-    const code = raw.charCodeAt(i);
-    if (code === 0x07) {
-      const next = raw.charCodeAt(i + 1);
-      if (next >= 0x30 && next <= 0x39) i += 1;
-      continue;
-    }
-    if (code === 0x0b || (code < 0x20 && code !== 0x0a && code !== 0x09)) continue;
-    out += raw[i];
-  }
-  return out;
-}
-
-/**
- * Wrap one paragraph using native `EFont` per-character advances
- * (`letterSpace` applies to non-whitespace glyphs; spaces accumulate unchecked).
- */
-function wrapEFontParagraph(para, maxW, font, metrics, letterSpace) {
-  if (para === '') return [''];
-  const lines = [];
-  let line = '';
-  let width = 0;
-  for (let i = 0; i < para.length; i += 1) {
-    const cp = para.codePointAt(i);
-    if (cp === undefined) break;
-    const ch = String.fromCodePoint(cp);
-    if (cp > 0xffff) i += 1;
-    const chW = measureRop5CharWidth(ch, font, metrics);
-    if (chW === null) return null;
-    const isSpace = ch === ' ' || ch === '\t';
-    const adv = isSpace ? chW : chW + letterSpace;
-    if (line === '' || isSpace || width + adv <= maxW) {
-      line += ch;
-      width += adv;
-    } else {
-      lines.push(line);
-      line = ch;
-      width = adv;
-    }
-  }
-  lines.push(line);
-  return lines;
-}
-
-/** Wrap text using native `EFont` metrics when installed, else `wrapRop5TextLines`. */
-function wrapCflTextLines(ctx, text, maxW, font) {
-  const metrics = getRop5FontMetrics();
-  if (!metrics || !Number.isFinite(maxW) || maxW <= 0) {
-    return wrapRop5TextLines(ctx, text, maxW, font);
-  }
-  const ls = Number.isFinite(font?.letterSpace) && font.letterSpace > 0 ? font.letterSpace : 0;
-  const paragraphs = stripInlineTags(text).split('\n');
-  const out = [];
-  for (const para of paragraphs) {
-    const wrapped = wrapEFontParagraph(para, maxW, font, metrics, ls);
-    if (!wrapped) return wrapRop5TextLines(ctx, text, maxW, font);
-    for (const ln of wrapped) out.push(ln);
-  }
-  return out;
-}
-
 /**
  * Paint one text spec and emit its structured op (pure draw hook body).
  * @param {any} arg DRAW payload @param {any} spec text spec
@@ -514,14 +448,20 @@ function paintTextSpec(arg, spec) {
   const valign = spec.valign ?? 'top';
   const box = cflUiAnchoredBox(spec.box, spec.align, valign);
   const [left, top, width, height] = box;
-  const wrappedLines = wrapCflTextLines(arg?.ctx, spec.text, width, font);
+  // The native text op records the whole paragraph, including lines outside
+  // the viewport. Keep the full layout and draw just the current window.
+  const wrappedLines = spec.layout?.lines ?? wrapCflTextLines(arg?.ctx, spec.text, width, font);
+  const visible = spec.layout?.visible ?? wrappedLines;
   if (arg?.ctx && typeof arg.ctx.fillText === 'function') {
-    const hasTags = /\x07/.test(String(spec.text ?? ''));
+    const hasTags = !spec.layout?.max && /\x07/.test(String(spec.text ?? ''));
+    const pitch = spec.lineHeight ?? font.height;
+    const paintHeight = spec.role === 'detailBody' ? pitch * visible.length : height;
     paintRop5TextBlock(arg.ctx, {
-      text: hasTags ? spec.text : wrappedLines.join('\n'),
-      font, x: left, y: top, w: width, h: height,
+      text: hasTags ? spec.text : visible.join('\n'),
+      font, x: left, y: top, w: width, h: paintHeight,
       fill: spec.fill, outline: spec.outline, align: spec.align, valign: 'top',
       wrap: hasTags,
+      lineGap: spec.role === 'detailBody' ? pitch - font.height - (font.lineHeight ?? 0) : 0,
     });
   }
   if (typeof arg?.traceSink !== 'function') return;
@@ -552,6 +492,7 @@ function paintTextSpec(arg, spec) {
     flip: false,
     clip,
     wrappedLines: [...wrappedLines],
+    ...(spec.layout ? { visibleLines: [...visible], firstLine: spec.layout.start } : {}),
   });
 }
 
@@ -630,21 +571,21 @@ function emitNumberOp(arg, spec) {
 }
 
 /** Paint a solid opaque rect (Form 15 black backing) and emit its canonical `rect` op. */
-function emitSolidRectOp(arg, color, w, h, role, panel) {
+function emitSolidRectOp(arg, color, w, h, role, panel, x = 0, y = 0) {
   if (arg?.ctx && typeof arg.ctx.fillRect === 'function') {
     arg.ctx.fillStyle = color;
-    arg.ctx.fillRect(0, 0, w, h);
+    arg.ctx.fillRect(x, y, w, h);
   }
   if (typeof arg?.traceSink !== 'function') return;
-  const box = [0, 0, Math.trunc(w), Math.trunc(h)];
+  const box = [x, y, Math.trunc(w), Math.trunc(h)];
   arg.traceSink({
     kind: 'rect',
     formId: arg?.form?.formId ?? null,
     role,
     panel,
     box: [...box],
-    rect: { x: 0, y: 0, w: box[2], h: box[3] },
-    x: 0, y: 0, w: box[2], h: box[3],
+    rect: { x, y, w: box[2], h: box[3] },
+    x, y, w: box[2], h: box[3],
     color,
     fill: color,
     alpha: cflUiAlphaByte(1),
@@ -662,7 +603,7 @@ function emitCollectionPips(arg, spec) {
     emitImageOp(arg, {
       role: spec.role, panel: spec.panel,
       setNo: 18, imgNo: i === active ? 10 : 11,
-      x: spec.x, y: spec.y + i * spec.step, w: 24, h: 22,
+      x: spec.x, y: scrollPipY(spec.clip[1], spec.clip[3], count, i), w: 24, h: 22,
       align: 9, clip: spec.clip,
     });
   }
@@ -706,10 +647,19 @@ function startAppearLeg(form, appearReg, idleReg, visible = true) {
 }
 
 /** Wire Form 12 (`1_11.bin`): keep backdrop/chrome hidden at rest; handle appear->idle transitions. */
-function wireForm12(form) {
-  for (const root of form.roots ?? []) setHidden(root, true);
+function wireForm12(form, overlay) {
+  for (const root of form.roots ?? []) setHidden(root, !overlay);
   for (const reg of FORM12_IDLE_REGS) syncSpriteParentClip(form.controlByReg(reg));
   wireAppearToIdleMap(form, FORM12_APPEAR_TO_IDLE, FORM12_IDLE_REGS);
+  if (!overlay) return;
+  for (const root of form.roots ?? []) {
+    for (const ctrl of root.children) {
+      if (ctrl.regIndex === null) continue;
+      const idle = FORM12_IDLE_REGS.includes(ctrl.regIndex);
+      setHidden(ctrl, !idle);
+      if (idle) ctrl.startWithRepeatMode?.(ctrl.repeatMode ?? 0);
+    }
+  }
 }
 
 /** Hydrate Form 15 (`1_14.bin`) rest sprites and start the `263:1 -> 263:0` close appear leg. */
@@ -725,7 +675,7 @@ function hydrateForm15(form) {
 }
 
 /** Paint Form 15 optional centered detail image. */
-function paintForm15Image(arg, info, clip) {
+function paintForm15Image(arg, info, clip, offsetX) {
   if (!Number.isInteger(info.imageSetNo) || info.imageSetNo < 0) return;
   const imgNo = Number.isInteger(info.imageNo) && info.imageNo >= 0 ? info.imageNo : 0;
   const entry = resolveImageEntry(arg?.assets, info.imageSetNo, imgNo);
@@ -736,27 +686,36 @@ function paintForm15Image(arg, info, clip) {
   const y = Number.isFinite(info.imageY) ? Math.trunc(info.imageY) : 75;
   emitImageOp(arg, {
     role: 'detailImage', panel: 'DetailBody',
-    setNo: info.imageSetNo, imgNo, x, y, w, h, align: 0, clip,
+    setNo: info.imageSetNo, imgNo, x: x + offsetX, y, w, h, align: 0, clip,
   });
 }
 
 /** Paint Form 15 body image (optional), wrapped text block, and 6 ruled line rows. */
-function paintForm15Body(arg, info, font) {
+function paintForm15Body(arg, info, font, offsetX = 0) {
   const clip = [...FORM15_PANEL_CLIP];
-  paintForm15Image(arg, info, clip);
+  paintForm15Image(arg, info, clip, offsetX);
   if (info.bodyText !== '') {
+    const { x, y, w, pitch, rows } = COLLECTION_BODY;
+    const body = collectionBodyLayout(arg.ctx, info.bodyText, font, info.bodyLine);
     paintTextSpec(arg, {
-      role: 'detailBody', panel: 'DetailBody', text: info.bodyText,
-      box: [62, 243, 836, 63], align: 'left', valign: 'top', font,
-      lineHeight: 63, fill: '#ffffff', outline: '#000000', clip,
+      role: 'detailBody', panel: 'DetailBody', text: info.bodyText, layout: body,
+      box: [x + offsetX, y, w, pitch], align: 'left', valign: 'top', font,
+      lineHeight: pitch, fill: '#ffffff', outline: '#000000', clip,
     });
+    if (body.start > 0) {
+      const track = pitch * rows - 8;
+      const thumb = Math.round(track * rows / (body.max + rows));
+      const top = y + Math.round((track - thumb) * body.start / body.max);
+      emitSolidRectOp(arg, '#714826', 4, track, 'detailTrack', 'DetailBody', 907 + offsetX, y);
+      emitSolidRectOp(arg, '#ffe097', 4, thumb, 'detailThumb', 'DetailBody', 907 + offsetX, top);
+    }
   }
   const midX = 72 - Math.floor((816 - 40) / 2);
   for (let row = 0; row < 6; row += 1) {
     const y = 298 + row * 63;
-    emitImageOp(arg, { role: 'ruleLeft', panel: 'DetailBody', setNo: 17, imgNo: 25, x: 32, y, w: 40, h: 1, srcRect: [0, 0, 40, 1], align: 9, clip });
-    emitImageOp(arg, { role: 'ruleMid', panel: 'DetailBody', setNo: 17, imgNo: 26, x: midX, y, w: 816, h: 1, srcRect: [0, 0, 40, 1], align: 9, clip });
-    emitImageOp(arg, { role: 'ruleRight', panel: 'DetailBody', setNo: 17, imgNo: 27, x: 888, y, w: 40, h: 1, srcRect: [0, 0, 40, 1], align: 9, clip });
+    emitImageOp(arg, { role: 'ruleLeft', panel: 'DetailBody', setNo: 17, imgNo: 25, x: 32 + offsetX, y, w: 40, h: 1, srcRect: [0, 0, 40, 1], align: 9, clip });
+    emitImageOp(arg, { role: 'ruleMid', panel: 'DetailBody', setNo: 17, imgNo: 26, x: midX + offsetX, y, w: 816, h: 1, srcRect: [0, 0, 40, 1], align: 9, clip });
+    emitImageOp(arg, { role: 'ruleRight', panel: 'DetailBody', setNo: 17, imgNo: 27, x: 888 + offsetX, y, w: 40, h: 1, srcRect: [0, 0, 40, 1], align: 9, clip });
   }
 }
 
@@ -795,7 +754,7 @@ function paintForm15TotalDigits(arg, value) {
 }
 
 /** Wire Form 15 (`1_14.bin`) stage-0/stage-1 draw hooks. */
-function wireForm15Draws(form, getInfo, slot0, viewSize) {
+function wireForm15Draws(form, getInfo, slot0, viewSize, paintBody) {
   form.setEventHandler(0, CFL_UI_EVENT.DRAW, (/** @type {any} */ arg) => {
     if (arg?.stage === 0) {
       const view = viewSize();
@@ -804,7 +763,7 @@ function wireForm15Draws(form, getInfo, slot0, viewSize) {
     return false;
   });
   form.setEventHandler(1, CFL_UI_EVENT.DRAW, (/** @type {any} */ arg) => {
-    if (arg?.stage === 1) paintForm15Body(arg, getInfo(), slot0());
+    if (arg?.stage === 1) paintBody(arg, slot0());
     return false;
   });
   form.setEventHandler(3, CFL_UI_EVENT.DRAW, (/** @type {any} */ arg) => {
@@ -864,19 +823,23 @@ function paintForm56Characters(arg, view) {
     const absIdx = charStart + i;
     const slotY = 161 + i * 120;
     const selected = absIdx === selectedCharIndex;
-    const imgSet = charPortraitSet(ch, selected);
+    // A locked character is a silhouette (276) with its name masked; the
+    // real name must never reach the canvas just because the sheet row
+    // carries one.
+    const locked = ch.unlocked === false || ch.locked === true;
+    const imgSet = locked ? 276 : charPortraitSet(ch, selected);
     const imgNo = Number.isInteger(ch.imgNo) ? ch.imgNo : absIdx;
     emitImageOp(arg, {
       role: 'characterPortrait', panel: `CharSlot_${i}`,
       setNo: imgSet, imgNo, x: 212, y: slotY, w: 110, h: 130, align: 18, clip,
     });
-    if (ch.unread === true) {
+    if (!locked && ch.unread === true) {
       emitImageOp(arg, {
         role: 'characterUnread', panel: `CharSlot_${i}`,
         setNo: 18, imgNo: 7, x: 252, y: slotY + 10, w: 70, h: 60, align: 18, clip,
       });
     }
-    const name = textFromKeys(ch, ['name', 'title', 'label']);
+    const name = locked ? '???' : textFromKeys(ch, ['name', 'title', 'label']);
     if (name !== '') {
       paintTextSpec(arg, {
         role: 'characterName', panel: `CharSlot_${i}`, text: name,
@@ -923,7 +886,7 @@ function paintForm56Cards(arg, view, font) {
 }
 
 /** Sync Form 56 mode (`1card` vs `2card`), character rail, and genuine appear legs. */
-function hydrateForm56(form, view) {
+function hydrateForm56(form, view, playAppear = false) {
   for (const reg of FORM56_HIDDEN_REGS) setHidden(form.controlByReg(reg), true);
   setHidden(form.controlByReg(45), true);
   startAppearLeg(form, 2, 1, true);
@@ -935,17 +898,23 @@ function hydrateForm56(form, view) {
   startAppearLeg(form, 11, 10, showCharUp);
   startAppearLeg(form, 16, 15, showCharDown);
   if (isTwoCard) {
-    startAppearLeg(form, 36, 35, view.cardPage > 0);
-    startAppearLeg(form, 41, 40, view.showCardDown);
+    startAppearLeg(form, 36, 35, !playAppear && view.cardPage > 0);
+    startAppearLeg(form, 41, 40, !playAppear && view.showCardDown);
   }
   showDrawPanel(form.controlByReg(68));
 }
 
 /** Wire Form 56 (`1_55.bin`) 1-card & 2-card draw hooks and appear->idle transitions. */
-function wireForm56(form, getView, slot0, profileSpecs) {
+function wireForm56(form, getView, slot0, profileSpecs, playAppear) {
   wireAppearToIdleMap(form, FORM56_APPEAR_TO_IDLE, [1, 10, 15, 35, 40, 63, 66]);
   form.setEventHandler(2, CFL_UI_EVENT.SPRITE_END, () => {
     setHidden(form.controlByReg(2), true);
+    // Opening from the tab rail starts the right-hand arrows when
+    // the background reaches its end. A restored page has both tracks.
+    if (playAppear && getView().viewMode === '2card') {
+      startAppearLeg(form, 36, 35, getView().cardPage > 0);
+      startAppearLeg(form, 41, 40, getView().showCardDown);
+    }
     const bgIdle = form.controlByReg(1);
     syncSpriteParentClip(bgIdle);
     setHidden(bgIdle, false);
@@ -981,7 +950,7 @@ function wireForm56(form, getView, slot0, profileSpecs) {
     if (arg?.stage === 1 && view.characters.length > 0) {
       emitCollectionPips(arg, {
         role: 'characterPip', panel: 'CharPips',
-        x: 188, y: 287, step: 22, clip: FORM56_CHAR_PIPS_CLIP,
+        x: 188, clip: FORM56_CHAR_PIPS_CLIP,
         count: Math.max(1, view.characters.length - 2), active: Math.floor(view.charStart / 3),
       });
     }
@@ -1018,7 +987,7 @@ function wireForm56(form, getView, slot0, profileSpecs) {
     if (arg?.stage === 1 && view.cardPipCount > 0) {
       emitCollectionPips(arg, {
         role: 'cardPip', panel: 'CardPips',
-        x: 340, y: 243, step: 22, clip: FORM56_CARD_PIPS_CLIP,
+        x: 340, clip: FORM56_CARD_PIPS_CLIP,
         count: view.cardPipCount, active: view.cardPage,
       });
     }
@@ -1157,7 +1126,7 @@ function wireForm57(form, getView, slot0) {
     if (arg?.stage === 1 && view.totalFolders > 0) {
       emitCollectionPips(arg, {
         role: 'folderPip', panel: 'FolderPips',
-        x: 165, y: 210, step: 22, clip: FORM57_FOLDER_PIPS_CLIP,
+        x: 165, clip: FORM57_FOLDER_PIPS_CLIP,
         count: Math.max(1, view.totalFolders - 2), active: Math.floor(view.folderStart / 3),
       });
     }
@@ -1176,7 +1145,7 @@ function wireForm57(form, getView, slot0) {
     if (arg?.stage === 1 && view.listPipTotal > 0) {
       emitCollectionPips(arg, {
         role: 'listPip', panel: 'ListPips',
-        x: 390, y: 203, step: 21, clip: FORM57_LIST_PIPS_CLIP,
+        x: 390, clip: FORM57_LIST_PIPS_CLIP,
         count: Math.max(1, view.listPipTotal - 4), active: view.listStart,
       });
     }
@@ -1232,7 +1201,7 @@ function optStr(o, key, fallback) {
 /** Normalize Form 15 detail-popup options. */
 function normalizeForm15State(o, prev = null) {
   const base = prev ?? {
-    title: '', categoryLabel: '', bodyText: '', itemIndex: 0, itemTotal: 0,
+    title: '', categoryLabel: '', bodyText: '', bodyLine: 0, itemIndex: 0, itemTotal: 0,
     imageSetNo: null, imageNo: 0, imageX: null, imageY: null, imageW: null, imageH: null,
   };
   const bodyFallback = 'body' in o ? String(o.body ?? '') : base.bodyText;
@@ -1240,6 +1209,7 @@ function normalizeForm15State(o, prev = null) {
     title: optStr(o, 'title', base.title),
     categoryLabel: optStr(o, 'categoryLabel', base.categoryLabel),
     bodyText: optStr(o, 'bodyText', bodyFallback),
+    bodyLine: 'bodyLine' in o ? normalizeCount(o.bodyLine) : base.bodyLine,
     itemIndex: 'itemIndex' in o ? normalizeCount(o.itemIndex) : base.itemIndex,
     itemTotal: 'itemTotal' in o ? normalizeCount(o.itemTotal) : base.itemTotal,
     imageSetNo: optIntOrNull(o, 'imageSetNo', base.imageSetNo),
@@ -1256,7 +1226,7 @@ function buildForm56View(s) {
   const viewMode = s.viewMode === '2card' ? '2card' : '1card';
   const charStart = normalizeCount(s.charStart);
   const selectedCharIndex = normalizeCount(s.selectedCharIndex);
-  const ch = s.characters[selectedCharIndex] ?? s.characters[0] ?? null;
+  const ch = s.characters[selectedCharIndex] ?? null;
   const charIdx = Number.isInteger(ch?.charImgIdx) ? ch.charImgIdx : selectedCharIndex;
   const cardPage = normalizeCount(s.cardPage);
   const startCard = cardPage * 2;
@@ -1279,7 +1249,8 @@ function buildForm56View(s) {
     charStart,
     selectedCharIndex,
     charIdx,
-    hasBust: s.characters.length > 0 || s.hasExplicitCharIdx,
+    // The bust sprite also contains the character's name.
+    hasBust: ch ? ch.unlocked !== false && ch.locked !== true : !s.characters.length && s.hasExplicitCharIdx,
     cardPage,
     cards,
     cardPipCount: viewMode === '2card' && (s.cards.length > 0 || s.hasExplicitNotesUnlocked) ? cardPipCount : 0,
@@ -1434,6 +1405,21 @@ function wireCollectionInputs(form, formId, o, actions) {
       return true;
     });
   };
+  if (formId === 15) {
+    for (const [reg, dir] of [[25, -1], [26, 1]]) {
+      setHidden(form.controlByReg(reg), false);
+      wireKeypress(reg, () => o.onPage?.({ dir, regIndex: reg }));
+    }
+    setHidden(form.controlByReg(27), false);
+    wireKeypress(27, () => o.onClose?.({ reason: 'cancel', regIndex: 27 }));
+    return;
+  }
+  if (formId === 58) {
+    setHidden(form.controlByReg(49), false);
+    for (const reg of [CANCEL_REG, ...Object.keys(TAB_BY_REG).map(Number)]) {
+      setHidden(form.controlByReg(reg), false);
+    }
+  }
   for (const [regText, info] of Object.entries(TAB_BY_REG)) {
     const reg = Number(regText);
     wireKeypress(reg, () => {
@@ -1462,8 +1448,17 @@ function wireCollectionInputs(form, formId, o, actions) {
 }
 
 /** Wire Form 55 (`1_54.bin`) rest sprites and completion text hooks. */
-function wireForm55(form, getSpecs) {
+function wireForm55(form, getSpecs, playAppear, onReady) {
   hydrateForm55Rest(form);
+  if (playAppear) {
+    startAppearLeg(form, 1, 0);
+    form.setEventHandler(1, CFL_UI_EVENT.SPRITE_END, () => {
+      setHidden(form.controlByReg(1), true);
+      setHidden(form.controlByReg(0), false);
+      onReady?.();
+      return true;
+    });
+  }
   form.setEventHandler(TITLE_PANEL_REG, CFL_UI_EVENT.DRAW, (/** @type {any} */ arg) => {
     if (arg?.stage === 1) paintTextSpec(arg, getSpecs().title);
     return false;
@@ -1485,8 +1480,8 @@ function wireForm55(form, getSpecs) {
 /**
  * Create a Collection hub adapter (Forms 12, 15, 55-58) over a fresh cfl-ui form.
  * @param {any} parsedForm output of `parseRoP5Form` for `1_11.bin`, `1_14.bin`, `1_54.bin`-`1_57.bin`
- * @param {{ surface?: any, formId?: number, unlocked?: number, total?: number, notes?: any[], scrollIndex?: number, hasTargetGoal?: boolean, targetGoals?: any[], tabCounts?: number[] | Record<string | number, number>, activeTab?: number | string | null, viewMode?: '1card' | '2card', characters?: any[], charStart?: number, selectedCharIndex?: number, charIndex?: number, cards?: any[], cardPage?: number, notesUnlocked?: number, notesTotal?: number, showCardDown?: boolean, folders?: any[], totalFolders?: number, folderStart?: number, folderIndex?: number, rows?: any[], listPage?: number, listUnlocked?: number, listTotal?: number, showFolderDown?: boolean, showListDown?: boolean, title?: string, categoryLabel?: string, bodyText?: string, body?: string, itemIndex?: number, itemTotal?: number, imageSetNo?: number | null, imageNo?: number, imageX?: number | null, imageY?: number | null, imageW?: number | null, imageH?: number | null, onSelectTab?: ((arg: any) => void) | null, onMarkRead?: ((ids: any[]) => void) | null, onClose?: ((arg: any) => void) | null }} [opts]
- * @returns {{ form: any, formId: number, getState: () => any, setState: (patch: any) => void, leave: () => any[] }}
+ * @param {{ surface?: any, formId?: number, unlocked?: number, total?: number, notes?: any[], scrollIndex?: number, hasTargetGoal?: boolean, targetGoals?: any[], tabCounts?: number[] | Record<string | number, number>, activeTab?: number | string | null, viewMode?: '1card' | '2card', characters?: any[], charStart?: number, selectedCharIndex?: number, charIndex?: number, cards?: any[], cardPage?: number, notesUnlocked?: number, notesTotal?: number, showCardDown?: boolean, folders?: any[], totalFolders?: number, folderStart?: number, folderIndex?: number, rows?: any[], listPage?: number, listUnlocked?: number, listTotal?: number, showFolderDown?: boolean, showListDown?: boolean, title?: string, categoryLabel?: string, bodyText?: string, body?: string, itemIndex?: number, itemTotal?: number, imageSetNo?: number | null, imageNo?: number, imageX?: number | null, imageY?: number | null, imageW?: number | null, imageH?: number | null, overlay?: boolean, playAppear?: boolean, onReady?: (() => void) | null, onPage?: ((arg: any) => void) | null, onSelectTab?: ((arg: any) => void) | null, onMarkRead?: ((ids: any[]) => void) | null, onClose?: ((arg: any) => void) | null }} [opts]
+ * @returns {{ form: any, formId: number, getState: () => any, setState: (patch: any) => void, slidePage: (dir: number, page: any) => void, leave: () => any[] }}
  */
 export function createCflUiCollectionForm(parsedForm, opts = {}) {
   const o = opts && typeof opts === 'object' ? opts : {};
@@ -1500,6 +1495,16 @@ export function createCflUiCollectionForm(parsedForm, opts = {}) {
   let tabCounts = normalizeTabCounts(o.tabCounts);
   let activeTab = normalizeActiveTab(o.activeTab);
   let form15 = normalizeForm15State(o);
+  // CommonInfo advances a fifth of the body width on each presentation,
+  // leaving the title on the outgoing page until it is completely offscreen.
+  let nextPage = null;
+  let direction = 0;
+  let offsetX = 0;
+  const slidePage = (dir, page) => {
+    if (formId !== 15 || !page || !dir) return;
+    nextPage = normalizeForm15State(page);
+    direction = Math.sign(dir);
+  };
   const sub = initCollectionSubState(o, notes, activeTab);
   const syncSubMirror = () => { sub.notes = notes; sub.activeTab = activeTab; };
 
@@ -1516,12 +1521,14 @@ export function createCflUiCollectionForm(parsedForm, opts = {}) {
   };
   const leave = () => {
     const markedIds = [];
-    notes.slice(scrollIndex, scrollIndex + 2).forEach((note, offset) => {
+    const cards = sub.viewMode === '2card' && sub.cards?.length ? sub.cards : notes;
+    const first = cards === notes ? scrollIndex : sub.cardPage * 2;
+    cards.slice(first, first + 2).forEach((note, offset) => {
       if (!note || typeof note !== 'object') return;
       if (note.unlocked !== true || note.read === true) return;
       note.read = true;
       if ('unread' in note) note.unread = false;
-      markedIds.push(noteId(note, scrollIndex + offset));
+      markedIds.push(noteId(note, first + offset));
     });
     if (markedIds.length > 0 && typeof o.onMarkRead === 'function') o.onMarkRead([...markedIds]);
     if (typeof o.onClose === 'function') o.onClose({ reason: 'leave', markedRead: [...markedIds] });
@@ -1532,8 +1539,11 @@ export function createCflUiCollectionForm(parsedForm, opts = {}) {
     const specs = [];
     notes.slice(scrollIndex, scrollIndex + 7).forEach((note, row) => {
       const y = 203 + row * 45;
+      // A locked note's label/value must not paint (mirrors the locked
+      // card masking in 2-card mode); unflagged notes stay visible.
+      const lockedNote = Boolean(note && typeof note === 'object' && note.unlocked === false);
       if (side === 'label') {
-        const primary = notePrimary(note);
+        const primary = lockedNote ? '??????' : notePrimary(note);
         if (primary !== '') {
           specs.push({
             role: 'profileLabel', panel: 'ProfileLeftText', text: primary,
@@ -1543,7 +1553,7 @@ export function createCflUiCollectionForm(parsedForm, opts = {}) {
         }
         return;
       }
-      const secondary = noteSecondary(note);
+      const secondary = lockedNote ? '??????' : noteSecondary(note);
       if (secondary !== '') {
         specs.push({
           role: 'profileValue', panel: 'ProfileRightText', text: secondary,
@@ -1581,16 +1591,46 @@ export function createCflUiCollectionForm(parsedForm, opts = {}) {
       scrollIndex = Math.max(0, Math.min(maxIndex, scrollIndex - dir));
     },
   });
-  if (formId === 12) wireForm12(form);
+  if (formId === 12) wireForm12(form, o.overlay);
   if (formId === 15) {
     hydrateForm15(form);
-    wireForm15Draws(form, () => form15, slot0, viewSize);
+    const width = FORM15_PANEL_CLIP[2];
+    const baseTick = form.processTick;
+    form.presentationTick = () => {
+      if (!nextPage) return false;
+      offsetX -= direction * Math.trunc(width / 5);
+      if (Math.abs(offsetX) >= width) {
+        form15 = nextPage;
+        nextPage = null;
+        offsetX = 0;
+      }
+      return true;
+    };
+    form.processTick = (lookup, present = true) => {
+      const changed = baseTick(lookup);
+      return (present && form.presentationTick()) || changed;
+    };
+    const header = () => nextPage ? { ...form15, itemIndex: nextPage.itemIndex } : form15;
+    wireForm15Draws(form, header, slot0, viewSize, (arg, font) => {
+      if (!nextPage) return paintForm15Body(arg, form15, font);
+      const ctx = arg.ctx;
+      ctx.save();
+      try {
+        ctx.beginPath();
+        ctx.rect(...FORM15_PANEL_CLIP);
+        ctx.clip();
+        paintForm15Body(arg, form15, font, offsetX);
+        paintForm15Body(arg, nextPage, font, offsetX + direction * width);
+      } finally {
+        ctx.restore();
+      }
+    });
   }
-  if (formId === 55) wireForm55(form, getForm55Specs);
+  if (formId === 55) wireForm55(form, getForm55Specs, o.playAppear, o.onReady);
   if (formId === 56) {
     const getView56 = () => { syncSubMirror(); return buildForm56View(sub); };
-    hydrateForm56(form, getView56());
-    wireForm56(form, getView56, slot0, profileSpecs);
+    hydrateForm56(form, getView56(), o.playAppear);
+    wireForm56(form, getView56, slot0, profileSpecs, o.playAppear);
   }
   if (formId === 57) {
     const getView57 = () => { syncSubMirror(); return buildForm57View(sub); };
@@ -1600,10 +1640,19 @@ export function createCflUiCollectionForm(parsedForm, opts = {}) {
   if (formId === 58) {
     hydrateForm58Rest(form, tabCounts, activeTab);
     wireForm58Handlers(form, () => tabCounts, () => activeTab);
+    if (o.overlay) {
+      setHidden(form.controlByReg(75), false);
+      form.setEventHandler(75, CFL_UI_EVENT.DRAW, (arg) => {
+        const { width, height } = viewSize();
+        if (arg?.stage === 1) emitSolidRectOp(arg, '#000000', width, height, 'overlay', 'Modal');
+        return false;
+      });
+    }
   }
   return {
     form,
     formId,
+    slidePage,
     getState: () => ({ formId, unlocked, total, notes: cloneNotes(notes), scrollIndex }),
     setState(patch) {
       const p = patch && typeof patch === 'object' ? patch : {};

@@ -7,7 +7,7 @@
 팩5(회색도시 / Gray City 1) 클린룸 감사에서 **원본 APK 자체의 버그로 보이는 동작**을 모은 문서다. 정책상 포트는 `strict-original` 모드에서 분류된 모든 후보를 원본(`libmyst.original.arm32`) 그대로 재현하며, 보정 여부는 사용자가 정한다.
 
 - 보정하기로 하면 해당 항목을 [승인된 원본 동작 개선](rop5-original-bug-fixes.md) 표에 `ROP5-Bxx`로 올리고, [`src/packs/rop5/core/patches/policy.js`](../src/packs/rop5/core/patches/policy.js)에 등록한다.
-- 오프라인 호스트·네트워크·소셜 정책 및 원본 무동작 유지(`voice-stub`) 등 호스트 환경 적응 동작은 [승인된 원본 동작 개선](rop5-original-bug-fixes.md)에 기록한다.
+- 오프라인 호스트·네트워크·소셜 정책 및 음성 다시 재생(`ROP5-VOICE-REPLAY`) 등 호스트 환경 적응 동작은 [승인된 원본 동작 개선](rop5-original-bug-fixes.md)에 기록한다.
 - 원본 코드에는 있지만 출하된 게임 데이터로는 일어나지 않는 동작(도달 불가)은 이 문서에 넣지 않는다. 그 판정과 근거는 [팩5 클린룸 감사 현황](rop5-cleanroom-audit.md)에만 남긴다.
 - 이 문서는 1·2차 클린룸 감사 및 ARM32 Thumb-2 ELF 역어셈블 검증 기록에서 생성된다.
 

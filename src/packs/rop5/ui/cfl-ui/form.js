@@ -91,7 +91,9 @@ function descendChildren(ctrl, x, y) {
   const children = ctrl.children ?? [];
   for (let i = children.length - 1; i >= 0; i -= 1) {
     const hit = childHitTest(children[i], x, y);
-    if (hit) return hit;
+    // An empty overlay or a decorative sprite with no touchable parent
+    // must not mask an actionable sibling underneath it.
+    if (hit && resolveTouchable(hit)) return hit;
   }
   return null;
 }
@@ -205,8 +207,8 @@ export function createCflUiForm(parsedForm, { surface, formId } = {}) {
       if ((form.idWord & ROP5_ID_MODAL_MASK) !== 0) return null;
       for (let i = roots.length - 1; i >= 0; i -= 1) {
         const hit = childHitTest(roots[i], x, y);
-        if (!hit) continue;
-        return resolveTouchable(hit);
+        const target = resolveTouchable(hit);
+        if (target) return target;
       }
       return null;
     },

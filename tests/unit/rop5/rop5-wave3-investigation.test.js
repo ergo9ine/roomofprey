@@ -410,7 +410,9 @@ test('wave3-investigation 3: Inquiry cfl-ui paints settled 10-op frame, Slot-0 3
       gauges: [7, 4],
       intuitionCount: 105,
     }));
-    assert.equal(answer.ops.length, 29, 'answer choice + timer + gauges + intuition emits 29 ops');
+    assert.equal(answer.ops.length, 33, 'answer choice, timer, portraits, gauges and intuition');
+    assert.deepEqual(answer.ops.filter((op) => op.setNo === 278).map((op) => [op.imgNo, op.flip]),
+      [[0, false], [0, true], [1, false], [1, false]], 'only the opposing face is mirrored');
     const answer201 = uniqueSpriteData(answer.ops, 201);
     for (const dataIdx of [0, 18, 19, 3, 6, 10, 14]) {
       assert.ok(answer201.includes(dataIdx), `answer paints 201:${dataIdx}`);
@@ -468,7 +470,8 @@ test('wave3-investigation 3: Inquiry cfl-ui paints settled 10-op frame, Slot-0 3
       gauges: [7, 4],
       timerMs: 45000,
     }));
-    assert.equal(start.ops.length, 21, 'settled start emits 21 ops');
+    assert.equal(start.ops.length, 26, 'settled start includes portraits and the opening flash');
+    assert.deepEqual(rectOps(start.ops).map((op) => op.alpha), [128]);
     assert.deepEqual(uniqueSpriteData(start.ops, 67), [6, 0, 15], 'start title strip/hairline/plate settled');
     assert.deepEqual(uniqueSpriteData(start.ops, 201), [0, 18, 19], 'start top bar + gauges only');
     assert.equal(timerDigits(start.ops), '004500', 'start timer digits spell 00:45.00');
@@ -540,11 +543,12 @@ test('wave3-investigation 5: Subs cfl-ui paints settled 39-op title, answer/high
       questions: ['단서 하나', '단서 둘'],
       selectedIdx: 1,
     }));
-    assert.equal(answer.ops.length, 37, 'settled Subs answer emits 37 ops');
+    assert.equal(answer.ops.length, 40, 'settled Subs answer with dimmer and film');
     assert.deepEqual(uniqueSpriteData(answer.ops, 297), [0], 'settled 297:0 band');
     assert.deepEqual(uniqueSpriteData(answer.ops, 299), [0], 'film frame 299:0');
     assert.deepEqual(uniqueSpriteData(answer.ops, 564), [0], 'info card 564:0');
-    assert.equal(rectOps(answer.ops).length, 0, 'answer phase has no fullscreen scrim');
+    assert.deepEqual(rectOps(answer.ops).map((op) => [op.box, op.alpha]), [[[0, 0, 960, 640], 153]],
+      'the native film retains the 60% dimmer during selection');
     const answerText = textOps(answer.ops)[0];
     assert.equal(answerText.role, 'subs-question');
     assert.equal(answerText.text, '단서 둘');
@@ -570,7 +574,8 @@ test('wave3-investigation 5: Subs cfl-ui paints settled 39-op title, answer/high
       phase: 'highlight',
       questions: ['단서 하나'],
     }));
-    assert.equal(highlight.ops.length, 36, 'settled Subs highlight emits 36 ops');
+    assert.equal(highlight.ops.length, 39, 'highlight retains the film and dimmer');
+    assert.deepEqual(rectOps(highlight.ops).map((op) => op.alpha), [153]);
     assert.deepEqual(uniqueSpriteData(highlight.ops, 297), [0]);
     assert.deepEqual(textOps(highlight.ops), [], 'highlight suppresses answer caption text');
 
@@ -656,9 +661,13 @@ test('wave3-investigation 7: Insight cfl-ui paints settled 57-op intro, select, 
       selectedLeft: 1,
       selectedRight: 0,
     }));
-    assert.equal(select.ops.length, 72, 'settled Insight select emits 72 ops');
+    assert.equal(select.ops.length, 262, 'selection includes both chains, portrait, counters and action label');
+    assert.deepEqual(uniqueSpriteData(select.ops, 37), [1], 'player portrait');
+    assert.deepEqual(select.ops.filter((op) => op.setNo === 657).map((op) => op.srcRect[0] / op.srcRect[2]),
+      [0, 2, 0, 2, 0, 1, 0, 2], 'left and right clue numbers are one-based');
+    assert.equal(textOps(select.ops).find((op) => op.role === 'insight-action')?.text, '통찰');
     const select31 = uniqueSpriteData(select.ops, 31);
-    for (const dataIdx of [107, 22, 89, 92, 9, 25, 95, 99, 74, 106, 71, 85]) {
+    for (const dataIdx of [107, 22, 89, 92, 9, 25, 95, 99, 74, 106, 71, 85, 29, 47, 50, 68, 12]) {
       assert.ok(select31.includes(dataIdx), `select paints 31:${dataIdx}`);
     }
     assert.ok(select31.every((dataIdx) => dataIdx >= 0 && dataIdx < 108), 'SET_31 stays in-bounds (< 108)');
@@ -668,14 +677,14 @@ test('wave3-investigation 7: Insight cfl-ui paints settled 57-op intro, select, 
     assert.equal(leftOp.text, '왼쪽 그림자');
     assert.equal(leftOp.fontSlot, 0);
     assert.equal(leftOp.fontSize, 38);
-    assert.deepEqual(leftOp.box, [59, 171, 335, 50]);
+    assert.deepEqual(leftOp.box, [59, 99, 335, 195]);
     assert.equal(leftOp.color, '#989898');
     assert.equal(leftOp.outlineColor, '#1d1d1d');
     assert.equal(rightOp.role, 'insight-clue-right');
     assert.equal(rightOp.text, '오른쪽 거울');
     assert.equal(rightOp.fontSlot, 0);
     assert.equal(rightOp.fontSize, 38);
-    assert.deepEqual(rightOp.box, [575, 171, 335, 50]);
+    assert.deepEqual(rightOp.box, [575, 99, 335, 195]);
     assert.equal(rightOp.color, '#989898');
     assert.equal(rightOp.outlineColor, '#1d1d1d');
 
@@ -696,7 +705,8 @@ test('wave3-investigation 7: Insight cfl-ui paints settled 57-op intro, select, 
       surface: SURFACE,
       phase: 'confirm',
     }));
-    assert.equal(confirm.ops.length, 56);
+    assert.equal(confirm.ops.length, 267);
+    assert.deepEqual(uniqueSpriteData(confirm.ops, 37), [1], 'portrait remains visible for confirmation');
     assert.deepEqual(uniqueSpriteData(confirm.ops, 5), [29], 'confirm TalkBox 5:29');
     const [yesOp, noOp] = textOps(confirm.ops);
     assert.equal(yesOp.text, '예');

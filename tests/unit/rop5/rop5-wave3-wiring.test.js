@@ -407,13 +407,13 @@ test('wave3-wiring 7: collection detail reports Form 15 and CancelBtn closes it 
     },
   });
   assert.equal(router.open('collection', { origin: 'route' }).opened, true);
-  const tabRow = (router.rowsOf('collection') ?? []).find((r) => r.kind === 'tab');
+  const tabRow = (router.rowsOf('collection') ?? []).find((r) => r.panel === 'CategoryTab_1');
   assert.ok(tabRow, 'intro carries the category tab rows');
   tap(router, tabRow.rect);
   for (let i = 0; i < 10; i += 1) router.tick();
-  assert.equal(router.collectionViewOf()?.tab, 'character', 'tab switch commits to Character');
+  assert.equal(router.collectionViewOf()?.tab, 'case', 'tab switch commits to case files');
   const itemRow = (router.rowsOf('collection') ?? []).find((r) => r.kind === 'item' && r.unlocked);
-  assert.ok(itemRow, 'character list carries an unlocked item row');
+  assert.ok(itemRow, 'case list carries an unlocked item row');
   tap(router, itemRow.rect);
   assert.equal(router.collectionViewOf()?.tab, 'detail', 'item tap opens the detail reader');
   assert.equal(router.stackOf().at(-1)?.formId, 15, 'detail stack reports the standalone Form 15');

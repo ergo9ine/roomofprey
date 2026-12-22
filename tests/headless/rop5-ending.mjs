@@ -72,6 +72,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { poll } from './helpers.mjs';
+import { advanceForm53ToIntro } from './rop5-cases.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const ASSETS5 = path.join(ROOT, 'public', 'assets5');
@@ -531,7 +532,7 @@ const rop5EndingPlaythrough = {
   title: 'Game pack 5 ending: real New-Game tap then a tap-only playthrough of the route nodes to the node-15 chapter clear (staff roll); counts its own shortcuts at three levels (host route tap / supplied-model route tap / named mirror), saves by touch; the reload finds the cleared chapter\'s checkpoint gone, probes death/QTE as player-answerable seams, and walks two 173000 ending-band heads by taps with the op205 GameSwitch bit persisted in the sw lane',
   layer: 'browser-live',
   tags: ['ending', 'play', 'rop5', 'game5'],
-  timeoutMs: 600000,
+  timeoutMs: 900000,
   run: async (ctx) => {
     const { page } = ctx;
     const st = await bootRoP5ToTitle(ctx);
@@ -539,22 +540,21 @@ const rop5EndingPlaythrough = {
     assert.ok(String(st.rop5Play).startsWith('ready:1'), `play loop mounted: ${st.rop5Play}`);
     assert.ok(String(st.rop5FormRouter).startsWith('mounted:'), `router mounted: ${st.rop5FormRouter}`);
 
-    // (1) A REAL New-Game canvas tap on the title RBB2 (design rect 0,113,339,59;
-    // 1 unit == 1 surface px) -> touch type 3 -> req 0x1e answered offline ->
-    // FireScript(1) starts the play loop (M-play §2).
+    // Title -> live RouteMap node 0 -> Intro. The New Game button belongs
+    // to Form 44, and cannot be tapped while Form 43 is still opening.
+    await advanceForm53ToIntro(page);
     const live = await page.evaluate(() => {
       const canvas = document.getElementById('game');
       const r = canvas.getBoundingClientRect();
       return { x: r.x, y: r.y, width: r.width, height: r.height, w: canvas.width, h: canvas.height };
     });
-    await page.mouse.click(live.x + (480 * live.width) / 960, live.y + (320 * live.height) / 640); // [P5-G02] pre-title advance
     await page.mouse.click(live.x + (790 * live.width) / 960, live.y + (585 * live.height) / 640);
     const started = await poll(page, async () => {
       const cur = await page.evaluate(() => {
         const c = document.getElementById('game');
         return { phase: c.dataset.rop5PlayPhase, block: c.dataset.rop5PlayBlock };
       });
-      return (cur.phase === 'scene' || cur.phase === 'done') ? { ok: true, value: cur } : { ok: false, detail: JSON.stringify(cur) };
+      return cur.block && (cur.phase === 'scene' || cur.phase === 'done') ? { ok: true, value: cur } : { ok: false, detail: JSON.stringify(cur) };
     }, { timeoutMs: 30000, describe: 'New-Game tap starts the play loop (126000)' });
     assert.ok(['126000', '126002'].includes(String(started.block)), `entry block fired: ${started.block}`);
     assert.equal(started.phase, 'scene');
@@ -569,7 +569,7 @@ const rop5EndingPlaythrough = {
     const walk = await page.evaluate(async (route) => {
       const D = window.__D;
       const counts = { frames: 0, lines: 0, text: 0, choice: 0, popup: 0, screen: 0, seenBlocks: [], lastText: null };
-      const shortcuts = { routeTapAttempted: 0, routeTapLanded: 0, routeTapLandedSuppliedModel: 0, enterChapter: 0 };
+      const shortcuts = { routeTapAttempted: 0, routeTapLanded: 0, routeTapLandedSuppliedModel: 0, enterChapter: 0, afterCheckpoint: [] };
       const findings = {};
       const visited = new Set();
 
@@ -589,7 +589,22 @@ const rop5EndingPlaythrough = {
           chapters.push({ node: step.node, head: step.head, result: 'refused', cleared: false, refusal: fired?.reason ?? fired?.refusal ?? 'enterChapter refused', waits: null });
           continue;
         }
-        const r = await D.driveOne(step.final ? 6500 : 2500, counts); // [p5-S14] node 15 also rolls the staff (>= 1055 frames)
+        // The final block continues after staff through three effect sequences,
+        // timed pauses, ending registration, the save and op83. Wait for the
+        // real terminal state while retaining a finite frame and wall-clock cap.
+        const cap = step.final ? 12000 : 2500;
+        const firstFrame = counts.seenBlocks.length;
+        let r = await D.driveOne(cap, counts);
+        // The real prologue writes chapter 0's checkpoint. Continue restores
+        // it before considering an explicit caller head. Finish that restore,
+        // then run the named clear block as a separate, recorded shortcut.
+        if (step.node === 0 && fired.resumed && r.result === 'done'
+          && !counts.seenBlocks.slice(firstFrame).includes(step.head)) {
+          const restored = counts.seenBlocks.at(-1);
+          const entry = D.play().startBlock(step.head);
+          shortcuts.afterCheckpoint.push({ node: step.node, restored, head: step.head, status: entry.status });
+          r = await D.driveOne(cap, counts);
+        }
         for (const b of counts.seenBlocks) visited.add(b);
         const cleared = D.play().status().clearedChapters;
         const didClear = cleared.includes(step.node);
@@ -617,7 +632,7 @@ const rop5EndingPlaythrough = {
         chapter: s.chapter,
         chapters,
         finalReached,
-        firstStop: chapters.find((c) => c.result !== 'done') ?? null,
+        firstStop: chapters.find((c) => c.result !== 'done' || !c.cleared) ?? null,
         switches: s.switches ? s.switches.count : null,
         netTail: s.net.slice(-8),
         netAll: s.net.slice(),
@@ -728,7 +743,9 @@ const rop5EndingPlaythrough = {
           netHasAutoRelease: st2.net.some((n) => /gameover-retry|qte-?win|resolveQTE/i.test(String(n))),
         };
       };
-      return { retry: await probe(1002, 'retry'), qte: await probe(1220, 'qte') };
+      const retry = await probe(1002, 'retry');
+      D.drainRouter(); // the independent QTE probe must receive its own inputs
+      return { retry, qte: await probe(1220, 'qte') };
     });
 
     // (4b) [p5-HD] THE ENDING BAND, same fresh boot, same drive library. Two
@@ -767,6 +784,10 @@ const rop5EndingPlaythrough = {
     // 15 (block 72007, staff roll op196 + SaveDataType + op83 chapter clear).
     const ended = Boolean(walk.finalReached) && walk.cleared.includes(15);
     assert.ok(ended, `ending not reached: cleared=${JSON.stringify(walk.cleared)} firstStop=${JSON.stringify(walk.firstStop)}`);
+    assert.equal(walk.firstStop, null, `all chapter endings clear: ${JSON.stringify(walk.firstStop)}`);
+    assert.deepEqual(walk.cleared, ROUTE.map((s) => s.node), 'all 16 scripted clears registered');
+    assert.deepEqual(walk.hostCleared, walk.cleared, 'every chapter clear persisted before reload');
+    for (const step of ROUTE) assert.ok(walk.visited.includes(step.head), `observed block ${step.head}`);
     assert.ok(walk.finalReached.node === 15, `finalReached=${JSON.stringify(walk.finalReached)}`);
     assert.ok(walk.counts.lines > 150, `a real playthrough publishes real dialogue: lines=${walk.counts.lines}`);
     assert.ok(walk.counts.text > 150, `lines were advanced by player text taps: ${walk.counts.text}`);

@@ -668,10 +668,12 @@ class Pack5UiGuest:
 
     def _set_float_return(self, value: float) -> None:
         assert self.cpu is not None
-        bits = _F32.unpack(_F32.pack(float(value)))[0]
-        self.cpu.reg_write(UC_ARM_REG_R0, int(bits) & 0xFFFFFFFF)
+        # R0 (softfp) and S0 both carry the IEEE 754 bits. Converting the
+        # float to int here used to erase sub-radian dial movements.
+        bits = _U32.unpack(_F32.pack(float(value)))[0]
+        self.cpu.reg_write(UC_ARM_REG_R0, bits)
         try:
-            self.cpu.reg_write(UC_ARM_REG_S0, int(bits) & 0xFFFFFFFF)
+            self.cpu.reg_write(UC_ARM_REG_S0, bits)
         except Exception:
             pass
 
@@ -1702,6 +1704,19 @@ class Pack5UiGuest:
             return 0
         return int(cand) if 1 <= cand <= 76 else 0
 
+    def bind_live_form(self, form_ptr: int, form_id: int) -> None:
+        """Associate a successful ShowForm or manager lookup with its entry hook.
+
+        The entry hook only has an ID. A later SetDead may use the very
+        same address as a form that was closed before this ShowForm.
+        """
+        if not form_ptr or form_id <= 0:
+            return
+        self.form_ptr_to_id[form_ptr] = form_id
+        if form_id in self._form_open_ids:
+            self._closed_form_ptrs.discard(form_ptr)
+            self._live_form_keys.add((form_ptr, form_id))
+
     def _record_form_open(self, form_id: int, form_ptr: int = 0) -> None:
         fid = int(form_id)
         if fid <= 0:
@@ -2698,6 +2713,13 @@ class Pack5UiGuest:
         # sound-file load. SmartCacheFont::flCompleteInit and the EFont
         # setters below now run natively (see the FreeType hooks).
         self.hook_function(BASE + 0x10E724, lambda g: 0)
+        # There is no Android media backend in the offline guest. GenObject
+        # can return null, and playSoundImpl then dereferences it. Stop at
+        # the playback leaf after the native UI and sound controller calls
+        # have already emitted their requests. Never skip the caller.
+        playback = "_ZN22cSoundEngineController13playSoundImplERP14cflMediaObjectiij"
+        if self.has_sym(playback):
+            self.hook_function(playback, lambda g: 0)
 
         # Real FreeType 2 completion + glyph widths (host freetype-py):
         # flCompleteInit writes the genuine integer metrics into guest

@@ -154,6 +154,7 @@ import {
   rop5IsModalTickScreen,
   popupSet39Text,
 } from './screens.js';
+import { COLLECTION_BODY, collectionBodyLimit, collectionFolderNameOf as collectionDetailFolderOf } from './collection-reader.js';
 import {
   ROP5_FORM_INQUIRY,
   ROP5_FORM_SUBS,
@@ -2203,6 +2204,7 @@ function routerStartExtraPlayback(rt, frame, fx, item) {
 
 /** Extra soundtrack select: play the SET_11 BGM id when unlocked, or stop the active preview. */
 function routerApplyExtraSelect(rt, frame, fx) {
+  if (fx.category === ROP5_EXTRA_CATEGORY.ENDING) rt.onEndingRead?.(fx.index);
   if (fx.category !== 3) {
     routerRecord(rt, { fx: 'extra-select', category: fx.category, index: fx.index });
     return;
@@ -2638,6 +2640,7 @@ function routerCommitCollectionPendingTab(rt, frame) {
 
 /** Native Form 58 file-scroll reg for a page row (CharForm 67/68, OtherForm 73/74). */
 function routerCollectionFileScrollReg(frame, row) {
+  if (row.kind === 'folder-scroll') return row.commonReg;
   const other = frame.collection?.formId === 57;
   if (row.kind === 'prev') return other ? 73 : 67;
   if (row.kind === 'next') return other ? 74 : 68;
@@ -2696,16 +2699,6 @@ function routerTrackCollectionDetailOpen(rt, frame, prevView, view) {
   });
 }
 
-/** Subfolder label of a collection item (`tag` / `area` / `categoryName`). */
-function collectionDetailFolderOf(item) {
-  for (const src of [item, item?.artwork]) {
-    for (const key of ['tag', 'area', 'categoryName']) {
-      if (typeof src?.[key] === 'string' && src[key].length > 0) return src[key];
-    }
-  }
-  return '';
-}
-
 /**
  * Populate Form 15 detail subfolder metadata (`categoryLabel`, 1-based
  * `itemIndex`, subfolder `itemTotal`) when `view.tab === 'detail'`, and
@@ -2722,6 +2715,13 @@ function decorateCollectionDetailView(view) {
   const list = view.state?.items?.[activeCat];
   const sel = view.selected;
   if (!Array.isArray(list) || !Number.isInteger(sel) || sel < 0 || sel >= list.length) {
+    return view;
+  }
+  // Never decorate (folder label / ordinals) a locked or character
+  // entry: Form 15 detail is case/location/misc only, and the bridge
+  // blanks anything that is not a validated open item.
+  const selectedItem = list[sel];
+  if (activeCat === 0 || !selectedItem || selectedItem.unlocked === false || selectedItem.locked === true) {
     return view;
   }
   const folder = collectionDetailFolderOf(list[sel]);
@@ -3052,9 +3052,43 @@ function routerFeedRelease(rt, frame, row, x, y) {
   return routerDispatchReleaseRow(rt, frame, row, x, y);
 }
 
+function routerScrollCollectionBody(frame, line, limit) {
+  const bodyLine = Math.min(limit, Math.max(0, line));
+  if (frame.collection.bodyLine !== bodyLine) frame.collection = Object.freeze({ ...frame.collection, bodyLine });
+  return { handled: true, frame: 'collection', panel: 'DetailBody', bodyLine };
+}
+
+function routerCollectionBodyTouch(rt, frame, phase, x, y) {
+  const view = frame.collection;
+  const body = COLLECTION_BODY;
+  if (phase === 'press') {
+    frame.bodyDrag = null;
+    const px = x * 960 / frame.formW;
+    const py = y * 640 / frame.formH;
+    if (view.tab !== 'detail' || px < body.x || px >= body.x + body.w || py < body.y || py >= body.y + body.pitch * body.rows) return null;
+    const limit = collectionBodyLimit(view, frame.formW, frame.formH);
+    if (limit) frame.bodyDrag = { y, line: view.bodyLine ?? 0, limit, moved: false };
+    return null;
+  }
+  const drag = frame.bodyDrag;
+  if (!drag) return null;
+  if (phase === 'release' || phase === 'cancelled') frame.bodyDrag = null;
+  if (phase === 'cancelled') return null;
+  const delta = (drag.y - y) * 640 / frame.formH;
+  if (!drag.moved && Math.abs(delta) < 12) return null;
+  drag.moved = true;
+  frame.down = null;
+  rt.pressedPanel = null;
+  return routerScrollCollectionBody(frame, drag.line + Math.round(delta / body.pitch), drag.limit);
+}
+
 function routerFeed(rt, phase, x, y) {
   const frame = routerTopFrame(rt);
   if (!frame) return { handled: false, reason: 'no-open-form' };
+  if (frame.screen === 'collection' && frame.collection) {
+    const scroll = routerCollectionBodyTouch(rt, frame, phase, x, y);
+    if (scroll) return scroll;
+  }
   if (phase === 'cancelled') return routerCancel(rt);
   const row = routerRowHit(frame, x, y);
   if (phase === 'press') return routerFeedPress(rt, frame, row, x, y);
@@ -3173,8 +3207,7 @@ const ROP5_WORLDMAP_ENTRY_TICKS = 36;
 
 /** Entry-settle music leg (guest-verified order): two BGM stops, the
  *  evt_sound 11 jingle, another stop, then BGM 11 (the map theme). */
-function routerWorldmapEntryMusic(rt) {
-  const audio = rt.audio;
+export function playWorldMapEntryMusic(audio) {
   if (!audio) return;
   const stopBgm = () => {
     try {
@@ -3192,6 +3225,11 @@ function routerWorldmapEntryMusic(rt) {
     if (typeof audio.playBgmBySheetId === 'function') audio.playBgmBySheetId(11);
     else audio.playAudioEvent?.({ k: 'chPlayBgm', id: 11, ch: 0, loop: 1 });
   } catch { /* expected: best-effort UI audio */ }
+}
+
+function routerWorldmapEntryMusic(rt) {
+  if (!rt.audio) return;
+  playWorldMapEntryMusic(rt.audio);
   routerRecord(rt, { fx: 'worldmap-entry-music', bgmId: 11 });
 }
 
@@ -3800,10 +3838,16 @@ function routerWheelRoute(rt, frame, deltaY) {
 function routerWheelCollection(rt, frame, deltaY) {
   const view = frame.collection;
   if (!view) return frozen({ handled: false, screen: 'collection', reason: 'no-collection-view' });
+  if (view.tab === 'detail') {
+    const limit = collectionBodyLimit(view, frame.formW, frame.formH);
+    return routerScrollCollectionBody(frame, (view.bodyLine ?? 0) + Math.sign(deltaY), limit);
+  }
   const pageCount = roP5CollectionPageCount(view);
   const page = wheelStepPage(view.page, pageCount, deltaY);
   if (page === view.page) return frozen({ handled: false, screen: 'collection', page, pageCount, reason: 'page-edge' });
-  frame.collection = Object.freeze({ ...view, page, selected: -1 });
+  const step = frame.rows.find((r) => r.kind === (page > view.page ? 'next' : 'prev'));
+  if (!step || step.disabled) return frozen({ handled: false, screen: 'collection', page: view.page, pageCount });
+  frame.collection = roP5CollectionActivate(view, step).view;
   frame.rows = roP5CollectionViewRows(frame.collection, frame.formW, frame.formH);
   routerRecord(rt, { fx: 'collection-page', page });
   return frozen({ handled: true, screen: 'collection', page, pageCount });
@@ -3888,6 +3932,7 @@ export function createRoP5FormRouter(opts = {}) {
     onLog: opts.onLog === undefined ? () => {} : opts.onLog,
     onProfileClose: opts.onProfileClose ?? null,
     onExit: typeof opts.onExit === 'function' ? opts.onExit : null,
+    onEndingRead: opts.onEndingRead,
     extraUnlocked: typeof opts.extraUnlocked === 'function' ? opts.extraUnlocked : null,
     collectionPageSize: opts.collectionPageSize ?? undefined,
     routeModel: opts.route ?? null,

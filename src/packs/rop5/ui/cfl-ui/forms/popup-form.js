@@ -49,6 +49,8 @@ const FORM8_RIGHT_TXT_REG = 23;
 const FORM8_INTU_PANEL_REG = 25;
 const FORM8_INTU_ICON_REG = 29;
 const FORM8_INTU_COUNT_REG = 32;
+const FORM8_INTU_RING_APPEAR_REG = 34;
+const FORM8_INTU_APPEAR = [FORM8_INTU_PANEL_REG + 1, FORM8_INTU_ICON_REG + 1, FORM8_INTU_RING_APPEAR_REG];
 const FORM8_ALLTOUCH_REG = 43;
 const FORM8_LEFT_REG = 44;
 const FORM8_RIGHT_REG = 45;
@@ -449,20 +451,29 @@ function syncPopupVisibility(form, state) {
   }
   const showLeft = state.mode === 'yesno' || state.mode === 'ok';
   const showRight = state.mode === 'yesno';
+  setHidden(form.controlByReg(FORM8_ALLTOUCH_REG), state.mode !== 'notice');
+  setHidden(form.controlByReg(FORM8_LEFT_REG), !showLeft);
+  setHidden(form.controlByReg(FORM8_RIGHT_REG), !showRight);
   const showIntuChrome = effectivePopupType(state) === 1 && state.intuitionCount !== 0;
   const showIntuCount = showIntuChrome && state.intuitionCount !== null && state.intuitionCount > 0;
   const playEmblemAppear = state.playAppear && !state.emblemAppearDone;
-  setHidden(form.controlByReg(FORM8_BAND_SPR_REG), false);
-  setHidden(form.controlByReg(FORM8_BODY_REG), false);
+  setHidden(form.controlByReg(FORM8_BAND_SPR_REG), playEmblemAppear);
+  setHidden(form.controlByReg(FORM8_BAND_SPR_REG + 1), !playEmblemAppear);
+  setHidden(form.controlByReg(FORM8_BODY_REG), playEmblemAppear);
   setHidden(form.controlByReg(FORM8_EMBLEM_REST_REG), playEmblemAppear);
   setHidden(form.controlByReg(FORM8_EMBLEM_APPEAR_REG), !playEmblemAppear);
-  setHidden(form.controlByReg(FORM8_LEFT_SPR_REG), !showLeft);
-  setHidden(form.controlByReg(FORM8_LEFT_TXT_REG), !showLeft);
-  setHidden(form.controlByReg(FORM8_RIGHT_SPR_REG), !showRight);
-  setHidden(form.controlByReg(FORM8_RIGHT_TXT_REG), !showRight);
-  setHidden(form.controlByReg(FORM8_INTU_PANEL_REG), !showIntuChrome);
-  setHidden(form.controlByReg(FORM8_INTU_ICON_REG), !showIntuChrome);
-  setHidden(form.controlByReg(FORM8_INTU_COUNT_REG), !showIntuCount);
+  for (const [reg, caption, visible] of [
+    [FORM8_LEFT_SPR_REG, FORM8_LEFT_TXT_REG, showLeft],
+    [FORM8_RIGHT_SPR_REG, FORM8_RIGHT_TXT_REG, showRight],
+  ]) {
+    setHidden(form.controlByReg(reg), !visible || playEmblemAppear);
+    setHidden(form.controlByReg(Number(reg) + 1), !visible || !playEmblemAppear);
+    setHidden(form.controlByReg(caption), !visible || playEmblemAppear);
+  }
+  for (const reg of FORM8_INTU_APPEAR) setHidden(form.controlByReg(reg), !showIntuChrome || !playEmblemAppear);
+  setHidden(form.controlByReg(FORM8_INTU_PANEL_REG), !showIntuChrome || playEmblemAppear);
+  setHidden(form.controlByReg(FORM8_INTU_ICON_REG), !showIntuChrome || playEmblemAppear);
+  setHidden(form.controlByReg(FORM8_INTU_COUNT_REG), !showIntuCount || playEmblemAppear);
 }
 
 /** Route one release-inside press by kind and mode to the host callbacks. */
@@ -512,6 +523,7 @@ function wireSpriteEnd(form, callback, state) {
   form.setEventHandler(FORM8_EMBLEM_APPEAR_REG, CFL_UI_EVENT.SPRITE_END, () => {
     if (state.emblemAppearDone) return false;
     state.emblemAppearDone = true;
+    syncPopupVisibility(form, state);
     const appearCtrl = form.controlByReg(FORM8_EMBLEM_APPEAR_REG);
     const restCtrl = form.controlByReg(FORM8_EMBLEM_REST_REG);
     setHidden(appearCtrl, true);
@@ -575,6 +587,14 @@ export function createCflUiPopupForm(parsedForm, opts = {}) {
     wireKeypress(form, FORM8_ALLTOUCH_REG, () => press('touch'));
     wireKeypress(form, FORM8_LEFT_REG, () => press('confirm'));
     wireKeypress(form, FORM8_RIGHT_REG, () => press('cancel'));
+  }
+  if (state.playAppear && !state.small) {
+    const appear = [FORM8_BAND_SPR_REG + 1, FORM8_LEFT_SPR_REG + 1, FORM8_RIGHT_SPR_REG + 1];
+    for (const reg of [...appear, ...FORM8_INTU_APPEAR]) {
+      const ctrl = form.controlByReg(reg);
+      if (ctrl?.parent?.rect) ctrl.clip = { ...ctrl.parent.rect };
+      startControlFromCut0(ctrl);
+    }
   }
   wirePopupDraw(form, state);
   wireSpriteEnd(form, o.onDismiss ?? null, state);

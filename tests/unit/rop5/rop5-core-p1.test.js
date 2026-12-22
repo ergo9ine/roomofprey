@@ -2422,22 +2422,15 @@ describe('rop5-field: P5-FB the seam census resolves on staged bands', () => {
   const seams = JSON.parse(fs.readFileSync(path.join(HERE, 'fixtures', 'rop5-vm', 'seams.json'), 'utf8'));
   const gated = seams.records.filter((r) => r.seam === 'branch-def-gated').map((r) => r.block);
 
-  // MOVED BACK (P5-GA, round 13): was 61 blocks — 59 route legs plus the two
-  // quick-time id legs — when the census still had to guess a band seed. The
-  // host now arms the def offset from THIS module's map-edge table on every
-  // chapter entry, so 58 of the 61 resolve. EMPTIED ([p5-S01] P5-C18): the
-  // three edge-cycling blocks (1203/6017/6200) resolve now — their select
-  // tails ADD [0x20] under the in-walk op76 [0x24] lock (RunSelectEvent
-  // b3=0 @0x14056a), so the seeded walks reach done. If this count RISES
-  // above zero, the edge arming or the add-gate regressed.
-  // [p5-S13] P5-C48/C49: every QTE kind now runs natively, so nine walks reach
-  // a QTE LOSE fire whose id is band-relative (275@117270, 274@92270,
-  // 285@140270); a standalone walk cannot load it and the census names it
-  // branch-def-gated. The gated set is exactly those nine QTE legs; the three
-  // P5-C18 edge-cycling blocks stay done on their staged bands.
-  test('census gated set is exactly the nine S13 QTE lose legs (P5-C18 blocks stay done)', () => {
-    assert.deepEqual([...gated].sort((a, b) => a - b),
-      [1241, 92000, 92002, 117000, 117002, 117270, 140000, 140002, 140270]);
+  // op81 returns to the route. A defeated player must never follow the
+  // old field's relative QTE id after the give-up callback has left it.
+  test('only two S13 QTE walks remain gated and exit-to-route legs finish at op81', () => {
+    assert.deepEqual([...gated].sort((a, b) => a - b), [92000, 92002]);
+    for (const id of [1241, 117000, 117002, 117270, 140000, 140002, 140270]) {
+      const r = seams.records.find((x) => x.block === id);
+      assert.equal(r.seam, 'done', `${id}: ${r.seam}`);
+      assert.deepEqual(r.events.slice(-2), ['gameover-retry:giveup', '81:map'], `${id}: stop on map`);
+    }
     for (const id of [1203, 6017, 6200]) {
       const r = seams.records.find((x) => x.block === id);
       assert.equal(r.seam, 'done', `${id}: ${r.seam}`);
@@ -2487,18 +2480,9 @@ describe('rop5-field: P5-FB the seam census resolves on staged bands', () => {
       }
       selectResolved += 1;
     }
-    // MOVED BACK (P5-GA, round 13): was 59 select legs + 2 quick-time id legs,
-    // the whole 61-block gated set. The host now arms the offset from the map
-    // edge, and [p5-S01] P5-C18 resolved the last three edge-cycling blocks,
-    // so the gated set is EMPTY and the property below holds vacuously — the
-    // loop above re-engages the day a block gates again. The PROPERTY is
-    // unchanged and is what matters: every block still gated resolves at a
-    // band the staged records actually name.
     assert.equal(selectResolved + qteIdResolved, gated.length);
-    // [p5-S13] the gated set is the nine QTE lose legs above: eight resolve as
-    // QTE-id legs; one closure also carries a failing select tail that resolves
-    // at its owner band.
-    assert.deepEqual([gated.length, selectResolved, qteIdResolved], [9, 1, 8]);
+    // One walk has an unresolved select tail, one a relative QTE id.
+    assert.deepEqual([gated.length, selectResolved, qteIdResolved], [2, 1, 1]);
   });
 
   test('the p5-EA seed trap: 173009 is NO staged band; the record 173000 ships 173141', () => {

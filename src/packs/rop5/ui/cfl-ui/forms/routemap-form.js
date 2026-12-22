@@ -510,32 +510,6 @@ function orderedTimelineNodes(nodes) {
     .map((/** @type {{ node: any }} */ entry) => entry.node);
 }
 
-/**
- * Sequential-chain lock: the first uncleared main chapter is playable; later
- * uncleared mains with zero recorded progress lock behind it.
- * @param {any[]} nodes @returns {Set<any>}
- */
-function chainLockedMainNodes(nodes) {
-  const mains = orderedTimelineNodes(
-    nodes.filter((node) => paintRectOf(node) && rawNodeKind(node) !== PART_KIND && rawNodeKind(node) !== SUB_KIND),
-  );
-  const firstUncleared = mains.findIndex((node) => !nodeCleared(node));
-  const locked = new Set();
-  if (firstUncleared < 0) return locked;
-  for (let i = firstUncleared + 1; i < mains.length; i += 1) {
-    const node = mains[i];
-    const completion = Number.isFinite(node?.completion) ? Math.trunc(node.completion) : 0;
-    if (!nodeCleared(node) && completion === 0) locked.add(node);
-  }
-  return locked;
-}
-
-/** @param {any[]} nodes @returns {(node: any) => boolean} */
-function makePlayableOf(nodes) {
-  const locked = chainLockedMainNodes(nodes);
-  return (node) => nodePlayable(node) && !locked.has(node);
-}
-
 /** Resolve active scroll alpha (`0..100`) from explicit lane or drag state. */
 function routeScrollAlphaOf(state) {
   if (Number.isFinite(state.scrollAlpha)) {
@@ -544,31 +518,14 @@ function routeScrollAlphaOf(state) {
   return state.dragging ? 100 : 0;
 }
 
-/**
- * Resolve effective timeline nodes for the current scroll offset, applying
- * idle scroll reset when the current uncleared main already sits inside the
- * unscrolled viewport and no drag/scroll fade is live.
+/** Reproject only rows from an earlier scroll position. Fading the
+ * scrollbar never resets the router's position.
  * @param {any} state @param {any[]} nodes @param {{ width: number, height: number }} view
  * @returns {any[]}
  */
 function resolveScrolledNodes(state, nodes, view) {
-  const scrollAlpha = routeScrollAlphaOf(state);
-  const idle = !(scrollAlpha > 0) && !state.dragging;
-  const mains = orderedTimelineNodes(
-    nodes.filter((node) => paintRectOf(node) && rawNodeKind(node) !== PART_KIND && rawNodeKind(node) !== SUB_KIND),
-  );
-  const current = mains.find((node) => !nodeCleared(node));
-  let targetScroll = Number.isFinite(state.scrollX) ? state.scrollX : 0;
-  if (idle && current) {
-    const rect = paintRectOf(current);
-    const rowScroll = Number.isFinite(current.scrollX) ? current.scrollX : 0;
-    const effectiveScroll = rowScroll > 0 ? rowScroll : targetScroll;
-    if (rect && effectiveScroll > 0) {
-      const vp = rectLike(state.routeViewport) ?? rectLike(current.viewport) ?? { x: 148, w: Math.max(40, view.width - 148) };
-      const unscrolledCenter = rect.x + rowScroll + rect.w / 2;
-      if (unscrolledCenter >= vp.x && unscrolledCenter <= vp.x + vp.w) targetScroll = 0;
-    }
-  }
+  if (!Number.isFinite(state.scrollX)) return nodes;
+  const targetScroll = state.scrollX;
   return nodes.map((node) => {
     const rect = paintRectOf(node);
     if (!rect) return node;
@@ -634,7 +591,7 @@ function findFocusedPlayableNode(nodes, state, playableOf) {
 /** @param {any[]} nodes @param {any} state @returns {any} */
 function findActiveRouteNode(nodes, state) {
   if (!Array.isArray(nodes) || nodes.length === 0) return null;
-  const playableOf = makePlayableOf(nodes);
+  const playableOf = nodePlayable;
   const marked = nodes.find((node) => isMarkedActiveNode(node, state));
   if (marked) return marked;
   const focused = findFocusedPlayableNode(nodes, state, playableOf);
@@ -1504,8 +1461,9 @@ function paintRouteTimeline(arg, state, view) {
     ? state.nodes
     : buildDefaultRouteNodes(view, state.defaultCompletion);
   const scrolled = resolveScrolledNodes(state, baseNodes, view);
-  const shiftX = timelineShiftX(scrolled, view);
-  const playableOf = makePlayableOf(scrolled);
+  // Router rows already include the part offset and their clipped hit box.
+  const shiftX = state.hasExplicitNodes ? 0 : timelineShiftX(scrolled, view);
+  const playableOf = nodePlayable;
   const focusNode = selectFocusNode(scrolled, state, playableOf);
   const ordered = orderedTimelineNodes(scrolled.filter((node) => paintRectOf(node) && nodeVisible(node)));
   const parts = ordered.filter((node) => rawNodeKind(node) === PART_KIND);
@@ -1572,6 +1530,11 @@ function syncSwapEntry(form, swap, state) {
 
 /** Sync all chrome, appear-pair, pressed-swap, recharge, and badge visibility. */
 function syncChromeVisibility(form, state) {
+  for (const reg of [EXTRA_REG, OPTION_REG, COLLECTION_REG]) {
+    const button = form.controlByReg(reg);
+    setHidden(button?.parent, false);
+    setHidden(button, false);
+  }
   for (const [appearReg, idleReg] of APPEAR_PAIRS) {
     const appearing = state.playAppear && !state.appearDone.has(appearReg);
     setHidden(form.controlByReg(appearReg), !appearing);
@@ -1637,8 +1600,11 @@ function stepFocusAnim(state, spriteLookup) {
 /** Wrap `form.processTick` to drive custom `512:1->0` and `463:35->34` timelines. */
 function installRouteProcessTick(form, state) {
   const baseProcessTick = form.processTick;
-  form.processTick = (/** @type {any} */ spriteLookup) => {
-    let advanced = baseProcessTick(spriteLookup);
+  // The custom paint-time animations use the presentation clock. The
+  // regular loop presents once per tick, while offscreen processing may
+  // advance controls alone.
+  form.presentationTick = (/** @type {any} */ spriteLookup) => {
+    let advanced = false;
     if (!state.playAppear || !spriteLookup) return advanced;
     if (stepNumeralAnim(state, spriteLookup)) advanced = true;
     if (!state.railAppearing) {
@@ -1646,6 +1612,10 @@ function installRouteProcessTick(form, state) {
       state.timelineTick += 1;
     }
     return advanced;
+  };
+  form.processTick = (/** @type {any} */ spriteLookup, present = true) => {
+    const controls = baseProcessTick(spriteLookup);
+    return (present && form.presentationTick(spriteLookup)) || controls;
   };
 }
 

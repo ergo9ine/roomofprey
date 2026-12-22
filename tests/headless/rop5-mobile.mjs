@@ -137,6 +137,7 @@ function rop5Oracle(page) {
       rop5PlayBlock: d.rop5PlayBlock ?? null,
       rop5PlayWaits: d.rop5PlayWaits ?? null,
       rop5PlayText: d.rop5PlayText ?? null,
+      rop5PlayFrames: Number(d.rop5PlayFrames ?? 0),
       rop5PlayRefusal: d.rop5PlayRefusal ?? null,
       rop5Restored: d.rop5Restored ?? null,
       rop5Refusal: d.rop5Refusal ?? null,
@@ -400,8 +401,7 @@ const rop5MobileBootFit = {
     assert.ok(sample.nonBlack > 5000, `pre-title art paints on the phone (${sample.nonBlack}/${sample.total} non-black on ${sample.w}x${sample.h})`);
 
     // (4) [P5-G02] Boot lands on the native pre-title: staged face loaded and
-    // Form 53 OPEN (not Form 44 — the title BGM element mounts only when the
-    // reg 28 advance opens the RouteMap, exactly as on desktop).
+    // Title form 53 or 54 is open. The title BGM mounts when reg 28 opens the RouteMap.
     const legs = await page.evaluate(() => {
       const canvas = document.getElementById('game');
       return {
@@ -414,8 +414,8 @@ const rop5MobileBootFit = {
     });
     assert.equal(legs.font, 'loaded', `staged TTF is the loaded face on the phone (${legs.font})`);
     assert.equal(legs.state, 'title', 'boot lands in the title state');
-    assert.equal(legs.form, '53', 'boot lands on the Form 53 pre-title (not Form 44)');
-    assert.equal(legs.formState, 'open', 'the Form 53 pre-title is open');
+    assert.ok(['53', '54'].includes(legs.form), `boot lands on the active title form, got ${legs.form}`);
+    assert.equal(legs.formState, 'open', 'the title form is open');
     assert.equal(legs.paint, 'painted', 'the frame paints through the seam');
 
     console.log('ROP5_PHONE_PROBE ' + JSON.stringify({
@@ -425,14 +425,13 @@ const rop5MobileBootFit = {
     }));
     ctx.record({ case: 'rop5-mobile-boot-fit-boot', surface: st.rop5Surface, client: [clientW, clientH], dpr, scale: +scaleX.toFixed(3), nonBlack: sample.nonBlack, form: legs.form });
 
-    // (4b) The genuine advance by finger: a REAL tap on Form 53 reg 28
-    // (KakaoLogin, design centre 463,422) opens the RouteMap (Form 43,
-    // rop5State 'route') and mounts the looping title BGM element; the next
-    // genuine gesture (RouteMap node 0) flushes the deferred BGM
-    // (CheckAndPlayForFirstPlay @0x10f363) into playback, as on desktop.
-    assert.equal(st.rop5State, 'title', 'still on the pre-title before the reg 28 tap');
-    assert.equal(st.rop5Form, '53', 'still on Form 53 before the reg 28 tap');
-    await tapDesignPhone(ctx, 463, 422, 'mobile-bootfit-form53-reg28-tap');
+    // Title B can replace A while the phone layout and pixels are measured.
+    // Read the live form again and tap its own reg 28, as in the other cases.
+    const current = await rop5Oracle(page);
+    assert.equal(current.rop5State, 'title');
+    assert.ok(['53', '54'].includes(current.rop5Form));
+    const [tx, ty] = current.rop5Form === '54' ? [476, 372] : [463, 422];
+    await tapDesignPhone(ctx, tx, ty, `mobile-bootfit-form${current.rop5Form}-reg28-tap`);
     const routed = await poll(page, async () => {
       const cur = await rop5Oracle(page);
       return cur.rop5State === 'route' && cur.rop5Form === '43'
@@ -669,22 +668,27 @@ const rop5MobileSceneTouch = {
     let last = null;
     let refusal = null;
     for (let i = 0; i < 120; i += 1) {
-      const cur = await rop5Oracle(page);
+      // Effects and camera moves progress on their own. Only tap a text wait.
+      const cur = await poll(page, async () => {
+        const state = await rop5Oracle(page);
+        return state.rop5PlayPhase !== 'scene' || state.rop5PlayRefusal
+          || /\b(text|choice)\b/.test(state.rop5PlayWaits ?? '')
+          ? { ok: true, value: state }
+          : { ok: false, detail: `block=${state.rop5PlayBlock} waits=${state.rop5PlayWaits}` };
+      }, { timeoutMs: 20000, intervalMs: 60, describe: 'dialogue or field ready' });
       if (cur.rop5PlayText) distinct.add(cur.rop5PlayText);
       if (cur.rop5PlayRefusal) { refusal = cur.rop5PlayRefusal; break; }
       if (cur.rop5PlayPhase !== 'scene') { last = cur; break; }
       assert.ok(!(cur.rop5PlayWaits ?? '').includes('choice'), 'the chapter-1 walk never parks a choice');
       await tapDesignPhone(ctx, 480, 320, `mobile-scene-tap-${i}`);
-      // Let the rAF pump + this tap's release settle before re-reading.
-      const moved = await poll(page, async () => {
+      // Even a reveal-only tap needs a few frames to settle. Check the phase
+      // again at the top of the loop before issuing any further input.
+      await poll(page, async () => {
         const c2 = await rop5Oracle(page);
         return c2.rop5PlayText !== cur.rop5PlayText || c2.rop5PlayPhase !== 'scene'
-          ? { ok: true } : { ok: false, detail: `text=${c2.rop5PlayText}` };
-      }, { timeoutMs: 3000, intervalMs: 80 }).catch(() => null);
-      if (!moved) {
-        // still revealing: a second in-bounds tap takes the advance ack
-        await tapDesignPhone(ctx, 480, 320, `mobile-scene-tap2-${i}`);
-      }
+          || c2.rop5PlayFrames >= cur.rop5PlayFrames + 10
+          ? { ok: true } : { ok: false, detail: `frames=${c2.rop5PlayFrames} text=${c2.rop5PlayText}` };
+      }, { timeoutMs: 5000, intervalMs: 60, describe: 'dialogue touch processed' });
     }
     const end = last ?? await rop5Oracle(page);
     refusal = refusal ?? end.rop5PlayRefusal;
@@ -716,16 +720,23 @@ const rop5MobileSceneTouch = {
     assert.ok(distinct.size >= 2, `advanced through at least the first and last lines by real touch (got ${distinct.size})`);
     assert.ok(band.ink > 200, `dialogue really painted ink on the phone (${band.ink} lit px)`);
 
-    // [p5-S12] P5-C17: in field mode the post-done tap is a native field touch (map 0 uid 24 ev 230 covers
-    // design (179,119) at camera (0,0)): either the phase is unchanged or one field-touch event lands.
-    const before = await rop5Oracle(page);
-    const evCount = () => page.evaluate(() => document.getElementById('rop5-shell')._rop5Host.play().status().events.filter((e) => String(e).startsWith('field-touch:')).length);
-    const evBefore = await evCount();
+    // The first tap after dialogue closes the door. The field request is
+    // processed on the game clock, potentially after touchscreen.tap resolves.
+    const fieldTouches = () => page.evaluate(() => document.getElementById('rop5-shell')
+      ._rop5Host.play().status().events.filter((e) => String(e).startsWith('field-touch:')));
+    assert.equal(end.rop5PlayBlock, '2002');
+    assert.deepEqual(await fieldTouches(), [], 'no field touch during dialogue');
     await tapDesignPhone(ctx, 480, 320, 'mobile-post-done-tap');
-    const after = await rop5Oracle(page);
-    const evAfter = await evCount();
+    const after = await poll(page, async () => {
+      const cur = await rop5Oracle(page);
+      return cur.rop5PlayPhase === 'scene' && cur.rop5PlayBlock === '2004'
+        ? { ok: true, value: cur }
+        : { ok: false, detail: `phase=${cur.rop5PlayPhase} block=${cur.rop5PlayBlock}` };
+    }, { timeoutMs: 5000, intervalMs: 60, describe: 'one door touch starts block 2004' });
     assert.equal(after.rop5TouchError ?? null, null, 'no touch error');
-    assert.ok(after.rop5PlayPhase === before.rop5PlayPhase || evAfter === evBefore + 1, 'phase unchanged or one field-touch event landed');
+    const touches = await fieldTouches();
+    assert.deepEqual(touches, ['field-touch:uid11:ev100'], 'one door event for one touch');
+    ctx.record({ fieldTouches: touches, block: after.rop5PlayBlock });
 
     await checkpointShot(ctx, 'rop5-mobile-scene');
     ctx.record({ case: 'rop5-mobile-scene-touch', lines: distinct.size, phase: end.rop5PlayPhase, band });
@@ -1113,40 +1124,22 @@ const rop5MobileGameoverTouch = {
           stack: router.stackOf().map((f) => f.screen),
         };
       });
-      if (cur.giveup.length === 0 || (cur.stack ?? []).length !== 0) {
-        return { ok: false, detail: `giveup=${JSON.stringify(cur.giveup)} stack=${JSON.stringify(cur.stack)}` };
+      const returned = cur.stack.length === 1 && cur.stack[0] === 'route';
+      if (cur.giveup.length && returned && cur.onward.includes('81:map') && !cur.waits.includes('retry')) {
+        return { ok: true, value: cur };
       }
-      if (cur.phase === 'refused') return { ok: true, value: cur }; // gated world: named seam below
-      if (cur.onward.length > 0 && !(cur.waits ?? []).includes('retry')) {
-        return { ok: true, value: cur }; // released + story ran onward (re-park-safe)
-      }
-      return { ok: false, detail: `waiting for the pump past op255 (waits=${JSON.stringify(cur.waits)} block=${cur.block})` };
-    }, { timeoutMs: 15000, intervalMs: 60, describe: 'the NO tap ran the give-up leg through RunEventScript([ev+0x238]) @0x14247e (script 1201 executes its op81 SetGoMainMenu @0x13f4bc) and closed the popup' });
-    assert.ok(after.giveup.length > 0,
-      `RunGameOverRetryScp(false) ran (@0x142454: fire [ev+0x238]=${d.giveUp}) (${JSON.stringify(after.giveup)})`);
-    assert.deepEqual(after.stack, [], 'the popup closed with its answer (__CloseForm @0x175f90)');
-    if (after.phase === 'refused') {
-      // The decision is committed and the popup is closed; the walk stays
-      // held at the NAMED seam until a pump advances the thread (the census
-      // world without the mounted surface). Never a silent pass, never a
-      // timeout.
-      assert.match(String(after.refusal ?? ''), /retry\(player-answer-pending\)/,
-        `the walk is held at the named seam until the pump advances (refusal=${after.refusal})`);
-    } else {
-      assert.ok(after.onward.length > 0,
-        `the give-up script ran onward: RunEventScript([ev+0x238]=${d.giveUp}) @0x14247e reached its SetGoMainMenu leg @0x13f4bc (onward=${JSON.stringify(after.onward)})`);
-      // `81:map` implies the release: RunGameOverRetryScp @0x142454 writes
-      // [ev+0x23c]=1 @0x142468 BEFORE the @0x14247e fire that produced the
-      // line, so the retry seam cannot dangle — a LATER park (the next
-      // death, the next wait) is that seam's own story, not this card's.
-      assert.ok(after.refusal === null || !String(after.refusal).includes('retry(player-answer-pending)'),
-        `no dangling retry refusal once the give-up ran (refusal=${after.refusal})`);
-    }
+      return { ok: false, detail: JSON.stringify(cur) };
+    }, { timeoutMs: 15000, intervalMs: 60, describe: 'NO runs the give-up script 1201 and op81 returns to the route' });
+    assert.deepEqual(after.stack, ['route'], 'the game-over card is gone and Form 43 is the sole destination');
+    assert.equal(after.refusal, null);
+    assert.equal(after.giveup.length, 1);
+    assert.equal(after.phase, 'done');
     ctx.record({ rop5GameoverNo: { waits: after.waits, giveup: after.giveup, onward: after.onward, phase: after.phase, block: after.block } });
 
-    // (6) THE YES HONESTY: re-enter the death, mount, answer YES with a REAL
-    //     tap — the popup closes (the engine posts StartNetwork(0x1d)) but
-    //     NOTHING releases: the park stays and the refusal is named.
+    // Start a second independent death from the same map. The first run
+    // ended on the RouteMap, so dismiss that screen before the block probe.
+    await page.evaluate(() => document.getElementById('rop5-shell')._rop5Host.router().close());
+    // Offline YES reports the unavailable charge and leaves an exit.
     assert.ok(await driveToDeathPark('gameover-death2'), 'the re-entered death parks on retry again');
     const yesRow = await page.evaluate((model) => {
       const host = document.getElementById('rop5-shell')._rop5Host;
@@ -1185,6 +1178,8 @@ const rop5MobileGameoverTouch = {
         waits: s.waits,
         events: s.events,
         stack: router.stackOf().map((f) => f.screen),
+        notice: router.vmViewOf('gameover')?.text,
+        canLeave: router.rowsOf('gameover')?.some((row) => row.kind === 'no'),
         yesRefusal: router.logOf()
           .filter((e) => e.fx === 'refusal' && String(e.reason ?? '').includes('rop5-gameover-retry-charge-pending'))
           .map((e) => String(e.reason)),
@@ -1194,7 +1189,9 @@ const rop5MobileGameoverTouch = {
       `YES never released the retry park — the 0x1d reply never arrives (@0x1424e8) (waits=${JSON.stringify(yesState.waits)})`);
     assert.equal(decisions(yesState.events).length, preYesDecisions,
       'YES added NO give-up/retry decision — the retry is network-gated (@0x1424e8)');
-    assert.deepEqual(yesState.stack, [], 'the popup still closed (the engine closes it and posts the network request)');
+    assert.deepEqual(yesState.stack, ['gameover'], 'offline refusal keeps a usable card on screen');
+    assert.match(yesState.notice, /오프라인.*재도전/);
+    assert.equal(yesState.canLeave, true);
     assert.ok(yesState.yesRefusal.length > 0, 'the YES leg refused BY NAME');
     assert.match(yesState.yesRefusal[0], /0x1424e8/, 'the refusal carries its StartNetwork(0x1d) cite');
     assert.match(yesState.yesRefusal[0], /0x142528/, 'the refusal carries its NetCB gate cite');

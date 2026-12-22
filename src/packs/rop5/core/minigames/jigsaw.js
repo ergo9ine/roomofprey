@@ -444,6 +444,7 @@ export function stepRoP5Jigsow(game) {
 export function handleRoP5JigsowInput(game, input = {}) {
   if (!game) return game;
   if (input.type === 'clear') {
+    game.drag = null;
     game.cancelPressed = false;
     game.cancelDown = false;
     return game;
@@ -451,7 +452,13 @@ export function handleRoP5JigsowInput(game, input = {}) {
   if (game.finished) return game;
   if (input.type === 'press') return pressRoP5Jigsow(game, input.x, input.y);
   if (input.type === 'move') return moveRoP5Jigsow(game, input.x, input.y);
-  if (input.type === 'release') return releaseRoP5Jigsow(game);
+  if (input.type === 'release') {
+    // Browsers can coalesce the last movement into pointerup.
+    if (game.drag && Number.isFinite(input.x) && Number.isFinite(input.y)) {
+      moveRoP5Jigsow(game, input.x, input.y);
+    }
+    return releaseRoP5Jigsow(game);
+  }
   if (input.type === 'cancel') return cancelRoP5Jigsow(game);
   return game;
 }

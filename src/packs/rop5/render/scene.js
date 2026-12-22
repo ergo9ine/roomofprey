@@ -1448,6 +1448,7 @@ function stageSlmBg(scene, st) {
   const view = scene.view;
   pushFieldElementsOps(scene.ops, st, view.field?.elements ?? []);
   pushObserveSceneOps(scene.ops, st, view);
+  if (view.subField?.dim) scene.ops.push({ ...view.subField.dim, stage: st.stage, addr: st.addr });
   pushFieldElementsOps(scene.ops, st, subFieldElements(view));
   pushSlmFieldFxOnly(scene.ops, st, view);
   for (const fxStage of SLM_BG_FX_STAGES) {
@@ -1749,7 +1750,7 @@ function stageTutorial(scene, st) {
 function stageTimer(scene, st) {
   const view = scene.view;
   if (view.timer) {
-    for (const fx of planRoP5TimerFx(view.timer.main, view.timer.art, view.viewW, view.timer.tick ?? 0)) {
+    for (const fx of planRoP5TimerFx(view.timer.main, view.timer.art, view.viewW, view.timer.tick ?? 0, view.patchPolicy)) {
       scene.ops.push({ stage: st.stage, addr: st.addr, ...fx });
     }
   }
@@ -1850,7 +1851,7 @@ export function planRoP5Scene(view) {
     if (!handler) fail('scene/stage', `unplanned stage ${screenFxStage.stage}`);
     handler(scene, screenFxStage);
   }
-  return { ops, uiSize, viewW: view.viewW, viewH: view.viewH, ...scenePlanZoomFields(view) };
+  return { ops, uiSize, viewW: view.viewW, viewH: view.viewH, patchPolicy: view.patchPolicy, ...scenePlanZoomFields(view) };
 }
 
 // ---------------------------------------------------------------------------
@@ -2042,9 +2043,13 @@ function paintSpriteOp(ctx, op, assets) {
     }),
     op.alpha ?? s.alpha ?? 100,
   );
-  const paintFrame = () => paintRoP5Frame(ctx, framePlan, {
-    image: (i) => assets.spriteImage(s.setNo, i),
-  });
+  const paintFrame = () => {
+    const count = paintRoP5Frame(ctx, framePlan, {
+      image: (i) => assets.spriteImage(s.setNo, i),
+    });
+    assets.onSpriteFrame?.(s, framePlan, clip);
+    return count;
+  };
   const zoomPct = op.zoomPct ?? s.zoomPct;
   const paintOnce = () => {
     if (Number.isFinite(zoomPct) && zoomPct !== 100) {
@@ -2182,11 +2187,12 @@ function paintChoiceOp(ctx, op, plan, assets) {
     const raw = ch.answers[i].text instanceof Uint8Array
       ? ch.answers[i].text
       : UTF8_ENCODER.encode(ch.answers[i].text);
-    const layout = layoutRoP5Dialogue(raw, { maxWidth: row.text.w, measure: assets.measure });
+    const layout = layoutRoP5Dialogue(raw, { maxWidth: row.text.w, measure: assets.measure, patchPolicy: plan.patchPolicy });
     ctx.save();
     try {
       ctx.translate(row.text.x, row.text.y);
       paintRoP5Dialogue(ctx, {
+        patchPolicy: plan.patchPolicy,
         bytes: raw,
         layout,
         anchor: { x: row.text.w >> 1, y: row.text.h >> 1, align: ROP5_CHOICE_ALIGN },
@@ -2335,7 +2341,7 @@ function paintChoiceSceneOp(ctx, op, plan, assets) {
 
 // Time-up plan ops (screens.js roP5TimeUpPlan): dim rects + centred strings
 // through the dialogue painter; a missing string paints nothing.
-function paintTimeupOp(ctx, op, _plan, assets) {
+function paintTimeupOp(ctx, op, plan, assets) {
   let painted = 0;
   for (const p of op.timeup.ops ?? []) {
     if (p.kind === 'rect') {
@@ -2350,11 +2356,12 @@ function paintTimeupOp(ctx, op, _plan, assets) {
       painted += 1;
     } else if (p.kind === 'text' && typeof p.text === 'string' && p.text.length > 0) {
       const raw = UTF8_ENCODER.encode(p.text);
-      const layout = layoutRoP5Dialogue(raw, { maxWidth: p.rect.w, measure: assets.measure });
+      const layout = layoutRoP5Dialogue(raw, { maxWidth: p.rect.w, measure: assets.measure, patchPolicy: plan.patchPolicy });
       ctx.save();
       try {
         ctx.translate(p.rect.x, p.rect.y);
         paintRoP5Dialogue(ctx, {
+          patchPolicy: plan.patchPolicy,
           bytes: raw,
           layout,
           anchor: { x: p.rect.w >> 1, y: p.rect.h >> 1, align: ROP5_CHOICE_ALIGN },
@@ -2386,7 +2393,7 @@ const PAINT_OP_HANDLERS = {
   'cutin-art': (ctx, op, _plan, assets) => paintRoP5CutInArt(ctx, op, assets),
   'closeup-art': (ctx, op, _plan, assets) => paintRoP5CloseupArt(ctx, op, assets),
   'cfl-ui-overlay': paintCflUiOverlayOp,
-  print: (ctx, op, _plan, assets) => paintPrintOp(ctx, op, assets),
+  print: paintPrintOp,
   name: (ctx, op, plan, assets) => paintNameOp(ctx, op, plan, assets),
   choice: paintChoiceSceneOp,
   timeup: paintTimeupOp,
@@ -2431,7 +2438,7 @@ function sliceVisibleTaggedBytesRoP5(bytes, maxVisible) {
   return bytes.subarray(0, p);
 }
 
-function paintPrintOp(ctx, op, assets) {
+function paintPrintOp(ctx, op, plan, assets) {
   const p = op.print;
   const raw = typeof p.bytes === 'string' || p.bytes instanceof Uint8Array
     ? p.bytes
@@ -2440,6 +2447,7 @@ function paintPrintOp(ctx, op, assets) {
   const layout = layoutRoP5Dialogue(bytes, {
     maxWidth: op.box.w,
     maxLines: p.maxLines,
+    patchPolicy: plan.patchPolicy,
     measure: assets.measure,
     startFill: p.startFill,
     startOutline: p.startOutline,
@@ -2449,6 +2457,7 @@ function paintPrintOp(ctx, op, assets) {
   try {
     ctx.translate(op.box.origin.x, op.box.origin.y);
     paintRoP5Dialogue(ctx, {
+      patchPolicy: plan.patchPolicy,
       bytes,
       layout,
       anchor,
@@ -2467,11 +2476,12 @@ function paintNameOp(ctx, op, plan, assets) {
   const nm = op.name;
   const plate = nm.plate ?? plateFor(nm.form ?? 'S', op.uiSize, nm.side ?? 'L', plan.viewW, plan.viewH);
   const raw = nm.bytes instanceof Uint8Array ? nm.bytes : UTF8_ENCODER.encode(nm.bytes);
-  const layout = layoutRoP5Dialogue(raw, { maxWidth: plate.w, measure: assets.measure });
+  const layout = layoutRoP5Dialogue(raw, { maxWidth: plate.w, measure: assets.measure, patchPolicy: plan.patchPolicy });
   ctx.save();
   try {
     ctx.translate(plate.absX, plate.absY);
     paintRoP5Dialogue(ctx, {
+      patchPolicy: plan.patchPolicy,
       bytes: raw,
       layout,
       anchor: { x: 0, y: 0, align: ROP5_NAME_ALIGN },

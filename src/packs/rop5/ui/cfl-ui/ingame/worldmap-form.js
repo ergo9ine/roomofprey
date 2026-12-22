@@ -22,7 +22,8 @@
  * @module ui/rop5/cfl-ui/ingame/worldmap-form
  */
 
-import { CFL_UI_EVENT, CFL_UI_TOUCH_TYPE, createCflUiControl } from '../control.js';
+import { parseStyledRuns } from '../styled-runs.js';
+import { bindCflUiContact, CFL_UI_EVENT, CFL_UI_TOUCH_TYPE, createCflUiControl, resolveSpriteSet } from '../control.js';
 import { createCflUiForm } from '../form.js';
 import {
   cflUiAlphaByte,
@@ -33,6 +34,9 @@ import {
 } from '../index.js';
 import { ROP5_ID_HIDDEN, ROP5_ID_PLAYING, ROP5_ID_SELF_HIT } from '../../forms.js';
 import {
+  createRoP5MapGlide,
+  rop5WorldMapDragStep,
+  ROP5_WORLDMAP_CONTENT,
   ROP5_WORLDMAP_PAN_STEP,
   ROP5_WORLDMAP_PIN_IMG_SIZE,
   ROP5_WORLDMAP_SET15_PINS,
@@ -297,14 +301,6 @@ function initialCameraFor(entries, cursor, view, worldW, worldH) {
   );
 }
 
-/** @param {any} assets @param {any} setNo @returns {any} */
-function resolveSpriteSet(assets, setNo) {
-  if (!assets || !Number.isInteger(setNo)) return null;
-  if (typeof assets === 'function') return assets(setNo) ?? null;
-  if (typeof assets.spriteSet === 'function') return assets.spriteSet(setNo) ?? null;
-  return null;
-}
-
 /** @param {any} result @returns {{ drawable: any, w: number, h: number } | null} */
 function unwrapImage(result) {
   if (!result) return null;
@@ -458,6 +454,15 @@ function paintNameplate(arg, loc, sx, sy, isSelected, clip) {
     ctx.fillStyle = LABEL_OUTLINE_COLOR;
     ctx.fillRect(plate.x, plate.y, plate.w, plate.h);
   }
+  const formId = arg?.form?.formId ?? WORLDMAP_FORM_ID;
+  arg?.traceSink?.({
+    kind: 'rect', formId,
+    box: [plate.x, plate.y, plate.w, plate.h],
+    color: LABEL_OUTLINE_COLOR,
+    alpha: cflUiAlphaByte(1),
+    blend: cflUiBlendMode(null),
+    clip: [...clip],
+  });
   const font = ROP5_FONT_SLOTS.slot1;
   if (ctx && typeof ctx.fillText === 'function') {
     paintRop5TextBlock(ctx, {
@@ -468,15 +473,6 @@ function paintNameplate(arg, loc, sx, sy, isSelected, clip) {
     });
   }
   if (typeof arg?.traceSink !== 'function') return;
-  const formId = arg?.form?.formId ?? WORLDMAP_FORM_ID;
-  arg.traceSink({
-    kind: 'rect', formId,
-    box: [plate.x, plate.y, plate.w, plate.h],
-    color: LABEL_OUTLINE_COLOR,
-    alpha: cflUiAlphaByte(1),
-    blend: cflUiBlendMode(null),
-    clip: [...clip],
-  });
   const anchorX = Math.round(plate.x + plate.w / 2);
   const anchorY = Math.round(plate.y + plate.h / 2);
   const textBox = cflUiAnchoredBox([anchorX, anchorY, plate.w, plate.h], 'center', 'middle');
@@ -499,10 +495,13 @@ function paintNameplate(arg, loc, sx, sy, isSelected, clip) {
 }
 
 /** Paint opaque black Form 35 base rect. */
-function paintBlackBase(arg, view, clip) {
+function paintBlackBase(arg, view, clip, alpha = 1) {
   if (arg?.ctx && typeof arg.ctx.fillRect === 'function') {
+    const prev = arg.ctx.globalAlpha;
+    arg.ctx.globalAlpha = alpha;
     arg.ctx.fillStyle = '#000000';
     arg.ctx.fillRect(0, 0, view.width, view.height);
+    arg.ctx.globalAlpha = prev;
   }
   if (typeof arg?.traceSink !== 'function') return;
   arg.traceSink({
@@ -510,7 +509,7 @@ function paintBlackBase(arg, view, clip) {
     formId: arg?.form?.formId ?? WORLDMAP_FORM_ID,
     box: [0, 0, view.width, view.height],
     color: '#000000',
-    alpha: cflUiAlphaByte(1),
+    alpha: cflUiAlphaByte(alpha),
     blend: cflUiBlendMode(null),
     clip: [...clip],
   });
@@ -551,6 +550,79 @@ function isArrowVisible(dir, cam, panned) {
 }
 
 /** Advance dynamic indicator sprite controls without mutating draw state. */
+/** Draw-driven staging for SetWorldMapParam's guided destination. */
+function createTour(state, view, opt) {
+  const goal = state.entries.find((e) => e.goal);
+  if (!opt.autoPan || !goal) return null;
+  const target = initialCameraFor(state.entries, goal.index, view, state.worldW, state.worldH);
+  const glide = createRoP5MapGlide({ camX: state.camX, camY: state.camY }, target);
+  const tour = {
+    phase: 'music', age: 0, mapCut: 0, highlightAge: -1, cardY: -200,
+    enter(phase) { this.phase = phase; this.age = 0; },
+    advance(lookup) {
+      this.age += 1;
+      const length = (set, data, fallback) => resolveSpriteSet(lookup, set)?.spriteDatas?.[data]?.cuts?.length || fallback;
+      this.mapCut = (this.mapCut + 1) % length(MAP_SET, 0, 90);
+      if (this.phase === 'music' && this.age > 6) {
+        opt.onEntryMusic?.();
+        this.enter('current');
+        this.mapCut = 0;
+      } else if (this.phase === 'current' && this.age >= 9) {
+        this.enter('glide');
+        this.mapCut = 0;
+      }
+      if (this.phase === 'glide') {
+        const { camX, camY, arrived } = glide();
+        state.camX = camX;
+        state.camY = camY;
+        if (arrived) this.enter('arrive');
+      } else if (this.phase === 'arrive') {
+        const intro = length(CHROME_SET, 16, 18);
+        if (this.age === intro - 1) state.showRail = true;
+        if (this.age >= intro) this.enter('ready');
+      } else if (this.phase === 'leave' && this.age > length(CHROME_SET, 17, 10)) {
+        this.enter('fade');
+      }
+      if (state.selected >= 0) {
+        this.highlightAge += 1;
+        this.cardY = this.cardY < -20 ? this.cardY + 20 : Math.min(0, this.cardY + Math.max(2, Math.ceil(-this.cardY * 0.4)));
+      }
+    },
+  };
+  return tour;
+}
+
+function arrowToPin(state, cam, view, dir) {
+  return state.entries.some((pin) => {
+    const x = pin.x - cam.camX;
+    const y = pin.y - cam.camY;
+    if (dir === 'left') return x < 0;
+    if (dir === 'right') return x >= view.width;
+    if (dir === 'up') return y < 0;
+    return y >= view.height;
+  });
+}
+
+function paintDestinationPrompt(arg, text) {
+  if (!text) return;
+  const { x, y, w, h } = arg.sender.rect;
+  const font = ROP5_FONT_SLOTS.slot0.big;
+  const fill = '#b7b7b7';
+  if (arg.ctx?.fillText) {
+    paintRop5TextBlock(arg.ctx, { text, font, x, y, w, h, fill, outline: LABEL_OUTLINE_COLOR, align: 'center', valign: 'middle' });
+  }
+  if (!arg.traceSink) return;
+  const styledRuns = parseStyledRuns(text);
+  arg.traceSink({
+    kind: 'text', formId: arg.form.formId, text, styledRuns,
+    box: cflUiAnchoredBox([x + (w >> 1), y + (h >> 1), w, h], 'center', 'middle'), align: ALIGN_CENTER_BOTH,
+    fontSlot: font.id, fontSize: font.size, lineHeight: font.height, baselineOffset: font.baselineOffset,
+    color: fill, outlineColor: LABEL_OUTLINE_COLOR, alpha: 255, blend: cflUiBlendMode(null),
+    clip: cflUiClipRect(arg.clip ?? arg.sender, arg.form),
+    wrappedLines: [styledRuns.map((run) => run.text).join('')],
+  });
+}
+
 function stepDynamicSprites(dyn, state, tickCount, spriteLookup) {
   if (tickCount > state.settleTicks) {
     dyn.currentPulse.processTick(spriteLookup);
@@ -599,16 +671,26 @@ function paintIndicatorsOver(arg, isCurrent, isSelected, onscreen, pt, dyn, clip
 
 /** Paint one location's indicator stack, pin icon, halo, and nameplate. */
 function paintOneLocation(arg, loc, ctxInfo) {
-  const { cam, view, currentIdx, selectedIdx, dyn, clip } = ctxInfo;
+  const { cam, view, currentIdx, selectedIdx, dyn, clip, tour } = ctxInfo;
   const sx = Math.round(loc.x - cam.camX);
   const sy = Math.round(loc.y - cam.camY);
   const pt = { x: sx, y: sy };
   const isCurrent = currentIdx >= 0 && loc.index === currentIdx;
   const isSelected = selectedIdx >= 0 && loc.index === selectedIdx;
   const onscreen = sx >= 0 && sx < view.width && sy >= 0 && sy < view.height;
-  paintIndicatorsUnder(arg, loc, isCurrent, onscreen, pt, dyn, clip);
+  if (tour) {
+    if (isCurrent && (onscreen || tour.phase === 'arrive')) {
+      paintScaledSprite(arg, CHROME_SET, 22, tour.phase === 'arrive' ? tour.age + 1 : dyn.currentPulse.anim.cutIdx, pt, clip);
+    }
+    if (isSelected) paintScaledSprite(arg, CHROME_SET, 21, dyn.selectedHalo.anim.cutIdx, pt, clip);
+  } else paintIndicatorsUnder(arg, loc, isCurrent, onscreen, pt, dyn, clip);
   paintPinImage(arg, sx, sy, loc.iconType, isSelected, clip);
-  paintIndicatorsOver(arg, isCurrent, isSelected, onscreen, pt, dyn, clip);
+  paintIndicatorsOver(arg, isCurrent, !tour && isSelected, onscreen, pt, dyn, clip);
+  if (tour && loc.goal) {
+    if (tour.phase === 'arrive') paintScaledSprite(arg, CHROME_SET, 16, tour.age, pt, clip);
+    if (tour.phase === 'ready') paintScaledSprite(arg, CHROME_SET, 15, dyn.goalPin.anim.cutIdx, pt, clip);
+    if (tour.phase === 'leave') paintScaledSprite(arg, CHROME_SET, 17, tour.age - 1, pt, clip);
+  }
   paintNameplate(arg, loc, sx, sy, isSelected, clip);
 }
 
@@ -664,6 +746,9 @@ function applyStatePatch(state, patch, view) {
  *   worldH?: number,
  *   panned?: boolean,
  *   settleTicks?: number,
+ *   autoPan?: boolean,
+ *   destinationPrompt?: string,
+ *   onEntryMusic?: () => void,
  *   showRail?: boolean,
  *   cardShown?: boolean,
  *   closeEnabled?: boolean,
@@ -700,8 +785,8 @@ export function createCflUiWorldMapForm(parsedForm, opts = {}) {
   ensurePlaying(dyn.goalLoop);
 
   const view0 = viewSizeOf(form);
-  const worldW0 = posOr(o.worldW, ROP5_WORLDMAP_WORLD_W);
-  const worldH0 = posOr(o.worldH, ROP5_WORLDMAP_WORLD_H);
+  const worldW0 = posOr(o.worldW, o.autoPan ? ROP5_WORLDMAP_CONTENT.width : ROP5_WORLDMAP_WORLD_W);
+  const worldH0 = posOr(o.worldH, o.autoPan ? ROP5_WORLDMAP_CONTENT.height : ROP5_WORLDMAP_WORLD_H);
   const entries0 = normalizeEntries(o.entries, o.pins);
   const cursor0 = Number.isInteger(o.cursor) ? o.cursor : 0;
   const initCam = Number.isFinite(o.camX) || Number.isFinite(o.camY)
@@ -724,6 +809,8 @@ export function createCflUiWorldMapForm(parsedForm, opts = {}) {
     cardShown: Boolean(o.cardShown),
     closeEnabled: Boolean(o.closeEnabled),
   };
+  const tour = createTour(state, view0, o);
+  const arrows = new Map();
   let tickCount = 0;
 
   const currentCam = () => clampCam(state.camX, state.camY, viewSizeOf(form), state.worldW, state.worldH);
@@ -754,12 +841,27 @@ export function createCflUiWorldMapForm(parsedForm, opts = {}) {
   const syncVisibility = () => {
     const cam = currentCam();
     setSelfHit(form.controlByReg(BG_REG), true);
-    syncAppearVisibility(RAIL_APPEAR_REG, RAIL_IDLE_REG, state.showRail, false);
+    if (!tour || arrows.get('rail') !== state.showRail) {
+      syncAppearVisibility(RAIL_APPEAR_REG, RAIL_IDLE_REG, state.showRail, false);
+      arrows.set('rail', state.showRail);
+    }
     setHidden(form.controlByReg(RAIL_CLOSE_REG), true);
     setHidden(form.controlByReg(RAIL_TEXT_REG), !state.showRail);
     setHidden(form.controlByReg(INFO_PANEL_REG), !(state.cardShown && state.selected >= 0));
     setHidden(form.controlByReg(HIGHEST_LAYER_REG), !state.closeEnabled);
     for (const spec of ARROW_GROUPS) {
+      if (tour) {
+        const show = arrowToPin(state, cam, viewSizeOf(form), spec.dir);
+        const was = arrows.get(spec.dir);
+        if (was === show) continue;
+        arrows.set(spec.dir, show);
+        const close = form.controlByReg(spec.close);
+        setHidden(close, !was || show);
+        if (was && !show) ensurePlaying(close);
+        appearDone.delete(spec.appear);
+        syncAppearVisibility(spec.appear, spec.idle, show, true);
+        continue;
+      }
       setHidden(form.controlByReg(spec.close), true);
       syncAppearVisibility(spec.appear, spec.idle, isArrowVisible(spec.dir, cam, state.panned), false);
     }
@@ -774,14 +876,21 @@ export function createCflUiWorldMapForm(parsedForm, opts = {}) {
       setHidden(appearCtrl, true);
       stopPlaying(appearCtrl);
       setHidden(idleCtrl, false);
-      stopPlaying(idleCtrl);
+      if (tour && idleReg !== RAIL_IDLE_REG) ensurePlaying(idleCtrl);
+      else stopPlaying(idleCtrl);
       return true;
     });
     form.setEventHandler(idleReg, CFL_UI_EVENT.SPRITE_END, () => false);
   };
 
   wireAppearPair(RAIL_APPEAR_REG, RAIL_IDLE_REG);
-  for (const spec of ARROW_GROUPS) wireAppearPair(spec.appear, spec.idle);
+  for (const spec of ARROW_GROUPS) {
+    wireAppearPair(spec.appear, spec.idle);
+    if (tour) form.setEventHandler(spec.close, CFL_UI_EVENT.SPRITE_END, () => {
+      setHidden(form.controlByReg(spec.close), true);
+      return true;
+    });
+  }
 
   form.setEventHandler(BG_REG, CFL_UI_EVENT.DRAW, (/** @type {any} */ arg) => {
     if (arg?.stage !== 0) return false;
@@ -789,13 +898,16 @@ export function createCflUiWorldMapForm(parsedForm, opts = {}) {
     const cam = currentCam();
     const clip = cflUiClipRect(arg?.clip ?? null, form);
     paintBlackBase(arg, view, clip);
-    paintScaledSprite(arg, MAP_SET, 0, 0, { x: Math.round(-cam.camX), y: Math.round(-cam.camY) }, clip);
+    if (tour?.phase === 'music') return false;
+    paintScaledSprite(arg, MAP_SET, 0, tour?.mapCut ?? 0, { x: Math.round(-cam.camX), y: Math.round(-cam.camY) }, clip);
+    if (tour?.phase === 'fade') return false;
     const ordered = [...state.entries].sort((a, b) => a.loc - b.loc);
     const ctxInfo = {
       cam,
       view,
       currentIdx: resolveCurrentIndex(state.entries, state.cursor),
       selectedIdx: state.selected,
+      tour,
       dyn,
       clip,
     };
@@ -803,12 +915,22 @@ export function createCflUiWorldMapForm(parsedForm, opts = {}) {
     return false;
   });
 
+  form.setEventHandler(RAIL_TEXT_REG, CFL_UI_EVENT.DRAW, (arg) => {
+    if (arg?.stage === 1 && appearDone.has(RAIL_APPEAR_REG)) paintDestinationPrompt(arg, o.destinationPrompt);
+    return false;
+  });
+  form.setEventHandler(HIGHEST_LAYER_REG, CFL_UI_EVENT.DRAW, (arg) => {
+    if (arg?.stage === 1 && tour?.phase === 'fade') {
+      paintBlackBase(arg, viewSizeOf(form), cflUiClipRect(arg.clip, form), Math.min(1, tour.age / 10));
+    }
+    return false;
+  });
   form.setEventHandler(INFO_PANEL_REG, CFL_UI_EVENT.DRAW, (/** @type {any} */ arg) => {
     if (arg?.stage !== 1 || !state.cardShown || state.selected < 0) return false;
     const sel = state.entries.find((e) => e.index === state.selected);
     if (!sel) return false;
     const clip = cflUiClipRect(arg?.clip ?? null, form);
-    paintScaledSprite(arg, sel.pinSpriteSet, 0, 0, { x: 0, y: 0 }, clip);
+    paintScaledSprite(arg, sel.pinSpriteSet, 0, 0, { x: 0, y: tour?.cardY ?? 0 }, clip);
     return false;
   });
 
@@ -852,7 +974,7 @@ export function createCflUiWorldMapForm(parsedForm, opts = {}) {
         }
       }
     }
-    if (!target) return false;
+    if (!target || (tour && !target.unlocked)) return false;
     const payload = {
       index: target.index,
       loc: target.loc,
@@ -862,9 +984,15 @@ export function createCflUiWorldMapForm(parsedForm, opts = {}) {
       regIndex: BG_REG,
     };
     if (state.selected === target.index) {
+      tour?.enter('leave');
       if (typeof o.onConfirm === 'function') o.onConfirm(payload);
     } else {
       state.selected = target.index;
+      if (tour) {
+        state.cardShown = true;
+        tour.cardY = -200;
+        tour.highlightAge = -1;
+      }
       ensurePlaying(dyn.selectedHalo);
       if (typeof o.onSelectPin === 'function') o.onSelectPin(payload);
       syncVisibility();
@@ -886,11 +1014,46 @@ export function createCflUiWorldMapForm(parsedForm, opts = {}) {
     return true;
   });
 
+  if (tour) {
+    let drag = null;
+    bindCflUiContact(form, BG_REG, ({ phase, x, y }) => {
+      // Input is captured but cannot interrupt MoveToGoalLocation.
+      if (tour.phase !== 'ready') { drag = null; return; }
+      if (phase === 'press') drag = { x, y, ...currentCam() };
+      else if (drag) {
+        const next = rop5WorldMapDragStep(drag, x, y, {
+          ...viewSizeOf(form), worldW: state.worldW, worldH: state.worldH,
+        });
+        if (!next) { drag = null; return; }
+        drag = next.drag;
+        if (next.moved) {
+          state.camX = next.camX;
+          state.camY = next.camY;
+          state.panned = true;
+        } else if (phase === 'release') handlePinTap(null, x, y);
+        if (phase === 'release') drag = null;
+      }
+    });
+    form.presentationTick = (lookup) => {
+      tour.advance(lookup);
+      if (tour.phase === 'fade') state.closeEnabled = true;
+      if (tour.phase !== 'music' && tour.age > 0) {
+        dyn.currentPulse.processTick(lookup);
+        dyn.currentMark.processTick(lookup);
+        if (tour.phase === 'ready') dyn.goalPin.processTick(lookup);
+      }
+      if (tour.highlightAge > 0) dyn.selectedHalo.processTick(lookup);
+      syncVisibility();
+    };
+  }
+
   const baseProcessTick = form.processTick;
-  form.processTick = (/** @type {any} */ spriteLookup) => {
+  form.processTick = (/** @type {any} */ spriteLookup, present = true) => {
     const treeAdvanced = baseProcessTick(spriteLookup);
     tickCount += 1;
-    stepDynamicSprites(dyn, state, tickCount, spriteLookup);
+    if (tour) {
+      if (present) form.presentationTick(spriteLookup);
+    } else stepDynamicSprites(dyn, state, tickCount, spriteLookup);
     return treeAdvanced;
   };
 

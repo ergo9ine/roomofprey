@@ -19,7 +19,7 @@
  * Click targets are design coordinates (0..960 x 0..640) verified against
  * the shipped `public/assets5/blobs/gameui.png` form rects:
  *  - Form 53 start button, reg 28 centre (463,422) [Form 54: (476,372)]
- *  - RouteMap node 0 rect (501,244,154,152), centre (578,320)
+ *  - RouteMap node 0 rect (403,244,154,152), centre (480,320)
  *  - RouteMap ExtraBtn rect (0,514,131,126), centre (65,577)
  *  - RouteMap CollectionBtn rect (0,435,132,79), centre (66,474)
  *  - Extra Form 48 EndingBtn reg 74 rect (207,225,140,140), centre (277,295)
@@ -82,6 +82,7 @@ const { copyFile, mkdir, readFile, realpath, stat, writeFile } = /** @type {any}
  * @property {string | null} paint
  * @property {string | null} refusal
  * @property {string | null} playPhase
+ * @property {boolean} hudLive
  * @property {string | null} playBlock
  * @property {string | null} playWaits
  * @property {string | null} playText
@@ -549,8 +550,9 @@ async function oracle(page) {
     }
 
     function readRouterSnapshot() {
-      /** @type {{ stackScreens: Array<string | null>, stackFormIds: Array<number | null>, extraFormId: number | null, collectionFormId: number | null, collectionTab: string | null }} */
+      /** @type {{ hudLive: boolean, stackScreens: Array<string | null>, stackFormIds: Array<number | null>, extraFormId: number | null, collectionFormId: number | null, collectionTab: string | null }} */
       const empty = {
+        hudLive: false,
         stackScreens: [],
         stackFormIds: [],
         extraFormId: null,
@@ -563,6 +565,7 @@ async function oracle(page) {
         const stack = typeof router?.stackOf === 'function' ? router.stackOf() : [];
         const coll = readCollectionView(router);
         return {
+          hudLive: shell?._rop5Host?.play?.()?.status?.()?.hud?.live === true,
           stackScreens: stack.map((/** @type {any} */ f) => f.screen ?? null),
           stackFormIds: stack.map((/** @type {any} */ f) => f.formId ?? null),
           extraFormId: readExtraFormId(router),
@@ -627,7 +630,7 @@ function summarize(o) {
   const stack = (o.stackScreens || []).join('>') || 'none';
   const text = JSON.stringify(String(o.playText ?? '').slice(0, 48));
   return `state=${o.state} form=${o.form} stack=${stack} extraForm=${o.extraFormId ?? '-'} `
-    + `collForm=${o.collectionFormId ?? '-'} phase=${o.playPhase} block=${o.playBlock} `
+    + `collForm=${o.collectionFormId ?? '-'} phase=${o.playPhase} hud=${o.hudLive} block=${o.playBlock} `
     + `waits=${o.playWaits} text=${text} refusal=${o.refusal ?? o.playRefusal ?? ''}`;
 }
 
@@ -792,7 +795,7 @@ async function goToRouteMap(page, log) {
  * @returns {Promise<OracleSnapshot>}
  */
 async function goToIntro(page, log) {
-  await tapDesign(page, log, 'RouteMap node 0', 578, 320);
+  await tapDesign(page, log, 'RouteMap node 0', 480, 320);
   const intro = await waitForOracle(
     page,
     'Episode intro Form 44',
@@ -857,13 +860,13 @@ async function goToGameMenuFromContinue(page, log) {
   await tapDesign(page, log, 'Intro Form 44 Continue', 790, 585);
   const live = await waitForOracle(
     page,
-    'Continue live in-game field',
+    'Continue live in-game field with active HUD',
     30_000,
-    (o) => o.state === 'play' && o.playPhase === 'done',
+    (o) => o.state === 'play' && o.playPhase === 'done' && o.hudLive,
   );
   log.push(`continue live: state=${live.state} phase=${live.playPhase} block=${live.playBlock}`);
-  await page.waitForTimeout(800);
-  log.push('live field settle wait 800ms');
+  // The entry overlay can still consume input after the script has stopped.
+  log.push('HUD input ready after map entry');
   await tapDesign(page, log, 'HUD MenuBut', 910, 50);
   const settled = await waitForOracle(
     page,

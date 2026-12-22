@@ -21,6 +21,7 @@ import {
   parseImageInfos,
   parseImageMappings,
 } from '../../../src/platform/primitives/ftt-container.js';
+import { roP5SubsHit, roP5SubsRows } from '../../../src/packs/rop5/ui/inquiry.js';
 import { createRoP5CflUiBridge, loadRoP5TitleForms } from '../../../src/packs/rop5/host/cfl-ui-bridge.js';
 import {
   rop5PlayBacklogClose,
@@ -1193,6 +1194,76 @@ test('live bridge: WorldMap Form 35 mounts, updates selected pin without remount
   });
 });
 
+test('audit #06: changing the inquiry cursor updates the answer independently from the action', () => {
+  withFontMetrics(() => {
+    const { assets, events, bridge } = createHarness();
+    const answerTexts = ['첫 번째 진술입니다.', '두 번째 진술입니다.'];
+    for (const cursor of [0, 1, 0]) {
+      events.length = 0;
+      bridge.paintRouterFrame(recordingCtx(), {
+        screen: 'inquiry', formId: 31,
+        inquiryView: { stage: 'answer', statement: '누구입니까?', answerLabel: '추궁하기', answerTexts, cursor },
+      }, assets);
+      assertCanonicalTraceEvents(events, 'inquiry cursor');
+      const copy = (role) => events.find((e) => e.op.role === role)?.op.text;
+      assert.equal(copy('inquiry-answer'), answerTexts[cursor]);
+      assert.equal(copy('inquiry-statement'), '누구입니까?');
+      assert.equal(copy('inquiry-answer-label'), '추궁하기');
+    }
+  });
+});
+
+test('audit #10: Subs draws the active question, revealed cards and labels at their hit areas', () => {
+  withFontMetrics(() => {
+    const { assets, events, bridge } = createHarness();
+    const clueTexts = ['쇠파이프: 피 묻은 쇠파이프', '발자국: 신발', '문의 혈흔: 흔적', '단서 4', '단서 5'];
+    for (const [shown, clueImgSet] of [[3, 299], [4, 1327], [5, 1329]]) {
+      const subsView = {
+        stage: 'answer', phase: 'mot', question: { text: '유상일이 든 무기는?' },
+        clueTexts, clueImgSet, shown, selected: 0,
+      };
+      events.length = 0;
+      bridge.paintRouterFrame(recordingCtx(), { screen: 'subs', formId: 34, subsView }, assets);
+      assertCanonicalTraceEvents(events, 'subs cards');
+      const byRole = (role) => events.map((e) => e.op).filter((op) => op.role === role);
+      assert.equal(byRole('subs-prompt')[0].text, subsView.question.text);
+      assert.deepEqual(byRole('subs-clue-label').map((op) => op.text), clueTexts.slice(0, shown).map((s) => s.split(':')[0]));
+      const rows = roP5SubsRows(subsView, 960, 640);
+      const cards = byRole('subs-clue');
+      assert.equal(cards.length, shown * 2);
+      assert.equal(rows.filter((r) => r.kind === 'clue').length, shown);
+      for (let i = 0; i < shown; i++) {
+        const pair = cards.slice(i * 2, i * 2 + 2);
+        assert.deepEqual(pair.map((op) => op.imgNo), [2 * i + 1, 2 * i]);
+        assert.ok(pair.every((op) => op.setNo === clueImgSet));
+        const { x, y, w, h } = rows.find((r) => r.kind === 'clue' && r.index === i).rect;
+        assert.deepEqual(pair[1].box, [x, y, w, h]);
+        assert.equal(roP5SubsHit(rows, x + w / 2, y + h / 2)?.index, i);
+      }
+    }
+  });
+});
+
+test('audit #14: Insight keeps both multiline clues on screen through confirmation', () => {
+  withFontMetrics(() => {
+    const { assets, events, bridge } = createHarness();
+    const left = '서랍 안의\n미용도구들';
+    const right = '미용실 원장은\n오미정일 것이다';
+    for (const stage of ['select', 'confirm']) {
+      events.length = 0;
+      bridge.paintRouterFrame(recordingCtx(), {
+        screen: 'insight', formId: 22,
+        insightView: { stage, phase: 'mot', clues: { left: [left], right: [right] }, selectedLeft: 0, selectedRight: 0 },
+      }, assets);
+      assertCanonicalTraceEvents(events, 'insight ' + stage);
+      const clues = events.map((e) => e.op).filter((op) => op.role?.startsWith('insight-clue-'));
+      assert.deepEqual(clues.map((op) => op.text), [left, right]);
+      assert.ok(clues.every((op) => op.box[3] >= 2 * op.lineHeight));
+      assert.equal(events.some((e) => e.op.role === 'insight-action' && e.op.text === '통찰'), stage === 'select');
+    }
+  });
+});
+
 test('live bridge: Inquiry Form 31 mounts, diffs state without remount, warms sets, unmounts, and falls back', () => {
   withFontMetrics(() => {
     const { cflUi, assets, warmed, events, bridge } = createHarness();
@@ -1285,6 +1356,15 @@ test('live bridge: Insight Form 22 mounts, diffs state without remount, warms se
     assert.equal(ops1.find((op) => op.kind === 'text' && op.role === 'insight-clue-left')?.text, '쪽지');
     assert.equal(ops1.find((op) => op.kind === 'text' && op.role === 'insight-clue-right')?.text, '시계');
     assert.equal((insForm.controlByReg(60).idWord & 0x8000) === 0, true, 'pressedPanel reveals plus pressed sprite');
+
+    events.length = 0;
+    bridge.paintRouterFrame(ctx, {
+      screen: 'insight', formId: 22,
+      insightView: { stage: 'confirm', confirmText: '이 조합으로 통찰하시겠습니까?', intu: 3 },
+    }, assets);
+    assert.equal(cflUi.getForm(22), insForm);
+    assert.equal(events.find(({ op }) => op?.role === 'insight-confirm')?.op.text,
+      '이 조합으로 통찰하시겠습니까?', 'the live confirmation uses the VM label');
 
     assert.equal(bridge.syncRouter({ stackOf: () => [] }), false);
     assert.equal(cflUi.getForm(22), null);

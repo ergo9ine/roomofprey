@@ -1422,6 +1422,9 @@ test('boost parity extra: item rows stay in right-pane columns clear of the blue
         // Jukebox row uses EXTRA_JUKEBOX_BASE (0,540,93,100), not the strip.
         assert.deepEqual({ ...row.rect }, { x: 0, y: 540, w: 93, h: 100 },
           `category ${category} ${panel} jukebox rect`);
+      } else if (panel === 'ExtraPrev' || panel === 'ExtraNext') {
+        const arrowX = category <= ROP5_EXTRA_CATEGORY.ACHIEVEMENT ? 614 : 622;
+        assert.deepEqual({ ...row.rect }, { x: arrowX, y: panel === 'ExtraPrev' ? 90 : 476, w: 60, h: 42 });
       } else {
         assert.equal(row.rect.y, 538, `category ${category} ${panel} sits in the bottom strip`);
         assert.equal(row.rect.h, 102, `category ${category} ${panel} bottom strip height`);

@@ -2956,6 +2956,8 @@ function createStandaloneInsightAdapter(frame, surface) {
     ['selectedLeft', view?.selectedLeft ?? view?.leftCursor],
     ['selectedRight', view?.selectedRight ?? view?.rightCursor],
     ['candles', view?.candles],
+    ['intuitionCount', view?.intuitionCount ?? view?.intu],
+    ['confirmText', view?.confirmText],
     ['verdict', view?.verdict ?? view?.correct],
     ['pressedPanel', frame?.pressedPanel ?? view?.pressedPanel],
   ]);

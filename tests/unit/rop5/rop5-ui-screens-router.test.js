@@ -314,7 +314,7 @@ test('P5-UI-02 collection: left vertical tabs, right-pane items, native data, co
   }
 
   const items = rows.filter((r) => r.kind === 'item');
-  assert.equal(items.length, 5);
+  assert.equal(items.length, 3, 'Form 56 shows three portraits');
   assert.equal(items[0].title, '이름0');
   assert.equal(items[0].description, '직업0 · 남 · 1월 1일 · A');
   assert.deepEqual(items[0].artwork, {
@@ -323,17 +323,21 @@ test('P5-UI-02 collection: left vertical tabs, right-pane items, native data, co
   });
   assert.equal(items[0].unlockCount, 6);
   assert.equal(items[0].totalCount, 6);
-  assert.equal(items[0].rect.y, 132);
-  for (let i = 1; i < items.length; i += 1) {
-    assert.equal(items[i].rect.y, items[i - 1].rect.y + items[i - 1].rect.h, `item ${i} is contiguous`);
+  assert.deepEqual(items.map((r) => r.rect), [161, 281, 401].map((y) => ({ x: 212, y, w: 110, h: 130 })));
+  const caseView = createRoP5CollectionView(state, { pageSize: 5, tab: 'case' });
+  const caseItems = roP5CollectionViewRows(caseView, 960, 640).filter((r) => r.kind === 'item');
+  assert.equal(caseItems.length, 5);
+  assert.equal(caseItems[0].rect.y, 179);
+  for (let i = 1; i < caseItems.length; i += 1) {
+    assert.equal(caseItems[i].rect.y, caseItems[i - 1].rect.y + caseItems[i - 1].rect.h, `item ${i} is contiguous`);
   }
   const prev = rows.find((r) => r.kind === 'prev');
   const next = rows.find((r) => r.kind === 'next');
-  const last = items.at(-1);
-  assert.equal(last.rect.y + last.rect.h, next.rect.y, 'the last row meets the bottom strip with no sliver');
-  assert.ok(items.every((r) => r.rect.x === 200 && r.rect.w === 760), 'items live in the right pane');
-  assert.deepEqual({ ...prev.rect }, { x: 200, y: 538, w: 380, h: 102 });
-  assert.deepEqual({ ...next.rect }, { x: 580, y: 538, w: 380, h: 102 });
+  const last = caseItems.at(-1);
+  assert.equal(last.rect.y + last.rect.h, 539, 'five rows fill the painted 360px pane');
+  assert.ok(caseItems.every((r) => r.rect.x === 415 && r.rect.w === 545), 'item hits exclude the folder rail');
+  assert.deepEqual({ ...prev.rect }, { x: 238, y: 151, w: 58, h: 38 });
+  assert.deepEqual({ ...next.rect }, { x: 238, y: 529, w: 58, h: 38 });
   assert.equal(overlap(prev.rect, cancel.rect), false);
   assert.equal(overlap(next.rect, cancel.rect), false);
 
@@ -343,7 +347,9 @@ test('P5-UI-02 collection: left vertical tabs, right-pane items, native data, co
   assert.ok(smallTabs.every((t) => t.rect.x === 0), 'small tabs stay on the left rail');
   assert.ok(smallTabs.every((t) => !overlap(t.rect, smallCancel.rect)), 'left rails clear CollectionCancel at 480x320');
   const smallItems = smallRows.filter((r) => r.kind === 'item');
-  assert.ok(smallItems.every((r) => r.rect.x === 100 && r.rect.w === 380), 'small items stay in the right pane');
+  assert.ok(smallItems.every((r) => r.rect.x === 106 && r.rect.w === 55), 'small portraits keep their hit boxes');
+  const smallCases = roP5CollectionViewRows(caseView, 480, 320).filter((r) => r.kind === 'item');
+  assert.ok(smallCases.every((r) => r.rect.x === 208 && r.rect.w === 272), 'small items stay in the right pane');
   assert.ok(smallRows.filter((r) => r.kind === 'prev' || r.kind === 'next').every((r) => r.rect.x >= 100));
 
   const collection = buildRoP5CollectionState(tables, true);

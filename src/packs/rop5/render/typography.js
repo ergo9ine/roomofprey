@@ -345,11 +345,37 @@ function rop5MeasureChars(ctx, chars, fontSpec) {
   return measureRop5Text(ctx, rop5JoinStyled(chars), fontSpec);
 }
 
-function rop5WrapStyledParagraph(ctx, chars, maxW, fontSpec) {
+// CalculateLine and the dialogue wait cursor share the same advances.
+// EFont adds spacing after each printable glyph except a space.
+export function measureRop5DialogueAdvance(ctx, text, fontSpec) {
+  const metrics = getRop5FontMetrics();
+  const spacing = rop5LetterSpace(fontSpec);
+  let width = 0;
+  for (const ch of text) {
+    const advance = measureRop5CharWidth(ch, fontSpec, metrics);
+    if (advance === null) return measureRop5Text(ctx, text, fontSpec);
+    width += advance + (ch === ' ' ? 0 : spacing);
+  }
+  return width;
+}
+
+function rop5WrapStyledParagraph(ctx, chars, maxW, fontSpec, dialogue = false) {
   if (chars.length === 0) return [[]];
   const lines = [];
   let line = [];
+  let advance = 0;
   for (const item of chars) {
+    if (dialogue) {
+      const w = measureRop5DialogueAdvance(ctx, item.ch, fontSpec);
+      if (line.length && item.ch !== ' ' && item.ch !== '\t' && advance + w > maxW) {
+        lines.push(line);
+        line = [];
+        advance = 0;
+      }
+      line.push(item);
+      advance += w;
+      continue;
+    }
     if (line.length === 0) {
       line = [item];
       continue;
@@ -378,9 +404,10 @@ function rop5LayoutStyledLines(ctx, text, opts, fontSpec) {
   const canWrap = opts.wrap === true && Number.isFinite(rawMaxW) && rawMaxW > 0;
   const lines = [];
   for (const para of paragraphs) {
-    const part = canWrap ? rop5WrapStyledParagraph(ctx, para, rawMaxW, fontSpec) : [para];
+    const part = canWrap ? rop5WrapStyledParagraph(ctx, para, rawMaxW, fontSpec, opts.dialogue) : [para];
     for (const line of part) lines.push(line);
   }
+  if (Number.isInteger(opts.firstLine) && opts.firstLine > 0) lines.splice(0, opts.firstLine);
   const rawMaxLines = Number(opts.maxLines);
   if (Number.isFinite(rawMaxLines) && rawMaxLines > 0) {
     return lines.slice(0, Math.floor(rawMaxLines));
@@ -389,8 +416,8 @@ function rop5LayoutStyledLines(ctx, text, opts, fontSpec) {
 }
 
 /** Wrap text to `maxW` lines, preserving spaces/newlines and stripping tags. */
-export function wrapRop5TextLines(ctx, text, maxW, fontSpec) {
-  const lines = rop5LayoutStyledLines(ctx, text, { wrap: true, maxW, maxLines: 0 }, fontSpec);
+export function wrapRop5TextLines(ctx, text, maxW, fontSpec, dialogue = false) {
+  const lines = rop5LayoutStyledLines(ctx, text, { wrap: true, maxW, maxLines: 0, dialogue }, fontSpec);
   return lines.map(rop5JoinStyled);
 }
 
@@ -521,6 +548,8 @@ export function paintRop5TextBlock(ctx, opts = {}) {
     wrap: o.wrap === true,
     maxW: box.w,
     maxLines: o.maxLines,
+    firstLine: o.firstLine,
+    dialogue: o.dialogue,
   }, fontSpec);
   if (lines.length === 0) return 0;
   const totalH = geom.height + geom.pitch * (lines.length - 1);

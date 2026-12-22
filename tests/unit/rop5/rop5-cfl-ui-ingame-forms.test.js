@@ -607,6 +607,7 @@ test('ingame keypress routing: PRESS never fires; RELEASE_IN fires across all 13
     onObserve: (e) => hudCalls.push(e.button),
     onTalk: (e) => hudCalls.push(e.button),
   });
+  assert.equal(hud.form.controlByReg(87).rect.x, hud.form.controlByReg(57).rect.x + 4, 'hit target follows the shifted arrow');
   for (const reg of [85, 86, 87, 88, 90]) assert.equal(fireKey(hud.form.controlByReg(reg), PRESS), false);
   assert.deepEqual(hudCalls, []);
   for (const reg of [85, 86, 87, 88, 90]) assert.equal(fireKey(hud.form.controlByReg(reg), RELEASE_IN), true);

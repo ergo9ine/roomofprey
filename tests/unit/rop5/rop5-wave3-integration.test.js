@@ -509,10 +509,14 @@ test('w3-integration 5: session passes live tables to the form router', () => {
   const sessionText = fs.readFileSync(path.join(ROOT, 'src/packs/rop5/host/session.js'), 'utf8');
   const mountIdx = sessionText.indexOf('createRoP5FormRouter({');
   assert.ok(mountIdx >= 0, 'session mounts the form router');
-  const callText = sessionText.slice(mountIdx, mountIdx + 1200);
+  const callText = sessionText.slice(mountIdx, sessionText.indexOf('state.routerRaw = raw', mountIdx));
+  assert.ok(callText.includes('route: () => buildSessionRouteModel(state)'));
+  const builder = sessionText.slice(sessionText.indexOf('function buildSessionRouteModel(state)'), mountIdx);
   assert.ok(callText.includes('tables: state.boot.tables'), 'router receives state.boot.tables');
   assert.ok(
-    callText.includes('cleared: state.play?.clearedChaptersOf?.() ?? []'),
+    builder.includes('const play = state.play ?? null')
+      && builder.includes('cleared: play?.clearedChaptersOf?.() ?? []')
+      && builder.includes('rop5BuildRouteModel(state.boot.tables, opts)'),
     'router route getter carries live cleared chapters',
   );
 });

@@ -1702,7 +1702,14 @@ test('p5-BA seam census: the fixture regenerates IDENTICAL (deterministic drive 
   // 22000/22002, 34000/34002, 101000/101002, 115000/115002, 133000/133002) gain 167 frames each;
   // nothing else moves and done stays 1048. The census never reaches the staff roll (P5-C71):
   // 72007 ends stalled:delay-ms at the cap, before its op196.
-  assert.equal(done.blocks, 1048, 'S13 census: 1048 of 1070 end the thread');
+  // #05/#09: op81 exits the defeated scene at the menu handoff. Seven
+  // caller chains previously kept ticking into a stale relative branch.
+  assert.equal(done.blocks, 1055, '1055 of 1070 end the thread');
+  for (const id of [1241, 117000, 117002, 117270, 140000, 140002, 140270]) {
+    const row = census.records.find((r) => r.block === id);
+    assert.equal(row.seam, 'done');
+    assert.deepEqual(row.events.slice(-2), ['gameover-retry:giveup', '81:map']);
+  }
   // [p5-DA] the invariant sweep in fixture form: EVERY one of the 1,070
   // reachable blocks ended done or at an ALLOW-LISTED named seam — nothing
   // fell out of tick() as an undeclared throw, and nothing stalled to the

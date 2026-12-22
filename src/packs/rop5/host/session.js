@@ -69,6 +69,7 @@ import {
   buildRoP5ExtraState,
 } from '../ui/screens.js';
 import { isRoP5SmallUi } from '../ui/dialogue.js';
+import { createFormSurface } from './form-surface.js';
 import { createCflUiManager, drawCflUiForm } from '../ui/cfl-ui/index.js';
 import { createRoP5CflUiBridge, loadRoP5TitleForms } from './cfl-ui-bridge.js';
 import {
@@ -1031,6 +1032,7 @@ async function mountSessionRouter(state, fetchBytes5) {
         : { saved: false, refusal: 'rop5-play-unavailable' }),
       audio: state.audioHost,
       onProfileClose: (viewed) => state.play?.closeProfileMenu?.(viewed),
+      onEndingRead: (idx) => state.play?.markEndingRead?.(idx),
       extraUnlocked: (kind, idx) => Boolean(state.play?.extraOf?.(kind, idx) > 0),
       existDg: (row) => Boolean(state.play?.continueAvailableOf?.(row?.chapter ?? row?.index)),
       onExit: () => { try { exitToSelector(state); } catch { /* expected: exit teardown is best-effort */ } },
@@ -1753,10 +1755,22 @@ function drainTitleRouteTransitions(state) {
   if (state.router?.takeEnterIntro?.()) openIntroState(state);
 }
 
+function isStandaloneForm(state, form) {
+  return form && !state.cflUiBridge?.ownsForm?.(form);
+}
+
+function routeFormPointer(state, phase, x, y) {
+  const manager = state.cflUi;
+  if (!manager || !isStandaloneForm(state, manager.capturedForm ?? manager.topForm())) return false;
+  const { hitTested, handled, formId, regIndex } = manager[phase](x, y);
+  state.ports.diag.emitTrace?.({ kind: 'cflUiPointer', phase, x, y, hitTested, handled, formId, regIndex });
+  return true;
+}
+
 /** @param {any} state @returns {void} */
 function drawCflUiIfVisible(state) {
   if (!state.cflUi) return;
-  const standalone = state.cflUi.visibleForms().filter((form) => !state.cflUiBridge?.ownsForm?.(form));
+  const standalone = state.cflUi.visibleForms().filter((form) => isStandaloneForm(state, form));
   if (standalone.length === 0) return;
   const ctx2d = state.boot?.ctx2dOf?.() ?? null;
   if (!ctx2d) return;
@@ -2225,6 +2239,7 @@ function buildInputBridge(state) {
     getBoot: () => state.boot,
     getRouter: () => state.router,
     isPlayActive: () => isPlayActive(state),
+    onFormPointer: (phase, x, y) => routeFormPointer(state, phase, x, y),
     onRouteTitle: (phase, x, y) => routeTitlePointer(state, phase, x, y),
     repaintTitle: () => repaintTitleFrame(state),
     syncRouterDataset: () => syncRouterDataset(state),
@@ -2291,6 +2306,7 @@ function createShellHandle(state) {
     ...createShellPlayOracles(state),
     router: () => state.router,
     cflUi: () => state.cflUi ?? null,
+    cflUiSurface: createFormSurface(state, isStandaloneForm, () => drawCflUiIfVisible(state)),
     gameManager: () => state.gameManager ?? null,
     cflUiForms: () => state.cflUiFormFactories ?? null,
     cflUiInGameForms: () => state.cflUiInGameFactories ?? null,

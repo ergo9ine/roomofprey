@@ -26,7 +26,7 @@ import { roP5AnchoredLayout } from '../core/coords.js';
 import { isRoP5SmallUi, layoutRoP5Dialogue } from './dialogue.js';
 import { rop5FontSlot, ROP5_FONT_SLOTS } from '../render/typography.js';
 import { getRoP5Text } from '../core/tables.js';
-import { applyRoP5Patch } from '../core/patches/policy.js';
+import { applyRoP5Patch, getActiveRoP5PatchPolicy } from '../core/patches/policy.js';
 
 const s8 = (v) => ((v & 0xff) << 24) >> 24;
 const u8 = (v) => v & 0xff;
@@ -163,10 +163,12 @@ export function createRoP5BacklogCache() {
 }
 
 export function measureRoP5BacklogRecords(records, {
-  textW, measure, nameOf = null, voiceW = ROP5_BACKLOG_IMG.voice.w, cache = null,
+  textW, measure, nameOf = null, voiceW = ROP5_BACKLOG_IMG.voice.w, cache = null, patchPolicy = null,
 }) {
   const c = cache ?? createRoP5BacklogCache();
-  if (c.textW !== textW || records.length < c.entries.length) {
+  const policy = patchPolicy ?? getActiveRoP5PatchPolicy();
+  if (c.patchPolicy !== policy || c.textW !== textW || records.length < c.entries.length) {
+    c.patchPolicy = policy;
     c.textW = textW;
     c.entries = [];
   }
@@ -181,7 +183,7 @@ export function measureRoP5BacklogRecords(records, {
     let e = c.entries[i];
     if (!e || e.text !== text || e.speaker !== speaker || e.voice !== voice) {
       const bytes = enc.encode(text);
-      const bodyLayout = layoutRoP5Dialogue(bytes, { maxWidth: wrap, measure });
+      const bodyLayout = layoutRoP5Dialogue(bytes, { maxWidth: wrap, measure, patchPolicy: policy });
       const lines = u8(bodyLayout.lines.length + (speaker >= 0 ? 1 : 0)); // [rec+9] @0x13d7ba-c4
       let nameBytes = null;
       let nameLayout = null;
@@ -190,7 +192,7 @@ export function measureRoP5BacklogRecords(records, {
         if (typeof name === 'string') {
           nameBytes = enc.encode(name);
           const nameX = voice >= 0 ? voiceW + ROP5_BACKLOG_NAME_GAP : 0;
-          nameLayout = layoutRoP5Dialogue(nameBytes, { maxWidth: wrap - nameX, measure });
+          nameLayout = layoutRoP5Dialogue(nameBytes, { maxWidth: wrap - nameX, measure, patchPolicy: policy });
         }
       }
       e = Object.freeze({ speaker, voice, text, bytes, lines, bodyLayout, nameBytes, nameLayout });
@@ -259,7 +261,7 @@ export function createRoP5Backlog({ records, surface, fontHeight, font, measure,
   const visible = s8(Math.trunc(areaH / lineH));
   const recs = measureRoP5BacklogRecords(
     rop5BacklogGateVoices(records, voiceBought),
-    { textW, measure, nameOf, voiceW, cache },
+    { textW, measure, nameOf, voiceW, cache, patchPolicy },
   );
   let total = 0;
   for (const r of recs) total += s8(r.lines);

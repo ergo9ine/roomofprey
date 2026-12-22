@@ -150,12 +150,13 @@ export function createCflUiManager({ surface, clock = null, onReq = null } = {})
   };
 
   /** Fire the KEYPRESS handler (event 1) for a touch phase; honest result. */
-  const fireKeypress = (ctrl, form, touchType, x, y) => {
+  const fireKeypress = (ctrl, form, touchType, x, y, moving = false) => {
     const payload = {
       sender: ctrl,
       form,
       eventId: CFL_UI_EVENT.KEYPRESS,
       touchType,
+      moving,
       x,
       y,
       regIndex: ctrl?.regIndex ?? null,
@@ -254,7 +255,7 @@ export function createCflUiManager({ surface, clock = null, onReq = null } = {})
     tick(spriteLookup) {
       let advanced = false;
       for (const form of new Set(stackForms())) {
-        if (typeof form.processTick === 'function' && form.processTick(spriteLookup)) advanced = true;
+        if (typeof form.processTick === 'function' && form.processTick(spriteLookup, true)) advanced = true;
       }
       return advanced;
     },
@@ -312,7 +313,7 @@ export function createCflUiManager({ surface, clock = null, onReq = null } = {})
       if (beenHitCtrl(sender, x, y)) {
         hover = sender;
         hoverForm = form;
-        const consumed = fireKeypress(sender, form, CFL_UI_TOUCH_TYPE.PRESS, x, y);
+        const consumed = fireKeypress(sender, form, CFL_UI_TOUCH_TYPE.PRESS, x, y, true);
         return {
           hitTested: true,
           handled: Boolean(consumed),

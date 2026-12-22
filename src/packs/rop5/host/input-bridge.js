@@ -16,7 +16,12 @@ import { ROP5_INTRO_FORM_ID, ROP5_TITLE_FORM_ID, ROP5_TITLE_FORM_S_ID } from './
 import { rop5IntroHoverRegAt } from './title-router.js';
 import { rop5BacklogWheel } from '../ui/backlog.js';
 import { rop5HandleInvenWheel, rop5InvenWheel } from '../ui/inven.js';
-import { rop5WorldMapWheel } from '../ui/worldmap.js';
+import {
+  rop5WorldMapDragBegin,
+  rop5WorldMapDragEnd,
+  rop5WorldMapDragMove,
+  rop5WorldMapWheel,
+} from '../ui/worldmap.js';
 import { rop5InvestigationWheel } from '../ui/inquiry.js';
 
 const ROP5_PRETITLE_CURSOR_RECTS = Object.freeze({
@@ -557,6 +562,79 @@ function pageRowsWheel(router, screen, delta, event) {
   } catch { return false; }
 }
 
+/** Live worldmap view when (and only when) it tops the router stack. */
+function worldmapTopView(rt) {
+  let router = null;
+  try { router = rt.getRouter?.() ?? null; } catch { router = null; }
+  if (!router) return null;
+  let stack = [];
+  try { stack = router.stackOf?.() ?? []; } catch { stack = []; }
+  if (!Array.isArray(stack) || stack.length === 0 || stack[stack.length - 1]?.screen !== 'worldmap') return null;
+  let view = null;
+  try { view = router.vmViewOf?.('worldmap') ?? null; } catch { view = null; }
+  if (!view || typeof view !== 'object' || view.closed === true) return null;
+  return { router, view };
+}
+
+function worldmapSetView(router, view) {
+  try { router.vmSetView?.('worldmap', view); } catch { /* expected: optional vm view setter */ }
+}
+
+/** Begin a worldmap drag in the live view (the press still forwards to the
+ *  boot/router lane, which owns tap activation). Select-pan / exit
+ *  transitions (state >= 3) own the camera, so drags stay out of them. */
+function worldmapDragBegin(rt, x, y) {
+  const ctx = worldmapTopView(rt);
+  if (!ctx) return false;
+  if (Number.isInteger(ctx.view.state) && ctx.view.state >= 3) return false;
+  const surface = surfaceSize(rt);
+  try {
+    rop5WorldMapDragBegin(ctx.view, x, y, { viewW: surface.width, viewH: surface.height });
+  } catch { return false; }
+  worldmapSetView(ctx.router, ctx.view);
+  return true;
+}
+
+function worldmapDragMove(rt, x, y) {
+  const ctx = worldmapTopView(rt);
+  if (!ctx || !ctx.view.drag) return false;
+  const surface = surfaceSize(rt);
+  let step = null;
+  try { step = rop5WorldMapDragMove(ctx.view, x, y, { viewW: surface.width, viewH: surface.height }); } catch { step = null; }
+  if (!step) return false;
+  worldmapSetView(ctx.router, ctx.view);
+  return true;
+}
+
+/** Finish a worldmap drag at release: 'moved' (a pan — the release is
+ *  swallowed so it can never tap a pin), 'tap' (below the drag threshold
+ *  — the release forwards to the router's release-inside activation), or
+ *  null (no live drag was running). */
+function worldmapDragEnd(rt, x, y) {
+  const ctx = worldmapTopView(rt);
+  if (!ctx || !ctx.view.drag) return null;
+  const surface = surfaceSize(rt);
+  const opts = { viewW: surface.width, viewH: surface.height };
+  let step = null;
+  try { step = rop5WorldMapDragMove(ctx.view, x, y, opts); } catch { step = null; }
+  if (step?.moved === true) {
+    try { rop5WorldMapDragEnd(ctx.view, x, y, opts); } catch { ctx.view.drag = null; }
+    worldmapSetView(ctx.router, ctx.view);
+    return 'moved';
+  }
+  ctx.view.drag = null;
+  worldmapSetView(ctx.router, ctx.view);
+  return 'tap';
+}
+
+function worldmapDragCancel(rt) {
+  const ctx = worldmapTopView(rt);
+  if (!ctx || !ctx.view.drag) return false;
+  ctx.view.drag = null;
+  worldmapSetView(ctx.router, ctx.view);
+  return true;
+}
+
 function worldmapWheel(router, event) {
   let view = null;
   try { view = router.vmViewOf?.('worldmap') ?? null; } catch { view = null; }
@@ -745,6 +823,14 @@ function onPress(rt, event) {
   try { if (Number.isInteger(event.pointerId)) rt.canvas.setPointerCapture?.(event.pointerId); } catch { /* expected: synthetic event has no pointer capture */ }
   const point = projectPoint(rt.ports, rt.canvas, rt.designSurface, event);
   if (!point) return;
+  // Live worldmap: anchor the camera drag now (vmViewOf/vmSetView); the
+  // press still forwards below so a plain tap keeps the router lane.
+  if (rt.onFormPointer?.('press', point.x, point.y)) {
+    rt.formContact = true;
+    rt.unlockAudio();
+    return;
+  }
+  worldmapDragBegin(rt, point.x, point.y);
   if (titleRouterActive(rt)) {
     rt.onRouteTitle('press', point.x, point.y);
     rt.repaintTitle();
@@ -767,6 +853,10 @@ function onMove(rt, event) {
   if (!boot || rt.isHidden() || event?.isPrimary === false) return;
   const point = projectPoint(rt.ports, rt.canvas, rt.designSurface, event);
   if (!point) return;
+  if (rt.formContact) {
+    rt.onFormPointer?.('move', point.x, point.y);
+    return;
+  }
   const dragging = event.buttons === 1 || (event.buttons === undefined && rt.pressPoint != null);
   updateCanvasCursor(rt, point.x, point.y, dragging);
   if (titleRouterActive(rt)) {
@@ -781,6 +871,9 @@ function onMove(rt, event) {
     if (!rt.isPlayActive()) rt.updateIntroHover(point.x, point.y);
     return;
   }
+  // Live worldmap drag pans the camera immediately; the moved record
+  // still forwards below (the router move lane is a no-op there).
+  worldmapDragMove(rt, point.x, point.y);
   try {
     const record = boot.touchMoved(point.x, point.y);
     rt.onTouch(record);
@@ -797,10 +890,25 @@ function onRelease(rt, event) {
   if (!boot || rt.isHidden() || event?.isPrimary === false) return;
   const point = projectPoint(rt.ports, rt.canvas, rt.designSurface, event);
   if (!point) return;
+  if (rt.formContact) {
+    rt.formContact = false;
+    rt.onFormPointer?.('release', point.x, point.y);
+    return;
+  }
   if (titleRouterActive(rt)) {
     rt.pressPoint = null;
     rt.onRouteTitle('release', point.x, point.y);
     rt.repaintTitle();
+    rt.afterInput();
+    return;
+  }
+  // Live worldmap: a release that travelled past the drag threshold is a
+  // pan, never a tap — swallow it (and clear any stale router press) so
+  // it cannot select the pin it ends over. A sub-threshold release is a
+  // tap and forwards to the router's release-inside activation below.
+  if (worldmapDragEnd(rt, point.x, point.y) === 'moved') {
+    rt.pressPoint = null;
+    try { rt.getRouter?.()?.cancel?.(); } catch { /* expected: optional router cancel hook */ }
     rt.afterInput();
     return;
   }
@@ -821,6 +929,12 @@ function onRelease(rt, event) {
  * @returns {boolean}
  */
 function cancelTrackedContact(rt, { route = false, after = false } = {}) {
+  if (rt.formContact) {
+    rt.formContact = false;
+    rt.onFormPointer?.('cancel', 0, 0);
+    return true;
+  }
+  worldmapDragCancel(rt);
   const boot = bootOf(rt);
   if (route && titleRouterActive(rt)) {
     rt.onRouteTitle('cancelled', 0, 0);
@@ -842,6 +956,10 @@ function cancelTrackedContact(rt, { route = false, after = false } = {}) {
 function onCancel(rt, event) {
   const boot = bootOf(rt);
   if (!boot || rt.isHidden() || event?.isPrimary === false) return;
+  if (rt.formContact) {
+    cancelTrackedContact(rt);
+    return;
+  }
   if (titleRouterActive(rt)) {
     rt.onRouteTitle('cancelled', 0, 0);
     rt.syncRouterDataset();
@@ -926,6 +1044,7 @@ function createPointerDispatch(rt) {
  *   getBoot: () => any,
  *   getRouter: () => any,
  *   isPlayActive: () => boolean,
+ *   onFormPointer?: (phase: string, x: number, y: number) => boolean,
  *   onRouteTitle: (phase: string, x: number, y: number) => void,
  *   repaintTitle: () => void,
  *   syncRouterDataset: () => void,

@@ -113,7 +113,7 @@
   `host/audio-bridge.js` · `host/boot.js` · `host/input-bridge.js` · `host/session.js` · `host/title-router.js`
 - **렌더·오디오·저장·UI.** 유지형 `FormTree`(`ui/form-tree.js`의 `createRop5FormTree()`)와 `TreePainter`(`render/tree-painter.js`의 `createRop5TreePainter()`)가 파싱된 폼 트리를 프레임마다 재구축하지 않고 수화·더티만 갱신해 그린다. 공용 `ui-stack/`(폼 스택·프리페치 게이트·텍스트 레이아웃)과 `cfl-draw` 프리미티브 위에 선다. 세이브 코덱(`core/save.js`)은 네이티브 3파일 레인(SfA 인라인 슬롯·SfB 챕터별·SfDg 챕터)을 순수 코덱으로 옮기고, 런처 `bootPack5()`가 IndexedDB 저장소(`storageMode: 'idb'`, DB `roomofprey5-saves`, 스토어 `kv`)를 기본값으로 삼는다.
 - **PatchPolicy와 오프라인.** `src/packs/rop5/core/patches/policy.js`의 `ROP5_PATCH_CATALOG`가 `ROP5-B01..B22` 22규칙을 선언한다. 오프라인 정책은 `core/net.js`의 순수 정책 테이블로, 50개 `NetCB_*` 콜백 전량을 로컬 데이터로 답하고(초기화 성공, 구매·소유권 소유로, 챕터 개방), 열거되지 않은 콜백은 이름과 함께 던져 침묵 성공을 만들지 않는다.
-- **감사·원장.** [rop5 클린룸 감사](rop5-cleanroom-audit.md) · [rop5 원본 버그 후보](rop5-original-bug-candidates.md) · [rop5 원본 버그 수정](rop5-original-bug-fixes.md) · [rop5 실동선 패리티 감사](rop5-live-parity-audit.md)
+- **감사·원장.** [rop5 클린룸 감사](rop5-cleanroom-audit.md) · [rop5 원본 버그 후보](rop5-original-bug-candidates.md) · [rop5 원본 버그 수정](rop5-original-bug-fixes.md) · [팩 5 포팅 결함 18건과 화면 비교 수정](rop5-port-fixes.md) · [rop5 실동선 패리티 감사](rop5-live-parity-audit.md)
 
 ### Pack 6 — 회색도시 2 (Gray City 2)
 

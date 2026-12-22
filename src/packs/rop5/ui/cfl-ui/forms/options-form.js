@@ -403,6 +403,15 @@ export function createCflUiOptionsForm(parsedForm, opts = {}) {
       if (restPartner !== undefined && pressedReg !== reg) visible = false;
       setHidden(form.controlByReg(reg), !visible);
     }
+    // The transparent hit panels are separate from the animated artwork.
+    // The blob starts them hidden until their tab becomes active.
+    for (const id of Object.keys(ROW_ACTIONS)) {
+      const reg = Number(id);
+      setHidden(form.controlByReg(reg), (reg < 60 ? 'gameplay' : 'sound') !== tab);
+    }
+    for (const reg of [CANCEL_REG, DEFAULT_REG, GAMEPLAY_TAB_REG, SOUND_TAB_REG]) {
+      setHidden(form.controlByReg(reg), false);
+    }
     for (const reg of BACKDROP_TREE_REGS) setHidden(form.controlByReg(reg), true);
     const appearCtx = { fromMainMenu, tab, pressedReg, appearDone };
     for (const [appearReg, idleReg] of APPEAR_PAIRS) {

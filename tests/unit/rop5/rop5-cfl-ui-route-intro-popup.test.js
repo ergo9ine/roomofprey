@@ -262,6 +262,9 @@ test('routemap Form 43: scrollX round-trips, per-node 505 completion separates f
       surface: SURFACE, completion: 57, keyCount: 120, unreadCount: 0,
     });
     assert.equal(route.getScrollX(), 0);
+    const initial = drawOps(route.form);
+    assert.deepEqual(byKind(initial, 'number').find((op) => op.role === 'node-completion').box, [462, 360, 18, 18]);
+    assert.equal(byKind(initial, 'image').find((op) => op.role === 'node-completion-pct').x, 480);
     route.setScrollX(240);
     assert.equal(route.getScrollX(), 240);
     assert.equal(route.getKeyCount(), 120);
@@ -278,13 +281,13 @@ test('routemap Form 43: scrollX round-trips, per-node 505 completion separates f
     assert.equal(compNums[0].setNo, 505);
     assert.equal(compNums[0].baseImg, 19);
     assert.equal(compNums[0].alpha, 255);
-    assert.deepEqual(compNums[0].box, [462, 360, 18, 18]);
+    assert.deepEqual(compNums[0].box, [462 - 240, 360, 18, 18]);
     assert.deepEqual(compNums[0].clip, [0, 0, 960, 640]);
     const compPct = byKind(ops, 'image').filter((op) => op.role === 'node-completion-pct');
     assert.equal(compPct.length, 1);
     assert.equal(compPct[0].setNo, 505);
     assert.equal(compPct[0].imgNo, 20);
-    assert.equal(compPct[0].x, 480);
+    assert.equal(compPct[0].x, 480 - 240);
     assert.equal(compPct[0].y, 360);
 
     // Top-bar Key HUD renders max(keyCount - 10, 0) clamped at 99+ in SET_1183:9/10.

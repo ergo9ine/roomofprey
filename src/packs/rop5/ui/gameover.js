@@ -88,9 +88,8 @@
  * (`ROP5_ROUTER_SCREENS.gameover`) — rows, hit-test, the exact touch
  * polarity, the two answer legs, and the paint plan (`roP5GameOverPlan`) so
  * the surface can be proven pixel-visible. NO works: it is the engine's own
- * give-up leg (park release + RunEventScript of [ev+0x238], the chapter-
- * clear death path the port already implements). YES refuses by name with
- * its network evidence — a working NO button does NOT imply the retry works.
+ * give-up leg (park release + RunEventScript of [ev+0x238]). YES reports
+ * the unavailable charge and keeps NO and the close control usable.
  *
  * @module ui/rop5/gameover
  */
@@ -335,8 +334,7 @@ export function roP5GameOverHit(rows, x, y) {
  *   - {type:'sound', id}                 click 124/125 (@0x176346/@0x1762ea)
  *   - {type:'vm-verb', verb}             the answer leg for the host loop
  *   - {type:'refusal', reason}           the YES network leg (named)
- *   - {type:'close'}                     __CloseForm @0x175f90 (the frame
- *                                        leaves; the CB leg is the verb)
+ *   - {type:'close'}                     __CloseForm @0x175f90 after NO or X
  */
 export function roP5GameOverActivate(view, row) {
   if (!view || typeof view !== 'object' || !row || typeof row !== 'object') {
@@ -347,16 +345,15 @@ export function roP5GameOverActivate(view, row) {
   }
   const panel = row.panel;
   if (panel === 'pnlTouch_LeftBtn') {
-    // YES: the popup closes (answer 1 @0x176356, __CloseForm @0x17635a) and
-    // the CB would post `StartNetwork(0x1d)` @0x1424e8 — NO release verb is
-    // queued: the park byte [ev+0x23c] stays 0 until the server answers, and
-    // offline it never does. The refusal is the honest face of the YES arm.
+    // The 0x1d charge callback @0x1424e8 cannot complete offline. Keep
+    // the park and its two ways out together. No retry verb or debit.
     return {
-      view: Object.freeze({ ...view, answer: 1, closed: true }),
+      view: Object.freeze({
+        ...view, closed: false, text: '오프라인에서는 재도전할 수 없습니다.\n아니요를 누르면 루트로 돌아갑니다.',
+      }),
       fx: [
         { type: 'sound', id: ROP5_GAMEOVER_SOUND_YES },
         { type: 'refusal', reason: ROP5_GAMEOVER_YES_REFUSAL },
-        { type: 'close' },
       ],
     };
   }

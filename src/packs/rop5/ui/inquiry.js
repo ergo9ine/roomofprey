@@ -16,6 +16,7 @@ import { rop5UiError } from '../core/errors.js';
 import { getRoP5Text, getRoP5InsightRightIdx } from '../core/tables.js';
 import { roP5AnchoredLayout } from '../core/coords.js';
 import { ROP5_ID_HIDDEN } from './forms.js';
+import { rop5SubsClueRect } from './subs-clues.js';
 
 export const ROP5_FORM_INQUIRY = 31; // cBaseFormInquiry::ID @0x2b60b8 = 31
 export const ROP5_FORM_SUBS = 34; // cBaseFormSubs::ID @0x2b60ac = 34
@@ -631,7 +632,7 @@ export function createRoP5Inquiry(model = {}) {
  *  carries the SET_26 s16 result per slot (P5-C02; SelectCurAns @0x17f0b6-c0).
  *  [p5-S05] SetInquiryAns @0x149434-38 enters state 1 UNCONDITIONALLY (even for
  *  a re-ask that arrives while the view sits in 'verdict'). */
-export function roP5InquirySetAnswers(view, answers7, results7 = null) {
+export function roP5InquirySetAnswers(view, answers7, results7 = null, texts7 = null) {
   if (!view || typeof view !== 'object') fail('inquiry-shape', 'view required');
   const list = Array.isArray(answers7) ? answers7.slice(0, 7) : [];
   while (list.length < 7) list.push(-1);
@@ -644,6 +645,7 @@ export function roP5InquirySetAnswers(view, answers7, results7 = null) {
     ...view,
     answers: Object.freeze(list),
     answerResults: Object.freeze(results),
+    answerTexts: Object.freeze(list.map((id, i) => id === -1 ? '' : (texts7?.[i] ?? ''))),
     count,
     cursor: 0, // @0x17f5d0/@0x17f5d8
     selected: -1,
@@ -1955,12 +1957,19 @@ export function roP5SubsAnswer(view, answer) {
 /** [p5-CC] the native reveal ceiling: [form+0x130] = u16[SET_25 row*24 + 2]
  *  (@0x180484-92: `ldr [X,#0x50]`, `idx*24`, `ldrh [r3,#2]`). null when the
  *  row is out of range — never a throw. */
-export function roP5SubsRevealCount(tables, idx) {
+function subsRecord(tables, idx) {
   const sheet = tables?.sheets?.SET_25;
   if (!sheet || sheet.stride !== 24) return null;
   if (!Number.isInteger(idx) || idx < 0 || idx >= sheet.count) return null;
-  const dv = new DataView(sheet.rows.buffer, sheet.rows.byteOffset + idx * 24, 24);
-  return dv.getUint16(2, true);
+  return new DataView(sheet.rows.buffer, sheet.rows.byteOffset + idx * 24, 24);
+}
+
+export function roP5SubsRevealCount(tables, idx) {
+  return subsRecord(tables, idx)?.getUint16(2, true) ?? null;
+}
+
+export function roP5SubsClueImageSet(tables, idx) {
+  return subsRecord(tables, idx)?.getInt16(0, true) ?? null;
 }
 
 export function roP5SubsReveal(view, shown) {
@@ -2240,10 +2249,12 @@ export function roP5SubsRows(view, surfW, surfH, opts = {}) {
   const startY = Math.trunc(surfH * 0.3);
   const gap = 4;
   const clueH = Math.max(18, Math.trunc((surfH - startY - 4 * gap) / 5)); // fallback only
-  for (let k = 0; k < 5; k += 1) {
+  const centred = Number.isInteger(view.clueImgSet) && view.clueImgSet >= 0;
+  const count = centred ? clampInt(view.shown, 0, 5, 0) : 5;
+  for (let k = 0; k < count; k += 1) {
     const panel = `pnlClue_0${k}`;
     const reg = SUBS_PANEL_REG[panel];
-    const rect = resolveRect(panel, reg)
+    const rect = centred ? rop5SubsClueRect(k, count, surfW, surfH) : resolveRect(panel, reg)
       ?? { x: Math.trunc(surfW * 0.06), y: Math.trunc(surfH * 0.30) + k * (clueH + 4), w: Math.trunc(surfW * 0.88), h: clueH };
     rows.push(Object.freeze({
       kind: 'clue',
@@ -2638,6 +2649,8 @@ export function roP5InsightContinue(view, model = {}) {
     state: 1,
     fresh: true, // the op164 event starts the [0x16c] intro motion
     text: null, // [form+0x39c] = NULL @0x17cdfc
+    confirmText: model.confirmText ?? view.confirmText,
+    intu: Number.isFinite(model.intu) ? model.intu : view.intu,
     left: Object.freeze([...(model.left ?? [])]),
     right: Object.freeze([...(model.right ?? [])]),
     leftCursor: 0, // [0x3a4] @0x17cdf2

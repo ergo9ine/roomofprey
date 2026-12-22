@@ -353,6 +353,32 @@ function buildSprites(rects) {
  * @param {number} itemIdx
  * @returns {{ imgSet: number, imgNo: number }}
  */
+/**
+ * Raw `SET_03` close-action event ids for `itemIdx`: `+0x08` i32 is the
+ * use event read by `cFormInven::CloseInven` @0x1540fe (`ldr.w [r8,#8]`)
+ * and `+0x0c` i32 is the pass-char event read @0x15407a. Shipped rows store
+ * both as i32 (`-1` = no event; see RunEventScript @0x150ef6). The ids are
+ * relative: the session adds the current map `defOffset` (@0x150f0e), so
+ * a row id lands on its map-band block without any hardcoding here.
+ * @param {any} tables
+ * @param {number} itemIdx
+ * @returns {{ useEventId: number, passEventId: number }}
+ */
+export function rop5InvenItemActionEventIds(tables, itemIdx) {
+  const fallback = Object.freeze({ useEventId: -1, passEventId: -1 });
+  const sheet = tables?.sheets?.SET_03;
+  if (!sheet?.rows || !Number.isInteger(itemIdx) || itemIdx < 0 || itemIdx >= sheet.count) return fallback;
+  if (!Number.isInteger(sheet.stride) || itemIdx * sheet.stride + 0x10 > sheet.rows.byteLength) return fallback;
+  try {
+    const view = new DataView(sheet.rows.buffer, sheet.rows.byteOffset, sheet.rows.byteLength);
+    const base = itemIdx * sheet.stride;
+    return Object.freeze({
+      useEventId: view.getInt32(base + 0x08, true),
+      passEventId: view.getInt32(base + 0x0c, true),
+    });
+  } catch { return fallback; }
+}
+
 function imgRefFromTables(tables, itemIdx) {
   const fallback = { imgSet: -1, imgNo: 0 };
   const sheet = tables?.sheets?.SET_03;
@@ -706,11 +732,15 @@ function selectResult(model, action, nextModel, selected) {
  */
 function useResult(model) {
   const item = model.items[model.selected];
+  const events = rop5InvenItemActionEventIds(model.tables ?? null, item?.itemIdx ?? -1);
   return Object.freeze({
     action: 'use', model, selected: model.selected,
     slot: item?.slot ?? -1,
     itemIdx: item?.itemIdx ?? -1,
     imgSet: item?.imgSet ?? -1,
+    useEventId: events.useEventId,
+    passEventId: events.passEventId,
+    eventId: events.useEventId,
     close: true, handled: true, blocked: true,
     captured: null, capture: null, nextCaptured: null,
     status: 'release',
@@ -774,11 +804,15 @@ function activateInven(model, key, startTick = null) {
   if (key.startsWith('pass:')) {
     const index = Number(key.slice(5));
     const item = model.items[model.selected];
+    const events = rop5InvenItemActionEventIds(model.tables ?? null, item?.itemIdx ?? -1);
     return Object.freeze({
       action: 'pass-char', model, selected: model.selected,
       charId: model.passChars[index]?.charId ?? -1,
       slot: item?.slot ?? -1,
       itemIdx: item?.itemIdx ?? -1,
+      useEventId: events.useEventId,
+      passEventId: events.passEventId,
+      eventId: events.passEventId,
       close: true, handled: true, blocked: true,
       captured: null, capture: null, nextCaptured: null,
       status: 'release',

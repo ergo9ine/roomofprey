@@ -14,7 +14,10 @@
  * @module ui/rop5/cfl-ui/ingame/insight-form
  */
 
-import { CFL_UI_EVENT, CFL_UI_TOUCH_TYPE } from '../control.js';
+import { describeRoP5NextCut, freshRoP5Anim } from '../../../core/sprite-anim.js';
+import { parseStyledRuns } from '../styled-runs.js';
+import { drawClueNumber, drawIntuitionCount } from '../bitmap-numbers.js';
+import { CFL_UI_EVENT, CFL_UI_TOUCH_TYPE, resolveSpriteSet } from '../control.js';
 import { createCflUiForm } from '../form.js';
 import {
   cflUiAlphaByte,
@@ -22,8 +25,9 @@ import {
   cflUiBlendMode,
   cflUiClipRect,
   cflUiIntersectClip,
+  paintCflUiSprite,
 } from '../index.js';
-import { ROP5_ID_HIDDEN, ROP5_ID_PLAYING } from '../../forms.js';
+import { ROP5_ID_HIDDEN, ROP5_ID_PLAYING, ROP5_ID_SELF_HIT } from '../../forms.js';
 import { isRoP5SmallUi } from '../../dialogue.js';
 import {
   paintRop5TextBlock,
@@ -116,7 +120,110 @@ const REGS = Object.freeze({
   touchIntuL: 191,
 });
 
+// The SET_31 chain and answer sprites switch in parallel. The unregistered
+// right-side copies, angel, and portrait advance on Draw, independently
+// of the registered controls advanced by Process.
+const CLUE_PAIRS = [
+  ...REGS.chainsLeft, ...REGS.chainsRight, ...REGS.leftAnsGhost, ...REGS.rightAnsGhost,
+].filter((_, i) => i % 3 === 0).map((idle) => ({ idle, appear: idle + 1, close: idle + 2 }));
+const INTU_PAIRS = [94, 98, 108, 112].map((idle) => ({ idle, appear: idle + 1, close: idle + 2 }));
+const CLUE_DECOR = [REGS.bgStrip104, REGS.cornerL, REGS.cornerR, REGS.strip105, REGS.strip103];
+const CUSTOM_SPRITES = [
+  [REGS.cusRUChain, [51, 54, 57]], [REGS.cusRDChain, [60, 63, 66, 69]], [REGS.cusRAngel, [13]],
+];
+
+function syncCluePanels(form, state, appearDone) {
+  const visible = ['select', 'confirm'].includes(state.phase);
+  const active = state.phase === 'select';
+  const revealed = visible && appearDone.has(REGS.plus.appear);
+  const intuition = revealed && state.intuitionCount > 0;
+  for (const reg of CLUE_DECOR) {
+    const ctrl = form.controlByReg(reg);
+    const start = visible && !isVisibleCtrl(ctrl);
+    setHidden(ctrl, !visible);
+    if (start) ensurePlaying(ctrl);
+  }
+  for (const group of CLUE_PAIRS) syncSpriteGroup(form, group, visible, false, appearDone);
+  for (const group of [REGS.intuBadge, ...INTU_PAIRS]) syncSpriteGroup(form, group, intuition, false, appearDone);
+  setHidden(form.controlByReg(REGS.intuNum), !intuition || !appearDone.has(REGS.intuBadge.appear));
+  for (const reg of [REGS.cusRUChain, REGS.cusRDChain, REGS.cusRAngel, REGS.charPos]) {
+    setHidden(form.controlByReg(reg), !visible);
+  }
+  for (const reg of [REGS.lCurIdx, REGS.lTotalIdx, REGS.rCurIdx, REGS.rTotalIdx]) {
+    setHidden(form.controlByReg(reg), !revealed);
+  }
+  for (const reg of [REGS.touchPlus, REGS.touchLUp, REGS.touchLDown, REGS.touchRUp, REGS.touchRDown]) {
+    setHidden(form.controlByReg(reg), !active || !revealed);
+  }
+  for (const reg of [REGS.touchLeft, REGS.touchRight]) setHidden(form.controlByReg(reg), !active || !revealed);
+  setHidden(form.controlByReg(REGS.touchAll), !['title', 'intro', 'verdict'].includes(state.phase));
+  setHidden(form.controlByReg(REGS.touchInsight), !active || !appearDone.has(REGS.insight.appear));
+  setHidden(form.controlByReg(REGS.touchInfo), !active || !appearDone.has(REGS.info.appear));
+  setHidden(form.controlByReg(REGS.touchYes), state.phase !== 'confirm' || !appearDone.has(REGS.yes.appear));
+  setHidden(form.controlByReg(REGS.touchNo), state.phase !== 'confirm' || !appearDone.has(REGS.no.appear));
+}
+
+function wireClueDraw(form, state) {
+  /** @type {Array<[number, () => number]>} */
+  const indexes = [
+    [REGS.lCurIdx, () => state.selectedLeft + 1], [REGS.lTotalIdx, () => state.clues.left.length],
+    [REGS.rCurIdx, () => state.selectedRight + 1], [REGS.rTotalIdx, () => state.clues.right.length],
+  ];
+  for (const [reg, getValue] of indexes) {
+    form.setEventHandler(reg, CFL_UI_EVENT.DRAW, (arg) => {
+      if (arg.stage === 1) drawClueNumber(arg, getValue());
+      return false;
+    });
+  }
+  form.setEventHandler(REGS.intuNum, CFL_UI_EVENT.DRAW, (arg) => {
+    if (arg.stage === 1) drawIntuitionCount(arg, { formId: form.formId }, state.intuitionCount);
+    return false;
+  });
+  const motions = [];
+  const layer = (reg, set, data, anchor, loop) => {
+    const parts = data.map((id) => {
+      const m = { set, id, anim: freshRoP5Anim(id), idleId: loop ? id : id - 1 };
+      motions.push(m);
+      return m;
+    });
+    form.setEventHandler(reg, CFL_UI_EVENT.DRAW, (arg) => {
+      if (arg.stage !== 1) return false;
+      const view = viewSize(form);
+      for (const part of parts) {
+        paintCflUiSprite(arg.ctx, arg.assets, set, part.id, part.anim.cutIdx, anchor(view), {
+          form, formId: form.formId, clip: [0, 0, view.width, view.height], traceSink: arg.traceSink,
+        });
+      }
+      return false;
+    });
+  };
+  for (const [reg, data] of CUSTOM_SPRITES) layer(reg, 31, data, (view) => ({ x: view.width, y: 0 }), false);
+  let drawAge = 0;
+  layer(REGS.charPos, 37, [1], (view) => ({
+    x: (view.width >> 1) + Math.max(0, 25 - 5 * drawAge), y: view.height + 160,
+  }), true);
+  form.presentationTick = (lookup) => {
+    if (state.phase !== 'select' && state.phase !== 'confirm') return;
+    for (const m of motions) {
+      const set = resolveSpriteSet(lookup, m.set);
+      const data = set?.spriteDatas?.[m.id];
+      if (!data) continue;
+      const res = describeRoP5NextCut(data, m.anim);
+      m.anim = res.state;
+      // The mirrored chain's appear leg ends on draw 9. Its idle sprite
+      // keeps cycling on subsequent draws even while the UI clock is paused.
+      if (res.ended && m.id !== m.idleId) {
+        m.id = m.idleId;
+        m.anim = freshRoP5Anim(m.id);
+      }
+    }
+    drawAge += 1;
+  };
+}
+
+const AUX_PAIRS = [REGS.intuBadge, ...INTU_PAIRS, ...CLUE_PAIRS];
 const APPEAR_PAIRS = Object.freeze([
+  ...AUX_PAIRS.map(({ appear, idle }) => [appear, idle]),
   Object.freeze([REGS.topTile.appear, REGS.topTile.idle]),
   Object.freeze([REGS.leftAns.appear, REGS.leftAns.idle]),
   Object.freeze([REGS.rightAns.appear, REGS.rightAns.idle]),
@@ -259,54 +366,15 @@ function normalizeClues(clues, leftOpt, rightOpt) {
   };
 }
 
-/**
- * Parse `\x07<digit>` / `\x0b` inline colour tags into canonical `styledRuns`.
- * @param {string} text
- * @returns {Array<{ colorIndex: number | null, text: string }>}
- */
-function parseStyledRuns(text) {
-  const raw = String(text ?? '');
-  /** @type {Array<{ colorIndex: number | null, text: string }>} */
-  const out = [];
-  /** @type {Array<number | null>} */
-  const stack = [];
-  /** @type {number | null} */
-  let colorIndex = null;
-  let cur = '';
-  const flush = () => {
-    if (cur === '') return;
-    const last = out[out.length - 1];
-    if (last && last.colorIndex === colorIndex) last.text += cur;
-    else out.push({ colorIndex, text: cur });
-    cur = '';
-  };
-  for (let i = 0; i < raw.length; i += 1) {
-    const ch = raw[i];
-    if (ch === '\u0007') {
-      const next = raw[i + 1];
-      if (next !== undefined && next >= '0' && next <= '9') {
-        flush();
-        stack.push(colorIndex);
-        colorIndex = Number(next);
-        i += 1;
-      }
-      continue;
-    }
-    if (ch === '\u000b') {
-      flush();
-      colorIndex = stack.length > 0 ? (stack.pop() ?? null) : null;
-      continue;
-    }
-    cur += ch;
-  }
-  flush();
-  return out;
-}
-
 /** @param {any} o @returns {any} */
 function createInitialState(o) {
   const rawPrompt = o.prompt ?? o.text ?? o.startText;
   return {
+    // A direct state mount (including a restored game) can already be
+    // past the title. Only wait for the intro if that leg is playing.
+    entering: typeof o.onTitleClosed === 'function',
+    intuitionCount: o.intuitionCount ?? 0,
+    confirmText: o.confirmText ?? '',
     phase: normalizePhase(o.phase ?? o.stage ?? 'intro'),
     prompt: rawPrompt !== undefined ? textOf(rawPrompt) : DEFAULT_PROMPT,
     clues: normalizeClues(o.clues, o.left, o.right),
@@ -335,6 +403,8 @@ function patchClueState(state, patch) {
 
 /** @param {any} state @param {any} patch */
 function patchUiState(state, patch) {
+  if (Number.isInteger(patch.intuitionCount)) state.intuitionCount = patch.intuitionCount;
+  if (typeof patch.confirmText === 'string') state.confirmText = patch.confirmText;
   if ('candles' in patch && Number.isInteger(patch.candles)) {
     state.candles = Math.max(0, Math.min(10, patch.candles));
   }
@@ -386,11 +456,12 @@ function syncSpriteGroup(form, group, enabled, pressed, appearDone) {
   }
   const done = appearDone.has(group.appear);
   const wasAppearHidden = !isVisibleCtrl(appearCtrl);
+  const wasIdleHidden = !isVisibleCtrl(idleCtrl);
   setHidden(appearCtrl, done);
   setHidden(idleCtrl, !done);
   if (done) {
     stopPlaying(appearCtrl);
-    if (!isVisibleCtrl(idleCtrl)) ensurePlaying(idleCtrl);
+    if (wasIdleHidden) ensurePlaying(idleCtrl);
     return;
   }
   stopPlaying(idleCtrl);
@@ -402,30 +473,31 @@ function syncSelectCluster(form, state, appearDone) {
   const isSelect = state.phase === 'select';
   const isConfirm = state.phase === 'confirm';
   const pressed = state.pressedPanel;
-  setHidden(form.controlByReg(REGS.leftAnsPanel), !isSelect);
-  setHidden(form.controlByReg(REGS.rightAnsPanel), !isSelect);
-  syncSpriteGroup(form, REGS.leftAns, isSelect, false, appearDone);
-  syncSpriteGroup(form, REGS.rightAns, isSelect, false, appearDone);
-  setHidden(form.controlByReg(REGS.leftAnsTxt), !isSelect);
-  setHidden(form.controlByReg(REGS.rightAnsTxt), !isSelect);
-  syncSpriteGroup(form, REGS.angel, isSelect, false, appearDone);
-  syncSpriteGroup(form, REGS.plus, isSelect, pressed === 'pnlPlusBut', appearDone);
-  syncSpriteGroup(form, REGS.lUp, isSelect, pressed === 'pnlLUpBut', appearDone);
-  syncSpriteGroup(form, REGS.lDown, isSelect, pressed === 'pnlLDownBut', appearDone);
-  syncSpriteGroup(form, REGS.rUp, isSelect, pressed === 'pnlRUpBut', appearDone);
-  syncSpriteGroup(form, REGS.rDown, isSelect, pressed === 'pnlRDownBut', appearDone);
-  syncSpriteGroup(form, REGS.topStrip, isSelect, false, appearDone);
-  syncSpriteGroup(form, REGS.info, isSelect, pressed === 'pnlInfoBut', appearDone);
-  syncSpriteGroup(form, REGS.intuBadge, false, false, appearDone);
-  syncSpriteGroup(form, REGS.bottomStrip, isSelect, false, appearDone);
-  syncSpriteGroup(form, REGS.insight, isSelect, pressed === 'pnlInsightBut', appearDone);
-  setHidden(form.controlByReg(REGS.insightTxt), !isSelect);
+  const showAnswers = isSelect || isConfirm;
+  const ready = (reg) => !state.entering || appearDone.has(reg);
+  setHidden(form.controlByReg(REGS.leftAnsPanel), !showAnswers);
+  setHidden(form.controlByReg(REGS.rightAnsPanel), !showAnswers);
+  syncSpriteGroup(form, REGS.leftAns, showAnswers, false, appearDone);
+  syncSpriteGroup(form, REGS.rightAns, showAnswers, false, appearDone);
+  setHidden(form.controlByReg(REGS.leftAnsTxt), !showAnswers || !ready(REGS.plus.appear));
+  setHidden(form.controlByReg(REGS.rightAnsTxt), !showAnswers || !ready(REGS.plus.appear));
+  syncSpriteGroup(form, REGS.angel, showAnswers, false, appearDone);
+  syncSpriteGroup(form, REGS.plus, showAnswers, pressed === 'pnlPlusBut', appearDone);
+  syncSpriteGroup(form, REGS.lUp, showAnswers, pressed === 'pnlLUpBut', appearDone);
+  syncSpriteGroup(form, REGS.lDown, showAnswers, pressed === 'pnlLDownBut', appearDone);
+  syncSpriteGroup(form, REGS.rUp, showAnswers, pressed === 'pnlRUpBut', appearDone);
+  syncSpriteGroup(form, REGS.rDown, showAnswers, pressed === 'pnlRDownBut', appearDone);
+  syncSpriteGroup(form, REGS.topStrip, showAnswers, false, appearDone);
+  syncSpriteGroup(form, REGS.info, showAnswers, pressed === 'pnlInfoBut', appearDone);
+  syncSpriteGroup(form, REGS.bottomStrip, showAnswers, false, appearDone);
+  syncSpriteGroup(form, REGS.insight, isSelect && ready(REGS.plus.appear), pressed === 'pnlInsightBut', appearDone);
+  setHidden(form.controlByReg(REGS.insightTxt), !isSelect || !ready(REGS.insight.appear));
   syncSpriteGroup(form, REGS.yes, isConfirm, pressed === 'pnlYesBut', appearDone);
-  setHidden(form.controlByReg(REGS.yesTxt), !isConfirm);
+  setHidden(form.controlByReg(REGS.yesTxt), !isConfirm || !ready(REGS.yes.appear));
   syncSpriteGroup(form, REGS.no, isConfirm, pressed === 'pnlNoBut', appearDone);
-  setHidden(form.controlByReg(REGS.noTxt), !isConfirm);
+  setHidden(form.controlByReg(REGS.noTxt), !isConfirm || !ready(REGS.no.appear));
   syncSpriteGroup(form, REGS.talkBox, isConfirm, false, appearDone);
-  setHidden(form.controlByReg(REGS.talkBoxTxt), !isConfirm);
+  setHidden(form.controlByReg(REGS.talkBoxTxt), !isConfirm || !ready(REGS.talkBox.appear));
 }
 
 /** Sync candles, intro overlay, and verdict bursts. */
@@ -492,7 +564,7 @@ function emitTextOp(arg, spec) {
       alpha: 1,
       align: spec.align,
       valign: spec.valign,
-      wrap: false,
+      wrap: spec.wrap === true,
     });
   }
   if (typeof arg?.traceSink !== 'function') return;
@@ -521,6 +593,11 @@ function emitTextOp(arg, spec) {
 /** @param {any} form @param {number} reg @param {(arg: any) => void} action */
 function wireKeypress(form, reg, action) {
   form.setEventHandler(reg, CFL_UI_EVENT.KEYPRESS, (/** @type {any} */ arg) => {
+    if (reg === REGS.touchPlus && isVisibleCtrl(form.controlByReg(reg))) {
+      const pressed = arg?.touchType === CFL_UI_TOUCH_TYPE.PRESS;
+      setHidden(form.controlByReg(REGS.plus.idle), pressed);
+      setHidden(form.controlByReg(REGS.plus.pressed), !pressed);
+    }
     if (!isReleaseIn(arg)) return false;
     action(arg);
     return true;
@@ -543,6 +620,14 @@ function wireInputHandlers(form, o) {
   ];
   for (const [reg, panel, cb] of routes) {
     wireKeypress(form, reg, (arg) => {
+      if (reg === REGS.touchAll && o.onTitleClosed) {
+        setHidden(form.controlByReg(REGS.touchAll), true);
+        for (const group of [REGS.startBand, REGS.startPlate]) {
+          setHidden(form.controlByReg(group.idle), true);
+          setHidden(form.controlByReg(group.close), false);
+          ensurePlaying(form.controlByReg(group.close));
+        }
+      }
       if (typeof cb === 'function') cb({ ...arg, panel, regIndex: reg });
     });
   }
@@ -572,10 +657,11 @@ function isAppearPartnerActive(state, appearReg) {
   if (appearReg === REGS.startBand.appear || appearReg === REGS.startPlate.appear) {
     return state.phase === 'intro' || (state.phase === 'title' && state.prompt !== '');
   }
-  if (state.phase === 'select') {
+  if (state.phase === 'select' || state.phase === 'confirm') {
+    if (AUX_PAIRS.some((pair) => pair.appear === appearReg)) return true;
     if (SELECT_APPEAR_ALWAYS.has(appearReg)) return true;
     const pressedKey = SELECT_APPEAR_PRESSED[appearReg];
-    return pressedKey !== undefined && state.pressedPanel !== pressedKey;
+    if (pressedKey !== undefined) return state.pressedPanel !== pressedKey;
   }
   if (state.phase !== 'confirm') return false;
   if (appearReg === REGS.yes.appear) return state.pressedPanel !== 'pnlYesBut';
@@ -584,7 +670,7 @@ function isAppearPartnerActive(state, appearReg) {
 }
 
 /** Wire appear -> idle `SPRITE_END` transitions (zero hardcoded cutIdx). */
-function wireAppearHandlers(form, state, appearDone) {
+function wireAppearHandlers(form, state, appearDone, syncVisibility) {
   for (const [appearReg, idleReg] of APPEAR_PAIRS) {
     form.setEventHandler(appearReg, CFL_UI_EVENT.SPRITE_END, () => {
       if (appearDone.has(appearReg)) return false;
@@ -597,6 +683,7 @@ function wireAppearHandlers(form, state, appearDone) {
         setHidden(idleCtrl, false);
         ensurePlaying(idleCtrl);
       }
+      syncVisibility();
       return true;
     });
     form.setEventHandler(idleReg, CFL_UI_EVENT.SPRITE_END, () => false);
@@ -636,14 +723,16 @@ function wireDrawHandlers(form, state) {
 
   wireAnswerTextHook(form, state, REGS.leftAnsTxt, 'left', 'selectedLeft', 'pnlLAns');
   wireAnswerTextHook(form, state, REGS.rightAnsTxt, 'right', 'selectedRight', 'pnlRAns');
-  wireLabelHook(form, REGS.yesTxt, '예', 'pnlYesButTxt', 'insight-yes');
-  wireLabelHook(form, REGS.noTxt, '아니오', 'pnlNoButTxt', 'insight-no');
+  wireLabelHook(form, REGS.insightTxt, '통찰', 'pnlInsightButTxt', 'insight-action', '#581900');
+  wireLabelHook(form, REGS.yesTxt, '예', 'pnlYesButTxt', 'insight-yes', '#003c5e');
+  wireLabelHook(form, REGS.noTxt, '아니오', 'pnlNoButTxt', 'insight-no', '#5f0021');
+  wireLabelHook(form, REGS.talkBoxTxt, () => state.confirmText, 'pnlTalkBoxTxt', 'insight-confirm');
 }
 
 /** Attach one left/right clue answer draw hook. */
 function wireAnswerTextHook(form, state, reg, side, idxKey, panel) {
   form.setEventHandler(reg, CFL_UI_EVENT.DRAW, (/** @type {any} */ arg) => {
-    if (arg?.stage !== 1 || state.phase !== 'select') return false;
+    if (arg?.stage !== 1 || (state.phase !== 'select' && state.phase !== 'confirm')) return false;
     const list = state.clues[side];
     const text = list[state[idxKey]] ?? '';
     if (text === '') return false;
@@ -654,7 +743,8 @@ function wireAnswerTextHook(form, state, reg, side, idxKey, panel) {
       role: `insight-clue-${side}`,
       panel,
       text,
-      anchorBox: [Math.trunc(r.x + r.w / 2), Math.trunc(r.y + r.h / 2), r.w, font.height],
+      wrap: true,
+      anchorBox: [Math.trunc(r.x + r.w / 2), Math.trunc(r.y + r.h / 2), r.w, r.h],
       align: 'center',
       valign: 'middle',
       font,
@@ -666,7 +756,7 @@ function wireAnswerTextHook(form, state, reg, side, idxKey, panel) {
 }
 
 /** Attach one static centred label draw hook. */
-function wireLabelHook(form, reg, label, panel, role) {
+function wireLabelHook(form, reg, label, panel, role, outline = DEFAULT_OUTLINE_COLOR) {
   form.setEventHandler(reg, CFL_UI_EVENT.DRAW, (/** @type {any} */ arg) => {
     if (arg?.stage !== 1) return false;
     const view = viewSize(form);
@@ -675,13 +765,13 @@ function wireLabelHook(form, reg, label, panel, role) {
     emitTextOp(arg, {
       role,
       panel,
-      text: label,
-      anchorBox: [Math.trunc(r.x + r.w / 2), Math.trunc(r.y + r.h / 2), r.w, font.height],
+      text: typeof label === 'function' ? label() : label,
+      anchorBox: [Math.trunc(r.x + r.w / 2), r.y + (font.height >> 1), r.w, font.height],
       align: 'center',
       valign: 'middle',
       font,
       fill: DEFAULT_TEXT_COLOR,
-      outline: DEFAULT_OUTLINE_COLOR,
+      outline,
     });
     return false;
   });
@@ -717,6 +807,9 @@ function snapshotState(state) {
  *   selectedLeft?: number,
  *   selectedRight?: number,
  *   candles?: number,
+ *   intuitionCount?: number,
+ *   confirmText?: string,
+ *   onTitleClosed?: () => void,
  *   verdict?: boolean | null,
  *   correct?: boolean | null,
  *   pressedPanel?: string | null,
@@ -746,16 +839,40 @@ export function createCflUiInsightForm(parsedForm, opts = {}) {
   const appearDone = new Set();
 
   const syncVisibility = () => {
-    for (const reg of ALWAYS_HIDDEN_IN_INTRO) setHidden(form.controlByReg(reg), true);
+    if (state.phase !== 'select' && state.phase !== 'confirm') {
+      for (const reg of ALWAYS_HIDDEN_IN_INTRO) setHidden(form.controlByReg(reg), true);
+    }
     setHidden(form.controlByReg(REGS.cusDrawBef), false);
     syncSpriteGroup(form, REGS.topTile, true, false, appearDone);
     syncSelectCluster(form, state, appearDone);
+    syncCluePanels(form, state, appearDone);
     syncOverlays(form, state, appearDone);
   };
 
+  for (let reg = REGS.touchAll; reg <= REGS.touchIntuL; reg += 1) {
+    const ctrl = form.controlByReg(reg);
+    if (ctrl) ctrl.idWord |= ROP5_ID_SELF_HIT;
+  }
+  for (const reg of [98, 112]) {
+    const ctrl = form.controlByReg(reg);
+    if (ctrl) ctrl.traceTransparentParts = true; // SET_918's fading rings
+  }
   syncSpriteClips(form);
   wireInputHandlers(form, o);
-  wireAppearHandlers(form, state, appearDone);
+  wireAppearHandlers(form, state, appearDone, syncVisibility);
+  wireClueDraw(form, state);
+  if (o.onTitleClosed) {
+    form.setEventHandler(REGS.startBand.close, CFL_UI_EVENT.SPRITE_END, () => {
+      o.onTitleClosed();
+      return true;
+    });
+  }
+  const processTick = form.processTick;
+  form.processTick = (lookup, present = true) => {
+    const changed = processTick(lookup);
+    if (present) form.presentationTick(lookup);
+    return changed;
+  };
   wireDrawHandlers(form, state);
   syncVisibility();
 

@@ -227,7 +227,7 @@ function normalizeCount(value) {
 /**
  * Create a GameMenu hub adapter (Form 4) over a fresh cfl-ui form.
  * @param {any} parsedForm output of `parseRoP5Form` for `1_3.bin`
- * @param {{ surface?: any, mainGoal?: string, subGoals?: any[], location?: any, unreadCount?: number, pressedReg?: number | null, onAction?: ((arg: any) => void) | null, onClose?: ((arg: any) => void) | null }} [opts]
+ * @param {{ surface?: any, playAppear?: boolean, mainGoal?: string, subGoals?: any[], location?: any, unreadCount?: number, pressedReg?: number | null, onAction?: ((arg: any) => void) | null, onClose?: ((arg: any) => void) | null }} [opts]
  * @returns {{ form: any, setMeta: (patch: any) => void, getMeta: () => any, getPressedReg: () => number | null, setPressedReg: (reg: number | null) => void }}
  */
 export function createCflUiGameMenuForm(parsedForm, opts = {}) {
@@ -256,6 +256,7 @@ export function createCflUiGameMenuForm(parsedForm, opts = {}) {
       const pressedPartner = REST_TO_PRESSED[/** @type {any} */ (reg)];
       setHidden(form.controlByReg(reg), pressedPartner !== undefined && pressedReg === pressedPartner);
     }
+    for (const reg of [4, 7, 10, 13]) setHidden(form.controlByReg(reg), o.playAppear && !stage2Started);
     const stage1Ctx = { pressedReg, appearDone, started: true };
     for (const [appearReg, idleReg] of STAGE1_APPEAR_PAIRS) {
       syncAppearPair(form, appearReg, idleReg, stage1Ctx);
@@ -274,6 +275,7 @@ export function createCflUiGameMenuForm(parsedForm, opts = {}) {
   const startStage2 = () => {
     if (stage2Started) return;
     stage2Started = true;
+    for (const reg of [4, 7, 10, 13]) setHidden(form.controlByReg(reg), false);
     for (const [appearReg, idleReg] of STAGE2_APPEAR_PAIRS) {
       appearDone.delete(appearReg);
       const appearCtrl = form.controlByReg(appearReg);
@@ -302,7 +304,11 @@ export function createCflUiGameMenuForm(parsedForm, opts = {}) {
   const syncSpriteClips = () => {
     const view = viewSize();
     const surfaceClip = [0, 0, Math.trunc(view.width), Math.trunc(view.height)];
-    const regsToClip = [...REST_REGS, ...PRESS_PAIRS.map(([, pressed]) => pressed)];
+    const regsToClip = [
+      ...REST_REGS, ...PRESS_PAIRS.map(([, pressed]) => pressed),
+      ...STAGE1_APPEAR_PAIRS.map(([appear]) => appear),
+      ...STAGE2_APPEAR_PAIRS.map(([appear]) => appear),
+    ];
     for (const reg of regsToClip) {
       const ctrl = form.controlByReg(reg);
       if (!ctrl || ctrl.kind !== 3 || !ctrl.parent?.rect) continue;
@@ -533,7 +539,7 @@ export function createCflUiGameMenuForm(parsedForm, opts = {}) {
   /** @param {number} reg @param {string} panel panel painted by that reg hook */
   const wireTextPanel = (reg, panel) => {
     form.setEventHandler(reg, CFL_UI_EVENT.DRAW, (/** @type {any} */ arg) => {
-      if (arg?.stage !== 1) return false;
+      if (arg?.stage !== 1 || (o.playAppear && !stage2Started)) return false;
       textSpecs()
         .filter((spec) => spec.panel === panel)
         .forEach((spec) => paintTextSpec(arg, spec));

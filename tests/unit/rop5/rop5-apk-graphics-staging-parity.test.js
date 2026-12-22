@@ -965,10 +965,19 @@ test('parity-collection-char: locked slots are 276 silhouettes and the bio never
   const noteCard = trace.find((op) => op.kind === 'sprite' && op.role === 'noteCard' && op.setNo === 1128);
   assert.ok(noteCard, 'Form 56 noteCard 1128:0 trace op emitted');
   assert.deepEqual([noteCard.dataIdx, noteCard.x, noteCard.y], [0, 376, 134]);
-  assert.ok(seenData(seen, 1128).includes(6), 'Form 56 appear toggle 1128:6 painted');
-  fireSpriteEnds(adapter.form);
+  // Toggle lifecycle: hidden behind the bg appear leg (reg2), then the
+  // 2-card fade-in 1128:6 (reg64), then idle 1128:5 (reg63). The old
+  // expectation of 1128:6 at first draw skipped the bg leg entirely.
+  assert.ok(!seenData(seen, 1128).includes(6), 'fade-in toggle not painted before the bg leg ends');
+  assert.ok(!seenData(seen, 1128).includes(5), 'idle toggle not painted before the bg leg ends');
+  adapter.form.controlByReg(2).fireEvent(CFL_UI_EVENT.SPRITE_END, {});
+  const appearing = drawAdapter(adapter);
+  assert.ok(seenData(appearing.seen, 1128).includes(6), 'Form 56 fade-in toggle 1128:6 painted after the bg leg');
+  assert.ok(!seenData(appearing.seen, 1128).includes(5), 'idle 1128:5 not painted during fade-in');
+  adapter.form.controlByReg(64).fireEvent(CFL_UI_EVENT.SPRITE_END, {});
   const settled = drawAdapter(adapter);
   assert.ok(seenData(settled.seen, 1128).includes(5), 'Form 56 settled toggle 1128:5 painted');
+  assert.ok(!seenData(settled.seen, 1128).includes(6), 'fade-in 1128:6 hidden at idle');
 });
 
 test('parity-collection-other: derived folder totals keep 104 whole, four 21:6/10 arrows', () => {
