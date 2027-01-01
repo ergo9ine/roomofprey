@@ -18,6 +18,9 @@ export const HFK_ASCII_BYTES = 1045;
 /**
  * Swap the two column-half bytes of every 16-bit row of a raw `t/HFK` payload
  * so cells follow MSB-first `(left, right)` RFTK bit order.
+ * @param {Uint8Array} payload
+ * @param {string} [label]
+ * @returns {Uint8Array}
  */
 export function normalizeHfkRows(payload, label = 'hnf font') {
   if (!(payload instanceof Uint8Array) || payload.length === 0 || payload.length % 2 !== 0) {
@@ -31,7 +34,20 @@ export function normalizeHfkRows(payload, label = 'hnf font') {
   return out;
 }
 
-/** Decode a `48 4e 46 ...` hex header string into its HNF geometry fields. */
+/**
+ * @typedef {object} HnfHeaderGeometry
+ * @property {string} magic
+ * @property {number | null} variant
+ * @property {number | null} width
+ * @property {number | null} height
+ * @property {number[]} extra
+ */
+
+/**
+ * Decode a `48 4e 46 ...` hex header string into its HNF geometry fields.
+ * @param {string} headerHex
+ * @returns {HnfHeaderGeometry}
+ */
 export function decodeHnfHeader(headerHex) {
   const bytes = String(headerHex).trim().split(/\s+/).map((part) => Number.parseInt(part, 16));
   if (bytes.length < 3 || HNF_MAGIC.some((magic, i) => bytes[i] !== magic)) {
@@ -46,13 +62,27 @@ export function decodeHnfHeader(headerHex) {
   };
 }
 
-/** Validate `font.json` HNF audit tables (`t/HFE` 8x11 and `t/HFK` 16x11). */
+/**
+ * @typedef {object} HnfAuditEntry
+ * @property {string} record
+ * @property {string} [header]
+ * @property {HnfHeaderGeometry} [geometry]
+ */
+
+/**
+ * Validate `font.json` HNF audit tables (`t/HFE` 8x11 and `t/HFK` 16x11).
+ * @param {{ tables: Record<string, { header?: string }> }} fontJson
+ * @param {string} [label]
+ * @returns {{ tables: Record<string, HnfAuditEntry>, ascii: HnfAuditEntry, korean: HnfAuditEntry }}
+ */
 export function parseHnfAuditTables(fontJson, label = 'hnf font') {
   if (!fontJson || !fontJson.tables || typeof fontJson.tables !== 'object') {
     throw new Error(`${label}: unexpected font.json`);
   }
+  /** @type {Record<string, HnfAuditEntry>} */
   const tables = {};
   for (const [record, info] of Object.entries(fontJson.tables)) {
+    /** @type {HnfAuditEntry} */
     const entry = { record, ...info };
     if (typeof info.header === 'string') entry.geometry = decodeHnfHeader(info.header);
     tables[record] = entry;
@@ -68,17 +98,38 @@ export function parseHnfAuditTables(fontJson, label = 'hnf font') {
   return { tables, ascii, korean };
 }
 
-/** Validate a served `font-glyphs.json` payload table shape. */
+/**
+ * @typedef {object} HnfGlyphPayload
+ * @property {number} schemaVersion
+ * @property {unknown} [pack]
+ * @property {number[]} asciiBytes
+ * @property {number[]} koreanBytes
+ * @property {unknown[]} unicodeKeys
+ */
+
+/**
+ * Validate a served `font-glyphs.json` payload table shape.
+ * @param {unknown} value
+ * @param {{ expectedPack?: number | string | null, ksCount?: number }} [options]
+ * @returns {boolean}
+ */
 export function isHnfGlyphPayload(value, { expectedPack = null, ksCount = 2350 } = {}) {
-  if (!value || typeof value !== 'object' || value.schemaVersion !== 1) return false;
-  if (expectedPack !== null && value.pack !== expectedPack) return false;
-  return Array.isArray(value.asciiBytes) && value.asciiBytes.length === HFK_ASCII_BYTES
-    && Array.isArray(value.koreanBytes) && value.koreanBytes.length === ksCount * HFK_CELL_BYTES
-    && Array.isArray(value.unicodeKeys) && value.unicodeKeys.length === ksCount
-    && value.unicodeKeys.every((k) => typeof k === 'string' && [...k].length === 1);
+  const payload = /** @type {HnfGlyphPayload | null} */ (value);
+  if (!payload || typeof payload !== 'object' || payload.schemaVersion !== 1) return false;
+  if (expectedPack !== null && payload.pack !== expectedPack) return false;
+  return Array.isArray(payload.asciiBytes) && payload.asciiBytes.length === HFK_ASCII_BYTES
+    && Array.isArray(payload.koreanBytes) && payload.koreanBytes.length === ksCount * HFK_CELL_BYTES
+    && Array.isArray(payload.unicodeKeys) && payload.unicodeKeys.length === ksCount
+    && payload.unicodeKeys.every((k) => typeof k === 'string' && [...k].length === 1);
 }
 
-/** True only when `font` is renderable for `expectedPack` (never an audit-only table). */
+/**
+ * True only when `font` is renderable for `expectedPack` (never an audit-only table).
+ * @param {{ pack?: unknown, textRenderAvailable?: unknown, schemaVersion?: number, asciiBytes?: number[], koreanBytes?: number[], unicodeKeys?: unknown[] } | null | undefined} font
+ * @param {number | string} expectedPack
+ * @param {number} [ksCount]
+ * @returns {boolean}
+ */
 export function isHnfFontRenderable(font, expectedPack, ksCount = 2350) {
   if (!font) return false;
   if (isHnfGlyphPayload(font, { ksCount })) return font.pack === expectedPack;
@@ -88,7 +139,7 @@ export function isHnfFontRenderable(font, expectedPack, ksCount = 2350) {
 /**
  * Look up one CP949 syllable's 22-byte glyph cell in a served payload table
  * with strict desync verification against the native CP949 index formula.
- * @param {any} payload
+ * @param {HnfGlyphPayload} payload
  * @param {number} lead
  * @param {number} trail
  * @param {{
@@ -108,7 +159,7 @@ export function cp949PayloadGlyphBytes(payload, lead, trail, {
   if (!isHnfGlyphPayload(payload, { expectedPack, ksCount })) {
     throw new TypeError(`${label}: payload table required (font-glyphs.json shape)`);
   }
-  const idx = ksIndexForPair(lead, trail);
+  const idx = (/** @type {(lead: number, trail: number) => number} */ (ksIndexForPair))(lead, trail);
   const ch = decodeCp949(Uint8Array.of(lead, trail), { fatal: true, what: `0x${lead.toString(16)}${trail.toString(16)}`, prefix: label });
   if (payload.unicodeKeys[idx] !== ch) {
     throw new RangeError(

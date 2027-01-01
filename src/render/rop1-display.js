@@ -1,4 +1,4 @@
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 
 const f = Math.fround;
 const floatBits = new Float32Array(1);

@@ -78,12 +78,20 @@ export function alphaFraction(op, site = 'draw op') {
     : assertAlpha255(value, `${site}.${key}`);
 }
 
-/** Unsigned native `DM_FillRectAlphaRGB` percent -> wrapping byte (`0xff -> 138`). */
+/**
+ * Unsigned native `DM_FillRectAlphaRGB` percent -> wrapping byte (`0xff -> 138`).
+ * @param {number} pct
+ * @returns {number}
+ */
 export function pctToAlpha255(pct) {
   return Math.trunc(((pct & 0xff) * 255) / 100) & 0xff;
 }
 
-/** Signed native `DM_change255Alpha` (`s8(pct) * 255 / 100 & 0xff`). */
+/**
+ * Signed native `DM_change255Alpha` (`s8(pct) * 255 / 100 & 0xff`).
+ * @param {number} pct
+ * @returns {number}
+ */
 export function signedPctToAlpha255(pct) {
   const s = ((pct & 0xff) << 24) >> 24;
   return Math.trunc((s * 255) / 100) & 0xff;

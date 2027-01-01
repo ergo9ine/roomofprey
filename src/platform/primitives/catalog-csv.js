@@ -10,6 +10,66 @@
 import { hexToBytes } from './binary.js';
 import { decodeCp949 } from './cp949.js';
 
+/**
+ * @typedef {object} CatalogIdRow
+ * @property {number} id
+ * @typedef {object} CatalogItemRow
+ * @property {number} id
+ * @property {number[]} [mix]
+ * @property {number} disAsm
+ * @typedef {object} CatalogKeywordRow
+ * @property {number} id
+ * @property {string | number} category
+ * @typedef {object} CatalogRecipeRow
+ * @property {number} id
+ * @property {number} in0
+ * @property {number} in1
+ * @property {number} result0
+ * @property {number} result1
+ * @typedef {object} CatalogDisasmRow
+ * @property {number} id
+ * @property {number} parentItem
+ * @property {number[]} outputs
+ * @typedef {object} CatalogProfileRow
+ * @property {number} id
+ * @property {number} char
+ * @typedef {object} CatalogContentJson
+ * @property {CatalogItemRow[]} [items]
+ * @property {CatalogKeywordRow[]} [keywords]
+ * @property {CatalogRecipeRow[]} [recipes]
+ * @property {CatalogDisasmRow[]} [disassembly]
+ * @property {CatalogIdRow[]} [chars]
+ * @property {CatalogProfileRow[]} [profiles]
+ * @property {CatalogIdRow[]} [endings]
+ * @property {CatalogIdRow[]} [roomTitles]
+ * @property {Record<string, number>} [counts]
+ * @property {Record<string, unknown>} [textBanks]
+ * @typedef {object} CatalogIndex
+ * @property {CatalogContentJson} raw
+ * @property {Record<string, number>} counts
+ * @property {CatalogItemRow[]} items
+ * @property {CatalogRecipeRow[]} recipes
+ * @property {CatalogDisasmRow[]} disassembly
+ * @property {CatalogKeywordRow[]} keywords
+ * @property {CatalogIdRow[]} chars
+ * @property {CatalogProfileRow[]} profiles
+ * @property {CatalogIdRow[]} endings
+ * @property {CatalogIdRow[]} roomTitles
+ * @property {Record<string, unknown>} textBanks
+ * @property {Map<number, CatalogItemRow>} itemById
+ * @property {Map<number, CatalogKeywordRow>} keywordById
+ * @property {Map<number, CatalogIdRow>} charById
+ * @property {Map<number, CatalogProfileRow>} profileById
+ * @property {Map<number, CatalogRecipeRow>} recipeById
+ * @property {Map<number, CatalogDisasmRow>} disasmById
+ * @property {Map<number, CatalogIdRow>} roomTitleByMap
+ */
+
+/**
+ * @template T
+ * @param {readonly T[] | null | undefined} v
+ * @returns {T[]}
+ */
 const asArray = (v) => (Array.isArray(v) ? v : []);
 
 /**
@@ -68,7 +128,14 @@ export function parseCsvGroupRows(rawRows, shape, {
   return Object.freeze(rows);
 }
 
-/** Read one signed byte (`CSV_getByte`) from a parsed row body at 2-based `col`. */
+/**
+ * Read one signed byte (`CSV_getByte`) from a parsed row body at 2-based `col`.
+ * @param {Uint8Array} body
+ * @param {number} col
+ * @param {string} [label]
+ * @param {string} [context]
+ * @returns {number}
+ */
 export function csvGetByte(body, col, label = 'catalog csv', context = '') {
   if (!Number.isInteger(col) || col < 2) {
     throw new RangeError(`${label}: byte col ${String(col)}`);
@@ -80,7 +147,15 @@ export function csvGetByte(body, col, label = 'catalog csv', context = '') {
   return body[i] > 127 ? body[i] - 256 : body[i];
 }
 
-/** Read one length-prefixed CP949 string (`CSV_getText`) from a parsed row body. */
+/**
+ * Read one length-prefixed CP949 string (`CSV_getText`) from a parsed row body.
+ * @param {Uint8Array} body
+ * @param {number} col
+ * @param {number} [skip]
+ * @param {string} [label]
+ * @param {string} [context]
+ * @returns {string}
+ */
 export function csvGetText(body, col, skip = 0, label = 'catalog csv', context = '') {
   if (!Number.isInteger(col) || col < 2 || !Number.isInteger(skip) || skip < 0) {
     throw new RangeError(`${label}: text col ${String(col)}/${String(skip)}`);
@@ -102,12 +177,22 @@ export function csvGetText(body, col, skip = 0, label = 'catalog csv', context =
   });
 }
 
-/** Validate and index a decoded `content.json` catalog bundle. */
+/**
+ * Validate and index a decoded `content.json` catalog bundle.
+ * @param {CatalogContentJson} contentJson
+ * @param {string} [label]
+ * @returns {CatalogIndex}
+ */
 export function indexCatalogContent(contentJson, label = 'catalog content') {
   if (!contentJson || !Array.isArray(contentJson.items) || !Array.isArray(contentJson.keywords)) {
     throw new Error(`${label}: unexpected content.json`);
   }
-  const byId = (rows) => new Map(asArray(rows).map((r) => [r.id, r]));
+  /**
+   * @template {CatalogIdRow} T
+   * @param {readonly T[] | null | undefined} rows
+   * @returns {Map<number, T>}
+   */
+  const byId = (rows) => new Map(asArray(rows).map((r) => /** @type {[number, T]} */ ([r.id, r])));
   return {
     raw: contentJson,
     counts: { ...(contentJson.counts || {}) },
@@ -130,7 +215,13 @@ export function indexCatalogContent(contentJson, label = 'catalog content') {
   };
 }
 
-/** Catalog-ordered keyword ids in `category` (or all if `category === null`), filtered by `isOn`. */
+/**
+ * Catalog-ordered keyword ids in `category` (or all if `category === null`), filtered by `isOn`.
+ * @param {CatalogIndex} content
+ * @param {string | number | null} category
+ * @param {((id: number) => boolean) | null} [isOn]
+ * @returns {number[]}
+ */
 export function enabledKeywordIds(content, category, isOn = null) {
   const out = [];
   for (const kw of content?.keywords || []) {
@@ -141,7 +232,13 @@ export function enabledKeywordIds(content, category, isOn = null) {
   return out;
 }
 
-/** Catalog-ordered profile ids for `charId`, filtered by `isOn`. */
+/**
+ * Catalog-ordered profile ids for `charId`, filtered by `isOn`.
+ * @param {CatalogIndex} content
+ * @param {number} charId
+ * @param {((id: number) => boolean) | null} [isOn]
+ * @returns {number[]}
+ */
 export function enabledProfileIds(content, charId, isOn = null) {
   const out = [];
   for (const row of content?.profiles || []) {
@@ -152,7 +249,12 @@ export function enabledProfileIds(content, charId, isOn = null) {
   return out;
 }
 
-/** Combine candidates for `itemId`: `{ recipeId, partner, results[] }[]`. */
+/**
+ * Combine candidates for `itemId`: `{ recipeId, partner, results[] }[]`.
+ * @param {CatalogIndex} content
+ * @param {number} itemId
+ * @returns {Array<{ recipeId: number, partner: number, results: number[] }>}
+ */
 export function mixCandidates(content, itemId) {
   const item = content?.itemById.get(itemId);
   if (!item) return [];
@@ -168,7 +270,12 @@ export function mixCandidates(content, itemId) {
   return out;
 }
 
-/** Disassembly VM row + filtered output ids for `itemId`, or `null`. */
+/**
+ * Disassembly VM row + filtered output ids for `itemId`, or `null`.
+ * @param {CatalogIndex} content
+ * @param {number} itemId
+ * @returns {{ row: { id: number, parentItem: number, outputs: number[], itemDisAsm: number }, outputs: number[] } | null}
+ */
 export function disassemblyOutputs(content, itemId) {
   const item = content?.itemById.get(itemId);
   if (!item || !Number.isInteger(item.disAsm) || item.disAsm < 0) return null;
@@ -181,12 +288,17 @@ export function disassemblyOutputs(content, itemId) {
   };
 }
 
-/** Group catalog keywords into a `Map<category, keyword[]>`. */
+/**
+ * Group catalog keywords into a `Map<category, keyword[]>`.
+ * @param {CatalogIndex} content
+ * @returns {Map<string | number, CatalogKeywordRow[]>}
+ */
 export function keywordsByCategory(content) {
-  const groups = new Map();
+  const groups = /** @type {Map<string | number, CatalogKeywordRow[]>} */ (new Map());
   for (const kw of content?.keywords || []) {
     if (!groups.has(kw.category)) groups.set(kw.category, []);
-    groups.get(kw.category).push(kw);
+    const list = /** @type {CatalogKeywordRow[]} */ (groups.get(kw.category));
+    list.push(kw);
   }
   return groups;
 }

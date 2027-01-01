@@ -14,21 +14,37 @@ export const DEFAULT_TICK_MS = 50;
 export const DEFAULT_EARLY_ADMIT_MS = 10;
 
 /**
+ * @typedef {object} FrameClock
+ * @property {number} tickMs
+ * @property {number} frames
+ * @property {number} carry
+ * @property {number} tick
+ * @property {(dtMs: number, onDue?: (frameIndex: number) => void) => number} advance
+ * @property {(onDue?: (frameIndex: number) => void) => number} step
+ * @property {() => void} reset
+ */
+
+/**
  * Create a deterministic frame accumulator converting wall delta-ms into whole
  * native frames.
  * @param {{ gameTickMs?: number | (() => number) }} [ctx]
  * @param {{ fixed?: boolean, defaultTickMs?: number, earlyAdmitMs?: number }} [options]
+ * @returns {FrameClock}
  */
 export function makeFrameClock(ctx = {}, options = {}) {
   const fixed = options.fixed ?? false;
-  const defaultTickMs = Number.isFinite(options.defaultTickMs) && options.defaultTickMs > 0
-    ? options.defaultTickMs
+  const requestedTickMs = options.defaultTickMs;
+  const defaultTickMs = requestedTickMs !== undefined && Number.isFinite(requestedTickMs) && requestedTickMs > 0
+    ? requestedTickMs
     : DEFAULT_TICK_MS;
-  const earlyAdmitMs = Number.isFinite(options.earlyAdmitMs) && options.earlyAdmitMs >= 0
-    ? options.earlyAdmitMs
+  const requestedEarlyAdmitMs = options.earlyAdmitMs;
+  const earlyAdmitMs = requestedEarlyAdmitMs !== undefined && Number.isFinite(requestedEarlyAdmitMs) && requestedEarlyAdmitMs >= 0
+    ? requestedEarlyAdmitMs
     : DEFAULT_EARLY_ADMIT_MS;
+  /** @type {number | null} */
   let customTickMs = null;
 
+  /** @type {FrameClock} */
   const clock = {
     get tickMs() {
       if (customTickMs !== null) return customTickMs;

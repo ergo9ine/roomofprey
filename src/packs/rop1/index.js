@@ -15,6 +15,8 @@ import { createPackRuntime } from '../../runtime/runtime.js';
 import { ROP1_PACK } from '../../game/packs/rop1-pack.js';
 import { ROP1_DESCRIPTOR } from './descriptor.js';
 import { createRop1SessionHost } from './host/session.js';
+import './core/patches/index.js';
+import '../../platform/classic/index.js';
 
 export { ROP1_DESCRIPTOR };
 

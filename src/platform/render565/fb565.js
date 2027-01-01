@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pure-JS 240x400 RGB565 software framebuffer (`Fb565`) plus a
  * Canvas2D-compatible context shim (`createFb565ContextShim`) backed
@@ -21,7 +22,14 @@ import { SCREEN5_LUT } from '../../render/native-alpha.js';
 export const FB565_WIDTH = 240;
 export const FB565_HEIGHT = 400;
 
-/** Pack 8-bit channels into an RGB565 word. */
+/**
+ * Pack 8-bit channels into an RGB565 word.
+ *
+ * @param {number} r
+ * @param {number} g
+ * @param {number} b
+ * @returns {number}
+ */
 export function pack565(r, g, b) {
   return (((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)) & 0xffff;
 }
@@ -35,12 +43,18 @@ export const UP5_REPLICATE = Uint8Array.from({ length: 32 }, (_, i) => (i << 3) 
 /** Bit-replication (`(i << 2) | (i >> 4)`) 6-bit working expansion table. */
 export const UP6_REPLICATE = Uint8Array.from({ length: 64 }, (_, i) => (i << 2) | (i >> 4));
 
+/**
+ * @param {any} value
+ */
 function normalizeWorkingExpansion(value) {
   return value === 'replicate' ? 'replicate' : 'truncate';
 }
 
 const IS_LITTLE_ENDIAN = new Uint8Array(new Uint16Array([0x1234]).buffer)[0] === 0x34;
 
+/**
+ * @param {number} word
+ */
 function displayWordU32(word) {
   const r = R5_DISPLAY[word >>> 11];
   const g = G6_DISPLAY[(word >>> 5) & 0x3f];
@@ -63,6 +77,9 @@ const DISPLAY_RGBA_BYTES = new Uint8Array(RGB565_DISPLAY_LUT.buffer);
 
 /* ------------------------------------------------------------- colours */
 
+/**
+ * @param {number} value
+ */
 function clamp255(value) {
   const v = Math.trunc(value);
   if (!Number.isFinite(v)) return 0;
@@ -82,10 +99,16 @@ const NAMED_COLORS = new Map([
   ['transparent', [0, 0, 0, 0]],
 ]);
 
+/**
+ * @param {any} value
+ */
 function colorTypeError(value) {
   return new TypeError(`fb565: unparseable color ${String(value)}`);
 }
 
+/**
+ * @param {any} value
+ */
 function normalizeArrayColor(value) {
   if (value.length < 3) throw colorTypeError(value);
   const out = [0, 0, 0, 255];
@@ -98,6 +121,9 @@ function normalizeArrayColor(value) {
   return out;
 }
 
+/**
+ * @param {string} text
+ */
 function parseHexColor(text) {
   const match = /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(text);
   if (!match) return null;
@@ -111,6 +137,9 @@ function parseHexColor(text) {
   return [values[0], values[1], values[2], values.length > 3 ? values[3] : 255];
 }
 
+/**
+ * @param {string} token
+ */
 function parseChannelToken(token) {
   const match = /^([+-]?\d+(?:\.\d+)?)(%?)$/.exec(token);
   if (!match) return null;
@@ -119,6 +148,9 @@ function parseChannelToken(token) {
   return clamp255(raw);
 }
 
+/**
+ * @param {string} token
+ */
 function parseAlphaToken(token) {
   const match = /^([+-]?\d+(?:\.\d+)?)(%?)$/.exec(token);
   if (!match) return null;
@@ -128,6 +160,9 @@ function parseAlphaToken(token) {
   return Math.round(clamped * 255);
 }
 
+/**
+ * @param {string} text
+ */
 function parseFunctionColor(text) {
   const match = /^(rgb|rgba)\((.*)\)$/i.exec(text);
   if (!match) return null;
@@ -152,6 +187,8 @@ function parseFunctionColor(text) {
  * (and `#rgba`), `rgb(...)` / `rgba(...)`, the named colours black,
  * white, red, green, blue, gray, grey, yellow, transparent, an array
  * `[r, g, b, a?]`, or a numeric `0xRRGGBB`. Throws TypeError otherwise.
+ *
+ * @param {any} value
  */
 export function parseCssColor(value) {
   if (typeof value === 'number') {
@@ -171,6 +208,9 @@ export function parseCssColor(value) {
   throw colorTypeError(value);
 }
 
+/**
+ * @param {any} color
+ */
 function parseColorInput(color) {
   if (Array.isArray(color) || ArrayBuffer.isView(color)) return normalizeArrayColor(color);
   return parseCssColor(color);
@@ -179,6 +219,13 @@ function parseColorInput(color) {
 /* -------------------------------------------------------------- blends */
 
 /** Native `/256` blend (DM_DrawAlphaProc), truncation working channels. */
+/**
+ * @param {number} dstWord
+ * @param {number} sR
+ * @param {number} sG
+ * @param {number} sB
+ * @param {number} a
+ */
 function blendNativeWord(dstWord, sR, sG, sB, a) {
   const inv = 255 - a;
   const dR = (dstWord >>> 11) << 3;
@@ -191,6 +238,13 @@ function blendNativeWord(dstWord, sR, sG, sB, a) {
 }
 
 /** Non-native Canvas-like `/255` source-over in RGB565. */
+/**
+ * @param {number} dstWord
+ * @param {number} sR
+ * @param {number} sG
+ * @param {number} sB
+ * @param {number} a
+ */
 function blendCanvasWord(dstWord, sR, sG, sB, a) {
   const inv = 255 - a;
   const dR = (dstWord >>> 11) << 3;
@@ -203,6 +257,12 @@ function blendCanvasWord(dstWord, sR, sG, sB, a) {
 }
 
 /** Mode-4 screen blend via SCREEN5_LUT on all channels (green LSB drop). */
+/**
+ * @param {number} dstWord
+ * @param {number} sR5
+ * @param {number} sG6
+ * @param {number} sB5
+ */
 function screenBlendWord(dstWord, sR5, sG6, sB5) {
   const dR5 = dstWord >>> 11;
   const dG6 = (dstWord >>> 5) & 0x3f;
@@ -215,6 +275,9 @@ function screenBlendWord(dstWord, sR5, sG6, sB5) {
 
 /* -------------------------------------------------------- source images */
 
+/**
+ * @param {any} fb
+ */
 function wordsSource(fb) {
   return { width: fb.width, height: fb.height, words: fb.words, alpha: null, data: null };
 }
@@ -222,10 +285,16 @@ function wordsSource(fb) {
 /** Rasterized pixels for immutable HTMLImageElement/ImageBitmap sources. */
 const RASTERIZED_IMAGE_CACHE = new WeakMap();
 
+/**
+ * @param {any} value
+ */
 function isPositiveInteger(value) {
   return Number.isInteger(value) && value > 0;
 }
 
+/**
+ * @param {any} img
+ */
 function rasterDataSource(img) {
   const width = img.width ?? img.w;
   const height = img.height ?? img.h;
@@ -236,6 +305,9 @@ function rasterDataSource(img) {
   return null;
 }
 
+/**
+ * @param {any} img
+ */
 function canvasSource(img) {
   if (typeof img.getContext !== 'function') return null;
   if (!isPositiveInteger(img.width) || !isPositiveInteger(img.height)) return null;
@@ -245,16 +317,24 @@ function canvasSource(img) {
   return { width: img.width, height: img.height, words: null, alpha: null, data: imageData.data };
 }
 
+/**
+ * @param {any} img
+ * @param {number} width
+ * @param {number} height
+ */
 function rasterizeImageElement(img, width, height) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const sourceCtx = canvas.getContext('2d');
+  const sourceCtx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
   sourceCtx.drawImage(img, 0, 0);
   const data = sourceCtx.getImageData(0, 0, width, height).data;
   return { width, height, words: null, alpha: null, data };
 }
 
+/**
+ * @param {any} img
+ */
 function rasterizedImageSource(img) {
   if (typeof document === 'undefined') return null;
   if (img.complete === false) return null;
@@ -271,6 +351,9 @@ function rasterizedImageSource(img) {
 const FB565_KINDS = new Set(['rop1-fb565', 'rop2-fb565', 'fb565']);
 const IMAGE565_KINDS = new Set(['rop1-image565', 'image565']);
 
+/**
+ * @param {any} value
+ */
 function unwrapFramebuffer(value) {
   if (!value || typeof value !== 'object') return value;
   const wrapped = value.fb;
@@ -278,6 +361,9 @@ function unwrapFramebuffer(value) {
   return value;
 }
 
+/**
+ * @param {any} img
+ */
 function resolveBlitSource(img) {
   if (!img || typeof img !== 'object') {
     throw new TypeError('fb565: blit source must be an image object');
@@ -297,6 +383,11 @@ function resolveBlitSource(img) {
   throw new TypeError('fb565: unsupported blit source');
 }
 
+/**
+ * @param {any} src
+ * @param {number} index
+ * @param {any} scratch
+ */
 function readSourcePixel(src, index, scratch) {
   if (src.words) {
     const word = src.words[index] & 0xffff;
@@ -317,6 +408,13 @@ function readSourcePixel(src, index, scratch) {
   return scratch;
 }
 
+/**
+ * @param {any} fb
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ */
 function clippedRect(fb, x, y, w, h) {
   const left = Math.max(fb.clip.x, 0, Math.trunc(x));
   const top = Math.max(fb.clip.y, 0, Math.trunc(y));
@@ -325,6 +423,14 @@ function clippedRect(fb, x, y, w, h) {
   return [left, top, right, bottom];
 }
 
+/**
+ * @param {any} fb
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ * @param {any} rgba
+ */
 function blendRectCanvas255(fb, x, y, w, h, rgba) {
   const [r, g, b, a] = rgba;
   const [left, top, right, bottom] = clippedRect(fb, x, y, w, h);
@@ -337,6 +443,13 @@ function blendRectCanvas255(fb, x, y, w, h, rgba) {
   }
 }
 
+/**
+ * @param {any} fb
+ * @param {number} px
+ * @param {number} py
+ * @param {any} rgba
+ * @param {number} opaqueWord
+ */
 function plotBlendPixel(fb, px, py, rgba, opaqueWord) {
   const [r, g, b, a] = rgba;
   if (px < fb.clip.x || px >= fb.clip.x + fb.clip.w) return false;
@@ -349,6 +462,10 @@ function plotBlendPixel(fb, px, py, rgba, opaqueWord) {
 
 /* ----------------------------------------------------------------- mask */
 
+/**
+ * @param {number} distance2
+ * @param {number} r
+ */
 function maskBandAlpha(distance2, r) {
   if (distance2 > (r - 2) ** 2) return 200;
   if (distance2 > (r - 5) ** 2) return 150;
@@ -357,12 +474,28 @@ function maskBandAlpha(distance2, r) {
   return 0;
 }
 
+/**
+ * @param {number} px
+ * @param {number} py
+ * @param {number} x
+ * @param {number} y
+ * @param {number} r
+ * @param {boolean} apply
+ */
 function isOutsideMaskSquare(px, py, x, y, r, apply) {
   const beyondX = apply ? px > x + r : px >= x + r;
   const beyondY = apply ? py > y + r : py >= y + r;
   return px < x - r || beyondX || py < y - r || beyondY;
 }
 
+/**
+ * @param {number} px
+ * @param {number} py
+ * @param {number} x
+ * @param {number} y
+ * @param {number} r
+ * @param {boolean} apply
+ */
 function maskAlphaAt(px, py, x, y, r, apply) {
   if (isOutsideMaskSquare(px, py, x, y, r, apply)) return 255;
   const distance2 = (px - x) ** 2 + (py - y) ** 2;
@@ -370,6 +503,11 @@ function maskAlphaAt(px, py, x, y, r, apply) {
   return maskBandAlpha(distance2, r);
 }
 
+/**
+ * @param {any} clip
+ * @param {number} width
+ * @param {number} height
+ */
 function explicitClipBounds(clip, width, height) {
   const left = Math.max(0, Math.trunc(clip.x));
   const top = Math.max(0, Math.trunc(clip.y));
@@ -378,6 +516,14 @@ function explicitClipBounds(clip, width, height) {
   return [left, top, right, bottom];
 }
 
+/**
+ * @param {any} fb
+ * @param {number} x
+ * @param {number} y
+ * @param {number} r
+ * @param {number[]} bounds
+ * @param {boolean} apply
+ */
 function paintMaskDisc(fb, x, y, r, bounds, apply) {
   const [left, top, right, bottom] = bounds;
   for (let py = top; py < bottom; py += 1) {
@@ -398,12 +544,22 @@ function paintMaskDisc(fb, x, y, r, bounds, apply) {
 
 /* ----------------------------------------------------------------- font */
 
+/**
+ * @param {any} glyph
+ */
 function glyphAdvance(glyph) {
   if (!glyph) return 11;
   if (typeof glyph.advance === 'number' && Number.isFinite(glyph.advance)) return glyph.advance;
   return glyph.kind === 'ascii' ? 7 : 11;
 }
 
+/**
+ * @param {any} fb
+ * @param {any} bytes
+ * @param {number} x
+ * @param {number} y
+ * @param {any} color
+ */
 function drawKoreanRuns(fb, bytes, x, y, color) {
   const data = bytes ?? [];
   for (let row = 0; row < 11; row += 1) {
@@ -420,6 +576,13 @@ function drawKoreanRuns(fb, bytes, x, y, color) {
   }
 }
 
+/**
+ * @param {any} fb
+ * @param {any} rowBytes
+ * @param {number} x
+ * @param {number} y
+ * @param {any} color
+ */
 function drawAsciiRuns(fb, rowBytes, x, y, color) {
   const data = rowBytes ?? [];
   for (let row = 0; row < 11; row += 1) {
@@ -436,6 +599,12 @@ function drawAsciiRuns(fb, rowBytes, x, y, color) {
   }
 }
 
+/**
+ * @param {any} fb
+ * @param {any} font
+ * @param {any} item
+ * @param {any} page
+ */
 function drawPageItem(fb, font, item, page) {
   if (!item || typeof item !== 'object') return null;
   const color = page.colorOverride ?? item.color ?? page.defaultColor;
@@ -453,6 +622,9 @@ function drawPageItem(fb, font, item, page) {
   return 'glyph';
 }
 
+/**
+ * @param {any} font
+ */
 function requireFont(font) {
   if (!font || typeof font.glyphForChar !== 'function') {
     throw new TypeError('fb565: font with glyphForChar required');
@@ -461,7 +633,20 @@ function requireFont(font) {
 
 /* ------------------------------------------------------------ framebuffer */
 
+/**
+ * @typedef {object} ClipRect
+ * @property {number} x
+ * @property {number} y
+ * @property {number} w
+ * @property {number} h
+ */
+
 export class Fb565 {
+  /**
+   * @param {number} [width]
+   * @param {number} [height]
+   * @param {{ kind?: string, workingExpansion?: string, onMutate?: (() => void) | null }} [options]
+   */
   constructor(width = FB565_WIDTH, height = FB565_HEIGHT, { kind = 'fb565', workingExpansion = 'truncate', onMutate = null } = {}) {
     const w = Math.trunc(width);
     const h = Math.trunc(height);
@@ -475,7 +660,7 @@ export class Fb565 {
     this.height = h;
     this.words = new Uint16Array(w * h);
     this.clip = { x: 0, y: 0, w, h };
-    this._clipStack = [];
+    this._clipStack = /** @type {ClipRect[]} */ ([]);
   }
 
   markDirty() {
@@ -491,6 +676,12 @@ export class Fb565 {
     if (previous) this.clip = previous;
   }
 
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {number} w
+   * @param {number} h
+   */
   setClip(x, y, w, h) {
     const left = Math.max(this.clip.x, Math.trunc(x));
     const top = Math.max(this.clip.y, Math.trunc(y));
@@ -513,6 +704,13 @@ export class Fb565 {
     this.markDirty();
   }
 
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {number} w
+   * @param {number} h
+   * @param {number} word
+   */
   fillRect565(x, y, w, h, word) {
     const [left, top, right, bottom] = clippedRect(this, x, y, w, h);
     if (left >= right || top >= bottom) return;
@@ -523,6 +721,13 @@ export class Fb565 {
     this.markDirty();
   }
 
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {number} w
+   * @param {number} h
+   * @param {any} color
+   */
   fillRectRgb(x, y, w, h, color) {
     const [r, g, b, a] = parseColorInput(color);
     if (a === 0) return;
@@ -539,6 +744,14 @@ export class Fb565 {
   /**
    * DM_FillRectAlphaRGB 0x32b20: native `/256` alpha rect. Alpha 0 is a
    * fast no-op and must not quantize the destination.
+   */
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {number} w
+   * @param {number} h
+   * @param {number} alpha255
+   * @param {any} [rgb]
    */
   fillAlphaRect(x, y, w, h, alpha255, rgb = [0, 0, 0]) {
     const alpha = clamp255(Math.trunc(alpha255));
@@ -563,6 +776,13 @@ export class Fb565 {
     this.markDirty();
   }
 
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {number} w
+   * @param {number} h
+   * @param {any} color
+   */
   strokeRect(x, y, w, h, color) {
     const xi = Math.trunc(x);
     const yi = Math.trunc(y);
@@ -577,6 +797,13 @@ export class Fb565 {
     }
   }
 
+  /**
+   * @param {number} x0
+   * @param {number} y0
+   * @param {number} x1
+   * @param {number} y1
+   * @param {any} color
+   */
   drawLine(x0, y0, x1, y1, color) {
     const [r, g, b, a] = parseColorInput(color);
     if (a === 0) return;
@@ -601,6 +828,12 @@ export class Fb565 {
     if (mutated) this.markDirty();
   }
 
+  /**
+   * @param {any} img
+   * @param {number} x
+   * @param {number} y
+   * @param {any} [opts]
+   */
   blitImage(img, x, y, opts = {}) {
     const src = resolveBlitSource(img);
     const o = opts ?? {};
@@ -621,6 +854,12 @@ export class Fb565 {
     this.markDirty();
   }
 
+  /**
+   * @param {any} img
+   * @param {number} x
+   * @param {number} y
+   * @param {any} crop
+   */
   blitScreenClip(img, x, y, crop) {
     const src = resolveBlitSource(img);
     if (!crop || typeof crop !== 'object') {
@@ -643,6 +882,13 @@ export class Fb565 {
     this.markDirty();
   }
 
+  /**
+   * @param {number} cx
+   * @param {number} cy
+   * @param {number} radius
+   * @param {any} [clip]
+   * @param {any} [opts]
+   */
   maskShape(cx, cy, radius, clip = null, opts = {}) {
     const x = Math.round(cx);
     const y = Math.round(cy);
@@ -667,6 +913,13 @@ export class Fb565 {
     }
   }
 
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {number} w
+   * @param {number} h
+   * @param {any} [color]
+   */
   drawFallbackBox(x, y, w, h, color = '#ffffff') {
     const xi = Math.trunc(x);
     const yi = Math.trunc(y);
@@ -683,6 +936,13 @@ export class Fb565 {
     if (wi > 2 && hi > 2) this.fillRectRgb(xi + (wi >> 1), yi + (hi >> 1), 1, 1, color);
   }
 
+  /**
+   * @param {any} font
+   * @param {any} ch
+   * @param {number} x
+   * @param {number} y
+   * @param {any} [color]
+   */
   drawGlyph(font, ch, x, y, color = '#ffffff') {
     requireFont(font);
     const glyph = font.glyphForChar(ch);
@@ -705,6 +965,13 @@ export class Fb565 {
     return glyphAdvance(glyph);
   }
 
+  /**
+   * @param {any} font
+   * @param {string} text
+   * @param {number} x
+   * @param {number} y
+   * @param {any} [opts]
+   */
   drawTextLine(font, text, x, y, opts = {}) {
     if (typeof text !== 'string') throw new TypeError('font: text must be a string');
     requireFont(font);
@@ -731,6 +998,13 @@ export class Fb565 {
     return Object.freeze({ width, drawn });
   }
 
+  /**
+   * @param {any} font
+   * @param {any} pageOrLines
+   * @param {number} x
+   * @param {number} y
+   * @param {any} [opts]
+   */
   drawTextPage(font, pageOrLines, x, y, opts = {}) {
     requireFont(font);
     const lines = Array.isArray(pageOrLines) ? pageOrLines : pageOrLines?.lines;
@@ -758,7 +1032,7 @@ export class Fb565 {
   }
 
   clone() {
-    const copy = new this.constructor(this.width, this.height, {
+    const copy = new (/** @type {any} */ (this.constructor))(this.width, this.height, {
       kind: this.kind,
       workingExpansion: this.workingExpansion,
     });
@@ -768,6 +1042,9 @@ export class Fb565 {
     return copy;
   }
 
+  /**
+   * @param {any} other
+   */
   copyFrom(other) {
     const src = unwrapFramebuffer(other);
     const valid = src && src.width === this.width && src.height === this.height
@@ -777,6 +1054,9 @@ export class Fb565 {
     this.markDirty();
   }
 
+  /**
+   * @param {any} [out]
+   */
   toRgb565LeBytes(out) {
     const needed = this.width * this.height * 2;
     const bytes = outBytesOrNew(out, needed);
@@ -788,6 +1068,9 @@ export class Fb565 {
     return bytes;
   }
 
+  /**
+   * @param {any} [out]
+   */
   toWorkingRgba(out) {
     const needed = this.width * this.height * 4;
     const bytes = outClampedOrNew(out, needed);
@@ -809,6 +1092,9 @@ export class Fb565 {
     return bytes;
   }
 
+  /**
+   * @param {any} [out]
+   */
   toDisplayRgba(out) {
     const needed = this.width * this.height * 4;
     const bytes = outClampedOrNew(out, needed);
@@ -824,6 +1110,10 @@ export class Fb565 {
   }
 }
 
+/**
+ * @param {any} out
+ * @param {number} needed
+ */
 function outBytesOrNew(out, needed) {
   if (out === undefined || out === null) return new Uint8Array(needed);
   if (out.byteLength < needed) throw new RangeError('fb565: output buffer too small');
@@ -831,6 +1121,10 @@ function outBytesOrNew(out, needed) {
   return new Uint8Array(out.buffer, out.byteOffset, needed);
 }
 
+/**
+ * @param {any} out
+ * @param {number} needed
+ */
 function outClampedOrNew(out, needed) {
   if (out === undefined || out === null) return new Uint8ClampedArray(needed);
   if (out.byteLength < needed) throw new RangeError('fb565: output buffer too small');
@@ -838,6 +1132,10 @@ function outClampedOrNew(out, needed) {
   return new Uint8ClampedArray(out.buffer, out.byteOffset, needed);
 }
 
+/**
+ * @param {any} src
+ * @param {any} o
+ */
 function blitGeometry(src, o) {
   const sx = Math.max(0, Math.trunc(o.sx ?? 0));
   const sy = Math.max(0, Math.trunc(o.sy ?? 0));
@@ -853,6 +1151,14 @@ function blitGeometry(src, o) {
   };
 }
 
+/**
+ * @param {any} fb
+ * @param {any} src
+ * @param {any} geom
+ * @param {any} scratch
+ * @param {any} rowInfo
+ * @param {any} blend
+ */
 function paintBlitRow(fb, src, geom, scratch, rowInfo, blend) {
   let v = Math.floor((rowInfo.dyOff * geom.sh) / geom.dh);
   if (geom.flipV) v = geom.sh - 1 - v;
@@ -869,6 +1175,12 @@ function paintBlitRow(fb, src, geom, scratch, rowInfo, blend) {
   }
 }
 
+/**
+ * @param {number} dstWord
+ * @param {any} scratch
+ * @param {number} alpha
+ * @param {boolean} nativeAlpha
+ */
 function blendedBlitWord(dstWord, scratch, alpha, nativeAlpha) {
   if (scratch.a === 0) return dstWord;
   if (alpha >= 255 && scratch.a >= 255) return scratch.word;
@@ -879,6 +1191,12 @@ function blendedBlitWord(dstWord, scratch, alpha, nativeAlpha) {
   return blendCanvasWord(dstWord, scratch.r, scratch.g, scratch.b, effA);
 }
 
+/**
+ * @param {any} fb
+ * @param {any} src
+ * @param {any} scratch
+ * @param {any} rowInfo
+ */
 function paintScreenRow(fb, src, scratch, rowInfo) {
   if (rowInfo.srcY < 0 || rowInfo.srcY >= src.height) return;
   let p = rowInfo.row * fb.width + rowInfo.left;
@@ -893,6 +1211,9 @@ function paintScreenRow(fb, src, scratch, rowInfo) {
 
 /* --------------------------------------------------------- context shim */
 
+/**
+ * @param {any} value
+ */
 function clampAlpha01(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return 1;
@@ -900,6 +1221,10 @@ function clampAlpha01(value) {
   return n > 1 ? 1 : n;
 }
 
+/**
+ * @param {any} style
+ * @param {any} globalAlpha
+ */
 function styleRgba(style, globalAlpha) {
   let rgba;
   try {
@@ -911,10 +1236,22 @@ function styleRgba(style, globalAlpha) {
   return [rgba[0], rgba[1], rgba[2], clamp255(a)];
 }
 
+/**
+ * @param {any} m
+ * @param {number} x
+ * @param {number} y
+ */
 function transformPoint(m, x, y) {
   return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
 }
 
+/**
+ * @param {any} m
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ */
 function transformBounds(m, x, y, w, h) {
   const [x1, y1] = transformPoint(m, x, y);
   const [x2, y2] = transformPoint(m, x + w, y + h);
@@ -926,6 +1263,9 @@ function transformBounds(m, x, y, w, h) {
   ];
 }
 
+/**
+ * @param {any} art
+ */
 function validatePatternArt(art) {
   if (art === null || art === undefined) {
     throw new TypeError('fb565: createPattern art required');
@@ -945,6 +1285,12 @@ function validatePatternArt(art) {
   throw new TypeError('fb565: createPattern art has no size');
 }
 
+/**
+ * @param {any} ctx
+ * @param {any} st
+ * @param {any} img
+ * @param {any[]} args
+ */
 function shimDrawImage(ctx, st, img, args) {
   let sx = 0;
   let sy = 0;
@@ -981,6 +1327,13 @@ function shimDrawImage(ctx, st, img, args) {
   });
 }
 
+/**
+ * @param {any} st
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ */
 function shimGetImageData(st, x, y, w, h) {
   const xi = Math.trunc(x);
   const yi = Math.trunc(y);
@@ -994,6 +1347,11 @@ function shimGetImageData(st, x, y, w, h) {
   return { width: wi, height: hi, data };
 }
 
+/**
+ * @param {any} fb
+ * @param {any} data
+ * @param {any} rowInfo
+ */
 function paintGetRow(fb, data, rowInfo) {
   const { xi, fy, wi, offset, workingExpansion } = rowInfo;
   const replicate = workingExpansion === 'replicate';
@@ -1015,6 +1373,12 @@ function paintGetRow(fb, data, rowInfo) {
   }
 }
 
+/**
+ * @param {any} fb
+ * @param {any} imageData
+ * @param {number} x
+ * @param {number} y
+ */
 function shimPutImageData(fb, imageData, x, y) {
   if (!imageData || typeof imageData !== 'object' || !imageData.data
     || !Number.isInteger(imageData.width) || !Number.isInteger(imageData.height)) {
@@ -1030,6 +1394,14 @@ function shimPutImageData(fb, imageData, x, y) {
   fb.markDirty?.();
 }
 
+/**
+ * @param {any} fb
+ * @param {any} data
+ * @param {number} srcW
+ * @param {number} xi
+ * @param {number} fy
+ * @param {number} offset
+ */
 function paintPutRow(fb, data, srcW, xi, fy, offset) {
   if (fy < 0 || fy >= fb.height) return;
   let o = offset;
@@ -1040,6 +1412,10 @@ function paintPutRow(fb, data, srcW, xi, fy, offset) {
   }
 }
 
+/**
+ * @param {any} ctx
+ * @param {any} st
+ */
 function shimSave(ctx, st) {
   st.stack.push({
     fillStyle: ctx.fillStyle,
@@ -1055,6 +1431,10 @@ function shimSave(ctx, st) {
   if (typeof st.fb.saveClip === 'function') st.fb.saveClip();
 }
 
+/**
+ * @param {any} ctx
+ * @param {any} st
+ */
 function shimRestore(ctx, st) {
   const state = st.stack.pop();
   if (!state) return;
@@ -1070,6 +1450,9 @@ function shimRestore(ctx, st) {
   if (typeof st.fb.restoreClip === 'function') st.fb.restoreClip();
 }
 
+/**
+ * @param {any} st
+ */
 function shimClosePath(st) {
   if (!st.currentPoint || !st.startPoint) return;
   st.segments.push({
@@ -1079,6 +1462,9 @@ function shimClosePath(st) {
   st.currentPoint = { ...st.startPoint };
 }
 
+/**
+ * @param {any} st
+ */
 function shimApplyClip(st) {
   for (const r of st.pendingRects) {
     const [bx, by, bw, bh] = transformBounds(st.transform, r.x, r.y, r.w, r.h);
@@ -1086,6 +1472,11 @@ function shimApplyClip(st) {
   }
 }
 
+/**
+ * @param {any} st
+ * @param {number} dx
+ * @param {number} dy
+ */
 function shimTranslate(st, dx, dy) {
   const m = st.transform;
   st.transform = [
@@ -1095,16 +1486,33 @@ function shimTranslate(st, dx, dy) {
   ];
 }
 
+/**
+ * @param {any} st
+ * @param {number} sx
+ * @param {number} sy
+ */
 function shimScale(st, sx, sy) {
   const m = st.transform;
   st.transform = [m[0] * sx, m[1] * sx, m[2] * sy, m[3] * sy, m[4], m[5]];
 }
 
+/**
+ * @param {any} ctx
+ * @param {any} st
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ */
 function shimFillRect(ctx, st, x, y, w, h) {
   const [bx, by, bw, bh] = transformBounds(st.transform, x, y, w, h);
   st.fb.fillRectRgb(bx, by, bw, bh, styleRgba(ctx.fillStyle, ctx.globalAlpha));
 }
 
+/**
+ * @param {any} ctx
+ * @param {any} st
+ */
 function shimFillPath(ctx, st) {
   const color = styleRgba(ctx.fillStyle, ctx.globalAlpha);
   for (const r of st.pendingRects) {
@@ -1118,6 +1526,12 @@ function shimFillPath(ctx, st) {
  * painters call `strokeRect(x + 0.5, y + 0.5, w - 1, h - 1)`) expand to
  * the inclusive integer bounds so right/bottom edges are not lost.
  */
+/**
+ * @param {number} bx
+ * @param {number} by
+ * @param {number} bw
+ * @param {number} bh
+ */
 function crispStrokeBounds(bx, by, bw, bh) {
   if (Math.floor(bx) === bx && Math.floor(by) === by) return [bx, by, bw, bh];
   const x0 = Math.floor(bx);
@@ -1128,6 +1542,14 @@ function crispStrokeBounds(bx, by, bw, bh) {
   return [x0, y0, w0, h0];
 }
 
+/**
+ * @param {any} ctx
+ * @param {any} st
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ */
 function shimStrokeRect(ctx, st, x, y, w, h) {
   const [bx, by, bw, bh] = transformBounds(st.transform, x, y, w, h);
   const [x0, y0, w0, h0] = crispStrokeBounds(bx, by, bw, bh);
@@ -1138,6 +1560,11 @@ function shimStrokeRect(ctx, st, x, y, w, h) {
   }
 }
 
+/**
+ * @param {any} st
+ * @param {number} x
+ * @param {number} y
+ */
 function shimLineTo(st, x, y) {
   if (!st.currentPoint) {
     st.currentPoint = { x, y };
@@ -1148,6 +1575,10 @@ function shimLineTo(st, x, y) {
   st.currentPoint = { x, y };
 }
 
+/**
+ * @param {any} ctx
+ * @param {any} st
+ */
 function shimStrokePath(ctx, st) {
   const color = styleRgba(ctx.strokeStyle, ctx.globalAlpha);
   for (const r of st.pendingRects) {
@@ -1161,6 +1592,10 @@ function shimStrokePath(ctx, st) {
   }
 }
 
+/**
+ * @param {number} w
+ * @param {number} h
+ */
 function shimCreateImageData(w, h) {
   const wi = Math.trunc(w);
   const hi = Math.trunc(h);
@@ -1174,12 +1609,15 @@ function shimCreateImageData(w, h) {
  * Canvas2D-compatible synchronous shim backed directly by `fb`.
  * Drawing honours the current transform and `fb.clip`; `getImageData`
  * and `putImageData` ignore both, matching the Canvas2D spec.
+ *
+ * @param {any} fb
+ * @param {{ workingExpansion?: string }} [options]
  */
 export function createFb565ContextShim(fb, { workingExpansion } = {}) {
   if (!fb || typeof fb !== 'object' || !Number.isInteger(fb.width) || !Number.isInteger(fb.height)) {
     throw new TypeError('fb565: createFb565ContextShim expects a framebuffer');
   }
-  const st = {
+  /** @type {any} */ const st = {
     fb,
     workingExpansion: normalizeWorkingExpansion(workingExpansion ?? fb.workingExpansion),
     transform: [1, 0, 0, 1, 0, 0],
@@ -1189,7 +1627,7 @@ export function createFb565ContextShim(fb, { workingExpansion } = {}) {
     currentPoint: null,
     startPoint: null,
   };
-  const canvas = { width: fb.width, height: fb.height, fb };
+  /** @type {any} */ const canvas = { width: fb.width, height: fb.height, fb };
   const ctx = {
     canvas,
     fb,
@@ -1213,11 +1651,33 @@ export function createFb565ContextShim(fb, { workingExpansion } = {}) {
     },
 
     closePath() { shimClosePath(st); },
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {number} w
+     * @param {number} h
+     */
     rect(x, y, w, h) { st.pendingRects.push({ x, y, w, h }); },
     clip() { shimApplyClip(st); },
+    /**
+     * @param {number} dx
+     * @param {number} dy
+     */
     translate(dx, dy) { shimTranslate(st, dx, dy); },
+    /**
+     * @param {number} sx
+     * @param {number} sy
+     */
     scale(sx, sy) { shimScale(st, sx, sy); },
 
+    /**
+     * @param {number} a
+     * @param {number} b
+     * @param {number} c
+     * @param {number} d
+     * @param {number} e
+     * @param {number} f
+     */
     setTransform(a, b, c, d, e, f) {
       st.transform = [a ?? 1, b ?? 0, c ?? 0, d ?? 1, e ?? 0, f ?? 0];
     },
@@ -1229,29 +1689,78 @@ export function createFb565ContextShim(fb, { workingExpansion } = {}) {
 
     resetTransform() { st.transform = [1, 0, 0, 1, 0, 0]; },
 
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {number} w
+     * @param {number} h
+     */
     clearRect(x, y, w, h) {
       const [bx, by, bw, bh] = transformBounds(st.transform, x, y, w, h);
       fb.fillRect565(bx, by, bw, bh, 0);
     },
 
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {number} w
+     * @param {number} h
+     */
     fillRect(x, y, w, h) { shimFillRect(ctx, st, x, y, w, h); },
     fill() { shimFillPath(ctx, st); },
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {number} w
+     * @param {number} h
+     */
     strokeRect(x, y, w, h) { shimStrokeRect(ctx, st, x, y, w, h); },
 
+    /**
+     * @param {number} x
+     * @param {number} y
+     */
     moveTo(x, y) {
       st.currentPoint = { x, y };
       st.startPoint = { x, y };
     },
 
+    /**
+     * @param {number} x
+     * @param {number} y
+     */
     lineTo(x, y) { shimLineTo(st, x, y); },
     stroke() { shimStrokePath(ctx, st); },
+    /**
+     * @param {any} img
+     * @param {...any} args
+     */
     drawImage(img, ...args) { shimDrawImage(ctx, st, img, args); },
+    /**
+     * @param {number} w
+     * @param {number} h
+     */
     createImageData(w, h) { return shimCreateImageData(w, h); },
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {number} w
+     * @param {number} h
+     */
     getImageData(x, y, w, h) { return shimGetImageData(st, x, y, w, h); },
+    /**
+     * @param {any} imageData
+     * @param {number} x
+     * @param {number} y
+     */
     putImageData(imageData, x, y) { shimPutImageData(fb, imageData, x, y); },
     fillText() {},
     strokeText() {},
 
+    /**
+     * @param {any} art
+     * @param {any} repetition
+     */
     createPattern(art, repetition) {
       validatePatternArt(art);
       return { kind: `${fb.kind ?? 'fb565'}-pattern`, source: art, repetition: repetition ?? 'repeat' };

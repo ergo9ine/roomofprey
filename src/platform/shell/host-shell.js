@@ -13,6 +13,13 @@ import { frameErrorText, isInspectMode } from '../../ui/frame-shell.js';
 import { installHostGestureBoundary, observeHostLayout } from '../../ui/gesture-gate.js';
 
 /**
+ * @typedef {{x: number, y: number}} LogicalPoint
+ * @typedef {{clientX?: number, clientY?: number, button?: number, type?: string, target?: unknown, currentTarget?: unknown, rop1GuestPoint?: LogicalPoint | null, rop2GuestPoint?: LogicalPoint | null, rop3GuestPoint?: LogicalPoint | null}} PointerEventLike
+ * @typedef {{id?: number, orientation?: string, logical?: {width?: number, height?: number}}} HostPackLike
+ * @typedef {{packId?: number | null, surface?: any, clamp?: boolean}} EventLogicalOptions
+ */
+
+/**
  * Request-generation gate: guards every post-await state commit so a stale
  * async boot/render/action can never overwrite newer host state.
  */
@@ -23,6 +30,7 @@ export function createGate() {
       generation += 1;
       return generation;
     },
+    /** @param {number} token @returns {boolean} */
     isCurrent(token) {
       return Number.isInteger(token) && token === generation && token > 0;
     },
@@ -36,6 +44,8 @@ export function createGate() {
  * Synchronously stamp `html[data-inspect]` and (when `setDataPack === true`)
  * `html[data-pack]` before first paint so pack-scoped layout CSS applies with
  * zero flash. Packs 1, 2, 4, 5, 6 set `data-pack`; Pack 3 omits it.
+ * @param {{pack?: HostPackLike | null, inspect?: boolean, setDataPack?: boolean, doc?: Document | null}} [options]
+ * @returns {boolean}
  */
 export function applyPackDocumentAttributes({
   pack = null,
@@ -60,10 +70,13 @@ export function applyPackDocumentAttributes({
 /**
  * Halt/error boundary message: explicit not-ported-yet halt errors get the
  * boundary notice; every other runtime exception gets the generic error notice.
+ * @param {unknown} error
+ * @returns {string}
  */
 export function boundaryMessage(error) {
-  const name = typeof error?.name === 'string' ? error.name : '';
-  if (name === 'OpeningHaltError' || name === 'GameHaltError' || error?.isHaltBoundary === true) {
+  const errLike = /** @type {{name?: unknown, isHaltBoundary?: unknown}} */ (error);
+  const name = typeof errLike?.name === 'string' ? errLike.name : '';
+  if (name === 'OpeningHaltError' || name === 'GameHaltError' || errLike?.isHaltBoundary === true) {
     return '미구현 구간에서 멈췄습니다';
   }
   return '오류가 발생했습니다';
@@ -100,6 +113,11 @@ export function shouldSkipVisibleBlurForFocusLoss(
  * Clamp a logical point into `[0, logicalW - 1] x [0, logicalH - 1]`.
  * Accepts either `(point, logicalW = 240, logicalH = 400)` or
  * `(x, y, logicalW = 240, logicalH = 400)`. Returns `null` for non-finite inputs.
+ * @param {{x: number, y: number} | number} pointOrX
+ * @param {number} [arg2]
+ * @param {number} [arg3]
+ * @param {number} [arg4]
+ * @returns {LogicalPoint | null}
  */
 export function clampTouchToFrame(pointOrX, arg2, arg3, arg4) {
   let x;
@@ -109,27 +127,29 @@ export function clampTouchToFrame(pointOrX, arg2, arg3, arg4) {
   if (pointOrX && typeof pointOrX === 'object') {
     x = pointOrX.x;
     y = pointOrX.y;
-    logicalW = Number.isFinite(arg2) && arg2 > 0 ? arg2 : 240;
-    logicalH = Number.isFinite(arg3) && arg3 > 0 ? arg3 : 400;
+    logicalW = Number.isFinite(arg2) && (/** @type {number} */ (arg2)) > 0 ? arg2 : 240;
+    logicalH = Number.isFinite(arg3) && (/** @type {number} */ (arg3)) > 0 ? arg3 : 400;
   } else {
     x = pointOrX;
     y = arg2;
-    logicalW = Number.isFinite(arg3) && arg3 > 0 ? arg3 : 240;
-    logicalH = Number.isFinite(arg4) && arg4 > 0 ? arg4 : 400;
+    logicalW = Number.isFinite(arg3) && (/** @type {number} */ (arg3)) > 0 ? arg3 : 240;
+    logicalH = Number.isFinite(arg4) && (/** @type {number} */ (arg4)) > 0 ? arg4 : 400;
   }
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
   return {
-    x: Math.min(logicalW - 1, Math.max(0, Math.floor(x))),
-    y: Math.min(logicalH - 1, Math.max(0, Math.floor(y))),
+    x: Math.min((/** @type {number} */ (logicalW)) - 1, Math.max(0, Math.floor(/** @type {number} */ (x)))),
+    y: Math.min((/** @type {number} */ (logicalH)) - 1, Math.max(0, Math.floor(/** @type {number} */ (y)))),
   };
 }
 
+/** @param {PointerEventLike} event @param {number | null | undefined} packId @returns {LogicalPoint | null} */
 function cachedGuestPoint(event, packId) {
   if (packId === 1 || packId === 2) return event.rop1GuestPoint ?? event.rop2GuestPoint ?? null;
   if (packId === 3) return event.rop3GuestPoint ?? null;
   return null;
 }
 
+/** @param {PointerEventLike} event @param {any} surface @param {number | null | undefined} packId @returns {LogicalPoint | null | undefined} */
 function projectViaDisplayAdapter(event, surface, packId) {
   let adapter = null;
   let prop = null;
@@ -148,7 +168,7 @@ function projectViaDisplayAdapter(event, surface, packId) {
   if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
   if (event.type === 'pointerdown' && Object.isExtensible(event)) {
     const frozen = Object.freeze({ x: point.x, y: point.y });
-    Object.defineProperty(event, prop, { value: frozen });
+    Object.defineProperty(event, /** @type {string} */ (prop), { value: frozen });
   }
   return point;
 }
@@ -157,6 +177,11 @@ function projectViaDisplayAdapter(event, surface, packId) {
  * Project a pointer event onto integer logical coordinates `(logicalW x logicalH)`.
  * Fails closed to `null` when the surface rect is zero/invalid or coordinates
  * are non-finite.
+ * @param {PointerEventLike | null | undefined} event
+ * @param {number} [logicalW]
+ * @param {number} [logicalH]
+ * @param {EventLogicalOptions} [options]
+ * @returns {LogicalPoint | null}
  */
 export function eventLogicalPoint(event, logicalW = 240, logicalH = 400, options = {}) {
   if (!event) return null;
@@ -173,28 +198,29 @@ export function eventLogicalPoint(event, logicalW = 240, logicalH = 400, options
   if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return null;
   const clamp = options.clamp === true || packId === 1 || packId === 2 || packId === 3;
   const rawX = clamp
-    ? ((event.clientX - rect.left) * logicalW) / rect.width
-    : ((event.clientX - rect.left) / rect.width) * logicalW;
+    ? (((/** @type {number} */ (event.clientX)) - rect.left) * logicalW) / rect.width
+    : (((/** @type {number} */ (event.clientX)) - rect.left) / rect.width) * logicalW;
   const rawY = clamp
-    ? ((event.clientY - rect.top) * logicalH) / rect.height
-    : ((event.clientY - rect.top) / rect.height) * logicalH;
+    ? (((/** @type {number} */ (event.clientY)) - rect.top) * logicalH) / rect.height
+    : (((/** @type {number} */ (event.clientY)) - rect.top) / rect.height) * logicalH;
   if (clamp) {
     return clampTouchToFrame({ x: rawX, y: rawY }, logicalW, logicalH);
   }
   return { x: Math.floor(rawX), y: Math.floor(rawY) };
 }
 
-/** Primary pointer button only (touch and left click carry button 0). */
+/** Primary pointer button only (touch and left click carry button 0). @param {{button?: number} | null | undefined} event @returns {boolean} */
 export function isPrimaryPointerButton(event) {
   return Boolean(event && event.button === 0);
 }
 
-/** Editable controls keep keyboard input so typing is never stolen by gameplay. */
+/** Editable controls keep keyboard input so typing is never stolen by gameplay. @param {unknown} target @returns {boolean} */
 export function isEditableKeyTarget(target) {
   if (!target) return false;
-  const tag = String(target.tagName ?? '').toUpperCase();
+  const t = /** @type {{tagName?: unknown, isContentEditable?: boolean}} */ (target);
+  const tag = String(t.tagName ?? '').toUpperCase();
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
-  return target.isContentEditable === true;
+  return t.isContentEditable === true;
 }
 
 /**
@@ -211,6 +237,7 @@ export function isPlainEscapeKey(event, doc = globalThis.document) {
   return !(doc && isEditableKeyTarget(doc.activeElement));
 }
 
+/** @param {Document | null | undefined} doc @param {string} id @returns {Element | null} */
 function getDomRef(doc, id) {
   try {
     return typeof doc?.getElementById === 'function' ? doc.getElementById(id) : null;
@@ -220,6 +247,7 @@ function getDomRef(doc, id) {
   }
 }
 
+/** @param {Document | null | undefined} doc @param {string} selector @returns {Element | null} */
 function queryDomRef(doc, selector) {
   try {
     return typeof doc?.querySelector === 'function' ? doc.querySelector(selector) : null;
@@ -229,11 +257,12 @@ function queryDomRef(doc, selector) {
   }
 }
 
+/** @param {Document | null | undefined} doc @returns {{canvas: Element | null, ctx: CanvasRenderingContext2D | null, statusEl: Element | null, liveEl: Element | null, frameWrap: Element | null, frameErrorEl: HTMLElement | null, startBtn: Element | null, newcycleBtn: Element | null, inspectorEl: Element | null}} */
 function collectShellDomRefs(doc) {
   const canvas = getDomRef(doc, 'game');
   let ctx = null;
   try {
-    ctx = canvas && typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
+    ctx = canvas && typeof (/** @type {HTMLCanvasElement} */ (canvas)).getContext === 'function' ? (/** @type {HTMLCanvasElement} */ (canvas)).getContext('2d') : null;
   } catch {
     /* expected: headless stub canvas without 2d context */
     ctx = null;
@@ -244,24 +273,26 @@ function collectShellDomRefs(doc) {
     statusEl: getDomRef(doc, 'status'),
     liveEl: getDomRef(doc, 'dialogue-live'),
     frameWrap: queryDomRef(doc, '.frame-wrap'),
-    frameErrorEl: getDomRef(doc, 'frame-error'),
+    frameErrorEl: /** @type {HTMLElement | null} */ (getDomRef(doc, 'frame-error')),
     startBtn: getDomRef(doc, 'btn-start'),
     newcycleBtn: getDomRef(doc, 'btn-newcycle'),
     inspectorEl: getDomRef(doc, 'inspector'),
   };
 }
 
+/** @param {unknown} target @param {unknown} canvas @returns {boolean} */
 function isNonMarginControlTarget(target, canvas) {
   if (!target || target === canvas) return true;
-  const tag = String(target.tagName ?? '').toUpperCase();
+  const t = /** @type {{tagName?: unknown, isContentEditable?: boolean, closest?: unknown}} */ (target);
+  const tag = String(t.tagName ?? '').toUpperCase();
   if (tag === 'BUTTON' || tag === 'A' || tag === 'INPUT' || tag === 'TEXTAREA'
     || tag === 'SELECT' || tag === 'CANVAS') {
     return true;
   }
-  if (target.isContentEditable === true) return true;
-  if (typeof target.closest === 'function') {
+  if (t.isContentEditable === true) return true;
+  if (typeof t.closest === 'function') {
     try {
-      return target.closest(
+      return (/** @type {(selector: string) => unknown} */ (t.closest))(
         'button, a, input, textarea, select, canvas, #frame-error,'
         + ' #panels, #panel-minigame, [data-choice], [data-acquire-pending],'
         + ' [role="alert"], [role="dialog"]',
@@ -274,6 +305,7 @@ function isNonMarginControlTarget(target, canvas) {
   return tag !== 'BODY' && tag !== 'MAIN' && tag !== 'DIV' && tag !== 'HTML';
 }
 
+/** @param {unknown} title @param {unknown} detail @returns {string} */
 function normalizeErrorDetail(title, detail) {
   if (typeof detail === 'string' && detail.trim().length > 0) {
     return `${String(title ?? '').trim()}: ${detail.trim()}`;
@@ -281,8 +313,9 @@ function normalizeErrorDetail(title, detail) {
   return String(title ?? '');
 }
 
+/** @param {HTMLElement} el @param {any} win */
 function bindReloadRetryControl(el, win) {
-  const retry = typeof el.querySelector === 'function' ? el.querySelector('[data-frame-error-retry]') : null;
+  const retry = /** @type {HTMLElement | null} */ (typeof el.querySelector === 'function' ? el.querySelector('[data-frame-error-retry]') : null);
   if (!retry) return;
   retry.hidden = false;
   try {
@@ -302,7 +335,9 @@ function bindReloadRetryControl(el, win) {
   }
 }
 
+/** @param {{doc: Document | null | undefined, win: any, frameErrorEl: HTMLElement | null | undefined, gate: {isCurrent: (token: number) => boolean}, notify: (message: string) => void}} deps */
 function createFrameErrorController({ doc, win, frameErrorEl, gate, notify }) {
+  /** @param {unknown} title @param {string | {retryAction?: unknown, recovery?: unknown} | null} [detail] @returns {boolean} */
   function showFrameError(title, detail = null) {
     try {
       getDomRef(doc, 'boot-loading')?.remove?.();
@@ -310,17 +345,17 @@ function createFrameErrorController({ doc, win, frameErrorEl, gate, notify }) {
       /* expected: boot loading node already removed */
     }
     try {
-      const el = frameErrorEl ?? getDomRef(doc, 'frame-error');
+      const el = frameErrorEl ?? /** @type {HTMLElement | null} */ (getDomRef(doc, 'frame-error'));
       if (!el) return false;
       const recovery = typeof detail === 'object' && detail !== null
         ? (detail.retryAction ?? detail.recovery ?? 'reload')
         : 'reload';
       const combined = normalizeErrorDetail(title, detail);
       const textNode = typeof el.querySelector === 'function' ? el.querySelector('[data-frame-error-text]') : null;
-      if (textNode) textNode.textContent = frameErrorText(combined, { recovery });
+      if (textNode) textNode.textContent = frameErrorText(combined, { recovery: /** @type {string} */ (recovery) });
       el.hidden = false;
       bindReloadRetryControl(el, win);
-      const cont = typeof el.querySelector === 'function' ? el.querySelector('[data-frame-error-continue]') : null;
+      const cont = /** @type {HTMLElement | null} */ (typeof el.querySelector === 'function' ? el.querySelector('[data-frame-error-continue]') : null);
       if (cont) cont.hidden = recovery === 'reload';
       return true;
     } catch {
@@ -331,7 +366,7 @@ function createFrameErrorController({ doc, win, frameErrorEl, gate, notify }) {
 
   function hideFrameError() {
     try {
-      const el = frameErrorEl ?? getDomRef(doc, 'frame-error');
+      const el = frameErrorEl ?? /** @type {HTMLElement | null} */ (getDomRef(doc, 'frame-error'));
       if (!el) return false;
       el.hidden = true;
       return true;
@@ -341,11 +376,13 @@ function createFrameErrorController({ doc, win, frameErrorEl, gate, notify }) {
     }
   }
 
+  /** @param {unknown} error @param {number} [token] */
   function reportError(error, token) {
     if (token !== undefined && !gate.isCurrent(token)) return;
     const prefix = boundaryMessage(error);
-    const detail = error && typeof error === 'object' && typeof error.message === 'string'
-      ? error.message
+    const errObj = /** @type {{message?: unknown}} */ (error);
+    const detail = error && typeof error === 'object' && typeof errObj.message === 'string'
+      ? errObj.message
       : (error !== undefined && error !== null ? String(error) : '');
     notify(detail ? `${prefix}: ${detail}` : prefix);
     showFrameError(prefix, detail);
@@ -354,6 +391,7 @@ function createFrameErrorController({ doc, win, frameErrorEl, gate, notify }) {
   return { showFrameError, hideFrameError, reportError };
 }
 
+/** @param {{pack?: HostPackLike | null, win: any}} deps @returns {{lockActiveOrientation: () => Promise<boolean>, isOrientationLockHeld: () => boolean}} */
 function createOrientationController({ pack, win }) {
   let held = false;
 
@@ -386,6 +424,7 @@ function createOrientationController({ pack, win }) {
   };
 }
 
+/** @param {{pack?: HostPackLike | null, doc: Document | null, win: any, notify: (message: string) => void, lockActiveOrientation: () => any}} deps @returns {(options?: {silent?: boolean}) => any} */
 function createFullscreenController({ pack, doc, win, notify, lockActiveOrientation }) {
   const lockEscapeWhileFullscreen = () => {
     try {
@@ -416,7 +455,7 @@ function createFullscreenController({ pack, doc, win, notify, lockActiveOrientat
     }
   }
 
-  return function toggleFullscreen(options = {}) {
+  /** @type {(options?: {silent?: boolean}) => any} */ const toggleFullscreen = function (options = {}) {
     const silent = options?.silent === true;
     const failNotice = () => {
       if (silent) return;
@@ -449,7 +488,7 @@ function createFullscreenController({ pack, doc, win, notify, lockActiveOrientat
       }
       const attempt = typeof el.requestFullscreen === 'function'
         ? el.requestFullscreen()
-        : el.webkitRequestFullscreen();
+        : (/** @type {any} */ (el)).webkitRequestFullscreen();
       if (attempt && typeof attempt.then === 'function') {
         attempt.then(() => {
           lockActiveOrientation();
@@ -466,12 +505,15 @@ function createFullscreenController({ pack, doc, win, notify, lockActiveOrientat
       return null;
     }
   };
+  return toggleFullscreen;
 }
 
+/** @param {{pack?: HostPackLike | null, doc: Document | null, canvas: any, defaultW: number, defaultH: number}} deps */
 function createInputHelpers({ pack, doc, canvas, defaultW, defaultH }) {
-  let marginTapHandler = null;
-  let marginListener = null;
+  /** @type {((point: LogicalPoint, event: any) => void) | null} */ let marginTapHandler = null;
+  /** @type {((event: any) => void) | null} */ let marginListener = null;
 
+  /** @param {any} optionsOrGesture @param {any} isLiveArg @param {any} pointArg @param {any} releaseArg @returns {any} */
   function bindPackHostInput(optionsOrGesture, isLiveArg, pointArg, releaseArg) {
     const opts = optionsOrGesture && typeof optionsOrGesture === 'object'
       && ('gesture' in optionsOrGesture || 'isLive' in optionsOrGesture)
@@ -480,11 +522,16 @@ function createInputHelpers({ pack, doc, canvas, defaultW, defaultH }) {
     const owner = opts.owner ?? doc;
     const surface = opts.canvas ?? canvas;
     const isLive = typeof opts.isLive === 'function' ? opts.isLive : () => true;
-    const pointFn = typeof opts.point === 'function'
+    /** @type {(ev: any) => any} */ const pointFn = typeof opts.point === 'function'
       ? opts.point
       : (ev) => eventLogicalPoint(ev, defaultW, defaultH, { surface, packId: pack?.id ?? null });
     const releaseFn = typeof opts.release === 'function' ? opts.release : () => {};
-    let layout = null;
+    /** @type {any} */ let layout = null;
+    /** @param {any} ev @returns {any} */
+    const pointWithLayout = (ev) => {
+      layout?.sample();
+      return pointFn(ev);
+    };
     const boundary = installHostGestureBoundary({
       owner,
       gesture: opts.gesture,
@@ -493,10 +540,7 @@ function createInputHelpers({ pack, doc, canvas, defaultW, defaultH }) {
       release: releaseFn,
       ignore: opts.ignore ?? null,
       signal: opts.signal,
-      point: (ev) => {
-        layout?.sample();
-        return pointFn(ev);
-      },
+      point: pointWithLayout,
     });
     if (surface) {
       layout = observeHostLayout(surface, () => {
@@ -506,16 +550,19 @@ function createInputHelpers({ pack, doc, canvas, defaultW, defaultH }) {
     if (owner && typeof owner.addEventListener === 'function') {
       const isChromeKey = typeof opts.isChromeKey === 'function' ? opts.isChromeKey : () => false;
       for (const type of ['keydown', 'keyup']) {
-        owner.addEventListener(type, (event) => {
+        /** @param {any} event */
+        const chromeKeyGuard = (event) => {
           if (type === 'keydown' && isChromeKey(event)) return;
           if (isLive()) return;
           event.stopImmediatePropagation?.();
-        }, { capture: true, signal: opts.signal });
+        };
+        owner.addEventListener(type, chromeKeyGuard, { capture: true, signal: opts.signal });
       }
     }
     return boundary;
   }
 
+  /** @param {any} fn */
   function setMarginTapHandler(fn) {
     marginTapHandler = typeof fn === 'function' ? fn : null;
     if (!marginTapHandler) {
@@ -552,6 +599,7 @@ function createInputHelpers({ pack, doc, canvas, defaultW, defaultH }) {
   return { bindPackHostInput, setMarginTapHandler, dispose };
 }
 
+/** @param {unknown} doc @returns {boolean} */
 function isDocumentFullscreen(doc) {
   try {
     const legacyDoc = /** @type {Document & { webkitFullscreenElement?: Element | null }} */ (doc);
@@ -562,6 +610,7 @@ function isDocumentFullscreen(doc) {
   }
 }
 
+/** @param {any} win @returns {boolean} */
 function isCoarsePointerDevice(win) {
   try {
     return win?.matchMedia?.('(pointer: coarse)')?.matches === true;
@@ -571,10 +620,12 @@ function isCoarsePointerDevice(win) {
   }
 }
 
+/** @param {{doc: Document | null, win: any, orientation: {isOrientationLockHeld: () => boolean, lockActiveOrientation: () => any}, toggleFullscreen: (options?: {silent?: boolean}) => any}} deps */
 function createFirstGestureImmersive({ doc, win, orientation, toggleFullscreen }) {
   let installed = false;
   let fullscreenRequested = false;
 
+  /** @param {any} event */
   const attemptImmersive = (event) => {
     try {
       if (event && event.isTrusted === false) return;
@@ -604,7 +655,7 @@ function createFirstGestureImmersive({ doc, win, orientation, toggleFullscreen }
     }
   };
 
-  return function installFirstGestureImmersive({ signal = null } = {}) {
+  /** @type {(opts?: {signal?: AbortSignal | null}) => boolean} */ const installFirstGestureImmersive = function ({ signal = null } = {}) {
     if (installed || signal?.aborted) return false;
     if (!doc || typeof doc.addEventListener !== 'function') return false;
     if (!isCoarsePointerDevice(win)) return false;
@@ -621,13 +672,14 @@ function createFirstGestureImmersive({ doc, win, orientation, toggleFullscreen }
     }
     return true;
   };
+  return installFirstGestureImmersive;
 }
 
 /**
  * Create a pack-scoped browser host shell over the shared page DOM (`#game`,
  * `#status`, `#dialogue-live`, `.frame-wrap`, `#frame-error`, etc.).
  * @param {{
- *   pack?: Record<string, any> | null,
+ *   pack?: HostPackLike | null,
  *   search?: string,
  *   setDataPack?: boolean,
  *   doc?: Document | null,
@@ -654,9 +706,12 @@ export function createHostShell({
   const dom = collectShellDomRefs(doc);
   const gate = createGate();
   let noticeSeq = 0;
-  const defaultW = Number.isInteger(pack?.logical?.width) && pack.logical.width > 0 ? pack.logical.width : 240;
-  const defaultH = Number.isInteger(pack?.logical?.height) && pack.logical.height > 0 ? pack.logical.height : 400;
+  const packWidth = pack?.logical?.width;
+  const packHeight = pack?.logical?.height;
+  const defaultW = Number.isInteger(packWidth) && (/** @type {number} */ (packWidth)) > 0 ? (/** @type {number} */ (packWidth)) : 240;
+  const defaultH = Number.isInteger(packHeight) && (/** @type {number} */ (packHeight)) > 0 ? (/** @type {number} */ (packHeight)) : 400;
 
+  /** @param {unknown} message */
   function notify(message) {
     noticeSeq += 1;
     try {
@@ -701,6 +756,7 @@ export function createHostShell({
     ...dom,
     gate,
     issueRequest: () => gate.issue(),
+    /** @param {number} token @returns {boolean} */
     isCurrent: (token) => gate.isCurrent(token),
     notify,
     noticeSeqOf: () => noticeSeq,
@@ -710,12 +766,14 @@ export function createHostShell({
     toggleFullscreen,
     installFirstGestureImmersive,
     ...input,
+    /** @param {any} event @param {number} [logicalW] @param {number} [logicalH] @returns {LogicalPoint | null} */
     eventLogicalPoint: (event, logicalW = defaultW, logicalH = defaultH) => eventLogicalPoint(
       event,
       logicalW,
       logicalH,
       { surface: dom.canvas, packId: pack?.id ?? null },
     ),
+    /** @param {any} pointOrX @param {number} [arg2] @param {number} [arg3] @param {number} [arg4] @returns {LogicalPoint | null} */
     clampTouchToFrame: (pointOrX, arg2, arg3, arg4) => (
       pointOrX && typeof pointOrX === 'object'
         ? clampTouchToFrame(pointOrX, arg2 ?? defaultW, arg3 ?? defaultH)

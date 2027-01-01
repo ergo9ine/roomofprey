@@ -1,3 +1,4 @@
+// @ts-check
 /** Platform RGB565 render barrel: explicit named re-exports of every
  *  render565 module (no wildcard re-exports, no duplicate names). */
 

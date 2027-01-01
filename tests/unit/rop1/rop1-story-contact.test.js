@@ -2,6 +2,7 @@
 // Route plans are stimuli only; dispatch follows live native cursor contact
 // at the authored (floored) coordinates, misses dispatch nothing, and a
 // positive contact that disagrees with the guided event fails closed.
+import '../../../src/packs/rop1/core/patches/index.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';

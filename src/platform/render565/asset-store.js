@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Generic async LRU cache for decoded Image565 surfaces plus a bounded
  * derived-background cache: entry/byte budgeting, in-flight deduplication,
@@ -21,12 +22,73 @@
  * injected `isPack1AssetUrl` hook when present.
  */
 
+/**
+ * @typedef {object} DecodedSurface
+ * @property {number} [width]
+ * @property {number} [height]
+ * @property {Uint16Array} [words]
+ * @property {Uint8Array} [alpha]
+ */
+
+/** @typedef {(url: string, signal?: AbortSignal) => Promise<Uint8Array>} FetchBytesFn */
+/** @typedef {(bytes: Uint8Array, opts: any) => Promise<any>} DecodePngFn */
+/** @typedef {(source: any, count: number) => any} DeriveInvertedFn */
+/** @typedef {() => any} ResolvePolicyFn */
+/** @typedef {(url: string) => boolean} IsPack1AssetUrlFn */
+/** @typedef {(url: string, format: string, ctx: any) => ({ packSuffix?: string, policySuffix?: string } | null | undefined)} ResolveCacheSuffixesFn */
+
+/**
+ * @typedef {object} AssetStore565Options
+ * @property {FetchBytesFn | null} [fetchBytes]
+ * @property {DecodePngFn | null} [decodePng]
+ * @property {DeriveInvertedFn | null} [deriveInverted]
+ * @property {number} [maxEntries]
+ * @property {number} [maxBytes]
+ * @property {number} [maxDerived]
+ * @property {number} [timeoutMs]
+ * @property {ResolvePolicyFn | null} [resolvePolicy]
+ * @property {IsPack1AssetUrlFn | null} [isPack1AssetUrl]
+ * @property {IsPack1AssetUrlFn | null} [resolvePack1Url]
+ * @property {ResolveCacheSuffixesFn | null} [resolveCacheSuffixes]
+ */
+
+/**
+ * @typedef {object} LoadImageOptions
+ * @property {boolean} [discardGamma]
+ * @property {boolean} [nativeRgb565]
+ * @property {boolean} [pack1]
+ * @property {any} [policy]
+ * @property {string} [packSuffix]
+ * @property {string} [policySuffix]
+ * @property {string} [kind]
+ * @property {boolean} [preserveAlpha]
+ * @property {boolean} [restoreOpaqueBlack]
+ */
+
+/**
+ * @typedef {object} DecodeImageOpts
+ * @property {string} format
+ * @property {string} url
+ * @property {any} policy
+ * @property {boolean | undefined} pack1
+ * @property {boolean} discardGamma
+ * @property {boolean} nativeRgb565
+ * @property {string} [kind]
+ * @property {boolean} [preserveAlpha]
+ * @property {boolean} [restoreOpaqueBlack]
+ */
+
 /** Bounded decoded-image cache limits (LRU; protects hot sprites/UI/rooms). */
 export const MAX_IMAGE_CACHE_ENTRIES = 256;
 export const MAX_IMAGE_CACHE_BYTES = 32 * 1024 * 1024;
 export const MAX_DERIVED_BACKGROUNDS = 8;
 
-/** Byte weight of one decoded surface for the cache byte budget. */
+/**
+ * Byte weight of one decoded surface for the cache byte budget.
+ *
+ * @param {DecodedSurface | null | undefined} surface
+ * @returns {number}
+ */
 export function image565ByteWeight(surface) {
   if (surface && surface.words instanceof Uint16Array && surface.alpha instanceof Uint8Array) {
     return surface.words.byteLength + surface.alpha.byteLength;
@@ -37,22 +99,43 @@ export function image565ByteWeight(surface) {
   return Math.trunc(width) * Math.trunc(height) * 4;
 }
 
-/** Cache key for one decoded image; the suffixes keep modes separate. */
+/**
+ * Cache key for one decoded image; the suffixes keep modes separate.
+ *
+ * @param {string} url
+ * @param {{ discardGamma?: boolean, nativeRgb565?: boolean, packSuffix?: string, policySuffix?: string }} [opts]
+ * @returns {string}
+ */
 export function buildAssetCacheKey(url, { discardGamma = false, nativeRgb565 = false, packSuffix = '', policySuffix = '' } = {}) {
   const gamma = discardGamma ? '::native-png-gamma' : '';
   const native565 = nativeRgb565 ? '::native-png-565' : '';
   return `${url}${gamma}${native565}${packSuffix}${policySuffix}`;
 }
 
+/**
+ * @param {number} value
+ * @param {number} fallback
+ * @returns {number}
+ */
 function positiveIntOr(value, fallback) {
   return Number.isInteger(value) && value > 0 ? value : fallback;
 }
 
+/**
+ * @param {number} value
+ * @param {number} fallback
+ * @returns {number}
+ */
 function positiveNumberOr(value, fallback) {
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
-/** Validate a derived-background inversion count (integer >= 0). */
+/**
+ * Validate a derived-background inversion count (integer >= 0).
+ *
+ * @param {number} count
+ * @returns {number}
+ */
 function validateDeriveCount(count) {
   if (!Number.isInteger(count) || count < 0) {
     throw new RangeError(`background: invertCount must be an integer >= 0, got ${count}`);
@@ -60,24 +143,49 @@ function validateDeriveCount(count) {
   return count;
 }
 
+/**
+ * @param {string} message
+ * @param {any} cause
+ * @returns {Error}
+ */
 function errorWithCause(message, cause) {
   return cause === undefined ? new Error(message) : new Error(message, { cause });
 }
 
+/**
+ * @param {any} cause
+ * @param {string} prefix
+ * @returns {boolean}
+ */
 function messageStartsWith(cause, prefix) {
   return typeof cause?.message === 'string' && cause.message.startsWith(prefix);
 }
 
+/**
+ * @param {any} cause
+ * @returns {boolean}
+ */
 function isTimeoutCause(cause) {
   return cause?.name === 'TimeoutError';
 }
 
+/**
+ * @param {any} cause
+ * @param {any} signal
+ * @returns {boolean}
+ */
 function isAbortCause(cause, signal) {
   if (cause?.name === 'AbortError') return true;
   return Boolean(signal?.aborted && cause === signal.reason && cause?.name !== 'TimeoutError');
 }
 
-/** Default byte source: fetch one URL as bytes, honouring an abort signal. */
+/**
+ * Default byte source: fetch one URL as bytes, honouring an abort signal.
+ *
+ * @param {string} url
+ * @param {AbortSignal | undefined} signal
+ * @returns {Promise<Uint8Array>}
+ */
 async function defaultFetchBytes(url, signal) {
   const res = await (signal ? globalThis.fetch(url, { signal }) : globalThis.fetch(url));
   if (signal?.aborted) throw signal.reason;
@@ -94,6 +202,9 @@ async function defaultFetchBytes(url, signal) {
  * cache-key suffixes per load.
  */
 export class AssetStore565 {
+  /**
+   * @param {AssetStore565Options} [options]
+   */
   constructor({
     fetchBytes = null,
     decodePng = null,
@@ -135,7 +246,12 @@ export class AssetStore565 {
     return this._cacheBytes;
   }
 
-  /** Effective policy: explicit argument, then the injected resolver, then null. */
+  /**
+   * Effective policy: explicit argument, then the injected resolver, then null.
+   *
+   * @param {any} policy
+   * @returns {any}
+   */
   resolveEffectivePolicy(policy) {
     if (policy !== null && policy !== undefined) return policy;
     if (typeof this.resolvePolicy === 'function') {
@@ -145,7 +261,14 @@ export class AssetStore565 {
     return null;
   }
 
-  /** Format a fetch-phase failure (timeout/abort/prefixed pass through). */
+  /**
+   * Format a fetch-phase failure (timeout/abort/prefixed pass through).
+   *
+   * @param {string} url
+   * @param {any} cause
+   * @param {any} signal
+   * @returns {any}
+   */
   createFetchError(url, cause, signal) {
     if (isTimeoutCause(cause)) return cause;
     if (isAbortCause(cause, signal)) return this.createAbortError(url, cause);
@@ -153,7 +276,14 @@ export class AssetStore565 {
     return errorWithCause(`renderer: cannot fetch ${url}`, cause);
   }
 
-  /** Format a decode-phase failure (timeout/abort/prefixed pass through). */
+  /**
+   * Format a decode-phase failure (timeout/abort/prefixed pass through).
+   *
+   * @param {string} url
+   * @param {any} cause
+   * @param {any} signal
+   * @returns {any}
+   */
   createDecodeError(url, cause, signal) {
     if (isTimeoutCause(cause)) return cause;
     if (isAbortCause(cause, signal)) return this.createAbortError(url, cause);
@@ -161,26 +291,45 @@ export class AssetStore565 {
     return errorWithCause(`renderer: cannot load ${url}: ${cause?.message ?? cause}`, cause);
   }
 
-  /** Format an abort failure. */
+  /**
+   * Format an abort failure.
+   *
+   * @param {string} url
+   * @param {any} cause
+   * @returns {Error}
+   */
   createAbortError(url, cause) {
     const error = errorWithCause(`renderer: image load aborted: ${url}`, cause);
     error.name = 'AbortError';
     return error;
   }
 
-  /** Format a timeout failure (also used as the abort signal reason). */
+  /**
+   * Format a timeout failure (also used as the abort signal reason).
+   *
+   * @param {string} url
+   * @param {number} timeoutMs
+   * @returns {Error}
+   */
   createTimeoutError(url, timeoutMs) {
     const error = new Error(`renderer: image load timed out (${timeoutMs}ms): ${url}`);
     error.name = 'TimeoutError';
     return error;
   }
 
-  /** Apply the optional asset-load timeout around one decode task. */
+  /**
+   * Apply the optional asset-load timeout around one decode task.
+   *
+   * @param {Promise<any>} load
+   * @param {{ timeoutMs: number, url: string, controller: AbortController | null }} opts
+   * @returns {Promise<any>}
+   */
   loadWithTimeout(load, { timeoutMs, url, controller }) {
     if (timeoutMs <= 0) return load;
     return new Promise((resolve, reject) => {
       let settled = false;
-      let timer = null;
+      /** @type {any} */ let timer = null;
+      /** @type {(finish: (value: any) => void, value: any) => void} */
       const settle = (finish, value) => {
         if (settled) return;
         settled = true;
@@ -199,7 +348,14 @@ export class AssetStore565 {
     });
   }
 
-  /** Cache-key suffixes for one load: explicit options, then the injected hook. */
+  /**
+   * Cache-key suffixes for one load: explicit options, then the injected hook.
+   *
+   * @param {string} url
+   * @param {string} format
+   * @param {any} ctx
+   * @returns {{ packSuffix: any, policySuffix: any }}
+   */
   cacheSuffixes(url, format, ctx) {
     const fallback = { packSuffix: ctx.packSuffix, policySuffix: ctx.policySuffix };
     if (typeof this.resolveCacheSuffixes !== 'function') return fallback;
@@ -215,6 +371,11 @@ export class AssetStore565 {
    * Load and cache one image. The cache key combines the gamma/native-565
    * flags with the pack/policy suffixes, so callers can keep modes
    * separate. Cache hits refresh LRU recency.
+   *
+   * @param {string} url
+   * @param {string} format
+   * @param {LoadImageOptions} [options]
+   * @returns {Promise<any>}
    */
   loadImage(url, format, {
     discardGamma = false, nativeRgb565 = false, pack1, policy = null,
@@ -246,6 +407,7 @@ export class AssetStore565 {
     }
     const timeoutMs = this.timeoutMs;
     const controller = timeoutMs > 0 ? new AbortController() : null;
+    /** @type {DecodeImageOpts} */
     const decodeOpts = {
       format, url, policy: effectivePolicy, pack1: usePack1, discardGamma, nativeRgb565,
     };
@@ -260,7 +422,7 @@ export class AssetStore565 {
         throw this.createFetchError(url, err, controller?.signal);
       }
       try {
-        return await this.decodePng(bytes, decodeOpts);
+        return await (/** @type {DecodePngFn} */ (this.decodePng))(bytes, decodeOpts);
       } catch (err) {
         throw this.createDecodeError(url, err, controller?.signal);
       }
@@ -270,7 +432,12 @@ export class AssetStore565 {
     return task;
   }
 
-  /** LRU bookkeeping for one decode task: byte budget plus failed-load eviction. */
+  /**
+   * LRU bookkeeping for one decode task: byte budget plus failed-load eviction.
+   *
+   * @param {string} key
+   * @param {Promise<any>} task
+   */
   trackImageTask(key, task) {
     const prevMeta = this.cacheMeta.get(key);
     if (prevMeta && prevMeta.bytes > 0) {
@@ -300,7 +467,12 @@ export class AssetStore565 {
     });
   }
 
-  /** Oldest evictable key: settled entries first, then any unprotected entry. */
+  /**
+   * Oldest evictable key: settled entries first, then any unprotected entry.
+   *
+   * @param {string | null} protectKey
+   * @returns {string | null}
+   */
   findVictim(protectKey) {
     for (const candidate of this.cache.keys()) {
       if (candidate === protectKey) continue;
@@ -313,7 +485,11 @@ export class AssetStore565 {
     return null;
   }
 
-  /** Evict least-recently-used entries once entry/byte limits are exceeded. */
+  /**
+   * Evict least-recently-used entries once entry/byte limits are exceeded.
+   *
+   * @param {string | null} [protectKey]
+   */
   evict(protectKey = null) {
     while (this.cache.size > this.maxEntries || this._cacheBytes > this.maxBytes) {
       const victim = this.findVictim(protectKey);
@@ -339,6 +515,11 @@ export class AssetStore565 {
    * Derived background converted `count` times: `count === 0` returns the
    * source untouched; other counts are cached per source URL + count
    * (bounded; oldest evicted first, hits refresh recency).
+   *
+   * @param {any} source
+   * @param {string} url
+   * @param {number} count
+   * @returns {any}
    */
   getDerivedBackground(source, url, count) {
     validateDeriveCount(count);

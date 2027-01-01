@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Canonical RGB565 surface rasterization & wide-part effect blitting primitives
  * (Packs 2–4, `E10` §2.2 / Phase 2B `DUP-13`).
@@ -25,9 +26,12 @@ for (let i = 0; i < 32; i += 1) UP5[i] = (i << 3) | (i >> 2);
 const UP6 = new Uint8Array(64);
 for (let i = 0; i < 64; i += 1) UP6[i] = (i << 2) | (i >> 4);
 
+/** @param {number} v @returns {number} */
 const upscale5 = (v) => UP5[v & 0x1f];
+/** @param {number} v @returns {number} */
 const upscale6 = (v) => UP6[v & 0x3f];
 
+/** @type {Readonly<Record<number, string>>} */
 const FALLBACK_COMPOSITE = Object.freeze({
   1: 'darken',
   2: 'lighten',
@@ -38,6 +42,7 @@ const FALLBACK_COMPOSITE = Object.freeze({
 
 /* ----------------------------------------------------- wide-part constants */
 
+/** @type {Readonly<Record<number, string>>} */
 export const EFFECT_WIDE_BLEND_NAMES = Object.freeze({
   0: 'copy',
   1: 'darken',
@@ -59,33 +64,159 @@ export const EFFECT_WIDE_BLEND_NAMES = Object.freeze({
   17: 'invert',
 });
 
+/** @type {Readonly<Record<number, readonly [boolean, boolean]>>} */
 const WIDE_FLIP_MIRROR = Object.freeze({
-  0x10: Object.freeze([false, false]),
-  8: Object.freeze([true, false]),
-  4: Object.freeze([false, true]),
-  0x0c: Object.freeze([true, true]),
+  0x10: Object.freeze(/** @type {[boolean, boolean]} */ ([false, false])),
+  8: Object.freeze(/** @type {[boolean, boolean]} */ ([true, false])),
+  4: Object.freeze(/** @type {[boolean, boolean]} */ ([false, true])),
+  0x0c: Object.freeze(/** @type {[boolean, boolean]} */ ([true, true])),
 });
 
+/** @type {Readonly<Record<number, readonly [boolean, boolean]>>} */
 const WIDE_TRANSPOSE_MIRROR = Object.freeze({
-  0x10: Object.freeze([false, true]),
-  8: Object.freeze([true, true]),
-  4: Object.freeze([false, false]),
-  0x0c: Object.freeze([true, false]),
+  0x10: Object.freeze(/** @type {[boolean, boolean]} */ ([false, true])),
+  8: Object.freeze(/** @type {[boolean, boolean]} */ ([true, true])),
+  4: Object.freeze(/** @type {[boolean, boolean]} */ ([false, false])),
+  0x0c: Object.freeze(/** @type {[boolean, boolean]} */ ([true, false])),
 });
 
+/** @type {Readonly<Record<number, number>>} */
 const WIDE_FOLD_180 = Object.freeze({ 0x10: 0x0c, 8: 4, 4: 8, 0x0c: 0x10 });
 
-/** Evaluate one 5-bit blend-table cell (defaults to Pack 2 `mode5Divisor: 32`). */
+/**
+ * @typedef {object} RasterCanvasContext
+ * @property {number} globalAlpha
+ * @property {string} fillStyle
+ * @property {(x: number, y: number, w: number, h: number) => void} fillRect
+ * @property {() => void} save
+ * @property {() => void} restore
+ * @property {(x: number, y: number) => void} translate
+ * @property {(x: number, y: number) => void} scale
+ * @property {(...args: any[]) => void} drawImage
+ * @property {(x: number, y: number, w: number, h: number) => { data: Uint8ClampedArray }} getImageData
+ * @property {(img: { data: Uint8ClampedArray }, x: number, y: number) => void} putImageData
+ * @property {{ width: number, height: number, ownerDocument?: Document }} canvas
+ * @property {{ words?: unknown, width?: number, height?: number, markDirty?: () => void, clip?: unknown }} [fb]
+ * @typedef {object} WideBox
+ * @property {number} left
+ * @property {number} top
+ * @property {number} width
+ * @property {number} height
+ * @typedef {object} WideTempCanvas
+ * @property {HTMLCanvasElement} canvas
+ * @property {RasterCanvasContext} ctx
+ * @typedef {object} WideSrcPixels
+ * @property {number} width
+ * @property {number} height
+ * @property {Uint8ClampedArray} px
+ * @typedef {{ a5: number, a5inv: number, a6: number, a6inv: number, opaque: boolean }} AlphaWeights
+ * @typedef {object} WideLeafParams
+ * @property {Uint8Array | null} flatTable
+ * @property {(blend: number, s: number, d: number) => number | null} tableValue
+ * @property {AlphaWeights} weights
+ * @typedef {object} WideSample
+ * @property {number} left
+ * @property {number} top
+ * @property {number} sw
+ * @property {number} sh
+ * @property {boolean} mirrorU
+ * @property {boolean} mirrorV
+ * @property {boolean} transpose
+ * @property {number} stepU
+ * @property {number} stepV
+ * @typedef {object} WideLeaf565Like
+ * @property {((blend: number, s: number, d: number) => number | null)} [tableValue]
+ * @property {Uint8Array} [table]
+ * @property {number} [mode5Divisor]
+ * @property {unknown} [alphaRevision]
+ * @typedef {object} FbWordsLike
+ * @property {Uint16Array} words
+ * @property {number} width
+ * @property {number} height
+ * @property {() => void} [markDirty]
+ * @typedef {object} Fb565Like
+ * @property {number} width
+ * @property {number} height
+ * @property {number} ox
+ * @property {number} oy
+ * @property {boolean} exact
+ * @property {RasterCanvasContext} ctx
+ * @property {Uint16Array} [data]
+ * @property {(x0: number, y0: number, x1: number, y1: number) => boolean} lock
+ * @property {(x: number, y: number) => number} get
+ * @property {(x: number, y: number, v: number) => void} set
+ * @property {() => void} commit
+ * @property {(x0: number, y0: number, x1: number, y1: number, word: number) => void} fillOpaque
+ * @property {(() => boolean)} [isBatchLocked]
+ * @property {((x0: number, y0: number, x1: number, y1: number) => boolean)} [beginBatch]
+ * @property {(() => void)} [endBatch]
+ * @typedef {object} WidePartInput
+ * @property {string} [op]
+ * @property {unknown} [child]
+ * @property {unknown} [key]
+ * @property {number} [left]
+ * @property {number} [top]
+ * @property {number} [x]
+ * @property {number} [y]
+ * @property {number} [boxW]
+ * @property {number} [boxH]
+ * @property {number} [anchorWidth]
+ * @property {number} [anchorHeight]
+ * @property {number} [mode]
+ * @property {number} [scale]
+ * @property {number} [alpha255]
+ * @property {number} [angle]
+ * @property {{ arg4?: number, arg5?: number, arg6?: number, arg7?: number }} [effectParams]
+ * @property {[number, number, number, number] | null} [clip]
+ * @property {WideLeaf565Like | null} [leaf565]
+ * @typedef {object} WideAudit
+ * @property {string} slot
+ * @property {unknown} id
+ * @property {unknown} child
+ * @property {number | undefined} blend
+ * @property {string | null} blendName
+ * @property {number | undefined} alpha255
+ * @property {number | undefined} flip
+ * @property {number | undefined} angle
+ * @property {boolean | null} mirrorX
+ * @property {boolean | null} mirrorY
+ * @property {number[]} box
+ * @property {string | null} fallback
+ * @typedef {object} WidePartInfo
+ * @property {number | undefined} blend
+ * @property {number | undefined} alpha255
+ * @property {number | undefined} angle
+ * @property {number | undefined} flip
+ * @property {boolean} transpose
+ * @property {number} scaleX
+ * @property {number} scaleY
+ * @property {WideBox} box
+ * @property {WideAudit} audit
+ */
+
+/**
+ * Evaluate one 5-bit blend-table cell (defaults to Pack 2 `mode5Divisor: 32`).
+ * @param {number} blend
+ * @param {number} s
+ * @param {number} d
+ * @param {31 | 32} [mode5Divisor]
+ * @returns {number | null}
+ */
 export function effectBlendTableValue(blend, s, d, mode5Divisor = 32) {
   return blendTableValue565(blend, s, d, { mode5Divisor });
 }
 
-/** Fold `(flip, angle)` to source-part mirrors `[mirrorU, mirrorV]`, or `null`. */
+/**
+ * Fold `(flip, angle)` to source-part mirrors `[mirrorU, mirrorV]`, or `null`.
+ * @param {number} flip
+ * @param {number} angle
+ * @returns {readonly [boolean, boolean] | null}
+ */
 export function resolveWidePartMirror(flip, angle) {
   if (angle === 0) return WIDE_FLIP_MIRROR[flip] ?? null;
   if (angle === 180) {
     const base = WIDE_FLIP_MIRROR[flip];
-    return base ? [!base[0], !base[1]] : null;
+    return base ? /** @type {readonly [boolean, boolean]} */ ([!base[0], !base[1]]) : null;
   }
   if (angle === 90) return WIDE_TRANSPOSE_MIRROR[flip] ?? null;
   if (angle === 270) {
@@ -98,6 +229,8 @@ export function resolveWidePartMirror(flip, angle) {
 /**
  * Promote or override a sprite part with `SP_drawSpriteEff` blend & byte alpha.
  * Shared verbatim by Pack 2 (`render/rop2/room.js`) and Pack 3 (`render/rop3/room.js`).
+ * @param {Record<string, any>} part
+ * @param {{ blend: number, alpha255: number }} options
  */
 export function applyObjectEffect(part, { blend, alpha255 }) {
   const b = blend & 0xff;
@@ -128,8 +261,15 @@ export function applyObjectEffect(part, { blend, alpha255 }) {
 
 /* ----------------------------------------------------- wide-part rasterizer */
 
+/** @type {WeakMap<object, WideSrcPixels>} */
 const wideSrcCache = new WeakMap();
 
+/**
+ * @param {{ canvas?: { ownerDocument?: Document } } | null | undefined} ctx
+ * @param {number} w
+ * @param {number} h
+ * @returns {WideTempCanvas}
+ */
 function createTempFromOwner(ctx, w, h) {
   const owner = ctx?.canvas?.ownerDocument;
   if (!owner || typeof owner.createElement !== 'function') {
@@ -138,9 +278,10 @@ function createTempFromOwner(ctx, w, h) {
   const canvas = owner.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
-  return { canvas, ctx: canvas.getContext('2d', { willReadFrequently: true }) };
+  return { canvas, ctx: /** @type {RasterCanvasContext} */ (/** @type {unknown} */ (canvas.getContext('2d', { willReadFrequently: true }))) };
 }
 
+/** @param {{ width: number, height: number, words: Uint16Array, alpha: Uint8Array }} image @returns {Uint8ClampedArray} */
 function expandImage565Pixels(image) {
   const count = image.width * image.height;
   const px = new Uint8ClampedArray(count * 4);
@@ -155,6 +296,7 @@ function expandImage565Pixels(image) {
   return px;
 }
 
+/** @param {any} ctx @param {any} image @param {((w: number, h: number) => WideTempCanvas) | null | undefined} makeTemp @returns {WideSrcPixels} */
 function wideSrcPixels(ctx, image, makeTemp) {
   if (image?.words instanceof Uint16Array && image?.alpha instanceof Uint8Array) {
     let hit = wideSrcCache.get(image);
@@ -178,6 +320,7 @@ function wideSrcPixels(ctx, image, makeTemp) {
   return hit;
 }
 
+/** @param {number} sr @param {number} sg @param {number} sb @returns {number} */
 function grayWordFromRgb(sr, sg, sb) {
   const sum = 3 * ((sr >> 3) << 3) + 16 * (sg >> 2) + ((sb >> 3) << 3);
   const gray8 = sum >> 3;
@@ -185,13 +328,14 @@ function grayWordFromRgb(sr, sg, sb) {
   return (((gray8 >> 3) << 11) | ((gray8 >> 2) << 5) | (sum >> 6)) & 0xffff;
 }
 
-function blendPixelWord(sr, sg, sb, dr, dg, db, blend, tableValue, weights) {
+/** @param {{ sr: number, sg: number, sb: number, dr: number, dg: number, db: number, blend: number, tableValue: (blend: number, s: number, d: number) => number | null, weights: AlphaWeights }} opts @returns {number} */
+function blendPixelWord({ sr, sg, sb, dr, dg, db, blend, tableValue, weights }) {
   const dR = dr >> 3;
   const dB = db >> 3;
   const dG5 = (dg >> 2) >> 1;
-  const tR = tableValue(blend, sr >> 3, dR);
-  const tB = tableValue(blend, sb >> 3, dB);
-  const tG = tableValue(blend, (sg >> 2) >> 1, dG5);
+  const tR = /** @type {number} */ (tableValue(blend, sr >> 3, dR));
+  const tB = /** @type {number} */ (tableValue(blend, sb >> 3, dB));
+  const tG = /** @type {number} */ (tableValue(blend, (sg >> 2) >> 1, dG5));
   if (weights.opaque) {
     return ((tR << 11) | ((tG << 6) & 0x7e0) | (tB & 0x1f)) & 0xffff;
   }
@@ -201,6 +345,7 @@ function blendPixelWord(sr, sg, sb, dr, dg, db, blend, tableValue, weights) {
   return ((oR << 11) | (oG6 & 0x7e0) | (oB & 0x1f)) & 0xffff;
 }
 
+/** @param {number} alpha255 @param {boolean} rev @returns {AlphaWeights} */
 function computeAlphaWeights(alpha255, rev) {
   const a5 = (alpha255 >> 3) + (rev ? 1 : 0);
   const a6 = ((alpha255 & 0xf8) >> 2) + (rev ? 2 : 0);
@@ -213,6 +358,7 @@ function computeAlphaWeights(alpha255, rev) {
   };
 }
 
+/** @param {number} canvasW @param {number} canvasH @param {WideBox} box @param {[number, number, number, number] | null | undefined} clip @returns {{ x0: number, y0: number, x1: number, y1: number }} */
 function resolveClippedBounds(canvasW, canvasH, box, clip) {
   const cx0 = clip ? Math.max(0, clip[0]) : 0;
   const cy0 = clip ? Math.max(0, clip[1]) : 0;
@@ -225,9 +371,11 @@ function resolveClippedBounds(canvasW, canvasH, box, clip) {
   return { x0, y0, x1, y1 };
 }
 
+/** @param {WideLeaf565Like | null | undefined} leaf565 @param {number} alpha255 @returns {WideLeafParams} */
 function resolveWideLeafParams(leaf565, alpha255) {
   const rev = Boolean(leaf565?.alphaRevision);
   const customTableValue = typeof leaf565?.tableValue === 'function' ? leaf565.tableValue : null;
+  /** @type {Uint8Array | null} */
   let flatTable = null;
   if (leaf565?.table instanceof Uint8Array) {
     flatTable = leaf565.table;
@@ -243,6 +391,7 @@ function resolveWideLeafParams(leaf565, alpha255) {
   };
 }
 
+/** @param {number} sw @param {number} sh @param {WideBox} box @param {boolean} mirrorU @param {boolean} mirrorV @param {boolean} transpose @returns {WideSample} */
 function wideSampleContext(sw, sh, box, mirrorU, mirrorV, transpose) {
   const du = transpose ? box.height : box.width;
   const dv = transpose ? box.width : box.height;
@@ -259,6 +408,7 @@ function wideSampleContext(sw, sh, box, mirrorU, mirrorV, transpose) {
   };
 }
 
+/** @param {number} x @param {number} y @param {WideSample} sample @returns {number} */
 function wideSampleIndex(x, y, sample) {
   const iu = sample.transpose ? y - sample.top : x - sample.left;
   const iv = sample.transpose ? x - sample.left : y - sample.top;
@@ -270,6 +420,7 @@ function wideSampleIndex(x, y, sample) {
   return vv * sample.sw + uu;
 }
 
+/** @param {Uint8ClampedArray} sp @param {WideSample} sample @param {number} x @param {number} y @returns {[number, number, number] | null} */
 function wideSrcPixelAt(sp, sample, x, y) {
   const srcIdx = wideSampleIndex(x, y, sample);
   if (srcIdx < 0) return null;
@@ -288,17 +439,18 @@ function wideSrcPixelAt(sp, sample, x, y) {
  * packed 6-bit green is `g8 >> 2`, `dB = b8 >> 3`), so results are
  * 0-diff against the `getImageData` branch for every blend/alpha leaf.
  */
+/** @param {number} sr @param {number} sg @param {number} sb @param {number} dstWord @param {number} blend @param {WideLeafParams} params @returns {number} */
 function wideBlendedWord(sr, sg, sb, dstWord, blend, params) {
   if (blend === 16) return grayWordFromRgb(sr, sg, sb);
   const { flatTable, tableValue, weights } = params;
   if (!flatTable) {
-    return blendPixelWord(
+    return blendPixelWord({
       sr, sg, sb,
-      upscale5(dstWord >> 11),
-      upscale6((dstWord >> 5) & 0x3f),
-      upscale5(dstWord & 0x1f),
+      dr: upscale5(dstWord >> 11),
+      dg: upscale6((dstWord >> 5) & 0x3f),
+      db: upscale5(dstWord & 0x1f),
       blend, tableValue, weights,
-    );
+    });
   }
   const base = blend << 10;
   const dR = dstWord >> 11;
@@ -322,6 +474,7 @@ function wideBlendedWord(sr, sg, sb, dstWord, blend, params) {
  * (`ctx.fb.words`): zero `getImageData`/`putImageData`, zero temp
  * canvases for `Image565` sources, `fb.clip` honoured.
  */
+/** @param {any} ctx @param {FbWordsLike} fb @param {any} image @param {{ box: WideBox, blend: number, alpha255: number, mirrorU: boolean, mirrorV: boolean, transpose: boolean, makeTemp: ((w: number, h: number) => WideTempCanvas) | null | undefined, clip: [number, number, number, number] | null | undefined, leaf565: WideLeaf565Like | null | undefined }} args @returns {number} */
 function paintWidePartWords(ctx, fb, image, args) {
   const { box, blend, alpha255, mirrorU, mirrorV, transpose, makeTemp, clip, leaf565 } = args;
   const src = wideSrcPixels(ctx, image, makeTemp);
@@ -356,11 +509,18 @@ function paintWidePartWords(ctx, fb, image, args) {
  * Exact RGB565 per-pixel rasterizer for one wide sprite part (`RotateEx` /
  * blending / gray leaves). Accepts optional `leaf565 = { tableValue, alphaRevision }`
  * for Pack 3's `GM_RevisionAlpha565` (`FF-08`).
+ * @param {RasterCanvasContext} ctx
+ * @param {any} image
+ * @param {WideBox} box
+ * @param {number} blend
+ * @param {number} alpha255
+ * @param {...any} rest
+ * @returns {number}
  */
 export function paintWidePart565(ctx, image, box, blend, alpha255, ...rest) {
   const [mirrorU, mirrorV, transpose, makeTemp = null, clip = null, leaf565 = null] = rest;
   if (ctx?.fb?.words instanceof Uint16Array) {
-    return paintWidePartWords(ctx, ctx.fb, image, {
+    return paintWidePartWords(ctx, /** @type {FbWordsLike} */ (ctx.fb), image, {
       box, blend, alpha255, mirrorU, mirrorV, transpose, makeTemp, clip, leaf565,
     });
   }
@@ -393,6 +553,7 @@ export function paintWidePart565(ctx, image, box, blend, alpha255, ...rest) {
   return written;
 }
 
+/** @param {RasterCanvasContext} ctx @param {any} image @param {WideBox} box @param {number} alpha255 @param {boolean} mirrorX @param {boolean} mirrorY @returns {void} */
 function paintWidePartFallback(ctx, image, box, alpha255, mirrorX, mirrorY) {
   ctx.save();
   ctx.globalAlpha = Math.min(1, Math.max(0, alpha255 / 255));
@@ -402,24 +563,27 @@ function paintWidePartFallback(ctx, image, box, alpha255, mirrorX, mirrorY) {
   ctx.restore();
 }
 
+/** @param {{ slot: string, id: unknown }} plan @param {WidePartInput} part @returns {WidePartInfo} */
 function buildWidePartContext(plan, part) {
   const params = part.effectParams || {};
   const blend = part.scale;
   const alpha255 = part.alpha255 ?? params.arg7;
   const angle = part.angle ?? params.arg6;
   const flip = part.mode;
-  const box = {
+  /** @type {WideBox} */
+  const box = /** @type {WideBox} */ ({
     left: part.left ?? part.x,
     top: part.top ?? part.y,
     width: part.boxW ?? part.anchorWidth,
     height: part.boxH ?? part.anchorHeight,
-  };
+  });
+  /** @type {WideAudit} */
   const audit = {
     slot: plan.slot,
     id: plan.id,
     child: part.child,
     blend,
-    blendName: EFFECT_WIDE_BLEND_NAMES[blend] ?? null,
+    blendName: EFFECT_WIDE_BLEND_NAMES[/** @type {number} */ (blend)] ?? null,
     alpha255,
     flip,
     angle,
@@ -441,35 +605,44 @@ function buildWidePartContext(plan, part) {
   };
 }
 
+/** @param {{ slot: string, id: unknown }} plan @param {WidePartInput} part @param {WidePartInfo} info @returns {{ audit: WideAudit, skipped: string } | { audit: WideAudit, pixels: number } | null} */
 function validateWidePartSkip(plan, part, info) {
   const { box, alpha255, blend, audit } = info;
   const boxOk = Number.isInteger(box.left) && Number.isInteger(box.top)
     && Number.isInteger(box.width) && Number.isInteger(box.height);
   if (!boxOk) return { audit, skipped: `${plan.slot}:unresolved-wide-box-${part.child}` };
   if (box.width <= 0 || box.height <= 0) return { audit, skipped: `${plan.slot}:empty-wide-box-${part.child}` };
-  if (!Number.isInteger(alpha255) || alpha255 < 0 || alpha255 > 255) {
+  if (!Number.isInteger(alpha255) || (/** @type {number} */ (alpha255)) < 0 || (/** @type {number} */ (alpha255)) > 255) {
     return { audit, skipped: `${plan.slot}:bad-wide-alpha-${part.child}` };
   }
   if (alpha255 === 0 && blend !== 16) return { audit, pixels: 0 };
   return null;
 }
 
-/** Paint one `drawEffect` wide part with audit/skip/fallback classification. */
+/**
+ * Paint one `drawEffect` wide part with audit/skip/fallback classification.
+ * @param {RasterCanvasContext} ctx
+ * @param {{ slot: string, id: unknown }} plan
+ * @param {WidePartInput} part
+ * @param {any} image
+ * @param {((w: number, h: number) => WideTempCanvas) | null} [makeTemp]
+ * @returns {{ audit: WideAudit, pixels?: number, skipped?: string, fallback?: string }}
+ */
 export function paintOneWidePart(ctx, plan, part, image, makeTemp = null) {
   const info = buildWidePartContext(plan, part);
   const early = validateWidePartSkip(plan, part, info);
   if (early) return early;
 
   const { blend, alpha255, angle, flip, transpose, box, audit } = info;
-  const mirror = resolveWidePartMirror(flip, angle);
-  const tableHit = blend === 16 || effectBlendTableValue(blend, 0, 0) !== null;
+  const mirror = resolveWidePartMirror(/** @type {number} */ (flip), /** @type {number} */ (angle));
+  const tableHit = blend === 16 || effectBlendTableValue(/** @type {number} */ (blend), 0, 0) !== null;
   if (!mirror || !tableHit) {
     const reason = !mirror ? `angle-${angle}-flip-${flip}` : `blend-${blend}`;
-    const rough = WIDE_FLIP_MIRROR[flip] || [false, false];
+    const rough = WIDE_FLIP_MIRROR[/** @type {number} */ (flip)] || [false, false];
     audit.mirrorX = rough[0];
     audit.mirrorY = rough[1];
     audit.fallback = reason;
-    paintWidePartFallback(ctx, image, box, alpha255, rough[0], rough[1]);
+    paintWidePartFallback(ctx, image, box, /** @type {number} */ (alpha255), rough[0], rough[1]);
     return { audit, fallback: `${plan.slot}:wide-${part.child}-fallback-${reason}` };
   }
   audit.mirrorX = mirror[0];
@@ -478,8 +651,8 @@ export function paintOneWidePart(ctx, plan, part, image, makeTemp = null) {
     ctx,
     image,
     box,
-    blend,
-    alpha255,
+    /** @type {number} */ (blend),
+    /** @type {number} */ (alpha255),
     mirror[0],
     mirror[1],
     transpose,
@@ -490,12 +663,24 @@ export function paintOneWidePart(ctx, plan, part, image, makeTemp = null) {
   return { audit, pixels };
 }
 
-/** Paint a single standalone wide part (`SP_drawSprite` / `DM_DrawEffect` path). */
+/**
+ * Paint a single standalone wide part (`SP_drawSprite` / `DM_DrawEffect` path).
+ * @param {RasterCanvasContext} ctx
+ * @param {WidePartInput} part
+ * @param {any} image
+ * @param {((w: number, h: number) => WideTempCanvas) | null} [makeTemp]
+ * @param {string} [label]
+ */
 export function paintWidePartOp(ctx, part, image, makeTemp = null, label = 'room') {
   return paintOneWidePart(ctx, { slot: label, id: part.key ?? label }, part, image, makeTemp);
 }
 
-/** Clipped map background blit (plain `drawImage` or exact 565 blended path). */
+/**
+ * Clipped map background blit (plain `drawImage` or exact 565 blended path).
+ * @param {RasterCanvasContext} ctx
+ * @param {any} image
+ * @param {{ left: number, top: number, clip?: [number, number, number, number] | null, blend?: number | null, alpha255?: number, whiteFill?: boolean, flip?: number, makeTemp?: ((w: number, h: number) => WideTempCanvas) | null, leaf565?: WideLeaf565Like | null }} [options]
+ */
 export function paintRoomBackground(ctx, image, {
   left,
   top,
@@ -506,7 +691,7 @@ export function paintRoomBackground(ctx, image, {
   flip = 0x10,
   makeTemp = null,
   leaf565 = null,
-} = {}) {
+} = (/** @type {any} */ ({}))) {
   const iw = image.width;
   const ih = image.height;
   const [cx, cy, cw, ch] = clip ?? [left, top, iw, ih];
@@ -538,23 +723,24 @@ export function paintRoomBackground(ctx, image, {
     boxW: iw,
     boxH: ih,
     mode: flip & 0xff,
-    scale: blend & 0xff,
+    scale: (/** @type {number} */ (blend)) & 0xff,
     alpha255: alpha255 & 0xff,
     angle: 0,
     effectParams: { arg4: 100, arg5: 100, arg6: 0, arg7: alpha255 & 0xff },
-    clip: [cx, cy, cw, ch],
+    clip: /** @type {[number, number, number, number]} */ ([cx, cy, cw, ch]),
     leaf565,
   };
   const res = paintOneWidePart(ctx, { slot: 'room-bg', id: 'bg' }, part, image, makeTemp);
   return {
     background: 'effect',
-    blend: blend & 0xff,
+    blend: (/** @type {number} */ (blend)) & 0xff,
     alpha255: alpha255 & 0xff,
     pixels: res.pixels ?? 0,
     skipped: res.skipped ?? null,
   };
 }
 
+/** @param {number} d2 @param {number} r2 @param {Array<[number, number]>} rings @returns {number} */
 function maskFeatherAlpha(d2, r2, rings) {
   if (d2 > r2) return 255;
   for (const [edge, a] of rings) {
@@ -563,6 +749,7 @@ function maskFeatherAlpha(d2, r2, rings) {
   return 0;
 }
 
+/** @param {number} word @param {number} alpha @returns {number} */
 function maskFeatherWord(word, alpha) {
   const a5inv = 31 - (alpha >> 3);
   const a6inv = 62 - ((alpha & 0xf8) >> 2);
@@ -578,6 +765,7 @@ function maskFeatherWord(word, alpha) {
  * green `(g8 >> 3) << 1` = `((g6 >> 1) << 1)`), zero image-data traffic,
  * `fb.clip` honoured.
  */
+/** @param {FbWordsLike} fb @param {number} cx @param {number} cy @param {number} r @param {Array<[number, number]>} rings @param {{ x0: number, y0: number, x1: number, y1: number }} region @returns {void} */
 function paintMaskShapeWords(fb, cx, cy, r, rings, region) {
   const [clipX0, clipY0, clipX1, clipY1] = fbClipBounds565(fb);
   const x0 = Math.max(region.x0, clipX0);
@@ -602,7 +790,13 @@ function paintMaskShapeWords(fb, cx, cy, r, rings, region) {
   if (written > 0) fb.markDirty?.();
 }
 
-/** `DM_MaskShape`: feathered (`shape=0`) or hard (`shape=1`) black spotlight mask. */
+/**
+ * `DM_MaskShape`: feathered (`shape=0`) or hard (`shape=1`) black spotlight mask.
+ * @param {RasterCanvasContext} ctx
+ * @param {{ cx: number, cy: number, shape?: number, radius: number, full?: boolean }} options
+ * @param {number} [lcdW]
+ * @param {number} [lcdH]
+ */
 export function paintMaskShape(ctx, { cx, cy, shape = 0, radius, full = false }, lcdW, lcdH) {
   const W = lcdW ?? ctx.canvas.width;
   const H = lcdH ?? ctx.canvas.height;
@@ -630,11 +824,12 @@ export function paintMaskShape(ctx, { cx, cy, shape = 0, radius, full = false },
   const x0 = Math.max(cx - r, 0);
   const x1 = Math.min(cx + r, W);
   if (x1 <= x0 || y1 <= y0) return { mask: 'bands' };
+  /** @type {Array<[number, number]>} */
   const rings = shape === 0
     ? [[(r - 2) * (r - 2), 0xc8], [(r - 5) * (r - 5), 0x96], [(r - 8) * (r - 8), 0x64], [(r - 12) * (r - 12), 0x32]]
     : [];
   if (ctx?.fb?.words instanceof Uint16Array) {
-    paintMaskShapeWords(ctx.fb, cx, cy, r, rings, { x0, y0, x1, y1 });
+    paintMaskShapeWords(/** @type {FbWordsLike} */ (ctx.fb), cx, cy, r, rings, { x0, y0, x1, y1 });
     return { mask: 'circle', radius: r };
   }
   const img = ctx.getImageData(x0, y0, x1 - x0, y1 - y0);
@@ -672,18 +867,32 @@ export function paintMaskShape(ctx, { cx, cy, shape = 0, radius, full = false },
 
 /* ------------------------------------------- shared 565 surface primitives */
 
-/** Reduce an array of primitive statuses (`'fallback'` > `'exact'` > `'none'`). */
+/**
+ * Reduce an array of primitive statuses (`'fallback'` > `'exact'` > `'none'`).
+ * @param {string[]} statuses
+ * @returns {string}
+ */
 export function worstStatus(statuses) {
   if (statuses.includes('fallback')) return 'fallback';
   if (statuses.includes('exact')) return 'exact';
   return 'none';
 }
 
+/** @param {number} pct @returns {number} */
 function fallbackPctAlpha(pct) {
   return (pct & 0xff) <= 100 ? (pct & 0xff) / 100 : pctToAlphaByte(pct) / 255;
 }
 
-/** Opaque RGB565 rectangle fill (`MC_grpFillRect` negative-extent normalization). */
+/**
+ * Opaque RGB565 rectangle fill (`MC_grpFillRect` negative-extent normalization).
+ * @param {Fb565Like} fb
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ * @param {number} word
+ * @returns {'exact' | 'fallback' | 'none'}
+ */
 export function fillOpaque565(fb, x, y, w, h, word) {
   let cx = x;
   let cy = y;
@@ -705,6 +914,7 @@ export function fillOpaque565(fb, x, y, w, h, word) {
   return fb.exact ? 'exact' : 'fallback';
 }
 
+/** @param {Fb565Like} fb @param {number} x0 @param {number} y0 @param {number} x1 @param {number} y1 @param {number} alphaByte @param {number} rgb @returns {void} */
 function blendAlphaWords(fb, x0, y0, x1, y1, alphaByte, rgb) {
   const inv = 255 - alphaByte;
   const sR = alphaByte * ((rgb >>> 16) & 0xff);
@@ -721,7 +931,17 @@ function blendAlphaWords(fb, x0, y0, x1, y1, alphaByte, rgb) {
   }
 }
 
-/** Percent-domain (`0..100` wrapping) alpha rectangle fill (`DM_FillRectAlphaRGB`). */
+/**
+ * Percent-domain (`0..100` wrapping) alpha rectangle fill (`DM_FillRectAlphaRGB`).
+ * @param {Fb565Like} fb
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ * @param {number} pct
+ * @param {number} rgb
+ * @returns {'exact' | 'fallback' | 'none'}
+ */
 export function fillAlphaPct565(fb, x, y, w, h, pct, rgb) {
   if ((pct & 0xff) === 0) return 'none';
   const rect = clipRect565(fb.width, fb.height, x, y, w, h);
@@ -741,7 +961,17 @@ export function fillAlphaPct565(fb, x, y, w, h, pct, rgb) {
   return 'exact';
 }
 
-/** Byte-domain (`0..255`) alpha rectangle fill (Pack 4 `DrawFillRectAlphaRGB`). */
+/**
+ * Byte-domain (`0..255`) alpha rectangle fill (Pack 4 `DrawFillRectAlphaRGB`).
+ * @param {Fb565Like} fb
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ * @param {number} alphaByte
+ * @param {number} rgb
+ * @returns {'exact' | 'fallback' | 'none'}
+ */
 export function fillAlphaByte565(fb, x, y, w, h, alphaByte, rgb) {
   const a = alphaByte & 0xff;
   if (a === 0) return 'none';
@@ -761,6 +991,16 @@ export function fillAlphaByte565(fb, x, y, w, h, alphaByte, rgb) {
  * Parameterized 18-mode table-blended rectangle fill (`FF-08`):
  * - Pack 2 passes `{ mode5Divisor: 32, zeroAlphaNoop: false }`
  * - Packs 3 & 4 pass `{ mode5Divisor: 31, zeroAlphaNoop: true }`
+ * @param {Fb565Like} fb
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ * @param {number} mode
+ * @param {number} alpha
+ * @param {number} rgb
+ * @param {{ lerp?: boolean, table?: Uint8Array | null, zeroAlphaNoop?: boolean, mode5Divisor?: number, emitFallbackOnClipMiss?: boolean, label?: string }} [options]
+ * @returns {'exact' | 'fallback' | 'none'}
  */
 export function fillBlend565(fb, x, y, w, h, mode, alpha, rgb, {
   lerp = true,
@@ -831,6 +1071,7 @@ export function fillBlend565(fb, x, y, w, h, mode, alpha, rgb, {
   return 'exact';
 }
 
+/** @param {number} x1 @param {number} y1 @param {number} dx @param {number} dy @param {(x: number, y: number) => void} put @returns {void} */
 function bresenhamMajorY(x1, y1, dx, dy, put) {
   let x = x1;
   let y = y1;
@@ -849,6 +1090,7 @@ function bresenhamMajorY(x1, y1, dx, dy, put) {
   }
 }
 
+/** @param {number} x1 @param {number} y1 @param {number} dx @param {number} dy @param {(x: number, y: number) => void} put @returns {void} */
 function bresenhamMajorX(x1, y1, dx, dy, put) {
   let x = x1;
   let y = y1;
@@ -867,14 +1109,25 @@ function bresenhamMajorX(x1, y1, dx, dy, put) {
   }
 }
 
-/** `MC_grpDrawLine` (Bresenham inclusive endpoints in device space). */
+/**
+ * `MC_grpDrawLine` (Bresenham inclusive endpoints in device space).
+ * @param {Fb565Like} fb
+ * @param {number} x1
+ * @param {number} y1
+ * @param {number} x2
+ * @param {number} y2
+ * @param {number} word
+ * @returns {'exact' | 'fallback' | 'none'}
+ */
 export function drawLine565(fb, x1, y1, x2, y2, word) {
   const bx0 = Math.max(0, Math.min(x1, x2));
   const bx1 = Math.min(fb.width, Math.max(x1, x2) + 1);
   const by0 = Math.max(0, Math.min(y1, y2));
   const by1 = Math.min(fb.height, Math.max(y1, y2) + 1);
   if (bx1 <= bx0 || by1 <= by0) return 'none';
+  /** @type {number[]} */
   const pixels = [];
+  /** @param {number} x @param {number} y @returns {void} */
   const put = (x, y) => {
     if (x >= 0 && y >= 0 && x < fb.width && y < fb.height) pixels.push(x, y);
   };
@@ -889,12 +1142,21 @@ export function drawLine565(fb, x1, y1, x2, y2, word) {
   }
   const css = wordToCss565(word);
   for (let i = 0; i < pixels.length; i += 2) {
-    canvasFillRectFallback(fb.ctx, { x: pixels[i] - fb.ox, y: pixels[i + 1] - fb.oy, w: 1, h: 1 }, css, 1);
+    canvasFillRectFallback(/** @type {RasterCanvasContext} */ (fb.ctx), { x: pixels[i] - fb.ox, y: pixels[i + 1] - fb.oy, w: 1, h: 1 }, css, 1);
   }
   return 'fallback';
 }
 
-/** `DM_DrawRectRGB` -> 4 inclusive Bresenham edges with negative-extent flip. */
+/**
+ * `DM_DrawRectRGB` -> 4 inclusive Bresenham edges with negative-extent flip.
+ * @param {Fb565Like} fb
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ * @param {number} word
+ * @returns {string}
+ */
 export function drawRect565(fb, x, y, w, h, word) {
   let ew = (w | 0) - 1;
   let eh = (h | 0) - 1;
@@ -912,6 +1174,7 @@ export function drawRect565(fb, x, y, w, h, word) {
   ]));
 }
 
+/** @param {Fb565Like} fb @param {number} x @param {number} y @param {number} w @param {number} h @param {number} r @returns {number[]} */
 function collectRoundArcPoints(fb, x, y, w, h, r) {
   const r2 = r * r;
   const pts = [];
@@ -933,7 +1196,20 @@ function collectRoundArcPoints(fb, x, y, w, h, r) {
   return pts;
 }
 
-/** `DM_FillRoundRectRGB` (arc pixels + 3 rectangular bands, percent alpha). */
+/**
+ * `DM_FillRoundRectRGB` (arc pixels + 3 rectangular bands, percent alpha).
+ * @param {Fb565Like} fb
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ * @param {number} r
+ * @param {number} pct
+ * @param {number} rgb
+ * @param {number} word
+ * @param {(src: number, dst: number, mode: number, alpha: number) => number} procPixelBlending
+ * @returns {string}
+ */
 export function fillRoundRect565(fb, x, y, w, h, r, pct, rgb, word, procPixelBlending) {
   const p = pct & 0xff;
   if (p === 0) return 'none';
@@ -994,7 +1270,18 @@ export function fillRoundRect565(fb, x, y, w, h, r, pct, rgb, word, procPixelBle
   return run();
 }
 
-/** `MenuFrame_drawRoundLineRect` (4 border edges + interior, corners untouched). */
+/**
+ * `MenuFrame_drawRoundLineRect` (4 border edges + interior, corners untouched).
+ * @param {Fb565Like} fb
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ * @param {number} lineRgb
+ * @param {number} bodyRgb
+ * @param {number} pct
+ * @returns {string}
+ */
 export function drawRoundLineRect565(fb, x, y, w, h, lineRgb, bodyRgb, pct) {
   const ox = fb.ox;
   const oy = fb.oy;
@@ -1011,7 +1298,18 @@ export function drawRoundLineRect565(fb, x, y, w, h, lineRgb, bodyRgb, pct) {
   ]));
 }
 
-/** `DM_ProdLcdMosaic` (565 block sampler driven by caller's `rand(lo, hi)`). */
+/**
+ * `DM_ProdLcdMosaic` (565 block sampler driven by caller's `rand(lo, hi)`).
+ * @param {Fb565Like} fb
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ * @param {number} block
+ * @param {(lo: number, hi: number) => number} rand
+ * @param {string} [label]
+ * @returns {'exact' | 'none'}
+ */
 export function prodLcdMosaic565(fb, x, y, w, h, block, rand, label = 'raster565') {
   if (!(block > 0)) return 'none';
   const ix = x | 0;

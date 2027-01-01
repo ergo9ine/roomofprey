@@ -4,7 +4,7 @@
 // Native: GameFrame_KeyPressed 0x3dc44, KeyReleased 0x3cfe4,
 // KeyProcess 0x3d784, Cursor_MoveAndCheck 0x3162c, InitValue 0x3db18.
 
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 
 const DIRECTIONS = new Map([
   [-1, 1], [50, 1], // up: handset 2

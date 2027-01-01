@@ -34,7 +34,7 @@ import {
   getUiText,
 } from '../resources/catalogs.js';
 import { getCreditsCloser, getCreditsLines } from '../resources/linked-text.js';
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 import {
   ENDING_IDS,
   canStartNewCycle,

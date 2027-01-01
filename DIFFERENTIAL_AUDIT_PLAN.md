@@ -187,7 +187,7 @@ Round 1~3에서 합의한 12대 결정을 전부 명시한다. 이후 마일스�
 - [x] 5종 카나리 실행: 각 방법이 알려진 결함을 실제로 잡는지(오탐·무반응 아님) 확인하고 `.analysis/parity-audit/`에 기록
 - [x] 기존 게이트 기준선 확인: `qa:static --complexity-strict`, `qa:standards`, `check:py-resources`, `typecheck` (`tsconfig.strict.json` 포함), `platform-native.test.js`, `build`
 - [x] M0·M1 `src/` 무변경 원칙(가드레일 1)과 리포트/게이트 분리(가드레일 2) 재확인
-- [ ] 사용자 승인 후 커밋 체크포인트 (자동 커밋·푸시 금지)
+- [x] 사용자 승인 후 커밋 체크포인트 (자동 커밋·푸시 금지) — `c9e94c229`
 
 ### M1 — 팩 1 → 6 순차 기준선 전수 스캔 (결함 지도 확정)
 
@@ -196,16 +196,16 @@ Round 1~3에서 합의한 12대 결정을 전부 명시한다. 이후 마일스�
 - [x] 스캔 종료 조건 확인: 전 팩 보고서 수집 완료, 실행 `error: 0`, 스캔 전후 `src/` 무변경 (가드레일 1)
 - [x] 모든 발견을 §7의 3분류(실포팅 버그 / 미선언 `patched` 차이 / `triage`)로 확정해 결함 지도 완성, §6 요약 표 갱신
 - [x] 한 팩의 트리아지가 끝나기 전에 다음 팩으로 넘어가지 않음
-- [ ] 사용자 승인 후 커밋 체크포인트 (자동 커밋·푸시 금지)
+- [x] 사용자 승인 후 커밋 체크포인트 (자동 커밋·푸시 금지) — `c9e94c229`
 
 ### M2 — 공유 경계 4대 선행 리팩터링
 
-- [ ] ① `Shared→Pack` 역방향 의존 48건 제거 → 0건 (공유 코드는 팩을 참조하지 않음)
-- [ ] ② `src/platform/` strict 포트 완성 — 공통 포트·런타임 계약을 `tsconfig.strict.json` 100% 기준으로 확정
-- [ ] ③ `src/platform/classic/`·`src/platform/myst/` 코어 뼈대 및 `types/*.d.ts` 수립 (팩 이관의 도착지 계약 고정)
-- [ ] ④ 5종 스위트 `qa-gate` 회귀 티어 연동 — 가드레일 2의 분리 단계를 끝내고 발견 리포트를 필수 게이트로 편입
-- [ ] 편입 후 `qa-gate` 회귀 티어·`parity-suite-self.test.js`·기존 게이트 동시 통과 확인 (M1 확정 결함은 §7 분류대로 처리 중임을 명시)
-- [ ] 사용자 승인 후 커밋 체크포인트 (자동 커밋·푸시 금지)
+- [x] ① `Shared→Pack` 역방향 의존 48건 제거 → 0건 (공유 코드는 팩을 참조하지 않음) — `src/platform/contracts/patch-policy.js`, `patch-overlays.js`, `qa-static-arch` `layerInversions: 0` 영구 래칫
+- [x] ② `src/platform/` strict 포트 완성 — 공통 포트·런타임 계약을 `tsconfig.strict.json` 100% 기준으로 확정 (전체 `src/platform/**/*.js` `// @ts-check` + `tsconfig.strict.json` 100%, 0 오류)
+- [x] ③ `src/platform/classic/`·`src/platform/myst/` 코어 뼈대 및 `types/*.d.ts` 수립 (팩 이관의 도착지 계약 고정) — `src/platform/classic/` + `src/platform/myst/` 코어 뼈대 및 `types/platform-core.d.ts` 수립
+- [x] ④ 5종 스위트 `qa-gate` 회귀 티어 연동 — 가드레일 2의 분리 단계를 끝내고 발견 리포트를 필수 게이트로 편입 (5종 비시각 스위트 `qa-gate.mjs --parity` 및 `regression`/`release` `parity-canary` 스테이지 연동)
+- [x] 편입 후 `qa-gate` 회귀 티어·`parity-suite-self.test.js`·기존 게이트 동시 통과 확인 (M1 확정 결함은 §7 분류대로 처리 중임을 명시)
+- [x] 사용자 승인 후 커밋 체크포인트 (자동 커밋·푸시 금지)
 
 ### M3 — 팩 1 완결 (`classic` 이관 + 렌더 코어 Strangler)
 

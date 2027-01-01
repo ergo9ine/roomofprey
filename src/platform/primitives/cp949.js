@@ -7,9 +7,9 @@
  * text banks, fonts, and MX/EFont text helpers.
  */
 
-let strictDecoder = null;
-let lossyDecoder = null;
-let reverseMap = null;
+let strictDecoder = /** @type {TextDecoder | null} */ (null);
+let lossyDecoder = /** @type {TextDecoder | null} */ (null);
+let reverseMap = /** @type {Map<string, number> | null} */ (null);
 
 function getStrictDecoder() {
   if (!strictDecoder) strictDecoder = new TextDecoder('euc-kr', { fatal: true });
@@ -33,11 +33,15 @@ export function decodeCp949(bytes, { fatal = true, what = 'bytes', prefix = 'cp9
   try {
     return getStrictDecoder().decode(bytes);
   } catch (err) {
-    throw new Error(`${prefix}: CP949 decode failed for ${what}: ${err.message}`);
+    throw new Error(`${prefix}: CP949 decode failed for ${what}: ${/** @type {Error} */ (err).message}`, { cause: err });
   }
 }
 
-/** Decode CP949 bytes non-fatally (replaces invalid sequences instead of throwing). */
+/**
+ * Decode CP949 bytes non-fatally (replaces invalid sequences instead of throwing).
+ * @param {Uint8Array} bytes
+ * @returns {string}
+ */
 export function decodeCp949Lossy(bytes) {
   return getLossyDecoder().decode(bytes);
 }
@@ -45,6 +49,8 @@ export function decodeCp949Lossy(bytes) {
 /**
  * Byte-structural check for a NUL-terminated strict-CP949 wire string:
  * ends with `0x00`, contains no interior `0x00`, and decodes strictly under CP949.
+ * @param {unknown} chunk
+ * @returns {boolean}
  */
 export function isCp949NulTerminated(chunk) {
   if (!(chunk instanceof Uint8Array)) return false;
@@ -60,9 +66,10 @@ export function isCp949NulTerminated(chunk) {
   return true;
 }
 
+/** @returns {Map<string, number>} */
 function buildReverseMap() {
   const dec = getLossyDecoder();
-  const rev = new Map();
+  const rev = /** @type {Map<string, number>} */ (new Map());
   const pair = new Uint8Array(2);
   for (let lead = 0x81; lead <= 0xfe; lead += 1) {
     pair[0] = lead;
@@ -89,7 +96,7 @@ export function encodeCp949(str, { fallbackByte = null, prefix = 'cp949' } = {})
   if (reverseMap === null) reverseMap = buildReverseMap();
   const out = [];
   for (const ch of String(str)) {
-    const cp = ch.codePointAt(0);
+    const cp = /** @type {number} */ (ch.codePointAt(0));
     if (cp < 0x80) {
       out.push(cp);
       continue;
@@ -110,12 +117,15 @@ export function encodeCp949(str, { fallbackByte = null, prefix = 'cp949' } = {})
 /**
  * Build a lazy CP949 encoder restricted to an explicit iterable of 16-bit codes
  * (unmappable non-ASCII characters emit `fallbackByte`, default `0x3f` `'?'`).
+ * @param {Iterable<number>} codes
+ * @param {{ fallbackByte?: number }} [options]
+ * @returns {(str: string) => Uint8Array}
  */
 export function createCp949EncoderFromCodes(codes, { fallbackByte = 0x3f } = {}) {
-  let rev = null;
+  let rev = /** @type {Map<string, number> | null} */ (null);
   const build = () => {
     rev = new Map();
-    let dec = null;
+    let dec = /** @type {TextDecoder | null} */ (null);
     try {
       dec = getLossyDecoder();
     } catch {
@@ -135,12 +145,12 @@ export function createCp949EncoderFromCodes(codes, { fallbackByte = 0x3f } = {})
     if (rev === null) build();
     const out = [];
     for (const ch of String(str)) {
-      const cp = ch.codePointAt(0);
+      const cp = /** @type {number} */ (ch.codePointAt(0));
       if (cp < 0x80) {
         out.push(cp);
         continue;
       }
-      const code = rev.get(ch);
+      const code = /** @type {Map<string, number>} */ (rev).get(ch);
       if (code === undefined) out.push(fallbackByte & 0xff);
       else out.push(code >> 8, code & 0xff);
     }

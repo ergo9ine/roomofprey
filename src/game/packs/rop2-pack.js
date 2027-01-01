@@ -12,7 +12,7 @@ import {
   CONDITION_WIDTHS_ROP2,
   FUNCTION_OPCODE_MAX_ROP2,
   FUNCTION_WIDTHS_ROP2,
-} from '../../packs/rop2/core/opcode.js';
+} from '../../platform/classic/opcode-tables.js';
 
 /** RoP2 (game 2): evidence in .analysis/rop2/PORT_PLAN.md §2–§3. Now playable
  * at the pack level — the selector boots `?game=2` into the RoP2 first-room

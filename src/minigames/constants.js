@@ -3,7 +3,7 @@
  * Browser-safe: no DOM/Audio/Buffer/process/fs.
  */
 
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 
 export const MINIGAME_IDS = Object.freeze([0, 1, 2, 3, 4, 5, 6]);
 

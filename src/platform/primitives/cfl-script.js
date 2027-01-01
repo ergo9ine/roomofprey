@@ -19,6 +19,22 @@ const STRICT_UTF8_DECODER = new TextDecoder('utf-8', { fatal: true });
 const UTF8_ENCODER = new TextEncoder();
 
 /**
+ * Raw 8-byte-header command handed to `buildCommand` callbacks.
+ * @typedef {object} CflRawCommand
+ * @property {number} op
+ * @property {number} at
+ * @property {number} fwd
+ * @property {number} bwd
+ * @property {number} flags4
+ * @property {number} flags5
+ * @property {number} rsv6
+ * @property {number} argc
+ * @property {Uint8Array} stream
+ * @property {number} [bank]
+ * @property {Record<string, any>} [ctxBase]
+ */
+
+/**
  * @param {string} code
  * @param {string} kind
  * @param {string} message
@@ -31,6 +47,11 @@ function cflScriptError(code, kind, message, info = {}) {
 /**
  * Resolve one NUL-terminated strict UTF-8 string starting at `stream[abs]`.
  * Never throws: returns `{ text, bytes }` or `{ error: { kind, detail } }`.
+ * @param {Uint8Array} stream
+ * @param {number} abs
+ * @param {number} off
+ * @param {{ roundtrip?: boolean }} [options]
+ * @returns {{ text: string, bytes: number } | { error: { kind: string, detail: string } }}
  */
 export function resolveStrictUtf8Text(stream, abs, off, { roundtrip = false } = {}) {
   if (abs < 0 || abs >= stream.length) {
@@ -57,6 +78,13 @@ export function resolveStrictUtf8Text(stream, abs, off, { roundtrip = false } = 
   return { text, bytes: raw.length };
 }
 
+/**
+ * @param {Uint8Array} stream
+ * @param {number} bank
+ * @param {number} count
+ * @param {number} chunkIndex
+ * @param {string} errorCode
+ */
 function validateWalkInputs(stream, bank, count, chunkIndex, errorCode) {
   if (!(stream instanceof Uint8Array)) {
     throw cflScriptError(errorCode, 'bad-input', 'stream must be a Uint8Array', { chunkIndex });
@@ -69,6 +97,7 @@ function validateWalkInputs(stream, bank, count, chunkIndex, errorCode) {
   }
 }
 
+/** @param {CflRawCommand} raw */
 function defaultBuildCommand(raw) {
   return {
     op: raw.op,
@@ -84,19 +113,71 @@ function defaultBuildCommand(raw) {
 }
 
 /**
+ * Read and validate the 8-byte command header at `at`: bounds, opcode range,
+ * `bwd`-chain continuity, and `fwd` overrun. Returns the decoded fields.
+ * @param {Uint8Array} stream
+ * @param {number} at
+ * @param {number} bank
+ * @param {number} prevFwd
+ * @param {{
+ *   maxOp: number,
+ *   strictBwd: boolean,
+ *   rangeLabel: string,
+ *   errorCode: string,
+ *   ctxBase: Record<string, any>,
+ *   cur: { id: number | null, offset: number, commands: any[] } | null,
+ * }} ctx
+ * @returns {{ op: number, fwd: number, bwd: number }}
+ */
+function readValidatedCommandHeader(stream, at, bank, prevFwd, ctx) {
+  if (at + 8 > bank) {
+    throw cflScriptError(ctx.errorCode, 'truncated-header', `8-byte header at ${at} overruns bank ${bank}`, { ...ctx.ctxBase, at });
+  }
+  const op = readU16LE(stream, at);
+  const fwd = stream[at + 2];
+  const bwd = stream[at + 3];
+  if (op > ctx.maxOp) {
+    throw cflScriptError(
+      ctx.errorCode,
+      'unknown-opcode',
+      `op ${op} beyond ${ctx.rangeLabel} 0..${ctx.maxOp}`,
+      { ...ctx.ctxBase, op, at, block: ctx.cur?.id ?? null },
+    );
+  }
+  const wantBwd = prevFwd < 0 ? 0 : prevFwd;
+  if (ctx.strictBwd && bwd !== wantBwd) {
+    throw cflScriptError(
+      ctx.errorCode,
+      'bwd-chain',
+      `op ${op} at ${at}: bwd=${bwd}, want prev-fwd=${wantBwd}`,
+      { ...ctx.ctxBase, op, at, block: ctx.cur?.id ?? null },
+    );
+  }
+  if (at + 8 + fwd > bank) {
+    throw cflScriptError(
+      ctx.errorCode,
+      'overrun',
+      `op ${op} at ${at}: fwd=${fwd} overruns bank ${bank}`,
+      { ...ctx.ctxBase, op, at, block: ctx.cur?.id ?? null },
+    );
+  }
+  return { op, fwd, bwd };
+}
+
+/**
  * Walk a post-LZMA `cflScript` command stream (`tSCP_COMMAND` 8-byte headers)
  * into `{ blocks }`, validating opcode bounds, `bwd`-chain continuity, exact
  * bank EOF, and opcode-1 block marker count.
  * @param {Uint8Array} stream
  * @param {{
- *   bank?: number,
- *   count?: number,
+ *   bank: number,
+ *   count: number,
  *   chunkIndex?: number,
- *   maxOp?: number,
+ *   maxOp: number,
  *   strictBwd?: boolean,
  *   rangeLabel?: string,
  *   errorCode?: string,
- *   buildCommand?: (raw: any) => any,
+ *   buildCommand?: (raw: CflRawCommand) => any,
  * }} [options]
  * @returns {{ blocks: Array<{ id: number | null, offset: number, commands: any[] }> }}
  */
@@ -109,47 +190,24 @@ export function walkCflCommands(stream, {
   rangeLabel = 'dispatch range',
   errorCode = 'CFL_SCRIPT',
   buildCommand = defaultBuildCommand,
-} = {}) {
+} = /** @type {any} */ ({})) {
   validateWalkInputs(stream, bank, count, chunkIndex, errorCode);
   const blocks = [];
-  let cur = null;
+  let cur = /** @type {{ id: number | null, offset: number, commands: any[] } | null} */ (null);
   let markers = 0;
   let at = 0;
   let prevFwd = -1;
   const ctxBase = { chunkIndex };
 
   while (at < bank) {
-    if (at + 8 > bank) {
-      throw cflScriptError(errorCode, 'truncated-header', `8-byte header at ${at} overruns bank ${bank}`, { ...ctxBase, at });
-    }
-    const op = readU16LE(stream, at);
-    const fwd = stream[at + 2];
-    const bwd = stream[at + 3];
-    if (op > maxOp) {
-      throw cflScriptError(
-        errorCode,
-        'unknown-opcode',
-        `op ${op} beyond ${rangeLabel} 0..${maxOp}`,
-        { ...ctxBase, op, at, block: cur?.id ?? null },
-      );
-    }
-    const wantBwd = prevFwd < 0 ? 0 : prevFwd;
-    if (strictBwd && bwd !== wantBwd) {
-      throw cflScriptError(
-        errorCode,
-        'bwd-chain',
-        `op ${op} at ${at}: bwd=${bwd}, want prev-fwd=${wantBwd}`,
-        { ...ctxBase, op, at, block: cur?.id ?? null },
-      );
-    }
-    if (at + 8 + fwd > bank) {
-      throw cflScriptError(
-        errorCode,
-        'overrun',
-        `op ${op} at ${at}: fwd=${fwd} overruns bank ${bank}`,
-        { ...ctxBase, op, at, block: cur?.id ?? null },
-      );
-    }
+    const { op, fwd, bwd } = readValidatedCommandHeader(stream, at, bank, prevFwd, {
+      maxOp,
+      strictBwd,
+      rangeLabel,
+      errorCode,
+      ctxBase,
+      cur,
+    });
     const cmd = buildCommand({
       op,
       at,
@@ -189,6 +247,12 @@ export function walkCflCommands(stream, {
   return { blocks };
 }
 
+/**
+ * @param {Uint8Array} bytes
+ * @param {number} expectedVersion
+ * @param {string} errorCode
+ * @returns {{ magic: number, version: number, total: number, count: number }}
+ */
 function validateFileHeader(bytes, expectedVersion, errorCode) {
   if (!(bytes instanceof Uint8Array)) throw cflScriptError(errorCode, 'bad-input', 'file bytes must be a Uint8Array');
   if (bytes.length < 16) throw cflScriptError(errorCode, 'short-file', `file len ${bytes.length} < 16`);
@@ -211,6 +275,12 @@ function validateFileHeader(bytes, expectedVersion, errorCode) {
   return { magic, version, total, count };
 }
 
+/**
+ * @param {Uint8Array} bytes
+ * @param {number} i
+ * @param {number} prevOff
+ * @param {{ chunkCookie: number, cookieErrorKind: string, cookieLabel: string, includeCookie: boolean, lzmaFlag: number, flagHint: string, decompress: ((payload: Uint8Array, dstLen: number) => Uint8Array) | null, errorCode: string }} opts
+ */
 function parseChunkEntry(bytes, i, prevOff, opts) {
   const {
     chunkCookie,
@@ -269,6 +339,11 @@ function parseChunkEntry(bytes, i, prevOff, opts) {
   return { chunk, nextOff: fileOff + 8 + srcLen };
 }
 
+/**
+ * @param {Uint8Array} bytes
+ * @param {Array<{ fileOff: number, srcLen: number }>} chunks
+ * @param {string} errorCode
+ */
 function verifyZeroGaps(bytes, chunks, errorCode) {
   for (let i = 0; i + 1 < chunks.length; i += 1) {
     const end = chunks[i].fileOff + 8 + chunks[i].srcLen;
@@ -287,8 +362,8 @@ function verifyZeroGaps(bytes, chunks, errorCode) {
  * padding, and trailing footer slice.
  * @param {Uint8Array} bytes
  * @param {{
- *   version?: number,
- *   chunkCookie?: number,
+ *   version: number,
+ *   chunkCookie: number,
  *   cookieErrorKind?: string,
  *   cookieLabel?: string,
  *   includeCookie?: boolean,
@@ -308,7 +383,7 @@ export function parseCflScriptFile(bytes, {
   flagHint = '',
   decompress = null,
   errorCode = 'CFL_SCRIPT',
-} = {}) {
+} = /** @type {any} */ ({})) {
   const header = validateFileHeader(bytes, version, errorCode);
   const chunks = [];
   let prevOff = 16 + 16 * header.count;
@@ -337,8 +412,8 @@ export function parseCflScriptFile(bytes, {
  * Full-file decode driver: validates chunk 0 info word and walks chunks `>= 1`.
  * @param {Uint8Array} bytes
  * @param {{
- *   parseFile?: (bytes: Uint8Array, opts?: { decompress?: any }) => any,
- *   parseStream?: (stream: Uint8Array, opts: any) => { blocks: any[] },
+ *   parseFile: (bytes: Uint8Array, opts?: { decompress?: any }) => any,
+ *   parseStream: (stream: Uint8Array, opts: any) => { blocks: any[] },
  *   includeBankMeta?: boolean,
  *   decompress?: ((payload: Uint8Array, dstLen: number) => Uint8Array) | null,
  *   errorCode?: string,
@@ -352,7 +427,7 @@ export function decodeCflScriptFile(bytes, {
   decompress = null,
   errorCode = 'CFL_SCRIPT',
   streamOpts = {},
-} = {}) {
+} = /** @type {any} */ ({})) {
   const file = parseFile(bytes, { decompress });
   const out = [];
   for (const c of file.chunks) {

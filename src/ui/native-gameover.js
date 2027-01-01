@@ -29,7 +29,7 @@
  *   Do not claim 20ms/50ms from these routines alone.
  */
 
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 
 export const LOGICAL_WIDTH = 240;
 export const LOGICAL_HEIGHT = 400;

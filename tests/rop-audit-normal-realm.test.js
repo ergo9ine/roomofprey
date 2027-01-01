@@ -30,22 +30,22 @@ function fixture(t, sources, options = {}) {
 const array = value => Array.from(value);
 const clockReads = realm => realm.ledger().filter(row => row.kind === 'clock-read');
 const assetsBytes = () => readFileSync(new URL('../src/resources/assets.js', import.meta.url));
-// Wave 3.5: the exact assets module imports the Pack-1 PatchPolicy accessor.
-// This synthetic policy module keeps the isolated fixture free of the shared
-// platform contract graph; it declares no Date/performance clock site.
-const policyBytes = () => Buffer.from('export function getActivePatchPolicy() { return Object.freeze({ mode: "patched", isStrictOriginal: false, patchFired() {} }); }\n');
+// Wave 3.5: the exact assets module imports the shared platform PatchPolicy
+// accessor. The exact platform contract module declares no
+// Date/performance clock site, so it links cleanly in the isolated fixture.
+const policyBytes = () => readFileSync(new URL('../src/platform/contracts/patch-policy.js', import.meta.url));
 function assetsFixture(t, app = 'export { applyPngColorkey } from "./resources/assets.js";') {
   const original = assetsBytes(), f = fixture(t, { 'app.js': app, 'resources/assets.js': original,
-    'packs/rop1/core/patches/policy.js': policyBytes() });
+    'platform/contracts/patch-policy.js': policyBytes() });
   return { ...f, original };
 }
 
 test('unbridged exact assets module rejects host ImageData-style bytes without mutating them', async () => {
   const original = assetsBytes(), context = vm.createContext({}, { codeGeneration: { strings: false, wasm: false } });
-  const policy = new vm.SourceTextModule(policyBytes().toString('utf8'), { context, identifier: 'packs/rop1/core/patches/policy.js' });
+  const policy = new vm.SourceTextModule(policyBytes().toString('utf8'), { context, identifier: 'platform/contracts/patch-policy.js' });
   const module = new vm.SourceTextModule(original.toString('utf8'), { context, identifier: 'synthetic-unbridged-assets.js' });
   await module.link((specifier) => {
-    assert.equal(specifier, '../packs/rop1/core/patches/policy.js', 'Exact assets module links only its Pack-1 policy module');
+    assert.equal(specifier, '../platform/contracts/patch-policy.js', 'Exact assets module links only its shared platform policy module');
     return policy;
   });
   await module.evaluate({ timeout: 5000 });

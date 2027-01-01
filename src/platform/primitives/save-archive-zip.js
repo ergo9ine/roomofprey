@@ -22,12 +22,20 @@ export const ARCHIVE_CHUNK_BYTES = 65536;
 const UTF8_ENCODER = new TextEncoder();
 const UTF8_DECODER = new TextDecoder('utf-8');
 
-/** UTF-8 encode (`String.getBytes(UTF_8)`). */
+/**
+ * UTF-8 encode (`String.getBytes(UTF_8)`).
+ * @param {string} text
+ * @returns {Uint8Array}
+ */
 export function utf8Encode(text) {
   return UTF8_ENCODER.encode(String(text));
 }
 
-/** UTF-8 decode with U+FFFD replacement (`new String(bytes, UTF_8)`). */
+/**
+ * UTF-8 decode with U+FFFD replacement (`new String(bytes, UTF_8)`).
+ * @param {Uint8Array} bytes
+ * @returns {string}
+ */
 export function utf8Decode(bytes) {
   return UTF8_DECODER.decode(bytes instanceof Uint8Array ? bytes : new Uint8Array(0));
 }
@@ -43,9 +51,14 @@ const SHA256_K = Object.freeze([
   0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ]);
 
+/** @param {number} x @param {number} n @returns {number} */
 const rotr32 = (x, n) => (x >>> n) | (x << (32 - n));
 
-/** Synchronous FIPS 180-4 SHA-256 digest (`Uint8Array(32)`). */
+/**
+ * Synchronous FIPS 180-4 SHA-256 digest (`Uint8Array(32)`).
+ * @param {Uint8Array} bytes
+ * @returns {Uint8Array}
+ */
 export function sha256(bytes) {
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(0);
   const ml = u8.length * 8;
@@ -87,7 +100,11 @@ export function sha256(bytes) {
   return out;
 }
 
-/** Lowercase 64-char SHA-256 hex digest. */
+/**
+ * Lowercase 64-char SHA-256 hex digest.
+ * @param {Uint8Array} bytes
+ * @returns {string}
+ */
 export function sha256Hex(bytes) {
   return bytesToHex(sha256(bytes));
 }
@@ -102,7 +119,11 @@ const CRC32_TABLE = (() => {
   return t;
 })();
 
-/** Unsigned 32-bit IEEE 802.3 CRC-32. */
+/**
+ * Unsigned 32-bit IEEE 802.3 CRC-32.
+ * @param {Uint8Array} bytes
+ * @returns {number}
+ */
 export function crc32(bytes) {
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(0);
   let c = 0xffffffff;
@@ -110,7 +131,11 @@ export function crc32(bytes) {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-/** True iff `text` is 64 lowercase hexadecimal digits. */
+/**
+ * True iff `text` is 64 lowercase hexadecimal digits.
+ * @param {unknown} text
+ * @returns {boolean}
+ */
 export function isSha256Hex(text) {
   if (typeof text !== 'string' || text.length !== 64) return false;
   for (let i = 0; i < 64; i += 1) {
@@ -120,12 +145,17 @@ export function isSha256Hex(text) {
   return true;
 }
 
-/** Strip a single trailing `\r` (preserving other whitespace). */
+/**
+ * Strip a single trailing `\r` (preserving other whitespace).
+ * @param {unknown} line
+ * @returns {string}
+ */
 export function trimTrailingCr(line) {
   const s = String(line);
   return s.endsWith('\r') ? s.slice(0, -1) : s;
 }
 
+/** @param {string} seg @returns {boolean} */
 function hasIsoControlChar(seg) {
   for (let i = 0; i < seg.length; i += 1) {
     const c = seg.charCodeAt(i);
@@ -138,6 +168,7 @@ function hasIsoControlChar(seg) {
  * Archive path containment check (no leading `/` or `\`, no `\` or NUL,
  * non-empty <= 1024 chars, no empty/`.`/`..` segments, no ISO control chars).
  */
+/** @param {unknown} path @returns {boolean} */
 export function isValidArchivePath(path) {
   if (typeof path !== 'string' || path.length === 0 || path.length > 1024) return false;
   if (path.startsWith('/') || path.startsWith('\\')) return false;
@@ -149,7 +180,11 @@ export function isValidArchivePath(path) {
   return true;
 }
 
-/** Java `Integer.parseInt` (strict optional sign + ASCII digits in int32 range); `null` on invalid. */
+/**
+ * Java `Integer.parseInt` (strict optional sign + ASCII digits in int32 range); `null` on invalid.
+ * @param {unknown} text
+ * @returns {number | null}
+ */
 export function parseJavaInt(text) {
   const s = String(text);
   if (!/^[+-]?\d+$/.test(s)) return null;
@@ -164,7 +199,11 @@ export function parseJavaInt(text) {
   return Number(v);
 }
 
-/** Java `Long.parseLong` (strict optional sign + ASCII digits in int64 range); returns `BigInt | null`. */
+/**
+ * Java `Long.parseLong` (strict optional sign + ASCII digits in int64 range); returns `BigInt | null`.
+ * @param {unknown} text
+ * @returns {bigint | null}
+ */
 export function parseJavaLong(text) {
   const s = String(text);
   if (!/^[+-]?\d+$/.test(s)) return null;
@@ -179,18 +218,29 @@ export function parseJavaLong(text) {
   return v;
 }
 
-/** Format `when` as UTC ISO `yyyy-MM-ddTHH:mm:ssZ`. */
+/**
+ * Format `when` as UTC ISO `yyyy-MM-ddTHH:mm:ssZ`.
+ * @param {Date | number | string} [when]
+ * @returns {string}
+ */
 export function formatUtcIso(when = new Date()) {
   const d = when instanceof Date ? when : new Date(when);
+  /** @param {number} n @param {number} [w] @returns {string} */
   const p = (n, w = 2) => String(n).padStart(w, '0');
   return `${p(d.getUTCFullYear(), 4)}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`
     + `T${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}Z`;
 }
 
-/** Format `when` as `yyyyMMdd-HHmmss` in a fixed offset timezone (default UTC+9 = +540 min). */
+/**
+ * Format `when` as `yyyyMMdd-HHmmss` in a fixed offset timezone (default UTC+9 = +540 min).
+ * @param {Date | number | string} [when]
+ * @param {number} [zoneMinutes]
+ * @returns {string}
+ */
 export function formatZoneTimestamp(when = new Date(), zoneMinutes = 540) {
   const ms = (when instanceof Date ? when : new Date(when)).getTime() + zoneMinutes * 60000;
   const d = new Date(ms);
+  /** @param {number} n @param {number} [w] @returns {string} */
   const p = (n, w = 2) => String(n).padStart(w, '0');
   return `${p(d.getUTCFullYear(), 4)}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}`
     + `-${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}`;
@@ -200,6 +250,7 @@ export function formatZoneTimestamp(when = new Date(), zoneMinutes = 540) {
  * Strict UTC parse (`yyyy-MM-ddTHH:mm:ssZ`) formatted as `yyyy.MM.dd HH:mm`
  * in `zoneMinutes`. Invalid inputs echo unchanged.
  */
+/** @param {string} createdUtc @param {number} [zoneMinutes] @returns {string} */
 export function formatDisplayTime(createdUtc, zoneMinutes = 540) {
   if (typeof createdUtc !== 'string') return createdUtc;
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z$/.exec(createdUtc);
@@ -213,12 +264,18 @@ export function formatDisplayTime(createdUtc, zoneMinutes = 540) {
     return createdUtc;
   }
   const shifted = new Date(ms + zoneMinutes * 60000);
+  /** @param {number} n @returns {string} */
   const p = (n) => String(n).padStart(2, '0');
   return `${shifted.getUTCFullYear()}.${p(shifted.getUTCMonth() + 1)}.${p(shifted.getUTCDate())}`
     + ` ${p(shifted.getUTCHours())}:${p(shifted.getUTCMinutes())}`;
 }
 
-/** Format byte count as `<n> B` / `%.1f KB` / `%.1f MB`. */
+/**
+ * Format byte count as `<n> B` / `%.1f KB` / `%.1f MB`.
+ * @param {number} n
+ * @param {{ negativeAsRaw?: boolean }} [options]
+ * @returns {string}
+ */
 export function formatHumanBytes(n, { negativeAsRaw = false } = {}) {
   const v = Number(n);
   if (negativeAsRaw && !(v >= 0)) return `${String(n)} B`;
@@ -227,7 +284,12 @@ export function formatHumanBytes(n, { negativeAsRaw = false } = {}) {
   return `${(v / 1048576).toFixed(1)} MB`;
 }
 
-/** UTF-16 code-unit path comparison (`String.compareTo`). */
+/**
+ * UTF-16 code-unit path comparison (`String.compareTo`).
+ * @param {unknown} a
+ * @param {unknown} b
+ * @returns {number}
+ */
 export function compareCodeUnitPaths(a, b) {
   const x = String(a);
   const y = String(b);
@@ -240,6 +302,7 @@ export function compareCodeUnitPaths(a, b) {
   return x.length < y.length ? -1 : 1;
 }
 
+/** @param {Uint8Array[]} chunks @returns {Uint8Array} */
 function concatChunks(chunks) {
   let len = 0;
   for (const c of chunks) len += c.length;
@@ -253,10 +316,23 @@ function concatChunks(chunks) {
 }
 
 /**
+ * @typedef {object} PumpTransformOptions
+ * @property {number} [maxBytes]
+ * @property {number} [chunkSize]
+ * @property {() => Error} [makeCapError]
+ * @property {((err: unknown) => Error) | null} [wrapErr]
+ * @typedef {PumpTransformOptions & { makeMissingError?: (() => Error) | null }} TransformStreamOptions
+ */
+
+/**
  * Bounded concurrent stream pump (`BUG-01` discipline):
  * - Pumps input in 64 KiB slices concurrently with reading (avoids deadlock).
  * - Cancels `reader` and aborts `writer` mid-stream the instant output crosses `maxBytes`.
  * - Drains `pump.catch(() => {})` on every exit path (zero `unhandledRejection`).
+ * @param {{ readable: ReadableStream<Uint8Array>, writable: WritableStream<BufferSource> }} stream
+ * @param {Uint8Array} bytes
+ * @param {PumpTransformOptions} [options]
+ * @returns {Promise<Uint8Array>}
  */
 export async function pumpTransformStream(stream, bytes, options = {}) {
   const maxBytes = options.maxBytes ?? Infinity;
@@ -268,9 +344,11 @@ export async function pumpTransformStream(stream, bytes, options = {}) {
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(0);
   const reader = stream.readable.getReader();
   const writer = stream.writable.getWriter();
+  /** @type {Uint8Array[]} */
   const chunks = [];
   let outTotal = 0;
   let capped = false;
+  /** @type {unknown} */
   let pumpErr = null;
 
   const pump = (async () => {
@@ -297,7 +375,7 @@ export async function pumpTransformStream(stream, bytes, options = {}) {
   try {
     for (let p = 0; p < u8.length; p += chunkSize) {
       if (capped) break;
-      await writer.write(u8.subarray(p, Math.min(p + chunkSize, u8.length)));
+      await writer.write(/** @type {Uint8Array<ArrayBuffer>} */ (u8.subarray(p, Math.min(p + chunkSize, u8.length))));
     }
     if (capped) {
       await writer.abort().catch(() => { /* expected: stream already aborted on cap */ });
@@ -323,7 +401,12 @@ export async function pumpTransformStream(stream, bytes, options = {}) {
   return concatChunks(chunks);
 }
 
-/** Raw-deflate bytes via Web `CompressionStream('deflate-raw')`. */
+/**
+ * Raw-deflate bytes via Web `CompressionStream('deflate-raw')`.
+ * @param {Uint8Array} bytes
+ * @param {TransformStreamOptions} [options]
+ * @returns {Promise<Uint8Array>}
+ */
 export async function deflateRaw(bytes, options = {}) {
   const CS = globalThis.CompressionStream;
   if (typeof CS !== 'function') {
@@ -333,7 +416,12 @@ export async function deflateRaw(bytes, options = {}) {
   return pumpTransformStream(new CS('deflate-raw'), bytes, options);
 }
 
-/** Bounded raw-inflate via Web `DecompressionStream('deflate-raw')`. */
+/**
+ * Bounded raw-inflate via Web `DecompressionStream('deflate-raw')`.
+ * @param {Uint8Array} bytes
+ * @param {TransformStreamOptions} [options]
+ * @returns {Promise<Uint8Array>}
+ */
 export async function inflateRaw(bytes, options = {}) {
   const DS = globalThis.DecompressionStream;
   if (typeof DS !== 'function') {
@@ -343,6 +431,15 @@ export async function inflateRaw(bytes, options = {}) {
   return pumpTransformStream(new DS('deflate-raw'), bytes, options);
 }
 
+/**
+ * @param {Uint8Array} nameBytes
+ * @param {number} method
+ * @param {number} flags
+ * @param {number} crc
+ * @param {number} compLen
+ * @param {number} rawLen
+ * @returns {Uint8Array}
+ */
 function buildLocalHeader(nameBytes, method, flags, crc, compLen, rawLen) {
   const lh = new Uint8Array(30 + nameBytes.length);
   const dv = new DataView(lh.buffer);
@@ -361,6 +458,11 @@ function buildLocalHeader(nameBytes, method, flags, crc, compLen, rawLen) {
   return lh;
 }
 
+/**
+ * @param {Uint8Array} nameBytes
+ * @param {{ flags: number, method: number, crc: number, compLen: number, rawLen: number, offset: number }} meta
+ * @returns {Uint8Array}
+ */
 function buildCentralHeader(nameBytes, meta) {
   const ch = new Uint8Array(46 + nameBytes.length);
   const dv = new DataView(ch.buffer);
@@ -380,6 +482,7 @@ function buildCentralHeader(nameBytes, meta) {
   return ch;
 }
 
+/** @param {Uint8Array} bytes @returns {boolean} */
 function isAsciiBytes(bytes) {
   for (let i = 0; i < bytes.length; i += 1) {
     if (bytes[i] >= 128) return false;
@@ -434,6 +537,7 @@ export async function zipWrite(entries, options = {}) {
   return out;
 }
 
+/** @param {Uint8Array} u8 @param {boolean} strictCommentLength @returns {number} */
 function findEocdOffset(u8, strictCommentLength) {
   const scanFrom = Math.max(0, u8.length - 22 - 65535);
   for (let p = u8.length - 22; p >= scanFrom; p -= 1) {
@@ -444,6 +548,13 @@ function findEocdOffset(u8, strictCommentLength) {
   return -1;
 }
 
+/**
+ * @param {Uint8Array} u8
+ * @param {number} localOff
+ * @param {number} compSize
+ * @param {(kind: string, detail: string, cause?: unknown) => never} fail
+ * @returns {Uint8Array}
+ */
 function extractLocalSlice(u8, localOff, compSize, fail) {
   if (localOff + 30 > u8.length || readU32LE(u8, localOff) !== 0x04034b50) {
     fail('local-header', 'local header broken');
@@ -456,6 +567,18 @@ function extractLocalSlice(u8, localOff, compSize, fail) {
 }
 
 /**
+ * @typedef {object} ZipListEntry
+ * @property {string} name
+ * @property {number} method
+ * @property {number} flags
+ * @property {number} crc
+ * @property {number} compSize
+ * @property {number} size
+ * @property {number} offset
+ * @property {Uint8Array} [data]
+ */
+
+/**
  * Parse a ZIP archive's central directory.
  * @param {Uint8Array} bytes
  * @param {{
@@ -464,12 +587,14 @@ function extractLocalSlice(u8, localOff, compSize, fail) {
  *   requireKnownMethod?: boolean,
  *   onError?: (kind: string, detail: string) => Error,
  * }} [options]
+ * @returns {ZipListEntry[]}
  */
 export function zipList(bytes, options = {}) {
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(0);
   const strictCommentLength = options.strictCommentLength ?? false;
   const eagerLocalData = options.eagerLocalData ?? false;
   const requireKnownMethod = options.requireKnownMethod ?? false;
+  /** @type {(kind: string, detail: string) => never} */
   const fail = (kind, detail) => {
     if (options.onError) throw options.onError(kind, detail);
     throw new PackError(`ZIP_${kind.toUpperCase()}`, `zip: ${detail}`);
@@ -483,6 +608,7 @@ export function zipList(bytes, options = {}) {
   const centralLimit = strictCommentLength ? u8.length : eocd;
   if (centralOff + centralSize > centralLimit) fail('central-range', 'central directory out of range');
 
+  /** @type {ZipListEntry[]} */
   const out = [];
   let p = centralOff;
   for (let i = 0; i < count; i += 1) {
@@ -505,6 +631,7 @@ export function zipList(bytes, options = {}) {
     if ((flags & 0x0001) !== 0) fail('encrypted', 'encrypted entry');
     if (requireKnownMethod && method !== 0 && method !== 8) fail('method', `method ${method}`);
     const name = utf8Decode(u8.subarray(p + 46, nameEnd));
+    /** @type {ZipListEntry} */
     const entry = { name, method, flags, crc, compSize, size, offset };
     if (eagerLocalData) entry.data = extractLocalSlice(u8, offset, compSize, fail);
     out.push(entry);
@@ -514,13 +641,28 @@ export function zipList(bytes, options = {}) {
 }
 
 /**
+ * @typedef {object} ZipReadEntryLike
+ * @property {number} method
+ * @property {number} compSize
+ * @property {number} size
+ * @property {number} crc
+ * @property {number} offset
+ * @property {Uint8Array} [data]
+ */
+
+/**
  * Extract and validate one ZIP entry (method 0 stored or method 8 deflated)
  * with streaming `maxBytes` cap, size check, and CRC-32 verification.
+ * @param {Uint8Array} bytes
+ * @param {ZipReadEntryLike} entry
+ * @param {{ inflateRaw?: (bytes: Uint8Array, options: PumpTransformOptions) => Promise<Uint8Array>, maxBytes?: number, onError?: (kind: string, detail: string, cause?: unknown) => Error }} [options]
+ * @returns {Promise<Uint8Array>}
  */
 export async function zipReadEntry(bytes, entry, options = {}) {
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(0);
   const inflater = options.inflateRaw ?? inflateRaw;
   const maxBytes = options.maxBytes ?? Infinity;
+  /** @type {(kind: string, detail: string, cause?: unknown) => never} */
   const fail = (kind, detail, cause) => {
     if (options.onError) throw options.onError(kind, detail, cause);
     throw new PackError(`ZIP_${kind.toUpperCase()}`, `zip: ${detail}`, { cause });
@@ -545,25 +687,34 @@ export async function zipReadEntry(bytes, entry, options = {}) {
   return data;
 }
 
-/** In-memory root store (`rel -> Uint8Array`) with atomic snapshot/restore. */
+/**
+ * In-memory root store (`rel -> Uint8Array`) with atomic snapshot/restore.
+ * @param {Map<string, unknown> | null} [initial]
+ * @param {{ coerceBytes?: boolean }} [options]
+ */
 export function createMapStore(initial = null, { coerceBytes = false } = {}) {
+  /** @type {Map<string, unknown>} */
   const map = new Map();
   if (initial instanceof Map) {
     for (const [k, v] of initial) map.set(String(k), v);
   }
   return {
     list() { return [...map.keys()]; },
+    /** @param {unknown} rel @returns {unknown} */
     read(rel) {
       const k = String(rel);
       return map.has(k) ? map.get(k) : null;
     },
+    /** @param {unknown} rel @param {unknown} bytes @returns {void} */
     write(rel, bytes) {
       const val = coerceBytes ? (bytes instanceof Uint8Array ? bytes : new Uint8Array(0)) : bytes;
       map.set(String(rel), val);
     },
+    /** @param {unknown} rel @returns {void} */
     remove(rel) { map.delete(String(rel)); },
     clear() { map.clear(); },
     snapshot() { return new Map(map); },
+    /** @param {Map<string, unknown>} snap @returns {void} */
     restore(snap) {
       map.clear();
       for (const [k, v] of snap) map.set(k, v);
@@ -571,12 +722,17 @@ export function createMapStore(initial = null, { coerceBytes = false } = {}) {
   };
 }
 
-/** In-memory single-blob undo slot store. */
+/**
+ * In-memory single-blob undo slot store.
+ * @param {unknown} [initial]
+ * @param {{ strictBytes?: boolean }} [options]
+ */
 export function createSlotStore(initial = null, { strictBytes = false } = {}) {
   let slot = strictBytes ? (initial instanceof Uint8Array ? initial : null) : initial;
   return {
     has() { return strictBytes ? slot instanceof Uint8Array : (slot !== null && slot !== undefined); },
     read() { return slot; },
+    /** @param {unknown} bytes @returns {void} */
     write(bytes) {
       slot = strictBytes ? (bytes instanceof Uint8Array ? bytes : new Uint8Array(0)) : bytes;
     },

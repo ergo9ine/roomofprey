@@ -55,7 +55,7 @@ import {
   optionUnderlineX,
   PAINT_STARTED_AT,
 } from '../ui/native-network-menu.js';
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 
 export const NOTEBOOK = Object.freeze({ seq: 2, direction: 1, frame: 0, x: 120, y: 200 });
 export const HEADING = Object.freeze({ child: 5, x: 182, y: 125, anchor: 0x21 });

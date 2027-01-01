@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pure-JS PNG -> Image565 decoder (browser-safe, zero Node/DOM, zero imports).
  *
@@ -12,6 +13,7 @@
  */
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+/** @type {Record<number, number>} */
 const BPP_BY_COLOR_TYPE = { 2: 3, 3: 1, 6: 4 };
 const SUPPORTED_COLOR_TYPES = new Set([2, 3, 6]);
 const MAGENTA_565 = 0xf81f;
@@ -61,7 +63,7 @@ export function packRgb565(r, g, b) {
  * `kind === 'image565'`, non-negative integer `width`/`height`, and
  * `words`/`alpha` typed arrays of length `width * height`.
  *
- * @param {unknown} value
+ * @param {{ kind: string, width: number, height: number, words: Uint16Array, alpha: Uint8Array }} value
  * @returns {boolean}
  */
 export function isImage565(value) {
@@ -764,7 +766,9 @@ function expandRgb(width, height, rgb, trns) {
 function expandToRgba(state, unfiltered) {
   if (state.colorType === 6) return unfiltered;
   if (state.colorType === 2) return expandRgb(state.width, state.height, unfiltered, state.trns);
-  return expandIndexed(state.width, state.height, unfiltered, state.palette, state.trns);
+  const palette = state.palette;
+  if (palette === null) fail('missing PLTE chunk');
+  return expandIndexed(state.width, state.height, unfiltered, palette, state.trns);
 }
 
 /**

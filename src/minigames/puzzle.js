@@ -16,7 +16,7 @@
  * Rules (board, moves, answer check) stay in session.js.
  */
 
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 
 /** Logical picture base (native centered 120x146 at (60,127)). */
 export const PUZZLE_BASE_X = 60;

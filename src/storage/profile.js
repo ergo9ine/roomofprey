@@ -12,7 +12,7 @@
  * immediately via the core `profileSave` effect + `exportProfile()`.
  */
 
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 import {
   DEFAULT_OPTIONS as CORE_DEFAULTS,
   ENDING_BANK_BYTES as CORE_BANK_BYTES,

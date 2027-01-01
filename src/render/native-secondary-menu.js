@@ -81,7 +81,7 @@ import {
   scrollBarPlan,
 } from '../ui/native-secondary-menu.js';
 import { getKeywordSubject } from '../resources/catalogs.js';
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 
 const COLOR_DESCRIPTION_NATIVE_GRAY = Object.freeze({ r: 74, g: 74, b: 74 });
 

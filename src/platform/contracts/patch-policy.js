@@ -501,3 +501,65 @@ function runtimeSearch() {
   const search = scope.location?.search;
   return typeof search === 'string' ? search : '';
 }
+
+/**
+ * Process-wide active policy slot shape consumed by the multi-pack registry.
+ *
+ * @typedef {object} ActivePolicyStore
+ * @property {() => PatchPolicy} getActive
+ * @property {(policy: unknown) => PatchPolicy} setActive
+ */
+
+/** Canonical shared default PatchPolicy (`'patched'` mode). */
+export const DEFAULT_PATCH_POLICY = createPatchPolicy({ mode: 'patched' });
+
+/** Canonical shared strict-original PatchPolicy (`'strict-original'` mode). */
+export const STRICT_ORIGINAL_POLICY = createPatchPolicy({ mode: 'strict-original' });
+
+const defaultActivePolicyStore = createActivePolicyStore({
+  label: 'PatchPolicy',
+  defaultPolicy: DEFAULT_PATCH_POLICY,
+});
+
+/** Current process-wide active PatchPolicy (used when callers omit explicit `policy`). */
+export const getActivePatchPolicy = defaultActivePolicyStore.getActive;
+
+/** Set process-wide active PatchPolicy (pass `null`/`undefined` to reset to `DEFAULT_PATCH_POLICY`). */
+export const setActivePatchPolicy = defaultActivePolicyStore.setActive;
+
+/** @type {Map<number, ActivePolicyStore>} */
+const ACTIVE_POLICY_STORES = new Map();
+
+/**
+ * Register the active-policy store for a pack in the multi-pack registry.
+ * Pack `1` is pre-registered with the canonical default store on load.
+ *
+ * @param {number} packId
+ * @param {ActivePolicyStore} store
+ * @returns {ActivePolicyStore}
+ */
+export function registerActivePolicyStore(packId, store) {
+  if (!Number.isInteger(packId) || packId < 1) {
+    throw new RangeError(`PatchPolicy: invalid pack id '${String(packId)}'`);
+  }
+  if (store === null || typeof store !== 'object'
+    || typeof store.getActive !== 'function' || typeof store.setActive !== 'function') {
+    throw new TypeError('PatchPolicy: active policy store must expose getActive() and setActive()');
+  }
+  ACTIVE_POLICY_STORES.set(packId, store);
+  return store;
+}
+
+/**
+ * Active PatchPolicy for `packId`: the registered store's active policy, or
+ * `DEFAULT_PATCH_POLICY` when no store is registered for the pack.
+ *
+ * @param {number} packId
+ * @returns {PatchPolicy}
+ */
+export function getActivePolicyForPack(packId) {
+  const store = ACTIVE_POLICY_STORES.get(packId);
+  return store ? store.getActive() : DEFAULT_PATCH_POLICY;
+}
+
+registerActivePolicyStore(1, defaultActivePolicyStore);

@@ -6,13 +6,13 @@
  */
 
 import { basePack } from '../active-pack.js';
-import { ROP3_HUD_DESCRIPTOR } from '../../packs/rop3/resources/hud-descriptor.js';
+import { ROP3_HUD_DESCRIPTOR } from '../../platform/classic/hud-descriptors.js';
 import {
   CONDITION_CODE_MAX_ROP3,
   CONDITION_WIDTHS_ROP3,
   FUNCTION_OPCODE_MAX_ROP3,
   FUNCTION_WIDTHS_ROP3,
-} from '../../packs/rop3/core/opcode.js';
+} from '../../platform/classic/opcode-tables.js';
 
 /** RoP3 (game 3): evidence in .analysis/rop3/PORT_PLAN.md §2–§4, reuse matrix
  * in .analysis/rop34-port-readiness.md §2. Playable AT THE PACK LEVEL since
@@ -85,6 +85,6 @@ export const ROP3_PACK = basePack(Object.freeze({
   // new roles (goals 7, room titles 8, missions 9, timeline 10).
   catalogLayout: 'rop3-di02',
   // Audited Pack 3 HUD descriptor (pure, import-free leaf in
-  // src/packs/rop3/resources/hud-descriptor.js; td/T_D_IG page 0 + i/MGR_GUI).
+  // src/platform/classic/hud-descriptors.js; td/T_D_IG page 0 + i/MGR_GUI).
   hud: ROP3_HUD_DESCRIPTOR,
 }));

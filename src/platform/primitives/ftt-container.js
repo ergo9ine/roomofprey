@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Unified `ftt\0` asset-container & image-set pixel codec (Packs 5 & 6,
  * `E10` §2.2 `DUP-02b`).
@@ -26,6 +27,69 @@ import {
 
 export { FTT_LZMA_FRAMING_SIZE, FTT_LZMA_LC, FTT_LZMA_LP, FTT_LZMA_PB };
 
+/**
+ * @typedef {object} FttFileInfo
+ * @property {number} subtype
+ * @property {number} lo
+ * @property {number} hi
+ * @property {number} codec
+ * @property {number} compSize
+ * @property {number} outSize
+ * @property {boolean} hasChecksum
+ * @property {number} payloadAt
+ * @property {number} bodyBytes
+ * @typedef {object} FttNode
+ * @property {number} offset
+ * @property {number} spanBytes
+ * @property {{ type: number, b1: number, count: number }} tag
+ * @property {{ count: number, tableAt: number, base: number }} [dir]
+ * @property {FttFileInfo} [file]
+ * @property {FttNode[]} [children]
+ * @property {number} [index]
+ * @property {string} [path]
+ * @typedef {{ present: boolean, valid: boolean | null }} FttChecksum
+ * @typedef {object} FttDecodedEntry
+ * @property {Uint8Array} data
+ * @property {number} codec
+ * @property {number} outSize
+ * @property {number} compSize
+ * @property {{ props: number, dictSize: number, framingOut: number, reserved: number } | null} framing
+ * @property {FttChecksum} checksum
+ * @property {number} readBytes
+ * @property {number} spanBytes
+ * @typedef {object} FttImageInfo
+ * @property {number} flags
+ * @property {number} format
+ * @property {number} kind
+ * @property {number} palSel
+ * @property {number} w
+ * @property {number} h
+ * @property {number} aux
+ * @typedef {object} FttAtlasSub
+ * @property {number} img
+ * @property {number} x
+ * @property {number} y
+ * @typedef {object} FttAtlasInfo
+ * @property {number} flags
+ * @property {number} w
+ * @property {number} h
+ * @property {number} formatWord
+ * @property {FttAtlasSub[]} subs
+ * @typedef {object} FttSetInfo
+ * @property {number} index
+ * @property {number} at
+ * @property {number} opaque0
+ * @property {number} countA
+ * @property {number} countB
+ * @property {number} countC
+ * @property {FttImageInfo[]} images
+ * @property {FttAtlasInfo[]} atlases
+ * @typedef {object} FttParsedContainer
+ * @property {{ magic: number, variant: number, totalSize: number }} header
+ * @property {FttNode[]} entries
+ */
+
+/** @param {string} message @param {Record<string, unknown>} [info] @param {unknown} [cause] @returns {PackError} */
 function fttError(message, info, cause) {
   return new PackError('FTT_ERROR', message, {
     info: info || {},
@@ -65,6 +129,7 @@ export const FTT_VARIANT_PACK6 = 0x00000001;
 
 /* --------------------------------------------------------------- low-level */
 
+/** @param {Uint8Array} b @param {number} o @param {string} ctx @returns {number} */
 function u16le(b, o, ctx) {
   if (o + 2 > b.length) {
     throw fttError(`ftt: ${ctx} reads u16 past EOF`, { offset: o, length: b.length });
@@ -72,6 +137,7 @@ function u16le(b, o, ctx) {
   return b[o] | (b[o + 1] << 8);
 }
 
+/** @param {Uint8Array} b @param {number} o @param {string} ctx @returns {number} */
 function u32le(b, o, ctx) {
   if (o + 4 > b.length) {
     throw fttError(`ftt: ${ctx} reads u32 past EOF`, { offset: o, length: b.length });
@@ -79,6 +145,7 @@ function u32le(b, o, ctx) {
   return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
 }
 
+/** @param {string} name @param {number} offset @param {string} field @param {string} [detail] @returns {never} */
 function fail(name, offset, field, detail) {
   throw fttError(`ftt: ${name}@+${offset} bad ${field}${detail ? `: ${detail}` : ''}`, {
     container: name,
@@ -91,6 +158,12 @@ function fail(name, offset, field, detail) {
 /**
  * Decode one raw FTT LZMA1 payload body (framing already stripped).
  * Locks the proven engine constants `0/0/0` and refuses any other `(lc, lp, pb)`.
+ * @param {Uint8Array} src
+ * @param {number} outSize
+ * @param {number} [lc]
+ * @param {number} [lp]
+ * @param {number} [pb]
+ * @returns {Uint8Array}
  */
 export function decodeFttLzma(src, outSize, lc = FTT_LZMA_LC, lp = FTT_LZMA_LP, pb = FTT_LZMA_PB) {
   if (lc !== FTT_LZMA_LC || lp !== FTT_LZMA_LP || pb !== FTT_LZMA_PB) {
@@ -105,6 +178,7 @@ export function decodeFttLzma(src, outSize, lc = FTT_LZMA_LC, lp = FTT_LZMA_LP, 
 
 /* ------------------------------------------------------- container parsing */
 
+/** @param {Uint8Array} bytes @param {string} name @param {number} at @param {number} parentEnd @param {string} path @param {number} depth @param {number} b1 @param {number} count @returns {FttNode} */
 function parseDirChunk(bytes, name, at, parentEnd, path, depth, b1, count) {
   const tableAt = at + 4;
   const base = tableAt + count * 4;
@@ -140,6 +214,7 @@ function parseDirChunk(bytes, name, at, parentEnd, path, depth, b1, count) {
   };
 }
 
+/** @param {Uint8Array} bytes @param {string} name @param {number} at @param {number} parentEnd @param {number} b1 @param {number} count @returns {FttNode} */
 function parseFileChunk(bytes, name, at, parentEnd, b1, count) {
   if (at + 12 > parentEnd) fail(name, at, 'file.header', 'past parent end');
   const lo = u32le(bytes, at + 4, `${name} file.lo`);
@@ -168,6 +243,7 @@ function parseFileChunk(bytes, name, at, parentEnd, b1, count) {
   };
 }
 
+/** @param {Uint8Array} bytes @param {string} name @param {number} at @param {number} parentEnd @param {string} path @param {number} depth @returns {FttNode} */
 function parseChunk(bytes, name, at, parentEnd, path, depth) {
   if (depth > 32) fail(name, at, 'nesting', 'deeper than 32');
   if (at + 4 > parentEnd) fail(name, at, 'tag', 'past parent end');
@@ -181,12 +257,15 @@ function parseChunk(bytes, name, at, parentEnd, path, depth) {
     return parseFileChunk(bytes, name, at, parentEnd, b1, count);
   }
   fail(name, at, 'tag.type', `0x${type.toString(16)} (want 0/1)`);
-  return null;
+  return /** @type {FttNode} */ (/** @type {unknown} */ (null));
 }
 
 /**
  * Parse one `ftt\0` container from whole-file bytes.
  * Magic, variant, and totalSize are recorded (never gated) matching engine seek(0xc).
+ * @param {Uint8Array} bytes
+ * @param {{ name?: string }} [opts]
+ * @returns {FttParsedContainer}
  */
 export function parseFttContainer(bytes, opts) {
   const name = (opts && opts.name) || '<bytes>';
@@ -200,7 +279,7 @@ export function parseFttContainer(bytes, opts) {
   if (root.tag.type !== FTT_TAG_DIR) {
     fail(name, FTT_HEADER_SIZE, 'root.tag', `type 0x${root.tag.type.toString(16)} (not a dir)`);
   }
-  return { header: { magic, variant, totalSize }, entries: root.children };
+  return { header: { magic, variant, totalSize }, entries: /** @type {FttNode[]} */ (root.children) };
 }
 
 /* ------------------------------------------------ checksum & child decode */
@@ -210,6 +289,7 @@ export function parseFttContainer(bytes, opts) {
  * XORs LE u32 words over `align4(byteLen)` bytes (zero-padded past `buf.length`)
  * and XORs the final accumulator with `FTT_CHECKSUM_XOR`.
  */
+/** @param {Uint8Array} buf @param {number} [byteLen] @returns {number} */
 export function foldChecksum(buf, byteLen = buf.length) {
   let acc = 0;
   const n = (byteLen + 3) & ~3;
@@ -223,6 +303,7 @@ export function foldChecksum(buf, byteLen = buf.length) {
   return (acc ^ FTT_CHECKSUM_XOR) >>> 0;
 }
 
+/** @param {Uint8Array} bytes @param {FttFileInfo} f @param {Uint8Array} decoded @param {string} name @returns {FttChecksum} */
 function verifyChecksum(bytes, f, decoded, name) {
   if (!f.hasChecksum) return { present: false, valid: null };
   let computed;
@@ -242,6 +323,7 @@ function verifyChecksum(bytes, f, decoded, name) {
   return { present: true, valid: true };
 }
 
+/** @param {Uint8Array} bytes @param {FttFileInfo} f @param {string} name @returns {FttDecodedEntry} */
 function decodeRawEntry(bytes, f, name) {
   const need = f.outSize + (f.hasChecksum ? 4 : 0);
   if (f.payloadAt + need > bytes.length) {
@@ -261,6 +343,7 @@ function decodeRawEntry(bytes, f, name) {
   };
 }
 
+/** @param {Uint8Array} bytes @param {FttFileInfo} f @param {number} at @param {string} name @returns {FttDecodedEntry} */
 function decodeLzmaEntry(bytes, f, at, name) {
   if (f.compSize < FTT_LZMA_FRAMING_SIZE) {
     fail(name, at + 4, 'lzma.compSize', `${f.compSize} < framing ${FTT_LZMA_FRAMING_SIZE}`);
@@ -283,12 +366,13 @@ function decodeLzmaEntry(bytes, f, at, name) {
     data = decodeFttLzma(stream, f.outSize);
   } catch (err) {
     if (isPackError(err, 'LZMA_ERROR')) {
-      throw fttError(`ftt: ${name}@+${at} lzma decode failed: ${err.message}`, {
+      const packErr = /** @type {PackError} */ (err);
+      throw fttError(`ftt: ${name}@+${at} lzma decode failed: ${packErr.message}`, {
         container: name,
         offset: at,
         field: 'lzma.stream',
-        detail: err.message,
-        info: err.info,
+        detail: packErr.message,
+        info: packErr.info,
       }, err);
     }
     throw err;
@@ -306,7 +390,13 @@ function decodeLzmaEntry(bytes, f, at, name) {
   };
 }
 
-/** Decode one parsed FILE entry's payload (raw or codec-6 LZMA1 + XOR fold). */
+/**
+ * Decode one parsed FILE entry's payload (raw or codec-6 LZMA1 + XOR fold).
+ * @param {Uint8Array} bytes
+ * @param {FttNode} entry
+ * @param {{ name?: string }} [opts]
+ * @returns {FttDecodedEntry}
+ */
 export function decodeFttEntry(bytes, entry, opts) {
   const name = (opts && opts.name) || '<bytes>';
   if (!entry || !entry.file) {
@@ -318,18 +408,30 @@ export function decodeFttEntry(bytes, entry, opts) {
   return decodeLzmaEntry(bytes, entry.file, entry.offset, name);
 }
 
-/** Locate one file entry in a parsed container by slash path (e.g. `/0`, `/1/2`). */
+/**
+ * Locate one file entry in a parsed container by slash path (e.g. `/0`, `/1/2`).
+ * @param {FttParsedContainer | null | undefined} parsed
+ * @param {string} targetPath
+ * @returns {FttNode | null}
+ */
 export function findFttEntry(parsed, targetPath) {
   const stack = [...(parsed?.entries || [])];
   while (stack.length > 0) {
-    const entry = stack.shift();
+    const entry = /** @type {FttNode} */ (stack.shift());
     if (entry.file && entry.path === targetPath) return entry;
     if (entry.children) stack.unshift(...entry.children);
   }
   return null;
 }
 
-/** Locate and decode one file child from a container by path or root index. */
+/**
+ * Locate and decode one file child from a container by path or root index.
+ * @param {Uint8Array} bytes
+ * @param {FttParsedContainer} parsed
+ * @param {number | string} pathOrIndex
+ * @param {{ name?: string }} [opts]
+ * @returns {FttDecodedEntry}
+ */
 export function extractFttChild(bytes, parsed, pathOrIndex, opts) {
   const targetPath = typeof pathOrIndex === 'number' ? `/${pathOrIndex}` : String(pathOrIndex);
   const entry = findFttEntry(parsed, targetPath);
@@ -342,7 +444,11 @@ export function extractFttChild(bytes, parsed, pathOrIndex, opts) {
 
 /* ------------------------------------------- image index: Blob M & Blob I */
 
-/** Parse Blob M (`image.png` child `/0`): set -> `image%02d.png` mappings. */
+/**
+ * Parse Blob M (`image.png` child `/0`): set -> `image%02d.png` mappings.
+ * @param {Uint8Array} blob
+ * @returns {{ count: number, flag8: number, mapCount: number, array1: number[], array2: number[], bitmaskBytes: number, trailingBytes: number }}
+ */
 export function parseImageMappings(blob) {
   const name = 'image.png#0/mappings';
   if (blob.length < 8) fail(name, 0, 'header', `only ${blob.length} bytes`);
@@ -368,6 +474,7 @@ export function parseImageMappings(blob) {
   return { count, flag8, mapCount, array1, array2, bitmaskBytes, trailingBytes: blob.length - mappedEnd };
 }
 
+/** @param {Uint8Array} blob @param {number} cur @param {number} countB @param {number} setIndex @param {string} name @returns {number} */
 function parseSetPalettes(blob, cur, countB, setIndex, name) {
   let pos = cur;
   for (let p = 0; p < countB; p += 1) {
@@ -379,6 +486,7 @@ function parseSetPalettes(blob, cur, countB, setIndex, name) {
   return pos;
 }
 
+/** @param {Uint8Array} blob @param {number} cur @param {number} countA @param {number} setIndex @param {string} name @returns {{ images: FttImageInfo[], next: number }} */
 function parseSetImages(blob, cur, countA, setIndex, name) {
   let pos = cur;
   const images = [];
@@ -398,6 +506,7 @@ function parseSetImages(blob, cur, countA, setIndex, name) {
   return { images, next: pos };
 }
 
+/** @param {Uint8Array} blob @param {number} cur @param {number} countC @param {number} countA @param {number} setIndex @param {string} name @returns {{ atlases: FttAtlasInfo[], next: number }} */
 function parseSetAtlases(blob, cur, countC, countA, setIndex, name) {
   let pos = cur;
   const atlases = [];
@@ -426,7 +535,12 @@ function parseSetAtlases(blob, cur, countC, countA, setIndex, name) {
   return { atlases, next: pos };
 }
 
-/** Parse Blob I (`image.png` child `/1`): per-set image & atlas descriptors. */
+/**
+ * Parse Blob I (`image.png` child `/1`): per-set image & atlas descriptors.
+ * @param {Uint8Array} blob
+ * @param {number} count
+ * @returns {{ sets: FttSetInfo[] }}
+ */
 export function parseImageInfos(blob, count) {
   const name = 'image.png#1/infos';
   const sets = [];
@@ -452,7 +566,12 @@ export function parseImageInfos(blob, count) {
   return { sets };
 }
 
-/** Map a set index to its pixel container filename (`image%02d.png`) and subchunk index. */
+/**
+ * Map a set index to its pixel container filename (`image%02d.png`) and subchunk index.
+ * @param {{ array1: number[], array2: number[] }} mappings
+ * @param {number} i
+ * @returns {{ file: string, sub: number }}
+ */
 export function setPixelSource(mappings, i) {
   const g = mappings.array2[i];
   const base = mappings.array1[g];
@@ -466,7 +585,11 @@ export function setPixelSource(mappings, i) {
 
 /* ------------------------------------------- pixel split + RGBA decoding */
 
-/** Byte length of one image's pixel payload (fmt 8 RGBA or fmt 1 RGB565[+A]). */
+/**
+ * Byte length of one image's pixel payload (fmt 8 RGBA or fmt 1 RGB565[+A]).
+ * @param {FttImageInfo} img
+ * @returns {number}
+ */
 export function imageByteLength(img) {
   if (img.format === FTT_PXFMT_RGBA) return img.w * img.h * 4;
   if (img.format === FTT_PXFMT_RGB565) {
@@ -475,9 +598,16 @@ export function imageByteLength(img) {
   throw fttError(`ftt: image has unproven pixel format ${img.format}`, { format: img.format });
 }
 
-/** Split one set's pixel blob across its atlas sub-records and standalone images. */
+/**
+ * Split one set's pixel blob across its atlas sub-records and standalone images.
+ * @param {FttSetInfo} set
+ * @param {number} blobLength
+ * @returns {{ placements: Array<{ imageIndex: number, atlas: number, sub: number, x: number, y: number, offset: number, byteLength: number }>, padBytes: number, padStart: number, orphans: number[] }}
+ */
 export function splitSetPixels(set, blobLength) {
+  /** @type {Array<{ imageIndex: number, atlas: number, sub: number, x: number, y: number, offset: number, byteLength: number }>} */
   const placements = [];
+  /** @type {number[]} */
   const orphans = [];
   const placed = new Set();
   let cur = 0;
@@ -516,9 +646,12 @@ const LUT6 = new Uint8Array(64);
 for (let i = 0; i < 64; i += 1) LUT6[i] = Math.round((i * 255) / 63);
 
 const IS_LITTLE_ENDIAN = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+/** @type {Uint32Array | null} */
 let rgb565RgbaLutOpaque = null;
+/** @type {Uint32Array | null} */
 let rgb565RgbaLutKeyed = null;
 
+/** @param {boolean} keyed @returns {Uint32Array} */
 function getRgb565RgbaLut(keyed) {
   if (!rgb565RgbaLutOpaque) {
     const lut = new Uint32Array(65536);
@@ -533,10 +666,15 @@ function getRgb565RgbaLut(keyed) {
     keyedLut[FTT_MAGENTA_565] = lut[FTT_MAGENTA_565] & 0x00ffffff;
     rgb565RgbaLutKeyed = keyedLut;
   }
-  return keyed ? rgb565RgbaLutKeyed : rgb565RgbaLutOpaque;
+  return /** @type {Uint32Array} */ (keyed ? rgb565RgbaLutKeyed : rgb565RgbaLutOpaque);
 }
 
-/** Float-path RGB565->888 channel expansion (`round(v*255/31)`, `round(v*255/63)`). */
+/**
+ * Float-path RGB565->888 channel expansion (`round(v*255/31)`, `round(v*255/63)`).
+ * @param {number} v5
+ * @param {number} v6
+ * @returns {[number, number]}
+ */
 export function expand565(v5, v6) {
   return [
     (v5 & 0x1f) === v5 ? LUT5[v5] : Math.round((v5 * 255) / 31),
@@ -544,12 +682,14 @@ export function expand565(v5, v6) {
   ];
 }
 
+/** @param {Uint32Array} lut @param {Uint16Array} src16 @param {Uint8Array} slice @param {number} alphaBase @param {Uint32Array} out32 @param {number} pixelCount @returns {void} */
 function convertRgb565AlphaU16(lut, src16, slice, alphaBase, out32, pixelCount) {
   for (let p = 0; p < pixelCount; p += 1) {
     out32[p] = (lut[src16[p]] & 0x00ffffff) | (slice[alphaBase + p] << 24);
   }
 }
 
+/** @param {Uint32Array} lut @param {Uint16Array} src16 @param {Uint32Array} out32 @param {number} pixelCount @returns {void} */
 function convertRgb565NoAlphaU16(lut, src16, out32, pixelCount) {
   const limit = pixelCount & ~15;
   for (let p = 0; p < limit; p += 16) {
@@ -573,7 +713,13 @@ function convertRgb565NoAlphaU16(lut, src16, out32, pixelCount) {
   for (let p = limit; p < pixelCount; p += 1) out32[p] = lut[src16[p]];
 }
 
-/** Decode one image's pixel slice to straight (non-premultiplied) RGBA. */
+/**
+ * Decode one image's pixel slice to straight (non-premultiplied) RGBA.
+ * @param {FttImageInfo} img
+ * @param {Uint8Array} slice
+ * @param {{ atlasBit12?: boolean }} [opts]
+ * @returns {{ width: number, height: number, rgba: Uint8Array }}
+ */
 export function decodeImageRgba(img, slice, opts) {
   const need = imageByteLength(img);
   if (slice.length !== need) {
@@ -599,7 +745,7 @@ export function decodeImageRgba(img, slice, opts) {
     const lut = getRgb565RgbaLut(!hasAlpha && keyApplies);
     const out32 = new Uint32Array(rgba.buffer);
     if ((slice.byteOffset & 1) === 0) {
-      const src16 = new Uint16Array(slice.buffer, slice.byteOffset, pixelCount);
+      const src16 = new Uint16Array(/** @type {ArrayBuffer} */ (slice.buffer), slice.byteOffset, pixelCount);
       if (hasAlpha) {
         convertRgb565AlphaU16(lut, src16, slice, alphaBase, out32, pixelCount);
       } else {

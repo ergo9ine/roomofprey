@@ -23,7 +23,7 @@
 
 import { dryStage } from './constants.js';
 import { directionParts } from '../resources/sprites.js';
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 
 /** Logical framebuffer (native 240x400, shared with wall.js). */
 export const STEAM_LOGICAL_W = 240;

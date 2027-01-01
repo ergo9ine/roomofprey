@@ -16,7 +16,7 @@
  * module owns validation, bit semantics, and merge rules.
  */
 
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 
 export const PROFILE_VERSION = 1;
 

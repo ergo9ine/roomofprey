@@ -32,7 +32,7 @@ import {
   CHOICE_TEXT_UNSELECTED,
 } from '../ui/native-choice.js';
 import { paintNativeAlphaRect } from './native-alpha.js';
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 
 /** Emphasis flag: phase > 8, or odd phase 7/5 (drawSelect 0x35b30 path). */
 export function emphasizedForPhase(phase) {

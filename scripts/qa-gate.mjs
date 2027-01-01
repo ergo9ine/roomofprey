@@ -44,6 +44,7 @@ Usage: node scripts/qa-gate.mjs [quick|regression|release] [options]
   --native                run T3 native-backed JS suites + Python suites
   --audit-tools           run T3 rop-audit-* + rop1-mini-difference-sets.test.mjs (--experimental-vm-modules)
   --python                run all Python suites via unittest
+  --parity                run 5-method non-visual parity suite (canaries + self-test; --pack adds per-pack audit)
   --changed               diff-scoped static / touched-pack selection
   --base <ref>            git base ref for --changed
   --jobs N / --unit-jobs N parallel unit workers (default 4)
@@ -128,6 +129,7 @@ const BOOL_FLAGS = Object.freeze({
   '--native': 'native',
   '--audit-tools': 'auditTools',
   '--python': 'python',
+  '--parity': 'parity',
   '--changed': 'changed',
   '--no-browser': 'noBrowser',
   '--pages': 'pages',
@@ -141,7 +143,7 @@ const BOOL_FLAGS = Object.freeze({
 export function parseQaGateArgs(argv) {
   const opts = {
     preset: null, tier: null, packs: [], fast: false, sub: null,
-    shared: false, native: false, auditTools: false, python: false,
+    shared: false, native: false, auditTools: false, python: false, parity: false,
     changed: false, base: null, list: false, noBrowser: false, pages: false,
     failFast: false, noSweep: false, json: false, help: false,
     unitJobs: 4, workers: 4, timeoutScale: 1, out: null,
@@ -271,6 +273,111 @@ async function runT0PyResources({ root, tracker, timeoutScale }) {
     stdout: run.stdout.trim(),
     stderr: run.stderr.trim(),
   };
+}
+
+const PARITY_CANARY_SCRIPTS = Object.freeze([
+  'tools/parity-suite/static-structural-diff.mjs',
+  'tools/parity-suite/domain-invariants.mjs',
+  'tools/parity-suite/run-catch-probe.mjs',
+  'tools/parity-suite/frame-continuity-runner.mjs',
+]);
+
+function parityRunStatus(run) {
+  return run.timedOut ? 'timeout' : run.exitCode === 0 ? 'pass' : 'fail';
+}
+
+function parityRunFailures(run) {
+  if (run.exitCode === 0 && !run.timedOut) return [];
+  const lines = `${run.stdout}\n${run.stderr}`.split(/\r?\n/).filter((l) => l.trim() !== '');
+  return [lines.slice(0, 10).join('\n') || `exit=${run.exitCode}`];
+}
+
+function parityStageFromRun(id, run) {
+  return {
+    id,
+    domain: 'domain_a_unit_static',
+    status: parityRunStatus(run),
+    durationMs: run.durationMs,
+    exitCode: run.exitCode,
+    failures: parityRunFailures(run),
+  };
+}
+
+export async function runParityCanaries({ root, tracker, timeoutScale = 1 }) {
+  const started = Date.now();
+  const checks = [];
+  for (const script of PARITY_CANARY_SCRIPTS) {
+    const run = await runProcess({
+      file: process.execPath,
+      args: [join(root, script), '--canary'],
+      cwd: root,
+      env: cleanChildEnv(),
+      timeoutMs: Math.ceil(60_000 * timeoutScale),
+      tracker,
+      label: `parity-canary ${script}`,
+    });
+    const id = script.split('/').pop().replace(/\.mjs$/, '');
+    const status = parityRunStatus(run);
+    checks.push({
+      id,
+      name: id,
+      label: `parity-canary ${script} --canary`,
+      status,
+      ok: status === 'pass',
+      exitCode: run.exitCode,
+      durationMs: run.durationMs,
+      failures: parityRunFailures(run),
+    });
+  }
+  const status = checks.some((c) => c.status === 'timeout')
+    ? 'timeout'
+    : checks.every((c) => c.status === 'pass') ? 'pass' : 'fail';
+  const failures = checks.flatMap((c) => c.failures.map((f) => `${c.id}: ${f}`));
+  return {
+    id: 'parity-canary',
+    domain: 'domain_a_unit_static',
+    status,
+    durationMs: Date.now() - started,
+    checks,
+    failures,
+  };
+}
+
+export async function runParityFlag({ root, opts, tracker }) {
+  const timeoutScale = opts.timeoutScale ?? 1;
+  /** @type {QaGateStage[]} */
+  const stages = [];
+  stages.push(await runParityCanaries({ root, tracker, timeoutScale }));
+  const selfRun = await runProcess({
+    file: process.execPath,
+    args: ['--experimental-vm-modules', '--test', join(root, 'tests/unit/audit/parity-suite-self.test.js')],
+    cwd: root,
+    env: cleanChildEnv(),
+    timeoutMs: Math.ceil(180_000 * timeoutScale),
+    tracker,
+    label: 'parity-self',
+  });
+  stages.push(parityStageFromRun('parity-self', selfRun));
+  if (opts.packs.length > 0) {
+    for (const pack of opts.packs) {
+      const packRun = await runProcess({
+        file: process.execPath,
+        args: [
+          join(root, 'tools/parity-suite/run-pack-audit.mjs'),
+          '--pack', String(pack),
+          '--methods', 'static-diff,invariants,catch-probe',
+          '--out-root', '.analysis/parity-audit-gate',
+        ],
+        cwd: root,
+        env: cleanChildEnv(),
+        timeoutMs: Math.ceil(900_000 * timeoutScale),
+        tracker,
+        label: `parity-pack${pack}`,
+      });
+      stages.push(parityStageFromRun(`parity-pack${pack}`, packRun));
+    }
+  }
+  return stages;
 }
 
 function chunkArray(items, size) {
@@ -574,6 +681,7 @@ async function runPresetFlow({ root, opts, classified, tiersConfig, headlessByPa
       durationMs: fuzzRun.durationMs,
       exitCode: fuzzRun.exitCode,
     });
+    stages.push(await runParityCanaries({ root, tracker, timeoutScale: opts.timeoutScale }));
   }
   if (shouldStop()) return stages;
 
@@ -653,6 +761,9 @@ function printSummary(report, asJson) {
  * @returns {Promise<QaGateStage[]>}
  */
 async function runGateStages({ root, opts, classified, tiersConfig, headlessByPack, knownRed, tracker, outDir }) {
+  if (opts.parity) {
+    return runParityFlag({ root, opts, tracker });
+  }
   if (opts.preset) {
     return runPresetFlow({ root, opts, classified, tiersConfig, headlessByPack, knownRed, tracker, outDir });
   }

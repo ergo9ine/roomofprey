@@ -20,7 +20,7 @@
  * Rules (positions, limits, selection) stay in session.js.
  */
 
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 
 /** Logical picture base (native 120x146 GBM image2 at (60,127)). */
 export const SLATE_BASE_X = 60;

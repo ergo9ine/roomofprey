@@ -71,7 +71,7 @@ import {
   getUiText,
 } from '../resources/catalogs.js';
 import { cursorCollisionRect, ITEM_ICON_SIZES, nativeSequenceCollisionRect, rectsOverlapInclusive } from './cursor-geometry.js';
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 
 /** Native compact inventory capacity (shared core store). */
 export const INVENTORY_CAPACITY = INVENTORY_MAX_SLOTS;

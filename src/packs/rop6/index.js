@@ -53,6 +53,7 @@ import { createRoP6Ph2Profile, createRoP6RangeFetch, rop6Ph2RegisterProfile } fr
 import { rop6Ph2PageDecoder } from './resources/decode-client.js';
 import { rop6DismissTutorialTap } from './render/play-overlay.js';
 import { captureRop6EntryPointer, hasRop6EntryModal } from './host/entry-modal.js';
+import '../../platform/myst/index.js';
 
 export { ROP6_DESCRIPTOR };
 

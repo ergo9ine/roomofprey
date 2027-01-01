@@ -1,4 +1,5 @@
 // Consolidated unit suite (14 source files): tests/unit/rop1/rop1-vm-fast-p1.test.js
+import '../../../src/packs/rop1/core/patches/index.js';
 import { describe as __suiteDescribe } from 'node:test';
 import { hexToBytes, OpeningSession } from '../../../src/game/opening.js';
 import { cycleUseItem, isRoomIdle, movePlayerCursor, resetUseActor } from '../../../src/game/player-actions.js';

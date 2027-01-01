@@ -2,7 +2,7 @@
  *
  * Preserves the raw dialogue source and every token rawIndex; Pack 1 approved
  * dialogue, tutorial-icon, and studio-romanised overrides are applied via the
- * declarative overlay layer (`src/packs/rop1/core/patches/`) under `PatchPolicy`.
+ * declarative overlay layer (`src/platform/contracts/`) under `PatchPolicy`.
  * Controls: `;` newline (line height 15); `&` white, `|` #e39c54,
  * `{` #ddc566, `}` #d6b082, `$` #4b4b4b, `\` #0d00ce zero-width;
  * `#` and `^` are ordinary glyphs. Letters `a`..`i` are embedded help
@@ -37,7 +37,7 @@ import {
   lookupDialogueOverlay,
   isStudioRomanisedDialogue,
   isB164MenuIconDialogue,
-} from '../packs/rop1/core/patches/index.js';
+} from '../platform/contracts/patch-overlays.js';
 
 export { STUDIO_ROMANISED_MAP_ID, STUDIO_ROMANISED_TEXT_IDS };
 

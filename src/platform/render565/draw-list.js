@@ -1,3 +1,4 @@
+// @ts-check
 // Pure declarative draw-list IR for Pack 1 fb565 rendering.
 //
 // Ops are frozen plain objects built by the op* constructors below.
@@ -9,19 +10,31 @@ export const ROP1_DRAW_LIST_SCHEMA = 'rop1-draw-list/1';
 
 const MAX_DIFFS = 50;
 
+/**
+ * @param {any} value
+ */
 function freezeArrayCopy(value) {
   return Array.isArray(value) ? Object.freeze([...value]) : value;
 }
 
+/**
+ * @param {any} color
+ */
 function freezeRgbCopy(color) {
   if (!Array.isArray(color)) return color;
   return Object.freeze([color[0], color[1], color[2]]);
 }
 
+/**
+ * @param {{ x: number, y: number, w: number, h: number }} rect
+ */
 function freezeRectCopy(rect) {
   return Object.freeze({ x: rect.x, y: rect.y, w: rect.w, h: rect.h });
 }
 
+/**
+ * @param {any} items
+ */
 function freezeGlyphItems(items) {
   const list = Array.isArray(items) ? items : [];
   return Object.freeze(list.map((item) => Object.freeze({ ...item })));
@@ -31,26 +44,68 @@ export function opClear(word = 0) {
   return Object.freeze({ op: 'clear', word: word & 0xffff });
 }
 
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ * @param {number} word
+ */
 export function opFillRect565(x, y, w, h, word) {
   return Object.freeze({ op: 'fillRect565', x, y, w, h, word: word & 0xffff });
 }
 
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ * @param {any} color
+ */
 export function opFillRect(x, y, w, h, color) {
   return Object.freeze({ op: 'fillRect', x, y, w, h, color: freezeArrayCopy(color) });
 }
 
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ * @param {number} alpha
+ * @param {any} [color]
+ */
 export function opFillAlphaRect(x, y, w, h, alpha, color = [0, 0, 0]) {
   return Object.freeze({ op: 'fillAlphaRect', x, y, w, h, alpha, color: freezeRgbCopy(color) });
 }
 
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ * @param {any} color
+ */
 export function opStrokeRect(x, y, w, h, color) {
   return Object.freeze({ op: 'strokeRect', x, y, w, h, color });
 }
 
+/**
+ * @param {number} x0
+ * @param {number} y0
+ * @param {number} x1
+ * @param {number} y1
+ * @param {any} color
+ */
 export function opDrawLine(x0, y0, x1, y1, color) {
   return Object.freeze({ op: 'drawLine', x0, y0, x1, y1, color });
 }
 
+/**
+ * @param {any} image
+ * @param {number} x
+ * @param {number} y
+ * @param {{ sx?: number, sy?: number, sw?: number | null, sh?: number | null, dw?: number | null, dh?: number | null, flipH?: boolean, flipV?: boolean, alpha?: number, nativeAlpha?: boolean }} [opts]
+ */
 export function opBlit(image, x, y, opts = {}) {
   return Object.freeze({
     op: 'blit',
@@ -70,10 +125,23 @@ export function opBlit(image, x, y, opts = {}) {
   });
 }
 
+/**
+ * @param {any} image
+ * @param {number} x
+ * @param {number} y
+ * @param {{ x: number, y: number, w: number, h: number }} crop
+ */
 export function opBlitScreenClip(image, x, y, crop) {
   return Object.freeze({ op: 'blitScreenClip', image, x, y, crop: freezeRectCopy(crop) });
 }
 
+/**
+ * @param {number} cx
+ * @param {number} cy
+ * @param {number} radius
+ * @param {{ x: number, y: number, w: number, h: number } | null} [clip]
+ * @param {any} [opts]
+ */
 export function opMaskShape(cx, cy, radius, clip = null, opts = {}) {
   return Object.freeze({
     op: 'maskShape',
@@ -85,6 +153,12 @@ export function opMaskShape(cx, cy, radius, clip = null, opts = {}) {
   });
 }
 
+/**
+ * @param {any} items
+ * @param {number} x
+ * @param {number} y
+ * @param {{ color?: string }} [opts]
+ */
 export function opGlyphs(items, x, y, opts = {}) {
   return Object.freeze({
     op: 'glyphs',
@@ -95,6 +169,12 @@ export function opGlyphs(items, x, y, opts = {}) {
   });
 }
 
+/**
+ * @param {any} text
+ * @param {number} x
+ * @param {number} y
+ * @param {{ color?: string, align?: string, boxWidth?: number | null }} [opts]
+ */
 export function opTextLine(text, x, y, opts = {}) {
   return Object.freeze({
     op: 'textLine',
@@ -107,6 +187,12 @@ export function opTextLine(text, x, y, opts = {}) {
   });
 }
 
+/**
+ * @param {any} page
+ * @param {number} x
+ * @param {number} y
+ * @param {{ defaultColor?: string, colorOverride?: any, lineHeight?: number, icons?: any }} [opts]
+ */
 export function opTextPage(page, x, y, opts = {}) {
   return Object.freeze({
     op: 'textPage',
@@ -120,6 +206,12 @@ export function opTextPage(page, x, y, opts = {}) {
   });
 }
 
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ */
 export function opClipPush(x, y, w, h) {
   return Object.freeze({ op: 'clipPush', x, y, w, h });
 }
@@ -129,8 +221,12 @@ export function opClipPop() {
 }
 
 export function createDrawRecorder({ owner = 'rop1', tag = '' } = {}) {
-  let ops = [];
+  /** @type {any[]} */ let ops = [];
   return {
+    /**
+     * @param {any} op
+     * @returns {any}
+     */
     push(op) {
       if (!op || typeof op.op !== 'string') {
         throw new TypeError('draw-list: push(op) requires an op object with a string op');
@@ -155,24 +251,40 @@ export function createDrawRecorder({ owner = 'rop1', tag = '' } = {}) {
   };
 }
 
+/**
+ * @param {any} list
+ * @returns {any[]}
+ */
 function opsOf(list) {
   if (Array.isArray(list)) return list;
   if (list && typeof list === 'object' && Array.isArray(list.ops)) return list.ops;
   return [];
 }
 
+/**
+ * @param {any} list
+ * @returns {any[]}
+ */
 function requireOps(list) {
   if (Array.isArray(list)) return list;
   if (list && Array.isArray(list.ops)) return list.ops;
   throw new TypeError('draw-list: expected an ops array or a { ops } envelope');
 }
 
+/**
+ * @param {any} ctx
+ * @param {string} opName
+ */
 function requireFont(ctx, opName) {
   if (!ctx.font) throw new Error(`draw-list: ${opName} requires a font`);
 }
 
+/**
+ * @param {any} fb
+ * @param {any} op
+ */
 function handleBlit(fb, op) {
-  const opts = {
+  /** @type {any} */ const opts = {
     sx: op.sx,
     sy: op.sy,
     flipH: op.flipH,
@@ -187,6 +299,11 @@ function handleBlit(fb, op) {
   fb.blitImage(op.image, op.x, op.y, opts);
 }
 
+/**
+ * @param {any} fb
+ * @param {any} op
+ * @param {any} ctx
+ */
 function handleGlyphs(fb, op, ctx) {
   const items = Array.isArray(op.items) ? op.items : [];
   for (const item of items) {
@@ -202,6 +319,11 @@ function handleGlyphs(fb, op, ctx) {
   }
 }
 
+/**
+ * @param {any} fb
+ * @param {any} op
+ * @param {any} ctx
+ */
 function handleTextLine(fb, op, ctx) {
   requireFont(ctx, 'textLine');
   const needsNativeLeft = (op.align === 'center' || op.align === 'right') && op.boxWidth == null;
@@ -223,6 +345,11 @@ function handleTextLine(fb, op, ctx) {
   });
 }
 
+/**
+ * @param {any} fallbackFb
+ * @param {any} icons
+ * @returns {(first: any, second: any, third: any, fourth: any) => void}
+ */
 function makeDrawIcon(fallbackFb, icons) {
   // fb565 may call back as (targetFb, index, x, y) or (index, x, y).
   return (first, second, third, fourth) => {
@@ -235,6 +362,11 @@ function makeDrawIcon(fallbackFb, icons) {
   };
 }
 
+/**
+ * @param {any} fb
+ * @param {any} op
+ * @param {any} ctx
+ */
 function handleTextPage(fb, op, ctx) {
   requireFont(ctx, 'textPage');
   const drawIcon = Array.isArray(op.icons) ? makeDrawIcon(fb, op.icons) : undefined;
@@ -246,10 +378,16 @@ function handleTextPage(fb, op, ctx) {
   });
 }
 
+/**
+ * @param {any} fb
+ * @param {any} op
+ * @param {any} ctx
+ */
 function handleMaskShape(fb, op, ctx) {
   fb.maskShape(op.cx, op.cy, op.radius, op.clip, { closedDisc: op.closedDisc, policy: ctx.policy });
 }
 
+/** @type {Record<string, (fb: any, op: any, ctx: any) => any>} */
 const OP_HANDLERS = Object.freeze({
   clear: (fb, op) => fb.clear(op.word),
   fillRect565: (fb, op) => fb.fillRect565(op.x, op.y, op.w, op.h, op.word),
@@ -270,6 +408,11 @@ const OP_HANDLERS = Object.freeze({
   clipPop: (fb) => fb.restoreClip(),
 });
 
+/**
+ * @param {any} fb
+ * @param {any} drawListOrOps
+ * @param {{ font?: any, policy?: any }} [options]
+ */
 export function executeDrawList(fb, drawListOrOps, { font = null, policy = null } = {}) {
   if (!fb || typeof fb !== 'object') {
     throw new TypeError('draw-list: fb must be a non-null object');
@@ -284,20 +427,34 @@ export function executeDrawList(fb, drawListOrOps, { font = null, policy = null 
   return { executed: ops.length };
 }
 
+/**
+ * @param {any} value
+ */
 function isPlainObject(value) {
   if (!value || typeof value !== 'object') return false;
   const proto = Object.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
 }
 
+/**
+ * @param {any} value
+ */
 function hasStringId(value) {
   return Boolean(value) && typeof value === 'object' && typeof value.id === 'string';
 }
 
+/**
+ * @param {any} a
+ * @param {any} b
+ */
 function unionKeys(a, b) {
   return [...new Set([...Object.keys(a), ...Object.keys(b)])];
 }
 
+/**
+ * @param {any} expected
+ * @param {any} actual
+ */
 function arraysEqual(expected, actual) {
   if (!Array.isArray(expected) || !Array.isArray(actual)) return false;
   if (expected.length !== actual.length) return false;
@@ -307,6 +464,10 @@ function arraysEqual(expected, actual) {
   return true;
 }
 
+/**
+ * @param {any} expected
+ * @param {any} actual
+ */
 function plainObjectsEqual(expected, actual) {
   for (const key of unionKeys(expected, actual)) {
     if (!valuesEqual(expected[key], actual[key])) return false;
@@ -314,6 +475,10 @@ function plainObjectsEqual(expected, actual) {
   return true;
 }
 
+/**
+ * @param {any} expected
+ * @param {any} actual
+ */
 function valuesEqual(expected, actual) {
   if (Object.is(expected, actual)) return true;
   if (hasStringId(expected) && hasStringId(actual)) return expected.id === actual.id;
@@ -322,15 +487,30 @@ function valuesEqual(expected, actual) {
   return plainObjectsEqual(expected, actual);
 }
 
+/**
+ * @param {any} expected
+ * @param {any} actual
+ */
 function imagesEqual(expected, actual) {
   if (Object.is(expected, actual)) return true;
   return hasStringId(expected) && hasStringId(actual) && expected.id === actual.id;
 }
 
+/**
+ * @param {string} field
+ * @param {any} expected
+ * @param {any} actual
+ */
 function fieldValuesEqual(field, expected, actual) {
   return field === 'image' ? imagesEqual(expected, actual) : valuesEqual(expected, actual);
 }
 
+/**
+ * @param {any} expected
+ * @param {any} actual
+ * @param {number} index
+ * @param {(entry: any) => void} record
+ */
 function diffOp(expected, actual, index, record) {
   if (!isPlainObject(expected) || !isPlainObject(actual)) {
     if (!valuesEqual(expected, actual)) record({ index, kind: 'op', expected, actual });
@@ -347,12 +527,17 @@ function diffOp(expected, actual, index, record) {
   }
 }
 
+/**
+ * @param {any} expected
+ * @param {any} actual
+ */
 export function diffDrawLists(expected, actual) {
   const expectedOps = opsOf(expected);
   const actualOps = opsOf(actual);
-  const diffs = [];
-  let firstDiff = null;
+  /** @type {any[]} */ const diffs = [];
+  /** @type {any} */ let firstDiff = null;
   let equal = true;
+  /** @type {(entry: any) => void} */
   const record = (entry) => {
     equal = false;
     if (!firstDiff) firstDiff = entry;
@@ -372,8 +557,11 @@ export function diffDrawLists(expected, actual) {
  * Pack-neutral envelope for `{ kind, ... }` ops: callers supply the format
  * tag and the valid-kind set. No pack constants, no platform globals. */
 
+/**
+ * @param {{ format: string, width: number, height: number, meta?: any, validKinds: Set<string>, label?: string }} options
+ */
 export function createStructuredDrawList({ format, width, height, meta = null, validKinds, label = 'draw-list' }) {
-  const builder = {
+  /** @type {{ format: string, width: number, height: number, meta: any, ops: any[], push: (op: any) => any, clear: () => any, freeze: () => any }} */ const builder = {
     format,
     width,
     height,
@@ -403,15 +591,24 @@ export function createStructuredDrawList({ format, width, height, meta = null, v
   return builder;
 }
 
+/**
+ * @param {any} value
+ * @param {any} format
+ */
 export function isStructuredDrawList(value, format) {
   return Boolean(value) && value.format === format && Number.isInteger(value.width) && value.width > 0 && Number.isInteger(value.height) && value.height > 0 && Array.isArray(value.ops);
 }
 
+/**
+ * @param {any} drawList
+ * @param {string} format
+ * @param {string} [label]
+ */
 export function summarizeStructuredDrawList(drawList, format, label = 'draw-list') {
   if (!isStructuredDrawList(drawList, format)) {
     throw new TypeError(`${label}: drawList required`);
   }
-  const byKind = {};
+  /** @type {Record<string, number>} */ const byKind = {};
   for (const op of drawList.ops) {
     byKind[op.kind] = (byKind[op.kind] ?? 0) + 1;
   }
@@ -424,6 +621,13 @@ export function summarizeStructuredDrawList(drawList, format, label = 'draw-list
   };
 }
 
+/**
+ * @param {any} fb
+ * @param {any} drawList
+ * @param {any} executors
+ * @param {any} [env]
+ * @param {{ format?: string, label?: string }} [options]
+ */
 export function executeStructuredDrawList(fb, drawList, executors, env = {}, { format, label = 'draw-list' } = {}) {
   if (!isStructuredDrawList(drawList, format)) {
     throw new TypeError(`${label}: drawList required`);
@@ -432,7 +636,7 @@ export function executeStructuredDrawList(fb, drawList, executors, env = {}, { f
     throw new TypeError(`${label}: framebuffer required`);
   }
   const e = env ?? {};
-  const byKind = {};
+  /** @type {Record<string, number>} */ const byKind = {};
   let opsExecuted = 0;
   for (const raw of drawList.ops) {
     let op = raw;

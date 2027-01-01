@@ -49,7 +49,7 @@ import {
   cursorCollisionRect,
   rectsOverlapInclusive,
 } from '../game/cursor-geometry.js';
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 import { safeDirectionParts } from '../resources/sprites.js';
 import { worldToScreen } from './viewport.js';
 

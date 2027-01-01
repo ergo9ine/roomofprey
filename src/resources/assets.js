@@ -16,7 +16,7 @@
  *   verbatim, never deduplicated or re-sorted.
  */
 
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 
 /**
  * Directory path of a page URL, always ending with '/'.

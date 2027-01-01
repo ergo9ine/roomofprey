@@ -12,6 +12,7 @@ import { createPackPlugin } from '../../platform/contracts/pack-plugin.js';
 import { createPackRuntime } from '../../runtime/runtime.js';
 import { ROP5_DESCRIPTOR } from './descriptor.js';
 import { createRoP5SessionHost } from './host/session.js';
+import '../../platform/myst/index.js';
 
 export { ROP5_DESCRIPTOR };
 

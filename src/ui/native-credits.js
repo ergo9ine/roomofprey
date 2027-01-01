@@ -65,7 +65,7 @@
  *   guesses no default 20/50ms.
  */
 
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 import { getLinkedText } from '../resources/linked-text.js';
 
 export const LOGICAL_WIDTH = 240;

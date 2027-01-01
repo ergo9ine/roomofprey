@@ -133,9 +133,8 @@ import { stripPngTrns, applyPngColorkey, restorePackedOpaqueBlack } from '../res
 import { paintNativeAlphaRect } from '../render/native-alpha.js';
 import { native565SurfaceFor, presentNative565Surface } from '../render/native-presentation.js';
 import { attachRop1Display } from '../render/rop1-display.js';
-import { Rop1Fb565, createFb565ContextShim } from '../packs/rop1/render/fb565.js';
-import { createRop1FbPresenter } from '../packs/rop1/render/presenter.js';
-import { executeDrawList } from '../packs/rop1/render/draw-list.js';
+import { ClassicFb565 as Rop1Fb565, createClassicFb565ContextShim as createFb565ContextShim, createClassicFbPresenter as createRop1FbPresenter, decodeClassicPngToImage565 as decodePngToImage565 } from '../platform/classic/fb565-factory.js';
+import { executeDrawList } from '../platform/render565/draw-list.js';
 import {
   createMiniFb565Surface,
   planMiniLockDrawList,
@@ -143,10 +142,9 @@ import {
   planMiniPuzzleDrawList,
   planMiniSteamDrawList,
   planMiniWallDrawList,
-} from '../packs/rop1/render/minigame-fb565.js';
-import { decodePngToImage565 } from '../packs/rop1/render/png565.js';
+} from '../platform/classic/minigame-fb565.js';
 import { pack1NativeRandom } from '../game/native-random.js';
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 import {
   paintTimerReadout,
   HUD_OUTER_BANDS,

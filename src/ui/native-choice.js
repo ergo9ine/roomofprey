@@ -29,7 +29,7 @@ import {
   KOREAN_EXTENT,
   LINE_HEIGHT,
 } from '../render/font.js';
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 import { createNativeMenuPress } from './native-menu-press.js';
 
 /** Active input phase (EventMgr_setSelect stores 9 at byte+0x1e). */

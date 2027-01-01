@@ -1,3 +1,4 @@
+// @ts-check
 /** Physical presentation for the native screen Texture2D.
  *
  * Guest source (libroomofprey2.arm32, the pack-2 guest): createTextures
@@ -20,11 +21,23 @@
  * with native nearest.
  */
 
+/**
+ * @typedef {{width: number, height: number, drawX: number, drawY: number, vertices: Float32Array}} PresenterGeometry
+ * @typedef {{left: number, top: number, width: number, height: number}} PresenterRect
+ * @typedef {{width: number, height: number, data?: ImageData}} PresenterFrame
+ * @typedef {{canvas: HTMLCanvasElement, present: (frame: PresenterFrame) => boolean, repaint: () => boolean, dispose: () => void}} Canvas2DFallback
+ * @typedef {{present: (frame: PresenterFrame) => boolean, dispose: () => void, invalidate?: () => boolean}} NearestPresenter
+ * @typedef {{stage: {ownerDocument: Document} & HTMLElement, geometry: PresenterGeometry | null, rect: PresenterRect, cssScaleX?: number | null, cssScaleY?: number | null, dpr: number, smoothDownscale?: (geometry: PresenterGeometry | null) => unknown, presenter?: NearestPresenter | null, onchange?: (() => unknown) | null}} NearestLayout
+ * @typedef {{layout: NearestLayout, tag: string, canvas: HTMLCanvasElement, gl: WebGLRenderingContext, createFallback: () => Canvas2DFallback | null, texture: WebGLTexture | null, geometry: PresenterGeometry | null, lost: boolean, disposed: boolean, lastFrame: PresenterFrame | null, appliedSmoothDownscale: boolean, styleSmoothDownscale: boolean, resize: (() => void) | null}} GlPresenterState
+ */
+
+/** @param {NearestLayout} layout @param {string} tag @param {PresenterGeometry | null} geometry @returns {boolean} */
 function smoothDownscaleFor(layout, tag, geometry) {
   return tag === 'rop1' && typeof layout.smoothDownscale === 'function'
     && layout.smoothDownscale(geometry) === true;
 }
 
+/** @param {NearestLayout} layout @param {string} tag @param {PresenterGeometry} current @returns {{width: string, height: string}} */
 function overlayCssSize(layout, tag, current) {
   if (tag === 'rop2' && layout.rect && layout.rect.width > 0 && layout.rect.height > 0) {
     return { width: `${layout.rect.width}px`, height: `${layout.rect.height}px` };
@@ -42,6 +55,7 @@ function overlayCssSize(layout, tag, current) {
 // each logical column/row gets the same integer device-pixel widths
 // the GL_NEAREST quad gives it (smooth only when the Pack-1 layout
 // callback requests a true downscale). Pack 2 keeps the previous null.
+/** @param {NearestLayout} layout @param {string} tag @returns {Canvas2DFallback | null} */
 function createCanvas2DFallback(layout, tag) {
   if (tag !== 'rop1' && tag !== 'rop2') return null;
   try {
@@ -56,11 +70,12 @@ function createCanvas2DFallback(layout, tag) {
     // compositor filters the 2560x1440 buffer over the 2560.25x1440.25
     // content box and blends colours at 1463x823 @1.75.
     layout.stage.append(surface);
-    let fbGeometry = null;
-    let lastFrame = null;
-    let scratchCanvas = null;
-    let scratchCtx = null;
+    /** @type {PresenterGeometry | null} */ let fbGeometry = null;
+    /** @type {PresenterFrame | null} */ let lastFrame = null;
+    /** @type {HTMLCanvasElement | null} */ let scratchCanvas = null;
+    /** @type {CanvasRenderingContext2D | null} */ let scratchCtx = null;
     let styleSmooth = false;
+    /** @param {PresenterFrame} frame @returns {PresenterFrame | HTMLCanvasElement | null} */
     const resolveDrawable = (frame) => {
       if (!frame || !frame.data || typeof ctx.drawImage !== 'function') return frame;
       if (!scratchCanvas) {
@@ -73,7 +88,7 @@ function createCanvas2DFallback(layout, tag) {
       if (fw <= 0 || fh <= 0) return null;
       if (scratchCanvas.width !== fw) scratchCanvas.width = fw;
       if (scratchCanvas.height !== fh) scratchCanvas.height = fh;
-      scratchCtx.putImageData(frame, 0, 0);
+      scratchCtx.putImageData(/** @type {ImageData} */ (/** @type {unknown} */ (frame)), 0, 0);
       return scratchCanvas;
     };
     const fbResize = () => {
@@ -94,6 +109,7 @@ function createCanvas2DFallback(layout, tag) {
       }
       fbGeometry = current;
     };
+    /** @param {PresenterFrame} frame @returns {boolean} */
     const fbPresent = (frame) => {
       lastFrame = frame;
       if (fbGeometry !== layout.geometry) fbResize();
@@ -120,7 +136,7 @@ function createCanvas2DFallback(layout, tag) {
         }
       }
       ctx.clearRect(0, 0, surface.width, surface.height);
-      ctx.drawImage(src, 0, 0, 240, 400, x0, y0, w, h);
+      ctx.drawImage(/** @type {CanvasImageSource} */ (src), 0, 0, 240, 400, x0, y0, w, h);
       return true;
     };
     const fbRepaint = () => (lastFrame ? fbPresent(lastFrame) : false);
@@ -137,15 +153,16 @@ function createCanvas2DFallback(layout, tag) {
   } catch { return null; }
 }
 
+/** @param {WebGLRenderingContext} gl @param {number} type @param {string} source @param {string} tag @returns {WebGLShader} */
 function compilePresentationShader(gl, type, source, tag) {
-  const shader = gl.createShader(type);
+  const shader = /** @type {WebGLShader} */ (gl.createShader(type));
   gl.shaderSource(shader, source);
   gl.compileShader(shader);
   if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
     gl.deleteShader(shader);
     throw new Error(`${tag} presentation shader unavailable`);
   }
-  return shader;
+  return /** @type {WebGLShader} */ (shader);
 }
 
 // createTextures 0x68d5c/0x68d6c selects 9728 (GL_NEAREST);
@@ -153,6 +170,7 @@ function compilePresentationShader(gl, type, source, tag) {
 // baseline is (re)installed here; a Pack-1 smooth downscale switches
 // both filters only while the layout callback requests it (see
 // applyPresentationFilter).
+/** @param {WebGLRenderingContext} gl @param {string} tag @returns {{program: WebGLProgram | null, positions: WebGLBuffer | null, uvBuffer: WebGLBuffer | null, texture: WebGLTexture | null, matrix: WebGLUniformLocation | null}} */
 function initializeGlPresenter(gl, tag) {
   const uv = new Float32Array([0, 400 / 512, 240 / 256, 400 / 512, 0, 0, 240 / 256, 0]);
   const program = gl.createProgram();
@@ -200,6 +218,7 @@ function initializeGlPresenter(gl, tag) {
 // Both helpers write only on a smooth/nearest change and return the new
 // cached state. applyPresentationFilter's texParameteri calls must run
 // while the screen texture is bound (see present()).
+/** @param {WebGLRenderingContext} gl @param {boolean} appliedSmooth @param {boolean} smooth @returns {boolean} */
 function applyPresentationFilter(gl, appliedSmooth, smooth) {
   if (smooth === appliedSmooth) return appliedSmooth;
   const filter = smooth ? gl.LINEAR : gl.NEAREST;
@@ -208,6 +227,7 @@ function applyPresentationFilter(gl, appliedSmooth, smooth) {
   return smooth;
 }
 
+/** @param {HTMLCanvasElement} canvas @param {boolean} appliedSmooth @param {boolean} smooth @returns {boolean} */
 function applySmoothStyle(canvas, appliedSmooth, smooth) {
   if (smooth === appliedSmooth) return appliedSmooth;
   canvas.style.imageRendering = smooth ? 'auto' : 'pixelated';
@@ -217,6 +237,7 @@ function applySmoothStyle(canvas, appliedSmooth, smooth) {
 // S24-05: re-present the last frame on layout change so a resize
 // re-frames at once, as the GL presenter does, instead of waiting for
 // the next game frame.
+/** @param {NearestLayout} layout @param {() => Canvas2DFallback | null} createFallback @returns {NearestPresenter | null} */
 function fallbackPresenter(layout, createFallback) {
   const fb = createFallback();
   if (!fb) return (layout.presenter = null);
@@ -229,6 +250,7 @@ function fallbackPresenter(layout, createFallback) {
   return (layout.presenter = { present: (frame) => fb.present(frame), dispose });
 }
 
+/** @param {GlPresenterState} state @param {PresenterFrame} frame @returns {boolean} */
 function presentGlFrame(state, frame) {
   if (state.disposed) return false;
   state.lastFrame = frame;
@@ -239,7 +261,7 @@ function presentGlFrame(state, frame) {
     const fb = state.createFallback();
     return fb ? fb.present(frame) : false;
   }
-  if (state.geometry !== state.layout.geometry) state.resize();
+  if (state.geometry !== state.layout.geometry) (/** @type {() => void} */ (state.resize))();
   const gl = state.gl;
   gl.bindTexture(gl.TEXTURE_2D, state.texture);
   if (state.tag === 'rop1') {
@@ -250,7 +272,7 @@ function presentGlFrame(state, frame) {
     state.styleSmoothDownscale = applySmoothStyle(state.canvas, state.styleSmoothDownscale, smooth);
   }
   // Reuse the texture/storage. Only the 240x400 LCD subregion is uploaded.
-  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, /** @type {TexImageSource} */ (frame));
   gl.clear(gl.COLOR_BUFFER_BIT);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   return true;
@@ -263,11 +285,12 @@ function presentGlFrame(state, frame) {
  *  0x81a8c and no glTexSubImage2D restores the LCD. The recreated storage is
  *  undefined natively; WebGL defines a NULL allocation as zeroes, so the
  *  first resumed draw is black until the next game-frame upload. */
+/** @param {GlPresenterState} state @returns {boolean} */
 function invalidateGlFrame(state) {
   if (state.disposed || state.tag !== 'rop2') return false;
   state.lastFrame = null;
   if (state.lost) return false;
-  if (state.geometry !== state.layout.geometry) state.resize();
+  if (state.geometry !== state.layout.geometry) (/** @type {() => void} */ (state.resize))();
   const gl = state.gl;
   if (state.texture) gl.deleteTexture(state.texture);
   state.texture = gl.createTexture();
@@ -284,15 +307,16 @@ function invalidateGlFrame(state) {
   return true;
 }
 
+/** @param {NearestLayout} layout @param {string} tag @returns {NearestPresenter | null} */
 function nearestPresenterFor(layout, tag) {
   if (!layout) return null;
   if (layout.presenter !== undefined) return layout.presenter;
   const canvas = layout.stage.ownerDocument.createElement('canvas');
-  let gl;
+  /** @type {WebGLRenderingContext | null} */ let gl;
   try { gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false }); }
   catch { gl = null; }
-  let fallback = null;
-  const createFallback = () => {
+  /** @type {Canvas2DFallback | null} */ let fallback = null;
+  /** @type {() => Canvas2DFallback | null} */ const createFallback = () => {
     fallback ??= createCanvas2DFallback(layout, tag);
     return fallback;
   };
@@ -300,9 +324,9 @@ function nearestPresenterFor(layout, tag) {
     if (tag !== 'rop1' && tag !== 'rop2') return (layout.presenter = null);
     return fallbackPresenter(layout, createFallback);
   }
-  let program, positions, uvBuffer, matrix;
+  let /** @type {WebGLProgram | null} */ program, /** @type {WebGLBuffer | null} */ positions, /** @type {WebGLBuffer | null} */ uvBuffer, /** @type {WebGLUniformLocation | null} */ matrix;
   // Approved ROP1-B106 (S22-V01, round 9): the APK deletes the LCD GL texture on pause (0x65534 -> 0x69f10) and draws a NULL-allocated texture on resume (0x69f64 / 0x68e2c) before the 30ms Show timer uploads; pack 1 keeps texture and lastFrame live across hide/show and immediately re-uploads lastFrame on context restore.
-  const state = {
+  /** @type {GlPresenterState} */ const state = {
     layout, tag, canvas, gl, createFallback,
     texture: null, geometry: null, lost: false, disposed: false, lastFrame: null,
     appliedSmoothDownscale: false, styleSmoothDownscale: false, resize: null,
@@ -328,7 +352,7 @@ function nearestPresenterFor(layout, tag) {
   layout.stage.append(canvas);
 
   function resize() {
-    const current = layout.geometry;
+    const current = /** @type {PresenterGeometry} */ (layout.geometry);
     if (canvas.width !== current.width) canvas.width = current.width;
     if (canvas.height !== current.height) canvas.height = current.height;
     // A full buffer anchored at the safe-area content origin. No CSS
@@ -346,18 +370,19 @@ function nearestPresenterFor(layout, tag) {
       state.styleSmoothDownscale = applySmoothStyle(canvas, state.styleSmoothDownscale,
         smoothDownscaleFor(layout, tag, current));
     }
-    gl.viewport(0, 0, current.width, current.height);
-    gl.uniformMatrix4fv(matrix, false, new Float32Array([
+    (/** @type {WebGLRenderingContext} */ (gl)).viewport(0, 0, current.width, current.height);
+    (/** @type {WebGLRenderingContext} */ (gl)).uniformMatrix4fv(matrix, false, new Float32Array([
       2 / current.width, 0, 0, 0, 0, 2 / current.height, 0, 0, 0, 0, -1, 0, -1, -1, 0, 1,
     ]));
-    gl.bindBuffer(gl.ARRAY_BUFFER, positions);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, current.vertices);
+    (/** @type {WebGLRenderingContext} */ (gl)).bindBuffer((/** @type {WebGLRenderingContext} */ (gl)).ARRAY_BUFFER, positions);
+    (/** @type {WebGLRenderingContext} */ (gl)).bufferSubData((/** @type {WebGLRenderingContext} */ (gl)).ARRAY_BUFFER, 0, current.vertices);
     state.geometry = current;
   }
   state.resize = resize;
-  const present = (frame) => presentGlFrame(state, frame);
+  /** @type {(frame: PresenterFrame) => boolean} */ const present = (frame) => presentGlFrame(state, frame);
   const invalidate = () => invalidateGlFrame(state);
   layout.onchange = () => { if (!state.disposed && state.lastFrame) present(state.lastFrame); };
+  /** @param {Event} event */
   const onContextLost = event => {
     event.preventDefault();
     state.lost = true;
@@ -390,7 +415,7 @@ function nearestPresenterFor(layout, tag) {
       canvas.style.display = '';
       // S24-05: the GL quad owns the frame again; hide the 2D surface.
       if (fallback) fallback.canvas.style.display = 'none';
-    } catch { /* keep the Canvas2D fallback visible */ }
+    } catch { /* expected: keep the Canvas2D fallback visible */ }
   };
   canvas.addEventListener('webglcontextlost', onContextLost);
   canvas.addEventListener('webglcontextrestored', onContextRestored);
@@ -402,9 +427,9 @@ function nearestPresenterFor(layout, tag) {
     canvas.removeEventListener?.('webglcontextrestored', onContextRestored);
     if (gl && !state.lost) {
       try { if (state.texture) gl.deleteTexture?.(state.texture); } catch { /* expected: best-effort GL teardown */ }
-      try { if (positions) gl.deleteBuffer?.(positions); } catch { /* best-effort */ }
-      try { if (uvBuffer) gl.deleteBuffer?.(uvBuffer); } catch { /* best-effort */ }
-      try { if (program) gl.deleteProgram?.(program); } catch { /* best-effort */ }
+      try { if (positions) gl.deleteBuffer?.(positions); } catch { /* expected: best-effort GL teardown */ }
+      try { if (uvBuffer) gl.deleteBuffer?.(uvBuffer); } catch { /* expected: best-effort GL teardown */ }
+      try { if (program) gl.deleteProgram?.(program); } catch { /* expected: best-effort GL teardown */ }
     }
     state.texture = null;
     positions = null;
@@ -416,8 +441,8 @@ function nearestPresenterFor(layout, tag) {
       fallback.dispose();
       fallback = null;
     }
-    try { canvas.width = 0; canvas.height = 0; } catch { /* best-effort */ }
-    try { canvas.remove?.(); } catch { /* best-effort */ }
+    try { canvas.width = 0; canvas.height = 0; } catch { /* expected: best-effort canvas teardown */ }
+    try { canvas.remove?.(); } catch { /* expected: best-effort canvas teardown */ }
     layout.onchange = null;
     layout.presenter = undefined;
   }
@@ -425,12 +450,12 @@ function nearestPresenterFor(layout, tag) {
   return (layout.presenter = { present, dispose });
 }
 
-/** Pack-1 screen texture (host Texture2D 0x811e4 / update 0x817e4). */
+/** Pack-1 screen texture (host Texture2D 0x811e4 / update 0x817e4). @param {NearestLayout} layout @returns {NearestPresenter | null} */
 export function rop1NearestPresenterFor(layout) {
   return nearestPresenterFor(layout, 'rop1');
 }
 
-/** Pack-2 screen texture: same host quad/filter rule, its own surface tag. */
+/** Pack-2 screen texture: same host quad/filter rule, its own surface tag. @param {NearestLayout} layout @returns {NearestPresenter | null} */
 export function rop2NearestPresenterFor(layout) {
   return nearestPresenterFor(layout, 'rop2');
 }

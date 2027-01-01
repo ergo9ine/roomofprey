@@ -47,7 +47,7 @@
  */
 
 import { applyAnchor } from '../platform/primitives/anchors.js';
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 import { native565SurfaceFor } from './native-presentation.js';
 import { applyPngColorkey, isPack1AssetUrl, restorePackedOpaqueBlack, rgb565Of, stripPngTrns } from '../resources/assets.js';
 import { deriveInvertedRgba, validateInvertCount } from './background.js';

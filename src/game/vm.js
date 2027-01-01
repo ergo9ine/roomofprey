@@ -3,7 +3,7 @@
  * recovered map data for all 71 maps by directly composing the pure,
  * pack-neutral EventMgr core (`src/platform/event-vm/vm-core.js`) with
  * Pack 1's declarative script/bytecode overlay layer
- * (`src/packs/rop1/core/patches/script-overlay.js` + `policy.js`).
+ * (`src/platform/contracts/patch-overlays.js` + `patch-policy.js`).
  *
  * Contracts implemented (see .analysis/opencode/full-vm-conditions.md and
  * full-vm-dispatch.md; map-0 specifics in room0-native-contract.md):
@@ -38,21 +38,15 @@ import {
   createPatchPolicy,
   STRICT_ORIGINAL_POLICY,
   getActivePatchPolicy,
-} from '../packs/rop1/core/patches/policy.js';
+} from '../platform/contracts/patch-policy.js';
 import {
-  SYNTHETIC_WRONG_ITEM_TEXT_ID,
-  SYNTHETIC_WRONG_ITEM_TEXT,
-  SYNTHETIC_WRONG_ITEM_MAPS,
-  PACK1_FUNCTION_CORRECTION_HEX,
-  APPROVED_CORRECTED_INSTRUCTION_SITES,
-  APPROVED_SIDE_EFFECTS,
-  APPROVED_CHOICE_LABEL_CORRECTIONS,
+  getPack1ScriptOverlayConstants,
   syntheticFunctionHex,
   applyPack1ConditionCorrections,
   getCorrectedInstructionSites,
   getApprovedSideEffects,
   lookupChoiceLabelOverlay,
-} from '../packs/rop1/core/patches/script-overlay.js';
+} from '../platform/contracts/patch-overlays.js';
 import { decodeFunctionChunk, parseConditionChunk } from './script.js';
 import { ROP1_PACK } from './registry.js';
 import { pack1NativeRandom } from './native-random.js';
@@ -107,10 +101,15 @@ import { minimapAddress } from './minimap.js';
 export {
   GameHaltError,
   normalizeCharacterData,
-  APPROVED_CORRECTED_INSTRUCTION_SITES,
-  APPROVED_SIDE_EFFECTS,
-  APPROVED_CHOICE_LABEL_CORRECTIONS,
 };
+
+/** Pack 1 script-overlay constants via the platform provider contract
+ * (real arrays once Pack 1 registers its provider; frozen empty
+ * fallbacks before registration). Internal reads below look these up
+ * dynamically per call via `getPack1ScriptOverlayConstants()`. */
+export const APPROVED_CORRECTED_INSTRUCTION_SITES = getPack1ScriptOverlayConstants().APPROVED_CORRECTED_INSTRUCTION_SITES;
+export const APPROVED_SIDE_EFFECTS = getPack1ScriptOverlayConstants().APPROVED_SIDE_EFFECTS;
+export const APPROVED_CHOICE_LABEL_CORRECTIONS = getPack1ScriptOverlayConstants().APPROVED_CHOICE_LABEL_CORRECTIONS;
 
 const BY_ID_CACHE = new WeakMap();
 function findById(list, id) {
@@ -662,11 +661,12 @@ export class GameSession {
 
   _resolveSyntheticMapString(textId) {
     // Approved ROP1-B272 (S02-06): synthetic wrong-item text (APK string table has no such entry, port supplies the standard line).
-    if (textId === SYNTHETIC_WRONG_ITEM_TEXT_ID
-      && SYNTHETIC_WRONG_ITEM_MAPS.has(this.mapId)
+    const constants = getPack1ScriptOverlayConstants();
+    if (textId === constants.SYNTHETIC_WRONG_ITEM_TEXT_ID
+      && constants.SYNTHETIC_WRONG_ITEM_MAPS.has(this.mapId)
       && this.patchEnabled('ROP1-B272')) {
       this.firePatch('ROP1-B272', 'vm.mapString', { mapId: this.mapId, textId }, true);
-      return SYNTHETIC_WRONG_ITEM_TEXT;
+      return constants.SYNTHETIC_WRONG_ITEM_TEXT;
     }
     return undefined;
   }
@@ -1639,7 +1639,7 @@ export class GameSession {
     }
     // Approved ROP1-B172 (S02-V02), B199, B208, B276, B275: declarative instruction sites from script-overlay.js.
     const sites = getCorrectedInstructionSites(mapId, funcId, policy);
-    if (sites.length === 0 || PACK1_FUNCTION_CORRECTION_HEX[`${mapId}:${funcId}`] !== bytesToHex(bytes)) return;
+    if (sites.length === 0 || getPack1ScriptOverlayConstants().PACK1_FUNCTION_CORRECTION_HEX[`${mapId}:${funcId}`] !== bytesToHex(bytes)) return;
     for (const site of sites) {
       if (site.suppressWrite === true) {
         // Approved ROP1-B275 (S12-V01): maps 27/28/30/31 ship five unguarded first-entry op56(id,1) registrations; suppress the write while clearCount is 0.
@@ -1966,7 +1966,7 @@ export class GameSession {
       && candidate.anchorOperands.length === ins.operands.length
       && candidate.anchorOperands.every((value, index) => ins.operands[index] === value));
     if (side === undefined) return;
-    const hex = PACK1_FUNCTION_CORRECTION_HEX[`${this.mapId}:${entry.id}`];
+    const hex = getPack1ScriptOverlayConstants().PACK1_FUNCTION_CORRECTION_HEX[`${this.mapId}:${entry.id}`];
     if (hex === undefined) return;
     const map = this.mapsById.get(this.mapId);
     const chunk = findById(map?.functions?.chunks, entry.id);

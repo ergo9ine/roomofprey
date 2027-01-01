@@ -1,7 +1,8 @@
+// @ts-check
 /** Thin single-buffer presenter for Fb565 frames over an injected display layout. */
 
 /**
- * @param {unknown} fb
+ * @param {any} fb
  * @param {boolean} [useWorkingRgba]
  * @returns {boolean}
  */
@@ -47,11 +48,11 @@ function allocateImageData(displayCtx, width, height) {
     try {
       const candidate = new Ctor(new Uint8ClampedArray(width * height * 4), width, height);
       if (isValidImageData(candidate, width, height)) return candidate;
-    } catch { /* fall through to 2-arg stub or createImageData */ }
+    } catch { /* expected: fall through to 2-arg stub or createImageData */ }
     try {
       const candidate2 = new Ctor(width, height);
       if (isValidImageData(candidate2, width, height)) return candidate2;
-    } catch { /* fall through to createImageData */ }
+    } catch { /* expected: fall through to createImageData */ }
   }
   if (displayCtx && typeof displayCtx.createImageData === 'function') {
     const created = displayCtx.createImageData(width, height);
@@ -71,7 +72,7 @@ function allocateImageData(displayCtx, width, height) {
  * lazily on every `presentFb` until it yields a layout.
  *
  * @param {any} canvas
- * @param {{ policy?: any, doc?: any, attachDisplay?: Function, createNearest?: Function, layout?: any, useWorkingRgba?: boolean, ownsNearest?: boolean }} [options]
+ * @param {{ policy?: any, doc?: any, attachDisplay?: Function | null, createNearest?: Function | null, layout?: any, useWorkingRgba?: boolean, ownsNearest?: boolean }} [options]
  * @returns {any}
  */
 export function createFb565Presenter(
@@ -85,8 +86,8 @@ export function createFb565Presenter(
   disableSmoothing(displayCtx);
   let disposed = false;
   let layout = initialLayout;
-  let nearest = null;
-  let imageData = null;
+  /** @type {any} */ let nearest = null;
+  /** @type {any} */ let imageData = null;
   function ensureLayout() {
     if (!layout && typeof attachDisplay === 'function') {
       try {

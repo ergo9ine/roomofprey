@@ -1,4 +1,5 @@
 // Consolidated unit suite (11 source files): tests/unit/rop1/rop1-render-fast.test.js
+import '../../../src/packs/rop1/core/patches/index.js';
 import { describe as __suiteDescribe } from 'node:test';
 import { PUZ_INITIAL } from '../../../src/minigames/constants.js';
 import { buildLockDrawList, LOCK_CONFIRM, lockArrowRects, lockDigitRect, lockGlyphOrigin, lockHitFromPoint, lockIndicatorOrigins, lockShouldRepeat } from '../../../src/minigames/lock.js';

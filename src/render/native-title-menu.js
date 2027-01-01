@@ -63,7 +63,7 @@ import { directionParts } from '../resources/sprites.js';
 import { drawLaidOutPage, layoutText, tokenizeRawText } from './text.js';
 import { paintNativeAlphaRect } from './native-alpha.js';
 import { getRtcm } from '../resources/native-menu-text.js';
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 import {
   CONTINUE_TOUCH,
   ENDING_GRID,

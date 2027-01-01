@@ -16,7 +16,7 @@
  * Browser-safe: no DOM at import time; DOM work stays in
  * mountNativeMenuLayer with an injected document.
  */
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 import { scrollBarHalfRects } from './native-secondary-menu.js';
 import { logicalPointForEvent } from './native-overlay-scale.js';
 

@@ -61,6 +61,7 @@ import {
   getApprovedSideEffects,
   lookupChoiceLabelOverlay,
 } from './script-overlay.js';
+import { registerPackOverlayProvider } from '../../../../platform/contracts/patch-overlays.js';
 
 export {
   PATCH_MODES,
@@ -357,3 +358,27 @@ export function lookupHelpOverlay(rawText, {
   }
   return entry.target;
 }
+
+registerPackOverlayProvider(1, {
+  lookupHelpOverlay,
+  lookupCatalogOverlay,
+  lookupTutorialIconOverlay,
+  lookupOpeningDialogueOverlay,
+  lookupDialogueOverlay,
+  isStudioRomanisedDialogue,
+  isB164MenuIconDialogue,
+  syntheticFunctionHex,
+  applyPack1ConditionCorrections,
+  getCorrectedInstructionSites,
+  getApprovedSideEffects,
+  lookupChoiceLabelOverlay,
+  SYNTHETIC_WRONG_ITEM_TEXT_ID,
+  SYNTHETIC_WRONG_ITEM_TEXT,
+  SYNTHETIC_WRONG_ITEM_MAPS,
+  PACK1_FUNCTION_CORRECTION_HEX,
+  APPROVED_CORRECTED_INSTRUCTION_SITES,
+  APPROVED_SIDE_EFFECTS,
+  APPROVED_CHOICE_LABEL_CORRECTIONS,
+  STUDIO_ROMANISED_MAP_ID,
+  STUDIO_ROMANISED_TEXT_IDS,
+});

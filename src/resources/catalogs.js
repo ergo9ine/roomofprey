@@ -44,7 +44,7 @@
  * fabricate content and throw RangeError/TypeError on missing rows/fields.
  */
 
-import { lookupCatalogOverlay } from '../packs/rop1/core/patches/index.js';
+import { lookupCatalogOverlay } from '../platform/contracts/patch-overlays.js';
 
 export const CATALOG_FORMAT = 'roomofprey-catalogs-v1';
 export const GROUP_IDS = [0, 1, 2, 3, 4, 5, 6];

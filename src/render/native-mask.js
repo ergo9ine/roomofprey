@@ -10,7 +10,7 @@
  * may be supplied by the renderer's per-frame policy; direct callers fall
  * back to the active policy.
  */
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 
 function resolveMaskOptions(options) {
   if (options === true) return { closedDisc: true, policy: null };

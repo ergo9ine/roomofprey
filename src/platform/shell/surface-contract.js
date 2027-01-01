@@ -27,7 +27,7 @@ export const SURFACE_ADAPTER_LIFECYCLE = Object.freeze([
  */
 export function makePublisher(ctx = {}) {
   if (typeof ctx.publish === 'function') {
-    return (key, value) => { ctx.publish(key, String(value)); };
+    return (key, value) => { (/** @type {(key: string, value: string) => void} */ (ctx.publish))(key, String(value)); };
   }
   const dataset = ctx.canvas?.dataset;
   if (dataset) {
@@ -42,13 +42,13 @@ export function makePublisher(ctx = {}) {
   return () => {};
 }
 
-/** Optional guarded session-seam invocation. */
+/** Optional guarded session-seam invocation. @param {Record<string, any> | null | undefined} session @param {string} name @param {...any[]} args @returns {any} */
 export function callSeam(session, name, ...args) {
   if (!session || typeof session[name] !== 'function') return null;
   return session[name](...args);
 }
 
-/** Map client coordinates through `ctx.mapper.toLogical` into logical pointer handling. */
+/** Map client coordinates through `ctx.mapper.toLogical` into logical pointer handling. @param {{mapper?: {toLogical?: (clientX: number, clientY: number) => ({x: number, y: number} | null | undefined)}}} ctx @param {(x: number, y: number) => any} handlePointer @returns {(clientX: number, clientY: number) => any} */
 export function clientPointer(ctx, handlePointer) {
   return (clientX, clientY) => {
     const p = ctx.mapper?.toLogical?.(clientX, clientY);
@@ -57,9 +57,9 @@ export function clientPointer(ctx, handlePointer) {
   };
 }
 
-/** Serialize diagnostic state with a hard character cap. */
+/** Serialize diagnostic state with a hard character cap. @param {unknown} value @param {number} [limit] @returns {string} */
 export function jsonCap(value, limit = 900) {
-  let s;
+  /** @type {string | undefined} */ let s;
   try {
     s = JSON.stringify(value);
   } catch {
@@ -70,7 +70,7 @@ export function jsonCap(value, limit = 900) {
   return s.length > limit ? `${s.slice(0, limit)}…` : s;
 }
 
-/** Look up one non-empty entry from a content text bank (`null` when absent). */
+/** Look up one non-empty entry from a content text bank (`null` when absent). @param {{textBanks?: Record<string, {entries?: Record<string, unknown>}> | null | undefined} | null | undefined} content @param {string} bankName @param {string} id @returns {string | null} */
 export function bankText(content, bankName, id) {
   const v = content?.textBanks?.[bankName]?.entries?.[id];
   return typeof v === 'string' && v.length > 0 ? v : null;
@@ -83,5 +83,5 @@ export function bankText(content, bankName, id) {
  */
 export function validateSurfaceAdapter(adapter) {
   if (!adapter || typeof adapter !== 'object') return false;
-  return SURFACE_ADAPTER_LIFECYCLE.every((name) => typeof adapter[name] === 'function');
+  return SURFACE_ADAPTER_LIFECYCLE.every((name) => typeof (/** @type {Record<string, unknown>} */ (adapter))[name] === 'function');
 }

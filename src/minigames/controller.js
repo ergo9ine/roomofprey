@@ -7,7 +7,7 @@ import { MiniGameSession } from './session.js';
 import { DRY_CHECK_IDX } from './constants.js';
 import { digitOf, isAltChordHashStar, isEditableTarget, isGuardedKeyEvent, minigameKeyAction, wallMove } from './input.js';
 import { createGestureGate } from '../ui/gesture-gate.js';
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 
 /** Scheduler gaps above this are not charged (hidden tab / suspend). */
 export const FRAME_GAP_CLAMP_MS = 250;

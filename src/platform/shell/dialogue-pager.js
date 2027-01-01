@@ -7,6 +7,13 @@
  * Packs 1–4 hosts in `src/app.js`.
  */
 
+/**
+ * @typedef {{items: any[]} & Record<string, any>} DialogueLine
+ * @typedef {{lines: DialogueLine[]} & Record<string, any>} DialoguePage
+ * @typedef {{pages: Array<{lines: DialogueLine[]}>}} DialogueLayout
+ */
+
+/** @param {number} index @param {number} pageCount @returns {number} */
 function clampPage(index, pageCount) {
   if (pageCount <= 0) return 0;
   if (!Number.isInteger(index) || index < 0) return 0;
@@ -18,8 +25,8 @@ function clampPage(index, pageCount) {
  * @param {{ lines?: readonly string[], linesPerPage?: number }} [options]
  */
 export function createDialoguePager(options = {}) {
-  const linesPerPage = Number.isInteger(options.linesPerPage) && options.linesPerPage > 0
-    ? options.linesPerPage
+  const linesPerPage = Number.isInteger(options.linesPerPage) && (/** @type {number} */ (options.linesPerPage)) > 0
+    ? (/** @type {number} */ (options.linesPerPage))
     : 3;
   let lines = Array.isArray(options.lines) ? [...options.lines] : [];
   let pageIndex = 0;
@@ -55,10 +62,12 @@ export function createDialoguePager(options = {}) {
       pageIndex -= 1;
       return true;
     },
+    /** @param {number} index @returns {number} */
     goto(index) {
       pageIndex = clampPage(index, pageCount());
       return pageIndex;
     },
+    /** @param {readonly string[]} nextLines @returns {number} */
     setLines(nextLines) {
       lines = Array.isArray(nextLines) ? [...nextLines] : [];
       pageIndex = 0;
@@ -84,6 +93,10 @@ export function createDialoguePager(options = {}) {
 /**
  * Re-split a prebuilt `{ pages: [{ lines }] }` layout into pages of
  * `linesPerPage` lines, renumbering each line's `lineIndex` within its page.
+ * @param {DialogueLayout | null | undefined} layout
+ * @param {number} linesPerPage
+ * @param {string} [label]
+ * @returns {ReadonlyArray<Readonly<{pageIndex: number, lines: ReadonlyArray<DialogueLine & {lineIndex: number}>}>>}
  */
 export function splitLayoutPages(layout, linesPerPage, label = 'dialogue pager') {
   if (!Number.isInteger(linesPerPage) || linesPerPage < 1) {
@@ -104,6 +117,9 @@ export function splitLayoutPages(layout, linesPerPage, label = 'dialogue pager')
 /**
  * Select the active page of a laid-out dialogue (`{ page, pageIndex, pageCount, hasMore }`),
  * clamping `pageIndex` into bounds or returning `null` for an empty layout.
+ * @param {DialogueLayout | null | undefined} layout
+ * @param {number} [pageIndex]
+ * @returns {{page: {lines: DialogueLine[]}, pageIndex: number, pageCount: number, hasMore: boolean} | null}
  */
 export function selectDialoguePage(layout, pageIndex = 0) {
   if (!layout || !Array.isArray(layout.pages) || layout.pages.length === 0) return null;
@@ -116,7 +132,7 @@ export function selectDialoguePage(layout, pageIndex = 0) {
   };
 }
 
-/** Return a shallow-copied page carrying only the first `revealed` glyph items (typewriter). */
+/** Return a shallow-copied page carrying only the first `revealed` glyph items (typewriter). @param {DialoguePage} page @param {number} revealed @returns {DialoguePage} */
 export function slicePageForReveal(page, revealed) {
   let remaining = Number.isInteger(revealed) && revealed >= 0 ? revealed : 0;
   const lines = page.lines.map((line) => {
@@ -128,7 +144,7 @@ export function slicePageForReveal(page, revealed) {
   return { ...page, lines };
 }
 
-/** Total drawable glyph item count on one laid-out page. */
+/** Total drawable glyph item count on one laid-out page. @param {DialoguePage} page @returns {number} */
 export function pageGlyphCount(page) {
   return page.lines.reduce((n, line) => n + line.items.length, 0);
 }

@@ -179,7 +179,7 @@ export {
 } from './popup.js';
 
 import { validateId, ORIGIN_MAPS, successFlagFor } from './constants.js';
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 
 /**
  * Translate a taken minigame result into the host/VM handoff.

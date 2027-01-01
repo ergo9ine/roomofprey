@@ -58,6 +58,10 @@ export function bits2MsbSet(bank, index, value) {
 /**
  * Native `GameData_setSwitch` unmasked byte write (`bic 0xc0 >> 2*rem`,
  * `orr (value & 0xff) << 2*(3 - rem)`) preserving intentional native spill.
+ * @param {Uint8Array | number[] | null | undefined} bank
+ * @param {number} index
+ * @param {number} rawValue
+ * @returns {boolean}
  */
 export function bits2MsbSetRaw(bank, index, rawValue) {
   if (!bank || !Number.isInteger(index) || index < 0) return false;
@@ -72,7 +76,12 @@ export function bits2MsbSetRaw(bank, index, rawValue) {
   return true;
 }
 
-/** Read a 1-bit LSB-first slot (`(bank[index >>> 3] >>> (index & 7)) & 1`). */
+/**
+ * Read a 1-bit LSB-first slot (`(bank[index >>> 3] >>> (index & 7)) & 1`).
+ * @param {Uint8Array | number[] | null | undefined} bank
+ * @param {number} index
+ * @returns {number}
+ */
 export function bits1LsbGet(bank, index) {
   if (!bank || !Number.isInteger(index) || index < 0) return 0;
   const byteIndex = index >>> 3;
@@ -80,7 +89,13 @@ export function bits1LsbGet(bank, index) {
   return ((bank[byteIndex] & 0xff) >>> (index & 7)) & 1;
 }
 
-/** Write a 1-bit LSB-first slot (`value === 1` sets bit, anything else clears bit). */
+/**
+ * Write a 1-bit LSB-first slot (`value === 1` sets bit, anything else clears bit).
+ * @param {Uint8Array | number[] | null | undefined} bank
+ * @param {number} index
+ * @param {number} value
+ * @returns {boolean}
+ */
 export function bits1LsbSet(bank, index, value) {
   if (!bank || !Number.isInteger(index) || index < 0) return false;
   const byteIndex = index >>> 3;
@@ -97,6 +112,9 @@ export function bits1LsbSet(bank, index, value) {
 /**
  * Native C-division 2-bit read over any byte reader callback (handles negative
  * ids identically to ARM `GameData_getSwitch`).
+ * @param {(byteIndex: number) => number} readByte
+ * @param {number} id
+ * @returns {number}
  */
 export function nativeGetSwitch2(readByte, id) {
   const byteIndex = Math.trunc(id / 4);
@@ -106,7 +124,12 @@ export function nativeGetSwitch2(readByte, id) {
   return (readByte(byteIndex) >>> shift) & 3;
 }
 
-/** Native 1-bit LSB-first read over any byte reader callback. */
+/**
+ * Native 1-bit LSB-first read over any byte reader callback.
+ * @param {(byteIndex: number) => number} readByte
+ * @param {number} id
+ * @returns {number}
+ */
 export function nativeGetSwitch1(readByte, id) {
   return (readByte(id >>> 3) >>> (id & 7)) & 1;
 }

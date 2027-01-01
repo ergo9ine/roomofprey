@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Canonical LZMA1 raw-stream and LZMA-alone decoder (`E10` §2.2 `DUP-03`).
  *
@@ -26,18 +27,68 @@ const LEN_TO_POS_STATES = 4;
 const MATCH_MIN_LEN = 2;
 const DEFAULT_MAX_OUT = 64 * 1024 * 1024;
 
-/** Engine-hardcoded FTT raw LZMA constants (`LzmaDecode @0x1d2b01/@0x1fb565`). */
+/** Engine-hardcoded FTT raw LZMA constants (`LzmaDecode` at `0x1d2b01`/`0x1fb565`). */
 export const FTT_LZMA_LC = 0;
 export const FTT_LZMA_LP = 0;
 export const FTT_LZMA_PB = 0;
 /** 13-byte LZMA-alone / FTT framing header: `[u8 props][u32 dict][u64 unpackSize]`. */
 export const FTT_LZMA_FRAMING_SIZE = 13;
 
+/**
+ * @typedef {object} LzmaLayout
+ * @property {number} total
+ * @property {number} litSize
+ * @property {number} isMatch
+ * @property {number} isRep
+ * @property {number} isRepG0
+ * @property {number} isRepG1
+ * @property {number} isRepG2
+ * @property {number} isRep0Long
+ * @property {number} posSlot
+ * @property {number} specPos
+ * @property {number} align
+ * @property {number} lenCoder
+ * @property {number} lenLowSize
+ * @property {number} lenMidSize
+ * @property {number} lenOne
+ * @typedef {object} LzmaTraceEvent
+ * @property {number} pos
+ * @property {string} kind
+ * @property {number} len
+ * @property {number} dist
+ * @property {number} state
+ * @property {number} sp
+ * @property {string} [sub]
+ * @typedef {object} LzmaDecodeConfig
+ * @property {number} lc
+ * @property {number} lp
+ * @property {number} pb
+ * @property {number} unpackSize
+ * @property {boolean} unknownSize
+ * @property {number} maxOut
+ * @property {boolean} allowEos
+ * @property {boolean} requireZeroFirst
+ * @property {((ev: LzmaTraceEvent) => void) | null} [onConstruct]
+ * @typedef {object} LzmaCtx
+ * @property {Uint16Array} probs
+ * @property {Uint8Array} src
+ * @property {number} srcLen
+ * @property {Int32Array} rc
+ * @property {number} lc
+ * @property {number} lpMask
+ */
+
+/** @param {string} message @param {Record<string, unknown>} [info] @returns {PackError} */
 function lzmaError(message, info = {}) {
   return new PackError('LZMA_ERROR', message, { detail: info, info: info || {} });
 }
 
-/** Probability-table layout (SDK `LzmaDec` flat `Uint16Array` order). */
+/**
+ * Probability-table layout (SDK `LzmaDec` flat `Uint16Array` order).
+ * @param {number} lc
+ * @param {number} lp
+ * @returns {LzmaLayout}
+ */
 function probLayout(lc, lp) {
   const litSize = 0x300 << (lc + lp);
   const isMatch = litSize;
@@ -74,6 +125,7 @@ function probLayout(lc, lp) {
   };
 }
 
+/** @param {Uint8Array} out @param {number} needed @param {number} maxOut @returns {Uint8Array} */
 function ensureCapacity(out, needed, maxOut) {
   if (needed <= out.length) return out;
   let nextLen = Math.max(out.length, 1024);
@@ -84,6 +136,7 @@ function ensureCapacity(out, needed, maxOut) {
   return grown;
 }
 
+/** @param {number} pos @param {number} addLen @param {number} unpackSize @param {boolean} unknownSize @param {number} maxOut @returns {void} */
 function checkOutputBounds(pos, addLen, unpackSize, unknownSize, maxOut) {
   if (!unknownSize && pos + addLen > unpackSize) {
     throw lzmaError(
@@ -102,6 +155,7 @@ function checkOutputBounds(pos, addLen, unpackSize, unknownSize, maxOut) {
 const SIGN_BIT = -2147483648; // 0x80000000 | 0: flips int32 order to uint32 order
 const RANGE_TOP_MASK = -16777216; // 0xff000000 | 0: (range & mask) === 0 <=> (range >>> 0) < 0x01000000
 
+/** @param {number} sp @param {number} pos @returns {never} */
 function failTruncated(sp, pos) {
   throw lzmaError('lzma: truncated stream in normalize', {
     streamPos: sp,
@@ -110,6 +164,7 @@ function failTruncated(sp, pos) {
   });
 }
 
+/** @param {LzmaCtx} ctx @param {number} pi @returns {number} */
 function decodeBit(ctx, pi) {
   const { probs, src, srcLen, rc } = ctx;
   let range = rc[0];
@@ -139,6 +194,7 @@ function decodeBit(ctx, pi) {
   return bit;
 }
 
+/** @param {LzmaCtx} ctx @param {number} base @param {number} limit @param {number} symInit @returns {number} */
 function decodeTree(ctx, base, limit, symInit) {
   const { probs, src, srcLen, rc } = ctx;
   let range = rc[0];
@@ -171,6 +227,7 @@ function decodeTree(ctx, base, limit, symInit) {
   return m - limit;
 }
 
+/** @param {LzmaCtx} ctx @param {number} litBase @param {number} matchByteInit @returns {number} */
 function decodeMatchedLiteral(ctx, litBase, matchByteInit) {
   const { probs, src, srcLen, rc } = ctx;
   let range = rc[0];
@@ -229,6 +286,7 @@ function decodeMatchedLiteral(ctx, litBase, matchByteInit) {
   return sym - 0x100;
 }
 
+/** @param {LzmaCtx} ctx @param {number} coderBase @param {number} lenLowSize @param {number} lenLowMidSize @param {number} posState @returns {number} */
 function decodeLen(ctx, coderBase, lenLowSize, lenLowMidSize, posState) {
   const { probs, src, srcLen, rc } = ctx;
   let range = rc[0];
@@ -315,6 +373,7 @@ function decodeLen(ctx, coderBase, lenLowSize, lenLowMidSize, posState) {
   return baseAdd + (m - limit);
 }
 
+/** @param {LzmaCtx} ctx @param {number} posSlotBase @param {number} specPosBase @param {number} alignBase @param {number} len @returns {number} */
 function decodeDistance(ctx, posSlotBase, specPosBase, alignBase, len) {
   const { probs, src, srcLen, rc } = ctx;
   let range = rc[0];
@@ -408,6 +467,7 @@ function decodeDistance(ctx, posSlotBase, specPosBase, alignBase, len) {
   return (dist | rsym) >>> 0;
 }
 
+/** @param {LzmaCtx} ctx @param {LzmaLayout} layout @param {Uint32Array} st @param {number} posState @returns {number} */
 function decodeRepState(ctx, layout, st, posState) {
   const state = st[0];
   if (decodeBit(ctx, layout.isRepG0 + state) === 0) {
@@ -441,6 +501,7 @@ function decodeRepState(ctx, layout, st, posState) {
 
 const REP_TRACE_SUBS = ['', 'rS', 'rG0', 'rG1', 'rG2', 'rG3'];
 
+/** @param {Uint8Array} src @param {number} startPos @param {boolean} requireZeroFirst @returns {{ code: number, sp: number }} */
 function primeRangeCoder(src, startPos, requireZeroFirst) {
   if (startPos + 5 > src.length) {
     throw lzmaError('lzma: truncated stream in prime', {
@@ -461,6 +522,7 @@ function primeRangeCoder(src, startPos, requireZeroFirst) {
   return { code, sp };
 }
 
+/** @param {Uint8Array} out @param {number} pos @param {number} rep0 @param {number} len @returns {number} */
 function copyMatchBytes(out, pos, rep0, len) {
   if (rep0 === 1) {
     out.fill(out[pos - 1], pos, pos + len);
@@ -479,6 +541,7 @@ function copyMatchBytes(out, pos, rep0, len) {
   return cur;
 }
 
+/** @param {Uint8Array} out @param {number} pos @param {number} addLen @param {number} unpackSize @param {boolean} unknownSize @param {number} maxOut @returns {Uint8Array} */
 function ensureOutSpace(out, pos, addLen, unpackSize, unknownSize, maxOut) {
   if (unknownSize) {
     if (pos + addLen > maxOut) checkOutputBounds(pos, addLen, unpackSize, unknownSize, maxOut);
@@ -489,6 +552,7 @@ function ensureOutSpace(out, pos, addLen, unpackSize, unknownSize, maxOut) {
   return out;
 }
 
+/** @param {LzmaCtx} ctx @param {Uint32Array} st @param {Uint8Array} out @param {number} pos @param {number} prevByte @returns {number} */
 function decodeLiteralByte(ctx, st, out, pos, prevByte) {
   const litBase = (((pos & ctx.lpMask) << ctx.lc) | (ctx.lc ? (prevByte >> (8 - ctx.lc)) : 0)) * 0x300;
   if (st[0] < 7) return decodeTree(ctx, litBase, 0x100, 1);
@@ -499,6 +563,7 @@ function decodeLiteralByte(ctx, st, out, pos, prevByte) {
   return decodeMatchedLiteral(ctx, litBase, out[pos - rep0]);
 }
 
+/** @param {number} rawDist @param {number} pos @param {number} len @param {Uint32Array} st @param {{ allowEos: boolean, unknownSize: boolean, unpackSize: number }} cfg @returns {boolean} */
 function handleMatchDist(rawDist, pos, len, st, cfg) {
   if (rawDist === 0xffffffff) {
     if (!cfg.allowEos) throw lzmaError('lzma: zero distance', { produced: pos });
@@ -521,6 +586,7 @@ function handleMatchDist(rawDist, pos, len, st, cfg) {
   return false;
 }
 
+/** @param {Uint8Array} src @param {number} startPos @param {LzmaDecodeConfig} cfg @returns {Uint8Array} */
 function decodeCore(src, startPos, cfg) {
   const { lc, lp, pb, unpackSize, unknownSize, maxOut, requireZeroFirst, onConstruct } = cfg;
   const layout = probLayout(lc, lp);
@@ -531,6 +597,7 @@ function decodeCore(src, startPos, cfg) {
   const initialSize = unknownSize
     ? Math.min(Math.max(4096, src.length * 4), Math.max(1, maxOut))
     : unpackSize;
+  /** @type {Uint8Array} */
   let out = new Uint8Array(initialSize);
 
   const primed = primeRangeCoder(src, startPos, requireZeroFirst);
@@ -609,13 +676,13 @@ function decodeCore(src, startPos, cfg) {
 
 /**
  * Decode a raw LZMA1 stream (framing already stripped by caller).
- * Matches `LzmaDecode @0x1d2b01` / `@0x1fb565` (stops at `outSize`, no EOS).
+ * Matches `LzmaDecode` at `0x1d2b01` / `0x1fb565` (stops at `outSize`, no EOS).
  * @param {Uint8Array} src
  * @param {number} lc
  * @param {number} lp
  * @param {number} pb
  * @param {number} outSize
- * @param {(ev: object) => void} [onConstruct]
+ * @param {((ev: LzmaTraceEvent) => void)} [onConstruct]
  * @returns {Uint8Array}
  */
 export function decodeLzmaRaw(src, lc, lp, pb, outSize, onConstruct) {
@@ -693,6 +760,7 @@ export function parseLzmaAloneHeader(bytes, options = {}) {
  * @returns {Uint8Array}
  */
 export function decompressLzmaAlone(bytes, maxOutOrOpts = DEFAULT_MAX_OUT) {
+  /** @type {{ maxOut?: number, expectedProps?: number | null }} */
   const opts = typeof maxOutOrOpts === 'number'
     ? { maxOut: maxOutOrOpts }
     : (maxOutOrOpts && typeof maxOutOrOpts === 'object' ? maxOutOrOpts : {});

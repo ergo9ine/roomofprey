@@ -39,7 +39,7 @@
  * Browser-safe pure state machine; DOM work stays inside mount*.
  */
 
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 import { getRtcm } from '../resources/native-menu-text.js';
 import { applyLogicalRect, styleLogicalStage, logicalPointForEvent } from './native-overlay-scale.js';
 import { createNativeMenuPress } from './native-menu-press.js';

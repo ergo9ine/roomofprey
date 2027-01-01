@@ -85,7 +85,7 @@ import {
   getUiText,
 } from '../resources/catalogs.js';
 import { getHelpBody, getHelpTitle } from '../resources/native-help-text.js';
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 import { applyLogicalRect, styleLogicalStage, logicalPointForEvent } from './native-overlay-scale.js';
 import { createNativeMenuPress } from './native-menu-press.js';
 

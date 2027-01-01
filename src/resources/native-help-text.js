@@ -11,8 +11,9 @@
  * `RAW_ENTRIES` stores the exact verbatim VFS record 468 decodings —
  * including original `;` breaks, `\\`/`$`/`&` bitmap controls, `인물파일파일`,
  * `KET`, and legacy contact/product wording. Approved Pack 1 text overlays
- * live declaratively in `src/packs/rop1/core/patches/help-overlay.js` and
- * apply only under `PatchPolicy` (`'patched'` mode); `'strict-original'`
+ * live declaratively in the Pack 1 help-overlay provider (registered via
+ * `src/platform/contracts/patch-overlays.js`) and apply only under
+ * `PatchPolicy` (`'patched'` mode); `'strict-original'`
  * serves `RAW_ENTRIES` verbatim. The help renderer must never create
  * actionable phone/network links from this text.
  *
@@ -24,8 +25,8 @@
 import {
   DEFAULT_PATCH_POLICY,
   getActivePatchPolicy,
-  lookupHelpOverlay,
-} from '../packs/rop1/core/patches/index.js';
+} from '../platform/contracts/patch-policy.js';
+import { lookupHelpOverlay } from '../platform/contracts/patch-overlays.js';
 
 export const HELP_BANK_NAME = 't/RTH_TOUCH';
 export const HELP_BANK_RECORD = 468;
@@ -54,10 +55,18 @@ const RAW_ENTRIES = Object.freeze([
   Object.freeze({ id: 15, byteOffset: 1529, text: '핸드폰 번호 변경 시 복제 방지 인증의 오류로 게임 실행이 불가할 수 있습니다.;게임 중 강제종료를 하시면 세이브 데이터의 손실 등 여러가지 문제가 발생 할 수 있습니다.' }),
 ]);
 
-const PATCHED_ENTRIES = Object.freeze(RAW_ENTRIES.map((raw) => {
-  const text = lookupHelpOverlay(raw.text, { id: raw.id, policy: DEFAULT_PATCH_POLICY });
-  return text === raw.text ? raw : Object.freeze({ id: raw.id, byteOffset: raw.byteOffset, text });
-}));
+/** Memoized patched bank, computed lazily so a provider registered after
+ * this module loads is still picked up (never frozen to raw fallbacks). */
+let patchedEntriesCache = null;
+function patchedEntries() {
+  if (patchedEntriesCache === null) {
+    patchedEntriesCache = Object.freeze(RAW_ENTRIES.map((raw) => {
+      const text = lookupHelpOverlay(raw.text, { id: raw.id, policy: DEFAULT_PATCH_POLICY });
+      return text === raw.text ? raw : Object.freeze({ id: raw.id, byteOffset: raw.byteOffset, text });
+    }));
+  }
+  return patchedEntriesCache;
+}
 
 function requireTopic(topic) {
   if (!Number.isInteger(topic) || topic < 0 || topic >= HELP_TOPIC_COUNT) {
@@ -80,7 +89,7 @@ function resolvePolicy(opts) {
 function resolveEntry(id, policy) {
   const raw = RAW_ENTRIES[id];
   if (policy.isStrictOriginal) return raw;
-  if (policy === DEFAULT_PATCH_POLICY) return PATCHED_ENTRIES[id];
+  if (policy === DEFAULT_PATCH_POLICY) return patchedEntries()[id];
   const text = lookupHelpOverlay(raw.text, { id, policy });
   return text === raw.text ? raw : Object.freeze({ id: raw.id, byteOffset: raw.byteOffset, text });
 }
@@ -116,6 +125,6 @@ export function getHelpTopic(topic, opts) {
 export function getHelpBank(opts) {
   const policy = resolvePolicy(opts);
   if (policy.isStrictOriginal) return RAW_ENTRIES;
-  if (policy === DEFAULT_PATCH_POLICY) return PATCHED_ENTRIES;
+  if (policy === DEFAULT_PATCH_POLICY) return patchedEntries();
   return Object.freeze(RAW_ENTRIES.map((raw) => resolveEntry(raw.id, policy)));
 }

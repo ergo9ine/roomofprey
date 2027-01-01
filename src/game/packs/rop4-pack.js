@@ -11,7 +11,7 @@ import {
   CONDITION_WIDTHS_ROP4,
   FUNCTION_OPCODE_MAX_ROP4,
   FUNCTION_WIDTHS_ROP4,
-} from '../../packs/rop4/core/opcode.js';
+} from '../../platform/classic/opcode-tables.js';
 
 /** RoP4 (game 4): evidence in .analysis/rop4/PORT_PLAN.md §2–§4.
  * Playable AT THE PACK LEVEL: the selector boots `?game=4` from

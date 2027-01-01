@@ -1,7 +1,10 @@
 // @ts-check
 // Architecture analysis for scripts/qa-static.mjs:
 //  1. Layer inversions: a pack's core/ module importing render/ or ui/ (global
-//     src/render, src/ui, or the pack-local render/ and ui/ trees).
+//     src/render, src/ui, or the pack-local render/ and ui/ trees); and any
+//     shared src/ module (game/render/ui/minigames/resources/storage/runtime/
+//     platform) importing src/packs/rop[1-6]/ (src/entry.js stays exempt as
+//     the composition root).
 //  2. Reachability: every src/**.js module must have a static path from the
 //     real entry-root union (src/entry.js, the Pack 6 decode worker, server/,
 //     scripts/), walking imports, re-exports, literal dynamic import() and
@@ -22,12 +25,14 @@ const PARSE_OPTS = Object.freeze({ ecmaVersion: 'latest', sourceType: 'module', 
 const AST_SKIP_KEYS = new Set(['parent', 'loc', 'range', 'start', 'end', 'type', 'raw', 'tokens', 'comments']);
 const PACK_CORE_RE = /^src\/packs\/rop[1-6]\/core\//;
 const LAYER_SEGMENT_RE = /(^|\/)(?:render|ui)\//;
+export const SHARED_DIR_RE = /^src\/(?:game|render|ui|minigames|resources|storage|runtime|platform)\//;
+export const PACK_TARGET_RE = /^src\/packs\/rop[1-6]\//;
 
 /**
  * @typedef {(code: string, options: { ecmaVersion: 'latest', sourceType: 'module', loc: true }) => any} EspreeParse
  * @typedef {{ parse: EspreeParse }} EspreeLike
  * @typedef {{ spec: string, line: number, kind: 'static' | 'export' | 'dynamic' | 'url' }} ModuleRef
- * @typedef {{ from: string, spec: string, line: number, target: string }} ArchInversion
+ * @typedef {{ from: string, spec: string, line: number, target: string, kind?: 'pack-core-to-render' | 'shared-to-pack' }} ArchInversion
  * @typedef {{
  *   srcFiles: number,
  *   packCoreFiles: number,
@@ -156,18 +161,40 @@ export function isLayerTarget(targetRel) {
 
 /**
  * @param {string} fromRel
+ * @returns {boolean}
+ */
+export function isSharedDir(fromRel) {
+  return typeof fromRel === 'string' && SHARED_DIR_RE.test(fromRel);
+}
+
+/**
+ * @param {string} targetRel
+ * @returns {boolean}
+ */
+export function isPackTarget(targetRel) {
+  return typeof targetRel === 'string' && PACK_TARGET_RE.test(targetRel);
+}
+
+/**
+ * @param {string} fromRel
  * @param {ModuleRef[]} refs
  * @returns {ArchInversion[]}
  */
 export function findLayerInversionsForFile(fromRel, refs) {
   /** @type {ArchInversion[]} */
   const inversions = [];
-  if (!PACK_CORE_RE.test(fromRel)) return inversions;
+  const isPackCore = PACK_CORE_RE.test(fromRel);
+  const isShared = isSharedDir(fromRel);
+  if (!isPackCore && !isShared) return inversions;
   for (const ref of refs) {
     if (!ref.spec.startsWith('.')) continue;
     const target = resolveSpecRel(fromRel, ref.spec);
-    if (!target || !isLayerTarget(target)) continue;
-    inversions.push({ from: fromRel, spec: ref.spec, line: ref.line, target });
+    if (!target) continue;
+    if (isPackCore && isLayerTarget(target)) {
+      inversions.push({ from: fromRel, spec: ref.spec, line: ref.line, target, kind: 'pack-core-to-render' });
+    } else if (isShared && isPackTarget(target)) {
+      inversions.push({ from: fromRel, spec: ref.spec, line: ref.line, target, kind: 'shared-to-pack' });
+    }
   }
   return inversions;
 }
@@ -276,11 +303,12 @@ export function analyzeArchitecture({ root, espree }) {
   const relOf = (abs) => relative(root, abs).split(sep).join('/');
 
   const packCoreFiles = srcFiles.filter((abs) => PACK_CORE_RE.test(relOf(abs)));
+  const sharedFiles = srcFiles.filter((abs) => SHARED_DIR_RE.test(relOf(abs)));
   /** @type {ArchInversion[]} */
   const inversions = [];
   /** @type {Set<string>} */
   const seenInversions = new Set();
-  for (const abs of packCoreFiles) {
+  for (const abs of [...packCoreFiles, ...sharedFiles]) {
     for (const inversion of findLayerInversionsForFile(relOf(abs), refsOf(abs))) {
       const key = `${inversion.from}\u0000${inversion.spec}\u0000${inversion.line}\u0000${inversion.target}`;
       if (seenInversions.has(key)) continue;
@@ -336,7 +364,12 @@ export function buildArchBaseline(analysis) {
   return {
     schema: ARCH_BASELINE_SCHEMA,
     summary: { ...analysis.summary },
-    layerInversions: analysis.layerInversions.map(({ from, spec, line, target }) => ({ from, spec, line, target })),
+    layerInversions: analysis.layerInversions.map((inversion) => {
+      /** @type {ArchInversion} */
+      const entry = { from: inversion.from, spec: inversion.spec, line: inversion.line, target: inversion.target };
+      if (inversion.kind) entry.kind = inversion.kind;
+      return entry;
+    }),
     unreachableSrc: [...analysis.unreachableSrc],
   };
 }
@@ -391,16 +424,29 @@ export function evaluateArchRatchet(analysis, baselineDoc) {
 /**
  * Non-mutating negative canary. Runs the real extractor on synthetic code:
  *  (a) src/packs/rop2/core/__canary__.js importing ../render/fake.js MUST be
- *      classified as a layer inversion;
- *  (b) an isolated synthetic src/ node MUST stay unreachable while its sibling
+ *      classified as a pack-core-to-render layer inversion;
+ *  (b) src/game/canary.js importing ../packs/rop1/core/patches/policy.js
+ *      MUST be classified as a shared-to-pack layer inversion;
+ *  (c) an isolated synthetic src/ node MUST stay unreachable while its sibling
  *      synthetic module is reachable from the synthetic entry.
  * @param {EspreeLike} espree
- * @returns {{ ok: boolean, inversionCaught: boolean, unreachableCaught: boolean }}
+ * @returns {{ ok: boolean, inversionCaught: boolean, sharedToPackCaught: boolean, unreachableCaught: boolean }}
  */
 export function runArchCanary(espree) {
   const refs = extractModuleRefs(espree, "import { fake } from '../render/fake.js';\nexport const archCanaryValue = fake;\n");
   const inversions = findLayerInversionsForFile('src/packs/rop2/core/__canary__.js', refs);
-  const inversionCaught = inversions.length === 1 && inversions[0].target === 'src/packs/rop2/render/fake.js';
+  const inversionCaught = inversions.length === 1
+    && inversions[0].target === 'src/packs/rop2/render/fake.js'
+    && inversions[0].kind === 'pack-core-to-render';
+
+  const sharedRefs = extractModuleRefs(
+    espree,
+    "import { fake } from '../packs/rop1/core/patches/policy.js';\nexport const archCanarySharedValue = fake;\n",
+  );
+  const sharedInversions = findLayerInversionsForFile('src/game/canary.js', sharedRefs);
+  const sharedToPackCaught = sharedInversions.length === 1
+    && sharedInversions[0].target === 'src/packs/rop1/core/patches/policy.js'
+    && sharedInversions[0].kind === 'shared-to-pack';
 
   const graph = new Map([
     ['src/entry.js', ['src/__canary_reachable__.js']],
@@ -409,5 +455,10 @@ export function runArchCanary(espree) {
   ]);
   const visited = computeReachability(['src/entry.js'], (rel) => graph.get(rel) || []);
   const unreachableCaught = visited.has('src/__canary_reachable__.js') && !visited.has('src/__canary_unreachable__.js');
-  return { ok: inversionCaught && unreachableCaught, inversionCaught, unreachableCaught };
+  return {
+    ok: inversionCaught && sharedToPackCaught && unreachableCaught,
+    inversionCaught,
+    sharedToPackCaught,
+    unreachableCaught,
+  };
 }

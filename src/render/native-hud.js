@@ -26,7 +26,7 @@
  * VM, storage, menus, or controllers.
  */
 import { applyAnchor } from '../platform/primitives/anchors.js';
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 
 export const HUD_LOGICAL_W = 240;
 export const HUD_LOGICAL_H = 400;

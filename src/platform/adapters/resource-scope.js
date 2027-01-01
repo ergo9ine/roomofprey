@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Deterministic resource lifecycle & bounded GPU/asset cache (`E13`,
  * `PORT_COMPLETION_PLAN` §3.2 & §4 Phase 3).
@@ -21,6 +22,7 @@ export const PACK_MEMORY_BUDGET_BYTES = Object.freeze({
   rop6Ios: 96 * MIB,
 });
 
+/** @type {Readonly<{1: number, 2: number, 3: number, 4: number, 5: number, 6: Readonly<{desktop: number, ios: number}>}>} */
 export const PACK_MEMORY_BUDGETS = Object.freeze({
   1: PACK_MEMORY_BUDGET_BYTES.rop1,
   2: PACK_MEMORY_BUDGET_BYTES.rop2,
@@ -55,7 +57,7 @@ export function isIosRuntime(nav = (typeof navigator !== 'undefined' ? navigator
  * @returns {number}
  */
 export function packMemoryBudget(packId, opts = {}) {
-  const entry = PACK_MEMORY_BUDGETS[packId];
+  const entry = (/** @type {Readonly<Record<number, number | Readonly<{desktop: number, ios: number}>>>} */ (PACK_MEMORY_BUDGETS))[packId];
   if (typeof entry === 'number') return entry;
   if (entry && typeof entry === 'object') {
     const ios = opts.ios !== undefined ? Boolean(opts.ios) : isIosRuntime(opts.navigator);
@@ -72,34 +74,35 @@ export function packMemoryBudget(packId, opts = {}) {
  */
 export function releaseDrawable(drawable) {
   if (!drawable || typeof drawable !== 'object') return false;
+  const target = /** @type {{close?: () => void, dispose?: () => void, width?: number, height?: number, getContext?: unknown, drawable?: unknown}} */ (drawable);
   let released = false;
-  if (typeof drawable.close === 'function') {
+  if (typeof target.close === 'function') {
     try {
-      drawable.close();
+      target.close();
       released = true;
     } catch {
       /* expected: bitmap already closed */
     }
   }
-  if (typeof drawable.dispose === 'function') {
+  if (typeof target.dispose === 'function') {
     try {
-      drawable.dispose();
+      target.dispose();
       released = true;
     } catch {
       /* expected: surface already disposed */
     }
   }
-  if ('width' in drawable && 'height' in drawable && typeof drawable.getContext === 'function') {
+  if ('width' in target && 'height' in target && typeof target.getContext === 'function') {
     try {
-      drawable.width = 0;
-      drawable.height = 0;
+      target.width = 0;
+      target.height = 0;
       released = true;
     } catch {
       /* expected: read-only canvas shim */
     }
   }
-  if ('drawable' in drawable && drawable.drawable && typeof drawable.drawable === 'object' && drawable.drawable !== drawable) {
-    if (releaseDrawable(drawable.drawable)) released = true;
+  if ('drawable' in target && target.drawable && typeof target.drawable === 'object' && target.drawable !== drawable) {
+    if (releaseDrawable(target.drawable)) released = true;
   }
   return released;
 }
@@ -109,9 +112,10 @@ export function releaseDrawable(drawable) {
  * balance, tracked drawables, child scopes, and idempotent LIFO teardown.
  */
 export class ResourceScope {
+  /** @param {ResourceScope | null} [parent] */
   constructor(parent = null) {
     this._controller = new AbortController();
-    this._cleanups = [];
+    this._cleanups = /** @type {Array<() => void>} */ ([]);
     this._drawables = new Set();
     this._children = new Set();
     this._disposed = false;
@@ -125,6 +129,7 @@ export class ResourceScope {
   get disposed() { return this._disposed; }
   get size() { return this._cleanups.length + this._drawables.size + this._children.size; }
 
+  /** @param {ResourceScope} child */
   _attachChild(child) {
     if (this._disposed) {
       child.dispose();
@@ -137,6 +142,7 @@ export class ResourceScope {
     return new ResourceScope(this);
   }
 
+  /** @param {() => void} fn @returns {() => void} */
   addCleanup(fn) {
     if (typeof fn !== 'function') return fn;
     if (this._disposed) {
@@ -147,6 +153,12 @@ export class ResourceScope {
     return fn;
   }
 
+  /**
+   * @template T
+   * @param {T} resource
+   * @param {((resource: T) => void) | null | undefined} [disposer]
+   * @returns {T}
+   */
   track(resource, disposer) {
     if (typeof disposer === 'function') {
       this.addCleanup(() => disposer(resource));
@@ -154,6 +166,7 @@ export class ResourceScope {
     return resource;
   }
 
+  /** @param {unknown} drawable @returns {unknown} */
   trackDrawable(drawable) {
     if (!drawable) return drawable;
     if (this._disposed) {
@@ -164,10 +177,12 @@ export class ResourceScope {
     return drawable;
   }
 
+  /** @param {unknown} drawable @returns {boolean} */
   untrackDrawable(drawable) {
     return this._drawables.delete(drawable);
   }
 
+  /** @param {EventTarget | null | undefined} target @param {string} type @param {EventListener} listener @param {boolean | AddEventListenerOptions | undefined} [options] @returns {boolean} */
   addEventListener(target, type, listener, options = undefined) {
     if (this._disposed || !target || typeof target.addEventListener !== 'function') return false;
     const opts = typeof options === 'boolean'
@@ -204,23 +219,25 @@ export class ResourceScope {
   }
 }
 
+/** @param {unknown} value @returns {number} */
 function defaultSizeOf(value) {
   if (!value) return 0;
   if (typeof value === 'string') return value.length * 2;
-  if (typeof value.byteLength === 'number') return value.byteLength;
-  if (typeof value.width === 'number' && typeof value.height === 'number') {
-    return Math.max(0, value.width * value.height * 4);
+  const rec = /** @type {{byteLength?: unknown, width?: unknown, height?: unknown, w?: unknown, h?: unknown, rgba?: {byteLength?: unknown} | null, canvas?: unknown, drawable?: unknown, bytes?: {byteLength?: unknown}, data?: {byteLength?: unknown}}} */ (value);
+  if (typeof rec.byteLength === 'number') return rec.byteLength;
+  if (typeof rec.width === 'number' && typeof rec.height === 'number') {
+    return Math.max(0, rec.width * rec.height * 4);
   }
-  if (typeof value.w === 'number' && typeof value.h === 'number') {
-    const base = Math.max(0, value.w * value.h * 4);
-    const rgbaBytes = value.rgba && typeof value.rgba.byteLength === 'number' ? value.rgba.byteLength : 0;
+  if (typeof rec.w === 'number' && typeof rec.h === 'number') {
+    const base = Math.max(0, rec.w * rec.h * 4);
+    const rgbaBytes = rec.rgba && typeof rec.rgba.byteLength === 'number' ? rec.rgba.byteLength : 0;
     return Math.max(base, rgbaBytes);
   }
-  if (value.rgba && typeof value.rgba.byteLength === 'number') return value.rgba.byteLength;
-  if (value.canvas && typeof value.canvas === 'object') return defaultSizeOf(value.canvas);
-  if (value.drawable && typeof value.drawable === 'object') return defaultSizeOf(value.drawable);
-  if (value.bytes && typeof value.bytes.byteLength === 'number') return value.bytes.byteLength;
-  if (value.data && typeof value.data.byteLength === 'number') return value.data.byteLength;
+  if (rec.rgba && typeof rec.rgba.byteLength === 'number') return rec.rgba.byteLength;
+  if (rec.canvas && typeof rec.canvas === 'object') return defaultSizeOf(rec.canvas);
+  if (rec.drawable && typeof rec.drawable === 'object') return defaultSizeOf(rec.drawable);
+  if (rec.bytes && typeof rec.bytes.byteLength === 'number') return rec.bytes.byteLength;
+  if (rec.data && typeof rec.data.byteLength === 'number') return rec.data.byteLength;
   if (Array.isArray(value)) {
     let sum = 0;
     for (let i = 0; i < value.length; i += 1) sum += defaultSizeOf(value[i]);
@@ -234,6 +251,7 @@ function defaultSizeOf(value) {
  * drawable disposal on eviction/delete/clear.
  */
 export class BoundedAssetCache {
+  /** @param {{byteBudget?: number, maxBytes?: number, maxEntries?: number, onEvict?: ((key: string, value: any, bytes: number) => void) | null, sizeOf?: (value: any) => number, autoReleaseDrawable?: boolean}} [options] */
   constructor({
     byteBudget = undefined,
     maxBytes = 32 * MIB,
@@ -249,11 +267,11 @@ export class BoundedAssetCache {
     if (resolvedBudget < 0) throw new RangeError('BoundedAssetCache: maxBytes must be >= 0');
     this._maxBytes = resolvedBudget;
     this._maxEntries = maxEntries;
-    this._onEvict = typeof onEvict === 'function' ? onEvict : null;
+    this._onEvict = /** @type {((key: string, value: any, bytes: number) => void) | null} */ (typeof onEvict === 'function' ? onEvict : null);
     this._sizeOf = typeof sizeOf === 'function' ? sizeOf : defaultSizeOf;
     this._autoRelease = autoReleaseDrawable !== false;
-    this._map = new Map();
-    this._pinned = new Set();
+    this._map = /** @type {Map<string, {value: any, bytes: number}>} */ (new Map());
+    this._pinned = /** @type {Set<string>} */ (new Set());
     this._bytes = 0;
     this._hits = 0;
     this._misses = 0;
@@ -266,13 +284,16 @@ export class BoundedAssetCache {
   get size() { return this._map.size; }
   get evictions() { return this._evictions; }
 
+  /** @param {string} key @returns {boolean} */
   has(key) { return this._map.has(key); }
 
+  /** @param {string} key @returns {any} */
   peek(key) {
     const rec = this._map.get(key);
     return rec ? rec.value : undefined;
   }
 
+  /** @param {string} key @returns {any} */
   get(key) {
     const rec = this._map.get(key);
     if (!rec) {
@@ -286,9 +307,12 @@ export class BoundedAssetCache {
     return rec.value;
   }
 
+  /** @param {string} key */
   pin(key) { this._pinned.add(key); }
+  /** @param {string} key */
   unpin(key) { this._pinned.delete(key); }
 
+  /** @param {string} key @param {{value: any, bytes: number}} rec */
   _disposeRecord(key, rec) {
     this._bytes = Math.max(0, this._bytes - rec.bytes);
     if (this._onEvict) {
@@ -297,6 +321,7 @@ export class BoundedAssetCache {
     if (this._autoRelease) releaseDrawable(rec.value);
   }
 
+  /** @param {string} [keepKey] */
   _evictToBudget(keepKey = undefined) {
     for (const [k, rec] of this._map) {
       if (this._bytes <= this._maxBytes && this._map.size <= this._maxEntries) break;
@@ -308,12 +333,13 @@ export class BoundedAssetCache {
     }
   }
 
+  /** @param {string} key @param {any} value @param {number | null} [explicitBytes] @returns {any} */
   set(key, value, explicitBytes = null) {
     const itemBytes = explicitBytes !== null && explicitBytes !== undefined
       ? Math.max(0, Number(explicitBytes) || 0)
       : Math.max(0, Number(this._sizeOf(value)) || 0);
     if (this._map.has(key)) {
-      const prev = this._map.get(key);
+      const prev = /** @type {{value: any, bytes: number}} */ (this._map.get(key));
       this._map.delete(key);
       if (prev.value !== value) this._disposeRecord(key, prev);
       else this._bytes = Math.max(0, this._bytes - prev.bytes);
@@ -324,6 +350,7 @@ export class BoundedAssetCache {
     return value;
   }
 
+  /** @param {string} key @returns {boolean} */
   delete(key) {
     const rec = this._map.get(key);
     if (!rec) return false;
@@ -358,6 +385,7 @@ export class BoundedAssetCache {
 
   [Symbol.iterator]() { return this.entries(); }
 
+  /** @param {(value: any, key: string, cache: BoundedAssetCache) => void} fn @param {unknown} [thisArg] */
   forEach(fn, thisArg = undefined) {
     for (const [k, rec] of this._map.entries()) {
       fn.call(thisArg, rec.value, k, this);

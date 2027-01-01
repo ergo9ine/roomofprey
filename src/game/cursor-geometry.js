@@ -6,7 +6,7 @@
  * circular dependency is eliminated permanently. Zero DOM.
  */
 
-import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
 
 /** Resolve an explicit policy or the process-wide Pack 1 policy. */
 function resolvePolicy(policy) {
