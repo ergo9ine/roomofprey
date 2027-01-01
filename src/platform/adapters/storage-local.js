@@ -196,7 +196,7 @@ export function createLocalStoragePort({
 
   return createStoragePort({
     ready: Promise.resolve(Object.freeze({ mode, ready: true })),
-    /** @param {string} key @param {{ throwOnError?: boolean }} [opts] @returns {string | null} */
+    /** @param {string} key @param {{ throwOnError?: boolean } | null} [opts] @returns {string | null} */
     getItem(key, opts = null) {
       if (!backing || closed) return null;
       try {

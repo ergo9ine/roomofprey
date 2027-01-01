@@ -241,13 +241,22 @@ export function createRop5CameraSpotlight() {
   };
 }
 
-/** RunFocusIn clamp idiom (max(v,1), then strb): 0x1171ca-0x1171d0. */
+/**
+ * RunFocusIn clamp idiom (max(v,1), then strb): 0x1171ca-0x1171d0.
+ * @param {number} v
+ * @returns {number}
+ */
 function spotClampDur(v) {
   const n = Math.trunc(v);
   return (n < 1 ? 1 : n) & 0xff;
 }
 
-/** __ChangeState 0x116f90 entry writes for states 0..4 (tick zeroed 0x1170c6). */
+/**
+ * __ChangeState 0x116f90 entry writes for states 0..4 (tick zeroed 0x1170c6).
+ * @param {Rop5CameraSpotlight} s
+ * @param {Rop5CameraSpotlight['state']} state
+ * @returns {Rop5CameraSpotlight}
+ */
 function spotEnter(s, state) {
   const next = { ...s, state, tick: 0, enabled: state !== 'idle' };
   if (state === 'idle') {
@@ -316,7 +325,11 @@ export function rop5CameraSpotlightOff(s, speed, frames) {
   return spotEnter(next, 'focusOut');
 }
 
-/** Skip 0x1171ac: focusIn -> current, focusOut -> idle (gated on [0x25]). */
+/**
+ * Skip 0x1171ac: focusIn -> current, focusOut -> idle (gated on [0x25]).
+ * @param {Rop5CameraSpotlight} s
+ * @returns {Rop5CameraSpotlight}
+ */
 function spotSkip(s) {
   if (!s.enabled) return { ...s };
   if (s.state === 'focusIn') return spotEnter(s, 'current');
@@ -324,7 +337,12 @@ function spotSkip(s) {
   return { ...s };
 }
 
-/** __UpdateState_FocusIn 0x11713e at tick >= durIn -> __ChangeState(3). */
+/**
+ * __UpdateState_FocusIn 0x11713e at tick >= durIn -> __ChangeState(3).
+ * @param {Rop5CameraSpotlight} s
+ * @param {Rop5CameraSpotlight} next
+ * @returns {Rop5CameraSpotlight}
+ */
 function spotStepFocusIn(s, next) {
   if (next.tick >= s.durIn) return spotEnter(next, 'current');
   const settled = s.big ? ROP5_CAMERA_SPOT_RADIUS_BIG : ROP5_CAMERA_SPOT_RADIUS_NORMAL;
@@ -336,7 +354,12 @@ function spotStepFocusIn(s, next) {
   return next;
 }
 
-/** __UpdateState_FocusOut 0x1170f0 at tick >= durIn -> __ChangeState(0). */
+/**
+ * __UpdateState_FocusOut 0x1170f0 at tick >= durIn -> __ChangeState(0).
+ * @param {Rop5CameraSpotlight} s
+ * @param {Rop5CameraSpotlight} next
+ * @returns {Rop5CameraSpotlight}
+ */
 function spotStepFocusOut(s, next) {
   if (next.tick >= s.durIn) return spotEnter(next, 'idle');
   const bv = s.byteTravel + Math.trunc(s.byteStep * next.tick);

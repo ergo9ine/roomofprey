@@ -23,6 +23,7 @@ import { createPlacedSpriteTracker, normalizePlacedFrame } from '../../../src/pa
 import { chooseTitleCheckpoint, formatPlaytime } from '../../../src/packs/rop1/host/title-front.js';
 import { createEnvelope, QUICK_SLOT, slotKey } from '../../../src/storage/saves.js';
 import { readRop1HostFile } from '../../helpers/rop1-host-test-harness.js';
+import { chromePath as resolveChromePath } from '../../helpers/chrome-path.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs, { readFileSync } from 'node:fs';
@@ -1869,7 +1870,7 @@ async function findChrome() {
       if (info.isFile()) return c;
     } catch { /* try next */ }
   }
-  return null;
+  return resolveChromePath() ?? null;
 }
 
 let paintServer = null;

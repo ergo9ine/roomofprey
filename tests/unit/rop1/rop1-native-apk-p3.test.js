@@ -7,6 +7,7 @@ import { ROP1_PACK, ROP2_PACK, ROP3_PACK, ROP4_PACK, ROP5_PACK, ROP6_PACK } from
 import { GameSession } from '../../../src/game/vm.js';
 import { createMiniGameController } from '../../../src/minigames/controller.js';
 import { MiniGameSession } from '../../../src/minigames/session.js';
+import { miniSurfaceFbOf } from '../../../src/minigames/view.js';
 import { ASCII_ADVANCE, ASCII_BASELINE_SHIFT, ASCII_COLS, ASCII_EXTENT, ASCII_ROWS, createBitmapFont, KOREAN_COLS, KOREAN_ROWS } from '../../../src/render/font.js';
 import { describeCursor } from '../../../src/render/native-cursor.js';
 import { hitTestHudBottom } from '../../../src/render/native-hud.js';
@@ -692,11 +693,20 @@ test('S13-R9-01: production Dry mount with fractional performance.now() matches 
   const frameCanvas = h.c.mg.view.currentCanvas();
   const ctx = native565SurfaceFor(frameCanvas, { enabled: true })?.ctx ?? frameCanvas.getContext('2d');
   const steamDraws = [];
-  const origPutImageData = ctx.putImageData.bind(ctx);
-  ctx.putImageData = (img, x, y) => {
-    if (x > 0) steamDraws.push({ x, y });
-    return origPutImageData(img, x, y);
-  };
+  const fb = miniSurfaceFbOf(frameCanvas);
+  if (fb && typeof fb.blitImage === 'function') {
+    const origBlit = fb.blitImage.bind(fb);
+    fb.blitImage = (img, x, y, opts) => {
+      if (opts?.nativeAlpha === true && x > 0) steamDraws.push({ x, y });
+      return origBlit(img, x, y, opts);
+    };
+  } else {
+    const origPutImageData = ctx.putImageData.bind(ctx);
+    ctx.putImageData = (img, x, y) => {
+      if (x > 0) steamDraws.push({ x, y });
+      return origPutImageData(img, x, y);
+    };
+  }
 
   // Dismiss instruction popup with fractional key/render timestamps.
   perfNow = 100020.4;
@@ -3273,11 +3283,21 @@ test('real app mount shares camera history with wall and preserves it across rem
         await env.raster.settle(); h.advanceFrame(0); h.click('확인'); h.advanceFrame(55);
         const canvas = h.walk(e => e.tagName === 'CANVAS' && e.width === 240 && e.height === 400)[0];
         const ctx = native565SurfaceFor(canvas, { enabled: true })?.ctx ?? canvas.getContext('2d');
-        const draw = ctx.drawImage.bind(ctx); let xy;
-        ctx.drawImage = (image, ...args) => {
-          if (image.width === 240 && image.height === 400 && args.length === 2) xy = args;
-          return draw(image, ...args);
-        };
+        let xy;
+        const fb = m.miniView.miniSurfaceFbOf(canvas);
+        if (fb && typeof fb.blitImage === 'function') {
+          const origBlit = fb.blitImage.bind(fb);
+          fb.blitImage = (image, x, y, opts) => {
+            if (image?.width === 240 && image?.height === 400) xy = [Math.round(x), Math.round(y)];
+            return origBlit(image, x, y, opts);
+          };
+        } else {
+          const draw = ctx.drawImage.bind(ctx);
+          ctx.drawImage = (image, ...args) => {
+            if (image.width === 240 && image.height === 400 && args.length === 2) xy = args;
+            return draw(image, ...args);
+          };
+        }
         for (let hit = 0; hit < 15; hit++) { h.click('확인'); h.advanceFrame(55); }
         const offsets = [xy];
         for (let i = 0; i < 4; i++) { h.advanceFrame(55); offsets.push(xy); }

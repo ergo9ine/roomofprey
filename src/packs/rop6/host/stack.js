@@ -236,7 +236,7 @@ function installHubHost(c) {
     tap: (dx, dy) => c.rop6CollectionTap(dx, dy),
     step: (n = 1) => (c.hostState.hub.screen && c.hostState.hub.screen.kind === 'collection' ? c.hostState.hub.screen.screen.stepArt(n) : { refusal: 'rop6-collection-not-mounted' }),
     state: () => (c.hostState.hub.screen && c.hostState.hub.screen.kind === 'collection'
-      ? { mode: c.hostState.hub.screen.screen.state.mode, sub: c.hostState.hub.screen.screen.state.sub, art: Boolean(c.hostState.hub.screen.screen.state.artOpen), playing: c.hostState.hub.screen.screen.state.playing, mark: c.hostState.hub.screen.screen.state.markShown }
+      ? { mode: c.hostState.hub.screen.screen.state.mode, sub: c.hostState.hub.screen.screen.state.sub, art: Boolean(c.hostState.hub.screen.screen.state.artOpen), playing: c.hostState.hub.screen.screen.state.playing, mark: c.hostState.hub.screen.screen.state.markShown, scroll: c.hostState.hub.screen.screen.state.scroll, max: c.hostState.hub.screen.screen.window().max }
       : { mounted: false }),
   };
   Object.assign(c, {

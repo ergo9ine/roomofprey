@@ -91,7 +91,7 @@ function resolveNodeHook(options, node) {
  * @returns {any}
  */
 function helperCtxOf(ctx2d, tree, assets, node, options) {
-  const call = (/** @type {string} */ name, ...args) => (
+  const call = (/** @type {string} */ name, /** @type {any[]} */ ...args) => (
     typeof tree?.[name] === 'function' ? tree[name](...args) : false
   );
   return {
@@ -237,14 +237,6 @@ function paintTreeOp(ctx2d, op, assets, options) {
 }
 
 /**
- * @param {any} ctx2d
- * @param {any} tree
- * @param {any} node
- * @param {any} assets
- * @param {any} options
- * @returns {number}
- */
-/**
  * Forms 18/19 (`Select2`/`Select3`) carry two talkbox sprite groups in
  * the bin: the big box container (regs 18-21, every variant authored
  * hidden) and the small box container (regs 22-25, authored-visible
@@ -262,6 +254,14 @@ function isSuppressedSelectSmallTalkBox(tree, node) {
   return node?.spriteSetId === 5 && node?.spriteIndex === 4;
 }
 
+/**
+ * @param {any} ctx2d
+ * @param {any} tree
+ * @param {any} node
+ * @param {any} assets
+ * @param {any} options
+ * @returns {number}
+ */
 function paintNodeSelf(ctx2d, tree, node, assets, options) {
   let painted = dispatchNodeHook(ctx2d, tree, node, assets, options);
   if (isSuppressedSelectSmallTalkBox(tree, node)) return painted;

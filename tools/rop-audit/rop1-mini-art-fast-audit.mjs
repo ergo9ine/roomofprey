@@ -119,7 +119,7 @@ async function mounted(root, host, modules, corpus, id, run) {
   try {
     modules.miniView.setMiniArtObserver(env.observeSteam);
     env.setStateReader(() => h?.mounted.session.snapshot() ?? null);
-    h = createMiniExitHost(host, modules, env, id, { beforeMount: env.beforeMount });
+    h = createMiniExitHost(host, modules, env, id, { beforeMount: env.beforeMount, nativeRgb565Presentation: false });
     let advance = false, inFrame = false, framePaints = 0;
     env.setPaintReader(() => advance);
     const frameCallback = h.mounted.controller._frame;

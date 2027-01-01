@@ -36,6 +36,7 @@ import { makeS05Host } from '../../helpers/s05-input-host.js';
 import { makeS05TouchHost } from '../../helpers/s05-touch-host.js';
 import { button, menuDocument } from '../../helpers/s07-dom.js';
 import { appBrowser } from '../../helpers/s21-app-browser.js';
+import { chromePath as resolveChromePath } from '../../helpers/chrome-path.mjs';
 import assert from 'node:assert/strict';
 import fs, { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -1876,6 +1877,7 @@ function chromePath() {
     '/usr/bin/chromium',
     'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
     'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+    resolveChromePath(),
   ].find(path => path && existsSync(path));
 }
 

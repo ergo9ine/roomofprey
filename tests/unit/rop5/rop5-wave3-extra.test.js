@@ -33,6 +33,7 @@ import {
   buildRoP5ExtraState,
   createRoP5ExtraView,
   ROP5_EXTRA_CATEGORY,
+  rop5ExtraActivate,
   rop5ExtraPageCount,
   rop5ExtraRows,
 } from '../../../src/packs/rop5/ui/screens.js';
@@ -284,6 +285,16 @@ function taggedItems(groups) {
 
 function pipDraws(rec, d) {
   return rec.draws.filter((draw) => draw.args[0] === d.pipActive || draw.args[0] === d.pipIdle);
+}
+
+function rowIconImgs(ops, setNo) {
+  return ops.filter((op) => op.role === 'rowIcon' && op.setNo === setNo).map((op) => op.imgNo);
+}
+
+function realExtraTables() {
+  return parseRoP5Tables(new Uint8Array(fs.readFileSync(path.join(
+    ROOT, 'public', 'assets5', 'blobs', 'xlsx.png', 'container.bin',
+  ))));
 }
 
 test('wave3-extra: FORM48 hydration carries 470:0, 22:*, 465:* and required sets from form-paint', () => {
@@ -1008,20 +1019,31 @@ test('wave3-extra: Form 52 folders derive 2/24, 0/15, playing row highlight, res
   assert.equal(digitText(rec, d.digits17, 17, 608), '0239');
   assert.ok(spriteOpAt(ops, 22, 32, 907, 609));
 
-  // Playing row styling vs idle unlocked vs locked (locked never highlights as playing).
+  // Playing row styling vs read-idle vs locked (locked never highlights as playing).
+  // Row 0 is playing (23:27, white title); row 1 is idle and read (unread:false
+  // from taggedItems), so it settles to the same 23:27 bitmap with a cyan title.
   const row0 = ops.find((op) => op.role === 'itemTitle' && op.text === 'BGM 1');
   const row1 = ops.find((op) => op.role === 'itemTitle' && op.text === 'BGM 2');
   assert.equal(row0?.color, '#ffffff', 'playing unlocked track title is white');
   assert.equal(row1?.color, '#01c2ee', 'non-playing unlocked track title is cyan');
-  assert.ok(rec.draws.some((draw) => draw.args[0] === d.iconPlaying && draw.args[1] === 455), 'playing icon 23:27');
-  assert.ok(rec.draws.some((draw) => draw.args[0] === d.iconOpen && draw.args[1] === 455), 'idle unlocked icon 23:29');
+  assert.ok(rec.draws.some((draw) => draw.args[0] === d.iconPlaying && draw.args[1] === 455 && draw.args[2] === 138),
+    'playing icon 23:27 on row 0');
+  assert.ok(rec.draws.some((draw) => draw.args[0] === d.iconPlaying && draw.args[1] === 455 && draw.args[2] === 210),
+    'read idle icon settles to 23:27 on row 1');
+  assert.ok(!rec.draws.some((draw) => draw.args[0] === d.iconOpen && draw.args[1] === 455),
+    'no idle-unread 23:29 while row 0 plays and row 1 is read');
 
   extra.setState({ playingIndex: 2 });
   const lockedPlayRun = renderExtra(extra.form, folderAssets([], d));
   assert.equal(lockedPlayRun.ops.find((op) => op.role === 'itemTitle' && op.text === 'BGM 1')?.color, '#01c2ee');
   assert.equal(lockedPlayRun.ops.find((op) => op.role === 'itemTitle' && op.text === '??????')?.color, '#7d7d7d');
-  assert.equal(lockedPlayRun.rec.draws.filter((draw) => draw.args[0] === d.iconPlaying).length, 0,
-    'locked track never shows playing icon');
+  assert.ok(lockedPlayRun.rec.draws.some((draw) => draw.args[0] === d.iconOpen && draw.args[2] === 138),
+    'idle unread track returns to the 23:29 icon');
+  assert.ok(!lockedPlayRun.rec.draws.some(
+    (draw) => (draw.args[0] === d.iconPlaying || draw.args[0] === d.iconOpen) && draw.args[2] >= 282,
+  ), 'locked tracks never show playing/open icons');
+  assert.ok(lockedPlayRun.rec.draws.some((draw) => draw.args[0] === d.iconLocked && draw.args[1] === 455),
+    'locked icon 23:28');
 
   const at = (op) => ops.indexOf(op);
   const panel = spriteOpAt(ops, 22, 14, 340, 90);
@@ -1156,4 +1178,138 @@ test('wave3-extra: headless, null-assets, minimal-ctx and pure-draw safety acros
     assert.equal(sprite.isHidden(), before.hidden);
     assert.deepEqual(extra.getState(), before.state);
   }
+});
+
+test('wave3-extra: Form 50 achievement icons use the +4 NEW offset while unread and settle when read', () => {
+  const mk = (unread) => [
+    { id: 0, title: '업적 A', description: '조건 A', unlocked: true, unread, achievementIcon: 29 },
+    { id: 1, title: '업적 B', description: '조건 B', unlocked: true, unread, achievementIcon: 28 },
+    { id: 2, title: '업적 C', description: '조건 C', unlocked: true, unread, achievementIcon: 27 },
+  ];
+  const extra = createCflUiExtraForm(PARSED_FORMS[50], { surface: SURFACE, items: mk(true) });
+  const unreadRun = renderExtra(extra.form, recordingAssets([]));
+  assert.deepEqual(rowIconImgs(unreadRun.ops, 509), [33, 32, 31],
+    'unread achievement icons 29/28/27 render as SET_509 33/32/31');
+  extra.setState({ items: mk(false) });
+  const readRun = renderExtra(extra.form, recordingAssets([]));
+  assert.deepEqual(rowIconImgs(readRun.ops, 509), [29, 28, 27],
+    'read achievement icons settle back to SET_509 29/28/27');
+});
+
+test('wave3-extra: Forms 51/52 read rows settle to SET_23:27 while unflagged rows keep 23:29', () => {
+  for (const formId of [51, 52]) {
+    const extra = createCflUiExtraForm(PARSED_FORMS[formId], {
+      surface: SURFACE,
+      items: [
+        { id: 0, title: '읽은 항목', description: '설명', unlocked: true, unread: false },
+        { id: 1, title: '표시 없는 항목', description: '설명', unlocked: true },
+      ],
+    });
+    const { ops } = renderExtra(extra.form, recordingAssets([]));
+    assert.deepEqual(rowIconImgs(ops, 23), [27, 29],
+      `Form ${formId}: unread===false renders 23:27, unread===undefined keeps cfg 23:29`);
+  }
+});
+
+test('wave3-extra: Ending/Achievement rows accept title-column taps and clear unread on select', () => {
+  const tables = realExtraTables();
+  const state = buildRoP5ExtraState(tables, { 0: [0], 1: [0] }, { unread: true });
+  assert.equal(state.categories[1].items[0].achievementIcon, 29, 'real SET_10 row 0 maps to icon 29');
+  assert.ok(!('achievementIcon' in state.categories[1].items[1]), 'locked achievement carries no icon');
+  for (const category of [ROP5_EXTRA_CATEGORY.ENDING, ROP5_EXTRA_CATEGORY.ACHIEVEMENT]) {
+    const view = createRoP5ExtraView(state, { activeCategory: category });
+    const rows = rop5ExtraRows(view, 960, 640);
+    const row = rows.find((r) => r.kind === 'item' && r.id === 0);
+    assert.ok(row, `category ${category} first row exists`);
+    assert.equal(row.hitRect, undefined, `category ${category} row carries no icon-only hitRect`);
+    const hit = rows.find((r) => {
+      const h = r.hitRect ?? r.rect;
+      return r.kind === 'item' && 720 >= h.x && 720 < h.x + h.w
+        && row.rect.y + 35 >= h.y && row.rect.y + 35 < h.y + h.h;
+    });
+    assert.equal(hit?.id, 0, `category ${category}: tap at title column x=720 hits row 0`);
+    if (category === ROP5_EXTRA_CATEGORY.ACHIEVEMENT) {
+      const before = createCflUiExtraForm(PARSED_FORMS[48], {
+        surface: SURFACE,
+        unreadCounts: view.categories.map((c) => c.unread),
+      });
+      const beforeBadges = renderExtra(before.form, recordingAssets([])).ops
+        .filter((op) => op.kind === 'sprite' && op.setNo === 30).map((op) => op.x);
+      assert.ok(beforeBadges.includes(479), 'AchievementBtn SET_30 badge (x=479, 1-digit) shows while unread');
+    }
+    const out = rop5ExtraActivate(view, row);
+    assert.equal(out.view.categories[category].items[0].unread, false,
+      `category ${category} item unread cleared`);
+    assert.equal(out.view.categories[category].unread, 0,
+      `category ${category} unread count decremented to 0`);
+    assert.equal(out.view.selected, 0);
+    assert.deepEqual(
+      out.fx.filter((fx) => fx.type === 'extra-select'),
+      [{ type: 'extra-select', category, index: 0 }],
+      `category ${category} select fx preserved`,
+    );
+    if (category === ROP5_EXTRA_CATEGORY.ACHIEVEMENT) {
+      const after = createCflUiExtraForm(PARSED_FORMS[48], {
+        surface: SURFACE,
+        unreadCounts: out.view.categories.map((c) => c.unread),
+      });
+      const afterBadges = renderExtra(after.form, recordingAssets([])).ops
+        .filter((op) => op.kind === 'sprite' && op.setNo === 30).map((op) => op.x);
+      assert.ok(!afterBadges.includes(479) && !afterBadges.includes(474),
+        'AchievementBtn SET_30 badge hides once unread hits 0');
+    }
+  }
+});
+
+test('wave3-extra: Artwork and Soundtrack selects clear item and folder unread (play and stop branches)', () => {
+  const tables = realExtraTables();
+  const seeded = () => buildRoP5ExtraState(tables, { 2: [0], 3: [0] }, { unread: true });
+  const assertRead = (view, category) => {
+    const cat = view.categories[category];
+    assert.equal(cat.items[0].unread, false, `category ${category} item read`);
+    assert.equal(cat.unread, 0, `category ${category} unread count 0`);
+    assert.equal(cat.folders[0].unread, false, `category ${category} folder badge cleared`);
+    assert.equal(cat.folders[0].unreadCount, 0, `category ${category} folder unreadCount 0`);
+    assert.equal(cat.folders[0].items[0].unread, false, `category ${category} folder entry read`);
+    assert.equal(cat.folders[0].items[0], cat.items[0], `category ${category} folder entry is the read item`);
+  };
+  const itemRow = (view) => rop5ExtraRows(view, 960, 640).find((r) => r.kind === 'item' && r.id === 0);
+
+  const artView = createRoP5ExtraView(seeded(), { activeCategory: ROP5_EXTRA_CATEGORY.ARTWORK });
+  assert.equal(artView.categories[2].folders[0].unreadCount, 1, 'artwork folder starts with one unread');
+  const artOut = rop5ExtraActivate(artView, itemRow(artView));
+  assertRead(artOut.view, ROP5_EXTRA_CATEGORY.ARTWORK);
+  assert.ok(artOut.fx.some((fx) => fx.type === 'extra-select' && fx.category === 2 && fx.index === 0));
+
+  const sndView = createRoP5ExtraView(seeded(), { activeCategory: ROP5_EXTRA_CATEGORY.SOUNDTRACK });
+  const sndOut = rop5ExtraActivate(sndView, itemRow(sndView));
+  assertRead(sndOut.view, ROP5_EXTRA_CATEGORY.SOUNDTRACK);
+  assert.equal(sndOut.view.playing, true, 'soundtrack item select starts playback');
+  assert.ok(sndOut.fx.some((fx) => fx.type === 'extra-select' && fx.category === 3 && fx.index === 0 && fx.stop !== true));
+
+  const stopView = createRoP5ExtraView(seeded(), {
+    activeCategory: ROP5_EXTRA_CATEGORY.SOUNDTRACK, playing: true, playingIndex: 0, selected: 0,
+  });
+  const stopOut = rop5ExtraActivate(stopView, itemRow(stopView));
+  assertRead(stopOut.view, ROP5_EXTRA_CATEGORY.SOUNDTRACK);
+  assert.equal(stopOut.view.playing, false, 'soundtrack item reselect stops playback');
+  assert.ok(stopOut.fx.some((fx) => fx.type === 'extra-select' && fx.category === 3 && fx.index === 0 && fx.stop === true));
+
+  const btnView = createRoP5ExtraView(seeded(), {
+    activeCategory: ROP5_EXTRA_CATEGORY.SOUNDTRACK, selected: 0,
+  });
+  const btnRow = rop5ExtraRows(btnView, 960, 640).find((r) => r.kind === 'play');
+  const btnOut = rop5ExtraActivate(btnView, btnRow);
+  assertRead(btnOut.view, ROP5_EXTRA_CATEGORY.SOUNDTRACK);
+  assert.equal(btnOut.view.playing, true, 'sound button starts playback');
+  assert.ok(btnOut.fx.some((fx) => fx.type === 'extra-select' && fx.category === 3 && fx.index === 0 && fx.stop !== true));
+
+  const btnStopView = createRoP5ExtraView(seeded(), {
+    activeCategory: ROP5_EXTRA_CATEGORY.SOUNDTRACK, playing: true, playingIndex: 0, selected: 0,
+  });
+  const btnStopRow = rop5ExtraRows(btnStopView, 960, 640).find((r) => r.kind === 'play');
+  const btnStopOut = rop5ExtraActivate(btnStopView, btnStopRow);
+  assertRead(btnStopOut.view, ROP5_EXTRA_CATEGORY.SOUNDTRACK);
+  assert.equal(btnStopOut.view.playing, false, 'sound button stops playback');
+  assert.ok(btnStopOut.fx.some((fx) => fx.type === 'extra-select' && fx.category === 3 && fx.index === 0 && fx.stop === true));
 });

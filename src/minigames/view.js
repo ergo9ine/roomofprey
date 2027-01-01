@@ -764,7 +764,9 @@ function miniFbSurfaceFor(rt, canvas) {
       doc: rt.doc,
       Fb565: Rop1Fb565,
       createContextShim: createFb565ContextShim,
-      createPresenter: createRop1FbPresenter,
+      // Minigame overlays borrow the host's shared physical layout.presenter;
+      // closing/switching a minigame must not tear down the shared WebGL surface.
+      createPresenter: (target, options) => createRop1FbPresenter(target, { ...options, ownsNearest: false }),
     });
   } catch { return null; }
   if (surface) miniFbSurfaces.set(canvas, surface);
@@ -2767,9 +2769,27 @@ function publishTimerPaint(rt, snap, { remaining, expiryRemaining, strip, canvas
   return presented;
 }
 
-function paintTimerFallback(ctx, remaining) {
+function paintTimerFallbackFb(rt, ctx, str) {
+  const canvas = visibleTimerCanvas(rt, ctx);
+  const fb = canvas ? miniSurfaceFbOf(canvas) : null;
+  if (!fb || typeof fb.drawTextLine !== 'function' || !rt.assets?.font) return false;
+  try {
+    fb.drawTextLine(rt.assets.font, str, 178, 6, { color: '#fff', align: 'left', boxWidth: null });
+    return true;
+  } catch { /* expected: fall through to legacy ctx fallback */
+    return false;
+  }
+}
+
+function paintTimerFallback(rt, ctx, remaining) {
   // Visible fallback: mm:ss.hh top-right (native y=6, x=178..231).
   if (typeof remaining !== 'number' || !Number.isFinite(remaining)) return;
+  const ms = Math.max(0, Math.floor(remaining));
+  const mm = Math.floor(ms / 60000);
+  const ss = Math.floor((ms % 60000) / 1000);
+  const hh = Math.floor((ms % 1000) / 10);
+  const str = `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}.${String(hh).padStart(2, '0')}`;
+  if (paintTimerFallbackFb(rt, ctx, str)) return;
   if (typeof ctx.fillText !== 'function') {
     // Canvas-less test doubles: keep an observable readout via fillRect
     // so the timer stays provable without a font pen.
@@ -2781,11 +2801,6 @@ function paintTimerFallback(ctx, remaining) {
     }
     return;
   }
-  const ms = Math.max(0, Math.floor(remaining));
-  const mm = Math.floor(ms / 60000);
-  const ss = Math.floor((ms % 60000) / 1000);
-  const hh = Math.floor((ms % 1000) / 10);
-  const str = `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}.${String(hh).padStart(2, '0')}`;
   try {
     ctx.fillStyle = '#fff';
     ctx.fillText(str, 178, 17);
@@ -2807,7 +2822,7 @@ function paintTimer(rt, ctx, snap) {
   const strip = readTimerStrip(rt, ctx, remaining);
   if (strip === undefined) return;
   if (!strip) {
-    paintTimerFallback(ctx, remaining);
+    paintTimerFallback(rt, ctx, remaining);
     return undefined;
   }
   const timerCanvas = visibleTimerCanvas(rt, ctx);

@@ -230,7 +230,7 @@ function rasterDataSource(img) {
   const width = img.width ?? img.w;
   const height = img.height ?? img.h;
   const data = img.data ?? img.rgba ?? img.px;
-  if (Number.isInteger(width) && Number.isInteger(height) && width >= 0 && height >= 0 && data) {
+  if (Number.isInteger(width) && Number.isInteger(height) && width >= 0 && height >= 0 && (ArrayBuffer.isView(data) || Array.isArray(data))) {
     return { width, height, words: null, alpha: null, data };
   }
   return null;

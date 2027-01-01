@@ -3137,6 +3137,93 @@ test('P6-CE round 10: executor left-center matches the device adjust legs', () =
         assert.ok(drawn >= 3, `draws cut-0 fallback instead of returning 0 (${drawn})`);
         assert.ok(requested.has('301/1') && requested.has('301/7'), 'prefetches later-cut images (301/1, 301/7)');
       });
+
+      test('rop6BlitSpriteData falls back to the nearest preceding ready cut, not cut 0', () => {
+        const parsed = parseRoP6SpriteSet(new Uint8Array(fs.readFileSync(path.join(A6, 'blobs', 'sprite.png', '1_2.bin'))), 2);
+        const images = new Map();
+        // Distinct widths per image (40 + img) identify the drawn cut:
+        // cut 0 paints image 3 (43), cut 3 paints image 4 (44). Image 5,
+        // first needed by cut 4, stays loading.
+        for (const img of [0, 2, 3, 4, 8]) {
+          const size = 40 + img;
+          images.set(`${parsed.header.imageSetNo}/${img}`, { st: 'ready', im: { w: size, h: size, rgba: new Uint8ClampedArray(4) } });
+        }
+        const sets = new Map([[2, parsed]]);
+        const requested = new Set();
+        const draws = [];
+        const ctxStub = {
+          globalAlpha: 1,
+          globalCompositeOperation: 'source-over',
+          save() {},
+          restore() {},
+          translate() {},
+          scale() {},
+          drawImage(src, dx, dy, w, h) { draws.push({ srcW: src?.width ?? src?.w, dx, dy, w, h }); },
+        };
+        const host = {
+          ctx2d: ctxStub,
+          paintCtx: () => ctxStub,
+          images,
+          spriteSetsToParsed: () => sets,
+          imageSetOfSprite: () => parsed.header.imageSetNo,
+          ensureSprite: () => ({ st: 'ready', parsed }),
+          ensureImage: (iset, im) => {
+            const k = `${iset}/${im}`;
+            requested.add(k);
+            return images.get(k) || { st: 'loading' };
+          },
+        };
+        const drawn = rop6BlitSpriteData(host, { set: 2, data: 0, cutIdx: 4, x: 0, y: 0 });
+        assert.ok(drawn > 0, `draws a fallback cut instead of returning 0 (${drawn})`);
+        const widths = draws.map((d) => d.srcW);
+        assert.ok(widths.includes(44), `cut 3 (image 4, width 44) is the fallback, got widths ${JSON.stringify(widths)}`);
+        assert.equal(widths.includes(43), false, `cut 0 (image 3, width 43) is not the fallback, got widths ${JSON.stringify(widths)}`);
+        assert.ok(requested.has('2/5'), 'the loading target-cut image was still ensured');
+      });
+
+      test('rop6BlitSpriteData re-ensures every cut image on later draws of the same data', () => {
+        const parsed = parseRoP6SpriteSet(new Uint8Array(fs.readFileSync(path.join(A6, 'blobs', 'sprite.png', '1_2.bin'))), 2);
+        const images = new Map();
+        for (const img of [0, 2, 3, 4, 5, 6, 7, 8]) {
+          const size = 40 + img;
+          images.set(`${parsed.header.imageSetNo}/${img}`, { st: 'ready', im: { w: size, h: size, rgba: new Uint8ClampedArray(4) } });
+        }
+        const sets = new Map([[2, parsed]]);
+        const requested = new Set();
+        const ctxStub = {
+          globalAlpha: 1,
+          globalCompositeOperation: 'source-over',
+          save() {},
+          restore() {},
+          translate() {},
+          scale() {},
+          drawImage() {},
+        };
+        const host = {
+          ctx2d: ctxStub,
+          paintCtx: () => ctxStub,
+          images,
+          spriteSetsToParsed: () => sets,
+          imageSetOfSprite: () => parsed.header.imageSetNo,
+          ensureSprite: () => ({ st: 'ready', parsed }),
+          ensureImage: (iset, im) => {
+            const k = `${iset}/${im}`;
+            requested.add(k);
+            return images.get(k) || { st: 'loading' };
+          },
+        };
+        const spec = { set: 2, data: 0, cutIdx: 0, x: 0, y: 0 };
+        assert.ok(rop6BlitSpriteData(host, spec) > 0, 'the first draw paints cut 0');
+        assert.ok(requested.has('2/5') && requested.has('2/6'), 'the first draw prefetches later-cut images 5 and 6');
+        // Evict later-cut images while cut 0 stays resident, then redraw
+        // the same sprite data: the evicted images must be re-ensured
+        // (a one-shot WeakSet would skip them for the data lifetime).
+        images.delete('2/5');
+        images.delete('2/6');
+        requested.clear();
+        assert.ok(rop6BlitSpriteData(host, spec) > 0, 'the second draw still paints cut 0');
+        assert.ok(requested.has('2/5') && requested.has('2/6'), 'evicted later-cut images are re-ensured on the later draw');
+      });
     });
   } finally {
     __restoreGlobals(__gSnap);

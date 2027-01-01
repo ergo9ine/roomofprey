@@ -3,17 +3,31 @@
  *
  * `python` alone may resolve to the WindowsApps store stub, so probe in
  * order and use the first interpreter that reports a version:
- * ROOMOFPREY_PYTHON, `python3`, `python`, `py`, `py -3`,
- * `py -V:Astral/CPython3.11.15`. The first pass requires a working
- * `ctypes` import (the Astral 3.11.15 build lacks `_ctypes` on Windows,
- * which breaks the native VM oracle); the second pass falls back to a
- * plain `-V` version report. Usage:
+ * ROOMOFPREY_PYTHON, repo-local `.venv` / `.venv-audit`, `python3`,
+ * `python`, `py`, `py -3`, `py -V:Astral/CPython3.11.15`. The first pass
+ * requires a working `ctypes` import (the Astral 3.11.15 build lacks
+ * `_ctypes` on Windows, which breaks the native VM oracle); the second
+ * pass falls back to a plain `-V` version report. Usage:
  * `node scripts/run-python.mjs <script> [args...]`.
  */
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+const ROOT = resolve(import.meta.dirname, '..');
+
+const venvCandidates = [
+  join(ROOT, '.venv', 'bin', 'python'),
+  join(ROOT, '.venv', 'Scripts', 'python.exe'),
+  join(ROOT, '.venv-audit', 'bin', 'python'),
+  join(ROOT, '.venv-audit', 'Scripts', 'python.exe'),
+]
+  .filter((p) => existsSync(p))
+  .map((p) => [p]);
 
 const candidates = [
   ...(process.env.ROOMOFPREY_PYTHON ? [[process.env.ROOMOFPREY_PYTHON]] : []),
+  ...venvCandidates,
   ['python3'],
   ['python'],
   ['py'],

@@ -16,7 +16,7 @@ import { createRoP2TitleAdapter } from '../../../src/packs/rop2/ui/host/title.js
 import { createRoP2KeyLatch, rop2TakeTouchPoint } from '../../../src/packs/rop2/ui/key-latch.js';
 import { createRoP2NativeMenu } from '../../../src/packs/rop2/ui/menu.js';
 import { createRoP2QuickMenu, openRoP2QuickMenu } from '../../../src/packs/rop2/ui/quick-menu.js';
-import { Renderer } from '../../../src/render/renderer.js';
+import { Rop2Renderer as RoP2Renderer } from '../../../src/packs/rop2/render/rop2-renderer.js';
 import { loadManifest } from '../../../src/resources/assets.js';
 import { bootS08Host } from '../../helpers/rop2-s08-boot.js';
 import { createRop2FrameLoopHost } from '../../../src/packs/rop2/host/frame-loop.js';
@@ -514,8 +514,8 @@ test('S11-R3-02: production ?game=2 host advances GM_T across notebook close/reo
   const presentedMenuFrames = [];
   let hostCanvas = null;
   let lastPresentedPaint = null;
-  const origPresent = Renderer.prototype.present;
-  Renderer.prototype.present = function patchedPresent(...args) {
+  const origPresent = RoP2Renderer.prototype.present;
+  RoP2Renderer.prototype.present = function patchedPresent(...args) {
     if (hostCanvas && this.canvas === hostCanvas) {
       const rawPaint = hostCanvas.dataset.rop2MenuPaint ?? null;
       if (rawPaint && (hostCanvas.dataset.rop2Menu === 'open' || rawPaint !== lastPresentedPaint)) {
@@ -623,7 +623,7 @@ test('S11-R3-02: production ?game=2 host advances GM_T across notebook close/reo
       'reopening when _cSprGMenu+0x40 == 16 clamps to cell 0 then advances to cell 1',
     );
   } finally {
-    Renderer.prototype.present = origPresent;
+    RoP2Renderer.prototype.present = origPresent;
   }
 });
     });

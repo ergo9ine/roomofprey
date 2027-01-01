@@ -247,6 +247,32 @@ async function runT0Static({ root, changed, packs, tracker, timeoutScale }) {
   };
 }
 
+async function runT0PyResources({ root, tracker, timeoutScale }) {
+  const run = await runProcess({
+    file: process.execPath,
+    args: [join(root, 'scripts', 'run-python.mjs'), join(root, 'scripts', 'check_py_resources.py')],
+    cwd: root,
+    env: cleanChildEnv(),
+    timeoutMs: Math.ceil(60_000 * timeoutScale),
+    tracker,
+    label: 'T0 py-resources',
+  });
+  const status = run.exitCode === 0 ? 'pass' : run.timedOut ? 'timeout' : 'fail';
+  const failures = status === 'pass'
+    ? []
+    : `${run.stdout}\n${run.stderr}`.split(/\r?\n/).filter((l) => l.trim() !== '').slice(0, 10);
+  return {
+    id: 'py-resources',
+    domain: 'domain_a_unit_static',
+    status,
+    exitCode: run.exitCode,
+    durationMs: run.durationMs,
+    failures,
+    stdout: run.stdout.trim(),
+    stderr: run.stderr.trim(),
+  };
+}
+
 function chunkArray(items, size) {
   const chunks = [];
   for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size));
@@ -517,6 +543,7 @@ async function runPresetFlow({ root, opts, classified, tiersConfig, headlessByPa
     tracker,
     timeoutScale: opts.timeoutScale,
   }));
+  stages.push(await runT0PyResources({ root, tracker, timeoutScale: opts.timeoutScale }));
   if (shouldStop()) return stages;
 
   // Stage 2: Unit tests
@@ -575,7 +602,7 @@ async function runPresetFlow({ root, opts, classified, tiersConfig, headlessByPa
       if (p56Lanes.length > 0) {
         const t0 = Date.now();
         const lanes = await runLaneStage({
-          root, lanes: p56Lanes, stageId: 'browser-p56', outDir, scale: opts.timeoutScale, entries: knownRed, tracker, sweep: !opts.noSweep,
+          root, lanes: p56Lanes, stageId: 'browser-p56', outDir, scale: opts.timeoutScale, entries: knownRed, tracker, sweep: !opts.noSweep, workers: opts.workers,
         });
         stages.push({ id: 'browser-p56', domain: 'domain_c_browser_live', status: stageStatusFromItems(lanes), durationMs: Date.now() - t0, lanes });
       }
@@ -630,7 +657,9 @@ async function runGateStages({ root, opts, classified, tiersConfig, headlessByPa
     return runPresetFlow({ root, opts, classified, tiersConfig, headlessByPack, knownRed, tracker, outDir });
   }
   if (opts.tier === 'T0') {
-    return [await runT0Static({ root, changed: opts.changed, packs: opts.packs, tracker, timeoutScale: opts.timeoutScale })];
+    const staticStage = await runT0Static({ root, changed: opts.changed, packs: opts.packs, tracker, timeoutScale: opts.timeoutScale });
+    const pyResStage = await runT0PyResources({ root, tracker, timeoutScale: opts.timeoutScale });
+    return [staticStage, pyResStage];
   }
   const selected = selectClassifiedTests(classified, opts);
   const stages = await runSelectedTests({ root, selected, opts, knownRed, tracker, outDir });

@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { chromePath } from './chrome-path.mjs';
 import { loadManifest, groupChildren } from '../../src/resources/assets.js';
 import { listenLocalhost, isChromeRestrictedPort } from '../../scripts/qa-headless.mjs';
 
@@ -142,7 +143,10 @@ export async function createS14Browser() {
   });
   const baseUrl = await listenS14Server(server);
   let browser;
-  try { browser = await chromium.launch({ channel: 'chrome', headless: true }); }
+  try {
+    const executablePath = chromePath();
+    browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}), headless: true });
+  }
   catch (error) { await new Promise(resolve => server.close(resolve)); throw error; }
   return {
     async game(id, options = {}) {

@@ -12,7 +12,7 @@ import test from 'node:test';
 import { createArrayFb565, createCanvasFb565, pack565Rgb } from '../../../src/platform/primitives/rgb565.js';
 import { effectBlendTableValue, fillOpaque565, paintMaskShape, paintWidePart565 } from '../../../src/platform/primitives/raster565.js';
 import { AssetStore565 } from '../../../src/platform/render565/asset-store.js';
-import { Fb565, createFb565ContextShim } from '../../../src/platform/render565/fb565.js';
+import { Fb565, createFb565ContextShim, pack565 } from '../../../src/platform/render565/fb565.js';
 import { decodePngToImage565, image565FromRgba, isImage565 } from '../../../src/platform/render565/png565.js';
 import { createFb565Presenter } from '../../../src/platform/render565/presenter.js';
 import { createStructuredDrawList, executeStructuredDrawList, isStructuredDrawList, summarizeStructuredDrawList } from '../../../src/platform/render565/index.js';
@@ -305,6 +305,32 @@ test('fb565: maskShape honours explicit closedDisc policy handling', () => {
   const legacy = make();
   legacy.maskShape(20, 20, 16, null, true);
   assert.equal(at(legacy, 36, 20), 0x31a6, 'legacy boolean opts means closedDisc');
+});
+
+test('fb565: blitImage skips canvas data() method and uses getImageData (@napi-rs/canvas)', () => {
+  const fb = new Fb565(2, 2);
+  const canvasLike = {
+    width: 2,
+    height: 2,
+    data() { return Buffer.alloc(16); },
+    getContext(kind) {
+      if (kind !== '2d') return null;
+      return {
+        getImageData(x, y, w, h) {
+          // opaque red pixels (255, 0, 0, 255)
+          const out = new Uint8ClampedArray(w * h * 4);
+          for (let i = 0; i < out.length; i += 4) { out[i] = 255; out[i + 3] = 255; }
+          return { width: w, height: h, data: out };
+        },
+      };
+    },
+  };
+  fb.blitImage(canvasLike, 0, 0);
+  const expected = pack565(255, 0, 0); // 0xF800, non-black
+  assert.equal(expected, 0xf800);
+  for (const word of fb.words) {
+    assert.equal(word, expected, 'getImageData red used; data() skipped (not solid 0x0000 black)');
+  }
 });
 
 /* --------------------------------------------------------------- asset-store */

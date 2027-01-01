@@ -1769,6 +1769,61 @@ test('coming-soon page: Korean only, centred chooser styling, one way back, unmo
   }, { viewport: GAME_VIEWPORT });
 });
 
+test('glass specular: inert on the plain FakeEl shim, tracks the pointer when style/matchMedia exist, and detaches on unmount', () => {
+  const storage = { getItem: () => null, setItem() {} };
+  const listOf = (root) => { let hit = null; root.walk((n) => { if (n.className === 'series-list') hit = n; }); return hit; };
+  const fire = (el, type, ev) => { for (const fn of el.listeners.get(type) ?? []) fn(ev); };
+  const pointerListeners = (el, type) => (el.listeners.get(type) ?? []).length;
+  // Plain shim: style is a bare {} and win.matchMedia is undefined.
+  withDoc((doc) => {
+    const root = mountSeriesSelector({ packs: SERIES_PACKS, search: '', storage });
+    const list = listOf(root);
+    const cards = cardsOf(doc);
+    assert.equal(pointerListeners(list, 'pointermove'), 1, 'specular attaches without matchMedia');
+    fire(list, 'pointermove', { target: cards[0], clientX: 10, clientY: 10, pointerType: 'mouse' });
+    fire(list, 'pointerleave', {});
+    unmountSeriesSelector(root);
+    assert.equal(pointerListeners(list, 'pointermove'), 0, 'pointermove removed on unmount');
+    assert.equal(pointerListeners(list, 'pointerleave'), 0, 'pointerleave removed on unmount');
+  });
+  // Full surface: pointer position publishes --mx/--my/--lg-spot and clears.
+  withDoc((doc) => {
+    doc.defaultView.matchMedia = () => ({ matches: false });
+    const root = mountSeriesSelector({ packs: SERIES_PACKS, search: '', storage });
+    const list = listOf(root);
+    const cards = cardsOf(doc);
+    const props = new Map();
+    const cleared = [];
+    for (const card of cards) {
+      card.style.setProperty = (k, v) => { props.set(`${card.getAttribute('href')}:${k}`, v); };
+      card.style.removeProperty = (k) => { cleared.push(`${card.getAttribute('href')}:${k}`); };
+      card.rect = { top: 0, left: 0, width: 200, height: 100 };
+    }
+    fire(list, 'pointermove', { target: cards[2], clientX: 50, clientY: 25, pointerType: 'mouse' });
+    assert.equal(props.get('?game=3:--mx'), '25.0%');
+    assert.equal(props.get('?game=3:--my'), '25.0%');
+    assert.equal(props.get('?game=3:--lg-spot'), '0.34');
+    fire(list, 'pointermove', { target: cards[3], clientX: 200, clientY: 100, pointerType: 'mouse' });
+    assert.ok(cleared.includes('?game=3:--lg-spot'), 'previous card specular cleared');
+    assert.equal(props.get('?game=4:--mx'), '100.0%');
+    fire(list, 'pointermove', { target: cards[0], clientX: 5, clientY: 5, pointerType: 'touch' });
+    assert.equal(props.get('?game=1:--mx'), undefined, 'touch never writes specular');
+    fire(list, 'pointerleave', {});
+    assert.ok(cleared.includes('?game=4:--my'), 'pointerleave clears the active card');
+    unmountSeriesSelector(root);
+    assert.equal(pointerListeners(list, 'pointermove'), 0);
+  });
+  // Reduced motion / coarse pointer: never attaches.
+  for (const query of ['(prefers-reduced-motion: reduce)', '(pointer: coarse)']) {
+    withDoc((doc) => {
+      doc.defaultView.matchMedia = (q) => ({ matches: q === query });
+      const root = mountSeriesSelector({ packs: SERIES_PACKS, search: '', storage });
+      assert.equal(pointerListeners(listOf(root), 'pointermove'), 0, `${query} skips the specular`);
+      unmountSeriesSelector(root);
+    });
+  }
+});
+
 test('page contract: entry.js is the page script, imports no game host, tokens stay in the dark theme', () => {
   const html = readFileSync(join(ROOT, 'public', 'index.html'), 'utf8');
   assert.match(html, /<script type="module" src="src\/entry\.js"><\/script>/);

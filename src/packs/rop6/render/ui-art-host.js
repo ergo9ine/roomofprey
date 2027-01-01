@@ -111,19 +111,38 @@ const ROP6_SLIDE_ROLE_COLORS = Object.freeze({
 const ROP6_SLIDE_ROLE_DATA = Object.freeze({ hit: 2, next: 0 });
 
 const formCache = new WeakMap();
-const prefetchedDatas = new WeakSet();
+const dataImageIds = new WeakMap();
 const UI_ART_TREE_PAINTER = createRop6TreePainter();
 const prefetchPainters = new WeakMap();
 
-function prefetchDataImages(host, parsed, sd) {
-  if (prefetchedDatas.has(sd)) return;
-  prefetchedDatas.add(sd);
-  const imageSet = parsed.header.imageSetNo;
-  for (const c of sd.cuts) {
-    const fr = parsed.frames[c.frame];
-    if (!fr || !fr.parts) continue;
-    for (const p of fr.parts) host.ensureImage(imageSet, p.image);
+/**
+ * Distinct non-negative integer part images across every cut of one
+ * sprite data, cached per sprite-data object.
+ * @param {any} parsed
+ * @param {any} sd
+ * @returns {number[]}
+ */
+function distinctDataImageIds(parsed, sd) {
+  const cached = dataImageIds.get(sd);
+  if (cached) return cached;
+  const seen = new Set();
+  for (const c of sd.cuts ?? []) {
+    const fr = parsed.frames?.[c?.frame];
+    if (!fr || !Array.isArray(fr.parts)) continue;
+    for (const p of fr.parts) {
+      if (Number.isInteger(p?.image) && p.image >= 0) seen.add(p.image);
+    }
   }
+  const ids = [...seen];
+  dataImageIds.set(sd, ids);
+  return ids;
+}
+
+function prefetchDataImages(host, parsed, sd) {
+  const imageSet = parsed.header.imageSetNo;
+  // Ensure every cut on each draw so the frame image cache keeps the
+  // whole animation pinned and re-warms images evicted since last draw.
+  for (const imgIdx of distinctDataImageIds(parsed, sd)) host.ensureImage(imageSet, imgIdx);
 }
 
 /** [P1-13] Blit state for a cached form cell: kind-3 single sprites
@@ -366,16 +385,33 @@ function resolveCutFrame(host, spec) {
   return { parsed, sd, dataIdx: effData, cutIdx, cutFrame, set: effSet };
 }
 
+/**
+ * Bounds of one cut when every part image is ready, else null.
+ * Missing/empty frames are never ready candidates.
+ * @param {any} host
+ * @param {any} parsed
+ * @param {any} sd
+ * @param {number} idx
+ * @returns {any}
+ */
+function readyCutBounds(host, parsed, sd, idx) {
+  const frame = parsed.frames[sd.cuts[idx]?.frame];
+  if (!frame?.parts?.length) return null;
+  const bounds = measureCutParts(frame, parsed.header.imageSetNo, host);
+  return bounds.allReady ? bounds : null;
+}
+
 function resolveReadyCut(host, resolved) {
   const { parsed, sd, cutIdx } = resolved;
-  const bounds = measureCutParts(resolved.cutFrame, parsed.header.imageSetNo, host);
-  if (bounds.allReady) return { cutIdx, bounds };
-  if (cutIdx !== 0) {
-    const fbFrame = parsed.frames[sd.cuts[0].frame];
-    if (fbFrame?.parts?.length) {
-      const fbBounds = measureCutParts(fbFrame, parsed.header.imageSetNo, host);
-      if (fbBounds.allReady) return { cutIdx: 0, bounds: fbBounds };
-    }
+  const bounds = readyCutBounds(host, parsed, sd, cutIdx);
+  if (bounds) return { cutIdx, bounds };
+  for (let i = cutIdx - 1; i >= 0; i -= 1) {
+    const fbBounds = readyCutBounds(host, parsed, sd, i);
+    if (fbBounds) return { cutIdx: i, bounds: fbBounds };
+  }
+  for (let i = cutIdx + 1; i < sd.cuts.length; i += 1) {
+    const fbBounds = readyCutBounds(host, parsed, sd, i);
+    if (fbBounds) return { cutIdx: i, bounds: fbBounds };
   }
   return null;
 }

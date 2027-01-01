@@ -49,7 +49,7 @@ function makeFb(width = 2, height = 2) {
   };
 }
 
-function makeHarness({ attachImpl = null } = {}) {
+function makeHarness({ attachImpl = null, ownsNearest = true } = {}) {
   const ctx = makeCtx();
   const canvas = makeCanvas(ctx);
   const layout = {
@@ -76,7 +76,7 @@ function makeHarness({ attachImpl = null } = {}) {
     assert.equal(candidate, layout);
     return nearest;
   };
-  const presenter = createRop1FbPresenter(canvas, { attachDisplay, createNearest });
+  const presenter = createRop1FbPresenter(canvas, { attachDisplay, createNearest, ownsNearest });
   return {
     ctx,
     canvas,
@@ -206,6 +206,31 @@ test('dispose() prevents subsequent presentFb calls and calls nearest.dispose()'
   // Idempotent: a second dispose does not re-dispose the nearest presenter.
   h.presenter.dispose();
   assert.equal(h.nearest.disposeCalls, 1);
+});
+
+test('ownsNearest: false borrows the shared nearest presenter without disposing it', () => {
+  const h = makeHarness({ ownsNearest: false });
+  const fb = makeFb();
+  assert.equal(h.presenter.presentFb(fb), true);
+  assert.deepEqual(h.nearest.presentCalls, [h.canvas]);
+
+  const putsBefore = h.ctx.putImageDataCalls.length;
+  const fillsBefore = fb.outs.length;
+  const samplesBefore = h.layout.sampleDprCalls;
+
+  h.presenter.dispose();
+  assert.equal(h.presenter.layout, null);
+  assert.equal(h.presenter.nearest, null);
+  assert.equal(h.nearest.disposeCalls, 0);
+
+  assert.equal(h.presenter.presentFb(fb), false);
+  assert.equal(h.ctx.putImageDataCalls.length, putsBefore);
+  assert.equal(fb.outs.length, fillsBefore);
+  assert.equal(h.layout.sampleDprCalls, samplesBefore);
+  assert.equal(h.ctx.getImageDataCalls, 0);
+
+  h.presenter.dispose();
+  assert.equal(h.nearest.disposeCalls, 0);
 });
 
 test('null or contextless canvas returns null', () => {

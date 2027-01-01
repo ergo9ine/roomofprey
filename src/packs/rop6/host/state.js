@@ -819,8 +819,8 @@ export function paintRop6FadeOverlay(p) {
   if (!ctx2d || typeof blitSettled !== 'function') return -1;
   const age = rop6FadeAge(hostState, entry, tkRun);
   if (age < 0) return -1;
-  const sx = Number.isFinite(p.scaleX) && p.scaleX > 0 ? p.scaleX : 1;
-  const sy = Number.isFinite(p.scaleY) && p.scaleY > 0 ? p.scaleY : 1;
+  const sx = typeof p.scaleX === 'number' && Number.isFinite(p.scaleX) && p.scaleX > 0 ? p.scaleX : 1;
+  const sy = typeof p.scaleY === 'number' && Number.isFinite(p.scaleY) && p.scaleY > 0 ? p.scaleY : 1;
   ctx2d.save();
   try {
     if (typeof ctx2d.setTransform === 'function') ctx2d.setTransform(sx, 0, 0, sy, 0, 0);

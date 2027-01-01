@@ -229,3 +229,22 @@ test('eslint.standards.config.mjs canary catches mixed pack prefix, silent catch
   assert.deepEqual([...parsed.get('src/bar.js')], [5]);
   assert.equal(parseStandardsArgs(['--all', '--json']).opts.mode, 'all');
 });
+
+test('qa-gate wires check_py_resources.py into T0 as py-resources and threads --workers into browser-p56 lanes', () => {
+  const src = readFileSync(join(ROOT, 'scripts', 'qa-gate.mjs'), 'utf8');
+  assert.match(src, /runT0PyResources/);
+  assert.match(src, /check_py_resources\.py/);
+  assert.match(src, /id: 'py-resources'/);
+  assert.match(src, /label: 'T0 py-resources'/);
+  const t0Start = src.indexOf("opts.tier === 'T0'");
+  assert.ok(t0Start !== -1, 'T0 tier branch present');
+  const t0Block = src.slice(t0Start, t0Start + 400);
+  assert.match(t0Block, /runT0Static/);
+  assert.match(t0Block, /runT0PyResources/);
+  assert.match(t0Block, /\[staticStage, pyResStage\]/);
+  const p56Start = src.indexOf("stageId: 'browser-p56'");
+  assert.ok(p56Start !== -1, 'browser-p56 lane stage present');
+  const p56Block = src.slice(Math.max(0, p56Start - 200), p56Start + 300);
+  assert.match(p56Block, /runLaneStage/);
+  assert.match(p56Block, /workers: opts\.workers/);
+});

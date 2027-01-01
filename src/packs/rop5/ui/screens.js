@@ -4261,6 +4261,12 @@ function extraEndingIcon(tables, idx) {
   return extraInt16(tables, 'SET_40', 215 - kind, 2); // +0x35e, +0x35a, +0x356
 }
 
+function extraAchievementIcon(tables, idx) {
+  const kind = extraInt16(tables, 'SET_10', idx, 4);
+  if (![0, 1, 2].includes(kind)) return null;
+  return extraInt16(tables, 'SET_40', 221 - kind, 2); // kind 0->29, 1->28, 2->27
+}
+
 function buildExtraItem(tables, def, idx, total, isUnlocked, unreadPred) {
   const open = isUnlocked(def.category, idx) === true;
   const unread = unreadPred ? Boolean(open && unreadPred(def.category, idx)) : false;
@@ -4290,6 +4296,7 @@ function buildExtraItem(tables, def, idx, total, isUnlocked, unreadPred) {
     unlocked: open,
     ...(unreadPred ? { unread } : {}),
     ...(open && def.category === ROP5_EXTRA_CATEGORY.ENDING ? { endingIcon: extraEndingIcon(tables, idx) } : {}),
+    ...(open && isAchievement ? { achievementIcon: extraAchievementIcon(tables, idx) } : {}),
     ...(!open && def.category === ROP5_EXTRA_CATEGORY.ENDING ? { lockedHint: extraText(tables, 'SET_39', 131, 0) } : {}),
     ...folderFields,
     bgmId,
@@ -4528,10 +4535,8 @@ function extraPageItemRow(view, item, idx, layout) {
     unread: item.unread ? 1 : 0,
     reg: 100 + r,
     rect: Object.freeze({ x: itemX, y: rowY, w: itemW, h }),
-    // Ending/Achievement rows hit-test on the icon touch panel only
-    // (Form 49 reg 44 {525,142,55,50} at row 0): the text sub-panel
-    // carries no handler in the guest, so a tap there is inert. The
-    // layout `rect` stays the full row for paint/pin parity.
+    // No icon-only hitRect: the full row rect is clickable for every
+    // category (native __CheckCollision_ListItem @0x132121).
     ...(hitRect ? { hitRect } : {}),
   });
 }
@@ -4636,14 +4641,8 @@ function extraPageItemRows(view, cat, ctx) {
     const idx = Number.isInteger(item.id) ? item.id : pos;
     const rowY = Math.max(0, Math.round(EXTRA_ITEM_ROW_YS[r] * sy));
     const h = Math.max(1, Math.round(EXTRA_ITEM_ROW_H * sy));
-    const hitRect = view.activeCategory <= ROP5_EXTRA_CATEGORY.ACHIEVEMENT
-      ? Object.freeze({
-        x: Math.round(525 * sx), y: rowY + Math.round(10 * sy),
-        w: Math.max(1, Math.round(55 * sx)), h: Math.max(1, Math.round(50 * sy)),
-      })
-      : null;
     rows.push(extraPageItemRow(view, item, idx, {
-      r, rowY, itemX: column.x, itemW: column.w, h, hitRect,
+      r, rowY, itemX: column.x, itemW: column.w, h, hitRect: null,
     }));
   }
   return rows;
@@ -4773,9 +4772,10 @@ function extraArtworkFullscreenFor(view, idx, row = null) {
 
 function extraArtworkActivate(view, row) {
   const back = extraArtworkFullscreenFor(view, row.id, row);
+  const current = markExtraItemRead(view, ROP5_EXTRA_CATEGORY.ARTWORK, row.id);
   return {
     view: Object.freeze({
-      ...view,
+      ...current,
       selected: row.id,
       fullscreen: true,
       artworkFullscreen: true,
@@ -4792,11 +4792,12 @@ function extraSoundtrackActivate(view, row) {
   const category = ROP5_EXTRA_CATEGORY.SOUNDTRACK;
   const item = view.categories?.[category]?.items?.[row.id] ?? null;
   const bgmId = item?.bgmId ?? row.bgmId ?? null;
+  const current = markExtraItemRead(view, category, row.id);
   const wasPlaying = (view.bgmPlaying === true || view.playing === true) && view.playingIndex === row.id;
   if (wasPlaying) {
     return {
       view: Object.freeze({
-        ...view,
+        ...current,
         selected: row.id,
         playing: false,
         playingIndex: -1,
@@ -4816,7 +4817,7 @@ function extraSoundtrackActivate(view, row) {
   const trackId = Number.isInteger(bgmId) ? bgmId : null;
   return {
     view: Object.freeze({
-      ...view,
+      ...current,
       selected: row.id,
       playing: true,
       playingIndex: row.id,
@@ -4837,15 +4838,30 @@ function extraSoundtrackActivate(view, row) {
   };
 }
 
-function readEnding(view, idx) {
-  const cat = view.categories[ROP5_EXTRA_CATEGORY.ENDING];
-  const item = cat?.items[idx];
-  if (!item?.unlocked || !item.unread) return view;
+function markExtraItemRead(view, category, idx) {
+  const cat = view.categories?.[category];
+  const item = cat?.items?.[idx];
+  if (!cat || !item?.unlocked || !item.unread) return view;
+  const readItem = Object.freeze({ ...item, unread: false });
   const items = cat.items.slice();
-  items[idx] = Object.freeze({ ...item, unread: false });
+  items[idx] = readItem;
+  let folders = cat.folders;
+  if (Array.isArray(cat.folders) && cat.folders.length > 0) {
+    folders = Object.freeze(cat.folders.map((folder) => {
+      if (!Array.isArray(folder.items) || !folder.items.some((entry) => entry?.id === idx)) return folder;
+      const folderItems = folder.items.map((entry) => (entry?.id === idx ? readItem : entry));
+      const unreadCount = folderItems.filter((entry) => entry?.unread).length;
+      return Object.freeze({
+        ...folder, items: Object.freeze(folderItems), unreadCount, unread: unreadCount > 0,
+      });
+    }));
+  }
   const categories = view.categories.slice();
-  categories[ROP5_EXTRA_CATEGORY.ENDING] = Object.freeze({
-    ...cat, items: Object.freeze(items), unread: Math.max(0, cat.unread - 1),
+  categories[category] = Object.freeze({
+    ...cat,
+    items: Object.freeze(items),
+    ...(folders ? { folders } : {}),
+    unread: Math.max(0, (Number.isFinite(cat.unread) ? cat.unread : 1) - 1),
   });
   return { ...view, categories: Object.freeze(categories) };
 }
@@ -4856,7 +4872,7 @@ function extraItemActivate(view, row) {
   if (view.activeCategory === ROP5_EXTRA_CATEGORY.ENDING && view.categories[view.activeCategory].items[row.id]) {
     const item = view.categories[view.activeCategory].items[row.id];
     const open = Boolean(row.unlocked && item.unlocked);
-    const current = open ? readEnding(view, row.id) : view;
+    const current = open ? markExtraItemRead(view, ROP5_EXTRA_CATEGORY.ENDING, row.id) : view;
     return {
       view: Object.freeze({
         ...current, selected: open ? row.id : -1, previewIndex: open ? null : row.id,
@@ -4873,8 +4889,10 @@ function extraItemActivate(view, row) {
   const category = view.activeCategory;
   if (category === ROP5_EXTRA_CATEGORY.ARTWORK) return extraArtworkActivate(view, row);
   if (category === ROP5_EXTRA_CATEGORY.SOUNDTRACK) return extraSoundtrackActivate(view, row);
+  const current = category === ROP5_EXTRA_CATEGORY.ACHIEVEMENT
+    ? markExtraItemRead(view, category, row.id) : view;
   return {
-    view: Object.freeze({ ...view, selected: row.id, fullscreen: false, artworkFullscreen: false, fullscreenArtwork: null }),
+    view: Object.freeze({ ...current, selected: row.id, fullscreen: false, artworkFullscreen: false, fullscreenArtwork: null }),
     fx: Object.freeze([{ type: 'extra-select', category, index: row.id }]),
   };
 }
@@ -4893,11 +4911,12 @@ function extraSoundButtonActivate(view) {
     return { view, fx: Object.freeze([{ type: 'refusal', reason: 'rop5-extra-item-locked' }]) };
   }
   const bgmId = Number.isInteger(item.bgmId) ? item.bgmId : null;
+  const current = markExtraItemRead(view, view.activeCategory, idx);
   const playing = view.bgmPlaying === true || view.playing === true;
   if (playing) {
     return {
       view: Object.freeze({
-        ...view,
+        ...current,
         selected: idx,
         playing: false,
         playingIndex: -1,
@@ -4916,7 +4935,7 @@ function extraSoundButtonActivate(view) {
   }
   return {
     view: Object.freeze({
-      ...view,
+      ...current,
       selected: idx,
       playing: true,
       playingIndex: idx,

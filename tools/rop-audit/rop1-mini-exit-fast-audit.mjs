@@ -236,7 +236,7 @@ function auditMiniGameAssets(c){
  * harness seam is the lane entry `c.api.mountMinigame` the frame loop calls.
  */
 function mountAuditMiniGame(c,m,env,spec){
-  const {id,container,scheduler,now,keepTimerArtGate,events,exitDeliveries,nativeRandom}=spec;
+  const {id,container,scheduler,now,keepTimerArtGate,events,exitDeliveries,nativeRandom,nativeRgb565Presentation}=spec;
   const session=c.state.session.session,token=c.state.session.request,pack1=session?.gamePack?.id===1;
   c.api.destroyMinigame?.();c.api.closeNativeMenuSilent?.();c.api.pauseTimer?.();
   let miniSession;
@@ -260,7 +260,7 @@ function mountAuditMiniGame(c,m,env,spec){
       gesture:pack1&&c.api.pack1Gesture?c.api.pack1Gesture:undefined,
       frame:pack1&&c.api.pack1FrameDelivery?c.api.pack1FrameDelivery:undefined,
       hostInputLive:pack1&&c.api.pack1FrameDelivery&&typeof c.api.pack1InputLive==='function'?()=>c.api.pack1InputLive():undefined,
-      nativeRgb565Presentation:pack1,scheduler,now,hudUi:env.hudUi,
+      nativeRgb565Presentation:nativeRgb565Presentation??pack1,scheduler,now,hudUi:env.hudUi,
       onFrame:()=>{const screen=c.state.screen;
         screen.gameFrame=screen.gameFrame>1000?0:screen.gameFrame+1;
         screen.flashlightPhase=((typeof screen.flashlightPhase==='number'?screen.flashlightPhase:0)+1)&3;},
@@ -311,7 +311,7 @@ function mountAuditMiniGame(c,m,env,spec){
   return view;
 }
 
-export function createMiniExitHost(host,m,env,id,{gasMs=null,beforeMount=null,nativeRandom=m.nativeRandom.createPack1NativeRandom(),keepTimerArtGate=false}={}) {
+export function createMiniExitHost(host,m,env,id,{gasMs=null,beforeMount=null,nativeRandom=m.nativeRandom.createPack1NativeRandom(),keepTimerArtGate=false,nativeRgb565Presentation=null}={}) {
   const prepared=prepareOriginalMini(m,id,{nativeRandom,beforeLoader:true}),s=prepared.session,events=[],effects=[],entries=[],resolves=[],keySteps=[],exitDeliveries=[],audioCalls=[];
   // The frame-loop loader receipt compares the pendingLoader object it stored
   // against the snapshot's pendingLoader. Snapshots clone that record; keep the
@@ -380,7 +380,7 @@ export function createMiniExitHost(host,m,env,id,{gasMs=null,beforeMount=null,na
   // this lane entry is the audit seam for the controlled clock/scheduler.
   c.api.mountMinigame=requestedId=>{
     mounted=mountAuditMiniGame(c,m,env,{id:requestedId,container,scheduler,now:()=>time,keepTimerArtGate,
-      events,exitDeliveries,nativeRandom});
+      events,exitDeliveries,nativeRandom,nativeRgb565Presentation});
     return mounted;
   };
   const originalEffects=c.api.processEffects;c.api.processEffects=(fx,t)=>{effects.push(...plain(fx));return originalEffects(fx,t);};

@@ -913,33 +913,66 @@ html:not([data-inspect="1"]) .frame-wrap #panel-minigame:not([hidden]) {
 }
 
 /* Series front door (src/ui/game-select.js; mounted by src/entry.js for a
-   URL with no canonical game choice) and its coming-soon page. Only
-   .series-select rules and the html[data-series-select] flag: the in-game
-   shell and every html[data-pack] rule above are untouched. */
+   URL with no canonical game choice) and its coming-soon page. Apple
+   Liquid Glass (Twilight Noir): a luminous sapphire/indigo/violet light
+   field behind frosted optical glass cards, prismatic specular rims and a
+   pointer-tracked caustic (the --mx/--my/--lg-spot custom properties).
+   Every rule below is scoped to the chooser, so the game shell is
+   unchanged; the glass is 100% CSS gradients/layers, zero network use. */
 html[data-series-select] main.stage {
   display: none;
 }
 
-/* The chooser is an ordinary text page: the game shell's body-wide
-   user-select: none does not apply to it (unmount removes the flag). */
 html[data-series-select] body {
   -webkit-user-select: auto;
   user-select: auto;
+  background-color: #040712;
+  overflow-x: hidden;
 }
 
-/* Obsidian dark-sanctuary ("성역의 문") canvas: deep obsidian #050609
-   with cathedral champagne-gold halo above, nocturnal silver-azure mist
-   below, and a crisp inner vignette. */
-html[data-series-select] body {
-  background-color: #050609;
-  background-image:
-    radial-gradient(ellipse 75% 48% at 50% 0%, rgba(218, 189, 128, 0.14), transparent 72%),
-    radial-gradient(ellipse 80% 45% at 50% 100%, rgba(114, 168, 224, 0.08), transparent 72%),
-    radial-gradient(circle at 50% 42%, rgba(255, 250, 238, 0.025), transparent 65%);
-  background-attachment: fixed;
+html[data-series-select] body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 68% 72% at 14% 10%, rgba(56, 148, 255, 0.34), transparent 62%),
+    radial-gradient(ellipse 58% 60% at 88% 12%, rgba(92, 180, 255, 0.24), transparent 58%),
+    radial-gradient(ellipse 68% 76% at 88% 92%, rgba(126, 86, 255, 0.30), transparent 62%),
+    radial-gradient(ellipse 56% 58% at 16% 88%, rgba(42, 212, 192, 0.18), transparent 58%),
+    linear-gradient(145deg, #0b1328 0%, #050814 48%, #0a0c1d 100%);
+}
+
+html[data-series-select] body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 52% 46% at 30% 54%, rgba(56, 148, 255, 0.22), transparent 66%),
+    radial-gradient(ellipse 48% 44% at 72% 58%, rgba(126, 86, 255, 0.20), transparent 64%),
+    radial-gradient(ellipse 40% 34% at 64% 30%, rgba(92, 220, 255, 0.13), transparent 62%),
+    radial-gradient(ellipse 44% 36% at 50% 8%, rgba(190, 220, 255, 0.12), transparent 60%);
+  will-change: transform;
+}
+
+@keyframes series-glass-drift {
+  from {
+    transform: translate3d(-0.6%, -0.4%, 0) scale(1.02);
+  }
+
+  to {
+    transform: translate3d(0.8%, 0.6%, 0) scale(1.07);
+  }
 }
 
 .series-select {
+  --series-muted: rgba(226, 239, 255, 0.92);
+  --series-faint: rgba(203, 225, 255, 0.85);
+  --series-num: #e3e7ee;
+  --series-mint: #7dffcb;
+  position: relative;
+  z-index: 1;
   width: 100%;
   min-height: 100vh;
   min-height: 100svh;
@@ -947,96 +980,114 @@ html[data-series-select] body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 20px;
-  padding: 24px 16px;
-  padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  justify-content: safe center;
+  gap: 24px;
+  padding: 28px 20px;
+  padding: max(28px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  color: #fff;
+  text-align: center;
 }
 
 .series-select .series-head {
   text-align: center;
 }
 
-/* Pure-CSS sanctuary sigil: subtle gold ring with rotated diamond & glowing core. */
+/* Sculpted Liquid Glass crest medallion: a frosted squircle lens holding
+   the open-doorway frame (::before) and its luminous keyhole (::after).
+   Sized in em so compact breakpoints only change font-size. */
 .series-select .series-crest {
   position: relative;
-  display: block;
-  width: 34px;
-  height: 34px;
-  margin: 0 auto 12px;
-  border: 1px solid rgba(224, 195, 137, 0.45);
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(224, 195, 137, 0.12) 0%, transparent 70%);
+  display: grid;
+  place-items: center;
+  width: 3.5em;
+  height: 3.5em;
+  margin: 0 auto 14px;
+  font-size: 16px;
+  overflow: hidden;
+  border-radius: 1.1em;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.22), rgba(145, 196, 255, 0.08) 55%, rgba(255, 255, 255, 0.04));
+  border: 1px solid rgba(255, 255, 255, 0.34);
   box-shadow:
-    0 0 18px rgba(224, 195, 137, 0.18),
-    inset 0 0 10px rgba(224, 195, 137, 0.08);
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.65),
+    inset 0 -1px 2px rgba(110, 185, 255, 0.25),
+    0 14px 32px rgba(2, 8, 24, 0.48),
+    0 0 28px -8px rgba(84, 168, 255, 0.42);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  backdrop-filter: blur(22px) saturate(190%);
 }
 
 .series-select .series-crest::before {
   content: '';
   position: absolute;
-  inset: 7px;
-  border: 1px solid rgba(224, 195, 137, 0.62);
-  transform: rotate(45deg);
+  left: 50%;
+  top: 50%;
+  width: 1.45em;
+  height: 1.85em;
+  transform: translate(-50%, -50%);
+  border: 0.13em solid rgba(255, 255, 255, 0.95);
+  border-bottom: 0;
+  border-radius: 0.72em 0.72em 0.08em 0.08em;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: 0 2px 10px rgba(145, 205, 255, 0.28);
 }
 
 .series-select .series-crest::after {
   content: '';
   position: absolute;
-  top: 50%;
   left: 50%;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #f6ebd4;
-  box-shadow: 0 0 10px rgba(224, 195, 137, 0.85), 0 0 4px #fffaf0;
+  top: 54%;
+  width: 0.62em;
+  height: 1.05em;
   transform: translate(-50%, -50%);
+  background: linear-gradient(180deg, #ffffff, #d5ecff);
+  clip-path: polygon(50% 0%, 62% 7%, 72% 19%, 74% 32%, 68% 44%, 61% 52%, 66% 76%, 60% 100%, 40% 100%, 34% 76%, 39% 52%, 32% 44%, 26% 32%, 28% 19%, 38% 7%);
+  filter: drop-shadow(0 0 6px rgba(190, 228, 255, 0.65));
 }
 
 .series-select h1 {
   margin: 0;
-  font-family: "Nanum Myeongjo", "Batang", "AppleMyungjo", Georgia, serif;
-  font-size: 1.72rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  line-height: 1.25;
-  color: #f6ebd4;
-  background: linear-gradient(180deg, #fffaf0 0%, #dfc084 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  text-shadow: 0 2px 18px rgba(224, 195, 137, 0.18);
+  font-family: ui-rounded, "SF Pro Rounded", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+  font-size: clamp(34px, 5vw, 48px);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  color: #fff;
+  text-shadow: 0 2px 18px rgba(3, 10, 24, 0.38);
+  text-wrap: balance;
+}
+
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .series-select h1 {
+    background: linear-gradient(180deg, #ffffff 0%, #e8f2ff 66%, #bdd7f8 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+    filter: drop-shadow(0 4px 20px rgba(2, 10, 28, 0.55));
+  }
 }
 
 .series-select .series-divider {
-  position: relative;
-  display: block;
-  width: min(160px, 46vw);
-  height: 1px;
-  margin: 10px auto 8px;
-  background: linear-gradient(90deg, transparent, rgba(224, 195, 137, 0.65), transparent);
-}
-
-.series-select .series-divider::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 5px;
-  height: 5px;
-  background: #e0c389;
-  box-shadow: 0 0 8px rgba(224, 195, 137, 0.65);
-  transform: translate(-50%, -50%) rotate(45deg);
+  display: none;
 }
 
 .series-select .series-lead {
-  margin: 0;
-  color: #b9c2cf;
-  font-size: 0.94rem;
-  letter-spacing: 0.03em;
+  max-width: 34em;
+  margin: 10px auto 0;
+  color: rgba(226, 239, 255, 0.88);
+  font-size: clamp(14px, 1.8vw, 16px);
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+  text-shadow: 0 1px 10px rgba(3, 10, 24, 0.4);
+  text-wrap: balance;
 }
 
 .series-select nav {
-  width: min(100%, 440px);
+  width: min(100%, 950px);
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 .series-select .series-list {
@@ -1045,320 +1096,583 @@ html[data-series-select] body {
   padding: 0;
   display: grid;
   grid-template-columns: 1fr;
-  gap: 11px;
+  gap: 12px;
 }
 
+.series-select .series-list > li {
+  min-width: 0;
+}
+
+/* Refractive Liquid Glass card: multi-stop clear-glass fill over the
+   twilight light field, a prismatic specular rim (::before, masked to the
+   border ring) and a pointer-tracked caustic (::after). */
 .series-select .series-card {
-  --card-accent: #e0c389;
-  --card-glow: rgba(224, 195, 137, 0.22);
-  --card-tint: rgba(224, 195, 137, 0.08);
+  --card-accent: #e3e7ee;
   position: relative;
   overflow: hidden;
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 82px;
-  padding: 13px 15px;
-  color: var(--fg);
-  background: linear-gradient(165deg, rgba(19, 22, 30, 0.94) 0%, rgba(9, 11, 16, 0.98) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 12px;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 244, 214, 0.09),
-    0 10px 26px rgba(0, 0, 0, 0.45);
+  gap: 16px;
+  min-height: 76px;
+  padding: 16px 20px;
+  color: #fff;
   text-decoration: none;
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.16) 0%, rgba(215, 235, 255, 0.06) 44%, rgba(255, 255, 255, 0.03) 72%, rgba(190, 220, 255, 0.10) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 28px;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.62),
+    inset 0 14px 28px -14px rgba(255, 255, 255, 0.22),
+    inset 0 -1.5px 2px rgba(135, 198, 255, 0.22),
+    0 20px 44px -10px rgba(1, 6, 20, 0.48),
+    0 4px 12px rgba(1, 6, 20, 0.28);
+  -webkit-backdrop-filter: blur(26px) saturate(195%) brightness(1.07);
+  backdrop-filter: blur(26px) saturate(195%) brightness(1.07);
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
 
 .series-select .series-card.series-card-product {
-  --card-accent: #8ec8ff;
-  --card-glow: rgba(142, 200, 255, 0.24);
-  --card-tint: rgba(142, 200, 255, 0.09);
+  --card-accent: #e3e7ee;
+  background: linear-gradient(150deg, rgba(112, 188, 255, 0.18) 0%, rgba(120, 175, 255, 0.07) 44%, rgba(255, 255, 255, 0.035) 72%, rgba(155, 190, 255, 0.12) 100%);
 }
 
 .series-select .series-card::before {
   content: '';
   position: absolute;
-  top: 0;
-  left: 14%;
-  right: 14%;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--card-accent), transparent);
-  opacity: 0.28;
+  inset: 0;
+  padding: 1.5px;
+  border-radius: inherit;
+  background: linear-gradient(140deg, rgba(255, 255, 255, 0.78) 0%, rgba(146, 216, 255, 0.48) 26%, rgba(255, 255, 255, 0.08) 52%, rgba(176, 148, 255, 0.42) 78%, rgba(255, 255, 255, 0.6) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
   pointer-events: none;
 }
 
 .series-select .series-card::after {
-  content: '›';
-  flex: none;
-  margin-left: auto;
-  padding-left: 2px;
-  font-family: Georgia, serif;
-  font-size: 1.35rem;
-  line-height: 1;
-  color: var(--card-accent);
-  opacity: 0.5;
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(240px circle at var(--mx, 22%) var(--my, 8%), rgba(255, 255, 255, var(--lg-spot, 0.16)), rgba(168, 220, 255, calc(var(--lg-spot, 0.16) * 0.35)) 38%, transparent 68%);
+  pointer-events: none;
 }
 
 .series-select .series-card.is-last {
-  border-color: var(--card-accent);
+  border-color: rgba(148, 255, 216, 0.5);
   background:
-    radial-gradient(circle at 14% 24%, var(--card-tint), transparent 64%),
-    linear-gradient(165deg, rgba(22, 26, 36, 0.96) 0%, rgba(10, 12, 18, 0.98) 100%);
+    radial-gradient(90% 100% at 12% 0%, rgba(94, 255, 196, 0.14), transparent 56%),
+    linear-gradient(150deg, rgba(255, 255, 255, 0.16) 0%, rgba(215, 235, 255, 0.06) 44%, rgba(255, 255, 255, 0.03) 72%, rgba(190, 220, 255, 0.10) 100%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 244, 214, 0.16),
-    0 0 28px -6px var(--card-glow),
-    0 12px 28px rgba(0, 0, 0, 0.5);
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.62),
+    inset 0 14px 28px -14px rgba(148, 255, 216, 0.18),
+    inset 0 -1.5px 2px rgba(94, 255, 196, 0.25),
+    0 20px 44px -10px rgba(1, 6, 20, 0.48),
+    0 0 26px -4px rgba(94, 255, 196, 0.30);
 }
 
-.series-select .series-card:hover {
-  border-color: var(--card-accent);
-  background:
-    radial-gradient(circle at 14% 24%, var(--card-tint), transparent 64%),
-    linear-gradient(165deg, rgba(24, 28, 39, 0.96) 0%, rgba(11, 13, 19, 0.98) 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 244, 214, 0.16),
-    0 0 26px -6px var(--card-glow),
-    0 12px 28px rgba(0, 0, 0, 0.52);
-  transform: translateY(-1px);
+.series-select .series-card.is-last::before {
+  background: linear-gradient(140deg, rgba(180, 255, 226, 0.9) 0%, rgba(94, 255, 196, 0.5) 26%, rgba(255, 255, 255, 0.10) 52%, rgba(126, 255, 205, 0.55) 78%, rgba(190, 255, 232, 0.75) 100%);
 }
 
-.series-select .series-card.is-last::before,
-.series-select .series-card:hover::before,
-.series-select .series-card:focus-visible::before {
-  opacity: 0.92;
-}
+@media (hover: hover) and (pointer: fine) {
+  .series-select .series-card:hover {
+    border-color: rgba(255, 255, 255, 0.42);
+    box-shadow:
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.78),
+      inset 0 14px 28px -14px rgba(255, 255, 255, 0.3),
+      inset 0 -1.5px 2px rgba(135, 198, 255, 0.3),
+      0 26px 52px -10px rgba(1, 6, 20, 0.52),
+      0 6px 16px rgba(1, 6, 20, 0.3);
+    transform: translateY(-3px) scale(1.012);
+  }
 
-.series-select .series-card.is-last::after,
-.series-select .series-card:hover::after,
-.series-select .series-card:focus-visible::after {
-  opacity: 0.92;
-  transform: translateX(2px);
+  .series-select .series-card.is-last:hover {
+    border-color: rgba(160, 255, 220, 0.68);
+    box-shadow:
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.78),
+      inset 0 14px 28px -14px rgba(148, 255, 216, 0.24),
+      inset 0 -1.5px 2px rgba(94, 255, 196, 0.32),
+      0 26px 52px -10px rgba(1, 6, 20, 0.52),
+      0 0 32px -4px rgba(94, 255, 196, 0.38);
+  }
+
+  .series-select .series-card:hover .series-play {
+    transform: translateX(1.5px) scale(1.08);
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.1));
+    border-color: rgba(255, 255, 255, 0.5);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.8),
+      0 8px 18px rgba(2, 8, 24, 0.36);
+  }
+
+  .series-select .series-soon-back:hover {
+    border-color: rgba(255, 255, 255, 0.5);
+    box-shadow:
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.74),
+      inset 0 -1.5px 2px rgba(135, 198, 255, 0.24),
+      0 22px 44px -8px rgba(1, 6, 20, 0.55);
+    transform: translateY(-2px) scale(1.015);
+  }
 }
 
 .series-select .series-card:active {
-  background: linear-gradient(165deg, rgba(26, 32, 44, 0.98) 0%, rgba(12, 15, 22, 1) 100%);
-  transform: translateY(0);
+  transform: scale(0.975);
 }
 
+.series-select .series-card:active .series-play {
+  transform: scale(0.92);
+}
+
+/* The remembered card is focused on load, so the ring stays invisible until
+   the JS keyboard flag is set by a real key press. */
 .series-select .series-card:focus-visible {
-  outline: 3px solid #fff;
-  outline-offset: 2px;
-  border-color: var(--card-accent);
+  outline: 3px solid transparent;
+  outline-offset: 4px;
 }
 
+.series-select[data-keyboard="1"] .series-card:focus-visible {
+  outline-color: #fff;
+  border-color: rgba(255, 255, 255, 0.72);
+  box-shadow:
+    0 0 0 6px rgba(255, 255, 255, 0.16),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.62),
+    inset 0 -1.5px 2px rgba(135, 198, 255, 0.22),
+    0 20px 44px -10px rgba(1, 6, 20, 0.48);
+}
+
+.series-select .series-num,
+.series-select .series-body,
+.series-select .series-play {
+  position: relative;
+  z-index: 1;
+}
+
+/* Sculpted frosted numeral lens. */
 .series-select .series-num {
   flex: none;
-  width: calc(1.6ch + 13px);
-  padding-right: 12px;
-  border-right: 1px solid rgba(255, 255, 255, 0.07);
-  text-align: center;
-  font-family: "Nanum Myeongjo", "Batang", "AppleMyungjo", Georgia, serif;
-  font-size: 2.55rem;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 18px;
+  font-size: 28px;
   font-weight: 700;
   line-height: 1;
-  color: var(--card-accent);
-  text-shadow: 0 0 18px var(--card-glow);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: #f2f7ff;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.05));
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.58),
+    inset 0 -1px 0 rgba(125, 185, 255, 0.18),
+    0 8px 18px -6px rgba(2, 8, 22, 0.45);
+  text-shadow: 0 2px 12px rgba(147, 197, 253, 0.35);
+}
+
+.series-select .series-card.series-card-product .series-num {
+  background: linear-gradient(160deg, rgba(116, 196, 255, 0.28), rgba(120, 175, 255, 0.08));
+  border-color: rgba(140, 210, 255, 0.4);
+}
+
+.series-select .series-card.is-last .series-num {
+  background: linear-gradient(160deg, rgba(148, 255, 216, 0.24), rgba(94, 255, 196, 0.07));
+  border-color: rgba(148, 255, 216, 0.42);
 }
 
 .series-select .series-body {
   display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
   flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  text-align: left;
 }
 
 .series-select .series-name {
-  font-size: 1.12rem;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  color: #f4f2ec;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+  color: #fff;
 }
 
 .series-select .series-caption {
-  color: #b7c1ce;
-  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+  color: var(--series-muted);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.32;
+  letter-spacing: -0.01em;
+  word-break: keep-all;
 }
 
-/* A caption that is the entry's product name (회색도시 / 회색도시 2): the
-   series numeral stays the prominent label, the product name is accented. */
 .series-select .series-caption-product {
-  color: var(--card-accent);
+  color: rgba(190, 224, 255, 0.94);
   font-weight: 700;
 }
 
 .series-select .series-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 3px;
+  align-items: center;
+  gap: 5px 8px;
+  min-width: 0;
+  margin-top: 8px;
 }
 
+/* Frosted glass pills; the orientation pill carries a mini phone glyph
+   (::before, turned sideways on landscape entries) and the recent-play
+   badge replaces the glyph with a luminous mint fill. */
 .series-select .series-tag {
-  white-space: nowrap;
-  padding: 2px 7px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 999px;
-  color: #a4aebc;
-  font-size: 0.72rem;
-  line-height: 1.3;
+  background: rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  color: var(--series-faint);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.series-select .series-tag::before {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 11px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
 }
 
 .series-select .series-tag-landscape {
-  color: #cfe6ff;
-  background: rgba(142, 200, 255, 0.08);
-  border-color: rgba(142, 200, 255, 0.32);
+  color: rgba(174, 214, 255, 0.86);
+}
+
+.series-select .series-tag-landscape::before {
+  width: 11px;
+  height: 7px;
 }
 
 .series-select .series-tag-last {
-  color: #090b10;
-  font-weight: 700;
-  background: var(--card-accent);
-  border-color: var(--card-accent);
+  color: #032c20;
+  background: linear-gradient(180deg, #94ffd8, #4ae8b8);
+  font-weight: 800;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    0 4px 12px rgba(64, 240, 185, 0.26);
 }
 
-/* Keyboard hint: three phrases that each stay on one line (wrapping happens
-   between them). Hidden until a keyboard can exist: a fine pointer anywhere
-   on the device, or the first key pressed (src/ui/game-select.js sets
-   data-keyboard on the root), so a tablet with only a keyboard gets it too. */
+.series-select .series-tag-last::before {
+  content: none;
+}
+
+/* Sculpted Liquid Glass play orb with a crisp centred triangle. */
+.series-select .series-play {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.06));
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.68),
+    0 6px 14px rgba(2, 8, 24, 0.32);
+  color: #fff;
+}
+
+.series-select .series-play::before {
+  content: '';
+  width: 0;
+  height: 0;
+  margin-left: 3px;
+  border-top: 7px solid transparent;
+  border-bottom: 7px solid transparent;
+  border-left: 12px solid #fff;
+  filter: drop-shadow(0 2px 6px rgba(2, 8, 20, 0.35));
+}
+
+/* Keyboard hint: frosted glass capsules, one phrase per pill (wrapping
+   happens between pills, never inside one). Shown for a fine pointer or
+   after the first key press sets the keyboard flag; a touch-only phone
+   sees nothing on load. */
 .series-select .series-hint {
   display: none;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
-  gap: 6px 10px;
-  margin: 2px 0 0;
-  max-width: 520px;
+  gap: 8px;
+  max-width: 640px;
+  margin: 0;
+  color: var(--series-faint);
+  font-size: 12.5px;
+  line-height: 1.4;
   text-align: center;
-  color: #9aa4b3;
-  font-size: 0.78rem;
 }
 
 .series-select .series-hint span {
-  padding: 3px 9px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.025);
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 6px 16px -6px rgba(1, 6, 20, 0.4);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
   white-space: nowrap;
 }
 
 @media (any-pointer: fine) {
   .series-select .series-hint {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
   }
 }
 
 .series-select[data-keyboard] .series-hint {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
 }
 
-/* Three columns on wide viewports and on landscape phones (iPhone SE 568x320
-   and the like, which would otherwise be one scrolling column). */
+/* Three columns on wide viewports and on landscape phones (568x320 and the
+   like), as two rows of tall glass tiles. */
 @media (min-width: 640px), (orientation: landscape) and (min-width: 480px) {
   .series-select nav {
-    width: min(100%, 920px);
+    width: min(100%, 950px);
   }
 
   .series-select .series-list {
     grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+  }
+
+  .series-select .series-card {
+    height: 164px;
+    min-height: 154px;
+    padding: 24px 22px;
     gap: 14px;
   }
 }
 
-/* Short portrait phones (360x640, 375x667, 360x740 ...): one column that
-   still fits the viewport, so the heading is on screen when the remembered
-   card is focused. Name + caption on the left, tags on the right. */
-@media (orientation: portrait) and (max-width: 639px) and (max-height: 780px) {
+/* Nested visionOS-style glass tray on spacious viewports only: the card
+   deck floats inside an outer frosted lens. Smaller/shorter viewports
+   keep the bare grid so zero space is wasted. */
+@media (min-width: 700px) and (min-height: 560px) {
+  .series-select nav {
+    width: min(100%, 992px);
+    padding: 20px;
+    border-radius: 38px;
+    background: linear-gradient(160deg, rgba(255, 255, 255, 0.075), rgba(140, 185, 255, 0.025) 50%, rgba(255, 255, 255, 0.04));
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.34),
+      inset 0 -1px 0 rgba(120, 180, 255, 0.14),
+      0 32px 72px -18px rgba(0, 4, 18, 0.62);
+    -webkit-backdrop-filter: blur(18px) saturate(170%);
+    backdrop-filter: blur(18px) saturate(170%);
+  }
+}
+
+/* Portrait phones: one column of compact horizontal rows, all six on
+   screen at 360x640 and 375x667 with the heading above them. */
+@media (orientation: portrait) and (max-width: 639px) {
   .series-select {
     gap: 10px;
-    padding-top: 10px;
-    padding-bottom: 10px;
+    padding-top: max(10px, env(safe-area-inset-top));
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
   }
 
   .series-select .series-crest {
-    width: 22px;
-    height: 22px;
-    margin-bottom: 5px;
-  }
-
-  .series-select .series-crest::before {
-    inset: 5px;
-  }
-
-  .series-select .series-crest::after {
-    width: 4px;
-    height: 4px;
+    font-size: 10px;
+    margin-bottom: 4px;
   }
 
   .series-select h1 {
-    font-size: 1.4rem;
-  }
-
-  .series-select .series-divider {
-    margin: 5px auto 3px;
+    font-size: 28px;
   }
 
   .series-select .series-lead {
-    font-size: 0.88rem;
+    margin-top: 5px;
+    font-size: 13px;
+    line-height: 1.35;
   }
 
   .series-select .series-list {
-    gap: 8px;
+    gap: 7px;
   }
 
   .series-select .series-card {
-    min-height: 0;
-    padding: 8px 12px;
+    min-height: 70px;
+    height: auto;
+    padding: 8px 14px;
     gap: 12px;
-  }
-
-  .series-select .series-card::after {
-    display: none;
+    border-radius: 22px;
   }
 
   .series-select .series-num {
-    width: calc(1.6ch + 11px);
-    padding-right: 10px;
-    font-size: 2.15rem;
+    width: 40px;
+    height: 40px;
+    border-radius: 14px;
+    font-size: 22px;
   }
 
   .series-select .series-body {
-    flex: 1;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: 8px;
-    row-gap: 2px;
-    align-items: center;
+    gap: 1px;
+  }
+
+  .series-select .series-name {
+    font-size: 18px;
+    line-height: 1.12;
+  }
+
+  .series-select .series-caption {
+    font-size: 13px;
+    line-height: 1.25;
   }
 
   .series-select .series-tags {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 4px;
-    margin-top: 0;
+    gap: 4px 7px;
+    margin-top: 3px;
+  }
+
+  .series-select .series-tag {
+    font-size: 11px;
+    line-height: 1.2;
+    padding: 2px 8px;
+  }
+
+  .series-select .series-play {
+    width: 28px;
+    height: 28px;
+  }
+
+  .series-select .series-play::before {
+    margin-left: 2px;
+    border-top-width: 6px;
+    border-bottom-width: 6px;
+    border-left-width: 10px;
   }
 }
 
-@media (max-height: 460px) {
+/* Short portrait phones (320x568): smaller header/crest and tighter
+   padding, gaps and pills so all six rows fit without scrolling. */
+@media (orientation: portrait) and (max-height: 600px) {
   .series-select {
-    gap: 8px;
-    padding-top: 8px;
-    padding-bottom: 8px;
+    gap: 6px;
+    padding-top: max(6px, env(safe-area-inset-top));
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
   }
 
-  .series-select .series-crest,
-  .series-select .series-divider,
-  .series-select .series-lead {
-    display: none;
+  .series-select .series-crest {
+    font-size: 8px;
+    margin-bottom: 3px;
   }
 
   .series-select h1 {
-    font-size: 1.25rem;
+    font-size: 24px;
+  }
+
+  .series-select .series-lead {
+    margin-top: 3px;
+    font-size: 12px;
+    line-height: 1.3;
+  }
+
+  .series-select .series-list {
+    gap: 5px;
+  }
+
+  .series-select .series-card {
+    min-height: 58px;
+    padding: 6px 12px;
+    gap: 10px;
+    border-radius: 18px;
+  }
+
+  .series-select .series-num {
+    width: 34px;
+    height: 34px;
+    border-radius: 12px;
+    font-size: 19px;
+  }
+
+  .series-select .series-name {
+    font-size: 17px;
+  }
+
+  .series-select .series-caption {
+    font-size: 12.5px;
+  }
+
+  .series-select .series-tag {
+    font-size: 10.5px;
+    padding: 2px 7px;
+  }
+
+  .series-select .series-play {
+    width: 24px;
+    height: 24px;
+  }
+
+  .series-select .series-play::before {
+    margin-left: 2px;
+    border-top-width: 5px;
+    border-bottom-width: 5px;
+    border-left-width: 9px;
+  }
+}
+
+/* Short landscape: the crest medallion moves beside a smaller title, the
+   lead drops to a compact second line, and the 3x2 grid compacts so
+   568x320 (and 640x360) fit without scrolling. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .series-select {
+    gap: 8px;
+    padding-top: max(8px, env(safe-area-inset-top));
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+    padding-left: max(14px, env(safe-area-inset-left));
+    padding-right: max(14px, env(safe-area-inset-right));
+  }
+
+  .series-select:not(.series-soon) .series-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    column-gap: 10px;
+  }
+
+  .series-select .series-crest {
+    font-size: 10px;
+    margin: 0;
+  }
+
+  .series-select h1 {
+    font-size: 24px;
+  }
+
+  .series-select .series-lead {
+    flex-basis: 100%;
+    margin-top: 2px;
+    font-size: 12px;
+    line-height: 1.3;
   }
 
   .series-select .series-list {
@@ -1366,154 +1680,383 @@ html[data-series-select] body {
   }
 
   .series-select .series-card {
-    min-height: 0;
-    padding: 8px 12px;
-    gap: 8px;
-  }
-
-  .series-select .series-card::after {
-    display: none;
-  }
-
-  .series-select .series-num {
-    width: 1.5ch;
-    padding-right: 0;
-    border-right: none;
-    font-size: 1.9rem;
-  }
-}
-
-/* Very narrow landscape (480-559px wide, 320px tall): tighter cards so the
-   three-column grid still fits without wrapping names or tags. */
-@media (orientation: landscape) and (max-width: 559px) {
-  .series-select .series-card {
-    gap: 6px;
-    padding: 6px 8px;
-  }
-
-  .series-select .series-card::after {
-    display: none;
+    height: 102px;
+    min-height: 92px;
+    padding: 10px 12px;
+    gap: 10px;
+    border-radius: 22px;
   }
 
   .series-select .series-num {
-    width: 1.5ch;
-    padding-right: 0;
-    border-right: none;
-    font-size: 1.7rem;
+    width: 34px;
+    height: 34px;
+    border-radius: 12px;
+    font-size: 18px;
+  }
+
+  .series-select .series-body {
+    gap: 1px;
   }
 
   .series-select .series-name {
-    font-size: 1rem;
+    font-size: 16.5px;
+    line-height: 1.12;
   }
 
   .series-select .series-caption {
-    font-size: 0.85rem;
+    font-size: 12.5px;
+    line-height: 1.25;
+  }
+
+  .series-select .series-tags {
+    gap: 4px 6px;
+    margin-top: 3px;
+  }
+
+  .series-select .series-tag {
+    font-size: 10.5px;
+    line-height: 1.2;
+    padding: 2px 7px;
+  }
+
+  .series-select .series-play {
+    width: 24px;
+    height: 24px;
+  }
+
+  .series-select .series-play::before {
+    margin-left: 2px;
+    border-top-width: 6px;
+    border-bottom-width: 6px;
+    border-left-width: 10px;
   }
 }
 
-/* Coming-soon page (?game=7..99, no registered pack): the chooser's centred
-   layout and sanctuary styling, one clear way back. */
+/* Very narrow landscape: still three columns, but the numeral lens, type
+   and pills shrink so names, product captions and the recent badge stay
+   inside their tile. */
+@media (orientation: landscape) and (max-width: 559px) {
+  .series-select {
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+
+  .series-select .series-card {
+    padding: 8px 9px;
+    gap: 7px;
+  }
+
+  .series-select .series-num {
+    width: 28px;
+    height: 28px;
+    border-radius: 10px;
+    font-size: 15px;
+  }
+
+  .series-select .series-name {
+    font-size: 15.5px;
+  }
+
+  .series-select .series-caption {
+    font-size: 12px;
+  }
+
+  .series-select .series-tag {
+    font-size: 10px;
+    padding: 2px 6px;
+    gap: 4px;
+  }
+
+  .series-select .series-play {
+    width: 20px;
+    height: 20px;
+  }
+
+  .series-select .series-play::before {
+    margin-left: 2px;
+    border-top-width: 5px;
+    border-bottom-width: 5px;
+    border-left-width: 8px;
+  }
+}
+
+/* Narrow short landscape (480-600px wide): trim horizontal card padding
+   and gap and shrink the play orb so the tag pills fit; wrapping between
+   tags is retained. */
+@media (orientation: landscape) and (min-width: 480px) and (max-width: 600px) and (max-height: 500px) {
+  .series-select .series-card {
+    padding: 8px 8px;
+    gap: 6px;
+  }
+
+  .series-select .series-play {
+    width: 16px;
+    height: 16px;
+  }
+
+  .series-select .series-play::before {
+    margin-left: 1px;
+    border-top-width: 4px;
+    border-bottom-width: 4px;
+    border-left-width: 7px;
+  }
+}
+
+/* Coming-soon page: the same centred glass language in a floating panel,
+   one clear way back. */
 .series-select.series-soon {
-  text-align: center;
-  gap: 22px;
+  gap: 20px;
 }
 
 .series-select .series-soon-name {
-  margin: 0 0 8px;
-  font-family: "Nanum Myeongjo", "Batang", "AppleMyungjo", Georgia, serif;
-  font-size: 2.5rem;
-  font-weight: 700;
-  line-height: 1.1;
-  color: #e0c389;
-  text-shadow: 0 0 22px rgba(224, 195, 137, 0.28);
+  margin: 0 0 6px;
+  font-family: ui-rounded, "SF Pro Rounded", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+  font-size: clamp(30px, 6vw, 44px);
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  color: #fff;
+  text-shadow: 0 2px 18px rgba(3, 10, 24, 0.38);
 }
 
 .series-select.series-soon h1 {
-  font-size: 1.45rem;
+  font-size: clamp(20px, 3.4vw, 27px);
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.92);
 }
 
 .series-select.series-soon .series-lead {
-  max-width: 24em;
+  max-width: 28em;
   word-break: keep-all;
   text-wrap: balance;
 }
 
+.series-select.series-soon .series-head {
+  position: relative;
+  padding: 36px 40px;
+  border-radius: 34px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.14) 0%, rgba(215, 235, 255, 0.05) 44%, rgba(255, 255, 255, 0.03) 72%, rgba(190, 220, 255, 0.09) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.6),
+    inset 0 -1.5px 2px rgba(135, 198, 255, 0.2),
+    0 32px 72px -18px rgba(0, 4, 18, 0.62);
+  -webkit-backdrop-filter: blur(26px) saturate(195%) brightness(1.07);
+  backdrop-filter: blur(26px) saturate(195%) brightness(1.07);
+}
+
+.series-select.series-soon .series-head::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1.5px;
+  border-radius: inherit;
+  background: linear-gradient(140deg, rgba(255, 255, 255, 0.78) 0%, rgba(146, 216, 255, 0.48) 26%, rgba(255, 255, 255, 0.08) 52%, rgba(176, 148, 255, 0.42) 78%, rgba(255, 255, 255, 0.6) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .series-select.series-soon .series-head {
+    padding: 18px 24px;
+    border-radius: 26px;
+  }
+}
+
+@media (orientation: portrait) and (max-height: 600px) {
+  .series-select.series-soon .series-head {
+    padding: 22px 20px;
+    border-radius: 26px;
+  }
+}
+
 .series-select .series-soon-back {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 48px;
-  padding: 11px 26px;
-  color: var(--fg);
-  background: linear-gradient(165deg, rgba(19, 22, 30, 0.94) 0%, rgba(9, 11, 16, 0.98) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 12px;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 244, 214, 0.09),
-    0 10px 26px rgba(0, 0, 0, 0.45);
-  font-size: 1.02rem;
-  font-weight: 700;
+  min-height: 52px;
+  padding: 12px 28px;
+  color: #fff;
   text-decoration: none;
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.2) 0%, rgba(215, 235, 255, 0.07) 44%, rgba(255, 255, 255, 0.04) 72%, rgba(190, 220, 255, 0.12) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 999px;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.66),
+    inset 0 -1.5px 2px rgba(135, 198, 255, 0.22),
+    0 20px 44px -10px rgba(1, 6, 20, 0.5);
+  -webkit-backdrop-filter: blur(26px) saturate(195%) brightness(1.07);
+  backdrop-filter: blur(26px) saturate(195%) brightness(1.07);
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
 
-.series-select .series-soon-back:hover {
-  border-color: #e0c389;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 244, 214, 0.16),
-    0 0 24px -6px rgba(224, 195, 137, 0.24),
-    0 12px 28px rgba(0, 0, 0, 0.5);
-  transform: translateY(-1px);
+.series-select .series-soon-back::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1.5px;
+  border-radius: inherit;
+  background: linear-gradient(140deg, rgba(255, 255, 255, 0.8) 0%, rgba(146, 216, 255, 0.5) 26%, rgba(255, 255, 255, 0.08) 52%, rgba(176, 148, 255, 0.44) 78%, rgba(255, 255, 255, 0.62) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
 }
 
 .series-select .series-soon-back:active {
-  background: linear-gradient(165deg, rgba(26, 32, 44, 0.98) 0%, rgba(12, 15, 22, 1) 100%);
-  transform: translateY(0);
+  transform: scale(0.97);
 }
 
 .series-select .series-soon-back:focus-visible {
-  outline: 3px solid #fff;
-  outline-offset: 2px;
-  border-color: #e0c389;
+  outline: 3px solid transparent;
+  outline-offset: 4px;
 }
 
-@media (max-height: 460px) {
-  .series-select .series-soon-name {
-    font-size: 1.95rem;
+.series-select[data-keyboard="1"] .series-soon-back:focus-visible {
+  outline-color: #fff;
+  border-color: rgba(255, 255, 255, 0.72);
+}
+
+/* No backdrop blur: the same twilight glass made opaque so text stays
+   readable. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .series-select .series-card,
+  .series-select .series-soon-back,
+  .series-select.series-soon .series-head {
+    background: linear-gradient(180deg, rgba(34, 54, 92, 0.97) 0%, rgba(16, 30, 58, 0.98) 55%, rgba(8, 18, 40, 0.99) 100%);
+    border-color: rgba(255, 255, 255, 0.42);
   }
 
-  .series-select.series-soon {
-    gap: 12px;
+  .series-select nav {
+    background: rgba(10, 20, 42, 0.92);
+  }
+
+  .series-select .series-crest {
+    background: linear-gradient(160deg, rgba(52, 84, 136, 0.97), rgba(18, 34, 66, 0.98));
+  }
+
+  .series-select .series-hint span {
+    background: rgba(18, 34, 62, 0.97);
   }
 }
 
-@keyframes series-sanctuary-pulse {
-  0%, 100% {
-    opacity: 0.72;
-    box-shadow: 0 0 8px rgba(224, 195, 137, 0.65), 0 0 3px #fffaf0;
+@media (prefers-reduced-transparency: reduce) {
+  .series-select .series-card,
+  .series-select .series-soon-back,
+  .series-select.series-soon .series-head {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: linear-gradient(180deg, #2c4a76 0%, #14294c 55%, #0a1a36 100%);
+    border-color: rgba(255, 255, 255, 0.5);
   }
-  50% {
-    opacity: 1;
-    box-shadow: 0 0 15px rgba(224, 195, 137, 0.95), 0 0 6px #fffaf0;
+
+  .series-select nav,
+  .series-select .series-crest {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: rgba(16, 32, 60, 0.97);
+  }
+
+  .series-select .series-card.is-last {
+    border-color: rgba(155, 255, 214, 0.72);
+  }
+
+  .series-select .series-hint span {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: rgba(13, 28, 52, 0.96);
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .series-select .series-crest::after {
-    animation: series-sanctuary-pulse 4.8s ease-in-out infinite;
+@media (prefers-contrast: more) {
+  .series-select {
+    --series-muted: rgba(247, 251, 255, 0.94);
+    --series-faint: rgba(247, 251, 255, 0.88);
+  }
+
+  .series-select h1,
+  .series-select.series-soon h1 {
+    background: none;
+    -webkit-text-fill-color: #fff;
+    color: #fff;
   }
 
   .series-select .series-card,
-  .series-select .series-card::before,
-  .series-select .series-card::after,
   .series-select .series-soon-back {
+    border-color: rgba(255, 255, 255, 0.62);
+  }
+
+  .series-select .series-num {
+    color: #fff;
+  }
+
+  .series-select .series-caption {
+    color: #fff;
+  }
+
+  .series-select .series-lead {
+    color: #fff;
+  }
+
+  .series-select .series-tag {
+    color: rgba(240, 248, 255, 0.92);
+  }
+
+  .series-select .series-tag-landscape {
+    color: #cfe8ff;
+  }
+
+  .series-select .series-hint {
+    color: rgba(247, 251, 255, 0.92);
+  }
+}
+
+/* Pressed tiles spring back with a soft overshoot; the backdrop caustic
+   drifts on a calm 26s alternate loop. Reduced motion gets neither. */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-series-select] body::after {
+    animation: series-glass-drift 26s ease-in-out infinite alternate;
+  }
+
+  .series-select .series-card,
+  .series-select .series-soon-back,
+  .series-select .series-play {
     transition:
-      border-color 0.16s ease,
-      background 0.16s ease,
-      box-shadow 0.16s ease,
-      transform 0.16s ease,
-      opacity 0.16s ease;
+      transform 0.38s cubic-bezier(0.22, 1.25, 0.32, 1),
+      box-shadow 0.22s ease,
+      border-color 0.22s ease,
+      outline-color 0.16s ease;
+  }
+
+  .series-select .series-card:active,
+  .series-select .series-soon-back:active {
+    transition-duration: 0.12s;
+    transition-timing-function: ease-out;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-series-select] body::after {
+    animation: none;
+  }
+
+  .series-select .series-card,
+  .series-select .series-card:hover,
+  .series-select .series-card:active,
+  .series-select .series-soon-back,
+  .series-select .series-soon-back:hover,
+  .series-select .series-soon-back:active,
+  .series-select .series-play {
+    transform: none;
   }
 }
 

@@ -6,6 +6,7 @@ or persistent OS configuration is changed. Timeout zero is a synthetic control.
 The 20ms loop gate is not a certification of the gameplay 30-second bound.
 """
 import argparse
+from contextlib import ExitStack
 import importlib
 import importlib.util
 import json
@@ -87,96 +88,111 @@ def register_receipt(cpu, arm):
     return {n.lower(): cpu.reg_read(getattr(arm, "UC_ARM_REG_" + n)) for n in ("CPSR", "PC", "LR", "SP", "R0", "R1")}
 
 
+class UcSession:
+    def __init__(self, uc_mod, arch, mode):
+        self._cpu = uc_mod.Uc(arch, mode)
+
+    def __enter__(self):
+        return self._cpu
+
+    def __exit__(self, *_args):
+        close = getattr(self._cpu, "close", None)
+        if callable(close):
+            close()
+
+
 def run_returning(uc, arm, phase, report, *, check, timer=time.perf_counter_ns):
     """The old probe's literal 128 terminating calls, with partial raw retention."""
     engines, callbacks, rows = {}, [], []
-    for name, stub in old.STUBS.items():
-        for hook_mode in ("none", "exact-entry"):
-            cpu = uc.Uc(uc.UC_ARCH_ARM, uc.UC_MODE_ARM)
-            for address in (old.BASE, old.RETURN, old.DATA, old.STACK):
-                cpu.mem_map(address, 4096)
-            for value in old.STUBS.values():
-                cpu.mem_write(old.BASE + value["offset"], bytes.fromhex(value["hex"]))
-            cpu.mem_write(old.DATA, old.VALUE.to_bytes(4, "little"))
-            hits = []; address = old.BASE + stub["offset"]
-            if hook_mode == "exact-entry":
-                def callback(cpu, pc, size, user, wanted=address, target=hits):
-                    require(pc == wanted and size == 4, "Synthetic hook escaped exact entry")
-                    target.append({"pc": pc, "size": size})
-                callbacks.append(callback); cpu.hook_add(uc.UC_HOOK_CODE, callback, begin=address, end=address)
-            engines[name, hook_mode] = cpu, hits
-    phase["samples"] = rows
-    for repeat in range(old.REPEATS):
-        order = (30000000, 0) if repeat % 2 == 0 else (0, 30000000)
+    with ExitStack() as stack:
         for name, stub in old.STUBS.items():
             for hook_mode in ("none", "exact-entry"):
-                cpu, hits = engines[name, hook_mode]
-                for timeout in order:
-                    check()
-                    for name_reg, value in (("CPSR", 0x10), ("SP", old.STACK + 0xF00), ("LR", old.RETURN),
-                                            ("R0", 0xA5A5A5A5), ("R1", old.DATA)):
-                        cpu.reg_write(getattr(arm, "UC_ARM_REG_" + name_reg), value)
-                    row = {"index": len(rows), "global_index": report["synthetic_calls"], "repeat": repeat,
-                           "stub": name, "hook": hook_mode, "timeout_us": timeout, "count": 0,
-                           "begin": old.BASE + stub["offset"], "until": old.RETURN, "returned": False, "error": None}
-                    rows.append(row); report["synthetic_calls"] += 1
-                    before = len(hits); started = timer()
-                    try:
-                        cpu.emu_start(row["begin"], old.RETURN, timeout=timeout, count=0)
-                        row["returned"] = True
-                    except Exception as error:
-                        row["error"] = type(error).__name__ + ": " + str(error)
-                        raise
-                    finally:
-                        row["elapsed_ns"] = timer() - started
-                        regs = register_receipt(cpu, arm)
-                        row.update({k: regs[k] for k in ("pc", "lr", "sp", "r0", "r1")})
-                        row["hook_receipts"] = hits[before:]
-                        row["stack_tail_hex"] = bytes(cpu.mem_read(old.STACK + 0xF00, 64)).hex()
-                    require(row["pc"] == old.RETURN and row["lr"] == old.RETURN and row["sp"] == old.STACK + 0xF00
-                            and row["r0"] == stub["r0"] and row["r1"] == old.DATA and row["stack_tail_hex"] == "00" * 64,
-                            "Synthetic return/register/stack mismatch")
-                    require(len(row["hook_receipts"]) == (hook_mode == "exact-entry"), "Synthetic hook count mismatch")
-    for cpu, hits in engines.values():
-        for stub in old.STUBS.values():
-            require(bytes(cpu.mem_read(old.BASE + stub["offset"], len(bytes.fromhex(stub["hex"])))) == bytes.fromhex(stub["hex"]), "Synthetic code changed")
-        require(bytes(cpu.mem_read(old.DATA, 4)) == old.VALUE.to_bytes(4, "little"), "Synthetic getter data changed")
-    phase.update({"groups": old.summarize(rows), "synthetic_code_data_unchanged": True})
+                cpu = stack.enter_context(UcSession(uc, uc.UC_ARCH_ARM, uc.UC_MODE_ARM))
+                for address in (old.BASE, old.RETURN, old.DATA, old.STACK):
+                    cpu.mem_map(address, 4096)
+                for value in old.STUBS.values():
+                    cpu.mem_write(old.BASE + value["offset"], bytes.fromhex(value["hex"]))
+                cpu.mem_write(old.DATA, old.VALUE.to_bytes(4, "little"))
+                hits = []; address = old.BASE + stub["offset"]
+                if hook_mode == "exact-entry":
+                    def callback(cpu, pc, size, user, wanted=address, target=hits):
+                        require(pc == wanted and size == 4, "Synthetic hook escaped exact entry")
+                        target.append({"pc": pc, "size": size})
+                    callbacks.append(callback); cpu.hook_add(uc.UC_HOOK_CODE, callback, begin=address, end=address)
+                engines[name, hook_mode] = cpu, hits
+        phase["samples"] = rows
+        for repeat in range(old.REPEATS):
+            order = (30000000, 0) if repeat % 2 == 0 else (0, 30000000)
+            for name, stub in old.STUBS.items():
+                for hook_mode in ("none", "exact-entry"):
+                    cpu, hits = engines[name, hook_mode]
+                    for timeout in order:
+                        check()
+                        for name_reg, value in (("CPSR", 0x10), ("SP", old.STACK + 0xF00), ("LR", old.RETURN),
+                                                ("R0", 0xA5A5A5A5), ("R1", old.DATA)):
+                            cpu.reg_write(getattr(arm, "UC_ARM_REG_" + name_reg), value)
+                        row = {"index": len(rows), "global_index": report["synthetic_calls"], "repeat": repeat,
+                               "stub": name, "hook": hook_mode, "timeout_us": timeout, "count": 0,
+                               "begin": old.BASE + stub["offset"], "until": old.RETURN, "returned": False, "error": None}
+                        rows.append(row); report["synthetic_calls"] += 1
+                        before = len(hits); started = timer()
+                        try:
+                            cpu.emu_start(row["begin"], old.RETURN, timeout=timeout, count=0)
+                            row["returned"] = True
+                        except Exception as error:
+                            row["error"] = type(error).__name__ + ": " + str(error)
+                            raise
+                        finally:
+                            row["elapsed_ns"] = timer() - started
+                            regs = register_receipt(cpu, arm)
+                            row.update({k: regs[k] for k in ("pc", "lr", "sp", "r0", "r1")})
+                            row["hook_receipts"] = hits[before:]
+                            row["stack_tail_hex"] = bytes(cpu.mem_read(old.STACK + 0xF00, 64)).hex()
+                        require(row["pc"] == old.RETURN and row["lr"] == old.RETURN and row["sp"] == old.STACK + 0xF00
+                                and row["r0"] == stub["r0"] and row["r1"] == old.DATA and row["stack_tail_hex"] == "00" * 64,
+                                "Synthetic return/register/stack mismatch")
+                        require(len(row["hook_receipts"]) == (hook_mode == "exact-entry"), "Synthetic hook count mismatch")
+        for cpu, hits in engines.values():
+            for stub in old.STUBS.values():
+                require(bytes(cpu.mem_read(old.BASE + stub["offset"], len(bytes.fromhex(stub["hex"])))) == bytes.fromhex(stub["hex"]), "Synthetic code changed")
+            require(bytes(cpu.mem_read(old.DATA, 4)) == old.VALUE.to_bytes(4, "little"), "Synthetic getter data changed")
+        phase.update({"groups": old.summarize(rows), "synthetic_code_data_unchanged": True})
 
 
 def run_watchdog(uc, arm, phase, report, *, check, timer=time.perf_counter_ns):
-    check(); cpu = uc.Uc(uc.UC_ARCH_ARM, uc.UC_MODE_ARM)
-    for address in (old.BASE, old.RETURN, old.DATA, old.STACK):
-        cpu.mem_map(address, 4096)
-    cpu.mem_write(old.BASE, bytes.fromhex(LOOP_HEX)); cpu.mem_write(old.DATA, old.VALUE.to_bytes(4, "little"))
-    for name, value in (("CPSR", 0x10), ("PC", old.BASE), ("LR", old.RETURN), ("SP", old.STACK + 0xF00),
-                        ("R0", 0xA5A5A5A5), ("R1", old.DATA)):
-        cpu.reg_write(getattr(arm, "UC_ARM_REG_" + name), value)
-    before = register_receipt(cpu, arm)
-    row = {"global_index": report["synthetic_calls"], "begin": old.BASE, "until": old.RETURN,
-           "timeout_us": LOOP_TIMEOUT_US, "count": 0, "code_before_hex": bytes(cpu.mem_read(old.BASE, 4)).hex(),
-           "registers_before": before, "returned": False, "error": None,
-           "short_watchdog_is_30s_bound_certification": False}
-    phase["watchdog"] = row; report["synthetic_calls"] += 1; started = timer()
-    try:
-        cpu.emu_start(old.BASE, old.RETURN, timeout=LOOP_TIMEOUT_US, count=0)
-        row["returned"] = True
-    except Exception as error:
-        row["error"] = type(error).__name__ + ": " + str(error)
-        raise
-    finally:
-        row["elapsed_ns"] = timer() - started
-        row["registers_after"] = register_receipt(cpu, arm)
-        row["code_after_hex"] = bytes(cpu.mem_read(old.BASE, 4)).hex()
-        row["stack_tail_hex"] = bytes(cpu.mem_read(old.STACK + 0xF00, 64)).hex()
-        row["data_after_hex"] = bytes(cpu.mem_read(old.DATA, 4)).hex()
-    value = cpu.query(uc.UC_QUERY_TIMEOUT)
-    row.update({"query_timeout_value": value, "query_timeout": type(value) is int and value == 1})
-    require(type(value) is int and value == 1 and row["registers_after"] == before
-            and row["code_before_hex"] == row["code_after_hex"] == LOOP_HEX
-            and row["stack_tail_hex"] == "00" * 64 and row["data_after_hex"] == old.VALUE.to_bytes(4, "little").hex()
-            and type(row["elapsed_ns"]) is int and 0 <= row["elapsed_ns"] < CHILD_SECONDS * 10 ** 9,
-            "Synthetic watchdog query/register/code/finite receipt mismatch")
+    check()
+    with UcSession(uc, uc.UC_ARCH_ARM, uc.UC_MODE_ARM) as cpu:
+        for address in (old.BASE, old.RETURN, old.DATA, old.STACK):
+            cpu.mem_map(address, 4096)
+        cpu.mem_write(old.BASE, bytes.fromhex(LOOP_HEX)); cpu.mem_write(old.DATA, old.VALUE.to_bytes(4, "little"))
+        for name, value in (("CPSR", 0x10), ("PC", old.BASE), ("LR", old.RETURN), ("SP", old.STACK + 0xF00),
+                            ("R0", 0xA5A5A5A5), ("R1", old.DATA)):
+            cpu.reg_write(getattr(arm, "UC_ARM_REG_" + name), value)
+        before = register_receipt(cpu, arm)
+        row = {"global_index": report["synthetic_calls"], "begin": old.BASE, "until": old.RETURN,
+               "timeout_us": LOOP_TIMEOUT_US, "count": 0, "code_before_hex": bytes(cpu.mem_read(old.BASE, 4)).hex(),
+               "registers_before": before, "returned": False, "error": None,
+               "short_watchdog_is_30s_bound_certification": False}
+        phase["watchdog"] = row; report["synthetic_calls"] += 1; started = timer()
+        try:
+            cpu.emu_start(old.BASE, old.RETURN, timeout=LOOP_TIMEOUT_US, count=0)
+            row["returned"] = True
+        except Exception as error:
+            row["error"] = type(error).__name__ + ": " + str(error)
+            raise
+        finally:
+            row["elapsed_ns"] = timer() - started
+            row["registers_after"] = register_receipt(cpu, arm)
+            row["code_after_hex"] = bytes(cpu.mem_read(old.BASE, 4)).hex()
+            row["stack_tail_hex"] = bytes(cpu.mem_read(old.STACK + 0xF00, 64)).hex()
+            row["data_after_hex"] = bytes(cpu.mem_read(old.DATA, 4)).hex()
+        value = cpu.query(uc.UC_QUERY_TIMEOUT)
+        row.update({"query_timeout_value": value, "query_timeout": type(value) is int and value == 1})
+        require(type(value) is int and value == 1 and row["registers_after"] == before
+                and row["code_before_hex"] == row["code_after_hex"] == LOOP_HEX
+                and row["stack_tail_hex"] == "00" * 64 and row["data_after_hex"] == old.VALUE.to_bytes(4, "little").hex()
+                and type(row["elapsed_ns"]) is int and 0 <= row["elapsed_ns"] < CHILD_SECONDS * 10 ** 9,
+                "Synthetic watchdog query/register/code/finite receipt mismatch")
 
 
 def execute_timer_probe(uc, arm, windows, api, *, clock=time.monotonic, timer=time.perf_counter_ns, started=None):
@@ -330,33 +346,34 @@ def run_probe(root, receipt, output):
         env = dict(os.environ)
         for name in ("LIBUNICORN_PATH", "UNICORN_LIB_PATH"): env.pop(name, None)
         require(time.monotonic() - started < CHILD_SECONDS, "Timer prelaunch deadline")
-        process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=root, env=env)
-        result["child"] = {"argv": argv, "pid": process.pid, "owned_children": 1, "subprocess_descendants_launched": 0,
-                           "returncode": None, "waited": False, "timeout": False, "kill_requested": False,
-                           "communicate_completed": False}
-        try:
-            raw_out, raw_err = process.communicate(payload, timeout=max(0.001, CHILD_SECONDS - (time.monotonic() - started)))
-        except subprocess.TimeoutExpired as error:
-            if type(error.output) is bytes: raw_out = error.output
-            if type(error.stderr) is bytes: raw_err = error.stderr
-            result["child"].update({"timeout": True, "kill_requested": True}); process.kill()
+        process = None
+        with subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=root, env=env) as process:
+            result["child"] = {"argv": argv, "pid": process.pid, "owned_children": 1, "subprocess_descendants_launched": 0,
+                               "returncode": None, "waited": False, "timeout": False, "kill_requested": False,
+                               "communicate_completed": False}
             try:
-                raw_out, raw_err = process.communicate(timeout=max(0.001, WALL_SECONDS - 2 - (time.monotonic() - started)))
+                raw_out, raw_err = process.communicate(payload, timeout=max(0.001, CHILD_SECONDS - (time.monotonic() - started)))
             except subprocess.TimeoutExpired as error:
                 if type(error.output) is bytes: raw_out = error.output
                 if type(error.stderr) is bytes: raw_err = error.stderr
-                raise
-        result["child"]["communicate_completed"] = True
-        result["child"].update({"returncode": process.returncode, "waited": type(process.returncode) is int})
-        require(len(raw_out) <= MAX_BYTES and len(raw_err) <= MAX_BYTES, "Timer raw output bound")
-        if raw_out: result["measurement"] = json.loads(raw_out)
-        require(not result["child"]["timeout"] and type(process.returncode) is int and process.returncode == 0 and raw_err == b"", "Timer child incomplete")
-        value = validate_measurement(result["measurement"])
-        require(value["source_before"] == value["source_after"] == result["source_before"]
-                and value["runtime_before"] == value["runtime_after"] == result["runtime_before"]
-                and value["loaded_primary_dll"] == result["runtime_before"]["primary_dll"]
-                and value["winmm_before"] == value["winmm_after"] and value["winmm_before"]["path"] == value["loaded_winmm"], "Child source/runtime/API afterproof")
-        result["status"] = SUCCESS
+                result["child"].update({"timeout": True, "kill_requested": True}); process.kill()
+                try:
+                    raw_out, raw_err = process.communicate(timeout=max(0.001, WALL_SECONDS - 2 - (time.monotonic() - started)))
+                except subprocess.TimeoutExpired as error:
+                    if type(error.output) is bytes: raw_out = error.output
+                    if type(error.stderr) is bytes: raw_err = error.stderr
+                    raise
+            result["child"]["communicate_completed"] = True
+            result["child"].update({"returncode": process.returncode, "waited": type(process.returncode) is int})
+            require(len(raw_out) <= MAX_BYTES and len(raw_err) <= MAX_BYTES, "Timer raw output bound")
+            if raw_out: result["measurement"] = json.loads(raw_out)
+            require(not result["child"]["timeout"] and type(process.returncode) is int and process.returncode == 0 and raw_err == b"", "Timer child incomplete")
+            value = validate_measurement(result["measurement"])
+            require(value["source_before"] == value["source_after"] == result["source_before"]
+                    and value["runtime_before"] == value["runtime_after"] == result["runtime_before"]
+                    and value["loaded_primary_dll"] == result["runtime_before"]["primary_dll"]
+                    and value["winmm_before"] == value["winmm_after"] and value["winmm_before"]["path"] == value["loaded_winmm"], "Child source/runtime/API afterproof")
+            result["status"] = SUCCESS
     except Exception as error:
         result["error"] = type(error).__name__ + ": " + str(error)
     finally:

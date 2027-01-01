@@ -7,10 +7,9 @@ import { ROP1_PACK } from '../../../src/game/registry.js';
 import { decodeFunctionChunk, parseConditionChunk } from '../../../src/game/script.js';
 import { insertItem, setSwitchEvent } from '../../../src/game/state.js';
 import { GameSession } from '../../../src/game/vm.js';
-import { mountMiniGame } from '../../../src/minigames/view.js';
+import { miniSurfaceFbOf, mountMiniGame } from '../../../src/minigames/view.js';
 import { createBitmapFont } from '../../../src/render/font.js';
 import { creditsPlan, paintCreditsPlan } from '../../../src/render/native-credits.js';
-import { native565RasterCanvas } from '../../../src/render/native-presentation.js';
 import { Renderer, titleBannerPlan } from '../../../src/render/renderer.js';
 import { getEndingDsc, getKeywordDsc, getKeywordSubject, loadCatalogs } from '../../../src/resources/catalogs.js';
 import { loadLinkedText } from '../../../src/resources/linked-text.js';
@@ -4714,8 +4713,6 @@ async function settle(dom) {
   for (let i = 0; i < 4; i += 1) await new Promise((r) => setTimeout(r, 0));
 }
 
-const pixelsOf = (ctx, x, y, w, h) => ctx.getImageData(x, y, w, h).data;
-
 describe('Approved ROP1-B258: Break shake clears the uncovered edge strip', () => {
   it('a shaken frame has black uncovered columns and the shifted cache elsewhere', async (t) => {
     const dom = installDom(t);
@@ -4739,15 +4736,25 @@ describe('Approved ROP1-B258: Break shake clears the uncovered edge strip', () =
     assert.equal(handle.session.snapshot().popup, -1);
 
     const visible = byClass(root, 'mg-wall')[0];
-    const raster = native565RasterCanvas(visible);
-    assert.notEqual(raster, visible, 'Pack-1 drawing lands on the persistent raster');
-    const ctx = raster.getContext('2d');
-    const pixel = (x, y) => [...ctx.getImageData(x, y, 1, 1).data];
+    const fb = miniSurfaceFbOf(visible);
+    assert.ok(fb, 'Pack-1 drawing lands on the persistent RGB565 framebuffer');
+    // fb stores RGB565 words; expand with the UNORM display formula from
+    // fb565.js (R5_DISPLAY/G6_DISPLAY: Math.round(i * 255 / 31|63)), so the
+    // gray-79 rule bar reads back as its quantized word expanded.
+    const pixel = (x, y) => {
+      const word = fb.words[y * fb.width + x];
+      return [
+        Math.round(((word >>> 11) & 0x1f) * 255 / 31),
+        Math.round(((word >>> 5) & 0x3f) * 255 / 63),
+        Math.round((word & 0x1f) * 255 / 31),
+        255,
+      ];
+    };
 
     // A non-shake frame: the HUD rule bar y=25 spans x0..239, including x=239.
     handle.session.counters[0] = 14;
     handle.controller.sync();
-    assert.deepEqual(pixel(239, 25), [79, 79, 79, 255], 'rule bar reaches the right edge');
+    assert.deepEqual(pixel(239, 25), [74, 77, 74, 255], 'rule bar reaches the right edge');
     assert.deepEqual(pixel(239, 26), [0, 0, 0, 255]);
 
     // 15th hit: Break[0xb]=5 (MiniGame_KeyProc 0x54d34..0x54d3c) arms the shake.
@@ -4762,7 +4769,7 @@ describe('Approved ROP1-B258: Break shake clears the uncovered edge strip', () =
           `uncovered right column (${x},${y}) is black, not the previous frame`);
       }
     }
-    assert.deepEqual(pixel(234, 25), [79, 79, 79, 255], 'the shifted cache keeps the rule bar at x=234');
+    assert.deepEqual(pixel(234, 25), [74, 77, 74, 255], 'the shifted cache keeps the rule bar at x=234');
     assert.deepEqual(pixel(235, 26), [0, 0, 0, 255]);
 
     // Second pass: remaining 3, sample (0,4); the top 4 rows are uncovered.
@@ -4770,7 +4777,7 @@ describe('Approved ROP1-B258: Break shake clears the uncovered edge strip', () =
     for (let y = 0; y < 4; y += 1) {
       for (const x of [0, 120, 239]) assert.deepEqual(pixel(x, y), [0, 0, 0, 255]);
     }
-    assert.deepEqual(pixel(239, 29), [79, 79, 79, 255], 'cache shifted down by 4 keeps the bar at y=29');
+    assert.deepEqual(pixel(239, 29), [74, 77, 74, 255], 'cache shifted down by 4 keeps the bar at y=29');
 
     // Third pass: remaining 2, sample (-3,2); right 3 columns and top 2 rows.
     ck.frames(1);
@@ -4781,16 +4788,16 @@ describe('Approved ROP1-B258: Break shake clears the uncovered edge strip', () =
     // Fourth pass: remaining 1, sample (0,0): no strip exists and the packet
     // must be pixel-identical to a plain repaint of the same state.
     ck.frames(1);
-    assert.deepEqual(pixel(239, 25), [79, 79, 79, 255], 'a zero offset covers every pixel');
-    const settled = Buffer.from(pixelsOf(ctx, 0, 0, 240, 400));
+    assert.deepEqual(pixel(239, 25), [74, 77, 74, 255], 'a zero offset covers every pixel');
+    const settled = Buffer.from(fb.words.slice());
     handle.controller.sync();
-    assert.equal(Buffer.compare(settled, Buffer.from(pixelsOf(ctx, 0, 0, 240, 400))), 0,
+    assert.equal(Buffer.compare(settled, Buffer.from(fb.words.slice())), 0,
       'offset (0,0) frames and non-shake repaints stay pixel-identical');
 
     // Fifth pass clears the shake (remaining 0) and draws unshifted.
     ck.frames(1);
-    assert.deepEqual(pixel(239, 25), [79, 79, 79, 255]);
-    assert.deepEqual(pixel(0, 25), [79, 79, 79, 255]);
+    assert.deepEqual(pixel(239, 25), [74, 77, 74, 255]);
+    assert.deepEqual(pixel(0, 25), [74, 77, 74, 255]);
   });
 });
     });

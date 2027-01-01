@@ -148,7 +148,7 @@ export async function replayMiniPopups(root, host, modules, texts) {
       } return e;
     };
     try {
-      h = createMiniExitHost(host, modules, env, id, { beforeMount(c) {
+      h = createMiniExitHost(host, modules, env, id, { nativeRgb565Presentation: false, beforeMount(c) {
         c.childItems = name => name === 'p/RMGC' ? [null, null, null, null, { url: arrowRecord.src, format: arrowRecord.format }] : [];
         c.bitmapFont = { ...modules.bitmapFont, drawGlyph(ctx, ch, x, y, color) {
           const owner = owners.get(ctx); if (owner) owner.glyphs.push({ ch, x, y, color });

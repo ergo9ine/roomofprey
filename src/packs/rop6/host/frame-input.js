@@ -52,6 +52,7 @@ import {
   paintRop6EntryModal,
 } from './entry-modal.js';
 import { warmRop6UpcomingEntryGuide } from './entry-guide.js';
+import { createRop6CollectionScrollController } from './collection-scroll.js';
 
 /** [P0-09] Credits-skip hold restore: a held press (2x) always returns to
  *  1x staff speed on release/cancel, even when the finger left the panel. */
@@ -459,6 +460,7 @@ function installPointerDown(c) {
     if (c.titleHosts) c.titleHosts.formHost.handleInput({ kind: 'touch', phase: 'press', x: p.x, y: p.y });
   };
   const legMainMenu = (p, ev) => {
+    c.rop6CollectionScroll?.down(p, ev);
     const screen = c.rop6HostState.hub.screen;
     const ov = c.rop6HostState.overlays;
     // A press over cash help owns this pointer for its release
@@ -499,6 +501,7 @@ function installPointerDown(c) {
     if (w.includes('goal') && !itemPop?.pop) ov.focusDown?.set(pid, 'goal');
   };
   const legPlay = (p, ev) => {
+    c.rop6CollectionScroll?.down(p, ev);
     // [P0-09] pointerdown routing for the two live overlay lanes: the
     // skipui panel press holds 2x staff speed, and a mono press reaches
     // the narration lane (its release leg dismisses/reveals).
@@ -569,8 +572,9 @@ function installPointerUpModes(c) {
     if (!c.play) return false;
     const dp = c.rop6ToDesign(p);
     if (typeof c.rop6HostState.overlays.upPointerId !== 'undefined') c.rop6HostState.overlays.upPointerId = ev.pointerId ?? 0;
-    if (rop6OverlayTap(dp.x, dp.y)) { rop6OverlayUpFire(); c.pointerDown = null; return true; }
+    if (rop6OverlayTap(dp.x, dp.y)) { c.rop6CollectionScroll?.cancel(); rop6OverlayUpFire(); c.pointerDown = null; return true; }
     if (rop6MainMenuModalTap(dp)) return false;
+    if (c.rop6CollectionScroll?.up(ev)) return false;
     const screen = c.rop6HostState.hub.screen;
     if (screen && screen.kind === 'theater') {
       const t = c.rop6TmTap(dp.x, dp.y, undefined, true);
@@ -640,11 +644,13 @@ function installPlayUpCore(c) {
   const rop6PlayUpOverlay = (dp, ev) => {
     if (typeof c.rop6HostState.overlays.upPointerId !== 'undefined') c.rop6HostState.overlays.upPointerId = ev.pointerId ?? 0;
     if (!c.rop6OverlayTap(dp.x, dp.y)) return false;
+    c.rop6CollectionScroll?.cancel();
     canvas.dataset.rop6Fire = `tap:overlay:${canvas.dataset.rop6Popup || canvas.dataset.rop6Mono || canvas.dataset.rop6Banner || canvas.dataset.rop6ItemPop}`;
     c.pointerDown = null;
     return true;
   };
-  const rop6PlayMenuUp = (dp) => {
+  const rop6PlayMenuUp = (dp, ev) => {
+    if (c.rop6CollectionScroll?.up(ev)) { c.rop6PpTakeTrail(); c.pointerDown = null; return true; }
     const trail = c.rop6PpTakeTrail();
     c.rop6PpMenuTapAt(dp.x, dp.y);
     const menuMode = c.rop6HostState.ingame.menuMode;
@@ -668,7 +674,7 @@ function installPlayUpCore(c) {
     c.rop6PpTakeTrail?.();
     return true;
   };
-  const rop6PlayUpModal = (dp) => {
+  const rop6PlayUpModal = (dp, ev) => {
     const play = c.play;
     if (rop6TutorialReleaseClaim(play)) return true;
     if (rop6HandlePlayModalUp({
@@ -682,7 +688,7 @@ function installPlayUpCore(c) {
       c.pointerDown = null;
       return true;
     }
-    if (c.rop6HostState.ingame.menu) return rop6PlayMenuUp(dp);
+    if (c.rop6HostState.ingame.menu) return rop6PlayMenuUp(dp, ev);
     if (c.rop6HostState.ingame.inven) {
       c.rop6PpInvenTapAt(dp.x, dp.y);
       canvas.dataset.rop6Fire = `tap:inven:${canvas.dataset.rop6InvenTap || ''}`;
@@ -804,7 +810,7 @@ function installPlayWaitUp(c) {
     if (c.rop6PlayUpQteClaim(p, ev)) return true;
     const dp = c.rop6ToDesign(p);
     if (c.rop6PlayUpOverlay(dp, ev)) return true;
-    if (c.rop6PlayUpModal(dp)) return true;
+    if (c.rop6PlayUpModal(dp, ev)) return true;
     if (c.rop6PlayUpTalent(dp)) return true;
     return rop6PlayWaitUp(dp, p, c.play, ev);
   };
@@ -895,7 +901,9 @@ function installFrontierUp(c) {
 function installPointerMoveCancel(c) {
   const { canvasPoint } = c;
   const onPointerMove = (ev) => {
-    if (!c.gate.isCurrent(c.token) || !c.rop6TheaterHost.isDown() || !c.guestInputAllowed()) return;
+    if (!c.gate.isCurrent(c.token) || !c.guestInputAllowed()) return;
+    if (c.rop6CollectionScroll?.move(ev)) return;
+    if (!c.rop6TheaterHost.isDown()) return;
     const screen = c.rop6HostState.hub.screen;
     if (c.mode !== 'mainmenu' || !screen || screen.kind !== 'theater' || !screen.screen) { c.rop6TheaterHost.clearDown(); return; }
     if (ev.pointerType === 'mouse' && (ev.buttons === 0 || ev.buttons == null)) return;
@@ -904,13 +912,15 @@ function installPointerMoveCancel(c) {
     const tm = screen.screen.touchMove(dp.x, dp.y);
     if (tm?.audio && c.play && c.play.audio) c.rop6TmAudio(tm.audio);
   };
+  const onWheel = (ev) => c.rop6CollectionScroll?.wheel(ev);
   const onPointerCancel = () => {
+    c.rop6CollectionScroll?.cancel();
     c.pointerDown = null;
     c.rop6HostState.ingame.choice.capture = null;
     rop6RestoreSkipUi(c);
     c.rop6TheaterHost.clearDown();
   };
-  Object.assign(c, { onPointerMove, onPointerCancel });
+  Object.assign(c, { onPointerMove, onPointerCancel, onWheel });
 }
 
 /** @param {any} c */
@@ -1087,6 +1097,7 @@ function installGestureCancel(c) {
     state.ingame.qte.downFed = false;
     c.pointerDown = null;
     state.ingame.choice.capture = null;
+    c.rop6CollectionScroll?.cancel();
     rop6RestoreSkipUi(c);
     state.ingame.talent.down = null;
     if (typeof state.overlays.focusDown !== 'undefined') state.overlays.focusDown.clear();
@@ -1707,7 +1718,7 @@ function installTickBody(c) {
     if (c.mode !== 'screenrate' && c.mode !== 'mainmenu' && c.mode !== 'episode' && c.play) publishRop6PaintedOverlays(c);
   };
   const rop6TkTickBody = () => {
-    if (!gate.isCurrent(token)) { canvas.removeEventListener('pointerdown', c.onPointerDown); canvas.removeEventListener('pointerup', c.onPointerUp); canvas.removeEventListener('pointercancel', c.onPointerCancel); canvas.removeEventListener('lostpointercapture', c.onPointerCancel); return false; }
+    if (!gate.isCurrent(token)) { canvas.removeEventListener('pointerdown', c.onPointerDown); canvas.removeEventListener('pointerup', c.onPointerUp); canvas.removeEventListener('pointercancel', c.onPointerCancel); canvas.removeEventListener('lostpointercapture', c.onPointerCancel); canvas.removeEventListener('wheel', c.onWheel); return false; }
     try { // [p6-RB] PH-11: the body is guarded (closed below, before the coupon paint) — one exception never ends the rAF chain
       if (rop6GuestStopped()) return true;
       c.assetsHost?.rop6VpfImages?.beginFrame?.();
@@ -1736,6 +1747,7 @@ function installFramePresenter(c) {
     canvas.removeEventListener('pointerup', c.onPointerUp);
     canvas.removeEventListener('pointercancel', c.onPointerCancel);
     canvas.removeEventListener('lostpointercapture', c.onPointerCancel);
+    canvas.removeEventListener('wheel', c.onWheel);
   };
   const rop6FrameStoppedPoll = () => {
     try { c.rop6DcPoll(); } catch (err) { c.rop6Rb.frameFault(err, 'dc-poll'); }
@@ -1801,6 +1813,7 @@ export function createRop6FrameInputHost(deps) {
   installPointerEpisode(c);
   installTrailBacking(c);
   installTrailFingers(c);
+  c.rop6CollectionScroll = createRop6CollectionScrollController(c);
   installPointerDown(c);
   installPointerUpModes(c);
   installPlayUpCore(c);
@@ -1827,6 +1840,7 @@ export function createRop6FrameInputHost(deps) {
     onPointerUp: c.onPointerUp,
     onPointerMove: c.onPointerMove,
     onPointerCancel: c.onPointerCancel,
+    onWheel: c.onWheel,
     rop6PpDown: c.rop6PpDown,
     rop6PpMove: c.rop6PpMove,
     rop6PpCancel: c.rop6PpCancel,

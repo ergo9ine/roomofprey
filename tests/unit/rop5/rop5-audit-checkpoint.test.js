@@ -220,6 +220,73 @@ test('Extra #12/#15: arrows, all 55 icon mappings and unread status use the chos
   assert.equal(view.page, 9);
 });
 
+test('Extra read: router title-column taps clear unread and invoke onExtraRead for every category', () => {
+  const state = buildRoP5ExtraState(boot.tables, { 0: [0], 1: [0], 2: [0], 3: [0] }, { unread: true });
+  const panels = ['EndingBtn', 'AchievementBtn', 'ArtworkBtn', 'SoundBtn'];
+  for (const category of [0, 1, 2, 3]) {
+    const calls = [];
+    const endingCalls = [];
+    const router = createRoP5FormRouter({
+      forms,
+      tables: boot.tables,
+      surface,
+      extra: state,
+      onExtraRead: (kind, idx) => calls.push([kind, idx]),
+      onEndingRead: (idx) => endingCalls.push(idx),
+    });
+    const tapAt = (x, y) => { router.press(x, y); return router.release(x, y); };
+    assert.equal(router.open('extra').opened, true);
+    const medallion = router.rowsOf('extra').find((r) => r.panel === panels[category]);
+    assert.ok(medallion, `hub medallion ${panels[category]} exists`);
+    tapAt(
+      medallion.rect.x + Math.floor(medallion.rect.w / 2),
+      medallion.rect.y + Math.floor(medallion.rect.h / 2),
+    );
+    for (let i = 0; i < 9; i++) router.tick();
+    assert.equal(router.vmViewOf('extra').formId, 49 + category);
+    const item = router.rowsOf('extra').find((r) => r.kind === 'item' && r.id === 0);
+    assert.ok(item, `category ${category} first item row exists`);
+    assert.equal(item.hitRect, undefined, `category ${category} row has no icon-only hitRect`);
+    assert.ok(720 >= item.rect.x && 720 < item.rect.x + item.rect.w, 'x=720 is inside the row rect');
+    tapAt(720, item.rect.y + 35);
+    assert.deepEqual(calls, [[category, 0]], `onExtraRead(${category}, 0) invoked`);
+    assert.deepEqual(endingCalls, [], 'onExtraRead supersedes the ending-only callback');
+    const vm = router.vmViewOf('extra');
+    assert.equal(vm.categories[category].items[0].unread, false, `category ${category} item read`);
+    assert.equal(vm.categories[category].unread, 0, `category ${category} unread drained`);
+    assert.equal(vm.selected, 0);
+    if (category >= 2) {
+      assert.equal(vm.categories[category].folders[0].unread, false, `category ${category} folder badge cleared`);
+      assert.equal(vm.categories[category].folders[0].unreadCount, 0, `category ${category} folder count drained`);
+      assert.equal(vm.categories[category].folders[0].items[0].unread, false, `category ${category} folder entry read`);
+    }
+    router.close();
+  }
+});
+
+test('Extra read: play.markExtraRead transitions 1->2, saves, and persists across reload', () => {
+  const { play, run, storage } = makePlay();
+  play.setChapter(1);
+  play.startBlock(1018);
+  run(180);
+  assert.equal(play.extraOf(1, 40), 1, 'block 1018 grants achievement 40 as unread (op210)');
+  assert.equal(play.markExtraRead(4, 40), false, 'out-of-range kind is refused');
+  assert.equal(play.markExtraRead(1, 41), false, 'a locked achievement is not granted');
+  const savesBefore = play.status().saves.length;
+  assert.equal(play.markExtraRead(1, 40), true);
+  assert.equal(play.extraOf(1, 40), 2, 'unread achievement transitions 1 -> 2');
+  assert.equal(play.status().saves.length, savesBefore + 1, 'marking triggers exactly one save');
+  const lastSave = play.status().saves.at(-1);
+  assert.equal(lastSave.saveType, 2);
+  assert.equal(lastSave.via, 'cGameExtraMenu_Handler1::__Proc_ItemSelected @0x1320f4');
+  assert.ok(lastSave.keys.includes('roomofprey5.sfa'), 'save writes the sfa record');
+  assert.equal(play.markExtraRead(1, 40), false, 'an already-read achievement is a no-op');
+  const reloaded = makePlay(storage).play;
+  reloaded.restoreSave();
+  assert.equal(reloaded.extraOf(1, 40), 2, 'read state persists across save/reload');
+  assert.equal(reloaded.extraOf(1, 41), 0, 'unrelated achievement stays locked after reload');
+});
+
 test('subfield #04: all twelve op250 sites mount their own field and leave the wait', () => {
   const sites = boot.script.decoded.chunks.flatMap((chunk) => chunk.blocks)
     .flatMap((block) => block.commands.filter((c) => c.op === 250)

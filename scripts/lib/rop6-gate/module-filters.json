@@ -9,6 +9,8 @@
     "rop6-cf-cases.mjs": "rop6-",
     "rop6-ci-cases.mjs": "rop6-",
     "rop6-dc-cases.mjs": "rop6-",
+    "rop6-fc-cases.mjs": "rop6-fc-",
+    "rop6-fcm-cases.mjs": "rop6-fcm-",
     "rop6-tm-cases.mjs": "rop6-"
   }
 }

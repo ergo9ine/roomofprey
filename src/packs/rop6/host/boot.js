@@ -1835,6 +1835,7 @@ function rop6CreateSceneFxState(surface, patchPolicy = null) {
     fieldZoom: { fieldView: null, pct: 100 },
     holdMotionParks: false, // [P0-09] synced from rt by boot-state/rop6TickScene
     fieldZoomAnim: null, flashlightAnim: null, flashlightEnable: null,
+    fieldMove: null,
     lastPanStep: { x: 0, y: 0 },
     portraitAnim: new Map(),
     typingFont: createRoP6TypingFont({ patchPolicy }),
@@ -1862,6 +1863,7 @@ function rop6ResetSceneFx(sceneFx) {
   sceneFx.fieldShake = { on: false, x: 0, y: 0 };
   sceneFx.fieldZoom = { fieldView: null, pct: 100 };
   sceneFx.fieldZoomAnim = null; sceneFx.flashlightAnim = null; sceneFx.flashlightEnable = null; // [P0-09] hold flag itself survives the reset
+  sceneFx.fieldMove = null;
   sceneFx.lastPanStep = { x: 0, y: 0 };
   sceneFx.portraitAnim.clear();
   sceneFx.manualTypingPause = false;
@@ -2000,23 +2002,45 @@ function rop6ApplyStaffStart(sceneFx, tables, e) {
   sceneFx.staffroll = { active: lines.length > 0, lo, hi, lines, scrollY: sceneFx.surface.height, alpha: 100 };
 }
 
-function rop6BuildPanPoints(view, tx, ty, n) {
-  const steps = Math.max(1, n | 0);
-  const sx = view.cam.x + view.viewW / 2;
-  const sy = view.cam.y + view.viewH / 2;
-  const totalX = tx - sx;
-  const totalY = ty - sy;
-  const pts = [];
-  let prevX = 0;
-  let prevY = 0;
-  for (let i = 1; i <= steps; i += 1) {
-    const curX = Math.round((totalX * i) / steps);
-    const curY = Math.round((totalY * i) / steps);
-    pts.push([curX - prevX, curY - prevY]);
-    prevX = curX;
-    prevY = curY;
+function rop6FieldCamLimit(fieldView) {
+  const fw = fieldView.real && Number.isFinite(fieldView.real.w) ? fieldView.real.w : fieldView.header.w;
+  const fh = fieldView.real && Number.isFinite(fieldView.real.h) ? fieldView.real.h : fieldView.header.h;
+  return {
+    maxCamX: fw > fieldView.viewW ? fw - fieldView.viewW : 0,
+    maxCamY: fh > fieldView.viewH ? fh - fieldView.viewH : 0,
+  };
+}
+
+function rop6StartFieldMove(sceneFx, fieldView, tx, ty, rawSteps) {
+  const { maxCamX, maxCamY } = rop6FieldCamLimit(fieldView);
+  const toX = Math.max(0, Math.min(maxCamX, Math.trunc(tx - fieldView.viewW / 2)));
+  const toY = Math.max(0, Math.min(maxCamY, Math.trunc(ty - fieldView.viewH / 2)));
+  const fromX = fieldView.cam.x | 0;
+  const fromY = fieldView.cam.y | 0;
+  if (toX === fromX && toY === fromY) {
+    sceneFx.fieldMove = null;
+    return;
   }
-  return pts;
+  const steps = sceneFx.holdMotionParks === true ? Math.max(1, rawSteps | 0) : 1;
+  if (steps <= 1) {
+    sceneFx.fieldMove = null;
+    roP6FieldCameraFocus(fieldView, toX + fieldView.viewW / 2, toY + fieldView.viewH / 2);
+    return;
+  }
+  sceneFx.fieldMove = { fieldView, fromX, fromY, toX, toY, steps, elapsed: 0, done: false };
+}
+
+function rop6StepFieldMove(sceneFx, fieldView) {
+  const anim = sceneFx.fieldMove;
+  if (!anim || anim.done) return;
+  const view = fieldView || anim.fieldView;
+  if (!view || view !== anim.fieldView) { sceneFx.fieldMove = null; return; }
+  anim.elapsed += 1;
+  const done = anim.elapsed >= anim.steps;
+  const cx = done ? anim.toX : Math.round(anim.fromX + ((anim.toX - anim.fromX) * anim.elapsed) / anim.steps);
+  const cy = done ? anim.toY : Math.round(anim.fromY + ((anim.toY - anim.fromY) * anim.elapsed) / anim.steps);
+  roP6FieldCameraFocus(view, cx + view.viewW / 2, cy + view.viewH / 2);
+  if (done) sceneFx.fieldMove = { ...anim, done: true };
 }
 
 /** Enqueue owed net tasks from tick emits outside `tick#2` (`@0x1485da` / `op 114/116/198/246/247`). */
@@ -2165,6 +2189,7 @@ function rop6ApplyCamFocusEvent(sceneFx, op, args, fieldView) {
     return true;
   }
   if (op === 91) {
+    sceneFx.fieldMove = null;
     const pt = rop6FieldObjCenter(fieldView, args[0]);
     if (fieldView && pt) roP6FieldCameraFocus(fieldView, pt.x, pt.y);
     rop6ApplyFieldZoom(sceneFx, fieldView, args[0], 130);
@@ -2222,17 +2247,21 @@ function rop6ApplyFieldOrCamEvent(sceneFx, e, fieldView) {
   if (op === 80 || op === 82) {
     const pt = rop6FieldObjCenter(fieldView, args[0]);
     if (!pt) return;
-    const n = Math.max(1, args[1] | 0);
-    roP6FieldSetPanList(fieldView, rop6BuildPanPoints(fieldView, pt.x, pt.y, n), n);
+    rop6StartFieldMove(sceneFx, fieldView, pt.x, pt.y, Math.max(1, args[1] | 0));
   } else if (op === 81 || op === 83) {
-    const n = Math.max(1, args[2] | 0);
-    roP6FieldSetPanList(fieldView, rop6BuildPanPoints(fieldView, rop6S16(args[0]), rop6S16(args[1]), n), n);
+    const z = fieldView.zoom > 0 ? fieldView.zoom : 100;
+    const tx = Math.trunc(0.5 + (rop6S16(args[0]) * z) / 100);
+    const ty = Math.trunc(0.5 + (rop6S16(args[1]) * z) / 100);
+    rop6StartFieldMove(sceneFx, fieldView, tx, ty, Math.max(1, args[2] | 0));
   } else if (op === 84) {
+    sceneFx.fieldMove = null;
     const pt = rop6FieldObjCenter(fieldView, args[0]);
     if (pt) roP6FieldCameraFocus(fieldView, pt.x, pt.y);
   } else if (op === 85) {
+    sceneFx.fieldMove = null;
     rop6ApplyFieldZoom(sceneFx, fieldView, args[0], rop6S16(args[1]), args[2]);
   } else if (op === 88) {
+    sceneFx.fieldMove = null;
     roP6FieldCameraFocus(fieldView, fieldView.header.w >> 1, fieldView.header.h >> 1);
   }
 }
@@ -2481,11 +2510,8 @@ function rop6StepSceneFx(sceneFx, ctx) {
     sceneFx.portraitAnim.set(charId, { ...st, mode: r.mode, d: r.d, motion: r.motion, cutIdx: r.cut.cutIdx, tick: r.cut.tick, slide: r.slide, jitterDrawn: r.jitterDrawn });
   }
   if (ctx.typingActive && !rop6MonoTypedHidden(sceneFx.mono)) sceneFx.typingFont.draw({ pause: Boolean(ctx.backlogOpen || sceneFx.manualTypingPause) });
-  if (ctx.fieldView) {
-    const step = roP6FieldStepPan(ctx.fieldView);
-    sceneFx.lastPanStep = step;
-    if (step.x || step.y) roP6FieldCameraFocus(ctx.fieldView, ctx.fieldView.cam.x + ctx.fieldView.viewW / 2 + step.x, ctx.fieldView.cam.y + ctx.fieldView.viewH / 2 + step.y);
-  }
+  rop6StepFieldMove(sceneFx, ctx.fieldView);
+  if (ctx.fieldView) sceneFx.lastPanStep = roP6FieldStepPan(ctx.fieldView);
   if (sceneFx.mono && !ctx.waits.includes('mono')) sceneFx.mono = null;
 }
 

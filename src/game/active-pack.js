@@ -122,7 +122,9 @@ export function parseGameSelection(search = '') {
   return { gameId, selector: params.has('select') };
 }
 
+/** @type {any} */
 let defaultActivePack = null;
+/** @type {any} */
 let activeGamePack = null;
 
 /** Publish the fallback pack getActiveGamePack() resolves to before the
@@ -150,6 +152,7 @@ export function setActiveGamePack(pack) {
   return activeGamePack;
 }
 
+/** @returns {any} */
 export function getActiveGamePack() {
   return activeGamePack ?? defaultActivePack;
 }

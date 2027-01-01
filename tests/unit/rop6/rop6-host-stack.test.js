@@ -1378,6 +1378,151 @@ test('host stack: an empty exit cut is ready and requests no image while unavail
 });
 
 /**
+ * Distinct image pairs across every cut of set 2 data 0 (real blob facts).
+ * @param {any} parsed
+ * @returns {string[]}
+ */
+function set2Data0ImagePairs(parsed) {
+  const imageSetNo = parsed.header.imageSetNo;
+  const pairs = new Set();
+  for (const cut of parsed.spriteDatas[0].cuts) {
+    const parts = parsed.frames[cut.frame]?.parts;
+    if (!Array.isArray(parts)) continue;
+    for (const part of parts) {
+      if (Number.isInteger(part?.image) && part.image >= 0) pairs.add(`${imageSetNo}/${part.image}`);
+    }
+  }
+  return [...pairs];
+}
+
+/**
+ * First tick selecting one cut index of a sprite data.
+ * @param {any} parsed
+ * @param {number} dataIdx
+ * @param {number} wantCut
+ * @returns {number}
+ */
+function tickForCutIndex(parsed, dataIdx, wantCut) {
+  const cuts = parsed.spriteDatas[dataIdx].cuts;
+  const period = rop6CutPeriodTicks(cuts);
+  for (let tick = 0; tick < period; tick += 1) {
+    if (roP6CutAtTick(cuts, tick) === wantCut) return tick;
+  }
+  return -1;
+}
+
+test('host stack: steady blit prefetches every cut and falls back to the nearest earlier ready cut', async () => {
+  const { c, ctx2d } = createHostStackFixture();
+  const draws = [];
+  const imageCalls = [];
+  ctx2d.drawImage = (...args) => { draws.push(args); };
+  ctx2d.translate = () => {};
+  ctx2d.scale = () => {};
+  ctx2d.rotate = () => {};
+  const parsed2 = parseRoP6SpriteSet(readA6('blobs/sprite.png/1_2.bin'), 2);
+  const imageSet2 = parsed2.header.imageSetNo;
+  const distinctPairs = set2Data0ImagePairs(parsed2);
+  // Cut 4 is the first cut needing image 5; holding 5/6/7 loading leaves
+  // cuts 0-3 ready while the active cut (and its later siblings) load.
+  const heldPairs = new Set([`${imageSet2}/5`, `${imageSet2}/6`, `${imageSet2}/7`]);
+  c.fetchBytes6 = async (rel) => readA6(rel);
+  c.boot.assets.loadImage = async (imageSet, img) => {
+    const pair = `${imageSet}/${img}`;
+    imageCalls.push(pair);
+    if (heldPairs.has(pair)) await new Promise(() => {});
+    const size = 40 + img;
+    return { w: size, h: size, rgba: new Uint8Array(4) };
+  };
+  withHostStackDom(() => installRop6HostStack(c));
+  c.assetsHost.rop6VpfSpriteEnsure(2);
+  await waitForHostStack(
+    () => c.assetsHost.rop6VpfSpriteSets.get(2)?.st === 'ready',
+    'sprite set 2 metadata',
+  );
+  const tick4 = tickForCutIndex(parsed2, 0, 4);
+  assert.ok(tick4 >= 0, 'set 2 data 0 reaches cut 4');
+  draws.length = 0;
+  imageCalls.length = 0;
+  const cold = c.assetsHost.rop6VpfSteadyBlit([{ set: 2, data: 0 }], 0, { x: 0, y: 0 }, tick4);
+  assert.equal(cold, 'loading', 'a cold active cut stays loading while sibling cuts prefetch');
+  for (const pair of distinctPairs) {
+    assert.ok(imageCalls.includes(pair), `the first draw prefetches ${pair} from a sibling cut`);
+  }
+  await waitForHostStack(
+    () => [`${imageSet2}/0`, `${imageSet2}/2`, `${imageSet2}/3`, `${imageSet2}/4`, `${imageSet2}/8`]
+      .every((pair) => c.assetsHost.rop6VpfImages.peek(pair)?.st === 'ready'),
+    'cuts 0-3 images ready',
+  );
+  draws.length = 0;
+  const fellBack = c.assetsHost.rop6VpfSteadyBlit([{ set: 2, data: 0 }], 0, { x: 0, y: 0 }, tick4);
+  assert.equal(fellBack, 'ready', 'the nearest ready cut draws instead of a blank frame');
+  const widths = draws.map((args) => args[0]?.width);
+  assert.ok(draws.length > 0, 'the fallback cut paints');
+  assert.ok(widths.includes(44), `cut 3 paints image 4 (width 44), got widths ${JSON.stringify(widths)}`);
+  assert.equal(widths.includes(43), false, `cut 0 image 3 (width 43) is not the fallback, got widths ${JSON.stringify(widths)}`);
+});
+
+test('host stack: an animating sprite stays pinned under frame-cache pressure and becomes evictable after it stops', async () => {
+  const { c, ctx2d } = createHostStackFixture();
+  ctx2d.drawImage = () => {};
+  ctx2d.translate = () => {};
+  ctx2d.scale = () => {};
+  ctx2d.rotate = () => {};
+  const parsed2 = parseRoP6SpriteSet(readA6('blobs/sprite.png/1_2.bin'), 2);
+  const distinctPairs = set2Data0ImagePairs(parsed2);
+  c.fetchBytes6 = async (rel) => readA6(rel);
+  c.boot.assets.loadImage = async (imageSet, img) => {
+    const size = 40 + img;
+    return { w: size, h: size, rgba: new Uint8Array(4) };
+  };
+  withHostStackDom(() => installRop6HostStack(c));
+  c.assetsHost.rop6VpfSpriteEnsure(2);
+  await waitForHostStack(
+    () => c.assetsHost.rop6VpfSpriteSets.get(2)?.st === 'ready',
+    'sprite set 2 metadata',
+  );
+  const cache = c.assetsHost.rop6VpfImages;
+  const slots = [{ set: 2, data: 0 }];
+  cache.beginFrame();
+  const coldTick = tickForCutIndex(parsed2, 0, 0);
+  assert.equal(
+    c.assetsHost.rop6VpfSteadyBlit(slots, 0, { x: 0, y: 0 }, coldTick),
+    'loading',
+    'the first animated draw starts the sibling image loads',
+  );
+  await waitForHostStack(
+    () => distinctPairs.every((pair) => cache.peek(pair)?.st === 'ready'),
+    'every cut image ready',
+  );
+  for (const cut of [0, 1, 2, 3]) {
+    cache.beginFrame();
+    const tick = tickForCutIndex(parsed2, 0, cut);
+    assert.ok(tick >= 0, `set 2 data 0 reaches cut ${cut}`);
+    assert.equal(
+      c.assetsHost.rop6VpfSteadyBlit(slots, 0, { x: 0, y: 0 }, tick),
+      'ready',
+      `cut ${cut} draws while the animation runs`,
+    );
+    for (const pair of distinctPairs) {
+      assert.ok(cache.has(pair), `${pair} stays resident while the sprite draws every frame`);
+    }
+  }
+  const junk = { st: 'ready', im: { w: 1, h: 1, rgba: new Uint8Array(4) } };
+  cache.set('junk/pressure', junk, cache.maxBytes + 1024);
+  assert.ok(cache.bytes > cache.maxBytes, 'the pinned working set may exceed the nominal budget');
+  for (const pair of distinctPairs) {
+    assert.ok(cache.has(pair), `${pair} stays pinned under cache pressure`);
+  }
+  // Two frame boundaries without a draw expire the frame pins.
+  cache.beginFrame();
+  cache.beginFrame();
+  cache.set('junk/after', junk, cache.maxBytes * 2);
+  for (const pair of distinctPairs) {
+    assert.equal(cache.has(pair), false, `${pair} is evictable once the sprite stops drawing`);
+  }
+});
+
+/**
  * SET_08 tables holding the verified ingame entry row 1 for switch 1.
  * @returns {any}
  */

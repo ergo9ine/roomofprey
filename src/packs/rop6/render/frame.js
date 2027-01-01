@@ -159,6 +159,10 @@ export function withRoP6Clip(ctx, rect, fn) {
  * device panel/control clip around the part blits. Returns the part-draw
  * count; ink is measured on the raster (trap #7: a count is not a proof
  * pixels landed).
+ * @param {any} ctx
+ * @param {any} plan
+ * @param {{ image: any, clip?: { x: number, y: number, w: number, h: number } | null }} opts
+ * @returns {number}
  */
 export function paintRoP6FramePlanned(ctx, plan, { image, clip = null }) {
   if (!plan) return 0;

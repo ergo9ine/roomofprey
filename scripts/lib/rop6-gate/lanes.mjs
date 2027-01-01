@@ -329,10 +329,10 @@ export function laneTimeoutMs(selected, { scale = 1, cleanupMs = 45000, slackMs 
 // running a lane
 // ---------------------------------------------------------------------------
 
-export function laneCommand(root, lane, outDir) {
+export function laneCommand(root, lane, outDir, { workers = 1 } = {}) {
   return {
     file: process.execPath,
-    args: [qaHeadlessPath(root), '--filter', lane.filter, '--workers', '1', '--out', outDir],
+    args: [qaHeadlessPath(root), '--filter', lane.filter, '--workers', String(workers), '--out', outDir],
     env: cleanChildEnv({ QA_HEADLESS_CASES: lane.module }),
   };
 }

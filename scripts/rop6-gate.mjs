@@ -55,6 +55,7 @@ Usage: node scripts/rop6-gate.mjs [options]
   --drift-retries N      re-run a lane N times when only the source-drift gate failed (default 1)
   --unit-retries N       re-run a unit suite that FAILED up to N more times (default 0 = strict); a suite that only passes on a retry is reported FLAKY
   --lane-retries N       re-run a browser lane that FAILED up to N more times (default 0 = strict); a lane that only passes on a retry is reported FLAKY
+  --workers N            headless browser workers per lane (default 1, range 1..8)
   --fail-fast            stop after the first red stage
   --no-sweep             skip the leftover-process sweep after each lane and the unit stage (tests only)
   --worktree <path>      gate another git worktree (default: the tree this script lives in)
@@ -67,10 +68,45 @@ Usage: node scripts/rop6-gate.mjs [options]
 Exit: 0 green (known-red allowed), 1 red or incomplete, 2 usage or config error.
 Progress goes to stderr; the table (or --json) goes to stdout.`;
 
+function parseIntRange(flag, raw, min, max, errors) {
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < min || n > max) {
+    errors.push(`${flag} must be an integer ${min}..${max}`);
+    return null;
+  }
+  return n;
+}
+
+const BOOL_FLAG_PROPS = Object.freeze({
+  '--hygiene-all': 'hygieneAll', '--no-browser': 'noBrowser', '--pages': 'pages', '--pack1': 'pack1',
+  '--fail-fast': 'failFast', '--no-sweep': 'noSweep', '--json': 'json', '--list': 'list', '--help': 'help', '-h': 'help',
+});
+
+const VALUE_FLAG_HANDLERS = Object.freeze({
+  '--base': (val, opts) => { opts.base = val; },
+  '--exclude': (val, opts) => { opts.exclude.push(val); },
+  '--only': (val, opts) => { opts.only.push(...val.split(',').map((s) => s.trim()).filter(Boolean)); },
+  '--suite': (val, opts) => { opts.suite.push(val.replace(/\\/g, '/')); },
+  '--unit-jobs': (val, opts, errors) => { const n = parseIntRange('--unit-jobs', val, 1, 16, errors); if (n !== null) opts.unitJobs = n; },
+  '--unit-timeout-ms': (val, opts, errors) => { const n = parseIntRange('--unit-timeout-ms', val, 10000, 7200000, errors); if (n !== null) opts.unitTimeoutMs = n; },
+  '--timeout-scale': (val, opts, errors) => {
+    const n = Number(val);
+    if (!Number.isFinite(n) || n < 0.1 || n > 20) errors.push('--timeout-scale must be a number 0.1..20');
+    else opts.timeoutScale = n;
+  },
+  '--drift-retries': (val, opts, errors) => { const n = parseIntRange('--drift-retries', val, 0, 5, errors); if (n !== null) opts.driftRetries = n; },
+  '--unit-retries': (val, opts, errors) => { const n = parseIntRange('--unit-retries', val, 0, 3, errors); if (n !== null) opts.unitRetries = n; },
+  '--lane-retries': (val, opts, errors) => { const n = parseIntRange('--lane-retries', val, 0, 3, errors); if (n !== null) opts.laneRetries = n; },
+  '--worktree': (val, opts) => { opts.worktree = val; },
+  '--out': (val, opts) => { opts.out = val; },
+  '--config-dir': (val, opts) => { opts.configDir = val; },
+  '--compare': (val, opts) => { opts.compare = val; },
+});
+
 export function parseArgs(argv) {
   const opts = {
     base: null, hygieneAll: false, exclude: [], only: [], noBrowser: false, pages: false, pack1: false, suite: [],
-    unitJobs: 4, unitTimeoutMs: 3600000, timeoutScale: 1, driftRetries: 1, unitRetries: 0, laneRetries: 0, failFast: false, noSweep: false, worktree: null, out: null,
+    unitJobs: 4, unitTimeoutMs: 3600000, timeoutScale: 1, driftRetries: 1, unitRetries: 0, laneRetries: 0, workers: 1, failFast: false, noSweep: false, worktree: null, out: null,
     configDir: null, compare: null, json: false, list: false, help: false,
   };
   const errors = [];
@@ -95,36 +131,17 @@ export function parseArgs(argv) {
       }
       return n;
     };
+    if (Object.hasOwn(BOOL_FLAG_PROPS, a)) {
+      opts[BOOL_FLAG_PROPS[a]] = true;
+      continue;
+    }
+    if (Object.hasOwn(VALUE_FLAG_HANDLERS, a)) {
+      const v = value();
+      if (v !== null) VALUE_FLAG_HANDLERS[a](v, opts, errors);
+      continue;
+    }
     switch (a) {
-      case '--base': opts.base = value(); break;
-      case '--hygiene-all': opts.hygieneAll = true; break;
-      case '--exclude': { const v = value(); if (v !== null) opts.exclude.push(v); break; }
-      case '--only': { const v = value(); if (v !== null) opts.only.push(...v.split(',').map((s) => s.trim()).filter(Boolean)); break; }
-      case '--no-browser': opts.noBrowser = true; break;
-      case '--pages': opts.pages = true; break;
-      case '--pack1': opts.pack1 = true; break;
-      case '--suite': { const v = value(); if (v !== null) opts.suite.push(v.replace(/\\/g, '/')); break; }
-      case '--unit-jobs': { const n = int(1, 16); if (n !== null) opts.unitJobs = n; break; }
-      case '--unit-timeout-ms': { const n = int(10000, 7200000); if (n !== null) opts.unitTimeoutMs = n; break; }
-      case '--timeout-scale': {
-        const v = value();
-        const n = Number(v);
-        if (v === null || !Number.isFinite(n) || n < 0.1 || n > 20) errors.push('--timeout-scale must be a number 0.1..20');
-        else opts.timeoutScale = n;
-        break;
-      }
-      case '--drift-retries': { const n = int(0, 5); if (n !== null) opts.driftRetries = n; break; }
-      case '--unit-retries': { const n = int(0, 3); if (n !== null) opts.unitRetries = n; break; }
-      case '--lane-retries': { const n = int(0, 3); if (n !== null) opts.laneRetries = n; break; }
-      case '--fail-fast': opts.failFast = true; break;
-      case '--no-sweep': opts.noSweep = true; break;
-      case '--worktree': opts.worktree = value(); break;
-      case '--out': opts.out = value(); break;
-      case '--config-dir': opts.configDir = value(); break;
-      case '--compare': opts.compare = value(); break;
-      case '--json': opts.json = true; break;
-      case '--list': opts.list = true; break;
-      case '--help': case '-h': opts.help = true; break;
+      case '--workers': { const n = int(1, 8); if (n !== null) opts.workers = n; break; }
       default: errors.push(`unknown argument: ${a}`);
     }
   }
@@ -439,7 +456,7 @@ async function runLaneStageStep(ctx, id, label) {
     const todo = laneRun(id);
     log(`${label}: ${todo.length} lane(s), one after another`);
     const results = await runLaneStage({
-      root, lanes: todo, stageId: id, outDir, scale: opts.timeoutScale, driftRetries: opts.driftRetries, failRetries: opts.laneRetries, entries, tracker, log, leaks, sweep: !opts.noSweep, unitFiles: ctx.unitFiles,
+      root, lanes: todo, stageId: id, outDir, scale: opts.timeoutScale, driftRetries: opts.driftRetries, failRetries: opts.laneRetries, workers: opts.workers, entries, tracker, log, leaks, sweep: !opts.noSweep, unitFiles: ctx.unitFiles,
     });
     const status = stageStatusFromItems(results);
     log(`${id} ${status.toUpperCase()}: ${results.map((l) => `${l.id} ${l.status} ${l.counts.pass}/${l.counts.total}`).join(', ')}`);

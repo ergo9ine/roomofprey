@@ -155,7 +155,7 @@ function installRop6PointerListeners(p) {
   const { canvas, listenerOpts, captureOpts, sessionAbort } = p;
   const {
     rop6ModalPointer, rop6EntryLostPointer, rop6TlOnDown, rop6TlOnMove, rop6TlOnCancel,
-    onPointerDown, onPointerMove, onPointerUp, onPointerCancel,
+    onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onWheel,
     rop6PpDown, rop6PpMove, rop6PpCancel, rop6PpUpClear,
     rop6EpDown, rop6EpMove, rop6EpCancel, rop6TqDown, rop6TqCancel,
     rop6QxDown, rop6QxMove, rop6QxUp, rop6PpOnResize,
@@ -173,6 +173,8 @@ function installRop6PointerListeners(p) {
   canvas.addEventListener('pointerup', onPointerUp, listenerOpts);
   canvas.addEventListener('pointercancel', onPointerCancel);
   canvas.addEventListener('lostpointercapture', onPointerCancel);
+  const wheelOpts = sessionAbort ? { passive: false, signal: sessionAbort.signal } : { passive: false };
+  if (typeof onWheel === 'function') canvas.addEventListener('wheel', onWheel, wheelOpts);
   sessionAbort?.signal?.addEventListener('abort', () => {
     canvas.removeEventListener('lostpointercapture', rop6EntryLostPointer, captureOpts);
     canvas.removeEventListener('pointercancel', onPointerCancel);
@@ -234,7 +236,7 @@ function installRop6SessionListeners(c) {
     canvas: c.canvas, listenerOpts: c.listenerOpts, captureOpts: c.captureOpts, sessionAbort: c.sessionAbort,
     rop6ModalPointer, rop6EntryLostPointer,
     rop6TlOnDown: c.rop6TlOnDown, rop6TlOnMove: c.rop6TlOnMove, rop6TlOnCancel: c.rop6TlOnCancel,
-    onPointerDown: fi.onPointerDown, onPointerUp: fi.onPointerUp, onPointerMove: fi.onPointerMove, onPointerCancel: fi.onPointerCancel,
+    onPointerDown: fi.onPointerDown, onPointerUp: fi.onPointerUp, onPointerMove: fi.onPointerMove, onPointerCancel: fi.onPointerCancel, onWheel: fi.onWheel,
     rop6PpDown: fi.rop6PpDown, rop6PpMove: fi.rop6PpMove, rop6PpCancel: fi.rop6PpCancel, rop6PpUpClear: fi.rop6PpUpClear,
     rop6EpDown: fi.rop6EpDown, rop6EpMove: fi.rop6EpMove, rop6EpCancel: fi.rop6EpCancel,
     rop6TqDown: c.rop6TqDown, rop6TqCancel: c.rop6TqCancel,

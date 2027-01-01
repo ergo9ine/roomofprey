@@ -71,12 +71,12 @@ function allocateImageData(displayCtx, width, height) {
  * lazily on every `presentFb` until it yields a layout.
  *
  * @param {any} canvas
- * @param {{ policy?: any, doc?: any, attachDisplay?: Function, createNearest?: Function, layout?: any, useWorkingRgba?: boolean }} [options]
+ * @param {{ policy?: any, doc?: any, attachDisplay?: Function, createNearest?: Function, layout?: any, useWorkingRgba?: boolean, ownsNearest?: boolean }} [options]
  * @returns {any}
  */
 export function createFb565Presenter(
   canvas,
-  { policy = null, doc = null, attachDisplay = null, createNearest = null, layout: initialLayout = null, useWorkingRgba = false } = {},
+  { policy = null, doc = null, attachDisplay = null, createNearest = null, layout: initialLayout = null, useWorkingRgba = false, ownsNearest = true } = {},
 ) {
   void doc;
   if (!canvas || typeof canvas.getContext !== 'function') return null;
@@ -134,7 +134,7 @@ export function createFb565Presenter(
     const currentNearest = nearest;
     nearest = null;
     layout = null;
-    if (currentNearest && typeof currentNearest.dispose === 'function') {
+    if (ownsNearest !== false && currentNearest && typeof currentNearest.dispose === 'function') {
       try {
         currentNearest.dispose();
       } catch { /* expected: nearest teardown is best-effort */ }

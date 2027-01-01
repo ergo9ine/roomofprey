@@ -2204,7 +2204,11 @@ function routerStartExtraPlayback(rt, frame, fx, item) {
 
 /** Extra soundtrack select: play the SET_11 BGM id when unlocked, or stop the active preview. */
 function routerApplyExtraSelect(rt, frame, fx) {
-  if (fx.category === ROP5_EXTRA_CATEGORY.ENDING) rt.onEndingRead?.(fx.index);
+  if (typeof rt.onExtraRead === 'function' && Number.isInteger(fx.category) && Number.isInteger(fx.index)) {
+    rt.onExtraRead(fx.category, fx.index);
+  } else if (fx.category === ROP5_EXTRA_CATEGORY.ENDING) {
+    rt.onEndingRead?.(fx.index);
+  }
   if (fx.category !== 3) {
     routerRecord(rt, { fx: 'extra-select', category: fx.category, index: fx.index });
     return;
@@ -3933,6 +3937,7 @@ export function createRoP5FormRouter(opts = {}) {
     onProfileClose: opts.onProfileClose ?? null,
     onExit: typeof opts.onExit === 'function' ? opts.onExit : null,
     onEndingRead: opts.onEndingRead,
+    onExtraRead: typeof opts.onExtraRead === 'function' ? opts.onExtraRead : null,
     extraUnlocked: typeof opts.extraUnlocked === 'function' ? opts.extraUnlocked : null,
     collectionPageSize: opts.collectionPageSize ?? undefined,
     routeModel: opts.route ?? null,

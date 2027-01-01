@@ -135,7 +135,7 @@ export async function replaySlateRenders(root, host, modules, geometry, art) {
     };
     let h;
     try {
-      h = createMiniExitHost(host, modules, env, 3, { beforeMount: c => {
+      h = createMiniExitHost(host, modules, env, 3, { nativeRgb565Presentation: false, beforeMount: c => {
         c.childItems = name => name === 'i/_IMG_M_3' ? art.kids : [];
       } });
       h.click('확인'); h.advance(50); env.dom.flushImages(); await new Promise(done => setImmediate(done));

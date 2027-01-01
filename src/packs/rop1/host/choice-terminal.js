@@ -126,12 +126,16 @@ function laneScreen(h) {
   return h.c.state.screen.screen;
 }
 
-function lanePack(_h) {
-  return getActiveGamePack();
+function lanePack(h) {
+  return getActiveGamePack()
+    ?? h?.c?.runtime?.gamePack
+    ?? h?.c?.ports?.gamePack
+    ?? h?.c?.state?.session?.session?.gamePack
+    ?? null;
 }
 
-function lanePackId(_h) {
-  return lanePack(_h)?.id ?? null;
+function lanePackId(h) {
+  return lanePack(h)?.id ?? null;
 }
 
 /** @param {any} h */

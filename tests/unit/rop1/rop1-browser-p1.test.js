@@ -168,16 +168,15 @@ test('S22-03 Pack-1 host presents the shipped title on the physical native neare
         })))}; ${error.message}`);
       });
       const result = await page.evaluate(async native => {
-        const { presentNative565Surface } = await import('/src/render/native-presentation.js');
-        const source = document.getElementById('game');
         const visible = document.querySelector('[data-rop1-presentation="nearest"]');
+        const source = globalThis.s22.fbImageData();
         const gl = visible.getContext('webgl');
         let allocations = 0, uploads = 0, draws = 0;
         const texImage = gl.texImage2D.bind(gl), texSubImage = gl.texSubImage2D.bind(gl), draw = gl.drawArrays.bind(gl);
         gl.texImage2D = (...args) => { allocations++; return texImage(...args); };
         gl.texSubImage2D = (...args) => { uploads++; return texSubImage(...args); };
         gl.drawArrays = (...args) => { draws++; return draw(...args); };
-        presentNative565Surface(source);
+        const presented = globalThis.s22.present();
         gl.texImage2D = texImage;
         gl.texSubImage2D = texSubImage;
         gl.drawArrays = draw;
@@ -237,9 +236,10 @@ test('S22-03 Pack-1 host presents the shipped title on the physical native neare
         for (let i = 0; i < actual.length; i += 4) {
           if (actual[i] !== expected[i] || actual[i + 1] !== expected[i + 1] || actual[i + 2] !== expected[i + 2]) differences++;
         }
-        return { differences, min, mag, allocations, uploads, draws, glError: gl.getError(), referenceError: reference.getError(),
+        return { differences, presented, min, mag, allocations, uploads, draws, glError: gl.getError(), referenceError: reference.getError(),
           rect: visible.getBoundingClientRect().toJSON(), logical: [source.width, source.height] };
       }, native);
+      assert.equal(result.presented, true, `${width}x${height} DPR${dpr}`);
       assert.equal(result.differences, 0, `${width}x${height} DPR${dpr}`);
       assert.equal(result.min, 9728);
       assert.equal(result.mag, 9728);
@@ -279,17 +279,36 @@ test('S22-03 the single physical presenter follows all seven minigame frame owne
     await page.evaluate(() => {
       const gl = document.querySelector('[data-rop1-presentation="nearest"]').getContext('webgl');
       const upload = gl.texSubImage2D.bind(gl);
-      gl.texSubImage2D = (...args) => { globalThis.s22LastUpload = args.at(-1); return upload(...args); };
+      globalThis.s22Uploads = 0;
+      globalThis.s22LastUpload = null;
+      gl.texSubImage2D = (...args) => {
+        const arg = args.at(-1);
+        globalThis.s22Uploads += 1;
+        globalThis.s22LastUpload = {
+          width: arg?.width ?? null,
+          height: arg?.height ?? null,
+          isConnected: arg instanceof HTMLCanvasElement
+            ? arg.isConnected
+            : (arg instanceof ImageData && arg.width === 240 && arg.height === 400),
+        };
+        return upload(...args);
+      };
     });
     for (let id = 0; id < 7; id++) {
-      await page.evaluate(id => { globalThis.s22PreviousUpload = globalThis.s22LastUpload; globalThis.s22.mountMini(id); }, id);
+      await page.evaluate(id => { globalThis.s22PreviousUploads = globalThis.s22Uploads; globalThis.s22.mountMini(id); }, id);
       await page.waitForFunction(() => globalThis.s22.state().miniReady
-        && globalThis.s22LastUpload && globalThis.s22LastUpload !== globalThis.s22PreviousUpload);
-      const state = await page.evaluate(() => ({
-        count: document.querySelectorAll('[data-rop1-presentation="nearest"]').length,
-        logical: [globalThis.s22LastUpload.width, globalThis.s22LastUpload.height],
-        mounted: globalThis.s22LastUpload.isConnected,
-      }));
+        && globalThis.s22.state().miniPresented
+        && globalThis.s22Uploads > globalThis.s22PreviousUploads);
+      const state = await page.evaluate(() => {
+        const visible = document.querySelector('[data-rop1-presentation="nearest"]');
+        return {
+          count: document.querySelectorAll('[data-rop1-presentation="nearest"]').length,
+          logical: [globalThis.s22LastUpload?.width, globalThis.s22LastUpload?.height],
+          mounted: globalThis.s22.state().miniPresented === true
+            && visible?.isConnected === true
+            && globalThis.s22LastUpload?.isConnected === true,
+        };
+      });
       assert.deepEqual(state, { count: 1, logical: [240, 400], mounted: true }, `mini ${id}`);
     }
     assert.deepEqual(errors, []);
@@ -306,10 +325,9 @@ test('S22-03 unavailable WebGL keeps the existing 240x400 Canvas2D path', async 
     });
     await page.reload();
     await page.waitForFunction(() => globalThis.s22?.state().screen === 'title');
-    const state = await page.evaluate(async () => {
-      const { presentNative565Surface } = await import('/src/render/native-presentation.js');
+    const state = await page.evaluate(() => {
       const source = document.getElementById('game');
-      return { presented: presentNative565Surface(source), logical: [source.width, source.height],
+      return { presented: globalThis.s22.present(), logical: [source.width, source.height],
         webgl: document.querySelector('[data-rop1-presentation="nearest"]') !== null };
     });
     assert.deepEqual(state, { presented: true, logical: [240, 400], webgl: false });

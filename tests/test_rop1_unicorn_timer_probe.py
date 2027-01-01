@@ -199,6 +199,8 @@ class TimerProbeTests(unittest.TestCase):
         class Process:
             pid = 4242
             def __init__(p): p.returncode = None; p.kills = 0; p.calls = 0
+            def __enter__(p): return p
+            def __exit__(p, *args): return False
             def communicate(p, payload=None, *, timeout=None):
                 p.calls += 1
                 if p.calls == 1:
@@ -250,6 +252,8 @@ class TimerProbeTests(unittest.TestCase):
         class Process:
             pid = 4242; returncode = None
             def __init__(p): p.calls = 0; p.kills = 0
+            def __enter__(p): return p
+            def __exit__(p, *args): return False
             def communicate(p, *args, **kwargs):
                 p.calls += 1
                 raise subject.subprocess.TimeoutExpired("owned fake", kwargs["timeout"], output=b"partial stdout", stderr=b"partial stderr")

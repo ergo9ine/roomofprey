@@ -56,7 +56,7 @@ def runtime_evidence():
     for module in (unicorn, elftools):
         directory = Path(module.__file__).resolve().parent
         for path in sorted(directory.rglob('*')):
-            if path.is_file() and path.suffix.lower() in ('.py', '.dll', '.so', '.dylib'):
+            if path.is_file() and (path.suffix.lower() in ('.py', '.dll', '.so', '.dylib') or '.so.' in path.name.lower()):
                 files[str(path)] = sha(path.read_bytes())
     return {'python': sys.version, 'unicorn': unicorn.__version__, 'pyelftools': elftools.__version__, 'files': files}
 

@@ -1016,6 +1016,68 @@ function installRop6Vpf(h) {
 /** @param {any} h */
 function installRop6VpfBlit(h) {
   const { ctx2d, rop6VpfSpriteSets, rop6VpfImages, rop6VpfSpriteEnsure, rop6VpfImageEnsure, rop6VpfSpriteSetsToParsed, imageSetOfSprite } = h;
+  const sdImageIds = new WeakMap();
+  /**
+   * Distinct non-negative integer part images across every cut of one
+   * sprite data, cached per sprite-data object.
+   * @param {any} parsed
+   * @param {any} sd
+   * @returns {number[]}
+   */
+  const distinctSpriteDataImages = (parsed, sd) => {
+    if (!sd || !Array.isArray(sd.cuts)) return [];
+    const cached = sdImageIds.get(sd);
+    if (cached) return cached;
+    const seen = new Set();
+    for (const cut of sd.cuts) {
+      const parts = parsed?.frames?.[cut?.frame]?.parts;
+      if (!Array.isArray(parts)) continue;
+      for (const p of parts) {
+        if (Number.isInteger(p?.image) && p.image >= 0) seen.add(p.image);
+      }
+    }
+    const ids = [...seen];
+    sdImageIds.set(sd, ids);
+    return ids;
+  };
+  /**
+   * Readiness of one cut: 'ready', 'loading', 'refused:<why>' or 'empty'
+   * for a missing/blank frame (never a fallback candidate).
+   * @param {any} parsed
+   * @param {any} sd
+   * @param {number} idx
+   * @param {number} imageSet
+   * @returns {string}
+   */
+  const cutFrameStatus = (parsed, sd, idx, imageSet) => {
+    const parts = parsed.frames[sd.cuts[idx]?.frame]?.parts;
+    if (!Array.isArray(parts) || parts.length === 0) return 'empty';
+    for (const p of parts) {
+      const r = rop6VpfImages.get(`${imageSet}/${p.image}`);
+      if (!r || r.st !== 'ready') return r && r.st === 'refused' ? `refused:${r.why ?? 'image'}` : 'loading';
+    }
+    return 'ready';
+  };
+  /**
+   * Nearest ready cut to the target: backward first, then forward.
+   * Empty cuts are never picked; with none ready the target status wins.
+   * @param {any} parsed
+   * @param {any} sd
+   * @param {number} targetIdx
+   * @param {number} imageSet
+   * @returns {{ cutIdx: number, status: string }}
+   */
+  const resolveVpfReadyCut = (parsed, sd, targetIdx, imageSet) => {
+    const targetStatus = cutFrameStatus(parsed, sd, targetIdx, imageSet);
+    if (targetStatus === 'ready') return { cutIdx: targetIdx, status: 'ready' };
+    for (let i = targetIdx - 1; i >= 0; i -= 1) {
+      if (cutFrameStatus(parsed, sd, i, imageSet) === 'ready') return { cutIdx: i, status: 'ready' };
+    }
+    for (let i = targetIdx + 1; i < sd.cuts.length; i += 1) {
+      if (cutFrameStatus(parsed, sd, i, imageSet) === 'ready') return { cutIdx: i, status: 'ready' };
+    }
+    return { cutIdx: targetIdx, status: targetStatus };
+  };
   const rop6VpfSteadyBlit = (slots, state, origin, tick) => {
     const slot = roP6SpriteGroupSlotForState(slots, state);
     if (!slot || slot.set === 0xffff) return 'refused:rop6-spritestate-none-slot';
@@ -1030,9 +1092,15 @@ function installRop6VpfBlit(h) {
     // An empty frame is a valid blank exit and needs no image or plan
     if (Array.isArray(cutFrame.parts) && cutFrame.parts.length === 0) return 'ready';
     const imageSet = parsed.header.imageSetNo;
-    for (const p of cutFrame.parts) rop6VpfImageEnsure(imageSet, p.image);
+    // Ensure every cut's images on each draw: this prefetches sibling cuts
+    // on first draw and pins the whole animation in the frame image cache
+    // for the current frame (a get hit pins), so beginFrame cannot evict
+    // sibling cuts mid-loop and evicted images re-warm while still drawn.
+    for (const imgIdx of distinctSpriteDataImages(parsed, sd)) rop6VpfImageEnsure(imageSet, imgIdx);
+    const resolved = resolveVpfReadyCut(parsed, sd, cutIdx, imageSet);
+    if (resolved.status !== 'ready') return resolved.status;
     const plan = planRoP6Frame({
-      slots, state, cutIdx, sets: rop6VpfSpriteSetsToParsed(), dims: (s, i) => {
+      slots, state, cutIdx: resolved.cutIdx, sets: rop6VpfSpriteSetsToParsed(), dims: (s, i) => {
         const r = rop6VpfImages.get(`${imageSetOfSprite(s)}/${i}`);
         return r && r.st === 'ready' ? { w: r.im.w, h: r.im.h } : { w: 0, h: 0 };
       }, x: origin.x, y: origin.y,

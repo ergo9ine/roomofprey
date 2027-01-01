@@ -1642,14 +1642,16 @@ function installVpfCollection(c) {
           const bx = oo.boxRect;
           const bw = Math.max(0, bx.w | 0);
           const bh = Math.max(0, bx.h | 0);
-          ctx2d.save();
-          ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
-          ctx2d.fillStyle = oo.boxActive ? '#2c3a4e' : '#1a202c';
-          ctx2d.fillRect(bx.x | 0, bx.y | 0, bw, bh);
-          ctx2d.strokeStyle = '#607288';
-          ctx2d.lineWidth = 1;
-          ctx2d.strokeRect((bx.x | 0) + 0.5, (bx.y | 0) + 0.5, Math.max(0, bw - 1), Math.max(0, bh - 1));
-          ctx2d.restore();
+          rop6VpfWithScaledClip(ctx2d, oo.clip, sx, sy, () => {
+            ctx2d.save();
+            ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
+            ctx2d.fillStyle = oo.boxActive ? '#2c3a4e' : '#1a202c';
+            ctx2d.fillRect(bx.x | 0, bx.y | 0, bw, bh);
+            ctx2d.strokeStyle = '#607288';
+            ctx2d.lineWidth = 1;
+            ctx2d.strokeRect((bx.x | 0) + 0.5, (bx.y | 0) + 0.5, Math.max(0, bw - 1), Math.max(0, bh - 1));
+            ctx2d.restore();
+          });
         }
         const ab = rop6VpfAlignByte(oo);
         const fill6 = typeof oo.area === 'string' && oo.area.endsWith('-claim') ? 0xfff4fbff : oo.color;

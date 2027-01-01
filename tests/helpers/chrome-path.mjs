@@ -22,6 +22,9 @@ function playwrightChromePath() {
 export function chromePath() {
   return [
     process.env.QA_HEADLESS_CHROME_PATH,
+    process.env.PLAYWRIGHT_CHROME_PATH,
+    process.env.CHROME_PATH,
+    process.env.ROP_CHROME,
     ...DEFAULT_CHROME_CANDIDATES,
     playwrightChromePath(),
   ].find((p) => p && existsSync(p));

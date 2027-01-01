@@ -250,7 +250,7 @@ function createOrnament(doc, className) {
   return el;
 }
 
-/** Build the sanctuary header shared by the chooser and coming-soon pages. */
+/** Build the series header shared by the chooser and coming-soon pages. */
 function createSeriesHeader(doc, { nameText = '', headingText, leadText }) {
   const header = doc.createElement('header');
   header.className = 'series-head';
@@ -273,7 +273,7 @@ function createSeriesHeader(doc, { nameText = '', headingText, leadText }) {
   return { header, heading };
 }
 
-/** Build one chamber link card and its descriptor entry. */
+/** Build one series card link and its descriptor entry. */
 function createSeriesCard(doc, pack, search, storage) {
   const entry = describeSeriesEntry(pack);
   const item = doc.createElement('li');
@@ -301,7 +301,7 @@ function createSeriesCard(doc, pack, search, storage) {
   orient.textContent = entry.orientationLabel;
   tags.append(orient);
   body.append(name, caption, tags);
-  link.append(numeral, body);
+  link.append(numeral, body, createOrnament(doc, 'series-play'));
   link.addEventListener('click', () => { writeLastGame(storage, entry.id); });
   item.append(link);
   return { item, card: { id: entry.id, pack, link, tags, lastTag: null } };
@@ -339,6 +339,53 @@ function createSeriesHint(doc, ids) {
     hint.append(span);
   }
   return hint;
+}
+
+/** Pointer-reactive Liquid Glass specular for the chooser cards: tracks the
+ *  pointer over the card list and publishes --mx/--my/--lg-spot for the
+ *  .series-card::after caustic. Inert under reduced motion or a coarse
+ *  pointer, and safe on shims without matchMedia/style methods. Returns the
+ *  detach function (registered in cleanups by the mounter). */
+function attachGlassSpecular(list, cards, win) {
+  if (win?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return () => {};
+  if (win?.matchMedia?.('(pointer: coarse)')?.matches) return () => {};
+  if (typeof list?.addEventListener !== 'function') return () => {};
+  let activeCard = null;
+  const clearSpecular = (card) => {
+    card?.link?.style?.removeProperty?.('--lg-spot');
+    card?.link?.style?.removeProperty?.('--mx');
+    card?.link?.style?.removeProperty?.('--my');
+  };
+  const findCard = (target) =>
+    cards.find((c) => c.link === target || target?.closest?.('a.series-card') === c.link) ?? null;
+  const onPointerMove = (event) => {
+    if (!event || event.pointerType === 'touch') return;
+    const card = findCard(event.target);
+    if (activeCard && activeCard !== card) clearSpecular(activeCard);
+    activeCard = card ?? null;
+    if (!card) return;
+    const rect = card.link.getBoundingClientRect?.();
+    if (!(rect && rect.width > 0 && rect.height > 0)) return;
+    const px = Math.max(0, Math.min(100, ((event.clientX - rect.left) / rect.width) * 100));
+    const py = Math.max(0, Math.min(100, ((event.clientY - rect.top) / rect.height) * 100));
+    card.link.style?.setProperty?.('--mx', `${px.toFixed(1)}%`);
+    card.link.style?.setProperty?.('--my', `${py.toFixed(1)}%`);
+    card.link.style?.setProperty?.('--lg-spot', '0.34');
+  };
+  const onPointerLeave = () => {
+    if (activeCard) clearSpecular(activeCard);
+    activeCard = null;
+  };
+  list.addEventListener('pointermove', onPointerMove);
+  list.addEventListener('pointerleave', onPointerLeave);
+  return () => {
+    if (typeof list.removeEventListener === 'function') {
+      list.removeEventListener('pointermove', onPointerMove);
+      list.removeEventListener('pointerleave', onPointerLeave);
+    }
+    if (activeCard) clearSpecular(activeCard);
+    activeCard = null;
+  };
 }
 
 /** Series front door: one real link per pack, 검은방 1..6 in series order.
@@ -452,6 +499,7 @@ export function mountSeriesSelector({
     cards[to].link.focus();
   };
   doc.addEventListener('keydown', onKeyDown);
+  const detachGlassSpecular = attachGlassSpecular(list, cards, win);
 
   const focusRemembered = () => {
     const initial = cards.find((c) => c.id === lastId) ?? cards[0];
@@ -474,6 +522,7 @@ export function mountSeriesSelector({
   if (statusEl) statusEl.textContent = '플레이할 시리즈를 선택하세요.';
 
   cleanups.set(root, () => {
+    detachGlassSpecular();
     doc.removeEventListener('keydown', onKeyDown);
     win?.removeEventListener?.('pageshow', onPageShow);
     setSeriesSelectFlag(doc, false);

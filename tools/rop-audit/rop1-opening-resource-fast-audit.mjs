@@ -273,11 +273,17 @@ export async function replayMountedTimer(root,host,m) {
   // (minigameAssets().timerStripReady), so the replay needs real family art: software canvases
   // decode the shipped PNGs; only the clock, the strip transport and the capture hooks are doubles.
   const {createRasterMiniEnvironment}=await import('./rop1-ui-cpu-audit.mjs');
+  const {Rop1Fb565}=await import(pathToFileURL(resolve(root,'src/packs/rop1/render/fb565.js')).href);
+  const origBlit = Rop1Fb565.prototype.blitImage;
+  const origDrawTextLine = Rop1Fb565.prototype.drawTextLine;
+  let activeOps = null;
   const originals=new Map(['document','window','Image'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
   const rows=[];let handle=null,env=null;
   try {
+    Rop1Fb565.prototype.blitImage = function (img, x, y, opts = {}) { if (activeOps && img?.timerAudit === true) { const o = opts ?? {}; activeOps.push({ kind: 'image', timer: true, args: [o.sx ?? 0, o.sy ?? 0, o.sw ?? img.width, o.sh ?? img.height, Math.trunc(x), Math.trunc(y), o.dw ?? o.sw ?? img.width, o.dh ?? o.sh ?? img.height] }); } return origBlit.call(this, img, x, y, opts); };
+    Rop1Fb565.prototype.drawTextLine = function (font, text, x, y, opts = {}) { if (activeOps && Math.trunc(x) === 178 && Math.trunc(y) === 6) { activeOps.push({ kind: 'text', text, x: 178, y: 17, color: opts?.color ?? '#fff' }); } return origDrawTextLine.call(this, font, text, x, y, opts); };
     for(let id=0;id<7;id++)for(const scenario of ['resolved-renderer','pending-renderer','rejected-renderer','predecoded-host','no-timer']) {
-      env=createRasterMiniEnvironment(root);const ops=[],create=env.dom.document.createElement;let displayAdapterCalls=0;
+      env=createRasterMiniEnvironment(root);const ops=[],create=env.dom.document.createElement;let displayAdapterCalls=0;activeOps=ops;
       env.dom.document.createElement=tag=>{const e=create(tag);if(tag==='canvas'){
         const ctx=e.getContext('2d'),draw=ctx.drawImage.bind(ctx);
         ctx.fillText=(text,x,y)=>ops.push({kind:'text',text,x,y,color:ctx.fillStyle});
@@ -326,7 +332,7 @@ export async function replayMountedTimer(root,host,m) {
         scope:'Actual mountMinigame -> view and timer helpers over decoded family art; controlled clock/renderer cache promise and layout/audio doubles; draw commands, not presented frames'});
       handle.destroy();handle=null;env.restore();env=null;
     }
-  }finally{try{handle?.destroy();}finally{env?.restore();for(const[k,v]of originals)if(v)Object.defineProperty(globalThis,k,v);else delete globalThis[k];}}
+  }finally{activeOps=null;Rop1Fb565.prototype.blitImage=origBlit;Rop1Fb565.prototype.drawTextLine=origDrawTextLine;try{handle?.destroy();}finally{env?.restore();for(const[k,v]of originals)if(v)Object.defineProperty(globalThis,k,v);else delete globalThis[k];}}
   return {rows,dom_shim_lf_sha256:{raster_environment:'tools/rop-audit/rop1-ui-cpu-audit.mjs createRasterMiniEnvironment'}};
 }
 

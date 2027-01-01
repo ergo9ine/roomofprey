@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import shlex
 import sys
 import tempfile
 import uuid
@@ -34,7 +35,7 @@ def quoted(value):
 
 def hook_command(python, guard, policy, policy_sha, audit):
     if os.name!='nt':
-        raise ValueError('this launcher has only been designed for Windows')
+        return ' '.join(['exec', shlex.quote(str(python)), '-I', '-B', shlex.quote(str(guard)), '--policy', shlex.quote(str(policy)), '--policy-sha256', shlex.quote(str(policy_sha)), '--audit', shlex.quote(str(audit))])
     ps=Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
     if not ps.is_file() or any(c in str(ps) for c in ' &|<>^()%!"'):
         raise ValueError('trusted no-space Windows PowerShell path required')

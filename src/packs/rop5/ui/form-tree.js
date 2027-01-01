@@ -235,7 +235,7 @@ function normalizeTick(value) {
  * @param {number} [cutIdx]
  */
 function resetNodeAnim(node, cutIdx = 0) {
-  const next = freshRoP5Anim(Number.isInteger(node.spriteIndex) ? node.spriteIndex : -1);
+  const next = freshRoP5Anim(typeof node.spriteIndex === 'number' && Number.isInteger(node.spriteIndex) ? node.spriteIndex : -1);
   next.cutIdx = normalizeCutIndex(cutIdx);
   Object.assign(next, { done: false });
   if (!node.anim || typeof node.anim !== 'object') node.anim = next;
@@ -928,6 +928,10 @@ function cutDataAdapterFnOf(source) {
   return null;
 }
 
+/**
+ * @param {any} source
+ * @returns {((setNo: number, dataIdx: number) => any) | null}
+ */
 function cutDataFnOf(source) {
   if (!source) return null;
   if (typeof source === 'function') return source;
@@ -937,7 +941,7 @@ function cutDataFnOf(source) {
 /**
  * @param {{ spriteSetId: number | null, spriteIndex: number | null }} node
  * @param {any} spriteLookup
- * @param {((setNo: number, dataIdx: number) => any) | null} cutFn
+ * @param {((setNo: number | null, dataIdx: number | null) => any) | null} cutFn
  * @returns {any}
  */
 function nodeCutDataOf(node, spriteLookup, cutFn) {
@@ -975,10 +979,10 @@ function normalizedCutData(data) {
  * @returns {any}
  */
 function ensureNodeAnim(node) {
-  const dataIdx = Number.isInteger(node.spriteIndex) ? node.spriteIndex : -1;
+  const dataIdx = typeof node.spriteIndex === 'number' && Number.isInteger(node.spriteIndex) ? node.spriteIndex : -1;
   if (!node.anim || typeof node.anim !== 'object') node.anim = freshRoP5Anim(dataIdx);
   const anim = node.anim;
-  const fresh = freshRoP5Anim(dataIdx);
+  const fresh = /** @type {Record<string, any>} */ (freshRoP5Anim(dataIdx));
   for (const key of Object.keys(fresh)) {
     if (anim[key] === undefined) anim[key] = fresh[key];
   }
@@ -1043,6 +1047,7 @@ function loopEndModeOf(node, repeatMode) {
  * Stage 2 starts the tick after the wrap). There is no post-appear
  * freeze delay: the rest sprite idles as soon as its appear leg ends.
  */
+/** @type {Readonly<Record<string, Readonly<{ appear: number, stage2?: 'form4' | 'form13' }>>>} */
 const FORM_TREE_APPEAR_LEGS = Object.freeze({
   '4:0': Object.freeze({ appear: 1 }),
   '263:0': Object.freeze({ appear: 1 }),
@@ -1065,6 +1070,7 @@ const FORM_TREE_APPEAR_LEGS = Object.freeze({
 });
 
 /** Shipped Stage-1 trigger totals (`sum(duration+1)`) when unmounted. */
+/** @type {Readonly<Record<string, number>>} */
 const FORM_TREE_STAGE1_FALLBACK = Object.freeze({ form4: 11, form13: 9 });
 
 /**
@@ -1073,7 +1079,7 @@ const FORM_TREE_STAGE1_FALLBACK = Object.freeze({ form4: 11, form13: 9 });
  * starts the tick after the `17:24` wrap (`total` holds).
  * @param {string} stage
  * @param {any} spriteLookup
- * @param {((setNo: number, dataIdx: number) => any) | null} cutFn
+ * @param {((setNo: number | null, dataIdx: number | null) => any) | null} cutFn
  * @returns {number}
  */
 function stage2OffsetOf(stage, spriteLookup, cutFn) {
@@ -1099,7 +1105,7 @@ function stage2OffsetOf(stage, spriteLookup, cutFn) {
  * data, or null when the appear data is not mounted yet.
  * @param {FormTreeNode} node
  * @param {any} spriteLookup
- * @param {((setNo: number, dataIdx: number) => any) | null} cutFn
+ * @param {((setNo: number | null, dataIdx: number | null) => any) | null} cutFn
  * @returns {number | null}
  */
 function appearLegTotalOf(node, spriteLookup, cutFn) {
@@ -1122,7 +1128,7 @@ function appearLegTotalOf(node, spriteLookup, cutFn) {
  * @param {{ state: FormTreeState }} ctx
  * @param {FormTreeNode} node
  * @param {any} spriteLookup
- * @param {((setNo: number, dataIdx: number) => any) | null} cutFn
+ * @param {((setNo: number | null, dataIdx: number | null) => any) | null} cutFn
  * @returns {boolean}
  */
 function consumeAppearWait(ctx, node, spriteLookup, cutFn) {
@@ -1212,7 +1218,7 @@ function applyOneShotStep(ctx, node, anim, data, result, repeatMode) {
 /**
  * @param {FormTreeNode} node
  * @param {any} spriteLookup
- * @param {((setNo: number, dataIdx: number) => any) | null} cutFn
+ * @param {((setNo: number | null, dataIdx: number | null) => any) | null} cutFn
  * @param {boolean} explicitCutSource
  * @param {{ state: FormTreeState, onSpriteEnd: ((node: FormTreeNode, repeatMode: number) => void) | null }} ctx
  * @returns {boolean}
@@ -1267,7 +1273,7 @@ function resolveOnSpriteEnd(cutDataLookup, onSpriteEnd) {
 function stepTreeAnimations(state, spriteLookup, cutDataLookup, onSpriteEnd = null) {
   const fromLookup = cutDataFnOf(cutDataLookup);
   const fromSprite = cutDataAdapterFnOf(spriteLookup);
-  const cutFn = fromLookup ?? fromSprite;
+  const cutFn = /** @type {((setNo: number | null, dataIdx: number | null) => any) | null} */ (fromLookup ?? fromSprite);
   const explicitCutSource = cutFn !== null;
   const ctx = { state, onSpriteEnd: resolveOnSpriteEnd(cutDataLookup, onSpriteEnd) };
   let advanced = false;

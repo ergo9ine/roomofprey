@@ -1,5 +1,6 @@
 import copy
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -112,7 +113,7 @@ class ReadOnlyGateTests(unittest.TestCase):
     def test_cmd_outer_shell_hook_read(self):
         hook=json.loads(Path(self.package['hook']).read_bytes())
         command=hook['rop-evidence-readonly']['PreToolUse'][0]['hooks'][0]['command']
-        completed=subprocess.run(['cmd.exe','/d','/c',command],input=json.dumps(self.payload).encode(),
+        completed=subprocess.run(['cmd.exe','/d','/c',command] if os.name=='nt' else ['/bin/sh','-c',command],input=json.dumps(self.payload).encode(),
                                  stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=False)
         self.assertEqual(completed.returncode,0,completed.stderr)
         self.assertEqual(json.loads(completed.stdout)['decision'],'allow')

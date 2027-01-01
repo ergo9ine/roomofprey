@@ -947,13 +947,15 @@ export function roP6FieldHitTest(view, fx, fy, opts = {}) {
 export function roP6FieldSetTouchEffect(view, x, y, kind, cutCounts = null) {
   const z = view.zoom > 0 ? view.zoom : ROP6_FIELD_ZOOM_DEFAULT;
   const real = view.real || { x: 0, y: 0 };
+  const ox = (real.x | 0) - (view.cam ? (view.cam.x | 0) : 0);
+  const oy = (real.y | 0) - (view.cam ? (view.cam.y | 0) : 0);
   const k = kind | 0;
   const counts = Array.isArray(cutCounts) ? cutCounts : (view.touchArt && Array.isArray(view.touchArt) ? view.touchArt : null);
   const life = counts && Number.isFinite(counts[k]) ? counts[k] | 0 : null;
   view.touchEffect = {
     kind: k, // motion into set 135 (@0x1ac976)
-    px: z > 0 ? Math.trunc((100 * ((x | 0) - real.x)) / z) : 0, // @0x1ac95e idiv
-    py: z > 0 ? Math.trunc((100 * ((y | 0) - real.y)) / z) : 0, // @0x1ac96e
+    px: z > 0 ? Math.trunc((100 * ((x | 0) - ox)) / z) : 0, // @0x1ac95e idiv
+    py: z > 0 ? Math.trunc((100 * ((y | 0) - oy)) / z) : 0, // @0x1ac96e
     cut: 0, // [spr+6] at arm (SetActionIndex zeroes it @0x1c339c)
     life, // null -> released only by the next arm (@0x1ac92e-38)
   };
@@ -970,9 +972,11 @@ export function roP6FieldTouchScreenPos(view) {
   if (!view.touchEffect) return null;
   const z = view.zoom > 0 ? view.zoom : ROP6_FIELD_ZOOM_DEFAULT;
   const real = view.real || { x: 0, y: 0 };
+  const ox = (real.x | 0) - (view.cam ? (view.cam.x | 0) : 0);
+  const oy = (real.y | 0) - (view.cam ? (view.cam.y | 0) : 0);
   return {
-    x: (real.x + roP6Div100(z * view.touchEffect.px)) | 0,
-    y: (real.y + roP6Div100(z * view.touchEffect.py)) | 0,
+    x: (ox + roP6Div100(z * view.touchEffect.px)) | 0,
+    y: (oy + roP6Div100(z * view.touchEffect.py)) | 0,
   };
 }
 

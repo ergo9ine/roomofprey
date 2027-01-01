@@ -1,6 +1,7 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve, extname } from 'node:path';
 import { chromium } from 'playwright-core';
+import { chromePath } from './chrome-path.mjs';
 
 // Serve the real application in-process. Only the observation/mount seam is
 // installed in memory through the pack-1 host boot hook
@@ -8,11 +9,8 @@ import { chromium } from 'playwright-core';
 // src/packs/rop1/host/session.js before the boot lane starts); input listeners,
 // presentation and controllers are intact.
 export async function inputBrowser(run, { deviceScaleFactor, viewport } = {}) {
-  const executablePath = [process.env.ROP_CHROME,
-    'C:/Program Files/Google/Chrome/Application/chrome.exe',
-    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-    chromium.executablePath()].find(path => path && existsSync(path));
-  const browser = await chromium.launch({ executablePath, headless: true });
+  const executablePath = chromePath();
+  const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}), headless: true });
   try {
     const page = await browser.newPage({
       viewport: viewport ?? { width: 360, height: 640 },
@@ -26,6 +24,10 @@ export async function inputBrowser(run, { deviceScaleFactor, viewport } = {}) {
         const mini = () => c.state?.minigame?.mg ?? null;
         const nativeMenu = () => c.api?.nativeMenu?.() ?? null;
         const paintOwner = () => c.api?.paintOwner?.() ?? null;
+        // c.api.paintOwner() is the token owner only (begin/isOwner/busy/
+        // finish/reset); the Rop1Renderer on c.renderer (mirrored on
+        // c.ports.renderer, exposed via c.api.renderer()) owns fb/present().
+        const renderer = () => c.renderer ?? c.ports?.renderer ?? c.api?.renderer?.() ?? null;
         globalThis.s22 = {
           state: () => ({
             screen: c.state?.screen?.screen ?? 'loading',
@@ -44,6 +46,14 @@ export async function inputBrowser(run, { deviceScaleFactor, viewport } = {}) {
             halt: c.state?.session?.halt?.message ?? null,
           }),
           mountMini: id => c.api?.mountMinigame?.(id),
+          present: () => renderer()?.present?.() ?? false,
+          fbImageData: () => {
+            const fb = renderer()?.fb ?? null;
+            if (!fb || typeof fb.toDisplayRgba !== 'function') return null;
+            const rgba = new Uint8ClampedArray(fb.width * fb.height * 4);
+            fb.toDisplayRgba(rgba);
+            return new ImageData(rgba, fb.width, fb.height);
+          },
           openOptions: () => { nativeMenu()?.open?.(3); c.api?.openSecondary?.('options'); },
           popup: value => { mini()?.session?.openPopup?.(value); mini()?.controller?.sync?.(); },
           miniFrame: () => mini()?.view?.currentCanvas?.()?.getBoundingClientRect().toJSON(),

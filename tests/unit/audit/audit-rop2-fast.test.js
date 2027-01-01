@@ -660,7 +660,7 @@ test('Native proof refuses edited RAM load/store and off-by-one boundary words',
 test('Independent item reference encodes s8 port types as native u8 little-endian words', () => {
   const b = nativeItemSave([4, -126, -124], 0xa5);
   assert.equal(b.length, 25); assert.equal(b.subarray(0, 8).toString('hex'), '040082008400ffff');
-  assert.equal(b[24], 0xa5); assert.deepEqual(nativeItemLoad(b), { itemSlots: [4, -126, -124], collSwitch: 0xa5 });
+  assert.equal(b[24], 0xa5); assert.deepEqual(nativeItemLoad(b), { itemSlots: [4, 130, 132], collSwitch: 0xa5 });
   assert.deepEqual(nativeItemLoad(nativeItemSave([], 0)), { itemSlots: [], collSwitch: 0 });
 });
 
@@ -927,7 +927,8 @@ test('Original transition reference distinguishes toggle, modular cycling, risin
   assert.deepEqual(nativeOptionCycle(BOOT_OPTIONS, 0, 'left'), { values: [0, 1, 1, 4, 0, 1, 0], feedback: [{ type: 'menuSfx' }] });
   assert.equal(nativeOptionCycle(BOOT_OPTIONS, 3, 'right').values[3], 0);
   assert.deepEqual(nativeOptionCycle(BOOT_OPTIONS, 1, 'right').feedback, []);
-  assert.deepEqual(nativeOptionCycle(BOOT_OPTIONS, 5, 'right').feedback, [{ type: 'vibrate', ms: 500 }]);
+  assert.deepEqual(nativeOptionCycle(BOOT_OPTIONS, 5, 'right').feedback, []);
+  assert.deepEqual(nativeOptionCycle([0, 1, 1, 4, 0, 0, 0], 5, 'right').feedback, [{ type: 'vibrate', ms: 500 }]);
   assert.throws(() => nativeOptionCycle([2, ...BOOT_OPTIONS.slice(1)], 0, 'left'));
   assert.throws(() => nativeOptionCycle(BOOT_OPTIONS, 7, 'right'));
 });

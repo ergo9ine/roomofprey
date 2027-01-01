@@ -59,12 +59,17 @@ HERE = Path(__file__).resolve().parent
 
 
 def _ensure_imports() -> None:
-    for candidate in (
+    candidates: list[Path] = [
         HERE,
         ROOT / "tools" / "rop-audit",
-        ROOT / ".venv-audit" / "Lib" / "site-packages",
         ROOT / ".analysis" / "rop1" / "unicorn-runtime",
-    ):
+    ]
+    for venv in (ROOT / ".venv", ROOT / ".venv-audit"):
+        candidates.append(venv / "Lib" / "site-packages")
+        lib_dir = venv / "lib"
+        if lib_dir.is_dir():
+            candidates.extend(sorted(lib_dir.glob("python*/site-packages")))
+    for candidate in candidates:
         text = str(candidate)
         if candidate.is_dir() and text not in sys.path:
             sys.path.insert(0, text)

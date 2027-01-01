@@ -1080,11 +1080,13 @@ function createPlanPaintContext(host, formIdx, tick) {
     if (!bw || !bh) return;
     ctx2d.save();
     ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
-    ctx2d.fillStyle = o.boxActive ? '#2c3a4e' : '#1a202c';
-    ctx2d.fillRect(bx.x | 0, bx.y | 0, bw, bh);
-    ctx2d.strokeStyle = '#607288';
-    ctx2d.lineWidth = 1;
-    ctx2d.strokeRect((bx.x | 0) + 0.5, (bx.y | 0) + 0.5, Math.max(0, bw - 1), Math.max(0, bh - 1));
+    withRoP6Clip(ctx2d, o.clip ?? null, () => {
+      ctx2d.fillStyle = o.boxActive ? '#2c3a4e' : '#1a202c';
+      ctx2d.fillRect(bx.x | 0, bx.y | 0, bw, bh);
+      ctx2d.strokeStyle = '#607288';
+      ctx2d.lineWidth = 1;
+      ctx2d.strokeRect((bx.x | 0) + 0.5, (bx.y | 0) + 0.5, Math.max(0, bw - 1), Math.max(0, bh - 1));
+    });
     ctx2d.restore();
   };
   const flushTexts = () => {

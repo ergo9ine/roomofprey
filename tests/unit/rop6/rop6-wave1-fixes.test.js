@@ -21,7 +21,7 @@ import { createRop6HostState } from '../../../src/packs/rop6/host/state.js';
 import { createRop6OverlaysHost } from '../../../src/packs/rop6/host/overlays.js';
 import { mountRoP6TalkextrasForm, roP6TalkextrasCell } from '../../../src/packs/rop6/ui/talk-extras.js';
 import { parseRoP6Form } from '../../../src/packs/rop6/ui/forms.js';
-import { createRoP6FieldView, createRoP6SlmResolver, parseRoP6Field, roP6FieldCameraFocus, roP6FieldSetZoom, roP6FieldSetZoomFactor, roP6FieldSetTouchEffect, roP6FieldStepTouchEffect } from '../../../src/packs/rop6/render/field.js';
+import { createRoP6FieldView, createRoP6SlmResolver, parseRoP6Field, roP6FieldCameraFocus, roP6FieldSceneOps, roP6FieldSetZoom, roP6FieldSetZoomFactor, roP6FieldSetTouchEffect, roP6FieldStepTouchEffect, roP6FieldTouchScreenPos } from '../../../src/packs/rop6/render/field.js';
 import { paintRoP6CutOp, paintRoP6FieldOps } from '../../../src/packs/rop6/render/paint.js';
 import { planRoP6Scene } from '../../../src/packs/rop6/render/scene.js';
 import { roP6FadeStageOps } from '../../../src/packs/rop6/render/effects.js';
@@ -99,7 +99,7 @@ function makeSceneFx() {
     fieldZoom: { fieldView: null, pct: 100 }, fieldZoomAnim: null, fieldShake: { on: false, x: 0, y: 0 },
     cameraFocus: { active: false, state: 0, big: false, cx: 0, cy: 0, alpha: 100, color: 0 },
     portraitAnim: new Map(), typingFont: { draw() {} }, manualTypingPause: false, mono: null,
-    lastPanStep: { x: 0, y: 0 }, holdMotionParks: true,
+    fieldMove: null, lastPanStep: { x: 0, y: 0 }, holdMotionParks: true,
   };
 }
 const stepCtx = (fieldView) => ({
@@ -506,6 +506,98 @@ test('uid -1 keeps the last field touch after the ring disappears', () => {
   assert.equal(view.touchEffect, null);
   rop6ApplyFieldOrCamEvent(fx, { k: 'field', op: 85, args: [-1, 130, 1] }, view);
   assert.deepEqual(view.cam, { x: 530, y: 136 });
+});
+
+// ---------------------------------------------------------------------------
+// Wave-1 field-move regression: op80/81/82/83 move the CAMERA (clamped,
+// interpolated on fieldMove) — never the draw-only pan list — and the
+// uid=-1 touch lane stores true field-space coords when cam is scrolled.
+// ---------------------------------------------------------------------------
+
+function fieldMoveView(cam, objReal) {
+  return {
+    header: { x: 0, y: 0, w: 1536, h: 768 }, real: { x: 0, y: 0, w: 1536, h: 768 },
+    cam: { ...cam }, viewW: 1280, viewH: 768, zoom: 100,
+    objects: [{
+      uid: 2, kind: 'sprite', visible: true, setNo: 7, motion: 0, cut: 0, alpha: 100, at: 0,
+      x: objReal.x, y: objReal.y, w: objReal.w, h: objReal.h, zoom: 100, real: { ...objReal },
+    }],
+    sprites: new Map([[7, { header: { imageSetNo: 42 } }]]),
+    pan: { pts: [], count: 0, step: 0 }, shake: { on: false, x: 0, y: 0 },
+    touchEffect: null, lastTouch: null,
+  };
+}
+const spriteOpOf = (view) => roP6FieldSceneOps(view).find((o) => o.uid === 2);
+
+test('field-move a: op80 on an already-clamped camera is a 0-step no-op (fieldMove null, no pan, no scene shift)', () => {
+  // Object centre (1040, 100): clamped cam target is (256, 0) — already there.
+  const view = fieldMoveView({ x: 256, y: 0 }, { x: 1000, y: 80, w: 80, h: 40 });
+  const fx = makeSceneFx();
+  const before = spriteOpOf(view);
+  assert.deepEqual({ x: before.x, y: before.y }, { x: 744, y: 80 });
+  rop6ApplyFieldOrCamEvent(fx, { k: 'field', op: 80, args: [2, 10] }, view);
+  assert.equal(fx.fieldMove, null, 'clamped target == current cam: 0 frames, 0 jump');
+  assert.equal(view.pan.pts.length, 0, 'no draw-offset pan list was built');
+  for (let i = 0; i < 3; i += 1) {
+    rop6StepSceneFx(fx, stepCtx(view));
+    assert.deepEqual(view.cam, { x: 256, y: 0 });
+    assert.deepEqual(fx.lastPanStep, { x: 0, y: 0 });
+  }
+  const after = spriteOpOf(view);
+  assert.deepEqual({ x: after.x, y: after.y }, { x: before.x, y: before.y }, 'zero x/y shift in scene ops');
+});
+
+test('field-move b: op80 interpolates the clamped camera over 10 steps with no double-apply and no vertical shift', () => {
+  // Object centre (1040, 339): clamped cam target is (256, 0) from (0, 0).
+  const view = fieldMoveView({ x: 0, y: 0 }, { x: 1000, y: 319, w: 80, h: 40 });
+  const fx = makeSceneFx();
+  rop6ApplyFieldOrCamEvent(fx, { k: 'field', op: 80, args: [2, 10] }, view);
+  assert.ok(fx.fieldMove, 'a multi-step move is armed');
+  assert.deepEqual({ fromX: fx.fieldMove.fromX, fromY: fx.fieldMove.fromY, toX: fx.fieldMove.toX, toY: fx.fieldMove.toY, steps: fx.fieldMove.steps },
+    { fromX: 0, fromY: 0, toX: 256, toY: 0, steps: 10 });
+  const seen = [];
+  for (let i = 1; i <= 10; i += 1) {
+    rop6StepSceneFx(fx, stepCtx(view));
+    seen.push(view.cam.x);
+    assert.equal(view.cam.y, 0, `step ${i}: no vertical shift`);
+    assert.deepEqual(fx.lastPanStep, { x: 0, y: 0 }, `step ${i}: pan is draw-only, never the camera lane`);
+    const op = spriteOpOf(view);
+    assert.equal(op.x, 1000 - view.cam.x, `step ${i}: sprite x = real.x - cam.x (no double-apply)`);
+    assert.equal(op.y, 319, `step ${i}: sprite y = real.y`);
+    assert.equal(fx.fieldMove.done, i === 10, `step ${i}: done only at step 10 (no end snap)`);
+  }
+  assert.deepEqual(seen, [26, 51, 77, 102, 128, 154, 179, 205, 230, 256], 'cam.x advances monotonically 0 -> 256');
+});
+
+test('field-move c: op80 with holdMotionParks:false lands immediately on the clamped target', () => {
+  const view = fieldMoveView({ x: 0, y: 0 }, { x: 1000, y: 319, w: 80, h: 40 });
+  const fx = { ...makeSceneFx(), holdMotionParks: false };
+  rop6ApplyFieldOrCamEvent(fx, { k: 'field', op: 80, args: [2, 10] }, view);
+  assert.equal(fx.fieldMove, null);
+  assert.deepEqual(view.cam, { x: 256, y: 0 }, 'instant lane lands on the clamped target camera');
+  rop6StepSceneFx(fx, stepCtx(view));
+  assert.deepEqual(view.cam, { x: 256, y: 0 });
+  assert.deepEqual(fx.lastPanStep, { x: 0, y: 0 });
+});
+
+test('field-move d: uid=-1 touch at a scrolled camera stores field-space coords (op80/op85 target the scrolled world point)', () => {
+  const view = fieldMoveView({ x: 256, y: 0 }, { x: 1000, y: 319, w: 80, h: 40 });
+  roP6FieldSetTouchEffect(view, 400, 300, 0, [1]);
+  assert.equal(view.lastTouch.px, 400 + 256, 'px is true unscaled field space, cam included');
+  assert.equal(view.lastTouch.py, 300);
+  assert.deepEqual(roP6FieldTouchScreenPos(view), { x: 400, y: 300 }, 'screen pos round-trips at the arming camera');
+  const fx = { ...makeSceneFx(), holdMotionParks: false };
+  rop6ApplyFieldOrCamEvent(fx, { k: 'field', op: 80, args: [-1, 10] }, view);
+  assert.equal(fx.fieldMove, null);
+  assert.deepEqual(view.cam, { x: 16, y: 0 }, 'op80 uid=-1 centres on world (656,300), never jerks left to cam 0');
+
+  const view2 = fieldMoveView({ x: 256, y: 0 }, { x: 1000, y: 319, w: 80, h: 40 });
+  roP6FieldSetTouchEffect(view2, 400, 300, 0, [1]);
+  assert.equal(view2.lastTouch.px, 656);
+  const fx2 = makeSceneFx();
+  rop6ApplyFieldOrCamEvent(fx2, { k: 'field', op: 85, args: [-1, 130, 1] }, view2);
+  assert.equal(fx2.fieldMove, null);
+  assert.deepEqual(view2.cam, { x: 212, y: 6 }, 'op85 uid=-1 targets the zoom-scaled scrolled point (852,390), clamped');
 });
 
 test('P1-09/P2 #15: op90 flashlight move animates; sc===null leaves sceneFx.flashlight untouched', () => {

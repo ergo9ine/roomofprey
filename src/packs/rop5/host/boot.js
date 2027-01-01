@@ -5638,6 +5638,13 @@ function rop5BindPlayBootHelpers(rt) {
 }
 
 function rop5PlayBuildApi(rt, enterChapter) {
+  const markExtraRead = (kind, idx) => {
+    if (!Number.isInteger(kind) || kind < 0 || kind > 3) return false;
+    if (rt.gameSwitch.getSwitchExtra(kind, idx) !== 1) return false;
+    rt.gameSwitch.setSwitchExtra(kind, idx, 2);
+    rt.doSave(ROP5_HOST_WRITE_POINTS.extraMenuItemRead);
+    return true;
+  };
   return {
     format: 'roomofprey5-play-v1', newGame: rt.newGame, startBlock: rt.startBlock, enterChapter: enterChapter, continueChapter: rt.continueChapter,
     crossChapter: (node) => rt.crossChapter(node),
@@ -5658,12 +5665,8 @@ function rop5PlayBuildApi(rt, enterChapter) {
     gameSwitchBytes: () => rt.gameSwitch.serializeEvents(), // [p5-DA] the m2 lane shape
     mapBackOf: (idx) => rt.gameSwitch.getSwitchMapBackScpIdx(idx), // [p5-EA] op132's write
     collectionOf: (kind, idx) => rt.gameSwitch.getSwitchCollData(kind, idx), // [p5-S07] P5-C40
-    markEndingRead: (idx) => {
-      if (rt.gameSwitch.getSwitchExtra(0, idx) !== 1) return false;
-      rt.gameSwitch.setSwitchExtra(0, idx, 2);
-      rt.doSave(ROP5_HOST_WRITE_POINTS.extraMenuItemRead);
-      return true;
-    },
+    markExtraRead,
+    markEndingRead: (idx) => markExtraRead(0, idx),
     extraOf: (kind, idx) => rt.gameSwitch.getSwitchExtra(kind, idx), // [p5-S07-mfix] A-02
     tutorialStateOf: () => rt.gameSwitch.tutorialState(), // GS+0x2c1b1 (op252 @0x11a6e4 / @0x11a750)
     setTutorialSwitch: (idx, val) => rt.gameSwitch.setTutorialSwitch(idx, val),

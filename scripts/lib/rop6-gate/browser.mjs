@@ -32,11 +32,11 @@ function blockedReason({ root, lane, unitFiles }) {
   return null;
 }
 
-async function runLaneAttempt({ root, lane, stageDir, timeoutMs, plan, matchKnownRed, tracker, log, leaks, sweep, res, attempt }) {
+async function runLaneAttempt({ root, lane, stageDir, timeoutMs, plan, matchKnownRed, tracker, log, leaks, sweep, res, attempt, workers = 1 }) {
   const dirName = attempt === 1 ? safeName(lane.id) : `${safeName(lane.id)}-rerun${attempt - 1}`;
   const outDir = join(stageDir, dirName);
   mkdirSync(outDir, { recursive: true });
-  const cmd = laneCommand(root, lane, outDir);
+  const cmd = laneCommand(root, lane, outDir, { workers });
   log(`lane ${lane.id}: ${lane.module} --filter ${JSON.stringify(lane.filter)} (${plan.selected.length} case(s), watchdog ${Math.round(timeoutMs / 1000)}s)${attempt > 1 ? ` [re-run ${attempt - 1}]` : ''}`);
   const run = await runProcess({
     file: cmd.file,
@@ -72,7 +72,7 @@ function retryKind(ev, driftLeft, failLeft) {
 // lane: { id, stage, title, module, filter, requires?, source }
 // -> lane result (see the gate report)
 export async function runLane({
-  root, lane, stageDir, scale = 1, driftRetries = 1, failRetries = 0, entries = [], tracker = null, log = () => {}, leaks = [], sweep = true, unitFiles = [],
+  root, lane, stageDir, scale = 1, driftRetries = 1, failRetries = 0, workers = 1, entries = [], tracker = null, log = () => {}, leaks = [], sweep = true, unitFiles = [],
 }) {
   const res = {
     id: lane.id,
@@ -117,7 +117,7 @@ export async function runLane({
   let driftLeft = driftRetries;
   let failLeft = failRetries;
   for (let attempt = 1; ; attempt += 1) {
-    const { ev, run, outDir } = await runLaneAttempt({ root, lane, stageDir, timeoutMs, plan, matchKnownRed, tracker, log, leaks, sweep, res, attempt });
+    const { ev, run, outDir } = await runLaneAttempt({ root, lane, stageDir, timeoutMs, plan, matchKnownRed, tracker, log, leaks, sweep, res, attempt, workers });
     last = { ...ev, durationMs: run.durationMs };
     res.attempts.push({
       attempt, status: ev.status, counts: ev.counts, durationMs: run.durationMs, reportDir: outDir, exitCode: run.exitCode, notes: ev.notes, failures: ev.failures.slice(0, 3),
@@ -152,12 +152,12 @@ export async function runLane({
   };
 }
 
-export async function runLaneStage({ root, lanes, stageId, outDir, ...rest }) {
+export async function runLaneStage({ root, lanes, stageId, outDir, workers = 1, ...rest }) {
   const stageDir = join(outDir, stageId);
   mkdirSync(stageDir, { recursive: true });
   const out = [];
   for (const lane of lanes) {
-    out.push(await runLane({ root, lane, stageDir, ...rest }));
+    out.push(await runLane({ root, lane, stageDir, workers, ...rest }));
   }
   return out;
 }

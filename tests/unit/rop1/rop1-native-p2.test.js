@@ -473,7 +473,7 @@ test('lock cache verification rejects omitted runtime DLL and identically tamper
   const native = { apk_sha256: apkSha, guest_sha256: guestSha, status: 'CALLS_RETURNED', error: null,
     observations: [], calls: [], runtime_before: runtime, runtime_after: runtime };
   verifyLockNative(native, [], { apkSha, guestSha, runtime });
-  const missing = structuredClone(runtime), dll = Object.keys(missing.files).find(p => /\.dll$/i.test(p)); assert.ok(dll);
+  const missing = structuredClone(runtime), dll = Object.keys(missing.files).find(p => /\.(?:dll|so(?:\.\d+)*|dylib)$/i.test(p)); assert.ok(dll);
   delete missing.files[dll];
   assert.throws(() => verifyLockNative({ ...native, runtime_before: missing, runtime_after: missing }, [], { apkSha, guestSha, runtime }), /manifest missing or changed/);
   const changed = structuredClone(runtime); changed.unicorn = 'tampered-version';

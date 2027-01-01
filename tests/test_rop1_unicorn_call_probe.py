@@ -218,6 +218,10 @@ class ProbeTests(unittest.TestCase):
             kills = 0
             def __init__(process):
                 process.returncode = None
+            def __enter__(process):
+                return process
+            def __exit__(process, *args):
+                return False
             def communicate(process, payload=None, *, timeout=None):
                 process.calls += 1
                 if process.calls == 1:

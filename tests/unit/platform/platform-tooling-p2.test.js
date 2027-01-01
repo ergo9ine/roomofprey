@@ -43,6 +43,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { inflateSync } from 'node:zlib';
+import { chromePath as resolveChromePath } from '../../helpers/chrome-path.mjs';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
 // --- tests/packs123-fit-native.test.js ---
@@ -2863,7 +2864,7 @@ async function findChrome() {
       if (info.isFile()) return c;
     } catch { /* try next */ }
   }
-  return null;
+  return resolveChromePath() ?? null;
 }
 
 let fitServer = null;

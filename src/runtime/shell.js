@@ -189,7 +189,7 @@ function projectWithRop2DisplayAdapter(event, surface, logicalW, logicalH) {
 export function eventLogicalPoint(event, logicalW = 240, logicalH = 400, options = {}) {
   if (!event) return null;
   const surface = options.surface ?? event.currentTarget ?? event.target ?? null;
-  const packId = Number.isInteger(options.packId) ? options.packId : null;
+  const packId = typeof options.packId === 'number' && Number.isInteger(options.packId) ? options.packId : null;
   if (hasNativeRop2DisplayAdapter(packId, logicalW, logicalH, surface)) {
     return projectWithRop2DisplayAdapter(event, surface, logicalW, logicalH);
   }

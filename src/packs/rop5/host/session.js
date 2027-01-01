@@ -1086,6 +1086,7 @@ async function mountSessionRouter(state, fetchBytes5) {
       audio: state.audioHost,
       onProfileClose: (viewed) => state.play?.closeProfileMenu?.(viewed),
       onEndingRead: (idx) => state.play?.markEndingRead?.(idx),
+      onExtraRead: (kind, idx) => state.play?.markExtraRead?.(kind, idx),
       extraUnlocked: (kind, idx) => Boolean(state.play?.extraOf?.(kind, idx) > 0),
       existDg: (row) => Boolean(state.play?.continueAvailableOf?.(row?.chapter ?? row?.index)),
       onExit: () => { try { exitToSelector(state); } catch { /* expected: exit teardown is best-effort */ } },

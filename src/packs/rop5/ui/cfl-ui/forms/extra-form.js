@@ -969,8 +969,17 @@ function extraRowStyle(cfg, unlocked, isPlaying, item) {
   if (unlocked && Number.isInteger(item?.endingIcon) && item.endingIcon >= 0) {
     return { iconImg: item.endingIcon + (item.unread ? 5 : 0), fill: ITEM_FILL };
   }
+  if (unlocked && Number.isInteger(item?.achievementIcon) && item.achievementIcon >= 0) {
+    return { iconImg: item.achievementIcon + (item.unread ? 4 : 0), fill: ITEM_FILL };
+  }
   if (isPlaying) return { iconImg: 27, fill: ITEM_PLAYING_FILL };
-  if (unlocked) return { iconImg: cfg.unlockedIcon, fill: ITEM_FILL };
+  if (unlocked) {
+    if (item && (item.unread === false || item.read === true)) {
+      if (cfg.iconSet === 509) return { iconImg: 29, fill: ITEM_FILL };
+      if (cfg.iconSet === 23) return { iconImg: 27, fill: ITEM_FILL };
+    }
+    return { iconImg: cfg.unlockedIcon, fill: ITEM_FILL };
+  }
   return { iconImg: cfg.lockedIcon, fill: ITEM_LOCKED_FILL };
 }
 

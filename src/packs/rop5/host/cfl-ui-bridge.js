@@ -641,7 +641,7 @@ function extraItemKey(item) {
   const unlockedFlag = item.unlocked === false || item.locked === true ? 0 : 1;
   const folder = item.folder ?? item.folderIndex ?? item.folderName ?? '';
   return `${item.id ?? ''}\x01${plainText(item.title ?? item.name ?? '')}\x01`
-    + `${plainText(item.description ?? item.desc ?? '')}\x01${unlockedFlag}\x01${folder}\x01${item.endingIcon ?? ''}\x01${Boolean(item.unread)}`;
+    + `${plainText(item.description ?? item.desc ?? '')}\x01${unlockedFlag}\x01${folder}\x01${item.endingIcon ?? ''}\x01${item.achievementIcon ?? ''}\x01${Boolean(item.unread)}`;
 }
 
 /** @param {any} list @returns {string} */

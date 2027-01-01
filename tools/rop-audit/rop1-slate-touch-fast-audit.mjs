@@ -169,7 +169,7 @@ export async function replaySlateTouch(root,host,m,dex,g){
     env.dom.document.createElement=tag=>{const el=origCreate(tag);if(tag==='canvas'){const ctx=el.getContext('2d'),origGet=ctx.getImageData.bind(ctx);ctx.getImageData=(x,y,w,h)=>!el._drawnSrc?ctx.createImageData(w||el.width,h||el.height):origGet(x,y,w,h);}return el;};
     let h;
     try{
-      h=createMiniExitHost(host,m,env,3,{beforeMount:c=>{c.childItems=name=>name==='i/_IMG_M_3'?kids:[];}});
+      h=createMiniExitHost(host,m,env,3,{nativeRgb565Presentation: false,beforeMount:c=>{c.childItems=name=>name==='i/_IMG_M_3'?kids:[];}});
       h.click('확인');h.advance(50);const frame=h.walk(e=>e.tagName==='CANVAS'&&e.className.split(' ').includes('mg-slate'))[0];assert.ok(frame);
       // The shared exit fixture permits only full-surface writes. Slate's
       // real composition writes a 120x146 rectangle at (60,127), so observe

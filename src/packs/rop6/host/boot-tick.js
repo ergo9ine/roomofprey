@@ -58,7 +58,7 @@ function rop6ParkByKind(rt, fx, wait) {
   if (wait === 'fieldzoom') return !fx.fieldZoomAnim || fx.fieldZoomAnim.done === true;
   if (wait === 'flashlightcam') return !fx.flashlightAnim || fx.flashlightAnim.done === true;
   if (wait === 'flashlight') return !fx.flashlightEnable || fx.flashlightEnable.done === true;
-  if (wait === 'field') return !rt.fieldView?.pan?.pts?.length;
+  if (wait === 'field') return (!fx.fieldMove || fx.fieldMove.done === true) && !rt.fieldView?.pan?.pts?.length;
   return true;
 }
 

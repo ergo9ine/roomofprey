@@ -2,7 +2,7 @@
 import { changedFiles, checkModuleRefs, countCr, crAllowedBy, deletedFiles, EMPTY_TREE, excludedBy, fffdAllowedBy, firstInvalidUtf8, importersOfDeleted, isProbablyText, isTextByName, lineOfOffset, loadAcorn, loadHygieneAllowlist, mentionsAnalysis, resolveBase, resolveModuleRef, resolveRef, resolveRootRef, runHygiene, scanFffd, scanModuleRefs, utf16Bom, validateAllowlist } from "../../../scripts/lib/rop6-gate/hygiene.mjs";
 import { assetsSnapshot, diffSnapshots, integrityStage, parsePorcelainZ, treeSnapshot } from "../../../scripts/lib/rop6-gate/integrity.mjs";
 import { loadKnownRed, matchCaseFailure, matchUnitFailure, staleEntries, validateEntries } from "../../../scripts/lib/rop6-gate/known-red.mjs";
-import { browserLanes, evaluateLane, globParts, isDriftOnly, laneTimeoutMs, listGlob, loadLaneConfig, parseCaseList, parseQaStdout, selectCases, selectWork, smokeLanes, unitSuites, validateLaneConfig } from "../../../scripts/lib/rop6-gate/lanes.mjs";
+import { browserLanes, evaluateLane, globParts, isDriftOnly, laneCommand, laneTimeoutMs, listGlob, loadLaneConfig, parseCaseList, parseQaStdout, selectCases, selectWork, smokeLanes, unitSuites, validateLaneConfig } from "../../../scripts/lib/rop6-gate/lanes.mjs";
 import { findDescendants, ProcTracker, runProcess, snapshotProcesses, sweepLeaks } from "../../../scripts/lib/rop6-gate/procs.mjs";
 import { compareReports, decideOverall, describeIntegrityChange, formatDuration, normalizeBaseline, renderTable, reportJsonText, stageStatusFromItems, tableRows } from "../../../scripts/lib/rop6-gate/report.mjs";
 import { buildTree, failureLines, leafFailures, parseTap, parseYamlBlock, tapCounts } from "../../../scripts/lib/rop6-gate/tap.mjs";
@@ -2190,7 +2190,7 @@ test('rop6-gate cli: arguments - defaults, every flag, list splitting, and each 
   assert.deepEqual(d.errors, []);
   assert.deepEqual(d.opts, {
     base: null, hygieneAll: false, exclude: [], only: [], noBrowser: false, pages: false, pack1: false, suite: [], unitJobs: 4, unitTimeoutMs: 3600000,
-    timeoutScale: 1, driftRetries: 1, unitRetries: 0, laneRetries: 0, failFast: false, noSweep: false, worktree: null, out: null, configDir: null, compare: null, json: false, list: false, help: false,
+    timeoutScale: 1, driftRetries: 1, unitRetries: 0, laneRetries: 0, workers: 1, failFast: false, noSweep: false, worktree: null, out: null, configDir: null, compare: null, json: false, list: false, help: false,
   });
   const a = parseArgs(['--base', 'HEAD~2', '--hygiene-all', '--exclude', 'docs/**', '--exclude', 'x', '--only', 'unit, desktop', '--only', 'pp', '--no-browser', '--pages', '--pack1',
     '--suite', 'tests\\x.test.js', '--unit-jobs', '8', '--unit-timeout-ms', '60000', '--timeout-scale', '2.5', '--drift-retries', '0', '--unit-retries', '2', '--lane-retries', '1', '--fail-fast', '--no-sweep', '--worktree', 'D:/w', '--out', 'o',
@@ -2203,12 +2203,23 @@ test('rop6-gate cli: arguments - defaults, every flag, list splitting, and each 
   assert.equal(a.opts.base, 'HEAD~2');
   assert.equal(a.opts.noSweep, true);
   assert.equal(parseArgs(['--help']).opts.help, true);
+  assert.equal(parseArgs([]).opts.workers, 1);
+  assert.equal(parseArgs(['--workers', '4']).opts.workers, 4);
+  assert.ok(parseArgs(['--workers', '9']).errors.length > 0);
   for (const bad of [['--bogus'], ['--base'], ['--unit-jobs', 'x'], ['--unit-jobs', '0'], ['--unit-jobs', '99'], ['--timeout-scale', '0'], ['--timeout-scale', 'abc'], ['--drift-retries', '9'], ['--unit-retries', '4'], ['--lane-retries', '-1'], ['--only'], ['--out', '--json']]) {
     assert.ok(parseArgs(bad).errors.length > 0, `${bad.join(' ')} is refused`);
   }
   assert.match(parseArgs(['--no-browser', '--only', 'browser']).errors[0], /contradicts/);
   assert.match(USAGE, /--only/);
   assert.match(USAGE, /--timeout-scale/);
+  assert.match(USAGE, /--workers/);
+});
+
+test('rop6-gate laneCommand: --workers defaults to 1 and honours an explicit worker count', () => {
+  const byDefault = laneCommand('/r', { filter: 'rop6-' }, '/o');
+  assert.deepEqual(byDefault.args.slice(byDefault.args.indexOf('--workers'), byDefault.args.indexOf('--workers') + 2), ['--workers', '1']);
+  const four = laneCommand('/r', { filter: 'rop6-' }, '/o', { workers: 4 });
+  assert.deepEqual(four.args.slice(four.args.indexOf('--workers'), four.args.indexOf('--workers') + 2), ['--workers', '4']);
 });
 
 function runGate(args, opts = {}) {

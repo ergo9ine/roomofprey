@@ -32,6 +32,7 @@ import { createRop1HostContext, disposeRop1HostContext, makeStubCanvas, makeStub
 import { menuDocument } from '../../helpers/s11-menu-dom.js';
 import { downWhenIdle, followupBrowser } from '../../helpers/s08-followup-browser.js';
 import { appBrowser } from '../../helpers/s21-app-browser.js';
+import { chromePath as resolveChromePath } from '../../helpers/chrome-path.mjs';
 import assert from 'node:assert/strict';
 import fs, { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -1060,6 +1061,7 @@ function chromePath() {
     '/usr/bin/chromium',
     'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
     'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+    resolveChromePath(),
   ].find(path => path && existsSync(path));
 }
 
@@ -3206,6 +3208,7 @@ function chromePath() {
     '/usr/bin/chromium',
     'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
     'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+    resolveChromePath(),
   ].find(path => path && existsSync(path));
 }
 

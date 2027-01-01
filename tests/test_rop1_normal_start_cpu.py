@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import json
 import struct
+import subprocess
 import sys
 import types
 import unittest
@@ -220,9 +221,17 @@ class NormalStartControls(unittest.TestCase):
                                             runtime_reader=runtime_reader, timer_factory=lambda: timer)
 
     def test_import_is_metadata_only(self):
-        self.assertNotIn("unicorn", sys.modules)
-        self.assertNotIn("rop1_native_cpu", sys.modules)
-        self.assertNotIn("elftools", sys.modules)
+        code = (
+            "import importlib.util, json, sys\n"
+            f"spec = importlib.util.spec_from_file_location('normal_start_test_subject', {str(PATH)!r})\n"
+            "module = importlib.util.module_from_spec(spec)\n"
+            "spec.loader.exec_module(module)\n"
+            "offenders = [name for name in ('unicorn', 'rop1_native_cpu', 'elftools') if name in sys.modules]\n"
+            "print(json.dumps(offenders))\n"
+        )
+        result = subprocess.run([sys.executable, "-I", "-B", "-c", code], capture_output=True, text=True, check=True)
+        offenders = json.loads(result.stdout.strip().splitlines()[-1])
+        self.assertEqual(offenders, [])
 
     def test_recipe_copy_and_fixed_bounds(self):
         one = subject.derive_normal_start_recipe(); one["keys"]["title"] = 9
