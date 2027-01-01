@@ -15,6 +15,7 @@ import {
   runTraceEpisode,
 } from './fuzzer.mjs';
 import { shrinkTrace, writeReproducer } from './shrinker.mjs';
+import { loadPackPatchCatalog } from './patch-catalog.mjs';
 import { DiffWorkerClient, REPO_ROOT } from './worker-client.mjs';
 
 const USAGE = [
@@ -24,6 +25,10 @@ const USAGE = [
   'Options:',
   '  --pack <1..4>               Target game pack (default: 1)',
   '  --mode <strict-original|patched>  Comparator mode (default: strict-original)',
+  '  --js-driver                 Replay seeded episodes against the Pack 1-4 independent JS driver',
+  '  --channel-scope <semantic|full>  Comparison scope (default: semantic with --js-driver, else full)',
+  '  --entry <title|newgame>     JS driver entry point (default: newgame)',
+  '  --repro-dir <DIR>           Write shrunk reproducer JSON per diverged episode to DIR',
   '  --cursor-camera             Compare Pack 1 ARM32 and web VM on curated cursor/camera traces',
   '  --native-replay             Run each seeded input twice on ARM32 to check determinism',
   '  --seeds <N>                 Native replay episodes (default: 3)',
@@ -50,6 +55,10 @@ export function parseCliArgs(argv) {
     cursorCamera: false,
     nativeReplay: false,
     fastDraws: false,
+    jsDriver: false,
+    channelScope: null,
+    entry: 'newgame',
+    reproDir: null,
     out: null,
     json: false,
     help: false,
@@ -84,7 +93,22 @@ export function parseCliArgs(argv) {
     else if (arg === '--cursor-camera') opts.cursorCamera = true;
     else if (arg === '--native-replay') opts.nativeReplay = true;
     else if (arg === '--fast-draws') opts.fastDraws = true;
-    else if (arg === '--out') {
+    else if (arg === '--js-driver') opts.jsDriver = true;
+    else if (arg === '--channel-scope') {
+      opts.channelScope = argv[++i];
+      if (opts.channelScope !== 'semantic' && opts.channelScope !== 'full') {
+        throw new RangeError('--channel-scope must be one of semantic, full');
+      }
+    } else if (arg === '--entry') {
+      opts.entry = argv[++i];
+      if (opts.entry !== 'title' && opts.entry !== 'newgame') {
+        throw new RangeError('--entry must be one of title, newgame');
+      }
+    } else if (arg === '--repro-dir') {
+      const path = argv[++i];
+      if (!path || path.startsWith('--')) throw new RangeError('--repro-dir requires a directory path');
+      opts.reproDir = resolve(REPO_ROOT, path);
+    } else if (arg === '--out') {
       const path = argv[++i];
       if (!path || path.startsWith('--')) throw new RangeError('--out requires a file path');
       opts.out = resolve(REPO_ROOT, path);
@@ -92,8 +116,8 @@ export function parseCliArgs(argv) {
     else if (arg === '--help' || arg === '-h') opts.help = true;
     else throw new RangeError(`Unknown argument: ${arg}`);
   }
-  if ([opts.canary, opts.probe, opts.cursorCamera, opts.nativeReplay].filter(Boolean).length > 1) {
-    throw new RangeError('Choose one of --cursor-camera, --native-replay, --canary, or --probe');
+  if ([opts.canary, opts.probe, opts.cursorCamera, opts.nativeReplay, opts.jsDriver].filter(Boolean).length > 1) {
+    throw new RangeError('Choose one of --cursor-camera, --native-replay, --canary, --probe, or --js-driver');
   }
   if ((opts.cursorCamera || opts.canary || opts.probe) && seededOptions) {
     throw new RangeError('Seeded options require a seeded comparison or --native-replay');
@@ -103,6 +127,9 @@ export function parseCliArgs(argv) {
   }
   if (opts.nativeReplay && opts.mode !== 'strict-original') {
     throw new RangeError('--native-replay requires strict-original comparison');
+  }
+  if (opts.channelScope === null) {
+    opts.channelScope = opts.jsDriver ? 'semantic' : 'full';
   }
   return opts;
 }
@@ -195,6 +222,210 @@ export async function runCanaryVerification(worker, pack, mode) {
   };
 }
 
+async function runJsDriverComparison(opts) {
+  const unavailable = (reason) => ({
+    ok: false,
+    status: 'UNAVAILABLE',
+    comparison: 'native-vs-js',
+    full_pack_parity: 'NOT_PROVEN',
+    pack: opts.pack,
+    mode: opts.mode,
+    channelScope: opts.channelScope,
+    entry: opts.entry,
+    seeds: opts.seeds,
+    seedStart: opts.seedStart,
+    steps: opts.steps,
+    reason,
+  });
+  const emit = (code, report) => {
+    if (opts.out) writeReproducer(opts.out, report);
+    if (opts.json) {
+      console.log(JSON.stringify(report, null, 2));
+    } else if (code === 2) {
+      console.error('Seeded ARM32/web replay [pack=' + opts.pack + ' js-driver]: ' + report.status + ': ' + report.reason);
+    } else {
+      console.log(
+        `diff-harness native-vs-js [pack=${opts.pack} mode=${opts.mode} scope=${opts.channelScope} entry=${opts.entry}]: ${report.status} `
+        + `(passed=${report.passed}/${report.seeds} diverged=${report.diverged} maxRestore=${report.maxRestoreMs}ms)`,
+      );
+    }
+    return { code, report };
+  };
+
+  if (!Number.isInteger(opts.pack) || opts.pack < 1 || opts.pack > 4) {
+    return emit(2, unavailable(`--pack must be 1..4 for --js-driver, got ${opts.pack}`));
+  }
+
+  let driverModule;
+  try {
+    driverModule = await import(`./drivers/pack${opts.pack}-js-driver.mjs`);
+  } catch (error) {
+    return emit(2, unavailable(`Independent product JS driver for Pack ${opts.pack} is unavailable: ${error.message}`));
+  }
+  if (typeof driverModule?.createJsEpisodeFactory !== 'function') {
+    return emit(2, unavailable(`Independent product JS driver for Pack ${opts.pack} does not export createJsEpisodeFactory`));
+  }
+
+  let worker = null;
+  const onSignal = () => {
+    worker?.close().finally(() => process.exit(130));
+  };
+  process.once('SIGINT', onSignal);
+  process.once('SIGTERM', onSignal);
+  try {
+    worker = new DiffWorkerClient({ root: REPO_ROOT });
+    await worker.boot(opts.pack, { fast_draws: opts.fastDraws });
+    await worker.snapshot('boot');
+    const patchCatalog = await loadPackPatchCatalog(opts.pack);
+    const jsEpisodeFactory = driverModule.createJsEpisodeFactory({
+      root: REPO_ROOT,
+      pack: opts.pack,
+      mode: opts.mode,
+      entry: opts.entry,
+    });
+
+    const closeStepFn = (stepFn) => {
+      try {
+        stepFn?.close?.();
+      } catch {
+        // Driver already closed.
+      }
+    };
+    const compareOpts = {
+      mode: opts.mode,
+      channelScope: opts.channelScope,
+      patchCatalog,
+    };
+
+    // `runSeededFuzz`/`runTraceEpisode` in fuzzer.mjs do not forward
+    // `channelScope`/`patchCatalog`, so the episode loop lives here and
+    // calls `compareStep` directly with the semantic options.
+    const runEpisode = async (seed, trace) => {
+      const jsStepFn = await jsEpisodeFactory(seed);
+      try {
+        const restore = await worker.restore('boot');
+        const executed = [];
+        let lastObs = null;
+        for (let i = 0; i < trace.length; i += 1) {
+          const action = trace[i];
+          const nativeObs = await worker.step(action, { includeFb: false });
+          lastObs = nativeObs;
+          executed.push(action);
+          const jsObs = await jsStepFn(action, i);
+          if (!jsObs || typeof jsObs !== 'object' || jsObs === nativeObs) {
+            throw new TypeError('Comparison requires a separate observation at every step');
+          }
+          const cmp = compareStep(nativeObs, jsObs, compareOpts);
+          if (!cmp.ok) {
+            return {
+              status: 'diverged',
+              comparison: 'native-vs-js',
+              pack: opts.pack,
+              mode: opts.mode,
+              channelScope: opts.channelScope,
+              restoreMs: restore.elapsed_ms,
+              failedStep: i,
+              action,
+              divergence: cmp,
+              traceExecuted: executed,
+            };
+          }
+        }
+        return {
+          status: 'pass',
+          comparison: 'native-vs-js',
+          pack: opts.pack,
+          mode: opts.mode,
+          channelScope: opts.channelScope,
+          restoreMs: restore.elapsed_ms,
+          stepsExecuted: executed.length,
+          finalState: lastObs?.state ?? restore.state,
+          finalFbSha: lastObs?.visual?.framebuffer_sha256 ?? restore.framebuffer_sha256,
+        };
+      } finally {
+        closeStepFn(jsStepFn);
+      }
+    };
+
+    const episodes = [];
+    const restoreTimingsMs = [];
+    const divergedEpisodes = [];
+    let passed = 0;
+    let diverged = 0;
+    for (let i = 0; i < opts.seeds; i += 1) {
+      const seed = ((opts.seedStart + i) >>> 0) || 1;
+      const trace = generateActionTrace(seed, opts.steps, { pack: opts.pack });
+      const result = await runEpisode(seed, trace);
+      restoreTimingsMs.push(result.restoreMs);
+      if (result.status === 'pass') {
+        passed += 1;
+      } else {
+        diverged += 1;
+        divergedEpisodes.push({ seed, trace: result.traceExecuted });
+      }
+      episodes.push({ seed, ...result });
+    }
+
+    const reproducers = [];
+    if (opts.reproDir && divergedEpisodes.length > 0) {
+      for (const { seed, trace } of divergedEpisodes) {
+        const outPath = join(opts.reproDir, `seed-${seed}.json`);
+        try {
+          const repro = await shrinkTrace(trace, async (candidate) => {
+            const jsStepFn = await jsEpisodeFactory(seed);
+            try {
+              await worker.restore('boot');
+              for (let i = 0; i < candidate.length; i += 1) {
+                const nativeObs = await worker.step(candidate[i], { includeFb: false });
+                const jsObs = await jsStepFn(candidate[i], i);
+                if (!jsObs || typeof jsObs !== 'object' || jsObs === nativeObs) {
+                  throw new TypeError('Comparison requires a separate observation at every step');
+                }
+                const cmp = compareStep(nativeObs, jsObs, compareOpts);
+                if (!cmp.ok) return { failed: true, divergence: cmp };
+              }
+              return { failed: false, divergence: null };
+            } finally {
+              closeStepFn(jsStepFn);
+            }
+          }, { maxSteps: 10 });
+          writeReproducer(outPath, repro);
+          reproducers.push(outPath);
+        } catch (error) {
+          reproducers.push({ seed, path: null, error: error.message });
+        }
+      }
+    }
+
+    const ok = diverged === 0;
+    const report = {
+      ok,
+      status: ok ? 'MATCH' : 'DIVERGED',
+      comparison: 'native-vs-js',
+      full_pack_parity: 'NOT_PROVEN',
+      pack: opts.pack,
+      mode: opts.mode,
+      channelScope: opts.channelScope,
+      entry: opts.entry,
+      seeds: opts.seeds,
+      seedStart: opts.seedStart,
+      steps: opts.steps,
+      passed,
+      diverged,
+      maxRestoreMs: Math.max(0, ...restoreTimingsMs),
+      reproducers,
+      episodes,
+    };
+    return emit(ok ? 0 : 1, report);
+  } catch (error) {
+    return emit(2, unavailable(error.message));
+  } finally {
+    process.removeListener('SIGINT', onSignal);
+    process.removeListener('SIGTERM', onSignal);
+    if (worker) await worker.close();
+  }
+}
+
 export async function runCli(argv = process.argv.slice(2)) {
   const opts = parseCliArgs(argv);
   if (opts.help) {
@@ -218,6 +449,10 @@ export async function runCli(argv = process.argv.slice(2)) {
       else console.error('Pack 1 ARM32/web cursor and camera: ' + report.status + ': ' + report.reason);
       return { code: 2, report };
     }
+  }
+
+  if (opts.jsDriver) {
+    return runJsDriverComparison(opts);
   }
 
   if (!opts.canary && !opts.probe && !opts.nativeReplay) {

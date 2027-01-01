@@ -415,14 +415,132 @@ function diffExplainedByPatch(diff, patchEvent, catalog) {
   };
 }
 
-export function compareStep(nativeObs, jsObs, { mode = 'strict-original', patchCatalog = APPROVED_PATCH_CATALOG } = {}) {
+// Raw ARM32 C-pointer / vtable / guest-memory fields excluded from the
+// semantic-scope state projection (mirrors `DEFAULT_SEMANTIC_EXCLUDES` in
+// `./patch-catalog.mjs`; kept local to avoid a circular import).
+const SEMANTIC_EXCLUDED_FIELDS = Object.freeze([
+  'owners',
+  'loadWhat',
+  'loadStep',
+  'mainFrame',
+  'frameVtable',
+  'gameDataSha256',
+  'gameDataHead',
+]);
+
+function projectSemanticState(nativeState, jsState, semanticFields) {
+  const native = nativeState && typeof nativeState === 'object' ? nativeState : {};
+  const js = jsState && typeof jsState === 'object' ? jsState : {};
+  const nativeKeys = Object.keys(native);
+  const jsKeys = Object.keys(js);
+  const nativeKeySet = new Set(nativeKeys);
+  const jsKeySet = new Set(jsKeys);
+  const unmappedKeys = [
+    ...nativeKeys.filter((k) => !jsKeySet.has(k)),
+    ...jsKeys.filter((k) => !nativeKeySet.has(k)),
+  ].sort();
+
+  let wanted = null;
+  if (semanticFields != null) {
+    if (!Array.isArray(semanticFields) && !(semanticFields instanceof Set)) {
+      throw new RangeError('compareStep: semanticFields must be an array of field names or null');
+    }
+    wanted = new Set(semanticFields);
+  }
+  const excluded = wanted ? null : new Set(SEMANTIC_EXCLUDED_FIELDS);
+
+  const projectedNative = {};
+  const projectedJs = {};
+  for (const k of nativeKeys) {
+    if (!jsKeySet.has(k)) continue;
+    if (wanted ? !wanted.has(k) : excluded.has(k)) continue;
+    projectedNative[k] = native[k];
+    projectedJs[k] = js[k];
+  }
+
+  const missingDiffs = [];
+  if (wanted) {
+    for (const k of unmappedKeys) {
+      if (!wanted.has(k)) continue;
+      const onNative = nativeKeySet.has(k);
+      missingDiffs.push({
+        channel: 'state',
+        path: `state.${k}`,
+        kind: onNative ? 'missing-js-field' : 'missing-native-field',
+        nativeValue: onNative ? native[k] : null,
+        jsValue: onNative ? null : js[k],
+      });
+    }
+  }
+  return { projectedNative, projectedJs, unmappedKeys, missingDiffs };
+}
+
+function ledgerEntryCount(ledgers) {
+  if (!ledgers || typeof ledgers !== 'object') return 0;
+  return (Array.isArray(ledgers.audio) ? ledgers.audio.length : 0)
+    + (Array.isArray(ledgers.storage) ? ledgers.storage.length : 0);
+}
+
+function hasFramebufferBytes(visual) {
+  return Boolean(visual && (visual.framebuffer_raw || visual.framebuffer_deflate_b64));
+}
+
+export function compareStep(nativeObs, jsObs, options = {}) {
+  const {
+    mode = 'strict-original',
+    channelScope = 'full',
+    semanticFields = null,
+    patchCatalog = null,
+    includeLedgers = false,
+  } = options ?? {};
   if (!PATCH_MODES.includes(mode)) {
     throw new RangeError(`Invalid comparator mode '${mode}'; expected one of ${PATCH_MODES.join(', ')}`);
   }
-  const stateRes = diffStateVectors(nativeObs?.state, jsObs?.state);
-  const ledgerRes = diffLedgers(nativeObs?.ledgers, jsObs?.ledgers);
-  const visualRes = diffVisuals(nativeObs?.visual, jsObs?.visual);
-  const rngRes = diffRng(nativeObs?.rng, jsObs?.rng);
+  if (channelScope !== 'full' && channelScope !== 'semantic') {
+    throw new RangeError(`Invalid channelScope '${channelScope}'; expected 'full' or 'semantic'`);
+  }
+  const catalog = patchCatalog ?? APPROVED_PATCH_CATALOG;
+
+  let stateRes;
+  let ledgerRes;
+  let visualRes;
+  let rngRes;
+  if (channelScope === 'semantic') {
+    const { projectedNative, projectedJs, unmappedKeys, missingDiffs } =
+      projectSemanticState(nativeObs?.state, jsObs?.state, semanticFields);
+    const base = diffStateVectors(projectedNative, projectedJs);
+    const stateDiffs = [...missingDiffs, ...base.diffs];
+    stateRes = { ok: stateDiffs.length === 0, diffs: stateDiffs, unmappedKeys };
+
+    const nativeRng = nativeObs?.rng;
+    const jsRng = jsObs?.rng;
+    rngRes = nativeRng?.mode === 'inject' && jsRng?.mode === 'inject'
+      ? diffRng(nativeRng, jsRng)
+      : { ok: true, diffs: [], skipped: true };
+
+    const nativeLedgers = nativeObs?.ledgers;
+    const jsLedgers = jsObs?.ledgers;
+    const compareLedgersNow = includeLedgers === true
+      || (nativeLedgers != null && jsLedgers != null
+        && (ledgerEntryCount(nativeLedgers) > 0 || ledgerEntryCount(jsLedgers) > 0));
+    ledgerRes = compareLedgersNow
+      ? diffLedgers(nativeLedgers, jsLedgers)
+      : { ok: true, domain: 'audio-and-storage-call-ledger-not-pcm', diffs: [], skipped: true };
+
+    const nativeVisual = nativeObs?.visual;
+    const jsVisual = jsObs?.visual;
+    const bothFb = hasFramebufferBytes(nativeVisual) && hasFramebufferBytes(jsVisual);
+    const anyDraws = (Array.isArray(nativeVisual?.draws) && nativeVisual.draws.length > 0)
+      || (Array.isArray(jsVisual?.draws) && jsVisual.draws.length > 0);
+    visualRes = bothFb || anyDraws
+      ? diffVisuals(nativeVisual, jsVisual)
+      : { ok: true, pixelSummary: null, diffs: [], skipped: true };
+  } else {
+    stateRes = diffStateVectors(nativeObs?.state, jsObs?.state);
+    ledgerRes = diffLedgers(nativeObs?.ledgers, jsObs?.ledgers);
+    visualRes = diffVisuals(nativeObs?.visual, jsObs?.visual);
+    rngRes = diffRng(nativeObs?.rng, jsObs?.rng);
+  }
 
   const allDiffs = [...stateRes.diffs, ...ledgerRes.diffs, ...visualRes.diffs, ...rngRes.diffs];
   const patchFired = Array.isArray(jsObs?.patchFired) ? jsObs.patchFired : [];
@@ -433,7 +551,7 @@ export function compareStep(nativeObs, jsObs, { mode = 'strict-original', patchC
     let explanation = null;
     if (mode === 'patched' && patchFired.length > 0) {
       for (const patchEvent of patchFired) {
-        explanation = diffExplainedByPatch(diff, patchEvent, patchCatalog);
+        explanation = diffExplainedByPatch(diff, patchEvent, catalog);
         if (explanation) break;
       }
     }
@@ -444,7 +562,7 @@ export function compareStep(nativeObs, jsObs, { mode = 'strict-original', patchC
     }
   }
 
-  return {
+  const result = {
     ok: unexplainedDiffs.length === 0,
     mode,
     step: nativeObs?.step ?? jsObs?.step ?? 0,
@@ -459,6 +577,8 @@ export function compareStep(nativeObs, jsObs, { mode = 'strict-original', patchC
     explainedDiffs,
     patchFired,
   };
+  if (channelScope === 'semantic') result.channelScope = 'semantic';
+  return result;
 }
 
 export function injectCanaryMutation(obs, kind = 'state-1bit', options = {}) {
