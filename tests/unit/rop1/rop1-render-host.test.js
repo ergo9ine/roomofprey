@@ -11,7 +11,7 @@ import { ASCII_ADVANCE, ASCII_EXTENT, composeKoreanGlyphBytes, createBitmapFont,
 import { paintNativeAlphaRect } from '../../../src/render/native-alpha.js';
 import { buildNativeChoicePlan, paintNativeChoice } from '../../../src/render/native-choice.js';
 import { BACKDROP_DIM_ALPHA, backdropAlphaForCounter, CANCEL_GLYPH, COLORS as __imp_2_COLORS, confirmationPlan, deleteNoticePlan, DIM_ALPHA, drawFrameForCounter, ENDING_DETAIL, endingDetailPlan, endingGridPlan, HEADING_CONFIRM, HEADING_ENDING, mainMenuPlan, MENU_BACKDROP, NEW_HEADING, newGamePlan, NOTEBOOK_CONFIRM, NOTEBOOK_ENDING, paintMenuPlan, paintMenuPlanGuarded, prepareAndPaintMenu } from '../../../src/render/native-title-menu.js';
-import { Renderer } from '../../../src/render/renderer.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { layoutText } from '../../../src/render/text.js';
 import { directionParts, loadSprites, safeDirectionParts } from '../../../src/resources/sprites.js';
 import { createNativeChoice } from '../../../src/ui/native-choice.js';
@@ -417,10 +417,11 @@ test('host scene plumbing and renderer read the same invertCount field', () => {
   const appSrc = readRop1HostFile('src/packs/rop1/host/room-paint.js');
   assert.ok(appSrc.includes('invertCount: invertCountForSnapshot(snap)'),
     'app buildSceneState must forward the cumulative count');
-  const rendererSrc = fs.readFileSync(new URL('../src/render/renderer.js', __TESTS_URL), 'utf8');
-  assert.ok(rendererSrc.includes('invertCountOf(showMap)'),
+  const renderer = Object.create(Renderer.prototype);
+  assert.equal(renderer.invertCountOf({ invertCount: 2 }), 2,
     'renderer scene paint must consume the map invertCount');
-  assert.ok(rendererSrc.includes('derivedBackground('),
+  const bgSource = { width: 2, height: 2 };
+  assert.equal(renderer.derivedBackground(bgSource, 'bg', 0), bgSource,
     'renderer must derive (never CSS-filter or mutate) the background');
 });
     });
@@ -1823,6 +1824,8 @@ function mapUrl(urlPath) {
   if (urlPath.startsWith('/assets2/')) return join(PUB, urlPath.slice(1));
   if (urlPath.startsWith('/assets3/')) return join(PUB, urlPath.slice(1));
   if (urlPath.startsWith('/assets4/')) return join(PUB, urlPath.slice(1));
+  if (urlPath === '/tests/helpers/legacy-canvas2d-renderer.js') return join(ROOT, 'tests/helpers/legacy-canvas2d-renderer.js');
+  if (urlPath === '/tests/helpers/legacy-native-mask.js') return join(ROOT, 'tests/helpers/legacy-native-mask.js');
   if (urlPath.startsWith('/src/') && (urlPath.endsWith('.js') || urlPath.endsWith('.mjs'))) {
     return join(ROOT, urlPath.slice(1));
   }

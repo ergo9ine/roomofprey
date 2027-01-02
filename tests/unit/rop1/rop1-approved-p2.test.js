@@ -10,7 +10,8 @@ import { GameSession } from '../../../src/game/vm.js';
 import { miniSurfaceFbOf, mountMiniGame } from '../../../src/minigames/view.js';
 import { createBitmapFont } from '../../../src/render/font.js';
 import { creditsPlan, paintCreditsPlan } from '../../../src/render/native-credits.js';
-import { Renderer, titleBannerPlan } from '../../../src/render/renderer.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
+import { titleBannerPlan } from '../../../src/platform/classic/scene-plan.js';
 import { getEndingDsc, getKeywordDsc, getKeywordSubject, loadCatalogs } from '../../../src/resources/catalogs.js';
 import { loadLinkedText } from '../../../src/resources/linked-text.js';
 import { createNativeCredits, creditsLastLineY, creditsRollEndYForLineCount, isCreditsRollCleared, NORMAL_STEP, PHASE0_Y0, PHASE1_THRESHOLD } from '../../../src/ui/native-credits.js';
@@ -5152,8 +5153,8 @@ test('Approved ROP1-B268: native plan scales the left divider, legacy keeps 163'
   // Legacy policy (other packs) stays opaque 163.
   assert.equal(titleBannerPlan(21, 240, 348, 3, false).decor.gray, 'rgb(163,163,163)');
   assert.equal(titleBannerPlan(20, 240, 348, 3, false).decor.gray, 'rgb(163,163,163)');
-  const src = readFileSync('src/render/renderer.js', 'utf8');
-  assert.match(src, /\/\/ Approved ROP1-B268 \(S04-01\):/);
+  // The titleBannerPlan assertions above (now imported from scene-plan) are
+  // the black-box Approved ROP1-B268 check; the old source-text pin is retired.
 });
 
 test('Approved ROP1-B268: production paint fades badge alpha and left divider on fade frames', async () => {

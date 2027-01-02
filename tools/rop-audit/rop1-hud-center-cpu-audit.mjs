@@ -70,7 +70,7 @@ export async function compareHudCenter(root, native) {
   assert.equal(native.guest_sha256, sha(readFileSync(resolve(root, '.analysis/rop4/native/libroomofprey1.arm32'))));
   const env = createSoftwareCanvas(root);
   try {
-    const { Renderer } = await import(pathToFileURL(resolve(root, 'src/render/renderer.js')).href);
+    const { Renderer } = await import(pathToFileURL(resolve(root, 'tests/helpers/legacy-canvas2d-renderer.js')).href);
     const { loadManifest, groupChildren, singleImage } = await import(pathToFileURL(resolve(root, 'src/resources/assets.js')).href);
     const { ROP1_HUD_DESCRIPTOR } = await import(pathToFileURL(resolve(root, 'src/render/native-hud.js')).href);
     const { paintNativeScreenImageClip } = await import(pathToFileURL(resolve(root, 'src/render/native-alpha.js')).href);

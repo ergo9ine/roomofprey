@@ -27,7 +27,7 @@ import { applyAnchor } from '../../../src/platform/primitives/anchors.js';
 import { creditsPlan } from '../../../src/render/native-credits.js';
 import { gameOverPlan } from '../../../src/render/native-gameover.js';
 import { backingRows, centerBackingRows, hitTestHudBottom, hitTestRoP2IdleBottom, HUD_BACKING_ALPHA, HUD_CENTER_BACKING, HUD_CENTER_CLIP_H, HUD_CENTER_CLIP_Y, HUD_CENTER_CLIPS, HUD_CHILD_DIMS, HUD_CORNER_BACKING_W, HUD_DECO_COUNT, HUD_DECO_DX, HUD_DECO_X0, HUD_DECO_Y, HUD_HIT_RANGES, HUD_LEFT_LABEL, HUD_LOGICAL_H, HUD_LOGICAL_W, HUD_OUTER_BANDS, HUD_OUTER_LINE_RGB, HUD_OUTER_LINES, HUD_RIGHT_LABEL, HUD_ROUND_TOP_Y, HUD_ROUNDING, HUD_RULE_POS, HUD_SKIP_LABEL, HUD_TOUCH_DIMS, HUD_TOUCH_RECORD, HUD_TOUCH_Y0, HUD_TOUCH_Y1, HUD_UI_RECORD, isPointInRoP2Zone, leftBackingRows, planHudForSnapshot, rightBackingRows, ROP1_HUD_DESCRIPTOR, ROP2_HUD_BAND_FILL, ROP2_HUD_CHILD_DIMS, ROP2_HUD_DESCRIPTOR, ROP2_HUD_EVENT_ZONES, ROP2_HUD_IDLE_ZONES, ROP2_HUD_LETTERBOX_BANDS, ROP2_HUD_MENU_LABEL, ROP2_HUD_QUICK_ROW, ROP2_HUD_SKIP_LABEL, validateHudAssets } from '../../../src/render/native-hud.js';
-import { Renderer } from '../../../src/render/renderer.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { layoutText } from '../../../src/render/text.js';
 import { loadLinkedText } from '../../../src/resources/linked-text.js';
 import { createNativeCredits, CREDITS_BGM_ID, creditsRollEndYForLineCount, FAST_STEP, isCreditsRollCleared, NORMAL_STEP, PHASE0_Y0, phase0ClearThresholdForLineCount, phase0ThresholdForLineCount, PHASE1_THRESHOLD, PHASE2_THRESHOLD } from '../../../src/ui/native-credits.js';

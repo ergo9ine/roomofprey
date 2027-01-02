@@ -37,7 +37,7 @@ export function textCommands(rows) {
 }
 async function compareText(root, inputs, natives) {
   const m = {};
-  for (const [key, path] of Object.entries({ assets: 'src/resources/assets.js', renderer: 'src/render/renderer.js', font: 'src/render/font.js', text: 'src/render/text.js' }))
+  for (const [key, path] of Object.entries({ assets: 'src/resources/assets.js', renderer: 'tests/helpers/legacy-canvas2d-renderer.js', font: 'src/render/font.js', text: 'src/render/text.js' }))
     m[key] = await import(pathToFileURL(resolve(root, path)).href);
   const env = createSoftwareCanvas(root), canvas = env.createCanvas(240, 400), ctx = canvas.getContext('2d');
   try {

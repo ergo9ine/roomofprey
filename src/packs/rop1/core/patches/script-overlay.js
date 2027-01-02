@@ -29,10 +29,35 @@ const SCRIPT_STATE_VISUAL_PATHS = Object.freeze(['state', 'visual.framebuffer', 
  * table (condition codes, operands and function ids in file order) so a
  * different asset is left untouched.
  */
+/**
+ * @typedef {object} ScriptConditionNode
+ * @property {string} kind
+ * @property {number} code
+ * @property {Uint8Array} operands
+ * @property {boolean} [ifAbsent]
+ */
+
+/**
+ * @typedef {object} Pack1ConditionPatch
+ * @property {number} mapId
+ * @property {number} chunkId
+ * @property {string} approvedId
+ * @property {(nodes: any[]) => void} apply
+ */
+
+/**
+ * @param {number} code
+ * @param {Iterable<number>} operands
+ * @returns {ScriptConditionNode}
+ */
 function conditionNode(code, operands) {
   return { kind: 'cond', code, operands: Uint8Array.from(operands) };
 }
 
+/**
+ * @param {any[]} branch
+ * @returns {string}
+ */
 function conditionSignature(branch) {
   return branch.map((node) => {
     if (node.kind === 'func') return `f${node.id}`;
@@ -41,11 +66,20 @@ function conditionSignature(branch) {
   }).join(' ');
 }
 
+/**
+ * @param {{ kind?: string, branches: any[][] }} node
+ * @param {string[]} signatures
+ * @returns {boolean}
+ */
 function branchTableMatches(node, signatures) {
   return node?.kind === 'branch' && node.branches.length === signatures.length
     && node.branches.every((branch, index) => conditionSignature(branch) === signatures[index]);
 }
 
+/**
+ * @param {Iterable<number>} bytes
+ * @returns {string}
+ */
 function bytesToHex(bytes) {
   let hex = '';
   for (const byte of bytes) hex += byte.toString(16).padStart(2, '0');
@@ -56,6 +90,11 @@ function bytesToHex(bytes) {
  * Wrap a bare shipped function stream (the only node) as the B202 two-arm
  * table: COND 6(1) -> wrongFn first, then the shipped stream. Used by the
  * Approved ROP1-B222/B223 corrections below; the guard is the caller's.
+ */
+/**
+ * @param {any[]} nodes
+ * @param {number} wrongFn
+ * @returns {boolean}
  */
 function wrapBareStreamWithItemGuard(nodes, wrongFn) {
   if (nodes.length !== 1 || nodes[0]?.kind !== 'func') return false;
@@ -76,6 +115,11 @@ function wrapBareStreamWithItemGuard(nodes, wrongFn) {
 }
 
 /** Insert COND 6(1) -> wrongFn as the first alternative of a shipped table. */
+/**
+ * @param {any} table
+ * @param {number} wrongFn
+ * @returns {boolean}
+ */
 function prependItemGuard(table, wrongFn) {
   if (table?.kind !== 'branch') return false;
   table.branches.unshift([conditionNode(6, [1]), { kind: 'func', id: wrongFn }]);
@@ -90,6 +134,11 @@ export const SYNTHETIC_WRONG_ITEM_TEXT = '}별다른 반응을 얻을 수 없었
 export const SYNTHETIC_WRONG_ITEM_HEX = '25fffa';
 export const SYNTHETIC_WRONG_ITEM_MAPS = new Set([18, 23, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49]);
 
+/**
+ * @param {number} mapId
+ * @param {number} funcId
+ * @returns {boolean}
+ */
 export function isSyntheticWrongItem(mapId, funcId) {
   return SYNTHETIC_WRONG_ITEM_MAPS.has(mapId) && funcId === SYNTHETIC_WRONG_ITEM_FUNC_ID;
 }
@@ -102,6 +151,11 @@ export function isSyntheticWrongItem(mapId, funcId) {
 export const SYNTHETIC_ZONE_HIDE_FUNC_ID = 90;
 export const SYNTHETIC_ZONE_HIDE_HEX = '21060400';
 
+/**
+ * @param {number} mapId
+ * @param {number} funcId
+ * @returns {boolean}
+ */
 export function isSyntheticZoneHide(mapId, funcId) {
   return mapId === 3 && funcId === SYNTHETIC_ZONE_HIDE_FUNC_ID;
 }
@@ -115,12 +169,23 @@ export function isSyntheticZoneHide(mapId, funcId) {
 export const SYNTHETIC_CABINET_FUNC_ID = 90;
 export const SYNTHETIC_CABINET_HEX = '026200570025ff17';
 
+/**
+ * @param {number} mapId
+ * @param {number} funcId
+ * @returns {boolean}
+ */
 export function isSyntheticCabinet(mapId, funcId) {
   return mapId === 1 && funcId === SYNTHETIC_CABINET_FUNC_ID;
 }
 
+/**
+ * @param {number} mapId
+ * @param {number} funcId
+ * @param {unknown} [policy]
+ * @returns {string | null}
+ */
 export function syntheticFunctionHex(mapId, funcId, policy = null) {
-  const active = policy ?? getActivePatchPolicy();
+  const active = /** @type {ReturnType<typeof getActivePatchPolicy>} */ (policy ?? getActivePatchPolicy());
   if (active.isStrictOriginal) return null;
   if (isSyntheticWrongItem(mapId, funcId) && active.isEnabled('ROP1-B272')) {
     active.patchFired({
@@ -161,7 +226,7 @@ export function syntheticFunctionHex(mapId, funcId, policy = null) {
  * applied when the complete chunk bytes match; the branch-table guards inside
  * each patch are a second, structural check.
  */
-export const PACK1_CONDITION_HEX = Object.freeze({
+export const PACK1_CONDITION_HEX = /** @type {Readonly<Record<string, string>>} */ (Object.freeze({
   '0:2': 'ff07050b0b09050301f304ffff04f3010203f801f000f50105f701f3010203f801f00006f3010203f801f00007f302ffff08f701090a',
   '0:8': '10',
   '1:3': 'ff03050501f3090a0b07f801f0070809',
@@ -290,10 +355,10 @@ export const PACK1_CONDITION_HEX = Object.freeze({
   // Approved ROP1-B328 (S02-01): the opened-box cutter arm has no switch-3
   // test; this entry is the exact shipped chunk bytes it was derived from.
   '0:13': 'ff080705030705090703f801f00df70115f801f00d16f8010bf101f301020317f397ffff18f101f701f302ffff19f101f302ffff1af1011b',
-});
+}));
 
 /** Exact shipped function chunks whose instructions a pack-1 correction rewrites. */
-export const PACK1_FUNCTION_CORRECTION_HEX = Object.freeze({
+export const PACK1_FUNCTION_CORRECTION_HEX = /** @type {Readonly<Record<string, string>>} */ (Object.freeze({
   '4:4': '21040400210401002f00051c',
   '5:17': '25001f030086005d000e020425ff2025ff2125ff222106070021060901381a02372101',
   '22:0': '2f000525ff0002b00063000e021e000134030e022500012369020225ff032302060425000525ff060c2b376c003767012000',
@@ -318,7 +383,7 @@ export const PACK1_FUNCTION_CORRECTION_HEX = Object.freeze({
   '15:4': '2e0125ff0025ff0125ff0225ff0325ff0425ff0525ff0625ff0725ff0825000925ff0a25ff0b0e0a340825000c25ff0d256b0e25ff0f25001025ff110e052302041230672f030225ff132f02020137008300340125691423040615340025ff1625001721060600373c0120641c',
   // Approved ROP1-B385 (S02-V03): the APK's entry function 1 never closes door 0 (c2(0,25,63) leaves it open, state 1, foot cursor) while the locked password door only inspects; the port closes door 0 with a side effect after the shipped op 30(0,1) head. No instruction is inserted (see APPROVED_SIDE_EFFECTS below).
   '47:1': '1e00011e01011e02012e0105012f0003',
-});
+}));
 
 /**
  * Approved corrected instruction sites of pack 1 (round 21).
@@ -426,7 +491,7 @@ export const APPROVED_SIDE_EFFECTS = Object.freeze([
     approved: 'ROP1-B385', kind: 'door', doorIndex: 0, doorState: 0 }),
 ]);
 
-export const PACK1_CONDITION_PATCHES = Object.freeze([
+export const PACK1_CONDITION_PATCHES = /** @type {readonly Pack1ConditionPatch[]} */ (Object.freeze([
   {
     mapId: 32,
     chunkId: 7,
@@ -1144,7 +1209,7 @@ export const PACK1_CONDITION_PATCHES = Object.freeze([
     // while the cabinet is still in place; the port adds COND 11(34) after
     // COND 6(1), on top of Approved ROP1-B189's inserted wrong-item guard.
     apply(nodes) {
-      const table = nodes[0];
+      const table = /** @type {{ kind?: string, branches: any[][] } | undefined} */ (nodes[0]);
       const branch = table?.kind === 'branch'
         ? table.branches.find((entry) => conditionSignature(entry) === 'c6[1] c14[17] f28')
         : undefined;
@@ -1430,6 +1495,7 @@ export const PACK1_CONDITION_PATCHES = Object.freeze([
         'c7[1] f6',
         'f7',
       ])) return;
+      /** @type {(index: number, expected: string) => void} */
       const addZone = (index, expected) => {
         const branch = table.branches[index];
         if (conditionSignature(branch) !== expected) return;
@@ -2328,7 +2394,7 @@ export const PACK1_CONDITION_PATCHES = Object.freeze([
       table.branchCount = table.branches.length;
     },
   },
-]);
+]));
 
 const CONDITION_PATCHES_BY_KEY = new Map();
 for (const patch of PACK1_CONDITION_PATCHES) {
@@ -2360,6 +2426,10 @@ for (const [key, list] of SIDE_EFFECTS_BY_KEY) {
   SIDE_EFFECTS_BY_KEY.set(key, Object.freeze(list));
 }
 
+/**
+ * @param {any[]} nodes
+ * @returns {string}
+ */
 function conditionNodesFingerprint(nodes) {
   return nodes.map((node) => {
     if (!node) return 'null';
@@ -2377,8 +2447,16 @@ function conditionNodesFingerprint(nodes) {
  * O(1) lookup by `mapId:chunkId`, guarded by exact shipped chunk bytes.
  * No-op (0 `patchFired`) in `'strict-original'` mode.
  */
+/**
+ * @param {unknown[]} nodes
+ * @param {number} mapId
+ * @param {number} chunkId
+ * @param {Uint8Array} bytes
+ * @param {unknown} [policy]
+ * @returns {boolean}
+ */
 export function applyPack1ConditionCorrections(nodes, mapId, chunkId, bytes, policy = null) {
-  const active = policy ?? getActivePatchPolicy();
+  const active = /** @type {ReturnType<typeof getActivePatchPolicy>} */ (policy ?? getActivePatchPolicy());
   if (active.isStrictOriginal) return false;
   const key = `${mapId}:${chunkId}`;
   if (PACK1_CONDITION_HEX[key] !== bytesToHex(bytes)) return false;
@@ -2403,22 +2481,34 @@ export function applyPack1ConditionCorrections(nodes, mapId, chunkId, bytes, pol
   return applied;
 }
 
-/** O(1) lookup of approved corrected instruction sites for `(mapId, chunkId)`. */
+/**
+ * O(1) lookup of approved corrected instruction sites for `(mapId, chunkId)`.
+ * @param {number} mapId
+ * @param {number} chunkId
+ * @param {unknown} [policy]
+ * @returns {readonly unknown[]}
+ */
 export function getCorrectedInstructionSites(mapId, chunkId, policy = null) {
-  const active = policy ?? getActivePatchPolicy();
+  const active = /** @type {ReturnType<typeof getActivePatchPolicy>} */ (policy ?? getActivePatchPolicy());
   if (active.isStrictOriginal) return Object.freeze([]);
   const sites = CORRECTED_SITES_BY_KEY.get(`${mapId}:${chunkId}`);
   if (!sites) return Object.freeze([]);
-  return Object.freeze(sites.filter((site) => active.isEnabled(site.approved)));
+  return Object.freeze(sites.filter((/** @type {{ approved: string }} */ site) => active.isEnabled(site.approved)));
 }
 
-/** O(1) lookup of approved post-instruction side effects for `(mapId, chunkId)`. */
+/**
+ * O(1) lookup of approved post-instruction side effects for `(mapId, chunkId)`.
+ * @param {number} mapId
+ * @param {number} chunkId
+ * @param {unknown} [policy]
+ * @returns {readonly unknown[]}
+ */
 export function getApprovedSideEffects(mapId, chunkId, policy = null) {
-  const active = policy ?? getActivePatchPolicy();
+  const active = /** @type {ReturnType<typeof getActivePatchPolicy>} */ (policy ?? getActivePatchPolicy());
   if (active.isStrictOriginal) return Object.freeze([]);
   const effects = SIDE_EFFECTS_BY_KEY.get(`${mapId}:${chunkId}`);
   if (!effects) return Object.freeze([]);
-  return Object.freeze(effects.filter((eff) => active.isEnabled(eff.approved)));
+  return Object.freeze(effects.filter((/** @type {{ approved: string }} */ eff) => active.isEnabled(eff.approved)));
 }
 
 /**
@@ -2444,7 +2534,12 @@ for (const entry of APPROVED_CHOICE_LABEL_CORRECTIONS) {
   CHOICE_LABELS_BY_KEY.set(`${entry.mapId}:${entry.textId}`, entry);
 }
 
-/** O(1) Pack 1 serve-time choice-label overlay lookup under `PatchPolicy`. */
+/**
+ * O(1) Pack 1 serve-time choice-label overlay lookup under `PatchPolicy`.
+ * @param {string} rawText
+ * @param {{ packId?: number, mapId?: number | null, textId?: number | null, policy?: unknown }} [options]
+ * @returns {string}
+ */
 export function lookupChoiceLabelOverlay(rawText, {
   packId = 1,
   mapId = null,
@@ -2452,7 +2547,7 @@ export function lookupChoiceLabelOverlay(rawText, {
   policy = null,
 } = {}) {
   if (packId !== 1 || typeof rawText !== 'string') return rawText;
-  const active = policy ?? getActivePatchPolicy();
+  const active = /** @type {ReturnType<typeof getActivePatchPolicy>} */ (policy ?? getActivePatchPolicy());
   if (active.isStrictOriginal) return rawText;
   if (mapId === null || textId === null) return rawText;
   const entry = CHOICE_LABELS_BY_KEY.get(`${mapId}:${textId}`);

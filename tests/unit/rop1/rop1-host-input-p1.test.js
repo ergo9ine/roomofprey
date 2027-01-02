@@ -15,7 +15,7 @@ import { creditsPlan } from '../../../src/render/native-credits.js';
 import { describeCursor } from '../../../src/render/native-cursor.js';
 import { buildCharacterOverviewOps, buildKeywordOverviewOps, buildOptionsOverviewOps, captureCharLeafForOverview, captureKeywordLeafForOverview, initOverviewPresentation, overviewFullInitialize, overviewKeyboardTabChange } from '../../../src/render/native-menu-overview.js';
 import { describeNativeMenuDraw, paintNativeMenu, validateNativeMenuAssets } from '../../../src/render/native-menu.js';
-import { Renderer } from '../../../src/render/renderer.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { viewportGeometry } from '../../../src/render/viewport.js';
 import { bgmAudio, groupChildren, loadManifest } from '../../../src/resources/assets.js';
 import { getItemDsc, getItemName, getProfileName, getProfileSex, getProfileSkill, loadCatalogs } from '../../../src/resources/catalogs.js';

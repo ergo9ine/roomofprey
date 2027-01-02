@@ -9,7 +9,8 @@ import { buildSteamDrawList, createSteamVisual, STEAM_ALPHA, steamCellRect, stea
 import { createBitmapFont } from '../../../src/render/font.js';
 import { gameOverPlan, paintGameOverPlan } from '../../../src/render/native-gameover.js';
 import { paintTimerReadout, TIMER_CLIP_X, TIMER_COLON_SRCX, TIMER_DIGIT_H, TIMER_DIGIT_W, TIMER_DOT_SRCX, TIMER_STRIP_DIMS, TIMER_Y, timerDigitDraws } from '../../../src/render/native-hud.js';
-import { focusRadiusFor, Renderer, titleBannerPlan } from '../../../src/render/renderer.js';
+import { focusRadiusFor, titleBannerPlan } from '../../../src/platform/classic/scene-plan.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { overlayForSnapshot } from '../../../src/render/scene.js';
 import { ASCII_EXTENT, centerLineOffset, DEFAULT_COLOR, DIALOGUE_MAX_LINES, DIALOGUE_WIDTH, drawLaidOutPage, getIconAdvance, getIconPrintableAdvance, ICON_LETTERS, ICON_PIXEL_OFFSET, ICON_PRINTABLE_ADVANCE, iconIndexForLetter, KOREAN_EXTENT, layoutText, LINE_HEIGHT, MODE1_MAX_LINES, MODE1_PAGE_DIVISOR, MODE1_PAGE_HEIGHT, MODE2_MAX_LINES, MODE2_WIDTH, paginateLines, TEXT_COLORS, tokenizeRawText } from '../../../src/render/text.js';
 import { viewportGeometry, worldToScreen } from '../../../src/render/viewport.js';

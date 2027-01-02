@@ -23,7 +23,7 @@ import { createRop3HostState } from '../../../src/packs/rop3/host/state.js';
 import { createPageHooks } from '../../../src/packs/rop4/ui/page-hooks.js';
 import { createBitmapFont } from '../../../src/render/font.js';
 import { CURSOR_IMAGES_EXAMINE, CURSOR_IMAGES_FOOT, CURSOR_ITEM_ICON_ANCHOR, CURSOR_ITEM_ICON_GROUP, CURSOR_SPRITE_EXAMINE, CURSOR_SPRITE_FOOT, cursorSpriteParts, describeCursor, resolveCursorMode } from '../../../src/render/native-cursor.js';
-import { keyedCanvas, Renderer } from '../../../src/render/renderer.js';
+import { keyedCanvas, Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { centerLaidOutPage, centerRevealedPage, dialogueLayout, exactIconAdvances, GAME_TICK_MS, rightAlignRevealedPage } from '../../../src/render/scene.js';
 import { layoutText } from '../../../src/render/text.js';
 import { TITLE_CADENCE_MS } from '../../../src/render/title.js';

@@ -1,3 +1,4 @@
+// @ts-check
 // Thin Pack-1 barrel: the draw-list IR implementation lives in
 // `src/platform/render565/draw-list.js`; every export name is preserved.
 

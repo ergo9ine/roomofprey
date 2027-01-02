@@ -1,3 +1,4 @@
+// Archived legacy Canvas2D reference renderer copied from src/render/renderer.js in M3 so src/render/renderer.js can be retired without losing historical parity checks.
 /** Canvas2D renderer for the 240x400 logical framebuffer.
  *
  * Integration interface for the VM session (coordinate through Codex
@@ -46,21 +47,21 @@
  *   caller separates frame rate from game-tick rate.
  */
 
-import { applyAnchor } from '../platform/primitives/anchors.js';
-import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
-import { native565SurfaceFor } from './native-presentation.js';
-import { applyPngColorkey, isPack1AssetUrl, restorePackedOpaqueBlack, rgb565Of, stripPngTrns } from '../resources/assets.js';
-import { deriveInvertedRgba, validateInvertCount } from './background.js';
-import { drawLaidOutPage } from './text.js';
-import { VIEWPORT, viewportGeometry, worldToScreen } from './viewport.js';
-import { paintNativeMask } from './native-mask.js';
+import { applyAnchor } from '../../src/platform/primitives/anchors.js';
+import { getActivePatchPolicy } from '../../src/platform/contracts/patch-policy.js';
+import { native565SurfaceFor } from '../../src/render/native-presentation.js';
+import { applyPngColorkey, isPack1AssetUrl, restorePackedOpaqueBlack, rgb565Of, stripPngTrns } from '../../src/resources/assets.js';
+import { deriveInvertedRgba, validateInvertCount } from '../../src/render/background.js';
+import { drawLaidOutPage } from '../../src/render/text.js';
+import { VIEWPORT, viewportGeometry, worldToScreen } from '../../src/render/viewport.js';
+import { paintNativeMask } from './legacy-native-mask.js';
 import {
   blendNativeAlphaRectInBuffer,
   blendNativeScreenImageClipInBuffer,
   paintNativeAlphaImage,
   paintNativeAlphaRect,
   paintNativeScreenImageClip,
-} from './native-alpha.js';
+} from '../../src/render/native-alpha.js';
 import {
   colorNumber,
   createCanvasFb565,
@@ -69,9 +70,9 @@ import {
   pack565,
   procPixelBlending565,
   withFb565Batch,
-} from '../platform/primitives/rgb565.js';
-import { fillAlphaPct565, fillRoundRect565 } from '../platform/primitives/raster565.js';
-import { KEYWORD_SUBJECTS, NAMEBOX_FILL_ALPHA, POPUP_HEADING } from './scene.js';
+} from '../../src/platform/primitives/rgb565.js';
+import { fillAlphaPct565, fillRoundRect565 } from '../../src/platform/primitives/raster565.js';
+import { KEYWORD_SUBJECTS, NAMEBOX_FILL_ALPHA, POPUP_HEADING } from '../../src/render/scene.js';
 import {
   HUD_BACKING_ALPHA,
   HUD_CENTER_CLIP_H,
@@ -100,8 +101,8 @@ import {
   paintTimerReadout,
   rightBackingRows,
   validateHudAssets,
-} from './native-hud.js';
-import { MINIMAP_DIMMER_ALPHA, minimapAddress } from '../game/minimap.js';
+} from '../../src/render/native-hud.js';
+import { MINIMAP_DIMMER_ALPHA, minimapAddress } from '../../src/game/minimap.js';
 
 export const LOGICAL_WIDTH = 240;
 

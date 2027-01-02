@@ -48,7 +48,7 @@ export function entryCommands(ids, frameCount = 12) {
 async function loadSoftwareRoomModules(root) {
   const m = await loadDialogueChoiceModules(root);
   for (const [key, path] of Object.entries({
-    renderer: 'src/render/renderer.js',
+    renderer: 'tests/helpers/legacy-canvas2d-renderer.js',
     cursor: 'src/render/native-cursor.js',
     catalog: 'src/resources/catalogs.js',
   })) {

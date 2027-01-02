@@ -10,8 +10,8 @@ import { commonNoticeTextWidth } from '../../../src/render/native-common-notice.
 import * as cursorModule from '../../../src/render/native-cursor.js';
 import { networkMenuPlan, paintNetworkPlan } from '../../../src/render/native-network-menu.js';
 import { characterDetailPlan, helpPlan, keywordDetailPlan } from '../../../src/render/native-secondary-menu.js';
-import { Renderer } from '../../../src/render/renderer.js';
-import * as rendererModule from '../../../src/render/renderer.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
+import * as rendererModule from '../../helpers/legacy-canvas2d-renderer.js';
 import { rop1DisplayGeometry, rop1DisplayPoint } from '../../../src/render/rop1-display.js';
 import { dialogueLayout, exactIconAdvances } from '../../../src/render/scene.js';
 import { layoutText } from '../../../src/render/text.js';

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-1 (`검은방`) Wave 4 Option-A lane: host frame loop, pacing engine and
  * app-visibility lifecycle.
@@ -63,7 +64,10 @@ const NATIVE_TITLE_FRAME_LOAD_OWNER = Object.freeze({ title: true });
 /** `?inspect=1` boot mirror (same expression as `src/app.js` `INSPECT`). */
 const INSPECT = isInspectMode(typeof location === 'undefined' ? '' : location.search);
 
-/** Last installed lane (standalone exports keep working without a context). */
+/**
+ * Last installed lane (standalone exports keep working without a context).
+ * @type {any}
+ */
 let activeLane = null;
 /** Module mirrors for the exports tests call without a host context. */
 const STANDALONE_CHROME = { appHidden: false };
@@ -507,7 +511,7 @@ export function nextTickAnchor(lastTick, now, period) {
 }
 
 /**
- * v6 lambda188 @0x3cea8: readiness/pause is checked at guest delivery.
+ * v6 lambda188 0x3cea8: readiness/pause is checked at guest delivery.
  * @param {boolean} [hidden]
  * @param {boolean} [ready]
  * @returns {boolean}
@@ -582,7 +586,7 @@ function resetMainFrame(c, site) {
 
 /**
  * v6 window-focus rule (MainActivity.onWindowFocusChanged mid 244
- * @0x3dacc: `if-eqz v1 -> return` on focus loss, enterImmersiveMode only
+ * 0x3dacc: `if-eqz v1 -> return` on focus loss, enterImmersiveMode only
  * on gain - no guest event either way), packs 1-4 (pack 1/4 dex bodies
  * byte-identical; packs 2/3 share the host). A window blur that leaves
  * the page visible is NOT an app-hide: touch/pause listeners skip it, while
@@ -626,7 +630,7 @@ export function shouldSkipKeyReleaseOnBlur(source = null) {
 }
 
 /**
- * v6 lambda188 @0x3cea8 / S16-V01: native delivery readiness for the pack-1
+ * v6 lambda188 0x3cea8 / S16-V01: native delivery readiness for the pack-1
  * guest key pipeline.
  * @param {any} [c]
  * @returns {boolean}
@@ -710,14 +714,14 @@ function installPack1FrameInput(c) {
   if (c?.runtime?.pack1FrameInputInstalled === true) return;
   const signal = typeof AbortController === 'function' ? new AbortController() : null;
   try {
-    installBusyFrameInput({
+    installBusyFrameInput(/** @type {any} */ ({
       owner: doc,
       frame: delivery,
-      isGuestKey: (event) => isPack1GuestKey(c, event),
+      isGuestKey: /** @param {any} event @returns {boolean} */ (event) => isPack1GuestKey(c, event),
       pointerTarget: () => pack1PointerTarget(c),
       gesture: gestureOf(c),
       signal: signal ? signal.signal : null,
-    });
+    }));
     if (c?.runtime) c.runtime.pack1FrameInputInstalled = true;
     if (signal) c?.addCleanup?.(() => { try { signal.abort(); } catch { /* expected: input teardown is best-effort */ } });
   } catch {
@@ -741,9 +745,9 @@ function ensurePack1Gates(c) {
   const runtime = c.runtime && typeof c.runtime === 'object' ? c.runtime : null;
   let delivery = frameDeliveryOf(c);
   if (!delivery) {
-    delivery = createBusyFrame({
+    delivery = createBusyFrame(/** @type {any} */ ({
       ready: () => screenOf(c) !== 'loading' && !haltOf(c),
-    });
+    }));
   }
   let gesture = gestureOf(c);
   if (!gesture) gesture = createGestureGate();
@@ -1075,10 +1079,10 @@ export function releasePack1KeysOnVisibleBlur(event = null, source = null) {
   const c = lanePolicyContext(source) ?? activeLane?.c ?? null;
   if (!c || packIdOf(c) !== 1) return;
   if (event && typeof event === 'object') {
-    const seen = (releasePack1KeysOnVisibleBlur.seen ??= new WeakSet());
+    const seen = ((/** @type {any} */ (releasePack1KeysOnVisibleBlur)).seen ??= new WeakSet());
     if (seen.has(event)) return;
     seen.add(event);
-  } else if (releasePack1KeysOnVisibleBlur.turnQueued) {
+  } else if ((/** @type {any} */ (releasePack1KeysOnVisibleBlur)).turnQueued) {
     return;
   }
   // Window focus loss only cancels a physical keyboard key (InputDispatcher
@@ -1093,8 +1097,8 @@ export function releasePack1KeysOnVisibleBlur(event = null, source = null) {
   const deliver = () => deliverPack1VisibleBlur(c);
   if (frame) {
     if (!event) {
-      releasePack1KeysOnVisibleBlur.turnQueued = true;
-      Promise.resolve().then(() => { releasePack1KeysOnVisibleBlur.turnQueued = false; });
+      (/** @type {any} */ (releasePack1KeysOnVisibleBlur)).turnQueued = true;
+      Promise.resolve().then(() => { (/** @type {any} */ (releasePack1KeysOnVisibleBlur)).turnQueued = false; });
     }
     frame.input('key', deliver);
     return;
@@ -1114,20 +1118,21 @@ export function bindPackHostInput(gesture, isLive, point, release, source = null
   const c = lanePolicyContext(source) ?? activeLane?.c ?? null;
   const doc = docOf(c);
   if (!doc) return null;
+  /** @type {any} */
   let layout = null;
-  const boundary = installHostGestureBoundary({
+  const boundary = installHostGestureBoundary(/** @type {any} */ ({
     owner: doc, gesture,
     frame: frameDeliveryOf(c) ?? undefined,
     isLive, release,
-    point: (event) => { layout?.sample(); return point(event); },
-  });
+    point: /** @param {any} event */ (event) => { layout?.sample(); return point(event); },
+  }));
   const canvas = c?.dom?.canvas ?? hostState(c)?.dom?.canvas ?? null;
   layout = observeHostLayout(canvas, () => {
     // A changed visibility flag must not erase touches before HideNotify.
     boundary.flush();
   });
   // Capture protects focused DOM guest owners as well as canvas key routes.
-  for (const type of ['keydown', 'keyup']) doc.addEventListener(type, (event) => {
+  for (const type of ['keydown', 'keyup']) doc.addEventListener(type, /** @param {any} event */ (event) => {
     if (type === 'keydown') {
       const action = guestKeyAction(c, event, false);
       if (action === 'sound' || action === 'fullscreen') return;
@@ -1337,7 +1342,7 @@ function applyShowCadence(c, timer) {
  * Show had to create is armed from the selected owner state; an existing
  * reservation keeps its own deadline.
  * @param {any} c
- * @returns {void}
+ * @returns {boolean}
  */
 function scheduleShowTimer(c) {
   const loop = frameLoopOf(c);
@@ -2215,7 +2220,7 @@ function rearmGridDeadline(rear, delayInfo) {
 /**
  * @param {any} c
  * @param {any} rear
- * @param {{ p50BoundaryClamped: boolean }} delayInfo
+ * @param {{ non50BoundaryClamped: boolean, p50BoundaryClamped: boolean }} delayInfo
  * @returns {void}
  */
 function commitRearmFloorGrid(c, rear, delayInfo) {
@@ -2573,7 +2578,7 @@ function titlePaintForFrame(c, token, bgmOwner) {
  */
 function releaseTitleDismissAfterPaint(c, titlePaint) {
   if (!titlePaint || typeof titlePaint.then !== 'function') return;
-  const release = (status) => {
+  const release = /** @param {any} status @returns {void} */ (status) => {
     if (status !== 'painted' && status !== 'failed') return;
     const title = titleBucket(c);
     if (!title.pendingNativeTitleDismiss || title.pendingNativeTitleDismiss.loading !== true) return;
@@ -2588,7 +2593,6 @@ function releaseTitleDismissAfterPaint(c, titlePaint) {
 /**
  * @param {any} c
  * @param {any} f
- * @param {(anchor: number, period: number) => boolean} admit
  * @returns {void}
  */
 function titleFrame(c, f) {
@@ -2601,8 +2605,8 @@ function titleFrame(c, f) {
       dispatchRankingConnect(c, frameClock(c));
     };
   }
-  const continueWork = (work) => { f.paintWork = work; };
-  const continueAdmit = f.timer ? (anchor, period) => admitFrame(c, f, anchor, period) : null;
+  const continueWork = /** @param {any} work @returns {void} */ (work) => { f.paintWork = work; };
+  const continueAdmit = f.timer ? /** @param {any} anchor @param {any} period */ (anchor, period) => admitFrame(c, f, anchor, period) : null;
   if (callLane(c, 'processNativeTitleContinue', f.now, continueAdmit, continueWork)) return;
   const timers = timersBucket(c);
   if (!timers.lastTick) timers.lastTick = f.now;
@@ -2630,7 +2634,7 @@ function titleFrame(c, f) {
   f.paintWork = titlePaintForFrame(c, token, f.bgmOwner);
   releaseTitleDismissAfterPaint(c, f.paintWork);
   if (f.paintWork && typeof f.paintWork.catch === 'function') {
-    f.paintWork.catch((error) => reportLaneError(c, error, token));
+    f.paintWork.catch(/** @param {any} error */ (error) => reportLaneError(c, error, token));
   }
 }
 
@@ -2656,7 +2660,6 @@ function terminalLoaderFlags(c, snap) {
  * MainFrame until this next due Process, then paint MenuFrame once.
  * @param {any} c
  * @param {any} f
- * @param {(anchor: number, period: number) => boolean} admit
  * @param {any} liveSession
  * @returns {void}
  */
@@ -2762,7 +2765,7 @@ function paintTerminalOwner(c, f, owner, gameover) {
     return 'painted';
   };
   if (owner && !owner.ready) {
-    if (f.nativePack1) f.paintWork = owner.preflight.then((status) => (status === 'ready' ? paint(true) : status));
+    if (f.nativePack1) f.paintWork = owner.preflight.then(/** @param {any} status */ (status) => (status === 'ready' ? paint(true) : status));
     else void owner.preflight;
     if (c?.gate?.isCurrent?.(requestOf(c)) === true) {
       callLane(c, 'syncChrome');
@@ -2776,7 +2779,6 @@ function paintTerminalOwner(c, f, owner, gameover) {
 /**
  * @param {any} c
  * @param {any} f
- * @param {(anchor: number, period: number) => boolean} admit
  * @returns {boolean} true when this frame belongs to a terminal owner
  */
 function terminalFrame(c, f) {
@@ -2812,7 +2814,6 @@ function terminalFrame(c, f) {
  * GameFrame_Render animates the room, but never runs the room VM.
  * @param {any} c
  * @param {any} f
- * @param {(anchor: number, period: number) => boolean} admit
  * @returns {boolean}
  */
 function quicksaveFrame(c, f) {
@@ -2838,7 +2839,6 @@ function quicksaveFrame(c, f) {
  * KeyProcess branch pauses gas only; PlaytimePause is not called.
  * @param {any} c
  * @param {any} f
- * @param {(anchor: number, period: number) => boolean} admit
  * @returns {boolean}
  */
 function minimapFrame(c, f) {
@@ -2888,7 +2888,6 @@ function menuCadenceTick(c, f) {
  * there; other packs keep counting through the host pause.
  * @param {any} c
  * @param {any} f
- * @param {(anchor: number, period: number) => boolean} admit
  * @returns {boolean} true when a modal/error owner consumed the frame
  */
 function modalFrame(c, f) {
@@ -3194,8 +3193,8 @@ function afterPaint(c, f, status) {
 function settlePaint(c, f) {
   if (f.paintWork && typeof f.paintWork.then === 'function') {
     f.paintWork.then(
-      (status) => afterPaint(c, f, status),
-      (status) => afterPaint(c, f, status),
+      /** @param {any} status */ (status) => afterPaint(c, f, status),
+      /** @param {any} status */ (status) => afterPaint(c, f, status),
     );
     return;
   }
@@ -3218,7 +3217,7 @@ function runFrameBody(c, f) {
   }
   // rAF polls the guest timer once. A late poll admits at most one frame;
   // its actual start and completed work determine the next reservation.
-  const admit = (anchor, period) => admitFrame(c, f, anchor, period);
+  const admit = /** @param {any} anchor @param {any} period @returns {boolean} */ (anchor, period) => admitFrame(c, f, anchor, period);
   if (screenOf(c) === 'splash') {
     splashFrame(c, f, admit);
     return;
@@ -3229,7 +3228,7 @@ function runFrameBody(c, f) {
   }
   if (screenOf(c) !== 'game') return;
   const returnAdmit = f.timer ? admit : null;
-  const returnWork = (work) => { f.paintWork = work; };
+  const returnWork = /** @param {any} work @returns {void} */ (work) => { f.paintWork = work; };
   if (callLane(c, 'processNativeTitleReturn', f.now, returnAdmit, returnWork)) return;
   if (terminalFrame(c, f)) return;
   if (quicksaveFrame(c, f)) return;
@@ -3303,7 +3302,7 @@ export function gameStep(token) {
  * @returns {(now?: number) => void}
  */
 function createFrameLoopFor(c) {
-  const loop = (now) => frameLoopBody(c, loop, now);
+  const loop = /** @param {number} [now] @returns {void} */ (now) => frameLoopBody(c, loop, now);
   return loop;
 }
 
@@ -3329,7 +3328,7 @@ export function installRop1FrameLoopLane(c) {
     ? c.runtime.frameLoop : createFrameLoopFor(c);
   c.runtime.frameLoop = loop;
   c.ports.frameLoop = loop;
-  c.ports.gameStep = (token) => gameStepFor(c, token);
+  c.ports.gameStep = /** @param {any} token */ (token) => gameStepFor(c, token);
   activeLane = { c, loop };
   registerRop1LaneApi(c, {
     nextTickAnchor,
@@ -3337,13 +3336,13 @@ export function installRop1FrameLoopLane(c) {
     shouldSkipKeyReleaseOnBlur: () => shouldSkipKeyReleaseOnBlur(c),
     hostKeyDeliveryAllowed,
     pack1InputLive: () => pack1InputLive(c),
-    bindPackHostInput: (gesture, isLive, point, release) => bindPackHostInput(gesture, isLive, point, release, c),
-    releasePack1KeysOnVisibleBlur: (event) => releasePack1KeysOnVisibleBlur(event, c),
-    onAppHidden: (onHideDelivered) => onAppHidden(onHideDelivered, c),
-    onAppVisible: (onShowDelivered) => onAppVisible(onShowDelivered, c),
+    bindPackHostInput: /** @param {any} gesture @param {any} isLive @param {any} point @param {any} release */ (gesture, isLive, point, release) => bindPackHostInput(gesture, isLive, point, release, c),
+    releasePack1KeysOnVisibleBlur: /** @param {any} event */ (event) => releasePack1KeysOnVisibleBlur(event, c),
+    onAppHidden: /** @param {any} onHideDelivered */ (onHideDelivered) => onAppHidden(onHideDelivered, c),
+    onAppVisible: /** @param {any} onShowDelivered */ (onShowDelivered) => onAppVisible(onShowDelivered, c),
     isAppHidden: () => isAppHidden(c),
     frameLoop: loop,
-    gameStep: (token) => gameStepFor(c, token),
+    gameStep: /** @param {any} token */ (token) => gameStepFor(c, token),
     nativeTitleFrameLoadOwner: () => NATIVE_TITLE_FRAME_LOAD_OWNER,
     installBusyFrameInput: () => installPack1FrameInput(c),
   });
@@ -3375,7 +3374,6 @@ function resetPortraits(c) {
 }
 
 /**
- * @param {any} c
  * @param {any} errorDetail
  * @returns {any}
  */
@@ -3470,7 +3468,7 @@ function menuOpenOwnerCurrent(c, owner, token, snap) {
 
 /**
  * GameFrame_Process resumes before key/player/event processing
- * (@0x3dde4..0x3dde8 -> @0x3dd74). An edge input can already have reserved a
+ * (0x3dde4..0x3dde8 -> 0x3dd74). An edge input can already have reserved a
  * loader before this tick; its same-owner receipt survives.
  * @param {any} c
  * @param {any} token
@@ -3775,6 +3773,7 @@ function closingChoiceState(s, snap) {
 /**
  * EventMgr_tickMovie 0x37d44..0x37d60 retires op50/51 when phase0 makes
  * isSelectPopup false, before EventMgr_Render's skip paint gate (0x396a8).
+ * @param {any} c
  * @param {any} s
  * @param {any} snap
  * @returns {boolean}
@@ -3830,12 +3829,12 @@ function drainRoomEffects(c, s) {
   s.snap = snap;
   s.nativeDialogueServiced = pack1 && session.nativeDialogueServiceCount !== s.dialogueServiceAtTickStart;
   const loaderBoundaries = pack1
-    ? s.effects.filter((effect) => effect?.type === 'frameBoundary' && effect.owner === 'loader') : [];
+    ? s.effects.filter(/** @param {any} effect */ (effect) => effect?.type === 'frameBoundary' && effect.owner === 'loader') : [];
   s.loaderBoundary = loaderBoundaries.at(-1);
   s.loaderRetired = s.loaderBoundary?.phase === 'retired';
   const loop = frameLoopOf(c);
   if (pack1 && loop?.nativeTimer
-    && loaderBoundaries.some((boundary) => boundary.phase === 'initialized' && [6, 7].includes(boundary.kind))) {
+    && loaderBoundaries.some(/** @param {any} boundary */ (boundary) => boundary.phase === 'initialized' && [6, 7].includes(boundary.kind))) {
     loop.nativeTimer.period = gameTickMsOf(c); // LoadFrame_Finalize0x4d694
   }
   sessionBucket(c).lastSnap = snap;
@@ -3920,21 +3919,21 @@ function advanceRoomCounters(c, s) {
   const snap = s.snap;
   const resumedChoice = s.choiceResume !== null
     && s.choiceResume.textbox === s.dialogueAtTickStart
-    && s.effects.some((effect) => effect?.type === 'selectResume'
+    && s.effects.some(/** @param {any} effect */ (effect) => effect?.type === 'selectResume'
       && effect.selectId === s.choiceResume.selectId);
   const retiredTextbox = s.dialogueAtTickStart != null && session.dialogue !== s.dialogueAtTickStart
     && !resumedChoice;
   // All 31 recovered ROP1 choices continue through opcode 20. Its actual
   // next-tick event replacement calls endEvent -> initTemp -> initTextBox.
   const replacedEvent = session.gamePack?.id === 1
-    && s.effects.some((effect) => effect?.type === 'eventReplace' && effect.pending !== true);
+    && s.effects.some(/** @param {any} effect */ (effect) => effect?.type === 'eventReplace' && effect.pending !== true);
   if (replacedEvent) {
     screenBucket(c).pagesCache = { key: null, pages: [] };
     s.replacedEvent = true;
   }
   // MainFrame_Process wraps only after the prior value exceeds 1000.
   const loaderCount = session.gamePack?.id === 1
-    ? s.effects.filter((effect) => effect?.type === 'frameBoundary' && effect.owner === 'loader').length : 0;
+    ? s.effects.filter(/** @param {any} effect */ (effect) => effect?.type === 'frameBoundary' && effect.owner === 'loader').length : 0;
   if (loaderCount > 0 || retiredTextbox || replacedEvent) {
     resetMainFrame(c, 'frame-loop:room-reset'); // Approved ROP1-B234 (S18-V03): reset with the counter.
   } else {
@@ -4065,7 +4064,7 @@ function paintRoomStep(c, s, commitChoiceMenu) {
       };
       const painted = nativeLoad.then(present, present);
       if (commitChoiceMenu === null) return painted;
-      return painted.then((value) => { commitChoiceMenu(); return value; });
+      return painted.then(/** @param {any} value */ (value) => { commitChoiceMenu(); return value; });
     }
   }
   const painted = callLane(c, 'renderGame', s.token, receipt, true);
@@ -4076,7 +4075,7 @@ function paintRoomStep(c, s, commitChoiceMenu) {
     commitChoiceMenu();
     return painted;
   }
-  return painted.then((value) => {
+  return painted.then(/** @param {any} value */ (value) => {
     commitChoiceMenu();
     return value;
   });

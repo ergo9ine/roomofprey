@@ -16,7 +16,7 @@ import { decompressLzmaAlone } from '../../../src/platform/primitives/lzma.js';
 import { applyAnchor } from '../../../src/render/anchors.js';
 import { blendNativeScreenImageClipInBuffer, SCREEN5_LUT } from '../../../src/render/native-alpha.js';
 import { ROP2_HUD_DESCRIPTOR } from '../../../src/render/native-hud.js';
-import { Renderer } from '../../../src/render/renderer.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { loadManifest, resolveAssetSrc, siteBaseFromUrl } from '../../../src/resources/assets.js';
 import { cloudSaveCacheKey, createCloudSaveStorage, isCloudSaveKey } from '../../../src/storage/cloud-saves.js';
 import { createGestureGate } from '../../../src/ui/gesture-gate.js';

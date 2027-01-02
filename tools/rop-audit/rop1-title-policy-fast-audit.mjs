@@ -102,7 +102,7 @@ export async function loadTitlePolicyModules(root) {
   for (const [key, file] of Object.entries({ title: 'src/ui/native-title-menu.js', startup: 'src/ui/native-startup-splash.js',
     network: 'src/ui/native-network-menu.js', networkRender: 'src/render/native-network-menu.js',
     networkText: 'src/resources/native-network-text.js', menuText: 'src/resources/native-menu-text.js',
-    renderer: 'src/render/renderer.js', titleRender: 'src/render/title.js', overlayScale: 'src/ui/native-overlay-scale.js',
+    renderer: 'tests/helpers/legacy-canvas2d-renderer.js', titleRender: 'src/render/title.js', overlayScale: 'src/ui/native-overlay-scale.js',
     spriteModule: 'src/resources/sprites.js', fontModule: 'src/render/font.js' })) {
     modules[key] = await import(pathToFileURL(resolve(root, file)).href);
   }

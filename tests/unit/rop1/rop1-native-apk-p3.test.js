@@ -1606,7 +1606,7 @@ for (const mode of ['mini', 'room', 'show']) test(`S16 native ${mode} reservatio
 // (S07-V01); p/RMGC must be resident at boot via preflightStartupCommon
 // (the loadCommon counterpart), so no opening frame after the loader frame
 // waits for a fetch. Both banks are requested with the plain loadImage keys
-// their consumers use (renderer.js HUD/arrow, resolveAcquisitionArt).
+// their consumers use (legacy Canvas2D helper HUD/arrow, resolveAcquisitionArt).
 
 const ROOT = path.resolve(__TESTS_DIR, '..');
 const manifest = loadManifest(JSON.parse(

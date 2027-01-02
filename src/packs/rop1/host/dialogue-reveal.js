@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-1 (`검은방`) host dialogue layout and typewriter-reveal lane.
  *
@@ -74,7 +75,10 @@ function laneFirePatch(source, id, site, detail = null, visual = false) {
 
 // ------------------------------ keyword text -----------------------------
 
-/** Keyword-acquisition subject names (native catalog rows). */
+/** Keyword-acquisition subject names (native catalog rows).
+ * @param {number} keywordId
+ * @returns {string | null}
+ */
 export function keywordSubject(keywordId) {
   switch (keywordId) {
     case 0: return '의문의 초대';
@@ -88,7 +92,11 @@ export function keywordSubject(keywordId) {
 // ----------------------------- reveal stepping ---------------------------
 
 /** One typewriter step: a single printable glyph/icon per tick; spaces are
- *  revealed within the same tick and never consume one on their own. */
+ *  revealed within the same tick and never consume one on their own.
+ * @param {any[]} items
+ * @param {number} revealed
+ * @returns {number}
+ */
 export function advanceRevealOnce(items, revealed) {
   if (!Array.isArray(items)) throw new TypeError('app: page items must be an array');
   let n = Number.isInteger(revealed) && revealed >= 0 ? revealed : 0;
@@ -102,9 +110,13 @@ export function advanceRevealOnce(items, revealed) {
   return n;
 }
 
+/**
+ * @param {any} page
+ * @returns {any[]}
+ */
 export function flatPageItems(page) {
   if (!page || !Array.isArray(page.lines)) throw new TypeError('app: laid-out page required');
-  return page.lines.flatMap((line) => line.items);
+  return page.lines.flatMap(/** @param {any} line */ (line) => line.items);
 }
 
 /** One word-reveal step mirroring HF_GetNextWord 0x47178: no pre-skip of
@@ -113,7 +125,11 @@ export function flatPageItems(page) {
  *  table at 0x471b0 returns pos-start+1 immediately) reveal just it, so a
  *  lone space after punctuation costs its own tick; otherwise reveal
  *  through the first delimiter inclusive and stop, never swallowing
- *  trailing spaces. Non-glyph items (icons) are word constituents. */
+ *  trailing spaces. Non-glyph items (icons) are word constituents.
+ * @param {any[]} items
+ * @param {number} revealed
+ * @returns {number}
+ */
 export function advanceRevealWord(items, revealed) {
   if (!Array.isArray(items)) throw new TypeError('app: page items must be an array');
   let n = Number.isInteger(revealed) && revealed >= 0 ? revealed : 0;
@@ -143,7 +159,12 @@ function resolveTextRevealMode(source) {
   return typeof direct === 'string' ? direct : 'basic';
 }
 
-/** Mode-selected typewriter step for the single reveal path. */
+/** Mode-selected typewriter step for the single reveal path.
+ * @param {any[]} items
+ * @param {number} revealed
+ * @param {any} [source]
+ * @returns {number}
+ */
 export function advanceRevealStep(items, revealed, source = null) {
   return resolveTextRevealMode(source) === 'word'
     ? advanceRevealWord(items, revealed)
@@ -163,7 +184,13 @@ export function advanceRevealStep(items, revealed, source = null) {
  *  line, as HF_DrawTextAnchorH3 align 2 calls HF_GetLineWidth. The default
  *  math mirrors scene.js centerRevealedPage / rightAlignRevealedPage.
  *  Returns new line/item
- *  objects; the cached laid-out page is never mutated. */
+ *  objects; the cached laid-out page is never mutated.
+ * @param {any} page
+ * @param {number} revealed
+ * @param {any} [layout]
+ * @param {any} [context]
+ * @returns {any}
+ */
 export function slicePageForReveal(page, revealed, layout = null, context = null) {
   if (!page || !Array.isArray(page.lines)) throw new TypeError('app: laid-out page required');
   let remaining = Number.isInteger(revealed) && revealed >= 0 ? revealed : 0;
@@ -171,7 +198,7 @@ export function slicePageForReveal(page, revealed, layout = null, context = null
   const rightEdge = layout?.rightEdge ?? null;
   const boxWidth = layout?.wrapWidth ?? null;
   const patchB299 = lanePatchEnabled(context, 'ROP1-B299');
-  const lines = page.lines.map((line) => {
+  const lines = page.lines.map(/** @param {any} line */ (line) => {
     if (remaining <= 0) return { ...line, items: [] };
     const take = line.items.slice(0, remaining);
     remaining -= take.length;
@@ -200,7 +227,7 @@ export function slicePageForReveal(page, revealed, layout = null, context = null
         shift = rightEdge - (take.length === 0 ? 0 : sum + 1);
       }
       if (shift !== 0) {
-        return { ...line, items: take.map((it) => ({ ...it, x: it.x + shift, drawX: (it.drawX ?? it.x) + shift })) };
+        return { ...line, items: take.map(/** @param {any} it */ (it) => ({ ...it, x: it.x + shift, drawX: (it.drawX ?? it.x) + shift })) };
       }
     }
     return { ...line, items: take };
@@ -210,7 +237,11 @@ export function slicePageForReveal(page, revealed, layout = null, context = null
 
 /** Viewport show-origin for effect modes 0/1: geometry origin PLUS camera
  *  scroll (recovers the native showX/showY, never the camera-subtracted
- *  world origin). */
+ *  world origin).
+ * @param {any} geometry
+ * @param {any} scroll
+ * @returns {{ x: number, y: number, w: any }}
+ */
 export function showOriginFor(geometry, scroll) {
   if (!geometry || !Number.isInteger(geometry.originX) || !Number.isInteger(geometry.originY)) {
     throw new TypeError('app: viewport geometry required');
@@ -224,8 +255,19 @@ export function showOriginFor(geometry, scroll) {
 
 // ---------------------------- paint identities ---------------------------
 
+/**
+ * @typedef {object} Rop1PaintOwner
+ * @property {(token: any) => boolean} begin
+ * @property {(token: any) => boolean} isOwner
+ * @property {() => boolean} busy
+ * @property {(token: any) => boolean} finish
+ * @property {() => void} reset
+ */
+
 /** Owned paint identity: an old generation finishing must never clear a
- *  newer generation's busy flag. */
+ *  newer generation's busy flag.
+ * @returns {Rop1PaintOwner}
+ */
 export function createPaintOwner() {
   let owner = 0;
   return {
@@ -247,15 +289,29 @@ export function createPaintOwner() {
 
 // ---------------------------- portrait frames ----------------------------
 
+/**
+ * @typedef {object} Rop1PortraitTracker
+ * @property {(nextKey: any, nextSeq: any, frameCount: any) => number} frameFor
+ * @property {(nextKey: any, faceId: any, motion: any, fullyRevealed: any, sequences: any, nativeTick: any) => { seq: any, frame: number }} expressionFor
+ * @property {() => number} step
+ * @property {() => void} reset
+ */
+
 /** Portrait counters are independent from MainFrame. Pack1's static
  *  _sprFaces[id]+0xc survives textbox/event/resource release; only its
  *  talking/stopped transition and draw-range normalization reset it.
- *  Other callers retain the prior single-textbox tracker contract. */
+ *  Other callers retain the prior single-textbox tracker contract.
+ * @returns {Rop1PortraitTracker}
+ */
 export function createPortraitTracker({ nativePack1 = false } = {}) {
+  /** @type {any} */
   let key = null;
+  /** @type {any} */
   let seq = null;
   let frame = 0;
+  /** @type {any} */
   let face = null;
+  /** @type {any} */
   let portraitTick = null;
   const faceFrames = new Map();
   return {
@@ -348,13 +404,27 @@ export function createPortraitTracker({ nativePack1 = false } = {}) {
  *  port clears one resource's counter when opcode 30 changes that sprite's motion. */
 /** Native SS_DrawSpriteColl frame normalization (0x5cf64..94): a
  *  negative or out-of-range stored phase draws frame 0. Null when the
- *  sequence itself is empty (no native call, no advance). Pure. */
+ *  sequence itself is empty (no native call, no advance). Pure.
+ * @param {any} stored
+ * @param {any} frameCount
+ * @returns {any}
+ */
 export function normalizePlacedFrame(stored, frameCount) {
   if (!Number.isInteger(frameCount) || frameCount <= 0) return null;
   if (!Number.isInteger(stored) || stored < 0 || stored >= frameCount) return 0;
   return stored;
 }
 
+/**
+ * @typedef {object} Rop1PlacedSpriteTracker
+ * @property {(resourceId: any) => number} storedFor
+ * @property {(resourceId: any, frameCount: any) => any} renderedFor
+ * @property {(resourceId: any, rendered: any) => void} commit
+ * @property {() => void} reset
+ * @property {(resourceId: any) => void} resetResource
+ */
+
+/** @returns {Rop1PlacedSpriteTracker} */
 export function createPlacedSpriteTracker() {
   const bank = new Map();
   return {
@@ -396,6 +466,10 @@ export function createPlacedSpriteTracker() {
  * numeric fallback; missing/non-integer/out-of-range ids use a safe generic
  * notice (never `undefined`, never an invented unlock). Pure; the `ending`
  * branch below notifies exactly this text.
+ * @param {any} catalogsArg
+ * @param {any} effect
+ * @param {number} [maxId]
+ * @returns {string}
  */
 export function endingStatusText(catalogsArg, effect, maxId = ENDING_MAX_ID) {
   const id = effect?.endingId;
@@ -492,6 +566,7 @@ function placedFrameFor(tracker, pending, resourceId, frameCount) {
  * @returns {any}
  */
 function placedDrawFor(context, item, parts, rendered, clipContext = null) {
+  /** @type {any} */
   const draw = {
     images: childItemsOf(context, `o/_IMG_ANI_${String(item.resourceId).padStart(2, '0')}`),
     // Approved ROP1-B380 (S03-01): APK paints placed sprites with only the LCD clip so 8 sprites overhang into the margin; pack 1 clips them to the room picture, so no LCD flag is kept.
@@ -562,9 +637,17 @@ export function mapSpriteDraws(layout, skipped, tracker = null, advanceLog = nul
  * committing phases for undrawn sprites would desync the native
  * resource+0xc frame bank. Pure over inputs; safe to unit-test without
  * assets for the skipMap branch.
+ * @param {any} skipMap
+ * @param {any} sceneLayout
+ * @param {any} skipped
+ * @param {any} tracker
+ * @param {any} [context]
+ * @param {any} [clipContext]
+ * @returns {any}
  */
 export function placedDrawsForScene(skipMap, sceneLayout, skipped, tracker, context = null, clipContext = null) {
   if (skipMap) return { draws: [], placedAdvances: [] };
+  /** @type {Array<{ resourceId: number, rendered: number }>} */
   const placedAdvances = [];
   const draws = mapSpriteDraws(sceneLayout, skipped, tracker, placedAdvances, context, clipContext);
   return { draws, placedAdvances };
@@ -575,7 +658,11 @@ export function placedDrawsForScene(skipMap, sceneLayout, skipped, tracker, cont
 /** Room-load ownership for the placed-sprite bank (native loadEvtObj
  *  calloc): every real room entry installs a zeroed bank, including
  *  same-room reloads. Called on the live snapshot before painting --
- *  never from a speculative/stale build. */
+ *  never from a speculative/stale build.
+ * @param {any} c
+ * @param {any} snap
+ * @returns {void}
+ */
 function syncPlacedBankFor(c, snap) {
   if (!snap || snap.mapId === undefined) return;
   const screen = c.state.screen;
@@ -586,7 +673,10 @@ function syncPlacedBankFor(c, snap) {
 }
 
 /** Textbox identity for portrait resets. The global native MainFrame has
- *  separate completion/initTemp ownership; setTextBox does not reset it. */
+ *  separate completion/initTemp ownership; setTextBox does not reset it.
+ * @param {any} snap
+ * @returns {string | null}
+ */
 export function dialogueKeyOf(snap) {
   const dialogue = snap?.dialogue;
   if (!dialogue) return null;
@@ -595,7 +685,12 @@ export function dialogueKeyOf(snap) {
     (face ? `${face.a}:${face.faceId}:${face.motion}` : 'noface');
 }
 
-/** Pagination for the waiting dialogue (pages complete before advanceDialogue). */
+/** Pagination for the waiting dialogue (pages complete before advanceDialogue).
+ * @param {any} c
+ * @param {any} snap
+ * @param {any} layout
+ * @returns {any}
+ */
 function pagesForDialogueFor(c, snap, layout) {
   const dialogue = snap.dialogue;
   const key = `${snap.mapId}:${dialogue.mode}:${dialogue.profileId}:${dialogue.textId}`;
@@ -668,12 +763,16 @@ function pagesForDialogueFor(c, snap, layout) {
  *  layout retains that boundary as `line.separator` (soft wraps get their
  *  literal spaces, hard breaks their ';' plus following spaces); the
  *  mirror joins only up to the last line with revealed items, so a birth
- *  frame is '' and 'AAA;BBB' reveals 'A', not 'A '. */
+ *  frame is '' and 'AAA;BBB' reveals 'A', not 'A '.
+ * @param {any} page
+ * @param {any} [packId]
+ * @returns {string}
+ */
 export function laidOutPageText(page, packId = null) {
   const isPack1 = packId === 1 || (packId !== null && typeof packId === 'object' && packId.id === 1);
   if (isPack1) {
     if (!Array.isArray(page?.lines) || page.lines.length === 0) return '';
-    const texts = page.lines.map((line) => line.items.map((item) => (item.kind === 'glyph' ? item.char : '')).join(''));
+    const texts = page.lines.map(/** @param {any} line */ (line) => line.items.map(/** @param {any} item */ (item) => (item.kind === 'glyph' ? item.char : '')).join(''));
     let last = -1;
     for (let i = 0; i < page.lines.length; i += 1) {
       if (Array.isArray(page.lines[i]?.items) && page.lines[i].items.length > 0) last = i;
@@ -689,24 +788,34 @@ export function laidOutPageText(page, packId = null) {
     return out;
   }
   return page.lines
-    .map((line) => line.items.map((item) => (item.kind === 'glyph' ? item.char : '［그림］')).join(''))
+    .map(/** @param {any} line */ (line) => line.items.map(/** @param {any} item */ (item) => (item.kind === 'glyph' ? item.char : '［그림］')).join(''))
     .join(' ');
 }
 
+/**
+ * @param {any} imageId
+ * @returns {string}
+ */
 export function bgRecordName(imageId) {
   return `mt/_IMG_M_${String(imageId).padStart(2, '0')}`;
 }
 
 // ---------------------------- typewriter owner ---------------------------
 
-/** Live portrait tracker kept beside the lane's state (former app.js const). */
+/** Live portrait tracker kept beside the lane's state (former app.js const).
+ * @param {any} c
+ * @returns {any}
+ */
 function portraitsTrackerOf(c) {
   const runtime = c.runtime ?? (c.runtime = {});
   runtime.portraits ??= createPortraitTracker({ nativePack1: true });
   return runtime.portraits;
 }
 
-/** Live placed-sprite bank kept beside the lane's state (former app.js const). */
+/** Live placed-sprite bank kept beside the lane's state (former app.js const).
+ * @param {any} c
+ * @returns {any}
+ */
 function placedTrackerOf(c) {
   const runtime = c.runtime ?? (c.runtime = {});
   runtime.placedSprites ??= createPlacedSpriteTracker();
@@ -732,7 +841,11 @@ function confirmRevealOwners(c, snap, ordinaryProceed) {
   return { ordinaryOwner, proceedOwner, active: Boolean(ordinaryOwner || proceedOwner) };
 }
 
-/** Advance the dialogue page by one revealed prefix (pack-1 confirmed OK). */
+/** Advance the dialogue page by one revealed prefix (pack-1 confirmed OK).
+ * @param {any} c
+ * @param {any} pages
+ * @returns {void}
+ */
 function turnRevealPage(c, pages) {
   const screen = c.state.screen;
   screen.pageIndex += 1;
@@ -741,7 +854,10 @@ function turnRevealPage(c, pages) {
   screen.revealShown = 0;
 }
 
-/** Retire the finished textbox and reset the MainFrame / flashlight phase. */
+/** Retire the finished textbox and reset the MainFrame / flashlight phase.
+ * @param {any} c
+ * @returns {void}
+ */
 function retireRevealTextbox(c) {
   const screen = c.state.screen;
   screen.pagesCache.nativeTextboxRetired = true;
@@ -834,7 +950,7 @@ function scanRevealAdvance(raw, start, page, mode) {
   const scanned = next < page.rawEnd;
   let delimiter = false;
   while (next < page.rawEnd) {
-    const char = String.fromCodePoint(raw.codePointAt(next));
+    const char = String.fromCodePoint(/** @type {number} */ (raw.codePointAt(next)));
     next += char.length;
     if (';&|{}$\\'.includes(char)) continue;
     if (mode === 'word') {
@@ -858,7 +974,7 @@ function scanRevealAdvance(raw, start, page, mode) {
 function trailingRevealEnd(raw, next, pageEnd) {
   let tail = next;
   while (tail < pageEnd) {
-    const tailChar = String.fromCodePoint(raw.codePointAt(tail));
+    const tailChar = String.fromCodePoint(/** @type {number} */ (raw.codePointAt(tail)));
     if (!(';&|{}$\\'.includes(tailChar) || tailChar === ' ')) break;
     tail += tailChar.length;
   }
@@ -939,10 +1055,16 @@ function pack1RevealTick(c, snap, reveal) {
 }
 
 /** Service only the textbox that already owned the start of this tick.
- * EventMgr_tickEvent calls tickMovie @0x3957c before running new opcodes
- * @0x3960c; a textbox created by those opcodes first paints with no glyphs.
+ * EventMgr_tickEvent calls tickMovie at 0x3957c before running new opcodes
+ * at 0x3960c; a textbox created by those opcodes first paints with no glyphs.
  * Compare the VM's textbox object, not its text key: consecutive commands
- * may create a fresh textbox with exactly the same map/text/face values. */
+ * may create a fresh textbox with exactly the same map/text/face values.
+ * @param {any} c
+ * @param {any} snap
+ * @param {any} dialogueAtTickStart
+ * @param {any} [ordinaryProceed]
+ * @returns {boolean}
+ */
 function tickDialogueRevealFor(c, snap, dialogueAtTickStart, ordinaryProceed = null) {
   if (!snap.dialogue || snap.skipping) return false;
   const layout = dialogueLayout(snap, snap.effectSprite !== null);
@@ -981,10 +1103,10 @@ export function installRop1DialogueRevealLane(c) {
   portraitsTrackerOf(c);
   placedTrackerOf(c);
   registerRop1LaneApi(c, {
-    syncPlacedBank: (snap) => syncPlacedBankFor(c, snap),
+    syncPlacedBank: /** @param {any} snap */ (snap) => syncPlacedBankFor(c, snap),
     dialogueKeyOf,
-    pagesForDialogue: (snap, layout) => pagesForDialogueFor(c, snap, layout),
-    tickDialogueReveal: (snap, dialogueAtTickStart, ordinaryProceed = null) => (
+    pagesForDialogue: /** @param {any} snap @param {any} layout */ (snap, layout) => pagesForDialogueFor(c, snap, layout),
+    tickDialogueReveal: /** @param {any} snap @param {any} dialogueAtTickStart @param {any} [ordinaryProceed] */ (snap, dialogueAtTickStart, ordinaryProceed = null) => (
       tickDialogueRevealFor(c, snap, dialogueAtTickStart, ordinaryProceed)
     ),
     laidOutPageText,
@@ -992,9 +1114,9 @@ export function installRop1DialogueRevealLane(c) {
     keywordSubject,
     advanceRevealOnce,
     advanceRevealWord,
-    advanceRevealStep: (items, revealed) => advanceRevealStep(items, revealed, c),
+    advanceRevealStep: /** @param {any} items @param {any} revealed */ (items, revealed) => advanceRevealStep(items, revealed, c),
     flatPageItems,
-    slicePageForReveal: (page, revealed, layout = null) => (
+    slicePageForReveal: /** @param {any} page @param {any} revealed @param {any} [layout] */ (page, revealed, layout = null) => (
       slicePageForReveal(page, revealed, layout, c)
     ),
     showOriginFor,
@@ -1002,11 +1124,11 @@ export function installRop1DialogueRevealLane(c) {
     createPortraitTracker,
     normalizePlacedFrame,
     createPlacedSpriteTracker,
-    mapSpriteDraws: (layout, skipped, tracker = null, advanceLog = null, clipContext = null) => (
+    mapSpriteDraws: /** @param {any} layout @param {any} skipped @param {any} tracker @param {any} advanceLog @param {any} clipContext */ (layout, skipped, tracker = null, advanceLog = null, clipContext = null) => (
       mapSpriteDraws(layout, skipped, tracker, advanceLog, c, clipContext)
     ),
     endingStatusText,
-    placedDrawsForScene: (skipMap, sceneLayout, skipped, tracker, clipContext = null) => (
+    placedDrawsForScene: /** @param {any} skipMap @param {any} sceneLayout @param {any} skipped @param {any} tracker @param {any} clipContext */ (skipMap, sceneLayout, skipped, tracker, clipContext = null) => (
       placedDrawsForScene(skipMap, sceneLayout, skipped, tracker, c, clipContext)
     ),
   });

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-1 (`검은방`) host room paint, scene-model and frame-render lane.
  *
@@ -31,7 +32,6 @@ import { isRoomIdle, resolveSceneLayout } from '../../../game/player-actions.js'
 import { GameHaltError } from '../../../game/vm.js';
 import { loadProfile, mergeProfile, storeProfile } from '../../../storage/profile.js';
 import { invertCountForSnapshot } from '../../../render/background.js';
-import { flashlightRadiusFor } from '../../../render/renderer.js';
 import {
   STANDARD_BORDER,
   STANDARD_FILL_ALPHA,
@@ -54,6 +54,7 @@ import {
   acquisitionToDrawList,
   choicePlanToDrawList,
   commonNoticeToDrawList,
+  flashlightRadiusFor,
 } from '../render/index.js';
 import { acquisitionIdentityOf, popupAckStillValid } from '../../../ui/native-acquisition.js';
 import { describePopup } from '../../../ui/panels.js';
@@ -85,7 +86,7 @@ import {
   placedDrawsForScene,
 } from './dialogue-reveal.js';
 
-/** Last installer context; exported standalone helpers fall back to it. */
+/** Last installer context; exported standalone helpers fall back to it. @type {any} */
 let activeLaneContext = null;
 
 /** Load-barrier owner of the current pack-1 guest callback (`src/app.js`). */
@@ -331,7 +332,7 @@ function placedSpritesOf(c) {
 function childItemsFor(c, recordName) {
   const manifest = assetsOf(c).manifest;
   if (!manifest) throw new Error(`자료를 불러오는 중입니다: ${recordName}`);
-  return groupChildren(manifest, recordName).map((image) => ({ url: image.src, format: image.format }));
+  return groupChildren(manifest, recordName).map((/** @type {any} */ image) => ({ url: image.src, format: image.format }));
 }
 
 /**
@@ -579,12 +580,14 @@ function queueNativeFrameLoadFor(c, sessionRef, token, task, opts) {
   if (!sessionRef || !task || typeof task.then !== 'function') return null;
   const state = hostState(c);
   const isMedia = opts?.media === true;
-  const makeContribution = (pending) => {
+  const makeContribution = (/** @type {any} */ pending) => {
     const raw = Promise.resolve(pending);
     if (!isMedia) return { task: raw, media: false };
+    /** @type {any} */
     let resolveLogical;
+    /** @type {any} */
     let rejectLogical;
-    const logical = new Promise((resolve, reject) => {
+    const logical = new Promise((/** @type {any} */ resolve, /** @type {any} */ reject) => {
       resolveLogical = resolve;
       rejectLogical = reject;
     });
@@ -596,12 +599,12 @@ function queueNativeFrameLoadFor(c, sessionRef, token, task, opts) {
       reject: rejectLogical,
     };
     raw.then(
-      (value) => { if (!contrib.retired) resolveLogical(value); },
-      (error) => { if (!contrib.retired) rejectLogical(error); },
+      (/** @type {any} */ value) => { if (!contrib.retired) resolveLogical(value); },
+      (/** @type {any} */ error) => { if (!contrib.retired) rejectLogical(error); },
     );
     return contrib;
   };
-  const settleRetired = (current) => {
+  const settleRetired = (/** @type {any} */ current) => {
     const pending = Array.isArray(current.retired) ? current.retired : [];
     current.retired = [];
     for (const resolve of pending) resolve();
@@ -617,16 +620,16 @@ function queueNativeFrameLoadFor(c, sessionRef, token, task, opts) {
         contrib.retired = true;
         (current.retired ??= []).push(contrib.resolve);
       }
-      current.contribs = current.contribs.filter((contrib) => contrib.media !== true);
+      current.contribs = current.contribs.filter((/** @type {any} */ contrib) => contrib.media !== true);
     }
     const contrib = makeContribution(task);
     current.contribs.push(contrib);
-    current.task = Promise.all(current.contribs.map((item) => item.task));
+    current.task = Promise.all(current.contribs.map((/** @type {any} */ item) => item.task));
     if (isMedia) {
       current.activeMedia = contrib;
       contrib.task.then(() => settleRetired(current), () => settleRetired(current));
     }
-    if (!current.owners.some((o) => frameLoadOwnerMatches(o.session, sessionRef) && o.request === token)) {
+    if (!current.owners.some((/** @type {any} */ o) => frameLoadOwnerMatches(o.session, sessionRef) && o.request === token)) {
       current.owners.push({ session: sessionRef, request: token });
     }
     current.session = sessionRef;
@@ -661,7 +664,7 @@ function nativeFrameLoadBarrierFor(c, sessionRef, token) {
   const current = hostState(c)?.screen?.nativeFrameLoad ?? null;
   if (!current) return null;
   if (sessionRef === undefined && token === undefined) return current.task;
-  const matches = current.owners.some((o) =>
+  const matches = current.owners.some((/** @type {any} */ o) =>
     (sessionRef === undefined || frameLoadOwnerMatches(o.session, sessionRef)) &&
     (token === undefined || o.request === token));
   return matches ? current.task : null;
@@ -714,7 +717,7 @@ function clearNativeFrameLoadFor(c, sessionRef, token) {
     state.screen.nativeFrameLoad = null;
     return;
   }
-  const idx = current.owners.findIndex((o) =>
+  const idx = current.owners.findIndex((/** @type {any} */ o) =>
     (sessionRef === undefined || frameLoadOwnerMatches(o.session, sessionRef)) &&
     (token === undefined || o.request === token));
   if (idx !== -1) {
@@ -775,6 +778,7 @@ function dropStaleNativeFrameLoadFor(c, sessionRef, token) {
  * @returns {Promise<any>[]}
  */
 function recordLoads(c, name, options) {
+  /** @type {any[]} */
   const loads = [];
   const assets = assetsOf(c);
   let record = null;
@@ -1270,6 +1274,7 @@ function scenePopup(c, snap) {
  * @returns {{ x: number, y: number }[]}
  */
 function sceneMarkers(sceneLayout, inspect) {
+  /** @type {{ x: number, y: number }[]} */
   const markers = [];
   if (!inspect) return markers;
   for (const zone of sceneLayout.zones) {
@@ -1421,7 +1426,10 @@ function sceneShakePolicy(c) {
 /** Placed-sprite clip receipt context for one snapshot. A live shake and a
  * cover wipe own their renderer receipts (ROP1-B347/B286), and a covered
  * frame returns before any sprite draw or clip in the renderer, so the host
- * ROP1-B380 receipt is rest-only; offsets alone never classify the frame. */
+ * ROP1-B380 receipt is rest-only; offsets alone never classify the frame.
+ * @param {any} snap
+ * @param {any} base
+ */
 function placedClipContextFor(snap, base) {
   return {
     shakeActive: base?.shakeActive === true,
@@ -1434,7 +1442,7 @@ function placedClipContextFor(snap, base) {
  * @param {any} c
  * @param {any} snap
  * @param {any} base
- * @param {{ skipMap: boolean, markers: any[], cursor: any, flashlight: any }} extras
+ * @param {{ skipMap: boolean, markers: any[], draws: any, cursor: any, flashlight: any }} extras
  * @returns {any}
  */
 function sceneMapPayload(c, snap, base, extras) {
@@ -1516,7 +1524,7 @@ export function buildSceneState(snap, options = {}, source = activeLaneContext) 
   const skipMap = sceneSkipsMap(c, sceneSnap, options.nativeEventMap === true, layout, choiceRefUnderlay);
   const hudPlan = planSceneHud(c, sceneSnap, { layout, flags, menuOpen: menuOpenRaw, choiceRefUnderlay });
   const hud = sceneHudPayload(c, sceneSnap, hudPlan);
-  const placed = placedDrawsForScene(skipMap, base.sceneLayout, [], placedSpritesOf(c), c, placedClipContextFor(sceneSnap, base));
+  const placed = placedDrawsForScene(skipMap, base.sceneLayout, [], placedSpritesOf(c), c, /** @type {any} */ (placedClipContextFor(sceneSnap, base)));
   const dialogue = sceneDialogue(c, sceneSnap, layout, base);
   const cursor = sceneSnap.cursor ?? null;
   const roomCursor = cursorForSnapshot(sceneSnap, base.sceneLayout, c);
@@ -1565,6 +1573,7 @@ export function buildSceneState(snap, options = {}, source = activeLaneContext) 
  * @returns {any}
  */
 function createEffectBatch(c, effects, token, effectsSession) {
+  /** @type {any} */
   const batch = {
     c,
     effects,
@@ -1574,7 +1583,7 @@ function createEffectBatch(c, effects, token, effectsSession) {
     entryRecordLoadsArmed: false,
   };
   batch.finishEntryBgm = () => finishEntryBgmFor(batch);
-  batch.queueEntryRecordLoad = (name) => queueEntryRecordLoadFor(batch, name);
+  batch.queueEntryRecordLoad = (/** @type {any} */ name) => queueEntryRecordLoadFor(batch, name);
   return batch;
 }
 
@@ -1673,7 +1682,7 @@ function handleTimerEffect(c, effect, batch) {
   // S18-R32-02: the kept-SKIP drain (Approved ROP1-B227) ends the event in the arming tick, so no dialogue owns the frame at the batch tail and the clock would run through the retiring frame(s); a tick that still holds _bSkipEvent owns the frame the same way. Arm it paused whenever the event owns the frame — dialogue, a held skip, or an event that retired this tick (an event-only textbox/quest effect in the batch at room idle) — and let the first room GameFrame_Process resume it at the full limit.
   const eventOwnsFrame = Boolean(armSnap) && (armSnap.wait === 'dialogue' || armSnap.skipping === true
     || (armSnap.wait === null && Array.isArray(armSnap.queue) && armSnap.queue.length === 0
-      && batch.effects.some((entry) => entry && (entry.type === 'textbox' || entry.type === 'quest'))));
+      && batch.effects.some((/** @type {any} */ entry) => entry && (entry.type === 'textbox' || entry.type === 'quest'))));
   if (eventOwnsFrame && lanePatchEnabled(c, 'ROP1-B267')) {
     laneFirePatch(c, 'ROP1-B267', 'GameFrame_TimerOn:hold-intro', { minutes: effect.minutes });
     callLane(c, 'pauseTimer');
@@ -1705,7 +1714,7 @@ function handleProfileSaveEffect(c) {
     // S15-V01 (round 28): the APK opcode-54 profile write ignores a failed
     // write silently; pack 1 keeps #status unchanged. Other packs keep it.
     if (session?.gamePack?.id === 1) logStorageError(c, error);
-    else notifyVia(c, `프로필 저장 실패: ${error.message}`);
+    else notifyVia(c, `프로필 저장 실패: ${/** @type {any} */ (error).message}`);
   }
   state.chrome.lastPanelSig = null;
 }
@@ -1761,6 +1770,12 @@ function handlePack1MapEnterBgm(c, effect, batch) {
   if (!keepLive && !deferredSameTrack) batch.entryBgm = key;
 }
 
+/**
+ * @param {any} c
+ * @param {any} effect
+ * @param {any} batch
+ * @returns {void}
+ */
 function handleMapEnterEffect(c, effect, batch) {
   const state = hostState(c);
   const session = state.session.session;
@@ -2367,7 +2382,7 @@ function quickSaveNotice(c, quickAtPaint) {
     const text = menuText
       ? menuText(done ? QUICKSAVE_DONE_TEXT_ID : QUICKSAVE_SAVING_TEXT_ID, fallback)
       : fallback;
-    const notice = describeCommonNoticeDraw({ text, width: QUICKSAVE_NOTICE_WIDTH });
+    const notice = describeCommonNoticeDraw({ text, width: /** @type {any} */ (QUICKSAVE_NOTICE_WIDTH) });
     if (!c.renderer?.font) throw new Error('native common notice: recovered bitmap font required');
     return notice;
   } catch {
@@ -2455,7 +2470,7 @@ function probeChoiceCursorArt(target, choiceAssets) {
   try {
     pattern = ctx.createPattern(art, 'no-repeat');
   } catch (err) {
-    const name = err?.name ?? 'Error';
+    const name = /** @type {any} */ (err)?.name ?? 'Error';
     throw new Error(`native choice art unavailable: p/RMGM[1] not drawable on target context (${name})`, { cause: err });
   }
   if (pattern === null || pattern === undefined) {
@@ -2518,7 +2533,7 @@ function commitQuickSaveFrame(c, ctx, prepared, notice) {
   let result = null;
   try {
     result = c.renderer.commitPreparedScene(prepared, {
-      choice: (target) => commitNoticeOverlay(target, notice),
+      choice: (/** @type {any} */ target) => commitNoticeOverlay(target, notice),
     });
   } catch {
     /* expected: a failed notice stroke keeps the preceding complete frame */
@@ -2638,7 +2653,7 @@ async function runMenuComposition(c, ctx, token) {
     return await compose({
       preflight: () => callLane(c, 'preflightMenuComposition', token, hostOwner(c, 'nativeMenu')?.snapshot?.()),
       renderRoom: menuRoomRenderCallback(c, ctx),
-      commit: (prepared) => callLane(c, 'commitMenuComposition', prepared, token, ctx.scheduledCursorRender),
+      commit: (/** @type {any} */ prepared) => callLane(c, 'commitMenuComposition', prepared, token, ctx.scheduledCursorRender),
     });
   } catch (error) {
     /* expected: a rejected composition leaves the previous complete frame */
@@ -2814,17 +2829,17 @@ async function preflightChoiceForRender(ctx) {
     plan = buildNativeChoicePlan(ctrlSnap);
   } catch (error) {
     paintOwnerOf(c).finish(ctx.token);
-    notifyVia(c, `선택지 자료가 부족합니다: ${error.message}`);
+    notifyVia(c, `선택지 자료가 부족합니다: ${/** @type {any} */ (error).message}`);
     return { status: 'abort' };
   }
   let assets = null;
-  if (plan?.close === true) {
+  if (/** @type {any} */ (plan)?.close === true) {
     // Close plans need no art (validate returns true without assets).
     try {
       validateNativeChoiceAssets(plan, undefined);
     } catch (error) {
       paintOwnerOf(c).finish(ctx.token);
-      notifyVia(c, `선택지 자료가 부족합니다: ${error.message}`);
+      notifyVia(c, `선택지 자료가 부족합니다: ${/** @type {any} */ (error).message}`);
       return { status: 'abort' };
     }
   } else {
@@ -2839,7 +2854,7 @@ async function preflightChoiceForRender(ctx) {
     paintOwnerOf(c).finish(ctx.token);
     return { status: 'abort' };
   }
-  if (plan?.close !== true) {
+  if (/** @type {any} */ (plan)?.close !== true) {
     try {
       validateNativeChoiceAssets(plan, assets);
     } catch (error) {
@@ -3015,9 +3030,9 @@ async function paintChoiceCommittedFrame(c, ctx, preflight, gate, outcome) {
   let commitResult = null;
   try {
     commitResult = c.renderer.commitPreparedScene(prep, {
-      choice: (target) => commitChoiceOverlay(target, choicePlan, preflight.choiceAssets),
+      choice: (/** @type {any} */ target) => commitChoiceOverlay(target, choicePlan, preflight.choiceAssets),
       ...(capturedAcquire ? {
-        acquire: (target) => commitAcquireOverlay(target, capturedAcquire.model, capturedAcquire.assets,
+        acquire: (/** @type {any} */ target) => commitAcquireOverlay(target, capturedAcquire.model, capturedAcquire.assets,
           acquisitionFramePhase(state.screen.gameFrame)),
       } : {}),
     });
@@ -3062,7 +3077,7 @@ async function paintAcquireCommittedFrame(c, ctx, gate, outcome) {
   let result = null;
   try {
     result = c.renderer.commitPreparedScene(prep, capturedRoomAcquire ? {
-      acquire: (target) => commitAcquireOverlay(target, capturedRoomAcquire.model, capturedRoomAcquire.assets,
+      acquire: (/** @type {any} */ target) => commitAcquireOverlay(target, capturedRoomAcquire.model, capturedRoomAcquire.assets,
         acquisitionFramePhase(state.screen.gameFrame)),
     } : {});
   } catch (error) {
@@ -3243,11 +3258,11 @@ function finishChoiceClose(c, ctx, closeId) {
         ctx.paintedSession?.gamePack?.id === 1 ? null : '선택이 반영되었습니다.', { choiceClosed: true });
     }
   } catch (error) {
-    if (error?.isHaltBoundary === true || error instanceof GameHaltError) {
+    if (/** @type {any} */ (error)?.isHaltBoundary === true || error instanceof GameHaltError) {
       pauseWithBoundary(error, ctx.token, c);
       return true;
     }
-    notifyVia(c, `선택 확정 실패: ${error.message}`);
+    notifyVia(c, `선택 확정 실패: ${/** @type {any} */ (error).message}`);
   }
   return false;
 }
@@ -3311,11 +3326,11 @@ function drainPendingRoomActions(c, token) {
     try {
       owned.thunk(state.session.request);
     } catch (error) {
-      if (error?.isHaltBoundary === true || error instanceof GameHaltError) {
+      if (/** @type {any} */ (error)?.isHaltBoundary === true || error instanceof GameHaltError) {
         pauseWithBoundary(error, state.session.request, c);
         break;
       }
-      notifyVia(c, `${owned.label} 실패: ${error.message}`);
+      notifyVia(c, `${owned.label} 실패: ${/** @type {any} */ (error).message}`);
     }
   }
   state.chrome.lastPanelSig = null;
@@ -3495,7 +3510,7 @@ function effectsHostFor(c) {
   runtime.effectsHost ??= {
     playBg() {},
     playEffect() {},
-    notify: (message) => notifyVia(c, message),
+    notify: (/** @type {any} */ message) => notifyVia(c, message),
   };
   return runtime.effectsHost;
 }
@@ -3524,32 +3539,32 @@ export function installRop1RoomPaintLane(c) {
     paintOwner: () => paintOwner,
     paintOwnerBusy: () => paintOwner.busy(),
     isPaintBusy: () => paintOwner.busy(),
-    paintOwnerIsOwner: (owner) => paintOwner.isOwner(owner),
+    paintOwnerIsOwner: (/** @type {any} */ owner) => paintOwner.isOwner(owner),
     nativeUseDataForSession: () => nativeUseDataForSession(c),
-    fetchJson: (path) => fetchJsonFor(c, path),
-    childItems: (recordName) => childItemsFor(c, recordName),
+    fetchJson: (/** @type {any} */ path) => fetchJsonFor(c, path),
+    childItems: (/** @type {any} */ recordName) => childItemsFor(c, recordName),
     nativeTitleFrameLoadOwner: () => nativeTitleFrameLoadOwner,
     nativeFrameLoadOwner: () => nativeFrameLoadOwnerFor(c),
     effectsHost: () => effectsHost,
-    cursorForSnapshot: (snap, sceneLayout) => cursorForSnapshot(snap, sceneLayout, c),
-    buildSceneState: (snap, options) => buildSceneState(snap, options, c),
-    popupForSnapshot: (popup, snap) => popupForSnapshot(popup, snap, c),
-    pauseWithBoundary: (error, token) => pauseWithBoundary(error, token, c),
-    queueNativeFrameLoad: (sessionRef, token, task, opts) => queueNativeFrameLoadFor(c, sessionRef, token, task, opts),
-    nativeFrameLoadBarrier: (sessionRef, token) => nativeFrameLoadBarrierFor(c, sessionRef, token),
-    clearNativeFrameLoad: (sessionRef, token) => clearNativeFrameLoadFor(c, sessionRef, token),
-    awaitNativeFrameLoad: (sessionRef, token) => awaitNativeFrameLoadFor(c, sessionRef, token),
-    dropStaleNativeFrameLoad: (sessionRef, token) => dropStaleNativeFrameLoadFor(c, sessionRef, token),
+    cursorForSnapshot: (/** @type {any} */ snap, /** @type {any} */ sceneLayout) => cursorForSnapshot(snap, sceneLayout, c),
+    buildSceneState: (/** @type {any} */ snap, /** @type {any} */ options) => buildSceneState(snap, options, c),
+    popupForSnapshot: (/** @type {any} */ popup, /** @type {any} */ snap) => popupForSnapshot(popup, snap, c),
+    pauseWithBoundary: (/** @type {any} */ error, /** @type {any} */ token) => pauseWithBoundary(error, token, c),
+    queueNativeFrameLoad: (/** @type {any} */ sessionRef, /** @type {any} */ token, /** @type {any} */ task, /** @type {any} */ opts) => queueNativeFrameLoadFor(c, sessionRef, token, task, opts),
+    nativeFrameLoadBarrier: (/** @type {any} */ sessionRef, /** @type {any} */ token) => nativeFrameLoadBarrierFor(c, sessionRef, token),
+    clearNativeFrameLoad: (/** @type {any} */ sessionRef, /** @type {any} */ token) => clearNativeFrameLoadFor(c, sessionRef, token),
+    awaitNativeFrameLoad: (/** @type {any} */ sessionRef, /** @type {any} */ token) => awaitNativeFrameLoadFor(c, sessionRef, token),
+    dropStaleNativeFrameLoad: (/** @type {any} */ sessionRef, /** @type {any} */ token) => dropStaleNativeFrameLoadFor(c, sessionRef, token),
     preflightNativeTimerStrip: () => preflightNativeTimerStripFor(c),
-    preflightNativeMapLoad: (mapId) => preflightNativeMapLoadFor(c, mapId),
+    preflightNativeMapLoad: (/** @type {any} */ mapId) => preflightNativeMapLoadFor(c, mapId),
     preflightNativeCursorLoad: () => preflightNativeCursorLoadFor(c),
-    processEffects: (effects, token) => processEffectsFor(c, effects, token),
-    renderGame: (token, receipt, scheduled) => renderGameFor(c, token, receipt, scheduled),
+    processEffects: (/** @type {any} */ effects, /** @type {any} */ token) => processEffectsFor(c, effects, token),
+    renderGame: (/** @type {any} */ token, /** @type {any} */ receipt, /** @type {any} */ scheduled) => renderGameFor(c, token, receipt, scheduled),
   });
   c.ports.paintOwner = paintOwner;
   c.ports.paintOwnerBusy = () => paintOwner.busy();
   c.ports.isPaintBusy = () => paintOwner.busy();
-  c.ports.paintOwnerIsOwner = (owner) => paintOwner.isOwner(owner);
+  c.ports.paintOwnerIsOwner = (/** @type {any} */ owner) => paintOwner.isOwner(owner);
   c.runtime.paintOwner = paintOwner;
   return c;
 }

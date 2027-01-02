@@ -32,7 +32,7 @@ import {
   paintNativeAlphaImage,
   paintNativeAlphaRect,
 } from '../../../src/render/native-alpha.js';
-import { paintNativeMask } from '../../../src/render/native-mask.js';
+import { paintNativeMask } from '../../helpers/legacy-native-mask.js';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const fontData = JSON.parse(readFileSync(path.join(ROOT, 'public/assets/font.json'), 'utf8'));

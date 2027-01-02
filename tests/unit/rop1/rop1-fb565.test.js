@@ -18,7 +18,7 @@ import {
   paintNativeAlphaImage,
   paintNativeAlphaRect,
 } from '../../../src/render/native-alpha.js';
-import { paintNativeMask } from '../../../src/render/native-mask.js';
+import { paintNativeMask } from '../../helpers/legacy-native-mask.js';
 import { createBitmapFont } from '../../../src/render/font.js';
 import { drawLaidOutPage, layoutText } from '../../../src/render/text.js';
 import { createPatchPolicy, setActivePatchPolicy } from '../../../src/packs/rop1/core/patches/policy.js';

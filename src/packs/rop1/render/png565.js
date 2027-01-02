@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Thin Pack 1 wrapper over the pack-agnostic PNG -> Image565 decoder in
  * `src/platform/render565/png565.js` (browser-safe, zero Node/DOM).
@@ -10,7 +11,7 @@
  * messages (`png565: ...`) match the original Pack 1 decoder exactly.
  */
 
-import { getActivePatchPolicy } from '../core/patches/policy.js';
+import { fireRop1Patch, isRop1PatchEnabled, resolveRop1Policy } from '../core/patches/host-policy.js';
 import { applyInvertCount, validateInvertCount } from '../../../render/background.js';
 import {
   decodePngBytes,
@@ -21,6 +22,16 @@ import {
 } from '../../../platform/render565/png565.js';
 
 export { decodePngBytes, packRgb565 };
+
+/**
+ * @typedef {object} Rop1Image565
+ * @property {string} kind
+ * @property {number} width
+ * @property {number} height
+ * @property {Uint16Array} words
+ * @property {Uint8Array} alpha
+ * @property {string} id
+ */
 
 /**
  * Throw the canonical png565 error.
@@ -41,7 +52,8 @@ function fail(message) {
  * @returns {boolean}
  */
 export function isImage565(value) {
-  return value?.kind === 'rop1-image565' && platformIsImage565(value);
+  const candidate = /** @type {any} */ (value);
+  return candidate?.kind === 'rop1-image565' && platformIsImage565(candidate);
 }
 
 /**
@@ -56,13 +68,31 @@ export function isImage565(value) {
  * @param {number} height
  * @param {Uint8Array | ArrayLike<number>} rgba
  * @param {{ id?: string, preserveAlpha?: boolean, restoreOpaqueBlack?: boolean, policy?: unknown, url?: string }} [opts]
- * @returns {object} frozen Image565
+ * @returns {Rop1Image565} frozen Image565
  */
 export function image565FromRgba(width, height, rgba, opts = {}) {
   const { id = '', preserveAlpha = false, restoreOpaqueBlack = false } = opts;
-  return platformImage565FromRgba(width, height, rgba, {
+  return /** @type {Rop1Image565} */ (platformImage565FromRgba(width, height, rgba, {
     id, preserveAlpha, restoreOpaqueBlack, kind: 'rop1-image565',
-  });
+  }));
+}
+
+/**
+ * Fire one ROP1-B142/B143 decode telemetry event through the host-policy
+ * seam while keeping this decoder's legacy `{ id, site, detail }`
+ * payload: `fireRop1Patch` adds channel/path banks, so the adapter
+ * below forwards only the three legacy fields to the real policy.
+ *
+ * @param {any} policy
+ * @param {string} id
+ * @param {any} detail
+ * @returns {void}
+ */
+function fireDecodePatch(policy, id, detail) {
+  fireRop1Patch({
+    isEnabled: (/** @type {any} */ candidate) => policy?.isEnabled?.(candidate),
+    patchFired: (/** @type {any} */ event) => policy?.patchFired?.({ id: event.id, site: event.site, detail: event.detail }),
+  }, id, 'png565.decodePngToImage565', detail);
 }
 
 /**
@@ -76,39 +106,36 @@ export function image565FromRgba(width, height, rgba, opts = {}) {
  *
  * @param {Uint8Array | ArrayLike<number>} bytes
  * @param {{ format?: string, url?: string, policy?: unknown, pack1?: boolean }} [opts]
- * @returns {object} frozen Image565
+ * @returns {Rop1Image565} frozen Image565
  */
 export function decodePngToImage565(bytes, opts = {}) {
   const { format = 'png', url = '', policy = null, pack1 = true } = opts;
-  const effectivePolicy = policy ?? getActivePatchPolicy();
-  const keepTrns = format === 'png' && Boolean(pack1) && effectivePolicy.isEnabled('ROP1-B143');
-  const restoreBlack = format === 'rgb565-indexed' && Boolean(pack1) && effectivePolicy.isEnabled('ROP1-B142');
+  const effectivePolicy = resolveRop1Policy(policy);
+  const keepTrns = format === 'png' && Boolean(pack1) && isRop1PatchEnabled(effectivePolicy, 'ROP1-B143');
+  const restoreBlack = format === 'rgb565-indexed' && Boolean(pack1) && isRop1PatchEnabled(effectivePolicy, 'ROP1-B142');
   const preserveAlpha = format === 'rgb565-indexed' ? true : keepTrns;
   const { image, restored } = decodePngToImage565WithMeta(bytes, {
     format, url, preserveAlpha, restoreOpaqueBlack: restoreBlack, kind: 'rop1-image565',
   });
+  const decoded = /** @type {Rop1Image565} */ (image);
   // Approved ROP1-B143 (S20-02): the APK's _knlGrpCreateImagePNG 0x633b8 discards tRNS (0x63600-0x63628) and internalGrpCopyFrameBuffer 0x5f10c skips only 0xF81F; for Pack 1 (preserveAlpha: true) the port preserves decoded tRNS alpha while still keying 0xF81F magenta transparent.
   if (keepTrns) {
-    effectivePolicy.patchFired({ id: 'ROP1-B143', site: 'png565.decodePngToImage565', detail: { url } });
+    fireDecodePatch(effectivePolicy, 'ROP1-B143', { url });
   }
   // Approved ROP1-B142 (S20-01): the APK's GM_LoadImageResID 0x40d18 + GM_DrawImageMirrorClip565 0x467dc treat every 0x0000 palette word as transparent; the port keeps only the first 0xF81F magenta key transparent and draws genuine 0x0000 entries opaque black.
   if (restoreBlack && restored > 0) {
-    effectivePolicy.patchFired({
-      id: 'ROP1-B142',
-      site: 'png565.decodePngToImage565',
-      detail: { restored, width: image.width, height: image.height },
-    });
+    fireDecodePatch(effectivePolicy, 'ROP1-B142', { restored, width: decoded.width, height: decoded.height });
   }
-  return image;
+  return decoded;
 }
 
 /**
  * Derive a native-inverted copy of an Image565 (alpha copied unchanged).
  * `count === 0` returns the input unchanged.
  *
- * @param {object} img565
+ * @param {Rop1Image565} img565
  * @param {number} count
- * @returns {object} frozen Image565
+ * @returns {Rop1Image565} frozen Image565
  */
 export function deriveInvertedImage565(img565, count) {
   validateInvertCount(count);

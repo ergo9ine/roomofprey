@@ -36,7 +36,7 @@ export function verifyTitleAuditParent(parent) {
 }
 export async function compareTitleCpu(root, native, imagePrefix = null, gammaControl = false) {
   const m = {};
-  for (const [key, path] of Object.entries({ renderer: 'src/render/renderer.js', assets: 'src/resources/assets.js',
+  for (const [key, path] of Object.entries({ renderer: 'tests/helpers/legacy-canvas2d-renderer.js', assets: 'src/resources/assets.js',
     title: 'src/render/title.js', sprites: 'src/resources/sprites.js', font: 'src/render/font.js' }))
     m[key] = await import(pathToFileURL(resolve(root, path)).href);
   assert.equal(native.status, 'CALLS_RETURNED');

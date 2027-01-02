@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import vm from 'node:vm';
 import { parse } from 'acorn';
-import { Renderer } from '../src/render/renderer.js';
+import { Renderer } from './helpers/legacy-canvas2d-renderer.js';
 import { GameSession } from '../src/game/vm.js';
 import { createNativeChoice } from '../src/ui/native-choice.js';
 import { createSoftwareCanvas } from '../tools/rop-audit/rop1-cpu-render-harness.mjs';

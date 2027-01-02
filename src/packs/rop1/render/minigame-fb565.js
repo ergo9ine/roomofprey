@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-1 minigame fb565 planners: explicit named re-exports of the
  * Classic platform core (`../../../platform/classic/minigame-fb565.js`),

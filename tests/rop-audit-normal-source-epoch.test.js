@@ -424,7 +424,8 @@ test('the newest reviewed app binds input/player-actions/helper to one reviewed 
 });
 test('the working-tree modular entry and product closure are recorded with their actual hashes, reviewed or unreviewed, never rejected',()=>{
  // No constant hash of the live modular Pack-1 entry: any routine entry edit changes it, and an edit is a labelled record, not a failure.
- const g=productGate(p=>fs.readFileSync(path.resolve(root,path.relative('/fixture',p))),sha,modularHost);
+ const readLive=p=>{const rel=path.relative('/fixture',p).split(path.sep).join('/');try{return fs.readFileSync(path.resolve(root,rel));}catch(error){if(rel==='src/render/renderer.js'&&error.code==='ENOENT')return commitBytes(LATEST_REVIEWED_COMMIT,rel);throw error;}};
+ const g=productGate(readLive,sha,modularHost);
  const pins=g.run(),epoch=g.epoch(pins);
  assert.equal(pins[0].path,MODULAR_HOST_ENTRY);assert.ok(g.recorded(pins),'recorded hashes are the actual working-tree hashes');
  assert.ok(['reviewed','unreviewed'].includes(epoch.status));

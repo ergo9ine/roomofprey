@@ -9,7 +9,7 @@ import { MiniGameSession } from '../../../src/minigames/session.js';
 import { buildSlateDrawList } from '../../../src/minigames/slate.js';
 import { centerBackingRows, leftBackingRows, paintTimerReadout, rightBackingRows, timerDigitDraws } from '../../../src/render/native-hud.js';
 import { networkMenuPlan } from '../../../src/render/native-network-menu.js';
-import { Renderer } from '../../../src/render/renderer.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { VIEWPORT, viewportGeometry } from '../../../src/render/viewport.js';
 import { groupChildren, loadManifest, singleImage } from '../../../src/resources/assets.js';
 import { getRtcm } from '../../../src/resources/native-menu-text.js';

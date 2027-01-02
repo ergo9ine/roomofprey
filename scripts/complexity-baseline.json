@@ -12,8 +12,8 @@
   "summary": {
     "filesScanned": 740,
     "functionsScanned": 31854,
-    "filesWithLegacyExemptions": 209,
-    "functionsWithLegacyExemptions": 454
+    "filesWithLegacyExemptions": 207,
+    "functionsWithLegacyExemptions": 452
   },
   "files": {
     "scripts/dev-server.mjs": {
@@ -4261,17 +4261,6 @@
         "ternaryChain": 1
       }
     },
-    "src/render/native-mask.js": {
-      "paintNativeMask": {
-        "ownLoc": 33,
-        "maxDepth": 3,
-        "cc": 19,
-        "cog": 42,
-        "switchCases": 0,
-        "ifLadder": 1,
-        "ternaryChain": 5
-      }
-    },
     "src/render/native-menu.js": {
       "describeNativeMenuDraw": {
         "ownLoc": 123,
@@ -4332,17 +4321,6 @@
         "switchCases": 0,
         "ifLadder": 1,
         "ternaryChain": 1
-      }
-    },
-    "src/render/renderer.js": {
-      "Renderer.paintMap": {
-        "ownLoc": 78,
-        "maxDepth": 4,
-        "cc": 20,
-        "cog": 52,
-        "switchCases": 0,
-        "ifLadder": 1,
-        "ternaryChain": 2
       }
     },
     "src/render/text.js": {

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-1 (`검은방`) host world-input lane.
  *
@@ -372,7 +373,12 @@ function notifyVia(c, message) {
   if (typeof notify === 'function') notify.call(c.api, message);
 }
 
-/** Resolve a shared host handle from the lane API, runtime, or ports. */
+/**
+ * Resolve a shared host handle from the lane API, runtime, or ports.
+ * @param {any} c
+ * @param {string} key
+ * @returns {any}
+ */
 function hostHandleOf(c, key) {
   const fromApi = c?.api?.[key];
   if (typeof fromApi === 'function') {
@@ -447,7 +453,11 @@ function pack1InputLive(c) {
   return typeof live === 'function' ? live() === true : true;
 }
 
-/** Monotonic host clock used by accepted DOWN stamps (ROP1-B123). */
+/**
+ * Monotonic host clock used by accepted DOWN stamps (ROP1-B123).
+ * @param {any} c
+ * @returns {number}
+ */
 function monotonicNow(c) {
   const clock = c?.api?.gameTouchClock ?? c?.runtime?.gameTouchClock ?? c?.ports?.gameTouchClock;
   if (typeof clock === 'function') {
@@ -847,7 +857,7 @@ export function eventZoneTapDecision(logical, snap, packId = 1, opts = {}, sourc
     laneFirePatch(policySource, 'ROP1-B92', 'eventZoneTapDecision.leftSoftkey.fallThrough', { x: logical.x, y: logical.y });
     return null;
   }
-  return eventRightZoneVerdict(logical, snap, pack, buttonDrawn, policySource);
+  return eventRightZoneVerdict(logical, snap, /** @type {number} */ (pack), buttonDrawn, policySource);
 }
 
 /**
@@ -1014,6 +1024,7 @@ function consumeNativeWorldPoint(c) {
   // Approved ROP1-B145 (S19-01): the APK's MainFrame_isPointInLine 0x4db1c
   // includes y=400 and each zone's x0+len edge; Pack 1 uses strict upper
   // bounds (y380..399, x < x0 + len).
+  /** @type {any} */
   const hud = hitTestHudBottom(point.x, point.y);
   if (hud) {
     if (!hud.consumed) callLane(c, 'dispatchHudAction', hud.action);
@@ -1163,7 +1174,7 @@ function processCommandKey(c, owner, snap) {
   }
   if (key.kind !== 'ok' || input.confirmation) return;
   const plan = describeCursor(snap, {
-    layout: resolveSceneLayout(state.assets.maps.get(snap.mapId), snap),
+    layout: /** @type {any} */ (resolveSceneLayout(state.assets.maps.get(snap.mapId), snap)),
     spriteDefs: state.assets.sprites,
   });
   if (!plan || plan.mode === 'hidden') return;
@@ -1225,7 +1236,7 @@ function syncNativeCursorMovementMode(c) {
   const snap = live.snapshot();
   const mapRecord = live.mapsById?.get?.(snap.mapId) ?? assetsOf(c)?.maps?.get?.(snap.mapId);
   const mode = describeCursor(snap, {
-    layout: resolveSceneLayout(mapRecord, snap),
+    layout: /** @type {any} */ (resolveSceneLayout(mapRecord, snap)),
   })?.mode ?? 'hidden';
   // A saved contact is already the result of the real movement/CheckObject.
   // Painting must not run setBeforeCursor again after a direct type write.
@@ -1494,6 +1505,7 @@ function movementReceiptFor(c, owner) {
   if (patched && itemJump) {
     rop1FirePatch(c, 'ROP1-B340', 'nativeCursorPaintReceipt.itemJump.retire', { sequence: movement.sequence });
   }
+  /** @type {{ owner: any, movement: any, nativeKeepJump?: boolean }} */
   const receipt = { owner, movement: { ...movement } };
   // Approved ROP1-B340 (S05-01): the APK never retires the item cursor's motion-3 jump box; the port issues the same 4-paint retirement receipt as the hand so the item hit box stays the icon rect.
   // The strict-original branch re-arms the jump after the host's four-paint
@@ -1566,7 +1578,7 @@ function nativeCursorPaintReceipt(c, sceneState, scheduled) {
  * B137 hold probe: would the final confirm frame replace the current owner?
  * @param {any} motion
  * @param {any} input
- * @param {string | null} liveMode
+ * @param {any} liveMode
  * @param {any} current
  * @returns {boolean}
  */
@@ -1635,10 +1647,10 @@ function probeWouldReplaceOwner(c, probeTrigger, probeEventId) {
       triggerType: probeTrigger,
       edgeMap: Array.isArray(savedGame.edgeMap) ? [...savedGame.edgeMap] : savedGame.edgeMap,
       doors: Array.isArray(savedGame.doors)
-        ? savedGame.doors.map((door) => (door ? { ...door } : door))
+        ? savedGame.doors.map(/** @param {any} door */ (door) => (door ? { ...door } : door))
         : savedGame.doors,
       zones: Array.isArray(savedGame.zones)
-        ? savedGame.zones.map((zone) => (zone ? { ...zone } : zone))
+        ? savedGame.zones.map(/** @param {any} zone */ (zone) => (zone ? { ...zone } : zone))
         : savedGame.zones,
     };
     return session.eventWouldFire(probeEventId);
@@ -1950,7 +1962,7 @@ function advancePackDialoguePage(c, liveSnap, token) {
  * @returns {void}
  */
 function runDialogueAdvance(c, live, token) {
-  const thunk = (actionToken) => {
+  const thunk = /** @param {any} actionToken */ (actionToken) => {
     const session = sessionOf(c);
     if (!session) return;
     const next = session.snapshot();
@@ -2116,6 +2128,7 @@ function inspectAtRoomPoint(c, world, token) {
     callLane(c, 'focusCanvas');
     return;
   }
+  /** @type {any} */
   let result;
   let hit;
   if (tapUsesItem(state.menu.armedUseSlot, state.menu.useCursorArmed)) {
@@ -2155,7 +2168,7 @@ function inspectAtRoomPoint(c, world, token) {
 function runInspectAction(c, world) {
   const state = stateOf(c);
   if (!sessionOf(c) || screenOf(c)?.screen !== 'game' || state?.session?.halt || state?.session?.paused) return;
-  const thunk = (token) => inspectAtRoomPoint(c, world, token);
+  const thunk = /** @param {any} token */ (token) => inspectAtRoomPoint(c, world, token);
   const run = c?.api?.runAction;
   if (typeof run === 'function') run.call(c.api, 'inspect', thunk);
   else thunk(requestOf(c));
@@ -2203,21 +2216,21 @@ export function installRop1WorldInputLane(c) {
   if (!c.state) c.state = createRop1HostState({ patchPolicy: c.patchPolicy ?? null });
   if (!c.dom) c.dom = c.state.dom;
   registerRop1LaneApi(c, {
-    advanceInput: (nativeKey, keyEvent) => advanceInput(c, nativeKey, keyEvent),
+    advanceInput: /** @param {any} nativeKey @param {any} keyEvent */ (nativeKey, keyEvent) => advanceInput(c, nativeKey, keyEvent),
     currentNativeCursorOwner: (create = false) => currentNativeCursorOwner(c, create),
-    queueNativeWorldPoint: (point) => queueNativeWorldPoint(c, point),
+    queueNativeWorldPoint: /** @param {any} point */ (point) => queueNativeWorldPoint(c, point),
     consumeNativeWorldPoint: () => consumeNativeWorldPoint(c),
     processNativeCursorInput: () => processNativeCursorInput(c),
     syncNativeCursorMovementMode: () => syncNativeCursorMovementMode(c),
-    releaseNativeRoomKey: (action, event) => releaseNativeRoomKey(c, action, event),
-    nativeCursorPaintReceipt: (sceneState, scheduled) => nativeCursorPaintReceipt(c, sceneState, scheduled),
-    finishNativeCursorPaint: (receipt, token, options) => finishNativeCursorPaint(c, receipt, token, options),
-    confirmAt: (world, nativeKey, keyEvent) => confirmAt(c, world, nativeKey, keyEvent),
-    eventLogicalPoint: (event) => eventLogicalPoint(event, c),
-    eventZoneTapDecision: (logical, snap, packId, opts) => eventZoneTapDecision(logical, snap, packId, opts, c),
-    skipEntryAllows: (snap, choiceState) => skipEntryAllows(snap, choiceState, c),
+    releaseNativeRoomKey: /** @param {any} action @param {any} event */ (action, event) => releaseNativeRoomKey(c, action, event),
+    nativeCursorPaintReceipt: /** @param {any} sceneState @param {any} scheduled */ (sceneState, scheduled) => nativeCursorPaintReceipt(c, sceneState, scheduled),
+    finishNativeCursorPaint: /** @param {any} receipt @param {any} token @param {any} options */ (receipt, token, options) => finishNativeCursorPaint(c, receipt, token, options),
+    confirmAt: /** @param {any} world @param {any} nativeKey @param {any} keyEvent */ (world, nativeKey, keyEvent) => confirmAt(c, world, nativeKey, keyEvent),
+    eventLogicalPoint: /** @param {any} event */ (event) => eventLogicalPoint(event, c),
+    eventZoneTapDecision: /** @param {any} logical @param {any} snap @param {any} packId @param {any} opts */ (logical, snap, packId, opts) => eventZoneTapDecision(logical, snap, packId, opts, c),
+    skipEntryAllows: /** @param {any} snap @param {any} choiceState */ (snap, choiceState) => skipEntryAllows(snap, choiceState, c),
     shouldPauseTimerOnConfirm,
-    eventWorldPoint: (event) => eventWorldPoint(event, c),
+    eventWorldPoint: /** @param {any} event */ (event) => eventWorldPoint(event, c),
   });
   return c.api ?? null;
 }

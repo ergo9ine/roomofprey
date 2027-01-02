@@ -361,8 +361,113 @@ function chromeMissingMessage(candidates) {
 // Containment uses realpath on every request so symlink escapes are rejected.
 // Media requests are byte-ranged by Chromium (and bypass page.route), so the
 // generic file path answers 206/416 via scripts/lib/http-static.mjs streaming.
+async function serveQaGenericMime(req, res, urlPath, pubDir) {
+  // Runner selftest fixtures only (never product): same audio bytes a
+  // generic host (e.g. Sites) would serve as application/octet-stream,
+  // plus deterministic negative shapes. Same origin so the real-browser
+  // decode probe exercises the exact production classifier path.
+  // Negative shapes: corrupt (wrong magic, undecodable), truncated (OggS
+  // magic + corrupt body, undecodable — magic alone never verifies),
+  // oversized (advertised length above the byte cap, rejected before
+  // reading), stall (headers then no body on GET, client must abort at
+  // its deadline).
+  if (
+    urlPath === '/__qa_generic_mime/real.ogg' ||
+    urlPath === '/__qa_generic_mime/corrupt.ogg' ||
+    urlPath === '/__qa_generic_mime/truncated.ogg' ||
+    urlPath === '/__qa_generic_mime/oversized.ogg' ||
+    urlPath === '/__qa_generic_mime/stall.ogg'
+  ) {
+    const loadRealOgg = async () => {
+      const preferred = join(pubDir, 'assets', 'audio', '93ed5a5e.ogg');
+      try {
+        return await readFile(preferred);
+      } catch {
+        /* expected: missing preferred ogg falls through to sorted fallback */
+      }
+      const names = (await readdir(join(pubDir, 'assets', 'audio'))).filter((f) => /\.ogg$/i.test(f)).sort();
+      if (names.length > 0) {
+        return readFile(join(pubDir, 'assets', 'audio', names[0]));
+      }
+      return null;
+    };
+    if (urlPath.endsWith('/stall.ogg')) {
+      // Stall only the GET body: HEAD still answers headers immediately
+      // so header verification stays fast and the stall is proven by the
+      // aborted body read, not by a hung HEAD.
+      const real = await loadRealOgg().catch(() => null);
+      const size = real ? real.length : 275841;
+      if (req.method === 'HEAD') {
+        res.writeHead(200, {
+          'Content-Type': 'application/octet-stream',
+          'Content-Length': size,
+          'Cache-Control': 'no-cache',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.end();
+        return true;
+      }
+      res.writeHead(200, {
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': size,
+        'Cache-Control': 'no-cache',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      // Hold the body open; client abort ends this via req close.
+      // Server close (sockets destroyed) reaps it if the client never
+      // aborts. No body bytes are written.
+      await new Promise((resolvePromise) => {
+        req.on('close', () => resolvePromise());
+      });
+      try {
+        res.destroy();
+      } catch {
+        /* expected: response already torn down on client abort */
+      }
+      return true;
+    }
+    let data = null;
+    let advertisedLength = null;
+    if (urlPath.endsWith('/real.ogg')) {
+      data = await loadRealOgg().catch(() => null);
+      if (!data) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Not found');
+      return true;
+      }
+    } else if (urlPath.endsWith('/truncated.ogg')) {
+      // Corrupt Ogg shape: valid OggS container magic followed by a
+      // deterministic invalid body. A mere 4KB real prefix would still
+      // decode (first pages play ~0.16s), so the negative canary needs a
+      // body the decoder must reject — proving magic alone never
+      // verifies.
+      const body = Buffer.alloc(4096);
+      body.write('OggS', 0, 'utf8');
+      for (let i = 4; i < body.length; i += 1) body[i] = (i * 31 + 7) % 256;
+      data = body;
+    } else if (urlPath.endsWith('/oversized.ogg')) {
+      // Advertised length above the probe/verify byte cap; the body is
+      // a short partial so both the advertised-length guard and the
+      // truncated body point at rejection.
+      data = Buffer.from('OggS-PARTIAL-OVERSIZED-ADVERTISED', 'utf8');
+      advertisedLength = MEDIA_DECODE_MAX_BYTES + 1;
+    } else {
+      data = Buffer.from('NOT-OGG-CORRUPT-BYTES-FOR-QA-SELFTEST-0123456789abcdef', 'utf8');
+    }
+    res.writeHead(200, {
+      'Content-Type': 'application/octet-stream',
+      'Content-Length': advertisedLength ?? data.length,
+      'Cache-Control': 'no-cache',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.end(req.method === 'HEAD' ? undefined : data);
+    return true;
+  }
+  return false;
+}
+
 function createStaticServer(realDirs) {
-  const { pubDir, srcDir, qaDir } = realDirs;
+  const { pubDir, srcDir, qaDir, legacyRendererFile, legacyMaskFile } = realDirs;
 
   function mapUrl(urlPath) {
     if (urlPath === '/' || urlPath === '/index.html') return join(pubDir, 'index.html');
@@ -383,6 +488,8 @@ function createStaticServer(realDirs) {
     // page.route, so QA answers them from disk (206/416 via the generic
     // ranged path below) and the play-lane audio proof needs no inspect proxy.
     if (urlPath.startsWith('/assets6/')) return join(pubDir, urlPath.slice(1));
+    if (urlPath === '/tests/helpers/legacy-canvas2d-renderer.js') return legacyRendererFile;
+    if (urlPath === '/tests/helpers/legacy-native-mask.js') return legacyMaskFile;
     if (urlPath.startsWith('/src/') && (urlPath.endsWith('.js') || urlPath.endsWith('.mjs'))) {
       return join(resolve(pubDir, '..'), urlPath.slice(1));
     }
@@ -405,107 +512,7 @@ function createStaticServer(realDirs) {
         res.end();
         return;
       }
-      // Runner selftest fixtures only (never product): same audio bytes a
-      // generic host (e.g. Sites) would serve as application/octet-stream,
-      // plus deterministic negative shapes. Same origin so the real-browser
-      // decode probe exercises the exact production classifier path.
-      // Negative shapes: corrupt (wrong magic, undecodable), truncated (OggS
-      // magic + corrupt body, undecodable — magic alone never verifies),
-      // oversized (advertised length above the byte cap, rejected before
-      // reading), stall (headers then no body on GET, client must abort at
-      // its deadline).
-      if (
-        urlPath === '/__qa_generic_mime/real.ogg' ||
-        urlPath === '/__qa_generic_mime/corrupt.ogg' ||
-        urlPath === '/__qa_generic_mime/truncated.ogg' ||
-        urlPath === '/__qa_generic_mime/oversized.ogg' ||
-        urlPath === '/__qa_generic_mime/stall.ogg'
-      ) {
-        const loadRealOgg = async () => {
-          const preferred = join(pubDir, 'assets', 'audio', '93ed5a5e.ogg');
-          try {
-            return await readFile(preferred);
-          } catch {
-            // fall through to sorted fallback
-          }
-          const names = (await readdir(join(pubDir, 'assets', 'audio'))).filter((f) => /\.ogg$/i.test(f)).sort();
-          if (names.length > 0) {
-            return readFile(join(pubDir, 'assets', 'audio', names[0]));
-          }
-          return null;
-        };
-        if (urlPath.endsWith('/stall.ogg')) {
-          // Stall only the GET body: HEAD still answers headers immediately
-          // so header verification stays fast and the stall is proven by the
-          // aborted body read, not by a hung HEAD.
-          const real = await loadRealOgg().catch(() => null);
-          const size = real ? real.length : 275841;
-          if (req.method === 'HEAD') {
-            res.writeHead(200, {
-              'Content-Type': 'application/octet-stream',
-              'Content-Length': size,
-              'Cache-Control': 'no-cache',
-              'X-Content-Type-Options': 'nosniff',
-            });
-            res.end();
-            return;
-          }
-          res.writeHead(200, {
-            'Content-Type': 'application/octet-stream',
-            'Content-Length': size,
-            'Cache-Control': 'no-cache',
-            'X-Content-Type-Options': 'nosniff',
-          });
-          // Hold the body open; client abort ends this via req close.
-          // Server close (sockets destroyed) reaps it if the client never
-          // aborts. No body bytes are written.
-          await new Promise((resolvePromise) => {
-            req.on('close', () => resolvePromise());
-          });
-          try {
-            res.destroy();
-          } catch {
-            // ignore
-          }
-          return;
-        }
-        let data = null;
-        let advertisedLength = null;
-        if (urlPath.endsWith('/real.ogg')) {
-          data = await loadRealOgg().catch(() => null);
-          if (!data) {
-            res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-            res.end('Not found');
-            return;
-          }
-        } else if (urlPath.endsWith('/truncated.ogg')) {
-          // Corrupt Ogg shape: valid OggS container magic followed by a
-          // deterministic invalid body. A mere 4KB real prefix would still
-          // decode (first pages play ~0.16s), so the negative canary needs a
-          // body the decoder must reject — proving magic alone never
-          // verifies.
-          const body = Buffer.alloc(4096);
-          body.write('OggS', 0, 'utf8');
-          for (let i = 4; i < body.length; i += 1) body[i] = (i * 31 + 7) % 256;
-          data = body;
-        } else if (urlPath.endsWith('/oversized.ogg')) {
-          // Advertised length above the probe/verify byte cap; the body is
-          // a short partial so both the advertised-length guard and the
-          // truncated body point at rejection.
-          data = Buffer.from('OggS-PARTIAL-OVERSIZED-ADVERTISED', 'utf8');
-          advertisedLength = MEDIA_DECODE_MAX_BYTES + 1;
-        } else {
-          data = Buffer.from('NOT-OGG-CORRUPT-BYTES-FOR-QA-SELFTEST-0123456789abcdef', 'utf8');
-        }
-        res.writeHead(200, {
-          'Content-Type': 'application/octet-stream',
-          'Content-Length': advertisedLength ?? data.length,
-          'Cache-Control': 'no-cache',
-          'X-Content-Type-Options': 'nosniff',
-        });
-        res.end(req.method === 'HEAD' ? undefined : data);
-        return;
-      }
+      if (await serveQaGenericMime(req, res, urlPath, pubDir)) return;
       const local = mapUrl(urlPath);
       if (local === undefined || local === null) {
         res.writeHead(local === null ? 204 : 404, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -524,7 +531,7 @@ function createStaticServer(realDirs) {
         return;
       }
       const allowed = [pubDir, srcDir, qaDir];
-      const inside = allowed.some((d) => real === d || real.startsWith(d + sep));
+      const inside = real === legacyRendererFile || real === legacyMaskFile || allowed.some((d) => real === d || real.startsWith(d + sep));
       if (!inside) throw Object.assign(new Error('Invalid path'), { code: 'EINVAL' });
       await sendStaticFile(req, res, real);
     } catch (error) {
@@ -545,7 +552,9 @@ async function realDirs() {
   const qaDir = await realpath(join(ROOT, 'tests', 'headless')).catch(() =>
     resolve(ROOT, 'tests', 'headless'),
   );
-  return { pubDir, srcDir, qaDir };
+  const legacyRendererFile = await realpath(join(ROOT, 'tests', 'helpers', 'legacy-canvas2d-renderer.js')).catch(() => resolve(ROOT, 'tests', 'helpers', 'legacy-canvas2d-renderer.js'));
+  const legacyMaskFile = await realpath(join(ROOT, 'tests', 'helpers', 'legacy-native-mask.js')).catch(() => resolve(ROOT, 'tests', 'helpers', 'legacy-native-mask.js'));
+  return { pubDir, srcDir, qaDir, legacyRendererFile, legacyMaskFile };
 }
 
 // [p6-HX] Chromium's restricted-port list, taken as DATA from

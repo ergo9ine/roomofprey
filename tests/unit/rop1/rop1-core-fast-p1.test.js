@@ -26,6 +26,8 @@ import { alignCflX, alignCflY, CFL_ALIGN_HCENTRE, CFL_ALIGN_HRIGHT, CFL_ALIGN_VB
 import { parseCflScriptFile, resolveStrictUtf8Text, walkCflCommands } from '../../../src/platform/primitives/cfl-script.js';
 import { createCp949EncoderFromCodes, decodeCp949, decodeCp949Lossy, encodeCp949, isCp949NulTerminated } from '../../../src/platform/primitives/cp949.js';
 import { PackError } from '../../../src/platform/primitives/errors.js';
+import { ClassicRenderer } from '../../../src/platform/classic/classic-renderer.js';
+import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../../../src/platform/classic/scene-plan.js';
 import { DEFAULT_TICK_MS, makeFrameClock } from '../../../src/platform/primitives/frame-clock.js';
 import { decodeFttEntry, decodeFttLzma, decodeImageRgba, extractFttChild, foldChecksum, FTT_CHECKSUM_BIT, FTT_CHECKSUM_XOR, FTT_CODEC_RAW, FTT_IMGFLAG_ALPHA_PLANE, FTT_IMGFLAG_TRANSPARENT, FTT_MAGENTA_565, FTT_MAGIC, FTT_NO_ATLAS, FTT_PXFMT_RGB565, FTT_PXFMT_RGBA, parseFttContainer, parseImageInfos, parseImageMappings, setPixelSource, splitSetPixels } from '../../../src/platform/primitives/ftt-container.js';
 import { cp949PayloadGlyphBytes, decodeHnfHeader, HFK_CELL_BYTES, isHnfFontRenderable, isHnfGlyphPayload, normalizeHfkRows, parseHnfAuditTables } from '../../../src/platform/primitives/hnf-font.js';
@@ -1056,7 +1058,6 @@ const p3 = load('pack3.json');
 const p4 = load('pack4.json');
 
 const shell = readFileSync(join(root, 'src', 'ui', 'frame-shell.js'), 'utf8');
-const renderer = readFileSync(join(root, 'src', 'render', 'renderer.js'), 'utf8');
 const maps = readFileSync(join(root, 'src', 'resources', 'maps.js'), 'utf8');
 const app = readFileSync(join(root, 'src', 'packs', 'rop1', 'host', 'world-input.js'), 'utf8');
 const host4 = [
@@ -1101,10 +1102,10 @@ test('shared shell produces the packs 1-3 native: 240x400, uniform min, centered
   assert.ok(shell.includes('min(w/240, h/400)'), 'scale rule is native min(w/240,h/400)');
   assert.ok(shell.includes('(w - width) / 2'), 'marginX centered like native');
   assert.ok(shell.includes('(usableH - height) / 2'), 'marginY centered like native');
-  assert.ok(renderer.includes('LOGICAL_WIDTH = 240'), 'backing width 240');
-  assert.ok(renderer.includes('LOGICAL_HEIGHT = 400'), 'backing height 400');
-  assert.ok(renderer.includes('this.canvas.width = LOGICAL_WIDTH'), 'canvas width bound');
-  assert.ok(renderer.includes('this.canvas.height = LOGICAL_HEIGHT'), 'canvas height bound');
+  assert.equal(LOGICAL_WIDTH, 240, 'backing width 240');
+  assert.equal(LOGICAL_HEIGHT, 400, 'backing height 400');
+  const classic = new ClassicRenderer(null, { nativeRgb565Presentation: false });
+  assert.deepEqual([classic.fb.width, classic.fb.height], [240, 400], 'framebuffer bound to logical size');
   assert.ok(maps.includes('LOGICAL_WIDTH = 240') && maps.includes('LOGICAL_HEIGHT = 400'), 'maps logical 240x400');
   assert.ok(app.includes('Math.min(239,'), 'touch x clamps at native #239');
   assert.ok(app.includes('Math.min(399,'), 'touch y clamps at native #399');
@@ -1116,8 +1117,8 @@ test('shared shell produces the packs 1-3 native: 240x400, uniform min, centered
 test('pack 4 bypasses the shared shell on its own 400x240 path', () => {
   // No landscape math lives in the shared portrait helper.
   assert.ok(!shell.includes('400 / 240'), 'shared helper stays portrait-only');
-  assert.ok(!renderer.includes('LOGICAL_WIDTH = 400'), 'shared renderer is not landscape-wide');
-  assert.ok(!renderer.includes('400 / 240'), 'shared renderer carries no landscape ratio');
+  assert.notEqual(LOGICAL_WIDTH, 400, 'shared logical frame is not landscape-wide');
+  assert.equal(LOGICAL_WIDTH / LOGICAL_HEIGHT, 240 / 400, 'shared frame carries the portrait 240/400 ratio, not 400/240');
   // Registry + boot mount the landscape backing store, never the shared one.
   assert.ok(registry.includes('width: 400, height: 240'), 'registry logical 400x240');
   assert.ok(registry.includes("orientation: 'landscape'"), 'registry landscape lock');

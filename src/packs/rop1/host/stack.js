@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-1 (`검은방`) host stack installer (Wave 4 Option A, Stage 4B-2b).
  *

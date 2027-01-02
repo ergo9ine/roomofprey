@@ -5,8 +5,8 @@
  *
  * Promoted from the Pack 1 render wrappers (fb565/presenter/png565)
  * onto `src/platform/render565/*` with no pack-module imports: the
- * active PatchPolicy store lives here
- * (built on `../contracts/patch-policy.js`), the display attach and
+ * canonical active PatchPolicy store lives in
+ * `../contracts/patch-policy.js` and is re-exported here unchanged, the display attach and
  * nearest presenter are injected from `../../render/rop1-display.js`
  * and `../adapters/nearest-presenter.js`, and background inversion
  * delegates to `../../render/background.js`. Wire strings are preserved
@@ -30,7 +30,13 @@ import {
 import { attachRop1Display } from '../../render/rop1-display.js';
 import { rop1NearestPresenterFor } from '../adapters/nearest-presenter.js';
 import { applyInvertCount, validateInvertCount } from '../../render/background.js';
-import { createActivePolicyStore, createPatchPolicy } from '../contracts/patch-policy.js';
+import { getActivePatchPolicy } from '../contracts/patch-policy.js';
+
+export {
+  getActivePatchPolicy,
+  setActivePatchPolicy,
+  DEFAULT_PATCH_POLICY as DEFAULT_CLASSIC_PATCH_POLICY,
+} from '../contracts/patch-policy.js';
 
 export {
   FB565_WIDTH,
@@ -55,20 +61,6 @@ export { executeDrawList } from '../render565/draw-list.js';
  * @property {Uint8Array} alpha
  * @property {string} id
  */
-
-/** Classic default PatchPolicy (patched mode, mirroring Pack 1 defaults). */
-export const DEFAULT_CLASSIC_PATCH_POLICY = createPatchPolicy({ mode: 'patched' });
-
-const classicActivePolicyStore = createActivePolicyStore({
-  label: 'PatchPolicy',
-  defaultPolicy: DEFAULT_CLASSIC_PATCH_POLICY,
-});
-
-/** Current process-wide Classic PatchPolicy (used when callers omit `policy`). */
-export const getActivePatchPolicy = classicActivePolicyStore.getActive;
-
-/** Set process-wide Classic PatchPolicy (`null`/`undefined` resets to the default). */
-export const setActivePatchPolicy = classicActivePolicyStore.setActive;
 
 /**
  * Classic framebuffer: platform `Fb565` pinned to `kind: 'rop1-fb565'`

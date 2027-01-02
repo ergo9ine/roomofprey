@@ -18,7 +18,8 @@ import { describeNativeMenuDraw } from '../../../src/render/native-menu.js';
 import { createRecordingAdapter, helpPlan, optionsPlan, paintPlan } from '../../../src/render/native-secondary-menu.js';
 import { composeStartupSplashFrame, validateStartupSplashDecoded, validateStartupSplashItems } from '../../../src/render/native-startup-splash.js';
 import { HEADING_CONFIRM, nogameNotebookOps, NOTEBOOK_CONFIRM } from '../../../src/render/native-title-menu.js';
-import { Renderer } from '../../../src/render/renderer.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
+import { planTitleDrawList } from '../../../src/platform/classic/scene-plan.js';
 import { layoutText } from '../../../src/render/text.js';
 import { TITLE_FRAME_COUNT, TITLE_PROMPT, TITLE_VERSION, titleDrawList, titleLayout } from '../../../src/render/title.js';
 import { viewportGeometry } from '../../../src/render/viewport.js';
@@ -2353,7 +2354,7 @@ await __suiteDescribe("rop1-title-paint-faithful", async () => {
  * Native: TitleFrame_Render @0x5de7c (+ drawTitleBack @0x5ddc0,
  * KeyPressed @0x5e1e8) in .analysis/rop4/native/libroomofprey1.arm32
  * (VA == file offset). Port: titleDrawList/titleLayout (src/render/title.js)
- * + titleOps wiring (title-front lane) + renderTitle (src/render/renderer.js).
+ * + titleOps wiring (title-front lane) + ClassicRenderer.renderTitle.
  * NEVER opens images. Run alone: `node --test tests/rop1-title-paint-faithful.test.js`.
  *
  * Relation to committed tests (read as models, NOT edited, NOT duplicated):
@@ -2546,9 +2547,25 @@ test('s/RCT cells: 3 seqs x 41 frames paired with s/RMT; every tick paints new c
   const appSrc = readRop1HostSources();
   assert.ok(appSrc.includes('directionParts(rct, op.seq, frame, 1)'), 'titleOps resolves sprite ops to s/RCT cells');
   assert.ok(appSrc.includes('x: titleLayout.spriteOrigin.x'), 'cells paint at the native origin');
-  const rendSrc = fs.readFileSync(path.join(ROOT, 'src', 'render', 'renderer.js'), 'utf8');
-  assert.ok(rendSrc.includes('this.drawSpriteParts(spriteImages[index], op.parts, op.x, op.y, op.alpha, true)'));
-  assert.ok(rendSrc.includes('this.drawAnchored(group[op.index], op.x, op.y, op.anchor, op.alpha, true)'));
+  const spriteImg = { width: 10, height: 10 };
+  const groupImg = { width: 8, height: 6 };
+  const titleList = planTitleDrawList(
+    { backgroundAnchor: { x: 0, y: 0, anchor: 9 }, ops: [
+      { op: 'sprite', parts: [{ image: 0, x: 5, y: -3 }], x: 100, y: 100, alpha: 1 },
+      { op: 'image', index: 0, x: 10, y: 20, anchor: 9, alpha: 1 },
+    ] },
+    { background: { width: 240, height: 400 }, group: [groupImg], corner: null, spriteImages: [[spriteImg]] },
+  );
+  const spriteBlit = titleList.ops.find((o) => o.op === 'blit' && o.image === spriteImg);
+  assert.ok(spriteBlit, 'title sprite ops resolve to part blits (drawSpriteParts lane)');
+  assert.equal(spriteBlit.x, 105);
+  assert.equal(spriteBlit.y, 97);
+  assert.equal(spriteBlit.nativeAlpha, true);
+  const anchoredBlit = titleList.ops.find((o) => o.op === 'blit' && o.image === groupImg);
+  assert.ok(anchoredBlit, 'title image ops resolve to anchored blits (drawAnchored lane)');
+  assert.equal(anchoredBlit.x, 10);
+  assert.equal(anchoredBlit.y, 20);
+  assert.equal(anchoredBlit.nativeAlpha, true);
 });
 
 /* ---------------- motion/state map + exit ---------------- */

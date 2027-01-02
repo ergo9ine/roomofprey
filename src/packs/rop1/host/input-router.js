@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-1 (`검은방`) host input-router lane (Wave 4 Option A, Stage 4B-2a).
  *
@@ -259,7 +260,11 @@ function addCleanupFn(c, fn) {
   return typeof c?.addCleanup === 'function' ? c.addCleanup(fn) : null;
 }
 
-/** Resolve the host document from boot handles, then the global. */
+/**
+ * Resolve the host document from boot handles, then the global.
+ * @param {any} c
+ * @returns {any}
+ */
 function docOf(c) {
   const dom = c?.dom ?? stateOf(c)?.dom ?? null;
   const node = dom?.canvas ?? dom?.frameWrap ?? dom?.status ?? null;
@@ -273,7 +278,11 @@ function docOf(c) {
   }
 }
 
-/** Resolve the host window from the document view, then the global. */
+/**
+ * Resolve the host window from the document view, then the global.
+ * @param {any} c
+ * @returns {any}
+ */
 function winOf(c) {
   const view = docOf(c)?.defaultView ?? null;
   if (view && typeof view.addEventListener === 'function') return view;
@@ -285,7 +294,13 @@ function winOf(c) {
   }
 }
 
-/** Prefer a boot-captured DOM handle, then a document lookup by id. */
+/**
+ * Prefer a boot-captured DOM handle, then a document lookup by id.
+ * @param {any} c
+ * @param {string} key
+ * @param {string} id
+ * @returns {any}
+ */
 function domElementOf(c, key, id) {
   const known = c?.dom?.[key] ?? stateOf(c)?.dom?.[key];
   if (known) return known;
@@ -294,7 +309,11 @@ function domElementOf(c, key, id) {
   return doc.getElementById(id);
 }
 
-/** Best-effort session snapshot (halted sessions may throw). */
+/**
+ * Best-effort session snapshot (halted sessions may throw).
+ * @param {any} session
+ * @returns {any}
+ */
 function snapshotOf(session) {
   if (!session || typeof session.snapshot !== 'function') return null;
   try {
@@ -901,7 +920,11 @@ function requestHostFrame(c, fn) {
   if (win && typeof win.requestAnimationFrame === 'function') win.requestAnimationFrame(fn);
 }
 
-/** Pack-1 CLR delivery: keydown, hold while input live, then keyup. */
+/**
+ * Pack-1 CLR delivery: keydown, hold while input live, then keyup.
+ * @param {any} c
+ * @returns {any}
+ */
 function dispatchPack1BackClr(c) {
   const doc = docOf(c);
   if (!doc || typeof doc.dispatchEvent !== 'function') return;
@@ -980,7 +1003,11 @@ function dispatchBackGestureVerdict(c, verdict) {
   }
 }
 
-/** Dispatch phone BACK as native CLR through the existing owners. */
+/**
+ * Dispatch phone BACK as native CLR through the existing owners.
+ * @param {any} c
+ * @returns {any}
+ */
 function dispatchBackGestureClr(c) {
   if (callApi(c, 'nativeTitleReturnOwnsInput')) return;
   if (packIdOf(c) === 1) {
@@ -1001,7 +1028,11 @@ function dispatchBackGestureClr(c) {
  * ------------------------------------------------------------------ */
 
 /** Install (or clear with null) the bezel-clamp tap router seam used by
- *  multi-pack hosts (canonical, pack-agnostic setter). */
+ *  multi-pack hosts (canonical, pack-agnostic setter).
+ * @param {any} c
+ * @param {any} fn
+ * @returns {void}
+ */
 function setMarginTapHandler(c, fn) {
   const input = inputStateOf(c);
   if (input) input.marginTapHandler = typeof fn === 'function' ? fn : null;
@@ -1012,7 +1043,11 @@ function marginTapHandlerOf(c) {
   return inputStateOf(c)?.marginTapHandler ?? null;
 }
 
-/** The canvas currently under the native surface (minigame view or room). */
+/**
+ * The canvas currently under the native surface (minigame view or room).
+ * @param {any} c
+ * @returns {any}
+ */
 function marginActiveCanvas(c) {
   const view = packIdOf(c) === 1 ? mgOf(c)?.view ?? null : null;
   if (view && typeof view.currentCanvas === 'function') {
@@ -1022,7 +1057,12 @@ function marginActiveCanvas(c) {
   return c?.dom?.canvas ?? stateOf(c)?.dom?.canvas ?? null;
 }
 
-/** DOM-control exclusion for the document-level margin clamp. */
+/**
+ * DOM-control exclusion for the document-level margin clamp.
+ * @param {any} c
+ * @param {any} event
+ * @returns {any}
+ */
 function marginTargetEligible(c, event) {
   const target = event.target;
   if (!target || target === (c?.dom?.canvas ?? stateOf(c)?.dom?.canvas)) return false;
@@ -1033,7 +1073,11 @@ function marginTargetEligible(c, event) {
   return MARGIN_CONTAINER_TAGS.has(tag);
 }
 
-/** True when the target sits inside a DOM control/overlay (best-effort). */
+/**
+ * True when the target sits inside a DOM control/overlay (best-effort).
+ * @param {any} target
+ * @returns {any}
+ */
 function closestMarginControl(target) {
   try {
     return target.closest(MARGIN_CONTROL_SELECTOR) !== null;
@@ -1043,7 +1087,12 @@ function closestMarginControl(target) {
   }
 }
 
-/** Clamp a margin contact into the active native frame. */
+/**
+ * Clamp a margin contact into the active native frame.
+ * @param {any} c
+ * @param {any} event
+ * @returns {any}
+ */
 function marginClampedPoint(c, event) {
   const activeCanvas = marginActiveCanvas(c);
   if (!activeCanvas || typeof activeCanvas.getBoundingClientRect !== 'function') return null;
@@ -1104,14 +1153,18 @@ function handleMarginPointerDown(c, event) {
   }
 }
 
-/** Install the document-level margin clamp exactly once per host. */
+/**
+ * Install the document-level margin clamp exactly once per host.
+ * @param {any} c
+ * @returns {any}
+ */
 function installMarginTouchClamp(c) {
   const input = inputStateOf(c);
   if (input?.marginTouchClampInstalled === true) return;
   if (input) input.marginTouchClampInstalled = true;
   const doc = docOf(c);
   if (!doc || typeof doc.addEventListener !== 'function') return;
-  const onPointerDown = (event) => handleMarginPointerDown(c, event);
+  const onPointerDown = /** @param {any} event @returns {any} */ (event) => handleMarginPointerDown(c, event);
   doc.addEventListener('pointerdown', onPointerDown);
   addCleanupFn(c, () => {
     try {
@@ -1137,7 +1190,12 @@ function setGhostRecord(c, record) {
   if (input) input.ghostTouchRecord = record;
 }
 
-/** Arm the filter from routeCanvasPointer (a touch the routing consumed). */
+/**
+ * Arm the filter from routeCanvasPointer (a touch the routing consumed).
+ * @param {any} c
+ * @param {any} event
+ * @returns {any}
+ */
 function noteGameTouchForGhostClick(c, event) {
   try {
     if (!event || event.pointerType !== 'touch' || event.isPrimary === false) return;
@@ -1149,7 +1207,12 @@ function noteGameTouchForGhostClick(c, event) {
   }
 }
 
-/** Capture-phase compatibility-click swallow for the recorded gesture. */
+/**
+ * Capture-phase compatibility-click swallow for the recorded gesture.
+ * @param {any} c
+ * @param {any} event
+ * @returns {any}
+ */
 function swallowGhostClick(c, event) {
   try {
     const record = ghostRecordOf(c);
@@ -1183,6 +1246,8 @@ function ghostListenerOwner(c) {
  * 'touch') after touchend. Recording the handled touch point and swallowing
  * only that same gesture's click keeps overlay controls from closing a menu
  * the pointerdown just opened.
+ * @param {any} c
+ * @returns {any}
  */
 function installGhostClickFilter(c) {
   const input = inputStateOf(c);
@@ -1194,14 +1259,14 @@ function installGhostClickFilter(c) {
   // previous record first (the routing re-arms via routeCanvasPointer when
   // the press was a game/title touch), so at most the ONE compatibility
   // click of the handled gesture can ever match.
-  const onPointerDown = (event) => {
+  const onPointerDown = /** @param {any} event @returns {void} */ (event) => {
     try {
       if (event && event.pointerType === 'touch' && event.isPrimary !== false) setGhostRecord(c, null);
     } catch {
       /* expected: ghost record clearing is best-effort */
     }
   };
-  const onClick = (event) => swallowGhostClick(c, event);
+  const onClick = /** @param {any} event @returns {void} */ (event) => swallowGhostClick(c, event);
   owner.addEventListener('pointerdown', onPointerDown, true);
   owner.addEventListener('click', onClick, true);
   addCleanupFn(c, () => {
@@ -1224,7 +1289,13 @@ function normalizeLogicalPoint(point) {
   return null;
 }
 
-/** Admit the Pack-1 gesture boundary for a routed pointer. */
+/**
+ * Admit the Pack-1 gesture boundary for a routed pointer.
+ * @param {any} c
+ * @param {any} logicalPoint
+ * @param {any} event
+ * @returns {any}
+ */
 function pack1GestureAdmit(c, logicalPoint, event) {
   const outcome = event?.rop1GestureOutcome;
   if (outcome) return Boolean(outcome.admitted);
@@ -1236,7 +1307,11 @@ function pack1GestureAdmit(c, logicalPoint, event) {
   return Boolean(result.admitted);
 }
 
-/** Re-push the BACK sentinel when the screen entered game/title. */
+/**
+ * Re-push the BACK sentinel when the screen entered game/title.
+ * @param {any} c
+ * @returns {any}
+ */
 function syncBackGestureSentinel(c) {
   try {
     const input = inputStateOf(c);
@@ -1292,7 +1367,13 @@ function routeCanvasPointerFor(c, logicalPoint, event) {
   if (screenName === 'game') routeGamePointer(c, logical, event);
 }
 
-/** Title canvas/margin taps: overlays, secondary leaves, then NEW GAME. */
+/**
+ * Title canvas/margin taps: overlays, secondary leaves, then NEW GAME.
+ * @param {any} c
+ * @param {any} logical
+ * @param {any} event
+ * @returns {any}
+ */
 function routeTitlePointer(c, logical, event) {
   // S15-V01/S15-V02: a visible dismiss report owns the title frame; title canvas/margin taps beneath it stay inert.
   if (packIdOf(c) === 1 && callApi(c, 'isFrameErrorVisible') === true) {
@@ -1322,7 +1403,12 @@ function routeTitlePointer(c, logical, event) {
   callApi(c, 'enterGame', 0);
 }
 
-/** Ranking overlay touch owner (return-main intent + repaint receipts). */
+/**
+ * Ranking overlay touch owner (return-main intent + repaint receipts).
+ * @param {any} c
+ * @param {any} point
+ * @returns {any}
+ */
 function handleRankingOverlayPointer(c, point) {
   if (!point) return;
   const overlay = stateOf(c)?.terminal?.rankingOverlay;
@@ -1335,14 +1421,24 @@ function handleRankingOverlayPointer(c, point) {
   clearPanelSigAndSync(c);
 }
 
-/** Gate receipt for the live ranking overlay. */
+/**
+ * Gate receipt for the live ranking overlay.
+ * @param {any} c
+ * @param {any} overlay
+ * @returns {any}
+ */
 function rankingOverlayCurrent(c, overlay) {
   const gate = c?.gate;
   if (!gate || typeof gate.isCurrent !== 'function') return true;
   return gate.isCurrent(overlay.token) === true;
 }
 
-/** Best-effort overlay touch. */
+/**
+ * Best-effort overlay touch.
+ * @param {any} overlay
+ * @param {any} point
+ * @returns {any}
+ */
 function rankingOverlayTouch(overlay, point) {
   try {
     return overlay.controller.touch(point.x, point.y);
@@ -1352,7 +1448,13 @@ function rankingOverlayTouch(overlay, point) {
   }
 }
 
-/** The offline-result intent needs no extra work (no canvas text, no toast). */
+/**
+ * The offline-result intent needs no extra work (no canvas text, no toast).
+ * @param {any} c
+ * @param {any} overlay
+ * @param {any} result
+ * @returns {any}
+ */
 function applyRankingOverlayIntent(c, overlay, result) {
   if (result.intent?.type !== 'return-main') return;
   if (result.intent.selection !== 3 || result.intent.restoreBgm !== 8) return;
@@ -1370,7 +1472,12 @@ function applyRankingOverlayIntent(c, overlay, result) {
   callApi(c, 'ensureTrack', 'bgm:8', overlay.token, { nativeGuestInput: true });
 }
 
-/** Repaint the changed ranking overlay. */
+/**
+ * Repaint the changed ranking overlay.
+ * @param {any} c
+ * @param {any} overlay
+ * @returns {any}
+ */
 function repaintRankingOverlay(c, overlay) {
   try {
     overlay.mount.refresh();
@@ -1380,13 +1487,23 @@ function repaintRankingOverlay(c, overlay) {
   callApi(c, 'paintRankingOverlay', overlay.token);
 }
 
-/** Clear the chrome panel signature and sync the DOM surface. */
+/**
+ * Clear the chrome panel signature and sync the DOM surface.
+ * @param {any} c
+ * @returns {any}
+ */
 function clearPanelSigAndSync(c) {
   if (stateOf(c)?.chrome) stateOf(c).chrome.lastPanelSig = null;
   callApi(c, 'syncChrome');
 }
 
-/** Game canvas/margin taps: modal/terminal owners before gameplay. */
+/**
+ * Game canvas/margin taps: modal/terminal owners before gameplay.
+ * @param {any} c
+ * @param {any} logical
+ * @param {any} event
+ * @returns {any}
+ */
 function routeGamePointer(c, logical, event) {
   callApi(c, 'unlockAudio');
   // Native terminal owner: GO keys/touches are null (MainFrame_NullKey/
@@ -1429,7 +1546,13 @@ function routeGamePointer(c, logical, event) {
   routeGameTapOwner(c, logical, event);
 }
 
-/** Credits/GO terminal canvas impulse (retained-failure hold). */
+/**
+ * Credits/GO terminal canvas impulse (retained-failure hold).
+ * @param {any} c
+ * @param {any} logical
+ * @param {any} event
+ * @returns {any}
+ */
 function routeTerminalCanvasTouch(c, logical, event) {
   try {
     // Retained-failure hold: while a failed credits plan is retained, consume
@@ -1450,7 +1573,12 @@ function routeTerminalCanvasTouch(c, logical, event) {
   preventDefaultEvent(event);
 }
 
-/** Quick-save modal touch rule (PointPressed stores input once). */
+/**
+ * Quick-save modal touch rule (PointPressed stores input once).
+ * @param {any} c
+ * @param {any} logical
+ * @returns {any}
+ */
 function routeQuickSaveTouch(c, logical) {
   if (!logical) return;
   const decision = quickSaveTouchDecision(callApi(c, 'quickSavePhase'));
@@ -1467,7 +1595,12 @@ function routeQuickSaveTouch(c, logical) {
   }
 }
 
-/** Minimap modal close (native 50x30 cancel zone, policy-aware bounds). */
+/**
+ * Minimap modal close (native 50x30 cancel zone, policy-aware bounds).
+ * @param {any} c
+ * @param {any} logical
+ * @returns {any}
+ */
 function routeMinimapTouch(c, logical) {
   // Original minimap close (MiniMap_OnMsgMiniMap -> CURRENT
   // KeyPressed(-16) only inside the native 50x30 cancel zone, strict
@@ -1486,7 +1619,13 @@ function routeMinimapTouch(c, logical) {
   }
 }
 
-/** B136-gated minimap cancel hit (strict bounds; native stays inclusive). */
+/**
+ * B136-gated minimap cancel hit (strict bounds; native stays inclusive).
+ * @param {any} c
+ * @param {number} x
+ * @param {number} y
+ * @returns {any}
+ */
 function minimapCancelHit(c, x, y) {
   if (!patchEnabledFor(c, 'ROP1-B136')) return nativeMinimapCancelHit(x, y);
   const hit = isMinimapCancelPoint(x, y);
@@ -1496,13 +1635,23 @@ function minimapCancelHit(c, x, y) {
   return hit;
 }
 
-/** Native inclusive minimap cancel rectangle. */
+/**
+ * Native inclusive minimap cancel rectangle.
+ * @param {number} x
+ * @param {number} y
+ * @returns {any}
+ */
 function nativeMinimapCancelHit(x, y) {
   return x >= NATIVE_MINIMAP_X && x <= NATIVE_MINIMAP_X + NATIVE_MINIMAP_W
     && y >= NATIVE_MINIMAP_Y && y <= NATIVE_MINIMAP_Y + NATIVE_MINIMAP_H;
 }
 
-/** Native notebook modal taps (first-positive-X queued points). */
+/**
+ * Native notebook modal taps (first-positive-X queued points).
+ * @param {any} c
+ * @param {any} logical
+ * @returns {any}
+ */
 function routeNativeMenuTouch(c, logical) {
   if (!logical) return;
   if (callApi(c, 'queueOverviewMenuPoint', logical)) return;
@@ -1511,7 +1660,13 @@ function routeNativeMenuTouch(c, logical) {
   callApi(c, 'handleNativeMenuPointer', logical);
 }
 
-/** Ordinary game tap-owner order below the modal owners. */
+/**
+ * Ordinary game tap-owner order below the modal owners.
+ * @param {any} c
+ * @param {any} logical
+ * @param {any} event
+ * @returns {any}
+ */
 function routeGameTapOwner(c, logical, event) {
   if (eventZoneTapHandled(c, logical, event)) return;
   if (popupAckPointer(c, logical)) return;
@@ -1523,7 +1678,13 @@ function routeGameTapOwner(c, logical, event) {
   handleIdleTapPointer(c, logical);
 }
 
-/** EventMgr owner tap with fall-through on failure. */
+/**
+ * EventMgr owner tap with fall-through on failure.
+ * @param {any} c
+ * @param {any} logical
+ * @param {any} event
+ * @returns {any}
+ */
 function eventZoneTapHandled(c, logical, event) {
   try {
     return handleEventZonePointer(c, logical, event) === true;
@@ -1533,7 +1694,12 @@ function eventZoneTapHandled(c, logical, event) {
   }
 }
 
-/** Original session acquisition frames acknowledge any delivered touch. */
+/**
+ * Original session acquisition frames acknowledge any delivered touch.
+ * @param {any} c
+ * @param {any} logical
+ * @returns {any}
+ */
 function popupAckPointer(c, logical) {
   try {
     const lastSnap = lastSnapOf(c);
@@ -1549,7 +1715,12 @@ function popupAckPointer(c, logical) {
   }
 }
 
-/** Native blocking choice owns canvas taps (phase-9 softkey before rows). */
+/**
+ * Native blocking choice owns canvas taps (phase-9 softkey before rows).
+ * @param {any} c
+ * @param {any} logical
+ * @returns {any}
+ */
 function choicePointerTried(c, logical) {
   try {
     return handleChoicePointer(c, logical) === true;
@@ -1559,7 +1730,12 @@ function choicePointerTried(c, logical) {
   }
 }
 
-/** Idle-room world tap: Pack-1 native point, else HUD/world interpretation. */
+/**
+ * Idle-room world tap: Pack-1 native point, else HUD/world interpretation.
+ * @param {any} c
+ * @param {any} logical
+ * @returns {any}
+ */
 function handleIdleTapPointer(c, logical) {
   const session = sessionOf(c);
   if (logical && session?.gamePack?.id === 1 && isRoomIdle(snapshotOf(session))) {
@@ -1593,7 +1769,11 @@ function handleIdleTapPointer(c, logical) {
  * EventMgr owner (non-select waits)
  * ------------------------------------------------------------------ */
 
-/** True while another owner (menu/minimap/minigame/pause) holds input. */
+/**
+ * True while another owner (menu/minimap/minigame/pause) holds input.
+ * @param {any} c
+ * @returns {any}
+ */
 function eventZoneBlocked(c) {
   if (haltedOf(c) || !sessionOf(c) || pausedOf(c) || mgOf(c)) return true;
   if (ownerOf(c, 'nativeMenu')?.isOpen?.() === true) return true;
@@ -1601,7 +1781,13 @@ function eventZoneBlocked(c) {
   return transferDraftOf(c) !== null;
 }
 
-/** B92-gated native tap swallow for the bottom-left softkey zone. */
+/**
+ * B92-gated native tap swallow for the bottom-left softkey zone.
+ * @param {any} c
+ * @param {any} point
+ * @param {any} event
+ * @returns {any}
+ */
 function eventZoneLeftSwallow(c, point, event) {
   if (patchEnabledFor(c, 'ROP1-B92') || !point) return false;
   if (!leftSoftkeyNativeHit(c, point.x, point.y)) return false;
@@ -1609,7 +1795,13 @@ function eventZoneLeftSwallow(c, point, event) {
   return true;
 }
 
-/** B145-gated left softkey bounds (strict upper bounds when patched). */
+/**
+ * B145-gated left softkey bounds (strict upper bounds when patched).
+ * @param {any} c
+ * @param {number} x
+ * @param {number} y
+ * @returns {any}
+ */
 function leftSoftkeyNativeHit(c, x, y) {
   const nativeHit = x >= NATIVE_LEFT_SOFTKEY_ZONE.x0 && x <= NATIVE_LEFT_SOFTKEY_ZONE.x1
     && y >= NATIVE_LEFT_SOFTKEY_ZONE.y0 && y <= NATIVE_LEFT_SOFTKEY_ZONE.y1;
@@ -1621,7 +1813,12 @@ function leftSoftkeyNativeHit(c, x, y) {
   return hit;
 }
 
-/** Emit B92 telemetry when a patched left-softkey tap reaches the OK path. */
+/**
+ * Emit B92 telemetry when a patched left-softkey tap reaches the OK path.
+ * @param {any} c
+ * @param {any} point
+ * @returns {any}
+ */
 function noteLeftSoftkeyPatch(c, point) {
   if (!point || !patchEnabledFor(c, 'ROP1-B92')) return;
   if (!isLeftSoftkeyPoint(point.x, point.y)) return;
@@ -1633,6 +1830,9 @@ function noteLeftSoftkeyPatch(c, point) {
 /**
  * EventMgr owner tap (EventMgr_checkTouchPoint 0x35788). Returns true when
  * this owner consumed the tap.
+ * @param {any} c
+ * @param {any} point
+ * @param {any} event
  * @returns {boolean}
  */
 function handleEventZonePointer(c, point, event) {
@@ -1699,7 +1899,12 @@ function queuePack1EventPoint(c, point, zoneLive) {
   }
 }
 
-/** Painter mirror for the opcode-20 yield frame's SKIP button. */
+/**
+ * Painter mirror for the opcode-20 yield frame's SKIP button.
+ * @param {any} c
+ * @param {any} zoneLive
+ * @returns {any}
+ */
 function isYieldSkipDrawn(c, zoneLive) {
   const session = sessionOf(c);
   const pendingYieldTextbox = session?.gamePack?.id === 1 && zoneLive != null && zoneLive.wait === 'yieldTo'
@@ -1728,7 +1933,11 @@ function applyEventZoneVerdict(c, verdict, zoneLive, event) {
   return false;
 }
 
-/** Set the native `_bSkipEvent` latch through the session seam. */
+/**
+ * Set the native `_bSkipEvent` latch through the session seam.
+ * @param {any} c
+ * @returns {any}
+ */
 function startSkipEvent(c) {
   callApi(c, 'unlockAudio');
   const session = sessionOf(c);
@@ -1746,7 +1955,12 @@ function startSkipEvent(c) {
  * Blocking choice owner
  * ------------------------------------------------------------------ */
 
-/** Native blocking-choice canvas taps (phase-9 softkey, rows, taps). */
+/**
+ * Native blocking-choice canvas taps (phase-9 softkey, rows, taps).
+ * @param {any} c
+ * @param {any} point
+ * @returns {any}
+ */
 function handleChoicePointer(c, point) {
   // Native blocking choice owns canvas taps. Original EventMgr phase-9
   // touch order (EventMgr_checkTouchPoint 0x357f8): the right softkey
@@ -1779,6 +1993,10 @@ function handleChoicePointer(c, point) {
 /**
  * Phase-9 tap: right softkey opens the restricted menu, a same-row tap
  * confirms, every other tap only selects.
+ * @param {any} c
+ * @param {any} ctrl
+ * @param {any} point
+ * @returns {any}
  */
 function handleChoicePhase9Tap(c, ctrl, point) {
   if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
@@ -1808,14 +2026,27 @@ function handleChoicePhase9Tap(c, ctrl, point) {
   if (res.effect === 'select') applyChoiceSelection(c, session);
 }
 
-/** True when no modal is open and the point is in the choice softkey zone. */
+/**
+ * True when no modal is open and the point is in the choice softkey zone.
+ * @param {any} c
+ * @param {any} point
+ * @param {number} packId
+ * @returns {any}
+ */
 function choiceSoftkeyOpen(c, point, packId) {
   if (ownerOf(c, 'nativeMenu')?.isOpen?.() === true) return false;
   if (mgOf(c) || ownerOf(c, 'minimapController')?.isOpen?.() === true) return false;
   return choiceSoftkeyHitFor(c, point.x, point.y, packId);
 }
 
-/** B259/B145-gated phase-9 MENU softkey hit test. */
+/**
+ * B259/B145-gated phase-9 MENU softkey hit test.
+ * @param {any} c
+ * @param {number} x
+ * @param {number} y
+ * @param {number} packId
+ * @returns {any}
+ */
 function choiceSoftkeyHitFor(c, x, y, packId) {
   if (packId !== 1) return isChoiceSoftkeyPoint(x, y, { skip: true, packId });
   const nativeHit = x >= NATIVE_CHOICE_SOFTKEY_ZONE.x0 && x <= NATIVE_CHOICE_SOFTKEY_ZONE.x1
@@ -1828,12 +2059,24 @@ function choiceSoftkeyHitFor(c, x, y, packId) {
   return hit;
 }
 
-/** Row hit for the same-row confirm path (lane policy decides B28 bounds). */
+/**
+ * Row hit for the same-row confirm path (lane policy decides B28 bounds).
+ * @param {any} c
+ * @param {any} ctrl
+ * @param {number} x
+ * @param {number} y
+ * @returns {any}
+ */
 function choiceTapRowFor(c, ctrl, x, y) {
   return callApi(c, 'choiceTapRow', ctrl, x, y, rop1PolicyOf(c));
 }
 
-/** Commit an accepted phase-9 selection back to the VM mirror. */
+/**
+ * Commit an accepted phase-9 selection back to the VM mirror.
+ * @param {any} c
+ * @param {any} session
+ * @returns {any}
+ */
 function applyChoiceSelection(c, session) {
   const owner = choiceOwnerOf(c);
   if (!owner) return;
@@ -1857,6 +2100,9 @@ function applyChoiceSelection(c, session) {
  * band dispatches BEFORE the world cursor, ordinary room-idle owner only.
  * Pack 1 queues the native world point and lets the world owner interpret
  * the band; packs 2-6 dispatch the shared-host HUD action directly.
+ * @param {any} c
+ * @param {any} point
+ * @returns {any}
  */
 function handleHudBottomPointer(c, point) {
   // Native bottom softkeys (GameFrame_checkTouchPoint 0x3c700): the
@@ -1878,7 +2124,7 @@ function handleHudBottomPointer(c, point) {
     callApi(c, 'queueNativeWorldPoint', point);
     return true;
   }
-  const hit = hitTestHudBottom(point.x, point.y, undefined, { packId });
+  const hit = /** @type {any} */ (hitTestHudBottom(point.x, point.y, undefined, { packId }));
   if (!hit) return false;
   if (!hit.consumed) {
     if (packId === 1 && hit.action === 'minimap') callApi(c, 'queueNativeWorldPoint', point);
@@ -1897,19 +2143,19 @@ function inputRouterLaneApi(c) {
     backGestureDecision,
     dispatchBackGestureClr: () => dispatchBackGestureClr(c),
     installBackGestureClr: () => installBackGestureClr(c),
-    setMarginTapHandler: (fn) => setMarginTapHandler(c, fn),
+    setMarginTapHandler: /** @param {any} fn @returns {void} */ (fn) => setMarginTapHandler(c, fn),
     installMarginTouchClamp: () => installMarginTouchClamp(c),
     shouldSwallowGhostClick,
     gameTouchClock: () => gameTouchClock(c),
-    noteGameTouchForGhostClick: (event) => noteGameTouchForGhostClick(c, event),
+    noteGameTouchForGhostClick: /** @param {any} event @returns {void} */ (event) => noteGameTouchForGhostClick(c, event),
     installGhostClickFilter: () => installGhostClickFilter(c),
-    routeCanvasPointer: (point, event) => routeCanvasPointerFor(c, point, event),
+    routeCanvasPointer: /** @param {any} point @param {any} event @returns {any} */ (point, event) => routeCanvasPointerFor(c, point, event),
     isEditableKeyTarget,
-    keyActionFor: (event, options) => keyActionForHost(c, event, options),
+    keyActionFor: /** @param {any} event @param {any} options @returns {any} */ (event, options) => keyActionForHost(c, event, options),
     keyContextAllows,
     minimapModalPreventDefault,
-    itemNoticeKeyDecision: (noticeKind, mappedAction) => itemNoticeKeyDecision(noticeKind, mappedAction, c),
-    combineInstructionHashKeyRoute: (event, options) => combineInstructionHashKeyRouteHost(c, event, options),
+    itemNoticeKeyDecision: /** @param {any} noticeKind @param {any} mappedAction @returns {any} */ (noticeKind, mappedAction) => itemNoticeKeyDecision(noticeKind, mappedAction, c),
+    combineInstructionHashKeyRoute: /** @param {any} event @param {any} options @returns {any} */ (event, options) => combineInstructionHashKeyRouteHost(c, event, options),
   };
 }
 

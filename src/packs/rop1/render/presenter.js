@@ -1,3 +1,4 @@
+// @ts-check
 /** Thin Pack-1 presenter: injects the Pack-1 display attach + nearest
  *  presenter into the platform `createFb565Presenter`. */
 import { attachRop1Display } from '../../../render/rop1-display.js';

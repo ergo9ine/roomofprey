@@ -14,7 +14,7 @@ import {
   getActivePatchPolicy,
   setActivePatchPolicy,
 } from '../../../src/packs/rop1/core/patches/policy.js';
-import { Renderer } from '../../../src/render/renderer.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { centerLineOffset } from '../../../src/render/text.js';
 import { loadManifest } from '../../../src/resources/assets.js';
 import { getCharacterProfile, getProfileName, loadCatalogs } from '../../../src/resources/catalogs.js';

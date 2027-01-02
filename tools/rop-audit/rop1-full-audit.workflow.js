@@ -115,7 +115,7 @@ the true/false effect on the chunk pointer. Pay attention to the switch/situatio
     title: 'Room rendering: drawMap layer order and object painting',
     brief: `Native \`drawMap @0x4f71c\` (size 3448) end to end, plus the object painters \`drawTObj @0x511a0\`,
 \`drawBObj @0x5111c\`, \`drawDObj @0x51224\`, \`drawEvtObj @0x3a358\`, \`drawAniObj @0x3a21c\`, \`loadObject @0x512a8\`,
-\`getObjImgIdx @0x4edbc\`, and \`Objects_setShow @0x5a5d4\`. Port: \`src/render/renderer.js\` (\`paintMap\`, \`paintCursor\`,
+\`getObjImgIdx @0x4edbc\`, and \`Objects_setShow @0x5a5d4\`. Port: \`src/platform/classic/classic-renderer.js\` / \`src/platform/classic/scene-plan.js\` (\`paintMap\`, \`paintCursor\`,
 \`paintMapEffect\`), \`src/render/background.js\`, \`src/render/scene.js\`, \`src/render/viewport.js\`
 (\`worldToScreen\`, \`viewportGeometry\`). Compare: the exact draw ORDER of background / bottom objects / sprites /
 top objects / doors / cursor / effects / masks / HUD; which object kinds are drawn at all; per-object visibility
@@ -133,7 +133,7 @@ and the right map-schema source.`,
 \`Map_setFocusSmoothMove @0x4f178\`, \`Map_setFocusCancel @0x4e64c\`, \`setSmoothCamera @0x4eab0\`,
 \`Cursor_moveCenter @0x30cfc\`, \`DM_MaskShape @0x346d4\`, and the procCamera state machine (search \`sym procCamera\`
 or read the states reached from drawMap). Port: \`src/game/vm.js\` (opcodes 41/44/45/46/47/48, \`progressMapFx\`,
-\`progressFocus\`, \`tickNativeAlpha\`, \`progressFade\`), \`src/render/renderer.js\` (\`paintMapEffect\`,
+\`progressFocus\`, \`tickNativeAlpha\`, \`progressFade\`), \`src/platform/classic/classic-renderer.js\` / \`src/platform/classic/scene-plan.js\` (\`paintMapEffect\`,
 \`focusRadiusFor\`, the spotlight/flashlight arcs), \`src/render/scene.js\` (\`overlayForSnapshot\`).
 Compare per effect: direction, step sizes and acceleration, durations/counters, the painted geometry, the camera
 state each one drives, and what survives a map change. NOTE two very recent commits in this area (11730cd, 9f4031c,
@@ -198,7 +198,7 @@ the options geometry display-derived - verify its formulas against \`OptionMenu_
     brief: `Native: the text-box setters and drawers (\`sym Text\`, \`sym SetTextBox\`, \`sym DrawText\`), the font
 renderer (\`sym Font\`, \`sym Glyph\`), the string table loader, and the closeup/caption paths. Port:
 \`src/render/scene.js\` (\`paintDialogue\` and the dialogue geometry), \`src/render/text.js\`, \`src/render/font.js\`,
-\`src/resources/linked-text.js\`, \`src/render/renderer.js\` anchored-text, and \`src/game/vm.js\`'s dialogue opcodes.
+\`src/resources/linked-text.js\`, \`src/platform/classic/classic-renderer.js\` / \`src/platform/classic/scene-plan.js\` anchored-text, and \`src/game/vm.js\`'s dialogue opcodes.
 Compare: box origin/size, line pitch, glyph metrics and spacing, per-line wrap rule, the paging marker and its
 animation, the speaker/name treatment, colour, the auto-advance vs tap rule, and the closeup (opcode 36) geometry.
 \`.analysis/rop1/dialogue-faithful.md\` is the earlier pass - go past where it stopped.`,

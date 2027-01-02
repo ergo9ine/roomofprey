@@ -303,3 +303,144 @@ export interface MystPackSpec {
   readonly assets: MystFttAssetContract;
   readonly capabilities?: Readonly<Record<string, unknown>>;
 }
+
+/* ------------------------------------------- Classic draw-list / renderer */
+
+export interface ClassicDrawOp {
+  readonly op: string;
+  readonly word?: number;
+  readonly x?: number;
+  readonly y?: number;
+  readonly w?: number;
+  readonly h?: number;
+  readonly x0?: number;
+  readonly y0?: number;
+  readonly x1?: number;
+  readonly y1?: number;
+  readonly cx?: number;
+  readonly cy?: number;
+  readonly radius?: number;
+  readonly clip?: Readonly<{ readonly x: number; readonly y: number; readonly w: number; readonly h: number }> | null;
+  readonly closedDisc?: boolean;
+  readonly image?: unknown;
+  readonly color?: unknown;
+  readonly alpha?: number;
+  readonly nativeAlpha?: boolean;
+  readonly flipH?: boolean;
+  readonly flipV?: boolean;
+  readonly sx?: number;
+  readonly sy?: number;
+  readonly sw?: number | null;
+  readonly sh?: number | null;
+  readonly dw?: number | null;
+  readonly dh?: number | null;
+  readonly crop?: Readonly<{ readonly x: number; readonly y: number; readonly w: number; readonly h: number }>;
+  readonly text?: string;
+  readonly align?: string;
+  readonly boxWidth?: number | null;
+  readonly page?: unknown;
+  readonly [key: string]: any;
+}
+
+export interface ClassicDrawList {
+  readonly schema: 'rop1-draw-list/1';
+  readonly owner: string;
+  readonly tag: string;
+  readonly ops: readonly ClassicDrawOp[];
+}
+
+export interface ClassicRenderState {
+  readonly screen?: string;
+  readonly background?: any;
+  readonly sprites?: any;
+  readonly markers?: any;
+  readonly cursor?: any;
+  readonly hud?: any;
+  readonly title?: any;
+  readonly map?: any;
+  readonly patchPolicy?: PatchPolicyPort | null;
+  readonly [key: string]: any;
+}
+
+export interface ClassicRendererLike {
+  canvas: any;
+  fb: any;
+  ctx: any;
+  font: any;
+  host: any;
+  paintPolicy: any;
+  lastDrawList: ClassicDrawList | null;
+  setFont(font: any): void;
+  setEffectsHost(host: any): void;
+  loadImage(url: string, format?: string, opts?: any): Promise<any>;
+  render(state: ClassicRenderState): Promise<any>;
+  renderTitle(state: ClassicRenderState, generation?: number): Promise<any>;
+  renderMap(state: ClassicRenderState, generation?: number): Promise<any>;
+  renderScene(state: ClassicRenderState, generation?: number): Promise<any>;
+  renderStatus(state: ClassicRenderState): any;
+  renderMinimap(plan: any, options?: any): Promise<any>;
+  renderMinimapOverlay?(plan: any, options?: any): Promise<any>;
+  paintPopup(popup: any): void;
+  drawAnchored(source: any, x: number, y: number, anchor: number, alpha?: number, nativeAlpha?: boolean): void;
+  drawSpriteParts(images: any, parts: any, originX: number, originY: number, alpha?: number, ...flags: any[]): void;
+  drawRunText(text: string, x: number, y: number, color: any, align?: string): void;
+  executeDrawListOn(fb: any, drawList: any, opts?: any): any;
+  dispose(): void;
+  [key: string]: any;
+}
+
+/* ---------------------------------------------------------- Pack 1 patches */
+
+export interface Rop1PatchDomain {
+  readonly id: string;
+  readonly channels?: readonly string[];
+  readonly paths?: readonly string[];
+  readonly [key: string]: any;
+}
+
+export interface Rop1PatchCatalogEntry {
+  readonly id?: string;
+  readonly approvedId?: string;
+  readonly site?: string;
+  readonly detail?: unknown;
+  readonly channels?: readonly string[];
+  readonly paths?: readonly string[];
+  readonly [key: string]: any;
+}
+
+export interface Rop1PatchAdapter {
+  readonly id?: string;
+  readonly domain?: Rop1PatchDomain | string;
+  readonly catalog?: Readonly<Record<string, Rop1PatchCatalogEntry>>;
+  readonly policy?: PatchPolicyPort | null;
+  isEnabled?(id: string): boolean;
+  patchFired?(event: PatchFiredInput): void;
+  lookup?(...args: any[]): any;
+  apply?(context: any): unknown;
+  [key: string]: any;
+}
+
+/* ------------------------------------------------------------ Pack 1 hosts */
+
+export interface Rop1HostContext {
+  state: Record<string, any>;
+  runtime: Record<string, any>;
+  api: Record<string, any>;
+  ports?: RuntimePorts | Record<string, any>;
+  dom?: Record<string, any>;
+  renderer?: any;
+  gate?: any;
+  storage?: any;
+  cleanups?: Array<() => void>;
+  addCleanup?: (fn: () => void) => (() => void) | null;
+  disposed?: boolean;
+  booted?: boolean;
+  [key: string]: any;
+}
+
+export interface Rop1LaneHelper {
+  (c: Rop1HostContext, ...args: any[]): any;
+  install?: (c: Rop1HostContext) => unknown;
+  register?: (c: Rop1HostContext, methods: Record<string, any>) => Record<string, any> | null;
+  [key: string]: any;
+}

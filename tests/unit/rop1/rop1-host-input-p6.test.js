@@ -11,7 +11,7 @@ import { createMiniGameController as __imp_2_createMiniGameController } from '..
 import { createMiniGame, createMiniGameController as __imp_1_createMiniGameController } from '../../../src/minigames/index.js';
 import { MiniGameSession } from '../../../src/minigames/session.js';
 import { HUD_LOGICAL_W, planHudForSnapshot, rightBackingRows } from '../../../src/render/native-hud.js';
-import { Renderer } from '../../../src/render/renderer.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { groupChildren, loadManifest, rgb565Of } from '../../../src/resources/assets.js';
 import { loadCatalogs } from '../../../src/resources/catalogs.js';
 import { createBusyFrame, installBusyFrameInput } from '../../../src/ui/busy-frame.js';

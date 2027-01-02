@@ -11,10 +11,11 @@ import { MiniGameSession } from '../../../src/minigames/session.js';
 import { createBitmapFont } from '../../../src/render/font.js';
 import { creditsPlan } from '../../../src/render/native-credits.js';
 import { describeCursor } from '../../../src/render/native-cursor.js';
-import { paintNativeMask } from '../../../src/render/native-mask.js';
+import { paintNativeMask } from '../../helpers/legacy-native-mask.js';
 import { helpPlan, keywordDetailComposedPlan, keywordMenuPlan } from '../../../src/render/native-secondary-menu.js';
 import { BACKDROP_DIM_ALPHA, backdropAlphaForCounter, mainMenuPlan } from '../../../src/render/native-title-menu.js';
-import { focusRadiusFor, Renderer } from '../../../src/render/renderer.js';
+import { focusRadiusFor, planMapDrawList } from '../../../src/platform/classic/scene-plan.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { overlayForSnapshot } from '../../../src/render/scene.js';
 import { layoutText } from '../../../src/render/text.js';
 import { viewportGeometry } from '../../../src/render/viewport.js';
@@ -2977,7 +2978,8 @@ test('Approved ROP1-B324 (S04-V03): direction 0 from above the floor and at the 
  *
  * Native evidence: drawMap 0x4fe58..0x4fe9c (strip arms), 0x4f7cc..0x4f7fc
  * (blit stop at the image edge), procCamera 0x50ee4..0x50f28
- * (shakeX = UM_Rand(-5, 0)); port paintMapSuffix in src/render/renderer.js.
+ * (shakeX = UM_Rand(-5, 0)); port paintMapSuffix (legacy archive:
+ * tests/helpers/legacy-canvas2d-renderer.js).
  */
 
 function makeCtx(rec) {
@@ -4044,13 +4046,41 @@ test('Approved ROP1-B380 (S03-01): blind and flash also clip to the room rect', 
   }
 });
 
-test('Approved ROP1-B380 (S03-01): marker hygiene at both port sites', () => {
-  const renderer = fs.readFileSync(new URL('../src/render/renderer.js', __TESTS_URL), 'utf8');
+test('Approved ROP1-B380 (S03-01): scene-plan clips placed sprites to the room rect at rest and on shake', () => {
+  // Black-box replacement for the old renderer source-text pin: the B380/B347
+  // sprite-clip sites now live in scene-plan's placedSpriteOps, so assert the
+  // planned clip ops directly (and that disabling each patch unclips).
+  const part = { width: 30, height: 30 };
+  const sprites = [{ x: -1, y: 50, parts: [{ image: 0, x: 0, y: 0 }] }];
+  const geometry = viewportGeometry(206, 206, 0, 0);
+  const spriteClip = (options) => {
+    const { ops } = planMapDrawList(geometry, { width: 206, height: 206 }, [[part]], sprites, [], options);
+    const blitAt = ops.findIndex((op) => op.op === 'blit' && op.image?.width === 30);
+    assert.ok(blitAt > 0, 'placed sprite blit is planned');
+    return { before: ops[blitAt - 1] ?? null, after: ops[blitAt + 1] ?? null };
+  };
+  const showClip = { op: 'clipPush', ...SHOW };
+  // Rest: B380 wraps the overhanging sprite (screen x 16) in the room-rect clip.
+  assert.deepEqual(spriteClip({}), { before: showClip, after: { op: 'clipPop' } });
+  // Disabling B380 restores the native unclipped overhang (only the
+  // background clip, already popped, precedes the sprite blit).
+  const unclipped = spriteClip({ policy: { isEnabled: (id) => id !== 'ROP1-B380' } });
+  assert.equal(unclipped.before.op, 'clipPop', 'no sprite clip when B380 is disabled');
+  // Shake: B347 keeps the same room-rect clip while shake is active.
+  assert.deepEqual(
+    spriteClip({ nativeShake: { dx: -3, dy: 2 }, nativeShakeActive: true }),
+    { before: showClip, after: { op: 'clipPop' } },
+    'B347 marker behaviour kept: shake frame clips to the room rect',
+  );
+  const shakeUnclipped = spriteClip({
+    nativeShake: { dx: -3, dy: 2 },
+    nativeShakeActive: true,
+    policy: { isEnabled: (id) => id !== 'ROP1-B347' && id !== 'ROP1-B380' },
+  });
+  assert.equal(shakeUnclipped.before.op, 'clipPop', 'no sprite clip when B347 is disabled');
   const app = readRop1HostSources();
-  assert.match(renderer, /\/\/ Approved ROP1-B380 \(S03-01\):/, 'B380 marker at the sprite clip site');
   assert.match(app, /\/\/ Approved ROP1-B380 \(S03-01\):/, 'B380 marker at the placed-sprite site');
   assert.ok(!app.includes('nativeLcdClip: true'), 'placed-sprite LCD flag removed');
-  assert.match(renderer, /\/\/ Approved ROP1-B347 \(S04-V03\):/, 'B347 marker kept');
 });
     });
   } finally {

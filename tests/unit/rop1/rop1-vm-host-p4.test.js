@@ -18,7 +18,7 @@ import { describeCursor } from '../../../src/render/native-cursor.js';
 import { paintTimerReadout } from '../../../src/render/native-hud.js';
 import { overviewFullInitialize } from '../../../src/render/native-menu-overview.js';
 import { native565RasterCanvas, native565SurfaceFor, presentNative565Surface } from '../../../src/render/native-presentation.js';
-import { Renderer } from '../../../src/render/renderer.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { createGate } from '../../../src/render/scene.js';
 import { viewportGeometry } from '../../../src/render/viewport.js';
 import { groupChildren, loadManifest } from '../../../src/resources/assets.js';

@@ -57,7 +57,7 @@ import {
   createPatchPolicy,
   getActivePatchPolicy,
   setActivePatchPolicy,
-} from '../../../src/packs/rop1/core/patches/policy.js';
+} from '../../../src/platform/contracts/patch-policy.js';
 import { loadManifest } from '../../../src/resources/assets.js';
 import { loadMaps, INITIAL_BG_RESOLUTION } from '../../../src/resources/maps.js';
 import { loadCatalogs, getCharacterProfile, getProfileName } from '../../../src/resources/catalogs.js';
@@ -368,7 +368,7 @@ function readDriverState(session) {
     mapId: toU8(inGame ? snap.mapId : 0),
     bInGame: inGame ? 1 : 0,
     owners: [null, null, null],
-    mapToLoad: pendingMap === null || pendingMap === undefined ? -1 : toS8(pendingMap),
+    mapToLoad: pendingMap === null || pendingMap === undefined ? (inGame ? -1 : 0) : toS8(pendingMap),
     loadWhat: (Number.isInteger(session.pendingLoader?.kind) ? session.pendingLoader.kind : 0) >>> 0,
     loadStep: 0,
     mainFrame: 0,
@@ -606,12 +606,15 @@ export async function createEpisodeDriver({
   }
 
   function buildObservation() {
+    const state = readState();
+    const audioEntries = audio.drain();
+    const storageEntries = storage.drain();
     return {
       pack: 1,
       step: stepCount,
       clock_ms: clockMs,
-      state: readState(),
-      ledgers: { audio: audio.drain(), storage: storage.drain() },
+      state,
+      ledgers: state.bInGame ? { audio: audioEntries, storage: storageEntries } : null,
       visual: { width: PACK1_DRIVER_WIDTH, height: PACK1_DRIVER_HEIGHT, draws: [] },
       rng: {
         mode: rng.mode,

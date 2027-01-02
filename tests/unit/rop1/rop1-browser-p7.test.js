@@ -1204,7 +1204,7 @@ test('S23-09: all ranking pages reach the visible canvas and browser screenshot'
     await page.route('http://s23.test/**', route => {
       const path = new URL(route.request().url()).pathname;
       if (path === '/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><body style="margin:0"><canvas id="game" width="240" height="400"></canvas></body>' });
-      if (!/^\/(src\/.*\.js|assets\/.*\.(json|png))$/.test(path) || path.includes('..')) return route.abort();
+      if (path !== '/tests/helpers/legacy-canvas2d-renderer.js' && path !== '/tests/helpers/legacy-native-mask.js' && (!/^\/(src\/.*\.js|assets\/.*\.(json|png))$/.test(path) || path.includes('..'))) return route.abort();
       const file = resolve(__TESTS_DIR, '..', `.${path.startsWith('/assets/') ? '/public' : ''}${path}`);
       return route.fulfill({ contentType: path.endsWith('.js') ? 'text/javascript' : path.endsWith('.json') ? 'application/json' : 'image/png', body: readFileSync(file) });
     });
@@ -1212,7 +1212,7 @@ test('S23-09: all ranking pages reach the visible canvas and browser screenshot'
     await page.evaluate(async () => {
       const [{ Renderer }, { createBitmapFont }, network,
         { createRop1HostContextBase }, { installRop1ChoiceTerminalLane }, { loadMenuImagesBounded }] = await Promise.all([
-        import('/src/render/renderer.js'), import('/src/render/font.js'), import('/src/ui/native-network-menu.js'),
+        import('/tests/helpers/legacy-canvas2d-renderer.js'), import('/src/render/font.js'), import('/src/ui/native-network-menu.js'),
         import('/src/packs/rop1/host/state.js'), import('/src/packs/rop1/host/choice-terminal.js'),
         import('/src/packs/rop1/host/menus-secondary.js'),
       ]);

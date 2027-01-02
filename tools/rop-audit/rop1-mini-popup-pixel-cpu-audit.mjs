@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { paintMiniPopup } from '../../src/minigames/popup.js';
 import { createBitmapFont } from '../../src/render/font.js';
-import { Renderer } from '../../src/render/renderer.js';
+import { Renderer } from '../../tests/helpers/legacy-canvas2d-renderer.js';
 import { groupChildren, loadManifest } from '../../src/resources/assets.js';
 import { ROOM_BOOT } from './rop1-scene-cpu-audit.mjs';
 import { ENTRY } from './rop1-mini-exit-fast-audit.mjs';

@@ -29,6 +29,10 @@ const CANONICAL_GAME_PARAM = /^[1-9][0-9]?$/;
  *  chooser is an ordinary text page, so pinch-zoom must work there. */
 const CHOOSER_VIEWPORT = 'width=device-width, initial-scale=1, viewport-fit=cover';
 
+/**
+ * @param {any} search
+ * @returns {URLSearchParams}
+ */
 function paramsOf(search) {
   try {
     return new URLSearchParams(typeof search === 'string' ? search : '');
@@ -39,7 +43,11 @@ function paramsOf(search) {
 
 /** Navigation target for one series row: `?game=N` (relative, so it works
  *  under the GitHub Pages sub-path), preserving an existing `?inspect=1`
- *  diagnostic flag. Pure; returns an href for the current page. */
+ *  diagnostic flag. Pure; returns an href for the current page.
+ *  @param {number | string} gameId
+ *  @param {string} [search]
+ *  @returns {string}
+ */
 export function seriesRowHref(gameId, search = '') {
   const params = paramsOf(search);
   const next = new URLSearchParams();
@@ -49,7 +57,10 @@ export function seriesRowHref(gameId, search = '') {
 }
 
 /** True when `raw` (a decoded `game` parameter value) is a canonical game
- *  choice: exactly /^[1-9][0-9]?$/. */
+ *  choice: exactly /^[1-9][0-9]?$/.
+ *  @param {any} raw
+ *  @returns {boolean}
+ */
 export function isCanonicalGameParam(raw) {
   return typeof raw === 'string' && CANONICAL_GAME_PARAM.test(raw);
 }
@@ -75,7 +86,10 @@ export function shouldShowFrontDoor(search = '') {
 }
 
 /** Coming-soon text for an unported pack (never a fake "play"); Korean only.
- *  Used as the page's live-region status line. */
+ *  Used as the page's live-region status line.
+ *  @param {any} pack
+ *  @returns {string}
+ */
 export function comingSoonMessage(pack) {
   const title = typeof pack?.title === 'string' && pack.title ? pack.title : '검은방';
   return `${title}: 준비 중인 시리즈입니다.`;
@@ -94,7 +108,10 @@ const SERIES_NAME = '검은방';
  *  series-membership descriptor; as a caption it would only repeat the
  *  numeral above it, so the product name is shown instead. The orientation
  *  tag comes from the pack's orientation. `last` marks the remembered entry
- *  (spoken as part of the accessible name). */
+ *  (spoken as part of the accessible name).
+ *  @param {any} pack
+ *  @param {{ last?: boolean }} [options]
+ */
 export function describeSeriesEntry(pack, { last = false } = {}) {
   const id = pack?.id;
   const landscape = pack?.orientation === 'landscape';
@@ -119,7 +136,11 @@ export function describeSeriesEntry(pack, { last = false } = {}) {
   };
 }
 
-/** `1`..`6` (no modifiers) -> series id, otherwise null. */
+/** `1`..`6` (no modifiers) -> series id, otherwise null.
+ *  @param {any} event
+ *  @param {readonly number[]} [ids]
+ *  @returns {number | null}
+ */
 export function seriesIdFromKey(event, ids = [1, 2, 3, 4, 5, 6]) {
   if (!event || event.ctrlKey || event.altKey || event.metaKey || event.repeat) return null;
   const key = event.key;
@@ -129,12 +150,15 @@ export function seriesIdFromKey(event, ids = [1, 2, 3, 4, 5, 6]) {
 }
 
 /** Roving-focus target for an arrow/Home/End key over a grid of `count`
- *  cards laid out `columns` per row; null when the key is not a move. */
+ *  cards laid out `columns` per row; null when the key is not a move.
+ *  @param {{ index: number, count: number, columns: number, key: string }} options
+ *  @returns {number | null}
+ */
 export function nextFocusIndex({ index, count, columns, key }) {
   if (!(count > 0)) return null;
   const cols = Math.max(1, Math.min(count, Number.isInteger(columns) ? columns : 1));
   const at = Number.isInteger(index) && index >= 0 && index < count ? index : 0;
-  const clamp = (n) => Math.max(0, Math.min(count - 1, n));
+  const clamp = (/** @type {number} */ n) => Math.max(0, Math.min(count - 1, n));
   switch (key) {
     case 'ArrowRight': return clamp(at + 1);
     case 'ArrowLeft': return clamp(at - 1);
@@ -147,7 +171,11 @@ export function nextFocusIndex({ index, count, columns, key }) {
 }
 
 /** Validated last-chosen id from a Storage-like object; every access is
- *  guarded so a blocked/absent storage just yields null. */
+ *  guarded so a blocked/absent storage just yields null.
+ *  @param {any} storage
+ *  @param {readonly number[]} [ids]
+ *  @returns {number | null}
+ */
 export function readLastGame(storage, ids = [1, 2, 3, 4, 5, 6]) {
   try {
     const raw = storage?.getItem?.(LAST_GAME_KEY);
@@ -158,6 +186,11 @@ export function readLastGame(storage, ids = [1, 2, 3, 4, 5, 6]) {
   }
 }
 
+/**
+ * @param {any} storage
+ * @param {number | string} id
+ * @returns {boolean}
+ */
 export function writeLastGame(storage, id) {
   try {
     if (typeof storage?.setItem !== 'function') return false;
@@ -180,7 +213,10 @@ function defaultStorage() {
  *  game's no-zoom viewport meta for CHOOSER_VIEWPORT and return the function
  *  that puts the original content back. Best-effort; a missing meta or DOM
  *  gives a no-op restore. (The body's `user-select: none` is relaxed by the
- *  html[data-series-select] rule in public/styles.css, which unmount removes.) */
+ *  html[data-series-select] rule in public/styles.css, which unmount removes.)
+ *  @param {any} doc
+ *  @returns {() => void}
+ */
 function allowPageZoom(doc) {
   try {
     const meta = doc.querySelector?.('meta[name="viewport"]');
@@ -198,6 +234,10 @@ function allowPageZoom(doc) {
   }
 }
 
+/**
+ * @param {any} el
+ * @returns {void}
+ */
 function focusWithoutScroll(el) {
   try {
     el.focus({ preventScroll: true });
@@ -208,7 +248,12 @@ function focusWithoutScroll(el) {
 
 /** After a programmatic focus on load: bring `card` into view only when it is
  *  actually (partly) off-screen, and never by scrolling the heading away - if
- *  the needed scroll would push `heading` above the viewport, stay put. */
+ *  the needed scroll would push `heading` above the viewport, stay put.
+ *  @param {any} win
+ *  @param {any} card
+ *  @param {any} heading
+ *  @returns {void}
+ */
 function revealIfOffscreen(win, card, heading) {
   try {
     const viewH = win?.innerHeight;
@@ -227,13 +272,20 @@ const cleanups = new WeakMap();
 
 /** Remove a mounted chooser / coming-soon page and everything it attached
  *  (document keydown listener, pageshow listener, root attribute, viewport
- *  override, DOM). Idempotent. */
+ *  override, DOM). Idempotent.
+ *  @param {any} section
+ *  @returns {void}
+ */
 export function unmountSeriesSelector(section) {
   const cleanup = cleanups.get(section);
   if (cleanup) cleanup();
 }
 
-/** Toggle the `data-series-select` attribute on `document.documentElement`. */
+/** Toggle the `data-series-select` attribute on `document.documentElement`.
+ *  @param {any} doc
+ *  @param {boolean} active
+ *  @returns {void}
+ */
 function setSeriesSelectFlag(doc, active) {
   try {
     if (active) doc.documentElement.setAttribute('data-series-select', '1');
@@ -242,7 +294,11 @@ function setSeriesSelectFlag(doc, active) {
 }
 
 /** Create an empty decorative span hidden from assistive tech (no textContent
- *  so coming-soon's Korean-only walk stays free of ASCII). */
+ *  so coming-soon's Korean-only walk stays free of ASCII).
+ *  @param {any} doc
+ *  @param {string} className
+ *  @returns {any}
+ */
 function createOrnament(doc, className) {
   const el = doc.createElement('span');
   el.className = className;
@@ -250,7 +306,11 @@ function createOrnament(doc, className) {
   return el;
 }
 
-/** Build the series header shared by the chooser and coming-soon pages. */
+/** Build the series header shared by the chooser and coming-soon pages.
+ *  @param {any} doc
+ *  @param {{ nameText?: string, headingText: string, leadText: string }} options
+ *  @returns {{ header: any, heading: any }}
+ */
 function createSeriesHeader(doc, { nameText = '', headingText, leadText }) {
   const header = doc.createElement('header');
   header.className = 'series-head';
@@ -273,7 +333,13 @@ function createSeriesHeader(doc, { nameText = '', headingText, leadText }) {
   return { header, heading };
 }
 
-/** Build one series card link and its descriptor entry. */
+/** Build one series card link and its descriptor entry.
+ *  @param {any} doc
+ *  @param {any} pack
+ *  @param {string} search
+ *  @param {any} storage
+ *  @returns {{ item: any, card: any }}
+ */
 function createSeriesCard(doc, pack, search, storage) {
   const entry = describeSeriesEntry(pack);
   const item = doc.createElement('li');
@@ -307,7 +373,12 @@ function createSeriesCard(doc, pack, search, storage) {
   return { item, card: { id: entry.id, pack, link, tags, lastTag: null } };
 }
 
-/** Mark the remembered entry and keep its spoken aria-label in sync. */
+/** Mark the remembered entry and keep its spoken aria-label in sync.
+ *  @param {any} doc
+ *  @param {any[]} cards
+ *  @param {number | null} id
+ *  @returns {void}
+ */
 function applyLastSelection(doc, cards, id) {
   for (const card of cards) {
     const isLast = card.id === id;
@@ -327,7 +398,11 @@ function applyLastSelection(doc, cards, id) {
   }
 }
 
-/** Keyboard hint: three whole phrases (wrapping happens between them). */
+/** Keyboard hint: three whole phrases (wrapping happens between them).
+ *  @param {any} doc
+ *  @param {readonly number[]} ids
+ *  @returns {any}
+ */
 function createSeriesHint(doc, ids) {
   const hint = doc.createElement('p');
   hint.className = 'series-hint';
@@ -345,20 +420,26 @@ function createSeriesHint(doc, ids) {
  *  pointer over the card list and publishes --mx/--my/--lg-spot for the
  *  .series-card::after caustic. Inert under reduced motion or a coarse
  *  pointer, and safe on shims without matchMedia/style methods. Returns the
- *  detach function (registered in cleanups by the mounter). */
+ *  detach function (registered in cleanups by the mounter).
+ *  @param {any} list
+ *  @param {any[]} cards
+ *  @param {any} win
+ *  @returns {() => void}
+ */
 function attachGlassSpecular(list, cards, win) {
   if (win?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return () => {};
   if (win?.matchMedia?.('(pointer: coarse)')?.matches) return () => {};
   if (typeof list?.addEventListener !== 'function') return () => {};
+  /** @type {any} */
   let activeCard = null;
-  const clearSpecular = (card) => {
+  const clearSpecular = (/** @type {any} */ card) => {
     card?.link?.style?.removeProperty?.('--lg-spot');
     card?.link?.style?.removeProperty?.('--mx');
     card?.link?.style?.removeProperty?.('--my');
   };
-  const findCard = (target) =>
+  const findCard = (/** @type {any} */ target) =>
     cards.find((c) => c.link === target || target?.closest?.('a.series-card') === c.link) ?? null;
-  const onPointerMove = (event) => {
+  const onPointerMove = (/** @type {any} */ event) => {
     if (!event || event.pointerType === 'touch') return;
     const card = findCard(event.target);
     if (activeCard && activeCard !== card) clearSpecular(activeCard);
@@ -425,6 +506,7 @@ export function mountSeriesSelector({
   nav.setAttribute('aria-label', '검은방 1~6 선택');
   const list = doc.createElement('ol');
   list.className = 'series-list';
+  /** @type {any[]} */
   const cards = [];
   for (const pack of packList) {
     const { item, card } = createSeriesCard(doc, pack, search, storage);
@@ -435,7 +517,7 @@ export function mountSeriesSelector({
 
   // "최근 플레이" marker + the spoken name that includes it; re-run on bfcache
   // restore, when the DOM is stale relative to storage.
-  const applyLast = (id) => {
+  const applyLast = (/** @type {number | null} */ id) => {
     lastId = id;
     applyLastSelection(doc, cards, id);
   };
@@ -458,7 +540,7 @@ export function mountSeriesSelector({
     }
   };
 
-  const onKeyDown = (event) => {
+  const onKeyDown = (/** @type {any} */ event) => {
     // A keyboard exists: reveal the hint on devices that would hide it.
     if (root.getAttribute('data-keyboard') === null) root.setAttribute('data-keyboard', '1');
     const digit = seriesIdFromKey(event, ids);
@@ -511,7 +593,7 @@ export function mountSeriesSelector({
   // bfcache: coming Back from a game restores this very DOM (the click
   // handler has since written the new choice), so re-read storage and move
   // the marker + focus; a normal load already mounted from fresh storage.
-  const onPageShow = (event) => {
+  const onPageShow = (/** @type {any} */ event) => {
     if (!event?.persisted) return;
     applyLast(readLastGame(storage, ids));
     focusRemembered();

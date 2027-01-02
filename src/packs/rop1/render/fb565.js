@@ -1,15 +1,17 @@
+// @ts-check
 /**
- * Thin Pack-1 framebuffer wrapper: `Rop1Fb565` is the platform `Fb565`
- * pinned to `kind: 'rop1-fb565'` with truncate working expansion and the
- * active Pack-1 patch policy injected into `maskShape`.
+ * Thin Pack-1 framebuffer wrapper over the Classic factory
+ * (`../../../platform/classic/fb565-factory.js`): `Rop1Fb565` is the
+ * platform `ClassicFb565` pinned to `kind: 'rop1-fb565'` with truncate
+ * working expansion and the active Classic PatchPolicy injected into
+ * `maskShape`. Export names and signatures are preserved exactly.
  */
 import {
+  ClassicFb565,
   FB565_HEIGHT,
   FB565_WIDTH,
-  Fb565,
-  createFb565ContextShim as createPlatformFb565ContextShim,
-} from '../../../platform/render565/fb565.js';
-import { getActivePatchPolicy } from '../core/patches/policy.js';
+  createClassicFb565ContextShim,
+} from '../../../platform/classic/fb565-factory.js';
 
 export {
   pack565,
@@ -18,26 +20,29 @@ export {
   RGB565_DISPLAY_LUT,
   DISPLAY_RGBA_LUT,
   parseCssColor,
-} from '../../../platform/render565/fb565.js';
+} from '../../../platform/classic/fb565-factory.js';
 
+/** Pack-1 framebuffer width (240), as in the platform factory. */
 export const ROP1_FB_WIDTH = FB565_WIDTH;
+
+/** Pack-1 framebuffer height (400), as in the platform factory. */
 export const ROP1_FB_HEIGHT = FB565_HEIGHT;
 
-export class Rop1Fb565 extends Fb565 {
-  constructor(width = ROP1_FB_WIDTH, height = ROP1_FB_HEIGHT) {
-    super(width, height, { kind: 'rop1-fb565', workingExpansion: 'truncate' });
-  }
+/**
+ * Pack-1 framebuffer: `ClassicFb565` (kind `rop1-fb565`, truncate
+ * working expansion, active policy in `maskShape`) with the Pack-1
+ * default size. All behaviour is inherited unchanged.
+ */
+export class Rop1Fb565 extends ClassicFb565 {}
 
-  maskShape(cx, cy, radius, clip = null, opts = {}) {
-    const baseOpts = opts === true ? { closedDisc: true } : (opts ?? {});
-    super.maskShape(cx, cy, radius, clip, {
-      ...baseOpts,
-      policy: baseOpts.policy ?? getActivePatchPolicy(),
-    });
-  }
-}
-
-/** Pack-1 context shim: platform shim pinned to truncate working expansion. */
+/**
+ * Pack-1 context shim: the Classic shim pinned to truncate working
+ * expansion (any caller-supplied expansion is overridden, as before).
+ *
+ * @param {any} fb
+ * @param {any} [options]
+ * @returns {any}
+ */
 export function createFb565ContextShim(fb, options = {}) {
-  return createPlatformFb565ContextShim(fb, { ...(options ?? {}), workingExpansion: 'truncate' });
+  return createClassicFb565ContextShim(fb, options);
 }

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-1 (`검은방`) Wave 4 Option-A lane: title front (title menu host and
  * startup splash/title art).
@@ -520,6 +521,8 @@ function nativeUseDataForTitle(c) {
  * ASCII glyphs (left edge 124). Under 10 hours the hour is unpadded (H:MM:SS).
  * From 10 hours the seconds are dropped (H…:MM). At 10000 hours the hour count
  * alone still fits; longer counts keep their first 7 digits.
+ * @param {number} ms
+ * @returns {string}
  */
 export function formatPlaytime(ms) {
   const total = Number.isFinite(ms) && ms > 0 ? Math.floor(ms / 1000) : 0;
@@ -714,7 +717,7 @@ export function deleteNoticeBodyKeyRoute(event, view, pack1DeleteNoticeAnyKey = 
  */
 function titleImageItems(c, recordName) {
   return groupChildren(stateOf(c)?.assets?.manifest ?? null, recordName)
-    .map((image) => ({ url: image.src, format: image.format }));
+    .map(/** @type {(image: any) => any} */ ((image) => ({ url: image.src, format: image.format })));
 }
 
 /**
@@ -819,7 +822,7 @@ function titleConfirmPlan(c, state, defs) {
   const assets = stateOf(c)?.assets ?? {};
   const title = titleBucket(c);
   return confirmationPlan(state, defs, {
-    loadText: (id) => getLinkedText(assets.linkedText, 'load', id),
+    loadText: /** @type {(id: any) => any} */ ((id) => getLinkedText(assets.linkedText, 'load', id)),
     preview: title?.titleCheckpoint?.preview ?? (state.afterDeleteNotice ? title?.deletedCheckpointPreview : null),
   });
 }
@@ -833,7 +836,7 @@ function titleConfirmPlan(c, state, defs) {
 function titleDeleteNoticePlan(c, state, defs) {
   const assets = stateOf(c)?.assets ?? {};
   return deleteNoticePlan(state, defs, {
-    loadText: (id) => getLinkedText(assets.linkedText, 'load', id),
+    loadText: /** @type {(id: any) => any} */ ((id) => getLinkedText(assets.linkedText, 'load', id)),
     preview: titleBucket(c)?.deletedCheckpointPreview,
   });
 }
@@ -847,7 +850,7 @@ function titleDeleteNoticePlan(c, state, defs) {
 function titleEndingsPlan(c, state, defs) {
   const endings = titleEndingsSource(c);
   const reader = titleCatalogReader(c);
-  const grid = describeEndingGrid(state, endings, reader);
+  const grid = describeEndingGrid(state, endings, /** @type {any} */ (reader));
   if (state.view === 'endings') return endingGridPlan(state, defs, grid);
   const selected = state.endingDetail;
   if (!selected) throw new Error('native title: ending detail without selection');
@@ -869,6 +872,7 @@ async function resolveTitleArt(c, options = {}) {
   const assets = stateOf(c)?.assets ?? {};
   const renderer = c?.renderer ?? null;
   const packId = packIdOf(c);
+  /** @type {(name: string) => Promise<any>} */
   const single = async (name) => {
     let rec = null;
     try {
@@ -881,6 +885,7 @@ async function resolveTitleArt(c, options = {}) {
     if (!img) throw new Error(`native title art unavailable: ${name}`);
     return img;
   };
+  /** @type {(name: string) => Promise<any>} */
   const group = async (name) => {
     let items = null;
     try {
@@ -969,7 +974,7 @@ function titleMountHooks(c, mountedMenu) {
   // Approved ROP1-B85 (S07-R3-02): the APK keeps a float title-touch margin above an integer-drawn row; the port draws and hits that row from the same float margin.
   const floatPoint = packId === 1 && patchOn(c, 'ROP1-B85');
   if (floatPoint) firePatch(c, 'ROP1-B85', 'title-front:mount-point', null, true);
-  return {
+  return /** @type {any} */ ({
     nativeMainEnter: packId === 1,
     nativeOkKey: packId === 1,
     nativePointerCoordinates: packId === 1,
@@ -977,15 +982,15 @@ function titleMountHooks(c, mountedMenu) {
     // S15-02: the pack-1 ending cells are named from the footer text
     // (titleCatalogReader); packs 2-6 keep the raw id names.
     endingCatalogReader: packId === 1 ? titleCatalogReader(c) : undefined,
-    pointForEvent: floatPoint ? event => eventLogicalPointTitle(c, event) : undefined,
+    pointForEvent: floatPoint ? /** @type {(event: any) => any} */ ((event) => eventLogicalPointTitle(c, event)) : undefined,
     onNativePointerPress: () => { if (mountCurrent()) unlockAudioTitle(c); },
     pack1DeleteNoticeAnyKey: packId === 1,
     pack1CodeKeys: packId === 1,
-    onNativeMainEnter: (event) => {
+    onNativeMainEnter: /** @type {(event: any) => void} */ ((event) => {
       if (mountCurrent()) c?.api?.activateFirstGesture?.(event);
-    },
-    onIntent: (intent) => { if (mountCurrent()) handleTitleIntent(c, intent); },
-    onChange: (_next, previousView, fromKey) => {
+    }),
+    onIntent: /** @type {(intent: any) => void} */ ((intent) => { if (mountCurrent()) handleTitleIntent(c, intent); }),
+    onChange: /** @type {(_next: any, previousView: any, fromKey: any) => void} */ ((_next, previousView, fromKey) => {
       if (!mountCurrent()) return;
       const title = titleBucket(c);
       title.titleMountSig = titleSignature(c);
@@ -997,14 +1002,14 @@ function titleMountHooks(c, mountedMenu) {
         });
       }
       requestTitlePaint(c, requestOf(c));
-    },
+    }),
     // A nogame secondary leaf suspends the underlying title
     // keyboard owner: the stage handles/stops nothing while the
     // leaf is open, so the host routes each key to the topmost
     // secondary exactly once and the background main selection
     // stays retained underneath.
     isSuspended: () => !mountCurrent() || titleSuspendedNow(c),
-  };
+  });
 }
 
 /**
@@ -1160,7 +1165,7 @@ function buildTitleMenu(c) {
       getProcessFrame: packId === 1 ? () => screenBucket(c)?.gameFrame : undefined,
     });
   } catch (error) {
-    notifyTitle(c, `타이틀 메뉴를 열 수 없습니다: ${error.message}`);
+    notifyTitle(c, `타이틀 메뉴를 열 수 없습니다: ${/** @type {any} */ (error).message}`);
     title.titleMenu = null;
     return false;
   }
@@ -1397,9 +1402,9 @@ function processNativeTitleContinue(c, now, admit = null, paint = null) {
   timers.lastTick = titleNextTickAnchor(timers.lastTick, now, TITLE_CADENCE_MS);
   // Keep the existing frozen-checkpoint protection across the newly deferred
   // callback/Process gap: a changed record needs confirmation again.
-  const decision = decideCheckpointContinue(owner.checkpoint, () => localStorage, {
+  const decision = decideCheckpointContinue(owner.checkpoint, () => localStorage, /** @type {any} */ ({
     fingerprint: stateOf(c)?.assets?.fingerprint, nativeReadFailure: packIdOf(c) === 1,
-  });
+  }));
   if (decision.type === 'refresh') {
     title.pendingNativeTitleContinue = null;
     titleContinueRefresh(c, decision, true);
@@ -1465,13 +1470,13 @@ function preflightTitlePlan(c, state) {
   try {
     plan = buildTitleMenuPlan(c, state);
   } catch (error) {
-    notifyTitle(c, `타이틀 화면 자료가 부족합니다: ${error.message}`);
+    notifyTitle(c, `타이틀 화면 자료가 부족합니다: ${/** @type {any} */ (error).message}`);
     return { status: 'failed' };
   }
   if (!plan) return { status: 'skipped' };
   // Text preflight: width runs need the recovered bitmap font.
   // Checked before the synchronous commit (which clears first).
-  if (plan.ops.some((op) => op.op === 'text') && !titleFontReady(c)) {
+  if (plan.ops.some(/** @type {(op: any) => any} */ ((op) => op.op === 'text')) && !titleFontReady(c)) {
     notifyTitle(c, '타이틀 화면 자료가 부족합니다: recovered bitmap font required');
     return { status: 'failed' };
   }
@@ -1626,7 +1631,7 @@ function paintRetainedTitleBackdrop(c, noteGroups, plan) {
   // off the retained plan's own backdrop alpha (titleMenu.lastPaintedPlan),
   // never state.anim; the retained rows and label frame are repainted as
   // drawn, at full alpha (1) like ROP1-B134, before the notebook.
-  const correctedOps = retained.ops.map((op, idx) => (idx === 1 ? { ...op, alpha: 1 } : op));
+  const correctedOps = retained.ops.map(/** @type {(op: any, idx: number) => any} */ ((op, idx) => (idx === 1 ? { ...op, alpha: 1 } : op)));
   paintTitleMenuSurface(c?.renderer ?? null, noteGroups, { ...retained, ops: correctedOps }, { nativeAlpha: true });
   firePatch(c, 'ROP1-B289', 'title-front:retained-backdrop', { view: plan.view }, true);
   firePatch(c, 'ROP1-B134', 'title-front:retained-backdrop-alpha', { alpha: 1 }, true);
@@ -1646,7 +1651,7 @@ async function paintNogameNotebookBase(c, token, plan, headingChild) {
   try {
     noteGroups = await resolveTitleArt(c);
   } catch (error) {
-    notifyTitle(c, `타이틀 화면 자료가 부족합니다: ${error.message}`);
+    notifyTitle(c, `타이틀 화면 자료가 부족합니다: ${/** @type {any} */ (error).message}`);
     return 'failed';
   }
   if (!titlePaintStillCurrent(c, token, plan)) return 'stale';
@@ -1655,19 +1660,19 @@ async function paintNogameNotebookBase(c, token, plan, headingChild) {
   try {
     noteOps = nogameNotebookOps(stateOf(c)?.assets?.sprites?.get?.('s/RCNO') ?? null, headingChild);
   } catch (error) {
-    notifyTitle(c, `타이틀 화면 자료가 부족합니다: ${error.message}`);
+    notifyTitle(c, `타이틀 화면 자료가 부족합니다: ${/** @type {any} */ (error).message}`);
     return 'failed';
   }
   try {
     paintRetainedTitleBackdrop(c, noteGroups, plan);
   } catch (error) {
-    notifyTitle(c, `타이틀 화면 자료가 부족합니다: ${error.message}`);
+    notifyTitle(c, `타이틀 화면 자료가 부족합니다: ${/** @type {any} */ (error).message}`);
     return 'failed';
   }
   try {
     paintTitleMenuSurface(c?.renderer ?? null, noteGroups, { ops: noteOps });
   } catch (error) {
-    notifyTitle(c, `타이틀 화면 자료가 부족합니다: ${error.message}`);
+    notifyTitle(c, `타이틀 화면 자료가 부족합니다: ${/** @type {any} */ (error).message}`);
     return 'failed';
   }
   return 'painted';
@@ -2023,7 +2028,7 @@ async function titleFreshFlow(c, intent, { deferNoticeArm = false } = {}) {
       },
     });
   } catch (error) {
-    notifyTitle(c, `새 게임 준비 실패: ${error.message}`);
+    notifyTitle(c, `새 게임 준비 실패: ${/** @type {any} */ (error).message}`);
     return;
   }
   if (!plan || plan.type === 'refresh') {
@@ -2053,7 +2058,7 @@ async function titleFreshFlow(c, intent, { deferNoticeArm = false } = {}) {
     shownMenu.showDeleteNotice(noticeText, { deferArmUntilPaint: deferNoticeArm });
   } catch (error) {
     title.pendingFreshCommit = null;
-    notifyTitle(c, `타이틀 알림을 표시하지 못했습니다: ${error.message}`);
+    notifyTitle(c, `타이틀 알림을 표시하지 못했습니다: ${/** @type {any} */ (error).message}`);
     buildTitleMenu(c);
     return;
   }
@@ -2282,9 +2287,9 @@ async function titleContinueFlow(c) {
     await titleContinueWithoutCheckpoint(c);
     return;
   }
-  const decision = decideCheckpointContinue(title.titleCheckpoint, () => localStorage, {
+  const decision = decideCheckpointContinue(title.titleCheckpoint, () => localStorage, /** @type {any} */ ({
     fingerprint: stateOf(c)?.assets?.fingerprint, nativeReadFailure: packIdOf(c) === 1,
-  });
+  }));
   if (decision.type === 'refresh') {
     titleContinueRefresh(c, decision);
     return;
@@ -2301,13 +2306,13 @@ async function titleContinueWithoutCheckpoint(c) {
   const packId = packIdOf(c);
   let decision;
   try {
-    decision = decideNoCheckpointContinue(localStorage, {
+    decision = decideNoCheckpointContinue(localStorage, /** @type {any} */ ({
       fingerprint: stateOf(c)?.assets?.fingerprint, nativeReadFailure: packId === 1,
-    });
+    }));
   } catch (error) {
     if (packId !== 1) throw error;
     // GameData_LoadGame 0x3be20: even a denied storage getter loads map 105.
-    decision = { type: 'fallback-fresh', reason: error.message };
+    decision = { type: 'fallback-fresh', reason: /** @type {any} */ (error).message };
   }
   if (decision.type === 'reject') {
     if (packId === 1) {
@@ -2419,7 +2424,7 @@ function titleOps(c, frame, blinkTick = null) {
   const sprites = stateOf(c)?.assets?.sprites ?? null;
   const rct = sprites?.get?.('s/RCT') ?? null;
   const rmt = titleImageItems(c, 's/RMT');
-  return titleDrawList(frame, blinkTick).map((op) => {
+  return titleDrawList(frame, /** @type {any} */ (blinkTick)).map((op) => {
     if (op.op === 'sprite') {
       return {
         op: 'sprite',
@@ -2647,7 +2652,8 @@ function enterStartupSplash(c, token) {
       /* expected: detached status node */
     }
   }
-  const splash = createStartupSplash({ token });
+  /** @type {any} */
+  const splash = createStartupSplash(/** @type {any} */ ({ token }));
   screenState.splash = splash;
   // onStartApp installs LoadFrame type2. Its next two Process calls load
   // HandsOn (2 -> 3), then the title (3 -> Finalize -> HandsOn counter0).
@@ -2717,7 +2723,7 @@ async function preflightStartupSplashArt(c, token) {
   let items = null;
   try {
     items = groupChildren(manifest, 'p/RMH').slice(4, 6)
-      .map((image) => ({ id: image.id, width: image.width, height: image.height, format: image.format }));
+      .map(/** @type {(image: any) => any} */ ((image) => ({ id: image.id, width: image.width, height: image.height, format: image.format })));
   } catch {
     throw new Error('startup-splash art unavailable: p/RMH[4..5]');
   }
@@ -2770,7 +2776,7 @@ async function preflightStartupCommon(c, token) {
   // S07-V01: exactly the HUD strip key/options (renderer.js:1126 loadImage(url,format)); separate from title preflight's three loadImage calls.
   const record = singleImage(manifest, 'c/RPT_Touch');
   // S19-01: loadCommon 0x5bf24 also decodes p/RMGC at boot (literal 0x5bfc8); EventMgr_drawDnArrow 0x36114 draws child 4, so preload it with the plain loadImage keys its consumers use (renderer.js:1144, resolveAcquisitionArt).
-  const rmgcItems = groupChildren(manifest, 'p/RMGC').map((image) => ({ url: image.src, format: image.format }));
+  const rmgcItems = groupChildren(manifest, 'p/RMGC').map(/** @type {(image: any) => any} */ ((image) => ({ url: image.src, format: image.format })));
   // S07-01 (round 2): p/RMI is deliberately NOT part of this Promise.all.
   // loadCommon 0x5bf24 decodes it at boot, but the port runs those loads as
   // a fire-and-forget batch (preflightStartupRmiIcons) that starts only after
@@ -2779,7 +2785,7 @@ async function preflightStartupCommon(c, token) {
   // and the 66 fetches never compete with the title art for connections.
   await Promise.all([
     renderer.loadImage(record.src, record.format),
-    ...rmgcItems.map((item) => renderer.loadImage(item.url, item.format)),
+    ...rmgcItems.map(/** @type {(item: any) => any} */ ((item) => renderer.loadImage(item.url, item.format))),
   ]);
   if (gateOf(c)?.isCurrent(token) !== true) return null;
   return true;
@@ -2798,7 +2804,7 @@ function preflightStartupRmiIcons(c) {
     || !manifest?.recordByName) return null;
   let items = null;
   try {
-    items = groupChildren(manifest, 'p/RMI').map((image) => ({ url: image.src, format: image.format }));
+    items = groupChildren(manifest, 'p/RMI').map(/** @type {(image: any) => any} */ ((image) => ({ url: image.src, format: image.format })));
   } catch {
     return null;
   }
@@ -2831,7 +2837,7 @@ function preflightStartupMainSprites(c) {
     || !manifest?.recordByName) return null;
   let items = null;
   try {
-    items = groupChildren(manifest, 's/RMM').map((image) => ({ url: image.src, format: image.format }));
+    items = groupChildren(manifest, 's/RMM').map(/** @type {(image: any) => any} */ ((image) => ({ url: image.src, format: image.format })));
   } catch {
     return null;
   }
@@ -3080,7 +3086,7 @@ function processNativeTitleReturn(c, now, admit = null, paint = null) {
   const titleLoad = awaitFrameLoad ? awaitFrameLoad(frameLoadOwnerOf ? frameLoadOwnerOf() : null, requestOf(c)) : null;
   const paintTitle = () => paintTitleMenuOverlay(c, requestOf(c));
   const rendering = (titleLoad ? titleLoad.then(paintTitle) : paintTitle())
-    .catch((error) => reportTitleError(c, error, requestOf(c)));
+    .catch(/** @type {(error: any) => any} */ ((error) => reportTitleError(c, error, requestOf(c))));
   paint?.(rendering);
   return true;
 }
@@ -3178,64 +3184,64 @@ export function installRop1TitleFrontLane(c, options = {}) {
   if (Number.isInteger(opts.packId) && c.state.session && !Number.isInteger(c.state.session.gamePackId)) {
     c.state.session.gamePackId = opts.packId;
   }
-  registerRop1LaneApi(c, {
+  registerRop1LaneApi(c, /** @type {any} */ ({
     formatPlaytime,
-    chooseTitleCheckpoint: (storage, checkpointOptions = {}) => (
+    chooseTitleCheckpoint: /** @type {(storage: any, checkpointOptions: any) => any} */ ((storage, checkpointOptions = {}) => (
       chooseTitleCheckpoint(storage, {
         ...checkpointOptions,
         packId: checkpointOptions.packId ?? packIdOf(c),
         policyHost: c,
       })
-    ),
+    )),
     deleteNoticeHostKeyAction,
     deleteNoticeBodyKeyRoute,
     titleEndingsSource: () => titleEndingsSource(c),
     titleCatalogReader: () => titleCatalogReader(c),
-    buildTitleMenuPlan: (state) => buildTitleMenuPlan(c, state),
-    resolveTitleArt: (optionsBag) => resolveTitleArt(c, optionsBag),
-    paintTitleMenuOverlay: (token) => paintTitleMenuOverlay(c, token),
-    requestTitlePaint: (token) => requestTitlePaint(c, token),
+    buildTitleMenuPlan: /** @type {(state: any) => any} */ ((state) => buildTitleMenuPlan(c, state)),
+    resolveTitleArt: /** @type {(optionsBag: any) => any} */ ((optionsBag) => resolveTitleArt(c, optionsBag)),
+    paintTitleMenuOverlay: /** @type {(token: any) => any} */ ((token) => paintTitleMenuOverlay(c, token)),
+    requestTitlePaint: /** @type {(token: any) => any} */ ((token) => requestTitlePaint(c, token)),
     nativeTitleDismissOwnsInput: () => nativeTitleDismissOwnsInput(c),
     reserveNativeTitleDismiss: () => reserveNativeTitleDismiss(c),
     processNativeTitleDismiss: () => processNativeTitleDismiss(c),
     nativeTitleContinueOwnsInput: () => nativeTitleContinueOwnsInput(c),
-    reserveNativeTitleContinue: (slot) => reserveNativeTitleContinue(c, slot),
-    processNativeTitleContinue: (now, admit = null, paint = null) => (
+    reserveNativeTitleContinue: /** @type {(slot: any) => any} */ ((slot) => reserveNativeTitleContinue(c, slot)),
+    processNativeTitleContinue: /** @type {(now: any, admit: any, paint: any) => any} */ ((now, admit = null, paint = null) => (
       processNativeTitleContinue(c, now, admit, paint)
-    ),
+    )),
     ensureTitleLayer: () => ensureTitleLayer(c),
     titleSignature: () => titleSignature(c),
     syncTitleLayer: () => syncTitleLayer(c),
     refreshTitleMount: () => refreshTitleMount(c),
     buildTitleMenu: () => buildTitleMenu(c),
     closeTitleMenuSilent: () => closeTitleMenuSilent(c),
-    dispatchTitleKey: (key) => dispatchTitleKey(c, key),
-    dispatchTitleTouch: (x, y) => dispatchTitleTouch(c, x, y),
-    handleTitleIntent: (intent) => handleTitleIntent(c, intent),
-    titleFreshFlow: (intent, flowOptions) => titleFreshFlow(c, intent, flowOptions),
+    dispatchTitleKey: /** @type {(key: any) => any} */ ((key) => dispatchTitleKey(c, key)),
+    dispatchTitleTouch: /** @type {(x: any, y: any) => any} */ ((x, y) => dispatchTitleTouch(c, x, y)),
+    handleTitleIntent: /** @type {(intent: any) => any} */ ((intent) => handleTitleIntent(c, intent)),
+    titleFreshFlow: /** @type {(intent: any, flowOptions: any) => any} */ ((intent, flowOptions) => titleFreshFlow(c, intent, flowOptions)),
     commitPendingFreshCommit: () => commitPendingFreshCommit(c),
     titleContinueFlow: () => titleContinueFlow(c),
     titleNewCycleFlow: () => titleNewCycleFlow(c),
-    titleOps: (frame, blinkTick = null) => titleOps(c, frame, blinkTick),
-    drawTitle: (token) => drawTitle(c, token),
-    enterStartupSplash: (token) => enterStartupSplash(c, token),
-    splashLive: (token) => splashLive(c, token),
-    paintStartupLoader: (token) => paintStartupLoader(c, token),
-    preflightStartupSplashArt: (token) => preflightStartupSplashArt(c, token),
-    preflightStartupTitleArt: (token) => preflightStartupTitleArt(c, token),
-    preflightStartupCommon: (token) => preflightStartupCommon(c, token),
+    titleOps: /** @type {(frame: any, blinkTick: any) => any} */ ((frame, blinkTick = null) => titleOps(c, frame, blinkTick)),
+    drawTitle: /** @type {(token: any) => any} */ ((token) => drawTitle(c, token)),
+    enterStartupSplash: /** @type {(token: any) => any} */ ((token) => enterStartupSplash(c, token)),
+    splashLive: /** @type {(token: any) => any} */ ((token) => splashLive(c, token)),
+    paintStartupLoader: /** @type {(token: any) => any} */ ((token) => paintStartupLoader(c, token)),
+    preflightStartupSplashArt: /** @type {(token: any) => any} */ ((token) => preflightStartupSplashArt(c, token)),
+    preflightStartupTitleArt: /** @type {(token: any) => any} */ ((token) => preflightStartupTitleArt(c, token)),
+    preflightStartupCommon: /** @type {(token: any) => any} */ ((token) => preflightStartupCommon(c, token)),
     preflightStartupRmiIcons: () => preflightStartupRmiIcons(c),
     preflightStartupMainSprites: () => preflightStartupMainSprites(c),
-    commitSplashPaint: (token) => commitSplashPaint(c, token),
-    splashOwnerTick: (token) => splashOwnerTick(c, token),
-    handoffSplashToTitle: (token) => handoffSplashToTitle(c, token),
+    commitSplashPaint: /** @type {(token: any) => any} */ ((token) => commitSplashPaint(c, token)),
+    splashOwnerTick: /** @type {(token: any) => any} */ ((token) => splashOwnerTick(c, token)),
+    handoffSplashToTitle: /** @type {(token: any) => any} */ ((token) => handoffSplashToTitle(c, token)),
     nativeTitleReturnOwnsInput: () => nativeTitleReturnOwnsInput(c),
-    processNativeTitleReturn: (now, admit = null, paint = null) => (
+    processNativeTitleReturn: /** @type {(now: any, admit: any, paint: any) => any} */ ((now, admit = null, paint = null) => (
       processNativeTitleReturn(c, now, admit, paint)
-    ),
+    )),
     revalidateMenuOwnership: () => revalidateMenuOwnership(c),
     noteMinimapPlaytimePause: () => noteMinimapPlaytimePause(c),
-    noteMinimapPlaytimeResume: (detail) => noteMinimapPlaytimeResume(c, detail),
-  });
+    noteMinimapPlaytimeResume: /** @type {(detail: any) => any} */ ((detail) => noteMinimapPlaytimeResume(c, detail)),
+  }));
   return c;
 }

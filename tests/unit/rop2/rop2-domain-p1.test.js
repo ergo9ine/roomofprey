@@ -1104,7 +1104,7 @@ test('rop2 timer display D2 FIXED: chapter digits reach the room canvas at lcdW-
   assert.ok(FRAME_LOOP_SRC.includes('lcdW: c.canvas.width'), 'caller reads the LIVE canvas width (never a baked constant)');
   assert.match(FRAME_LOOP_SRC, /timer\.loaded === true && timer\.limitMs > 0/,
     'caller keeps the G+0x44 loaded guard (@0x45140) and the limit!=0 guard (@0x4514c)');
-  for (const f of ['src/render/renderer.js', 'src/packs/rop2/ui/host/index.js', 'src/packs/rop2/ui/host/title.js']) {
+  for (const f of ['src/platform/classic/classic-renderer.js', 'src/packs/rop2/ui/host/index.js', 'src/packs/rop2/ui/host/title.js']) {
     const src = fs.readFileSync(path.join(ROOT, f), 'utf8');
     assert.ok(!src.includes('planTimerHud'), `${f} still never calls planTimerHud (caller is unique)`);
   }

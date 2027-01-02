@@ -30,6 +30,7 @@ import { createRop1HostContextBase } from '../../../src/packs/rop1/host/state.js
 import { installRop1ChromeFrameLane } from '../../../src/packs/rop1/host/chrome-frame.js';
 import { skipEntryAllows as rop1SkipEntryAllows } from '../../../src/packs/rop1/host/world-input.js';
 import { DEFAULT_PATCH_POLICY } from '../../../src/packs/rop1/core/patches/policy.js';
+import { LOGICAL_HEIGHT as ROP1_LOGICAL_HEIGHT, LOGICAL_WIDTH as ROP1_LOGICAL_WIDTH, Rop1Renderer } from '../../../src/packs/rop1/render/index.js';
 import { shouldSkipVisibleBlurForFocusLoss as shellShouldSkipVisibleBlur } from '../../../src/runtime/shell.js';
 import { LOGICAL_WIDTH, resolveMapAssets } from '../../../src/resources/maps.js';
 import { parse } from 'acorn';
@@ -75,7 +76,6 @@ const load = (p) => JSON.parse(readFileSync(join(here, 'fixtures', 'packs123-fit
 const packs = [load('pack1.json'), load('pack2.json'), load('pack3.json')];
 
 const shell = readFileSync(join(root, 'src', 'ui', 'frame-shell.js'), 'utf8');
-const renderer = readFileSync(join(root, 'src', 'render', 'renderer.js'), 'utf8');
 const maps = readFileSync(join(root, 'src', 'resources', 'maps.js'), 'utf8');
 const rop1StateSource = readFileSync(join(root, 'src', 'packs', 'rop1', 'host', 'state.js'), 'utf8');
 const css = readFileSync(join(root, 'public', 'styles.css'), 'utf8');
@@ -115,12 +115,13 @@ test('port embeds the derived scale rule, not just the measured ratio', () => {
 });
 
 test('port backing store is the derived 240x400 frame', () => {
-  assert.ok(renderer.includes('LOGICAL_WIDTH = 240'), 'renderer logical width 240');
-  assert.ok(renderer.includes('LOGICAL_HEIGHT = 400'), 'renderer logical height 400');
+  assert.equal(ROP1_LOGICAL_WIDTH, 240, 'renderer logical width 240');
+  assert.equal(ROP1_LOGICAL_HEIGHT, 400, 'renderer logical height 400');
+  const r = new Rop1Renderer(null);
+  assert.equal(r.fb.width, 240, 'framebuffer width 240');
+  assert.equal(r.fb.height, 400, 'framebuffer height 400');
   assert.ok(maps.includes('LOGICAL_WIDTH = 240'), 'maps logical width 240');
   assert.ok(maps.includes('LOGICAL_HEIGHT = 400'), 'maps logical height 400');
-  assert.ok(renderer.includes('this.canvas.width = LOGICAL_WIDTH'), 'canvas width bound');
-  assert.ok(renderer.includes('this.canvas.height = LOGICAL_HEIGHT'), 'canvas height bound');
 });
 
 test('port touch projection clamps the derived frame 0..239 x 0..399', () => {

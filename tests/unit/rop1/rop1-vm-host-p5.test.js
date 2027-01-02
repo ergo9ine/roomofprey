@@ -17,7 +17,7 @@ import { gameOverPlan, paintGameOverPlan } from '../../../src/render/native-game
 import { buildCharacterOverviewOps, buildKeywordOverviewOps, buildOptionsOverviewOps, captureKeywordLeafForOverview, initOverviewPresentation, overviewCommitValid, paintOverviewPreview, validateOverviewArt } from '../../../src/render/native-menu-overview.js';
 import { describeNativeMenuDraw, paintNativeMenu, paintScrollbar, validateNativeMenuAssets } from '../../../src/render/native-menu.js';
 import { characterListPlan, createRecordingAdapter, keywordDetailPlan, quitMenuPlan } from '../../../src/render/native-secondary-menu.js';
-import { Renderer } from '../../../src/render/renderer.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { createGate, dialogueLayout, LOGICAL_HEIGHT, LOGICAL_WIDTH, overlayForSnapshot } from '../../../src/render/scene.js';
 import * as textModule from '../../../src/render/text.js';
 import { viewportGeometry } from '../../../src/render/viewport.js';

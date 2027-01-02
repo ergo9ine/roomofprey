@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-1 (`검은방`) session host on the shared runtime kernel (Wave 4 Option A,
  * Stage 4B-2b): host-context construction, patch-policy resolution & restore,
@@ -262,6 +263,7 @@ function bindRop1CanvasPointer(c) {
   if (!canvas || typeof canvas.addEventListener !== 'function') return false;
   const runtime = c.runtime && typeof c.runtime === 'object' ? c.runtime : null;
   if (runtime?.rop1CanvasPointerInstalled === true) return false;
+  /** @param {any} event */
   const onPointerDown = (event) => {
     handleRop1CanvasPointerDown(c, event);
   };
@@ -313,7 +315,7 @@ function bindRop1HostBoundary(c) {
       api.pack1Gesture,
       api.pack1InputLive,
       api.eventLogicalPoint,
-      (entry) => c.state?.minigame?.mg?.controller?.deliverTouchUp?.(entry?.id),
+      /** @param {any} entry */ (entry) => c.state?.minigame?.mg?.controller?.deliverTouchUp?.(entry?.id),
     );
     c.addCleanup(() => {
       try {
@@ -355,7 +357,7 @@ async function startRop1Session(c) {
     bindRop1SessionInputs(c);
     c.started = true;
   }
-  const onHostContext = c.win?.__ROP1_ON_HOST_CONTEXT__ ?? globalThis.__ROP1_ON_HOST_CONTEXT__;
+  const onHostContext = c.win?.__ROP1_ON_HOST_CONTEXT__ ?? /** @type {any} */ (globalThis).__ROP1_ON_HOST_CONTEXT__;
   if (typeof onHostContext === 'function') {
     try {
       onHostContext(c);
@@ -496,7 +498,9 @@ export function createRop1SessionHost(portsOrOptions = {}, maybeOptions) {
     paint() {
       // The boot lane's rAF pump owns Pack-1 painting once started.
     },
+    /** @param {any} input */
     handleInput(input) { return handleRop1SessionInput(c, input); },
+    /** @param {any} kind */
     onLifecycle(kind) { handleRop1SessionLifecycle(c, kind); },
     getSnapshot() { return snapshotRop1Session(c); },
     dispose() { disposeRop1Session(c); },

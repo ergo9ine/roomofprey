@@ -20,7 +20,7 @@ import { creditsPlan, paintCreditsPlan, paintCreditsPlanGuarded, prepareAndPaint
 import { cursorSpriteParts, describeCursor } from '../../../src/render/native-cursor.js';
 import { gameOverPlan, paintGameOverPlan, paintGameOverPlanGuarded, prepareAndPaintGameOver } from '../../../src/render/native-gameover.js';
 import { hitTestHudBottom, HUD_BACKING_ALPHA, planHudForSnapshot, ROP1_HUD_DESCRIPTOR } from '../../../src/render/native-hud.js';
-import { Renderer } from '../../../src/render/renderer.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { CAPTION_TEXT, CENTERED_TEXT, dialogueLayout, faceY, FULLSCREEN_FRAME, FULLSCREEN_TEXT, LOGICAL_HEIGHT, LOGICAL_WIDTH, NAME_TEXT_LEFT, NAME_TEXT_RIGHT, NAMEBOX_FILL_ALPHA, NAMEBOX_LEFT, NAMEBOX_RIGHT, NAMEBOX_SLANT_LEFT, NAMEBOX_SLANT_RIGHT, speakerInfo, STANDARD_BORDER, STANDARD_FILL_ALPHA, STANDARD_FRAME, STANDARD_TEXT } from '../../../src/render/scene.js';
 import { DIALOGUE_WIDTH, drawLaidOutPage, layoutText } from '../../../src/render/text.js';
 import { bgmAudio, groupChildren, loadManifest } from '../../../src/resources/assets.js';
@@ -1599,7 +1599,7 @@ test('class 4 — RoP1 alpha constants are byte-scaled 0..1, not percents', () =
   // modules legitimately use /100 (their DM_FillRectAlphaRGB is percent); the
   // RoP1 files must not.
   const rop1RenderFiles = [
-    'src/render/renderer.js', 'src/render/scene.js', 'src/render/title.js',
+    'src/platform/classic/classic-renderer.js', 'src/platform/classic/scene-plan.js', 'src/render/scene.js', 'src/render/title.js',
     'src/render/native-hud.js', 'src/render/native-menu.js',
     'src/render/native-menu-overview.js', 'src/render/native-secondary-menu.js',
     'src/render/native-acquisition.js', 'src/render/native-credits.js',

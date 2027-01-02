@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-1 (`용사의 방`) host minimap modal, HUD controls, and room cursor actions.
  *
@@ -407,10 +408,10 @@ export function createMinimapController(deps) {
     getPlan: () => ctx.plan,
     isPainting: () => minimapIsPainting(ctx),
     repaint: () => repaintMinimap(ctx),
-    open: (options) => openMinimapModal(ctx, options),
-    close: (options) => closeMinimapModal(ctx, options),
+    open: (/** @type {any} */ options) => openMinimapModal(ctx, options),
+    close: (/** @type {any} */ options) => closeMinimapModal(ctx, options),
     toggle: () => (ctx.open ? closeMinimapModal(ctx) : openMinimapModal(ctx)),
-    forceClose: (options) => forceCloseMinimap(ctx, options),
+    forceClose: (/** @type {any} */ options) => forceCloseMinimap(ctx, options),
   };
 }
 
@@ -467,7 +468,7 @@ function openMinimapModal(ctx, { paint = true } = {}) {
   try {
     next = deps.buildPlan(snap);
   } catch (error) {
-    deps.notify(`미니맵을 볼 수 없습니다: ${error.message}`);
+    deps.notify(`미니맵을 볼 수 없습니다: ${/** @type {any} */ (error).message}`);
     return false;
   }
   if (!next || next.available !== true) return false;
@@ -584,8 +585,8 @@ function minimapDeps(c) {
   const assets = laneState(c)?.assets ?? {};
   return {
     getSession: () => laneSession(c),
-    getSnapshot: (live) => live.snapshot(),
-    buildPlan: (snap) => buildMinimapModel({
+    getSnapshot: (/** @type {any} */ live) => live.snapshot(),
+    buildPlan: (/** @type {any} */ snap) => buildMinimapModel({
       mapId: snap.mapId,
       mapsById: assets.maps,
       minimapBytes: snap.switches.minimap,
@@ -593,16 +594,16 @@ function minimapDeps(c) {
       manifest: assets.manifest,
     }),
     getToken: () => laneRequest(c),
-    isCurrent: (token) => c?.gate?.isCurrent?.(token) === true,
+    isCurrent: (/** @type {any} */ token) => c?.gate?.isCurrent?.(token) === true,
     timerRunning: () => laneState(c)?.timers?.timerRun?.running === true,
     onPauseTimer: () => pauseMinimapTimer(c),
     onResumeTimer: () => resumeMinimapTimer(c),
     onRestoreFrameRate: () => restoreMinimapFrameRate(c),
-    notify: (text) => notifyLane(c, text),
+    notify: (/** @type {any} */ text) => notifyLane(c, text),
     syncChrome: () => syncChromeLane(c),
     focusClose: () => callLane(c, 'focusMinimapClose'),
     focusGame: () => callLane(c, 'focusCanvas'),
-    paint: (plan, options) => paintMinimapPlan(c, plan, options),
+    paint: (/** @type {any} */ plan, /** @type {any} */ options) => paintMinimapPlan(c, plan, options),
     repaintScene: () => repaintMinimapScene(c),
     isSceneBusy: () => paintOwnerOf(c)?.busy?.() === true,
     invalidateOverlay: () => {
@@ -940,7 +941,11 @@ function finishMinimapPlaytimePause(c, ctx, roomIdleNow) {
 // Retained use tuple + escape cancellation
 // ---------------------------------------------------------------------------
 
-/** Retained VM use tuple: native [-1,-1,-1] means no selection. */
+/**
+ * Retained VM use tuple: native [-1,-1,-1] means no selection.
+ * @param {any} useData
+ * @returns {boolean}
+ */
 export function hasRetainedUseTuple(useData) {
   if (!Array.isArray(useData) || useData.length !== 3) return false;
   return useData[0] !== -1 || useData[1] !== -1 || useData[2] !== -1;
@@ -1150,7 +1155,7 @@ function resetActorAction(c, fromProcess = false, keyEvent = null) {
 function resetFootMode(c, before) {
   if (lanePackId(c) !== 1) return false;
   const layout = resolveSceneLayout(laneState(c).assets.maps.get(before.mapId), before);
-  const plan = describeCursor(before, { layout, spriteDefs: laneState(c).assets.sprites });
+  const plan = describeCursor(before, /** @type {any} */ ({ layout, spriteDefs: laneState(c).assets.sprites }));
   return plan.mode === 'foot';
 }
 
@@ -1323,7 +1328,13 @@ function queueCycleKey(c, keyEvent) {
   return true;
 }
 
-/** Numeric key 3 path: cycle the item cursor with native wrap semantics. */
+/**
+ * Numeric key 3 path: cycle the item cursor with native wrap semantics.
+ * @param {any} c
+ * @param {boolean} [fromProcess]
+ * @param {any} [keyEvent]
+ * @returns {void}
+ */
 function cycleItemAction(c, fromProcess = false, keyEvent = null) {
   const live = laneSession(c);
   const catalogs = laneState(c)?.assets?.catalogs;
@@ -1346,7 +1357,7 @@ function cycleItemCore(c, catalogs) {
   if (!live || !menu) return;
   const before = live.snapshot();
   if (lanePackId(c) === 1
-    && describeCursor(before, { layout: resolveSceneLayout(laneState(c).assets.maps.get(before.mapId), before), spriteDefs: laneState(c).assets.sprites }).mode === 'foot') return;
+    && describeCursor(before, /** @type {any} */ ({ layout: resolveSceneLayout(laneState(c).assets.maps.get(before.mapId), before), spriteDefs: laneState(c).assets.sprites })).mode === 'foot') return;
   // Approved ROP1-B262 (S05-01): the APK keeps the running OK motion but Cursor_drawCursor then dispatches it as an item use at once (Cursor_changeItem 0x30c84 sets type 1); the port ignores key 3 while the room OK motion runs, so the examine finishes as started.
   const nativeInput = lanePackId(c) === 1 ? live.nativeCursorInput : null;
   if (nativeInput?.confirmation && nativeInput.confirmation.motion !== 0 && rop1PatchEnabled(c, 'ROP1-B262')) {
@@ -1394,7 +1405,7 @@ function moveSessionCursor(c, dirX, dirY, fast, nativeKey = null, keyEvent = nul
     queueDirectionKey(c, dirX, dirY, fast, nativeKey, keyEvent);
     return;
   }
-  callLane(c, 'runAction', 'cursor', (token) => moveLegacyCursor(c, dirX, dirY, fast, token));
+  callLane(c, 'runAction', 'cursor', (/** @type {any} */ token) => moveLegacyCursor(c, dirX, dirY, fast, token));
 }
 
 /**
@@ -1708,17 +1719,17 @@ export function installRop1MinimapHudLane(c) {
   registerRop1LaneApi(c, {
     createMinimapController,
     minimapController: controller,
-    paintNativeMinimap: (plan, options) => paintNativeMinimap(c, plan, options),
+    paintNativeMinimap: (/** @type {any} */ plan, /** @type {any} */ options) => paintNativeMinimap(c, plan, options),
     minimapIsOpen: () => minimapIsOpen(c),
     closeMinimap: () => minimapControllerOf(c)?.close?.() === true,
     minimapPlan: () => minimapControllerOf(c)?.getPlan?.() ?? null,
     hasRetainedUseTuple,
     escapeCancelDecision,
-    escapeArming: (keyEvent) => escapeArming(c, keyEvent),
-    dispatchHudAction: (action) => dispatchHudAction(c, action),
-    resetActorAction: (fromProcess, keyEvent) => resetActorAction(c, fromProcess, keyEvent),
-    cycleItemAction: (fromProcess, keyEvent) => cycleItemAction(c, fromProcess, keyEvent),
-    moveSessionCursor: (dirX, dirY, fast, nativeKey, keyEvent) => moveSessionCursor(c, dirX, dirY, fast, nativeKey, keyEvent),
+    escapeArming: (/** @type {any} */ keyEvent) => escapeArming(c, keyEvent),
+    dispatchHudAction: (/** @type {any} */ action) => dispatchHudAction(c, action),
+    resetActorAction: (/** @type {any} */ fromProcess, /** @type {any} */ keyEvent) => resetActorAction(c, fromProcess, keyEvent),
+    cycleItemAction: (/** @type {any} */ fromProcess, /** @type {any} */ keyEvent) => cycleItemAction(c, fromProcess, keyEvent),
+    moveSessionCursor: (/** @type {any} */ dirX, /** @type {any} */ dirY, /** @type {any} */ fast, /** @type {any} */ nativeKey, /** @type {any} */ keyEvent) => moveSessionCursor(c, dirX, dirY, fast, nativeKey, keyEvent),
     installKeyboardAndToolbarListeners: () => installKeyboardAndToolbarListeners(c),
   });
   installKeyboardAndToolbarListeners(c);

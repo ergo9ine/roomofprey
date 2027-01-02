@@ -28,7 +28,8 @@ import { paintTimerReadout, planHudForSnapshot, ROP1_HUD_DESCRIPTOR, TIMER_STRIP
 import { overviewCommitValid, paintOverviewPreview } from '../../../src/render/native-menu-overview.js';
 import { native565RasterCanvas } from '../../../src/render/native-presentation.js';
 import { characterDetailPlan, characterListPlan, createRecordingAdapter, endingDetailPlan, helpPlan, keywordDetailPlan, keywordMenuPlan, optionsPlan, paintPlan, quitMenuPlan } from '../../../src/render/native-secondary-menu.js';
-import { FLASHLIGHT_RADII, flashlightRadiusFor, Renderer, titleBannerPlan } from '../../../src/render/renderer.js';
+import { FLASHLIGHT_RADII, flashlightRadiusFor, planMapDrawList, titleBannerPlan } from '../../../src/platform/classic/scene-plan.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { overlayForSnapshot } from '../../../src/render/scene.js';
 import { centerLineOffset, layoutText } from '../../../src/render/text.js';
 import { viewportGeometry } from '../../../src/render/viewport.js';
@@ -1701,9 +1702,12 @@ test('map-effects cover-persistent-covered-flag: the renderer skips the map whil
   // The VM publishes the flag and the host forwards it into the map state.
   assert.ok(appSrc.includes('covered: snap.covered === true'),
     'the scene map state carries the persistent cover');
-  const rendererSrc = fs.readFileSync(new URL('../src/render/renderer.js', __TESTS_URL), 'utf8');
-  assert.ok(rendererSrc.includes('if (options.covered === true) return;'),
+  const mapGeo = { originX: 0, originY: 0, mapW: 240, mapH: 400, displayedW: 240, displayedH: 400 };
+  const mapBg = { width: 240, height: 400 };
+  assert.equal(planMapDrawList(mapGeo, mapBg, [], [], [], { covered: true }).ops.length, 0,
     'paintMap leaves the black clear while covered (drawMap 0x4f7a8)');
+  assert.ok(planMapDrawList(mapGeo, mapBg, [], [], [], { covered: false }).ops.length > 0,
+    'uncovered map still plans background paint');
 });
 
 /* ================= Part B: items-inventory full bag ================= */

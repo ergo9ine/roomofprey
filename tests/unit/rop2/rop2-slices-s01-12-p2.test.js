@@ -2864,6 +2864,8 @@ function mapUrl(urlPath) {
   if (urlPath === '/styles.css') return join(PUB, 'styles.css');
   if (urlPath.startsWith('/assets2/') || urlPath.startsWith('/assets/')
       || urlPath.startsWith('/icons/')) return join(PUB, urlPath.slice(1));
+  if (urlPath === '/tests/helpers/legacy-canvas2d-renderer.js') return join(ROOT, 'tests/helpers/legacy-canvas2d-renderer.js');
+  if (urlPath === '/tests/helpers/legacy-native-mask.js') return join(ROOT, 'tests/helpers/legacy-native-mask.js');
   if (urlPath.startsWith('/src/') && urlPath.endsWith('.js')) return join(ROOT, urlPath.slice(1));
   return null;
 }
@@ -2931,7 +2933,7 @@ test('S03-01 Room 0 post-intro presentation normalizes RGB565 channels (0x18c5 -
     await page.goto(`${origin}/__s03_room0.html`, { waitUntil: 'domcontentloaded' });
 
     const out = await page.evaluate(async () => {
-      const { Renderer } = await import('/src/render/renderer.js');
+      const { Renderer } = await import('/tests/helpers/legacy-canvas2d-renderer.js');
       const { attachRop2Display } = await import('/src/render/rop1-display.js');
       const { nativeNearestSurfaceFor } = await import('/src/render/native-presentation.js');
       const { createRoP2Boot } = await import('/src/packs/rop2/host/boot.js');

@@ -13,7 +13,7 @@ import { wallHitFromPoint } from '../../../src/minigames/wall.js';
 import { describeCursor } from '../../../src/render/native-cursor.js';
 import { hitTestHudBottom, HUD_CHILD_DIMS, HUD_TOUCH_DIMS, planHudForSnapshot } from '../../../src/render/native-hud.js';
 import { BACKDROP_DIM_ALPHA, backdropAlphaForCounter, mainMenuPlan, newGamePlan } from '../../../src/render/native-title-menu.js';
-import { Renderer } from '../../../src/render/renderer.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { TITLE_FRAME_COUNT, titleDrawList, titleLayout } from '../../../src/render/title.js';
 import { bgmAudio, groupChildren, loadManifest, singleImage } from '../../../src/resources/assets.js';
 import { loadMaps } from '../../../src/resources/maps.js';
@@ -4025,7 +4025,7 @@ test('S07-V01: pack1 loader-6 barrier preloads loadGameEtc records with consumer
   await context.preflightNativeCursorLoad();
   // loadGameEtc 0x5bebc (literals 0x5bf08..0x5bf20 -> 0x6e840 p/RMNI, 0x6e848 p/RMNT, 0x6e850 p/_IMG_G_UI)
   // is drawn by the port from the same cache with no options (menu preflight src/app.js:12763,
-  // HUD ui src/render/renderer.js:1123): every child key must already be resident.
+  // HUD ui in the legacy Canvas2D renderer): every child key must already be resident.
   for (const name of ['p/RMNI', 'p/RMNT', 'p/_IMG_G_UI']) {
     const keys = expectedKeysForRecord(name, renderer);
     assert.ok(keys.length > 0, `${name} must have children in shipped manifest`);

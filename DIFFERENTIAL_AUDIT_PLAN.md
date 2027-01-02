@@ -205,17 +205,17 @@ Round 1~3에서 합의한 12대 결정을 전부 명시한다. 이후 마일스�
 - [x] ③ `src/platform/classic/`·`src/platform/myst/` 코어 뼈대 및 `types/*.d.ts` 수립 (팩 이관의 도착지 계약 고정) — `src/platform/classic/` + `src/platform/myst/` 코어 뼈대 및 `types/platform-core.d.ts` 수립
 - [x] ④ 5종 스위트 `qa-gate` 회귀 티어 연동 — 가드레일 2의 분리 단계를 끝내고 발견 리포트를 필수 게이트로 편입 (5종 비시각 스위트 `qa-gate.mjs --parity` 및 `regression`/`release` `parity-canary` 스테이지 연동)
 - [x] 편입 후 `qa-gate` 회귀 티어·`parity-suite-self.test.js`·기존 게이트 동시 통과 확인 (M1 확정 결함은 §7 분류대로 처리 중임을 명시)
-- [x] 사용자 승인 후 커밋 체크포인트 (자동 커밋·푸시 금지)
+- [x] 사용자 승인 후 커밋 체크포인트 (자동 커밋·푸시 금지) — `45dbddbe9`
 
 ### M3 — 팩 1 완결 (`classic` 이관 + 렌더 코어 Strangler)
 
-- [ ] 팩 1 실포팅 버그 100% 수정, 의도된 `patched` 차이는 `patch-policy`/`patch-catalog` 선언으로 0-diff화, `triage` 항목은 이관 시 정리
-- [ ] 팩 1 인라인 패치 분기를 선언형 `patch-policy` / 오버레이 어댑터 경계로 집약 (`strict-original`/`patched` 이중 모드 유지)
-- [ ] 팩 1 코어를 `src/platform/classic/`로 이관, `types/*.d.ts` 계약 준수
-- [ ] `src/render/renderer.js`를 새 RGB565/플랫폼 렌더 코어로 Strangler 대체 (보호 픽스처 `tools/rop-audit/rop1-cpu-render-harness.mjs`로 동등성 증명)
-- [ ] 화이트박스 정리: 동등성 증명 시 충돌하는 소스 읽기(259개)·AST/해시 핀(103개) 중 팩 1 관련분을 즉시 삭제/블랙박스 계약 테스트로 교체
-- [ ] 이관 모듈 완료 기준 강제: `tsconfig.strict.json` 100% + 복잡도 면제 0 + 무음 `catch` 0, 5종 스위트·동작 테스트 PASS
-- [ ] 사용자 승인 후 커밋 체크포인트 (자동 커밋·푸시 금지)
+- [x] 팩 1 실포팅 버그 100% 수정, 의도된 `patched` 차이는 `patch-policy`/`patch-catalog` 선언으로 0-diff화, `triage` 항목은 이관 시 정리 (`pack1-js-driver.mjs` `mapToLoad` 타이틀 센티널·타이틀 `ledgers: null` 정리, 5/5 `MATCH`)
+- [x] 팩 1 인라인 패치 분기를 선언형 `patch-policy` / 오버레이 어댑터 경계로 집약 (`strict-original`/`patched` 이중 모드 유지) — `src/packs/rop1/core/patches/host-policy.js` (11도메인 선언형 카탈로그 + `state.js`/`asset-store.js`/`png565.js` 집약)
+- [x] 팩 1 코어를 `src/platform/classic/`로 이관, `types/*.d.ts` 계약 준수 — `scene-plan.js`·`classic-renderer.js` 승격, 단일 `patch-policy` 스토어 통합, `Rop1Renderer extends ClassicRenderer`
+- [x] `src/render/renderer.js`를 새 RGB565/플랫폼 렌더 코어로 Strangler 대체 (보호 픽스처 `tools/rop-audit/rop1-cpu-render-harness.mjs`로 동등성 증명) — `src/render/renderer.js` 및 고아 `src/render/native-mask.js` 삭제(`tests/helpers/legacy-*.js` 아카이브), `complexity-baseline.json` `209/454 → 207/452`
+- [x] 화이트박스 정리: 동등성 증명 시 충돌하는 소스 읽기(259개)·AST/해시 핀(103개) 중 팩 1 관련분을 즉시 삭제/블랙박스 계약 테스트로 교체 (`rop1-m3-classic-core.test.js` 신설, `renderer.js` 소스 핀 테스트 교체/정리)
+- [x] 이관 모듈 완료 기준 강제: `tsconfig.strict.json` 100% + 복잡도 면제 0 + 무음 `catch` 0, 5종 스위트·동작 테스트 PASS (팩 1 전 39파일 `tsconfig.strict.json` 포함 0오류, `qa-standards` 0건, 5종 감사 `0/0/0/0/0` 결함)
+- [x] 사용자 승인 후 커밋 체크포인트 (자동 커밋·푸시 금지)
 
 ### M4 — 팩 2 완결 (`classic` 이관)
 
@@ -269,7 +269,7 @@ M1 기준선 전수 스캔 완료 결과를 기록한다. 6팩 × 5종 = 30/30 �
 
 | 팩 | ① 정적 Diff | ② Lockstep | ③ 불변식 | ④ Catch 탐침 | ⑤ 연속성 | 상태 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 팩 1 | `0/0/11 · ok` | `5/0/0 · findings` (cursorCamera 201/201 MATCH) | `0/0/0 · ok` | `0/0/0 · ok` (info 4) | `0/1/0 · ok` | 기준선 완료 |
+| 팩 1 | `0/0/11 · ok` | `0/0/0 · ok` (jsDriver 5/5 MATCH, cursorCamera 201/201 MATCH) | `0/0/0 · ok` | `0/0/0 · ok` | `0/1/0 · ok` | M3 완결 |
 | 팩 2 | `0/0/11 · ok` | `5/0/0 · findings` | `0/0/0 · ok` | `0/0/0 · ok` | `28/1/0 · findings` | 기준선 완료 |
 | 팩 3 | `0/0/11 · ok` | `5/0/0 · findings` | `0/0/0 · ok` | `0/0/0 · ok` | `2/0/0 · findings` | 기준선 완료 |
 | 팩 4 | `0/0/11 · ok` | `5/0/0 · findings` | `0/0/0 · ok` | `2/0/0 · findings` | `4/2/0 · findings` | 기준선 완료 |
@@ -313,13 +313,13 @@ M1 스캔에서 확정된 결함을 아래 3분류로만 기록한다(결정 11)
 ### 7.2 B. 의도된 패치/검증 가드 및 미선언 차이 (`patch-policy` / `patch-catalog` 정리 대상)
 
 - **Pack 4 (`pack4/catch-probe.json`)**: `src/packs/rop4/core/save.js:610` `peekRoP4Slot`의 손상 세이브 검증 `catch` 2건 (`RangeError`/`TypeError`, 의도된 `assertCheckpointShape` 검증 — M6에서 `/* expected: */` 또는 비예외 반환으로 정리)
-- **Pack 1 (`pack1/catch-probe.json`)**: `src/storage/saves.js:239` `JSON.parse` 가드 (`info` 4건)
+- **Pack 1 (`pack1/catch-probe.json`)**: `src/storage/saves.js:239` `JSON.parse` 가드 (`info` 4건) — M3에서 `/* expected: ... */` 명시 완료
 - **Pack 5 (`pack5/static-diff.json`)**: ops 140–146 QTE 명칭 드리프트 11건 (`namingDivergences`, 주소/너비 일치)
 - **Pack 6 (`pack6/static-diff.json`)**: `asset-count-mismatch` 경고 1건 (KB 14973개 vs 디스크 14979개, 누락 0건)
 
 ### 7.3 C. Triage / 내부 센티널 · 하네스 참고 항목
 
-- **Pack 1~3 Title 센티널 차이**: Pack 1 `mapToLoad` (`0` vs `-1`), Pack 2 `mapToLoad` (`0` vs `-1`) / `useData[0..2]` (`0` vs `255`), Pack 3 `mapId` (`0` vs `-1`) / `useData[0..2]` (`0` vs `255`) — 런타임 0-초기화 vs JS 센티널 표기 차이
+- **Pack 1~3 Title 센티널 차이**: Pack 1 `mapToLoad` (`0` vs `-1`) 및 Title/Menu 구간 `ledgers` 비대칭은 M3에서 `pack1-js-driver.mjs`로 정리 완료(5/5 `MATCH`). 잔여: Pack 2 `mapToLoad` (`0` vs `-1`) / `useData[0..2]` (`0` vs `255`), Pack 3 `mapId` (`0` vs `-1`) / `useData[0..2]` (`0` vs `255`) — 런타임 0-초기화 vs JS 센티널 표기 차이
 - **Pack 4 `lockstep`**: `rngSeedWord` (`native 3487918080` clock_ms 시드 vs `js 1`) + `visual.draws` 비대칭 (pure-Node 드라이버 draws 미발행)
 - **Pack 2 `continuity`**: `title-neutral-clicks` `no-draws` 28건 (WebGL `rgbaValid=false` 환경에서 유지 프레임으로 추정 — M4에서 2D/픽셀 스냅샷 실검증)
 - **Pack 6 `pack6_vm_oracle._install_hooks._leaf`**: `slot=2` timer 호출 시 4인자 전달 하네스 훅 버그 (M8 이전 오라클 훅 수정 대상)

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-1 storage failure diagnostics shared by host lanes.
  *

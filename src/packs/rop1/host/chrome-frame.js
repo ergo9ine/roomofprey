@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-1 chrome / frame surface lane (Wave 4 Option A, Stage 4B-1).
  *
@@ -116,7 +117,9 @@ function domOf(c) {
   return c?.dom ?? c?.state?.dom ?? {};
 }
 
-/** Resolve the owner document from the boot DOM handles or the global. */
+/** Resolve the owner document from the boot DOM handles or the global.
+ * @param {any} c
+ */
 function docOf(c) {
   const dom = domOf(c);
   const node = dom?.canvas ?? dom?.frameWrap ?? dom?.status ?? null;
@@ -129,7 +132,11 @@ function docOf(c) {
   }
 }
 
-/** Prefer a boot-captured handle, then fall back to a document lookup. */
+/** Prefer a boot-captured handle, then fall back to a document lookup.
+ * @param {any} c
+ * @param {any} key
+ * @param {any} id
+ */
 function elementOf(c, key, id) {
   const dom = domOf(c);
   const direct = dom ? dom[key] : null;
@@ -320,7 +327,9 @@ function gameTouchClock(c) {
   return rop1WallNow(c);
 }
 
-/** Host consoles are absent in some harnesses; never fail because of a log. */
+/** Host consoles are absent in some harnesses; never fail because of a log.
+ * @param {any} error
+ */
 function logHostError(error) {
   try {
     globalThis.console?.error?.(error);
@@ -396,7 +405,9 @@ export function activeScreenOrientation() {
   }
 }
 
-/** Latch a proven orientation acceptance into the chrome owner. */
+/** Latch a proven orientation acceptance into the chrome owner.
+ * @param {any} c
+ */
 function holdOrientationLock(c) {
   if (c?.state?.chrome) c.state.chrome.orientationLockHeld = true;
   if (!c) STANDALONE_CHROME.orientationLockHeld = true;
@@ -436,7 +447,9 @@ export function lockActiveOrientation(c = null) {
   return lockScreenOrientation(activeScreenOrientation(), c);
 }
 
-/** Install the Keyboard Lock Escape hold (S24-07, pack 1 only). */
+/** Install the Keyboard Lock Escape hold (S24-07, pack 1 only).
+ * @param {any} c
+ */
 function lockEscapeWhileFullscreen(c) {
   try {
     if (packIdOf(c) !== 1) return;
@@ -453,7 +466,9 @@ function lockEscapeWhileFullscreen(c) {
   }
 }
 
-/** Lock to the active pack's manifest orientation after entering fullscreen. */
+/** Lock to the active pack's manifest orientation after entering fullscreen.
+ * @param {any} c
+ */
 function lockOrientationForFullscreen(c) {
   try {
     const win = winOf(c);
@@ -472,7 +487,10 @@ function lockOrientationForFullscreen(c) {
   }
 }
 
-/** Report fullscreen unavailability without the reload-only error panel. */
+/** Report fullscreen unavailability without the reload-only error panel.
+ * @param {any} c
+ * @param {any} silent
+ */
 function fullscreenFailNotice(c, silent) {
   // S24-V02: automatic (silent) attempts never overwrite #status.
   if (silent) {
@@ -568,6 +586,7 @@ function installFullscreenReleaseListener(c) {
  * ------------------------------------------------------------------ */
 
 /** Halt/error boundary message: halt errors are the explicit
+  * @param {any} error
  *  not-ported-yet boundary; every other runtime exception is an error. */
 export function boundaryMessage(error) {
   return (error?.isHaltBoundary === true || error instanceof GameHaltError)
@@ -586,7 +605,7 @@ function loadToken(c) {
 }
 
 /** Pure resave-ownership decision (consumed by the retry control below). */
-export function frameErrorResaveDecision({ sameSession, gateCurrent, menuOpen } = {}) {
+export function frameErrorResaveDecision({ sameSession, gateCurrent, menuOpen } = /** @type {any} */ ({})) {
   if (!sameSession || !gateCurrent) return 'retire';
   if (menuOpen) return 'retire';
   return 'resave';
@@ -617,7 +636,11 @@ export function frameErrorOwnsGameplay(c = null) {
   }
 }
 
-/** Mark the selected recovery action for pack 1 (inverted colours, no focus ring). */
+/** Mark the selected recovery action for pack 1 (inverted colours, no focus ring).
+ * @param {any} retry
+ * @param {any} cont
+ * @param {any} selected
+ */
 function markFrameErrorSelected(retry, cont, selected) {
   try {
     if (retry) retry.classList?.toggle?.('is-selected', selected === retry);
@@ -742,6 +765,10 @@ function frameErrorCoveredFocus(c, mode) {
     const doc = docOf(c);
     if (!doc) return false;
     const active = doc.activeElement ?? null;
+    /**
+     * @param {any} node
+     * @returns {any}
+     */
     const inside = (node) => Boolean(node && active
       && (node === active || (typeof node.contains === 'function' && node.contains(active))));
     const pack1 = packIdOf(c) === 1;
@@ -756,7 +783,9 @@ function frameErrorCoveredFocus(c, mode) {
   }
 }
 
-/** @param {any} c */
+/** @param {any} c
+ * @param {any} error
+ */
 function reportChromeError(c, error) {
   try {
     c?.api?.reportError?.(error, loadToken(c));
@@ -765,7 +794,9 @@ function reportChromeError(c, error) {
   }
 }
 
-/** Retire a stale recovery view without writing into a newer owner. */
+/** Retire a stale recovery view without writing into a newer owner.
+ * @param {any} c
+ */
 function retireFrameErrorView(c) {
   try {
     chromeState(c).lastPanelSig = null;
@@ -775,7 +806,10 @@ function retireFrameErrorView(c) {
   }
 }
 
-/** The live quit owner still owns the same session/frame/menu. */
+/** The live quit owner still owns the same session/frame/menu.
+ * @param {any} c
+ * @param {any} owner
+ */
 function quitSaveOwnerCurrent(c, owner) {
   if (!owner) return false;
   const state = c?.state;
@@ -787,7 +821,9 @@ function quitSaveOwnerCurrent(c, owner) {
   return nativeMenuIsOpen(c);
 }
 
-/** S15-04: the Quit-tab retry starts a NEW legitimate save over the same owner. */
+/** S15-04: the Quit-tab retry starts a NEW legitimate save over the same owner.
+ * @param {any} c
+ */
 function retryQuitSave(c) {
   const owner = chromeState(c).frameErrorOwner;
   hideFrameError(c);
@@ -803,13 +839,15 @@ function retryQuitSave(c) {
   }
   try {
     const pending = c?.api?.quitMenuSave?.();
-    if (pending && typeof pending.catch === 'function') pending.catch((error) => reportChromeError(c, error));
+    if (pending && typeof pending.catch === 'function') pending.catch(/** @type {(error: any) => any} */ ((error) => reportChromeError(c, error)));
   } catch (error) {
     reportChromeError(c, error);
   }
 }
 
-/** Retry a failed quick save through the production entry (single-write rules). */
+/** Retry a failed quick save through the production entry (single-write rules).
+ * @param {any} c
+ */
 function retryQuickSave(c) {
   const owner = chromeState(c).frameErrorOwner;
   hideFrameError(c);
@@ -834,7 +872,9 @@ function retryQuickSave(c) {
   }
 }
 
-/** Repaint the current view without discarding unsaved gameplay. */
+/** Repaint the current view without discarding unsaved gameplay.
+ * @param {any} c
+ */
 function continueFromFrameError(c) {
   hideFrameError(c);
   try {
@@ -849,7 +889,9 @@ function continueFromFrameError(c) {
   }
 }
 
-/** Shared retry-click dispatcher (reads the live mode at click time). */
+/** Shared retry-click dispatcher (reads the live mode at click time).
+ * @param {any} c
+ */
 function onFrameErrorRetry(c) {
   const mode = chromeState(c).frameErrorRetryMode;
   if (mode === 'resave-quit') {
@@ -889,7 +931,10 @@ function bindFrameErrorContinue(c, cont) {
   }
 }
 
-/** Focusin listener: Tab and pointer focus move the pack-1 inverted marking. */
+/** Focusin listener: Tab and pointer focus move the pack-1 inverted marking.
+ * @param {any} c
+ * @param {any} el
+ */
 function bindFrameErrorFocusIn(c, el) {
   try {
     if (packIdOf(c) !== 1 || !el || typeof el.addEventListener !== 'function') return;
@@ -899,7 +944,7 @@ function bindFrameErrorFocusIn(c, el) {
     } catch {
       /* expected: dataset is best-effort */
     }
-    el.addEventListener('focusin', (event) => {
+    el.addEventListener('focusin', /** @type {(event: any) => any} */ ((event) => {
       try {
         if (packIdOf(c) !== 1) return;
         if (!GAMEPLAY_OWNING_MODES.includes(chromeState(c).frameErrorRetryMode)) return;
@@ -913,13 +958,19 @@ function bindFrameErrorFocusIn(c, el) {
       } catch {
         /* expected: marking is best-effort */
       }
-    });
+    }));
   } catch {
     /* expected: focusin binding is best-effort */
   }
 }
 
-/** Mark the visible recovery control from the moment the panel opens. */
+/** Mark the visible recovery control from the moment the panel opens.
+ * @param {any} c
+ * @param {any} el
+ * @param {any} retry
+ * @param {any} cont
+ * @param {any} mode
+ */
 function syncFrameErrorSelection(c, el, retry, cont, mode) {
   try {
     if (packIdOf(c) !== 1) return;
@@ -945,7 +996,13 @@ function syncFrameErrorSelection(c, el, retry, cont, mode) {
   }
 }
 
-/** Style/focus the retry control and hand it to the visible recovery owner. */
+/** Style/focus the retry control and hand it to the visible recovery owner.
+ * @param {any} c
+ * @param {any} el
+ * @param {any} mode
+ * @param {any} options
+ * @param {any} focusWasCovered
+ */
 function styleFrameErrorRetry(c, el, mode, options, focusWasCovered) {
   const retry = typeof el.querySelector === 'function' ? el.querySelector('[data-frame-error-retry]') : null;
   bindFrameErrorRetry(c, retry);
@@ -972,7 +1029,12 @@ function styleFrameErrorRetry(c, el, mode, options, focusWasCovered) {
   }
 }
 
-/** Style/focus the Continue control (usable return without discarding play). */
+/** Style/focus the Continue control (usable return without discarding play).
+ * @param {any} c
+ * @param {any} el
+ * @param {any} mode
+ * @param {any} options
+ */
 function styleFrameErrorContinue(c, el, mode, options) {
   const cont = typeof el.querySelector === 'function' ? el.querySelector('[data-frame-error-continue]') : null;
   bindFrameErrorContinue(c, cont);
@@ -1090,7 +1152,7 @@ export function hideFrameError(c = null) {
  */
 export function canLeaveToMenu(snap) {
   if (!snap || snap.error) return false;
-  const live = (Array.isArray(snap.queue) ? snap.queue : []).filter((entry) => entry.pc < entry.length);
+  const live = (Array.isArray(snap.queue) ? snap.queue : []).filter(/** @type {(entry: any) => any} */ ((entry) => entry.pc < entry.length));
   const eventWaits = ['delay', 'animation', 'image', 'yield', 'yieldTo', 'camera', 'cursor',
     'effect', 'fade', 'fade44', 'shake', 'title', 'dialogue', 'popup', 'select'];
   if (live.length > 0 || eventWaits.includes(snap.wait)) return false;
@@ -1132,6 +1194,10 @@ export function focusPanelButton(panel) {
  */
 export function focusTransferButton(panel, selectedSlot) {
   if (!panel || typeof panel.querySelector !== 'function') return focusPanelButton(panel);
+  /**
+   * @param {any} slot
+   * @returns {any}
+   */
   const bySlot = (slot) => {
     try {
       return panel.querySelector(`button[data-action="transfer"][data-slot="${slot}"]`);
@@ -1223,12 +1289,17 @@ export function resolveKeyFocusModality(event, c = null) {
   return null;
 }
 
-/** Native-layer ring visibility for a modality value: Tab only. */
+/** Native-layer ring visibility for a modality value: Tab only.
+ * @param {any} modality
+ */
 export function shouldShowNativeFocusRing(modality) {
   return modality === FOCUS_MODALITY_TAB;
 }
 
-/** Apply a modality value to the root element; invalid values are ignored. */
+/** Apply a modality value to the root element; invalid values are ignored.
+ * @param {any} root
+ * @param {any} modality
+ */
 export function applyFocusModality(root, modality) {
   if (modality !== FOCUS_MODALITY_TAB
     && modality !== FOCUS_MODALITY_GAME
@@ -1256,6 +1327,10 @@ export function installFocusModality(doc = null, c = null) {
   if (!owner || typeof owner.addEventListener !== 'function') return null;
   const root = owner.documentElement;
   if (!root || typeof root !== 'object') return null;
+  /**
+   * @param {any} event
+   * @returns {any}
+   */
   const onKeyDown = (event) => {
     const next = resolveKeyFocusModality(event, c);
     if (next) applyFocusModality(root, next);
@@ -1309,7 +1384,9 @@ function safePopupModel(c) {
   }
 }
 
-/** Cheap pre-paint availability gate (manifest + sprite presence, no decode). */
+/** Cheap pre-paint availability gate (manifest + sprite presence, no decode).
+ * @param {any} c
+ */
 function nativeMenuArtAvailable(c) {
   const assets = c?.state?.assets ?? null;
   const manifest = assets?.manifest ?? null;
@@ -1324,7 +1401,9 @@ function nativeMenuArtAvailable(c) {
   return sprites.has('s/RCNO');
 }
 
-/** Snapshot fields of the panel signature (identity-affecting VM mirrors). */
+/** Snapshot fields of the panel signature (identity-affecting VM mirrors).
+ * @param {any} snap
+ */
 function panelSnapshotSignature(snap) {
   return [
     snap?.mapId ?? null, snap?.wait ?? null, snap?.funcId ?? null, snap?.pc ?? null,
@@ -1333,7 +1412,9 @@ function panelSnapshotSignature(snap) {
   ];
 }
 
-/** World/timer fields of the panel signature. */
+/** World/timer fields of the panel signature.
+ * @param {any} snap
+ */
 function panelWorldSignature(snap) {
   return [
     snap?.timer ?? null, snap?.bgImageId ?? null, snap?.bgInvertCount ?? null,
@@ -1341,7 +1422,9 @@ function panelWorldSignature(snap) {
   ];
 }
 
-/** Screen/session fields of the panel signature. */
+/** Screen/session fields of the panel signature.
+ * @param {any} c
+ */
 function panelScreenSignature(c) {
   const state = c?.state ?? null;
   const screen = state?.screen ?? null;
@@ -1349,19 +1432,26 @@ function panelScreenSignature(c) {
   return [screen?.screen ?? 'loading', session?.paused === true, session?.halt?.message ?? null];
 }
 
-/** Minigame fields of the panel signature. */
+/** Minigame fields of the panel signature.
+ * @param {any} c
+ */
 function panelMinigameSignature(c) {
   const mg = c?.state?.minigame?.mg ?? null;
   return [mg?.id ?? null, mg?.miniPaused ?? null];
 }
 
-/** Menu/profile fields of the panel signature. */
+/** Menu/profile fields of the panel signature.
+ * @param {any} c
+ * @param {any} profile
+ */
 function panelMenuSignature(c, profile) {
   const menu = c?.state?.menu ?? null;
   return [profile ? unlockedEndingIds(profile) : null, menu?.transferDraft ?? null, menu?.useCursorArmed === true];
 }
 
-/** Minimap/native-menu fields of the panel signature. */
+/** Minimap/native-menu fields of the panel signature.
+ * @param {any} c
+ */
 function panelLayerSignature(c) {
   const api = c?.api ?? null;
   const acquire = c?.state?.acquire ?? null;
@@ -1372,7 +1462,10 @@ function panelLayerSignature(c) {
   ];
 }
 
-/** Panel signature: remount DOM panels only when visible state changes. */
+/** Panel signature: remount DOM panels only when visible state changes.
+ * @param {any} [c]
+ * @returns {string | null}
+ */
 export function panelSignature(c = null) {
   if (!c?.state?.assets?.catalogs) return null;
   const snap = c?.state?.session?.lastSnap ?? null;
@@ -1430,7 +1523,9 @@ function panelHandles(c) {
   ];
 }
 
-/** Exclusive splash owner: no panel content is mounted or shown early. */
+/** Exclusive splash owner: no panel content is mounted or shown early.
+ * @param {any} c
+ */
 function syncSplashPanels(c) {
   for (const panel of panelHandles(c)) {
     if (panel) panel.hidden = true;
@@ -1438,7 +1533,11 @@ function syncSplashPanels(c) {
   c?.api?.syncTitleLayer?.();
 }
 
-/** Title screen: the original rows own every title entry path. */
+/** Title screen: the original rows own every title entry path.
+ * @param {any} c
+ * @param {any} doc
+ * @param {any} showEvidence
+ */
 function syncTitlePanels(c, doc, showEvidence) {
   const panelSaves = elementOf(c, 'panelSaves', 'panel-saves');
   const panelProfile = elementOf(c, 'panelProfile', 'panel-profile');
@@ -1461,7 +1560,11 @@ function syncTitlePanels(c, doc, showEvidence) {
   c?.api?.syncAcquireLayer?.();
 }
 
-/** Choice panel: native owner hides the legacy list; otherwise keep fallback. */
+/** Choice panel: native owner hides the legacy list; otherwise keep fallback.
+ * @param {any} c
+ * @param {any} doc
+ * @param {any} lastSnap
+ */
 function syncChoicePanel(c, doc, lastSnap) {
   c?.api?.syncChoiceOwner?.();
   const panelChoice = elementOf(c, 'panelChoice', 'panel-choice');
@@ -1480,6 +1583,7 @@ function syncChoicePanel(c, doc, lastSnap) {
   }
   const model = lastSnap.wait === 'select' ? describeChoice(lastSnap) : null;
   mountChoice(doc, panelChoice, model, {
+    /** @param {any} index */
     onChoose: (index) => {
       c?.api?.unlockAudio?.();
       c?.api?.chooseOption?.(index);
@@ -1493,7 +1597,11 @@ function isNativePopupType(popup) {
   return Boolean(popup) && (popup.type === 0 || popup.type === 1 || popup.type === 2);
 }
 
-/** Popup panel: original acquisition frames hide the legacy duplicate. */
+/** Popup panel: original acquisition frames hide the legacy duplicate.
+ * @param {any} c
+ * @param {any} doc
+ * @param {any} lastSnap
+ */
 function syncPopupPanel(c, doc, lastSnap) {
   const panelPopup = elementOf(c, 'panelPopup', 'panel-popup');
   if (!panelPopup) return;
@@ -1507,6 +1615,7 @@ function syncPopupPanel(c, doc, lastSnap) {
   }
   const model = lastSnap.wait === 'popup' ? safePopupModel(c) : null;
   mountPopup(doc, panelPopup, model, {
+    /** @param {any} type */
     onDismiss: (type) => {
       c?.api?.unlockAudio?.();
       c?.api?.dismissPopupOfType?.(type);
@@ -1548,7 +1657,11 @@ function syncGameNoticePanel(c, doc) {
   panelNotice.hidden = pending === null;
 }
 
-/** Read-only evidence panels (never mounted visible in ordinary play). */
+/** Read-only evidence panels (never mounted visible in ordinary play).
+ * @param {any} c
+ * @param {any} doc
+ * @param {any} showEvidence
+ */
 function syncGameEvidencePanels(c, doc, showEvidence) {
   const lastSnap = c?.state?.session?.lastSnap ?? null;
   const catalogs = c?.state?.assets?.catalogs ?? null;
@@ -1576,7 +1689,9 @@ function syncGameEvidencePanels(c, doc, showEvidence) {
   }
 }
 
-/** @param {any} c */
+/** @param {any} c
+ * @param {any} doc
+ */
 function syncMinimapPanel(c, doc) {
   const panelMinimap = elementOf(c, 'panelMinimap', 'panel-minimap');
   if (!panelMinimap) return;
@@ -1641,13 +1756,19 @@ function syncSaveSlotsPanel(c, doc) {
   mountSaveSlots(doc, panelSaves, describeSaveSlots(listSaves(storageOf(c), {
     fingerprint: c?.state?.assets?.fingerprint ?? null,
   })), {
+    /** @param {any} slot */
     onSave: (slot) => { c?.api?.saveToSlot?.(slot); },
+    /** @param {any} slot */
     onLoad: (slot) => { c?.api?.loadFromSlot?.(slot); },
   });
   panelSaves.hidden = false;
 }
 
-/** Game screen evidence/tool panels and the native layer syncs. */
+/** Game screen evidence/tool panels and the native layer syncs.
+ * @param {any} c
+ * @param {any} doc
+ * @param {any} showEvidence
+ */
 function syncGameToolPanels(c, doc, showEvidence) {
   syncMinimapPanel(c, doc);
   syncProfilePanel(c, doc);
@@ -1660,7 +1781,9 @@ function syncGameToolPanels(c, doc, showEvidence) {
   c?.api?.syncNativeChoiceLayer?.();
 }
 
-/** Screen-signature gate: splash/title/game only, visible changes only. */
+/** Screen-signature gate: splash/title/game only, visible changes only.
+ * @param {any} c
+ */
 function panelsShouldSync(c) {
   if (!c?.state?.assets?.catalogs) return false;
   const screenName = c?.state?.screen?.screen ?? 'loading';
@@ -1672,7 +1795,10 @@ function panelsShouldSync(c) {
   return true;
 }
 
-/** Mount every panel that belongs to the current non-splash screen. */
+/** Mount every panel that belongs to the current non-splash screen.
+ * @param {any} c
+ * @param {any} doc
+ */
 function syncScreenPanels(c, doc) {
   const screenName = c?.state?.screen?.screen;
   const panelMinigame = elementOf(c, 'panelMinigame', 'panel-minigame');
@@ -1695,7 +1821,10 @@ function syncScreenPanels(c, doc) {
   syncGameToolPanels(c, doc, showEvidence);
 }
 
-/** Update panels from the latest snapshot (visible state changes only). */
+/** Update panels from the latest snapshot (visible state changes only).
+ * @param {any} [c]
+ * @returns {void}
+ */
 function syncPanels(c = null) {
   if (!panelsShouldSync(c)) return;
   if (c?.state?.screen?.screen === 'splash') {
@@ -1746,12 +1875,19 @@ function chromeFlags(c) {
   };
 }
 
-/** One chrome button handle by boot key / document id. */
+/** One chrome button handle by boot key / document id.
+ * @param {any} c
+ * @param {any} key
+ * @param {any} id
+ */
 function chromeButton(c, key, id) {
   return elementOf(c, key, id);
 }
 
-/** Title/start buttons (legacy entry hidden while the native menu owns title). */
+/** Title/start buttons (legacy entry hidden while the native menu owns title).
+ * @param {any} c
+ * @param {any} flags
+ */
 function syncChromeTitleButtons(c, flags) {
   const state = c?.state ?? null;
   const titleMenu = state?.title?.titleMenu ?? null;
@@ -1766,7 +1902,10 @@ function syncChromeTitleButtons(c, flags) {
   if (flags.inSplash && startBtn) startBtn.disabled = true;
 }
 
-/** New-cycle button (gated native menu: ending 1 only). */
+/** New-cycle button (gated native menu: ending 1 only).
+ * @param {any} c
+ * @param {any} flags
+ */
 function syncChromeNewCycleButton(c, flags) {
   const state = c?.state ?? null;
   const catalogs = state?.assets?.catalogs ?? null;
@@ -1778,7 +1917,10 @@ function syncChromeNewCycleButton(c, flags) {
     : !(flags.inTitle && catalogs && canStartNewCycle(currentProfileSafe(c)));
 }
 
-/** Title/start/new-cycle/next buttons. */
+/** Title/start/new-cycle/next buttons.
+ * @param {any} c
+ * @param {any} flags
+ */
 function syncChromeNavButtons(c, flags) {
   const nextBtn = chromeButton(c, 'nextBtn', 'btn-next');
   syncChromeTitleButtons(c, flags);
@@ -1786,7 +1928,10 @@ function syncChromeNavButtons(c, flags) {
   if (nextBtn) nextBtn.hidden = !(flags.waitingDialogue || flags.waitingPopup);
 }
 
-/** Pause/bag/character/keyword/quicksave/minimap buttons. */
+/** Pause/bag/character/keyword/quicksave/minimap buttons.
+ * @param {any} c
+ * @param {any} flags
+ */
 function syncChromeActionButtons(c, flags) {
   const pack1 = packIdOf(c) === 1;
   const paused = c?.state?.session?.paused === true;
@@ -1806,13 +1951,18 @@ function syncChromeActionButtons(c, flags) {
   if (pauseBtn) pauseBtn.textContent = paused ? '계속' : '일시정지';
 }
 
-/** Update buttons from the latest snapshot. */
+/** Update buttons from the latest snapshot.
+ * @param {any} c
+ * @param {any} flags
+ */
 function syncChromeButtons(c, flags) {
   syncChromeNavButtons(c, flags);
   syncChromeActionButtons(c, flags);
 }
 
-/** Native frame only: keep the external browser button bank out of sight. */
+/** Native frame only: keep the external browser button bank out of sight.
+ * @param {any} c
+ */
 function hideNativeBankChrome(c) {
   const pack1 = packIdOf(c) === 1;
   const buttons = [
@@ -1852,7 +2002,10 @@ function hideNativeBankChrome(c) {
   }
 }
 
-/** Popup live-region mirror (pack-1 native popup has no close instruction). */
+/** Popup live-region mirror (pack-1 native popup has no close instruction).
+ * @param {any} c
+ * @param {any} liveEl
+ */
 function syncPopupLiveRegion(c, liveEl) {
   const model = c?.state?.assets?.catalogs ? safePopupModel(c) : null;
   // SWEEP-RULE: pack-1 native popup close (EventMgr_KeyPressed 0x379b4..0x379cc
@@ -1868,7 +2021,11 @@ function syncPopupLiveRegion(c, liveEl) {
     : `${KEYWORD_HEADING} 알림이 있습니다. 터치나 Enter 키로 닫으세요.`;
 }
 
-/** Dialogue live-region mirror from the laid-out revealed page. */
+/** Dialogue live-region mirror from the laid-out revealed page.
+ * @param {any} c
+ * @param {any} liveEl
+ * @param {any} lastSnap
+ */
 function syncDialogueLiveRegion(c, liveEl, lastSnap) {
   const layout = dialogueLayout(lastSnap, lastSnap.effectSprite !== null);
   if (!layout) return;
@@ -1887,7 +2044,11 @@ function syncDialogueLiveRegion(c, liveEl, lastSnap) {
   }
 }
 
-/** Room-idle live-region mirror. */
+/** Room-idle live-region mirror.
+ * @param {any} c
+ * @param {any} liveEl
+ * @param {any} lastSnap
+ */
 function syncIdleLiveRegion(c, liveEl, lastSnap) {
   // S18-01 + SWEEP-RULE follow-up: native gas countdown is picture digits only
   // (GameFrame_drawTimer 0x3d240 draws 8 DM_DrawImageClip cells, no text API),
@@ -1899,7 +2060,10 @@ function syncIdleLiveRegion(c, liveEl, lastSnap) {
     : (title ? `탐색 중: ${title}. 핫스팟을 터치하거나 방향키로 조사하세요.` : '');
 }
 
-/** Update the live region from the latest snapshot. */
+/** Update the live region from the latest snapshot.
+ * @param {any} c
+ * @param {any} flags
+ */
 function syncChromeLiveRegion(c, flags) {
   const liveEl = liveElement(c);
   if (!liveEl) return;
@@ -1918,7 +2082,9 @@ function syncChromeLiveRegion(c, flags) {
   liveEl.textContent = '';
 }
 
-/** Oracle wait label for the #dialogue-live data attributes. */
+/** Oracle wait label for the #dialogue-live data attributes.
+ * @param {any} flags
+ */
 function oracleWaitState(flags) {
   if (flags.waitingPopup) return 'popup';
   if (flags.waitingDialogue) return 'dialogue';
@@ -1926,7 +2092,10 @@ function oracleWaitState(flags) {
   return flags.lastSnap?.wait ?? '';
 }
 
-/** Non-announced headless oracle: data attributes mirror wait/map. */
+/** Non-announced headless oracle: data attributes mirror wait/map.
+ * @param {any} c
+ * @param {any} flags
+ */
 function syncChromeOracle(c, flags) {
   const liveEl = liveElement(c);
   if (!liveEl || typeof liveEl !== 'object') return;
@@ -2066,7 +2235,10 @@ function notifyHalt(message, c = null) {
  * Lazy read-only inspector
  * ------------------------------------------------------------------ */
 
-/** Build the inspector payload from the live host state (lazy renderer). */
+/** Build the inspector payload from the live host state (lazy renderer).
+ * @param {any} [c]
+ * @returns {void}
+ */
 function buildInspector(c = null) {
   const assets = c?.state?.assets ?? null;
   if (!assets?.manifest) return;
@@ -2093,9 +2265,9 @@ function buildInspector(c = null) {
     inspector.renderInspectorImpl = mod.renderInspector;
     return mod.renderInspector;
   });
-  inspector.inspectorLoadPromise.then((render) => {
+  inspector.inspectorLoadPromise.then(/** @type {(render: any) => any} */ ((render) => {
     if (assets.manifest) render(payload());
-  }).catch(() => { /* expected: inspector import/render failure is non-fatal */ });
+  })).catch(() => { /* expected: inspector import/render failure is non-fatal */ });
 }
 
 /* ------------------------------------------------------------------ *
@@ -2137,7 +2309,11 @@ function pausePlaytimeForHide(c) {
   }
 }
 
-/** Busy-frame early silencing (S21-02): audio is held at the Hide request. */
+/** Busy-frame early silencing (S21-02): audio is held at the Hide request.
+ * @param {any} c
+ * @param {any} delivery
+ * @param {any} lifecycle
+ */
 function earlySilenceForHide(c, delivery, lifecycle) {
   if (packIdOf(c) !== 1 || !delivery.busy) return;
   try {
@@ -2192,7 +2368,9 @@ function flushHideBoundary(c) {
   }
 }
 
-/** NetMenu HideNotify: the ranking overlay retries before the frame pauses. */
+/** NetMenu HideNotify: the ranking overlay retries before the frame pauses.
+ * @param {any} c
+ */
 function notifyRankingHidden(c) {
   const overlay = c?.state?.terminal?.rankingOverlay ?? null;
   if (packIdOf(c) !== 1 || !overlay) return;
@@ -2382,7 +2560,11 @@ function bgmPrepareSuspended(c) {
   }
 }
 
-/** Wake a Hide-suspended preparation (Options-owned or ordinary). */
+/** Wake a Hide-suspended preparation (Options-owned or ordinary).
+ * @param {any} c
+ * @param {any} ownerSuspended
+ * @param {any} snap
+ */
 function wakeShowPreparation(c, ownerSuspended, snap) {
   if (typeof c?.api?.ensureTrack !== 'function' || typeof c?.api?.desiredTrackKey !== 'function') return;
   const token = c?.state?.session?.request;
@@ -2425,7 +2607,9 @@ function charSelOwnsPoint(c) {
   return typeof c?.api?.charSelOwnsPoint === 'function' && c.api.charSelOwnsPoint() === true;
 }
 
-/** Session/minigame Null-Show owners (credits/loader/gameover/mini0/2). */
+/** Session/minigame Null-Show owners (credits/loader/gameover/mini0/2).
+ * @param {any} c
+ */
 function isNullShowSessionOwner(c) {
   if (isOptionsAudioHeld(c)) return true;
   const state = c?.state ?? null;
@@ -2436,7 +2620,9 @@ function isNullShowSessionOwner(c) {
   return Number.isInteger(mg?.id) && (mg.id === 0 || mg.id === 2);
 }
 
-/** Notebook secondary leaves with a Null ShowNotify (char/keyword/help). */
+/** Notebook secondary leaves with a Null ShowNotify (char/keyword/help).
+ * @param {any} c
+ */
 function isNullShowSecondaryOwner(c) {
   const secondary = c?.state?.secondary?.secondary ?? null;
   if (secondary?.phase !== 'ingame') return false;
@@ -2444,7 +2630,9 @@ function isNullShowSecondaryOwner(c) {
   return secondary.kind === 'help';
 }
 
-/** Title owner Null ShowNotify unless the ending gallery is open. */
+/** Title owner Null ShowNotify unless the ending gallery is open.
+ * @param {any} c
+ */
 function isNullShowTitleOwner(c) {
   const state = c?.state ?? null;
   if (state?.screen?.screen !== 'title') return false;
@@ -2452,7 +2640,9 @@ function isNullShowTitleOwner(c) {
   return !titleMenu || titleMenu.state?.view !== 'endings';
 }
 
-/** Null-Show owners install no SM_PlayBg in Show (title/help/mini0/2/...). */
+/** Null-Show owners install no SM_PlayBg in Show (title/help/mini0/2/...).
+ * @param {any} c
+ */
 function isNullShowOwner(c) {
   if (packIdOf(c) !== 1) return false;
   return isNullShowSessionOwner(c)
@@ -2472,7 +2662,10 @@ function resolveNullShowPeriod(c) {
   return !menuCadence && typeof state?.options?.gameTickMs === 'number' ? state.options.gameTickMs : 50;
 }
 
-/** Arm the T+30 main deadline for a Null-Show owner (MyTimer_setTimer 0x4e264). */
+/** Arm the T+30 main deadline for a Null-Show owner (MyTimer_setTimer 0x4e264).
+ * @param {any} c
+ * @param {any} nullShow
+ */
 function armNullShowNativeTimer(c, nullShow) {
   if (!nullShow) return;
   const loop = frameLoopOf(c);
@@ -2499,7 +2692,9 @@ function armNullShowNativeTimer(c, nullShow) {
   }
 }
 
-/** Title menu views whose Show installs a Null ShowNotify (BGM stays held). */
+/** Title menu views whose Show installs a Null ShowNotify (BGM stays held).
+ * @param {any} c
+ */
 function titleShowDeferEligible(c) {
   const state = c?.state ?? null;
   if (packIdOf(c) !== 1 || state?.screen?.screen !== 'title') return false;
@@ -2508,7 +2703,9 @@ function titleShowDeferEligible(c) {
   return NULL_SHOW_TITLE_VIEWS.includes(titleMenu.state?.view);
 }
 
-/** Show owners that must defer BGM to CheckPlayBGM after the resumed flush. */
+/** Show owners that must defer BGM to CheckPlayBGM after the resumed flush.
+ * @param {any} c
+ */
 function menuShowRoute(c) {
   const state = c?.state ?? null;
   if (packIdOf(c) !== 1 || state?.screen?.screen !== 'game') return false;
@@ -2517,7 +2714,10 @@ function menuShowRoute(c) {
   return session?.wait === 'credits' || session?.wait === 'loader';
 }
 
-/** BGM key for this Show (held clip / minigame track / desired track). */
+/** BGM key for this Show (held clip / minigame track / desired track).
+ * @param {any} c
+ * @param {any} route
+ */
 function showAudioKey(c, route) {
   if (route.heldAtShow && route.snap?.bgmKey) return route.snap.bgmKey;
   const mg = c?.state?.minigame?.mg ?? null;
@@ -2527,7 +2727,12 @@ function showAudioKey(c, route) {
   return c?.api?.desiredTrackKey?.();
 }
 
-/** B95 held-clip resume inside Show (position preserved). */
+/** B95 held-clip resume inside Show (position preserved).
+ * @param {any} c
+ * @param {any} ctx
+ * @param {any} nullShow
+ * @param {any} key
+ */
 function heldShowAudioRoute(c, ctx, nullShow, key) {
   // MainFrame_ShowNotify 0x4e234..0x4e280 unconditionally tail-calls
   // ResumeSound 0x5c3c8. With Approved ROP1-B95 (Hide hold-pauses the
@@ -2543,7 +2748,13 @@ function heldShowAudioRoute(c, ctx, nullShow, key) {
   c?.api?.ensureTrack?.(key, ctx.token, { retry: true, nativeShow: true });
 }
 
-/** Deferred nativeBgmResume receipt for a menu-owner Show. */
+/** Deferred nativeBgmResume receipt for a menu-owner Show.
+ * @param {any} c
+ * @param {any} ctx
+ * @param {any} session
+ * @param {any} key
+ * @param {any} intent
+ */
 function nativeBgmResumeRecord(c, ctx, session, key, intent) {
   const state = c?.state ?? null;
   if (session?.wait === 'loader') return { intent, key, session, request: ctx.token, wait: 'loader' };
@@ -2563,7 +2774,12 @@ function nativeBgmResumeRecord(c, ctx, session, key, intent) {
   return { intent, key, session, request: ctx.token, paintSeq: state?.menu?.menuPaintIdentity?.seq };
 }
 
-/** Menu-owner Show: defer the track to CheckPlayBGM after the resumed flush. */
+/** Menu-owner Show: defer the track to CheckPlayBGM after the resumed flush.
+ * @param {any} c
+ * @param {any} ctx
+ * @param {any} session
+ * @param {any} key
+ */
 function menuShowAudioRoute(c, ctx, session, key) {
   // CharInfo/KeywordDsc/CharSel/Help install MainFrame_Null for Show.
   // A player actually released before Show waits for CheckPlayBGM
@@ -2574,7 +2790,12 @@ function menuShowAudioRoute(c, ctx, session, key) {
   loop.nativeBgmResume = nativeBgmResumeRecord(c, ctx, session, key, intent);
 }
 
-/** Game-owner ShowNotify BGM route (B95 hold resume / B146 Options / menu). */
+/** Game-owner ShowNotify BGM route (B95 hold resume / B146 Options / menu).
+ * @param {any} c
+ * @param {any} ctx
+ * @param {any} nullShow
+ * @param {any} route
+ */
 function showAudioRoute(c, ctx, nullShow, route) {
   try {
     const key = showAudioKey(c, route);
@@ -2597,7 +2818,12 @@ function showAudioRoute(c, ctx, nullShow, route) {
   }
 }
 
-/** Consume the retained hide audio and restart/resume the Show BGM owner. */
+/** Consume the retained hide audio and restart/resume the Show BGM owner.
+ * @param {any} c
+ * @param {any} lifecycle
+ * @param {any} nullShow
+ * @param {any} ctx
+ */
 function resumeShowAudio(c, lifecycle, nullShow, ctx) {
   lifecycle.bgmHiddenLive = false;
   lifecycle.bgmEarlySilent = false;
@@ -2647,7 +2873,10 @@ function resumeShowAudio(c, lifecycle, nullShow, ctx) {
   }
 }
 
-/** A deferred Show's owner changed while its audio settlement waited. */
+/** A deferred Show's owner changed while its audio settlement waited.
+ * @param {any} c
+ * @param {any} ctx
+ */
 function showContextStale(c, ctx) {
   const state = c?.state ?? null;
   if (state?.session?.halt) return true;
@@ -2657,7 +2886,11 @@ function showContextStale(c, ctx) {
   return state?.session?.session !== ctx.session;
 }
 
-/** Resume the minigame controller after a Show (deferred ownership checked). */
+/** Resume the minigame controller after a Show (deferred ownership checked).
+ * @param {any} c
+ * @param {any} ctx
+ * @param {any} deferred
+ */
 function resumeShowController(c, ctx, deferred) {
   const state = c?.state ?? null;
   const mg = state?.minigame?.mg ?? null;
@@ -2672,7 +2905,11 @@ function resumeShowController(c, ctx, deferred) {
   target.setActive(true, { appNotification: true });
 }
 
-/** Finish the deferred Show clock/minigame resumption after ownership checks. */
+/** Finish the deferred Show clock/minigame resumption after ownership checks.
+ * @param {any} c
+ * @param {any} ctx
+ * @param {any} deferred
+ */
 function finishShow(c, ctx, deferred) {
   const state = c?.state ?? null;
   if (deferred && showContextStale(c, ctx)) {
@@ -2696,7 +2933,11 @@ function finishShow(c, ctx, deferred) {
   }
 }
 
-/** Await this Show's own BGM prepare before releasing queued input/clocks. */
+/** Await this Show's own BGM prepare before releasing queued input/clocks.
+ * @param {any} c
+ * @param {any} ctx
+ * @param {any} nullShow
+ */
 function awaitShowPrepare(c, ctx, nullShow) {
   const prepare = prepareProgress(c);
   if (packIdOf(c) !== 1 || !prepare || prepare === ctx.prepareAtStart || nullShow) return undefined;
@@ -2814,6 +3055,10 @@ function installAppVisibilityLifecycle(c) {
     else onVisible();
   };
   const win = winOf(c);
+  /**
+   * @param {any} event
+   * @returns {any}
+   */
   const onBlur = (event) => {
     if (shouldSkipVisibleBlurForFocusLoss(c)) {
       if (typeof c?.api?.releasePack1KeysOnVisibleBlur === 'function') c.api.releasePack1KeysOnVisibleBlur(event);
@@ -2844,39 +3089,51 @@ function installAppVisibilityLifecycle(c) {
  * Lane installer
  * ------------------------------------------------------------------ */
 
-/** Bind this lane's methods on `c.api` for the other Pack-1 lanes. */
+/** Bind this lane's methods on `c.api` for the other Pack-1 lanes.
+ * @param {any} c
+ * @returns {any}
+ */
 function chromeLaneApi(c) {
   return {
+    /** @param {any} message @param {any} owner */
     notify: (message, owner) => showNotice(message, owner, c),
+    /** @param {any} message */
     notifyHalt: (message) => notifyHalt(message, c),
+    /** @param {any} message @param {any} owner */
     showNotice: (message, owner) => showNotice(message, owner, c),
     syncChrome: () => syncChrome(c),
     syncPanels: () => syncPanels(c),
     panelSignature: () => panelSignature(c),
     nativeMenuArtAvailable: () => nativeMenuArtAvailable(c),
+    /** @param {any} doc @param {any} el */
     mountMinimapPanel: (doc, el) => mountMinimapPanel(doc, el, c),
     focusCanvas: () => focusCanvas(c),
     focusMinimapClose: () => focusMinimapClose(c),
     buildInspector: () => buildInspector(c),
     toggleSoundMuted: () => toggleSoundMuted(c),
+    /** @param {any} options */
     toggleFullscreen: (options) => toggleFullscreen(options, c),
     isOrientationLockHeld: () => isOrientationLockHeld(c),
     activeScreenOrientation,
+    /** @param {any} orientation */
     lockScreenOrientation: (orientation) => lockScreenOrientation(orientation, c),
     lockActiveOrientation: () => lockActiveOrientation(c),
     boundaryMessage,
     frameErrorResaveDecision,
     isFrameErrorVisible: () => isFrameErrorVisible(c),
     frameErrorOwnsGameplay: () => frameErrorOwnsGameplay(c),
+    /** @param {any} message @param {any} options */
     showFrameError: (message, options) => showFrameError(message, options, c),
     hideFrameError: () => hideFrameError(c),
     syncFrameErrorOwnership: () => syncFrameErrorOwnership(c),
     canLeaveToMenu,
     focusPanelButton,
     focusTransferButton,
+    /** @param {any} event */
     resolveKeyFocusModality: (event) => resolveKeyFocusModality(event, c),
     shouldShowNativeFocusRing,
     applyFocusModality,
+    /** @param {any} doc */
     installFocusModality: (doc) => installFocusModality(doc, c),
   };
 }

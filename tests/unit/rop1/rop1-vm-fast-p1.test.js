@@ -14,7 +14,7 @@ import { PackError } from '../../../src/platform/primitives/errors.js';
 import { paintAcquisition } from '../../../src/render/native-acquisition.js';
 import { describeNativeMenuDraw, validateNativeMenuAssets } from '../../../src/render/native-menu.js';
 import { characterDetailPlan, characterListPlan, createRecordingAdapter, endingCellPlan, endingDetailPlan, helpPlan, keywordDetailComposedPlan, keywordDetailPlan, keywordMenuPlan, optionsPlan, paintPlan, quitMenuPlan } from '../../../src/render/native-secondary-menu.js';
-import { Renderer } from '../../../src/render/renderer.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { getCharacterProfile, getKeywordCategory, getKeywordDsc, getProfileName, loadCatalogs } from '../../../src/resources/catalogs.js';
 import { getHelpBody, getHelpTitle, HELP_TOPIC_COUNT } from '../../../src/resources/native-help-text.js';
 import { loadRank, RANK_KEY, recordHappyEndClear, storeRank } from '../../../src/storage/profile.js';

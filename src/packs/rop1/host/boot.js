@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-1 (`검은방`) host boot lane (Wave 4 Option A, Stage 4B-2a).
  *
@@ -128,7 +129,7 @@ function callLane(c, name, ...args) {
 
 /**
  * @param {any} value
- * @returns {value is PromiseLike<any>}
+ * @returns {value is Promise<any>}
  */
 function isThenable(value) {
   return !!value && typeof value.then === 'function';
@@ -442,7 +443,7 @@ function installRendererEffectsHost(c, renderer) {
   renderer.setEffectsHost({
     playBg() {},
     playEffect() {},
-    notify: (message) => {
+    notify: /** @param {any} message */ (message) => {
       callLane(c, 'notify', message);
     },
   });
@@ -513,6 +514,7 @@ function installBootFont(c, fontJson) {
  * @returns {Record<number, { w: number, h: number }>}
  */
 function buildImageDimensions(manifestJson, manifest) {
+  /** @type {Record<string, { w: number, h: number }>} */
   const dims = {};
   for (const record of manifestJson.records) {
     const name = record.name;
@@ -569,12 +571,12 @@ function applyBootPayloads(c, payloads) {
   const catalogs = loadCatalogs(payloads.catalogs);
   assets.catalogs = catalogs;
   assets.linkedText = loadLinkedText(payloads.linked);
-  assets.catalogNames = new Set(manifestJson.records.map((record) => record.name).filter(Boolean));
+  assets.catalogNames = new Set(manifestJson.records.map(/** @param {any} record */ (record) => record.name).filter(Boolean));
   // Catalog-backed character identity for same-profile clearing and
   // profile popup titles (RDI5 profile links, RDI4 names).
   c.state.session.characterData = {
-    profileOfRow: (rowId) => getCharacterProfile(catalogs, rowId),
-    profileName: (id) => getProfileName(catalogs, id),
+    profileOfRow: /** @param {any} rowId */ (rowId) => getCharacterProfile(catalogs, rowId),
+    profileName: /** @param {any} id */ (id) => getProfileName(catalogs, id),
   };
   installBootFont(c, payloads.font);
   assets.imageDimensions = buildImageDimensions(manifestJson, manifest);
@@ -647,8 +649,8 @@ function installBootIcons(c) {
   const manifest = assets.manifest;
   if (!manifest) return null;
   const rpt1 = groupChildren(manifest, 'c/RPT1');
-  assets.iconAdvances = exactIconAdvances(rpt1.slice(0, 9).map((image) => image.width));
-  assets.iconItems = rpt1.slice(0, 9).map((image) => ({ url: image.src, format: image.format }));
+  assets.iconAdvances = exactIconAdvances(rpt1.slice(0, 9).map(/** @param {any} image */ (image) => image.width));
+  assets.iconItems = rpt1.slice(0, 9).map(/** @param {any} image */ (image) => ({ url: image.src, format: image.format }));
   return assets.iconItems;
 }
 
@@ -744,7 +746,7 @@ function startFramePump(c) {
   if (!pump) return null;
   const request = requestFrameOf(c);
   if (typeof request !== 'function') return null;
-  const handle = request((now) => {
+  const handle = request(/** @param {any} now */ (now) => {
     if (runtime.pumpStopped) return;
     pump(now);
   });
@@ -1034,7 +1036,7 @@ function exposeBootApi(c) {
     storage,
     catalogs,
     bootRop1Host: () => bootRop1Host(c),
-    fetchRop1Json: (path) => fetchBootJson(c, path),
+    fetchRop1Json: /** @param {any} path */ (path) => fetchBootJson(c, path),
   });
   return c.api ?? null;
 }

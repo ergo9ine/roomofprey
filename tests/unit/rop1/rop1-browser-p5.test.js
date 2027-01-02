@@ -7,7 +7,7 @@ import { GameSession } from '../../../src/game/vm.js';
 import { buildSlateDrawList } from '../../../src/minigames/slate.js';
 import { WALL_CROP } from '../../../src/minigames/wall.js';
 import { paintNativeAlphaRect } from '../../../src/render/native-alpha.js';
-import { Renderer } from '../../../src/render/renderer.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { groupChildren, loadManifest, rgb565Of, stripPngTrns } from '../../../src/resources/assets.js';
 import { createOptionsMenu, OPTION_DEFAULTS, OPTION_FPS, optionsKey } from '../../../src/ui/native-secondary-menu.js';
 import { SPLASH_CADENCE_MS, SPLASH_COUNTER_LIMIT, splashTickDue } from '../../../src/ui/native-startup-splash.js';
@@ -692,7 +692,11 @@ test('S19-V01 browser: Chromium 60 Hz shipped new-game opening keeps native star
     const urlPath = new URL(route.request().url()).pathname;
     const file = urlPath === '/'
       ? resolve(root, 'public/index.html')
-      : resolve(root, urlPath.startsWith('/src/') ? `.${urlPath}` : `public${urlPath}`);
+      : urlPath === '/tests/helpers/legacy-canvas2d-renderer.js'
+        ? resolve(root, 'tests/helpers/legacy-canvas2d-renderer.js')
+        : urlPath === '/tests/helpers/legacy-native-mask.js'
+          ? resolve(root, 'tests/helpers/legacy-native-mask.js')
+          : resolve(root, urlPath.startsWith('/src/') ? `.${urlPath}` : `public${urlPath}`);
     if (!file.startsWith(root + '/') && !file.startsWith(root + '\\')) return route.abort();
     if (!existsSync(file)) return route.fulfill({ status: 404, body: 'missing' });
     const body = readFileSync(file);
@@ -967,7 +971,7 @@ test('native ARM32 GBM palette rewrite and mode-0x10 zero-skip instructions + po
   assert.equal(guestElf.readUInt32LE(0x46d68), 0xe35c0000);
   assert.equal(guestElf.readUInt32LE(0x46d6c), 0x11c1c0b0);
 
-  for (const rel of ['src/resources/assets.js', 'src/render/renderer.js', 'src/minigames/view.js']) {
+  for (const rel of ['src/resources/assets.js', 'tests/helpers/legacy-canvas2d-renderer.js', 'src/minigames/view.js']) {
     const src = readFileSync(resolve(ROOT, rel), 'utf8');
     assert.match(src, /Approved ROP1-B142 \(S20-01\)/, `missing marker in ${rel}`);
   }
@@ -1094,7 +1098,7 @@ test('Approved ROP1-B142 (S20-01): mounted Slate minigame covers the hint senten
         const movedPic = Array.from(ctx.getImageData(60, 127, 120, 146).data);
 
         // Also load a real Pack-2 rgb565-indexed image through Renderer.loadImage to verify Packs 2-6 stay unchanged.
-        const { Renderer: PageRenderer } = await import('/src/render/renderer.js');
+        const { Renderer: PageRenderer } = await import('/tests/helpers/legacy-canvas2d-renderer.js');
         const p2Renderer = new PageRenderer(globalThis.document.createElement('canvas'));
         const p2Img = await p2Renderer.loadImage(
           '/assets2/images/5d975458236de4cbbf09e2864aae06ba96b5fa92e4997775bcb02c40cae40667.png',
@@ -1240,7 +1244,7 @@ test('ROP1-B143 (S20-02): ELF pins _knlGrpCreateImagePNG tRNS discard + 0xF81F k
   assert.equal(guestElf.readUInt32LE(0x34c44), 0xeb00addb); // bl #0x603b8 (MC_grpGetPixelFromRGB)
   assert.equal(guestElf.readUInt32LE(0x34c54), 0xeb00a7ca); // bl #0x5eb84 (MC_grpSetContext)
 
-  for (const rel of ['src/resources/assets.js', 'src/render/renderer.js', 'src/minigames/view.js']) {
+  for (const rel of ['src/resources/assets.js', 'tests/helpers/legacy-canvas2d-renderer.js', 'src/minigames/view.js']) {
     const src = readFileSync(resolve(ROOT, rel), 'utf8');
     assert.match(src, /Approved ROP1-B143 \(S20-02\)/, `${rel} must carry the Approved ROP1-B143 (S20-02) marker`);
   }
@@ -1370,7 +1374,7 @@ test('ROP1-B143 (S20-02): live Wall minigame (mountMiniGame ID 0) shows darkened
 
         // Compute the dimmed mt/_IMG_M_19 underlay directly inside the page for exact hole comparison,
         // and verify Pack 1 vs Pack 2 URL routing in Renderer.loadImage.
-        const { Renderer: PageRenderer } = await import('/src/render/renderer.js');
+        const { Renderer: PageRenderer } = await import('/tests/helpers/legacy-canvas2d-renderer.js');
         const { paintNativeAlphaRect: pageDim } = await import('/src/render/native-alpha.js');
         const { WALL_CROP: crop } = await import('/src/minigames/wall.js');
         const { groupChildren: gc, loadManifest: lm } = await import('/src/resources/assets.js');

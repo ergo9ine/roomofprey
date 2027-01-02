@@ -22,8 +22,8 @@ import { createPatchPolicy } from '../../../src/platform/contracts/patch-policy.
 import { buildNativeChoicePlan } from '../../../src/render/native-choice.js';
 import { characterDetailPlan, keywordMenuPlan } from '../../../src/render/native-secondary-menu.js';
 import { timerDigitDraws } from '../../../src/render/native-hud.js';
-import { paintNativeMask } from '../../../src/render/native-mask.js';
-import { Renderer } from '../../../src/render/renderer.js';
+import { paintNativeMask } from '../../helpers/legacy-native-mask.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { rop1DisplayGeometry, rop1DisplayPoint } from '../../../src/render/rop1-display.js';
 import { applyPngColorkey, restorePackedOpaqueBlack } from '../../../src/resources/assets.js';
 import { loadCatalogs } from '../../../src/resources/catalogs.js';

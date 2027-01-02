@@ -263,7 +263,7 @@ export async function runSpriteBankAudit(root, output) {
   }
   baseline.own_effect_bank_ids = entryCorrected.own_effect_bank_ids;
   baseline.no_birth_arrow_skips = entryCorrected.no_birth_arrow_skips;
-  const { Renderer } = await import(pathToFileURL(resolve(root, 'src/render/renderer.js')).href);
+  const { Renderer } = await import(pathToFileURL(resolve(root, 'tests/helpers/legacy-canvas2d-renderer.js')).href);
   const load = Renderer.prototype.loadImage;
   let gammaControl;
   try {

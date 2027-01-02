@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-1 (`검은방`) host minigame lane.
  *
@@ -137,7 +138,7 @@ function rop1SetDomHidden(c, key, id, hidden) {
  */
 function rop1ChildItems(c, recordName) {
   return groupChildren(c.state.assets.manifest, recordName)
-    .map((image) => ({ url: image.src, format: image.format }));
+    .map((/** @type {(image: any) => any} */ ((image) => ({ url: image.src, format: image.format }))));
 }
 
 /**
@@ -209,12 +210,12 @@ function minigameTimerStrip(c) {
   if (mini.mgTimerStripTask === null) {
     try {
       const record = singleImage(c.state.assets.manifest, 'i/_IMG_TN');
-      mini.mgTimerStripTask = c.renderer.loadImage(record.src, record.format).then((img) => {
+      mini.mgTimerStripTask = c.renderer.loadImage(record.src, record.format).then((/** @type {(img: any) => any} */ ((img) => {
         if (img && img.width === ROP1_MINI_TIMER_STRIP_W && img.height === ROP1_MINI_TIMER_STRIP_H) {
           mini.mgTimerStripDecoded = img;
         }
         return mini.mgTimerStripDecoded;
-      }).catch(() => null);
+      }))).catch(() => null);
     } catch {
       mini.mgTimerStripTask = Promise.resolve(null);
     }
@@ -235,6 +236,7 @@ function minigameAssets(c) {
   return {
     font: c.state.assets.bitmapFont,
     frame: () => c.state.screen.gameFrame,
+    /** @param {any} name */
     groupChildren: (name) => {
       try {
         return rop1ChildItems(c, name);
@@ -249,6 +251,7 @@ function minigameAssets(c) {
     // Original sprite definitions for the ID0 wall/hammer stage
     // (s/_SPR_M_0_00, s/_SPR_M_0_01). Throws when unavailable so the
     // view surfaces an explicit missing-art failure, never fake art.
+    /** @param {any} name */
     sprite: (name) => {
       const def = c.state.assets.sprites?.get(name) ?? null;
       if (!def) throw new Error(`minigame assets: sprite ${name} unavailable`);
@@ -872,7 +875,7 @@ function rop1RoomKeyToMiniEvent(latched) {
     49: { key: '1', code: 'Digit1' },
     51: { key: '3', code: 'Digit3' },
   };
-  const mapped = byNativeKey[String(latched?.nativeKey)];
+  const mapped = (/** @type {Record<string, any>} */ (byNativeKey))[String(latched?.nativeKey)];
   if (mapped) return mapped;
   if (typeof latched?.key === 'string' && latched.key.length > 0) {
     return { key: latched.key, code: typeof latched.code === 'string' ? latched.code : '' };
@@ -1023,7 +1026,9 @@ function rop1MountMiniView(c, id, miniSession, owner, resourcesReady) {
     // MiniGame_SetElementFunc 0x53b9c changes callbacks, never MyTimer.
     // Queue its Render on the SAME pump, including an outstanding loader paint.
     scheduler: pack1 && frameLoop ? {
+      /** @param {any} callback */
       requestFrame(callback) { frameLoop.miniFrame = callback; return callback; },
+      /** @param {any} callback */
       cancelFrame(callback) { if (frameLoop.miniFrame === callback) frameLoop.miniFrame = null; },
     } : undefined,
     // MainFrame_Process 0x4e408..424 advances before Render and wraps
@@ -1031,15 +1036,19 @@ function rop1MountMiniView(c, id, miniSession, owner, resourcesReady) {
     // The room frameLoop returns while this controller owns painting.
     // Approved ROP1-B234 (S18-V03): advance with the counter.
     onFrame: () => rop1AdvanceMinigameFrame(c),
+    /** @param {any} result @param {any} receipt */
     onExit: (result, receipt) => onMiniExit(c, result, null, { owner, receipt }),
     // [audit-J2] minigame-spurious-zero-countdown (audit id minigame-*-zero-countdown): native GameFrame_drawTimer
     // (0x3d27c-0x3d294) exits if limit == 0 or strip image null; return null
     // when no timer is active so the minigame paints no countdown.
     timerRemainingMs: () => rop1MiniTimerRemaining(c, owner),
     timerExpiryRemainingMs: rop1MiniExpiryRemaining(c, pack1),
+    /** @param {any} receipt */
     onTimerPaint: (receipt) => handleMiniTimerPaint(c, owner, receipt),
     // paused=true means the host must pause the room countdown.
+    /** @param {any} paused */
     onTimerPause: (paused) => rop1MinigameTimerPause(c, owner, paused),
+    /** @param {any} effects */
     onEffects: (effects) => rop1MinigameEffects(c, effects, owner.token),
   });
 }
@@ -1127,7 +1136,7 @@ function mountMinigame(c, id) {
   c.api?.pauseTimer?.(); // instructions start paused; interaction resumes it
   let miniSession;
   try {
-    miniSession = new MiniGameSession({ id, slateLimits: slateLimits(c), patchPolicy: rop1PolicyOf(c) });
+    miniSession = new MiniGameSession((/** @type {any} */ ({ id, slateLimits: slateLimits(c), patchPolicy: rop1PolicyOf(c) })));
   } catch (error) {
     c.api?.pauseWithBoundary?.(error, token);
     return undefined;
@@ -1372,23 +1381,33 @@ function afterCoreResume(c) {
 export function installRop1MinigamesLane(c) {
   registerRop1LaneApi(c, {
     enterGameChrome: () => enterGameChrome(c),
+    /** @param {any} id */
     mountMinigame: (id) => mountMinigame(c, id),
     destroyMinigame: () => destroyMinigame(c),
     minigameTimerStrip: () => minigameTimerStrip(c),
     minigameAssets: () => minigameAssets(c),
     slateLimits: () => slateLimits(c),
+    /** @param {any} owner @param {any} receipt */
     miniTimerPaintIsCurrent: (owner, receipt) => miniTimerPaintIsCurrent(c, owner, receipt),
+    /** @param {any} owner @param {any} receipt */
     retainMiniTimerSurface: (owner, receipt) => retainMiniTimerSurface(c, owner, receipt),
+    /** @param {any} owner */
     consumeMiniTimerPaint: (owner) => consumeMiniTimerPaint(c, owner),
+    /** @param {any} owner @param {any} receipt */
     handleMiniTimerPaint: (owner, receipt) => handleMiniTimerPaint(c, owner, receipt),
     checkMiniRoomExpiry: () => checkMiniRoomExpiry(c),
+    /** @param {any} owner */
     miniExitDeliveryIsCurrent: (owner) => miniExitDeliveryIsCurrent(c, owner),
+    /** @param {any} delivery */
     retainMiniExitSurface: (delivery) => retainMiniExitSurface(c, delivery),
+    /** @param {any} result @param {any} timerPaintOwner @param {any} delivery */
     onMiniExit: (result, timerPaintOwner, delivery) => onMiniExit(c, result, timerPaintOwner, delivery),
     confirmGameOver: () => confirmGameOver(c),
     menuFromGame: () => menuFromGame(c),
+    /** @param {any} token */
     consumeEntryEffects: (token) => consumeEntryEffects(c, token),
     afterCoreResume: () => afterCoreResume(c),
+    /** @param {any} controller */
     replayMinigameEntryLatch: (controller) => rop1ReplayRoomLatchIfNative(c, controller),
   });
   return c.api;

@@ -1,3 +1,4 @@
+// @ts-check
 /** Pack 1 render barrel: explicit named re-exports of every render module
  *  (no wildcard re-exports, no duplicate names across modules). */
 

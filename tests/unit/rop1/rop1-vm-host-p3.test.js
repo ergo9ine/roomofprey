@@ -23,7 +23,7 @@ import { HUD_CENTER_CLIPS, HUD_OUTER_BANDS, planHudForSnapshot, ROP1_HUD_DESCRIP
 import { buildKeywordOverviewOps, overviewCommitValid, paintOverviewPreview } from '../../../src/render/native-menu-overview.js';
 import { paintNativeMenu } from '../../../src/render/native-menu.js';
 import { createRecordingAdapter, keywordMenuPlan, paintPlan } from '../../../src/render/native-secondary-menu.js';
-import { Renderer } from '../../../src/render/renderer.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { overlayForSnapshot } from '../../../src/render/scene.js';
 import { VIEWPORT, viewportGeometry, worldToScreen } from '../../../src/render/viewport.js';
 import { groupChildren, loadManifest } from '../../../src/resources/assets.js';

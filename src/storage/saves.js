@@ -237,6 +237,7 @@ export function peekSave(storage, slot, { fingerprint } = {}) {
   try {
     envelope = JSON.parse(raw);
   } catch {
+    /* expected: corrupt non-JSON save payloads report invalid envelope */
     return { ok: false, reason: 'checkpoint data corrupt (not JSON)', key, envelope: null };
   }
   const check = validateEnvelope(envelope, { fingerprint });

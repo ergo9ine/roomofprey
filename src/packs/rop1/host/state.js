@@ -45,7 +45,7 @@ import {
   frameSizeForViewport,
   isInspectMode,
 } from '../../../ui/frame-shell.js';
-import { getActivePatchPolicy } from '../core/patches/policy.js';
+import { fireRop1Patch, isRop1PatchEnabled, resolveRop1Policy } from '../core/patches/host-policy.js';
 
 export {
   ENDING_MAX_ID,
@@ -57,15 +57,6 @@ export {
   isInspectMode,
   isMinimapCancelPoint,
 };
-
-/** Canonical Pack-1 behavioral patch ids (`ROP1-Bxx`). */
-const ROP1_B_PATCH_RE = /^ROP1-B\d+$/;
-
-/** Telemetry channel/path banks for state patches (mirrors src/game/vm.js). */
-const PATCH_STATE_CHANNELS = Object.freeze(['state']);
-const PATCH_STATE_PATHS = Object.freeze(['state']);
-const PATCH_VISUAL_CHANNELS = Object.freeze(['visual']);
-const PATCH_VISUAL_PATHS = Object.freeze(['visual.framebuffer', 'visual.draws']);
 
 /** Bounded same-plan quicksave retry cadence (`src/app.js`). */
 export const QUICKSAVE_RETRY_MS = 120;
@@ -744,11 +735,7 @@ export function createRop1HostState(options = {}) {
  * @returns {any}
  */
 export function rop1PolicyOf(c) {
-  const explicit = c?.state?.policy?.value;
-  if (explicit) return explicit;
-  const sessionPolicy = c?.state?.session?.session?.effectivePatchPolicy?.();
-  if (sessionPolicy) return sessionPolicy;
-  return getActivePatchPolicy();
+  return resolveRop1Policy(c);
 }
 
 /**
@@ -760,13 +747,7 @@ export function rop1PolicyOf(c) {
  * @returns {boolean}
  */
 export function rop1PatchEnabled(c, id) {
-  if (typeof id !== 'string' || !ROP1_B_PATCH_RE.test(id)) return false;
-  try {
-    return rop1PolicyOf(c)?.isEnabled?.(id) === true;
-  } catch {
-    /* expected: a detached harness policy may reject an unapproved id */
-    return false;
-  }
+  return isRop1PatchEnabled(c, id);
 }
 
 /**
@@ -782,18 +763,7 @@ export function rop1PatchEnabled(c, id) {
  * @returns {boolean}
  */
 export function rop1FirePatch(c, id, site, detail = null, visual = false) {
-  if (typeof id !== 'string' || !ROP1_B_PATCH_RE.test(id)) return false;
-  const policy = rop1PolicyOf(c);
-  if (!policy || policy.mode === 'strict-original') return false;
-  if (policy.isEnabled?.(id) !== true) return false;
-  policy.patchFired?.({
-    id,
-    site: typeof site === 'string' ? site : '',
-    detail,
-    channels: visual ? PATCH_VISUAL_CHANNELS : PATCH_STATE_CHANNELS,
-    paths: visual ? PATCH_VISUAL_PATHS : PATCH_STATE_PATHS,
-  });
-  return true;
+  return fireRop1Patch(c, id, site, detail, visual);
 }
 
 /**
@@ -870,6 +840,7 @@ export function isPrimaryPointerButton(event) {
 export function createRop1HostContextBase(options = {}) {
   const opts = options && typeof options === 'object' ? options : {};
   const state = opts.state ?? createRop1HostState(opts);
+  /** @type {Array<() => void>} */
   const cleanups = [];
   return {
     state,

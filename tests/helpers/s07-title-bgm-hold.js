@@ -13,7 +13,7 @@ import { createNativeTitleMenu } from '../../src/ui/native-title-menu.js';
 import {
   createHelpMenu, createMenuOwner, createOptionsMenu, restampState, mountHelpMenu,
 } from '../../src/ui/native-secondary-menu.js';
-import { Renderer } from '../../src/render/renderer.js';
+import { Renderer } from './legacy-canvas2d-renderer.js';
 import { createBusyFrame } from '../../src/ui/busy-frame.js';
 import { loadManifest, bgmAudio } from '../../src/resources/assets.js';
 

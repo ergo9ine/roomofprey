@@ -2713,6 +2713,8 @@ function mapUrl(urlPath) {
   if (urlPath === '/styles.css') return join(PUB, 'styles.css');
   if (urlPath.startsWith('/assets2/') || urlPath.startsWith('/assets/')
       || urlPath.startsWith('/icons/')) return join(PUB, urlPath.slice(1));
+  if (urlPath === '/tests/helpers/legacy-canvas2d-renderer.js') return join(ROOT, 'tests/helpers/legacy-canvas2d-renderer.js');
+  if (urlPath === '/tests/helpers/legacy-native-mask.js') return join(ROOT, 'tests/helpers/legacy-native-mask.js');
   if (urlPath.startsWith('/src/') && urlPath.endsWith('.js')) return join(ROOT, urlPath.slice(1));
   return null;
 }
@@ -2800,7 +2802,7 @@ test('S09-01 font ink through drawRoP2Page and paintDialogue presents native nor
     const out = await page.evaluate(async () => {
       const { createBitmapFont } = await import('/src/render/font.js');
       const { layoutRoP2Text, drawRoP2Page, ROPE2_COLOR: CTT } = await import('/src/packs/rop2/render/text.js');
-      const { Renderer } = await import('/src/render/renderer.js');
+      const { Renderer } = await import('/tests/helpers/legacy-canvas2d-renderer.js');
       const { attachRop2Display } = await import('/src/render/rop1-display.js');
       const { nativeNearestSurfaceFor: makeSurface } = await import('/src/render/native-presentation.js');
       const { createRoP2Boot } = await import('/src/packs/rop2/host/boot.js');

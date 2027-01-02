@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-1 blocking-choice owner, GO/credits terminal presentations,
  * ranking/exit overlays, and the menu-owned acquisition queue.
@@ -126,6 +127,7 @@ function laneScreen(h) {
   return h.c.state.screen.screen;
 }
 
+/** @param {any} h @returns {any} */
 function lanePack(h) {
   return getActiveGamePack()
     ?? h?.c?.runtime?.gamePack
@@ -134,6 +136,7 @@ function lanePack(h) {
     ?? null;
 }
 
+/** @param {any} h @returns {any} */
 function lanePackId(h) {
   return lanePack(h)?.id ?? null;
 }
@@ -143,7 +146,11 @@ function laneInspect(h) {
   return h.inspect === true;
 }
 
-/** @param {any} h */
+/**
+ * @param {any} h
+ * @param {any} token
+ * @returns {boolean}
+ */
 function laneGateCurrent(h, token) {
   return h.c.gate?.isCurrent?.(token) === true;
 }
@@ -187,7 +194,7 @@ function laneChildItems(h, name) {
   if (typeof apiItems === 'function') return apiItems(name);
   const manifest = h.c.state.assets.manifest;
   if (!manifest) return [];
-  return groupChildren(manifest, name).map(image => ({ url: image.src, format: image.format }));
+  return groupChildren(manifest, name).map(/** @type {(image: any) => any} */ ((image) => ({ url: image.src, format: image.format })));
 }
 
 /** @param {any} h */
@@ -386,7 +393,11 @@ function choiceResumeDue(tick, _phaseAtPaint, ownerId, packId) {
   return packId !== 1 && tick.effect === 'close';
 }
 
-/** Detach the choice owner: teardown controller + layer, reset receipts. */
+/**
+ * Detach the choice owner: teardown controller + layer, reset receipts.
+ * @param {any} h
+ * @returns {void}
+ */
 function detachChoiceOwner(h) {
   const state = h.c.state.choice;
   try {
@@ -419,7 +430,11 @@ function detachChoiceOwner(h) {
   }
 }
 
-/** True when the owner matches the live session + pending select id. */
+/**
+ * True when the owner matches the live session + pending select id.
+ * @param {any} h
+ * @returns {boolean}
+ */
 function choiceOwnerLive(h) {
   const state = h.c.state.choice;
   const session = laneSession(h);
@@ -441,6 +456,8 @@ function choiceOwnerLive(h) {
  * (same session + id preserves selection/body/quest), and detaches on
  * session swap, wait change, or id replacement (identical labels get a
  * new id, so stale intents drop via the id check).
+ * @param {any} h
+ * @returns {any}
  */
 function syncChoiceOwner(h) {
   const state = h.c.state.choice;
@@ -523,23 +540,23 @@ function mountChoiceLayerControl(h, layer, owner, snap, key) {
   try {
     owner.mount = mountNativeChoiceLayer(docOf(h.c), layer, snap, {
       nativePointerPress: session?.gamePack?.id === 1,
-      pointForEvent: session?.gamePack?.id === 1 ? event => h.c.api?.eventLogicalPoint?.(event) : undefined,
+      pointForEvent: session?.gamePack?.id === 1 ? /** @type {(event: any) => any} */ ((event) => h.c.api?.eventLogicalPoint?.(event)) : undefined,
       onNativePointerPress: session?.gamePack?.id === 1 ? () => h.c.api?.unlockAudio?.() : null,
-      onPoint: (first, second, third) => {
+      onPoint: /** @type {(first: any, second: any, third: any) => void} */ ((first, second, third) => {
         const [id, x, y] = third !== undefined ? [first, second, third] : [mountedId, first, second];
         if (id !== mountedId || mountedSession !== laneSession(h)) return;
         if (laneSession(h)?.gamePack?.id === 1) queueNativeChoicePoint(h, x, y);
-      },
-      onSelect: (id, index) => {
+      }),
+      onSelect: /** @type {(id: any, index: any) => void} */ ((id, index) => {
         if (id !== mountedId || mountedSession !== laneSession(h)) return;
         if (laneSession(h)?.gamePack?.id === 1) { queueNativeChoiceRow(h, index, mountedId); return; }
         choiceSelectRow(h, index, mountedId);
-      },
-      onConfirm: (id, index) => {
+      }),
+      onConfirm: /** @type {(id: any, index: any) => void} */ ((id, index) => {
         if (id !== mountedId || mountedSession !== laneSession(h)) return;
         if (laneSession(h)?.gamePack?.id === 1) { queueNativeChoiceRow(h, index, mountedId); return; }
         choiceConfirmRow(h, index, mountedId);
-      },
+      }),
     });
     try {
       layer.setAttribute('data-choice-id', String(mountedId));
@@ -549,7 +566,11 @@ function mountChoiceLayerControl(h, layer, owner, snap, key) {
   }
 }
 
-/** Sync the transparent accessible row layer over the exact native rows. */
+/**
+ * Sync the transparent accessible row layer over the exact native rows.
+ * @param {any} h
+ * @returns {void}
+ */
 function syncNativeChoiceLayer(h) {
   const layer = ensureNativeChoiceLayer(h);
   if (!layer) return;
@@ -730,6 +751,12 @@ function choiceConfirmRow(h, index, expectedId) {
 /** Choice key branch (wins over legacy focus + keyContextAllows filter). */
 // MainFrame_PointPressed stores the first positive-X point; EventMgr_Render
 // consumes it before tickEvent. KeyPressed remains immediate in between.
+/**
+ * @param {any} h
+ * @param {number} x
+ * @param {number} y
+ * @returns {void}
+ */
 function queueNativeChoicePoint(h, x, y) {
   const state = h.c.state.choice;
   const session = laneSession(h);
@@ -759,7 +786,7 @@ function queueNativeChoiceRow(h, index, expectedId) {
   if (!choiceOwnerLive(h) || state.choiceOwner.id !== expectedId) return;
   const ctrl = state.choiceOwner.controller.snapshot();
   if (ctrl.phase !== 9 || ctrl.closed === true || ctrl.detached === true) return;
-  const row = ctrl.rows.find(value => value.index === index);
+  const row = ctrl.rows.find(/** @type {(value: any) => boolean} */ ((value) => value.index === index));
   if (row) queueNativeChoicePoint(h, row.x + row.w / 2, row.y + row.h / 2);
 }
 
@@ -901,7 +928,11 @@ function consumeChoiceMenuPoint(h, owner, ctrl, point) {
   laneSyncChrome(h);
 }
 
-/** Consume the one Render-owned native choice point. */
+/**
+ * Consume the one Render-owned native choice point.
+ * @param {any} h
+ * @returns {void}
+ */
 function consumeNativeChoicePoint(h) {
   const owner = h.c.state.choice.choiceOwner;
   const point = owner?.pendingPoint;
@@ -962,7 +993,7 @@ function handleChoiceKey(h, action) {
 }
 
 /**
- * Choice row hit row (EventMgr_checkTouchSelect @0x35670 row loop): the
+ * Choice row hit row (EventMgr_checkTouchSelect @ 0x35670 row loop): the
  * first row whose inclusive rect contains the integer logical point, or
  * null on a gap/margin miss. Pure over the controller snapshot; the canvas
  * tap branch uses it to route a same-row tap to the single confirm path
@@ -989,7 +1020,11 @@ export function choiceTapRow(ctrlSnap, x, y, policy = null) {
   return null;
 }
 
-/** Resolve actual decoded p/RMGM[1] + bitmap font for choice preflight. */
+/**
+ * Resolve actual decoded p/RMGM[1] + bitmap font for choice preflight.
+ * @param {any} h
+ * @returns {Promise<any>}
+ */
 async function resolveChoiceArt(h) {
   const font = h.c.renderer?.font ?? h.c.state.assets.bitmapFont;
   if (!font || typeof font.drawLine !== 'function') {
@@ -1164,7 +1199,10 @@ function typedCreditsPending(lastSnap) {
 
 /** True while the live snapshot carries an actual typed terminal wait,
  *  even before the presentation owner/preflight is published. Narrow:
- *  only exact typed gameover (kind 0..3), credits or its loader10 counts. */
+ *  only exact typed gameover (kind 0..3), credits or its loader10 counts.
+ * @param {any} h
+ * @returns {boolean}
+ */
 function hasTypedTerminalPending(h) {
   const state = h.c.state;
   const session = state.session.session;
@@ -1176,7 +1214,11 @@ function hasTypedTerminalPending(h) {
   return false;
 }
 
-/** True while a terminal owns the canvas: session-replacement entries must refuse. */
+/**
+ * True while a terminal owns the canvas: session-replacement entries must refuse.
+ * @param {any} h
+ * @returns {boolean}
+ */
 function terminalBlocksSessionReplacement(h) {
   if (terminalOwnsCanvas(h)) return true;
   // Cover the actual typed GO/credits ingress before an owner/preflight
@@ -1193,6 +1235,8 @@ function terminalBlocksSessionReplacement(h) {
  * no terminal owns the canvas. `paintSerial` is the current successful
  * paint serial (0 before the new owner's first paint, so older receipts
  * with the same map/kind fail).
+ * @param {any} h
+ * @returns {any}
  */
 function currentTerminalIdentity(h) {
   const state = h.c.state;
@@ -1309,12 +1353,18 @@ function closeExitOverlay(h, reason) {
   }
 }
 
-/** Resolve GO image groups for one kind (throws on missing art, zero writes). */
+/**
+ * Resolve GO image groups for one kind (throws on missing art, zero writes).
+ * @param {any} h
+ * @param {any} kind
+ * @returns {Promise<any>}
+ */
 async function resolveGameOverAssets(h, kind) {
   const renderer = h.c.renderer;
+  /** @type {(name: string) => Promise<any>} */
   const loadGroup = async (name) => {
     const items = laneChildItems(h, name);
-    const out = await h.c.api?.loadMenuImagesBounded?.(items ?? [], (item) => renderer.loadImage(item.url, item.format));
+    const out = await h.c.api?.loadMenuImagesBounded?.(items ?? [], /** @type {(item: any) => any} */ ((item) => renderer.loadImage(item.url, item.format)));
     if (!out || out.length === 0) throw new Error(`native gameover art unavailable: ${name}`);
     for (const img of out) {
       if (!img) throw new Error(`native gameover art unavailable: ${name}`);
@@ -1335,6 +1385,7 @@ async function resolveGameOverAssets(h, kind) {
  * Bank the happy-end playtime once per owner and write the local clear.
  * @param {any} h
  * @param {any} owner
+ * @param {any} loaderProcess
  * @returns {any}
  */
 function initializeGameOverOwner(h, owner, loaderProcess) {
@@ -1371,12 +1422,12 @@ function initializeGameOverOwner(h, owner, loaderProcess) {
         maxRankSeconds: capEnabled ? PACK1_NATIVE_MAX_RANK_SECONDS : Number.MAX_SAFE_INTEGER,
         nativeRankSlots: true,
         nativeRankOwner: globalThis,
-        samplePlaytimeMs: bankHappyEndPlaytime,
+        samplePlaytimeMs: /** @type {any} */ (bankHappyEndPlaytime),
         policy: rop1PolicyOf(h.c),
       });
     } catch (error) {
       // S15-V01 (round 28): the APK happy-end rank write (Network_WriteMyRank 0x57238) ignores a failed write silently; keep #status unchanged (developer console only).
-      laneWarn(h, `클리어 기록 저장 실패: ${error.message}`);
+      laneWarn(h, `클리어 기록 저장 실패: ${/** @type {any} */ (error).message}`);
     } finally {
       bankHappyEndPlaytime();
     }
@@ -1395,6 +1446,7 @@ function initializeGameOverOwner(h, owner, loaderProcess) {
 function createGameOverOwner(h, identity) {
   const { kind, loaderProcess, occurrence, sessionToken, mapId, liveSession, liveToken } = identity;
   const sprites = h.c.state.assets.sprites;
+  /** @type {any} */
   let controller;
   try {
     controller = createNativeGameOver({
@@ -1423,7 +1475,7 @@ function createGameOverOwner(h, identity) {
       },
     });
   } catch (error) {
-    laneNotify(h, `게임 오버 연출을 시작할 수 없습니다: ${error.message}`);
+    laneNotify(h, `게임 오버 연출을 시작할 수 없습니다: ${/** @type {any} */ (error).message}`);
     return null;
   }
   const owner = {
@@ -1437,7 +1489,7 @@ function createGameOverOwner(h, identity) {
   // so the async check below never observes a stale self.
   h.c.state.terminal.terminalGo = owner;
   initializeGameOverOwner(h, owner, loaderProcess);
-  owner.preflight = gameOverPreflight(h, owner, liveSession, liveToken);
+  owner.preflight = /** @type {any} */ (gameOverPreflight(h, owner, liveSession, liveToken));
   return owner;
 }
 
@@ -1467,13 +1519,18 @@ async function gameOverPreflight(h, owner, liveSession, liveToken) {
   } catch (error) {
     if (h.c.state.terminal.terminalGo === owner) {
       owner.ready = false;
-      laneNotify(h, `게임 오버 자료가 부족합니다: ${error.message}`);
+      laneNotify(h, `게임 오버 자료가 부족합니다: ${/** @type {any} */ (error).message}`);
     }
     return 'failed';
   }
 }
 
-/** Ensure the single GO owner for the live pending gameover. */
+/**
+ * Ensure the single GO owner for the live pending gameover.
+ * @param {any} h
+ * @param {any} [options]
+ * @returns {any}
+ */
 function ensureGameOverOwner(h, options = {}) {
   const { loaderProcess = true } = options;
   const state = h.c.state;
@@ -1519,6 +1576,7 @@ function ensureGameOverOwner(h, options = {}) {
  */
 function createCreditsOwner(h, identity) {
   const { occurrence, sessionToken, mapId, liveSession, liveToken } = identity;
+  /** @type {any} */
   let controller;
   try {
     controller = createNativeCredits({
@@ -1542,7 +1600,7 @@ function createCreditsOwner(h, identity) {
       },
     });
   } catch (error) {
-    laneNotify(h, `엔딩 크레딧을 시작할 수 없습니다: ${error.message}`);
+    laneNotify(h, `엔딩 크레딧을 시작할 수 없습니다: ${/** @type {any} */ (error).message}`);
     return null;
   }
   const owner = {
@@ -1554,7 +1612,7 @@ function createCreditsOwner(h, identity) {
   };
   // Owner identity is published BEFORE real preflight validation starts.
   h.c.state.terminal.terminalCredits = owner;
-  owner.preflight = creditsPreflight(h, owner, liveSession, liveToken);
+  owner.preflight = /** @type {any} */ (creditsPreflight(h, owner, liveSession, liveToken));
   return owner;
 }
 
@@ -1591,13 +1649,17 @@ async function creditsPreflight(h, owner, liveSession, liveToken) {
   } catch (error) {
     if (h.c.state.terminal.terminalCredits === owner) {
       owner.ready = false;
-      laneNotify(h, `엔딩 크레딧 자료가 부족합니다: ${error.message}`);
+      laneNotify(h, `엔딩 크레딧 자료가 부족합니다: ${/** @type {any} */ (error).message}`);
     }
     return 'failed';
   }
 }
 
-/** Ensure the single credits owner for the live credits wait. */
+/**
+ * Ensure the single credits owner for the live credits wait.
+ * @param {any} h
+ * @returns {any}
+ */
 function ensureCreditsOwner(h) {
   const state = h.c.state;
   const session = state.session.session;
@@ -1732,14 +1794,14 @@ async function prepareAndPaintNetworkSurface(h, overlay, plan, ownerCurrent) {
     renderer,
     assets,
     plan,
-    (facade, a, p) => {
+    /** @type {(facade: any, a: any, p: any) => any} */ ((facade, a, p) => {
       try {
         return facade.executeUiDrawList(networkPlanToDrawList(p, a, facade.font));
       } catch (error) {
         paintError = error;
         throw error;
       }
-    },
+    }),
     () => ownerCurrent(),
   );
   if (status === 'failed') throw paintError ?? new Error('native-network-render: terminal paint failed');
@@ -1764,7 +1826,7 @@ function retryGameOverOwner(h, now, owner) {
     h.c.renderer,
     owner.assets,
     plan,
-    (facade, assets, stagedPlan) => paintGameOverSurface(facade, assets, stagedPlan, lanePackId(h) === 1),
+    /** @type {(facade: any, assets: any, stagedPlan: any) => any} */ ((facade, assets, stagedPlan) => paintGameOverSurface(facade, assets, stagedPlan, lanePackId(h) === 1)),
     () => {
       if (h.c.state.terminal.terminalGo !== owner) return false;
       if (laneSession(h) !== owner.sessionRef || !laneGateCurrent(h, owner.token) || state.session.request !== owner.token) return false;
@@ -1880,14 +1942,14 @@ function commitGameOverStep(h, owner, result) {
     owner.failed = true; // bounded freeze: never skip to later frames
     owner.retainedPlan = null;
     owner.retainedDisplay = null;
-    laneNotify(h, `게임 오버 자료가 부족합니다: ${error.message}`);
+    laneNotify(h, `게임 오버 자료가 부족합니다: ${/** @type {any} */ (error).message}`);
     return;
   }
   const status = stageAndCommitTerminalPlan(
     h.c.renderer,
     owner.assets,
     plan,
-    (facade, assets, stagedPlan) => paintGameOverSurface(facade, assets, stagedPlan, lanePackId(h) === 1),
+    /** @type {(facade: any, assets: any, stagedPlan: any) => any} */ ((facade, assets, stagedPlan) => paintGameOverSurface(facade, assets, stagedPlan, lanePackId(h) === 1)),
     () => {
       if (h.c.state.terminal.terminalGo !== owner) return false;
       if (laneSession(h) !== owner.sessionRef || !laneGateCurrent(h, owner.token)) return false;
@@ -1921,7 +1983,13 @@ function commitGameOverStep(h, owner, result) {
   laneBuildInspector(h);
 }
 
-/** Step the GO owner once per due game frame; stages offscreen, commits once. */
+/**
+ * Step the GO owner once per due game frame; stages offscreen, commits once.
+ * @param {any} h
+ * @param {number} now
+ * @param {boolean} [sharedFrame]
+ * @returns {void}
+ */
 function stepGameOverOwner(h, now, sharedFrame = false) {
   const state = h.c.state;
   const owner = state.terminal.terminalGo;
@@ -1939,7 +2007,7 @@ function stepGameOverOwner(h, now, sharedFrame = false) {
   try {
     result = owner.controller.step(`tick-${String(state.options.gameTickMs)}ms`);
   } catch (error) {
-    laneNotify(h, `게임 오버 연출 오류: ${error.message}`);
+    laneNotify(h, `게임 오버 연출 오류: ${/** @type {any} */ (error).message}`);
     return;
   }
   if (!result) return;
@@ -1979,6 +2047,8 @@ function gameOverCompletionArmed(h) {
  * frame. Holds the owner until commit; exactly once; uses the existing
  * typed resolver + afterCoreResume/effects. No generic queued-action
  * drain and no paintOwner bypass.
+ * @param {any} h
+ * @returns {boolean}
  */
 function drainGameOverCompletion(h) {
   const state = h.c.state;
@@ -2032,7 +2102,7 @@ function retryCreditsOwner(h, now, owner) {
     h.c.renderer,
     {},
     plan,
-    (facade, assets, stagedPlan) => paintCreditsSurface(facade, assets, stagedPlan, lanePackId(h) === 1),
+    /** @type {(facade: any, assets: any, stagedPlan: any) => any} */ ((facade, assets, stagedPlan) => paintCreditsSurface(facade, assets, stagedPlan, lanePackId(h) === 1)),
     () => {
       if (h.c.state.terminal.terminalCredits !== owner) return false;
       if (laneSession(h) !== owner.sessionRef || !laneGateCurrent(h, owner.token) || state.session.request !== owner.token) return false;
@@ -2068,7 +2138,13 @@ function retryCreditsOwner(h, now, owner) {
   return true;
 }
 
-/** Step the credits owner once per due game frame; staged commit, painted confirm. */
+/**
+ * Step the credits owner once per due game frame; staged commit, painted confirm.
+ * @param {any} h
+ * @param {number} now
+ * @param {boolean} [sharedFrame]
+ * @returns {void}
+ */
 function stepCreditsOwner(h, now, sharedFrame = false) {
   const state = h.c.state;
   const owner = state.terminal.terminalCredits;
@@ -2087,7 +2163,7 @@ function stepCreditsOwner(h, now, sharedFrame = false) {
   try {
     result = owner.controller.step(`tick-${String(state.options.gameTickMs)}ms`);
   } catch (error) {
-    laneNotify(h, `엔딩 크레딧 오류: ${error.message}`);
+    laneNotify(h, `엔딩 크레딧 오류: ${/** @type {any} */ (error).message}`);
     return;
   }
   if (!result || result.drew !== true) return;
@@ -2103,14 +2179,14 @@ function stepCreditsOwner(h, now, sharedFrame = false) {
     owner.failed = true;
     owner.retainedPlan = null;
     owner.retainedState = null;
-    laneNotify(h, `엔딩 크레딧 자료가 부족합니다: ${error.message}`);
+    laneNotify(h, `엔딩 크레딧 자료가 부족합니다: ${/** @type {any} */ (error).message}`);
     return;
   }
   const status = stageAndCommitTerminalPlan(
     h.c.renderer,
     {},
     plan,
-    (facade, assets, stagedPlan) => paintCreditsSurface(facade, assets, stagedPlan, lanePackId(h) === 1),
+    /** @type {(facade: any, assets: any, stagedPlan: any) => any} */ ((facade, assets, stagedPlan) => paintCreditsSurface(facade, assets, stagedPlan, lanePackId(h) === 1)),
     () => {
       if (h.c.state.terminal.terminalCredits !== owner) return false;
       if (laneSession(h) !== owner.sessionRef || !laneGateCurrent(h, owner.token)) return false;
@@ -2154,6 +2230,8 @@ function stepCreditsOwner(h, now, sharedFrame = false) {
  * Deferred credits completion: same busy-ownership boundary as GO. The
  * onComplete arms; this drain calls the existing menuFromGame once after
  * release with the owner still held, then retires it. Exactly once.
+ * @param {any} h
+ * @returns {boolean}
  */
 function drainCreditsCompletion(h) {
   const state = h.c.state;
@@ -2194,6 +2272,7 @@ function drainCreditsCompletion(h) {
  * @param {any} h
  */
 function createRankingRankReader(h) {
+  /** @type {any} */
   let recentClearTime = null;
   const pack1 = lanePackId(h) === 1;
   const readLocalRank = () => {
@@ -2206,7 +2285,7 @@ function createRankingRankReader(h) {
       });
     } catch (error) {
       if (!pack1) throw error;
-      laneNotify(h, `순위 기록을 읽을 수 없습니다: ${error.message}`);
+      laneNotify(h, `순위 기록을 읽을 수 없습니다: ${/** @type {any} */ (error).message}`);
     }
     // Approved ROP1-B53 (S15-14): The APK labels the latest clear as best; the port shows the fastest valid clear and a separate recent record.
     if (pack1) {
@@ -2214,7 +2293,7 @@ function createRankingRankReader(h) {
         return rank?.isRankFileExist && rank?.records?.[0] !== -1 ? rank.records[0] : null;
       }
       const records = rank?.isRankFileExist ? rank.records ?? [] : [];
-      const valid = records.filter(value => Number.isSafeInteger(value) && value >= 0);
+      const valid = records.filter(/** @type {(value: any) => boolean} */ ((value) => Number.isSafeInteger(value) && value >= 0));
       recentClearTime = Number.isSafeInteger(records[0]) && records[0] >= 0 ? records[0] : null;
       const best = valid.length ? Math.min(...valid) : null;
       if (recentClearTime !== best) {
@@ -2306,14 +2385,14 @@ function mountRankingOverlay(h, layer, controller) {
   const pack1 = lanePackId(h) === 1;
   return mountNativeNetworkMenu(docOf(h.c), layer, controller, {
     policy: rop1PolicyOf(h.c),
-    pointForEvent: pack1 ? event => h.c.api?.eventLogicalPoint?.(event) : undefined,
+    pointForEvent: pack1 ? /** @type {(event: any) => any} */ ((event) => h.c.api?.eventLogicalPoint?.(event)) : undefined,
     onNativePointerPress: pack1 ? () => h.c.api?.unlockAudio?.() : null,
-    onIntent: (intent) => {
+    onIntent: /** @type {(intent: any) => void} */ ((intent) => {
       const overlay = h.c.state.terminal.rankingOverlay;
       if (!overlay || overlay.controller !== controller) return;
       if (!laneGateCurrent(h, overlay.token)) return;
       handleRankingIntent(h, overlay, intent);
-    },
+    }),
     onChange: () => {
       const overlay = h.c.state.terminal.rankingOverlay;
       if (!overlay || overlay.controller !== controller) return;
@@ -2328,7 +2407,11 @@ function mountRankingOverlay(h, layer, controller) {
   });
 }
 
-/** Open the disconnected ranking overlay (title row3, local only). */
+/**
+ * Open the disconnected ranking overlay (title row3, local only).
+ * @param {any} h
+ * @returns {boolean}
+ */
 function openRankingOverlay(h) {
   const state = h.c.state;
   if (state.screen.screen !== 'title' || !state.title.titleMenu) return false;
@@ -2339,7 +2422,7 @@ function openRankingOverlay(h) {
   try {
     controller = createRankingController(h);
   } catch (error) {
-    laneNotify(h, `순위 화면을 열 수 없습니다: ${error.message}`);
+    laneNotify(h, `순위 화면을 열 수 없습니다: ${/** @type {any} */ (error).message}`);
     return false;
   }
   const layer = ensureRankingLayer(h.c, h.c.dom?.frameWrap ?? null);
@@ -2355,7 +2438,7 @@ function openRankingOverlay(h) {
   try {
     mount = mountRankingOverlay(h, layer, controller);
   } catch (error) {
-    laneNotify(h, `순위 화면을 열 수 없습니다: ${error.message}`);
+    laneNotify(h, `순위 화면을 열 수 없습니다: ${/** @type {any} */ (error).message}`);
     return false;
   }
   layer.hidden = false;
@@ -2399,7 +2482,7 @@ async function repaintRankingBackdrop(h, overlay, ownerCurrent) {
   try {
     const titleAssets = await h.c.api?.resolveTitleArt?.();
     if (!ownerCurrent()) return 'stale';
-    const correctedOps = retained.ops.map((op, idx) => (idx === 1 ? { ...op, alpha: 1 } : op));
+    const correctedOps = retained.ops.map(/** @type {(op: any, idx: number) => any} */ ((op, idx) => (idx === 1 ? { ...op, alpha: 1 } : op)));
     paintTitleMenuSurface(h.c.renderer, titleAssets, { ...retained, ops: correctedOps }, { nativeAlpha: true });
     rop1FirePatch(h.c, 'ROP1-B289', 'terminal.paintRankingOverlay.backdropAlpha', {
       fromAlpha: retained.ops[1].alpha,
@@ -2413,20 +2496,25 @@ async function repaintRankingBackdrop(h, overlay, ownerCurrent) {
     }
     return 'ok';
   } catch (error) {
-    laneNotify(h, `순위 화면 자료가 부족합니다: ${error.message}`);
+    laneNotify(h, `순위 화면 자료가 부족합니다: ${/** @type {any} */ (error).message}`);
     return 'failed';
   } finally {
     overlay.paintPending = false;
   }
 }
 
-/** Resolve the exact ranking art banks. */
+/**
+ * Resolve the exact ranking art banks.
+ * @param {any} h
+ * @returns {Promise<any>}
+ */
 async function rankingArt(h) {
   const renderer = h.c.renderer;
   const sprites = h.c.state.assets.sprites;
+  /** @type {(name: string) => Promise<any>} */
   const loadGroup = async (name) => {
     const items = laneChildItems(h, name);
-    const out = await h.c.api?.loadMenuImagesBounded?.(items ?? [], (item) => renderer.loadImage(item.url, item.format));
+    const out = await h.c.api?.loadMenuImagesBounded?.(items ?? [], /** @type {(item: any) => any} */ ((item) => renderer.loadImage(item.url, item.format)));
     for (const img of out ?? []) {
       if (!img) throw new Error(`native ranking art unavailable: ${name}`);
     }
@@ -2440,7 +2528,7 @@ async function rankingArt(h) {
       const entry = sprites?.get('s/RCNO');
       if (!entry || !entry.parsed) throw new Error('native ranking art unavailable: s/RCNO');
       const items = laneChildItems(h, 's/RMNO');
-      const out = await h.c.api?.loadMenuImagesBounded?.(items ?? [], (item) => renderer.loadImage(item.url, item.format));
+      const out = await h.c.api?.loadMenuImagesBounded?.(items ?? [], /** @type {(item: any) => any} */ ((item) => renderer.loadImage(item.url, item.format)));
       for (const img of out ?? []) {
         if (!img) throw new Error('native ranking art unavailable: s/RMNO');
       }
@@ -2492,7 +2580,7 @@ function beginRankingPaint(h, token) {
       gamePackId: lanePackId(h),
     });
   } catch (error) {
-    laneNotify(h, `순위 화면 자료가 부족합니다: ${error.message}`);
+    laneNotify(h, `순위 화면 자료가 부족합니다: ${/** @type {any} */ (error).message}`);
     return { status: 'failed' };
   }
   if (!h.c.renderer?.font || typeof h.c.renderer.font.drawGlyph !== 'function') {
@@ -2560,18 +2648,19 @@ function finishRankingPaint(h, overlay, controller, plan, token, musicServiced) 
  */
 async function paintRankingOverlay(h, token) {
   const setup = beginRankingPaint(h, token);
-  if (setup.status !== undefined) return setup.status;
+  if (setup.status !== undefined) return /** @type {any} */ (setup.status);
   const { overlay, controller, plan, ownerCurrent } = setup;
   const pack1 = lanePackId(h) === 1;
-  const backdrop = await repaintRankingBackdrop(h, overlay, ownerCurrent);
+  const backdrop = await repaintRankingBackdrop(h, overlay, /** @type {any} */ (ownerCurrent));
   if (backdrop !== 'ok') return backdrop;
+  /** @type {any} */
   let status = 'stale';
   try {
     if (pack1) overlay.paintPending = true;
-    status = await prepareAndPaintNetworkSurface(h, overlay, plan, ownerCurrent);
+    status = await prepareAndPaintNetworkSurface(h, overlay, plan, /** @type {any} */ (ownerCurrent));
   } catch (error) {
-    if (pack1 && !ownerCurrent()) return 'stale';
-    laneNotify(h, `순위 화면 자료가 부족합니다: ${error.message}`);
+    if (pack1 && !/** @type {any} */ (ownerCurrent)()) return 'stale';
+    laneNotify(h, `순위 화면 자료가 부족합니다: ${/** @type {any} */ (error).message}`);
     return 'failed';
   } finally {
     if (pack1) overlay.paintPending = false;
@@ -2581,7 +2670,12 @@ async function paintRankingOverlay(h, token) {
   return finishRankingPaint(h, overlay, controller, plan, token, musicServiced);
 }
 
-/** Route one title-overlay key to the live ranking controller (once). */
+/**
+ * Route one title-overlay key to the live ranking controller (once).
+ * @param {any} h
+ * @param {any} event
+ * @returns {void}
+ */
 function routeRankingKey(h, event) {
   const state = h.c.state;
   const overlay = state.terminal.rankingOverlay;
@@ -2714,15 +2808,19 @@ function createExitReturn(h, layer, token) {
  */
 function mountExitOverlayControl(h, layer, returnFromExit) {
   return mountNativeExitAdapter(docOf(h.c), layer, {
-    onIntent: (intent) => {
+    onIntent: /** @type {(intent: any) => void} */ ((intent) => {
       if (!intent || intent.type !== 'return-main') return;
       if (intent.selection !== 4 || intent.closesTab !== false) return;
       returnFromExit();
-    },
+    }),
   });
 }
 
-/** Open the explicit local exit adapter (title row4) or navigate back to the pack selector. */
+/**
+ * Open the explicit local exit adapter (title row4) or navigate back to the pack selector.
+ * @param {any} h
+ * @returns {boolean}
+ */
 function openExitOverlay(h) {
   const state = h.c.state;
   if (state.screen.screen !== 'title') return false;
@@ -2744,7 +2842,7 @@ function openExitOverlay(h) {
   try {
     mount = mountExitOverlayControl(h, layer, returnFromExit);
   } catch (error) {
-    laneNotify(h, `종료 안내를 열 수 없습니다: ${error.message}`);
+    laneNotify(h, `종료 안내를 열 수 없습니다: ${/** @type {any} */ (error).message}`);
     return false;
   }
   layer.hidden = false;
@@ -2775,7 +2873,11 @@ function ensureAcquireLayer(h) {
   return layer;
 }
 
-/** Current session acquisition popup model, or null (pure over inputs). */
+/**
+ * Current session acquisition popup model, or null (pure over inputs).
+ * @param {any} h
+ * @returns {any}
+ */
 function sessionAcquireModel(h) {
   try {
     const state = h.c.state;
@@ -2841,14 +2943,22 @@ function acquireModelForPopup(h, popup) {
   }
 }
 
-/** Signature key for a session acquisition plan (type + identity id). */
+/**
+ * Signature key for a session acquisition plan (type + identity id).
+ * @param {any} model
+ * @returns {any}
+ */
 function acquireModelKey(model) {
   if (model.type === 1) return model.characterRow;
   if (model.type === 2) return model.keywordId;
   return model.itemId;
 }
 
-/** Retire the mounted acquisition control so its callbacks go inert. */
+/**
+ * Retire the mounted acquisition control so its callbacks go inert.
+ * @param {any} h
+ * @returns {void}
+ */
 function retireAcquireMount(h) {
   const state = h.c.state.acquire;
   if (state.acquireMount) {
@@ -2932,10 +3042,10 @@ function mountAcquireControl(h, layer, model, menuOpen, sig) {
   const pack1 = captured.session?.gamePack?.id === 1;
   try {
     state.acquire.acquireMount = mountNativeAcquisitionLayer(docOf(h.c), layer, model, {
-      pointForEvent: pack1 ? event => h.c.api?.eventLogicalPoint?.(event) : undefined,
+      pointForEvent: pack1 ? /** @type {(event: any) => any} */ ((event) => h.c.api?.eventLogicalPoint?.(event)) : undefined,
       // PointXY input shares the canvas owner's raw latch and Render
       // consumption; the transparent frame must not wait for release.
-      onPointDown: pack1 ? (point, event) => acquirePointDown(h, captured, point, event) : null,
+      onPointDown: pack1 ? /** @type {(point: any, event: any) => any} */ ((point, event) => acquirePointDown(h, captured, point, event)) : null,
       onAck: () => acquireAck(h, captured),
     });
     state.acquire.acquireMountSig = sig;
@@ -2944,7 +3054,11 @@ function mountAcquireControl(h, layer, model, menuOpen, sig) {
   }
 }
 
-/** Sync the positioned acquisition acknowledgment control. */
+/**
+ * Sync the positioned acquisition acknowledgment control.
+ * @param {any} h
+ * @returns {void}
+ */
 function syncAcquireLayer(h) {
   const state = h.c.state;
   const layer = ensureAcquireLayer(h);
@@ -3033,51 +3147,51 @@ function disposeChoiceTerminalHost(h) {
 function buildChoiceLaneApi(h) {
   return {
     ensureNativeChoiceLayer: () => ensureNativeChoiceLayer(h),
-    choiceResumeDue: (tick, phase, ownerId, packId) => choiceResumeDue(tick, phase, ownerId, packId),
+    choiceResumeDue: /** @type {(tick: any, phase: any, ownerId: any, packId: any) => any} */ ((tick, phase, ownerId, packId) => choiceResumeDue(tick, phase, ownerId, packId)),
     detachChoiceOwner: () => detachChoiceOwner(h),
     choiceOwnerLive: () => choiceOwnerLive(h),
     syncChoiceOwner: () => syncChoiceOwner(h),
     syncNativeChoiceLayer: () => syncNativeChoiceLayer(h),
-    choiceSelectRow: (index, expectedId) => choiceSelectRow(h, index, expectedId),
-    choiceConfirmRow: (index, expectedId) => choiceConfirmRow(h, index, expectedId),
-    queueNativeChoicePoint: (x, y) => queueNativeChoicePoint(h, x, y),
-    queueNativeChoiceRow: (index, expectedId) => queueNativeChoiceRow(h, index, expectedId),
+    choiceSelectRow: /** @type {(index: any, expectedId: any) => any} */ ((index, expectedId) => choiceSelectRow(h, index, expectedId)),
+    choiceConfirmRow: /** @type {(index: any, expectedId: any) => any} */ ((index, expectedId) => choiceConfirmRow(h, index, expectedId)),
+    queueNativeChoicePoint: /** @type {(x: any, y: any) => any} */ ((x, y) => queueNativeChoicePoint(h, x, y)),
+    queueNativeChoiceRow: /** @type {(index: any, expectedId: any) => any} */ ((index, expectedId) => queueNativeChoiceRow(h, index, expectedId)),
     consumeNativeChoicePoint: () => consumeNativeChoicePoint(h),
-    handleChoiceKey: (action) => handleChoiceKey(h, action),
-    choiceTapRow: (ctrlSnap, x, y, policy) => choiceTapRow(ctrlSnap, x, y, policy),
+    handleChoiceKey: /** @type {(action: any) => any} */ ((action) => handleChoiceKey(h, action)),
+    choiceTapRow: /** @type {(ctrlSnap: any, x: any, y: any, policy: any) => any} */ ((ctrlSnap, x, y, policy) => choiceTapRow(ctrlSnap, x, y, policy)),
     resolveChoiceArt: () => resolveChoiceArt(h),
-    probeChoiceDrawable: (targetRenderer, assets) => probeChoiceDrawable(targetRenderer, assets),
-    choiceReceiptCurrent: (owner, phase, selection, token) => choiceReceiptCurrent(h, owner, phase, selection, token),
+    probeChoiceDrawable: /** @type {(targetRenderer: any, assets: any) => any} */ ((targetRenderer, assets) => probeChoiceDrawable(targetRenderer, assets)),
+    choiceReceiptCurrent: /** @type {(owner: any, phase: any, selection: any, token: any) => any} */ ((owner, phase, selection, token) => choiceReceiptCurrent(h, owner, phase, selection, token)),
   };
 }
 
 /** @param {any} h */
 function buildTerminalLaneApi(h) {
   return {
-    terminalNoteSessionRef: (ref) => terminalNoteSessionRef(h, ref),
-    destroyTerminalGo: (reason) => destroyTerminalGo(h, reason),
-    destroyTerminalCredits: (reason) => destroyTerminalCredits(h, reason),
-    destroyTerminalPresentations: (reason) => destroyTerminalPresentations(h, reason),
+    terminalNoteSessionRef: /** @type {(ref: any) => any} */ ((ref) => terminalNoteSessionRef(h, ref)),
+    destroyTerminalGo: /** @type {(reason: any) => any} */ ((reason) => destroyTerminalGo(h, reason)),
+    destroyTerminalCredits: /** @type {(reason: any) => any} */ ((reason) => destroyTerminalCredits(h, reason)),
+    destroyTerminalPresentations: /** @type {(reason: any) => any} */ ((reason) => destroyTerminalPresentations(h, reason)),
     terminalOwnsCanvas: () => terminalOwnsCanvas(h),
     hasTypedTerminalPending: () => hasTypedTerminalPending(h),
     terminalBlocksSessionReplacement: () => terminalBlocksSessionReplacement(h),
     currentTerminalIdentity: () => currentTerminalIdentity(h),
-    pushTerminalReceipt: (receipt) => pushTerminalReceipt(h, receipt),
-    closeRankingOverlay: (reason) => closeRankingOverlay(h, reason),
-    closeExitOverlay: (reason) => closeExitOverlay(h, reason),
-    resolveGameOverAssets: (kind) => resolveGameOverAssets(h, kind),
-    ensureGameOverOwner: (options) => ensureGameOverOwner(h, options),
+    pushTerminalReceipt: /** @type {(receipt: any) => any} */ ((receipt) => pushTerminalReceipt(h, receipt)),
+    closeRankingOverlay: /** @type {(reason: any) => any} */ ((reason) => closeRankingOverlay(h, reason)),
+    closeExitOverlay: /** @type {(reason: any) => any} */ ((reason) => closeExitOverlay(h, reason)),
+    resolveGameOverAssets: /** @type {(kind: any) => any} */ ((kind) => resolveGameOverAssets(h, kind)),
+    ensureGameOverOwner: /** @type {(options: any) => any} */ ((options) => ensureGameOverOwner(h, options)),
     ensureCreditsOwner: () => ensureCreditsOwner(h),
-    retryGameOverOwner: (now, owner) => retryGameOverOwner(h, now, owner),
-    stepGameOverOwner: (now, sharedFrame) => stepGameOverOwner(h, now, sharedFrame),
+    retryGameOverOwner: /** @type {(now: any, owner: any) => any} */ ((now, owner) => retryGameOverOwner(h, now, owner)),
+    stepGameOverOwner: /** @type {(now: any, sharedFrame: any) => any} */ ((now, sharedFrame) => stepGameOverOwner(h, now, sharedFrame)),
     drainGameOverCompletion: () => drainGameOverCompletion(h),
-    retryCreditsOwner: (now, owner) => retryCreditsOwner(h, now, owner),
-    stepCreditsOwner: (now, sharedFrame) => stepCreditsOwner(h, now, sharedFrame),
+    retryCreditsOwner: /** @type {(now: any, owner: any) => any} */ ((now, owner) => retryCreditsOwner(h, now, owner)),
+    stepCreditsOwner: /** @type {(now: any, sharedFrame: any) => any} */ ((now, sharedFrame) => stepCreditsOwner(h, now, sharedFrame)),
     drainCreditsCompletion: () => drainCreditsCompletion(h),
     openRankingOverlay: () => openRankingOverlay(h),
-    paintRankingOverlay: (token) => paintRankingOverlay(h, token),
+    paintRankingOverlay: /** @type {(token: any) => any} */ ((token) => paintRankingOverlay(h, token)),
     openExitOverlay: () => openExitOverlay(h),
-    routeRankingKey: (event) => routeRankingKey(h, event),
+    routeRankingKey: /** @type {(event: any) => any} */ ((event) => routeRankingKey(h, event)),
   };
 }
 
@@ -3086,11 +3200,11 @@ function buildAcquireLaneApi(h) {
   return {
     ensureAcquireLayer: () => ensureAcquireLayer(h),
     sessionAcquireModel: () => sessionAcquireModel(h),
-    acquireModelForPopup: (popup) => acquireModelForPopup(h, popup),
-    acquireModelKey: (model) => acquireModelKey(model),
+    acquireModelForPopup: /** @type {(popup: any) => any} */ ((popup) => acquireModelForPopup(h, popup)),
+    acquireModelKey: /** @type {(model: any) => any} */ ((model) => acquireModelKey(model)),
     retireAcquireMount: () => retireAcquireMount(h),
     syncAcquireLayer: () => syncAcquireLayer(h),
-    ackMenuAcquire: (expectedGen, expectedItem) => ackMenuAcquire(h, expectedGen, expectedItem),
+    ackMenuAcquire: /** @type {(expectedGen: any, expectedItem: any) => any} */ ((expectedGen, expectedItem) => ackMenuAcquire(h, expectedGen, expectedItem)),
   };
 }
 

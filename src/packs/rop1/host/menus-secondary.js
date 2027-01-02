@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-1 (`검은방`) Wave 4 Option-A lane: secondary menus and notebook host.
  *
@@ -160,7 +161,10 @@ import {
 
 export { MENU_IMAGE_LOAD_CONCURRENCY };
 
-/** Last installed lane context, so the legacy standalone export keeps working. */
+/**
+ * Last installed lane context, so the legacy standalone export keeps working.
+ * @type {any}
+ */
 let activeLaneContext = null;
 
 /** Native leaf tab strip entries (`GMenuFrame` icon list, 5 icons). */
@@ -564,7 +568,7 @@ export async function loadMenuImagesBounded(items, loadOne, limit = MENU_IMAGE_L
  * always close; opening additionally requires in-game without a mounted
  * minigame, the ordinary room-idle owner, and the `minimap` key context.
  * @param {{ inGame?: boolean, hasMg?: boolean, minimapOpen?: boolean, transferOpen?: boolean, selecting?: boolean, idle?: boolean }} [input]
- * @param {(action: string, context: any) => boolean} [keyContext]
+ * @param {((action: string, context: any) => boolean) | null} [keyContext]
  * @returns {boolean}
  */
 export function minimapToggleDecision(
@@ -669,7 +673,7 @@ function sanitizeProfileOptions(c, values) {
   if (typeof fn === 'function') return fn(values);
   const v = Array.isArray(values) ? [...values] : [];
   while (v.length < 5) v.push(0);
-  const clamp = (n, lo, hi) => {
+  const clamp = /** @param {any} n @param {any} lo @param {any} hi @returns {any} */ (n, lo, hi) => {
     const k = Number.isInteger(n) ? n : lo;
     return Math.min(hi, Math.max(lo, k));
   };
@@ -752,7 +756,7 @@ function keywordPlanContext(c) {
 function childItemsOf(c, name) {
   const manifest = stateOf(c)?.assets?.manifest;
   if (!manifest) throw new Error(`native secondary art unavailable: manifest (${name})`);
-  return groupChildren(manifest, name).map((image) => ({ url: image.src, format: image.format }));
+  return groupChildren(manifest, name).map(/** @param {any} image @returns {any} */ (image) => ({ url: image.src, format: image.format }));
 }
 
 /**
@@ -830,7 +834,10 @@ function notifyPreflightFailure(c, message) {
   notifyLane(c, message);
 }
 
-/** Reset the overview presentation to first-open Initialize state. */
+/** Reset the overview presentation to first-open Initialize state.
+ * @param {any} c
+ * @returns {void}
+ */
 function resetOverviewPresentation(c) {
   const menu = nativeMenuOf(c);
   if (packIdOf(c) === 1 && menu?.keywordEnabledSlots) {
@@ -846,7 +853,11 @@ function resetOverviewPresentation(c) {
   secondaryBucket(c).overviewPresentation = overviewFullInitialize();
 }
 
-/** Overview keyboard 2/8: initTemp ran on the OLD tab before the move. */
+/** Overview keyboard 2/8: initTemp ran on the OLD tab before the move.
+ * @param {any} c
+ * @param {any} oldTab
+ * @returns {void}
+ */
 function overviewPresentationOnKeyboardTabChange(c, oldTab) {
   const menu = nativeMenuOf(c);
   // GMenuFrame_initTemp(2) 0x3b138 also resets KeywordMenu's retained category.
@@ -876,7 +887,10 @@ function ensureSecondaryLayer(c) {
   return layer;
 }
 
-/** Focus the topmost secondary leaf's first control (keyboard owner). */
+/** Focus the topmost secondary leaf's first control (keyboard owner).
+ * @param {any} c
+ * @returns {void}
+ */
 function focusSecondaryLeaf(c) {
   try {
     const layer = ensureSecondaryLayer(c);
@@ -888,7 +902,10 @@ function focusSecondaryLeaf(c) {
   }
 }
 
-/** Restore focus to the retained title main selection (leaf closed). */
+/** Restore focus to the retained title main selection (leaf closed).
+ * @param {any} c
+ * @returns {void}
+ */
 function focusTitleSelection(c) {
   try {
     const title = stateOf(c)?.title;
@@ -937,7 +954,10 @@ function clearSecondaryLayer(c, layer) {
   layer.hidden = true;
 }
 
-/** Detach the live secondary owner and clear its layer (no callbacks). */
+/** Detach the live secondary owner and clear its layer (no callbacks).
+ * @param {any} c
+ * @returns {void}
+ */
 function closeSecondary(c) {
   const bucket = secondaryBucket(c);
   unmountSecondary(c);
@@ -1007,19 +1027,19 @@ function buildSecondaryLeaf(c, kind, phase, allowEmptyCharList) {
         ids: null,
       };
     }
-    return { leaf: createCharacterList({ rows }), rows, ids: null };
+    return { leaf: createCharacterList(/** @type {any} */ ({ rows })), rows, ids: null };
   }
   if (kind === 'keyword') {
     const source = secondarySourceIngame(c);
     const menu = nativeMenuOf(c);
     // Approved ROP1-B41 (S12-R4-V01): the APK left raw category 0 unnormalized resetting selection on first drawBg; the port initializes normalized pendingCategory null.
     const pendingCategory = patchOn(c, 'ROP1-B41') ? null : 0;
-    const leaf = createKeywordMenu({
+    const leaf = createKeywordMenu(/** @type {any} */ ({
       keywordStates: [...source.keywordStates],
       catalogs: catalogsOf(c),
       enabledSlots: packIdOf(c) === 1 ? menu?.keywordEnabledSlots : null,
       pendingCategory,
-    });
+    }));
     if (patchOn(c, 'ROP1-B41')) firePatch(c, 'ROP1-B41', 'openSecondary.keywordCategory', { pendingCategory: null });
     return { leaf, rows: null, ids: leaf.enabledIds };
   }
@@ -1029,7 +1049,7 @@ function buildSecondaryLeaf(c, kind, phase, allowEmptyCharList) {
       endings: Object.freeze(unionEndings(c, currentProfileLane(c)?.endings, liveVmEndings(c))),
     };
     return {
-      leaf: createOptionsMenu({ options: [...source.options], endings: [...source.endings], phase }),
+      leaf: createOptionsMenu(/** @type {any} */ ({ options: [...source.options], endings: [...source.endings], phase })),
       rows: null,
       ids: null,
     };
@@ -1071,7 +1091,11 @@ function mutedClipStillKept(bgm, phase) {
   return typeof bgm?.nativeRoomKey === 'string' && bgm.nativeRoomKey.startsWith('bgm:');
 }
 
-/** True while a B96-kept clip must survive the Options leaf. */
+/** True while a B96-kept clip must survive the Options leaf.
+ * @param {any} c
+ * @param {string} phase
+ * @returns {boolean}
+ */
 function optionsClipKept(c, phase) {
   // Approved ROP1-B96 (S16-03): OptionMenu_OnMsgOpen 0x5a930 calls
   // res_freeBGMSound 0x5c62c (StopBgmSound 0x5c5e4 + FreeBGMSound 0x5c568),
@@ -1181,7 +1205,7 @@ function openSecondary(c, kind, { phase = 'ingame', returnTo = null, allowEmptyC
     } catch {
       /* expected: owner detach is best-effort */
     }
-    notifyLane(c, `보조 메뉴를 열 수 없습니다: ${error.message}`);
+    notifyLane(c, `보조 메뉴를 열 수 없습니다: ${(/** @type {any} */ (error)).message}`);
     return false;
   }
   applySecondaryOptionsAudio(c, kind, phase);
@@ -1189,7 +1213,10 @@ function openSecondary(c, kind, { phase = 'ingame', returnTo = null, allowEmptyC
   return true;
 }
 
-/** Current secondary signature for chrome/panel sync + mount caching. */
+/** Current secondary signature for chrome/panel sync + mount caching.
+ * @param {any} sec
+ * @returns {any}
+ */
 function secondarySignatureOf(sec) {
   if (!sec) return null;
   const leaf = sec.leaf;
@@ -1219,9 +1246,9 @@ function mountSecondaryChar(c, layer, sec) {
   if (sec.detail) {
     return mountCharacterDetail(doc, layer, sec.detail, {
       nativePointerPress: pack1,
-      pointForEvent: pack1 ? event => eventLogicalPointLane(c, event) : undefined,
+      pointForEvent: pack1 ? /** @param {any} event @returns {any} */ (event) => eventLogicalPointLane(c, event) : undefined,
       onNativePointerPress: pack1 ? () => unlockAudioLane(c) : null,
-      onTouch: pack1 ? (x, y) => secondaryTouchAt(c, x, y) : undefined,
+      onTouch: pack1 ? /** @param {any} x @param {any} y @returns {any} */ (x, y) => secondaryTouchAt(c, x, y) : undefined,
       // S08-02: pack 1 accessible names use the drawn Korean text; packs 2-6 keep the English labels.
       packId,
       onClose: () => closeSecondaryDetail(c),
@@ -1229,12 +1256,12 @@ function mountSecondaryChar(c, layer, sec) {
   }
   return mountCharacterList(doc, layer, sec.leaf, {
     nativePointerPress: pack1,
-    pointForEvent: pack1 ? event => eventLogicalPointLane(c, event) : undefined,
+    pointForEvent: pack1 ? /** @param {any} event @returns {any} */ (event) => eventLogicalPointLane(c, event) : undefined,
     onNativePointerPress: pack1 ? () => unlockAudioLane(c) : null,
     // Approved ROP1-B215 (S05-T08) / ROP1-B221 (S05-V01): mounted rows
     // share the composite Pack-1 geometry with the canvas router.
     packId: patchOn(c, 'ROP1-B215') ? packId : null,
-    onTouch: (x, y) => secondaryTouchAt(c, x, y),
+    onTouch: /** @param {any} x @param {any} y @returns {any} */ (x, y) => secondaryTouchAt(c, x, y),
     onCancel: () => (pack1 ? secondaryTouchAt(c, 230, 390) : secondaryCancel(c)),
   }, sec.owner);
 }
@@ -1253,9 +1280,9 @@ function mountSecondaryKeyword(c, layer, sec) {
   if (sec.detail) {
     return mountKeywordDetail(doc, layer, sec.detail, {
       nativePointerPress: pack1,
-      pointForEvent: pack1 ? event => eventLogicalPointLane(c, event) : undefined,
+      pointForEvent: pack1 ? /** @param {any} event @returns {any} */ (event) => eventLogicalPointLane(c, event) : undefined,
       onNativePointerPress: pack1 ? () => unlockAudioLane(c) : null,
-      onTouch: pack1 ? (x, y) => secondaryTouchAt(c, x, y) : undefined,
+      onTouch: pack1 ? /** @param {any} x @param {any} y @returns {any} */ (x, y) => secondaryTouchAt(c, x, y) : undefined,
       // S08-02: pack 1 accessible names use the drawn Korean text; packs 2-6 keep the English labels.
       packId,
       onClose: () => closeSecondaryDetail(c),
@@ -1263,11 +1290,11 @@ function mountSecondaryKeyword(c, layer, sec) {
   }
   return mountKeywordMenu(doc, layer, sec.leaf, {
     nativePointerPress: pack1,
-    pointForEvent: pack1 ? event => eventLogicalPointLane(c, event) : undefined,
+    pointForEvent: pack1 ? /** @param {any} event @returns {any} */ (event) => eventLogicalPointLane(c, event) : undefined,
     onNativePointerPress: pack1 ? () => unlockAudioLane(c) : null,
     packId,
     keywordStates: pack1 ? keywordPlanContext(c).keywordStates : null,
-    onTouch: (x, y) => secondaryTouchAt(c, x, y),
+    onTouch: /** @param {any} x @param {any} y @returns {any} */ (x, y) => secondaryTouchAt(c, x, y),
     onCancel: () => (pack1 ? secondaryTouchAt(c, 230, 390) : secondaryCancel(c)),
   }, sec.owner);
 }
@@ -1287,9 +1314,9 @@ function mountSecondaryOptions(c, layer, sec) {
     nativePointerPress: pack1,
     // Approved ROP1-B220 (S05-T13): Pack 1 mounts the 18-row underline union.
     packId: patchOn(c, 'ROP1-B220') ? packId : null,
-    pointForEvent: pack1 ? event => eventLogicalPointLane(c, event) : undefined,
+    pointForEvent: pack1 ? /** @param {any} event @returns {any} */ (event) => eventLogicalPointLane(c, event) : undefined,
     onNativePointerPress: pack1 ? () => unlockAudioLane(c) : null,
-    onTouch: (x, y) => secondaryTouchAt(c, x, y),
+    onTouch: /** @param {any} x @param {any} y @returns {any} */ (x, y) => secondaryTouchAt(c, x, y),
     // S24-V01: the mounted 'options back and commit' control (label and
     // action options-back) is a pointer on the native cancel-icon zone, so
     // Pack 1 routes it through the canvas touch: the APK sends key -16
@@ -1312,13 +1339,13 @@ function mountSecondaryQuit(c, layer, sec) {
   const pack1 = packIdOf(c) === 1;
   return mountQuitMenu(doc, layer, sec.leaf, {
     nativePointerPress: pack1,
-    pointForEvent: pack1 ? event => eventLogicalPointLane(c, event) : undefined,
+    pointForEvent: pack1 ? /** @param {any} event @returns {any} */ (event) => eventLogicalPointLane(c, event) : undefined,
     onNativePointerPress: pack1 ? () => unlockAudioLane(c) : null,
     // S08-02: pack 1 accessible names use the drawn Korean text; packs 2-6 keep the English labels.
     packId: packIdOf(c),
-    onTouch: (x, y) => secondaryTouchAt(c, x, y),
+    onTouch: /** @param {any} x @param {any} y @returns {any} */ (x, y) => secondaryTouchAt(c, x, y),
     onCancel: () => secondaryQuitAction(c, 0),
-  }, sec.owner, quitRowLabels(c));
+  }, sec.owner, /** @type {any} */ (quitRowLabels(c)));
 }
 
 /**
@@ -1336,9 +1363,9 @@ function mountSecondaryHelp(c, layer, sec) {
     nativePointerPress: pack1,
     // Approved ROP1-B210 (S05-T03): Pack 1 mounts the grown lower half.
     packId: patchOn(c, 'ROP1-B210') ? packId : null,
-    pointForEvent: pack1 ? event => eventLogicalPointLane(c, event) : undefined,
+    pointForEvent: pack1 ? /** @param {any} event @returns {any} */ (event) => eventLogicalPointLane(c, event) : undefined,
     onNativePointerPress: pack1 ? () => unlockAudioLane(c) : null,
-    onTouch: pack1 ? (x, y) => secondaryTouchAt(c, x, y) : undefined,
+    onTouch: pack1 ? /** @param {any} x @param {any} y @returns {any} */ (x, y) => secondaryTouchAt(c, x, y) : undefined,
     onTopicLeft: () => secondaryHelpTopic(c, -1),
     onTopicRight: () => secondaryHelpTopic(c, 1),
     onPrevPage: () => secondaryHelpPage(c, -1),
@@ -1362,7 +1389,10 @@ function mountSecondaryFor(c, layer, sec) {
   return null;
 }
 
-/** Mount (or refresh) the live secondary layer; hides while empty. */
+/** Mount (or refresh) the live secondary layer; hides while empty.
+ * @param {any} c
+ * @returns {void}
+ */
 function syncSecondaryLayer(c) {
   const bucket = secondaryBucket(c);
   const layer = ensureSecondaryLayer(c);
@@ -1379,7 +1409,7 @@ function syncSecondaryLayer(c) {
     bucket.secondaryMount = mountSecondaryFor(c, layer, bucket.secondary);
     bucket.secondaryMountSig = sig;
   } catch (error) {
-    notifyLane(c, `보조 메뉴를 표시할 수 없습니다: ${error.message}`);
+    notifyLane(c, `보조 메뉴를 표시할 수 없습니다: ${(/** @type {any} */ (error)).message}`);
   }
 }
 
@@ -1491,7 +1521,6 @@ function applySecondaryDetailKey(c, sec, code) {
 
 /**
  * @param {any} c
- * @param {any} sec
  * @param {number} code
  * @returns {void}
  */
@@ -1533,7 +1562,11 @@ function dispatchSecondaryKey(c, sec, code) {
   if (sec.kind === 'help') runHelpKey(c, sec, code);
 }
 
-/** Apply a key action to the live secondary owner (exactly one dispatch). */
+/** Apply a key action to the live secondary owner (exactly one dispatch).
+ * @param {any} c
+ * @param {string} action
+ * @returns {void}
+ */
 function secondaryKey(c, action) {
   if (nativeTitleReturnOwnsInputLane(c)) return;
   const sec = secondaryBucket(c).secondary;
@@ -1564,14 +1597,14 @@ function secondaryKey(c, action) {
 function secondaryTabIconTo(c, t) {
   const menu = nativeMenuOf(c);
   const sec = secondaryBucket(c).secondary;
-  const verdict = secondaryTabIconDecision({
+  const verdict = secondaryTabIconDecision(/** @type {any} */ ({
     outerTab: menu.snapshot().tab,
     tappedTab: t,
     hasSecondary: sec !== null && sec.owner.isLive(),
     secondaryPhase: sec ? sec.phase : null,
     hasDetail: Boolean(sec && sec.detail),
     secondaryKind: sec ? sec.kind : null,
-  });
+  }));
   if (verdict === 'inert' || verdict === 'ignore' || verdict === 'not-icon-path') return verdict;
   // S15-V01: tab-icon exit drops the pending Approved ROP1-B10 failure unless reported here exactly like secondaryOptionsCommit (once, dismiss-only).
   const pendingOptionsFailure = patchOn(c, 'ROP1-B10') && packIdOf(c) === 1
@@ -1650,7 +1683,7 @@ function latchSecondaryPoint(c, sec, x, y) {
 
 /**
  * @param {any} c
- * @returns {object}
+ * @returns {{ x: number, w: number, dy: number, h: number }}
  */
 function transferRowZone(c) {
   const pack1 = packIdOf(c) === 1;
@@ -1753,7 +1786,12 @@ function secondaryLeafTouch(c, sec, x, y) {
   return null;
 }
 
-/** Apply a logical 240x400 touch to the live secondary owner. */
+/** Apply a logical 240x400 touch to the live secondary owner.
+ * @param {any} c
+ * @param {number} x
+ * @param {number} y
+ * @returns {void}
+ */
 function secondaryTouchAt(c, x, y) {
   const sec = secondaryBucket(c).secondary;
   if (!sec || !sec.owner.isLive()) return;
@@ -1795,14 +1833,22 @@ function secondaryTouchAt(c, x, y) {
   else requestTitlePaintLane(c, token);
 }
 
-/** Help topic/page steps from the positioned mount callbacks. */
+/** Help topic/page steps from the positioned mount callbacks.
+ * @param {any} c
+ * @param {number} delta
+ * @returns {void}
+ */
 function secondaryHelpTopic(c, delta) {
   const sec = secondaryBucket(c).secondary;
   if (!sec || sec.kind !== 'help') return;
   secondaryKey(c, delta < 0 ? 'left' : 'right');
 }
 
-/** Help page steps from the positioned mount callbacks. */
+/** Help page steps from the positioned mount callbacks.
+ * @param {any} c
+ * @param {number} delta
+ * @returns {void}
+ */
 function secondaryHelpPage(c, delta) {
   const sec = secondaryBucket(c).secondary;
   if (!sec || sec.kind !== 'help') return;
@@ -1877,7 +1923,12 @@ function runOptionsEffect(c, sec, effect) {
   }
 }
 
-/** Open a character detail over the frozen list (state2 kept as-is). */
+/** Open a character detail over the frozen list (state2 kept as-is).
+ * @param {any} c
+ * @param {any} row
+ * @param {any} listIndex
+ * @returns {void}
+ */
 function openCharacterDetail(c, row, listIndex) {
   const bucket = secondaryBucket(c);
   const sec = bucket.secondary;
@@ -1893,7 +1944,7 @@ function openCharacterDetail(c, row, listIndex) {
       portraitCount: portraitChildCount(c),
     }), owner);
   } catch (error) {
-    notifyLane(c, `캐릭터 정보를 열 수 없습니다: ${error.message}`);
+    notifyLane(c, `캐릭터 정보를 열 수 없습니다: ${(/** @type {any} */ (error)).message}`);
     return;
   }
   advanceOwner(owner);
@@ -1915,7 +1966,13 @@ function validKeywordListIndex(source, listIndex, id) {
   return listIndex < source.enabledIds.length && source.enabledIds[listIndex] === id;
 }
 
-/** Open a keyword detail; unread (2) marks read (3) synchronously. */
+/** Open a keyword detail; unread (2) marks read (3) synchronously.
+ * @param {any} c
+ * @param {any} id
+ * @param {any} listIndex
+ * @param {any} [keywordSource]
+ * @returns {void}
+ */
 function openKeywordDetail(c, id, listIndex, keywordSource = null) {
   const sec = secondaryBucket(c).secondary;
   if (!sec || sec.kind !== 'keyword' || !catalogsOf(c)) return;
@@ -1933,22 +1990,22 @@ function openKeywordDetail(c, id, listIndex, keywordSource = null) {
       markKeywordRead(sessionOf(c), catalogsOf(c), id);
       stateOf(c).session.lastSnap = sessionOf(c).snapshot();
     } catch (error) {
-      notifyLane(c, `키워드 읽음 처리 실패: ${error.message}`);
+      notifyLane(c, `키워드 읽음 처리 실패: ${(/** @type {any} */ (error)).message}`);
       return;
     }
   }
   let detail;
   try {
-    detail = restampState(createKeywordDetail({
+    detail = restampState(createKeywordDetail(/** @type {any} */ ({
       id,
       keywordState: entryState,
       packId: packIdOf(c),
       catalogs: catalogsOf(c),
       category: leaf.category ?? 0,
       listIndex: listIndex ?? 0,
-    }), owner);
+    })), owner);
   } catch (error) {
-    notifyLane(c, `키워드를 열 수 없습니다: ${error.message}`);
+    notifyLane(c, `키워드를 열 수 없습니다: ${(/** @type {any} */ (error)).message}`);
     return;
   }
   advanceOwner(owner);
@@ -1958,7 +2015,12 @@ function openKeywordDetail(c, id, listIndex, keywordSource = null) {
   requestMenuPaintLane(c, requestOf(c));
 }
 
-/** Entry state for a frozen keyword id (1..3, null when unknown). */
+/** Entry state for a frozen keyword id (1..3, null when unknown).
+ * @param {any} c
+ * @param {any} id
+ * @param {any} [leaf]
+ * @returns {any}
+ */
 function keywordEntryState(c, id, leaf = secondaryBucket(c).secondary?.leaf) {
   if (!Array.isArray(leaf?.enabledIds)) return null;
   if (!leaf.enabledIds.includes(id)) return null;
@@ -1973,7 +2035,10 @@ function keywordEntryState(c, id, leaf = secondaryBucket(c).secondary?.leaf) {
   }
 }
 
-/** Close the open detail back to the same frozen list/selection. */
+/** Close the open detail back to the same frozen list/selection.
+ * @param {any} c
+ * @returns {void}
+ */
 function closeSecondaryDetail(c) {
   const sec = secondaryBucket(c).secondary;
   if (!sec || !sec.detail) return;
@@ -2107,7 +2172,7 @@ function secondaryOptionsCommit(c, reason, titleMusicServiced = false, stagedCom
   if (!sec || sec.kind !== 'options') return;
   const { leaf, phase } = sec;
   const pack1 = packIdOf(c) === 1;
-  const nextValues = optionsCommitValues(c, sec, reason);
+  const nextValues = optionsCommitValues(c, sec, /** @type {any} */ (reason));
   const staged = stagedCommitResult ?? sec.optionsCommitResult;
   delete sec.optionsCommitResult;
   const commit = c?.api?.commitOptionsTransaction;
@@ -2217,7 +2282,10 @@ function secondaryQuitAction(c, index) {
   quitExitAction(c, sec);
 }
 
-/** Generic secondary cancel (char/keyword/help close reasons). */
+/** Generic secondary cancel (char/keyword/help close reasons).
+ * @param {any} c
+ * @returns {void}
+ */
 function secondaryCancel(c) {
   const sec = secondaryBucket(c).secondary;
   if (!sec) return;
@@ -2421,7 +2489,7 @@ function projectKeywordRenderState(c, target, result) {
   if (result.effect?.type === 'open-keyword-detail' && result.effect.markRead === true) {
     context.keywordStates[result.effect.id] = 3;
   }
-  return { result: { ...result, state: keywordMenuPlan(result.state, context).renderState }, keywordSource };
+  return { result: { ...result, state: (/** @type {any} */ (keywordMenuPlan(result.state, context))).renderState }, keywordSource };
 }
 
 /**
@@ -2460,7 +2528,10 @@ function shouldResetOptionsRetire(c, target, tab, menu) {
   return choiceTabAvailable(menu.snapshot(), tab);
 }
 
-/** Read the point's prospective state without consuming it during preflight. */
+/** Read the point's prospective state without consuming it during preflight.
+ * @param {any} c
+ * @returns {any}
+ */
 function secondaryRenderPoint(c) {
   const target = secondaryBucket(c).secondary;
   const point = target?.renderPoint;
@@ -2505,7 +2576,12 @@ function secondaryRenderPoint(c) {
   };
 }
 
-/** Finish a successfully presented secondary Render, including its input. */
+/** Finish a successfully presented secondary Render, including its input.
+ * @param {any} c
+ * @param {any} receipt
+ * @param {boolean} [titleMusicServiced]
+ * @returns {void}
+ */
 function commitSecondaryRenderPoint(c, receipt, titleMusicServiced = false) {
   const sec = secondaryBucket(c).secondary;
   if (!receipt || sec !== receipt.target || !sec?.owner.isLive()
@@ -2526,7 +2602,11 @@ function commitSecondaryRenderPoint(c, receipt, titleMusicServiced = false) {
   syncChromeLane(c);
 }
 
-/** Build the paint plan for the live secondary state (pure assembly). */
+/** Build the paint plan for the live secondary state (pure assembly).
+ * @param {any} c
+ * @param {any} [point]
+ * @returns {any}
+ */
 function buildSecondaryPlan(c, point = secondaryRenderPoint(c)) {
   const sec = secondaryBucket(c).secondary;
   if (!sec || !sec.owner.isLive()) return null;
@@ -2561,9 +2641,9 @@ function buildSecondaryPlan(c, point = secondaryRenderPoint(c)) {
   }
   // Approved ROP1-B220 (S05-T13): the plan declares the Pack-1 underline union.
   if (kind === 'options') {
-    return optionsPlan(leaf, secondaryRtcm(), null, {
+    return optionsPlan(leaf, secondaryRtcm(), null, /** @type {any} */ ({
       packId: patchOn(c, 'ROP1-B220') ? packIdOf(c) : null,
-    });
+    }));
   }
   if (kind === 'quit') return quitMenuPlan(leaf, quitRowLabels(c));
   if (kind === 'help') return helpPlan(leaf);
@@ -2680,7 +2760,7 @@ async function resolveSecondaryArt(c, plan) {
     else if (op.op === 'body-lines') needed.add('c/RPT1');
     else if (op.op === 'text' && op.width != null) needed.add('c/RPT1');
   }
-  const loadIfNeeded = name => (needed.has(name) ? loadGroup(name) : Promise.resolve([]));
+  const loadIfNeeded = /** @param {any} name @returns {any} */ (name) => (needed.has(name) ? loadGroup(name) : Promise.resolve([]));
   const [rmgc, rmgm, rmkw, rmpf, rpt1] = await Promise.all([
     loadIfNeeded('p/RMGC'), loadIfNeeded('p/RMGM'), loadIfNeeded('p/RMKW'), loadIfNeeded('p/RMPF'), loadIfNeeded('c/RPT1'),
   ]);
@@ -2710,7 +2790,7 @@ function assertBodyLinesArt(groups, op) {
  * @returns {void}
  */
 function assertSecondaryArtReady(c, plan, groups) {
-  const needFont = plan.ops.some(op => op.op === 'text' || op.op === 'lr-select' || op.op === 'body-lines');
+  const needFont = plan.ops.some(/** @param {any} op @returns {any} */ (op) => op.op === 'text' || op.op === 'lr-select' || op.op === 'body-lines');
   if (needFont && (!c.renderer?.font || typeof c.renderer.font.drawGlyph !== 'function')) {
     throw new Error('native secondary art unavailable: recovered bitmap font');
   }
@@ -2844,7 +2924,7 @@ function secondaryCanvasAdapter(c, groups, { nativeInclusiveLines = false, nativ
         align: align || 'left',
         defaultColor: packIdOf(c) === 1 ? ink : undefined,
         // HF_DrawTextAnchorH3 0x484b8..0x484e8 advances by Gbm_getWidth.
-        iconDrawWidths: packIdOf(c) === 1 ? icons.map(art => art.width) : undefined,
+        iconDrawWidths: packIdOf(c) === 1 ? icons.map(/** @param {any} art @returns {any} */ (art) => art.width) : undefined,
       });
       if (laid.pages.length !== 1) throw new Error('native secondary render: text overflows its frame');
       drawLaidOutPage(ctx, c.renderer.font, laid.pages[0], x, y, {
@@ -2978,7 +3058,7 @@ async function prepareSecondaryOverlay(c) {
   try {
     plan = buildSecondaryPlan(c);
   } catch (error) {
-    notifyPreflightFailure(c, `보조 화면 자료가 부족합니다: ${error.message}`);
+    notifyPreflightFailure(c, `보조 화면 자료가 부족합니다: ${(/** @type {any} */ (error)).message}`);
     return { status: 'failed' };
   }
   if (!plan) return { status: 'skipped' };
@@ -3000,7 +3080,7 @@ async function prepareSecondaryOverlay(c) {
     stateOf(c).assets.lastPreflightFailure = null;
     return { status: 'ready', live, plan: fresh, groups, point };
   } catch (error) {
-    notifyPreflightFailure(c, `보조 화면 자료가 부족합니다: ${error.message}`);
+    notifyPreflightFailure(c, `보조 화면 자료가 부족합니다: ${(/** @type {any} */ (error)).message}`);
     return { status: 'failed' };
   }
 }
@@ -3037,7 +3117,7 @@ async function paintSecondaryOverlay(c) {
     stateOf(c).assets.lastPreflightFailure = null;
     return { status: out, point: pre.point };
   } catch (error) {
-    notifyPreflightFailure(c, `보조 화면 자료가 부족합니다: ${error.message}`);
+    notifyPreflightFailure(c, `보조 화면 자료가 부족합니다: ${(/** @type {any} */ (error)).message}`);
     return { status: 'failed' };
   }
 }
@@ -3140,7 +3220,12 @@ function minimapDecisionFor(c) {
   }, c?.api?.keyContextAllows);
 }
 
-/** Toggle the minimap modal (legal gameplay context only). */
+/** Toggle the minimap modal (legal gameplay context only).
+ * @param {any} c
+ * @param {{ keyboard?: boolean }} [options]
+ * @param {any} [keyEvent]
+ * @returns {void}
+ */
 function toggleMinimap(c, { keyboard = false } = {}, keyEvent = null) {
   const keyIdentity = keyEvent && typeof keyEvent === 'object'
     ? { code: keyEvent.code, keyChar: keyEvent.key } : null;
@@ -3234,7 +3319,7 @@ function runActionBlocked(c, label) {
  * @returns {void}
  */
 function queueRunAction(c, label, thunk, opts) {
-  const entry = { label, thunk };
+  const entry = /** @type {any} */ ({ label, thunk });
   if (opts.menuOwned === true) {
     const snap = nativeMenuOf(c).snapshot();
     entry.menuOwned = true;
@@ -3529,7 +3614,10 @@ function restoreArmedTuple(c) {
   menu.useCursorArmed = restored.useCursorArmed;
 }
 
-/** Drop stale menu drafts whenever the owner closes (never leak a modal). */
+/** Drop stale menu drafts whenever the owner closes (never leak a modal).
+ * @param {any} c
+ * @returns {void}
+ */
 function clearMenuDrafts(c) {
   const menu = menuBucket(c);
   const session = sessionOf(c);
@@ -3578,7 +3666,10 @@ function setMenuAcquireQueue(c, entries) {
   c?.api?.retireAcquireMount?.();
 }
 
-/** Close without restoring a new session (lifecycle teardown). */
+/** Close without restoring a new session (lifecycle teardown).
+ * @param {any} c
+ * @returns {boolean}
+ */
 function closeNativeMenuSilent(c) {
   const menu = menuBucket(c);
   stateOf(c).quicksave.pendingNativeQuitSave = null;
@@ -3723,7 +3814,10 @@ function clearMenuCloseState(c, menu, nativeMenu) {
   else if (timersBucket(c).timerRun.remainingMs > 0 || timersBucket(c).timerRun.running) c?.api?.resumeTimer?.();
 }
 
-/** Ordinary close restores the same session; its next GameFrame_Process resumes the timer. */
+/** Ordinary close restores the same session; its next GameFrame_Process resumes the timer.
+ * @param {any} c
+ * @returns {boolean}
+ */
 function closeNativeMenu(c) {
   const menu = menuBucket(c);
   stateOf(c).quicksave.pendingNativeQuitSave = null;
@@ -4002,7 +4096,7 @@ function notifyTransferEmptyEffect(c) {
   const menu = menuBucket(c);
   // ItemPopupList_select clears use data before its disabled-transfer
   // gate (0x4b79c), even when the popup keeps the same owner.
-  if (sessionOf(c)?.gamePack?.id === 1) savePopupArmedTuple(sessionOf(c), { armedUseSlot: menu.armedUseSlot, useCursorArmed: menu.useCursorArmed });
+  if (sessionOf(c)?.gamePack?.id === 1) savePopupArmedTuple(sessionOf(c), /** @type {any} */ ({ armedUseSlot: menu.armedUseSlot, useCursorArmed: menu.useCursorArmed }));
   if (sessionOf(c)?.gamePack?.id === 1) clearMenuTuple(sessionOf(c));
   // Approved ROP1-B148 (S11-01): the refused 전달 changed no item, so the
   // port restores the tuple the popup action found instead of dropping it.
@@ -4122,10 +4216,10 @@ function applyArmCombineEffect(c, plan, renderContext) {
     // never restores it after 조합 취소/조합불가능; the port saves it so
     // those two no-change exits can put the item back.
     if (patchOn(c, 'ROP1-B148')) {
-      savePopupArmedTuple(sessionOf(c), {
+      savePopupArmedTuple(sessionOf(c), /** @type {any} */ ({
         armedUseSlot: menuBucket(c).armedUseSlot,
         useCursorArmed: menuBucket(c).useCursorArmed,
-      });
+      }));
     }
     armCombineSlot(sessionOf(c), slot);
     const menu = menuBucket(c);
@@ -4248,10 +4342,10 @@ function applyDisassembleEffect(c, plan, renderContext) {
     // ItemPopupList_select 0x4b79c before processItemDisAsm 0x4b67c; the
     // port saves it so 분해불가능 can put the unchanged item back.
     if (patchOn(c, 'ROP1-B148')) {
-      savePopupArmedTuple(sessionOf(c), {
+      savePopupArmedTuple(sessionOf(c), /** @type {any} */ ({
         armedUseSlot: menuBucket(c).armedUseSlot,
         useCursorArmed: menuBucket(c).useCursorArmed,
-      });
+      }));
     }
     clearMenuTuple(sessionOf(c));
     let out;
@@ -4313,9 +4407,9 @@ function disassembleSuccessEffect(c, plan, out, token) {
   // One original acquisition frame per output in RDI3 order
   // (type0: icon/name/RTGM26, one OK each, no VM effects).
   const heading = out.heading || menuUiText(c, plan.okHeadingId, '분해 성공!');
-  setMenuAcquireQueue(c, out.outputs.map(entry => ({ itemId: entry.type })));
+  setMenuAcquireQueue(c, out.outputs.map(/** @param {any} entry @returns {any} */ (entry) => ({ itemId: entry.type })));
   // S11-R30-01: processItemDisAsm 0x4b67c (0x4b6a8..0x4b728 -> ItemMenu_setNotifyItem -> one output per OK via ItemMenu_checkGetItemList 0x4aca4) shows only the '아이템 입수' boxes; pack 1 writes no #status sentence, packs 2-6 keep it.
-  if (packIdOf(c) !== 1) notifyLane(c, `${heading}: ${out.outputs.map(entry => entry.name).join(', ')}`);
+  if (packIdOf(c) !== 1) notifyLane(c, `${heading}: ${out.outputs.map(/** @param {any} entry @returns {any} */ (entry) => entry.name).join(', ')}`);
   stateOf(c).chrome.lastPanelSig = null;
   syncChromeLane(c);
   requestMenuPaintLane(c, token);
@@ -4335,10 +4429,10 @@ function applyOpenTransferEffect(c, plan, renderContext) {
     // Snapshot the pre-전달 tuple (armed or cleared) plus the host room
     // flags so an exit without a recipient can put them back exactly.
     if (patchOn(c, 'ROP1-B166') && sessionOf(c)?.gamePack?.id === 1) {
-      savePopupArmedTuple(sessionOf(c), {
+      savePopupArmedTuple(sessionOf(c), /** @type {any} */ ({
         armedUseSlot: menuBucket(c).armedUseSlot,
         useCursorArmed: menuBucket(c).useCursorArmed,
-      }, { includeCleared: true });
+      }), { includeCleared: true });
     }
     try {
       openTransferSlot(sessionOf(c), slot);
@@ -4419,21 +4513,30 @@ function applyTransferToEffect(c, plan, renderContext) {
 // Canvas pointer routing and retained render points
 // ---------------------------------------------------------------------------
 
-/** GMenuFrame only; ItemMenu and secondary leaves keep their own points. */
+/** GMenuFrame only; ItemMenu and secondary leaves keep their own points.
+ * @param {any} c
+ * @returns {boolean}
+ */
 function overviewMenuOwnsPoint(c) {
   const menu = nativeMenuOf(c)?.snapshot();
   return sessionOf(c)?.gamePack?.id === 1 && menu?.open === true && !menu?.leaf
     && secondaryBucket(c).secondary === null;
 }
 
-/** Actual Pack1 ItemMenu callback, excluding GMenu and CharSelMenu. */
+/** Actual Pack1 ItemMenu callback, excluding GMenu and CharSelMenu.
+ * @param {any} c
+ * @returns {boolean}
+ */
 function itemMenuOwnsPoint(c) {
   const menu = nativeMenuOf(c)?.snapshot();
   return sessionOf(c)?.gamePack?.id === 1 && menu?.open === true && menu?.tab === 0 && menu?.leaf === true
     && secondaryBucket(c).secondary === null && menuBucket(c).transferDraft === null;
 }
 
-/** Actual Pack1 CharSel callback; draft identity separates owner replacements. */
+/** Actual Pack1 CharSel callback; draft identity separates owner replacements.
+ * @param {any} c
+ * @returns {boolean}
+ */
 function charSelOwnsPoint(c) {
   const menu = nativeMenuOf(c)?.snapshot();
   return sessionOf(c)?.gamePack?.id === 1 && menu?.open === true && menu?.tab === 0 && menu?.leaf === true
@@ -4551,13 +4654,13 @@ function currentOverviewPreview(c, tab, snap) {
   if (tab === 1) {
     // Approved ROP1-B114 (S11-02, round 10): the APK overwrites the shared _enAbledCharIdx list with state-1 transfer rows on item-popup open without restoring mode-1 rows after combine/disassemble; the port keeps transfer recipients separate and rebuilds state-1/state-2 character rows cleanly.
     const rows = buildCharacterRows(decodePacked2(snap?.switches?.char, 25), catalogsOf(c));
-    return buildCharacterOverviewOps({
+    return buildCharacterOverviewOps(/** @type {any} */ ({
       rows,
       selectedIndex: sec?.kind === 'char' ? sec.leaf.selectedIndex : overview.char.selectedIndex,
-    });
+    }));
   }
   if (tab === 2) {
-    return buildKeywordOverviewOps({
+    return buildKeywordOverviewOps(/** @type {any} */ ({
       keywordStates: decodePacked2(snap?.switches?.keywords, 80),
       catalogs: catalogsOf(c),
       category: sec?.kind === 'keyword' ? sec.leaf.category : overview.keyword.category,
@@ -4565,13 +4668,13 @@ function currentOverviewPreview(c, tab, snap) {
       enabledIds: sec?.kind === 'keyword' ? sec.leaf.enabledIds : overview.keyword.enabledIds,
       pendingCategory: sec?.kind === 'keyword' ? sec.leaf.pendingCategory : overview.keyword.pendingCategory,
       enabledSlots: sec?.kind === 'keyword' ? sec.leaf.enabledSlots : overview.keyword.enabledSlots,
-    });
+    }));
   }
-  return buildOptionsOverviewOps({
+  return buildOptionsOverviewOps(/** @type {any} */ ({
     values: sanitizeProfileOptions(c, currentProfileLane(c)?.options),
     rtcmTexts: secondaryRtcm(),
     phase: 'ingame',
-  });
+  }));
 }
 
 /**
@@ -4802,6 +4905,9 @@ function ackFocusedItemNoticeEnter(c, event) {
 /** Approved ROP1-B128 (S11-01, round 14): focused Enter on the combine
  * instruction only acknowledges/dismisses the popup once; the merge
  * selector remains armed on slot 0 without selecting.
+ * @param {any} c
+ * @param {any} event
+ * @returns {boolean}
  */
 function ackFocusedCombineInstructionEnter(c, event) {
   const ack = ackFocusedNoticeEnter(c, event, 'combine-instruction');
@@ -4962,8 +5068,8 @@ function overviewTabHit(c, x, y, choiceRef, packId) {
  * @returns {boolean}
  */
 function overviewBodyHit(c, x, y, previewTab) {
-  if (patchOn(c, 'ROP1-B136')) return inOverviewContent(x, y, previewTab);
-  const rect = (Number.isInteger(previewTab) && previewTab >= 0 && NATIVE_MENU.overviewContentRects[previewTab])
+  if (patchOn(c, 'ROP1-B136')) return inOverviewContent(x, y, /** @type {any} */ (previewTab));
+  const rect = (Number.isInteger(previewTab) && (/** @type {any} */ (previewTab)) >= 0 && NATIVE_MENU.overviewContentRects[(/** @type {any} */ (previewTab))])
     || NATIVE_MENU.overviewContent;
   return pointInRect(x, y, rect, false);
 }
@@ -5072,7 +5178,7 @@ function handleTransferPointer(c, x, y, snap, menuEffect) {
   if (patchOn(c, 'ROP1-B105') && transferPages <= 1) return true;
   // Approved ROP1-B210 (S05-T03): Pack 1 extends the lower half over the
   // drawn down arrow; packs 2-6 keep the native half.
-  const halves = scrollBarHalfRects(175, 117, 88, pack1 && patchOn(c, 'ROP1-B210') ? 117 : null);
+  const halves = scrollBarHalfRects(175, 117, 88, /** @type {any} */ (pack1 && patchOn(c, 'ROP1-B210') ? 117 : null));
   /**
    * @param {any} half
    * @returns {boolean}
@@ -5106,7 +5212,7 @@ function handleTransferPointer(c, x, y, snap, menuEffect) {
 function handlePopupPointer(c, x, y, menuEffect) {
   // Approved ROP1-B217 (S05-T10): Pack 1 uses the label/underline union;
   // packs 2-6 keep the native 26x11 label rectangle.
-  const idx = popupAt(x, y, patchOn(c, 'ROP1-B217') ? packIdOf(c) : null);
+  const idx = popupAt(x, y, /** @type {any} */ (patchOn(c, 'ROP1-B217') ? packIdOf(c) : null));
   if (idx >= 0) {
     menuEffect(nativeMenuOf(c).touchPopup(idx));
     return true;
@@ -5124,7 +5230,7 @@ function handlePopupPointer(c, x, y, menuEffect) {
  * @returns {boolean}
  */
 function handleNativeMenuPointer(c, logical, renderContext = null) {
-  const menuEffect = out => menuEffectForPointer(c, out, renderContext);
+  const menuEffect = /** @param {any} out @returns {any} */ (out) => menuEffectForPointer(c, out, renderContext);
   const x = logical.x;
   const y = logical.y;
   // Menu-owned acquisition queue: native ItemMenu_checkTouchPoint forces
@@ -5165,10 +5271,10 @@ function handleNativeMenuPointer(c, logical, renderContext = null) {
  * @returns {{ safeGroup: (name: string) => any, loadUrls: (items: any) => Promise<any> }}
  */
 function resolveNativeMenuAssets(c) {
-  const safeGroup = (name) => {
+  const safeGroup = /** @param {any} name @returns {any} */ (name) => {
     try { return childItemsOf(c, name); } catch { return null; }
   };
-  const loadUrls = items => loadMenuImagesBounded(items, item => c.renderer.loadImage(item.url, item.format));
+  const loadUrls = /** @param {any} items @returns {any} */ (items) => loadMenuImagesBounded(items, item => c.renderer.loadImage(item.url, item.format));
   return { safeGroup, loadUrls };
 }
 
@@ -5232,14 +5338,14 @@ function decorateTransferEntries(c, entries, rmgc) {
 function menuDrawTexts(c, now) {
   void now;
   return {
-    uiText: id => menuUiText(c, id, ''),
-    itemName: (type) => { try { return getItemName(catalogsOf(c), type); } catch { return ''; } },
-    itemDsc: (type) => { try { return getItemDsc(catalogsOf(c), type); } catch { return ''; } },
+    uiText: /** @param {any} id @returns {any} */ (id) => menuUiText(c, id, ''),
+    itemName: /** @param {any} type @returns {any} */ (type) => { try { return getItemName(catalogsOf(c), type); } catch { return ''; } },
+    itemDsc: /** @param {any} type @returns {any} */ (type) => { try { return getItemDsc(catalogsOf(c), type); } catch { return ''; } },
     // Approved ROP1-B335 (S11-R30-03): the APK serves t/RTGM 5 '빈슬롯' verbatim in the empty-slot detail (drawDscBox 0x4adfc); the port serves '빈 슬롯' via getUiText and falls back to it.
     emptySlot: menuUiText(c, 5, '빈 슬롯'),
     // Approved ROP1-B381 (S08-02): the APK serves RTGM 6 '아이템가방' verbatim (drawDscBox 0x4add8); the port serves '아이템 가방' via getUiText and here in the fallback.
     bagName: menuUiText(c, 6, '아이템 가방'),
-    profileName: profile => { try { return getProfileName(catalogsOf(c), profile); } catch { return ''; } },
+    profileName: /** @param {any} profile @returns {any} */ (profile) => { try { return getProfileName(catalogsOf(c), profile); } catch { return ''; } },
   };
 }
 
@@ -5266,7 +5372,7 @@ function buildPreparedMenu(c, now, loaded) {
       // CharSel raw Cancel or a tab switch runs CharMenu_init(1,0) inside drawBg:
       // its entered callback paints the rebuilt state1+2 list this call.
       const liveSnap = sessionOf(c) && !stateOf(c).session.halt ? sessionOf(c).snapshot() : lastSnapOf(c);
-      charSelCancelEntries = decorateTransferEntries(c, buildCharacterRows(decodePacked2(liveSnap?.switches?.char, 25), catalogsOf(c)), loaded.rmgc);
+      charSelCancelEntries = decorateTransferEntries(c, /** @type {any} */ (buildCharacterRows(decodePacked2(liveSnap?.switches?.char, 25), catalogsOf(c))), loaded.rmgc);
     }
     // Explicit active-secondary presentation: the live secondary
     // owner (leaf or detail) suppresses overview content in the base
@@ -5320,7 +5426,7 @@ function buildPreparedMenu(c, now, loaded) {
     // visible change; the previous complete frame stands and the next
     // menu transition retries (rejected fetches are evicted, so the
     // retry genuinely re-requests).
-    notifyPreflightFailure(c, `수첩 화면 자료가 부족합니다: ${error.message}`);
+    notifyPreflightFailure(c, `수첩 화면 자료가 부족합니다: ${(/** @type {any} */ (error)).message}`);
     return { status: 'failed' };
   }
   return {
@@ -5427,7 +5533,7 @@ async function resolveAcquirePreflight(c, token, prepared) {
       common: getUiText(catalogsOf(c), 26),
     });
   } catch (error) {
-    notifyPreflightFailure(c, `획득 알림 자료가 부족합니다: ${error.message}`);
+    notifyPreflightFailure(c, `획득 알림 자료가 부족합니다: ${(/** @type {any} */ (error)).message}`);
     return { status: 'failed' };
   }
   if (!model) return { status: 'ready', acquire: null };
@@ -5441,7 +5547,7 @@ async function resolveAcquirePreflight(c, token, prepared) {
     if (!nativeMenuOf(c)?.isOpen()) return { status: 'stale' };
     return { status: 'ready', acquire: { model, assets, gen: prepared.acquireGen, item: prepared.acquireHead } };
   } catch (error) {
-    notifyPreflightFailure(c, `획득 알림 자료가 부족합니다: ${error.message}`);
+    notifyPreflightFailure(c, `획득 알림 자료가 부족합니다: ${(/** @type {any} */ (error)).message}`);
     return { status: 'failed' };
   }
 }
@@ -5458,15 +5564,15 @@ function overviewPreviewForTab(c, tab, liveSnap) {
     const charStates = decodePacked2(liveSnap?.switches?.char, 25);
     // Approved ROP1-B114 (S11-02, round 10): the APK overwrites the shared _enAbledCharIdx list with state-1 transfer rows on item-popup open without restoring mode-1 rows after combine/disassemble; the port keeps transfer recipients separate and rebuilds state-1/state-2 character rows cleanly.
     const rows = buildCharacterRows(charStates, catalogsOf(c));
-    return buildCharacterOverviewOps({
+    return buildCharacterOverviewOps(/** @type {any} */ ({
       rows,
       selectedIndex: secondaryBucket(c).overviewPresentation.char.selectedIndex,
-    });
+    }));
   }
   if (tab === 2) {
     const overview = secondaryBucket(c).overviewPresentation.keyword;
     const keywordStates = decodePacked2(liveSnap?.switches?.keywords, 80);
-    return buildKeywordOverviewOps({
+    return buildKeywordOverviewOps(/** @type {any} */ ({
       keywordStates,
       catalogs: catalogsOf(c),
       category: overview.category,
@@ -5474,10 +5580,10 @@ function overviewPreviewForTab(c, tab, liveSnap) {
       enabledIds: overview.enabledIds,
       pendingCategory: overview.pendingCategory,
       enabledSlots: overview.enabledSlots,
-    });
+    }));
   }
   const values = sanitizeProfileOptions(c, currentProfileLane(c)?.options);
-  return buildOptionsOverviewOps({ values, rtcmTexts: secondaryRtcm(), phase: 'ingame' });
+  return buildOptionsOverviewOps(/** @type {any} */ ({ values, rtcmTexts: secondaryRtcm(), phase: 'ingame' }));
 }
 
 /**
@@ -5528,8 +5634,8 @@ async function resolveOverviewPreflight(c, token, menuSnap, now, prepared, loade
     validateOverviewArt(preview, groups, { hasFont: Boolean(c.renderer?.font) });
     return { status: 'ready', overview: { preview, groups } };
   } catch (error) {
-    if (error && /stale/i.test(String(error.message ?? ''))) return { status: 'stale' };
-    notifyPreflightFailure(c, `수첩 미리보기 자료가 부족합니다: ${error.message}`);
+    if (error && /stale/i.test(String((/** @type {any} */ (error)).message ?? ''))) return { status: 'stale' };
+    notifyPreflightFailure(c, `수첩 미리보기 자료가 부족합니다: ${(/** @type {any} */ (error)).message}`);
     return { status: 'failed' };
   }
 }
@@ -5546,7 +5652,7 @@ function resolveNoticePreflight(c, now) {
     if (!c.renderer?.font) throw new Error('native common notice: recovered bitmap font required');
     return { status: 'ready', notice };
   } catch (error) {
-    notifyPreflightFailure(c, `알림 자료가 부족합니다: ${error.message}`);
+    notifyPreflightFailure(c, `알림 자료가 부족합니다: ${(/** @type {any} */ (error)).message}`);
     return { status: 'failed' };
   }
 }
@@ -5846,7 +5952,7 @@ function commitOverviewPreview(c, prepared, live, overviewRender) {
       menu.keywordCategory = rendered.category;
     }
   } catch (error) {
-    notifyLane(c, `수첩 미리보기 자료가 부족합니다: ${error.message}`);
+    notifyLane(c, `수첩 미리보기 자료가 부족합니다: ${(/** @type {any} */ (error)).message}`);
     return 'failed';
   }
   return 'ok';
@@ -5882,14 +5988,14 @@ function commitSecondaryPrepared(c, secondaryPre) {
     secondaryPoint = secondaryRenderPoint(c);
     plan = buildSecondaryPlan(c, secondaryPoint);
   } catch (error) {
-    notifyLane(c, `보조 화면 자료가 부족합니다: ${error.message}`);
+    notifyLane(c, `보조 화면 자료가 부족합니다: ${(/** @type {any} */ (error)).message}`);
     return { status: 'failed' };
   }
   if (!plan || !isLiveFor(plan, secondaryPre.live)) return { status: 'stale' };
   try {
     assertSecondaryArtReady(c, plan, secondaryPre.groups);
   } catch (error) {
-    notifyLane(c, `보조 화면 자료가 부족합니다: ${error.message}`);
+    notifyLane(c, `보조 화면 자료가 부족합니다: ${(/** @type {any} */ (error)).message}`);
     return { status: 'failed' };
   }
   try {
@@ -5899,7 +6005,7 @@ function commitSecondaryPrepared(c, secondaryPre) {
       nativeAlphaRects: packIdOf(c) === 1,
     }), plan, secondaryPre.live);
   } catch (error) {
-    notifyLane(c, `보조 화면 자료가 부족합니다: ${error.message}`);
+    notifyLane(c, `보조 화면 자료가 부족합니다: ${(/** @type {any} */ (error)).message}`);
     return { status: 'failed' };
   }
   return { status: 'ok', secondaryPoint };
@@ -6024,7 +6130,7 @@ function commitMenuComposition(c, prepared, token, scheduledCursorRender = false
     // Required-art backstop: clear diagnostic, no painted claim, no
     // receipt; the previous complete frame stands and the next menu
     // transition retries.
-    notifyLane(c, `수첩 화면 자료가 부족합니다: ${error.message}`);
+    notifyLane(c, `수첩 화면 자료가 부족합니다: ${(/** @type {any} */ (error)).message}`);
     return 'failed';
   }
 }
@@ -6242,14 +6348,14 @@ function buildMenuLayerHandlers(c, menuSnap, flags) {
     // GMenuFrame/ItemMenu/CharSel install ElementPointXY (0x3af98/0x4b398/0x2fb4c):
     // latch on press, then consume once in the scheduled menu Render.
     onPointDown: flags.mountedOverview || flags.mountedItemMenu || flags.mountedCharSel || flags.mountedQuitNotice
-      ? point => queueMountedMenuPoint(c, flags, point)
+      ? /** @param {any} point @returns {any} */ (point) => queueMountedMenuPoint(c, flags, point)
       : undefined,
     pressOnPointerDown: flags.mountedOverview || flags.mountedCharSel || flags.mountedQuitNotice,
     pointForEvent: flags.mountedOverview || flags.mountedItemMenu || flags.mountedCharSel || flags.mountedQuitNotice
-      ? event => eventLogicalPointLane(c, event) : undefined,
+      ? /** @param {any} event @returns {any} */ (event) => eventLogicalPointLane(c, event) : undefined,
     // Keyboard/assistive button activation delivers a key to the current
     // owner; it must not manufacture a touch point from the DOM row.
-    onKey: (action) => {
+    onKey: /** @param {any} action @returns {any} */ (action) => {
       if (flags.mountedSession !== sessionOf(c) || flags.mountedRequest !== requestOf(c)
         || flags.mountedSecondary !== secondaryBucket(c).secondary
         || menuSnap.epoch !== nativeMenuOf(c).snapshot().epoch
@@ -6264,7 +6370,7 @@ function buildMenuLayerHandlers(c, menuSnap, flags) {
     },
     // Preserve native inclusive first-match priority instead of replacing
     // a physical boundary click with the receiving DOM button's center.
-    onPoint: flags.mountedSession?.gamePack?.id === 1 ? (point) => {
+    onPoint: flags.mountedSession?.gamePack?.id === 1 ? /** @param {any} point @returns {any} */ (point) => {
       if (flags.mountedSession !== sessionOf(c) || flags.mountedRequest !== requestOf(c)
         || flags.mountedSecondary !== secondaryBucket(c).secondary
         || menuSnap.epoch !== nativeMenuOf(c).snapshot().epoch) return true;
@@ -6277,7 +6383,7 @@ function buildMenuLayerHandlers(c, menuSnap, flags) {
     listSlots: () => menuListSlots(c),
     listRecipients: () => menuRecipients(c),
     transferDisabled: () => menuTransferDisabled(c),
-    onTab: (tab) => {
+    onTab: /** @param {any} tab @returns {any} */ (tab) => {
       if (flags.coveredBySecondary && nativeMenuOf(c).snapshot().notice == null) return;
       const overviewZone = NATIVE_MENU.overviewTabTouch;
       if (queueMountedMenuPoint(c, flags, zoneCenter({ ...overviewZone, y: overviewZone.y0 + overviewZone.step * tab }))) return;
@@ -6329,15 +6435,15 @@ function buildMenuLayerHandlers(c, menuSnap, flags) {
         handleMenuEffect(c, nativeMenuOf(c).confirm());
       }
     },
-    onSlot: (slot) => {
+    onSlot: /** @param {any} slot @returns {any} */ (slot) => {
       if (queueMountedMenuPoint(c, flags, zoneCenter({ ...slotPos(slot), w: NATIVE_MENU.bag.touch, h: NATIVE_MENU.bag.touch }))) return;
       if (!ackModalTouch(c, flags)) handleMenuEffect(c, nativeMenuOf(c).touchSlot(slot));
     },
-    onPopup: (index) => {
+    onPopup: /** @param {any} index @returns {any} */ (index) => {
       if (queueMountedMenuPoint(c, flags, zoneCenter(NATIVE_MENU.popupLabels[index].rect))) return;
       if (!ackModalTouch(c, flags)) handleMenuEffect(c, nativeMenuOf(c).touchPopup(index));
     },
-    onTransferRow: (abs, logicalPoint) => {
+    onTransferRow: /** @param {any} abs @param {any} logicalPoint @returns {any} */ (abs, logicalPoint) => {
       // The mounted row and scrollbar supply their own positioned zones.
       // Deriving a row from abs would turn a scrollbar into a row-confirm.
       if (logicalPoint && queueMountedMenuPoint(c, flags, logicalPoint)) return;
@@ -6397,11 +6503,14 @@ function applyMenuLayerCoverage(c, layer, flags) {
  * @returns {WeakSet<any>}
  */
 function coveredInertStore() {
-  if (!syncNativeMenuLayer.coveredInert) syncNativeMenuLayer.coveredInert = new WeakSet();
-  return syncNativeMenuLayer.coveredInert;
+  if (!(/** @type {any} */ (syncNativeMenuLayer)).coveredInert) (/** @type {any} */ (syncNativeMenuLayer)).coveredInert = new WeakSet();
+  return (/** @type {any} */ (syncNativeMenuLayer)).coveredInert;
 }
 
-/** Sync the positioned accessible layer over the rendered affordances. */
+/** Sync the positioned accessible layer over the rendered affordances.
+ * @param {any} c
+ * @returns {void}
+ */
 function syncNativeMenuLayer(c) {
   const layer = c?.api?.ensureNativeMenuLayer?.();
   if (!layer) return;
@@ -6424,7 +6533,7 @@ function syncNativeMenuLayer(c) {
       noticeFrame,
     } : menuSnap, lastSnapOf(c), catalogsOf(c), handlers);
   } catch (error) {
-    notifyLane(c, `수첩 메뉴를 표시할 수 없습니다: ${error.message}`);
+    notifyLane(c, `수첩 메뉴를 표시할 수 없습니다: ${(/** @type {any} */ (error)).message}`);
   }
   applyMenuLayerCoverage(c, layer, flags);
   // A visible recovery error owns its hit areas above this layer.
@@ -6447,72 +6556,72 @@ export function installRop1MenusSecondaryLane(c) {
   if (!c.api || typeof c.api !== 'object') c.api = Object.create(null);
   activeLaneContext = c;
   registerRop1LaneApi(c, {
-    openSecondary: (...args) => openSecondary(c, ...args),
+    openSecondary: /** @param {...any} args @returns {any} */ (...args) => (/** @type {any} */ (openSecondary))(c, ...args),
     closeSecondary: () => closeSecondary(c),
     focusTitleSelection: () => focusTitleSelection(c),
     syncSecondaryLayer: () => syncSecondaryLayer(c),
-    secondaryKey: (...args) => secondaryKey(c, ...args),
+    secondaryKey: /** @param {...any} args @returns {any} */ (...args) => (/** @type {any} */ (secondaryKey))(c, ...args),
     secondaryKeyCode,
-    secondaryTouchAt: (x, y) => secondaryTouchAt(c, x, y),
-    secondaryHelpTopic: delta => secondaryHelpTopic(c, delta),
-    secondaryHelpPage: delta => secondaryHelpPage(c, delta),
+    secondaryTouchAt: /** @param {any} x @param {any} y @returns {any} */ (x, y) => secondaryTouchAt(c, x, y),
+    secondaryHelpTopic: /** @param {any} delta @returns {any} */ (delta) => secondaryHelpTopic(c, delta),
+    secondaryHelpPage: /** @param {any} delta @returns {any} */ (delta) => secondaryHelpPage(c, delta),
     secondaryCancel: () => secondaryCancel(c),
-    secondaryTabIconTo: tab => secondaryTabIconTo(c, tab),
-    runSecondaryEffect: (...args) => runSecondaryEffect(c, ...args),
-    openCharacterDetail: (...args) => openCharacterDetail(c, ...args),
-    openKeywordDetail: (...args) => openKeywordDetail(c, ...args),
+    secondaryTabIconTo: /** @param {any} tab @returns {any} */ (tab) => secondaryTabIconTo(c, tab),
+    runSecondaryEffect: /** @param {...any} args @returns {any} */ (...args) => (/** @type {any} */ (runSecondaryEffect))(c, ...args),
+    openCharacterDetail: /** @param {...any} args @returns {any} */ (...args) => (/** @type {any} */ (openCharacterDetail))(c, ...args),
+    openKeywordDetail: /** @param {...any} args @returns {any} */ (...args) => (/** @type {any} */ (openKeywordDetail))(c, ...args),
     closeSecondaryDetail: () => closeSecondaryDetail(c),
-    rebuildKeywordCategory: category => rebuildKeywordCategory(c, category),
-    secondaryOptionsCommit: (...args) => secondaryOptionsCommit(c, ...args),
-    secondaryQuitAction: index => secondaryQuitAction(c, index),
-    secondaryCloseReason: (...args) => secondaryCloseReason(c, ...args),
+    rebuildKeywordCategory: /** @param {any} category @returns {any} */ (category) => rebuildKeywordCategory(c, category),
+    secondaryOptionsCommit: /** @param {...any} args @returns {any} */ (...args) => (/** @type {any} */ (secondaryOptionsCommit))(c, ...args),
+    secondaryQuitAction: /** @param {any} index @returns {any} */ (index) => secondaryQuitAction(c, index),
+    secondaryCloseReason: /** @param {...any} args @returns {any} */ (...args) => (/** @type {any} */ (secondaryCloseReason))(c, ...args),
     secondaryRenderPoint: () => secondaryRenderPoint(c),
-    commitSecondaryRenderPoint: (...args) => commitSecondaryRenderPoint(c, ...args),
-    buildSecondaryPlan: point => buildSecondaryPlan(c, point),
-    stageAcceptedOptionsTouch: point => stageAcceptedOptionsTouch(point, c),
+    commitSecondaryRenderPoint: /** @param {...any} args @returns {any} */ (...args) => (/** @type {any} */ (commitSecondaryRenderPoint))(c, ...args),
+    buildSecondaryPlan: /** @param {any} point @returns {any} */ (point) => buildSecondaryPlan(c, point),
+    stageAcceptedOptionsTouch: /** @param {any} point @returns {any} */ (point) => stageAcceptedOptionsTouch(point, c),
     prepareSecondaryOverlay: () => prepareSecondaryOverlay(c),
-    commitSecondaryOverlay: prepared => commitSecondaryOverlay(c, prepared),
+    commitSecondaryOverlay: /** @param {any} prepared @returns {any} */ (prepared) => commitSecondaryOverlay(c, prepared),
     paintSecondaryOverlay: () => paintSecondaryOverlay(c),
     secondarySignature: () => secondarySignatureOf(secondaryBucket(c).secondary),
-    menuUiText: (id, fallback) => menuUiText(c, id, fallback),
+    menuUiText: /** @param {any} id @param {any} fallback @returns {any} */ (id, fallback) => menuUiText(c, id, fallback),
     resolveSecondaryReturn,
     resetOverviewPresentation: () => resetOverviewPresentation(c),
-    overviewPresentationOnKeyboardTabChange: oldTab => overviewPresentationOnKeyboardTabChange(c, oldTab),
-    toggleMinimap: (...args) => toggleMinimap(c, ...args),
+    overviewPresentationOnKeyboardTabChange: /** @param {any} oldTab @returns {any} */ (oldTab) => overviewPresentationOnKeyboardTabChange(c, oldTab),
+    toggleMinimap: /** @param {...any} args @returns {any} */ (...args) => (/** @type {any} */ (toggleMinimap))(c, ...args),
     minimapToggleDecision,
     tapUsesItem,
-    runAction: (...args) => runAction(c, ...args),
-    takeOwnedAction: entry => takeOwnedAction(c, entry),
-    openNativeMenu: (...args) => openNativeMenu(c, ...args),
-    commitNativeMenuOpen: (...args) => commitNativeMenuOpen(c, ...args),
-    openReferenceShortcut: (...args) => openReferenceShortcut(c, ...args),
+    runAction: /** @param {...any} args @returns {any} */ (...args) => (/** @type {any} */ (runAction))(c, ...args),
+    takeOwnedAction: /** @param {any} entry @returns {any} */ (entry) => takeOwnedAction(c, entry),
+    openNativeMenu: /** @param {...any} args @returns {any} */ (...args) => (/** @type {any} */ (openNativeMenu))(c, ...args),
+    commitNativeMenuOpen: /** @param {...any} args @returns {any} */ (...args) => (/** @type {any} */ (commitNativeMenuOpen))(c, ...args),
+    openReferenceShortcut: /** @param {...any} args @returns {any} */ (...args) => (/** @type {any} */ (openReferenceShortcut))(c, ...args),
     closeNativeMenu: () => closeNativeMenu(c),
     closeNativeMenuSilent: () => closeNativeMenuSilent(c),
     clearMenuDrafts: () => clearMenuDrafts(c),
-    setMenuAcquireQueue: entries => setMenuAcquireQueue(c, entries),
-    requestMenuPaint: token => requestMenuPaint(c, token),
-    applyMenuUseSlot: slot => applyMenuUseSlot(c, slot),
-    runItemMenuEffectAction: (...args) => runItemMenuEffectAction(c, ...args),
-    runCharSelTransferAction: (...args) => runCharSelTransferAction(c, ...args),
-    handleMenuEffect: (...args) => handleMenuEffect(c, ...args),
-    preflightMenuComposition: (token, menuSnap) => preflightMenuComposition(c, token, menuSnap),
-    commitMenuComposition: (...args) => commitMenuComposition(c, ...args),
+    setMenuAcquireQueue: /** @param {any} entries @returns {any} */ (entries) => setMenuAcquireQueue(c, entries),
+    requestMenuPaint: /** @param {any} token @returns {any} */ (token) => requestMenuPaint(c, token),
+    applyMenuUseSlot: /** @param {any} slot @returns {any} */ (slot) => applyMenuUseSlot(c, slot),
+    runItemMenuEffectAction: /** @param {...any} args @returns {any} */ (...args) => (/** @type {any} */ (runItemMenuEffectAction))(c, ...args),
+    runCharSelTransferAction: /** @param {...any} args @returns {any} */ (...args) => (/** @type {any} */ (runCharSelTransferAction))(c, ...args),
+    handleMenuEffect: /** @param {...any} args @returns {any} */ (...args) => (/** @type {any} */ (handleMenuEffect))(c, ...args),
+    preflightMenuComposition: /** @param {any} token @param {any} menuSnap @returns {any} */ (token, menuSnap) => preflightMenuComposition(c, token, menuSnap),
+    commitMenuComposition: /** @param {...any} args @returns {any} */ (...args) => (/** @type {any} */ (commitMenuComposition))(c, ...args),
     syncNativeMenuLayer: () => syncNativeMenuLayer(c),
     overviewMenuOwnsPoint: () => overviewMenuOwnsPoint(c),
     itemMenuOwnsPoint: () => itemMenuOwnsPoint(c),
     charSelOwnsPoint: () => charSelOwnsPoint(c),
-    queueOverviewMenuPoint: point => queueOverviewMenuPoint(c, point),
-    queueItemMenuPoint: point => queueItemMenuPoint(c, point),
-    queueCharSelPoint: point => queueCharSelPoint(c, point),
-    overviewPointPaintTab: (menu, point) => overviewPointPaintTab(c, menu, point),
-    currentOverviewPreview: (tab, snap) => currentOverviewPreview(c, tab, snap),
-    beginOverviewMenuRender: (...args) => beginOverviewMenuRender(c, ...args),
-    ackFocusedItemNoticeEnter: event => ackFocusedItemNoticeEnter(c, event),
-    ackFocusedCombineInstructionEnter: event => ackFocusedCombineInstructionEnter(c, event),
-    itemMenuRenderPoint: (...args) => itemMenuRenderPoint(c, ...args),
-    charSelRenderPoint: (...args) => charSelRenderPoint(c, ...args),
-    itemMenuAcquireAfterPoint: prepared => itemMenuAcquireAfterPoint(c, prepared),
-    handleNativeMenuPointer: (...args) => handleNativeMenuPointer(c, ...args),
+    queueOverviewMenuPoint: /** @param {any} point @returns {any} */ (point) => queueOverviewMenuPoint(c, point),
+    queueItemMenuPoint: /** @param {any} point @returns {any} */ (point) => queueItemMenuPoint(c, point),
+    queueCharSelPoint: /** @param {any} point @returns {any} */ (point) => queueCharSelPoint(c, point),
+    overviewPointPaintTab: /** @param {any} menu @param {any} point @returns {any} */ (menu, point) => overviewPointPaintTab(c, menu, point),
+    currentOverviewPreview: /** @param {any} tab @param {any} snap @returns {any} */ (tab, snap) => currentOverviewPreview(c, tab, snap),
+    beginOverviewMenuRender: /** @param {...any} args @returns {any} */ (...args) => (/** @type {any} */ (beginOverviewMenuRender))(c, ...args),
+    ackFocusedItemNoticeEnter: /** @param {any} event @returns {any} */ (event) => ackFocusedItemNoticeEnter(c, event),
+    ackFocusedCombineInstructionEnter: /** @param {any} event @returns {any} */ (event) => ackFocusedCombineInstructionEnter(c, event),
+    itemMenuRenderPoint: /** @param {...any} args @returns {any} */ (...args) => (/** @type {any} */ (itemMenuRenderPoint))(c, ...args),
+    charSelRenderPoint: /** @param {...any} args @returns {any} */ (...args) => (/** @type {any} */ (charSelRenderPoint))(c, ...args),
+    itemMenuAcquireAfterPoint: /** @param {any} prepared @returns {any} */ (prepared) => itemMenuAcquireAfterPoint(c, prepared),
+    handleNativeMenuPointer: /** @param {...any} args @returns {any} */ (...args) => (/** @type {any} */ (handleNativeMenuPointer))(c, ...args),
     loadMenuImagesBounded,
     composeMenuFrame,
     lanePolicy: () => lanePolicyOf(c),

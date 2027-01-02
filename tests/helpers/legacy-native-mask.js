@@ -1,3 +1,4 @@
+// Archived legacy native-mask helper copied from src/render/native-mask.js in M3.
 /** Original RoP1 DM_MaskShape (0x346d4), shape 0, RGB565 framebuffer.
  * Integer pixel samples and four black alpha bands, NOT a Canvas arc or
  * radial gradient. putImageData ignores Canvas clips, so callers pass the
@@ -10,7 +11,7 @@
  * may be supplied by the renderer's per-frame policy; direct callers fall
  * back to the active policy.
  */
-import { getActivePatchPolicy } from '../platform/contracts/patch-policy.js';
+import { getActivePatchPolicy } from '../../src/platform/contracts/patch-policy.js';
 
 function resolveMaskOptions(options) {
   if (options === true) return { closedDisc: true, policy: null };

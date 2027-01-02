@@ -21,7 +21,7 @@ import { hitTestHudBottom, HUD_ANCHOR_RIGHT_BOTTOM, HUD_CHILD_DIMS, HUD_RIGHT_LA
 import { buildCharacterOverviewOps, buildKeywordOverviewOps, buildOptionsOverviewOps, captureCharLeafForOverview, captureKeywordLeafForOverview, initOverviewPresentation, overviewFullInitialize } from '../../../src/render/native-menu-overview.js';
 import { describeNativeMenuDraw, validateNativeMenuAssets } from '../../../src/render/native-menu.js';
 import { characterDetailPlan, characterListPlan, createRecordingAdapter, paintPlan } from '../../../src/render/native-secondary-menu.js';
-import * as rendererModule from '../../../src/render/renderer.js';
+import * as rendererModule from '../../helpers/legacy-canvas2d-renderer.js';
 import { dialogueLayout } from '../../../src/render/scene.js';
 import { drawLaidOutPage, layoutText } from '../../../src/render/text.js';
 import { bgmAudio, groupChildren, loadManifest, singleImage } from '../../../src/resources/assets.js';

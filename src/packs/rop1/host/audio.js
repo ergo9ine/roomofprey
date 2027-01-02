@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-1 (`검은방`) host audio lane.
  *
@@ -51,12 +52,15 @@ const NATIVE_SFX_STREAMS = 8;
 const NATIVE_VOLUME_STEPS = 5;
 /** Load-barrier owner of a title/loader4 callback without a live session. */
 const NATIVE_TITLE_FRAME_LOAD_OWNER = Object.freeze({ title: true });
-/** Last installed lane. The app owns one host; gesture hooks are global. */
+/** Last installed lane. The app owns one host; gesture hooks are global.
+ * @type {any}
+ */
 let activeLane = null;
 
 /** Autoplay-block classification for a play() rejection: only genuine
  *  user-gesture blocks are retryable through the next gesture. Every other
  *  async failure (decode/network) is surfaced distinctly and never
+  * @param {any} error
  *  mislabelled as an autoplay hint. Pure. */
 export function isAutoplayBlockError(error) {
   if (!error) return false;
@@ -70,6 +74,7 @@ export function isAutoplayBlockError(error) {
  *  (test fakes omit methods); never throws. Owner onended/onerror handlers
  *  are deliberately left attached: their identity guards settle any late
  *  event explicitly stale (never notifying) instead of going silently
+  * @param {any} el
  *  handler-less. */
 export function releaseAudioElement(el) {
   if (!el) return;
@@ -84,6 +89,7 @@ export function releaseAudioElement(el) {
 /** Error for a media-element 'error' event (decode/network failure after
  *  play() resolved, which promise handlers alone never see). Carries the
  *  native MediaError code (1 aborted, 2 network, 3 decode, 4 unsupported)
+  * @param {any} el
  *  when present; never shaped like an autoplay block. Pure. */
 export function mediaErrorOf(el) {
   const code = el && el.error && el.error.code;
@@ -93,7 +99,9 @@ export function mediaErrorOf(el) {
 
 /** Audio request identity: a late play settlement from a superseded track
  *  must never overwrite the current track state. Invalidated on
- *  mute/stop/new track; checked alongside the gate and the track key. */
+ *  mute/stop/new track; checked alongside the gate and the track key.
+ * @returns {any}
+ */
 export function createAudioGuard() {
   let seq = 0;
   let current = 0;
@@ -108,11 +116,14 @@ export function createAudioGuard() {
       current = 0;
       return seq;
     },
+    /** @param {any} id */
     isCurrent: (id) => id === current,
   };
 }
 
-/** Audio-track key for a GameSession snapshot ({id,enabled,selected}). */
+/** Audio-track key for a GameSession snapshot ({id,enabled,selected}).
+ * @param {any} snap
+ */
 export function trackKeyFor(snap) {
   const bgm = snap?.bgm;
   if (!bgm) return null;
@@ -399,7 +410,7 @@ function gainFor(o, el) {
       const known = o.gainByEl.get(el);
       if (known) return known;
     } else {
-      const known = o.fallbackGains.find((entry) => entry.el === el);
+      const known = o.fallbackGains.find(/** @type {(entry: any) => any} */ ((entry) => entry.el === el));
       if (known) return known.gain;
     }
   } catch { /* expected: cache read is best-effort */ }
@@ -432,6 +443,7 @@ function gainFor(o, el) {
 
 /** Resume a suspended graph inside a user gesture (autoplay policy).
  *  Ensures the lazy context first: the very first gesture retry may run
+  * @param {any} o
  *  before any player (and its gain stage) ever existed. */
 function resumeAudioGraph(o) {
   try {
@@ -473,7 +485,10 @@ function applyVolume(o, el) {
   } catch { /* expected: player hint only */ }
 }
 
-/** Native volume level 0..5 (SM_SetVolume level*20). */
+/** Native volume level 0..5 (SM_SetVolume level*20).
+ * @param {any} o
+ * @param {any} level
+ */
 function setVolume(o, level) {
   if (!Number.isInteger(level) || level < 0 || level > 5) {
     throw new RangeError(`audio owner: volume level 0..5 required, got ${String(level)}`);
@@ -539,6 +554,8 @@ function settleBgmFailure(o, error, el, id, key, seenNotice) {
  *  SM_CheckReloadBg 0x5c2e0 / the minigame tail 0x56274 keep no equal
  *  index there. The port keeps the element that carries the selected key
  *  instead: playing, play in flight, a B95 hold-pause, or a prepared
+  * @param {any} o
+  * @param {any} key
  *  (loaded) clip the sound manager already owns. */
 function carriesLiveBgm(o, key) {
   if (o.muted || typeof key !== 'string' || key === 'stop') return false;
@@ -549,6 +566,8 @@ function carriesLiveBgm(o, key) {
 }
 
 /** Keep the live native-room clip across a same-index releaseMap / minigame
+  * @param {any} o
+  * @param {any} optionsFree
  *  load (Approved ROP1-B245 / Approved ROP1-B246). Returns true when a clip was kept. */
 function preserveLiveNativeRoom(o, optionsFree) {
   const keptOptions = optionsFree === true && audioPatchEnabled(o, 'ROP1-B146');
@@ -678,6 +697,8 @@ function inheritedRoomRecord(o, key, inherit, optionsFree, deferSameIndex = fals
 
 /** Legacy room transitions arm a restart, including the same key.
  *  Pack1 releases immediately, but reload/play follow distinct native
+  * @param {any} o
+  * @param {any} [options]
  *  owner calls. Ordinary same-live-clip requests still coalesce. */
 function markRoomTransition(o, options = {}) {
   if (options.nativePack1 !== true) {
@@ -820,7 +841,9 @@ function publishNativeBgmPrepareLogical(o, settlement) {
     o.nativeBgmPrepareLogical = null;
   }
   if (!settlement || typeof settlement.then !== 'function') return null;
+  /** @type {any} */
   let resolveLogical;
+  /** @type {any} */
   let rejectLogical;
   const logical = new Promise((resolve, reject) => {
     resolveLogical = resolve;
@@ -884,6 +907,7 @@ function completeBgmStart(o, attempt) {
  */
 function trackBgmSettlement(o, attempt, played) {
   const { el, id, key, seenNotice } = attempt;
+  /** @type {any} */
   let settlement = null;
   const settle = () => { if (o.nativeBgmPrepare === settlement) o.nativeBgmPrepare = null; };
   settlement = Promise.resolve(played).then(
@@ -1253,6 +1277,8 @@ function stopBgm(o, options = {}) {
  *  (position/key remembered) and settles the slot so only an explicit
  *  retry recreates it; the visible/pageshow path restarts it through the
  *  gesture-safe ensureTrack {retry:true} (GameFrame_ShowNotify 0x3d748
+  * @param {any} o
+  * @param {any} [options]
  *  SM_PlayBg(1)). Never notifies: hiding is silent natively. */
 function pauseBgm(o, options = {}) {
   const holdPosition = options.holdPosition === true;
@@ -1316,6 +1342,7 @@ function finishBgmRender(o, intent) {
  *  new clip is preparing (PlayBgmSound 0x5c6c4 -> MC_mdaPlay 0x62b5c ->
  *  clipPlayMusic 0x65ef4 -> AudioBridge.playMusic 0x3bbd4 prepare/start).
  *  The guest callback is synchronous, so the owning pack-1 frame waits for
+  * @param {any} o
  *  this in-flight preparation instead of releasing its Render/timer. */
 function nativeBgmPrepareProgress(o) {
   return o.nativeBgmPrepare;
@@ -1323,6 +1350,7 @@ function nativeBgmPrepareProgress(o) {
 
 /** S21-01: replacement-aware logical BGM completion for an already-waiting
  *  Show. Follows the active attempt across visibility retries; a stale raw
+  * @param {any} o
  *  settlement is ignored. Null when no attempt is preparing. */
 function nativeBgmPrepareLogicalProgress(o) {
   return o.nativeBgmPrepareLogical ? o.nativeBgmPrepareLogical.task : null;
@@ -1330,6 +1358,7 @@ function nativeBgmPrepareLogicalProgress(o) {
 
 /** S21-01: mark the current pending attempt as suspended across Hide.
  *  Only this attempt may be replaced by a retry; the mark is consumed
+  * @param {any} o
  *  when the replacement starts. Returns true when an attempt was marked. */
 function suspendNativeBgmPrepare(o) {
   if (!audioPatchEnabled(o, 'ROP1-B95')) return false;
@@ -1338,7 +1367,9 @@ function suspendNativeBgmPrepare(o) {
   return true;
 }
 
-/** S21-01: true when the current pending attempt is the suspended one. */
+/** S21-01: true when the current pending attempt is the suspended one.
+ * @param {any} o
+ */
 function nativeBgmPrepareSuspended(o) {
   return o.bgmSuspendedPendingId !== 0 && o.bgmSuspendedPendingId === o.bgmPendingId;
 }
@@ -1396,6 +1427,10 @@ function prepareSfxSample(o, src) {
   if (known) return known;
   const sample = { ready: false, error: null, pending: null, el: null };
   o.sfxSamples.set(src, sample);
+  /**
+   * @param {any} error
+   * @returns {any}
+   */
   const failed = (error) => failSfxSample(o, src, sample, error);
   const ready = () => readySfxSample(o, src, sample);
   try {
@@ -1427,6 +1462,12 @@ function preloadSfx(o, sources) {
 // the later startBgm reuses the already-fetching element instead of
 // starting the network transfer at handoff. Failures are silent: the
 // handoff still starts the clip on demand.
+/**
+ * @param {any} o
+ * @param {any} key
+ * @param {any} src
+ * @returns {any}
+ */
 function preloadBgm(o, key, src) {
   if (!key || !src || o.muted) return false;
   if (o.bgmKey === key && (o.bgmOk || o.bgmPendingId !== 0)) return true;
@@ -1672,7 +1713,10 @@ function setMuted(o, next) {
   return o.muted;
 }
 
-/** BGM resets on every swap; Pack1's global effects can outlive a session. */
+/** BGM resets on every swap; Pack1's global effects can outlive a session.
+ * @param {any} o
+ * @param {any} [options]
+ */
 function resetSession(o, options = {}) {
   const preserveSfx = options.preserveSfx === true;
   o.nativeRenderIntent = null;
@@ -1740,26 +1784,40 @@ export function createAudioOwner(options = {}) {
     frameLoopOf: typeof opts.frameLoopOf === 'function' ? opts.frameLoopOf : () => null,
   });
   const api = {
+    /** @param {any} key @param {any} src @param {any} callOptions */
     startBgm: (key, src, callOptions) => startBgm(owner, key, src, callOptions),
+    /** @param {any} callOptions */
     stopBgm: (callOptions) => stopBgm(owner, callOptions),
+    /** @param {any} callOptions */
     pauseBgm: (callOptions) => pauseBgm(owner, callOptions),
+    /** @param {any} callOptions */
     markRoomTransition: (callOptions) => markRoomTransition(owner, callOptions),
     markNativeRoomReturn: () => markNativeRoomReturn(owner),
+    /** @param {any} key @param {any} src */
     rememberNativeBgm: (key, src) => rememberNativeBgm(owner, key, src),
     reserveNativeBgm: () => reserveNativeBgm(owner),
+    /** @param {any} callOptions */
     serviceNativeBgm: (callOptions) => serviceNativeBgm(owner, callOptions),
+    /** @param {any} src */
     playSfx: (src) => playSfx(owner, src),
+    /** @param {any} sources */
     preloadSfx: (sources) => preloadSfx(owner, sources),
+    /** @param {any} key @param {any} src */
     preloadBgm: (key, src) => preloadBgm(owner, key, src),
+    /** @param {any} key */
     carriesLiveBgm: (key) => carriesLiveBgm(owner, key),
     deferBgmToRender: () => deferBgmToRender(owner),
+    /** @param {any} intent */
     finishBgmRender: (intent) => finishBgmRender(owner, intent),
     nativeBgmPrepareProgress: () => nativeBgmPrepareProgress(owner),
     nativeBgmPrepareLogicalProgress: () => nativeBgmPrepareLogicalProgress(owner),
     suspendNativeBgmPrepare: () => suspendNativeBgmPrepare(owner),
     nativeBgmPrepareSuspended: () => nativeBgmPrepareSuspended(owner),
+    /** @param {any} next */
     setMuted: (next) => setMuted(owner, next),
+    /** @param {any} level */
     setVolume: (level) => setVolume(owner, level),
+    /** @param {any} callOptions */
     resetSession: (callOptions) => resetSession(owner, callOptions),
     resumeAudio: () => { resumeAudioGraph(owner); return true; },
     snapshot: () => snapshot(owner),
@@ -2061,6 +2119,10 @@ function titleDismissInstallPending(c) {
  * identity + notice freshness inside the owner, never by the unrelated
  * gameplay token, so a late rejection can neither clear a playing track
  * nor overwrite a newer action notice with a bogus blocked hint.
+  * @param {any} c
+  * @param {any} key
+  * @param {any} token
+  * @param {any} opts
  */
 function ensureTrack(c, key, token, opts) {
   const audio = hostBucket(c, 'audio');
@@ -2214,6 +2276,7 @@ function preloadNativeEffectSounds(c) {
  *  local VFS (SM_loadBgSoundClip(8) -> LoadBGMSound 0x5c8f4), so the first
  *  title frame never waits on a fetch; the port's title music is an HTTP
  *  download, so its bytes start buffering during the splash (fire-and-
+  * @param {any} c
  *  forget, like preloadNativeEffectSounds) and every failure is swallowed. */
 function preloadNativeTitleBgm(c) {
   if (packIdOf(c) !== 1) return;
@@ -2232,6 +2295,9 @@ function preloadNativeTitleBgm(c) {
 /** One-shot effect sound: verified snd names only, never invented. Runs
  *  on the independent capped SFX lifecycle: it shares neither the BGM
  *  guard nor the BGM element, so SFX traffic can never invalidate BGM
+  * @param {any} c
+  * @param {any} soundId
+  * @param {any} token
  *  completion, and ended/failed players are released. */
 function playEffectSound(c, soundId, token) {
   const audio = hostBucket(c, 'audio');
@@ -2252,6 +2318,8 @@ function playEffectSound(c, soundId, token) {
 }
 
 /** MiniGame_LoadRes 0x56274/0x56278 reserves the retained index for 0/2;
+  * @param {any} c
+  * @param {any} id
  *  their missing clip is restored by CheckPlayBGM on later frame tails. */
 function pack1MinigameTrackKey(c, id) {
   const owner = laneOwner(c);
@@ -2383,6 +2451,13 @@ function restartTitleClip8(c) {
  */
 // Approved ROP1-B94 (S16-01): the APK reloads BG08 from 0:00 on every MenuFrame install; the port keeps a live playing clip 8.
 // Approved ROP1-B159 (S16-V01): MenuFrame_SetElementFunc 0x51f28 / LoadBGMSound 0x5c950 overwrite _pBgmClip without freeing the old clip; the port's audio owner releases every replaced element instead.
+/**
+ * @param {any} c
+ * @param {any} prevView
+ * @param {any} nextView
+ * @param {any} opts
+ * @returns {any}
+ */
 function syncTitleDestinationMusic(c, prevView, nextView, opts) {
   if (prevView === nextView) return;
   if (c?.state?.screen?.screen !== 'title' || !c?.state?.title?.titleMenu) return;
@@ -2679,6 +2754,10 @@ function installFirstGestureHooks(owner, context = null) {
       }
     } catch { /* expected: best-effort: retries stay armed */ }
   };
+  /**
+   * @param {any} event
+   * @returns {any}
+   */
   const onActivation = (event) => {
     try {
       if (event && event.isTrusted === false) return;
@@ -2816,6 +2895,10 @@ function nativeBgmPrepareSeam(c) {
  *  0x653f8, runs handleCletEvent 0x6540c, unlocks only at 0x65418), not from
  *  timerCB 0x56874. Outside the timer callback this function opens the same
  *  busy frame: later key-up/input stays queued and the next Process/Render
+  * @param {any} c
+  * @param {any} token
+  * @param {any} [prepareAtStart]
+  * @param {any} [guestInput]
  *  waits for the preparation, as the native mutex does. */
 function queueNativeBgmPrepare(c, token, prepareAtStart = undefined, guestInput = false) {
   const seam = nativeBgmPrepareSeam(c);
@@ -2855,6 +2938,7 @@ function queueNativeBgmPrepare(c, token, prepareAtStart = undefined, guestInput 
 /** Release an input callback's busy frame without a settlement. Browser
  *  suspension can leave a play() promise pending forever (the queued
  *  HideNotify cannot run behind the held frame); the native mutex has no
+  * @param {any} c
  *  such state. Called only at a real app-hide boundary. */
 function releaseNativeInputHold(c) {
   const frameLoop = frameLoopOf(c);
@@ -2876,8 +2960,8 @@ function releaseNativeInputHold(c) {
  */
 function resolveCreatePlayer(c) {
   const port = c?.ports?.createPlayer;
-  if (typeof port === 'function') return (src) => port(src);
-  return (src) => new Audio(src);
+  if (typeof port === 'function') return /** @type {(src: any) => any} */ ((src) => port(src));
+  return /** @type {(src: any) => any} */ ((src) => new Audio(src));
 }
 
 /**
@@ -2897,6 +2981,7 @@ export function installRop1AudioLane(c) {
   hostBucket(c, 'screen');
   const owner = createAudioOwner({
     createPlayer: resolveCreatePlayer(c),
+    /** @param {any} message */
     notify: (message) => notifyHost(c, message),
     noticeSeqOf: () => hostBucket(c, 'chrome').noticeSeq ?? 0,
     createAudioContext: typeof c?.ports?.createAudioContext === 'function'
@@ -2905,12 +2990,20 @@ export function installRop1AudioLane(c) {
     frameLoopOf: () => frameLoopOf(c),
     c,
   });
+  /**
+   * @param {any} options
+   * @returns {any}
+   */
   const unlock = (options) => unlockAudioRequest(c, options ?? {}, unlock);
   unlock.nativeGuestInput = false;
   const api = {
+    /** @param {any} key @param {any} token @param {any} opts */
     ensureTrack: (key, token, opts) => ensureTrack(c, key, token, opts),
+    /** @param {any} token @param {any} roomProcess */
     serviceNativeMapBgm: (token, roomProcess) => serviceNativeMapBgm(c, token, roomProcess),
+    /** @param {any} soundId @param {any} token */
     playEffectSound: (soundId, token) => playEffectSound(c, soundId, token),
+    /** @param {any} soundId */
     sfxEntry: (soundId) => sfxEntry(c, soundId),
     preloadNativeEffectSounds: () => preloadNativeEffectSounds(c),
     preloadNativeTitleBgm: () => preloadNativeTitleBgm(c),
@@ -2922,12 +3015,18 @@ export function installRop1AudioLane(c) {
     isAutoplayBlockError,
     releaseAudioElement,
     mediaErrorOf,
+    /** @param {any} prevView @param {any} nextView @param {any} opts */
     syncTitleDestinationMusic: (prevView, nextView, opts) => syncTitleDestinationMusic(c, prevView, nextView, opts),
+    /** @param {any} effects @param {any} entry */
     nativeMapBgmKey: (effects, entry) => nativeMapBgmKey(c, effects, entry),
+    /** @param {any} id */
     pack1MinigameTrackKey: (id) => pack1MinigameTrackKey(c, id),
     unlockAudio: unlock,
+    /** @param {any} gestureOwner */
     installFirstGestureHooks: (gestureOwner) => installFirstGestureHooks(gestureOwner, c),
+    /** @param {any} event */
     activateFirstGesture: (event) => firstGestureStateFor(owner, c).activate?.(event),
+    /** @param {any} token @param {any} prepareAtStart @param {any} guestInput */
     queueNativeBgmPrepare: (token, prepareAtStart, guestInput) => queueNativeBgmPrepare(c, token, prepareAtStart, guestInput),
     releaseNativeInputHold: () => releaseNativeInputHold(c),
     getAudioOwner: () => owner,

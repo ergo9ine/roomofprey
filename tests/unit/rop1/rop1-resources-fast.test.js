@@ -2,7 +2,8 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { buildMinimapModel, FLOOR_SEQUENCE_COUNTS, MINIMAP_DIMMER_ALPHA, MINIMAP_ORIGIN, minimapAddress, readMinimapBit } from '../../../src/game/minimap.js';
 import { BinaryReader } from '../../../src/platform/primitives/binary.js';
-import { LOGICAL_HEIGHT, LOGICAL_WIDTH, Renderer } from '../../../src/render/renderer.js';
+import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../../../src/platform/classic/scene-plan.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { applyPngColorkey, bgmAudio, bgmName, groupChildren, loadManifest, stripPngTrns } from '../../../src/resources/assets.js';
 import { CATALOG_FORMAT, createCatalogs, getByteField, getCharacterDsc, getCharacterProfile, getCombinationInput, getCombinationRaw, getCombinationResult, getDisasmInput, getDisasmRaw, getEndingDsc, getEndingOutline, getEndingTitle, getItemDisAsmIdx, getItemDsc, getItemMixIdx, getItemName, getKeywordCategory, getKeywordDsc, getKeywordSubject, getProfileHeight, getProfileJob, getProfileName, getProfileSex, getProfileSkill, getProfileWeight, getRow, getRowCount, getTextField, getUiEntry, getUiText, loadCatalogs } from '../../../src/resources/catalogs.js';
 import { backgroundName, loadMaps, OPENING_MAP_ID, resolveMapAssets } from '../../../src/resources/maps.js';

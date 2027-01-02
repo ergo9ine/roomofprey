@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Canonical `PackDescriptor` for Pack 1 (`검은방`, `E5` §2.4).
  *

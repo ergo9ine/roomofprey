@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-1 (`용사의 방`) document keyboard router lane.
  *
@@ -57,7 +58,10 @@ const SKIP_NATIVE_KEY = 35;
 /** Native OK / numeric OK keys (MainActivity.dispatchKeyEvent 0x3d574). */
 const OK_NATIVE_KEY = -5;
 const OK_NUMERIC_NATIVE_KEY = 53;
-/** Native numeric direction keys under the approved PC numpad map. */
+/**
+ * Native numeric direction keys under the approved PC numpad map.
+ * @type {Record<string, number>}
+ */
 const DIRECTION_NATIVE_KEYS = Object.freeze({ up: 50, down: 56, left: 52, right: 54 });
 /** Cursor hold acceleration threshold (Cursor_MoveAndCheck 0x3162c). */
 const CURSOR_HOLD_MS = 500;
@@ -495,7 +499,6 @@ function isEditableKeyTarget(c, event) {
 }
 
 /**
- * @param {any} c
  * @param {string} action
  * @returns {boolean}
  */
@@ -1119,6 +1122,7 @@ function handleQuickSaveHashKey(c, event, phase) {
  * S05-02: an AltGr/Option '#' or '*' is the phone #/* key (toWipiKey
  * 0x3d634); keep Meta chords, Ctrl-only chords and every other key's
  * guard exactly as before.
+ * @param {any} c
  * @param {any} event
  * @param {boolean} pack1
  * @returns {boolean}
@@ -1422,7 +1426,7 @@ function handleOrdinaryPopupKey(c, event) {
 
 /**
  * @param {any} c
- * @param {any} event
+ * @param {string} action
  * @returns {boolean}
  */
 function repeatAllowedCursorCycle(c, action) {
@@ -2537,8 +2541,8 @@ function installKeyboardRouterListeners(c) {
   const state = laneState(c);
   if (state?.input?.keyboardRouterListenersInstalled === true) return c.api ?? null;
   const doc = documentOf(c);
-  listenDocument(c, doc, 'keydown', (event) => handleDocumentKeyDown(c, event));
-  listenDocument(c, doc, 'keyup', (event) => handleDocumentKeyUp(c, event));
+  listenDocument(c, doc, 'keydown', /** @param {any} event @returns {any} */ (event) => handleDocumentKeyDown(c, event));
+  listenDocument(c, doc, 'keyup', /** @param {any} event @returns {any} */ (event) => handleDocumentKeyUp(c, event));
   if (state?.input) state.input.keyboardRouterListenersInstalled = true;
   return c.api ?? null;
 }
@@ -2560,8 +2564,8 @@ export function installRop1KeyboardRouterLane(c) {
   if (!c.api || typeof c.api !== 'object') c.api = Object.create(null);
   if (c.state.input?.keyboardRouterInstalled === true) return c.api;
   registerRop1LaneApi(c, {
-    handleDocumentKeyDown: (event) => handleDocumentKeyDown(c, event),
-    handleDocumentKeyUp: (event) => handleDocumentKeyUp(c, event),
+    handleDocumentKeyDown: /** @param {any} event @returns {any} */ (event) => handleDocumentKeyDown(c, event),
+    handleDocumentKeyUp: /** @param {any} event @returns {any} */ (event) => handleDocumentKeyUp(c, event),
     installKeyboardRouterListeners: () => installKeyboardRouterListeners(c),
   });
   installKeyboardRouterListeners(c);

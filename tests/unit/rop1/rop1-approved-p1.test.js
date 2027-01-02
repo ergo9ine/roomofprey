@@ -7,7 +7,8 @@ import { getSwitchEvent, getSwitchKeyword, getSwitchQuest, insertItem, setSwitch
 import { GameSession } from '../../../src/game/vm.js';
 import { createMiniGame, createMiniGameController } from '../../../src/minigames/index.js';
 import { createRecordingAdapter } from '../../../src/render/native-secondary-menu.js';
-import { Renderer } from '../../../src/render/renderer.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
+import { planSceneDrawList } from '../../../src/platform/classic/scene-plan.js';
 import { overlayForSnapshot } from '../../../src/render/scene.js';
 import { getKeywordCategory, getKeywordDsc, getKeywordSubject, loadCatalogs } from '../../../src/resources/catalogs.js';
 import { createNativeMenu } from '../../../src/ui/native-menu.js';
@@ -2823,9 +2824,32 @@ test('Approved ROP1-B161 (S04-01): held op-44 colours paint the exact RGB565 val
     assert.deepEqual(await paint(0, [0, 0, 0]), [0, 0, 0, 255]);
     // Stored 128 is paint alpha 127 over the black clear: (160*127>>11)<<3 = 72.
     assert.deepEqual(await paint(128, [160, 0, 0]), [72, 0, 0, 255]);
-    const src = readFileSync(resolve(root, 'src/render/renderer.js'), 'utf8');
-    assert.match(src, /\/\/ Approved ROP1-B161 \(S04-01\):/);
-    assert.doesNotMatch(src, /ORIGINAL-BUG\s+S04-01/);
+    // Black-box twin on the new planner (scene-plan): a held colour plans an
+    // exact fillRect565 op (160 -> word 40960, white -> 65535, whose display
+    // values are the exact pixels asserted above), stored alpha 128 keeps
+    // the alpha-127 mix path, and disabling ROP1-B161 restores the APK
+    // alpha-255 blend instead of the exact fill.
+    const planOverlay = (alpha, rgb, policy) => planSceneDrawList(
+      {
+        overlay: overlayForSnapshot(
+          { alpha, screenColor: { r: rgb[0], g: rgb[1], b: rgb[2] } },
+          { nativeRgb565: true },
+        ),
+      },
+      policy ? { policy } : {},
+    ).ops.filter((op) => op.op !== 'clear');
+    assert.deepEqual(planOverlay(0, [160, 0, 0]), [
+      { op: 'fillRect565', x: 0, y: 0, w: 240, h: 400, word: 40960 },
+    ]);
+    assert.deepEqual(planOverlay(0, [255, 255, 255]), [
+      { op: 'fillRect565', x: 0, y: 0, w: 240, h: 400, word: 65535 },
+    ]);
+    assert.deepEqual(planOverlay(128, [160, 0, 0]), [
+      { op: 'fillAlphaRect', x: 0, y: 0, w: 240, h: 400, alpha: 127, color: [160, 0, 0] },
+    ]);
+    assert.deepEqual(planOverlay(0, [160, 0, 0], { isEnabled: (id) => id !== 'ROP1-B161' }), [
+      { op: 'fillAlphaRect', x: 0, y: 0, w: 240, h: 400, alpha: 255, color: [160, 0, 0] },
+    ]);
   } finally {
     env.restore();
   }

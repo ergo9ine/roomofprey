@@ -62,6 +62,28 @@ import {
   lookupChoiceLabelOverlay,
 } from './script-overlay.js';
 import { registerPackOverlayProvider } from '../../../../platform/contracts/patch-overlays.js';
+import {
+  ROP1_B_PATCH_RE,
+  ROP1_PATCH_STATE_CHANNELS,
+  ROP1_PATCH_STATE_PATHS,
+  ROP1_PATCH_VISUAL_CHANNELS,
+  ROP1_PATCH_VISUAL_PATHS,
+  ROP1_PATCH_DOMAINS,
+  ROP1_PATCH_CATALOG,
+  resolveRop1Policy,
+  isRop1PatchEnabled,
+  fireRop1Patch,
+  createRop1PatchAdapter,
+  evaluateRop1PatchDomain,
+} from './host-policy.js';
+
+/**
+ * @typedef {object} DialogueLookupOptions
+ * @property {number} [packId]
+ * @property {number | null} [mapId]
+ * @property {number | null} [textId]
+ * @property {unknown} [policy]
+ */
 
 export {
   PATCH_MODES,
@@ -101,6 +123,18 @@ export {
   getCorrectedInstructionSites,
   getApprovedSideEffects,
   lookupChoiceLabelOverlay,
+  ROP1_B_PATCH_RE,
+  ROP1_PATCH_STATE_CHANNELS,
+  ROP1_PATCH_STATE_PATHS,
+  ROP1_PATCH_VISUAL_CHANNELS,
+  ROP1_PATCH_VISUAL_PATHS,
+  ROP1_PATCH_DOMAINS,
+  ROP1_PATCH_CATALOG,
+  resolveRop1Policy,
+  isRop1PatchEnabled,
+  fireRop1Patch,
+  createRop1PatchAdapter,
+  evaluateRop1PatchDomain,
 };
 
 export const defaultPatchPolicy = DEFAULT_PATCH_POLICY;
@@ -108,8 +142,12 @@ export const defaultPatchPolicy = DEFAULT_PATCH_POLICY;
 const VISUAL_CHANNELS = Object.freeze(['visual']);
 const VISUAL_PATHS = Object.freeze(['visual.framebuffer', 'visual.draws']);
 
+/**
+ * @param {unknown} policy
+ * @returns {ReturnType<typeof createPatchPolicy>}
+ */
 function resolvePolicy(policy) {
-  return policy ?? getActivePatchPolicy();
+  return /** @type {ReturnType<typeof createPatchPolicy>} */ (policy ?? getActivePatchPolicy());
 }
 
 // --- Pre-built O(1) indices (preserving exact first-match precedence on duplicate sources) ---
@@ -141,6 +179,15 @@ for (const entry of HELP_OVERLAYS) {
   HELP_BY_ID.set(entry.id, entry);
 }
 
+/**
+ * @template {{ source: string }} T
+ * @param {Map<string, T>} byMapText
+ * @param {Map<string, T>} bySource
+ * @param {string} rawText
+ * @param {number | null} mapId
+ * @param {number | null} textId
+ * @returns {T | null}
+ */
 function findIndexedDialogueEntry(byMapText, bySource, rawText, mapId, textId) {
   if (mapId === null && textId === null) {
     return bySource.get(rawText) ?? null;
@@ -155,6 +202,9 @@ function findIndexedDialogueEntry(byMapText, bySource, rawText, mapId, textId) {
 /**
  * Approved Pack 1 tutorial icon-letter overlay (ROP1-B163, ROP1-B164 + ROP1-B296).
  * O(1) lookup by `(mapId, textId)` or exact `source` when ids are omitted.
+ * @param {string} rawText
+ * @param {DialogueLookupOptions} [options]
+ * @returns {string}
  */
 export function lookupTutorialIconOverlay(rawText, {
   packId = 1,
@@ -183,6 +233,9 @@ export function lookupTutorialIconOverlay(rawText, {
 /**
  * Approved Pack 1 opening/dialogue spelling & spacing overlay (579 records).
  * O(1) lookup preserving exact first-match precedence for the 10 duplicate sources.
+ * @param {string} rawText
+ * @param {DialogueLookupOptions} [options]
+ * @returns {string}
  */
 export function lookupOpeningDialogueOverlay(rawText, {
   packId = 1,
@@ -214,6 +267,9 @@ export function lookupOpeningDialogueOverlay(rawText, {
 /**
  * Full served dialogue overlay: tutorial icon corrections first, then
  * opening/dialogue text corrections (matching native `servedDialogueText` order).
+ * @param {string} rawText
+ * @param {DialogueLookupOptions} [opts]
+ * @returns {string}
  */
 export function lookupDialogueOverlay(rawText, opts = {}) {
   const step1 = lookupTutorialIconOverlay(rawText, opts);
@@ -224,6 +280,8 @@ export function lookupDialogueOverlay(rawText, opts = {}) {
  * Approved ROP1-B119 (S09-V01): map-51 op37 studio lines 196/197/200/201 draw
  * `a..i` as Latin glyphs instead of embedded help icons. Returns `false` in
  * `'strict-original'` mode (native APK keeps icon mapping active).
+ * @param {{ packId?: number, mapId?: number | null, textId?: number | null, mode?: number, profileId?: number | undefined, face?: unknown, closeup?: unknown, policy?: unknown }} [options]
+ * @returns {boolean}
  */
 export function isStudioRomanisedDialogue({
   packId = 1,
@@ -241,7 +299,7 @@ export function isStudioRomanisedDialogue({
     && !face
     && !closeup
     && (profileId === undefined || Number.isInteger(profileId))
-    && STUDIO_ROMANISED_TEXT_IDS.includes(textId);
+    && STUDIO_ROMANISED_TEXT_IDS.includes(/** @type {number} */ (textId));
   if (!matched) return false;
   const active = resolvePolicy(policy);
   if (active.isStrictOriginal || !active.isEnabled(STUDIO_ROMANISED_APPROVED_ID)) {
@@ -261,6 +319,9 @@ export function isStudioRomanisedDialogue({
  * S09-V02 / ROP1-B164: detect map 106 text 36 (substituted 30px MENU icon)
  * so draw wrap uses its real advance in `'patched'` mode and native 6px extent
  * in `'strict-original'` mode.
+ * @param {string} rawText
+ * @param {DialogueLookupOptions} [options]
+ * @returns {boolean}
  */
 export function isB164MenuIconDialogue(rawText, {
   packId = 1,
@@ -279,7 +340,7 @@ export function isB164MenuIconDialogue(rawText, {
 /**
  * O(1) catalog text overlay lookup for Pack 1 (`i/RDI0,1,5,6` and `t/RTGM`).
  * @param {string} rawText
- * @param {{ group?: number | string, field?: string, id?: number, policy?: ReturnType<typeof createPatchPolicy> | null }} [options]
+ * @param {{ group?: number | string, field?: string, id?: number, policy?: unknown }} [options]
  * @returns {string}
  */
 export function lookupCatalogOverlay(rawText, {
@@ -309,6 +370,7 @@ export function lookupCatalogOverlay(rawText, {
 
   if (!rule.replacements) return rawText;
   let out = rawText;
+  /** @type {string[]} */
   const firedIds = [];
   for (const rep of rule.replacements) {
     if (!active.isEnabled(rep.approvedId)) continue;
@@ -320,7 +382,7 @@ export function lookupCatalogOverlay(rawText, {
   }
   if (firedIds.length > 0) {
     active.patchFired({
-      id: firedIds,
+      id: /** @type {any} */ (firedIds),
       site: `catalog.${group}.${field}`,
       detail: Object.freeze({ group, field, id }),
       channels: VISUAL_CHANNELS,
@@ -333,7 +395,7 @@ export function lookupCatalogOverlay(rawText, {
 /**
  * O(1) help-bank text overlay lookup for Pack 1 (`t/RTH_TOUCH` entry 0..15).
  * @param {string} rawText
- * @param {{ id?: number, policy?: ReturnType<typeof createPatchPolicy> | null }} [options]
+ * @param {{ id?: number, policy?: unknown }} [options]
  * @returns {string}
  */
 export function lookupHelpOverlay(rawText, {

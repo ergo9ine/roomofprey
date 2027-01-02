@@ -12,8 +12,58 @@
  * Pure ES2022 data module: deeply frozen, zero DOM / Node / I/O dependencies.
  */
 
+/**
+ * @typedef {object} CatalogReplacement
+ * @property {string} from
+ * @property {string} to
+ * @property {string} approvedId
+ */
+
+/**
+ * @typedef {object} CatalogExact
+ * @property {string} source
+ * @property {string} target
+ * @property {string} approvedId
+ */
+
+/**
+ * @typedef {object} CatalogRuleOptions
+ * @property {CatalogExact | null} [exact]
+ * @property {readonly CatalogReplacement[] | null} [replacements]
+ */
+
+/**
+ * @typedef {object} CatalogRule
+ * @property {number | string} group
+ * @property {string} field
+ * @property {number} id
+ * @property {string} approvedId
+ * @property {CatalogExact | null} exact
+ * @property {readonly CatalogReplacement[] | null} replacements
+ */
+
+/**
+ * @param {string} from
+ * @param {string} to
+ * @param {string} approvedId
+ * @returns {Readonly<CatalogReplacement>}
+ */
 const rep = (from, to, approvedId) => Object.freeze({ from, to, approvedId });
+/**
+ * @param {string} source
+ * @param {string} target
+ * @param {string} approvedId
+ * @returns {Readonly<CatalogExact>}
+ */
 const ex = (source, target, approvedId) => Object.freeze({ source, target, approvedId });
+/**
+ * @param {number | string} group
+ * @param {string} field
+ * @param {number} id
+ * @param {string} approvedId
+ * @param {CatalogRuleOptions} [options]
+ * @returns {Readonly<CatalogRule>}
+ */
 const rule = (group, field, id, approvedId, { exact = null, replacements = null } = {}) => Object.freeze({
   group,
   field,

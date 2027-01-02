@@ -12,7 +12,7 @@ import { paintSteamImageAlpha } from '../../../src/minigames/steam.js';
 import { paintNativeAlphaImage } from '../../../src/render/native-alpha.js';
 import { HUD_CHILD_DIMS, HUD_OUTER_LINE_RGB, HUD_OUTER_LINES } from '../../../src/render/native-hud.js';
 import { paintMenuPlan, prepareAndPaintMenu } from '../../../src/render/native-title-menu.js';
-import { Renderer } from '../../../src/render/renderer.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { overlayForSnapshot } from '../../../src/render/scene.js';
 import { loadManifest, singleImage, stripPngTrns } from '../../../src/resources/assets.js';
 import { getCharacterProfile, getProfileName, loadCatalogs } from '../../../src/resources/catalogs.js';

@@ -20,7 +20,7 @@ import { paintNativeMenu } from '../../../src/render/native-menu.js';
 import { networkMenuPlan } from '../../../src/render/native-network-menu.js';
 import { keywordMenuPlan } from '../../../src/render/native-secondary-menu.js';
 import { deleteNoticePlan } from '../../../src/render/native-title-menu.js';
-import { Renderer } from '../../../src/render/renderer.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { approvedOpeningText, approvedTutorialIconText, isDialogueIconsEnabled, layoutText, servedDialogueText } from '../../../src/render/text.js';
 import { getCharacterDsc, getCharacterProfile, getDisasmInput, getEndingDsc, getEndingOutline, getItemDisAsmIdx, getItemDsc, getItemName, getKeywordDsc, getKeywordSubject, getProfileName, getUiText, loadCatalogs } from '../../../src/resources/catalogs.js';
 import { getLinkedText } from '../../../src/resources/linked-text.js';

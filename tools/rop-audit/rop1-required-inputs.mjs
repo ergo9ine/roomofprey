@@ -48,7 +48,8 @@ const FIXED_FILES = Object.freeze([
   'src/game/vm.js', 'src/game/script.js', 'src/resources/assets.js', 'src/resources/sprites.js', 'src/resources/maps.js',
   'src/render/font.js', 'src/render/text.js', 'src/render/scene.js', 'src/render/viewport.js', 'src/render/background.js',
   'src/game/player-actions.js', 'src/ui/native-choice.js', 'src/game/native-choice-host.js', 'src/ui/panels.js',
-  'src/render/renderer.js', 'src/render/native-cursor.js', 'src/resources/catalogs.js',
+  'src/platform/classic/classic-renderer.js', 'src/platform/classic/scene-plan.js',
+  'tests/helpers/legacy-canvas2d-renderer.js', 'src/render/native-cursor.js', 'src/resources/catalogs.js',
   'src/game/state.js', 'src/minigames/view.js', 'src/minigames/index.js', 'src/game/native-random.js', 'src/render/native-hud.js',
 ]);
 const SCOPE = 'FIXED_MINI_ACTION_LOADER_REQUIRED_INPUTS_ONLY_NOT_COMPLETE_WORKER_INVENTORY';

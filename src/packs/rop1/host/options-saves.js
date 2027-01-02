@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-1 (`검은방`) host options, save/checkpoint, playtime and gas-timer lane.
  *
@@ -376,10 +377,18 @@ function stampQuickSavePaint(c) {
 
 // ===== Option values through the single live owners (app.js L4488-4875) =====
 
-/** Clamp stored/legacy option vectors into the five native domains. */
+/**
+ * Clamp stored/legacy option vectors into the five native domains.
+ * @param {any} values
+ */
 export function sanitizeOptionValues(values) {
   const v = Array.isArray(values) ? [...values] : [];
   while (v.length < 5) v.push(0);
+  /**
+   * @param {any} n
+   * @param {any} lo
+   * @param {any} hi
+   */
   const clamp = (n, lo, hi) => {
     const k = Number.isInteger(n) ? n : lo;
     return Math.min(hi, Math.max(lo, k));
@@ -567,7 +576,10 @@ export function setGameFps(cOrFps, maybeFps) {
   return state.options.gameTickMs;
 }
 
-/** Bitwise OR over ending banks (24 bits incl. reserved, never clears). */
+/**
+ * Bitwise OR over ending banks (24 bits incl. reserved, never clears).
+ * @param {...any} banks
+ */
 export function unionEndingBytes(...banks) {
   const out = [0, 0, 0];
   for (const bank of banks) {
@@ -652,7 +664,7 @@ export function commitOptionsTransaction(cOrValues, nextOrEndings, maybeEndings)
       return { ok: true };
     }
     applyOptionsLive(c, priorValues);
-    notifyVia(c, `환경설정 저장 실패: ${error.message}`);
+    notifyVia(c, `환경설정 저장 실패: ${(/** @type {any} */ (error)).message}`);
     return { ok: false, error };
   }
 }
@@ -679,6 +691,7 @@ function syncVmOptionProfile(c, values, clean, pack1) {
 /**
  * Native volume percent (SM_SetVolume level*20) back to the audio owner's
  * level domain 0..5. Pure.
+ * @param {any} value
  */
 export function volumeLevelFromPercent(value) {
   const n = Number(value);
@@ -696,7 +709,7 @@ function applyOptionVolume(c, value) {
   try {
     audioOwnerOf(c)?.setVolume?.(volumeLevelFromPercent(value));
   } catch (error) {
-    notifyVia(c, `음량 적용 실패: ${error.message}`);
+    notifyVia(c, `음량 적용 실패: ${(/** @type {any} */ (error)).message}`);
   }
 }
 
@@ -849,7 +862,10 @@ function handleGameoverResolveClock(c, effect) {
 
 // ===== Quit-tab and quick-save owners (app.js L5844-6350) =====
 
-/** Deferred-save generation: repeat clicks and owner replacement invalidate. */
+/**
+ * Deferred-save generation: repeat clicks and owner replacement invalidate.
+ * @param {number} ms
+ */
 const sleepMs = (ms) => new Promise((done) => {
   setTimeout(done, ms);
 });
@@ -918,14 +934,14 @@ function processNativeQuitSaveRender(c, token) {
  * @param {number} token
  * @param {any} quitOwner
  * @param {number} gen
- * @param {number} slot
+ * @param {any} slot
  * @returns {any}
  */
 function createQuitSaveContext(c, session, token, quitOwner, gen, slot) {
   const state = c.state;
   const saveMenu = nativeMenuOf(c)?.snapshot?.() ?? {};
   const nativePack1 = session?.gamePack?.id === 1;
-  const ctx = {
+  const ctx = (/** @type {any} */ ({
     session,
     token,
     quitOwner,
@@ -941,7 +957,7 @@ function createQuitSaveContext(c, session, token, quitOwner, gen, slot) {
     savingValid: null,
     retireNative: null,
     commit: null,
-  };
+  }));
   ctx.savingValid = () => quitSavingValid(c, ctx);
   ctx.retireNative = () => {
     if (ctx.owner && state.quicksave.pendingNativeQuitSave === ctx.owner) {
@@ -1040,12 +1056,12 @@ function commitQuitSave(c, ctx) {
     // At 0x3bfb4 UM_FileWrite runs and at 0x3bfc4 _isMustRead=1 is set unconditionally.
     if (ctx.nativePack1) state.timers.playtimeMs = Math.min(state.timers.playtimeMs, PLAYTIME_SAVE_CAP_MS);
     try {
-      saveGame(storageOf(c), ctx.slot, ctx.session, {
+      saveGame(storageOf(c), ctx.slot, ctx.session, (/** @type {any} */ ({
         fingerprint: state.assets.fingerprint,
         timerRemainingMs: timerRemainingMs(c),
         playtimeMs: state.timers.playtimeMs,
-        mapTitle: mapTitleText(c, ctx.session.snapshot().mapId),
-      });
+        mapTitle: (/** @type {any} */ (mapTitleText(c, ctx.session.snapshot().mapId))),
+      })));
     } finally {
       invalidateTitlePreview(c);
     }
@@ -1166,7 +1182,6 @@ async function waitForQuitSaveCommit(c, ctx) {
 }
 
 /**
- * @param {any} c
  * @param {() => boolean} isValid
  * @param {number} gen
  * @param {number} startSeq
@@ -1568,12 +1583,12 @@ function writeQuickSaveCheckpoint(c, owner) {
     // At 0x3bfb4 UM_FileWrite runs and at 0x3bfc4 _isMustRead=1 is set unconditionally.
     state.timers.playtimeMs = owner.playtimeMs = Math.min(owner.playtimeMs, PLAYTIME_SAVE_CAP_MS);
     try {
-      saveGame(storageOf(c), QUICK_SLOT, owner.session, {
+      saveGame(storageOf(c), QUICK_SLOT, owner.session, (/** @type {any} */ ({
         fingerprint: state.assets.fingerprint,
         timerRemainingMs: owner.remainingMs,
         playtimeMs: owner.playtimeMs,
-        mapTitle: mapTitleText(c, owner.mapId),
-      });
+        mapTitle: (/** @type {any} */ (mapTitleText(c, owner.mapId))),
+      })));
     } finally {
       invalidateTitlePreview(c);
     }
@@ -1743,12 +1758,12 @@ function writeDetachedQuickSave(c, saveSession, saveToken, saveGen) {
   const state = c.state;
   try {
     const owner = state.quicksave.quickSaveState;
-    const saved = saveGame(storageOf(c), QUICK_SLOT, saveSession, {
+    const saved = saveGame(storageOf(c), QUICK_SLOT, saveSession, (/** @type {any} */ ({
       fingerprint: state.assets.fingerprint,
       timerRemainingMs: owner.remainingMs,
       playtimeMs: owner.playtimeMs,
-      mapTitle: mapTitleText(c, saveSession.snapshot().mapId),
-    });
+      mapTitle: (/** @type {any} */ (mapTitleText(c, saveSession.snapshot().mapId))),
+    })));
     invalidateTitlePreview(c);
     return saved;
   } catch (error) {
@@ -1761,8 +1776,8 @@ function writeDetachedQuickSave(c, saveSession, saveToken, saveGen) {
       /* expected: readback stamping is best-effort */
     }
     logStorageError(c, error);
-    notifyVia(c, `저장 실패: ${error.message}`);
-    showFrameErrorVia(c, `저장 실패: ${error.message}`, { retryAction: 'resave', showContinue: true });
+    notifyVia(c, `저장 실패: ${(/** @type {any} */ (error)).message}`);
+    showFrameErrorVia(c, `저장 실패: ${(/** @type {any} */ (error)).message}`, { retryAction: 'resave', showContinue: true });
     state.chrome.lastPanelSig = null;
     callLane(c, 'syncChrome');
     if (!paintOwnerOf(c)?.busy?.()) callLane(c, 'renderGame', state.session.request);
@@ -1875,7 +1890,12 @@ function currentProfileSafe(c) {
   }
 }
 
-/** Remaining duration; only the pack-1 painter receives signed overdue time. */
+/**
+ * Remaining duration; only the pack-1 painter receives signed overdue time.
+ * @param {any} c
+ * @param {boolean} [forPaint]
+ * @returns {number}
+ */
 function timerRemainingMs(c, forPaint = false) {
   const state = c.state;
   const run = state.timers.timerRun;
@@ -2477,7 +2497,7 @@ function reserveShowCadence(c) {
   const hasReservation = timer.scheduledShowTick !== undefined
     || (timer.showAdmission === true && typeof timer.deadline === 'number');
   if (hasReservation) return;
-  const schedNow = packIdOf(c) === 1 && gameTouchClockOf(c) ? gameTouchClockOf(c)() : rop1WallNow(c);
+  const schedNow = packIdOf(c) === 1 && gameTouchClockOf(c) ? (/** @type {any} */ (gameTouchClockOf(c)))() : rop1WallNow(c);
   const selectedPeriod = typeof state.options.gameTickMs === 'number' ? state.options.gameTickMs : 50;
   state.timers.lastTick = schedNow + 30 - selectedPeriod;
   timer.epoch += 1;
@@ -2700,7 +2720,7 @@ function stageLoadProfile(c) {
     if (packIdOf(c) === 1) {
       notifyVia(c, '불러오기 실패: 저장 데이터를 읽을 수 없습니다. 다시 시도해 주세요.');
     } else {
-      notifyVia(c, `불러오기 실패: ${error.message}`);
+      notifyVia(c, `불러오기 실패: ${(/** @type {any} */ (error)).message}`);
     }
     return { ok: false, profile: null };
   }
@@ -2725,11 +2745,11 @@ function restoreFromSlot(c, slot, stagedProfile, deferLoader) {
     nativeUseData: nativeUseDataForSession(c),
   };
   try {
-    return loadGame(storageOf(c), slot, options, {
+    return loadGame(storageOf(c), slot, options, (/** @type {any} */ ({
       fingerprint: state.assets.fingerprint,
       fallbackToNewGame: true,
       deferLoader: pack1 && deferLoader,
-    });
+    })));
   } catch (error) {
     // Approved ROP1-B56 (S15-V02): The APK replaces progress with map105 after read failure; the port reports the failure and retains progress.
     if (pack1 && rop1PatchEnabled(c, 'ROP1-B56')) {
@@ -3131,7 +3151,6 @@ function sessionStart(c, routeFlag) {
 }
 
 /**
- * @param {any} c
  * @param {any} snap
  * @returns {string | null}
  */
@@ -3259,7 +3278,7 @@ function finishTitleEntry(c, token, options) {
   if (!scheduledLoader && (packIdOf(c) !== 1 || !mainMenu)) {
     const painted = callLane(c, 'drawTitle', token);
     if (painted && typeof painted.catch === 'function') {
-      painted.catch((error) => reportError(c, error, token));
+      painted.catch((/** @type {(error: any) => any} */ ((error) => reportError(c, error, token))));
     }
   }
   callLane(c, 'buildTitleMenu');
@@ -3405,7 +3424,7 @@ function beginRoomTimerPaint(c, context = {}) {
   sceneState.timer.sample = () => {
     if (run.nativeIdentity !== roomTimerPaint.timer.nativeIdentity || run.minutes <= 0) return null;
     roomTimerPaint.remainingMs = timerRemainingMs(c, true);
-    roomTimerPaint.expiryRemainingMs = timerRemainingMs(c, true);
+    (/** @type {any} */ (roomTimerPaint)).expiryRemainingMs = timerRemainingMs(c, true);
     sceneState.timer.remainingMs = roomTimerPaint.remainingMs;
     return roomTimerPaint.remainingMs;
   };
@@ -3605,59 +3624,91 @@ export function installRop1OptionsSavesLane(c) {
   }
   const api = {
     sanitizeOptionValues,
+    /** @param {any} values */
     applyOptionsLive: (values) => applyOptionsLive(c, values),
+    /** @param {any} fps */
     setGameFps: (fps) => setGameFps(c, fps),
     unionEndingBytes,
+    /** @param {any} nextValues @param {any} menuEndings */
     commitOptionsTransaction: (nextValues, menuEndings) => commitOptionsTransaction(c, nextValues, menuEndings),
     volumeLevelFromPercent,
+    /** @param {any} leafState @param {any} intents */
     runOptionIntents: (leafState, intents) => runOptionIntents(c, leafState, intents),
+    /** @param {any} on */
     setBgmEnabled: (on) => setBgmEnabled(c, on),
+    /** @param {any} options */
     stopBgmPlayback: (options) => stopBgmPlayback(c, options),
     isOptionsAudioHeld: () => isOptionsAudioHeld(c),
     liveVmEndingBytes: () => liveVmEndingBytes(c),
     previewMenuSound: () => previewMenuSound(c),
     isNewCycleGameoverResolve,
+    /** @param {any} effect */
     handleGameoverResolveClock: (effect) => handleGameoverResolveClock(c, effect),
     quitMenuSave: () => quitMenuSave(c),
+    /** @param {any} token */
     processNativeQuitSaveRender: (token) => processNativeQuitSaveRender(c, token),
     sleepMs,
     quickSaveOwnsInput: () => quickSaveOwnsInput(c),
     quickSavePhase: () => quickSavePhase(c),
     stampQuickSavePaint: () => stampQuickSavePaint(c),
+    /** @param {any} token */
     requestQuickSavePaint: (token) => requestQuickSavePaint(c, token),
     ackQuickSave: () => ackQuickSave(c),
+    /** @param {any} owner @param {any} token */
     quickSaveIsCurrent: (owner, token) => quickSaveIsCurrent(c, owner, token),
+    /** @param {any} owner @param {any} token @param {any} allowCameraMotion */
     pendingQuickSaveIsCurrent: (owner, token, allowCameraMotion) => pendingQuickSaveIsCurrent(c, owner, token, allowCameraMotion),
+    /** @param {any} token @param {any} owner */
     processQuickSaveOpen: (token, owner) => processQuickSaveOpen(c, token, owner),
+    /** @param {any} owner @param {any} message */
     failQuickSave: (owner, message) => failQuickSave(c, owner, message),
+    /** @param {any} token */
     processQuickSaveRender: (token) => processQuickSaveRender(c, token),
+    /** @param {any} options @param {any} keyEvent */
     requestQuickSave: (options, keyEvent) => requestQuickSave(c, options, keyEvent),
+    /** @param {any} mapId @param {any} options */
     mapTitleText: (mapId, options) => mapTitleText(c, mapId, options),
     roomFloorForMap,
     currentProfile: () => currentProfile(c),
     currentProfileSafe: () => currentProfileSafe(c),
     migrateLegacyEndings: () => migrateLegacyEndings(c),
+    /** @param {any} slot @param {any} options */
     loadFromSlot: (slot, options) => loadFromSlot(c, slot, options),
+    /** @param {any} routeFlag */
     enterGame: (routeFlag) => enterGame(c, routeFlag),
+    /** @param {any} options */
     backToTitle: (options) => backToTitle(c, options),
+    /** @param {any} token @param {any} message @param {any} options */
     afterResume: (token, message, options) => afterResume(c, token, message, options),
+    /** @param {any} error @param {any} token */
     reportError: (error, token) => reportError(c, error, token),
     wrapHalt,
+    /** @param {any} forPaint */
     timerRemainingMs: (forPaint) => timerRemainingMs(c, forPaint),
+    /** @param {any} minutes @param {any} token */
     startTimer: (minutes, token) => startTimer(c, minutes, token),
     stopTimer: () => stopTimer(c),
+    /** @param {any} options */
     pauseTimer: (options) => pauseTimer(c, options),
     shouldResumeTimer,
+    /** @param {any} options */
     resumeTimer: (options) => resumeTimer(c, options),
     pauseTimerForAppHide: () => pauseTimerForAppHide(c),
     resumeTimerAfterAppShow: () => resumeTimerAfterAppShow(c),
+    /** @param {any} token */
     tickTimer: (token) => tickTimer(c, token),
+    /** @param {any} receipt */
     finishNativeRoomTimerPaint: (receipt) => finishNativeRoomTimerPaint(c, receipt),
     timerStatusText: () => timerStatusText(c),
+    /** @param {any} context */
     beginRoomTimerPaint: (context) => beginRoomTimerPaint(c, context),
+    /** @param {any} context */
     roomCompletionHold: (context) => roomCompletionHold(c, context),
+    /** @param {any} context */
     retireQuickSaveOnCursorEvent: (context) => retireQuickSaveOnCursorEvent(c, context),
+    /** @param {any} context */
     retireNotebookDispatchOwner: (context) => retireNotebookDispatchOwner(c, context),
+    /** @param {any} context */
     commitQuickSavePaint: (context) => commitQuickSavePaint(c, context),
     isAcquisitionConfirmEvent,
   };

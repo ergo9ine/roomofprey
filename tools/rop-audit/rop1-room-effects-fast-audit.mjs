@@ -116,7 +116,7 @@ export function catalogCharacterData(m) {
 }
 export async function loadRoomModules(root) {
   const m = await loadDialogueChoiceModules(root);
-  for (const [key, path] of Object.entries({ renderer: 'src/render/renderer.js', cursor: 'src/render/native-cursor.js', catalog: 'src/resources/catalogs.js' }))
+  for (const [key, path] of Object.entries({ renderer: 'tests/helpers/legacy-canvas2d-renderer.js', cursor: 'src/render/native-cursor.js', catalog: 'src/resources/catalogs.js' }))
     m[key] = await import(pathToFileURL(resolve(root, path)).href);
   m.spritesJson = JSON.parse(readFileSync(resolve(root, 'public/assets/sprites.json'), 'utf8'));
   m.catalogs = m.catalog.loadCatalogs(JSON.parse(readFileSync(resolve(root, 'public/assets/catalogs.json'), 'utf8')));
@@ -126,7 +126,7 @@ export async function loadRoomModules(root) {
   // The catalog-backed identity wiring moved from the app shell into the
   // Pack-1 boot lane; pin the boot source, never the retired app.js.
   const wiring = readFileSync(resolve(root, 'src/packs/rop1/host/boot.js'), 'utf8')
-    .match(/c\.state\.session\.characterData = \{\s*profileOfRow: \(rowId\) => getCharacterProfile\(catalogs, rowId\),\s*profileName: \(id\) => getProfileName\(catalogs, id\),\s*\};/);
+    .match(/c\.state\.session\.characterData = \{\s*profileOfRow: (?:\/\*\*[^*]*\*\/\s*)?\(rowId\) => getCharacterProfile\(catalogs, rowId\),\s*profileName: (?:\/\*\*[^*]*\*\/\s*)?\(id\) => getProfileName\(catalogs, id\),\s*\};/);
   assert.ok(wiring, 'Review changed Pack-1 boot character catalog wiring before reusing this harness');
   m.catalogContext = { mode: 'app', loader_sha256: sha(readFileSync(fileURLToPath(import.meta.url))),
     catalog_module_sha256_lf: sha(readFileSync(resolve(root, 'src/resources/catalogs.js'), 'utf8').replace(/\r\n/g, '\n')),

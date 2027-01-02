@@ -18,7 +18,7 @@
 // The negative control runs the HISTORICAL index reading (pool[byte]) on the
 // same placement: for the chosen rooms it resolves null, so the same painter
 // yields a blank canvas and the SAME pass predicate must reject it.
-import { keyedCanvas } from '/src/render/renderer.js';
+import { keyedCanvas } from '/tests/helpers/legacy-canvas2d-renderer.js';
 import { stripPngTrns } from '/src/resources/assets.js';
 
 const TARGETS = {

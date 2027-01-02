@@ -6,7 +6,7 @@
 // real VM session, the real NativeCursorInput and the real Cursor_doingOkKey
 // dispatch (finishNativeCursorPaint). Only the pixel renderer is replaced: its
 // render(sceneState) calls sceneState.map.nativeCursorPaint at the drawMap
-// cursor stage (src/render/renderer.js 0x4f71c -> Cursor_drawCursor 0x30a98)
+// cursor stage (tests/helpers/legacy-canvas2d-renderer.js 0x4f71c -> Cursor_drawCursor 0x30a98)
 // and returns 'painted'; renderMinimapOverlay returns 'painted'.
 //
 // Native ground truth (scratch/apk/assets/guest/libroomofprey1.arm32):

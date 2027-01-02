@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-1 (`검은방`) Wave 4 Option-A lane: native notebook owner creation and
  * the session-action seams between the Stage 4B-1 lanes.
@@ -159,7 +160,11 @@ function callApi(c, name, argA, argB) {
   return fn(argA, argB);
 }
 
-/** True when the notebook or minimap modal owns input. */
+/**
+ * True when the notebook or minimap modal owns input.
+ * @param {any} c
+ * @returns {boolean}
+ */
 function menuOrMinimapOpen(c) {
   return nativeMenuIsOpen(c) || minimapOf(c)?.isOpen?.() === true;
 }
@@ -218,18 +223,31 @@ function ensureTrackLane(h, key, token) {
   if (typeof h.c.api?.ensureTrack === 'function') h.c.api.ensureTrack(key, token);
 }
 
-/** Resolve the paint owner (api accessor, runtime handle, or port). */
+/**
+ * Resolve the paint owner (api accessor, runtime handle, or port).
+ * @param {any} c
+ * @returns {any}
+ */
 function paintOwnerOf(c) {
   const raw = c?.api?.paintOwner ?? c?.paintOwner ?? c?.runtime?.paintOwner ?? c?.ports?.paintOwner ?? null;
   return typeof raw === 'function' ? raw() : raw;
 }
 
-/** True while the paint gate serializes a visible frame. */
+/**
+ * True while the paint gate serializes a visible frame.
+ * @param {any} c
+ * @returns {boolean}
+ */
 function paintBusy(c) {
   return paintOwnerOf(c)?.busy?.() === true;
 }
 
-/** Resolve a shared host handle from the lane API, runtime, or ports. */
+/**
+ * Resolve a shared host handle from the lane API, runtime, or ports.
+ * @param {any} c
+ * @param {string} key
+ * @returns {any}
+ */
 function hostHandleOf(c, key) {
   const fromApi = c?.api?.[key];
   if (typeof fromApi === 'function') {
@@ -258,7 +276,11 @@ function audioOwnerOf(c) {
   return typeof raw === 'function' ? raw() : raw;
 }
 
-/** Audio-track key for a GameSession snapshot ({id,enabled,selected}). */
+/**
+ * Audio-track key for a GameSession snapshot ({id,enabled,selected}).
+ * @param {any} snap
+ * @returns {string | null}
+ */
 function trackKeyForSnapshot(snap) {
   const bgm = snap?.bgm;
   if (!bgm) return null;
@@ -267,7 +289,11 @@ function trackKeyForSnapshot(snap) {
   return `bgm:${bgm.id}`;
 }
 
-/** Textbox identity for portrait resets (pure app.js copy). */
+/**
+ * Textbox identity for portrait resets (pure app.js copy).
+ * @param {any} snap
+ * @returns {string | null}
+ */
 function dialogueKeyOfSnapshot(snap) {
   const dialogue = snap?.dialogue;
   if (!dialogue) return null;
@@ -298,7 +324,11 @@ function trackKeyForLane(h, snap) {
 
 /* ===== Native notebook owner + layer ===== */
 
-/** Latest snapshot read by the native notebook owner (live unless halted). */
+/**
+ * Latest snapshot read by the native notebook owner (live unless halted).
+ * @param {any} c
+ * @returns {any}
+ */
 function menuSnapshotFor(c) {
   const state = c.state;
   return state.session.session && !state.session.halt
@@ -311,7 +341,11 @@ function menuPack1(c) {
   return c.state.session.session?.gamePack?.id === 1;
 }
 
-/** Transfer recipients for the native notebook owner (empty on halt). */
+/**
+ * Transfer recipients for the native notebook owner (empty on halt).
+ * @param {any} c
+ * @returns {any}
+ */
 function menuRecipientsOf(c) {
   try {
     const snap = menuSnapshotFor(c);
@@ -324,7 +358,11 @@ function menuRecipientsOf(c) {
   }
 }
 
-/** A menu open/close/change invalidates the cached status panel signature. */
+/**
+ * A menu open/close/change invalidates the cached status panel signature.
+ * @param {any} c
+ * @returns {void}
+ */
 function markMenuUiDirty(c) {
   c.state.chrome.lastPanelSig = null;
   if (typeof c.api?.syncChrome === 'function') c.api.syncChrome();
@@ -342,8 +380,8 @@ function menuPolicyOf(c) {
     get mode() {
       return rop1PolicyOf(c)?.mode ?? 'patched';
     },
-    isEnabled: (id) => rop1PolicyOf(c)?.isEnabled?.(id) === true,
-    patchFired: (detail) => {
+    isEnabled: /** @param {any} id @returns {boolean} */ (id) => rop1PolicyOf(c)?.isEnabled?.(id) === true,
+    patchFired: /** @param {any} detail @returns {void} */ (detail) => {
       const policy = rop1PolicyOf(c);
       if (policy && typeof policy.patchFired === 'function') policy.patchFired(detail);
     },
@@ -421,7 +459,7 @@ function ensureNativeMenuLayer(c) {
 function chooseOptionAction(h, index) {
   const runAction = h.c.api?.runAction;
   if (typeof runAction !== 'function') return;
-  runAction('choice', (token) => {
+  runAction('choice', /** @param {any} token */ (token) => {
     answerChoice(sessionOf(h), index);
     // S06-sweep: EventMgr_KeyPressed select branch (0x37944..0x37988 ->
     // 0x3b830 + keyPressedInTextBox 0x35450) shows no post-answer text;
@@ -458,7 +496,7 @@ function dismissPopupOfTypeAction(h, type) {
   const capturedSeq = sessionState(h).sessionPopupSeq;
   const runAction = h.c.api?.runAction;
   if (typeof runAction !== 'function') return;
-  runAction('popup', (token) => {
+  runAction('popup', /** @param {any} token */ (token) => {
     dismissPopupForCaptured(h, {
       type,
       token,
@@ -499,7 +537,7 @@ function dismissPopupForCaptured(h, ctx) {
     ? () => state.session.session === ctx.capturedSession && state.session.request === ctx.token
       && h.c.gate?.isCurrent?.(ctx.token) === true
     : null;
-  const detail = dismissAcquisition(session, state.assets.catalogs, ctx.type, { nativeOwner });
+  const detail = dismissAcquisition(session, state.assets.catalogs, ctx.type, /** @type {any} */ ({ nativeOwner }));
   state.session.sessionPopupSeq += 1;
   if (nativeOwner !== null) {
     // Descriptor closes now; script and framebuffer remain with the event
@@ -564,7 +602,7 @@ function showItemDetailAction(h, slot) {
     const liveEl = h.c.dom?.live ?? stateOf(h).dom?.live ?? null;
     if (liveEl) liveEl.textContent = `${detail.name}: ${detail.dsc}`;
   } catch (error) {
-    notifyLane(h, `아이템을 볼 수 없습니다: ${error.message}`);
+    notifyLane(h, `아이템을 볼 수 없습니다: ${(/** @type {any} */ (error)).message}`);
   }
 }
 
@@ -597,7 +635,11 @@ function armUseSlotAction(h, slot) {
   });
 }
 
-/** Open the 전달 recipient menu for an owned item (no VM effects yet). */
+/**
+ * Open the 전달 recipient menu for an owned item (no VM effects yet).
+ * @param {any} h
+ * @param {number} slot
+ */
 function startTransferAction(h, slot) {
   const session = sessionOf(h);
   const catalogs = catalogsOf(h);
@@ -618,7 +660,7 @@ function startTransferAction(h, slot) {
   try {
     inspectItem(session, slot, catalogs);
   } catch (error) {
-    notifyLane(h, `전달할 수 없습니다: ${error.message}`);
+    notifyLane(h, `전달할 수 없습니다: ${(/** @type {any} */ (error)).message}`);
     return;
   }
   menuState(h).transferDraft = { slot };
@@ -703,7 +745,10 @@ function cancelTransferAction(h) {
   syncChromeLane(h);
 }
 
-/** Clear local arming without touching VM busy waits (Escape path). */
+/**
+ * Clear local arming without touching VM busy waits (Escape path).
+ * @param {any} h
+ */
 function clearLocalArmingAction(h) {
   const menu = menuState(h);
   let changed = false;
@@ -765,7 +810,7 @@ function probeRoomEdgeAction(h) {
   if (!session) return;
   const runAction = h.c.api?.runAction;
   if (typeof runAction !== 'function') return;
-  runAction('edge', (token) => {
+  runAction('edge', /** @param {any} token */ (token) => {
     const result = tryRoomEdge(session, session.snapshot());
     if (!result.dispatched) {
       notifyLane(h, '그 쪽으로는 갈 수 없습니다.');
@@ -801,7 +846,7 @@ function combineStepAction(h, slot) {
   const first = menu.armedCombineSlot;
   const runAction = h.c.api?.runAction;
   if (typeof runAction !== 'function') return;
-  runAction('combine', (token) => {
+  runAction('combine', /** @param {any} token */ (token) => {
     const result = combineItems(session, catalogs, first, slot);
     // Native keyPressed_SelectMerger @0x4b61c: same/empty-slot confirm is
     // a silent no-op — the merge stays armed, no notice.
@@ -833,7 +878,7 @@ function disassembleSlotAction(h, slot) {
   }
   const runAction = h.c.api?.runAction;
   if (typeof runAction !== 'function') return;
-  runAction('disassemble', (token) => {
+  runAction('disassemble', /** @param {any} token */ (token) => {
     const result = disassembleItem(session, catalogs, slot);
     menuState(h).armedUseSlot = null;
     menuState(h).armedCombineSlot = null;
@@ -850,7 +895,10 @@ function disassembleSlotAction(h, slot) {
 
 /* ===== Menu paint identity / acquisition overlay ===== */
 
-/** Stamp the last successfully committed notebook paint identity. */
+/**
+ * Stamp the last successfully committed notebook paint identity.
+ * @param {any} h
+ */
 function stampMenuPaintIdentityAction(h) {
   try {
     const layer = menuState(h).nativeMenuLayer;
@@ -873,7 +921,7 @@ function stampMenuPaintIdentityAction(h) {
 function childItemsOf(c, name) {
   const manifest = c.state.assets.manifest;
   if (!manifest) throw new Error(`native acquisition art unavailable: manifest (${name})`);
-  return groupChildren(manifest, name).map((image) => ({ url: image.src, format: image.format }));
+  return groupChildren(manifest, name).map(/** @param {any} image */ (image) => ({ url: image.src, format: image.format }));
 }
 
 /**
@@ -927,7 +975,12 @@ async function resolveAcquisitionArt(h, model) {
   return { rmi, rmgc };
 }
 
-/** Canvas popup notice for a session popup (exact catalog text). */
+/**
+ * Canvas popup notice for a session popup (exact catalog text).
+ * @param {any} h
+ * @param {any} popup
+ * @param {any} snap
+ */
 function popupForSnapshotOf(h, popup, snap) {
   const catalogs = catalogsOf(h);
   if (catalogs && snap) {
@@ -997,7 +1050,7 @@ async function paintSessionAcquisitionOverlayAction(h, token) {
     } catch {
       /* expected: provisional fallback is best-effort */
     }
-    notifyLane(h, `획득 팝업 자료가 부족합니다: ${error.message}`);
+    notifyLane(h, `획득 팝업 자료가 부족합니다: ${(/** @type {any} */ (error)).message}`);
     return 'failed';
   }
   return 'painted';
@@ -1005,7 +1058,10 @@ async function paintSessionAcquisitionOverlayAction(h, token) {
 
 /* ===== Manual save + session swap ===== */
 
-/** Storage seam (browser localStorage in production). */
+/**
+ * Storage seam (browser localStorage in production).
+ * @param {any} c
+ */
 function storageOf(c) {
   return c?.storage ?? c?.ports?.storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
 }
@@ -1041,7 +1097,7 @@ function saveToSlotAction(h, slot, options = {}, keyEvent = null) {
     if (typeof quickSave !== 'function') return;
     const task = quickSave({ keyboard }, keyEvent);
     if (task && typeof task.catch === 'function') {
-      task.catch((error) => {
+      task.catch(/** @param {any} error */ (error) => {
         h.c.api?.reportError?.(error, state.session.request);
       });
     }
@@ -1071,19 +1127,19 @@ function saveToSlotAction(h, slot, options = {}, keyEvent = null) {
   const pausedPlaytime = state.timers.playtimeMs;
   try {
     try {
-      saveGame(storageOf(h.c), slot, session, {
+      saveGame(storageOf(h.c), slot, session, /** @type {any} */ ({
         fingerprint: state.assets.fingerprint,
         timerRemainingMs: callApi(h.c, 'timerRemainingMs') ?? 0,
         playtimeMs: pausedPlaytime,
         mapTitle: callApi(h.c, 'mapTitleText', session.snapshot().mapId) ?? null,
-      });
+      }));
     } finally {
       state.title.titlePreviewCacheDirty = true;
       state.title.titlePreviewCache = null;
     }
     notifyLane(h, '저장완료.');
   } catch (error) {
-    notifyLane(h, `저장 실패: ${error.message}`);
+    notifyLane(h, `저장 실패: ${(/** @type {any} */ (error)).message}`);
   }
   // Post-save resume must not restart the clock inside an open menu.
   if (!menuOrMinimapOpen(h.c)) callApi(h.c, 'resumeTimer');
@@ -1158,7 +1214,11 @@ function swapSessionAction(h, next, options = {}) {
 
 /* ===== Installer ===== */
 
-/** Browser-safe default warning sink (hosts may override via `c.ports.warn`). */
+/**
+ * Browser-safe default warning sink (hosts may override via `c.ports.warn`).
+ * @param {...any} args
+ * @returns {void}
+ */
 function defaultWarn(...args) {
   const target = globalThis.console;
   if (!target || typeof target.warn !== 'function') return;
@@ -1185,24 +1245,24 @@ export function installRop1SessionActionsLane(c) {
     ensureNativeMenuLayer: () => ensureNativeMenuLayer(c),
     nativeMenuIsOpen: () => nativeMenuIsOpen(c),
     nativeMenuSnapshot: () => nativeMenuSnapshotOf(c),
-    chooseOption: (index) => chooseOptionAction(host, index),
-    dismissPopupOfType: (type) => dismissPopupOfTypeAction(host, type),
-    showItemDetail: (slot) => showItemDetailAction(host, slot),
-    armUseSlot: (slot) => armUseSlotAction(host, slot),
-    startTransfer: (slot) => startTransferAction(host, slot),
-    confirmTransfer: (row) => confirmTransferAction(host, row),
+    chooseOption: /** @param {any} index */ (index) => chooseOptionAction(host, index),
+    dismissPopupOfType: /** @param {any} type */ (type) => dismissPopupOfTypeAction(host, type),
+    showItemDetail: /** @param {any} slot */ (slot) => showItemDetailAction(host, slot),
+    armUseSlot: /** @param {any} slot */ (slot) => armUseSlotAction(host, slot),
+    startTransfer: /** @param {any} slot */ (slot) => startTransferAction(host, slot),
+    confirmTransfer: /** @param {any} row */ (row) => confirmTransferAction(host, row),
     cancelTransfer: () => cancelTransferAction(host),
     clearLocalArming: () => clearLocalArmingAction(host),
-    selectCharUse: (row) => selectCharUseAction(host, row),
+    selectCharUse: /** @param {any} row */ (row) => selectCharUseAction(host, row),
     probeRoomEdge: () => probeRoomEdgeAction(host),
-    combineStep: (slot) => combineStepAction(host, slot),
-    disassembleSlot: (slot) => disassembleSlotAction(host, slot),
+    combineStep: /** @param {any} slot */ (slot) => combineStepAction(host, slot),
+    disassembleSlot: /** @param {any} slot */ (slot) => disassembleSlotAction(host, slot),
     stampMenuPaintIdentity: () => stampMenuPaintIdentityAction(host),
-    paintSessionAcquisitionOverlay: (token) => paintSessionAcquisitionOverlayAction(host, token),
-    saveToSlot: (slot, options, keyEvent) => saveToSlotAction(host, slot, options, keyEvent),
-    swapSession: (next, options) => swapSessionAction(host, next, options),
+    paintSessionAcquisitionOverlay: /** @param {any} token */ (token) => paintSessionAcquisitionOverlayAction(host, token),
+    saveToSlot: /** @param {any} slot @param {any} options @param {any} keyEvent */ (slot, options, keyEvent) => saveToSlotAction(host, slot, options, keyEvent),
+    swapSession: /** @param {any} next @param {any} options */ (next, options) => swapSessionAction(host, next, options),
     selectedControlId,
-    warn: (...args) => {
+    warn: /** @param {...any} args */ (...args) => {
       const sink = c?.ports?.warn;
       (typeof sink === 'function' ? sink : defaultWarn)(...args);
     },

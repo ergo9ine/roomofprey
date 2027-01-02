@@ -2,7 +2,8 @@
 /**
  * Classic (Packs 1-4) 2-engine-family core skeleton: explicit named
  * re-exports of the shared opcode geometry, HUD descriptors, RGB565
- * factory, and minigame draw-list planners. Explicit names only.
+ * factory, scene planner/renderer, and minigame draw-list planners.
+ * Explicit names only.
  */
 
 export {
@@ -84,3 +85,27 @@ export {
   planMiniPopupDrawList,
   createMiniFb565Surface,
 } from './minigame-fb565.js';
+
+export {
+  LOGICAL_WIDTH,
+  LOGICAL_HEIGHT,
+  MINIMAP_CANCEL_ART,
+  validateMinimapCancelArt,
+  focusRadiusFor,
+  FLASHLIGHT_RADII,
+  flashlightRadiusFor,
+  titleBannerPlan,
+  resolveRunTextX,
+  planTitleDrawList,
+  planMapDrawList,
+  planHudOuterDrawList,
+  planHudFullBottomDrawList,
+  planHudTextRightDrawList,
+  planTitleBannerDrawList,
+  planPopupDrawList,
+  planSceneDrawList,
+  planMinimapDrawList,
+  planStatusDrawList,
+} from './scene-plan.js';
+
+export { ClassicRenderer } from './classic-renderer.js';

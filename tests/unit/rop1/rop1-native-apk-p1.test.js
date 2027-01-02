@@ -21,7 +21,8 @@ import { invertCountForSnapshot } from '../../../src/render/background.js';
 import { describeCursor } from '../../../src/render/native-cursor.js';
 import { planHudForSnapshot, ROP1_HUD_DESCRIPTOR } from '../../../src/render/native-hud.js';
 import { nativePlacedSpriteOrder } from '../../../src/render/native-placed-order.js';
-import { flashlightRadiusFor, Renderer, titleBannerPlan } from '../../../src/render/renderer.js';
+import { flashlightRadiusFor, titleBannerPlan } from '../../../src/platform/classic/scene-plan.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { dialogueLayout, effectImagePlacement, overlayForSnapshot, portraitPlacement, STANDARD_BORDER, STANDARD_FILL_ALPHA } from '../../../src/render/scene.js';
 import { viewportGeometry } from '../../../src/render/viewport.js';
 import { groupChildren, loadManifest, singleImage } from '../../../src/resources/assets.js';
@@ -554,7 +555,7 @@ for (const r of manifest.records) {
   if (first && byId[first]) imageDimensions[parseInt(m[1], 10)] = { w: byId[first].width, h: byId[first].height };
 }
 
-/** Drive Renderer.prototype.paintMap with the host's covered option (room-paint lane, renderer.js:511/548). */
+/** Drive Renderer.prototype.paintMap with the host's covered option (room-paint lane, legacy-canvas2d-renderer.js). */
 function paintRoomCount(snap) {
   let drawImageCalls = 0;
   const noop = () => {};
@@ -1822,8 +1823,8 @@ test('Approved ROP1-B347 (S04-V03): native binary pin for shake ranges and drawM
   }
 });
 
-test('Approved ROP1-B347 (S04-V03): marker hygiene in src/render/renderer.js', () => {
-  const src = fs.readFileSync(new URL('../src/render/renderer.js', __TESTS_URL), 'utf8');
+test('Approved ROP1-B347 (S04-V03): marker hygiene in src/platform/classic/scene-plan.js', () => {
+  const src = fs.readFileSync(new URL('../src/platform/classic/scene-plan.js', __TESTS_URL), 'utf8');
   assert.match(src, /\/\/ Approved ROP1-B347 \(S04-V03\):/, 'B347 marker at the shake clip site');
   assert.match(src, /\/\/ S04-V02:/, 'S04-V02 marker at the same clip site');
 });

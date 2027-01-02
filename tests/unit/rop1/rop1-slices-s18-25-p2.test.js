@@ -13,7 +13,8 @@ import { createBitmapFont } from '../../../src/render/font.js';
 import { buildNativeChoicePlan } from '../../../src/render/native-choice.js';
 import { planHudForSnapshot } from '../../../src/render/native-hud.js';
 import { helpPlan } from '../../../src/render/native-secondary-menu.js';
-import { flashlightRadiusFor, Renderer } from '../../../src/render/renderer.js';
+import { flashlightRadiusFor } from '../../../src/platform/classic/scene-plan.js';
+import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { overlayForSnapshot } from '../../../src/render/scene.js';
 import * as textModule from '../../../src/render/text.js';
 import { TITLE_CADENCE_MS, TITLE_FRAME_COUNT, titleDrawList, titleLayout } from '../../../src/render/title.js';
@@ -2485,7 +2486,7 @@ test('ROP1-B83: real dryer controller ignores wall jumps and clamps a backwards 
 // Native: LoadFrame_Process 0x4d6d4 case 3 (0x4d820) -> LoadFrame_loadtitleBack 0x4d4a0 (DM_LoadImage i/RTBP)
 // and TitleFrame_Initialize 0x5e23c (SS_LoadSprite s/RCT,s/RMT + DM_LoadImage s/RPA) decode synchronously
 // via _knlGrpCreateImagePNG 0x633b8 which reads only IHDR/PLTE/tRNS/IDAT (never gAMA), so TitleFrame_Render
-// 0x5de7c frame 0 does zero I/O. Port: renderer.renderTitle (src/render/renderer.js:513) requests
+// 0x5de7c frame 0 does zero I/O. Port: ClassicRenderer.renderTitle (src/platform/classic/classic-renderer.js) requests
 // { discardGamma: true } (key `${url}::native-png-gamma`); preflightStartupTitleArt must preload with the
 // same key for pack 1 only, otherwise splash-to-title stalls on 9 fetches.
 
