@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-2 host run lifecycle.
  *
@@ -5,7 +6,7 @@
  * mirrors LoadFrame_Process -> MainFrame_Render, the terminal game-over and
  * credits mounts, the main-menu handoff and the op70/op24 menu-consume walk.
  * Extracted from `src/packs/rop2/index.js` lines 2304-2646 and 9513-9610;
- * every ARM `@0x...` provenance comment is preserved.
+ * every ARM `@ 0x...` provenance comment is preserved.
  */
 
 import { installRoP2DefaultFrameRate } from '../core/cadence.js';
@@ -16,14 +17,14 @@ import { importRoP2RunRecord } from '../ui/host/saves.js';
 import { readRop2WallMs } from './state.js';
 
 /**
- * LoadFrame lw3 @0x5b79c runs GameData_LoadGame then MenuFrame_ReleaseRes
- * @0x63a94: 0x63ab8/0x63ac4 SP_releaseSpResS the MAIN/M_SUB sprites, and
- * Gbm_ReleaseImage -> UM_knlFree @0x75f80..0x75f84 stores 0 to the image
- * pointer. The next title re-entry runs MenuFrame_LoadMenuRes @0x63b38
- * (only reloads a NULL image) -> SP_loadSpResS @0x72a34 -> SP_loadSprite
- * @0x72440, whose 0x72a18-0x72a20 zeroes the frame byte (struct+0x40)
- * GameMenu_drawSubMenuTitle @0x46e88/@0x46eb0 uses. GameFrame_loadRes
- * @0x44cfc -> GameMenu_LoadRes @0x4a17c resets the GM_T byte the same
+ * LoadFrame lw3 @ 0x5b79c runs GameData_LoadGame then MenuFrame_ReleaseRes
+ * at 0x63a94: 0x63ab8/0x63ac4 SP_releaseSpResS the MAIN/M_SUB sprites, and
+ * Gbm_ReleaseImage -> UM_knlFree @ 0x75f80..0x75f84 stores 0 to the image
+ * pointer. The next title re-entry runs MenuFrame_LoadMenuRes @ 0x63b38
+ * (only reloads a NULL image) -> SP_loadSpResS @ 0x72a34 -> SP_loadSprite
+ * at 0x72440, whose 0x72a18-0x72a20 zeroes the frame byte (struct+0x40)
+ * GameMenu_drawSubMenuTitle @ 0x46e88/@ 0x46eb0 uses. GameFrame_loadRes
+ * at 0x44cfc -> GameMenu_LoadRes @ 0x4a17c resets the GM_T byte the same
  * way. So starting a run resets both phases to 0; ordinary menu open/close
  * and tab changes within one run keep them (S08-06).
  * @param {any} c
@@ -70,10 +71,10 @@ function handleRop2EntryRetired(c, entrySnap) {
 }
 
 /**
- * S07-V02: timerCB @0x68c84 -> MainFrame_Render -> EventMgr_Render @0x3fb08 ->
- * EventMgr_tickEvent @0x3fb5c runs in the loader callback with 0 ms elapsed
- * since GameFrame_PlaytimeStart @0x43008. A pending loader renders as a no-op;
- * its Process @0x5b6f8 belongs to the next timerCB.
+ * S07-V02: timerCB @ 0x68c84 -> MainFrame_Render -> EventMgr_Render @ 0x3fb08 ->
+ * EventMgr_tickEvent @ 0x3fb5c runs in the loader callback with 0 ms elapsed
+ * since GameFrame_PlaytimeStart @ 0x43008. A pending loader renders as a no-op;
+ * its Process @ 0x5b6f8 belongs to the next timerCB.
  * @param {any} c
  * @param {{ skipWhenTitleWait?: boolean, resumePlaytime?: boolean }} options
  * @returns {any}
@@ -85,8 +86,8 @@ function settleRop2SceneEntry(c, { skipWhenTitleWait = false, resumePlaytime = f
     || (c.rop2.session.funcQueue?.length ?? 0) > 0;
   const entryLoaderPending = entrySnap.wait === 'loader';
   if (!entryLoaderPending && !entryHasEvent) {
-    // S07-05: EventMgr_onMsgMapLoaded @0x3fe58..@0x3fe68 calls
-    // GameFrame_SetElementFunc (@0x43304 -> MyTimer_setFrameRateDefault)
+    // S07-05: EventMgr_onMsgMapLoaded @ 0x3fe58..@ 0x3fe68 calls
+    // GameFrame_SetElementFunc (@ 0x43304 -> MyTimer_setFrameRateDefault)
     // only when EventMgr_onMsgMapEvent returned 0 (no entry event).
     installRoP2DefaultFrameRate();
     return entrySnap;
@@ -95,13 +96,13 @@ function settleRop2SceneEntry(c, { skipWhenTitleWait = false, resumePlaytime = f
   if (skipWhenTitleWait && entrySnap.wait === 'title') return entrySnap;
   if (typeof c.rop2.session?.tick !== 'function') return entrySnap;
   // LoadFrame_setLoadWhat installs the loader element: MainFrame_Render
-  // @0x5b824 jumps through the element pointer, so a pending loader runs
+  // @ 0x5b824 jumps through the element pointer, so a pending loader runs
   // LoadFrame_Render (a no-op), never EventMgr_Render; its Process at
-  // @0x5b6f8 belongs to the NEXT timerCB.
+  // @ 0x5b6f8 belongs to the NEXT timerCB.
   //
-  // S07-V02: timerCB @0x68c84 -> MainFrame_Render -> EventMgr_Render
-  // @0x3fb08 -> EventMgr_tickEvent @0x3fb5c runs in the loader callback
-  // with 0 ms elapsed since GameFrame_PlaytimeStart @0x43008.
+  // S07-V02: timerCB @ 0x68c84 -> MainFrame_Render -> EventMgr_Render
+  // @ 0x3fb08 -> EventMgr_tickEvent @ 0x3fb5c runs in the loader callback
+  // with 0 ms elapsed since GameFrame_PlaytimeStart @ 0x43008.
   c.rop2VmFn('tick').call(c.rop2.session, 0, () => 0, { deferPoll: true });
   if (resumePlaytime && c.rop2.playtimePaused && !c.rop2.session.playTimePaused) {
     c.rop2.playtimePaused = false;
@@ -136,9 +137,9 @@ function finishRop2SceneEntry(c, snap, { digest = false, status = null } = {}) {
 
 /**
  * The opening PLAYS through the pump (never drains): enterScene runs
- * LoadFrame_Finalize @0x5b6d0 -> EventMgr_onMsgMapLoaded @0x3fe50
- * (Process-phase tickEvent @0x3f96c), and timerCB @0x68c84 immediately runs the
- * newly installed EventMgr_Render @0x3fb08 -> tickEvent @0x3fb5c in the SAME
+ * LoadFrame_Finalize @ 0x5b6d0 -> EventMgr_onMsgMapLoaded @ 0x3fe50
+ * (Process-phase tickEvent @ 0x3f96c), and timerCB @ 0x68c84 immediately runs the
+ * newly installed EventMgr_Render @ 0x3fb08 -> tickEvent @ 0x3fb5c in the SAME
  * callback (S07-V02).
  * @param {any} c
  * @returns {Promise<void>}
@@ -158,12 +159,12 @@ async function beginRop2Opening(c) {
 }
 
 /**
- * S18-V01: GameFrame_loadTimer @0x431cc runs TimerOn (clock sample @0x4318c)
- * -> GM_LoadImage i/IMG_TIMER @0x431c0 -> TimerPause(1) for a positive saved
+ * S18-V01: GameFrame_loadTimer @ 0x431cc runs TimerOn (clock sample @ 0x4318c)
+ * -> GM_LoadImage i/IMG_TIMER @ 0x431c0 -> TimerPause(1) for a positive saved
  * remaining. Reproduce that running interval around the real timer-image
  * install and bank it into the restored (paused) clock. Re-anchor frame and
  * playtime clocks on completion so the held loader/art interval does not
- * accrue to playtime (GameFrame_PlaytimeStart @0x43014/@0x43018).
+ * accrue to playtime (GameFrame_PlaytimeStart @ 0x43014/@ 0x43018).
  * @param {any} c
  * @param {any} decoded
  * @returns {Promise<number>}
@@ -172,25 +173,25 @@ async function restoreRop2RunTimerArt(c, decoded) {
   const restoreRemaining = Number.isFinite(decoded?.run?.timerRemainingMs)
     ? Math.max(0, Math.trunc(decoded.run.timerRemainingMs)) : 0;
   if (!(restoreRemaining > 0)) return 0;
-  // S18-V01: GameFrame_loadTimer @0x431cc runs TimerOn (clock sample
-  // @0x4318c) -> GM_LoadImage i/IMG_TIMER @0x431c0 -> TimerPause(1)
-  // (second sample @0x43104, bank @0x43108-0x4311c) for a positive saved
+  // S18-V01: GameFrame_loadTimer @ 0x431cc runs TimerOn (clock sample
+  // @ 0x4318c) -> GM_LoadImage i/IMG_TIMER @ 0x431c0 -> TimerPause(1)
+  // (second sample @ 0x43104, bank @ 0x43108-0x4311c) for a positive saved
   // remaining. Reproduce that running interval around the real timer-image
   // install and bank it into the restored (paused) clock.
   const timerOnAt = readRop2WallMs(c);
   c.rop2.runLandingInFlight = true;
   try {
     if (typeof c.ensureRop2TimerArt === 'function') await c.ensureRop2TimerArt();
-  } catch (error) {
+  } catch (/** @type {any} */ error) {
     c.canvas.dataset.rop2TimerArtError = String(error?.message ?? error);
   } finally {
     c.rop2.runLandingInFlight = false;
   }
   const timerLoadMs = Math.floor(readRop2WallMs(c) - timerOnAt);
   // S18-V01 / P2L6e-REV-02: GameData_LoadGame completes synchronously at
-  // LoadFrame_Process @0x5b798; only afterwards does @0x5b7a0 call
+  // LoadFrame_Process @ 0x5b798; only afterwards does @ 0x5b7a0 call
   // GameFrame_PlaytimeStart. That function samples currentTime at
-  // @0x43014 and stores the new playtime anchor at @0x43018. Re-anchor frame
+  // @ 0x43014 and stores the new playtime anchor at @ 0x43018. Re-anchor frame
   // and playtime clocks upon landing completion so the held loader/art-load
   // interval does not accrue to playtime.
   const loadDoneAt = readRop2WallMs(c);
@@ -219,7 +220,7 @@ async function applyRop2RunLanding(c, decoded, options = {}) {
   const d = c.canvas.dataset;
   if (options.full === false) {
     // Restart: GameData_LoadGame(0) zeroed `_mapToLoad` (initForRestart
-    // @0x420b4, again @0x426f8) and LoadFrame_Process @0x5b7d4 loads map 0 —
+    // @ 0x420b4, again @ 0x426f8) and LoadFrame_Process @ 0x5b7d4 loads map 0 —
     // the stored map is never entered (T_MAINM[6] "게임을 처음부터 시작합니다").
     await beginRop2Opening(c);
     return;
@@ -231,7 +232,7 @@ async function applyRop2RunLanding(c, decoded, options = {}) {
   }
   try {
     const timerLoadMs = await restoreRop2RunTimerArt(c, decoded);
-    importRoP2RunRecord(c.rop2.session, decoded, { full: options.full !== false, timerLoadMs });
+    importRoP2RunRecord(c.rop2.session, decoded, /** @type {any} */ ({ full: /** @type {any} */ (options).full !== false, timerLoadMs }));
     c.rop2.eventRetiredToIdleThisSlice = false;
     c.rop2.enterScene(mapId); // the loader-facade map handoff (GameData_LoadGame → enter)
     c.state.session.gameStarted = true;
@@ -243,7 +244,7 @@ async function applyRop2RunLanding(c, decoded, options = {}) {
       digest: true,
       status: `검은방 2 — 저장된 장면 ${String(snap.mapId)}에서 이어합니다`,
     });
-  } catch (error) {
+  } catch (/** @type {any} */ error) {
     d.rop2SaveError = String(error?.message ?? error);
     c.rop2Status(`검은방 2 — 이어하기 실패: ${String(error?.message ?? error)}`);
   }
@@ -256,7 +257,7 @@ async function applyRop2RunLanding(c, decoded, options = {}) {
 function startRop2NewRun(c) {
   // 처음부터: LoadForMainMenu + MX_sdRemove("at") + LoadGame(1) with
   // _iNewMenuState 0 (collection wipe) + the map-0 auto-save
-  // (GameData_LoadGame @0x42698) — see saves.beginNewGame.
+  // (GameData_LoadGame @ 0x42698) — see saves.beginNewGame.
   const saved = c.state.session.host.saves.beginNewGame(c.rop2.session.profile);
   if (saved === false && c.patchPolicy
     && applyRoP2Patch(c.patchPolicy, 'ROP2-B19', 'GameData_LoadGame:newgame-autosave-failure', {})) {
@@ -275,7 +276,7 @@ function startRop2NewRun(c) {
     c.rop2Status('검은방 2 — 새 게임 저장에 실패했습니다. 보유한 컬렉션 아이템은 그대로 남아 있습니다.');
     return false;
   }
-  // S18-R4-11: LoadFrame_Process @0x5b6f8 calls PlaytimeStart @0x43008 AFTER
+  // S18-R4-11: LoadFrame_Process @ 0x5b6f8 calls PlaytimeStart @ 0x43008 AFTER
   // GameData_LoadGame and MenuFrame_ReleaseRes. Carry the intra-frame offset
   // into the first live clock charge so loading cost is excluded.
   // S18-R4-05: preserve the process-lifetime pause byte G+0x38.
@@ -298,7 +299,7 @@ function startRop2NewRun(c) {
 }
 
 /**
- * Continue_OnMsgOpen @0x74f4c / Restart_OnMsgOpen @0x74e60 ran
+ * Continue_OnMsgOpen @ 0x74f4c / Restart_OnMsgOpen @ 0x74e60 ran
  * GameData_LoadForMainMenu before the confirm (the RAM the restart resets
  * filter). Continue: full restore; Restart: initForRestart carry-over only.
  * @param {any} c
@@ -362,10 +363,10 @@ async function startRop2Run(c, mode) {
     c.state.session.host.title.unmount();
     c.rop2ReleaseRunInterpreter();
     c.state.session.fx.lastMap = undefined;
-    // LoadFrame load-what 5 @0x5b740 releases the game resources
-    // (GameFrame_ReleaseRes @0x44c70 -> GameMenu_ReleaseRes); the load
-    // (load-what 3 @0x5b7e0 -> GameMenu_LoadRes @0x4a17c -> SP_loadSprite
-    // @0x72a18-0x72a20) zeroes the SPR_GM_T frame byte, so the next run's
+    // LoadFrame load-what 5 @ 0x5b740 releases the game resources
+    // (GameFrame_ReleaseRes @ 0x44c70 -> GameMenu_ReleaseRes); the load
+    // (load-what 3 @ 0x5b7e0 -> GameMenu_LoadRes @ 0x4a17c -> SP_loadSprite
+    // @ 0x72a18-0x72a20) zeroes the SPR_GM_T frame byte, so the next run's
     // inventory title starts at frame 0 (S08-06).
     c.state.menu.active.resetAnim?.();
     c.state.menu.lastResolvedCell = null;
@@ -427,7 +428,7 @@ async function applyRop2GameOverLanding(c, endingId, destination) {
     // The rewind's scene-15 entry chunk and a resumed script tail PLAY through
     // the pump (their dialogue is the player's to page) — never an
     // auto-answering drain. A tail that ends on op24 hands the frame to the
-    // main menu (rop2ConsumeMenuHandoff, EventMgr_tickEvent @0x3fad0).
+    // main menu (rop2ConsumeMenuHandoff, EventMgr_tickEvent @ 0x3fad0).
     if (rop2ConsumeMenuHandoff(c)) return;
     const snap = await Promise.resolve(c.rop2RepaintAfterTap?.());
     c.state.frame.prevWait = snap.wait;
@@ -435,7 +436,7 @@ async function applyRop2GameOverLanding(c, endingId, destination) {
     c.rop2PublishWaitState(snap);
     d.rop2Map = String(snap.mapId);
     c.rop2Status(`검은방 2 — 게임오버 후 장면 ${String(snap.mapId)}으로 돌아갑니다 (엔딩 ${String(endingId)})`);
-  } catch (error) {
+  } catch (/** @type {any} */ error) {
     d.rop2GameOverError = String(error?.message ?? error);
     c.rop2Status(`검은방 2 — 게임오버 처리 실패: ${String(error?.message ?? error)}`);
   } finally {
@@ -445,7 +446,7 @@ async function applyRop2GameOverLanding(c, endingId, destination) {
 
 /**
  * ORIGINAL-BUG P2-S06-R4-01 support: the ONE global HF pen word
- * (HF_SetColor @0x52c50 stores it; HF_Initialize seeds 0xffffff). The native
+ * (HF_SetColor @ 0x52c50 stores it; HF_Initialize seeds 0xffffff). The native
  * quit path leaves the last menu pen; ROP2-B21 resets it at the boundary.
  * @param {any} c
  * @returns {void}
@@ -461,7 +462,7 @@ function resetRop2ReturnPen(c) {
 
 /**
  * The loadWhat-5 frame switch: a finished script whose op24 banked `[em+0x45a]`
- * (EventMgr_tickEvent @0x3fabc-0x3fad0 → LoadFrame lw5: GameFrame_ReleaseRes +
+ * (EventMgr_tickEvent @ 0x3fabc-0x3fad0 → LoadFrame lw5: GameFrame_ReleaseRes +
  * changeFreeRes, Finalize nextFrame 3 → MenuFrame_OnMsgOpen(1)) leaves the run
  * for the MAIN MENU.
  * @param {any} c
@@ -483,8 +484,8 @@ function rop2ReturnToMainMenu(c) {
   c.rop2.collSavePopup = null;
   c.state.save.collSaveJustSaved = false;
   c.publishRoP2SavePopup?.({ closePopup: true });
-  c.drainRop2Audio(); // the tail's op24 release (SM_ReleaseBgSnd @0x3efcc) lands BEFORE the menu music
-  c.state.session.fx.lastMap = undefined; // the next Map_loadMap re-issues its scene BGM (Map_eventSceneInfo @0x5dec4)
+  c.drainRop2Audio(); // the tail's op24 release (SM_ReleaseBgSnd @ 0x3efcc) lands BEFORE the menu music
+  c.state.session.fx.lastMap = undefined; // the next Map_loadMap re-issues its scene BGM (Map_eventSceneInfo @ 0x5dec4)
   resetRop2ReturnPen(c);
   try { host.audio.handle({ type: 'title', phase: 'exit' }); } catch { /* expected: reducer */ }
   d.rop2MenuLoadWhat = '5';
@@ -498,8 +499,8 @@ function rop2ReturnToMainMenu(c) {
     if (phase !== 'confirm' && phase !== 'start' && phase !== 'resreq') break;
     host.title.dismiss();
   }
-  // MenuFrame_OnMsgOpen @0x63bb8 replays BGM 0 on the menu it opens;
-  // MenuFrame_Render @0x63e24 paints on the scheduled timerCB.
+  // MenuFrame_OnMsgOpen @ 0x63bb8 replays BGM 0 on the menu it opens;
+  // MenuFrame_Render @ 0x63e24 paints on the scheduled timerCB.
   if (host.title.status().phase === 'menu') {
     try { host.audio.handle({ type: 'menu', menu: 'main', phase: 'open' }); } catch { /* expected: reducer */ }
   }
@@ -511,9 +512,9 @@ function rop2ReturnToMainMenu(c) {
  * @returns {boolean}
  */
 function waitForRop2CollectionSaveAck(c) {
-  // ORIGINAL-BUG P2-S17-R2-05 / P2-S21-19: EventMgr_tickEvent @0x3fabc-0x3fad0
+  // ORIGINAL-BUG P2-S17-R2-05 / P2-S21-19: EventMgr_tickEvent @ 0x3fabc-0x3fad0
   // installs LoadFrame_setLoadWhat(5) on the op24 tail without checking
-  // _saveStep or waiting for QuikSave_KeyPressed @0x45a8c. ROP2-B19 restores
+  // _saveStep or waiting for QuikSave_KeyPressed @ 0x45a8c. ROP2-B19 restores
   // the acknowledgement wait.
   const policy = c.patchPolicy;
   return Boolean(policy && applyRoP2Patch(policy, 'ROP2-B19', 'EventMgr_tickEvent:wait-for-collection-save-ack', {
@@ -526,8 +527,8 @@ function waitForRop2CollectionSaveAck(c) {
  * @returns {void}
  */
 function releaseRop2CompletedCollectionSave(c) {
-  // ORIGINAL-BUG P2-S21-19: the APK's op70 QuikSave(1) is bypassed by the op24 tail after two save renders — EventMgr_tickEvent @0x3fab4-0x3fad0 installs LoadFrame lw5 without consulting saveStep or waiting for a key ack (QuikSave_KeyPressed @0x45a8c keeps an otherwise implemented completed-save acknowledgement path the ending script never uses). Release the completed popup and let the pending loadWhat-5 handoff run.
-  // ORIGINAL-BUG P2-S17-R2-05: EventMgr_tickEvent @0x3fabc-0x3fad0 installs LoadFrame_setLoadWhat(5) on the op24 tail without checking _saveStep or waiting for QuikSave_KeyPressed @0x45a8c, dismissing the op70 collection-save popup after one '콜렉션 저장완료' frame.
+  // ORIGINAL-BUG P2-S21-19: the APK's op70 QuikSave(1) is bypassed by the op24 tail after two save renders — EventMgr_tickEvent @ 0x3fab4-0x3fad0 installs LoadFrame lw5 without consulting saveStep or waiting for a key ack (QuikSave_KeyPressed @ 0x45a8c keeps an otherwise implemented completed-save acknowledgement path the ending script never uses). Release the completed popup and let the pending loadWhat-5 handoff run.
+  // ORIGINAL-BUG P2-S17-R2-05: EventMgr_tickEvent @ 0x3fabc-0x3fad0 installs LoadFrame_setLoadWhat(5) on the op24 tail without checking _saveStep or waiting for QuikSave_KeyPressed @ 0x45a8c, dismissing the op70 collection-save popup after one '콜렉션 저장완료' frame.
   c.state.save.collSaveStep = 0;
   c.rop2.collSaveBusy = false;
   c.publishRoP2SavePopup?.({ closePopup: true });
@@ -583,12 +584,12 @@ function rop2ConsumeMenuHandoff(c) {
 export function createRop2RunLifecycleHost(c) {
   const api = {
     rop2ResetMenuResourcePhases: () => resetRop2MenuResourcePhases(c),
-    startRop2Run: (mode) => startRop2Run(c, mode),
+    startRop2Run: /** @param {any} mode */ (mode) => startRop2Run(c, mode),
     beginRop2Opening: () => beginRop2Opening(c),
-    applyRop2RunLanding: (decoded, options) => applyRop2RunLanding(c, decoded, options),
-    ensureRop2GameOverMount: (options) => ensureRoP2GameOverMount(c, options),
-    ensureRop2CreditsMount: (options) => ensureRop2CreditsMount(c, options),
-    applyRop2GameOverLanding: (endingId, destination) => applyRop2GameOverLanding(c, endingId, destination),
+    applyRop2RunLanding: /** @param {any} decoded @param {any} options */ (decoded, options) => applyRop2RunLanding(c, decoded, options),
+    ensureRop2GameOverMount: /** @param {any} options */ (options) => ensureRoP2GameOverMount(c, options),
+    ensureRop2CreditsMount: /** @param {any} options */ (options) => ensureRop2CreditsMount(c, options),
+    applyRop2GameOverLanding: /** @param {any} endingId @param {any} destination */ (endingId, destination) => applyRop2GameOverLanding(c, endingId, destination),
     rop2ReturnToMainMenu: () => rop2ReturnToMainMenu(c),
     rop2ConsumeMenuHandoff: () => rop2ConsumeMenuHandoff(c),
   };

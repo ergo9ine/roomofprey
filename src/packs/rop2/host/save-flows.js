@@ -1,11 +1,12 @@
+// @ts-check
 /**
  * Pack-2 host save flows.
  *
- * The SysMenu two-phase save (`SysMenu_ProcessSave @0x46514`), the world
- * QuikSave(0) modal (`QuikSave_OnMsgOpen @0x45b08`), the collection
- * QuikSave(1) unlock write (`GameData_SaveEndSwitch @0x46560`) and the pack
+ * The SysMenu two-phase save (`SysMenu_ProcessSave @ 0x46514`), the world
+ * QuikSave(0) modal (`QuikSave_OnMsgOpen @ 0x45b08`), the collection
+ * QuikSave(1) unlock write (`GameData_SaveEndSwitch @ 0x46560`) and the pack
  * profile persistence seam. Extracted from `src/packs/rop2/index.js` lines
- * 3397-3424 and 9169-9516; every ARM `@0x...` provenance comment and
+ * 3397-3424 and 9169-9516; every ARM `@ 0x...` provenance comment and
  * `canvas.dataset.rop2*` key is preserved.
  */
 
@@ -17,8 +18,8 @@ import { saveFlowGate, saveFlowSelect, saveFlowTick } from '../ui/secondary.js';
 import { readRop2WallMs } from './state.js';
 
 /**
- * Approved ROP2-B02: SysMenu_ProcessSave @0x46514 one rendered frame. The
- * native installs 저장완료 unconditionally after GameData_SaveGame @0x4659c;
+ * Approved ROP2-B02: SysMenu_ProcessSave @ 0x46514 one rendered frame. The
+ * native installs 저장완료 unconditionally after GameData_SaveGame @ 0x4659c;
  * the owner approved replacing only that word when the write returns false.
  * @param {any} c
  * @returns {any}
@@ -112,13 +113,13 @@ function publishRoP2SavePopup(c, popup) {
   const nativeBlank = popup.nativeBlank === true;
   // Approved ROP2-B02: a failed write supplies its own failure word.
   const text = nativeBlank ? '' : readRop2SavePopupText(popup, sys);
-  const record = {
+  const record = /** @type {any} */ ({
     step: c.state.save.worldSaveStep,
     bank: popup.bank ?? 't/T_SYS',
     id: popup.id,
     text,
     dismiss: popup.dismiss === true,
-  };
+  });
   if (nativeBlank) record.nativeBlank = true;
   d.rop2WorldSave = JSON.stringify(record);
 }
@@ -134,7 +135,7 @@ function readRop2SavePopupText(popup, sys) {
 }
 
 /**
- * GameFrame_TimerPause @0x4310c-@0x4311c banks the signed ftime delta with no
+ * GameFrame_TimerPause @ 0x4310c-@ 0x4311c banks the signed ftime delta with no
  * clamp to zero.
  * @param {any} c
  * @param {number} rawMs
@@ -149,7 +150,7 @@ function clampRop2QuikSaveChapDelta(c, rawMs) {
 
 /**
  * [p2-F1] p2c-world-quicksave-no-modal — the WORLD QuikSave(0) modal.
- * Native QuikSave_OnMsgOpen @0x45b08 sets the save state to pending(3) +
+ * Native QuikSave_OnMsgOpen @ 0x45b08 sets the save state to pending(3) +
  * MenuFrame_setPopupMsg(0, 0x0e 저장중, 0x50) and NOTHING is written.
  * @param {any} c
  * @returns {string}
@@ -169,8 +170,8 @@ function rop2WorldQuikSave(c) {
 }
 
 /**
- * GameFrame_KeyProc @0x44f68-@0x44f74 pauses chapter + playtime before
- * QuikSave_OnMsgOpen(0) @0x44f7c; each function samples its own clock.
+ * GameFrame_KeyProc @ 0x44f68-@ 0x44f74 pauses chapter + playtime before
+ * QuikSave_OnMsgOpen(0) @ 0x44f7c; each function samples its own clock.
  * @param {any} c
  * @returns {void}
  */
@@ -224,7 +225,7 @@ function pauseRop2PlaytimeForQuikSave(c) {
 }
 
 /**
- * SysMenu_ProcessSave @0x46514 frame step, driven once per room-idle
+ * SysMenu_ProcessSave @ 0x46514 frame step, driven once per room-idle
  * GameSlice: pending -> saving (nothing), saving -> done + the kind-0 at+ia
  * write + 저장완료 popup (dismiss).
  * @param {any} c
@@ -266,7 +267,7 @@ function commitRop2WorldSaveWrite(c, out) {
     c.canvas.dataset.rop2SaveBank = JSON.stringify(c.runDigest());
     return;
   }
-  // Approved ROP2-B02: the native ProcessSave @0x46514 installs the 저장완료
+  // Approved ROP2-B02: the native ProcessSave @ 0x46514 installs the 저장완료
   // word regardless of the write result; the owner approved showing the
   // failure word instead (success only after a real write).
   if (shouldUseRop2SaveFailUi(c, 'ROP2-B02', 'QuikSave_ProcessSave:save-write-failure')) {
@@ -307,9 +308,9 @@ function retainRop2WorldSaveStepDataset(c) {
 }
 
 /**
- * S15-01: QuikSave_Render @0x465e4 runs SysMenu_ProcessSave @0x465f0 FIRST and
- * then renders the world underlay via GameFrame_Render @0x46674, whose
- * drawTimer -> EventMgr_checkAndDoEvent @0x3f938 can dispatch a room event and
+ * S15-01: QuikSave_Render @ 0x465e4 runs SysMenu_ProcessSave @ 0x465f0 FIRST and
+ * then renders the world underlay via GameFrame_Render @ 0x46674, whose
+ * drawTimer -> EventMgr_checkAndDoEvent @ 0x3f938 can dispatch a room event and
  * cancel the later 2 -> 1 write.
  * @param {any} c
  * @returns {boolean}
@@ -345,7 +346,7 @@ function didRop2SavePollDispatch(s) {
 }
 
 /**
- * QuikSave_Render @0x46614..@0x46650 still paints this frame's
+ * QuikSave_Render @ 0x46614..@ 0x46650 still paints this frame's
  * world/timer/banner/message after the dispatch; only the later
  * SysMenu_ProcessSave ticks (and the 2 -> 1 write) are cancelled.
  * @param {any} c
@@ -367,7 +368,7 @@ function handleRop2SavePollDispatch(c, s) {
 }
 
 /**
- * QuikSave_KeyPressed @0x45a8c / QuikSave_checkTouchPoint @0x45a78 input gate:
+ * QuikSave_KeyPressed @ 0x45a8c / QuikSave_checkTouchPoint @ 0x45a78 input gate:
  * while the modal stands every key/touch is swallowed; the 완료 (done) popup
  * also ACKS and hands back to the game. Returns true when consumed.
  * @param {any} c
@@ -385,8 +386,8 @@ function rop2WorldSaveModalInput(c) {
   c.state.save.worldSaveStep = out.step;
   publishRoP2SavePopup(c, { closePopup: true });
   c.canvas.dataset.rop2QuicksaveAck = '1';
-  // QuikSave_KeyPressed @0x45ad8 returns the element to GameFrame;
-  // GameFrame_SetElementFunc @0x432f4 -> MainFrame_initTouchPoint @0x5be94
+  // QuikSave_KeyPressed @ 0x45ad8 returns the element to GameFrame;
+  // GameFrame_SetElementFunc @ 0x432f4 -> MainFrame_initTouchPoint @ 0x5be94
   // clears the touch point (-1, -1).
   if (c.state.input.keyLatch) rop2TakeTouchPoint(c.state.input.keyLatch);
   installRoP2DefaultFrameRate();
@@ -396,9 +397,9 @@ function rop2WorldSaveModalInput(c) {
 
 /**
  * ORIGINAL-BUG P2-S17-R3-04: a tap parked on the saving frame is consumed by
- * EventMgr_Render @0x3fcb8 in the completion render AFTER ProcessSave 2->1;
- * QuikSave_KeyPressed @0x45ae0 first calls EventMgr_OnMsgEvent, then
- * MenuFrame_keyPressPopupMsg(-5) @0x45acc clears _popMsg while the still
+ * EventMgr_Render @ 0x3fcb8 in the completion render AFTER ProcessSave 2->1;
+ * QuikSave_KeyPressed @ 0x45ae0 first calls EventMgr_OnMsgEvent, then
+ * MenuFrame_keyPressPopupMsg(-5) @ 0x45acc clears _popMsg while the still
  * running QuikSave_Render wrapper (0x46648/0x46650) still paints.
  * @param {any} c
  * @returns {void}
@@ -412,7 +413,7 @@ function ackRop2CollectionSave(c) {
   const cleanDismiss = justSaved && pol
     && applyRoP2Patch(pol, 'ROP2-B19', 'QuikSave_Render:keep-completion-caption-on-close');
   if (justSaved && !cleanDismiss) {
-    // Text_getText @0x75c48 indexes the table with bank=-1 and reads guest
+    // Text_getText @ 0x75c48 indexes the table with bank=-1 and reads guest
     // 0x464c; HF_DrawTextAnchorH2 draws the retained banner only.
     publishRoP2SavePopup(c, { bank: 't/T_SYS', id: -1, width: 0x50, dismiss: false, text: '', nativeBlank: true });
     return;
@@ -423,8 +424,8 @@ function ackRop2CollectionSave(c) {
 
 /**
  * The COLLECTION QuikSave(1) an op70 unlock opens: EventMgr_setSwitch
- * @0x3a964-@0x3a97c = stopSkip + setSwitchEndOn + `mov r0,#1; b
- * QuikSave_OnMsgOpen` (msg 0x12 콜렉션 저장중 @0x45ba0).
+ * at 0x3a964-@ 0x3a97c = stopSkip + setSwitchEndOn + `mov r0,#1; b
+ * QuikSave_OnMsgOpen` (msg 0x12 콜렉션 저장중 @ 0x45ba0).
  * @param {any} c
  * @returns {boolean}
  */
@@ -468,7 +469,7 @@ function rop2CollectionSaveAdvance(c) {
  */
 function publishRop2CollectionSaveStage(c, prevStep, out) {
   // S17-R3-03: the first QuikSave_Render after the op70 frame runs
-  // ProcessSave @0x465f0 (3->2) and only then paints the 저장중 message.
+  // ProcessSave @ 0x465f0 (3->2) and only then paints the 저장중 message.
   if (!c.rop2.collSavePopup || prevStep !== 3 || out.step !== 2) return;
   publishRoP2SavePopup(c, c.rop2.collSavePopup);
   c.rop2.collSavePopup = null;
@@ -492,7 +493,7 @@ function commitRop2CollectionSave(c, out) {
   if (!ok && c.state.session.host.saves.handlesCollectionFailure !== true) persistRoP2Profile(c);
   c.canvas.dataset.rop2CollectionSave = ok ? 'saved' : 'refused';
   // Approved ROP2-B02: same failure notice in the native 콜렉션 저장완료 popup
-  // slot when SaveEndSwitch @0x414d4 returned false.
+  // slot when SaveEndSwitch @ 0x414d4 returned false.
   if (!ok && shouldUseRop2SaveFailUi(c, 'ROP2-B02', 'QuikSave_SaveEndSwitch:save-write-failure')) {
     out.popup = { ...out.popup, text: ROP2_SAVE_POPUP.failTexts.collection };
   }
@@ -508,7 +509,7 @@ export function createRop2SaveFlowsHost(c) {
   const api = {
     rop2MenuSaveCommitFrame: () => rop2MenuSaveCommitFrame(c),
     persistRoP2Profile: () => persistRoP2Profile(c),
-    publishRoP2SavePopup: (popup) => publishRoP2SavePopup(c, popup),
+    publishRoP2SavePopup: /** @param {any} popup */ (popup) => publishRoP2SavePopup(c, popup),
     rop2WorldQuikSave: () => rop2WorldQuikSave(c),
     rop2WorldSaveAdvance: () => rop2WorldSaveAdvance(c),
     rop2WorldSaveModalInput: () => rop2WorldSaveModalInput(c),

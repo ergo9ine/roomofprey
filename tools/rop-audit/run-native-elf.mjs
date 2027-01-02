@@ -31,6 +31,8 @@ function addCandidate(list, file, prefix = []) {
 function pythonCandidates() {
   const candidates = [];
   addCandidate(candidates, process.env.ROOMOFPREY_PYTHON);
+  addCandidate(candidates, join(repoRoot, '.venv', 'Scripts', 'python.exe'));
+  addCandidate(candidates, join(repoRoot, '.venv', 'bin', 'python'));
   addCandidate(candidates, join(repoRoot, '.venv-audit', 'Scripts', 'python.exe'));
   addCandidate(candidates, join(repoRoot, '.venv-audit', 'bin', 'python'));
 

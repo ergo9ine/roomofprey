@@ -41,6 +41,22 @@ function universalContinuityInit(cfg) {
   };
   globalThis.__ropContinuityState = state;
 
+  if (typeof HTMLCanvasElement !== 'undefined' && HTMLCanvasElement.prototype) {
+    const orig = HTMLCanvasElement.prototype.getContext;
+    if (typeof orig === 'function' && !orig.__ropPreserveWrapped) {
+      const wrappedGetContext = function (type, attrs) {
+        if (type === 'webgl' || type === 'webgl2' || type === 'experimental-webgl') {
+          return orig.call(this, type, { ...(attrs && typeof attrs === 'object' ? attrs : {}), preserveDrawingBuffer: true });
+        }
+        return orig.apply(this, arguments);
+      };
+      wrappedGetContext.__ropPreserveWrapped = true;
+      try {
+        HTMLCanvasElement.prototype.getContext = wrappedGetContext;
+      } catch { /* expected: readonly prototype in locked-down engine */ }
+    }
+  }
+
   const wrapMethod = (proto, name, counter) => {
     if (!proto) return;
     const orig = proto[name];
@@ -82,6 +98,14 @@ function universalContinuityInit(cfg) {
       for (const k of Object.keys(canvas.dataset)) out[k] = String(canvas.dataset[k]);
     }
     return out;
+  };
+
+  const resolvePresentationCanvas = (primaryCanvas) => {
+    try {
+      const el = document.querySelector('canvas[data-rop1-presentation], canvas[data-rop2-presentation], canvas[data-rop3-presentation], canvas[data-rop4-presentation]');
+      if (el && el.width > 0 && el.height > 0 && el.style?.display !== 'none') return el;
+    } catch { /* expected: presentation canvas lookup unavailable */ }
+    return primaryCanvas;
   };
 
   const readInspector = () => {
@@ -148,7 +172,7 @@ function universalContinuityInit(cfg) {
         inspectorCam: inspector ? inspector.camera ?? null : null,
         w: sampleW,
         h: sampleH,
-        rgbaB64: samplePixels(canvas),
+        rgbaB64: samplePixels(resolvePresentationCanvas(canvas)),
       };
       state.seq += 1;
       if (state.frames.length >= maxFrames) {

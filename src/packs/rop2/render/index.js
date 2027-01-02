@@ -1,3 +1,4 @@
+// @ts-check
 /** Pack-2 render barrel: explicit named re-exports of the fb565
  *  framebuffer, the renderer, the draw helpers, and the platform
  *  render565 primitives Pack 2 builds on (no wildcard re-exports). */

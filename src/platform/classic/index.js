@@ -51,7 +51,9 @@ export {
 export {
   ClassicFb565,
   createClassicFb565ContextShim,
+  createClassicFb565ContextShimFor,
   createClassicFbPresenter,
+  createClassicLatchedFbPresenter,
   decodeClassicPngToImage565,
   isClassicImage565,
   classicImage565FromRgba,
@@ -109,3 +111,5 @@ export {
 } from './scene-plan.js';
 
 export { ClassicRenderer } from './classic-renderer.js';
+
+export { ClassicSurfaceRenderer } from './classic-surface-renderer.js';

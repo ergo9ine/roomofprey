@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-2 draw helpers over a duck-typed context: either an RGB565
  * framebuffer shim (`ctx.fb.blitImage`, the fast path) or a plain
@@ -7,12 +8,31 @@
  */
 import { dmFillRectRGB } from './prim565.js';
 
-/** True when `ctx` carries an fb565 framebuffer with a blit method. */
+/**
+ * @typedef {object} Rop2BlitView
+ * @property {number} sx
+ * @property {number} sy
+ * @property {number | null} sw
+ * @property {number | null} sh
+ * @property {number | null} dw
+ * @property {number | null} dh
+ * @property {boolean} flipH
+ * @property {boolean} flipV
+ * @property {number} alpha255
+ */
+
+/** True when `ctx` carries an fb565 framebuffer with a blit method.
+ * @param {Record<string, any>} ctx
+ * @returns {boolean}
+ */
 export function hasFbBlit(ctx) {
   return Boolean(ctx?.fb && typeof ctx.fb.blitImage === 'function');
 }
 
-/** True when `ctx` can apply a flip transform during a fallback draw. */
+/** True when `ctx` can apply a flip transform during a fallback draw.
+ * @param {Record<string, any>} ctx
+ * @returns {boolean}
+ */
 function canTransform(ctx) {
   return typeof ctx.translate === 'function'
     && typeof ctx.scale === 'function'
@@ -20,7 +40,14 @@ function canTransform(ctx) {
     && typeof ctx.restore === 'function';
 }
 
-/** One `drawImage` call: 9-arg sub-rect, 5-arg scaled, or 3-arg whole. */
+/** One `drawImage` call: 9-arg sub-rect, 5-arg scaled, or 3-arg whole.
+ * @param {Record<string, any>} ctx
+ * @param {{width?: number, height?: number}} image
+ * @param {number} dx
+ * @param {number} dy
+ * @param {Rop2BlitView} view
+ * @returns {void}
+ */
 function drawImageVariant(ctx, image, dx, dy, view) {
   if (view.sw !== null && view.sh !== null) {
     ctx.drawImage(image, view.sx, view.sy, view.sw, view.sh, dx, dy, view.dw ?? view.sw, view.dh ?? view.sh);
@@ -31,7 +58,14 @@ function drawImageVariant(ctx, image, dx, dy, view) {
   }
 }
 
-/** Fallback draw, applying a translate/scale flip when the ctx allows it. */
+/** Fallback draw, applying a translate/scale flip when the ctx allows it.
+ * @param {Record<string, any>} ctx
+ * @param {{width?: number, height?: number}} image
+ * @param {number} x
+ * @param {number} y
+ * @param {Rop2BlitView} view
+ * @returns {void}
+ */
 function drawFallbackImage(ctx, image, x, y, view) {
   if (!view.flipH && !view.flipV) {
     drawImageVariant(ctx, image, Math.round(x), Math.round(y), view);
@@ -55,7 +89,14 @@ function drawFallbackImage(ctx, image, x, y, view) {
   }
 }
 
-/** Fallback draw with the byte alpha folded into `globalAlpha`. */
+/** Fallback draw with the byte alpha folded into `globalAlpha`.
+ * @param {Record<string, any>} ctx
+ * @param {{width?: number, height?: number}} image
+ * @param {number} x
+ * @param {number} y
+ * @param {Rop2BlitView} view
+ * @returns {void}
+ */
 function drawFallbackWithAlpha(ctx, image, x, y, view) {
   const { alpha255 } = view;
   const hasAlpha = alpha255 !== undefined && alpha255 !== null;
@@ -79,6 +120,12 @@ function drawFallbackWithAlpha(ctx, image, x, y, view) {
  * `ctx.fb.blitImage` directly (no save/translate/scale/alpha/restore
  * traffic); other contexts fall back to `drawImage` with optional
  * flip and alpha handling. Returns whether anything was drawn.
+ * @param {Record<string, any>} ctx
+ * @param {{width?: number, height?: number} | null} image
+ * @param {number} x
+ * @param {number} y
+ * @param {{sx?: number, sy?: number, sw?: number | null, sh?: number | null, dw?: number | null, dh?: number | null, flipH?: boolean, flipV?: boolean, alpha255?: number} | null} [opts]
+ * @returns {boolean}
  */
 export function blitRop2Image(ctx, image, x, y, opts = {}) {
   const {
@@ -107,6 +154,11 @@ export function blitRop2Image(ctx, image, x, y, opts = {}) {
  * painter, mirror parts flip, plain parts blit straight. Returns the
  * lane used (`'wide'` / `'mirror'` / `'blit'`), or `null` when the
  * part or surface is missing.
+ * @param {Record<string, any>} ctx
+ * @param {Record<string, any>} part
+ * @param {{width?: number, height?: number}} surface
+ * @param {{paintWidePartOp?: ((ctx: any, part: any, surface: any, value: any, tag: string) => any) | null, tag?: string} | null} [opts]
+ * @returns {string | null}
  */
 export function blitRop2SpritePart(ctx, part, surface, opts = {}) {
   if (!part || !surface) return null;
@@ -135,6 +187,13 @@ export function blitRop2SpritePart(ctx, part, surface, opts = {}) {
  * Fill a rectangle: exact RGB565 words through `dmFillRectRGB` when
  * the context is backed by `Uint16Array` fb words, else a plain
  * `fillRect` with a CSS colour. Returns whether anything was filled.
+ * @param {Record<string, any>} ctx
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ * @param {number | string} color
+ * @returns {boolean}
  */
 export function fillRop2Rect(ctx, x, y, w, h, color) {
   if (ctx?.fb?.words instanceof Uint16Array) {

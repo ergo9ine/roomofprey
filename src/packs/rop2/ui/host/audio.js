@@ -1,4 +1,5 @@
-/** RoP2 host ADAPTER — AUDIO executor (the ONLY Web Audio / HTMLAudioElement
+// @ts-check
+/* RoP2 host ADAPTER — AUDIO executor (the ONLY Web Audio / HTMLAudioElement
  *  touchpoint for game pack 2).
  *
  * Executes the intents of the pure policy reducer src/game/rop2/audio.js
@@ -45,6 +46,21 @@ export const ROP2_SHOW_NOTIFY_DEFERRED_BGM_OWNERS = Object.freeze(new Set([
   'Title', 'MenuFrame', 'Collection', 'LoadFrame',
 ]));
 
+/**
+ * @typedef {any} RoP2AudioCtx
+ * @typedef {any} RoP2AudioLive
+ * @typedef {any} RoP2AudioRuntime
+ * @typedef {any} RoP2AudioPlayer
+ * @typedef {any} RoP2AudioIntent
+ * @typedef {any} RoP2AudioEvent
+ * @typedef {(key: string, value: any) => void} RoP2AudioPublish
+ */
+
+/**
+ * @param {any} opts
+ * @param {RoP2AudioCtx} ctx
+ * @returns {any}
+ */
 function resolveResumeShowNotifyMeta(opts, ctx) {
   const optOwner = opts?.owner ?? opts?.elementOwner;
   const owner = optOwner ?? (typeof ctx.elementOwner === 'function' ? ctx.elementOwner() : null);
@@ -60,12 +76,21 @@ function resolveResumeShowNotifyMeta(opts, ctx) {
   return { owner, inGame, isNoOp, hasInGame, shouldRestart };
 }
 
+/**
+ * @param {any} owner
+ * @param {boolean} inGame
+ * @param {any} policy
+ * @returns {boolean}
+ */
 function shouldSuppressPreGameCharMenuResume(owner, inGame, policy) {
   return owner === 'CharMenu'
     && !inGame
     && applyRoP2Patch(policy, 'ROP2-B14', 'CharMenu_ShowNotify:suppress-pregame-bgm', { owner });
 }
 
+/**
+ * @returns {RoP2AudioLive}
+ */
 function createInitialAudioLive() {
   return {
     mounted: false,
@@ -85,6 +110,11 @@ function createInitialAudioLive() {
   };
 }
 
+/**
+ * @param {RoP2AudioPlayer} el
+ * @param {{ pause?: boolean }} [options]
+ * @returns {void}
+ */
 function releaseAudioPlayer(el, { pause = true } = {}) {
   if (!el) return;
   if (pause) {
@@ -96,11 +126,20 @@ function releaseAudioPlayer(el, { pause = true } = {}) {
   try { if (typeof el.load === 'function') el.load(); } catch { /* expected: load hint */ }
 }
 
+/**
+ * @param {RoP2AudioLive} live
+ * @returns {void}
+ */
 function syncAudioLoadedFromPolicy(live) {
   live.loadedClipHandle = live.policy.bgmClipLoaded ? live.policy.bgmClipHandle : null;
   live.loadedClipId = live.policy.bgmClipLoaded ? live.policy.loadedBgmIdx : null;
 }
 
+/**
+ * @param {RoP2AudioLive} live
+ * @param {RoP2AudioPlayer} el
+ * @returns {number}
+ */
 function applyAudioVolume(live, el) {
   // SetBgmVolume @0x71380 / SetEffectVolume @0x71338 hand the clip
   // `_iVolumeLevel * 0x14` (`mov r1,#0x14; mul r1,r0,r1` @0x7139c/@0x71360)
@@ -117,13 +156,24 @@ function applyAudioVolume(live, el) {
   return gain;
 }
 
+/**
+ * @param {RoP2AudioRuntime} rt
+ * @returns {void}
+ */
 function publishAudioState(rt) {
   rt.publish('rop2AudioState', jsonCap(rt.live.policy));
 }
 
+/**
+ * @param {RoP2AudioRuntime} rt
+ * @param {RoP2AudioPlayer} el
+ * @param {any} syncError
+ * @param {any} [promise]
+ * @returns {void}
+ */
 function settleAudioBgm(rt, el, syncError, promise) {
   const live = rt.live;
-  const fail = (error) => {
+  const fail = /** @param {any} error */ (error) => {
     if (live.bgmEl !== el) return;
     live.bgmBlocked = live.bgmId;
     rt.publish('rop2AudioBlocked', '1');
@@ -133,11 +183,18 @@ function settleAudioBgm(rt, el, syncError, promise) {
   if (promise && typeof promise.then === 'function') {
     promise.then(
       () => { if (live.bgmEl === el) { live.bgmBlocked = null; rt.publish('rop2AudioBlocked', '0'); } },
-      (error) => fail(error),
+      (/** @param {any} error */ (error) => fail(error)),
     );
   }
 }
 
+/**
+ * @param {RoP2AudioRuntime} rt
+ * @param {number} id
+ * @param {number} [loop]
+ * @param {any} [targetHandle]
+ * @returns {void}
+ */
 function playAudioBgm(rt, id, loop = 1, targetHandle = rt.live.loadedClipHandle) {
   const live = rt.live;
   live.bgmDeferredResume = false;
@@ -188,6 +245,10 @@ function playAudioBgm(rt, id, loop = 1, targetHandle = rt.live.loadedClipHandle)
   rt.publish('rop2AudioBgm', `bgm:${id}`);
 }
 
+/**
+ * @param {RoP2AudioRuntime} rt
+ * @returns {void}
+ */
 function stopAudioBgm(rt) {
   const live = rt.live;
   live.bgmDeferredResume = false;
@@ -201,6 +262,12 @@ function stopAudioBgm(rt) {
   rt.publish('rop2AudioBlocked', '0');
 }
 
+/**
+ * @param {RoP2AudioLive} live
+ * @param {RoP2AudioPlayer} el
+ * @param {any} [id]
+ * @returns {void}
+ */
 function dropAudioSfx(live, el, id) {
   live.sfx.delete(el);
   if (id !== undefined) {
@@ -212,6 +279,11 @@ function dropAudioSfx(live, el, id) {
   }
 }
 
+/**
+ * @param {RoP2AudioRuntime} rt
+ * @param {number} id
+ * @returns {void}
+ */
 function playAudioSfx(rt, id) {
   const live = rt.live;
   const src = sfxSrc(id, rt.ctx.siteBase);
@@ -238,6 +310,11 @@ function playAudioSfx(rt, id) {
   rt.publish('rop2AudioSfx', String(live.sfx.size));
 }
 
+/**
+ * @param {RoP2AudioRuntime} rt
+ * @param {RoP2AudioIntent} intent
+ * @returns {void}
+ */
 function executeAudioIntent(rt, intent) {
   validateAudioIntent(intent); // fail loud on a foreign shape
   if (intent.play === 'bgm') playAudioBgm(rt, intent.id, intent.loop);
@@ -245,7 +322,7 @@ function executeAudioIntent(rt, intent) {
   else if (intent.play === 'sfx') playAudioSfx(rt, intent.id);
 }
 
-/** [p2-F1] GameFrame_HideNotify @0x43158 leg `bl SM_StopSound @0x714f4`
+/* [p2-F1] GameFrame_HideNotify @0x43158 leg `bl SM_StopSound @0x714f4`
  *  (word e4 b8 00 eb): SM_StopSound tails through Stop @0x714f0 to
  *  StopBgmSound @0x71484, which runs MC_mdaStop @0x7a4c4 on the single
  *  _pBgmClip + timeBgmInit + _currentBgmClipIdx := -1 — and touches NO
@@ -255,6 +332,10 @@ function executeAudioIntent(rt, intent) {
  *  show leg replays it), and every live SFX one-shot is left alone to
  *  finish its tail (it self-releases on 'ended'). The reducer state is
  *  untouched, so the F1 world-freeze policy stands. */
+/**
+ * @param {RoP2AudioRuntime} rt
+ * @returns {boolean}
+ */
 function suspendAudioAdapter(rt) {
   const live = rt.live;
   if (live.suspended) return false;
@@ -275,7 +356,7 @@ function suspendAudioAdapter(rt) {
   return true;
 }
 
-/** [p2-F1] GameFrame_ShowNotify @0x43138 leg `mov r0,#1; bl SM_PlayBg
+/* [p2-F1] GameFrame_ShowNotify @0x43138 leg `mov r0,#1; bl SM_PlayBg
  *  @0x71618` (same shape in GameShowNotifySM @0x5bfe8 / ShowNotifySM
  *  @0x5c014): SM_PlayBg loads the preserved _iBgIdx and PlayBgmSound
  *  @0x71570 runs MC_mdaPlay @0x7a60c FRESH — the retained track restarts
@@ -288,6 +369,11 @@ function suspendAudioAdapter(rt) {
  *  Silent stays silent (null clip leg). SFX are NOT replayed: ResumeSound
  *  @0x71268 (MainFrame_ShowNotify @0x5c094 tail) only arms the 126/127
  *  latch, outside valid SFX ids 0..27. */
+/**
+ * @param {RoP2AudioRuntime} rt
+ * @param {any} [opts]
+ * @returns {boolean}
+ */
 function resumeAudioAdapter(rt, opts = {}) {
   const live = rt.live;
   if (!live.suspended) return false;
@@ -329,6 +415,12 @@ function resumeAudioAdapter(rt, opts = {}) {
   return true;
 }
 
+/**
+ * @param {RoP2AudioRuntime} rt
+ * @param {RoP2AudioEvent} event
+ * @param {any} [opts]
+ * @returns {any}
+ */
 function handleAudioEvent(rt, event, opts = null) {
   const live = rt.live;
   const prevLevel = live.policy.volumeLevel;
@@ -371,6 +463,11 @@ function handleAudioEvent(rt, event, opts = null) {
   return step.intents;
 }
 
+/**
+ * @param {RoP2AudioRuntime} rt
+ * @param {RoP2AudioIntent} intent
+ * @returns {boolean}
+ */
 function playDirectAudioIntent(rt, intent) {
   const live = rt.live;
   validateAudioIntent(intent);
@@ -389,6 +486,10 @@ function playDirectAudioIntent(rt, intent) {
   return true;
 }
 
+/**
+ * @param {RoP2AudioRuntime} rt
+ * @returns {boolean}
+ */
 function retryBlockedAudioOnGesture(rt) {
   const live = rt.live;
   try { rt.ctx.audioContext?.resume?.(); } catch { /* expected: best-effort */ }
@@ -402,6 +503,10 @@ function retryBlockedAudioOnGesture(rt) {
   return true;
 }
 
+/**
+ * @param {RoP2AudioRuntime} rt
+ * @returns {boolean}
+ */
 function unmountAudioAdapter(rt) {
   const live = rt.live;
   live.loadedClipHandle = null;
@@ -416,6 +521,10 @@ function unmountAudioAdapter(rt) {
   return true;
 }
 
+/**
+ * @param {RoP2AudioRuntime} rt
+ * @returns {any}
+ */
 function getAudioAdapterStatus(rt) {
   const live = rt.live;
   return {
@@ -429,18 +538,24 @@ function getAudioAdapterStatus(rt) {
   };
 }
 
+/**
+ * @param {RoP2AudioCtx} [ctx]
+ * @returns {any}
+ */
 export function createRoP2AudioAdapter(ctx = {}) {
+  /** @type {RoP2AudioRuntime} */
   const rt = {
     ctx,
     publish: makePublisher(ctx),
     createPlayer: typeof ctx.createPlayer === 'function'
       ? ctx.createPlayer
-      : (src) => (typeof Audio === 'function' ? new Audio(src) : null),
+      : (/** @param {string} src */ (src) => (typeof Audio === 'function' ? new Audio(src) : null)),
     nextDirectHandle: -1,
     live: createInitialAudioLive(),
   };
   return Object.freeze({
     surface: 'audio',
+    /** @returns {boolean} */
     mount() {
       const live = rt.live;
       live.mounted = true;
@@ -449,30 +564,45 @@ export function createRoP2AudioAdapter(ctx = {}) {
       rt.publish('rop2AudioBgm', live.policy.playingBgmIdx === null ? 'silent' : `bgm:${live.policy.playingBgmIdx}`);
       return true;
     },
-    /** Feed one policy event: runs the reducer and executes its intents. */
+    /* Feed one policy event: runs the reducer and executes its intents. */
+    /** @param {any} event @param {any} [opts] @returns {any} */
     handle(event, opts = null) { return handleAudioEvent(rt, event, opts); },
-    handleAll: (events) => events.flatMap((e) => [...handleAudioEvent(rt, e)]),
-    /** Execute a hand-built intent (bypasses the reducer; still validated). */
+    handleAll: /** @type {(events: any[]) => any[]} */ ((events) => events.flatMap(/** @param {any} e */ (e) => [...handleAudioEvent(rt, e)])),
+    /* Execute a hand-built intent (bypasses the reducer; still validated). */
+    /** @param {any} intent @returns {boolean} */
     playIntent(intent) { return playDirectAudioIntent(rt, intent); },
+    /** @param {boolean} on @returns {any} */
     setBgmEnabled(on) { rt.live.policy = withBgmEnabled(rt.live.policy, on); publishAudioState(rt); return rt.live.policy.bgmEnabled; },
+    /** @param {boolean} on @returns {any} */
     setSfxEnabled(on) { rt.live.policy = withSfxEnabled(rt.live.policy, on); publishAudioState(rt); return rt.live.policy.sfxEnabled; },
-    /** [p2-F1] lifecycle verbs (GameFrame_HideNotify/ShowNotify @0x43158/@0x43138
+    /* [p2-F1] lifecycle verbs (GameFrame_HideNotify/ShowNotify @0x43158/@0x43138
      *  SM_StopSound/SM_PlayBg legs): stop-and-retain the BGM on hide, replay it
      *  on show. Idempotent; return false when the requested state already holds. */
+    /** @returns {boolean} */
     suspend() { return suspendAudioAdapter(rt); },
+    /** @param {any} [opts] @returns {boolean} */
     resume(opts = {}) { return resumeAudioAdapter(rt, opts); },
-    /** User gesture: resume the graph (if the host injected one) and retry a
+    /* User gesture: resume the graph (if the host injected one) and retry a
      *  blocked BGM through the direct-play path. Releases the blocked element
      *  first so playBgm creates a fresh player (autoplay-policy-safe: the
      *  element that failed inside rAF cannot play inside a gesture). */
+    /** @returns {boolean} */
     noteGesture() { return retryBlockedAudioOnGesture(rt); },
+    /** @returns {number} */
     tick() { return 0; }, // audio is event-driven: no frame cadence to hold
+    /** @returns {null} */
     paint() { return null; },
+    /** @returns {null} */
     handlePointer() { return null; },
+    /** @returns {null} */
     handleClientPointer() { return null; },
+    /** @returns {null} */
     handleKey() { return null; },
+    /** @returns {boolean} */
     dismiss() { return false; },
+    /** @returns {boolean} */
     unmount() { return unmountAudioAdapter(rt); },
+    /** @returns {any} */
     status() { return getAudioAdapterStatus(rt); },
   });
 }

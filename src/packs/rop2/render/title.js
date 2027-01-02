@@ -1,3 +1,4 @@
+// @ts-check
 /** RoP2 (game pack 2) NATIVE TITLE + MAIN MENU draw-plan — pure geometry +
  *  ordered draw ops; no DOM, no state ownership, no host wiring. The RoP2
  *  analogue of src/render/native-title-menu.js (same plan-as-pure-data shape,
@@ -6,16 +7,16 @@
  *  guest-symbols2.json; spec .analysis/rop2/spec-port/title.md).
  *
  * Native sources:
- *  - `DM_Initialize 0x37de8`: _lcdG W=240 (+0x4c @0x37e68), H=400 (+0x4e
- *    @0x37e58), CX=120 (+0x48 @0x37e6c), CY=200 (+0x4a @0x37e64).
+ *  - `DM_Initialize 0x37de8`: _lcdG W=240 (+0x4c 0x37e68), H=400 (+0x4e
+ *    0x37e58), CX=120 (+0x48 0x37e6c), CY=200 (+0x4a 0x37e64).
  *  - `Title_Render 0x3863c`: black clear -> s/SPR_TITLE motion (0x386c4
  *    `mov ip,#0x12`) -> (idle mot only) 'touch the screen' (0x38820
  *    y=H-0x44) / i/IMG_PRESS child 0 (0x38874 y=H-0x34 anchor 0x11) /
  *    'v.1.0.1' (0x38940 y=0x50) / i/IMG_GRADE_12 at (W,0) anchor 0x21
  *    (0x38968/0x38980).
- *  - `MenuFrame_Render 0x63e24` + `.data` tables _iMainMenuOrder @0x8d49c
- *    (00 01 02 03 09 04), _iMainMenuX @0x8d4a4 {1,-15,1,2,-18,-2},
- *    _iMainMenuY @0x8d4b0 {-57,-36,-16,4,25,46}; six s/SPR_MAIN rows at
+ *  - `MenuFrame_Render 0x63e24` + `.data` tables _iMainMenuOrder 0x8d49c
+ *    (00 01 02 03 09 04), _iMainMenuX 0x8d4a4 {1,-15,1,2,-18,-2},
+ *    _iMainMenuY 0x8d4b0 {-57,-36,-16,4,25,46}; six s/SPR_MAIN rows at
  *    (CX+X[i], CY+Y[i]) flags 0x12, cell = drawn+1 every frame (0x63ef0).
  *  - `MenuFrame_checkTouchPoint 0x63244`: zone = (CX+X-0x1b, CY+Y-7, 0x36,
  *    0xe) with `MainFrame_isPointInZone 0x5ba4c` INCLUSIVE semantics; first
@@ -59,12 +60,22 @@ import {
 } from './prim565.js';
 import { blitRop2Image, blitRop2SpritePart } from './rop2-draw.js';
 
+/**
+ * @typedef {{ W: number, H: number, CX: number, CY: number }} TitleLcd - live _lcdG quad.
+ * @typedef {Record<string, any>} TitleDrawOp - one frozen draw-plan op.
+ * @typedef {Record<string, any>} TitlePlan - a describeRoP2*Draw result.
+ * @typedef {Record<string, any>} TitleAssets - banks/sprites/spriteImages/font for the painters.
+ * @typedef {Record<string, any>} TitleGeom - a frozen geometry table (ROP2_* consts / rop2*Geom results).
+ * @typedef {{ lcdW?: number, lcdH?: number }} TitleLcdWords
+ * @typedef {{ lcdW?: number, lcdH?: number, policy?: any }} TitleLcdPolicyWords
+ */
+
 /** _lcdG metrics (DM_Initialize 0x37de8) — the 240x400 REFERENCE instance.
  *  The ORIGINAL never bakes these: DM_Initialize writes them live from the
- *  surface (`strh r3,[r6,#0x4e]` H @0x37e58, `strh lr,[r6,#0x4a]` CY
- *  @0x37e64, `strh ip,[r6,#0x4c]` W @0x37e68, `strh ip>>1,[r6,#0x48]` CX
- *  @0x37e6c) and every popup painter re-reads them (`ldrsh r8,[r3,#0x48]`
- *  @0x62ef4, `ldrsh r6,[r3,#0x48]` @0x6301c, …). Live surfaces resolve
+ *  surface (`strh r3,[r6,#0x4e]` H 0x37e58, `strh lr,[r6,#0x4a]` CY
+ *  0x37e64, `strh ip,[r6,#0x4c]` W 0x37e68, `strh ip>>1,[r6,#0x48]` CX
+ *  0x37e6c) and every popup painter re-reads them (`ldrsh r8,[r3,#0x48]`
+ *  0x62ef4, `ldrsh r6,[r3,#0x48]` 0x6301c, …). Live surfaces resolve
  *  through `rop2TitleLcd(lcdW, lcdH)` — the describe* plans take the same
  *  words and derive CX=W>>1 / CY=H>>1 exactly like DM_Initialize (audit
  *  title-lcd-device-baked; the frozen consts stay the canonical model). */
@@ -75,6 +86,11 @@ export const ROP2_TITLE_LCD = Object.freeze({
 /** The LIVE `_lcdG` quad from the display words (never baked): DM_Initialize
  *  0x37e58-0x37e6c stores H/CY/W/CX with CX = W>>1 and CY = H>>1 (arithmetic
  *  >>1). Pass the canvas words; the reference instance is rop2TitleLcd(240,400). */
+/**
+ * @param {number} lcdW
+ * @param {number} lcdH
+ * @returns {TitleLcd}
+ */
 export function rop2TitleLcd(lcdW, lcdH) {
   if (!Number.isInteger(lcdW) || !Number.isInteger(lcdH) || lcdW <= 0 || lcdH <= 0) {
     throw new RangeError(`rop2 title: live lcd words required, got ${String(lcdW)}x${String(lcdH)} (never bake the display)`);
@@ -82,6 +98,12 @@ export function rop2TitleLcd(lcdW, lcdH) {
   return Object.freeze({ W: lcdW, H: lcdH, CX: lcdW >> 1, CY: lcdH >> 1 });
 }
 
+/**
+ * @param {any} lcd
+ * @param {number} [lcdW]
+ * @param {number} [lcdH]
+ * @returns {any}
+ */
 function resolveTitleLcd(lcd, lcdW, lcdH) {
   if (lcdW !== undefined || lcdH !== undefined) {
     return rop2TitleLcd(lcdW ?? ROP2_TITLE_LCD.W, lcdH ?? ROP2_TITLE_LCD.H);
@@ -96,12 +118,12 @@ function resolveTitleLcd(lcd, lcdW, lcdH) {
 }
 
 /** ';' popup-body line advance — the ORIGINAL draws the WHOLE body with ONE
- *  HF call (MenuFrame_drawPopupOnlyMsgY @0x62ebc `bl 0x55188` @0x62f40;
- *  MenuFrame_drawPopupMsg @0x62fd0 `bl 0x55f00` @0x6304c, whose
- *  HF_DrawTextAnchorH tail-calls the same @0x55188 drawer), and that drawer
- *  steps each row by HEIGHT_HAN+5 = 11+5 = 16 (`add r2,r2,#5` @0x55360;
- *  HEIGHT_HAN=11 from onStartApp `mov ip,#0xb` @0x2e6c8 → HF_Initialize
- *  strb @0x52e48). The port splits the ';' body into per-line ops, so its
+ *  HF call (MenuFrame_drawPopupOnlyMsgY 0x62ebc `bl 0x55188` 0x62f40;
+ *  MenuFrame_drawPopupMsg 0x62fd0 `bl 0x55f00` 0x6304c, whose
+ *  HF_DrawTextAnchorH tail-calls the same 0x55188 drawer), and that drawer
+ *  steps each row by HEIGHT_HAN+5 = 11+5 = 16 (`add r2,r2,#5` 0x55360;
+ *  HEIGHT_HAN=11 from onStartApp `mov ip,#0xb` 0x2e6c8 → HF_Initialize
+ *  strb 0x52e48). The port splits the ';' body into per-line ops, so its
  *  line step MUST be the same 16 (audit popup-multiline-pitch-15 — the old
  *  15 is RoP1's advance; line N sat (16-15)·(N-1) px too high). Moving a pin
  *  back to 15 means re-asserting RoP1's pitch against RoP2's HF drawer. */
@@ -134,7 +156,7 @@ export const ROP2_TITLE_MOTIONS = Object.freeze({
  *  0x38718 `tst r3,#1` + 0x3871c bne-skip; counter MainFrame_Process
  *  0x5bfb0) — ≈10 fps. frm wraps when (s8)frm > 0x15 (0x38784 `cmp r2,#0x15`
  *  / 0x38788 `movgt r2,#0`). The percent-alpha _iTitleFrm feeds to
- *  DM_change255Alpha is DISCARDED in this build (return clobbered @0x38800)
+ *  DM_change255Alpha is DISCARDED in this build (return clobbered 0x38800)
  *  — implement the ramp as a no-op, do NOT fade. */
 export const ROP2_TITLE_TICK = Object.freeze({
   periodMs: 50,
@@ -170,25 +192,25 @@ export const ROP2_TITLE_OVERLAYS = Object.freeze({
 
 /** The two frames the phone shows BEFORE the title (never skippable: both
  *  elements register MainFrame_NullKey for keys AND points —
- *  GameInfo_SetElementFunc @0x380bc, EAFrame_SetElementFunc @0x38188):
- *   1. GameInfo (content-rating notice): onStartApp @0x2e6f4 calls
- *      GameInfo_Initialize @0x38110 (counter = 0 @0x38120; loads
+ *  GameInfo_SetElementFunc 0x380bc, EAFrame_SetElementFunc 0x38188):
+ *   1. GameInfo (content-rating notice): onStartApp 0x2e6f4 calls
+ *      GameInfo_Initialize 0x38110 (counter = 0 0x38120; loads
  *      i/IMG_GRADE_12 / i/IMG_GAME_GRADE_00 / i/IMG_GAME_GRADE_01
- *      @0x38138-0x38160) before the 20 fps timer starts. GameInfo_Render
- *      @0x381fc: white clear (`mvn ip,#0xff000000` @0x3822c), then three
+ *      0x38138-0x38160) before the 20 fps timer starts. GameInfo_Render
+ *      0x381fc: white clear (`mvn ip,#0xff000000` 0x3822c), then three
  *      GM_DrawEffect blits (flip byte 0x10, scale 100, alpha 0xff, mode 5,
- *      anchor 0x21 = right/top): W > 0xb0 (@0x3823c) -> (W-0x92, 2),
- *      (W-0x4a, 2), (W-2, 2) @0x382a8/@0x38308/@0x38368; else (W-0x4a, 2),
- *      (W-2, 2), (W-2, 0x56) @0x383f4/@0x38454/@0x384b4. After the frame
- *      whose counter passes 0x46 (@0x38380 / @0x384cc `cmp r3,#0x46`) it
- *      tails GameInfo_Finalize @0x380a0 -> LoadFrame_setLoadWhat(1): 71
+ *      anchor 0x21 = right/top): W > 0xb0 (0x3823c) -> (W-0x92, 2),
+ *      (W-0x4a, 2), (W-2, 2) 0x382a8/0x38308/0x38368; else (W-0x4a, 2),
+ *      (W-2, 2), (W-2, 0x56) 0x383f4/0x38454/0x384b4. After the frame
+ *      whose counter passes 0x46 (0x38380 / 0x384cc `cmp r3,#0x46`) it
+ *      tails GameInfo_Finalize 0x380a0 -> LoadFrame_setLoadWhat(1): 71
  *      drawn frames (counter 1..71; MainFrame_Process ++ precedes Render).
  *   2. EAFrame (publisher logo): LoadFrame lw1 -> EAFrame_Initialize
- *      @0x38a70 (i/IMG_LOGO) + Finalize -> EAFrame_SetElementFunc (counter
- *      = 0 @0x381c4). EAFrame_Render @0x38cc8: white clear, IMG_LOGO child 4
- *      at (CX, CY - (h*3)>>2) anchor 0x11 (Gbm_DrawGbmImg @0x38d74); the
- *      frame drawn at counter > 0x28 (@0x38d7c) tails EAFrame_Finalize ->
- *      setLoadWhat(2) (the certification result is ignored: `b` @0x38c90).
+ *      0x38a70 (i/IMG_LOGO) + Finalize -> EAFrame_SetElementFunc (counter
+ *      = 0 0x381c4). EAFrame_Render 0x38cc8: white clear, IMG_LOGO child 4
+ *      at (CX, CY - (h*3)>>2) anchor 0x11 (Gbm_DrawGbmImg 0x38d74); the
+ *      frame drawn at counter > 0x28 (0x38d7c) tails EAFrame_Finalize ->
+ *      setLoadWhat(2) (the certification result is ignored: `b` 0x38c90).
  *      42 drawn frames (counter 0..41), then Title_Render's first frame. */
 export const ROP2_BOOT_SPLASH = Object.freeze({
   gameInfoFrames: 0x46 + 1, // counter 1..71
@@ -207,12 +229,17 @@ export const ROP2_BOOT_SPLASH = Object.freeze({
 });
 
 /** One boot-splash frame. `phase` 'gameinfo' | 'logo'; `logoH` = the decoded
- *  IMG_LOGO child-4 height (Gbm_getHeight @0x38d38; 78 in the shipped
+ *  IMG_LOGO child-4 height (Gbm_getHeight 0x38d38; 78 in the shipped
  *  corpus). Geometry derives from the LIVE display words. */
-export function describeRoP2BootSplashDraw({ phase = 'gameinfo', lcdW, lcdH, logoH = 78 } = {}) {
+/**
+ * @param {{ phase?: string, lcdW?: number, lcdH?: number, logoH?: number }} opts
+ * @returns {any}
+ */
+export function describeRoP2BootSplashDraw(opts = {}) {
+  const { phase = 'gameinfo', lcdW, lcdH, logoH = 78 } = opts;
   const lcd = lcdW === undefined && lcdH === undefined ? ROP2_TITLE_LCD : rop2TitleLcd(lcdW ?? ROP2_TITLE_LCD.W, lcdH ?? ROP2_TITLE_LCD.H);
   const s = ROP2_BOOT_SPLASH;
-  const draws = [{ kind: 'clear', x: 0, y: 0, w: lcd.W, h: lcd.H, color: s.clear }];
+  /** @type {any[]} */ const draws = [{ kind: 'clear', x: 0, y: 0, w: lcd.W, h: lcd.H, color: s.clear }];
   if (phase === 'gameinfo') {
     const layout = lcd.W >= s.wideMinW ? s.wide : s.narrow;
     s.grades.forEach((g, i) => {
@@ -262,6 +289,11 @@ export const ROP2_MAIN_MENU_MOTION = Object.freeze({
   pulsePeriodFrames: 30, // MenuFrame_Process 0x611c0 cmp r1,#0x1e
   pulseSentinel: -1, // 0x611ac tst r1,#0x8000 — disabled while the select-in runs
   cellAdvance: 'drawn+1 every frame, UNGATED — unlike the title sprite (0x63ef0 add r0,r0,#1 / 0x63ef4 strb)',
+    /**
+     * @param {number} row
+     * @param {number} base
+     * @returns {number}
+     */
   actionFor(row, base) {
     if (!Number.isInteger(row) || row < 0 || row >= 6) throw new RangeError(`rop2 title: menu row ${row}`);
     if (!Number.isInteger(base) || base < 0 || base > 3) throw new RangeError(`rop2 title: motion base ${base}`);
@@ -287,12 +319,12 @@ export const ROP2_START_MENU = Object.freeze({
   targets: Object.freeze(['new-game', 'continue', 'restart', 'collection']), // 0x75070 jump table 0->NewGame 1->Continue 2->Restart 3->Collection
   defaultCursorWithSave: 1, // 0x75194 branch: setSelMenu(..., curSel=1) when a save exists
   returnKeyRow: -0x10, // CLR/back (StartMenu_KeyPressed 0x750b0 -> MenuFrame_OnMsgOpen(0))
-  /** StartMenu_checkTouchPoint @0x73e54 scans SIX row zones, not four: the
-   *  loop exit is `cmp r6,#0x6000000` (r6 = row<<24) @0x73ebc/@0x73f40 with
-   *  y += 0x1c per row @0x73ec4. Rows 4/5 (y 254/282) have no label: a tap
-   *  there feeds MenuFrame_SelectTouchMenuList(_startMenu, 4|5) @0x73f3c, so
+  /** StartMenu_checkTouchPoint 0x73e54 scans SIX row zones, not four: the
+   *  loop exit is `cmp r6,#0x6000000` (r6 = row<<24) 0x73ebc/0x73f40 with
+   *  y += 0x1c per row 0x73ec4. Rows 4/5 (y 254/282) have no label: a tap
+   *  there feeds MenuFrame_SelectTouchMenuList(_startMenu, 4|5) 0x73f3c, so
    *  the cursor lands on a phantom row (no rect highlighted) and a second tap
-   *  posts -5 -> StartMenu_selectStartMenu @0x75070 default arm (`bx lr`). */
+   *  posts -5 -> StartMenu_selectStartMenu 0x75070 default arm (`bx lr`). */
   touchRows: 6,
 });
 
@@ -306,50 +338,50 @@ export const ROP2_SEL_RECT_COLORS = Object.freeze({
   alphaPct: 0x64,
 });
 
-/** NewGame_Render @0x75650 layer order: drawBack -> drawSubMenuTitle ->
+/** NewGame_Render 0x75650 layer order: drawBack -> drawSubMenuTitle ->
  *  save-info round frame + 2 lines -> popup band + _popMsg lines -> yes/no
  *  sel-rects + labels -> drawCancel (title.md step 13). Geometry derives from
  *  the LCD words (never re-typed 120/200).
  *
  *  The (80,190,80,19)-family ONE-LINE rect this const used to carry is the
- *  _popMsg STASH from MenuFrame_setFramePopupList @0x613ac (h=15*lines+4,
- *  centred) — consumed only by the drawPopupMsg @0x63004 path, never by
+ *  _popMsg STASH from MenuFrame_setFramePopupList 0x613ac (h=15*lines+4,
+ *  centred) — consumed only by the drawPopupMsg 0x63004 path, never by
  *  NewGame_Render, which draws its own band + info frame with direct args. */
 export const ROP2_CONFIRM_POPUP = Object.freeze({
   /** save-info round frame (38,137,164,44): 0x7566c (x=CX-0x52, y=CY-0x3f,
-   *  w=0xa4, h=0x2c; drawRoundLineRect @0x627bc: edges 0x374430 + inset fill
+   *  w=0xa4, h=0x2c; drawRoundLineRect 0x627bc: edges 0x374430 + inset fill
    *  0x7d846a, both alpha percent 0x32). */
   info: Object.freeze({ x: ROP2_TITLE_LCD.CX - 0x52, y: ROP2_TITLE_LCD.CY - 0x3f, w: 0xa4, h: 0x2c }),
-  /** info lines (floor/room, hero/time): y0=CY-0x35=147 @0x7575c,
-   *  y1=CY+HEIGHT_HAN-0x32=161 @0x75830 (HEIGHT_HAN=11 @0xa18ec, GOT slot
-   *  0x8c438); colour 0xFDFF9A (0xfe0000-0x66 @0x756d4). The VALUES come from
+  /** info lines (floor/room, hero/time): y0=CY-0x35=147 0x7575c,
+   *  y1=CY+HEIGHT_HAN-0x32=161 0x75830 (HEIGHT_HAN=11 0xa18ec, GOT slot
+   *  0x8c438); colour 0xFDFF9A (0xfe0000-0x66 0x756d4). The VALUES come from
    *  the loaded save (unavailable pre-game in the port) — the plan takes
    *  caller infoLines and notes 'save-info-unavailable' when null. */
   infoLines: Object.freeze({ x: ROP2_TITLE_LCD.CX, y0: ROP2_TITLE_LCD.CY - 0x35, y1: ROP2_TITLE_LCD.CY + 11 - 0x32, color: '#fdff9a', mode: 'center' }),
-  /** question band (0,201,240,53): drawPopupFrame_XYWH @0x75840 (0, CY+1, W,
+  /** question band (0,201,240,53): drawPopupFrame_XYWH 0x75840 (0, CY+1, W,
    *  0x35, style 1, alpha 0x50). */
   band: Object.freeze({ x: 0, y: ROP2_TITLE_LCD.CY + 1, w: ROP2_TITLE_LCD.W, h: 0x35, style: 1, alphaPct: 0x50 }),
-  /** popup message: drawPopupOnlyMsgY @0x75864, colour literal 0xb2c899
-   *  @0x75ac4, y=CY+0xe=214 @0x7588c; the ';' body is ONE HF call whose row
-   *  advance is HEIGHT_HAN+5 = 16 (drawPopupMsg step @0x6304c -> @0x55360;
-   *  the setFramePopupList 15xlines STASH height @0x613d4 is the frame rect,
+  /** popup message: drawPopupOnlyMsgY 0x75864, colour literal 0xb2c899
+   *  0x75ac4, y=CY+0xe=214 0x7588c; the ';' body is ONE HF call whose row
+   *  advance is HEIGHT_HAN+5 = 16 (drawPopupMsg step 0x6304c -> 0x55360;
+   *  the setFramePopupList 15xlines STASH height 0x613d4 is the frame rect,
    *  not the drawn step — ROP2_POPUP_LINE_PITCH). */
   msg: Object.freeze({ x: ROP2_TITLE_LCD.CX, y: ROP2_TITLE_LCD.CY + 0x0e, color: '#b2c899', mode: 'center', lineHeight: ROP2_POPUP_LINE_PITCH }),
-  /** delete-notice single line: y=CY+0x1b-(HEIGHT_HAN>>1)=222 @0x7587c. */
+  /** delete-notice single line: y=CY+0x1b-(HEIGHT_HAN>>1)=222 0x7587c. */
   noticeMsgY: ROP2_TITLE_LCD.CY + 0x1b - (11 >> 1),
   rows: Object.freeze({
     y: 275, h: 16, w: 66, // 0x73d1c add r3,r3,#0x4b / 0x73d90 mov ip,#0x10 / 0x73d48 mov fp,#0x42
     entry0x: 45, entry1x: 129, // 0x73d7c subne r2,r2,#0x4b / 0x73d78 addeq r2,r2,#9
     deleteNotice: Object.freeze({ x: 87, y: 275, w: 66, h: 16 }), // 0x73df8 sub r2,r2,#0x21
   }),
-  /** row labels: centres CX∓0x2a = 78/162 @0x75950, y=CY+0x4e=278 @0x75984;
-   *  Text_getText(0,0)/(0,1) @0x7596c/0x759bc; selected #ffffff vs unselected
-   *  0x4c4c4c (literal @0x75acc) @0x7595c. */
+  /** row labels: centres CX∓0x2a = 78/162 0x75950, y=CY+0x4e=278 0x75984;
+   *  Text_getText(0,0)/(0,1) 0x7596c/0x759bc; selected #ffffff vs unselected
+   *  0x4c4c4c (literal 0x75acc) 0x7595c. */
   rowLabels: Object.freeze({
     bank: 0, ids: Object.freeze([0, 1]), x0: ROP2_TITLE_LCD.CX - 0x2a, x1: ROP2_TITLE_LCD.CX + 0x2a,
     y: ROP2_TITLE_LCD.CY + 0x4e, colorSelected: '#ffffff', colorUnselected: '#4c4c4c', mode: 'center',
   }),
-  /** delete-notice label: Text_getText(0,16)='OK' @0x75a50, centred (120,278). */
+  /** delete-notice label: Text_getText(0,16)='OK' 0x75a50, centred (120,278). */
   noticeLabel: Object.freeze({ bank: 0, id: 16, x: ROP2_TITLE_LCD.CX, y: ROP2_TITLE_LCD.CY + 0x4e, color: '#ffffff', mode: 'center' }),
   defaultCursor: Object.freeze({ newGame: 1, continue: 0, restart: 1 }), // 0x74e3c (Restart forces _newGameMenu[0]=1)
   bodyIds: Object.freeze({ newGame: 4, continue: 5, restart: 6 }), // t/T_MAINM
@@ -359,10 +391,14 @@ export const ROP2_CONFIRM_POPUP = Object.freeze({
 
 /** The confirm geometry RE-DERIVED from the LIVE _lcdG quad (every derived
  *  field above is the same CX/CY/W delta the native painter reads — e.g.
- *  drawPopupFrame_XYWH(0, CY+1, W, 0x35) @0x75840, msg y=CY+0x0e @0x7588c,
- *  rows CX-0x4b/CX+9 @0x73d7c/0x73d78). At the reference instance the result
+ *  drawPopupFrame_XYWH(0, CY+1, W, 0x35) 0x75840, msg y=CY+0x0e 0x7588c,
+ *  rows CX-0x4b/CX+9 0x73d7c/0x73d78). At the reference instance the result
  *  is numerically the frozen ROP2_CONFIRM_POPUP (pinned by
  *  tests/rop2-audit-F2-render.test.js). */
+/**
+ * @param {TitleLcd} lcd
+ * @returns {any}
+ */
 export function rop2ConfirmPopupGeom(lcd = ROP2_TITLE_LCD) {
   const { W, CX, CY } = lcd;
   return Object.freeze({
@@ -385,20 +421,24 @@ export function rop2ConfirmPopupGeom(lcd = ROP2_TITLE_LCD) {
   });
 }
 
-/** NewGame_Render's save-info lines (@0x756c0-0x75838), printed from the
- *  globals GameData_LoadForMainMenu @0x40df4 loaded from "at":
+/** NewGame_Render's save-info lines (0x756c0-0x75838), printed from the
+ *  globals GameData_LoadForMainMenu 0x40df4 loaded from "at":
  *   line 0 = sprintf("%s %s", sprintf("%d%s", MiniMap_getFloor(
  *     _iMiniMapIdx) + 1, T_MAINM[8]), ItemData_getRoomTitle(_iMapTitleIdx)+1)
- *     (@0x75718 / @0x75750 — the +1 skips the CSV length byte of d/DI_7
+ *     (0x75718 / 0x75750 — the +1 skips the CSV length byte of d/DI_7
  *     column 2, i.e. the plain room title);
- *   line 1 = sprintf("%s %s", T_MAINM[10 + _iCurTeamIdx] (@0x757a4),
- *     StartMenu_TimeToChar(_lPlayTime / 1000) (@0x757c8-0x757d8)).
- *  MiniMap_getFloor @0x459cc: the first k with _iMapIdx[k] >= idx (the five
- *  s8 bounds at .data @0x8d474 = 6,13,20,29,36), else 5.
- *  StartMenu_TimeToChar @0x73a80: "%d%d:%d%d:%d%d" of h/10, h%10, m/10,
+ *   line 1 = sprintf("%s %s", T_MAINM[10 + _iCurTeamIdx] (0x757a4),
+ *     StartMenu_TimeToChar(_lPlayTime / 1000) (0x757c8-0x757d8)).
+ *  MiniMap_getFloor 0x459cc: the first k with _iMapIdx[k] >= idx (the five
+ *  s8 bounds at .data 0x8d474 = 6,13,20,29,36), else 5.
+ *  StartMenu_TimeToChar 0x73a80: "%d%d:%d%d:%d%d" of h/10, h%10, m/10,
  *  m%10, s/10, s%10 (h = sec/3600, m = rest/60). */
 export const ROP2_MINIMAP_FLOOR_BOUNDS = Object.freeze([6, 13, 20, 29, 36]);
 
+/**
+ * @param {any} miniMapIdx
+ * @returns {number}
+ */
 export function rop2MiniMapFloor(miniMapIdx) {
   const idx = ((miniMapIdx & 0xff) << 24) >> 24; // ldrsb _iMiniMapIdx @0x756e4
   for (let k = 0; k < ROP2_MINIMAP_FLOOR_BOUNDS.length; k += 1) {
@@ -407,20 +447,28 @@ export function rop2MiniMapFloor(miniMapIdx) {
   return 5; // movlt r0,#5 @0x45a28
 }
 
+/**
+ * @param {any} seconds
+ * @returns {string}
+ */
 export function rop2TimeToChar(seconds) {
   const sec = Math.trunc(Number(seconds) || 0) | 0;
   const h = Math.trunc(sec / 3600); // smull 0x91a2b3c5, asr #11 @0x73a90-0x73a9c
   const rest = sec - h * 3600;
   const m = Math.trunc(rest / 60); // smull 0x88888889, asr #5 @0x73abc-0x73ac8
   const s = rest - m * 60;
-  const d = (v) => `${Math.trunc(v / 10)}${v % 10}`; // /10 via 0x66666667 @0x73af4-0x73b30
+  /** @type {(v: number) => string} */ const d = (v) => `${Math.trunc(v / 10)}${v % 10}`; // /10 via 0x66666667 @0x73af4-0x73b30
   return `${d(h)}:${d(m)}:${d(s)}`; // '%d%d:%d%d:%d%d' @0x86688
 }
 
+/**
+ * @param {string} str
+ * @returns {string}
+ */
 function rop2TruncatePreviewLine(str) {
   let totalBytes = 0;
   for (const ch of str) {
-    totalBytes += ch.codePointAt(0) > 0x7f ? 2 : 1;
+    totalBytes += (ch.codePointAt(0) ?? 0) > 0x7f ? 2 : 1;
   }
   if (totalBytes <= 1) return '';
   const limit = totalBytes - 1;
@@ -429,7 +477,7 @@ function rop2TruncatePreviewLine(str) {
   for (const ch of str) {
     if (off >= limit) break;
     out += ch;
-    off += ch.codePointAt(0) > 0x7f ? 2 : 1;
+    off += (ch.codePointAt(0) ?? 0) > 0x7f ? 2 : 1;
   }
   return out;
 }
@@ -438,7 +486,14 @@ function rop2TruncatePreviewLine(str) {
  *  miniMapIdx / mapTitleIdx / teamIdx / playTimeMs) and the content banks.
  *  Returns null when there is no record; a missing bank entry leaves that
  *  part empty (never invented). */
-export function rop2ConfirmInfoLines(run, content, { policy = null } = {}) {
+/**
+ * @param {any} run
+ * @param {any} content
+ * @param {{ policy?: any }} opts
+ * @returns {(string[]|null)}
+ */
+export function rop2ConfirmInfoLines(run, content, opts = {}) {
+  const { policy = null } = opts;
   if (!run || typeof run !== 'object') return null;
   const mainm = content?.textBanks?.['t/T_MAINM']?.entries ?? {};
   const titles = content?.roomTitleByMap ?? null;
@@ -460,9 +515,9 @@ export function rop2ConfirmInfoLines(run, content, { policy = null } = {}) {
 }
 
 /** Sub-title heading strip (step 14), drawn by the sub-menu Renders that call
- *  drawSubMenuTitle @0x46e28 (start/confirm/help/net-0-1-60; quit's byte is -1
+ *  drawSubMenuTitle 0x46e28 (start/confirm/help/net-0-1-60; quit's byte is -1
  *  and cash state-35 never calls it): 11 actions x 16 cells, cell = drawn+1
- *  every frame (@0x46eac, host-owned counter, overruns draw cell 0). */
+ *  every frame (0x46eac, host-owned counter, overruns draw cell 0). */
 export const ROP2_SUBTITLE = Object.freeze({
   origin: Object.freeze({ x: 120, y: 122 }), // 0x46e4c sub ip,ip,#0x4e
   flags: 0x11, // 0x46ea0 mov ip,#0x11 — centre-X / top-Y
@@ -472,7 +527,7 @@ export const ROP2_SUBTITLE = Object.freeze({
 });
 
 /** ONE `_cSprMSubTitle+0x40` frame byte per process (GameMenu_drawSubMenuTitle
- *  @0x46e88 draws the stored cell and @0x46eac stores returned+1). Every
+ *  0x46e88 draws the stored cell and 0x46eac stores returned+1). Every
  *  title-chain owner that calls drawSubMenuTitle — the title/start/confirm/
  *  help/network/cash frames, the host OptMenu overlay and the Collection hub
  *  — must advance THIS byte, so Settings renders move the phase the shop then
@@ -489,10 +544,20 @@ export const ROP2_POPUP_BANDS = Object.freeze(['#898989', '#575757', '#292929', 
 /* ---------------------------------------------------------------- helpers */
 
 /** Inclusive MainFrame_isPointInZone 0x5ba4c test (both far edges included). */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {{ x: number, y: number, w: number, h: number }} zone
+ * @returns {boolean}
+ */
 export function pointInZoneRoP2(x, y, zone) {
   return x >= zone.x && x <= zone.x + zone.w && y >= zone.y && y <= zone.y + zone.h;
 }
 
+/**
+ * @param {TitleLcd} lcd
+ * @returns {any}
+ */
 export function rop2StartMenuGeom(lcd = ROP2_TITLE_LCD) {
   if (lcd === ROP2_TITLE_LCD) return ROP2_START_MENU;
   const { CX, CY } = lcd;
@@ -509,7 +574,14 @@ export function rop2StartMenuGeom(lcd = ROP2_TITLE_LCD) {
 }
 
 /** Main-menu hit test (native scans 0..5, first hit wins — 0x63268 loop). */
-export function titleRowAt(x, y, { lcdW, lcdH } = {}) {
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {TitleLcdWords} opts
+ * @returns {number}
+ */
+export function titleRowAt(x, y, opts = {}) {
+  const { lcdW, lcdH } = opts;
   const lcd = resolveTitleLcd(null, lcdW, lcdH);
   for (let i = 0; i < ROP2_MAIN_MENU_ROWS.length; i += 1) {
     const zone = lcd === ROP2_TITLE_LCD
@@ -521,11 +593,19 @@ export function titleRowAt(x, y, { lcdW, lcdH } = {}) {
 }
 
 /** Start-menu hit test with the selection-dependent zone geometry. Scans the
- *  native SIX zones (ROP2_START_MENU.touchRows, @0x73ebc) — rows 4/5 are the
+ *  native SIX zones (ROP2_START_MENU.touchRows, 0x73ebc) — rows 4/5 are the
  *  phantom zones below the four labels; the caller decides what a phantom
  *  cursor does (selectStartMenu's default arm: nothing). */
 // ORIGINAL-BUG P2-S07-03: StartMenu_checkTouchPoint @0x73e54 scans 6 touch rows, accepting invisible rows 4 and 5
-export function startMenuRowAt(x, y, selectedRow, { lcdW, lcdH, policy } = {}) {
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {number} selectedRow
+ * @param {TitleLcdPolicyWords} opts
+ * @returns {number}
+ */
+export function startMenuRowAt(x, y, selectedRow, opts = {}) {
+  const { lcdW, lcdH, policy } = opts;
   const g = rop2StartMenuGeom(resolveTitleLcd(null, lcdW, lcdH));
   for (let i = 0; i < g.touchRows; i += 1) {
     const sel = i === selectedRow;
@@ -546,7 +626,14 @@ export function startMenuRowAt(x, y, selectedRow, { lcdW, lcdH, policy } = {}) {
 
 /** Confirm-popup hit test; the delete notice replaces both rows with one OK
  *  zone and swallows all other input (NewGame_KeyPressed 0x754a8 gate). */
-export function confirmRowAt(x, y, { deleteNotice = false, lcdW, lcdH } = {}) {
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {{ deleteNotice?: boolean, lcdW?: number, lcdH?: number }} opts
+ * @returns {(string|number)}
+ */
+export function confirmRowAt(x, y, opts = {}) {
+  const { deleteNotice = false, lcdW, lcdH } = opts;
   const lcd = resolveTitleLcd(null, lcdW, lcdH);
   const rows = lcd === ROP2_TITLE_LCD ? ROP2_CONFIRM_POPUP.rows : rop2ConfirmPopupGeom(lcd).rows;
   if (deleteNotice) return pointInZoneRoP2(x, y, rows.deleteNotice) ? 'delete-ok' : -1;
@@ -558,6 +645,11 @@ export function confirmRowAt(x, y, { deleteNotice = false, lcdW, lcdH } = {}) {
 /** Native two-tap rule for every menu list (0x632f8-0x63328 and
  *  MenuFrame_SelectTouchMenuList): a tap on a NON-selected row only moves
  *  the cursor; a tap on the ALREADY-selected row activates. */
+/**
+ * @param {number} row
+ * @param {number} currentSel
+ * @returns {string}
+ */
 export function roP2TapOutcome(row, currentSel) {
   if (row < 0) return 'none';
   return row === currentSel ? 'activate' : 'move';
@@ -565,6 +657,11 @@ export function roP2TapOutcome(row, currentSel) {
 
 /** Title_changeSprMot 0x38040: mot=m, frm=0, cell=0 (sole writers besides
  *  the Render ++). */
+/**
+ * @param {any} state
+ * @param {number} mot
+ * @returns {any}
+ */
 export function changeRoP2TitleMot(state, mot) {
   if (!Number.isInteger(mot) || mot < 0 || mot > 3) throw new RangeError(`rop2 title: bad motion ${mot}`);
   return { mot, frm: 0, cell: 0 };
@@ -572,6 +669,10 @@ export function changeRoP2TitleMot(state, mot) {
 
 /** Title_KeyPressed 0x385e4 verbatim — ignores the key code: idle -> exit,
  *  intro -> skip to idle, exit/anything -> main menu NOW. */
+/**
+ * @param {any} state
+ * @returns {any}
+ */
 export function roP2TitleTap(state) {
   if (state.mot === ROP2_TITLE_MOTIONS.idle) return { state: changeRoP2TitleMot(state, ROP2_TITLE_MOTIONS.exit), event: null };
   if (state.mot === ROP2_TITLE_MOTIONS.intro) return { state: changeRoP2TitleMot(state, ROP2_TITLE_MOTIONS.idle), event: null };
@@ -586,6 +687,11 @@ export function roP2TitleTap(state) {
  *  overrun raises 'to-menu' EXACTLY ONCE (native LoadFrame_setLoadWhat(5)
  *  swaps the frame; the loop must not keep stepping a dead title).
  *  Returns {state, event:null|'to-menu'}. */
+/**
+ * @param {any} state
+ * @param {number} tick
+ * @returns {any}
+ */
 export function stepRoP2Title(state, tick) {
   if (state.exitDone) return { state, event: null }; // handoff consumed — a dead title never re-steps
   let { mot, frm = 0, cell } = state;
@@ -606,6 +712,11 @@ export function stepRoP2Title(state, tick) {
 
 /* ------------------------------------------------------------- draw plans */
 
+/**
+ * @param {boolean} cond
+ * @param {string} msg
+ * @returns {void}
+ */
 function requirePlan(cond, msg) {
   if (!cond) throw new Error(`rop2 title plan: ${msg}`);
 }
@@ -616,12 +727,23 @@ function requirePlan(cond, msg) {
  *  (CX,CY) sprite origin and every overlay — audit title-lcd-device-baked);
  *  omitted, the plan is the 240x400 reference instance, byte-identical to the
  *  frozen ROP2_TITLE_OVERLAYS ops. */
+/**
+ * @param {number} frm
+ * @returns {number}
+ */
 function titleIdleFadeAlpha255(frm) {
   const f = Math.max(0, Math.min(21, frm | 0));
   const pct = Math.min(100, 40 + Math.min(f, 21 - f) * 10);
   return Math.trunc((pct * 255) / 100);
 }
 
+/**
+ * @param {any[]} draws
+ * @param {any} state
+ * @param {any} lcd
+ * @param {any} policy
+ * @returns {void}
+ */
 function appendTitleIdleOverlays(draws, state, lcd, policy) {
   const o = ROP2_TITLE_OVERLAYS;
   const frm = Number.isInteger(state.frm) ? state.frm : 0;
@@ -646,7 +768,13 @@ function appendTitleIdleOverlays(draws, state, lcd, policy) {
   );
 }
 
-export function describeRoP2TitleDraw(state = {}, { lcdW, lcdH, policy } = {}) {
+/**
+ * @param {any} state
+ * @param {TitleLcdPolicyWords} opts
+ * @returns {any}
+ */
+export function describeRoP2TitleDraw(state = {}, opts = {}) {
+  const { lcdW, lcdH, policy } = opts;
   const mot = Number.isInteger(state.mot) ? state.mot : 0;
   const cell = Number.isInteger(state.cell) ? state.cell : 0;
   requirePlan(mot >= 0 && mot <= 3, `bad title motion ${mot}`);
@@ -667,14 +795,21 @@ export function describeRoP2TitleDraw(state = {}, { lcdW, lcdH, policy } = {}) {
  *  rowCells[6]}. `{lcdW,lcdH}` = the LIVE display words (MenuFrame_Render
  *  reads _lcdG for the clear and the (CX+X[i], CY+Y[i]) row origins; the
  *  frozen ROP2_MAIN_MENU_ROWS stay the 240x400 reference instance). */
-/** MenuFrame_drawBack @0x639f8 alone: the black clear (0x63a30 DM_FillRectRGB)
+/** MenuFrame_drawBack 0x639f8 alone: the black clear (0x63a30 DM_FillRectRGB)
  *  + the s/SPR_TITLE action-3 backdrop at (CX,CY) flags 0x12 (0x63a6c
- *  `mov r2,#3`, cell stored back WITHOUT +1 @0x63a7c). MenuFrame_Render
- *  paints it under the six rows, and GameMenu_drawBack @0x48378 calls it
+ *  `mov r2,#3`, cell stored back WITHOUT +1 0x63a7c). MenuFrame_Render
+ *  paints it under the six rows, and GameMenu_drawBack 0x48378 calls it
  *  FIRST under every title-side sub-menu frame (_bInGame == 0) — so a
  *  sub-menu blends over a fresh backdrop each frame, never over its own last
  *  frame, and the rows are NOT part of that base. */
-export function describeRoP2MenuFrameBackDraw({ backdropCell = 0 } = {}, { lcdW, lcdH } = {}) {
+/**
+ * @param {{ backdropCell?: number }} opts
+ * @param {TitleLcdWords} lcdOpts
+ * @returns {any}
+ */
+export function describeRoP2MenuFrameBackDraw(opts = {}, lcdOpts = {}) {
+  const { backdropCell = 0 } = opts;
+  const { lcdW, lcdH } = lcdOpts;
   const lcd = lcdW === undefined && lcdH === undefined ? ROP2_TITLE_LCD : rop2TitleLcd(lcdW ?? ROP2_TITLE_LCD.W, lcdH ?? ROP2_TITLE_LCD.H);
   return {
     kind: 'rop2-menu-frame-back',
@@ -685,7 +820,13 @@ export function describeRoP2MenuFrameBackDraw({ backdropCell = 0 } = {}, { lcdW,
   };
 }
 
-export function describeRoP2MainMenuDraw(state = {}, { lcdW, lcdH } = {}) {
+/**
+ * @param {any} state
+ * @param {TitleLcdWords} opts
+ * @returns {any}
+ */
+export function describeRoP2MainMenuDraw(state = {}, opts = {}) {
+  const { lcdW, lcdH } = opts;
   const mots = state.rowMots ?? [];
   const cells = state.rowCells ?? [];
   requirePlan(mots.length === 6 && cells.length === 6, 'main menu needs 6 row mots + 6 row cells');
@@ -702,14 +843,19 @@ export function describeRoP2MainMenuDraw(state = {}, { lcdW, lcdH } = {}) {
 
 /** Start-menu frame. `subTitle` = _iSubTitleIndex (null -> no strip).
  *  Backdrop is the notebook `menu-backdrop` MARKER (GameMenu_drawBack
- *  @0x47fd4) — the title painter audits it but never paints it; the host
+ *  0x47fd4) — the title painter audits it but never paints it; the host
  *  paints the proven menu-frame ops (backdrop-blend + backdrop-scanlines +
  *  covers) underneath via paintRoP2HostBackdrop (host/backdrop.js). */
-export function describeRoP2StartMenuDraw({ sel = 0, texts = [], subTitle = 0, subCell = 0, lcdW, lcdH } = {}) {
+/**
+ * @param {{ sel?: number, texts?: string[], subTitle?: (number|null), subCell?: number, lcdW?: number, lcdH?: number }} opts
+ * @returns {any}
+ */
+export function describeRoP2StartMenuDraw(opts = {}) {
+  const { sel = 0, texts = [], subTitle = 0, subCell = 0, lcdW, lcdH } = opts;
   const lcd = resolveTitleLcd(null, lcdW, lcdH);
   const g = rop2StartMenuGeom(lcd);
   requirePlan(texts.length === g.count, 'start menu needs 4 labels');
-  const draws = [{ kind: 'menu-backdrop' }];
+  /** @type {any[]} */ const draws = [{ kind: 'menu-backdrop' }];
   if (subTitle !== null) draws.push(subTitleOp(subTitle, subCell, lcd));
   for (let i = 0; i < g.count; i += 1) {
     const y = g.rowYs[i];
@@ -720,7 +866,7 @@ export function describeRoP2StartMenuDraw({ sel = 0, texts = [], subTitle = 0, s
   return { kind: 'rop2-start-menu', sel, draws };
 }
 
-/** Confirm popup frame (NewGame_Render @0x75650 order). `bodyText` is the raw
+/** Confirm popup frame (NewGame_Render 0x75650 order). `bodyText` is the raw
  *  t/T_MAINM string (';' breaks lines). `rowLabels` = caller [yes, no]
  *  strings (t/T_SYS 0/1; delete-notice: ['OK']). `infoLines` = caller
  *  [floor/room, hero/time] strings, or null when the pre-game save readers
@@ -728,13 +874,18 @@ export function describeRoP2StartMenuDraw({ sel = 0, texts = [], subTitle = 0, s
  *  'save-info-unavailable' BY NAME instead of inventing the values). */
 /** `{lcdW,lcdH}` threads the LIVE display words (native NewGame_Render reads
  *  _lcdG for every rect); omitted = the 240x400 reference geometry. */
-export function describeRoP2ConfirmDraw({ sel = 1, bodyText = '', deleteNotice = false, subTitle = null, subCell = 0, rowLabels = null, infoLines = null, lcdW, lcdH } = {}) {
+/**
+ * @param {{ sel?: number, bodyText?: string, deleteNotice?: boolean, subTitle?: (number|null), subCell?: number, rowLabels?: any, infoLines?: any, lcdW?: number, lcdH?: number }} opts
+ * @returns {any}
+ */
+export function describeRoP2ConfirmDraw(opts = {}) {
+  const { sel = 1, bodyText = '', deleteNotice = false, subTitle = null, subCell = 0, rowLabels = null, infoLines = null, lcdW, lcdH } = opts;
   const lcd = resolveTitleLcd(null, lcdW, lcdH);
   const c = lcd === ROP2_TITLE_LCD ? ROP2_CONFIRM_POPUP : rop2ConfirmPopupGeom(lcd);
-  const draws = [{ kind: 'menu-backdrop' }]; // GameMenu_drawBack @0x75664 — host paints it (see start-menu note)
+  /** @type {any[]} */ const draws = [{ kind: 'menu-backdrop' }]; // GameMenu_drawBack @0x75664 — host paints it (see start-menu note)
   if (subTitle !== null) draws.push(subTitleOp(subTitle, subCell, lcd)); // 0x75668
   draws.push({ kind: 'round-frame', x: c.info.x, y: c.info.y, w: c.info.w, h: c.info.h }); // 0x7566c
-  const notes = [];
+  /** @type {string[]} */ const notes = [];
   const info = Array.isArray(infoLines) ? infoLines.filter((s) => String(s ?? '').length > 0) : [];
   if (info.length === 0) notes.push('save-info-unavailable:floor/room/time (pre-game save readers)');
   else {
@@ -777,6 +928,12 @@ export function describeRoP2ConfirmDraw({ sel = 1, bodyText = '', deleteNotice =
   return { kind: 'rop2-confirm', sel, deleteNotice, draws, notes };
 }
 
+/**
+ * @param {number} action
+ * @param {number} cell
+ * @param {TitleLcd} lcd
+ * @returns {any}
+ */
 function subTitleOp(action, cell = 0, lcd = ROP2_TITLE_LCD) {
   requirePlan(Number.isInteger(action) && action >= 0 && action < ROP2_SUBTITLE.actions, `bad sub-title index ${action}`);
   requirePlan(Number.isInteger(cell) && cell >= 0 && cell < ROP2_SUBTITLE.cells, `bad sub-title cell ${cell}`);
@@ -794,31 +951,66 @@ function subTitleOp(action, cell = 0, lcd = ROP2_TITLE_LCD) {
 
 /* --------------------------------------------------------------- validate */
 
+/** Missing-art messages for one `sprite` op (validateRoP2TitleAssets). */
+/**
+ * @param {any} d
+ * @param {TitleAssets} assets
+ * @param {string[]} missing
+ * @returns {void}
+ */
+function collectTitleSpriteMissing(d, assets, missing) {
+  const rec = assets.sprites?.[d.sprite];
+  if (!rec) { missing.push(`sprite ${d.sprite}`); return; }
+  if (getMaxFrame(rec, d.action, d.dir) < 0) missing.push(`${d.sprite}: action ${d.action} out of range`);
+  const images = assets.spriteImages?.[d.sprite];
+  if (!Array.isArray(images) || images.length === 0) { missing.push(`${d.sprite} container`); return; }
+  let expected = null;
+  if (d.sprite === 'MAIN') expected = 40;
+  else if (d.sprite === 'TITLE') expected = 4;
+  else if (d.sprite === 'M_SUB') expected = ROP2_SUBTITLE.actions;
+  if (expected !== null && rec.actions.length !== expected) missing.push(`${d.sprite} action count ${rec.actions.length} != ${expected}`);
+}
+
+/** Missing-art messages for one `image` op (validateRoP2TitleAssets). */
+/**
+ * @param {any} d
+ * @param {TitleAssets} assets
+ * @param {string[]} missing
+ * @returns {void}
+ */
+function collectTitleImageMissing(d, assets, missing) {
+  const bank = assets.banks?.[d.bank];
+  const img = Array.isArray(bank) ? bank[d.child] : null;
+  if (!img) missing.push(`bank ${d.bank}[${d.child}]`);
+  else if (!(img.width > 0 && img.height > 0)) missing.push(`bank ${d.bank}[${d.child}] zero-size`);
+}
+
+/** Missing-art messages for one `text` op (validateRoP2TitleAssets). */
+/**
+ * @param {any} d
+ * @param {string[]} missing
+ * @returns {void}
+ */
+function collectTitleTextMissing(d, missing) {
+  if (typeof d.text !== 'string' || d.text.length === 0) missing.push(`text op with empty label at (${d.x},${d.y})`);
+}
+
 /** Fail closed: every sprite/image binding the plan references must exist
  *  and every action must be in range — a malformed art binding THROWS, it
  *  never paints nothing silently.
  *  `assets` = {banks:{PRESS:[c0], GRADE:[c0]}, sprites:{TITLE,MAIN,M_SUB}:
  *  parsed records, spriteImages:{TITLE:[child...], MAIN:[...], M_SUB:[...]}}. */
+/**
+ * @param {any} ops
+ * @param {TitleAssets} assets
+ * @returns {boolean}
+ */
 export function validateRoP2TitleAssets(ops, assets = {}) {
-  const missing = [];
+  /** @type {string[]} */ const missing = [];
   for (const d of ops.draws) {
-    if (d.kind === 'sprite') {
-      const rec = assets.sprites?.[d.sprite];
-      if (!rec) { missing.push(`sprite ${d.sprite}`); continue; }
-      if (getMaxFrame(rec, d.action, d.dir) < 0) missing.push(`${d.sprite}: action ${d.action} out of range`);
-      const images = assets.spriteImages?.[d.sprite];
-      if (!Array.isArray(images) || images.length === 0) { missing.push(`${d.sprite} container`); continue; }
-      if (d.sprite === 'MAIN' && rec.actions.length !== 40) missing.push(`MAIN action count ${rec.actions.length} != 40`);
-      if (d.sprite === 'TITLE' && rec.actions.length !== 4) missing.push(`TITLE action count ${rec.actions.length} != 4`);
-      if (d.sprite === 'M_SUB' && rec.actions.length !== ROP2_SUBTITLE.actions) missing.push(`M_SUB action count ${rec.actions.length} != 11`);
-    } else if (d.kind === 'image') {
-      const bank = assets.banks?.[d.bank];
-      const img = Array.isArray(bank) ? bank[d.child] : null;
-      if (!img) missing.push(`bank ${d.bank}[${d.child}]`);
-      else if (!(img.width > 0 && img.height > 0)) missing.push(`bank ${d.bank}[${d.child}] zero-size`);
-    } else if (d.kind === 'text') {
-      if (typeof d.text !== 'string' || d.text.length === 0) missing.push(`text op with empty label at (${d.x},${d.y})`);
-    }
+    if (d.kind === 'sprite') collectTitleSpriteMissing(d, assets, missing);
+    else if (d.kind === 'image') collectTitleImageMissing(d, assets, missing);
+    else if (d.kind === 'text') collectTitleTextMissing(d, missing);
   }
   if (missing.length) throw new Error(`rop2 title art unavailable: ${missing.join(', ')}`);
   return true;
@@ -826,6 +1018,14 @@ export function validateRoP2TitleAssets(ops, assets = {}) {
 
 /* ------------------------------------------------------------------ paint */
 
+/**
+ * @param {any} ctx
+ * @param {any} image
+ * @param {number} x
+ * @param {number} y
+ * @param {number} alpha
+ * @returns {void}
+ */
 function blit(ctx, image, x, y, alpha = 1) {
   // alpha === 1 delegates without an alpha255 override so a pre-set
   // ctx.globalAlpha (< 1) survives the fallback draw untouched; any other
@@ -840,9 +1040,16 @@ function blit(ctx, image, x, y, alpha = 1) {
 /**
  * Title-family SP_drawSprite placement pass-through.
  * Redundant now that the engine rule in drawSpriteCell uniformly centres every
- * wide part on its footprint (SP_drawSprite @0x71fc4 -> DM_DrawEffect @0x3662c
- * -> GM_DrawEffectClip @0x4bcc0 -> leaves @0x51b04/@0x50010 anchor 0x12 ->
- * GM_CalcAnchor @0x4ad64: x -= w>>1, y -= h>>1). Kept for interface compatibility.
+ * wide part on its footprint (SP_drawSprite 0x71fc4 -> DM_DrawEffect 0x3662c
+ * -> GM_DrawEffectClip 0x4bcc0 -> leaves 0x51b04/0x50010 anchor 0x12 ->
+ * GM_CalcAnchor 0x4ad64: x -= w>>1, y -= h>>1). Kept for interface compatibility.
+ */
+/**
+ * @param {any} ctx
+ * @param {any} d
+ * @param {TitleAssets} assets
+ * @param {any[]} audit
+ * @returns {void}
  */
 function paintTitleTextOp(ctx, d, assets, audit) {
   const w = rop2HfGetWidth(d.text);
@@ -867,6 +1074,10 @@ function paintTitleTextOp(ctx, d, assets, audit) {
   audit.push({ kind: 'text', x: drawX, y: d.y, text: d.text });
 }
 
+/**
+ * @param {any} part
+ * @returns {any}
+ */
 export function placeRoP2TitlePart(part) {
   return part;
 }
@@ -875,10 +1086,17 @@ export function placeRoP2TitlePart(part) {
  *  `paintWidePartOp`, mirror/plain via the rop2-draw blit), and append the
  *  audit entry. Extracted from paintRoP2TitlePlan to keep it within the
  *  qa-standards ceilings; validation order and audit shape are unchanged. */
+/**
+ * @param {any} ctx
+ * @param {any} d
+ * @param {TitleAssets} assets
+ * @param {any[]} audit
+ * @returns {void}
+ */
 function paintTitleSpriteOp(ctx, d, assets, audit) {
   const rec = assets.sprites[d.sprite];
   const images = assets.spriteImages[d.sprite];
-  const frame = drawSpriteCell(rec, [{ children: images.map((c) => ({ width: c.width, height: c.height })) }],
+  const frame = drawSpriteCell(rec, [{ children: images.map((/** @type {any} */ c) => ({ width: c.width, height: c.height })) }],
     { action: d.action, dir: d.dir, cell: resolveDrawnCell(rec, d.action, d.dir, d.cell).drawnCell, x: d.x, y: d.y, flags: d.flags });
   let n = 0;
   const boxes = [];
@@ -898,9 +1116,62 @@ function paintTitleSpriteOp(ctx, d, assets, audit) {
   audit.push({ kind: 'sprite', sprite: d.sprite, action: d.action, parts: n, boxes });
 }
 
+/** One `image` draw op (paintRoP2TitlePlan): anchor-place and blit. */
+/**
+ * @param {any} ctx
+ * @param {any} d
+ * @param {TitleAssets} assets
+ * @param {any[]} audit
+ * @returns {void}
+ */
+function paintTitleImageOp(ctx, d, assets, audit) {
+  const img = assets.banks[d.bank][d.child];
+  const [x, y] = applyAnchor(d.x, d.y, img.width, img.height, d.anchor);
+  blit(ctx, img, x, y, (d.alpha ?? 0xff) / 0xff);
+  audit.push({ kind: 'image', bank: d.bank, child: d.child, x: Math.round(x), y: Math.round(y) });
+}
+
+/** One `sel-rect` draw op (paintRoP2TitlePlan): MenuFrame_drawMenuSelRect. */
+/**
+ * @param {any} ctx
+ * @param {any} d
+ * @param {any[]} audit
+ * @returns {void}
+ */
+function paintTitleSelRectOp(ctx, d, audit) {
+  const c = d.selected ? ROP2_SEL_RECT_COLORS.selected : ROP2_SEL_RECT_COLORS.unselected;
+  const [x] = applyAnchor(d.x, d.y, d.w, d.h, d.anchor);
+  assertAlphaPct(ROP2_SEL_RECT_COLORS.alphaPct, 'drawMenuSelRect @0x62e94 mov ip,#0x64'); // PERCENT 100 (never /0xff — 0x64 is not a byte)
+  // drawSelRectColor body 0x62da8..0x62dbc + edge bands 0x62dcc..0x62e38, 565-exact
+  rop2MenuFrameSelRectColor(ctx, x, d.y, d.w, d.h, 0, c.body, c.edges, ROP2_SEL_RECT_COLORS.alphaPct);
+  audit.push({ kind: 'sel-rect', x, y: d.y, w: d.w, h: d.h, selected: !!d.selected });
+}
+
+/** One `scrollbar` draw op (paintRoP2TitlePlan): MenuFrame_drawScrollBar. */
+/**
+ * @param {any} ctx
+ * @param {any} d
+ * @param {any[]} audit
+ * @returns {void}
+ */
+function paintTitleScrollbarOp(ctx, d, audit) {
+  const total = Math.max(1, (d.maxPage | 0) + 1);
+  const cur = Math.max(1, Math.min(total, (d.page | 0) + 1));
+  const step = Math.trunc(d.len / total); // __aeabi_idiv @0x62294 — no clamp
+  const thumbY = cur === total ? d.y + d.len - step : d.y + (cur - 1) * step;
+  rop2MenuFrameScrollBar(ctx, d.x, d.y, total, cur, d.len); // MenuFrame_drawScrollBar @0x62270, 565-exact
+  audit.push({ kind: 'scrollbar', x: d.x, y: d.y, len: d.len, total, cur, step, thumbY });
+}
+
 /** Execute a frozen title/menu plan on a 2D context (240x400 logical).
  *  Centre math mirrors HF_DrawTextAnchorH mode 1: x -= HF_GetWidth/2 via
  *  rope2TextWidth (native advance sum). */
+/**
+ * @param {any} ctx
+ * @param {any} ops
+ * @param {TitleAssets} assets
+ * @returns {any}
+ */
 export function paintRoP2TitlePlan(ctx, ops, assets = {}) {
   validateRoP2TitleAssets(ops, assets);
   ctx.save();
@@ -919,10 +1190,7 @@ export function paintRoP2TitlePlan(ctx, ops, assets = {}) {
         break;
       }
       case 'image': {
-        const img = assets.banks[d.bank][d.child];
-        const [x, y] = applyAnchor(d.x, d.y, img.width, img.height, d.anchor);
-        blit(ctx, img, x, y, (d.alpha ?? 0xff) / 0xff);
-        audit.push({ kind: 'image', bank: d.bank, child: d.child, x: Math.round(x), y: Math.round(y) });
+        paintTitleImageOp(ctx, d, assets, audit);
         break;
       }
       case 'text': {
@@ -930,12 +1198,7 @@ export function paintRoP2TitlePlan(ctx, ops, assets = {}) {
         break;
       }
       case 'sel-rect': {
-        const c = d.selected ? ROP2_SEL_RECT_COLORS.selected : ROP2_SEL_RECT_COLORS.unselected;
-        const [x] = applyAnchor(d.x, d.y, d.w, d.h, d.anchor);
-        assertAlphaPct(ROP2_SEL_RECT_COLORS.alphaPct, 'drawMenuSelRect @0x62e94 mov ip,#0x64'); // PERCENT 100 (never /0xff — 0x64 is not a byte)
-        // drawSelRectColor body 0x62da8..0x62dbc + edge bands 0x62dcc..0x62e38, 565-exact
-        rop2MenuFrameSelRectColor(ctx, x, d.y, d.w, d.h, 0, c.body, c.edges, ROP2_SEL_RECT_COLORS.alphaPct);
-        audit.push({ kind: 'sel-rect', x, y: d.y, w: d.w, h: d.h, selected: !!d.selected });
+        paintTitleSelRectOp(ctx, d, audit);
         break;
       }
       case 'popup-frame': {
@@ -965,12 +1228,7 @@ export function paintRoP2TitlePlan(ctx, ops, assets = {}) {
         break;
       }
       case 'scrollbar': {
-        const total = Math.max(1, (d.maxPage | 0) + 1);
-        const cur = Math.max(1, Math.min(total, (d.page | 0) + 1));
-        const step = Math.trunc(d.len / total); // __aeabi_idiv @0x62294 — no clamp
-        const thumbY = cur === total ? d.y + d.len - step : d.y + (cur - 1) * step;
-        rop2MenuFrameScrollBar(ctx, d.x, d.y, total, cur, d.len); // MenuFrame_drawScrollBar @0x62270, 565-exact
-        audit.push({ kind: 'scrollbar', x: d.x, y: d.y, len: d.len, total, cur, step, thumbY });
+        paintTitleScrollbarOp(ctx, d, audit);
         break;
       }
       case 'line': {
@@ -990,17 +1248,23 @@ export function paintRoP2TitlePlan(ctx, ops, assets = {}) {
   return { kind: ops.kind, audit };
 }
 
-/** MenuFrame_drawRoundLineRect @0x627bc: 1px outline in colourA + inset fill
- *  in colourB, BOTH at alpha percent 0x32 (ldrb [sp,#0x58] @0x627c4), over
+/** MenuFrame_drawRoundLineRect 0x627bc: 1px outline in colourA + inset fill
+ *  in colourB, BOTH at alpha percent 0x32 (ldrb [sp,#0x58] 0x627c4), over
  *  five DM_FillRectAlphaRGB calls (0x62804/0x62858/0x6287c/0x628c0 + the tail
  *  fill). Despite the name the code draws square corners — the port paints
  *  what the code does. Callers pass (x, y, w, h); colours are the decoded
- *  stack words (0x374430 + 0x7d846a @0x748f4/0x75a94, confirmed at the hub
+ *  stack words (0x374430 + 0x7d846a 0x748f4/0x75a94, confirmed at the hub
  *  0x74504, confirm 0x75694, and char 0x2fda8 call sites). */
 export const ROP2_ROUND_LINE_RECT = Object.freeze({
   edge: '#374430', fill: '#7d846a', alphaPct: 0x32,
 });
-export function paintRoP2RoundLineRect(ctx, { x, y, w, h }) {
+/**
+ * @param {any} ctx
+ * @param {{ x: number, y: number, w: number, h: number }} rect
+ * @returns {void}
+ */
+export function paintRoP2RoundLineRect(ctx, rect) {
+  const { x, y, w, h } = rect;
   alphaFraction({ alphaPct: ROP2_ROUND_LINE_RECT.alphaPct }, 'drawRoundLineRect @0x627c4 ldrb alphaPct'); // PERCENT domain — divisor chosen from the field name
   // top / left / right / bottom edges then the inset tail fill (0x62804..0x628c0), 565-exact
   rop2MenuFrameRoundLineRect(ctx, x, y, w, h, ROP2_ROUND_LINE_RECT.edge, ROP2_ROUND_LINE_RECT.fill, ROP2_ROUND_LINE_RECT.alphaPct);
@@ -1008,7 +1272,13 @@ export function paintRoP2RoundLineRect(ctx, { x, y, w, h }) {
 
 /** drawPopupFrame_XYWH 0x62618 style-1 bands (shared helper — acquisition.js
  *  uses the identical band table at a different rect). */
-export function paintRoP2PopupFrameStyle1(ctx, { x, y, w, h, alphaPct }) {
+/**
+ * @param {any} ctx
+ * @param {{ x: number, y: number, w: number, h: number, alphaPct: number }} rect
+ * @returns {void}
+ */
+export function paintRoP2PopupFrameStyle1(ctx, rect) {
+  const { x, y, w, h, alphaPct } = rect;
   alphaFraction({ alphaPct }, 'drawPopupFrame @0x627a8 mov ip,#0x50'); // PERCENT domain — divisor chosen from the field name
   // y..y+2 #898989/#575757/#292929, body (y+3, h-6), then the mirrored rows —
   // MenuFrame_drawPopupFrame_XYWH style 1 (@0x62618), 565-exact.
@@ -1026,19 +1296,19 @@ export function paintRoP2PopupFrameStyle1(ctx, { x, y, w, h, alphaPct }) {
 // the ONE HF call the ORIGINAL makes. text.js LINE_HEIGHT is the same 16.
 const TITLE_ROW_LINE_STEP = ROP2_POPUP_LINE_PITCH;
 
-/** NetMenu consent/failure popups (states 0/1/60, NetMenu_Render @0x6c32c):
+/** NetMenu consent/failure popups (states 0/1/60, NetMenu_Render 0x6c32c):
  *  drawSubMenuTitle (subtitle 3 'network') -> drawPopupFrame_XYWH(0,
- *  CY-0x3f=137, W, 0x54=84, style 1, alpha 0x50) @0x6c360 ->
- *  drawPopupOnlyMsgY (white, _popMsg stash, H2 centred CX, W-0x14) @0x6c398
+ *  CY-0x3f=137, W, 0x54=84, style 1, alpha 0x50) 0x6c360 ->
+ *  drawPopupOnlyMsgY (white, _popMsg stash, H2 centred CX, W-0x14) 0x6c398
  *  at msgY 158 (state!=1: CY-0x3f+0x15) / 168 (state 1: +0x1f) -> two
  *  sel-rects (CX-0x2d=75 / CX+0x2d=165, CY+0x2e=246, 66, 16, 0x11) with
- *  selected = _isAskConn / 1-_isAskConn @0x6c3d4/0x6c410 -> labels
+ *  selected = _isAskConn / 1-_isAskConn 0x6c3d4/0x6c410 -> labels
  *  Text(0,0)='예' / Text(0,1)='아니오' at (75/165, CY+0x31=249), selected
- *  white (mvn #0xff000000) vs 0x4c4c4c (literal @0x6c620) @0x6c45c/0x6c4a0 ->
- *  drawCancel. Touch (checkTouchPoint @0x6a740, selectClear first): LEFT
+ *  white (mvn #0xff000000) vs 0x4c4c4c (literal 0x6c620) 0x6c45c/0x6c4a0 ->
+ *  drawCancel. Touch (checkTouchPoint 0x6a740, selectClear first): LEFT
  *  (CX-0x4e=42, 246, 66, 16) / RIGHT (CX+0xc=132, 246, 66, 16), two-tap on
- *  _isAskConn (0 = cursor on 아니오, default via ChangeNetState(0) @0x6aa30;
- *  1 = cursor on 예). State texts (setPopupMsg @0x6aa30/@0x6aa54, bank 4):
+ *  _isAskConn (0 = cursor on 아니오, default via ChangeNetState(0) 0x6aa30;
+ *  1 = cursor on 예). State texts (setPopupMsg 0x6aa30/0x6aa54, bank 4):
  *  0 -> T_MAINM[23] consent, 1 -> T_MAINM[26] retry, 60 -> T_MAINM[38]. */
 export const ROP2_NET_POPUP = Object.freeze({
   subTitle: 3,
@@ -1055,13 +1325,17 @@ export const ROP2_NET_POPUP = Object.freeze({
 });
 
 /** ROP2_NET_POPUP re-derived from the LIVE _lcdG quad (same deltas: band
- *  @0x6c360, msg @0x6c398, rows/labels/zones as cited on the const). The
+ *  0x6c360, msg 0x6c398, rows/labels/zones as cited on the const). The
  *  connect-prompt words of the OTHER net states (2..: connecting/save/load/
  *  fail notices, drawn via Text_getText(6,..) inside NetMenu_Render
- *  0x6bdf0-0x6bf68) live in bank 6 = t/T_SKT (NetMenu_Init @0x6c7a8
- *  Text_loadText(6,'t/T_SKT' @0x865f0)); the title row-3 route only ever
+ *  0x6bdf0-0x6bf68) live in bank 6 = t/T_SKT (NetMenu_Init 0x6c7a8
+ *  Text_loadText(6,'t/T_SKT' 0x865f0)); the title row-3 route only ever
  *  enters states 0/1/60, which read t/T_MAINM (title-rows-wiring §3). */
 export const ROP2_NET_PROMPT_BANK = 't/T_SKT'; // NetMenu_Init bank 6 (record 1109, 1045 B, 14 entries)
+/**
+ * @param {TitleLcd} lcd
+ * @returns {any}
+ */
 export function rop2NetPopupGeom(lcd = ROP2_TITLE_LCD) {
   const { W, CX, CY } = lcd;
   return Object.freeze({
@@ -1077,16 +1351,16 @@ export function rop2NetPopupGeom(lcd = ROP2_TITLE_LCD) {
   });
 }
 
-/** Cash-shop offline/failure popup (NetMenu state 35, drawCash @0x6b788):
- *  Text(7,11)=T_CASH[11] + Text(0,0)/Text(0,1) via NetMenu_drawTwoSel @0x6af3c
+/** Cash-shop offline/failure popup (NetMenu state 35, drawCash 0x6b788):
+ *  Text(7,11)=T_CASH[11] + Text(0,0)/Text(0,1) via NetMenu_drawTwoSel 0x6af3c
  *  with (msgY 197, frame (0, CY-0x2c=156, W, 0x7a=122) style 1 alpha 0x50,
  *  msg at x 20 W-40-width H2 mode 0, rows CX∓0x26=82/158 w 0x40=64 h 0x11=17
  *  anchor 0x11 at y 312, labels at 315, selected white vs 0x4c4c4c literal
- *  @0x6b14c, cursor _isCashBuy @0xa33c4) -> drawCancel. The subtitle strip
- *  (action 10, left by the row-4 arm @0x63950) DOES draw: NetMenu_drawCash
- *  calls drawSubMenuTitle BEFORE its state switch (@0x6b164), and the
- *  state-35 dispatch slot (@0x6ba98) lands in drawCash (@0x6bcb8).
- *  Touch (states 31-35 arm @0x6a574, selectClear first): (CX-0x46=50,
+ *  0x6b14c, cursor _isCashBuy 0xa33c4) -> drawCancel. The subtitle strip
+ *  (action 10, left by the row-4 arm 0x63950) DOES draw: NetMenu_drawCash
+ *  calls drawSubMenuTitle BEFORE its state switch (0x6b164), and the
+ *  state-35 dispatch slot (0x6ba98) lands in drawCash (0x6bcb8).
+ *  Touch (states 31-35 arm 0x6a574, selectClear first): (CX-0x46=50,
  *  CY+0x6f=311, 64, 17) / (CX+6=126, 311, 64, 17), two-tap on _isCashBuy —
  *  NOTE the zones sit 1px ABOVE the drawn rects (311 vs 312), pinned as
  *  the code has it. */
@@ -1106,9 +1380,13 @@ export const ROP2_CASH_OFFLINE = Object.freeze({
   bodyId: 11,
 });
 
-/** ROP2_CASH_OFFLINE re-derived from the LIVE _lcdG quad (band @0x6bd84 arm,
- *  rows 312=CY+0x70/labels 315=CY+0x73, zones @0x6a574 — msg x 20 is the
+/** ROP2_CASH_OFFLINE re-derived from the LIVE _lcdG quad (band 0x6bd84 arm,
+ *  rows 312=CY+0x70/labels 315=CY+0x73, zones 0x6a574 — msg x 20 is the
  *  literal drawCash left margin, its strWidth W-40 follows the live W). */
+/**
+ * @param {TitleLcd} lcd
+ * @returns {any}
+ */
 export function rop2CashOfflineGeom(lcd = ROP2_TITLE_LCD) {
   const { W, CX, CY } = lcd;
   return Object.freeze({
@@ -1125,7 +1403,7 @@ export function rop2CashOfflineGeom(lcd = ROP2_TITLE_LCD) {
 }
 
 /** NetMenu state 30, the real cash-shop landing rendered by drawCash
- *  @0x6b30c.  The two rows are local catalog purchases; only the subsequent
+ *  0x6b30c.  The two rows are local catalog purchases; only the subsequent
  * network purchase attempt is unavailable in the web build. */
 export const ROP2_CASH_SHOP = Object.freeze({
   subTitle: 10,
@@ -1137,6 +1415,10 @@ export const ROP2_CASH_SHOP = Object.freeze({
   dsc: Object.freeze({ x: 0, y: ROP2_TITLE_LCD.H - 0x3b, w: ROP2_TITLE_LCD.W, h: 0x3b, textX: 10, textY: ROP2_TITLE_LCD.H - 0x32 }),
 });
 
+/**
+ * @param {TitleLcd} lcd
+ * @returns {any}
+ */
 export function rop2CashShopGeom(lcd = ROP2_TITLE_LCD) {
   const { W, H, CX, CY } = lcd;
   return Object.freeze({
@@ -1149,19 +1431,19 @@ export function rop2CashShopGeom(lcd = ROP2_TITLE_LCD) {
   });
 }
 
-/** Title quit popup (QuitApp_Render @0x636c0): drawBack + drawSubMenuTitle
+/** Title quit popup (QuitApp_Render 0x636c0): drawBack + drawSubMenuTitle
  *  (subtitle byte is -1 on the menu, so NO strip) -> drawPopupFrame_XYWH(0,
- *  CY-0x1b=173, W, 0x38=56, style 1, alpha 0x50) @0x63710 -> Text(4,0x25)=
- *  T_MAINM[37] white H1 centred (CX, CY-0xb=189, strWidth 1000) @0x6374c ->
+ *  CY-0x1b=173, W, 0x38=56, style 1, alpha 0x50) 0x63710 -> Text(4,0x25)=
+ *  T_MAINM[37] white H1 centred (CX, CY-0xb=189, strWidth 1000) 0x6374c ->
  *  sel-rects (CX-0x2f=73 / CX+0x2f=167, CY+0x33=251, 66, 16, 0x11) selected =
- *  _isQuitGame / 1-_isQuitGame @0x6378c/0x637c8 -> labels Text(0,0)/Text(0,1)
- *  at (73/167, CY+0x36=254) white vs 0x5c6050 (literal @0x63898) @0x63820/
- *  0x63864 -> drawCancel. Touch (@0x63138, selectClear first, NO subtitle
+ *  _isQuitGame / 1-_isQuitGame 0x6378c/0x637c8 -> labels Text(0,0)/Text(0,1)
+ *  at (73/167, CY+0x36=254) white vs 0x5c6050 (literal 0x63898) 0x63820/
+ *  0x63864 -> drawCancel. Touch (0x63138, selectClear first, NO subtitle
  *  band): (CX-0x50=40, 251, 66, 16) / (CX+0xe=134, 251, 66, 16), two-tap on
- *  _isQuitGame (0 = cursor on 아니오, default via OnMsgOpen @0x63350).
+ *  _isQuitGame (0 = cursor on 아니오, default via OnMsgOpen 0x63350).
  *  NOTE: ROP2_QUIT_CONFIRM.buttons (secondary.js) carries 91/149 — that is a
- *  0x2f-read-as-29 misdecode; BOTH QuitGame_Render @0x4849c/0x484d8 and
- *  QuitApp_Render @0x63760/0x6379c use CX∓0x2f = 73/167, and the zones match
+ *  0x2f-read-as-29 misdecode; BOTH QuitGame_Render 0x4849c/0x484d8 and
+ *  QuitApp_Render 0x63760/0x6379c use CX∓0x2f = 73/167, and the zones match
  *  the drawn rects exactly. This const pins the true words (sibling-owned
  *  model flagged in .analysis/rop2/title-rows-wiring.md, not touched). */
 export const ROP2_QUIT_APP = Object.freeze({
@@ -1178,8 +1460,12 @@ export const ROP2_QUIT_APP = Object.freeze({
   bodyId: 37,
 });
 
-/** ROP2_QUIT_APP re-derived from the LIVE _lcdG quad (band @0x63710, msg
- *  @0x6374c, rows/labels @0x63760-0x63864, zones @0x63138). */
+/** ROP2_QUIT_APP re-derived from the LIVE _lcdG quad (band 0x63710, msg
+ *  0x6374c, rows/labels 0x63760-0x63864, zones 0x63138). */
+/**
+ * @param {TitleLcd} lcd
+ * @returns {any}
+ */
 export function rop2QuitAppGeom(lcd = ROP2_TITLE_LCD) {
   const { W, CX, CY } = lcd;
   return Object.freeze({
@@ -1195,14 +1481,14 @@ export function rop2QuitAppGeom(lcd = ROP2_TITLE_LCD) {
   });
 }
 
-/** Title-help page-touch zones (MenuFrame_touchPageText @0x61e60 over the
- *  initPageText @0x61f94 struct HelpMenu_setText @0x45f28 installs, scroll
+/** Title-help page-touch zones (MenuFrame_touchPageText 0x61e60 over the
+ *  initPageText 0x61f94 struct HelpMenu_setText 0x45f28 installs, scroll
  *  triple (222, 222, 80)):
  *  body box (24, 212, 190, 62) -> next page (0x38); up arrow ([0x28]-4,
  *  [0x2a]-9 = 218, 213, 10, 20) -> prev page (0x32); down arrow (218,
  *  [0x2c]+[0x2a]-11 = 80+222-11 = 291, 10, 20) -> next page. Checked
  *  body -> up -> down, AFTER selectClear, BEFORE selectSubTitle
- *  (@0x45fc4 order). */
+ *  (0x45fc4 order). */
 export const ROP2_TITLE_HELP_TOUCH = Object.freeze({
   // ORIGINAL-BUG P2-S08-R2-05: body hit box is 62px tall while drawPageText paints six
   // 16px lines (the sixth at y 292..302), so the visible last line is not tappable.
@@ -1211,6 +1497,10 @@ export const ROP2_TITLE_HELP_TOUCH = Object.freeze({
   down: Object.freeze({ x: 218, y: 291, w: 10, h: 20 }),
 });
 
+/**
+ * @param {TitleLcd} lcd
+ * @returns {any}
+ */
 export function rop2TitleHelpTouchGeom(lcd = ROP2_TITLE_LCD) {
   if (lcd === ROP2_TITLE_LCD) return ROP2_TITLE_HELP_TOUCH;
   const { CX, CY } = lcd;
@@ -1223,7 +1513,14 @@ export function rop2TitleHelpTouchGeom(lcd = ROP2_TITLE_LCD) {
 
 /** Net-popup hit test: 'yes' | 'no' | -1 (QuitApp/NetMenu two-tap shape —
  *  the cursor byte lives in the host, like the confirm cursor). */
-export function netPopupZoneAt(x, y, { lcdW, lcdH } = {}) {
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {TitleLcdWords} opts
+ * @returns {(string|number)}
+ */
+export function netPopupZoneAt(x, y, opts = {}) {
+  const { lcdW, lcdH } = opts;
   const lcd = resolveTitleLcd(null, lcdW, lcdH);
   const g = lcd === ROP2_TITLE_LCD ? ROP2_NET_POPUP : rop2NetPopupGeom(lcd);
   if (pointInZoneRoP2(x, y, g.zones.yes)) return 'yes';
@@ -1239,7 +1536,14 @@ export function netPopupZoneAt(x, y, { lcdW, lcdH } = {}) {
  *  row. Detail states 31/32 draw from y=311 and keep the native
  *  zone unshifted; callers pass the current screen so the shared host
  *  zone stays exact per screen. */
-export function cashOfflineZoneAt(x, y, { lcdW, lcdH, policy, screen } = {}) {
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {{ lcdW?: number, lcdH?: number, policy?: any, screen?: string }} opts
+ * @returns {(string|number)}
+ */
+export function cashOfflineZoneAt(x, y, opts = {}) {
+  const { lcdW, lcdH, policy, screen } = opts;
   const lcd = resolveTitleLcd(null, lcdW, lcdH);
   const g = lcd === ROP2_TITLE_LCD ? ROP2_CASH_OFFLINE : rop2CashOfflineGeom(lcd);
   const nativeHit = pointInZoneRoP2(x, y, g.zones.yes) ? 'yes' : (pointInZoneRoP2(x, y, g.zones.no) ? 'no' : -1);
@@ -1253,8 +1557,14 @@ export function cashOfflineZoneAt(x, y, { lcdW, lcdH, policy, screen } = {}) {
   return nativeHit;
 }
 
-/** State-30 item row hit test (NetMenu_checkTouchPoint @0x6a778): two
+/** State-30 item row hit test (NetMenu_checkTouchPoint 0x6a778): two
  *  142x22 rows at (CX-71,CY-51+28*i). */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {any} lcd
+ * @returns {number}
+ */
 export function cashShopRowAt(x, y, lcd = ROP2_TITLE_LCD) {
   const g = rop2CashShopGeom(resolveTitleLcd(lcd));
   for (let i = 0; i < g.count; i += 1) {
@@ -1265,7 +1575,14 @@ export function cashShopRowAt(x, y, lcd = ROP2_TITLE_LCD) {
 
 /** Title-help page-touch hit test: 'body' | 'up' | 'down' | -1 (native
  *  check order body -> up -> down). */
-export function titleHelpPageAt(x, y, { lcdW, lcdH, policy } = {}) {
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {TitleLcdPolicyWords} opts
+ * @returns {(string|number)}
+ */
+export function titleHelpPageAt(x, y, opts = {}) {
+  const { lcdW, lcdH, policy } = opts;
   const t = rop2TitleHelpTouchGeom(resolveTitleLcd(null, lcdW, lcdH));
   if (pointInZoneRoP2(x, y, t.body)) return 'body';
   if (pointInZoneRoP2(x, y, { ...t.body, h: 90 })
@@ -1277,12 +1594,17 @@ export function titleHelpPageAt(x, y, { lcdW, lcdH, policy } = {}) {
   return -1;
 }
 
-function rowPairOps(rows, labels, selIsYes, yesText, noText, notes, bankName) {
+/**
+ * @param {any} opts
+ * @returns {any[]}
+ */
+function rowPairOps(opts) {
+  const { rows, labels, selIsYes, yesText, noText, notes, bankName } = opts;
   const pair = [
     { x: rows.x0, text: yesText, selected: selIsYes },
     { x: rows.x1, text: noText, selected: !selIsYes },
   ];
-  const draws = pair.map(({ x, selected }) => ({
+  /** @type {any[]} */ const draws = pair.map(({ x, selected }) => ({
     kind: 'sel-rect', x, y: rows.y, w: rows.w, h: rows.h, anchor: rows.anchor, selected,
   }));
   pair.forEach(({ x, text, selected }, i) => {
@@ -1300,6 +1622,11 @@ function rowPairOps(rows, labels, selIsYes, yesText, noText, notes, bankName) {
 
 const POPUP_COLOR_ESCAPE = new Map(Object.entries(ROPE2_COLOR).map(([esc, col]) => [col, esc]));
 
+/**
+ * @param {ReadonlyArray<any>} items
+ * @param {string} defaultColor
+ * @returns {string}
+ */
 function formatPopupLineWithColors(items, defaultColor = '#ffffff') {
   let str = '';
   let curColor = defaultColor;
@@ -1317,6 +1644,13 @@ function formatPopupLineWithColors(items, defaultColor = '#ffffff') {
   return str;
 }
 
+/**
+ * @param {any} msg
+ * @param {string} bodyText
+ * @param {string} bodyName
+ * @param {string[]} notes
+ * @returns {any[]}
+ */
 function popupBodyOps(msg, bodyText, bodyName, notes) {
   const width = msg.strWidth ?? 200;
   const defaultColor = msg.color ?? '#ffffff';
@@ -1331,12 +1665,17 @@ function popupBodyOps(msg, bodyText, bodyName, notes) {
 /** NetMenu consent/failure frame. `netState` 0/1 (60 renders as 0's msg row);
  *  `askConn` = _isAskConn cursor byte (0 cursor on 아니오, 1 on 예);
  *  `bodyText` = raw T_MAINM string; `labels` = [yes, no] strings. */
-export function describeRoP2NetPopupDraw({ netState = 0, askConn = 0, bodyText = '', labels = null, subCell = 0, lcdW, lcdH } = {}) {
+/**
+ * @param {{ netState?: number, askConn?: number, bodyText?: string, labels?: any, subCell?: number, lcdW?: number, lcdH?: number }} opts
+ * @returns {any}
+ */
+export function describeRoP2NetPopupDraw(opts = {}) {
+  const { netState = 0, askConn = 0, bodyText = '', labels = null, subCell = 0, lcdW, lcdH } = opts;
   const lcd = resolveTitleLcd(null, lcdW, lcdH);
   const p = lcd === ROP2_TITLE_LCD ? ROP2_NET_POPUP : rop2NetPopupGeom(lcd);
   requirePlan(netState === 0 || netState === 1 || netState === 60, `net popup state ${netState}`);
   requirePlan(askConn === 0 || askConn === 1, `net popup cursor ${askConn}`);
-  const notes = [];
+  /** @type {string[]} */ const notes = [];
   const draws = [{ kind: 'menu-backdrop' }];
   draws.push(subTitleOp(p.subTitle, subCell, lcd));
   draws.push({ kind: 'popup-frame', ...p.band });
@@ -1344,80 +1683,133 @@ export function describeRoP2NetPopupDraw({ netState = 0, askConn = 0, bodyText =
   const bodyId = netState === 1 ? p.bodyIds.failed : (netState === 60 ? p.bodyIds.limit : p.bodyIds.consent);
   draws.push(...popupBodyOps(msg, bodyText, `${p.bodyBank}#${bodyId}`, notes));
   const [yesText, noText] = Array.isArray(labels) ? labels : [];
-  draws.push(...rowPairOps(p.rows, p.labels, askConn === 1, yesText, noText, notes, p.labels.bank));
+  draws.push(...rowPairOps({ rows: p.rows, labels: p.labels, selIsYes: askConn === 1, yesText, noText, notes, bankName: p.labels.bank }));
   return { kind: 'rop2-net-popup', netState, askConn, draws, notes };
+}
+
+/** Native ownership byte for one cash-shop row (drawCash 0x6b370). */
+/**
+ * @param {any[]} own
+ * @param {number} i
+ * @returns {boolean}
+ */
+function cashShopOwnedRow(own, i) {
+  return own[i] === true || own[i] === 1;
+}
+
+/** Price/owned-label text op for one cash-shop row, or its missing note. */
+/**
+ * @param {any} ctx
+ * @returns {void}
+ */
+function appendCashShopPriceOp(ctx) {
+  const { draws, notes, p, y, selected, ownedRow, price, ownedLabel } = ctx;
+  const priceText = ownedRow ? String(ownedLabel ?? '') : String(price ?? '');
+  if (priceText.length === 0) {
+    notes.push(`text-missing:t/T_CASH#${ownedRow ? 3 : 2} (cash price/owned)`);
+    return;
+  }
+  // NetMenu_drawCash @0x6b448-0x6b4ac: an owned row's T_CASH[3] 보유
+  // uses HF_SetColor(0x7b986b); unowned uses selected white / plain #565656.
+  const priceColor = ownedRow
+    ? (p.price.owned ?? '#7b986b')
+    : (selected ? p.price.selected : p.price.plain);
+  draws.push({ kind: 'text', x: p.price.x, y: y + p.price.dy, text: priceText, color: priceColor, mode: p.price.mode });
+}
+
+/** All ops for one cash-shop row (alpha-rect + icon + name + price). */
+/**
+ * @param {any} ctx
+ * @returns {void}
+ */
+function appendCashShopRow(ctx) {
+  const { draws, notes, p, i, sel, names, own, price, ownedLabel } = ctx;
+  const selected = i === sel;
+  const ownedRow = cashShopOwnedRow(own, i);
+  const y = p.rows.y + p.rows.step * i;
+  draws.push({
+    kind: 'alpha-rect', x: p.rows.x, y, w: p.rows.w, h: p.rows.h,
+    alphaPct: p.rows.alphaPct, rgb: selected ? '#7a7d6d' : (ownedRow ? '#333333' : '#383c32'),
+  });
+  draws.push({ kind: 'image', bank: p.icon.bank, child: p.icon.child0 + i, x: p.icon.x, y: y + p.icon.dy, anchor: p.icon.anchor, alpha: 0xff });
+  if (String(names[i] ?? '').length > 0) {
+    draws.push({ kind: 'text', x: p.name.x, y: y + p.name.dy, text: String(names[i]), color: selected ? p.name.selected : p.name.plain, mode: p.name.mode });
+  } else notes.push(`text-missing:t/T_CASH#${i} (cash item)`);
+  appendCashShopPriceOp({ draws, notes, p, y, selected, ownedRow, price, ownedLabel });
+}
+
+/** The cash-shop description box for the selected row; suppressed when sel < 0. */
+/**
+ * @param {any} ctx
+ * @returns {void}
+ */
+function appendCashShopDescription(ctx) {
+  const { draws, notes, p, sel, dsc } = ctx;
+  if (sel < 0) return;
+  draws.push({ kind: 'dsc-box', x: p.dsc.x, y: p.dsc.y, w: p.dsc.w, h: p.dsc.h });
+  const body = String(dsc[sel] ?? '');
+  if (body.length === 0) {
+    notes.push(`text-missing:t/T_CASH#${4 + sel} (cash description)`);
+    return;
+  }
+  body.split(';').forEach((text, i) => {
+    if (text.length > 0) draws.push({ kind: 'text', x: p.dsc.textX, y: p.dsc.textY + i * TITLE_ROW_LINE_STEP, text, color: '#ffffff', mode: 'left' });
+  });
 }
 
 /** Cash shop (NetMenu state 30).  `labels` are T_CASH[0..1], `price` is
  * T_CASH[2], and descriptions are T_CASH[4..5]. `owned` is the per-row
- * native ownership byte (drawCash @0x6b370 reads it; zero branches to
- * @0x6b984): an owned unselected row fills #333333 (@0x6b9c8), a
- * clear-owned (unowned) one #383c32 (@0x6b9dc); selected is #7a7d6d
- * (@0x6b9d4) either way. An owned row prints T_CASH[3] (보유) in place of
- * the price (@0x6b454..0x6b468); `sel === -1` is the native both-owned state
- * (NetMenu_OnStateMsgOpen @0x6c9c8..0x6c9f4 stores -1): no row is selected
- * and the description box is suppressed (@0x6b8e4..0x6b908). */
-export function describeRoP2CashShopDraw({ sel = 0, labels = null, price = '', ownedLabel = '', descriptions = null, owned = null, subCell = 0, lcdW, lcdH } = {}) {
+ * native ownership byte (drawCash 0x6b370 reads it; zero branches to
+ * 0x6b984): an owned unselected row fills #333333 (0x6b9c8), a
+ * clear-owned (unowned) one #383c32 (0x6b9dc); selected is #7a7d6d
+ * (0x6b9d4) either way. An owned row prints T_CASH[3] (보유) in place of
+ * the price (0x6b454..0x6b468); `sel === -1` is the native both-owned state
+ * (NetMenu_OnStateMsgOpen 0x6c9c8..0x6c9f4 stores -1): no row is selected
+ * and the description box is suppressed (0x6b8e4..0x6b908). */
+/**
+ * @param {{ sel?: number, labels?: any, price?: string, ownedLabel?: string, descriptions?: any, owned?: any, subCell?: number, lcdW?: number, lcdH?: number }} opts
+ * @returns {any}
+ */
+export function describeRoP2CashShopDraw(opts = {}) {
+  const { sel = 0, labels = null, price = '', ownedLabel = '', descriptions = null, owned = null, subCell = 0, lcdW, lcdH } = opts;
   const lcd = resolveTitleLcd(null, lcdW, lcdH);
   const p = lcd === ROP2_TITLE_LCD ? ROP2_CASH_SHOP : rop2CashShopGeom(lcd);
   requirePlan(Number.isInteger(sel) && sel >= -1 && sel < p.count, `cash shop cursor ${sel}`);
   const names = Array.isArray(labels) ? labels : [];
   const dsc = Array.isArray(descriptions) ? descriptions : [];
   const own = Array.isArray(owned) ? owned : [];
-  const notes = [];
+  /** @type {string[]} */ const notes = [];
   const draws = [{ kind: 'menu-backdrop' }, subTitleOp(p.subTitle, subCell, lcd)];
   for (let i = 0; i < p.count; i += 1) {
-    const selected = i === sel;
-    const ownedRow = own[i] === true || own[i] === 1;
-    const y = p.rows.y + p.rows.step * i;
-    draws.push({
-      kind: 'alpha-rect', x: p.rows.x, y, w: p.rows.w, h: p.rows.h,
-      alphaPct: p.rows.alphaPct, rgb: selected ? '#7a7d6d' : (ownedRow ? '#333333' : '#383c32'),
-    });
-    draws.push({ kind: 'image', bank: p.icon.bank, child: p.icon.child0 + i, x: p.icon.x, y: y + p.icon.dy, anchor: p.icon.anchor, alpha: 0xff });
-    if (String(names[i] ?? '').length > 0) {
-      draws.push({ kind: 'text', x: p.name.x, y: y + p.name.dy, text: String(names[i]), color: selected ? p.name.selected : p.name.plain, mode: p.name.mode });
-    } else notes.push(`text-missing:t/T_CASH#${i} (cash item)`);
-    const priceText = ownedRow ? String(ownedLabel ?? '') : String(price ?? '');
-    if (priceText.length > 0) {
-      // NetMenu_drawCash @0x6b448-0x6b4ac: an owned row's T_CASH[3] 보유
-      // uses HF_SetColor(0x7b986b); unowned uses selected white / plain #565656.
-      const priceColor = ownedRow
-        ? (p.price.owned ?? '#7b986b')
-        : (selected ? p.price.selected : p.price.plain);
-      draws.push({ kind: 'text', x: p.price.x, y: y + p.price.dy, text: priceText, color: priceColor, mode: p.price.mode });
-    } else notes.push(`text-missing:t/T_CASH#${ownedRow ? 3 : 2} (cash price/owned)`);
+    appendCashShopRow({ draws, notes, p, i, sel, names, own, price, ownedLabel });
   }
-  if (sel >= 0) {
-    draws.push({ kind: 'dsc-box', x: p.dsc.x, y: p.dsc.y, w: p.dsc.w, h: p.dsc.h });
-    const body = String(dsc[sel] ?? '');
-    if (body.length > 0) {
-      body.split(';').forEach((text, i) => {
-        if (text.length > 0) draws.push({ kind: 'text', x: p.dsc.textX, y: p.dsc.textY + i * TITLE_ROW_LINE_STEP, text, color: '#ffffff', mode: 'left' });
-      });
-    } else notes.push(`text-missing:t/T_CASH#${4 + sel} (cash description)`);
-  }
-  return { kind: 'rop2-cash-shop', cashState: 30, sel, owned: [own[0] === true || own[0] === 1, own[1] === true || own[1] === 1], draws, notes };
+  appendCashShopDescription({ draws, notes, p, sel, dsc });
+  return { kind: 'rop2-cash-shop', cashState: 30, sel, owned: [cashShopOwnedRow(own, 0), cashShopOwnedRow(own, 1)], draws, notes };
 }
 
 /** Cash-shop offline frame (NetMenu state 35). `cashBuy` = _isCashBuy cursor
  *  byte (native always arrives 1 — the attempt needed 예; 0 cursor on 아니오);
  *  `bodyText` = raw T_CASH[11] string; `labels` = [yes, no] strings. */
-export function describeRoP2CashOfflineDraw({ cashBuy = 1, bodyText = '', labels = null, subCell = 0, lcdW, lcdH } = {}) {
+/**
+ * @param {{ cashBuy?: number, bodyText?: string, labels?: any, subCell?: number, lcdW?: number, lcdH?: number }} opts
+ * @returns {any}
+ */
+export function describeRoP2CashOfflineDraw(opts = {}) {
+  const { cashBuy = 1, bodyText = '', labels = null, subCell = 0, lcdW, lcdH } = opts;
   const lcd = resolveTitleLcd(null, lcdW, lcdH);
   const p = lcd === ROP2_TITLE_LCD ? ROP2_CASH_OFFLINE : rop2CashOfflineGeom(lcd);
   requirePlan(cashBuy === 0 || cashBuy === 1, `cash offline cursor ${cashBuy}`);
-  const notes = [];
+  /** @type {string[]} */ const notes = [];
   const draws = [{ kind: 'menu-backdrop' }, subTitleOp(p.subTitle, subCell, lcd)];
   draws.push({ kind: 'popup-frame', ...p.band });
   draws.push(...popupBodyOps(p.msg, bodyText, `${p.bodyBank}#${p.bodyId}`, notes));
   const [yesText, noText] = Array.isArray(labels) ? labels : [];
-  draws.push(...rowPairOps(p.rows, p.labels, cashBuy === 1, yesText, noText, notes, p.labels.bank));
+  draws.push(...rowPairOps({ rows: p.rows, labels: p.labels, selIsYes: cashBuy === 1, yesText, noText, notes, bankName: p.labels.bank }));
   return { kind: 'rop2-cash-offline', cashBuy, draws, notes };
 }
 
-/** NetMenu_buySuc @0x6ab28 success screens (states 37/38, drawCash
- *  @0x6b1a4): frame (0,CY-0x27=161,W,0x31=49) style 1 alpha 0x50; the bought
+/** NetMenu_buySuc 0x6ab28 success screens (states 37/38, drawCash
+ *  0x6b1a4): frame (0,CY-0x27=161,W,0x31=49) style 1 alpha 0x50; the bought
  *  item icon ItemData_DrawItemIcon(130+item) centred at (CX-0x35=67,
  *  161+0x15=182); its T_CASH[0/1] name centred at (CX+0xa=130, 172); the
  *  T_CASH[9] line at (130,188); a black 80% band (0,CY+0x6d=309,W,0x1c=28);
@@ -1433,6 +1825,10 @@ export const ROP2_CASH_SUCCESS = Object.freeze({
   note: Object.freeze({ x: ROP2_TITLE_LCD.CX, y: ROP2_TITLE_LCD.CY + 0x76, color: '#ffffff', mode: 'center' }),
 });
 
+/**
+ * @param {any} lcd
+ * @returns {any}
+ */
 function rop2CashSuccessGeom(lcd = ROP2_TITLE_LCD) {
   if (lcd === ROP2_TITLE_LCD) return ROP2_CASH_SUCCESS;
   const { W, CX, CY } = lcd;
@@ -1447,11 +1843,16 @@ function rop2CashSuccessGeom(lcd = ROP2_TITLE_LCD) {
   });
 }
 
-export function describeRoP2CashSuccessDraw({ item = 0, name = '', lineText = '', noteText = '', subCell = 0, lcdW, lcdH } = {}) {
+/**
+ * @param {{ item?: number, name?: string, lineText?: string, noteText?: string, subCell?: number, lcdW?: number, lcdH?: number }} opts
+ * @returns {any}
+ */
+export function describeRoP2CashSuccessDraw(opts = {}) {
+  const { item = 0, name = '', lineText = '', noteText = '', subCell = 0, lcdW, lcdH } = opts;
   requirePlan(item === 0 || item === 1, `cash success item ${item}`);
   const lcd = resolveTitleLcd(null, lcdW, lcdH);
   const p = rop2CashSuccessGeom(lcd);
-  const notes = [];
+  /** @type {string[]} */ const notes = [];
   const draws = [{ kind: 'menu-backdrop' }, subTitleOp(p.subTitle, subCell, lcd)];
   draws.push({ kind: 'popup-frame', ...p.band });
   draws.push({ kind: 'image', bank: p.icon.bank, child: p.icon.base + item, x: p.icon.x, y: p.icon.y, anchor: p.icon.anchor });
@@ -1465,14 +1866,14 @@ export function describeRoP2CashSuccessDraw({ item = 0, name = '', lineText = ''
   return { kind: 'rop2-cash-success', cashState: 37 + item, item, draws, notes };
 }
 
-/** Cash purchase detail (NetMenu states 31/32, drawCash @0x6b4fc): the
+/** Cash purchase detail (NetMenu states 31/32, drawCash 0x6b4fc): the
  *  selected-row header redrawn 5px up — FillRectAlphaRGB
- *  (CX-0x47=49, CY-0x38=144, 0x8e=142, 0x16=22, 0x46, #7a7d6d @0x6b9d4),
- *  the item icon (ItemData_DrawItemIcon @0x56794 at CX-0x34=68, 144+11),
+ *  (CX-0x47=49, CY-0x38=144, 0x8e=142, 0x16=22, 0x46, #7a7d6d 0x6b9d4),
+ *  the item icon (ItemData_DrawItemIcon 0x56794 at CX-0x34=68, 144+11),
  *  the name Text(7,item) #fdff9a centred at CX-7=113, the price Text(7,2)
  *  white centred at CX+0x2d=165 (both y 144+6=150) — then drawTwoSel with
  *  msg T_CASH[6], 예/아니오, msgY CY-3=197, frame (0, CY-0x13=181, W,
- *  0x6c=108), and the state-30 subtitle 10 (drawCash @0x6b164). `item` is
+ *  0x6c=108), and the state-30 subtitle 10 (drawCash 0x6b164). `item` is
  *  the chosen shop row (state 31+item). */
 export const ROP2_CASH_DETAIL = Object.freeze({
   subTitle: 10,
@@ -1486,6 +1887,10 @@ export const ROP2_CASH_DETAIL = Object.freeze({
   labels: Object.freeze({ y: 314, colorSelected: '#ffffff', colorUnselected: '#4c4c4c', mode: 'center', bank: 't/T_SYS', ids: Object.freeze([0, 1]) }),
 });
 
+/**
+ * @param {any} lcd
+ * @returns {any}
+ */
 function rop2CashDetailGeom(lcd = ROP2_TITLE_LCD) {
   if (lcd === ROP2_TITLE_LCD) return ROP2_CASH_DETAIL;
   const { W, CX, CY } = lcd;
@@ -1502,12 +1907,17 @@ function rop2CashDetailGeom(lcd = ROP2_TITLE_LCD) {
   });
 }
 
-export function describeRoP2CashDetailDraw({ item = 0, name = '', price = '', msgText = '', labels = null, cashBuy = 1, subCell = 0, lcdW, lcdH } = {}) {
+/**
+ * @param {{ item?: number, name?: string, price?: string, msgText?: string, labels?: any, cashBuy?: number, subCell?: number, lcdW?: number, lcdH?: number }} opts
+ * @returns {any}
+ */
+export function describeRoP2CashDetailDraw(opts = {}) {
+  const { item = 0, name = '', price = '', msgText = '', labels = null, cashBuy = 1, subCell = 0, lcdW, lcdH } = opts;
   requirePlan(item === 0 || item === 1, `cash detail item ${item}`);
   requirePlan(cashBuy === 0 || cashBuy === 1, `cash detail cursor ${cashBuy}`);
   const lcd = resolveTitleLcd(null, lcdW, lcdH);
   const p = rop2CashDetailGeom(lcd);
-  const notes = [];
+  /** @type {string[]} */ const notes = [];
   const draws = [{ kind: 'menu-backdrop' }, subTitleOp(p.subTitle, subCell, lcd)];
   draws.push({ kind: 'alpha-rect', ...p.headBox });
   // ItemData_DrawItemIcon @0x56794 passes anchor 0x12 to Gbm_DrawGbmImg
@@ -1518,15 +1928,15 @@ export function describeRoP2CashDetailDraw({ item = 0, name = '', price = '', ms
   draws.push({ kind: 'popup-frame', ...p.band });
   draws.push(...popupBodyOps(p.msg, msgText, 't/T_CASH#6', notes));
   const [yesText, noText] = Array.isArray(labels) ? labels : [];
-  draws.push(...rowPairOps(p.rows, p.labels, cashBuy === 1, yesText, noText, notes, p.labels.bank));
+  draws.push(...rowPairOps({ rows: p.rows, labels: p.labels, selIsYes: cashBuy === 1, yesText, noText, notes, bankName: p.labels.bank }));
   return { kind: 'rop2-cash-detail', cashState: 31 + item, item, cashBuy, draws, notes };
 }
 
 /** Cash purchase confirms (NetMenu states 33/34): drawTwoSel over the
- *  state-35 frame (0, CY-0x2c=156, W, 0x7a=122 — the shared tail @0x6b6fc)
+ *  state-35 frame (0, CY-0x2c=156, W, 0x7a=122 — the shared tail 0x6b6fc)
  *  with per-state msg rows: 33 = msg T_CASH[7], 확인/취소, msgY CY-0xf=185
- *  (@0x6b6f8); 34 = msg T_CASH[8], *확인/취소, msgY CY-9=191 (@0x6b780).
- *  Rows/labels/cancel match state 35; subtitle 10 draws (@0x6b164). */
+ *  (0x6b6f8); 34 = msg T_CASH[8], *확인/취소, msgY CY-9=191 (0x6b780).
+ *  Rows/labels/cancel match state 35; subtitle 10 draws (0x6b164). */
 export const ROP2_CASH_CONFIRM = Object.freeze({
   subTitle: 10,
   band: Object.freeze({ x: 0, y: 156, w: 240, h: 122, style: 1, alphaPct: 0x50 }),
@@ -1538,6 +1948,10 @@ export const ROP2_CASH_CONFIRM = Object.freeze({
   labels: Object.freeze({ y: 315, colorSelected: '#ffffff', colorUnselected: '#4c4c4c', mode: 'center', bank: 't/T_CASH' }),
 });
 
+/**
+ * @param {any} lcd
+ * @returns {any}
+ */
 function rop2CashConfirmGeom(lcd = ROP2_TITLE_LCD) {
   if (lcd === ROP2_TITLE_LCD) return ROP2_CASH_CONFIRM;
   const { W, CX, CY } = lcd;
@@ -1551,49 +1965,59 @@ function rop2CashConfirmGeom(lcd = ROP2_TITLE_LCD) {
   });
 }
 
-export function describeRoP2CashConfirmDraw({ variant = 33, msgText = '', labels = null, cashBuy = 1, subCell = 0, lcdW, lcdH } = {}) {
+/**
+ * @param {{ variant?: number, msgText?: string, labels?: any, cashBuy?: number, subCell?: number, lcdW?: number, lcdH?: number }} opts
+ * @returns {any}
+ */
+export function describeRoP2CashConfirmDraw(opts = {}) {
+  const { variant = 33, msgText = '', labels = null, cashBuy = 1, subCell = 0, lcdW, lcdH } = opts;
   requirePlan(variant === 33 || variant === 34, `cash confirm state ${variant}`);
   requirePlan(cashBuy === 0 || cashBuy === 1, `cash confirm cursor ${cashBuy}`);
   const lcd = resolveTitleLcd(null, lcdW, lcdH);
   const p = rop2CashConfirmGeom(lcd);
-  const notes = [];
+  /** @type {string[]} */ const notes = [];
   const draws = [{ kind: 'menu-backdrop' }, subTitleOp(p.subTitle, subCell, lcd)];
   draws.push({ kind: 'popup-frame', ...p.band });
   draws.push(...popupBodyOps({ x: 20, y: p.msgY[variant], color: '#ffffff', mode: 'left', lineHeight: TITLE_ROW_LINE_STEP, strWidth: p.msgStrWidth }, msgText, `t/T_CASH#${variant === 33 ? 7 : 8}`, notes));
   const [yesText, noText] = Array.isArray(labels) ? labels : [];
   const rowLabels = { ...p.labels, ids: variant === 33 ? [12, 13] : [28, 13] };
-  draws.push(...rowPairOps(p.rows, rowLabels, cashBuy === 1, yesText, noText, notes, p.labels.bank));
+  draws.push(...rowPairOps({ rows: p.rows, labels: rowLabels, selIsYes: cashBuy === 1, yesText, noText, notes, bankName: p.labels.bank }));
   return { kind: 'rop2-cash-confirm', cashState: variant, cashBuy, draws, notes };
 }
 
-/** NetMenu connecting screen (state 2, NetMenu_Render @0x6c2a4): the popup
- *  frame (0, CY-0x3f=137, W, 0x6a=106) style 1 alpha 0x50 (@0x6c2bc/
- *  @0x6c2cc) plus the SPR_CONN action-0 cell at (CX, CY) anchor 0x12
- *  (SP_drawSprite @0x71fc4; Network_CheckConnTime @0x6978c drives the
+/** NetMenu connecting screen (state 2, NetMenu_Render 0x6c2a4): the popup
+ *  frame (0, CY-0x3f=137, W, 0x6a=106) style 1 alpha 0x50 (0x6c2bc/
+ *  0x6c2cc) plus the SPR_CONN action-0 cell at (CX, CY) anchor 0x12
+ *  (SP_drawSprite 0x71fc4; Network_CheckConnTime 0x6978c drives the
  *  async timeout/error path). No subtitle strip on this state; the cancel
- *  corner paints (drawCancel tail @0x6c324). Natively the state-2 touch arm
- *  (@0x6a868) runs selectClear only and the key arm (@0x6cd78) ignores every
+ *  corner paints (drawCancel tail 0x6c324). Natively the state-2 touch arm
+ *  (0x6a868) runs selectClear only and the key arm (0x6cd78) ignores every
  *  code; owner-approved ROP2-B04 makes that drawn control cancel. `connCell`
  *  cycles 0..3 (SPR_CONN action-0 maxFrame; Render bumps the cell byte every
- *  frame @0x6c31c, drawSprite wraps). */
+ *  frame 0x6c31c, drawSprite wraps). */
 export const ROP2_NET_CONNECTING = Object.freeze({
   band: Object.freeze({ x: 0, y: ROP2_TITLE_LCD.CY - 0x3f, w: ROP2_TITLE_LCD.W, h: 106, style: 1, alphaPct: 0x50 }),
   sprite: Object.freeze({ sprite: 'CONN', action: 0, dir: 0, x: ROP2_TITLE_LCD.CX, y: ROP2_TITLE_LCD.CY, flags: 0x12 }),
   cells: 4,
-  /** Network_CheckConnTime @0x6978c: elapsed > 60000 ms (0xEA60) selects
-   *  Network_Error; MyTimer_setFrameRateNet @0x68b58 makes the network menus
-   *  run at 5 fps (200 ms per rendered frame, @0x68af8 1000/FPS). */
+  /** Network_CheckConnTime 0x6978c: elapsed > 60000 ms (0xEA60) selects
+   *  Network_Error; MyTimer_setFrameRateNet 0x68b58 makes the network menus
+   *  run at 5 fps (200 ms per rendered frame, 0x68af8 1000/FPS). */
   offlineTimeoutMs: 60000,
   frameMs: 200,
   // S23 name for the same 5 fps network frame (MyTimer_setFrameRateNet @0x68b58).
   nativeFrameMs: 200,
 });
 
-/** NetMenu Render state 2 (@0x6c2a4) — ranking and purchase pending share
+/** NetMenu Render state 2 (0x6c2a4) — ranking and purchase pending share
  *  this frame: popup (0,CY-0x3f,W,0x6a), SPR_CONN action 0 at (CX,CY)
  *  anchor 0x12, then drawCancel. The cell is drawn before the byte is
- *  advanced (`bl SP_drawSprite` @0x6c318, `add r0,#1` @0x6c31c). */
-export function describeRoP2NetConnectingDraw({ connCell = 0, lcdW, lcdH } = {}) {
+ *  advanced (`bl SP_drawSprite` 0x6c318, `add r0,#1` 0x6c31c). */
+/**
+ * @param {{ connCell?: number, lcdW?: number, lcdH?: number }} opts
+ * @returns {any}
+ */
+export function describeRoP2NetConnectingDraw(opts = {}) {
+  const { connCell = 0, lcdW, lcdH } = opts;
   requirePlan(Number.isInteger(connCell) && connCell >= 0 && connCell < ROP2_NET_CONNECTING.cells, `conn cell ${connCell}`);
   const lcd = resolveTitleLcd(null, lcdW, lcdH);
   const p = ROP2_NET_CONNECTING;
@@ -1611,7 +2035,7 @@ export function describeRoP2NetConnectingDraw({ connCell = 0, lcdW, lcdH } = {})
   };
 }
 
-/** NetMenu Render state 24 (@0x6bcc0) — the SMS upload attempt: the SAME
+/** NetMenu Render state 24 (0x6bcc0) — the SMS upload attempt: the SAME
  *  (0,CY-0x3f,W,0x6a) frame but SPR_CONN centred at (CX,CY-0x0a=190), and NO
  *  drawCancel (0x6bd4c jumps straight to the touch tail). Network_CheckConnTime
  *  is the only way out offline (>60000 ms -> Network_Error state 23). */
@@ -1621,7 +2045,12 @@ export const ROP2_NET_SMS_CONNECTING = Object.freeze({
   cells: 4,
 });
 
-export function describeRoP2SmsConnectingDraw({ connCell = 0, lcdW, lcdH } = {}) {
+/**
+ * @param {{ connCell?: number, lcdW?: number, lcdH?: number }} opts
+ * @returns {any}
+ */
+export function describeRoP2SmsConnectingDraw(opts = {}) {
+  const { connCell = 0, lcdW, lcdH } = opts;
   requirePlan(Number.isInteger(connCell) && connCell >= 0 && connCell < ROP2_NET_SMS_CONNECTING.cells, `sms conn cell ${connCell}`);
   const lcd = resolveTitleLcd(null, lcdW, lcdH);
   const p = ROP2_NET_SMS_CONNECTING;
@@ -1643,13 +2072,18 @@ export function describeRoP2SmsConnectingDraw({ connCell = 0, lcdW, lcdH } = {})
  *  menu so drawSubMenuTitle draws nothing). `quitV` = _isQuitGame cursor byte
  *  (0 cursor on 아니오 = default, 1 on 예); `bodyText` = raw T_MAINM[37];
  *  `labels` = [yes, no] strings. */
-export function describeRoP2QuitAppDraw({ quitV = 0, bodyText = '', labels = null, lcdW, lcdH } = {}) {
+/**
+ * @param {{ quitV?: number, bodyText?: string, labels?: any, lcdW?: number, lcdH?: number }} opts
+ * @returns {any}
+ */
+export function describeRoP2QuitAppDraw(opts = {}) {
+  const { quitV = 0, bodyText = '', labels = null, lcdW, lcdH } = opts;
   const p = lcdW === undefined && lcdH === undefined
     ? ROP2_QUIT_APP
     : rop2QuitAppGeom(rop2TitleLcd(lcdW ?? ROP2_TITLE_LCD.W, lcdH ?? ROP2_TITLE_LCD.H));
   requirePlan(quitV === 0 || quitV === 1, `quit cursor ${quitV}`);
-  const notes = [];
-  const draws = [{ kind: 'menu-backdrop' }];
+  /** @type {string[]} */ const notes = [];
+  /** @type {any[]} */ const draws = [{ kind: 'menu-backdrop' }];
   draws.push({ kind: 'popup-frame', ...p.band });
   // QuitApp_Render @0x6371c (0x6371c-0x6374c) calls HF_DrawTextAnchorH @0x55f00 once
   // for the entire question at CX=120, Y=189 with anchor 1. Line 0 measures paragraph
@@ -1663,33 +2097,33 @@ export function describeRoP2QuitAppDraw({ quitV = 0, bodyText = '', labels = nul
     });
   });
   const [yesText, noText] = Array.isArray(labels) ? labels : [];
-  draws.push(...rowPairOps(p.rows, p.labels, quitV === 1, yesText, noText, notes, p.labels.bank));
+  draws.push(...rowPairOps({ rows: p.rows, labels: p.labels, selIsYes: quitV === 1, yesText, noText, notes, bankName: p.labels.bank }));
   return { kind: 'rop2-quit-app', quitV, draws, notes };
 }
 
 /* ------------------------------------------------ ResReQ (restart request) */
 
 /** ResReQ — the title-side RESTART REQUEST frame the restart confirm hands to
- *  on 예 (NewGame_selectNewGame @0x753bc: _iSubTitleIndex 4 with
- *  _iNewMenuState != 0 -> `b ResReQ_OnMsgOpen` @0x75468). NOT a network
- *  surface: ResReQ_OnMsgOpen @0x73000 zeroes _iResReQState/_isRestart and
- *  installs Render @0x74a34 / KeyPressed @0x752d4 / checkTouchPoint @0x72b74.
- *  Render (after GameMenu_drawBack @0x74a40 + drawSubMenuTitle @0x74a44 —
- *  the subtitle byte stays 4 from Restart_OnMsgOpen @0x74de8):
+ *  on 예 (NewGame_selectNewGame 0x753bc: _iSubTitleIndex 4 with
+ *  _iNewMenuState != 0 -> `b ResReQ_OnMsgOpen` 0x75468). NOT a network
+ *  surface: ResReQ_OnMsgOpen 0x73000 zeroes _iResReQState/_isRestart and
+ *  installs Render 0x74a34 / KeyPressed 0x752d4 / checkTouchPoint 0x72b74.
+ *  Render (after GameMenu_drawBack 0x74a40 + drawSubMenuTitle 0x74a44 —
+ *  the subtitle byte stays 4 from Restart_OnMsgOpen 0x74de8):
  *   state 0: drawPopupFrame_XYWH(0, CY-0x23, W, 0x5a, style 1, alpha 0x50)
- *     @0x74ad4; body T_MAINM[7] (Text_getText(4,7) @0x74a90) white
- *     (@0x74ad8) centred at (CX, CY-0xa) @0x74a80/0x74b24; sel-rects
+ *     0x74ad4; body T_MAINM[7] (Text_getText(4,7) 0x74a90) white
+ *     (0x74ad8) centred at (CX, CY-0xa) 0x74a80/0x74b24; sel-rects
  *     (CX-0x2d / CX+0x2d, CY+0x59, 0x42, 0x10, anchor 0x11) selected =
- *     _isRestart / !_isRestart @0x74b38-0x74b9c; labels Text(0,0)/Text(0,1)
+ *     _isRestart / !_isRestart 0x74b38-0x74b9c; labels Text(0,0)/Text(0,1)
  *     at (CX∓0x2d, CY+0x5c) white when their rect is selected, else 0x4c4c4c
- *     (@0x74ba4-0x74bb4); GameMenu_drawCancel @0x74c3c.
+ *     (0x74ba4-0x74bb4); GameMenu_drawCancel 0x74c3c.
  *   state 1: the same frame; body T_MAINM[36] (Text_getText(4,0x24)
- *     @0x74c84) at (CX, CY+5) @0x74cc4; ONE selected rect (CX, CY+0x59)
- *     @0x74d24; label Text(0,16) 'OK' white at (CX, CY+0x5c) @0x74d68 — NO
+ *     0x74c84) at (CX, CY+5) 0x74cc4; ONE selected rect (CX, CY+0x59)
+ *     0x74d24; label Text(0,16) 'OK' white at (CX, CY+0x5c) 0x74d68 — NO
  *     drawCancel on this arm.
- *  Touch (@0x72b74): state 1 -> ANY tap posts -5 (@0x72bb8); state 0 ->
- *  selectClear first (@0x72b98), then 예 (CX-0x4e, CY+0x59, 0x42, 0x10)
- *  @0x72bf0 and 아니오 (CX+0xc, CY+0x59, 0x42, 0x10) @0x72c58, two-tap on
+ *  Touch (0x72b74): state 1 -> ANY tap posts -5 (0x72bb8); state 0 ->
+ *  selectClear first (0x72b98), then 예 (CX-0x4e, CY+0x59, 0x42, 0x10)
+ *  0x72bf0 and 아니오 (CX+0xc, CY+0x59, 0x42, 0x10) 0x72c58, two-tap on
  *  _isRestart (a tap on the far side only moves it). */
 export const ROP2_RESREQ = Object.freeze({
   subTitle: 4, // _iSubTitleIndex left at 4 by Restart_OnMsgOpen @0x74de8
@@ -1707,8 +2141,12 @@ export const ROP2_RESREQ = Object.freeze({
   bodyIds: Object.freeze({ ask: 7, done: 36 }),
 });
 
-/** ROP2_RESREQ re-derived from the LIVE _lcdG quad (@0x74a78-0x74d68,
- *  zones @0x72bdc-0x72c58). */
+/** ROP2_RESREQ re-derived from the LIVE _lcdG quad (0x74a78-0x74d68,
+ *  zones 0x72bdc-0x72c58). */
+/**
+ * @param {any} lcd
+ * @returns {any}
+ */
 export function rop2ResReqGeom(lcd = ROP2_TITLE_LCD) {
   const { W, CX, CY } = lcd;
   return Object.freeze({
@@ -1727,8 +2165,15 @@ export function rop2ResReqGeom(lcd = ROP2_TITLE_LCD) {
 }
 
 /** ResReQ state-0 hit test: 'yes' | 'no' | -1 (native scan order 예 then
- *  아니오, @0x72c18 / @0x72c78). */
-export function resReqZoneAt(x, y, { lcdW, lcdH } = {}) {
+ *  아니오, 0x72c18 / 0x72c78). */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {TitleLcdWords} opts
+ * @returns {(string|number)}
+ */
+export function resReqZoneAt(x, y, opts = {}) {
+  const { lcdW, lcdH } = opts;
   const lcd = resolveTitleLcd(null, lcdW, lcdH);
   const g = lcd === ROP2_TITLE_LCD ? ROP2_RESREQ : rop2ResReqGeom(lcd);
   if (pointInZoneRoP2(x, y, g.zones.yes)) return 'yes';
@@ -1736,6 +2181,14 @@ export function resReqZoneAt(x, y, { lcdW, lcdH } = {}) {
   return -1;
 }
 
+/**
+ * @param {number} resState
+ * @param {any} penColor
+ * @param {number} frame
+ * @param {string} defaultColor
+ * @param {any} policy
+ * @returns {string}
+ */
 function resolveResReqMsgColor(resState, penColor, frame, defaultColor, policy) {
   if (resState !== 1) return defaultColor;
   const inherited = penColor ?? (frame === 0 ? '#4c4c4c' : defaultColor);
@@ -1750,12 +2203,17 @@ function resolveResReqMsgColor(resState, penColor, frame, defaultColor, policy) 
  *  the _isRestart cursor byte (0 = cursor on 아니오, the OnMsgOpen seed);
  *  `bodyText` = raw T_MAINM[7] (state 0) or T_MAINM[36] (state 1);
  *  `labels` = [예, 아니오] (state 0) or ['OK'] (state 1). */
-export function describeRoP2ResReqDraw({ resState = 0, isRestart = 0, bodyText = '', labels = null, subCell = 0, frame = 0, penColor = undefined, policy = null, lcdW, lcdH } = {}) {
+/**
+ * @param {{ resState?: number, isRestart?: number, bodyText?: string, labels?: any, subCell?: number, frame?: number, penColor?: string, policy?: any, lcdW?: number, lcdH?: number }} opts
+ * @returns {any}
+ */
+export function describeRoP2ResReqDraw(opts = {}) {
+  const { resState = 0, isRestart = 0, bodyText = '', labels = null, subCell = 0, frame = 0, penColor = undefined, policy = null, lcdW, lcdH } = opts;
   const lcd = resolveTitleLcd(null, lcdW, lcdH);
   const p = lcd === ROP2_TITLE_LCD ? ROP2_RESREQ : rop2ResReqGeom(lcd);
   requirePlan(resState === 0 || resState === 1, `resreq state ${resState}`);
   requirePlan(isRestart === 0 || isRestart === 1, `resreq cursor ${isRestart}`);
-  const notes = [];
+  /** @type {string[]} */ const notes = [];
   const draws = [{ kind: 'menu-backdrop' }, subTitleOp(p.subTitle, subCell, lcd)];
   draws.push({ kind: 'popup-frame', ...p.band });
   // ORIGINAL-BUG P2-S15-13: ResReQ_Render 0x74cb4-0x74cf8 draws state-1 body before HF_SetColor inheriting grey #4c4c4c on frame 0
@@ -1767,7 +2225,7 @@ export function describeRoP2ResReqDraw({ resState = 0, isRestart = 0, bodyText =
   draws.push(...popupBodyOps(msg, bodyText, `${p.bodyBank}#${bodyId}`, notes));
   const texts = Array.isArray(labels) ? labels : [];
   if (resState === 0) {
-    draws.push(...rowPairOps(p.rows, p.labels, isRestart === 1, texts[0], texts[1], notes, p.labels.bank));
+    draws.push(...rowPairOps({ rows: p.rows, labels: p.labels, selIsYes: isRestart === 1, yesText: texts[0], noText: texts[1], notes, bankName: p.labels.bank }));
   } else {
     draws.push({ kind: 'sel-rect', x: p.okRow.x, y: p.okRow.y, w: p.okRow.w, h: p.okRow.h, anchor: p.okRow.anchor, selected: true }); // @0x74d24 (r5 = 1)
     if (String(texts[0] ?? '').length > 0) {
@@ -1777,11 +2235,16 @@ export function describeRoP2ResReqDraw({ resState = 0, isRestart = 0, bodyText =
   return { kind: 'rop2-resreq', resState, isRestart, frame, cancel: resState === 0, draws, notes };
 }
 
-/** MenuFrame_keyUpDown @0x616e0 -> MenuFrame_shiftRow @0x615d0 over the
- *  one-column _startMenu (setMenu(_startMenu, 4, 1, 4) @0x75184: total 4,
+/** MenuFrame_keyUpDown 0x616e0 -> MenuFrame_shiftRow 0x615d0 over the
+ *  one-column _startMenu (setMenu(_startMenu, 4, 1, 4) 0x75184: total 4,
  *  cols 1, maxLine 4), WITHOUT the clamp the notebook helper adds — the
- *  phantom touch cursor 4/5 (@0x73ebc) survives the arithmetic exactly as on
+ *  phantom touch cursor 4/5 (0x73ebc) survives the arithmetic exactly as on
  *  the device: UP from 5 lands on 4, DOWN from 4/5 wraps to 1/2. */
+/**
+ * @param {number} sel
+ * @param {string} dir
+ * @returns {number}
+ */
 export function startMenuShiftRow(sel, dir) {
   const total = ROP2_START_MENU.count;
   const maxLine = total; // (total + cols - 1) / cols with cols 1 (@0x615ac)
@@ -1795,24 +2258,36 @@ export function startMenuShiftRow(sel, dir) {
   return (wrapped & 0x80) !== 0 || wrapped < 0 ? total - 1 : wrapped; // @0x61680 tst #0x80 -> [1]-1
 }
 
-/** Title-side HelpMenu frame (HelpMenu_Render @0x485d8 order: drawBack ->
+/** Title-side HelpMenu frame (HelpMenu_Render 0x485d8 order: drawBack ->
  *  drawSubMenuTitle(2) -> frame (0,145,240,180) -> header T_HELP[0] at
  *  (120,156) -> 8 CMENU tab glyphs (74+12i, 180) -> body page -> drawCancel).
  *  `geom` = the committed ROP2_HELPMENU slices (passed by the host — this
  *  module cannot import secondary.js, it imports this module); `header` =
  *  T_HELP[0]; `lines` = the current page's laid lines. `special` carries
  *  the section-6/7 tables ({ product, version }) the same way: section 7
- *  skips drawPageText for the fixed product table (@0x48754 beq) and
- *  section 6 appends the white version label (@0x48764 beq). */
+ *  skips drawPageText for the fixed product table (0x48754 beq) and
+ *  section 6 appends the white version label (0x48764 beq). */
+/**
+ * @param {any} page
+ * @param {number} dx
+ * @param {number} dy
+ * @returns {any}
+ */
 function shiftHelpProductPage(page, dx, dy) {
   return {
     ...page,
     rect: { ...page.rect, x: page.rect.x + dx, y: page.rect.y + dy },
-    lines: page.lines.map(([x1, y1, x2, y2]) => [x1 + dx, y1 + dy, x2 + dx, y2 + dy]),
-    items: page.items.map(([x, y, color, text]) => [x + dx, y + dy, color, text]),
+    lines: page.lines.map((/** @type {any} */ seg) => { const [x1, y1, x2, y2] = seg; return [x1 + dx, y1 + dy, x2 + dx, y2 + dy]; }),
+    items: page.items.map((/** @type {any} */ item) => { const [x, y, color, text] = item; return [x + dx, y + dy, color, text]; }),
   };
 }
 
+/**
+ * @param {any} geom
+ * @param {any} special
+ * @param {any} lcd
+ * @returns {any}
+ */
 function resolveTitleHelpContext(geom, special, lcd) {
   if (lcd === ROP2_TITLE_LCD) return { g: geom, sp: special };
   const dx = lcd.CX - ROP2_TITLE_LCD.CX;
@@ -1838,6 +2313,12 @@ function resolveTitleHelpContext(geom, special, lcd) {
   return { g, sp };
 }
 
+/**
+ * @param {any[]} draws
+ * @param {any} sp
+ * @param {number} page
+ * @returns {void}
+ */
 function appendHelpSection7Draws(draws, sp, page) {
   requirePlan(sp?.product, 'title help section 7 needs the ROP2_HELP_PRODUCT table');
   // HelpMenu_Render 0x487a4: DM_FillRectRGB is emitted before PageText_CurPage test at 0x487ec
@@ -1845,14 +2326,25 @@ function appendHelpSection7Draws(draws, sp, page) {
   const t = page <= 0 ? sp.product.page0 : sp.product.page1;
   const { x: rx, y: ry, w: rw, h: rh } = t.rect;
   const edges = [[rx, ry, rx + rw - 1, ry], [rx, ry + rh - 1, rx + rw - 1, ry + rh - 1], [rx, ry, rx, ry + rh - 1], [rx + rw - 1, ry, rx + rw - 1, ry + rh - 1]];
-  for (const [x1, y1, x2, y2] of [...edges, ...t.lines]) {
+  for (const /** @type {any} */ seg of [...edges, ...t.lines]) {
+    const [x1, y1, x2, y2] = seg;
     draws.push({ kind: 'line', x1, y1, x2, y2, color: sp.product.fg });
   }
-  for (const [x, y, color, text] of t.items) {
+  for (const /** @type {any} */ item of t.items) {
+    const [x, y, color, text] = item;
     draws.push({ kind: 'text', x, y, color, text, mode: 'left' });
   }
 }
 
+/**
+ * @param {any[]} draws
+ * @param {any} g
+ * @param {any} sp
+ * @param {number} section
+ * @param {any} lines
+ * @param {string[]} notes
+ * @returns {void}
+ */
 function appendHelpBodyDraws(draws, g, sp, section, lines, notes) {
   const bodyLines = Array.isArray(lines) ? lines : [];
   if (!bodyLines.some((s) => String(s ?? '').length > 0)) notes.push(`text-missing:t/T_HELP#${section + 1} (help section body)`);
@@ -1871,13 +2363,18 @@ function appendHelpBodyDraws(draws, g, sp, section, lines, notes) {
   }
 }
 
-export function describeRoP2TitleHelpDraw({ section = 0, page = 0, maxPage = 0, header = '', lines = [], geom = null, special = null, subCell = 0, lcdW, lcdH } = {}) {
+/**
+ * @param {{ section?: number, page?: number, maxPage?: number, header?: string, lines?: any, geom?: any, special?: any, subCell?: number, lcdW?: number, lcdH?: number }} opts
+ * @returns {any}
+ */
+export function describeRoP2TitleHelpDraw(opts = {}) {
+  const { section = 0, page = 0, maxPage = 0, header = '', lines = [], geom = null, special = null, subCell = 0, lcdW, lcdH } = opts;
   requirePlan(geom && geom.frame && geom.header && geom.tabs && geom.body, 'title help needs the ROP2_HELPMENU geometry');
   const lcd = resolveTitleLcd(null, lcdW, lcdH);
   const { g, sp } = resolveTitleHelpContext(geom, special, lcd);
   requirePlan(Number.isInteger(section) && section >= 0 && section < g.sections, `help section ${section}`);
   requirePlan(Number.isInteger(page) && page >= 0, `help page ${page}`);
-  const notes = [];
+  /** @type {string[]} */ const notes = [];
   const draws = [{ kind: 'menu-backdrop' }, subTitleOp(g.subTitle, subCell, lcd), { kind: 'popup-frame', ...g.frame }];
   if (String(header ?? '').length === 0) notes.push('text-missing:t/T_HELP#0 (help header)');
   else {

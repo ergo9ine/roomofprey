@@ -444,3 +444,94 @@ export interface Rop1LaneHelper {
   register?: (c: Rop1HostContext, methods: Record<string, any>) => Record<string, any> | null;
   [key: string]: any;
 }
+
+/* ------------------------------------------- Classic surface renderer */
+
+export interface ClassicSurfaceRendererLike {
+  canvas: any;
+  fb: any;
+  ctx: any;
+  paintPolicy: any;
+  assetStore: any;
+  cache: any;
+  presentation: any;
+  host: any;
+  doc: any;
+  font: any;
+  lastDrawList: any;
+  setEffectsHost(host: any): void;
+  clearImageCache(): void;
+  loadImage(url: string, format?: string, opts?: any): Promise<any>;
+  createContextShim(fb?: any): any;
+  installPresentation(layoutOrPresenter: any): boolean;
+  present(): any;
+  setFont(font: any): void;
+  executeDrawList(drawList: any, opts?: any): any;
+  renderDrawList(drawList: any, opts?: any): any;
+  clear(): void;
+  drawSpriteParts(images: any, parts: any, originX: number, originY: number, alpha?: number): void;
+  snapshotFb(): any;
+  restoreFb(snap: any): void;
+  toRgb565Bytes(out?: any): any;
+  [key: string]: any;
+}
+
+/* ------------------------------------------------------------ Pack 2 patches */
+
+export interface Rop2PatchDomain {
+  readonly id: string;
+  readonly channels?: readonly string[];
+  readonly paths?: readonly string[];
+  readonly candidates?: readonly string[];
+  readonly title?: string;
+  readonly category?: string;
+  readonly [key: string]: any;
+}
+
+export interface Rop2PatchCatalogEntry {
+  readonly id?: string;
+  readonly approvedId?: string;
+  readonly candidates?: readonly string[];
+  readonly title?: string;
+  readonly category?: string;
+  readonly site?: string;
+  readonly detail?: unknown;
+  readonly channels?: readonly string[];
+  readonly paths?: readonly string[];
+  readonly [key: string]: any;
+}
+
+export interface Rop2PatchAdapter {
+  readonly id?: string;
+  readonly domain?: Rop2PatchDomain | string;
+  readonly catalog?: Readonly<Record<string, Rop2PatchCatalogEntry>>;
+  readonly policy?: PatchPolicyPort | null;
+  isEnabled?(id: string): boolean;
+  patchFired?(event: PatchFiredInput): void;
+  lookup?(...args: any[]): any;
+  apply?(context: any): unknown;
+  [key: string]: any;
+}
+
+/* -------------------------------------------------------------- Pack 2 hosts */
+
+export interface Rop2HostContext {
+  state: Record<string, any>;
+  runtime: Record<string, any>;
+  api: Record<string, any>;
+  ports?: RuntimePorts | Record<string, any>;
+  dom?: Record<string, any>;
+  renderer?: ClassicSurfaceRendererLike | any;
+  gate?: any;
+  storage?: any;
+  canvas?: any;
+  ctx?: any;
+  patchPolicy?: PatchPolicyPort | null;
+  policy?: PatchPolicyPort | null;
+  session?: any;
+  cleanups?: Array<() => void>;
+  addCleanup?: (fn: () => void) => (() => void) | null;
+  disposed?: boolean;
+  booted?: boolean;
+  [key: string]: any;
+}

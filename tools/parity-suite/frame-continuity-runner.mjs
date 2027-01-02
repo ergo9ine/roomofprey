@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { attachCatchProbeToPage, collectCatchProbeFromPage } from './catch-probe-browser.mjs';
 import { withParityBrowser, openPackPage } from './lib/browser-harness.mjs';
-import { analyzeFrameContinuity, runContinuityCanary } from './lib/continuity-core.mjs';
+import { analyzeFrameContinuity, isFrameNearUniform, runContinuityCanary } from './lib/continuity-core.mjs';
 import { installUniversalContinuityMonitor, markPhase, resetMonitor, collectMonitorTrace } from './lib/continuity-monitor.mjs';
 import { createFinding, createMethodReport, writeJsonReport, defaultPackOutDir } from './lib/report-schema.mjs';
 
@@ -154,6 +154,20 @@ async function dragShort(page, box) {
   await page.mouse.up();
 }
 
+async function waitForFirstPaintedFrame(page, { maxWaitMs = 5000, pollMs = 100, postPaintSettleMs = 400 } = {}) {
+  const deadline = Date.now() + maxWaitMs;
+  while (Date.now() < deadline) {
+    const trace = await collectMonitorTrace(page);
+    const painted = trace.some((f) => Boolean(f?.rgba && f.rgba.length === f.w * f.h * 4 && !isFrameNearUniform(f.rgba, f.w, f.h).uniform));
+    if (painted) {
+      if (postPaintSettleMs > 0) await page.waitForTimeout(postPaintSettleMs);
+      return true;
+    }
+    await page.waitForTimeout(Math.min(pollMs, Math.max(0, deadline - Date.now())));
+  }
+  return false;
+}
+
 async function drivePhases(page) {
   const errors = [];
   const step = async (fn) => {
@@ -166,7 +180,7 @@ async function drivePhases(page) {
   await step(async () => {
     await resetMonitor(page);
     await markPhase(page, 'boot-settle');
-    await page.waitForTimeout(700);
+    await waitForFirstPaintedFrame(page, { maxWaitMs: 5000, pollMs: 100, postPaintSettleMs: 400 });
   });
   const titleBox = await canvasBox(page);
   await step(async () => {

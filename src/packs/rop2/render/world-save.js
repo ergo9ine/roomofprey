@@ -1,4 +1,5 @@
-/** RoP2 world-quicksave RASTER popup (audit F1 p2c-world-quicksave-no-modal,
+// @ts-check
+/* RoP2 world-quicksave RASTER popup (audit F1 p2c-world-quicksave-no-modal,
  *  deferred 2 — applied by job P2-F5).
  *
  *  The WORLD QuikSave path (QuikSave_OnMsgOpen @0x45b08 on a room-idle
@@ -31,7 +32,7 @@
 import { paintRoP2SecondaryPlan } from './secondary.js';
 import { rope2TextWidth } from './text.js';
 
-/** setFramePopupList @0x613c4-@0x613e0: h = 11*rows + 4*rows + 4 (HEIGHT_HAN
+/* setFramePopupList @0x613c4-@0x613e0: h = 11*rows + 4*rows + 4 (HEIGHT_HAN
  *  11 @0x55360; rows = setMenu [2] = 1 for the 1-line msg). */
 export const ROP2_WORLD_SAVE_POPUP = Object.freeze({
   width: 0x50, // QuikSave_OnMsgOpen mov r2,#0x50 @0x45b3c
@@ -45,7 +46,12 @@ export const ROP2_WORLD_SAVE_POPUP = Object.freeze({
 });
 
 /** Live-word popup rect (never baked): (x,y,width,15*rows+4) centred on the
- *  LCD, exactly @0x613e8-@0x6140c. */
+ *  LCD, exactly 0x613e8-0x6140c.
+ * @param {number} lcdW
+ * @param {number} lcdH
+ * @param {number} [rows]
+ * @returns {{x: number, y: number, w: number, h: number}}
+ */
 export function rop2WorldSavePopupGeom(lcdW, lcdH, rows = ROP2_WORLD_SAVE_POPUP.rows) {
   if (!Number.isInteger(lcdW) || !Number.isInteger(lcdH) || lcdW <= 0 || lcdH <= 0) {
     throw new RangeError(`rop2 world save popup: live lcd words required, got ${String(lcdW)}x${String(lcdH)}`);
@@ -60,7 +66,11 @@ export function rop2WorldSavePopupGeom(lcdW, lcdH, rows = ROP2_WORLD_SAVE_POPUP.
   });
 }
 
-/** QuikSave_Render @0x46618-0x46648 frame geometry: (0, CY-23, lcdW, 40). */
+/** QuikSave_Render 0x46618-0x46648 frame geometry: (0, CY-23, lcdW, 40).
+ * @param {number} lcdW
+ * @param {number} lcdH
+ * @returns {{x: number, y: number, w: number, h: number, style: number, alphaPct: number}}
+ */
 export function rop2WorldSaveBannerGeom(lcdW, lcdH) {
   if (!Number.isInteger(lcdW) || !Number.isInteger(lcdH) || lcdW <= 0 || lcdH <= 0) {
     throw new RangeError(`rop2 world save banner: live lcd words required, got ${String(lcdW)}x${String(lcdH)}`);
@@ -77,25 +87,28 @@ export function rop2WorldSaveBannerGeom(lcdW, lcdH) {
 
 /** Freeze the 2-op plan (popup-frame + centred text) for one popup word.
  *  `blankText`: the closed collection wrapper paints the frame with NO glyph
- *  op. Native: QuikSave_KeyPressed @0x45ae0 -> MenuFrame_keyPressPopupMsg(-5)
- *  @0x45acc -> MenuFrame_closePopupList @0x6148c writes bank/id -1; the
+ *  op. Native: QuikSave_KeyPressed 0x45ae0 -> MenuFrame_keyPressPopupMsg(-5)
+ *  0x45acc -> MenuFrame_closePopupList 0x6148c writes bank/id -1; the
  *  still-running QuikSave_Render tail (0x46648/0x46650) calls
- *  MenuFrame_drawPopupOnlyMsg @0x62f58, whose Text_getText(-1,-1) @0x75c48
+ *  MenuFrame_drawPopupOnlyMsg 0x62f58, whose Text_getText(-1,-1) 0x75c48
  *  reads the word before _iIDTextArray and resolves guest 0x464c (bytes
- *  cb 03 00 00). HF_DrawTextAnchorH2 @0x5584c treats cb03 as a CP949 pair:
+ *  cb 03 00 00). HF_DrawTextAnchorH2 0x5584c treats cb03 as a CP949 pair:
  *  index = 94*(0xcb-0xb0) + (0x03-0xa1) = 2380, byte offset 4760 — 60 bytes
  *  past the 4700-byte t/HIT bank, into the retained _itemMenu+8 word (0
  *  after ItemMenu_extern_init). j=0 selects HFK component cell 0 (all-zero
- *  rows), so the closed wrapper paints its banner and zero glyph pixels. */
+ *  rows), so the closed wrapper paints its banner and zero glyph pixels.
+ * @param {{text?: string, lcdW?: number, lcdH?: number, id?: any, blankText?: boolean}} text
+ * @returns {{kind: string, id: any, width: number, frame: {x: number, y: number, w: number, h: number, style: number, alphaPct: number}, msgElem: {x: number, y: number, w: number, h: number}, draws: ReadonlyArray<Record<string, any>>}}
+ */
 export function describeRoP2WorldSavePopupDraw({ text, lcdW, lcdH, id = null, blankText = false } = {}) {
   if (typeof text !== 'string' || (text.length === 0 && !blankText)) throw new Error('rop2 world save popup: text required');
-  const w = Number.isInteger(lcdW) ? lcdW : 0;
-  const h = Number.isInteger(lcdH) ? lcdH : 0;
+  const w = Number.isInteger(lcdW) ? /** @type {number} */ (lcdW) : 0;
+  const h = Number.isInteger(lcdH) ? /** @type {number} */ (lcdH) : 0;
   const msgElem = rop2WorldSavePopupGeom(w, h);
   const banner = rop2WorldSaveBannerGeom(w, h);
-  const draws = [
+  const draws = /** @type {Array<Record<string, any>>} */ ([
     Object.freeze({ kind: 'popup-frame', x: banner.x, y: banner.y, w: banner.w, h: banner.h, style: banner.style, alphaPct: banner.alphaPct }),
-  ];
+  ]);
   if (!blankText) {
     draws.push(Object.freeze({
       kind: 'text', x: w >> 1, y: msgElem.y + 4, color: ROP2_WORLD_SAVE_POPUP.textColor,
@@ -111,7 +124,14 @@ export function describeRoP2WorldSavePopupDraw({ text, lcdW, lcdH, id = null, bl
 /** Paint the popup over the CURRENT room canvas content (Map_drawGame runs
  *  under the element: the room stands behind the box). Returns the secondary
  *  painter's audit. Fail-closed: empty text never paints a box unless the
- *  native closed-wrapper state (`blankText`) owns the frame. */
+ *  native closed-wrapper state (`blankText`) owns the frame.
+ * @param {Record<string, any>} ctx
+ * @param {{text?: string, id?: any, blankText?: boolean}} text
+ * @param {Record<string, any>} [assets]
+ * @param {number} [lcdW]
+ * @param {number} [lcdH]
+ * @returns {{skipped: string | null, geom?: {x: number, y: number, w: number, h: number}, textWidth?: number, audit?: any}}
+ */
 export function paintRoP2WorldSavePopup(ctx, { text, id = null, blankText = false } = {}, assets = {}, lcdW = ctx.canvas?.width, lcdH = ctx.canvas?.height) {
   if (typeof text !== 'string' || (text.length === 0 && !blankText)) return { skipped: 'no-text', audit: [] };
   const plan = describeRoP2WorldSavePopupDraw({ text: blankText ? '' : text, id, lcdW, lcdH, blankText });

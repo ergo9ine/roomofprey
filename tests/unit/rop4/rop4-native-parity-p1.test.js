@@ -1114,7 +1114,7 @@ const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest
 
 function pickPython() {
   if (process.env.ROOMOFPREY_PYTHON) return process.env.ROOMOFPREY_PYTHON;
-  for (const rel of [['.venv-audit', 'Scripts', 'python.exe'], ['.venv-audit', 'bin', 'python']]) {
+  for (const rel of [['.venv', 'Scripts', 'python.exe'], ['.venv', 'bin', 'python'], ['.venv-audit', 'Scripts', 'python.exe'], ['.venv-audit', 'bin', 'python']]) {
     const p = path.join(ROOT, ...rel);
     if (fs.existsSync(p)) return p;
   }

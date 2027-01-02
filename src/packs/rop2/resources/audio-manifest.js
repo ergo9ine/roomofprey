@@ -1,3 +1,4 @@
+// @ts-check
 /** GAME-PACK 2 (RoP2) served-audio lookup — pure table, no I/O.
  *
  * id -> `/assets2/audio/<hash>.ogg` for the 16 BGM + 28 SFX tracks, derived
@@ -5,7 +6,7 @@
  * snd/S_BG_00..15.ogg, 827..854 = snd/S_EFF_00..27.ogg; extraction verified
  * [ok] in `.analysis/rop2/spec-port/audio.md` §Current port state). The
  * record-name templates themselves are cited in `src/game/rop2/audio.js`
- * (str @0x86670 'snd/S_BG_%02d.ogg', str @0x86648 'snd/S_EFF_%02d.ogg' — NO
+ * (str 0x86670 'snd/S_BG_%02d.ogg', str 0x86648 'snd/S_EFF_%02d.ogg' — NO
  * leading underscore, unlike RoP1's `snd/_S_BG_`).
  *
  * tests/rop2-audio.test.js re-derives this table from the manifest on every
@@ -14,6 +15,18 @@
 
 import { currentSiteBase, resolveAssetSrc } from '../../../resources/assets.js';
 
+/**
+ * @typedef {object} AudioRecord
+ * @property {number} id
+ * @property {string} recordName
+ * @property {string} src
+ * @property {string} file
+ * @property {number} size
+ * @property {string} sha256
+ * @property {number} recordIndex
+ */
+
+/** @type {ReadonlyArray<AudioRecord>} */
 const bgm = Object.freeze([
   { id: 0, recordName: 'snd/S_BG_00.ogg', src: '/assets2/audio/b547cbbe.ogg', file: 'b547cbbe.ogg', size: 812602, sha256: '547a7907754cf191167543970e69fc858d855d2455e3e53d015c9d52783b5310', recordIndex: 811 },
   { id: 1, recordName: 'snd/S_BG_01.ogg', src: '/assets2/audio/b559e43f.ogg', file: 'b559e43f.ogg', size: 599700, sha256: '460bdc748053dc8af38e853096f8d48f3d6efbd1c8c74e6b59d6d4a02d24bce2', recordIndex: 812 },
@@ -33,6 +46,7 @@ const bgm = Object.freeze([
   { id: 15, recordName: 'snd/S_BG_15.ogg', src: '/assets2/audio/b7f76ee4.ogg', file: 'b7f76ee4.ogg', size: 160599, sha256: 'c2e192badaa2b859cbea2957710a5e62b72645e5313a8de29440ad12c1a278cd', recordIndex: 826 },
 ]);
 
+/** @type {ReadonlyArray<AudioRecord>} */
 const sfx = Object.freeze([
   { id: 0, recordName: 'snd/S_EFF_00.ogg', src: '/assets2/audio/05689226.ogg', file: '05689226.ogg', size: 5286, sha256: 'bd1d3f4f3449d306f9c961d7a3c4adb7d045e8b899c06e7066945ac4916235a0', recordIndex: 827 },
   { id: 1, recordName: 'snd/S_EFF_01.ogg', src: '/assets2/audio/057aaaa7.ogg', file: '057aaaa7.ogg', size: 8496, sha256: 'c78daa9f7c42f9b4d848d0a8a0dd7704193d8eb5e70a06eff0a6434d5dbaf530', recordIndex: 828 },
@@ -67,10 +81,16 @@ const sfx = Object.freeze([
 export const AUDIO_ASSETS_ROP2 = Object.freeze({ bgm, sfx });
 
 /** 'snd/S_BG_00.ogg' -> the served-src record (both kinds, keyed by record name). */
+/** @type {Readonly<Record<string, AudioRecord>>} */
 export const AUDIO_BY_RECORD_NAME_ROP2 = Object.freeze(
   Object.fromEntries([...bgm, ...sfx].map((r) => [r.recordName, Object.freeze(r)])),
 );
 
+/**
+ * @param {string} kind
+ * @param {number} id
+ * @returns {AudioRecord}
+ */
 export function audioRecordFor(kind, id) {
   const list = kind === 'bgm' ? bgm : kind === 'sfx' ? sfx : null;
   if (!list) throw new RangeError(`audio-manifest: kind must be 'bgm' or 'sfx', got ${kind}`);
@@ -79,9 +99,17 @@ export function audioRecordFor(kind, id) {
   return rec;
 }
 
-/** The served audio URL resolved against `base` (defaults to `currentSiteBase()`). */
+/**
+ * The served audio URL resolved against `base` (defaults to `currentSiteBase()`).
+ * @param {string} kind
+ * @param {number} id
+ * @param {string} [base]
+ * @returns {string}
+ */
 export function audioSrc(kind, id, base = currentSiteBase()) {
   return resolveAssetSrc(audioRecordFor(kind, id).src, base);
 }
+/** @type {(id: number, base?: string) => string} */
 export const bgmSrc = (id, base = currentSiteBase()) => audioSrc('bgm', id, base);
+/** @type {(id: number, base?: string) => string} */
 export const sfxSrc = (id, base = currentSiteBase()) => audioSrc('sfx', id, base);

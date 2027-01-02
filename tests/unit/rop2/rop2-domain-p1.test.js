@@ -2543,13 +2543,10 @@ test('rop2 S16-08: MiniGame_ExitMiniGame @0x67f40 reloads origin room 50 and sil
   assert.deepEqual(audio.intents, [{ stop: 'bgm' }]);
 });
 
-test('rop2 host lanes wire native map, render, timer, and element-return audio callers', () => {
+test('rop2 host lanes wire native map, render, timer, and element-return audio callers', async () => {
   const hostSrc = (name) => fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', name), 'utf8');
   const bridge = hostSrc('session-bridge.js');
   const frame = hostSrc('frame-loop.js');
-  const menus = hostSrc('menus.js');
-  const quick = hostSrc('quick-menu.js');
-  const save = hostSrc('save-flows.js');
   assert.match(bridge, /audio\.handle\(\{ type: 'map', music: sceneMusicByteOf\(c, mapId\) \}\)[\s\S]{0,160}?audio\.handle\(\{ type: 'bgmReassert' \}\)/,
     'map load reassert follows Map_eventSceneInfo at EventMgr_onMsgMapLoaded');
   assert.match(bridge, /loaded\.wait !== null \|\| eventOwnsMap\) return;[\s\S]{0,400}?type: 'gameFrameSetElement'/,
@@ -2560,15 +2557,71 @@ test('rop2 host lanes wire native map, render, timer, and element-return audio c
     'EventMgr_tickEvent handoff latches GameFrame first draw');
   assert.match(frame, /eventMgrRenderPending \|\| frame\.miniGameRenderPending\)[\s\S]{0,120}?type: 'bgmCheck'/,
     'EventMgr_Render and MiniGame_Render run their own watchdogs');
-  assert.match(frame, /ItemMenu_Render @0x586d8[\s\S]{0,260}?type: 'bgmCheck'/,
-    'ItemMenu_Render runs before timerCB');
   assert.match(frame, /if \(!c\.rop2GameSlice\._deferTimerBgmCheck\)[\s\S]{0,120}?type: 'bgmCheck'/,
     'periodic timer callback runs last');
-  assert.match(menus, /GameMenu_Close @0x49940[\s\S]{0,600}?type: 'gameFrameSetElement'/,
-    'normal menu close returns to GameFrame');
-  assert.match(quick, /QuickMenu_PassKey \/ QuickMenu_Close @0x6f934\/@0x6f990[\s\S]{0,400}?type: 'gameFrameSetElement'/);
-  assert.match(save, /QuikSave_KeyPressed @0x45ad8 returns the element to GameFrame[\s\S]{0,400}?type: 'gameFrameSetElement'/);
-  assert.match(menus, /ItemPop_setUseItemMode @0x588ac returns directly to GameFrame[\s\S]{0,400}?type: 'gameFrameSetElement'/);
+  // Black-box replacements (Decision 3) for the brittle provenance-comment
+  // pins: the ItemMenu watchdog ordering is driven through the reducer
+  // sequence (ItemMenu_Render reloads silently, the timerCB watchdog then
+  // plays), and the element-return lanes are driven through their installed
+  // host seams with a recording audio lane. The normal GameMenu_Close
+  // return keeps no pin here: its sequence is covered by the F-A1
+  // options-close test and the SetElementFunc origin loop above.
+  withStrictOriginalRoP2(() => {
+    const itemAway = foldAudioEvents([
+      { type: 'map', music: 5 },
+      { type: 'menu', menu: 'options', phase: 'open' },
+      { type: 'menu', menu: 'options', phase: 'tab-away', destination: 0 },
+    ]);
+    const itemRender = foldAudioEvents([{ type: 'bgmCheck' }], itemAway.state);
+    assert.deepEqual(itemRender.intents, [], 'ItemMenu_Render watchdog reloads silently');
+    assert.equal(itemRender.state.bgmClipLoaded, true);
+    const timerTail = foldAudioEvents([{ type: 'bgmCheck' }], itemRender.state);
+    assert.deepEqual(timerTail.intents, [{ play: 'bgm', id: 5, loop: 1 }],
+      'timerCB watchdog plays after the Item render');
+  });
+  const { createRop2QuickMenuHost } = await import('../../../src/packs/rop2/host/quick-menu.js');
+  const { createRop2SaveFlowsHost } = await import('../../../src/packs/rop2/host/save-flows.js');
+  const { createRop2MenusHost } = await import('../../../src/packs/rop2/host/menus.js');
+  const charCalls = [];
+  const laneSession = {
+    mapId: 0, wait: null, error: null, funcQueue: [], queue: [], effects: [],
+    pendingBagPickups: [], cursorItem: -1, gameFrameCount: 0,
+    game: { cursorType: 0, useData: [-1, -1], useDataChar: 0, heroChar: 0, itemSlots: [89] },
+    selectUseSlot: (slot) => { laneSession.game.useData = [89, slot, 0]; },
+    charMenuSelect: (charId) => { charCalls.push(charId); },
+  };
+  const laneCanvas = { width: 240, height: 400, dataset: {} };
+  const c = makeRop2HostContext({ session: laneSession, canvas: laneCanvas });
+  const laneAudio = [];
+  c.state.session.gameStarted = true;
+  c.state.session.host = { audio: { handle: (event) => { laneAudio.push(event); } } };
+  c.state.menu.active = { isOpen: () => true, snapshot: () => ({ open: true }), close: () => {} };
+  c.state.qm.active = {
+    open: true, frame: 1, q: [0, 0, 0, 0, 0, 0], menu: { sel: 0, total: 0 }, loop: false,
+    notifyItem: null, bag: [89], useData: [-1, -1, 0], cursor: { type: 0, itemType: -1 },
+  };
+  createRop2QuickMenuHost(c);
+  createRop2SaveFlowsHost(c);
+  createRop2MenusHost(c);
+  laneAudio.length = 0;
+  assert.equal(c.rop2QmAfter({ left: true }, 'key'), 'quickmenu:close', 'QuickMenu left closes the element');
+  assert.deepEqual(laneAudio, [{ type: 'gameFrameSetElement' }],
+    'QuickMenu_PassKey/Close returns the element to GameFrame');
+  assert.equal(c.state.world.firstDrawPending, true);
+  laneAudio.length = 0;
+  c.state.input.keyLatch = { code: -1, touch: null };
+  c.state.save.worldSaveStep = 1;
+  assert.equal(c.rop2WorldSaveModalInput(), true, 'the done popup acks through the modal gate');
+  assert.equal(c.state.save.worldSaveStep, 0);
+  assert.deepEqual(laneAudio, [{ type: 'gameFrameSetElement' }],
+    'QuikSave_KeyPressed ack returns the element to GameFrame');
+  assert.equal(laneCanvas.dataset.rop2QuicksaveAck, '1');
+  laneAudio.length = 0;
+  await c.executeRoP2MenuIntent({ type: 'transfer-char', slot: 0, charId: 2 });
+  assert.deepEqual(charCalls, [2], 'the transfer still diverts the use to the picked char');
+  assert.deepEqual(laneAudio, [{ type: 'gameFrameSetElement' }],
+    'ItemPop transfer returns directly to GameFrame');
+  assert.equal(laneCanvas.dataset.rop2MenuError, '');
   assert.match(frame, /eventMgrBusyAtHead \|\| minigameExitLoaderAtHead\) return;/,
     'terminal owners bypass GameFrame re-entry process');
   assert.ok(!bridge.includes('rop2OptionsAudioReplayPending') && !bridge.includes('rop2OptionsCloseCheckFrames')
@@ -3127,12 +3180,33 @@ test('p2c-restart-no-reset: host loadRun resets banks first on restart, not on c
   assert.match(hostSavesSrc, /import \{[\s\S]*initForRestart[\s\S]*\} from '\.\.\/\.\.\/core\/saves\.js'/);
 });
 
-test('p2c-notify-toasts: pack-2 gameplay toasts route through the inspect-gated rop2Status', () => {
+test('p2c-notify-toasts: pack-2 gameplay toasts route through the inspect-gated rop2Status', async () => {
   const host = Object.values(HOST_SOURCE).join('\n');
   assert.doesNotMatch(host, /notify\('검은방 2 —/, 'no raw gameplay toast with notify(');
   assert.doesNotMatch(host, /notify\(`검은방 2 —/, 'no raw gameplay toast with notify(`');
-  assert.match(HOST_SOURCE['session.js'], /rop2Status: \(message\) => \{ if \(c\.INSPECT\) notify\(message\); \}/,
-    'rop2Status gates to ?inspect=1');
+  // Black-box replacement (Decision 3) for the rop2Status definition pin:
+  // drive a real gameplay-toast lane (the SysMenu save-failure toast) and
+  // observe it route through rop2Status, never through the raw notify lane
+  // that rop2Status gates behind ?inspect=1.
+  const toastSession = new RoP2GameSession({
+    maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
+  });
+  const { c: toastC } = makeLifecycleHost(toastSession, { clock: 500000 });
+  const { createRop2SaveFlowsHost } = await import('../../../src/packs/rop2/host/save-flows.js');
+  createRop2SaveFlowsHost(toastC);
+  toastC.state.session.host.saves = { saveRun: () => false };
+  toastC.state.menu.active.advanceSave = () => ({ effect: true });
+  let markFailed = false;
+  toastC.state.menu.active.markSaveFailed = () => { markFailed = true; };
+  const statuses = [];
+  const notices = [];
+  toastC.rop2Status = (message) => { statuses.push(message); };
+  toastC.notify = (message) => { notices.push(message); };
+  toastC.rop2MenuSaveCommitFrame();
+  assert.deepEqual(statuses, ['검은방 2 — 런 저장 실패 (저장 불가 상태).'],
+    'gameplay toast routes through rop2Status');
+  assert.deepEqual(notices, [], 'gameplay toast never reaches the raw notify lane');
+  assert.equal(markFailed, true);
   assert.match(host, /rop2Status\??\.?\(['`]검은방 2 —/, 'gameplay toasts converted to rop2Status');
   // The pre-game loading line is a boot progress surface, not a transition toast — kept.
   assert.match(HOST_SOURCE['session.js'], /c\.notify\('검은방 2 자료를/, 'boot loading line stays a normal status');

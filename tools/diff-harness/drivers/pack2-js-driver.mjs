@@ -45,10 +45,12 @@ import {
 } from '../../../src/packs/rop2/core/patches/policy.js';
 import {
   advanceAudio,
+  applyVolumeOption,
   initialAudioState,
   BGM_RECORD_NAMES,
   SFX_RECORD_NAMES,
 } from '../../../src/packs/rop2/core/audio.js';
+import { OPTION_DEFAULTS } from '../../../src/packs/rop2/core/options.js';
 import { PACK2_NATIVE_RANDOM_INITIAL } from '../../../src/packs/rop2/core/native-random.js';
 import { rop2SkyHoldByte } from '../../../src/packs/rop2/core/sky.js';
 import { parseSpriteRecord } from '../../../src/packs/rop2/render/sprite.js';
@@ -61,6 +63,7 @@ export const PACK2_DRIVER_WIDTH = 240;
 export const PACK2_DRIVER_HEIGHT = 400;
 
 const DEFAULT_DT_MS = 55; // pack2_adapter.DEFAULT_STEP_MS
+const NATIVE_INIT_RANK_TIME_MS = 359999000; // GameData_extern_init _lRankTime @0x97fa8 (saves.js)
 const OK_KEY = 53; // phone '#' — the textbox/OK key (fuzzer PACK_PROFILES keys)
 const CURSOR_KEYS = Object.freeze({ 50: [0, -1], 52: [-1, 0], 54: [1, 0], 56: [0, 1] });
 const KEY_STEP_PX = 5; // game.cursorDefSpd (src/game/state.js createGameState)
@@ -171,7 +174,7 @@ function createRngTracker(initialSeed = 1) {
 
 /** SoundMgr reducer journal: VM effects in, ARM-shaped ledger entries out. */
 function createAudioJournal(policy) {
-  let state = initialAudioState();
+  let state = applyVolumeOption(initialAudioState(), OPTION_DEFAULTS[0]);
   let pending = [];
   const ledgerEntry = (intent) => {
     if (intent.play === 'bgm') {
@@ -326,19 +329,19 @@ function readUseDataBytes(game) {
   return [type & 0xff, (type >> 8) & 0xff, slot & 0xff, actor & 0xff];
 }
 
-function readAudioState(audioState) {
+function readAudioState(audioState, options, inGame) {
   return {
     volumeLevel: toU8(audioState.volumeLevel),
     loadedBgmIdx: toS8(audioState.loadedBgmIdx),
     bgmEnabled: audioState.bgmEnabled ? 1 : 0,
     sfxEnabled: audioState.sfxEnabled ? 1 : 0,
-    vibrator: 0,
-    sceneBgmIdx: toS8(audioState.sceneBgmIdx),
-    requestedBgmIdx: toS8(audioState.requestedBgmIdx),
+    vibrator: toU8(Array.isArray(options) && Number.isInteger(options[5]) ? options[5] : OPTION_DEFAULTS[5]),
+    sceneBgmIdx: inGame ? toS8(audioState.sceneBgmIdx) : 0,
+    requestedBgmIdx: inGame ? toS8(audioState.requestedBgmIdx) : 0,
     bgmPlaying: audioState.bgmPlaybackArmed ? 1 : 0,
     currentBgmClipIdx: toS8(audioState.currentBgmClipIdx),
     currentEffClipIdx: toU8(audioState.currentEffClipIdx),
-    optionsRealBgIdx: toS8(audioState.optionsRealBgIdx ?? -1),
+    optionsRealBgIdx: inGame ? toS8(audioState.optionsRealBgIdx ?? -1) : 0,
   };
 }
 
@@ -361,7 +364,7 @@ function readDriverState(session, audioState, keyLatch) {
     mapId: toS16(inGame ? session.mapId : 0),
     bInGame: inGame ? 1 : 0,
     owners: [null, null, null],
-    mapToLoad: Number.isInteger(session.pendingMapId) ? toS16(session.pendingMapId) : -1,
+    mapToLoad: Number.isInteger(session.pendingMapId) ? toS16(session.pendingMapId) : (inGame ? -1 : 0),
     loadWhat: (Number.isInteger(session.pendingLoader?.kind) ? session.pendingLoader.kind : 0) >>> 0,
     mainFrame: (session.gameFrameCount | 0) >>> 0,
     skip: session.skipping ? 1 : 0,
@@ -372,9 +375,9 @@ function readDriverState(session, audioState, keyLatch) {
     rankTimeMs: Math.trunc(game.rankTimeMs ?? 0),
     cameraState: toS8(session.camFx?.state ?? 0),
     bag: readBagBytes(game),
-    useData: readUseDataBytes(game),
+    useData: inGame ? readUseDataBytes(game) : [0, 0, 0, 0],
     options: padBank(options, 8),
-    audio: readAudioState(audioState),
+    audio: readAudioState(audioState, options, inGame),
     keyLatch: { code: keyLatch.code | 0, bKey: 0, doubleClick: 0 },
     netMenu: { state: 0, smsAgreeCount: toU8(sms ?? 0) },
     listUpChar: padBank(game.listUpCharBytes, 3),
@@ -508,7 +511,7 @@ export async function createEpisodeDriver({
 
   function pressPointer(x, y) {
     if (session.mapId === null || session.mapId === undefined) {
-      startFromTitle();
+      if (entry !== 'title') startFromTitle();
       return;
     }
     session.setRoomCursor(x, y);
@@ -540,12 +543,14 @@ export async function createEpisodeDriver({
   }
 
   function buildObservation() {
+    const drainedAudio = audio.drain();
+    const drainedStorage = storage.drain();
     return {
       pack: 2,
       step: stepCount,
       clock_ms: clockMs,
       state: readState(),
-      ledgers: { audio: audio.drain(), storage: storage.drain() },
+      ledgers: (session.mapId !== null && session.mapId !== undefined) ? { audio: drainedAudio, storage: drainedStorage } : null,
       visual: { width: PACK2_DRIVER_WIDTH, height: PACK2_DRIVER_HEIGHT, draws: [] },
       rng: {
         mode: rng.mode,
@@ -613,7 +618,7 @@ export async function createEpisodeDriver({
   }
 
   if (entry === 'title') {
-    audio.fold({ type: 'title', phase: 'enter' });
+    session.game.rankTimeMs = NATIVE_INIT_RANK_TIME_MS;
   } else {
     session.startNewGame({ clearCount: 0 });
   }

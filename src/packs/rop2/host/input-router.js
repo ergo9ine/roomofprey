@@ -1,10 +1,11 @@
+// @ts-check
 /**
  * Pack-2 host input router.
  *
  * The dialogue page walk, the single repaint body, softkey/logical tap
  * routing, the deferred load-gate input FIFO, the main keydown/keyup owners,
  * the blur key release and the notebook DOM controls. Extracted from
- * `src/packs/rop2/index.js` lines 7666-9168; every ARM `@0x...` provenance
+ * `src/packs/rop2/index.js` lines 7666-9168; every ARM `@ 0x...` provenance
  * comment and `canvas.dataset.rop2*` key is preserved.
  */
 
@@ -58,7 +59,7 @@ function readRop2InputPolicy(c) {
 }
 
 /**
- * MainFrame_setTouchPoint @0x5be18 through the DI seam: a host may replace
+ * MainFrame_setTouchPoint @ 0x5be18 through the DI seam: a host may replace
  * `c.setTouchPoint` (drop/observe presses); otherwise the production latch.
  * @param {any} c
  * @param {number} lx
@@ -139,7 +140,7 @@ function rop2AdvanceDialogueTap(c) {
   if (live.wait !== 'dialogue' || !live.dialogue) return 'none';
   if (live.skipping === true) return 'skipping'; // keys ignored while skip holds
   // [p2-F5] F2 hunk — OK-to-complete the typing (EventMgr_keyPressedInTextBox
-  // @0x3d230: while isProceedTalk @0x39598 == (+0x88 < +0x8c) the FIRST OK
+  // @ 0x3d230: while isProceedTalk @ 0x39598 == (+0x88 < +0x8c) the FIRST OK
   // jumps +0x88 to +0x8c and is SWALLOWED — no page turn, no close).
   if (c.rop2.completeDialogueReveal() === 'reveal') {
     c.canvas.dataset.rop2DialogueKey = String(c.rop2.dialogueRevealState().lastKey);
@@ -147,7 +148,7 @@ function rop2AdvanceDialogueTap(c) {
     return 'reveal';
   }
   const view = syncRoP2DialoguePaging(c, live);
-  // EventMgr_keyPressedInTextBox @0x3d23c-@0x3d28c: +0x80 += +0x88 and
+  // EventMgr_keyPressedInTextBox @ 0x3d23c-@ 0x3d28c: +0x80 += +0x88 and
   // re-measure ('page'), or initTextBox at the string end ('close').
   if (c.rop2.turnDialoguePage() === 'page') {
     const st = c.rop2.dialogueRevealState();
@@ -159,13 +160,13 @@ function rop2AdvanceDialogueTap(c) {
     return 'page';
   }
   c.canvas.dataset.rop2DialogueKey = 'close';
-  // [S01-01] EventMgr_keyPressedInTextBox @0x3d1f8 -> initTextBox @0x3a3b8
+  // [S01-01] EventMgr_keyPressedInTextBox @ 0x3d1f8 -> initTextBox @ 0x3a3b8
   // clears the manual textbox only; script continuation resumes on the
   // scheduled event frame.
   if (typeof session.requestDialogueAdvance === 'function') session.requestDialogueAdvance(() => true);
   else session.advanceDialogue();
-  // S21-13: EventMgr_setTextScript op38 calls EventMgr_loadImage @0x3e4f8
-  // synchronously before installing the textbox @0x3e51c.
+  // S21-13: EventMgr_setTextScript op38 calls EventMgr_loadImage @ 0x3e4f8
+  // synchronously before installing the textbox @ 0x3e51c.
   try { c.rop2.noteDialogueArt?.(session.snapshot()); } catch { /* expected: art bookkeeping */ }
   try { c.rop2.primeFrameArt?.(); } catch { /* expected: art bookkeeping */ }
   if (session.wait === 'delay') c.state.frame.prevWait = null;
@@ -192,7 +193,7 @@ function syncRoP2IdleNavCursor(c) {
  * [p2-F5] renamed rop2RepaintAfterTap -> rop2RepaintNow: the pump-facing name
  * is the chain wrapper (frame-loop); this is the single actual paint body.
  * @param {any} c
- * @param {{ scheduled?: boolean }} [options]
+ * @param {{ scheduled?: boolean }} [opts]
  * @returns {Promise<any>}
  */
 async function rop2RepaintNow(c, opts = undefined) {
@@ -243,7 +244,7 @@ function runRop2PrimeLoadedScene(c, snap) {
   void prime.then(
     // Art is back: retry due now; host error clears after actual paint.
     () => { if (!isCurrentPrimeScope()) return; const cur = syncRop2ScenePaintRetry(c, snap); if (cur) cur.nextRetryAt = readRop2WallMs(c); },
-    (error) => {
+    /** @param {any} error */ (error) => {
       if (!isCurrentPrimeScope()) return;
       if (isRop2RendererImageError(error)) {
         recordRop2ScenePaintFailure(c, snap, error);
@@ -263,8 +264,8 @@ function deferRop2RepaintForWait(c, snap) {
   if (rop2SkipHolding(c, snap)) return true;
   if (snap.wait === 'loader' && (snap.pendingLoader?.reason ?? c.rop2.session?.pendingLoader?.reason) === 'minigame-exit') return true;
   if (snap.op21HandoffFrame === true) {
-    // S01-V01 / S07-V02: EventMgr_Render @0x3fb64 exits before DM_FillRect /
-    // Map_drawMap (@0x3fbb4..@0x3fbb8), preserving the preceding picture.
+    // S01-V01 / S07-V02: EventMgr_Render @ 0x3fb64 exits before DM_FillRect /
+    // Map_drawMap (@ 0x3fbb4..@ 0x3fbb8), preserving the preceding picture.
     if (!snap.error) runRop2PrimeLoadedScene(c, snap);
     return true;
   }
@@ -286,7 +287,7 @@ function rop2SkipHolding(c, snap) {
 }
 
 /**
- * QuickMenu_Render @0x70bfc REPLACES GameFrame_Render: while the element owns
+ * QuickMenu_Render @ 0x70bfc REPLACES GameFrame_Render: while the element owns
  * the frame the room paints the map underlay with no HUD layers.
  * @param {any} c
  * @param {any} snap
@@ -339,8 +340,8 @@ function publishRop2RoomPaintAudit(c, room) {
 }
 
 /**
- * GameFrame_drawUIBack @0x444fc (non-hero actor badge) / Map_drawMapTitle
- * @0x5e614 leave white (_fontColor @0xa18ac).
+ * GameFrame_drawUIBack @ 0x444fc (non-hero actor badge) / Map_drawMapTitle
+ * at 0x5e614 leave white (_fontColor @ 0xa18ac).
  * @param {any} c
  * @param {any} target
  * @returns {void}
@@ -348,7 +349,7 @@ function publishRop2RoomPaintAudit(c, room) {
 function syncRop2RoomPen(c, target) {
   const pen = c.state.session.hfPen;
   if (!pen || !target) return;
-  if (!target.actorBadge && !target.title?.images?.some((img) => img.kind === 'text')) return;
+  if (!target.actorBadge && !target.title?.images?.some(/** @param {any} img */ (img) => img.kind === 'text')) return;
   pen.color = '#ffffff';
 }
 
@@ -372,7 +373,7 @@ async function paintRop2RepaintEventLayer(c, snap, room, deferEventLayer, quikSa
   }
   flushRop2DeferredTitleBanner(c, room, deferEventLayer);
   if (c.state.session.gameStarted && !c.state.mini.active && (!c.state.menu.active.isOpen() || c.rop2.paintingEnteredEventBeforeMenu)) {
-    // The GameFrame pass still owns drawTimer @0x45880; select/popup/quicksave/
+    // The GameFrame pass still owns drawTimer @ 0x45880; select/popup/quicksave/
     // quickmenu belong to the EventMgr layer installed by the dispatch.
     if (deferEventLayer) {
       c.paintRop2RoomTimerHud(true);
@@ -393,7 +394,7 @@ async function paintRop2DialogueHold(c, snap) {
   await c.rop2.ensureDialogueArt(snap.dialogue);
   const painted = c.rop2.paintDialogue(snap.dialogue.rawText, { page: c.state.dialogue.pageIndex });
   // ORIGINAL-BUG P2-S01-R4-01: HF text draw does not reset the global HF pen
-  // (_fontColor @0xa18ac), leaking dialogue escapes to later unpainted menus.
+  // (_fontColor @ 0xa18ac), leaking dialogue escapes to later unpainted menus.
   applyRop2EventTextPenBoundary(c, painted);
   c.canvas.dataset.rop2DialogueState = 'held';
   try { c.canvas.dataset.rop2DialogueRevealState = JSON.stringify(c.rop2.dialogueRevealState?.() ?? null); } catch { /* expected: observation only */ }
@@ -412,8 +413,8 @@ async function paintRop2DialogueHold(c, snap) {
 function paintRop2DialogueIdleOrSelect(c, snap, deferEventLayer) {
   resetRop2DialoguePaging(c);
   c.canvas.dataset.rop2DialogueState = snap.wait === null ? 'idle' : `wait:${snap.wait}`;
-  // EventMgr_Render @0x3fbec-0x3fc04: a select popup keeps its BODY textbox
-  // (EventMgr_setSelect @0x3c710 setTextBox(op[1], 0)); drawText runs BEFORE
+  // EventMgr_Render @ 0x3fbec-0x3fc04: a select popup keeps its BODY textbox
+  // (EventMgr_setSelect @ 0x3c710 setTextBox(op[1], 0)); drawText runs BEFORE
   // drawSelect — the question box sits under the bars painted next.
   const selectBody = !deferEventLayer && !snap.error
     && (snap.wait === 'select' || (snap.dialogue?.fromSelect === true && snap.dialogue?.closed !== true))
@@ -464,7 +465,7 @@ function flushRop2DeferredTitleBanner(c, room, deferEventLayer) {
 }
 
 /**
- * EventMgr_KeyPressed '#' arm (@0x3d378-@0x3d398): over a popup
+ * EventMgr_KeyPressed '#' arm (@ 0x3d378-@ 0x3d398): over a popup
  * closeEvtPopup, else `[em+0x17] := 1`, the movie skip.
  * @param {any} c
  * @param {any} snap
@@ -472,11 +473,11 @@ function flushRop2DeferredTitleBanner(c, room, deferEventLayer) {
  */
 async function rop2MovieSkipArm(c, snap) {
   // EventMgr_KeyPressed: '#' while the op25 sky is loaded never sets the movie
-  // skip — phases 0..2 return from the head gate (@0x3d2d0-0x3d358), and at
+  // skip — phases 0..2 return from the head gate (@ 0x3d2d0-0x3d358), and at
   // phase 3 the '#' arm's own [ev+0x4e0] check refuses the store.
   if (rop2SkyIgnoresHash(c.rop2.session?.sky)) return 'consume-sky';
   if (snap.wait === 'dialogue') resetRop2DialoguePaging(c);
-  // Native '#' arms _bSkipEvent (@0x3d398) without ticking opcodes; each
+  // Native '#' arms _bSkipEvent (@ 0x3d398) without ticking opcodes; each
   // scheduled 50ms frame services one movie batch.
   c.rop2.session.setSkipEvent(true);
   c.canvas.dataset.rop2SkipDrain = JSON.stringify({ steps: 0, wait: snap.wait, idle: false });
@@ -497,8 +498,8 @@ async function handleRoP2SoftkeyTap(c, event) {
 
 /**
  * An EventMgr-owned tap on the frame that consumes it: the press only stored
- * the point (MainFrame_setTouchPoint @0x5be18) and EventMgr_Render's
- * EventMgr_checkTouchPoint @0x3fcb8 reads it at the head of the NEXT frame.
+ * the point (MainFrame_setTouchPoint @ 0x5be18) and EventMgr_Render's
+ * EventMgr_checkTouchPoint @ 0x3fcb8 reads it at the head of the NEXT frame.
  * @param {any} c
  * @param {any} snap
  * @returns {boolean}
@@ -590,7 +591,7 @@ function readRop2EventHud(c) {
 
 /**
  * A queued-script frame (wait===null, funcQueue non-empty) still belongs to
- * the EventMgr owner (EventMgr_tickEvent @0x3fa3c returns BUSY).
+ * the EventMgr owner (EventMgr_tickEvent @ 0x3fa3c returns BUSY).
  * @param {any} c
  * @param {any} snap
  * @param {number} lx
@@ -602,7 +603,7 @@ async function touchRop2EventOwner(c, snap, lx, ly) {
   const eventOwned = snap.wait !== null || (snap.queue?.length ?? 0) > 0 || snap.selectRetiredThisFrame === true;
   if (!eventOwned) return 'consume-fade';
   if (isPointInRoP2Zone(hudEvent.right, lx, ly)) {
-    // MainFrame_checkPointSoftKey2 @0x5bb80 posts '#' (0x23) — the same
+    // MainFrame_checkPointSoftKey2 @ 0x5bb80 posts '#' (0x23) — the same
     // EventMgr_KeyPressed arm the '#' phone key takes.
     return c.rop2MovieSkipArm(snap);
   }
@@ -611,7 +612,7 @@ async function touchRop2EventOwner(c, snap, lx, ly) {
 }
 
 /**
- * OK tap outside both zones (-5 @0x39b74): advance ONE dialogue PAGE.
+ * OK tap outside both zones (-5 @ 0x39b74): advance ONE dialogue PAGE.
  * @param {any} c
  * @param {any} snap
  * @param {number} lx
@@ -632,7 +633,7 @@ async function touchRop2EventCenter(c, snap, lx, ly) {
     return verdict;
   }
   if (snap.wait === 'delay') {
-    // EventMgr_KeyPressed @0x3d3f8-0x3d410 zeroes a running op10 delay.
+    // EventMgr_KeyPressed @ 0x3d3f8-0x3d410 zeroes a running op10 delay.
     session.cutDelay();
     return 'cut-delay';
   }
@@ -665,8 +666,8 @@ function mapRop2DialogueTapVerdict(tap) {
  * @returns {void}
  */
 function rop2EventTouchFrameHead(c) {
-  // S17-R3-04: QuikSave_Render @0x465e4 runs ProcessSave @0x465f0 BEFORE its
-  // EventMgr_Render @0x4667c head consumes the parked point (@0x3fcb8), so a
+  // S17-R3-04: QuikSave_Render @ 0x465e4 runs ProcessSave @ 0x465f0 BEFORE its
+  // EventMgr_Render @ 0x4667c head consumes the parked point (@ 0x3fcb8), so a
   // collection-save point must survive this generic head.
   if (!c.state.session.gameStarted || c.state.mini.active || c.state.menu.active.isOpen()) return;
   if (c.state.qm.active?.open || c.state.save.worldSaveStep !== 0 || c.state.save.collSaveStep !== 0) return;
@@ -677,15 +678,15 @@ function rop2EventTouchFrameHead(c) {
   if (syncRop2ScenePaintRetry(c, snap)) return;
   const t = rop2TakeTouchPoint(c.state.input.keyLatch);
   if (!t) return;
-  // S21-V02: timerCB @0x68c80 runs MainFrame_Process @0x5bf9c before
-  // EventMgr_Render consumes pending touches @0x3fcb8.
+  // S21-V02: timerCB @ 0x68c80 runs MainFrame_Process @ 0x5bf9c before
+  // EventMgr_Render consumes pending touches @ 0x3fcb8.
   try { c.rop2.session?.preStepMainFrameForEventSlice?.(); } catch { /* expected: observation-only counter */ }
   void c.rop2EventTouchFrame(t.x, t.y)
-    .then((v) => {
+    .then(/** @param {any} v */ (v) => {
       c.canvas.dataset.rop2SoftkeyTap = `${t.x},${t.y}:${v}`;
       c.canvas.dataset.rop2TapSeq = String((Number(c.canvas.dataset.rop2TapSeq) || 0) + 1);
     })
-    .catch((error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); });
+    .catch(/** @param {any} error */ (error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); });
 }
 
 /**
@@ -699,7 +700,7 @@ function rop2WorldTouchFrame(c, lx, ly) {
   const lcd = { lcdW: c.canvas?.width || 240, lcdH: c.canvas?.height || 400 };
   const hit = hitTestRoP2IdleBottom(lx, ly, readRop2Hud(c), { situOn: c.rop2SituOn(), ...lcd });
   if (!hit) return c.handleRop2WorldTap(lx, ly);
-  // Native GameFrame_selectQuickMenu @0x42cbc and checkTouchPoint @0x42e5c:
+  // Native GameFrame_selectQuickMenu @ 0x42cbc and checkTouchPoint @ 0x42e5c:
   // bottom-row touches post native keys through MainFrame_KeyPressed.
   const nativeKey = hit.key === 'CLR'
     ? ROP2_KEY.CLR
@@ -716,7 +717,7 @@ function rop2WorldTouchFrame(c, lx, ly) {
  * @returns {void}
  */
 function rop2WorldTouchFrameHead(c) {
-  // S21-19 / S22-11: QuikSave_Render @0x465e4 owns touch while collection save
+  // S21-19 / S22-11: QuikSave_Render @ 0x465e4 owns touch while collection save
   // stands (even when EventMgr wait is null), so parked points reach rop2SaveTouchFrameHead.
   if (!c.state.session.gameStarted || c.state.mini.active || c.state.menu.active.isOpen()) return;
   if (c.state.qm.active?.open || c.state.save.worldSaveStep !== 0 || c.state.save.collSaveStep !== 0 || c.rop2.menuLoading) return;
@@ -735,21 +736,21 @@ function rop2WorldTouchFrameHead(c) {
     // frame's KeyProc.
     if (wasIdleLatch && c.state.input.keyLatch.code === ROP2_KEY.OK) rop2GameFrameKeyProcTail(c.state.input.keyLatch);
     res.then(
-      (verdict) => {
+      /** @param {any} verdict */ (verdict) => {
         if (typeof verdict !== 'string' || verdict.length === 0) return;
         c.canvas.dataset.rop2SoftkeyTap = `${t.x},${t.y}:${verdict}`;
         c.canvas.dataset.rop2TapSeq = String((Number(c.canvas.dataset.rop2TapSeq) || 0) + 1);
       },
-      (error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); },
+      /** @param {any} error */ (error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); },
     );
-  } catch (error) {
+  } catch (/** @type {any} */ error) {
     c.canvas.dataset.rop2HostError = String(error?.message ?? error);
   }
 }
 
 /**
  * S10-05: the Render tail of a notebook frame — MainFrame_isTouchState
- * @0x49928 reads the stored tap and GameMenu_checkTouchPoint @0x4993c applies it.
+ * at 0x49928 reads the stored tap and GameMenu_checkTouchPoint @ 0x4993c applies it.
  * @param {any} c
  * @returns {Promise<void>}
  */
@@ -780,7 +781,7 @@ async function rop2MenuTouchFrame(c, lx, ly) {
     await c.executeRoP2MenuIntent(res.intent ?? null);
     c.rop2SyncMenuOptLeaf?.();
     // ORIGINAL-BUG P2-S10-R2-01: same isSelectPopup split of GameMenu_Close
-    // @0x49940/@0x4996c; over a pending choice the live rate is kept.
+    // @ 0x49940/@ 0x4996c; over a pending choice the live rate is kept.
     if (menuOwnedInput && !menu.isOpen() && c.state.session.gameStarted && !overSelect) {
       installRoP2DefaultFrameRate();
       try { c.state.session.host.audio.handle({ type: 'gameFrameSetElement' }); } catch { /* expected: reducer */ }
@@ -788,7 +789,7 @@ async function rop2MenuTouchFrame(c, lx, ly) {
     // S10-05: the tap's new selection first paints on the NEXT owner frame.
     if (!menu.isOpen()) await c.renderRoP2MenuFrame();
     c.canvas.dataset.rop2SoftkeyTap = `${lx},${ly}:menu-${res.verdict}`;
-  } catch (error) {
+  } catch (/** @type {any} */ error) {
     c.canvas.dataset.rop2HostError = String(error?.message ?? error);
   } finally {
     c.state.menu.touchBusy = false;
@@ -797,7 +798,7 @@ async function rop2MenuTouchFrame(c, lx, ly) {
 
 /**
  * Pre-game MenuFrame / sub-menu owner touch dispatch:
- *  - menuHead: MenuFrame_Render @0x63e24 consumes _tPoint at its HEAD;
+ *  - menuHead: MenuFrame_Render @ 0x63e24 consumes _tPoint at its HEAD;
  *  - renderTail: StartMenu/NewGame/ResReQ/HelpMenu/OptMenu/Collection Render
  *    consume _tPoint at their scheduled Render tail;
  *  - loaderHead: unmounted loader frame (MainFrame_NullPoint).
@@ -890,7 +891,7 @@ function publishRop2TapVerdict(c, t, verdict) {
 
 /**
  * Collection / EndMenu / KeywordMenu / CharMenu / CharInfoMenu / Dsc Render
- * tail (EndMenu_Render @0x73944 draws at 0x73a44 before testing touch).
+ * tail (EndMenu_Render @ 0x73944 draws at 0x73a44 before testing touch).
  * @param {any} c
  * @returns {void}
  */
@@ -904,8 +905,8 @@ function rop2CollectionTouchRenderTail(c) {
 }
 
 /**
- * QuikSave_Render @0x465e4 consumes the pending point AFTER ProcessSave
- * @0x465f0 (QuikSave_checkTouchPoint @0x45a78 posts OK -5).
+ * QuikSave_Render @ 0x465e4 consumes the pending point AFTER ProcessSave
+ * at 0x465f0 (QuikSave_checkTouchPoint @ 0x45a78 posts OK -5).
  * @param {any} c
  * @returns {void}
  */
@@ -1064,7 +1065,7 @@ function routeRop2SavedInputTap(c, lx, ly) {
     return true;
   }
   if (!c.state.qm.active?.open) return false;
-  const parked = rop2QuickMenuTap(c.state.qm.active, lx, ly, { policy: readRop2InputPolicy(c) });
+  const parked = rop2QuickMenuTap(c.state.qm.active, lx, ly, /** @type {any} */ ({ policy: readRop2InputPolicy(c) }));
   c.rop2QmPublish({ verdict: parked ? 'touch-parked' : 'touch-pending' });
   c.canvas.dataset.rop2SoftkeyTap = `${lx},${ly}:quickmenu:${parked ? 'parked' : 'dropped'}`;
   return true;
@@ -1108,7 +1109,7 @@ function routeRop2MenuTap(c, lx, ly) {
  */
 function routeRop2PreGameTap(c, snap, lx, ly) {
   if (c.state.session.host?.pendingLoadWhat3 || c.state.session.host?.pendingLoadWhat5) {
-    // S07-04 / S08-V02: LoadFrame_SetElementFunc @0x5b53c -> MainFrame_NullPoint.
+    // S07-04 / S08-V02: LoadFrame_SetElementFunc @ 0x5b53c -> MainFrame_NullPoint.
     c.canvas.dataset.rop2SoftkeyTap = `${lx},${ly}:consume-no-owner`;
     return;
   }
@@ -1130,7 +1131,7 @@ function routeRop2PreGameTap(c, snap, lx, ly) {
   }
   if (c.state.menu.optOverlay) {
     // The title-side OptMenu owns pre-game input while mounted
-    // (OptMenu_checkTouchPoint @0x474cc zones).
+    // (OptMenu_checkTouchPoint @ 0x474cc zones).
     c.canvas.dataset.rop2SoftkeyTap = `${lx},${ly}:${c.rop2TitleOptionsTap(lx, ly)}`;
     return;
   }
@@ -1161,7 +1162,7 @@ function routeRop2TerminalTap(c, snap, lx, ly) {
   }
   if (snap.wait === 'loader'
     && (snap.pendingLoader?.reason ?? c.rop2.session?.pendingLoader?.reason) === 'minigame-exit') {
-    // S21-06: LoadFrame_SetElementFunc @0x5b53c installs MainFrame_NullPoint.
+    // S21-06: LoadFrame_SetElementFunc @ 0x5b53c installs MainFrame_NullPoint.
     c.canvas.dataset.rop2SoftkeyTap = `${lx},${ly}:loader:null-touch`;
     return true;
   }
@@ -1169,8 +1170,8 @@ function routeRop2TerminalTap(c, snap, lx, ly) {
 }
 
 /**
- * Native GAMEOVER: QuikSave_OnMsgOpen @0x45b9c (and EventMgr_OnMsgEvent before
- * it) installs MainFrame_setTouchPoint @0x5be18.
+ * Native GAMEOVER: QuikSave_OnMsgOpen @ 0x45b9c (and EventMgr_OnMsgEvent before
+ * it) installs MainFrame_setTouchPoint @ 0x5be18.
  * @param {any} c
  * @param {number} lx
  * @param {number} ly
@@ -1185,12 +1186,12 @@ function routeRop2GameOverTap(c, lx, ly) {
   if (goSt?.inputRetired !== true) {
     verdict = `gameover:${c.state.session.host.gameover.handlePointer(lx, ly) ?? 'none'}`;
   } else if (goLoadFrame) {
-    // S17-R3-02: the rewind arm of GameFrame_freeGameOver @0x43770 installs
-    // MainFrame_Null for PointPress (@0x5b568-@0x5b578): the tap is dropped.
+    // S17-R3-02: the rewind arm of GameFrame_freeGameOver @ 0x43770 installs
+    // MainFrame_Null for PointPress (@ 0x5b568-@ 0x5b578): the tap is dropped.
     verdict = 'gameover:null-input';
   } else {
     // S17-R3-02: every other id leaves the EventMgr element installed; the
-    // press is stored and consumed by EventMgr_checkTouchPoint @0x39b04.
+    // press is stored and consumed by EventMgr_checkTouchPoint @ 0x39b04.
     verdict = latchRop2TouchPoint(c, lx, ly, { policy: readRop2InputPolicy(c) })
       ? 'gameover:touch-pending' : 'gameover:touch-dropped';
   }
@@ -1232,12 +1233,12 @@ function routeRop2MinigameTap(c, snap, lx, ly) {
     return;
   }
   if (!c.state.mini.active || (c.state.mini.active.slices === 0 && !c.state.mini.active.firstRenderDone)) {
-    // Pre-loading LoadFrame interval: MainFrame_NullPoint @0x5b88c drops touches.
+    // Pre-loading LoadFrame interval: MainFrame_NullPoint @ 0x5b88c drops touches.
     c.canvas.dataset.rop2SoftkeyTap = `${lx},${ly}:minigame-load:null-touch`;
     return;
   }
-  // MiniGame_SetElementFunc @0x67d94 -> MainFrame_ElementPointXY; the next
-  // MiniGame_Process @0x68604 runs MiniGame_checkTouchPoint @0x643e8.
+  // MiniGame_SetElementFunc @ 0x67d94 -> MainFrame_ElementPointXY; the next
+  // MiniGame_Process @ 0x68604 runs MiniGame_checkTouchPoint @ 0x643e8.
   const verdict = latchRop2TouchPoint(c, lx, ly, { policy: readRop2InputPolicy(c) })
     ? 'minigame:touch-pending' : 'minigame:touch-dropped';
   c.canvas.dataset.rop2SoftkeyTap = `${lx},${ly}:${verdict}`;
@@ -1268,13 +1269,13 @@ function routeRop2WorldTap(c, snap, lx, ly) {
     // EventMgr_checkTouchPoint consumes it (rop2EventTouchFrameHead).
     verdict = latchRop2TouchPoint(c, lx, ly, { policy }) ? 'event:touch-pending' : 'event:touch-dropped';
   } else {
-    // [S05-01] MainFrame_setTouchPoint @0x5be18: GameFrame_Process @0x458b4
+    // [S05-01] MainFrame_setTouchPoint @ 0x5be18: GameFrame_Process @ 0x458b4
     // consumes it on the next GameFrame.
     verdict = latchRop2TouchPoint(c, lx, ly, { policy }) ? 'room:touch-pending' : 'room:touch-dropped';
   }
   c.canvas.dataset.rop2SoftkeyTap = `${lx},${ly}:${verdict}`;
   // Swallowed OKs repeat their verdict; the sequence tells an observer each
-  // tap WAS taken (EventMgr_keyPressedInTextBox @0x3d214/@0x3d228).
+  // tap WAS taken (EventMgr_keyPressedInTextBox @ 0x3d214/@ 0x3d228).
   c.canvas.dataset.rop2TapSeq = String((Number(c.canvas.dataset.rop2TapSeq) || 0) + 1);
 }
 
@@ -1332,7 +1333,7 @@ function rop2PendingLoadGate(c) {
   if (!c.state.session.gameStarted) return null;
   if (c.rop2.dialogueInputBlocked?.() === true) return 'dialogue';
   // A cold room-origin menu open holds every accepted input until its first
-  // Render/flush (GameFrame_KeyProc's timerCB paints GameMenu_Render @0x49918).
+  // Render/flush (GameFrame_KeyProc's timerCB paints GameMenu_Render @ 0x49918).
   if (c.rop2.menuLoading) return 'menu';
   // A minigame owns its own loading/input gates (miniMounting /
   // firstRenderDone): skip the room scene-paint gate while it owns the
@@ -1393,7 +1394,7 @@ function replayRop2DeferredKey(c, entry) {
   const evt = typeof KeyboardEvent === 'function'
     ? new KeyboardEvent(type, { key: entry.event.key, bubbles: true, cancelable: true })
     : { type, key: entry.event.key, target: null, preventDefault() {}, stopPropagation() {} };
-  document.dispatchEvent(evt);
+  document.dispatchEvent(/** @type {any} */ (evt));
 }
 
 /**
@@ -1450,7 +1451,7 @@ function deferRop2Key(c, event, nativeKey, reason) {
  */
 function handleRop2SaveModalKey(c, event) {
   // [p2-F1] p2c-world-quicksave-no-modal: the world QuikSave modal swallows
-  // every key until the 완료 popup acks (QuikSave_KeyPressed @0x45a8c).
+  // every key until the 완료 popup acks (QuikSave_KeyPressed @ 0x45a8c).
   if (c.state.save.worldSaveStep === 0 && c.state.save.collSaveStep === 0) return false;
   // S05-01: unmapped browser keys never reach the guest (toWipiKey returns 0)
   // and must not dismiss save-complete notices.
@@ -1464,7 +1465,7 @@ function handleRop2SaveModalKey(c, event) {
 
 /**
  * [p2-F5] F1 deferred-1: while the QuickMenu element owns the frame,
- * QuickMenu_KeyPressed @0x70a84 eats the keypad.
+ * QuickMenu_KeyPressed @ 0x70a84 eats the keypad.
  * @param {any} c
  * @param {KeyboardEvent} event
  * @returns {boolean} true when consumed
@@ -1480,14 +1481,14 @@ function handleRop2QuickMenuKey(c, event) {
   }
   c.canvas.dataset.rop2SoftkeyTap = `key:${String(event.key)}:quickmenu:pending`;
   void c.rop2QmKey(nativeKey)
-    .then((v) => { c.canvas.dataset.rop2SoftkeyTap = `key:${String(event.key)}:${v}`; })
-    .catch((error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); });
+    .then(/** @param {any} v */ (v) => { c.canvas.dataset.rop2SoftkeyTap = `key:${String(event.key)}:${v}`; })
+    .catch(/** @param {any} error */ (error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); });
   return true;
 }
 
 /**
  * op20 -> LoadFrame_setLoadWhat: the LOAD element owns the frames until the
- * loadWhat-6 callback installs MiniGame_SetElementFunc @0x67d40.
+ * loadWhat-6 callback installs MiniGame_SetElementFunc @ 0x67d40.
  * @param {any} c
  * @param {KeyboardEvent} event
  * @returns {boolean} true when consumed
@@ -1550,7 +1551,7 @@ function handleRop2ActiveMinigameKey(c, event) {
   if (mgKey === null) return false;
   event.preventDefault();
   event.stopPropagation();
-  // MiniGame_KeyPressed @0x640d4: latch only while no key is pending; the
+  // MiniGame_KeyPressed @ 0x640d4: latch only while no key is pending; the
   // next frame's KeyProc consumes it.
   const latched = rop2MiniGameKeyPressed(c.state.input.keyLatch, mgKey);
   c.canvas.dataset.rop2SoftkeyTap = `key:${String(event.key)}:minigame${latched ? '' : ':latch-busy'}`;
@@ -1558,7 +1559,7 @@ function handleRop2ActiveMinigameKey(c, event) {
 }
 
 /**
- * The GameFrame element (room idle): GameFrame_KeyPressed @0x43430 latches
+ * The GameFrame element (room idle): GameFrame_KeyPressed @ 0x43430 latches
  * `_iKeyCode` only while it is empty.
  * @param {any} c
  * @param {KeyboardEvent} event
@@ -1588,7 +1589,7 @@ function handleRop2GameFrameKeydown(c, event, nativeKey, mapped) {
   }
   // CLR / '0' / '1' / '3' / '*' / '7' / '9' / OK / '#': the KeyProc arm runs
   // on the NEXT GameFrame and waits there while the camera/banner gate is
-  // shut (@0x44d84), until the gate opens or KeyReleased drops it.
+  // shut (@ 0x44d84), until the gate opens or KeyReleased drops it.
   event.preventDefault();
   event.stopPropagation();
   c.canvas.dataset.rop2SoftkeyTap = `key:${mapped ?? event.key}:world:latched`;
@@ -1611,8 +1612,8 @@ function handleRop2WorldShortcutKeydown(c, event, key, mapped) {
 }
 
 /**
- * World QuikSave(0) by KEY: GameFrame_KeyProc table[0x40] @0x44e9c reaches
- * QuikSave_OnMsgOpen(0) @0x44f7c on a room-idle GameFrame only.
+ * World QuikSave(0) by KEY: GameFrame_KeyProc table[0x40] @ 0x44e9c reaches
+ * QuikSave_OnMsgOpen(0) @ 0x44f7c on a room-idle GameFrame only.
  * @param {any} c
  * @param {KeyboardEvent} event
  * @returns {boolean}
@@ -1628,8 +1629,8 @@ function handleRop2QuikSaveKey(c, event) {
 }
 
 /**
- * '7' / '9' short menus: GameFrame_KeyProc @0x44eb8/@0x44ec0 at a room-idle
- * frame, EventMgr_KeyPressed @0x3d310-0x3d348 over a select popup.
+ * '7' / '9' short menus: GameFrame_KeyProc @ 0x44eb8/@ 0x44ec0 at a room-idle
+ * frame, EventMgr_KeyPressed @ 0x3d310-0x3d348 over a select popup.
  * @param {any} c
  * @param {KeyboardEvent} event
  * @param {string} key
@@ -1645,8 +1646,8 @@ function handleRop2ShortMenuKey(c, event, key) {
   event.stopPropagation();
   c.canvas.dataset.rop2SoftkeyTap = `key:${key}:short-menu-pending`;
   void c.openRoP2ShortMenu(key)
-    .then((v) => { c.canvas.dataset.rop2SoftkeyTap = `key:${key}:${v}`; })
-    .catch((error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); });
+    .then(/** @param {any} v */ (v) => { c.canvas.dataset.rop2SoftkeyTap = `key:${key}:${v}`; })
+    .catch(/** @param {any} error */ (error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); });
   return true;
 }
 
@@ -1668,8 +1669,8 @@ function handleRop2IdleCommandKey(c, event, key, mapped) {
     event.stopPropagation();
     c.canvas.dataset.rop2SoftkeyTap = `key:*:${c.rop2SituOn() ? 'world:situ-pending' : 'consume-situ-off'}`;
     void c.rop2IdleSituEvent()
-      .then((v) => { c.canvas.dataset.rop2SoftkeyTap = `key:*:${v}`; })
-      .catch((error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); });
+      .then(/** @param {any} v */ (v) => { c.canvas.dataset.rop2SoftkeyTap = `key:*:${v}`; })
+      .catch(/** @param {any} error */ (error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); });
     return true;
   }
   const idleVerdict = readRop2IdleCommandVerdict(c, key);
@@ -1689,15 +1690,15 @@ function readRop2IdleCommandVerdict(c, key) {
   try {
     if (key === '1') return c.rop2IdleCursorReset();
     return c.rop2OpenQuickMenu();
-  } catch (error) {
+  } catch (/** @type {any} */ error) {
     c.canvas.dataset.rop2HostError = String(error?.message ?? error);
     return null;
   }
 }
 
 /**
- * EventMgr_KeyPressed '#' (@0x3d378): over an acquisition popup it closes it,
- * on any other event wait it raises the movie skip ([em+0x17] := 1 @0x3d398).
+ * EventMgr_KeyPressed '#' (@ 0x3d378): over an acquisition popup it closes it,
+ * on any other event wait it raises the movie skip ([em+0x17] := 1 @ 0x3d398).
  * @param {any} c
  * @param {KeyboardEvent} event
  * @param {string} intent
@@ -1708,7 +1709,7 @@ function handleRop2HashKey(c, event, intent) {
   let hashSnap = null;
   try { hashSnap = c.rop2.session.snapshot(); } catch { hashSnap = null; }
   if (!hashSnap || hashSnap.error || hashSnap.skipping === true) return false;
-  // EventMgr_closeEvtPopup @0x39780 retires the descriptor at key time, so a
+  // EventMgr_closeEvtPopup @ 0x39780 retires the descriptor at key time, so a
   // second '#' before the next Process/Render finds isNtPopup false.
   const livePopup = hashSnap.wait === 'popup'
     && (hashSnap.popup != null || (c.rop2.session?.gamePack?.id ?? 0) !== 2);
@@ -1723,14 +1724,14 @@ function handleRop2HashKey(c, event, intent) {
   event.stopPropagation();
   c.canvas.dataset.rop2SoftkeyTap = 'key:#:skip-pending';
   void c.rop2MovieSkipArm(hashSnap)
-    .then((v) => { c.canvas.dataset.rop2SoftkeyTap = `key:#:${v}`; })
-    .catch((error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); });
+    .then(/** @param {any} v */ (v) => { c.canvas.dataset.rop2SoftkeyTap = `key:#:${v}`; })
+    .catch(/** @param {any} error */ (error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); });
   return true;
 }
 
 /**
  * S17-R3-02: Game-over ids 3..9 are the exception — freeGameOver's rewind arm
- * installs MainFrame_NullKey @0x5b888, so '#' leaves the event skip clear.
+ * installs MainFrame_NullKey @ 0x5b888, so '#' leaves the event skip clear.
  * @param {any} c
  * @param {any} snap
  * @returns {boolean}
@@ -1773,12 +1774,12 @@ function readRop2SurfaceKeyVerdict(c, snap, mapped, intent) {
  */
 function readRop2PreGameKeyVerdict(c, mapped, intent) {
   if (c.state.session.host?.pendingLoadWhat3 || c.state.session.host?.pendingLoadWhat5) {
-    // S07-04 / S08-V02: LoadFrame_SetElementFunc @0x5b53c -> MainFrame_NullKey.
+    // S07-04 / S08-V02: LoadFrame_SetElementFunc @ 0x5b53c -> MainFrame_NullKey.
     return 'none';
   }
   // While the Collection hub is mounted it owns the pre-game keys (CLR closes
   // it); the title-side OptMenu owns them while IT is mounted; otherwise the
-  // title adapter owns them — Title_KeyPressed @0x385e4 never reads the code.
+  // title adapter owns them — Title_KeyPressed @ 0x385e4 never reads the code.
   // NetMenu_KeyPressed state 4/6 accepts the literal ASCII '1' (0x31) as OK.
   const optionsKey = mapped ?? (c.state.menu.optOverlay?.netmanage ? intent : null);
   if (c.state.menu.optOverlay) return optionsKey ? c.rop2TitleOptionsKey(optionsKey) : null;
@@ -1795,7 +1796,7 @@ function readRop2PreGameKeyVerdict(c, mapped, intent) {
  * @returns {any}
  */
 function readRop2GameOverKeyVerdict(c, mapped, intent) {
-  // QuikSave_KeyPressed @0x45a8c takes ANY key.
+  // QuikSave_KeyPressed @ 0x45a8c takes ANY key.
   c.ensureRop2GameOverMount();
   return c.state.session.host.gameover.handleKey(mapped ?? intent);
 }
@@ -1807,14 +1808,14 @@ function readRop2GameOverKeyVerdict(c, mapped, intent) {
  * @returns {any}
  */
 function readRop2CreditsKeyVerdict(c, mapped, intent) {
-  // EventMgr_keyStaff @0x395e8 takes ANY key.
+  // EventMgr_keyStaff @ 0x395e8 takes ANY key.
   c.ensureRop2CreditsMount();
   return c.state.session.host.credits.handleKey(mapped ?? intent);
 }
 
 /**
  * EventMgr_KeyPressed over an acquisition popup: OK/'5' and '#' close it; CLR
- * and the arrows fall out of the table (@0x3d37c) — inert.
+ * and the arrows fall out of the table (@ 0x3d37c) — inert.
  * @param {any} c
  * @param {string | null} mapped
  * @returns {any}
@@ -1832,20 +1833,20 @@ function readRop2PopupKeyVerdict(c, mapped) {
  */
 function readRop2EventKeyVerdict(c, snap, mapped) {
   if (mapped === 'OK' && snap.skipping !== true && snap.wait === 'dialogue') {
-    // EventMgr_KeyPressed @0x3d368/@0x3d3e0: OK on a talk state goes to
+    // EventMgr_KeyPressed @ 0x3d368/@ 0x3d3e0: OK on a talk state goes to
     // EventMgr_keyPressedInTextBox — the same arm the tap posts.
     const verdict = mapRop2DialogueTapVerdict(c.rop2AdvanceDialogueTap());
-    void c.rop2RepaintAfterTap().catch((error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); });
+    void c.rop2RepaintAfterTap().catch(/** @param {any} error */ (error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); });
     return verdict;
   }
   if (mapped === 'OK' && snap.skipping !== true
     && snap.dialogue?.fromSelect === true && snap.dialogue?.closed !== true) {
     const verdict = mapRop2DialogueTapVerdict(c.rop2.keyRetainedSelectBox?.({ afterProcess: false }));
-    void c.rop2RepaintAfterTap().catch((error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); });
+    void c.rop2RepaintAfterTap().catch(/** @param {any} error */ (error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); });
     return verdict;
   }
   if (mapped !== 'OK' || snap.skipping === true || snap.wait !== 'delay') return null;
-  c.rop2.session.cutDelay(); // EventMgr_KeyPressed @0x3d3f8-0x3d410
+  c.rop2.session.cutDelay(); // EventMgr_KeyPressed @ 0x3d3f8-0x3d410
   return 'cut-delay';
 }
 
@@ -1856,7 +1857,7 @@ function readRop2EventKeyVerdict(c, snap, mapped) {
  * @returns {void}
  */
 function handleRop2Keydown(c, event) {
-  // v6 lambda188 (@0x3cea8) drops key DOWN/UP while a pause is requested:
+  // v6 lambda188 (@ 0x3cea8) drops key DOWN/UP while a pause is requested:
   // hidden keys never gesture, unlock, or dispatch.
   if (!c.rop2InputLive()) return;
   // keydown unlocks autoplay too (sweep-audio D-F).
@@ -1881,7 +1882,7 @@ function handleRop2Keydown(c, event) {
     || intent === 'OK' || intent === 'CLR' ? intent : null;
   if (handleRop2GameFrameKeydown(c, event, nativeKey, mapped)) return;
   if (handleRop2WorldShortcutKeydown(c, event, event.key, mapped)) return;
-  if (handleRop2HashKey(c, event, intent)) return;
+  if (handleRop2HashKey(c, event, /** @type {any} */ (intent))) return;
   finishRop2SurfaceKeydown(c, event, mapped, intent);
 }
 
@@ -1899,7 +1900,7 @@ function finishRop2SurfaceKeydown(c, event, mapped, intent) {
   let verdict = null;
   try {
     verdict = readRop2SurfaceKeyVerdict(c, snap, mapped, intent);
-  } catch (error) {
+  } catch (/** @type {any} */ error) {
     c.canvas.dataset.rop2HostError = String(error?.message ?? error);
     c.rop2Status?.(`검은방 2 — 키 입력 처리 실패: ${String(error?.message ?? error)}`);
     return;
@@ -1912,14 +1913,14 @@ function finishRop2SurfaceKeydown(c, event, mapped, intent) {
 
 /**
  * Phone-key RELEASE (MainActivity.dispatchKeyEvent ACTION_UP -> NativeBridge
- * .key(3, …) -> onHandleEvent @0x2e664 -> MainFrame_KeyReleased @0x5b85c).
+ * .key(3, …) -> onHandleEvent @ 0x2e664 -> MainFrame_KeyReleased @ 0x5b85c).
  * @param {any} c
  * @param {KeyboardEvent} event
  * @returns {void}
  */
 function handleRop2Keyup(c, event) {
   if (!c.gate.isCurrent(c.token)) return;
-  // v6 lambda188 (@0x3cea8): a hidden key UP is dropped, never delivered.
+  // v6 lambda188 (@ 0x3cea8): a hidden key UP is dropped, never delivered.
   // ORIGINAL-BUG P2-S21-V01: the latch is retained across the hide.
   if (!c.rop2InputLive()) return;
   if (isEditableKeyTarget(event.target)) return;
@@ -1936,7 +1937,7 @@ function handleRop2Keyup(c, event) {
 }
 
 /**
- * v6 delivers no key event on window focus loss (mid 244 @0x3dacc) and
+ * v6 delivers no key event on window focus loss (mid 244 @ 0x3dacc) and
  * lambda188 drops key UPs while a pause is requested.
  * @param {any} c
  * @returns {void}
@@ -1958,7 +1959,7 @@ function handleRop2NotebookClick(c, event) {
   const b = target?.closest?.('#rop2-notebook-panel [data-rop2-notebook-control]');
   if (!b) return;
   if (b.getAttribute('data-rop2-notebook-control') === 'close') closeRoP2Notebook(c.canvas);
-  else openRoP2Notebook(c.rop2, c.canvas, { tab: b.getAttribute('data-tab'), inspect: c.INSPECT });
+  else openRoP2Notebook(c.rop2, c.canvas, { tab: /** @type {any} */ (b.getAttribute('data-tab')), inspect: c.INSPECT });
 }
 
 /**
@@ -1969,31 +1970,31 @@ function handleRop2NotebookClick(c, event) {
 export function createRop2InputRouterHost(c) {
   const api = {
     rop2DialogueKey,
-    syncRoP2DialoguePaging: (snap) => syncRoP2DialoguePaging(c, snap),
+    syncRoP2DialoguePaging: /** @param {any} snap */ (snap) => syncRoP2DialoguePaging(c, snap),
     rop2AdvanceDialogueTap: () => rop2AdvanceDialogueTap(c),
     syncRoP2IdleNavCursor: () => syncRoP2IdleNavCursor(c),
-    rop2RepaintNow: (opts) => rop2RepaintNow(c, opts),
-    rop2MovieSkipArm: (snap) => rop2MovieSkipArm(c, snap),
-    handleRop2SoftkeyTap: (event) => handleRoP2SoftkeyTap(c, event),
-    rop2EventOwnsTouch: (snap) => rop2EventOwnsTouch(c, snap),
-    rop2EventTouchFrame: (lx, ly) => rop2EventTouchFrame(c, lx, ly),
+    rop2RepaintNow: /** @param {any} opts */ (opts) => rop2RepaintNow(c, opts),
+    rop2MovieSkipArm: /** @param {any} snap */ (snap) => rop2MovieSkipArm(c, snap),
+    handleRop2SoftkeyTap: /** @param {any} event */ (event) => handleRoP2SoftkeyTap(c, event),
+    rop2EventOwnsTouch: /** @param {any} snap */ (snap) => rop2EventOwnsTouch(c, snap),
+    rop2EventTouchFrame: /** @param {any} lx @param {any} ly */ (lx, ly) => rop2EventTouchFrame(c, lx, ly),
     rop2EventTouchFrameHead: () => rop2EventTouchFrameHead(c),
-    rop2WorldTouchFrame: (lx, ly) => rop2WorldTouchFrame(c, lx, ly),
+    rop2WorldTouchFrame: /** @param {any} lx @param {any} ly */ (lx, ly) => rop2WorldTouchFrame(c, lx, ly),
     rop2WorldTouchFrameHead: () => rop2WorldTouchFrameHead(c),
     rop2MenuRenderTailTouch: () => rop2MenuRenderTailTouch(c),
-    rop2MenuTouchFrame: (lx, ly) => rop2MenuTouchFrame(c, lx, ly),
-    rop2PreGameTouchFrameHead: (opts) => rop2PreGameTouchFrameHead(c, opts),
+    rop2MenuTouchFrame: /** @param {any} lx @param {any} ly */ (lx, ly) => rop2MenuTouchFrame(c, lx, ly),
+    rop2PreGameTouchFrameHead: /** @param {any} opts */ (opts) => rop2PreGameTouchFrameHead(c, opts),
     rop2CollectionTouchRenderTail: () => rop2CollectionTouchRenderTail(c),
     rop2SaveTouchFrameHead: () => rop2SaveTouchFrameHead(c),
-    routeRoP2LogicalTap: (lx, ly) => routeRoP2LogicalTap(c, lx, ly),
-    runRoP2SoftkeyTap: (event) => runRoP2SoftkeyTap(c, event),
-    rop2MiniKeyForEvent: (event) => rop2MiniKeyForEvent(c, event),
-    rop2DeferInput: (entry) => rop2DeferInput(c, entry),
+    routeRoP2LogicalTap: /** @param {any} lx @param {any} ly */ (lx, ly) => routeRoP2LogicalTap(c, lx, ly),
+    runRoP2SoftkeyTap: /** @param {any} event */ (event) => runRoP2SoftkeyTap(c, event),
+    rop2MiniKeyForEvent: /** @param {any} event */ (event) => rop2MiniKeyForEvent(c, event),
+    rop2DeferInput: /** @param {any} entry */ (entry) => rop2DeferInput(c, entry),
     rop2PendingLoadGate: () => rop2PendingLoadGate(c),
     rop2FlushDeferredInputs: () => rop2FlushDeferredInputs(c),
     installRop2InputListeners: () => installRop2InputListeners(c),
-    handleRop2Keydown: (event) => handleRop2Keydown(c, event),
-    handleRop2Keyup: (event) => handleRop2Keyup(c, event),
+    handleRop2Keydown: /** @param {any} event */ (event) => handleRop2Keydown(c, event),
+    handleRop2Keyup: /** @param {any} event */ (event) => handleRop2Keyup(c, event),
   };
   Object.assign(c, api);
   return api;
@@ -2027,7 +2028,7 @@ function installRop2InputListeners(c) {
   // point; handleRoP2SoftkeyTap folds it onto the native frame edge).
   if (typeof c.setMarginTapHandler === 'function') {
     try {
-      c.setMarginTapHandler((clamped, event) => {
+      c.setMarginTapHandler(/** @param {any} clamped @param {any} event */ (clamped, event) => {
         if (!clamped) return;
         runRoP2SoftkeyTap(c, event);
       });

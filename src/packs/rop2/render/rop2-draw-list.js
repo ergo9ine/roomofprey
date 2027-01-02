@@ -1,4 +1,5 @@
-/**
+// @ts-check
+/*
  * Pack-2 (RoP2) declarative draw-list IR translator — pure plan -> frozen
  * op-list translation over the platform render565 draw-list constructors.
  * Verified against src/platform/render565/draw-list.js: it exports no
@@ -25,36 +26,46 @@ import { ROP2_QM_BANKS } from './quick-menu.js';
 import { drawSpriteCell, resolveDrawnCell } from './sprite.js';
 import { ROP2_ROUND_LINE_RECT, ROP2_SEL_RECT_COLORS } from './title.js';
 
-/** Envelope schema of every plan translator below. */
+/* Envelope schema of every plan translator below. */
 export const ROP2_DRAW_LIST_SCHEMA = 'rop2-draw-list/1';
 
 /* ------------------------------------------------------------ shared bits */
 
+/** @param {any} plan @returns {any[]} */
 function drawsOf(plan) {
   if (Array.isArray(plan)) return plan;
   if (plan && Array.isArray(plan.draws)) return plan.draws;
   return [];
 }
 
+/** @param {any} value @returns {any} */
 function freezeCopy(value) {
   if (Array.isArray(value)) return Object.freeze([...value]);
   if (value && typeof value === 'object') return Object.freeze({ ...value });
   return value;
 }
 
+/** @param {any[]} skipped @param {any} draw @returns {void} */
 function skipDraw(skipped, draw) {
   skipped.push(freezeCopy(draw));
 }
 
+/** @param {number | string} color @returns {number[]} */
 function rgbChannels(color) {
   const n = colorNumber(color);
   return [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
 }
 
+/** @param {number | string} color @returns {number} */
 function wordOf(color) {
   return pack565(colorNumber(color));
 }
 
+/**
+ * @param {any[]} ops
+ * @param {any[]} skipped
+ * @returns {{schema: string, ops: ReadonlyArray<any>, skipped: ReadonlyArray<any>}}
+ */
 function makeDrawList(ops, skipped) {
   return Object.freeze({
     schema: ROP2_DRAW_LIST_SCHEMA,
@@ -63,7 +74,14 @@ function makeDrawList(ops, skipped) {
   });
 }
 
-/** Opaque rect -> fillRect565 word; percent-alpha rect -> fillAlphaRect. */
+/** Opaque rect -> fillRect565 word; percent-alpha rect -> fillAlphaRect.
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ * @param {number | string} color
+ * @param {number | null} alphaPct
+ */
 function fillOp(x, y, w, h, color, alphaPct) {
   if (alphaPct === undefined || alphaPct === null) {
     return opFillRect565(x, y, w, h, wordOf(color));
@@ -71,6 +89,7 @@ function fillOp(x, y, w, h, color, alphaPct) {
   return opFillAlphaRect(x, y, w, h, pctToAlphaByte(alphaPct), rgbChannels(color));
 }
 
+/** @param {any[]} ops @param {Record<string, any>} d @returns {void} */
 function pushRectFillOp(ops, d) {
   const color = d.color ?? d.rgb ?? '#000000';
   if (d.alphaPct !== undefined && d.alphaPct !== null) {
@@ -84,6 +103,7 @@ function pushRectFillOp(ops, d) {
   ops.push(fillOp(d.x, d.y, d.w, d.h, color, null));
 }
 
+/** @param {any} assets @param {any} bank @param {any} child @returns {any} */
 function bankImage(assets, bank, child) {
   const entry = assets?.banks?.[bank];
   if (!entry || typeof entry !== 'object') return null;
@@ -93,6 +113,13 @@ function bankImage(assets, bank, child) {
   return entry;
 }
 
+/**
+ * @param {any} img
+ * @param {number} x
+ * @param {number} y
+ * @param {number} anchor
+ * @param {number} alpha
+ */
 function anchoredBlitOp(img, x, y, anchor, alpha) {
   const w = img?.width ?? img?.w;
   const h = img?.height ?? img?.h;
@@ -101,6 +128,7 @@ function anchoredBlitOp(img, x, y, anchor, alpha) {
   return opBlit(img, Math.round(ax), Math.round(ay), { alpha: alpha ?? 255 });
 }
 
+/** @param {any[]} ops @param {any[]} skipped @param {Record<string, any>} d @param {any} assets @returns {void} */
 function pushAnchoredImage(ops, skipped, d, assets) {
   const img = d.image && typeof d.image === 'object'
     ? d.image
@@ -110,6 +138,7 @@ function pushAnchoredImage(ops, skipped, d, assets) {
   else skipDraw(skipped, d);
 }
 
+/** @param {Record<string, any>} d */
 function textLineOp(d) {
   return opTextLine(d.text, d.x, d.y, {
     color: d.color ?? '#ffffff',
@@ -119,7 +148,11 @@ function textLineOp(d) {
 
 /* ------------------------------------------ composite expansions (prim565) */
 
-/** MenuFrame_drawPopupFrame_XYWH style 1: seven bands (prim565 geometry). */
+/** MenuFrame_drawPopupFrame_XYWH style 1: seven bands (prim565 geometry).
+ * @param {any[]} ops
+ * @param {Record<string, any>} d
+ * @returns {void}
+ */
 function pushPopupFrame(ops, d) {
   const bands = ROP2_POPUP_FRAME_BANDS;
   const body = d.h - 6;
@@ -132,7 +165,13 @@ function pushPopupFrame(ops, d) {
   ops.push(fillOp(d.x, d.y + 5 + body, d.w, 1, bands[6], d.alphaPct));
 }
 
-/** MenuFrame_drawSelRectColor bars at the already-aligned top-left. */
+/** MenuFrame_drawSelRectColor bars at the already-aligned top-left.
+ * @param {any[]} ops
+ * @param {{x: number, y: number, w: number, h: number}} rect
+ * @param {{fill: number | string, edge: number | string}} palette
+ * @param {number} pct
+ * @returns {void}
+ */
 function pushSelRect(ops, rect, palette, pct) {
   const { x, y, w, h } = rect;
   ops.push(fillOp(x + 3, y, w - 6, h, palette.fill, pct));
@@ -142,7 +181,14 @@ function pushSelRect(ops, rect, palette, pct) {
   ops.push(fillOp(x + w - 1, y + 1, 1, h - 2, palette.edge, pct));
 }
 
-/** MenuFrame_drawRoundLineRect: four 1px edges (corners untouched) + body. */
+/** MenuFrame_drawRoundLineRect: four 1px edges (corners untouched) + body.
+ * @param {any[]} ops
+ * @param {{x: number, y: number, w: number, h: number}} rect
+ * @param {number | string} line
+ * @param {number | string} body
+ * @param {number} pct
+ * @returns {void}
+ */
 function pushRoundLine(ops, rect, line, body, pct) {
   const { x, y, w, h } = rect;
   ops.push(fillOp(x + 1, y, w - 2, 1, line, pct));
@@ -152,7 +198,13 @@ function pushRoundLine(ops, rect, line, body, pct) {
   ops.push(fillOp(x + 1, y + 1, w - 2, h - 2, body, pct));
 }
 
-/** MenuFrame_drawArrow @0x620a8 rows in opaque 0x5c7949 (prim565 geometry). */
+/** MenuFrame_drawArrow 0x620a8 rows in opaque 0x5c7949 (prim565 geometry).
+ * @param {any[]} ops
+ * @param {number} x
+ * @param {number} y
+ * @param {number} dir
+ * @returns {void}
+ */
 function pushArrow(ops, x, y, dir) {
   const color = 0x5c7949;
   if (dir === 0 || dir === 3) {
@@ -183,7 +235,13 @@ function pushArrow(ops, x, y, dir) {
   }
 }
 
-/** Generic object-draw kinds shared by the popup/select/quick translators. */
+/** Generic object-draw kinds shared by the popup/select/quick translators.
+ * @param {any} d
+ * @param {any} assets
+ * @param {any[]} ops
+ * @param {any[]} skipped
+ * @returns {boolean}
+ */
 function translateGenericObject(d, assets, ops, skipped) {
   switch (d?.kind) {
     case 'clear':
@@ -209,6 +267,7 @@ function translateGenericObject(d, assets, ops, skipped) {
 
 /* ------------------------------------------------------------ sprite frame */
 
+/** @param {Record<string, any>} part @param {any} images @returns {any} */
 function surfaceFromImages(part, images) {
   if (!Array.isArray(images)) return null;
   const direct = images[part.child];
@@ -224,6 +283,7 @@ function surfaceFromImages(part, images) {
   return null;
 }
 
+/** @param {Record<string, any>} part @param {any} images @returns {any} */
 function partSurface(part, images) {
   const fromImages = surfaceFromImages(part, images);
   if (fromImages) return fromImages;
@@ -237,6 +297,7 @@ function partSurface(part, images) {
   return null;
 }
 
+/** @param {Record<string, any>} part @param {any} images */
 function spritePartToBlit(part, images) {
   const x = part.left ?? part.x;
   const y = part.top ?? part.y;
@@ -257,6 +318,9 @@ function spritePartToBlit(part, images) {
  * (flipH); drawEffect parts need the wide rasterizer and are reported in
  * `wideParts` instead of ops. Unresolved parts (no surface or position)
  * emit nothing.
+ * @param {any} frame
+ * @param {any} images
+ * @returns {{ops: ReadonlyArray<any>, wideParts: ReadonlyArray<any>}}
  */
 export function spriteFrameToDrawList(frame, images) {
   const ops = [];
@@ -276,9 +340,13 @@ export function spriteFrameToDrawList(frame, images) {
 
 /* -------------------------------------------------------------- timer HUD */
 
-/** planTimerHud cells ({srcX,x,y,w,h,alpha255}) -> sub-rect blit ops. */
+/** planTimerHud cells ({srcX,x,y,w,h,alpha255}) -> sub-rect blit ops.
+ * @param {any} cells
+ * @param {any} stripImage
+ * @returns {ReadonlyArray<any>}
+ */
 export function timerHudToDrawList(cells, stripImage) {
-  const ops = [];
+  /** @type {any[]} */ const ops = [];
   if (!Array.isArray(cells)) return Object.freeze(ops);
   for (const cell of cells) {
     if (!cell || typeof cell !== 'object') continue;
@@ -295,9 +363,10 @@ export function timerHudToDrawList(cells, stripImage) {
 
 /* ------------------------------------------------------------------ title */
 
+/** @param {any[]} ops @param {any[]} skipped @param {Record<string, any>} d @param {any} assets @returns {void} */
 function pushTitleSprite(ops, skipped, d, assets) {
   const rec = assets?.sprites?.[d.sprite];
-  const images = assets?.spriteImages?.[d.sprite];
+  const images = /** @type {any[]} */ (assets?.spriteImages?.[d.sprite]);
   if (!rec || !Array.isArray(images) || images.length === 0) {
     skipDraw(skipped, d);
     return;
@@ -316,20 +385,25 @@ function pushTitleSprite(ops, skipped, d, assets) {
   for (const wide of translated.wideParts) skipDraw(skipped, wide);
 }
 
+/** @param {any[]} ops @param {Record<string, any>} d @returns {void} */
 function pushTitleSelRect(ops, d) {
   const palette = d.selected ? ROP2_SEL_RECT_COLORS.selected : ROP2_SEL_RECT_COLORS.unselected;
   const [ax, ay] = applyAnchor(Math.round(d.x), Math.round(d.y), d.w, d.h, d.anchor ?? 9);
   pushSelRect(ops, { x: ax, y: ay, w: d.w, h: d.h }, { fill: palette.body, edge: palette.edges }, 100);
 }
 
-/**
+/*
  * Frozen title plans (describeRoP2TitleDraw family, plan.draws kinds
  * clear / sprite / image / text, plus the painter's alpha-rect /
  * popup-frame / round-frame / sel-rect / line composites) -> draw-list.
  */
+/**
+ * @param {any} plan
+ * @param {Record<string, any>} [assets]
+ */
 export function titlePlanToDrawList(plan, assets = {}) {
   const ops = [];
-  const skipped = [];
+  /** @type {any[]} */ const skipped = [];
   for (const d of drawsOf(plan)) {
     if (!d || typeof d !== 'object' || Array.isArray(d)) {
       skipDraw(skipped, d);
@@ -375,13 +449,17 @@ export function titlePlanToDrawList(plan, assets = {}) {
 
 /* ------------------------------------------------------------- acquisition */
 
-/**
+/*
  * Acquisition popup plans (describeRoP2AcquisitionDraw, plan.draws kinds
  * popup-frame / icon / text / arrow) -> draw-list.
  */
+/**
+ * @param {any} plan
+ * @param {Record<string, any>} [assets]
+ */
 export function acquisitionPlanToDrawList(plan, assets = {}) {
   const ops = [];
-  const skipped = [];
+  /** @type {any[]} */ const skipped = [];
   for (const d of drawsOf(plan)) {
     if (!d || typeof d !== 'object' || Array.isArray(d)) {
       skipDraw(skipped, d);
@@ -407,6 +485,7 @@ export function acquisitionPlanToDrawList(plan, assets = {}) {
 
 /* ----------------------------------------------------------------- select */
 
+/** @param {any[]} ops @param {any[]} skipped @param {Record<string, any>} d @param {any} assets @returns {void} */
 function pushStripCell(ops, skipped, d, assets) {
   const img = bankImage(assets, d.bank ?? 'STIMER', d.child ?? 0);
   if (!img) {
@@ -418,6 +497,7 @@ function pushStripCell(ops, skipped, d, assets) {
   }));
 }
 
+/** @param {any[]} ops @param {Record<string, any>} d @returns {void} */
 function pushSelectFrame(ops, d) {
   const [ax, ay] = applyAnchor(Math.round(d.x), Math.round(d.y), d.w, d.h, 9);
   pushSelRect(ops, { x: ax, y: ay, w: d.w, h: d.h }, {
@@ -426,13 +506,17 @@ function pushSelectFrame(ops, d) {
   }, d.alphaPct);
 }
 
-/**
+/*
  * Select-box plans (describeRoP2SelectDraw, plan.draws kinds rect /
  * strip-cell / select-frame / text / image) -> draw-list.
  */
+/**
+ * @param {any} plan
+ * @param {Record<string, any>} [assets]
+ */
 export function selectPlanToDrawList(plan, assets = {}) {
   const ops = [];
-  const skipped = [];
+  /** @type {any[]} */ const skipped = [];
   for (const d of drawsOf(plan)) {
     if (!d || typeof d !== 'object' || Array.isArray(d)) {
       skipDraw(skipped, d);
@@ -463,10 +547,12 @@ export function selectPlanToDrawList(plan, assets = {}) {
 
 /* ------------------------------------------------------------ quick menu */
 
+/** @param {number} rgb @returns {string} */
 function cssColor(rgb) {
   return `#${(rgb & 0xffffff).toString(16).padStart(6, '0')}`;
 }
 
+/** @param {any[]} ops @param {any[]} skipped @param {any[]} leaf @param {any} assets @returns {void} */
 function pushQuickIcon(ops, skipped, leaf, assets) {
   const type = leaf[3];
   const child = type < 0 ? 0 : (assets?.iconOf?.(type) ?? type);
@@ -476,14 +562,16 @@ function pushQuickIcon(ops, skipped, leaf, assets) {
   else skipDraw(skipped, leaf);
 }
 
+/** @param {any[]} ops @param {any[]} skipped @param {any[]} leaf @param {any} assets @returns {void} */
 function pushQuickImg(ops, skipped, leaf, assets) {
-  const bank = ROP2_QM_BANKS[leaf[1]] ?? leaf[1];
+  const bank = (/** @type {Record<string, any>} */ (ROP2_QM_BANKS))[leaf[1]] ?? leaf[1];
   const img = bankImage(assets, bank, leaf[2]);
   const op = anchoredBlitOp(img, leaf[3], leaf[4], leaf[5] ?? 9, 255);
   if (op) ops.push(op);
   else skipDraw(skipped, leaf);
 }
 
+/** @param {any[]} ops @param {any[]} leaf @param {any} assets @param {{pen: number}} state @returns {void} */
 function pushQuickText(ops, leaf, assets, state) {
   const text = assets?.text?.(leaf[3]) ?? '';
   if (typeof text !== 'string' || text.length === 0) return;
@@ -492,6 +580,7 @@ function pushQuickText(ops, leaf, assets, state) {
   ops.push(opTextLine(text, x, leaf[2], { color: cssColor(state.pen), align: 'left' }));
 }
 
+/** @param {any[]} ops @param {any[]} skipped @param {any} assets @returns {void} */
 function pushQuickCancel(ops, skipped, assets) {
   const { band, label } = ROP2_MENU_GEOMETRY.cancel;
   ops.push(fillOp(band.x, band.y, band.w, band.h, band.rgb, band.alphaPct));
@@ -501,6 +590,7 @@ function pushQuickCancel(ops, skipped, assets) {
   else skipDraw(skipped, { kind: 'cancel' });
 }
 
+/** @param {any[]} ops @param {any[]} leaf @returns {void} */
 function pushQuickSelRect(ops, leaf) {
   const p = ROP2_MENU_SEL_RECT;
   const sel = (leaf[6] & 0xff) !== 0;
@@ -511,12 +601,13 @@ function pushQuickSelRect(ops, leaf) {
   }, p.pct);
 }
 
-/**
+/*
  * QuickMenu leaves (ui/quick-menu.js tuple draws: arect / rline / selrect /
  * arrow / icon2 / img / color / text / dtext / cancel; map / rrect /
  * effect / evt need the host or the wide/rounded rasterizers and land in
  * `skipped`) or a { draws } plan of object draws -> draw-list.
  */
+/** @param {any[]} ops @param {any[]} skipped @param {any[]} leaf @param {any} assets @param {{pen: number}} state @returns {void} */
 function pushQuickTuple(ops, skipped, leaf, assets, state) {
   switch (leaf[0]) {
     case 'color':
@@ -552,9 +643,13 @@ function pushQuickTuple(ops, skipped, leaf, assets, state) {
   }
 }
 
+/**
+ * @param {any} plan
+ * @param {Record<string, any>} [assets]
+ */
 export function quickMenuPlanToDrawList(plan, assets = {}) {
-  const ops = [];
-  const skipped = [];
+  /** @type {any[]} */ const ops = [];
+  /** @type {any[]} */ const skipped = [];
   const state = { pen: 0xffffff };
   for (const d of drawsOf(plan)) {
     if (Array.isArray(d)) {

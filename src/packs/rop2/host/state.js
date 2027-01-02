@@ -13,11 +13,12 @@ import { BoundedAssetCache, PACK_MEMORY_BUDGETS } from '../../../platform/adapte
 import { createGestureGate } from '../../../ui/gesture-gate.js';
 import { insertCollectionItem, setCollSwitch } from '../core/collection.js';
 import {
-  applyRoP2Patch,
+  fireRoP2Patch,
   getActiveRoP2PatchPolicy,
-  resolveRoP2PatchPolicy,
+  isRoP2PatchEnabled,
+  resolveRoP2Policy,
   setActiveRoP2PatchPolicy,
-} from '../core/patches/policy.js';
+} from '../core/patches/index.js';
 import { createRoP2KeyLatch } from '../ui/key-latch.js';
 
 // v6 lambda188 @0x3cea8: readiness/pause is checked at guest delivery.
@@ -41,6 +42,7 @@ export function shouldSkipKeyReleaseOnBlur() {
   try {
     return typeof document !== 'undefined';
   } catch {
+    /* expected: reading document can throw in a detached realm */
     return false;
   }
 }
@@ -190,13 +192,14 @@ export function initRop2RuntimeFields(rop2) {
  */
 export function bindRop2SessionActivePolicy(policy) {
   const prev = getActiveRoP2PatchPolicy();
-  if (!policy || prev === policy) return null;
-  setActiveRoP2PatchPolicy(policy);
+  const resolved = resolveRoP2Policy(policy);
+  if (prev === resolved) return null;
+  setActiveRoP2PatchPolicy(resolved);
   let restored = false;
   return () => {
     if (restored) return;
     restored = true;
-    if (getActiveRoP2PatchPolicy() === policy) setActiveRoP2PatchPolicy(prev);
+    if (getActiveRoP2PatchPolicy() === resolved) setActiveRoP2PatchPolicy(prev);
   };
 }
 
@@ -211,7 +214,7 @@ export function bindRop2SessionActivePolicy(policy) {
  */
 export function clampRop2NegativeWallDelta(rawMs, policy, site, detail = null) {
   const floored = Math.floor(rawMs);
-  if (floored < 0 && applyRoP2Patch(resolveRoP2PatchPolicy(policy), 'ROP2-B24', site, { rawDeltaMs: floored, ...(detail ?? {}) })) {
+  if (floored < 0 && fireRoP2Patch(policy, 'ROP2-B24', site, { rawDeltaMs: floored, ...(detail ?? {}) })) {
     return 0;
   }
   return floored;
@@ -241,7 +244,7 @@ export function activateRop2TitleConfirm(target, saves, policy) {
   if (target === 'confirm:newGame:delete') {
     return saves.removeRunRecord({ policy }) === true;
   }
-  const ownAutosave = !!policy?.isEnabled?.('ROP2-B19') && typeof saves.saveRun === 'function';
+  const ownAutosave = !!policy && isRoP2PatchEnabled(policy, 'ROP2-B19') && typeof saves.saveRun === 'function';
   const loaded = saves.loadRun({ full: false, handoff: false, policy, deferLoaderAutosave: ownAutosave });
   if (!loaded) return false;
   if (ownAutosave) {
@@ -289,6 +292,7 @@ function trySaveRop2TitleItemRecord(saves, policy) {
   try {
     return saves.saveItemRecord({ policy });
   } catch {
+    /* expected: a throwing save adapter refuses the write */
     return false;
   }
 }
@@ -323,7 +327,7 @@ export function purchaseRop2TitleItem(g, saves, item, policy) {
   const prevBit = ((Number.isInteger(g.collSwitch) ? g.collSwitch : 0) >>> item) & 1;
   const inserted = !have ? insertCollectionItem(g, type) : true;
   const insertedIndex = !have && inserted && Array.isArray(g.itemSlots) ? g.itemSlots.length - 1 : -1;
-  if (!have && !inserted && applyRoP2Patch(resolveRoP2PatchPolicy(policy), 'ROP2-B19', 'GameData_SaveItemData:cash-bag-full', { item, type })) {
+  if (!have && !inserted && fireRoP2Patch(policy, 'ROP2-B19', 'GameData_SaveItemData:cash-bag-full', { item, type })) {
     return { ok: false, reason: 'bag-full' };
   }
   g.collSwitch = setCollSwitch(g.collSwitch ?? 0, item, 1);
@@ -334,7 +338,7 @@ export function purchaseRop2TitleItem(g, saves, item, policy) {
   // 'save-failed' and from capacity 'bag-full'; boolean/false/throwing seams
   // keep the existing 'save-failed' reason.
   const reason = readRop2TitleSaveFailureReason(savedResult);
-  if (applyRoP2Patch(resolveRoP2PatchPolicy(policy), 'ROP2-B19', 'GameData_SaveItemData:cash-save-failure', { item, type, reason })) {
+  if (fireRoP2Patch(policy, 'ROP2-B19', 'GameData_SaveItemData:cash-save-failure', { item, type, reason })) {
     rollbackRop2TitlePurchase(g, type, item, insertedIndex, prevBit);
     return { ok: false, reason };
   }

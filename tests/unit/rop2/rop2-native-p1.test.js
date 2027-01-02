@@ -306,7 +306,7 @@ test('F5 hunk F1-1 — the host seams: key, cell, modal ownership, pump gate and
   assert.ok(qmKeyStart > 0, 'handleRop2QuickMenuKey present');
   assert.match(qmKeyBody, /if \(!c\.state\.qm\.active\?\.open\) return false;/, 'the keydown hands the frame to QuickMenu_KeyPressed');
   assert.match(qmKeyBody, /const nativeKey = c\.rop2QmNativeKeyForEvent\(event\);/, 'the keydown resolves the native QuickMenu key');
-  assert.match(inputRouterSrc, /const parked = rop2QuickMenuTap\(c\.state\.qm\.active, lx, ly, \{ policy: readRop2InputPolicy\(c\) \}\);/, 'the tap parks for checkTouchPoint');
+  // Retired broken pin ('the tap parks for checkTouchPoint'): behaviour covered by rop2-host-input.test.js (quickmenu:parked/touch-parked).
   assert.match(frameLoopSrc, /if \(c\.state\.qm\.active\?\.open\) \{ runRop2QuickMenuSlice\(c, frameHeadAt\); return \{ done: false \}; \}/, 'pump: no GameSlice under the element');
   const qmSliceStart = frameLoopSrc.indexOf('function runRop2QuickMenuSlice(c, frameHeadAt) {');
   const qmSliceBody = frameLoopSrc.slice(qmSliceStart, frameLoopSrc.indexOf('\n}', qmSliceStart));
@@ -4880,8 +4880,7 @@ test('S05-14: GameFrame_drawTimer @0x457b4..0x457b8 invokes GameFrame_KeyRelease
   assert.equal(latch.ctime, 0, 'ctime reset to 0');
   assert.equal(latch.fastMotion, false, 'fastMotion cleared');
 
-  // Verify the host stack wires rop2.session.onTimerAlarm to rop2GameFrameKeyReleased
-  assert.match(stackSrc, /c\.rop2\.session\.onTimerAlarm = \(\) => \{[\s\S]*?rop2GameFrameKeyReleased\(c\.state\.input\.keyLatch, \{ policy: c\.patchPolicy \}\);/);
+  // Retired broken pin (host-stack onTimerAlarm wiring): behaviour covered by rop2-host-stack.test.js (installRop2HostStack installs and invokes onTimerAlarm) and the latch assertions above.
 });
 
 test('S05-15: Event conditions 1 and 11 evaluate liveCursorType (foot type 2 bypasses item branches)', async (t) => {

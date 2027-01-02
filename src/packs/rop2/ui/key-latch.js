@@ -1,4 +1,5 @@
-/** Pack-2 (RoP2) key/touch LATCH — the guest's shared input globals and the
+// @ts-check
+/* Pack-2 (RoP2) key/touch LATCH — the guest's shared input globals and the
  *  press/release/frame routines that own them, as pure functions over one
  *  host object (libroomofprey2.arm32; GameFrame_extern_init @0x42938 lists
  *  them):
@@ -19,16 +20,34 @@
 import { ROP2_NOKEY, rop2IsDirectionKey } from './keys.js';
 import { applyRoP2Patch, resolveRoP2PatchPolicy } from '../core/patches/policy.js';
 
+/**
+ * @typedef {object} RoP2KeyLatch
+ * @property {number} code
+ * @property {number} ctime
+ * @property {number} beforeTime
+ * @property {number} bKey
+ * @property {boolean} doubleClick
+ * @property {boolean} fastMotion
+ * @property {{ x: number, y: number } | null} touch
+ * @typedef {{ policy?: any, forceClear?: boolean, isEnabled?: any }} RoP2LatchOpts
+ * @typedef {{ delta: number, motion: { act: number, dir: number } | null, blocked: boolean }} RoP2CursorMoveStepResult
+ */
+
 export { ROP2_NOKEY };
 
 const LATCH_POLICY = new WeakMap();
 
+/**
+ * @param {RoP2KeyLatch} latch
+ * @param {any} opts
+ * @returns {ReturnType<typeof resolveRoP2PatchPolicy>}
+ */
 function resolveLatchPolicy(latch, opts) {
   const explicit = opts && typeof opts.isEnabled === 'function' ? opts : opts?.policy;
   return resolveRoP2PatchPolicy(explicit ?? (latch ? LATCH_POLICY.get(latch) : null));
 }
 
-/** GameFrame_extern_init @0x42938 zeroes the globals. `_iKeyCode` is stored
+/* GameFrame_extern_init @0x42938 zeroes the globals. `_iKeyCode` is stored
  *  as 0 (@0x429c4 `mov r3,#0` / @0x429cc `str r3,[r4]`), and 0 is NOT the
  *  empty sentinel -9999: GameFrame_KeyPressed @0x43460-@0x43468 accepts only
  *  -9999, so the first press after process start is refused until the first
@@ -37,6 +56,10 @@ function resolveLatchPolicy(latch, opts) {
  *  `processStart: true` is that exact init (what startRoP2 mounts); the
  *  default is the steady empty slot every mid-game fixture and element
  *  handoff sees. */
+/**
+ * @param {{ processStart?: boolean, policy?: any }} [options]
+ * @returns {RoP2KeyLatch}
+ */
 export function createRoP2KeyLatch({ processStart = false, policy = null } = {}) {
   const emptyStart = !processStart
     || applyRoP2Patch(policy, 'ROP2-B12', 'GameFrame_extern_init:empty-key-slot');
@@ -54,7 +77,7 @@ export function createRoP2KeyLatch({ processStart = false, policy = null } = {})
   return latch;
 }
 
-/** GameFrame_KeyPressed @0x43430: latch only while empty (@0x43460 `cmp
+/* GameFrame_KeyPressed @0x43430: latch only while empty (@0x43460 `cmp
  *  _iKeyCode,NOKEY; bne return`), stamp `_lMouseCTime` (@0x43478-0x43484);
  *  a direction key pressed again within 199 ms of the previous press of the
  *  SAME key (@0x43520-0x4350c, `cmp lo,#0xc7; bhi`) arms `_isDoubleClick`;
@@ -62,6 +85,13 @@ export function createRoP2KeyLatch({ processStart = false, policy = null } = {})
  *  Returns true when the key latched. `secondPressMs` is the native SECOND
  *  currentTime sample (@0x43488), used only for the double-press compare;
  *  ctime/beforeTime keep the FIRST sample (@0x43470/@0x434c4). */
+/**
+ * @param {RoP2KeyLatch} latch
+ * @param {number} code
+ * @param {number} nowMs
+ * @param {number} [secondPressMs]
+ * @returns {boolean}
+ */
 export function rop2GameFrameKeyPressed(latch, code, nowMs, secondPressMs = nowMs) {
   if (latch.code !== ROP2_NOKEY) return false;
   latch.code = code;
@@ -75,17 +105,27 @@ export function rop2GameFrameKeyPressed(latch, code, nowMs, secondPressMs = nowM
   return true;
 }
 
-/** MiniGame_KeyPressed @0x640d4: `ldr [_iKeyCode]; cmp NOKEY; streq r0` —
+/* MiniGame_KeyPressed @0x640d4: `ldr [_iKeyCode]; cmp NOKEY; streq r0` —
  *  latch only while empty, no timing. Returns true when the key latched. */
+/**
+ * @param {RoP2KeyLatch} latch
+ * @param {number} code
+ * @returns {boolean}
+ */
 export function rop2MiniGameKeyPressed(latch, code) {
   if (latch.code !== ROP2_NOKEY) return false;
   latch.code = code;
   return true;
 }
 
-/** MiniGame_KeyReleased @0x64104: `str NOKEY,[_iKeyCode]` — unconditional
+/* MiniGame_KeyReleased @0x64104: `str NOKEY,[_iKeyCode]` — unconditional
  *  in strict-original; under ROP2-B23 (S13-R7-01), retains unconsumed short
  *  taps until rop2MiniGameProcessFrame consumes them unless forceClear=true. */
+/**
+ * @param {RoP2KeyLatch} latch
+ * @param {RoP2LatchOpts | null} [opts]
+ * @returns {void}
+ */
 export function rop2MiniGameKeyReleased(latch, opts = null) {
   if (!latch) return;
   const policy = resolveLatchPolicy(latch, opts);
@@ -97,12 +137,17 @@ export function rop2MiniGameKeyReleased(latch, opts = null) {
   }
 }
 
-/** GameFrame_KeyReleased @0x45068: held-move cursor back to standby
+/* GameFrame_KeyReleased @0x45068: held-move cursor back to standby
  *  (Cursor_getCursorMot()==2 → Cursor_setStandbyMot @0x450f0), fast motion
  *  off (@0x45090-0x4509c), `_lMouseCTime` := 0 (@0x450a8), a saved held
  *  motion forgotten (Cursor_getBCursorMot()==2 → Cursor_defMotBefCursor
  *  @0x450d4), `_iKeyCode` := NOKEY (@0x450cc/@0x450e8). The two cursor
  *  arms are the host's (cursor2.js cursorVisualReleaseRoP2). */
+/**
+ * @param {RoP2KeyLatch} latch
+ * @param {RoP2LatchOpts | null} [opts]
+ * @returns {void}
+ */
 export function rop2GameFrameKeyReleased(latch, opts = null) {
   // ORIGINAL-BUG P2-S24-R4-01: GameFrame_KeyReleased @0x450cc sets _iKeyCode to -9999 before the next KeyProc, so a press+release that both land between world ticks discards the pending action.
   // ORIGINAL-BUG P2-S05-V03: GameFrame_KeyPressed / KeyReleased never clears _isDoubleClick once set
@@ -121,33 +166,42 @@ export function rop2GameFrameKeyReleased(latch, opts = null) {
   }
 }
 
-/** GameFrame_KeyProc @0x44d3c acceptance gate: a latched key waits (stays
+/* GameFrame_KeyProc @0x44d3c acceptance gate: a latched key waits (stays
  *  latched, @0x44d84 returns without `str NOKEY`) while the camera moves
  *  (Map_getCameraState @0x44d64) or the map-title banner runs (em[0x370]
  *  bit 7 clear @0x44d7c). */
+/**
+ * @param {RoP2KeyLatch} latch
+ * @param {{ cameraState?: number, titleBannerStep?: number }} [options]
+ * @returns {boolean}
+ */
 export function rop2GameFrameKeyGate(latch, { cameraState = 0, titleBannerStep = -1 } = {}) {
   if (latch.code === ROP2_NOKEY) return false;
   if (cameraState !== 0) return false;
   return (titleBannerStep | 0) < 0;
 }
 
-/** The GameFrame keys whose KeyProc arm the host runs from the NEXT frame's
+/* The GameFrame keys whose KeyProc arm the host runs from the NEXT frame's
  *  KeyProc (latched at the press, held there while the camera/banner gate
  *  is shut): CLR -16, '0', '1', '3', '*', '7', '9' (table @0x44d9c, index
  *  code+0x10 → @0x44ec4 / @0x44f68 / @0x44f50 / @0x44fbc / @0x44f94 /
  *  @0x44eb8 / @0x44ec0). The OK arm (-5 / '5') is the room cursor's path. */
 export const ROP2_GF_DEFERRED_KEYS = new Set([-16, 0x30, 0x31, 0x33, 0x2a, 0x37, 0x39]);
 
-/** GameFrame_KeyProc tail @0x44ef8-0x44f48: a direction key stays latched
+/* GameFrame_KeyProc tail @0x44ef8-0x44f48: a direction key stays latched
  *  while `_lMouseCTime` != 0 (held — the next frame moves again); every other
  *  processed key, and a released direction, clears to NOKEY. */
+/**
+ * @param {RoP2KeyLatch} latch
+ * @returns {string}
+ */
 export function rop2GameFrameKeyProcTail(latch) {
   if (rop2IsDirectionKey(latch.code) && latch.ctime !== 0) return 'held';
   latch.code = ROP2_NOKEY;
   return 'cleared';
 }
 
-/** Cursor_moveAndCheck @0x31c94 step for one frame of a latched direction
+/* Cursor_moveAndCheck @0x31c94 step for one frame of a latched direction
  *  (dir 0 UP / 1 DOWN / 2 LEFT / 3 RIGHT):
  *    - cursor hidden ([+0x20]==0 @0x31cb4) → no move;
  *    - an OK press still animating ([+0x21] && motion==1 @0x31cc8) → no move;
@@ -167,6 +221,13 @@ export function rop2GameFrameKeyProcTail(latch) {
  *  currentTime sample on the slow path (@0x32068 for the UP arm, the four
  *  arms at 0x31fc8/0x32018/0x32068/0x320b8): when it crosses the 500 ms
  *  boundary the native returns through 0x31ed0 WITHOUT moving. */
+/**
+ * @param {RoP2KeyLatch} latch
+ * @param {number} dir
+ * @param {number} nowMs
+ * @param {{ shown?: boolean, okAnimating?: boolean, secondNowMs?: number, policy?: any }} [options]
+ * @returns {RoP2CursorMoveStepResult}
+ */
 export function rop2CursorMoveStep(latch, dir, nowMs, { shown = true, okAnimating = false, secondNowMs = nowMs, policy = null } = {}) {
   if (!shown || okAnimating) return { delta: 0, motion: null, blocked: true };
   const sign = dir === 0 || dir === 2 ? -1 : 1;
@@ -201,7 +262,7 @@ export function rop2CursorMoveStep(latch, dir, nowMs, { shown = true, okAnimatin
   return { delta: sign * 6, motion: null, blocked: false };
 }
 
-/** The input half of one minigame frame — MiniGame_Render @0x68654 →
+/* The input half of one minigame frame — MiniGame_Render @0x68654 →
  *  MiniGame_Process @0x68604: a pending touch (MainFrame_isTouchState) runs
  *  MiniGame_checkTouchPoint @0x643e8 against the state AS THIS FRAME SEES IT
  *  (`walk(state, x, y)` → { state, key }), whose one posted key goes through
@@ -209,6 +270,12 @@ export function rop2CursorMoveStep(latch, dir, nowMs, { shown = true, okAnimatin
  *  MiniGame_KeyProc @0x67f98 dispatches the latched key (`step(state, key)`
  *  → next state) and clears the latch unless `clearsLatch(state, key)` says
  *  the intro card kept it (@0x68118). Returns { state, key, touched, kept }. */
+/**
+ * @param {RoP2KeyLatch} latch
+ * @param {any} state
+ * @param {{ walk: (state: any, x: number, y: number, opts: any) => { state: any, key: any }, step: (state: any, key: number) => any, clearsLatch: (state: any, key: number, opts: any) => boolean, policy?: any }} options
+ * @returns {Record<string, any>}
+ */
 export function rop2MiniGameProcessFrame(latch, state, { walk, step, clearsLatch, policy = null }) {
   let s = state;
   let touched = null;
@@ -228,9 +295,16 @@ export function rop2MiniGameProcessFrame(latch, state, { walk, step, clearsLatch
   return { state: s, key, touched, kept: keep };
 }
 
-/** MainFrame_setTouchPoint @0x5be18: in strict-original a press is stored
+/* MainFrame_setTouchPoint @0x5be18: in strict-original a press is stored
  *  only while no unconsumed point with x > 0 stands (`cmp #0; bxgt lr`);
  *  under ROP2-B17, pending x >= 0 rejects replacement so x === 0 is preserved. */
+/**
+ * @param {RoP2KeyLatch} latch
+ * @param {number} x
+ * @param {number} y
+ * @param {RoP2LatchOpts | null} [opts]
+ * @returns {boolean}
+ */
 export function rop2SetTouchPoint(latch, x, y, opts = null) {
   // ORIGINAL-BUG P2-S05-V02: MainFrame_setTouchPoint @0x5be18 checks x > 0, allowing replacement when pending x == 0
   // ORIGINAL-BUG P2-S21-10: MainFrame_setTouchPoint @0x5be18 / setTouchPointTime @0x5be54 reject only a signed pending x > 0, so a pending point on the left edge (x == 0) is overwritten by the next press (MainFrame_isTouchState @0x5bf60 accepts x >= 0)
@@ -249,15 +323,23 @@ export function rop2SetTouchPoint(latch, x, y, opts = null) {
   return true;
 }
 
-/** MainFrame_isTouchState @0x5bf60 + MainFrame_initTouchPoint @0x5be94: the
+/* MainFrame_isTouchState @0x5bf60 + MainFrame_initTouchPoint @0x5be94: the
  *  frame's pending point (x ≥ 0), consumed. */
+/**
+ * @param {RoP2KeyLatch} latch
+ * @returns {{ x: number, y: number } | null}
+ */
 export function rop2TakeTouchPoint(latch) {
   const t = latch.touch;
   latch.touch = null;
   return t && t.x >= 0 ? t : null;
 }
 
-/** MainFrame_initTouchPoint @0x5be94: unconditionally clear pending touch. */
+/* MainFrame_initTouchPoint @0x5be94: unconditionally clear pending touch. */
+/**
+ * @param {RoP2KeyLatch} latch
+ * @returns {void}
+ */
 export function rop2InitTouchPoint(latch) {
   if (latch) latch.touch = null;
 }

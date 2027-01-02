@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-2 host inspect console.
  *
@@ -5,7 +6,7 @@
  * inspect harness controls, the canvas/DOM artifact cleanup and the
  * inspect-only notebook DOM mirror. Extracted from `src/packs/rop2/index.js`
  * lines 9612-10132 plus the standalone artifact/console helpers; every ARM
- * `@0x...` provenance comment and `canvas.dataset.rop2*`/`roomofprey2.*`
+ * `@ 0x...` provenance comment and `canvas.dataset.rop2*`/`roomofprey2.*`
  * storage key is preserved. DOM construction is safe-only (`createElement` +
  * `textContent`, never `innerHTML`).
  */
@@ -196,11 +197,11 @@ function mountRop2InspectDialogueButton(c) {
     try {
       if (c.rop2.session.wait !== null || c.rop2.session.busy) c.rop2.runToIdle();
       c.rop2.session.startNewGame();
-    } catch (error) {
+    } catch (/** @type {any} */ error) {
       c.canvas.dataset.rop2DialogueError = String(error?.message ?? error);
       return;
     }
-    c.rop2.drainOpening({ holdDialogue: true, alreadyEntered: true }).then((held) => {
+    c.rop2.drainOpening({ holdDialogue: true, alreadyEntered: true }).then(/** @param {any} held */ (held) => {
       c.canvas.dataset.rop2DialogueState = held.held ? 'held' : 'idle';
       c.canvas.dataset.rop2DialogueSprites = String(held.room.spritesDrawn);
       c.canvas.dataset.rop2DialogueText = held.dialogue ? held.dialogue.rawText : '';
@@ -208,7 +209,7 @@ function mountRop2InspectDialogueButton(c) {
       c.canvas.dataset.rop2DialoguePages = String(held.rendered.pageCount ?? 1);
       c.canvas.dataset.rop2DialogueHasMore = held.rendered.hasMore ? '1' : '0';
       c.canvas.dataset.rop2Band = JSON.stringify(held.room?.hudBand ?? null);
-    }).catch((err) => { c.canvas.dataset.rop2DialogueError = String(err?.message || err); });
+    }).catch(/** @param {any} err */ (err) => { c.canvas.dataset.rop2DialogueError = String(err?.message || err); });
   });
 }
 
@@ -256,7 +257,7 @@ function mountRop2InspectMinigame(c) {
     const launch = c.rop2.driveToMinigame(92);
     if (!launch) { c.canvas.dataset.rop2MiniOutcome = 'no-op20'; return; }
     void c.mountRop2Minigame();
-  } catch (error) {
+  } catch (/** @type {any} */ error) {
     c.canvas.dataset.rop2MiniError = String(error?.message ?? error);
   }
 }
@@ -410,7 +411,7 @@ function makeRop2RouteGo(controls, id, control, label, handler) {
 
 /**
  * @param {any} controls
- * @param {(fn: () => Promise<any>, label: string) => void} routeStep
+ * @param {(fn: () => Promise<any>, label: string) => void} step
  * @param {any} rop2
  * @returns {void}
  */
@@ -428,7 +429,7 @@ function mountRop2RouteLoadControls(controls, step, rop2) {
 
 /**
  * @param {any} controls
- * @param {(fn: () => Promise<any>, label: string) => void} routeStep
+ * @param {(fn: () => Promise<any>, label: string) => void} step
  * @param {any} rop2
  * @returns {void}
  */
@@ -452,7 +453,7 @@ function mountRop2RouteNavControls(controls, step, rop2) {
 /**
  * G5 item verbs + the G7 character-switch verb.
  * @param {any} controls
- * @param {(fn: () => Promise<any>, label: string) => void} routeStep
+ * @param {(fn: () => Promise<any>, label: string) => void} step
  * @param {any} rop2
  * @param {any} canvasEl
  * @returns {void}
@@ -466,7 +467,7 @@ function mountRop2RouteItemControls(controls, step, rop2, canvasEl) {
   makeRop2RouteGo(controls, 'rop2-disasm-go', 'disasm', '아이템 분해', () => {
     step(() => rop2.routeDisasm(readRop2RouteNeed(disasmField, 'disasm')), 'item-disasm');
   });
-  // G7 character-switch verb: the CharSelMenu OK key (setUseChar @0x400d0).
+  // G7 character-switch verb: the CharSelMenu OK key (setUseChar @ 0x400d0).
   const charField = makeRop2RouteField(controls, 'rop2-char-id', '행동캐릭터');
   makeRop2RouteGo(controls, 'rop2-char-go', 'char', '캐릭터 전환', () => {
     const roster = (rop2.routeCharRoster ? rop2.routeCharRoster() : []).join(',');
@@ -518,7 +519,7 @@ function parseRop2PickToken(token) {
  * Prefix checkpoint: the game's OWN pack room checkpoint (exportCheckpoint /
  * importCheckpoint — stable room idle only), under the pack-2 QA key.
  * @param {any} controls
- * @param {(fn: () => Promise<any>, label: string) => void} routeStep
+ * @param {(fn: () => Promise<any>, label: string) => void} step
  * @param {any} rop2
  * @param {any} canvasEl
  * @returns {void}
@@ -552,7 +553,7 @@ async function loadRop2RouteCheckpoint(rop2, canvasEl, qsField) {
   let env;
   try {
     env = JSON.parse(raw);
-  } catch (error) {
+  } catch (/** @type {any} */ error) {
     throw new Error(`rop2 QA: 체크포인트 JSON 오류 (${error.message})`, { cause: error });
   }
   if (!env?.checkpoint) throw new Error('rop2 QA: 체크포인트 페이로드 없음');
@@ -566,7 +567,7 @@ async function loadRop2RouteCheckpoint(rop2, canvasEl, qsField) {
  * click — tick-accel + skip-drive (stop at select/popup/handoff: decisions are
  * NEVER skipped), per-step banks + metrics published to `dataset.rop2PlanLog`.
  * @param {any} controls
- * @param {(fn: () => Promise<any>, label: string) => void} routeStep
+ * @param {(fn: () => Promise<any>, label: string) => void} step
  * @param {any} rop2
  * @param {any} canvasEl
  * @param {() => void} persist
@@ -590,7 +591,7 @@ async function runRop2RoutePlan(rop2, canvasEl, planField, persist) {
   let plan;
   try {
     plan = JSON.parse(String(planField.value));
-  } catch (error) {
+  } catch (/** @type {any} */ error) {
     throw new Error(`rop2 plan: JSON 오류 (${error.message})`, { cause: error });
   }
   planField.value = '';
@@ -678,7 +679,7 @@ export function openRoP2Notebook(rop2, canvasEl, { tab = 'items', inspect } = {}
  */
 function readRop2InspectOn(inspect) {
   if (inspect !== undefined) return Boolean(inspect);
-  if (globalThis.INSPECT !== undefined) return Boolean(globalThis.INSPECT);
+  if (/** @type {any} */ (globalThis).INSPECT !== undefined) return Boolean(/** @type {any} */ (globalThis).INSPECT);
   return typeof isInspectMode === 'function'
     && isInspectMode(typeof location !== 'undefined' ? location.search : '');
 }
@@ -764,9 +765,9 @@ function readRop2NotebookTabLabel(t) {
  */
 function makeRop2NotebookBody(model) {
   const body = document.createElement('div');
-  const itemNames = model.items.slice(0, 12).map((i) => i.name).join(' / ');
-  const kwSubjects = model.keywords.slice(0, 8).map((k) => k.subject).join(' / ');
-  const charNames = model.chars.slice(0, 6).map((ch) => ch.name).join(' / ');
+  const itemNames = model.items.slice(0, 12).map(/** @param {any} i */ (i) => i.name).join(' / ');
+  const kwSubjects = model.keywords.slice(0, 8).map(/** @param {any} k */ (k) => k.subject).join(' / ');
+  const charNames = model.chars.slice(0, 6).map(/** @param {any} ch */ (ch) => ch.name).join(' / ');
   const rows = [
     `현재 방: ${model.roomTitle ?? ''}`,
     `아이템(${model.itemCount}): ${itemNames}…`,
@@ -814,9 +815,9 @@ export function closeRoP2Notebook(canvasEl) {
  */
 export function createRop2InspectConsoleHost(c) {
   const api = {
-    publishRoute: (r, label) => publishRoute(c, r, label),
-    publishRouteError: (error, label) => publishRouteError(c, error, label),
-    routeStep: (fn, label) => routeStep(c, fn, label),
+    publishRoute: /** @param {any} r @param {any} label */ (r, label) => publishRoute(c, r, label),
+    publishRouteError: /** @param {any} error @param {any} label */ (error, label) => publishRouteError(c, error, label),
+    routeStep: /** @param {any} fn @param {any} label */ (fn, label) => routeStep(c, fn, label),
     mountRoP2InspectHarness: () => mountRoP2InspectHarness(c),
     liveLcd: () => liveLcd(c),
   };

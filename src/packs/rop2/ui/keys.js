@@ -1,4 +1,5 @@
-/** Pack-2 (RoP2) native phone key table + the browser keyboard mapping.
+// @ts-check
+/* Pack-2 (RoP2) native phone key table + the browser keyboard mapping.
  *
  * NATIVE KEY CODES (libroomofprey2.arm32, the WIPI codes every *_KeyPressed
  * reads — GameFrame_KeyProc @0x44d3c `add r3,r0,#0x10` jump table over
@@ -56,7 +57,7 @@ export const ROP2_KEY = Object.freeze({
   NUM5: 0x35, NUM6: 0x36, NUM7: 0x37, NUM8: 0x38, NUM9: 0x39,
 });
 
-/** MainActivity.toWipiKey (v4 classes.dex code_off 0x3cef8; v6 site pending W3): `if key==4 → -16;
+/* MainActivity.toWipiKey (v4 classes.dex code_off 0x3cef8; v6 site pending W3): `if key==4 → -16;
  *  if key==66 → -5; packed-switch 7..23` — [android KEYCODE, WIPI code]. */
 export const ROP2_ANDROID_TO_WIPI = Object.freeze([
   [4, -16], // KEYCODE_BACK
@@ -69,8 +70,13 @@ export const ROP2_ANDROID_TO_WIPI = Object.freeze([
   [23, -5], // KEYCODE_DPAD_CENTER
 ].map((pair) => Object.freeze(pair)));
 
-/** Native WIPI code for a browser KeyboardEvent.key, or null (not a phone
+/* Native WIPI code for a browser KeyboardEvent.key, or null (not a phone
  *  key). `numpad`: swap browser '2'/'8' for a direction-reading owner. */
+/**
+ * @param {string} key
+ * @param {{ numpad?: boolean }} [options]
+ * @returns {number | null}
+ */
 export function rop2NativeKeyForBrowserKey(key, { numpad = false } = {}) {
   if (key === 'ArrowUp') return ROP2_KEY.UP;
   if (key === 'ArrowDown') return ROP2_KEY.DOWN;
@@ -88,10 +94,14 @@ export function rop2NativeKeyForBrowserKey(key, { numpad = false } = {}) {
   return null;
 }
 
-/** The named intent a direction/OK-reading owner (menus, title, select,
+/* The named intent a direction/OK-reading owner (menus, title, select,
  *  GameFrame) derives from a native code: UP -1/'2', DOWN -2/'8', LEFT
  *  -3/'4', RIGHT -4/'6', OK -5/'5' (MenuFrame_isOkKey @0x6132c), CLR -16;
  *  every other phone key keeps its literal glyph ('0','1','3','7','9','*','#'). */
+/**
+ * @param {number} code
+ * @returns {string | null}
+ */
 export function rop2KeyIntent(code) {
   switch (code) {
     case ROP2_KEY.UP: case ROP2_KEY.NUM2: return 'up';
@@ -108,14 +118,22 @@ export function rop2KeyIntent(code) {
   }
 }
 
-/** Browser key → named intent under the host numpad convention (browser
+/* Browser key → named intent under the host numpad convention (browser
  *  '8' = up, '2' = down). null = not a phone key. */
+/**
+ * @param {string} key
+ * @returns {string | null}
+ */
 export function rop2BrowserKeyIntent(key) {
   const code = rop2NativeKeyForBrowserKey(key, { numpad: true });
   return code === null ? null : rop2KeyIntent(code);
 }
 
-/** GameFrame_isDirectionKey @0x42a18: -1..-4 and '2','4','6','8'. */
+/* GameFrame_isDirectionKey @0x42a18: -1..-4 and '2','4','6','8'. */
+/**
+ * @param {number} code
+ * @returns {boolean}
+ */
 export function rop2IsDirectionKey(code) {
   return code === -1 || code === -2 || code === -3 || code === -4
     || code === 0x32 || code === 0x34 || code === 0x36 || code === 0x38;

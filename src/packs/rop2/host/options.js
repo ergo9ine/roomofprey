@@ -1,10 +1,11 @@
+// @ts-check
 /**
  * Pack-2 host options surfaces.
  *
- * The shared row-intent dispatcher (`OptMenu_setValue @0x46788`), the title
- * OptMenu/NetManage overlay (`OptMenu_OnMsgOpen(1,0) @0x46d60`,
- * `NetMenu_* @0x6b9e0`) and the in-game opt leaf reducers. Extracted from
- * `src/packs/rop2/index.js` lines 6753-7303; every ARM `@0x...` provenance
+ * The shared row-intent dispatcher (`OptMenu_setValue @ 0x46788`), the title
+ * OptMenu/NetManage overlay (`OptMenu_OnMsgOpen(1,0) @ 0x46d60`,
+ * `NetMenu_* @ 0x6b9e0`) and the in-game opt leaf reducers. Extracted from
+ * `src/packs/rop2/index.js` lines 6753-7303; every ARM `@ 0x...` provenance
  * comment and `canvas.dataset.rop2*` key is preserved.
  */
 
@@ -70,7 +71,7 @@ function readRop2OptionsPolicy(c) {
 }
 
 /**
- * OptMenu_setValue @0x46788 -> SM_SetVibrator @0x71124 (Options row 5).
+ * OptMenu_setValue @ 0x46788 -> SM_SetVibrator @ 0x71124 (Options row 5).
  * @param {any} c
  * @param {boolean} enabled
  * @returns {void}
@@ -82,7 +83,7 @@ function applyRop2VibrationIntent(c, enabled) {
 
 /**
  * S07-01: row 3 stages the default FPS into _mTimer+0x10 (MyTimer_changeDefaultFps
- * @0x68b0c); the live quantum installs it only at gameplay start.
+ * at 0x68b0c); the live quantum installs it only at gameplay start.
  * @param {any} c
  * @param {any} intent
  * @param {boolean} immediate
@@ -129,14 +130,14 @@ function dispatchRoP2OptionIntent(c, intent, { immediate = false } = {}) {
     return;
   }
   if (intent.type !== 'masterVolume') return;
-  // Row-0 reader: level (slider*20 @0x467cc) back to the 0..5 slider domain.
+  // Row-0 reader: level (slider*20 @ 0x467cc) back to the 0..5 slider domain.
   const value = intent.level / 20;
   if (!Number.isInteger(value) || value < 0 || value > 5) return;
   try { c.state.session.host.audio.handle({ type: 'options', row: 0, value }); } catch { /* expected: reducer */ }
 }
 
 /**
- * OptMenu_ReadFile @0x4691c runs every row on EVERY load (`cmp r6,#7`).
+ * OptMenu_ReadFile @ 0x4691c runs every row on EVERY load (`cmp r6,#7`).
  * @param {any} c
  * @param {number[] | null} persisted7
  * @returns {void}
@@ -175,7 +176,7 @@ function mirrorRop2OptionsApplied(c, values) {
 function rop2SecondaryDims(c) {
   const manifest = c.rop2.pack2.manifest;
   const record = manifest.recordByName.get('i/IMG_CMENU');
-  const banks = { CMENU: [] };
+  const banks = /** @type {any} */ ({ CMENU: [] });
   for (const id of record?.imageIds ?? []) {
     const image = manifest.imageById.get(id);
     banks.CMENU.push(image ? { width: image.width, height: image.height } : null);
@@ -189,7 +190,7 @@ function rop2SecondaryDims(c) {
  * @returns {string}
  */
 function readRop2NetManageBodyText(c, netState) {
-  const spec = ROP2_OPTIONS_NET_TEXT[netState];
+  const spec = /** @type {any} */ (ROP2_OPTIONS_NET_TEXT)[netState];
   const bank = spec ? c.rop2.content?.textBanks?.[spec[0]]?.entries?.[spec[1]] : null;
   if (bank !== undefined && bank !== null) return bank;
   return c.rop2.content?.textBanks?.['t/T_MAINM']?.entries?.[35] ?? '';
@@ -209,7 +210,6 @@ function readRop2NetManageLabels(c, nm, entries) {
 
 /**
  * @param {any} c
- * @param {any} ov
  * @returns {any}
  */
 function describeRop2TitleOptOps(c) {
@@ -279,8 +279,8 @@ function rop2SecondaryAssets(c) {
 }
 
 /**
- * [tick-fix] GameMenu_drawBack @0x47fd4 opens with its title arm
- * (@0x48378 -> MenuFrame_drawBack @0x639f8): the black clear + the
+ * [tick-fix] GameMenu_drawBack @ 0x47fd4 opens with its title arm
+ * (@ 0x48378 -> MenuFrame_drawBack @ 0x639f8): the black clear + the
  * s/SPR_TITLE action-3 backdrop, repainted under the blend EVERY frame.
  * @param {any} c
  * @param {any} secAssets
@@ -298,7 +298,7 @@ function paintRop2TitleOptBackdrop(c, secAssets) {
 }
 
 /**
- * GameMenu_drawSubMenuTitle @0x46e88/0x46eac: ONE shared frame byte across
+ * GameMenu_drawSubMenuTitle @ 0x46e88/0x46eac: ONE shared frame byte across
  * the title chain, this overlay and the Collection hub.
  * @param {any} c
  * @param {any} secAssets
@@ -316,7 +316,7 @@ function paintRop2TitleOptSubtitle(c, secAssets, hasNetManage) {
   const pen = ov.sel === 7 ? '#ffffff' : '#4c4c4c';
   ov.livePen = pen;
   if (c.state.session.hfPen) c.state.session.hfPen.color = pen;
-  ov.firstRenderPending = false; // OptMenu_Render @0x49110 has painted
+  ov.firstRenderPending = false; // OptMenu_Render @ 0x49110 has painted
   return paintRoP2HostSubTitle(c.renderer.ctx, secAssets, ROP2_OPTMENU.subTitle, subCell);
 }
 
@@ -329,8 +329,8 @@ function paintRop2TitleOptSubtitle(c, secAssets, hasNetManage) {
 function paintRop2TitleOptPlans(c, plan, secAssets) {
   const nm = c.state.menu.optOverlay.netmanage;
   if (plan.paintingConn) {
-    // NetMenu_Render @0x6bcc0 draws the popup @0x6bd00 and the CURRENT
-    // SPR_CONN cell @0x6bd40 even on the Network_CheckConnTime timeout frame.
+    // NetMenu_Render @ 0x6bcc0 draws the popup @ 0x6bd00 and the CURRENT
+    // SPR_CONN cell @ 0x6bd40 even on the Network_CheckConnTime timeout frame.
     const connCell = (nm.paintConn ? nm.paintConn.cell : nm.drawConnCell) | 0;
     return {
       audit: paintRoP2TitlePlan(c.renderer.ctx, describeRoP2SmsConnectingDraw({ connCell }), c.state.art.hostArt),
@@ -379,8 +379,8 @@ function paintRoP2TitleOptions(c, opts) {
   const scheduled = Boolean(opts && opts.scheduled);
   const ov = c.state.menu.optOverlay;
   if (!ov) return;
-  // S08-04: OptMenu_Render @0x49110 and NetMenu_Render @0x6b9e0 are reached
-  // solely from timerCB @0x68c84 -> MainFrame_Render @0x5b80c.
+  // S08-04: OptMenu_Render @ 0x49110 and NetMenu_Render @ 0x6b9e0 are reached
+  // solely from timerCB @ 0x68c84 -> MainFrame_Render @ 0x5b80c.
   if (!scheduled) return;
   const plan = resolveRop2TitleOptPlan(c, ov);
   if (plan.ops) validateRoP2SecondaryAssets(plan.ops, rop2SecondaryDims(c));
@@ -390,7 +390,7 @@ function paintRoP2TitleOptions(c, opts) {
   const { audit, cancel } = paintRop2TitleOptPlans(c, plan, secAssets);
   applyRop2TitleOptNetPen(c, plan);
   // S08-R7-01 / ROP2-B19: while a patched save refusal stands, the stock
-  // one-line save popup (MenuFrame setPopupMsg @0x61424) carries the
+  // one-line save popup (MenuFrame setPopupMsg @ 0x61424) carries the
   // approved failure word over the rows — the player-visible failure the
   // INSPECT-only status line cannot give.
   let saveFail = null;
@@ -434,7 +434,7 @@ function readTitleNetSeed(c, opts) {
  * @returns {any}
  */
 function resolveRop2TitleNetInit(c, initialNetState, handoffOpts) {
-  let opts = {};
+  let opts = /** @type {any} */ ({});
   if (initialNetState && typeof initialNetState === 'object') opts = initialNetState;
   else if (handoffOpts && typeof handoffOpts === 'object') opts = handoffOpts;
   const netState = typeof initialNetState === 'number' ? initialNetState : opts.netState;
@@ -453,14 +453,14 @@ function resolveRop2TitleNetInit(c, initialNetState, handoffOpts) {
   return {
     pen,
     fontColor,
-    netmanage: createRoP2NetManage({
+    netmanage: createRoP2NetManage(/** @type {any} */ ({
       netState,
       cursor,
       hasRunSave,
       ...(fontColor ? { fontColor } : {}),
       smsAgreeCount,
       smsCount: smsAgreeCount,
-    }),
+    })),
   };
 }
 
@@ -476,18 +476,18 @@ function createRop2TitleOptOverlay(c, netInit) {
     sel: 0,
     renderedSel: 0,
     // ORIGINAL-BUG P2-S07-R4-01: Fast title Options entry inherits the process
-    // HFont pen (RGB 0x333333 from Title_Render @0x38910).
+    // HFont pen (RGB 0x333333 from Title_Render @ 0x38910).
     livePen: netInit.fontColor ?? netInit.pen,
-    state: synchOptions(createRoP2Options(Array.isArray(values) ? values : null)),
+    state: synchOptions(createRoP2Options(/** @type {any} */ (Array.isArray(values) ? values : null))),
     netmanage: netInit.netmanage,
-    // S08-04: OptMenu_OnMsgOpen @0x46d60..@0x46e00 installs OptMenu_Render
-    // @0x49110 without rendering; only the next scheduled timerCB paints.
+    // S08-04: OptMenu_OnMsgOpen @ 0x46d60..@ 0x46e00 installs OptMenu_Render
+    // @ 0x49110 without rendering; only the next scheduled timerCB paints.
     firstRenderPending: true,
     ready: Boolean(c.state.art.menuArt),
   };
 }
 
-function guardRop2PendingOptionRead(c, ov, message = '검은방 2 — 옵션 불러오기 실패 (저장 불가 상태).') {
+/** @param {any} c @param {any} ov */ function guardRop2PendingOptionRead(c, ov, message = '검은방 2 — 옵션 불러오기 실패 (저장 불가 상태).') {
   if (!c.recoverRop2PendingProfile || c.recoverRop2PendingProfile()) return true;
   if (ov) ov.saveRefused = true;
   if (c.canvas?.dataset) c.canvas.dataset.rop2OptionSaveFailed = '1';
@@ -514,14 +514,14 @@ async function openRoP2TitleOptions(c, initialNetState, handoffOpts = null) {
   c.state.menu.optOverlay = openedOverlay;
   c.canvas.dataset.rop2OptOverlay = 'open';
   c.state.session.host.title.unmount({ keepStaged: true });
-  // OptMenu_OnMsgOpen(1,0) @0x46dc0: latch _iRealBg + free — the title BGM
+  // OptMenu_OnMsgOpen(1,0) @ 0x46dc0: latch _iRealBg + free — the title BGM
   // goes SILENT while the overlay owns input (sweep-audio D-D2).
   try { c.state.session.host.audio.handle({ type: 'menu', menu: 'options', phase: 'open' }); } catch { /* expected: reducer */ }
   try {
     await c.ensureRoP2MenuArt();
     if (c.state.menu.optOverlay !== openedOverlay) return;
     openedOverlay.ready = true;
-  } catch (error) {
+  } catch (/** @type {any} */ error) {
     c.canvas.dataset.rop2TitleError = String(error?.message ?? error);
   }
 }
@@ -549,7 +549,7 @@ function closeRoP2TitleOptions(c, opts) {
   if (ov?.netmanage?.netState === 24) c.rop2ApplyNetworkCadence(false);
   else setRoP2NetworkCadence(false);
   c.canvas.dataset.rop2OptOverlay = 'closed';
-  // S08-04: MenuFrame_OnMsgOpen @0x63bb0 installs MenuFrame_Render @0x63e24
+  // S08-04: MenuFrame_OnMsgOpen @ 0x63bb0 installs MenuFrame_Render @ 0x63e24
   // without drawing; the next scheduled timerCB renders the root menu.
   if (restoreSavedBgm) restoreRop2TitleMenu(c, resetCursor);
   else mountRop2TitleWithoutReload(c, resetCursor);
@@ -570,7 +570,7 @@ function resetRop2TitlePenBoundary(c) {
 }
 
 /**
- * OptMenu_ifChangeThenSave @0x46724: persist ONLY on a diff.
+ * OptMenu_ifChangeThenSave @ 0x46724: persist ONLY on a diff.
  * @param {any} c
  * @param {any} ov
  * @param {boolean} forceSaveOptions
@@ -578,7 +578,7 @@ function resetRop2TitlePenBoundary(c) {
  */
 function saveRop2TitleOptOnClose(c, ov, forceSaveOptions) {
   try {
-    const { changed } = ifChangeThenSave(ov.state);
+    const { changed } = /** @type {any} */ (ifChangeThenSave)(ov.state);
     // A previously refused write stays retryable even when this visit made
     // no new edit: reopening synchs the baseline to the live values, so a
     // clean diff must not swallow the pending save.
@@ -596,7 +596,7 @@ function saveRop2TitleOptOnClose(c, ov, forceSaveOptions) {
 
 /**
  * ORIGINAL-BUG P2-S16-R2-02: out-of-game OptMenu_KeyPressed CLR
- * (@0x47a20 -> @0x479bc) runs MenuFrame_OnMsgOpen(0) then reloads _iRealBg and
+ * (@ 0x47a20 -> @ 0x479bc) runs MenuFrame_OnMsgOpen(0) then reloads _iRealBg and
  * calls SM_PlayBg(1), playing a stale room track on the main menu.
  * @param {any} c
  * @param {boolean} resetCursor
@@ -608,7 +608,7 @@ function restoreRop2TitleMenu(c, resetCursor) {
 }
 
 /**
- * NetMenu_clearKey @0x6c910 -> MenuFrame_OnMsgOpen(1) @0x6c918: rebuilds
+ * NetMenu_clearKey @ 0x6c910 -> MenuFrame_OnMsgOpen(1) @ 0x6c918: rebuilds
  * MenuFrame on track 0 without reloading _iRealBg.
  * @param {any} c
  * @param {boolean} resetCursor
@@ -621,7 +621,6 @@ function mountRop2TitleWithoutReload(c, resetCursor) {
 
 /**
  * @param {any} c
- * @param {any} state
  * @param {any} next
  * @returns {void}
  */
@@ -630,7 +629,7 @@ function applyRop2OptionCycle(c, next) {
   mirrorRop2OptionsApplied(c, next.state.values);
   for (const intent of next.intents) dispatchRoP2OptionIntent(c, intent);
   for (const fb of next.feedback) {
-    // SM_Vibrator(500) @0x46b3c; SM_PlayMenu @0x71560 == SFX 0 via the
+    // SM_Vibrator(500) @ 0x46b3c; SM_PlayMenu @ 0x71560 == SFX 0 via the
     // reducer's optionsLR cue (options.js emits {type:'menuSfx'} per keyLR).
     if (fb.type === 'menuSfx') {
       try { c.state.session.host.audio.handle({ type: 'cue', cue: 'optionsLR' }); } catch { /* expected: reducer */ }
@@ -641,7 +640,7 @@ function applyRop2OptionCycle(c, next) {
 }
 
 /**
- * OptMenu_keyLR @0x46970 through the committed reducer.
+ * OptMenu_keyLR @ 0x46970 through the committed reducer.
  * @param {any} c
  * @param {number} row
  * @param {'left'|'right'} direction
@@ -686,8 +685,8 @@ function applyRoP2TitleNetManage(c, r) {
   if (count !== null && !guardRop2PendingOptionRead(c, c.state.menu.optOverlay, '검은방 2 — 옵션 저장 실패 (저장 불가 상태).')) return 'options:netmanage';
   if (count !== null) c.rop2SetSmsCount(count);
   if (count !== null && r.ack) {
-    // NetMenu_KeyPressed state 23 @0x6d118..0x6d128 increments the byte and
-    // OptMenu_saveFile @0x46690 writes it to sob offset 11.
+    // NetMenu_KeyPressed state 23 @ 0x6d118..0x6d128 increments the byte and
+    // OptMenu_saveFile @ 0x46690 writes it to sob offset 11.
     try { c.state.session.host.saves.saveSmsAgreeCount(count, c.rop2.session?.exportProfile?.() ?? null); } catch { /* expected: storage best-effort */ }
   }
   if (r.effect === 'options') return applyRop2NetManageBack(c);
@@ -729,8 +728,8 @@ function resolveRop2TitleBackPen(c, ov) {
 }
 
 /**
- * ORIGINAL-BUG P2-S08-R5-01: OptMenu row-7 OK (@0x47a28..@0x47a4c) and
- * NetMenu state-6 CLR (@0x6c900..@0x6c918) never call OptMenu_ifChangeThenSave.
+ * ORIGINAL-BUG P2-S08-R5-01: OptMenu row-7 OK (@ 0x47a28..@ 0x47a4c) and
+ * NetMenu state-6 CLR (@ 0x6c900..@ 0x6c918) never call OptMenu_ifChangeThenSave.
  * @param {any} c
  * @param {any} r
  * @returns {string}
@@ -793,7 +792,7 @@ function rop2TitleOptionsTap(c, lx, ly) {
 }
 
 /**
- * NetMenu_checkTouchPoint @0x6a368: states 4/6/23 unconditionally post OK (-5)
+ * NetMenu_checkTouchPoint @ 0x6a368: states 4/6/23 unconditionally post OK (-5)
  * for ANY point on screen, including the Cancel zone and subtitle band.
  * @param {any} c
  * @param {number} lx
@@ -809,7 +808,7 @@ function tapRop2TitleNetManage(c, lx, ly) {
 }
 
 /**
- * OptMenu_checkTouchPoint @0x474cc order: selectClear -> subTitle -> the
+ * OptMenu_checkTouchPoint @ 0x474cc order: selectClear -> subTitle -> the
  * 8-row scan (no leaf strip out-of-game).
  * @param {any} c
  * @param {number} lx
@@ -839,7 +838,7 @@ function tapRop2TitleOptRows(c, lx, ly) {
   if (!guardRop2PendingOptionRead(c, ov)) return 'options:noop';
   if (c.state.input.keyLatch) rop2TakeTouchPoint(c.state.input.keyLatch);
   // ORIGINAL-BUG P2-S07-R4-01: Fast title Options entry inherits the process
-  // HFont pen (RGB 0x333333 from Title_Render @0x38910).
+  // HFont pen (RGB 0x333333 from Title_Render @ 0x38910).
   const fontColor = resolveRop2TitleTapNetFont(c, ov);
   ov.netmanage = createRoP2NetManage({
     hasRunSave: c.state.session.host.saves.isExistKGData
@@ -915,7 +914,7 @@ function keyRop2TitleNetManage(c, inputKey) {
  * @returns {string}
  */
 function keyRop2TitleOptRows(c, mapped) {
-  // OptMenu_KeyPressed @0x47804 table via the committed verdict model.
+  // OptMenu_KeyPressed @ 0x47804 table via the committed verdict model.
   const code = readRop2OptKeyCode(mapped);
   const ov = c.state.menu.optOverlay;
   const v = optMenuKeyVerdict(code, ov.sel, false); // title: _bInGame == 0
@@ -923,7 +922,7 @@ function keyRop2TitleOptRows(c, mapped) {
   if (v.action === 'noop') return 'options:noop';
   if (v.action === 'net-manage') return openRop2TitleNetManageByKey(c, ov);
   if (v.action === 'cycle') {
-    cycleRoP2TitleOption(c, ov.sel, v.direction);
+    cycleRoP2TitleOption(c, ov.sel, /** @type {any} */ (v.direction));
     return `options:cycle-${v.direction}`;
   }
   if (v.action === 'cursor') {
@@ -976,17 +975,17 @@ function openRop2TitleNetManageByKey(c, ov) {
  */
 export function createRop2OptionsHost(c) {
   const api = {
-    dispatchRoP2OptionIntent: (intent, options) => dispatchRoP2OptionIntent(c, intent, options),
-    applyRoP2OptionIntents: (persisted7) => applyRoP2OptionIntents(c, persisted7),
+    dispatchRoP2OptionIntent: /** @param {any} intent @param {any} options */ (intent, options) => dispatchRoP2OptionIntent(c, intent, options),
+    applyRoP2OptionIntents: /** @param {any} persisted7 */ (persisted7) => applyRoP2OptionIntents(c, persisted7),
     rop2SecondaryDims: () => rop2SecondaryDims(c),
-    paintRoP2TitleOptions: (opts) => paintRoP2TitleOptions(c, opts),
-    openRoP2TitleOptions: (initialNetState, handoffOpts) => openRoP2TitleOptions(c, initialNetState, handoffOpts),
-    closeRoP2TitleOptions: (opts) => closeRoP2TitleOptions(c, opts),
-    cycleRoP2TitleOption: (row, direction) => cycleRoP2TitleOption(c, row, direction),
-    cycleRoP2MenuOption: (row, direction) => cycleRoP2MenuOption(c, row, direction),
-    applyRop2TitleNetManage: (r) => applyRoP2TitleNetManage(c, r),
-    rop2TitleOptionsTap: (lx, ly) => rop2TitleOptionsTap(c, lx, ly),
-    rop2TitleOptionsKey: (mapped) => rop2TitleOptionsKey(c, mapped),
+    paintRoP2TitleOptions: /** @param {any} opts */ (opts) => paintRoP2TitleOptions(c, opts),
+    openRoP2TitleOptions: /** @param {any} initialNetState @param {any} handoffOpts */ (initialNetState, handoffOpts) => openRoP2TitleOptions(c, initialNetState, handoffOpts),
+    closeRoP2TitleOptions: /** @param {any} opts */ (opts) => closeRoP2TitleOptions(c, opts),
+    cycleRoP2TitleOption: /** @param {any} row @param {any} direction */ (row, direction) => cycleRoP2TitleOption(c, row, direction),
+    cycleRoP2MenuOption: /** @param {any} row @param {any} direction */ (row, direction) => cycleRoP2MenuOption(c, row, direction),
+    applyRop2TitleNetManage: /** @param {any} r */ (r) => applyRoP2TitleNetManage(c, r),
+    rop2TitleOptionsTap: /** @param {any} lx @param {any} ly */ (lx, ly) => rop2TitleOptionsTap(c, lx, ly),
+    rop2TitleOptionsKey: /** @param {any} mapped */ (mapped) => rop2TitleOptionsKey(c, mapped),
   };
   Object.assign(c, api);
   return api;

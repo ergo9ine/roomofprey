@@ -1,4 +1,5 @@
-/** RoP2 (game pack 2) ACQUISITION POPUP draw-plan (EventMgr_setEvtPopup
+// @ts-check
+/* RoP2 (game pack 2) ACQUISITION POPUP draw-plan (EventMgr_setEvtPopup
  *  types 0..3: item / character / keyword / profile). Pure: returns ordered
  *  draw ops; the host owns stacking (after room/screen-effect, before bottom
  *  UI — EventMgr_Render 0x3fcf8/0x3fd04) and dismissal. Spec:
@@ -91,8 +92,20 @@ export const ROP2_ACQ = Object.freeze({
   messageIds: Object.freeze({ item: 18, character: 19, keyword: 20, profile: 21 }), // t/T_GM: 아이템입수 / 캐릭터 갱신 / 키워드 입수 / 프로필 입수
 });
 
+/**
+ * @typedef {object} AcquisitionPopup
+ * @property {number} type
+ * @property {number} [itemId]
+ * @property {number} [characterRow]
+ * @property {number} [keywordId]
+ * @property {number} [profileId]
+ */
+
 /** Re-derive ROP2_ACQ geometry from live LCD dimensions (returns the pinned
- *  240x400 constant identically at default size). */
+ *  240x400 constant identically at default size).
+ * @param {number} [lcdW]
+ * @param {number} [lcdH]
+ */
 export function rop2AcqGeom(lcdW = 240, lcdH = 400) {
   const w = lcdW | 0;
   const h = lcdH | 0;
@@ -123,6 +136,7 @@ export function rop2AcqGeom(lcdW = 240, lcdH = 400) {
 
 /* --------------------------------------------------------------- helpers */
 
+/** @param {any} list @param {any} id @returns {any} */
 function findById(list, id) {
   if (!Array.isArray(list)) return null;
   return list.find((e) => e && e.id === id) ?? null;
@@ -130,37 +144,76 @@ function findById(list, id) {
 
 /** Resolve the popup's display text pieces from the content index (accepts
  *  the loadRoP2Content shape with *ById maps or raw arrays). profileId/10 is
- *  the native smull magic — integer division (0x39ff8..0x3a018). */
+ *  the native smull magic — integer division (0x39ff8..0x3a018).
+ * @param {AcquisitionPopup} popup
+ * @param {Record<string, any>} [content]
+ * @returns {{subject: string, message: string, subject2?: string, subject3?: string, charRow?: number}}
+ */
 export function roP2AcquisitionText(popup, content = {}) {
   const type = popup?.type;
-  const itemById = content.itemById ?? ((id) => findById(content.items, id));
-  const charById = content.charById ?? ((id) => findById(content.chars, id));
-  const keywordById = content.keywordById ?? ((id) => findById(content.keywords, id));
-  const profileById = content.profileById ?? ((id) => findById(content.profiles, id));
+  const resolvers = {
+    item: acqResolver(content, 'itemById', 'items'),
+    character: acqResolver(content, 'charById', 'chars'),
+    keyword: acqResolver(content, 'keywordById', 'keywords'),
+    profile: acqResolver(content, 'profileById', 'profiles'),
+  };
   const bank = content.textBanks?.['t/T_GM']?.entries ?? content.textBanks?.['t/T_GM'] ?? [];
   const message = bank[ROP2_ACQ.message.idBase + type]; // HF_DrawText3(Text_getText(1, 0x12+type)) @0x3a0a8
   if (typeof message !== 'string' || message.length === 0) throw new Error(`rop2 acquisition: missing t/T_GM[${ROP2_ACQ.message.idBase + type}]`);
+  return acqSubjectForType(type, popup, resolvers, message);
+}
+
+/** Content resolver for one popup kind: the *ById map/function when present,
+ *  else a by-id scan over the raw list.
+ * @param {Record<string, any>} content
+ * @param {string} key
+ * @param {string} listKey
+ * @returns {any}
+ */
+function acqResolver(content, key, listKey) {
+  /** @param {any} id @returns {any} */
+  const byId = (id) => findById(content[listKey], id);
+  return content[key] ?? byId;
+}
+
+/** Resolve one entry through a *ById function or plain id map.
+ * @param {any} resolver
+ * @param {any} id
+ * @returns {any}
+ */
+function acqLookup(resolver, id) {
+  return typeof resolver === 'function' ? resolver(id) : resolver?.[id];
+}
+
+/** Per-type subject resolution (types 0..3 arm of roP2AcquisitionText).
+ * @param {number} type
+ * @param {AcquisitionPopup} popup
+ * @param {{item: any, character: any, keyword: any, profile: any}} resolvers
+ * @param {string} message
+ * @returns {{subject: string, message: string, subject2?: string, subject3?: string, charRow?: number}}
+ */
+function acqSubjectForType(type, popup, resolvers, message) {
   switch (type) {
     case 0: {
-      const it = typeof itemById === 'function' ? itemById(popup.itemId) : itemById?.[popup.itemId];
+      const it = acqLookup(resolvers.item, popup.itemId);
       if (!it?.name) throw new Error(`rop2 acquisition: item ${popup.itemId} has no name`);
       return { subject: it.name, message };
     }
     case 1: {
-      const ch = typeof charById === 'function' ? charById(popup.characterRow) : charById?.[popup.characterRow];
+      const ch = acqLookup(resolvers.character, popup.characterRow);
       if (!ch?.name) throw new Error(`rop2 acquisition: char row ${popup.characterRow} has no name`);
       return { subject: ch.name, message };
     }
     case 2: {
-      const kw = typeof keywordById === 'function' ? keywordById(popup.keywordId) : keywordById?.[popup.keywordId];
+      const kw = acqLookup(resolvers.keyword, popup.keywordId);
       if (!kw?.subject) throw new Error(`rop2 acquisition: keyword ${popup.keywordId} has no subject`);
       return { subject: kw.subject, message };
     }
     case 3: {
-      const pr = typeof profileById === 'function' ? profileById(popup.profileId) : profileById?.[popup.profileId];
+      const pr = acqLookup(resolvers.profile, popup.profileId);
       if (!pr?.subject) throw new Error(`rop2 acquisition: profile ${popup.profileId} has no subject`);
-      const charRow = Math.floor(popup.profileId / ROP2_ACQ.profileStrings.charDivisor); // smull 0x66666667 asr #2
-      const ch = typeof charById === 'function' ? charById(charRow) : charById?.[charRow];
+      const charRow = Math.floor(/** @type {number} */ (popup.profileId) / ROP2_ACQ.profileStrings.charDivisor); // smull 0x66666667 asr #2
+      const ch = acqLookup(resolvers.character, charRow);
       if (!ch?.name) throw new Error(`rop2 acquisition: profile ${popup.profileId} char row ${charRow} has no name`);
       return { subject: ch.name, subject2: ROP2_ACQ.profileStrings.divider, subject3: pr.subject, message, charRow };
     }
@@ -171,6 +224,7 @@ export function roP2AcquisitionText(popup, content = {}) {
 
 /* ------------------------------------------------------------- draw plan */
 
+/** @param {boolean} cond @param {string} msg @returns {void} */
 function requirePlan(cond, msg) {
   if (!cond) throw new Error(`rop2 acquisition plan: ${msg}`);
 }
@@ -178,19 +232,21 @@ function requirePlan(cond, msg) {
 /** Ordered ops for one acquisition popup frame (EventMgr_drawEvtPopup
  *  0x39f58 order: frame bands -> icon -> gold subject -> white message ->
  *  arrow (blink-gated)). `popup`: {type:0..3, itemId|characterRow|keywordId
- *  |profileId}; `frameCounter` = MainFrame[0]. */
+ *  |profileId}; `frameCounter` = MainFrame[0].
+ * @param {AcquisitionPopup} popup
+ * @param {Record<string, any>} [content]
+ * @param {number} [frameCounter]
+ * @param {{lcdW?: number, lcdH?: number}} lcdW
+ * @returns {Record<string, any>}
+ */
 export function describeRoP2AcquisitionDraw(popup, content = {}, frameCounter = 0, { lcdW = 240, lcdH = 400 } = {}) {
   requirePlan(popup && Number.isInteger(popup.type) && popup.type >= 0 && popup.type <= 3, `bad popup ${JSON.stringify(popup)}`);
   const type = popup.type;
   const t = rop2AcqGeom(lcdW, lcdH);
   const texts = roP2AcquisitionText(popup, content);
-  const draws = [{ kind: 'popup-frame', ...t.frame }];
-  const icon = type === 0
-    ? { ...t.icons.item, child: popup.itemId }
-    : type === 2
-      ? { ...t.icons.keyword, child: t.icons.keyword.frame }
-      : { ...t.icons[type === 1 ? 'character' : 'profile'], child: t.icons.character.frame };
-  requirePlan(Number.isInteger(icon.child) && icon.child >= 0, `bad ${ROP2_ACQ_TYPES[type]} icon frame ${icon.child}`);
+  const draws = /** @type {Array<Record<string, any>>} */ ([{ kind: 'popup-frame', ...t.frame }]);
+  const icon = acqIconFor(type, t, popup);
+  requirePlan(Number.isInteger(icon.child) && /** @type {number} */ (icon.child) >= 0, `bad ${(/** @type {Record<number, string>} */ (ROP2_ACQ_TYPES))[type]} icon frame ${icon.child}`);
   draws.push({ kind: 'icon', bank: icon.bank, child: icon.child, x: icon.x, y: icon.y, anchor: icon.anchor });
   if (type === 3) {
     const ps = t.profileStrings;
@@ -206,22 +262,39 @@ export function describeRoP2AcquisitionDraw(popup, content = {}, frameCounter = 
     draws.push({ kind: 'arrow', bank: t.arrow.bank, child: t.arrow.glowChild, x: t.arrow.x + t.arrow.glowDx, y: t.arrow.y, anchor: t.arrow.anchor }); // 0x39f0c..0x39f14 (0xe at x+4 FIRST)
     draws.push({ kind: 'arrow', bank: t.arrow.bank, child: t.arrow.baseChild, x: t.arrow.x, y: t.arrow.y, anchor: t.arrow.anchor }); // 0x39f34 (0xd at x)
   }
-  return { kind: 'rop2-acquisition', type, typeKey: ROP2_ACQ_TYPES[type], arrowVisible: blink <= t.arrow.blinkVisibleMax, draws };
+  return { kind: 'rop2-acquisition', type, typeKey: (/** @type {Record<number, string>} */ (ROP2_ACQ_TYPES))[type], arrowVisible: blink <= t.arrow.blinkVisibleMax, draws };
 }
 
 /* --------------------------------------------------------------- validate */
 
+/** Icon geometry per popup type (lifted out of describeRoP2AcquisitionDraw).
+ * @param {number} type
+ * @param {ReturnType<typeof rop2AcqGeom>} t
+ * @param {AcquisitionPopup} popup
+ * @returns {{bank: string, frame?: number | string, x: number, y: number, anchor: number, child: number | undefined}}
+ */
+function acqIconFor(type, t, popup) {
+  if (type === 0) return { ...t.icons.item, child: popup.itemId };
+  if (type === 2) return { ...t.icons.keyword, child: t.icons.keyword.frame };
+  return { ...t.icons[type === 1 ? 'character' : 'profile'], child: t.icons.character.frame };
+}
+
 /** Fail-closed art binding: every raster this popup type draws must exist at
- *  the manifest-pinned size. A wrong/missing binding THROWS. */
+ *  the manifest-pinned size. A wrong/missing binding THROWS.
+ * @param {Record<string, any>} ops
+ * @param {Record<string, any>} [assets]
+ * @returns {boolean}
+ */
 export function validateRoP2AcquisitionAssets(ops, assets = {}) {
-  const missing = [];
+  const missing = /** @type {string[]} */ ([]);
+  /** @param {string} bank @param {number} child @param {{w: number, h: number}} size @param {string} label */
   const check = (bank, child, size, label) => {
     const img = assets.banks?.[bank]?.[child];
     if (!img) missing.push(`${bank}[${child}] (${label})`);
     else if (size && (img.width !== size.w || img.height !== size.h)) missing.push(`${bank}[${child}] ${img.width}x${img.height} != ${size.w}x${size.h} (${label})`);
   };
   const type = ops.type;
-  if (type === 0) check('I', ops.draws.find((d) => d.kind === 'icon').child, ROP2_ACQ.sizes.itemIcon, 'item icon');
+  if (type === 0) check('I', ops.draws.find((/** @type {(d: any) => boolean} */ ((d) => d.kind === 'icon'))).child, ROP2_ACQ.sizes.itemIcon, 'item icon');
   if (type === 1 || type === 3) check('GUI', 11, ROP2_ACQ.sizes.gui11, 'char icon');
   if (type === 2) check('CMENU', 15, ROP2_ACQ.sizes.cmenu15, 'keyword icon');
   check('GUI', 13, ROP2_ACQ.sizes.gui13, 'arrow base');
@@ -234,7 +307,12 @@ export function validateRoP2AcquisitionAssets(ops, assets = {}) {
 
 /** Replay the plan on a 2D context. Icon/arrow anchors go through the SAME
  *  applyAnchor the menu painter uses — 9 top-left, 0x12 centre (see the
- *  anchor decision block at the top of this file). */
+ *  anchor decision block at the top of this file).
+ * @param {Record<string, any>} ctx
+ * @param {Record<string, any>} ops
+ * @param {Record<string, any>} [assets]
+ * @returns {Record<string, any>}
+ */
 export function paintRoP2Acquisition(ctx, ops, assets = {}) {
   validateRoP2AcquisitionAssets(ops, assets);
   ctx.save();

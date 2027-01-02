@@ -1,3 +1,4 @@
+// @ts-check
 /** RoP2 op64/65 SELECT-RULES — the frozen box/row table and the
  *  countdown VALUE rule. Pure core data/math: owns no clock, no state, no
  *  paint. Moved verbatim out of `render/select.js` so core consumers (vm.js)
@@ -8,12 +9,42 @@
 import { LOGICAL_WIDTH, LOGICAL_HEIGHT } from '../../../resources/maps.js';
 import { applyRoP2Patch, resolveRoP2PatchPolicy } from './patches/policy.js';
 
+/**
+ * @typedef {ReturnType<typeof resolveRoP2PatchPolicy>} Rop2Policy
+ * @typedef {{ x: (lcdW?: number) => number, w: number, textInsetX: number, textInsetY: number, wrapWidth: number, rowGap: number, heightHan: number, lineHeight: number, backdropColor: string, backdropAlphaPct: number, contentH: (totalLines: number, rowCount: number) => number, boxHDraw: (totalLines: number, rowCount: number) => number, boxY: (showY: number, contentH: number, lcdH?: number) => number }} Rop2SelectBox
+ * @typedef {{ box: Rop2SelectBox, ops: Record<number, { tokens: number, rows: number }>, rowColors: { selectedBody: string, selectedAltBody: string, selectedEdges: string, unselectedBody: string, textSelected: string, textUnselected: string, selectedAlphaPct: number, unselectedAlphaPct: number }, twoTap: { rule: string, move: string, confirm: string }, backZones: ReadonlyArray<{ x?: number, dx?: number, dy: number, w?: number, fullWidth?: boolean, h: number }>, timer: { record: string, width: number, height: number, cells: number, frameWidth: number, unitCell: number, gate: string, msPerSec: number, pill: { dx: number, w: number, h: number, color: string, alphaPct: number }, underline: { dx: number, dy: number, w: number, h: number, color: string, alphaPct: number }, digitsDx: number, digitDx: readonly number[], digitYDy: number, bar: { dx: number, dy: number, w: number, h: number, bg: string, fill: string }, displaySeconds: string }, close: { altFlags: readonly number[], selectedAlpha: readonly number[], unselectedAlpha: readonly number[], everyOtherFrame: boolean, closeAt: number, timeoutStartsAt: number } }} Rop2Select
+ */
+
 /** THE frozen select table — single source of truth for every consumer.
  *  DEVICE VALUES ARE NEVER BAKED: every _lcdG-derived coordinate is a
  *  function of the LIVE device words (lcdW/lcdH/CX) — the callers read them
- *  off the device canvas (DM_Initialize @0x37de8 stores W at _lcdG[0x4c], H
+ *  off the device canvas (DM_Initialize 0x37de8 stores W at _lcdG[0x4c], H
  *  at [0x4e], CX=W>>1 at [0x48], CY=H>>1 at [0x4a]). 39/141/69/77/94/70/…
- *  are the 240-wide values; on a 320-wide phone every one of them moves. */
+ *  are the 240-wide values; on a 320-wide phone every one of them moves.
+ */
+/**
+ * @param {number} totalLines
+ * @param {number} rowCount
+ * @returns {number}
+ */
+const selectContentH = (totalLines, rowCount) => 16 * totalLines + 11 * rowCount - 20;
+
+/**
+ * @param {number} totalLines
+ * @param {number} rowCount
+ * @returns {number}
+ */
+const selectBoxHDraw = (totalLines, rowCount) => 16 * totalLines + 5 * rowCount + 5;
+
+/**
+ * @param {number} showY
+ * @param {number} contentH
+ * @param {number} [lcdH]
+ * @returns {number}
+ */
+const selectBoxY = (showY, contentH, lcdH = LOGICAL_HEIGHT) => showY + (((lcdH - 74 - showY) - contentH) >> 1);
+
+/** @type {Rop2Select} */
 export const ROP2_SELECT = Object.freeze({
   box: Object.freeze({
     x: (lcdW = LOGICAL_WIDTH) => (lcdW - 161) >> 1, // 0x3c7bc-0x3c7c8: ldrsh _lcdG[0x4c]; sub #0xa1; asr #1 — 39 @240
@@ -26,9 +57,9 @@ export const ROP2_SELECT = Object.freeze({
     lineHeight: 16, // 11 + 5 — rowH = 16*lines (0x3a584-0x3a5a0)
     backdropColor: '#191817', // 0x3dc90
     backdropAlphaPct: 80, // 0x3da60 mov ip,#0x50
-    contentH: (totalLines, rowCount) => 16 * totalLines + 11 * rowCount - 20, // 0x3c750-0x3c790
-    boxHDraw: (totalLines, rowCount) => 16 * totalLines + 5 * rowCount + 5, // 0x3da0c-0x3da40
-    boxY: (showY, contentH, lcdH = LOGICAL_HEIGHT) => showY + (((lcdH - 74 - showY) - contentH) >> 1), // 0x3c7d4-0x3c7f4 (arithmetic >>1; _lcdG[0x4e]-0x4a)
+    contentH: selectContentH, // 0x3c750-0x3c790
+    boxHDraw: selectBoxHDraw, // 0x3da0c-0x3da40
+    boxY: selectBoxY, // 0x3c7d4-0x3c7f4 (arithmetic >>1; _lcdG[0x4e]-0x4a)
   }),
   ops: Object.freeze({ 64: Object.freeze({ tokens: 8, rows: 3 }), 65: Object.freeze({ tokens: 6, rows: 2 }) }), // 0x3c6ac-0x3c6bc
   rowColors: Object.freeze({
@@ -81,6 +112,13 @@ export const ROP2_SELECT = Object.freeze({
   }),
 });
 
+/**
+ * @param {number} v value to validate
+ * @param {string} what field label for the error message
+ * @param {number} [min] inclusive lower bound
+ * @param {number} [max] inclusive upper bound
+ * @returns {number} the validated integer
+ */
 function requireInt(v, what, min = -Infinity, max = Infinity) {
   if (!Number.isInteger(v) || v < min || v > max) throw new RangeError(`rop2 select: ${what} = ${v}`);
   return v;
@@ -90,7 +128,12 @@ function requireInt(v, what, min = -Infinity, max = Infinity) {
  *  0x3d77c-0x3d884 + forced-zero 0x3d520): remaining = limit - elapsed;
  *  displaySeconds = remaining<=0 ? 0 : floor(remaining % 3600000 % 60000 /
  *  1000). expired (=> OK commit, 0x3d728) when displaySeconds <= 0 and no
- *  answer landed yet. 15 s commits past 14000 ms elapsed, NOT at 15000. */
+ *  answer landed yet. 15 s commits past 14000 ms elapsed, NOT at 15000.
+ * @param {number} totalSec countdown limit in seconds (integer >= 1)
+ * @param {number} elapsedMs elapsed milliseconds (finite)
+ * @param {{ policy?: Rop2Policy } | null} [opts] optional patch policy
+ * @returns {{ remaining: number, displaySeconds: number, expired: boolean }} countdown value
+ */
 export function rop2SelectTimerValue(totalSec, elapsedMs, opts = null) {
   requireInt(totalSec, 'totalSec', 1);
   // ORIGINAL-BUG P2-S01-R5-01 (gated under Approved ROP2-B24): EventMgr_drawSTimer @0x3d77c-@0x3d8dc computes signed remaining = limit - elapsed without clamping negative elapsedMs; elapsed -2000 on 15s draws 17s and a 73px fill bar over the 65px background

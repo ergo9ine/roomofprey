@@ -1,4 +1,5 @@
-/** GAME-PACK 2 (RoP2) sprite frame/motion model — `SP_loadSprite @0x72440`
+// @ts-check
+/* GAME-PACK 2 (RoP2) sprite frame/motion model — `SP_loadSprite @0x72440`
  * grammar, `SP_drawSprite @0x71fc4` / `SP_drawSpriteEff @0x71a20` addressing
  * and `Objects_drawObject @0x6d6b4` motion.
  *
@@ -70,6 +71,145 @@
 import { ANCHOR_CENTER, applyAnchor } from '../../../platform/primitives/anchors.js';
 import { applyRoP2Patch, resolveRoP2PatchPolicy } from '../core/patches/policy.js';
 
+/**
+ * @typedef {object} SpriteCollisionBox
+ * @property {number} colX
+ * @property {number} [colY]
+ * @property {number} [colW]
+ * @property {number} [colH]
+ *
+ * @typedef {object} SpriteCollisionAcc
+ * @property {number} colX
+ * @property {number} colY
+ * @property {number} colW
+ * @property {number} colH
+ *
+ * @typedef {object} SpritePart
+ * @property {boolean} skip
+ * @property {boolean} [wide]
+ * @property {number} [type]
+ * @property {number} [image]
+ * @property {number} [child]
+ * @property {number} [x]
+ * @property {number} [y]
+ * @property {number} [param]
+ * @property {number} [p5]
+ * @property {number} [p6]
+ * @property {number} [p7]
+ * @property {number} [p8]
+ * @property {string} [effectArgs]
+ * @property {number} [mode]
+ * @property {number} [scale]
+ *
+ * @typedef {object} SpriteCell
+ * @property {number} index
+ * @property {number} wordIndex
+ * @property {number} blobOffset
+ * @property {number} partCount
+ * @property {SpritePart[]} parts
+ * @property {SpriteCollisionBox|null} box
+ *
+ * @typedef {object} SpriteDir
+ * @property {number} index
+ * @property {number} cellCount
+ * @property {SpriteCell[]} cells
+ *
+ * @typedef {object} SpriteAction
+ * @property {number} index
+ * @property {number} dirCount
+ * @property {boolean} empty
+ * @property {SpriteDir[]} dirs
+ *
+ * @typedef {object} SpriteRecordHeader
+ * @property {number} flagsByte
+ * @property {boolean} hasCollision
+ * @property {number} tableLen
+ * @property {number[]} table
+ * @property {number} actionCount
+ *
+ * @typedef {object} SpriteRecord
+ * @property {string} name
+ * @property {number} byteLength
+ * @property {number} consumed
+ * @property {boolean} exactEof
+ * @property {SpriteRecordHeader} header
+ * @property {number} partStreamOrigin
+ * @property {SpriteAction[]} actions
+ * @property {Array<SpriteCollisionAcc|null>|null} collision
+ * @property {(action: number, dir: number) => number} getMaxFrame
+ * @property {(action: number, dir: number, cell: number) => SpriteCell|null} getCell
+ *
+ * @typedef {object} SpriteChildMeta
+ * @property {number} [width]
+ * @property {number} [height]
+ * @property {number} [w]
+ * @property {number} [h]
+ *
+ * @typedef {{children?: SpriteChildMeta[]}|SpriteChildMeta[]} SpriteContainer
+ * @typedef {Array<SpriteContainer|null|undefined>|null|undefined} SpriteImages
+ *
+ * @typedef {object} SpriteMotionState
+ * @property {number} cell
+ * @property {number} hold
+ * @property {number} [gen]
+ * @property {number|null} [drawnCell]
+ *
+ * @typedef {object} SpriteParseCursor
+ * @property {Uint8Array} bytes
+ * @property {string} name
+ * @property {boolean} hasCollision
+ * @property {number} pos
+ * @property {number} origin
+ *
+ * @typedef {object} CellExtentAcc
+ * @property {number} minX
+ * @property {number} maxX
+ * @property {number} maxXChild
+ * @property {number} minY
+ * @property {number} maxY
+ * @property {number} maxYChild
+ *
+ * @typedef {object} SpritePartLoopCtx
+ * @property {SpriteImages} images
+ * @property {SpriteContainer|null} sticky
+ * @property {number} originX
+ * @property {number} originY
+ * @property {string} bindings
+ * @property {string} name
+ * @property {number} drawnCell
+ *
+ * @typedef {object} SpriteFrame
+ * @property {string} op
+ * @property {string} name
+ * @property {number} action
+ * @property {number} dir
+ * @property {number|null} drawnCell
+ * @property {boolean} wordZero
+ * @property {boolean} skipped
+ * @property {number} x
+ * @property {number} y
+ * @property {number} flags
+ * @property {Array<Record<string, any>>} parts
+ * @property {SpriteCollisionBox|null} box
+ *
+ * @typedef {{skipped:true, maxFrame:number, drawnCell:null, target:null, wordZero:boolean}} SpriteRuntimeSkipped
+ * @typedef {{skipped:false, maxFrame:number, drawnCell:number, target:SpriteCell|null, wordZero:boolean}} SpriteRuntimeTarget
+ *
+ * @typedef {object} SpriteParseOptions
+ * @property {any} [policy]
+ *
+ * @typedef {object} SpriteDrawOptions
+ * @property {number} [action]
+ * @property {number} [dir]
+ * @property {number} [cell]
+ * @property {number} [x]
+ * @property {number} [y]
+ * @property {number} [flags]
+ * @property {{extentX:number, extentY:number}|null} [extents]
+ * @property {boolean} [firstFrame]
+ * @property {string} [bindings]
+ */
+
 /** GbmImage child records inside an image container are 16 bytes apart. */
 export const IMAGE_CHILD_STRIDE = 16;
 
@@ -93,9 +233,10 @@ export const ROOM_DRAW_FLAGS = 0x12;
  * 0x72124 `ldrb r0,[r4,lr]` with lr = partStart+8, 0x72134 `ands r0,#3` ->
  * mode, 0x72154 `lsr r0,#2` -> scale. Effect size/offset args are
  * p4<<2 (0x7213c), p5<<2 (0x72140), p6<<1 (0x72150), p7 verbatim (0x7214c). */
+/** @type {Record<number, number>} */
 export const EFFECT_MODE = { 0: 0x10, 1: 8, 2: 4, 3: 4 };
 
-/** Anchor SP_drawSprite hardcodes for EVERY part path into the GM/DM blit
+/* Anchor SP_drawSprite hardcodes for EVERY part path into the GM/DM blit
  * family (RoP2: `mov r0,#0x12 @0x72184 / str r0,[sp,#0x28] @0x72194` and
  * `mov r0,#0x12 @0x7228c / str r0,[sp,#0x10] @0x72290`): 0x12 =
  * HCENTER|VCENTER in GM_CalcAnchor — each part is centred on its own anchor
@@ -107,6 +248,7 @@ export const PART_ANCHOR = ANCHOR_CENTER;
 /** Narrow part render type (b0>>5)&3 -> blit op + DM flip slot. Type 0's
  * value is DM_DrawImage's hardcoded flip word (0x10), NOT the 0x12 anchor
  * (that is the hardcoded a9, modelled as PART_ANCHOR on every part). */
+/** @type {Record<number, {op: string, mode: number}>} */
 export const NARROW_OPS = {
   0: { op: 'drawImage', mode: 0x10 },
   1: { op: 'drawImageMirror', mode: 8 },
@@ -114,24 +256,43 @@ export const NARROW_OPS = {
   3: { op: 'drawImageMirror', mode: 4 }, // never observed in data
 };
 
+/** @type {(v: number) => number} */
 const s8 = (v) => (v >= 128 ? v - 256 : v);
+/** @type {(v: number) => number} */
 const s16 = (v) => (((v & 0xffff) >= 0x8000 ? (v & 0xffff) - 0x10000 : (v & 0xffff)) | 0);
 
+/** @type {(bytes: Uint8Array) => string} */
 const toHex = (bytes) => Array.from(bytes, (v) => v.toString(16).padStart(2, '0')).join('');
 
 /** Runtime cell-word index of a cell (SP_loadSprite writes the u32 blob
  * offset at block+4+4*word; words >=50 spill into the NEXT dir's region —
- * 117 such cells exist, max cellCount 76, harmless while that dir is unused). */
+ * 117 such cells exist, max cellCount 76, harmless while that dir is unused).
+ * @param {number} dir
+ * @param {number} cell
+ * @returns {number} */
 export function cellWordIndex(dir, cell) {
   return dir * 50 + cell;
 }
 
+/**
+ * @param {Uint8Array} bytes
+ * @param {number} pos
+ * @param {string} msg
+ * @returns {Error & {pos: number}}
+ */
 function fail(bytes, pos, msg) {
-  const error = new Error(`rop2 sprite: ${msg} at byte ${pos}/${bytes.length}`);
+  const error = /** @type {Error & {pos: number}} */ (new Error(`rop2 sprite: ${msg} at byte ${pos}/${bytes.length}`));
   error.pos = pos;
   return error;
 }
 
+/**
+ * @param {Uint8Array} bytes
+ * @param {number} pos
+ * @param {number} count
+ * @param {string} name
+ * @returns {{parts: SpritePart[], pos: number}}
+ */
 function readParts(bytes, pos, count, name) {
   const parts = [];
   for (let p = 0; p < count; p += 1) {
@@ -179,9 +340,111 @@ function readParts(bytes, pos, count, name) {
 }
 
 /**
+ * One cell's collision box (SP_loadSprite per-cell writes): colX==-1 is the
+ * 1-byte sentinel form; any other colX carries colY/colW/colH (s8 x3).
+ * @param {SpriteParseCursor} cursor
+ * @param {number} actIdx
+ * @param {number} dirIdx
+ * @param {number} cellIdx
+ * @returns {SpriteCollisionBox|null}
+ */
+function readCollisionBox(cursor, actIdx, dirIdx, cellIdx) {
+  if (!cursor.hasCollision) return null;
+  const { bytes, name } = cursor;
+  if (cursor.pos >= bytes.length) throw fail(bytes, cursor.pos, `${name}: act${actIdx} dir${dirIdx} cell${cellIdx} box missing`);
+  const colX = s8(bytes[cursor.pos]);
+  cursor.pos += 1;
+  /** @type {SpriteCollisionBox} */
+  const box = { colX };
+  if (colX !== -1) {
+    if (cursor.pos + 3 > bytes.length) throw fail(bytes, cursor.pos, `${name}: act${actIdx} dir${dirIdx} cell${cellIdx} box body missing`);
+    box.colY = s8(bytes[cursor.pos]);
+    box.colW = s8(bytes[cursor.pos + 1]);
+    box.colH = s8(bytes[cursor.pos + 2]);
+    cursor.pos += 3;
+  }
+  return box;
+}
+
+/**
+ * One parsed cell: F byte (partCount s8), its part stream, and the optional
+ * collision box (the record's first F byte fixes `partStreamOrigin`).
+ * @param {SpriteParseCursor} cursor
+ * @param {number} actIdx
+ * @param {number} dirIdx
+ * @param {number} cellIdx
+ * @returns {SpriteCell}
+ */
+function parseSpriteCell(cursor, actIdx, dirIdx, cellIdx) {
+  const { bytes, name } = cursor;
+  if (cursor.pos >= bytes.length) throw fail(bytes, cursor.pos, `${name}: act${actIdx} dir${dirIdx} cell${cellIdx} F missing`);
+  if (cursor.origin < 0) cursor.origin = cursor.pos;
+  const cellStart = cursor.pos;
+  const partCount = s8(bytes[cursor.pos]);
+  cursor.pos += 1;
+  const { parts, pos: afterParts } = readParts(bytes, cursor.pos, Math.max(partCount, 0), name);
+  cursor.pos = afterParts;
+  const box = readCollisionBox(cursor, actIdx, dirIdx, cellIdx);
+  return {
+    index: cellIdx,
+    wordIndex: cellWordIndex(dirIdx, cellIdx),
+    blobOffset: cellStart - cursor.origin,
+    partCount: Math.max(partCount, 0),
+    parts,
+    box,
+  };
+}
+
+/**
+ * One direction: cellCount byte followed by that many parsed cells.
+ * @param {SpriteParseCursor} cursor
+ * @param {number} actIdx
+ * @param {number} dirIdx
+ * @returns {SpriteDir}
+ */
+function parseSpriteDir(cursor, actIdx, dirIdx) {
+  const { bytes, name } = cursor;
+  if (cursor.pos >= bytes.length) throw fail(bytes, cursor.pos, `${name}: act${actIdx} dir${dirIdx} header missing`);
+  const cellCount = bytes[cursor.pos];
+  cursor.pos += 1;
+  /** @type {SpriteCell[]} */
+  const cells = [];
+  for (let k = 0; k < cellCount; k += 1) {
+    cells.push(parseSpriteCell(cursor, actIdx, dirIdx, k));
+  }
+  return { index: dirIdx, cellCount, cells };
+}
+
+/**
+ * One action: dirCount s8 (<=0 = empty action, nothing follows) + its dirs.
+ * @param {SpriteParseCursor} cursor
+ * @param {number} actIdx
+ * @returns {SpriteAction}
+ */
+function parseSpriteAction(cursor, actIdx) {
+  const { bytes, name } = cursor;
+  if (cursor.pos >= bytes.length) throw fail(bytes, cursor.pos, `${name}: action ${actIdx} header missing`);
+  const dirCount = s8(bytes[cursor.pos]);
+  cursor.pos += 1;
+  /** @type {SpriteDir[]} */
+  const dirs = [];
+  /** @type {SpriteAction} */
+  const action = { index: actIdx, dirCount, empty: dirCount <= 0, dirs };
+  if (dirCount <= 0) return action;
+  for (let j = 0; j < dirCount; j += 1) {
+    dirs.push(parseSpriteDir(cursor, actIdx, j));
+  }
+  return action;
+}
+
+/**
  * Parse one sprite definition record (the `sno`/`sao`/`s` payload bytes).
  * Returns the frame/motion model plus runtime-geometry metadata:
  * `exactEof` reproduces the spec's parsed-exact-eof property per record.
+ * @param {Uint8Array} bytes
+ * @param {string} [name]
+ * @param {SpriteParseOptions|null} [opts]
+ * @returns {SpriteRecord}
  */
 export function parseSpriteRecord(bytes, name = '', opts = null) {
   if (!(bytes instanceof Uint8Array)) throw new TypeError('rop2 sprite: bytes must be a Uint8Array');
@@ -197,76 +460,41 @@ export function parseSpriteRecord(bytes, name = '', opts = null) {
   const actionCount = bytes[pos];
   pos += 1;
 
+  // The cursor's origin is the first F byte of the record (blob-offset
+  // fixed point); the action/dir/cell walk lives in the parse helpers.
+  /** @type {SpriteParseCursor} */
+  const cursor = { bytes, name, hasCollision, pos, origin: -1 };
+  /** @type {SpriteAction[]} */
   const actions = [];
-  let origin = -1; // first F byte of the record (blob-offset fixed point)
   for (let g = 0; g < actionCount; g += 1) {
-    if (pos >= bytes.length) throw fail(bytes, pos, `${name}: action ${g} header missing`);
-    const dirCount = s8(bytes[pos]);
-    pos += 1;
-    const dirs = [];
-    actions.push({ index: g, dirCount, empty: dirCount <= 0, dirs });
-    if (dirCount <= 0) continue; // empty action: nothing follows
-    for (let j = 0; j < dirCount; j += 1) {
-      if (pos >= bytes.length) throw fail(bytes, pos, `${name}: act${g} dir${j} header missing`);
-      const cellCount = bytes[pos];
-      pos += 1;
-      const cells = [];
-      dirs.push({ index: j, cellCount, cells });
-      if (cellCount === 0) continue; // empty dir: nothing follows
-      for (let k = 0; k < cellCount; k += 1) {
-        if (pos >= bytes.length) throw fail(bytes, pos, `${name}: act${g} dir${j} cell${k} F missing`);
-        if (origin < 0) origin = pos;
-        const cellStart = pos;
-        const partCount = s8(bytes[pos]);
-        pos += 1;
-        const { parts, pos: afterParts } = readParts(bytes, pos, Math.max(partCount, 0), name);
-        pos = afterParts;
-        let box = null;
-        if (hasCollision) {
-          if (pos >= bytes.length) throw fail(bytes, pos, `${name}: act${g} dir${j} cell${k} box missing`);
-          const colX = s8(bytes[pos]);
-          pos += 1;
-          box = { colX };
-          if (colX !== -1) {
-            if (pos + 3 > bytes.length) throw fail(bytes, pos, `${name}: act${g} dir${j} cell${k} box body missing`);
-            box.colY = s8(bytes[pos]);
-            box.colW = s8(bytes[pos + 1]);
-            box.colH = s8(bytes[pos + 2]);
-            pos += 3;
-          }
-        }
-        cells.push({
-          index: k,
-          wordIndex: cellWordIndex(j, k),
-          blobOffset: cellStart - origin,
-          partCount: Math.max(partCount, 0),
-          parts,
-          box,
-        });
-      }
-    }
+    actions.push(parseSpriteAction(cursor, g));
   }
 
+  /** @type {SpriteRecord} */
   const record = {
     name,
     byteLength: bytes.length,
-    consumed: pos,
-    exactEof: pos === bytes.length,
+    consumed: cursor.pos,
+    exactEof: cursor.pos === bytes.length,
     header: { flagsByte, hasCollision, tableLen, table, actionCount },
-    partStreamOrigin: origin,
+    partStreamOrigin: cursor.origin,
     actions,
     collision: null,
+    getMaxFrame: (action, dir) => getMaxFrame(record, action, dir),
+    getCell: (action, dir, cell) => getCell(record, action, dir, cell),
   };
-  record.getMaxFrame = (action, dir) => getMaxFrame(record, action, dir);
-  record.getCell = (action, dir, cell) => getCell(record, action, dir, cell);
   if (hasCollision) record.collision = simulateRuntimeCollision(record, opts);
   return record;
 }
 
-/** `SP_getMaxFrame @0x719b4`: `ldrb` cellCount, `sub #1`, s8 sign-extended
- * (`lsl #0x18; asr #0x18` @0x719cc-0x719d0) — so cellCount 0 yields -1 and the
+/** `SP_getMaxFrame 0x719b4`: `ldrb` cellCount, `sub #1`, s8 sign-extended
+ * (`lsl #0x18; asr #0x18` 0x719cc-0x719d0) — so cellCount 0 yields -1 and the
  * native compares/returns it as s8. Invalid action/dir reads a zeroed block
- * byte -> -1. */
+ * byte -> -1.
+ * @param {SpriteRecord} record
+ * @param {number} action
+ * @param {number} dir
+ * @returns {number} */
 export function getMaxFrame(record, action, dir) {
   if (action < 0) return -1;
   const act = record.actions[action];
@@ -274,7 +502,12 @@ export function getMaxFrame(record, action, dir) {
   return s8(act.dirs[dir].cellCount - 1);
 }
 
-/** Cell lookup; null when the addressing is out of range. */
+/** Cell lookup; null when the addressing is out of range.
+ * @param {SpriteRecord} record
+ * @param {number} action
+ * @param {number} dir
+ * @param {number} cell
+ * @returns {SpriteCell|null} */
 export function getCell(record, action, dir, cell) {
   const act = record.actions[action];
   if (!act || act.empty || dir < 0 || dir >= act.dirCount) return null;
@@ -284,7 +517,9 @@ export function getCell(record, action, dir, cell) {
 }
 
 /** True when a cell puts at least one blit on screen (a cell whose parts are
- * all 0x7F skip records is as empty as F==0: the draw loop emits nothing). */
+ * all 0x7F skip records is as empty as F==0: the draw loop emits nothing).
+ * @param {SpriteCell|null} cell
+ * @returns {boolean} */
 export function cellHasDrawables(cell) {
   return !!cell && cell.partCount > 0 && cell.parts.some((p) => !p.skip);
 }
@@ -293,7 +528,11 @@ export function cellHasDrawables(cell) {
  * [0, getMaxFrame], -1 when the whole direction is empty. 11 dirs in the
  * corpus have empty leading cells (e.g. `sao/SPR_AO_00` action 2 cell 0,
  * `s/SPR_EVT_05` action 0 cells 0..17) — the animation's first real frame
- * is at a cell index > 0. */
+ * is at a cell index > 0.
+ * @param {SpriteRecord} record
+ * @param {number} action
+ * @param {number} dir
+ * @returns {number} */
 export function firstNonEmptyCell(record, action, dir) {
   const maxFrame = getMaxFrame(record, action, dir);
   const dr = record.actions[action]?.dirs[dir];
@@ -311,6 +550,15 @@ export function firstNonEmptyCell(record, action, dir) {
  * colY/colW/colH[action] refresh only on a dir's FIRST cell (k==0) whose
  * colX != -1 — so multi-cell dirs only refresh X, single-cell dirs refresh all.
  */
+/**
+ * @param {number} colX
+ * @param {number} colY
+ * @param {number} colW
+ * @param {number} colH
+ * @param {SpriteRecord} record
+ * @param {SpriteParseOptions|null} opts
+ * @returns {SpriteCollisionAcc}
+ */
 function resolveSimulatedCollisionBox(colX, colY, colW, colH, record, opts) {
   if (colX === -1 && (colY !== 0 || colW !== 0 || colH !== 0)
     && applyRoP2Patch(resolveRoP2PatchPolicy(opts?.policy ?? null), 'ROP2-B17', 'SP_loadSprite:colX-sentinel', { name: record?.name ?? '' })) {
@@ -319,53 +567,87 @@ function resolveSimulatedCollisionBox(colX, colY, colW, colH, record, opts) {
   return { colX, colY, colW, colH };
 }
 
+/**
+ * Fold one parsed cell into the runtime collision accumulator (the native
+ * overwrite quirk: every cell refreshes colX — last wins; colY/colW/colH
+ * refresh only on a dir's first cell whose colX != -1).
+ * @param {SpriteCollisionAcc} acc
+ * @param {SpriteCell} cell
+ * @returns {void}
+ */
+function applyCellToCollision(acc, cell) {
+  if (!cell.box) return;
+  acc.colX = cell.box.colX;
+  if (cell.index === 0 && cell.box.colX !== -1) {
+    acc.colY = /** @type {number} */ (cell.box.colY);
+    acc.colW = /** @type {number} */ (cell.box.colW);
+    acc.colH = /** @type {number} */ (cell.box.colH);
+  }
+}
+
+/**
+ * Runtime collision accumulator for one action. The runtime arrays are
+ * zero-initialised u16[G]; cells overwrite them as parsed.
+ * @param {SpriteAction} act
+ * @returns {SpriteCollisionAcc}
+ */
+function simulateActionCollision(act) {
+  /** @type {SpriteCollisionAcc} */
+  const acc = { colX: 0, colY: 0, colW: 0, colH: 0 };
+  if (act.empty) return acc;
+  for (const dr of act.dirs) {
+    for (const c of dr.cells) applyCellToCollision(acc, c);
+  }
+  return acc;
+}
+
+/**
+ * @param {SpriteRecord} record
+ * @param {SpriteParseOptions|null} [opts]
+ * @returns {Array<SpriteCollisionAcc|null>|null}
+ */
 export function simulateRuntimeCollision(record, opts = null) {
   if (!record.header.hasCollision) return null;
-  const out = [];
-  for (const act of record.actions) {
-    // runtime arrays are zero-initialised u16[G]; cells overwrite them as parsed
-    let colX = 0;
-    let colY = 0;
-    let colW = 0;
-    let colH = 0;
-    if (!act.empty) {
-      for (const dr of act.dirs) {
-        for (const c of dr.cells) {
-          if (!c.box) continue;
-          colX = c.box.colX; // every cell refreshes colX (last wins)
-          if (c.index === 0 && c.box.colX !== -1) {
-            colY = c.box.colY;
-            colW = c.box.colW;
-            colH = c.box.colH;
-          }
-        }
-      }
-    }
-    out.push(resolveSimulatedCollisionBox(colX, colY, colW, colH, record, opts));
-  }
-  return out;
+  return record.actions.map((act) => {
+    const acc = simulateActionCollision(act);
+    return resolveSimulatedCollisionBox(acc.colX, acc.colY, acc.colW, acc.colH, record, opts);
+  });
 }
 
 /** B17-suppressed (all-zero) or raw mixed-sentinel (`colX=-1` with a live
- * Y/W/H component) collision for one action. */
+ * Y/W/H component) collision for one action.
+ * @param {SpriteCollisionAcc} base
+ * @returns {boolean} */
 function isMixedSentinelCollision(base) {
   const suppressed = base.colX === 0 && base.colY === 0 && base.colW === 0 && base.colH === 0;
   const rawMixed = base.colX === -1 && (base.colY !== 0 || base.colW !== 0 || base.colH !== 0);
   return suppressed || rawMixed;
 }
 
+/**
+ * @param {number} eventId
+ * @returns {boolean}
+ */
 function isInteractiveEventId(eventId) {
   return Number.isInteger(eventId) && eventId >= 0 && eventId !== 0xfc19;
 }
 
 /** A first-cell box is restorable only when the action still ends on the
- * sentinel, and the box has positive integer dimensions/origin. */
+ * sentinel, and the box has positive integer dimensions/origin.
+ * @param {number|null} lastColX
+ * @param {SpriteCollisionBox|null} firstBox
+ * @returns {boolean} */
 function isValidMixedFirstCellBox(lastColX, firstBox) {
   if (lastColX !== -1 || !firstBox) return false;
-  if (!(firstBox.colW > 0 && firstBox.colH > 0)) return false;
+  if (!((/** @type {number} */ (firstBox.colW)) > 0 && (/** @type {number} */ (firstBox.colH)) > 0)) return false;
   return Number.isInteger(firstBox.colX) && Number.isInteger(firstBox.colY);
 }
 
+/**
+ * @param {SpriteRecord} record
+ * @param {number} action
+ * @returns {SpriteCollisionBox|null}
+ */
 function findMixedFirstCellBox(record, action) {
   const act = record?.actions?.[action];
   if (!act || act.empty || !Array.isArray(act.dirs)) return null;
@@ -386,6 +668,11 @@ function findMixedFirstCellBox(record, action) {
  * Returns `record.collision[action]` by default; only when B17 suppressed (or
  * would suppress) a mixed valid-first-cell / later-sentinel box on an interactive
  * placement with positive first-cell dimensions, restores that first cell's box.
+ * @param {SpriteRecord} record
+ * @param {number} action
+ * @param {number} eventId
+ * @param {any} [policy]
+ * @returns {SpriteCollisionAcc|null}
  */
 export function resolvePlacedSpriteCollision(record, action, eventId, policy = null) {
   const base = Number.isInteger(action) && action >= 0 ? (record?.collision?.[action] ?? null) : null;
@@ -399,12 +686,12 @@ export function resolvePlacedSpriteCollision(record, action, eventId, policy = n
   })) {
     return base;
   }
-  return { colX: firstBox.colX, colY: firstBox.colY, colW: firstBox.colW, colH: firstBox.colH };
+  return { colX: firstBox.colX, colY: /** @type {number} */ (firstBox.colY), colW: /** @type {number} */ (firstBox.colW), colH: /** @type {number} */ (firstBox.colH) };
 }
 
 /* ------------------------------------------------------------------ motion */
 
-/** Hold byte (desc+0x19) regimes, Objects_drawObject 0x6d814-0x6d874 (kind 3)
+/* Hold byte (desc+0x19) regimes, Objects_drawObject 0x6d814-0x6d874 (kind 3)
  * and 0x6d9c0-0x6d9ec (kind 1):
  *  0   animate, end detection on  (Objects_setMotion @0x6d2b4 scripted value;
  *      kind 3 freezes at maxFrame once the end is reached)
@@ -414,7 +701,8 @@ export function resolvePlacedSpriteCollision(record, action, eventId, policy = n
 export const MOTION_HOLD = Object.freeze({ ANIMATED: 0, LOADER: 1, FROZEN: 0xff });
 
 /** Loader default (0x6de0c/0x6e1cc): every placed room object/overlay starts
- * action 0, dir 0, cell 0, hold = 1 -> animates and loops forever. */
+ * action 0, dir 0, cell 0, hold = 1 -> animates and loops forever.
+ * @returns {SpriteMotionState} */
 export function createLoadedMotionState() {
   return { cell: 0, hold: MOTION_HOLD.LOADER };
 }
@@ -422,7 +710,9 @@ export function createLoadedMotionState() {
 /** Motion state for a scripted `Objects_setMotion(kind, slot, action, hold)`
  * reset (0x6d2b4: desc+0x19=hold, +0x1A=0, record+0x44=0). Default hold 0 =
  * "animate with end detection"; pass MOTION_HOLD.LOADER for the native
- * placed-object default (or use `createLoadedMotionState`). */
+ * placed-object default (or use `createLoadedMotionState`).
+ * @param {{hold?: number}} [options]
+ * @returns {SpriteMotionState} */
 export function createMotionState({ hold = 0 } = {}) {
   return { cell: 0, hold };
 }
@@ -431,6 +721,11 @@ export function createMotionState({ hold = 0 } = {}) {
  * SP_drawSprite cell selection (0x72024-0x72058): cells outside
  * [0, maxFrame] draw cell 0 and the function RETURNS 0 — the caller stores
  * that back into the counter (Objects_drawObject 0x6d7f4 `strb r0,[r7,#0x44]`).
+ * @param {SpriteRecord} record
+ * @param {number} action
+ * @param {number} dir
+ * @param {number} cell
+ * @returns {{maxFrame:number, drawnCell:number, valid:boolean}}
  */
 export function resolveDrawnCell(record, action, dir, cell) {
   const maxFrame = getMaxFrame(record, action, dir);
@@ -443,7 +738,9 @@ export function resolveDrawnCell(record, action, dir, cell) {
  * byte, SP_loadSprite copies the part stream verbatim). SP_drawSprite reads the
  * cell word's u32 blob offset without any "is it written" test (0x72050-0x72068):
  * an unwritten word (unused dir, cellCount-0 dir, dirCount<=0 action) is 0 =
- * this cell, so such addressing draws the first parsed cell's parts. */
+ * this cell, so such addressing draws the first parsed cell's parts.
+ * @param {SpriteRecord} record
+ * @returns {SpriteCell|null} */
 export function firstParsedCell(record) {
   for (const act of record.actions) {
     if (act.empty) continue;
@@ -468,6 +765,11 @@ export function firstParsedCell(record) {
  *  - parsed cell for the clamped (action, dir, drawnCell), else the zeroed
  *    word's blob offset 0 -> `firstParsedCell` (native quirk; `cell` is then
  *    reported with `wordZero: true`).
+ * @param {SpriteRecord} record
+ * @param {number} actionArg
+ * @param {number} dirArg
+ * @param {number} cell
+ * @returns {SpriteRuntimeSkipped|SpriteRuntimeTarget}
  */
 export function resolveRuntimeTarget(record, actionArg, dirArg, cell) {
   const action = s8(actionArg);            // ldrsb desc+0x17 (0x6d7b8)
@@ -497,6 +799,13 @@ export function resolveRuntimeTarget(record, actionArg, dirArg, cell) {
  * rewriting the counter and the increment precedes the hold check, so overrun
  * cells clamp to 0 inside the next draw and the animation keeps cycling
  * 0..maxFrame instead of freezing (native quirk).
+ * @param {SpriteMotionState} state
+ * @param {SpriteRecord} record
+ * @param {number} action
+ * @param {number} dir
+ * @param {number} drawnCell
+ * @param {{kind?: string, animate?: boolean, gateOpen?: boolean}} [options]
+ * @returns {SpriteMotionState}
  */
 export function advanceMotion(state, record, action, dir, drawnCell, options = {}) {
   const { kind = 'object', animate = true, gateOpen = true } = options;
@@ -528,19 +837,23 @@ export function advanceMotion(state, record, action, dir, drawnCell, options = {
 
 /** Container child resolution: `images[b0 & 0x1f] + child*16` (16-byte Gbm
  * records: +0 pixels, +4 w, +8 h). Containers are `{children:[...]}` (or bare
- * arrays). `childByteOffset` is the native address delta inside the container. */
+ * arrays). `childByteOffset` is the native address delta inside the container.
+ * @param {SpriteImages} images
+ * @param {SpritePart} part
+ * @param {SpriteContainer|null} [previous]
+ * @returns {{container: SpriteContainer|null, childRecord: SpriteChildMeta|null}} */
 export function resolvePartImage(images, part, previous = null) {
-  const entry = images ? images[part.image] : null;
+  const entry = images ? images[/** @type {number} */ (part.image)] : null;
   // native sticky: `movne r6, r3` (0x72258) — a null slot keeps the previous
   // part's container; slot 0 is always loaded by the callers, so data never hits it.
   const container = entry || previous;
   const children = Array.isArray(container) ? container : container?.children || null;
-  const childRecord = children && children[part.child] !== undefined
-    ? children[part.child] : null;
+  const childRecord = children && children[/** @type {number} */ (part.child)] !== undefined
+    ? children[/** @type {number} */ (part.child)] : null;
   return { container: container || null, childRecord };
 }
 
-/**
+/*
  * Compute runtime per-cell extents for an action/dir/cell
  * (SP_loadSprite @0x72440, lines 0x72698-0x72920):
  *
@@ -550,6 +863,52 @@ export function resolvePartImage(images, part, previous = null) {
  * Narrow parts (4B) and wide parts (9B) contribute their s8 dx/dy offsets;
  * 0x7F skip records do not contribute. Unused/empty cells return { extentX: 0, extentY: 0 }.
  */
+/**
+ * One part's extent contribution (skip records contribute nothing; the
+ * caller filters them). Tracks min/max s8 offsets and the child index at
+ * each max, whose size closes the extent span.
+ * @param {CellExtentAcc} acc
+ * @param {SpritePart} part
+ * @returns {void}
+ */
+function extentPartStep(acc, part) {
+  const px = /** @type {number} */ (part.x);
+  const py = /** @type {number} */ (part.y);
+  if (px < acc.minX) acc.minX = px;
+  if (py < acc.minY) acc.minY = py;
+  if (px > acc.maxX) {
+    acc.maxX = px;
+    acc.maxXChild = /** @type {number} */ (part.child);
+  }
+  if (py > acc.maxY) {
+    acc.maxY = py;
+    acc.maxYChild = /** @type {number} */ (part.child);
+  }
+}
+
+/**
+ * Width/height of one container child (long key first, short-key fallback,
+ * 0 when the child record is unresolved).
+ * @param {SpriteChildMeta[]|undefined} children
+ * @param {number} idx
+ * @param {'width'|'height'} sizeKey
+ * @param {'w'|'h'} shortKey
+ * @returns {number}
+ */
+function extentChildSize(children, idx, sizeKey, shortKey) {
+  const child = children ? children[idx] : null;
+  if (!child) return 0;
+  return child[sizeKey] ?? child[shortKey] ?? 0;
+}
+
+/**
+ * @param {SpriteRecord} record
+ * @param {SpriteImages} images
+ * @param {number} [action]
+ * @param {number} [dir]
+ * @param {number} [cell]
+ * @returns {{extentX:number, extentY:number}}
+ */
 export function computeCellExtents(record, images, action = 0, dir = 0, cell = 0) {
   const act = record?.actions?.[action];
   if (!act) return { extentX: 0, extentY: 0 };
@@ -558,44 +917,237 @@ export function computeCellExtents(record, images, action = 0, dir = 0, cell = 0
   const c = d.cells?.[cell];
   if (!c || !c.parts || c.parts.length === 0) return { extentX: 0, extentY: 0 };
 
-  let minX = 999;
-  let maxX = 0;
-  let maxXChild = 0;
-  let minY = 999;
-  let maxY = 0;
-  let maxYChild = 0;
+  /** @type {CellExtentAcc} */
+  const acc = { minX: 999, maxX: 0, maxXChild: 0, minY: 999, maxY: 0, maxYChild: 0 };
+  /** @type {SpriteContainer|null} */
   let sticky = null;
 
   for (const part of c.parts) {
     if (part.skip) continue;
-    const entry = images ? images[part.image] : null;
+    const entry = images ? images[/** @type {number} */ (part.image)] : null;
     if (entry) sticky = entry;
-
-    if (part.x < minX) minX = part.x;
-    if (part.y < minY) minY = part.y;
-    if (part.x > maxX) {
-      maxX = part.x;
-      maxXChild = part.child;
-    }
-    if (part.y > maxY) {
-      maxY = part.y;
-      maxYChild = part.child;
-    }
+    extentPartStep(acc, part);
   }
 
   const container = sticky || (images ? images[0] : null);
   const children = Array.isArray(container) ? container : container?.children;
-  const childX = children ? children[maxXChild] : null;
-  const childY = children ? children[maxYChild] : null;
-  const w = childX ? (childX.width ?? childX.w ?? 0) : 0;
-  const h = childY ? (childY.height ?? childY.h ?? 0) : 0;
+  const w = extentChildSize(children, acc.maxXChild, 'width', 'w');
+  const h = extentChildSize(children, acc.maxYChild, 'height', 'h');
 
-  const extentX = (maxX + w) - minX;
-  const extentY = (maxY + h) - minY;
+  const extentX = (acc.maxX + w) - acc.minX;
+  const extentY = (acc.maxY + h) - acc.minY;
   return {
     extentX: extentX > 0 ? extentX : 0,
     extentY: extentY > 0 ? extentY : 0,
   };
+}
+
+/**
+ * Child box size for one part dimension (long key, then short key, else
+ * null when the child record is unresolved — lenient bindings).
+ * @param {SpriteChildMeta|null} childRecord
+ * @param {'width'|'height'} sizeKey
+ * @param {'w'|'h'} shortKey
+ * @returns {number|null}
+ */
+function partChildSize(childRecord, sizeKey, shortKey) {
+  if (!childRecord) return null;
+  return childRecord[sizeKey] ?? childRecord[shortKey] ?? null;
+}
+
+/**
+ * Post-scale destination box of one part (wide parts scale by param/p5 %).
+ * @param {SpritePart} part
+ * @param {number|null} anchorWidth
+ * @param {number|null} anchorHeight
+ * @returns {[number|null, number|null]}
+ */
+function scaledPartBox(part, anchorWidth, anchorHeight) {
+  let boxWidth = anchorWidth;
+  let boxHeight = anchorHeight;
+  if (part.wide && Number.isInteger(boxWidth) && Number.isInteger(boxHeight)) {
+    const aw = /** @type {number} */ (anchorWidth);
+    const ah = /** @type {number} */ (anchorHeight);
+    boxWidth = Math.trunc((aw * ((/** @type {number} */ (part.param)) << 2)) / 100);
+    boxHeight = Math.trunc((ah * ((/** @type {number} */ (part.p5)) << 2)) / 100);
+  }
+  return [boxWidth, boxHeight];
+}
+
+/**
+ * Centred top-left for a resolved box; [null, null] when unresolved.
+ * @param {number} partX
+ * @param {number} partY
+ * @param {number|null} boxWidth
+ * @param {number|null} boxHeight
+ * @returns {[number|null, number|null]}
+ */
+function anchorTopLeft(partX, partY, boxWidth, boxHeight) {
+  return Number.isInteger(boxWidth) && (/** @type {number} */ (boxWidth)) >= 0
+    && Number.isInteger(boxHeight) && (/** @type {number} */ (boxHeight)) >= 0
+    ? applyAnchor(partX, partY, /** @type {number} */ (boxWidth), /** @type {number} */ (boxHeight), ANCHOR_CENTER)
+    : [null, null];
+}
+
+/**
+ * Wide (drawEffect) part command: post-transpose footprint, centred place.
+ * Placement: SP_drawSprite 0x71fc4 pushes anchor 0x12 -> DM_DrawEffect ->
+ * GM_DrawEffectClip -> plain/blend/rotated/stretch leaves, each calling
+ * GM_CalcAnchor 0x4ad64 with anchor 0x12; angle 0/180/90/270 no-op the
+ * rotated anchor helper, so EVERY wide part is centred on its post-scale,
+ * post-transpose footprint: (partX - footW>>1, partY - footH>>1).
+ * @param {Record<string, any>} base
+ * @param {SpritePart} part
+ * @param {number} partX
+ * @param {number} partY
+ * @param {number|null} boxWidth
+ * @param {number|null} boxHeight
+ * @returns {Record<string, any>}
+ */
+function buildWideSpritePart(base, part, partX, partY, boxWidth, boxHeight) {
+  const angle = (/** @type {number} */ (part.p6)) << 1;
+  const transposed = angle === 90 || angle === 270;
+  const footW = Number.isInteger(boxWidth) ? (transposed ? boxHeight : boxWidth) : null;
+  const footH = Number.isInteger(boxHeight) ? (transposed ? boxWidth : boxHeight) : null;
+  const resolved = Number.isInteger(footW) && Number.isInteger(footH);
+  const [placedLeft, placedTop] = !resolved
+    ? [null, null] // unresolved box -> no blit coordinate (fail closed)
+    : applyAnchor(partX, partY, /** @type {number} */ (footW), /** @type {number} */ (footH), ANCHOR_CENTER);
+  return {
+    ...base,
+    op: 'drawEffect',
+    mode: part.mode,
+    mirror: part.mode !== 0x10,        // effect mode 8/4 = DM_DrawImageMirror flips
+    scale: part.scale,
+    alpha255: part.p7,
+    angle,
+    transposed,
+    boxW: Number.isInteger(footW) ? footW : null,   // blit footprint (post-transpose)
+    boxH: Number.isInteger(footH) ? footH : null,
+    left: placedLeft,                  // native placement: top-left or centred
+    top: placedTop,
+    // DM_DrawEffect size/offset args (0x72114-0x721a0): p4<<2, p5<<2,
+    // p6<<1, p7; mode/scale split from p8 (mode | scale<<2).
+    effectArgs: part.effectArgs,
+    effectParams: { arg4: (/** @type {number} */ (part.param)) << 2, arg5: (/** @type {number} */ (part.p5)) << 2, arg6: (/** @type {number} */ (part.p6)) << 1, arg7: part.p7, p8: part.p8 },
+  };
+}
+
+/**
+ * Shared per-part command base (anchor point + centred box). Native
+ * SP_drawSprite hardcodes anchor 0x12 on EVERY part path -> GM_CalcAnchor
+ * centring: each part's top-left is its anchor point MINUS half its own
+ * box. Wide scaling and the strict-binding fail-closed live here.
+ * @param {SpritePart} part
+ * @param {SpritePartLoopCtx} ctx
+ * @param {number} partsCount
+ * @returns {{base: Record<string, any>, boxWidth: number|null, boxHeight: number|null, partX: number, partY: number}}
+ */
+function buildSpritePartBase(part, ctx, partsCount) {
+  // Image binding `images[b0 & 0x1F] + child*16` (Gbm child stride), the
+  // container being the sticky one when the slot is null (0x72248/0x72258).
+  const { container, childRecord } = resolvePartImage(ctx.images, part, ctx.sticky);
+  if (ctx.bindings === 'strict' && !childRecord) {
+    // Native keeps reading `container + child*16` past the container's real
+    // children (Gbm stride, 0x72294) — a malformed binding is silent memory
+    // garbage there. The port fails closed instead of emitting a command
+    // that can never blit.
+    throw new Error(`rop2 sprite: ${ctx.name} cell ${ctx.drawnCell} part ${partsCount}: `
+      + `images[${part.image}]+child*${IMAGE_CHILD_STRIDE} (child ${part.child}) does not resolve `
+      + `(container ${container ? 'present' : 'MISSING'})`);
+  }
+  const anchorWidth = partChildSize(childRecord, 'width', 'w');
+  const anchorHeight = partChildSize(childRecord, 'height', 'h');
+  const partX = ctx.originX + (/** @type {number} */ (part.x)); // native ANCHOR POINT (s8 dx)
+  const partY = ctx.originY + (/** @type {number} */ (part.y)); // native ANCHOR POINT (s8 dy)
+  const [boxWidth, boxHeight] = scaledPartBox(part, anchorWidth, anchorHeight);
+  const [left, top] = anchorTopLeft(partX, partY, boxWidth, boxHeight);
+  const base = {
+    image: part.image,                   // slot index as RoP1 drawSpriteParts consumes it
+    imageSlot: part.image,
+    child: part.child,
+    childByteOffset: (/** @type {number} */ (part.child)) * IMAGE_CHILD_STRIDE,
+    container: container || null,
+    width: anchorWidth,
+    height: anchorHeight,
+    x: partX,                            // ANCHOR POINT — consumers draw at left/top
+    y: partY,                            // (narrow: centred; wide: §1.3 per-case)
+    anchor: ANCHOR_CENTER,               // the 0x12 SP_drawSprite hardcodes (PART_ANCHOR)
+    anchorWidth: Number.isInteger(boxWidth) ? boxWidth : null,   // box GM_CalcAnchor centres on
+    anchorHeight: Number.isInteger(boxHeight) ? boxHeight : null,
+    left,                                // x - anchorWidth>>1
+    top,                                 // y - anchorHeight>>1
+  };
+  return { base, boxWidth, boxHeight, partX, partY };
+}
+
+/**
+ * Append one part's draw command to the frame (sticky container update,
+ * then wide/narrow dispatch onto the shared base).
+ * @param {SpriteFrame} frame
+ * @param {SpritePart} part
+ * @param {SpritePartLoopCtx} ctx
+ * @returns {void}
+ */
+function appendSpritePart(frame, part, ctx) {
+  const entry = ctx.images ? ctx.images[/** @type {number} */ (part.image)] : null;
+  if (entry) ctx.sticky = entry;             // sticky-null: `cmp r3,#0; movne r6,r3` (0x72254-0x72258)
+  const { base, boxWidth, boxHeight, partX, partY } = buildSpritePartBase(part, ctx, frame.parts.length);
+  if (part.wide) {
+    frame.parts.push(buildWideSpritePart(base, part, partX, partY, boxWidth, boxHeight));
+  } else {
+    // Narrow 4B part: type (b0>>5)&3 selects the blit — 0x72228-0x72230 decode,
+    // mirror mode select at 0x72274-0x72284 (`cmp #1 -> #8`, else `#4`) with
+    // DM_DrawImageMirror bl (0x722f0); type 0 -> DM_DrawImage (bl 0x723bc),
+    // whose flip word is 0x10 — the 0x12 anchor is PART_ANCHOR on the base.
+    const { op, mode } = NARROW_OPS[/** @type {number} */ (part.type)];
+    frame.parts.push({ ...base, op, mode, mirror: part.type !== 0 });
+  }
+}
+
+/**
+ * Draw origin after the DRAW_FLAGS extent bits shift it by half extents
+ * (SP_drawSprite 0x72074-0x72358); no-op without computed extents.
+ * @param {number} flags
+ * @param {{extentX:number, extentY:number}|null} cellExtents
+ * @param {number} x
+ * @param {number} y
+ * @returns {{originX:number, originY:number}}
+ */
+function spriteExtentOrigin(flags, cellExtents, x, y) {
+  let originX = x;
+  let originY = y;
+  if (cellExtents) {
+    if (flags & DRAW_FLAGS.EXTENT_Y_POS) originY += cellExtents.extentY >> 1;
+    if (flags & DRAW_FLAGS.EXTENT_Y_NEG) originY -= cellExtents.extentY >> 1;
+    if (flags & DRAW_FLAGS.EXTENT_X_POS) originX += cellExtents.extentX >> 1;
+    if (flags & DRAW_FLAGS.EXTENT_X_NEG) originX -= cellExtents.extentX >> 1;
+  }
+  return { originX, originY };
+}
+
+/**
+ * First-frame redirect (PORT policy for static repaints): an empty clamped
+ * cell 0 surfaces the first real cell of the direction. Never fires on
+ * the zeroed-word quirk target (`wordZero`), which native renders verbatim.
+ * @param {SpriteRecord} record
+ * @param {SpriteRuntimeTarget} runtime
+ * @param {boolean} firstFrame
+ * @param {number} action
+ * @param {number} dir
+ * @returns {{drawnCell:number, target:SpriteCell|null}}
+ */
+function resolveFirstFrameCell(record, runtime, firstFrame, action, dir) {
+  let drawnCell = runtime.drawnCell;
+  let target = runtime.target;
+  if (firstFrame && !runtime.wordZero && drawnCell === 0 && !cellHasDrawables(target)) {
+    const first = firstNonEmptyCell(record, action, dir);
+    if (first > 0) {
+      drawnCell = first;
+      target = getCell(record, action, dir, drawnCell);
+    }
+  }
+  return { drawnCell, target };
 }
 
 /**
@@ -620,7 +1172,7 @@ export function computeCellExtents(record, images, action = 0, dir = 0, cell = 0
  * `sao/SPR_AO_00` action 2, `s/SPR_EVT_05` action 0, 11 dirs in the corpus),
  * the frame shown is the FIRST REAL CELL, bounded by getMaxFrame exactly like
  * the draw-time clamp range test (0x72024-0x72058 compares against
- * SP_getMaxFrame @0x719b4): the native counter starts at 0 and the same walk
+ * SP_getMaxFrame 0x719b4): the native counter starts at 0 and the same walk
  * through the in-range cells surfaces exactly this frame, so an idle/static
  * first paint must not render the empty cell 0. Pass `firstFrame: false` for
  * raw native cell-0 behaviour. The selected index is reported as `drawnCell`,
@@ -635,161 +1187,40 @@ export function computeCellExtents(record, images, action = 0, dir = 0, cell = 0
  * Frames report `skipped: true` (drawnCell null, no parts) for an
  * out-of-range action — Objects_drawObject returns before even calling the
  * draw there (0x6d7b4-0x6d7c0), so the caller must not touch the counter.
+ * @param {SpriteRecord} record
+ * @param {SpriteImages} images
+ * @param {SpriteDrawOptions} [options]
+ * @returns {SpriteFrame}
  */
 export function drawSpriteCell(record, images, {
   action = 0, dir = 0, cell = 0, x = 0, y = 0,
   flags = ROOM_DRAW_FLAGS, extents = null, firstFrame = true, bindings = 'lenient',
 } = {}) {
   const runtime = resolveRuntimeTarget(record, action, dir, cell);
-  if (runtime.skipped) {
+  if (runtime.skipped === true) {
     // Objects_drawObject 0x6d7b4-0x6d7c0: return before the draw call.
     return {
       op: 'sprite', name: record.name, action, dir, drawnCell: null, wordZero: false,
       skipped: true, x, y, flags, parts: [], box: null,
     };
   }
-  let { drawnCell } = runtime;
-  let target = runtime.target;
-  if (firstFrame && !runtime.wordZero && drawnCell === 0 && !cellHasDrawables(target)) {
-    const first = firstNonEmptyCell(record, action, dir);
-    if (first > 0) {
-      drawnCell = first;
-      target = getCell(record, action, dir, drawnCell);
-    }
-  }
+  const { drawnCell, target } = resolveFirstFrameCell(record, runtime, firstFrame, action, dir);
+  /** @type {SpriteFrame} */
   const frame = {
     op: 'sprite', name: record.name, action, dir, drawnCell, wordZero: runtime.wordZero,
     skipped: false, x, y, flags, parts: [], box: target ? target.box : null,
   };
   if (!target || target.partCount === 0) return frame;
 
-  let originX = x;
-  let originY = y;
   const cellExtents = extents ?? ((flags & (DRAW_FLAGS.EXTENT_Y_POS | DRAW_FLAGS.EXTENT_Y_NEG
     | DRAW_FLAGS.EXTENT_X_POS | DRAW_FLAGS.EXTENT_X_NEG)) ? computeCellExtents(record, images, action, dir, drawnCell) : null);
-  if (cellExtents) {
-    if (flags & DRAW_FLAGS.EXTENT_Y_POS) originY += cellExtents.extentY >> 1;
-    if (flags & DRAW_FLAGS.EXTENT_Y_NEG) originY -= cellExtents.extentY >> 1;
-    if (flags & DRAW_FLAGS.EXTENT_X_POS) originX += cellExtents.extentX >> 1;
-    if (flags & DRAW_FLAGS.EXTENT_X_NEG) originX -= cellExtents.extentX >> 1;
-  }
+  const { originX, originY } = spriteExtentOrigin(flags, cellExtents, x, y);
 
-  let sticky = null;
+  /** @type {SpritePartLoopCtx} */
+  const loopCtx = { images, sticky: null, originX, originY, bindings, name: record.name, drawnCell };
   for (const part of target.parts) {
     if (part.skip) continue; // 0x7F: consumed 4 bytes, emits nothing
-    const entry = images ? images[part.image] : null;
-    if (entry) sticky = entry;             // sticky-null: `cmp r3,#0; movne r6,r3` (0x72254-0x72258)
-    // Image binding `images[b0 & 0x1F] + child*16` (Gbm child stride), the
-    // container being the sticky one when the slot is null (0x72248/0x72258).
-    const { container, childRecord } = resolvePartImage(images, part, sticky);
-    if (bindings === 'strict' && !childRecord) {
-      // Native keeps reading `container + child*16` past the container's real
-      // children (Gbm stride, 0x72294) — a malformed binding is silent memory
-      // garbage there. The port fails closed instead of emitting a command
-      // that can never blit.
-      throw new Error(`rop2 sprite: ${record.name} cell ${drawnCell} part ${frame.parts.length}: `
-        + `images[${part.image}]+child*${IMAGE_CHILD_STRIDE} (child ${part.child}) does not resolve `
-        + `(container ${container ? 'present' : 'MISSING'})`);
-    }
-    // Native SP_drawSprite hardcodes the GM/DM anchor 0x12 on EVERY part
-    // path (0x72184/0x72194 and 0x7228c/0x72290) -> GM_CalcAnchor centring:
-    // each part's top-left is its anchor point MINUS half its own box
-    // (per-part, not per-sprite). Wide parts at scale != 100 reach the
-    // *StretchClip565 blitters, where the anchor centring uses the SCALED
-    // destination box ((srcW*scaleX)/100 / (srcH*scaleY)/100, RoP3 byte trace
-    // @0x5dbe8-0x5dc94 of the identical function). left/top are null ONLY
-    // when the child box is unresolved (lenient bindings).
-    const anchorWidth = childRecord ? childRecord.width ?? childRecord.w ?? null : null;
-    const anchorHeight = childRecord ? childRecord.height ?? childRecord.h ?? null : null;
-    const partX = originX + part.x;              // native ANCHOR POINT (s8 dx)
-    const partY = originY + part.y;              // native ANCHOR POINT (s8 dy)
-    let boxWidth = anchorWidth;
-    let boxHeight = anchorHeight;
-    if (part.wide && Number.isInteger(boxWidth) && Number.isInteger(boxHeight)) {
-      boxWidth = Math.trunc((anchorWidth * (part.param << 2)) / 100);
-      boxHeight = Math.trunc((anchorHeight * (part.p5 << 2)) / 100);
-    }
-    const [left, top] = Number.isInteger(boxWidth) && boxWidth >= 0
-      && Number.isInteger(boxHeight) && boxHeight >= 0
-      ? applyAnchor(partX, partY, boxWidth, boxHeight, ANCHOR_CENTER)
-      : [null, null];
-    const base = {
-      image: part.image,                   // slot index as RoP1 drawSpriteParts consumes it
-      imageSlot: part.image,
-      child: part.child,
-      childByteOffset: part.child * IMAGE_CHILD_STRIDE,
-      container: container || null,
-      width: anchorWidth,
-      height: anchorHeight,
-      x: partX,                            // ANCHOR POINT — consumers draw at left/top
-      y: partY,                            // (narrow: centred; wide: §1.3 per-case)
-      anchor: ANCHOR_CENTER,               // the 0x12 SP_drawSprite hardcodes (PART_ANCHOR)
-      anchorWidth: Number.isInteger(boxWidth) ? boxWidth : null,   // box GM_CalcAnchor centres on
-      anchorHeight: Number.isInteger(boxHeight) ? boxHeight : null,
-      left,                                // x - anchorWidth>>1
-      top,                                 // y - anchorHeight>>1
-    };
-    if (part.wide) {
-      // Wide 9B part -> DM_DrawEffect (bl @0x721f4): size/offset args pushed at
-      // 0x72114-0x721a0 — p4<<2 (0x7213c), p5<<2 (0x72140), p6<<1 (0x72150),
-      // p7 verbatim (0x7214c) — and the mode/scale split from the FINAL byte p8
-      // (0x72124 `ldrb r0,[r4,lr]` lr=part+8; 0x72134 `ands #3` -> mode selector
-      // 0x72148-0x72170 {0:0x10 plain, 1:8 flip, 2/3:4 flip}; 0x72154 `lsr #2`
-      // -> scale). Trailing 0x72180 `#5` + 0x72194 `#0x12` are fixed effect
-      // selectors. Alpha is the p7 BYTE (alpha255): it reaches
-      // GM_DrawEffectClip as the alpha arg (0x72190) and the leaves lerp with
-      // it (opaque iff >= 248, `cmp #0x1e; bhi`).
-      // Placement (libroomofprey2.arm32 verification):
-      // SP_drawSprite @0x71fc4 pushes anchor 0x12 @0x72184/@0x72194 -> DM_DrawEffect
-      // @0x3662c -> GM_DrawEffectClip @0x4bcc0 -> GM_DrawImageRotateClip @0x4afb4 (plain)
-      // or GM_DrawImageBlendingRotateClip @0x4b244 (blend). Both call GM_CalcAnchorR @0x4adc8,
-      // which no-ops anchor 0x12 at angle 0/180/90/270 (only tests bits 8/0x20/1/4).
-      // Angle 0 & 180 hand the blit to 565 leaves with HARD-CODED anchor 0x12:
-      //   plain: mov r3,#0x12; str r3,[sp,#0x20] @0x4b0bc/@0x4b0c0 -> GM_DrawImageMirrorClip565 @0x51a9c
-      //   blend: mov r3,#0x12; str r3,[sp,#0x28] @0x4b368/@0x4b370 -> GM_DrawImageBlendingClip565 @0x4ff78
-      // Each leaf calls GM_CalcAnchor @0x4ad64 (`bl #0x4ad64` @0x51b04 and @0x50010),
-      // which for 0x12 subtracts w>>1 and h>>1. Transposed arms (90/270) call rotated
-      // leaves (0x4f590/0x4da54) which also call GM_CalcAnchor (`bl #0x4ad64` @0x4f5f8/@0x4daec)
-      // with anchor 0x12 on the transposed box. Scaled (Stretch) leaves also invoke
-      // GM_CalcAnchor (`bl #0x4ad64` @0x4d698/@0x4d1a8/@0x4c2bc).
-      // Uniform rule: EVERY wide part is centred on its post-scale, post-transpose
-      // footprint: (partX - footW>>1, partY - footH>>1).
-      const angle = part.p6 << 1;
-      const transposed = angle === 90 || angle === 270;
-      const footW = Number.isInteger(boxWidth) ? (transposed ? boxHeight : boxWidth) : null;
-      const footH = Number.isInteger(boxHeight) ? (transposed ? boxWidth : boxHeight) : null;
-      const resolved = Number.isInteger(footW) && Number.isInteger(footH);
-      const [placedLeft, placedTop] = !resolved
-        ? [null, null] // unresolved box -> no blit coordinate (fail closed)
-        : applyAnchor(partX, partY, footW, footH, ANCHOR_CENTER);
-      frame.parts.push({
-        ...base,
-        op: 'drawEffect',
-        mode: part.mode,
-        mirror: part.mode !== 0x10,        // effect mode 8/4 = DM_DrawImageMirror flips
-        scale: part.scale,
-        alpha255: part.p7,
-        angle,
-        transposed,
-        boxW: Number.isInteger(footW) ? footW : null,   // blit footprint (post-transpose)
-        boxH: Number.isInteger(footH) ? footH : null,
-        left: placedLeft,                  // native placement: top-left or centred
-        top: placedTop,
-        // DM_DrawEffect size/offset args (0x72114-0x721a0): p4<<2, p5<<2,
-        // p6<<1, p7; mode/scale split from p8 (mode | scale<<2).
-        effectArgs: part.effectArgs,
-        effectParams: { arg4: part.param << 2, arg5: part.p5 << 2, arg6: part.p6 << 1, arg7: part.p7, p8: part.p8 },
-      });
-    } else {
-      // Narrow 4B part: type (b0>>5)&3 selects the blit — 0x72228-0x72230 decode,
-      // wide normalization at 0x72238-0x72240 (never reaches here), mirror mode
-      // select at 0x72274-0x72284 (`cmp #1 -> #8`, else `#4`) with
-      // DM_DrawImageMirror bl (0x722f0); type 0 -> DM_DrawImage (bl 0x723bc),
-      // whose slot 0x72360-0x72364 value is the flip word 0x10 — the 0x12 the
-      // grammar notes call "mode 0x12" is the a9 ANCHOR (0x72184/0x72194).
-      const { op, mode } = NARROW_OPS[part.type];
-      frame.parts.push({ ...base, op, mode, mirror: part.type !== 0 });
-    }
+    appendSpritePart(frame, part, loopCtx);
   }
   return frame;
 }
@@ -804,6 +1235,11 @@ export function drawSpriteCell(record, images, {
  * 'cursor' = overlay/cursor (desc+0x1A counter, advances only when
  * `gateOpen` — `(MainFrame counter & 1) === 0`, 0x6d97c-0x6d9a8).
  * `hold` regimes: 0 end-detect, 1 loader default (endless loop), 0xFF frozen.
+ * @param {SpriteRecord} record
+ * @param {SpriteMotionState} state
+ * @param {SpriteImages} images
+ * @param {{action?:number, dir?:number, x?:number, y?:number, flags?:number, kind?:string, animate?:boolean, gateOpen?:boolean, extents?:{extentX:number, extentY:number}|null, firstFrame?:boolean, bindings?:string}} [options]
+ * @returns {SpriteFrame}
  */
 export function stepSprite(record, state, images, {
   action = 0, dir = 0, x = 0, y = 0, flags = ROOM_DRAW_FLAGS,
@@ -814,7 +1250,7 @@ export function stepSprite(record, state, images, {
     action, dir, cell: state.cell, x, y, flags, extents, firstFrame, bindings,
   });
   if (frame.skipped) return frame;
-  advanceMotion(state, record, action, dir, frame.drawnCell, { kind, animate, gateOpen });
+  advanceMotion(state, record, action, dir, /** @type {number} */ (frame.drawnCell), { kind, animate, gateOpen });
   return frame;
 }
 
@@ -832,11 +1268,15 @@ export const ROOM_DRAW_SEQUENCE = Object.freeze({
   overlayKind: 1,
 });
 
-/** LinkedList_sort key @0x5b194-0x5b1f0: node+2 (the placement's u16 y read
+/** LinkedList_sort key 0x5b194-0x5b1f0: node+2 (the placement's u16 y read
  * as s16) ASCENDING; addNodes inserts at the tail of equal keys, so equal-y
  * entries keep their load-order (wire) sequence. `keyOf` extracts the u16 y
- * (default: the entry's own `y`). */
-export function sortByNativeDrawOrder(entries, keyOf = (e) => e.y) {
+ * (default: the entry's own `y`).
+ * @template T
+ * @param {T[]} entries
+ * @param {(e: T) => number} [keyOf]
+ * @returns {T[]} */
+export function sortByNativeDrawOrder(entries, keyOf = /** @type {(e: any) => number} */ ((e) => e.y)) {
   return entries
     .map((entry, seq) => ({ entry, seq }))
     .sort((a, b) => (s16(keyOf(a.entry)) - s16(keyOf(b.entry))) || (a.seq - b.seq))
@@ -846,16 +1286,18 @@ export function sortByNativeDrawOrder(entries, keyOf = (e) => e.y) {
 /**
  * Native room draw order for one mf room (Objects_loadObject inserts sprites
  * then doors into the def list 0x6e1f0-0x6e244, overlays into the top list
- * 0x6e29c-0x6e2c4; Map_drawMap walks def @0x5f1f0 before top @0x5f4b8).
+ * 0x6e29c-0x6e2c4; Map_drawMap walks def 0x5f1f0 before top 0x5f4b8).
  * `sprites` = maps.json room.sprites (kind 3), `doors` = room.doors (kind 2,
  * emitted but NEVER drawn by Objects_drawObject 0x6d6e0-0x6d6ec),
  * `overlays` = room.objects.default ++ room.objects.top ++ room.objects.bottom
  * in THAT wire order (all three 5B lists feed the single kind-1 overlay
  * table, Objects_loadObject 0x6dd70 list-index loop).
  * Returns the ordered draw plan entries { layer, kind, entry }.
+ * @param {{sprites?: any[], doors?: any[], overlays?: any[]}} plan
+ * @returns {Array<{layer:string, kind:number, entry:any}>}
  */
 export function nativeRoomDrawOrder({ sprites = [], doors = [], overlays = [] }) {
-  const yOf = (plan) => plan.entry.y;
+  const yOf = (/** @type {any} */ plan) => plan.entry.y;
   const objects = sortByNativeDrawOrder([
     ...sprites.map((entry) => ({ layer: 'objects', kind: ROOM_DRAW_SEQUENCE.spriteKind, entry })),
     ...doors.map((entry) => ({ layer: 'objects', kind: ROOM_DRAW_SEQUENCE.doorKind, entry })),
@@ -877,6 +1319,11 @@ export function nativeRoomDrawOrder({ sprites = [], doors = [], overlays = [] })
  * formula at 0x5f664-0x5f688; Cursor_drawCursor 0x30ee8-0x30f78 likewise).
  * `view` carries showX/showY/camX/camY (see rop2MapView in ../viewport.js);
  * `mapStateOffset` is { x, y } s8 (usually 0,0).
+ * @param {number} worldX
+ * @param {number} worldY
+ * @param {{showX:number, showY:number, camX:number, camY:number}} view
+ * @param {{x:number, y:number}} [mapStateOffset]
+ * @returns {{x:number, y:number}}
  */
 export function roomObjectDrawOrigin(worldX, worldY, view, mapStateOffset = { x: 0, y: 0 }) {
   return {

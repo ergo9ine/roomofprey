@@ -71,9 +71,30 @@ export class ClassicFb565 extends Fb565 {
   /**
    * @param {number} [width]
    * @param {number} [height]
+   * @param {{ kind?: string, workingExpansion?: string }} [options]
    */
-  constructor(width = FB565_WIDTH, height = FB565_HEIGHT) {
-    super(width, height, { kind: 'rop1-fb565', workingExpansion: 'truncate' });
+  constructor(width = FB565_WIDTH, height = FB565_HEIGHT, { kind = 'rop1-fb565', workingExpansion = 'truncate' } = {}) {
+    super(width, height, { kind, workingExpansion });
+  }
+
+  /**
+   * Independent copy of this framebuffer's words, clip, and clip stack,
+   * constructed through `this.constructor` so subclasses clone as their
+   * own type (a 2-arg subclass constructor safely ignores the options
+   * object passed here).
+   *
+   * @returns {any}
+   */
+  clone() {
+    const Ctor = /** @type {any} */ (this.constructor);
+    const copy = new Ctor(this.width, this.height, {
+      kind: this.kind,
+      workingExpansion: this.workingExpansion,
+    });
+    copy.words.set(this.words);
+    copy.clip = { ...this.clip };
+    copy._clipStack = this._clipStack.map((/** @type {any} */ entry) => ({ ...entry }));
+    return copy;
   }
 
   /**
@@ -106,6 +127,20 @@ export function createClassicFb565ContextShim(fb, options = {}) {
 }
 
 /**
+ * Classic context shim pinned to the caller-selected working expansion
+ * (for example Pack 2 truncate-vs-replicate parity), overriding any
+ * expansion supplied inside `options`.
+ *
+ * @param {any} fb
+ * @param {string} [workingExpansion]
+ * @param {any} [options]
+ * @returns {any}
+ */
+export function createClassicFb565ContextShimFor(fb, workingExpansion = 'truncate', options = {}) {
+  return createPlatformFb565ContextShim(fb, { ...(options ?? {}), workingExpansion });
+}
+
+/**
  * Classic presenter: injects the Pack 1 display attach + nearest
  * presenter into the platform `createFb565Presenter`. `ownsNearest`
  * defaults to `true`, exactly as in the Pack 1 wrapper.
@@ -119,6 +154,54 @@ export function createClassicFbPresenter(
   { policy = null, doc = null, attachDisplay = attachRop1Display, createNearest = rop1NearestPresenterFor, ownsNearest = true } = {},
 ) {
   return createFb565Presenter(canvas, { policy, doc, attachDisplay, createNearest, ownsNearest });
+}
+
+/**
+ * Latched Classic presenter: the platform single-buffer fb presenter
+ * remembering the last framebuffer successfully presented through
+ * `presentFb(fb)`, so `present()` with no argument re-presents it.
+ * Returns `null` when the base presenter cannot be created.
+ *
+ * @param {any} canvas
+ * @param {{ layout?: any, createNearest?: Function, policy?: any, doc?: any, attachDisplay?: Function, ownsNearest?: boolean }} [options]
+ * @returns {any}
+ */
+export function createClassicLatchedFbPresenter(
+  canvas,
+  { layout = null, createNearest = undefined, policy = null, doc = null, attachDisplay = undefined, ownsNearest = false } = {},
+) {
+  const base = createFb565Presenter(canvas, { layout, createNearest, policy, doc, attachDisplay, ownsNearest });
+  if (!base) return null;
+  /** @type {any} */ let lastFb = null;
+  /**
+   * @param {any} fb
+   * @returns {any}
+   */
+  function presentFb(fb) {
+    const presented = base.presentFb(fb);
+    if (presented) lastFb = fb;
+    return presented;
+  }
+  /**
+   * @param {any} [fb]
+   * @returns {any}
+   */
+  function present(fb = null) {
+    return presentFb(fb ?? lastFb);
+  }
+  return {
+    canvas: base.canvas,
+    displayCtx: base.displayCtx,
+    get layout() { return base.layout; },
+    get nearest() { return base.nearest; },
+    presentFb,
+    present,
+    invalidate() { return base.invalidate(); },
+    dispose() {
+      base.dispose();
+      lastFb = null;
+    },
+  };
 }
 
 /**

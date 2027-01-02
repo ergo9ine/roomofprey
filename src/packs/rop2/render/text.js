@@ -1,4 +1,5 @@
-/** GAME-PACK 2 (RoP2) HF_* glyph text drawer — pack-scoped, browser-safe.
+// @ts-check
+/* GAME-PACK 2 (RoP2) HF_* glyph text drawer — pack-scoped, browser-safe.
  *
  * RoP2's dialogue/keyword/item text uses the native `HF_*` subsystem over the
  * `HNF` font pack. The RoP2 glyph payloads are reconstructed by
@@ -49,11 +50,41 @@ import {
   splitLayoutPages,
 } from '../../../platform/shell/dialogue-pager.js';
 
-/** HF_SetColor @0x52c50 packs the pen colour to its RGB565 word
+/* HF_SetColor @0x52c50 packs the pen colour to its RGB565 word
  *  (MC_grpGetPixelFromRGB @0x52c88) and HF_DrawPixel @0x53398 stores that
  *  word — every glyph pixel is the 565 colour, expanded like every pack-2
  *  raster. Memoised; an unparsable colour passes through untouched. */
+/**
+ * @typedef {{type: 'newline', raw: string, rawIndex: number} | {type: 'pause', raw: string, rawIndex: number} | {type: 'color', color: string, raw: string, rawIndex: number} | {type: 'glyph', char: string, raw: string, rawIndex: number}} RoP2TextToken
+ * @typedef {object} RoP2GlyphItem
+ * @property {string} kind
+ * @property {string} char
+ * @property {number} x
+ * @property {number} drawX
+ * @property {number} advance
+ * @property {number} extent
+ * @property {string} color
+ * @property {number} rawIndex
+ * @typedef {object} RoP2LayoutLine
+ * @property {ReadonlyArray<RoP2GlyphItem>} items
+ * @property {number} width
+ * @property {number} lineIndex
+ * @typedef {object} RoP2LayoutPage
+ * @property {number} pageIndex
+ * @property {ReadonlyArray<RoP2LayoutLine>} lines
+ * @typedef {object} RoP2TextLayout
+ * @property {string} rawText
+ * @property {number} width
+ * @property {number} maxLines
+ * @property {number} lineHeight
+ * @property {ReadonlyArray<RoP2LayoutPage>} pages
+ */
+
 const inkCache = new Map();
+/**
+ * @param {string | number} color
+ * @returns {string}
+ */
 export function rop2GlyphInk(color) {
   if (typeof color !== 'string' && typeof color !== 'number') return color;
   let ink = inkCache.get(color);
@@ -76,13 +107,13 @@ export const ROPE2_COLOR = Object.freeze({
 });
 export const DEFAULT_COLOR = '#ffffff';
 export const PAUSE_CHAR = '`';
-/** Native HF line advance: `HEIGHT_HAN + 5 = 16` (@0x55348-0x55364 loads the
+/* Native HF line advance: `HEIGHT_HAN + 5 = 16` (@0x55348-0x55364 loads the
  *  GOT[0x6e0] HEIGHT_HAN byte, adds #5, and steps the pen y by it per row;
  *  HEIGHT_HAN := 11 from onStartApp @0x2e6cc `mov ip,#0xb` -> HF_Initialize
  *  @0x52e44 — the same 11 the select box's `rowH = 16*lines` already proves).
  *  15 is the RoP1 advance; RoP2 rows sit 1px further apart per line. */
 export const LINE_HEIGHT = 16;
-/** Native wrap ladder (`EventMgr_setTextBox @0x3c5a4`, three arms, `lcdW` =
+/* Native wrap ladder (`EventMgr_setTextBox @0x3c5a4`, three arms, `lcdW` =
  *  `_lcdG[0x4c]` LIVE — never bake 200, a baked value is correct on exactly
  *  one display):
  *  - mode 4 (op44) arm @0x3c5e4/0x3c66c: `sub r2,r2,#0x32 @0x3c678` →
@@ -97,27 +128,35 @@ export const LINE_HEIGHT = 16;
 export const ROP2_STANDARD_WRAP_SUB = 0x28;
 export const ROP2_MODE4_WRAP_SUB = 0x32;
 export const ROP2_DEFAULT_WRAP_MARGIN = 10; // @0x61264 mov r0,#0xa (x2 @0x3c660)
+/** @param {number} [lcdW] @returns {number} */
 export function rop2StandardWrapWidth(lcdW = ROP2_LCD_WIDTH) {
   if (!Number.isInteger(lcdW) || lcdW <= ROP2_STANDARD_WRAP_SUB) {
     throw new RangeError(`rop2 text: live lcdW ${String(lcdW)} cannot carry the 0x28 wrap sub (read the device width, never bake)`);
   }
   return lcdW - ROP2_STANDARD_WRAP_SUB;
 }
+/** @param {number} [lcdW] @returns {number} */
 export function rop2Mode4WrapWidth(lcdW = ROP2_LCD_WIDTH) {
   if (!Number.isInteger(lcdW) || lcdW <= ROP2_MODE4_WRAP_SUB) {
     throw new RangeError(`rop2 text: live lcdW ${String(lcdW)} cannot carry the 0x32 wrap sub (read the device width, never bake)`);
   }
   return lcdW - ROP2_MODE4_WRAP_SUB;
 }
+/** @param {number} [lcdW] @returns {number} */
 export function rop2DefaultWrapWidth(lcdW = ROP2_LCD_WIDTH) {
   if (!Number.isInteger(lcdW) || lcdW <= ROP2_DEFAULT_WRAP_MARGIN * 2) {
     throw new RangeError(`rop2 text: live lcdW ${String(lcdW)} cannot carry the 2*0xa default wrap sub (read the device width, never bake)`);
   }
   return lcdW - ROP2_DEFAULT_WRAP_MARGIN * 2;
 }
-/** The `+0xa0` wrap width `EventMgr_setTextBox` stores for one text op:
+/* The `+0xa0` wrap width `EventMgr_setTextBox` stores for one text op:
  *  mode 4 first (checked before the opcode), then op37/41, then the default.
  *  Pure ladder — hosts pass their LIVE device width. */
+/**
+ * @param {number | null} [op]
+ * @param {{mode?: number | null, lcdW?: number}} mode
+ * @returns {number}
+ */
 export function rop2TextBoxWrapWidth(op = null, { mode = null, lcdW = ROP2_LCD_WIDTH } = {}) {
   if (mode === 4) return rop2Mode4WrapWidth(lcdW);
   if (op === 37 || op === 41) return rop2StandardWrapWidth(lcdW);
@@ -131,30 +170,40 @@ export const ROPE2_KOREAN_ADVANCE = ROPE2_NATIVE_METRICS.koreanAdvance;
 export const ROPE2_KOREAN_EXTENT = ROPE2_NATIVE_METRICS.koreanExtent;
 const COLOR_CHARS = new Set(Object.keys(ROPE2_COLOR));
 
+/** @param {string} ch @returns {boolean} */
 function isAsciiCode(ch) {
-  const code = ch.codePointAt(0);
+  const code = /** @type {number} */ (ch.codePointAt(0));
   return code >= 32 && code <= 126;
 }
 
-/** Native RoP2 advance (HF_DrawTextAnchorH2 @0x55710 / @0x55ab0). */
+/** Native RoP2 advance (HF_DrawTextAnchorH2 0x55710 / 0x55ab0).
+ * @param {string} ch
+ * @returns {number}
+ */
 export function rope2CharAdvance(ch) {
   return isAsciiCode(ch) ? ROPE2_ASCII_ADVANCE : ROPE2_KOREAN_ADVANCE;
 }
 
-/** Native RoP2 inclusive occupied extent (@0x55320 / @0x55778). */
+/** Native RoP2 inclusive occupied extent (0x55320 / 0x55778).
+ * @param {string} ch
+ * @returns {number}
+ */
 export function rope2CharExtent(ch) {
   return isAsciiCode(ch) ? ROPE2_ASCII_EXTENT : ROPE2_KOREAN_EXTENT;
 }
 
-/** Tokenize RoP2 source: CTT color escapes, `;` newline, 0x60 pause, else glyph. */
+/** Tokenize RoP2 source: CTT color escapes, `;` newline, 0x60 pause, else glyph.
+ * @param {string} rawText
+ * @returns {RoP2TextToken[]}
+ */
 export function tokenizeRoP2(rawText) {
   if (typeof rawText !== 'string') throw new TypeError('rop2 text: rawText must be a string');
-  const tokens = [];
+  const tokens = /** @type {RoP2TextToken[]} */ ([]);
   let i = 0;
   for (const ch of rawText) {
     if (ch === ';') tokens.push({ type: 'newline', raw: ch, rawIndex: i });
     else if (ch === PAUSE_CHAR) tokens.push({ type: 'pause', raw: ch, rawIndex: i });
-    else if (COLOR_CHARS.has(ch)) tokens.push({ type: 'color', color: ROPE2_COLOR[ch], raw: ch, rawIndex: i });
+    else if (COLOR_CHARS.has(ch)) tokens.push({ type: 'color', color: (/** @type {Record<string, string>} */ (ROPE2_COLOR))[ch], raw: ch, rawIndex: i });
     else tokens.push({ type: 'glyph', char: ch, raw: ch, rawIndex: i });
     i += ch.length;
   }
@@ -166,14 +215,17 @@ export function tokenizeRoP2(rawText) {
  * Greedy wrap by occupied extent (pen + extent <= width); only `;` forces a
  * line; pause tokens are consumed without drawing (native HF_IsPauseChar);
  * pages split at maxLines. Overflow never dropped.
+ * @param {string} rawText
+ * @param {{font?: any, width?: number, maxLines?: number, lineHeight?: number, defaultColor?: string}} _font
+ * @returns {RoP2TextLayout}
  */
-export function layoutRoP2Text(rawText, { font = null, width = DIALOGUE_WIDTH, maxLines = DIALOGUE_MAX_LINES, lineHeight = LINE_HEIGHT, defaultColor = DEFAULT_COLOR } = {}) {
+export function layoutRoP2Text(rawText, { font: _font = null, width = DIALOGUE_WIDTH, maxLines = DIALOGUE_MAX_LINES, lineHeight = LINE_HEIGHT, defaultColor = DEFAULT_COLOR } = {}) {
   if (!Number.isInteger(width) || width < 1) throw new RangeError('rop2 text: width >= 1');
   if (!Number.isInteger(maxLines) || maxLines < 1) throw new RangeError('rop2 text: maxLines >= 1');
   const tokens = tokenizeRoP2(rawText);
-  const pages = [];
-  let lines = [];
-  let items = [];
+  const pages = /** @type {RoP2LayoutPage[]} */ ([]);
+  let lines = /** @type {RoP2LayoutLine[]} */ ([]);
+  let items = /** @type {RoP2GlyphItem[]} */ ([]);
   let pen = 0;
   let color = defaultColor;
   let hasDrawable = false;
@@ -224,7 +276,15 @@ export function layoutRoP2Text(rawText, { font = null, width = DIALOGUE_WIDTH, m
   return Object.freeze({ rawText, width, maxLines, lineHeight, pages: Object.freeze(pages) });
 }
 
-/** Draw one laid-out page (glyph runs) with the RoP2 bitmap font. */
+/** Draw one laid-out page (glyph runs) with the RoP2 bitmap font.
+ * @param {Record<string, any>} ctx
+ * @param {Record<string, any> | null} font
+ * @param {RoP2LayoutPage} page
+ * @param {number} originX
+ * @param {number} originY
+ * @param {{lineHeight?: number}} lineHeight
+ * @returns {number}
+ */
 export function drawRoP2Page(ctx, font, page, originX, originY, { lineHeight = LINE_HEIGHT } = {}) {
   if (!ctx || typeof ctx.fillRect !== 'function') throw new TypeError('rop2 text: ctx required');
   if (!page || !Array.isArray(page.lines)) throw new TypeError('rop2 text: page.lines required');
@@ -245,6 +305,8 @@ export function drawRoP2Page(ctx, font, page, originX, originY, { lineHeight = L
  * centres with exactly this sum: x -= width/2, 0x55f84-0x55f88). Escape
  * colors and the pause char consume no advance; `;` breaks lines and the
  * WIDEST line wins (a multi-line string centred on the first line).
+ * @param {string} rawText
+ * @returns {number}
  */
 export function rope2TextWidth(rawText) {
   let pen = 0;
@@ -258,12 +320,14 @@ export function rope2TextWidth(rawText) {
 }
 
 /**
- * Native HF_GetWidth @0x524dc / HF_GetWidth2 @0x523cc:
+ * Native HF_GetWidth 0x524dc / HF_GetWidth2 0x523cc:
  * Measures the first line (up to ';' or NUL).
  * For a nonempty first line, the native anchor width is 1 + the sum of
  * displayed glyph advances (Korean 11, ASCII 6).
  * Escapes (color chars) and pause char consume no width.
  * Returns 0 if there are no displayed glyphs.
+ * @param {string | null | undefined} rawText
+ * @returns {number}
  */
 export function rop2HfGetWidth(rawText) {
   if (typeof rawText !== 'string' && rawText == null) return 0;
@@ -278,19 +342,23 @@ export function rop2HfGetWidth(rawText) {
   return hasGlyph ? pen : 0;
 }
 
-/** HF_GetWidth2 @0x523cc WITH a positive width cap (r3 != 0): the native
+/** HF_GetWidth2 0x523cc WITH a positive width cap (r3 != 0): the native
  *  measure starts at pen 1 (0x523fc) and adds each glyph advance; when the
  *  NEW pen would exceed the cap it returns the PREVIOUS pen
  *  (0x5242c..0x52440 `cmp cap,newPen / blt 0x524c0`). It stops at ';'/NUL
  *  (0x52408) and ignores escapes/pause (0x5241c/0x52488).
  *
- *  HF_DrawTextAnchorH2 @0x55188 mode 1 (centred) uses exactly this value for
+ *  HF_DrawTextAnchorH2 0x55188 mode 1 (centred) uses exactly this value for
  *  the line origin: `x - (cappedWidth >> 1)` (0x55514..0x55520 first line,
  *  0x55c38 / 0x55c94 / 0x55e58 later lines). Its own wrap test at
  *  0x555a4..0x555d4 fits a glyph by the inclusive extent (pen+advance-1), so
  *  the last printed glyph can be one the capped measure stopped before: the
  *  printed line is wider than the width it is centred from (the original
- *  state-5 T_SKT[1] mismatch, S08-09). */
+ *  state-5 T_SKT[1] mismatch, S08-09).
+ * @param {string | null | undefined} rawText
+ * @param {number} cap
+ * @returns {number}
+ */
 export function rop2HfGetWidthCapped(rawText, cap) {
   if (typeof rawText !== 'string' && rawText == null) return 0;
   const limit = Number.isInteger(cap) && cap > 0 ? cap : 0;
@@ -307,14 +375,18 @@ export function rop2HfGetWidthCapped(rawText, cap) {
   return hasGlyph ? pen : 0;
 }
 
-/** HF_GetLineCount @0x5284c parity: number of wrapped lines at `width`
+/** HF_GetLineCount 0x5284c parity: number of wrapped lines at `width`
  *  using the pack-2 greedy-extent wrap (same engine as layoutRoP2Text).
- *  This is the select-row height source: rowH = 16 * rop2LineCount(text,147). */
+ *  This is the select-row height source: rowH = 16 * rop2LineCount(text,147).
+ * @param {string} rawText
+ * @param {number} [width]
+ * @returns {number}
+ */
 export function rope2LineCount(rawText, width = DIALOGUE_WIDTH) {
   return layoutRoP2Text(rawText, { width, maxLines: 999, lineHeight: 16 }).pages[0].lines.length;
 }
 
-/**
+/*
  * Split one laid-out RoP2 text into dialogue pages of `linesPerPage` lines,
  * preserving order and never dropping a glyph. This is the render-layer
  * counterpart of the native page advance (`EventMgr_keyPressedInTextBox
@@ -331,27 +403,42 @@ export function rope2LineCount(rawText, width = DIALOGUE_WIDTH) {
  *  later pages are lost: this helper performs the split without asserting
  *  the number.
  */
+/**
+ * @param {any} layout
+ * @param {number} linesPerPage
+ */
 export function splitRoP2Pages(layout, linesPerPage) {
   return splitLayoutPages(layout, linesPerPage, 'rop2 text');
 }
 
-/** The page a dialogue host should draw for a `pageIndex`, and whether more
+/* The page a dialogue host should draw for a `pageIndex`, and whether more
  *  pages remain (backed by `src/platform/shell/dialogue-pager.js`). */
+/**
+ * @param {any} layout
+ * @param {number} [pageIndex]
+ */
 export function rope2DialoguePage(layout, pageIndex = 0) {
   return selectDialoguePage(layout, pageIndex);
 }
 
-/** Reveal only the first `revealed` glyph items of a page (typewriter). */
+/* Reveal only the first `revealed` glyph items of a page (typewriter). */
+/**
+ * @param {any} page
+ * @param {number} revealed
+ */
 export function sliceRoP2PageForReveal(page, revealed) {
   return slicePageForReveal(page, revealed);
 }
 
-/** Total drawable glyph items of a laid-out page. */
+/* Total drawable glyph items of a laid-out page. */
+/**
+ * @param {any} page
+ */
 export function rope2PageGlyphCount(page) {
   return pageGlyphCount(page);
 }
 
-/**
+/*
  * One typewriter tick over a laid-out page — the item-level image of the
  * native reveal cursor `_eventManager+0x88` advanced by EventMgr_tickTextBox
  * @0x3dc94 → EventMgr_setCurLineLength @0x3d140 → HF_GetNextLen @0x52648
@@ -363,6 +450,11 @@ export function rope2PageGlyphCount(page) {
  * items revealed so far; returns the next cursor (never past the page's
  * glyph count). The live host drives the byte-exact machine in
  * src/render/rop2/textbox.js; this helper is its layout-item projection.
+ */
+/**
+ * @param {RoP2LayoutPage} page
+ * @param {number} cursor
+ * @returns {number}
  */
 export function rope2RevealNextGlyph(page, cursor) {
   const items = page.lines.flatMap((line) => line.items);
@@ -378,7 +470,7 @@ export function rope2RevealNextGlyph(page, cursor) {
   return Math.min(total, i); // the strlt clamp @0x3d1b0
 }
 
-/**
+/*
  * The page "next" marker of a framed dialogue — the words behind the phone's
  * blinking ▼ in the box's bottom-right corner (`EventMgr_drawTextFrame`
  * flag!=0 arm @0x3ca40/0x3cb00 → `EventMgr_drawDnArrow @0x39ec4`, and the
@@ -404,10 +496,11 @@ export const ROP2_TEXTBOX_MARKER = Object.freeze({
   dxFromRight: -14, dyFromBottom: -15, // @0x3ca60 sub r0,#0xe / sub r1,#0xf
   mode4DxFromRight: -17, // @0x3cae4 sub r0,#0x11
   blinkPeriod: 10, blinkOnThrough: 4, // @0x39efc cmp #4 bgt-skip (5 on / 5 off)
+  /** @param {number} lcdW @param {number} lcdH @returns {{x: number, y: number}} */
   at: (lcdW, lcdH) => ({ x: lcdW - 14, y: lcdH - 15 }),
 });
 
-/**
+/*
  * The framed standard box the phone actually paints (`EventMgr_drawTextFrame`
  * for every FLAG box — mode <= 1, `bne @0x3c85c` on `cmp r2,#0 @0x3c848` —
  * → `EventMgr_drawDscBox @0x39c18`, seven `DM_FillRectAlphaRGB @0x33d14`
@@ -438,8 +531,9 @@ export const ROP2_TEXTBOX_SHEET = Object.freeze({
   ]),
   body: Object.freeze({ dy: 3, color: '#080808' }), // @0x39d60-0x39d80: (0, y+3, W, H-y) — past the bottom, clipped
   edges: Object.freeze({ color: '#4b4d4b', width: 1 }), // @0x39c3c: x 0 / x W-1 (from y+3) and the row H-1
-  /** The seven DM_FillRectAlphaRGB calls in guest order (edges first, the
+  /* The seven DM_FillRectAlphaRGB calls in guest order (edges first, the
    *  body LAST — it is composited over the edge columns). */
+  /** @param {number} lcdW @param {number} lcdH @param {number} y @returns {Array<Record<string, any>>} */
   fills: (lcdW, lcdH, y) => [
     { x: 0, y: y + 3, w: 1, h: lcdH - y - 3, color: '#4b4d4b' }, // @0x39c88
     { x: lcdW - 1, y: y + 3, w: 1, h: lcdH - y - 3, color: '#4b4d4b' }, // @0x39cac
@@ -449,7 +543,9 @@ export const ROP2_TEXTBOX_SHEET = Object.freeze({
     { x: 0, y: y + 2, w: lcdW, h: 1, color: '#292929' }, // @0x39d5c
     { x: 0, y: y + 3, w: lcdW, h: lcdH - y, color: '#080808' }, // @0x39d80
   ],
+  /** @param {number} lcdW @param {number} lcdH @returns {{x: number, y: number}} */
   textOrigin: (lcdW, lcdH) => ({ x: 10, y: lcdH - 74 + 9 }),
+  /** @param {number} dscCount @returns {number} */
   alphaPct: (dscCount) => (60 - Math.min(20 * Math.max(dscCount, 0), 60)) & 0xff,
   skipLabel: Object.freeze({ child: 16, dxFromRight: -29, dyFromBottom: -8, anchor: 9 }), // @0x3ca94-0x3cab4
   nameTagDy: -16, // drawNameBox r1 = textY - 0x10 @0x3b684

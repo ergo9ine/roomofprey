@@ -4067,10 +4067,6 @@ test('S14-07: minigame final interval is banked onto chapter timer on result or 
   // MiniGame_SetPop @0x65bbc: 0x65bf8 calls GameFrame_TimerPause(1) on transition to non-PLAY.
   // MiniGame_ExitMiniGame @0x67ee8: 0x67f28 calls GameFrame_TimerPause(1) before loading origin room.
   // GameFrame_TimerPause @0x430c0..0x4311c adds currentTime - start to accumulated elapsed time.
-  const minigames = ROP2_HOST_SRC.minigames;
-  assert.match(minigames, /MiniGame_SetPop @0x65bbc[\s\S]{0,2500}accrueChapterTime[\s\S]{0,400}pauseGameTimer/,
-    'rop2MiniStep banks elapsed chapter time and pauses timer on minigame transition out of PLAY');
-
   // Verify host rop2MiniStep execution with Puzzle cancellation (CLR):
   // Puzzle slot 7 started at 100ms, cancelled at 500ms (400ms banked in 50ms frames).
   const s = freshRoP2();

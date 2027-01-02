@@ -1,10 +1,11 @@
+// @ts-check
 /**
  * Pack-2 host world input (cursor2 pipeline).
  *
  * Owns the idle-room tap/keypad/OK paths, the world nav (cursor + camera),
  * the sprite/hotspot scan list, the room-timer poll after input, and the
  * shared post-dispatch journal. Extracted from `src/packs/rop2/index.js`
- * lines 952-2213; every ARM `@0x...` provenance comment and dataset key is
+ * lines 952-2213; every ARM `@ 0x...` provenance comment and dataset key is
  * preserved verbatim.
  */
 
@@ -79,14 +80,14 @@ function readRop2WorldClockAnchor(c) {
 
 /**
  * Cursor_setShow: the world cursor is drawn only while the GameFrame owns the
- * frame — GameMenu_OnMsgOpen @0x4a004 / QuickMenu_OnMsgOpen @0x709d4 hide it
- * (boot also hides it while an event runs, @0x39bac).
- * S10-R4-02: GameMenu_Process @0x45988 is a bare `bx lr`; freeze EventMgr
+ * frame — GameMenu_OnMsgOpen @ 0x4a004 / QuickMenu_OnMsgOpen @ 0x709d4 hide it
+ * (boot also hides it while an event runs, @ 0x39bac).
+ * S10-R4-02: GameMenu_Process @ 0x45988 is a bare `bx lr`; freeze EventMgr
  * textbox typing while in-game notebook is open.
  *
- * Map_getCameraState @0x5d1e4 = s8 [GOT+0x7d4], the byte Map_setCameraState
- * @0x5c4b8 writes — the VM mirrors it as camFx.state (op49..62 ramps, op54
- * fade: 3..20). Any non-zero state closes GameFrame_KeyProc @0x44d64.
+ * Map_getCameraState @ 0x5d1e4 = s8 [GOT+0x7d4], the byte Map_setCameraState
+ * at 0x5c4b8 writes — the VM mirrors it as camFx.state (op49..62 ramps, op54
+ * fade: 3..20). Any non-zero state closes GameFrame_KeyProc @ 0x44d64.
  * @param {any} c
  * @returns {number}
  */
@@ -127,7 +128,7 @@ function rop2BindNavToVmBlocks(c, nav, session) {
     enumerable: true,
     get: () => {
       const live = session.getRoomCursor();
-      // ORIGINAL-BUG P2-S05-R3-01: Cursor_moveCenter @0x311d0 tail-calls only Cursor_checkObject @0x306fc, preserving any prior cursor[+0x1e] edge across camera recentering.
+      // ORIGINAL-BUG P2-S05-R3-01: Cursor_moveCenter @ 0x311d0 tail-calls only Cursor_checkObject @ 0x306fc, preserving any prior cursor[+0x1e] edge across camera recentering.
       const recenteredObjectOnly = live.recentered === true;
       if (recenteredObjectOnly || live.x !== held.x || live.y !== held.y) {
         session.clearRoomCursorRecentered?.();
@@ -174,20 +175,20 @@ function rop2PublishRoomCursor(c, nav, verb, extra = {}) {
   // publish carries nav.cursor.lastDir (written by cursorStepRoP2 alone) and
   // the motion publish its own dir; tap/scripted/press verbs carry none, so
   // the foot→examine restore keeps the last step's
-  // (pointer moves never write it: moveDirectY tails to moveY @0x315f0).
+  // (pointer moves never write it: moveDirectY tails to moveY @ 0x315f0).
   const dir = verb === 'motion' ? extra.motion?.dir ?? null : verb === 'refresh' ? nav.cursor.lastDir ?? null : null;
   return c.rop2.setRoomCursor({
     sceneId: nav.mapId, x: nav.cursor.x, y: nav.cursor.y, verb,
     refreshed: extra.refreshed ?? null, doors: c.rop2.session.game.doors ?? [],
     motion: extra.motion ?? null, dir,
-    // Cursor_changeFootCursor @0x30178/@0x30180 clears the held-move latch
+    // Cursor_changeFootCursor @ 0x30178/@ 0x30180 clears the held-move latch
     // together with the visual half-rate byte.
     keyLatch: c.state.input.keyLatch,
   });
 }
 
 /**
- * Hand the LIVE camera to the room painter (Map_drawMap @0x5f190-0x5f198
+ * Hand the LIVE camera to the room painter (Map_drawMap @ 0x5f190-0x5f198
  * reads [camera+0x14]/[+0x16] every frame). Returns true when it changed.
  * @param {any} c
  * @param {any} nav
@@ -223,15 +224,15 @@ function rop2PublishNavCursor(c, nav) {
 }
 
 /**
- * Cursor_initValue @0x3126c + Map_initVar @0x5c34c on a map load/re-entry.
- * S11-05: an event dispatched from Cursor_doingOkKey @0x30dd4 runs INSIDE
- * GameFrame_Render @0x45850 (Cursor_drawCursor @0x31170). The renderer already
- * loaded into MainFrame_Render @0x5b81c is the GameFrame one, so the new
+ * Cursor_initValue @ 0x3126c + Map_initVar @ 0x5c34c on a map load/re-entry.
+ * S11-05: an event dispatched from Cursor_doingOkKey @ 0x30dd4 runs INSIDE
+ * GameFrame_Render @ 0x45850 (Cursor_drawCursor @ 0x31170). The renderer already
+ * loaded into MainFrame_Render @ 0x5b81c is the GameFrame one, so the new
  * EventMgr layer (dialogue/popup/select) must wait for the next native render.
  *
- * GameFrame_Process first-draw flag [+0x4]: set by SetFirstDraw @0x4328c
- * (called from SetElementFunc @0x432f4 on every element-reinstall handoff),
- * cleared after the one checkObject rescan @0x4592c. The rescan re-runs
+ * GameFrame_Process first-draw flag [+0x4]: set by SetFirstDraw @ 0x4328c
+ * (called from SetElementFunc @ 0x432f4 on every element-reinstall handoff),
+ * cleared after the one checkObject rescan @ 0x4592c. The rescan re-runs
  * Cursor_checkObject at the stationary cursor once on the first idle
  * GameFrame — NOT every frame (S05-06).
  * @param {any} c
@@ -241,14 +242,14 @@ function rop2ResetWorldNav(c) {
   c.state.world.firstDrawPending = true;
   const session = c.rop2.session;
   // [p2-F5] F1 deferred-1: a map load re-arms the GameFrame element
-  // (GameFrame_changeLoadRes @0x44c2c / Map_initVar @0x5c41c clears the
+  // (GameFrame_changeLoadRes @ 0x44c2c / Map_initVar @ 0x5c41c clears the
   // camera cells) — the quick bag never survives it.
   if (c.state.qm.active?.open) {
     c.state.qm.active.open = false;
     c.rop2QmPublish?.({ verdict: 'map-load' });
   }
   const scene = c.rop2.pack2.scenario.byScene.get(session.mapId);
-  const dims = scene ? c.rop2.pack2.imageDimensions.get(rop2SceneBackdropId(scene)) : null; // [map+4] room id (@0x60fe8)
+  const dims = scene ? c.rop2.pack2.imageDimensions.get(rop2SceneBackdropId(scene)) : null; // [map+4] room id (@ 0x60fe8)
   if (!scene || !dims) {
     c.state.world.nav = null;
     c.canvas.dataset.rop2WorldCursor = '';
@@ -259,16 +260,16 @@ function rop2ResetWorldNav(c) {
     mapId: session.mapId,
     // The Map_initVar block this nav was seeded from: the VM replaces
     // session.camFx on EVERY map load (enterMap = Map_initVar
-    // @0x5c41c-0x5c438), so a re-entry of the same map id re-seeds too.
+    // @ 0x5c41c-0x5c438), so a re-entry of the same map id re-seeds too.
     block: session.camFx ?? null,
     view,
-    cursor: cursorInitRoP2(view, session.game.titleBannerStep ?? -1), // @0x3126c
-    camera: { x: view.camX, y: view.camY }, // Map_initVar seed @0x5c3f0/@0x5c414
+    cursor: cursorInitRoP2(view, session.game.titleBannerStep ?? -1), // @ 0x3126c
+    camera: { x: view.camX, y: view.camY }, // Map_initVar seed @ 0x5c3f0/@ 0x5c414
   };
   c.state.world.nav = nav;
   rop2BindNavToVmBlocks(c, nav, session);
   rop2PublishRoomCamera(c, nav);
-  // Cursor_initValue @0x3126c: the cursor sprite restarts idle/examine (at the
+  // Cursor_initValue @ 0x3126c: the cursor sprite restarts idle/examine (at the
   // VM cursor position; a move the entry script made re-derives edge/hover on
   // the next nav.cursor read, after this init).
   const seedPos = typeof session.getRoomCursor === 'function' ? session.getRoomCursor() : nav.cursor;
@@ -283,9 +284,9 @@ function rop2ResetWorldNav(c) {
 }
 
 /**
- * Native hide rule (Cursor_checkObject ani phase @0x30950): kind-3 records
+ * Native hide rule (Cursor_checkObject ani phase @ 0x30950): kind-3 records
  * with entry[0x0a]==0 are skipped — hidden sprites are untappable. The VM
- * reduces op36 (Objects_setShow via EventMgr_setObjScript @0x3f01c/@0x3ae14:
+ * reduces op36 (Objects_setShow via EventMgr_setObjScript @ 0x3f01c/@ 0x3ae14:
  * kind u8 [0xe], index s8 [0xf], show==1 [0x10]) to objScript effects, so the
  * host folds them here — last write wins per kind-3 index (list position, same
  * convention as pack 3), default visible (loader default). The list cache
@@ -367,9 +368,9 @@ function buildRop2WorldObjList(c, scene, raw, showMap) {
   const motions = c.rop2.session.game.spriteMotions ?? {};
   const list = [];
   for (const [i, placed] of (scene?.sprites ?? []).entries()) {
-    // No 0x8000 flag: the record still loads with id -999 (@0x6e17c) and is
+    // No 0x8000 flag: the record still loads with id -999 (@ 0x6e17c) and is
     // scan-tested in order (current-motion box + shown) — it shadows later
-    // hotspots (@0x30a24) instead of being skipped.
+    // hotspots (@ 0x30a24) instead of being skipped.
     const eventId = Number.isInteger(placed.eventId) ? placed.eventId : ROP2_EVENT_NONE;
     const { definition } = spriteResourceNames(placed.resourceId);
     const rec = readRop2SpriteDef(c, raw, definition);
@@ -391,18 +392,18 @@ function buildRop2WorldObjList(c, scene, raw, showMap) {
 /**
  * The ani (Cursor_checkObject 0x308e8 kind-3) scan list: EVERY placed sprite
  * in list order — a record WITHOUT the 0x8000 event flag still loads with id
- * -999 (Objects_loadObject @0x6e17c) and shadows later hotspots in the ordered
- * scan (@0x30a24) — each with `rect` resolved through
+ * -999 (Objects_loadObject @ 0x6e17c) and shadows later hotspots in the ordered
+ * scan (@ 0x30a24) — each with `rect` resolved through
  * src/render/rop2/sprite.js record.collision[action] — SP_getColX/Y/W/H
  * 0x719e0 read the CURRENT motion: the VM's LIVE kind-3 action
- * (game.spriteMotions[i], written by op33/Objects_setMotion @0x6d2b4, loader
+ * (game.spriteMotions[i], written by op33/Objects_setMotion @ 0x6d2b4, loader
  * default 0 - Objects_loadObject 0x6e1cc). Every sprite pickup consumes its
  * hotspot this way (the post-pickup action's box is empty); pinning action 0
  * kept consumed hotspots live for re-taps. A record without a collision TABLE
  * (no table / out-of-range action) keeps a zero-size rect; the loaded tuple
  * itself is used VERBATIM, including colX -1 (native Objects_getEvtObjCol
- * kind3 @0x6d518 returns SP_getColX/Y/W/H @0x719e0-0x71a1c without a sentinel
- * test, and Cursor_checkObject @0x309d0 still tests that ghost box). (The room
+ * kind3 @ 0x6d518 returns SP_getColX/Y/W/H @ 0x719e0-0x71a1c without a sentinel
+ * test, and Cursor_checkObject @ 0x309d0 still tests that ghost box). (The room
  * planner still draws action 0 - renderer-owned; see the acquire-once DIFF.)
  * @param {any} c
  * @returns {any[]}
@@ -430,7 +431,7 @@ function rop2WorldData(c) {
   return {
     doors: g.doors ?? [],
     objects: rop2WorldObjects(c),
-    zones: (g.zones ?? []).map((z, idx) => {
+    zones: (g.zones ?? []).map(/** @param {any} z @param {any} idx */ (z, idx) => {
       const show = c.rop2.session.objShow?.get(`4:${idx}`);
       return show !== undefined ? { ...z, enabled: show === 1 } : z;
     }),
@@ -468,10 +469,10 @@ function rop2PublishWorldGate(c, reason, { accepted = false } = {}) {
 function readRop2WorldTapVerdict(c, nav, lx, ly, cameraState) {
   const session = c.rop2.session;
   // The screen<->world conversion reads the LIVE camera (Map_getCameraY
-  // @0x31684 / Map_getCameraX @0x3222c) and the renderer paints with the
-  // same words (boot.roomOrigin, Map_drawMap @0x5f190-0x5f198): a tap near
+  // @ 0x31684 / Map_getCameraX @ 0x3222c) and the renderer paints with the
+  // same words (boot.roomOrigin, Map_drawMap @ 0x5f190-0x5f198): a tap near
   // the dead band scrolls the camera (Cursor_moveX/Y → Map_moveCameraX/Y
-  // @0x31774/@0x31428) and the next tap converts through the moved one.
+  // @ 0x31774/@ 0x31428) and the next tap converts through the moved one.
   return resolveWorldTapRoP2({
     g: session.game, logicalX: lx, logicalY: ly,
     cursor: nav.cursor, camera: nav.camera, view: nav.view,
@@ -491,9 +492,9 @@ function readRop2WorldTapVerdict(c, nav, lx, ly, cameraState) {
  */
 function applyRop2WorldTapMove(c, nav, verdict) {
   if (!verdict.cursor) return false;
-  // GameFrame_checkTouchPoint @0x42e5c runs Cursor_forTouchMoveY @0x42ef0
+  // GameFrame_checkTouchPoint @ 0x42e5c runs Cursor_forTouchMoveY @ 0x42ef0
   // (full Y move + checkMapEdge + checkObject tail) BEFORE Cursor_forTouchMoveX
-  // @0x42f5c (full X move + checkMapEdge + checkObject tail), so any
+  // @ 0x42f5c (full X move + checkMapEdge + checkObject tail), so any
   // intermediate foot transition at (oldX,newY) resets half-rate/fast-motion.
   if (verdict.afterY) {
     nav.cursor = verdict.afterY.cursor;
@@ -524,7 +525,7 @@ function applyRop2WorldTapMove(c, nav, verdict) {
 async function publishRop2WorldGatedTap(c, nav, lx, ly, verdict, cameraMoved) {
   const d = c.canvas.dataset;
   rop2PublishWorldGate(c, verdict.reason);
-  // Camera gate: the -5 stays latched (KeyProc @0x44d84 returns without the
+  // Camera gate: the -5 stays latched (KeyProc @ 0x44d84 returns without the
   // -9999 store) — the pump presses it once the state is 0.
   if (verdict.okPending === true) c.state.world.okLatch = { mapId: nav.mapId };
   d.rop2WorldTap = JSON.stringify({
@@ -548,8 +549,8 @@ async function publishRop2WorldGatedTap(c, nav, lx, ly, verdict, cameraMoved) {
  */
 async function publishRop2WorldOutsideTap(c, nav, lx, ly, verdict, cameraMoved) {
   const d = c.canvas.dataset;
-  // Cursor_forTouchMoveY @0x31618-@0x31634 clears a stale [+0x21] latch
-  // BEFORE testing the Y band (@0x31638).
+  // Cursor_forTouchMoveY @ 0x31618-@ 0x31634 clears a stale [+0x21] latch
+  // BEFORE testing the Y band (@ 0x31638).
   if (!verdict.cursor) rop2PublishRoomCursor(c, nav, 'touchGate');
   d.rop2WorldTap = JSON.stringify({
     x: lx, y: ly, type: verdict.type, mapId: c.rop2.session.mapId,
@@ -591,7 +592,7 @@ async function runRop2WorldTapPress(c, nav, verdict, tapBase, cameraMoved) {
   const d = c.canvas.dataset;
   const hoverKind = verdict.hover?.kind ?? null;
   if (verdict.latchBusy === true) {
-    // GameFrame_KeyPressed @0x43468: the touch-posted -5 is refused while a
+    // GameFrame_KeyPressed @ 0x43468: the touch-posted -5 is refused while a
     // key stands in _iKeyCode — the Y-then-X move above stands (and its
     // hover), but no OK press runs, nothing dispatches, and the slot is
     // untouched (a camera-gated earlier touch keeps its pending press).
@@ -603,14 +604,14 @@ async function runRop2WorldTapPress(c, nav, verdict, tapBase, cameraMoved) {
   // Gate open: this frame's KeyProc presses the ONE latched -5 (a
   // camera-gated earlier touch shares the same key slot — never twice).
   c.state.world.okLatch = null;
-  // GameFrame_checkTouchPoint @0x42f68-@0x42f78 posts -5 via nBASE_KeyPressed:
+  // GameFrame_checkTouchPoint @ 0x42f68-@ 0x42f78 posts -5 via nBASE_KeyPressed:
   // updates _iBKeyCode = -5 and _lBeforClickTime, breaking double-click chain
   // (S05-05).
   rop2GameFrameKeyPressed(c.state.input.keyLatch, ROP2_KEY.OK, performance.now(), performance.now());
-  // Cursor_pressOkKey @0x30c2c: the OK motion (action 1) starts and the
+  // Cursor_pressOkKey @ 0x30c2c: the OK motion (action 1) starts and the
   // [+0x21] latch is set; the verb it latched runs when the motion ends
   // (Cursor_doingOkKey, the room frame's okDone) — with nothing latched
-  // the motion just plays out back to idle (@0x30e5c).
+  // the motion just plays out back to idle (@ 0x30e5c).
   rop2PublishRoomCursor(c, nav, 'press');
   c.state.world.okSeq += 1;
   tapBase.okSeq = c.state.world.okSeq;
@@ -655,9 +656,9 @@ async function handleRoP2WorldTap(c, lx, ly) {
     d.rop2WorldVerb = 'none:no-geometry';
     return 'world:no-geometry';
   }
-  // Cursor_forTouchMoveY @0x31618-@0x3162c: while the OK motion plays
+  // Cursor_forTouchMoveY @ 0x31618-@ 0x3162c: while the OK motion plays
   // ([+0x21] set, motion 1) the touch returns 0 before anything moves —
-  // no cursor/camera move and no -5 (GameFrame_checkTouchPoint @0x42ef4
+  // no cursor/camera move and no -5 (GameFrame_checkTouchPoint @ 0x42ef4
   // → MainFrame_initTouchPoint).
   if (c.rop2.roomCursorOkBusy?.() === true) {
     d.rop2WorldTap = JSON.stringify({ x: lx, y: ly, type: 'consume-ok-anim', mapId: session.mapId, okSeq: c.state.world.okSeq });
@@ -676,7 +677,7 @@ async function handleRoP2WorldTap(c, lx, ly) {
 /**
  * The GameFrame element owns the keypad: a started run at a room-idle frame
  * with no menu / quick menu / QuikSave modal / minigame element
- * (GameFrame_SetElementFunc @0x43368 installs GameFrame_KeyPressed +
+ * (GameFrame_SetElementFunc @ 0x43368 installs GameFrame_KeyPressed +
  * GameFrame_KeyReleased; every other element replaces both).
  * @param {any} c
  * @param {any} snap
@@ -704,7 +705,7 @@ function rop2WorldInputOpenAtIdle(c) {
 }
 
 /**
- * One GameFrame_KeyProc direction arm = Cursor_moveAndCheck @0x31c94 in a
+ * One GameFrame_KeyProc direction arm = Cursor_moveAndCheck @ 0x31c94 in a
  * native dir code with the LATCH's step.
  * @param {any} c
  * @param {number} dirCode
@@ -719,21 +720,21 @@ function rop2IdleCursorStep(c, dirCode, nowMs = readRop2WallMs(c)) {
   const step = rop2CursorMoveStep(c.state.input.keyLatch, dirCode, nowMs, {
     okAnimating: c.rop2.roomCursorOkBusy?.() === true,
     // S18-13: Cursor_moveAndCheck samples currentTime AGAIN on the slow path
-    // (@0x32068 and the other arms); a crossing 500 ms boundary around
+    // (@ 0x32068 and the other arms); a crossing 500 ms boundary around
     // 0x3208c returns without moving. Feed the independent read.
     secondNowMs: readRop2WallMs(c),
     policy: c.patchPolicy ?? ROP2_FALLBACK_POLICY,
   });
-  if (step.blocked) return 'world:step-blocked:ok-anim'; // @0x31cc8: the OK press still animates
+  if (step.blocked) return 'world:step-blocked:ok-anim'; // @ 0x31cc8: the OK press still animates
   if (step.motion && step.motion.act === 2) rop2PublishRoomCursor(c, nav, 'motion', { motion: step.motion });
   const stepped = cursorStepRoP2(dirCode, { ...nav.cursor, step: Math.abs(step.delta) }, nav.camera, nav.view, rop2WorldData(c));
   const cursor = { ...stepped.cursor };
-  delete cursor.step;
+  delete (/** @type {any} */ (cursor)).step;
   nav.cursor = cursor;
   nav.camera = stepped.camera;
   nav.hover = stepped.hover;
   rop2PublishNavCursor(c, nav);
-  // Cursor_moveX/Y's dead band moved the LIVE camera (@0x31774/@0x31428): the
+  // Cursor_moveX/Y's dead band moved the LIVE camera (@ 0x31774/@ 0x31428): the
   // room painter scrolls with it, and Cursor_drawCursor moved with the step.
   rop2PublishRoomCamera(c, nav);
   rop2PublishRoomCursor(c, nav, 'refresh', { refreshed: { edgeDir: stepped.edgeDir, hover: stepped.hover } });
@@ -746,7 +747,7 @@ function rop2IdleCursorStep(c, dirCode, nowMs = readRop2WallMs(c)) {
 }
 
 /**
- * S05-14: GameFrame_drawTimer @0x457b4..0x457b8 invokes GameFrame_KeyReleased(-5)
+ * S05-14: GameFrame_drawTimer @ 0x457b4..0x457b8 invokes GameFrame_KeyReleased(-5)
  * immediately after dispatching the warning event, clearing any held direction
  * latch and resetting held cursor motion to standby.
  * @param {any} c
@@ -763,7 +764,7 @@ function captureRop2DeferredAlarmResult(c, session, snapAlarm, isTail, firedKind
   }
   const fxArr = Array.isArray(session.effects) ? session.effects : null;
   const rejectedAlarm = firedKind === 'alarm' || firedKind === 'alarm+expiry'
-    || (fxArr ? fxArr.slice(fxBefore).some((e) => e?.type === 'timerAlarm') : false);
+    || (fxArr ? fxArr.slice(fxBefore).some(/** @param {any} e */ (e) => e?.type === 'timerAlarm') : false);
   if (!rejectedAlarm || !applyRop2WorldPatchFlag(c, 'ROP2-B17', 'GameFrame_drawTimer:defer-render-tail-alarm', { alarmMinutes: snapAlarm.min, eventId: snapAlarm.evt, fired: firedKind })) {
     return false;
   }
@@ -851,9 +852,9 @@ function runRop2PolledRoomTimer(c, s, timer2, wallAt, renderDeltaMs, isTail) {
 }
 
 /**
- * S18-06: the room Render's drawTimer poll. GameFrame_Process @0x458b4 runs
- * KeyProc at 0x458e4 BEFORE MainFrame_Render reaches GameFrame_Render @0x45850
- * and its drawTimer call @0x45880, so the latched menu/key decision of this
+ * S18-06: the room Render's drawTimer poll. GameFrame_Process @ 0x458b4 runs
+ * KeyProc at 0x458e4 BEFORE MainFrame_Render reaches GameFrame_Render @ 0x45850
+ * and its drawTimer call @ 0x45880, so the latched menu/key decision of this
  * frame must be final before the deadline is polled.
  * @param {any} c
  * @param {any} snap
@@ -917,7 +918,7 @@ function readRop2RoomTimerRenderDelta(c, s, wallAt) {
   const timerRunning = timerLoadedPositive && !timer2.paused;
   const pumpWallAnchored = c.rop2.frameSampleAt > 0;
   const hasSyncedChapAnchor = chapAnchor > 0 && !(chapAnchor > 1e11 && wallAt < 1e9);
-  // ORIGINAL-BUG P2-S02-R5-V01: GameFrame_drawTimer @0x4511c/@0x457f8..0x45834
+  // ORIGINAL-BUG P2-S02-R5-V01: GameFrame_drawTimer @ 0x4511c/@ 0x457f8..0x45834
   // compares signed second CLOCK_REALTIME sample against duration without
   // clamping negative deltas.
   const renderDeltaMs = pumpWallAnchored && timerRunning && hasSyncedChapAnchor
@@ -926,13 +927,13 @@ function readRop2RoomTimerRenderDelta(c, s, wallAt) {
 }
 
 /**
- * GameFrame_KeyProc @0x44d3c drives the room-idle keypad through the SAME
+ * GameFrame_KeyProc @ 0x44d3c drives the room-idle keypad through the SAME
  * world-cursor verbs the tap pipeline uses: '2'/'4'/'6'/'8' ->
- * Cursor_moveAndCheck @0x31c94 (dir codes DOWN 0 / LEFT 2 / RIGHT 3 /
+ * Cursor_moveAndCheck @ 0x31c94 (dir codes DOWN 0 / LEFT 2 / RIGHT 3 /
  * UP 1 — browser digits follow the host PC-numpad convention: 2 = DOWN,
- * 8 = UP), '5' -> Cursor_pressOkKey @0x30c2c (edge wins over a latched
- * hotspot, @0x30dd4), and every verb sits behind the _eventManager+0x370
- * banner + camera acceptance gate (@0x44d78 tst #0x80 / @0x44d64) exactly
+ * 8 = UP), '5' -> Cursor_pressOkKey @ 0x30c2c (edge wins over a latched
+ * hotspot, @ 0x30dd4), and every verb sits behind the _eventManager+0x370
+ * banner + camera acceptance gate (@ 0x44d78 tst #0x80 / @ 0x44d64) exactly
  * like the tap. The port previously returned on any unmapped idle key.
  * @param {any} c
  * @param {number} code
@@ -951,7 +952,7 @@ function dispatchRop2GameFrameKey(c, code) {
     case 0x36: return rop2IdleCursorStep(c, ROP2_DIR.RIGHT);
     case -5:
     case 0x35:
-      // Case 11 (-5 @0x44dc8, '5' @0x44eb0): Cursor_pressOkKey @0x45028 runs
+      // Case 11 (-5 @ 0x44dc8, '5' @ 0x44eb0): Cursor_pressOkKey @ 0x45028 runs
       // at the CURRENT cursor; the shared tail below spends the key.
       void rop2IdlePressOk(c)
         .then((v) => { c.canvas.dataset.rop2SoftkeyTap = `key:OK:${v}`; })
@@ -962,10 +963,10 @@ function dispatchRop2GameFrameKey(c, code) {
 }
 
 /**
- * GameFrame_KeyProc @0x44d3c on one idle GameFrame (the pump's room slice):
- * the camera/banner gate keeps the key latched (@0x44d84), a direction key
- * runs Cursor_moveAndCheck (table @0x44dc8-@0x44dd8 and the '2'/'4'/'6'/'8'
- * rows @0x44ea0-0x44eb4), and the tail (@0x44ef8) keeps a HELD direction
+ * GameFrame_KeyProc @ 0x44d3c on one idle GameFrame (the pump's room slice):
+ * the camera/banner gate keeps the key latched (@ 0x44d84), a direction key
+ * runs Cursor_moveAndCheck (table @ 0x44dc8-@ 0x44dd8 and the '2'/'4'/'6'/'8'
+ * rows @ 0x44ea0-0x44eb4), and the tail (@ 0x44ef8) keeps a HELD direction
  * latched for the next frame.
  * @param {any} c
  * @param {any} snap
@@ -983,8 +984,8 @@ function rop2GameFrameKeyProcFrame(c, snap) {
   let verdict = 'spent';
   try {
     if (ROP2_GF_DEFERRED_KEYS.has(code)) {
-      // The element-changing arms spend the key first (@0x44ee8 / tail
-      // @0x44f3c `str NOKEY`): the new element never sees it.
+      // The element-changing arms spend the key first (@ 0x44ee8 / tail
+      // @ 0x44f3c `str NOKEY`): the new element never sees it.
       const tail = rop2GameFrameKeyProcTail(latch);
       verdict = rop2GameFrameKeyArm(c, code);
       c.canvas.dataset.rop2GameFrameKey = `${verdict}:${tail}`;
@@ -992,7 +993,7 @@ function rop2GameFrameKeyProcFrame(c, snap) {
       return verdict;
     }
     verdict = dispatchRop2GameFrameKey(c, code);
-  } catch (error) {
+  } catch (/** @type {any} */ error) {
     c.canvas.dataset.rop2HostError = String(error?.message ?? error);
   }
   const tail = rop2GameFrameKeyProcTail(latch);
@@ -1055,21 +1056,21 @@ function openRop2QuickMenuWithArm(c, wasChapterRunning) {
 
 /**
  * GameFrame_KeyProc's non-direction, non-OK arms on the frame that processes
- * the latched key (table @0x44d9c, index code+0x10):
- *    -16  @0x44ec4 TimerPause(1)+PlaytimePause(1) → GameMenu_OnMsgOpen(-1)
- *    '7'/'9' @0x44eb8/@0x44ec0 → same pause → GameMenu_OpenShortMenu
- *    '0'  @0x44e9c → QuikSave_OnMsgOpen(0) @0x44f7c
- *    '1'  @0x44f50 GameData_initUseChar + Cursor_changeCursor(0)
- *    '3'  @0x44fbc TimerPause(1) + QuickMenu_OnMsgOpen(1,1)
- *    '*'  @0x44f94 the situation event (situOn gate).
+ * the latched key (table @ 0x44d9c, index code+0x10):
+ *    -16  @ 0x44ec4 TimerPause(1)+PlaytimePause(1) → GameMenu_OnMsgOpen(-1)
+ *    '7'/'9' @ 0x44eb8/@ 0x44ec0 → same pause → GameMenu_OpenShortMenu
+ *    '0'  @ 0x44e9c → QuikSave_OnMsgOpen(0) @ 0x44f7c
+ *    '1'  @ 0x44f50 GameData_initUseChar + Cursor_changeCursor(0)
+ *    '3'  @ 0x44fbc TimerPause(1) + QuickMenu_OnMsgOpen(1,1)
+ *    '*'  @ 0x44f94 the situation event (situOn gate).
  * @param {any} c
  * @param {number} code
  * @returns {string}
  */
 function rop2GameFrameKeyArm(c, code) {
-  const fail = (error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); };
-  const later = (label, promise) => {
-    void promise.then((v) => { c.canvas.dataset.rop2SoftkeyTap = `key:${label}:${v}`; }).catch(fail);
+  const fail = /** @param {any} error */ (error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); };
+  const later = /** @param {any} label @param {any} promise */ (label, promise) => {
+    void promise.then(/** @param {any} v */ (v) => { c.canvas.dataset.rop2SoftkeyTap = `key:${label}:${v}`; }).catch(fail);
     return `${label === 'CLR' ? 'menu' : label}-pending`;
   };
   let wasChapterRunning = false;
@@ -1078,7 +1079,7 @@ function rop2GameFrameKeyArm(c, code) {
   switch (code) {
     case -16: {
       const p = typeof c.openRoP2NativeMenu === 'function' ? c.openRoP2NativeMenu() : Promise.resolve(false);
-      return later('CLR', p.then((v) => (v ? 'menu-notebook' : 'consume-menu-locked')));
+      return later('CLR', p.then(/** @param {any} v */ (v) => (v ? 'menu-notebook' : 'consume-menu-locked')));
     }
     case 0x37:
     case 0x39: {
@@ -1096,8 +1097,8 @@ function rop2GameFrameKeyArm(c, code) {
 
 /**
  * A phone key went up: nBASE_KeyReleased of the element that owns the frame —
- * MiniGame_KeyReleased @0x64104 / GameFrame_KeyReleased @0x45068; every other
- * element installs MainFrame_NullKey @0x5b888 (a key held across an
+ * MiniGame_KeyReleased @ 0x64104 / GameFrame_KeyReleased @ 0x45068; every other
+ * element installs MainFrame_NullKey @ 0x5b888 (a key held across an
  * event/menu handoff stays latched).
  * @param {any} c
  * @returns {string}
@@ -1106,16 +1107,16 @@ function rop2KeyReleaseRoute(c) {
   const d = c.canvas.dataset;
   const policy = c.patchPolicy ?? ROP2_FALLBACK_POLICY;
   if (c.state.mini.active) {
-    // S13-R2-03 / S13-R3-02: LoadFrame_SetElementFunc @0x5b540..@0x5b578
-    // installs MainFrame_NullKey until the loadWhat-6 timerCB (@0x68c80/
-    // @0x68c84) installs MiniGame_SetElementFunc @0x67d40 and finishes its
+    // S13-R2-03 / S13-R3-02: LoadFrame_SetElementFunc @ 0x5b540..@ 0x5b578
+    // installs MainFrame_NullKey until the loadWhat-6 timerCB (@ 0x68c80/
+    // @ 0x68c84) installs MiniGame_SetElementFunc @ 0x67d40 and finishes its
     // first MiniGame_Render; once that visible intro render finishes,
-    // MiniGame_KeyReleased @0x64104 owns releases.
+    // MiniGame_KeyReleased @ 0x64104 owns releases.
     if (c.state.mini.active.slices === 0 && !c.state.mini.active.firstRenderDone) {
       d.rop2KeyRelease = 'minigame-load';
       return 'minigame-load';
     }
-    rop2MiniGameKeyReleased(c.state.input.keyLatch, { policy });
+    rop2MiniGameKeyReleased(c.state.input.keyLatch, /** @type {any} */ ({ policy }));
     d.rop2KeyRelease = 'minigame';
     return 'minigame';
   }
@@ -1135,9 +1136,9 @@ function rop2KeyReleaseRoute(c) {
     d.rop2KeyRelease = 'null-key';
     return 'null-key';
   }
-  rop2GameFrameKeyReleased(c.state.input.keyLatch, { policy });
-  // Cursor_getCursorMot()==2 → setStandbyMot @0x450f0; getBCursorMot()
-  // ==2 → defMotBefCursor @0x450d4.
+  rop2GameFrameKeyReleased(c.state.input.keyLatch, /** @type {any} */ ({ policy }));
+  // Cursor_getCursorMot()==2 → setStandbyMot @ 0x450f0; getBCursorMot()
+  // ==2 → defMotBefCursor @ 0x450d4.
   const vis = c.rop2.roomCursorVisual?.() ?? null;
   const nav = c.state.world.nav;
   if (vis && (vis.motion === 2 || vis.savedMotion === 2) && nav) {
@@ -1149,9 +1150,9 @@ function rop2KeyReleaseRoute(c) {
 }
 
 /**
- * GameFrame_KeyProc '1' @0x44f50: `bl GameData_initUseChar @0x40090` +
- * `Cursor_changeCursor(0) @0x30198` — FIRST the diverted item-use actor
- * re-homes on the hero (`strb hero,[_useData,#3]` @0x400ac), THEN the armed
+ * GameFrame_KeyProc '1' @ 0x44f50: `bl GameData_initUseChar @ 0x40090` +
+ * `Cursor_changeCursor(0) @ 0x30198` — FIRST the diverted item-use actor
+ * re-homes on the hero (`strb hero,[_useData,#3]` @ 0x400ac), THEN the armed
  * item-use/give cursor drops back to inspect (mode 0) at the SAME world
  * position and re-latches the hotspot. The host owns the nav cursor's
  * mode/armed fields; the actor half lands on the session here and is
@@ -1166,14 +1167,14 @@ function rop2IdleCursorReset(c) {
   const g = c.rop2.session?.game;
   if (!g) return 'world:no-game';
 
-  // GameData_initUseChar @0x40090 (called BEFORE Cursor_changeCursor @0x44f58):
+  // GameData_initUseChar @ 0x40090 (called BEFORE Cursor_changeCursor @ 0x44f58):
   // re-home item-use actor on the hero unconditionally before cursor guards.
   if (Number.isInteger(g.heroChar) && g.useDataChar !== g.heroChar) {
     g.useDataChar = g.heroChar;
     c.rop2.session.effects.push({ type: 'cursorType', mapId: c.rop2.session.mapId, cursorType: g.cursorType, via: 'idleKey1', useDataChar: g.useDataChar });
   }
 
-  // Cursor_changeCursor @0x30198: shown and foot (type 2) guards.
+  // Cursor_changeCursor @ 0x30198: shown and foot (type 2) guards.
   const vis = c.rop2.roomCursorVisual?.() ?? null;
   if (vis && vis.type === 2) return 'world:cursor-reset:foot';
 
@@ -1187,24 +1188,24 @@ function rop2IdleCursorReset(c) {
   g.cursorType = nextType;
   g.liveCursorType = nextType;
   nav.cursor = { ...nav.cursor, type: nextType };
-  // Cursor_changeCursor @0x301f0-@0x301f4: with item index -1 the native
+  // Cursor_changeCursor @ 0x301f0-@ 0x301f4: with item index -1 the native
   // stores the (always 0) type and returns BEFORE Cursor_setCursorMot, so a
   // running examine animation keeps its motion and the [+0x21] OK latch and
-  // its last drawn frame still runs Cursor_doingOkKey (@0x31124) →
+  // its last drawn frame still runs Cursor_doingOkKey (@ 0x31124) →
   // EventMgr_OnEventMsgOkKey. Only a retained item reaches the motion reset
-  // (@0x301f8-0x30208). The move-tail refresh is not part of
+  // (@ 0x301f8-0x30208). The move-tail refresh is not part of
   // Cursor_changeCursor either: it would re-run checkMapEdge/checkObject and
   // could reset the same motion.
   // ORIGINAL-BUG P2-S05-R2-06: the stale +0x21 latch makes every following OK
   // key dead until the cursor moves or a touch arrives.
   if (hasEquippedItem) {
-    // Cursor_changeCursor @0x30198 is NOT a Cursor_moveX/Y tail: it never
+    // Cursor_changeCursor @ 0x30198 is NOT a Cursor_moveX/Y tail: it never
     // runs Cursor_checkMapEdge/Cursor_checkObject and never writes
     // cursor[+0x21]. The examine animation it cancels therefore keeps its OK
     // latch; only a later real movement/touch helper clears it
-    // (Cursor_moveAndCheck @0x31cb8-@0x31cd4,
-    // Cursor_forTouchMoveY @0x31618-@0x31634). A movement-style refresh here
-    // would drop the latch at @0x31cd0 (port cursorVisualMoveRoP2).
+    // (Cursor_moveAndCheck @ 0x31cb8-@ 0x31cd4,
+    // Cursor_forTouchMoveY @ 0x31618-@ 0x31634). A movement-style refresh here
+    // would drop the latch at @ 0x31cd0 (port cursorVisualMoveRoP2).
     if (typeof c.rop2.toggleRoomCursorType === 'function') {
       c.rop2.toggleRoomCursorType(nextType);
     } else if (typeof c.rop2.setRoomCursorType === 'function') {
@@ -1220,7 +1221,7 @@ function rop2IdleCursorReset(c) {
 
 /**
  * [p2-F1] p2c-situ-zone-never-armed: the native _isSituOn byte —
- * GameData_checkSituSwOn @0x41b70 = getEachSituSwitch(Map_getMapIndex()).
+ * GameData_checkSituSwOn @ 0x41b70 = getEachSituSwitch(Map_getMapIndex()).
  * @param {any} c
  * @returns {boolean}
  */
@@ -1230,20 +1231,20 @@ function rop2SituOn(c) {
 }
 
 /**
- * SP4: the '*' KeyProc arm @0x44f94 pauses the chapter BEFORE its gate check —
- * even a gated-off key folds one frame (the next idle tick's @0x45948 resume
+ * SP4: the '*' KeyProc arm @ 0x44f94 pauses the chapter BEFORE its gate check —
+ * even a gated-off key folds one frame (the next idle tick's @ 0x45948 resume
  * edge lifts it).
- * S05-01: GameFrame_KeyProc @0x44f94..0x44f98 calls GameFrame_TimerPause(1)
- * @0x430c0 before testing _isSituOn @0x44fa4; TimerPause samples
- * MC_knlCurrentTime @0x43104 and banks accumulated + now - anchor
- * @0x4310c..@0x4311c.
+ * S05-01: GameFrame_KeyProc @ 0x44f94..0x44f98 calls GameFrame_TimerPause(1)
+ * at 0x430c0 before testing _isSituOn @ 0x44fa4; TimerPause samples
+ * MC_knlCurrentTime @ 0x43104 and banks accumulated + now - anchor
+ * at 0x4310c..@ 0x4311c.
  * @param {any} c
  * @returns {boolean}
  */
 function foldRop2SituPause(c) {
-  // SP4: the '*' KeyProc arm @0x44f94 pauses the chapter BEFORE its gate check.
-  // S05-01: GameFrame_TimerPause @0x430c0 samples MC_knlCurrentTime and banks
-  // accumulated + now - anchor @0x4310c..@0x4311c.
+  // SP4: the '*' KeyProc arm @ 0x44f94 pauses the chapter BEFORE its gate check.
+  // S05-01: GameFrame_TimerPause @ 0x430c0 samples MC_knlCurrentTime and banks
+  // accumulated + now - anchor @ 0x4310c..@ 0x4311c.
   const t2 = c.rop2.session?.game?.timer2;
   const chapterRunning = (c.rop2.session?.gamePack?.id ?? 2) === 2 && !!(t2 && t2.loaded && t2.limitMs > 0 && !t2.paused);
   let foldedPauseSample = false;
@@ -1266,8 +1267,8 @@ function foldRop2SituPause(c) {
 }
 
 /**
- * GameFrame_KeyProc '*' @0x44f94 / checkTouchPoint @0x42f08: situOn-gated
- * `checkAndDoEvent(-1, 0xb)` @0x3f938 — printDir -1 (255), event 11.
+ * GameFrame_KeyProc '*' @ 0x44f94 / checkTouchPoint @ 0x42f08: situOn-gated
+ * `checkAndDoEvent(-1, 0xb)` @ 0x3f938 — printDir -1 (255), event 11.
  * @param {any} c
  * @returns {Promise<string>}
  */
@@ -1332,8 +1333,8 @@ function armRop2IdleOkHotspot(c, nav, okSeq, hover) {
 }
 
 /**
- * Cursor_pressOkKey @0x30c2c at the CURRENT cursor: an eligible edge wins over
- * a latched hotspot (Cursor_doingOkKey @0x30dd4).
+ * Cursor_pressOkKey @ 0x30c2c at the CURRENT cursor: an eligible edge wins over
+ * a latched hotspot (Cursor_doingOkKey @ 0x30dd4).
  * @param {any} c
  * @returns {Promise<string>}
  */
@@ -1342,13 +1343,13 @@ async function rop2IdlePressOk(c) {
   if (rop2WorldNavStale(c)) rop2ResetWorldNav(c);
   const nav = c.state.world.nav;
   if (!nav) return 'world:no-geometry';
-  // Cursor_pressOkKey @0x30c44-0x30c4c: ANY nonzero [+0x21] latch returns at
-  // once before Cursor_checkObject (@0x30c50).
+  // Cursor_pressOkKey @ 0x30c44-0x30c4c: ANY nonzero [+0x21] latch returns at
+  // once before Cursor_checkObject (@ 0x30c50).
   if (c.rop2.roomCursorOkBusy?.() === true || (c.rop2.roomCursorVisual?.()?.okLatch ?? 0) !== 0) return 'world:ok-latched';
   const world = rop2WorldData(c);
   const d = c.canvas.dataset;
-  // Cursor_pressOkKey @0x30c50 runs Cursor_checkObject @0x306fc at the CURRENT
-  // cursor BEFORE setCursorMot(100,1,0) @0x30c60 and [+0x21] := 1 @0x30c6c.
+  // Cursor_pressOkKey @ 0x30c50 runs Cursor_checkObject @ 0x306fc at the CURRENT
+  // cursor BEFORE setCursorMot(100,1,0) @ 0x30c60 and [+0x21] := 1 @ 0x30c6c.
   const edgeDir = nav.cursor.edgeDir ?? ROP2_EDGE_NONE;
   const hover = hitTestRoP2(nav.cursor, {
     doors: world.doors ?? [], objects: world.objects ?? [], zones: world.zones ?? [], edgeDir,
@@ -1357,7 +1358,7 @@ async function rop2IdlePressOk(c) {
   if (edgeDir === ROP2_EDGE_NONE) nav.cursor = { ...nav.cursor, eventId: hover.eventId };
   nav.hover = hover;
   rop2PublishRoomCursor(c, nav, 'refresh', { refreshed: { edgeDir, hover, objectOnly: true } });
-  rop2PublishRoomCursor(c, nav, 'press'); // Cursor_pressOkKey @0x30c60 setCursorMot(100,1,0) + [+0x21] := 1
+  rop2PublishRoomCursor(c, nav, 'press'); // Cursor_pressOkKey @ 0x30c60 setCursorMot(100,1,0) + [+0x21] := 1
   c.state.world.okSeq += 1;
   const okSeq = c.state.world.okSeq;
   rop2PublishWorldGate(c, null, { accepted: true });
@@ -1374,14 +1375,14 @@ async function rop2IdlePressOk(c) {
  * @returns {void}
  */
 function foldRop2OkDoneChapterClock(c, session) {
-  // Cursor_doingOkKey @0x30dd4 calls TimerPause(1) at @0x30e10 (hotspot) and
-  // @0x30e7c (edge) before the event dispatch; an already paused timer is a
-  // no-op (@0x430dc-@0x430e4).
+  // Cursor_doingOkKey @ 0x30dd4 calls TimerPause(1) at @ 0x30e10 (hotspot) and
+  // @ 0x30e7c (edge) before the event dispatch; an already paused timer is a
+  // no-op (@ 0x430dc-@ 0x430e4).
   const t2 = session?.game?.timer2;
   if (!(t2 && t2.loaded && t2.limitMs > 0 && !t2.paused)) return;
   const chapStart = readRop2WorldClockAnchor(c);
   // ORIGINAL-BUG P2-S17-R4-03: TimerPause banks the signed ftime delta elapsed
-  // + now - anchor (@0x4310c-@0x4311c) with no clamp.
+  // + now - anchor (@ 0x4310c-@ 0x4311c) with no clamp.
   const chapFracMs = chapStart > 0
     ? clampRop2WorldWallDelta(c, readRop2WallMs(c) - chapStart, 'Cursor_doingOkKey:clamp-negative-chapter-delta') : 0;
   if (chapFracMs !== 0) {
@@ -1420,13 +1421,13 @@ async function dispatchRop2WorldOkDone(c, session, pending) {
 }
 
 /**
- * Cursor_doingOkKey @0x30dd4 — the room frame whose Cursor_drawCursor drew the
+ * Cursor_doingOkKey @ 0x30dd4 — the room frame whose Cursor_drawCursor drew the
  * OK motion's last cell (boot.takeRoomCursorOkDone): an eligible edge
  * ([+0x1e] != 100) → TimerPause(1) + Cursor_changeMapCursorDir →
  * EventMgr_onMsgMoveEdge (moveEdge); else a latched id ([+0x1c] != -999) →
  * TimerPause(1) + EventMgr_OnEventMsgOkKey (checkAndDoEvent(2, id)),
- * _iSpaceFrm := 4 when it ran (@0x30e28-0x30e34). The verb was taken at the
- * press. A map load in between re-inits the cursor ([+0x21] := 0 @0x31348) —
+ * _iSpaceFrm := 4 when it ran (@ 0x30e28-0x30e34). The verb was taken at the
+ * press. A map load in between re-inits the cursor ([+0x21] := 0 @ 0x31348) —
  * nothing runs.
  * @param {any} c
  * @returns {void}
@@ -1441,16 +1442,16 @@ function rop2RunWorldOkDone(c) {
   const session = c.rop2.session;
   if (session.mapId !== pending.mapId || (session.camFx ?? null) !== pending.block) return;
   // S11-05: this dispatch runs in the render phase of the confirming GameFrame
-  // frame (Cursor_drawCursor @0x31170 -> Cursor_doingOkKey @0x30dd4 ->
-  // EventMgr_OnEventMsgOkKey @0x3f9e8). The EventMgr renderer installed by it
+  // frame (Cursor_drawCursor @ 0x31170 -> Cursor_doingOkKey @ 0x30dd4 ->
+  // EventMgr_OnEventMsgOkKey @ 0x3f9e8). The EventMgr renderer installed by it
   // is painted on the NEXT MainFrame_Render, never in this GameFrame pass.
   c.state.world.renderOwnedEventPending = true;
-  // S03-V01: Map_drawMap @0x5f0a8 walked the room background, objects, FGI,
-  // flashlight and cursor sprite BEFORE Cursor_drawCursor @0x31124/@0x31170
-  // entered Cursor_doingOkKey @0x30dd4. Snapshot the pre-cursor world state
+  // S03-V01: Map_drawMap @ 0x5f0a8 walked the room background, objects, FGI,
+  // flashlight and cursor sprite BEFORE Cursor_drawCursor @ 0x31124/@ 0x31170
+  // entered Cursor_doingOkKey @ 0x30dd4. Snapshot the pre-cursor world state
   // so this slice's GameFrame repaint keeps the already-drawn room objects.
   c.rop2?.capturePreRenderDispatch?.('cursor');
-  // S05-15: EventMgr_onConditions reads Cursor_getCursorType @0x303b0 (+0x12)
+  // S05-15: EventMgr_onConditions reads Cursor_getCursorType @ 0x303b0 (+0x12)
   // which is 2 for foot (open door / edge). Sync live cursor type to session.
   const liveCursor = c.rop2.roomCursorVisual?.() ?? null;
   if (liveCursor && Number.isInteger(liveCursor.type) && session.game) {
@@ -1465,8 +1466,8 @@ function rop2RunWorldOkDone(c) {
 
 /**
  * Press a camera-gated touch OK once GameFrame_KeyProc's gate opens: only at an
- * idle GameFrame, only with camera state back at 0 (@0x44d64), and never over a
- * tap already in flight. The press is Cursor_pressOkKey @0x30c2c at the cursor
+ * idle GameFrame, only with camera state back at 0 (@ 0x44d64), and never over a
+ * tap already in flight. The press is Cursor_pressOkKey @ 0x30c2c at the cursor
  * as it stands NOW.
  * @param {any} c
  * @param {any} snap
@@ -1505,17 +1506,17 @@ async function deliverRop2DrainIdlePickup(c) {
  * The shared post-dispatch tail (op46 yield pump + map-mirror + repaint), the
  * keyboard OK mirror of handleRoP2WorldTap's dispatch block.
  *
- * S21-06: EventMgr_checkAndDoEvent @0x3f938 runs ONE initial
- * EventMgr_tickEvent @0x3f96c and installs EventMgr @0x3f980; the old
- * GameFrame_Render @0x45858 returns from Map_drawMap into its own UI tail and
- * never re-dispatches MainFrame_Render (GameFrame_Render @0x45850 ->
- * drawTimer @0x45880), so a cursor-tail dispatch (Cursor_drawCursor @0x31124
- * -> Cursor_doingOkKey @0x30dd4 -> OnEventMsgOkKey @0x3f9e8) leaves the new
+ * S21-06: EventMgr_checkAndDoEvent @ 0x3f938 runs ONE initial
+ * EventMgr_tickEvent @ 0x3f96c and installs EventMgr @ 0x3f980; the old
+ * GameFrame_Render @ 0x45858 returns from Map_drawMap into its own UI tail and
+ * never re-dispatches MainFrame_Render (GameFrame_Render @ 0x45850 ->
+ * drawTimer @ 0x45880), so a cursor-tail dispatch (Cursor_drawCursor @ 0x31124
+ * -> Cursor_doingOkKey @ 0x30dd4 -> OnEventMsgOkKey @ 0x3f9e8) leaves the new
  * owner's first Render for the NEXT timer callback. The port must not tick the
- * VM here: a public tick() steps MainFrame (@0x5bfb4) and charges 50 ms of play
+ * VM here: a public tick() steps MainFrame (@ 0x5bfb4) and charges 50 ms of play
  * time that no native frame ran. `destinationRender` covers the one
  * Process-phase owner swap (the '*' KeyProc arm dispatches synchronously at
- * @0x44f94): that callback's Render IS EventMgr_Render, which services the wait
+ * at 0x44f94): that callback's Render IS EventMgr_Render, which services the wait
  * once — the same seam vm.js uses after a loader Process.
  * @param {any} c
  * @param {{ verbLabel: string, kind: any, trigger: any, eventId: any, mapBefore: number, effectsBefore: number, dispatched: any, okSeq?: number | null, destinationRender?: boolean }} args
@@ -1526,8 +1527,8 @@ async function rop2DrainWorldDispatch(c, args) {
   const session = c.rop2.session;
   const d = c.canvas.dataset;
   if (destinationRender && dispatched === true) {
-    // EventMgr_Render @0x3fb08 ticks the wait it inherited once in this
-    // callback (EventMgr_tickEvent @0x3fa04); a rejected dispatch installs no
+    // EventMgr_Render @ 0x3fb08 ticks the wait it inherited once in this
+    // callback (EventMgr_tickEvent @ 0x3fa04); a rejected dispatch installs no
     // owner, so the old Render keeps the frame.
     try {
       if (session.skipping === true) c.rop2VmFn('tickSkipping').call(session);
@@ -1549,7 +1550,7 @@ async function rop2DrainWorldDispatch(c, args) {
     dispatched: dispatched === true,
     mapBefore, mapAfter,
     waitAfter: session.wait ?? null,
-    effects: session.effects.slice(effectsBefore).map((e) => e.type).slice(0, 24),
+    effects: session.effects.slice(effectsBefore).map(/** @param {any} e */ (e) => e.type).slice(0, 24),
     okSeq,
   });
   c.state.world.pendingDispatch = (dispatched === true && mapAfter === mapBefore
@@ -1584,7 +1585,7 @@ function rop2FinishWorldDispatchJournal(c) {
     verb: pending.verbLabel, kind: pending.kind, trigger: pending.trigger, eventId: pending.eventId,
     dispatched: true, mapBefore: pending.mapBefore, mapAfter: session.mapId,
     waitAfter: null, completed: true, okSeq: pending.okSeq ?? null,
-    effects: session.effects.slice(pending.effectsBefore).map((e) => e.type).slice(0, 48),
+    effects: session.effects.slice(pending.effectsBefore).map(/** @param {any} e */ (e) => e.type).slice(0, 48),
   });
 }
 
@@ -1604,7 +1605,7 @@ function finishRop2WorldDispatchMapChange(c, pending, session) {
     verb: pending.verbLabel, kind: pending.kind, trigger: pending.trigger, eventId: pending.eventId,
     dispatched: true, mapBefore: pending.mapBefore, mapAfter: session.mapId,
     waitAfter: null, completed: true, okSeq: pending.okSeq ?? null,
-    effects: session.effects.slice(rebuilt ? 0 : pending.effectsBefore).map((e) => e.type).slice(0, 48),
+    effects: session.effects.slice(rebuilt ? 0 : pending.effectsBefore).map(/** @param {any} e */ (e) => e.type).slice(0, 48),
   });
   if (rop2WorldNavStale(c)) rop2ResetWorldNav(c);
 }
@@ -1618,29 +1619,29 @@ export function createRop2WorldInputHost(c) {
   const api = {
     rop2WorldCameraState: () => rop2WorldCameraState(c),
     rop2ResetWorldNav: () => rop2ResetWorldNav(c),
-    rop2BindNavToVmBlocks: (nav, session) => rop2BindNavToVmBlocks(c, nav, session),
+    rop2BindNavToVmBlocks: /** @param {any} nav @param {any} session */ (nav, session) => rop2BindNavToVmBlocks(c, nav, session),
     rop2WorldNavStale: () => rop2WorldNavStale(c),
-    rop2PublishRoomCursor: (nav, verb, extra) => rop2PublishRoomCursor(c, nav, verb, extra),
-    rop2PublishRoomCamera: (nav) => rop2PublishRoomCamera(c, nav),
+    rop2PublishRoomCursor: /** @param {any} nav @param {any} verb @param {any} extra */ (nav, verb, extra) => rop2PublishRoomCursor(c, nav, verb, extra),
+    rop2PublishRoomCamera: /** @param {any} nav */ (nav) => rop2PublishRoomCamera(c, nav),
     rop2WorldObjects: () => rop2WorldObjects(c),
     rop2WorldData: () => rop2WorldData(c),
-    rop2PublishWorldGate: (reason, options) => rop2PublishWorldGate(c, reason, options),
-    handleRop2WorldTap: (lx, ly) => handleRoP2WorldTap(c, lx, ly),
+    rop2PublishWorldGate: /** @param {any} reason @param {any} options */ (reason, options) => rop2PublishWorldGate(c, reason, options),
+    handleRop2WorldTap: /** @param {any} lx @param {any} ly */ (lx, ly) => handleRoP2WorldTap(c, lx, ly),
     rop2WorldInputOpenAtIdle: () => rop2WorldInputOpenAtIdle(c),
-    rop2PublishNavCursor: (nav) => rop2PublishNavCursor(c, nav),
-    rop2IdleCursorStep: (dirCode, nowMs) => rop2IdleCursorStep(c, dirCode, nowMs),
-    rop2GameFrameOwnsKeys: (snap) => rop2GameFrameOwnsKeys(c, snap),
-    rop2PollRoomTimerAfterInput: (snap) => rop2PollRoomTimerAfterInput(c, snap),
-    rop2GameFrameKeyProcFrame: (snap) => rop2GameFrameKeyProcFrame(c, snap),
-    rop2GameFrameKeyArm: (code) => rop2GameFrameKeyArm(c, code),
+    rop2PublishNavCursor: /** @param {any} nav */ (nav) => rop2PublishNavCursor(c, nav),
+    rop2IdleCursorStep: /** @param {any} dirCode @param {any} nowMs */ (dirCode, nowMs) => rop2IdleCursorStep(c, dirCode, nowMs),
+    rop2GameFrameOwnsKeys: /** @param {any} snap */ (snap) => rop2GameFrameOwnsKeys(c, snap),
+    rop2PollRoomTimerAfterInput: /** @param {any} snap */ (snap) => rop2PollRoomTimerAfterInput(c, snap),
+    rop2GameFrameKeyProcFrame: /** @param {any} snap */ (snap) => rop2GameFrameKeyProcFrame(c, snap),
+    rop2GameFrameKeyArm: /** @param {any} code */ (code) => rop2GameFrameKeyArm(c, code),
     rop2KeyReleaseRoute: () => rop2KeyReleaseRoute(c),
     rop2IdleCursorReset: () => rop2IdleCursorReset(c),
     rop2SituOn: () => rop2SituOn(c),
     rop2IdleSituEvent: () => rop2IdleSituEvent(c),
     rop2IdlePressOk: () => rop2IdlePressOk(c),
     rop2RunWorldOkDone: () => rop2RunWorldOkDone(c),
-    rop2ReplayLatchedWorldOk: (snap) => rop2ReplayLatchedWorldOk(c, snap),
-    rop2DrainWorldDispatch: (args) => rop2DrainWorldDispatch(c, args),
+    rop2ReplayLatchedWorldOk: /** @param {any} snap */ (snap) => rop2ReplayLatchedWorldOk(c, snap),
+    rop2DrainWorldDispatch: /** @param {any} args */ (args) => rop2DrainWorldDispatch(c, args),
     rop2FinishWorldDispatchJournal: () => rop2FinishWorldDispatchJournal(c),
   };
   Object.assign(c, api);

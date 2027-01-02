@@ -1,4 +1,5 @@
-/** RoP2 host ADAPTER — SAVE STORAGE (the ONLY localStorage touchpoint for
+// @ts-check
+/* RoP2 host ADAPTER — SAVE STORAGE (the ONLY localStorage touchpoint for
  *  game pack 2).
  *
  * Transport over the pure native codec src/game/rop2/saves.js: the 508-byte
@@ -42,10 +43,16 @@ import { safeBrowserStorage } from '../../../../storage/safe-storage.js';
 import { makePublisher, callSeam, jsonCap } from '../../../../platform/shell/surface-contract.js';
 import { applyRoP2Patch, resolveRoP2PatchPolicy } from '../../core/patches/policy.js';
 
+/**
+ * @typedef {any} RoP2SavesCtx
+ * @typedef {any} RoP2SavesDeps
+ * @typedef {any} RoP2SavesState
+ */
+
 const NATIVE_RUN_FORMAT = 'roomofprey2-native-save-v1';
 const NATIVE_OPTION_FORMAT = 'roomofprey2-native-sob-v1';
 
-/** ROP2-B18 (S11-R7-01): the delayed-pickup queue for a full 12-slot bag is
+/* ROP2-B18 (S11-R7-01): the delayed-pickup queue for a full 12-slot bag is
  *  web-only state — the native 508-byte "at" and 25-byte "ia" records have
  *  no lane for it (their byte contracts are unchanged). Patched runs carry
  *  it as ONE extra field inside the existing run envelope (no new storage
@@ -58,32 +65,50 @@ const NATIVE_OPTION_FORMAT = 'roomofprey2-native-sob-v1';
  *  time; persistence is the same patch's continuation, not a new site). */
 const PENDING_BAG_PICKUPS_FIELD = 'pendingBagPickups';
 
+/**
+ * @param {any} policy
+ * @returns {boolean}
+ */
 function b18Enabled(policy) {
   const p = resolveRoP2PatchPolicy(policy);
   return typeof p?.isEnabled === 'function' && p.isEnabled('ROP2-B18') === true;
 }
 
+/**
+ * @param {any} raw
+ * @param {any} policy
+ * @returns {any[]}
+ */
 function validatedPendingBagPickups(raw, policy) {
   return b18Enabled(policy) ? normalizePendingBagPickups(raw) : [];
 }
 
-/** The envelope fragment carrying a validated queue (omitted when empty, so
+/* The envelope fragment carrying a validated queue (omitted when empty, so
  *  a successful rewrite also clears any stale field from a prior envelope). */
+/**
+ * @param {any} raw
+ * @param {any} policy
+ * @returns {any}
+ */
 function pendingBagPickupsField(raw, policy) {
   const queue = validatedPendingBagPickups(raw, policy);
   return queue.length > 0 ? { [PENDING_BAG_PICKUPS_FIELD]: queue } : {};
 }
 
-/** ROP2-B19 storage-read gate (quiet, like `b18Enabled`): a getItem that
+/* ROP2-B19 storage-read gate (quiet, like `b18Enabled`): a getItem that
  *  THREW (P2-10) is a transient refusal, never proof of absence — patched
  *  read/modify/write paths must fail closed instead of overwriting the
  *  unread record, while strict-original keeps the native load-failure arm. */
+/**
+ * @param {any} policy
+ * @returns {boolean}
+ */
 function b19Enabled(policy) {
   const p = resolveRoP2PatchPolicy(policy);
   return typeof p?.isEnabled === 'function' && p.isEnabled('ROP2-B19') === true;
 }
 
-/** `_lRankTime @0x97fa8` after GameData_extern_init: 99:59:59.000, the "no
+/* `_lRankTime @0x97fa8` after GameData_extern_init: 99:59:59.000, the "no
  *  rank yet" worst-time default (Unicorn probe: the forced S=4 on the
  *  missing-"at" title writes 359999000; initSwitch never touches the
  *  lane). A live run always overwrites it (New Game zeroes it @0x42888,
@@ -93,23 +118,31 @@ const NATIVE_INIT_RANK_TIME_MS = 359999000;
 
 /* ---------------------------------- run-record projection (the save seam) -- */
 
-/** The raw `_switchNPC @0xa1360` bank for the record (+0x90, 251 B memcpy
+/* The raw `_switchNPC @0xa1360` bank for the record (+0x90, 251 B memcpy
  *  @0x418b4). [round-2 item 3] The live store IS that bank (`game.npcBytes`,
  *  rows keyed by the ROOM's backdrop slot exactly as `GameData_setSwitchNpc
  *  @0x4046c` keys them — every scene drawn on a room shares its rows), so the
  *  projection is the bank at full width; nothing is folded or dropped. */
+/**
+ * @param {any} session
+ * @returns {any}
+ */
 export function npcBankFromContainer(session) {
   return npcSwitchBank(session?.game);
 }
 
-/** The load-side inverse: `GameData_LoadGame @0x42514` restores all 251 RAM
+/* The load-side inverse: `GameData_LoadGame @0x42514` restores all 251 RAM
  *  bytes verbatim (the entry replay `GameData_setNpcObjectIdx @0x41d30` then
  *  reads them — vm-rop2 _applyLoaderReplays). Returns the live-store bank. */
+/**
+ * @param {any} bank
+ * @returns {any}
+ */
 export function containerFromNpcBank(bank) {
-  return npcSwitchBank({ npcBytes: Array.from(bank ?? []) });
+  return npcSwitchBank(/** @type {any} */ ({ npcBytes: Array.from(bank ?? []) }));
 }
 
-/**
+/*
  * Project a live RoP2 session onto the codec-shaped 27-field run-record object
  * (`RUN_SAVE_FIELDS`, `src/game/rop2/saves.js` — read, never edited here).
  * Pure read of the session (never mutates): a FRESH object per call, so the
@@ -168,10 +201,16 @@ export function containerFromNpcBank(bank) {
  * timerTickTime/EvtNum from `timer2.tickAlarmMinutes/EventId` (s8, -1 disarmed
  * = native 0xFF).
  */
+/**
+ * @param {any} session
+ * @param {any} g
+ * @param {any} u8
+ * @returns {any}
+ */
 function projectRunSceneMeta(session, g, u8) {
   let compPercent = u8(g.compPercent);
   try {
-    const percent = computeCompPercent(countCollections(g, { endings: session.profile?.endings ?? [] }));
+    const percent = computeCompPercent(countCollections(g, /** @type {any} */ ({ endings: session.profile?.endings ?? [] })));
     if (Number.isInteger(percent) && percent >= 0 && percent <= 255) compPercent = percent;
   } catch { /* expected: catalog lookup can fail on stub sessions; keep the live percent */ }
   const sceneRec = session.mapsById?.get?.(session.mapId) ?? null;
@@ -181,6 +220,12 @@ function projectRunSceneMeta(session, g, u8) {
   return { compPercent, mapTitleIdx, miniMapIdx };
 }
 
+/**
+ * @param {any} session
+ * @param {any} g
+ * @param {any} opts
+ * @returns {any}
+ */
 function projectRunClocks(session, g, opts) {
   const policy = resolveRoP2PatchPolicy(opts?.policy ?? session.patchPolicy ?? session.policy);
   const t = g.timer2 ?? { limitMs: 0, elapsedMs: 0, tickAlarmMinutes: -1, tickAlarmEventId: -1 };
@@ -198,6 +243,11 @@ function projectRunClocks(session, g, opts) {
   };
 }
 
+/**
+ * @param {any} session
+ * @param {any} [opts]
+ * @returns {any}
+ */
 export function projectRoP2RunRecord(session, opts = null) {
   if (!session || typeof session !== 'object') {
     throw new TypeError('projectRoP2RunRecord: live RoP2 session required');
@@ -206,9 +256,9 @@ export function projectRoP2RunRecord(session, opts = null) {
   if (!g || typeof g !== 'object') {
     throw new TypeError('projectRoP2RunRecord: session.game required');
   }
-  const u8 = (v, dflt = 0) => (Number.isInteger(v) && v >= 0 && v <= 255 ? v : dflt);
-  const s8 = (v, dflt = -1) => (Number.isInteger(v) && v >= -128 && v <= 127 ? v : dflt);
-  const slice = (v, n) => (Array.isArray(v) ? v.slice(0, n) : new Array(n).fill(0));
+  const u8 = /** @type {(v: any, dflt?: number) => number} */ ((v, dflt = 0) => (Number.isInteger(v) && v >= 0 && v <= 255 ? v : dflt));
+  const s8 = /** @type {(v: any, dflt?: number) => number} */ ((v, dflt = -1) => (Number.isInteger(v) && v >= -128 && v <= 127 ? v : dflt));
+  const slice = /** @type {(v: any, n: number) => any[]} */ ((v, n) => (Array.isArray(v) ? v.slice(0, n) : new Array(n).fill(0)));
   const { compPercent, mapTitleIdx, miniMapIdx } = projectRunSceneMeta(session, g, u8);
   const clocks = projectRunClocks(session, g, opts);
   return {
@@ -235,7 +285,7 @@ export function projectRoP2RunRecord(session, opts = null) {
     // @0x4222c-0x42238) — a live restored bank wins; the unported KeywordMenu
     // legs (@0x58ce8 no callers / @0x5ac04 clear) cannot move it in the port.
     keywordAccessStatus: (Array.isArray(g.keywordAccessStatus) && g.keywordAccessStatus.length === 4)
-      ? g.keywordAccessStatus.map((v) => u8(v))
+      ? g.keywordAccessStatus.map(/** @param {any} v */ (v) => u8(v))
       : [0, 0, 0, 2],
     listUpCharBytes: slice(g.listUpCharBytes, 3),
     showHero: (Number.isInteger(g.showHero) && g.showHero >= 0 && g.showHero <= 0xffff) ? g.showHero : 0, // D4 lane; op22 tail writer fail closed BY NAME
@@ -248,7 +298,7 @@ export function projectRoP2RunRecord(session, opts = null) {
   };
 }
 
-/**
+/*
  * Land a decoded run record onto the keys gameplay actually reads (effect is
  * decided by the READER — verified against the VM accessors, never by mirroring
  * the writer). Full mode only: native Restart (`@0x42798`) restores no
@@ -278,6 +328,12 @@ export function projectRoP2RunRecord(session, opts = null) {
  * record value is an archive for the title screen (NewGame_Render
  * @0x756cc/@0x7571c), not live state. The map itself is NOT set here: the
  * landing owns it via `enterScene`.
+ */
+/**
+ * @param {any} session
+ * @param {any} decoded
+ * @param {{full?: boolean, timerLoadMs?: number}} [options]
+ * @returns {any}
  */
 export function importRoP2RunRecord(session, decoded, { full, timerLoadMs = 0 } = {}) {
   if (!session || typeof session !== 'object' || !session.game || typeof session.game !== 'object') {
@@ -319,6 +375,13 @@ export function importRoP2RunRecord(session, decoded, { full, timerLoadMs = 0 } 
   return session;
 }
 
+/**
+ * @param {string} fieldName
+ * @param {number} value
+ * @param {any} policy
+ * @param {string} site
+ * @returns {number}
+ */
 function clampNonNegativeClock(fieldName, value, policy, site) {
   if (value < 0 && applyRoP2Patch(policy, 'ROP2-B24', site, { field: fieldName, value })) {
     return 0;
@@ -326,7 +389,12 @@ function clampNonNegativeClock(fieldName, value, policy, site) {
   return value;
 }
 
-/** `GameFrame_PlaytimeForRank @0x42ad0` on the live `_lPlayTime` word. */
+/* `GameFrame_PlaytimeForRank @0x42ad0` on the live `_lPlayTime` word. */
+/**
+ * @param {any} value
+ * @param {any} policy
+ * @returns {number}
+ */
 function clampLivePlaytime(value, policy = null) {
   // ORIGINAL-BUG P2-S18-R4-01: ForRank clamps only above 359999000 (the negative-high-word arm @0x42af4 keeps the value), so the @0x419b0/@0x41600 strd-back keeps a negative live word
   const n = clampNonNegativeClock(
@@ -338,13 +406,18 @@ function clampLivePlaytime(value, policy = null) {
   return n > PLAYTIME_CLAMP_MS ? PLAYTIME_CLAMP_MS : n;
 }
 
-/** The two RAM writes both native savers make BEFORE serialising the clock
+/* The two RAM writes both native savers make BEFORE serialising the clock
  *  lanes: the clamped playtime is stored back into `_lPlayTime`
  *  (GameData_SaveGame @0x419b0 / GameData_SaveEndSwitch @0x41600 `strd`) and,
  *  when `GameData_getClearCnt` reads 1, `_lRankTime := _lPlayTime`
  *  (@0x41a50-0x41a5c / @0x41680-0x4168c). Returns the {play, rank} pair the
  *  record carries. A live game without a playtime word (stub seam) is left
  *  untouched. */
+/**
+ * @param {any} live
+ * @param {any} policy
+ * @returns {any}
+ */
 function foldLiveClock(live, policy = null) {
   if (!live || typeof live !== 'object') return null;
   if ('_op70Clock' in live) delete live._op70Clock;
@@ -359,6 +432,12 @@ function foldLiveClock(live, policy = null) {
   return { play, rank };
 }
 
+/**
+ * @param {any} live
+ * @param {any} op70Clock
+ * @param {any} policy
+ * @returns {any}
+ */
 function computeEndSwitchOp70Clock(live, op70Clock, policy) {
   const play = clampLivePlaytime(op70Clock.playTimeMs, policy);
   const unfolded = Number.isFinite(live.playTimeMs)
@@ -372,13 +451,21 @@ function computeEndSwitchOp70Clock(live, op70Clock, policy) {
   return { play, rank };
 }
 
+/**
+ * @param {any} rec
+ * @param {any} live
+ * @param {any} op70Clock
+ * @param {any} endings
+ * @param {any} policy
+ * @returns {void}
+ */
 function applyEndSwitchLiveFields(rec, live, op70Clock, endings, policy) {
-  const u8 = (v, dflt) => (Number.isInteger(v) && v >= 0 && v <= 255 ? v : dflt);
-  const slice = (v, n, keep) => (Array.isArray(v) ? v.slice(0, n) : keep);
+  const u8 = /** @type {(v: any, dflt: any) => any} */ ((v, dflt) => (Number.isInteger(v) && v >= 0 && v <= 255 ? v : dflt));
+  const slice = /** @type {(v: any, n: number, keep: any) => any} */ ((v, n, keep) => (Array.isArray(v) ? v.slice(0, n) : keep));
   rec.clearCount = u8(live.clearCount, rec.clearCount); // @0x41578 strb (_iClearCnt)
   try {
     // @0x4157c bl Collection_checkCompPercent(0) — pure, no item grants
-    const percent = computeCompPercent(countCollections(live, { endings }));
+    const percent = computeCompPercent(countCollections(live, /** @type {any} */ ({ endings })));
     if (Number.isInteger(percent) && percent >= 0 && percent <= 255) rec.compPercent = percent; // @0x4159c
   } catch { /* expected: catalog lookup can fail on partial stub games; keep stored percent */ }
   rec.keywordBytes = slice(live.keywordBytes, 42, rec.keywordBytes); // @0x415a0 memcpy 0x2a
@@ -402,9 +489,17 @@ function applyEndSwitchLiveFields(rec, live, op70Clock, endings, policy) {
   }
 }
 
+/**
+ * @param {any} saved
+ * @param {any} live
+ * @param {any} op70Clock
+ * @param {any} endings
+ * @param {any} policy
+ * @returns {any}
+ */
 function prepareEndSwitchRun(saved, live, op70Clock, endings, policy) {
   // (b) at — patch the stored record (or the zeroed buffer).
-  const rec = saved.run ?? decodeRunSave(new Uint8Array(RUN_SAVE_BYTES), { policy });
+  const rec = saved.run ?? decodeRunSave(new Uint8Array(RUN_SAVE_BYTES), /** @type {any} */ ({ policy }));
   if (!saved.run) rec.rankTimeMs = NATIVE_INIT_RANK_TIME_MS;
   if (live) applyEndSwitchLiveFields(rec, live, op70Clock, endings, policy);
   // (c) ia — stored bag + validated stored queue (empty if no active "at").
@@ -415,12 +510,18 @@ function prepareEndSwitchRun(saved, live, op70Clock, endings, policy) {
     pending,
     runEnv: {
       format: NATIVE_RUN_FORMAT, savedAtMs: Date.now(),
-      at: toHex(encodeRunSave(rec, { policy })), ia: toHex(encodeItemSave(item)),
+      at: toHex(encodeRunSave(rec, /** @type {any} */ ({ policy }))), ia: toHex(encodeItemSave(item)),
       ...pendingBagPickupsField(saved.pendingBagPickups, policy),
     },
   };
 }
 
+/**
+ * @param {any} live
+ * @param {any} item
+ * @param {any} pending
+ * @returns {void}
+ */
 function applyEndSwitchLiveBag(live, item, pending) {
   if (!live) return;
   live.itemSlots = [...item.itemSlots];
@@ -429,6 +530,11 @@ function applyEndSwitchLiveBag(live, item, pending) {
   live.pendingBagPickups = pending;
 }
 
+/**
+ * @param {any} env
+ * @param {any} policy
+ * @returns {boolean}
+ */
 function checkExistKGDataEnv(env, policy) {
   if (!env || env.corrupt || env.format !== NATIVE_RUN_FORMAT || typeof env.at !== 'string') {
     return false;
@@ -439,6 +545,12 @@ function checkExistKGDataEnv(env, policy) {
   });
 }
 
+/**
+ * @param {any} game
+ * @param {any} storedItem
+ * @param {any} policy
+ * @returns {void}
+ */
 function applyNewGameItemReset(game, storedItem, policy) {
   // `applyItemLoad(..., {full:false})` IS the native New Game arm
   // (`GameData_LoadGame(1)` @0x42350 -> `Item_removeAllExceptCollItem`
@@ -460,18 +572,22 @@ function applyNewGameItemReset(game, storedItem, policy) {
   }
 }
 
-/** `_isSndVolOnOffMode` is stored 1 unconditionally by MainFrame_Initialize
+/* `_isSndVolOnOffMode` is stored 1 unconditionally by MainFrame_Initialize
  *  @0x5c114/0x5c12c before any save can run, so the "sob"-absent branch of
  *  GameData_SaveEndSwitch (@0x416cc-0x416dc) always seeds option 0 with 1. */
 const RUNTIME_SND_ON_OFF_MODE = true;
 
-/** The record stamps of the loader auto-save (GameData_LoadGame @0x42698 →
+/* The record stamps of the loader auto-save (GameData_LoadGame @0x42698 →
  *  GameData_SaveGame): initForRestart @0x420b4-0x420cc already zeroed
  *  `_curMapNum` (record+0x07), `_iMapTitleIdx` (+0x08) and `_iMiniMapIdx`
  *  (+0x09) and the map-0 load that re-stamps them runs only afterwards. */
 const LOADER_AUTOSAVE_STAMPS = Object.freeze({ mapId: 0, mapTitleIdx: 0, miniMapIdx: 0 });
 
-const toHex = (bytes) => Array.from(bytes, (v) => v.toString(16).padStart(2, '0')).join('');
+const toHex = /** @type {(bytes: any) => string} */ ((bytes) => Array.from(bytes, (v) => v.toString(16).padStart(2, '0')).join(''));
+/**
+ * @param {string} hex
+ * @returns {Uint8Array}
+ */
 function fromHex(hex) {
   if (typeof hex !== 'string' || hex.length % 2 !== 0 || /[^0-9a-f]/i.test(hex)) {
     throw new RangeError(`rop2 saves: not a hex record (${String(hex).slice(0, 16)}…)`);
@@ -481,6 +597,11 @@ function fromHex(hex) {
   return out;
 }
 
+/**
+ * @param {any} env
+ * @param {string} profileFormat
+ * @returns {any}
+ */
 function parseValidProfileEnvelope(env, profileFormat) {
   if (!env || env.corrupt || env.format !== profileFormat) return null;
   if (!Array.isArray(env.options) || env.options.length !== 7) return null;
@@ -501,6 +622,13 @@ function parseValidProfileEnvelope(env, profileFormat) {
   };
 }
 
+/**
+ * @param {any} options
+ * @param {any} endings
+ * @param {number} smsAgreeCount
+ * @param {string} profileFormat
+ * @returns {any}
+ */
 function buildProfileEnvelopes(options, endings, smsAgreeCount, profileFormat) {
   const sms = (smsAgreeCount | 0) & 0xff;
   const sob = encodeOptionSave({ options, endings, smsAgreeCount: sms });
@@ -514,6 +642,10 @@ function buildProfileEnvelopes(options, endings, smsAgreeCount, profileFormat) {
   };
 }
 
+/**
+ * @param {any} decoded
+ * @returns {any}
+ */
 function formatLoadedSob(decoded) {
   const smsAgreeCount = (decoded.smsAgreeCount | 0) & 0xff;
   return {
@@ -526,12 +658,22 @@ function formatLoadedSob(decoded) {
   };
 }
 
+/**
+ * @param {any} profileState
+ * @param {any} fallbackOptions
+ * @returns {any[]}
+ */
 function resolveStoredOptions(profileState, fallbackOptions) {
   if (profileState.sob) return [...profileState.sob.options];
   if (profileState.profile) return [...profileState.profile.options];
   return fallbackOptions;
 }
 
+/**
+ * @param {any} profileState
+ * @param {any} profile
+ * @returns {any[]}
+ */
 function resolveStoredEndings(profileState, profile) {
   if (profileState.sob) return [...profileState.sob.endings];
   if (profileState.profile) return [...profileState.profile.endings];
@@ -539,14 +681,24 @@ function resolveStoredEndings(profileState, profile) {
   return [0, 0, 0, 0];
 }
 
-/** Install a validated queue on the live game (patched) or clear it
+/* Install a validated queue on the live game (patched) or clear it
  *  (strict-original / legacy / corrupt input — never a fabrication). */
+/**
+ * @param {any} game
+ * @param {any} raw
+ * @param {any} policy
+ * @returns {void}
+ */
 function installPendingBagPickups(game, raw, policy) {
   if (game && typeof game === 'object') {
     game.pendingBagPickups = validatedPendingBagPickups(raw, policy);
   }
 }
 
+/**
+ * @param {any} live
+ * @returns {any}
+ */
 function snapshotLiveClock(live) {
   if (!live) return null;
   return {
@@ -556,6 +708,11 @@ function snapshotLiveClock(live) {
   };
 }
 
+/**
+ * @param {any} live
+ * @param {any} clockSnap
+ * @returns {void}
+ */
 function restoreLiveClockSnap(live, clockSnap) {
   if (!live || !clockSnap) return;
   if (clockSnap.hasOp70) live._op70Clock = clockSnap.op70Clock;
@@ -566,6 +723,12 @@ function restoreLiveClockSnap(live, clockSnap) {
   else delete live.rankTimeMs;
 }
 
+/**
+ * @param {any} profileState
+ * @param {any} profile
+ * @param {any} liveProfile
+ * @returns {number}
+ */
 function endSwitchSmsAgreeCount(profileState, profile, liveProfile) {
   const fallbackSms = profile?.smsAgreeCount ?? profile?.didAgreeSmsCnt
     ?? liveProfile?.smsAgreeCount ?? liveProfile?.didAgreeSmsCnt ?? 0;
@@ -574,12 +737,21 @@ function endSwitchSmsAgreeCount(profileState, profile, liveProfile) {
   return (fallbackSms | 0) & 0xff;
 }
 
+/**
+ * @param {any} profileState
+ * @returns {number}
+ */
 function storedSmsOrZero(profileState) {
   if (profileState.sob) return profileState.sob.smsAgreeCount;
   if (profileState.profile?.hasSms) return profileState.profile.smsAgreeCount;
   return 0;
 }
 
+/**
+ * @param {any} live
+ * @param {any} itemBytes
+ * @returns {void}
+ */
 function installStoredItemBytes(live, itemBytes) {
   if (itemBytes) {
     applyItemLoad(live, itemBytes, { full: true });
@@ -589,6 +761,10 @@ function installStoredItemBytes(live, itemBytes) {
   }
 }
 
+/**
+ * @param {any} env
+ * @returns {any}
+ */
 function decodeTitleItemBytes(env) {
   if (env.ia === undefined || env.ia === null) return null;
   const ia = fromHex(env.ia);
@@ -596,9 +772,14 @@ function decodeTitleItemBytes(env) {
   return ia;
 }
 
+/**
+ * @param {any} env
+ * @param {any} policy
+ * @returns {any}
+ */
 function decodeTitleRunImage(env, policy) {
   const at = fromHex(env.at);
-  const decodedRun = decodeRunSave(at, { policy });
+  const decodedRun = decodeRunSave(at, /** @type {any} */ ({ policy }));
   // GameData_LoadItemData @0x41134: a missing "ia" installs the empty
   // bag + zero _switchColl (Item_createItem @0x40dcc) — never an
   // error on the title path.
@@ -608,8 +789,15 @@ function decodeTitleRunImage(env, policy) {
   return { at, ia, decodedRun, decodedItem };
 }
 
+/**
+ * @param {any} live
+ * @param {any} session
+ * @param {any} policy
+ * @param {any} itemBytes
+ * @returns {void}
+ */
 function installTitleNoRunMirror(live, session, policy, itemBytes) {
-  initSwitch(live, session.profile ?? null, { policy });
+  initSwitch(live, session.profile ?? null, /** @type {any} */ ({ policy }));
   installStoredItemBytes(live, itemBytes);
   // ROP2-B18: no stored run — no stored queue survives (incl. the
   // "at"-removed arm, whose envelope queue field dies with the run).
@@ -621,6 +809,13 @@ function installTitleNoRunMirror(live, session, policy, itemBytes) {
   }
 }
 
+/**
+ * @param {any} state
+ * @param {any} game
+ * @param {any} stored
+ * @param {any} policy
+ * @returns {boolean}
+ */
 function applyLoadForMainMenu(state, game, stored, policy) {
   state.isFileExist = Boolean(stored.run);
   game.itemSlots = stored.item ? [...stored.item.itemSlots] : []; // Item_setSaveData @0x40da8 / Item_createItem @0x40dcc
@@ -630,7 +825,7 @@ function applyLoadForMainMenu(state, game, stored, policy) {
   // the Restart/New Game loaders that follow clear it again).
   installPendingBagPickups(game, stored.pendingBagPickups, policy);
   if (!stored.run) return false;
-  const unset = (v) => (v === 0xff ? -1 : v); // .bss 0xFF answer cells = the port's -1
+  const unset = /** @type {(v: any) => number} */ ((v) => (v === 0xff ? -1 : v)); // .bss 0xFF answer cells = the port's -1
   game.clearCount = stored.run.clearCount; // @0x40f6c strb _iClearCnt
   game.listUpCharBytes = [...stored.run.listUpCharBytes]; // @0x41098-0x410b4
   game.digitKey0 = stored.run.digitKey0.map(unset); // @0x40f08/@0x40f44/@0x40f48
@@ -638,7 +833,7 @@ function applyLoadForMainMenu(state, game, stored, policy) {
   return true;
 }
 
-/** GameData_LoadForMainMenu @0x40df4 — what the start-menu New Game /
+/* GameData_LoadForMainMenu @0x40df4 — what the start-menu New Game /
  *  Continue / Restart OnMsgOpen (@0x75040 / @0x74f4c / @0x74e60) run while
  *  `_isMustRead` is set (init 1 in .data @0x8d2d8; re-armed by every
  *  GameData_SaveGame @0x41a3c, SaveEndSwitch @0x41674 and QuitGame, so a
@@ -651,11 +846,15 @@ function applyLoadForMainMenu(state, game, stored, policy) {
  *  re-derived by the LoadGame reset/restore that always follows. Without a
  *  stored "at" the native runs initSwitch @0x41178 instead — New Game's own
  *  wipe covers that arm. Returns true when a run record was installed. */
+/**
+ * @param {RoP2SavesDeps} deps
+ * @returns {any}
+ */
 function loadForMainMenu(deps) {
-  const { ctx, state, readStoredRun } = deps;
+  const { ctx, state } = deps;
   const game = callSeam(ctx.session, 'saveGameState');
   if (!game || typeof game !== 'object') return false;
-  const stored = readStoredRun();
+  const stored = readStoredRun(deps);
   // P2-10: a refused read (patched) leaves the live bag/latch untouched
   // instead of installing the absent-record empty bag; retry replays.
   // The tagged refusal lets confirm/new-game callers refuse before acting
@@ -664,15 +863,81 @@ function loadForMainMenu(deps) {
   return applyLoadForMainMenu(state, game, stored, ctx.policy);
 }
 
-/** Re-arm `_isMustRead` (QuitGame's 예 @0x45bd8; the savers re-arm it
+/* Re-arm `_isMustRead` (QuitGame's 예 @0x45bd8; the savers re-arm it
  *  from inside): the next StartMenu entry reloads the stored run. */
+/**
+ * @param {RoP2SavesDeps} deps
+ * @returns {boolean}
+ */
 function markMustRead(deps) {
   const { state } = deps;
   state.isMustRead = true;
   return true;
 }
 
-/** GameData_LoadForMainMenu @0x40df4 — the FULL title mirror (what
+/**
+ * @param {RoP2SavesDeps} deps
+ * @param {any} live
+ * @param {any} session
+ * @returns {boolean}
+ */
+function reloadTitleNoRunMirrorArm(deps, live, session) {
+  const { state } = deps;
+  state.isFileExist = false;
+  installTitleNoRunMirror(live, session, deps.ctx.policy, null);
+  return false;
+}
+
+/**
+ * @param {RoP2SavesDeps} deps
+ * @param {any} live
+ * @param {any} session
+ * @param {any} env
+ * @returns {boolean}
+ */
+function reloadTitleMissingAtArm(deps, live, session, env) {
+  const { state, publish } = deps;
+  try {
+    const ia = decodeTitleItemBytes(env);
+    state.isFileExist = false;
+    installTitleNoRunMirror(live, session, deps.ctx.policy, ia);
+    return false;
+  } catch (error) {
+    publish('rop2SaveError', String((/** @type {any} */ (error))?.message ?? error));
+    return false;
+  }
+}
+
+/**
+ * @param {RoP2SavesDeps} deps
+ * @param {any} live
+ * @param {any} session
+ * @param {any} env
+ * @returns {boolean}
+ */
+function reloadTitlePresentArm(deps, live, session, env) {
+  const { state, publish } = deps;
+  try {
+    const { at, ia, decodedRun, decodedItem } = decodeTitleRunImage(env, deps.ctx.policy);
+    applyLoad(live, at, /** @type {any} */ ({ full: true, policy: deps.ctx.policy }));
+    installStoredItemBytes(live, ia);
+    // ROP2-B18: the title mirror discards unsaved live changes wholesale,
+    // queue included — install the stored validated queue (patched), or
+    // clear it (legacy/strict/corrupt field) instead of leaking the old.
+    installPendingBagPickups(live, env[PENDING_BAG_PICKUPS_FIELD], deps.ctx.policy);
+    const decoded = { run: decodedRun, item: decodedItem };
+    state.isFileExist = true;
+    importRoP2RunRecord(session, decoded, { full: true });
+    session.mapId = decodedRun.mapId; // the _curMapNum RAM archive
+    session.rop2RoomId = decodedRun.mapTitleIdx; // the _iMapTitleIdx RAM archive
+    return true;
+  } catch (error) {
+    publish('rop2SaveError', String((/** @type {any} */ (error))?.message ?? error));
+    return false;
+  }
+}
+
+/* GameData_LoadForMainMenu @0x40df4 — the FULL title mirror (what
  *  StartMenu_OnMsgOpen @0x751b8 runs while `_isMustRead` is set; the
  *  host calls this on the Pack-2 StartMenu entry and the flag clears
  *  exactly like the native, on BOTH arms). Unlike loadForMainMenu() —
@@ -693,6 +958,11 @@ function markMustRead(deps) {
  *  do) or the session is unusable (the flag is KEPT, so the next
  *  entry retries). Never publishes rop2SaveLoaded: the native
  *  preload is silent. */
+/**
+ * @param {RoP2SavesDeps} deps
+ * @param {any} session
+ * @returns {boolean | null}
+ */
 function reloadTitleRun(deps, session) {
   const { ctx, state, publish, runKey, readEnvelopeResult } = deps;
   if (!state.isMustRead) return null;
@@ -710,9 +980,7 @@ function reloadTitleRun(deps, session) {
   if (!env) {
     // MX_sdLoadData < 0 arm: @0x41198 writes GOT+0x1c8 (0x97fa7 _isFileExist) = 0,
     // NOT _iClearCnt, then runs initSwitch + LoadItemData-absent bag.
-    state.isFileExist = false;
-    installTitleNoRunMirror(live, session, ctx.policy, null);
-    return false;
+    return reloadTitleNoRunMirrorArm(deps, live, session);
   }
   if (env.corrupt || env.format !== NATIVE_RUN_FORMAT) {
     publish('rop2SaveError', 'rop2 saves: run envelope corrupt/foreign format');
@@ -724,36 +992,17 @@ function reloadTitleRun(deps, session) {
     // branches to @0x41178 (GameData_initSwitch + _isFileExist=0 @0x41198, NOT _iClearCnt=0) and falls
     // through to GameData_LoadItemData @0x41134 to restore the stored "ia" bag +
     // _switchColl (or empty bag + 0 if "ia" is absent), returning 0.
-    try {
-      const ia = decodeTitleItemBytes(env);
-      state.isFileExist = false;
-      installTitleNoRunMirror(live, session, ctx.policy, ia);
-      return false;
-    } catch (error) {
-      publish('rop2SaveError', String(error?.message ?? error));
-      return false;
-    }
+    return reloadTitleMissingAtArm(deps, live, session, env);
   }
-  try {
-    const { at, ia, decodedRun, decodedItem } = decodeTitleRunImage(env, ctx.policy);
-    applyLoad(live, at, { full: true, policy: ctx.policy });
-    installStoredItemBytes(live, ia);
-    // ROP2-B18: the title mirror discards unsaved live changes wholesale,
-    // queue included — install the stored validated queue (patched), or
-    // clear it (legacy/strict/corrupt field) instead of leaking the old.
-    installPendingBagPickups(live, env[PENDING_BAG_PICKUPS_FIELD], ctx.policy);
-    const decoded = { run: decodedRun, item: decodedItem };
-    state.isFileExist = true;
-    importRoP2RunRecord(session, decoded, { full: true });
-    session.mapId = decodedRun.mapId; // the _curMapNum RAM archive
-    session.rop2RoomId = decodedRun.mapTitleIdx; // the _iMapTitleIdx RAM archive
-    return true;
-  } catch (error) {
-    publish('rop2SaveError', String(error?.message ?? error));
-    return false;
-  }
+  return reloadTitlePresentArm(deps, live, session, env);
 }
-
+/**
+ * @param {any} game
+ * @param {any} storedItem
+ * @param {any} ramProfile
+ * @param {any} policy
+ * @returns {void}
+ */
 function applyNewGameRunReset(game, storedItem, ramProfile, policy) {
   // 3b. ia: applyItemLoad(full:false) keeps 130/131/132 and restores _switchColl.
   applyNewGameItemReset(game, storedItem, policy);
@@ -762,7 +1011,7 @@ function applyNewGameRunReset(game, storedItem, ramProfile, policy) {
   game.playTimeMs = 0;
   game.rankTimeMs = 0;
   // ORIGINAL-BUG P2-S15-05: New game retains the old collection character roster
-  initSwitch(game, ramProfile, { policy });
+  initSwitch(game, ramProfile, /** @type {any} */ ({ policy }));
   // Approved ROP2-B15 (S07-02 3차): clear _iClearCnt BEFORE initial auto-save.
   if (game.clearCount !== 0
     && applyRoP2Patch(policy, 'ROP2-B15', 'GameData_LoadGame:newgame-reset-clearCount', { prevClearCount: game.clearCount })) {
@@ -770,6 +1019,13 @@ function applyNewGameRunReset(game, storedItem, ramProfile, policy) {
   }
 }
 
+/**
+ * @param {RoP2SavesDeps} deps
+ * @param {any} options
+ * @param {any} zero
+ * @param {number} smsAgreeCount
+ * @returns {void}
+ */
 function writeNewGameStrictProfile(deps, options, zero, smsAgreeCount) {
   const { publish, sobKey, keys, writeEnvelope } = deps;
   try {
@@ -778,24 +1034,32 @@ function writeNewGameStrictProfile(deps, options, zero, smsAgreeCount) {
     writeEnvelope(keys.profileKey, profileEnv);
     publish('rop2SaveProfile', zero.join(','));
   } catch (error) {
-    publish('rop2SaveError', String(error?.message ?? error));
+    publish('rop2SaveError', String((/** @type {any} */ (error))?.message ?? error));
   }
 }
 
+/**
+ * @param {RoP2SavesDeps} deps
+ * @param {any} options
+ * @param {any} zero
+ * @param {number} smsAgreeCount
+ * @param {any} policy
+ * @returns {any}
+ */
 function buildNewGamePatchedEnvelopes(deps, options, zero, smsAgreeCount, policy) {
-  const { publish, keys, buildRunSaveEnvelope } = deps;
+  const { publish, keys } = deps;
   try {
-    const runEnv = buildRunSaveEnvelope(LOADER_AUTOSAVE_STAMPS, { policy });
+    const runEnv = buildRunSaveEnvelope(deps, LOADER_AUTOSAVE_STAMPS, { policy });
     if (!runEnv) return null;
     const { sobEnv, profileEnv } = buildProfileEnvelopes(options, zero, smsAgreeCount, keys.profileFormat);
     return { runEnv, sobEnv, profileEnv };
   } catch (error) {
-    publish('rop2SaveError', String(error?.message ?? error));
+    publish('rop2SaveError', String((/** @type {any} */ (error))?.message ?? error));
     return null;
   }
 }
 
-/** NEW GAME — the native sequence from the start-menu 처음부터 confirm to
+/* NEW GAME — the native sequence from the start-menu 처음부터 confirm to
  *  the first map load, on storage AND the live state:
  *   1. GameData_LoadForMainMenu (above): the lanes the resets below never
  *      touch survive into the new run — `_iClearCnt`, `_switchListUpChar`,
@@ -818,10 +1082,16 @@ function buildNewGamePatchedEnvelopes(deps, options, zero, smsAgreeCount, policy
  *      skipped and the carried live `_iClearCnt` survives.
  *  `profile` is the LIVE session profile (its ending bank is zeroed in place
  *  exactly like `_switchEnd`). Returns the auto-save result. */
+/**
+ * @param {RoP2SavesDeps} deps
+ * @param {any} profile
+ * @param {any} opts
+ * @returns {boolean}
+ */
 function beginNewGame(deps, profile, opts = null) {
   const {
     ctx, state, publish, runKey, sobKey, keys, storageOf,
-    readStoredRun, readStoredProfileState, writeEnvelopesWithRollback, saveRun,
+    writeEnvelopesWithRollback,
   } = deps;
   const policy = resolveRoP2PatchPolicy(opts?.policy ?? ctx.policy);
   const patched = b19Enabled(policy);
@@ -830,8 +1100,8 @@ function beginNewGame(deps, profile, opts = null) {
     publish('rop2SaveError', 'rop2 saves: beginNewGame needs the live game (saveGameState seam)');
     return false;
   }
-  const stored = readStoredRun(policy);
-  const profileState = readStoredProfileState(policy);
+  const stored = readStoredRun(deps, policy);
+  const profileState = readStoredProfileState(deps, policy);
   // P2-10: a refused run/profile/sob read (patched) aborts before
   // LoadForMainMenu mutates the live game or any key is rewritten.
   if (patched && (stored.readStatus === 'error' || profileState.readError)) {
@@ -858,7 +1128,7 @@ function beginNewGame(deps, profile, opts = null) {
   if (!patched) {
     writeNewGameStrictProfile(deps, options, zero, smsAgreeCount);
     applyNewGameRunReset(game, stored.item, profile, policy);
-    const saved = saveRun(LOADER_AUTOSAVE_STAMPS, { policy });
+    const saved = saveRun(deps, LOADER_AUTOSAVE_STAMPS, { policy });
     // ORIGINAL-BUG P2-S07-R3-02: GameData_LoadGame @0x42698 runs GameData_SaveGame @0x41750 (setting _isFileExist=1 @0x41a3c) before LoadFrame_Process @0x5b7c0..0x5b7c8 tests _isFileExist, skipping GameFrame_newGame @0x45954 and retaining _iClearCnt.
     if (!state.isFileExist) game.clearCount = 0;
     return saved;
@@ -891,7 +1161,7 @@ function beginNewGame(deps, profile, opts = null) {
   return true;
 }
 
-/** Native GameData_LoadGame r0 branch: full (Continue) vs carry-over
+/* Native GameData_LoadGame r0 branch: full (Continue) vs carry-over
  *  (Restart). Installs BOTH record halves onto the live game state —
  *  applyLoad for "at", applyItemLoad for "ia" (bag + collSwitch land
  *  before the map handoff) — then returns the decoded record; null (with
@@ -907,8 +1177,13 @@ function beginNewGame(deps, profile, opts = null) {
  *  denied write can refuse the confirm without a second, unstamped
  *  write clobbering it. Every other caller keeps the default: the
  *  loader owns its stamped auto-save exactly as before. */
+/**
+ * @param {RoP2SavesDeps} deps
+ * @param {{full?: boolean, handoff?: boolean, policy?: any, deferLoaderAutosave?: boolean}} [options]
+ * @returns {any}
+ */
 function loadStoredRun(deps, { full = true, handoff = true, policy = null, deferLoaderAutosave = false } = {}) {
-  const { ctx, publish, runKey, readEnvelope, saveRun } = deps;
+  const { ctx, publish, runKey, readEnvelope } = deps;
   const env = readEnvelope(runKey);
   if (!env) return null;
   if (env.corrupt || env.format !== NATIVE_RUN_FORMAT) {
@@ -925,7 +1200,7 @@ function loadStoredRun(deps, { full = true, handoff = true, policy = null, defer
     // Decode BOTH records BEFORE mutating anything: a malformed "ia" (or
     // "at") fails closed here, so the live state is never left with a
     // half-installed run / silently empty bag.
-    const decoded = { run: decodeRunSave(at, { policy: activePolicy }), item: decodeItemSave(ia) };
+    const decoded = { run: decodeRunSave(at, /** @type {any} */ ({ policy: activePolicy })), item: decodeItemSave(ia) };
     const game = callSeam(ctx.session, 'saveGameState');
     if (game) {
       // [p2-F1] p2c-restart-no-reset: Restart (full === false) runs the
@@ -934,7 +1209,7 @@ function loadStoredRun(deps, { full = true, handoff = true, policy = null, defer
       // (session.game is still live after quit-to-menu) leak into the new
       // run. Continue (full === true) restores everything and must NOT reset.
       if (!full) initForRestart(game);
-      applyLoad(game, at, { full, policy: activePolicy }); // "at" onto live state (codec-owned)
+      applyLoad(game, at, /** @type {any} */ ({ full, policy: activePolicy })); // "at" onto live state (codec-owned)
       applyItemLoad(game, ia, { full });     // "ia" beside it: full = Item_setSaveData @0x57828, restart = Item_removeAllExceptCollItem @0x57074
       // ROP2-B18: Continue (full) installs the STORED validated queue
       // (patched runs only) — an unsaved live queue from another run
@@ -961,23 +1236,32 @@ function loadStoredRun(deps, { full = true, handoff = true, policy = null, defer
       // single stamped saveRun (see the doc comment above); the reset
       // still runs here so the deferred projection is identical.
       initForRestart(game);
-      if (!deferLoaderAutosave) saveRun(LOADER_AUTOSAVE_STAMPS, { policy: activePolicy });
+      if (!deferLoaderAutosave) saveRun(deps, LOADER_AUTOSAVE_STAMPS, { policy: activePolicy });
     }
-    if (handoff !== false) callSeam(ctx.session, 'installRunSave', decoded, { full });
+    if (handoff !== false) callSeam(ctx.session, 'installRunSave', /** @type {any} */ (decoded), /** @type {any} */ ({ full }));
     return decoded;
   } catch (error) {
-    publish('rop2SaveError', String(error?.message ?? error));
+    publish('rop2SaveError', String((/** @type {any} */ (error))?.message ?? error));
     return null;
   }
 }
 
+/**
+ * @param {any} storageOf
+ * @param {any} publish
+ * @returns {any}
+ */
 function createEnvelopeIO(storageOf, publish) {
-  /** Shared storage-read semantics (P2-10): distinguishes a getItem that
+  /* Shared storage-read semantics (P2-10): distinguishes a getItem that
    *  THREW ('error' — transient refusal; the record may still exist) from a
    *  truly absent key ('absent'), unparseable bytes ('corrupt') and a parsed
    *  envelope ('ok'). No storage resolves as 'absent' exactly as before:
    *  writes then fail through writeEnvelope as before. The throw publishes
    *  the same rop2SaveError the old readEnvelope did, exactly once. */
+  /**
+   * @param {string} key
+   * @returns {any}
+   */
   function readEnvelopeResult(key) {
     const storage = storageOf();
     if (!storage) return { status: 'absent', env: null, raw: null };
@@ -988,7 +1272,7 @@ function createEnvelopeIO(storageOf, publish) {
     // masquerade as absence here. Default callers keep the null degrade.
     try { raw = storage.getItem(key, { throwOnError: true }); }
     catch (error) {
-      publish('rop2SaveError', String(error?.message ?? error));
+      publish('rop2SaveError', String((/** @type {any} */ (error))?.message ?? error));
       return { status: 'error', env: null, raw: null, error };
     }
     if (!raw) return { status: 'absent', env: null, raw: null };
@@ -996,10 +1280,19 @@ function createEnvelopeIO(storageOf, publish) {
     catch { return { status: 'corrupt', env: { corrupt: true }, raw }; }
   }
 
+  /**
+   * @param {string} key
+   * @returns {any}
+   */
   function readEnvelope(key) {
     return readEnvelopeResult(key).env;
   }
 
+  /**
+   * @param {string} key
+   * @param {any} envelope
+   * @returns {boolean}
+   */
   function writeEnvelope(key, envelope) {
     const storage = storageOf();
     if (!storage) { publish('rop2SaveError', 'rop2 saves: no storage available'); return false; }
@@ -1011,13 +1304,17 @@ function createEnvelopeIO(storageOf, publish) {
       }
       return true;
     } catch (error) {
-      publish('rop2SaveError', String(error?.message ?? error));
+      publish('rop2SaveError', String((/** @type {any} */ (error))?.message ?? error));
       return false;
     }
   }
 
-  /** Best-effort reverse rollback of raw snapshots for keys already written
+  /* Best-effort reverse rollback of raw snapshots for keys already written
    *  during a multi-key patched operation. */
+  /**
+   * @param {any} written
+   * @returns {void}
+   */
   function rollbackWrittenRaw(written) {
     const storage = storageOf();
     if (!storage) return;
@@ -1032,13 +1329,17 @@ function createEnvelopeIO(storageOf, publish) {
           storage.removeItem(key);
         }
       } catch (error) {
-        publish('rop2SaveError', String(error?.message ?? error));
+        publish('rop2SaveError', String((/** @type {any} */ (error))?.message ?? error));
       }
     }
   }
 
-  /** Write `[key, envelope, prevRaw]` entries sequentially; stop on the first
+  /* Write `[key, envelope, prevRaw]` entries sequentially; stop on the first
    *  refused write and roll back only keys already written, in reverse order. */
+  /**
+   * @param {any} entries
+   * @returns {boolean}
+   */
   function writeEnvelopesWithRollback(entries) {
     const written = [];
     for (const [key, envelope, prevRaw] of entries) {
@@ -1054,6 +1355,10 @@ function createEnvelopeIO(storageOf, publish) {
   return { readEnvelopeResult, readEnvelope, writeEnvelope, writeEnvelopesWithRollback };
 }
 
+/**
+ * @param {any} env
+ * @returns {boolean}
+ */
 function isValidRunEnvelope(env) {
   return !!env && env.format === NATIVE_RUN_FORMAT
     && typeof env.at === 'string' && env.at.length === RUN_SAVE_BYTES * 2
@@ -1063,6 +1368,606 @@ function isValidRunEnvelope(env) {
     && typeof env.ia === 'string' && env.ia.length === ITEM_SAVE_BYTES * 2;
 }
 
+/* The live ROP2-B18 queue as a validated snapshot: the item seam's copy
+ *  when it carries one, else the live game's queue (stub sessions). */
+/**
+ * @param {RoP2SavesDeps} deps
+ * @param {any} itemState
+ * @param {any} policy
+ * @returns {any[]}
+ */
+function livePendingBagPickups(deps, itemState, policy) {
+  const { ctx } = deps;
+  const carried = itemState && typeof itemState === 'object' && 'pendingBagPickups' in itemState
+    ? itemState.pendingBagPickups
+    : undefined;
+  const raw = carried !== undefined ? carried : callSeam(ctx.session, 'saveGameState')?.pendingBagPickups;
+  return validatedPendingBagPickups(raw, policy);
+}
+
+/**
+ * @param {RoP2SavesDeps} deps
+ * @param {any} opts
+ * @returns {boolean | null}
+ */
+function hasRunSave(deps, opts = null) {
+  const { ctx, runKey, readEnvelopeResult } = deps;
+  const read = readEnvelopeResult(runKey);
+  if (read.status === 'error') {
+    const policy = resolveRoP2PatchPolicy(opts?.policy ?? ctx.policy);
+    if (opts?.reportReadFailure === true && b19Enabled(policy)) return null;
+    return false;
+  }
+  return isValidRunEnvelope(read.env);
+}
+
+// ORIGINAL-BUG P2-S07-R4-V01: GameData_isExistKGData @0x40cd0 tests MX_sdGetSize("at") >= 0; interrupted new-game deletion leaves zero-length header
+/**
+ * @param {RoP2SavesDeps} deps
+ * @param {any} opts
+ * @returns {boolean}
+ */
+function isExistKGData(deps, opts = null) {
+  const { ctx, runKey, readEnvelope } = deps;
+  return checkExistKGDataEnv(readEnvelope(runKey), resolveRoP2PatchPolicy(opts?.policy ?? ctx.policy));
+}
+
+/**
+ * @param {RoP2SavesDeps} deps
+ * @returns {any}
+ */
+function savesAdapterStatus(deps) {
+  const { state, runKey, sobKey, keys } = deps;
+  return {
+    mounted: state.mounted,
+    hasRun: hasRunSave(deps),
+    keys: { runKey, sobKey, profileKey: keys.profileKey },
+    sizes: { at: RUN_SAVE_BYTES, ia: ITEM_SAVE_BYTES, sob: OPTION_SAVE_BYTES },
+  };
+}
+
+/* The stored "sob" option bytes + SMS byte with its read status, or a
+ *  null sob when the record is absent/corrupt/unreadable. `raw` is the raw
+ *  storage string (the rollback snapshot — one shared read). */
+/**
+ * @param {RoP2SavesDeps} deps
+ * @returns {any}
+ */
+function readStoredSobResult(deps) {
+  const { sobKey, readEnvelopeResult } = deps;
+  const read = readEnvelopeResult(sobKey);
+  if (read.status !== 'ok') return { sob: null, status: read.status, env: read.env, raw: read.raw, decodeError: null };
+  const env = read.env;
+  if (!env || env.corrupt || env.format !== NATIVE_OPTION_FORMAT) {
+    return { sob: null, status: 'corrupt', env, raw: read.raw, decodeError: null };
+  }
+  try { return { sob: decodeOptionSave(fromHex(env.sob)), status: 'ok', env, raw: read.raw, decodeError: null }; }
+  catch (decodeError) { return { sob: null, status: 'corrupt', env, raw: read.raw, decodeError }; }
+}
+
+/* Shared stored profile+SOB read: under patched (`b19Enabled`), always reads
+ *  both `profileKey` and `sobKey` so a transient throw on either store is
+ *  never misclassified as absent. */
+/**
+ * @param {RoP2SavesDeps} deps
+ * @param {any} policy
+ * @returns {any}
+ */
+function readStoredProfileState(deps, policy = deps.ctx.policy) {
+  const { keys, readEnvelopeResult } = deps;
+  const patched = b19Enabled(policy);
+  const profileRead = patched ? readEnvelopeResult(keys.profileKey) : { status: 'absent', env: null, raw: null };
+  const sobRead = readStoredSobResult(deps);
+  const profile = patched ? parseValidProfileEnvelope(profileRead.env, keys.profileFormat) : null;
+  const readError = sobRead.status === 'error' || (patched && profileRead.status === 'error');
+  return {
+    profileRead,
+    profile,
+    sobRead,
+    sob: sobRead.sob,
+    readError,
+  };
+}
+
+/* The stored run envelope decoded — `{run, item}` halves each null when
+ *  absent/unreadable (separate native files "at" / "ia"). */
+/**
+ * @param {RoP2SavesDeps} deps
+ * @param {any} policy
+ * @returns {any}
+ */
+function readStoredRun(deps, policy = deps.ctx.policy) {
+  const { runKey, readEnvelopeResult } = deps;
+  const read = readEnvelopeResult(runKey);
+  /** @type {any} */ const out = { run: null, item: null, pendingBagPickups: [], readStatus: read.status, env: read.env, raw: read.raw };
+  if (read.status !== 'ok') return out;
+  const env = read.env;
+  if (!env || env.corrupt || env.format !== NATIVE_RUN_FORMAT) { out.readStatus = 'corrupt'; out.env = null; return out; }
+  const activePolicy = resolveRoP2PatchPolicy(policy);
+  try { if (typeof env.at === 'string' && env.at.length === RUN_SAVE_BYTES * 2) out.run = decodeRunSave(fromHex(env.at), /** @type {any} */ ({ policy: activePolicy })); } catch { out.run = null; }
+  try { if (typeof env.ia === 'string' && env.ia.length === ITEM_SAVE_BYTES * 2) out.item = decodeItemSave(fromHex(env.ia)); } catch { out.item = null; }
+  // ROP2-B18: web-only pending pickups only belong to a real active "at" run.
+  out.pendingBagPickups = out.run ? validatedPendingBagPickups(env[PENDING_BAG_PICKUPS_FIELD], activePolicy) : [];
+  return out;
+}
+
+/**
+ * @param {RoP2SavesDeps} deps
+ * @param {any} profileState
+ * @param {any} sobEnv
+ * @param {any} profileEnv
+ * @param {boolean} patched
+ * @returns {boolean}
+ */
+function commitProfilePair(deps, profileState, sobEnv, profileEnv, patched) {
+  const { sobKey, keys, writeEnvelopesWithRollback, writeEnvelope } = deps;
+  if (patched) {
+    return writeEnvelopesWithRollback([
+      [sobKey, sobEnv, profileState.sobRead.raw],
+      [keys.profileKey, profileEnv, profileState.profileRead.raw],
+    ]);
+  }
+  return writeEnvelope(sobKey, sobEnv) && writeEnvelope(keys.profileKey, profileEnv);
+}
+
+/* Native GameData_SaveEndSwitch @0x414d4 — the collection save QuikSave(1)
+ *  runs at SysMenu_ProcessSave step 2 (gameover modal frame, op70 unlock). */
+/**
+ * @param {RoP2SavesDeps} deps
+ * @param {any} profile
+ * @param {any} opts
+ * @returns {boolean}
+ */
+function saveEndSwitch(deps, profile, opts = null) {
+  const { ctx, state, publish, keys, runKey, sobKey, writeEnvelope, writeEnvelopesWithRollback } = deps;
+  const policy = resolveRoP2PatchPolicy(opts?.policy ?? ctx.policy);
+  const patched = b19Enabled(policy);
+  const game = callSeam(ctx.session, 'saveGameState');
+  const live = game && typeof game === 'object' ? game : null;
+  const op70Clock = live && typeof live._op70Clock === 'object' ? live._op70Clock : null;
+  const endings = [...profile.endings];
+  // P2-10: read profile+sob and run records before modifying any key.
+  const profileState = readStoredProfileState(deps, policy);
+  const saved = readStoredRun(deps, policy);
+  if (patched && (profileState.readError || saved.readStatus === 'error')) {
+    state.isMustRead = true;
+    return false;
+  }
+  const options = resolveStoredOptions(
+    profileState,
+    defaultOptionSave(ctx.isSndVolOnOffMode ?? RUNTIME_SND_ON_OFF_MODE).options,
+  );
+  const liveProfile = patched ? callSeam(ctx.session, 'saveProfileState') : null;
+  const smsAgreeCount = endSwitchSmsAgreeCount(profileState, profile, liveProfile);
+  const { sobEnv, profileEnv } = buildProfileEnvelopes(options, endings, smsAgreeCount, keys.profileFormat);
+  if (!patched) {
+    if (live && '_op70Clock' in live) delete live._op70Clock;
+    const sobOk = commitProfilePair(deps, profileState, sobEnv, profileEnv, false);
+    publish('rop2SaveProfile', endings.join(','));
+    const { item, pending, runEnv } = prepareEndSwitchRun(saved, live, op70Clock, endings, policy);
+    applyEndSwitchLiveBag(live, item, pending);
+    const ok = writeEnvelope(runKey, runEnv);
+    state.isFileExist = true; // GameData_SaveEndSwitch @0x4166c sets _isFileExist = 1
+    state.isMustRead = true; // GameData_SaveEndSwitch @0x41674 re-arms _isMustRead
+    return sobOk && ok;
+  }
+  const clockSnap = snapshotLiveClock(live);
+  let prepared;
+  try {
+    prepared = prepareEndSwitchRun(saved, live, op70Clock, endings, policy);
+  } catch (error) {
+    restoreLiveClockSnap(live, clockSnap);
+    state.isMustRead = true;
+    throw error;
+  }
+  const ok = writeEnvelopesWithRollback([
+    [sobKey, sobEnv, profileState.sobRead.raw],
+    [keys.profileKey, profileEnv, profileState.profileRead.raw],
+    [runKey, prepared.runEnv, saved.raw],
+  ]);
+  if (!ok) {
+    restoreLiveClockSnap(live, clockSnap);
+    state.isMustRead = true;
+    return false;
+  }
+  applyEndSwitchLiveBag(live, prepared.item, prepared.pending);
+  publish('rop2SaveProfile', endings.join(','));
+  state.isFileExist = true;
+  state.isMustRead = true;
+  return true;
+}
+
+/**
+ * @param {RoP2SavesDeps} deps
+ * @param {any} overrides
+ * @param {any} opts
+ * @returns {any}
+ */
+function buildRunSaveEnvelope(deps, overrides = null, opts = null) {
+  const { ctx, publish } = deps;
+  const policy = resolveRoP2PatchPolicy(opts?.policy ?? ctx.policy);
+  // The codec-shaped projection (mapId, recomputed compPercent, renamed
+  // door bank, timer2 remaining + s8 tick alarms); the live game is the
+  // fallback so stub sessions without the seam keep their old behaviour.
+  const projected = callSeam(ctx.session, 'saveRunRecord') ?? callSeam(ctx.session, 'saveGameState');
+  if (!projected) { publish('rop2SaveError', 'rop2 saves: saveGameState seam missing'); return null; }
+  const game = overrides && typeof overrides === 'object' ? { ...projected, ...overrides } : projected;
+  const item = callSeam(ctx.session, 'saveItemState') ?? { itemSlots: game.itemSlots ?? [], collSwitch: game.collSwitch ?? 0 };
+  // ROP2-B18: the validated live queue rides THIS envelope only on a
+  // successful write below (one setItem of the whole envelope, so a
+  // refused write retains the prior disk contents byte-for-byte, queue
+  // included). Loader auto-saves reach here after initForRestart/
+  // initSwitch already cleared the queue, so they write no field.
+  const pending = livePendingBagPickups(deps, item, policy);
+  const at = encodeRunSave(game, /** @type {any} */ ({ policy }));
+  const ia = encodeItemSave(item);
+  return {
+    format: NATIVE_RUN_FORMAT, savedAtMs: Date.now(),
+    at: toHex(at), ia: toHex(ia),
+    ...pendingBagPickupsField(pending, policy),
+  };
+}
+
+/* Native GameData_SaveGame + GameData_SaveItemData: "at" + "ia".
+ *  `overrides` replaces projected record lanes for the loader auto-saves
+ *  (GameData_LoadGame @0x42698 runs SaveGame right after
+ *  initForRestart/initSwitch zeroed `_curMapNum`/`_iMapTitleIdx`/
+ *  `_iMiniMapIdx`, before the map-0 load stamps anything). */
+/**
+ * @param {RoP2SavesDeps} deps
+ * @param {any} overrides
+ * @param {any} opts
+ * @returns {boolean}
+ */
+function saveRun(deps, overrides = null, opts = null) {
+  const { ctx, state, publish, runKey, writeEnvelope } = deps;
+  const policy = resolveRoP2PatchPolicy(opts?.policy ?? ctx.policy);
+  const patched = b19Enabled(policy);
+  try {
+    const envelope = buildRunSaveEnvelope(deps, overrides, { policy });
+    if (!envelope) return false;
+    const live = callSeam(ctx.session, 'saveGameState');
+    // @0x419b0 strd: the clamped playtime goes back into `_lPlayTime`;
+    // @0x41a50-0x41a5c: clearCnt==1 copies it into `_lRankTime` (the
+    // codec already wrote the same values into the record).
+    if (!patched) foldLiveClock(live, policy);
+    const ok = writeEnvelope(runKey, envelope);
+    if (ok) {
+      if (patched) foldLiveClock(live, policy);
+      state.isFileExist = true; // GameData_SaveGame @0x41a30..0x41a3c sets _isFileExist = 1
+      state.isMustRead = true; // GameData_SaveGame @0x41a3c..0x41a44 re-arms _isMustRead
+      publish('rop2SaveStored', `${RUN_SAVE_BYTES}+${ITEM_SAVE_BYTES}B@${runKey}`);
+      publish('rop2SaveHasRun', '1');
+      return true;
+    }
+    if (!patched) {
+      state.isFileExist = true;
+      state.isMustRead = true;
+    }
+    const hasPrior = hasRunSave(deps, { policy, reportReadFailure: patched });
+    if (hasPrior === true) publish('rop2SaveHasRun', '1');
+    else if (hasPrior === false) publish('rop2SaveHasRun', '0');
+    return false;
+  } catch (error) {
+    publish('rop2SaveError', String((/** @type {any} */ (error))?.message ?? error));
+    return false;
+  }
+}
+
+/* GameData_SaveItemData @0x40cfc: write ONLY the 25-byte "ia" record from
+ *  the live bag + `_switchColl`, leaving any stored "at" untouched (the
+ *  purchase success path GameData_SaveItemData @0x40d4c). */
+/**
+ * @param {RoP2SavesDeps} deps
+ * @param {any} opts
+ * @returns {any}
+ */
+function saveItemRecord(deps, opts = null) {
+  const { ctx, publish, runKey, readEnvelopeResult, writeEnvelope } = deps;
+  const policy = resolveRoP2PatchPolicy(opts?.policy ?? ctx.policy);
+  const item = callSeam(ctx.session, 'saveItemState');
+  if (!item) { publish('rop2SaveError', 'rop2 saves: saveItemState seam missing'); return false; }
+  try {
+    const read = readEnvelopeResult(runKey);
+    // P2-10: a refused read (patched) blocks the rewrite — proceeding would
+    // drop the stored "at" (no-at envelope) and report a false purchase
+    // success. Absence, ia-only and corrupt envelopes keep their existing
+    // paths below; strict-original keeps the native overwrite.
+    if (read.status === 'error' && b19Enabled(policy)) {
+      return { ok: false, reason: 'storage-read-failed' };
+    }
+    const env = read.env;
+    /** @type {any} */ const next = { format: NATIVE_RUN_FORMAT, savedAtMs: Date.now(), ia: toHex(encodeItemSave(item)) };
+    if (env && !env.corrupt && env.format === NATIVE_RUN_FORMAT && typeof env.at === 'string') next.at = env.at;
+    // ROP2-B18: "ia" and the queue only coexist with a real active "at" run
+    // (never persist stale queue entries onto ia-only or at:'' envelopes).
+    if (hasValidRunSaveData(next.at)) {
+      Object.assign(next, pendingBagPickupsField(livePendingBagPickups(deps, item, policy), policy));
+    }
+    const ok = writeEnvelope(runKey, next);
+    if (ok) publish('rop2SaveItem', `${ITEM_SAVE_BYTES}B`);
+    return ok;
+  } catch (error) {
+    publish('rop2SaveError', String((/** @type {any} */ (error))?.message ?? error));
+    return false;
+  }
+}
+
+/* GameData_LoadItemData @0x40d64: read the stored 25-byte "ia" and install
+ *  it on the live bag + `_switchColl` (Item_setSaveData @0x40da8); a missing
+ *  record runs Item_createItem @0x40dcc (empty bag, collSwitch 0). NetMenu
+ *  state 30 entry @0x6c988 calls this on every shop open. */
+/**
+ * @param {RoP2SavesDeps} deps
+ * @returns {any}
+ */
+function loadItemRecord(deps) {
+  const { ctx, publish } = deps;
+  const game = callSeam(ctx.session, 'saveGameState');
+  if (!game || typeof game !== 'object') return false;
+  const stored = readStoredRun(deps);
+  // P2-10: a refused read (patched) must not clear the live bag into the
+  // empty-bag arm — the stored bag is unread, not absent; retry replays.
+  // The tagged refusal lets the shop-entry caller block entry instead of
+  // buying against a stale/empty live bag (a missing seam is not this).
+  if (stored.readStatus === 'error' && b19Enabled(ctx.policy)) return { ok: false, reason: 'storage-read-failed' };
+  try {
+    if (stored.item) {
+      applyItemLoad(game, encodeItemSave(stored.item), { full: true });
+      // ROP2-B18: stored.pendingBagPickups is [] unless a real "at" exists.
+      installPendingBagPickups(game, stored.pendingBagPickups, ctx.policy);
+    } else {
+      game.itemSlots = [];
+      game.collSwitch = 0;
+      installPendingBagPickups(game, [], ctx.policy);
+    }
+    return true;
+  } catch (error) {
+    publish('rop2SaveError', String((/** @type {any} */ (error))?.message ?? error));
+    return false;
+  }
+}
+
+/* `_iDidAgreeSmsCnt @0xa33cb` as stored in "sob" byte 11
+ *  (OptMenu_ReadFile @0x468c4 / OptMenu_saveFile @0x466ec). */
+/**
+ * @param {RoP2SavesDeps} deps
+ * @param {any} opts
+ * @returns {any}
+ */
+function readSmsAgreeCount(deps, opts = null) {
+  const { ctx } = deps;
+  const policy = resolveRoP2PatchPolicy(opts?.policy ?? ctx.policy);
+  const patched = b19Enabled(policy);
+  const profileState = readStoredProfileState(deps, policy);
+  if (profileState.sob) return profileState.sob.smsAgreeCount & 0xff;
+  if (patched && profileState.profile && profileState.profile.hasSms) {
+    return profileState.profile.smsAgreeCount & 0xff;
+  }
+  const p = callSeam(ctx.session, 'saveProfileState');
+  const liveCount = p?.smsAgreeCount ?? (patched ? p?.didAgreeSmsCnt : undefined);
+  if (Number.isInteger(liveCount)) return (liveCount | 0) & 0xff;
+  if (patched && profileState.readError) return null;
+  return 0;
+}
+
+/* OptMenu_saveFile @0x46690: rewrite "sob" preserving its 7 option bytes
+ *  and 4 ending bytes, storing the acknowledged SMS count at offset 11. */
+/**
+ * @param {RoP2SavesDeps} deps
+ * @param {number} count
+ * @param {any} profile
+ * @param {any} opts
+ * @returns {boolean}
+ */
+function saveSmsAgreeCount(deps, count, profile = null, opts = null) {
+  const { ctx, publish, sobKey, keys, writeEnvelope } = deps;
+  if (!Number.isInteger(count) || count < 0 || count > 255) {
+    publish('rop2SaveError', `rop2 saves: smsAgreeCount ${String(count)} outside u8`);
+    return false;
+  }
+  const policy = resolveRoP2PatchPolicy(opts?.policy ?? ctx.policy);
+  const patched = b19Enabled(policy);
+  try {
+    const profileState = readStoredProfileState(deps, policy);
+    // P2-10: a refused "sob" or "profile" read (patched) aborts before rewrite.
+    if (patched && profileState.readError) return false;
+    const p = profile ?? callSeam(ctx.session, 'saveProfileState');
+    const options = resolveStoredOptions(
+      profileState,
+      Array.isArray(p?.options) ? [...p.options] : defaultOptionSave(ctx.isSndVolOnOffMode ?? RUNTIME_SND_ON_OFF_MODE).options,
+    );
+    const endings = resolveStoredEndings(profileState, p);
+    const { sobEnv, profileEnv } = buildProfileEnvelopes(options, endings, count, keys.profileFormat);
+    return patched ? commitProfilePair(deps, profileState, sobEnv, profileEnv, true) : writeEnvelope(sobKey, sobEnv);
+  } catch (error) {
+    publish('rop2SaveError', String((/** @type {any} */ (error))?.message ?? error));
+    return false;
+  }
+}
+
+/* Native OptMenu_saveFile / GameData_SaveEndSwitch ("sob") PLUS the
+ *  JSON profile envelope the harness mirrors (roomofprey2.profile). */
+/**
+ * @param {RoP2SavesDeps} deps
+ * @param {any} profile
+ * @param {any} opts
+ * @returns {boolean}
+ */
+function saveProfile(deps, profile, opts = null) {
+  const { ctx, publish, keys } = deps;
+  const p = profile ?? callSeam(ctx.session, 'saveProfileState');
+  if (!p) { publish('rop2SaveError', 'rop2 saves: profile object required'); return false; }
+  const policy = resolveRoP2PatchPolicy(opts?.policy ?? ctx.policy);
+  const patched = b19Enabled(policy);
+  try {
+    // P2-10: ONE shared read feeds SMS fallback and rollback snapshots.
+    const profileState = readStoredProfileState(deps, policy);
+    if (patched && profileState.readError) return false;
+    const rawSms = p.smsAgreeCount ?? p.didAgreeSmsCnt;
+    const fallbackSms = patched
+      ? (profileState.sob?.smsAgreeCount ?? profileState.profile?.smsAgreeCount ?? 0)
+      : (profileState.sob?.smsAgreeCount ?? 0);
+    const smsAgreeCount = Number.isInteger(rawSms) ? ((rawSms | 0) & 0xff) : fallbackSms;
+    const { sobEnv, profileEnv } = buildProfileEnvelopes(p.options, p.endings, smsAgreeCount, keys.profileFormat);
+    const ok = commitProfilePair(deps, profileState, sobEnv, profileEnv, patched);
+    if (!ok && patched) {
+      applyRoP2Patch(policy, 'ROP2-B19', 'OptMenu_saveFile:option-save-failure', {});
+      return false;
+    }
+    publish('rop2SaveProfile', [...p.endings].join(','));
+    return ok;
+  } catch (error) {
+    publish('rop2SaveError', String((/** @type {any} */ (error))?.message ?? error));
+    return false;
+  }
+}
+
+/**
+ * @param {RoP2SavesDeps} deps
+ * @returns {boolean}
+ */
+function clearRunRecord(deps) {
+  const { state, publish, runKey, storageOf } = deps;
+  const storage = storageOf();
+  if (!storage) return false;
+  try { storage.removeItem(runKey); } catch { return false; }
+  state.isFileExist = false;
+  publish('rop2SaveHasRun', '0');
+  return true;
+}
+
+/* `MX_sdRemove("at")` — NewGame_selectNewGame @0x75400 on the 처음부터
+ *  예, BEFORE the '삭제되었습니다.' notice (@0x7543c): the "at" file goes,
+ *  the "ia" file stays on disk (New Game's LoadGame later filters it).
+ *  The envelope keeps its `ia` half; hasRunSave() then reads false. */
+// ORIGINAL-BUG P2-S07-R4-V01: GameData_isExistKGData @0x40cd0 tests MX_sdGetSize("at") >= 0; interrupted new-game deletion leaves zero-length header
+/**
+ * @param {RoP2SavesDeps} deps
+ * @returns {boolean}
+ */
+function removeSavesRunRecord(deps) {
+  const { ctx, state, publish, runKey, readEnvelope, writeEnvelope } = deps;
+  const env = readEnvelope(runKey);
+  if (!env || env.corrupt || env.format !== NATIVE_RUN_FORMAT) return false;
+  // ROP2-B18: the web-only queue field dies with the deleted "at" (not
+  // copied into this ia-only envelope), exactly like the run record.
+  /** @type {any} */ const next = { format: NATIVE_RUN_FORMAT, savedAtMs: env.savedAtMs, at: '' };
+  if (typeof env.ia === 'string') next.ia = env.ia;
+  const ok = writeEnvelope(runKey, next);
+  if (ok) {
+    const game = callSeam(ctx.session, 'saveGameState');
+    if (game && typeof game === 'object' && 'pendingBagPickups' in game) {
+      game.pendingBagPickups = [];
+    }
+    state.isFileExist = false; // NewGame_selectNewGame @0x7542c strb #0, [_isFileExist]
+    state.isMustRead = true; // NewGame_selectNewGame @0x75434 strb #1, [_isMustRead]
+    publish('rop2SaveHasRun', '0');
+  }
+  return ok;
+}
+
+/* Patched mode atomically rolls back/aborts collection flushes on any
+ *  read/write refusal, so the host skips its legacy profile-only fallback. */
+/**
+ * @param {RoP2SavesDeps} deps
+ * @param {any} profile
+ * @param {any} opts
+ * @returns {boolean}
+ */
+function flushCollectionSave(deps, profile, opts = null) {
+  const { ctx, state, publish } = deps;
+  const policy = resolveRoP2PatchPolicy(opts?.policy ?? ctx.policy);
+  const p = profile ?? callSeam(ctx.session, 'saveProfileState');
+  if (!p || !Array.isArray(p.endings)) {
+    if (b19Enabled(policy)) state.isMustRead = true;
+    publish('rop2SaveError', 'rop2 saves: profile object required');
+    return false;
+  }
+  try {
+    return saveEndSwitch(deps, p, opts);
+  } catch (error) {
+    if (b19Enabled(policy)) state.isMustRead = true;
+    publish('rop2SaveError', String((/** @type {any} */ (error))?.message ?? error));
+    return false;
+  }
+}
+
+/* JSON envelope first, native "sob" mirror second, OptMenu_setFirst
+ *  defaults last (never a throw on a fresh device). */
+/**
+ * @param {RoP2SavesDeps} deps
+ * @param {any} opts
+ * @returns {any}
+ */
+function loadProfile(deps, opts = null) {
+  const { ctx, publish, keys, readEnvelope } = deps;
+  const policy = resolveRoP2PatchPolicy(opts?.policy ?? ctx.policy);
+  const defaultResult = () => ({
+    ...defaultOptionSave(ctx.isSndVolOnOffMode === true),
+    endings: [0, 0, 0, 0],
+    smsAgreeCount: 0,
+    didAgreeSmsCnt: 0,
+    via: 'default',
+  });
+  if (b19Enabled(policy)) {
+    const stored = readStoredProfileState(deps, policy);
+    if (stored.readError) return { ...defaultResult(), via: 'error', readFailed: true };
+    if (stored.profile) {
+      const smsAgreeCount = stored.profile.hasSms
+        ? stored.profile.smsAgreeCount
+        : (stored.sob ? (stored.sob.smsAgreeCount & 0xff) : 0);
+      return {
+        options: [...stored.profile.options],
+        endings: [...stored.profile.endings],
+        smsAgreeCount,
+        didAgreeSmsCnt: smsAgreeCount,
+        via: 'profile',
+      };
+    }
+    if (stored.sob) return formatLoadedSob(stored.sob);
+    if (stored.sobRead.decodeError) {
+      publish('rop2SaveError', `sob decode: ${String(stored.sobRead.decodeError?.message ?? stored.sobRead.decodeError)}`);
+    }
+    return defaultResult();
+  }
+  const env = readEnvelope(keys.profileKey);
+  if (env && !env.corrupt && env.format === keys.profileFormat
+    && Array.isArray(env.options) && Array.isArray(env.endings)) {
+    const smsAgreeCount = ((env.smsAgreeCount ?? env.didAgreeSmsCnt ?? 0) | 0) & 0xff;
+    return { options: [...env.options], endings: [...env.endings], smsAgreeCount, didAgreeSmsCnt: smsAgreeCount, via: 'profile' };
+  }
+  const sobRead = readStoredSobResult(deps);
+  if (sobRead.sob) return formatLoadedSob(sobRead.sob);
+  if (sobRead.decodeError) {
+    publish('rop2SaveError', `sob decode: ${String(sobRead.decodeError?.message ?? sobRead.decodeError)}`);
+  }
+  return defaultResult();
+}
+
+/**
+ * @param {RoP2SavesDeps} deps
+ * @returns {boolean}
+ */
+function clearSavesAll(deps) {
+  const { state, publish, runKey, sobKey, keys, storageOf } = deps;
+  const storage = storageOf();
+  if (!storage) return false;
+  try {
+    storage.removeItem(runKey);
+    storage.removeItem(sobKey);
+    storage.removeItem(keys.profileKey);
+  } catch { return false; }
+  state.isFileExist = false;
+  publish('rop2SaveHasRun', '0');
+  publish('rop2SaveProfile', '');
+  return true;
+}
+
+/**
+ * @param {RoP2SavesCtx} [ctx]
+ * @returns {any}
+ */
 export function createRoP2SavesAdapter(ctx = {}) {
   const publish = makePublisher(ctx);
   const keys = { ...ROP2_PACK.storage, ...(ctx.storageKeys ?? {}) };
@@ -1074,524 +1979,96 @@ export function createRoP2SavesAdapter(ctx = {}) {
   // GameData_SaveGame @0x41a3c, SaveEndSwitch @0x41674 and QuitGame
   // re-arms it.
   const state = { mounted: false, isMustRead: true, isFileExist: false };
-
   const { readEnvelopeResult, readEnvelope, writeEnvelope, writeEnvelopesWithRollback } =
     createEnvelopeIO(storageOf, publish);
-
-  /** The live ROP2-B18 queue as a validated snapshot: the item seam's copy
-   *  when it carries one, else the live game's queue (stub sessions). */
-  function livePendingBagPickups(itemState, policy) {
-    const carried = itemState && typeof itemState === 'object' && 'pendingBagPickups' in itemState
-      ? itemState.pendingBagPickups
-      : undefined;
-    const raw = carried !== undefined ? carried : callSeam(ctx.session, 'saveGameState')?.pendingBagPickups;
-    return validatedPendingBagPickups(raw, policy);
-  }
-
-  function hasRunSave(opts = null) {
-    const read = readEnvelopeResult(runKey);
-    if (read.status === 'error') {
-      const policy = resolveRoP2PatchPolicy(opts?.policy ?? ctx.policy);
-      if (opts?.reportReadFailure === true && b19Enabled(policy)) return null;
-      return false;
-    }
-    return isValidRunEnvelope(read.env);
-  }
-
-  // ORIGINAL-BUG P2-S07-R4-V01: GameData_isExistKGData @0x40cd0 tests MX_sdGetSize("at") >= 0; interrupted new-game deletion leaves zero-length header
-  function isExistKGData(opts = null) {
-    return checkExistKGDataEnv(readEnvelope(runKey), resolveRoP2PatchPolicy(opts?.policy ?? ctx.policy));
-  }
-
-  function status() {
-    return {
-      mounted: state.mounted,
-      hasRun: hasRunSave(),
-      keys: { runKey, sobKey, profileKey: keys.profileKey },
-      sizes: { at: RUN_SAVE_BYTES, ia: ITEM_SAVE_BYTES, sob: OPTION_SAVE_BYTES },
-    };
-  }
-
-  /** The stored "sob" option bytes + SMS byte with its read status, or a
-   *  null sob when the record is absent/corrupt/unreadable. `raw` is the raw
-   *  storage string (the rollback snapshot — one shared read). */
-  function readStoredSobResult() {
-    const read = readEnvelopeResult(sobKey);
-    if (read.status !== 'ok') return { sob: null, status: read.status, env: read.env, raw: read.raw, decodeError: null };
-    const env = read.env;
-    if (!env || env.corrupt || env.format !== NATIVE_OPTION_FORMAT) {
-      return { sob: null, status: 'corrupt', env, raw: read.raw, decodeError: null };
-    }
-    try { return { sob: decodeOptionSave(fromHex(env.sob)), status: 'ok', env, raw: read.raw, decodeError: null }; }
-    catch (decodeError) { return { sob: null, status: 'corrupt', env, raw: read.raw, decodeError }; }
-  }
-
-  /** Shared stored profile+SOB read: under patched (`b19Enabled`), always reads
-   *  both `profileKey` and `sobKey` so a transient throw on either store is
-   *  never misclassified as absent. */
-  function readStoredProfileState(policy = ctx.policy) {
-    const patched = b19Enabled(policy);
-    const profileRead = patched ? readEnvelopeResult(keys.profileKey) : { status: 'absent', env: null, raw: null };
-    const sobRead = readStoredSobResult();
-    const profile = patched ? parseValidProfileEnvelope(profileRead.env, keys.profileFormat) : null;
-    const readError = sobRead.status === 'error' || (patched && profileRead.status === 'error');
-    return {
-      profileRead,
-      profile,
-      sobRead,
-      sob: sobRead.sob,
-      readError,
-    };
-  }
-
-  /** The stored run envelope decoded — `{run, item}` halves each null when
-   *  absent/unreadable (separate native files "at" / "ia"). */
-  function readStoredRun(policy = ctx.policy) {
-    const read = readEnvelopeResult(runKey);
-    const out = { run: null, item: null, pendingBagPickups: [], readStatus: read.status, env: read.env, raw: read.raw };
-    if (read.status !== 'ok') return out;
-    const env = read.env;
-    if (!env || env.corrupt || env.format !== NATIVE_RUN_FORMAT) { out.readStatus = 'corrupt'; out.env = null; return out; }
-    const activePolicy = resolveRoP2PatchPolicy(policy);
-    try { if (typeof env.at === 'string' && env.at.length === RUN_SAVE_BYTES * 2) out.run = decodeRunSave(fromHex(env.at), { policy: activePolicy }); } catch { out.run = null; }
-    try { if (typeof env.ia === 'string' && env.ia.length === ITEM_SAVE_BYTES * 2) out.item = decodeItemSave(fromHex(env.ia)); } catch { out.item = null; }
-    // ROP2-B18: web-only pending pickups only belong to a real active "at" run.
-    out.pendingBagPickups = out.run ? validatedPendingBagPickups(env[PENDING_BAG_PICKUPS_FIELD], activePolicy) : [];
-    return out;
-  }
-
-  function commitProfilePair(profileState, sobEnv, profileEnv, patched) {
-    if (patched) {
-      return writeEnvelopesWithRollback([
-        [sobKey, sobEnv, profileState.sobRead.raw],
-        [keys.profileKey, profileEnv, profileState.profileRead.raw],
-      ]);
-    }
-    return writeEnvelope(sobKey, sobEnv) && writeEnvelope(keys.profileKey, profileEnv);
-  }
-
-  /** Native GameData_SaveEndSwitch @0x414d4 — the collection save QuikSave(1)
-   *  runs at SysMenu_ProcessSave step 2 (gameover modal frame, op70 unlock). */
-  function saveEndSwitch(profile, opts = null) {
-    const policy = resolveRoP2PatchPolicy(opts?.policy ?? ctx.policy);
-    const patched = b19Enabled(policy);
-    const game = callSeam(ctx.session, 'saveGameState');
-    const live = game && typeof game === 'object' ? game : null;
-    const op70Clock = live && typeof live._op70Clock === 'object' ? live._op70Clock : null;
-    const endings = [...profile.endings];
-    // P2-10: read profile+sob and run records before modifying any key.
-    const profileState = readStoredProfileState(policy);
-    const saved = readStoredRun(policy);
-    if (patched && (profileState.readError || saved.readStatus === 'error')) {
-      state.isMustRead = true;
-      return false;
-    }
-    const options = resolveStoredOptions(
-      profileState,
-      defaultOptionSave(ctx.isSndVolOnOffMode ?? RUNTIME_SND_ON_OFF_MODE).options,
-    );
-    const liveProfile = patched ? callSeam(ctx.session, 'saveProfileState') : null;
-    const smsAgreeCount = endSwitchSmsAgreeCount(profileState, profile, liveProfile);
-    const { sobEnv, profileEnv } = buildProfileEnvelopes(options, endings, smsAgreeCount, keys.profileFormat);
-    if (!patched) {
-      if (live && '_op70Clock' in live) delete live._op70Clock;
-      const sobOk = commitProfilePair(profileState, sobEnv, profileEnv, false);
-      publish('rop2SaveProfile', endings.join(','));
-      const { item, pending, runEnv } = prepareEndSwitchRun(saved, live, op70Clock, endings, policy);
-      applyEndSwitchLiveBag(live, item, pending);
-      const ok = writeEnvelope(runKey, runEnv);
-      state.isFileExist = true; // GameData_SaveEndSwitch @0x4166c sets _isFileExist = 1
-      state.isMustRead = true; // GameData_SaveEndSwitch @0x41674 re-arms _isMustRead
-      return sobOk && ok;
-    }
-    const clockSnap = snapshotLiveClock(live);
-    let prepared;
-    try {
-      prepared = prepareEndSwitchRun(saved, live, op70Clock, endings, policy);
-    } catch (error) {
-      restoreLiveClockSnap(live, clockSnap);
-      state.isMustRead = true;
-      throw error;
-    }
-    const ok = writeEnvelopesWithRollback([
-      [sobKey, sobEnv, profileState.sobRead.raw],
-      [keys.profileKey, profileEnv, profileState.profileRead.raw],
-      [runKey, prepared.runEnv, saved.raw],
-    ]);
-    if (!ok) {
-      restoreLiveClockSnap(live, clockSnap);
-      state.isMustRead = true;
-      return false;
-    }
-    applyEndSwitchLiveBag(live, prepared.item, prepared.pending);
-    publish('rop2SaveProfile', endings.join(','));
-    state.isFileExist = true;
-    state.isMustRead = true;
-    return true;
-  }
-
-  function buildRunSaveEnvelope(overrides = null, opts = null) {
-    const policy = resolveRoP2PatchPolicy(opts?.policy ?? ctx.policy);
-    // The codec-shaped projection (mapId, recomputed compPercent, renamed
-    // door bank, timer2 remaining + s8 tick alarms); the live game is the
-    // fallback so stub sessions without the seam keep their old behaviour.
-    const projected = callSeam(ctx.session, 'saveRunRecord') ?? callSeam(ctx.session, 'saveGameState');
-    if (!projected) { publish('rop2SaveError', 'rop2 saves: saveGameState seam missing'); return null; }
-    const game = overrides && typeof overrides === 'object' ? { ...projected, ...overrides } : projected;
-    const item = callSeam(ctx.session, 'saveItemState') ?? { itemSlots: game.itemSlots ?? [], collSwitch: game.collSwitch ?? 0 };
-    // ROP2-B18: the validated live queue rides THIS envelope only on a
-    // successful write below (one setItem of the whole envelope, so a
-    // refused write retains the prior disk contents byte-for-byte, queue
-    // included). Loader auto-saves reach here after initForRestart/
-    // initSwitch already cleared the queue, so they write no field.
-    const pending = livePendingBagPickups(item, policy);
-    const at = encodeRunSave(game, { policy });
-    const ia = encodeItemSave(item);
-    return {
-      format: NATIVE_RUN_FORMAT, savedAtMs: Date.now(),
-      at: toHex(at), ia: toHex(ia),
-      ...pendingBagPickupsField(pending, policy),
-    };
-  }
-
-  /** Native GameData_SaveGame + GameData_SaveItemData: "at" + "ia".
-   *  `overrides` replaces projected record lanes for the loader auto-saves
-   *  (GameData_LoadGame @0x42698 runs SaveGame right after
-   *  initForRestart/initSwitch zeroed `_curMapNum`/`_iMapTitleIdx`/
-   *  `_iMiniMapIdx`, before the map-0 load stamps anything). */
-  function saveRun(overrides = null, opts = null) {
-    const policy = resolveRoP2PatchPolicy(opts?.policy ?? ctx.policy);
-    const patched = b19Enabled(policy);
-    try {
-      const envelope = buildRunSaveEnvelope(overrides, { policy });
-      if (!envelope) return false;
-      const live = callSeam(ctx.session, 'saveGameState');
-      // @0x419b0 strd: the clamped playtime goes back into `_lPlayTime`;
-      // @0x41a50-0x41a5c: clearCnt==1 copies it into `_lRankTime` (the
-      // codec already wrote the same values into the record).
-      if (!patched) foldLiveClock(live, policy);
-      const ok = writeEnvelope(runKey, envelope);
-      if (ok) {
-        if (patched) foldLiveClock(live, policy);
-        state.isFileExist = true; // GameData_SaveGame @0x41a30..0x41a3c sets _isFileExist = 1
-        state.isMustRead = true; // GameData_SaveGame @0x41a3c..0x41a44 re-arms _isMustRead
-        publish('rop2SaveStored', `${RUN_SAVE_BYTES}+${ITEM_SAVE_BYTES}B@${runKey}`);
-        publish('rop2SaveHasRun', '1');
-        return true;
-      }
-      if (!patched) {
-        state.isFileExist = true;
-        state.isMustRead = true;
-      }
-      const hasPrior = hasRunSave({ policy, reportReadFailure: patched });
-      if (hasPrior === true) publish('rop2SaveHasRun', '1');
-      else if (hasPrior === false) publish('rop2SaveHasRun', '0');
-      return false;
-    } catch (error) {
-      publish('rop2SaveError', String(error?.message ?? error));
-      return false;
-    }
-  }
-
-
-  /** GameData_SaveItemData @0x40cfc: write ONLY the 25-byte "ia" record from
-   *  the live bag + `_switchColl`, leaving any stored "at" untouched (the
-   *  purchase success path GameData_SaveItemData @0x40d4c). */
-  function saveItemRecord(opts = null) {
-    const policy = resolveRoP2PatchPolicy(opts?.policy ?? ctx.policy);
-    const item = callSeam(ctx.session, 'saveItemState');
-    if (!item) { publish('rop2SaveError', 'rop2 saves: saveItemState seam missing'); return false; }
-    try {
-      const read = readEnvelopeResult(runKey);
-      // P2-10: a refused read (patched) blocks the rewrite — proceeding would
-      // drop the stored "at" (no-at envelope) and report a false purchase
-      // success. Absence, ia-only and corrupt envelopes keep their existing
-      // paths below; strict-original keeps the native overwrite.
-      if (read.status === 'error' && b19Enabled(policy)) {
-        return { ok: false, reason: 'storage-read-failed' };
-      }
-      const env = read.env;
-      const next = { format: NATIVE_RUN_FORMAT, savedAtMs: Date.now(), ia: toHex(encodeItemSave(item)) };
-      if (env && !env.corrupt && env.format === NATIVE_RUN_FORMAT && typeof env.at === 'string') next.at = env.at;
-      // ROP2-B18: "ia" and the queue only coexist with a real active "at" run
-      // (never persist stale queue entries onto ia-only or at:'' envelopes).
-      if (hasValidRunSaveData(next.at)) {
-        Object.assign(next, pendingBagPickupsField(livePendingBagPickups(item, policy), policy));
-      }
-      const ok = writeEnvelope(runKey, next);
-      if (ok) publish('rop2SaveItem', `${ITEM_SAVE_BYTES}B`);
-      return ok;
-    } catch (error) {
-      publish('rop2SaveError', String(error?.message ?? error));
-      return false;
-    }
-  }
-
-  /** GameData_LoadItemData @0x40d64: read the stored 25-byte "ia" and install
-   *  it on the live bag + `_switchColl` (Item_setSaveData @0x40da8); a missing
-   *  record runs Item_createItem @0x40dcc (empty bag, collSwitch 0). NetMenu
-   *  state 30 entry @0x6c988 calls this on every shop open. */
-  function loadItemRecord() {
-    const game = callSeam(ctx.session, 'saveGameState');
-    if (!game || typeof game !== 'object') return false;
-    const stored = readStoredRun();
-    // P2-10: a refused read (patched) must not clear the live bag into the
-    // empty-bag arm — the stored bag is unread, not absent; retry replays.
-    // The tagged refusal lets the shop-entry caller block entry instead of
-    // buying against a stale/empty live bag (a missing seam is not this).
-    if (stored.readStatus === 'error' && b19Enabled(ctx.policy)) return { ok: false, reason: 'storage-read-failed' };
-    try {
-      if (stored.item) {
-        applyItemLoad(game, encodeItemSave(stored.item), { full: true });
-        // ROP2-B18: stored.pendingBagPickups is [] unless a real "at" exists.
-        installPendingBagPickups(game, stored.pendingBagPickups, ctx.policy);
-      } else {
-        game.itemSlots = [];
-        game.collSwitch = 0;
-        installPendingBagPickups(game, [], ctx.policy);
-      }
-      return true;
-    } catch (error) {
-      publish('rop2SaveError', String(error?.message ?? error));
-      return false;
-    }
-  }
-
-  /** `_iDidAgreeSmsCnt @0xa33cb` as stored in "sob" byte 11
-   *  (OptMenu_ReadFile @0x468c4 / OptMenu_saveFile @0x466ec). */
-  function readSmsAgreeCount(opts = null) {
-    const policy = resolveRoP2PatchPolicy(opts?.policy ?? ctx.policy);
-    const patched = b19Enabled(policy);
-    const profileState = readStoredProfileState(policy);
-    if (profileState.sob) return profileState.sob.smsAgreeCount & 0xff;
-    if (patched && profileState.profile && profileState.profile.hasSms) {
-      return profileState.profile.smsAgreeCount & 0xff;
-    }
-    const p = callSeam(ctx.session, 'saveProfileState');
-    const liveCount = p?.smsAgreeCount ?? (patched ? p?.didAgreeSmsCnt : undefined);
-    if (Number.isInteger(liveCount)) return (liveCount | 0) & 0xff;
-    if (patched && profileState.readError) return null;
-    return 0;
-  }
-
-  /** OptMenu_saveFile @0x46690: rewrite "sob" preserving its 7 option bytes
-   *  and 4 ending bytes, storing the acknowledged SMS count at offset 11. */
-  function saveSmsAgreeCount(count, profile = null, opts = null) {
-    if (!Number.isInteger(count) || count < 0 || count > 255) {
-      publish('rop2SaveError', `rop2 saves: smsAgreeCount ${String(count)} outside u8`);
-      return false;
-    }
-    const policy = resolveRoP2PatchPolicy(opts?.policy ?? ctx.policy);
-    const patched = b19Enabled(policy);
-    try {
-      const profileState = readStoredProfileState(policy);
-      // P2-10: a refused "sob" or "profile" read (patched) aborts before rewrite.
-      if (patched && profileState.readError) return false;
-      const p = profile ?? callSeam(ctx.session, 'saveProfileState');
-      const options = resolveStoredOptions(
-        profileState,
-        Array.isArray(p?.options) ? [...p.options] : defaultOptionSave(ctx.isSndVolOnOffMode ?? RUNTIME_SND_ON_OFF_MODE).options,
-      );
-      const endings = resolveStoredEndings(profileState, p);
-      const { sobEnv, profileEnv } = buildProfileEnvelopes(options, endings, count, keys.profileFormat);
-      return patched ? commitProfilePair(profileState, sobEnv, profileEnv, true) : writeEnvelope(sobKey, sobEnv);
-    } catch (error) {
-      publish('rop2SaveError', String(error?.message ?? error));
-      return false;
-    }
-  }
-
-  /** Native OptMenu_saveFile / GameData_SaveEndSwitch ("sob") PLUS the
-   *  JSON profile envelope the harness mirrors (roomofprey2.profile). */
-  function saveProfile(profile, opts = null) {
-    const p = profile ?? callSeam(ctx.session, 'saveProfileState');
-    if (!p) { publish('rop2SaveError', 'rop2 saves: profile object required'); return false; }
-    const policy = resolveRoP2PatchPolicy(opts?.policy ?? ctx.policy);
-    const patched = b19Enabled(policy);
-    try {
-      // P2-10: ONE shared read feeds SMS fallback and rollback snapshots.
-      const profileState = readStoredProfileState(policy);
-      if (patched && profileState.readError) return false;
-      const rawSms = p.smsAgreeCount ?? p.didAgreeSmsCnt;
-      const fallbackSms = patched
-        ? (profileState.sob?.smsAgreeCount ?? profileState.profile?.smsAgreeCount ?? 0)
-        : (profileState.sob?.smsAgreeCount ?? 0);
-      const smsAgreeCount = Number.isInteger(rawSms) ? ((rawSms | 0) & 0xff) : fallbackSms;
-      const { sobEnv, profileEnv } = buildProfileEnvelopes(p.options, p.endings, smsAgreeCount, keys.profileFormat);
-      const ok = commitProfilePair(profileState, sobEnv, profileEnv, patched);
-      if (!ok && patched) {
-        applyRoP2Patch(policy, 'ROP2-B19', 'OptMenu_saveFile:option-save-failure', {});
-        return false;
-      }
-      publish('rop2SaveProfile', [...p.endings].join(','));
-      return ok;
-    } catch (error) {
-      publish('rop2SaveError', String(error?.message ?? error));
-      return false;
-    }
-  }
-
   const savesDeps = {
     ctx, state, publish, keys, runKey, sobKey, storageOf,
-    readEnvelope, readEnvelopeResult, readStoredProfileState, readStoredRun,
-    writeEnvelope, writeEnvelopesWithRollback, buildRunSaveEnvelope, saveRun,
+    readEnvelope, readEnvelopeResult, writeEnvelope, writeEnvelopesWithRollback,
   };
-
   return Object.freeze({
     surface: 'saves',
+    /** @returns {boolean} */
     mount() {
       state.mounted = true;
-      publish('rop2SaveHasRun', hasRunSave() ? '1' : '0');
+      publish('rop2SaveHasRun', hasRunSave(savesDeps) ? '1' : '0');
       return true;
     },
-    saveRun,
-    loadForMainMenu() { return loadForMainMenu(savesDeps); },
+    /** @param {any} [overrides] @param {any} [opts] @returns {boolean} */
+    saveRun: (overrides, opts) => saveRun(savesDeps, overrides, opts),
+    /** @returns {any} */
+    loadForMainMenu: () => loadForMainMenu(savesDeps),
+    /** @param {any} session @returns {boolean | null} */
     reloadTitleRun(session) { return reloadTitleRun(savesDeps, session); },
-    markMustRead() { return markMustRead(savesDeps); },
-    beginNewGame(profile, opts = null) { return beginNewGame(savesDeps, profile, opts); },
-    hasRunSave,
-    isExistKGData,
-    /** Read-only decode of the stored "at" record (null when absent or
+    /** @returns {boolean} */
+    markMustRead: () => markMustRead(savesDeps),
+    /** @param {any} profile @param {any} [opts] @returns {boolean} */
+    beginNewGame: (profile, opts) => beginNewGame(savesDeps, profile, opts),
+    /** @param {any} [opts] @returns {boolean | null} */
+    hasRunSave: (opts) => hasRunSave(savesDeps, opts),
+    /** @param {any} [opts] @returns {boolean} */
+    isExistKGData: (opts) => isExistKGData(savesDeps, opts),
+    /* Read-only decode of the stored "at" record (null when absent or
      *  unreadable) — what GameData_LoadForMainMenu @0x40df4 leaves in the
      *  globals the start-menu popups print (NewGame_Render @0x756d8-0x757d8:
      *  _iMiniMapIdx / _iMapTitleIdx / _iCurTeamIdx / _lPlayTime). Never
      *  touches the live state. */
-    peekRun(opts = null) { return readStoredRun(opts?.policy ?? ctx.policy).run; },
-    loadRun({ full = true, handoff = true, policy = null, deferLoaderAutosave = false } = {}) {
-      return loadStoredRun(savesDeps, { full, handoff, policy, deferLoaderAutosave });
-    },
-    clearRun() {
-      const storage = storageOf();
-      if (!storage) return false;
-      try { storage.removeItem(runKey); } catch { return false; }
-      state.isFileExist = false;
-      publish('rop2SaveHasRun', '0');
-      return true;
-    },
-    /** `MX_sdRemove("at")` — NewGame_selectNewGame @0x75400 on the 처음부터
-     *  예, BEFORE the '삭제되었습니다.' notice (@0x7543c): the "at" file goes,
-     *  the "ia" file stays on disk (New Game's LoadGame later filters it).
-     *  The envelope keeps its `ia` half; hasRunSave() then reads false. */
-    // ORIGINAL-BUG P2-S07-R4-V01: GameData_isExistKGData @0x40cd0 tests MX_sdGetSize("at") >= 0; interrupted new-game deletion leaves zero-length header
-    removeRunRecord() {
-      const env = readEnvelope(runKey);
-      if (!env || env.corrupt || env.format !== NATIVE_RUN_FORMAT) return false;
-      // ROP2-B18: the web-only queue field dies with the deleted "at" (not
-      // copied into this ia-only envelope), exactly like the run record.
-      const next = { format: NATIVE_RUN_FORMAT, savedAtMs: env.savedAtMs, at: '' };
-      if (typeof env.ia === 'string') next.ia = env.ia;
-      const ok = writeEnvelope(runKey, next);
-      if (ok) {
-        const game = callSeam(ctx.session, 'saveGameState');
-        if (game && typeof game === 'object' && 'pendingBagPickups' in game) {
-          game.pendingBagPickups = [];
-        }
-        state.isFileExist = false; // NewGame_selectNewGame @0x7542c strb #0, [_isFileExist]
-        state.isMustRead = true; // NewGame_selectNewGame @0x75434 strb #1, [_isMustRead]
-        publish('rop2SaveHasRun', '0');
-      }
-      return ok;
-    },
-    saveProfile,
-    saveItemRecord,
-    loadItemRecord,
-    readSmsAgreeCount,
-    saveSmsAgreeCount,
-    /** Patched mode atomically rolls back/aborts collection flushes on any
+    /** @param {any} [opts] @returns {any} */
+    peekRun: (opts) => readStoredRun(savesDeps, opts?.policy ?? ctx.policy).run,
+    /** @param {any} [opts] @returns {any} */
+    loadRun: /** @type {(opts?: any) => any} */ (({ full = true, handoff = true, policy = null, deferLoaderAutosave = false } = {}) => loadStoredRun(savesDeps, { full, handoff, policy, deferLoaderAutosave })),
+    /** @returns {boolean} */
+    clearRun: () => clearRunRecord(savesDeps),
+    /** @returns {boolean} */
+    removeRunRecord: () => removeSavesRunRecord(savesDeps),
+    /** @param {any} profile @param {any} [opts] @returns {boolean} */
+    saveProfile: (profile, opts) => saveProfile(savesDeps, profile, opts),
+    /** @param {any} [opts] @returns {any} */
+    saveItemRecord: (opts) => saveItemRecord(savesDeps, opts),
+    /** @returns {any} */
+    loadItemRecord: () => loadItemRecord(savesDeps),
+    /** @param {any} [opts] @returns {any} */
+    readSmsAgreeCount: (opts) => readSmsAgreeCount(savesDeps, opts),
+    /** @param {number} count @param {any} [profile] @param {any} [opts] @returns {boolean} */
+    saveSmsAgreeCount: (count, profile, opts) => saveSmsAgreeCount(savesDeps, count, profile, opts),
+    /* Patched mode atomically rolls back/aborts collection flushes on any
      *  read/write refusal, so the host skips its legacy profile-only fallback. */
+    /** @returns {boolean} */
     get handlesCollectionFailure() {
       return b19Enabled(ctx.policy);
     },
-    /** The collection save QuikSave(1) runs (gameover modal @0x43c48, op70
+    /* The collection save QuikSave(1) runs (gameover modal @0x43c48, op70
      *  unlock tail @0x3a97c → ProcessSave step 2): the whole
      *  GameData_SaveEndSwitch @0x414d4 unit — sob (+profile JSON) with the
      *  stored options preserved, the `at` patch (always written) and the `ia`
      *  live-bag restore + re-save. Host seam 'gameoverFlushEndings' must call
      *  THIS, not saveProfile alone. */
-    flushCollectionSave(profile, opts = null) {
-      const policy = resolveRoP2PatchPolicy(opts?.policy ?? ctx.policy);
-      const p = profile ?? callSeam(ctx.session, 'saveProfileState');
-      if (!p || !Array.isArray(p.endings)) {
-        if (b19Enabled(policy)) state.isMustRead = true;
-        publish('rop2SaveError', 'rop2 saves: profile object required');
-        return false;
-      }
-      try {
-        return saveEndSwitch(p, opts);
-      } catch (error) {
-        if (b19Enabled(policy)) state.isMustRead = true;
-        publish('rop2SaveError', String(error?.message ?? error));
-        return false;
-      }
-    },
-    /** JSON envelope first, native "sob" mirror second, OptMenu_setFirst
+    /** @param {any} profile @param {any} [opts] @returns {boolean} */
+    flushCollectionSave: (profile, opts) => flushCollectionSave(savesDeps, profile, opts),
+    /* JSON envelope first, native "sob" mirror second, OptMenu_setFirst
      *  defaults last (never a throw on a fresh device). */
-    loadProfile(opts = null) {
-      const policy = resolveRoP2PatchPolicy(opts?.policy ?? ctx.policy);
-      const defaultResult = () => ({
-        ...defaultOptionSave(ctx.isSndVolOnOffMode === true),
-        endings: [0, 0, 0, 0],
-        smsAgreeCount: 0,
-        didAgreeSmsCnt: 0,
-        via: 'default',
-      });
-      if (b19Enabled(policy)) {
-        const stored = readStoredProfileState(policy);
-        if (stored.readError) return { ...defaultResult(), via: 'error', readFailed: true };
-        if (stored.profile) {
-          const smsAgreeCount = stored.profile.hasSms
-            ? stored.profile.smsAgreeCount
-            : (stored.sob ? (stored.sob.smsAgreeCount & 0xff) : 0);
-          return {
-            options: [...stored.profile.options],
-            endings: [...stored.profile.endings],
-            smsAgreeCount,
-            didAgreeSmsCnt: smsAgreeCount,
-            via: 'profile',
-          };
-        }
-        if (stored.sob) return formatLoadedSob(stored.sob);
-        if (stored.sobRead.decodeError) {
-          publish('rop2SaveError', `sob decode: ${String(stored.sobRead.decodeError?.message ?? stored.sobRead.decodeError)}`);
-        }
-        return defaultResult();
-      }
-      const env = readEnvelope(keys.profileKey);
-      if (env && !env.corrupt && env.format === keys.profileFormat
-        && Array.isArray(env.options) && Array.isArray(env.endings)) {
-        const smsAgreeCount = ((env.smsAgreeCount ?? env.didAgreeSmsCnt ?? 0) | 0) & 0xff;
-        return { options: [...env.options], endings: [...env.endings], smsAgreeCount, didAgreeSmsCnt: smsAgreeCount, via: 'profile' };
-      }
-      const sobRead = readStoredSobResult();
-      if (sobRead.sob) return formatLoadedSob(sobRead.sob);
-      if (sobRead.decodeError) {
-        publish('rop2SaveError', `sob decode: ${String(sobRead.decodeError?.message ?? sobRead.decodeError)}`);
-      }
-      return defaultResult();
-    },
-    clearAll() {
-      const storage = storageOf();
-      if (!storage) return false;
-      try {
-        storage.removeItem(runKey);
-        storage.removeItem(sobKey);
-        storage.removeItem(keys.profileKey);
-      } catch { return false; }
-      state.isFileExist = false;
-      publish('rop2SaveHasRun', '0');
-      publish('rop2SaveProfile', '');
-      return true;
-    },
+    /** @param {any} [opts] @returns {any} */
+    loadProfile: (opts) => loadProfile(savesDeps, opts),
+    /** @returns {boolean} */
+    clearAll: () => clearSavesAll(savesDeps),
+    /** @returns {number} */
     tick() { return 0; },
+    /** @returns {null} */
     paint() { return null; },
+    /** @returns {null} */
     handlePointer() { return null; },
+    /** @returns {null} */
     handleClientPointer() { return null; },
+    /** @returns {null} */
     handleKey() { return null; },
+    /** @returns {boolean} */
     dismiss() { return false; },
+    /** @returns {boolean} */
     unmount() { state.mounted = false; return true; },
-    status,
+    /** @returns {any} */
+    status: () => savesAdapterStatus(savesDeps),
     // Pure codec mirror for the harness:
     envelopeKeys: Object.freeze({ runKey, sobKey, profileKey: keys.profileKey }),
-    json() { return jsonCap(status()); },
+    /** @returns {any} */
+    json() { return jsonCap(savesAdapterStatus(savesDeps)); },
   });
 }

@@ -1,4 +1,5 @@
-/** GAME-PACK 2 (RoP2) sprite resource index (`SP_loadSprite @0x72440`).
+// @ts-check
+/** GAME-PACK 2 (RoP2) sprite resource index (`SP_loadSprite 0x72440`).
  *
  * RoP2 replaced the RoP1 `os/_SPR_ANI` header/frame grammar entirely: the
  * RoP1 grammar matches 0 of 351 RoP2 definitions
@@ -13,7 +14,48 @@
  * definition->image pairing used by that renderer.
  */
 
-/** Build a name→record index of the RoP2 sprite corpus. */
+/**
+ * Sprite corpus record shapes (only the fields this module reads are typed;
+ * the decoded JSON carries more).
+ * @typedef {object} Rop2SpriteRecord
+ * @property {string} [name]
+ * @property {string} [kind]
+ * @property {string} [pairedImage]
+ * @property {number} [imageCount]
+ * @property {number[]} [imageIds]
+ * @typedef {object} Rop2SpritesAuditJson
+ * @property {string} [format]
+ * @property {Rop2SpriteRecord[]} [sprites]
+ * @property {number} [spriteCount]
+ * @property {number} [rop1GrammarExact]
+ * @typedef {object} Rop2ParsedSpritesJson
+ * @property {string} [format]
+ * @property {Rop2SpriteRecord[]} [sprites]
+ * @property {Rop2SpriteRecord[]} [containers]
+ * @property {{ parsedExact?: number }} [summary]
+ * @typedef {object} Rop2ManifestJson
+ * @property {Rop2SpriteRecord[]} [records]
+ * @typedef {object} Rop2SpritesIndex
+ * @property {Rop2SpritesAuditJson} raw
+ * @property {Map<string, Rop2SpriteRecord>} byName
+ * @property {number} containerCount
+ * @property {number} definitionCount
+ * @property {number} rop1GrammarExact
+ * @typedef {object} Rop2ParsedSpritesIndex
+ * @property {Rop2ParsedSpritesJson} raw
+ * @property {Map<string, Rop2SpriteRecord>} byName
+ * @property {Map<string, Rop2SpriteRecord>} containers
+ * @property {number} definitionCount
+ * @property {number} parsedExact
+ * @property {(definitionName: string) => string | null} pairedImageOf
+ * @property {(containerName: string) => number | null} containerChildCount
+ */
+
+/**
+ * Build a name→record index of the RoP2 sprite corpus.
+ * @param {Rop2SpritesAuditJson} spritesJson
+ * @returns {Rop2SpritesIndex}
+ */
 export function loadRoP2Sprites(spritesJson) {
   if (!spritesJson || spritesJson.format !== 'roomofprey2-sprite-audit-v1'
     || !Array.isArray(spritesJson.sprites)) {
@@ -22,8 +64,11 @@ export function loadRoP2Sprites(spritesJson) {
   if (Number.isInteger(spritesJson.spriteCount) && spritesJson.spriteCount !== spritesJson.sprites.length) {
     throw new Error('rop2 sprites: sprite count mismatch');
   }
+  /** @type {Map<string, Rop2SpriteRecord>} */
   const byName = new Map();
+  /** @type {string[]} */
   const containers = [];
+  /** @type {string[]} */
   const definitions = [];
   for (const sprite of spritesJson.sprites) {
     if (!sprite || typeof sprite.name !== 'string') continue;
@@ -47,27 +92,38 @@ export function loadRoP2Sprites(spritesJson) {
  * the image container, `sno/SPR_NO_%d` the definition; the id→pair is a
  * proven naming scheme, but WHICH frames/parts to draw awaits the grammar.
  */
+/**
+ * @param {number} id
+ * @returns {{ image: string, definition: string }}
+ */
 export function spritePair(id) {
   const pad = String(id).padStart(2, '0');
   return { image: `ino/IMG_NO_${pad}`, definition: `sno/SPR_NO_${pad}` };
 }
 
 /** GbmImage child stride inside an image container (`images[b0&0x1F] + child*16`,
- * SP_drawSprite @0x72294 `lsl r3, child, #4`). */
+ * SP_drawSprite 0x72294 `lsl r3, child, #4`). */
 export const IMAGE_CHILD_STRIDE = 16;
 
-/** Byte address of a part's child record inside its paired container. */
+/**
+ * Byte address of a part's child record inside its paired container.
+ * @param {number} child
+ * @returns {number}
+ */
 export function imageChildAddress(child) {
   if (!Number.isInteger(child) || child < 0) throw new RangeError('rop2 sprites: bad child index');
   return child * IMAGE_CHILD_STRIDE;
 }
 
 /** Definition family -> paired image family (`SP_loadSprite` caller pairing,
- * spec §3): sno↔ino, sao↔iao, s↔i; `ic` containers are image-only (cursor). */
+ * spec §3): sno↔ino, sao↔iao, s↔i; `ic` containers are image-only (cursor).
+ * @param {string} name
+ * @returns {string | null}
+ */
 export function imageOfDefinition(name) {
   const match = /^(sno|sao|s)\/SPR_(.+)$/.exec(name);
   if (!match) return null;
-  const fam = { sno: 'ino', sao: 'iao', s: 'i' }[match[1]];
+  const fam = /** @type {Record<string, string>} */ ({ sno: 'ino', sao: 'iao', s: 'i' })[match[1]];
   return `${fam}/IMG_${match[2]}`;
 }
 
@@ -84,6 +140,9 @@ export function imageOfDefinition(name) {
  * skip). The placement byte is NOT an index into `imageResources`.
  * Returns null for none/unresolvable — the caller must fail closed, mirroring
  * that nothing is ever drawn for those placements.
+ * @param {number} idByte
+ * @param {number[]} imageResources
+ * @returns {{ definition: string, container: string } | null}
  */
 export function overlayNamesForPlacement(idByte, imageResources) {
   if (!Number.isInteger(idByte) || idByte <= 0) return null;
@@ -95,12 +154,17 @@ export function overlayNamesForPlacement(idByte, imageResources) {
 /** Index the byte-verified `sprites-parsed.json` corpus
  * (`.analysis/rop2/spec-sprites/`, 351 exact-EOF definitions + 109 image
  * containers). Provides the definition→paired-image binding manifest used by
- * `src/render/rop2/sprite.js` frame commands. */
+ * `src/render/rop2/sprite.js` frame commands.
+ * @param {Rop2ParsedSpritesJson} parsedJson
+ * @param {Rop2ManifestJson | null} [manifestJson]
+ * @returns {Rop2ParsedSpritesIndex}
+ */
 export function loadRoP2ParsedSprites(parsedJson, manifestJson = null) {
   if (!parsedJson || parsedJson.format !== 'roomofprey2-sprites-parsed-v1'
     || !Array.isArray(parsedJson.sprites)) {
     throw new Error('rop2 sprites: unexpected sprites-parsed.json format');
   }
+  /** @type {Map<string, Rop2SpriteRecord>} */
   const byName = new Map();
   for (const def of parsedJson.sprites) {
     if (!def || typeof def.name !== 'string') continue;
@@ -110,12 +174,14 @@ export function loadRoP2ParsedSprites(parsedJson, manifestJson = null) {
     }
     byName.set(def.name, def);
   }
+  /** @type {Map<string, Rop2SpriteRecord>} */
   const containers = new Map();
   for (const cont of parsedJson.containers || []) {
     if (cont && typeof cont.name === 'string') containers.set(cont.name, cont);
   }
   // `ino`/`i` containers live in the full asset manifest (the parsed dump only
   // lists the 109 image-only iao/ic containers); optional, for child counts.
+  /** @type {Map<string, Rop2SpriteRecord>} */
   const manifestByName = new Map();
   if (manifestJson && Array.isArray(manifestJson.records)) {
     for (const rec of manifestJson.records) {
@@ -130,13 +196,13 @@ export function loadRoP2ParsedSprites(parsedJson, manifestJson = null) {
     parsedExact: parsedJson.summary?.parsedExact ?? 0,
     pairedImageOf(definitionName) {
       const def = byName.get(definitionName);
-      return def ? def.pairedImage : null;
+      return /** @type {string | null} */ (def ? def.pairedImage : null);
     },
     /** Child count of a paired image container, or null when the container
      * bytes are not indexed here (raw extraction keeps it in the VFS). */
     containerChildCount(containerName) {
       const cont = containers.get(containerName);
-      if (cont && Number.isInteger(cont.imageCount)) return cont.imageCount;
+      if (cont && Number.isInteger(cont.imageCount)) return /** @type {number} */ (cont.imageCount);
       const rec = manifestByName.get(containerName);
       return rec && Array.isArray(rec.imageIds) ? rec.imageIds.length : null;
     },

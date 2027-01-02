@@ -430,11 +430,40 @@ test('S11-08: Notebook background and acquisition blink use native frame clock a
   clock.advance(50);
   assert.equal(clock.frames, 1002, 'generic clock continues past 1001 (adapter-private counters are independent)');
 
-  // Verify the modular menu lane passes live gameFrameCount to the notebook
-  // acquisition popup draw:
-  const menusSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'menus.js'), 'utf8');
-  assert.match(menusSrc, /describeRoP2AcquisitionDraw\(\{ type: 0, itemId: evtOp\.itemId \},[\s\S]*?c\.rop2\.session\?\.gameFrameCount \?\? ROP2_DRAW_BACK\.frame(?:,\s*\{\s*policy:\s*framePolicyOpt\s*\})?\);/,
-    'notebook acquisition popup blink must read live gameFrameCount per EventMgr_drawDnArrow @0x39ec4');
+  // Black-box replacement (Decision 3) for the brittle source-string pin on
+  // host/menus.js (retired: its JSDoc cast on the policy arg broke the exact
+  // regex without any runtime change — paintRop2MenuEvtPopup still passes
+  // c.rop2.session?.gameFrameCount ?? ROP2_DRAW_BACK.frame to
+  // describeRoP2AcquisitionDraw). Drive the acquisition adapter, which feeds
+  // the same plan from the live session counter, and observe the blink:
+  let liveFrame = 0;
+  const acqAdapter08 = createRoP2AcquisitionAdapter({
+    content: () => content,
+    session: {
+      popupState: () => ({ type: 0, itemId: 1 }),
+      get gameFrameCount() { return liveFrame; },
+    },
+    ctx: {
+      globalAlpha: 1, save() {}, restore() {}, fillRect() {}, drawImage() {}, fillText() {},
+    },
+    assets: () => ({
+      banks: {
+        I: { 1: { width: 19, height: 16 } },
+        GUI: { 13: { width: 13, height: 7 }, 14: { width: 5, height: 3 } },
+      },
+      font: { font: {}, layout: () => ({ pages: [{ lines: [] }] }), drawPage() {} },
+    }),
+  });
+  acqAdapter08.mount();
+  liveFrame = 0;
+  assert.ok(acqAdapter08.paint()?.audit?.some((d) => d.kind === 'arrow'),
+    'notebook acquisition popup blink must read live gameFrameCount per EventMgr_drawDnArrow @0x39ec4 (frame 0: arrow visible)');
+  liveFrame = 5;
+  assert.equal(acqAdapter08.paint()?.audit?.some((d) => d.kind === 'arrow'), false,
+    'arrow must hide at live frame 5 (frame % 10 > 4 @0x39efc)');
+  liveFrame = 14;
+  assert.ok(acqAdapter08.paint()?.audit?.some((d) => d.kind === 'arrow'),
+    'arrow must show again at live frame 14 (14 % 10 <= 4)');
 });
 
 test('S11-08 title regression: selected-row pulse continues past frame 1002 (MenuFrame_Process @0x611a8 uses an independent halfword counter, not MainFrame)', () => {

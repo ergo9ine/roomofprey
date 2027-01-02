@@ -1,4 +1,5 @@
-/** RoP2 (game pack 2) NATIVE game-menu owner — the modal state machine that
+// @ts-check
+/* RoP2 (game pack 2) NATIVE game-menu owner — the modal state machine that
  *  mirrors the guest `GameMenu_*` element (`_gameMenu 0xa1738`, 22-byte
  *  MenuFrame record) and its leaves. Pure logic: hit tests return native
  *  verdicts, the host executes verbs through the existing RoP2 session API
@@ -115,20 +116,52 @@ import { itemLeafInit, itemLeafKey, itemLeafTouch, itemGet, nativeBag, shiftCurS
 import { createRoP2NetManage, netManageKey, netManageTap, netManageBodyPen, netManageConnectingTimeout, ROP2_NETMANAGE_CONNECT_CELLS } from './net-manage.js';
 import { rop2InitTouchPoint } from './key-latch.js';
 
-/** Inclusive native zone test (MainFrame_isPointInZone 0x5ba4c semantics:
+/**
+ * @typedef {any} RoP2MenuHost
+ * @typedef {any} RoP2MenuState
+ * @typedef {any} RoP2MenuOwner
+ * @typedef {Record<string, any>} RoP2MenuIntent
+ * @typedef {Record<string, any>} RoP2MenuActionPlan
+ * @typedef {any} RoP2MenuCtx
+ * @typedef {any} RoP2MenuOpts
+ * @typedef {{ x?: number, x0?: number, y: number, w: number, h: number }} RoP2MenuZone
+ * @typedef {{ x0: number, y0: number, pitchX: number, pitchY: number, cellW: number, cellH: number }} RoP2MenuTouchZone
+ */
+
+/* Inclusive native zone test (MainFrame_isPointInZone 0x5ba4c semantics:
  *  x0 <= x <= x0+w and y0 <= y <= y0+h). */
+/**
+ * @param {RoP2MenuZone} zone
+ * @param {number} x
+ * @param {number} y
+ * @returns {boolean}
+ */
 export function inZone(zone, x, y) {
   const x0 = zone.x ?? zone.x0 ?? 0;
   return x >= x0 && x <= x0 + zone.w && y >= zone.y && y <= zone.y + zone.h;
 }
 
+/**
+ * @param {RoP2MenuZone} zone
+ * @param {number} x
+ * @param {number} y
+ * @returns {boolean}
+ */
 function zoneHit(zone, x, y) {
   return inZone(zone, x, y);
 }
 
-/** MenuFrame_ProcessTouchTable 0x618d8: outer isPointInZone over the whole
+/* MenuFrame_ProcessTouchTable 0x618d8: outer isPointInZone over the whole
  *  table, then per-row/col isPointInLine with the elem[0xe]/[0x10] cell
  *  extents (inclusive both edges). Returns the visible cell index or -1. */
+/**
+ * @param {RoP2MenuTouchZone} zone
+ * @param {number} x
+ * @param {number} y
+ * @param {number} cols
+ * @param {number} rows
+ * @returns {number}
+ */
 export function processTouchCell(zone, x, y, cols, rows) {
   const { x0, y0, pitchX, pitchY, cellW, cellH } = zone;
   if (x < x0 || x > x0 + cols * pitchX) return -1;
@@ -141,7 +174,12 @@ export function processTouchCell(zone, x, y, cols, rows) {
   return row * cols + col;
 }
 
-/** Top pill tab row (selectUpSel 0x4716c): zone i = (41+27i, 0, 23, 24). */
+/* Top pill tab row (selectUpSel 0x4716c): zone i = (41+27i, 0, 23, 24). */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @returns {number}
+ */
 export function topTabAt(x, y) {
   const z = G.zones.topTabs;
   if (y < z.y || y > z.y + z.h) return -1;
@@ -151,7 +189,7 @@ export function topTabAt(x, y) {
   return -1;
 }
 
-/** Main-page strip tab row (GameMenu_checkTouchPoint 0x47208/0x4723c): the
+/* Main-page strip tab row (GameMenu_checkTouchPoint 0x47208/0x4723c): the
  *  counter r5 = 0..5 runs straight into MenuFrame_SelectTouchMenuList(elem,
  *  r5) at 0x472e8 — the `sub r3,r5,#1` at 0x472b4 is ONLY the select-popup
  *  filter (popup up: r5 in {1,2} pass via `cmp r3,#1; bls`), never an index
@@ -161,6 +199,11 @@ export function topTabAt(x, y) {
  *  of the finger" reading was the shifted counter (sweep-menu-leaves S8).
  *  Installing is TWO-STEP: unequal tap = cursor move only, equal tap = key
  *  -5 (MenuFrame_SelectTouchMenuList 0x61bfc equal branch injects OK). */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @returns {number}
+ */
 export function stripTabAt(x, y) {
   const z = G.zones.stripTabs;
   if (y < z.y || y > z.y + z.h) return -1;
@@ -170,40 +213,70 @@ export function stripTabAt(x, y) {
   return -1;
 }
 
-/** Subtitle row (GameMenu_selectSubTitle 0x45d88: zone (0,106,240,16)). */
+/* Subtitle row (GameMenu_selectSubTitle 0x45d88: zone (0,106,240,16)). */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @returns {boolean}
+ */
 export function inSubtitle(x, y) {
   return zoneHit(G.zones.subtitle, x, y);
 }
 
-/** Cancel band (KeywordMenu_checkTouchPoint 0x5a5a0: (0,391,240,9)). */
+/* Cancel band (KeywordMenu_checkTouchPoint 0x5a5a0: (0,391,240,9)). */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @returns {boolean}
+ */
 export function inCancel(x, y) {
   return zoneHit(G.zones.cancel, x, y);
 }
 
-/** Page arrows (drawLeftRight 0x460d8 anchors). */
+/* Page arrows (drawLeftRight 0x460d8 anchors). */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @returns {boolean}
+ */
 export function inArrowLeft(x, y) {
   return zoneHit({ x: G.zones.arrows.left.x, y: G.zones.arrows.left.y, w: G.zones.arrows.left.w, h: G.zones.arrows.left.h }, x, y);
 }
 
+/**
+ * @param {number} x
+ * @param {number} y
+ * @returns {boolean}
+ */
 export function inArrowRight(x, y) {
   return zoneHit({ x: G.zones.arrows.right.x, y: G.zones.arrows.right.y, w: G.zones.arrows.right.w, h: G.zones.arrows.right.h }, x, y);
 }
 
-/** Item grid slot — ProcessTouchTable(53,129, pitch 24/24, cell 21x21) with
+/* Item grid slot — ProcessTouchTable(53,129, pitch 24/24, cell 21x21) with
  *  the cited inclusive gaps; returns the GLOBAL slot 0..11 (no paging,
  *  ItemMenu_init 0x58850) or -1. */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @returns {number}
+ */
 export function slotAt(x, y) {
   const g = G.grid;
   const idx = processTouchCell({ x0: g.x0, y0: g.y0, pitchX: g.step, pitchY: g.step, cellW: g.cell, cellH: g.cell }, x, y, g.cols, g.rows);
   return idx < 0 ? -1 : idx;
 }
 
-/** ItemPop action popup (drawItemPopup @0x574c0 + ItemPop_checkTouchPoint
+/* ItemPop action popup (drawItemPopup @0x574c0 + ItemPop_checkTouchPoint
  *  0x57b34..0x57b6c): the four verbs are HORIZONTAL COLUMNS — the loop of 4
  *  tests (elem.x + 29i, elem.y + 3, 0x1a, 0x10) = (63+29i, 260, 26, 16)
  *  inclusive. The old stacked-reading painted/hit-tested the verbs DOWN the
  *  box with rowH 29 as a row pitch (sweep-menu-leaves S4 — the geometry
  *  table already moved to columns; this is the owner's hit-table). */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @returns {number}
+ */
 export function popupRowAt(x, y) {
   const p = G.popup;
   if (y < p.y + 3 || y > p.y + 3 + p.boxH) return -1;
@@ -214,10 +287,16 @@ export function popupRowAt(x, y) {
   return -1;
 }
 
-/** Keyword category icons (KeywordMenu_checkTouchPoint 0x5a6dc..0x5a774): the
+/* Keyword category icons (KeywordMenu_checkTouchPoint 0x5a6dc..0x5a774): the
  *  4 zones are HORIZONTAL — (84+20i, 129, curType===i ? 16 : 14, 15),
  *  inclusive (the old port treated them as stacked rows — wrong). Order
  *  matters: tabs are hit before the grid (0x5a6dc precedes 0x5a7dc..0x5a80c). */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {any} [curCat]
+ * @returns {number}
+ */
 export function keywordCatAt(x, y, curCat = 0) {
   const c = G.keyword.cats;
   for (let i = 0; i < c.count; i += 1) {
@@ -228,8 +307,14 @@ export function keywordCatAt(x, y, curCat = 0) {
   return -1;
 }
 
-/** Keyword grid cell (ProcessTouchTable 0x5a7dc: x0=26, y0=167, pitch 24/23,
+/* Keyword grid cell (ProcessTouchTable 0x5a7dc: x0=26, y0=167, pitch 24/23,
  *  cell 21x21, 8 cols) returning the on-page index 0..onPage-1 or -1. */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {number} onPage
+ * @returns {number}
+ */
 export function keywordCellAt(x, y, onPage) {
   const g = G.keyword.cells;
   const cols = L.keyword.cols;
@@ -239,9 +324,14 @@ export function keywordCellAt(x, y, onPage) {
   return idx;
 }
 
-/** Keyword page scrollbar hit (MenuFrame_touchScrollBar @0x61820 & KeywordMenu_checkTouchPoint @0x5a580).
+/* Keyword page scrollbar hit (MenuFrame_touchScrollBar @0x61820 & KeywordMenu_checkTouchPoint @0x5a580).
  *  Inclusive zones: x-4..x+6, upper arrow y-9..y+11, lower arrow y+len-11..y+len+9.
  *  Returns 'up'/'down' or -1. Track is inert. */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @returns {number | string}
+ */
 export function keywordScrollAt(x, y) {
   const sb = G.keyword.scrollbar;
   if (x < sb.x - 4 || x > sb.x + 6) return -1;
@@ -250,9 +340,16 @@ export function keywordScrollAt(x, y) {
   return -1;
 }
 
-/** Character rows (CharMenu_checkTouchPoint 0x2f664: rows at y0 + 19i, the
+/* Character rows (CharMenu_checkTouchPoint 0x2f664: rows at y0 + 19i, the
  *  current row uses the wide pill (x=43, w=154), others the normal one
  *  (x=50, w=141), h=15, inclusive). Returns row index 0..rows-1. */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {number} rows
+ * @param {number} [selectedRow]
+ * @returns {number}
+ */
 export function charRowAt(x, y, rows, selectedRow = -1) {
   const c = G.charRows;
   for (let i = 0; i < rows; i += 1) {
@@ -266,8 +363,14 @@ export function charRowAt(x, y, rows, selectedRow = -1) {
   return -1;
 }
 
-/** Profile-icon grid (CharInfoMenu_drawIcon 0x2eca4 grid 0x2f1f4): cell at
+/* Profile-icon grid (CharInfoMenu_drawIcon 0x2eca4 grid 0x2f1f4): cell at
  *  (21,248), pitch 24/23, cell 21x21, 5 cols x 2 rows = 10 per page. */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {number} onPage
+ * @returns {number}
+ */
 export function profileCellAt(x, y, onPage) {
   const g = L.profile.grid;
   const idx = processTouchCell({ x0: g.x0, y0: g.y0, pitchX: g.pitchX, pitchY: g.pitchY, cellW: g.cell, cellH: g.cell }, x, y, g.cols, g.rowsPerPage);
@@ -275,12 +378,19 @@ export function profileCellAt(x, y, onPage) {
   return idx;
 }
 
-/** Sys rows (SysMenu_checkTouchPoint @0x49a74): the cursor row uses the wide
+/* Sys rows (SysMenu_checkTouchPoint @0x49a74): the cursor row uses the wide
  *  pill (x = 120-77 = 43, w 154: moveq #0x4d @0x49b4c / moveq #0x9a @0x49b60),
  *  every other row the normal one (x = 120-70 = 50, w 140: movne #0x46
  *  @0x49b50 / movne #0x8c @0x49b64), h 16 on the y0+20r ladder (y0 170 =
  *  200-0x1e @0x49c28), inclusive edges, scan 0..count-1. `cursor` is the live
  *  sel (SysMenu_OnMsgOpen opens on row 0). */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {number} count
+ * @param {number} [cursor]
+ * @returns {number}
+ */
 export function optRowAt(x, y, count, cursor = 0) {
   const c = G.optRows;
   for (let i = 0; i < count; i += 1) {
@@ -294,8 +404,13 @@ export function optRowAt(x, y, count, cursor = 0) {
   return -1;
 }
 
-/** Keyword detail arrows (KeywordDscMenu 0x590a8 left child 21 at (25,155);
+/* Keyword detail arrows (KeywordDscMenu 0x590a8 left child 21 at (25,155);
  *  0x591e0 right child 22 at (180,155)), each 8x13 (CMENU 21/22). */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @returns {number | string}
+ */
 export function dscArrowAt(x, y) {
   const left = { x: 25, y: 155, w: 8, h: 13 };
   const right = { x: 180, y: 155, w: 8, h: 13 };
@@ -304,7 +419,7 @@ export function dscArrowAt(x, y) {
   return -1;
 }
 
-/** `_iKeywordAccessStatus @0xa2c90` new-run bytes (GameData_initSwitch
+/* `_iKeywordAccessStatus @0xa2c90` new-run bytes (GameData_initSwitch
  *  @0x4094c-0x40964 / initForRestart @0x42228-0x42244: [3] := 2, others 0) —
  *  the in-game gate before any op17 (KeywordMenu_changeListStaus @0x58cec,
  *  called only from EventMgr_onFunctions @0x3ed48) opens a tab. */
@@ -321,22 +436,38 @@ export const ROP2_MENU_NOTICES = Object.freeze({
   combined: G.tgm.combine + 4, disassembled: G.tgm.disassemble + 2,
 });
 
+/**
+ * @param {any} entry
+ * @param {any} session
+ * @param {any} epoch
+ * @param {any} rev
+ * @returns {boolean}
+ */
 export function menuQueueEntryValid(entry, session, epoch, rev) {
   if (!entry || entry.menuOwned !== true) return true;
   return entry.session === session && entry.epoch === epoch && entry.rev === rev;
 }
 
-/**
+/*
  * Modal owner. host callbacks: getSnapshot(), getRoster(), getCharRoster?(inGame),
  * getContent(), getKeywordCountByCat?(cat), onOpen/onClose/onChange. Returned API mirrors
  * the RoP1 native menu owner. Leaf element records mirror the 22-byte
  * MenuFrame records (createMenuElement), sel is the GLOBAL entry index.
  */
+/** @type {Record<string, number>} */
 const OPT_NATIVE_DIR_MAP = Object.freeze({ left: -3, right: -4, up: -1, down: -2 });
+/** @type {Record<string, string>} */
 const NETMANAGE_DIRECT_KEYS = Object.freeze({ OK: 'OK', CLR: 'CLR', MENU: 'CLR', left: 'left', right: 'right' });
 const NETMANAGE_5_STATES = Object.freeze(new Set([4, 5, 6, 7, 20, 23]));
 const NETMANAGE_LR_STATES = Object.freeze(new Set([5, 7, 20]));
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {boolean} upDown
+ * @param {number} profileTotal
+ * @param {RoP2MenuOpts} opts
+ * @returns {void}
+ */
 function applyMenuCharInfoUpDownBug(m, upDown, profileTotal, opts) {
   if (!upDown || !(profileTotal > 0)) return;
   const { state, host, countEnableKeywords, initKwList } = m;
@@ -350,6 +481,12 @@ function applyMenuCharInfoUpDownBug(m, upDown, profileTotal, opts) {
   initKwList(state.cat);
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {string} stepDir
+ * @param {any[]} ids
+ * @returns {boolean}
+ */
 function moveMenuEmptyKeywordDsc(m, stepDir, ids) {
   const { state, host } = m;
   if (applyRoP2Patch(host.policy, 'ROP2-B13', 'KeywordDscMenu_DscLeftRight:empty-category-guard', { dir: stepDir })) {
@@ -363,6 +500,11 @@ function moveMenuEmptyKeywordDsc(m, stepDir, ids) {
   return true;
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {string} stepDir
+ * @returns {number}
+ */
 function moveMenuEmptyKeywordList(m, stepDir) {
   const { state, host, bump } = m;
   if ((stepDir === 'left' || stepDir === 'right')
@@ -377,6 +519,13 @@ function moveMenuEmptyKeywordList(m, stepDir) {
   return state.sel;
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {string} dir
+ * @param {boolean} leftRight
+ * @param {boolean} upDown
+ * @returns {number}
+ */
 function moveMenuCharDscSub(m, dir, leftRight, upDown) {
   const { state, host, bump, profileIds, charDscPageCount } = m;
   if (leftRight) {
@@ -398,6 +547,13 @@ function moveMenuCharDscSub(m, dir, leftRight, upDown) {
   return state.dscSel;
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {string} dir
+ * @param {boolean} leftRight
+ * @param {boolean} upDown
+ * @returns {number}
+ */
 function moveMenuKeywordDscSub(m, dir, leftRight, upDown) {
   const { state, host, bump, kwIds, keywordTotal, dscPageCount } = m;
   if (state.kwImg !== null && state.kwImg !== undefined) return state.dscSel;
@@ -427,6 +583,12 @@ function moveMenuKeywordDscSub(m, dir, leftRight, upDown) {
   return state.dscSel;
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {string} dir
+ * @param {boolean} leftRight
+ * @returns {number}
+ */
 function moveMenuKeywordTab(m, dir, leftRight) {
   const { state, host, bump, initKwList, kwEnterList, elemForTab } = m;
   if (state.kwTab) {
@@ -462,6 +624,12 @@ function moveMenuKeywordTab(m, dir, leftRight) {
   return state.sel;
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {string} dir
+ * @param {boolean} leftRight
+ * @returns {number}
+ */
 function moveMenuSysTab(m, dir, leftRight) {
   const { state, host, bump, elemForTab } = m;
   const gate = saveFlowGate(state.saveStep);
@@ -498,6 +666,11 @@ function moveMenuSysTab(m, dir, leftRight) {
   return state.sel;
 }
 
+/**
+ * @param {string} code
+ * @param {any} st
+ * @returns {string | null}
+ */
 function mapNetManageKeyCode(code, st) {
   if (code in NETMANAGE_DIRECT_KEYS) return NETMANAGE_DIRECT_KEYS[code];
   if ((code === '4' || code === '6') && NETMANAGE_LR_STATES.has(st)) return code === '4' ? 'left' : 'right';
@@ -506,6 +679,12 @@ function mapNetManageKeyCode(code, st) {
   return null;
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {string} code
+ * @param {RoP2MenuOpts} opts
+ * @returns {Record<string, any>}
+ */
 function keyMenuNetManage(m, code, opts) {
   const mapped = mapNetManageKeyCode(code, m.state.netmanage.netState);
   if (mapped === null) return { verdict: 'consume' };
@@ -513,6 +692,12 @@ function keyMenuNetManage(m, code, opts) {
   return { verdict: 'netmanage', intent: m.applyNetManageResult(netManageKey(m.state.netmanage, mapped, netOpts)) };
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {string} code
+ * @param {RoP2MenuOpts} [opts]
+ * @returns {any}
+ */
 function keyMenuSaveOrSubLeaf(m, code, opts = null) {
   const { state, host, bump, itemLeafActive, itemKey, kwImgKey } = m;
   if (state.installed === 5 && !state.overview) {
@@ -541,22 +726,42 @@ function keyMenuSaveOrSubLeaf(m, code, opts = null) {
   return null;
 }
 
+/**
+ * @param {RoP2MenuHost} host
+ * @param {RoP2MenuOpts} [opts]
+ * @returns {ReturnType<typeof resolveRoP2PatchPolicy>}
+ */
 function menuPolicy(host, opts) {
   return resolveRoP2PatchPolicy(opts?.policy ?? host?.policy);
 }
 
+/**
+ * @param {any} itemCtx
+ * @param {RoP2MenuHost} host
+ * @param {RoP2MenuOpts} opts
+ * @returns {any}
+ */
 function resolveItemCtx(itemCtx, host, opts) {
   return opts?.policy
     ? Object.create(itemCtx, { policy: { value: menuPolicy(host, opts), enumerable: true } })
     : itemCtx;
 }
 
+/**
+ * @param {RoP2MenuState} state
+ * @param {any} policy
+ * @returns {boolean}
+ */
 function allowKeywordShortClose(state, policy) {
   if (!state.quick || state.inGame !== true || state.overview || state.sub || state.installed !== 2) return false;
   if (state.kwTab) return true;
   return applyRoP2Patch(policy, 'ROP2-B20', 'KeywordMenu_KeyPressed:short-menu-9-grid-close', { kwTab: state.kwTab | 0 });
 }
 
+/**
+ * @param {RoP2MenuState} state
+ * @returns {boolean}
+ */
 function strictLeafTabKeyLive(state) {
   if (!state.open || state.overview || state.sub) return false;
   if (state.notice || state.popupOpen || state.transferMode) return false;
@@ -571,6 +776,11 @@ function strictLeafTabKeyLive(state) {
   }
 }
 
+/**
+ * @param {RoP2MenuState} state
+ * @param {any} policy
+ * @returns {boolean}
+ */
 function resolveLeafTabKeyLive(state, policy) {
   if (!strictLeafTabKeyLive(state)) return false;
   if (state.quick && applyRoP2Patch(policy, 'ROP2-B20', 'GameMenu:quick-block-tab-keys', { installed: state.installed, kwTab: state.kwTab | 0 })) {
@@ -579,6 +789,13 @@ function resolveLeafTabKeyLive(state, policy) {
   return true;
 }
 
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {boolean} keywordListOwns
+ * @param {any} policy
+ * @returns {boolean}
+ */
 function shouldCancelMenuTouch(x, y, keywordListOwns, policy) {
   if (inCancel(x, y)) return true;
   if (secondaryCancelZoneAt(x, y) !== 1) return false;
@@ -586,6 +803,10 @@ function shouldCancelMenuTouch(x, y, keywordListOwns, policy) {
   return applyRoP2Patch(policy, 'ROP2-B20', 'KeywordMenu_checkTouchPoint:cancel-corner-zone', { x, y });
 }
 
+/**
+ * @param {{ state: RoP2MenuState, host: RoP2MenuHost, top: number, selectTab: any, opts: any }} args
+ * @returns {Record<string, any>}
+ */
 function handleTopTabTouch({ state, host, top, selectTab, opts }) {
   if (state.selectPopup && top !== 1 && top !== 2) return { verdict: 'consume' };
   if (top === state.installed) return { verdict: 'consume' };
@@ -600,6 +821,13 @@ function handleTopTabTouch({ state, host, top, selectTab, opts }) {
   return releaseMenuSnd ? { verdict: 'tab', tab: t, releaseMenuSnd: true } : { verdict: 'tab', tab: t };
 }
 
+/**
+ * @param {RoP2MenuState} state
+ * @param {Record<string, any>} hfPen
+ * @param {any} getActivePen
+ * @param {any} policy
+ * @returns {string}
+ */
 function resolveNetManageOpenPen(state, hfPen, getActivePen, policy) {
   const livePen = state.livePen ?? getActivePen();
   if (applyRoP2Patch(policy, 'ROP2-B21', 'NetMenu_drawBox:init-font-pen', { prevPen: livePen })) {
@@ -610,6 +838,13 @@ function resolveNetManageOpenPen(state, hfPen, getActivePen, policy) {
   return livePen;
 }
 
+/**
+ * @param {Record<string, any>} hfPen
+ * @param {RoP2MenuState} state
+ * @param {any} policy
+ * @param {string} site
+ * @returns {void}
+ */
 function resetMenuBoundaryPen(hfPen, state, policy, site) {
   if (hfPen.color === '#ffffff' && (state.livePen === null || state.livePen === '#ffffff')) return;
   if (applyRoP2Patch(policy, 'ROP2-B21', site, { prevPen: hfPen.color })) {
@@ -618,6 +853,12 @@ function resetMenuBoundaryPen(hfPen, state, policy, site) {
   }
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {any[]} ids
+ * @param {RoP2MenuOpts} opts
+ * @returns {any}
+ */
 function resolveInGameKeywordConfirm(m, ids, opts) {
   const { state, host, hasKwSwitchSource, kwOn } = m;
   if (ids.length === 0) {
@@ -633,6 +874,10 @@ function resolveInGameKeywordConfirm(m, ids, opts) {
   return kwOn(kwId) ? kwId : undefined;
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {any}
+ */
 function confirmCharSubOrLeaf(m) {
   const { state, clearTouchPoint, bump, profileIds, charRoster } = m;
   if (state.sub === 'char-dsc') {
@@ -665,6 +910,11 @@ function confirmCharSubOrLeaf(m) {
   return { type: 'open-char-info', charId };
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {RoP2MenuOpts} opts
+ * @returns {any}
+ */
 function confirmKeywordSubOrLeaf(m, opts) {
   const { state, host, bump, exitSub, kwEnterList, kwIds, clearTouchPoint } = m;
   if (state.sub === 'keyword-dsc') {
@@ -694,6 +944,11 @@ function confirmKeywordSubOrLeaf(m, opts) {
   return { type: 'open-keyword-dsc', kwId, cat: state.cat };
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {RoP2MenuOpts} opts
+ * @returns {any}
+ */
 function confirmOptOrSysLeaf(m, opts) {
   const { state, host, hfPen, getActivePen, clearTouchPoint, bump } = m;
   if (state.installed === 4) {
@@ -741,6 +996,13 @@ function confirmOptOrSysLeaf(m, opts) {
   return { type: 'opt-row', row };
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {number} x
+ * @param {number} y
+ * @param {RoP2MenuOpts} opts
+ * @returns {any}
+ */
 function touchPreLeafGate(m, x, y, opts) {
   const { state, host, kwImgIdx, kwImgKey, applyNetManageResult, cancel, confirm, touchSysOverlay } = m;
   const keywordListOwns = !state.overview && state.installed === 2 && state.sub !== 'keyword-dsc'
@@ -762,6 +1024,13 @@ function touchPreLeafGate(m, x, y, opts) {
   return null;
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {number} x
+ * @param {number} y
+ * @param {RoP2MenuOpts} opts
+ * @returns {Record<string, any>}
+ */
 function touchDscSub(m, x, y, opts) {
   const { state, charDscPageCount, dscTouchPage, move, takeDscIntent, cancel } = m;
   if (state.sub === 'char-dsc') {
@@ -782,6 +1051,13 @@ function touchDscSub(m, x, y, opts) {
   return { verdict: 'consume' };
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {number} x
+ * @param {number} y
+ * @param {RoP2MenuOpts} opts
+ * @returns {Record<string, any>}
+ */
 function touchOverviewStrip(m, x, y, opts) {
   const { state, cursorMoveTab, selectTab } = m;
   if (inArrowLeft(x, y) || inArrowRight(x, y)) return { verdict: 'arrow', intent: { type: 'noop' } };
@@ -794,6 +1070,13 @@ function touchOverviewStrip(m, x, y, opts) {
   return { verdict: 'consume' };
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {number} x
+ * @param {number} y
+ * @param {RoP2MenuOpts} opts
+ * @returns {Record<string, any>}
+ */
 function touchCharOrProfileLeaf(m, x, y, opts) {
   const { state, profileElem, elemForTab, bump, confirm } = m;
   if (state.sub === 'char-info') {
@@ -821,6 +1104,13 @@ function touchCharOrProfileLeaf(m, x, y, opts) {
   return { verdict: 'char-row', row: global, intent: wasSel ? confirm(opts) : null };
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {number} x
+ * @param {number} y
+ * @param {RoP2MenuOpts} opts
+ * @returns {Record<string, any>}
+ */
 function touchKeywordLeaf(m, x, y, opts) {
   const { state, initKwList, keywordTotal, elemForTab, bump, confirm } = m;
   const cat = keywordCatAt(x, y, state.cat);
@@ -853,6 +1143,13 @@ function touchKeywordLeaf(m, x, y, opts) {
   return { verdict: 'kw-cell', cell: global, intent: wasSel ? confirm(opts) : null };
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {number} x
+ * @param {number} y
+ * @param {RoP2MenuOpts} opts
+ * @returns {Record<string, any>}
+ */
 function touchOptOrSysLeaf(m, x, y, opts) {
   const { state, host, hfPen, getActivePen, bump, confirm } = m;
   if (state.installed === 4) {
@@ -888,6 +1185,9 @@ function touchOptOrSysLeaf(m, x, y, opts) {
   return { verdict: 'opt-row', row, intent: wasSel ? confirm(opts) : null };
 }
 
+/**
+ * @returns {RoP2MenuState}
+ */
 function createInitialMenuState() {
   return {
     open: false, tab: 0, installed: 0, overview: true, sel: 0, page: 0, cat: 0, kwTab: 0,
@@ -908,6 +1208,12 @@ function createInitialMenuState() {
   };
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {string} code
+ * @param {RoP2MenuOpts} opts
+ * @returns {any}
+ */
 function keyMenuNavOrTab(m, code, opts) {
   const { state, host, close, cancel, confirm, leafTabKeyLive, selectToggle, selectTab } = m;
   if (code === 'MENU' || code === 'CLR') return { verdict: 'clr', intent: cancel(opts) };
@@ -934,6 +1240,12 @@ function keyMenuNavOrTab(m, code, opts) {
   return null;
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {string} code
+ * @param {RoP2MenuOpts} opts
+ * @returns {Record<string, any>}
+ */
 function keyMenuOptLeaf(m, code, opts) {
   const { state, bump, host, cancel } = m;
   const nativeCode = OPT_NATIVE_DIR_MAP[code];
@@ -951,6 +1263,12 @@ function keyMenuOptLeaf(m, code, opts) {
   return { verdict: 'consume' };
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {string} code
+ * @param {RoP2MenuOpts} opts
+ * @returns {Record<string, any>}
+ */
 function keyMenuDirection(m, code, opts) {
   const { state, bump, host, selectToggle, move, takeDscIntent } = m;
   if (state.overview && !state.sub) {
@@ -975,7 +1293,7 @@ function keyMenuDirection(m, code, opts) {
 /**
  * NetManage 'options' return: close the leaf back to the opt rows.
  * ROP2-B03 gating: the native state-4 CLR reopens OptMenu(1,7) and
- * OptMenu_synch @0x45a38 overwrites the before-snapshot with the live
+ * OptMenu_synch 0x45a38 overwrites the before-snapshot with the live
  * values, so the later ifChangeThenSave skips the save. Patched mode
  * keeps the dirty snapshot so the ordinary Options close persists the
  * edit; strict-original re-synchs the host-owned snapshot via the resync
@@ -1003,7 +1321,7 @@ function applyNetManageOptionsReturn(m, wasConnecting) {
 /**
  * Apply a NetManage machine result: 'options' closes the leaf back to
  * the opt rows, 'exit-root' leaves the whole GameMenu (the native
- * FreeRes + MenuFrame_OnMsgOpen(1) @0x6c900/@0x6ce44).
+ * FreeRes + MenuFrame_OnMsgOpen(1) 0x6c900/0x6ce44).
  * @param {any} m
  * @param {any} r
  * @returns {any}
@@ -1044,14 +1362,26 @@ function applyRoP2NetManageResult(m, r) {
   return null;
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {void}
+ */
 function menuBump(m) {
   m.state.rev += 1;
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {number}
+ */
 function menuSelectToggle(m) {
   return m.state.tab === 1 ? 2 : 1;
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {void}
+ */
 function menuClearTouchPoint(m) {
   m.pendingTouch = null;
   const { host } = m;
@@ -1059,6 +1389,10 @@ function menuClearTouchPoint(m) {
   try { host.onClearTouchPoint?.(); } catch { /* expected: optional hook */ }
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {void}
+ */
 function menuExitSub(m) {
   const { state, clearTouchPoint } = m;
   // MainFrame_ElementPointXY @0x5becc calls initTouchPoint on sub-menu exits.
@@ -1071,13 +1405,18 @@ function menuExitSub(m) {
   state.kwImg = null;
 }
 
-/** MenuFrame_SelectTouchMenuList @0x61bfc UNEQUAL branch: `elem[0] != r5 ->
+/* MenuFrame_SelectTouchMenuList @0x61bfc UNEQUAL branch: `elem[0] != r5 ->
  *  store elem[0] = r5` — the STRIP/PILL cursor moves and nothing else.
  *  While the root element is installed the strip mark + root title motion
  *  both follow elem[0], so the painted overview simply tracks the cursor;
  *  while a LEAF is installed the leaf body stays (state.installed) and only
  *  the pill marker (state.tab) moves. The EQUAL second tap runs selectTab
  *  (the injected key -5 -> GameMenu_select(elem[0])). */
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {number} t
+ * @returns {number}
+ */
 function menuCursorMoveTab(m, t) {
   const { state, host, bump } = m;
   const next = ((t % ROP2_TAB_COUNT) + ROP2_TAB_COUNT) % ROP2_TAB_COUNT;
@@ -1092,6 +1431,10 @@ function menuCursorMoveTab(m, t) {
  *  ./itemmenu.js (Unicorn-pinned, tests/rop2-parity-items-menus.test.js).
  *  popupOpen / mergeFirst / transferDisabled are the derived views the
  *  painter and the host read (itemState 1 / 2 / _itemPopupEnable[3]). */
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {Record<string, any>}
+ */
 function createMenuItemCtx(m) {
   const { state, host } = m;
   return {
@@ -1106,6 +1449,10 @@ function createMenuItemCtx(m) {
   };
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {void}
+ */
 function menuSyncItemViews(m) {
   const { state } = m;
   state.popupOpen = state.itemState === 1;
@@ -1113,14 +1460,24 @@ function menuSyncItemViews(m) {
   state.transferDisabled = state.transferFlag === -2;
 }
 
-/** The item element (or its CharSelMenu picker) owns keys and taps. */
+/* The item element (or its CharSelMenu picker) owns keys and taps. */
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {boolean}
+ */
 function menuItemLeafActive(m) {
   const { state } = m;
   return state.open && ((!state.overview && state.installed === 0 && !state.sub) || state.transferMode === true);
 }
 
-/** Apply one itemmenu.js verdict: element swaps (GameMenu_SetElementFunc /
+/* Apply one itemmenu.js verdict: element swaps (GameMenu_SetElementFunc /
  *  GameMenu_select / GameMenu_Close / GameFrame) and the host intent. */
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {any} r
+ * @param {RoP2MenuOpts} [opts]
+ * @returns {Record<string, any>}
+ */
 function menuApplyItemResult(m, r, opts = null) {
   const { state, host, bump, clearTouchPoint, selectTab, syncItemViews } = m;
   syncItemViews();
@@ -1146,8 +1503,13 @@ function menuApplyItemResult(m, r, opts = null) {
   return { verdict: r.verdict, intent };
 }
 
+/** @type {Record<string, number>} */
 const ITEM_KEY_CODES = Object.freeze({ OK: -5, CLR: -16, MENU: -16, up: -1, down: -2, left: -3, right: -4 });
 
+/**
+ * @param {any} code
+ * @returns {number | null}
+ */
 function itemKeyCode(code) {
   if (Number.isInteger(code)) return code;
   if (Object.hasOwn(ITEM_KEY_CODES, code)) return ITEM_KEY_CODES[code];
@@ -1155,6 +1517,12 @@ function itemKeyCode(code) {
   return null;
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {string} code
+ * @param {RoP2MenuOpts} [opts]
+ * @returns {Record<string, any>}
+ */
 function menuItemKey(m, code, opts = null) {
   const { state, host, itemCtx, applyItemResult } = m;
   const k = itemKeyCode(code);
@@ -1162,9 +1530,14 @@ function menuItemKey(m, code, opts = null) {
   return applyItemResult(itemLeafKey(state, k, resolveItemCtx(itemCtx, host, opts)), opts);
 }
 
-/** Live HF pen for this NetMenu frame; only a scheduled Render advances it
+/* Live HF pen for this NetMenu frame; only a scheduled Render advances it
  *  (presentation-only working paints never run the native draw call).
  *  A carried paintConn or state 24 frame draws no text and does not advance the pen. */
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {boolean} [scheduled]
+ * @returns {string}
+ */
 function menuNetManagePaintPen(m, scheduled = true) {
   const { state } = m;
   if (!state.netmanage) return '#ffffff';
@@ -1174,6 +1547,10 @@ function menuNetManagePaintPen(m, scheduled = true) {
   return netManageBodyPen(state.netmanage);
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {Record<string, any>}
+ */
 function menuSnapshot(m) {
   const { state, host, getActivePen } = m;
   const inv = (host.getSnapshot?.() ?? {}).inventory;
@@ -1204,11 +1581,19 @@ function menuSnapshot(m) {
   };
 }
 
-/** _itemMenu total is the FIXED 12 (ItemMenu_init 0x58870 mov r3,#0xc). */
+/* _itemMenu total is the FIXED 12 (ItemMenu_init 0x58870 mov r3,#0xc). */
+/**
+ * @returns {number}
+ */
 function menuItemTotal() {
   return L.item.slots;
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {any} id
+ * @returns {boolean}
+ */
 function menuKwOn(m, id) {
   const { host } = m;
   // Per-entry enabled rule (GameData_getKeywordType @0x41ed4 passes states
@@ -1222,20 +1607,29 @@ function menuKwOn(m, id) {
   return false;
 }
 
-/** Does the host expose the per-keyword switch bank the native GameData
+/* Does the host expose the per-keyword switch bank the native GameData
  *  always carries? The native has no "unknown" state: a keyword is earned
  *  (switch 1/2/3) or not (0). A host with neither read cannot represent
  *  either, so its empty in-game list must not be mistaken for the native
  *  total==0 state the OK verb below reproduces. */
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {boolean}
+ */
 function menuHasKwSwitchSource(m) {
   const { host } = m;
   return typeof host.getKeywordSwitch === 'function' || typeof host.isKeywordEnabled === 'function';
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {number} [cat]
+ * @returns {any[]}
+ */
 function menuBuildKwList(m, cat = m.state.cat) {
   const { state, host, kwOn } = m;
   const content = host.getContent?.() ?? null;
-  const all = (content?.keywords ?? []).filter((k) => k.category === cat).map((k) => k.id);
+  const all = (content?.keywords ?? []).filter((/** @type {any} */ k) => k.category === cat).map((/** @type {any} */ k) => k.id);
   // KeywordMenu_init 0x5a4d8: in-game totals getCountEnableKeywordType
   // (enabled only), out-of-game totals getCountAllKeywordType (all).
   if (state.inGame !== true) return all;
@@ -1252,13 +1646,23 @@ function menuBuildKwList(m, cat = m.state.cat) {
   return all.filter(kwOn);
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {number} [cat]
+ * @returns {number}
+ */
 function menuCountEnableKeywords(m, cat = m.state.cat) {
   const { host, hasKwSwitchSource, kwOn } = m;
   const content = host.getContent?.() ?? null;
-  const all = (content?.keywords ?? []).filter((k) => k.category === cat).map((k) => k.id);
+  const all = (content?.keywords ?? []).filter((/** @type {any} */ k) => k.category === cat).map((/** @type {any} */ k) => k.id);
   return hasKwSwitchSource() ? all.filter(kwOn).length : 0;
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {number} [cat]
+ * @returns {any[]}
+ */
 function menuInitKwList(m, cat = m.state.cat) {
   const { state, buildKwList, countEnableKeywords } = m;
   m.kwListCat = cat;
@@ -1268,6 +1672,11 @@ function menuInitKwList(m, cat = m.state.cat) {
   return state.kwList;
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {number} [cat]
+ * @returns {any[]}
+ */
 function menuKwIds(m, cat = m.state.cat) {
   const { state, buildKwList, initKwList } = m;
   if (cat === state.cat) {
@@ -1279,7 +1688,7 @@ function menuKwIds(m, cat = m.state.cat) {
   return buildKwList(cat);
 }
 
-/** The strip's enter-list arm (KeywordMenu_KeyPressedInTab @0x5ab48,
+/* The strip's enter-list arm (KeywordMenu_KeyPressedInTab @0x5ab48,
  *  reached by OK/DOWN/'5'/'8'): out of game the list takes the focus when
  *  it holds an entry (keyWordMenu[1] > 0 @0x5ab64); IN-GAME the tab must
  *  also be open — `_iKeywordAccessStatus[type] > 1` (@0x5abd8-0x5abe0,
@@ -1287,6 +1696,10 @@ function menuKwIds(m, cat = m.state.cat) {
  *  writes ONLY the focus byte (@0x5abf8-0x5ac04, then return): the grid
  *  cursor stands (a strip->grid hop keeps sel; strip L/R and category
  *  taps reset it through KeywordMenu_init instead). */
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {boolean}
+ */
 function menuKwEnterList(m) {
   const { state, keywordTotal } = m;
   if (state.inGame === true) {
@@ -1298,6 +1711,11 @@ function menuKwEnterList(m) {
   return true;
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {number} [cat]
+ * @returns {number}
+ */
 function menuKeywordTotal(m, cat = m.state.cat) {
   const { host, kwIds } = m;
   const viaHost = host.getKeywordCountByCat?.(cat);
@@ -1305,15 +1723,23 @@ function menuKeywordTotal(m, cat = m.state.cat) {
   return kwIds(cat).length;
 }
 
-/** The Character leaf roster: `CharMenu_init(1, 0)` mode 1 (`_enAbledCharIdx`
+/* The Character leaf roster: `CharMenu_init(1, 0)` mode 1 (`_enAbledCharIdx`
  *  over SwitchChar in game, ListUp out of game). Hosts that only serve the
  *  mode-0 pass roster fall back to it. */
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {any[]}
+ */
 function menuCharRoster(m) {
   const { state, host } = m;
   const viaMode1 = typeof host.getCharRoster === 'function' ? host.getCharRoster(state.inGame !== false) : null;
   return viaMode1 ?? host.getRoster?.() ?? [];
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {any}
+ */
 function menuElemForTab(m) {
   const { state, charRoster, keywordTotal } = m;
   if (state.installed === 0) return createMenuElement({ total: menuItemTotal(), rowsPerPage: G.grid.rows, cols: G.grid.cols, perPage: G.grid.cols * G.grid.rows });
@@ -1323,32 +1749,49 @@ function menuElemForTab(m) {
   return createMenuElement({ total: 1, rowsPerPage: 1, cols: 1, perPage: 1 });
 }
 
-/** GameData_getCountEnableProfile @0x40354: ids 10c..10c+9 whose switch
+/* GameData_getCountEnableProfile @0x40354: ids 10c..10c+9 whose switch
  *  is non-zero, in id order (_enAbledProfileIdx). */
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {any} [charId]
+ * @returns {any[]}
+ */
 function menuProfileIds(m, charId = m.state.charId) {
   const { host } = m;
   const content = host.getContent?.() ?? null;
-  const all = (content?.profiles ?? []).filter((p) => p.char === charId).map((p) => p.id);
+  const all = (content?.profiles ?? []).filter((/** @type {any} */ p) => p.char === charId).map((/** @type {any} */ p) => p.id);
   if (typeof host.getProfileSwitch !== 'function') return all;
-  return all.filter((id) => { try { return (host.getProfileSwitch(id) | 0) !== 0; } catch { return false; } });
+  return all.filter((/** @type {any} */ id) => { try { return (host.getProfileSwitch(id) | 0) !== 0; } catch { return false; } });
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {any}
+ */
 function menuProfileElem(m) {
   const { profileIds } = m;
   const total = profileIds().length;
   return createMenuElement({ total, rowsPerPage: L.profile.grid.rowsPerPage, cols: L.profile.grid.cols, perPage: L.profile.grid.perPage });
 }
 
-/** _keyDscIdx+1: the keyword's illustration index (-1 = none). */
+/* _keyDscIdx+1: the keyword's illustration index (-1 = none). */
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {number}
+ */
 function menuKwImgIdx(m) {
   const { state, host } = m;
   const row = (host.getContent?.() ?? null)?.keywordById?.get(state.dscIdx);
   return Number.isInteger(row?.imgIdx) ? row.imgIdx : -1;
 }
 
-/** KeywordDscMenu_KeyPressed '0' @0x5afa8: shows ic/IMG_CU_%02d when the
+/* KeywordDscMenu_KeyPressed '0' @0x5afa8: shows ic/IMG_CU_%02d when the
  *  entry has one and its switch is non-zero (@0x5afdc); '0'/CLR while
  *  shown releases it (@0x5af48). */
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {any}
+ */
 function menuKwImgKey(m) {
   const { state, host, bump, kwImgIdx, kwOn } = m;
   if (state.kwImg !== null && state.kwImg !== undefined) { state.kwImg = null; bump(); host.onChange?.(); return { type: 'kw-img', img: null }; }
@@ -1363,9 +1806,15 @@ function menuKwImgKey(m) {
   return { type: 'kw-img', img };
 }
 
-/** MenuFrame_touchPageText @0x61e60 over the dsc page-text rect (body
+/* MenuFrame_touchPageText @0x61e60 over the dsc page-text rect (body
  *  (26,225,188,94) → '8'; scroll bar (216,224,len 89): (212,215,10,20) → '2',
  *  (212,302,10,20) → '8'), only with more than one page ([0x14] > 0). */
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {number} x
+ * @param {number} y
+ * @returns {string | null}
+ */
 function menuDscTouchPage(m, x, y) {
   const { dscPageCount } = m;
   if (dscPageCount() <= 1) return null;
@@ -1375,6 +1824,10 @@ function menuDscTouchPage(m, x, y) {
   return null;
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {any}
+ */
 function menuTakeDscIntent(m) {
   const { state } = m;
   const it = state.lastDscIntent ?? undefined;
@@ -1382,12 +1835,20 @@ function menuTakeDscIntent(m) {
   return it;
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {number}
+ */
 function menuCharDscPageCount(m) {
   const { state, host } = m;
   const row = (host.getContent?.() ?? null)?.profileById?.get(state.dscIdx);
   return Math.max(1, dscPages(row).length);
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {number}
+ */
 function menuDscPageCount(m) {
   const { state, host } = m;
   const content = host.getContent?.() ?? null;
@@ -1395,6 +1856,12 @@ function menuDscPageCount(m) {
   return Math.max(1, dscPages(row).length);
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {number} [tab]
+ * @param {{ choiceRef?: boolean, quick?: boolean, selectPopup?: boolean }} [options]
+ * @returns {number}
+ */
 function menuOpen(m, tab = -1, { choiceRef: _choiceRef = false, quick = false, selectPopup = false } = {}) {
   const { state, host, bump, clearTouchPoint, exitSub, initKwList, syncItemViews } = m;
   clearTouchPoint();
@@ -1443,6 +1910,11 @@ function menuOpen(m, tab = -1, { choiceRef: _choiceRef = false, quick = false, s
   return state.epoch;
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {RoP2MenuOpts} [opts]
+ * @returns {boolean}
+ */
 function menuClose(m, opts = null) {
   const { state, host, bump, clearTouchPoint, exitSub, hfPen } = m;
   // GameMenu_Close 0x49940: Cursor_setShow(1) + GameFrame element re-arm.
@@ -1470,6 +1942,12 @@ function menuClose(m, opts = null) {
   return true;
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {number} tab
+ * @param {RoP2MenuOpts} [opts]
+ * @returns {number}
+ */
 function menuSelectTab(m, tab, opts = null) {
   const { state, host, bump, clearTouchPoint, exitSub, initKwList, syncItemViews, hfPen } = m;
   // SysMenu_KeyPressForSave @0x49a28 runs before every tab change: the save
@@ -1515,7 +1993,13 @@ function menuSelectTab(m, tab, opts = null) {
   return t;
 }
 
-/** Move the leaf cursor with native shiftCurSel3/shiftRow wrap rules. */
+/* Move the leaf cursor with native shiftCurSel3/shiftRow wrap rules. */
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {string} dir
+ * @param {RoP2MenuOpts} [opts]
+ * @returns {number}
+ */
 function menuMove(m, dir, opts = null) {
   const { state, host, bump, itemLeafActive, itemKey, profileElem, elemForTab } = m;
   const upDown = dir === 'up' || dir === 'down';
@@ -1552,7 +2036,12 @@ function menuMove(m, dir, opts = null) {
   return state.sel;
 }
 
-/** OK key / second tap on a selected target. Returns a host intent or null. */
+/* OK key / second tap on a selected target. Returns a host intent or null. */
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {RoP2MenuOpts} [opts]
+ * @returns {any}
+ */
 function menuConfirm(m, opts = null) {
   const { state, bump, itemLeafActive, itemKey, selectTab } = m;
   bump();
@@ -1571,9 +2060,14 @@ function menuConfirm(m, opts = null) {
   return null;
 }
 
-/** Cancel/CLR chain (leaf sub-pages pop first: KeywordMenu_KeyClear-style,
+/* Cancel/CLR chain (leaf sub-pages pop first: KeywordMenu_KeyClear-style,
  *  ItemPop -16 0x58a18 → setState(0); leaf → overview → close; GameMenu_Close
  *  0x49940). */
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {RoP2MenuOpts} [opts]
+ * @returns {any}
+ */
 function menuCancel(m, opts = null) {
   const { state, host, bump, clearTouchPoint, exitSub, itemLeafActive, itemKey, close, applyNetManageResult, hfPen } = m;
   bump();
@@ -1629,9 +2123,15 @@ function menuCancel(m, opts = null) {
   return { type: 'closed' };
 }
 
-/** Sys-leaf overlay taps (native modal order: save gate first, then the
+/* Sys-leaf overlay taps (native modal order: save gate first, then the
  *  subTitle band, then the help tabs / quit zones; every other tap on the
  *  overlay is consumed — the sys rows underneath are unreachable). */
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {number} x
+ * @param {number} y
+ * @returns {Record<string, any>}
+ */
 function menuTouchSysOverlay(m, x, y) {
   const { state, host, bump, clearTouchPoint } = m;
   const gate = saveFlowGate(state.saveStep);
@@ -1669,7 +2169,7 @@ function menuTouchSysOverlay(m, x, y) {
     }
     const content = host.getContent?.() ?? null;
     const { maxPage } = rop2HelpPageLines(content, state.help.section, state.help.page);
-    const turn = (code) => {
+    const turn = (/** @type {number} */ code) => {
       const next = helpKeyOutcome(code, state.help.section, state.help.page, maxPage);
       if (next.action === 'page') state.help = { section: state.help.section, page: next.page };
       bump();
@@ -1707,10 +2207,15 @@ function menuTouchSysOverlay(m, x, y) {
   return { verdict: 'consume' };
 }
 
-/** SysMenu_ProcessSave @0x46514 one frame step. The host calls this once
+/* SysMenu_ProcessSave @0x46514 one frame step. The host calls this once
  *  per rendered frame while the save popup stands: pending -> saving (one
  *  frame with 저장중 visible, NO save yet), saving -> done + save effect
  *  + 저장완료 popup. Returns {step, effect, popup}. */
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {boolean} [collection]
+ * @returns {any}
+ */
 function menuAdvanceSave(m, collection = false) {
   const { state, host, bump } = m;
   const out = saveFlowTick(state.saveStep, collection);
@@ -1721,9 +2226,13 @@ function menuAdvanceSave(m, collection = false) {
   return out;
 }
 
-/** Approved ROP2-B02: SysMenu_ProcessSave @0x46514 installs the 완료 word
+/* Approved ROP2-B02: SysMenu_ProcessSave @0x46514 installs the 완료 word
  *  unconditionally; the owner approved showing the failure notice instead
  *  when the write returns false. The step/ack flow is untouched. */
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {void}
+ */
 function menuMarkSaveFailed(m) {
   const { state, host, bump } = m;
   state.saveFailed = true;
@@ -1731,10 +2240,15 @@ function menuMarkSaveFailed(m) {
   host.onChange?.();
 }
 
-/** S18-17: NetMenu_Render state 24 polls Network_CheckConnTime @0x6978c
+/* S18-17: NetMenu_Render state 24 polls Network_CheckConnTime @0x6978c
  *  once per frame. The in-game GameMenu element draws its own Render, so
  *  the host calls this per pump frame; the cell itself advances on the
  *  paint (draw-then-increment, consumeNetManagePaint). */
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {number} [nowMs]
+ * @returns {string}
+ */
 function menuAdvanceNetManage(m, nowMs = Date.now()) {
   const { state, host, bump } = m;
   // ORIGINAL-BUG P2-S18-17: the shipped bridge reports no radio (-1) but the connect callback only handles -10, so the in-game SMS connecting screen also waits out the strict 60 s deadline
@@ -1749,9 +2263,13 @@ function menuAdvanceNetManage(m, nowMs = Date.now()) {
   return r.effect;
 }
 
-/** NetMenu_Render @0x6c31c/@0x6bd48: draw the current SPR_CONN cell, then
+/* NetMenu_Render @0x6c31c/@0x6bd48: draw the current SPR_CONN cell, then
  *  increment it (wrapping at the sprite's 4 cells). The timeout frame
  *  keeps its pre-change cell through paintConn for exactly one paint. */
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {void}
+ */
 function menuConsumeNetManagePaint(m) {
   const { state } = m;
   const nm = state.netmanage;
@@ -1763,9 +2281,13 @@ function menuConsumeNetManagePaint(m) {
   }
 }
 
-/** NetMenu_HideNotify @0x6aae8: an outstanding attempt with no connected
+/* NetMenu_HideNotify @0x6aae8: an outstanding attempt with no connected
  *  server becomes a retry immediately (state 23 for SMS) and the 5 FPS
  *  cadence returns to the menu rate. */
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {boolean}
+ */
 function menuNetworkHide(m) {
   const { state, host, bump } = m;
   if (!state.netmanage || state.netmanage.netState !== 24) return false;
@@ -1776,17 +2298,31 @@ function menuNetworkHide(m) {
   return true;
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {number} x
+ * @param {number} y
+ * @param {RoP2MenuOpts} [opts]
+ * @returns {Record<string, any>}
+ */
 function menuTouchActiveItemLeaf(m, x, y, opts = null) {
   const { state, host, itemCtx, applyItemResult } = m;
   const r = itemLeafTouch(state, x, y, resolveItemCtx(itemCtx, host, opts));
   const out = applyItemResult(r, opts);
-  const verdict = ({ cancel: 'cancel', subtitle: 'subtitle', grid: 'slot', popup: 'popup-row', band: 'band', notify: 'notify', rows: 'char-row' })[r.touch]
+  const verdict = (/** @type {Record<string, string>} */ ({ cancel: 'cancel', subtitle: 'subtitle', grid: 'slot', popup: 'popup-row', band: 'band', notify: 'notify', rows: 'char-row' }))[r.touch]
     ?? (r.leave && typeof r.leave === 'object' ? 'tab' : 'consume');
   return { verdict, intent: out.intent, ...(r.slot !== undefined ? { slot: r.slot } : {}), ...(r.row !== undefined ? { row: r.row } : {}), ...(out.intent?.type === 'enter-tab' ? { tab: out.intent.tab } : {}) };
 }
 
-/** One pointer tap at logical (x,y). Returns a verdict + optional intent.
+/* One pointer tap at logical (x,y). Returns a verdict + optional intent.
  *  Leaf hit order is the native checkTouchPoint order (see header cites). */
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {number} x
+ * @param {number} y
+ * @param {RoP2MenuOpts} [opts]
+ * @returns {Record<string, any>}
+ */
 function menuTouch(m, x, y, opts = null) {
   const { state, host, itemLeafActive, touchActiveItemLeaf, cancel, selectTab } = m;
   if (!state.open) return { verdict: 'inert' };
@@ -1804,8 +2340,14 @@ function menuTouch(m, x, y, opts = null) {
   return { verdict: 'consume' };
 }
 
-/** Softkey/keyboard dispatch with native key codes (GameFrame_KeyProc,
+/* Softkey/keyboard dispatch with native key codes (GameFrame_KeyProc,
  *  MenuFrame_isOkKey 0x6132c: OK=-5/'5', CANCEL=-16, UP/DOWN/LEFT/RIGHT). */
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {string} code
+ * @param {RoP2MenuOpts} [opts]
+ * @returns {Record<string, any>}
+ */
 function menuKey(m, code, opts = null) {
   const { state } = m;
   if (!state.open) return { verdict: 'inert' };
@@ -1818,23 +2360,39 @@ function menuKey(m, code, opts = null) {
   return { verdict: 'consume' };
 }
 
-/** Does the installed element's key table route '1'/'3' to
+/* Does the installed element's key table route '1'/'3' to
  *  GameMenu_LeftRight? (see key()). ItemPop / popup messages / the
  *  CharSelMenu transfer list / QuitGame / HelpMenu own the keys with
  *  tables that have no such row. The SysMenu save popup is handled by
  *  selectTab's own KeyPressForSave gate. */
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {RoP2MenuOpts} [opts]
+ * @returns {boolean}
+ */
 function menuLeafTabKeyLive(m, opts = null) {
   const { state, host } = m;
   return resolveLeafTabKeyLive(state, menuPolicy(host, opts));
 }
 
-/** Tab-change keys from the leaf input tables ('1' LEFT tab, '3' RIGHT tab). */
+/* Tab-change keys from the leaf input tables ('1' LEFT tab, '3' RIGHT tab). */
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {string} dir
+ * @returns {number}
+ */
 function menuTabStep(m, dir) {
   const { state, selectTab } = m;
   selectTab(state.tab + (dir === 'left' ? -1 : 1));
   return state.tab;
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {string} text
+ * @param {Record<string, any>} [meta]
+ * @returns {void}
+ */
 function menuShowNotice(m, text, meta = {}) {
   const { state, host, bump } = m;
   state.notice = { text, ...meta };
@@ -1843,6 +2401,11 @@ function menuShowNotice(m, text, meta = {}) {
   host.onChange?.();
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {{ transferDisabled?: boolean, inGame?: boolean, kwAccess?: any[] }} [options]
+ * @returns {void}
+ */
 function menuSyncExternal(m, { transferDisabled, inGame, kwAccess } = {}) {
   const { state, bump } = m;
   if (transferDisabled !== undefined) state.transferDisabled = Boolean(transferDisabled);
@@ -1854,7 +2417,7 @@ function menuSyncExternal(m, { transferDisabled, inGame, kwAccess } = {}) {
   bump();
 }
 
-/** GameFrame_ReleaseRes @0x44c70/@0x44c80 (LoadFrame lw5 @0x5b740) ->
+/* GameFrame_ReleaseRes @0x44c70/@0x44c80 (LoadFrame lw5 @0x5b740) ->
  *  GameMenu_ReleaseRes @0x4a0e4, then GameFrame_loadRes @0x44cfc (lw3 @0x5b7e0
  *  -> GameFrame_changeLoadRes @0x44c2c) -> GameMenu_LoadRes @0x4a17c reloads
  *  s/SPR_GM_T through SP_loadSpResS @0x72a34 -> SP_loadSprite @0x72440, whose
@@ -1863,12 +2426,21 @@ function menuSyncExternal(m, { transferDisabled, inGame, kwAccess } = {}) {
  *  0 when a run's resources load (new/continue); ordinary menu open/close and
  *  tab changes inside the same run never touch the loaded sprite (S11-04,
  *  S08-06). */
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {void}
+ */
 function menuResetAnim(m) {
   const { state, bump } = m;
   state.anim = 0;
   bump();
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {number} [resolvedCell]
+ * @returns {void}
+ */
 function menuStepAnim(m, resolvedCell) {
   const { state } = m;
   if (resolvedCell !== undefined && resolvedCell !== null) {
@@ -1881,11 +2453,17 @@ function menuStepAnim(m, resolvedCell) {
   }
 }
 
-/** The element Render prologue, run before every menu frame is drawn:
+/* The element Render prologue, run before every menu frame is drawn:
  *  KeywordMenu_Render @0x5a84c-0x5a858 (`ldrb; cmp #0; movne #0; strbne`)
  *  clears _keyWordTab before drawBg reads it — the strip focus a grid UP
  *  sets (@0x5ae34) never survives to a drawn frame.
  *  GameMenu_drawSubMenuTitle @0x46e28: sprite cell advances on each rendered frame. */
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {{ scheduled?: boolean }} [options]
+ * @param {any} [opts]
+ * @returns {void}
+ */
 function menuBeginRender(m, { scheduled = true } = {}, opts = null) {
   const { state, host, hfPen } = m;
   // ORIGINAL-BUG P2-S10-11: KeywordMenu_Render @0x5a84c clears _keyWordTab on every render, limiting category focus to the window between frames
@@ -1904,26 +2482,44 @@ function menuBeginRender(m, { scheduled = true } = {}, opts = null) {
   }
 }
 
-/** MainFrame_setTouchPoint @0x5be18: 0x5be28-0x5be30 returns without
+/* MainFrame_setTouchPoint @0x5be18: 0x5be28-0x5be30 returns without
  *  overwriting any pending point whose X is positive. */
+/**
+ * @param {RoP2MenuOwner} m
+ * @param {number} x
+ * @param {number} y
+ * @returns {boolean}
+ */
 function menuSetTouchPoint(m, x, y) {
   if (m.pendingTouch && m.pendingTouch.x > 0) return false;
   m.pendingTouch = { x: Math.round(x), y: Math.round(y) };
   return true;
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {any}
+ */
 function menuGetTouchPoint(m) {
   return m.pendingTouch;
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {any}
+ */
 function menuConsumeTouchPoint(m) {
   const pt = m.pendingTouch;
   m.pendingTouch = null;
   return pt;
 }
 
-/** Render tail input phase (e.g. HelpMenu_Render @0x485d8: 0x4876c-0x48788
+/* Render tail input phase (e.g. HelpMenu_Render @0x485d8: 0x4876c-0x48788
  *  tests pending touch and calls HelpMenu_checkTouchPoint after drawing). */
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {any}
+ */
 function menuEndRender(m) {
   const { state, consumeTouchPoint, touch } = m;
   if (!state.open) return null;
@@ -1932,6 +2528,10 @@ function menuEndRender(m) {
   return touch(pt.x, pt.y);
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {void}
+ */
 function initMenuContext(m) {
   const { host, hfPen } = m;
   m.bump = () => menuBump(m);
@@ -1939,61 +2539,65 @@ function initMenuContext(m) {
   m.clearTouchPoint = () => menuClearTouchPoint(m);
   m.selectToggle = () => menuSelectToggle(m);
   m.exitSub = () => menuExitSub(m);
-  m.cursorMoveTab = (t) => menuCursorMoveTab(m, t);
+  m.cursorMoveTab = (/** @type {number} */ t) => menuCursorMoveTab(m, t);
   m.itemCtx = createMenuItemCtx(m);
   m.syncItemViews = () => menuSyncItemViews(m);
   m.itemLeafActive = () => menuItemLeafActive(m);
-  m.applyItemResult = (r, opts = null) => menuApplyItemResult(m, r, opts);
-  m.itemKey = (code, opts = null) => menuItemKey(m, code, opts);
-  m.applyNetManageResult = (r) => applyRoP2NetManageResult(m, r);
+  m.applyItemResult = (/** @type {any} */ r, /** @type {any} */ opts = null) => menuApplyItemResult(m, r, opts);
+  m.itemKey = (/** @type {any} */ code, /** @type {any} */ opts = null) => menuItemKey(m, code, opts);
+  m.applyNetManageResult = (/** @type {any} */ r) => applyRoP2NetManageResult(m, r);
   m.netManagePaintPen = (scheduled = true) => menuNetManagePaintPen(m, scheduled);
   m.snapshot = () => menuSnapshot(m);
-  m.kwOn = (id) => menuKwOn(m, id);
+  m.kwOn = (/** @type {any} */ id) => menuKwOn(m, id);
   m.hasKwSwitchSource = () => menuHasKwSwitchSource(m);
-  m.buildKwList = (cat) => menuBuildKwList(m, cat);
-  m.countEnableKeywords = (cat) => menuCountEnableKeywords(m, cat);
-  m.initKwList = (cat) => menuInitKwList(m, cat);
-  m.kwIds = (cat) => menuKwIds(m, cat);
+  m.buildKwList = (/** @type {number} */ cat) => menuBuildKwList(m, cat);
+  m.countEnableKeywords = (/** @type {number} */ cat) => menuCountEnableKeywords(m, cat);
+  m.initKwList = (/** @type {number} */ cat) => menuInitKwList(m, cat);
+  m.kwIds = (/** @type {number} */ cat) => menuKwIds(m, cat);
   m.kwEnterList = () => menuKwEnterList(m);
-  m.keywordTotal = (cat) => menuKeywordTotal(m, cat);
+  m.keywordTotal = (/** @type {number} */ cat) => menuKeywordTotal(m, cat);
   m.charRoster = () => menuCharRoster(m);
   m.elemForTab = () => menuElemForTab(m);
-  m.profileIds = (charId) => menuProfileIds(m, charId);
+  m.profileIds = (/** @type {any} */ charId) => menuProfileIds(m, charId);
   m.profileElem = () => menuProfileElem(m);
   m.kwImgIdx = () => menuKwImgIdx(m);
   m.kwImgKey = () => menuKwImgKey(m);
-  m.dscTouchPage = (x, y) => menuDscTouchPage(m, x, y);
+  m.dscTouchPage = (/** @type {number} */ x, /** @type {number} */ y) => menuDscTouchPage(m, x, y);
   m.takeDscIntent = () => menuTakeDscIntent(m);
   m.charDscPageCount = () => menuCharDscPageCount(m);
   m.dscPageCount = () => menuDscPageCount(m);
-  m.open = (tab = -1, opts) => menuOpen(m, tab, opts);
-  m.close = (opts = null) => menuClose(m, opts);
-  m.selectTab = (tab, opts = null) => menuSelectTab(m, tab, opts);
-  m.move = (dir, opts = null) => menuMove(m, dir, opts);
-  m.confirm = (opts = null) => menuConfirm(m, opts);
-  m.cancel = (opts = null) => menuCancel(m, opts);
-  m.touchSysOverlay = (x, y) => menuTouchSysOverlay(m, x, y);
+  m.open = (/** @type {number} */ tab = -1, /** @type {any} */ opts) => menuOpen(m, tab, opts);
+  m.close = (/** @type {any} */ opts = null) => menuClose(m, opts);
+  m.selectTab = (/** @type {number} */ tab, /** @type {any} */ opts = null) => menuSelectTab(m, tab, opts);
+  m.move = (/** @type {string} */ dir, /** @type {any} */ opts = null) => menuMove(m, dir, opts);
+  m.confirm = (/** @type {any} */ opts = null) => menuConfirm(m, opts);
+  m.cancel = (/** @type {any} */ opts = null) => menuCancel(m, opts);
+  m.touchSysOverlay = (/** @type {number} */ x, /** @type {number} */ y) => menuTouchSysOverlay(m, x, y);
   m.advanceSave = (collection = false) => menuAdvanceSave(m, collection);
   m.markSaveFailed = () => menuMarkSaveFailed(m);
   m.advanceNetManage = (nowMs = Date.now()) => menuAdvanceNetManage(m, nowMs);
   m.consumeNetManagePaint = () => menuConsumeNetManagePaint(m);
   m.networkHide = () => menuNetworkHide(m);
-  m.touchActiveItemLeaf = (x, y, opts = null) => menuTouchActiveItemLeaf(m, x, y, opts);
-  m.touch = (x, y, opts = null) => menuTouch(m, x, y, opts);
-  m.key = (code, opts = null) => menuKey(m, code, opts);
-  m.leafTabKeyLive = (opts = null) => menuLeafTabKeyLive(m, opts);
-  m.tabStep = (dir) => menuTabStep(m, dir);
-  m.showNotice = (text, meta = {}) => menuShowNotice(m, text, meta);
-  m.syncExternal = (arg = {}) => menuSyncExternal(m, arg);
+  m.touchActiveItemLeaf = (/** @type {number} */ x, /** @type {number} */ y, /** @type {any} */ opts = null) => menuTouchActiveItemLeaf(m, x, y, opts);
+  m.touch = (/** @type {number} */ x, /** @type {number} */ y, /** @type {any} */ opts = null) => menuTouch(m, x, y, opts);
+  m.key = (/** @type {any} */ code, /** @type {any} */ opts = null) => menuKey(m, code, opts);
+  m.leafTabKeyLive = (/** @type {any} */ opts = null) => menuLeafTabKeyLive(m, opts);
+  m.tabStep = (/** @type {string} */ dir) => menuTabStep(m, dir);
+  m.showNotice = (/** @type {string} */ text, /** @type {Record<string, any>} */ meta = {}) => menuShowNotice(m, text, meta);
+  m.syncExternal = (/** @type {Record<string, any>} */ arg = {}) => menuSyncExternal(m, arg);
   m.resetAnim = () => menuResetAnim(m);
-  m.stepAnim = (resolvedCell) => menuStepAnim(m, resolvedCell);
-  m.beginRender = (arg = {}, opts = null) => menuBeginRender(m, arg, opts);
-  m.setTouchPoint = (x, y) => menuSetTouchPoint(m, x, y);
+  m.stepAnim = (/** @type {number | undefined} */ resolvedCell) => menuStepAnim(m, resolvedCell);
+  m.beginRender = (/** @type {Record<string, any>} */ arg = {}, /** @type {any} */ opts = null) => menuBeginRender(m, arg, opts);
+  m.setTouchPoint = (/** @type {number} */ x, /** @type {number} */ y) => menuSetTouchPoint(m, x, y);
   m.getTouchPoint = () => menuGetTouchPoint(m);
   m.consumeTouchPoint = () => menuConsumeTouchPoint(m);
   m.endRender = () => menuEndRender(m);
 }
 
+/**
+ * @param {RoP2MenuOwner} m
+ * @returns {Record<string, any>}
+ */
 function buildMenuApi(m) {
   const { state, hfPen, getActivePen } = m;
   return {
@@ -2016,6 +2620,10 @@ function buildMenuApi(m) {
   };
 }
 
+/**
+ * @param {RoP2MenuHost} [host]
+ * @returns {Record<string, any>}
+ */
 export function createRoP2NativeMenu(host = {}) {
   const state = createInitialMenuState();
   // The ONE global HF pen word (HF_SetColor @0x52c50 stores it; HF_Initialize
@@ -2034,7 +2642,7 @@ export function createRoP2NativeMenu(host = {}) {
   return buildMenuApi(m);
 }
 
-/** CharInfoMenu_drawBg @0x2ee84 portrait action (the host computes it and
+/* CharInfoMenu_drawBg @0x2ee84 portrait action (the host computes it and
  *  passes extra.charAction; the painter defaults to 22 without one): 23 iff
  *  in-game and `getSwitchChar(charId) == 2` (@0x2eec4-0x2eecc), else 22
  *  (@0x2eed4); chars 0/4 with `getSwitchShowHero(charId) == 0` overwrite 24
@@ -2042,6 +2650,10 @@ export function createRoP2NativeMenu(host = {}) {
  *  the resolved getSwitchShowHero byte for the char (bank[id==4] @0x40c14);
  *  chars outside 0/4 never take the 24 arm. The hub is always 22 except the
  *  24 arm (no _bInGame gate on that path). */
+/**
+ * @param {{ inGame?: boolean, charId?: number, switchChar?: number, showHero?: number }} [action]
+ * @returns {number}
+ */
 export function roP2ProfilePortraitAction({ inGame = false, charId = 0, switchChar = 0, showHero = 0 } = {}) {
   let action = 22;
   if (inGame === true && switchChar === 2) action = 23;
@@ -2049,9 +2661,16 @@ export function roP2ProfilePortraitAction({ inGame = false, charId = 0, switchCh
   return action;
 }
 
-/** Host intent → facade plan (pure; mirrors RoP1 resolveMenuAction). */
-export function resolveRoP2MenuAction(intent, ctx = {}) {
-  if (!intent) return { op: 'none' };
+const ROP2_MENU_SYNC_ACTION_TYPES = new Set([
+  'ack-notice', 'close-popup', 'close-sub', 'cancel-combine',
+  'cancel-transfer', 'kw-focus-grid', 'to-overview', 'enter-tab',
+]);
+
+/**
+ * @param {any} intent
+ * @returns {any}
+ */
+function resolveRoP2MenuActionFacade(intent) {
   switch (intent.type) {
     case 'use':
       // ItemPop_select case 0 0x5896c tails GameMenu_Close 0x49940.
@@ -2061,8 +2680,6 @@ export function resolveRoP2MenuAction(intent, ctx = {}) {
       // no popup/sound on merge) — so the menu layer carries no merge
       // notice either (the old noticeText is dropped to complete U9).
       return { op: 'facade', facade: 'combineSlots', args: [intent.held, intent.partner] };
-    case 'combine-arm':
-      return { op: 'notify', text: ctx.pickCombineText ?? null, mergeFirst: intent.slot };
     case 'disassemble':
       return { op: 'facade', facade: 'disassembleSlot', args: [intent.slot] };
     case 'opt-cycle':
@@ -2070,6 +2687,34 @@ export function resolveRoP2MenuAction(intent, ctx = {}) {
       // host runs cycleOption + setRoP2Options + the setValue reader
       // dispatch, then repaints (same reducer as the title overlay).
       return { op: 'facade', facade: 'cycleOption', args: [intent.row, intent.direction] };
+    case 'transfer-char':
+      // native GameData_initUseData 0x41fd0 arms _useData for the picked
+      // slot before CharSelMenu; the host replays it as selectUseSlot +
+      // charMenuSelect (useData actor divert), then closes the menu.
+      return { op: 'facade', facade: 'transferItem', args: [intent.slot ?? null, intent.charId ?? null], closeMenu: true };
+    case 'exit-root':
+      // S06-26: NetMenu state 6 CLR / state 23 OK (NetMenu_clearKey @0x6c900-0x6c918
+      // / NetMenu_KeyPressed @0x6ce48-0x6ce54) calls FreeRes + MenuFrame_OnMsgOpen(1),
+      // returning from in-game GameFrame to the main menu without QuitGame side-effects.
+      return { op: 'facade', facade: 'netmanageHandoff' };
+    case 'netmanage-handoff':
+      // NetMenu_select @0x6cac4: state 6 OK with SMS count <= 2 calls
+      // MenuFrame_Initialize(1) -> sets _bInGame = 0, then NetMenu_OnStateMsgOpen(1, 20)
+      // mounting state 20 on the main menu without QuitGame side-effects.
+      return { op: 'facade', facade: 'netmanageHandoff', targetNetState: intent.targetState ?? 20 };
+    case 'keyword-view':
+      return { op: 'facade', facade: 'keywordView', args: [intent.cat, intent.index] };
+    default:
+      return null;
+  }
+}
+
+/**
+ * @param {any} intent
+ * @returns {any}
+ */
+function resolveRoP2MenuActionSync(intent) {
+  switch (intent.type) {
     case 'open-char-info':
       // The profile leaf is owned by the menu renderer (no facade verb); the
       // host only needs to repaint.
@@ -2081,13 +2726,25 @@ export function resolveRoP2MenuAction(intent, ctx = {}) {
       // Detail page renders from the catalog; the read-mark (switch 2 -> 3,
       // KeywordDscMenu_selectKeyword 0x58fa4) is a host hook via this intent.
       return { op: 'sync', markKeywordRead: intent.kwId };
-    case 'transfer-char':
-      // native GameData_initUseData 0x41fd0 arms _useData for the picked
-      // slot before CharSelMenu; the host replays it as selectUseSlot +
-      // charMenuSelect (useData actor divert), then closes the menu.
-      return { op: 'facade', facade: 'transferItem', args: [intent.slot ?? null, intent.charId ?? null], closeMenu: true };
     case 'transfer-blocked':
       return { op: 'sync' };
+    case 'save-ack':
+      // The 저장완료 popup acknowledged (SysMenu select(1) = close).
+      return { op: 'sync' };
+    default:
+      return null;
+  }
+}
+
+/**
+ * @param {any} intent
+ * @param {RoP2MenuCtx} ctx
+ * @returns {any}
+ */
+function resolveRoP2MenuActionSpecial(intent, ctx) {
+  switch (intent.type) {
+    case 'combine-arm':
+      return { op: 'notify', text: ctx.pickCombineText ?? null, mergeFirst: intent.slot };
     case 'enter-transfer-char':
       return { op: 'retain' };
     case 'opt-row':
@@ -2105,31 +2762,25 @@ export function resolveRoP2MenuAction(intent, ctx = {}) {
       // @0x46354 — the host executes it as quitToMenu).
       if (intent.answer === 'yes') return { op: 'facade', facade: 'quitToMenu', loadWhat: 5 };
       return { op: 'sync' };
-    case 'exit-root':
-      // S06-26: NetMenu state 6 CLR / state 23 OK (NetMenu_clearKey @0x6c900-0x6c918
-      // / NetMenu_KeyPressed @0x6ce48-0x6ce54) calls FreeRes + MenuFrame_OnMsgOpen(1),
-      // returning from in-game GameFrame to the main menu without QuitGame side-effects.
-      return { op: 'facade', facade: 'netmanageHandoff' };
-    case 'netmanage-handoff':
-      // NetMenu_select @0x6cac4: state 6 OK with SMS count <= 2 calls
-      // MenuFrame_Initialize(1) -> sets _bInGame = 0, then NetMenu_OnStateMsgOpen(1, 20)
-      // mounting state 20 on the main menu without QuitGame side-effects.
-      return { op: 'facade', facade: 'netmanageHandoff', targetNetState: intent.targetState ?? 20 };
-    case 'save-ack':
-      // The 저장완료 popup acknowledged (SysMenu select(1) = close).
-      return { op: 'sync' };
-    case 'keyword-view':
-      return { op: 'facade', facade: 'keywordView', args: [intent.cat, intent.index] };
-    case 'ack-notice':
-    case 'close-popup':
-    case 'close-sub':
-    case 'cancel-combine':
-    case 'cancel-transfer':
-    case 'kw-focus-grid':
-    case 'to-overview':
-    case 'enter-tab':
-      return { op: 'sync' };
     default:
-      return { op: 'none' };
+      return null;
   }
+}
+
+/* Host intent → facade plan (pure; mirrors RoP1 resolveMenuAction). */
+/**
+ * @param {any} intent
+ * @param {RoP2MenuCtx} [ctx]
+ * @returns {RoP2MenuActionPlan}
+ */
+export function resolveRoP2MenuAction(intent, ctx = {}) {
+  if (!intent) return { op: 'none' };
+  const special = resolveRoP2MenuActionSpecial(intent, ctx);
+  if (special) return special;
+  const facade = resolveRoP2MenuActionFacade(intent);
+  if (facade) return facade;
+  const sync = resolveRoP2MenuActionSync(intent);
+  if (sync) return sync;
+  if (ROP2_MENU_SYNC_ACTION_TYPES.has(intent.type)) return { op: 'sync' };
+  return { op: 'none' };
 }

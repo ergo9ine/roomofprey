@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-2 UM_Random (ARM32 0x75e6c) / UM_Rand (0x75ef0).
  *
@@ -29,8 +30,14 @@ export const PACK2_NATIVE_RANDOM_INITIAL = Object.freeze([
   0x27fb47b9,
 ]);
 
+/**
+ * @typedef {((lo: number, hi: number) => number) & { next: () => number }} Pack2NativeRandom
+ */
+
 /** A pristine UM_Rand function: `rand(lo,hi)` plus the raw-word `.next()`
- *  seam (UM_Random @0x75e6c) that native-vector tests pin. */
+ *  seam (UM_Random 0x75e6c) that native-vector tests pin.
+ * @returns {Pack2NativeRandom} pristine-stream rand with a raw `.next()` seam
+ */
 export function createPack2NativeRandom() {
   const words = Uint32Array.from(PACK2_NATIVE_RANDOM_INITIAL);
   let front = 3;
@@ -45,6 +52,7 @@ export function createPack2NativeRandom() {
     rear = (rear + 1) % 31;
     return value >>> 1;
   };
+  /** @type {Pack2NativeRandom} */
   const rand = (lo, hi) => {
     if (!Number.isInteger(lo) || !Number.isInteger(hi) || hi < lo) {
       throw new RangeError(`rop2 rng: invalid inclusive range ${lo}..${hi}`);

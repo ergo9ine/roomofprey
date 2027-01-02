@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Canonical `PackDescriptor` for Pack 2 (`검은방 2`, `E5` §2.4).
  *
@@ -10,6 +11,7 @@
 
 import { createPackDescriptor } from '../../platform/contracts/pack-plugin.js';
 
+/** @type {ReturnType<typeof createPackDescriptor>} */
 export const ROP2_DESCRIPTOR = createPackDescriptor({
   id: 2,
   slug: 'rop2',

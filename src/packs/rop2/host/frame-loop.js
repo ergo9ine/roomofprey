@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-2 host frame loop.
  *
@@ -5,7 +6,7 @@
  * (`rop2FrameOwnerOnce` -> `rop2GameSlice`), the scheduled paint owners
  * (`rop2PaintFrame` / `paintRop2Overlays` / the chapter timer HUD) and the
  * hide/show lifecycle pair. Extracted from `src/packs/rop2/index.js` lines
- * 3431-5664; every ARM `@0x...` provenance comment, `canvas.dataset.rop2*`
+ * 3431-5664; every ARM `@ 0x...` provenance comment, `canvas.dataset.rop2*`
  * key and `roomofprey2.*` storage touchpoint is preserved. All shared mutable
  * state lives on `c.state.<group>.<field>` (see `./state.js`) and every
  * cross-lane method is called dynamically through `c.<fn>(...)`.
@@ -78,7 +79,7 @@ function clampFrameWallDelta(c, rawMs, site) {
 }
 
 /**
- * v6 lambda188 @0x3cea8: readiness/pause is checked at guest delivery.
+ * v6 lambda188 @ 0x3cea8: readiness/pause is checked at guest delivery.
  * @param {any} c
  * @returns {boolean}
  */
@@ -175,10 +176,10 @@ function rop2RepaintScheduled(c) {
 }
 
 /**
- * Network_Connect @0x6a000 / Network_SMS_Con_Agree @0x6a1b8 ->
- * MyTimer_setFrameRateNet @0x68b58 (200 ms); Network_Close/Error @0x693dc /
- * Network_SMS_procRecvPacketSmsServer @0x69d38 -> MyTimer_setFrameRateMenu
- * @0x68b4c (50 ms).
+ * Network_Connect @ 0x6a000 / Network_SMS_Con_Agree @ 0x6a1b8 ->
+ * MyTimer_setFrameRateNet @ 0x68b58 (200 ms); Network_Close/Error @ 0x693dc /
+ * Network_SMS_procRecvPacketSmsServer @ 0x69d38 -> MyTimer_setFrameRateMenu
+ * at 0x68b4c (50 ms).
  * @param {boolean} on
  * @returns {void}
  */
@@ -217,9 +218,9 @@ function readRop2SliceClockFlags(session) {
 }
 
 /**
- * S02-V03: GameFrame_ShowNotify @0x43138 independently stamps
- * PlaytimePause(0) @0x42fc8 and TimerPause(0) @0x430f4 before
- * MainFrame_ShowNotify @0x5c078 -> MC_knlSetTimer @0x79bb4 samples armNow.
+ * S02-V03: GameFrame_ShowNotify @ 0x43138 independently stamps
+ * PlaytimePause(0) @ 0x42fc8 and TimerPause(0) @ 0x430f4 before
+ * MainFrame_ShowNotify @ 0x5c078 -> MC_knlSetTimer @ 0x79bb4 samples armNow.
  * @param {any} c
  * @param {any} flags
  * @param {number} frameHeadAt
@@ -357,7 +358,7 @@ function publishRop2SelectAnchor(c, flags, clocks, anchors) {
   }
   if (flags.prevSelectTimedRunning && (session?.selectGen ?? 0) === flags.prevSelectGen) {
     const selRem = session?._selectMidFrameOffsetMs > 0 ? session._selectMidFrameOffsetMs : 0;
-    // S18-R3-02: accounted through the drawSTimer Render sample (@0x3d798).
+    // S18-R3-02: accounted through the drawSTimer Render sample (@ 0x3d798).
     c.rop2.selectClockSampleAt = anchors?.selectRenderAt || (frameHeadAt + selRem + selectRenderMs);
     return;
   }
@@ -454,8 +455,8 @@ function applyRop2IdleRenderVerdicts(c, animSnap, head) {
   const rop2 = c.rop2;
   if (!animSnap) return false;
   if (head.minigameExitLoaderAtHead && !animSnap.error) {
-    // S21-06: LoadFrame_Process arm 4 @0x5b7dc -> GameFrame_changeLoadRes
-    // @0x44c2c loaded _mapToLoad and re-initialized camera/cursor.
+    // S21-06: LoadFrame_Process arm 4 @ 0x5b7dc -> GameFrame_changeLoadRes
+    // @ 0x44c2c loaded _mapToLoad and re-initialized camera/cursor.
     rop2.syncSceneFromVm?.();
     rop2.resetWorldNav?.();
   }
@@ -476,7 +477,7 @@ function applyRop2IdleRenderVerdicts(c, animSnap, head) {
     try { c.state.session.host.audio.handle({ type: 'gameFrameSetElement' }); } catch { /* expected: reducer */ }
     rop2.noteGameFrameSetElement?.();
     if (head.eventMgrBusyAtHead) {
-      // EventMgr_Render @0x3fb64 returns at 0x3fc98 on this frame.
+      // EventMgr_Render @ 0x3fb64 returns at 0x3fc98 on this frame.
       c.state.world.eventReturnFrame = true;
     }
   }
@@ -512,7 +513,7 @@ function runRop2IdleProcessFrame(c, animSnap, eventFrameDrained) {
 /**
  * GameFrame_Process first-draw rescan: every element-reinstall handoff re-runs
  * Cursor_checkObject at the STATIONARY cursor after touch and KeyProc
- * (@0x45908-@0x4592c).
+ * (@ 0x45908-@ 0x4592c).
  * @param {any} c
  * @param {any} animSnap
  * @param {boolean} eventFrameDrained
@@ -524,8 +525,8 @@ function rescanRop2IdleFirstDraw(c, animSnap, eventFrameDrained) {
     && (animSnap.queue?.length ?? 0) === 0;
   if (!c.state.world.firstDrawPending || !idleRoom || !nav) return;
   if ((c.rop2.session.funcQueue?.length ?? 0) !== 0 || eventFrameDrained) return;
-  // ORIGINAL-BUG P2-S05-R3-03: GameFrame_Process @0x458b4 runs KeyProc
-  // @0x458e4 before first-draw Cursor_checkObject @0x45910.
+  // ORIGINAL-BUG P2-S05-R3-03: GameFrame_Process @ 0x458b4 runs KeyProc
+  // @ 0x458e4 before first-draw Cursor_checkObject @ 0x45910.
   c.state.world.firstDrawPending = false;
   const rescanned = c.rop2.cursorHandoffRescan?.(nav.cursor, c.rop2WorldData());
   if (!rescanned) return;
@@ -583,7 +584,7 @@ function finishRop2IdleSliceRepaint(c, ctx) {
     rop2.selectSliceRepainted = true;
   }
   if (!c.state.world.renderOwnedEventPending) rop2.sliceRepainted = true;
-  void c.rop2RepaintAfterTap().catch((error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); });
+  void c.rop2RepaintAfterTap().catch(/** @param {any} error */ (error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); });
 }
 
 /**
@@ -602,11 +603,11 @@ function runRop2IdleRenderVerdict(c, animSnap, head, enteredBefore) {
   let idleSliceRepaintQueued = false;
   const idleRoom = animSnap.wait === null && animSnap.selectRetiredThisFrame !== true && (animSnap.queue?.length ?? 0) === 0;
   if (idleRoom && c.rop2WorldNavStale()) {
-    // Cursor_initValue runs on every map load (GameFrame_changeLoadRes @0x44c2c).
+    // Cursor_initValue runs on every map load (GameFrame_changeLoadRes @ 0x44c2c).
     c.rop2ResetWorldNav();
     if (c.state.world.nav) {
       idleSliceRepaintQueued = true;
-      void c.rop2RepaintAfterTap().catch((error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); });
+      void c.rop2RepaintAfterTap().catch(/** @param {any} error */ (error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); });
     }
   }
   if (idleRoom && c.state.world.nav) {
@@ -649,7 +650,7 @@ function runRop2IdleRenderVerdict(c, animSnap, head, enteredBefore) {
  */
 function resolveRop2IdleRenderGate(rop2, animSnap, head, eventRetiredToIdleNow) {
   if (animSnap.op21HandoffFrame === true) {
-    // S01-V01: EventMgr_tickEvent @0x3fa64 returns 0 on the op21 handoff frame.
+    // S01-V01: EventMgr_tickEvent @ 0x3fa64 returns 0 on the op21 handoff frame.
     rop2.advanceRoomTick();
     return true;
   }
@@ -743,9 +744,9 @@ function tickRop2OptOverlayNetManage(c, renderDt) {
   const netState = overlay?.netmanage?.netState;
   if (netState !== 24 && netState !== 8) return;
   try {
-    const r = netManageFrame(overlay.netmanage, Math.trunc(renderDt), readRop2WallMs(c), {
+    const r = netManageFrame(overlay.netmanage, Math.trunc(renderDt), readRop2WallMs(c), /** @type {any} */ ({
       policy: c.patchPolicy ?? ROP2_FRAME_FALLBACK_POLICY,
-    });
+    }));
     overlay.netmanage = r.state;
     if (netState === 24 && r.state.netState !== 24) c.rop2ApplyNetworkCadence(false);
   } catch { /* expected: malformed state leaves it standing */ }
@@ -761,13 +762,13 @@ function tickRop2OptOverlayNetManage(c, renderDt) {
 function runRop2MenuSweepSlice(c, enteredBefore, globalFrame) {
   const menu = c.state.menu.active;
   if (!menu.isOpen() || c.rop2.menuLoading || enteredBefore) return;
-  rop2DrawBackStep(ROP2_DRAW_BACK, undefined, globalFrame);
+  rop2DrawBackStep(ROP2_DRAW_BACK, undefined, /** @type {any} */ (globalFrame));
   c.rop2MenuScheduledStep();
   if (c.state.frame.menuAnimPending) return;
   c.state.frame.menuAnimPending = true;
   const menuTail = c.rop2RepaintScheduled()
     .then(() => c.rop2MenuRenderTailTouch())
-    .catch((error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); })
+    .catch(/** @param {any} error */ (error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); })
     .finally(() => { c.state.frame.menuAnimPending = false; });
   c.state.frame.menuTailPending = menuTail;
 }
@@ -799,7 +800,7 @@ function tickRop2FrameSurfaces(c, snap, frame) {
   if (c.state.menu.active.isOpen()) {
     try {
       const owner = c.state.menu.active.snapshot();
-      // ItemMenu_Render @0x586d8 owns the watchdog while the item leaf is up.
+      // ItemMenu_Render @ 0x586d8 owns the watchdog while the item leaf is up.
       if (!owner.overview && (owner.installed ?? owner.tab) === 0) audio.handle({ type: 'bgmCheck' });
     } catch { /* expected: menu state unreadable */ }
   }
@@ -841,7 +842,7 @@ function flushRop2ClosedMenuRepaint(c, snap) {
   if (!c.state.session.gameStarted || c.state.mini.active) return;
   if (snap?.wait === 'gameover' || snap?.wait === 'credits') return;
   if ((c.rop2.session?.pendingMinigame ?? null) != null && c.rop2.session?.skipping === true) return;
-  void c.rop2RepaintAfterTap().catch((error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); });
+  void c.rop2RepaintAfterTap().catch(/** @param {any} error */ (error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); });
 }
 
 /**
@@ -906,7 +907,7 @@ function runRop2GameSlice(c, frameElapsedMs = getRoP2FrameSliceMs()) {
 }
 
 /**
- * S08-V02: LoadFrame_Finalize @0x5b628 calls MenuFrame_OnMsgOpen(1) @0x63bb0
+ * S08-V02: LoadFrame_Finalize @ 0x5b628 calls MenuFrame_OnMsgOpen(1) @ 0x63bb0
  * to mount the main menu as the new input/render owner.
  * @param {any} c
  * @returns {boolean}
@@ -1044,7 +1045,7 @@ function dispatchRop2SliceOwner(c, ctx) {
     // P2HL-1: no VM frame until the freshly loaded room has a completed paint.
     if (!retryGate.wait && !c.state.frame.scenePaintInFlight) {
       c.state.frame.scenePaintInFlight = true;
-      void c.rop2RepaintAfterTap().catch((error) => {
+      void c.rop2RepaintAfterTap().catch(/** @param {any} error */ (error) => {
         c.canvas.dataset.rop2HostError = String(error?.message ?? error);
       }).finally(() => { c.state.frame.scenePaintInFlight = false; });
     }
@@ -1096,21 +1097,20 @@ function dispatchRop2TerminalOwner(c, snap, frameHeadAt) {
 function runRop2MenuOwnerSlice(c, snap, sliceMs) {
   const rop2 = c.rop2;
   // S18-10: a GameMenu opened over a live choice inherits the running
-  // playtime clock (GameMenu_OnMsgOpen @0x49ff4 never pauses playtime).
+  // playtime clock (GameMenu_OnMsgOpen @ 0x49ff4 never pauses playtime).
   c.rop2AccrueInheritedMenuPlaytime(sliceMs);
   if (c.state.session.gameStarted) rop2.advanceRoomTick();
-  // MenuFrame_Render consumes _tPoint every frame (isTouchState @0x63e44 ->
-  // checkTouchPoint -> initTouchPoint @0x63324, even on a miss).
+  // MenuFrame_Render consumes _tPoint every frame (isTouchState @ 0x63e44 ->
+  // checkTouchPoint -> initTouchPoint @ 0x63324, even on a miss).
   if (typeof c.rop2RepaintScheduled !== 'function') rop2TakeTouchPoint(c.state.input.keyLatch);
   // S18-17: the menu Render's NetMenu state-24 poll runs before the paint.
   try { c.state.menu.active.advanceNetManage?.(readRop2WallMs(c)); } catch { /* expected: menu element best-effort */ }
 }
 
 /**
- * S22-V02: QuickMenu_Render @0x70bfc runs every frame with resident art.
+ * S22-V02: QuickMenu_Render @ 0x70bfc runs every frame with resident art.
  * @param {any} c
  * @param {number} frameHeadAt
- * @param {any} snap
  * @returns {void}
  */
 function runRop2QuickMenuSlice(c, frameHeadAt) {
@@ -1118,7 +1118,7 @@ function runRop2QuickMenuSlice(c, frameHeadAt) {
   if (c.rop2QuickMenuArtBlocked()) {
     void c.ensureRoP2MenuArt().then(() => {
       if (c.state.qm.active?.open) void c.rop2RepaintAfterTap().catch(() => null);
-    }).catch((error) => { c.canvas.dataset.rop2MenuArtError = String(error?.message ?? error); });
+    }).catch(/** @param {any} error */ (error) => { c.canvas.dataset.rop2MenuArtError = String(error?.message ?? error); });
   }
   rop2.tickGameFrameSitu?.({ gameFrame: false });
   c.rop2QmTick();
@@ -1132,15 +1132,15 @@ function runRop2QuickMenuSlice(c, frameHeadAt) {
   rop2.lastClockSampleAt = frameHeadAt + qmPlayRem;
   rop2.selectClockSampleAt = 0;
   rop2.chapterClockSampleAt = 0;
-  // QuickMenu_Render @0x70c50 tail-calls Map_drawMap: advance the room cells.
+  // QuickMenu_Render @ 0x70c50 tail-calls Map_drawMap: advance the room cells.
   const advanced = rop2.advanceRoomTick();
   if (advanced) {
-    void c.rop2RepaintAfterTap().catch((error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); });
+    void c.rop2RepaintAfterTap().catch(/** @param {any} error */ (error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); });
   }
 }
 
 /**
- * World QuikSave(0): QuikSave_Render @0x46674 draws GameFrame_Render only.
+ * World QuikSave(0): QuikSave_Render @ 0x46674 draws GameFrame_Render only.
  * @param {any} c
  * @returns {void}
  */
@@ -1148,7 +1148,7 @@ function runRop2WorldSaveSlice(c) {
   const rop2 = c.rop2;
   rop2.tickGameFrameSitu?.({ gameFrame: false });
   if (rop2.advanceRoomTick()) {
-    void c.rop2RepaintAfterTap().catch((error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); });
+    void c.rop2RepaintAfterTap().catch(/** @param {any} error */ (error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); });
   }
 }
 
@@ -1225,10 +1225,10 @@ function stepRop2MiniFrameOwner(c, mini, sliceMs, frameHeadAt) {
   const sliceMiniPolicy = c.patchPolicy ?? ROP2_FRAME_FALLBACK_POLICY;
   const nowMs = mini.clockMs + Math.floor(readRop2WallMs(c) - frameHeadAt);
   const frame = rop2MiniGameProcessFrame(c.state.input.keyLatch, mini.state, {
-    walk: (st, x, y) => (c.applyPointer ?? applyPointer)(st, x, y, null, { policy: sliceMiniPolicy }),
-    clearsLatch: (st, key) => miniKeyProcClearsLatch(st, key, { policy: sliceMiniPolicy }),
+    walk: /** @param {any} st @param {any} x @param {any} y */ (st, x, y) => (c.applyPointer ?? applyPointer)(st, x, y, null, { policy: sliceMiniPolicy }),
+    clearsLatch: /** @param {any} st @param {any} key */ (st, key) => miniKeyProcClearsLatch(st, key, /** @type {any} */ ({ policy: sliceMiniPolicy })),
     policy: sliceMiniPolicy,
-    step: (st, key) => {
+    step: /** @param {any} st @param {any} key */ (st, key) => {
       mini.state = st;
       c.rop2MiniStep({ type: 'key', key, nowMs });
       return c.state.mini.active ? c.state.mini.active.state : st;
@@ -1352,7 +1352,7 @@ function runRop2IdleOwnerSlice(c, ctx) {
   headGuardedFrameAudio(c, audio, snap, minigameExitLoaderAtHead);
   try {
     runRop2IdleClockTick(c, { frameHeadAt, sliceMs, pumpWallAnchored });
-  } catch (error) {
+  } catch (/** @type {any} */ error) {
     c.canvas.dataset.rop2HostError = String(error?.message ?? error);
   }
   // S21-24: start the images the entered phase needs; P2HL-1 holds the next
@@ -1373,7 +1373,7 @@ function runRop2IdleOwnerSlice(c, ctx) {
 }
 
 /**
- * GameFrame_Process @0x458f0 checks before any first-draw replay.
+ * GameFrame_Process @ 0x458f0 checks before any first-draw replay.
  * @param {any} c
  * @param {any} audio
  * @param {any} snap
@@ -1436,7 +1436,7 @@ function syncRop2SurfaceTransitions(c) {
   if (sameWait) {
     // Effect waits animate across pump frames (51-frame fades): repaint every
     // frame while one owns the screen; the op48 title wait joins them
-    // (GameFrame_drawTitle steps the banner once per RENDERED frame @0x44060).
+    // (GameFrame_drawTitle steps the banner once per RENDERED frame @ 0x44060).
     if (snap.wait === 'screenFx' || snap.wait === 'title') {
       if (typeof c.rop2RepaintAfterTap === 'function') {
         void Promise.resolve(c.rop2RepaintAfterTap()).catch((error) => { c.canvas.dataset.rop2HostError = String(error?.message ?? error); });
@@ -1487,7 +1487,7 @@ function applyRop2BlockedTransition(c, snap) {
   if (mini || snap.wait === 'minigame') { c.state.frame.prevWait = snap.wait; return true; }
   if (snap.wait !== 'loader') return null;
   if ((snap.pendingLoader?.reason ?? rop2.session?.pendingLoader?.reason) !== 'minigame-exit') return null;
-  // S21-06: LoadFrame_Render @0x5b5dc returns without drawing.
+  // S21-06: LoadFrame_Render @ 0x5b5dc returns without drawing.
   c.state.frame.prevWait = 'loader';
   c.rop2PublishWaitState(snap);
   return true;
@@ -1526,7 +1526,7 @@ function applyRop2RenderGateTransition(c, snap, menu) {
 }
 
 /**
- * One scheduled owner paint (timerCB @0x68c84 -> MainFrame_Render @0x5b80c).
+ * One scheduled owner paint (timerCB @ 0x68c84 -> MainFrame_Render @ 0x5b80c).
  * @param {any} c
  * @param {{ scheduled?: boolean }} [opts]
  * @returns {void}
@@ -1634,7 +1634,7 @@ function paintRop2SceneRetryPopup(c, { snap = null } = {}) {
   const { lcdW, lcdH } = resolveRop2SceneRetryCanvasSize(ctx, c);
   try {
     paintRop2SceneRetryBackdrop(ctx, c, snap, lcdW, lcdH);
-    paintRoP2WorldSavePopup(ctx, { text: ROP2_SCENE_RETRY_NOTICE },
+    paintRoP2WorldSavePopup(ctx, /** @type {any} */ ({ text: ROP2_SCENE_RETRY_NOTICE }),
       { font: c.state?.art?.hostArt?.font ?? c.rop2?.textFont ?? null }, lcdW, lcdH);
     return true;
   } catch { return false; }
@@ -1701,7 +1701,7 @@ function paintRop2PreGameOverlay(c, scheduled, overlay) {
   }
   if (!overlay) return false;
   if (overlay.ready) {
-    try { c.paintRoP2TitleOptions({ scheduled }); } catch (error) { c.canvas.dataset.rop2TitleError = String(error?.message ?? error); }
+    try { c.paintRoP2TitleOptions({ scheduled }); } catch (/** @type {any} */ error) { c.canvas.dataset.rop2TitleError = String(error?.message ?? error); }
     if (scheduled) c.rop2PreGameTouchFrameHead({ renderTail: true });
   }
   return true;
@@ -1807,7 +1807,7 @@ function publishRop2TimerMirror(c, session) {
 
 /**
  * Room-canvas chapter countdown — the production caller of planTimerHud
- * (native: GameFrame_Render @0x4587c `mov r0,#0` + @0x45880 drawTimer).
+ * (native: GameFrame_Render @ 0x4587c `mov r0,#0` + @ 0x45880 drawTimer).
  * @param {any} c
  * @param {boolean} [gameFrameOwnerOverride]
  * @returns {void}
@@ -1831,8 +1831,8 @@ function paintRop2RoomTimerHud(c, gameFrameOwnerOverride = false) {
 }
 
 /**
- * Native guards for the room timer HUD (G+0x44 image-loaded @0x45140 maps to
- * timer2.loaded; limit!=0 @0x4514c maps to limitMs>0).
+ * Native guards for the room timer HUD (G+0x44 image-loaded @ 0x45140 maps to
+ * timer2.loaded; limit!=0 @ 0x4514c maps to limitMs>0).
  * @param {any} c
  * @param {any} session
  * @param {boolean} gameFrameOwnerOverride
@@ -1847,14 +1847,14 @@ function readRop2TimerHudGate(c, session, gameFrameOwnerOverride, quikSaveFrameH
   try { timer = session?.game?.timer2 ?? null; } catch { timer = null; }
   if (expiryRemain === null && !(heldRemain !== null && !isRop2Timer2Running(timer))) {
     if (!isRop2Timer2Running(timer)) return null;
-    // ME-1: EventMgr_Render @0x3fb08 paints no chapter digits on event waits.
+    // ME-1: EventMgr_Render @ 0x3fb08 paints no chapter digits on event waits.
     if (!gameFrameOwnerOverride && !quikSaveFrameHold && !isRoP2IdleRoomOwner(session)) return null;
   }
   return { timer, expiryRemain, heldRemain };
 }
 
 /**
- * @param {any} session
+ * @param {any} timer
  * @returns {boolean}
  */
 function isRop2Timer2Running(timer) {
@@ -1863,7 +1863,7 @@ function isRop2Timer2Running(timer) {
 
 /**
  * ME-3: the expiring poll's entry-sampled remain paints 00:00:00 once —
- * native draws the digits BEFORE the @0x457c0 expiry tail.
+ * native draws the digits BEFORE the @ 0x457c0 expiry tail.
  * @param {any} c
  * @param {any} session
  * @param {boolean} heldFrame
@@ -1894,7 +1894,7 @@ function paintRop2TimerHudOps(c, plan) {
     const ops = planTimerHud({ readout: roP2TimerReadout(remainMs), showY, lcdW: c.canvas.width });
     const audit = paintRoP2TimerHud(c.renderer.ctx, ops, c.state.art.timerArt);
     c.canvas.dataset.rop2TimerHud = String(audit.painted);
-  } catch (error) {
+  } catch (/** @type {any} */ error) {
     c.canvas.dataset.rop2TimerHudError = String(error?.message ?? error);
   }
 }
@@ -1909,7 +1909,7 @@ function paintRop2TimerHudOps(c, plan) {
 function pickRop2TimerRemainMs(expiryRemain, heldRemain, sampledRemain, timer) {
   if (expiryRemain !== null) return expiryRemain;
   if (heldRemain !== null) return heldRemain;
-  if (Number.isFinite(sampledRemain)) return sampledRemain;
+  if (Number.isFinite(sampledRemain)) return /** @type {any} */ (sampledRemain);
   return timer.limitMs - timer.elapsedMs;
 }
 
@@ -1929,20 +1929,20 @@ function paintRop2WorldSavePopupHud(c) {
   const text = typeof info.text === 'string' ? info.text : null;
   if (!nativeBlank && !text) return;
   try {
-    const painted = paintRoP2WorldSavePopup(c.renderer.ctx, { text: text ?? '', id: info.id, blankText: nativeBlank }, { font: c.state.art.hostArt?.font ?? null });
+    const painted = paintRoP2WorldSavePopup(c.renderer.ctx, /** @type {any} */ ({ text: text ?? '', id: info.id, blankText: nativeBlank }), { font: c.state.art.hostArt?.font ?? null });
     c.canvas.dataset.rop2WorldSavePaint = JSON.stringify({ geom: painted.geom, id: info.id });
     if (c.state.session.hfPen) {
-      // ORIGINAL-BUG P2-S21-R4-06: QuikSave_Render @0x4664c supplies
-      // 0x00ffffff to MenuFrame_drawPopupOnlyMsg @0x62f58.
+      // ORIGINAL-BUG P2-S21-R4-06: QuikSave_Render @ 0x4664c supplies
+      // 0x00ffffff to MenuFrame_drawPopupOnlyMsg @ 0x62f58.
       c.state.session.hfPen.color = '#ffffff';
     }
-  } catch (error) {
+  } catch (/** @type {any} */ error) {
     c.canvas.dataset.rop2HostError = String(error?.message ?? error);
   }
 }
 
 /**
- * S10-04: EventMgr_STimerPause @0x3a25c pause edge reads MC_knlCurrentTime at
+ * S10-04: EventMgr_STimerPause @ 0x3a25c pause edge reads MC_knlCurrentTime at
  * the key/touch and stores accum - anchor + now.
  * @param {any} c
  * @param {{ touch?: boolean }} [via]
@@ -1963,7 +1963,7 @@ function rop2FoldSelectTimerWall(c, via) {
       c.rop2?.session?.noteSelectMidFrameOffset?.(0);
       if (c.rop2.selectClockSampleAt > 0) c.rop2.selectClockSampleAt = 0;
     }
-  } catch (error) {
+  } catch (/** @type {any} */ error) {
     c.canvas.dataset.rop2HostError = String(error?.message ?? error);
   }
 }
@@ -2043,7 +2043,7 @@ function accrueRop2HiddenEventWaitAtShow(c, snap, whole, showAt, playInheritedRu
 }
 
 /**
- * EventMgr_ShowNotify @0x43138 clock accrual core: the hidden interval and
+ * EventMgr_ShowNotify @ 0x43138 clock accrual core: the hidden interval and
  * whether the active owner inherited a running playtime clock. Exported for
  * the native-canvas audit harnesses; `rop2FrameOwnerOnce`'s show-resume path
  * keeps the exact behavior through `accrueRop2HiddenEventClockAtShow`.
@@ -2148,8 +2148,8 @@ function unpauseRop2GameFrameAtShow(c, isIdleForShow) {
     return;
   }
   if (mini || menuBusy || c.state.qm.active?.open || saveBusy || !isIdleForShow) return;
-  // S05-02: GameFrame_ShowNotify @0x43138 calls GameFrame_PlaytimePause(0)
-  // @0x43148, then GameFrame_TimerPause(0) @0x43154 in native order.
+  // S05-02: GameFrame_ShowNotify @ 0x43138 calls GameFrame_PlaytimePause(0)
+  // @ 0x43148, then GameFrame_TimerPause(0) @ 0x43154 in native order.
   const playtimeResumeNow = readRop2WallMs(c);
   rop2.playtimePaused = false;
   try { c.rop2.session?.pausePlayTime?.(false); } catch { /* expected: session not ready */ }
@@ -2220,7 +2220,8 @@ function accrueRop2HiddenLoaderGapAtShow(c, showAt) {
  * ORIGINAL-BUG P2-S06-18 / P2-S13-V01: resume forces 50 ms unless the user
  * FPS patch (ROP2-B15) keeps the configured default.
  * @param {any} c
- * @returns {void */
+ * @returns {void}
+ */
 function applyRop2ResumeFrameRateAtShow(c) {
   const preserveUserFps = c.state.session.gameStarted && c.patchPolicy?.isEnabled('ROP2-B15');
   const defaultSliceMs = typeof getRoP2DefaultFrameSliceMs === 'function' ? getRoP2DefaultFrameSliceMs() : 50;
@@ -2237,7 +2238,7 @@ function applyRop2ResumeFrameRateAtShow(c) {
 }
 
 /**
- * ORIGINAL-BUG P2-S13-06: GameFrame_ShowNotify @0x4314c unconditionally
+ * ORIGINAL-BUG P2-S13-06: GameFrame_ShowNotify @ 0x4314c unconditionally
  * unpauses the chapter timer on resume.
  * @param {any} c
  * @returns {void}
@@ -2290,8 +2291,8 @@ function resumeRop2ShowOnFrame(c, nowMs) {
   unpauseRop2GameFrameAtShow(c, isIdleForShow);
   applyRop2ResumeFrameRateAtShow(c);
   resumeRop2MiniChapterTimerAtShow(c);
-  // MainFrame_ShowNotify @0x5c078 -> MyTimer_setTimer @0x68c34 (delay 10) ->
-  // MC_knlSetTimer @0x79bb4. timerLoop @0x80a6c then reads currentTime again.
+  // MainFrame_ShowNotify @ 0x5c078 -> MyTimer_setTimer @ 0x68c34 (delay 10) ->
+  // MC_knlSetTimer @ 0x79bb4. timerLoop @ 0x80a6c then reads currentTime again.
   const armNow = readRop2WallMs(c);
   c.state.frame.due = armNow + 10;
   c.state.frame.lastSample = armNow;
@@ -2314,7 +2315,7 @@ function readRop2ShowIdle(c, snapForShow) {
 
 /**
  * S18-02: one admitted native frame = Process + Render + flush, then
- * MyTimer_setTimerAfterPaint @0x68b64 re-arms the one-shot timer.
+ * MyTimer_setTimerAfterPaint @ 0x68b64 re-arms the one-shot timer.
  * @param {any} c
  * @param {number} nowMs
  * @returns {Promise<boolean>}
@@ -2327,7 +2328,7 @@ async function rop2FrameOwnerOnce(c, nowMs) {
   let now = nowMs;
   try {
     now = resumeRop2ShowOnFrame(c, now);
-    // MIDASKernelManager::timerLoop @0x80a98-@0x80aa4: unsigned now+10 >
+    // MIDASKernelManager::timerLoop @ 0x80a98-@ 0x80aa4: unsigned now+10 >
     // deadline (strict) admits the timer up to 9 ms early.
     if (!(now + 10 > c.state.frame.due)) return false;
     c.state.frame.busy = true;
@@ -2345,7 +2346,7 @@ async function rop2FrameOwnerOnce(c, nowMs) {
 }
 
 /**
- * timerCB @0x68c60 Process/Render/flush/after-paint body for one admitted
+ * timerCB @ 0x68c60 Process/Render/flush/after-paint body for one admitted
  * frame.
  * @param {any} c
  * @param {number} frameVisGen
@@ -2353,8 +2354,8 @@ async function rop2FrameOwnerOnce(c, nowMs) {
  */
 async function runRop2AdmittedFrame(c, frameVisGen) {
   const rop2 = c.rop2;
-  // timerCB @0x68c60 calls MC_knlCurrentTime at 0x68c68 and stores that sample
-  // in _mTimer[0] (@0x68c7c) instead of reusing the kernel admission sample.
+  // timerCB @ 0x68c60 calls MC_knlCurrentTime at 0x68c68 and stores that sample
+  // in _mTimer[0] (@ 0x68c7c) instead of reusing the kernel admission sample.
   const frameStart = readRop2WallMs(c);
   c.state.frame.due = 0;
   let period = getRoP2FrameSliceMs();
@@ -2397,7 +2398,7 @@ async function runRop2AdmittedFrame(c, frameVisGen) {
   // ORIGINAL-BUG P2-S18-R3-07: a system-clock rollback during a frame is kept.
   const after = readRop2WallMs(c);
   const delayMs = Math.max(10, period - clampFrameWallDelta(c, after - frameStart, 'MyTimer_setTimerAfterPaint:clamp-negative-wall-delta'));
-  // CUSTOM_extSetTimer @0x23774 tail-calls MC_knlSetTimer, which reads
+  // CUSTOM_extSetTimer @ 0x23774 tail-calls MC_knlSetTimer, which reads
   // currentTime a SECOND time at 0x79bb4 and stores `second_sample + delay`.
   const armAt = readRop2WallMs(c);
   c.state.frame.due = armAt + delayMs;
@@ -2420,7 +2421,7 @@ async function ensureRop2OptOverlayArt(c) {
   try {
     await c.ensureRoP2MenuArt();
     if (c.state.menu.optOverlay) c.state.menu.optOverlay.ready = true;
-  } catch (error) {
+  } catch (/** @type {any} */ error) {
     c.canvas.dataset.rop2TitleError = String(error?.message ?? error);
   }
 }
@@ -2489,7 +2490,7 @@ function rop2Pump(c) {
     if (!c.state.frame.busy) {
       const resumePending = c.state.frame.resumeShowPending || Boolean(c.rop2?.resumeShowPending);
       if (!resumePending && c.state.frame.due === 0) {
-        // S07-01: MyTimer_setTimer @0x68c04 arms an unset timer for +10 ms.
+        // S07-01: MyTimer_setTimer @ 0x68c04 arms an unset timer for +10 ms.
         c.state.frame.due = now + 10;
         c.state.frame.lastSample = now;
       }
@@ -2497,7 +2498,7 @@ function rop2Pump(c) {
         c.canvas.dataset.rop2HostError = String(error?.message ?? error);
       });
     }
-  } catch (error) {
+  } catch (/** @type {any} */ error) {
     // A seam MISSING throw must never kill the frame loop: publish it.
     c.canvas.dataset.rop2HostError = String(error?.message ?? error);
   }
@@ -2509,7 +2510,7 @@ function rop2Pump(c) {
 
 /**
  * ORIGINAL-BUG P2-S21-V01: the Android bridge drops key UPs while paused and
- * GameFrame_HideNotify @0x43158 never clears _iKeyCode.
+ * GameFrame_HideNotify @ 0x43158 never clears _iKeyCode.
  * @param {any} c
  * @returns {void}
  */
@@ -2519,7 +2520,7 @@ function releaseRop2HeldKeyAtHide(c) {
     const latch = c.state.input.keyLatch;
     if (!latch || latch.code === ROP2_NOKEY) return;
     c.patchPolicy.patchFired({ id: 'ROP2-B12', site: 'GameFrame_HideNotify:release-held-key', detail: { code: latch.code } });
-    rop2GameFrameKeyReleased(latch, { forceClear: true, policy: c.patchPolicy });
+    rop2GameFrameKeyReleased(latch, /** @type {any} */ ({ forceClear: true, policy: c.patchPolicy }));
   } catch { /* expected: isolated harness evaluates without a live latch */ }
 }
 
@@ -2655,7 +2656,7 @@ function bankRop2HiddenMiniOnHide(c, clocks) {
     try { c.rop2VmFn('accruePlayTime').call(rop2.session, clocks.activeFracMs); } catch { /* expected: session not ready */ }
   }
   rop2.playtimePaused = true;
-  // GameFrame_HideNotify @0x43158 -> GameFrame_TimerPause(1) @0x43170
+  // GameFrame_HideNotify @ 0x43158 -> GameFrame_TimerPause(1) @ 0x43170
   // samples its own clock at 0x43104 independently from playtime at 0x42fd4.
   const miniChapFracMs = computeRop2MiniChapFracMs(c, readRop2WallMs(c), clocks.activeFracMs);
   try { rop2.session?.clearHostClockPrecharges?.(); } catch { /* expected: session not ready */ }
@@ -2713,7 +2714,7 @@ function accrueRop2HiddenEventFractions(c, ctx) {
 /**
  * @param {any} c
  * @param {any} hideSnap
- * @param {number} activeFracMs
+ * @param {any} clocks
  * @returns {void}
  */
 function bankRop2HiddenMiniOrEventOnHide(c, hideSnap, clocks) {
@@ -2759,7 +2760,7 @@ function bankRop2IdleGameFrameOnHide(c, clocks) {
 
 /**
  * @param {any} c
- * @param {number} activeFracMs
+ * @param {any} clocks
  * @returns {void}
  */
 function bankRop2HiddenGameFrameOnHide(c, clocks) {
@@ -2779,7 +2780,7 @@ function bankRop2HiddenGameFrameOnHide(c, clocks) {
 /**
  * The game-started hide branch (mini / quick menu / menu / game frame).
  * @param {any} c
- * @param {{ activeStart: number, hideNow: number }} clocks
+ * @param {{ activeStart: number, hideNow: number, selFracMs: number, chapFracMs: number }} clocks
  * @returns {void}
  */
 function bankRop2StartedHide(c, clocks) {
@@ -2831,8 +2832,8 @@ function bankRop2HiddenMenuPlaytime(c, activeFracMs) {
 }
 
 /**
- * S18-17 / S23-08: NetMenu_HideNotify @0x6aae8 -> Network_Error @0x693ec ->
- * state 23 immediately; the resume Render draws T_MAINM[35] (@0x6bd50).
+ * S18-17 / S23-08: NetMenu_HideNotify @ 0x6aae8 -> Network_Error @ 0x693ec ->
+ * state 23 immediately; the resume Render draws T_MAINM[35] (@ 0x6bd50).
  * @param {any} c
  * @returns {void}
  */
@@ -2895,7 +2896,7 @@ function settleRop2ClockAnchorsAtHide(c, hideNow, menuInheritsChoice) {
 }
 
 /**
- * The pack-2 lifecycle hide owner (MainFrame_HideNotify @0x5c0a8).
+ * The pack-2 lifecycle hide owner (MainFrame_HideNotify @ 0x5c0a8).
  * @param {any} c
  * @returns {void}
  */
@@ -2904,8 +2905,8 @@ function rop2OnAppHide(c) {
   if (beginRop2Hide(c)) return;
   c.state.frame.visibilityGen += 1;
   if (c.rop2) c.rop2.visibilityGen = (c.rop2.visibilityGen ?? 0) + 1;
-  // S18-R4-08: GameFrame_HideNotify @0x43158 calls SM_StopSound @0x4315c
-  // FIRST, before PlaytimePause(1) @0x43164 and TimerPause(1) @0x43170.
+  // S18-R4-08: GameFrame_HideNotify @ 0x43158 calls SM_StopSound @ 0x4315c
+  // FIRST, before PlaytimePause(1) @ 0x43164 and TimerPause(1) @ 0x43170.
   try { c.state.session.host.audio.suspend(); } catch { /* expected: adapter best-effort */ }
   const hideNow = readRop2WallMs(c);
   c.state.frame.eventHiddenAt = hideNow;
@@ -2926,11 +2927,11 @@ function rop2OnAppHide(c) {
 function beginRop2Hide(c) {
   cancelRop2PumpAtHide(c);
   releaseRop2HeldKeyAtHide(c);
-  c.state.input.hostBoundary?.flush(); // 198 @0x3d1a4: touch UPs precede pause
+  c.state.input.hostBoundary?.flush(); // 198 @ 0x3d1a4: touch UPs precede pause
   if (enterRop2HideResumePending(c)) return true;
   c.state.frame.resumeShowPending = false;
   if (c.rop2) c.rop2.resumeShowPending = false;
-  // NetMenu_HideNotify @0x6aae8 (S23-11): an outstanding request errors now.
+  // NetMenu_HideNotify @ 0x6aae8 (S23-11): an outstanding request errors now.
   try { c.state.session.host.title.hideNotify?.(); } catch { /* expected: adapter best-effort */ }
   const rop2 = c.rop2;
   if (!c.state.session.gameStarted || c.state.mini.active || !rop2.miniMounting) return false;
@@ -3005,7 +3006,7 @@ function markRop2ResumeInputHeld(c) {
 
 /**
  * A hide during the minigame art mount parks the common show body for the
- * next host frame (resumeGuestForActivity @0x3d224 does not run ShowNotify).
+ * next host frame (resumeGuestForActivity @ 0x3d224 does not run ShowNotify).
  * @param {any} c
  * @returns {boolean}
  */
@@ -3041,7 +3042,7 @@ function restartRop2Pump(c) {
 }
 
 /**
- * The pack-2 lifecycle show owner (MainFrame_ShowNotify @0x5c048).
+ * The pack-2 lifecycle show owner (MainFrame_ShowNotify @ 0x5c048).
  * @param {any} c
  * @returns {void}
  */
@@ -3081,7 +3082,7 @@ function bindRop2DocumentLifecycle(c) {
     ['pageshow', () => rop2OnAppShow(c)],
   ];
   for (const [evt, fn] of lifecycle) {
-    try { document.addEventListener(evt, fn, { signal: c.sessionSignal }); } catch { /* expected: non-DOM harness */ }
+    try { document.addEventListener(/** @type {any} */ (evt), /** @type {any} */ (fn), { signal: c.sessionSignal }); } catch { /* expected: non-DOM harness */ }
   }
   return lifecycle;
 }
@@ -3131,23 +3132,23 @@ export function createRop2FrameLoopHost(c) {
     rop2ResumeInputFrameDone: () => rop2ResumeInputFrameDone(c),
     rop2RepaintAfterTap: () => rop2RepaintAfterTap(c),
     rop2RepaintScheduled: () => rop2RepaintScheduled(c),
-    rop2ApplyNetworkCadence: (on) => rop2ApplyNetworkCadence(on),
-    rop2GameSlice: (frameElapsedMs) => runRop2GameSlice(c, frameElapsedMs),
+    rop2ApplyNetworkCadence: /** @param {any} on */ (on) => rop2ApplyNetworkCadence(on),
+    rop2GameSlice: /** @param {any} frameElapsedMs */ (frameElapsedMs) => runRop2GameSlice(c, frameElapsedMs),
     syncRop2SurfaceTransitions: () => syncRop2SurfaceTransitions(c),
-    rop2PaintFrame: (opts) => rop2PaintFrame(c, opts),
+    rop2PaintFrame: /** @param {any} opts */ (opts) => rop2PaintFrame(c, opts),
     paintRop2Overlays: () => paintRop2Overlays(c),
-    paintRop2SceneRetryPopup: (opts) => paintRop2SceneRetryPopup(c, opts),
+    paintRop2SceneRetryPopup: /** @param {any} opts */ (opts) => paintRop2SceneRetryPopup(c, opts),
     ensureRop2TimerArt: () => ensureRop2TimerArt(c),
-    paintRop2RoomTimerHud: (gameFrameOwnerOverride) => paintRop2RoomTimerHud(c, gameFrameOwnerOverride),
+    paintRop2RoomTimerHud: /** @param {any} gameFrameOwnerOverride */ (gameFrameOwnerOverride) => paintRop2RoomTimerHud(c, gameFrameOwnerOverride),
     paintRop2WorldSavePopupHud: () => paintRop2WorldSavePopupHud(c),
-    rop2FoldSelectTimerWall: (via) => rop2FoldSelectTimerWall(c, via),
-    rop2FrameOwnerOnce: (nowMs) => rop2FrameOwnerOnce(c, nowMs),
+    rop2FoldSelectTimerWall: /** @param {any} via */ (via) => rop2FoldSelectTimerWall(c, via),
+    rop2FrameOwnerOnce: /** @param {any} nowMs */ (nowMs) => rop2FrameOwnerOnce(c, nowMs),
     rop2Pump: () => rop2Pump(c),
     rop2OnAppHide: () => rop2OnAppHide(c),
     rop2OnAppShow: () => rop2OnAppShow(c),
     rop2VisibilityRoute: () => rop2VisibilityRoute(c),
     installRop2LifecycleListeners: () => installRop2LifecycleListeners(c),
-    rop2RunPreKeyFirstDrawRescan: (animSnap, eventFrameDrained) => runRop2PreKeyFirstDrawRescan(c, animSnap, eventFrameDrained),
+    rop2RunPreKeyFirstDrawRescan: /** @param {any} animSnap @param {any} eventFrameDrained */ (animSnap, eventFrameDrained) => runRop2PreKeyFirstDrawRescan(c, animSnap, eventFrameDrained),
   };
   Object.assign(c, api);
   return api;

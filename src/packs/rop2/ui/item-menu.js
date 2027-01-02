@@ -1,4 +1,5 @@
-/** RoP2 (game pack 2) in-game ITEM leaf — the native `ItemMenu_*` /
+// @ts-check
+/* RoP2 (game pack 2) in-game ITEM leaf — the native `ItemMenu_*` /
  *  `ItemPop_*` / `Item_*` state machine and the CharSelMenu transfer picker,
  *  instruction for instruction (libroomofprey2.arm32). Pure: the functions
  *  mutate the menu owner's state object and return a verdict; the host runs
@@ -28,32 +29,82 @@
 
 import { applyRoP2Patch, resolveRoP2PatchPolicy } from '../core/patches/policy.js';
 
+/**
+ * @typedef {Record<string, any>} ItemLeafState
+ * @typedef {Record<string, any>} ItemLeafCtx
+ * @typedef {Record<string, any>} ItemLeafOut
+ * @typedef {Record<string, any>} ItemContent
+ * @typedef {{ sel: number, total: number, cols: number }} ItemMenuElem
+ */
+
 export const ITEM_BAG_SLOTS = 12; // Item_findBlankSlot @0x56e44 cmp #0xb / removeItem @0x56fd8
 const OK_KEYS = new Set([-5, 0x35]);
+/**
+ * @param {number} k
+ * @returns {boolean}
+ */
 const isOk = (k) => OK_KEYS.has(k);
+/**
+ * @param {ItemLeafState} st
+ * @param {ItemLeafCtx} ctx
+ * @returns {ReturnType<typeof resolveRoP2PatchPolicy>}
+ */
 const itemPolicy = (st, ctx) => resolveRoP2PatchPolicy(ctx?.policy ?? st?.policy);
 
+/**
+ * @param {number} v
+ * @returns {number}
+ */
 const s8 = (v) => ((v & 0xff) << 24) >> 24;
+/**
+ * @param {number} v
+ * @returns {number}
+ */
 const s16 = (v) => ((v & 0xffff) << 16) >> 16;
-/** C `%` (truncating, the __aeabi_idivmod remainder). */
+/* C `%` (truncating, the __aeabi_idivmod remainder). */
+/**
+ * @param {number} a
+ * @param {number} b
+ * @returns {number}
+ */
 const cmod = (a, b) => (b === 0 ? 0 : a - b * Math.trunc(a / b));
 
 /* ------------------------------------------------------------ MenuFrame */
 
-/** MenuFrame_shiftCurSel3 @0x6126c: '4' → -1, '6'/-4 → +1, EVERY other key
+/* MenuFrame_shiftCurSel3 @0x6126c: '4' → -1, '6'/-4 → +1, EVERY other key
  *  → -1 (the fall-through at @0x61288), modulo total, as an s8 byte. */
+/**
+ * @param {number} cur
+ * @param {number} total
+ * @param {number} key
+ * @returns {number}
+ */
 export function shiftCurSel3(cur, total, key) {
   const next = key === 0x36 || key === -4 ? cmod(cur + 1, total) : cmod(cur - 1 + total, total);
   return s8(next);
 }
-/** MenuFrame_keyLeftRight @0x612f4: only -3/'4' (left) and -4/'6' (right). */
+/* MenuFrame_keyLeftRight @0x612f4: only -3/'4' (left) and -4/'6' (right). */
+/**
+ * @param {ItemMenuElem} elem
+ * @param {number} key
+ * @returns {void}
+ */
 export function keyLeftRight(elem, key) {
   if (key === -3 || key === 0x34) elem.sel = shiftCurSel3(elem.sel, elem.total, -3);
   else if (key === -4 || key === 0x36) elem.sel = shiftCurSel3(elem.sel, elem.total, -4);
 }
-/** MenuFrame_getMaxLine @0x615ac: (total + cols - 1) / cols. */
+/* MenuFrame_getMaxLine @0x615ac: (total + cols - 1) / cols. */
+/**
+ * @param {ItemMenuElem} elem
+ * @returns {number}
+ */
 function maxLine(elem) { return s8(Math.trunc((elem.total + elem.cols - 1) / elem.cols)); }
-/** MenuFrame_shiftRow @0x615d0 (dir -3 up / -4 down), byte-exact. */
+/* MenuFrame_shiftRow @0x615d0 (dir -3 up / -4 down), byte-exact. */
+/**
+ * @param {ItemMenuElem} elem
+ * @param {number} dir
+ * @returns {void}
+ */
 export function shiftRow(elem, dir) {
   const ml = maxLine(elem);
   if (ml <= 1) return; // @0x615ec
@@ -71,43 +122,75 @@ export function shiftRow(elem, dir) {
   if (s8(r) >= s8(total)) r = (total - 1) & 0xff; // @0x61634
   elem.sel = s8(r);
 }
-/** MenuFrame_keyUpDown @0x616e0: -1/'2' up, -2/'8' down, others ignored. */
+/* MenuFrame_keyUpDown @0x616e0: -1/'2' up, -2/'8' down, others ignored. */
+/**
+ * @param {ItemMenuElem} elem
+ * @param {number} key
+ * @returns {void}
+ */
 export function keyUpDown(elem, key) {
   if (key === -1 || key === 0x32) shiftRow(elem, -3);
   else if (key === -2 || key === 0x38) shiftRow(elem, -4);
 }
-/** MenuFrame_keyUpDownRow @0x61690: keyUpDown that reports whether it ran. */
+/* MenuFrame_keyUpDownRow @0x61690: keyUpDown that reports whether it ran. */
+/**
+ * @param {ItemMenuElem} elem
+ * @param {number} key
+ * @returns {boolean}
+ */
 function keyUpDownRow(elem, key) {
   if (key === -1 || key === 0x32) { shiftRow(elem, -3); return true; }
   if (key === -2 || key === 0x38) { shiftRow(elem, -4); return true; }
   return false;
 }
 
-/** The element views over the owner state (setMenu @0x61374 records). */
+/* The element views over the owner state (setMenu @0x61374 records). */
+/**
+ * @param {ItemLeafState} st
+ * @returns {ItemMenuElem}
+ */
 function itemElem(st) {
   return { get sel() { return st.sel; }, set sel(v) { st.sel = v; }, total: ITEM_BAG_SLOTS, cols: 6 }; // ItemMenu_init setMenu(2,6,12)
 }
+/**
+ * @param {ItemLeafState} st
+ * @returns {ItemMenuElem}
+ */
 function popupElem(st) {
   return { get sel() { return st.popupSel; }, set sel(v) { st.popupSel = v; }, total: 4, cols: 4 }; // initItemPopupList setMenu(1,4,4)
 }
+/**
+ * @param {ItemLeafState} st
+ * @returns {ItemMenuElem}
+ */
 function charElem(st) {
   return { get sel() { return st.sel; }, set sel(v) { st.sel = v; }, total: st.charTotal, cols: 1 }; // CharMenu_init setMenu(n,1,n)
 }
 
 /* ---------------------------------------------------------- bag + tables */
 
-/** The native 12-slot `_bag` from the host's compact inventory: `Item_insertItem
+/* The native 12-slot `_bag` from the host's compact inventory: `Item_insertItem
  *  @0x56ee0` stores the u8 type (`and r4,r4,#0xff`), so 128..255 stay
  *  POSITIVE (the port's s8 slots are masked back here). */
+/**
+ * @param {readonly any[]} inventory
+ * @returns {number[]}
+ */
 export function nativeBag(inventory) {
   const bag = new Array(ITEM_BAG_SLOTS).fill(-1);
   const inv = Array.isArray(inventory) ? inventory : [];
   for (let i = 0; i < Math.min(ITEM_BAG_SLOTS, inv.length); i += 1) bag[i] = Number.isInteger(inv[i]) && inv[i] !== -1 ? inv[i] & 0xff : -1;
   return bag;
 }
-/** Item_getItem @0x56f04: `ldrsh [_bag + 2*i]`. The cursor can stand on slot
+/* Item_getItem @0x56f04: `ldrsh [_bag + 2*i]`. The cursor can stand on slot
  *  12 after a two-result merge (@0x58b18 add #1): that halfword is the next
  *  global, `_itemPopupEnable[0]` (_bag @0xa2c38 + 24 = @0xa2c50). */
+/**
+ * @param {ItemLeafState} st
+ * @param {number[]} bag
+ * @param {number} i
+ * @returns {number}
+ */
 export function itemGet(st, bag, i) {
   const k = s8(i);
   if (k >= 0 && k < ITEM_BAG_SLOTS) return bag[k];
@@ -115,11 +198,20 @@ export function itemGet(st, bag, i) {
   if (k === ITEM_BAG_SLOTS + 1) return s16(st.mergeCount);
   return -1;
 }
+/**
+ * @param {number[]} bag
+ * @returns {number}
+ */
 export function countAll(bag) { // Item_getCountAll @0x56f7c: first -1 ends the count
   let n = 0;
   while (n < ITEM_BAG_SLOTS && bag[n] !== -1) n += 1;
   return n;
 }
+/**
+ * @param {number[]} bag
+ * @param {number} idx
+ * @returns {void}
+ */
 export function removeItem(bag, idx) { // Item_removeItem @0x56fd4 (shift down, slot 11 cleared)
   if (idx > 10) { bag[11] = -1; return; }
   for (let i = idx; i <= 10; i += 1) {
@@ -128,6 +220,11 @@ export function removeItem(bag, idx) { // Item_removeItem @0x56fd4 (shift down, 
   }
   bag[11] = -1;
 }
+/**
+ * @param {number[]} bag
+ * @param {number} type
+ * @returns {boolean}
+ */
 export function insertItem(bag, type) { // Item_insertItem @0x56eb4 → findBlankSlot(0)
   const i = bag.indexOf(-1);
   if (i < 0) return false; // full: the item is dropped (@0x56ef4 returns 0)
@@ -135,31 +232,90 @@ export function insertItem(bag, type) { // Item_insertItem @0x56eb4 → findBlan
   return true;
 }
 
-/** d/DI_2..4 byte readers (CSV_getByte @0x56a10 = ldrsb; content.json holds
+/* d/DI_2..4 byte readers (CSV_getByte @0x56a10 = ldrsb; content.json holds
  *  the decoded bytes, provenance block of public/assets2/content.json). */
+/**
+ * @param {ItemContent} content
+ * @param {number} type
+ * @returns {any}
+ */
 function itemRow(content, type) {
   return content?.itemById?.get?.(type) ?? (Array.isArray(content?.items) ? content.items.find((i) => i?.id === type) : null) ?? null;
 }
+/**
+ * @param {ItemContent} content
+ * @param {any} id
+ * @returns {any}
+ */
 function recipeRow(content, id) {
   return content?.recipeById?.get?.(id) ?? (Array.isArray(content?.recipes) ? content.recipes.find((r) => r?.id === id) : null) ?? null;
 }
+/**
+ * @param {ItemContent} content
+ * @param {any} id
+ * @returns {any}
+ */
 function disasmRow(content, id) {
   return content?.disasmById?.get?.(id) ?? (Array.isArray(content?.disassembly) ? content.disassembly.find((d) => d?.id === id) : null) ?? null;
 }
+/**
+ * @param {number} v
+ * @returns {number}
+ */
 const u8m1 = (v) => { if (!Number.isInteger(v)) return -1; const b = v & 0xff; return b === 0xff ? -1 : b; }; // getMixed*Idx @0x56acc: and #0xff; 0xff → -1 (an absent byte reads as the sentinel)
+/**
+ * @param {ItemContent} content
+ * @param {number} type
+ * @param {number} i
+ * @returns {number}
+ */
 export function getMixIdx(content, type, i) { const it = itemRow(content, type); return it && Array.isArray(it.mix) ? s8(it.mix[i] ?? -1) : -1; } // @0x56bcc (2,id,2+i)
+/**
+ * @param {ItemContent} content
+ * @param {number} type
+ * @returns {number}
+ */
 export function getDisAsmIdx(content, type) { const it = itemRow(content, type); return it ? s8(it.disAsm ?? -1) : -1; } // @0x56bac (2,id,5)
+/**
+ * @param {ItemContent} content
+ * @param {number} mix
+ * @param {number} k
+ * @returns {number}
+ */
 function getMixedItemIdx(content, mix, k) { const r = recipeRow(content, mix); return r ? u8m1(k === 0 ? r.in0 : r.in1) : -1; } // @0x56ae8 (3,id,2+k)
+/**
+ * @param {ItemContent} content
+ * @param {number} mix
+ * @param {number} k
+ * @returns {number}
+ */
 export function getMixedResultIdx(content, mix, k) { const r = recipeRow(content, mix); return r ? u8m1(k === 0 ? r.result0 : r.result1) : -1; } // @0x56ab4 (3,id,4+k)
+/**
+ * @param {ItemContent} content
+ * @param {number} mix
+ * @param {number} held
+ * @returns {number}
+ */
 export function getMixedOtherIdx(content, mix, held) { // @0x56b1c
   const a = getMixedItemIdx(content, mix, 0);
   return a === held ? getMixedItemIdx(content, mix, 1) : a;
 }
+/**
+ * @param {ItemContent} content
+ * @param {number} row
+ * @param {number} k
+ * @returns {number}
+ */
 export function getItemIdxDisAsm(content, row, k) { // @0x56b54 (4,row,2+k) ldrsb
   const d = disasmRow(content, row);
   const slots = Array.isArray(d?.slots) ? d.slots : (Array.isArray(d?.outputs) ? d.outputs : []);
   return s8(slots[k] ?? -1);
 }
+/**
+ * @param {ItemContent} content
+ * @param {number} row
+ * @returns {number}
+ */
 export function getCountDisAsm(content, row) { // @0x56b74: output 0 is assumed, 1/2 by sign
   let n = getItemIdxDisAsm(content, row, 1) & 0x8000 ? 1 : 2;
   if (!(getItemIdxDisAsm(content, row, 2) & 0x8000)) n += 1;
@@ -168,7 +324,12 @@ export function getCountDisAsm(content, row) { // @0x56b74: output 0 is assumed,
 
 /* ---------------------------------------------------------- state machine */
 
-/** ItemMenu_extern_init @0x58bf0 / ItemMenu_init @0x58850 fields. */
+/* ItemMenu_extern_init @0x58bf0 / ItemMenu_init @0x58850 fields. */
+/**
+ * @param {ItemLeafState} st
+ * @param {{ fresh?: boolean }} [options]
+ * @returns {void}
+ */
 export function itemLeafInit(st, { fresh = false } = {}) {
   st.sel = 0; // setMenu @0x58870 (MenuFrame_setSelMenu [0] := 0)
   st.itemState = 0; // ItemMenu_InitTemp @0x56d9c
@@ -182,19 +343,36 @@ export function itemLeafInit(st, { fresh = false } = {}) {
   st.transferMode = false;
 }
 
-/** EventMgr_setEvtPopup(0, 0, item) + SM_PlayEff via ItemMenu_setNotifyItem
+/* EventMgr_setEvtPopup(0, 0, item) + SM_PlayEff via ItemMenu_setNotifyItem
  *  @0x57e08: _cntGetItem = n - 1. */
+/**
+ * @param {ItemLeafState} st
+ * @param {ItemLeafOut} out
+ * @param {number} n
+ * @param {number} item
+ * @returns {void}
+ */
 function setNotifyItem(st, out, n, item) {
   st.cntGetItem = s8(n - 1);
   st.notifyItem = item;
   out.sfx = (out.sfx ?? 0) + 1;
 }
-/** ItemPop_close @0x572c8: state := arg, cursor := the ItemPop slot byte. */
+/* ItemPop_close @0x572c8: state := arg, cursor := the ItemPop slot byte. */
+/**
+ * @param {ItemLeafState} st
+ * @param {number} [state]
+ * @returns {void}
+ */
 function itemPopClose(st, state = 0) {
   st.itemState = state;
   st.sel = s8(st.popupSlot);
 }
-/** ItemPop_initItemPopupList(1) @0x57760 + setSelectItemIndex @0x576d8. */
+/* ItemPop_initItemPopupList(1) @0x57760 + setSelectItemIndex @0x576d8. */
+/**
+ * @param {ItemLeafState} st
+ * @param {ItemLeafCtx} ctx
+ * @returns {void}
+ */
 function openItemPop(st, ctx) {
   st.popupSel = 0; // @0x57780
   const bag = ctx.bag();
@@ -205,12 +383,24 @@ function openItemPop(st, ctx) {
   st.mixedItem = -1; // @0x577a4
   st.itemState = 1; // ItemMenu_setState(1) @0x57dfc
 }
+/**
+ * @param {ItemContent} content
+ * @param {number} held
+ * @param {Set<number>} seen
+ * @returns {any[]}
+ */
 function mergeFallbackRecipes(content, held, seen) {
   if (!Array.isArray(content?.recipes)) return [];
-  return content.recipes.filter((r) => r && !seen.has(r.id) && (r.in0 === held || r.in1 === held));
+  return content.recipes.filter((/** @type {any} */ r) => r && !seen.has(r.id) && (r.in0 === held || r.in1 === held));
 }
 
-/** ItemPop_setMergedItem(type, 0) @0x57300. */
+/* ItemPop_setMergedItem(type, 0) @0x57300. */
+/**
+ * @param {ItemLeafState} st
+ * @param {ItemLeafCtx} ctx
+ * @param {number} held
+ * @returns {void}
+ */
 function setMergedItem(st, ctx, held) {
   let count = 0;
   const seen = new Set();
@@ -240,13 +430,20 @@ function setMergedItem(st, ctx, held) {
   st.sel = 0; // @0x573cc strb sb(=0),[_itemMenu]
   st.itemState = 2;
 }
-/** ItemPop_processItemMerge(partnerType, 0) @0x57f4c. */
+/* ItemPop_processItemMerge(partnerType, 0) @0x57f4c. */
+/**
+ * @param {ItemLeafState} st
+ * @param {ItemLeafCtx} ctx
+ * @param {number} partner
+ * @param {ItemLeafOut} out
+ * @returns {void}
+ */
 function processItemMerge(st, ctx, partner, out) {
   const held = itemGet(st, ctx.bag(), st.popupSlot);
   let pair = null;
   for (let i = 0; i < 3; i += 1) if (st.mergeIdx[i] === partner) { pair = [st.mergeIdx[3 + i], st.mergeIdx[6 + i]]; break; }
   if (!pair && Array.isArray(ctx.content?.recipes)) {
-    const sym = ctx.content.recipes.find((r) => r && ((r.in0 === held && r.in1 === partner) || (r.in1 === held && r.in0 === partner)));
+    const sym = ctx.content.recipes.find((/** @type {any} */ r) => r && ((r.in0 === held && r.in1 === partner) || (r.in1 === held && r.in0 === partner)));
     if (sym && applyRoP2Patch(itemPolicy(st, ctx), 'ROP2-B18', 'ItemPop_processItemMerge:symmetric-recipe-fallback', { held, partner, recipeId: sym.id })) {
       pair = [s16(sym.result0 ?? -1), s16(sym.result1 ?? -1)];
     }
@@ -278,7 +475,15 @@ function processItemMerge(st, ctx, partner, out) {
   out.verdict = 'merged';
   out.intent = { type: 'combine', held: s16(st.popupSlot), partner: partnerSlot, heldType: held, partnerType: partner, results: [r0, r1], inserted, bag };
 }
-/** ItemPop_processItemDisAsm(row, slot, 0) @0x57e4c. */
+/* ItemPop_processItemDisAsm(row, slot, 0) @0x57e4c. */
+/**
+ * @param {ItemLeafState} st
+ * @param {ItemLeafCtx} ctx
+ * @param {number} row
+ * @param {number} slot
+ * @param {ItemLeafOut} out
+ * @returns {void}
+ */
 function processItemDisAsm(st, ctx, row, slot, out) {
   if (row < 0) { st.itemState = 4; out.verdict = 'disasm-refused'; return; } // @0x57f24
   const bag = ctx.bag().slice();
@@ -304,7 +509,13 @@ function processItemDisAsm(st, ctx, row, slot, out) {
   out.verdict = 'disassembled';
   out.intent = { type: 'disassemble', slot, itemType: type, row, outputs, inserted, bag };
 }
-/** ItemMenu_checkGetItemList @0x581f4 (runs on OK while the notify stands). */
+/* ItemMenu_checkGetItemList @0x581f4 (runs on OK while the notify stands). */
+/**
+ * @param {ItemLeafState} st
+ * @param {ItemLeafCtx} ctx
+ * @param {ItemLeafOut} out
+ * @returns {boolean}
+ */
 function checkGetItemList(st, ctx, out) {
   if (st.mixedItem >= 0) { // @0x58210
     const item = st.mixedItem;
@@ -320,8 +531,14 @@ function checkGetItemList(st, ctx, out) {
   }
   return false;
 }
-/** ItemPop_select @0x588d0 (GameData_initUseData @0x588e8 runs FIRST, on
+/* ItemPop_select @0x588d0 (GameData_initUseData @0x588e8 runs FIRST, on
  *  every row — the host disarms the item cursor for each confirm). */
+/**
+ * @param {ItemLeafState} st
+ * @param {ItemLeafCtx} ctx
+ * @param {ItemLeafOut} out
+ * @returns {void}
+ */
 function itemPopSelect(st, ctx, out) {
   out.initUseData = true;
   const bag = ctx.bag();
@@ -373,9 +590,15 @@ function itemPopSelect(st, ctx, out) {
   }
 }
 
-/** ItemMenu_KeyPressed @0x58a4c for the item element. Returns
+/* ItemMenu_KeyPressed @0x58a4c for the item element. Returns
  *  { verdict, intent?, leave?, sfx?, initUseData? }: leave = 'root'
  *  (GameMenu_SetElementFunc), 'close' (GameMenu_Close), {tab} (GameMenu_select). */
+/**
+ * @param {ItemLeafState} st
+ * @param {number} code
+ * @param {ItemLeafCtx} ctx
+ * @returns {ItemLeafOut}
+ */
 export function itemLeafKey(st, code, ctx) {
   const out = { verdict: 'consume' };
   if (st.transferMode) return charSelKey(st, code, ctx, out);
@@ -398,7 +621,14 @@ export function itemLeafKey(st, code, ctx) {
   }
 }
 
-/** ItemMenu_keyPressed_SelectItem @0x57c84 (table 0x57ca8, key+5). */
+/* ItemMenu_keyPressed_SelectItem @0x57c84 (table 0x57ca8, key+5). */
+/**
+ * @param {ItemLeafState} st
+ * @param {number} code
+ * @param {ItemLeafCtx} ctx
+ * @param {ItemLeafOut} out
+ * @returns {ItemLeafOut}
+ */
 function selectItemKey(st, code, ctx, out) {
   if (code === -16) { out.verdict = 'to-root'; out.leave = 'root'; return out; } // GameMenu_isBackGameMenuTab @0x47414
   if (isOk(code)) {
@@ -415,7 +645,14 @@ function selectItemKey(st, code, ctx, out) {
   out.verdict = 'move';
   return out;
 }
-/** ItemPop_keyPressed @0x589a8. */
+/* ItemPop_keyPressed @0x589a8. */
+/**
+ * @param {ItemLeafState} st
+ * @param {number} code
+ * @param {ItemLeafCtx} ctx
+ * @param {ItemLeafOut} out
+ * @returns {ItemLeafOut}
+ */
 function itemPopKey(st, code, ctx, out) {
   const isLr = code === -3 || code === 0x34 || code === -4 || code === 0x36;
   const shift = () => {
@@ -438,7 +675,14 @@ function itemPopKey(st, code, ctx, out) {
   if (code === -5) { itemPopSelect(st, ctx, out); return out; }
   return shift();
 }
-/** ItemPop_keyPressed_SelectMerger @0x58144. */
+/* ItemPop_keyPressed_SelectMerger @0x58144. */
+/**
+ * @param {ItemLeafState} st
+ * @param {number} code
+ * @param {ItemLeafCtx} ctx
+ * @param {ItemLeafOut} out
+ * @returns {ItemLeafOut}
+ */
 function mergerKey(st, code, ctx, out) {
   if (isOk(code)) {
     const bag = ctx.bag();
@@ -452,7 +696,14 @@ function mergerKey(st, code, ctx, out) {
   out.verdict = 'move';
   return out;
 }
-/** CharSelMenu_KeyPressed @0x2ff7c (the transfer picker). */
+/* CharSelMenu_KeyPressed @0x2ff7c (the transfer picker). */
+/**
+ * @param {ItemLeafState} st
+ * @param {number} code
+ * @param {ItemLeafCtx} ctx
+ * @param {ItemLeafOut} out
+ * @returns {ItemLeafOut}
+ */
 function charSelKey(st, code, ctx, out) {
   if (isOk(code)) { // @0x2ffdc: setUseChar(_enAbledCharIdx[sel]) + ItemPop_setUseItemMode
     const roster = ctx.roster();
@@ -482,20 +733,51 @@ function charSelKey(st, code, ctx, out) {
 
 /* ------------------------------------------------------------------ touch */
 
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {number} zx
+ * @param {number} zy
+ * @param {number} w
+ * @param {number} h
+ * @returns {boolean}
+ */
 export const inZone = (x, y, zx, zy, w, h) => x >= zx && x <= zx + w && y >= zy && y <= zy + h; // MainFrame_isPointInZone @0x5ba4c
-/** MenuFrame_selectClear @0x61c28: (0,H-9,W,9) and (W-50,H-30,50,30). */
+/* MenuFrame_selectClear @0x61c28: (0,H-9,W,9) and (W-50,H-30,50,30). */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @returns {boolean}
+ */
 function selectClear(x, y) { return inZone(x, y, 0, 391, 240, 9) || inZone(x, y, 190, 370, 50, 30); }
-/** GameMenu_selectSubTitle @0x45d58: (0, CY-0x5e, W, 16). */
+/* GameMenu_selectSubTitle @0x45d58: (0, CY-0x5e, W, 16). */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @returns {boolean}
+ */
 function subTitle(x, y) { return inZone(x, y, 0, 106, 240, 16); }
-/** GameMenu_selectUpSel @0x47110: -1 while _isQuickIn / out of game, else the
+/* GameMenu_selectUpSel @0x47110: -1 while _isQuickIn / out of game, else the
  *  first of the six (CX-0x4f+27i, 0, 23, 24) zones. */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {ItemLeafCtx} ctx
+ * @returns {number}
+ */
 function selectUpSel(x, y, ctx) {
   if (ctx.quick?.() || ctx.inGame?.() === false) return -1;
   for (let i = 0; i < 6; i += 1) if (inZone(x, y, 41 + 27 * i, 0, 23, 24)) return i;
   return -1;
 }
-/** MenuFrame_ProcessTouchTable @0x618d8 over the item element: (53,129)
+/* MenuFrame_ProcessTouchTable @0x618d8 over the item element: (53,129)
  *  pitch 24/24, cell 21x21 (setTouchZone @0x58b84), paged by [4]=12. */
+/**
+ * @param {ItemLeafState} st
+ * @param {number} x
+ * @param {number} y
+ * @returns {number}
+ */
 function itemTouchCell(st, x, y) {
   const perPage = ITEM_BAG_SLOTS; // [4] (setMenu r3)
   const cols = 6;
@@ -518,9 +800,16 @@ function itemTouchCell(st, x, y) {
   return idx;
 }
 
-/** ItemMenu_checkTouchPoint @0x57a64 (+ CharMenu_checkTouchPoint @0x2f664
+/* ItemMenu_checkTouchPoint @0x57a64 (+ CharMenu_checkTouchPoint @0x2f664
  *  while the transfer picker owns the element). Posted keys run through
  *  itemLeafKey exactly like MainFrame_KeyPressed → nBASE_KeyPressed. */
+/**
+ * @param {ItemLeafState} st
+ * @param {number} x
+ * @param {number} y
+ * @param {ItemLeafCtx} ctx
+ * @returns {ItemLeafOut}
+ */
 export function itemLeafTouch(st, x, y, ctx) {
   if (st.transferMode) return charSelTouch(st, x, y, ctx);
   if (st.notifyItem !== null && st.notifyItem !== undefined) { const r = itemLeafKey(st, -5, ctx); r.touch = 'notify'; return r; } // @0x57a98
@@ -543,6 +832,7 @@ export function itemLeafTouch(st, x, y, ctx) {
       const r = itemLeafKey(st, -5, ctx); r.touch = 'grid'; r.slot = idx; return r; // @0x61adc nBASE_KeyPressed(-5)
     }
     case 1: { // @0x57b34: four (x+29i, y+3, 26, 16) columns
+      /** @type {ItemLeafOut} */
       let res = { verdict: 'consume', touch: 'popup' };
       for (let i = 0; i < 4; i += 1) {
         if (!inZone(x, y, 63 + 29 * i, 260, 0x1a, 0x10)) continue;
@@ -558,7 +848,14 @@ export function itemLeafTouch(st, x, y, ctx) {
   }
 }
 
-/** CharMenu_checkTouchPoint @0x2f664 with _isCharMenu == 0 (the picker). */
+/* CharMenu_checkTouchPoint @0x2f664 with _isCharMenu == 0 (the picker). */
+/**
+ * @param {ItemLeafState} st
+ * @param {number} x
+ * @param {number} y
+ * @param {ItemLeafCtx} ctx
+ * @returns {ItemLeafOut}
+ */
 function charSelTouch(st, x, y, ctx) {
   if (selectClear(x, y)) { const r = itemLeafKey(st, -16, ctx); r.touch = 'cancel'; return r; } // @0x2f66c
   if (subTitle(x, y)) { const r = itemLeafKey(st, -16, ctx); r.touch = 'subtitle'; return r; } // @0x2f6f4
@@ -570,6 +867,7 @@ function charSelTouch(st, x, y, ctx) {
   const pages = Math.trunc((total - 1) / perPage) + 1;
   const onPage = pages > page ? perPage : cmod(total - 1, perPage) + 1;
   const start = (page - 1) * perPage;
+  /** @type {ItemLeafOut} */
   let res = { verdict: 'consume', touch: 'rows' };
   for (let r = 0; r < onPage; r += 1) {
     const idx = start + r;

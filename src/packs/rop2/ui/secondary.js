@@ -1,4 +1,5 @@
-/** RoP2 (game pack 2) SECONDARY SURFACES — the PURE hit / selection model
+// @ts-check
+/* RoP2 (game pack 2) SECONDARY SURFACES — the PURE hit / selection model
  *  for every non-leaf menu surface (options / system / save popup / quick
  *  save / help / quit confirms). Mirror of the committed menu frame's split:
  *  geometry + draw ops live in src/render/rop2/secondary.js (imported here —
@@ -60,9 +61,17 @@ import {
   rop2HelpBodyHeight,
 } from '../render/secondary.js';
 
+/**
+ * @typedef {Record<string, any>} SecondaryOutcome
+ */
+
 /* ------------------------------------------------------- shared back keys */
 
-/** Key code -> semantic (the whole game shares this table; -16 CLR). */
+/* Key code -> semantic (the whole game shares this table; -16 CLR). */
+/**
+ * @param {number} key
+ * @returns {string}
+ */
 export function roP2SecondaryKeyCode(key) {
   if (key === -16) return 'cancel';
   if (key === -5 || key === 0x35) return 'ok';
@@ -75,9 +84,14 @@ export function roP2SecondaryKeyCode(key) {
   return 'other';
 }
 
-/** MenuFrame_selectClear @0x61c28 — BOTH zones (0,391,240,9) @0x61c64 and
+/* MenuFrame_selectClear @0x61c28 — BOTH zones (0,391,240,9) @0x61c64 and
  *  (190,370,50,30) @0x61c94 consume the tap and fire key -16. Every surface
  *  tests this FIRST (spec step 24). */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @returns {number}
+ */
 export function secondaryCancelZoneAt(x, y) {
   for (let i = 0; i < ROP2_SECONDARY_CANCEL_ZONES.length; i += 1) {
     if (pointInZoneRoP2(x, y, ROP2_SECONDARY_CANCEL_ZONES[i])) return i;
@@ -85,13 +99,23 @@ export function secondaryCancelZoneAt(x, y) {
   return -1;
 }
 
-/** GameMenu_selectSubTitle back band (0, CY-0x5e = 106, 240, 16) -> -16 (0x45d88 sub #0x5e; spec prose "=142" is a hex slip). */
+/* GameMenu_selectSubTitle back band (0, CY-0x5e = 106, 240, 16) -> -16 (0x45d88 sub #0x5e; spec prose "=142" is a hex slip). */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @returns {boolean}
+ */
 export function secondarySubtitleAt(x, y) {
   return pointInZoneRoP2(x, y, ROP2_SUBTITLE_ZONE);
 }
 
-/** Leaf tab strip (GameMenu_selectUpSel @0x47110) — zones (41+27i, 0, 23, 24),
+/* Leaf tab strip (GameMenu_selectUpSel @0x47110) — zones (41+27i, 0, 23, 24),
  *  inclusive, first hit wins. */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @returns {number}
+ */
 export function secondaryLeafTabAt(x, y) {
   const z = ROP2_LEAF_TAB_ZONES;
   if (y < z.y || y > z.y + z.h) return -1;
@@ -102,9 +126,14 @@ export function secondaryLeafTabAt(x, y) {
   return -1;
 }
 
-/** The owning leaf ignores a tap on its OWN tab (cmp r6,#4 @0x47520 /
+/* The owning leaf ignores a tap on its OWN tab (cmp r6,#4 @0x47520 /
  *  cmp r0,#5 @0x49ae0); any other tab switches via ifChangeThenSave +
  *  GameMenu_select(i) + SM_PlayBg(1). */
+/**
+ * @param {number} tab
+ * @param {number} selfTab
+ * @returns {SecondaryOutcome}
+ */
 export function leafTabOutcome(tab, selfTab) {
   if (tab < 0) return { action: 'none' };
   if (tab === selfTab) return { action: 'consume-self' };
@@ -113,9 +142,15 @@ export function leafTabOutcome(tab, selfTab) {
 
 /* ------------------------------------------------------------- OptMenu --- */
 
-/** Row zones WITH the selected/unselected switch (0x475cc/0x475d0 — the
+/* Row zones WITH the selected/unselected switch (0x475cc/0x475d0 — the
  *  committed ui/rop2/menu.js optRowAt ignores this; do not reuse it).
  *  Returns the row index or -1; scan order 0..7, first hit wins (0x47618). */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {number} cursor
+ * @returns {number}
+ */
 export function optMenuRowAt(x, y, cursor) {
   const o = ROP2_OPTMENU;
   for (let r = 0; r < o.rows; r += 1) {
@@ -130,9 +165,15 @@ export function optMenuRowAt(x, y, cursor) {
   return -1;
 }
 
-/** ± arrow zones on the SELECTED row for rows {0,3} (0x47624/0x47628).
+/* ± arrow zones on the SELECTED row for rows {0,3} (0x47624/0x47628).
  *  Cited zones: LEFT (109, rowY, 25, 16), RIGHT (155, rowY, 25, 16),
  *  inclusive edges (isPointInZone 0x5ba4c). */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {number} row
+ * @returns {string}
+ */
 export function optMenuArrowAt(x, y, row) {
   if (!ROP2_OPTMENU.zones.arrowRows.includes(row)) return 'none';
   const o = ROP2_OPTMENU;
@@ -142,7 +183,7 @@ export function optMenuArrowAt(x, y, row) {
   return 'none';
 }
 
-/** OptMenu tap verdict under cursor `sel`:
+/* OptMenu tap verdict under cursor `sel`:
  *  none            — no row hit
  *  move-cursor     — tap on a non-cursor row (cursor only, value untouched)
  *  cycle-left      — cursor row 0/3, inside the LEFT arrow zone
@@ -151,6 +192,12 @@ export function optMenuArrowAt(x, y, row) {
  *  none-on-arrow-gap — cursor row 0/3 outside both arrow zones (consumed)
  *  net-manage      — cursor row 7 (NetMenu state 4 @0x476ac)
  *  The host feeds 'cycle-*' into options.cycleOption(state,row,direction). */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {number} sel
+ * @returns {SecondaryOutcome}
+ */
 export function optMenuTapOutcome(x, y, sel) {
   const row = optMenuRowAt(x, y, sel);
   if (row < 0) return { row: -1, action: 'none' };
@@ -165,7 +212,7 @@ export function optMenuTapOutcome(x, y, sel) {
   return { row, action: 'cycle-right' };
 }
 
-/** OptMenu_KeyPressed @0x47804 (table @0x47824) row-verdict: which keys do
+/* OptMenu_KeyPressed @0x47804 (table @0x47824) row-verdict: which keys do
  *  what for the CURRENT cursor row (return codes for the host):
  *  'clr'    -16  ifChangeThenSave + leave (in-game -> root / title -> main menu)
  *  'noop'   -5/'5' on rows 0..6 (OK on row 7 -> 'net-manage')
@@ -173,6 +220,12 @@ export function optMenuTapOutcome(x, y, sel) {
  *  'cursor' -2/-1/'2'/'8' — MenuFrame_keyUpDown (SM_StopSound per native)
  *  'tab'    '1'/'3' — GameMenu_LeftRight, in-game only
  *  'ignore' anything else. */
+/**
+ * @param {number} key
+ * @param {number} cursor
+ * @param {boolean} [inGame]
+ * @returns {SecondaryOutcome}
+ */
 export function optMenuKeyVerdict(key, cursor, inGame = true) {
   const k = roP2SecondaryKeyCode(key);
   if (k === 'cancel') return { action: 'clr' };
@@ -190,22 +243,36 @@ export function optMenuKeyVerdict(key, cursor, inGame = true) {
   return { action: 'ignore' };
 }
 
-/** MenuFrame_keyUpDown @0x616e0 over a single-column list of `count` rows:
+/* MenuFrame_keyUpDown @0x616e0 over a single-column list of `count` rows:
  *  UP (-1/'2') -> shiftRow(-3), DOWN (-2/'8') -> shiftRow(-4); with cols = 1
  *  both are ±1 WRAPPING the list (MenuFrame_shiftRow @0x615d0: sel>=cols ?
  *  sel-=cols : sel += cols*(maxLine-1) clamped total-1, and the down mirror).
  *  Returns the new cursor. */
+/**
+ * @param {number} cursor
+ * @param {number} key
+ * @param {number} count
+ * @returns {number}
+ */
 export function secondaryCursorShift(cursor, key, count) {
   if (!Number.isInteger(count) || count < 1) throw new RangeError(`rop2 secondary: count ${count}`);
   const k = roP2SecondaryKeyCode(key);
-  const d = k === 'up' ? -1 : k === 'down' ? 1 : k === 'left' ? -1 : k === 'right' ? 1 : 0;
+  /** @type {Record<string, number>} */
+  const shiftBy = { up: -1, down: 1, left: -1, right: 1 };
+  const d = shiftBy[k] ?? 0;
   if (d === 0) return cursor;
   return ((cursor + d) % count + count) % count;
 }
 
 /* ------------------------------------------------------------- SysMenu --- */
 
-/** Row zones (0x49b4c moveq #0x4d / movne #0x46). */
+/* Row zones (0x49b4c moveq #0x4d / movne #0x46). */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {number} cursor
+ * @returns {number}
+ */
 export function sysMenuRowAt(x, y, cursor) {
   const m = ROP2_SYSMENU;
   for (let r = 0; r < m.rows; r += 1) {
@@ -220,15 +287,25 @@ export function sysMenuRowAt(x, y, cursor) {
   return -1;
 }
 
-/** MenuFrame_SelectTouchMenuList @0x61bfc two-tap: non-cursor row MOVES,
+/* MenuFrame_SelectTouchMenuList @0x61bfc two-tap: non-cursor row MOVES,
  *  cursor row ACTIVATEs (key -5 -> SysMenu_select). */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {number} cursor
+ * @returns {SecondaryOutcome}
+ */
 export function sysMenuTapOutcome(x, y, cursor) {
   const row = sysMenuRowAt(x, y, cursor);
   if (row < 0) return { row: -1, action: 'none' };
   return row === cursor ? { row, action: 'activate' } : { row, action: 'move-cursor' };
 }
 
-/** SysMenu_select @0x49990 jump table @0x499a8 (default @0x499a4 = return). */
+/* SysMenu_select @0x49990 jump table @0x499a8 (default @0x499a4 = return). */
+/**
+ * @param {number} row
+ * @returns {string | null}
+ */
 export function sysMenuSelectAction(row) {
   return ROP2_SYSMENU.select[row] ?? null;
 }
@@ -239,10 +316,15 @@ const SP = ROP2_SAVE_POPUP.steps;
 const SP_BUSY_NORMAL = ROP2_SAVE_POPUP.busyIds.normal;
 const SP_BUSY_COLLECTION = ROP2_SAVE_POPUP.busyIds.collection;
 
-/** SysMenu row 1 activation (0x46148-family select case 1):
+/* SysMenu row 1 activation (0x46148-family select case 1):
  *  step 0 -> open 저장중 popup, step 3 (save NOT yet run);
  *  step 1 (완료 popup up) -> close it, back to idle;
  *  otherwise ignored. `collection` switches T_SYS ids 14/15 -> 18/19. */
+/**
+ * @param {number} step
+ * @param {boolean} [collection]
+ * @returns {SecondaryOutcome}
+ */
 export function saveFlowSelect(step, collection = false) {
   if (step === SP.idle) {
     return { step: SP.pending, popup: { bank: 't/T_SYS', id: collection ? SP_BUSY_COLLECTION : SP_BUSY_NORMAL, width: 0x50, dismiss: false } };
@@ -251,11 +333,16 @@ export function saveFlowSelect(step, collection = false) {
   return { step, ignored: true };
 }
 
-/** SysMenu_ProcessSave @0x46514, run at the TOP of every rendered frame:
+/* SysMenu_ProcessSave @0x46514, run at the TOP of every rendered frame:
  *  3 -> 2 (one frame with the 저장중 popup visible, NO save yet);
  *  2 -> 1 + save effect (GameData_SaveGame / SaveEndSwitch for the
  *      collection variant) + 완료 popup; anything else -> nothing.
  *  Returns {step, effect:null|'save'|'saveCollection', popup:null|{…}}. */
+/**
+ * @param {number} step
+ * @param {boolean} [collection]
+ * @returns {SecondaryOutcome}
+ */
 export function saveFlowTick(step, collection = false) {
   if (step === SP.pending) return { step: SP.saving, effect: null, popup: null };
   if (step === SP.saving) {
@@ -268,44 +355,68 @@ export function saveFlowTick(step, collection = false) {
   return { step, effect: null, popup: null };
 }
 
-/** SysMenu_KeyPressForSave @0x49a28 — called FIRST by both the key and the
+/* SysMenu_KeyPressForSave @0x49a28 — called FIRST by both the key and the
  *  touch handler: step > 1 (PENDING or SAVING) SWALLOWS everything — the
  *  save popup is modal (spec: `cmp r?,#1` — "every key and tap is swallowed
  *  while step >= 1"); step == 1 (완료 up) swallows AND acks; step 0 passes. */
+/**
+ * @param {number} step
+ * @returns {SecondaryOutcome}
+ */
 export function saveFlowGate(step) {
   if (step > SP.done) return { swallow: true, ack: false };
   if (step === SP.done) return { swallow: true, ack: true };
   return { swallow: false, ack: false };
 }
 
-/** QuikSave_KeyPressed @0x45a8c: acts ONLY while step == 1 (완료 popup up).
+/* QuikSave_KeyPressed @0x45a8c: acts ONLY while step == 1 (완료 popup up).
  *  quickSaveState 0 -> back to the game (GameFrame_SetElementFunc); 1 ->
  *  hand back to the event manager (_eventManager[0x45c] = 4); the popup
  *  closes either way. Returns null while step != 1 (all input ignored). */
+/**
+ * @param {number} step
+ * @param {number} quickSaveState
+ * @returns {{ closePopup: boolean, resume: string } | null}
+ */
 export function quikSaveKeyOutcome(step, quickSaveState) {
   if (step !== SP.done) return null;
   const target = quickSaveState === 0 ? 'game' : quickSaveState === 1 ? 'event' : 'none';
   return { closePopup: true, resume: target };
 }
 
-/** QuikSave_checkTouchPoint @0x45a78: a tap anywhere (that the frame sees)
+/* QuikSave_checkTouchPoint @0x45a78: a tap anywhere (that the frame sees)
  *  posts key -5 — same outcome as the OK key. */
+/**
+ * @param {number} step
+ * @param {number} quickSaveState
+ * @returns {{ closePopup: boolean, resume: string } | null}
+ */
 export function quikSaveTapOutcome(step, quickSaveState) {
   return quikSaveKeyOutcome(step, quickSaveState);
 }
 
 /* ---------------------------------------------------------- quit confirm -- */
 
-/** Toggle keys (-4/-3/'4'/'6): v = max(0, 1-v) — QuitGame_KeyPressed
+/* Toggle keys (-4/-3/'4'/'6): v = max(0, 1-v) — QuitGame_KeyPressed
  *  @0x462bc / QuitApp @0x63c9c. Returns the NEW _isQuitGame (0/1). */
+/**
+ * @param {number} v
+ * @returns {number}
+ */
 export function quitConfirmToggle(v) {
   return Math.max(0, 1 - v);
 }
 
-/** QuitGame_checkTouchPoint @0x45dd0 / QuitApp @0x63138 — the TOUCH zones
+/* QuitGame_checkTouchPoint @0x45dd0 / QuitApp @0x63138 — the TOUCH zones
  *  are (40,251,66,16) 예 and (134,251,66,16) 아니오, NOT the drawn button
  *  rects (91/149 centres). First tap on the non-selected side selects it;
  *  a tap on the already-selected side confirms (key -5). */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {number} v
+ * @returns {SecondaryOutcome}
+ */
 export function quitConfirmTapOutcome(x, y, v) {
   const q = ROP2_QUIT_CONFIRM.zones;
   if (pointInZoneRoP2(x, y, q.yes)) {
@@ -319,12 +430,17 @@ export function quitConfirmTapOutcome(x, y, v) {
   return { action: 'none' };
 }
 
-/** OK (-5/'5'): v == 0 (아니오) -> cancel to `targets[variant].cancel`;
+/* OK (-5/'5'): v == 0 (아니오) -> cancel to `targets[variant].cancel`;
  *  v != 0 (예) -> `targets[variant].confirm` ('main-menu' for QuitGame =
  *  _isMustRead + setLoadWhat(5) @0x46354; 'app-exit-policy' for QuitApp =
  *  MC_knlExit(0x1b) @0x63ce8, browser-substituted by the host).
  *  CLR (-16) == OK-with-아니오. QuitGame ALSO maps CLR via the subTitle
  *  band (hasBackBand); QuitApp has no band (0x63138). */
+/**
+ * @param {'quit-game' | 'quit-app'} variant
+ * @param {number} v
+ * @returns {SecondaryOutcome}
+ */
 export function quitConfirmOkOutcome(variant, v) {
   const t = ROP2_QUIT_CONFIRM.targets[variant];
   if (!t) throw new RangeError(`rop2 secondary: quit variant ${variant}`);
@@ -333,9 +449,14 @@ export function quitConfirmOkOutcome(variant, v) {
 
 /* -------------------------------------------------------------- HelpMenu -- */
 
-/** Section tab zones (74+12i, 180, 9, 14) — HelpMenu_checkTouchPoint
+/* Section tab zones (74+12i, 180, 9, 14) — HelpMenu_checkTouchPoint
  *  @0x46044. A hit switches IMMEDIATELY (no confirm tap); setText(row)
  *  re-paginates (caller clamps its page to 0). */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @returns {number}
+ */
 export function helpTabAt(x, y) {
   const t = ROP2_HELPMENU.tabs;
   for (let i = 0; i < t.count; i += 1) {
@@ -344,14 +465,25 @@ export function helpTabAt(x, y) {
   return -1;
 }
 
-/** helpTabOutcome: i != current -> {action:'switch', tab}; same -> {action:
+/* helpTabOutcome: i != current -> {action:'switch', tab}; same -> {action:
  *  'none'} (native only writes when the row differs). */
+/**
+ * @param {number} i
+ * @param {number} current
+ * @returns {SecondaryOutcome}
+ */
 export function helpTabOutcome(i, current) {
   if (i < 0 || i === current) return { action: 'none' };
   return { action: 'switch', tab: i };
 }
 
-/** helpBodyHit: check HelpMenu body touch zone (24,212,190,62 native; 24,212,190,90 covering line 6 under ROP2-B20). */
+/* helpBodyHit: check HelpMenu body touch zone (24,212,190,62 native; 24,212,190,90 covering line 6 under ROP2-B20). */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {{ policy?: any }} [options]
+ * @returns {boolean}
+ */
 export function helpBodyTouchAt(x, y, { policy = null } = {}) {
   const b = ROP2_HELPMENU.body;
   if (pointInZoneRoP2(x, y, b)) return true;
@@ -359,7 +491,7 @@ export function helpBodyTouchAt(x, y, { policy = null } = {}) {
   return rop2HelpBodyHeight(policy) >= 90;
 }
 
-/** Section L/R keys: MenuFrame_keyLeftRight @0x612f4 -> shiftCurSel3 @0x6126c
+/* Section L/R keys: MenuFrame_keyLeftRight @0x612f4 -> shiftCurSel3 @0x6126c
  *  over 8 sections: LEFT (s-1+8)%8, RIGHT (s+1)%8 — the host re-runs
  *  setText after the change. Page keys: MenuFrame_keyPageText @0x61dd4
  *  WRAPS modulo maxPage+1 — UP at page 0 loads maxPage (@0x61e10), DOWN
@@ -367,6 +499,13 @@ export function helpBodyTouchAt(x, y, { policy = null } = {}) {
  *  same arms via 0x38/0x32 (@0x61f68/@0x61f78).
  *  CLR: freeRes + leave (in game -> SysMenu_OnMsgOpen(0), title -> main
  *  menu) — reported as 'cancel'. */
+/**
+ * @param {number} key
+ * @param {number} section
+ * @param {number} page
+ * @param {number} maxPage
+ * @returns {Record<string, any>}
+ */
 export function helpKeyOutcome(key, section, page, maxPage) {
   const k = roP2SecondaryKeyCode(key);
   if (k === 'left') return { action: 'section', section: (section - 1 + ROP2_HELPMENU.sections) % ROP2_HELPMENU.sections, page: 0 };
@@ -379,7 +518,7 @@ export function helpKeyOutcome(key, section, page, maxPage) {
 
 /* ------------------------------------------------- tab -> surface routing -- */
 
-/** GameMenu_select @0x47438 corrected leaf map (root frame is NOT a tab —
+/* GameMenu_select @0x47438 corrected leaf map (root frame is NOT a tab —
  *  GameMenu_OnMsgOpen(-1) stays on GameMenu_Render @0x49918). item/char/
  *  keyword/map belong to the committed menu leaves; opt/sys are here. */
 export const ROP2_LEAF_SURFACE_BY_TAB = Object.freeze({
@@ -391,11 +530,11 @@ export const ROP2_LEAF_SURFACE_BY_TAB = Object.freeze({
   5: 'sys-menu',
 });
 
-/** The self-ignore tab of each secondary leaf (independent native proof of
+/* The self-ignore tab of each secondary leaf (independent native proof of
  *  the numbering: OptMenu `cmp r6,#4` @0x47520, SysMenu `cmp r0,#5` @0x49ae0). */
 export const ROP2_SELF_TAB = Object.freeze({ 'opt-menu': ROP2_OPT_TAB, 'sys-menu': ROP2_SYS_TAB });
 
-/** Title-side entries (MenuFrame_selectMainMenu @0x6389c): row 1 ->
+/* Title-side entries (MenuFrame_selectMainMenu @0x6389c): row 1 ->
  *  SM_StopSound + OptMenu_OnMsgOpen(1,0) (subTitle 1, _bInGame == 0 — no
  *  leaf strip); row 2 -> HelpMenu_OnMsgOpen(1); row 5 -> QuitApp. Rows 3/4
  *  are the EXCLUDED network/cash entries — listed null so a host assert

@@ -173,6 +173,8 @@ export function selectAuditPython({ root = REPO_ROOT, requireCapstone = false } 
     if (!candidates.some((c) => c.key === key)) candidates.push({ key, exe, prefix });
   };
   add(process.env.ROOMOFPREY_PYTHON);
+  add(path.join(root, '.venv', 'Scripts', 'python.exe'));
+  add(path.join(root, '.venv', 'bin', 'python'));
   add(path.join(root, '.venv-audit', 'Scripts', 'python.exe'));
   add(path.join(root, '.venv-audit', 'bin', 'python'));
   add('py', ['-V:Astral/CPython3.11.15']);

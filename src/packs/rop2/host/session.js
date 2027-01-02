@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-2 session host on the shared runtime kernel: host-context construction,
  * patch-policy resolution & restore, the browser boot sequence, adapter
@@ -117,8 +118,8 @@ function createRop2MarginTapController({ doc, canvas, shell, signal }) {
   if (shell && typeof shell.setMarginTapHandler === 'function') {
     return (fn) => shell.setMarginTapHandler(fn);
   }
-  let listener = null;
-  let handler = null;
+  /** @type {any} */ let listener = null;
+  /** @type {any} */ let handler = null;
   const detach = () => {
     if (listener && doc && typeof doc.removeEventListener === 'function') {
       try { doc.removeEventListener('pointerdown', listener); } catch { /* expected: mocked document during teardown */ }
@@ -126,11 +127,11 @@ function createRop2MarginTapController({ doc, canvas, shell, signal }) {
     listener = null;
     handler = null;
   };
-  const setMarginTapHandler = (fn) => {
+  const setMarginTapHandler = /** @param {any} fn */ (fn) => {
     detach();
     handler = typeof fn === 'function' ? fn : null;
     if (!handler || !doc || typeof doc.addEventListener !== 'function') return;
-    listener = (event) => {
+    listener = /** @param {any} event */ (event) => {
       try {
         if (!handler) return;
         if (isRop2NonMarginTarget(event.target, canvas)) return;
@@ -189,10 +190,10 @@ function createRop2SessionContext(ports, options) {
   const locationSearch = () => readRop2LocationPart(win, 'search');
   const patchPolicy = resolveRop2SessionPatchPolicy(options, hostOptions, locationSearch);
   const restoreActivePolicy = bindRop2SessionActivePolicy(patchPolicy);
-  const notify = (message) => {
+  const notify = /** @param {any} message */ (message) => {
     try { ports.diag?.setStatus?.(String(message ?? '')); } catch { /* expected: status is best-effort */ }
   };
-  const reportError = (error, tok) => {
+  const reportError = /** @param {any} error @param {any} tok */ (error, tok) => {
     try { ports.diag?.reportError?.(error, tok); } catch { /* expected: diag report is best-effort */ }
   };
   const renderer = new Rop2Renderer(canvas, { assetLoadTimeoutMs: 0, maxCacheBytes: PACK_MEMORY_BUDGETS[2] });
@@ -207,12 +208,12 @@ function createRop2SessionContext(ports, options) {
     win,
     ports,
     shell,
-    eventLogicalPoint: (event, lw = 240, lh = 400) => ports.input.projectClientPoint(event, lw, lh),
-    fetchJson: (rel) => ports.net.fetchJson(String(rel)),
+    eventLogicalPoint: /** @param {any} event */ (event, lw = 240, lh = 400) => ports.input.projectClientPoint(event, lw, lh),
+    fetchJson: /** @param {any} rel */ (rel) => ports.net.fetchJson(String(rel)),
     gate,
     token,
     inspectorEl: doc?.getElementById?.('inspector') ?? null,
-    isPrimaryPointerButton: (event) => ports.input.isPrimaryButton(event),
+    isPrimaryPointerButton: /** @param {any} event */ (event) => ports.input.isPrimaryButton(event),
     locationHref,
     locationSearch,
     mkButton: createRop2ControlButtonFactory(doc),
@@ -223,7 +224,7 @@ function createRop2SessionContext(ports, options) {
     restoreActivePolicy,
     rop2: null,
     rop2Hud: ROP2_PACK.hud ?? ROP2_HUD_DESCRIPTOR,
-    rop2Status: (message) => { if (c.INSPECT) notify(message); },
+    rop2Status: /** @param {any} message */ (message) => { if (c.INSPECT) notify(message); },
     sessionAbort,
     sessionSignal,
     setMarginTapHandler,
@@ -297,11 +298,11 @@ function prepareRop2BootCanvas(c, rop2) {
   return true;
 }
 
-function isRop2ProfileReadFailure(savedProfile) {
+/** @param {any} savedProfile */ function isRop2ProfileReadFailure(savedProfile) {
   return Boolean(savedProfile && (savedProfile.via === 'error' || savedProfile.readFailed === true));
 }
 
-function isRop2B19Enabled(c) {
+/** @param {any} c */ function isRop2B19Enabled(c) {
   return resolveRoP2PatchPolicy(c?.patchPolicy)?.isEnabled?.('ROP2-B19') === true;
 }
 
@@ -324,23 +325,23 @@ function installRecoveredRop2Profile(c, savedProfile, editedMask) {
   const session = c.rop2?.session;
   const live = liveRop2ProfileForRecovery(session);
   const options = Array.isArray(savedProfile.options)
-    ? savedProfile.options.map((v, i) => ((editedMask & (1 << i)) && Number.isInteger(live?.options?.[i]) ? live.options[i] : v))
+    ? savedProfile.options.map(/** @param {any} v @param {any} i */ (v, i) => ((editedMask & (1 << i)) && Number.isInteger(live?.options?.[i]) ? live.options[i] : v))
     : live?.options;
   const endings = Array.isArray(savedProfile.endings)
-    ? savedProfile.endings.map((b, i) => ((b | (live?.endings?.[i] ?? 0)) & 0xff))
+    ? savedProfile.endings.map(/** @param {any} b @param {any} i */ (b, i) => ((b | (live?.endings?.[i] ?? 0)) & 0xff))
     : (live?.endings ?? [0, 0, 0, 0]);
   const smsAgreeCount = Math.max(((savedProfile.smsAgreeCount ?? savedProfile.didAgreeSmsCnt ?? 0) | 0) & 0xff, ((live?.smsAgreeCount ?? live?.didAgreeSmsCnt ?? 0) | 0) & 0xff);
   const installed = session.importRoP2Profile({ options, endings, smsAgreeCount, didAgreeSmsCnt: smsAgreeCount });
   c.applyRoP2OptionIntents?.(installed.options);
 }
 
-function armRop2PendingProfileRecovery(c) {
+/** @param {any} c */ function armRop2PendingProfileRecovery(c) {
   if (!c) return;
   let editedMask = 0;
   const recover = () => {
     if (c.recoverRop2PendingProfile !== recover) return true;
     let savedProfile;
-    try { savedProfile = c.state.session.host.saves.loadProfile(); } catch (error) {
+    try { savedProfile = c.state.session.host.saves.loadProfile(); } catch (/** @type {any} */ error) {
       if (c.canvas?.dataset) c.canvas.dataset.rop2SaveError = String(error?.message ?? error);
       return false;
     }
@@ -358,7 +359,7 @@ function armRop2PendingProfileRecovery(c) {
     }
     return true;
   };
-  recover.markRow = (row) => { if (Number.isInteger(row) && row >= 0 && row < 7) editedMask |= (1 << row); };
+  recover.markRow = /** @param {any} row */ (row) => { if (Number.isInteger(row) && row >= 0 && row < 7) editedMask |= (1 << row); };
   c.recoverRop2PendingProfile = recover;
 }
 
@@ -387,7 +388,7 @@ export function restoreRop2SavedProfile(c) {
       c.applyRoP2OptionIntents(null);
       c.persistRoP2Profile();
     }
-  } catch (error) {
+  } catch (/** @type {any} */ error) {
     if (!profileReadOk && isRop2B19Enabled(c)) {
       armRop2PendingProfileRecovery(c);
       try { c.applyRoP2OptionIntents?.(null); } catch { /* expected: partial harness */ }
@@ -444,7 +445,7 @@ function finishRop2BootMount(c) {
   const rop2BootAt = Date.now();
   c.state.frame.due = rop2BootAt + 10;
   c.state.frame.lastSample = rop2BootAt;
-  void c.ensureRop2HostArt().catch((error) => {
+  void c.ensureRop2HostArt().catch(/** @param {any} error */ (error) => {
     if (c.canvas?.dataset) c.canvas.dataset.rop2HostArtError = String(error?.message ?? error);
   });
   c.state.input.hostBoundary = c.ports.input.bindGestureBoundary({
@@ -572,7 +573,7 @@ function stepRop2Session(c) {
   if (c.disposed || !c.booted || typeof c.rop2FrameOwnerOnce !== 'function') return;
   try {
     const pending = c.rop2FrameOwnerOnce(readRop2WallMs(c));
-    if (pending && typeof pending.catch === 'function') pending.catch((error) => recordRop2SessionError(c, error));
+    if (pending && typeof pending.catch === 'function') pending.catch(/** @param {any} error */ (error) => recordRop2SessionError(c, error));
   } catch (error) {
     recordRop2SessionError(c, error);
   }
@@ -630,8 +631,8 @@ export function createRop2SessionHost(ports, options = {}) {
     boot: () => bootRop2Session(c),
     step() { stepRop2Session(c); },
     paint() { paintRop2Session(c); },
-    handleInput(input) { return handleRop2SessionInput(c, input); },
-    onLifecycle(kind) { handleRop2SessionLifecycle(c, kind); },
+    /** @param {any} input */ handleInput(input) { return handleRop2SessionInput(c, input); },
+    /** @param {any} kind */ onLifecycle(kind) { handleRop2SessionLifecycle(c, kind); },
     getSnapshot() { return snapshotRop2Session(c); },
     dispose() { disposeSession(c); },
   });

@@ -1,4 +1,5 @@
-/** GAME-PACK 2 (RoP2) HNF font-pack decoder + native CP949 glyph mapping.
+// @ts-check
+/* GAME-PACK 2 (RoP2) HNF font-pack decoder + native CP949 glyph mapping.
  *
  * RoP2 renders all `HF_*` text (EventMgr_drawTextFrame @0x3c98c ->
  * HF_DrawTextAnchorH2 @0x55188) from the `HNF` pack records t/HFE (ASCII),
@@ -96,42 +97,62 @@ export const ROPE2_NATIVE_METRICS = Object.freeze({
   lineAdvance: 16,
 });
 
-/** Swap the two column-half bytes of every 16-bit row of a raw t/HFK payload. */
+/** Swap the two column-half bytes of every 16-bit row of a raw t/HFK payload.
+ * @param {Uint8Array} payload
+ */
 export function rop2NormalizeHfkRows(payload) {
   return normalizeHfkRows(payload, 'rop2 font');
 }
 
-/** Validate a RoP2 font.json AUDIT table (headers + SHA-256, no glyph bytes). */
+/** Validate a RoP2 font.json AUDIT table (headers + SHA-256, no glyph bytes).
+ * @param {any} fontJson
+ * @returns {{format: string, tables: any, ascii: {width: number, height: number, identicalToRoP1Rfte: boolean}, korean: {width: number, height: number, identicalToRoP1Rftk: boolean}, glyphPayloadsPresent: boolean, textRenderAvailable: boolean}}
+ */
 export function decodeRoP2Font(fontJson) {
   const { tables, ascii, korean } = parseHnfAuditTables(fontJson, 'rop2 font');
   return {
     format: fontJson.format ?? 'roomofprey2-font-audit-v1',
     tables,
-    ascii: { width: 8, height: 11, identicalToRoP1Rfte: ascii.identicalToRoP1RFTE === true },
-    korean: { width: 16, height: 11, identicalToRoP1Rftk: korean.identicalToRoP1RFTK === true },
+    ascii: { width: 8, height: 11, identicalToRoP1Rfte: (/** @type {any} */ (ascii)).identicalToRoP1RFTE === true },
+    korean: { width: 16, height: 11, identicalToRoP1Rftk: (/** @type {any} */ (korean)).identicalToRoP1RFTK === true },
     glyphPayloadsPresent: false,
     textRenderAvailable: false,
   };
 }
 
-/** True when a table is a payload-bearing RoP2 glyph font (font-glyphs.json). */
+/** True when a table is a payload-bearing RoP2 glyph font (font-glyphs.json).
+ * @param {any} value
+ * @returns {boolean}
+ */
 export function isRoP2GlyphPayload(value) {
   return isHnfGlyphPayload(value, { expectedPack: null, ksCount: 2350 });
 }
 
-/** True only when a table is actually consumable by the HF_* drawer. */
+/** True only when a table is actually consumable by the HF_* drawer.
+ * @param {any} font
+ * @returns {boolean}
+ */
 export function isRoP2FontRenderable(font) {
   return isHnfFontRenderable(font, 2, 2350);
 }
 
 /** Native CP949 lead/trail -> HFK composition index
- *  (HF_DrawTextAnchorH2 @0x5584c..0x5586c; identical to ksIndexForPair). */
+ *  (HF_DrawTextAnchorH2 0x5584c..0x5586c; identical to ksIndexForPair).
+ * @param {number} lead
+ * @param {number} trail
+ * @returns {number}
+ */
 export function rop2Cp949GlyphIndex(lead, trail) {
   return ksIndexForPair(lead, trail);
 }
 
 /** The NATIVE glyph bitmap for a CP949 pair, fetched straight from the raw
- *  HNF tables (Pack 2 FF-07 360-cell HFK + 199B HCT++T844 composition). Pure. */
+ *  HNF tables (Pack 2 FF-07 360-cell HFK + 199B HCT++T844 composition). Pure.
+ * @param {{c?: Uint8Array, hfk?: Uint8Array, hit?: Uint8Array} | null} tables
+ * @param {number} lead
+ * @param {number} trail
+ * @returns {Uint8Array}
+ */
 export function rop2NativeGlyphBytes(tables, lead, trail) {
   const { c, hfk, hit } = tables || {};
   if (!(c instanceof Uint8Array) || c.length !== RFTC_LENGTH) throw new RangeError('rop2 font: tables.c must be the 199B HCT++T844 composition table');
@@ -141,7 +162,11 @@ export function rop2NativeGlyphBytes(tables, lead, trail) {
   return composeKoreanGlyphBytes(c, rop2NormalizeHfkRows(hfk), hit, idx);
 }
 
-/** Expected glyph for one CP949 code as a SERVED payload table would blit it. */
+/** Expected glyph for one CP949 code as a SERVED payload table would blit it.
+ * @param {any} payload
+ * @param {number} lead
+ * @param {number} trail
+ */
 export function rop2Cp949GlyphBytes(payload, lead, trail) {
   return cp949PayloadGlyphBytes(payload, lead, trail, {
     ksIndexForPair,

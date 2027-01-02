@@ -1,5 +1,6 @@
-/** RoP2 ctx countdown — `MiniGame_TimerSet @0x64d54` / `MiniGame_TimerPause
- *  @0x64ccc` byte-model (spec-port §Timer model; contract TIMER_DURATION_MS).
+// @ts-check
+/** RoP2 ctx countdown — `MiniGame_TimerSet 0x64d54` / `MiniGame_TimerPause
+ *  0x64ccc` byte-model (spec-port §Timer model; contract TIMER_DURATION_MS).
  *
  *  ctx layout: +0x40 u64 duration, +0x48 u64 start stamp, +0x50 u64 accumulated
  *  consumed, +0x58 paused flag. TimerSet writes duration, start=now, accum=0
@@ -14,8 +15,13 @@
  *  timer the host owns (Render RESUMES it whenever popup==play, 0x68790).
  */
 
+/**
+ * @param {number} [nowMs]
+ * @returns {import('./contract.js').CtxTimer}
+ */
 export function createCtxTimer(nowMs = 0) {
   let lastNow = nowMs; // every reading stamps the clock (MC_knlCurrentTime)
+  /** @type {import('./contract.js').CtxTimer} */
   const t = {
     durationMs: 0,
     startMs: nowMs,

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-2 host session bridge.
  *
@@ -5,7 +6,7 @@
  * host-context bag (`hostCtx`), the adapter set (`rop2Host`) and the pre-game
  * collection-hub singleton, then publishes the bridge API on the shared host
  * context `c`. Extracted from `src/packs/rop2/index.js` lines 416-811/905 and
- * preserves every ARM `@0x...` provenance comment and dataset key.
+ * preserves every ARM `@ 0x...` provenance comment and dataset key.
  */
 
 import { navigateToPackSelector } from '../../../runtime/shell.js';
@@ -79,7 +80,7 @@ function readRop2ClockAnchor(c) {
  * @returns {string | null}
  */
 export function rop2InstalledElementOwner(c) {
-  return resolveRoP2InstalledElementOwner({
+  return resolveRoP2InstalledElementOwner(/** @type {any} */ ({
     rop2GameStarted: c.state.session.gameStarted,
     rop2Menu: c.state.menu.active,
     rop2OptOverlay: c.state.menu.optOverlay,
@@ -90,11 +91,11 @@ export function rop2InstalledElementOwner(c) {
     rop2PendingLoadWhat3: Boolean(c.state.session.host?.pendingLoadWhat3),
     rop2PendingLoadWhat5: Boolean(c.state.session.host?.pendingLoadWhat5),
     session: c.rop2.session,
-  });
+  }));
 }
 
 /**
- * KeywordDscMenu_loadKeywordImg @0x593b8 (GM_LoadImage ic/IMG_CU_%02d): a
+ * KeywordDscMenu_loadKeywordImg @ 0x593b8 (GM_LoadImage ic/IMG_CU_%02d): a
  * cached image, a pending promise, or null while it loads / is absent.
  * @param {any} c
  * @param {number} idx
@@ -135,23 +136,24 @@ export function openRop2CollectionHub(c) {
   rop2TakeTouchPoint(c.state.input.keyLatch);
   try {
     c.recoverRop2PendingProfile?.();
-    // MenuFrame_selectMainMenu case 3 @0x63908: if _isMustRead, runs GameData_LoadForMainMenu @0x40df4
+    // MenuFrame_selectMainMenu case 3 @ 0x63908: if _isMustRead, runs GameData_LoadForMainMenu @ 0x40df4
     c.state.session.host.saves.reloadTitleRun(c.rop2.session);
     c.state.session.collectionHub.mount();
-  } catch (error) {
+  } catch (/** @type {any} */ error) {
     try { c.canvas.dataset.rop2CollectionError = String(error?.message ?? error); } catch { /* expected: detached node */ }
   }
 }
 
 /**
  * @param {any} c
+ * @param {any} snap
  * @returns {void}
  */
 function publishRop2WaitState(c, snap) {
   const d = c.canvas.dataset;
   if (snap.error) { d.rop2State = 'blocked'; return; }
   // 'idle' means the WORLD owner holds the frame: the EventMgr released the
-  // wait AND no script is queued (EventMgr_tickEvent @0x3fa3c keeps the owner
+  // wait AND no script is queued (EventMgr_tickEvent @ 0x3fa3c keeps the owner
   // BUSY over the screenFx finish frame — RP7). Pump-owned frames with
   // wait===null (selectRetiredThisFrame or queued scripts) coalesce to
   // 'wait:yield' rather than publishing 'wait:null'.
@@ -189,7 +191,7 @@ function buildRop2RunDigest(c) {
 function buildRop2RunDigestLanes(c) {
   const r = projectRoP2RunRecord(c.rop2.session);
   return {
-    npc: r.npcBytes.reduce((a, b) => (a * 31 + b) % 65521, 0),
+    npc: r.npcBytes.reduce(/** @param {any} a @param {any} b */ (a, b) => (a * 31 + b) % 65521, 0),
     kwAccess: [...r.keywordAccessStatus],
     eachMapSitu: [...r.eachMapSituBytes],
     showHero: r.showHero,
@@ -221,14 +223,14 @@ function selectRop2MapMusic(c, mapId, finalLoad) {
   if (!Number.isInteger(mapId)) return;
   c.state.session.host.audio.handle({ type: 'map', music: sceneMusicByteOf(c, mapId) });
   // EventMgr_onMsgMapLoaded calls EventMgr_onMsgMapEvent first
-  // (@0x3fe54 -> _iBgmIdx reassert @0x3fe14-0x3fe3c).
+  // (@ 0x3fe54 -> _iBgmIdx reassert @ 0x3fe14-0x3fe3c).
   c.state.session.host.audio.handle({ type: 'bgmReassert' });
   const loaded = c.rop2.session.snapshot();
   const eventOwnsMap = (loaded.queue?.length ?? 0) > 0
     || (c.rop2.session.funcQueue?.length ?? 0) > 0;
   if (!finalLoad || !c.state.session.gameStarted || loaded.wait !== null || eventOwnsMap) return;
-  // EventMgr_onMsgMapLoaded @0x3fe68 installs GameFrame when no map event takes
-  // ownership of the freshly loaded room (GameFrame_SetElementFunc @0x43304 ->
+  // EventMgr_onMsgMapLoaded @ 0x3fe68 installs GameFrame when no map event takes
+  // ownership of the freshly loaded room (GameFrame_SetElementFunc @ 0x43304 ->
   // MyTimer_setFrameRateDefault).
   installRoP2DefaultFrameRate();
   c.state.session.host.audio.handle({ type: 'gameFrameSetElement' });
@@ -274,7 +276,7 @@ function drainRop2AudioEffects(c) {
   const loads = readRop2MapLoads(fx, c.state.session.fx.seen);
   const chainedLoads = loads.length > 1;
   // Keep single-load/save-load drains byte-identical. A chained entry instead
-  // selects every header at its own Map_loadMap @0x60fe4 effect.
+  // selects every header at its own Map_loadMap @ 0x60fe4 effect.
   let selectedInitial = false;
   const mapId = c.state.session.sessionObj.sessionMapId();
   if (!chainedLoads && mapId !== c.state.session.fx.lastMap) {
@@ -287,7 +289,7 @@ function drainRop2AudioEffects(c) {
     if (chainedLoads && e.type === 'mapLoad' && Number.isInteger(e.targetMapId)) {
       selectRop2MapMusic(c, e.targetMapId, e === loads[loads.length - 1]);
     } else if (!chainedLoads && !selectedInitial && e.type === 'mapEnter' && Number.isInteger(e.mapId)) {
-      // ORIGINAL-BUG P2-S16-08: MiniGame_ExitMiniGame @0x67f40 reloads origin room; Map_loadMap @0x60fe4 applies header[4] (255=silent), op66(2) suppressed by cached id
+      // ORIGINAL-BUG P2-S16-08: MiniGame_ExitMiniGame @ 0x67f40 reloads origin room; Map_loadMap @ 0x60fe4 applies header[4] (255=silent), op66(2) suppressed by cached id
       selectRop2MapMusic(c, e.mapId, true);
       selectedInitial = true;
     } else {
@@ -297,7 +299,7 @@ function drainRop2AudioEffects(c) {
 }
 
 /**
- * S16-02: Map_eventSceneInfo @0x5de70 selects a scene header ONLY on an actual
+ * S16-02: Map_eventSceneInfo @ 0x5de70 selects a scene header ONLY on an actual
  * gameplay map load. Pre-game RAM archive restores and post-ending/quit
  * MenuFrame slices (!rop2GameStarted) never drain or re-select session.mapId.
  * @param {any} c
@@ -307,7 +309,7 @@ function drainRop2Audio(c) {
   try {
     if (!c.state.session.gameStarted) return;
     drainRop2AudioEffects(c);
-  } catch (error) {
+  } catch (/** @type {any} */ error) {
     c.canvas.dataset.rop2AudioDrainError = String(error?.message ?? error);
   }
 }
@@ -323,8 +325,8 @@ function applyRop2TitlePhaseAudio(c, phase, prev, opts) {
   const audio = c.state.session.host.audio;
   try {
     // Submenu silence (sweep-title-mobile D3 + sweep-audio D-D, ONE behaviour):
-    // selectMainMenu @0x6389c frees the BGM on EVERY arm (bl res_freeBGMSound
-    // @0x714dc), so while a submenu (start/confirm/help/net/cash/quit) owns the
+    // selectMainMenu @ 0x6389c frees the BGM on EVERY arm (bl res_freeBGMSound
+    // @ 0x714dc), so while a submenu (start/confirm/help/net/cash/quit) owns the
     // screen the title chain is SILENT; MenuFrame_OnMsgOpen reloads + Render
     // replays BGM 0 on the return (the existing 'menu' open arm), and the
     // prev-phase guard avoids a double-stop on start<->confirm moves.
@@ -339,22 +341,22 @@ function applyRop2TitlePhaseAudio(c, phase, prev, opts) {
       case 'menu-render': audio.handle({ type: 'menu', menu: 'main', phase: 'render' }); break;
       default:
         if (ROP2_TITLE_SUBMENU_PHASES.includes(String(phase)) && (prev === 'menu' || prev === 'title')) {
-          audio.handle({ type: 'title', phase: 'exit' }); // same release path as the exit handoff @0x3860c
+          audio.handle({ type: 'title', phase: 'exit' }); // same release path as the exit handoff @ 0x3860c
         } else if (phase === 'exited') {
           audio.handle({ type: 'title', phase: 'exit' });
         }
         break;
     }
     return null;
-  } catch (error) {
+  } catch (/** @type {any} */ error) {
     return String(error?.message ?? error);
   }
 }
 
 /**
- * S18-R4-01: MiniGame_ExitMiniGame @0x67ee8 calls TimerPause(1) @0x67f28
- * exactly once, and GameFrame_TimerPause @0x430c0 returns without a clock read
- * when already paused (@0x430dc-@0x430e4). rop2MiniStep already banked the
+ * S18-R4-01: MiniGame_ExitMiniGame @ 0x67ee8 calls TimerPause(1) @ 0x67f28
+ * exactly once, and GameFrame_TimerPause @ 0x430c0 returns without a clock read
+ * when already paused (@ 0x430dc-@ 0x430e4). rop2MiniStep already banked the
  * exit frame and paused the chapter, so this adapter folds only a genuinely
  * running chapter — never re-banks a paused timer from a stale host anchor.
  * @param {any} c
@@ -365,7 +367,7 @@ function foldRop2MinigameChapterClock(c) {
   if (!(t2 && t2.loaded && t2.limitMs > 0 && !t2.paused)) return;
   const chapStart = readRop2ClockAnchor(c);
   // ORIGINAL-BUG P2-S18-R4-04: TimerPause banks the signed ftime delta
-  // (@0x4310c-@0x4311c), no clamp to zero
+  // (@ 0x4310c-@ 0x4311c), no clamp to zero
   const chapFracMs = chapStart > 0
     ? clampRop2NegativeWallDelta(readRop2WallMs(c) - chapStart, c.patchPolicy, 'MiniGame_ExitMiniGame:clamp-negative-chapter-delta')
     : 0;
@@ -393,19 +395,19 @@ function resolveRop2MinigameSeam(c, pack) {
 function createRop2TitleSeam(c) {
   return {
     // ---- title seam (host-side actions) ----
-    titleActivate(target) {
+    /** @param {any} target */ titleActivate(target) {
       if (target === 'confirm:newGame:delete' || target === 'confirm:restart:save') {
         if (c.recoverRop2PendingProfile && !c.recoverRop2PendingProfile()) return false;
         return activateRop2TitleConfirm(target, c.state.session.host.saves, c.patchPolicy);
       }
       if (target === 'confirm:newGame:yes' || target === 'confirm:continue:yes' || target === 'confirm:restart:yes') {
         if (c.recoverRop2PendingProfile && !c.recoverRop2PendingProfile()) return false;
-        // S07-04: NewGame_OnMsgOpen @0x7503c / Continue_OnMsgOpen @0x74f48 /
-        // Restart_OnMsgOpen @0x74e5c / NewGame_KeyPressed @0x755e4 /
-        // ResReQ_KeyPressed @0x75358 only call LoadFrame_setLoadWhat(3) @0x5b598
-        // (LoadFrame_SetElementFunc @0x5b53c -> MainFrame_NullKey / NullPoint).
+        // S07-04: NewGame_OnMsgOpen @ 0x7503c / Continue_OnMsgOpen @ 0x74f48 /
+        // Restart_OnMsgOpen @ 0x74e5c / NewGame_KeyPressed @ 0x755e4 /
+        // ResReQ_KeyPressed @ 0x75358 only call LoadFrame_setLoadWhat(3) @ 0x5b598
+        // (LoadFrame_SetElementFunc @ 0x5b53c -> MainFrame_NullKey / NullPoint).
         // GameData_LoadGame, MenuFrame_ReleaseRes, GameFrame_PlaytimeStart and
-        // the first room/entry event run on the next admitted LoadFrame_Process @0x5b6f8.
+        // the first room/entry event run on the next admitted LoadFrame_Process @ 0x5b6f8.
         if (!c.state.session.gameStarted && c.state.session.host && !c.state.session.host.pendingLoadWhat3) {
           const mode = target === 'confirm:newGame:yes' ? 'new'
             : (target === 'confirm:continue:yes' ? 'continue' : 'restart');
@@ -429,19 +431,19 @@ function createRop2TitleSeam(c) {
       if (c.recoverRop2PendingProfile && !c.recoverRop2PendingProfile()) return null;
       return c.state.session.host.saves.hasRunSave({ reportReadFailure: true });
     },
-    // Item_haveItem @0x57178 over the live u8 bag (NetMenu_OnStateMsgOpen
-    // @0x6c9a8/@0x6c9c0 tests 0x82=130 and 0x83=131 for the cash-shop
-    // cursor seed). NetMenu_OnStateMsgOpen @0x6c988 calls GameData_LoadItemData
+    // Item_haveItem @ 0x57178 over the live u8 bag (NetMenu_OnStateMsgOpen
+    // @ 0x6c9a8/@ 0x6c9c0 tests 0x82=130 and 0x83=131 for the cash-shop
+    // cursor seed). NetMenu_OnStateMsgOpen @ 0x6c988 calls GameData_LoadItemData
     // to load the saved ia bag before testing ownership.
     titleCashOwned() {
       const bag = c.rop2.session?.game?.itemSlots ?? [];
-      const has = (id) => bag.some((slot) => Number.isInteger(slot) && (slot & 0xff) === id);
+      const has = /** @param {any} id */ (id) => bag.some(/** @param {any} slot */ (slot) => Number.isInteger(slot) && (slot & 0xff) === id);
       return { keywordKey: has(130), profileKey: has(131) };
     },
-    // NewGame_Render @0x756d8-0x757d8 prints the LoadForMainMenu globals.
+    // NewGame_Render @ 0x756d8-0x757d8 prints the LoadForMainMenu globals.
     titleSaveInfo() { return c.state.session.host.saves.peekRun?.() ?? null; },
     titleExit(code = 0x1b) {
-      // QuitApp_KeyPressed @0x63c9c (0x63cd0-0x63ce8): MC_knlExit(27) terminates the pack session
+      // QuitApp_KeyPressed @ 0x63c9c (0x63cd0-0x63ce8): MC_knlExit(27) terminates the pack session
       c.canvas.dataset.rop2Exit = '1';
       c.canvas.dataset.rop2ExitCode = String(code);
       try {
@@ -464,7 +466,7 @@ function createRop2TitleSeam(c) {
  */
 function createRop2TitlePhaseSeam(c) {
   return {
-    titleOnPhase(phase, opts) {
+    /** @param {any} phase @param {any} opts */ titleOnPhase(phase, opts) {
       const canvas = c.canvas;
       const prev = canvas.dataset.rop2TitlePhase;
       if (phase !== 'title-exit' && phase !== 'menu-render' && phase !== 'title-render') {
@@ -478,13 +480,13 @@ function createRop2TitlePhaseSeam(c) {
       // menu element changes. 200 ms is installed only by Network_Connect and
       // cleared by Network_Close/Error, routed through networkCadence below.
       if (phase === 'start') {
-        // StartMenu_OnMsgOpen @0x751b8: while _isMustRead is set the native runs
-        // GameData_LoadForMainMenu @0x40df4, so title RAM holds the STORED run
+        // StartMenu_OnMsgOpen @ 0x751b8: while _isMustRead is set the native runs
+        // GameData_LoadForMainMenu @ 0x40df4, so title RAM holds the STORED run
         // (+ item state) before Collection_Proc can serialise it at S=4.
         try {
           c.recoverRop2PendingProfile?.();
           c.state.session.host.saves.reloadTitleRun(c.rop2.session);
-        } catch (error) {
+        } catch (/** @type {any} */ error) {
           canvas.dataset.rop2SaveError = String(error?.message ?? error);
         }
       }
@@ -505,25 +507,25 @@ function createRop2SelectPopupSeam(c) {
       const sel = c.rop2.session.select;
       return {
         options: sel.options, selected: sel.selected, closePhase: sel.closePhase,
-        // the phase this frame DRAWS — the expiry frame is still open (@0x3dc38)
+        // the phase this frame DRAWS — the expiry frame is still open (@ 0x3dc38)
         paintPhase: sel.timeoutFrame === true ? 0 : sel.closePhase,
         timerTotalSec: sel.timerTotalSec, timerElapsedMs: sel.timerElapsedMs,
         displaySeconds: sel.displaySeconds,
         id: sel.id, opcode: sel.opcode,
       };
     },
-    selectMove(row) { rop2VmFnOf(c, 'pickSelectRow').call(c.rop2.session, row); },
-    selectShift(delta) { rop2VmFnOf(c, 'moveSelectCursor').call(c.rop2.session, delta); },
-    // The select box hangs off the LIVE map origin (Map_getShowY @0x5d010),
-    // not the DP rect: boxY = showY + ((H-74-showY)-contentH)>>1 (@0x3c7d4).
+    /** @param {any} row */ selectMove(row) { rop2VmFnOf(c, 'pickSelectRow').call(c.rop2.session, row); },
+    /** @param {any} delta */ selectShift(delta) { rop2VmFnOf(c, 'moveSelectCursor').call(c.rop2.session, delta); },
+    // The select box hangs off the LIVE map origin (Map_getShowY @ 0x5d010),
+    // not the DP rect: boxY = showY + ((H-74-showY)-contentH)>>1 (@ 0x3c7d4).
     selectShowY() { const v = c.rop2.session.camFx?.view?.showY; return Number.isInteger(v) ? v : 0; },
     selectRetiring() { return c.rop2.session?.selectRetiredThisFrame === true; },
-    selectConfirm(row, occurrenceId, via) { rop2VmFnOf(c, 'beginSelectConfirm').call(c.rop2.session, row, occurrenceId, via); },
-    selectBack(via) {
-      // MenuFrame back zone: pause the countdown (STimerPause @0x3d334) and
+    /** @param {any} row @param {any} occurrenceId @param {any} via */ selectConfirm(row, occurrenceId, via) { rop2VmFnOf(c, 'beginSelectConfirm').call(c.rop2.session, row, occurrenceId, via); },
+    /** @param {any} via */ selectBack(via) {
+      // MenuFrame back zone: pause the countdown (STimerPause @ 0x3d334) and
       // open the game menu OVER the still-live select.
       c.rop2FoldSelectTimerWall?.(via);
-      try { rop2VmFnOf(c, 'setSelectTimerPaused').call(c.rop2.session, true); } catch (error) {
+      try { rop2VmFnOf(c, 'setSelectTimerPaused').call(c.rop2.session, true); } catch (/** @type {any} */ error) {
         c.canvas.dataset.rop2HostError = String(error?.message ?? error);
       }
       void c.openRoP2SelectMenuOverSelect?.(-1, { touchOrigin: via?.touch === true });
@@ -558,8 +560,8 @@ function createRop2GameoverCreditsSeam(c) {
     },
     gameoverResolve() { return rop2VmFnOf(c, 'resolveGameOver').call(c.rop2.session); },
     gameoverFlushEndings() {
-      // QuikSave(1) state-1 frame-2 = SaveEndSwitch @0x414d4: sob + profile
-      // JSON + the PATCHED at + ia re-save @0x41654 — the adapter's
+      // QuikSave(1) state-1 frame-2 = SaveEndSwitch @ 0x414d4: sob + profile
+      // JSON + the PATCHED at + ia re-save @ 0x41654 — the adapter's
       // flushCollectionSave runs the whole unit; the profile-only fallback
       // keeps the old behaviour if storage rejects (sweep-gameover-saves
       // F4/DIFF-1). Approved ROP2-B02: report the real write result so the
@@ -570,11 +572,11 @@ function createRop2GameoverCreditsSeam(c) {
       return ok;
     },
     // GameFrame_drawGameOver runs inside EventMgr_Render, whose head keeps the
-    // play clock running (@0x3fcd0): each presentation frame folds into
+    // play clock running (@ 0x3fcd0): each presentation frame folds into
     // _lPlayTime (the VM is not ticked here).
-    gameoverPlayFrame(ms) { return rop2VmFnOf(c, 'accruePlayTime').call(c.rop2.session, ms); },
+    /** @param {any} ms */ gameoverPlayFrame(ms) { return rop2VmFnOf(c, 'accruePlayTime').call(c.rop2.session, ms); },
     // SP4: gameover dwell owns no TimerPause caller — the chapter runs.
-    gameoverChapterFrame(ms) { return rop2VmFnOf(c, 'accrueChapterTime').call(c.rop2.session, ms); },
+    /** @param {any} ms */ gameoverChapterFrame(ms) { return rop2VmFnOf(c, 'accrueChapterTime').call(c.rop2.session, ms); },
     gameoverStepMainFrame() {
       try {
         return rop2VmFnOf(c, 'stepMainFrame').call(c.rop2.session);
@@ -584,26 +586,26 @@ function createRop2GameoverCreditsSeam(c) {
     },
     get gameFrameCount() { return c.rop2.session?.gameFrameCount | 0; },
     gameoverFrameCount() { return c.rop2.session?.gameFrameCount | 0; },
-    // EAFrame_Finalize @0x38c98-@0x38ca0: MainFrame_Get -> store 0.
+    // EAFrame_Finalize @ 0x38c98-@ 0x38ca0: MainFrame_Get -> store 0.
     resetMainFrame() { if (c.rop2.session) c.rop2.session.gameFrameCount = 0; },
-    // Collection hub backdrop/dn-arrow phase: GameMenu_drawBack @0x4801c reads
+    // Collection hub backdrop/dn-arrow phase: GameMenu_drawBack @ 0x4801c reads
     // the process MainFrame word — never a per-mount counter.
     collectionMainFrame() { return c.rop2.session?.gameFrameCount | 0; },
-    gameoverFinish(endingId, destination) { void c.applyRop2GameOverLanding?.(endingId, destination); },
+    /** @param {any} endingId @param {any} destination */ gameoverFinish(endingId, destination) { void c.applyRop2GameOverLanding?.(endingId, destination); },
     // ---- credits seam ----
     // SP3/SP4: the credits roll owns neither pause — both clocks accrue.
-    creditsPlayFrame(ms) { return rop2VmFnOf(c, 'accruePlayTime').call(c.rop2.session, ms); },
-    creditsChapterFrame(ms) { return rop2VmFnOf(c, 'accrueChapterTime').call(c.rop2.session, ms); },
+    /** @param {any} ms */ creditsPlayFrame(ms) { return rop2VmFnOf(c, 'accruePlayTime').call(c.rop2.session, ms); },
+    /** @param {any} ms */ creditsChapterFrame(ms) { return rop2VmFnOf(c, 'accrueChapterTime').call(c.rop2.session, ms); },
     creditsFinished() {
       // The native free path: the host roll reached its threshold
-      // (floor((16L+395)/3) @0x3bb44) so the adapter ran the freeStaff half
-      // (Text_unloadText(5) + em[0x4b4]=0 @0x3b844); release the parked slot-26
+      // (floor((16L+395)/3) @ 0x3bb44) so the adapter ran the freeStaff half
+      // (Text_unloadText(5) + em[0x4b4]=0 @ 0x3b844); release the parked slot-26
       // wait here (resolveCredits = the freeStaff write).
       try {
         rop2VmFnOf(c, 'resolveCredits').call(c.rop2.session);
         c.canvas.dataset.rop2CreditsFinished = '1';
         publishRop2WaitState(c, c.rop2.session.snapshot());
-      } catch (error) {
+      } catch (/** @type {any} */ error) {
         c.canvas.dataset.rop2CreditsError = String(error?.message ?? error);
       }
     },
@@ -626,14 +628,14 @@ function createRop2SavesSeam(c) {
       // beside "ia" (no native lane); copy the entries so the adapter's
       // validated snapshot cannot alias live VM mutations.
       const pending = Array.isArray(g.pendingBagPickups)
-        ? g.pendingBagPickups.map((e) => (e && typeof e === 'object' ? { ...e } : e))
+        ? g.pendingBagPickups.map(/** @param {any} e */ (e) => (e && typeof e === 'object' ? { ...e } : e))
         : [];
       return { itemSlots: g.itemSlots ?? [], collSwitch: g.collSwitch ?? 0, pendingBagPickups: pending };
     },
-    // GameData_LoadItemData @0x40d64 — NetMenu state 30 entry @0x6c988.
+    // GameData_LoadItemData @ 0x40d64 — NetMenu state 30 entry @ 0x6c988.
     titleLoadItemData() { return c.state.session.host.saves.loadItemRecord(); },
-    // MTX_Result_CB @0x696f8 result 0 -> NetMenu_buySuc @0x6ab28.
-    titlePurchaseItem(item) {
+    // MTX_Result_CB @ 0x696f8 result 0 -> NetMenu_buySuc @ 0x6ab28.
+    /** @param {any} item */ titlePurchaseItem(item) {
       return purchaseRop2TitleItem(c.rop2.session?.game, c.state.session.host.saves, item, c.patchPolicy);
     },
     saveItemRecord() {
@@ -644,9 +646,9 @@ function createRop2SavesSeam(c) {
       }
     },
     saveProfileState() { return c.rop2.session.exportProfile(); },
-    // Collection-hub Proc S=4 edge (Collection_Proc @0x7491c calls
-    // GameData_SaveGame @0x41750, which tails GameData_SaveItemData
-    // @0x41a28): the same adapter path the in-game save uses. Never throws:
+    // Collection-hub Proc S=4 edge (Collection_Proc @ 0x7491c calls
+    // GameData_SaveGame @ 0x41750, which tails GameData_SaveItemData
+    // @ 0x41a28): the same adapter path the in-game save uses. Never throws:
     // false means not persisted (the hub keeps its pending flag).
     saveRun() {
       try {
@@ -655,7 +657,7 @@ function createRop2SavesSeam(c) {
         return false;
       }
     },
-    installRunSave(decoded, options) {
+    /** @param {any} decoded @param {any} options */ installRunSave(decoded, options) {
       const landing = typeof c.applyRop2RunLanding === 'function'
         ? c.applyRop2RunLanding(decoded, options ?? {})
         : Promise.resolve(undefined);
@@ -673,9 +675,9 @@ function createRop2SavesSeam(c) {
 function createRop2MinigameRouteSeam(c) {
   return {
     // ---- minigame mount seam (contract.js ctx + resolveMinigame) ----
-    minigameCreateCtx(slot) { return rop2VmFnOf(c, 'minigameCreateCtx').call(c.rop2.session, slot); },
-    minigameResolve(pack) { return resolveRop2MinigameSeam(c, pack); },
-    minigameAdvanceClock(deltaMs, clock, opts) {
+    /** @param {any} slot */ minigameCreateCtx(slot) { return rop2VmFnOf(c, 'minigameCreateCtx').call(c.rop2.session, slot); },
+    /** @param {any} pack */ minigameResolve(pack) { return resolveRop2MinigameSeam(c, pack); },
+    /** @param {any} deltaMs @param {any} clock @param {any} opts */ minigameAdvanceClock(deltaMs, clock, opts) {
       c.rop2.session?.setWallClockNow?.(() => readRop2WallMs(c));
       const headAt = c.rop2.session?._frameHeadAt;
       const prePollMs = opts?.prePollMs !== undefined
@@ -752,9 +754,9 @@ function createRop2HostContext(c, rop2Session) {
     canvas: c.canvas,
     hfPen: c.state.session.hfPen,
     policy: c.patchPolicy,
-    publish: (key, value) => { try { c.canvas.dataset[key] = String(value); } catch { /* expected: detached node */ } },
+    publish: /** @param {any} key @param {any} value */ (key, value) => { try { c.canvas.dataset[key] = String(value); } catch { /* expected: detached node */ } },
     mapper: {
-      toLogical(clientX, clientY) {
+      /** @param {any} clientX @param {any} clientY */ toLogical(clientX, clientY) {
         const rect = c.canvas.getBoundingClientRect?.();
         if (!rect || !rect.width || !rect.height) return null;
         const { lcdW, lcdH } = liveRop2Lcd(c.canvas);
@@ -767,27 +769,27 @@ function createRop2HostContext(c, rop2Session) {
         };
       },
     },
-    gameTickMs: 50, // MyTimer @0x68b4c: menus/title/overlays run at 20 fps
+    gameTickMs: 50, // MyTimer @ 0x68b4c: menus/title/overlays run at 20 fps
     gameplayCadence: () => getRoP2FrameSliceMs(),
     frameClock: makeFrameClock({ gameTickMs: 50 }),
     // ONE _cSprMSubTitle frame byte for the title adapter, the host OptMenu
-    // overlay and the Collection hub (GameMenu_drawSubMenuTitle @0x46e88).
+    // overlay and the Collection hub (GameMenu_drawSubMenuTitle @ 0x46e88).
     subTitlePhase: ROP2_SUBTITLE_PHASE,
     now: () => readRop2WallMs(c), // S18-17 wall clock for the 60 s connection deadline
-    // S07-01/S18-17: Network_Connect @0x6a000 tail-calls MyTimer_setFrameRateNet
-    // @0x68b58; Network_Close @0x693dc tails into MyTimer_setFrameRateMenu
-    // @0x68b4c. The adapter calls this only on state-2 entry/exit.
-    networkCadence: (on) => applyRop2NetworkCadence(on),
+    // S07-01/S18-17: Network_Connect @ 0x6a000 tail-calls MyTimer_setFrameRateNet
+    // @ 0x68b58; Network_Close @ 0x693dc tails into MyTimer_setFrameRateMenu
+    // @ 0x68b4c. The adapter calls this only on state-2 entry/exit.
+    networkCadence: /** @param {any} on */ (on) => applyRop2NetworkCadence(on),
     content: () => c.rop2.content,
     assets: () => c.state.art.hostArt,
-    // KeywordDscMenu_loadKeywordImg @0x593b8 (GM_LoadImage ic/IMG_CU_%02d):
+    // KeywordDscMenu_loadKeywordImg @ 0x593b8 (GM_LoadImage ic/IMG_CU_%02d):
     // a cached image, or null while it loads (the next frame shows it).
-    kwImage: (idx) => rop2HubKwImage(c, idx),
+    kwImage: /** @param {any} idx */ (idx) => rop2HubKwImage(c, idx),
     siteBase: siteBaseFromUrl(typeof c.locationHref === 'function'
       ? c.locationHref()
       : (typeof location !== 'undefined' ? location.href : '/')),
     storage: c.ports?.storage ?? undefined,
-    createPlayer: (src) => createRop2AudioPlayer(c, src),
+    createPlayer: /** @param {any} src */ (src) => createRop2AudioPlayer(c, src),
     globalFrame: () => (c.rop2.session?.gameFrameCount ?? 0),
     session: rop2Session,
     inGame: () => c.state.session.gameStarted && rop2InstalledElementOwner(c) !== 'OptMenu',
@@ -807,7 +809,7 @@ function createRop2HostContext(c, rop2Session) {
  */
 async function buildRop2HostArt(c) {
   const manifest = c.rop2.pack2.manifest;
-  const banks = {};
+  const banks = /** @type {any} */ ({});
   /** @param {string} key @param {string} name */
   async function loadHostBank(key, name) {
     const record = manifest.recordByName.get(name);
@@ -822,7 +824,7 @@ async function buildRop2HostArt(c) {
   }
   await loadHostBank('PRESS', 'i/IMG_PRESS');
   await loadHostBank('GRADE', 'i/IMG_GRADE_12');
-  // Boot splash art (GameInfo_Initialize @0x38138-0x38160 / EAFrame_Initialize @0x38a88).
+  // Boot splash art (GameInfo_Initialize @ 0x38138-0x38160 / EAFrame_Initialize @ 0x38a88).
   await loadHostBank('GRADE00', 'i/IMG_GAME_GRADE_00');
   await loadHostBank('GRADE01', 'i/IMG_GAME_GRADE_01');
   await loadHostBank('LOGO', 'i/IMG_LOGO');
@@ -837,11 +839,11 @@ async function buildRop2HostArt(c) {
     await loadHostBank('GMEM', ROP2_MENU_BANKS.gmenu);
   }
   const rawSprites = c.rop2.pack2.sprites?.raw?.sprites ?? [];
-  const sprites = {};
-  const spriteImages = {};
+  const sprites = /** @type {any} */ ({});
+  const spriteImages = /** @type {any} */ ({});
   /** @param {string} key @param {string} definitionName @param {string} containerName @param {number | null} expectedActions */
   async function attachHostSprite(key, definitionName, containerName, expectedActions) {
-    const entry = rawSprites.find((item) => item.name === definitionName && item.payloadHex);
+    const entry = rawSprites.find(/** @param {any} item */ (item) => item.name === definitionName && item.payloadHex);
     if (!entry) throw new Error(`rop2 host art: missing sprite payload ${definitionName}`);
     const rec = parseSpriteRecord(Uint8Array.from(entry.payloadHex.match(/../g) ?? [], (h) => Number.parseInt(h, 16)), entry.name, { policy: c.patchPolicy });
     if (Number.isInteger(expectedActions) && rec.actions.length !== expectedActions) {
@@ -853,17 +855,17 @@ async function buildRop2HostArt(c) {
   await attachHostSprite('TITLE', 's/SPR_TITLE', 'i/IMG_TITLE', 4);
   await attachHostSprite('MAIN', 's/SPR_MAIN', 'i/IMG_MAIN', 40);
   await attachHostSprite('M_SUB', 's/SPR_M_SUB', 'i/IMG_M_SUB', 11);
-  // NetMenu state 2/24 SPR_CONN (NetMenu_Render @0x6c318/@0x6bd40).
+  // NetMenu state 2/24 SPR_CONN (NetMenu_Render @ 0x6c318/@ 0x6bd40).
   // S18-17: SPR_CONN action 0 has 4 cells (SP_getMaxFrame on the 110-byte payload).
   await attachHostSprite('CONN', 's/SPR_CONN', 'i/IMG_CONN', 1);
   await attachHostSprite('GA_OV', 's/SPR_GA_OV', 'i/IMG_GA_OV', null);
   // Collection CharInfo portraits share the menu CH_%02d pairs
   // (s/SPR_CH_%02d + i/IMG_CH_%02d); attached per-pair only when both halves
   // exist, so a missing pair stays an audit miss, never a throw.
-  const portraitIds = (c.rop2.content?.chars ?? []).map((ch) => ch?.id).filter((id) => Number.isInteger(id));
+  const portraitIds = (c.rop2.content?.chars ?? []).map(/** @param {any} ch */ (ch) => ch?.id).filter(/** @param {any} id */ (id) => Number.isInteger(id));
   for (const charId of portraitIds) {
     const key = `CH_${String(charId).padStart(2, '0')}`;
-    const entry = rawSprites.find((item) => item.name === `s/SPR_${key}` && item.payloadHex);
+    const entry = rawSprites.find(/** @param {any} item */ (item) => item.name === `s/SPR_${key}` && item.payloadHex);
     if (!manifest.recordByName.get(`i/IMG_${key}`) || !entry) continue;
     spriteImages[key] = await loadHostBank(key, `i/IMG_${key}`);
     sprites[key] = parseSpriteRecord(Uint8Array.from(entry.payloadHex.match(/../g) ?? [], (h) => Number.parseInt(h, 16)), entry.name, { policy: c.patchPolicy });
@@ -909,7 +911,7 @@ function releaseRop2RunInterpreter(c) {
     s.op21HandoffFrame = false;
     s.ev45a = 0;
     // S18-R4-05: do NOT clear s.playTimePaused. G+0x38 is a process-lifetime
-    // byte preserved across GameFrame_ReleaseRes @0x44c70 and LoadGame @0x42298.
+    // byte preserved across GameFrame_ReleaseRes @ 0x44c70 and LoadGame @ 0x42298.
   } catch { /* expected: a halted VM stays halted; the load reports it */ }
 }
 
@@ -930,15 +932,15 @@ export function createRop2SessionBridgeHost(c) {
   // menu before any run starts and paints over the title canvas.
   c.state.session.collectionHub = createRoP2CollectionHubAdapter(hostCtx);
   const api = {
-    rop2HubKwImage: (idx) => rop2HubKwImage(c, idx),
-    rop2VmFn: (name) => rop2VmFnOf(c, name),
+    rop2HubKwImage: /** @param {any} idx */ (idx) => rop2HubKwImage(c, idx),
+    rop2VmFn: /** @param {any} name */ (name) => rop2VmFnOf(c, name),
     rop2InstalledElementOwner: () => rop2InstalledElementOwner(c),
     openRop2CollectionHub: () => openRop2CollectionHub(c),
     buildRop2HostArt: () => buildRop2HostArt(c),
     ensureRop2HostArt: () => ensureRop2HostArt(c),
-    rop2PublishWaitState: (snap) => publishRop2WaitState(c, snap),
+    rop2PublishWaitState: /** @param {any} snap */ (snap) => publishRop2WaitState(c, snap),
     runDigest: () => buildRop2RunDigest(c),
-    sceneMusicByte: (mapId) => sceneMusicByteOf(c, mapId),
+    sceneMusicByte: /** @param {any} mapId */ (mapId) => sceneMusicByteOf(c, mapId),
     drainRop2Audio: () => drainRop2Audio(c),
     rop2ReleaseRunInterpreter: () => releaseRop2RunInterpreter(c),
   };

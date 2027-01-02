@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-2 host menus.
  *
@@ -6,7 +7,7 @@
  * illustration images, profile/minimap extras, the scheduled menu frame, the
  * menu intent executor and the open/short-menu/share-select owners — plus the
  * capture-phase menu key listener. Extracted from `src/packs/rop2/index.js`
- * lines 5665-6816 and 7304-7665; every ARM `@0x...` provenance comment,
+ * lines 5665-6816 and 7304-7665; every ARM `@ 0x...` provenance comment,
  * `canvas.dataset.rop2*` key and shared-state field is preserved.
  */
 
@@ -70,9 +71,9 @@ function publishRop2BandAudit(c, room) {
 }
 
 /**
- * _iKeywordAccessStatus @0xa2c90 — written by op17 (EventMgr_onFunctions
- * @0x3ed48 -> KeywordMenu_changeListStaus @0x58cec). An unseeded bank reads
- * as the new-run bytes {0,0,0,2} (GameData_initSwitch @0x4094c).
+ * _iKeywordAccessStatus @ 0xa2c90 — written by op17 (EventMgr_onFunctions
+ * at 0x3ed48 -> KeywordMenu_changeListStaus @ 0x58cec). An unseeded bank reads
+ * as the new-run bytes {0,0,0,2} (GameData_initSwitch @ 0x4094c).
  * @param {any} c
  * @returns {number[]}
  */
@@ -91,7 +92,7 @@ function rop2KeywordSwitchOf(c, id) {
 }
 
 /**
- * OptMenu_saveFile @0x46690 / NetMenu state-6 gate signed _iDidAgreeSmsCnt.
+ * OptMenu_saveFile @ 0x46690 / NetMenu state-6 gate signed _iDidAgreeSmsCnt.
  * @param {any} c
  * @returns {number}
  */
@@ -182,7 +183,7 @@ function rop2QuickMenuArtBlocked(c) {
 
 /**
  * S18-04/S18-10: a GameMenu opened by EventMgr over a live choice inherits
- * the RUNNING playtime clock (GameMenu_OnMsgOpen @0x49ff4 never pauses it).
+ * the RUNNING playtime clock (GameMenu_OnMsgOpen @ 0x49ff4 never pauses it).
  * @param {any} c
  * @returns {boolean}
  */
@@ -206,7 +207,7 @@ function rop2AccrueInheritedMenuPlaytime(c, deltaMs) {
   const dt = Number.isFinite(deltaMs) && deltaMs !== 0 ? deltaMs : getRoP2FrameSliceMs();
   try {
     // ORIGINAL-BUG P2-S10-R3-04: STimer resumed by the entered choice render
-    // (@0x3dc54) keeps running across choice-notebook dwell.
+    // (@ 0x3dc54) keeps running across choice-notebook dwell.
     if (rop2.session?.wait === 'select' && rop2.session?.select && rop2.session.select.timerPaused !== true) {
       rop2.session.advanceSelectClock(dt, { commit: false, consumePrecharge: true });
     }
@@ -229,7 +230,7 @@ async function drainRop2MenuTapQueue(c) {
   try {
     while (c.state.menu.tapQueue.length) {
       const task = c.state.menu.tapQueue.shift();
-      try { await task(); } catch (error) {
+      try { await task(); } catch (/** @type {any} */ error) {
         c.canvas.dataset.rop2SoftkeyError = String(error?.message ?? error);
       }
     }
@@ -254,8 +255,8 @@ async function ensureRop2MenuArt(c) {
 }
 
 /**
- * S22-V01/V02: GameFrame_loadRes @0x44cc8 calls GameMenu_LoadRes @0x4a17c at
- * 0x44cfc, BEFORE Map_loadMap @0x44d14 — start the fetch at run start.
+ * S22-V01/V02: GameFrame_loadRes @ 0x44cc8 calls GameMenu_LoadRes @ 0x4a17c at
+ * 0x44cfc, BEFORE Map_loadMap @ 0x44d14 — start the fetch at run start.
  * @param {any} c
  * @returns {void}
  */
@@ -271,14 +272,14 @@ function preloadRop2MenuArt(c) {
  * @param {string} key
  * @param {string} name
  * @param {number} [stop]
- * @returns {Promise<any[]>}
+ * @returns {Promise<{ key: string, list: any[] }>}
  */
 async function loadRop2MenuBank(c, key, name, stop) {
   const manifest = c.rop2.pack2.manifest;
   const record = manifest.recordByName.get(name);
   if (!record) throw new Error(`rop2 menu: missing manifest record ${name}`);
   const ids = stop === undefined ? record.imageIds : record.imageIds.slice(0, stop);
-  const list = await Promise.all(ids.map((id) => {
+  const list = await Promise.all(ids.map(/** @param {any} id */ (id) => {
     const image = manifest.imageById.get(id);
     return image ? c.renderer.loadImage(image.src, image.format) : null;
   }));
@@ -290,8 +291,8 @@ async function loadRop2MenuBank(c, key, name, stop) {
  * @returns {Promise<any>}
  */
 async function loadRop2MenuArt(c) {
-  const banks = {};
-  const assign = async (key, name, stop) => {
+  const banks = /** @type {any} */ ({});
+  const assign = /** @param {any} key @param {any} name @param {any} [stop] */ async (key, name, stop) => {
     const { list } = await loadRop2MenuBank(c, key, name, stop);
     banks[key] = list;
     return list;
@@ -299,9 +300,9 @@ async function loadRop2MenuArt(c) {
   await assign('GMEM', ROP2_MENU_BANKS.gmenu);
   await assign('CMENU', ROP2_MENU_BANKS.cmenu);
   await assign('I', ROP2_MENU_BANKS.item);
-  await assign('GUI', 'i/IMG_GUI'); // EventMgr_drawDnArrow children 13/14 (@0x39ec4)
+  await assign('GUI', 'i/IMG_GUI'); // EventMgr_drawDnArrow children 13/14 (@ 0x39ec4)
   const gmTitleImages = await assign('GM_T_IMAGES', ROP2_MENU_BANKS.gmTitle);
-  const sprites = {};
+  const sprites = /** @type {any} */ ({});
   const spriteImages = { GM_T: gmTitleImages };
   await loadRop2MenuSpriteExtras(c, sprites, spriteImages);
   if (!sprites.GM_T) throw new Error('rop2 menu: s/SPR_GM_T payload unavailable');
@@ -320,7 +321,7 @@ async function loadRop2MenuArt(c) {
  */
 function parseRop2MenuRawSprite(c, name) {
   const rawSprites = c.rop2.pack2.sprites?.raw?.sprites ?? [];
-  const entry = rawSprites.find((item) => item?.name === name);
+  const entry = rawSprites.find(/** @param {any} item */ (item) => item?.name === name);
   if (!entry?.payloadHex) return null;
   return parseRop2MenuSpritePayload(c, entry);
 }
@@ -381,7 +382,7 @@ async function loadRop2MenuImageList(c, ids) {
  * @returns {Promise<void>}
  */
 async function loadRop2MenuPortraits(c, sprites, spriteImages) {
-  const portraitIds = (c.rop2.content?.chars ?? []).map((ch) => ch?.id).filter((id) => Number.isInteger(id));
+  const portraitIds = (c.rop2.content?.chars ?? []).map(/** @param {any} ch */ (ch) => ch?.id).filter(/** @param {any} id */ (id) => Number.isInteger(id));
   for (const charId of portraitIds) {
     const key = `CH_${String(charId).padStart(2, '0')}`;
     const { list } = await loadRop2MenuBank(c, key, `i/IMG_${key}`);
@@ -393,7 +394,7 @@ async function loadRop2MenuPortraits(c, sprites, spriteImages) {
 }
 
 /**
- * MiniMap_LoadRes @0x46f4c: s/SPR_MAP_%d + i/IMG_MAP_%d per floor.
+ * MiniMap_LoadRes @ 0x46f4c: s/SPR_MAP_%d + i/IMG_MAP_%d per floor.
  * @param {any} c
  * @param {any} sprites
  * @param {any} spriteImages
@@ -423,7 +424,7 @@ async function loadRop2MenuFont(c) {
 }
 
 /**
- * KeywordDscMenu_loadKeywordImg @0x593b8: GM_LoadImage("ic/IMG_CU_%02d").
+ * KeywordDscMenu_loadKeywordImg @ 0x593b8: GM_LoadImage("ic/IMG_CU_%02d").
  * @param {any} c
  * @param {number} idx
  * @returns {Promise<void>}
@@ -448,7 +449,7 @@ function rop2ProfileSwitchOf(c, id) {
 }
 
 /**
- * The map page's globals: Map_eventSceneInfo @0x5de9c/@0x5def0 store the
+ * The map page's globals: Map_eventSceneInfo @ 0x5de9c/@ 0x5def0 store the
  * scene header's room byte (_iMapTitleIdx) and byte 7 (_iMiniMapIdx).
  * @param {any} c
  * @param {any} art
@@ -508,7 +509,7 @@ function publishRop2NotebookMirror(c, snap) {
   const model = c.rop2.notebookModel();
   if (!model) return;
   c.canvas.dataset.rop2Notebook = 'open';
-  // leaf tabs [item,char,keyword,map,opt,sys] (GameMenu_select @0x47438)
+  // leaf tabs [item,char,keyword,map,opt,sys] (GameMenu_select @ 0x47438)
   c.canvas.dataset.rop2NotebookTab = snap.tab === 2 ? 'keywords' : (snap.tab === 1 ? 'chars' : 'items');
   c.canvas.dataset.rop2NotebookItems = String(model.itemCount);
   c.canvas.dataset.rop2NotebookKeywords = String(model.keywordCount);
@@ -558,7 +559,7 @@ function rop2MenuOptValues(c) {
 }
 
 /**
- * SysMenu_Render @0x49c04 calls SysMenu_ProcessSave @0x46514 once per
+ * SysMenu_Render @ 0x49c04 calls SysMenu_ProcessSave @ 0x46514 once per
  * scheduled frame (3 -> 2 저장중, then 2 -> 1 write + 저장완료).
  * @param {any} c
  * @returns {void}
@@ -591,7 +592,7 @@ function rop2SyncMenuOptLeaf(c) {
   try {
     const msnap = c.state.menu.active.snapshot();
     // The opt LEAF owns options only when INSTALLED (SelectTouchMenuList
-    // @0x61bfc two-step, sweep-menu-leaves S9.2).
+    // @ 0x61bfc two-step, sweep-menu-leaves S9.2).
     const onOptLeaf = msnap.open && !msnap.overview && (msnap.installed ?? msnap.tab) === 4;
     if (onOptLeaf && !c.state.menu.optLeaf) enterRop2MenuOptLeaf(c);
     else if (!onOptLeaf && c.state.menu.optLeaf) exitRop2MenuOptLeaf(c, msnap);
@@ -599,7 +600,7 @@ function rop2SyncMenuOptLeaf(c) {
 }
 
 /**
- * OptMenu_OnMsgOpen @0x46dc0: latch _iRealBg + free — the leaf is SILENT
+ * OptMenu_OnMsgOpen @ 0x46dc0: latch _iRealBg + free — the leaf is SILENT
  * while it owns the frame (sweep-audio D-D1).
  * @param {any} c
  * @returns {void}
@@ -607,12 +608,12 @@ function rop2SyncMenuOptLeaf(c) {
 function enterRop2MenuOptLeaf(c) {
   let values = null;
   try { values = c.rop2.session.getRoP2Options(); } catch { values = null; }
-  c.state.menu.optLeaf = { state: synchOptions(createRoP2Options(Array.isArray(values) ? values : null)) };
+  c.state.menu.optLeaf = { state: synchOptions(createRoP2Options(/** @type {any} */ (Array.isArray(values) ? values : null))) };
   try { c.state.session.host.audio.handle({ type: 'menu', menu: 'options', phase: 'open' }); } catch { /* expected: reducer */ }
 }
 
 /**
- * ROP2-B03 strict-original: OptMenu_synch @0x45a38 on reopen copies the
+ * ROP2-B03 strict-original: OptMenu_synch @ 0x45a38 on reopen copies the
  * live `_iOptionSel` bytes over `_iOptBefSel`, so the dirty edits become
  * the new baseline and the later ifChangeThenSave writes nothing (the
  * live RAM/session values themselves are kept, as in the APK).
@@ -635,7 +636,7 @@ function exitRop2MenuOptLeaf(c, msnap) {
   c.state.menu.optLeaf = null;
   if (!ov.skipSaveOnExit) {
     try {
-      const { changed } = ifChangeThenSave(ov.state);
+      const { changed } = /** @type {any} */ (ifChangeThenSave)(ov.state);
       // S08-R7-01 / ROP2-B19: a previously refused write retries here even
       // when this visit edited nothing (the pending snapshot is kept until
       // a write lands).
@@ -700,8 +701,8 @@ async function runRop2MenuRenderTouchPhase(c, opts) {
   }
   if (res?.releaseMenuSnd) releaseRop2MenuSndCue(c.state.session.host, c.canvas, sndGuard);
   await consumeRop2MenuTouch(c, res);
-  // ORIGINAL-BUG P2-S10-R2-01: GameMenu_Close @0x49940 splits on
-  // EventMgr_isSelectPopup @0x397d8; over a pending choice the live rate is kept.
+  // ORIGINAL-BUG P2-S10-R2-01: GameMenu_Close @ 0x49940 splits on
+  // EventMgr_isSelectPopup @ 0x397d8; over a pending choice the live rate is kept.
   if (menuOwnedInput && !menu.isOpen() && c.state.session.gameStarted && !overSelect) {
     installRoP2DefaultFrameRate();
     try { c.state.session.host.audio.handle({ type: 'gameFrameSetElement' }); } catch { /* expected: reducer */ }
@@ -770,20 +771,20 @@ function describeRop2MenuFramePlan(c, art, menuSnap, sessionSnap, keywordSwitche
     rosterIds: c.rop2.routeGameMenuCharRoster(true),
     seen: readKeywords,
     inGame: true,
-    charSwitch: (id) => getSwitchCharForMenu(c.rop2.session?.game, id),
+    charSwitch: /** @param {any} id */ (id) => getSwitchCharForMenu(c.rop2.session?.game, id),
     kwAccess: rop2KeywordAccessBytes(c),
     mapIndex: c.rop2.session.rop2RoomId ?? sessionSnap?.mapId,
     optValues: rop2MenuOptValues(c),
     ...rop2MiniMapExtras(c, art),
-    profileEnabled: (id) => rop2ProfileSwitchOf(c, id) !== 0,
-    profileSwitch: (id) => rop2ProfileSwitchOf(c, id),
+    profileEnabled: /** @param {any} id */ (id) => rop2ProfileSwitchOf(c, id) !== 0,
+    profileSwitch: /** @param {any} id */ (id) => rop2ProfileSwitchOf(c, id),
     charAction: profileAction,
     globalFrame: c.rop2.session?.gameFrameCount,
     activePen: c.state.menu.active.hfPen.color,
   };
   const ext = keywordSwitches === null
     ? { ...common, kwEnabled: () => false }
-    : { ...common, kwSwitch: keywordSwitches, kwEnabled: (id) => keywordSwitchEnabled(keywordSwitches.get(id)) };
+    : { ...common, kwSwitch: keywordSwitches, kwEnabled: /** @param {any} id */ (id) => keywordSwitchEnabled(keywordSwitches.get(id)) };
   return describeRoP2MenuDraw(menuSnap, sessionSnap, c.rop2.content, ext);
 }
 
@@ -810,7 +811,7 @@ function applyRop2MenuResolvedCell(c, audit) {
 }
 
 /**
- * ItemMenu_Render @0x587b0: EventMgr_drawEvtPopup(0x3c) — the item notify
+ * ItemMenu_Render @ 0x587b0: EventMgr_drawEvtPopup(0x3c) — the item notify
  * over the leaf, frame alpha 0x3c, arrow blink on the MainFrame counter.
  * @param {any} c
  * @param {any} drawOps
@@ -819,16 +820,16 @@ function applyRop2MenuResolvedCell(c, audit) {
  * @returns {void}
  */
 function paintRop2MenuEvtPopup(c, drawOps, menuArt, outAudit) {
-  const evtOp = drawOps.draws.find((d) => d.kind === 'evt-popup');
+  const evtOp = drawOps.draws.find(/** @param {any} d */ (d) => d.kind === 'evt-popup');
   if (!evtOp) return;
   try {
     const framePolicyOpt = readRop2MenuPolicy(c);
     const plan = describeRoP2AcquisitionDraw({ type: 0, itemId: evtOp.itemId }, {
-      ...c.rop2.content, itemById: (id) => c.rop2.content?.itemById?.get(id) ?? null,
-    }, c.rop2.session?.gameFrameCount ?? ROP2_DRAW_BACK.frame, { policy: framePolicyOpt });
-    plan.draws = plan.draws.map((d) => (d.kind === 'popup-frame' ? { ...d, alphaPct: evtOp.alphaPct } : d));
+      ...c.rop2.content, itemById: /** @param {any} id */ (id) => c.rop2.content?.itemById?.get(id) ?? null,
+    }, c.rop2.session?.gameFrameCount ?? ROP2_DRAW_BACK.frame, /** @type {any} */ ({ policy: framePolicyOpt }));
+    plan.draws = plan.draws.map(/** @param {any} d */ (d) => (d.kind === 'popup-frame' ? { ...d, alphaPct: evtOp.alphaPct } : d));
     outAudit.evtPopup = paintRoP2Acquisition(c.renderer.ctx, plan, { banks: menuArt.banks, font: menuArt.font, policy: framePolicyOpt });
-  } catch (error) {
+  } catch (/** @type {any} */ error) {
     c.canvas.dataset.rop2MenuError = String(error?.message ?? error);
   }
 }
@@ -883,8 +884,8 @@ async function closeRop2MenuEarlyIfStale(c, menuWasOpen, room) {
 }
 
 /**
- * The map-page split Render (MiniMap_Render @0x495a8 drawCancel precedes the
- * touch check @0x497f0 -> MiniMap_checkTouchPoint @0x47704).
+ * The map-page split Render (MiniMap_Render @ 0x495a8 drawCancel precedes the
+ * touch check @ 0x497f0 -> MiniMap_checkTouchPoint @ 0x47704).
  * @param {any} c
  * @param {{ ops: any, art: any, scheduled: boolean, touchSlot: any }} frame
  * @returns {Promise<void>}
@@ -975,7 +976,7 @@ async function renderRoP2MenuFrame(c, opts = {}) {
     resetRop2MenuSaveRunner(c);
     return;
   }
-  // GameMenu_drawBack @0x47fd4 in-game arm calls Map_drawMap @0x48048.
+  // GameMenu_drawBack @ 0x47fd4 in-game arm calls Map_drawMap @ 0x48048.
   const menuWasOpen = c.state.menu.active.isOpen();
   if (!menuWasOpen && rop2MenuSkipHolding(c)) {
     syncRop2MenuChrome(c);
@@ -1016,7 +1017,7 @@ function beginRop2MenuFramePlan(c, art, scheduled, touchSlot) {
   const sessionSnap = c.rop2.session.snapshot();
   const { keywordSwitches } = readRop2MenuKeywordState(c);
   const menuPolicyOpt = readRop2MenuPolicy(c);
-  // the element Render prologue (KeywordMenu_Render @0x5a84c clears _keyWordTab)
+  // the element Render prologue (KeywordMenu_Render @ 0x5a84c clears _keyWordTab)
   c.state.menu.active.beginRender({ scheduled }, { policy: menuPolicyOpt });
   const menuSnap = c.state.menu.active.snapshot();
   const profileAction = readRop2ProfilePortraitAction(c, menuSnap);
@@ -1042,13 +1043,13 @@ function beginRop2MenuFramePlan(c, art, scheduled, touchSlot) {
 function applyRoP2MenuItemEffects(c, intent) {
   const g = c.rop2.session.game;
   if (intent.initUseData && intent.type !== 'use') {
-    // GameData_initUseData @0x41fe4-@0x41ff8: only an armed _useData (>= 0)
-    // takes the Cursor_setItemCursor(-1,-1) @0x30280 arm.
+    // GameData_initUseData @ 0x41fe4-@ 0x41ff8: only an armed _useData (>= 0)
+    // takes the Cursor_setItemCursor(-1,-1) @ 0x30280 arm.
     const armedUse = Array.isArray(g.useData) && g.useData[0] >= 0;
     initUseData(g);
     if (armedUse) {
       c.rop2.session.cursorItem = -1;
-      // GameData_initUseData @0x41fd0 tails Cursor_setItemCursor(-1,-1):
+      // GameData_initUseData @ 0x41fd0 tails Cursor_setItemCursor(-1,-1):
       // the disarm also clears the live cursor mode byte (type 1 -> 0).
       c.rop2.setRoomCursorType?.(0);
     }
@@ -1063,7 +1064,7 @@ function applyRoP2MenuItemEffects(c, intent) {
 }
 
 /** processItemMerge / processItemDisAsm mode 0 (the GAME MENU path,
- *  @0x58008 / @0x57ec0): Item_removeItem by SLOT, Item_insertItem into the
+ * at 0x58008 / @ 0x57ec0): Item_removeItem by SLOT, Item_insertItem into the
  *  first hole, and NO QuickMenu_MergeDisasmSuc. */
 /**
  * @param {any} c
@@ -1072,7 +1073,7 @@ function applyRoP2MenuItemEffects(c, intent) {
  */
 function writeRop2MenuBag(c, intent) {
   const s = c.rop2.session;
-  s.game.itemSlots = intent.bag.filter((t) => Number.isInteger(t) && t !== -1).map((t) => t & 0xff);
+  s.game.itemSlots = intent.bag.filter(/** @param {any} t */ (t) => Number.isInteger(t) && t !== -1).map(/** @param {any} t */ (t) => t & 0xff);
   s.effects.push(intent.type === 'combine'
     ? { type: 'combine', mapId: s.mapId, consumed: [intent.heldType, intent.partnerType], result: intent.results?.[0] ?? -1, via: 'menu' }
     : { type: 'disassemble', mapId: s.mapId, disasmId: intent.row, consumed: intent.itemType, outputs: [...(intent.outputs ?? [])], via: 'menu' });
@@ -1080,7 +1081,7 @@ function writeRop2MenuBag(c, intent) {
 
 /**
  * ORIGINAL-BUG P2-S08-R5-01: NetMenu exit-root skips OptMenu_ifChangeThenSave
- * unless state-23 OK (@0x6ce44) ran OptMenu_saveFile.
+ * unless state-23 OK (@ 0x6ce44) ran OptMenu_saveFile.
  * @param {any} c
  * @returns {boolean} true when a pending or dirty option write was refused
  */
@@ -1096,7 +1097,7 @@ function persistRop2NetManageOptionsOnExit(c) {
   c.patchPolicy.patchFired({ id: 'ROP2-B11', site: 'NetMenu_clearKey:ingame-state6-persist-options' });
   ov.skipSaveOnExit = false;
   try {
-    const checked = ifChangeThenSave(ov.state);
+    const checked = /** @type {any} */ (ifChangeThenSave)(ov.state);
     return Boolean(checked.changed || c.rop2?.pendingProfileSave) && c.persistRoP2Profile?.() === false;
   } catch { return c.persistRoP2Profile?.() === false; }
 }
@@ -1152,7 +1153,7 @@ function mountRop2NetManageHandoffTitle(rop2Host, failNotice) {
 }
 
 /**
- * NetMenu_select @0x6cac4 / NetMenu_KeyPressed @0x6ce54: hand off from the
+ * NetMenu_select @ 0x6cac4 / NetMenu_KeyPressed @ 0x6ce54: hand off from the
  * in-game GameFrame to MenuFrame (main menu) without QuitGame side-effects.
  * @param {any} c
  * @param {any} handoffPlan
@@ -1201,7 +1202,7 @@ function applyRop2MenuSelectUseSlot(c, intent, plan) {
 }
 
 /**
- * U1 (ItemPop_setMergedItem @0x57300): the candidate table is read
+ * U1 (ItemPop_setMergedItem @ 0x57300): the candidate table is read
  * single-sided from the HELD mix bytes.
  * @param {any} c
  * @param {any} intent
@@ -1218,7 +1219,7 @@ function applyRop2MenuCombineSlots(c, intent, plan) {
   const cand = (mixCandidates(c.rop2.content, typeHeld) ?? []).find((option) => option.partner === typePartner);
   const recipe = cand ? c.rop2.content.recipeById.get(cand.recipeId) : null;
   if (!recipe) {
-    c.state.menu.active.showNotice(roP2MenuText(c.rop2.content, 7)); // 조합에 실패하였습니다 — ItemMenu state 3 @0x58828
+    c.state.menu.active.showNotice(roP2MenuText(c.rop2.content, 7)); // 조합에 실패하였습니다 — ItemMenu state 3 @ 0x58828
     return;
   }
   session.combineSlots(held, partner, { ...recipe, heldMix: c.rop2.content.itemById.get(typeHeld)?.mix ?? null });
@@ -1253,7 +1254,7 @@ function applyRop2MenuDisassembleSlot(c, intent, plan) {
  */
 function applyRop2MenuCharMenuSelect(c, plan) {
   c.rop2.session.charMenuSelect(plan.args[0]);
-  // ItemPop_setUseItemMode @0x588ac returns directly to GameFrame.
+  // ItemPop_setUseItemMode @ 0x588ac returns directly to GameFrame.
   installRoP2DefaultFrameRate();
   try { c.state.session.host.audio.handle({ type: 'gameFrameSetElement' }); } catch { /* expected: reducer */ }
 }
@@ -1287,14 +1288,14 @@ function applyRop2MenuTransferItem(c, plan) {
  */
 function applyRop2MenuKeywordView(c, plan) {
   const [cat, index] = plan.args;
-  const rows = (c.rop2.content?.keywords ?? []).filter((k) => k.category === cat);
+  const rows = (c.rop2.content?.keywords ?? []).filter(/** @param {any} k */ (k) => k.category === cat);
   const kw = rows[index];
   c.state.menu.active.showNotice(kw ? `${kw.subject}` : roP2MenuText(c.rop2.content, 32));
 }
 
 /**
  * QuitGame 예 -> _isMustRead=1 + SM_ReleaseBgSnd + LoadFrame_setLoadWhat(5)
- * @0x46354 -> MAIN MENU (census lw5 -> NF 3).
+ * at 0x46354 -> MAIN MENU (census lw5 -> NF 3).
  * @param {any} c
  * @returns {void}
  */
@@ -1308,7 +1309,7 @@ function applyRop2MenuQuitToMenu(c) {
     try { c.rop2VmFn('setSelectTimerPaused').call(c.rop2.session, false); } catch { /* expected: answered selects do not resume */ }
   }
   try { rop2Host.audio.handle({ type: 'title', phase: 'exit' }); } catch { /* expected: reducer */ }
-  c.canvas.dataset.rop2MenuLoadWhat = '5'; // LoadFrame_setLoadWhat(5) @0x46354
+  c.canvas.dataset.rop2MenuLoadWhat = '5'; // LoadFrame_setLoadWhat(5) @ 0x46354
   rop2Host.pendingLoadWhat3 = null;
   rop2Host.pendingLoadWhat5 = true;
   c.state.session.fx.lastMap = undefined;
@@ -1394,7 +1395,7 @@ async function executeRoP2MenuIntent(c, intent) {
   if (intent.type === 'netmanage-options') {
     // ROP2-B03: patched keeps the original dirty snapshot so closing
     // Options persists the edit; strict-original re-synchs the snapshot
-    // from the live values (OptMenu_synch @0x45a38), dropping the save.
+    // from the live values (OptMenu_synch @ 0x45a38), dropping the save.
     const patched = applyRoP2Patch(
       c.patchPolicy ?? getActiveRoP2PatchPolicy(),
       'ROP2-B03',
@@ -1411,7 +1412,7 @@ async function executeRoP2MenuIntent(c, intent) {
     applyRop2MenuQuitToMenu(c);
     return;
   }
-  // KeywordDscMenu_selectKeyword @0x58ebc marks an unread entry on open AND
+  // KeywordDscMenu_selectKeyword @ 0x58ebc marks an unread entry on open AND
   // on every entry step.
   if (Number.isInteger(plan.markKeywordRead)) {
     try { markKeywordReadOpen(c.rop2.session.game, plan.markKeywordRead); } catch { /* expected: bank not sized */ }
@@ -1435,15 +1436,15 @@ async function runRop2MenuFacade(c, intent, plan) {
     await applyRop2MenuItemFacade(c, intent, plan);
     await applyRop2MenuSessionFacade(c, intent, plan);
     c.canvas.dataset.rop2MenuError = '';
-  } catch (error) {
+  } catch (/** @type {any} */ error) {
     c.canvas.dataset.rop2MenuError = String(error?.message ?? error);
     c.rop2Status?.(`검은방 2 — 메뉴 동작 실패: ${String(error?.message ?? error)}`);
   }
 }
 
 /**
- * S21-04 / S22-V01: GameFrame_KeyProc @0x44ec4-0x4504c pauses both clocks and
- * synchronously calls GameMenu_OnMsgOpen @0x49ff4.
+ * S21-04 / S22-V01: GameFrame_KeyProc @ 0x44ec4-0x4504c pauses both clocks and
+ * synchronously calls GameMenu_OnMsgOpen @ 0x49ff4.
  * @param {any} c
  * @returns {void}
  */
@@ -1562,8 +1563,8 @@ function isRop2MenuLoadTokenStale(c, loadToken) {
 
 /**
  * The MENU key opens the overview: GameMenu_OnMsgOpen(-1) (both native callers
- * pass mvn r0,#0 @0x3d45c EventMgr / @0x45048 KeyProc); n>=0 goes straight
- * into the leaf (GameMenu_select(n) @0x4a058).
+ * pass mvn r0,#0 @ 0x3d45c EventMgr / @ 0x45048 KeyProc); n>=0 goes straight
+ * into the leaf (GameMenu_select(n) @ 0x4a058).
  * @param {any} c
  * @param {number} [tab]
  * @param {{ quick?: boolean }} [options]
@@ -1578,7 +1579,7 @@ async function openRop2NativeMenu(c, tab = -1, { quick = false } = {}) {
   if (loadToken) c.rop2.menuLoading = loadToken;
   // S07-01: GameMenu_OnMsgOpen calls no MyTimer setter — the live gameplay
   // rate persists under the notebook/QuickMenu.
-  rop2DrawBackOpen(); // [tick-fix] GameMenu_OnMsgOpen @0x4a020 seeds the sweep
+  rop2DrawBackOpen(); // [tick-fix] GameMenu_OnMsgOpen @ 0x4a020 seeds the sweep
   menu.open(tab, { quick });
   c.rop2?.session?.pausePlayTime?.(true);
   c.state.menu.lastResolvedCell = null;
@@ -1601,7 +1602,7 @@ async function openRop2NativeMenu(c, tab = -1, { quick = false } = {}) {
 }
 
 /**
- * The room must be idle: GameFrame_KeyProc @0x44ec8 only opens the notebook
+ * The room must be idle: GameFrame_KeyProc @ 0x44ec8 only opens the notebook
  * when no event/select/popup/queue owns the frame.
  * @param {any} c
  * @returns {boolean}
@@ -1616,7 +1617,7 @@ function readRop2RoomMenuOpenGate(c) {
 }
 
 /**
- * S22-V02: timerCB @0x68c60 paints the freshly installed GameMenu in the SAME
+ * S22-V02: timerCB @ 0x68c60 paints the freshly installed GameMenu in the SAME
  * callback before the GL FIFO delivers the parked key.
  * @param {any} c
  * @param {any} loadToken
@@ -1642,7 +1643,7 @@ async function finishRop2ColdMenuOpen(c, loadToken) {
 }
 
 /**
- * The '7' / '9' short menus (GameFrame_selectQuickMenu @0x42e1c/@0x42e34).
+ * The '7' / '9' short menus (GameFrame_selectQuickMenu @ 0x42e1c/@ 0x42e34).
  * @param {any} c
  * @param {string} key
  * @returns {Promise<string>}
@@ -1668,7 +1669,7 @@ async function openRop2ShortMenuOverSelect(c, tab) {
   c.rop2FoldSelectTimerWall();
   try {
     c.rop2VmFn('setSelectTimerPaused').call(c.rop2.session, true);
-  } catch (error) {
+  } catch (/** @type {any} */ error) {
     c.canvas.dataset.rop2HostError = String(error?.message ?? error);
   }
   const opened = await (typeof c.openRoP2SelectMenuOverSelect === 'function' ? c.openRoP2SelectMenuOverSelect(tab, { quick: true }) : openRop2SelectMenuOverSelect(c, tab, { quick: true }));
@@ -1694,7 +1695,7 @@ async function openRop2SelectMenuOverSelect(c, tab = -1, { quick = false, touchO
     try { c.rop2VmFn('setSelectTimerPaused').call(c.rop2.session, true); } catch { /* expected: caller may have paused */ }
     c.rop2VmFn('pauseGameTimer').call(c.rop2.session, true);
     if (loadToken) c.rop2.menuLoading = loadToken;
-    // EventMgr_KeyPressed @0x3d464/@0x3d348 installs GameMenu synchronously.
+    // EventMgr_KeyPressed @ 0x3d464/@ 0x3d348 installs GameMenu synchronously.
     rop2DrawBackOpen();
     // EventMgr_isSelectPopup holds: the root opens at elem[0] = 1.
     menu.open(tab, { quick, selectPopup: true });
@@ -1704,7 +1705,7 @@ async function openRop2SelectMenuOverSelect(c, tab = -1, { quick = false, touchO
     if (!loadToken) return true;
     await ensureRop2MenuArt(c);
     return await finishRop2ColdSelectMenuOpen(c, loadToken, { selectRef, selectId });
-  } catch (error) {
+  } catch (/** @type {any} */ error) {
     abortRop2StaleMenuLoad(c, loadToken);
     c.canvas.dataset.rop2MenuError = String(error?.message ?? error);
     return false;
@@ -1792,7 +1793,7 @@ async function runRop2MenuKeyTask(c, map) {
   rop2SyncMenuOptLeaf(c);
   // ORIGINAL-BUG P2-S10-R2-01: a notebook closed over a pending choice tails
   // EventMgr_OnMsgEvent only and never reaches GameFrame_SetElementFunc
-  // @0x432f4, so the 50 ms rate left by ShowNotify stays.
+  // @ 0x432f4, so the 50 ms rate left by ShowNotify stays.
   if (menuOwnedInput && !menu.isOpen() && c.state.session.gameStarted && !overSelect) {
     installRoP2DefaultFrameRate();
     try { c.state.session.host.audio.handle({ type: 'gameFrameSetElement' }); } catch { /* expected: reducer */ }
@@ -1835,11 +1836,11 @@ function deferRop2MenuKey(c, event) {
 }
 
 /**
- * GameMenu_Close @0x49940 tail-calls GameFrame_SetElementFunc @0x432f4
- * (@0x4997c) on the ordinary in-game close; that function re-arms the
- * situation badge whenever _isSituOn is set (@0x43320-0x43330), even when not
+ * GameMenu_Close @ 0x49940 tail-calls GameFrame_SetElementFunc @ 0x432f4
+ * (@ 0x4997c) on the ordinary in-game close; that function re-arms the
+ * situation badge whenever _isSituOn is set (@ 0x43320-0x43330), even when not
  * a single GameMenu_Render frame ran. ROP2-B21 resets the one global HF pen at
- * this boundary (HF_SetColor @0x52c50 / HF_Initialize @0x53074).
+ * this boundary (HF_SetColor @ 0x52c50 / HF_Initialize @ 0x53074).
  * @param {any} c
  * @returns {void}
  */
@@ -1869,19 +1870,19 @@ function createRop2NativeMenuInstance(c) {
     getCharRoster: (inGame = true) => c.rop2.routeGameMenuCharRoster(inGame),
     getContent: () => c.rop2.content,
     getSmsCount: () => rop2GetSmsCount(c),
-    onSmsCount: (val) => rop2SetSmsCount(c, val),
-    getKeywordCountByCat: (cat) => (c.rop2.content?.keywords ?? []).filter(
-      (k) => k.category === cat && keywordSwitchEnabled(rop2KeywordSwitchOf(c, k.id)),
+    onSmsCount: /** @param {any} val */ (val) => rop2SetSmsCount(c, val),
+    getKeywordCountByCat: /** @param {any} cat */ (cat) => (c.rop2.content?.keywords ?? []).filter(
+      /** @param {any} k */ (k) => k.category === cat && keywordSwitchEnabled(rop2KeywordSwitchOf(c, k.id)),
     ).length,
-    isKeywordEnabled: (id) => keywordSwitchEnabled(rop2KeywordSwitchOf(c, id)),
-    getKeywordSwitch: (id) => rop2KeywordSwitchOf(c, id),
-    getProfileSwitch: (id) => rop2ProfileSwitchOf(c, id),
+    isKeywordEnabled: /** @param {any} id */ (id) => keywordSwitchEnabled(rop2KeywordSwitchOf(c, id)),
+    getKeywordSwitch: /** @param {any} id */ (id) => rop2KeywordSwitchOf(c, id),
+    getProfileSwitch: /** @param {any} id */ (id) => rop2ProfileSwitchOf(c, id),
     hasRunSave: () => {
       const saves = c.state.session.host.saves;
       return saves.isExistKGData ? saves.isExistKGData() : saves.hasRunSave();
     },
     smsAgreeCount: () => c.state.session.host.saves.readSmsAgreeCount(),
-    onSmsAck: (count) => {
+    onSmsAck: /** @param {any} count */ (count) => {
       if (c.state.menu.optLeaf) c.state.menu.optLeaf.smsAck = true;
       return c.state.session.host.saves.saveSmsAgreeCount(count, c.rop2.session?.exportProfile?.() ?? null);
     },
@@ -1896,7 +1897,7 @@ function createRop2NativeMenuInstance(c) {
     onClearTouchPoint: () => {
       if (c.state.input.keyLatch) rop2TakeTouchPoint(c.state.input.keyLatch);
     },
-    networkCadence: (on) => c.rop2ApplyNetworkCadence(on),
+    networkCadence: /** @param {any} on */ (on) => c.rop2ApplyNetworkCadence(on),
   });
 }
 
@@ -1939,34 +1940,34 @@ function handleRop2MenuKeydown(c, event) {
 export function createRop2MenusHost(c) {
   if (!c.state.menu.active) c.state.menu.active = createRop2NativeMenuInstance(c);
   const api = {
-    publishRop2BandAudit: (room) => publishRop2BandAudit(c, room),
+    publishRop2BandAudit: /** @param {any} room */ (room) => publishRop2BandAudit(c, room),
     rop2KeywordAccessBytes: () => rop2KeywordAccessBytes(c),
-    rop2KeywordSwitchOf: (id) => rop2KeywordSwitchOf(c, id),
+    rop2KeywordSwitchOf: /** @param {any} id */ (id) => rop2KeywordSwitchOf(c, id),
     rop2GetSmsCount: () => rop2GetSmsCount(c),
-    rop2SetSmsCount: (count) => rop2SetSmsCount(c, count),
+    rop2SetSmsCount: /** @param {any} count */ (count) => rop2SetSmsCount(c, count),
     rop2QuickMenuArtBlocked: () => rop2QuickMenuArtBlocked(c),
     rop2MenuInheritsPlaytime: () => rop2MenuInheritsPlaytime(c),
-    rop2AccrueInheritedMenuPlaytime: (deltaMs) => rop2AccrueInheritedMenuPlaytime(c, deltaMs),
+    rop2AccrueInheritedMenuPlaytime: /** @param {any} deltaMs */ (deltaMs) => rop2AccrueInheritedMenuPlaytime(c, deltaMs),
     drainRoP2MenuTapQueue: () => drainRop2MenuTapQueue(c),
     ensureRoP2MenuArt: () => ensureRop2MenuArt(c),
     preloadRoP2MenuArt: () => preloadRop2MenuArt(c),
     loadRoP2MenuArt: () => loadRop2MenuArt(c),
-    ensureRoP2KeywordImage: (idx) => ensureRop2KeywordImage(c, idx),
-    rop2ProfileSwitchOf: (id) => rop2ProfileSwitchOf(c, id),
-    rop2MiniMapExtras: (art) => rop2MiniMapExtras(c, art),
+    ensureRoP2KeywordImage: /** @param {any} idx */ (idx) => ensureRop2KeywordImage(c, idx),
+    rop2ProfileSwitchOf: /** @param {any} id */ (id) => rop2ProfileSwitchOf(c, id),
+    rop2MiniMapExtras: /** @param {any} art */ (art) => rop2MiniMapExtras(c, art),
     syncRoP2MenuChrome: () => syncRop2MenuChrome(c),
     rop2MenuOptValues: () => rop2MenuOptValues(c),
     rop2MenuScheduledStep: () => rop2MenuScheduledStep(c),
     rop2SyncMenuOptLeaf: () => rop2SyncMenuOptLeaf(c),
-    renderRoP2MenuFrame: (opts) => renderRoP2MenuFrame(c, opts),
-    applyRoP2MenuItemEffects: (intent) => applyRoP2MenuItemEffects(c, intent),
-    writeRop2MenuBag: (intent) => writeRop2MenuBag(c, intent),
-    executeRoP2MenuIntent: (intent) => executeRoP2MenuIntent(c, intent),
-    openRoP2NativeMenu: (tab, options) => openRop2NativeMenu(c, tab, options),
-    openRoP2ShortMenu: (key) => openRop2ShortMenu(c, key),
-    openRoP2SelectMenuOverSelect: (tab, options) => openRop2SelectMenuOverSelect(c, tab, options),
+    renderRoP2MenuFrame: /** @param {any} opts */ (opts) => renderRoP2MenuFrame(c, opts),
+    applyRoP2MenuItemEffects: /** @param {any} intent */ (intent) => applyRoP2MenuItemEffects(c, intent),
+    writeRop2MenuBag: /** @param {any} intent */ (intent) => writeRop2MenuBag(c, intent),
+    executeRoP2MenuIntent: /** @param {any} intent */ (intent) => executeRoP2MenuIntent(c, intent),
+    openRoP2NativeMenu: /** @param {any} tab @param {any} options */ (tab, options) => openRop2NativeMenu(c, tab, options),
+    openRoP2ShortMenu: /** @param {any} key */ (key) => openRop2ShortMenu(c, key),
+    openRoP2SelectMenuOverSelect: /** @param {any} tab @param {any} options */ (tab, options) => openRop2SelectMenuOverSelect(c, tab, options),
     installRop2MenuKeyListener: () => installRop2MenuKeyListener(c),
-    handleRop2MenuKeydown: (event) => handleRop2MenuKeydown(c, event),
+    handleRop2MenuKeydown: /** @param {any} event */ (event) => handleRop2MenuKeydown(c, event),
   };
   Object.assign(c, api);
   return api;

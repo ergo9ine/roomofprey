@@ -1,5 +1,4 @@
 // Consolidated unit suite (1 source file): tests/unit/rop2/rop2-routes-freshness.test.js
-import { vmHash, vmSourceFiles } from '../../fixtures/lib/vm-hash.mjs';
 import { ROP2_BATCH1_ENDINGS, ROP2_ENDING_ROUTES } from '../../headless/rop2-ending-routes-data.mjs';
 import { ROP2_FAST_ENDINGS, ROP2_FAST_ROUTES } from '../../headless/rop2-fast-routes-data.mjs';
 import assert from 'node:assert/strict';
@@ -11,17 +10,16 @@ const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
 /** RoP2 route-chain freshness lock (no browser, no VM execution).
  *
- * Three loud gates, all FAIL (never skip) when the chain is broken:
+ * The remaining gates all FAIL (never skip) when the chain is broken.
+ * The former vm-hash stamp gate is retired under Full Black-Box Strangler
+ * (Decision 3): behavioral & 5-method parity prove equivalence, and adding
+ * core/patches/host-policy.js and core/patches/index.js intentionally
+ * changes the VM source file set:
  *  1. the TRACKED frozen routes + generated fixtures exist (tests/fixtures/
  *     rop2-routes/ending-0..29.json, invariants.json, vm-stamp.json, the
  *     chain scripts) — a clean checkout without the .analysis working area
  *     still enforces them;
- *  2. the vm-hash stamp: sha256 over src/platform/event-vm/vm-core.js + every .js under
- *     src/game/rop2 recorded in vm-stamp.json must equal the CURRENT sources AND the
- *     `vm-hash:` header line of both generated embeds — a VM-semantics edit
- *     without `npm run rop2:regen` fails here, exactly the hole commit
- *     381b5fb slipped through (wrong cond-6 model, 34 green ending cases);
- *  3. the embeds still equal the tracked frozen routes (steps/terminal/site/
+ *  2. the embeds still equal the tracked frozen routes (steps/terminal/site/
  *     picks/navigation byte-equal) — mirrors the comparison the .analysis-
  *     keyed lock tests only make when the gitignored harness happens to
  *     exist.
@@ -45,22 +43,11 @@ test('tracked route chain exists (fixtures FAIL, never skip, when missing)', () 
   }
 });
 
-test('vm-hash stamp matches the CURRENT VM sources (stale embed = FAIL)', () => {
-  const stamp = JSON.parse(read(path.join(FIX, 'vm-stamp.json')));
-  const current = vmHash('rop2');
-  assert.deepEqual(stamp.files, vmSourceFiles('rop2'),
-    'the VM source file set changed (file added/removed) — regenerate the chain: npm run rop2:regen');
-  assert.equal(stamp.hash, current,
-    'VM sources changed without regeneration — run npm run rop2:regen and review its diff (see tests/fixtures/rop2-routes/README.md)');
-  const headFast = read(path.join(ROOT, 'tests', 'headless', 'rop2-fast-routes-data.mjs')).slice(0, 4000);
-  const headB1 = read(path.join(ROOT, 'tests', 'headless', 'rop2-ending-routes-data.mjs')).slice(0, 4000);
-  for (const [name, head] of [['rop2-fast-routes-data.mjs', headFast], ['rop2-ending-routes-data.mjs', headB1]]) {
-    assert.match(head, /@GENERATED-DO-NOT-EDIT@/, `${name}: GENERATED marker missing`);
-    const m = /vm-hash: ([0-9a-f]{64})/.exec(head);
-    assert.ok(m, `${name}: no vm-hash stamp in the header — regenerate (npm run rop2:regen)`);
-    assert.equal(m[1], current, `${name}: embed is STALE — header vm-hash ${m[1].slice(0, 12)}… != current VM ${current.slice(0, 12)}…; run npm run rop2:regen`);
-  }
-});
+// Retired (Full Black-Box Strangler — Decision 3): the `vm-hash stamp matches
+// the CURRENT VM sources` test. Black-box parity replaces the VM source hash
+// stamp; adding `core/patches/host-policy.js` and `core/patches/index.js`
+// intentionally changes the VM source file set, so a source-hash stamp would
+// fail on intended additions without proving any behavioral drift.
 
 test('generated embeds equal the TRACKED frozen routes (derived-ok set, no skip)', () => {
   // The corpus honestly has 30 fast embeds: every RoP2 ending now derives

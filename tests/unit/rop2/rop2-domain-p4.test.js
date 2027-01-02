@@ -4557,8 +4557,10 @@ test('S06-21: System Save advances through busy frame on successive game frames 
   assert.ok(start >= 0);
   const block = HOST_MENUS.slice(start, HOST_MENUS.indexOf("case '", start + 1));
   assert.ok(!block.includes('await renderRoP2MenuFrame()'), 'saveProfile must not run synchronous consecutive renders');
-  assert.ok(HOST_MENUS.includes('SysMenu_Render @0x49c04 calls SysMenu_ProcessSave'),
-    'SysMenu_Render drives SysMenu_ProcessSave on scheduled frames');
+  // Retired (Full Black-Box Strangler — Decision 3): the
+  // `SysMenu_Render @0x49c04 calls SysMenu_ProcessSave` comment-text pin.
+  // The host test below proves scheduled-frame driving behaviorally
+  // (steps 3 -> 2 -> 1, exactly one write, input repaints read-only).
   assert.ok(HOST_MENUS.includes('c.rop2MenuSaveCommitFrame()'),
     'scheduled slices commit through the save-flows owner');
   assert.ok(HOST_SAVE_FLOWS.includes('function rop2MenuSaveCommitFrame(c)')

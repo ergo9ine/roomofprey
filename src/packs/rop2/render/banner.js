@@ -1,4 +1,5 @@
-/** Pack-2 (검은방 2) op48 map-title banner — GameFrame_drawTitle @0x43d44.
+// @ts-check
+/* Pack-2 (검은방 2) op48 map-title banner — GameFrame_drawTitle @0x43d44.
  *
  *  op48 (@0x3ec18) writes step 0 to [event+0x370] and loads the i/IMG_G_T
  *  bank (GameFrame_loadTitleImg @0x442fc, GOT slot 0x680); tickMovie case 48
@@ -59,7 +60,10 @@ export const ROP2_TITLE_BANNER = Object.freeze({
   lastPaint: 24, // step 25 terminates (@0x43e20) — 25 painted frames
 });
 
-/** The fullscreen-fade percent for a painted step, else null (terminate). */
+/** The fullscreen-fade percent for a painted step, else null (terminate).
+ * @param {number} step
+ * @returns {number | null}
+ */
 export function rop2TitleBannerPct(step) {
   if (!Number.isInteger(step) || step < 0 || step > ROP2_TITLE_BANNER.lastPaint) return null;
   if (step === 0) return 20; // moveq r8,#0x14 @0x43ddc
@@ -68,14 +72,21 @@ export function rop2TitleBannerPct(step) {
   return (step * -10 - 16) & 0xff; // mvn/mul/sub/and @0x43e04-0x43e10: 50/40/30/20/10/0
 }
 
-/** The 0x707070 rule percent (the sb arms @0x44028-0x4404c). */
+/** The 0x707070 rule percent (the sb arms 0x44028-0x4404c).
+ * @param {number} step
+ * @returns {number}
+ */
 export function rop2TitleBandPct(step) {
   if (step === 0 || step === 13) return 40; // moveq sb,#0x28 @0x44034 (+ beq @0x4403c)
   if (step === 1 || step === 12) return 60; // moveq sb,#0x3c @0x4404c
   return 100; // movne sb,#0x64 @0x44048
 }
 
-/** Floor-art anchor y for a card step (base CY-0x23 @0x44088 + slide). */
+/** Floor-art anchor y for a card step (base CY-0x23 0x44088 + slide).
+ * @param {number} step
+ * @param {number} cy
+ * @returns {number}
+ */
 export function rop2TitleArtY(step, cy) {
   if (step === 1) return cy - 28; // +7 @0x4428c
   if (step === 2) return cy - 24; // +11 @0x44268
@@ -83,7 +94,11 @@ export function rop2TitleArtY(step, cy) {
   return cy - 21; // +14 default @0x442bc
 }
 
-/** Room-title baseline y for a card step (base CY+0x15 @0x4408c + slide). */
+/** Room-title baseline y for a card step (base CY+0x15 0x4408c + slide).
+ * @param {number} step
+ * @param {number} cy
+ * @returns {number}
+ */
 export function rop2TitleTextY(step, cy) {
   if (step === 1) return cy + 15; // -6 @0x4428c
   if (step === 2) return cy + 10; // -11 @0x44268
@@ -91,7 +106,10 @@ export function rop2TitleTextY(step, cy) {
   return cy + 7; // -14 default @0x442bc
 }
 
-/** The G_T floor-art child: MiniMap_getFloor(s8(miniMapIdx)). */
+/** The G_T floor-art child: MiniMap_getFloor(s8(miniMapIdx)).
+ * @param {number} miniMapIdx
+ * @returns {number}
+ */
 export function rop2TitleBannerVariant(miniMapIdx) {
   return rop2MiniMapFloor(Number.isInteger(miniMapIdx) ? miniMapIdx : 0);
 }
@@ -103,12 +121,16 @@ export function rop2TitleBannerVariant(miniMapIdx) {
  * 2..7). `miniMapIdx` is the scene header b7 (s8, like ldrsb
  * _iMiniMapIdx); `roomTitle` the map's room-title string (no text op
  * without one — never invented). `lcd` carries the LIVE W/H words.
+ * @param {{step?: number, miniMapIdx?: number, roomTitle?: string | null, lcd?: {W?: number, H?: number} | null}} step
+ * @returns {ReadonlyArray<Record<string, any>>}
  */
 export function describeRoP2TitleBannerDraw({ step = -1, miniMapIdx = 0, roomTitle = null, lcd = null } = {}) {
   const B = ROP2_TITLE_BANNER;
   if (!Number.isInteger(step) || step < 0 || step > B.lastPaint) return Object.freeze([]);
-  const W = Number.isInteger(lcd?.W) && lcd.W > 0 ? lcd.W : 240;
-  const H = Number.isInteger(lcd?.H) && lcd.H > 0 ? lcd.H : 400;
+  const lcdW = lcd?.W;
+  const lcdH = lcd?.H;
+  const W = Number.isInteger(lcdW) && /** @type {number} */ (lcdW) > 0 ? /** @type {number} */ (lcdW) : 240;
+  const H = Number.isInteger(lcdH) && /** @type {number} */ (lcdH) > 0 ? /** @type {number} */ (lcdH) : 400;
   const cx = W >> 1; // ldrsh [lcdG,#0x48] (DM_Initialize W>>1 @0x37e50)
   const cy = H >> 1; // ldrsh [lcdG,#0x4a] (H>>1 @0x37e4c)
   // GameFrame_drawTitle @0x43e88..0x43ec8: fp = W > 240 ? trunc(W*100/240)+100 : 100
@@ -178,7 +200,7 @@ const BANNER_FLIP_MIRROR = Object.freeze({
   0x0c: Object.freeze([true, true]),
 });
 
-/**
+/*
  * Execute a banner plan. `art` = { banks: { 'i/IMG_G_T': [canvas...] },
  * font: { font, layout, drawPage } | null }. Fills run the 565-exact
  * dmFillRectAlphaRGB (pct 0 draws nothing, like the native @0x33d28 bne);
@@ -190,6 +212,12 @@ const BANNER_FLIP_MIRROR = Object.freeze({
  * staged bank lacks is named in `missing` (never remapped), a missing
  * font joins it as `font`, and the resolvable ops still paint. Returns
  * { painted, images, missing }.
+ */
+/**
+ * @param {Record<string, any>} op
+ * @param {{width: number, height: number}} img
+ * @param {{record: string}} B
+ * @returns {{record: string, child: any, anchor: number, scaleX: number, scaleY: number, dstW: number, dstH: number, rx: number, ry: number, flip: any, blend: any, alpha255: any}}
  */
 function normalizeBannerRasterMeta(op, img, B) {
   const scaleX = op.scaleX !== undefined ? op.scaleX : 100;
@@ -215,6 +243,13 @@ function normalizeBannerRasterMeta(op, img, B) {
   };
 }
 
+/**
+ * @param {Record<string, any>} ctx2d
+ * @param {ReturnType<typeof normalizeBannerRasterMeta>} meta
+ * @param {{width: number, height: number}} img
+ * @param {Array<Record<string, any>>} images
+ * @returns {void}
+ */
 function paintBannerEffectWide(ctx2d, meta, img, images) {
   const res = paintWidePartOp(ctx2d, {
     op: 'drawEffect', child: `${meta.record}[${meta.child}]`, left: meta.rx, top: meta.ry,
@@ -230,8 +265,15 @@ function paintBannerEffectWide(ctx2d, meta, img, images) {
   });
 }
 
+/**
+ * @param {Record<string, any>} ctx2d
+ * @param {ReturnType<typeof normalizeBannerRasterMeta>} meta
+ * @param {{width: number, height: number}} img
+ * @param {Array<Record<string, any>>} images
+ * @returns {void}
+ */
 function paintBannerEffectFallback(ctx2d, meta, img, images) {
-  const pair = BANNER_FLIP_MIRROR[meta.flip];
+  const pair = (/** @type {Record<number, any>} */ (BANNER_FLIP_MIRROR))[meta.flip];
   const mirrorX = pair ? pair[0] : false;
   const mirrorY = pair ? pair[1] : false;
   ctx2d.save();
@@ -247,6 +289,15 @@ function paintBannerEffectFallback(ctx2d, meta, img, images) {
   });
 }
 
+/**
+ * @param {Record<string, any>} ctx2d
+ * @param {Record<string, any>} op
+ * @param {any} bank
+ * @param {boolean} canPixels
+ * @param {Array<Record<string, any>>} images
+ * @param {string[]} missing
+ * @returns {number}
+ */
 function paintBannerRasterOp(ctx2d, op, bank, canPixels, images, missing) {
   const B = ROP2_TITLE_BANNER;
   const list = Array.isArray(bank) ? bank : (bank ? [bank] : []);
@@ -267,6 +318,37 @@ function paintBannerRasterOp(ctx2d, op, bank, canPixels, images, missing) {
   return 1;
 }
 
+/** One text op (lifted out of paintRoP2TitleBanner): the bundle-font centred
+ *  draw; returns 1 painted, 0 when the font/line is missing (named).
+ * @param {Record<string, any>} ctx2d
+ * @param {Record<string, any>} op
+ * @param {any} font
+ * @param {Array<Record<string, any>>} images
+ * @param {string[]} missing
+ * @returns {number}
+ */
+function paintBannerTextOp(ctx2d, op, font, images, missing) {
+  const B = ROP2_TITLE_BANNER;
+  if (!font?.font || typeof font.layout !== 'function' || typeof font.drawPage !== 'function') {
+    missing.push('font');
+    return 0;
+  }
+  const text = String(op.text ?? '');
+  const laid = font.layout(text, { font: font.font, width: 1000, maxLines: 1, defaultColor: op.color ?? B.textColor });
+  const line = laid?.pages?.[0]?.lines?.[0];
+  if (!line) { missing.push('font:empty-line'); return 0; }
+  const left = op.anchor === 1 ? op.x - (rop2HfGetWidth(text) >> 1) : op.x; // HF_DrawItemTextAnchorH2 @0x547c4..0x547e4 + HF_GetWidth2 @0x523cc
+  font.drawPage(ctx2d, font.font, { lines: [{ ...line, lineIndex: 0 }] }, left, op.y, {});
+  images.push({ kind: 'text', text, x: op.x, y: op.y, left, anchor: op.anchor ?? 1, color: op.color ?? B.textColor });
+  return 1;
+}
+
+/**
+ * @param {Record<string, any>} ctx2d
+ * @param {Array<Record<string, any>>} ops
+ * @param {Record<string, any>} [art]
+ * @returns {{painted: number, images: ReadonlyArray<Record<string, any>>, missing: ReadonlyArray<string>}}
+ */
 export function paintRoP2TitleBanner(ctx2d, ops, art = {}) {
   if (!ctx2d || typeof ctx2d.fillRect !== 'function') {
     throw new TypeError('rop2 banner paint: a 2D context is required');
@@ -275,8 +357,8 @@ export function paintRoP2TitleBanner(ctx2d, ops, art = {}) {
   const banks = art?.banks ?? {};
   const bank = banks[B.record] ?? null;
   const font = art?.font ?? null;
-  const missing = [];
-  const images = [];
+  const missing = /** @type {string[]} */ ([]);
+  const images = /** @type {Array<Record<string, any>>} */ ([]);
   let painted = 0;
   const canPixels = typeof ctx2d.getImageData === 'function' && typeof ctx2d.putImageData === 'function';
   for (const op of ops ?? []) {
@@ -287,18 +369,7 @@ export function paintRoP2TitleBanner(ctx2d, ops, art = {}) {
     } else if (op.kind === 'effect' || op.kind === 'gbm') {
       painted += paintBannerRasterOp(ctx2d, op, bank, canPixels, images, missing);
     } else if (op.kind === 'text') {
-      if (!font?.font || typeof font.layout !== 'function' || typeof font.drawPage !== 'function') {
-        missing.push('font');
-        continue;
-      }
-      const text = String(op.text ?? '');
-      const laid = font.layout(text, { font: font.font, width: 1000, maxLines: 1, defaultColor: op.color ?? B.textColor });
-      const line = laid?.pages?.[0]?.lines?.[0];
-      if (!line) { missing.push('font:empty-line'); continue; }
-      const left = op.anchor === 1 ? op.x - (rop2HfGetWidth(text) >> 1) : op.x; // HF_DrawItemTextAnchorH2 @0x547c4..0x547e4 + HF_GetWidth2 @0x523cc
-      font.drawPage(ctx2d, font.font, { lines: [{ ...line, lineIndex: 0 }] }, left, op.y, {});
-      painted += 1;
-      images.push({ kind: 'text', text, x: op.x, y: op.y, left, anchor: op.anchor ?? 1, color: op.color ?? B.textColor });
+      painted += paintBannerTextOp(ctx2d, op, font, images, missing);
     } else {
       missing.push(`op:${op.kind ?? 'unknown'}`);
     }

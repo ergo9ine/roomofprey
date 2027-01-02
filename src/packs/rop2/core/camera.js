@@ -1,10 +1,11 @@
+// @ts-check
 /** GAME-PACK 2 (RoP2) scripted CAMERA and CURSOR moves — pure, mutable-block
  * mirrors of the native routines in `libroomofprey2.arm32` (text VA == file
  * offset). Every routine works on one context:
  *
- *   ctx.cam  — the calloc'd camera block (`_iIDCamera`, Map_loadMap @0x60fa8
+ *   ctx.cam  — the calloc'd camera block (`_iIDCamera`, Map_loadMap 0x60fa8
  *              `MC_knlCalloc(0x64)`), i.e. the VM's `camFx`:
- *                state   _iCameraState (Map_setCameraState @0x5c4a8 — a
+ *                state   _iCameraState (Map_setCameraState 0x5c4a8 — a
  *                        separate global, GOT+0x7d4)
  *                camX/camY          [+0x14]/[+0x16] s16 live camera
  *                nextX/nextY        [+0x18]/[+0x1a] s16 smooth target (state 1)
@@ -24,11 +25,11 @@
  *              and `cam.view`, the Map_initVar words [+0x0..+0x12, +0x20/+0x21]
  *              { dpX, dpY, showX, showY, showW, showH, maxCamX, maxCamY,
  *                scrollX, scrollY, mapW, mapH } (mapW/mapH = [_iIDMap]+0/+2).
- *   ctx.cur  — the cursor block (`_iIDCursor`, Cursor_loadRes @0x322c4
+ *   ctx.cur  — the cursor block (`_iIDCursor`, Cursor_loadRes 0x322c4
  *              `MC_knlCalloc(0x24)`): x/y [+0xa]/[+0xc], targetX/targetY
  *              [+0xe]/[+0x10], moving [+0x1f], step [+0x22] (s8), and the
  *              dead band minX/maxX/minY/maxY [+0x2]/[+0x4]/[+0x6]/[+0x8]
- *              (Cursor_initValue @0x31278-0x312d0).
+ *              (Cursor_initValue 0x31278-0x312d0).
  *   ctx.skip — `_eventManager+0x17` (the movie-skip byte every routine reads).
  *
  * Cursor_moveX/Y end with Cursor_checkMapEdge + Cursor_checkObject and
@@ -45,15 +46,43 @@
 
 import { applyRoP2Patch, resolveRoP2PatchPolicy } from './patches/policy.js';
 
+/**
+ * @typedef {ReturnType<typeof resolveRoP2PatchPolicy>} Rop2Policy
+ * @typedef {{ dpX: number, dpY: number, showX: number, showY: number, showW: number, showH: number, maxCamX: number, maxCamY: number, scrollX: number, scrollY: number, mapW: number, mapH: number }} Rop2CameraView
+ * @typedef {{ camX: number, camY: number, dp?: { x?: number, y?: number } | null, showX: number, showY: number, showW: number, showH: number, maxCamX: number, maxCamY: number, scrollX: number, scrollY: number, mapW: number, mapH: number, [key: string]: any }} Rop2CameraViewInput
+ * @typedef {{ view: Rop2CameraView, camX: number, camY: number, nextX: number, nextY: number, zoomX: number, zoomY: number, phase: number, zoomHold: number, flashLight: number, smoothSpeed: number, zoomSpeed: number, zoomOutTarget: number, zoomRadius: number, flashRadius: number, flashStep: number, state?: number, count?: number, effOn?: number, [key: string]: any }} Rop2CamCells
+ * @typedef {{ x: number, y: number, targetX: number, targetY: number, moving: number, step: number, recentered: boolean, minX: number, maxX: number, minY: number, maxY: number, [key: string]: any }} Rop2CursorBlock
+ * @typedef {{ cam: Rop2CamCells, cur: Rop2CursorBlock, skip: boolean, policy?: Rop2Policy | null, [key: string]: any }} Rop2CameraCtx
+ */
+
+/**
+ * @param {any} v value to sign-extend
+ * @returns {number} signed 8-bit view of the low byte
+ */
 export const s8 = (v) => ((v & 0xff) << 24) >> 24;
+/**
+ * @param {any} v value to sign-extend
+ * @returns {number} signed 16-bit view of the low word
+ */
 export const s16 = (v) => ((v & 0xffff) << 16) >> 16;
+/**
+ * @param {any} v value to mask
+ * @returns {number} low unsigned byte
+ */
 const u8 = (v) => v & 0xff;
 /** __divsi3 (C truncation). The corpus never divides by zero (op6 n = 5,
- *  op8 speed 5/20); a zero divisor returns 0 by port convention. */
+ *  op8 speed 5/20); a zero divisor returns 0 by port convention.
+ * @param {number} a dividend
+ * @param {number} b divisor
+ * @returns {number} truncating quotient (0 on a zero divisor)
+ */
 const idiv = (a, b) => (b === 0 ? 0 : Math.trunc(a / b));
 
-/** Map_initVar @0x5c334 words the camera routines read (a zero block when no
- *  map is loaded: every move is then clamped to 0). */
+/** Map_initVar 0x5c334 words the camera routines read (a zero block when no
+ *  map is loaded: every move is then clamped to 0).
+ * @param {Rop2CameraViewInput | null} [view] Map_initVar words, or null for a zero block
+ * @returns {Rop2CameraView} camera view words
+ */
 export function createCameraView(view = null) {
   if (!view) {
     return {
@@ -71,8 +100,11 @@ export function createCameraView(view = null) {
   };
 }
 
-/** The camera-move cells of a fresh calloc'd block (Map_loadMap @0x60fa8),
- *  camX/camY seeded by Map_initVar (@0x5c3f0/@0x5c468, @0x5c414/@0x5c48c). */
+/** The camera-move cells of a fresh calloc'd block (Map_loadMap 0x60fa8),
+ *  camX/camY seeded by Map_initVar (0x5c3f0/0x5c468, 0x5c414/0x5c48c).
+ * @param {Rop2CameraViewInput | null} [view] Map_initVar words, or null
+ * @returns {Rop2CamCells} fresh camera-move cells
+ */
 export function createCameraMoveCells(view = null) {
   return {
     view: createCameraView(view),
@@ -92,10 +124,14 @@ export function createCameraMoveCells(view = null) {
   };
 }
 
-/** Cursor_initValue @0x3126c position half: the dead band
- *  (+2 = 40 @0x31278, +4 = showW-40 @0x312b0, +6 = 20 @0x312b8, +8 =
- *  showH-20 @0x312d0), Cursor_moveCenter(0) @0x312d4, [+0x1f] = 0 @0x31308,
- *  [+0x22] = 5 @0x31338. */
+/** Cursor_initValue 0x3126c position half: the dead band
+ *  (+2 = 40 0x31278, +4 = showW-40 0x312b0, +6 = 20 0x312b8, +8 =
+ *  showH-20 0x312d0), Cursor_moveCenter(0) 0x312d4, [+0x1f] = 0 0x31308,
+ *  [+0x22] = 5 0x31338.
+ * @param {Rop2CamCells} cam camera-move cells
+ * @param {Rop2Policy | null} [policy] patch policy
+ * @returns {Rop2CursorBlock} fresh cursor block
+ */
 export function createCursorBlock(cam, policy = null) {
   const v = cam.view;
   const cur = {
@@ -107,14 +143,21 @@ export function createCursorBlock(cam, policy = null) {
   return cur;
 }
 
-/** Map_setCameraEffOff @0x5c4c8: [+0x2c] := 0, then Map_setCameraState(0). */
+/** Map_setCameraEffOff 0x5c4c8: [+0x2c] := 0, then Map_setCameraState(0).
+ * @param {Rop2CamCells} cam camera-move cells (mutated)
+ * @returns {void}
+ */
 export function mapSetCameraEffOff(cam) {
   cam.effOn = 0;
   cam.state = 0;
 }
 
-/** Map_moveCameraX @0x5c580: only while [+0x20] scrolls; v = d + camX,
- *  v <= 0 → 0 (@0x5c5b4), v < maxCamX → v (@0x5c5d4), else maxCamX. */
+/** Map_moveCameraX 0x5c580: only while [+0x20] scrolls; v = d + camX,
+ *  v <= 0 → 0 (0x5c5b4), v < maxCamX → v (0x5c5d4), else maxCamX.
+ * @param {Rop2CamCells} cam camera-move cells (mutated)
+ * @param {number} d camera delta in pixels
+ * @returns {void}
+ */
 export function mapMoveCameraX(cam, d) {
   if (!cam.view.scrollX) return;
   const v = d + s16(cam.camX);
@@ -123,7 +166,11 @@ export function mapMoveCameraX(cam, d) {
   else cam.camX = s16(cam.view.maxCamX);
 }
 
-/** Map_moveCameraY @0x5c5e8 ([+0x21] gate, @0x5c634 `addle`). */
+/** Map_moveCameraY 0x5c5e8 ([+0x21] gate, 0x5c634 `addle`).
+ * @param {Rop2CamCells} cam camera-move cells (mutated)
+ * @param {number} d camera delta in pixels
+ * @returns {void}
+ */
 export function mapMoveCameraY(cam, d) {
   if (!cam.view.scrollY) return;
   const v = d + s16(cam.camY);
@@ -132,8 +179,13 @@ export function mapMoveCameraY(cam, d) {
   else cam.camY = s16(cam.view.maxCamY);
 }
 
-/** Map_setNextCameraXY @0x5c4f4: clamp the smooth target into
- *  [0, maxCam] per scrolling axis; a non-scrolling axis stores 0. */
+/** Map_setNextCameraXY 0x5c4f4: clamp the smooth target into
+ *  [0, maxCam] per scrolling axis; a non-scrolling axis stores 0.
+ * @param {Rop2CamCells} cam camera-move cells (mutated)
+ * @param {number} x smooth target X
+ * @param {number} y smooth target Y
+ * @returns {void}
+ */
 export function mapSetNextCameraXY(cam, x, y) {
   const v = cam.view;
   if (!v.scrollX) cam.nextX = 0;
@@ -146,15 +198,24 @@ export function mapSetNextCameraXY(cam, x, y) {
   else cam.nextY = s16(v.maxCamY);
 }
 
-/** Map_reviseCameraX/Y @0x5cf48/@0x5cf88: clamp(v + off, 0, maxCam). */
+/** Map_reviseCameraX/Y 0x5cf48/0x5cf88: clamp(v + off, 0, maxCam).
+ * @param {number} v base value
+ * @param {number} off offset
+ * @param {number} max clamp maximum
+ * @returns {number} clamped s16 value
+ */
 function mapReviseCamera(v, off, max) {
   const r = v + off;
   if (r < 0) return 0;
   return r <= s16(max) ? s16(r) : s16(max);
 }
 
-/** Map_setRadius @0x5c754: arg 2 → 50, 5 → 25, 10 → 20, 20 → 10 into
- *  [+0x34]; any other arg leaves it (the @0x5c7cc default arm). */
+/** Map_setRadius 0x5c754: arg 2 → 50, 5 → 25, 10 → 20, 20 → 10 into
+ *  [+0x34]; any other arg leaves it (the 0x5c7cc default arm).
+ * @param {Rop2CamCells} cam camera-move cells (mutated)
+ * @param {number} n radius selector (2/5/10/20)
+ * @returns {void}
+ */
 export function mapSetRadius(cam, n) {
   if (n === 2) cam.zoomRadius = 50;
   else if (n === 5) cam.zoomRadius = 25;
@@ -163,7 +224,12 @@ export function mapSetRadius(cam, n) {
 }
 
 /** The focus point → camera origin shared by ops 1/2/3: Map_revise* of
- *  (x - (showW>>1), y - (showH>>1)) (@0x5e3e4-0x5e410). */
+ *  (x - (showW>>1), y - (showH>>1)) (0x5e3e4-0x5e410).
+ * @param {Rop2CamCells} cam camera-move cells
+ * @param {number} x focus X
+ * @param {number} y focus Y
+ * @returns {{ X: number, Y: number }} revised camera origin
+ */
 function focusOrigin(cam, x, y) {
   const v = cam.view;
   return {
@@ -172,9 +238,12 @@ function focusOrigin(cam, x, y) {
   };
 }
 
-/** Cursor_checkCursorInsideMap @0x305bc: the cursor sits inside the
+/** Cursor_checkCursorInsideMap 0x305bc: the cursor sits inside the
  *  camera's dead band (an edge of the scroll range widens it to the show
- *  box), both bounds inclusive (Cursor_checkInside @0x3030c). */
+ *  box), both bounds inclusive (Cursor_checkInside 0x3030c).
+ * @param {Rop2CameraCtx} ctx camera/cursor context
+ * @returns {boolean} true when the cursor sits inside the dead band
+ */
 export function cursorCheckInsideMap(ctx) {
   const { cam, cur } = ctx;
   const v = cam.view;
@@ -190,9 +259,14 @@ export function cursorCheckInsideMap(ctx) {
   return !(y > hiY + camY || y < loY + camY);
 }
 
-/** Cursor_moveCenter(check) @0x311d0: with check != 0 an inside cursor
+/** Cursor_moveCenter(check) 0x311d0: with check != 0 an inside cursor
  *  stays; else x = camX + DPX + (showW>>1), y = camY + DPY + (showH>>1)
- *  (@0x31224/@0x31254 — DP words, not the show origin). */
+ *  (0x31224/0x31254 — DP words, not the show origin).
+ * @param {Rop2CameraCtx} ctx camera/cursor context (mutated)
+ * @param {number | boolean} check nonzero keeps an inside cursor
+ * @param {{ policy?: Rop2Policy | null } | null} [opts] optional patch policy
+ * @returns {boolean} true when the cursor was re-centred
+ */
 export function cursorMoveCenter(ctx, check, opts = null) {
   const { cam, cur } = ctx;
   if (check && cursorCheckInsideMap(ctx)) return false;
@@ -214,10 +288,14 @@ export function cursorMoveCenter(ctx, check, opts = null) {
   return true;
 }
 
-/** Cursor_moveX @0x316b0 (mode-0 camera arm): right of the dead band the
- *  camera scrolls first (@0x31774), then x clamps to mapW-8 (@0x3178c); in
- *  the band x += dx unclamped (@0x316e8); leftwards the band test runs
- *  without the scroll gate and x clamps to >= 9 (@0x31838). */
+/** Cursor_moveX 0x316b0 (mode-0 camera arm): right of the dead band the
+ *  camera scrolls first (0x31774), then x clamps to mapW-8 (0x3178c); in
+ *  the band x += dx unclamped (0x316e8); leftwards the band test runs
+ *  without the scroll gate and x clamps to >= 9 (0x31838).
+ * @param {Rop2CameraCtx} ctx camera/cursor context (mutated)
+ * @param {number} dx cursor delta X
+ * @returns {void}
+ */
 export function cursorMoveX(ctx, dx) {
   const { cam, cur } = ctx;
   cur.recentered = false; // @0x316f4/0x316fc runs checkMapEdge + checkObject
@@ -246,8 +324,12 @@ export function cursorMoveX(ctx, dx) {
   cur.x = s16(x < 9 ? 9 : x);
 }
 
-/** Cursor_moveY @0x31364 — Cursor_moveX's Y twin: maxY [+8], minY [+6],
- *  clamp mapH-8 (@0x31454) / >= 8 (@0x314ec). */
+/** Cursor_moveY 0x31364 — Cursor_moveX's Y twin: maxY [+8], minY [+6],
+ *  clamp mapH-8 (0x31454) / >= 8 (0x314ec).
+ * @param {Rop2CameraCtx} ctx camera/cursor context (mutated)
+ * @param {number} dy cursor delta Y
+ * @returns {void}
+ */
 export function cursorMoveY(ctx, dy) {
   const { cam, cur } = ctx;
   cur.recentered = false; // @0x313a8/0x313b0 runs checkMapEdge + checkObject
@@ -276,13 +358,27 @@ export function cursorMoveY(ctx, dy) {
   cur.y = s16(y < 8 ? 8 : y);
 }
 
-/** Cursor_moveDirectX/Y @0x32174/@0x315cc: moveX/Y(s16(v - pos)). */
+/** Cursor_moveDirectX/Y 0x32174/0x315cc: moveX/Y(s16(v - pos)).
+ * @param {Rop2CameraCtx} ctx camera/cursor context (mutated)
+ * @param {number} x target cursor X
+ * @returns {void}
+ */
 export function cursorMoveDirectX(ctx, x) { cursorMoveX(ctx, s16(x - ctx.cur.x)); }
+/**
+ * @param {Rop2CameraCtx} ctx camera/cursor context (mutated)
+ * @param {number} y target cursor Y
+ * @returns {void}
+ */
 export function cursorMoveDirectY(ctx, y) { cursorMoveY(ctx, s16(y - ctx.cur.y)); }
 
-/** op1 — Map_setEvtDirectCamera @0x5e3c8 (via EventMgr_setMovePos @0x3b328):
+/** op1 — Map_setEvtDirectCamera 0x5e3c8 (via EventMgr_setMovePos 0x3b328):
  *  state 2 with the pending DELTA in [+0x18]/[+0x1a] and [+0x2c] = 1; under
- *  skip the move lands at once and the cursor re-centres (@0x5e460). */
+ *  skip the move lands at once and the cursor re-centres (0x5e460).
+ * @param {Rop2CameraCtx} ctx camera/cursor context (mutated)
+ * @param {number} x focus X
+ * @param {number} y focus Y
+ * @returns {void}
+ */
 export function mapSetEvtDirectCamera(ctx, x, y) {
   const { cam } = ctx;
   const { X, Y } = focusOrigin(cam, x, y);
@@ -298,10 +394,16 @@ export function mapSetEvtDirectCamera(ctx, x, y) {
   cursorMoveCenter(ctx, 1);
 }
 
-/** op2 — Map_setEvtSmoothCamera @0x5e244: speed 2/5/10/20 → [+0x30] =
- *  20/10/5/2 px per frame (@0x5e380/@0x5e394/@0x5e3a8/@0x5e30c; any other
+/** op2 — Map_setEvtSmoothCamera 0x5e244: speed 2/5/10/20 → [+0x30] =
+ *  20/10/5/2 px per frame (0x5e380/0x5e394/0x5e3a8/0x5e30c; any other
  *  speed keeps the stale byte), Map_setSmoothCamera → state 1 + the clamped
- *  target, [+0x2c] = 1. Skip: move at once + Cursor_moveCenter(1). */
+ *  target, [+0x2c] = 1. Skip: move at once + Cursor_moveCenter(1).
+ * @param {Rop2CameraCtx} ctx camera/cursor context (mutated)
+ * @param {number} x focus X
+ * @param {number} y focus Y
+ * @param {number} speed smooth speed selector
+ * @returns {void}
+ */
 export function mapSetEvtSmoothCamera(ctx, x, y, speed) {
   const { cam } = ctx;
   const { X, Y } = focusOrigin(cam, x, y);
@@ -320,10 +422,16 @@ export function mapSetEvtSmoothCamera(ctx, x, y, speed) {
   cursorMoveCenter(ctx, 1);
 }
 
-/** op3 — Map_setZoomIn @0x5dfd8: spotlight centre [+0x1c]/[+0x1e] = (x, y)
+/** op3 — Map_setZoomIn 0x5dfd8: spotlight centre [+0x1c]/[+0x1e] = (x, y)
  *  raw, camera delta to the revised origin, [+0x27] = 2, [+0x28] = 0,
  *  [+0x31] = speed, Map_setRadius(speed), state 11. Skip: move + [+0x2e] = 1
- *  + Cursor_moveCenter(1) (@0x5e098-0x5e0dc). */
+ *  + Cursor_moveCenter(1) (0x5e098-0x5e0dc).
+ * @param {Rop2CameraCtx} ctx camera/cursor context (mutated)
+ * @param {number} x spotlight centre X
+ * @param {number} y spotlight centre Y
+ * @param {number} speed zoom speed/radius selector
+ * @returns {void}
+ */
 export function mapSetZoomIn(ctx, x, y, speed) {
   const { cam } = ctx;
   cam.zoomY = s16(y); // @0x5dffc
@@ -346,9 +454,13 @@ export function mapSetZoomIn(ctx, x, y, speed) {
   cursorMoveCenter(ctx, 1);
 }
 
-/** op4 — Map_setZoomOut @0x5c820: skip only drops the spotlight latch
- *  (@0x5c854); else Map_setRadius(n), [+0x27] = 0, [+0x32] = n, [+0x2e] = 0,
- *  state 12, [+0x2c] = 1. */
+/** op4 — Map_setZoomOut 0x5c820: skip only drops the spotlight latch
+ *  (0x5c854); else Map_setRadius(n), [+0x27] = 0, [+0x32] = n, [+0x2e] = 0,
+ *  state 12, [+0x2c] = 1.
+ * @param {Rop2CameraCtx} ctx camera/cursor context (mutated)
+ * @param {number} n zoom-out count/radius selector
+ * @returns {void}
+ */
 export function mapSetZoomOut(ctx, n) {
   const { cam } = ctx;
   if (ctx.skip) { cam.zoomHold = 0; return; }
@@ -360,16 +472,25 @@ export function mapSetZoomOut(ctx, n) {
   cam.effOn = 1; // @0x5c888
 }
 
-/** op5 — Map_setFlashLight @0x5ce64 (EventMgr_setParam1 case 5 @0x3b14c,
- *  on = (byte == 1)): [+0x2f] = on, [+0x38] = 60. */
+/** op5 — Map_setFlashLight 0x5ce64 (EventMgr_setParam1 case 5 0x3b14c,
+ *  on = (byte == 1)): [+0x2f] = on, [+0x38] = 60.
+ * @param {Rop2CameraCtx} ctx camera/cursor context (mutated)
+ * @param {number | boolean} on flashlight on flag
+ * @returns {void}
+ */
 export function mapSetFlashLight(ctx, on) {
   ctx.cam.flashLight = u8(on);
   ctx.cam.flashRadius = 60;
 }
 
-/** op6 — Map_setFlashLightZoom @0x5ce90: [+0x2f] = 1; skip snaps the radius
+/** op6 — Map_setFlashLightZoom 0x5ce90: [+0x2f] = 1; skip snaps the radius
  *  (on ? 40 : 60); else [+0x27] = n, [+0x2c] = 1, [+0x3a] = (on ? -20 : 20)/n,
- *  state 17. */
+ *  state 17.
+ * @param {Rop2CameraCtx} ctx camera/cursor context (mutated)
+ * @param {number | boolean} on flashlight on flag
+ * @param {number} n ramp frame count
+ * @returns {void}
+ */
 export function mapSetFlashLightZoom(ctx, on, n) {
   const { cam } = ctx;
   cam.flashLight = 1; // @0x5ceb8
@@ -380,11 +501,18 @@ export function mapSetFlashLightZoom(ctx, on, n) {
   cam.state = 17; // @0x5cf04
 }
 
-/** op8 — Cursor_setNextMove(mode, x, y, speed) @0x31aa8: [+0x1f] = mode;
+/** op8 — Cursor_setNextMove(mode, x, y, speed) 0x31aa8: [+0x1f] = mode;
  *  mode 1 clamps the target into [9, mapW-8] x [8, mapH-8] (-999 passes),
  *  and the per-frame STEP [+0x22] = max(|dy|/speed, |dx|/speed) (speed is
  *  a frame count), then Map_setEffOn(1). Skip lands the move at once and
- *  clears both flags (@0x31af4-0x31b48). */
+ *  clears both flags (0x31af4-0x31b48).
+ * @param {Rop2CameraCtx} ctx camera/cursor context (mutated)
+ * @param {number} mode cursor move mode
+ * @param {number} x target X (-999 passes unclamped)
+ * @param {number} y target Y (-999 passes unclamped)
+ * @param {number} speed frame-count divisor for the step
+ * @returns {void}
+ */
 export function cursorSetNextMove(ctx, mode, x, y, speed) {
   const { cam, cur } = ctx;
   const v = cam.view;
@@ -419,14 +547,20 @@ export function cursorSetNextMove(ctx, mode, x, y, speed) {
   cam.effOn = 0; // Map_setEffOn(0) @0x31b48
 }
 
-/** Cursor_isCursorMoving @0x3022c: [+0x1f] == 1. */
+/** Cursor_isCursorMoving 0x3022c: [+0x1f] == 1.
+ * @param {Rop2CursorBlock} cur cursor block
+ * @returns {boolean} true while a scripted cursor move is active
+ */
 export function cursorIsMoving(cur) { return cur.moving === 1; }
 
-/** Cursor_procCursor @0x31918 — one scripted cursor frame (tickMovie cases
- *  7/8 @0x3df90, movieSkip @0x3b5ec). X then Y step by min(|d|, [+0x22]);
+/** Cursor_procCursor 0x31918 — one scripted cursor frame (tickMovie cases
+ *  7/8 0x3df90, movieSkip 0x3b5ec). X then Y step by min(|d|, [+0x22]);
  *  completion ([+0x1f] = 0, [camera+0x2c] = 0) only on a frame that STARTS
- *  on the target (@0x3198c `tst r2,#1` — r2 is the skip byte after an X
- *  step). Skip lands the rest at once (@0x31a24). */
+ *  on the target (0x3198c `tst r2,#1` — r2 is the skip byte after an X
+ *  step). Skip lands the rest at once (0x31a24).
+ * @param {Rop2CameraCtx} ctx camera/cursor context (mutated)
+ * @returns {boolean} true while the cursor move ran this frame
+ */
 export function cursorProcCursor(ctx) {
   const { cam, cur } = ctx;
   if (cur.moving !== 1) return false;
@@ -459,8 +593,13 @@ export function cursorProcCursor(ctx) {
   return true;
 }
 
-/** Map_MoveGapXY @0x605d0: one smooth-camera step of [+0x30] px (a byte
- *  with bit 7 set means 5), the remainder when closer. */
+/** Map_MoveGapXY 0x605d0: one smooth-camera step of [+0x30] px (a byte
+ *  with bit 7 set means 5), the remainder when closer.
+ * @param {Rop2CamCells} cam camera-move cells (mutated)
+ * @param {number} dx camera delta X
+ * @param {number} dy camera delta Y
+ * @returns {void}
+ */
 export function mapMoveGapXY(cam, dx, dy) {
   let sp = u8(cam.smoothSpeed);
   if (sp & 0x80) sp = 5;
@@ -475,8 +614,11 @@ export function mapMoveGapXY(cam, dx, dy) {
   }
 }
 
-/** The state-1/2 terminal @0x60bbc: a set [+0x2c] is cleared and the cursor
- *  re-centred when it left the dead band; then Map_setCameraState(0). */
+/** The state-1/2 terminal 0x60bbc: a set [+0x2c] is cleared and the cursor
+ *  re-centred when it left the dead band; then Map_setCameraState(0).
+ * @param {Rop2CameraCtx} ctx camera/cursor context (mutated)
+ * @returns {void}
+ */
 function cameraMoveTerminal(ctx) {
   const { cam } = ctx;
   if (cam.effOn) {
@@ -487,105 +629,143 @@ function cameraMoveTerminal(ctx) {
 }
 
 /**
- * The camera-MOVE arms of Map_procCamera @0x60698 (the switch @0x606c8):
- *   1  @0x60be4 smooth — MoveGapXY toward [+0x18]/[+0x1a]; a frame that
- *      starts on the target runs the terminal (skip @0x60ec8: land + re-centre)
- *   2  @0x60b98 direct — apply the delta, terminal (no skip arm)
- *   10/11 @0x60a20 zoom-in — [+0x27] 2-frame lead-in whose first frame lands
- *      the camera (phase 0 @0x60a90), a [+0x31]-frame spotlight squeeze
- *      (phase 1, drawn by Map_drawMap @0x5fcf8), then phase 2 latches
- *      [+0x2e] and ends (@0x60d0c); skip @0x60ef0 jumps to phase 2
- *   12 @0x609d0 zoom-out — [+0x27] counts up to s8 [+0x32]; reaching it
- *      drops [+0x2e] and ends (skip @0x60ea0 starts at the target)
- *   13 no-op (@0x60700)
- *   17 @0x60898 flashlight zoom — [+0x38] += s8 [+0x3a] clamped to
+ * The camera-MOVE arms of Map_procCamera 0x60698 (the switch 0x606c8):
+ *   1  0x60be4 smooth — MoveGapXY toward [+0x18]/[+0x1a]; a frame that
+ *      starts on the target runs the terminal (skip 0x60ec8: land + re-centre)
+ *   2  0x60b98 direct — apply the delta, terminal (no skip arm)
+ *   10/11 0x60a20 zoom-in — [+0x27] 2-frame lead-in whose first frame lands
+ *      the camera (phase 0 0x60a90), a [+0x31]-frame spotlight squeeze
+ *      (phase 1, drawn by Map_drawMap 0x5fcf8), then phase 2 latches
+ *      [+0x2e] and ends (0x60d0c); skip 0x60ef0 jumps to phase 2
+ *   12 0x609d0 zoom-out — [+0x27] counts up to s8 [+0x32]; reaching it
+ *      drops [+0x2e] and ends (skip 0x60ea0 starts at the target)
+ *   13 no-op (0x60700)
+ *   17 0x60898 flashlight zoom — [+0x38] += s8 [+0x3a] clamped to
  *      [40, 60] while [+0x27] counts down; the 0-count frame snaps the end
- *      radius, ends, and still applies the step (@0x608c4-0x60920)
+ *      radius, ends, and still applies the step (0x608c4-0x60920)
  * Returns true when the state was one of these (the caller owns the rest).
+ * @param {Rop2CameraCtx} ctx camera/cursor context (mutated)
+ * @returns {boolean} true when the state was a handled move state
+ */
+/**
+ * @param {Rop2CameraCtx} ctx camera/cursor context (mutated)
+ * @returns {void}
+ */
+function procCameraMoveSmooth(ctx) {
+  const { cam } = ctx;
+  const dx = s16(cam.nextX - cam.camX);
+  const dy = s16(cam.nextY - cam.camY);
+  if (ctx.skip) {
+    mapMoveCameraX(cam, dx);
+    mapMoveCameraY(cam, dy);
+    cursorMoveCenter(ctx, 1); // @0x60ee4
+    cameraMoveTerminal(ctx);
+    return;
+  }
+  if (((dx | dy) & 0xffff) === 0) cameraMoveTerminal(ctx); // @0x60c30
+  else mapMoveGapXY(cam, dx, dy); // @0x60c48
+}
+
+/**
+ * @param {Rop2CameraCtx} ctx camera/cursor context (mutated)
+ * @returns {void}
+ */
+function procCameraMoveZoomIn(ctx) {
+  const { cam } = ctx;
+  if (ctx.skip) {
+    mapMoveCameraX(cam, s16(cam.nextX)); // @0x60f00
+    mapMoveCameraY(cam, s16(cam.nextY)); // @0x60f0c
+    cam.phase = 2; // @0x60f18
+  }
+  let r6;
+  const c = u8(cam.count);
+  if (c === 0) {
+    r6 = u8(cam.phase); // @0x60cf0
+  } else {
+    const n = u8(c - 1);
+    cam.count = n; // @0x60a58
+    r6 = u8(cam.phase);
+    if (n === 0) {
+      cam.count = r6 !== 0 ? 2 : u8(cam.zoomSpeed); // @0x60a6c-0x60a74
+      if (r6 <= 1) { r6 += 1; cam.phase = r6; } // @0x60a7c-0x60a84
+    }
+  }
+  if (r6 === 0) { // @0x60a90
+    mapMoveCameraX(cam, s16(cam.nextX));
+    mapMoveCameraY(cam, s16(cam.nextY));
+    cam.nextY = 0; // @0x60aac
+    cam.nextX = 0; // @0x60ab0
+    return;
+  }
+  if (r6 === 2 && cam.effOn) { // @0x60cf8-0x60d08
+    cam.zoomHold = 1; // @0x60d10
+    cursorMoveCenter(ctx, 1); // @0x60d14
+    mapSetCameraEffOff(cam); // @0x60d1c
+  }
+}
+
+/**
+ * @param {Rop2CameraCtx} ctx camera/cursor context (mutated)
+ * @returns {void}
+ */
+function procCameraMoveZoomOut(ctx) {
+  const { cam } = ctx;
+  if (ctx.skip) cam.count = u8(cam.zoomOutTarget); // @0x60eb0
+  let c = u8(cam.count);
+  const t = s8(cam.zoomOutTarget);
+  if (c < t) { c = u8(c + 1); cam.count = c; } // @0x609f8-0x60a04
+  if (t === c) { // @0x60a08
+    cam.zoomHold = 0; // @0x60a14
+    mapSetCameraEffOff(cam); // @0x60a1c
+  }
+}
+
+/**
+ * @param {Rop2CameraCtx} ctx camera/cursor context (mutated)
+ * @returns {void}
+ */
+function procCameraMoveFlash(ctx) {
+  const { cam } = ctx;
+  const c = ctx.skip ? 0 : u8(cam.count);
+  if (ctx.skip) cam.count = 0; // @0x608bc
+  if (c !== 0) {
+    cam.count = u8(c - 1); // @0x60d5c
+  } else {
+    cam.flashRadius = s8(cam.flashStep) < 0 ? 40 : 60; // @0x608c4-0x608d8
+    mapSetCameraEffOff(cam); // @0x608dc
+  }
+  const r = s16(s8(cam.flashStep) + (cam.flashRadius & 0xffff)); // @0x608f4
+  if (s8(cam.flashStep) < 0) cam.flashRadius = r < 40 ? 40 : r; // @0x60f20
+  else cam.flashRadius = r >= 60 ? 60 : r; // @0x60914
+}
+
+/**
+ * @param {Rop2CameraCtx} ctx camera/cursor context (mutated)
+ * @returns {boolean} true when the state was a handled move state
  */
 export function procCameraMove(ctx) {
   const { cam } = ctx;
   switch (s8(cam.state)) {
-    case 1: {
-      const dx = s16(cam.nextX - cam.camX);
-      const dy = s16(cam.nextY - cam.camY);
-      if (ctx.skip) {
-        mapMoveCameraX(cam, dx);
-        mapMoveCameraY(cam, dy);
-        cursorMoveCenter(ctx, 1); // @0x60ee4
-        cameraMoveTerminal(ctx);
-        return true;
-      }
-      if (((dx | dy) & 0xffff) === 0) cameraMoveTerminal(ctx); // @0x60c30
-      else mapMoveGapXY(cam, dx, dy); // @0x60c48
+    case 1:
+      procCameraMoveSmooth(ctx);
       return true;
-    }
     case 2:
       mapMoveCameraX(cam, s16(cam.nextX)); // @0x60ba8
       mapMoveCameraY(cam, s16(cam.nextY)); // @0x60bb4
       cameraMoveTerminal(ctx);
       return true;
     case 10:
-    case 11: {
-      if (ctx.skip) {
-        mapMoveCameraX(cam, s16(cam.nextX)); // @0x60f00
-        mapMoveCameraY(cam, s16(cam.nextY)); // @0x60f0c
-        cam.phase = 2; // @0x60f18
-      }
-      let r6;
-      const c = u8(cam.count);
-      if (c === 0) {
-        r6 = u8(cam.phase); // @0x60cf0
-      } else {
-        const n = u8(c - 1);
-        cam.count = n; // @0x60a58
-        r6 = u8(cam.phase);
-        if (n === 0) {
-          cam.count = r6 !== 0 ? 2 : u8(cam.zoomSpeed); // @0x60a6c-0x60a74
-          if (r6 <= 1) { r6 += 1; cam.phase = r6; } // @0x60a7c-0x60a84
-        }
-      }
-      if (r6 === 0) { // @0x60a90
-        mapMoveCameraX(cam, s16(cam.nextX));
-        mapMoveCameraY(cam, s16(cam.nextY));
-        cam.nextY = 0; // @0x60aac
-        cam.nextX = 0; // @0x60ab0
-        return true;
-      }
-      if (r6 === 2 && cam.effOn) { // @0x60cf8-0x60d08
-        cam.zoomHold = 1; // @0x60d10
-        cursorMoveCenter(ctx, 1); // @0x60d14
-        mapSetCameraEffOff(cam); // @0x60d1c
-      }
+    case 11:
+      procCameraMoveZoomIn(ctx);
       return true;
-    }
-    case 12: {
-      if (ctx.skip) cam.count = u8(cam.zoomOutTarget); // @0x60eb0
-      let c = u8(cam.count);
-      const t = s8(cam.zoomOutTarget);
-      if (c < t) { c = u8(c + 1); cam.count = c; } // @0x609f8-0x60a04
-      if (t === c) { // @0x60a08
-        cam.zoomHold = 0; // @0x60a14
-        mapSetCameraEffOff(cam); // @0x60a1c
-      }
+    case 12:
+      procCameraMoveZoomOut(ctx);
       return true;
-    }
     case 13:
       return true;
-    case 17: {
-      const c = ctx.skip ? 0 : u8(cam.count);
-      if (ctx.skip) cam.count = 0; // @0x608bc
-      if (c !== 0) {
-        cam.count = u8(c - 1); // @0x60d5c
-      } else {
-        cam.flashRadius = s8(cam.flashStep) < 0 ? 40 : 60; // @0x608c4-0x608d8
-        mapSetCameraEffOff(cam); // @0x608dc
-      }
-      const r = s16(s8(cam.flashStep) + (cam.flashRadius & 0xffff)); // @0x608f4
-      if (s8(cam.flashStep) < 0) cam.flashRadius = r < 40 ? 40 : r; // @0x60f20
-      else cam.flashRadius = r >= 60 ? 60 : r; // @0x60914
+    case 17:
+      procCameraMoveFlash(ctx);
       return true;
-    }
     default:
       return false;
   }

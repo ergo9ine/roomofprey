@@ -1,4 +1,5 @@
-/** RoP2 (game pack 2) op64/65 SELECT BOX draw-plan + the ONE frozen row
+// @ts-check
+/* RoP2 (game pack 2) op64/65 SELECT BOX draw-plan + the ONE frozen row
  *  geometry table. Pure: returns ordered draw ops, owns no clock and no
  *  state. src/ui/rop2 and src/game/rop2 consumers MUST import these numbers
  *  from here — nothing else may re-type them. Spec:
@@ -58,6 +59,39 @@ import { ROP2_SELECT, rop2SelectTimerValue } from '../core/select-rules.js';
 
 /* -------------------------------------------------------------- geometry */
 
+/**
+ * @typedef {object} SelectRow
+ * @property {number} i
+ * @property {number} x
+ * @property {number} y
+ * @property {number} w
+ * @property {number} h
+ *
+ * @typedef {object} SelectGeometry
+ * @property {number} boxX
+ * @property {number} boxY
+ * @property {number} contentH
+ * @property {number} boxHDraw
+ * @property {number} totalLines
+ * @property {number} rowCount
+ * @property {number} lcdW
+ * @property {number} lcdH
+ * @property {number} cx
+ * @property {number} yBase
+ * @property {ReadonlyArray<SelectRow>} rows
+ * @property {any} [sel]
+ * @property {any} [policy]
+ *
+ * @typedef {object} SelectPlanState
+ * @property {SelectGeometry} [geometry]
+ * @property {string[]} [texts]
+ * @property {number} [sel]
+ * @property {number} [closePhase]
+ * @property {{totalSec: number, elapsedMs: number, displaySeconds?: number} | null} [timer]
+ * @property {any} [policy]
+ */
+
+/** @param {any} v @param {string} what @param {number} [min] @param {number} [max] @returns {number} */
 function requireInt(v, what, min = -Infinity, max = Infinity) {
   if (!Number.isInteger(v) || v < min || v > max) throw new RangeError(`rop2 select: ${what} = ${v}`);
   return v;
@@ -69,7 +103,10 @@ function requireInt(v, what, min = -Infinity, max = Infinity) {
  *  dimensions; defaults are the 240x400 reference only).
  *  Returns frozen {boxX, boxY, contentH, boxHDraw, yBase, lcdW, lcdH, cx,
  *  rows:[{i,x,y,w,h}]} — rows INCLUSIVE zones: hit ⇔ x in [row.x, row.x+w]
- *  && y in [row.y, row.y+h] (MainFrame_isPointInZone 0x5ba4c). */
+ *  && y in [row.y, row.y+h] (MainFrame_isPointInZone 0x5ba4c).
+ * @param {{lineCounts?: number[], showY?: number, lcdW?: number, lcdH?: number}} lineCounts
+ * @returns {SelectGeometry}
+ */
 export function rop2SelectGeometry({ lineCounts = [], showY = 0, lcdW = LOGICAL_WIDTH, lcdH = LOGICAL_HEIGHT } = {}) {
   requireInt(showY, 'showY');
   requireInt(lcdW, 'lcdW', 1);
@@ -100,6 +137,11 @@ export function rop2SelectGeometry({ lineCounts = [], showY = 0, lcdW = LOGICAL_
 
 /** Convenience: line counts straight from option strings (native wraps at 147
  *  with the pack-2 HF metrics and ';' hard breaks — rope2LineCount). */
+/**
+ * @param {string[]} texts
+ * @param {{showY?: number, lcdW?: number, lcdH?: number}} showY
+ * @returns {SelectGeometry}
+ */
 export function rop2SelectGeometryFromTexts(texts, { showY = 0, lcdW = LOGICAL_WIDTH, lcdH = LOGICAL_HEIGHT } = {}) {
   return rop2SelectGeometry({
     lineCounts: texts.map((t) => rope2LineCount(t, ROP2_SELECT.box.wrapWidth)),
@@ -107,13 +149,24 @@ export function rop2SelectGeometryFromTexts(texts, { showY = 0, lcdW = LOGICAL_W
   });
 }
 
-/** Row hit test — inclusive on all four edges natively (0x39aa8); exclusive drawn bounds under ROP2-B17. */
+/** Row hit test — inclusive on all four edges natively (0x39aa8); exclusive drawn bounds under ROP2-B17.
+ * @param {any} opts
+ * @param {any} geometry
+ * @returns {number | null}
+ */
 function resolveSelectRowChoice(opts, geometry) {
   if (Number.isInteger(opts?.sel)) return opts.sel;
   if (Number.isInteger(opts?.currentSel)) return opts.currentSel;
   return Number.isInteger(geometry?.sel) ? geometry.sel : null;
 }
 
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {SelectGeometry | null} geometry
+ * @param {{sel?: any, currentSel?: any, policy?: any} | null} [opts]
+ * @returns {number}
+ */
 export function selectRowAt(x, y, geometry, opts = null) {
   if (!geometry || !Array.isArray(geometry.rows)) return -1;
   const policy = resolveRoP2PatchPolicy(opts?.policy ?? geometry?.policy);
@@ -131,7 +184,11 @@ export function selectRowAt(x, y, geometry, opts = null) {
   return -1;
 }
 
-/** Native two-tap outcome (0x39ab8-0x39ae0). */
+/** Native two-tap outcome (0x39ab8-0x39ae0).
+ * @param {number} row
+ * @param {number} currentSel
+ * @returns {string}
+ */
 export function selectTapOutcome(row, currentSel) {
   if (row < 0) return 'none';
   return row === currentSel ? ROP2_SELECT.twoTap.confirm : ROP2_SELECT.twoTap.move;
@@ -139,6 +196,10 @@ export function selectTapOutcome(row, currentSel) {
 
 /** Menu/select softkey back zones checked BEFORE rows (selectClear 0x61c28),
  *  resolved against the LIVE device rect (defaults = the 240x400 reference). */
+/**
+ * @param {number} [lcdW]
+ * @param {number} [lcdH]
+ */
 export function rop2SelectBackZones(lcdW = LOGICAL_WIDTH, lcdH = LOGICAL_HEIGHT) {
   return Object.freeze(ROP2_SELECT.backZones.map((z) => Object.freeze({
     x: z.dx === undefined ? z.x : lcdW + z.dx,
@@ -148,10 +209,16 @@ export function rop2SelectBackZones(lcdW = LOGICAL_WIDTH, lcdH = LOGICAL_HEIGHT)
   })));
 }
 
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {{lcdW?: number, lcdH?: number}} lcdW
+ * @returns {number}
+ */
 export function selectBackZoneAt(x, y, { lcdW = LOGICAL_WIDTH, lcdH = LOGICAL_HEIGHT } = {}) {
   const zones = rop2SelectBackZones(lcdW, lcdH);
   for (let i = 0; i < zones.length; i += 1) {
-    const z = zones[i];
+    const z = /** @type {{x: number, y: number, w: number, h: number}} */ (zones[i]);
     if (x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h) return i;
   }
   return -1;
@@ -159,6 +226,7 @@ export function selectBackZoneAt(x, y, { lcdW = LOGICAL_WIDTH, lcdH = LOGICAL_HE
 
 /* ------------------------------------------------------------- draw plan */
 
+/** @param {boolean} cond @param {string} msg @returns {void} */
 function requirePlan(cond, msg) {
   if (!cond) throw new Error(`rop2 select plan: ${msg}`);
 }
@@ -168,9 +236,12 @@ function requirePlan(cond, msg) {
  *    timer: null | { totalSec, elapsedMs }, closePhase: 0..8 }.
  *  Paint order per 0x3d8fc: backdrop -> timer block (timed only) -> rows.
  *  closePhase!=0 applies the fade table alphas (phase f = closePhase-1);
- *  a timeout path uses closePhase start 2 per ROP2_SELECT.close. */
+ *  a timeout path uses closePhase start 2 per ROP2_SELECT.close.
+ * @param {SelectPlanState} [state]
+ * @returns {Record<string, any>}
+ */
 export function describeRoP2SelectDraw(state = {}) {
-  const g = state.geometry;
+  const g = /** @type {SelectGeometry} */ (state.geometry);
   requirePlan(g && Array.isArray(g.rows) && g.rows.length >= 2, 'geometry required');
   const texts = state.texts ?? [];
   requirePlan(texts.length === g.rows.length, 'one text per row');
@@ -183,15 +254,15 @@ export function describeRoP2SelectDraw(state = {}) {
   const selTextBlink = phase >= 0 && c.altFlags[phase] === 1;
 
   requirePlan(Number.isInteger(g.lcdW) && g.lcdW >= ROP2_SELECT.box.w, 'geometry.lcdW must be the live device width (never bake 240)'); // 0x3da44 FillRectAlpha width = _lcdG[0x4c]
-  const draws = [{ kind: 'rect', x: 0, y: g.boxY - 5, w: g.lcdW, h: g.boxHDraw, color: ROP2_SELECT.box.backdropColor, alphaPct: ROP2_SELECT.box.backdropAlphaPct }]; // 0x3da44-0x3da7c (FillRectAlpha(0, boxY-5, _lcdG[0x4c], boxHDraw))
+  const draws = /** @type {Array<Record<string, any>>} */ ([{ kind: 'rect', x: 0, y: g.boxY - 5, w: g.lcdW, h: g.boxHDraw, color: ROP2_SELECT.box.backdropColor, alphaPct: ROP2_SELECT.box.backdropAlphaPct }]); // 0x3da44-0x3da7c (FillRectAlpha(0, boxY-5, _lcdG[0x4c], boxHDraw))
 
   if (state.timer) {
     const { totalSec, elapsedMs, displaySeconds: explicitDisplaySeconds } = state.timer;
     requireInt(totalSec, 'timer.totalSec', 1);
     const fallback = rop2SelectTimerValue(totalSec, elapsedMs, { policy: state?.policy });
-    const displaySeconds = Number.isInteger(explicitDisplaySeconds) && explicitDisplaySeconds >= 0
+    const displaySeconds = /** @type {number} */ (Number.isInteger(explicitDisplaySeconds) && /** @type {number} */ (explicitDisplaySeconds) >= 0
       ? explicitDisplaySeconds
-      : fallback.displaySeconds;
+      : fallback.displaySeconds);
     const expired = displaySeconds <= 0;
     const t = ROP2_SELECT.timer;
     requirePlan(Number.isInteger(g.cx), 'geometry.cx must be the live _lcdG[0x48] (W>>1) — never bake 120'); // 0x3dacc/0x3db1c read _lcdG[0x48]
@@ -242,10 +313,14 @@ export function describeRoP2SelectDraw(state = {}) {
   return { kind: 'rop2-select', sel, closePhase, boxX: g.boxX, boxY: g.boxY, draws };
 }
 
-/** EventMgr_Render @0x3fc08 calls GameMenu_drawClrMenu @0x47304 unconditionally
+/* EventMgr_Render @0x3fc08 calls GameMenu_drawClrMenu @0x47304 unconditionally
  *  after EventMgr_drawSelect @0x3d8fc, including on the phase-8 retirement frame
  *  where drawSelect closes the popup (@0x3d918..0x3d920 -> closeEvtPopup @0x3dc68)
  *  without drawing backdrop, timer, or rows. */
+/**
+ * @param {{lcdW?: number, lcdH?: number}} lcdW
+ * @returns {Record<string, any>}
+ */
 export function describeRoP2SelectClrMenu({ lcdW = 240, lcdH = 400 } = {}) {
   const w = Number.isInteger(lcdW) && lcdW > 0 ? lcdW : 240;
   const h = Number.isInteger(lcdH) && lcdH > 0 ? lcdH : 400;
@@ -261,32 +336,53 @@ export function describeRoP2SelectClrMenu({ lcdW = 240, lcdH = 400 } = {}) {
 
 /* --------------------------------------------------------------- validate */
 
-/** Fail closed on a malformed art binding (missing STIMER raster / short
- *  strip / zero-size) — never paints silently. */
-export function validateRoP2SelectAssets(ops, assets = {}) {
-  const missing = [];
-  const usesTimer = ops.draws.some((d) => d.kind === 'strip-cell');
-  if (usesTimer) {
-    const bank = assets.banks?.STIMER;
-    const img = Array.isArray(bank) ? bank[0] : bank;
-    if (!img) missing.push('bank STIMER (i/IMG_STIMER)');
-    else {
-      const t = ROP2_SELECT.timer;
-      if (img.width !== t.width || img.height !== t.height) missing.push(`STIMER ${img.width}x${img.height} != ${t.width}x${t.height}`);
-      if (img.width % t.cells !== 0) missing.push(`STIMER width ${img.width} not divisible by ${t.cells} cells`);
-      else if (img.width / t.cells !== t.frameWidth) missing.push(`STIMER frameWidth ${img.width / t.cells} != ${t.frameWidth}`);
-    }
+/** STIMER strip-bank checks (lifted out of validateRoP2SelectAssets).
+ * @param {Record<string, any>} assets
+ * @param {string[]} missing
+ * @returns {void}
+ */
+function selectCheckTimerBank(assets, missing) {
+  const bank = assets.banks?.STIMER;
+  const img = Array.isArray(bank) ? bank[0] : bank;
+  if (!img) missing.push('bank STIMER (i/IMG_STIMER)');
+  else {
+    const t = ROP2_SELECT.timer;
+    if (img.width !== t.width || img.height !== t.height) missing.push(`STIMER ${img.width}x${img.height} != ${t.width}x${t.height}`);
+    if (img.width % t.cells !== 0) missing.push(`STIMER width ${img.width} not divisible by ${t.cells} cells`);
+    else if (img.width / t.cells !== t.frameWidth) missing.push(`STIMER frameWidth ${img.width / t.cells} != ${t.frameWidth}`);
   }
-  for (const d of ops.draws) {
-    if (d.kind === 'text' && (typeof d.text !== 'string' || d.text.length === 0)) missing.push(`empty row label at (${d.x},${d.y})`);
-    if (d.kind === 'strip-cell' && d.srcX + d.w > ROP2_SELECT.timer.width) missing.push(`strip-cell srcX ${d.srcX} past strip`);
-  }
-  const usesGui = ops.draws.some((d) => d.kind === 'image' && d.bank === 'GUI');
+}
+
+/** GUI[12] zero-size check (lifted out of validateRoP2SelectAssets).
+ * @param {Record<string, any>} ops
+ * @param {Record<string, any>} assets
+ * @param {string[]} missing
+ * @returns {void}
+ */
+function selectCheckGuiBank(ops, assets, missing) {
+  const usesGui = ops.draws.some((/** @type {(d: any) => boolean} */ ((d) => d.kind === 'image' && d.bank === 'GUI')));
   if (usesGui && assets.banks?.GUI) {
     const bank = assets.banks.GUI;
     const img = Array.isArray(bank) ? bank[12] : null;
     if (img && !(img.width > 0 && img.height > 0)) missing.push('bank GUI[12] zero-size');
   }
+}
+
+/** Fail closed on a malformed art binding (missing STIMER raster / short
+ *  strip / zero-size) — never paints silently.
+ * @param {Record<string, any>} ops
+ * @param {Record<string, any>} [assets]
+ * @returns {boolean}
+ */
+export function validateRoP2SelectAssets(ops, assets = {}) {
+  const missing = /** @type {string[]} */ ([]);
+  const usesTimer = ops.draws.some((/** @type {(d: any) => boolean} */ ((d) => d.kind === 'strip-cell')));
+  if (usesTimer) selectCheckTimerBank(assets, missing);
+  for (const d of ops.draws) {
+    if (d.kind === 'text' && (typeof d.text !== 'string' || d.text.length === 0)) missing.push(`empty row label at (${d.x},${d.y})`);
+    if (d.kind === 'strip-cell' && d.srcX + d.w > ROP2_SELECT.timer.width) missing.push(`strip-cell srcX ${d.srcX} past strip`);
+  }
+  selectCheckGuiBank(ops, assets, missing);
   if (missing.length) throw new Error(`rop2 select art unavailable: ${missing.join(', ')}`);
   return true;
 }
@@ -294,11 +390,16 @@ export function validateRoP2SelectAssets(ops, assets = {}) {
 /* ------------------------------------------------------------------ paint */
 
 /** Execute a select plan on a 2D context (drawn ON TOP of the room/dialogue
- *  layers — the host owns the stacking, see select.md step 15). */
+ *  layers — the host owns the stacking, see select.md step 15).
+ * @param {Record<string, any>} ctx
+ * @param {Record<string, any>} ops
+ * @param {Record<string, any>} [assets]
+ * @returns {Record<string, any>}
+ */
 export function paintRoP2SelectPlan(ctx, ops, assets = {}) {
   validateRoP2SelectAssets(ops, assets);
   ctx.save();
-  const audit = [];
+  const audit = /** @type {Array<Record<string, any>>} */ ([]);
   for (const d of ops.draws) {
     switch (d.kind) {
       case 'rect': {

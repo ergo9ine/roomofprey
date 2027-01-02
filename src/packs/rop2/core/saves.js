@@ -1,14 +1,15 @@
+// @ts-check
 /** RoP2 NATIVE SAVE RECORDS — pure serialize/deserialize codec (game pack 2).
  *
  * Single source of truth for the THREE persistent records the native binary
  * owns (`.analysis/rop2/spec-port/saveload.md`, field-by-field from
- * `GameData_SaveGame @0x41750`, cross-checked against the two readers
- * `GameData_LoadGame @0x42298` / `GameData_LoadForMainMenu @0x40df4`):
+ * `GameData_SaveGame 0x41750`, cross-checked against the two readers
+ * `GameData_LoadGame 0x42298` / `GameData_LoadForMainMenu 0x40df4`):
  *
- *   "at"  @0x859b8   0x1FC = 508 B   the run save (one slot; NO slot list exists)
- *   "ia"  @0x86080   0x19  = 25 B    the 12×s16 item bag (u8 item types,
+ *   "at"  0x859b8   0x1FC = 508 B   the run save (one slot; NO slot list exists)
+ *   "ia"  0x86080   0x19  = 25 B    the 12×s16 item bag (u8 item types,
  *                                    0x00TT; -1 empty) + _switchColl
- *   "sob" @0x86088   0x0C  = 12 B    7 option bytes + 4-byte _switchEnd + _iDidAgreeSmsCnt
+ *   "sob" 0x86088   0x0C  = 12 B    7 option bytes + 4-byte _switchEnd + _iDidAgreeSmsCnt
  *
  * This module is PURE (browser-safe, no DOM/storage/fs — same shape as
  * `minigames/contract.js`): it turns the plain run-state object ↔ the exact
@@ -17,9 +18,9 @@
  * other jobs and simply call this API; nothing here reads or writes storage.
  *
  * DES NOTE (explicit): on the device every record is DES-blobbed IN PLACE
- * before `MX_sdSaveData` and after `MX_sdLoadData` (`MX_desEncrypt @0x248e0`
- * / `MX_desDecrypt @0x2483c` — GameData_SaveGame @0x41a10, LoadGame
- * @0x42384-adjacent reads). That is a DEVICE-TRANSPORT detail, not part of
+ * before `MX_sdSaveData` and after `MX_sdLoadData` (`MX_desEncrypt 0x248e0`
+ * / `MX_desDecrypt 0x2483c` — GameData_SaveGame 0x41a10, LoadGame
+ * 0x42384-adjacent reads). That is a DEVICE-TRANSPORT detail, not part of
  * the record FORMAT: the browser port owns its own storage (localStorage), so
  * this codec serialises the PLAINTEXT layout and never encrypts.
  *
@@ -33,19 +34,28 @@
 
 import { applyRoP2Patch, resolveRoP2PatchPolicy } from './patches/policy.js';
 
+/**
+ * @typedef {ReturnType<typeof resolveRoP2PatchPolicy>} Rop2Policy
+ * @typedef {Uint8Array | ArrayBuffer | number[]} Rop2RecordBytes
+ * @typedef {{ name: string, offset: number, width: number, signed: boolean, kind: string, session?: string, cite?: string, allowMinusOne?: boolean, clamp?: number, slots?: number }} Rop2SaveField
+ * @typedef {{ options: number[], endings: number[], smsAgreeCount: number }} Rop2OptionProfile
+ * @typedef {{ itemSlots: number[], collSwitch: number }} Rop2ItemRecord
+ * @typedef {{ row: number, value: number }} Rop2NpcEntry
+ */
+
 /* ------------------------------------------------------------------ sizes -- */
 
-/** Native SD record names (raw-bytes verified @0x859b8/0x86080/0x86088). */
+/** Native SD record names (raw-bytes verified 0x859b8/0x86080/0x86088). */
 export const RECORD_NAMES = Object.freeze({ at: 'at', ia: 'ia', sob: 'sob' });
 
-/** "at": `sub sp,sp,#0x20c` / memset(r5,0,0x1fc) / MX_sdSaveData(...,#0x1fc) @0x41a24. */
+/** "at": `sub sp,sp,#0x20c` / memset(r5,0,0x1fc) / MX_sdSaveData(...,#0x1fc) 0x41a24. */
 export const RUN_SAVE_BYTES = 0x1fc; // 508
-/** "ia": MX_sdSaveData("ia",buf,0x19) @0x40d4c (Item_getSaveData @0x5787c). */
+/** "ia": MX_sdSaveData("ia",buf,0x19) 0x40d4c (Item_getSaveData 0x5787c). */
 export const ITEM_SAVE_BYTES = 0x19; // 25
-/** "sob": MX_sdSaveData("sob",buf,0xc) @0x46704 / @0x41540 (OptMenu_saveFile @0x46690). */
+/** "sob": MX_sdSaveData("sob",buf,0xc) 0x46704 / 0x41540 (OptMenu_saveFile 0x46690). */
 export const OPTION_SAVE_BYTES = 0x0c; // 12
 
-/** `GameFrame_PlaytimeForRank @0x42ad0` clamp: 0x15752618 = 359,999,000 ms = 99:59:59. */
+/** `GameFrame_PlaytimeForRank 0x42ad0` clamp: 0x15752618 = 359,999,000 ms = 99:59:59. */
 export const PLAYTIME_CLAMP_MS = 0x15752618;
 
 /* ------------------------------------------------------- "at" field table -- */
@@ -62,6 +72,7 @@ export const PLAYTIME_CLAMP_MS = 0x15752618;
  * timerRemainingMs/playTimeMs/rankTimeMs/timerTickTime/timerTickEvtNum,
  * collSwitch on "ia").
  */
+/** @type {ReadonlyArray<Rop2SaveField>} */
 export const RUN_SAVE_FIELDS = Object.freeze([
   {
     name: 'digitKey0', offset: 0x000, width: 3, signed: false, kind: 'bytes',
@@ -213,35 +224,41 @@ export const RUN_SAVE_FIELD_BY_NAME = Object.freeze(
 /* ---------------------------------------------------- _switchNPC rows ------ */
 
 /**
- * Raw `_switchNPC @0xa1360` bank geometry, byte-for-byte from the binary:
- *  - `GameData_getMapSwitchNpc @0x40448`: `cmp r0,#0x31 @0x40448 / subgt #0x32
- *    @0x4044c / mov r3,#0x14 @0x40454 / mul` — map slot × 20; the s8 fold is
- *    the SAME shape as getMapSwitchDoor @0x404f8 (backdrop image id, ≥0x32
+ * Raw `_switchNPC 0xa1360` bank geometry, byte-for-byte from the binary:
+ *  - `GameData_getMapSwitchNpc 0x40448`: `cmp r0,#0x31 0x40448 / subgt #0x32
+ *    0x4044c / mov r3,#0x14 0x40454 / mul` — map slot × 20; the s8 fold is
+ *    the SAME shape as getMapSwitchDoor 0x404f8 (backdrop image id, ≥0x32
  *    shifted by 50).
- *  - `GameData_setSwitchNpc @0x4046c` (op33-motion tail @0x3afc8, m =
- *    s8(Map_getMapBackImgIdx @0x5d2a0)): row = getMapSwitchNpc(m) + npcId,
- *    tail `b GameData_setSwitch @0x3ff58` — 2-bit MSB-first rows
+ *  - `GameData_setSwitchNpc 0x4046c` (op33-motion tail 0x3afc8, m =
+ *    s8(Map_getMapBackImgIdx 0x5d2a0)): row = getMapSwitchNpc(m) + npcId,
+ *    tail `b GameData_setSwitch 0x3ff58` — 2-bit MSB-first rows
  *    (`ldrb [bank,id>>2]` shifted `6-2*(id&3)`), the same packing charBytes
  *    uses. 251 bytes = 1004 rows (slot 0..49 + 4 rows).
- *  - Reader: `GameData_setNpcObjectIdx @0x41d30` ← `Map_loadMap @0x61050` —
+ *  - Reader: `GameData_setNpcObjectIdx 0x41d30` ← `Map_loadMap 0x61050` —
  *    the ENTRY REPLAY re-issues rows base..base+Map_getAniObjCnt−1 as NPC
- *    object motions (`getSwitchNpc @0x40428` in the loop); skipped entirely
- *    when the folded slot > 50 (@0x41d48 `cmp #0x32 / ble`). The
- *    `getSwitchNpc @0x4041c` helper itself has ZERO callers in the binary.
+ *    object motions (`getSwitchNpc 0x40428` in the loop); skipped entirely
+ *    when the folded slot > 50 (0x41d48 `cmp #0x32 / ble`). The
+ *    `getSwitchNpc 0x4041c` helper itself has ZERO callers in the binary.
  */
 export const NPC_ROWS_PER_MAP = 0x14; // mov r3,#0x14 @0x40454
 export const NPC_BANK_BYTES = 0xfb;   // memcpy width @0x418b0 (mov r2,#0xfb)
 
-/** s8-folded map slot of a backdrop image id (getMapSwitchNpc @0x40448). */
+/** s8-folded map slot of a backdrop image id (getMapSwitchNpc 0x40448).
+ * @param {number} imageIdByte backdrop image id byte
+ * @returns {number} s8-folded map slot
+ */
 export function mapNpcSwitchSlot(imageIdByte) {
   const m = ((imageIdByte & 0xff) << 24) >> 24; // ldrb then lsl#24/asr#24 (s8)
   return m > 0x31 ? m - 0x32 : m;
 }
 
 /** Pack {row, value(0..3)} entries into the 251-byte raw bank (memset-zero
- *  base, 2-bit MSB-first rows — GameData_setSwitch @0x3ff58). Throws on any
+ *  base, 2-bit MSB-first rows — GameData_setSwitch 0x3ff58). Throws on any
  *  row past the bank (0..1003) or a value outside 0..3: fail closed, never a
- *  silent truncation of a legal native write. */
+ *  silent truncation of a legal native write.
+ * @param {ReadonlyArray<Rop2NpcEntry>} entries {row, value} rows to pack
+ * @returns {number[]} the 251-byte raw bank
+ */
 export function packNpcSwitchBank(entries) {
   const bank = new Array(NPC_BANK_BYTES).fill(0);
   for (const { row, value } of entries) {
@@ -257,7 +274,10 @@ export function packNpcSwitchBank(entries) {
   return bank;
 }
 
-/** Unpack the raw bank into non-zero {row, value} entries (the inverse). */
+/** Unpack the raw bank into non-zero {row, value} entries (the inverse).
+ * @param {number[] | Uint8Array} bank the 251-byte raw bank
+ * @returns {Rop2NpcEntry[]} non-zero entries in row order
+ */
 export function unpackNpcSwitchBank(bank) {
   if (!Array.isArray(bank) && !(bank instanceof Uint8Array)) {
     throw new TypeError(`unpackNpcSwitchBank: byte array required, got ${typeof bank}`);
@@ -276,7 +296,8 @@ export function unpackNpcSwitchBank(bank) {
 
 /* -------------------------------------------------- "ia" / "sob" tables ---- */
 
-/** "ia" @0x86080, 25 B: 12 little-endian s16 bag slots + _switchColl. */
+/** "ia" 0x86080, 25 B: 12 little-endian s16 bag slots + _switchColl. */
+/** @type {ReadonlyArray<Rop2SaveField>} */
 export const ITEM_SAVE_FIELDS = Object.freeze([
   {
     name: 'itemSlots', offset: 0x00, width: 24, slots: 12, signed: true, kind: 's16bag',
@@ -290,7 +311,8 @@ export const ITEM_SAVE_FIELDS = Object.freeze([
   },
 ]);
 
-/** "sob" @0x86088, 12 B: 7 option bytes + 4-byte ending bank + sms consent count. */
+/** "sob" 0x86088, 12 B: 7 option bytes + 4-byte ending bank + sms consent count. */
+/** @type {ReadonlyArray<Rop2SaveField>} */
 export const OPTION_SAVE_FIELDS = Object.freeze([
   {
     name: 'options', offset: 0x00, width: 7, signed: false, kind: 'bytes',
@@ -312,16 +334,16 @@ export const OPTION_SAVE_FIELDS = Object.freeze([
 /* ------------------------------------------------------ load-mode semantics -- */
 
 /**
- * The TWO native load modes (`GameData_LoadGame @0x42298` branches on its r0
+ * The TWO native load modes (`GameData_LoadGame 0x42298` branches on its r0
  * at 0x4239c):
- *  - `full: true`  (r0 != 0 — New Game + Continue, LoadFrame_Process @0x5b794
+ *  - `full: true`  (r0 != 0 — New Game + Continue, LoadFrame_Process 0x5b794
  *    passes 1): restore EVERY field of the record (banks, map, timer, tick
- *    alarm) — GameData_LoadForMainMenu @0x40e70..0x41130 performs the same
+ *    alarm) — GameData_LoadForMainMenu 0x40e70..0x41130 performs the same
  *    full deserialize as its hasSave probe.
- *  - `full: false` (r0 == 0 — Restart, _iNewMenuState == 2, @0x5b78c routes
- *    to 0): the VM owner runs GameData_initForRestart @0x42098 FIRST, then
+ *  - `full: false` (r0 == 0 — Restart, _iNewMenuState == 2, 0x5b78c routes
+ *    to 0): the VM owner runs GameData_initForRestart 0x42098 FIRST, then
  *    ONLY the collection carry-over set below is restored from the record
- *    (@0x42798 body: 0x427a4 clearCnt, 0x427a0 compPercent, 0x427b4 keyword,
+ *    (0x42798 body: 0x427a4 clearCnt, 0x427a0 compPercent, 0x427b4 keyword,
  *    0x427d4 profile, 0x4281c listUpChar, 0x427f0 showHero). NO map, NO
  *    timer, NO tick alarm, NO run banks.
  */
@@ -348,8 +370,8 @@ export const FIELDS_CURRENT_CHECKPOINT_OMITS = Object.freeze([
  * Session fields native does NOT persist. They must be REBUILT — from the
  * entry chunk (chunk 0, trigger 255) reading the restored _switchDoor /
  * _switchNPC / _switchEachMapSitu banks, or by the map-load frame itself
- * (`GameFrame_changeLoadRes @0x44c2c` = release + Map_loadMap +
- * Cursor_initValue + GameFrame_InitValue + GameData_initUseData @0x42018) —
+ * (`GameFrame_changeLoadRes 0x44c2c` = release + Map_loadMap +
+ * Cursor_initValue + GameFrame_InitValue + GameData_initUseData 0x42018) —
  * NEVER restored from a save payload. `rebuild` names the mechanism.
  */
 export const RUN_SAVE_NOT_PERSISTED = Object.freeze([
@@ -394,6 +416,12 @@ export const RUN_SAVE_NOT_PERSISTED = Object.freeze([
 
 /* ------------------------------------------------------------ byte helpers -- */
 
+/**
+ * @param {any} value candidate record bytes
+ * @param {number} size expected byte length
+ * @param {string} label record label for errors
+ * @returns {Uint8Array} the bytes as a Uint8Array
+ */
 function asRecordBytes(value, size, label) {
   if (value instanceof Uint8Array) {
     if (value.length !== size) throw new RangeError(`${label}: record must be exactly ${size} bytes, got ${value.length}`);
@@ -411,6 +439,12 @@ function asRecordBytes(value, size, label) {
   throw new TypeError(`${label}: expected Uint8Array/ArrayBuffer/byte array, got ${value === null ? 'null' : typeof value}`);
 }
 
+/**
+ * @param {any} value candidate u8 value
+ * @param {string} name field name for the error message
+ * @param {number} [dflt] value for absent input
+ * @returns {number} validated u8
+ */
 function requireU8(value, name, dflt = 0) {
   if (value === undefined || value === null) return dflt;
   if (!Number.isInteger(value) || value < 0 || value > 255) {
@@ -419,6 +453,12 @@ function requireU8(value, name, dflt = 0) {
   return value;
 }
 
+/**
+ * @param {any} value candidate s8 value
+ * @param {string} name field name for the error message
+ * @param {number} [dflt] value for absent input
+ * @returns {number} validated s8
+ */
 function requireS8(value, name, dflt = 0) {
   if (value === undefined || value === null) return dflt;
   if (!Number.isInteger(value) || value < -128 || value > 127) {
@@ -427,6 +467,12 @@ function requireS8(value, name, dflt = 0) {
   return value;
 }
 
+/**
+ * @param {any} value candidate u16 value
+ * @param {string} name field name for the error message
+ * @param {number} [dflt] value for absent input
+ * @returns {number} validated u16
+ */
 function requireU16(value, name, dflt = 0) {
   if (value === undefined || value === null) return dflt;
   if (!Number.isInteger(value) || value < 0 || value > 0xffff) {
@@ -435,9 +481,16 @@ function requireU16(value, name, dflt = 0) {
   return value;
 }
 
+/**
+ * @param {number} b unsigned byte
+ * @returns {number} signed 8-bit view
+ */
 const sign8 = (b) => (b > 127 ? b - 256 : b);
 
-/** Check whether an `"at"` record holds valid 508-byte run-save data. */
+/** Check whether an `"at"` record holds valid 508-byte run-save data.
+ * @param {any} atData candidate record payload
+ * @returns {boolean} true when the shape is a plausible 508-byte record
+ */
 export function hasValidRunSaveData(atData) {
   if (typeof atData === 'string') {
     return atData.length === RUN_SAVE_BYTES * 2 && /^[0-9a-f]+$/i.test(atData);
@@ -457,12 +510,17 @@ export function hasValidRunSaveData(atData) {
  * must never mint `pendingBagPickups` on a native-only shape (e.g. an empty
  * `{}` through a non-full `applyLoad` keeps exactly the carry-over keys);
  * the host envelope layer owns creating/installing the property.
+ * @param {Record<string, any>} state live session state
+ * @returns {void}
  */
 function clearPendingBagPickupsIfPresent(state) {
   if ('pendingBagPickups' in state) state.pendingBagPickups = [];
 }
 
-/** Reset live inventory and collection reward latch to empty (`[]` / `0`) for a fresh New Game. */
+/** Reset live inventory and collection reward latch to empty (`[]` / `0`) for a fresh New Game.
+ * @param {Record<string, any>} state live session state (mutated)
+ * @returns {Record<string, any>} the same state object
+ */
 export function resetItemState(state) {
   if (state === null || typeof state !== 'object') {
     throw new TypeError('resetItemState: session state object required');
@@ -473,6 +531,13 @@ export function resetItemState(state) {
   return state;
 }
 
+/**
+ * @param {string} fieldName clock field name
+ * @param {any} value candidate clock word (bigint or number)
+ * @param {Rop2Policy | null} policy resolved patch policy
+ * @param {string} site patch site label
+ * @returns {any} the (possibly clamped) clock word
+ */
 function clampClockWord(fieldName, value, policy, site) {
   if (typeof value === 'bigint') {
     if (value < 0n && applyRoP2Patch(policy, 'ROP2-B24', site, { field: fieldName, value: Number(value) })) {
@@ -487,20 +552,35 @@ function clampClockWord(fieldName, value, policy, site) {
   return value;
 }
 
-/** @0x42ad0: the clamped value is folded back into _lPlayTime @0x419b0 BEFORE
- *  the clearCount==1 rank copy @0x41a50, so the rank slot stores the CLAMP too. */
+/** 0x42ad0: the clamped value is folded back into _lPlayTime 0x419b0 BEFORE
+ *  the clearCount==1 rank copy 0x41a50, so the rank slot stores the CLAMP too.
+ * @param {any} value candidate playtime word
+ * @param {Rop2Policy | null} [policy] resolved patch policy
+ * @returns {any} the clamped playtime word
+ */
 function clampPlaytime(value, policy = null) {
   if (value === undefined || value === null) return value;
   const floored = clampClockWord('playTimeMs', value, policy, 'GameFrame_PlaytimeForRank:clamp-negative-playtime');
   if (typeof floored === 'bigint') return floored > BigInt(PLAYTIME_CLAMP_MS) ? BigInt(PLAYTIME_CLAMP_MS) : floored;
   return typeof floored === 'number' && floored > PLAYTIME_CLAMP_MS ? PLAYTIME_CLAMP_MS : floored;
 }
+/**
+ * @param {number} lo low byte
+ * @param {number} hi high byte
+ * @returns {number} signed 16-bit little-endian view
+ */
 const sign16 = (lo, hi) => {
   const u = lo | (hi << 8);
   return u > 32767 ? u - 65536 : u;
 };
 
-/** UM_Int64ToByte @0x75d5c: base[off+0..3] = lo LE, base[off+4..7] = hi LE. */
+/** UM_Int64ToByte 0x75d5c: base[off+0..3] = lo LE, base[off+4..7] = hi LE.
+ * @param {Uint8Array} bytes destination record
+ * @param {Rop2SaveField} field i64le field descriptor
+ * @param {any} value integer ms count (bigint or number)
+ * @param {Rop2Policy | null} [policy] resolved patch policy
+ * @returns {void}
+ */
 function writeI64(bytes, field, value, policy = null) {
   let big;
   if (typeof value === 'bigint') big = value;
@@ -522,16 +602,27 @@ function writeI64(bytes, field, value, policy = null) {
   }
 }
 
+/**
+ * @param {Uint8Array} bytes source record
+ * @param {Rop2SaveField} field i64le field descriptor
+ * @returns {number} decoded signed/unsigned milliseconds
+ */
 function readI64(bytes, field) {
   let u = 0n;
   for (let i = 7; i >= 0; i -= 1) u = (u << 8n) | BigInt(bytes[field.offset + i]);
-  let big = field.signed && u >= 2n ** 63n ? u - 2n ** 64n : u;
+  const big = field.signed && u >= 2n ** 63n ? u - 2n ** 64n : u;
   if (big > BigInt(Number.MAX_SAFE_INTEGER) || big < -BigInt(Number.MAX_SAFE_INTEGER)) {
     throw new RangeError(`decode: ${field.name} exceeds the safe Number range (corrupt record?)`);
   }
   return Number(big);
 }
 
+/**
+ * @param {Uint8Array} bytes destination record
+ * @param {Rop2SaveField} field bytes field descriptor
+ * @param {any} value raw bank bytes
+ * @returns {void}
+ */
 function writeBank(bytes, field, value) {
   if (value === undefined || value === null) return; // native memset(r5,0,0x1fc) already zeroed
   if (!Array.isArray(value) && !(value instanceof Uint8Array)) {
@@ -550,6 +641,13 @@ function writeBank(bytes, field, value) {
   }
 }
 
+/**
+ * @param {Uint8Array} bytes destination record
+ * @param {Rop2SaveField} field field descriptor
+ * @param {any} value field value
+ * @param {Rop2Policy | null} [policy] resolved patch policy
+ * @returns {void}
+ */
 function writeField(bytes, field, value, policy = null) {
   switch (field.kind) {
     case 'u8': bytes[field.offset] = requireU8(value, field.name); break;
@@ -566,6 +664,11 @@ function writeField(bytes, field, value, policy = null) {
   }
 }
 
+/**
+ * @param {Uint8Array} bytes source record
+ * @param {Rop2SaveField} field field descriptor
+ * @returns {any} decoded scalar or byte array
+ */
 function readField(bytes, field) {
   switch (field.kind) {
     case 'u8': return bytes[field.offset];
@@ -580,13 +683,16 @@ function readField(bytes, field) {
 /* -------------------------------------------------------------- "at" codec -- */
 
 /**
- * Serialise the plaintext 508-byte "at" record (GameData_SaveGame @0x41750).
+ * Serialise the plaintext 508-byte "at" record (GameData_SaveGame 0x41750).
  * Two native write-side side effects are replicated FAITHFULLY here:
- *  - playTimeMs is clamped to PLAYTIME_CLAMP_MS (@0x42ad0; the native ALSO
+ *  - playTimeMs is clamped to PLAYTIME_CLAMP_MS (0x42ad0; the native ALSO
  *    folds the clamp back into live _lPlayTime — the VM owner mirrors that);
  *  - when clearCount === 1 the native stores playTime INTO _lRankTime first
- *    (@0x419b8/@0x41a50), so the rank slot gets the clamped playTime.
+ *    (0x419b8/0x41a50), so the rank slot gets the clamped playTime.
  * Values the state omits encode as 0/zeros (the native memset base).
+ * @param {Record<string, any>} state plain run-state object
+ * @param {{ policy?: Rop2Policy | null } | null} [opts] optional patch policy
+ * @returns {Uint8Array} the 508-byte "at" record
  */
 export function encodeRunSave(state, opts = null) {
   if (state === null || typeof state !== 'object') {
@@ -608,10 +714,14 @@ export function encodeRunSave(state, opts = null) {
  * Deserialize the 508-byte "at" record into the plain run-state field set
  * (round-trip inverse of encodeRunSave; banks come back at full fixed width,
  * so decode(encode(state)) re-encodes byte-identically).
+ * @param {Rop2RecordBytes} bytes the 508-byte "at" record
+ * @param {{ policy?: Rop2Policy | null } | null} [opts] optional patch policy
+ * @returns {Record<string, any>} plain run-state field set
  */
 export function decodeRunSave(bytes, opts = null) {
   const src = asRecordBytes(bytes, RUN_SAVE_BYTES, 'decodeRunSave');
   const policy = resolveRoP2PatchPolicy(opts?.policy);
+  /** @type {Record<string, any>} */
   const out = {};
   for (const field of RUN_SAVE_FIELDS) out[field.name] = readField(src, field);
   out.playTimeMs = clampClockWord('playTimeMs', out.playTimeMs, policy, 'GameData_LoadGame:clamp-decoded-playTimeMs');
@@ -620,32 +730,32 @@ export function decodeRunSave(bytes, opts = null) {
 }
 
 /**
- * [p2-F1] p2c-restart-no-reset — the port of GameData_initForRestart @0x42098,
+ * [p2-F1] p2c-restart-no-reset — the port of GameData_initForRestart 0x42098,
  * the reset Restart (_iNewMenuState == 2, LoadGame r0 == 0) runs BEFORE it
  * restores the six carry-over fields. The native zeroes the run banks (event
- * 51B / npc 251B / door 63B via the @0x42140/@0x42160/@0x42180 `cmp` loops),
- * re-inits select/situ all-off (GameData_setSelectSituAllOff @0x40768), stamps
- * the keyword-access restart default {0,0,0,2} (@0x42234), disarms the tick
- * alarms (timerTick*=-1, @0x42214) and runs GameFrame_TimerInit @0x431fc (the
- * verifier's correction: the @0x431fc callee is TIMER INIT, NOT GameData_initSwitch,
- * which lives @0x407bc on a different LoadGame arm). It mutates the LIVE run
+ * 51B / npc 251B / door 63B via the 0x42140/0x42160/0x42180 `cmp` loops),
+ * re-inits select/situ all-off (GameData_setSelectSituAllOff 0x40768), stamps
+ * the keyword-access restart default {0,0,0,2} (0x42234), disarms the tick
+ * alarms (timerTick*=-1, 0x42214) and runs GameFrame_TimerInit 0x431fc (the
+ * verifier's correction: the 0x431fc callee is TIMER INIT, NOT GameData_initSwitch,
+ * which lives 0x407bc on a different LoadGame arm). It mutates the LIVE run
  * state so the abandoned run's switches can never leak into the new one.
  *
- * The prologue @0x420a0-0x420ec ALSO zeroes `_mapToLoad`/`_curMapNum`
- * (strh #0), `_iMapTitleIdx`/`_iMiniMapIdx`, `_iCurPlayerIdx @0x97fa4` (the
- * port's heroChar, strb @0x420e4) and `_iCurTeamIdx @0x97fa5` (teamIdx, strb
- * @0x420ec): the hero/team reset is ported here; the map id stays with the
+ * The prologue 0x420a0-0x420ec ALSO zeroes `_mapToLoad`/`_curMapNum`
+ * (strh #0), `_iMapTitleIdx`/`_iMiniMapIdx`, `_iCurPlayerIdx 0x97fa4` (the
+ * port's heroChar, strb 0x420e4) and `_iCurTeamIdx 0x97fa5` (teamIdx, strb
+ * 0x420ec): the hero/team reset is ported here; the map id stays with the
  * host handoff (Restart/New Game land on map 0 — the zeroed `_mapToLoad`).
  *
  * It deliberately does NOT touch _switchColl, the live item bag, or the six
  * collection carry-overs: those are owned by the following
  * applyLoad({full:false}) (the six) or applyItemLoad({full:false}) =
- * Item_removeAllExceptCollItem @0x57074 (the bag). `initForRestart` then
+ * Item_removeAllExceptCollItem 0x57074 (the bag). `initForRestart` then
  * `applyLoad` then `applyItemLoad` reproduces the native LoadGame(r0==0) order
  * exactly.
  *
- * @param {object} state live session.game (mutated in place; identity kept)
- * @returns {object} state
+ * @param {Record<string, any>} state live session.game (mutated in place; identity kept)
+ * @returns {Record<string, any>} state
  */
 export function initForRestart(state) {
   if (state === null || typeof state !== 'object') {
@@ -685,22 +795,23 @@ export function initForRestart(state) {
 }
 
 /**
- * `GameData_initSwitch @0x407bc` — the NEW GAME wipe. Native reaches it from
- * `GameData_LoadGame @0x426b4` whenever no "at" record exists, which New Game
- * guarantees (`NewGame_selectNewGame @0x75400` MX_sdRemove("at") on the
+ * `GameData_initSwitch 0x407bc` — the NEW GAME wipe. Native reaches it from
+ * `GameData_LoadGame 0x426b4` whenever no "at" record exists, which New Game
+ * guarantees (`NewGame_selectNewGame 0x75400` MX_sdRemove("at") on the
  * confirm, T_MAINM[4] "저장 데이터와 컬렉션을 모두 초기화하고 새로 시작합니다").
  * Unlike initForRestart it ALSO clears the collection: `_switchKeyword` (0x2a
- * loop @0x407ec), `_switchProfile` (0x17 loop @0x4080c) and the 4-byte ending
- * bank `_switchEnd` (@0x408d0-0x408dc) — passed here as `profile` (the port's
+ * loop 0x407ec), `_switchProfile` (0x17 loop 0x4080c) and the 4-byte ending
+ * bank `_switchEnd` (0x408d0-0x408dc) — passed here as `profile` (the port's
  * persistent profile owns the ending bank) — plus `_switchShowHero`
- * (@0x40904/@0x4090c) and the keyword-access default {0,0,0,2} (@0x4094c).
+ * (0x40904/0x4090c) and the keyword-access default {0,0,0,2} (0x4094c).
  * The run banks it clears (char/select/event/npc/door/passChar + situ/each-map
- * situ via setSelectSituAllOff @0x40768) match initForRestart's. It never
+ * situ via setSelectSituAllOff 0x40768) match initForRestart's. It never
  * touches `_iClearCnt`, `_switchListUpChar`, `_switchColl` or the bag.
  *
- * @param {object} state live session.game (mutated in place)
- * @param {object|null} profile session profile whose `endings` bank is zeroed in place
- * @returns {object} state
+ * @param {Record<string, any>} state live session.game (mutated in place)
+ * @param {Record<string, any> | null} [profile] session profile whose `endings` bank is zeroed in place
+ * @param {{ policy?: Rop2Policy | null } | null} [opts] optional patch policy
+ * @returns {Record<string, any>} state
  */
 export function initSwitch(state, profile = null, opts = null) {
   if (state === null || typeof state !== 'object') {
@@ -732,18 +843,24 @@ export function initSwitch(state, profile = null, opts = null) {
 
 /**
  * Apply a run record to a live session state, implementing BOTH native
- * GameData_LoadGame modes (r0 branch @0x4239c):
+ * GameData_LoadGame modes (r0 branch 0x4239c):
  *   applyLoad(state, record, { full: true })   — Continue/New-game probe:
  *     restore every field of the table (the native full path also arms
- *     GameFrame_loadTimer @0x431cc PAUSED and the VM owner performs the
+ *     GameFrame_loadTimer 0x431cc PAUSED and the VM owner performs the
  *     enter-map handoff AFTER installing, so the entry chunk rebuilds the
  *     RUN_SAVE_NOT_PERSISTED containers from the restored banks).
  *   applyLoad(state, record, { full: false })  — Restart (_iNewMenuState==2):
- *     the VM owner has run the initForRestart @0x42098 reset; ONLY the
+ *     the VM owner has run the initForRestart 0x42098 reset; ONLY the
  *     RESTART_CARRYOVER_FIELDS six (clearCount, compPercent, _switchKeyword,
  *     _switchProfile, _switchListUpChar, _switchShowHero) are restored — no
- *     map, no timer, no tick alarm, no run banks (@0x42798 body).
+ *     map, no timer, no tick alarm, no run banks (0x42798 body).
  * Mutates and returns `state`. Pure w.r.t. storage; never reads "ia"/"sob".
+ * @param {Record<string, any>} state live session state (mutated)
+ * @param {Rop2RecordBytes} record the 508-byte "at" record
+ * @param {object} opts load options
+ * @param {boolean} [opts.full] true = full restore, false = Restart carry-over
+ * @param {Rop2Policy | null} [opts.policy] patch policy
+ * @returns {Record<string, any>} the same state object
  */
 export function applyLoad(state, record, { full, policy = null } = {}) {
   if (state === null || typeof state !== 'object') {
@@ -762,7 +879,7 @@ export function applyLoad(state, record, { full, policy = null } = {}) {
     // exactly what GameData_LoadForMainMenu's install does
     // (host saves.loadForMainMenu) — never the raw 255 byte.
     state[field.name] = field.allowMinusOne
-      ? loaded[field.name].map((b) => (b === 0xff ? -1 : b))
+      ? loaded[field.name].map((/** @type {number} */ b) => (b === 0xff ? -1 : b))
       : loaded[field.name];
   }
   // ROP2-B18: a non-full (Restart) load abandons the live run, so its web-only
@@ -778,18 +895,18 @@ export function applyLoad(state, record, { full, policy = null } = {}) {
  * NATIVE ITEM-TYPE RECORD CONVENTION (settled from the binary): the bag slots
  * in the "ia" record are the item type as a ZERO-EXTENDED u8 — value `0x00TT`
  * with `TT = type & 0xff` — and -1 (0xFFFF) marks an empty tail slot.
- * Proof: `Item_insertItem @0x56eb4` does `and r4, r4, #0xff` BEFORE the
+ * Proof: `Item_insertItem 0x56eb4` does `and r4, r4, #0xff` BEFORE the
  * `strh` (0x56ee0/0x56eec), so every non-empty RAM slot holds 0..255;
- * `Item_getSaveData @0x5787c` copies the RAM bag verbatim (`ldrsh` +
- * UM_Int16ToByte) and `Item_setSaveData @0x57828` restores it verbatim
+ * `Item_getSaveData 0x5787c` copies the RAM bag verbatim (`ldrsh` +
+ * UM_Int16ToByte) and `Item_setSaveData 0x57828` restores it verbatim
  * (UM_ByteToInt16 + `strh`), so the record carries exactly those 0..255
- * values. `EventMgr_increaseItem @0x3afec` guards `cmp #0xc7` (packed > 199
- * is ignored); merge, disassemble, NetMenu_buySuc @0x6ab48 and
- * Collection_Proc @0x749b4 are bounded by the catalog (ids <= 136); op32
- * @0x3f040 is not bounded at all. The record therefore NEVER stores the
+ * values. `EventMgr_increaseItem 0x3afec` guards `cmp #0xc7` (packed > 199
+ * is ignored); merge, disassemble, NetMenu_buySuc 0x6ab48 and
+ * Collection_Proc 0x749b4 are bounded by the catalog (ids <= 136); op32
+ * 0x3f040 is not bounded at all. The record therefore NEVER stores the
  * sign-extended s16 (0xFF82) that a naive s8 dump would produce: collection
  * item 130 is `0x0082` on disk, and the restart test
- * `Item_removeAllExceptCollItem @0x57074` — `ldrh; sub #0x82; lsl #0x10;
+ * `Item_removeAllExceptCollItem 0x57074` — `ldrh; sub #0x82; lsl #0x10;
  * cmp #0x20000; bls` i.e. `(u16)(type - 0x82) <= 2` — keeps exactly u8
  * types 130/131/132 (키워드/프로필/엔딩 열쇠) and drops everything else.
  *
@@ -797,8 +914,8 @@ export function applyLoad(state, record, { full, policy = null } = {}) {
  * insertItemRoP2 stores `type & 0xff`, exactly the guest RAM), so the codec
  * no longer converts: the record IS the bag. Encode still folds a legacy s8
  * value (-128..-2, a pre-round-2 bank) with `& 0xff`; decode returns u8.
- * The op31/op30 guard is `cmp #0xc7` (EventMgr_increaseItem @0x3afec); op32
- * (`ldrsb` @0x3f040 → `Item_insertItem`) has no code guard, but the shipped
+ * The op31/op30 guard is `cmp #0xc7` (EventMgr_increaseItem 0x3afec); op32
+ * (`ldrsb` 0x3f040 → `Item_insertItem`) has no code guard, but the shipped
  * scripts' op32 operands top out at 117, so the record domain stays
  * 0..ITEM_RECORD_MAX_TYPE and anything above is treated as corrupt.
  */
@@ -814,8 +931,12 @@ const PENDING_PICKUP_MAX_ITEM_ID = 136;
 export const COLL_ITEM_MIN = 0x82;
 export const COLL_ITEM_MAX = 0x84;
 
-/** The native keep-test of Item_removeAllExceptCollItem @0x57074 (u8 bag;
+/** The native keep-test of Item_removeAllExceptCollItem 0x57074 (u8 bag;
  *  `& 0xff` also folds a legacy s8 value). */
+/**
+ * @param {number} type live bag item type
+ * @returns {boolean} true for collection-reward types 130/131/132
+ */
 const isCollItem = (type) => ((((type & 0xff) - COLL_ITEM_MIN) & 0xffff) >>> 0) <= (COLL_ITEM_MAX - COLL_ITEM_MIN);
 
 /**
@@ -827,6 +948,8 @@ const isCollItem = (type) => ((((type & 0xff) - COLL_ITEM_MIN) & 0xffff) >>> 0) 
  * mapId: 0..255 }` survives — order preserved, unknown keys stripped — so a
  * corrupt or foreign envelope can never fabricate a delivery. Non-array
  * input (a legacy envelope with no queue field) normalizes to `[]`.
+ * @param {any} value candidate pending-pickup queue
+ * @returns {Array<{ itemId: number, via: string, mapId: number }>} validated queue entries
  */
 export function normalizePendingBagPickups(value) {
   if (!Array.isArray(value)) return [];
@@ -843,14 +966,16 @@ export function normalizePendingBagPickups(value) {
 }
 
 /**
- * Serialise the 25-byte "ia" record (Item_getSaveData @0x5787c +
- * GameData_SaveItemData @0x40cfc): twelve little-endian s16 bag slots holding
+ * Serialise the 25-byte "ia" record (Item_getSaveData 0x5787c +
+ * GameData_SaveItemData 0x40cfc): twelve little-endian s16 bag slots holding
  * the native u8 item types (0x00TT), -1 (0xFFFF) marks the empty tail (the
  * port's inventory is dense — removal compacts toward the front), then
  * _switchColl at byte 0x18. RoP2's native cap is 12 slots
- * (Item_findBlankSlot @0x56e40 rejects index > 0xB) — NOT RoP1's 15.
+ * (Item_findBlankSlot 0x56e40 rejects index > 0xB) — NOT RoP1's 15.
  * Accepts the live u8 types (0..199) and legacy s8 ids (-128..-57, folded
  * with `& 0xff`: a pre-round-2 -126 stores as native 130).
+ * @param {Record<string, any>} state item state ({ itemSlots, collSwitch })
+ * @returns {Uint8Array} the 25-byte "ia" record
  */
 export function encodeItemSave(state) {
   if (state === null || typeof state !== 'object') {
@@ -888,11 +1013,13 @@ export function encodeItemSave(state) {
 /**
  * Deserialize the 25-byte "ia" record → { itemSlots (dense, u8 types),
  * collSwitch }. A slot of 0xFFFF (-1) is the empty marker (skipped);
- * 0x0000..0x00C7 is the u8 type `Item_setSaveData @0x57828` restores
+ * 0x0000..0x00C7 is the u8 type `Item_setSaveData 0x57828` restores
  * verbatim (native 130 decodes as 130 — the live bag's value since round 2);
  * anything else is corrupt and FAILS CLOSED — no insert path can store an
- * s16 outside 0..255 (Item_insertItem @0x56eb4 masks to u8) and no shipped
+ * s16 outside 0..255 (Item_insertItem 0x56eb4 masks to u8) and no shipped
  * insert exceeds ITEM_RECORD_MAX_TYPE.
+ * @param {Rop2RecordBytes} bytes the 25-byte "ia" record
+ * @returns {Rop2ItemRecord} dense item slots plus collSwitch
  */
 export function decodeItemSave(bytes) {
   const src = asRecordBytes(bytes, ITEM_SAVE_BYTES, 'decodeItemSave');
@@ -910,23 +1037,28 @@ export function decodeItemSave(bytes) {
 
 /**
  * Apply an "ia" item record to a live session state, implementing BOTH native
- * load branches of GameData_LoadGame (@0x42350 `cmp r3,#1` on
- * _iNewMenuState: continue → 0x42788 Item_setSaveData, else @0x42358
- * Item_removeAllExceptCollItem; @0x4236c restores _switchColl in BOTH):
+ * load branches of GameData_LoadGame (0x42350 `cmp r3,#1` on
+ * _iNewMenuState: continue → 0x42788 Item_setSaveData, else 0x42358
+ * Item_removeAllExceptCollItem; 0x4236c restores _switchColl in BOTH):
  *   applyItemLoad(state, record, { full: true })  — Continue:
- *     `Item_setSaveData @0x57828` (UM_ByteToInt16 → strh per slot) replaces
+ *     `Item_setSaveData 0x57828` (UM_ByteToInt16 → strh per slot) replaces
  *     the live bag WHOLESALE with the saved dense bag and restores
  *     _switchColl from byte 0x18.
  *   applyItemLoad(state, record, { full: false }) — Restart
- *     (_iNewMenuState == 2, GameData_initForRestart @0x4220c /
- *     LoadGame @0x42358): the saved bag is NOT restored at all — native
- *     filters the LIVE RAM bag with `Item_removeAllExceptCollItem @0x57074`
+ *     (_iNewMenuState == 2, GameData_initForRestart 0x4220c /
+ *     LoadGame 0x42358): the saved bag is NOT restored at all — native
+ *     filters the LIVE RAM bag with `Item_removeAllExceptCollItem 0x57074`
  *     (keep-test `(u16)(type - 0x82) <= 2`), which keeps exactly item types
  *     130/131/132 (the collection rewards) and drops everything else.
  *     _switchColl still carries over from byte 0x18.
  * Decodes through decodeItemSave, so a malformed record THROWS before the
  * live state is mutated (fail closed — a corrupt "ia" can never silently
  * yield an empty bag). Mutates and returns `state`.
+ * @param {Record<string, any>} state live session state (mutated)
+ * @param {Rop2RecordBytes} record the 25-byte "ia" record
+ * @param {object} opts load options
+ * @param {boolean} [opts.full] true = wholesale bag replace, false = coll-item keep-filter
+ * @returns {Record<string, any>} the same state object
  */
 export function applyItemLoad(state, record, { full } = {}) {
   if (state === null || typeof state !== 'object') {
@@ -952,11 +1084,13 @@ export function applyItemLoad(state, record, { full } = {}) {
 /* ------------------------------------------------ "sob" option file codec -- */
 
 /**
- * Serialise the 12-byte "sob" record (OptMenu_saveFile @0x46690): seven
+ * Serialise the 12-byte "sob" record (OptMenu_saveFile 0x46690): seven
  * option bytes, the 4-byte/30-ending _switchEnd bank, then _iDidAgreeSmsCnt.
  * Fails closed on the CURRENT RoP1-shaped profile (5 options / 3-byte bank)
  * — the wiring job widens the pack-2 envelope to the RoP2 layout
   * (registry `endings { bankBytes: 4, maxId: 29 }`).
+ * @param {Rop2OptionProfile} profile profile ({ options[7], endings[4], smsAgreeCount })
+ * @returns {Uint8Array} the 12-byte "sob" record
  */
 export function encodeOptionSave(profile) {
   if (profile === null || typeof profile !== 'object') {
@@ -970,13 +1104,17 @@ export function encodeOptionSave(profile) {
     throw new RangeError(`encodeOptionSave: RoP2 _switchEnd is the 4-byte/30-ending bank (@0x466cc memcpy 4), got ${Array.isArray(endings) ? endings.length : typeof endings}`);
   }
   const bytes = new Uint8Array(OPTION_SAVE_BYTES);
-  for (const field of OPTION_SAVE_FIELDS) writeField(bytes, field, profile[field.name]);
+  for (const field of OPTION_SAVE_FIELDS) writeField(bytes, field, (/** @type {any} */ (profile))[field.name]);
   return bytes;
 }
 
-/** Deserialize the 12-byte "sob" record → { options[7], endings[4], smsAgreeCount }. */
+/** Deserialize the 12-byte "sob" record → { options[7], endings[4], smsAgreeCount }.
+ * @param {Rop2RecordBytes} bytes the 12-byte "sob" record
+ * @returns {Rop2OptionProfile} decoded profile fields
+ */
 export function decodeOptionSave(bytes) {
   const src = asRecordBytes(bytes, OPTION_SAVE_BYTES, 'decodeOptionSave');
+  /** @type {any} */
   const out = {};
   for (const field of OPTION_SAVE_FIELDS) out[field.name] = readField(src, field);
   return out;
@@ -984,9 +1122,11 @@ export function decodeOptionSave(bytes) {
 
 /**
  * Defaults the native seeds when "sob" is ABSENT (GameData_SaveEndSwitch
- * @0x416a8..0x41710 / OptMenu_setFirst): opt0 = 1 in on/off mode else 3
+ * 0x416a8..0x41710 / OptMenu_setFirst): opt0 = 1 in on/off mode else 3
  * (volume mode, _isSndVolOnOffMode), opt1 = opt2 = 1, opt3 = 4 (speed),
  * opt4 = 0, opt5 = 1, opt6 = 0, ending bank cleared, sms consent 0.
+ * @param {boolean} [isSndVolOnOffMode] volume on/off-mode flag
+ * @returns {Rop2OptionProfile} seeded default profile
  */
 export function defaultOptionSave(isSndVolOnOffMode = false) {
   return {

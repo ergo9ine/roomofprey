@@ -1,4 +1,5 @@
-/** RoP2 (game pack 2) MINIGAME painter — the pure draw-plan mirroring
+// @ts-check
+/* RoP2 (game pack 2) MINIGAME painter — the pure draw-plan mirroring
  *  `MiniGame_Render @0x68620`. No DOM, no host, no VM: it turns a slot-module
  *  state into an ordered plan, validates art fail-closed, and replays the plan
  *  through a canvas 2D context. Same shape as the proven
@@ -59,7 +60,39 @@ import { dmFillRectRGB, dmFillRectAlphaRGB, dmFillRectBlendingRGB, dmFillRoundRe
 import { blitRop2Image, blitRop2SpritePart } from './rop2-draw.js';
 import { fbClipBounds565 } from '../../../platform/primitives/rgb565.js';
 
-/** MiniGame_Render 0x686e0 `mov ip,#0x50` → DM_FillRectAlphaRGB @0x33d14 is a
+/**
+ * @typedef {Record<string, any>} MiniDrawOp
+ * @typedef {Record<string, any>} MiniPlan
+ * @typedef {Record<string, any>} MiniAssets
+ * @typedef {Record<string, any>} MiniEnv
+ * @typedef {Record<string, any>} MiniRun
+ *
+ * @typedef {object} EffectBlitSpec
+ * @property {number} sx
+ * @property {number} sy
+ * @property {number} w
+ * @property {number} h
+ * @property {number} left
+ * @property {number} top
+ * @property {number} blend
+ * @property {number} alpha255
+ * @property {number} mirror
+ * @property {number} rot
+ *
+ * @typedef {object} EffectBlitOptions
+ * @property {number} [sx]
+ * @property {number} [sy]
+ * @property {number} [w]
+ * @property {number} [h]
+ * @property {number} left
+ * @property {number} top
+ * @property {number} [blend]
+ * @property {number} [alpha255]
+ * @property {number} [mirror]
+ * @property {number} [rot]
+ */
+
+/* MiniGame_Render 0x686e0 `mov ip,#0x50` → DM_FillRectAlphaRGB @0x33d14 is a
  *  PERCENT slot (inlined ×255/100 divide 0x33d64..0x33de0, no clamp —
  *  _alpha-scales.md): the wash is 80% black. The value and its domain live in
  *  ONE place: contract.WASH_ALPHA_PCT (= 0x50, percent); the canvas fraction is
@@ -68,21 +101,24 @@ import { fbClipBounds565 } from '../../../platform/primitives/rgb565.js';
 /** The ONE alpha reader in this painter: returns the canvas fraction from the
  *  op's `*Pct`/`*255` field via the shared guard, or 1 when the op carries no
  *  alpha field (the native primitive has no alpha slot: DM_FillRectRGB
- *  @0x36abc, DM_DrawImageClip, Gbm_DrawGbmImg). A bare legacy `alpha` field
+ *  0x36abc, DM_DrawImageClip, Gbm_DrawGbmImg). A bare legacy `alpha` field
  *  hits no name match and silently defaults — the tests pin that such fields
- *  are GONE from every emitted op. */
+ *  are GONE from every emitted op.
+ * @param {MiniDrawOp} d
+ * @returns {number} */
 function alphaOf(d) {
   return Object.keys(d).some((k) => (k.endsWith('Pct') || k.endsWith('255')) && d[k] != null)
     ? alphaFraction(d, `rop2 minigame op ${d.op}`)
     : 1;
 }
 
+/** @type {(color: any) => string} */
 const rgbHex = (color) => {
   const n = Number.isInteger(color) ? color : 0xffffff;
   return `#${((n >> 16) & 255).toString(16).padStart(2, '0')}${((n >> 8) & 255).toString(16).padStart(2, '0')}${(n & 255).toString(16).padStart(2, '0')}`;
 };
 
-/** MiniGame_DrawPopUp @0x6573c frozen card geometry.
+/* MiniGame_DrawPopUp @0x6573c frozen card geometry.
  *  Frame: MenuFrame_drawPopupFrame_XYWH(0, y, lcdW, h, mode 1, alpha% 0x50)
  *  (0x65818 `str r6(=1),[sp]` / 0x65810 `str ip(=0x50),[sp,#4]`) — the shared
  *  style-1 band frame (title.js paintRoP2PopupFrameStyle1).
@@ -112,7 +148,7 @@ export const ROP2_MINI_POPUP = Object.freeze({
     Object.freeze({ dx: -0x31, dy: 1, w: 0x61, h: 1 }),
     Object.freeze({ dx: 0x30, dy: 0, w: 1, h: 3 }),
   ]),
-  /** EventMgr_drawDnArrow @0x39ec4: i/IMG_GUI (_cGUIImage) child 0xe at x+4
+  /* EventMgr_drawDnArrow @0x39ec4: i/IMG_GUI (_cGUIImage) child 0xe at x+4
    *  then 0xd at x, anchor 9, only while MainFrame[0] % 10 ≤ 4 (0x39efc). */
   arrow: Object.freeze({ record: 'i/IMG_GUI', glowChild: 0x0e, glowDx: 4, baseChild: 0x0d, anchor: 0x09, xFromRight: 0x14, blinkMod: 10, blinkVisibleMax: 4 }),
 });
@@ -140,7 +176,7 @@ const SPRITE_ATLAS = Object.freeze({
   's/SPR_MINI_04_0': 'i/IMG_MINI_04_0',
 });
 
-/** GameFrame_drawUI @0x42b0c (MiniGame_Render step 4 @0x686f0): early-returns
+/* GameFrame_drawUI @0x42b0c (MiniGame_Render step 4 @0x686f0): early-returns
  *  while lcdH ≤ 300 (@0x42b2c `cmp r2,#0x12c0000 / ble`), then paints
  *  FillRectRGB bottom (0, lcdH−0x32, lcdW, 0x32, black) @0x42b34..0x42b60 and
  *  top (0, 0, lcdW, 0x32, black) @0x42b64..0x42b7c (live [r4,#0x4c]/#0x4e
@@ -174,23 +210,26 @@ export const ROP2_MINI_HUD = Object.freeze({
  * env.origin exists only for tests. Both backdrops are CENTRE-ANCHORED at that
  * origin via flag 0x12 (the (33,97) imb top-left falls out of the anchor, not
  * a per-slot origin).
- * @param state live slot state (createMiniGame output)
- * @param env   { backImgIdx: signed byte, mapBackImgIdx: int|null,
+ * state: live slot state (createMiniGame output)
+ * env: { backImgIdx: signed byte, mapBackImgIdx: int|null,
  *                texts?: {entries: {tMiniBase+n: string}}, origin?: {ox,oy},
  *                lcdW?/lcdH?: the LIVE _lcdG display words (fallback = the
  *                MINIGAME_SCREEN reference — the reference device, never baked
  *                into the fills),
  *                roomTimer?: {remainMs, showY} | null — the host's chapter
  *                clock + Map showY EXACTLY when the native guards pass
- *                (timer byte @0x45124, i/IMG_TIMER loaded @0x45140,
- *                limit≠0 @0x4514c); the countdown then rides the play-tail
- *                op (GameFrame_drawTimer(1) @0x6879c..0x687a8),
+ *                (timer byte 0x45124, i/IMG_TIMER loaded 0x45140,
+ *                limit≠0 0x4514c); the countdown then rides the play-tail
+ *                op (GameFrame_drawTimer(1) 0x6879c..0x687a8),
  *                spaceFrm?: the live shared _iSpaceFrm counter (an accepted
- *                hotspot OK arms 4 @0x30e2c; drawUI steps it @0x42c8c) — both
+ *                hotspot OK arms 4 0x30e2c; drawUI steps it 0x42c8c) — both
  *                strip icons ride at (-40*frm-1)&0xff (default 0 = steady 255),
  *                gameFrameCount?: the live MainFrame[0] word for the popup
- *                arrow blink (EventMgr_drawDnArrow @0x39ec4 %10<=4); falls
+ *                arrow blink (EventMgr_drawDnArrow 0x39ec4 %10<=4); falls
  *                back to the state's seeded frameCount when absent }
+ * @param {any} state live slot state (createMiniGame output)
+ * @param {MiniEnv} [env]
+ * @returns {MiniPlan}
  */
 export function describeRoP2MinigameDraw(state, env = {}) {
   if (!state || !Number.isInteger(state.slot)) throw new TypeError('rop2 minigame painter: state with integer slot required');
@@ -224,7 +263,7 @@ export function describeRoP2MinigameDraw(state, env = {}) {
       { src: ROP2_MINI_HUD.iconRecord, child: 0, x: Math.floor(lcdW / 2), y: lcdH - ROP2_MINI_HUD.bandH, anchor: ROP2_MINI_HUD.iconAnchor, mirror: ROP2_MINI_HUD.iconMirrorBottom, alpha255: hudAlpha255 }, // @0x42c74 [sp,#0x34]
     ],
   }); // GameFrame_drawUI — frame-order step 4 @0x686f0
-  const backImgIdx = Number.isInteger(env.backImgIdx) ? env.backImgIdx : -1;
+  const backImgIdx = /** @type {number} */ (Number.isInteger(env.backImgIdx) ? env.backImgIdx : -1);
   if (backImgIdx !== -1) draws.push({ op: 'imb', src: imbRecord(backImgIdx), ax: origin.ox, ay: origin.oy, anchor: DRAW_FLAG_0x12 });
 
   // Step 6: the per-slot renderer. After a tick the state carries exactly what
@@ -283,12 +322,19 @@ export function describeRoP2MinigameDraw(state, env = {}) {
   };
 }
 
-/** MiniGame_DrawPopUp @0x6573c as one plan op (see ROP2_MINI_POPUP). */
+/** MiniGame_DrawPopUp 0x6573c as one plan op (see ROP2_MINI_POPUP).
+ * @param {any} popup
+ * @param {any} meta
+ * @param {{ox:number, oy:number}} origin
+ * @param {number} lcdW
+ * @param {any} entries
+ * @param {number} frameCount
+ * @returns {MiniDrawOp} */
 function describeMiniPopup(popup, meta, origin, lcdW, entries, frameCount) {
   const P = ROP2_MINI_POPUP;
   const intro = popup === POPUP.INTRO;
   const card = intro ? P.intro : P.result;
-  const at = (i) => (entries ? entries[meta.tMiniBase + i] : undefined);
+  const at = (/** @type {number} */ i) => (entries ? entries[meta.tMiniBase + i] : undefined);
   const dividerY = origin.oy + card.dividerYRel;
   const bodies = [];
   if (intro) {
@@ -296,7 +342,7 @@ function describeMiniPopup(popup, meta, origin, lcdW, entries, frameCount) {
     const t1 = at(1);
     bodies.push({ text: t1, x: origin.ox, y: y1, color: P.introBodyRgb, mode: 'H2', wrap: P.wrapW });
     const lines = typeof t1 === 'string' && t1.length ? rope2LineCount(t1, P.wrapW) : 0; // HF_GetLineCount @0x65988
-    bodies.push({ text: at(2), x: origin.ox, y: y1 + card.body2Dy + lines * P.lineStep, color: P.bodyRgb, mode: 'H2', wrap: P.wrapW });
+    bodies.push({ text: at(2), x: origin.ox, y: y1 + (/** @type {{body2Dy:number}} */ (card)).body2Dy + lines * P.lineStep, color: P.bodyRgb, mode: 'H2', wrap: P.wrapW });
   } else {
     bodies.push({ text: at(popup === POPUP.SUCCESS ? 3 : 4), x: origin.ox, y: dividerY + card.bodyDy, color: P.bodyRgb, mode: 'H' });
   }
@@ -313,17 +359,47 @@ function describeMiniPopup(popup, meta, origin, lcdW, entries, frameCount) {
   };
 }
 
+/** Ops validated against a bank child record (the op's child, else 0). */
+const BANK_CHECK_OPS = new Set(['image', 'imageClip', 'effectImage', 'effectClip', 'cursor', 'finger']);
+
+/**
+ * @param {MiniDrawOp} d
+ * @param {(name: string, child: number) => void} check
+ * @returns {void}
+ */
+function checkPressFlashArt(d, check) {
+  if (Number.isInteger(d.child)) check(d.src, d.child);
+  else if ((/** @type {Record<string, any>} */ (DIGI_FLAG_FLASH))[d.digit]) { const f = (/** @type {Record<string, any>} */ (DIGI_FLAG_FLASH))[d.digit]; check(f.src, f.child); }
+}
+
+/**
+ * @param {MiniDrawOp} d
+ * @param {MiniAssets} assets
+ * @param {string[]} missing
+ * @returns {void}
+ */
+function checkSpriteArt(d, assets, missing) {
+  if (!assets?.sprites?.[d.src]) missing.push(`sprite ${d.src}`);
+  const atlas = (/** @type {Record<string, any>} */ (SPRITE_ATLAS))[d.src];
+  if (atlas && !Array.isArray(assets?.spriteImages?.[atlas])) missing.push(`sprite images ${atlas}`);
+}
+
 /** Fail closed if ANY raster the plan paints is missing or the wrong numeric
  *  size (never fake art — RoP1 minigameAssets() discipline). `assets` =
  *  { banks/images: {record: [child...]}, sprites: {name: parsedRecord},
  *    spriteImages: {atlasName: [child...]}, texts: {'t/T_MINI': true} }.
- *  Sizes are checked against contract.ART_CHILD_SIZES (manifest numbers). */
+ *  Sizes are checked against contract.ART_CHILD_SIZES (manifest numbers).
+ * @param {MiniPlan} plan
+ * @param {MiniAssets} assets
+ * @returns {boolean}
+ */
 export function validateRoP2MinigameArt(plan, assets) {
   if (!plan || plan.kind !== 'rop2-minigame') throw new TypeError('rop2 minigame painter: plan required');
   const missing = [];
   const banks = assets?.images || assets?.banks || {};
+  /** @type {(name: string, child: number, opts?: {require?: boolean}) => void} */
   const check = (name, child, { require = true } = {}) => {
-    const sizes = ART_CHILD_SIZES[name];
+    const sizes = /** @type {Record<string, any>} */ (ART_CHILD_SIZES)[name];
     const bank = banks[name];
     if (!Array.isArray(bank) || bank.length === 0) { if (sizes || require) missing.push(`bank ${name}`); return; }
     const img = bank[child];
@@ -333,25 +409,23 @@ export function validateRoP2MinigameArt(plan, assets) {
     }
   };
   for (const d of plan.draws) {
-    if (d.op === 'image' || d.op === 'imageClip' || d.op === 'effectImage' || d.op === 'effectClip' || d.op === 'cursor' || d.op === 'finger') {
-      check(d.src, Number.isInteger(d.child) ? d.child : 0);
-    }
+    if (BANK_CHECK_OPS.has(d.op)) check(d.src, Number.isInteger(d.child) ? d.child : 0);
     if (d.op === 'roomBack' || d.op === 'imb') check(d.src, 0); // host art: existence required, sizes vary per map
-    if (d.op === 'pressFlash') {
-      if (Number.isInteger(d.child)) check(d.src, d.child);
-      else if (DIGI_FLAG_FLASH[d.digit]) { const f = DIGI_FLAG_FLASH[d.digit]; check(f.src, f.child); }
-    }
-    if (d.op === 'sprite') {
-      if (!assets?.sprites?.[d.src]) missing.push(`sprite ${d.src}`);
-      const atlas = SPRITE_ATLAS[d.src];
-      if (atlas && !Array.isArray(assets?.spriteImages?.[atlas])) missing.push(`sprite images ${atlas}`);
-    }
+    if (d.op === 'pressFlash') checkPressFlashArt(d, check);
+    if (d.op === 'sprite') checkSpriteArt(d, assets, missing);
     if (d.op === 'popup' && !assets?.texts?.['t/T_MINI']) missing.push('text t/T_MINI');
   }
   if (missing.length) throw new Error(`rop2 minigame art unavailable: ${missing.join(', ')}`);
   return true;
 }
 
+/**
+ * @param {any} ctx
+ * @param {any} image
+ * @param {number} x
+ * @param {number} y
+ * @returns {boolean}
+ */
 function blit(ctx, image, x, y) {
   if (!image) return false;
   return blitRop2Image(ctx, image, x, y);
@@ -359,11 +433,19 @@ function blit(ctx, image, x, y) {
 
 /* ------------------------------------------------ native 565 blend paths -- */
 
+/** @type {(v: number) => number} */
 const upscale5 = (v) => (v << 3) | (v >> 2);
+/** @type {(v: number) => number} */
 const upscale6 = (v) => (v << 2) | (v >> 4);
 
 /** Device rect for a `ctx.fb.words` fast path: the requested rect clipped
- *  to the frame and `fb.clip`. Null when the fb is not word-addressable. */
+ *  to the frame and `fb.clip`. Null when the fb is not word-addressable.
+ * @param {any} fb
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ * @returns {Record<string, any>|null} */
 function wordsRect(fb, x, y, w, h) {
   if (!(fb?.words instanceof Uint16Array)) return null;
   const width = Number.isInteger(fb.width) && fb.width > 0 ? fb.width : 0;
@@ -380,6 +462,11 @@ function wordsRect(fb, x, y, w, h) {
   };
 }
 
+/**
+ * @param {number} w
+ * @param {number} h
+ * @returns {{canvas:HTMLCanvasElement, ctx:any}|null}
+ */
 function defaultTemp(w, h) {
   const doc = typeof document === 'undefined' ? null : document;
   if (!doc) return null;
@@ -388,12 +475,23 @@ function defaultTemp(w, h) {
   return { canvas, ctx: canvas.getContext('2d', { willReadFrequently: true }) };
 }
 
+/** @type {(ctx: any) => boolean} */
 const canReadPixels = (ctx) => typeof ctx?.getImageData === 'function' && typeof ctx?.putImageData === 'function';
 
 /** A (sx,sy,w,h) sub-image as its own raster for the exact rasterizer: the
  *  decoded `.px` fast path (tests / node) or a temp canvas (browser). Cached
  *  per source image so the rasterizer's decoded-pixel cache keeps hitting. */
+/** @type {WeakMap<object, Map<string, any>>} */
 const subImageCache = new WeakMap();
+/**
+ * @param {any} img
+ * @param {number} sx
+ * @param {number} sy
+ * @param {number} w
+ * @param {number} h
+ * @param {any} makeTemp
+ * @returns {any}
+ */
 function subImage(img, sx, sy, w, h, makeTemp) {
   if (sx === 0 && sy === 0 && w === img.width && h === img.height) return img;
   let perImage = subImageCache.get(img);
@@ -402,6 +500,15 @@ function subImage(img, sx, sy, w, h, makeTemp) {
   if (!perImage.has(k)) perImage.set(k, cutSubImage(img, sx, sy, w, h, makeTemp));
   return perImage.get(k);
 }
+/**
+ * @param {any} img
+ * @param {number} sx
+ * @param {number} sy
+ * @param {number} w
+ * @param {number} h
+ * @param {any} makeTemp
+ * @returns {any}
+ */
 function cutSubImage(img, sx, sy, w, h, makeTemp) {
   // Image565 source: crop straight from the words (replicate expansion +
   // per-pixel alpha) - zero temp DOM canvas.
@@ -440,7 +547,11 @@ function cutSubImage(img, sx, sy, w, h, makeTemp) {
 /** True when the plain drawImage lane applies: blend 0 at full alpha always,
  *  otherwise only when neither exact lane exists — readable Canvas2D pixels
  *  nor a word framebuffer (the wide rasterizer then runs on `fb.words` with
- *  zero readback). */
+ *  zero readback).
+ * @param {any} ctx
+ * @param {number} blend
+ * @param {number} alpha255
+ * @returns {boolean} */
 function isPlainEffectBlit(ctx, blend, alpha255) {
   return (blend === 0 && alpha255 === 0xff)
     || (!canReadPixels(ctx) && !(ctx?.fb?.words instanceof Uint16Array));
@@ -448,7 +559,11 @@ function isPlainEffectBlit(ctx, blend, alpha255) {
 
 /** Rotated / H-mirrored sub-branch of the plain lane (ctx already saved,
  *  globalAlpha already set): centre-anchored translate/rotate/scale, then
- *  the source sub-rect drawn centred. */
+ *  the source sub-rect drawn centred.
+ * @param {any} ctx
+ * @param {any} img
+ * @param {EffectBlitSpec} o
+ * @returns {void} */
 function effectBlitPlainTransformed(ctx, img, o) {
   const transpose = o.rot === 90 || o.rot === 270;
   const bw = transpose ? o.h : o.w;
@@ -461,7 +576,11 @@ function effectBlitPlainTransformed(ctx, img, o) {
 
 /** The plain lane: whole-image fast path, else save/alpha + transformed or
  *  straight sub-rect draw under save/restore. Returns 'plain' only for
- *  blend 0 at full alpha, else 'fallback'. */
+ *  blend 0 at full alpha, else 'fallback'.
+ * @param {any} ctx
+ * @param {any} img
+ * @param {EffectBlitSpec} o
+ * @returns {string} */
 function effectBlitPlain(ctx, img, o) {
   const whole = o.sx === 0 && o.sy === 0 && o.w === img.width && o.h === img.height;
   if (whole && !o.rot && o.mirror !== 0x08 && o.alpha255 === 0xff) {
@@ -477,7 +596,12 @@ function effectBlitPlain(ctx, img, o) {
 }
 
 /** The exact lane: the sub-image through the wide 565 rasterizer, falling
- *  back to a straight drawImage when no sub-image can be cut. */
+ *  back to a straight drawImage when no sub-image can be cut.
+ * @param {any} ctx
+ * @param {any} img
+ * @param {EffectBlitSpec} o
+ * @param {any} makeTemp
+ * @returns {string} */
 function effectBlitWide(ctx, img, o, makeTemp) {
   const src = subImage(img, o.sx, o.sy, o.w, o.h, makeTemp);
   if (!src) { ctx.drawImage(img, o.sx, o.sy, o.w, o.h, o.left, o.top, o.w, o.h); return 'fallback'; }
@@ -489,27 +613,37 @@ function effectBlitWide(ctx, img, o, makeTemp) {
   return 'exact';
 }
 
-/** GM_DrawEffect/GM_DrawEffectClip @0x4bee8/0x4bcc0 with a NONZERO blend byte
+/** GM_DrawEffect/GM_DrawEffectClip 0x4bee8/0x4bcc0 with a NONZERO blend byte
  *  (or alpha < 255) take GM_DrawImageBlendingRotateClip → the 565 blending
  *  leaf (DM table mode·1024+src5·32+dst5, alpha lerp, colour-0 skip) — the
  *  same leaf the room's wide sprite parts use, so this reuses that exact
  *  rasterizer (effects.js paintWidePartOp). blend 0 + alpha 255 is the plain
  *  GM_DrawImageRotateClip copy (a drawImage). `box` is the anchored top-left.
- *  Returns 'exact' | 'plain' | 'fallback'. */
+ *  Returns 'exact' | 'plain' | 'fallback'.
+ * @param {any} ctx
+ * @param {any} img
+ * @param {EffectBlitOptions} o
+ * @param {any} [makeTemp]
+ * @returns {string} */
 function effectBlit(ctx, img, { sx = 0, sy = 0, w = img.width, h = img.height, left, top, blend = 0, alpha255 = 0xff, mirror = 0x10, rot = 0 }, makeTemp = defaultTemp) {
   const o = { sx, sy, w, h, left, top, blend, alpha255, mirror, rot };
   if (isPlainEffectBlit(ctx, blend, alpha255)) return effectBlitPlain(ctx, img, o);
   return effectBlitWide(ctx, img, o, makeTemp);
 }
 
-/** DM_FillRectBlendingRGB @0x33a68 (565 arm 0x33c48..0x33d04): per pixel,
+/* DM_FillRectBlendingRGB @0x33a68 (565 arm 0x33c48..0x33d04): per pixel,
  *  T = DM table[mode·1024 + src5·32 + dst5] for R, B and the TOP five green
  *  bits (`and r5,r1,#0x7e0 / lsr #6`), stored R<<11 | (T_G<<6)&0x7e0 | T_B —
  *  opaque, no alpha slot. Clipped to the canvas like the native. */
 /** `fillRectBlend` straight on `fb.words`: identical table math to the
  *  Canvas2D loop below (the dst fields are the exact inverse of its expanded
  *  byte reads), clipped to the frame and `fb.clip`. False when the fb is not
- *  word-addressable (the caller keeps its other lanes). */
+ *  word-addressable (the caller keeps its other lanes).
+ * @param {any} fb
+ * @param {{x:number, y:number, w:number, h:number}} rect
+ * @param {number} mode
+ * @param {number} rgb
+ * @returns {boolean} */
 function fillRectBlendWords(fb, rect, mode, rgb) {
   const r = wordsRect(fb, rect.x, rect.y, rect.w, rect.h);
   if (!r) return false;
@@ -518,9 +652,9 @@ function fillRectBlendWords(fb, rect, mode, rgb) {
     let p = yy * r.width + r.x0;
     for (let xx = r.x0; xx < r.x1; xx += 1, p += 1) {
       const word = r.words[p];
-      const tR = effectBlendTableValue(mode, sR, word >> 11);
-      const tG = effectBlendTableValue(mode, sG, ((word >> 5) & 0x3f) >> 1);
-      const tB = effectBlendTableValue(mode, sB, word & 0x1f);
+      const tR = /** @type {number} */ (effectBlendTableValue(mode, sR, word >> 11));
+      const tG = /** @type {number} */ (effectBlendTableValue(mode, sG, ((word >> 5) & 0x3f) >> 1));
+      const tB = /** @type {number} */ (effectBlendTableValue(mode, sB, word & 0x1f));
       const g6 = ((tG << 6) & 0x7e0) >> 5;
       r.words[p] = (((tR & 0x1f) << 11) | (g6 << 5) | (tB & 0x1f)) & 0xffff;
     }
@@ -528,6 +662,13 @@ function fillRectBlendWords(fb, rect, mode, rgb) {
   return true;
 }
 
+/**
+ * @param {any} ctx
+ * @param {{x:number, y:number, w:number, h:number}} rect
+ * @param {number} mode
+ * @param {number} rgb
+ * @returns {string}
+ */
 function fillRectBlend(ctx, rect, mode, rgb) {
   const { x, y, w, h } = rect;
   if (ctx?.fb?.words instanceof Uint16Array && mode >= 0 && mode <= 17
@@ -553,9 +694,9 @@ function fillRectBlend(ctx, rect, mode, rgb) {
   const img = ctx.getImageData(x0, y0, x1 - x0, y1 - y0);
   const d = img.data;
   for (let i = 0; i < d.length; i += 4) {
-    const tR = effectBlendTableValue(mode, sR, d[i] >> 3);
-    const tG = effectBlendTableValue(mode, sG, d[i + 1] >> 3);
-    const tB = effectBlendTableValue(mode, sB, d[i + 2] >> 3);
+    const tR = /** @type {number} */ (effectBlendTableValue(mode, sR, d[i] >> 3));
+    const tG = /** @type {number} */ (effectBlendTableValue(mode, sG, d[i + 1] >> 3));
+    const tB = /** @type {number} */ (effectBlendTableValue(mode, sB, d[i + 2] >> 3));
     d[i] = upscale5(tR & 0x1f);
     d[i + 1] = upscale6(((tG << 6) & 0x7e0) >> 5);
     d[i + 2] = upscale5(tB & 0x1f);
@@ -565,20 +706,32 @@ function fillRectBlend(ctx, rect, mode, rgb) {
   return 'exact';
 }
 
-/** DM_DrawRectRGB @0x36a1c → MC_grpDrawRect(x, y, w−1, h−1) @0x787a0: four
- *  1-px Bresenham lines covering exactly the w×h box border (prim565). */
+/** DM_DrawRectRGB 0x36a1c → MC_grpDrawRect(x, y, w−1, h−1) 0x787a0: four
+ *  1-px Bresenham lines covering exactly the w×h box border (prim565).
+ * @param {any} ctx
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ * @param {number} rgb
+ * @returns {void} */
 function strokeRectNative(ctx, x, y, w, h, rgb) {
   dmDrawRectRGB(ctx, x, y, w, h, rgb >>> 0);
 }
 
+/** @type {(assets: any, src: string, child: number) => any} */
 const imgOf = (assets, src, child) => assets?.images?.[src]?.[child] ?? assets?.banks?.[src]?.[child] ?? null;
 
 /** HF text runs of the popup, with RoP2's own bitmap font:
- *   'H'  = HF_DrawTextAnchorH mode 1 @0x55f00: x −= width/2 (0x55f84), no wrap;
- *   'H2' = HF_DrawTextAnchorH2 mode 1 @0x55188: wrap at `wrap`, each line
+ *   'H'  = HF_DrawTextAnchorH mode 1 0x55f00: x −= width/2 (0x55f84), no wrap;
+ *   'H2' = HF_DrawTextAnchorH2 mode 1 0x55188: wrap at `wrap`, each line
  *          centred in the wrap box on x (x − wrap/2 + (wrap − lineW)/2);
- *  row advance HEIGHT_HAN+5 = 16 (@0x55360). Degrades silently without the
- *  font (host-owned art). */
+ *  row advance HEIGHT_HAN+5 = 16 (0x55360). Degrades silently without the
+ *  font (host-owned art).
+ * @param {any} assets
+ * @param {any} ctx
+ * @param {any} t
+ * @returns {number} */
 function drawHfText(assets, ctx, t) {
   const font = assets?.font?.font;
   const layout = assets?.font?.layout;
@@ -589,7 +742,7 @@ function drawHfText(assets, ctx, t) {
     const laid = layout(t.text, { font, width: t.wrap, maxLines: 999, lineHeight: step, defaultColor: t.color });
     const lines = laid?.pages?.[0]?.lines ?? [];
     const originX = t.x - (t.wrap >> 1);
-    lines.forEach((line, li) => {
+    lines.forEach((/** @type {any} */ line, /** @type {number} */ li) => {
       const off = line.width >= t.wrap ? 0 : ((t.wrap - line.width) >> 1);
       drawPage(ctx, font, { lines: [{ ...line, lineIndex: 0 }] }, originX + off, t.y + li * step, { lineHeight: step });
     });
@@ -606,6 +759,13 @@ function drawHfText(assets, ctx, t) {
   return page.lines.length;
 }
 
+/**
+ * @param {any} ctx
+ * @param {MiniDrawOp} d
+ * @param {MiniAssets} assets
+ * @param {any} audit
+ * @returns {void}
+ */
 function paintPopupOp(ctx, d, assets, audit) {
   paintRoP2PopupFrameStyle1(ctx, { x: d.x, y: d.y, w: d.w, h: d.h, alphaPct: d.alphaPct });
   drawHfText(assets, ctx, d.title);
@@ -620,10 +780,10 @@ function paintPopupOp(ctx, d, assets, audit) {
       ctx.drawImage(img, x, y);
     }
   }
-  audit.text.push({ kind: 'popup', popup: d.kind, titleY: d.titleY, dividerY: d.dividerY, bodies: (d.bodies ?? []).map((b) => b.y), arrow: !!d.arrow?.visible });
+  audit.text.push({ kind: 'popup', popup: d.kind, titleY: d.titleY, dividerY: d.dividerY, bodies: (d.bodies ?? []).map((/** @type {any} */ b) => b.y), arrow: !!d.arrow?.visible });
 }
 
-/**
+/*
  * Replay a frozen plan onto a canvas context. `ctx` is any 2D context over the
  * RoP2 display (plan fills cover env.lcdW×env.lcdH — the live `_lcdG` words).
  * The `hud` (GameFrame_drawUI) and play-tail `roomTimer` (GameFrame_drawTimer(1))
@@ -631,17 +791,27 @@ function paintPopupOp(ctx, d, assets, audit) {
  * i/IMG_TIMER) DEGRADE silently when absent (native @0x45140 null-image return).
  * Returns an audit of what was painted.
  */
+/**
+ * @param {MiniPlan} plan
+ * @param {string} key
+ * @returns {any}
+ */
 function planCallback(plan, key) {
   if (typeof plan[key] === 'function') return plan[key];
   return typeof plan.env?.[key] === 'function' ? plan.env[key] : undefined;
 }
 
+/**
+ * @param {MiniPlan} plan
+ * @param {any} audit
+ * @returns {void}
+ */
 function triggerNonFamilyTimingExpiry(plan, audit) {
   const sampleFn = planCallback(plan, 'sampleNow') ?? (() => Date.now());
   plan.state.nowMs = sampleFn();
   const pauseTimer = planCallback(plan, 'pauseTimer');
   const onPopup = planCallback(plan, 'onPopup')
-    ?? (pauseTimer ? (st, name) => pauseTimer(true, st, name) : undefined);
+    ?? (pauseTimer ? (/** @type {any} */ st, /** @type {any} */ name) => pauseTimer(true, st, name) : undefined);
   const onSfx = planCallback(plan, 'onSfx');
   const hadFrameCtx = Boolean(plan.state._frameContext);
   if (!hadFrameCtx && (onPopup || pauseTimer || onSfx)) {
@@ -656,9 +826,15 @@ function triggerNonFamilyTimingExpiry(plan, audit) {
   audit.popup = 'failure';
 }
 
+/**
+ * @param {MiniRun} run
+ * @param {MiniDrawOp} d
+ * @returns {void}
+ */
 function paintFamilyOp(run, d) {
+  /** @type {MiniDrawOp[]} */
   const emitted = [];
-  run.plan.state = run.plan.env.renderFamily((op) => {
+  run.plan.state = run.plan.env.renderFamily((/** @type {any} */ op) => {
     const draw = { ...op, ox: run.plan.origin.ox, oy: run.plan.origin.oy };
     emitted.push(draw);
     run.paintDraws([draw]);
@@ -668,6 +844,11 @@ function paintFamilyOp(run, d) {
   run.audit.popup = run.plan.popup;
 }
 
+/**
+ * @param {MiniRun} run
+ * @param {MiniDrawOp} d
+ * @returns {void}
+ */
 function paintFamilyTailOp(run, d) {
   let tail;
   if (run.plan.popup === POPUP.PLAY) {
@@ -680,11 +861,21 @@ function paintFamilyTailOp(run, d) {
   run.renderedDraws.set(d, [tail]);
 }
 
+/**
+ * @param {MiniRun} run
+ * @param {MiniDrawOp} d
+ * @returns {void}
+ */
 function paintFillRectOp(run, d) {
   dmFillRectRGB(run.ctx, d.x, d.y, d.w, d.h, d.rgb || rgbHex(d.color)); // MiniGame_Render 0x68690 DM_FillRectRGB
   run.audit.painted += 1;
 }
 
+/**
+ * @param {MiniRun} run
+ * @param {MiniDrawOp} d
+ * @returns {void}
+ */
 function paintRectOp(run, d) {
   // Balance/Timing rects are the opaque DM_FillRectRGB (@0x672ac..,
   // @0x64e20/0x64e6c); an alpha-carrying rect is DM_FillRectAlphaRGB.
@@ -694,17 +885,33 @@ function paintRectOp(run, d) {
   run.audit.painted += 1;
 }
 
+/**
+ * @param {MiniRun} run
+ * @param {MiniDrawOp} d
+ * @returns {void}
+ */
 function paintStrokeRectOp(run, d) { // DM_DrawRectRGB @0x36a1c
   strokeRectNative(run.ctx, d.ox + d.x, d.oy + d.y, d.w, d.h, d.color);
   run.audit.painted += 1;
 }
 
+/**
+ * @param {MiniRun} run
+ * @param {MiniDrawOp} d
+ * @returns {void}
+ */
 function paintFillBlendOp(run, d) { // DM_FillRectBlendingRGB @0x33a68
   const how = fillRectBlend(run.ctx, { x: d.ox + d.x, y: d.oy + d.y, w: d.w, h: d.h }, d.mode, d.rgb);
   run.audit.painted += 1;
   if (how !== 'exact') run.audit.placeholders.push(`fillBlend-${d.mode}-${how}`);
 }
 
+/**
+ * @param {MiniRun} run
+ * @param {MiniDrawOp} d
+ * @param {number} i
+ * @returns {void}
+ */
 function paintRoundRectOp(run, d, i) {
   const x = (d.ox ?? d.x0 ?? 0) + d.x, y = (d.oy ?? d.y0 ?? 0) + d.y;
   alphaOf(d);
@@ -714,10 +921,21 @@ function paintRoundRectOp(run, d, i) {
   sampleTimingAfterRoundRect(run, d, i);
 }
 
+/**
+ * @param {MiniPlan} plan
+ * @param {MiniDrawOp} d
+ * @returns {boolean}
+ */
 function isTimingSamplingRoundRect(plan, d) {
   return !plan.env?.renderFamily && (plan.family === 'Timing' || plan.family === 'timing') && plan.popup === 'play' && d.w === 22 && d.h === 17;
 }
 
+/**
+ * @param {MiniRun} run
+ * @param {MiniDrawOp} d
+ * @param {number} i
+ * @returns {void}
+ */
 function sampleTimingAfterRoundRect(run, d, i) {
   // S13-V02: MiniGame_Timing_drawTimer @0x65d2c paints the timer box at 0x65da0,
   // then takes two samples of MC_knlCurrentTime at 0x660b8 (remaining) and 0x660dc
@@ -753,12 +971,22 @@ function sampleTimingAfterRoundRect(run, d, i) {
   }
 }
 
+/**
+ * @param {MiniRun} run
+ * @param {MiniDrawOp} d
+ * @returns {void}
+ */
 function paintWashOp(run, d) {
   assertAlphaPct(d.alphaPct, 'MiniGame_Render 0x686e0 wash');
   dmFillRectAlphaRGB(run.ctx, d.x, d.y, d.w, d.h, d.alphaPct, d.rgb || '#000000'); // DM_FillRectAlphaRGB @0x686ec, 565-exact
   run.audit.painted += 1;
 }
 
+/**
+ * @param {MiniRun} run
+ * @param {MiniDrawOp} d
+ * @returns {void}
+ */
 function paintBackdropOp(run, d) {
   // Centre-anchored backdrop (GM_DrawImage flag 0x12 = HCENTER|VCENTER,
   // GM_CalcAnchor @0x4ad64; §ctx-geometry): (ox,oy) is the image CENTRE,
@@ -770,12 +998,22 @@ function paintBackdropOp(run, d) {
   }
 }
 
+/**
+ * @param {MiniRun} run
+ * @param {MiniDrawOp} d
+ * @returns {void}
+ */
 function paintImageOp(run, d) {
   const img = imgOf(run.assets, d.src, d.child ?? 0);
   const [x, y] = img ? applyAnchor(d.ox + d.x, d.oy + d.y, img.width, img.height, d.anchor ?? 0x09) : [0, 0];
   if (blit(run.ctx, img, x, y)) run.audit.images.push({ src: d.src, child: d.child ?? 0, x, y });
 }
 
+/**
+ * @param {MiniRun} run
+ * @param {MiniDrawOp} d
+ * @returns {void}
+ */
 function paintClipOp(run, d) {
   // DM_DrawImageClip / GM_DrawEffectClip: the clip box (w×h) is anchored
   // (all minigame clips are anchor 9 top-left), blend byte honoured.
@@ -794,6 +1032,11 @@ function paintClipOp(run, d) {
   }
 }
 
+/**
+ * @param {MiniRun} run
+ * @param {MiniDrawOp} d
+ * @returns {void}
+ */
 function paintEffectImageOp(run, d) {
   const img = imgOf(run.assets, d.src, d.child ?? 0);
   if (img) {
@@ -803,12 +1046,17 @@ function paintEffectImageOp(run, d) {
   }
 }
 
+/**
+ * @param {MiniRun} run
+ * @param {MiniDrawOp} d
+ * @returns {void}
+ */
 function paintSpriteOp(run, d) {
   const rec = run.assets?.sprites?.[d.src];
-  const images = run.assets?.spriteImages?.[SPRITE_ATLAS[d.src]];
+  const images = run.assets?.spriteImages?.[(/** @type {Record<string, any>} */ (SPRITE_ATLAS))[d.src]];
   if (!rec || !Array.isArray(rec.actions) || !images) return;
   const cell = Number.isInteger(d.cell) ? d.cell : resolveDrawnCell(rec, d.action, 0, 0).drawnCell;
-  const containers = [{ children: images.map((c) => ({ width: c?.width ?? null, height: c?.height ?? null })) }];
+  const containers = [{ children: images.map((/** @type {any} */ c) => ({ width: c?.width ?? null, height: c?.height ?? null })) }];
   // firstFrame:false — SP_drawSprite draws the clamped cell it is given
   // (0x7202c..0x72058), never a substituted "first non-empty" one.
   const frame = drawSpriteCell(rec, containers, { action: d.action, dir: 0, cell, x: d.ox + d.x, y: d.oy + d.y, firstFrame: false });
@@ -824,6 +1072,11 @@ function paintSpriteOp(run, d) {
   run.audit.sprites += 1;
 }
 
+/**
+ * @param {MiniRun} run
+ * @param {MiniDrawOp} d
+ * @returns {void}
+ */
 function paintCursorOp(run, d) {
   const img = imgOf(run.assets, d.src, d.child ?? 0);
   // balance cursor = GM_DrawEffect in drawTimer @0x66d78 (blend 0, alpha
@@ -831,11 +1084,16 @@ function paintCursorOp(run, d) {
   if (img) { const [x, y] = applyAnchor(d.ox + d.x, d.oy + d.y, img.width, img.height, d.anchor ?? 0x09); run.ctx.globalAlpha = alphaOf(d); blit(run.ctx, img, x, y); run.ctx.globalAlpha = 1; run.audit.images.push({ src: d.src, child: d.child ?? 0, cursor: true, x, y }); }
 }
 
+/**
+ * @param {MiniRun} run
+ * @param {MiniDrawOp} d
+ * @returns {void}
+ */
 function paintPressFlashOp(run, d) {
   // Resolved DIGI_PRESS_GEOMETRY: the module carries child/anchor/mirror/rot
   // and the blend byte 4 (Digi_Press `mov r1,#4 / str r1,[sp,#0x1c]`
   // @0x651cc/0x65268/0x652cc → screen through the 565 blending leaf).
-  const f = Number.isInteger(d.child) ? d : DIGI_FLAG_FLASH[d.digit];
+  const f = Number.isInteger(d.child) ? d : (/** @type {Record<string, any>} */ (DIGI_FLAG_FLASH))[d.digit];
   if (f && f.src) {
     const img = imgOf(run.assets, f.src, f.child ?? 0);
     if (img) {
@@ -848,6 +1106,11 @@ function paintPressFlashOp(run, d) {
   }
 }
 
+/**
+ * @param {MiniRun} run
+ * @param {MiniDrawOp} d
+ * @returns {void}
+ */
 function paintFingerOp(run, d) {
   // Resolved DIGI_FINGER_GEOMETRY: child = d%3, CENTER anchor, per-row
   // mirror/rot — row 1 mirrored, row 2 rotated 90°; blend 0xb
@@ -860,12 +1123,22 @@ function paintFingerOp(run, d) {
   }
 }
 
+/**
+ * @param {MiniRun} run
+ * @param {MiniDrawOp} d
+ * @returns {void}
+ */
 function paintPopupPlanOp(run, d) {
   const postFn = typeof run.plan.onPostFamilyResult === 'function' ? run.plan.onPostFamilyResult : run.plan.env?.onPostFamilyResult;
   if (typeof postFn === 'function') postFn();
   paintPopupOp(run.ctx, d, run.assets, run.audit);
 }
 
+/**
+ * @param {MiniRun} run
+ * @param {any} icon
+ * @returns {void}
+ */
 function paintHudIcon(run, icon) {
   const img = imgOf(run.assets, icon.src, icon.child ?? 0);
   if (!img) return; // host bank not loaded — degrades like the font
@@ -890,6 +1163,11 @@ function paintHudIcon(run, icon) {
   run.audit.images.push({ src: icon.src, child: icon.child ?? 0, hud: true, x, y });
 }
 
+/**
+ * @param {MiniRun} run
+ * @param {MiniDrawOp} d
+ * @returns {void}
+ */
 function paintHudOp(run, d) {
   // GameFrame_drawUI @0x42b0c (MiniGame_Render step 4 @0x686f0).
   if (d.skipped) return; // lcdH ≤ 300 @0x42b2c — drawUI paints nothing
@@ -900,6 +1178,10 @@ function paintHudOp(run, d) {
   for (const icon of d.icons) paintHudIcon(run, icon);
 }
 
+/**
+ * @param {MiniRun} run
+ * @returns {void}
+ */
 function paintTimingFailurePopup(run) {
   const popupOp = describeMiniPopup(
     'failure',
@@ -912,6 +1194,11 @@ function paintTimingFailurePopup(run) {
   paintPopupOp(run.ctx, popupOp, run.assets, run.audit);
 }
 
+/**
+ * @param {MiniRun} run
+ * @param {MiniDrawOp} d
+ * @returns {void}
+ */
 function paintRoomTimerOp(run, d) {
   const preFn = typeof run.plan.onPreRoomTimer === 'function' ? run.plan.onPreRoomTimer : run.plan.env?.onPreRoomTimer;
   if (typeof preFn === 'function') {
@@ -942,10 +1229,15 @@ function paintRoomTimerOp(run, d) {
   run.plan.env?.onPostRoomTimer?.();
 }
 
+/**
+ * @param {MiniRun} run
+ * @param {MiniDrawOp[]} draws
+ * @returns {void}
+ */
 function paintMinigameDraws(run, draws) {
   for (let i = 0; i < draws.length; i += 1) {
     const d = draws[i];
-    if (Object.hasOwn(MINIGAME_OP_HANDLERS, d.op)) MINIGAME_OP_HANDLERS[d.op](run, d, i);
+    if (Object.hasOwn(MINIGAME_OP_HANDLERS, d.op)) (/** @type {Record<string, any>} */ (MINIGAME_OP_HANDLERS))[d.op](run, d, i);
   }
 }
 
@@ -976,10 +1268,17 @@ const MINIGAME_OP_HANDLERS = Object.freeze({
   roomTimer: paintRoomTimerOp,
 });
 
+/**
+ * @param {any} ctx
+ * @param {MiniPlan} plan
+ * @param {MiniAssets} assets
+ * @returns {Record<string, any>}
+ */
 export function paintRoP2Minigame(ctx, plan, assets) {
   const audit = { slot: plan.slot, family: plan.family, popup: plan.popup, origin: plan.origin, painted: 0, images: [], sprites: 0, text: [], placeholders: [] };
   ctx.save();
   ctx.globalAlpha = 1;
+  /** @type {MiniRun} */
   const run = {
     ctx, plan, assets, audit,
     renderedDraws: new Map(),
@@ -989,11 +1288,11 @@ export function paintRoP2Minigame(ctx, plan, assets) {
     timingDigitsRemaining: 0,
     paintDraws: null,
   };
-  run.paintDraws = (draws) => paintMinigameDraws(run, draws);
+  run.paintDraws = (/** @type {any} */ draws) => paintMinigameDraws(run, draws);
   paintMinigameDraws(run, plan.draws);
   // Retain the actual emitted operations for inspection/replay after painting.
   // Replace deferred nodes only after iteration, so no operation paints twice.
-  if (run.renderedDraws.size) plan.draws = plan.draws.flatMap(draw => run.renderedDraws.get(draw) ?? [draw]);
+  if (run.renderedDraws.size) plan.draws = plan.draws.flatMap((/** @type {any} */ draw) => run.renderedDraws.get(draw) ?? [draw]);
   if (run.timingExpired && !run.failurePopupPainted) paintTimingFailurePopup(run);
   const postFn = typeof plan.onPostFamilyResult === 'function' ? plan.onPostFamilyResult : plan.env?.onPostFamilyResult;
   if (typeof postFn === 'function') postFn();

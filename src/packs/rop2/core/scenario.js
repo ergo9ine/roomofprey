@@ -1,3 +1,4 @@
+// @ts-check
 /** GAME-PACK 2 (RoP2) scenario join: `mf/FILE_M_%d` room cores +
  * `ms/SCR_M_%d` per-scene script banks → scene-keyed rooms.
  *
@@ -17,23 +18,51 @@
 import { ScriptDecodeError } from '../../../game/script.js';
 import { rop2GeometryFor } from './opcode.js';
 
+/**
+ * @typedef {{ id: number, path?: string, consumedBytes?: number, byteLength?: number, objects?: unknown, doors?: unknown[], sprites?: unknown[], [key: string]: any }} Rop2RoomCore
+ * @typedef {{ id: number, exactEof?: boolean, consumedBytes?: number, byteLength?: number, header: { scene: number }, conditions?: unknown, functions?: { chunks?: Array<{ id: number, hex: string }> }, strings?: unknown, [key: string]: any }} Rop2SceneBank
+ * @typedef {{ format: string, maps: Rop2RoomCore[], scenes: Rop2SceneBank[], mapCount: number, sceneCount: number, [key: string]: any }} Rop2MapsJson
+ * @typedef {{ sceneId: number, scene: Rop2SceneBank, roomId: number, header: { scene: number }, [key: string]: any }} Rop2JoinedScene
+ * @typedef {{ mapCount: number, sceneCount: number, byRoom: Map<number, Rop2RoomCore>, byScene: Map<number, Rop2JoinedScene>, firstSceneId: number }} Rop2Scenario
+ * @typedef {{ opcode: number, offset: number, byteOffset: number, operands: Uint8Array }} Rop2Instruction
+ * @typedef {{ mapId?: number | null, chunkId?: number | null }} Rop2ChunkContext
+ * @typedef {{ total: number, exact: number, failures: Array<{ sceneId: number, chunkId: number, opcode: number | null }> }} Rop2WalkResult
+ */
+
+/**
+ * @param {number} id numeric id
+ * @returns {string} zero-padded two-digit id text
+ */
 const pad2 = (id) => String(id).padStart(2, '0');
 
-/** Background image record name for a RoP2 room core (`mt/IMG_M_%d`). */
+/** Background image record name for a RoP2 room core (`mt/IMG_M_%d`).
+ * @param {number} imageId room image id
+ * @returns {string} record name
+ */
 export function backgroundName(imageId) {
   return `mt/IMG_M_${pad2(imageId)}`;
 }
 
-/** Object/event image container name (`ino/IMG_NO_%d`, frame art deferred). */
+/** Object/event image container name (`ino/IMG_NO_%d`, frame art deferred).
+ * @param {number} imageId object image id
+ * @returns {string} container name
+ */
 export function objectImageName(imageId) {
   return `ino/IMG_NO_${pad2(imageId)}`;
 }
 
-/** Sprite definition container name (`sno/SPR_NO_%d`). */
+/** Sprite definition container name (`sno/SPR_NO_%d`).
+ * @param {number} id sprite definition id
+ * @returns {string} container name
+ */
 export function spriteName(id) {
   return `sno/SPR_NO_${pad2(id)}`;
 }
 
+/**
+ * @param {Rop2RoomCore} room room core to validate
+ * @returns {void}
+ */
 function validateRoomCore(room) {
   if (!room || typeof room !== 'object') throw new Error('rop2 scenario: room core must be an object');
   if (!Number.isInteger(room.id)) throw new Error('rop2 scenario: room core needs an integer id');
@@ -45,6 +74,10 @@ function validateRoomCore(room) {
   }
 }
 
+/**
+ * @param {Rop2SceneBank} scene scene bank to validate
+ * @returns {void}
+ */
 function validateScene(scene) {
   if (!scene || typeof scene !== 'object') throw new Error('rop2 scenario: scene must be an object');
   if (!Number.isInteger(scene.id)) throw new Error('rop2 scenario: scene needs an integer id');
@@ -65,6 +98,8 @@ function validateScene(scene) {
  * decoded-function-ready script banks (`conditions`, `functions`, `strings`).
  * The join is proven by the header.scene byte (PORT_PLAN §3.2); unknown scene
  * room links throw rather than silently booting another room.
+ * @param {Rop2MapsJson} mapsJson parsed maps.json document
+ * @returns {Rop2Scenario} scene-keyed joined scenario
  */
 export function loadRoP2Scenario(mapsJson) {
   if (!mapsJson || mapsJson.format !== 'roomofprey2-map-audit-v1'
@@ -114,20 +149,23 @@ export const ROP2_SCRIPT_MARKER = 0xff;
 
 /**
  * Decode one RoP2 function chunk with the NATIVE `EventMgr_doInterpreteScript
- * @0x3f120` byte model (the one decode contract the VM and the corpus tests
+ * 0x3f120` byte model (the one decode contract the VM and the corpus tests
  * share):
- *  - opcode 0..77: `EventMgr_onFunctions @0x3e9c0` case, operands per the
+ *  - opcode 0..77: `EventMgr_onFunctions 0x3e9c0` case, operands per the
  *    78-entry width table (every case's own Token_get);
- *  - opcode 0xff: @0x3f15c `cmp r7,#0xff000000; beq @0x3f180` reads TWO more
- *    bytes (@0x3f184/@0x3f18c Token_getByte) — `ff xx yy` is one 3-byte
+ *  - opcode 0xff: 0x3f15c `cmp r7,#0xff000000; beq 0x3f180` reads TWO more
+ *    bytes (0x3f184/0x3f18c Token_getByte) — `ff xx yy` is one 3-byte
  *    instruction (operands [xx, yy]); yy != 0 is a pure skip marker, yy == 0
  *    calls onFunctions(-1) (the VM executes both);
- *  - any other opcode (78..254): `cmp r0,#0x4d; addls pc` @0x3e9e4 falls to
- *    the default arm @0x3e9ec → @0x3eb4c, which reads NO operand — a
+ *  - any other opcode (78..254): `cmp r0,#0x4d; addls pc` 0x3e9e4 falls to
+ *    the default arm 0x3e9ec → 0x3eb4c, which reads NO operand — a
  *    zero-width instruction (the VM executes the arm), never a decode stop.
  * Truncated operands fail closed with `ScriptDecodeError` (native reads past
  * the chunk; the port never over-reads). The corpus never uses 0xff or
  * 78..254 as an opcode: 2595/2595 chunks walk to exact EOF on the table.
+ * @param {Uint8Array} bytes function-chunk bytes
+ * @param {Rop2ChunkContext} [context] map/chunk ids for errors and geometry variants
+ * @returns {Rop2Instruction[]} decoded instructions
  */
 export function decodeRoP2FunctionBytes(bytes, context = {}) {
   if (!(bytes instanceof Uint8Array)) throw new TypeError('decodeRoP2FunctionBytes: expected Uint8Array');
@@ -145,10 +183,10 @@ export function decodeRoP2FunctionBytes(bytes, context = {}) {
     if (pos + width > bytes.length) {
       let hex = '';
       for (const b of bytes) hex += b.toString(16).padStart(2, '0');
-      throw new ScriptDecodeError({
+      throw new ScriptDecodeError(/** @type {any} */ ({
         mapId, chunkId, byteOffset: pos, opcode, hex,
         message: `Function map ${mapId} chunk ${chunkId} truncated at offset ${pos}: opcode ${opcode} needs ${width} bytes, ${bytes.length - pos} remain`,
-      });
+      }));
     }
     const operands = Uint8Array.from(bytes.subarray(pos, pos + width));
     pos += width;
@@ -157,16 +195,25 @@ export function decodeRoP2FunctionBytes(bytes, context = {}) {
   return instructions;
 }
 
-/** Hex front-end of `decodeRoP2FunctionBytes` (same contract). */
+/** Hex front-end of `decodeRoP2FunctionBytes` (same contract).
+ * @param {string} hex hex-encoded chunk bytes
+ * @param {Rop2ChunkContext} [context] map/chunk ids for errors and geometry variants
+ * @returns {Rop2Instruction[]} decoded instructions
+ */
 export function decodeRoP2Function(hex, context = {}) {
   return decodeRoP2FunctionBytes(hexToBytes(hex), context);
 }
 
-/** Decode every function chunk of a scene bank; reports the corpus walk. */
+/** Decode every function chunk of a scene bank; reports the corpus walk.
+ * @param {Rop2Scenario} scenario joined scenario
+ * @param {number} sceneId scene id to walk
+ * @returns {Rop2WalkResult} exact-EOF counts and decode failures
+ */
 export function walkSceneFunctions(scenario, sceneId) {
   const scene = scenario.byScene.get(sceneId);
   if (!scene) throw new Error(`rop2 scenario: unknown scene ${sceneId}`);
   const chunks = scene.functions?.chunks ?? [];
+  /** @type {Rop2WalkResult} */
   const result = { total: chunks.length, exact: 0, failures: [] };
   for (const chunk of chunks) {
     try {
@@ -183,6 +230,10 @@ export function walkSceneFunctions(scenario, sceneId) {
   return result;
 }
 
+/**
+ * @param {string} hex hex-encoded bytes
+ * @returns {Uint8Array} decoded bytes
+ */
 function hexToBytes(hex) {
   if (typeof hex !== 'string') throw new TypeError('rop2 scenario: chunk hex must be a string');
   if (hex.length % 2 !== 0) throw new RangeError('rop2 scenario: odd hex length');

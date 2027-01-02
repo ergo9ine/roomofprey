@@ -1,4 +1,5 @@
-/** RoP2 (game pack 2) QUICK ITEM BAG — the native `QuickMenu_*` element
+// @ts-check
+/* RoP2 (game pack 2) QUICK ITEM BAG — the native `QuickMenu_*` element
  *  (the idle '3' key / quick-row cell 3: GameFrame_KeyProc @0x44fbc →
  *  QuickMenu_OnMsgOpen(1) @0x7090c), instruction for instruction
  *  (libroomofprey2.arm32). Pure: the functions mutate the element state and
@@ -54,20 +55,49 @@ import {
 } from './item-menu.js';
 import { applyRoP2Patch, resolveRoP2PatchPolicy } from '../core/patches/policy.js';
 
+/**
+ * @typedef {Record<string, any>} QuickMenuState
+ * @typedef {Record<string, any>} QuickMenuOut
+ * @typedef {Record<string, any>} QuickMenuWorld
+ * @typedef {Record<string, any>} QuickMenuContent
+ * @typedef {{ invenAt: (mark: number) => any, cmdAt: (label: number, type: number) => any }} QuickRenderHelpers
+ */
+
+/**
+ * @param {QuickMenuState} st
+ * @param {any} [opts]
+ * @returns {ReturnType<typeof resolveRoP2PatchPolicy>}
+ */
 const quickPolicy = (st, opts = null) => resolveRoP2PatchPolicy(opts?.policy ?? st?.policy);
 
 export const ROP2_QUICKMENU_TOTAL = 12; // shiftCurSel3 total 0xc @0x6fd14
 export const ROP2_QM_STATE = Object.freeze({ main: 0, inven: 1, merge: 2, pass: 3, errMerge: 4, errDisasm: 5 });
-/** _lcdG words of the reference device (+0x48 CX, +0x4a CY, +0x4c W, +0x4e H). */
+/* _lcdG words of the reference device (+0x48 CX, +0x4a CY, +0x4c W, +0x4e H). */
 export const ROP2_QM_LCD = Object.freeze({ cx: 120, cy: 200, w: 240, h: 400 });
 
+/**
+ * @param {number} v
+ * @returns {number}
+ */
 const s8 = (v) => ((v & 0xff) << 24) >> 24;
+/**
+ * @param {number} v
+ * @returns {number}
+ */
 const s16 = (v) => ((v & 0xffff) << 16) >> 16;
+/**
+ * @param {number} k
+ * @returns {boolean}
+ */
 const isOkKey = (k) => k === -5 || k === 0x35; // MenuFrame_isOkKey @0x6132c
 
-/** Fresh element state: the bss image (`_quick`, `_quickMenu`, `_iQuickLoopCnt`
+/* Fresh element state: the bss image (`_quick`, `_quickMenu`, `_iQuickLoopCnt`
  *  zeroed; `_iMixedItem` -1 after ItemMenu_extern_init). The host keeps ONE
  *  instance for the session: `_quick` is never re-zeroed between openings. */
+/**
+ * @param {{ policy?: any }} [options]
+ * @returns {QuickMenuState}
+ */
 export function createRoP2QuickMenu({ policy = null } = {}) {
   return {
     open: false,
@@ -97,8 +127,13 @@ export function createRoP2QuickMenu({ policy = null } = {}) {
 
 /* ---------------------------------------------------------- world helpers */
 
-/** Item_getItem @0x56f04 (`ldrsh [_bag + 2*i]`; slot 12/13 read the next
+/* Item_getItem @0x56f04 (`ldrsh [_bag + 2*i]`; slot 12/13 read the next
  *  global, `_itemPopupEnable`). */
+/**
+ * @param {QuickMenuState} st
+ * @param {number} i
+ * @returns {number}
+ */
 function itemAt(st, i) {
   const k = s8(i);
   if (k >= 0 && k < ITEM_BAG_SLOTS) return st.bag[k];
@@ -106,37 +141,63 @@ function itemAt(st, i) {
   if (k === ITEM_BAG_SLOTS + 1) return s16(st.pop[1]);
   return -1;
 }
-/** `ldrsb [_bag + off]` — QuickMenu_checkTouchPoint @0x6ed68 indexes the
+/* `ldrsb [_bag + off]` — QuickMenu_checkTouchPoint @0x6ed68 indexes the
  *  halfword bag by BYTE: even offsets read slot off/2's low byte, odd ones
  *  its high byte (0 for a stored item, 0xff for an empty slot). */
+/**
+ * @param {QuickMenuState} st
+ * @param {number} off
+ * @returns {number}
+ */
 function bagByte(st, off) {
   if (off < 0 || off >= 2 * ITEM_BAG_SLOTS) return 0;
   const hw = st.bag[off >> 1] & 0xffff;
   return s8(off & 1 ? hw >> 8 : hw);
 }
-/** Item_getItemSlotNum @0x571d8: first slot below countAll holding `type`. */
+/* Item_getItemSlotNum @0x571d8: first slot below countAll holding `type`. */
+/**
+ * @param {QuickMenuState} st
+ * @param {number} type
+ * @returns {number}
+ */
 function itemSlotNum(st, type) {
   const n = countAll(st.bag);
   for (let i = 0; i < n; i += 1) if (st.bag[i] === type) return i;
   return -1;
 }
-/** Cursor_setItemCursor @0x30280. */
+/* Cursor_setItemCursor @0x30280. */
+/**
+ * @param {QuickMenuState} st
+ * @param {number} type
+ * @param {number} slot
+ * @returns {void}
+ */
 function setItemCursor(st, type, slot) {
   const c = st.cursor;
   c.itemType = s16(type);
   if (type !== -1) { c.slot = s8(slot); c.type = 1; return; }
   if (c.type === 1) c.type = 0; // @0x302b4 (the foot cursor keeps its own latch @0x302c8)
 }
-/** GameData_initUseData @0x41fd0. */
+/* GameData_initUseData @0x41fd0. */
+/**
+ * @param {QuickMenuState} st
+ * @returns {void}
+ */
 function initUseData(st) {
   if (st.useData[0] >= 0) setItemCursor(st, -1, -1);
   st.useData[1] = -1;
   st.useData[0] = -1;
   st.useData[2] = st.hero;
 }
-/** GameData_changeUseItem @0x4202c: the TYPE only (the +2 slot byte is never
+/* GameData_changeUseItem @0x4202c: the TYPE only (the +2 slot byte is never
  *  written here); the actor re-homes on the hero unless the bag holds exactly
  *  one item (@0x42050 `cmp r0,#0x1000000` beq). */
+/**
+ * @param {QuickMenuState} st
+ * @param {number} type
+ * @param {number} slot
+ * @returns {void}
+ */
 function changeUseItem(st, type, slot) {
   const n = countAll(st.bag);
   st.useData[0] = s16(type);
@@ -144,7 +205,13 @@ function changeUseItem(st, type, slot) {
   if (type < 0) initUseData(st);
   setItemCursor(st, type, slot);
 }
-/** Cursor_changeItem @0x31198: -1 is a no-op. */
+/* Cursor_changeItem @0x31198: -1 is a no-op. */
+/**
+ * @param {QuickMenuState} st
+ * @param {number} type
+ * @param {number} slot
+ * @returns {void}
+ */
 function changeItem(st, type, slot) {
   if (type === -1) return;
   changeUseItem(st, type, slot);
@@ -154,11 +221,21 @@ function changeItem(st, type, slot) {
   st.cursor.type = 1;
 }
 
+/**
+ * @param {QuickMenuContent} content
+ * @param {number} held
+ * @param {Set<number>} seen
+ * @returns {any[]}
+ */
 function mergeFallbackRecipes(content, held, seen) {
   if (!Array.isArray(content?.recipes)) return [];
-  return content.recipes.filter((r) => r && !seen.has(r.id) && (r.in0 === held || r.in1 === held));
+  return content.recipes.filter((/** @type {any} */ r) => r && !seen.has(r.id) && (r.in0 === held || r.in1 === held));
 }
 
+/**
+ * @param {QuickMenuState} st
+ * @returns {number}
+ */
 function resolveEquippedSlot(st) {
   const cs = s8(st.cursor.slot ?? -1);
   if (cs >= 0 && cs < ITEM_BAG_SLOTS && itemAt(st, cs) === st.cursor.itemType) return cs;
@@ -168,12 +245,24 @@ function resolveEquippedSlot(st) {
 
 /* ------------------------------------------------------ ItemPop (mode 1) */
 
+/**
+ * @param {QuickMenuState} st
+ * @param {QuickMenuOut} out
+ * @param {number} n
+ * @param {any} item
+ * @returns {void}
+ */
 function setNotifyItem(st, out, n, item) { // ItemMenu_setNotifyItem @0x57e08
   st.cntGetItem = s8(n - 1);
   st.notifyItem = item;
   out.sfx = (out.sfx ?? 0) + 1; // SM_PlayEff(0,0) @0x57e40
 }
-/** ItemPop_setMergedItem(type, 1) @0x57300 (mode 1 skips the item-menu tail). */
+/* ItemPop_setMergedItem(type, 1) @0x57300 (mode 1 skips the item-menu tail). */
+/**
+ * @param {QuickMenuState} st
+ * @param {number} held
+ * @returns {void}
+ */
 function setMergedItem(st, held) {
   let count = 0;
   const seen = new Set();
@@ -201,20 +290,31 @@ function setMergedItem(st, held) {
   }
   st.pop[1] = count === 0 ? -1 : count; // @0x573ac moveq 0xffff
 }
-/** QuickMenu_MergeDisasmSuc @0x6f6f0: the bag cursor jumps to the product
+/* QuickMenu_MergeDisasmSuc @0x6f6f0: the bag cursor jumps to the product
  *  and the world cursor arms it. */
+/**
+ * @param {QuickMenuState} st
+ * @param {number} type
+ * @returns {void}
+ */
 function mergeDisasmSuc(st, type) {
   st.q[1] = s8(itemSlotNum(st, type));
   setItemCursor(st, itemAt(st, st.q[1]), st.q[1]);
   changeItem(st, itemAt(st, st.q[1]), st.q[1]);
 }
-/** ItemPop_processItemMerge(partnerType, 1) @0x57f4c. */
+/* ItemPop_processItemMerge(partnerType, 1) @0x57f4c. */
+/**
+ * @param {QuickMenuState} st
+ * @param {number} partner
+ * @param {QuickMenuOut} out
+ * @returns {void}
+ */
 function processItemMerge(st, partner, out) {
   let pair = null;
   for (let i = 0; i < 3; i += 1) if (st.mergeIdx[i] === partner) { pair = [st.mergeIdx[3 + i], st.mergeIdx[6 + i]]; break; }
   if (!pair && Array.isArray(st.content?.recipes)) {
     const heldType = s16(st.qh[1]);
-    const sym = st.content.recipes.find((r) => r && ((r.in0 === heldType && r.in1 === partner) || (r.in1 === heldType && r.in0 === partner)));
+    const sym = st.content.recipes.find((/** @type {any} */ r) => r && ((r.in0 === heldType && r.in1 === partner) || (r.in1 === heldType && r.in0 === partner)));
     if (sym && applyRoP2Patch(quickPolicy(st), 'ROP2-B18', 'ItemPop_processItemMerge:symmetric-recipe-fallback', { held: heldType, partner, recipeId: sym.id })) {
       pair = [s16(sym.result0 ?? -1), s16(sym.result1 ?? -1)];
     }
@@ -236,7 +336,14 @@ function processItemMerge(st, partner, out) {
   mergeDisasmSuc(st, r1 !== -1 ? r1 : r0); // @0x580bc moveq r6,r8
   initFrame(st); // @0x580d4
 }
-/** ItemPop_processItemDisAsm(row, slot, 1) @0x57e4c. */
+/* ItemPop_processItemDisAsm(row, slot, 1) @0x57e4c. */
+/**
+ * @param {QuickMenuState} st
+ * @param {number} row
+ * @param {number} slot
+ * @param {QuickMenuOut} out
+ * @returns {void}
+ */
 function processItemDisAsm(st, row, slot, out) {
   if (row < 0) { setState(st, ROP2_QM_STATE.errDisasm, 0); return; } // @0x57f10
   const n = s8(getCountDisAsm(st.content, row));
@@ -259,7 +366,12 @@ function processItemDisAsm(st, row, slot, out) {
   mergeDisasmSuc(st, s16(last)); // @0x57f3c
   setNotifyItem(st, out, n, getItemIdxDisAsm(st.content, row, 0)); // @0x57ee0
 }
-/** ItemMenu_checkGetItemList @0x581f4 over `_itemPopupEnable[2]`. */
+/* ItemMenu_checkGetItemList @0x581f4 over `_itemPopupEnable[2]`. */
+/**
+ * @param {QuickMenuState} st
+ * @param {QuickMenuOut} out
+ * @returns {boolean}
+ */
 function checkGetItemList(st, out) {
   if (st.mixedItem >= 0) {
     const item = st.mixedItem;
@@ -278,9 +390,19 @@ function checkGetItemList(st, out) {
 
 /* ------------------------------------------------------------ the element */
 
+/**
+ * @param {QuickMenuState} st
+ * @returns {void}
+ */
 function initFrame(st) { st.frame = 0; st.q[4] = 1; st.mainFrameInit = true; } // QuickMenu_initFrame @0x6ee78 -> MainFrame_InitFrame @0x5bf94 (shared counter := 0) + [4] := 1
 
-/** QuickMenu_setState(state, mode) @0x6eea4. */
+/* QuickMenu_setState(state, mode) @0x6eea4. */
+/**
+ * @param {QuickMenuState} st
+ * @param {number} state
+ * @param {number} mode
+ * @returns {void}
+ */
 function setState(st, state, mode) {
   st.loop = 0; // @0x6eec8
   st.q[5] = s8(state);
@@ -313,6 +435,11 @@ function setState(st, state, mode) {
   }
 }
 
+/**
+ * @param {QuickMenuState} st
+ * @param {QuickMenuOut} out
+ * @returns {void}
+ */
 function leave(st, out) {
   st.open = false;
   out.left = true;
@@ -323,17 +450,28 @@ function leave(st, out) {
   st.touch[0] = -1;
   st.touch[1] = -1;
 }
-/** QuickMenu_Close @0x6f958. */
+/* QuickMenu_Close @0x6f958. */
+/**
+ * @param {QuickMenuState} st
+ * @param {QuickMenuOut} out
+ * @returns {void}
+ */
 function close(st, out) {
   changeItem(st, itemAt(st, st.q[1]), st.q[1]);
   st.cursor.shown = 1;
   leave(st, out);
 }
 
-/** QuickMenu_OnMsgOpen(mode) @0x7090c. `world` = { bag (native 12 slots),
+/* QuickMenu_OnMsgOpen(mode) @0x7090c. `world` = { bag (native 12 slots),
  *  roster (enabled char ids), cursor, useData, hero, content, lcd? }.
  *  Returns false when the guard refuses (hidden or foot cursor; mode 0 also
  *  needs items and an armed item cursor). */
+/**
+ * @param {QuickMenuState} st
+ * @param {QuickMenuWorld} world
+ * @param {number} [mode]
+ * @returns {boolean}
+ */
 export function openRoP2QuickMenu(st, world, mode = 1) {
   // The GameFrame touch gate consumed _tPoint before KeyProc opened us
   // (@0x458d8 → @0x458e4, even when the open itself is refused): nothing
@@ -369,10 +507,16 @@ export function openRoP2QuickMenu(st, world, mode = 1) {
   return true;
 }
 
-/** QuickMenu_KeyPressed @0x70a84 (MainFrame_KeyPressed dispatch). Returns
+/* QuickMenu_KeyPressed @0x70a84 (MainFrame_KeyPressed dispatch). Returns
  *  { left?, sfx?, bag? } — `bag` describes a merge/disassembly the host
  *  journals; the element's bag/cursor/useData are already updated. */
+/**
+ * @param {QuickMenuState} st
+ * @param {number} code
+ * @returns {QuickMenuOut}
+ */
 export function rop2QuickMenuKey(st, code) {
+  /** @type {QuickMenuOut} */
   const out = {};
   if (!st.open) return out;
   keyPressed(st, code, out);
@@ -381,6 +525,12 @@ export function rop2QuickMenuKey(st, code) {
   return out;
 }
 
+/**
+ * @param {QuickMenuState} st
+ * @param {number} code
+ * @param {QuickMenuOut} out
+ * @returns {void}
+ */
 function keyPressed(st, code, out) {
   if (st.loop !== 0) { // @0x70aa4: a touch scroll owns the arrows
     const s = st.q[5] & 0xff;
@@ -410,14 +560,26 @@ function keyPressed(st, code, out) {
   }
 }
 
-/** QuickMenu_MainKey @0x70778 (table k+0x10 ≤ 0x48). */
+/* QuickMenu_MainKey @0x70778 (table k+0x10 ≤ 0x48). */
+/**
+ * @param {QuickMenuState} st
+ * @param {number} code
+ * @param {QuickMenuOut} out
+ * @returns {void}
+ */
 function mainKey(st, code, out) {
   if (code === -16 || code === 0x23) { close(st, out); return; } // @0x708f8 (-16, '#')
   if (isOkKey(code)) { initFrame(st); st.q[7] = 1; return; } // @0x708e0
   if (code === -4 || code === -3 || code === 0x34 || code === 0x36) { keyLeftRight(st.menu, code); return; } // @0x708cc
   if (code === -2 || code === 0x38) setState(st, 1, 0); // @0x708bc
 }
-/** QuickMenu_InvenKey @0x6fb94 (table k+0x10 ≤ 0x46). */
+/* QuickMenu_InvenKey @0x6fb94 (table k+0x10 ≤ 0x46). */
+/**
+ * @param {QuickMenuState} st
+ * @param {number} code
+ * @param {QuickMenuOut} out
+ * @returns {void}
+ */
 function invenKey(st, code, out) {
   if (code === -16 || code === -5 || code === 0x33 || code === 0x35) { // @0x6fd24
     const t = itemAt(st, st.q[1]);
@@ -437,7 +599,13 @@ function invenKey(st, code, out) {
   }
   if ((code === -1 || code === 0x32) && itemAt(st, st.q[1]) !== -1) setState(st, 0, 0); // @0x6fccc
 }
-/** QuickMenu_MergeKey @0x6f99c. */
+/* QuickMenu_MergeKey @0x6f99c. */
+/**
+ * @param {QuickMenuState} st
+ * @param {number} code
+ * @param {QuickMenuOut} out
+ * @returns {void}
+ */
 function mergeKey(st, code, out) {
   if (code === -16 || code === -2 || code === 0x38) { setState(st, 0, 0); return; } // @0x6fb30
   if (isOkKey(code)) { // @0x6fadc
@@ -451,9 +619,15 @@ function mergeKey(st, code, out) {
     st.q[0] = shiftCurSel3(st.q[0], ROP2_QUICKMENU_TOTAL, code);
   }
 }
-/** QuickMenu_PassKey @0x6f750. LEFT/RIGHT walk the item over countAll with
+/* QuickMenu_PassKey @0x6f750. LEFT/RIGHT walk the item over countAll with
  *  only '4' stepping back (@0x6f8cc `cmp r0,#0x34`: the -3 arrow steps
  *  FORWARD); UP/DOWN walk the char row over the roster. */
+/**
+ * @param {QuickMenuState} st
+ * @param {number} code
+ * @param {QuickMenuOut} out
+ * @returns {void}
+ */
 function passKey(st, code, out) {
   if (code === -16) { setState(st, 0, 0); return; } // @0x6f938
   if (isOkKey(code)) { // @0x6f8f0
@@ -486,7 +660,14 @@ function passKey(st, code, out) {
 
 /* ---------------------------------------------------------------- touch */
 
-/** QuickMenu_checkLeftRight @0x6e7e8. */
+/* QuickMenu_checkLeftRight @0x6e7e8. */
+/**
+ * @param {QuickMenuState} st
+ * @param {number} x
+ * @param {number} y
+ * @param {QuickMenuOut} out
+ * @returns {boolean}
+ */
 function checkLeftRight(st, x, y, out) {
   const { cx, cy } = st.lcd;
   const ry = st.q[5] === 3 ? cy + 0x43 : cy + 0xe;
@@ -494,12 +675,24 @@ function checkLeftRight(st, x, y, out) {
   if (inZone(x, y, cx + 0x2a, ry, 0xe, 0xe)) { keyPressed(st, -4, out); return true; }
   return false;
 }
-/** QuickMenu_checkOkMenu @0x6e72c. */
+/* QuickMenu_checkOkMenu @0x6e72c. */
+/**
+ * @param {QuickMenuState} st
+ * @param {number} x
+ * @param {number} y
+ * @returns {boolean}
+ */
 function checkOkMenu(st, x, y) {
   const { cx, cy } = st.lcd;
   return inZone(x, y, cx + 0x3a, st.q[5] === 3 ? cy + 0x45 : cy + 0x10, 0x1a, 0xc);
 }
-/** QuickMenu_checkEtcSpace @0x6e4ec: the dead band around the panel. */
+/* QuickMenu_checkEtcSpace @0x6e4ec: the dead band around the panel. */
+/**
+ * @param {QuickMenuState} st
+ * @param {number} x
+ * @param {number} y
+ * @returns {boolean}
+ */
 function checkEtcSpace(st, x, y) {
   const { cx, cy, w } = st.lcd;
   const s = st.q[5];
@@ -515,11 +708,18 @@ function checkEtcSpace(st, x, y) {
     || inZone(x, y, 0, top, cx - 0x2f, side) || inZone(x, y, cx + 0x2f, top, cx - 0x2f, side);
 }
 
-/** MainFrame_setTouchPoint @0x5be18: a tap (logical LCD coords) is parked
+/* MainFrame_setTouchPoint @0x5be18: a tap (logical LCD coords) is parked
  *  in `_tPointX/_tPointY` — ignored while one is still pending (x > 0) — and
  *  the NEXT QuickMenu_Render hands it to checkTouchPoint (@0x70cd8, gated by
  *  MainFrame_isTouchState @0x5bf60 = tPointX >= 0). A frame spent on a touch
  *  scroll step drops it (Quick_checkLoop → MainFrame_initTouchPoint). */
+/**
+ * @param {QuickMenuState} st
+ * @param {number} x
+ * @param {number} y
+ * @param {any} [opts]
+ * @returns {boolean}
+ */
 export function rop2QuickMenuTap(st, x, y, opts = null) {
   if (!st.open) return false;
   if (st.touch[0] > 0) return false;
@@ -530,6 +730,14 @@ export function rop2QuickMenuTap(st, x, y, opts = null) {
   return true;
 }
 
+/**
+ * @param {QuickMenuState} st
+ * @param {number} x
+ * @param {number} y
+ * @param {QuickMenuOut} out
+ * @param {(k: number) => any} post
+ * @returns {void}
+ */
 function touchInvenOrMerge(st, x, y, out, post) {
   const { cx, cy } = st.lcd;
   if (checkOkMenu(st, x, y)) { post(-5); return; }
@@ -549,6 +757,13 @@ function touchInvenOrMerge(st, x, y, out, post) {
   if (inZone(x, y, cx - 0x2f, cy - 0x28, 0x5e, 8)) post(-16); // @0x6eae0
 }
 
+/**
+ * @param {QuickMenuState} st
+ * @param {number} x
+ * @param {number} y
+ * @param {(k: number) => any} post
+ * @returns {void}
+ */
 function touchMainCmd(st, x, y, post) {
   const { cx, cy } = st.lcd;
   if (checkOkMenu(st, x, y)) { post(-5); return; }
@@ -563,6 +778,14 @@ function touchMainCmd(st, x, y, post) {
   }
 }
 
+/**
+ * @param {QuickMenuState} st
+ * @param {number} x
+ * @param {number} y
+ * @param {QuickMenuOut} out
+ * @param {(k: number) => any} post
+ * @returns {void}
+ */
 function touchPassList(st, x, y, out, post) {
   const { cx, cy } = st.lcd;
   if (checkOkMenu(st, x, y)) { post(-5); return; }
@@ -574,9 +797,16 @@ function touchPassList(st, x, y, out, post) {
   }
 }
 
+/**
+ * @param {QuickMenuState} st
+ * @param {number} x
+ * @param {number} y
+ * @param {QuickMenuOut} out
+ * @returns {void}
+ */
 function touch(st, x, y, out) {
   const { w, h } = st.lcd;
-  const post = (k) => { if (st.open) keyPressed(st, k, out); };
+  const post = (/** @type {number} */ k) => { if (st.open) keyPressed(st, k, out); };
   if (inZone(x, y, 0, h - 9, w, 9) || inZone(x, y, w - 0x32, h - 0x1e, 0x32, 0x1e)) { post(-16); return; } // MenuFrame_selectClear @0x61c28
   if (checkEtcSpace(st, x, y) || st.notifyItem !== null) { post(-16); return; } // @0x6e994/@0x6e9a0
   const s = st.q[5];
@@ -588,10 +818,15 @@ function touch(st, x, y, out) {
 
 /* --------------------------------------------------------------- render */
 
-/** One MainFrame tick: MainFrame_Process @0x5bf9c advances the frame word,
+/* One MainFrame tick: MainFrame_Process @0x5bf9c advances the frame word,
  *  then QuickMenu_Render @0x70bfc runs (the fade, the deferred command,
  *  Quick_checkLoop). Returns { draws, left?, sfx?, bag? }. */
+/**
+ * @param {QuickMenuState} st
+ * @returns {QuickMenuOut}
+ */
 export function rop2QuickMenuFrame(st) {
+  /** @type {QuickMenuOut} */
   const out = { draws: [] };
   if (!st.open) return out;
   st.frame = st.frame > 1000 ? 0 : st.frame + 1;
@@ -601,7 +836,7 @@ export function rop2QuickMenuFrame(st) {
   return out;
 }
 
-/** QuickMenu_Render @0x70bfc at the element's CURRENT MainFrame word, with
+/* QuickMenu_Render @0x70bfc at the element's CURRENT MainFrame word, with
  *  no MainFrame_Process increment. QuickMenu_OnMsgOpen @0x7090c runs inside
  *  GameFrame_Process and its QuickMenu_setState(mode,1) @0x709e0 calls
  *  QuickMenu_initFrame @0x6ee78, which zeroes MainFrame[0] (@0x5bf94); the
@@ -609,13 +844,26 @@ export function rop2QuickMenuFrame(st) {
  *  counter 0. The fade byte q[4] is 1 there, so 0x70ce4..0x70cf4 computes
  *  u8(frame*30+40) = 40 (alpha 40 @0x70eec) — the first panel is drawn on
  *  the activation callback, before the next Process reaches counter 1. */
+/**
+ * @param {QuickMenuState} st
+ * @returns {QuickMenuOut}
+ */
 export function rop2QuickMenuRender(st) {
+  /** @type {QuickMenuOut} */
   const out = { draws: [] };
   if (!st.open) return out;
   render(st, out);
   return out;
 }
 
+/**
+ * @param {QuickMenuState} st
+ * @param {number} alpha
+ * @param {number} y0
+ * @param {QuickMenuOut} out
+ * @param {QuickRenderHelpers} helpers
+ * @returns {boolean}
+ */
 function renderQuickState0(st, alpha, y0, out, helpers) {
   const { invenAt, cmdAt } = helpers;
   const d = out.draws;
@@ -636,6 +884,11 @@ function renderQuickState0(st, alpha, y0, out, helpers) {
   return false;
 }
 
+/**
+ * @param {QuickMenuState} st
+ * @param {QuickMenuOut} out
+ * @returns {void}
+ */
 function render(st, out) {
   const d = out.draws;
   const { cx, cy } = st.lcd;
@@ -644,8 +897,8 @@ function render(st, out) {
   const y0 = s === 1 ? cy - 0x10 : cy - 0x27; // @0x70d14 / @0x70c44
   const sl = s === 1 ? 6 : 0x1d;
   d.push(['map']); // Map_drawMap @0x70c50
-  const invenAt = (mark) => drawInven(st, d, cx - 0x5e, y0 + sl + 2, alpha, mark);
-  const cmdAt = (label, type) => drawCommandLine(st, d, alpha, y0 + sl + 0x18, label, type);
+  const invenAt = (/** @type {number} */ mark) => drawInven(st, d, cx - 0x5e, y0 + sl + 2, alpha, mark);
+  const cmdAt = (/** @type {number} */ label, /** @type {number} */ type) => drawCommandLine(st, d, alpha, y0 + sl + 0x18, label, type);
   switch (s) {
     case 0:
       if (renderQuickState0(st, alpha, y0, out, { invenAt, cmdAt })) return;
@@ -698,7 +951,15 @@ function render(st, out) {
   }
 }
 
-/** QuickMenu_drawMainBack @0x7040c. */
+/* QuickMenu_drawMainBack @0x7040c. */
+/**
+ * @param {QuickMenuState} st
+ * @param {any[]} d
+ * @param {number} alpha
+ * @param {number} y
+ * @param {number} dir
+ * @returns {void}
+ */
 function drawMainBack(st, d, alpha, y, dir) {
   const { cx, w } = st.lcd;
   const sb = st.q[5] === 1 ? 6 : 0x1d;
@@ -707,10 +968,19 @@ function drawMainBack(st, d, alpha, y, dir) {
   if (dir !== -1) d.push(['arrow', cx - 4, y + 2, dir]); // @0x704cc
   d.push(['arect', 0, y + sb, w, 0x2a, alpha, 0]);
 }
-/** QuickMenu_drawInven @0x6f40c: nine cells (the centre one lit), nine
+/* QuickMenu_drawInven @0x6f40c: nine cells (the centre one lit), nine
  *  icons around the cursor (Quick getItemIdx @0x6e3f4: a negative slot
  *  wraps by +11, not 12), the merge mark on `mark`; a pending slide latch
  *  shifts the icon row 10px for one frame and clears. */
+/**
+ * @param {QuickMenuState} st
+ * @param {any[]} d
+ * @param {any} x0
+ * @param {number} y
+ * @param {number} alpha
+ * @param {number} mark
+ * @returns {void}
+ */
 function drawInven(st, d, x0, y, alpha, mark) {
   for (let k = 1; k <= 9; k += 1) d.push(['rrect', x0 + 0x15 * (k - 1), y, 0x14, 0x14, 4, alpha, k === 5 ? 0x7a7d6d : 0x1e2217]);
   const slide = st.q[6];
@@ -725,7 +995,12 @@ function drawInven(st, d, x0, y, alpha, mark) {
   }
   if (st.q[6] !== 0) st.q[6] = 0; // @0x6f69c
 }
-/** QuickMenu_getItemIdx @0x6e3f4. */
+/* QuickMenu_getItemIdx @0x6e3f4. */
+/**
+ * @param {QuickMenuState} st
+ * @param {number} off
+ * @returns {number}
+ */
 function quickItemIdx(st, off) {
   const base = st.q[5] === 2 ? st.q[0] : st.q[1];
   const b = st.q[6] === -1 || st.q[6] === 1 ? base + 1 : base;
@@ -739,7 +1014,13 @@ function quickItemIdx(st, off) {
   } else if (s8(r) > 0xb) r = (r - 0xc) & 0xff;
   return s8(r);
 }
-/** QuickMenu_drawMain @0x6fe90: the command cells (GUI 6+k / 9+k lit). */
+/* QuickMenu_drawMain @0x6fe90: the command cells (GUI 6+k / 9+k lit). */
+/**
+ * @param {QuickMenuState} st
+ * @param {any[]} d
+ * @param {number} alpha
+ * @returns {void}
+ */
 function drawMain(st, d, alpha) {
   const { cx, cy } = st.lcd;
   const y = cy - 0x1e;
@@ -761,7 +1042,16 @@ function drawMain(st, d, alpha) {
   d.push(['rrect', x, y, 0x14, 0x14, 4, alpha, 0x1e2217]); // the missing 전달 cell
   d.push(['img', '_cGMImage', 0, x + 10, y + 10, 0x12]);
 }
-/** QuickMenu_drawCommandLine @0x70514. */
+/* QuickMenu_drawCommandLine @0x70514. */
+/**
+ * @param {QuickMenuState} st
+ * @param {any[]} d
+ * @param {number} alpha
+ * @param {number} y
+ * @param {number} label
+ * @param {number} type
+ * @returns {void}
+ */
 function drawCommandLine(st, d, alpha, y, label, type) {
   const { cx, w } = st.lcd;
   d.push(['arect', 0, y, w, 1, alpha, 0x1e2217]);
@@ -782,7 +1072,13 @@ function drawCommandLine(st, d, alpha, y, label, type) {
   if (type !== -1) d.push(['dtext', cx, y + 3, `N:${type}`, 1]);
   else d.push(['text', cx, y + 3, 'T:1:0', 1000, 1]);
 }
-/** QuickMenu_drawError @0x7027c: the red-bordered band + GUI child 15. */
+/* QuickMenu_drawError @0x7027c: the red-bordered band + GUI child 15. */
+/**
+ * @param {QuickMenuState} st
+ * @param {any[]} d
+ * @param {number} alpha
+ * @returns {void}
+ */
 function drawError(st, d, alpha) {
   const { cx, cy, w } = st.lcd;
   d.push(['arect', 0, cy - 3, w, 1, alpha, 0]);
@@ -794,7 +1090,13 @@ function drawError(st, d, alpha) {
   d.push(['arect', 0, cy + 11, w, 1, alpha, 0]);
   d.push(['img', '_cGUIImage', 0xf, cx, cy + 4, 0x12]);
 }
-/** QuickMenu_drawMergeItem @0x700fc: held + partner over the command cells. */
+/* QuickMenu_drawMergeItem @0x700fc: held + partner over the command cells. */
+/**
+ * @param {QuickMenuState} st
+ * @param {any[]} d
+ * @param {number} alpha
+ * @returns {void}
+ */
 function drawMergeItem(st, d, alpha) {
   const { cx, cy } = st.lcd;
   const y = cy - 0x1e;
@@ -809,7 +1111,13 @@ function drawMergeItem(st, d, alpha) {
     else if (k === 0) d.push(['icon2', x + 10, y + 10, st.qh[1], alpha]);
   }
 }
-/** QuickMenu_drawPass @0x6f138: the 8-row character list. */
+/* QuickMenu_drawPass @0x6f138: the 8-row character list. */
+/**
+ * @param {QuickMenuState} st
+ * @param {any[]} d
+ * @param {number} alpha
+ * @returns {void}
+ */
 function drawPass(st, d, alpha) {
   const { cx, cy } = st.lcd;
   let y = cy - 0x56;

@@ -44,6 +44,8 @@ export function findPythonWithUnicorn(root = REPO_ROOT) {
     candidates.push([process.env.ROOMOFPREY_PYTHON, []]);
   }
   candidates.push(
+    [join(root, '.venv', 'Scripts', 'python.exe'), []],
+    [join(root, '.venv', 'bin', 'python'), []],
     [join(root, '.venv-audit', 'Scripts', 'python.exe'), []],
     [join(root, '.venv-audit', 'bin', 'python'), []],
     ['py', ['-V:Astral/CPython3.11.15']],

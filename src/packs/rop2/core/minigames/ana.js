@@ -1,12 +1,13 @@
+// @ts-check
 /** Ana family (slot 0 static — NEVER LAUNCHED; slot 1 generated) — analog
- *  door lock. KeyProc dispatch 0x6813c (table @0x68004: 0/1 → Ana) with the
+ *  door lock. KeyProc dispatch 0x6813c (table 0x68004: 0/1 → Ana) with the
  *  play branches 0x6813c UP / 0x68434 DOWN / 0x68494 LEFT / 0x6854c RIGHT /
- *  0x685ac OK, and the per-frame renderer MiniGame_Ana_Render @0x67784, which
- *  owns the spin animation AND the verdict (0x67958 → CheckSucFail @0x6412c
+ *  0x685ac OK, and the per-frame renderer MiniGame_Ana_Render 0x67784, which
+ *  owns the spin animation AND the verdict (0x67958 → CheckSucFail 0x6412c
  *  cases 0x641cc slot 0 vs AK_1 / 0x64228 slot 1 vs AK_0 → SetPop(1|2)).
  *  The shared intro/result key gate lives in the index (contract §popup).
  *
- *  State (calloc 76 @ gState, LoadRes @0x68a38; Initialize @0x67b6c:
+ *  State (calloc 76 @ gState, LoadRes 0x68a38; Initialize 0x67b6c:
  *  state[0]=−1, [1..5]=0):
  *    +0 mode: −1 idle, 0/1 = wheel-spin (LEFT/RIGHT), 2 = submit command
  *       (KeyProc 0x685c8 `strb #2`; consumed by the NEXT renderer pass).
@@ -22,11 +23,19 @@ import { applyRoP2Patch, resolveRoP2PatchPolicy } from '../patches/policy.js';
 
 const ANA_STATIC = ANSWER_FIELDS.ana.staticValue; // _iAnalogKey_1 @0x8d4c0 = {1,2,3,4}
 
+/** @typedef {import('./contract.js').MiniGameState & { cursor: number, digits: number[], mode: number, frame: number, answer: number[] }} AnaState */
+/** @typedef {{ cursor: number, digits: number[], mode: number, frame: number, answer: number[] }} AnaFields */
+
+/** @param {number} v @returns {boolean} */
 const isInt = (v) => Number.isInteger(v);
+/** @param {number} v @returns {number} */
 const s8 = (v) => ((v & 0xff) << 24) >> 24;
 
-/** `MiniGame_Ana_CreateNumber @0x64b34` (host runs this ONCE at
- *  setSwitchEvent(50), persists as analogKey0 — contract §answer store). */
+/** `MiniGame_Ana_CreateNumber 0x64b34` (host runs this ONCE at
+ *  setSwitchEvent(50), persists as analogKey0 — contract §answer store).
+ * @param {import('./contract.js').MiniGameRng} rng
+ * @returns {number[]}
+ */
 export function generateAnaAnswer(rng) {
   if (typeof rng !== 'function') throw new TypeError('ana: rng(lo,hi) required');
   const b0 = rng(0, 1);
@@ -34,25 +43,34 @@ export function generateAnaAnswer(rng) {
   return [b0, b1, rng(0, 5), rng(0, 9)];       // all INCLUSIVE (UM_Rand @0x75ef0)
 }
 
+/** @type {(k: number) => boolean} */
 const isUp = (k) => k === KEY.UP || k === 0x32;
+/** @type {(k: number) => boolean} */
 const isDown = (k) => k === KEY.DOWN || k === 0x38;
+/** @type {(k: number) => boolean} */
 const isLeft = (k) => k === KEY.LEFT || k === 0x34;
+/** @type {(k: number) => boolean} */
 const isRight = (k) => k === KEY.RIGHT || k === 0x36;
+/** @type {(k: number) => boolean} */
 const isOk = (k) => k === KEY.OK || k === 0x35;
 
-/** ANA_SPIN_MAX_FRAME — SP_getMaxFrame @0x719b4 (cellCount−1) of actions 0/1
+/** ANA_SPIN_MAX_FRAME — SP_getMaxFrame 0x719b4 (cellCount−1) of actions 0/1
  *  of s/SPR_MINI_00_0 (4 cells each; the record is SHA-pinned in the family
  *  audit). Ana_Render draws the spin sprite only while frame < max
  *  (0x67934 `cmp` / 0x6793c `blt`), so the cells shown are 0,1,2 and the
  *  frame that reaches 3 settles instead of drawing. */
 export const ANA_SPIN_MAX_FRAME = 3;
 
-/** Digit strip clip (DM_DrawImageClip @0x3448c: r3 = WIDTH, [sp] = HEIGHT):
- *  child 1 of i/IMG_MINI_00 (100×12 = ten 10×12 cells), `mov r3,#0xa` @0x67830
+/** Digit strip clip (DM_DrawImageClip 0x3448c: r3 = WIDTH, [sp] = HEIGHT):
+ *  child 1 of i/IMG_MINI_00 (100×12 = ten 10×12 cells), `mov r3,#0xa` 0x67830
  *  (w 10 — also the clipX stride `mul ip,r3,ip`) and `mov ip,#0xc / str
- *  ip,[sp]` @0x67808 (h 12), clipY 0, anchor 9. */
+ *  ip,[sp]` 0x67808 (h 12), clipY 0, anchor 9. */
 export const ANA_DIGIT_CLIP = Object.freeze({ w: 10, h: 12 });
 
+/**
+ * @param {import('./contract.js').MiniGameCreateCtx} ctx
+ * @returns {AnaFields}
+ */
 export function create(ctx) {
   const slot = ctx.slot;
   if (slot !== 0 && slot !== 1) throw new RangeError(`ana: slot must be 0 or 1, got ${slot}`);
@@ -70,6 +88,12 @@ export function create(ctx) {
   };
 }
 
+/**
+ * @param {AnaState} s
+ * @param {number} prevCursor
+ * @param {import('./contract.js').RoP2PatchPolicyArg} policy
+ * @returns {void}
+ */
 function settleSpinOnCursorChange(s, prevCursor, policy) {
   if (s.cursor !== prevCursor && (s.mode & 0xff) <= 1
     && applyRoP2Patch(policy, 'ROP2-B23', 'MiniGame_KeyProc:ana-row-switch-settles-spin', {
@@ -81,7 +105,13 @@ function settleSpinOnCursorChange(s, prevCursor, policy) {
   }
 }
 
-/** KeyProc PLAY branches (0x6813c..0x685cc). */
+/**
+ * KeyProc PLAY branches (0x6813c..0x685cc).
+ * @param {AnaState} s
+ * @param {number} k
+ * @param {import('./contract.js').RoP2PatchPolicyArg} [policy]
+ * @returns {void}
+ */
 function keyProc(s, k, policy = null) {
   const activePolicy = resolveRoP2PatchPolicy(policy ?? s._patchPolicy ?? s._policy);
   const prevCursor = s.cursor;
@@ -101,12 +131,22 @@ function keyProc(s, k, policy = null) {
   settleSpinOnCursorChange(s, prevCursor, activePolicy);
 }
 
-/** CheckSucFail @0x641cc/0x64228: [1] first, then [0] (u8), [2], [3]. */
+/**
+ * CheckSucFail 0x641cc/0x64228: [1] first, then [0] (u8), [2], [3].
+ * @param {AnaState} s
+ * @returns {boolean}
+ */
 function verdict(s) {
   return s.digits[1] === s.answer[1] && s.digits[0] === s.answer[0]
     && s.digits[2] === s.answer[2] && s.digits[3] === s.answer[3];
 }
 
+/**
+ * @param {import('./contract.js').DrawOp[]} ops
+ * @param {AnaState} s
+ * @param {import('./contract.js').RoP2PatchPolicyArg} policy
+ * @returns {void}
+ */
 function stepAnaSpinFrame(ops, s, policy) {
   // 0x6790c..0x67954: sprite only while frame < maxFrame; the settle frame
   // (frame >= max) re-arms mode -1; frame += 1 either way.
@@ -127,9 +167,15 @@ function stepAnaSpinFrame(ops, s, policy) {
   pushMarks(ops, s);         // -> 0x67894 (the row marks follow the spin too)
 }
 
-/** MiniGame_Ana_Render @0x67784 — one frame: draws and mutates `s`. */
+/**
+ * MiniGame_Ana_Render 0x67784 — one frame: draws and mutates `s`.
+ * @param {AnaState} s
+ * @param {import('./contract.js').RoP2PatchPolicyArg} [policy]
+ * @returns {import('./contract.js').DrawOp[]}
+ */
 export function frame(s, policy = null) {
   const activePolicy = resolveRoP2PatchPolicy(policy ?? s._patchPolicy ?? s._policy);
+  /** @type {import('./contract.js').DrawOp[]} */
   const ops = [];
   const spinning = (s.mode & 0xff) <= 1; // 0x677d8 `cmp ip,#1 / bls` (u8 mode)
   for (let i = 0; i < 4; i += 1) {
@@ -154,7 +200,11 @@ export function frame(s, policy = null) {
 }
 
 /** Cursor-row marks: Gbm_DrawGbmImg child 0 @ (ox−0x19, oy−0x17+0x15·row) and
- *  child 2 @ (ox+2, same y), anchor 9 (0x67894..0x678ec). */
+ *  child 2 @ (ox+2, same y), anchor 9 (0x67894..0x678ec).
+ * @param {import('./contract.js').DrawOp[]} ops
+ * @param {AnaState} s
+ * @returns {void}
+ */
 function pushMarks(ops, s) {
   const y = -0x17 + 0x15 * s8(s.cursor);
   ops.push({ op: 'image', src: 'i/IMG_MINI_00', child: 0, anchor: 0x09, x: -0x19, y });
@@ -162,16 +212,27 @@ function pushMarks(ops, s) {
 }
 
 /** PLAY-phase keys, or one renderer frame (the index runs ticks in EVERY
- *  popup state, like MiniGame_Render). Mutates `s` (a clone). */
+ *  popup state, like MiniGame_Render). Mutates `s` (a clone).
+ * @param {AnaState} s
+ * @param {import('./contract.js').MiniGameInputEvent} input
+ * @param {import('./contract.js').RoP2PatchPolicyArg} [policy]
+ * @returns {AnaState}
+ */
 export function stepPlay(s, input, policy = null) {
   if (input.type === 'key') { keyProc(s, input.key, policy); return s; }
   s.frameOps = frame(s, policy);
   return s;
 }
 
-/** Content ops of the frame (see index renderMiniGame). */
+/**
+ * Content ops of the frame (see index renderMiniGame).
+ * @param {AnaState} s
+ * @param {import('./contract.js').RoP2PatchPolicyArg} [policy]
+ * @returns {import('./contract.js').DrawOp[]}
+ */
 export function render(s, policy = null) {
   return Array.isArray(s.frameOps) ? s.frameOps : frame({ ...s, digits: s.digits.slice() }, policy);
 }
 
+/** @returns {void} */
 export function dispose() { /* MiniGame_Finalize @0x67db4 frees gState; pure no-op here */ }

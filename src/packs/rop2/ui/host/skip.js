@@ -1,4 +1,5 @@
-/** RoP2 SKIP drive — one right-softkey '#' press over an event-owned frame.
+// @ts-check
+/* RoP2 SKIP drive — one right-softkey '#' press over an event-owned frame.
  *
  * Native ground (all `libroomofprey2.arm32`):
  * - '#' entry: `EventMgr_checkTouchPoint @0x39b04` -> right zone
@@ -23,17 +24,31 @@
  * tickSkipping arms are sibling-covered).
  */
 
-/** Waits that stop the drive with the flag cleared (`stopSkip @0x35570`). */
+/**
+ * @typedef {{ wait?: string | null, busy?: boolean }} RoP2SkipSnapshot
+ * @typedef {{ setSkipEvent: (on: boolean) => void, tick: () => void, snapshot: () => RoP2SkipSnapshot, busy?: boolean, skipping?: boolean }} RoP2SkipSession
+ * @typedef {{ limit?: number, stopOnPace?: boolean }} RoP2SkipOptions
+ * @typedef {{ steps: number, wait: string | null, skipping: boolean, idle: boolean }} RoP2SkipResult
+ */
+
+/* Waits that stop the drive with the flag cleared (`stopSkip @0x35570`). */
+/** @type {readonly string[]} */
 export const ROP2_SKIP_STOP_WAITS = Object.freeze(['select', 'popup']);
 
-/** Waits that keep native pace: one step, flag stands for the pump. */
+/* Waits that keep native pace: one step, flag stands for the pump. */
+/** @type {readonly string[]} */
 export const ROP2_SKIP_PACE_WAITS = Object.freeze(['fade', 'fade44']);
 
-/**
+/*
  * Drive one '#' press from any event-owned wait: arms skip and advances
  * at most one native event batch per scheduled frame (EventMgr_Render
- * @0x3fb08 -> tickEvent @0x3fb5c; EventMgr_KeyPressed @0x3d378 only sets
+ * 0x3fb08 -> tickEvent 0x3fb5c; EventMgr_KeyPressed 0x3d378 only sets
  * _bSkipEvent). Returns { steps, wait, skipping, idle }.
+ */
+/**
+ * @param {RoP2SkipSession} session
+ * @param {RoP2SkipOptions} [options]
+ * @returns {RoP2SkipResult}
  */
 export function driveRoP2MovieSkip(session, { limit = 1, stopOnPace = true } = {}) {
   if (!session || typeof session.setSkipEvent !== 'function'
@@ -50,11 +65,11 @@ export function driveRoP2MovieSkip(session, { limit = 1, stopOnPace = true } = {
     steps += 1;
     session.tick(); // movieSkip @0x37a5c policy inside tickSkipping
     const snap = session.snapshot();
-    if (ROP2_SKIP_STOP_WAITS.includes(snap.wait)) {
+    if (ROP2_SKIP_STOP_WAITS.includes(/** @type {any} */ (snap.wait))) {
       session.setSkipEvent(false); // stopSkip @0x35570 at the stop
       break;
     }
-    if (stopOnPace && ROP2_SKIP_PACE_WAITS.includes(snap.wait)) break; // native pace; flag stands for the pump
+    if (stopOnPace && ROP2_SKIP_PACE_WAITS.includes(/** @type {any} */ (snap.wait))) break; // native pace; flag stands for the pump
     if (!session.busy && (snap.wait === null || snap.wait === undefined) && session.skipping !== true) break;
   }
   const end = session.snapshot();

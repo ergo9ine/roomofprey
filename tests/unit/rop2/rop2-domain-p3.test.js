@@ -3613,20 +3613,107 @@ test('S07-01 title and Collection hub advance exactly 1 frame per slice under cu
 });
 
 test('S07-01 notebook and options NetMenu wire to rop2ApplyNetworkCadence', () => {
-  const hostSrc = (name) => fs.readFileSync(new URL(`../src/packs/rop2/host/${name}`, __TESTS_URL), 'utf8');
-  const menus = hostSrc('menus.js');
-  const frame = hostSrc('frame-loop.js');
-  const options = hostSrc('options.js');
-  assert.ok(!menus.includes('networkCadence: (on) => setRoP2NetworkCadence(on)'),
-    'in-game menu networkCadence uses rop2ApplyNetworkCadence');
-  assert.ok(menus.includes('networkCadence: (on) => c.rop2ApplyNetworkCadence(on)'),
-    'in-game menu networkCadence wired to rop2ApplyNetworkCadence');
-  assert.ok(!frame.includes('if (r.state.netState !== 24) setRoP2NetworkCadence(false)'),
-    'state-24 exit in gameSlice uses rop2ApplyNetworkCadence');
-  assert.ok(frame.includes('r.state.netState !== 24) c.rop2ApplyNetworkCadence(false)'),
-    'state-24 exit wired to rop2ApplyNetworkCadence');
-  assert.ok(options.includes('if (ov?.netmanage?.netState === 24) c.rop2ApplyNetworkCadence(false);'),
-    'title-options state-24 close uses rop2ApplyNetworkCadence');
+  // Black-box replacement for the former readFileSync source pins (broken by
+  // JSDoc/helper decomposition in menus.js): drive the real host lanes with a
+  // spy standing in for c.rop2ApplyNetworkCadence, delegating to the real
+  // helper so the observable 200 ms / 50 ms cadence is checked as well.
+  const makeSliceHost = () => {
+    const session = new __imp_1_RoP2GameSession({
+      maps: [], sprites: [], imageDimensions: new Map(),
+      gamePack: __imp_0_ROP2_PACK, clearCount: 0,
+    });
+    session.wait = 'popup';
+    session.popup = { type: 3, profileId: 0 };
+    const sliceContent = {
+      profiles: [{ id: 0, subject: '프로필0' }],
+      chars: [{ id: 0, name: '진' }],
+      profileById: (id) => ({ id, subject: '프로필0', charId: 0 }),
+      charById: (id) => ({ id, name: '진' }),
+      itemById: () => null,
+      keywordById: () => null,
+      textBanks: { 't/T_GM': { entries: Array(25).fill('').map((_, i) => 'msg' + i) } },
+    };
+    const c = makeRop2HostContext({
+      session, content: sliceContent,
+      canvas: { width: 240, height: 400, dataset: {} },
+    });
+    c.renderer.ctx = { save() {}, restore() {}, fillRect() {}, drawImage() {} };
+    c.state.session.gameStarted = true;
+    installRop2HostStack(c);
+    const calls = [];
+    c.rop2ApplyNetworkCadence = (on) => { calls.push(on); return rop2ApplyNetworkCadence(on); };
+    return { c, calls };
+  };
+
+  try {
+    // 1. Notebook (menus host -> native menu): entering state 24 wires
+    //    networkCadence(true); leaving it (hide/close) wires (false).
+    {
+      const { c, calls } = makeSliceHost();
+      const menu = c.state.menu.active;
+      assert.ok(menu?.open && menu?.key, 'menus host installs the native menu');
+      menu.open();
+      menu.state.netmanage = { netState: 20, cursor: 0, connCell: 0, connStartedMs: null };
+      menu.key('OK'); // NetMenu state 20 OK -> Network_SMS_Con_Agree -> state 24
+      assert.equal(menu.state.netmanage.netState, 24, 'notebook enters connecting state 24');
+      assert.deepEqual(calls, [true], 'notebook state 24 enters via rop2ApplyNetworkCadence(true)');
+      assert.equal(getRoP2FrameSliceMs(), 200, 'connecting holds the 200 ms net cadence');
+
+      assert.equal(menu.networkHide(), true, 'hide notify leaves state 24');
+      assert.equal(menu.state.netmanage.netState, 23, 'hide lands on the retry state');
+      assert.deepEqual(calls, [true, false], 'notebook state-24 exit wires rop2ApplyNetworkCadence(false)');
+      assert.equal(getRoP2FrameSliceMs(), 50, 'exit restores the 50 ms menu cadence');
+
+      menu.state.netmanage = { netState: 20, cursor: 0, connCell: 0, connStartedMs: null };
+      menu.key('OK');
+      assert.deepEqual(calls, [true, false, true], 're-entering state 24 wires true again');
+      assert.equal(menu.close(), true, 'closing the notebook from state 24 succeeds');
+      assert.deepEqual(calls, [true, false, true, false], 'notebook close from state 24 wires false');
+      assert.equal(getRoP2FrameSliceMs(), 50, 'close restores the 50 ms menu cadence');
+    }
+
+    // 2. Frame-loop slice: the title-options overlay tick exits state 24 on
+    //    the >60000 ms connect timeout through the same helper.
+    {
+      const { c, calls } = makeSliceHost();
+      c.nowMs = () => 100000;
+      rop2ApplyNetworkCadence(true);
+      assert.equal(getRoP2FrameSliceMs(), 200, 'seeded net cadence before the slice');
+      c.state.menu.optOverlay = {
+        netmanage: { netState: 24, cursor: 0, connCell: 0, connStartedMs: 0, connElapsedMs: 0, connAccumMs: 0 },
+      };
+      c.rop2GameSlice(200);
+      assert.equal(c.state.menu.optOverlay.netmanage.netState, 23, 'slice timeout exits state 24');
+      assert.deepEqual(calls, [false], 'gameSlice state-24 exit wires rop2ApplyNetworkCadence(false)');
+      assert.equal(getRoP2FrameSliceMs(), 50, 'slice exit restores the 50 ms menu cadence');
+    }
+
+    // 3. Title-options close: a state-24 overlay close wires false (the
+    //    plain-close cadence preservation is pinned by the next test).
+    {
+      const calls = [];
+      const c = makeRop2HostContext();
+      c.state.menu.optOverlay = { state: { speed: 0 }, netmanage: { netState: 24 } };
+      c.state.session.hfPen = { color: '#ffffff' };
+      c.state.input.keyLatch = { code: -1, touch: null };
+      c.rop2ApplyNetworkCadence = (on) => { calls.push(on); return rop2ApplyNetworkCadence(on); };
+      c.persistRoP2Profile = () => {};
+      c.state.session.host = {
+        title: { mount: () => {}, paint: () => {} },
+        audio: { handle: () => {} },
+      };
+      rop2ApplyNetworkCadence(true);
+      assert.equal(getRoP2FrameSliceMs(), 200, 'seeded net cadence before the close');
+      closeRoP2TitleOptions(c);
+      assert.deepEqual(calls, [false], 'title-options state-24 close wires rop2ApplyNetworkCadence(false)');
+      assert.equal(getRoP2FrameSliceMs(), 50, 'state-24 close restores the 50 ms menu cadence');
+    }
+  } finally {
+    setRoP2NetworkCadence(false);
+    setRoP2FrameSliceMs(50);
+    setRoP2DefaultFrameSliceMs(50);
+    installRoP2DefaultFrameRate();
+  }
 });
 
 test('S07-01 closeRoP2TitleOptions: plain close preserves live cadence; state-24 close restores 50 ms', () => {

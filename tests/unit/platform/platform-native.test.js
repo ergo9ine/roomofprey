@@ -1148,7 +1148,7 @@ test(`tsconfig.check.json covers all ${ALL_EXPECTED.length} Wave A-C modules wit
   const co = cfg.compilerOptions;
   assert.equal(co.allowJs, true);
   assert.equal(co.noEmit, true);
-  assert.equal(co.target, 'ES2022');
+  assert.equal(co.target, 'ESNext');
   assert.equal(co.module, 'NodeNext');
   assert.equal(co.moduleResolution, 'NodeNext');
   assert.equal(co.noImplicitThis, true);
@@ -1754,8 +1754,9 @@ const ROOT = fileURLToPath(new URL('..', __TESTS_URL));
 const PIN = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests', 'fixtures', 'packs23-textaudit', 'tallies.json'), 'utf8'));
 const FATAL = new TextDecoder('euc-kr', { fatal: true });
 const LOOSE = new TextDecoder('euc-kr');
-const VENV_PY = path.join(ROOT, '.venv-audit', process.platform === 'win32' ? 'Scripts' : 'bin', process.platform === 'win32' ? 'python.exe' : 'python');
-const PYTHON = process.env.ROOMOFPREY_PYTHON ?? (fs.existsSync(VENV_PY) ? VENV_PY : null);
+const VENV_SUB = [process.platform === 'win32' ? 'Scripts' : 'bin', process.platform === 'win32' ? 'python.exe' : 'python'];
+const VENV_PY = [path.join(ROOT, '.venv', ...VENV_SUB), path.join(ROOT, '.venv-audit', ...VENV_SUB)].find((p) => fs.existsSync(p)) ?? null;
+const PYTHON = process.env.ROOMOFPREY_PYTHON ?? VENV_PY;
 
 const PACK = {
   2: { headerLen: 8, layout: layoutRoP2Text, tokenize: tokenizeRoP2, width: W2, scenePrefix: 'ms/SCR_M_' },

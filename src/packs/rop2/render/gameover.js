@@ -1,4 +1,5 @@
-/** RoP2 (game pack 2) NATIVE GAMEOVER presentation — pure, time-parameterised
+// @ts-check
+/* RoP2 (game pack 2) NATIVE GAMEOVER presentation — pure, time-parameterised
  *  draw plan. No DOM, no state ownership, no I/O: the host steps the pure
  *  state machine (or calls `rop2GameOverPlanAt(endingId, elapsedMs, …)`),
  *  replays the returned ordered ops with `paintRoP2GameOverPlan`, and acts on
@@ -69,6 +70,61 @@ import { dmFillRectRGB, dmFillRectAlphaRGB } from './prim565.js';
 import { applyAnchor } from '../../../platform/primitives/anchors.js';
 import { applyRoP2Patch, resolveRoP2PatchPolicy } from '../core/patches/policy.js';
 
+/**
+ * @typedef {object} GameOverState
+ * @property {number} endingId
+ * @property {number} active
+ * @property {number} state
+ * @property {number} counter
+ * @property {number} spriteCell
+ * @property {number} frame
+ * @property {number | null} modalFrame
+ * @property {number | null} saveStep
+ * @property {boolean} saveFailed
+ * @property {boolean} keyAccepted
+ * @property {boolean} freed
+ *
+ * @typedef {object} GameOverTexts
+ * @property {string} saving
+ * @property {string} saved
+ * @property {string} [failed]
+ *
+ * @typedef {object} GameOverRenderOptions
+ * @property {GameOverTexts | null} [texts]
+ * @property {Record<string, any> | null} [endingTitle]
+ * @property {any} [policy]
+ *
+ * @typedef {object} GameOverPlanAtOptions
+ * @property {number} [gameTickMs]
+ * @property {number} [tickPhase]
+ * @property {number | null} [keyElapsedMs]
+ * @property {GameOverTexts | null} [texts]
+ * @property {Record<string, any> | null} [endingTitle]
+ * @property {any} [policy]
+ *
+ * @typedef {object} GameOverPlan
+ * @property {string} kind
+ * @property {string} phase
+ * @property {number} endingId
+ * @property {number} state
+ * @property {number} counter
+ * @property {number} frame
+ * @property {number} spriteCell
+ * @property {number | null} modalFrame
+ * @property {number | null} saveStep
+ * @property {boolean} saveFailed
+ * @property {Array<Record<string, any>>} draws
+ * @property {Record<string, any> | null} endingTitle
+ *
+ * @typedef {object} GameOverDestination
+ * @property {string} kind
+ * @property {number} [mapToLoad]
+ * @property {number} [loadWhat]
+ * @property {any} [wipe]
+ * @property {boolean} [rewind]
+ * @property {string} cite
+ */
+
 /** _lcdG metrics (DM_Initialize 0x37de8; _lcdG[0x48]=120, +0x4a]=200,
  *  +0x4c]=240, +0x4e]=400). */
 export const ROP2_GAMEOVER_LCD = Object.freeze({
@@ -85,7 +141,7 @@ export const ROP2_GAMEOVER_ART = Object.freeze({
   drawFlags: 0x12, // SP_drawSprite caller flags (state0 0x43bb4 / state1-2 0x43c2c, GM anchor 0x43838-style)
 });
 
-/** IMG_GOV 2x2 mosaic around _lcdG center (GameFrame_drawGameOver
+/* IMG_GOV 2x2 mosaic around _lcdG center (GameFrame_drawGameOver
  *  0x4387c-0x43a18). halfW = 122>>1 = 61, halfH = 162>>1 = 81 —
  *  x = 120±61, y = 200±81. Q2/Q4 overflow the 240px width and Q3/Q4 overflow
  *  the 400px height: CLIP, do not re-centre — that asymmetry IS the native.
@@ -191,6 +247,7 @@ export const ROP2_ENDING_GALLERY = Object.freeze({
   persistRule: 'flush only when the modal reaches saveStep 2 → 1 (modal frame 2), never at opcode time (GameData_SaveEndSwitch 0x414d4 from SysMenu_ProcessSave+0x4c)',
 });
 
+/** @param {number} endingId @returns {{byte: number, mask: number}} */
 export function rop2EndingBit(endingId) {
   if (!Number.isInteger(endingId) || endingId < 0 || endingId > 29) {
     throw new RangeError(`rop2 gameover: ending id ${endingId} outside native 0..29`);
@@ -207,14 +264,19 @@ export const ROP2_TERMINAL_FAMILIES = Object.freeze({
 
 /* ------------------------------------------------------------- state machine */
 
+/** @param {number} v @returns {number} */
 function s8(v) { return ((v & 0xff) << 24) >> 24; }
 
+/** @param {boolean} cond @param {string} msg @returns {void} */
 function require(cond, msg) {
   if (!cond) throw new Error(`rop2 gameover plan: ${msg}`);
 }
 
 /** loadGameOver (0x43c98) + chageStateGameOver(0) (0x42a70). `endingId` is
- *  (s8)arg % 100 as the VM already decodes (0x3edd0 mov #0x64). */
+ *  (s8)arg % 100 as the VM already decodes (0x3edd0 mov #0x64).
+ * @param {number} endingId
+ * @returns {GameOverState}
+ */
 export function createRoP2GameOverState(endingId) {
   require(Number.isInteger(endingId) && endingId >= 0 && endingId <= 255, `bad ending id ${endingId}`);
   return {
@@ -234,7 +296,10 @@ export function createRoP2GameOverState(endingId) {
 
 /** Native s0 sprite-cell chain: SP_drawSprite clamps an out-of-range cell to
  *  0 and RETURNS it (0x72024-0x72058), the caller stores the return back, then
- *  ++ only on ticks where (MainFrame flags & 1) === 0 (0x43bc8/0x43bd4). */
+ *  ++ only on ticks where (MainFrame flags & 1) === 0 (0x43bc8/0x43bd4).
+ * @param {number} tickPhase
+ * @returns {number[]}
+ */
 function logoCellSequence(tickPhase) {
   const cells = [];
   let cell = 0;
@@ -250,7 +315,12 @@ function logoCellSequence(tickPhase) {
 /** Deterministic state at an absolute frame index (0 = first drawn frame
  *  after load). `tickPhase` = the MainFrame tick parity at load (0 advances
  *  s0 on even frames). `keyFrame` = absolute frame in which an accepted key
- *  fired (a modal frame >= 1), or null. Pure recompute, no hidden state. */
+ *  fired (a modal frame >= 1), or null. Pure recompute, no hidden state.
+ * @param {number} endingId
+ * @param {number} frame
+ * @param {{tickPhase?: number, keyFrame?: number | null}} [opts]
+ * @returns {GameOverState}
+ */
 export function rop2GameOverStateAt(endingId, frame, { tickPhase = 0, keyFrame = null } = {}) {
   require(Number.isInteger(frame) && frame >= 0, `bad frame ${frame}`);
   require(Number.isInteger(tickPhase), `bad tickPhase ${tickPhase}`);
@@ -287,11 +357,15 @@ export function rop2GameOverStateAt(endingId, frame, { tickPhase = 0, keyFrame =
 /** One rendered frame of the machine (the host calls once per due game frame,
  *  like stepRoP2Title). `frameFlags` = MainFrame_Get()->flags (bit 0 gates the
  *  s0 cell advance). Returns {state, events}. Events the host acts on:
- *  'modal-open' | 'ending-bank-persist' | 'dismissed' | 'teardown'. */
+ *  'modal-open' | 'ending-bank-persist' | 'dismissed' | 'teardown'.
+ * @param {GameOverState} prev
+ * @param {number} [frameFlags]
+ * @returns {{state: GameOverState, events: string[]}}
+ */
 export function advanceRoP2GameOver(prev, frameFlags = 0) {
   if (prev.freed) return { state: prev, events: [] };
   const state = { ...prev };
-  const events = [];
+  const events = /** @type {string[]} */ ([]);
   const limit = ROP2_GAMEOVER_TIMING.stateLimits[state.state];
   const next = (state.counter + 1) & 0xff; // 0x43a88
   if (state.state === 0) {
@@ -309,10 +383,10 @@ export function advanceRoP2GameOver(prev, frameFlags = 0) {
     // NOTHING — state 3 waits for the QuikSave key (0x43ab8 routes only s<=2).
     state.counter = next; // 0x43a94
     if (Number.isInteger(state.modalFrame)) {
-      state.modalFrame += 1;
+      state.modalFrame = /** @type {number} */ (state.modalFrame) + 1;
       if (state.modalFrame === 1 && state.saveStep === 3) {
         state.saveStep = 2; // SysMenu_ProcessSave 0x4652c/0x465ac: 3 -> 2 on first QuikSave render
-      } else if (state.modalFrame >= ROP2_GAMEOVER_MODAL.persistsEndingBankAtModalFrame && state.saveStep !== 1) {
+      } else if (/** @type {number} */ (state.modalFrame) >= ROP2_GAMEOVER_MODAL.persistsEndingBankAtModalFrame && state.saveStep !== 1) {
         state.saveStep = 1; // SysMenu_ProcessSave 0x46560/0x46594: 2 -> 1 + write on following render
         events.push('ending-bank-persist');
       }
@@ -346,7 +420,10 @@ export function advanceRoP2GameOver(prev, frameFlags = 0) {
 
 /** Key/touch delivery. Natively INERT while the modal is open but not yet at
  *  saveStep 1 (QuikSave_KeyPressed 0x45aa4) and inert for every non-modal
- *  gameover frame (EventMgr_KeyPressed 0x3d2cc). Returns {state, accepted}. */
+ *  gameover frame (EventMgr_KeyPressed 0x3d2cc). Returns {state, accepted}.
+ * @param {GameOverState} prev
+ * @returns {{state: GameOverState, accepted: boolean}}
+ */
 export function roP2GameOverKeyPress(prev) {
   if (prev.freed) return { state: prev, accepted: false };
   if (prev.state === 3 && prev.saveStep === 1) {
@@ -355,7 +432,10 @@ export function roP2GameOverKeyPress(prev) {
   return { state: prev, accepted: false };
 }
 
-/** Where the terminal hands control back (GameFrame_freeGameOver 0x43710). */
+/** Where the terminal hands control back (GameFrame_freeGameOver 0x43710).
+ * @param {number} endingId
+ * @returns {GameOverDestination}
+ */
 export function rop2GameOverDestination(endingId) {
   require(Number.isInteger(endingId) && endingId >= 0 && endingId <= 29, `bad ending id ${endingId}`);
   if (endingId >= ROP2_GAMEOVER_REWIND.ids[0] && endingId <= ROP2_GAMEOVER_REWIND.ids[6]) {
@@ -372,10 +452,11 @@ export function rop2GameOverDestination(endingId) {
 
 /* ------------------------------------------------------------------ draw plan */
 
+/** @returns {Array<Record<string, any>>} */
 function backgroundDraws() {
-  const o = [{ kind: 'fill', x: 0, y: 0, w: ROP2_GAMEOVER_LCD.W, h: ROP2_GAMEOVER_LCD.H, color: '#000000' }]; // 0x43830
+  const o = /** @type {Array<Record<string, any>>} */ ([{ kind: 'fill', x: 0, y: 0, w: ROP2_GAMEOVER_LCD.W, h: ROP2_GAMEOVER_LCD.H, color: '#000000' }]); // 0x43830
   for (const b of ROP2_GAMEOVER_MOSAIC.blits) {
-    o.push({ kind: 'mosaic', bank: 'GOV', child: ROP2_GAMEOVER_ART.mosaic.child, x: b.x, y: b.y, flip: b.flip, mirrorX: b.mirrorX, mirrorY: b.mirrorY, angle: b.angle ?? 0, anchor: ROP2_GAMEOVER_MOSAIC.anchor });
+    o.push({ kind: 'mosaic', bank: 'GOV', child: ROP2_GAMEOVER_ART.mosaic.child, x: b.x, y: b.y, flip: b.flip, mirrorX: b.mirrorX, mirrorY: b.mirrorY, angle: /** @type {any} */ (b).angle ?? 0, anchor: ROP2_GAMEOVER_MOSAIC.anchor });
   }
   return o;
 }
@@ -386,7 +467,11 @@ function backgroundDraws() {
  *  frame that shows the modal: { saving: content.textBanks['t/T_SYS'].entries[0x12],
  *  saved: …[0x13] } — the module never reads I/O. `endingTitle` (optional,
  *  content.endings row title via ROP2_ENDING_TITLE) is echoed as RECEIPT DATA
- *  only — native drawGameOver draws no ending text. */
+ *  only — native drawGameOver draws no ending text.
+ * @param {GameOverState} state
+ * @param {GameOverRenderOptions} [opts]
+ * @returns {GameOverPlan}
+ */
 export function roP2GameOverRenderFrame(state, { texts = null, endingTitle = null } = {}) {
   require(!state.freed, 'freed gameover state renders nothing (teardown already ran)');
   const policy = arguments[1]?.policy ?? null;
@@ -410,6 +495,12 @@ export function roP2GameOverRenderFrame(state, { texts = null, endingTitle = nul
   };
 }
 
+/**
+ * @param {GameOverState} state
+ * @param {typeof ROP2_GAMEOVER_TIMING} t
+ * @param {any} policy
+ * @returns {{alpha: number, maxFade: number}}
+ */
 function computeGameOverFadeAlpha(state, t, policy) {
   const resolved = resolveRoP2PatchPolicy(policy);
   // Approved ROP2-B22 (S17-R7-01): scale state-2 fade alpha across 0..100% before state-3 black.
@@ -420,10 +511,18 @@ function computeGameOverFadeAlpha(state, t, policy) {
   return { alpha: t.fadeAlphaPerFrame * state.counter, maxFade: t.fadeAlphaLast }; // 0x43b38 3*counter
 }
 
+/** @param {any} policy @returns {number} */
 function maxGameOverFadeAlpha(policy) {
   return resolveRoP2PatchPolicy(policy).isEnabled('ROP2-B22') ? 100 : ROP2_GAMEOVER_TIMING.fadeAlphaLast;
 }
 
+/**
+ * @param {GameOverState} state
+ * @param {typeof ROP2_GAMEOVER_TIMING} t
+ * @param {any} policy
+ * @param {Array<Record<string, any>>} draws
+ * @returns {string}
+ */
 function buildGameOverPhaseDraws(state, t, policy, draws) {
   if (state.state === 0) {
     const cell = state.spriteCell > t.logoMaxFrame ? 0 : state.spriteCell;
@@ -451,18 +550,25 @@ function buildGameOverPhaseDraws(state, t, policy, draws) {
   throw new Error(`rop2 gameover plan: unknown state ${state.state}`);
 }
 
+/**
+ * @param {Array<Record<string, any>>} draws
+ * @param {GameOverState} state
+ * @param {GameOverTexts | null} texts
+ * @returns {void}
+ */
 function appendGameOverModalDraws(draws, state, texts) {
   if (state.state !== 3 || state.modalFrame === null) return;
   const m = ROP2_GAMEOVER_MODAL;
-  require(texts && typeof texts.saving === 'string' && typeof texts.saved === 'string',
+  require(/** @type {boolean} */ (texts && typeof texts.saving === 'string' && typeof texts.saved === 'string'),
     'host must supply texts {saving: t/T_SYS[0x12], saved: t/T_SYS[0x13]} for modal frames (no I/O in this module)');
+  const hostTexts = /** @type {GameOverTexts} */ (texts);
   // Approved ROP2-B02: a failed SaveEndSwitch keeps the native done step
   // but swaps only the message word.
   if (state.saveFailed === true) {
-    require(typeof texts.failed === 'string' && texts.failed.length > 0,
+    require(typeof hostTexts.failed === 'string' && hostTexts.failed.length > 0,
       'host must supply texts.failed for a failed collection save');
   }
-  const message = state.saveFailed === true ? texts.failed : (state.saveStep === 1 ? texts.saved : texts.saving);
+  const message = state.saveFailed === true ? hostTexts.failed : (state.saveStep === 1 ? hostTexts.saved : hostTexts.saving);
   draws.push({ kind: 'popup-frame', ...m.frame }); // QuikSave_Render 0x46648
   draws.push({ kind: 'popup-msg', x: m.text.x, y: m.text.y, text: message, color: m.text.color, mode: m.text.mode, textId: state.saveFailed === true ? null : (state.saveStep === 1 ? m.savedTextId : m.savingTextId) });
 }
@@ -470,18 +576,23 @@ function appendGameOverModalDraws(draws, state, texts) {
 /** Time-parameterised convenience over the pure machine: (endingId,
  *  elapsedMs) → the plan for that instant. One native frame per gameTickMs.
  *  `keyElapsedMs`: absolute time of the first ACCEPTED key (modal frames >=
- *  2 only — earlier keys are inert), or null while waiting. */
+ *  2 only — earlier keys are inert), or null while waiting.
+ * @param {number} endingId
+ * @param {number} elapsedMs
+ * @param {GameOverPlanAtOptions} [opts]
+ * @returns {Record<string, any>}
+ */
 export function rop2GameOverPlanAt(endingId, elapsedMs, {
   gameTickMs, tickPhase = 0, keyElapsedMs = null, texts = null, endingTitle = null, policy = null,
 } = {}) {
-  if (!(Number.isFinite(gameTickMs) && gameTickMs > 0)) throw new RangeError('rop2 gameover: gameTickMs > 0 required (host frame pitch)');
+  if (!(Number.isFinite(gameTickMs) && /** @type {number} */ (gameTickMs) > 0)) throw new RangeError('rop2 gameover: gameTickMs > 0 required (host frame pitch)');
   if (!(Number.isFinite(elapsedMs) && elapsedMs >= 0)) throw new RangeError(`rop2 gameover: bad elapsedMs ${elapsedMs}`);
-  const frame = Math.floor(elapsedMs / gameTickMs);
-  const keyFrame = Number.isFinite(keyElapsedMs) && keyElapsedMs !== null ? Math.floor(keyElapsedMs / gameTickMs) : null;
+  const frame = Math.floor(elapsedMs / /** @type {number} */ (gameTickMs));
+  const keyFrame = Number.isFinite(keyElapsedMs) && keyElapsedMs !== null ? Math.floor(/** @type {number} */ (keyElapsedMs) / /** @type {number} */ (gameTickMs)) : null;
   if (keyFrame !== null) require(keyFrame >= ROP2_GAMEOVER_TIMING.preModalFrames + 2, 'a key before the modal reaches saveStep 1 is inert — pass the ACCEPTED key frame only');
   const state = rop2GameOverStateAt(endingId, frame, { tickPhase, keyFrame });
   if (frame > (keyFrame !== null ? keyFrame : Infinity) + ROP2_GAMEOVER_TIMING.dismissFramesAfterKey) {
-    return { ...roP2GameOverRenderFrame(rop2GameOverStateAt(endingId, keyFrame + 1, { tickPhase, keyFrame }), { texts, endingTitle, policy }), finished: true, destination: rop2GameOverDestination(endingId) };
+    return { ...roP2GameOverRenderFrame(rop2GameOverStateAt(endingId, /** @type {number} */ (keyFrame) + 1, { tickPhase, keyFrame }), { texts, endingTitle, policy }), finished: true, destination: rop2GameOverDestination(endingId) };
   }
   return { ...roP2GameOverRenderFrame(state, { texts, endingTitle, policy }), finished: false, destination: null };
 }
@@ -495,6 +606,11 @@ export function rop2GameOverPlanAt(endingId, elapsedMs, {
  *    spriteImages: { GA_OV: [7 child surfaces] },
  *    font: { font, layout, drawPage } // required iff the plan carries text ops
  *  } */
+/**
+ * @param {Record<string, any>} assets
+ * @param {string[]} missing
+ * @returns {void}
+ */
 function validateGameOverMosaicAsset(assets, missing) {
   const img = assets.banks?.GOV?.[ROP2_GAMEOVER_ART.mosaic.child];
   const want = ROP2_GAMEOVER_ART.mosaic;
@@ -502,6 +618,12 @@ function validateGameOverMosaicAsset(assets, missing) {
   else if (img.width !== want.width || img.height !== want.height) missing.push(`${want.name} size ${img.width}x${img.height} != ${want.width}x${want.height}`);
 }
 
+/**
+ * @param {GameOverPlan} plan
+ * @param {Record<string, any>} assets
+ * @param {string[]} missing
+ * @returns {void}
+ */
 function validateGameOverLogoAsset(plan, assets, missing) {
   const rec = assets.sprites?.GA_OV;
   if (!rec) { missing.push(`sprite ${ROP2_GAMEOVER_ART.logo.definition}`); return; }
@@ -521,6 +643,12 @@ function validateGameOverLogoAsset(plan, assets, missing) {
   }
 }
 
+/**
+ * @param {GameOverPlan} plan
+ * @param {number} maxFade
+ * @param {string[]} missing
+ * @returns {void}
+ */
 function validateGameOverDraws(plan, maxFade, missing) {
   for (const d of plan.draws) {
     if (d.kind === 'popup-msg' && typeof d.text !== 'string') missing.push(`popup text must come from the host bank, got ${String(d.text)}`);
@@ -528,9 +656,15 @@ function validateGameOverDraws(plan, maxFade, missing) {
   }
 }
 
+/**
+ * @param {GameOverPlan} plan
+ * @param {Record<string, any>} [assets]
+ * @param {{policy?: any} | null} [opts]
+ * @returns {boolean}
+ */
 export function validateRoP2GameOverAssets(plan, assets = {}, opts = null) {
   require(plan && plan.kind === 'rop2-native-gameover' && Array.isArray(plan.draws), 'not a rop2 gameover plan');
-  const missing = [];
+  const missing = /** @type {string[]} */ ([]);
   const has = { mosaic: false, logo: false, text: false };
   for (const d of plan.draws) {
     if (d.kind === 'mosaic') has.mosaic = true;
@@ -551,7 +685,12 @@ export function validateRoP2GameOverAssets(plan, assets = {}, opts = null) {
 
 /** One IMG_GOV mosaic tile (GameFrame_drawGameOver 0x4387c-0x43a18): anchor
  *  offset + mirror flips ride the shared rop2 blitter (fb fast path, or the
- *  save/translate/scale fallback with identical pixel math). */
+ *  save/translate/scale fallback with identical pixel math).
+ * @param {Record<string, any>} ctx
+ * @param {Record<string, any>} d
+ * @param {Record<string, any>} assets
+ * @returns {void}
+ */
 function paintGameOverMosaic(ctx, d, assets) {
   const img = assets.banks.GOV[ROP2_GAMEOVER_ART.mosaic.child];
   const [ax, ay] = applyAnchor(d.x, d.y, img.width, img.height, d.anchor ?? ROP2_GAMEOVER_MOSAIC.anchor);
@@ -568,11 +707,16 @@ function paintGameOverMosaic(ctx, d, assets) {
 
 /** SPR_GA_OV logo cell parts (state0 0x43bb4 / state1-2 0x43c2c): wide parts
  *  ride the shared 565 rasterizer, mirror/plain parts blit straight — all
- *  through blitRop2SpritePart. Returns the drawn cell + part count. */
+ *  through blitRop2SpritePart. Returns the drawn cell + part count.
+ * @param {Record<string, any>} ctx
+ * @param {Record<string, any>} d
+ * @param {Record<string, any>} assets
+ * @returns {{drawn: number, parts: number}}
+ */
 function paintGameOverLogo(ctx, d, assets) {
   const rec = assets.sprites.GA_OV;
   const children = assets.spriteImages.GA_OV;
-  const images = [{ children: children.map((c) => ({ width: c.width, height: c.height })) }];
+  const images = [{ children: children.map((/** @type {any} */ c) => ({ width: c.width, height: c.height })) }];
   const drawn = resolveDrawnCell(rec, d.action, d.dir, d.cell).drawnCell;
   const frame = drawSpriteCell(rec, images, { action: d.action, dir: d.dir, cell: drawn, x: d.x, y: d.y, flags: d.flags, firstFrame: false });
   let n = 0;
@@ -597,10 +741,15 @@ function paintGameOverLogo(ctx, d, assets) {
 
 /** Execute a frozen plan on a 240x400 logical 2D context. Validates EVERY op
  *  before touching the context. Mirror convention: flip 0x08 = horizontal,
- *  0x04 = vertical, 0x0c = both (ROP2_GAMEOVER_MOSAIC header comment). */
+ *  0x04 = vertical, 0x0c = both (ROP2_GAMEOVER_MOSAIC header comment).
+ * @param {Record<string, any>} ctx
+ * @param {GameOverPlan} plan
+ * @param {Record<string, any>} [assets]
+ * @returns {{kind: string, phase: string, endingId: number, frame: number, ops: Array<Record<string, any>>}}
+ */
 export function paintRoP2GameOverPlan(ctx, plan, assets = {}) {
   validateRoP2GameOverAssets(plan, assets);
-  const audit = { kind: plan.kind, phase: plan.phase, endingId: plan.endingId, frame: plan.frame, ops: [] };
+  const audit = /** @type {{kind: string, phase: string, endingId: number, frame: number, ops: Array<Record<string, any>>}} */ ({ kind: plan.kind, phase: plan.phase, endingId: plan.endingId, frame: plan.frame, ops: [] });
   ctx.save();
   for (const d of plan.draws) {
     switch (d.kind) {
@@ -627,7 +776,7 @@ export function paintRoP2GameOverPlan(ctx, plan, assets = {}) {
         break;
       }
       case 'popup-frame': {
-        paintRoP2PopupFrameStyle1(ctx, d); // drawPopupFrame_XYWH 0x62618 style-1 bands, alphaPct 0x50
+        paintRoP2PopupFrameStyle1(ctx, /** @type {any} */ (d)); // drawPopupFrame_XYWH 0x62618 style-1 bands, alphaPct 0x50
         audit.ops.push({ kind: 'popup-frame', x: d.x, y: d.y, w: d.w, h: d.h });
         break;
       }

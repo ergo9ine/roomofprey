@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-2 host stack installer.
  *
@@ -21,7 +22,7 @@ import { createRop2InputRouterHost } from './input-router.js';
 import { createRop2HostState } from './state.js';
 
 /**
- * S05-14: GameFrame_drawTimer @0x457b4 invokes GameFrame_KeyReleased(-5)
+ * S05-14: GameFrame_drawTimer @ 0x457b4 invokes GameFrame_KeyReleased(-5)
  * immediately after dispatching the warning event, clearing any held direction
  * latch and resetting held cursor motion to standby.
  * @param {any} c
@@ -30,12 +31,12 @@ import { createRop2HostState } from './state.js';
 function installRop2TimerAlarmHook(c) {
   if (!c.rop2?.session) return;
   c.rop2.session.onTimerAlarm = () => {
-    rop2GameFrameKeyReleased(c.state.input.keyLatch, { policy: c.patchPolicy });
+    rop2GameFrameKeyReleased(c.state.input.keyLatch, /** @type {any} */ ({ policy: c.patchPolicy }));
     const vis = c.rop2.roomCursorVisual?.() ?? null;
     if (vis && (vis.motion === 2 || vis.savedMotion === 2) && c.state.world.nav) {
       c.rop2PublishRoomCursor(c.state.world.nav, 'release');
       try {
-        void c.rop2RepaintAfterTap?.()?.catch?.((error) => {
+        void c.rop2RepaintAfterTap?.()?.catch?.(/** @param {any} error */ (error) => {
           if (c.canvas?.dataset) c.canvas.dataset.rop2HostError = String(error?.message ?? error);
         });
       } catch { /* expected: headless / non-canvas host */ }

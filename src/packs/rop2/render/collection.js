@@ -1,4 +1,5 @@
-/** RoP2 (game pack 2) COLLECTION HUB draw-plan — pure geometry + ordered draw
+// @ts-check
+/* RoP2 (game pack 2) COLLECTION HUB draw-plan — pure geometry + ordered draw
  *  ops; no DOM, no state ownership, no host wiring. The hub is the out-of-game
  *  Collection screen the start menu reaches through its row-3 target
  *  (`StartMenu_selectStartMenu @0x75070` case 3 → Collection).
@@ -96,11 +97,19 @@ import {
 } from './prim565.js';
 import { applyRoP2Patch, resolveRoP2PatchPolicy } from '../core/patches/policy.js';
 
+/**
+ * @typedef {Record<string, any>} CollectionDrawOp - one frozen draw-plan op.
+ * @typedef {Record<string, any>} CollectionPlan - a describeRoP2CollectionDraw result.
+ * @typedef {Record<string, any>} CollectionAssets - banks/sprites/spriteImages/font surfaces for paintRoP2CollectionPlan.
+ * @typedef {Record<string, any>} CollectionContent - loadRoP2Content() catalog index.
+ * @typedef {Record<string, any>} CollectionPaintState - paintRoP2CollectionPlan state.
+ */
+
 /** Hub section order (adapter order; native select sends cursor 0 → EndMenu,
  *  1 → CharMenu, 2 → KeywordMenu — see ROP2_COLLECTION_SELECT). */
 export const ROP2_COLLECTION_SECTIONS = Object.freeze(['chars', 'keywords', 'endings']);
 
-/** Native select routing: Collection_select @0x7442c beq/cmp chain
+/* Native select routing: Collection_select @0x7442c beq/cmp chain
  *  (mov r2,#9 @0x74460 / #8 @0x74484 / #7 @0x744a0). */
 export const ROP2_COLLECTION_SELECT = Object.freeze([
   Object.freeze({ cursor: 0, state: 9, menu: 'endmenu' }),
@@ -108,7 +117,7 @@ export const ROP2_COLLECTION_SELECT = Object.freeze([
   Object.freeze({ cursor: 2, state: 8, menu: 'keyword' }),
 ]);
 
-/** Main-view row geometry (Collection_Render @0x744c0 + checkTouchPoint
+/* Main-view row geometry (Collection_Render @0x744c0 + checkTouchPoint
  *  @0x73ba4 share the consts 0x24/0x19/0x90/0x84/0x10). */
 export const ROP2_COLLECTION_MAIN = Object.freeze({
   count: 3,
@@ -139,7 +148,7 @@ export const ROP2_COLLECTION_MAIN = Object.freeze({
   }),
 });
 
-/** Percent header: sprintf "%s %d%s" (rodata @0x86698) of Text(4,13)
+/* Percent header: sprintf "%s %d%s" (rodata @0x86698) of Text(4,13)
  *  (@0x7453c) + compPercent byte + Text(4,18) (@0x74548), centred mode 1 at
  *  (CX, CY-0x3a=142) (@0x74598), framed (38,137,164,20)
  *  (x=CX-0x52 @0x74500, y=CY-0x3f @0x74508, w=0xa4 @0x744f0, h=0x14 @0x74514). */
@@ -151,7 +160,7 @@ export const ROP2_COLLECTION_HEADER = Object.freeze({
   frame: Object.freeze({ x: 38, y: 137, w: 164, h: 20 }),
 });
 
-/** List-state popup band (0,171,240,53) style 1 alpha 0x50
+/* List-state popup band (0,171,240,53) style 1 alpha 0x50
  *  (drawPopupFrame_XYWH @0x745e0: r1=CY-0x1d @0x745c8, r3=0x35 @0x745d0,
  *  w=[ctx+0x4c]=240); msg colour 0xb2c899 (@0x74904) at y=CY-0x10=184
  *  (@0x745f0). */
@@ -169,7 +178,7 @@ export const ROP2_COLLECTION_COLORS = Object.freeze({
   unselectedCss: '#ffffff',
 });
 
-/** EndMenu (S=9) icon grid: setMenu(4,8,30) (@0x734c8/@0x734cc/@0x734d4) +
+/* EndMenu (S=9) icon grid: setMenu(4,8,30) (@0x734c8/@0x734cc/@0x734d4) +
  *  setPage(32) (@0x734e0) = one page, all 30 cells at once. */
 export const ROP2_COLLECTION_ENDMENU = Object.freeze({
   cols: 8,
@@ -207,10 +216,10 @@ export const ROP2_COLLECTION_ENDMENU = Object.freeze({
   cellSwitch: Object.freeze({ open: 3, locked: 0 }),
 });
 
-/** Shared KeywordDsc/EndDsc page-text furniture (KeywordDscMenu_drawBg
+/* Shared KeywordDsc/EndDsc page-text furniture (KeywordDscMenu_drawBg
  *  @0x58ff8 family; EndDsc re-cites identical words @0x731a8/@0x731b4/
  *  @0x731c8/@0x731cc). */
-/** CharMenu hub header (CharMenu_Render @0x2fd80 branch, _bInGame==0 only):
+/* CharMenu hub header (CharMenu_Render @0x2fd80 branch, _bInGame==0 only):
  *  round frame (38,130,164,20) (x=CX-0x52 @0x2fda4, y=CY-0x4a @0x2fdac,
  *  w=0xa4 @0x2fd90, h=0x14 @0x2fd94) + sprintk "%s %d%s%d" (rodata @0x85e48)
  *  of Text(4,13) (@0x2fddc) + getOpenProfileAllCnt (@0x2fdfc) + Text(4,21)
@@ -246,12 +255,12 @@ export const ROP2_COLLECTION_DSC = Object.freeze({
   lockedLabel: Object.freeze({ bank: 4, id: 20 }), // mov #0x14 @0x73294 / mov #4 @0x73298
 });
 
-/** Subtitle tap zone shared by every child/detail touch handler
+/* Subtitle tap zone shared by every child/detail touch handler
  *  (GameMenu_selectSubTitle @0x45d58: x0=0, y0=CY-0x5e=106, w=W=240, h=0x10).
  *  A hit synthesises CLR (back). Hub MAIN never tests it. */
 export const ROP2_SUBTITLE_ZONE = Object.freeze({ x: 0, y: 106, w: 240, h: 16 });
 
-/** Detail touch zones (KeywordDsc_checkTouchPoint @0x58dd4 order, shared by
+/* Detail touch zones (KeywordDsc_checkTouchPoint @0x58dd4 order, shared by
  *  EndDsc/CharDsc): touchPageText @0x61e60 (body → page+1; scroll-up zone →
  *  page-1; scroll-down zone → page+1; only when pages > 1), then
  *  selectLeftRight @0x58d0c (20x20 arrow zones → prev/next ENTRY), then the
@@ -263,7 +272,7 @@ export const ROP2_DETAIL_TOUCH = Object.freeze({
   scrollDown: Object.freeze({ x: 212, y: 302, w: 10, h: 20 }), // (scrollX-4, scrollY+len-11) @0x61f6c → keyPageText(0x38)
 });
 
-/** Keyword-list hub header (KeywordMenu_Render @0x5a954 hub arm, mode byte 0):
+/* Keyword-list hub header (KeywordMenu_Render @0x5a954 hub arm, mode byte 0):
  *  solid fill + centred "%s %d%s%d" count/165 at y145 — NO frame (unlike the
  *  other hub headers). Paints BEFORE drawBg (strip/grid paint over the fill). */
 export const ROP2_KW_HUB_HEADER = Object.freeze({
@@ -275,7 +284,7 @@ export const ROP2_KW_HUB_HEADER = Object.freeze({
   total: 165,
 });
 
-/** Reward popup S=1/2/3 (Collection_Render @0x74700 arm): frame + item icon +
+/* Reward popup S=1/2/3 (Collection_Render @0x74700 arm): frame + item icon +
  *  item name + Text(4,31) + down arrow. Paints OVER the list rows. */
 export const ROP2_REWARD_POPUP = Object.freeze({
   frame: Object.freeze({ x: 0, y: 150, w: 240, h: 50, style: 1, alphaPct: 0x50 }), // CY-0x32 / 0x32 @0x74700
@@ -285,14 +294,14 @@ export const ROP2_REWARD_POPUP = Object.freeze({
   arrow: Object.freeze({ x: 187, y: 186, bank: 'GUI', baseChild: 13, glowChild: 14, glowDx: 4, anchor: 9, blinkMod: 10, blinkVisibleMax: 4 }), // EventMgr_drawDnArrow(187, 186) @0x7483c-0x7484c
 });
 
-/** Text popup S=4/5 (Collection_Render @0x7483c arm): frame + Text(0,14/15)
+/* Text popup S=4/5 (Collection_Render @0x7483c arm): frame + Text(0,14/15)
  *  (bank 0 = t/T_SYS: "저장중"/"저장완료") centred white at (120,192). */
 export const ROP2_TEXT_POPUP = Object.freeze({
   frame: Object.freeze({ x: 0, y: 177, w: 240, h: 40, style: 1, alphaPct: 0x50 }), // CY-0x17 / 0x28 @0x74848
   text: Object.freeze({ x: 120, y: 192, bank: 0, ids: Object.freeze({ 4: 14, 5: 15 }) }), // frameY+20-(HEIGHT_HAN>>1) = 177+20-5 = 192 @0x748c4-0x748e4
 });
 
-/** Hub main popup message: Text(4,14) split on ';' into two centred lines at
+/* Hub main popup message: Text(4,14) split on ';' into two centred lines at
  *  y184 (+16/line — HF_DrawItemTextAnchorH2 @0x544b8 line advance is HEIGHT_HAN + 5 = 16),
  *  colour 0xb2c899. ALWAYS painted in list states (set once at open). */
 export const ROP2_MAIN_MSG = Object.freeze({ x: 120, y: 184, step: 16, color: '#b2c899' });
@@ -318,6 +327,12 @@ export const ROP2_COLLECTION_CLOSE_ZONE = Object.freeze({
   x: 0, y: ROP2_TITLE_LCD.H - 9, w: ROP2_TITLE_LCD.W, h: 9,
 });
 
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {number} count
+ * @returns {number}
+ */
 export function collectionGalleryRowAt(x, y, count) {
   const n = Math.min(count, ROP2_COLLECTION_GALLERY.rowsPerPage);
   for (let i = 0; i < n; i += 1) {
@@ -332,6 +347,11 @@ export function collectionGalleryRowAt(x, y, count) {
 }
 
 /** LEGACY page window (INVENTED — native EndMenu shows all 30 at once). */
+/**
+ * @param {number} cursor
+ * @param {number} total
+ * @returns {{page:number,pages:number,start:number,per:number}}
+ */
 export function collectionGalleryWindow(cursor, total) {
   const per = ROP2_COLLECTION_GALLERY.rowsPerPage;
   const page = Math.floor(cursor / per);
@@ -344,10 +364,16 @@ export function collectionGalleryWindow(cursor, total) {
 /* NATIVE hit tests                                                    */
 /* ------------------------------------------------------------------ */
 
-/** Hub row scan (@0x73c04): y=236+25i, x/w selection-dependent, h=16
+/* Hub row scan (@0x73c04): y=236+25i, x/w selection-dependent, h=16
  *  inclusive (@0x73c8c), scanned first-to-last with last-wins on overlap
  *  (b @0x73cb8 back into the loop); 25 pitch vs 16 height = 9px dead gaps.
  *  `sel` is the current cursor (its row uses the selected zone). */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {number} [sel]
+ * @returns {number}
+ */
 export function collectionMainRowAt(x, y, sel = 0) {
   let hit = -1;
   for (let i = 0; i < ROP2_COLLECTION_MAIN.count; i += 1) {
@@ -362,8 +388,13 @@ export function collectionMainRowAt(x, y, sel = 0) {
   return hit;
 }
 
-/** EndMenu cell hit via ProcessTouchTable(26,167,24,23) (@0x73474-94):
+/* EndMenu cell hit via ProcessTouchTable(26,167,24,23) (@0x73474-94):
  *  21x21 cells at pitch 24/23, ids row-major, valid 0..29 (30 cells). */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @returns {number}
+ */
 export function collectionEndCellAt(x, y) {
   const g = ROP2_COLLECTION_ENDMENU;
   if (!Number.isFinite(x) || !Number.isFinite(y)) return -1;
@@ -377,21 +408,38 @@ export function collectionEndCellAt(x, y) {
   return id < g.total ? id : -1; // grid capacity 32, population 30
 }
 
-/** Subtitle tap (GameMenu_selectSubTitle @0x45d58): (0,106,240,16) → back.
+/* Subtitle tap (GameMenu_selectSubTitle @0x45d58): (0,106,240,16) → back.
  *  Tested by every child/detail touch handler; never by hub main. */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @returns {boolean}
+ */
 export function collectionSubtitleTap(x, y) {
   return pointInZoneRoP2(x, y, ROP2_SUBTITLE_ZONE);
 }
 
-/** Paged grid cell hit (ProcessTouchTable @0x618d8 shape): 21x21 icon cells
+/* Paged grid cell hit (ProcessTouchTable @0x618d8 shape): 21x21 icon cells
  *  at (x0,y0) pitch 24/23, `cols` columns, `perPage` entries per page, `total`
  *  entries overall. Taps on pitch gutters, past the page, or on empty
  *  last-page slots return -1 (the bounds arms @0x61a44-90); otherwise the
  *  GLOBAL entry index (pageStart + row*cols + col). Two-tap activate
  *  (same-cell re-tap synthesises OK @0x61ad8) is the adapter's job. */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {object} grid
+ * @param {number} grid.x0
+ * @param {number} grid.y0
+ * @param {number} grid.cols
+ * @param {number} grid.perPage
+ * @param {number} grid.total
+ * @param {number} [grid.page]
+ * @returns {number}
+ */
 export function collectionGridCellAt(x, y, {
   x0, y0, cols, perPage, total, page = 0,
-} = {}) {
+} = /** @type {any} */ ({})) {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return -1;
   if (!Number.isInteger(cols) || cols <= 0 || !Number.isInteger(perPage) || perPage <= 0) return -1;
   if (!Number.isInteger(total) || total < 0 || !Number.isInteger(page) || page < 0) return -1;
@@ -408,7 +456,15 @@ export function collectionGridCellAt(x, y, {
 }
 
 /** Keyword-list cell: 8-col paged grid (26,167,32/page) over the type total. */
-export function collectionKeywordCellAt(x, y, { total, page = 0 } = {}) {
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {object} opts
+ * @param {number} opts.total
+ * @param {number} [opts.page]
+ * @returns {number}
+ */
+export function collectionKeywordCellAt(x, y, { total, page = 0 } = /** @type {any} */ ({})) {
   const g = ROP2_MENU_GEOMETRY.keyword.cells;
   const leaf = ROP2_LEAF_GEOMETRY.keyword;
   return collectionGridCellAt(x, y, {
@@ -418,7 +474,15 @@ export function collectionKeywordCellAt(x, y, { total, page = 0 } = {}) {
 }
 
 /** Profile-grid cell: 5-col paged grid (21,248,10/page) over the enabled ids. */
-export function collectionProfileCellAt(x, y, { total, page = 0 } = {}) {
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {object} opts
+ * @param {number} opts.total
+ * @param {number} [opts.page]
+ * @returns {number}
+ */
+export function collectionProfileCellAt(x, y, { total, page = 0 } = /** @type {any} */ ({})) {
   const g = ROP2_LEAF_GEOMETRY.profile.grid;
   return collectionGridCellAt(x, y, {
     x0: g.x0, y0: g.y0, cols: g.cols, perPage: g.perPage,
@@ -426,13 +490,19 @@ export function collectionProfileCellAt(x, y, { total, page = 0 } = {}) {
   });
 }
 
-/** Detail tap routing (KeywordDsc_checkTouchPoint @0x58dd4 order, shared by
+/* Detail tap routing (KeywordDsc_checkTouchPoint @0x58dd4 order, shared by
  *  EndDsc @0x73394 / CharDsc @0x2e738): when pages > 1 the body rect pages
  *  down, the scroll-up zone pages up and the scroll-down zone pages down
  *  (touchPageText @0x61e60, body first); then the 20x20 arrow zones step the
  *  ENTRY (selectLeftRight @0x58d0c, live even on one page); then the subtitle
  *  zone backs out. Returns 'page-down' | 'page-up' | 'prev-entry' |
  *  'next-entry' | 'back' | 'none'. */
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {{pages?:number}} [opts]
+ * @returns {string}
+ */
 export function collectionDetailTouch(x, y, { pages = 1 } = {}) {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return 'none';
   const t = ROP2_DETAIL_TOUCH;
@@ -450,11 +520,16 @@ export function collectionDetailTouch(x, y, { pages = 1 } = {}) {
   return 'none';
 }
 
-/** CharInfo portrait action (CharInfoMenu_drawBg @0x2ee84): 22 normally;
+/* CharInfo portrait action (CharInfoMenu_drawBg @0x2ee84): 22 normally;
  *  23 when in-game AND getSwitchChar==2 (never in the hub: the mode byte is
  *  0 → 22 unconditionally @0x2eed4); 24 for char 0/4 while
  *  getSwitchShowHero==0 (@0x2f3fc). `showHero` is either the per-char byte (0 or 1)
  *  or the combined u16 game.showHero (GameData_getSwitchShowHero @0x40be8). */
+/**
+ * @param {number} charId
+ * @param {{showHero?:number|boolean}} [opts]
+ * @returns {number}
+ */
 export function collectionPortraitAction(charId, { showHero = 1 } = {}) {
   let val = showHero;
   if (typeof val === 'number' && val > 1) {
@@ -464,22 +539,45 @@ export function collectionPortraitAction(charId, { showHero = 1 } = {}) {
   return ROP2_LEAF_GEOMETRY.profile.portrait.actionNormal;
 }
 
-/** KeywordMenu_drawIcon @0x59b18 per-cell art (mirrors menu.js
- *  keywordCellArt EXACTLY — same consts, same op shapes): roundRect bg tinted
- *  by sameRoom/selection/focus, GMEM-0 dot for sw0, CMENU 14/15 otherwise,
- *  CMENU 9/10 badge for sw2, CMENU-4 cursor when selected+gridFocus. Appends
- *  to `out`; `sw` is the native switch value (endings pass 3/0). */
-export function collectionGridCellDraws(x, y, sw, selected, sameRoom, gridFocus, out) {
+/**
+ * Keyword cell background colour (0x59b4c..0x59bc0 colour table).
+ * @param {any} kw ROP2_LEAF_GEOMETRY.keyword
+ * @param {boolean} selected
+ * @param {boolean} sameRoom
+ * @param {boolean} gridFocus
+ * @returns {string}
+ */
+function collectionGridCellRgb(kw, selected, sameRoom, gridFocus) {
+  if (!gridFocus) {
+    if (sameRoom) return kw.colors.stripSame;
+    return kw.colors.stripNormal;
+  }
+  if (sameRoom) {
+    if (selected) return kw.colors.gridSelSame;
+    return kw.colors.gridSame;
+  }
+  if (selected) return kw.colors.gridSel;
+  return kw.colors.gridNormal;
+}
+
+/**
+ * Appends the per-cell ops for one opts record (see the exported wrapper).
+ * @param {{x:number,y:number,sw:number,selected:boolean,sameRoom:boolean,gridFocus:boolean,out:CollectionDrawOp[]}} o
+ * @returns {void}
+ */
+function pushCollectionGridCellDraws(o) {
+  const { x, y, sw, selected, sameRoom, gridFocus, out } = o;
   const kw = ROP2_LEAF_GEOMETRY.keyword;
-  let rgb;
-  if (gridFocus) rgb = sameRoom ? (selected ? kw.colors.gridSelSame : kw.colors.gridSame) : (selected ? kw.colors.gridSel : kw.colors.gridNormal);
-  else rgb = sameRoom ? kw.colors.stripSame : kw.colors.stripNormal;
+  const rgb = collectionGridCellRgb(kw, selected, sameRoom, gridFocus);
   out.push({ kind: 'kw-rect', x: x + kw.rect.dx, y: y + kw.rect.dy, size: kw.rect.size, radius: kw.rect.radius, alphaPct: kw.rect.alphaPct, rgb });
   if (sw === 0) {
     out.push({ kind: 'kw-icon', bank: kw.icons.unacquired.bank, child: kw.icons.unacquired.child, x: x + kw.icons.unacquired.dx, y: y + kw.icons.unacquired.dy, anchor: 9 });
   } else {
     // KeywordMenu_drawIcon @0x59bc4: when gridFocus == 0, every nonzero switch uses CMENU 14
-    const child = !gridFocus ? 14 : (selected ? kw.icons.childSelected : (sw === 1 ? kw.icons.childSw1 : kw.icons.childOther));
+    /** @type {number} */ let child = kw.icons.childOther;
+    if (!gridFocus) child = 14;
+    else if (selected) child = kw.icons.childSelected;
+    else if (sw === 1) child = kw.icons.childSw1;
     out.push({ kind: 'kw-icon', bank: 'CMENU', child, x, y, anchor: 9 });
   }
   if (sw === 2) {
@@ -490,19 +588,47 @@ export function collectionGridCellDraws(x, y, sw, selected, sameRoom, gridFocus,
   if (selected && gridFocus) out.push({ kind: 'kw-cursor', bank: 'CMENU', child: kw.icons.cursor, x: x + kw.icons.cursorDx, y: y + kw.icons.cursorDy, anchor: 9 });
 }
 
+/* KeywordMenu_drawIcon @0x59b18 per-cell art (mirrors menu.js
+ *  keywordCellArt EXACTLY — same consts, same op shapes): roundRect bg tinted
+ *  by sameRoom/selection/focus, GMEM-0 dot for sw0, CMENU 14/15 otherwise,
+ *  CMENU 9/10 badge for sw2, CMENU-4 cursor when selected+gridFocus. Appends
+ *  to `out`; `sw` is the native switch value (endings pass 3/0). */
+/**
+ * @param {...any} args (x, y, sw, selected, sameRoom, gridFocus, out)
+ *   positionally, or one opts object {x, y, sw, selected, sameRoom,
+ *   gridFocus, out}
+ * @returns {void}
+ */
+export function collectionGridCellDraws(...args) {
+  const o = args.length === 1 && args[0] !== null && typeof args[0] === 'object'
+    ? args[0]
+    : { x: args[0], y: args[1], sw: args[2], selected: args[3], sameRoom: args[4], gridFocus: args[5], out: args[6] };
+  pushCollectionGridCellDraws(o);
+}
+
 export { roP2TapOutcome };
 
+/**
+ * @param {any} cond
+ * @param {string} msg
+ * @returns {void}
+ */
 function requirePlan(cond, msg) {
   if (!cond) throw new Error(`rop2 collection plan: ${msg}`);
 }
 
-/** Compose the "%s %d%s" header (@0x86698) from a label + percent. */
+/* Compose the "%s %d%s" header (@0x86698) from a label + percent. */
+/**
+ * @param {string} label
+ * @param {number|null|undefined} [percent]
+ * @returns {string}
+ */
 export function collectionHeaderText(label, percent) {
   if (percent === null || percent === undefined) return String(label);
   return `${label} ${percent}%`;
 }
 
-/**
+/*
  * Native draw plans. Views: 'main' (S=0..5 hub), 'endmenu' (S=9 icon grid),
  * 'keyword' (S=8 tabbed list), 'char' (S=7 pills — hub header + notebook
  * leaf rows), 'profile' (S=7b CharInfo page),
@@ -530,7 +656,12 @@ export function collectionHeaderText(label, percent) {
 /** Room title line + category line shared by the keyword '?' and panel footer
  *  modes (mirrors menu.js pushKeywordFooterLines EXACTLY: room centred
  *  0xCEA35D/0x959595 at 355, then white T_GM[25+type] at 371). */
-function collectionKeywordFooterLines(draws, content, footer, row, map, cat, bankText, tgm) {
+/**
+ * @param {{draws:CollectionDrawOp[],content:any,footer:any,row:any,map:number,cat:number,bankText:(bank:string,id:number)=>(string|null),tgm:any}} o
+ * @returns {void}
+ */
+function collectionKeywordFooterLines(o) {
+  const { draws, content, footer, row, map, cat, bankText, tgm } = o;
   const roomTitle = content?.roomTitleByMap?.get(row.roomIdx)?.name ?? null;
   if (roomTitle) {
     draws.push({
@@ -544,6 +675,10 @@ function collectionKeywordFooterLines(draws, content, footer, row, map, cat, ban
   });
 }
 
+/**
+ * @param {{draws:CollectionDrawOp[],content:any,footer:any,row?:any,map:number,cat:number,bankText:(bank:string,id:number)=>(string|null),tgm:any,tmain:any,kwAccess:any,activePolicy:any,ids:number[],clamped:number,getSwitch:(id:number)=>number,gridFocus:boolean,dscY:number}} opts
+ * @returns {void}
+ */
 function collectionKeywordFooterDraws(opts) {
   const {
     draws, content, footer, map, cat, bankText, tgm, tmain,
@@ -575,383 +710,505 @@ function collectionKeywordFooterDraws(opts) {
   if (!row) return;
   if (sw === 1) {
     draws.push({ kind: 'text', text: bankText('t/T_GM', tgm.lockedKeyword) ?? '?', x: 120, y: footer.roomY, anchor: 1, mode: 'center', color: footer.colors.unknown });
-    collectionKeywordFooterLines(draws, content, footer, row, map, cat, bankText, tgm);
+    collectionKeywordFooterLines({ draws, content, footer, row, map, cat, bankText, tgm });
     return;
   }
   draws.push({ kind: 'edge-box', ...footer.box });
   if (sw >= 2) draws.push({ kind: 'num-title', number: clamped, text: row.subject ?? '', cx: 120, y: footer.titleY, color: footer.colors.text, catalog: true });
   else draws.push({ kind: 'num-title', number: clamped, text: bankText('t/T_MAINM', tmain.unacquiredKeyword) ?? '???', cx: 120, y: footer.titleY, color: footer.colors.text, catalog: false });
-  collectionKeywordFooterLines(draws, content, footer, row, map, cat, bankText, tgm);
+  collectionKeywordFooterLines({ draws, content, footer, row, map, cat, bankText, tgm });
 }
 
-export function describeRoP2CollectionDraw({
-  view = 'main', heading = '', rows = [], sel = 0, detail = null,
-  percent = null, popup = '', cells = null, openTotal = null, dscKind = 'keyword',
-  page = 0, pages = 1, lockedLabel = null, popupState = 0, reward = null,
-  popupText = '', cat = 0, gridFocus = true, content = null, kwSwitch = null,
-  kwAccess = null,
-  mapIndex = 0, charId = 0, profileSwitch = null, charAction = null, tick = 0,
-  labels = null, listTotal = null, headingColor = null, activePen = null, hfPen = null, pen = null, policy = null,
-} = {}) {
-  const activePolicy = resolveRoP2PatchPolicy(policy);
-  requirePlan(
-    view === 'main' || view === 'endmenu' || view === 'keyword' || view === 'char' || view === 'profile' || view === 'gallery' || view === 'detail',
-    `bad view ${view}`,
-  );
+/*
+ * Reward popup S=1/2/3 / text popup S=4/5 for the hub main view; they paint
+ * OVER the rows (the S-dispatch sits after the list loop @0x746f4). */
+/**
+ * @param {CollectionDrawOp[]} draws
+ * @param {Record<string, any>} o popup fields
+ * @returns {void}
+ */
+function pushCollectionMainPopup(draws, o) {
+  const { popupState, reward, popupText, tick } = o;
+  if (popupState === 1 || popupState === 2 || popupState === 3) {
+    requirePlan(reward && Number.isInteger(reward.iconIdx) && typeof reward.name === 'string', 'reward popup needs its item icon + name');
+    const p = ROP2_REWARD_POPUP;
+    draws.push({ kind: 'popup-frame', ...p.frame });
+    draws.push({ kind: 'slot-icon', bank: 'I', child: reward.iconIdx, x: p.icon.x, y: p.icon.y, anchor: p.icon.anchor });
+    draws.push({ kind: 'text', x: p.name.x, y: p.name.y, text: reward.name, color: p.name.color, anchor: 9 });
+    draws.push({ kind: 'text', x: p.line.x, y: p.line.y, text: String(reward.line ?? ''), color: '#ffffff', anchor: 9 });
+    const blink = ((tick % 10) + 10) % 10;
+    if (blink <= 4) {
+      draws.push({ kind: 'reward-arrow', bank: 'GUI', child: 14, x: p.arrow.x + 4, y: p.arrow.y, anchor: 9, visible: true, tick });
+      draws.push({ kind: 'reward-arrow', bank: 'GUI', child: 13, x: p.arrow.x, y: p.arrow.y, anchor: 9, visible: true, tick });
+    }
+  } else if (popupState === 4 || popupState === 5) {
+    requirePlan(typeof popupText === 'string' && popupText.length > 0, 'text popup needs its bank-0 line');
+    const p = ROP2_TEXT_POPUP;
+    draws.push({ kind: 'popup-frame', ...p.frame });
+    draws.push({ kind: 'text', x: p.text.x, y: p.text.y, text: popupText, color: '#ffffff', mode: 'center', anchor: 1 });
+  }
+}
+
+/**
+ * Hub main view (S=0): percent header, popup band/message, the 3 section
+ * rows, then the reward/text popup state.
+ * @param {Record<string, any>} o describe inputs plus draws/activePolicy
+ * @returns {CollectionPlan}
+ */
+function describeCollectionMainDraw(o) {
+  const { view, heading, rows, sel, percent, popup, popupState, draws } = o;
   const H = ROP2_COLLECTION_HEADER;
-  // NO clear: native Collection_Render opens straight into drawBack (push/
-  // setup @0x744c0-0x744d0, then bl drawBack @0x744d4) — the hub sits on the
-  // notebook backdrop, never on black. The host paints drawBack underneath.
-  const draws = [{ kind: 'menu-backdrop' }];
-
-  if (view === 'main') {
-    requirePlan(typeof heading === 'string' && heading.length > 0, 'hub needs its header label (Text bank4 id 13)');
-    requirePlan(Array.isArray(rows) && rows.length === ROP2_COLLECTION_MAIN.count, 'hub needs exactly its 3 section rows (never paged)');
-    for (const label of rows) {
-      requirePlan(typeof label === 'string' && label.length > 0, 'hub rows must be real section strings (empty label refused)');
-    }
-    requirePlan(Number.isInteger(sel) && sel >= 0 && sel < rows.length, `cursor ${sel} outside 3 rows`);
-    // Header frame (38,137,164,20) + "%s %d%s" at y142, centred (mode 1).
-    draws.push({ kind: 'frame', ...H.frame });
+  requirePlan(typeof heading === 'string' && heading.length > 0, 'hub needs its header label (Text bank4 id 13)');
+  requirePlan(Array.isArray(rows) && rows.length === ROP2_COLLECTION_MAIN.count, 'hub needs exactly its 3 section rows (never paged)');
+  for (const label of rows) {
+    requirePlan(typeof label === 'string' && label.length > 0, 'hub rows must be real section strings (empty label refused)');
+  }
+  requirePlan(Number.isInteger(sel) && sel >= 0 && sel < rows.length, `cursor ${sel} outside 3 rows`);
+  // Header frame (38,137,164,20) + "%s %d%s" at y142, centred (mode 1).
+  draws.push({ kind: 'frame', ...H.frame });
+  draws.push({
+    kind: 'text', x: 120, y: H.y, text: collectionHeaderText(heading, percent),
+    color: H.color, mode: 'center',
+  });
+  // List-state popup band (0,171,240,53) + Text(4,14) message, ';'-split
+  // into two centred lines at y184 (+15/line).
+  draws.push({ kind: 'popup-frame', ...ROP2_COLLECTION_POPUP.band });
+  if (typeof popup === 'string' && popup.length > 0) {
+    const lines = popup.split(';').map((line) => line.trim()).filter((line) => line.length > 0);
+    lines.forEach((line, i) => {
+      draws.push({
+        kind: 'text', x: ROP2_MAIN_MSG.x, y: ROP2_MAIN_MSG.y + ROP2_MAIN_MSG.step * i,
+        text: line, color: ROP2_MAIN_MSG.color, mode: 'center', anchor: 1,
+      });
+    });
+  }
+  for (let i = 0; i < rows.length; i += 1) {
+    const y = ROP2_COLLECTION_MAIN.rowYs[i];
+    const s = i === sel;
     draws.push({
-      kind: 'text', x: 120, y: H.y, text: collectionHeaderText(heading, percent),
-      color: H.color, mode: 'center',
+      kind: 'sel-rect', x: ROP2_COLLECTION_MAIN.rect.centreX, y,
+      w: s ? ROP2_COLLECTION_MAIN.rect.wSelected : ROP2_COLLECTION_MAIN.rect.wUnselected,
+      h: ROP2_COLLECTION_MAIN.rect.h, anchor: ROP2_COLLECTION_MAIN.rect.anchor, selected: s,
     });
-    // List-state popup band (0,171,240,53) + Text(4,14) message, ';'-split
-    // into two centred lines at y184 (+15/line).
-    draws.push({ kind: 'popup-frame', ...ROP2_COLLECTION_POPUP.band });
-    if (typeof popup === 'string' && popup.length > 0) {
-      const lines = popup.split(';').map((line) => line.trim()).filter((line) => line.length > 0);
-      lines.forEach((line, i) => {
-        draws.push({
-          kind: 'text', x: ROP2_MAIN_MSG.x, y: ROP2_MAIN_MSG.y + ROP2_MAIN_MSG.step * i,
-          text: line, color: ROP2_MAIN_MSG.color, mode: 'center', anchor: 1,
-        });
-      });
-    }
-    for (let i = 0; i < rows.length; i += 1) {
-      const y = ROP2_COLLECTION_MAIN.rowYs[i];
-      const s = i === sel;
-      draws.push({
-        kind: 'sel-rect', x: ROP2_COLLECTION_MAIN.rect.centreX, y,
-        w: s ? ROP2_COLLECTION_MAIN.rect.wSelected : ROP2_COLLECTION_MAIN.rect.wUnselected,
-        h: ROP2_COLLECTION_MAIN.rect.h, anchor: ROP2_COLLECTION_MAIN.rect.anchor, selected: s,
-      });
-      draws.push({
-        kind: 'text', x: ROP2_COLLECTION_MAIN.text.x, y: y + ROP2_COLLECTION_MAIN.text.dy,
-        text: rows[i],
-        color: s ? ROP2_COLLECTION_MAIN.text.colorSelected : ROP2_COLLECTION_MAIN.text.colorUnselected,
-        mode: 'center',
-      });
-    }
-    // Reward popup S=1/2/3 / text popup S=4/5 paint OVER the rows (the
-    // S-dispatch sits after the list loop @0x746f4).
-    if (popupState === 1 || popupState === 2 || popupState === 3) {
-      requirePlan(reward && Number.isInteger(reward.iconIdx) && typeof reward.name === 'string', 'reward popup needs its item icon + name');
-      const p = ROP2_REWARD_POPUP;
-      draws.push({ kind: 'popup-frame', ...p.frame });
-      draws.push({ kind: 'slot-icon', bank: 'I', child: reward.iconIdx, x: p.icon.x, y: p.icon.y, anchor: p.icon.anchor });
-      draws.push({ kind: 'text', x: p.name.x, y: p.name.y, text: reward.name, color: p.name.color, anchor: 9 });
-      draws.push({ kind: 'text', x: p.line.x, y: p.line.y, text: String(reward.line ?? ''), color: '#ffffff', anchor: 9 });
-      const blink = ((tick % 10) + 10) % 10;
-      if (blink <= 4) {
-        draws.push({ kind: 'reward-arrow', bank: 'GUI', child: 14, x: p.arrow.x + 4, y: p.arrow.y, anchor: 9, visible: true, tick });
-        draws.push({ kind: 'reward-arrow', bank: 'GUI', child: 13, x: p.arrow.x, y: p.arrow.y, anchor: 9, visible: true, tick });
-      }
-    } else if (popupState === 4 || popupState === 5) {
-      requirePlan(typeof popupText === 'string' && popupText.length > 0, 'text popup needs its bank-0 line');
-      const p = ROP2_TEXT_POPUP;
-      draws.push({ kind: 'popup-frame', ...p.frame });
-      draws.push({ kind: 'text', x: p.text.x, y: p.text.y, text: popupText, color: '#ffffff', mode: 'center', anchor: 1 });
-    }
-    return { kind: 'rop2-collection', view, sel, popupState, draws };
-  }
-
-  if (view === 'endmenu') {
-    const g = ROP2_COLLECTION_ENDMENU;
-    requirePlan(typeof heading === 'string' && heading.length > 0, 'endmenu needs its header label');
-    requirePlan(Array.isArray(cells) && cells.length === g.total, 'endmenu needs exactly its 30 cells on one page (never 32, never paged)');
-    requirePlan(Number.isInteger(sel) && sel >= 0 && sel < cells.length, `cursor ${sel} outside 30 cells`);
-    const open = cells.reduce((n, c) => n + (c && c.open ? 1 : 0), 0);
-    const total = openTotal === null || openTotal === undefined ? open : openTotal;
-    draws.push({ kind: 'frame', ...g.header.frame });
     draws.push({
-      kind: 'text', x: 120, y: g.header.y, text: `${heading} ${total}/${g.header.total}`,
-      color: g.header.color, mode: 'center',
+      kind: 'text', x: ROP2_COLLECTION_MAIN.text.x, y: y + ROP2_COLLECTION_MAIN.text.dy,
+      text: rows[i],
+      color: s ? ROP2_COLLECTION_MAIN.text.colorSelected : ROP2_COLLECTION_MAIN.text.colorUnselected,
+      mode: 'center',
     });
-    for (let id = 0; id < cells.length; id += 1) {
-      const col = id % g.cols;
-      const row = Math.floor(id / g.cols);
-      const x = g.x0 + col * g.pitchX;
-      const y = g.y0 + row * g.pitchY;
-      const isOpen = Boolean(cells[id] && cells[id].open);
-      // Per-cell art: the getSwitchEnd bit (open/locked) feeds drawIcon's
-      // switch value 3/0 (@0x7376c/@0x73770) — dot for locked, CMENU 15 +
-      // cursor for open. sameRoom tints the cell bg (drawIcon @0x59b18 reads
-      // the room table for the cell id, same routine as keywords).
-      const sw = isOpen ? g.cellSwitch.open : g.cellSwitch.locked;
-      const before = draws.length;
-      collectionGridCellDraws(x, y, sw, id === sel, Boolean(cells[id] && cells[id].sameRoom), true, draws);
-      for (let k = before; k < draws.length; k += 1) {
-        draws[k].cell = id;
-        draws[k].open = isOpen;
-      }
-    }
-    // Selected-cell footer: dscBox(346) + edge box + num-title @281 + subject
-    // @355. The locked arm rejoins the SAME furniture (@0x73844) with Text(4,20)
-    // as the title — and the subject still draws for locked cells.
-    {
-      const f = g.footer;
-      const cur = cells[sel];
-      draws.push({ kind: 'dsc-box', y: f.dscY });
-      draws.push({ kind: 'edge-box', ...ROP2_LEAF_GEOMETRY.keyword.footer.box });
-      if (cur && !cur.open) {
-        draws.push({
-          kind: 'num-title', number: sel, text: String(lockedLabel ?? '???'),
-          cx: 120, y: f.titleY, color: '#ffffff', catalog: false,
-        });
-      } else if (cur) {
-        draws.push({
-          kind: 'num-title', number: sel, text: String(cur.title ?? ''),
-          cx: 120, y: f.titleY, color: '#ffffff', catalog: true,
-        });
-      }
-      if (cur && cur.subject) {
-        draws.push({
-          kind: 'text', x: 120, y: f.subjectY, text: String(cur.subject),
-          color: '#959595', mode: 'center', anchor: 1,
-        });
-      }
-    }
-    // Scrollbar iff pageCount > 1 (cmp #1 @0x737e4): the 30-cell single page
-    // never draws one.
-    if (Math.ceil(cells.length / g.pageSize) > 1) {
-      draws.push({ kind: 'scrollbar', ...g.scrollbar, total: Math.ceil(cells.length / g.pageSize), cur: Math.floor(sel / g.pageSize) + 1 });
-    }
-    return { kind: 'rop2-collection', view, sel, draws };
   }
+  pushCollectionMainPopup(draws, o);
+  return { kind: 'rop2-collection', view, sel, popupState, draws };
+}
 
-  if (view === 'char') {
-    // Notebook CharMenu leaf in hub chrome (CharMenu_Render @0x2fd80 hub arm):
-    // hub header + 1x9 pills. `cells` are { name, job } roster rows.
-    const ch = ROP2_COLLECTION_CHAR_HEADER;
-    requirePlan(typeof heading === 'string' && heading.length > 0, 'char needs its hub header text');
-    requirePlan(Array.isArray(cells), 'char needs its enabled-only roster');
-    // An empty roster is a VALID native state (zero bank: header + no pills,
-    // all input dead) — not a refusal. The cursor must be 0 when empty.
-    requirePlan(Number.isInteger(sel) && sel >= 0 && (cells.length === 0 ? sel === 0 : sel < cells.length), `cursor ${sel} outside ${cells.length} rows`);
-    const g = ROP2_MENU_GEOMETRY.charRows;
-    const per = ROP2_LEAF_GEOMETRY.char.perPage;
-    const page = Math.floor(sel / per);
-    const start = page * per;
-    draws.push({ kind: 'frame', ...ch.frame });
-    draws.push({ kind: 'text', x: 120, y: ch.y, text: `${heading} ${openTotal ?? 0}/${ch.total}`, color: ch.color, mode: 'center' });
-    const onPage = Math.min(per, Math.max(0, cells.length - start));
-    for (let r = 0; r < onPage; r += 1) {
-      const global = start + r;
-      const y = g.y0 + g.step * r;
-      const s = global === sel;
+/**
+ * EndMenu view (S=9): header, the 30-cell icon grid on one page, the
+ * selected-cell footer, and the scrollbar iff pages > 1 (never here).
+ * @param {Record<string, any>} o describe inputs plus draws
+ * @returns {CollectionPlan}
+ */
+function describeCollectionEndmenuDraw(o) {
+  const { view, heading, cells, sel, openTotal, lockedLabel, draws } = o;
+  const g = ROP2_COLLECTION_ENDMENU;
+  requirePlan(typeof heading === 'string' && heading.length > 0, 'endmenu needs its header label');
+  requirePlan(Array.isArray(cells) && cells.length === g.total, 'endmenu needs exactly its 30 cells on one page (never 32, never paged)');
+  requirePlan(Number.isInteger(sel) && sel >= 0 && sel < cells.length, `cursor ${sel} outside 30 cells`);
+  const open = cells.reduce((/** @type {number} */ n, /** @type {any} */ c) => n + (c && c.open ? 1 : 0), 0);
+  const total = openTotal === null || openTotal === undefined ? open : openTotal;
+  draws.push({ kind: 'frame', ...g.header.frame });
+  draws.push({
+    kind: 'text', x: 120, y: g.header.y, text: `${heading} ${total}/${g.header.total}`,
+    color: g.header.color, mode: 'center',
+  });
+  for (let id = 0; id < cells.length; id += 1) {
+    const col = id % g.cols;
+    const row = Math.floor(id / g.cols);
+    const x = g.x0 + col * g.pitchX;
+    const y = g.y0 + row * g.pitchY;
+    const isOpen = Boolean(cells[id] && cells[id].open);
+    // Per-cell art: the getSwitchEnd bit (open/locked) feeds drawIcon's
+    // switch value 3/0 (@0x7376c/@0x73770) — dot for locked, CMENU 15 +
+    // cursor for open. sameRoom tints the cell bg (drawIcon @0x59b18 reads
+    // the room table for the cell id, same routine as keywords).
+    const sw = isOpen ? g.cellSwitch.open : g.cellSwitch.locked;
+    const before = draws.length;
+    collectionGridCellDraws({ x, y, sw, selected: id === sel, sameRoom: Boolean(cells[id] && cells[id].sameRoom), gridFocus: true, out: draws });
+    for (let k = before; k < draws.length; k += 1) {
+      draws[k].cell = id;
+      draws[k].open = isOpen;
+    }
+  }
+  // Selected-cell footer: dscBox(346) + edge box + num-title @281 + subject
+  // @355. The locked arm rejoins the SAME furniture (@0x73844) with Text(4,20)
+  // as the title — and the subject still draws for locked cells.
+  {
+    const f = g.footer;
+    const cur = cells[sel];
+    draws.push({ kind: 'dsc-box', y: f.dscY });
+    draws.push({ kind: 'edge-box', ...ROP2_LEAF_GEOMETRY.keyword.footer.box });
+    if (cur && !cur.open) {
       draws.push({
-        kind: 'char-row', x: 120, y, w: s ? g.wSelected : g.wNormal,
-        h: g.h, anchor: 0x11, selected: s,
+        kind: 'num-title', number: sel, text: String(lockedLabel ?? '???'),
+        cx: 120, y: f.titleY, color: '#ffffff', catalog: false,
       });
-      const row = cells[global];
-      if (row) {
-        draws.push({ kind: 'char-name', x: g.nameX, y: y + 2, text: String(row.name ?? ''), anchor: 1, color: s ? '#ffffff' : '#888888' });
-        draws.push({ kind: 'char-job', x: g.jobX, y: y + 2, text: String(row.job ?? ''), anchor: 1, color: s ? '#ffffff' : '#888888' });
-      }
+    } else if (cur) {
+      draws.push({
+        kind: 'num-title', number: sel, text: String(cur.title ?? ''),
+        cx: 120, y: f.titleY, color: '#ffffff', catalog: true,
+      });
     }
-    if (Math.ceil(cells.length / per) > 1) {
-      const bar = ROP2_LEAF_GEOMETRY.char.scrollbar;
-      draws.push({ kind: 'scrollbar', x: bar.x, y: bar.y, len: bar.len, total: Math.ceil(cells.length / per), cur: page + 1 });
+    if (cur && cur.subject) {
+      draws.push({
+        kind: 'text', x: 120, y: f.subjectY, text: String(cur.subject),
+        color: '#959595', mode: 'center', anchor: 1,
+      });
     }
-    return { kind: 'rop2-collection', view, sel, draws };
   }
+  // Scrollbar iff pageCount > 1 (cmp #1 @0x737e4): the 30-cell single page
+  // never draws one.
+  if (Math.ceil(cells.length / g.pageSize) > 1) {
+    draws.push({ kind: 'scrollbar', ...g.scrollbar, total: Math.ceil(cells.length / g.pageSize), cur: Math.floor(sel / g.pageSize) + 1 });
+  }
+  return { kind: 'rop2-collection', view, sel, draws };
+}
 
-  if (view === 'keyword') {
-    // Out-of-game KeywordMenu (S=8): mirrors menu.js keywordLeafDraws EXACTLY
-    // (same consts, same op shapes; the hub lists countAll — the adapter
-    // passes isOn=null) with the hub extras FIRST: the hub fill (80,140,84,20)
-    // paints before drawBg (@0x5a954 → @0x5a878) and the count/165 header text
-    // paints after it (@0x5a8b4, no frame).
-    const kw = ROP2_LEAF_GEOMETRY.keyword;
-    const g = ROP2_MENU_GEOMETRY.keyword;
-    requirePlan(content && Number.isInteger(cat) && cat >= 0 && cat < 4, 'keyword needs its tab 0..3');
-    requirePlan(typeof kwSwitch === 'function', 'keyword needs its live switch reader');
-    const getSwitch = (id) => {
-      const v = kwSwitch(id);
-      return Number.isInteger(v) ? v : 0;
-    };
-    const hh = ROP2_KW_HUB_HEADER;
-    draws.push({ kind: 'rect', ...hh.fill });
-    const ids = [];
-    for (const row of content.keywords || []) {
-      if (row.category === cat) ids.push(row.id);
-    }
-    const total = ids.length;
-    const pages = Math.max(1, Math.ceil(total / kw.perPage));
-    const clamped = Math.max(0, Math.min(Math.max(0, total - 1), sel | 0));
-    const page = Math.min(pages - 1, Math.floor(clamped / kw.perPage));
-    const start = page * kw.perPage;
-    const onPage = Math.min(kw.perPage, Math.max(0, total - start));
-    const map = Number.isInteger(mapIndex) ? mapIndex : 0;
-    for (let i = 0; i < onPage; i += 1) {
-      const c = i % kw.cols;
-      const r = Math.floor(i / kw.cols);
-      const x = g.cells.x0 + c * g.cells.pitchX;
-      const y = g.cells.y0 + r * g.cells.pitchY;
-      const id = ids[start + i];
-      const row = content.keywordById?.get(id);
-      if (row === undefined || row === null) continue;
-      collectionGridCellDraws(x, y, getSwitch(id), (start + i) === clamped, row.roomIdx === map, gridFocus, draws);
-    }
-    draws.push({ kind: 'kw-strip-fill', ...kw.strip.fill });
-    for (let i = 0; i < g.cats.count; i += 1) {
-      const x = kw.strip.x0 + i * kw.strip.step;
-      const current = i === cat;
-      draws.push({ kind: 'kw-tab', bank: 'CMENU', child: current ? kw.strip.childCurrent : kw.strip.childNormal, x: current ? x - 1 : x, y: kw.strip.y, anchor: kw.strip.anchor });
-    }
-    if (!gridFocus) {
-      draws.push({ kind: 'kw-tab-cursor', bank: 'CMENU', child: kw.icons.cursor, x: kw.strip.x0 + cat * kw.strip.step + kw.strip.cursorDx, y: kw.strip.cursorY, anchor: 9 });
-    }
-    if (pages > 1) draws.push({ kind: 'scrollbar', x: g.scrollbar.x, y: g.scrollbar.y, len: g.scrollbar.len, total: pages, cur: page + 1 });
-    const footer = kw.footer;
-    // KeywordMenu_drawBg @0x5a100..0x5a114: drawItemDscBox(H - 0x36) = 346 —
-    // the leaf table carries no y (it read undefined and the box never drew).
-    const dscY = ROP2_MENU_GEOMETRY.dscBox.y;
-    const tgm = ROP2_MENU_GEOMETRY.tgm;
-    const tmain = ROP2_MENU_GEOMETRY.tmainm;
-    const bankText = (bank, id) => {
-      const entries = content.textBanks?.[bank]?.entries;
-      return (entries && typeof entries[id] === 'string') ? entries[id] : null;
-    };
-    // KeywordMenu_drawBg @0x5a118..0x5a14c reads _iKeywordAccessStatus[currentType]
-    // even out of game and returns when zero after drawing the footer box.
-    // No edge-box, numbered heading, room or route text is drawn.
-    collectionKeywordFooterDraws({
-      draws, content, footer, row: null, map, cat, bankText, tgm, tmain,
-      kwAccess, activePolicy, ids, clamped, getSwitch, gridFocus, dscY,
+/*
+ * Char view (S=7): the notebook CharMenu leaf in hub chrome (CharMenu_Render
+ * @0x2fd80 hub arm): hub header + 1x9 pills. `cells` are { name, job }
+ * roster rows. */
+/**
+ * @param {Record<string, any>} o describe inputs plus draws
+ * @returns {CollectionPlan}
+ */
+function describeCollectionCharDraw(o) {
+  const { view, heading, cells, sel, openTotal, draws } = o;
+  const ch = ROP2_COLLECTION_CHAR_HEADER;
+  requirePlan(typeof heading === 'string' && heading.length > 0, 'char needs its hub header text');
+  requirePlan(Array.isArray(cells), 'char needs its enabled-only roster');
+  // An empty roster is a VALID native state (zero bank: header + no pills,
+  // all input dead) — not a refusal. The cursor must be 0 when empty.
+  requirePlan(Number.isInteger(sel) && sel >= 0 && (cells.length === 0 ? sel === 0 : sel < cells.length), `cursor ${sel} outside ${cells.length} rows`);
+  const g = ROP2_MENU_GEOMETRY.charRows;
+  const per = ROP2_LEAF_GEOMETRY.char.perPage;
+  const charPage = Math.floor(sel / per);
+  const start = charPage * per;
+  draws.push({ kind: 'frame', ...ch.frame });
+  draws.push({ kind: 'text', x: 120, y: ch.y, text: `${heading} ${openTotal ?? 0}/${ch.total}`, color: ch.color, mode: 'center' });
+  const onPage = Math.min(per, Math.max(0, cells.length - start));
+  for (let r = 0; r < onPage; r += 1) {
+    const global = start + r;
+    const y = g.y0 + g.step * r;
+    const s = global === sel;
+    draws.push({
+      kind: 'char-row', x: 120, y, w: s ? g.wSelected : g.wNormal,
+      h: g.h, anchor: 0x11, selected: s,
     });
-    requirePlan(typeof heading === 'string' && heading.length > 0, 'keyword needs its hub count header text');
-    draws.push({ kind: 'text', x: 120, y: hh.textY, text: `${heading} ${openTotal ?? 0}/${hh.total}`, color: hh.color, mode: 'center', anchor: 1 });
-    return { kind: 'rop2-collection', view, sel: clamped, cat, gridFocus, draws };
-  }
-
-  if (view === 'profile') {
-    // CharInfo page (S=7b): mirrors menu.js profileLeafDraws EXACTLY (same
-    // consts, same op shapes): band + portrait + labels + fields + 5x2
-    // enabled-only grid + edge-box footer. `sel` is the grid cursor.
-    const pf = ROP2_LEAF_GEOMETRY.profile;
-    requirePlan(content && Number.isInteger(charId), 'profile needs its char');
-    requirePlan(typeof profileSwitch === 'function', 'profile needs its live switch reader');
-    const getSwitch = (id) => {
-      const v = profileSwitch(id);
-      return Number.isInteger(v) ? v : 0;
-    };
-    const row = content.charById?.get(charId);
-    draws.push({ kind: 'ci-band', ...pf.band, rgb: '#000000' });
-    const action = Number.isInteger(charAction) ? charAction : pf.portrait.actionNormal;
-    draws.push({ kind: 'ci-portrait', sprite: `CH_${String(charId).padStart(2, '0')}`, action, dir: 0, x: pf.portrait.x, y: pf.portrait.y, anchor: pf.portrait.anchor, tick });
-    for (let k = 0; k < pf.labels.count; k += 1) {
-      draws.push({ kind: 'ci-label', bank: pf.labels.bank, child: pf.labels.child0 + k, x: pf.labels.x, y: pf.labels.y0 + pf.labels.step * k, anchor: 9 });
-      draws.push({ kind: 'ci-sep', ...pf.separators, y: pf.separators.y0 + pf.separators.step * k });
-    }
-    const tgm = ROP2_MENU_GEOMETRY.tgm;
-    const gmText = (id) => content.textBanks?.['t/T_GM']?.entries?.[id] ?? '';
+    const row = cells[global];
     if (row) {
-      draws.push({ kind: 'ci-icon', bank: 'CMENU', child: pf.fields.sexChild0 + (row.sex | 0), x: pf.fields.x, y: pf.fields.iconY, anchor: 9 });
-      draws.push({ kind: 'ci-field', text: row.name ?? '', x: pf.fields.x, y: pf.fields.nameY, anchor: pf.fields.anchor, color: pf.fields.color });
-      draws.push({ kind: 'ci-field', text: `${row.age ?? 0}${gmText(tgm.ageUnit)}`, x: pf.fields.x, y: pf.fields.ageY, anchor: pf.fields.anchor, color: pf.fields.color });
-      draws.push({ kind: 'ci-field', text: `${row.height ?? 0}${gmText(tgm.heightUnit)}`, x: pf.fields.x, y: pf.fields.heightY, anchor: pf.fields.anchor, color: pf.fields.color });
-      draws.push({ kind: 'ci-field', text: row.job ?? '', x: pf.fields.x, y: pf.fields.jobY, anchor: pf.fields.anchor, color: pf.fields.color });
+      draws.push({ kind: 'char-name', x: g.nameX, y: y + 2, text: String(row.name ?? ''), anchor: 1, color: s ? '#ffffff' : '#888888' });
+      draws.push({ kind: 'char-job', x: g.jobX, y: y + 2, text: String(row.job ?? ''), anchor: 1, color: s ? '#ffffff' : '#888888' });
     }
-    const ids = [];
-    for (const p of content.profiles || []) {
-      if (p.char === charId && getSwitch(p.id) !== 0) ids.push(p.id);
-    }
-    const elemTotal = ids.length;
-    const per = pf.grid.perPage;
-    const clamped = Math.max(0, Math.min(Math.max(0, elemTotal - 1), sel | 0));
-    const pageStart = Math.floor(clamped / per) * per;
-    const onPage = Math.min(per, Math.max(0, elemTotal - pageStart));
-    for (let i = 0; i < onPage; i += 1) {
-      const c = i % pf.grid.cols;
-      const r = Math.floor(i / pf.grid.cols);
-      const x = pf.grid.x0 + c * pf.grid.pitchX;
-      const y = pf.grid.y0 + r * pf.grid.pitchY;
-      const selected = (pageStart + i) === clamped;
-      const id = ids[pageStart + i];
-      draws.push({ kind: 'ci-cell', x, y, size: pf.grid.cell, radius: pf.grid.radius, alphaPct: pf.grid.alphaPct, rgb: selected ? pf.grid.selFill : pf.grid.normalFill });
-      const sw = id === undefined ? 0 : getSwitch(id);
-      if (sw >= 1 && sw <= 3) draws.push({ kind: 'ci-grid-icon', bank: 'CMENU', child: selected ? pf.grid.childSelected : pf.grid.childNormal, x: x + pf.grid.iconDx, y: y + pf.grid.iconDy, anchor: 9 });
-      if (sw === 2) draws.push({ kind: 'ci-grid-badge', bank: 'CMENU', child: selected ? pf.grid.badgeSel : pf.grid.badgeNormal, x: x + pf.grid.badgeDx, y: y + pf.grid.badgeDy, anchor: 9 });
-      if (selected) draws.push({ kind: 'ci-cursor', bank: 'CMENU', child: pf.grid.cursorChild, x, y: y + pf.grid.cursorDy, anchor: 9 });
-    }
-    draws.push({ kind: 'edge-box', ...pf.footer.box });
-    if (elemTotal > 0) {
-      const prof = content.profileById?.get(ids[clamped]);
-      const known = prof ? getSwitch(prof.id) >= 1 : false;
-      draws.push({ kind: 'num-title', number: clamped, text: known ? (prof?.subject ?? '') : gmText(tgm.unknownKeyword), cx: pf.footer.titleX, y: pf.footer.titleY, color: pf.fields.color, catalog: known });
-    }
-    return { kind: 'rop2-collection', view, sel: clamped, charId, draws };
   }
-
-   if (view === 'detail') {
-    const f = ROP2_COLLECTION_DSC;
-    const notes = [];
-    requirePlan(detail && typeof detail.title === 'string' && detail.title.length > 0, 'detail needs its catalog title');
-    requirePlan(dscKind === 'keyword' || dscKind === 'end' || dscKind === 'profile', `bad detail kind ${dscKind}`);
-    const sw = Number.isInteger(detail.sw) ? detail.sw : 0;
-    const number = Number.isInteger(detail.number) ? detail.number : 0;
-    const label = String(lockedLabel ?? labels?.locked ?? '???');
-    // The shared native furniture (KeywordDscMenu_drawBg @0x58ff8 for
-    // keyword + EndDsc, CharDscMenu_drawBg @0x2e988 for profiles): the ENTRY
-    // arrows show while the list holds > 1 entry, the dot row per routine.
-    draws.push(...rop2DscFurniture(dscKind === 'profile' ? 'profile' : 'keyword', Number.isInteger(listTotal) ? listTotal : 0));
-    const paintDesc = () => {
-      const body = String(detail.body ?? '');
-      if (body.length > 0) {
-        draws.push({
-          kind: 'desc', x: f.body.x, y: f.body.y, width: f.body.w,
-          maxLines: f.body.lines, color: '#ffffff', text: body, page,
-        });
-      }
-    };
-    if (dscKind === 'keyword' && sw === 1) {
-      // Heard (sw1): T_GM[32] @191 + T_GM[29] @225, no body (@0x59788/0x597e4).
-      draws.push({ kind: 'text', x: 120, y: f.titleY, text: String(labels?.kwHeardTitle ?? label), color: '#ffffff', mode: 'center', anchor: 1 });
-      draws.push({ kind: 'text', x: 120, y: 225, text: String(labels?.kwHeardLine ?? label), color: '#ffffff', mode: 'center', anchor: 1 });
-    } else if (dscKind === 'keyword' && sw === 0) {
-      // Unacquired: num-title Text(4,19) @191 + label @225, no body (@0x5966c, CY+25=225 @0x596c0).
-      draws.push({ kind: 'num-title', number, text: label, cx: 120, y: f.titleY, color: '#ffffff', catalog: false });
-      draws.push({ kind: 'text', x: 120, y: 225, text: label, color: '#ffffff', mode: 'center', anchor: 1 });
-    } else if (dscKind === 'end' && sw === 0) {
-      // Locked ending: num-title Text(4,20) @191 + Text(4,20) @225 (CY+25,
-      // NOT the 216 open-subject row), no body (selectKeyword skips
-      // initPageText @0x731e0; drawText @0x73294-0x7331c).
-      draws.push({ kind: 'num-title', number, text: label, cx: 120, y: f.titleY, color: '#ffffff', catalog: false });
-      draws.push({ kind: 'text', x: 120, y: 225, text: label, color: '#ffffff', mode: 'center', anchor: 1 });
-    } else {
-      // ORIGINAL-BUG P2-S07-R4-V02: CharDscMenu_drawText @0x2e90c calls KeywordMenu_drawTitle @0x2e960 before HF_SetColor(0xffffff) @0x2e968
-      // ORIGINAL-BUG P2-S12-R4-02: CharDscMenu_drawText @0x2e90c calls KeywordMenu_drawTitle @0x2e960 before HF_SetColor(0xffffff) @0x2e964, inheriting active HF pen
-      const inheritedTitle = headingColor ?? activePen ?? hfPen?.color ?? pen ?? '#ffffff';
-      const titleColor = dscKind === 'profile'
-        ? ((inheritedTitle !== '#ffffff' && applyRoP2Patch(activePolicy, 'ROP2-B21', 'CharDscMenu_drawText:explicit-white-title-pen', { inheritedTitle }))
-          ? '#ffffff'
-          : inheritedTitle)
-        : '#ffffff';
-      draws.push({ kind: 'num-title', number, text: detail.title, cx: 120, y: f.titleY, color: titleColor, catalog: true });
-      paintDesc();
-      // (The ic/IMG_CU_%02d illustration is the hub adapter's '0'-key overlay,
-      // KeywordDscMenu_KeyPressed @0x5afa8 / Render @0x59984 — not a plan op.)
-    }
-    if (pages > 1) draws.push({ kind: 'scrollbar', ...f.scrollbar, total: pages, cur: page + 1 });
-    // Read marks (written by the ADAPTER on open — selectKeyword @0x58ef8 /
-    // selectInfo @0x2e840): keyword + profile mark 2→3; EndDsc has NO mark.
-    const readMark = dscKind === 'keyword' || dscKind === 'profile';
-    return { kind: 'rop2-collection', view, sel, dscKind, page, pages, readMark, notes, draws };
+  if (Math.ceil(cells.length / per) > 1) {
+    const bar = ROP2_LEAF_GEOMETRY.char.scrollbar;
+    draws.push({ kind: 'scrollbar', x: bar.x, y: bar.y, len: bar.len, total: Math.ceil(cells.length / per), cur: charPage + 1 });
   }
+  return { kind: 'rop2-collection', view, sel, draws };
+}
 
+/*
+ * Keyword view (S=8): mirrors menu.js keywordLeafDraws EXACTLY (same consts,
+ * same op shapes; the hub lists countAll — the adapter passes isOn=null)
+ * with the hub extras FIRST: the hub fill (80,140,84,20) paints before
+ * drawBg (@0x5a954 → @0x5a878) and the count/165 header text paints after
+ * it (@0x5a8b4, no frame). */
+/**
+ * @param {Record<string, any>} o describe inputs plus draws/activePolicy
+ * @returns {CollectionPlan}
+ */
+function describeCollectionKeywordDraw(o) {
+  const {
+    view, heading, sel, cat, gridFocus, content, kwSwitch, kwAccess, mapIndex,
+    openTotal, activePolicy, draws,
+  } = o;
+  const kw = ROP2_LEAF_GEOMETRY.keyword;
+  const g = ROP2_MENU_GEOMETRY.keyword;
+  requirePlan(content && Number.isInteger(cat) && cat >= 0 && cat < 4, 'keyword needs its tab 0..3');
+  requirePlan(typeof kwSwitch === 'function', 'keyword needs its live switch reader');
+  /** @type {(id:number)=>number} */
+  const getSwitch = (id) => {
+    const v = kwSwitch(id);
+    return Number.isInteger(v) ? v : 0;
+  };
+  const hh = ROP2_KW_HUB_HEADER;
+  draws.push({ kind: 'rect', ...hh.fill });
+  const ids = [];
+  for (const row of content.keywords || []) {
+    if (row.category === cat) ids.push(row.id);
+  }
+  const total = ids.length;
+  const kwPages = Math.max(1, Math.ceil(total / kw.perPage));
+  const clamped = Math.max(0, Math.min(Math.max(0, total - 1), sel | 0));
+  const kwPage = Math.min(kwPages - 1, Math.floor(clamped / kw.perPage));
+  const start = kwPage * kw.perPage;
+  const onPage = Math.min(kw.perPage, Math.max(0, total - start));
+  const map = Number.isInteger(mapIndex) ? mapIndex : 0;
+  for (let i = 0; i < onPage; i += 1) {
+    const c = i % kw.cols;
+    const r = Math.floor(i / kw.cols);
+    const x = g.cells.x0 + c * g.cells.pitchX;
+    const y = g.cells.y0 + r * g.cells.pitchY;
+    const id = ids[start + i];
+    const row = content.keywordById?.get(id);
+    if (row === undefined || row === null) continue;
+    collectionGridCellDraws({ x, y, sw: getSwitch(id), selected: (start + i) === clamped, sameRoom: row.roomIdx === map, gridFocus, out: draws });
+  }
+  draws.push({ kind: 'kw-strip-fill', ...kw.strip.fill });
+  for (let i = 0; i < g.cats.count; i += 1) {
+    const x = kw.strip.x0 + i * kw.strip.step;
+    const current = i === cat;
+    draws.push({ kind: 'kw-tab', bank: 'CMENU', child: current ? kw.strip.childCurrent : kw.strip.childNormal, x: current ? x - 1 : x, y: kw.strip.y, anchor: kw.strip.anchor });
+  }
+  if (!gridFocus) {
+    draws.push({ kind: 'kw-tab-cursor', bank: 'CMENU', child: kw.icons.cursor, x: kw.strip.x0 + cat * kw.strip.step + kw.strip.cursorDx, y: kw.strip.cursorY, anchor: 9 });
+  }
+  if (kwPages > 1) draws.push({ kind: 'scrollbar', x: g.scrollbar.x, y: g.scrollbar.y, len: g.scrollbar.len, total: kwPages, cur: kwPage + 1 });
+  const footer = kw.footer;
+  // KeywordMenu_drawBg @0x5a100..0x5a114: drawItemDscBox(H - 0x36) = 346 —
+  // the leaf table carries no y (it read undefined and the box never drew).
+  const dscY = ROP2_MENU_GEOMETRY.dscBox.y;
+  const tgm = ROP2_MENU_GEOMETRY.tgm;
+  const tmain = ROP2_MENU_GEOMETRY.tmainm;
+  /** @type {(bank:string,id:number)=>(string|null)} */
+  const bankText = (bank, id) => {
+    const entries = content.textBanks?.[bank]?.entries;
+    return (entries && typeof entries[id] === 'string') ? entries[id] : null;
+  };
+  // KeywordMenu_drawBg @0x5a118..0x5a14c reads _iKeywordAccessStatus[currentType]
+  // even out of game and returns when zero after drawing the footer box.
+  // No edge-box, numbered heading, room or route text is drawn.
+  collectionKeywordFooterDraws({
+    draws, content, footer, row: null, map, cat, bankText, tgm, tmain,
+    kwAccess, activePolicy, ids, clamped, getSwitch, gridFocus, dscY,
+  });
+  requirePlan(typeof heading === 'string' && heading.length > 0, 'keyword needs its hub count header text');
+  draws.push({ kind: 'text', x: 120, y: hh.textY, text: `${heading} ${openTotal ?? 0}/${hh.total}`, color: hh.color, mode: 'center', anchor: 1 });
+  return { kind: 'rop2-collection', view, sel: clamped, cat, gridFocus, draws };
+}
+
+/**
+ * Char fields for a known char row (nothing when the row is missing).
+ * @param {CollectionDrawOp[]} draws
+ * @param {Record<string, any>} o profile fields
+ * @returns {void}
+ */
+function pushCollectionProfileFields(draws, o) {
+  const { pf, row, tgm, gmText } = o;
+  if (!row) return;
+  draws.push({ kind: 'ci-icon', bank: 'CMENU', child: pf.fields.sexChild0 + (row.sex | 0), x: pf.fields.x, y: pf.fields.iconY, anchor: 9 });
+  draws.push({ kind: 'ci-field', text: row.name ?? '', x: pf.fields.x, y: pf.fields.nameY, anchor: pf.fields.anchor, color: pf.fields.color });
+  draws.push({ kind: 'ci-field', text: `${row.age ?? 0}${gmText(tgm.ageUnit)}`, x: pf.fields.x, y: pf.fields.ageY, anchor: pf.fields.anchor, color: pf.fields.color });
+  draws.push({ kind: 'ci-field', text: `${row.height ?? 0}${gmText(tgm.heightUnit)}`, x: pf.fields.x, y: pf.fields.heightY, anchor: pf.fields.anchor, color: pf.fields.color });
+  draws.push({ kind: 'ci-field', text: row.job ?? '', x: pf.fields.x, y: pf.fields.jobY, anchor: pf.fields.anchor, color: pf.fields.color });
+}
+
+/**
+ * One profile-grid cell + its icon/badge/cursor ops (drawIcon 0x2eca4).
+ * @param {CollectionDrawOp[]} draws
+ * @param {Record<string, any>} o cell fields
+ * @returns {void}
+ */
+function pushCollectionProfileCell(draws, o) {
+  const { pf, x, y, selected, sw } = o;
+  draws.push({ kind: 'ci-cell', x, y, size: pf.grid.cell, radius: pf.grid.radius, alphaPct: pf.grid.alphaPct, rgb: selected ? pf.grid.selFill : pf.grid.normalFill });
+  if (sw >= 1 && sw <= 3) draws.push({ kind: 'ci-grid-icon', bank: 'CMENU', child: selected ? pf.grid.childSelected : pf.grid.childNormal, x: x + pf.grid.iconDx, y: y + pf.grid.iconDy, anchor: 9 });
+  if (sw === 2) draws.push({ kind: 'ci-grid-badge', bank: 'CMENU', child: selected ? pf.grid.badgeSel : pf.grid.badgeNormal, x: x + pf.grid.badgeDx, y: y + pf.grid.badgeDy, anchor: 9 });
+  if (selected) draws.push({ kind: 'ci-cursor', bank: 'CMENU', child: pf.grid.cursorChild, x, y: y + pf.grid.cursorDy, anchor: 9 });
+}
+
+/**
+ * The enabled-only 5x2 profile grid. Returns the ids/cursor/total the
+ * footer title reads.
+ * @param {CollectionDrawOp[]} draws
+ * @param {Record<string, any>} o profile grid fields
+ * @returns {Record<string, any>}
+ */
+function pushCollectionProfileGrid(draws, o) {
+  const { content, pf, sel, charId, getSwitch } = o;
+  const ids = [];
+  for (const p of content.profiles || []) {
+    if (p.char === charId && getSwitch(p.id) !== 0) ids.push(p.id);
+  }
+  const elemTotal = ids.length;
+  const per = pf.grid.perPage;
+  const clamped = Math.max(0, Math.min(Math.max(0, elemTotal - 1), sel | 0));
+  const pageStart = Math.floor(clamped / per) * per;
+  const onPage = Math.min(per, Math.max(0, elemTotal - pageStart));
+  for (let i = 0; i < onPage; i += 1) {
+    const c = i % pf.grid.cols;
+    const r = Math.floor(i / pf.grid.cols);
+    const x = pf.grid.x0 + c * pf.grid.pitchX;
+    const y = pf.grid.y0 + r * pf.grid.pitchY;
+    const selected = (pageStart + i) === clamped;
+    const id = ids[pageStart + i];
+    const sw = id === undefined ? 0 : getSwitch(id);
+    pushCollectionProfileCell(draws, { pf, x, y, selected, sw });
+  }
+  return { ids, clamped, elemTotal };
+}
+
+/**
+ * Footer edge box + numbered title for the profile grid.
+ * @param {CollectionDrawOp[]} draws
+ * @param {Record<string, any>} o profile footer fields
+ * @returns {void}
+ */
+function pushCollectionProfileFooter(draws, o) {
+  const { content, pf, tgm, gmText, ids, clamped, elemTotal, getSwitch } = o;
+  draws.push({ kind: 'edge-box', ...pf.footer.box });
+  if (elemTotal > 0) {
+    const prof = content.profileById?.get(ids[clamped]);
+    const known = prof ? getSwitch(prof.id) >= 1 : false;
+    draws.push({ kind: 'num-title', number: clamped, text: known ? (prof?.subject ?? '') : gmText(tgm.unknownKeyword), cx: pf.footer.titleX, y: pf.footer.titleY, color: pf.fields.color, catalog: known });
+  }
+}
+
+/**
+ * Profile view (S=7b): mirrors menu.js profileLeafDraws EXACTLY (same
+ * consts, same op shapes): band + portrait + labels + fields + 5x2
+ * enabled-only grid + edge-box footer. `sel` is the grid cursor.
+ * @param {Record<string, any>} o describe inputs plus draws
+ * @returns {CollectionPlan}
+ */
+function describeCollectionProfileDraw(o) {
+  const {
+    view, sel, content, charId, profileSwitch, charAction, tick, draws,
+  } = o;
+  const pf = ROP2_LEAF_GEOMETRY.profile;
+  requirePlan(content && Number.isInteger(charId), 'profile needs its char');
+  requirePlan(typeof profileSwitch === 'function', 'profile needs its live switch reader');
+  /** @type {(id:number)=>number} */
+  const getSwitch = (id) => {
+    const v = profileSwitch(id);
+    return Number.isInteger(v) ? v : 0;
+  };
+  const row = content.charById?.get(charId);
+  draws.push({ kind: 'ci-band', ...pf.band, rgb: '#000000' });
+  const action = Number.isInteger(charAction) ? charAction : pf.portrait.actionNormal;
+  draws.push({ kind: 'ci-portrait', sprite: `CH_${String(charId).padStart(2, '0')}`, action, dir: 0, x: pf.portrait.x, y: pf.portrait.y, anchor: pf.portrait.anchor, tick });
+  for (let k = 0; k < pf.labels.count; k += 1) {
+    draws.push({ kind: 'ci-label', bank: pf.labels.bank, child: pf.labels.child0 + k, x: pf.labels.x, y: pf.labels.y0 + pf.labels.step * k, anchor: 9 });
+    draws.push({ kind: 'ci-sep', ...pf.separators, y: pf.separators.y0 + pf.separators.step * k });
+  }
+  const tgm = ROP2_MENU_GEOMETRY.tgm;
+  /** @type {(id:number)=>string} */
+  const gmText = (id) => content.textBanks?.['t/T_GM']?.entries?.[id] ?? '';
+  pushCollectionProfileFields(draws, { pf, row, tgm, gmText });
+  const grid = pushCollectionProfileGrid(draws, { content, pf, sel, charId, getSwitch });
+  pushCollectionProfileFooter(draws, {
+    content, pf, tgm, gmText, ids: grid.ids, clamped: grid.clamped, elemTotal: grid.elemTotal, getSwitch,
+  });
+  return { kind: 'rop2-collection', view, sel: grid.clamped, charId, draws };
+}
+
+/*
+ * The CharDsc title pen (ORIGINAL-BUG P2-S07-R4-V02 / P2-S12-R4-02):
+ * CharDscMenu_drawText @0x2e90c calls KeywordMenu_drawTitle @0x2e960 before
+ * HF_SetColor(0xffffff) @0x2e964, inheriting the active HF pen; the B21
+ * patch then forces explicit white. */
+/**
+ * @param {Record<string, any>} o detail fields
+ * @returns {string}
+ */
+function resolveCollectionDetailTitleColor(o) {
+  if (o.dscKind !== 'profile') return '#ffffff';
+  const inheritedTitle = o.headingColor ?? o.activePen ?? o.hfPen?.color ?? o.pen ?? '#ffffff';
+  if (inheritedTitle !== '#ffffff' && applyRoP2Patch(o.activePolicy, 'ROP2-B21', 'CharDscMenu_drawText:explicit-white-title-pen', { inheritedTitle })) return '#ffffff';
+  return inheritedTitle;
+}
+
+/**
+ * The detail title/body lines per kind (heard/unacquired/locked/open).
+ * @param {CollectionDrawOp[]} draws
+ * @param {Record<string, any>} o detail line fields
+ * @returns {void}
+ */
+function pushCollectionDetailLines(draws, o) {
+  const { detail, dscKind, sw, number, label, labels, page, f } = o;
+  const paintDesc = () => {
+    const body = String(detail.body ?? '');
+    if (body.length > 0) {
+      draws.push({
+        kind: 'desc', x: f.body.x, y: f.body.y, width: f.body.w,
+        maxLines: f.body.lines, color: '#ffffff', text: body, page,
+      });
+    }
+  };
+  if (dscKind === 'keyword' && sw === 1) {
+    // Heard (sw1): T_GM[32] @191 + T_GM[29] @225, no body (@0x59788/0x597e4).
+    draws.push({ kind: 'text', x: 120, y: f.titleY, text: String(labels?.kwHeardTitle ?? label), color: '#ffffff', mode: 'center', anchor: 1 });
+    draws.push({ kind: 'text', x: 120, y: 225, text: String(labels?.kwHeardLine ?? label), color: '#ffffff', mode: 'center', anchor: 1 });
+  } else if (dscKind === 'keyword' && sw === 0) {
+    // Unacquired: num-title Text(4,19) @191 + label @225, no body (@0x5966c, CY+25=225 @0x596c0).
+    draws.push({ kind: 'num-title', number, text: label, cx: 120, y: f.titleY, color: '#ffffff', catalog: false });
+    draws.push({ kind: 'text', x: 120, y: 225, text: label, color: '#ffffff', mode: 'center', anchor: 1 });
+  } else if (dscKind === 'end' && sw === 0) {
+    // Locked ending: num-title Text(4,20) @191 + Text(4,20) @225 (CY+25,
+    // NOT the 216 open-subject row), no body (selectKeyword skips
+    // initPageText @0x731e0; drawText @0x73294-0x7331c).
+    draws.push({ kind: 'num-title', number, text: label, cx: 120, y: f.titleY, color: '#ffffff', catalog: false });
+    draws.push({ kind: 'text', x: 120, y: 225, text: label, color: '#ffffff', mode: 'center', anchor: 1 });
+  } else {
+    const titleColor = resolveCollectionDetailTitleColor(o);
+    draws.push({ kind: 'num-title', number, text: detail.title, cx: 120, y: f.titleY, color: titleColor, catalog: true });
+    paintDesc();
+    // (The ic/IMG_CU_%02d illustration is the hub adapter's '0'-key overlay,
+    // KeywordDscMenu_KeyPressed @0x5afa8 / Render @0x59984 — not a plan op.)
+  }
+}
+
+/**
+ * Detail view (S=8d/9d/7c): the shared page-text furniture plus the locked
+ * lines per kind; `sw` is the native switch (keyword 0/1/2+, end 0/1,
+ * profile any — CharDsc is ungated).
+ * @param {Record<string, any>} o describe inputs plus draws/activePolicy
+ * @returns {CollectionPlan}
+ */
+function describeCollectionDetailDraw(o) {
+  const {
+    view, sel, detail, dscKind, lockedLabel, labels, page, pages,
+    headingColor, activePen, hfPen, pen, listTotal, activePolicy, draws,
+  } = o;
+  const f = ROP2_COLLECTION_DSC;
+  /** @type {any[]} */ const notes = [];
+  requirePlan(detail && typeof detail.title === 'string' && detail.title.length > 0, 'detail needs its catalog title');
+  requirePlan(dscKind === 'keyword' || dscKind === 'end' || dscKind === 'profile', `bad detail kind ${dscKind}`);
+  const sw = Number.isInteger(detail.sw) ? detail.sw : 0;
+  const number = Number.isInteger(detail.number) ? detail.number : 0;
+  const label = String(lockedLabel ?? labels?.locked ?? '???');
+  // The shared native furniture (KeywordDscMenu_drawBg @0x58ff8 for
+  // keyword + EndDsc, CharDscMenu_drawBg @0x2e988 for profiles): the ENTRY
+  // arrows show while the list holds > 1 entry, the dot row per routine.
+  draws.push(...rop2DscFurniture(dscKind === 'profile' ? 'profile' : 'keyword', Number.isInteger(listTotal) ? listTotal : 0));
+  pushCollectionDetailLines(draws, {
+    detail, dscKind, sw, number, label, labels, page, f,
+    headingColor, activePen, hfPen, pen, activePolicy,
+  });
+  if (pages > 1) draws.push({ kind: 'scrollbar', ...f.scrollbar, total: pages, cur: page + 1 });
+  // Read marks (written by the ADAPTER on open — selectKeyword @0x58ef8 /
+  // selectInfo @0x2e840): keyword + profile mark 2→3; EndDsc has NO mark.
+  const readMark = dscKind === 'keyword' || dscKind === 'profile';
+  return { kind: 'rop2-collection', view, sel, dscKind, page, pages, readMark, notes, draws };
+}
+
+/**
+ * LEGACY gallery (INVENTED surface — sibling HOLE pin only, never painted
+ * live): the catalog rows, the detail peek and the close line.
+ * @param {Record<string, any>} o describe inputs plus draws
+ * @returns {CollectionPlan}
+ */
+function describeCollectionGalleryDraw(o) {
+  const { view, heading, rows, sel, detail, draws } = o;
   // LEGACY gallery (INVENTED surface — sibling HOLE pin only, never painted live).
   requirePlan(typeof heading === 'string' && heading.length > 0, 'hub needs its heading strip label');
   requirePlan(Array.isArray(rows) && rows.length > 0, 'gallery needs its catalog rows (fail closed, never an empty hub)');
@@ -987,28 +1244,98 @@ export function describeRoP2CollectionDraw({
   }
 }
 
+/** Per-field defaults for describeRoP2CollectionDraw (applied only when
+ *  the caller's field is undefined, exactly like parameter defaults). */
+/** @type {Record<string, any>} */
+const COLLECTION_DRAW_DEFAULTS = Object.freeze({
+  view: 'main', heading: '', rows: [], sel: 0, detail: null,
+  percent: null, popup: '', cells: null, openTotal: null, dscKind: 'keyword',
+  page: 0, pages: 1, lockedLabel: null, popupState: 0, reward: null,
+  popupText: '', cat: 0, gridFocus: true, content: null, kwSwitch: null,
+  kwAccess: null, mapIndex: 0, charId: 0, profileSwitch: null, charAction: null,
+  tick: 0, labels: null, listTotal: null, headingColor: null, activePen: null,
+  hfPen: null, pen: null, policy: null,
+});
+const COLLECTION_DRAW_KEYS = Object.freeze(Object.keys(COLLECTION_DRAW_DEFAULTS));
+
+/**
+ * Merge caller fields over the defaults (undefined fields keep the
+ * default, matching destructured-parameter semantics).
+ * @param {Record<string, any>} input
+ * @returns {Record<string, any>}
+ */
+function normalizeCollectionDrawInput(input) {
+  const o = { ...COLLECTION_DRAW_DEFAULTS };
+  for (const key of COLLECTION_DRAW_KEYS) {
+    const value = input[key];
+    if (value !== undefined) o[key] = value;
+  }
+  return o;
+}
+
+/**
+ * @param {Record<string, any>} [input] the view inputs (see the native
+ *   draw plans doc above)
+ * @returns {CollectionPlan}
+ */
+export function describeRoP2CollectionDraw(input = {}) {
+  const o = normalizeCollectionDrawInput(input);
+  o.activePolicy = resolveRoP2PatchPolicy(o.policy);
+  requirePlan(
+    o.view === 'main' || o.view === 'endmenu' || o.view === 'keyword' || o.view === 'char' || o.view === 'profile' || o.view === 'gallery' || o.view === 'detail',
+    `bad view ${o.view}`,
+  );
+  // NO clear: native Collection_Render opens straight into drawBack (push/
+  // setup @0x744c0-0x744d0, then bl drawBack @0x744d4) — the hub sits on the
+  // notebook backdrop, never on black. The host paints drawBack underneath.
+  o.draws = [{ kind: 'menu-backdrop' }];
+  if (o.view === 'main') return describeCollectionMainDraw(o);
+  if (o.view === 'endmenu') return describeCollectionEndmenuDraw(o);
+  if (o.view === 'char') return describeCollectionCharDraw(o);
+  if (o.view === 'keyword') return describeCollectionKeywordDraw(o);
+  if (o.view === 'profile') return describeCollectionProfileDraw(o);
+  if (o.view === 'detail') return describeCollectionDetailDraw(o);
+  return describeCollectionGalleryDraw(o);
+}
+
 /** Manifest-verified art sizes for the asset-missing fallback boxes (same
  *  table menu.js validateRoP2MenuAssets pins): [w, h] by bank+child. */
+/** @type {Record<string, readonly [number, number]>} */
+const COLLECTION_FALLBACK_BOXES = Object.freeze({
+  'GMEM:0': [5, 5], // EventMgr_drawDnArrow @0x39ec4 base/glow companions use GMEM-0 dots in the hub plan
+  'GMEM:13': [29, 5], 'GMEM:14': [22, 5], 'GMEM:15': [14, 5], 'GMEM:16': [25, 5], 'GMEM:17': [13, 5],
+  'CMENU:4': [6, 7],
+  'CMENU:9': [17, 7], 'CMENU:10': [17, 7],
+  'CMENU:14': [12, 14],
+  'CMENU:15': [13, 17],
+  'CMENU:16': [9, 14],
+  'CMENU:18': [14, 13],
+  'CMENU:19': [16, 15],
+  'CMENU:21': [8, 13], 'CMENU:22': [8, 13],
+  'CMENU:7': [5, 9], 'CMENU:8': [5, 9],
+  'GUI:13': [13, 7], // EventMgr_drawDnArrow @0x39ec4 base
+  'GUI:14': [5, 3], // EventMgr_drawDnArrow @0x39ec4 glow
+});
+
+/**
+ * @param {string} bank
+ * @param {number} child
+ * @param {string} kind
+ * @returns {[number, number]}
+ */
 function collectionFallbackBox(bank, child, kind) {
-  if (bank === 'GMEM' && child === 0) return [5, 5];
-  if (bank === 'GMEM' && child >= 13 && child <= 17) return [[29, 5], [22, 5], [14, 5], [25, 5], [13, 5]][child - 13];
-  if (bank === 'CMENU' && child === 4) return [6, 7];
-  if (bank === 'CMENU' && (child === 9 || child === 10)) return [17, 7];
-  if (bank === 'CMENU' && child === 14) return [12, 14];
-  if (bank === 'CMENU' && child === 15) return [13, 17];
-  if (bank === 'CMENU' && child === 16) return [9, 14];
-  if (bank === 'CMENU' && child === 18) return [14, 13];
-  if (bank === 'CMENU' && child === 19) return [16, 15];
-  if (bank === 'CMENU' && (child === 21 || child === 22)) return [8, 13];
   if (bank === 'I' && kind === 'slot-icon') return [19, 16]; // IMG_I children are 19x16 (menu.js item leaf)
-  if (bank === 'CMENU' && (child === 7 || child === 8)) return [5, 9];
-  if (bank === 'GUI' && child === 13) return [13, 7]; // EventMgr_drawDnArrow @0x39ec4 base
-  if (bank === 'GUI' && child === 14) return [5, 3]; // EventMgr_drawDnArrow @0x39ec4 glow
-  return [8, 8];
+  const box = COLLECTION_FALLBACK_BOXES[`${bank}:${child}`];
+  return box ? [box[0], box[1]] : [8, 8];
 }
 
 /** Fallback fill per art kind (asset-missing placeholder — every use is
  *  recorded in audit.missingArt, never silent). */
+/**
+ * @param {string} kind
+ * @param {number} child
+ * @returns {string}
+ */
 function collectionFallbackFill(kind, child) {
   if (kind === 'kw-icon') return child === 0 ? '#1e2217' : '#cea35d';
   if (kind === 'slot-icon') return '#cea35d';
@@ -1016,15 +1343,26 @@ function collectionFallbackFill(kind, child) {
   return '#959595';
 }
 
-/** Normalize an 8-digit 0x00RRGGBB native literal (e.g. the kw strip footer
+/* Normalize an 8-digit 0x00RRGGBB native literal (e.g. the kw strip footer
  *  colour 0x00CEA35D @0x5a138 — the high byte is unused on the 16-bit LCD)
  *  to a 6-digit canvas colour. */
+/**
+ * @param {any} color
+ * @param {string} [fallback]
+ * @returns {string}
+ */
 function collectionCss(color, fallback = '#ffffff') {
   if (typeof color !== 'string' || color.length === 0) return fallback;
   if (/^#[0-9a-fA-F]{8}$/.test(color)) return `#${color.slice(3)}`;
   return color;
 }
 
+/**
+ * @param {any} ctx
+ * @param {CollectionPlan} plan
+ * @param {CollectionAssets} [assets]
+ * @returns {CollectionPaintState}
+ */
 function createCollectionPaintState(ctx, plan, assets) {
   const audit = {
     kind: plan.kind, view: plan.view, ops: 0, score: 0,
@@ -1043,8 +1381,8 @@ function createCollectionPaintState(ctx, plan, assets) {
     finalPen,
     penColor: null,
     canBlit: typeof ctx.drawImage === 'function' || hasFbBlit(ctx),
-    rect: (x, y, w, h) => { ctx.fillRect(x, y, w, h); },
-    bankImage: (bank, child) => assets?.banks?.[bank]?.[child] ?? null,
+    rect: (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ h) => { ctx.fillRect(x, y, w, h); },
+    bankImage: (/** @type {string} */ bank, /** @type {number} */ child) => assets?.banks?.[bank]?.[child] ?? null,
   };
 }
 
@@ -1052,6 +1390,14 @@ function createCollectionPaintState(ctx, plan, assets) {
 // {font, layout, drawPage}): HF_DrawItemTextAnchorH2 @0x544b8 /
 // ItemData_DrawTextAnchor @0x56858 — mode 1 centres each line independently
 // on x - HF_GetWidth(line)/2; mode 0 draws at x.
+/**
+ * @param {any} state
+ * @param {any} text
+ * @param {number} x
+ * @param {number} y
+ * @param {{color?:any,centred?:boolean,lineHeight?:number}} [runOpts]
+ * @returns {boolean}
+ */
 function collectionPaintHfRun(state, text, x, y, runOpts) {
   const { ctx, hfFont } = state;
   if (!hfFont) return false;
@@ -1063,7 +1409,7 @@ function collectionPaintHfRun(state, text, x, y, runOpts) {
   if (page && Array.isArray(page.lines)) {
     for (const line of page.lines) {
       if (!line || !line.items || line.items.length === 0) continue;
-      const lineText = line.items.map((it) => it.char ?? '').join('');
+      const lineText = line.items.map((/** @type {any} */ it) => it.char ?? '').join('');
       const lineWidth = rop2HfGetWidth(lineText);
       const lineX = centred ? x - (lineWidth >> 1) : x;
       const lineY = y + (line.lineIndex ?? 0) * lineHeight;
@@ -1074,6 +1420,12 @@ function collectionPaintHfRun(state, text, x, y, runOpts) {
 }
 
 // Anchored bank blit with exact-geometry fallback. Returns the painted box.
+/**
+ * @param {CollectionPaintState} state
+ * @param {CollectionDrawOp} d
+ * @param {string} auditKind
+ * @returns {{x:number,y:number,w:number,h:number,blitted:boolean}}
+ */
 function collectionPaintBlitOrBox(state, d, auditKind) {
   const { ctx } = state;
   const img = state.bankImage(d.bank, d.child);
@@ -1094,15 +1446,29 @@ function collectionPaintBlitOrBox(state, d, auditKind) {
   return { x, y, w, h, blitted: false };
 }
 
+/**
+ * @param {CollectionPaintState} state
+ * @param {CollectionDrawOp} d
+ * @returns {void}
+ */
 function paintCollectionOpClear(state, d) {
   dmFillRectRGB(state.ctx, d.x, d.y, d.w, d.h, d.color); // DM_FillRectRGB, 565-exact colour
   state.audit.ops += 1;
 }
 
+/**
+ * @param {CollectionPaintState} state
+ * @returns {void}
+ */
 function paintCollectionOpMenuBackdrop(state) {
   state.audit.ops += 1;
 }
 
+/**
+ * @param {CollectionPaintState} state
+ * @param {CollectionDrawOp} d
+ * @returns {void}
+ */
 function paintCollectionOpNumTitle(state, d) {
   const { ctx, audit } = state;
   // KeywordMenu_drawTitle @0x594e8 measures prefix '%02d.' and subject
@@ -1132,6 +1498,11 @@ function paintCollectionOpNumTitle(state, d) {
   audit.texts.push({ kind: d.kind, x: cx, y: d.y, text: `${num}${subject}`.slice(0, 48), color: d.color });
 }
 
+/**
+ * @param {CollectionPaintState} state
+ * @param {CollectionDrawOp} d
+ * @returns {void}
+ */
 function paintCollectionOpText(state, d) {
   const { ctx, audit } = state;
   const label = d.text;
@@ -1154,6 +1525,11 @@ function paintCollectionOpText(state, d) {
   audit.texts.push({ kind: d.kind, x: cx, y: d.y, text: String(d.text ?? label).slice(0, 48) });
 }
 
+/**
+ * @param {CollectionPaintState} state
+ * @param {CollectionDrawOp} d
+ * @returns {void}
+ */
 function paintCollectionOpDesc(state, d) {
   const desc = paintCollectionDesc(state.ctx, d, state.hfFont, state.rect);
   state.penColor = desc.penColor;
@@ -1162,30 +1538,55 @@ function paintCollectionOpDesc(state, d) {
   state.audit.texts.push({ kind: d.kind, x: d.x, y: d.y, page: d.page | 0, pages: desc.pagesCount, lines: desc.linesCount, text: String(d.text ?? '').slice(0, 48) });
 }
 
+/**
+ * @param {CollectionPaintState} state
+ * @param {CollectionDrawOp} d
+ * @returns {void}
+ */
 function paintCollectionOpSelRect(state, d) {
   const box = paintRoP2MenuSelRect(state.ctx, d);
   state.audit.score += 1; state.audit.ops += 1;
   state.audit.rects.push({ x: box.x, y: box.y, w: box.w, h: box.h, selected: Boolean(d.selected) });
 }
 
+/**
+ * @param {CollectionPaintState} state
+ * @param {CollectionDrawOp} d
+ * @returns {void}
+ */
 function paintCollectionOpFrame(state, d) {
-  paintRoP2RoundLineRect(state.ctx, d);
+  paintRoP2RoundLineRect(state.ctx, /** @type {{x:number,y:number,w:number,h:number}} */ (d));
   state.audit.score += 1; state.audit.ops += 1;
   state.audit.rects.push({ x: d.x, y: d.y, w: d.w, h: d.h, frame: true });
 }
 
+/**
+ * @param {CollectionPaintState} state
+ * @param {CollectionDrawOp} d
+ * @returns {void}
+ */
 function paintCollectionOpRect(state, d) {
   dmFillRectRGB(state.ctx, d.x, d.y, d.w, d.h, d.rgb ?? '#4c4c4c'); // opaque DM_FillRectRGB, 565-exact
   state.audit.score += 1; state.audit.ops += 1;
   state.audit.rects.push({ x: d.x, y: d.y, w: d.w, h: d.h });
 }
 
+/**
+ * @param {CollectionPaintState} state
+ * @param {CollectionDrawOp} d
+ * @returns {void}
+ */
 function paintCollectionOpPopupFrame(state, d) {
   paintRoP2PopupFrameStyle1(state.ctx, { x: d.x, y: d.y, w: d.w, h: d.h, alphaPct: d.alphaPct ?? 0x50 });
   state.audit.score += 1; state.audit.ops += 1;
   state.audit.rects.push({ x: d.x, y: d.y, w: d.w, h: d.h, popup: true });
 }
 
+/**
+ * @param {CollectionPaintState} state
+ * @param {CollectionDrawOp} d
+ * @returns {void}
+ */
 function paintCollectionOpEdgeBox(state, d) {
   // MenuFrame_drawEdgeDrawBox @0x62c28 (mirrors menu.js paintEdgeBox):
   // anchored 1px edges short of the corners + inset fill, 565-exact.
@@ -1195,6 +1596,11 @@ function paintCollectionOpEdgeBox(state, d) {
   state.audit.rects.push({ x: ax, y: ay, w: d.w, h: d.h, edgeBox: true });
 }
 
+/**
+ * @param {CollectionPaintState} state
+ * @param {CollectionDrawOp} d
+ * @returns {void}
+ */
 function paintCollectionOpDscBox(state, d) {
   // MenuFrame_drawItemDscBox @0x628cc (mirrors menu.js): side+bottom edges,
   // the rows y..y+2, then the body — all PERCENT 0x3c, 565-exact. An op
@@ -1205,6 +1611,11 @@ function paintCollectionOpDscBox(state, d) {
   state.audit.rects.push({ x: 0, y, w: 240, h: 400 - y, dscBox: true });
 }
 
+/**
+ * @param {CollectionPaintState} state
+ * @param {CollectionDrawOp} d
+ * @returns {void}
+ */
 function paintCollectionOpRoundFill(state, d) {
   // FillRoundRectRGB @0x36fb8 (mirrors menu.js roundFill): the native
   // integer-arc rounded fill at PERCENT alpha, 565-exact.
@@ -1213,6 +1624,11 @@ function paintCollectionOpRoundFill(state, d) {
   state.audit.rects.push({ kind: d.kind, x: d.x, y: d.y, w: d.size ?? d.w, h: d.size ?? d.h });
 }
 
+/**
+ * @param {CollectionPaintState} state
+ * @param {CollectionDrawOp} d
+ * @returns {void}
+ */
 function paintCollectionOpStripFill(state, d) {
   // ci-sep is DM_FillRectRGB (CharInfoMenu_drawBg 0x2efec, no alpha slot);
   // the strip fill DM_FillRectAlphaRGB — both 565-exact.
@@ -1222,12 +1638,22 @@ function paintCollectionOpStripFill(state, d) {
   state.audit.rects.push({ kind: d.kind, x: d.x, y: d.y, w: d.w, h: d.h });
 }
 
+/**
+ * @param {CollectionPaintState} state
+ * @param {CollectionDrawOp} d
+ * @returns {void}
+ */
 function paintCollectionOpCiBand(state, d) {
   dmFillRectAlphaRGB(state.ctx, d.x, d.y, d.w, d.h, d.alphaPct ?? 100, collectionCss(d.rgb, '#000000')); // CharInfoMenu_drawBg 0x2ef50
   state.audit.score += 1; state.audit.ops += 1;
   state.audit.rects.push({ kind: d.kind, x: d.x, y: d.y, w: d.w, h: d.h });
 }
 
+/**
+ * @param {CollectionPaintState} state
+ * @param {CollectionDrawOp} d
+ * @returns {void}
+ */
 function paintCollectionOpBankIcon(state, d) {
   const box = collectionPaintBlitOrBox(state, d, d.kind);
   const { audit } = state;
@@ -1237,6 +1663,11 @@ function paintCollectionOpBankIcon(state, d) {
   if (d.kind === 'kw-icon' && d.cell !== undefined) audit.cells.push({ cell: d.cell, child: d.child, open: d.open ?? null, blitted: box.blitted });
 }
 
+/**
+ * @param {CollectionPaintState} state
+ * @param {CollectionDrawOp} d
+ * @returns {void}
+ */
 function paintCollectionOpDscArrow(state, d) {
   const { audit } = state;
   if (d.visible) {
@@ -1247,6 +1678,11 @@ function paintCollectionOpDscArrow(state, d) {
   audit.score += 1; audit.ops += 1;
 }
 
+/**
+ * @param {CollectionPaintState} state
+ * @param {CollectionDrawOp} d
+ * @returns {void}
+ */
 function paintCollectionOpSlotIcon(state, d) {
   const { audit } = state;
   const box = collectionPaintBlitOrBox(state, d, d.kind);
@@ -1255,6 +1691,11 @@ function paintCollectionOpSlotIcon(state, d) {
   audit.art.push({ kind: d.kind, bank: d.bank ?? null, child: d.child ?? null, x: box.x, y: box.y, blitted: box.blitted });
 }
 
+/**
+ * @param {CollectionPaintState} state
+ * @param {CollectionDrawOp} d
+ * @returns {void}
+ */
 function paintCollectionOpRewardArrow(state, d) {
   const { audit } = state;
   // EventMgr_drawDnArrow @0x39ec4: GUI child 14 at x+4 then child 13 at x, anchor 9
@@ -1267,6 +1708,11 @@ function paintCollectionOpRewardArrow(state, d) {
   audit.score += 1; audit.ops += 1;
 }
 
+/**
+ * @param {CollectionPaintState} state
+ * @param {CollectionDrawOp} d
+ * @returns {void}
+ */
 function paintCollectionOpCiPortrait(state, d) {
   const { ctx, assets, audit } = state;
   // CharInfo portrait: s/SPR_CH_%02d + i/IMG_CH_%02d via the shared sprite
@@ -1277,7 +1723,7 @@ function paintCollectionOpCiPortrait(state, d) {
   let painted = 0;
   if (rec && surfaces && state.canBlit && typeof ctx.save === 'function') {
     const drawn = resolveDrawnCell(rec, d.action, d.dir ?? 0, Number.isInteger(d.tick) ? d.tick : (assets?.tick | 0));
-    const containers = [{ children: surfaces.map((c) => ({ width: c?.width ?? null, height: c?.height ?? null })) }];
+    const containers = [{ children: surfaces.map((/** @type {any} */ c) => ({ width: c?.width ?? null, height: c?.height ?? null })) }];
     const frame = drawSpriteCell(rec, containers, { action: d.action, dir: d.dir ?? 0, cell: drawn.drawnCell, x: d.x, y: d.y });
     const parts = (frame?.parts ?? []).filter((p) => surfaces[p.child] && Number.isInteger(p.left) && Number.isInteger(p.top));
     painted = paintCollectionPortraitParts(ctx, parts, surfaces);
@@ -1287,6 +1733,12 @@ function paintCollectionOpCiPortrait(state, d) {
   audit.score += 1; audit.ops += 1;
 }
 
+/**
+ * @param {CollectionPaintState} state
+ * @param {CollectionDrawOp} d
+ * @param {boolean} centred
+ * @returns {void}
+ */
 function paintCollectionFieldText(state, d, centred) {
   const { ctx, audit } = state;
   ctx.fillStyle = collectionCss(d.color);
@@ -1305,16 +1757,31 @@ function paintCollectionFieldText(state, d, centred) {
   audit.texts.push({ kind: d.kind, x: d.x, y: d.y, text: String(d.text ?? '').slice(0, 48) });
 }
 
+/**
+ * @param {CollectionPaintState} state
+ * @param {CollectionDrawOp} d
+ * @returns {void}
+ */
 function paintCollectionOpCiField(state, d) {
   // HF_DrawText (CharInfoMenu_drawBg @0x2f118): left-aligned at x.
   paintCollectionFieldText(state, d, false);
 }
 
+/**
+ * @param {CollectionPaintState} state
+ * @param {CollectionDrawOp} d
+ * @returns {void}
+ */
 function paintCollectionOpCharField(state, d) {
   // Native anchor 1 centres the run (drawChar 0x2ee34, same leaf rule as menu.js).
   paintCollectionFieldText(state, d, d.anchor === 1);
 }
 
+/**
+ * @param {CollectionPaintState} state
+ * @param {CollectionDrawOp} d
+ * @returns {void}
+ */
 function paintCollectionOpScrollbar(state, d) {
   // MenuFrame_drawScrollBar @0x62270 (mirrors menu.js paintScrollbar):
   // arrows, 2px track, thumb step = idiv(len, total), arrows — opaque
@@ -1326,6 +1793,10 @@ function paintCollectionOpScrollbar(state, d) {
   state.audit.bars.push({ x: d.x, y: d.y, len: d.len, total: d.total, cur: d.cur, step, thumbY });
 }
 
+/**
+ * @param {CollectionPaintState} state
+ * @returns {Record<string, any>}
+ */
 function finishCollectionPaintState(state) {
   const { audit, plan } = state;
   if (plan.view === 'endmenu') state.finalPen = '#959595';
@@ -1386,6 +1857,13 @@ const COLLECTION_PAINT_OP_HANDLERS = Object.freeze({
  * drawImage/fillText still suffices headlessly. Returns an audit;
  * `audit.score` counts every non-background op — a clear-only canvas scores 0.
  */
+/**
+ * @param {any} ctx
+ * @param {CollectionDrawOp} d
+ * @param {any} hfFont
+ * @param {(x:number,y:number,w:number,h:number)=>void} rect
+ * @returns {{penColor:string,pagesCount:number,linesCount:number}}
+ */
 function paintCollectionDesc(ctx, d, hfFont, rect) {
   // Collection 'desc' carries the FULL catalog string + page (unlike
   // the menu leaf's pre-sliced text): lay out width 188 / 6 lines
@@ -1398,7 +1876,7 @@ function paintCollectionDesc(ctx, d, hfFont, rect) {
   let penColor = collectionCss(d.color);
   ctx.fillStyle = penColor;
   const lastItems = lines.length > 0 ? lines[lines.length - 1]?.items : null;
-  const lastItemColor = lastItems?.length > 0 ? lastItems[lastItems.length - 1]?.color : null;
+  const lastItemColor = lastItems && lastItems.length > 0 ? lastItems[lastItems.length - 1]?.color : null;
   if (lastItemColor) penColor = collectionCss(lastItemColor);
   if (hfFont) {
     // MenuFrame_drawPageText: the page's lines, 16px rows, left at x
@@ -1415,6 +1893,12 @@ function paintCollectionDesc(ctx, d, hfFont, rect) {
   return { penColor, pagesCount: pages.length, linesCount: lines.length };
 }
 
+/**
+ * @param {any} ctx
+ * @param {any[]} parts
+ * @param {any} surfaces
+ * @returns {number}
+ */
 function paintCollectionPortraitParts(ctx, parts, surfaces) {
   let painted = 0;
   for (const part of parts) {
@@ -1424,13 +1908,19 @@ function paintCollectionPortraitParts(ctx, parts, surfaces) {
   return painted;
 }
 
+/**
+ * @param {any} ctx canvas/565 context
+ * @param {CollectionPlan} plan a describeRoP2CollectionDraw result
+ * @param {CollectionAssets} [assets] banks/sprites/spriteImages/font surfaces
+ * @returns {Record<string, any>} the paint audit
+ */
 export function paintRoP2CollectionPlan(ctx, plan, assets = {}) {
   if (!plan || !Array.isArray(plan.draws)) throw new Error('rop2 collection paint: bad plan');
   const state = createCollectionPaintState(ctx, plan, assets);
   ctx.save();
   try {
     for (const d of plan.draws) {
-      const handler = COLLECTION_PAINT_OP_HANDLERS[d.kind];
+      const handler = /** @type {Record<string, any>} */ (COLLECTION_PAINT_OP_HANDLERS)[d.kind];
       if (!handler) throw new Error(`rop2 collection paint: unknown op ${d.kind}`);
       handler(state, d);
     }

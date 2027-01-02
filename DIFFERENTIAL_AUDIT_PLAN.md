@@ -25,14 +25,15 @@
 
 ### 1.3 최종 완료(Done) 기준
 
-- [ ] 팩 1~6 기준선 전수 스캔(M1) 완료, 결함 지도 확정, 스캔 중 `src/` 무변경·`error: 0`
+- [x] 팩 1~6 기준선 전수 스캔(M1) 완료, 결함 지도 확정, 스캔 중 `src/` 무변경·`error: 0`
 - [ ] 실포팅 버그 100% 수정 (의도된 `patched` 차이는 선언해 0-diff화, 동작 무관 미세 차이는 `triage` 기록)
-- [ ] `Shared→Pack` 역방향 의존 48건 → 0건, `src/platform/` strict 포트 완성
-- [ ] `classic`/`myst` 코어 뼈대·`types/*.d.ts` 수립, 팩 1~6 전량 각 패밀리 코어로 이관
-- [ ] 흩어진 인라인 패치 분기 314개를 팩별 선언형 `patch-policy` / 오버레이 어댑터 경계로 집약
-- [ ] 재작성·이관된 모듈마다 `tsconfig.strict.json` 100% + 복잡도 면제 0 + 무음 `catch` 0
-- [ ] 5종 블랙박스 스위트가 `qa-gate` 회귀 티어로 편입되어 매 마일스톤 회귀를 막음
-- [ ] §8 최종 게이트 전부 통과 (`qa:static --complexity-strict`, `qa:standards`, `check:py-resources`, `typecheck`, `parity-suite-self.test.js`, `platform-native.test.js`, `build`)
+- [x] `Shared→Pack` 역방향 의존 48건 → 0건, `src/platform/` strict 포트 완성
+- [ ] 2-엔진 Deep Core Rewrite 완료: Classic(`src/platform/classic/`, 팩 1~4 + 팩 1 레거시 흡수)·Myst(`src/platform/myst/`, 팩 5~6 통합) + 4계층(`domain/application/presentation/adapters`) + 역할 기반 `kebab-case` 개명
+- [ ] 흩어진 인라인 패치 분기를 팩별 선언형 `patch-policy` / 오버레이 어댑터 경계로 집약 (팩 1 M3·팩 2 M4 완료)
+- [ ] 레포 전체(`src/` + `server/` + `scripts/`) `tsconfig.strict.json`(`ESNext`) 100% + `complexity-baseline.json` `0/0` + `qa-standards --all -- src/ server/ scripts/` `0`건 + 무음 `catch` 0 + 데드 export 0
+- [ ] 교차-파일 10줄 정확 중복률 `1.59%` → `≤ 0.3%` + 팩 내 직접 브라우저 API 우회 0건 + 6팩 결함주입·경쟁상태 스트레스 스위트 `unhandledrejection 0` / `pageerror 0`
+- [ ] 초경량 의존성 트리(`oxlint` + `acorn` 경량 AST 워커로 `106 → ~15`개, `pyproject.toml` `audit-raster` 동기화) + 구형 문서 34개/미참조 스크립트 정리 + 파편 테스트 `532 → ~80~100`개 고응집 병합
+- [ ] §8 최종 게이트 전부 통과 (`qa:static --complexity-strict`, `qa:standards --all`, `check:py-resources`, `typecheck`, `strict`, `parity-suite-self`, `platform-native`, `fault-injection`, `build`)
 
 ## 2. 확정된 12대 설계 결정 요약 (`/grill-me` Round 1~3 합의)
 
@@ -51,7 +52,7 @@ Round 1~3에서 합의한 12대 결정을 전부 명시한다. 이후 마일스�
 | 9 | 화이트박스 폐기 규칙 | 동등성 증명 시 즉시 삭제/교체 — 판정은 5종 블랙박스 스위트 + 동작 테스트 PASS 여부로만 |
 | 10 | 공유 경계 선행 범위 | 4대 선행 확립 — ① `Shared→Pack` 48건 역방향 의존 제거 ② `src/platform/` strict 포트 완성 ③ `classic`/`myst` 코어 뼈대·`types/*.d.ts` 수립 ④ 5종 스위트 `qa-gate` 회귀 티어 연동 |
 | 11 | 결함 수정 기준 | 실포팅 버그 100% 수정 + 의도된 `patched` 차이는 `patch-policy`/`patch-catalog` 명시 선언해 0-diff화 + 동작 무관 미세 내부 차이는 `triage` 기록 후 재설계 시 정리 |
-| 12 | 마일스톤·커밋 운영 | 각 마일스톤 검증 완료 후 보고 → 사용자 승인 시 커밋 (자동 커밋·푸시 금지) |
+| 12 | 마일스톤·커밋 운영 | 각 마일스톤의 전체 검증 게이트를 100% 통과하면 `-c user.name="9ine" -c user.email="ergo9ine@gmail.com"`으로 자동 커밋·푸시 (`앞으로는 알아서 커밋 푸시해도 좋아.` 승인 반영) |
 
 ### 2.1 결정 5 — 타입 경계 방식 상세
 
@@ -68,7 +69,30 @@ Round 1~3에서 합의한 12대 결정을 전부 명시한다. 이후 마일스�
 
 - 영구 보호 대상은 검증 픽스처 두 개뿐이다: `tests/fixtures/rop4-save/layout.json`, `tools/rop-audit/rop1-cpu-render-harness.mjs`.
 - `src/render/renderer.js`는 보호 대상이 아니다. 새 RGB565/플랫폼 렌더 코어를 세우고 Strangler 방식으로 대체한다(M3).
-- 소스 읽기 259개·AST/해시 핀 103개 화이트박스 테스트는, 5종 블랙박스 스위트 + 동작 테스트 PASS로 동등성이 증명되는 즉시 삭제하거나 블랙박스 계약 테스트로 교체한다. 남겨 두지 않는다.
+- 소스 읽기·AST/해시 핀(`vm-hash` 스탬프 포함) 화이트박스 테스트는, 5종 블랙박스 스위트 + 동작 테스트 PASS로 동등성이 증명되는 즉시 삭제하거나 블랙박스 계약 테스트로 교체한다. 남겨 두지 않는다.
+
+### 2.4 확장 합의 — 14대 아키텍처·품질 기둥 (`/grill-me` Round 2~14 개정)
+
+M4 진행 중 재인터뷰로 확정한 최종 14대 설계 기둥이다. 이후 마일스톤(`M4.5 → M5 → M6 → M7`)은 이 표를 계약으로 따른다.
+
+| # | 기둥 | 확정 기준 및 실측 기준선 → 목표 |
+| --- | --- | --- |
+| 1 | 레포 전체 100% Strict & 면제 0 | `src/` + `server/` + `scripts/` 전량 `tsconfig.strict.json` 100%, `scripts/complexity-baseline.json` `0/0`, `qa-standards --all -- src/ server/ scripts/` `0`건, 무음 `catch` 0, `Shared→Pack` 0 (WebP/오디오 전환 보류 유지) |
+| 2 | 2-엔진 Deep Core Rewrite | Classic(`src/platform/classic/` — 팩 1~4 단일 `ClassicSessionVM`·`ClassicSurfaceRenderer`·`ClassicHostKernel` 통합 + `src/game/`·`src/render/native-*`·`src/ui/native-*` 팩1 레거시 흡수), Myst(`src/platform/myst/` — 팩 5~6 CFL Form/Tree/Script/VM/Save/FTT/Audio/Net/Router 통합) |
+| 3 | 전면 블랙박스 Strangler | 동등성 증명 시 `readFileSync` 소스핀·AST·`vm-hash` 스탬프(`rop2-routes-freshness.test.js`, `rop3-domain-p5.test.js` 스탬프 등) 및 깨진 `tests/rop-audit-normal-source-epoch.test.js`(M4 삭제) 일괄 폐기·교체; 보호 픽스처 2종만 유지 |
+| 4 | 전 팩 버그 선박멸 + 대형 UI Diff | M4 직후 **M4.5**에서 팩 3~6 실포팅 버그 0-결함(5종 30/30 `ok`, `pack5/6_vm_fuzz` 포함) 선행 확정; 900초 초과 `rop5_ui_diff`/`rop6_ui_diff`는 화면/폼 단위 분할 후 M6 진입 게이트로 편입 |
+| 5 | 5대 중복 클러스터 SRP 통합 & 중복률 상한 | `primitives/{int-math,geometry,errors,async-guard}`, `createPackLauncher`·`AssetRepository`(in-flight 중복제거)·`StorageRepository`, Classic/Myst 코어, `scripts/lib/` 통합 → 10줄 정확 중복률 **`1.59%`(5,351줄) → `≤ 0.3%`** + `qa-static` API 우회·중복률 래칫 |
+| 6 | Clean Architecture 4계층 모듈형 모놀리스 | 전 팩·패밀리 코어를 `domain/` ← `application/` & `presentation/` ← `adapters/` 4계층 폴더로 전면 재편(`qa-static-arch` 역전 0), 4K~7.5K LOC 갓-파일 `≤ 600~800 LOC` 분할, `c.state.*` 갓-백 → 명시적 상태 슬라이스·DI, 모듈-레벨 가변 `let` 싱글턴 `42건 → 0건` |
+| 7 | `ESNext` / ES2025+ & `#private` | `tsconfig` `target`/`lib: ESNext`(M4 상향 완료), 최신 내장 API(`Object.hasOwn`, `structuredClone`, `.at()`, `.toSorted/.toReversed/.with()`, `Object.groupBy`, `Promise.withResolvers`, `AbortSignal.timeout/any`, `Uint8Array.fromBase64/toBase64`, Iterator Helpers, `RegExp.escape`, rest 파라미터, `util.parseArgs`, `fs.readdir({ recursive })`; `png565.js` 동기 핫패스 유지), Deep Core·재작성 클래스 `#private` 캡슐화 |
+| 8 | 비즈니스 역할 `kebab-case` 파일명 | `src/`·`server/`·`scripts/` 전량을 `kebab-case` + 계층 접미사(`*-vm`, `*-state`, `*-rules`, `*-policy`, `*-evaluator`, `*-service`, `*-planner`, `*-painter`, `*-adapter`, `*-controller`, `*-form`, `*-loader`)로 통일, `snake_case`/축약어/팩 내 중복 `ropN-` 접두사를 M5/M6/M7 4계층 이동과 동시 1회 수행 + `qa-static` 파일명 가드 |
+| 9 | 런타임 신뢰성·경쟁상태 방어 | 어댑터 수명주기 `AbortController` + `AbortSignal.any/timeout`, `src/platform/primitives/async-guard.js`(`createLatestGate`/`createSerialQueue`/`runDetached`), 정적 신뢰성 규칙(async 리스너·빈 catch·미체크 fetch·리스너 누수), 6팩 자동 결함주입·스트레스 스위트(`qa-gate` 편입, `unhandledrejection 0` / `pageerror 0`) |
+| 10 | 코딩 컨벤션 & 에러 핸들링 통일 | 혼재 팩 접두사 export `463건(85파일)` → 표준 `RopN*`/`ropN*`/`Classic*`/`Myst*`, `qa-standards --all -- src/ server/ scripts/` `0`건, 비-Error `throw`(6건)·문자열 에러 매칭(3건) 제거, 도메인/포트/I/O 오류 `PackError({ code, pack, cause, detail })` 통일(순수 인자 가드는 `TypeError`/`RangeError`), 93개 클래스 멤버 순서(`static` → `#fields` → `constructor` → public → `dispose()` → `#helpers`) 통일 |
+| 11 | 초경량 의존성 트리 | 프로덕션 0-의존성 유지, M7에서 `eslint`+`globals`+`espree`+`eslint-scope`(~90개 전이 패키지)를 **`oxlint` + 경량 `acorn` AST 워커**로 대체(`106 → ~15`개), `esbuild`·`playwright-core` 유지, `pyproject.toml` `audit-raster` 그룹(`freetype-py`, `pillow`, `numpy`) 동기화 |
+| 12 | 데드 코드 0화 | 완전 미참조 export/함수/메서드(`2,413건` 기준선 + 화이트박스 폐기 고아)·미사용 표현식·도달 불가 분기/반복문 즉각 삭제(컷 콘텐츠 복원 무관) + `qa-static`/`oxlint` 미사용 export·데드 코드 래칫 |
+| 13 | 간결화 & 표현력 있는 타입 | 대형 `switch`(48)·`else-if`(47) 사다리 → 선언형 룩업/디스패치 테이블, `?.`/`??`/early-return 간결화, 1줄 과잉 래퍼 제거, 반복 `@param {any}`(`11,772건`) → `types/*.d.ts` 공유 도메인 타입 압축, 마일스톤별 순코드 LOC 순감소 추적 |
+| 14 | 저장소 위생 & 테스트 스위트 병합 | 구형 감사·계획 문서 34개 삭제(핵심 8~10개 최신화), 미참조 스크립트/임시/패치 파일 및 비추적 `scratch/`(6.9 GB)·`.venv-audit/`(151 MB, M4 정리 완료) 삭제, 파편 테스트 **`532개 → ~80~100개` 도메인 고응집 스위트** 병합(동작 커버리지 100% 유지) |
+
+**상시 워커 폴백·재시도 정책**: 기본 `muse`(한도 8) → `muse` 한도(402/429) 도달 시 `opencode`(한도 8, `--pool opencode`, `--no-fail-fast`)로 자동 전환 → `opencode` 429 도달 시 **`schedule` 타이머로 +30초 선형 백오프(`30s`, `60s`, `90s`…)** 후 실패·건너뛴 잡만 재시도.
 
 ## 3. 검수 가드레일 2종
 
@@ -164,21 +188,21 @@ Round 1~3에서 합의한 12대 결정을 전부 명시한다. 이후 마일스�
 - [ ] ② 통합 러너 실행: `tools/parity-suite/lockstep-runner.mjs --pack <1..6|all>`
 - [ ] Phase 3 결과 수집·분류: `.analysis/parity-audit/` 아래 Lockstep 차분 보고서 확인
 
-## 5. 마일스톤 로드맵 (M0 ~ M8)
+## 5. 마일스톤 로드맵 (M0 ~ M7, 대단위 체크포인트)
 
-실행 리듬은 고정한다: 6팩 기준선 전수 스캔(M1) → 공유 경계 선행 리팩터링(M2) → 팩 1→6 순차 버그 박멸·팩별 재설계(M3~M8). 각 마일스톤 끝에 「사용자 승인 후 커밋 체크포인트」가 있으며, 승인 전 자동 커밋·푸시는 금지한다(결정 12).
+실행 리듬은 개정 합의(§2.4)를 따른다: `M0(스위트)` → `M1(기준선)` → `M2(공유 4대 선행)` → `M3(팩 1)` → `M4(팩 2)` → **`M4.5(팩 3~6 실포팅 버그 선박멸)`** → **`M5(Classic Deep Core 팩 1~4 일괄 통합)`** → **`M6(Myst Deep Core 팩 5~6 일괄 통합)`** → **`M7(비팩 src/server/scripts 0면제 + oxlint/의존성 최소화 + 문서/테스트 통합 + 최종 게이트)`**. 각 마일스톤 끝에 「전체 검증 게이트 통과 후 자동 커밋·푸시 체크포인트」가 있다(결정 12).
 
-| 마일스톤 | 팩 | 핵심 산출 | `src/` 변경 |
+| 마일스톤 | 대상 | 핵심 산출 | `src/` 변경 |
 | --- | --- | --- | --- |
 | M0 | 공통 | 5종 스위트 확정, 자체 테스트, 카나리, 기존 게이트 검증 | 없음 (가드레일 1) |
 | M1 | 1~6 | 기준선 전수 스캔, 결함 지도 확정 | 없음 (가드레일 1) |
 | M2 | 공통 | 공유 경계 4대 선행 리팩터링, 회귀 티어 편입 | 허용 (경계·뼈대 한정) |
-| M3 | 1 | 결함 수정, `patch-policy` 집약, `classic` 이관, 렌더 코어 Strangler | 허용 (팩 1·렌더) |
-| M4 | 2 | 결함 수정, `patch-policy` 집약, `classic` 이관 | 허용 (팩 2) |
-| M5 | 3 | 결함 수정, `patch-policy` 집약, `classic` 이관 | 허용 (팩 3) |
-| M6 | 4 | 결함 수정, `patch-policy` 집약, `classic` 이관 | 허용 (팩 4) |
-| M7 | 5 | 결함 수정, `patch-policy` 집약, `myst` 이관 | 허용 (팩 5) |
-| M8 | 6 | 결함 수정, `patch-policy` 집약, `myst` 이관, 최종 통합 게이트 | 허용 (팩 6) |
+| M3 | 1 | 팩 1 결함 수정, `patch-policy` 집약, `classic` 이관, 렌더 코어 Strangler (`bf0b4e0f3`) | 허용 (팩 1·렌더) |
+| M4 | 2 | 팩 2 결함/패리티 0-결함, `classic` 이관, 92/92 strict(`ESNext`), 복잡도 27/73→0/0, `scratch`/`.venv-audit`/`source-epoch` 정리 | 허용 (팩 2·공통 코어) |
+| M4.5 | 3~6 | 전 팩 실포팅 버그 100% 박멸 (5종 30/30 `ok`, 0-결함, `pack5/6_vm_fuzz` 포함) | 허용 (팩 3~6 결함 한정) |
+| M5 | 1~4 | Classic Deep Core 일괄 통합 (`ClassicSessionVM`·`ClassicSurfaceRenderer`·`ClassicHostKernel`), 팩 1 레거시 흡수, 4계층 + `kebab-case` 개명 + SRP/ESNext/`#private`/신뢰성/데드코드/테스트 병합 | 허용 (Classic·레거시) |
+| M6 | 5~6 | `rop5_ui_diff`/`rop6_ui_diff` 분할 게이트 + Myst Deep Core 일괄 통합, 4계층 + `kebab-case` 개명 + CFL 중복 제거/ESNext/`#private`/신뢰성/데드코드/테스트 병합 | 허용 (Myst) |
+| M7 | 전체 | 비팩 `src/`·`server/`·`scripts/` strict 100% + 복잡도 `0/0`, `oxlint`+`acorn` 의존성 최소화, 6팩 결함주입 스위트 + 정적 래칫, 구형 문서 34개/미참조 스크립트/테스트(`532→~80~100`) 통합, 최종 게이트 | 허용 (전체) |
 
 ### M0 — 5종 비시각 스위트 확정 + 카나리 + 기존 게이트
 
@@ -215,52 +239,56 @@ Round 1~3에서 합의한 12대 결정을 전부 명시한다. 이후 마일스�
 - [x] `src/render/renderer.js`를 새 RGB565/플랫폼 렌더 코어로 Strangler 대체 (보호 픽스처 `tools/rop-audit/rop1-cpu-render-harness.mjs`로 동등성 증명) — `src/render/renderer.js` 및 고아 `src/render/native-mask.js` 삭제(`tests/helpers/legacy-*.js` 아카이브), `complexity-baseline.json` `209/454 → 207/452`
 - [x] 화이트박스 정리: 동등성 증명 시 충돌하는 소스 읽기(259개)·AST/해시 핀(103개) 중 팩 1 관련분을 즉시 삭제/블랙박스 계약 테스트로 교체 (`rop1-m3-classic-core.test.js` 신설, `renderer.js` 소스 핀 테스트 교체/정리)
 - [x] 이관 모듈 완료 기준 강제: `tsconfig.strict.json` 100% + 복잡도 면제 0 + 무음 `catch` 0, 5종 스위트·동작 테스트 PASS (팩 1 전 39파일 `tsconfig.strict.json` 포함 0오류, `qa-standards` 0건, 5종 감사 `0/0/0/0/0` 결함)
-- [x] 사용자 승인 후 커밋 체크포인트 (자동 커밋·푸시 금지)
+- [x] 사용자 승인 후 커밋 체크포인트 (자동 커밋·푸시 금지) — `bf0b4e0f3`
 
 ### M4 — 팩 2 완결 (`classic` 이관)
 
-- [ ] 팩 2 실포팅 버그 100% 수정, `patched` 차이는 `patch-policy`/`patch-catalog` 선언으로 0-diff화, `triage` 항목 정리
-- [ ] 팩 2 인라인 패치 분기 집약 (`strict-original`/`patched` 이중 모드 유지)
-- [ ] 팩 2 코어를 `src/platform/classic/`로 이관
-- [ ] 화이트박스 정리: 동등성 증명 시 팩 2 관련 소스 읽기·AST/해시 핀 테스트 즉시 삭제/교체
-- [ ] 이관 모듈 완료 기준 강제: `tsconfig.strict.json` 100% + 복잡도 면제 0 + 무음 `catch` 0, 5종 스위트·동작 테스트 PASS
+- [x] 팩 2 실포팅 버그 100% 수정, `patched` 차이는 `patch-policy`/`patch-catalog` 선언으로 0-diff화, `triage` 항목 정리 (`pack2-js-driver.mjs` `GameInfo_Render`/`OPTION_DEFAULTS`/`NATIVE_INIT_RANK_TIME_MS`/타이틀 `ledgers: null` → 5/5 `MATCH`; `continuity-monitor.mjs` `preserveDrawingBuffer` + 활성 프레젠테이션 캔버스 + `frame-continuity-runner.mjs` `waitForFirstPaintedFrame` → 팩 2·팩 1 모두 `continuity ok` 0결함)
+- [x] 팩 2 인라인 패치 분기 집약 (`strict-original`/`patched` 이중 모드 유지) — `src/packs/rop2/core/patches/host-policy.js` (10도메인 `ROP2-B01..ROP2-B26` 선언형 카탈로그) + `core/patches/index.js` 배럴 및 `host/state.js` 집약
+- [x] 팩 2 코어를 `src/platform/classic/`로 이관 — `ClassicFb565` 확장(`kind`/`workingExpansion`/`clone()`), `createClassicFb565ContextShimFor`, `createClassicLatchedFbPresenter`, `ClassicSurfaceRenderer` 승격, `Rop2Fb565`/`Rop2Renderer` 이관, `types/platform-core.d.ts` 확장
+- [x] 화이트박스 정리: 동등성 증명 시 팩 2 관련 소스 읽기·AST/해시 핀 테스트 즉시 삭제/교체 (`rop2-m4-classic-core.test.js` 신설 7/7 PASS, `rop2-domain-p1/p3/p4/p7`·`rop2-native-p1/p2`·`rop2-routes-freshness` Strangler 교체, 깨진 `tests/rop-audit-normal-source-epoch.test.js` 및 `scratch/`(6.9 GB)·`.venv-audit/`(151 MB) 삭제, `.venv` 우선 탐색 5개 파일 통일)
+- [x] 이관 모듈 완료 기준 강제: `tsconfig.strict.json`(`ESNext` 상향, 200항목 — 팩 2 전 92/92파일) 0오류 + `tsconfig.check.json`(246항목) 0오류 + 복잡도 면제 27파일/73함수 → **0/0**(`complexity-baseline.json` `207/452 → 180/379`) + 무음 `catch` 0 + `qa-standards --diff` 94파일 0건 + 5종 감사 5/5 `ok`(결함 0) + `tests/unit/rop2/*.test.js` `2,701/2,703` PASS (실패 0)
+- [x] 전체 검증 게이트 통과 후 자동 커밋·푸시 체크포인트 (결정 12)
+
+### M4.5 — 전 팩 실포팅 버그 선박멸 (팩 3~6 5종 30/30 `ok`, 0-결함)
+
+- [ ] 팩 5 `gs_tuto` 9건 Thumb-2 vs JS 불일치 수정 (`pack5_vm_fuzz.py` 0-결함)
+- [ ] 팩 6 `timer slot=3` 크래시·`numeric op=34`·`costume` 4건 불일치 수정 및 오라클 `slot=2` 훅 수정 (`pack6_vm_fuzz.py` 0-결함)
+- [ ] 팩 3·4·5 `continuity` 균일 빈 프레임 및 팩 4 `post-overlay-settle` 실 깜빡임(`abba`/`aba`) 수정
+- [ ] 팩 4 `catch-probe` `src/packs/rop4/core/save.js:610` `peekRoP4Slot` 2건 정리
+- [ ] 팩 3·4 `lockstep` 센티널/RNG 시드(`rngSeedWord`)·타이틀 초기값 정리 (`pack3/4` 5/5 `MATCH`)
+- [ ] 팩 5 `static-diff` QTE 명칭 드리프트 11건·팩 6 `asset-count-mismatch` 경고 정리 → 전 팩 30/30 `ok`·`defect: 0`
 - [ ] 사용자 승인 후 커밋 체크포인트 (자동 커밋·푸시 금지)
 
-### M5 — 팩 3 완결 (`classic` 이관)
+### M5 — Classic Deep Core Rewrite (팩 1~4 일괄 통합)
 
-- [ ] 팩 3 실포팅 버그 100% 수정, `patched` 차이는 `patch-policy`/`patch-catalog` 선언으로 0-diff화, `triage` 항목 정리
-- [ ] 팩 3 인라인 패치 분기 집약 (`strict-original`/`patched` 이중 모드 유지)
-- [ ] 팩 3 코어를 `src/platform/classic/`로 이관
-- [ ] 화이트박스 정리: 동등성 증명 시 팩 3 관련 소스 읽기·AST/해시 핀 테스트 즉시 삭제/교체
-- [ ] 이관 모듈 완료 기준 강제: `tsconfig.strict.json` 100% + 복잡도 면제 0 + 무음 `catch` 0, 5종 스위트·동작 테스트 PASS
+- [ ] 단일 `ClassicSessionVM` · `ClassicSurfaceRenderer` · `ClassicHostKernel`를 `src/platform/classic/`로 합병하고 팩 1~4는 op 핸들러·시나리오·미니게임·화면 스펙·선언형 `patch-policy`만 보유
+- [ ] 팩 1 레거시(`src/game/`, `src/render/native-*`, `src/ui/native-*` — 공용 런처/쉘 제외)를 `classic/` 또는 `rop1/`로 완전 흡수·소멸
+- [ ] `domain/` ← `application/` & `presentation/` ← `adapters/` 4계층 폴더 전면 재편 + 역할 기반 `kebab-case` 파일명 통일(중복 `ropN-` 접두사 제거, 1회 이동+개명)
+- [ ] 갓-파일(`≤ 600~800 LOC`) 분할, `c.state.*` → 명시적 상태 슬라이스·DI, 모듈 싱글턴 0, `PackError` 통일, `#private`/ESNext, `AbortController`/`async-guard`, 혼재 접두사·데드 export·`@param {any}` 압축
+- [ ] 팩 1~4 파편 테스트를 도메인별 고응집 스위트(`~6~10개/팩`)로 병합 및 잔여 화이트박스/스탬프(`rop3-domain-p5` 등) Strangler 폐기
+- [ ] Classic 전 영역 `tsconfig.strict.json` 100% + 복잡도 면제 0 + `qa-standards --all` 0 + 5종 스위트 0-결함
 - [ ] 사용자 승인 후 커밋 체크포인트 (자동 커밋·푸시 금지)
 
-### M6 — 팩 4 완결 (`classic` 이관)
+### M6 — Myst Deep Core Rewrite (팩 5~6 일괄 통합 + 분할 UI Diff 게이트)
 
-- [ ] 팩 4 실포팅 버그 100% 수정, `patched` 차이는 `patch-policy`/`patch-catalog` 선언으로 0-diff화, `triage` 항목 정리
-- [ ] 팩 4 인라인 패치 분기 집약 (`strict-original`/`patched` 이중 모드 유지)
-- [ ] 팩 4 코어를 `src/platform/classic/`로 이관 (Classic 패밀리 팩 1~4 이관 완료)
-- [ ] 화이트박스 정리: 동등성 증명 시 팩 4 관련 소스 읽기·AST/해시 핀 테스트 즉시 삭제/교체
-- [ ] 이관 모듈 완료 기준 강제: `tsconfig.strict.json` 100% + 복잡도 면제 0 + 무음 `catch` 0, 5종 스위트·동작 테스트 PASS
+- [ ] 900초 초과 `rop5_ui_diff.mjs`/`rop6_ui_diff.mjs`를 화면/폼 단위로 분할해 Myst 진입 게이트로 편입·0-결함 확인
+- [ ] CFL Form Tree · Tree Painter · Script/VM 커널 · Save Archive · FTT 로더 · Audio/Net/Router를 `src/platform/myst/` 단일 구현으로 합병(에셋 포맷 전환 보류 유지)
+- [ ] `ensurePlaying`/`setHidden`/`wireKeypress`/`isReleaseIn`/`syncSpriteClips` 등 Myst 폼 보일러플레이트 중복(2,269줄+) 단일화
+- [ ] `domain/` ← `application/` & `presentation/` ← `adapters/` 4계층 재편 + 역할 기반 `kebab-case` 파일명 통일(1회 이동+개명)
+- [ ] 갓-파일 분할, DI, `#private`/ESNext, `PackError`, `AbortController`/`async-guard`, 혼재 접두사·데드 export·`@param {any}` 압축
+- [ ] 팩 5~6 파편 테스트를 도메인별 고응집 스위트(`~6~10개/팩`)로 병합 및 잔여 화이트박스 Strangler 폐기
+- [ ] Myst 전 영역 `tsconfig.strict.json` 100% + 복잡도 면제 0 + `qa-standards --all` 0 + 5종 스위트 0-결함
 - [ ] 사용자 승인 후 커밋 체크포인트 (자동 커밋·푸시 금지)
 
-### M7 — 팩 5 완결 (`myst` 이관)
+### M7 — 비팩 `src/`·`server/`·`scripts/` 완결 + 초경량화 + 최종 통합 게이트
 
-- [ ] 팩 5 실포팅 버그 100% 수정, `patched` 차이는 `patch-policy`/`patch-catalog` 선언으로 0-diff화, `triage` 항목 정리
-- [ ] 팩 5 인라인 패치 분기 집약 (`strict-original`/`patched` 이중 모드 유지), Lockstep은 `tools/diff-harness/pack5_vm_fuzz.py` 포함 재검증
-- [ ] 팩 5 코어를 `src/platform/myst/`로 이관. 에셋 포맷(`ftt\0` LZMA 아틀라스·무손실 WebP·오디오)은 전환하지 않음(결정 4 보류 유지)
-- [ ] 화이트박스 정리: 동등성 증명 시 팩 5 관련 소스 읽기·AST/해시 핀 테스트 즉시 삭제/교체
-- [ ] 이관 모듈 완료 기준 강제: `tsconfig.strict.json` 100% + 복잡도 면제 0 + 무음 `catch` 0, 5종 스위트·동작 테스트 PASS
-- [ ] 사용자 승인 후 커밋 체크포인트 (자동 커밋·푸시 금지)
-
-### M8 — 팩 6 완결 (`myst` 이관 + 최종 통합 게이트)
-
-- [ ] 팩 6 실포팅 버그 100% 수정, `patched` 차이는 `patch-policy`/`patch-catalog` 선언으로 0-diff화, `triage` 항목 정리
-- [ ] 팩 6 인라인 패치 분기 집약 (`strict-original`/`patched` 이중 모드 유지), Lockstep은 `tools/diff-harness/pack6_vm_fuzz.py` 포함 재검증
-- [ ] 팩 6 코어를 `src/platform/myst/`로 이관 (Myst 패밀리 팩 5~6 이관 완료). 에셋 포맷 전환은 보류 유지
-- [ ] 화이트박스 정리 완료: 잔여 소스 읽기(259개)·AST/해시 핀(103개) 화이트박스 테스트 전량 삭제/블랙박스 계약 테스트로 교체 (영구 보호 픽스처 2종 제외)
-- [ ] 전 모듈 완료 기준 최종 확인: `tsconfig.strict.json` 100% + 복잡도 면제 0 + 무음 `catch` 0 + `Shared→Pack` 0건
-- [ ] §8 최종 게이트 전부 통과 확인, §6·§7 완료 상태로 갱신
+- [ ] 비팩 `src/` + `server/` + `scripts/`(56파일/106함수 포함) 전량 `tsconfig.strict.json` 100% + `scripts/complexity-baseline.json` **`0파일 / 0함수`** 완전 소멸 + `qa-standards --all -- src/ server/ scripts/` **0건**
+- [ ] `createPackLauncher`·`AssetRepository`(in-flight 중복제거)·`StorageRepository` 단일화, `scripts/lib/` CLI·`util.parseArgs` 통합, 교차-파일 10줄 정확 중복률 **`≤ 0.3%`** 달성
+- [ ] **`oxlint` + 경량 `acorn` AST 워커**로 `eslint`·`globals`·`espree`·`eslint-scope` 대체(`node_modules` `106 → ~15`개), `pyproject.toml` `audit-raster` 그룹 동기화
+- [ ] 6팩 자동 결함주입·경쟁상태 스트레스 스위트(`tools/parity-suite/` + `qa-gate`, `unhandledrejection 0` / `pageerror 0`) 및 `qa-static` 영구 래칫(API 우회 0, 중복률 `≤ 0.3%`, 데드 export 0, 파일명 `kebab-case`) 편입
+- [ ] 구형 완료 감사·계획 문서 34개 삭제 + 핵심 현행 문서 8~10개 최신화 + 미참조 스크립트/패치 정리 + 최상위 `rop-audit-*.test.js` 55개 포함 전체 테스트 **`532 → ~80~100개`** 고응집 스위트 통합
+- [ ] §8 최종 통합 게이트 전부 통과, §6·§7 완료 상태 갱신
 - [ ] 사용자 승인 후 커밋 체크포인트 (자동 커밋·푸시 금지)
 
 ## 6. M1 팩별 5종 검증 기준선 요약 표
@@ -270,7 +298,7 @@ M1 기준선 전수 스캔 완료 결과를 기록한다. 6팩 × 5종 = 30/30 �
 | 팩 | ① 정적 Diff | ② Lockstep | ③ 불변식 | ④ Catch 탐침 | ⑤ 연속성 | 상태 |
 | --- | --- | --- | --- | --- | --- | --- |
 | 팩 1 | `0/0/11 · ok` | `0/0/0 · ok` (jsDriver 5/5 MATCH, cursorCamera 201/201 MATCH) | `0/0/0 · ok` | `0/0/0 · ok` | `0/1/0 · ok` | M3 완결 |
-| 팩 2 | `0/0/11 · ok` | `5/0/0 · findings` | `0/0/0 · ok` | `0/0/0 · ok` | `28/1/0 · findings` | 기준선 완료 |
+| 팩 2 | `0/0/11 · ok` | `0/0/0 · ok` (jsDriver 5/5 MATCH) | `0/0/0 · ok` | `0/0/0 · ok` | `0/1/0 · ok` | M4 완결 |
 | 팩 3 | `0/0/11 · ok` | `5/0/0 · findings` | `0/0/0 · ok` | `0/0/0 · ok` | `2/0/0 · findings` | 기준선 완료 |
 | 팩 4 | `0/0/11 · ok` | `5/0/0 · findings` | `0/0/0 · ok` | `2/0/0 · findings` | `4/2/0 · findings` | 기준선 완료 |
 | 팩 5 | `0/0/12 · ok` | `9/0/0 · findings` (oracle 233/233 PASS; `--skip-ui-diff`) | `0/0/0 · ok` | `0/0/0 · ok` | `2/1/0 · findings` | 기준선 완료 |
@@ -308,7 +336,7 @@ M1 스캔에서 확정된 결함을 아래 3분류로만 기록한다(결정 11)
 - **Pack 5 (`pack5/continuity.json`)**:
   - `ingame-neutral-clicks` 균일 빈 프레임 2건(seq=145, 146)
 - **Pack 2 (`pack2/repro/seed-1.json`)**:
-  - 타이틀 초기 오디오/랭크 상태 차이: `audio.volumeLevel` (`native 20` vs `js 40`), `audio.vibrator` (`1` vs `0`), `audio.bgmPlaying` (`0` vs `1`), `rankTimeMs` (`359999000` vs `0`) 등 (실제 초기값 vs 의도된 웹 오디오 패치 여부 M4에서 구분 확정)
+  - ~~타이틀 초기 오디오/랭크 상태 차이: `audio.volumeLevel` (`20` vs `40`), `audio.vibrator` (`1` vs `0`), `audio.bgmPlaying` (`0` vs `1`), `rankTimeMs` (`359999000` vs `0`)~~ — **M4 해결 완료** (ARM32 `GameInfo_Render` 초기 스플래시 및 `OPTION_DEFAULTS`/`NATIVE_INIT_RANK_TIME_MS` 일치하도록 `pack2-js-driver.mjs` 수정 → 5/5 `MATCH`)
 
 ### 7.2 B. 의도된 패치/검증 가드 및 미선언 차이 (`patch-policy` / `patch-catalog` 정리 대상)
 
@@ -319,9 +347,9 @@ M1 스캔에서 확정된 결함을 아래 3분류로만 기록한다(결정 11)
 
 ### 7.3 C. Triage / 내부 센티널 · 하네스 참고 항목
 
-- **Pack 1~3 Title 센티널 차이**: Pack 1 `mapToLoad` (`0` vs `-1`) 및 Title/Menu 구간 `ledgers` 비대칭은 M3에서 `pack1-js-driver.mjs`로 정리 완료(5/5 `MATCH`). 잔여: Pack 2 `mapToLoad` (`0` vs `-1`) / `useData[0..2]` (`0` vs `255`), Pack 3 `mapId` (`0` vs `-1`) / `useData[0..2]` (`0` vs `255`) — 런타임 0-초기화 vs JS 센티널 표기 차이
+- **Pack 1~3 Title 센티널 차이**: Pack 1 `mapToLoad` (`0` vs `-1`) 및 Title/Menu 구간 `ledgers` 비대칭은 M3에서 정리 완료(5/5 `MATCH`). Pack 2 `mapToLoad` (`0` vs `-1`) / `useData[0..2]` (`0` vs `255`) / `sceneBgmIdx`/`requestedBgmIdx`/`optionsRealBgIdx` (`0` vs `-1`) 및 Title `ledgers` 비대칭은 **M4에서 `pack2-js-driver.mjs`로 정리 완료**(5/5 `MATCH`). 잔여: Pack 3 `mapId` (`0` vs `-1`) / `useData[0..2]` (`0` vs `255`)
 - **Pack 4 `lockstep`**: `rngSeedWord` (`native 3487918080` clock_ms 시드 vs `js 1`) + `visual.draws` 비대칭 (pure-Node 드라이버 draws 미발행)
-- **Pack 2 `continuity`**: `title-neutral-clicks` `no-draws` 28건 (WebGL `rgbaValid=false` 환경에서 유지 프레임으로 추정 — M4에서 2D/픽셀 스냅샷 실검증)
+- ~~**Pack 2 `continuity`**: `title-neutral-clicks` `no-draws` 28건~~ — **M4 해결 완료** (`continuity-monitor.mjs` WebGL `preserveDrawingBuffer: true` 훅 + 활성 `canvas[data-rop*-presentation]` 샘플링 + `frame-continuity-runner.mjs` `waitForFirstPaintedFrame` 대기 → 팩 2·팩 1 모두 `ok` / 결함 0건)
 - **Pack 6 `pack6_vm_oracle._install_hooks._leaf`**: `slot=2` timer 호출 시 4인자 전달 하네스 훅 버그 (M8 이전 오라클 훅 수정 대상)
 - **Pack 5/6 `rop5_ui_diff.mjs`/`rop6_ui_diff.mjs`**: 900초 초과로 M1에서는 `--skip-ui-diff`로 VM+Fuzz 기준선 확보; M7/M8에서 별도 분할 실행 편입
 - **Pack 1~6 `symbol-triage-cluster`**: 총 71건 (11+11+11+11+12+15) 감사 우선순위 큐
@@ -335,17 +363,16 @@ M1 스캔에서 확정된 결함을 아래 3분류로만 기록한다(결정 11)
 
 ## 8. 최종 게이트 검증 명령
 
-M8 최종 통합 게이트에서 아래를 전부 확인한다. 명령은 `package.json` 스크립트 기준이며, 괄호 안은 대응 실행 파일·테스트 경로다.
+M7 최종 통합 게이트에서 아래를 전부 확인한다. 명령은 `package.json` 스크립트 기준이며, 괄호 안은 대응 실행 파일·테스트 경로다.
 
-- [ ] `npm run qa:static -- --complexity-strict` 통과 확인 (`qa:static --complexity-strict`, `scripts/qa-static.mjs`)
-- [ ] `npm run qa:standards` 통과 확인 (`qa:standards`)
-- [ ] `npm run check:py-resources` 통과 확인 (`check:py-resources`)
-- [ ] `npm run typecheck` 통과 확인 (`typecheck`, `tsconfig.check.json` 기준)
-- [ ] `tsconfig.strict.json` 기준 strict 검사 통과 확인 (이관 모듈 100%, 복잡도 면제 0, 무음 `catch` 0 포함)
-- [ ] `parity-suite-self.test.js` 통과 확인 (`tests/unit/audit/parity-suite-self.test.js`)
-- [ ] `platform-native.test.js` 통과 확인 (`tests/unit/platform/platform-native.test.js`)
-- [ ] `npm run build` 성공 확인 (`build`)
-- [ ] `git status` 확인 — M0·M1 단계의 `src/` 무변경 여부와 M2 이후 변경 범위가 마일스톤 계약대로인지 대조 (커밋·푸시는 사용자 승인 후에만, 결정 12)
+- [ ] `npm run qa:static -- --complexity-strict` 통과 확인 (`findings: 0`, `scripts/complexity-baseline.json` `0/0`, `Shared→Pack` `0`, 4계층 역전 `0`, 직접 API 우회 `0`, 중복률 `≤ 0.3%`, 데드 export `0`, 파일명 `kebab-case`)
+- [ ] `npm run qa:standards -- --all -- src/ server/ scripts/` `0`건 통과 확인 (`oxlint` + 경량 `acorn` AST 워커 전환 포함)
+- [ ] `npm run check:py-resources` 통과 확인 (`check_py_resources.py`)
+- [ ] `npm run typecheck` (`tsconfig.check.json`, `ESNext`) 및 `tsconfig.strict.json` (`ESNext`, `src/`·`server/`·`scripts/` 100%) 0 오류 통과 확인
+- [ ] 5종 비시각 스위트(`run-pack-audit.mjs --pack all` 30/30 `ok`, 0-결함) + 분할 `rop5/6_ui_diff` + 6팩 결함주입·경쟁상태 스트레스 스위트(`unhandledrejection 0`, `pageerror 0`) 통과 확인
+- [ ] `parity-suite-self.test.js` 및 `platform-native.test.js` (고응집 병합 스위트 포함) 통과 확인
+- [ ] `npm run build` 성공 및 의존성 트리(`node_modules` ~15개, 프로덕션 0-의존성, `pyproject.toml` `audit-raster` 동기화) 확인
+- [ ] `git status` 확인 — 마일스톤 계약 외 임시 파일 없음 확인 (전체 게이트 통과 시 자동 커밋·푸시, 결정 12)
 
 ### 8.1 범위 제외 재확인 (후속 프로젝트)
 
