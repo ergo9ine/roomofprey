@@ -76,7 +76,7 @@ import {
   playRoP2DigiDigits, playRoP2AnaDigits, playRoP2Clock, playRoP2PuzzleSorted,
   waitForRoP2Verdict, dismissRoP2Card,
 } from './rop2-surface-minigame.mjs';
-import { popupRowAt } from '../../src/packs/rop2/ui/menu.js';
+import { popupRowAt } from '../../src/packs/rop2/presentation/ui/menu.js';
 import {
   roP2WorldScene, readRoP2WorldNav, roP2WorldCamera, roP2WorldTapPoint,
   roP2WaitOkIdle, roP2WaitOkDispatch, roP2LastOkSeq, roP2WaitWorldCursorMap,

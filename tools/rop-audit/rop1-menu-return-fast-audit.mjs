@@ -223,8 +223,8 @@ function fingerprint(root) { return JSON.parse(execFileSync(process.execPath, [r
   { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 })); }
 export async function loadMenuModules(root) {
   const keys = ['core', 'secondary', 'nativeMenu', 'profile', 'assets', 'actions', 'choice', 'saves'];
-  const modules = Object.fromEntries(await Promise.all(['src/packs/rop1/core/vm.js', 'src/packs/rop1/ui/native-secondary-menu.js', 'src/packs/rop1/ui/native-menu.js',
-    'src/storage/profile.js', 'src/resources/assets.js', 'src/packs/rop1/core/player-actions.js', 'src/packs/rop1/core/native-choice-host.js', 'src/packs/rop1/core/saves.js']
+  const modules = Object.fromEntries(await Promise.all(['src/packs/rop1/application/vm.js', 'src/packs/rop1/presentation/ui/native-secondary-menu.js', 'src/packs/rop1/presentation/ui/native-menu.js',
+    'src/storage/profile.js', 'src/resources/assets.js', 'src/packs/rop1/application/player-actions.js', 'src/packs/rop1/domain/native-choice-state.js', 'src/packs/rop1/application/saves.js']
     .map(async (f, i) => [keys[i], await import(pathToFileURL(resolve(root, f)).href)])));
   modules.manifest = modules.assets.loadManifest(JSON.parse(readFileSync(resolve(root, 'public/assets/manifest.json'), 'utf8')), { base: '/' });
   assert.ok(modules.assets.bgmAudio(modules.manifest, 8)); return modules;

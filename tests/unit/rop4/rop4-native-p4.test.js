@@ -2,30 +2,30 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { getSwitchEnd, setSwitchEndOn } from '../../../src/platform/classic/profile.js';
 import { getSwitchEvent, setSwitchEvent } from '../../../src/platform/classic/state.js';
-import { createRoP4Boot, isTimedWait4 } from '../../../src/packs/rop4/host/boot.js';
-import { initCameraVar4 } from '../../../src/packs/rop4/core/camera.js';
-import { colAniOf, ncolAniOf } from '../../../src/packs/rop4/core/map-file.js';
-import { FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/core/opcode.js';
-import { createRoP4PatchPolicy } from '../../../src/packs/rop4/core/patches/policy.js';
-import { decodeRoP4Function, loadRoP4Scenario } from '../../../src/packs/rop4/core/scenario.js';
-import { createRoP4CameraFx, getMenuFlags4, getSwitchKeyword4, ROP4_ENDING_LAYOUT } from '../../../src/packs/rop4/core/state.js';
-import { expired, formatMMSSCC, remainingMs, ROP4_TIMER4, startTimer4, timer4GlyphColumns } from '../../../src/packs/rop4/core/timer.js';
-import { createTitleFlow, enterGameFromSave, evalScene0Entry, ROP4_FRAME_CLASSES, ROP4_GALLERY_CELLS, ROP4_GALLERY_TABS, ROP4_GAMESTART_BUTTONS, ROP4_MENUFRAME_ENTRIES, ROP4_NEWLOAD_SLOTS, ROP4_OPTION_BGM_INDEX, ROP4_OPTION_BYTES, ROP4_OPTION_ROW_COUNT, ROP4_OPTION_ROWS, ROP4_OPTION_SFX_INDEX, ROP4_SYSTEM_MENU, ROP4_VERBS, sanitizeRoP4OptionRow, setRoP4OptionByte, toggleRoP4SoundOption } from '../../../src/packs/rop4/core/titleflow.js';
-import { assertRoP4RouteWidths, ROP4_FUNCTION_ROUTES, ROP4_ROOM_EPISODES, ROP4_SHOWTITLE_SEQS, ROP4_WAIT_SLOTS, RoP4GameSession, rop4ShowTitleMotion } from '../../../src/packs/rop4/core/vm.js';
-import { ROP4_CURSOR_SLOTS } from '../../../src/packs/rop4/render/cursordraw.js';
-import { compositeTimerHudPostRender } from '../../../src/packs/rop4/render/effect-sprites.js';
-import { expandStagedChild } from '../../../src/packs/rop4/render/images.js';
-import { createCp949Encoder, createMxFont, synthesizeMxModeGlyph } from '../../../src/packs/rop4/render/mxtext.js';
-import { createObjects4, drawObjects4, makeObjectEnv4 } from '../../../src/packs/rop4/render/objectrt.js';
-import { SEL_TIMER_STRIP, STIMER_COLON, STIMER_DOT, stimerCells4, stimerExpired4, stimerFields4, stimerRead4, stimerShown4 } from '../../../src/packs/rop4/core/select-timer.js';
-import { paintShowTitleCard565, ROP4_SHOWTITLE_CONTAINER, showTitleCardOps } from '../../../src/packs/rop4/render/showtitle.js';
-import { loadRoP4SpriteDef, parseRoP4SpriteDef } from '../../../src/packs/rop4/render/spritedef.js';
-import { buildRoP4TimerHud, paintRoP4TimerHud, ROP4_TIMER_HUD, timerHudText } from '../../../src/packs/rop4/render/timerhud.js';
-import { Fb565, prepareImage } from '../../../src/packs/rop4/render/ui565.js';
-import { spDrawEff, spriteResource } from '../../../src/packs/rop4/render/uisprite.js';
-import { ROP4_BG_DIMS } from '../../../src/packs/rop4/resources/bg-dimensions.js';
-import { EventMgrUi } from '../../../src/packs/rop4/ui/eventmgr.js';
-import { BaseFrame, createFrameHost } from '../../../src/packs/rop4/ui/framehost.js';
+import { createRoP4Boot, isTimedWait4 } from '../../../src/packs/rop4/adapters/boot.js';
+import { initCameraVar4 } from '../../../src/packs/rop4/domain/camera.js';
+import { colAniOf, ncolAniOf } from '../../../src/packs/rop4/domain/map-file.js';
+import { FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/domain/opcode.js';
+import { createRoP4PatchPolicy } from '../../../src/packs/rop4/domain/patches/policy.js';
+import { decodeRoP4Function, loadRoP4Scenario } from '../../../src/packs/rop4/domain/scenario.js';
+import { createRoP4CameraFx, getMenuFlags4, getSwitchKeyword4, ROP4_ENDING_LAYOUT } from '../../../src/packs/rop4/domain/state.js';
+import { expired, formatMMSSCC, remainingMs, ROP4_TIMER4, startTimer4, timer4GlyphColumns } from '../../../src/packs/rop4/domain/timer.js';
+import { createTitleFlow, enterGameFromSave, evalScene0Entry, ROP4_FRAME_CLASSES, ROP4_GALLERY_CELLS, ROP4_GALLERY_TABS, ROP4_GAMESTART_BUTTONS, ROP4_MENUFRAME_ENTRIES, ROP4_NEWLOAD_SLOTS, ROP4_OPTION_BGM_INDEX, ROP4_OPTION_BYTES, ROP4_OPTION_ROW_COUNT, ROP4_OPTION_ROWS, ROP4_OPTION_SFX_INDEX, ROP4_SYSTEM_MENU, ROP4_VERBS, sanitizeRoP4OptionRow, setRoP4OptionByte, toggleRoP4SoundOption } from '../../../src/packs/rop4/application/title-flow.js';
+import { assertRoP4RouteWidths, ROP4_FUNCTION_ROUTES, ROP4_ROOM_EPISODES, ROP4_SHOWTITLE_SEQS, ROP4_WAIT_SLOTS, RoP4GameSession, rop4ShowTitleMotion } from '../../../src/packs/rop4/application/vm.js';
+import { ROP4_CURSOR_SLOTS } from '../../../src/packs/rop4/presentation/render/cursor-draw.js';
+import { compositeTimerHudPostRender } from '../../../src/packs/rop4/presentation/render/effect-sprites.js';
+import { expandStagedChild } from '../../../src/packs/rop4/presentation/render/images.js';
+import { createCp949Encoder, createMxFont, synthesizeMxModeGlyph } from '../../../src/packs/rop4/presentation/render/mx-text.js';
+import { createObjects4, drawObjects4, makeObjectEnv4 } from '../../../src/packs/rop4/presentation/render/object-runtime.js';
+import { SEL_TIMER_STRIP, STIMER_COLON, STIMER_DOT, stimerCells4, stimerExpired4, stimerFields4, stimerRead4, stimerShown4 } from '../../../src/packs/rop4/domain/select-timer.js';
+import { paintShowTitleCard565, ROP4_SHOWTITLE_CONTAINER, showTitleCardOps } from '../../../src/packs/rop4/presentation/render/show-title.js';
+import { loadRoP4SpriteDef, parseRoP4SpriteDef } from '../../../src/packs/rop4/presentation/render/sprite-def.js';
+import { buildRoP4TimerHud, paintRoP4TimerHud, ROP4_TIMER_HUD, timerHudText } from '../../../src/packs/rop4/presentation/render/timer-hud.js';
+import { Fb565, prepareImage } from '../../../src/packs/rop4/presentation/render/ui565.js';
+import { spDrawEff, spriteResource } from '../../../src/packs/rop4/presentation/render/ui-sprite.js';
+import { ROP4_BG_DIMS } from '../../../src/packs/rop4/domain/data/bg-dimensions.js';
+import { EventMgrUi } from '../../../src/packs/rop4/presentation/ui/event-manager.js';
+import { BaseFrame, createFrameHost } from '../../../src/packs/rop4/presentation/ui/frame-controller.js';
 import { corpusOps } from '../../../tools/rop-audit/rop4-vm-cases.mjs';
 import { makeBattle } from '../../helpers/rop4-battle-env.js';
 import { bootHost, settle, waitFor } from '../../helpers/rop4-host-stub.js';
@@ -1727,7 +1727,7 @@ test('rop4 timer-hud: a fresh op44 arm re-arms the handoff (latch cleared), and 
  * Reversal: `.analysis/rop4/spec-scene/titleflow.md` + fixtures
  * `tests/fixtures/rop4-titleflow/**` (ChangeFrame catalogue, boot steps,
  * menu tables, df1882_0 UI-scene subset, scene-0 entry decode).
- * Proves the NEW module `src/packs/rop4/core/titleflow.js` (imports no VM):
+ * Proves the NEW module `src/packs/rop4/application/title-flow.js` (imports no VM):
  * catalogue pins against fixtures, then three drives — New Game to the
  * scene-0 handoff, Continue from the specified minimal save, gallery and
  * back — asserting transitions, handoffs and label sources from the
@@ -1995,8 +1995,8 @@ test('rop4 titleflow: Option row->byte map is reversed (11 bytes, sound rows pro
 });
 
 test('rop4 titleflow: sound-row toggle writes record bytes 1/2 with the native {0,1} gate', async () => {
-  const { ROP4_OPTION_DEFAULTS } = await import("../../../src/packs/rop4/core/save.js");
-  const { ROP4_OPTION_BGM_REC_OFFSET, ROP4_OPTION_SFX_REC_OFFSET } = await import("../../../src/packs/rop4/ui/audio-host.js");
+  const { ROP4_OPTION_DEFAULTS } = await import("../../../src/packs/rop4/application/save.js");
+  const { ROP4_OPTION_BGM_REC_OFFSET, ROP4_OPTION_SFX_REC_OFFSET } = await import("../../../src/packs/rop4/presentation/ui/audio-host.js");
   // Three spellings of the same lanes stay pinned together.
   assert.equal(ROP4_OPTION_BGM_INDEX, 0x01);
   assert.equal(ROP4_OPTION_SFX_INDEX, 0x02);

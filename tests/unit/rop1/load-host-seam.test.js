@@ -1,7 +1,7 @@
 // Consolidated unit suite (1 source file): tests/unit/rop1/load-host-seam.test.js
-import { isRoomIdle } from '../../../src/packs/rop1/core/player-actions.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { fingerprintOf, saveGame } from '../../../src/packs/rop1/core/saves.js';
+import { isRoomIdle } from '../../../src/packs/rop1/application/player-actions.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { fingerprintOf, saveGame } from '../../../src/packs/rop1/application/saves.js';
 import { createRop1HostContext, disposeRop1HostContext } from '../../helpers/rop1-host-test-harness.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

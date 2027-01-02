@@ -13,17 +13,17 @@ import test from 'node:test';
 
 import * as classic from '../../../src/platform/classic/index.js';
 import * as contract from '../../../src/platform/contracts/patch-policy.js';
-import * as rop1Policy from '../../../src/packs/rop1/core/patches/policy.js';
+import * as rop1Policy from '../../../src/packs/rop1/domain/patches/policy.js';
 import {
   ROP1_B_PATCH_RE,
   ROP1_PATCH_CATALOG,
   ROP1_PATCH_DOMAINS,
   createRop1PatchAdapter,
   resolveRop1Policy,
-} from '../../../src/packs/rop1/core/patches/host-policy.js';
-import { rop1FirePatch, rop1PatchEnabled, rop1PolicyOf } from '../../../src/packs/rop1/host/state.js';
-import { Rop1Fb565 } from '../../../src/packs/rop1/render/fb565.js';
-import { Rop1Renderer } from '../../../src/packs/rop1/render/rop1-renderer.js';
+} from '../../../src/packs/rop1/domain/patches/host-policy.js';
+import { rop1FirePatch, rop1PatchEnabled, rop1PolicyOf } from '../../../src/packs/rop1/adapters/state.js';
+import { Rop1Fb565 } from '../../../src/packs/rop1/presentation/render/fb565.js';
+import { Rop1Renderer } from '../../../src/packs/rop1/presentation/render/rop1-renderer.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import { createEpisodeDriver } from '../../../tools/diff-harness/drivers/pack1-js-driver.mjs';
 

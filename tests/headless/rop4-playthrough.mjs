@@ -75,7 +75,7 @@
 import assert from 'node:assert/strict';
 import { tapFrontControl } from './rop4-front.mjs';
 
-import { resolveRoP4SelectSlot } from '../../src/packs/rop4/render/dialogue.js';
+import { resolveRoP4SelectSlot } from '../../src/packs/rop4/presentation/render/dialogue.js';
 
 import {
   checkpointShot,

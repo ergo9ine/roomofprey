@@ -24,9 +24,9 @@ import test from 'node:test';
 
 import {
   diffRoP4Checkpoint, loadRoP4Slot, ROP4_SAVED_LANES, rop4SlotKey, saveRoP4Slot,
-} from '../../../src/packs/rop4/core/save.js';
-import { RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { createRoP4Device } from '../../../src/packs/rop4/ui/device-facade.js';
+} from '../../../src/packs/rop4/application/save.js';
+import { RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
+import { createRoP4Device } from '../../../src/packs/rop4/presentation/ui/device-facade.js';
 
 const content = JSON.parse(fs.readFileSync(new URL('../../../public/assets4/content.json', import.meta.url), 'utf8'));
 const encode = (s) => Uint8Array.from(Buffer.from(s, 'utf8'));

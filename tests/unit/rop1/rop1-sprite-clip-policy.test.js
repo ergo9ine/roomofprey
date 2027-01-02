@@ -10,7 +10,7 @@ import {
   createPatchPolicy,
   getActivePatchPolicy,
   setActivePatchPolicy,
-} from '../../../src/packs/rop1/core/patches/policy.js';
+} from '../../../src/packs/rop1/domain/patches/policy.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { viewportGeometry } from '../../../src/platform/classic/viewport.js';
 import { makeSoftwareRoom } from '../../../tools/rop-audit/rop1-scene-cpu-audit.mjs';

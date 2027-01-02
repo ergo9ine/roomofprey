@@ -1,5 +1,5 @@
 // Consolidated unit suite (1 source file): tests/unit/rop1/rop1-gameover-loader-preflight.test.js
-import { createNativeGameOver } from '../../../src/packs/rop1/ui/native-gameover.js';
+import { createNativeGameOver } from '../../../src/packs/rop1/presentation/ui/native-game-over.js';
 import {
   createRop1HostContext,
   disposeRop1HostContext,

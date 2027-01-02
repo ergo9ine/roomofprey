@@ -137,6 +137,7 @@
     "tests/unit/platform/platform-cloud-saves.test.js",
     "tests/unit/platform/platform-mobile-qa.test.js",
     "tests/unit/platform/platform-shell-host.test.js",
+    "tests/unit/platform/platform-m5d1-four-layer.test.js",
     "tests/unit/platform/platform-tooling-p1.test.js",
     "tests/unit/platform/platform-tooling-p2.test.js",
     "tests/unit/platform/qa-gate.test.js",
@@ -347,7 +348,7 @@
     "hostAstContentPatterns": [
       "rop1-host-test-harness",
       "src/packs/rop[1-6]/index\\.js",
-      "src/packs/rop[1-6]/host/"
+      "src/packs/rop[1-6]/(?:host|adapters)/"
     ],
     "vmStampContentPatterns": [
       "vm-stamp\\.json"

@@ -1,8 +1,8 @@
 /** Pack-1 choice answered BY TOUCH on the full phone profile.
  *
  * The pack-1 select row's BUILT-UNTESTED cell: the port renders the M0F21
- * choice through `src/packs/rop1/render/native-choice.js` and answers taps through the
- * rect hit-test in `src/packs/rop1/ui/native-choice.js` (tap a different row selects,
+ * choice through `src/packs/rop1/presentation/render/native-choice.js` and answers taps through the
+ * rect hit-test in `src/packs/rop1/presentation/ui/native-choice.js` (tap a different row selects,
  * tap the already-selected row confirms) — but `native-choice-menu`
  * (id `native-choice-menu`) is desktop-only (mouse/keyboard). This case
  * mirrors the shape of `rop2-select-touch` (the project's first

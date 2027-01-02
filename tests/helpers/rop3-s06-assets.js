@@ -7,7 +7,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
-import { parseSpriteRecord3 } from '../../src/packs/rop3/render/sprite.js';
+import { parseSpriteRecord3 } from '../../src/packs/rop3/presentation/render/sprite.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.join(HERE, '..', '..');

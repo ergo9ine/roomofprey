@@ -1,27 +1,27 @@
 // Consolidated unit suite (15 source files): tests/unit/rop4/rop4-vm-fast-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { setSwitchEvent } from '../../../src/platform/classic/state.js';
-import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/core/cond.js';
-import { condFuncRefs, resolveEvtIdx } from '../../../src/packs/rop4/core/events.js';
-import { applyKeywordOp4, deselectItem4, gainItem4, getUseItem4, hasItem4, keywordField4, keywordKnown4, removeItemAll4, removeItemAt4, ROP4_ITEM_ID_MAX, ROP4_ITEM_ID_MIN, ROP4_ITEM_SLOT_COUNT, ROP4_KEYWORD_COUNT, ROP4_KEYWORD_ID_MAX, ROP4_KEYWORD_STATES, selectItem4, setKeywordField4, setUseItem4 } from '../../../src/packs/rop4/core/inventory.js';
-import { findOp80Targets } from '../../../src/packs/rop4/core/map-file.js';
-import { BlockPuzzleSession, DoorBlockSession, KeyPadSession, launchMinigame, LockSession, MicroScopeSession, SynchroSession } from '../../../src/packs/rop4/core/minigames/host.js';
-import { CONDITION_NAMES_ROP4, FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/core/opcode.js';
-import { loadRoP4Run, saveRoP4Run } from '../../../src/packs/rop4/core/save.js';
-import { decodeRoP4Condition, decodeRoP4Function, loadRoP4Scenario } from '../../../src/packs/rop4/core/scenario.js';
-import { ROP4_PASSCHAR_CELL_COUNT, setSwitchKeyword4 } from '../../../src/packs/rop4/core/state.js';
-import { ROP4_FRAME_CLASSES, ROP4_VERBS } from '../../../src/packs/rop4/core/titleflow.js';
-import { ROP4_FUNCTION_ROUTES, ROP4_WAIT_SLOTS, RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { CONTROLS_ROP4, SELECT_MENU_ROP4 } from '../../../src/packs/rop4/render/controls.js';
+import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/domain/cond.js';
+import { condFuncRefs, resolveEvtIdx } from '../../../src/packs/rop4/domain/events.js';
+import { applyKeywordOp4, deselectItem4, gainItem4, getUseItem4, hasItem4, keywordField4, keywordKnown4, removeItemAll4, removeItemAt4, ROP4_ITEM_ID_MAX, ROP4_ITEM_ID_MIN, ROP4_ITEM_SLOT_COUNT, ROP4_KEYWORD_COUNT, ROP4_KEYWORD_ID_MAX, ROP4_KEYWORD_STATES, selectItem4, setKeywordField4, setUseItem4 } from '../../../src/packs/rop4/domain/inventory.js';
+import { findOp80Targets } from '../../../src/packs/rop4/domain/map-file.js';
+import { BlockPuzzleSession, DoorBlockSession, KeyPadSession, launchMinigame, LockSession, MicroScopeSession, SynchroSession } from '../../../src/packs/rop4/application/minigames/session-runner.js';
+import { CONDITION_NAMES_ROP4, FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/domain/opcode.js';
+import { loadRoP4Run, saveRoP4Run } from '../../../src/packs/rop4/application/save.js';
+import { decodeRoP4Condition, decodeRoP4Function, loadRoP4Scenario } from '../../../src/packs/rop4/domain/scenario.js';
+import { ROP4_PASSCHAR_CELL_COUNT, setSwitchKeyword4 } from '../../../src/packs/rop4/domain/state.js';
+import { ROP4_FRAME_CLASSES, ROP4_VERBS } from '../../../src/packs/rop4/application/title-flow.js';
+import { ROP4_FUNCTION_ROUTES, ROP4_WAIT_SLOTS, RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
+import { CONTROLS_ROP4, SELECT_MENU_ROP4 } from '../../../src/packs/rop4/presentation/render/controls.js';
 import { describeRoP4ItemPopupDraw, itemPopupHitAt, layoutRoP4ItemPopup, ROP4_ITEMPOPUP_CHROME, ROP4_ITEMPOPUP_ID_MAX, ROP4_ITEMPOPUP_KIND_BY_OPCODE, ROP4_ITEMPOPUP_LOGICAL } from '../../helpers/rop4-itempopup.js';
-import { BigPopup } from '../../../src/packs/rop4/ui/bigpopup.js';
-import { createEventPresenter } from '../../../src/packs/rop4/ui/eventpresenter.js';
-import { BuyCollection } from '../../../src/packs/rop4/ui/frames/buy-collection.js';
-import { Community } from '../../../src/packs/rop4/ui/frames/community.js';
-import { CostumePageBuy } from '../../../src/packs/rop4/ui/frames/costume-buy.js';
-import { MiniGamePage } from '../../../src/packs/rop4/ui/frames/minigame-page.js';
-import { Redeem, redeemPhysicalChar } from '../../../src/packs/rop4/ui/frames/redeem.js';
-import { activePopup, mirrorEntries, redeemKeyFrame } from '../../../src/packs/rop4/ui/frontmount.js';
+import { BigPopup } from '../../../src/packs/rop4/presentation/ui/big-popup.js';
+import { createEventPresenter } from '../../../src/packs/rop4/presentation/ui/event-presenter.js';
+import { BuyCollection } from '../../../src/packs/rop4/presentation/ui/frames/buy-collection.js';
+import { Community } from '../../../src/packs/rop4/presentation/ui/frames/community.js';
+import { CostumePageBuy } from '../../../src/packs/rop4/presentation/ui/frames/costume-buy.js';
+import { MiniGamePage } from '../../../src/packs/rop4/presentation/ui/frames/minigame-page.js';
+import { Redeem, redeemPhysicalChar } from '../../../src/packs/rop4/presentation/ui/frames/redeem.js';
+import { activePopup, mirrorEntries, redeemKeyFrame } from '../../../src/packs/rop4/presentation/ui/front-mount.js';
 import { makeHost } from '../../helpers/rop4-ui-host.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -1173,7 +1173,7 @@ test('greedyhead VM: op48 clears the skip byte (StopSkip) and yields even while 
 await __suiteDescribe("rop4-inventory", async () => {
 /** GAME-PACK 4 (RoP4) inventory + keyword model (own file only).
  *
- * Proves `src/packs/rop4/core/inventory.js` — the one owner of the held-item set
+ * Proves `src/packs/rop4/domain/inventory.js` — the one owner of the held-item set
  * and the keyword bank — WITHOUT touching any sibling file:
  * - native rules: 16-slot bag (`FindBlankSlot @0xa3b14` cap, `-1` = free),
  *   presence-query cond 6 (`HaveItem @0xa3d00` via `@0xa3c6c`), full-bag
@@ -2049,7 +2049,7 @@ test('rop4 markup classifiers: control set, palette, and advance rules', () => {
  */
 
 test('rop4 markup module: exports mirror the reference constants byte-exact', async () => {
-  const mod = await import("../../../src/packs/rop4/render/markup.js");
+  const mod = await import("../../../src/packs/rop4/presentation/render/markup.js");
   assert.deepEqual({ ...mod.ROP4_MARKUP_COLOR_INDEX }, { ...ROP4_MARKUP_COLOR_INDEX });
   assert.deepEqual([...mod.ROP4_MARKUP_PALETTE], [...ROP4_MARKUP_PALETTE]);
   assert.deepEqual({ ...mod.ROP4_MARKUP_ADVANCE }, { ...ROP4_MARKUP_ADVANCE });
@@ -2058,7 +2058,7 @@ test('rop4 markup module: exports mirror the reference constants byte-exact', as
 });
 
 test('rop4 markup module: Korean line df173 e6 parses to the reference segments', async () => {
-  const mod = await import("../../../src/packs/rop4/render/markup.js");
+  const mod = await import("../../../src/packs/rop4/presentation/render/markup.js");
   const corpus = loadCorpus();
   const byKey = new Map(corpus.map((e) => [`${e.assetId}:${e.id}`, e]));
   const e = byKey.get('173:6');
@@ -2077,7 +2077,7 @@ test('rop4 markup module: Korean line df173 e6 parses to the reference segments'
 });
 
 test('rop4 markup module: multi-page tutorial df172 e2 carries 2 pauses, colors, newlines', async () => {
-  const mod = await import("../../../src/packs/rop4/render/markup.js");
+  const mod = await import("../../../src/packs/rop4/presentation/render/markup.js");
   const corpus = loadCorpus();
   const byKey = new Map(corpus.map((e) => [`${e.assetId}:${e.id}`, e]));
   const e = byKey.get('172:2');
@@ -2092,7 +2092,7 @@ test('rop4 markup module: multi-page tutorial df172 e2 carries 2 pauses, colors,
 });
 
 test('rop4 markup module: spot shapes — colors, speed, hint header, brackets literal', async () => {
-  const mod = await import("../../../src/packs/rop4/render/markup.js");
+  const mod = await import("../../../src/packs/rop4/presentation/render/markup.js");
   const enc = new TextEncoder();
   const ascii = (s) => Uint8Array.from(enc.encode(s));
   assert.deepEqual(mod.parseRoP4Markup(ascii('|[HINT]&')), [
@@ -2111,7 +2111,7 @@ test('rop4 markup module: spot shapes — colors, speed, hint header, brackets l
 });
 
 test('rop4 markup module: outline _ per code, untestable from data (zero corpus sites)', async () => {
-  const mod = await import("../../../src/packs/rop4/render/markup.js");
+  const mod = await import("../../../src/packs/rop4/presentation/render/markup.js");
   const enc = new TextEncoder();
   const ascii = (s) => Uint8Array.from(enc.encode(s));
   // Code shape: next unit minus 0x30 -> SetOutColorType, cursor +2.
@@ -2128,7 +2128,7 @@ test('rop4 markup module: outline _ per code, untestable from data (zero corpus 
 });
 
 test('rop4 markup module: the three # edges fail closed with RangeError', async () => {
-  const mod = await import("../../../src/packs/rop4/render/markup.js");
+  const mod = await import("../../../src/packs/rop4/presentation/render/markup.js");
   const corpus = loadCorpus();
   const byKey = new Map(corpus.map((e) => [`${e.assetId}:${e.id}`, e]));
   const bodyOf = (key) => Buffer.from(byKey.get(key).hex, 'hex').subarray(0, -1);
@@ -2138,7 +2138,7 @@ test('rop4 markup module: the three # edges fail closed with RangeError', async 
 });
 
 test('rop4 markup module: full-corpus gate 16,698/16,701 with reference parity', async () => {
-  const mod = await import("../../../src/packs/rop4/render/markup.js");
+  const mod = await import("../../../src/packs/rop4/presentation/render/markup.js");
   const corpus = loadCorpus();
   const skip = new Set(['197:18', '197:21', '215:13']);
   let parsed = 0;

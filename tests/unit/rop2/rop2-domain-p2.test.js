@@ -1,7 +1,7 @@
 // Consolidated unit suite (12 source files): tests/unit/rop2/rop2-domain-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { createRoP2PatchPolicy, setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/core/patches/policy.js';
+import { createRoP2PatchPolicy, setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
 function withStrictOriginalRoP2(fn) {
   setActiveRoP2PatchPolicy(STRICT_ORIGINAL_ROP2_POLICY);
   try {
@@ -12,32 +12,32 @@ function withStrictOriginalRoP2(fn) {
 }
 import { ROP1_PACK, ROP2_PACK } from '../../../src/game/registry.js';
 import { getSwitchEvent } from '../../../src/platform/classic/state.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { createRoP2Boot, drainSkipDrive, ROP2_DIALOGUE_LINES_PER_PAGE, rop2DialogueAdvance, rop2DialoguePageView } from '../../../src/packs/rop2/host/boot.js';
-import { parseRoP2ConditionChunk } from '../../../src/packs/rop2/core/cond.js';
-import { CONDITION_NAMES_ROP2, CONDITION_WIDTHS_ROP2, ROP2_GEOMETRY } from '../../../src/packs/rop2/core/opcode.js';
-import { decodeItemSave, encodeItemSave, encodeRunSave, ITEM_SAVE_BYTES, RUN_SAVE_BYTES } from '../../../src/packs/rop2/core/saves.js';
-import { backgroundName, decodeRoP2Function, decodeRoP2FunctionBytes, loadRoP2Scenario } from '../../../src/packs/rop2/core/scenario.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
-import { rop2CloseUpOrigin, rop2CloseUpRecordName } from '../../../src/packs/rop2/render/closeup.js';
-import { collectionGalleryRowAt, collectionGalleryWindow, collectionMainRowAt, describeRoP2CollectionDraw, ROP2_COLLECTION_CLOSE_ZONE, ROP2_COLLECTION_GALLERY, ROP2_COLLECTION_HEADER, ROP2_COLLECTION_MAIN, ROP2_COLLECTION_POPUP } from '../../../src/packs/rop2/render/collection.js';
-import { createRoP2CreditsState, describeRoP2CreditsDraw, paintRoP2CreditsPlan, ROP2_CREDITS_ART, ROP2_CREDITS_LCD, ROP2_CREDITS_MUSIC, ROP2_CREDITS_TIMING, roP2CreditsKeyPress, rop2CreditsPlanAt, rop2CreditsStateAt, rop2CreditsThreshold, stepRoP2Credits, validateRoP2CreditsAssets } from '../../../src/packs/rop2/render/credits.js';
-import { color24ToCss, createEvtSprResolver, EFFECT_WIDE_BLEND_NAMES, effectBlendTableValue, effectImageRecordName, paintCameraFxOverlay, paintEffectSlots, paintFadeOverlay, paintMapDeleteFill, paintMosaicOverlay, paintRoP2PTone, planEffectSlots } from '../../../src/packs/rop2/render/effects.js';
-import { resolveEffectDrawnFrame } from '../../../src/packs/rop2/core/effect-math.js';
-import { ROPE2_NATIVE_METRICS } from '../../../src/packs/rop2/render/font.js';
-import { computeCellExtents, drawSpriteCell, parseSpriteRecord } from '../../../src/packs/rop2/render/sprite.js';
-import { DIALOGUE_WIDTH, layoutRoP2Text, LINE_HEIGHT, rop2DefaultWrapWidth, rop2TextBoxWrapWidth, rope2DialoguePage, rope2LineCount, splitRoP2Pages, tokenizeRoP2 } from '../../../src/packs/rop2/render/text.js';
-import { createRoP2AcquisitionAdapter } from '../../../src/packs/rop2/ui/host/acquisition.js';
-import { getRoP2FrameSliceMs, setRoP2FrameSliceMs } from '../../../src/packs/rop2/core/cadence.js';
-import { rop2RepaintAfterTap, rop2RepaintScheduled } from '../../../src/packs/rop2/host/frame-loop.js';
-import { handleRop2Keydown, rop2AdvanceDialogueTap, rop2RepaintNow } from '../../../src/packs/rop2/host/input-router.js';
-import { installRop2HostStack } from '../../../src/packs/rop2/host/stack.js';
-import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
-import { createRop2WorldInputHost } from '../../../src/packs/rop2/host/world-input.js';
-import { rop2HostSubTitleDraws } from '../../../src/packs/rop2/ui/host/backdrop.js';
-import { projectRoP2RunRecord } from '../../../src/packs/rop2/ui/host/saves.js';
-import { createRoP2KeyLatch } from '../../../src/packs/rop2/ui/key-latch.js';
-import { rop2KeyIntent, rop2NativeKeyForBrowserKey } from '../../../src/packs/rop2/ui/keys.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { createRoP2Boot, drainSkipDrive, ROP2_DIALOGUE_LINES_PER_PAGE, rop2DialogueAdvance, rop2DialoguePageView } from '../../../src/packs/rop2/adapters/boot.js';
+import { parseRoP2ConditionChunk } from '../../../src/packs/rop2/domain/cond.js';
+import { CONDITION_NAMES_ROP2, CONDITION_WIDTHS_ROP2, ROP2_GEOMETRY } from '../../../src/packs/rop2/domain/opcode.js';
+import { decodeItemSave, encodeItemSave, encodeRunSave, ITEM_SAVE_BYTES, RUN_SAVE_BYTES } from '../../../src/packs/rop2/domain/saves.js';
+import { backgroundName, decodeRoP2Function, decodeRoP2FunctionBytes, loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
+import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { rop2CloseUpOrigin, rop2CloseUpRecordName } from '../../../src/packs/rop2/presentation/render/closeup.js';
+import { collectionGalleryRowAt, collectionGalleryWindow, collectionMainRowAt, describeRoP2CollectionDraw, ROP2_COLLECTION_CLOSE_ZONE, ROP2_COLLECTION_GALLERY, ROP2_COLLECTION_HEADER, ROP2_COLLECTION_MAIN, ROP2_COLLECTION_POPUP } from '../../../src/packs/rop2/presentation/render/collection.js';
+import { createRoP2CreditsState, describeRoP2CreditsDraw, paintRoP2CreditsPlan, ROP2_CREDITS_ART, ROP2_CREDITS_LCD, ROP2_CREDITS_MUSIC, ROP2_CREDITS_TIMING, roP2CreditsKeyPress, rop2CreditsPlanAt, rop2CreditsStateAt, rop2CreditsThreshold, stepRoP2Credits, validateRoP2CreditsAssets } from '../../../src/packs/rop2/presentation/render/credits.js';
+import { color24ToCss, createEvtSprResolver, EFFECT_WIDE_BLEND_NAMES, effectBlendTableValue, effectImageRecordName, paintCameraFxOverlay, paintEffectSlots, paintFadeOverlay, paintMapDeleteFill, paintMosaicOverlay, paintRoP2PTone, planEffectSlots } from '../../../src/packs/rop2/presentation/render/effects.js';
+import { resolveEffectDrawnFrame } from '../../../src/packs/rop2/domain/effect-math.js';
+import { ROPE2_NATIVE_METRICS } from '../../../src/packs/rop2/presentation/render/font.js';
+import { computeCellExtents, drawSpriteCell, parseSpriteRecord } from '../../../src/packs/rop2/presentation/render/sprite.js';
+import { DIALOGUE_WIDTH, layoutRoP2Text, LINE_HEIGHT, rop2DefaultWrapWidth, rop2TextBoxWrapWidth, rope2DialoguePage, rope2LineCount, splitRoP2Pages, tokenizeRoP2 } from '../../../src/packs/rop2/presentation/render/text.js';
+import { createRoP2AcquisitionAdapter } from '../../../src/packs/rop2/adapters/ui/acquisition.js';
+import { getRoP2FrameSliceMs, setRoP2FrameSliceMs } from '../../../src/packs/rop2/domain/cadence.js';
+import { rop2RepaintAfterTap, rop2RepaintScheduled } from '../../../src/packs/rop2/adapters/frame-loop.js';
+import { handleRop2Keydown, rop2AdvanceDialogueTap, rop2RepaintNow } from '../../../src/packs/rop2/adapters/input-router.js';
+import { installRop2HostStack } from '../../../src/packs/rop2/adapters/stack.js';
+import { createRop2HostState } from '../../../src/packs/rop2/adapters/state.js';
+import { createRop2WorldInputHost } from '../../../src/packs/rop2/adapters/world-input.js';
+import { rop2HostSubTitleDraws } from '../../../src/packs/rop2/adapters/ui/backdrop.js';
+import { projectRoP2RunRecord } from '../../../src/packs/rop2/adapters/ui/saves.js';
+import { createRoP2KeyLatch } from '../../../src/packs/rop2/presentation/ui/key-latch.js';
+import { rop2KeyIntent, rop2NativeKeyForBrowserKey } from '../../../src/packs/rop2/presentation/ui/keys.js';
 import { alphaFraction } from '../../../src/platform/primitives/alpha-domains.js';
 import { STANDARD_FRAME, STANDARD_TEXT } from '../../../src/platform/classic/scene.js';
 import { ROP2_FAST_ENDINGS, ROP2_FAST_ROUTES } from '../../headless/rop2-fast-routes-data.mjs';
@@ -2880,8 +2880,8 @@ test('S01-01: shipped opening scene0/f25 op74 profile popup type 3: production k
   }
 
   // 6. Production host wiring in the modular lanes.
-  const bridgeSrc = fs.readFileSync(new URL('../src/packs/rop2/host/session-bridge.js', __TESTS_URL), 'utf8');
-  const inputSrc = fs.readFileSync(new URL('../src/packs/rop2/host/input-router.js', __TESTS_URL), 'utf8');
+  const bridgeSrc = fs.readFileSync(new URL('../src/packs/rop2/adapters/session-bridge.js', __TESTS_URL), 'utf8');
+  const inputSrc = fs.readFileSync(new URL('../src/packs/rop2/adapters/input-router.js', __TESTS_URL), 'utf8');
   assert.match(
     bridgeSrc,
     /popupDismiss\(\) \{\s*if \(typeof c\.rop2\.session\.requestPopupDismiss === 'function'\) \{\s*c\.rop2\.session\.requestPopupDismiss\(\(\) => true\);/,
@@ -3241,7 +3241,7 @@ test('rop2 op37/41/42 scroll bytes ride the dialogue (setTextBox arms +0x74/+0x7
 });
 
 test('rop2 next-page marker: i/IMG_GUI children 13/14 blink on MainFrame%10 at (lcdW-14, lcdH-15) anchor 9 — 240 AND 320 wide (0x3cb00/0x39ec4)', async () => {
-  const { ROP2_TEXTBOX_MARKER } = await import("../../../src/packs/rop2/render/text.js");
+  const { ROP2_TEXTBOX_MARKER } = await import("../../../src/packs/rop2/presentation/render/text.js");
   assert.equal(ROP2_TEXTBOX_MARKER.record, 'i/IMG_GUI');
   assert.deepEqual([ROP2_TEXTBOX_MARKER.child, ROP2_TEXTBOX_MARKER.blinkChild, ROP2_TEXTBOX_MARKER.blinkDx, ROP2_TEXTBOX_MARKER.anchor], [13, 14, 4, 9]);
   assert.deepEqual(ROP2_TEXTBOX_MARKER.at(240, 400), { x: 226, y: 385 });
@@ -3253,7 +3253,7 @@ test('rop2 next-page marker: i/IMG_GUI children 13/14 blink on MainFrame%10 at (
 });
 
 test('rop2 standard box is the mode-0 DSC sheet (drawDscBox @0x39c18): rows 898989/575757/292929, body 080808, edges 4b4d4b, text (10, lcdH-65), alpha = 60-20*[+0xbe] — 240 AND 320', async () => {
-  const { ROP2_TEXTBOX_SHEET } = await import("../../../src/packs/rop2/render/text.js");
+  const { ROP2_TEXTBOX_SHEET } = await import("../../../src/packs/rop2/presentation/render/text.js");
   assert.equal(ROP2_TEXTBOX_SHEET.heightFromBottom, 74, '#0x4a @0x3cc80');
   // literal pool @0x39d94..0x39da4 (loads @0x39c3c/0x39cdc/0x39d08/0x39d34/0x39d64)
   assert.deepEqual(ROP2_TEXTBOX_SHEET.rows.map((r) => [r.dy, r.color]), [[0, '#898989'], [1, '#575757'], [2, '#292929']]);

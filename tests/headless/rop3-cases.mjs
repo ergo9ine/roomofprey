@@ -15,7 +15,7 @@
  *  touch/codec modules so the expected values come from RoP3's own data.
  */
 import assert from 'node:assert/strict';
-import { rop3MapImageDims } from '../../src/packs/rop3/render/room.js';
+import { rop3MapImageDims } from '../../src/packs/rop3/presentation/render/room.js';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -29,29 +29,29 @@ import {
   startNewGameRoP3,
   visibleDomControls, waitRoP3Idle, waitRoP3InGame, waitRoP3Title, waitRoP3Menu,
 } from './rop3-host-play.mjs';
-import { loadRoP3Scenario, spriteName } from '../../src/packs/rop3/core/scenario.js';
-import { RoP3GameSession } from '../../src/packs/rop3/core/vm.js';
-import { rop3MapViewRect, spriteCollisionRectRoP3 } from '../../src/packs/rop3/core/cursor.js';
-import { parseSpriteRecord3 } from '../../src/packs/rop3/render/sprite.js';
+import { loadRoP3Scenario, spriteName } from '../../src/packs/rop3/domain/scenario.js';
+import { RoP3GameSession } from '../../src/packs/rop3/application/vm.js';
+import { rop3MapViewRect, spriteCollisionRectRoP3 } from '../../src/packs/rop3/domain/cursor.js';
+import { parseSpriteRecord3 } from '../../src/packs/rop3/presentation/render/sprite.js';
 import {
   encodeProfileSave, encodeRunSave, encodeItemSave, defaultProfileSave,
-} from '../../src/packs/rop3/core/saves.js';
+} from '../../src/packs/rop3/domain/saves.js';
 import { ROP3_PACK } from '../../src/game/registry.js';
-import { ROP3_TERMINAL_WAITS } from '../../src/packs/rop3/host/boot.js';
+import { ROP3_TERMINAL_WAITS } from '../../src/packs/rop3/adapters/boot.js';
 // Shell-surface proofs (RoP3) — every tap point is read from the decoded td/
 // data bank; the RoP3 MAIN MENU rows are the documented bank exception and come
 // from the committed ROP3_MAINMENU_ROWS geometry (MainMenu_checkTouchPoint
 // @0x70afc hardcodes them).
-import { loadTouchLayouts } from '../../src/packs/rop3/resources/touch-layout.js';
-import { loadShellTexts } from '../../src/packs/rop3/resources/texts.js';
-import { hudZoneMap, ROP3_HUD_ACT_TO_KEY, hudBandRect, describeHudBandDraw } from '../../src/packs/rop3/render/hud.js';
-import { hudTapKey } from '../../src/packs/rop3/core/hud-input.js';
-import { tabStripHitMap, gameMenuActOutcome } from '../../src/packs/rop3/render/menu.js';
-import { ROP3_SYS_ROWS } from '../../src/packs/rop3/render/secondary.js';
+import { loadTouchLayouts } from '../../src/packs/rop3/domain/data/touch-layout.js';
+import { loadShellTexts } from '../../src/packs/rop3/domain/data/texts.js';
+import { hudZoneMap, ROP3_HUD_ACT_TO_KEY, hudBandRect, describeHudBandDraw } from '../../src/packs/rop3/presentation/render/hud.js';
+import { hudTapKey } from '../../src/packs/rop3/domain/hud-input.js';
+import { tabStripHitMap, gameMenuActOutcome } from '../../src/packs/rop3/presentation/render/menu.js';
+import { ROP3_SYS_ROWS } from '../../src/packs/rop3/presentation/render/secondary.js';
 import {
   loadRoP3Catalogs, getCharName, getKeywordSubect, getMissionTitle,
   getTimeLineDsc, getEndTitle, getEndSection, getGoalPanel,
-} from '../../src/packs/rop3/resources/catalogs.js';
+} from '../../src/packs/rop3/domain/data/catalogs.js';
 
 const root = new URL('../..', import.meta.url);
 
@@ -940,7 +940,7 @@ const mobileSoftkeyMenuSkip = {
     assert.ok((tabbed.ui ?? '').includes('4->'), `tab switch ran the state-4 cursor move (menuUi=${tabbed.ui})`);
     // The menu adapter publishes rop3MenuKey=`tap:lx,ly` AFTER the seam wrote the
     // specific outcome, clobbering it (recorded, not asserted — product defect in
-    // src/packs/rop3/ui/index.js createRoP3MenuAdapter.handlePointer).
+    // src/packs/rop3/presentation/ui/index.js createRoP3MenuAdapter.handlePointer).
     ctx.record({ case: 'rop3-mobile-softkey-menu-skip', phase: 'tab', tab: tabbed.tab, ui: tabbed.ui, key: tabbed.key });
 
     // (7) LEAF by tap: tapping the CURRENT tab fires key -5 -> the KeywordMenu leaf.
@@ -1494,7 +1494,7 @@ const rop3WorldTapEdgeCross = {
  * input and assert the host/VM-observable effect each surface publishes.
  *
  * Every tap point comes from the decoded td/ data bank
- * (src/packs/rop3/resources/touch-layout.js) EXCEPT the RoP3 MAIN MENU rows: the
+ * (src/packs/rop3/domain/data/touch-layout.js) EXCEPT the RoP3 MAIN MENU rows: the
  * spec proves those are hardcoded in MainMenu_checkTouchPoint @0x70afc
  * (x=CX-0x26=82,w=76,h=26,y0=140,stride=29) and are the documented bank
  * exception, so they come from the committed ROP3_MAINMENU_ROWS geometry.

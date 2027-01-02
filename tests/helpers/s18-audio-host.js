@@ -1,4 +1,4 @@
-import { createBusyFrame } from '../../src/packs/rop1/ui/busy-frame.js';
+import { createBusyFrame } from '../../src/packs/rop1/presentation/ui/busy-frame.js';
 import { createRop1HostContext, settle } from './rop1-host-test-harness.js';
 
 /**

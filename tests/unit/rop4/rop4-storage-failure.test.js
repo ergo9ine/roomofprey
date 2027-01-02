@@ -4,8 +4,8 @@ import {
   ROP4_CHECKPOINT_KIND, ROP4_CHECKPOINT_VERSION,
   rop4SlotKey, rop4KGameKey, rop4ProfileKey, rop4SlotEventKey, rop4CostumeKey,
   rop4FirstSaveKey, rop4RunKey, saveRoP4Profile, saveRoP4Costume, writeRoP4SaveGroup,
-} from '../../../src/packs/rop4/core/save.js';
-import { createRop4StorageBridge } from '../../../src/packs/rop4/host/storage-bridge.js';
+} from '../../../src/packs/rop4/application/save.js';
+import { createRop4StorageBridge } from '../../../src/packs/rop4/adapters/storage-bridge.js';
 
 function storageHost({ failKey = null, seed = [], failRead = false } = {}) {
   const data = new Map(seed);

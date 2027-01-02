@@ -346,7 +346,7 @@ test('pack 1 inline override evidence names every approval each replacement carr
   assert.equal(ov[15].approvedId, 'ROP1-B254 + ROP1-B288 + ROP1-B348');
   assert.deepEqual(pairs(ov[15]).map(([, text]) => text), ['Approved ROP1-B254 (S08-Y03)', 'Approved ROP1-B288 (S08-02)', 'Approved ROP1-B348 (S08-R32-01)']);
   // B22 is marked once, where getHelpBody returns the corrected body; no duplicate above entry 9.
-  const src = fs.readFileSync(path.join(REPO_ROOT, 'src/packs/rop1/core/patches/help-overlay.js'), 'utf8');
+  const src = fs.readFileSync(path.join(REPO_ROOT, 'src/packs/rop1/domain/patches/help-overlay.js'), 'utf8');
   assert.equal(src.split('Approved ROP1-B22 (S08-02)').length - 1, 1);
   assert.equal(src.split('Approved ROP1-B288 (S08-02)').length - 1, 2);
   assert.equal(src.split('Approved ROP1-B348 (S08-R32-01)').length - 1, 3);
@@ -370,7 +370,7 @@ test('control F: an unreferenced file in the pack json set, and a stale pin sour
   checkJsonSet(loaded[2], F, [], []); // neither the registry nor any literal names the fetched JSON
   assert.ok(F.failures.some((f) => /content\.json: neither the registry bootFiles nor a string literal/.test(f)));
   const F1 = new Findings();
-  checkJsonSet(loaded[2], F1, [...mods.registry.ROP2_PACK.bootFiles], [{ kind: 'string', scope: 2, file: 'src/packs/rop2/host/boot.js', value: 'catalogs.json' }]);
+  checkJsonSet(loaded[2], F1, [...mods.registry.ROP2_PACK.bootFiles], [{ kind: 'string', scope: 2, file: 'src/packs/rop2/adapters/boot.js', value: 'catalogs.json' }]);
   assert.ok(F1.failures.some((f) => /reference-only catalogs\.json is named by src\/packs\/rop2\/host\/boot\.js/.test(f)));
   const F2 = new Findings();
   const fake = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR ?? '/tmp'), 'pins-'));

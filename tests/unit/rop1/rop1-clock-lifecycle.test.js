@@ -6,13 +6,13 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 
-import { createMiniGameController } from '../../../src/packs/rop1/minigames/controller.js';
-import { MiniGameSession } from '../../../src/packs/rop1/minigames/session.js';
+import { createMiniGameController } from '../../../src/packs/rop1/presentation/minigames/controller.js';
+import { MiniGameSession } from '../../../src/packs/rop1/domain/minigames/session.js';
 import {
   DEFAULT_PATCH_POLICY,
   STRICT_ORIGINAL_POLICY,
   createPatchPolicy,
-} from '../../../src/packs/rop1/core/patches/policy.js';
+} from '../../../src/packs/rop1/domain/patches/policy.js';
 import {
   auditDexBridge,
   createDexBridgeFactory,

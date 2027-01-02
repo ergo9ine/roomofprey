@@ -2,39 +2,39 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { ROP3_PACK } from '../../../src/game/registry.js';
-import { effectBlendTableValue } from '../../../src/packs/rop2/render/effects.js';
-import * as P2 from '../../../src/packs/rop2/render/prim565.js';
-import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
-import { createRop3FrameLoopHost } from '../../../src/packs/rop3/host/frame-loop.js';
-import { createRop3SessionBridgeHost } from '../../../src/packs/rop3/host/session-bridge.js';
-import { createRop3HostState } from '../../../src/packs/rop3/host/state.js';
-import { exportRoP3Checkpoint, importRoP3Checkpoint } from '../../../src/packs/rop3/core/checkpoint.js';
-import * as E from '../../../src/packs/rop3/core/event-effects.js';
-import { createMiniGame, KEY, miniFrame, miniKeyPressed, miniKeyReleased, miniTouch, stepMiniGame } from '../../../src/packs/rop3/core/minigames/index.js';
-import * as N from '../../../src/packs/rop3/core/minigames/native.js';
-import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import { createRoP3MissionPop, createRoP3PlayClock, decodeItemSave, decodeProfileSave, decodeRunSave, defaultProfileSave, encodeItemSave, encodeProfileSave, encodeRunSave, foldPlaytimeForSaveRoP3, isCollItemRop3, playtimeAdvanceRoP3, playtimeForRankRoP3, playtimePauseRoP3, playtimeStartRoP3, PROFILE_SAVE_BYTES, pushRoP3MissionPop, ROP3_PLAYTIME_CLAMP_MS, ROP3_PLAYTIME_MISSION_MS, RUN_SAVE_BYTES, setMissionSwitchRoP3, stepRoP3MissionPop } from '../../../src/packs/rop3/core/saves.js';
-import { getSwitchMissionRop3, roP3AnalogKeyFromRng, rop3MiniMapIdxS8 } from '../../../src/packs/rop3/core/state.js';
-import { RoP3GameSession, rop3OffscreenStep, rop3RealCharImgIdx as vmRealCharImgIdx } from '../../../src/packs/rop3/core/vm.js';
-import * as __imp_2_W from '../../../src/packs/rop3/core/world.js';
-import { rop3BattleStart } from '../../../src/packs/rop3/core/battle-state.js';
-import { createRoP3FaceState, rop3FaceReleaseAll, rop3FaceReleaseAllData, rop3FaceSetCenter, rop3FaceSetWithFace } from '../../../src/packs/rop3/core/face-state.js';
-import { rop3FaceDraw, rop3FaceNameBoxArgs, rop3FacePause, rop3FaceResourceNames, rop3FaceTalkerMotion, rop3NameBoxPlan, rop3RealCharImgIdx } from '../../../src/packs/rop3/render/faces.js';
-import { ROP3_MAINMENU_ROWS } from '../../../src/packs/rop3/render/mainmenu.js';
-import { isMovingPaperMot } from '../../../src/packs/rop3/render/menu.js';
-import { describeRoP3MinigameDraw, paintRoP3Minigame } from '../../../src/packs/rop3/render/minigame.js';
-import * as NB from '../../../src/packs/rop3/render/notebook.js';
-import * as P from '../../../src/packs/rop3/render/prim565.js';
-import { containerImages3 } from '../../../src/packs/rop3/render/room.js';
-import { drawSpriteCell3, parseSpriteRecord3 as __imp_1_parseSpriteRecord3 } from '../../../src/packs/rop3/render/sprite.js';
-import { describeRoP3StartConfirmDraw, rop3ReadDataFloorLabel, rop3TimeToChar } from '../../../src/packs/rop3/render/startconfirm.js';
-import { drawRoP3Page, layoutRoP3Text, rope3CharAdvance, rope3CharExtent, rope3LineCount, rope3TextWidth } from '../../../src/packs/rop3/render/text.js';
-import { ROP3_ENG_WIDTHS, ROP3_TALK_SPEED, rop3Cells, rop3DrawGlyph, rop3DrawWalk, rop3EngWidth, rop3NextLen, rop3NextWord, rop3OpenTextBox, rop3TextBoxDrawPlan, rop3TextBoxKey, rop3TextBoxPages, rop3TextBoxTick, rop3TextBoxWidth, rop3TextOpBox } from '../../../src/packs/rop3/render/textbox.js';
-import * as CATNS from '../../../src/packs/rop3/resources/catalogs.js';
-import { getMaxFrame3, parseSpriteRecord3 as __imp_0_parseSpriteRecord3 } from '../../../src/packs/rop3/resources/sprites.js';
-import { loadTouchLayouts } from '../../../src/packs/rop3/resources/touch-layout.js';
-import { createRoP3HostAdapters, createRoP3RunDriver, paintRoP3Plan } from '../../../src/packs/rop3/ui/index.js';
-import { createRoP3SavesAdapter } from '../../../src/packs/rop3/ui/saves.js';
+import { effectBlendTableValue } from '../../../src/packs/rop2/presentation/render/effects.js';
+import * as P2 from '../../../src/packs/rop2/presentation/render/prim565.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/adapters/boot.js';
+import { createRop3FrameLoopHost } from '../../../src/packs/rop3/adapters/frame-loop.js';
+import { createRop3SessionBridgeHost } from '../../../src/packs/rop3/adapters/session-bridge.js';
+import { createRop3HostState } from '../../../src/packs/rop3/adapters/state.js';
+import { exportRoP3Checkpoint, importRoP3Checkpoint } from '../../../src/packs/rop3/domain/checkpoint.js';
+import * as E from '../../../src/packs/rop3/domain/event-effects.js';
+import { createMiniGame, KEY, miniFrame, miniKeyPressed, miniKeyReleased, miniTouch, stepMiniGame } from '../../../src/packs/rop3/domain/minigames/index.js';
+import * as N from '../../../src/packs/rop3/domain/minigames/native.js';
+import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/domain/patches/policy.js';
+import { createRoP3MissionPop, createRoP3PlayClock, decodeItemSave, decodeProfileSave, decodeRunSave, defaultProfileSave, encodeItemSave, encodeProfileSave, encodeRunSave, foldPlaytimeForSaveRoP3, isCollItemRop3, playtimeAdvanceRoP3, playtimeForRankRoP3, playtimePauseRoP3, playtimeStartRoP3, PROFILE_SAVE_BYTES, pushRoP3MissionPop, ROP3_PLAYTIME_CLAMP_MS, ROP3_PLAYTIME_MISSION_MS, RUN_SAVE_BYTES, setMissionSwitchRoP3, stepRoP3MissionPop } from '../../../src/packs/rop3/domain/saves.js';
+import { getSwitchMissionRop3, roP3AnalogKeyFromRng, rop3MiniMapIdxS8 } from '../../../src/packs/rop3/domain/state.js';
+import { RoP3GameSession, rop3OffscreenStep, rop3RealCharImgIdx as vmRealCharImgIdx } from '../../../src/packs/rop3/application/vm.js';
+import * as __imp_2_W from '../../../src/packs/rop3/domain/world.js';
+import { rop3BattleStart } from '../../../src/packs/rop3/domain/battle-state.js';
+import { createRoP3FaceState, rop3FaceReleaseAll, rop3FaceReleaseAllData, rop3FaceSetCenter, rop3FaceSetWithFace } from '../../../src/packs/rop3/domain/face-state.js';
+import { rop3FaceDraw, rop3FaceNameBoxArgs, rop3FacePause, rop3FaceResourceNames, rop3FaceTalkerMotion, rop3NameBoxPlan, rop3RealCharImgIdx } from '../../../src/packs/rop3/presentation/render/faces.js';
+import { ROP3_MAINMENU_ROWS } from '../../../src/packs/rop3/presentation/render/main-menu.js';
+import { isMovingPaperMot } from '../../../src/packs/rop3/presentation/render/menu.js';
+import { describeRoP3MinigameDraw, paintRoP3Minigame } from '../../../src/packs/rop3/presentation/render/minigame.js';
+import * as NB from '../../../src/packs/rop3/presentation/render/notebook.js';
+import * as P from '../../../src/packs/rop3/presentation/render/prim565.js';
+import { containerImages3 } from '../../../src/packs/rop3/presentation/render/room.js';
+import { drawSpriteCell3, parseSpriteRecord3 as __imp_1_parseSpriteRecord3 } from '../../../src/packs/rop3/presentation/render/sprite.js';
+import { describeRoP3StartConfirmDraw, rop3ReadDataFloorLabel, rop3TimeToChar } from '../../../src/packs/rop3/presentation/render/start-confirm.js';
+import { drawRoP3Page, layoutRoP3Text, rope3CharAdvance, rope3CharExtent, rope3LineCount, rope3TextWidth } from '../../../src/packs/rop3/presentation/render/text.js';
+import { ROP3_ENG_WIDTHS, ROP3_TALK_SPEED, rop3Cells, rop3DrawGlyph, rop3DrawWalk, rop3EngWidth, rop3NextLen, rop3NextWord, rop3OpenTextBox, rop3TextBoxDrawPlan, rop3TextBoxKey, rop3TextBoxPages, rop3TextBoxTick, rop3TextBoxWidth, rop3TextOpBox } from '../../../src/packs/rop3/presentation/render/textbox.js';
+import * as CATNS from '../../../src/packs/rop3/domain/data/catalogs.js';
+import { getMaxFrame3, parseSpriteRecord3 as __imp_0_parseSpriteRecord3 } from '../../../src/packs/rop3/domain/data/sprites.js';
+import { loadTouchLayouts } from '../../../src/packs/rop3/domain/data/touch-layout.js';
+import { createRoP3HostAdapters, createRoP3RunDriver, paintRoP3Plan } from '../../../src/packs/rop3/presentation/ui/index.js';
+import { createRoP3SavesAdapter } from '../../../src/packs/rop3/presentation/ui/saves.js';
 import { changeHsb565 } from '../../../src/platform/primitives/rgb565.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import { replayEvtFxCase } from '../../helpers/rop3-evtfx-replay.mjs';
@@ -513,7 +513,7 @@ test('rop3 faces: every face chunk replays the native face/name-box frames', { s
 });
 
 test('rop3 faces: the name box sources resolve to the native strings (catalogs.json / t/T_GAME)', { skip }, async () => {
-  const { loadRoP3Catalogs, getCharName } = await import("../../../src/packs/rop3/resources/catalogs.js");
+  const { loadRoP3Catalogs, getCharName } = await import("../../../src/packs/rop3/domain/data/catalogs.js");
   const nv = JSON.parse(readFileSync(FIX, 'utf8'));
   const cat = loadRoP3Catalogs(JSON.parse(readFileSync(resolve(ROOT, 'public/assets3/catalogs.json'), 'utf8')));
   const banks = JSON.parse(readFileSync(resolve(ROOT, 'public/assets3/content.json'), 'utf8')).textBanks; // the host's t/T_GAME (rop3.pack3.contentJson)
@@ -541,8 +541,8 @@ test('rop3 faces: the name box sources resolve to the native strings (catalogs.j
 test('rop3 battle: every op44/45/46/47/87/88 window replays drawBattleFace / drawBattleText / drawBattleGra / drawBattleSelect', { skip: !existsSync(resolve(ROOT, 'tests/fixtures/rop3-parity-faces/battle-vectors.json')) }, async () => {
   const BV = JSON.parse(readFileSync(resolve(ROOT, 'tests/fixtures/rop3-parity-faces/battle-vectors.json'), 'utf8'));
   const nv = JSON.parse(readFileSync(FIX, 'utf8'));
-  const BT = await import("../../../src/packs/rop3/render/battle.js");
-  const BS = await import("../../../src/packs/rop3/core/battle-state.js");
+  const BT = await import("../../../src/packs/rop3/presentation/render/battle.js");
+  const BS = await import("../../../src/packs/rop3/domain/battle-state.js");
   const maxFrame = loadMaxFrame();
   const [sx, sy, sw, sh] = BV.source.show;
   const nameText = (src) => (src.kind === 'char' ? nv.names[`char:${src.id}`] : nv.names[`text:${src.bank}:${src.index}`]);
@@ -642,7 +642,7 @@ test('rop3 battle: every op44/45/46/47/87/88 window replays drawBattleFace / dra
 
 test('rop3 faces: the idle-animation frame counter under the real event loop (MainFrame_Process + tickEvent + Render, OK between frames)', { skip: !existsSync(resolve(ROOT, 'tests/fixtures/rop3-parity-faces/faceloop-vectors.json')) }, async () => {
   const LV = JSON.parse(readFileSync(resolve(ROOT, 'tests/fixtures/rop3-parity-faces/faceloop-vectors.json'), 'utf8'));
-  const { createRoP3EvtClock, rop3EvtClockStep, rop3EvtClockInitTextBox } = await import("../../../src/packs/rop3/render/faces.js");
+  const { createRoP3EvtClock, rop3EvtClockStep, rop3EvtClockInitTextBox } = await import("../../../src/packs/rop3/presentation/render/faces.js");
   const maxFrame = loadMaxFrame();
   let frames = 0;
   for (const c of LV.cases) {
@@ -798,7 +798,7 @@ test('the VM-opened battle select paints its faces at the NATIVE absolute anchor
 
 const ROOT = new URL('../', __TESTS_URL);
 const BIN = fs.readFileSync(new URL('.analysis/rop3/native/guest3.arm32', ROOT));
-const HOST = new URL('src/packs/rop3/host/', ROOT);
+const HOST = new URL('src/packs/rop3/adapters/', ROOT);
 const readHost = (name) => fs.readFileSync(new URL(name, HOST), 'utf8');
 const sessionBridgeSrc = readHost('session-bridge.js');
 const frameLoopSrc = readHost('frame-loop.js');
@@ -1732,7 +1732,7 @@ test('[SB-13: TS-21 / back tap / touch SFX] StartMenu_KeyPressed drops CLR on a 
  *  popup byte, latched _iKeyCode, _lMouseCTime≠0, SM_PlayEff count, the
  *  GameData_setSwitchEvent write, and a digest of the FULL leaf draw-call
  *  stream; each trace pins its UM_Rand (lo,hi) sequence. The port
- *  (src/packs/rop3/core/minigames/native.js) must reproduce all of it.
+ *  (src/packs/rop3/domain/minigames/native.js) must reproduce all of it.
  *
  *  Mismatches this pass fixed (all proven by the replay; cited inline):
  *   - P3-PUZZLE-SEVENTH-ROW   PUZ_GROUP has 7 rows; Initialize draws UM_Rand(0,6) (0x7e4b0)
@@ -1767,7 +1767,7 @@ after(() => setActiveRoP3PatchPolicy(null));
 const ROOT = resolve(__TESTS_DIR, '..');
 const NATIVE = resolve(ROOT, '.analysis/rop3/native/guest3.arm32');
 const FIXTURE = resolve(ROOT, 'tests/fixtures/rop3-parity-minigames/native-traces.json');
-const frameLoopHostSrc = readFileSync(resolve(ROOT, 'src/packs/rop3/host/frame-loop.js'), 'utf8');
+const frameLoopHostSrc = readFileSync(resolve(ROOT, 'src/packs/rop3/adapters/frame-loop.js'), 'utf8');
 const fx = JSON.parse(readFileSync(FIXTURE, 'utf8'));
 const requiresNative = { skip: !existsSync(NATIVE) && 'original ELF not available' };
 
@@ -2291,7 +2291,7 @@ test('notebook: MiniMap_Render call lists match the native routine (shown / popu
 });
 
 test('notebook: miniMapFloorMot matches MiniMap_getCurFloor @0x865a8 / getCurMapMot @0x86534 for every reachable idx', async () => {
-  const { miniMapFloorMot } = await import("../../../src/packs/rop3/resources/catalogs.js");
+  const { miniMapFloorMot } = await import("../../../src/packs/rop3/domain/data/catalogs.js");
   for (const [idx, floor, mot] of V.floorMot) {
     let fm = null;
     try { fm = miniMapFloorMot(idx); } catch { fm = null; }
@@ -2876,7 +2876,7 @@ test('timers: MissionMenu / MiniMap OnMsgOpen pause the chapter + R timers (Miss
     assert.equal(word(site - 4), arg, `r0 before @${site.toString(16)}`);
   }
   for (let a = 0x86e04; a < 0x86e04 + 424; a += 4) assert.notEqual(blTarget(a), PLAY, 'MiniMap_OnMsgOpen never pauses the playtime');
-  const app = readFileSync(resolve(ROOT, 'src/packs/rop3/host/frame-loop.js'), 'utf8');
+  const app = readFileSync(resolve(ROOT, 'src/packs/rop3/adapters/frame-loop.js'), 'utf8');
   const dispatchStart = app.indexOf('async function dispatchWaitOwner');
   assert.ok(dispatchStart > 0, 'dispatchWaitOwner present in the modular frame loop');
   const dispatchBody = app.slice(dispatchStart, app.indexOf('\nasync function ', dispatchStart + 10));
@@ -2939,7 +2939,7 @@ test('[P3-C31] released _cMiniFloorImg/_cSprMiniMap draw nothing; the native cal
 });
 
 test('[P3-C31] the modular host never reads the minigame slot as the room, nor the null content getter; every consumer reads the signed _iMiniMapIdx in its own span', () => {
-  const lane = (name) => readFileSync(resolve(ROOT, 'src/packs/rop3/host', name), 'utf8');
+  const lane = (name) => readFileSync(resolve(ROOT, 'src/packs/rop3/adapters', name), 'utf8');
   const sessionBridge = lane('session-bridge.js');
   const notebook = lane('notebook.js');
   const collectionFront = lane('collection-front.js');
@@ -3007,7 +3007,7 @@ test('[SB-19] DM_DrawRectRGB maps to the drawRect op (rank frame @0x81498)', () 
  *  DM_Initialize @0x3f5e0 (565 arm, blend tables) and then each routine on a
  *  240x400 RGB565 framebuffer seeded with a xorshift32 stream (the pack-2
  *  generator's seeded case list, so the two packs are directly comparable).
- *  src/packs/rop3/render/prim565.js must reproduce every resulting framebuffer byte
+ *  src/packs/rop3/presentation/render/prim565.js must reproduce every resulting framebuffer byte
  *  for byte (sha256 over the 565 words).
  *
  *  What this file pins as FIXED:
@@ -3212,7 +3212,7 @@ test('[P3-C06] DM_GrayLcd565 @0x3a098: words, all 65536 565 words, seeded frames
  *  Map_initVar @0x71600, Map_drawMap @0x751f4 and the Cursor_* routines over
  *  800 seeded random sequences; after EVERY call the whole 0x104-byte camera
  *  block, the 0x26-byte cursor block, _iCameraState, the cursor globals and
- *  the ordered callee/draw log must equal src/packs/rop3/core/world.js's replay.
+ *  the ordered callee/draw log must equal src/packs/rop3/domain/world.js's replay.
  *
  *  Differences this file pins as FIXED (the old port had):
  *   1. ops 1-5/7-9 never moved the camera or cursor (op1-4 wrote the TARGET
@@ -3298,7 +3298,7 @@ test('room-idle OK press: the event runs INSIDE the frame\'s Map_drawMap (checkA
   assert.equal(u32(0x4be3c), 0xeb000024, 'EventMgr_checkAndDoEvent: bl EventMgr_tickEvent (first tick, same frame)');
   assert.equal(u32(0x4be50), 0xebffd83f, 'EventMgr_checkAndDoEvent: bl EventMgr_OnMsgEvent only while it keeps running');
   assert.equal(u32(0x51e0c), 0xeb008cf8, 'GameFrame_Render: bl Map_drawMap');
-  const { RoP3GameSession } = await import("../../../src/packs/rop3/core/vm.js");
+  const { RoP3GameSession } = await import("../../../src/packs/rop3/application/vm.js");
   const { ROP3_PACK } = await import("../../../src/game/registry.js");
   const map = { id: 0, imageId: 0, doors: [], conditions: { count: 0, chunks: [] }, functions: { count: 0, chunks: [] }, strings: { count: 0, entries: [] } };
   const g = new RoP3GameSession({ maps: [map], sprites: [], imageDimensions: new Map([[0, { w: 240, h: 280 }]]), gamePack: ROP3_PACK, clearCount: 0, endSections: null });
@@ -3368,7 +3368,7 @@ after(() => setActiveRoP3PatchPolicy(null));
  *  Golden vectors: tests/fixtures/rop3-parity-room-evtfx/native-vectors.json
  *  from tools/rop-audit/rop3-evtfx-cpu.py (Unicorn, 500 seeded sequences,
  *  nothing stubbed). After EVERY call the `_eventManager` cells
- *  +0x5a0..+0x5cf must equal src/packs/rop3/core/event-effects.js.
+ *  +0x5a0..+0x5cf must equal src/packs/rop3/domain/event-effects.js.
  *
  *  Differences this file pins as FIXED (the old port had):
  *   1. one invented alpha ramp ((to-from)*steps/100 per frame, 100/steps
@@ -3427,7 +3427,7 @@ test('mosaic UM_Rand timing: two samples per VM frame inside EventMgr_Render (@0
   assert.equal(u32(0x4c244), 0xebffcbb3, 'bl DM_ProdLcdMosaic');
   assert.equal(u32(0x3f1b4), 0xeb014137, 'bl UM_Rand @0x8f698 (sx)');
   assert.equal(u32(0x3f1cc), 0xeb014131, 'bl UM_Rand @0x8f698 (sy)');
-  const { RoP3GameSession } = await import("../../../src/packs/rop3/core/vm.js");
+  const { RoP3GameSession } = await import("../../../src/packs/rop3/application/vm.js");
   const { ROP3_PACK } = await import("../../../src/game/registry.js");
   const map = { id: 0, imageId: 0, doors: [], conditions: { count: 0, chunks: [] }, functions: { count: 0, chunks: [] }, strings: { count: 0, entries: [] } };
   const g = new RoP3GameSession({ maps: [map], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]), gamePack: ROP3_PACK, clearCount: 0, endSections: null });
@@ -3560,7 +3560,7 @@ test('[P3-C06] ops 76/64 drive [em+0x5f8]: one capture Map_drawMap(0), no live m
  *  cell pokes and draws). After EVERY call the whole 0xbc-byte map block, the
  *  camera block and the ordered draw-call log (GM_DrawEffectClip /
  *  GM_DrawEffect with every argument, SP_drawSprite, DM fills) must equal
- *  src/packs/rop3/core/world.js.
+ *  src/packs/rop3/domain/world.js.
  *
  *  Differences this file pins as FIXED (the old port had):
  *   1. the bgi layer was a flat 60% tint of the cond-13 colour (no image, no
@@ -3645,7 +3645,7 @@ test('pack-3 DM_MaskShape / DM_ProcLcdShape / DM_ProdLcdMosaic / DM_FillRect are
 });
 
 test('Map_loadMapImage: ids 3/0xd/0x30 load the DOUBLED image (2W), 0x11/0x21/0x26 the mirrored 0x10/0x20/5 record', async () => {
-  const { rop3MapImageSource, rop3MapImageDims } = await import("../../../src/packs/rop3/render/room.js");
+  const { rop3MapImageSource, rop3MapImageDims } = await import("../../../src/packs/rop3/presentation/render/room.js");
   assert.equal(u32(0x76fe8), 0xe3540003, 'cmp r4,#3');
   assert.equal(u32(0x76fec), 0x1354000d, 'cmpne r4,#0xd');
   assert.equal(u32(0x77004), 0xebff95a6, 'bl GM_LoadDoubleImage');

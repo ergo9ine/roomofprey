@@ -18,9 +18,9 @@ const DEFAULT_ROOT = resolve(LIB_DIR, '..', '..', '..');
 
 const JS_OPCODE_MODULES = Object.freeze({
   1: 'src/platform/classic/script.js',
-  2: 'src/packs/rop2/core/opcode.js',
-  3: 'src/packs/rop3/core/opcode.js',
-  4: 'src/packs/rop4/core/opcode.js',
+  2: 'src/packs/rop2/domain/opcode.js',
+  3: 'src/packs/rop3/domain/opcode.js',
+  4: 'src/packs/rop4/domain/opcode.js',
   5: 'src/packs/rop5/core/opcodes.js',
   6: 'src/packs/rop6/core/opcodes.js',
 });

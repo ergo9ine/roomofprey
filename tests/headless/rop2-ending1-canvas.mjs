@@ -40,7 +40,7 @@ import {
   roP2WorldScene, readRoP2WorldNav, roP2WorldCamera, roP2WorldTapPoint,
   roP2WaitOkIdle, roP2WaitOkDispatch, roP2LastOkSeq,
 } from './rop2-world-tap.mjs';
-import { charRowAt } from '../../src/packs/rop2/ui/menu.js';
+import { charRowAt } from '../../src/packs/rop2/presentation/ui/menu.js';
 import { roP2SceneString } from './rop2-surface-menu.mjs';
 import { ROP2_PROFILE_KEY } from './rop2-ending-driver.mjs';
 import { ROP2_ENDING1_CANVAS_ROUTE } from './rop2-ending1-canvas-data.mjs';

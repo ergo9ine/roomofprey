@@ -2,21 +2,21 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { buildMinimapModel, FLOOR_INDEX_BYTES, FLOOR_RANGES, FLOOR_SEQUENCE_COUNTS, MINIMAP_CANCEL_RECT, MINIMAP_DIMMER_ALPHA, MINIMAP_NOTE, MINIMAP_ORIGIN, minimapAddress, TITLE_CALLS_RAW } from '../../../src/platform/classic/minimap.js';
-import { isUnconfirmedChoiceSnapshot, shortMenuLeafFor } from '../../../src/packs/rop1/core/native-choice-host.js';
-import { createPack1NativeRandom } from '../../../src/packs/rop1/core/native-random.js';
-import { dismissAcquisition, isRoomIdle } from '../../../src/packs/rop1/core/player-actions.js';
+import { isUnconfirmedChoiceSnapshot, shortMenuLeafFor } from '../../../src/packs/rop1/domain/native-choice-state.js';
+import { createPack1NativeRandom } from '../../../src/packs/rop1/domain/native-random.js';
+import { dismissAcquisition, isRoomIdle } from '../../../src/packs/rop1/application/player-actions.js';
 import { decodeFunctionChunk, FUNCTION_WIDTHS } from '../../../src/platform/classic/script.js';
 import { getSwitchChar, getSwitchEvent } from '../../../src/platform/classic/state.js';
-import { GameSession, MINIGAME_SUCCESS_FLAGS } from '../../../src/packs/rop1/core/vm.js';
+import { GameSession, MINIGAME_SUCCESS_FLAGS } from '../../../src/packs/rop1/application/vm.js';
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
-import { POPUP_SUCCESS } from '../../../src/packs/rop1/minigames/constants.js';
-import { createMiniGame } from '../../../src/packs/rop1/minigames/session.js';
+import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { POPUP_SUCCESS } from '../../../src/packs/rop1/domain/minigames/constants.js';
+import { createMiniGame } from '../../../src/packs/rop1/domain/minigames/session.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
-import { gameOverPlan, paintGameOverPlan } from '../../../src/packs/rop1/render/native-gameover.js';
-import { buildCharacterOverviewOps, buildKeywordOverviewOps, buildOptionsOverviewOps, captureKeywordLeafForOverview, initOverviewPresentation, overviewCommitValid, paintOverviewPreview, validateOverviewArt } from '../../../src/packs/rop1/render/native-menu-overview.js';
-import { describeNativeMenuDraw, paintNativeMenu, paintScrollbar, validateNativeMenuAssets } from '../../../src/packs/rop1/render/native-menu.js';
-import { characterListPlan, createRecordingAdapter, keywordDetailPlan, quitMenuPlan } from '../../../src/packs/rop1/render/native-secondary-menu.js';
+import { gameOverPlan, paintGameOverPlan } from '../../../src/packs/rop1/presentation/render/native-game-over.js';
+import { buildCharacterOverviewOps, buildKeywordOverviewOps, buildOptionsOverviewOps, captureKeywordLeafForOverview, initOverviewPresentation, overviewCommitValid, paintOverviewPreview, validateOverviewArt } from '../../../src/packs/rop1/presentation/render/native-menu-overview.js';
+import { describeNativeMenuDraw, paintNativeMenu, paintScrollbar, validateNativeMenuAssets } from '../../../src/packs/rop1/presentation/render/native-menu.js';
+import { characterListPlan, createRecordingAdapter, keywordDetailPlan, quitMenuPlan } from '../../../src/packs/rop1/presentation/render/native-secondary-menu.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { createGate, dialogueLayout, LOGICAL_HEIGHT, LOGICAL_WIDTH, overlayForSnapshot } from '../../../src/platform/classic/scene.js';
 import * as textModule from '../../../src/platform/classic/text.js';
@@ -26,21 +26,21 @@ import { getHelpBody, getHelpTitle, HELP_TOPIC_COUNT } from '../../../src/resour
 import { getRtcm } from '../../../src/resources/native-menu-text.js';
 import { groupChildren, loadManifest } from '../../../src/resources/assets.js';
 import { loadSprites, safeDirectionParts } from '../../../src/resources/sprites.js';
-import { canSaveAt, QUICK_SLOT, saveGame, slotKey } from '../../../src/packs/rop1/core/saves.js';
-import { acquisitionIdentityOf, popupAckStillValid } from '../../../src/packs/rop1/ui/native-acquisition.js';
-import { createNativeGameOver } from '../../../src/packs/rop1/ui/native-gameover.js';
-import { choiceTabAvailable, createNativeMenu, inCancel, inOverviewContent, menuQueueEntryValid, mountNativeMenuLayer, NATIVE_MENU, overviewTabAt, popupAt, resolveMenuAction, slotAt, slotPos } from '../../../src/packs/rop1/ui/native-menu.js';
-import * as quick from '../../../src/packs/rop1/ui/native-quicksave.js';
-import { advanceOwner, buildCharacterRows, CHAR_DETAIL_GEOMETRY, CHAR_PAGE_SIZE, CHAR_ROW_ORIGIN, CHAR_ROW_PITCH, CHAR_ROW_ZONE, CHAR_SCROLLBAR, characterDetailTouch, characterListKey, characterListTouch, createCharacterDetail, createCharacterList, createHelpMenu, createKeywordDetail, createKeywordMenu, createMenuOwner, createQuitMenu, HELP_GEOMETRY, HELP_ICON_TOPIC, HELP_MAX_LINES, HELP_WIDTH, helpPageCount, keywordKey, quitKey, restampState } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
-import * as model from '../../../src/packs/rop1/ui/native-secondary-menu.js';
-import { createNativeTitleMenu, isNativeActivatableTarget } from '../../../src/packs/rop1/ui/native-title-menu.js';
-import { describePopup } from '../../../src/packs/rop1/ui/panels.js';
+import { canSaveAt, QUICK_SLOT, saveGame, slotKey } from '../../../src/packs/rop1/application/saves.js';
+import { acquisitionIdentityOf, popupAckStillValid } from '../../../src/packs/rop1/presentation/ui/native-acquisition.js';
+import { createNativeGameOver } from '../../../src/packs/rop1/presentation/ui/native-game-over.js';
+import { choiceTabAvailable, createNativeMenu, inCancel, inOverviewContent, menuQueueEntryValid, mountNativeMenuLayer, NATIVE_MENU, overviewTabAt, popupAt, resolveMenuAction, slotAt, slotPos } from '../../../src/packs/rop1/presentation/ui/native-menu.js';
+import * as quick from '../../../src/packs/rop1/presentation/ui/native-quick-save.js';
+import { advanceOwner, buildCharacterRows, CHAR_DETAIL_GEOMETRY, CHAR_PAGE_SIZE, CHAR_ROW_ORIGIN, CHAR_ROW_PITCH, CHAR_ROW_ZONE, CHAR_SCROLLBAR, characterDetailTouch, characterListKey, characterListTouch, createCharacterDetail, createCharacterList, createHelpMenu, createKeywordDetail, createKeywordMenu, createMenuOwner, createQuitMenu, HELP_GEOMETRY, HELP_ICON_TOPIC, HELP_MAX_LINES, HELP_WIDTH, helpPageCount, keywordKey, quitKey, restampState } from '../../../src/packs/rop1/presentation/ui/native-secondary-menu.js';
+import * as model from '../../../src/packs/rop1/presentation/ui/native-secondary-menu.js';
+import { createNativeTitleMenu, isNativeActivatableTarget } from '../../../src/packs/rop1/presentation/ui/native-title-menu.js';
+import { describePopup } from '../../../src/packs/rop1/presentation/ui/panels.js';
 import * as completeness from '../../../tools/asset-completeness-rop123.mjs';
 import { createSoftwareCanvas } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
 import { createMiniExitHost, extractMiniExitHost, loadMiniExitModules } from '../../../tools/rop-audit/rop1-mini-exit-fast-audit.mjs';
-import { describeCommonNoticeDraw } from '../../../src/packs/rop1/render/native-common-notice.js';
-import { loadMenuImagesBounded } from '../../../src/packs/rop1/host/menus-secondary.js';
-import { QUICKSAVE_RETRY_MS } from '../../../src/packs/rop1/host/state.js';
+import { describeCommonNoticeDraw } from '../../../src/packs/rop1/presentation/render/native-common-notice.js';
+import { loadMenuImagesBounded } from '../../../src/packs/rop1/adapters/menus-secondary.js';
+import { QUICKSAVE_RETRY_MS } from '../../../src/packs/rop1/adapters/state.js';
 import { createRop1HostContext, disposeRop1HostContext, makeStubCtx, readRop1HostSources } from '../../helpers/rop1-host-test-harness.js';
 import { readReviewedNative } from '../../../tools/rop-audit/rop1-minigame-fast-audit.mjs';
 import { makeSoftwareRoom } from '../../../tools/rop-audit/rop1-scene-cpu-audit.mjs';
@@ -110,7 +110,7 @@ const WORDS = JSON.parse(fs.readFileSync(
   path.join(ROOT, 'tests', 'fixtures', 'rop1-notebook-minimap-faithful', 'words.json'), 'utf8'));
 const CASES_SRC = fs.readFileSync(path.join(ROOT, 'tests', 'headless', 'cases.mjs'), 'utf8');
 const APP_SRC = readRop1HostSources();
-const VM_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'core', 'vm.js'), 'utf8');
+const VM_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'application', 'vm.js'), 'utf8');
 const catalogs = loadCatalogs(JSON.parse(fs.readFileSync(
   path.join(ROOT, 'public', 'assets', 'catalogs.json'), 'utf8')));
 
@@ -2174,8 +2174,8 @@ test('ROP1-B335 (S11-R30-03): unlisted rows stay as shipped (no orphan overrides
 });
 
 test('ROP1-B335 (S11-R30-03): the markers sit on their sites', () => {
-  const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/catalog-overlay.js'), 'utf8');
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/dialogue-overlay.js'), 'utf8');
+  const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/catalog-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/dialogue-overlay.js'), 'utf8');
   const appSrc = readRop1HostSources();
   assert.match(catalogsSrc, /\/\/ Approved ROP1-B335 \(S11-R30-03\):/);
   assert.match(textSrc, /Approved ROP1-B335 \(S11-R30-03\):/);
@@ -2359,7 +2359,7 @@ test('ROP1-B393 (S09-01): SERVED_TEXT_OVERRIDES declare the override', () => {
 });
 
 test('ROP1-B393 (S09-01): the marker sits on its site', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'core', 'patches', 'dialogue-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'domain', 'patches', 'dialogue-overlay.js'), 'utf8');
   assert.match(textSrc, /\/\/ Approved ROP1-B393 \(S09-01\):/);
 });
 
@@ -2424,7 +2424,7 @@ test('ROP1-B394 (S09-02): SERVED_TEXT_OVERRIDES declare the override', () => {
 });
 
 test('ROP1-B394 (S09-02): the marker sits on its site', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'core', 'patches', 'dialogue-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'domain', 'patches', 'dialogue-overlay.js'), 'utf8');
   assert.match(textSrc, /\/\/ Approved ROP1-B394 \(S09-02\):/);
 });
 
@@ -2490,7 +2490,7 @@ test('ROP1-B395 (S09-03): SERVED_TEXT_OVERRIDES declare the overrides', () => {
 });
 
 test('ROP1-B395 (S09-03): the marker sits on its site', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'core', 'patches', 'dialogue-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'domain', 'patches', 'dialogue-overlay.js'), 'utf8');
   assert.match(textSrc, /\/\/ Approved ROP1-B395 \(S09-03\):/);
 });
 
@@ -2586,9 +2586,9 @@ test('ROP1-B396 (S09-04): SERVED_TEXT_OVERRIDES declare the dialogue and keyword
 });
 
 test('ROP1-B396 (S09-04): the markers sit on their sites', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'core', 'patches', 'dialogue-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'domain', 'patches', 'dialogue-overlay.js'), 'utf8');
   assert.match(textSrc, /\/\/ Approved ROP1-B396 \(S09-04\):/);
-  const catSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'core', 'patches', 'catalog-overlay.js'), 'utf8');
+  const catSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'domain', 'patches', 'catalog-overlay.js'), 'utf8');
   assert.match(catSrc, /\/\/ Approved ROP1-B396 \(S09-04\):/);
 });
 
@@ -2675,7 +2675,7 @@ test('ROP1-B397 (S09-05): SERVED_TEXT_OVERRIDES declare the overrides', () => {
 });
 
 test('ROP1-B397 (S09-05): the marker sits on its sites', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'core', 'patches', 'dialogue-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'domain', 'patches', 'dialogue-overlay.js'), 'utf8');
   assert.match(textSrc, /\/\/ Approved ROP1-B397 \(S09-05\):/);
 });
 
@@ -2756,7 +2756,7 @@ test('ROP1-B398 (S09-06): SERVED_TEXT_OVERRIDES declare the overrides', () => {
 });
 
 test('ROP1-B398 (S09-06): the marker sits on its sites', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'core', 'patches', 'dialogue-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'domain', 'patches', 'dialogue-overlay.js'), 'utf8');
   assert.match(textSrc, /\/\/ Approved ROP1-B398 \(S09-06\):/);
 });
 
@@ -2822,7 +2822,7 @@ test('ROP1-B399 (S09-07): SERVED_TEXT_OVERRIDES declare the override', () => {
 });
 
 test('ROP1-B399 (S09-07): the marker sits on its site', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'core', 'patches', 'dialogue-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'domain', 'patches', 'dialogue-overlay.js'), 'utf8');
   assert.match(textSrc, /\/\/ Approved ROP1-B399 \(S09-07\):/);
 });
 
@@ -2891,7 +2891,7 @@ test('ROP1-B400 (S09-08): SERVED_TEXT_OVERRIDES declare the overrides', () => {
 });
 
 test('ROP1-B400 (S09-08): the marker sits on its site', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'core', 'patches', 'dialogue-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'domain', 'patches', 'dialogue-overlay.js'), 'utf8');
   assert.match(textSrc, /\/\/ Approved ROP1-B400 \(S09-08\):/);
 });
 
@@ -2951,7 +2951,7 @@ test('ROP1-B401 (S09-V03): SERVED_TEXT_OVERRIDES declare the combined override',
 });
 
 test('ROP1-B401 (S09-V03): the marker sits on its site', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'core', 'patches', 'dialogue-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'domain', 'patches', 'dialogue-overlay.js'), 'utf8');
   assert.match(textSrc, /\/\/ Approved ROP1-B401 \(S09-V03\):/);
 });
 });

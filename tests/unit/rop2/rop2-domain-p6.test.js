@@ -2,15 +2,15 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP2_PACK } from '../../../src/game/registry.js';
 import { normalizeGeometry, ScriptDecodeError } from '../../../src/platform/classic/script.js';
-import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
-import { handleRop2Keydown } from '../../../src/packs/rop2/host/input-router.js';
-import { rop2TitleOptionsTap } from '../../../src/packs/rop2/host/options.js';
-import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
-import { applyRoP2FrameRateIntent, getRoP2DefaultFrameSliceMs, getRoP2FrameSliceMs, installRoP2DefaultFrameRate, installRoP2MenuFrameRate, installRoP2NetFrameRate, setRoP2FrameSliceMs, stageRoP2FrameRateIntent } from '../../../src/packs/rop2/core/cadence.js';
-import { checkMapEdgeRoP2, cursorInitRoP2, cursorMoveToRoP2, cursorStartPointRoP2, cursorStepRoP2, edgeGateOpenRoP2, hitTestRoP2, resolveWorldTapRoP2, ROP2_DP, ROP2_EDGE_BAND, ROP2_EDGE_NONE, ROP2_EDGE_PRIORITY, ROP2_EVENT_NONE, ROP2_TRIGGER_ENTRY, ROP2_TRIGGER_OK, rop2MapViewRect, screenToWorldRoP2, worldInputEnabledRoP2, worldToScreenRoP2 } from '../../../src/packs/rop2/core/cursor.js';
-import { CONDITION_WIDTHS_ROP2, FUNCTION_OPCODE_MAX_ROP2, FUNCTION_WIDTH_VARIANTS_ROP2, FUNCTION_WIDTHS_ROP2, ROP2_GEOMETRY } from '../../../src/packs/rop2/core/opcode.js';
-import { createRoP2Options, cycleOption, OPTION_SPEED_FPS, OPTION_SPEED_PERIOD_MS, optionIntents, synchOptions } from '../../../src/packs/rop2/core/options.js';
-import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/core/patches/policy.js';
+import { createRoP2Boot } from '../../../src/packs/rop2/adapters/boot.js';
+import { handleRop2Keydown } from '../../../src/packs/rop2/adapters/input-router.js';
+import { rop2TitleOptionsTap } from '../../../src/packs/rop2/adapters/options.js';
+import { createRop2HostState } from '../../../src/packs/rop2/adapters/state.js';
+import { applyRoP2FrameRateIntent, getRoP2DefaultFrameSliceMs, getRoP2FrameSliceMs, installRoP2DefaultFrameRate, installRoP2MenuFrameRate, installRoP2NetFrameRate, setRoP2FrameSliceMs, stageRoP2FrameRateIntent } from '../../../src/packs/rop2/domain/cadence.js';
+import { checkMapEdgeRoP2, cursorInitRoP2, cursorMoveToRoP2, cursorStartPointRoP2, cursorStepRoP2, edgeGateOpenRoP2, hitTestRoP2, resolveWorldTapRoP2, ROP2_DP, ROP2_EDGE_BAND, ROP2_EDGE_NONE, ROP2_EDGE_PRIORITY, ROP2_EVENT_NONE, ROP2_TRIGGER_ENTRY, ROP2_TRIGGER_OK, rop2MapViewRect, screenToWorldRoP2, worldInputEnabledRoP2, worldToScreenRoP2 } from '../../../src/packs/rop2/domain/cursor.js';
+import { CONDITION_WIDTHS_ROP2, FUNCTION_OPCODE_MAX_ROP2, FUNCTION_WIDTH_VARIANTS_ROP2, FUNCTION_WIDTHS_ROP2, ROP2_GEOMETRY } from '../../../src/packs/rop2/domain/opcode.js';
+import { createRoP2Options, cycleOption, OPTION_SPEED_FPS, OPTION_SPEED_PERIOD_MS, optionIntents, synchOptions } from '../../../src/packs/rop2/domain/options.js';
+import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
 function withStrictOriginalRoP2(fn) {
   setActiveRoP2PatchPolicy(STRICT_ORIGINAL_ROP2_POLICY);
   try {
@@ -19,26 +19,26 @@ function withStrictOriginalRoP2(fn) {
     setActiveRoP2PatchPolicy(null);
   }
 }
-import { applyItemLoad, applyLoad, COLL_ITEM_MAX, COLL_ITEM_MIN, decodeItemSave, decodeOptionSave, decodeRunSave, defaultOptionSave, encodeItemSave, encodeOptionSave, encodeRunSave, FIELDS_CURRENT_CHECKPOINT_OMITS, ITEM_RECORD_MAX_TYPE, ITEM_SAVE_BYTES, ITEM_SAVE_FIELDS, OPTION_SAVE_BYTES, OPTION_SAVE_FIELDS, packNpcSwitchBank, PLAYTIME_CLAMP_MS, RECORD_NAMES, RESTART_CARRYOVER_FIELDS, RUN_SAVE_BYTES, RUN_SAVE_FIELD_BY_NAME, RUN_SAVE_FIELDS, RUN_SAVE_NOT_PERSISTED } from '../../../src/packs/rop2/core/saves.js';
-import { backgroundName, decodeRoP2Function, loadRoP2Scenario, objectImageName, spriteName, walkSceneFunctions } from '../../../src/packs/rop2/core/scenario.js';
-import { getSwitchDoor, getSwitchNpcRow, getSwitchSelect, mapDoorSwitchBase, npcSwitchBank, setSwitchDoor, setSwitchNpcRow, setSwitchSelect } from '../../../src/packs/rop2/core/state.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
-import { decodeHnfHeader, decodeRoP2Font, isRoP2FontRenderable } from '../../../src/packs/rop2/render/font.js';
-import { describeRoP2MenuDraw, paintRoP2Menu, rop2HelpPageLines } from '../../../src/packs/rop2/render/menu.js';
-import { rop2Css565 } from '../../../src/packs/rop2/render/prim565.js';
-import { planRoomSprites } from '../../../src/packs/rop2/render/room.js';
-import { describeRoP2HelpMenuDraw, describeRoP2NetManageDraw, describeRoP2OptMenuDraw, describeRoP2PopupMsgDraw, describeRoP2QuikSaveDraw, describeRoP2QuitConfirmDraw, describeRoP2SysMenuDraw, ROP2_HELP_PRODUCT, ROP2_HELP_VERSION, ROP2_HELPMENU, ROP2_LEAF_TABS, ROP2_NETMANAGE, ROP2_OPT_TAB, ROP2_OPTMENU, ROP2_QUIT_CONFIRM, ROP2_SAVE_POPUP, ROP2_SECONDARY_ART_SIZES, ROP2_SECONDARY_CANCEL_ZONES, ROP2_SECONDARY_SURFACES, ROP2_SUBTITLE_ZONE, ROP2_SYS_TAB, ROP2_SYSMENU, rop2HelpMaxPage, rop2LevelSegments, rop2OptRowY, rop2OptValueText, rop2PopupMsgFrame, validateRoP2SecondaryAssets } from '../../../src/packs/rop2/render/secondary.js';
-import { describeRoP2SelectDraw, paintRoP2SelectPlan, rop2SelectGeometryFromTexts } from '../../../src/packs/rop2/render/select.js';
-import { ROP2_SELECT } from '../../../src/packs/rop2/core/select-rules.js';
-import { parseSpriteRecord } from '../../../src/packs/rop2/render/sprite.js';
-import { describeRoP2TitleHelpDraw, ROP2_SEL_RECT_COLORS } from '../../../src/packs/rop2/render/title.js';
-import { loadRoP2Content } from '../../../src/packs/rop2/resources/catalogs.js';
-import { loadRoP2Sprites, spritePair } from '../../../src/packs/rop2/resources/sprites.js';
-import { createRoP2SavesAdapter, importRoP2RunRecord, projectRoP2RunRecord } from '../../../src/packs/rop2/ui/host/saves.js';
-import { createRoP2SelectAdapter } from '../../../src/packs/rop2/ui/host/select.js';
-import { createRoP2NativeMenu, resolveRoP2MenuAction } from '../../../src/packs/rop2/ui/menu.js';
-import { createRoP2NetManage, netManageConnectingTick, netManageFrame, netManageKey, netManageTap, ROP2_NETMANAGE_TOUCH } from '../../../src/packs/rop2/ui/net-manage.js';
-import { helpKeyOutcome, helpTabAt, helpTabOutcome, leafTabOutcome, optMenuArrowAt, optMenuKeyVerdict, optMenuRowAt, optMenuTapOutcome, quikSaveKeyOutcome, quitConfirmOkOutcome, quitConfirmTapOutcome, quitConfirmToggle, ROP2_LEAF_SURFACE_BY_TAB, ROP2_SELF_TAB, ROP2_TITLE_SECONDARY_TARGETS, saveFlowGate, saveFlowSelect, saveFlowTick, secondaryCancelZoneAt, secondaryCursorShift, secondaryLeafTabAt, secondarySubtitleAt, sysMenuRowAt, sysMenuSelectAction, sysMenuTapOutcome } from '../../../src/packs/rop2/ui/secondary.js';
+import { applyItemLoad, applyLoad, COLL_ITEM_MAX, COLL_ITEM_MIN, decodeItemSave, decodeOptionSave, decodeRunSave, defaultOptionSave, encodeItemSave, encodeOptionSave, encodeRunSave, FIELDS_CURRENT_CHECKPOINT_OMITS, ITEM_RECORD_MAX_TYPE, ITEM_SAVE_BYTES, ITEM_SAVE_FIELDS, OPTION_SAVE_BYTES, OPTION_SAVE_FIELDS, packNpcSwitchBank, PLAYTIME_CLAMP_MS, RECORD_NAMES, RESTART_CARRYOVER_FIELDS, RUN_SAVE_BYTES, RUN_SAVE_FIELD_BY_NAME, RUN_SAVE_FIELDS, RUN_SAVE_NOT_PERSISTED } from '../../../src/packs/rop2/domain/saves.js';
+import { backgroundName, decodeRoP2Function, loadRoP2Scenario, objectImageName, spriteName, walkSceneFunctions } from '../../../src/packs/rop2/domain/scenario.js';
+import { getSwitchDoor, getSwitchNpcRow, getSwitchSelect, mapDoorSwitchBase, npcSwitchBank, setSwitchDoor, setSwitchNpcRow, setSwitchSelect } from '../../../src/packs/rop2/domain/state.js';
+import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { decodeHnfHeader, decodeRoP2Font, isRoP2FontRenderable } from '../../../src/packs/rop2/presentation/render/font.js';
+import { describeRoP2MenuDraw, paintRoP2Menu, rop2HelpPageLines } from '../../../src/packs/rop2/presentation/render/menu.js';
+import { rop2Css565 } from '../../../src/packs/rop2/presentation/render/prim565.js';
+import { planRoomSprites } from '../../../src/packs/rop2/presentation/render/room.js';
+import { describeRoP2HelpMenuDraw, describeRoP2NetManageDraw, describeRoP2OptMenuDraw, describeRoP2PopupMsgDraw, describeRoP2QuikSaveDraw, describeRoP2QuitConfirmDraw, describeRoP2SysMenuDraw, ROP2_HELP_PRODUCT, ROP2_HELP_VERSION, ROP2_HELPMENU, ROP2_LEAF_TABS, ROP2_NETMANAGE, ROP2_OPT_TAB, ROP2_OPTMENU, ROP2_QUIT_CONFIRM, ROP2_SAVE_POPUP, ROP2_SECONDARY_ART_SIZES, ROP2_SECONDARY_CANCEL_ZONES, ROP2_SECONDARY_SURFACES, ROP2_SUBTITLE_ZONE, ROP2_SYS_TAB, ROP2_SYSMENU, rop2HelpMaxPage, rop2LevelSegments, rop2OptRowY, rop2OptValueText, rop2PopupMsgFrame, validateRoP2SecondaryAssets } from '../../../src/packs/rop2/presentation/render/secondary.js';
+import { describeRoP2SelectDraw, paintRoP2SelectPlan, rop2SelectGeometryFromTexts } from '../../../src/packs/rop2/presentation/render/select.js';
+import { ROP2_SELECT } from '../../../src/packs/rop2/domain/select-rules.js';
+import { parseSpriteRecord } from '../../../src/packs/rop2/presentation/render/sprite.js';
+import { describeRoP2TitleHelpDraw, ROP2_SEL_RECT_COLORS } from '../../../src/packs/rop2/presentation/render/title.js';
+import { loadRoP2Content } from '../../../src/packs/rop2/domain/data/catalogs.js';
+import { loadRoP2Sprites, spritePair } from '../../../src/packs/rop2/domain/data/sprites.js';
+import { createRoP2SavesAdapter, importRoP2RunRecord, projectRoP2RunRecord } from '../../../src/packs/rop2/adapters/ui/saves.js';
+import { createRoP2SelectAdapter } from '../../../src/packs/rop2/adapters/ui/select.js';
+import { createRoP2NativeMenu, resolveRoP2MenuAction } from '../../../src/packs/rop2/presentation/ui/menu.js';
+import { createRoP2NetManage, netManageConnectingTick, netManageFrame, netManageKey, netManageTap, ROP2_NETMANAGE_TOUCH } from '../../../src/packs/rop2/presentation/ui/net-manage.js';
+import { helpKeyOutcome, helpTabAt, helpTabOutcome, leafTabOutcome, optMenuArrowAt, optMenuKeyVerdict, optMenuRowAt, optMenuTapOutcome, quikSaveKeyOutcome, quitConfirmOkOutcome, quitConfirmTapOutcome, quitConfirmToggle, ROP2_LEAF_SURFACE_BY_TAB, ROP2_SELF_TAB, ROP2_TITLE_SECONDARY_TARGETS, saveFlowGate, saveFlowSelect, saveFlowTick, secondaryCancelZoneAt, secondaryCursorShift, secondaryLeafTabAt, secondarySubtitleAt, sysMenuRowAt, sysMenuSelectAction, sysMenuTapOutcome } from '../../../src/packs/rop2/presentation/ui/secondary.js';
 import { cases } from '../../headless/cases.mjs';
 import { ROP2_SELECT_TOUCH_EXPECT as EXPECT, ROP2_SELECT_TOUCH_PROFILE as PROFILE, rop2SelectTouch } from '../../headless/rop2-select-touch.mjs';
 import { roP2SceneString } from '../../headless/rop2-surface-menu.mjs';
@@ -1695,7 +1695,7 @@ test('D7 (proven): importCheckpoint installs the banks BEFORE enterMap', () => {
   // entry chunk rebuilds doors/objShow/spriteMotions FROM the restored banks.
   // MOVE-BACK-MEANS: the old pin (assign after enterMap) holds again iff
   // `this.game = state;` moves below `this.enterMap(mapId);` in importCheckpoint.
-  const vmSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'core', 'vm.js'), 'utf8');
+  const vmSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'application', 'vm.js'), 'utf8');
   const region = vmSrc.slice(vmSrc.indexOf('importCheckpoint(data'));
   const assignIdx = region.indexOf('this.game = state;');
   const enterIdx = region.indexOf('this.enterMap(mapId);');
@@ -1731,7 +1731,7 @@ test('D8 (proven): exportCheckpoint stops persisting the 32 transient containers
   // npc container crosses as the raw bank the device would have written.
   // MOVE-BACK-MEANS: the old pin (vmSrc.includes('state: JSON.parse(JSON.stringify(this.game))'))
   // holds again iff exportCheckpoint reverts to the full clone.
-  const vmSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'core', 'vm.js'), 'utf8');
+  const vmSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'application', 'vm.js'), 'utf8');
   assert.ok(!vmSrc.includes('state: JSON.parse(JSON.stringify(this.game))'),
     'no whole-game JSON clone in the envelope anymore');
   const session = freshRoP2();
@@ -2932,7 +2932,7 @@ test('POLICY: network/cash/ranking surfaces are EXCLUDED — the model keeps no 
   });
   // No module in my area references the excluded surfaces outside comments
   // (ignoring canonical ROP2-B20/B21 telemetry site labels in applyRoP2Patch):
-  for (const f of ['src/packs/rop2/render/secondary.js', 'src/packs/rop2/ui/secondary.js', 'src/packs/rop2/core/options.js']) {
+  for (const f of ['src/packs/rop2/presentation/render/secondary.js', 'src/packs/rop2/presentation/ui/secondary.js', 'src/packs/rop2/domain/options.js']) {
     const src = fs.readFileSync(new URL(`../${f}`, __TESTS_URL), 'utf8');
     const code = src
       .replace(/\/\*[\s\S]*?\*\//g, '')

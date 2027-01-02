@@ -23,18 +23,18 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { applyObjShow4, buildObjectTables4 } from '../../../src/packs/rop4/core/object-state.js';
-import { createRoP4PatchPolicy } from '../../../src/packs/rop4/core/patches/policy.js';
-import { diffRoP4Checkpoint } from '../../../src/packs/rop4/core/save.js';
-import { loadRoP4Scenario } from '../../../src/packs/rop4/core/scenario.js';
+import { applyObjShow4, buildObjectTables4 } from '../../../src/packs/rop4/domain/object-state.js';
+import { createRoP4PatchPolicy } from '../../../src/packs/rop4/domain/patches/policy.js';
+import { diffRoP4Checkpoint } from '../../../src/packs/rop4/application/save.js';
+import { loadRoP4Scenario } from '../../../src/packs/rop4/domain/scenario.js';
 import {
   extendRoP4State,
   getObjSwitch4,
   setObjSwitch4,
   ROP4_COLANI_DEFAULT_ON_KEY,
-} from '../../../src/packs/rop4/core/state.js';
-import { RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { FRAME } from '../../../src/packs/rop4/ui/framehost.js';
+} from '../../../src/packs/rop4/domain/state.js';
+import { RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
+import { FRAME } from '../../../src/packs/rop4/presentation/ui/frame-controller.js';
 import { makeHost } from '../../helpers/rop4-ui-host.js';
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));

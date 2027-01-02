@@ -1,19 +1,19 @@
 // Consolidated unit suite (5 source files): tests/unit/rop4/rop4-domain-p8.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { condFuncRefs, resolveEvtIdx } from '../../../src/packs/rop4/core/events.js';
-import { findOp80Targets } from '../../../src/packs/rop4/core/map-file.js';
-import { FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/core/opcode.js';
-import { createRoP4PatchPolicy } from '../../../src/packs/rop4/core/patches/policy.js';
-import { loadRoP4Scenario } from '../../../src/packs/rop4/core/scenario.js';
-import { decodeRoP4MapFile } from '../../../src/packs/rop4/core/scene.js';
-import { createTitleFlow, ROP4_MENUFRAME_ENTRIES, ROP4_TITLE_ROW_TARGETS } from '../../../src/packs/rop4/core/titleflow.js';
-import { CONTROLS_ROP4 } from '../../../src/packs/rop4/render/controls.js';
-import { ROP4_GAMEOVER_DEF_ASSET, ROP4_GAMEOVER_IMG_ASSET } from '../../../src/packs/rop4/render/endingscreen.js';
-import { childPixelIndex, decodeChild, decodeChildToRgba, decodeContainer } from '../../../src/packs/rop4/render/image-codec.js';
-import { expandStagedChild, loadScenePixels, loadUiImageGroup, minigameUiAssets, qteUiAssets, resolveControlWireArt, resolveUiSurfacePixels, ROP4_GAMEFRAME_PRERENDER_ADDR, ROP4_IMAGE_ASSET_FORMAT, ROP4_LOCK_CONTAINER_IMMS, ROP4_LOCK_INIT_ADDR, ROP4_LOCK_STRIP_CONTAINER, ROP4_LOCK_STRIP_LOAD_SITES, ROP4_MICROSCOPE_LOAD_SITE, ROP4_MINIGAME_PANEL_ASSET, ROP4_MINIGAME_PANEL_BG_CHILD, ROP4_MINIGAME_RENDER_ADDR, ROP4_MINIGAME_SPR_IMAGE, ROP4_POSTRENDER_ADDR, ROP4_QTE_CARD_IDS, ROP4_QTE_CARD_SHELL, ROP4_QTE_DRAW_ADDR, ROP4_QTE_DRAW_CALLSITE, ROP4_QTE_FX_IMAGE, ROP4_SP_DRAW_SPRITE_AUTO_ADDR, ROP4_SP_LOAD_SPRITE_RES_ADDR, ROP4_UI_AFTER_ROOM_CALLSITE, ROP4_UI_AFTER_ROOM_Z, ROP4_UI_DRAW_FN_ADDR, ROP4_UI_DRAW_SINGLE_ADDR, ROP4_UI_DRAW_SUBMENU_ADDR, ROP4_UI_DRAW_SUBMENU_CALLER, ROP4_UI_IMAGES_FORMAT, ROP4_UI_OVERLAY_FORMAT, ROP4_UI_POS_ADDR, ROP4_UI_POS_CALLSITES, ROP4_UI_POS_VENEER, ROP4_UI_WIRE_DEF_BASE, ROP4_UI_WIRE_DEF_SITES, ROP4_UI_WIRE_DRAW_CALLSITE, ROP4_UI_WIRE_IMAGE, ROP4_UI_WIRE_IMG_BASE, ROP4_UI_WIRE_IMG_SITES, ROP4_UI_WIRE_INDEX_COPY_ADDR, ROP4_UI_WIRE_LOADER_ADDR, ROP4_UI_WIRE_MERGER_CALLSITE, ROP4_UNKNOWN_SYNCHRO_FX, ROP4_UNKNOWN_UI_CHILD_SELECT, stagedPixelIndex, uiImageGroupUrl, uiOverlayEntries, uiPixelAssetsForSurface, uiSurfaceRow, uiUnresolvedForSurface } from '../../../src/packs/rop4/render/images.js';
-import { ROP4_DRAWLIST_FORMAT as DRAWLIST_FORMAT } from '../../../src/packs/rop4/render/scene.js';
+import { condFuncRefs, resolveEvtIdx } from '../../../src/packs/rop4/domain/events.js';
+import { findOp80Targets } from '../../../src/packs/rop4/domain/map-file.js';
+import { FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/domain/opcode.js';
+import { createRoP4PatchPolicy } from '../../../src/packs/rop4/domain/patches/policy.js';
+import { loadRoP4Scenario } from '../../../src/packs/rop4/domain/scenario.js';
+import { decodeRoP4MapFile } from '../../../src/packs/rop4/domain/scene.js';
+import { createTitleFlow, ROP4_MENUFRAME_ENTRIES, ROP4_TITLE_ROW_TARGETS } from '../../../src/packs/rop4/application/title-flow.js';
+import { CONTROLS_ROP4 } from '../../../src/packs/rop4/presentation/render/controls.js';
+import { ROP4_GAMEOVER_DEF_ASSET, ROP4_GAMEOVER_IMG_ASSET } from '../../../src/packs/rop4/presentation/render/ending-screen.js';
+import { childPixelIndex, decodeChild, decodeChildToRgba, decodeContainer } from '../../../src/packs/rop4/presentation/render/image-codec.js';
+import { expandStagedChild, loadScenePixels, loadUiImageGroup, minigameUiAssets, qteUiAssets, resolveControlWireArt, resolveUiSurfacePixels, ROP4_GAMEFRAME_PRERENDER_ADDR, ROP4_IMAGE_ASSET_FORMAT, ROP4_LOCK_CONTAINER_IMMS, ROP4_LOCK_INIT_ADDR, ROP4_LOCK_STRIP_CONTAINER, ROP4_LOCK_STRIP_LOAD_SITES, ROP4_MICROSCOPE_LOAD_SITE, ROP4_MINIGAME_PANEL_ASSET, ROP4_MINIGAME_PANEL_BG_CHILD, ROP4_MINIGAME_RENDER_ADDR, ROP4_MINIGAME_SPR_IMAGE, ROP4_POSTRENDER_ADDR, ROP4_QTE_CARD_IDS, ROP4_QTE_CARD_SHELL, ROP4_QTE_DRAW_ADDR, ROP4_QTE_DRAW_CALLSITE, ROP4_QTE_FX_IMAGE, ROP4_SP_DRAW_SPRITE_AUTO_ADDR, ROP4_SP_LOAD_SPRITE_RES_ADDR, ROP4_UI_AFTER_ROOM_CALLSITE, ROP4_UI_AFTER_ROOM_Z, ROP4_UI_DRAW_FN_ADDR, ROP4_UI_DRAW_SINGLE_ADDR, ROP4_UI_DRAW_SUBMENU_ADDR, ROP4_UI_DRAW_SUBMENU_CALLER, ROP4_UI_IMAGES_FORMAT, ROP4_UI_OVERLAY_FORMAT, ROP4_UI_POS_ADDR, ROP4_UI_POS_CALLSITES, ROP4_UI_POS_VENEER, ROP4_UI_WIRE_DEF_BASE, ROP4_UI_WIRE_DEF_SITES, ROP4_UI_WIRE_DRAW_CALLSITE, ROP4_UI_WIRE_IMAGE, ROP4_UI_WIRE_IMG_BASE, ROP4_UI_WIRE_IMG_SITES, ROP4_UI_WIRE_INDEX_COPY_ADDR, ROP4_UI_WIRE_LOADER_ADDR, ROP4_UI_WIRE_MERGER_CALLSITE, ROP4_UNKNOWN_SYNCHRO_FX, ROP4_UNKNOWN_UI_CHILD_SELECT, stagedPixelIndex, uiImageGroupUrl, uiOverlayEntries, uiPixelAssetsForSurface, uiSurfaceRow, uiUnresolvedForSurface } from '../../../src/packs/rop4/presentation/render/images.js';
+import { ROP4_DRAWLIST_FORMAT as DRAWLIST_FORMAT } from '../../../src/packs/rop4/presentation/render/scene.js';
 import { installHostGestureBoundary, observeHostLayout } from '../../../src/ui/gesture-gate.js';
-import { createRop4InputBridge } from '../../../src/packs/rop4/host/input-bridge.js';
+import { createRop4InputBridge } from '../../../src/packs/rop4/adapters/input-bridge.js';
 import { bindRuntimeLifecycle } from '../../../src/runtime/lifecycle.js';
 import { GAP_VERDICTS, qteTransition, qteVerdictEvent, VERDICT_ADDRS } from '../../fixtures/rop4-verdicts/verdict-map.mjs';
 import assert from 'node:assert/strict';
@@ -94,10 +94,10 @@ test('row dispatch: each enabled title row lands on its catalogue (frame,sub) �
 
 test('all 7 title rows resolve to real ported frames (no stale placeholder or refused tags)', () => {
   for (const [index, relPath] of [
-    [0, 'src/packs/rop4/ui/frames/game-start.js'],
-    [1, 'src/packs/rop4/ui/frames/character-menu.js'],
-    [2, 'src/packs/rop4/ui/frames/option.js'],
-    [4, 'src/packs/rop4/ui/frames/help.js'],
+    [0, 'src/packs/rop4/presentation/ui/frames/game-start.js'],
+    [1, 'src/packs/rop4/presentation/ui/frames/character-menu.js'],
+    [2, 'src/packs/rop4/presentation/ui/frames/option.js'],
+    [4, 'src/packs/rop4/presentation/ui/frames/help.js'],
   ]) {
     const target = ROP4_TITLE_ROW_TARGETS[index];
     assert.equal(target.landing, 'screen', `row${index} lands on ported native frame`);
@@ -106,9 +106,9 @@ test('all 7 title rows resolve to real ported frames (no stale placeholder or re
     assert.equal(fs.existsSync(path.join(ROOT, relPath)), true, `${relPath} exists`);
   }
   for (const [index, relPath] of [
-    [3, 'src/packs/rop4/ui/frames/buy-collection.js'],
-    [5, 'src/packs/rop4/ui/frames/contact.js'],
-    [6, 'src/packs/rop4/ui/frames/community.js'],
+    [3, 'src/packs/rop4/presentation/ui/frames/buy-collection.js'],
+    [5, 'src/packs/rop4/presentation/ui/frames/contact.js'],
+    [6, 'src/packs/rop4/presentation/ui/frames/community.js'],
   ]) {
     const target = ROP4_TITLE_ROW_TARGETS[index];
     assert.equal(target.landing, 'offline-screen', `row${index} lands on local offline frame`);
@@ -174,12 +174,12 @@ test('app wiring: the title menu is the ported native MenuFrame — no DOM row r
   // Pre-audit this pinned the DOM `showMenu` (titleflow.menuRowTap + showTitlePlaceholder + a disabled-row list): non-native. The rows,
   // the no-CG-data popup (@0xac1d0) and every ChangeFrame target are frames/menu.js (replayed by menu_row0..6 / menu_cg_popup in
   // tests/rop4-parity-ui-frames.test.js); the page keeps only the requests the frame host cannot run itself.
-  const FRONT = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'frontend-bridge.js'), 'utf8');
+  const FRONT = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'adapters', 'frontend-bridge.js'), 'utf8');
   assert.ok(!/flow\.menuRowTap\(index|showTitlePlaceholder|showTitlePopup|const entries = \['시작'/.test(FRONT), 'the DOM row router is gone');
   assert.match(FRONT, /host\.frontMount = createFrontMount\((?:\/\*\* @type \{any\} \*\/ \()?\{/, 'the front end is mounted');
   assert.match(FRONT, /if \(id === ROP4_FRAME\.GAME\) \{/, 'ChangeFrame(1,2) = GameFrame starts the game with the NewLoad slot');
   assert.ok(!/showCharHub/.test(FRONT), 'the DOM hub screen is gone: row 1 (2,4) creates the shipped CharMenu frame (frames/charmenu.js)');
-  assert.match(fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'ui', 'frontend.js'), 'utf8'), /\.\.\.COLLECT_FACTORIES/, 'the front end carries the CharMenu factory');
+  assert.match(fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'presentation', 'ui', 'frontend.js'), 'utf8'), /\.\.\.COLLECT_FACTORIES/, 'the front end carries the CharMenu factory');
 });
 });
 
@@ -864,7 +864,7 @@ test('rop4 uiart: open questions fenced — gamestart art, gauge strip, orphan S
 
 /* ------------------------- overlay widening (RoP4 job) ----------------------
  * The renderer contract is widened ONCE, deliberately: UI sprites resolve
- * through the overlay resolvers in `src/packs/rop4/render/images.js` (same staged
+ * through the overlay resolvers in `src/packs/rop4/presentation/render/images.js` (same staged
  * files, same `loadScenePixels` fetch) into a SEPARATE stream the host
  * composites after the room list. The room draw-call format is never
  * extended. No image is opened: ids, dims, counts and guest words only. */
@@ -1150,7 +1150,7 @@ test('rop4 uiart overlay: room contract untouched, overlay tag distinct', async 
   assert.equal(ROP4_UI_OVERLAY_FORMAT, 'roomofprey4-ui-overlay-v1');
   assert.ok(ROP4_UNKNOWN_UI_CHILD_SELECT.startsWith('UNKNOWN-'), 'child select stays a named UNKNOWN');
   // The room resolvers keep their shape (spot: background call unchanged).
-  const { pixelAssetsForCall } = await import("../../../src/packs/rop4/render/images.js");
+  const { pixelAssetsForCall } = await import("../../../src/packs/rop4/presentation/render/images.js");
   assert.deepEqual(pixelAssetsForCall({ kind: 'background', asset: 'df524_0' }), ['df524_0']);
   assert.throws(() => pixelAssetsForCall({ kind: 'ui-panel' }), /unknown draw-call kind/,
     'room resolvers refuse overlay kinds — no quiet widening');

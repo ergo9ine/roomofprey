@@ -278,15 +278,15 @@ export async function runTimingAudit(root, { measureSource = true } = {}) {
   const bytes = Buffer.from(raw.payloadHex, 'hex'), wire = readReviewedTimingSprite(bytes);
   const load = (path) => import(pathToFileURL(resolve(root, path)).href);
   const [rules, painter, sprite, latch, stateHost, minigamesHost, frameLoopHost] = await Promise.all([
-    load('src/packs/rop2/core/minigames/index.js'), load('src/packs/rop2/render/minigame.js'),
-    load('src/packs/rop2/render/sprite.js'), load('src/packs/rop2/ui/key-latch.js'),
-    load('src/packs/rop2/host/state.js'), load('src/packs/rop2/host/minigames.js'), load('src/packs/rop2/host/frame-loop.js'),
+    load('src/packs/rop2/application/minigames/index.js'), load('src/packs/rop2/presentation/render/minigame.js'),
+    load('src/packs/rop2/presentation/render/sprite.js'), load('src/packs/rop2/presentation/ui/key-latch.js'),
+    load('src/packs/rop2/adapters/state.js'), load('src/packs/rop2/adapters/minigames.js'), load('src/packs/rop2/adapters/frame-loop.js'),
   ]);
   const parsed = sprite.parseSpriteRecord(bytes, SPRITE);
   const art = makeArt(JSON.parse(readFileSync(resolve(root, 'public/assets2/manifest.json'), 'utf8')), parsed);
   const host = extractTimingHost([
-    readFileSync(resolve(root, 'src', 'packs', 'rop2', 'host', 'minigames.js'), 'utf8'),
-    readFileSync(resolve(root, 'src', 'packs', 'rop2', 'host', 'frame-loop.js'), 'utf8'),
+    readFileSync(resolve(root, 'src', 'packs', 'rop2', 'adapters', 'minigames.js'), 'utf8'),
+    readFileSync(resolve(root, 'src', 'packs', 'rop2', 'adapters', 'frame-loop.js'), 'utf8'),
   ]);
   const modules = { hostState: stateHost, minigames: minigamesHost, frameLoop: frameLoopHost };
   const checks = [];

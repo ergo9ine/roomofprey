@@ -13,11 +13,11 @@ import {
   ROP3_FB_HEIGHT,
   ROP3_FB_WIDTH,
   Rop3Fb565,
-} from '../../../src/packs/rop3/render/rop3-fb565.js';
+} from '../../../src/packs/rop3/presentation/render/rop3-fb565.js';
 import {
   Rop3Renderer,
   getRop3RendererForCanvas,
-} from '../../../src/packs/rop3/render/rop3-renderer.js';
+} from '../../../src/packs/rop3/presentation/render/rop3-renderer.js';
 import {
   ROP3_APPROVED_PATCHES,
   ROP3_HOST_PATCH_CATALOG,
@@ -28,7 +28,7 @@ import {
   fireRoP3Patch,
   isRoP3PatchEnabled,
   resolveRoP3Policy,
-} from '../../../src/packs/rop3/core/patches/index.js';
+} from '../../../src/packs/rop3/domain/patches/index.js';
 import {
   ROP3_DESCRIPTOR,
   ROP3_HUD_DESCRIPTOR,

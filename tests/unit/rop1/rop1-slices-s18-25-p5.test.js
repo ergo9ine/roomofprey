@@ -1,17 +1,17 @@
 // Consolidated unit suite (20 source files): tests/unit/rop1/rop1-slices-s18-25-p5.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { isRoomIdle } from '../../../src/packs/rop1/core/player-actions.js';
+import { isRoomIdle } from '../../../src/packs/rop1/application/player-actions.js';
 import * as registry from '../../../src/game/registry.js';
 import { decodeFunctionChunk } from '../../../src/platform/classic/script.js';
 import { getSwitchEvent, setSwitchKeyword } from '../../../src/platform/classic/state.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { createMiniGame, createMiniGameController, MiniGameSession as __imp_0_MiniGameSession } from '../../../src/packs/rop1/minigames/index.js';
-import { isGuardedKeyEvent, lockKeyAction, minigameKeyAction, puzzleKeyAction, slateKeyAction, steamKeyAction, wallKeyAction } from '../../../src/packs/rop1/minigames/input.js';
-import { MiniGameSession as __imp_1_MiniGameSession } from '../../../src/packs/rop1/minigames/session.js';
-import { mountMiniGame } from '../../../src/packs/rop1/minigames/view.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { createMiniGame, createMiniGameController, MiniGameSession as __imp_0_MiniGameSession } from '../../../src/packs/rop1/presentation/minigames/index.js';
+import { isGuardedKeyEvent, lockKeyAction, minigameKeyAction, puzzleKeyAction, slateKeyAction, steamKeyAction, wallKeyAction } from '../../../src/packs/rop1/domain/minigames/input.js';
+import { MiniGameSession as __imp_1_MiniGameSession } from '../../../src/packs/rop1/domain/minigames/session.js';
+import { mountMiniGame } from '../../../src/packs/rop1/presentation/minigames/view.js';
 import { rop1NearestPresenterFor } from '../../../src/platform/adapters/nearest-presenter.js';
-import { networkMenuPlan, paintNetworkPlan } from '../../../src/packs/rop1/render/native-network-menu.js';
-import { confirmationPlan, deleteNoticePlan, endingDetailPlan, endingGridPlan, mainMenuPlan, newGamePlan } from '../../../src/packs/rop1/render/native-title-menu.js';
+import { networkMenuPlan, paintNetworkPlan } from '../../../src/packs/rop1/presentation/render/native-network-menu.js';
+import { confirmationPlan, deleteNoticePlan, endingDetailPlan, endingGridPlan, mainMenuPlan, newGamePlan } from '../../../src/packs/rop1/presentation/render/native-title-menu.js';
 import { rop1DisplayGeometry } from '../../../src/platform/classic/rop1-display.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import { groupChildren, loadManifest } from '../../../src/resources/assets.js';
@@ -21,13 +21,13 @@ import { getRtcm } from '../../../src/resources/native-menu-text.js';
 import { getNetworkText } from '../../../src/resources/native-network-text.js';
 import { loadSprites } from '../../../src/resources/sprites.js';
 import { createRankData, loadRank, PACK1_NATIVE_MAX_RANK_SECONDS, recordHappyEndClear, storeRank } from '../../../src/storage/profile.js';
-import { fingerprintOf, QUICK_SLOT, saveGame, slotKey } from '../../../src/packs/rop1/core/saves.js';
+import { fingerprintOf, QUICK_SLOT, saveGame, slotKey } from '../../../src/packs/rop1/application/saves.js';
 import { frameErrorText } from '../../../src/ui/frame-shell.js';
-import { createNativeNetworkMenu, describeControls, mountNativeNetworkMenu, NETWORK_CANCEL_RECT, NETWORK_OPTION_RECTS, NETWORK_RETURN_SELECTION, networkOptionRectsForPack, optionIdAtPoint, pointInRect } from '../../../src/packs/rop1/ui/native-network-menu.js';
-import { createNativeTitleMenu } from '../../../src/packs/rop1/ui/native-title-menu.js';
+import { createNativeNetworkMenu, describeControls, mountNativeNetworkMenu, NETWORK_CANCEL_RECT, NETWORK_OPTION_RECTS, NETWORK_RETURN_SELECTION, networkOptionRectsForPack, optionIdAtPoint, pointInRect } from '../../../src/packs/rop1/presentation/ui/native-network-menu.js';
+import { createNativeTitleMenu } from '../../../src/packs/rop1/presentation/ui/native-title-menu.js';
 import { runFastAudit } from '../../../tools/rop-audit/rop1-minigame-fast-audit.mjs';
 import { createRasterMiniEnvironment } from '../../../tools/rop-audit/rop1-ui-cpu-audit.mjs';
-import { skipEntryAllows } from '../../../src/packs/rop1/host/world-input.js';
+import { skipEntryAllows } from '../../../src/packs/rop1/adapters/world-input.js';
 import { createRop1HostContext, disposeRop1HostContext, makeStubCanvas, makeStubRenderer, readRop1HostFile, readRop1HostSources } from '../../helpers/rop1-host-test-harness.js';
 import { menuDocument } from '../../helpers/s11-menu-dom.js';
 import { downWhenIdle, followupBrowser } from '../../helpers/s08-followup-browser.js';
@@ -3061,7 +3061,7 @@ describe('S24-04 quick-save failure panel', () => {
 
   it('STATIC: pack-1 save sites show the fixed sentence; packs 2-6 keep the exception text', () => {
     const hostSource = readRop1HostSources();
-    const optionsSource = readRop1HostFile('src/packs/rop1/host/options-saves.js');
+    const optionsSource = readRop1HostFile('src/packs/rop1/adapters/options-saves.js');
     // Pack-1 sites show a fixed Korean sentence; error.message only reaches
     // the console there (quick-save render failure, Quit-tab notify and panel).
     assert.ok(hostSource.includes("failQuickSave(c, owner, '저장을 실패했습니다.')"), 'pack-1 quick save uses the fixed sentence');

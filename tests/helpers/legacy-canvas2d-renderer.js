@@ -25,7 +25,7 @@
   *     `{ images, parts, x, y }` in world coordinates, markers are
   *     exact-position outlines (developer aid, empty in normal play),
   *     and `cursor` is the original room cursor
-  *     (`src/packs/rop1/render/native-cursor.js`: `{ kind: 'sprite', images, parts,
+  *     (`src/packs/rop1/presentation/render/native-cursor.js`: `{ kind: 'sprite', images, parts,
   *     x, y }` world origin for examine/foot art, or `{ kind: 'icon',
   *     image, x, y, anchor }` for the selected item icon) painted after
   *     ordinary sprites. Pack1's native cursor boundary uses the LCD clip;
@@ -49,7 +49,7 @@
 
 import { applyAnchor } from '../../src/platform/primitives/anchors.js';
 import { getActivePatchPolicy } from '../../src/platform/contracts/patch-policy.js';
-import { native565SurfaceFor } from '../../src/packs/rop1/render/native-presentation.js';
+import { native565SurfaceFor } from '../../src/packs/rop1/presentation/render/native-presentation.js';
 import { applyPngColorkey, isPack1AssetUrl, restorePackedOpaqueBlack, rgb565Of, stripPngTrns } from '../../src/resources/assets.js';
 import { deriveInvertedRgba, validateInvertCount } from '../../src/platform/classic/background.js';
 import { drawLaidOutPage } from '../../src/platform/classic/text.js';

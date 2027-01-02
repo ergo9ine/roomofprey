@@ -13,9 +13,9 @@ import { fileURLToPath } from 'node:url';
 
 import { ROP2_DESCRIPTOR, ROP2_PLUGIN, bootPack2 } from '../../../src/packs/rop2/index.js';
 import { createPackRuntime } from '../../../src/runtime/runtime.js';
-import { disposeRop2HostStack, installRop2HostStack } from '../../../src/packs/rop2/host/stack.js';
-import { createRop2RunLifecycleHost } from '../../../src/packs/rop2/host/run-lifecycle.js';
-import { rop2PaintFrame } from '../../../src/packs/rop2/host/frame-loop.js';
+import { disposeRop2HostStack, installRop2HostStack } from '../../../src/packs/rop2/adapters/stack.js';
+import { createRop2RunLifecycleHost } from '../../../src/packs/rop2/adapters/run-lifecycle.js';
+import { rop2PaintFrame } from '../../../src/packs/rop2/adapters/frame-loop.js';
 import {
   activateRop2TitleConfirm,
   clampRop2NegativeWallDelta,
@@ -23,16 +23,16 @@ import {
   hostKeyDeliveryAllowed,
   purchaseRop2TitleItem,
   releaseRop2MenuSndCue,
-} from '../../../src/packs/rop2/host/state.js';
+} from '../../../src/packs/rop2/adapters/state.js';
 import {
   cleanupRop2DomArtifacts,
   closeRoP2Notebook,
   openRoP2Notebook,
-} from '../../../src/packs/rop2/host/inspect-console.js';
-import { createRoP2SavesAdapter } from '../../../src/packs/rop2/ui/host/saves.js';
+} from '../../../src/packs/rop2/adapters/inspect-console.js';
+import { createRoP2SavesAdapter } from '../../../src/packs/rop2/adapters/ui/saves.js';
 import { createLocalStoragePort } from '../../../src/platform/adapters/storage-local.js';
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
+import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import {
   RUN_SAVE_BYTES,
   decodeItemSave,
@@ -40,13 +40,13 @@ import {
   decodeRunSave,
   encodeItemSave,
   encodeRunSave,
-} from '../../../src/packs/rop2/core/saves.js';
+} from '../../../src/packs/rop2/domain/saves.js';
 import {
   DEFAULT_ROP2_PATCH_POLICY,
   STRICT_ORIGINAL_ROP2_POLICY,
   getActiveRoP2PatchPolicy,
   setActiveRoP2PatchPolicy,
-} from '../../../src/packs/rop2/core/patches/policy.js';
+} from '../../../src/packs/rop2/domain/patches/policy.js';
 import { createMockPorts } from '../../helpers/runtime-mock-ports.js';
 import {
   FakeAudio,
@@ -725,7 +725,7 @@ test('P2-G01: boot clears #status and retires #boot-loading once the title mount
     runtime.dispose();
   }
 
-  const sessionSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop2/host/session.js'), 'utf8');
+  const sessionSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop2/adapters/session.js'), 'utf8');
   assert.ok(sessionSrc.includes("getElementById?.('boot-loading')"), 'session retires the shared boot node');
   assert.ok(sessionSrc.includes("c.notify('')"), 'session clears #status on the boot milestone');
 });
@@ -777,7 +777,7 @@ test('P2-G02: S21-11 retire tick defers the idle publish until the painted frame
   assert.equal(published[0].wait, null);
   assert.equal(c.state.frame.deferredRetireIdleSnap, null);
 
-  const frameSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop2/host/frame-loop.js'), 'utf8');
+  const frameSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop2/adapters/frame-loop.js'), 'utf8');
   assert.ok(frameSrc.includes('deferredRetireIdleSnap = snap'), 'retire branch stashes instead of publishing');
   assert.ok(frameSrc.includes('flushDeferredRetireIdlePublish(c)'), 'painted frame flushes the deferred publish');
 });

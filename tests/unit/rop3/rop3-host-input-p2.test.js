@@ -1,20 +1,20 @@
 // Consolidated unit suite (18 source files): tests/unit/rop3/rop3-host-input-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP3_PACK } from '../../../src/game/registry.js';
-import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
-import { createRoP3PatchPolicy, setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import * as M from '../../../src/packs/rop3/core/minigames/index.js';
-import { loadRoP3Scenario } from '../../../src/packs/rop3/core/scenario.js';
-import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
-import { createPaperMachine } from '../../../src/packs/rop3/render/menu.js';
-import { describeRoP3NetMenuCalls } from '../../../src/packs/rop3/render/netmenu-draw.js';
-import { createNetMenu } from '../../../src/packs/rop3/render/netmenu.js';
-import { nbCmEffState, nbMissionOpen, nbMissionTap } from '../../../src/packs/rop3/render/notebook.js';
-import * as NB from '../../../src/packs/rop3/render/notebook.js';
-import { describeRoP3QuickMenu, ROP3_QM_TD_PAGES, rop3QmCount, rop3QmKey, rop3QmOpen, rop3QmSetState, rop3QmTap } from '../../../src/packs/rop3/render/quickmenu.js';
-import { createRoP3OptState } from '../../../src/packs/rop3/render/optmenu.js';
-import { createRoP3Stu, loadTouchLayouts, TOUCH_PRESS } from '../../../src/packs/rop3/resources/touch-layout.js';
-import { createRoP3FrontAdapter, createRoP3HudAdapter } from '../../../src/packs/rop3/ui/index.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/adapters/boot.js';
+import { createRoP3PatchPolicy, setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/domain/patches/policy.js';
+import * as M from '../../../src/packs/rop3/domain/minigames/index.js';
+import { loadRoP3Scenario } from '../../../src/packs/rop3/domain/scenario.js';
+import { RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
+import { createPaperMachine } from '../../../src/packs/rop3/presentation/render/menu.js';
+import { describeRoP3NetMenuCalls } from '../../../src/packs/rop3/presentation/render/net-menu-draw.js';
+import { createNetMenu } from '../../../src/packs/rop3/presentation/render/net-menu.js';
+import { nbCmEffState, nbMissionOpen, nbMissionTap } from '../../../src/packs/rop3/presentation/render/notebook.js';
+import * as NB from '../../../src/packs/rop3/presentation/render/notebook.js';
+import { describeRoP3QuickMenu, ROP3_QM_TD_PAGES, rop3QmCount, rop3QmKey, rop3QmOpen, rop3QmSetState, rop3QmTap } from '../../../src/packs/rop3/presentation/render/quick-menu.js';
+import { createRoP3OptState } from '../../../src/packs/rop3/presentation/render/option-menu.js';
+import { createRoP3Stu, loadTouchLayouts, TOUCH_PRESS } from '../../../src/packs/rop3/domain/data/touch-layout.js';
+import { createRoP3FrontAdapter, createRoP3HudAdapter } from '../../../src/packs/rop3/presentation/ui/index.js';
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../../../src/resources/maps.js';
 import { createRop3HostContext } from '../../helpers/rop3-host-test-harness.js';
 import { bootPack3 } from '../../helpers/rop3-boot-fixture.js';
@@ -1721,7 +1721,7 @@ test('S22-04 two skip DOWNs call setSkipEvent once, at EventMgr_Proc', async () 
   assert.equal(c.canvas.dataset.rop3Skip, 'skip:0x23:1');
   assert.equal(c.consumeRoP3EventTouch(), null);
   // The modular game slice consumes the latched point at EventMgr_Proc.
-  const frameSrc = fs.readFileSync(new URL('../src/packs/rop3/host/frame-loop.js', __TESTS_URL), 'utf8');
+  const frameSrc = fs.readFileSync(new URL('../src/packs/rop3/adapters/frame-loop.js', __TESTS_URL), 'utf8');
   assert.match(frameSrc, /consumeRoP3EventTouch\(\)/);
 });
 

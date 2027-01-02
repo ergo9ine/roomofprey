@@ -28,13 +28,13 @@ import {
   failureTextFor,
   instructionFor,
   successTextFor,
-} from '../../../src/packs/rop1/minigames/constants.js';
-import { layoutMiniPopupText, paintMiniPopup } from '../../../src/packs/rop1/minigames/popup.js';
-import { loadPngImage } from '../../../src/packs/rop1/minigames/view.js';
+} from '../../../src/packs/rop1/domain/minigames/constants.js';
+import { layoutMiniPopupText, paintMiniPopup } from '../../../src/packs/rop1/domain/minigames/popup.js';
+import { loadPngImage } from '../../../src/packs/rop1/presentation/minigames/view.js';
 import {
   createPatchPolicy,
   setActivePatchPolicy,
-} from '../../../src/packs/rop1/core/patches/policy.js';
+} from '../../../src/packs/rop1/domain/patches/policy.js';
 import { applyPngColorkey, stripPngTrns } from '../../../src/resources/assets.js';
 
 /* ---------------- policy helpers ---------------- */
@@ -663,7 +663,7 @@ test('WEB-05 harness: raster host settled intro is stable frame 1; extra advance
   const { extractHostFunctions, readRop1HostSources } = await import(fromRoot('tools/rop-audit/rop1-audio-fast-audit.mjs'));
   const { HOST_NAMES, loadMiniExitModules, createMiniExitHost } = await import(fromRoot('tools/rop-audit/rop1-mini-exit-fast-audit.mjs'));
   const { createRasterMiniEnvironment } = await import(fromRoot('tools/rop-audit/rop1-ui-cpu-audit.mjs'));
-  const policyModule = await import(fromRoot('src/packs/rop1/core/patches/policy.js'));
+  const policyModule = await import(fromRoot('src/packs/rop1/domain/patches/policy.js'));
   const previousPolicy = policyModule.getActivePatchPolicy();
   policyModule.setActivePatchPolicy(policyModule.STRICT_ORIGINAL_POLICY);
   const modules = await loadMiniExitModules(root);

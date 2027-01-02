@@ -2,33 +2,33 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { hexToBytes } from '../../../src/platform/classic/opening.js';
 import { ROP3_PACK } from '../../../src/game/registry.js';
-import { advanceRoP3Audio, createRoP3AudioAdapter, initialRoP3AudioState } from '../../../src/packs/rop3/core/audio-policy.js';
-import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
-import { createMiniGame as createRoP3MiniGame } from '../../../src/packs/rop3/core/minigames/index.js';
-import * as mini from '../../../src/packs/rop3/core/minigames/index.js';
-import { MINI_ACT_BASE, pointTimePressKey } from '../../../src/packs/rop3/core/minigames/touch.js';
-import { decodeRoP3FunctionChunk, FUNCTION_WIDTHS_ROP3, ROP3_GEOMETRY } from '../../../src/packs/rop3/core/opcode.js';
-import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import { loadRoP3Scenario } from '../../../src/packs/rop3/core/scenario.js';
-import { getSwitchCharRop3, getSwitchEventRop3, getSwitchMissionRop3, getSwitchSelectRop3, setSwitchEventRop3 } from '../../../src/packs/rop3/core/state.js';
-import { assertRoP3RouteWidths, ROP3_FUNCTION_ROUTES, ROP3_SKIP_STOP_OPS, ROP3_TRIGGER_GENERIC, ROP3_TRIGGER_OKKEY, ROP3_WAIT_KINDS, RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
-import * as W3 from '../../../src/packs/rop3/core/world.js';
-import { collMainTapOutcome, endDscTapOutcome, endingTapOutcome, endingWindow, ROP3_COLLECTION_ACT_BASE, ROP3_COLLMAIN, ROP3_COLLMAIN_ROUTES, ROP3_ENDDSC, ROP3_ENDING_MENU } from '../../../src/packs/rop3/render/collection.js';
-import { ROP3_SEETIME_IMAGE, rop3SeeTimeDraws } from '../../../src/packs/rop3/render/effects.js';
-import { describeHudBandDraw, describeHudSituationDraw, hudBandRect, hudZoneMap, paintRoP3HudBand, ROP3_HUD_ACT_TO_KEY, ROP3_HUD_KEY_SEMANTICS, ROP3_HUD_LCD, ROP3_HUD_LEGACY_SOFTKEYS, ROP3_HUD_SITU } from '../../../src/packs/rop3/render/hud.js';
-import { hudTapKey } from '../../../src/packs/rop3/core/hud-input.js';
-import { createGmUiMachine, createPaperMachine, describeGameMenuFrameDraw, gameMenuActOutcome, gameMenuTabSnap, GM_UI_COUNTING, GM_UI_TRANSITIONS, gmBackdropAlphaPct, gmCaption, isMovableSelect, isMovingPaperMot, PAPER_CHAIN, ROP3_ACT_BASE, ROP3_GM_TABS, ROP3_GM_TD_PAGES, ROP3_TAB_VARIANTS, rop3HelpTap, tabStripHitMap } from '../../../src/packs/rop3/render/menu.js';
-import { describeMiniMapDraw, describeMissionDraw, describeTimeLineDraw, leafPagePlan, miniMapTapOutcome, missionKeyOutcome, missionTapOutcome, missionWindow, refuseActivation, ROP3_CHAR_ACTS, ROP3_EXCLUDED_SURFACES, ROP3_FLOOR_MAP_CNT, ROP3_KEYWORD_ACTS, ROP3_LEAF_PAGE_TABLE, ROP3_MINIMAP, ROP3_MISSION, ROP3_QUITGAME_TAP, ROP3_TIMELINE, timelineBankIdx, timelineKeyProcOutcome, timelineSetCurPage, timelineTapOutcome } from '../../../src/packs/rop3/render/secondary.js';
-import { getMaxFrame3 as __imp_3_getMaxFrame3, parseSpriteRecord3 as __imp_2_parseSpriteRecord3 } from '../../../src/packs/rop3/render/sprite.js';
-import { initialRoP3TitleState, stepRoP3Title, titleDrawPhase, titleKeyPress } from '../../../src/packs/rop3/render/title.js';
-import { loadRoP3Catalogs } from '../../../src/packs/rop3/resources/catalogs.js';
-import * as c3 from '../../../src/packs/rop3/resources/catalogs.js';
-import { getMaxFrame3 as __imp_1_getMaxFrame3, parseSpriteRecord3 as __imp_0_parseSpriteRecord3 } from '../../../src/packs/rop3/resources/sprites.js';
-import { ACT_BASE, createRoP3Stu, decodeTouchLayout, TOUCH_PRESS } from '../../../src/packs/rop3/resources/touch-layout.js';
-import { createRoP3MenuAdapter } from '../../../src/packs/rop3/ui/index.js';
-import { createYesNo, keyPressPopupMsg, ROP3_POPUP_MSG, tapYesNo } from '../../../src/packs/rop3/ui/popup.js';
-import { createRoP3QuickSaveMachine, QUICKSAVE_POPUP_WIDTH_BUSY, QUICKSAVE_POPUP_WIDTH_DONE, requestRoP3QuickSave, SAVE_STATE, SAVE_STEP } from '../../../src/packs/rop3/ui/quicksave.js';
-import { createRoP3SavesAdapter } from '../../../src/packs/rop3/ui/saves.js';
+import { advanceRoP3Audio, createRoP3AudioAdapter, initialRoP3AudioState } from '../../../src/packs/rop3/application/audio-policy.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/adapters/boot.js';
+import { createMiniGame as createRoP3MiniGame } from '../../../src/packs/rop3/domain/minigames/index.js';
+import * as mini from '../../../src/packs/rop3/domain/minigames/index.js';
+import { MINI_ACT_BASE, pointTimePressKey } from '../../../src/packs/rop3/application/minigames/touch.js';
+import { decodeRoP3FunctionChunk, FUNCTION_WIDTHS_ROP3, ROP3_GEOMETRY } from '../../../src/packs/rop3/domain/opcode.js';
+import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/domain/patches/policy.js';
+import { loadRoP3Scenario } from '../../../src/packs/rop3/domain/scenario.js';
+import { getSwitchCharRop3, getSwitchEventRop3, getSwitchMissionRop3, getSwitchSelectRop3, setSwitchEventRop3 } from '../../../src/packs/rop3/domain/state.js';
+import { assertRoP3RouteWidths, ROP3_FUNCTION_ROUTES, ROP3_SKIP_STOP_OPS, ROP3_TRIGGER_GENERIC, ROP3_TRIGGER_OKKEY, ROP3_WAIT_KINDS, RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
+import * as W3 from '../../../src/packs/rop3/domain/world.js';
+import { collMainTapOutcome, endDscTapOutcome, endingTapOutcome, endingWindow, ROP3_COLLECTION_ACT_BASE, ROP3_COLLMAIN, ROP3_COLLMAIN_ROUTES, ROP3_ENDDSC, ROP3_ENDING_MENU } from '../../../src/packs/rop3/presentation/render/collection.js';
+import { ROP3_SEETIME_IMAGE, rop3SeeTimeDraws } from '../../../src/packs/rop3/presentation/render/effects.js';
+import { describeHudBandDraw, describeHudSituationDraw, hudBandRect, hudZoneMap, paintRoP3HudBand, ROP3_HUD_ACT_TO_KEY, ROP3_HUD_KEY_SEMANTICS, ROP3_HUD_LCD, ROP3_HUD_LEGACY_SOFTKEYS, ROP3_HUD_SITU } from '../../../src/packs/rop3/presentation/render/hud.js';
+import { hudTapKey } from '../../../src/packs/rop3/domain/hud-input.js';
+import { createGmUiMachine, createPaperMachine, describeGameMenuFrameDraw, gameMenuActOutcome, gameMenuTabSnap, GM_UI_COUNTING, GM_UI_TRANSITIONS, gmBackdropAlphaPct, gmCaption, isMovableSelect, isMovingPaperMot, PAPER_CHAIN, ROP3_ACT_BASE, ROP3_GM_TABS, ROP3_GM_TD_PAGES, ROP3_TAB_VARIANTS, rop3HelpTap, tabStripHitMap } from '../../../src/packs/rop3/presentation/render/menu.js';
+import { describeMiniMapDraw, describeMissionDraw, describeTimeLineDraw, leafPagePlan, miniMapTapOutcome, missionKeyOutcome, missionTapOutcome, missionWindow, refuseActivation, ROP3_CHAR_ACTS, ROP3_EXCLUDED_SURFACES, ROP3_FLOOR_MAP_CNT, ROP3_KEYWORD_ACTS, ROP3_LEAF_PAGE_TABLE, ROP3_MINIMAP, ROP3_MISSION, ROP3_QUITGAME_TAP, ROP3_TIMELINE, timelineBankIdx, timelineKeyProcOutcome, timelineSetCurPage, timelineTapOutcome } from '../../../src/packs/rop3/presentation/render/secondary.js';
+import { getMaxFrame3 as __imp_3_getMaxFrame3, parseSpriteRecord3 as __imp_2_parseSpriteRecord3 } from '../../../src/packs/rop3/presentation/render/sprite.js';
+import { initialRoP3TitleState, stepRoP3Title, titleDrawPhase, titleKeyPress } from '../../../src/packs/rop3/presentation/render/title.js';
+import { loadRoP3Catalogs } from '../../../src/packs/rop3/domain/data/catalogs.js';
+import * as c3 from '../../../src/packs/rop3/domain/data/catalogs.js';
+import { getMaxFrame3 as __imp_1_getMaxFrame3, parseSpriteRecord3 as __imp_0_parseSpriteRecord3 } from '../../../src/packs/rop3/domain/data/sprites.js';
+import { ACT_BASE, createRoP3Stu, decodeTouchLayout, TOUCH_PRESS } from '../../../src/packs/rop3/domain/data/touch-layout.js';
+import { createRoP3MenuAdapter } from '../../../src/packs/rop3/presentation/ui/index.js';
+import { createYesNo, keyPressPopupMsg, ROP3_POPUP_MSG, tapYesNo } from '../../../src/packs/rop3/presentation/ui/popup.js';
+import { createRoP3QuickSaveMachine, QUICKSAVE_POPUP_WIDTH_BUSY, QUICKSAVE_POPUP_WIDTH_DONE, requestRoP3QuickSave, SAVE_STATE, SAVE_STEP } from '../../../src/packs/rop3/presentation/ui/quick-save.js';
+import { createRoP3SavesAdapter } from '../../../src/packs/rop3/presentation/ui/saves.js';
 import { applyAnchor } from '../../../src/platform/primitives/anchors.js';
 import { installHostGestureBoundary, observeHostLayout } from '../../../src/ui/gesture-gate.js';
 import { drain, loadWorld, newSession } from '../../fixtures/rop3-routes/lib.mjs';
@@ -325,7 +325,7 @@ await __suiteDescribe("rop3-shell-ingame", async () => {
  *
  *  Every hit rect under test is RESOLVED FROM THE REAL DECODED td/ BANK
  *  (public/assets3/shell-records.json, exact-EOF decoder in
- *  src/packs/rop3/resources/touch-layout.js) — the structural rule that RoP2's
+ *  src/packs/rop3/domain/data/touch-layout.js) — the structural rule that RoP2's
  *  hardcoded zone constants must be replaced by the data bank. Sprite cell
  *  counts for the two animation machines come from the REAL parsed
  *  s/SPR_GM_UP / s/SPR_GM_P records (public/assets3/sprites.json).
@@ -2430,7 +2430,7 @@ test('select countdown: 10 s armed -> times out with < 1 s left (drawSTimer floo
 });
 
 test('select Up/Down WRAP like MenuFrame_shiftRow @0x7784c (Unicorn key_boundaries); none -> row 0; answered rejects', async () => {
-  const { createRoP3SelectAdapter } = await import("../../../src/packs/rop3/ui/select.js");
+  const { createRoP3SelectAdapter } = await import("../../../src/packs/rop3/presentation/ui/select.js");
   // EventMgr_KeyPressed(-1 UP / -2 DOWN) on the real guest (codex native-probes key_boundaries)
   const NATIVE = [[3, 0, 'up', 2], [3, 0, 'down', 1], [3, 1, 'up', 0], [3, 1, 'down', 2], [3, 2, 'up', 1], [3, 2, 'down', 0], [3, 3, 'up', 0], [3, 3, 'down', 0],
     [2, 0, 'up', 1], [2, 0, 'down', 1], [2, 1, 'up', 0], [2, 1, 'down', 0], [2, 2, 'up', 0], [2, 2, 'down', 0]];
@@ -3002,13 +3002,13 @@ await __suiteDescribe("rop3-volume-saveui-faithful", async () => {
  *      policy (init 5, `mov r1,#5 @0x53d70` — the gate-true alt pinning 1 was
  *      REJECTED: unresolved phone-only gate, no browser on/off-volume mode,
  *      5*20 = 100 keeps the factory default full) and assigns `.volume` on
- *      every play + live-apply on change (src/packs/rop3/core/audio-policy.js applyVolume +
+ *      every play + live-apply on change (src/packs/rop3/application/audio-policy.js applyVolume +
  *      the @0x8a2a4 twin in handle()). Proof: tests/rop3-volume-path-built.js.
  *  V-B FIXED (was: NO PACK-3 VOLUME CHAIN): native row 0 -> OptMainMenu_setValue
  *      @0x53cb4 -> SM_SetVolume @0x8a27c (store + live apply); rows 1/2 gates.
  *      Port: the reducer reads the options event (row 0 stores, rows 1/2
  *      toggle bgmEnabled/sfxEnabled, rows 3..9 hit the DEFAULT arm @0x53d40);
- *      adapter.handleOptionRow + src/packs/rop3/core/options.js own the act->row
+ *      adapter.handleOptionRow + src/packs/rop3/domain/options.js own the act->row
  *      decode, tap cycles and the sob persistence lane (profile envelope
  *      options[0..2]). The rop3LeafTap mount is the REPORTED one-line app.js
  *      diff (app.js is sibling-owned, not edited here).
@@ -3124,9 +3124,9 @@ test('native factory default: row 0 := 5 (alternate path pins 1, gate OPEN)', ()
 /* --------------------- V-A/V-B: volume chain (FIXED) --------------------- */
 
 test('V-A FIXED: every pack-3 BGM/SFX play carries the level x20, row-0 change live-applies', () => {
-  const audioSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'core', 'audio-policy.js'), 'utf8');
+  const audioSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'application', 'audio-policy.js'), 'utf8');
   assert.ok(/\.volume =/.test(audioSrc), 'the adapter assigns el.volume (per-play @0x8a2c4 applier + @0x8a2a4 twin)');
-  const gameSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'core', 'vm.js'), 'utf8');
+  const gameSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'application', 'vm.js'), 'utf8');
   assert.equal(gameSrc.includes('.volume'), false, 'the VM still never touches volume — scale 0x8a2c4 is the SM layer');
   // Default level 5: full blast, as the native @0x8a2e0 scale says (5*20 = 100).
   const probe = { loop: false, volume: 0.75, play() { return Promise.resolve(); }, pause() {} };
@@ -3161,23 +3161,23 @@ test('V-B FIXED: the options chain exists port-side — setValue rows 0/1/2, gat
   // The leaf row handler + persistence lane modules exist in src/ui/rop3.
   const adapter = createRoP3AudioAdapter({ publish: () => {}, createPlayer: () => null });
   assert.equal(typeof adapter.handleOptionRow, 'function', 'opt-leaf act -> setValue -> store/gate (the @0x53cb4 reader)');
-  const optSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'core', 'options.js'), 'utf8');
+  const optSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'domain', 'options.js'), 'utf8');
   assert.ok(optSrc.includes('OPTION_LANE_DEFAULTS'), 'sob lane module (profile envelope options[0..2], _iOptionSel mirror)');
   // The leaf arm (the one-line diff the fix job reported) is APPLIED at
   // integration: rop3LeafTap dispatches `kind === 'opt'` acts to
   // rop3Host.audio.handleOptionRow(act, rop3Host.saves) ahead of its generic
   // fall-through. Move back means: the mount line is gone and the opt leaf's
   // taps fall through to `act:<n>` again — rows dead, level never applied.
-  const nbSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'host', 'notebook.js'), 'utf8');
-  const shellSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'host', 'menus-shell.js'), 'utf8');
-  const rop2Src = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop2', 'host', 'options.js'), 'utf8');
+  const nbSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'adapters', 'notebook.js'), 'utf8');
+  const shellSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'adapters', 'menus-shell.js'), 'utf8');
+  const rop2Src = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop2', 'adapters', 'options.js'), 'utf8');
   assert.ok(rop2Src.includes('c.state.session.host.audio.setBgmEnabled'), 'pack-2 gate stays as built');
   // [rop3-parity-title-menu] the opt leaf is natively a NAVIGATION page:
   // OptMainMenu_select @0x556d0 (jump table @0x556ec: row 0 -> @0x55740
   // OptSndMenu_OnMsgOpen, row 1 -> @0x55700 OptGrpMenu, row 2 -> @0x55748
   // OptSpdMenu, row 3 -> keyLR(9) 진동); the cells change on the Sound page
   // (OptSndMenu_KeyPressed @0x59a9c -> keyLR @0x53e1c -> setValue @0x53cb4).
-  // The leaf now runs that machine (src/packs/rop3/render/optmenu.js, Unicorn
+  // The leaf now runs that machine (src/packs/rop3/presentation/render/option-menu.js, Unicorn
   // vectors in tests/rop3-parity-title-menu.test.js) and the host maps the
   // SM_SetVolume / SM_SetPlayBGM / SM_SetPlayEff trace onto the same
   // options events the row handler used.
@@ -3196,7 +3196,7 @@ test('MATCH V-C: single shared level natively — rows 1/2 are gates, and fade i
   // Native: BGM thunk shares the SFX tail (pinned above); rows 1/2 store
   // booleans (subs/movne + strb bodies), so no second level exists to port.
   assert.equal(WORDS.volume.perPlay.shared.startsWith('BGM thunk'), true, 'fixture records the shared tail');
-  const audioSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'core', 'audio-policy.js'), 'utf8');
+  const audioSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'application', 'audio-policy.js'), 'utf8');
   assert.equal(/fade/i.test(audioSrc), false, 'port has no fade either — match (provisional: no ramp code in the SM play tails)');
 });
 
@@ -3246,7 +3246,7 @@ test('S3 FIXED (was: SYS-ROW WRONG MESSAGE): sys save row / mode-0 path opens bu
 
   // The sys-row save arm lives in the menus-shell lane: the reported one-line
   // diff swaps the call to rop3Host.saves.requestQuickSave.
-  const shellSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'host', 'menus-shell.js'), 'utf8');
+  const shellSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'adapters', 'menus-shell.js'), 'utf8');
   assert.ok(shellSrc.includes("if (row?.action === 'save')"), 'sys-row save arm exists in menus-shell.js');
   // move back means: mode-0 save opens msg 0x12 instead of 0x10, showing collection text on manual save (S3 back).
 });

@@ -2,22 +2,22 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { getSwitchEnd } from '../../../src/platform/classic/profile.js';
 import { setSwitchEvent } from '../../../src/platform/classic/state.js';
-import { createRoP4Boot } from '../../../src/packs/rop4/host/boot.js';
-import { condFuncRefs, reachableTransitions, resolveEvtIdx } from '../../../src/packs/rop4/core/events.js';
-import { colAniOf, doorsOf, findOp80Targets, zonesOf } from '../../../src/packs/rop4/core/map-file.js';
-import { FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/core/opcode.js';
-import { decodeRoP4Function, loadRoP4Scenario } from '../../../src/packs/rop4/core/scenario.js';
-import { decodeRoP4MapFile } from '../../../src/packs/rop4/core/scene.js';
-import { ROP4_ENDING_LAYOUT } from '../../../src/packs/rop4/core/state.js';
-import { createTitleFlow, ROP4_FRAME_CLASSES, ROP4_GALLERY_TABS, ROP4_MENUFRAME_ENTRIES, ROP4_TITLE_ROW_TARGETS } from '../../../src/packs/rop4/core/titleflow.js';
-import { ROP4_FUNCTION_ROUTES, RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { UISCENE_BLOB_ROP4 } from '../../../src/packs/rop4/render/controls.js';
-import { advanceGameOver, createUnlockState, creditsReachable, ROP4_CREDITS_PAIRED_ID, ROP4_DRAW_GAMEOVER_ADDR, ROP4_FREE_GAMEOVER_ADDR, ROP4_GAMEOVER_DEF_ASSET, ROP4_GAMEOVER_IMG_ASSET, ROP4_GAMEOVER_MAX_COLUMN, ROP4_GAMEOVER_RELEASED, ROP4_LOAD_GAMEOVER_ADDR, RoP4EndingScreen } from '../../../src/packs/rop4/render/endingscreen.js';
-import { decodeCharmap, decodeIndex, decodeTextBank } from '../../../src/packs/rop4/render/font.js';
+import { createRoP4Boot } from '../../../src/packs/rop4/adapters/boot.js';
+import { condFuncRefs, reachableTransitions, resolveEvtIdx } from '../../../src/packs/rop4/domain/events.js';
+import { colAniOf, doorsOf, findOp80Targets, zonesOf } from '../../../src/packs/rop4/domain/map-file.js';
+import { FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/domain/opcode.js';
+import { decodeRoP4Function, loadRoP4Scenario } from '../../../src/packs/rop4/domain/scenario.js';
+import { decodeRoP4MapFile } from '../../../src/packs/rop4/domain/scene.js';
+import { ROP4_ENDING_LAYOUT } from '../../../src/packs/rop4/domain/state.js';
+import { createTitleFlow, ROP4_FRAME_CLASSES, ROP4_GALLERY_TABS, ROP4_MENUFRAME_ENTRIES, ROP4_TITLE_ROW_TARGETS } from '../../../src/packs/rop4/application/title-flow.js';
+import { ROP4_FUNCTION_ROUTES, RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
+import { UISCENE_BLOB_ROP4 } from '../../../src/packs/rop4/presentation/render/controls.js';
+import { advanceGameOver, createUnlockState, creditsReachable, ROP4_CREDITS_PAIRED_ID, ROP4_DRAW_GAMEOVER_ADDR, ROP4_FREE_GAMEOVER_ADDR, ROP4_GAMEOVER_DEF_ASSET, ROP4_GAMEOVER_IMG_ASSET, ROP4_GAMEOVER_MAX_COLUMN, ROP4_GAMEOVER_RELEASED, ROP4_LOAD_GAMEOVER_ADDR, RoP4EndingScreen } from '../../../src/packs/rop4/presentation/render/ending-screen.js';
+import { decodeCharmap, decodeIndex, decodeTextBank } from '../../../src/packs/rop4/presentation/render/font.js';
 import { asciiCell, blockStats, cellBytes, GLYPHMAP_GRID_HYPOTHESIS, hangulDecompose, specialCell } from '../../helpers/rop4-glyphmap.js';
-import { childPixelIndex, CONTAINER_MAX_CHILDREN, decodeChild, decodeChildToRgba, decodeContainer, rgb565ToRgb, TRANSPARENT_KEY_565 } from '../../../src/packs/rop4/render/image-codec.js';
-import { bankAssetForOp80, bankImageGroupUrl, expandStagedChild, loadBankImageGroup, loadSceneImageGroup, loadScenePixels, nonPixelForCall, pixelAssetsForCall, resolveCallPixels, ROP4_BANK_IMAGE_BASE, ROP4_BANK_IMAGES_FORMAT, ROP4_IMAGE_ASSET_FORMAT, ROP4_IMAGES_MANIFEST_FORMAT, ROP4_SCENE_IMAGES_FORMAT, sceneBgPixelAsset, sceneImageGroupUrl, scenePixelAssetUrl, stagedPixelIndex, transparentKey } from '../../../src/packs/rop4/render/images.js';
-import { buildRoP4RoomDrawList, ROP4_DRAWLIST_FORMAT } from '../../../src/packs/rop4/render/scene.js';
+import { childPixelIndex, CONTAINER_MAX_CHILDREN, decodeChild, decodeChildToRgba, decodeContainer, rgb565ToRgb, TRANSPARENT_KEY_565 } from '../../../src/packs/rop4/presentation/render/image-codec.js';
+import { bankAssetForOp80, bankImageGroupUrl, expandStagedChild, loadBankImageGroup, loadSceneImageGroup, loadScenePixels, nonPixelForCall, pixelAssetsForCall, resolveCallPixels, ROP4_BANK_IMAGE_BASE, ROP4_BANK_IMAGES_FORMAT, ROP4_IMAGE_ASSET_FORMAT, ROP4_IMAGES_MANIFEST_FORMAT, ROP4_SCENE_IMAGES_FORMAT, sceneBgPixelAsset, sceneImageGroupUrl, scenePixelAssetUrl, stagedPixelIndex, transparentKey } from '../../../src/packs/rop4/presentation/render/images.js';
+import { buildRoP4RoomDrawList, ROP4_DRAWLIST_FORMAT } from '../../../src/packs/rop4/presentation/render/scene.js';
 import { ROOT as __imp_0_ROOT } from '../../helpers/rop4-ui-assets.js';
 import { makeHost } from '../../helpers/rop4-ui-host.js';
 import assert from 'node:assert/strict';
@@ -641,7 +641,7 @@ await __suiteDescribe("rop4-font", async () => {
  *  from assets 1683/1684 via `SDKUtils::loadMXFont @0x77698`). They are a
  *  high-byte codepoint map (charmap), per-language UTF-16BE system-text
  *  banks (t_en/t_ko), and a 20-byte-entry table of UNKNOWN semantics
- *  (index) — see `src/packs/rop4/render/font.js` for the per-record evidence.
+ *  (index) — see `src/packs/rop4/presentation/render/font.js` for the per-record evidence.
  */
 
 
@@ -1039,9 +1039,9 @@ test('rop4 frameadj-decode: eye draw gate reads [0x10C]; port fails closed by na
   // No evm writer binary-wide (whole-image scan in frameadj-chain.md §5:
   // every +0x10c store hits DSPMenu/Sound/UI/MiniGame/GameImpl/Network —
   // never evm), so the port can only fail closed, naming the word:
-  const fx = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'render', 'effect-sprites.js'), 'utf8');
+  const fx = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'presentation', 'render', 'effect-sprites.js'), 'utf8');
   assert.ok(fx.includes("'cell10C', '@0x819ec'"), 'eyeRecordGate requires cell10C live, naming @0x819ec');
-  const boot = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'boot.js'), 'utf8');
+  const boot = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'adapters', 'boot.js'), 'utf8');
   assert.ok(boot.includes('@0x819ec'), 'boot eye skip names @0x819ec');
 });
 });
@@ -1087,10 +1087,10 @@ test('framehost: boot fps is the default speed byte (30) and optionAllSetting re
 const src = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
 test('host modules: SFX range, DrawMapSetBack gate, cancel-as-release, HUD pump period', () => {
-  const audio = src('src/packs/rop4/host/audio-bridge.js');
-  const surfaces = src('src/packs/rop4/host/surfaces.js');
-  const input = src('src/packs/rop4/host/input-bridge.js');
-  const hud = src('src/packs/rop4/host/hud-controller.js');
+  const audio = src('src/packs/rop4/adapters/audio-bridge.js');
+  const surfaces = src('src/packs/rop4/adapters/surfaces.js');
+  const input = src('src/packs/rop4/adapters/input-bridge.js');
+  const hud = src('src/packs/rop4/adapters/hud-controller.js');
   assert.ok(!/<= 0x150\b/.test(audio), 'no BGM test with the 0x150 range');
   assert.match(audio, /if \(bg >= 0 && bg <= 0x15\) \{/);
   assert.match(surfaces, /function mapSetBackWanted\(host\) \{[\s\S]{0,400}?Boolean\(s\?\.game\?\.mapSetBack4\)[\s\S]{0,240}?hudF\.state === 3;/);
@@ -1100,11 +1100,11 @@ test('host modules: SFX range, DrawMapSetBack gate, cancel-as-release, HUD pump 
   assert.match(hud, /createDynamicIntervalLoop\(\{/);
   assert.match(hud, /function rop4HudTick\(\)/);
   assert.ok(!/setInterval\(rop4HudTick, 25\)/.test(hud));
-  assert.match(src('src/packs/rop4/ui/frontmount.js'), /fe\.host\.optionAllSetting\(\)/);
+  assert.match(src('src/packs/rop4/presentation/ui/front-mount.js'), /fe\.host\.optionAllSetting\(\)/);
 });
 
 test('frontmount: letterbox-bar pointers reach the frame handlers; handlers never throw out of the listener', () => {
-  const fm = src('src/packs/rop4/ui/frontmount.js');
+  const fm = src('src/packs/rop4/presentation/ui/front-mount.js');
   for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) assert.match(fm, new RegExp(`add\\(document, '${t}', onBar\\(`));
   assert.match(fm, /(?:const onDown = guarded\(onDownRaw\)|S\.onDown = fmGuarded\(S, fmOnDownRaw\))/);
   assert.match(fm, /(?:const onUp = guarded\(onUpRaw\)|S\.onUp = fmGuarded\(S, fmOnUpRaw\))/);
@@ -1141,10 +1141,10 @@ await __suiteDescribe("rop4-gameover-release", async () => {
  *   the mode-2 immediate-free arm (`b @0x809a0 @0x809ec`) is unreachable
  *   from LoadGameOver. So: who writes 0xFF is FreeGameOver, when is after
  *   the column pump rolls past 3.
- * - PORT: `resolveGameOver` (`src/packs/rop4/core/vm.js`) models exactly that
+ * - PORT: `resolveGameOver` (`src/packs/rop4/application/vm.js`) models exactly that
  *   release (busy := 0xFF, column cleared, `gameoverResolve` effect, same
  *   chunk resumes so the scripted op111 unlock runs live). Host callers:
- *   `resolveGameover` (`src/packs/rop4/host/boot.js`:753) and `confirmGameOver`
+ *   `resolveGameover` (`src/packs/rop4/adapters/boot.js`:753) and `confirmGameOver`
  *   (`src/app.js`:9352).
  *
  * Control group (the three that arrive — endings 37/38/39): gallery chunks
@@ -1491,7 +1491,7 @@ test('rop4 gameover: gallery ending auto-presents through the boot drain', async
 });
 
 test('rop4 gameover: death route parks the id-independent overlay, resolves to op111 live, presents, continues', async () => {
-  const { gainItem4, selectItem4 } = await import("../../../src/packs/rop4/core/inventory.js");
+  const { gainItem4, selectItem4 } = await import("../../../src/packs/rop4/domain/inventory.js");
   const boot = await createRoP4Boot({ fetchJson, canvas: null });
   boot.enterScene(7);
   const entered = boot.runToIdle({});
@@ -1548,13 +1548,13 @@ test('rop4 gameover: death route parks the id-independent overlay, resolves to o
 /* --- RoP4 gameover acknowledge surface (gameover job) ---
  * The canvas had no gameover branch: taps during the op26 hold fell to the
  * room-tap dispatch (event-busy throw, parked forever). The surface is pure
- * (`src/packs/rop4/render/gameover.js`): fullscreen acknowledge in logical
+ * (`src/packs/rop4/presentation/render/game-over.js`): fullscreen acknowledge in logical
  * 400x240 (title-touch precedent — no native comp compares on this path),
  * stroke-only draw records, staged sprite binding cited, never invented.
  * No image is ever opened here (rects, words, effects only). */
 
 test('rop4 gameover surface: layout is the fullscreen logical rect with the staged binding', async () => {
-  const m = await import("../../../src/packs/rop4/render/gameover.js");
+  const m = await import("../../../src/packs/rop4/presentation/render/game-over.js");
   assert.deepEqual(m.ROP4_GAMEOVER_LOGICAL, { w: 400, h: 240 });
   const layout = m.layoutRoP4Gameover();
   assert.equal(layout.overlay, 'gameover');
@@ -1580,8 +1580,8 @@ test('rop4 gameover surface: layout is the fullscreen logical rect with the stag
 });
 
 test('rop4 gameover surface: hit-test derives from the measured rect, dispatch words pinned', async () => {
-  const m = await import("../../../src/packs/rop4/render/gameover.js");
-  const { touchInRegion4 } = await import("../../../src/packs/rop4/render/controls.js");
+  const m = await import("../../../src/packs/rop4/presentation/render/game-over.js");
+  const { touchInRegion4 } = await import("../../../src/packs/rop4/presentation/render/controls.js");
   const layout = m.layoutRoP4Gameover();
   const r = layout.acknowledge.rect;
   // Rect-relative derivation (pack-4 rule): the probe point is the rect
@@ -1606,7 +1606,7 @@ test('rop4 gameover surface: hit-test derives from the measured rect, dispatch w
 });
 
 test('rop4 gameover surface: draw records are assertable, pixel-free, binding-carrying', async () => {
-  const m = await import("../../../src/packs/rop4/render/gameover.js");
+  const m = await import("../../../src/packs/rop4/presentation/render/game-over.js");
   const layout = m.layoutRoP4Gameover({ column: 1 });
   const desc = m.describeRoP4GameoverDraw(layout);
   assert.equal(desc.overlay, 'gameover');
@@ -1643,7 +1643,7 @@ test('rop4 gameover surface: native takes no input on the hold (reversal, byte-p
 });
 
 test('rop4 gameover surface: the in-game skip still refuses op26 (no back door)', async () => {
-  const { skipRefusedWait4, movieSkipArm4, SKIP_REFUSE_WAIT4 } = await import("../../../src/packs/rop4/render/controls.js");
+  const { skipRefusedWait4, movieSkipArm4, SKIP_REFUSE_WAIT4 } = await import("../../../src/packs/rop4/presentation/render/controls.js");
   assert.equal(skipRefusedWait4('gameover'), true, 'the host never pulses the VM for a gameover skip tap');
   assert.equal(movieSkipArm4(26), 'refuse', 'op26 carries the refuse arm @0x8697c');
   for (const w of ['route', 'dialogue', 'select', 'qte', 'minigame', 'itemPopup']) {
@@ -2073,7 +2073,7 @@ await __suiteDescribe("rop4-graph", async () => {
  *
  * Builds the static room graph (nodes = scenes 0..171, edges = every resolved
  * placement whose cond chunk reaches op80, one row per op80 site) from the
- * committed inputs (`src/packs/rop4/core/map-file.js` + `src/packs/rop4/core/events.js`
+ * committed inputs (`src/packs/rop4/domain/map-file.js` + `src/packs/rop4/domain/events.js`
  * resolution rule over RAW A-band dumps + the committed scenario fixture) and
  * answers boot-funnel reachability. Tallies are hard-coded from
  * `tests/fixtures/rop4-graph/{graph,reachability}.json` so content drift fails
@@ -2388,8 +2388,8 @@ const ROOT = path.join(path.dirname(fileURLToPath(__TESTS_URL)), '..');
 const P4BIN = fs.readFileSync(path.join(ROOT, '.analysis', 'rop4', 'native', 'libroomofprey4.arm32'));
 const FIX = JSON.parse(fs.readFileSync(
   path.join(ROOT, 'tests', 'fixtures', 'rop4-hub-faithful', 'hub.json'), 'utf8'));
-const APP = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'frontend-bridge.js'), 'utf8');
-const FRONTMOUNT = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'ui', 'frontmount.js'), 'utf8');
+const APP = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'adapters', 'frontend-bridge.js'), 'utf8');
+const FRONTMOUNT = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'presentation', 'ui', 'front-mount.js'), 'utf8');
 const u32 = (va) => P4BIN.readUInt32LE(va);
 const hx = (n) => `0x${n.toString(16)}`;
 const branchTarget = (va) => {
@@ -2499,7 +2499,7 @@ test('title menu (a) FIXED: every row dispatches to its catalogue target — 옵
   // row 1 (2,4) = CharMenu is the shipped frame object now (frames/charmenu.js, replayed by cm_* of tests/rop4-parity-notebook-frames.test.js): the
   // frame factory table of the front end carries it, so no ExternalFrame request (and no DOM hub screen) is made for frame 4
   assert.ok(!/showCharHub/.test(APP), 'the DOM hub screen is gone from the page');
-  assert.match(fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'ui', 'frontend.js'), 'utf8'), /\.\.\.COLLECT_FACTORIES/, 'row 1 (2,4) creates the CharMenu frame');
+  assert.match(fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'presentation', 'ui', 'frontend.js'), 'utf8'), /\.\.\.COLLECT_FACTORIES/, 'row 1 (2,4) creates the CharMenu frame');
   assert.deepEqual(ROP4_TITLE_ROW_TARGETS.map((t) => [t.frame, t.sub]),
     ROP4_MENUFRAME_ENTRIES.map((e) => [e.frame, e.sub]),
     'the dispatch table mirrors the 7-arm catalogue (PC+8 base @0xac0d0)');
@@ -3302,7 +3302,7 @@ await __suiteDescribe("rop4-images", async () => {
  *    `buildRoP4RoomDrawList` output — the room loads what it draws, and
  *    the renderer's draw-call contract is unchanged (format tag pinned,
  *    no edit to scene.js).
- *  - loader (`src/packs/rop4/render/images.js`): scene groups + bank groups +
+ *  - loader (`src/packs/rop4/presentation/render/images.js`): scene groups + bank groups +
  *    pixels load, every draw call of the funnel rooms (0/48/163) and of
  *    bank 459 resolves, scene 287 fail-closes as a scene key,
  *    bad shapes throw.

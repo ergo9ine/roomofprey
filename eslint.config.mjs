@@ -111,11 +111,11 @@ export default [
     languageOptions: { ...PARSER, globals: { ...globals.node } },
     rules: { ...STRICT_BUG_RULES },
   },
-  // The only stale directive left in a stamped file: src/packs/rop3/core is hashed into tests/fixtures/rop3-routes/vm-stamp.json, so deleting
+  // The only stale directive left in a stamped file: src/packs/rop3/{domain,application} is hashed into tests/fixtures/rop3-routes/vm-stamp.json, so deleting
   // the dead `eslint-disable-line no-shadow` comment would force `npm run rop3:regen` for zero behaviour. The rule is not enabled anywhere
   // (see the header), so the directive is inert; do not report it for this one file. Other files still report unused directives.
   {
-    files: ['src/packs/rop3/core/minigames/native.js'],
+    files: ['src/packs/rop3/domain/minigames/native.js'],
     linterOptions: { reportUnusedDisableDirectives: 'off' },
   },
   // Workflow-tool scripts (tools/rop-audit/*.workflow.js, also written by generate-workflow.mjs) are not plain modules: the tool runs the

@@ -6,12 +6,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 
-import { savePopupArmedTuple } from '../../../src/packs/rop1/core/player-actions.js';
-import { createMiniGameController } from '../../../src/packs/rop1/minigames/controller.js';
-import { MiniGameSession } from '../../../src/packs/rop1/minigames/session.js';
+import { savePopupArmedTuple } from '../../../src/packs/rop1/application/player-actions.js';
+import { createMiniGameController } from '../../../src/packs/rop1/presentation/minigames/controller.js';
+import { MiniGameSession } from '../../../src/packs/rop1/domain/minigames/session.js';
 import { createPatchPolicy } from '../../../src/platform/contracts/patch-policy.js';
-import { chooseTitleCheckpoint } from '../../../src/packs/rop1/host/title-front.js';
-import { QUICK_SLOT, createEnvelope, slotKey } from '../../../src/packs/rop1/core/saves.js';
+import { chooseTitleCheckpoint } from '../../../src/packs/rop1/adapters/title-front.js';
+import { QUICK_SLOT, createEnvelope, slotKey } from '../../../src/packs/rop1/application/saves.js';
 import { createRop1HostContext, disposeRop1HostContext } from '../../helpers/rop1-host-test-harness.js';
 
 const ROOT = path.resolve(import.meta.dirname, '../../..');
@@ -103,10 +103,10 @@ function checkCatalogIntegrity() {
   assert.equal(sourceIds.size, 403, 'src contains 403 distinct ROP1-B literals');
   assert.deepEqual([...catalogIds].filter((id) => !sourceIds.has(id)).sort(), [], '0 catalog IDs missing from src');
   assert.deepEqual([...sourceIds].filter((id) => !catalogIds.has(id)).sort(), [], '0 extra ROP1-B literals in src');
-  const hostText = walkJsFiles(path.join(ROOT, 'src/packs/rop1/host'))
+  const hostText = walkJsFiles(path.join(ROOT, 'src/packs/rop1/adapters'))
     .map((file) => fs.readFileSync(file, 'utf8')).join('\n');
   const unquoted = byCategory('ungated_app_js').filter((entry) => !quotedIn(hostText, entry.id));
-  assert.deepEqual(unquoted.map((entry) => entry.id), [], 'all 126 ungated_app_js IDs are quoted in src/packs/rop1/host/*.js');
+  assert.deepEqual(unquoted.map((entry) => entry.id), [], 'all 126 ungated_app_js IDs are quoted in src/packs/rop1/adapters/*.js');
 }
 
 // ---------------------------------------------------------------------------

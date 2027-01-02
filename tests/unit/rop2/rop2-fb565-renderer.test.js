@@ -6,22 +6,22 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test, { describe, it } from 'node:test';
-import { isRop2RendererImageError } from '../../../src/packs/rop2/host/state.js';
+import { isRop2RendererImageError } from '../../../src/packs/rop2/adapters/state.js';
 import {
   ROP2_FB_HEIGHT,
   ROP2_FB_WIDTH,
   Rop2Fb565,
   createRop2FbPresenter,
   createRop2Fb565ContextShim,
-} from '../../../src/packs/rop2/render/rop2-fb565.js';
+} from '../../../src/packs/rop2/presentation/render/rop2-fb565.js';
 import {
   dmDrawRectRGB,
   dmFillRectAlphaRGB,
   dmFillRectBlendingRGB,
   dmFillRectRGB,
   rop2ArrayFb565,
-} from '../../../src/packs/rop2/render/prim565.js';
-import { Rop2Renderer } from '../../../src/packs/rop2/render/rop2-renderer.js';
+} from '../../../src/packs/rop2/presentation/render/prim565.js';
+import { Rop2Renderer } from '../../../src/packs/rop2/presentation/render/rop2-renderer.js';
 import { Fb565, isImage565 } from '../../../src/platform/render565/index.js';
 
 const ROOT = new URL('../../../', import.meta.url);

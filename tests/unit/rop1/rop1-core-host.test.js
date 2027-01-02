@@ -1,48 +1,48 @@
 // Consolidated unit suite (15 source files): tests/unit/rop1/rop1-core-host.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { cursorCollisionRect, rectsOverlapInclusive } from '../../../src/packs/rop1/core/cursor-geometry.js';
-import { trackNativeNotebookColor } from '../../../src/packs/rop1/core/native-notebook-color.js';
-import { clearUse, eligibleRoomEdge, hitTest, inspectAt, isRoomIdle, resetUseActor, resolveSceneLayout, ROOM_EDGE_BAND, ROOM_EDGE_PRIORITY, spriteCollisionRect } from '../../../src/packs/rop1/core/player-actions.js';
+import { cursorCollisionRect, rectsOverlapInclusive } from '../../../src/packs/rop1/domain/cursor-geometry.js';
+import { trackNativeNotebookColor } from '../../../src/packs/rop1/domain/native-notebook-color.js';
+import { clearUse, eligibleRoomEdge, hitTest, inspectAt, isRoomIdle, resetUseActor, resolveSceneLayout, ROOM_EDGE_BAND, ROOM_EDGE_PRIORITY, spriteCollisionRect } from '../../../src/packs/rop1/application/player-actions.js';
 import { getSwitchEvent, insertItem } from '../../../src/platform/classic/state.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { checkMapEdgeRoP2, cursorMoveToRoP2, hitTestRoP2, ROP2_CURSOR_COLLISION, ROP2_DP, ROP2_EDGE_NONE, ROP2_EDGE_PRIORITY, ROP2_EVENT_NONE, ROP2_TRIGGER_ENTRY, ROP2_TRIGGER_OK, rop2MapViewRect, screenToWorldRoP2 } from '../../../src/packs/rop2/core/cursor.js';
-import { checkMapEdgeRoP3, cursorMoveToRoP3, hitTestRoP3, ROP3_CURSOR_COLLISION, ROP3_DP, ROP3_EDGE_NONE, ROP3_EDGE_PRIORITY, ROP3_TRIGGER_ENTRY, ROP3_TRIGGER_OK, rop3MapViewRect, screenToWorldRoP3 } from '../../../src/packs/rop3/core/cursor.js';
-import { OPT_FIRST_CELLS, OPT_SAVE_BYTES } from '../../../src/packs/rop3/core/saves.js';
-import { createRoP3SavesAdapter } from '../../../src/packs/rop3/ui/saves.js';
-import { cursorTapAction4, dragCursor4, makeCursor4, pressCursor4, tapPlacement } from '../../../src/packs/rop4/core/events.js';
-import { tapAction4 } from '../../../src/packs/rop4/core/input.js';
-import { CHECK_PHASES_ROP4, colAniOf, CURSOR_COL_ROP4, cursorRect4, doorsOf, TRIGGER_OK_ROP4, zonesOf } from '../../../src/packs/rop4/core/map-file.js';
-import { DEFAULT_ROP4_PATCH_POLICY } from '../../../src/packs/rop4/core/patches/policy.js';
-import { createFrontMount } from '../../../src/packs/rop4/ui/frontmount.js';
-import { createRop4FrontendBridge } from '../../../src/packs/rop4/host/frontend-bridge.js';
-import { rop2OnAppHide, rop2OnAppShow, rop2Pump } from '../../../src/packs/rop2/host/frame-loop.js';
-import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
-import { openRoP2Notebook } from '../../../src/packs/rop2/host/inspect-console.js';
-import { createRop3FrameLoopHost } from '../../../src/packs/rop3/host/frame-loop.js';
-import { createRop3HostState } from '../../../src/packs/rop3/host/state.js';
-import { createPageHooks } from '../../../src/packs/rop4/ui/page-hooks.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { checkMapEdgeRoP2, cursorMoveToRoP2, hitTestRoP2, ROP2_CURSOR_COLLISION, ROP2_DP, ROP2_EDGE_NONE, ROP2_EDGE_PRIORITY, ROP2_EVENT_NONE, ROP2_TRIGGER_ENTRY, ROP2_TRIGGER_OK, rop2MapViewRect, screenToWorldRoP2 } from '../../../src/packs/rop2/domain/cursor.js';
+import { checkMapEdgeRoP3, cursorMoveToRoP3, hitTestRoP3, ROP3_CURSOR_COLLISION, ROP3_DP, ROP3_EDGE_NONE, ROP3_EDGE_PRIORITY, ROP3_TRIGGER_ENTRY, ROP3_TRIGGER_OK, rop3MapViewRect, screenToWorldRoP3 } from '../../../src/packs/rop3/domain/cursor.js';
+import { OPT_FIRST_CELLS, OPT_SAVE_BYTES } from '../../../src/packs/rop3/domain/saves.js';
+import { createRoP3SavesAdapter } from '../../../src/packs/rop3/presentation/ui/saves.js';
+import { cursorTapAction4, dragCursor4, makeCursor4, pressCursor4, tapPlacement } from '../../../src/packs/rop4/domain/events.js';
+import { tapAction4 } from '../../../src/packs/rop4/application/input.js';
+import { CHECK_PHASES_ROP4, colAniOf, CURSOR_COL_ROP4, cursorRect4, doorsOf, TRIGGER_OK_ROP4, zonesOf } from '../../../src/packs/rop4/domain/map-file.js';
+import { DEFAULT_ROP4_PATCH_POLICY } from '../../../src/packs/rop4/domain/patches/policy.js';
+import { createFrontMount } from '../../../src/packs/rop4/presentation/ui/front-mount.js';
+import { createRop4FrontendBridge } from '../../../src/packs/rop4/adapters/frontend-bridge.js';
+import { rop2OnAppHide, rop2OnAppShow, rop2Pump } from '../../../src/packs/rop2/adapters/frame-loop.js';
+import { createRop2HostState } from '../../../src/packs/rop2/adapters/state.js';
+import { openRoP2Notebook } from '../../../src/packs/rop2/adapters/inspect-console.js';
+import { createRop3FrameLoopHost } from '../../../src/packs/rop3/adapters/frame-loop.js';
+import { createRop3HostState } from '../../../src/packs/rop3/adapters/state.js';
+import { createPageHooks } from '../../../src/packs/rop4/presentation/ui/page-hooks.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
-import { CURSOR_IMAGES_EXAMINE, CURSOR_IMAGES_FOOT, CURSOR_ITEM_ICON_ANCHOR, CURSOR_ITEM_ICON_GROUP, CURSOR_SPRITE_EXAMINE, CURSOR_SPRITE_FOOT, cursorSpriteParts, describeCursor, resolveCursorMode } from '../../../src/packs/rop1/render/native-cursor.js';
+import { CURSOR_IMAGES_EXAMINE, CURSOR_IMAGES_FOOT, CURSOR_ITEM_ICON_ANCHOR, CURSOR_ITEM_ICON_GROUP, CURSOR_SPRITE_EXAMINE, CURSOR_SPRITE_FOOT, cursorSpriteParts, describeCursor, resolveCursorMode } from '../../../src/packs/rop1/presentation/render/native-cursor.js';
 import { keyedCanvas, Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { centerLaidOutPage, centerRevealedPage, dialogueLayout, exactIconAdvances, GAME_TICK_MS, rightAlignRevealedPage } from '../../../src/platform/classic/scene.js';
 import { layoutText } from '../../../src/platform/classic/text.js';
-import { TITLE_CADENCE_MS } from '../../../src/packs/rop1/render/title.js';
+import { TITLE_CADENCE_MS } from '../../../src/packs/rop1/presentation/render/title.js';
 import { viewportGeometry, worldToScreen } from '../../../src/platform/classic/viewport.js';
 import { bgmName } from '../../../src/resources/assets.js';
 import { getCharacterProfile, getItemName, getProfileName, getRowCount, loadCatalogs } from '../../../src/resources/catalogs.js';
-import { createEnvelope, fingerprintOf, loadGame, QUICK_SLOT, saveGame, slotKey } from '../../../src/packs/rop1/core/saves.js';
-import { createNativeMenu } from '../../../src/packs/rop1/ui/native-menu.js';
-import { escapeCancelDecision, hasRetainedUseTuple } from '../../../src/packs/rop1/host/minimap-hud.js';
-import { applyFocusModality, shouldShowNativeFocusRing } from '../../../src/packs/rop1/host/chrome-frame.js';
-import { chooseTitleCheckpoint, formatPlaytime } from '../../../src/packs/rop1/host/title-front.js';
-import { sanitizeOptionValues, unionEndingBytes } from '../../../src/packs/rop1/host/options-saves.js';
-import { advanceRevealWord, flatPageItems, slicePageForReveal } from '../../../src/packs/rop1/host/dialogue-reveal.js';
-import { resolveSecondaryReturn } from '../../../src/packs/rop1/host/menus-secondary.js';
-import { combineInstructionHashKeyRoute, itemNoticeKeyDecision, keyActionFor } from '../../../src/packs/rop1/host/input-router.js';
-import { nextTickAnchor } from '../../../src/packs/rop1/host/frame-loop.js';
+import { createEnvelope, fingerprintOf, loadGame, QUICK_SLOT, saveGame, slotKey } from '../../../src/packs/rop1/application/saves.js';
+import { createNativeMenu } from '../../../src/packs/rop1/presentation/ui/native-menu.js';
+import { escapeCancelDecision, hasRetainedUseTuple } from '../../../src/packs/rop1/adapters/minimap-hud.js';
+import { applyFocusModality, shouldShowNativeFocusRing } from '../../../src/packs/rop1/adapters/chrome-frame.js';
+import { chooseTitleCheckpoint, formatPlaytime } from '../../../src/packs/rop1/adapters/title-front.js';
+import { sanitizeOptionValues, unionEndingBytes } from '../../../src/packs/rop1/adapters/options-saves.js';
+import { advanceRevealWord, flatPageItems, slicePageForReveal } from '../../../src/packs/rop1/adapters/dialogue-reveal.js';
+import { resolveSecondaryReturn } from '../../../src/packs/rop1/adapters/menus-secondary.js';
+import { combineInstructionHashKeyRoute, itemNoticeKeyDecision, keyActionFor } from '../../../src/packs/rop1/adapters/input-router.js';
+import { nextTickAnchor } from '../../../src/packs/rop1/adapters/frame-loop.js';
 import { createRop1HostContext, disposeRop1HostContext, readRop1HostFile, ROP1_HOST_SOURCE_FILES } from '../../helpers/rop1-host-test-harness.js';
-import { SPLASH_CADENCE_MS } from '../../../src/packs/rop1/ui/native-startup-splash.js';
-import { isCurrentTerminalReceipt } from '../../../src/packs/rop1/ui/native-terminal-host.js';
+import { SPLASH_CADENCE_MS } from '../../../src/packs/rop1/presentation/ui/native-startup-splash.js';
+import { isCurrentTerminalReceipt } from '../../../src/packs/rop1/presentation/ui/native-terminal-controller.js';
 import { FIRST_CHAPTER_ROUTE } from '../../headless/first-chapter-data.mjs';
 import { createMockPorts } from '../../helpers/runtime-mock-ports.js';
 import { createPackRuntime } from '../../../src/runtime/runtime.js';
@@ -1069,8 +1069,8 @@ test('late secondary owner never paints after detach', async () => {
   const catalogs = loadCatalogs(JSON.parse(fs.readFileSync(new URL('../public/assets/catalogs.json', __TESTS_URL), 'utf8')));
   const {
     buildCharacterRows, createCharacterList, createMenuOwner,
-  } = await import("../../../src/packs/rop1/ui/native-secondary-menu.js");
-  const { characterListPlan, createRecordingAdapter, paintPlan } = await import("../../../src/packs/rop1/render/native-secondary-menu.js");
+  } = await import("../../../src/packs/rop1/presentation/ui/native-secondary-menu.js");
+  const { characterListPlan, createRecordingAdapter, paintPlan } = await import("../../../src/packs/rop1/presentation/render/native-secondary-menu.js");
   const states = new Array(25).fill(0);
   states[0] = 1;
   states[3] = 2;
@@ -1232,7 +1232,7 @@ test('guards preserved: modified/editable/composing/repeat/defaultPrevented neve
 });
 
 test('dispatch pins: hash route precedes mapped-null loss and acks once without leaks', async () => {
-  const source = readRop1HostFile('src/packs/rop1/host/keyboard-router.js');
+  const source = readRop1HostFile('src/packs/rop1/adapters/keyboard-router.js');
   const dispatchAt = source.indexOf('function handleDocumentKeyDown(');
   assert.ok(dispatchAt >= 0, 'document keydown dispatch present');
   const nullReturn = source.indexOf('if (!mapped) {', dispatchAt);
@@ -1511,7 +1511,7 @@ test('save/saving rules unchanged; acquisition queue stays OK-only (source-backe
   // Menu-owned acquisition queue: only confirm acknowledges; cancel and
   // every other key return without closing it. Pinned on the real host
   // source so a future edit cannot silently generalize it.
-  const source = readRop1HostFile('src/packs/rop1/host/keyboard-router.js');
+  const source = readRop1HostFile('src/packs/rop1/adapters/keyboard-router.js');
   const queueMarker = 'Menu-owned acquisition queue: one OK acknowledges one output';
   const queueAt = source.indexOf(queueMarker);
   assert.ok(queueAt >= 0, 'key-dispatch acquire-queue block present');
@@ -2732,7 +2732,7 @@ test('negative: removing production lastTick re-anchor breaks the resume asserti
   // lane source, and the SAME actual toggle with that assignment unable
   // to land (the excised-line seam) must fail the `lastTick === 0`
   // expectation while still toggling pause both ways.
-  const laneSource = readRop1HostFile('src/packs/rop1/host/minimap-hud.js');
+  const laneSource = readRop1HostFile('src/packs/rop1/adapters/minimap-hud.js');
   const fnAt = laneSource.indexOf('function onPauseClick(');
   assert.ok(fnAt >= 0, 'production pause toggle present');
   const body = laneSource.slice(fnAt, laneSource.indexOf('\n}\n', fnAt));
@@ -2814,7 +2814,7 @@ test('refusal guards never toggle: screen, quicksave, notebook, minimap', () => 
  * No VM source file edits; every mutation is an in-memory string.
  */
 
-const vmSource = fs.readFileSync(new URL('../src/packs/rop1/core/vm.js', __TESTS_URL), 'utf8');
+const vmSource = fs.readFileSync(new URL('../src/packs/rop1/application/vm.js', __TESTS_URL), 'utf8');
 
 function walk(node, fn) {
   if (!node || typeof node !== 'object') return;
@@ -2953,7 +2953,7 @@ test('negative: removing the swap paused-reset blocks the same actual consumer',
   // Causal pin: production swapSessionAction carries exactly one paused
   // reset; simulating its absence (the pre-swap pause leaking into the new
   // session) must block the SAME frameLoop consumer at zero steps.
-  const laneSource = readRop1HostFile('src/packs/rop1/host/session-actions.js');
+  const laneSource = readRop1HostFile('src/packs/rop1/adapters/session-actions.js');
   const fnAt = laneSource.indexOf('function swapSessionAction(');
   assert.ok(fnAt >= 0, 'production swapSessionAction present');
   const body = laneSource.slice(fnAt, laneSource.indexOf('\n}\n', fnAt));
@@ -3636,7 +3636,7 @@ test('explicit empty sequence is distinct from truly unavailable metadata', () =
 
 assert.equal(nextTickAnchor.length, 3, 'nextTickAnchor(lastTick, now, period) shape');
 assert.match(
-  readRop1HostFile('src/packs/rop1/host/frame-loop.js'),
+  readRop1HostFile('src/packs/rop1/adapters/frame-loop.js'),
   /export\s+function\s+nextTickAnchor/,
   'helper is exported from the frame-loop lane',
 );
@@ -4110,7 +4110,7 @@ test('D3 (FIXED): pack2 host honors the sprite hide rule — hidden sprites are 
   // pack-3 model (`enabled: shown !== false`). Reverting to a hardcoded
   // `enabled: true` re-tappables hidden sprites (real sites: scene 111
   // hides kind-3 index 2/event 9, scene 118 hides index 5/event 4).
-  const rop2Src = fs.readFileSync(new URL('../src/packs/rop2/host/world-input.js', __TESTS_URL), 'utf8');
+  const rop2Src = fs.readFileSync(new URL('../src/packs/rop2/adapters/world-input.js', __TESTS_URL), 'utf8');
   const seg = rop2Src.slice(rop2Src.indexOf('function buildRop2WorldShowMap'));
   const body = seg.slice(0, seg.indexOf('function buildRop2WorldObjList'));
   assert.ok(/opcode !== 36/.test(body), 'host folds op36 setShow effects (EventMgr_setObjScript @0x3f01c)');

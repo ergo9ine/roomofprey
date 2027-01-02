@@ -1,27 +1,27 @@
 // Consolidated unit suite (8 source files): tests/unit/rop1/rop1-render-host.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { hitTest, resolveSceneLayout } from '../../../src/packs/rop1/core/player-actions.js';
+import { hitTest, resolveSceneLayout } from '../../../src/packs/rop1/application/player-actions.js';
 import { decodeFunctionChunk } from '../../../src/platform/classic/script.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
-import * as P2 from '../../../src/packs/rop2/render/prim565.js';
-import * as P3 from '../../../src/packs/rop3/render/prim565.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
+import * as P2 from '../../../src/packs/rop2/presentation/render/prim565.js';
+import * as P3 from '../../../src/packs/rop3/presentation/render/prim565.js';
 import { applyInvertCount, deriveInvertedRgba, expand565, invert565, invertCountForSnapshot, pack565 as __imp_0_pack565, PROTECTED_565 } from '../../../src/platform/classic/background.js';
 import { ASCII_ADVANCE, ASCII_EXTENT, composeKoreanGlyphBytes, createBitmapFont, extentForChar, ICON_PIXEL_OFFSET, ICON_PRINTABLE_ADVANCE, isFontData, KOREAN_ADVANCE, KOREAN_EXTENT, KS_COUNT, ksIndexForPair, RFTC_LENGTH, RFTE_LENGTH, RFTK_LENGTH, RFTT_LENGTH, ROW_UNION, rowUnionOfAll } from '../../../src/platform/classic/font.js';
 import { paintNativeAlphaRect } from '../../../src/platform/classic/native-alpha.js';
-import { buildNativeChoicePlan, paintNativeChoice } from '../../../src/packs/rop1/render/native-choice.js';
-import { BACKDROP_DIM_ALPHA, backdropAlphaForCounter, CANCEL_GLYPH, COLORS as __imp_2_COLORS, confirmationPlan, deleteNoticePlan, DIM_ALPHA, drawFrameForCounter, ENDING_DETAIL, endingDetailPlan, endingGridPlan, HEADING_CONFIRM, HEADING_ENDING, mainMenuPlan, MENU_BACKDROP, NEW_HEADING, newGamePlan, NOTEBOOK_CONFIRM, NOTEBOOK_ENDING, paintMenuPlan, paintMenuPlanGuarded, prepareAndPaintMenu } from '../../../src/packs/rop1/render/native-title-menu.js';
+import { buildNativeChoicePlan, paintNativeChoice } from '../../../src/packs/rop1/presentation/render/native-choice.js';
+import { BACKDROP_DIM_ALPHA, backdropAlphaForCounter, CANCEL_GLYPH, COLORS as __imp_2_COLORS, confirmationPlan, deleteNoticePlan, DIM_ALPHA, drawFrameForCounter, ENDING_DETAIL, endingDetailPlan, endingGridPlan, HEADING_CONFIRM, HEADING_ENDING, mainMenuPlan, MENU_BACKDROP, NEW_HEADING, newGamePlan, NOTEBOOK_CONFIRM, NOTEBOOK_ENDING, paintMenuPlan, paintMenuPlanGuarded, prepareAndPaintMenu } from '../../../src/packs/rop1/presentation/render/native-title-menu.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { layoutText } from '../../../src/platform/classic/text.js';
 import { directionParts, loadSprites, safeDirectionParts } from '../../../src/resources/sprites.js';
-import { createNativeChoice } from '../../../src/packs/rop1/ui/native-choice.js';
-import { createNativeTitleMenu, describeControls, describeEndingDetail, describeEndingGrid, normalizeEndingSource } from '../../../src/packs/rop1/ui/native-title-menu.js';
+import { createNativeChoice } from '../../../src/packs/rop1/presentation/ui/native-choice.js';
+import { createNativeTitleMenu, describeControls, describeEndingDetail, describeEndingGrid, normalizeEndingSource } from '../../../src/packs/rop1/presentation/ui/native-title-menu.js';
 import { COLORS as __imp_1_COLORS, nativeAlpha565 } from '../../../tools/rop-audit/rop1-alpha-cpu-audit.mjs';
 import { createSoftwareCanvas, sha, stripPngGamma } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
 import { assertOverlayPaintReport, OVERLAY_PAINT_TARGETS } from '../../headless/overlay-paint.mjs';
-import { createPlacedSpriteTracker, normalizePlacedFrame } from '../../../src/packs/rop1/host/dialogue-reveal.js';
-import { chooseTitleCheckpoint, formatPlaytime } from '../../../src/packs/rop1/host/title-front.js';
-import { createEnvelope, QUICK_SLOT, slotKey } from '../../../src/packs/rop1/core/saves.js';
+import { createPlacedSpriteTracker, normalizePlacedFrame } from '../../../src/packs/rop1/adapters/dialogue-reveal.js';
+import { chooseTitleCheckpoint, formatPlaytime } from '../../../src/packs/rop1/adapters/title-front.js';
+import { createEnvelope, QUICK_SLOT, slotKey } from '../../../src/packs/rop1/application/saves.js';
 import { readRop1HostFile } from '../../helpers/rop1-host-test-harness.js';
 import { chromePath as resolveChromePath } from '../../helpers/chrome-path.mjs';
 import assert from 'node:assert/strict';
@@ -414,7 +414,7 @@ test('renderer scene paint converts only the background (sprites untouched)', as
 });
 
 test('host scene plumbing and renderer read the same invertCount field', () => {
-  const appSrc = readRop1HostFile('src/packs/rop1/host/room-paint.js');
+  const appSrc = readRop1HostFile('src/packs/rop1/adapters/room-paint.js');
   assert.ok(appSrc.includes('invertCount: invertCountForSnapshot(snap)'),
     'app buildSceneState must forward the cumulative count');
   const renderer = Object.create(Renderer.prototype);

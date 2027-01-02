@@ -241,7 +241,7 @@ export function isEnding6TerminalReady(ui) {
 
 /**
  * Native MAIN title rows mounted by the five-row main MenuFrame
- * (`src/packs/rop1/ui/native-title-menu.js` MAIN_ROW_SEQS: main-0..main-4).
+ * (`src/packs/rop1/presentation/ui/native-title-menu.js` MAIN_ROW_SEQS: main-0..main-4).
  */
 export const ENDING6_TITLE_MAIN_CONTROLS = Object.freeze(['main-0', 'main-1', 'main-2', 'main-3', 'main-4']);
 
@@ -354,7 +354,7 @@ export async function readEnding6CompletionSeam(page) {
 
 /**
  * Last painted native phase for kind-3 GO completion. Kinds 0/3 run
- * 0→1→7→8→9→completion (`src/packs/rop1/ui/native-gameover.js` setNextState).
+ * 0→1→7→8→9→completion (`src/packs/rop1/presentation/ui/native-game-over.js` setNextState).
  */
 export const ENDING6_FINAL_NATIVE_STATE = 9;
 

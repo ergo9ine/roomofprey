@@ -2,34 +2,34 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP2_PACK } from '../../../src/game/registry.js';
 import { setSwitchEvent } from '../../../src/platform/classic/state.js';
-import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
-import { checkMapEdgeRoP2, cursorCollisionRectRoP2, cursorInitRoP2, cursorMoveToRoP2, cursorSetMotRoP2, cursorStartPointRoP2, cursorStepRoP2, cursorVisualAfterRefreshRoP2, cursorVisualFrameRoP2, cursorVisualInitRoP2, edgeGateOpenRoP2, hitTestRoP2, rectsOverlapInclusiveRoP2, resolveWorldTapRoP2, ROP2_CURSOR_COLLISION, ROP2_DIR, ROP2_DP, ROP2_EDGE_BAND, ROP2_EDGE_NONE, ROP2_EDGE_PRIORITY, ROP2_EVENT_NONE, ROP2_TRIGGER_ENTRY, ROP2_TRIGGER_OK, rop2MapViewRect, screenToWorldRoP2, worldInputEnabledRoP2, worldToScreenRoP2 } from '../../../src/packs/rop2/core/cursor.js';
-import { createRoP2Options, cycleOption, ifChangeThenSave, synchOptions } from '../../../src/packs/rop2/core/options.js';
-import { createRoP2PatchPolicy, DEFAULT_ROP2_PATCH_POLICY, getActiveRoP2PatchPolicy, setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/core/patches/policy.js';
-import { createRop2SaveFlowsHost } from '../../../src/packs/rop2/host/save-flows.js';
-import { loadRoP2Scenario } from '../../../src/packs/rop2/core/scenario.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
-import { describeRoP2MenuDraw, ROP2_DRAW_BACK, rop2HelpPageLines } from '../../../src/packs/rop2/render/menu.js';
-import { describeRoP2NetManageDraw, describeRoP2OptMenuDraw, describeRoP2QuitConfirmDraw, paintRoP2SecondaryPlan, ROP2_OPTMENU, ROP2_QUIT_CONFIRM, validateRoP2SecondaryAssets } from '../../../src/packs/rop2/render/secondary.js';
-import { describeRoP2CashOfflineDraw, describeRoP2CashShopDraw, describeRoP2QuitAppDraw, describeRoP2ResReqDraw, paintRoP2TitlePlan, ROP2_MAIN_MENU_ROWS, ROP2_TITLE_HELP_TOUCH, titleHelpPageAt } from '../../../src/packs/rop2/render/title.js';
-import { bgmSrc } from '../../../src/packs/rop2/resources/audio-manifest.js';
-import { loadRoP2Content } from '../../../src/packs/rop2/resources/catalogs.js';
-import { createRoP2AudioAdapter } from '../../../src/packs/rop2/ui/host/audio.js';
-import { paintRoP2HostBackdrop, paintRoP2HostCancel, paintRoP2HostSubTitle } from '../../../src/packs/rop2/ui/host/backdrop.js';
-import { createRoP2CollectionHubAdapter } from '../../../src/packs/rop2/ui/host/collection-hub.js';
-import { createRoP2TitleAdapter } from '../../../src/packs/rop2/ui/host/title.js';
-import { createRoP2KeyLatch, rop2SetTouchPoint, rop2TakeTouchPoint } from '../../../src/packs/rop2/ui/key-latch.js';
-import { createRoP2NativeMenu } from '../../../src/packs/rop2/ui/menu.js';
-import { createRoP2NetManage, netManageBodyPen, netManageFrame, netManageKey, netManageTap } from '../../../src/packs/rop2/ui/net-manage.js';
-import { createRoP2QuickMenu, openRoP2QuickMenu, rop2QuickMenuKey } from '../../../src/packs/rop2/ui/quick-menu.js';
-import { helpKeyOutcome, optMenuKeyVerdict, secondaryCursorShift, secondarySubtitleAt } from '../../../src/packs/rop2/ui/secondary.js';
+import { createRoP2Boot } from '../../../src/packs/rop2/adapters/boot.js';
+import { checkMapEdgeRoP2, cursorCollisionRectRoP2, cursorInitRoP2, cursorMoveToRoP2, cursorSetMotRoP2, cursorStartPointRoP2, cursorStepRoP2, cursorVisualAfterRefreshRoP2, cursorVisualFrameRoP2, cursorVisualInitRoP2, edgeGateOpenRoP2, hitTestRoP2, rectsOverlapInclusiveRoP2, resolveWorldTapRoP2, ROP2_CURSOR_COLLISION, ROP2_DIR, ROP2_DP, ROP2_EDGE_BAND, ROP2_EDGE_NONE, ROP2_EDGE_PRIORITY, ROP2_EVENT_NONE, ROP2_TRIGGER_ENTRY, ROP2_TRIGGER_OK, rop2MapViewRect, screenToWorldRoP2, worldInputEnabledRoP2, worldToScreenRoP2 } from '../../../src/packs/rop2/domain/cursor.js';
+import { createRoP2Options, cycleOption, ifChangeThenSave, synchOptions } from '../../../src/packs/rop2/domain/options.js';
+import { createRoP2PatchPolicy, DEFAULT_ROP2_PATCH_POLICY, getActiveRoP2PatchPolicy, setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
+import { createRop2SaveFlowsHost } from '../../../src/packs/rop2/adapters/save-flows.js';
+import { loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
+import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { describeRoP2MenuDraw, ROP2_DRAW_BACK, rop2HelpPageLines } from '../../../src/packs/rop2/presentation/render/menu.js';
+import { describeRoP2NetManageDraw, describeRoP2OptMenuDraw, describeRoP2QuitConfirmDraw, paintRoP2SecondaryPlan, ROP2_OPTMENU, ROP2_QUIT_CONFIRM, validateRoP2SecondaryAssets } from '../../../src/packs/rop2/presentation/render/secondary.js';
+import { describeRoP2CashOfflineDraw, describeRoP2CashShopDraw, describeRoP2QuitAppDraw, describeRoP2ResReqDraw, paintRoP2TitlePlan, ROP2_MAIN_MENU_ROWS, ROP2_TITLE_HELP_TOUCH, titleHelpPageAt } from '../../../src/packs/rop2/presentation/render/title.js';
+import { bgmSrc } from '../../../src/packs/rop2/adapters/audio-manifest.js';
+import { loadRoP2Content } from '../../../src/packs/rop2/domain/data/catalogs.js';
+import { createRoP2AudioAdapter } from '../../../src/packs/rop2/adapters/ui/audio.js';
+import { paintRoP2HostBackdrop, paintRoP2HostCancel, paintRoP2HostSubTitle } from '../../../src/packs/rop2/adapters/ui/backdrop.js';
+import { createRoP2CollectionHubAdapter } from '../../../src/packs/rop2/adapters/ui/collection-hub.js';
+import { createRoP2TitleAdapter } from '../../../src/packs/rop2/adapters/ui/title.js';
+import { createRoP2KeyLatch, rop2SetTouchPoint, rop2TakeTouchPoint } from '../../../src/packs/rop2/presentation/ui/key-latch.js';
+import { createRoP2NativeMenu } from '../../../src/packs/rop2/presentation/ui/menu.js';
+import { createRoP2NetManage, netManageBodyPen, netManageFrame, netManageKey, netManageTap } from '../../../src/packs/rop2/presentation/ui/net-manage.js';
+import { createRoP2QuickMenu, openRoP2QuickMenu, rop2QuickMenuKey } from '../../../src/packs/rop2/presentation/ui/quick-menu.js';
+import { helpKeyOutcome, optMenuKeyVerdict, secondaryCursorShift, secondarySubtitleAt } from '../../../src/packs/rop2/presentation/ui/secondary.js';
 import { hitTestRoP2IdleBottom, ROP2_HUD_DESCRIPTOR } from '../../../src/platform/classic/native-hud.js';
-import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
-import { installRop2HostStack } from '../../../src/packs/rop2/host/stack.js';
-import { rop2RepaintNow, rop2WorldTouchFrame, routeRoP2LogicalTap } from '../../../src/packs/rop2/host/input-router.js';
-import { executeRoP2MenuIntent, renderRoP2MenuFrame, rop2MenuScheduledStep } from '../../../src/packs/rop2/host/menus.js';
-import { createRop2QuickMenuHost, rop2QmKey } from '../../../src/packs/rop2/host/quick-menu.js';
-import { applyRoP2TitleNetManage, createRop2OptionsHost, openRoP2TitleOptions, paintRoP2TitleOptions, resolveRop2TitleOptPlan, rop2TitleOptionsKey, rop2TitleOptionsTap } from '../../../src/packs/rop2/host/options.js';
+import { createRop2HostState } from '../../../src/packs/rop2/adapters/state.js';
+import { installRop2HostStack } from '../../../src/packs/rop2/adapters/stack.js';
+import { rop2RepaintNow, rop2WorldTouchFrame, routeRoP2LogicalTap } from '../../../src/packs/rop2/adapters/input-router.js';
+import { executeRoP2MenuIntent, renderRoP2MenuFrame, rop2MenuScheduledStep } from '../../../src/packs/rop2/adapters/menus.js';
+import { createRop2QuickMenuHost, rop2QmKey } from '../../../src/packs/rop2/adapters/quick-menu.js';
+import { applyRoP2TitleNetManage, createRop2OptionsHost, openRoP2TitleOptions, paintRoP2TitleOptions, resolveRop2TitleOptPlan, rop2TitleOptionsKey, rop2TitleOptionsTap } from '../../../src/packs/rop2/adapters/options.js';
 import { createRealRoP2HostContext } from '../../helpers/rop2-mini-host.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -438,7 +438,7 @@ test('S02-09: Objects_loadObject @0x6dbb4 resets sprite enable byte to 1 on room
 
   // And in the modular world-input lane, rop2WorldObjects visibility fold:
   // Replaying only effects after the latest mapEnter keeps sprite 5 enabled
-  const appSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop2/host/world-input.js', __TESTS_URL)), 'utf8');
+  const appSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop2/adapters/world-input.js', __TESTS_URL)), 'utf8');
   assert.ok(appSrc.includes('rop2.session.objShow'), 'world-input reads live rop2.session.objShow');
   assert.ok(appSrc.includes('mapEnter'), 'world-input bounds effect replay by latest mapEnter');
 });
@@ -477,9 +477,9 @@ test('S05-01: an open-door refresh restores the saved cursor, then re-applies th
 
   // Verify the modular frame loop gates idle rescan behind firstDrawPending
   // and the world-input lane publishes objectOnly
-  const frameSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop2/host/frame-loop.js', __TESTS_URL)), 'utf8');
+  const frameSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop2/adapters/frame-loop.js', __TESTS_URL)), 'utf8');
   assert.ok(frameSrc.includes('!c.state.world.firstDrawPending || animSnap.wait !== null'), 'frame-loop gates handoff rescan on firstDraw flag');
-  const worldSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop2/host/world-input.js', __TESTS_URL)), 'utf8');
+  const worldSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop2/adapters/world-input.js', __TESTS_URL)), 'utf8');
   assert.ok(worldSrc.includes('objectOnly: true'), 'world-input marks the first-draw rescan as checkObject-only');
 });
 
@@ -539,7 +539,7 @@ test('S05-02: Cursor_changeCursor @0x30198 toggles equipped item / inspect and g
   // 0x301c8: ldrsh r5, [r4, #0x16]; cmn r5, #1; divisor = (r5 == -1 ? 1 : 2)
   // 0x30210-0x3021c: (currentType - 1 + divisor) % divisor
   // With retained item: toggles 1 -> 0 -> 1 -> 0 while retaining item
-  const appSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop2/host/world-input.js', __TESTS_URL)), 'utf8');
+  const appSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop2/adapters/world-input.js', __TESTS_URL)), 'utf8');
   assert.ok(appSrc.includes('const divisor = hasEquippedItem ? 2 : 1;'), 'world-input computes divisor based on equipped item');
   assert.ok(appSrc.includes('const nextType = (currentType - 1 + divisor) % divisor;'), 'world-input toggles cursor type via modular arithmetic');
   assert.ok(appSrc.includes("if (vis && vis.type === 2) return 'world:cursor-reset:foot';"), 'world-input guards foot cursor against toggle');
@@ -596,16 +596,16 @@ test('S05-03: Cursor_setItemCursor @0x30280 sets type 1; Cursor_drawCursor @0x31
   assert.equal(frame.okDone, true, 'item cursor completes OK on first render (0x31130)');
 
   // Verify the modular lanes synchronize room cursor visual type on equip
-  const quickSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop2/host/quick-menu.js', __TESTS_URL)), 'utf8');
+  const quickSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop2/adapters/quick-menu.js', __TESTS_URL)), 'utf8');
   assert.ok(quickSrc.includes('c.rop2.setRoomCursorType(g.cursorType, { resetMot: !!out.resetMot })'), 'quick-menu synchronizes cursor type on QM sync');
-  const menusSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop2/host/menus.js', __TESTS_URL)), 'utf8');
+  const menusSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop2/adapters/menus.js', __TESTS_URL)), 'utf8');
   assert.ok(menusSrc.includes('c.rop2.setRoomCursorType?.(1);'), 'menus synchronizes cursor type on selectUseSlot');
 });
 
 test('S05-04: QuickMenu_OnMsgOpen @0x7090c refuses foot cursor (type 2); rop2QmWorld supplies live cursor type', async () => {
   // QuickMenu_OnMsgOpen @0x7090c:
   // 0x7092c-0x70940: tests shown and type; if shown==0 or type==2, returns false before opening.
-  const { createRoP2QuickMenu, openRoP2QuickMenu } = await import("../../../src/packs/rop2/ui/quick-menu.js");
+  const { createRoP2QuickMenu, openRoP2QuickMenu } = await import("../../../src/packs/rop2/presentation/ui/quick-menu.js");
   const st = createRoP2QuickMenu();
   const worldFoot = {
     bag: [1, 2, 3],
@@ -624,7 +624,7 @@ test('S05-04: QuickMenu_OnMsgOpen @0x7090c refuses foot cursor (type 2); rop2QmW
   assert.equal(openRoP2QuickMenu(st, worldInspect, 1), true, 'QuickMenu opens when cursor is inspect (type 0)');
 
   // Verify the modular quick-menu lane reads live visual type in rop2QmWorld
-  const appSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop2/host/quick-menu.js', __TESTS_URL)), 'utf8');
+  const appSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop2/adapters/quick-menu.js', __TESTS_URL)), 'utf8');
   assert.ok(appSrc.includes('const cursorType = vis && Number.isInteger(vis.type)'),
     'rop2QmWorld passes live cursor visual type to QuickMenu');
 });
@@ -641,7 +641,7 @@ test('S05-10: Cursor_drawCursor @0x30eb8 draws with current cell then increments
   }
 
   // Verify advanceRoomCursor records frame.draw and planRoomCursor reads it
-  const bootSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop2/host/boot.js', __TESTS_URL)), 'utf8');
+  const bootSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop2/adapters/boot.js', __TESTS_URL)), 'utf8');
   assert.match(bootSrc, /roomCursor = \{ \.\.\.roomCursor, visual: frame\.vis, draw: frame\.draw(?:, drawOverlay: frame\.overlay)? \};/,
     'advanceRoomCursor preserves frame.draw for subsequent paint');
   assert.match(bootSrc, /const action = draw \? draw\.action :/,
@@ -676,7 +676,7 @@ test('S05-10: Cursor_drawCursor @0x30eb8 draws with current cell then increments
 test('S05-12: Cursor_initValue @0x3126c preserves persistent _iPlayMotCnt (halfToggle) across room entry', () => {
   // Cursor_initValue @0x3126c: resets motions/cells/latch, but never writes _iPlayMotCnt (0x9c462).
   // Only Cursor_extern_init @0x3000c and Cursor_changeFootCursor @0x30178 reset it.
-  const bootSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop2/host/boot.js', __TESTS_URL)), 'utf8');
+  const bootSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop2/adapters/boot.js', __TESTS_URL)), 'utf8');
   assert.match(bootSrc, /let roomCursorHalfToggle = 0;/, 'boot maintains persistent halfToggle across rooms');
   assert.match(bootSrc, /prevVis\?\.halfToggle \?\? halfToggle/,
     'pickInitialRoomCursorVisual preserves halfToggle across room/scene changes');
@@ -718,13 +718,13 @@ test('S05-03: Cursor_setItemCursor @0x30280 equips item over foot cursor; preser
   // When cursor is currently foot (type 2) on an open door, equipping arms item cursor (type 1),
   // preserving the active motion and drawn cells, and synchronizing all owners (VM cursorType/liveCursorType, boot roomCursor, rop2WorldNav).
 
-  const appSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop2/host/world-input.js', __TESTS_URL)), 'utf8');
+  const appSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop2/adapters/world-input.js', __TESTS_URL)), 'utf8');
   assert.ok(appSrc.includes('c.rop2.toggleRoomCursorType(nextType)'), 'world-input uses toggleRoomCursorType for Key 1 toggle');
-  const menusSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop2/host/menus.js', __TESTS_URL)), 'utf8');
+  const menusSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop2/adapters/menus.js', __TESTS_URL)), 'utf8');
   assert.ok(menusSrc.includes('c.rop2.setRoomCursorType?.(1);'), 'menus lane calls setRoomCursorType(1) on equip');
 
   // Verify boot.js setRoomCursorType vs toggleRoomCursorType
-  const bootSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop2/host/boot.js', __TESTS_URL)), 'utf8');
+  const bootSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop2/adapters/boot.js', __TESTS_URL)), 'utf8');
   assert.match(bootSrc, /function toggleRoomCursorType/, 'boot.js defines toggleRoomCursorType');
   assert.match(bootSrc, /function setRoomCursorItem/, 'boot.js defines setRoomCursorItem');
 
@@ -1204,13 +1204,13 @@ await __suiteDescribe("rop2-key-gate", async () => {
  *
  * Real production behavior, never source-string checks: the ACTUAL key
  * callbacks are read from the modular host lane
- * (`src/packs/rop2/host/input-router.js`, never re-typed, never imported —
+ * (`src/packs/rop2/adapters/input-router.js`, never re-typed, never imported —
  * the lane factories expect a host context) and executed in a `node:vm`
  * sandbox with controlled fakes. Fails closed on shape change
  * (exactly-one-match assertions, no fallbacks).
  */
 
-const appSource = fs.readFileSync(new URL('../src/packs/rop2/host/input-router.js', __TESTS_URL), 'utf8');
+const appSource = fs.readFileSync(new URL('../src/packs/rop2/adapters/input-router.js', __TESTS_URL), 'utf8');
 
 /**
  * Minimal host context over the real modular lane stack for the key gates.
@@ -1614,7 +1614,7 @@ test('S16-R4-01: rop2GameSlice has no redundant audioResumePending drain before 
   // timerLoop @0x80a98 / GameFrame_Process do not duplicate resume. rop2FrameOwnerOnce is the
   // single host frame boundary that drains resumeAudioPending.
   const root = path.resolve(fileURLToPath(__TESTS_URL), '..', '..');
-  const appSrc = fs.readFileSync(path.join(root, 'src', 'packs', 'rop2', 'host', 'frame-loop.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(root, 'src', 'packs', 'rop2', 'adapters', 'frame-loop.js'), 'utf8');
   const sliceMatch = /function runRop2GameSlice\([\s\S]*?\{([\s\S]*?)c\.rop2EventTouchFrameHead/.exec(appSrc);
   assert.ok(sliceMatch, 'runRop2GameSlice and rop2EventTouchFrameHead found');
   assert.doesNotMatch(
@@ -2013,7 +2013,7 @@ test('S23-04: keys are refused between show and the first admitted resumed frame
 });
 
 test('S23-04 wiring: the resumed frame releases only AFTER the bridge tail', () => {
-  const frameSrc = fs.readFileSync(new URL('../src/packs/rop2/host/frame-loop.js', __TESTS_URL), 'utf8');
+  const frameSrc = fs.readFileSync(new URL('../src/packs/rop2/adapters/frame-loop.js', __TESTS_URL), 'utf8');
   const frame = /function finishRop2FrameOwner\([\s\S]*?\n\}/.exec(frameSrc)?.[0] ?? '';
   const flush = frame.indexOf('flushHostFrameTail');
   const release = frame.indexOf('rop2ResumeInputFrameDone');

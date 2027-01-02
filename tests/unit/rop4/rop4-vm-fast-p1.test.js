@@ -2,24 +2,24 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { getSwitchEnd } from '../../../src/platform/classic/profile.js';
 import { getSwitchEvent } from '../../../src/platform/classic/state.js';
-import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/core/cond.js';
-import { reachableTransitions, resolveEvtIdx } from '../../../src/packs/rop4/core/events.js';
-import { findOp80Targets } from '../../../src/packs/rop4/core/map-file.js';
-import { CONDITION_WIDTHS_ROP4, FUNCTION_WIDTHS_ROP4, ROP4_GEOMETRY } from '../../../src/packs/rop4/core/opcode.js';
-import { loadRoP4Cash, loadRoP4CashHave, ROP4_CASH_FORMAT, rop4CashKey, saveRoP4Cash } from '../../../src/packs/rop4/core/save.js';
-import { decodeRoP4Function, loadRoP4Scenario } from '../../../src/packs/rop4/core/scenario.js';
-import { getSwitchSelect4, ROP4_ENDING_LAYOUT } from '../../../src/packs/rop4/core/state.js';
-import { ROP4_FUNCTION_ROUTES, RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { CONTROLS_ROP4, SCREEN_ROP4, SELECT_MENU_ROP4, SUBMENU_COMP_ROP4, touchInRegion4 } from '../../../src/packs/rop4/render/controls.js';
-import { layoutRoP4Dialogue, layoutRoP4Select, measureRoP4Run, ROP4_DIALOGUE_HAN_ADVANCE, ROP4_DIALOGUE_HOST_NOTES, ROP4_DIALOGUE_OTHER_ADVANCE, ROP4_DIALOGUE_PALETTE, ROP4_DIALOGUE_SPACE_ADVANCE, ROP4_DIALOGUE_UNKNOWN, ROP4_SELECT_BARS, ROP4_SELECT_QUESTION_OPS } from '../../../src/packs/rop4/render/dialogue.js';
-import { decodeTextBank } from '../../../src/packs/rop4/render/font.js';
-import { expandStagedChild } from '../../../src/packs/rop4/render/images.js';
-import { countRop4PaintedPixels } from '../../../src/packs/rop4/render/layout-helpers.js';
-import { parseRoP4Markup } from '../../../src/packs/rop4/render/markup.js';
-import { ROP4_BGM_ASSET_BASE, ROP4_BGM_ID_MAX, ROP4_BGM_RESTORE_ID, ROP4_SFX_ASSET_BASE, ROP4_SFX_ID_MAX } from '../../../src/packs/rop4/resources/audio.js';
-import { createRoP4AudioHost, createRoP4AudioPlayer, isRoP4AutoplayBlock, resolveRoP4BgmId, resolveRoP4SfxId, ROP4_AUDIO_BGM_BASE, ROP4_AUDIO_BGM_MAX, ROP4_AUDIO_BGM_RESTORE, ROP4_AUDIO_SFX_BASE, ROP4_AUDIO_SFX_MAX, ROP4_OPTION_BGM_FS_OFFSET, ROP4_OPTION_BGM_REC_OFFSET, ROP4_OPTION_SFX_FS_OFFSET, ROP4_OPTION_SFX_REC_OFFSET, ROP4_OPTION_SOUND_DEFAULT } from '../../../src/packs/rop4/ui/audio-host.js';
-import { createCollectServices } from '../../../src/packs/rop4/ui/collection-facade.js';
-import { createRoP4Device } from '../../../src/packs/rop4/ui/device-facade.js';
+import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/domain/cond.js';
+import { reachableTransitions, resolveEvtIdx } from '../../../src/packs/rop4/domain/events.js';
+import { findOp80Targets } from '../../../src/packs/rop4/domain/map-file.js';
+import { CONDITION_WIDTHS_ROP4, FUNCTION_WIDTHS_ROP4, ROP4_GEOMETRY } from '../../../src/packs/rop4/domain/opcode.js';
+import { loadRoP4Cash, loadRoP4CashHave, ROP4_CASH_FORMAT, rop4CashKey, saveRoP4Cash } from '../../../src/packs/rop4/application/save.js';
+import { decodeRoP4Function, loadRoP4Scenario } from '../../../src/packs/rop4/domain/scenario.js';
+import { getSwitchSelect4, ROP4_ENDING_LAYOUT } from '../../../src/packs/rop4/domain/state.js';
+import { ROP4_FUNCTION_ROUTES, RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
+import { CONTROLS_ROP4, SCREEN_ROP4, SELECT_MENU_ROP4, SUBMENU_COMP_ROP4, touchInRegion4 } from '../../../src/packs/rop4/presentation/render/controls.js';
+import { layoutRoP4Dialogue, layoutRoP4Select, measureRoP4Run, ROP4_DIALOGUE_HAN_ADVANCE, ROP4_DIALOGUE_HOST_NOTES, ROP4_DIALOGUE_OTHER_ADVANCE, ROP4_DIALOGUE_PALETTE, ROP4_DIALOGUE_SPACE_ADVANCE, ROP4_DIALOGUE_UNKNOWN, ROP4_SELECT_BARS, ROP4_SELECT_QUESTION_OPS } from '../../../src/packs/rop4/presentation/render/dialogue.js';
+import { decodeTextBank } from '../../../src/packs/rop4/presentation/render/font.js';
+import { expandStagedChild } from '../../../src/packs/rop4/presentation/render/images.js';
+import { countRop4PaintedPixels } from '../../../src/packs/rop4/presentation/render/layout-helpers.js';
+import { parseRoP4Markup } from '../../../src/packs/rop4/presentation/render/markup.js';
+import { ROP4_BGM_ASSET_BASE, ROP4_BGM_ID_MAX, ROP4_BGM_RESTORE_ID, ROP4_SFX_ASSET_BASE, ROP4_SFX_ID_MAX } from '../../../src/packs/rop4/adapters/audio-loader.js';
+import { createRoP4AudioHost, createRoP4AudioPlayer, isRoP4AutoplayBlock, resolveRoP4BgmId, resolveRoP4SfxId, ROP4_AUDIO_BGM_BASE, ROP4_AUDIO_BGM_MAX, ROP4_AUDIO_BGM_RESTORE, ROP4_AUDIO_SFX_BASE, ROP4_AUDIO_SFX_MAX, ROP4_OPTION_BGM_FS_OFFSET, ROP4_OPTION_BGM_REC_OFFSET, ROP4_OPTION_SFX_FS_OFFSET, ROP4_OPTION_SFX_REC_OFFSET, ROP4_OPTION_SOUND_DEFAULT } from '../../../src/packs/rop4/presentation/ui/audio-host.js';
+import { createCollectServices } from '../../../src/packs/rop4/presentation/ui/collection-facade.js';
+import { createRoP4Device } from '../../../src/packs/rop4/presentation/ui/device-facade.js';
 import { resourceHash } from '../../../scripts/lib/vfs.js';
 import { buildDoc } from '../../fixtures/rop4-endings/extract-endings.mjs';
 import { replayEnding } from '../../fixtures/rop4-routes/_replay.mjs';
@@ -111,7 +111,7 @@ await __suiteDescribe("rop4-audio-host", async () => {
  * any negative stops, BGM/SFX resolve through their own disjoint bases, and
  * unstaged/out-of-range ids fail closed (skip descriptors, never throws into
  * the game loop). The native bases are cross-checked read-only against the
- * sibling-owned `src/packs/rop4/resources/audio.js` so a drift fails loudly.
+ * sibling-owned `src/packs/rop4/adapters/audio-loader.js` so a drift fails loudly.
  */
 
 
@@ -2431,7 +2431,7 @@ await __suiteDescribe("rop4-entryhalts", async () => {
  * before anything is drawn. The three entry halts were op102 at scene 63,
  * op49 at scene 151 and op94 at scene 155 — all three fail-closed halts
  * naming their native case address. This job reverses the three cases from
- * `libroomofprey4.arm32` (widths READ from `src/packs/rop4/core/opcode.js`, never
+ * `libroomofprey4.arm32` (widths READ from `src/packs/rop4/domain/opcode.js`, never
  * re-derived) and proves each room opens.
  *
  * Native ground (Capstone re-decode, an address per semantic):

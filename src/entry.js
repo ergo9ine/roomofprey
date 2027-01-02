@@ -71,8 +71,8 @@ if (shouldShowFrontDoor(location.search)) {
     // Boot the canonical Pack-1 host on the shared runtime kernel.
     const [{ resolvePackSelection }, policy, , { bootPack1 }] = await Promise.all([
       import('./runtime/runtime.js'),
-      import('./packs/rop1/core/patches/policy.js'),
-      import('./packs/rop1/core/patches/index.js'),
+      import('./packs/rop1/domain/patches/policy.js'),
+      import('./packs/rop1/domain/patches/index.js'),
       import('./packs/rop1/index.js'),
     ]);
     const { patchMode } = resolvePackSelection(location.search);

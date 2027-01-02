@@ -5,13 +5,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { createFrameHost } from '../../src/packs/rop4/ui/framehost.js';
-import { createUiStrings } from '../../src/packs/rop4/ui/uitext.js';
-import { createCollectGame } from '../../src/packs/rop4/core/collection.js';
-import { installNotebookA } from '../../src/packs/rop4/core/notebook-data.js';
-import { createCsvRows, createCsvRowsA } from '../../src/packs/rop4/core/csv-rows.js';
-import { loadRoP4Content } from '../../src/packs/rop4/resources/catalogs.js';
-import { A_FACTORIES, B_FACTORIES, COLLECT_FACTORIES } from '../../src/packs/rop4/ui/frames/collection-registry.js';
+import { createFrameHost } from '../../src/packs/rop4/presentation/ui/frame-controller.js';
+import { createUiStrings } from '../../src/packs/rop4/presentation/ui/ui-text.js';
+import { createCollectGame } from '../../src/packs/rop4/application/collection.js';
+import { installNotebookA } from '../../src/packs/rop4/domain/notebook-data.js';
+import { createCsvRows, createCsvRowsA } from '../../src/packs/rop4/domain/csv-rows.js';
+import { loadRoP4Content } from '../../src/packs/rop4/domain/data/catalogs.js';
+import { A_FACTORIES, B_FACTORIES, COLLECT_FACTORIES } from '../../src/packs/rop4/presentation/ui/frames/collection-registry.js';
 import { FACTORIES } from './rop4-ui-host.js';
 import { makeDevice } from './rop4-ui-fs.js';
 import { nodeAssets, uiStringsDoc, ROOT } from './rop4-ui-assets.js';

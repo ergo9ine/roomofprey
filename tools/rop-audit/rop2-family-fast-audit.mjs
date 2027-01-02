@@ -314,17 +314,17 @@ export async function runFamilyAudit(root, { measureSource = true } = {}) {
   assert.ok(raw, 'Ana wire record'); const wireBytes = Buffer.from(raw.payloadHex, 'hex'), wire = readAnaWire(wireBytes);
   const load = (p) => import(pathToFileURL(resolve(root, p)).href);
   const [rules, painter, sprite, latchModule, hostState, minigamesHost, frameLoopHost, inputRouterHost] = await Promise.all([
-    load('src/packs/rop2/core/minigames/index.js'), load('src/packs/rop2/render/minigame.js'),
-    load('src/packs/rop2/render/sprite.js'), load('src/packs/rop2/ui/key-latch.js'),
-    load('src/packs/rop2/host/state.js'), load('src/packs/rop2/host/minigames.js'),
-    load('src/packs/rop2/host/frame-loop.js'), load('src/packs/rop2/host/input-router.js'),
+    load('src/packs/rop2/application/minigames/index.js'), load('src/packs/rop2/presentation/render/minigame.js'),
+    load('src/packs/rop2/presentation/render/sprite.js'), load('src/packs/rop2/presentation/ui/key-latch.js'),
+    load('src/packs/rop2/adapters/state.js'), load('src/packs/rop2/adapters/minigames.js'),
+    load('src/packs/rop2/adapters/frame-loop.js'), load('src/packs/rop2/adapters/input-router.js'),
   ]);
   const modules = { hostState, minigames: minigamesHost, frameLoop: frameLoopHost, inputRouter: inputRouterHost };
   const parsed = sprite.parseSpriteRecord(wireBytes, SPRITE), host = extractFamilyHost([
-    'src/packs/rop2/host/state.js',
-    'src/packs/rop2/host/frame-loop.js',
-    'src/packs/rop2/host/minigames.js',
-    'src/packs/rop2/host/input-router.js',
+    'src/packs/rop2/adapters/state.js',
+    'src/packs/rop2/adapters/frame-loop.js',
+    'src/packs/rop2/adapters/minigames.js',
+    'src/packs/rop2/adapters/input-router.js',
     'src/runtime/shell.js',
   ].map((path) => readFileSync(resolve(root, path), 'utf8')));
   const art = makeArt(JSON.parse(readFileSync(resolve(root, 'public/assets2/manifest.json'), 'utf8')), parsed), live = hostHarness(host, rules, painter, art, latchModule, modules);

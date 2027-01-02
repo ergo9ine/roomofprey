@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { createMiniGame, createMiniGameController } from '../src/packs/rop1/minigames/index.js';
+import { createMiniGame, createMiniGameController } from '../src/packs/rop1/presentation/minigames/index.js';
 import { decodeFunctionChunk, parseConditionChunk } from '../src/platform/classic/script.js';
 import { createBitmapFont } from '../src/platform/classic/font.js';
 import { layoutText } from '../src/platform/classic/text.js';
@@ -336,7 +336,7 @@ test('driver import surface is inert and never imports owners or filesystem', ()
   // Approved ROP1-B333/S10-01 checker update: the driver additionally imports
   // only the declared served-label table (browser-safe constant) to map shipped
   // route labels to served labels; no session/owner/filesystem import is added.
-  assert.deepEqual(imports, ['../../tests/headless/first-chapter-data.mjs', '../../tests/headless/fresh-ending1-data.mjs', '../../tests/headless/fresh-ending10-data.mjs', '../../src/packs/rop1/core/vm.js']);
+  assert.deepEqual(imports, ['../../tests/headless/first-chapter-data.mjs', '../../tests/headless/fresh-ending1-data.mjs', '../../tests/headless/fresh-ending10-data.mjs', '../../src/packs/rop1/application/vm.js']);
   assert.doesNotMatch(source, /\b(?:GameSession|inspectAt|useItemOn|setCursor|setSwitchEvent|setSwitchKeyword|dispatchEvent|execFile|spawn|document|requestAnimationFrame)\s*[.(]/);
   assert.match(source, /result\?\.outcome === \(id === 3 \? 'return' : 'success'\)/, 'Source ID3 exit emits return, not success or cancel');
   assert.equal(FIRST_CHAPTER_ROUTE.length, 102);

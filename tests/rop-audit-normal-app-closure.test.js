@@ -18,7 +18,7 @@ const packSource = path => readFileSync(resolve(root, path), 'utf8');
 const laneClosure = (path, roots) => extractNormalAppClosure(packSource(path), fixtureOptions(roots));
 
 test('actual keyboard release owner is included and missing or duplicated registration fails closed', () => {
-  const lanePath = 'src/packs/rop1/host/keyboard-router.js', laneSource = packSource(lanePath);
+  const lanePath = 'src/packs/rop1/adapters/keyboard-router.js', laneSource = packSource(lanePath);
   const manifest = laneClosure(lanePath, ['installRop1KeyboardRouterLane']);
   const keyup = manifest.units.find(unit => unit.name === 'handleDocumentKeyUp');
   assert.ok(keyup, 'Actual modular keyboard keyup owner extracted');
@@ -154,10 +154,10 @@ test('cross-pack imports, mixed boundary declarations and invalid compiler optio
 
 test('actual boot profile keeps resource declarations, renderer and real startup owners', () => {
   const lanes = {
-    boot: ['src/packs/rop1/host/boot.js', ['bootRop1Host', 'installRop1BootLane']],
-    titleFront: ['src/packs/rop1/host/title-front.js', ['installRop1TitleFrontLane']],
-    sessionActions: ['src/packs/rop1/host/session-actions.js', ['installRop1SessionActionsLane']],
-    state: ['src/packs/rop1/host/state.js', ['createRop1HostState', 'createRop1HostContextBase']],
+    boot: ['src/packs/rop1/adapters/boot.js', ['bootRop1Host', 'installRop1BootLane']],
+    titleFront: ['src/packs/rop1/adapters/title-front.js', ['installRop1TitleFrontLane']],
+    sessionActions: ['src/packs/rop1/adapters/session-actions.js', ['installRop1SessionActionsLane']],
+    state: ['src/packs/rop1/adapters/state.js', ['createRop1HostState', 'createRop1HostContextBase']],
   };
   const sources = {}, manifests = {};
   for (const [key, [path, roots]] of Object.entries(lanes)) {
@@ -187,14 +187,14 @@ test('actual boot profile keeps resource declarations, renderer and real startup
 
 test('actual DOM owners and installers are exact registered units, not invented handlers/boot calls', () => {
   const registrations = [
-    ['renderer-effects-host', 'src/packs/rop1/host/boot.js', 'renderer.setEffectsHost({'],
-    ['canvas-pointerdown', 'src/packs/rop1/host/session.js', "canvas.addEventListener('pointerdown', onPointerDown);"],
-    ['installBackGestureClr', 'src/packs/rop1/host/input-router.js', 'installBackGestureClr(c);'],
-    ['installMarginTouchClamp', 'src/packs/rop1/host/input-router.js', 'installMarginTouchClamp(c);'],
-    ['installGhostClickFilter', 'src/packs/rop1/host/input-router.js', 'installGhostClickFilter(c);'],
-    ['installFocusModality', 'src/packs/rop1/host/chrome-frame.js', 'installFocusModality(docOf(c), c);'],
-    ['global-keydown', 'src/packs/rop1/host/keyboard-router.js', "listenDocument(c, doc, 'keydown', (event) => handleDocumentKeyDown(c, event));"],
-    ['global-keyup', 'src/packs/rop1/host/keyboard-router.js', "listenDocument(c, doc, 'keyup', (event) => handleDocumentKeyUp(c, event));"],
+    ['renderer-effects-host', 'src/packs/rop1/adapters/boot.js', 'renderer.setEffectsHost({'],
+    ['canvas-pointerdown', 'src/packs/rop1/adapters/session.js', "canvas.addEventListener('pointerdown', onPointerDown);"],
+    ['installBackGestureClr', 'src/packs/rop1/adapters/input-router.js', 'installBackGestureClr(c);'],
+    ['installMarginTouchClamp', 'src/packs/rop1/adapters/input-router.js', 'installMarginTouchClamp(c);'],
+    ['installGhostClickFilter', 'src/packs/rop1/adapters/input-router.js', 'installGhostClickFilter(c);'],
+    ['installFocusModality', 'src/packs/rop1/adapters/chrome-frame.js', 'installFocusModality(docOf(c), c);'],
+    ['global-keydown', 'src/packs/rop1/adapters/keyboard-router.js', "listenDocument(c, doc, 'keydown', (event) => handleDocumentKeyDown(c, event));"],
+    ['global-keyup', 'src/packs/rop1/adapters/keyboard-router.js', "listenDocument(c, doc, 'keyup', (event) => handleDocumentKeyUp(c, event));"],
     ['series-entry-gate', 'src/entry.js', 'await bootPack1({ search: location.search, patchMode });'],
   ];
   const corpusPaths = new Set([...ROP1_HOST_FILES, 'src/entry.js']), sources = new Map();
@@ -252,7 +252,7 @@ test('actual regenerated manifest is bounded source evidence, never a game/boot/
     assert.equal(row.bytes, Buffer.byteLength(source));
     assert.equal(row.sha256, sha(source));
   }
-  const bootSource = packSource('src/packs/rop1/host/boot.js'), stateSource = packSource('src/packs/rop1/host/state.js');
+  const bootSource = packSource('src/packs/rop1/adapters/boot.js'), stateSource = packSource('src/packs/rop1/adapters/state.js');
   const bootOptions = fixtureOptions(['bootRop1Host', 'installRop1BootLane']);
   const stateOptions = fixtureOptions(['createRop1HostState', 'createRop1HostContextBase']);
   const bootClosure = extractNormalAppClosure(bootSource, bootOptions);

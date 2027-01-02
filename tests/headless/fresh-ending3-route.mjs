@@ -315,7 +315,7 @@ async function readStoreKey(page, key) {
 
 /**
  * Native MAIN title rows mounted by the five-row main MenuFrame
- * (`src/packs/rop1/ui/native-title-menu.js` MAIN_ROW_SEQS: main-0..main-4). The splash
+ * (`src/packs/rop1/presentation/ui/native-title-menu.js` MAIN_ROW_SEQS: main-0..main-4). The splash
  * view mounts only `title-any`; requiring all five rows proves the MAIN
  * destination rather than the splash, a pending terminal, or a missing menu.
  */
@@ -428,7 +428,7 @@ export async function readEnding3CompletionSeam(page) {
 
 /**
  * Last painted native phase for kind-3 GO completion. Kinds 0/3 run
- * 0→1→7→8→9→completion (`src/packs/rop1/ui/native-gameover.js` setNextState); kinds
+ * 0→1→7→8→9→completion (`src/packs/rop1/presentation/ui/native-game-over.js` setNextState); kinds
  * 1/2 use different chains and never pass this kind-3-only consumer.
  */
 export const ENDING3_FINAL_NATIVE_STATE = 9;

@@ -42,13 +42,13 @@ import {
   clickRoP2Logical, roP2SceneString, openRoP2ItemMenuMouse,
   roP2ItemSlotPoint,
 } from './rop2-surface-menu.mjs';
-import { popupRowAt } from '../../src/packs/rop2/ui/menu.js';
+import { popupRowAt } from '../../src/packs/rop2/presentation/ui/menu.js';
 import {
   roP2WorldScene, readRoP2WorldNav, roP2WorldCamera, roP2WorldTapPoint,
   roP2WaitOkIdle, roP2WaitOkDispatch, roP2LastOkSeq,
 } from './rop2-world-tap.mjs';
 import { playRoP2DigiDigits } from './rop2-surface-minigame.mjs';
-import { DIGI_STATIC } from '../../src/packs/rop2/core/minigames/index.js';
+import { DIGI_STATIC } from '../../src/packs/rop2/application/minigames/index.js';
 import { ROP2_PROFILE_KEY } from './rop2-ending-driver.mjs';
 import { ROP2_ENDING0_CANVAS_ROUTE } from './rop2-ending0-canvas-data.mjs';
 

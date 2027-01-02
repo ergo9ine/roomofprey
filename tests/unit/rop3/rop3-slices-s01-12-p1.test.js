@@ -1,26 +1,26 @@
 // Consolidated unit suite (34 source files): tests/unit/rop3/rop3-slices-s01-12-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP3_PACK } from '../../../src/game/registry.js';
-import { createRoP3Boot, rop3DialogueAdvance } from '../../../src/packs/rop3/host/boot.js';
-import { decodeRoP3FunctionChunk, ROP3_GEOMETRY } from '../../../src/packs/rop3/core/opcode.js';
-import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import { createRoP3PlayClock, playtimeAdvanceRoP3, playtimePauseRoP3 } from '../../../src/packs/rop3/core/saves.js';
-import { loadRoP3Scenario } from '../../../src/packs/rop3/core/scenario.js';
-import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
-import * as W from '../../../src/packs/rop3/core/world.js';
-import { rop3FaceResourceNames } from '../../../src/packs/rop3/render/faces.js';
-import { ROP3_GAMEOVER_STATE } from '../../../src/packs/rop3/render/gameover.js';
-import { nbTimeLineOpen } from '../../../src/packs/rop3/render/notebook.js';
-import { ROP3_OPTION_SPEED } from '../../../src/packs/rop3/render/optmenu.js';
-import { rop3DrawBlendText565 } from '../../../src/packs/rop3/render/prim565.js';
-import { rop3MapImageDims } from '../../../src/packs/rop3/render/room.js';
-import { rop3SelectDrawPlan, rop3SelectPopup } from '../../../src/packs/rop3/render/selectbar.js';
-import { ROP3_TALK_SPEED, rop3OpenTextBox, rop3TextBoxDrawPlan, rop3TextBoxTick } from '../../../src/packs/rop3/render/textbox.js';
-import { getMaxFrame3, parseSpriteRecord3 } from '../../../src/packs/rop3/resources/sprites.js';
-import { createRoP3CreditsAdapter, createRoP3GameOverAdapter } from '../../../src/packs/rop3/ui/index.js';
-import { SAVE_STATE, SAVE_STEP } from '../../../src/packs/rop3/ui/quicksave.js';
-import { createRoP3SavesAdapter } from '../../../src/packs/rop3/ui/saves.js';
-import { createRoP3SelectAdapter } from '../../../src/packs/rop3/ui/select.js';
+import { createRoP3Boot, rop3DialogueAdvance } from '../../../src/packs/rop3/adapters/boot.js';
+import { decodeRoP3FunctionChunk, ROP3_GEOMETRY } from '../../../src/packs/rop3/domain/opcode.js';
+import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/domain/patches/policy.js';
+import { createRoP3PlayClock, playtimeAdvanceRoP3, playtimePauseRoP3 } from '../../../src/packs/rop3/domain/saves.js';
+import { loadRoP3Scenario } from '../../../src/packs/rop3/domain/scenario.js';
+import { RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
+import * as W from '../../../src/packs/rop3/domain/world.js';
+import { rop3FaceResourceNames } from '../../../src/packs/rop3/presentation/render/faces.js';
+import { ROP3_GAMEOVER_STATE } from '../../../src/packs/rop3/presentation/render/game-over.js';
+import { nbTimeLineOpen } from '../../../src/packs/rop3/presentation/render/notebook.js';
+import { ROP3_OPTION_SPEED } from '../../../src/packs/rop3/presentation/render/option-menu.js';
+import { rop3DrawBlendText565 } from '../../../src/packs/rop3/presentation/render/prim565.js';
+import { rop3MapImageDims } from '../../../src/packs/rop3/presentation/render/room.js';
+import { rop3SelectDrawPlan, rop3SelectPopup } from '../../../src/packs/rop3/presentation/render/select-bar.js';
+import { ROP3_TALK_SPEED, rop3OpenTextBox, rop3TextBoxDrawPlan, rop3TextBoxTick } from '../../../src/packs/rop3/presentation/render/textbox.js';
+import { getMaxFrame3, parseSpriteRecord3 } from '../../../src/packs/rop3/domain/data/sprites.js';
+import { createRoP3CreditsAdapter, createRoP3GameOverAdapter } from '../../../src/packs/rop3/presentation/ui/index.js';
+import { SAVE_STATE, SAVE_STEP } from '../../../src/packs/rop3/presentation/ui/quick-save.js';
+import { createRoP3SavesAdapter } from '../../../src/packs/rop3/presentation/ui/saves.js';
+import { createRoP3SelectAdapter } from '../../../src/packs/rop3/presentation/ui/select.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import { decodePngRgba, decodeStaged, LCD_H, LCD_W, makeSoftwareCanvas } from '../../helpers/rop2-pixel-oracle.mjs';
 import { bootPack3 as __imp_2_bootPack3, inspectHotspot10, partAge, ROOT as __imp_3_ROOT, scene1TitleDone, SKIP_NATIVE as __imp_0_SKIP_NATIVE, STAGED, word as __imp_1_word } from '../../helpers/rop3-s04-boot.js';
@@ -31,7 +31,7 @@ import { createRop3HostContext } from '../../helpers/rop3-host-test-harness.js';
 import { createFakeImageClass, createLocalFetch } from '../../helpers/dom-canvas-stub.js';
 import { createMockPorts } from '../../helpers/runtime-mock-ports.js';
 import { ROP3_DESCRIPTOR } from '../../../src/packs/rop3/descriptor.js';
-import { createRop3SessionHost } from '../../../src/packs/rop3/host/session.js';
+import { createRop3SessionHost } from '../../../src/packs/rop3/adapters/session.js';
 import { walkRoP3WaitsByInput } from '../../helpers/rop3-wait-walk.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -597,8 +597,8 @@ const tap = (x, y) => { canvas.fire('pointerdown', x, y); canvas.fire('pointerup
 const { bootPack3 } = await import("../../../src/packs/rop3/index.js?__m=3");
 await bootPack3();
 
-const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/render/mainmenu.js");
-const { ACT_BASE, loadTouchLayouts } = await import("../../../src/packs/rop3/resources/touch-layout.js");
+const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/presentation/render/main-menu.js");
+const { ACT_BASE, loadTouchLayouts } = await import("../../../src/packs/rop3/domain/data/touch-layout.js");
 const layouts = loadTouchLayouts(JSON.parse(fs.readFileSync(path.join(root, 'public/assets3/shell-records.json'), 'utf8')));
 const mainStartRect = ROP3_MAINMENU_ROWS[0].rect;
 const page4 = layouts['td/T_D_MM'].pages[4];
@@ -1309,7 +1309,7 @@ test('S01-V02 cold boot first speaker-0 dialogue keeps side 0 (right name plate)
 });
 
 test('S01-V02 marker hygiene: boot.js carries ORIGINAL-BUG P3-S01-R2-V02 marker', () => {
-  const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'boot.js'), 'utf8');
+  const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'boot.js'), 'utf8');
   assert.match(bootSrc, /\/\/\s*ORIGINAL-BUG\s+P3-S01-R2-V02:/, 'boot.js has ORIGINAL-BUG P3-S01-R2-V02 marker comment');
 });
     });

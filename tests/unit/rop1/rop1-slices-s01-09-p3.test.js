@@ -2,14 +2,14 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { isMinimapCancelPoint, MINIMAP_CANCEL_RECT } from '../../../src/platform/classic/minimap.js';
-import { isSkipSoftkeyPoint } from '../../../src/packs/rop1/core/native-choice-host.js';
-import { createPack1NativeRandom } from '../../../src/packs/rop1/core/native-random.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
+import { isSkipSoftkeyPoint } from '../../../src/packs/rop1/domain/native-choice-state.js';
+import { createPack1NativeRandom } from '../../../src/packs/rop1/domain/native-random.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
-import { commonNoticeTextWidth } from '../../../src/packs/rop1/render/native-common-notice.js';
-import * as cursorModule from '../../../src/packs/rop1/render/native-cursor.js';
-import { networkMenuPlan, paintNetworkPlan } from '../../../src/packs/rop1/render/native-network-menu.js';
-import { characterDetailPlan, helpPlan, keywordDetailPlan } from '../../../src/packs/rop1/render/native-secondary-menu.js';
+import { commonNoticeTextWidth } from '../../../src/packs/rop1/presentation/render/native-common-notice.js';
+import * as cursorModule from '../../../src/packs/rop1/presentation/render/native-cursor.js';
+import { networkMenuPlan, paintNetworkPlan } from '../../../src/packs/rop1/presentation/render/native-network-menu.js';
+import { characterDetailPlan, helpPlan, keywordDetailPlan } from '../../../src/packs/rop1/presentation/render/native-secondary-menu.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import * as rendererModule from '../../helpers/legacy-canvas2d-renderer.js';
 import { rop1DisplayGeometry, rop1DisplayPoint } from '../../../src/platform/classic/rop1-display.js';
@@ -23,14 +23,14 @@ import { getRtcm } from '../../../src/resources/native-menu-text.js';
 import { getNetworkText } from '../../../src/resources/native-network-text.js';
 import { directionParts } from '../../../src/resources/sprites.js';
 import { applyEndingUnlock, createProfile, loadProfile, PROFILE_KEY, storeProfile } from '../../../src/storage/profile.js';
-import { fingerprintOf } from '../../../src/packs/rop1/core/saves.js';
-import { createBusyFrame, installBusyFrameInput } from '../../../src/packs/rop1/ui/busy-frame.js';
-import { createNativeMenu, inCancel, inOverviewContent, mountNativeMenuLayer, overviewTabAt, popupAt, resolveMenuAction, slotAt, transferRowAt } from '../../../src/packs/rop1/ui/native-menu.js';
-import { createNativeNetworkMenu, describeControls, networkBaseYForPack } from '../../../src/packs/rop1/ui/native-network-menu.js';
-import { logicalPointForEvent } from '../../../src/packs/rop1/ui/native-overlay-scale.js';
-import { advanceOwner, buildCharacterRows, CANCEL_ZONE, CHAR_SCROLLBAR, characterListTouch, createCharacterDetail, createCharacterList, createHelpMenu, createKeywordDetail, createMenuOwner, createOptionsMenu, createQuitMenu, HELP_GEOMETRY, helpDefaultColor, helpTitleBar, helpTouch, mountHelpMenu, mountOptionsMenu, mountQuitMenu, optionRowZone, optionsTouch, paginateHelpBody, quitRowZone, quitTouch, restampState } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
-import { CANCEL_TOUCH_RECT, CONTINUE_TOUCH, createNativeTitleMenu, endingCellRect, endingIdAtPoint, FRESH_TOUCH_RECTS, MAIN_TOUCH_RECTS, mountNativeTitleMenu, NEW_TOUCH_RECTS, pointInRect } from '../../../src/packs/rop1/ui/native-title-menu.js';
-import { slicePageForReveal } from '../../../src/packs/rop1/host/dialogue-reveal.js';
+import { fingerprintOf } from '../../../src/packs/rop1/application/saves.js';
+import { createBusyFrame, installBusyFrameInput } from '../../../src/packs/rop1/presentation/ui/busy-frame.js';
+import { createNativeMenu, inCancel, inOverviewContent, mountNativeMenuLayer, overviewTabAt, popupAt, resolveMenuAction, slotAt, transferRowAt } from '../../../src/packs/rop1/presentation/ui/native-menu.js';
+import { createNativeNetworkMenu, describeControls, networkBaseYForPack } from '../../../src/packs/rop1/presentation/ui/native-network-menu.js';
+import { logicalPointForEvent } from '../../../src/packs/rop1/presentation/ui/native-overlay-scale.js';
+import { advanceOwner, buildCharacterRows, CANCEL_ZONE, CHAR_SCROLLBAR, characterListTouch, createCharacterDetail, createCharacterList, createHelpMenu, createKeywordDetail, createMenuOwner, createOptionsMenu, createQuitMenu, HELP_GEOMETRY, helpDefaultColor, helpTitleBar, helpTouch, mountHelpMenu, mountOptionsMenu, mountQuitMenu, optionRowZone, optionsTouch, paginateHelpBody, quitRowZone, quitTouch, restampState } from '../../../src/packs/rop1/presentation/ui/native-secondary-menu.js';
+import { CANCEL_TOUCH_RECT, CONTINUE_TOUCH, createNativeTitleMenu, endingCellRect, endingIdAtPoint, FRESH_TOUCH_RECTS, MAIN_TOUCH_RECTS, mountNativeTitleMenu, NEW_TOUCH_RECTS, pointInRect } from '../../../src/packs/rop1/presentation/ui/native-title-menu.js';
+import { slicePageForReveal } from '../../../src/packs/rop1/adapters/dialogue-reveal.js';
 import * as completeness from '../../../tools/asset-completeness-rop123.mjs';
 import { createSoftwareCanvas } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
 import { loadDialogueChoiceModules, makeDialogueChoiceHost } from '../../../tools/rop-audit/rop1-dialogue-choice-fast-audit.mjs';
@@ -279,10 +279,10 @@ test('ROP1-B381 (S08-02): SERVED_TEXT_OVERRIDES declare every B381 override', ()
 });
 
 test('ROP1-B381 (S08-02): the markers sit on their sites', () => {
-  const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/catalog-overlay.js'), 'utf8');
+  const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/catalog-overlay.js'), 'utf8');
   const appSrc = readRop1HostSources();
-  const secondarySrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/ui/native-secondary-menu.js'), 'utf8');
-  const panelsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/ui/panels.js'), 'utf8');
+  const secondarySrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/presentation/ui/native-secondary-menu.js'), 'utf8');
+  const panelsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/presentation/ui/panels.js'), 'utf8');
   assert.match(catalogsSrc, /\/\/ Approved ROP1-B381 \(S08-02\):/);
   assert.match(appSrc, /\/\/ Approved ROP1-B381 \(S08-02\):/);
   assert.match(secondarySrc, /\/\/ Approved ROP1-B381 \(S08-02\):/);
@@ -362,7 +362,7 @@ test('Approved ROP1-B382 (S08-03): icon key labels spaced, 맵터치 stays, pagi
 });
 
 test('Approved ROP1-B382 (S08-03): the marker sits on its site', () => {
-  const helpSrc = fs.readFileSync(new URL('../src/packs/rop1/core/patches/help-overlay.js', __TESTS_URL), 'utf8');
+  const helpSrc = fs.readFileSync(new URL('../src/packs/rop1/domain/patches/help-overlay.js', __TESTS_URL), 'utf8');
   assert.match(helpSrc, /\/\/ Approved ROP1-B382 \(S08-03\):/);
 });
     });
@@ -1688,7 +1688,7 @@ function countArrowCellInk(rgba, baseX = 219, baseY = 377) {
 test('Approved ROP1-B140 (S09-01): marker hygiene in the modular host lanes and native EventMgr arrow words', {
   skip: !existsSync(elfPath) && 'Original Pack1 ELF unavailable',
 }, () => {
-  const buildSceneSrc = readRop1HostFile('src/packs/rop1/host/room-paint.js');
+  const buildSceneSrc = readRop1HostFile('src/packs/rop1/adapters/room-paint.js');
   assert.match(buildSceneSrc, /\/\/\s*Approved ROP1-B140 \(S09-01\):/);
   assert.doesNotMatch(buildSceneSrc, /ORIGINAL-BUG\s+S09-01/);
   assert.doesNotMatch(buildSceneSrc, /nativeBirthArrow/);
@@ -2242,7 +2242,7 @@ test('ROP1-B349 (S09-01): SERVED_TEXT_OVERRIDES declare the overrides', () => {
 });
 
 test('ROP1-B349 (S09-01): the marker sits on its site', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'core', 'patches', 'dialogue-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'domain', 'patches', 'dialogue-overlay.js'), 'utf8');
   assert.match(textSrc, /\/\/ Approved ROP1-B349 \(S09-01\):/);
 });
 
@@ -2308,7 +2308,7 @@ test('ROP1-B350 (S09-02): SERVED_TEXT_OVERRIDES declare the override', () => {
 });
 
 test('ROP1-B350 (S09-02): the marker sits on its site', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'core', 'patches', 'dialogue-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'domain', 'patches', 'dialogue-overlay.js'), 'utf8');
   assert.match(textSrc, /\/\/ Approved ROP1-B350 \(S09-02\):/);
 });
 
@@ -2401,7 +2401,7 @@ test('ROP1-B351 (S09-03): SERVED_TEXT_OVERRIDES declare the overrides', () => {
 });
 
 test('ROP1-B351 (S09-03): the marker sits on its site', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'core', 'patches', 'dialogue-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'domain', 'patches', 'dialogue-overlay.js'), 'utf8');
   assert.match(textSrc, /\/\/ Approved ROP1-B351 \(S09-03\):/);
 });
 
@@ -2466,7 +2466,7 @@ test('ROP1-B352 (S09-04): SERVED_TEXT_OVERRIDES declare the override', () => {
 });
 
 test('ROP1-B352 (S09-04): the marker sits on its site', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'core', 'patches', 'dialogue-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'domain', 'patches', 'dialogue-overlay.js'), 'utf8');
   assert.match(textSrc, /\/\/ Approved ROP1-B352 \(S09-04\):/);
 });
 
@@ -2542,7 +2542,7 @@ test('ROP1-B353 (S09-V01): SERVED_TEXT_OVERRIDES declare the overrides', () => {
 });
 
 test('ROP1-B353 (S09-V01): the marker sits on its site', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'core', 'patches', 'dialogue-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'domain', 'patches', 'dialogue-overlay.js'), 'utf8');
   assert.match(textSrc, /\/\/ Approved ROP1-B353 \(S09-V01\):/);
 });
 
@@ -2614,7 +2614,7 @@ test('ROP1-B354 (S09-V02): SERVED_TEXT_OVERRIDES declare the overrides', () => {
 });
 
 test('ROP1-B354 (S09-V02): the marker sits on its site', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'core', 'patches', 'dialogue-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'domain', 'patches', 'dialogue-overlay.js'), 'utf8');
   assert.match(textSrc, /\/\/ Approved ROP1-B354 \(S09-V02\):/);
 });
 
@@ -2715,7 +2715,7 @@ test('ROP1-B355 (S09-V03): SERVED_TEXT_OVERRIDES declare the overrides', () => {
 });
 
 test('ROP1-B355 (S09-V03): the marker sits on its site', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'core', 'patches', 'dialogue-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'domain', 'patches', 'dialogue-overlay.js'), 'utf8');
   assert.match(textSrc, /\/\/ Approved ROP1-B355 \(S09-V03\):/);
 });
 
@@ -2780,7 +2780,7 @@ test('ROP1-B356 (S09-V04): SERVED_TEXT_OVERRIDES declare the override', () => {
 });
 
 test('ROP1-B356 (S09-V04): the marker sits on its site', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'core', 'patches', 'dialogue-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'domain', 'patches', 'dialogue-overlay.js'), 'utf8');
   assert.match(textSrc, /\/\/ Approved ROP1-B356 \(S09-V04\):/);
 });
 
@@ -2847,7 +2847,7 @@ test('ROP1-B357 (S09-V05): SERVED_TEXT_OVERRIDES declare the overrides', () => {
 });
 
 test('ROP1-B357 (S09-V05): the marker sits on its site', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'core', 'patches', 'dialogue-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'domain', 'patches', 'dialogue-overlay.js'), 'utf8');
   assert.match(textSrc, /\/\/ Approved ROP1-B357 \(S09-V05\):/);
 });
 
@@ -2942,7 +2942,7 @@ test('ROP1-B358 (S09-V06): SERVED_TEXT_OVERRIDES declare the overrides', () => {
 });
 
 test('ROP1-B358 (S09-V06): the marker sits on its site', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'core', 'patches', 'dialogue-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'domain', 'patches', 'dialogue-overlay.js'), 'utf8');
   assert.match(textSrc, /\/\/ Approved ROP1-B358 \(S09-V06\):/);
 });
     });

@@ -49,7 +49,7 @@ import {
   clickRoP2Logical, roP2SceneString, openRoP2ItemMenuMouse,
   roP2ItemSlotPoint,
 } from './rop2-surface-menu.mjs';
-import { popupRowAt } from '../../src/packs/rop2/ui/menu.js';
+import { popupRowAt } from '../../src/packs/rop2/presentation/ui/menu.js';
 import {
   roP2WorldScene, readRoP2WorldNav, roP2WorldCamera, roP2WorldTapPoint,
   roP2WaitOkIdle, roP2WaitOkDispatch, roP2LastOkSeq,

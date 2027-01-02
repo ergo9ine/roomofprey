@@ -1,34 +1,34 @@
 // Consolidated unit suite (16 source files): tests/unit/rop4/rop4-domain-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { getSwitchEvent } from '../../../src/platform/classic/state.js';
-import { rop4MapIdOfSystemAsset } from '../../../src/packs/rop4/host/boot.js';
-import { condFuncRefs, reachableTransitions, resolveEvtIdx } from '../../../src/packs/rop4/core/events.js';
-import { tapAction4 } from '../../../src/packs/rop4/core/input.js';
-import { keywordField4, processItemMerge4 } from '../../../src/packs/rop4/core/inventory.js';
-import { colAniOf, doorsOf, findOp80Targets, zonesOf } from '../../../src/packs/rop4/core/map-file.js';
-import { FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/core/opcode.js';
-import { diffRoP4Checkpoint, loadRoP4Slot, ROP4_SAVED_LANES, saveRoP4Slot } from '../../../src/packs/rop4/core/save.js';
-import { backgroundAssetName, decodeRoP4Function, loadRoP4Scenario, SCENE_ASSET_BASE_ROP4, walkBankConditions, walkBankFunctions } from '../../../src/packs/rop4/core/scenario.js';
-import { decodeRoP4MapFile } from '../../../src/packs/rop4/core/scene.js';
-import { checkSituSwOn4, getSwitchSituB4, isSaveAbleSlot4, setSwitchSituB4 } from '../../../src/packs/rop4/core/state.js';
-import * as state4 from '../../../src/packs/rop4/core/state.js';
-import { ROP4_TIMER4 } from '../../../src/packs/rop4/core/timer.js';
-import { evalScene0Entry } from '../../../src/packs/rop4/core/titleflow.js';
-import { ROP4_FUNCTION_ROUTES, ROP4_WAIT_SLOTS, RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { UISCENE_BLOB_ROP4 } from '../../../src/packs/rop4/render/controls.js';
-import { layoutRoP4Dialogue } from '../../../src/packs/rop4/render/dialogue.js';
-import { compositeEffectSprite, evtSprPostRenderGate } from '../../../src/packs/rop4/render/effect-sprites.js';
-import { decodeChild, decodeChildToRgba, decodeContainer, TRANSPARENT_KEY_565 } from '../../../src/packs/rop4/render/image-codec.js';
-import { cgImageGroupUrl, effectCgAssetForImage, expandStagedChild, eyePlayCgAssets, loadCgImageGroup, ROP4_CG_DEF_NONPIXEL, ROP4_CG_EFFECT_ASSETS, ROP4_CG_IMAGES_FORMAT, transparentKey } from '../../../src/packs/rop4/render/images.js';
-import { compositePopupIcon, countRop4PaintedPixels } from '../../../src/packs/rop4/render/layout-helpers.js';
-import { parseRoP4Markup } from '../../../src/packs/rop4/render/markup.js';
-import { decodeMXFontFace, decodeMXFontPair } from '../../../src/packs/rop4/render/mxfont.js';
-import { buildRoP4RoomDrawList } from '../../../src/packs/rop4/render/scene.js';
-import { parseRoP4SpriteDef } from '../../../src/packs/rop4/render/spritedef.js';
-import { ROP4_TL_ANCHOR_PRE, ROP4_WIDE_ANCHOR, rop4ScaledExtent, rop4WideBox, rop4WideFootprint } from '../../../src/packs/rop4/render/wide-anchor.js';
-import { buildRoP4AudioManifest, classifyRoP4AudioId, decodeRoP4AudioRecord, getRoP4AudioTrack, getRoP4BgmTrack, getRoP4SfxTrack, loadRoP4Audio, parseRoP4VorbisIdent, resolveRoP4BgmOperand, resolveRoP4SfxOperand, ROP4_AUDIO_COUNT, ROP4_AUDIO_FIRST_ASSET, ROP4_AUDIO_FORMAT, ROP4_AUDIO_LAST_ASSET, ROP4_BGM_ASSET_BASE, ROP4_BGM_COUNT, ROP4_BGM_ID_MAX, ROP4_BGM_RESTORE_ID, ROP4_SFX_ASSET_BASE, ROP4_SFX_COUNT, ROP4_SFX_ID_MAX, rop4OggFirstPacket, walkRoP4OggPages } from '../../../src/packs/rop4/resources/audio.js';
-import { buildRoP4Content, decodeRoP4Catalog, ROP4_CSV_ASSET_BASE, ROP4_EXPECTED_HEADER, ROP4_MERGE_PHYSICAL_ROWS } from '../../../src/packs/rop4/resources/catalogs.js';
-import { buildRoP4TextBanks, cBandAssetName, decodeCP949, decodeRoP4TextBank, ROP4_C_BAND_HI, ROP4_C_BAND_LO } from '../../../src/packs/rop4/resources/text-banks.js';
+import { rop4MapIdOfSystemAsset } from '../../../src/packs/rop4/adapters/boot.js';
+import { condFuncRefs, reachableTransitions, resolveEvtIdx } from '../../../src/packs/rop4/domain/events.js';
+import { tapAction4 } from '../../../src/packs/rop4/application/input.js';
+import { keywordField4, processItemMerge4 } from '../../../src/packs/rop4/domain/inventory.js';
+import { colAniOf, doorsOf, findOp80Targets, zonesOf } from '../../../src/packs/rop4/domain/map-file.js';
+import { FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/domain/opcode.js';
+import { diffRoP4Checkpoint, loadRoP4Slot, ROP4_SAVED_LANES, saveRoP4Slot } from '../../../src/packs/rop4/application/save.js';
+import { backgroundAssetName, decodeRoP4Function, loadRoP4Scenario, SCENE_ASSET_BASE_ROP4, walkBankConditions, walkBankFunctions } from '../../../src/packs/rop4/domain/scenario.js';
+import { decodeRoP4MapFile } from '../../../src/packs/rop4/domain/scene.js';
+import { checkSituSwOn4, getSwitchSituB4, isSaveAbleSlot4, setSwitchSituB4 } from '../../../src/packs/rop4/domain/state.js';
+import * as state4 from '../../../src/packs/rop4/domain/state.js';
+import { ROP4_TIMER4 } from '../../../src/packs/rop4/domain/timer.js';
+import { evalScene0Entry } from '../../../src/packs/rop4/application/title-flow.js';
+import { ROP4_FUNCTION_ROUTES, ROP4_WAIT_SLOTS, RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
+import { UISCENE_BLOB_ROP4 } from '../../../src/packs/rop4/presentation/render/controls.js';
+import { layoutRoP4Dialogue } from '../../../src/packs/rop4/presentation/render/dialogue.js';
+import { compositeEffectSprite, evtSprPostRenderGate } from '../../../src/packs/rop4/presentation/render/effect-sprites.js';
+import { decodeChild, decodeChildToRgba, decodeContainer, TRANSPARENT_KEY_565 } from '../../../src/packs/rop4/presentation/render/image-codec.js';
+import { cgImageGroupUrl, effectCgAssetForImage, expandStagedChild, eyePlayCgAssets, loadCgImageGroup, ROP4_CG_DEF_NONPIXEL, ROP4_CG_EFFECT_ASSETS, ROP4_CG_IMAGES_FORMAT, transparentKey } from '../../../src/packs/rop4/presentation/render/images.js';
+import { compositePopupIcon, countRop4PaintedPixels } from '../../../src/packs/rop4/presentation/render/layout-helpers.js';
+import { parseRoP4Markup } from '../../../src/packs/rop4/presentation/render/markup.js';
+import { decodeMXFontFace, decodeMXFontPair } from '../../../src/packs/rop4/presentation/render/mx-font.js';
+import { buildRoP4RoomDrawList } from '../../../src/packs/rop4/presentation/render/scene.js';
+import { parseRoP4SpriteDef } from '../../../src/packs/rop4/presentation/render/sprite-def.js';
+import { ROP4_TL_ANCHOR_PRE, ROP4_WIDE_ANCHOR, rop4ScaledExtent, rop4WideBox, rop4WideFootprint } from '../../../src/packs/rop4/presentation/render/wide-anchor.js';
+import { buildRoP4AudioManifest, classifyRoP4AudioId, decodeRoP4AudioRecord, getRoP4AudioTrack, getRoP4BgmTrack, getRoP4SfxTrack, loadRoP4Audio, parseRoP4VorbisIdent, resolveRoP4BgmOperand, resolveRoP4SfxOperand, ROP4_AUDIO_COUNT, ROP4_AUDIO_FIRST_ASSET, ROP4_AUDIO_FORMAT, ROP4_AUDIO_LAST_ASSET, ROP4_BGM_ASSET_BASE, ROP4_BGM_COUNT, ROP4_BGM_ID_MAX, ROP4_BGM_RESTORE_ID, ROP4_SFX_ASSET_BASE, ROP4_SFX_COUNT, ROP4_SFX_ID_MAX, rop4OggFirstPacket, walkRoP4OggPages } from '../../../src/packs/rop4/adapters/audio-loader.js';
+import { buildRoP4Content, decodeRoP4Catalog, ROP4_CSV_ASSET_BASE, ROP4_EXPECTED_HEADER, ROP4_MERGE_PHYSICAL_ROWS } from '../../../src/packs/rop4/domain/data/catalogs.js';
+import { buildRoP4TextBanks, cBandAssetName, decodeCP949, decodeRoP4TextBank, ROP4_C_BAND_HI, ROP4_C_BAND_LO } from '../../../src/packs/rop4/domain/data/text-banks.js';
 import { drainSession, freshReplaySession, loadReplayScenario } from '../../fixtures/rop4-routes/_replay.mjs';
 import { enterGameThroughFront, tapUntil } from '../../helpers/rop4-front-enter.js';
 import { openInventory } from '../../helpers/rop4-inv-session.js';
@@ -95,8 +95,8 @@ function __restoreGlobals(snap) {
 
 const root = fileURLToPath(new URL('../', __TESTS_URL));
 const { ROP4_PACK } = await import("../../../src/game/registry.js");
-const { rop4RunKey, ROP4_CHECKPOINT_KIND, ROP4_CHECKPOINT_VERSION } = await import("../../../src/packs/rop4/core/save.js");
-const { resolveRoP4SelectSlot } = await import("../../../src/packs/rop4/render/dialogue.js");
+const { rop4RunKey, ROP4_CHECKPOINT_KIND, ROP4_CHECKPOINT_VERSION } = await import("../../../src/packs/rop4/application/save.js");
+const { resolveRoP4SelectSlot } = await import("../../../src/packs/rop4/presentation/render/dialogue.js");
 
 class FakeContext {
   constructor() {
@@ -386,8 +386,8 @@ test('hub mount: title row 1 (컬렉션, live reader savePresent) lands on the C
   // `common` image carries it (the run-slot seed alone never made a native "CG data exists"); two collected characters (gd+0x50 bank,
   // 2-bit MSB: characters 0 and 1 = value 1) make the hub's character buttons live (CharMenu::Init @0x50d28: comp 8 needs a character,
   // comps 10 / 11 two)
-  const { saveRoP4Profile, loadRoP4Profile } = await import("../../../src/packs/rop4/core/save.js");
-  const { encodeCommon4, emptyCommonLanes4 } = await import("../../../src/packs/rop4/core/common-record.js");
+  const { saveRoP4Profile, loadRoP4Profile } = await import("../../../src/packs/rop4/application/save.js");
+  const { encodeCommon4, emptyCommonLanes4 } = await import("../../../src/packs/rop4/domain/common-record.js");
   const lanes = emptyCommonLanes4();
   lanes.charMirror[0] = 0b01_01_00_00;
   const prof = loadRoP4Profile(globalThis.localStorage);
@@ -412,7 +412,7 @@ test('hub comp 6 -> ColEnd: rop4Phase gallery, the shipped ColEnd frame over the
 });
 
 test('ColEnd taps go through the frame: the seen mark of an ending is an in-memory GameData write (SetSwitchEnd(id, 2))', async () => {
-  const { loadRoP4Profile: peek } = await import("../../../src/packs/rop4/core/save.js");
+  const { loadRoP4Profile: peek } = await import("../../../src/packs/rop4/application/save.js");
   const before = peek(globalThis.localStorage).common;
   await clickAsync('항목 1'); // select (the first tap of CE_PageComponentSet's cells)
   await settle(30);
@@ -2202,8 +2202,8 @@ const ROOT = fileURLToPath(new URL('../', __TESTS_URL));
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 const WALK = read('tests', 'headless', 'rop4-playthrough.mjs');
 
-const { makeCursor4, stepCursorDir4 } = await import("../../../src/packs/rop4/core/cursor.js");
-const { createRop4InputBridge } = await import("../../../src/packs/rop4/host/input-bridge.js");
+const { makeCursor4, stepCursorDir4 } = await import("../../../src/packs/rop4/domain/cursor.js");
+const { createRop4InputBridge } = await import("../../../src/packs/rop4/adapters/input-bridge.js");
 
 function session() {
   return makeCursor4({ frame: { x0: 0, y0: 0, w: 400, h: 240, sx: 0, sy: 0 }, origin: { x: 0, y: 0 }, bg: { w: 400, h: 240 } });
@@ -2597,7 +2597,7 @@ test('rop4 H8: the frozen ending-12 corpus still names scene 51 entered by 46 F5
  *  CLAIM (full derivation + every cite in `.analysis/rop4/audit/H9-wide.md`):
  *  the pack-4 engine CENTRES every wide sprite part on its post-scale,
  *  post-transpose footprint — the same rule 9ec8e93 landed for packs 2/3 —
- *  and the port paints wide parts through `src/packs/rop4/render/wide-anchor.js`
+ *  and the port paints wide parts through `src/packs/rop4/presentation/render/wide-anchor.js`
  *  (`rop4WideBox`/`rop4WideFootprint`). The anchor-9 family (room bg, popup
  *  kind-3, timer digits) pre-shifts through `GrpMgr::CalcAnchorR @0x9b2ac`
  *  and lands TOP-LEFT; those placements must NOT pass through the rule.
@@ -3842,7 +3842,7 @@ test('rop4 cg: resolvers bind staged pixels and fail closed on unstaged ids', ()
     assert.deepEqual(group.assets, [...ROP4_CG_EFFECT_ASSETS], 'loaded cg group assets 38/38');
     assert.deepEqual(group.nonPixel, [...ROP4_CG_DEF_NONPIXEL].sort(), 'loaded cg group defs 31/31');
     // Same pixel-asset files, same loadScenePixels fetch as scene/bank/ui groups.
-    const { loadScenePixels } = await import("../../../src/packs/rop4/render/images.js");
+    const { loadScenePixels } = await import("../../../src/packs/rop4/presentation/render/images.js");
     const pixels = await loadScenePixels(fetchJson, group);
     assert.equal(pixels.size, 38, 'cg pixel files fetched 38/38 (was 37; the df2120_0 digit strip staged in)');
     let kids = 0;

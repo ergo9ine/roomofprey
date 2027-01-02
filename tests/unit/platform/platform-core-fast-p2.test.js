@@ -5,11 +5,11 @@ import { applyStorageBudget, captureContextStorage, DEFAULT_CASE_TIMEOUT_MS, DEF
 import { computeHeadlessOuterMs, effectiveBudgetMs, loadHeadlessPlan, PRESETS, STAGE_TIMEOUTS, stageCommand } from '../../../scripts/qa-maintain.mjs';
 import { resolveRelative } from '../../../scripts/qa-static.mjs';
 import { handleSaveApi, SAVE_API_LIMITS } from '../../../server/save-api.js';
-import { isRoomIdle } from '../../../src/packs/rop1/core/player-actions.js';
+import { isRoomIdle } from '../../../src/packs/rop1/application/player-actions.js';
 import { ROP1_PACK, ROP3_PACK } from '../../../src/game/registry.js';
 import { CONDITION_WIDTHS, FUNCTION_WIDTHS } from '../../../src/platform/classic/script.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { FUNCTION_WIDTHS_ROP3 } from '../../../src/packs/rop3/core/opcode.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { FUNCTION_WIDTHS_ROP3 } from '../../../src/packs/rop3/domain/opcode.js';
 import { cameraForCenter, screenToWorld, VIEWPORT, viewportGeometry, worldToScreen } from '../../../src/platform/classic/viewport.js';
 import { applyEndingUnlock, canStartNewCycle, createProfile, DEFAULT_OPTIONS, ENDING_IDS, isEndingUnlocked, loadProfile, mergeProfile, NEW_CYCLE_ENDING, normalizeProfile, PROFILE_FORMAT, PROFILE_KEY as __imp_0_PROFILE_KEY, PROFILE_VERSION, storeProfile, unlockedEndingIds, unlockEnding } from '../../../src/storage/profile.js';
 import { cases } from '../../headless/cases.mjs';

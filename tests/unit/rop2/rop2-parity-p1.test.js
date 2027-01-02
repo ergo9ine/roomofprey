@@ -2,25 +2,25 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP2_PACK } from '../../../src/game/registry.js';
 import { setSwitchChar } from '../../../src/platform/classic/state.js';
-import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
-import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/core/patches/policy.js';
-import { decodeItemSave, decodeRunSave, ITEM_SAVE_BYTES, RUN_SAVE_BYTES } from '../../../src/packs/rop2/core/saves.js';
-import { createRoP2CameraFx, setSwitchListUpChar } from '../../../src/packs/rop2/core/state.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
-import { describeRoP2CollectionDraw } from '../../../src/packs/rop2/render/collection.js';
-import { fillRectAlphaRGB565, paintCameraFxOverlay, paintMaskShape, paintRoomBackground, planCameraFxOverlays, planShakeBars, rop2PercentToAlpha255 } from '../../../src/packs/rop2/render/effects.js';
-import { rop2Change255Alpha } from '../../../src/packs/rop2/core/effect-math.js';
-import { describeRoP2MenuDraw, ROP2_DRAW_BACK, ROP2_MENU_GEOMETRY } from '../../../src/packs/rop2/render/menu.js';
-import { describeRoP2MinigameDraw, paintRoP2Minigame } from '../../../src/packs/rop2/render/minigame.js';
-import { rop2Css565 } from '../../../src/packs/rop2/render/prim565.js';
-import { applyObjectEffect, planRoomSprites, ROP2_REVERSE_EFFECT } from '../../../src/packs/rop2/render/room.js';
-import { ROP2_SAVE_POPUP } from '../../../src/packs/rop2/render/secondary.js';
-import { ROP2_MAIN_MENU_MOTION, ROP2_MAIN_MENU_ROWS, ROP2_SUBTITLE_PHASE } from '../../../src/packs/rop2/render/title.js';
-import { createRoP2CollectionHubAdapter } from '../../../src/packs/rop2/ui/host/collection-hub.js';
-import { createRoP2SavesAdapter } from '../../../src/packs/rop2/ui/host/saves.js';
-import { createRoP2TitleAdapter } from '../../../src/packs/rop2/ui/host/title.js';
-import { createRoP2NativeMenu, KW_ACCESS_NEW_RUN } from '../../../src/packs/rop2/ui/menu.js';
-import { createRoP2QuickMenu, openRoP2QuickMenu } from '../../../src/packs/rop2/ui/quick-menu.js';
+import { createRoP2Boot } from '../../../src/packs/rop2/adapters/boot.js';
+import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
+import { decodeItemSave, decodeRunSave, ITEM_SAVE_BYTES, RUN_SAVE_BYTES } from '../../../src/packs/rop2/domain/saves.js';
+import { createRoP2CameraFx, setSwitchListUpChar } from '../../../src/packs/rop2/domain/state.js';
+import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { describeRoP2CollectionDraw } from '../../../src/packs/rop2/presentation/render/collection.js';
+import { fillRectAlphaRGB565, paintCameraFxOverlay, paintMaskShape, paintRoomBackground, planCameraFxOverlays, planShakeBars, rop2PercentToAlpha255 } from '../../../src/packs/rop2/presentation/render/effects.js';
+import { rop2Change255Alpha } from '../../../src/packs/rop2/domain/effect-math.js';
+import { describeRoP2MenuDraw, ROP2_DRAW_BACK, ROP2_MENU_GEOMETRY } from '../../../src/packs/rop2/presentation/render/menu.js';
+import { describeRoP2MinigameDraw, paintRoP2Minigame } from '../../../src/packs/rop2/presentation/render/minigame.js';
+import { rop2Css565 } from '../../../src/packs/rop2/presentation/render/prim565.js';
+import { applyObjectEffect, planRoomSprites, ROP2_REVERSE_EFFECT } from '../../../src/packs/rop2/presentation/render/room.js';
+import { ROP2_SAVE_POPUP } from '../../../src/packs/rop2/presentation/render/secondary.js';
+import { ROP2_MAIN_MENU_MOTION, ROP2_MAIN_MENU_ROWS, ROP2_SUBTITLE_PHASE } from '../../../src/packs/rop2/presentation/render/title.js';
+import { createRoP2CollectionHubAdapter } from '../../../src/packs/rop2/adapters/ui/collection-hub.js';
+import { createRoP2SavesAdapter } from '../../../src/packs/rop2/adapters/ui/saves.js';
+import { createRoP2TitleAdapter } from '../../../src/packs/rop2/adapters/ui/title.js';
+import { createRoP2NativeMenu, KW_ACCESS_NEW_RUN } from '../../../src/packs/rop2/presentation/ui/menu.js';
+import { createRoP2QuickMenu, openRoP2QuickMenu } from '../../../src/packs/rop2/presentation/ui/quick-menu.js';
 import { createRoP2SituState, ROP2_HUD_ACTOR_BADGE, ROP2_HUD_CHILD_DIMS, ROP2_HUD_SITU, ROP2_HUD_SPACE_STRIP, rop2ActorBadgePlan, rop2HudDrawUIPlan, rop2HudSpaceAlpha255, rop2SituCheck, rop2SituDrawPlan, rop2SituSetDraw } from '../../../src/platform/classic/native-hud.js';
 import { makeSoftwareCanvas, pixelAt } from '../../helpers/rop2-pixel-oracle.mjs';
 import { bootS08Host } from '../../helpers/rop2-s08-boot.js';
@@ -1772,7 +1772,7 @@ test('H-001 host: while the QuickMenu owns the frame the room paints the map und
 });
 
 test('H-001 host wiring: rop2RepaintNow threads QuickMenu ownership into renderRoom', () => {
-  const inputRouterSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'input-router.js'), 'utf8');
+  const inputRouterSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'input-router.js'), 'utf8');
   // S11-05 adds the optional frameOwnerHold flag for the confirming GameFrame
   // pass; gameFrame/ptone ownership is unchanged.
   const roomBlock = inputRouterSrc.slice(
@@ -2824,7 +2824,7 @@ function kwIdAt(menu, pos) {
 }
 
 test('F-E: the in-game list is [sw1 desc][sw2 desc][sw3 desc]; the hub stays catalog-ascending', async () => {
-  const { orderInGameKeywordIds } = await import("../../../src/packs/rop2/core/collection.js");
+  const { orderInGameKeywordIds } = await import("../../../src/packs/rop2/application/collection.js");
   const sw = new Map([[0, 3], [1, 2], [2, 3], [3, 2], [4, 3], [5, 1], [6, 0]]);
   assert.deepEqual(orderInGameKeywordIds([0, 1, 2, 3, 4, 5, 6], (id) => sw.get(id) ?? 0), [5, 3, 1, 4, 2, 0]);
   assert.deepEqual(orderInGameKeywordIds([0, 1, 2, 3, 4, 5, 6], () => 2), [6, 5, 4, 3, 2, 1, 0], 'one tier: pure descending (@0x41ef0 r7=0xa4)');
@@ -2891,7 +2891,7 @@ test('NMM-001: the same-room indicator compares the ROOM id; the host passes Map
   const scene = describeRoP2MenuDraw(base, {}, c, { ...extra, mapIndex: 7 }).draws.find((d) => d.kind === 'kw-rect');
   assert.equal(room.rgb, '#cea35d', 'room 3 == roomIdx 3: same-room');
   assert.equal(scene.rgb, '#959595', 'scene 7 != roomIdx 3: other-room styling (the shipped bug)');
-  const menusSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'menus.js'), 'utf8');
+  const menusSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'menus.js'), 'utf8');
   const planBlock = menusSrc.slice(
     menusSrc.indexOf('function describeRop2MenuFramePlan('),
     menusSrc.indexOf('function applyRop2MenuFramePen(')
@@ -2901,7 +2901,7 @@ test('NMM-001: the same-room indicator compares the ROOM id; the host passes Map
 });
 
 test('F-H: the profile portrait action is 23 for sw==2 in-game, 24 for the unseen hero (wins), else 22', async () => {
-  const { roP2ProfilePortraitAction } = await import("../../../src/packs/rop2/ui/menu.js");
+  const { roP2ProfilePortraitAction } = await import("../../../src/packs/rop2/presentation/ui/menu.js");
   const act = (o) => roP2ProfilePortraitAction(o);
   assert.equal(act({ inGame: true, charId: 3, switchChar: 2, showHero: 0 }), 23, 'known in-game char (@0x2eecc)');
   assert.equal(act({ inGame: true, charId: 3, switchChar: 1, showHero: 0 }), 22, 'default (@0x2eed4)');
@@ -2921,7 +2921,7 @@ test('F-H: the profile portrait action is 23 for sw==2 in-game, 24 for the unsee
   assert.equal(portrait(23).action, 23);
   assert.equal(portrait(24).action, 24);
   assert.equal(portrait(undefined).action, 22, 'unset stays 22 (hub default)');
-  const menusSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'menus.js'), 'utf8');
+  const menusSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'menus.js'), 'utf8');
   const readActionBlock = menusSrc.slice(
     menusSrc.indexOf('function readRop2ProfilePortraitAction('),
     menusSrc.indexOf('function getSwitchCharForMenu(')
@@ -3050,9 +3050,9 @@ test('F-K REFUTED: a closed+empty grid-focus tab draws the bare dsc-box natively
 });
 
 test('host wiring (source): quick cells and 7/9 keys open the short menus; the menu over a select carries the popup flag', () => {
-  const worldInputSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'world-input.js'), 'utf8');
-  const inputRouterSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'input-router.js'), 'utf8');
-  const menusSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'menus.js'), 'utf8');
+  const worldInputSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'world-input.js'), 'utf8');
+  const inputRouterSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'input-router.js'), 'utf8');
+  const menusSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'menus.js'), 'utf8');
   assert.match(worldInputSrc, /case 0x37:\s*case 0x39: \{\s*const key = code === 0x37 \? '7' : '9';\s*return later\(key, Promise\.resolve\(c\.openRoP2ShortMenu\?\.\(key\)/,
     'quick cells 7/9 open short menus via KeyProc');
   assert.match(inputRouterSrc, /if \(key === '7' \|\| key === '9'\) return handleRop2ShortMenuKey\(c, event, key\);/,
@@ -3087,7 +3087,7 @@ test('host wiring (source): quick cells and 7/9 keys open the short menus; the m
 });
 
 test('host wiring: [S03-05] in-game menu advances room tick on each frame (GameMenu_drawBack @0x4803c-0x48048)', () => {
-  const frameLoopSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'frame-loop.js'), 'utf8');
+  const frameLoopSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'frame-loop.js'), 'utf8');
   const menuSlice = frameLoopSrc.slice(
     frameLoopSrc.indexOf('function runRop2MenuOwnerSlice('),
     frameLoopSrc.indexOf('function runRop2QuickMenuSlice(')

@@ -32,17 +32,17 @@ import assert from 'node:assert/strict';
 import {
   decodeCommon4, getBit4, setBit4,
   ROP4_COUNTER_MENU, ROP4_COUNTER_OK, ROP4_COUNTER_SAVE,
-} from '../../../src/packs/rop4/core/common-record.js';
+} from '../../../src/packs/rop4/domain/common-record.js';
 import {
   createRoP4PatchPolicy, setActiveRoP4PatchPolicy,
   DEFAULT_ROP4_PATCH_POLICY, STRICT_ORIGINAL_ROP4_POLICY,
-} from '../../../src/packs/rop4/core/patches/policy.js';
+} from '../../../src/packs/rop4/domain/patches/policy.js';
 import {
   rop4CostumeKey, rop4FirstSaveKey, rop4KGameKey, rop4ProfileKey,
   rop4SlotEventKey, rop4SlotKey, saveRoP4Costume, saveRoP4Profile,
-} from '../../../src/packs/rop4/core/save.js';
-import { RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { createRop4StorageBridge } from '../../../src/packs/rop4/host/storage-bridge.js';
+} from '../../../src/packs/rop4/application/save.js';
+import { RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
+import { createRop4StorageBridge } from '../../../src/packs/rop4/adapters/storage-bridge.js';
 
 after(() => setActiveRoP4PatchPolicy(null));
 

@@ -44,22 +44,22 @@
   ],
   "matrix": {
     "pack1": {
-      "audio": "BUILT-UNTESTED:src/packs/rop1/host/audio.js+src/resources/assets.js (FAITHFUL - formats/bounds/loop/dispatch verified against native bytes)",
+      "audio": "BUILT-UNTESTED:src/packs/rop1/adapters/audio.js+src/resources/assets.js (FAITHFUL - formats/bounds/loop/dispatch verified against native bytes)",
       "boot": "ASSERTED-PRESENT-ONLY:mobile-touch-first-room",
-      "dialogue": "BUILT-UNTESTED:src/platform/classic/scene.js+src/packs/rop1/core/vm.js (FAITHFUL - ~60 native words match, paging correct beyond page 0)",
+      "dialogue": "BUILT-UNTESTED:src/platform/classic/scene.js+src/packs/rop1/application/vm.js (FAITHFUL - ~60 native words match, paging correct beyond page 0)",
       "fitGeometry": "ASSERTED-PRESENT-ONLY:mobile-touch-first-room",
       "inventoryNotebook": "ASSERTED-PRESENT-ONLY:mobile-softkey-menu-skip",
       "menu": "ASSERTED-PRESENT-ONLY:mobile-softkey-menu-skip",
       "minigame": "ASSERTED-PRESENT-ONLY:rop1-dryer-minigame-touch",
-      "save": "BUILT-UNTESTED:src/packs/rop1/core/vm.js+src/packs/rop1/core/saves.js (FAITHFUL - all 13 native fields carried, zero disagreements)",
-      "select": "BUILT-UNTESTED:src/packs/rop1/render/native-choice.js+src/packs/rop1/ui/native-choice.js (FAITHFUL - ~50 native words, zero disagreements; ops 50/51)",
+      "save": "BUILT-UNTESTED:src/packs/rop1/application/vm.js+src/packs/rop1/application/saves.js (FAITHFUL - all 13 native fields carried, zero disagreements)",
+      "select": "BUILT-UNTESTED:src/packs/rop1/presentation/render/native-choice.js+src/packs/rop1/presentation/ui/native-choice.js (FAITHFUL - ~50 native words, zero disagreements; ops 50/51)",
       "skip": "ASSERTED-PRESENT-ONLY:mobile-softkey-menu-skip",
       "worldTap": "ASSERTED-PRESENT-ONLY:mobile-touch-first-room"
     },
     "pack2": {
-      "audio": "BUILT-UNTESTED:src/packs/rop2/core/audio.js+src/packs/rop2/ui/host/audio.js (FAITHFUL - fmt/bounds/loop verified against native bytes)",
+      "audio": "BUILT-UNTESTED:src/packs/rop2/application/audio.js+src/packs/rop2/adapters/ui/audio.js (FAITHFUL - fmt/bounds/loop verified against native bytes)",
       "boot": "ASSERTED-PRESENT-ONLY:rop2-normal-touch-first-room",
-      "dialogue": "BUILT-UNTESTED:src/packs/rop2/render/text.js+src/packs/rop2/index.js (NOT FAITHFUL - wrap 218 vs native 200, op37/41 budget 3 vs native 5)",
+      "dialogue": "BUILT-UNTESTED:src/packs/rop2/presentation/render/text.js+src/packs/rop2/index.js (NOT FAITHFUL - wrap 218 vs native 200, op37/41 budget 3 vs native 5)",
       "fitGeometry": "BUILT-UNTESTED:src/ui/frame-shell.js+src/platform/classic/classic-renderer.js (native LCD 240x400; FAITHFUL - zero disagreements vs own-APK native)",
       "inventoryNotebook": "ASSERTED-PRESENT-ONLY:rop2-native-menu-leaves",
       "menu": "ASSERTED-PRESENT-ONLY:rop2-mobile-softkey-menu-skip",
@@ -70,15 +70,15 @@
       "worldTap": "ASSERTED-PRESENT-ONLY:rop2-world-tap-object-event"
     },
     "pack3": {
-      "audio": "BUILT-UNTESTED:src/packs/rop3/core/vm.js+src/packs/rop3/core/audio-policy.js (FAITHFUL - fmt/bounds/loop verified against native bytes)",
+      "audio": "BUILT-UNTESTED:src/packs/rop3/application/vm.js+src/packs/rop3/application/audio-policy.js (FAITHFUL - fmt/bounds/loop verified against native bytes)",
       "boot": "ASSERTED-PRESENT-ONLY:rop3-mobile-touch-newgame",
-      "dialogue": "BUILT-UNTESTED:src/packs/rop3/host/boot.js+src/packs/rop3/core/vm.js+ (NOT FAITHFUL - paints unwrapped with markup as glyphs, one tap drops all later pages)",
+      "dialogue": "BUILT-UNTESTED:src/packs/rop3/adapters/boot.js+src/packs/rop3/application/vm.js+ (NOT FAITHFUL - paints unwrapped with markup as glyphs, one tap drops all later pages)",
       "fitGeometry": "BUILT-UNTESTED:src/ui/frame-shell.js+src/platform/classic/classic-renderer.js (native LCD 240x400; FAITHFUL - zero disagreements vs own-APK native)",
       "inventoryNotebook": "ASSERTED-PRESENT-ONLY:rop3-mobile-softkey-menu-skip",
       "menu": "ASSERTED-PRESENT-ONLY:rop3-mobile-softkey-menu-skip",
       "minigame": "ASSERTED-PRESENT-ONLY:rop3-minigame-slot7-reached",
-      "save": "BUILT-UNTESTED:src/packs/rop3/core/saves.js+src/packs/rop3/ui/saves.js (FIXED - seam now projects 6 sourced fields; 11 unsourced written as native-init zeros, never invented)",
-      "select": "BUILT-UNTESTED:src/packs/rop3/render/select.js+src/packs/rop3/ui/select.js (layout+hit-test+row-rect plan; canvas paint REFUSED - colours/insets/backdrop unlocated)",
+      "save": "BUILT-UNTESTED:src/packs/rop3/domain/saves.js+src/packs/rop3/presentation/ui/saves.js (FIXED - seam now projects 6 sourced fields; 11 unsourced written as native-init zeros, never invented)",
+      "select": "BUILT-UNTESTED:src/packs/rop3/presentation/render/select.js+src/packs/rop3/presentation/ui/select.js (layout+hit-test+row-rect plan; canvas paint REFUSED - colours/insets/backdrop unlocated)",
       "skip": "ASSERTED-PRESENT-ONLY:rop3-mobile-softkey-menu-skip",
       "worldTap": "ASSERTED-PRESENT-ONLY:rop3-world-tap-object-event"
     },
@@ -89,9 +89,9 @@
       "fitGeometry": "ASSERTED-PRESENT-ONLY:rop4-mobile-boot-fit",
       "inventoryNotebook": "ASSERTED-PRESENT-ONLY:rop4-inventoryframe-open-touch",
       "menu": "ASSERTED-PRESENT-ONLY:rop4-controls-ingame-menu-touch",
-      "minigame": "BUILT-UNTESTED:src/packs/rop4/core/minigames/host.js+src/packs/rop4/ui/minigame.js (FAITHFUL - gameIdx/wiring/modes match native, 120 words)",
+      "minigame": "BUILT-UNTESTED:src/packs/rop4/application/minigames/session-runner.js+src/packs/rop4/presentation/ui/minigame.js (FAITHFUL - gameIdx/wiring/modes match native, 120 words)",
       "save": "ASSERTED-PRESENT-ONLY:rop4-mobile-save-continue",
-      "select": "BUILT-UNTESTED:src/packs/rop4/render/dialogue.js+src/packs/rop4/host/session.js",
+      "select": "BUILT-UNTESTED:src/packs/rop4/presentation/render/dialogue.js+src/packs/rop4/adapters/session.js",
       "skip": "ASSERTED-PRESENT-ONLY:rop4-controls-ingame-skip-touch",
       "worldTap": "ASSERTED-PRESENT-ONLY:rop4-mobile-canvas-tap"
     },
@@ -136,8 +136,8 @@
   "selectRowCitations": {
     "pack1": "src/render/native-choice.js + src/ui/native-choice.js (EventMgr_setSelect @0x36c74, ops 50/51)",
     "pack2": "rop2-select-touch (browser-live, full phone profile)",
-    "pack3": "src/packs/rop3/render/select.js + src/packs/rop3/ui/select.js (layout+tap; draw loop not ported)",
-    "pack4": "src/packs/rop4/render/dialogue.js + src/packs/rop4/host/session.js (parametric geometry + tap branch; answers by park id + slot)"
+    "pack3": "src/packs/rop3/presentation/render/select.js + src/packs/rop3/presentation/ui/select.js (layout+tap; draw loop not ported)",
+    "pack4": "src/packs/rop4/presentation/render/dialogue.js + src/packs/rop4/adapters/session.js (parametric geometry + tap branch; answers by park id + slot)"
   },
   "surfaces": [
     "audio",

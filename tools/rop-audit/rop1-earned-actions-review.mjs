@@ -150,7 +150,7 @@ export function probeEarnedAction(m, seed, action, { maxChoiceNodes = 128 } = {}
 export async function replayEarnedActions(root, { mapIds = null, maxActions = 500000, maxChoiceNodes = 128, partition = false, progress = () => {} } = {}) {
   assert.ok(Number.isInteger(maxActions) && maxActions >= 1);
   const m = await loadMiniExitModules(root), corpus = readVmCorpus(root, m), { plans, prefix, inputs } = await readEndingPlans(root);
-  if (partition) m.cursorModule = await import(pathToFileURL(resolve(root, 'src/packs/rop1/render/native-cursor.js')).href);
+  if (partition) m.cursorModule = await import(pathToFileURL(resolve(root, 'src/packs/rop1/presentation/render/native-cursor.js')).href);
   if (mapIds) assert.ok(mapIds.length && mapIds.every(id => m.mapsJson.maps.some(r => r.id === id)), 'Unknown map filter');
   const seeds = new Map(), executed = new Map(), valid = new Set(corpus.sites.map(i => JSON.stringify(i)));
   const sourceActions = [], failures = [], gaps = [], witnesses = [], digest = createHash('sha256');

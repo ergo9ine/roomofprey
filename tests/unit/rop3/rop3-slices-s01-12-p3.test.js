@@ -1,17 +1,17 @@
 // Consolidated unit suite (15 source files): tests/unit/rop3/rop3-slices-s01-12-p3.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { createRoP3AudioAdapter } from '../../../src/packs/rop3/core/audio-policy.js';
-import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
-import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import { createRoP3PlayClock, playtimePauseRoP3 } from '../../../src/packs/rop3/core/saves.js';
-import { paintRoP3HfPage, paintRoP3HfText } from '../../../src/packs/rop3/render/mainmenu.js';
-import { drawRoP3Page, layoutRoP3Text } from '../../../src/packs/rop3/render/text.js';
-import { createRoP3RunDriver, createRoP3TitleAdapter } from '../../../src/packs/rop3/ui/index.js';
+import { createRoP3AudioAdapter } from '../../../src/packs/rop3/application/audio-policy.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/adapters/boot.js';
+import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/domain/patches/policy.js';
+import { createRoP3PlayClock, playtimePauseRoP3 } from '../../../src/packs/rop3/domain/saves.js';
+import { paintRoP3HfPage, paintRoP3HfText } from '../../../src/packs/rop3/presentation/render/main-menu.js';
+import { drawRoP3Page, layoutRoP3Text } from '../../../src/packs/rop3/presentation/render/text.js';
+import { createRoP3RunDriver, createRoP3TitleAdapter } from '../../../src/packs/rop3/presentation/ui/index.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import { bootPack3 as __imp_0_bootPack3 } from '../../helpers/rop3-boot-fixture.js';
 import { createRop3HostContext } from '../../helpers/rop3-host-test-harness.js';
 import { reachPregameLeaf } from '../../helpers/rop3-s07-pregame-route.js';
-import { createRop3SessionHost } from '../../../src/packs/rop3/host/session.js';
+import { createRop3SessionHost } from '../../../src/packs/rop3/adapters/session.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1490,7 +1490,7 @@ await bootModularPackHost({
   jsonBase: path.join(root, 'public', 'assets3'),
 });
 
-const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/render/mainmenu.js");
+const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/presentation/render/main-menu.js");
 
 test('S07-R2-09: Cold options tab shortcut fails with unloaded DI_06 CSV_getByte error', async () => {
   await driveUntil(() => canvas.dataset.rop3TitlePhase === 'title', 600, 'title mounted');

@@ -76,13 +76,13 @@
  *  `keywordSwitch`, op117 `profileSwitch`), fail-closed on mismatch.
  */
 
-import { collectPopupCgAsset, expandStagedChild } from '../../src/packs/rop4/render/images.js';
+import { collectPopupCgAsset, expandStagedChild } from '../../src/packs/rop4/presentation/render/images.js';
 import {
   compositePopupIcon,
   countRop4PaintedPixels,
   readRoP4DisplayLive,
-} from '../../src/packs/rop4/render/layout-helpers.js';
-import { rop4WideBox } from '../../src/packs/rop4/render/wide-anchor.js';
+} from '../../src/packs/rop4/presentation/render/layout-helpers.js';
+import { rop4WideBox } from '../../src/packs/rop4/presentation/render/wide-anchor.js';
 
 /** Logical playfield (`ROP4_PACK.logical`: 400x240 landscape). */
 export const ROP4_ITEMPOPUP_LOGICAL = Object.freeze({ w: 400, h: 240 });

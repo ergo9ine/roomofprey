@@ -366,7 +366,7 @@ async function confirmCutsceneSelectRow0(page, tapAt, label) {
  * Play a pack-2 cutscene re-entry to its authored gameover by genuine
  * player input only: dialogue parks are skipped with the native right
  * softkey ('#' movie skip), the timed op65 select is confirmed on row 0,
- * and popups (src/packs/rop2/ui/host/acquisition.js) are dismissed with a
+ * and popups (src/packs/rop2/adapters/ui/acquisition.js) are dismissed with a
  * frame tap. Effect/auto waits are never tapped. Returns the first
  * rop2OpeningState read that reports `gameover`; throws on a blocked or
  * credits terminal, on a cutscene that falls back to idle, and on budget

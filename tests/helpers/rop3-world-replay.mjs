@@ -1,8 +1,8 @@
 /** Shared replay for tests/rop3-parity-room-camera.test.js: runs one native
  *  vector case (tools/rop-audit/rop3-world-cpu.py) through
- *  src/packs/rop3/core/world.js with the SAME deterministic callee models the
+ *  src/packs/rop3/domain/world.js with the SAME deterministic callee models the
  *  generator stubs, and returns the per-call trace in the generator's shape. */
-import * as W from '../../src/packs/rop3/core/world.js';
+import * as W from '../../src/packs/rop3/domain/world.js';
 
 const s8 = (v) => ((v & 0xff) << 24) >> 24;
 const s16 = (v) => ((v & 0xffff) << 16) >> 16;

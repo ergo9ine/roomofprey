@@ -1,16 +1,16 @@
 // Consolidated unit suite (3 source files): tests/unit/rop1/rop1-minigames-host.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { isRoomIdle, movePlayerCursor } from '../../../src/packs/rop1/core/player-actions.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { createMiniGame } from '../../../src/packs/rop1/minigames/index.js';
-import { wallKeyAction, wallMove } from '../../../src/packs/rop1/minigames/input.js';
-import { mountMiniGame } from '../../../src/packs/rop1/minigames/view.js';
-import { roP2SecondaryKeyCode } from '../../../src/packs/rop2/ui/secondary.js';
-import { cursorDirForKey, ROP3_KEYS } from '../../../src/packs/rop3/ui/frames.js';
-import { createNativeChoice } from '../../../src/packs/rop1/ui/native-choice.js';
-import { createNativeTitleMenu, keyForEvent } from '../../../src/packs/rop1/ui/native-title-menu.js';
-import { keyActionFor } from '../../../src/packs/rop1/host/input-router.js';
-import { secondaryKeyCode } from '../../../src/packs/rop1/host/menus-secondary.js';
+import { isRoomIdle, movePlayerCursor } from '../../../src/packs/rop1/application/player-actions.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { createMiniGame } from '../../../src/packs/rop1/presentation/minigames/index.js';
+import { wallKeyAction, wallMove } from '../../../src/packs/rop1/domain/minigames/input.js';
+import { mountMiniGame } from '../../../src/packs/rop1/presentation/minigames/view.js';
+import { roP2SecondaryKeyCode } from '../../../src/packs/rop2/presentation/ui/secondary.js';
+import { cursorDirForKey, ROP3_KEYS } from '../../../src/packs/rop3/presentation/ui/frames.js';
+import { createNativeChoice } from '../../../src/packs/rop1/presentation/ui/native-choice.js';
+import { createNativeTitleMenu, keyForEvent } from '../../../src/packs/rop1/presentation/ui/native-title-menu.js';
+import { keyActionFor } from '../../../src/packs/rop1/adapters/input-router.js';
+import { secondaryKeyCode } from '../../../src/packs/rop1/adapters/menus-secondary.js';
 import { readRop1HostFile } from '../../helpers/rop1-host-test-harness.js';
 import { Linter } from 'eslint';
 import assert from 'node:assert/strict';
@@ -289,8 +289,8 @@ test('Internal native codes preserve native semantics untouched', () => {
  * Negative canaries prove the rule is not blind.
  */
 
-const FRAME_LOOP_SRC = readRop1HostFile('src/packs/rop1/host/frame-loop.js');
-const CHROME_FRAME_SRC = readRop1HostFile('src/packs/rop1/host/chrome-frame.js');
+const FRAME_LOOP_SRC = readRop1HostFile('src/packs/rop1/adapters/frame-loop.js');
+const CHROME_FRAME_SRC = readRop1HostFile('src/packs/rop1/adapters/chrome-frame.js');
 
 function visit(node, cb) {
   if (!node || typeof node.type !== 'string') return;

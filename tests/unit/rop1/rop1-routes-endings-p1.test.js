@@ -2,10 +2,10 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { validateEndingEvidence } from '../../../scripts/qa-headless.mjs';
 import { createProfile } from '../../../src/platform/classic/profile.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
 import { TIMER_CLIP_X, TIMER_COLON_SRCX, TIMER_DIGIT_H, TIMER_DIGIT_W, TIMER_DOT_SRCX, TIMER_STRIP_DIMS, TIMER_Y } from '../../../src/platform/classic/native-hud.js';
 import { loadCatalogs } from '../../../src/resources/catalogs.js';
-import { createNativeGameOver } from '../../../src/packs/rop1/ui/native-gameover.js';
+import { createNativeGameOver } from '../../../src/packs/rop1/presentation/ui/native-game-over.js';
 import { cases } from '../../headless/cases.mjs';
 import { decodeTimerStripMs, timerStripMsFromDigits } from '../../headless/fresh-ending0-route.mjs';
 import { ENDING10_FINAL, ENDING10_PREFIX_ACTIONS, ENDING10_ROUTE } from '../../headless/fresh-ending10-data.mjs';
@@ -19,7 +19,7 @@ import { buildEnding13Evidence, ENDING13_BIT_MASK, ENDING13_CHAIN_TIMEOUT_MS, EN
 import { ENDING14_FINAL, ENDING14_PREFIX_ACTIONS, ENDING14_ROUTE } from '../../headless/fresh-ending14-data.mjs';
 import { awaitEnding14TitleDestination, BELIEVE_CHOICE_LABELS as __imp_44_BELIEVE_CHOICE_LABELS, BELIEVE_CHOICE_PICK as __imp_45_BELIEVE_CHOICE_PICK, BIND_CHOICE_LABELS as __imp_46_BIND_CHOICE_LABELS, BIND_CHOICE_PICK as __imp_47_BIND_CHOICE_PICK, buildEnding14Evidence, CULPRIT_CHOICE_LABELS as __imp_48_CULPRIT_CHOICE_LABELS, CULPRIT_CHOICE_PICK as __imp_49_CULPRIT_CHOICE_PICK, CULPRIT24_CHOICE_LABELS as __imp_50_CULPRIT24_CHOICE_LABELS, CULPRIT24_CHOICE_PICK as __imp_51_CULPRIT24_CHOICE_PICK, DREAM_REALITY_LABELS as __imp_52_DREAM_REALITY_LABELS, DREAM_REALITY_PICK as __imp_53_DREAM_REALITY_PICK, ELBOW_CHOICE_LABELS as __imp_54_ELBOW_CHOICE_LABELS, ELBOW_CHOICE_PICK as __imp_55_ELBOW_CHOICE_PICK, ENDING14_CHAIN_TIMEOUT_MS, ENDING14_CHOICE_SITES, ENDING14_FINAL_NATIVE_STATE, ENDING14_HANDOFF_META, ENDING14_LOCK4_ANSWER, ENDING14_LOCK4_EDITS, ENDING14_LOCK6_ANSWER, ENDING14_LOCK6_EDITS, ENDING14_MINI1_HOLDS, ENDING14_MINI2_CELLS, ENDING14_MINI3_LAYERS, ENDING14_PROFILE_ENDINGS, ENDING14_PROFILE_OPTIONS, ENDING14_TERMINAL_EVENTS, ENDING14_TERMINAL_MAP, ENDING14_TERMINAL_QUEST, ENDING14_TEXT, ENDING14_TITLE_MAIN_CONTROLS, ending14ChoiceSite, ending14DestinationReadback, isEnding14ChoiceBody, isEnding14CompletionRetained, isEnding14OptionsPreserved, isEnding14ProfileEnvelope, isEnding14ReceiptCurrent, isEnding14TerminalBanks, isEnding14TerminalInventory, isEnding14TerminalReady, isEnding14TitleDestination, latestEnding14CompletionReceipt, LEAD_CHOICE_LABELS as __imp_56_LEAD_CHOICE_LABELS, LEAD_CHOICE_PICK as __imp_57_LEAD_CHOICE_PICK, LINGER_CHOICE_LABELS as __imp_58_LINGER_CHOICE_LABELS, LINGER_CHOICE_PICK as __imp_59_LINGER_CHOICE_PICK, METHOD_TRACE_LABELS as __imp_60_METHOD_TRACE_LABELS, METHOD_TRACE_PICK as __imp_61_METHOD_TRACE_PICK, noteEnding14Sighting, PILLAR_CHOICE_LABELS as __imp_62_PILLAR_CHOICE_LABELS, PILLAR_CHOICE_PICK as __imp_63_PILLAR_CHOICE_PICK, PRESS_CHOICE_LABELS as __imp_64_PRESS_CHOICE_LABELS, PRESS_CHOICE_PICK as __imp_65_PRESS_CHOICE_PICK, readEnding14CompletionSeam, RETIRED_OFFER_CANARY as __imp_66_RETIRED_OFFER_CANARY, runFreshEnding14, TELL_CHOICE_LABELS as __imp_67_TELL_CHOICE_LABELS, TELL_CHOICE_PICK as __imp_68_TELL_CHOICE_PICK, WAIT_MOVE_LABELS as __imp_69_WAIT_MOVE_LABELS, WAIT_MOVE_PICK as __imp_70_WAIT_MOVE_PICK } from '../../headless/fresh-ending14-route.mjs';
 import { statusText } from '../../headless/helpers.mjs';
-import { endingStatusText } from '../../../src/packs/rop1/host/dialogue-reveal.js';
+import { endingStatusText } from '../../../src/packs/rop1/adapters/dialogue-reveal.js';
 import { createRop1HostContext, disposeRop1HostContext, readRop1HostSources } from '../../helpers/rop1-host-test-harness.js';
 import { CHARACTERS } from '../../headless/routes-data.mjs';
 import assert from 'node:assert/strict';

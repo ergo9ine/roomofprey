@@ -15,10 +15,10 @@
 // with it.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { nativeSequenceCollisionRect } from '../../../src/packs/rop1/core/cursor-geometry.js';
-import { checkNativeCursorContact, mapSpriteName, NativeCursorInput, spriteCollisionRect } from '../../../src/packs/rop1/core/player-actions.js';
+import { nativeSequenceCollisionRect } from '../../../src/packs/rop1/domain/cursor-geometry.js';
+import { checkNativeCursorContact, mapSpriteName, NativeCursorInput, spriteCollisionRect } from '../../../src/packs/rop1/application/player-actions.js';
 import { ROP1_PACK } from '../../../src/game/registry.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
 import { COLLISION_CALLS, collisionCases, compareCollisions } from '../../../tools/rop-audit/rop1-object-collision-cpu-audit.mjs';
 import { comparePredicateResults, predicateCommands } from '../../../tools/rop-audit/rop1-predicates-cpu-audit.mjs';
 import { createPredicateCaseCollector, nativeCursorContactRect, predicateReadBytes, predicateState } from '../../../tools/rop-audit/rop1-predicate-projection.mjs';

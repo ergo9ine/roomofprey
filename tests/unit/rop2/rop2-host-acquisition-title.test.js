@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createRoP2AcquisitionAdapter } from '../../../src/packs/rop2/ui/host/acquisition.js';
-import { createRoP2TitleAdapter } from '../../../src/packs/rop2/ui/host/title.js';
-import { createRoP2SavesAdapter } from '../../../src/packs/rop2/ui/host/saves.js';
-import { ROP2_CASH_CONFIRM, ROP2_CASH_SHOP, ROP2_MAIN_MENU_ROWS } from '../../../src/packs/rop2/render/title.js';
+import { createRoP2AcquisitionAdapter } from '../../../src/packs/rop2/adapters/ui/acquisition.js';
+import { createRoP2TitleAdapter } from '../../../src/packs/rop2/adapters/ui/title.js';
+import { createRoP2SavesAdapter } from '../../../src/packs/rop2/adapters/ui/saves.js';
+import { ROP2_CASH_CONFIRM, ROP2_CASH_SHOP, ROP2_MAIN_MENU_ROWS } from '../../../src/packs/rop2/presentation/render/title.js';
 import { createLocalStoragePort } from '../../../src/platform/adapters/storage-local.js';
-import { decodeItemSave, encodeItemSave, encodeRunSave } from '../../../src/packs/rop2/core/saves.js';
-import { COLLECTION_ITEM_BITS, COLLECTION_ITEM_TYPES, ROP2_ITEM_SLOT_COUNT } from '../../../src/packs/rop2/core/collection.js';
-import { createRop2SaveFlowsHost } from '../../../src/packs/rop2/host/save-flows.js';
-import { createRop2OptionsHost } from '../../../src/packs/rop2/host/options.js';
-import { createRop2RunLifecycleHost } from '../../../src/packs/rop2/host/run-lifecycle.js';
-import { purchaseRop2TitleItem } from '../../../src/packs/rop2/host/state.js';
-import { DEFAULT_ROP2_PATCH_POLICY, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/core/patches/policy.js';
+import { decodeItemSave, encodeItemSave, encodeRunSave } from '../../../src/packs/rop2/domain/saves.js';
+import { COLLECTION_ITEM_BITS, COLLECTION_ITEM_TYPES, ROP2_ITEM_SLOT_COUNT } from '../../../src/packs/rop2/application/collection.js';
+import { createRop2SaveFlowsHost } from '../../../src/packs/rop2/adapters/save-flows.js';
+import { createRop2OptionsHost } from '../../../src/packs/rop2/adapters/options.js';
+import { createRop2RunLifecycleHost } from '../../../src/packs/rop2/adapters/run-lifecycle.js';
+import { purchaseRop2TitleItem } from '../../../src/packs/rop2/adapters/state.js';
+import { DEFAULT_ROP2_PATCH_POLICY, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
 
 function createPixelCanvasCtx(width = 240, height = 400, bg = [200, 160, 120, 255]) {
   const pixels = new Uint8ClampedArray(width * height * 4);

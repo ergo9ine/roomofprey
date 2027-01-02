@@ -2,18 +2,18 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { ROP3_PACK } from '../../../src/game/registry.js';
-import { createRoP3PatchPolicy } from '../../../src/packs/rop3/core/patches/policy.js';
-import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
-import { loadRoP3Scenario } from '../../../src/packs/rop3/core/scenario.js';
-import { validateRoP3BootContent } from '../../../src/packs/rop3/resources/catalogs.js';
+import { createRoP3PatchPolicy } from '../../../src/packs/rop3/domain/patches/policy.js';
+import { RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
+import { loadRoP3Scenario } from '../../../src/packs/rop3/domain/scenario.js';
+import { validateRoP3BootContent } from '../../../src/packs/rop3/domain/data/catalogs.js';
 
-import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
-import { createRoP3GameOverAdapter, createRoP3NetAdapter, createRoP3RunDriver } from '../../../src/packs/rop3/ui/index.js';
-import { createRoP3SavesAdapter } from '../../../src/packs/rop3/ui/saves.js';
-import { createRoP3RankingStore, ROP3_RANKING_STORAGE_KEY } from '../../../src/packs/rop3/ui/offline-service.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/adapters/boot.js';
+import { createRoP3GameOverAdapter, createRoP3NetAdapter, createRoP3RunDriver } from '../../../src/packs/rop3/presentation/ui/index.js';
+import { createRoP3SavesAdapter } from '../../../src/packs/rop3/presentation/ui/saves.js';
+import { createRoP3RankingStore, ROP3_RANKING_STORAGE_KEY } from '../../../src/packs/rop3/presentation/ui/offline-service.js';
 import {
   RUN_SAVE_BYTES, decodeRunSave, defaultProfileSave, decodeProfileSave,
-} from '../../../src/packs/rop3/core/saves.js';
+} from '../../../src/packs/rop3/domain/saves.js';
 
 const content = JSON.parse(readFileSync(new URL('../../../public/assets3/content.json', import.meta.url), 'utf8'));
 const maps = [...loadRoP3Scenario(JSON.parse(readFileSync(new URL('../../../public/assets3/maps.json', import.meta.url), 'utf8'))).byScene.values()]

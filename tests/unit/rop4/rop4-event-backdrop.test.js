@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRop4Surfaces } from '../../../src/packs/rop4/host/surfaces.js';
+import { createRop4Surfaces } from '../../../src/packs/rop4/adapters/surfaces.js';
 
 /**
  * P4-A12: the dialogue/event backdrop snapshot must come from the latest

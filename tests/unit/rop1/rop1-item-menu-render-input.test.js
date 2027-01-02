@@ -1,7 +1,7 @@
 // Consolidated unit suite (1 source file): tests/unit/rop1/rop1-item-menu-render-input.test.js
 import { resolve as __suiteResolve } from 'node:path';
-import { describeNativeMenuDraw } from '../../../src/packs/rop1/render/native-menu.js';
-import { inCancel, inOverviewContent, menuQueueEntryValid, NATIVE_MENU, overviewTabAt, popupAt, resolveMenuAction, slotAt } from '../../../src/packs/rop1/ui/native-menu.js';
+import { describeNativeMenuDraw } from '../../../src/packs/rop1/presentation/render/native-menu.js';
+import { inCancel, inOverviewContent, menuQueueEntryValid, NATIVE_MENU, overviewTabAt, popupAt, resolveMenuAction, slotAt } from '../../../src/packs/rop1/presentation/ui/native-menu.js';
 import { loadCatalogs } from '../../../src/resources/catalogs.js';
 import { createRop1HostContext, disposeRop1HostContext, makeStubRenderer } from '../../helpers/rop1-host-test-harness.js';
 import assert from 'node:assert/strict';

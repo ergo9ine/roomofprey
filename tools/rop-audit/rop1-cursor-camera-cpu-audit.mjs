@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { ROOM_BOOT, makeSoftwareRoom } from './rop1-scene-cpu-audit.mjs';
 import { runCpuJob, verifyCpuRuntime, currentCpuRuntimeEvidence, sha } from './rop1-cpu-render-harness.mjs';
 import { verifyNativeCommands } from './rop1-mini-action-pixel-audit.mjs';
-import { createPatchPolicy } from '../../src/packs/rop1/core/patches/policy.js';
+import { createPatchPolicy } from '../../src/packs/rop1/domain/patches/policy.js';
 
 const GETTERS = ['getCameraX', 'getCameraY', 'getCursorX', 'getCursorY', 'getCameraState', 'Map_isEffOn'];
 const WATCH = ['setSmoothCameraPixel', 'setNextCameraXY', 'procCamera', 'setCameraState'];

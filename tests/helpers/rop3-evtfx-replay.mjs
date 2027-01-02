@@ -1,6 +1,6 @@
 /** Shared replay for tests/rop3-parity-room-evtfx.test.js (the
- *  tools/rop-audit/rop3-evtfx-cpu.py vectors) through src/packs/rop3/core/event-effects.js. */
-import * as E from '../../src/packs/rop3/core/event-effects.js';
+ *  tools/rop-audit/rop3-evtfx-cpu.py vectors) through src/packs/rop3/domain/event-effects.js. */
+import * as E from '../../src/packs/rop3/domain/event-effects.js';
 
 const s32 = (v) => v | 0;
 const hex = (b) => Buffer.from(b).toString('hex');

@@ -1,23 +1,23 @@
 // Consolidated unit suite (10 source files): tests/unit/rop4/rop4-native-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ScriptDecodeError } from '../../../src/platform/classic/script.js';
-import { createRoP4Boot as __imp_2_createRoP4Boot } from '../../../src/packs/rop4/host/boot.js';
-import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/core/cond.js';
-import { gainItem4, hasItem4, installItemBag4, ROP4_ITEM_RECORD_CELLS, serializeItemBag4 } from '../../../src/packs/rop4/core/inventory.js';
-import { BlockPuzzleSession, DoorBlockSession, KeyPadSession, LockSession, MicroScopeSession, SynchroSession } from '../../../src/packs/rop4/core/minigames/host.js';
-import { objectsSetShow4 } from '../../../src/packs/rop4/core/object-state.js';
-import { CONDITION_WIDTHS_ROP4, FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/core/opcode.js';
-import { diffRoP4Checkpoint, loadRoP4Run, ROP4_OPTION_DEFAULTS, ROP4_SAVED_LANES, saveRoP4Run } from '../../../src/packs/rop4/core/save.js';
-import { decodeRoP4Function, loadRoP4Scenario } from '../../../src/packs/rop4/core/scenario.js';
-import { createRoP4CameraFx, extendRoP4State, getSwitchPassChar4, getSwitchSituB4, setParamValue4, setSwitchPassChar4 } from '../../../src/packs/rop4/core/state.js';
-import { ROP4_TIMER4 } from '../../../src/packs/rop4/core/timer.js';
-import { ROP4_FUNCTION_ROUTES, RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { buildRoP4CursorPaint4, cursorArtRecordName4, ROP4_UNKNOWN_CURSOR_ART } from '../../../src/packs/rop4/render/cursor.js';
-import { decodeTextBank } from '../../../src/packs/rop4/render/font.js';
-import { decodeChild, decodeContainer, decodeRecord } from '../../../src/packs/rop4/render/image-codec.js';
-import { ROP4_NATIVE_FONT_STATUS } from '../../../src/packs/rop4/render/nativefont.js';
-import { parseRoP4SpriteDef } from '../../../src/packs/rop4/render/spritedef.js';
-import { createRoP4AudioHost as __imp_0_createRoP4AudioHost, resolveRoP4BgmId, resolveRoP4SfxId, ROP4_AUDIO_BGM_BASE, ROP4_AUDIO_BGM_MAX, ROP4_AUDIO_BGM_RESTORE, ROP4_AUDIO_SFX_BASE, ROP4_AUDIO_SFX_MAX } from '../../../src/packs/rop4/ui/audio-host.js';
+import { createRoP4Boot as __imp_2_createRoP4Boot } from '../../../src/packs/rop4/adapters/boot.js';
+import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/domain/cond.js';
+import { gainItem4, hasItem4, installItemBag4, ROP4_ITEM_RECORD_CELLS, serializeItemBag4 } from '../../../src/packs/rop4/domain/inventory.js';
+import { BlockPuzzleSession, DoorBlockSession, KeyPadSession, LockSession, MicroScopeSession, SynchroSession } from '../../../src/packs/rop4/application/minigames/session-runner.js';
+import { objectsSetShow4 } from '../../../src/packs/rop4/domain/object-state.js';
+import { CONDITION_WIDTHS_ROP4, FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/domain/opcode.js';
+import { diffRoP4Checkpoint, loadRoP4Run, ROP4_OPTION_DEFAULTS, ROP4_SAVED_LANES, saveRoP4Run } from '../../../src/packs/rop4/application/save.js';
+import { decodeRoP4Function, loadRoP4Scenario } from '../../../src/packs/rop4/domain/scenario.js';
+import { createRoP4CameraFx, extendRoP4State, getSwitchPassChar4, getSwitchSituB4, setParamValue4, setSwitchPassChar4 } from '../../../src/packs/rop4/domain/state.js';
+import { ROP4_TIMER4 } from '../../../src/packs/rop4/domain/timer.js';
+import { ROP4_FUNCTION_ROUTES, RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
+import { buildRoP4CursorPaint4, cursorArtRecordName4, ROP4_UNKNOWN_CURSOR_ART } from '../../../src/packs/rop4/presentation/render/cursor.js';
+import { decodeTextBank } from '../../../src/packs/rop4/presentation/render/font.js';
+import { decodeChild, decodeContainer, decodeRecord } from '../../../src/packs/rop4/presentation/render/image-codec.js';
+import { ROP4_NATIVE_FONT_STATUS } from '../../../src/packs/rop4/presentation/render/native-font.js';
+import { parseRoP4SpriteDef } from '../../../src/packs/rop4/presentation/render/sprite-def.js';
+import { createRoP4AudioHost as __imp_0_createRoP4AudioHost, resolveRoP4BgmId, resolveRoP4SfxId, ROP4_AUDIO_BGM_BASE, ROP4_AUDIO_BGM_MAX, ROP4_AUDIO_BGM_RESTORE, ROP4_AUDIO_SFX_BASE, ROP4_AUDIO_SFX_MAX } from '../../../src/packs/rop4/presentation/ui/audio-host.js';
 import { enterGameThroughFront } from '../../helpers/rop4-front-enter.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -787,7 +787,7 @@ test('defect D-5 FIXED: minigame events emit the native SFX cues (1642/1651/1660
   assertBranch(0xad394, 0xc9574, 'bl SoundMgr::PlaySound @0xad394 (DoorBlock flip SFX 1676)');
 
   // FIXED port: the omitted-SFX note is gone and the sessions journal cues.
-  const minigameHostSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop4', 'core', 'minigames', 'host.js'), 'utf8');
+  const minigameHostSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop4', 'application', 'minigames', 'session-runner.js'), 'utf8');
   assert.equal(minigameHostSrc.includes('sfx 0x66a omitted (no audio)'), false, 'the omitted-SFX note is gone');
   assert.ok(minigameHostSrc.includes('_playSfx'), 'the sfx seam exists');
 
@@ -1764,7 +1764,7 @@ const ROOT = fileURLToPath(new URL('../', __TESTS_URL));
 const A4 = path.join(ROOT, 'public', 'assets4');
 const fetchJson = async (p) => JSON.parse(fs.readFileSync(path.join(A4, p), 'utf8'));
 
-const BOOT_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'boot.js'), 'utf8');
+const BOOT_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'adapters', 'boot.js'), 'utf8');
 const CSS_SRC = fs.readFileSync(path.join(ROOT, 'public', 'styles.css'), 'utf8');
 
 function fakeCtx() {
@@ -2036,7 +2036,7 @@ test('H2 op75: the icon loop @0x8000c paints the staged thumbs while the text fr
 /* ---------------- save-slot header (P4-G03) ---------------- */
 
 test('P4-G03: slot header resolves the canonical scenario room entry and the live cGVar+6 level', async () => {
-  const { rop4SlotHeaderOfMap, rop4LiveSlotHeaderLevel } = await import("../../../src/packs/rop4/host/frontend-bridge.js");
+  const { rop4SlotHeaderOfMap, rop4LiveSlotHeaderLevel } = await import("../../../src/packs/rop4/adapters/frontend-bridge.js");
   const scenario = {
     // header.entry is the CSV room row (69 for scene 163 in the staged scenario)
     byScene: new Map([[83, { header: { entry: 24 } }], [163, { header: { entry: 69 } }]]),
@@ -2095,7 +2095,7 @@ test('H2 showtitle: the op81 card paints the VM\'s DrawShowTitle frame as the or
 /* ---------------- sprite mirror ---------------- */
 
 test('H2 sprite-mirror: room object sprites run the SP_DrawSpriteEff player (DrawImageMirror @0x9e73c arm)', () => {
-  const UISPRITE = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'render', 'uisprite.js'), 'utf8');
+  const UISPRITE = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'presentation', 'render', 'ui-sprite.js'), 'utf8');
   assert.ok(UISPRITE.includes('DrawImageMirror'), 'the player carries the mirror arm (parity-tested in rop4-parity-ui)');
   assert.ok(BOOT_SRC.includes('drawObjects4'), 'the room paint draws objects through the DrawObjects port');
   assert.ok(!BOOT_SRC.includes('call.mirror === true'), 'the old per-call mirror flag is gone: the flip bits live in the def parts');
@@ -2115,7 +2115,7 @@ test('H2 cursor-reticle: the live painter composites the reticle every frame (ar
   assert.ok(BOOT_SRC.includes('roomDims()'), 'the clamp window still rides the staged bg dims');
   assert.ok(surfaces.includes('buildRoP4CursorPaint4, paintRoP4Cursor, cursorArtRecordName4'),
     'the cursor paint module is imported by the host');
-  const cursorPaint = await import('../../../src/packs/rop4/render/cursor.js');
+  const cursorPaint = await import('../../../src/packs/rop4/presentation/render/cursor.js');
   assert.equal(typeof cursorPaint.buildRoP4CursorPaint4, 'function');
   assert.ok(typeof ROP4_UNKNOWN_CURSOR_ART === 'string' && ROP4_UNKNOWN_CURSOR_ART.includes('DrawCursor @0x5e7d8'),
     'the unstaged-art fail-closed name survives (the cursor sprite family has no decoder ? LoadRes @0x60508 binds defs 1876-1878 / imgs 1879-1881 which the committed parsers refuse)');
@@ -2131,25 +2131,25 @@ test('H2 timer-hud: the per-frame hook composites the stopwatch; the select coun
   assert.ok(surfaces.includes("'df2119_0'") && surfaces.includes("'df2120_0'"), 'frame img 0x847 + strip img 0x848, live-staged');
   assert.ok(!all.includes('rop4PaintSelectTimerTail') && !all.includes('rop4SelectTimer ='), 'no page-side select countdown');
   assert.ok(!all.includes('select-timer.js'), 'the page does not import the select clock model');
-  const box = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'core', 'select.js'), 'utf8');
+  const box = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'domain', 'select.js'), 'utf8');
   assert.ok(box.includes('stimerCells4(') && box.includes('drawImageClip('), 'the choice box draws the MM:SS.CC cells itself');
-  const timerHud = await import('../../../src/packs/rop4/render/timerhud.js');
-  const selectTimer = await import('../../../src/packs/rop4/core/select-timer.js');
+  const timerHud = await import('../../../src/packs/rop4/presentation/render/timer-hud.js');
+  const selectTimer = await import('../../../src/packs/rop4/domain/select-timer.js');
   assert.equal(typeof timerHud.paintRoP4TimerHud, 'function');
   assert.equal(typeof selectTimer.stimerCells4, 'function');
-  assert.ok(fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'render', 'timerhud.js'), 'utf8').includes('0x92214'));
-  assert.ok(fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'core', 'select-timer.js'), 'utf8').includes('0x85a3c'));
+  assert.ok(fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'presentation', 'render', 'timer-hud.js'), 'utf8').includes('0x92214'));
+  assert.ok(fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'domain', 'select-timer.js'), 'utf8').includes('0x85a3c'));
 });
 
 test('H2 frame chrome: inventory/charmenu/gallery replaced the invented strokes', () => {
   const all = HOST_ALL();
   assert.ok(!all.includes('paintRoP4InventoryChrome') && !all.includes('paintInventoryFrame4'), 'the page-owned inventory raster is gone');
   assert.ok(!/ctx\.strokeRect\(call\.rect\.x \+ 0\.5/.test(all), 'the wireframe cell loop is gone');
-  const invFrame = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'ui', 'frames', 'inventory.js'), 'utf8');
+  const invFrame = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'presentation', 'ui', 'frames', 'inventory.js'), 'utf8');
   assert.ok(invFrame.includes('Inventory::') && invFrame.includes('CallFrame(2, 3)'), 'the inventory is the ported native frame (frame id 3, UI scene 3)');
   assert.ok(HOST('session.js').includes("d.rop4Phase === 'inventory'"), 'the host pauses/resumes by the native Inventory frame phase');
   assert.ok(!all.includes('dark-gate@0x50bb4') && !all.includes("call.kind === 'char-menu-cell'"), 'the invented CharMenu overlay and its strokes are gone');
-  const colend = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'ui', 'frames', 'ending-collection.js'), 'utf8');
+  const colend = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'presentation', 'ui', 'frames', 'ending-collection.js'), 'utf8');
   assert.ok(colend.includes('CE_DrawAchievement 0xd3600') || colend.includes('CE_DrawAchievement @0xd3600'), 'the ColEnd frame paints the achievement gauge and counters');
   assert.ok(!all.includes('const rop4GalleryView'), 'the invented page gallery is gone');
 });
@@ -2209,13 +2209,13 @@ const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 
 const {
   createTitleFlow, evalScene0Entry, ROP4_TITLE_CHAIN, ROP4_GAMESTART_BUTTONS,
-} = await import("../../../src/packs/rop4/core/titleflow.js");
-const { keyFromEvent4, KEY_ROP4_BROWSER, KEY_ROP4 } = await import("../../../src/packs/rop4/core/input.js");
-const { makeCursor4, stepCursorDir4 } = await import("../../../src/packs/rop4/core/cursor.js");
-const { createRoP4AudioPlayer, createRoP4AudioHost } = await import("../../../src/packs/rop4/ui/audio-host.js");
-const { rop4SlotKey } = await import("../../../src/packs/rop4/core/save.js");
+} = await import("../../../src/packs/rop4/application/title-flow.js");
+const { keyFromEvent4, KEY_ROP4_BROWSER, KEY_ROP4 } = await import("../../../src/packs/rop4/application/input.js");
+const { makeCursor4, stepCursorDir4 } = await import("../../../src/packs/rop4/domain/cursor.js");
+const { createRoP4AudioPlayer, createRoP4AudioHost } = await import("../../../src/packs/rop4/presentation/ui/audio-host.js");
+const { rop4SlotKey } = await import("../../../src/packs/rop4/application/save.js");
 const { ROP4_PACK } = await import("../../../src/game/registry.js");
-const { createRoP4Boot, rop4LogicalSize } = await import("../../../src/packs/rop4/host/boot.js");
+const { createRoP4Boot, rop4LogicalSize } = await import("../../../src/packs/rop4/adapters/boot.js");
 
 /** app.js source with comment lines stripped (a pin never matches prose). */
 function code(file) {
@@ -2225,7 +2225,7 @@ function code(file) {
   }).join('\n');
 }
 const APP_FILES = ['session.js', 'surfaces.js', 'input-bridge.js', 'frontend-bridge.js', 'hud-controller.js', 'audio-bridge.js', 'storage-bridge.js', 'geometry.js'];
-const APP = APP_FILES.map((f) => code(`src/packs/rop4/host/${f}`)).join('\n');
+const APP = APP_FILES.map((f) => code(`src/packs/rop4/adapters/${f}`)).join('\n');
 
 // ---------------------------------------------------------------- boot holds
 
@@ -2272,7 +2272,7 @@ test('H3 live-drain: every host answer tail drains with rop4LiveDrain (both hold
   const uses = APP.match(/runToIdle\(host\.rop4LiveDrain\)/g) ?? [];
   assert.ok(uses.length >= 6, `every live tail (world tap, key-OK, select, skip, surface, redrain) rides them (got ${uses.length})`);
   assert.match(APP, /drainOpening\(host\.rop4LiveDrain\)/, 'the live funnel drains held too');
-  const APP_RAW = read('src/packs/rop4/host/frontend-bridge.js');
+  const APP_RAW = read('src/packs/rop4/adapters/frontend-bridge.js');
   const eatAt = APP_RAW.indexOf('runToIdle({})');
   assert.equal(APP_RAW.indexOf('runToIdle({})', eatAt + 1), -1,
     'no live answer tail keeps the eat-through default (exactly one occurrence allowed)');
@@ -2281,7 +2281,7 @@ test('H3 live-drain: every host answer tail drains with rop4LiveDrain (both hold
   // `camera` is time-held, not player-held: the drain ticks it like the
   // yield family (TickMovie @0x87194 + the PreRender tail b @0xa85d8 pumps
   // ProcCamera once per frame — session.tick routes tickCamera).
-  assert.match(code('src/packs/rop4/host/boot.js'),
+  assert.match(code('src/packs/rop4/adapters/boot.js'),
     /wait === 'yield' \|\| wait === 'delay' \|\| wait === 'tone' \|\| wait === 'screen' \|\| wait === 'cutin' \|\| wait === 'camera'/, // isTimedWait4 (room audit): same time-held family + op95 screen
     'runToIdle pumps the camera park with the frame pump');
 });
@@ -2292,7 +2292,7 @@ test('H3 live-drain: every host answer tail drains with rop4LiveDrain (both hold
 test('H3 system menu: the system menu is the GameFrame HUD frame (state 4), mounted by the page', () => {
   // Pre-audit this pinned the page's plan overlay (controller + stroke chrome); the panel, its two-tap rows, the slide-in / slide-out and
   // the lock popup are frames/gamehud.js, replayed against the shipped GameFrame by tests/rop4-parity-ui-hud.test.js (hud_sys_*).
-  const hud = read('src', 'packs', 'rop4', 'ui', 'frames', 'gamehud.js');
+  const hud = read('src', 'packs', 'rop4', 'presentation', 'ui', 'frames', 'game-hud.js');
   assert.match(hud, /gf\.stopSound\(\);\s*gf\.allTimerPause\(true\);\s*this\.setGFState\(4\)/, 'the native tail @0x97458: StopSound + AllTimerPause(1) + SetGFState(4)');
   assert.match(APP, /d\.rop4SystemMenu = 'open';[\s\S]{0,80}menuPauseLatch4\('open'\)/, 'the open state writes the AllTimerPause(1) @0x91d88 latch');
   assert.match(APP, /createHudGf = \(\) => \{/, 'the HUD frame reads the GameData cells through the page seam');
@@ -2330,7 +2330,7 @@ test('H3 delete-data: the popup + wipe are the native GameStart frame over the d
   // runs them on the save4.js keys (tests/rop4-parity-ui-device.test.js: delete-data removes the Common record, the option row survives).
   assert.ok(!/showGameStartPopup|rop4SaveWiped/.test(APP), 'the DOM popup builder is gone');
   assert.match(APP, /createCollectServices\(\{\s*device: host\.frontDevice,\s*content: host\.content,/, 'the frames run over the save4.js device facade (the collection services wrap it; they take further seams: resident boot, storage, room)');
-  const dev = read('src', 'packs', 'rop4', 'ui', 'device-facade.js');
+  const dev = read('src', 'packs', 'rop4', 'presentation', 'ui', 'device-facade.js');
   assert.match(dev, /removeAllDFile\(\)[\s\S]*removeAllKFile\(\)[\s\S]*removeCommonDGameData\(\)/, 'FS_RemoveAllDFile / KFile / CommonDGameData');
 });
 
@@ -2508,9 +2508,9 @@ test('H3 opening title: the chain is modelled and step-able; tapTitle is the ACC
 test('H3 server-linked pages have factories and no suppressed CallFrame entry', async () => {
   // 2026-10-13 host policy: the native frames mount with asynchronous local replies.
   // The full mount / return regression is in rop4-offline-service.test.js.
-  const { ONLINE_FACTORIES } = await import("../../../src/packs/rop4/ui/frontend.js");
+  const { ONLINE_FACTORIES } = await import("../../../src/packs/rop4/presentation/ui/frontend.js");
   assert.deepEqual(Object.keys(ONLINE_FACTORIES).map(Number).sort((x, y) => x - y), [20, 21, 22, 23, 24, 26, 29]);
-  assert.doesNotMatch(code('src/packs/rop4/ui/frontend.js'), /OFFLINE_FRAMES|OfflineScreen/);
+  assert.doesNotMatch(code('src/packs/rop4/presentation/ui/frontend.js'), /OFFLINE_FRAMES|OfflineScreen/);
   assert.doesNotMatch(APP, /rop4FrontOffline|offline:\s*\(idx\)/, 'the app has no dropped-frame publication');
 });
 
@@ -2527,7 +2527,7 @@ test('H3 op25 battle-check card: the pump keeps its draw frame and lands the @0x
     'the event frame releases the card park through its teardown helper when its sprite ended');
   assert.match(APP, /function endEye\(host, ev\)[\s\S]{0,260}resolveBattleCheck\(\)/,
     'the teardown helper resolves the park through the VM twin');
-  assert.match(code('src/packs/rop4/core/vm.js'), /type: 'battleCheckFree', mapId: this\.mapId, via: '@0x80a18'/,
+  assert.match(code('src/packs/rop4/application/vm.js'), /type: 'battleCheckFree', mapId: this\.mapId, via: '@0x80a18'/,
     'the VM verb carries the @0x80a18 word (H1) — the arm never invents a second release path');
 });
     });
@@ -3134,7 +3134,7 @@ test('H4: the reached ending writes roomofprey4.profile and the quicksave tap re
   assert.equal((env.common[0x0c] >> 5) & 1, 1, 'op111 set mission 5 first (SetMissionSwitch(5,1) @0x87eb0): bit 5 of gd+0x167a');
   // ID-36 side + mission-22 derivation from the same bank:
   const bank = Uint8Array.from([0, 0, 0, 0, 0, 0, 0, 0, 0, 0b01_00_00_00, 0]); // id 36 = byte 9, shift 6
-  const { getEndingField, countUnlocked } = await import("../../../src/packs/rop4/render/endingscreen.js");
+  const { getEndingField, countUnlocked } = await import("../../../src/packs/rop4/presentation/render/ending-screen.js");
   assert.equal(getEndingField(bank, 36), 1, 'id 36 slot (byte 9, shift 0)');
   assert.equal(countUnlocked(bank), 1, 'countUnlocked rides the same 2-bit MSB reads');
   // RETURN leg: the quicksave latch owns the canvas and dismisses back.
@@ -3180,7 +3180,7 @@ for (const endingId of [1, 17, 18]) {
     await waitFor(() => host().quickSaveOpen(), 'the QuickSave frame mounted');
     await host().quickSavePump(2);
     const env = JSON.parse(store.get('roomofprey4.profile'));
-    const { endingSlot, getEndingField } = await import("../../../src/packs/rop4/render/endingscreen.js");
+    const { endingSlot, getEndingField } = await import("../../../src/packs/rop4/presentation/render/ending-screen.js");
     // The 2-bit slot for THIS id reads latched in the persisted bank (the
     // profile accumulates across the file, so read the slot, not the array).
     const bankBytes = Uint8Array.from(env.endings);
@@ -3206,7 +3206,7 @@ for (const endingId of [1, 17, 18]) {
 // 5. microscope wrap + the finish(false) clock contract (H1 lane hook).
 // ---------------------------------------------------------------------------
 test('H4: microscope wraps at its per-idx limit; finish(false) arms d9 for the clock', async () => {
-  const { launchMinigame } = await import("../../../src/packs/rop4/core/minigames/host.js");
+  const { launchMinigame } = await import("../../../src/packs/rop4/application/minigames/session-runner.js");
   const idx2 = launchMinigame({ gameIdx: 2, winEvt: 8, loseEvt: 9, data: { variant: 0 } });
   assert.equal(idx2.focusLimit, 2);
   idx2.injectAdvance(); idx2.injectAdvance();
@@ -3241,7 +3241,7 @@ test('H4: a parked microscope loses through the host clock arm (miniLoseToClock 
 // ---------------------------------------------------------------------------
 
 test('H4: the browser boundary keeps 2 = DOWN / 8 = UP for direction families and literal digits for number families', async () => {
-  const { launchMinigame } = await import("../../../src/packs/rop4/core/minigames/host.js");
+  const { launchMinigame } = await import("../../../src/packs/rop4/application/minigames/session-runner.js");
   // Direction: DoorBlock prev = 0x2000|8 family arm fed by browser DOWN (2).
   const door = launchMinigame({ gameIdx: 4, winEvt: 8, loseEvt: 9, data: {} });
   assert.ok(door.injectCursorPrev(), 'browser DOWN maps to the native prev arm');
@@ -3540,7 +3540,7 @@ test('H5 (a1): the pump hands monotonic clock to session.tick — chapter timer 
   // Remaining = accMs - (nowMs - baseMs) = 60000 - (nowMs - 1000).
   // So at nowMs < 11000 (less than 10s elapsed), remaining > 50000 -> NO fire.
   // At nowMs = 11000 (exactly 10s elapsed), remaining = 50000 <= 50000 -> DUR fire!
-  const { startTimer4 } = await import("../../../src/packs/rop4/core/timer.js");
+  const { startTimer4 } = await import("../../../src/packs/rop4/domain/timer.js");
   startTimer4(s.game.insTimer4, 60000, 1000);
   s.game.insTimer4.durSs = 50;
   s.game.insTimer4.expiryEvt = 3;
@@ -3626,7 +3626,7 @@ test('H5 (a3): clock expiry during an active minigame: finish(false), the d9 chu
   s.loadMap(149);
 
   // Arm chapter timer for 5s (accMs = 5000)
-  const { startTimer4 } = await import("../../../src/packs/rop4/core/timer.js");
+  const { startTimer4 } = await import("../../../src/packs/rop4/domain/timer.js");
   startTimer4(s.game.insTimer4, 5000, 2000);
 
   // Mount a mock minigame session on the VM
@@ -3938,7 +3938,7 @@ test('H5 (b): hidden -> resume freezes clock base and charges NO hidden gap', as
   h.setClockSource(() => mockTime);
 
   // Arm chapter timer: 20s (accMs = 20000, baseMs = 10000)
-  const { startTimer4, remainingMs } = await import("../../../src/packs/rop4/core/timer.js");
+  const { startTimer4, remainingMs } = await import("../../../src/packs/rop4/domain/timer.js");
   startTimer4(s.game.insTimer4, 20000, 10000);
 
   // 5s of active gameplay
@@ -3990,7 +3990,7 @@ test('H5 (c): an op110 popup tail queues the kind-3 card and the HUD frame shows
 });
 
 test('H5 (c2): a popup-firing op110 under skip clears the skip byte (StopSkip @0x87e84) and yields one frame; nothing parks', async () => {
-  const { RoP4GameSession } = await import("../../../src/packs/rop4/core/vm.js");
+  const { RoP4GameSession } = await import("../../../src/packs/rop4/application/vm.js");
   const session = new RoP4GameSession({
     maps: [{ id: 977, imageId: 0, doors: [], functions: { count: 1, chunks: [{ id: 0, hex: '6e010101' }] },
       conditions: { count: 1, chunks: [{ id: 0, hex: '00' }] }, strings: { count: 0, entries: [] } }],
@@ -4194,7 +4194,7 @@ test('H6 cursor: staged assets exist on disk and manifests pin the cursor surfac
 });
 
 test('H6 cursor wiring: surfaces.js contains [p4-H6] marker, wires CURSOR_ART_STAGED, and paints non-zero pixels', () => {
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'surfaces.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'adapters', 'surfaces.js'), 'utf8');
   assert.ok(appSrc.includes('[p4-H6]'), '[p4-H6] marker present in the host surface painter');
   assert.ok(appSrc.includes('CURSOR_ART_STAGED'), 'CURSOR_ART_STAGED present in the host surface painter');
 

@@ -9,22 +9,22 @@ import test from 'node:test';
 import { ClassicSurfaceRenderer } from '../../../src/platform/classic/classic-surface-renderer.js';
 import { ClassicFb565 } from '../../../src/platform/classic/fb565-factory.js';
 import { opFillRect565 } from '../../../src/platform/render565/draw-list.js';
-import { Rop2Fb565 } from '../../../src/packs/rop2/render/rop2-fb565.js';
+import { Rop2Fb565 } from '../../../src/packs/rop2/presentation/render/rop2-fb565.js';
 import {
   Rop2Renderer,
   getRop2RendererForCanvas,
-} from '../../../src/packs/rop2/render/rop2-renderer.js';
+} from '../../../src/packs/rop2/presentation/render/rop2-renderer.js';
 import {
   ROP2_APPROVED_PATCHES,
   createRoP2PatchPolicy,
-} from '../../../src/packs/rop2/core/patches/policy.js';
+} from '../../../src/packs/rop2/domain/patches/policy.js';
 import {
   ROP2_HOST_PATCH_CATALOG,
   ROP2_HOST_PATCH_DOMAINS,
   createRoP2PatchAdapter,
   evaluateRoP2PatchDomain,
   resolveRoP2Policy,
-} from '../../../src/packs/rop2/core/patches/host-policy.js';
+} from '../../../src/packs/rop2/domain/patches/host-policy.js';
 import { createEpisodeDriver } from '../../../tools/diff-harness/drivers/pack2-js-driver.mjs';
 
 /** Byte-identical TypedArray comparison via index loop (never deepEqual). */

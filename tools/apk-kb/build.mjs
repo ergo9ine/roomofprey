@@ -51,7 +51,7 @@ async function buildOpcodesAndFormats(packId, root) {
       vmFamily: 'event-mgr',
       sourceModules: {
         opcodes: 'src/platform/classic/script.js',
-        vm: 'src/packs/rop1/core/vm.js',
+        vm: 'src/packs/rop1/application/vm.js',
         loader: 'scripts/extract_assets.py',
         sprites: 'scripts/inspect_sprites.py',
       },
@@ -64,15 +64,15 @@ async function buildOpcodesAndFormats(packId, root) {
     };
   }
   if (packId === 2) {
-    const m = await imp('src/packs/rop2/core/opcode.js');
+    const m = await imp('src/packs/rop2/domain/opcode.js');
     return {
       format: KB_FORMAT,
       pack: 2,
       vmFamily: 'event-mgr',
       sourceModules: {
-        opcodes: 'src/packs/rop2/core/opcode.js',
-        conditions: 'src/packs/rop2/core/cond.js',
-        vm: 'src/packs/rop2/core/vm.js',
+        opcodes: 'src/packs/rop2/domain/opcode.js',
+        conditions: 'src/packs/rop2/domain/cond.js',
+        vm: 'src/packs/rop2/application/vm.js',
         extractor: 'scripts/build_rop2_assets.py',
       },
       functionOpcodeMax: m.FUNCTION_OPCODE_MAX_ROP2,
@@ -86,15 +86,15 @@ async function buildOpcodesAndFormats(packId, root) {
     };
   }
   if (packId === 3) {
-    const m = await imp('src/packs/rop3/core/opcode.js');
+    const m = await imp('src/packs/rop3/domain/opcode.js');
     return {
       format: KB_FORMAT,
       pack: 3,
       vmFamily: 'event-mgr',
       sourceModules: {
-        opcodes: 'src/packs/rop3/core/opcode.js',
-        conditions: 'src/packs/rop3/core/cond.js',
-        vm: 'src/packs/rop3/core/vm.js',
+        opcodes: 'src/packs/rop3/domain/opcode.js',
+        conditions: 'src/packs/rop3/domain/cond.js',
+        vm: 'src/packs/rop3/application/vm.js',
         extractor: 'scripts/build_rop3_assets.py',
       },
       functionOpcodeMax: m.FUNCTION_OPCODE_MAX_ROP3,
@@ -108,17 +108,17 @@ async function buildOpcodesAndFormats(packId, root) {
     };
   }
   if (packId === 4) {
-    const m = await imp('src/packs/rop4/core/opcode.js');
+    const m = await imp('src/packs/rop4/domain/opcode.js');
     return {
       format: KB_FORMAT,
       pack: 4,
       vmFamily: 'event-mgr',
       sourceModules: {
-        opcodes: 'src/packs/rop4/core/opcode.js',
-        conditions: 'src/packs/rop4/core/cond.js',
-        vm: 'src/packs/rop4/core/vm.js',
-        imageCodec: 'src/packs/rop4/render/image-codec.js',
-        spriteDef: 'src/packs/rop4/render/spritedef.js',
+        opcodes: 'src/packs/rop4/domain/opcode.js',
+        conditions: 'src/packs/rop4/domain/cond.js',
+        vm: 'src/packs/rop4/application/vm.js',
+        imageCodec: 'src/packs/rop4/presentation/render/image-codec.js',
+        spriteDef: 'src/packs/rop4/presentation/render/sprite-def.js',
       },
       functionOpcodeMax: m.FUNCTION_OPCODE_MAX_ROP4,
       conditionCodeMax: m.CONDITION_CODE_MAX_ROP4,

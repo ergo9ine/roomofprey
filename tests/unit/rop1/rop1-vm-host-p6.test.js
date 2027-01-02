@@ -1,37 +1,37 @@
 // Consolidated unit suite (23 source files): tests/unit/rop1/rop1-vm-host-p6.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { isRoomIdle } from '../../../src/packs/rop1/core/player-actions.js';
+import { isRoomIdle } from '../../../src/packs/rop1/application/player-actions.js';
 import { ROP2_PACK, ROP3_PACK } from '../../../src/game/registry.js';
 import { decodeFunctionChunk, parseConditionChunk } from '../../../src/platform/classic/script.js';
 import { getSwitchEvent } from '../../../src/platform/classic/state.js';
-import { GameSession, TIMER_EVENT_BIT as __imp_3_TIMER_EVENT_BIT, TIMER_EVENT_CHUNK } from '../../../src/packs/rop1/core/vm.js';
-import { createMiniGameController } from '../../../src/packs/rop1/minigames/controller.js';
-import { MiniGameSession } from '../../../src/packs/rop1/minigames/session.js';
-import { createSteamVisual, paintSteamImageAlpha, steamVisualAdvanceAfterPaint } from '../../../src/packs/rop1/minigames/steam.js';
-import { mountMiniGame } from '../../../src/packs/rop1/minigames/view.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
-import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
-import { RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
+import { GameSession, TIMER_EVENT_BIT as __imp_3_TIMER_EVENT_BIT, TIMER_EVENT_CHUNK } from '../../../src/packs/rop1/application/vm.js';
+import { createMiniGameController } from '../../../src/packs/rop1/presentation/minigames/controller.js';
+import { MiniGameSession } from '../../../src/packs/rop1/domain/minigames/session.js';
+import { createSteamVisual, paintSteamImageAlpha, steamVisualAdvanceAfterPaint } from '../../../src/packs/rop1/domain/minigames/steam.js';
+import { mountMiniGame } from '../../../src/packs/rop1/presentation/minigames/view.js';
+import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
+import { RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
-import { describeNativeMenuDraw } from '../../../src/packs/rop1/render/native-menu.js';
-import { createRecordingAdapter, helpPlan, optionsPlan, paintPlan } from '../../../src/packs/rop1/render/native-secondary-menu.js';
-import { composeStartupSplashFrame, validateStartupSplashDecoded, validateStartupSplashItems } from '../../../src/packs/rop1/render/native-startup-splash.js';
-import { HEADING_CONFIRM, nogameNotebookOps, NOTEBOOK_CONFIRM } from '../../../src/packs/rop1/render/native-title-menu.js';
+import { describeNativeMenuDraw } from '../../../src/packs/rop1/presentation/render/native-menu.js';
+import { createRecordingAdapter, helpPlan, optionsPlan, paintPlan } from '../../../src/packs/rop1/presentation/render/native-secondary-menu.js';
+import { composeStartupSplashFrame, validateStartupSplashDecoded, validateStartupSplashItems } from '../../../src/packs/rop1/presentation/render/native-startup-splash.js';
+import { HEADING_CONFIRM, nogameNotebookOps, NOTEBOOK_CONFIRM } from '../../../src/packs/rop1/presentation/render/native-title-menu.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { planTitleDrawList } from '../../../src/platform/classic/scene-plan.js';
 import { layoutText } from '../../../src/platform/classic/text.js';
-import { TITLE_FRAME_COUNT, TITLE_PROMPT, TITLE_VERSION, titleDrawList, titleLayout } from '../../../src/packs/rop1/render/title.js';
+import { TITLE_FRAME_COUNT, TITLE_PROMPT, TITLE_VERSION, titleDrawList, titleLayout } from '../../../src/packs/rop1/presentation/render/title.js';
 import { viewportGeometry } from '../../../src/platform/classic/viewport.js';
 import { groupChildren, loadManifest } from '../../../src/resources/assets.js';
 import { getProfileName, loadCatalogs } from '../../../src/resources/catalogs.js';
 import { getRtcm } from '../../../src/resources/native-menu-text.js';
 import { directionParts, loadSprites, safeDirectionParts } from '../../../src/resources/sprites.js';
-import { choiceTabAvailable, createNativeMenu } from '../../../src/packs/rop1/ui/native-menu.js';
-import { CANCEL_GLYPH, CANCEL_ZONE, cancelGlyphOf, cancelZoneOf, createOptionsMenu, isCancelTouch, LOGICAL_HEIGHT, LOGICAL_WIDTH, OPTION_GEOMETRY, optionApplyIntents, optionGeometryOf, optionRowY, optionRowZone, optionSelectedLeft, optionsTouch } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
-import * as model from '../../../src/packs/rop1/ui/native-secondary-menu.js';
-import { createStartupSplash, SPLASH_CADENCE_MS, SPLASH_COUNTER_LIMIT, splashTickDue } from '../../../src/packs/rop1/ui/native-startup-splash.js';
-import { createAudioOwner } from '../../../src/packs/rop1/host/audio.js';
+import { choiceTabAvailable, createNativeMenu } from '../../../src/packs/rop1/presentation/ui/native-menu.js';
+import { CANCEL_GLYPH, CANCEL_ZONE, cancelGlyphOf, cancelZoneOf, createOptionsMenu, isCancelTouch, LOGICAL_HEIGHT, LOGICAL_WIDTH, OPTION_GEOMETRY, optionApplyIntents, optionGeometryOf, optionRowY, optionRowZone, optionSelectedLeft, optionsTouch } from '../../../src/packs/rop1/presentation/ui/native-secondary-menu.js';
+import * as model from '../../../src/packs/rop1/presentation/ui/native-secondary-menu.js';
+import { createStartupSplash, SPLASH_CADENCE_MS, SPLASH_COUNTER_LIMIT, splashTickDue } from '../../../src/packs/rop1/presentation/ui/native-startup-splash.js';
+import { createAudioOwner } from '../../../src/packs/rop1/adapters/audio.js';
 import { createRop1HostContext, disposeRop1HostContext, makeStubCtx, readRop1HostLaneSources, readRop1HostSources } from '../../helpers/rop1-host-test-harness.js';
 import { extractHostFunctions, readRop1HostSources as readAuditHostSources } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
 import { createSoftwareCanvas, sha } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
@@ -1638,8 +1638,8 @@ await __suiteDescribe("rop1-timer-gate", async () => {
  * gated on `timerRun.running`, so the certified browser chains — which wait
  * naturally from a `{minutes:10,running:true}` prefix receipt with E110 clear
  * and falling countdown samples — still prove a timer ran. The hole is the VM
- * seam itself, which RoP2 (`src/packs/rop2/core/vm.js:1347`) and RoP3
- * (`src/packs/rop3/core/vm.js:1654`) both gate with a `has not reached zero`
+ * seam itself, which RoP2 (`src/packs/rop2/application/vm.js:1347`) and RoP3
+ * (`src/packs/rop3/application/vm.js:1654`) both gate with a `has not reached zero`
  * throw, while RoP4 refuses outright (`halt ... unmapped`). RoP2 is the model
  * for the fix (diff in `.analysis/rop1/timer-gate.md`, NOT applied).
  *

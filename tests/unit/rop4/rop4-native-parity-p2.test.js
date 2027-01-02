@@ -1,43 +1,43 @@
 // Consolidated unit suite (21 source files): tests/unit/rop4/rop4-native-parity-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { setSwitchEvent } from '../../../src/platform/classic/state.js';
-import { camera4FromBlock, camera4ToBlock } from '../../../src/packs/rop4/core/camera.js';
-import * as cam4 from '../../../src/packs/rop4/core/camera.js';
-import * as C from '../../../src/packs/rop4/core/clock.js';
-import { emptyCommonLanes4, encodeCommon4, setSwitchEnd4 } from '../../../src/packs/rop4/core/common-record.js';
-import { checkCursorInsideMap4, checkMapEdge4, createCursorBlock4, cursor4FromHex, cursor4ToHex, cursorInitValue4, moveAndCheck4, moveCenter4, moveDirectX4, moveDirectY4, moveTouchX4, moveTouchXY4, moveTouchY4, moveX4, moveY4, touchCheckInsideGameFrame4 } from '../../../src/packs/rop4/core/cursor-move.js';
-import { changeCursor4, changeHandCursor4, isItemCursor4 } from '../../../src/packs/rop4/core/cursor-type.js';
-import { makeCursor4 } from '../../../src/packs/rop4/core/cursor.js';
-import { gainItem4, installItemBag4, serializeItemBag4 } from '../../../src/packs/rop4/core/inventory.js';
-import { CONDITION_WIDTHS_ROP4, FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/core/opcode.js';
-import { setActiveRoP4PatchPolicy, STRICT_ORIGINAL_ROP4_POLICY } from '../../../src/packs/rop4/core/patches/policy.js';
-import { copyRoP4SlotEvent, diffRoP4Checkpoint, loadRoP4Profile, loadRoP4SlotEvent, ROP4_PROFILE_FORMAT, ROP4_SAVED_LANES, rop4SlotEventKey, rop4SlotKey, saveRoP4Profile, saveRoP4Slot, saveRoP4SlotEvent } from '../../../src/packs/rop4/core/save.js';
-import { decodeRoP4Function, loadRoP4Scenario } from '../../../src/packs/rop4/core/scenario.js';
-import { selComponent, selOptionCount } from '../../../src/packs/rop4/core/select.js';
-import { createRoP4CameraFx, setParamValue4, setSwitchKeyword4, setSwitchSelect4, setSwitchSitu4 } from '../../../src/packs/rop4/core/state.js';
-import * as TB from '../../../src/packs/rop4/core/textbox.js';
-import { RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { createRoP4CreditsState, paintRoP4CreditsFrame565, rop4CreditsBandRects, rop4CreditsLayout, rop4CreditsNativeLineCount, rop4CreditsRollFromText, rop4CreditsThreshold, stepRoP4Credits } from '../../../src/packs/rop4/render/credits.js';
-import { drawSDKString } from '../../../src/packs/rop4/render/efont.js';
-import { EFONT_COLOR_CHARS, EFONT_COLOR_TYPES, EFONT_ENG_WIDTHS, EFONT_OUT_COLOR_TYPES, getByteLenPrintable, getLineCount, getNextLenEvent, getNextWordEvent, getWidth } from '../../../src/packs/rop4/core/efont-metrics.js';
-import { resolveRoP4GameOverFrame, ROP4_GAMEOVER_PUMPS, rop4GameOverMaxFrames, startRoP4GameOverRoll, stepRoP4GameOverRoll } from '../../../src/packs/rop4/render/gameover.js';
-import { createCp949Encoder, createMxFont, paintOps565 } from '../../../src/packs/rop4/render/mxtext.js';
-import { createOpPainter } from '../../../src/packs/rop4/render/op-painter.js';
-import { createSurface4, fillRectAlpha4, fillRectColor4 } from '../../../src/packs/rop4/render/prim565.js';
-import { loadRoP4SpriteDef } from '../../../src/packs/rop4/render/spritedef.js';
-import { Fb565, prepareImage } from '../../../src/packs/rop4/render/ui565.js';
-import { parseRoP4UiData, ROP4_UIDATA_ID } from '../../../src/packs/rop4/render/uidata.js';
-import { calcAnchorR, effectTransform, Gfx } from '../../../src/packs/rop4/render/uigfx.js';
-import { spDrawEff, spriteResource } from '../../../src/packs/rop4/render/uisprite.js';
-import { ROP4_BG_DIMS } from '../../../src/packs/rop4/resources/bg-dimensions.js';
-import { createRoP4Device, kRecordBytes, ROP4_KEYWORD_COUNT, ROP4_MISSION_COUNT, slotHeaderBytes } from '../../../src/packs/rop4/ui/device-facade.js';
-import { EventMgrUi } from '../../../src/packs/rop4/ui/eventmgr.js';
-import { BaseFrame, createFrameHost } from '../../../src/packs/rop4/ui/framehost.js';
-import { CP_DEF, CP_IMG } from '../../../src/packs/rop4/ui/frames/collection-popup.js';
-import { GH_CONTAINERS, GH_QSAVE_COMP, GH_QSAVE_HOLD, GH_TIMER_DEF, GH_TIMER_IMG, timerParts } from '../../../src/packs/rop4/ui/frames/gamehud.js';
-import { createRoP4QuickSave, ROP4_GD_SAVE_LOCK, ROP4_QUICKSAVE_NOSAVE_TEXT, ROP4_QUICKSAVE_TEXT, ROP4_QUICKSAVE_TEXT_FRAMES, rop4QuickSaveRefused, rop4QuickSaveShouldBumpCounter, rop4QuickSaveSlotText } from '../../../src/packs/rop4/ui/quicksave.js';
-import { routeAssetNames, routeRow, RT_BG_BASE, RT_SND_MOVE, RT_SND_OK } from '../../../src/packs/rop4/ui/routehost.js';
-import { createUiStrings } from '../../../src/packs/rop4/ui/uitext.js';
+import { camera4FromBlock, camera4ToBlock } from '../../../src/packs/rop4/domain/camera.js';
+import * as cam4 from '../../../src/packs/rop4/domain/camera.js';
+import * as C from '../../../src/packs/rop4/domain/clock.js';
+import { emptyCommonLanes4, encodeCommon4, setSwitchEnd4 } from '../../../src/packs/rop4/domain/common-record.js';
+import { checkCursorInsideMap4, checkMapEdge4, createCursorBlock4, cursor4FromHex, cursor4ToHex, cursorInitValue4, moveAndCheck4, moveCenter4, moveDirectX4, moveDirectY4, moveTouchX4, moveTouchXY4, moveTouchY4, moveX4, moveY4, touchCheckInsideGameFrame4 } from '../../../src/packs/rop4/domain/cursor-move.js';
+import { changeCursor4, changeHandCursor4, isItemCursor4 } from '../../../src/packs/rop4/domain/cursor-type.js';
+import { makeCursor4 } from '../../../src/packs/rop4/domain/cursor.js';
+import { gainItem4, installItemBag4, serializeItemBag4 } from '../../../src/packs/rop4/domain/inventory.js';
+import { CONDITION_WIDTHS_ROP4, FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/domain/opcode.js';
+import { setActiveRoP4PatchPolicy, STRICT_ORIGINAL_ROP4_POLICY } from '../../../src/packs/rop4/domain/patches/policy.js';
+import { copyRoP4SlotEvent, diffRoP4Checkpoint, loadRoP4Profile, loadRoP4SlotEvent, ROP4_PROFILE_FORMAT, ROP4_SAVED_LANES, rop4SlotEventKey, rop4SlotKey, saveRoP4Profile, saveRoP4Slot, saveRoP4SlotEvent } from '../../../src/packs/rop4/application/save.js';
+import { decodeRoP4Function, loadRoP4Scenario } from '../../../src/packs/rop4/domain/scenario.js';
+import { selComponent, selOptionCount } from '../../../src/packs/rop4/domain/select.js';
+import { createRoP4CameraFx, setParamValue4, setSwitchKeyword4, setSwitchSelect4, setSwitchSitu4 } from '../../../src/packs/rop4/domain/state.js';
+import * as TB from '../../../src/packs/rop4/domain/textbox.js';
+import { RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
+import { createRoP4CreditsState, paintRoP4CreditsFrame565, rop4CreditsBandRects, rop4CreditsLayout, rop4CreditsNativeLineCount, rop4CreditsRollFromText, rop4CreditsThreshold, stepRoP4Credits } from '../../../src/packs/rop4/presentation/render/credits.js';
+import { drawSDKString } from '../../../src/packs/rop4/presentation/render/e-font.js';
+import { EFONT_COLOR_CHARS, EFONT_COLOR_TYPES, EFONT_ENG_WIDTHS, EFONT_OUT_COLOR_TYPES, getByteLenPrintable, getLineCount, getNextLenEvent, getNextWordEvent, getWidth } from '../../../src/packs/rop4/domain/efont-metrics.js';
+import { resolveRoP4GameOverFrame, ROP4_GAMEOVER_PUMPS, rop4GameOverMaxFrames, startRoP4GameOverRoll, stepRoP4GameOverRoll } from '../../../src/packs/rop4/presentation/render/game-over.js';
+import { createCp949Encoder, createMxFont, paintOps565 } from '../../../src/packs/rop4/presentation/render/mx-text.js';
+import { createOpPainter } from '../../../src/packs/rop4/presentation/render/op-painter.js';
+import { createSurface4, fillRectAlpha4, fillRectColor4 } from '../../../src/packs/rop4/presentation/render/prim565.js';
+import { loadRoP4SpriteDef } from '../../../src/packs/rop4/presentation/render/sprite-def.js';
+import { Fb565, prepareImage } from '../../../src/packs/rop4/presentation/render/ui565.js';
+import { parseRoP4UiData, ROP4_UIDATA_ID } from '../../../src/packs/rop4/presentation/render/ui-data.js';
+import { calcAnchorR, effectTransform, Gfx } from '../../../src/packs/rop4/presentation/render/ui-gfx.js';
+import { spDrawEff, spriteResource } from '../../../src/packs/rop4/presentation/render/ui-sprite.js';
+import { ROP4_BG_DIMS } from '../../../src/packs/rop4/domain/data/bg-dimensions.js';
+import { createRoP4Device, kRecordBytes, ROP4_KEYWORD_COUNT, ROP4_MISSION_COUNT, slotHeaderBytes } from '../../../src/packs/rop4/presentation/ui/device-facade.js';
+import { EventMgrUi } from '../../../src/packs/rop4/presentation/ui/event-manager.js';
+import { BaseFrame, createFrameHost } from '../../../src/packs/rop4/presentation/ui/frame-controller.js';
+import { CP_DEF, CP_IMG } from '../../../src/packs/rop4/presentation/ui/frames/collection-popup.js';
+import { GH_CONTAINERS, GH_QSAVE_COMP, GH_QSAVE_HOLD, GH_TIMER_DEF, GH_TIMER_IMG, timerParts } from '../../../src/packs/rop4/presentation/ui/frames/game-hud.js';
+import { createRoP4QuickSave, ROP4_GD_SAVE_LOCK, ROP4_QUICKSAVE_NOSAVE_TEXT, ROP4_QUICKSAVE_TEXT, ROP4_QUICKSAVE_TEXT_FRAMES, rop4QuickSaveRefused, rop4QuickSaveShouldBumpCounter, rop4QuickSaveSlotText } from '../../../src/packs/rop4/presentation/ui/quick-save.js';
+import { routeAssetNames, routeRow, RT_BG_BASE, RT_SND_MOVE, RT_SND_OK } from '../../../src/packs/rop4/presentation/ui/route-controller.js';
+import { createUiStrings } from '../../../src/packs/rop4/presentation/ui/ui-text.js';
 import { condCases, corpusOps, eventCases, extraOps, loadScenario, NON_CORPUS_OPS } from '../../../tools/rop-audit/rop4-vm-cases.mjs';
 import { bootHost, settle } from '../../helpers/rop4-host-stub.js';
 import { makeHudHost, replayHud } from '../../helpers/rop4-hud-host.js';
@@ -95,7 +95,7 @@ function __restoreGlobals(snap) {
  *  Vectors: `tools/rop-audit/rop4-credits-cpu.py` runs the REAL `EventMgr::LoadStaff @0x83630`, `KeyStaff @0x7e720`
  *  and `DrawStaff @0x81e2c` (-> `FreeStaff @0x7ff90`) under Unicorn with only the text / sprite leaves stubbed and
  *  recorded (EFont::DrawSDKString, GrpMgr::DrawFillRectAlphaRGB, UM_Load/FreeMultiTextChunk, GetLineCount) and writes
- *  `tests/fixtures/rop4-parity-saves/credits-vectors.json`; replayed here against `src/packs/rop4/render/credits.js`.
+ *  `tests/fixtures/rop4-parity-saves/credits-vectors.json`; replayed here against `src/packs/rop4/presentation/render/credits.js`.
  *
  *  Findings the old model got wrong (all pinned below):
  *   - the FAST frame (key release) adds idiv(max, base) = 5 to the counter, the normal frame adds 1;
@@ -265,7 +265,7 @@ test('the roll lays out once and paints glyphs through the black frame, the HUD 
  *  tail `FreeGameOver @0x809a0`) under Unicorn with only the sprite-engine leaves stubbed (SP_DrawSprite_Res
  *  records its arguments, SP_GetMaxFrame returns the staged def's per-action sequence counts) and writes
  *  `tests/fixtures/rop4-parity-saves/gameover-vectors.json`. Replayed here against
- *  `src/packs/rop4/render/gameover.js`.
+ *  `src/packs/rop4/presentation/render/game-over.js`.
  *
  *  The lifecycle half pins `GameFrame::Pause/Resume`, the char-menu family, `Inventory::Pause/Resume` and
  *  `BaseFrame::Pause/Resume` words (disassembly-only: the frame-stack virtuals reach the live SoundMgr and are
@@ -610,7 +610,7 @@ test('Unicorn survival map: every restored gd byte belongs to a named port lane 
  *
  *  1. The GameData clock family (TimerOn / TimerPause / AllTimerPause /
  *     InsTimer* / PausePlayTime / StartPlayTime) replayed step-for-step against
- *     the guest: `src/packs/rop4/core/clock.js` is the exact cell machine.
+ *     the guest: `src/packs/rop4/domain/clock.js` is the exact cell machine.
  */
 
 
@@ -973,7 +973,7 @@ test('QuickSave mode 0 is refused under the save lock, every other mode ignores 
   assert.deepEqual([writes, q.snapshot().wrote, n], [0, false, 38]);
   // rop4QuickSaveBegin (QuickSave::Init) checks gd+0x187b via rop4QuickSaveRefused and gates ROP4_COUNTER_SAVE under rop4PatchPolicy (ROP4-B32)
   assert.equal(rop4QuickSaveShouldBumpCounter(0, 1, STRICT_ORIGINAL_ROP4_POLICY), true);
-  const bridge = fs.readFileSync(new URL('src/packs/rop4/host/storage-bridge.js', ROOT), 'utf8');
+  const bridge = fs.readFileSync(new URL('src/packs/rop4/adapters/storage-bridge.js', ROOT), 'utf8');
   const beginStart = bridge.search(/host\.quickSaveBegin = (?:\/\*\*[\s\S]*?\*\/ )?async \(/);
   const begin = bridge.slice(beginStart, bridge.indexOf('host.quickSaveMount = async (', beginStart));
   assert.match(begin, /rop4QuickSaveRefused\(mode,\s*lockByte\)/);

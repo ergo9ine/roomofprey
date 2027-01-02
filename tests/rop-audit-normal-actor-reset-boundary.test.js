@@ -11,9 +11,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parse } from 'acorn';
-import { GameSession } from '../src/packs/rop1/core/vm.js';
+import { GameSession } from '../src/packs/rop1/application/vm.js';
 import { insertItem, setUseChar, setUseItemSlot } from '../src/platform/classic/state.js';
-import { resetUseActor } from '../src/packs/rop1/core/player-actions.js';
+import { resetUseActor } from '../src/packs/rop1/application/player-actions.js';
 import { ENDING1_ROUTE } from './headless/fresh-ending1-data.mjs';
 import { ENDING10_ROUTE } from './headless/fresh-ending10-data.mjs';
 

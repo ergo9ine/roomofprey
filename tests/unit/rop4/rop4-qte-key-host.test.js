@@ -1,5 +1,5 @@
 // Consolidated unit suite (1 source file): tests/unit/rop4/rop4-qte-key-host.test.js
-import { createUmRand, umRand4 } from '../../../src/packs/rop4/core/rng.js';
+import { createUmRand, umRand4 } from '../../../src/packs/rop4/domain/rng.js';
 import { bootHost, ROOT, waitFor } from '../../helpers/rop4-host-stub.js';
 import { idleSlotSeed } from '../../helpers/rop4-idle-seed.js';
 import assert from 'node:assert/strict';

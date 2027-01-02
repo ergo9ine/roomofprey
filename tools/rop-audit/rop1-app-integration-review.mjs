@@ -95,7 +95,7 @@ export function reviewPack4AppTransition(before, after) {
     runtime_execution: false, imported_module_side_effect_equivalence: false, full_pack_parity: false };
 }
 
-/** Pack-4 `src/packs/rop1/core/vm.js` (the shared base session): one method is ADDED to `GameSession` (`eventWouldFire`, the pure condition probe
+/** Pack-4 `src/packs/rop1/application/vm.js` (the shared base session): one method is ADDED to `GameSession` (`eventWouldFire`, the pure condition probe
  * RoP4's EventMgr::CheckEventValue @0x88eb0 reads), and nothing else moves. The ordered top-level statements are byte-equal and the
  * class members are byte-equal in the same order except the one inserted member; no ROP1 code path calls the new method. */
 export function reviewPack4VmTransition(before, after) {

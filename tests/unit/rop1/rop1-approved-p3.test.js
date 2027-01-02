@@ -1,19 +1,19 @@
 // Consolidated unit suite (44 source files): tests/unit/rop1/rop1-approved-p3.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { NativeDirectionKeyState } from '../../../src/packs/rop1/core/native-direction-key.js';
-import { checkNativeCursorContact, isRoomIdle, movePlayerCursor, NativeCursorInput, pickUseSlot, resolveSceneLayout } from '../../../src/packs/rop1/core/player-actions.js';
+import { NativeDirectionKeyState } from '../../../src/packs/rop1/domain/native-direction-key.js';
+import { checkNativeCursorContact, isRoomIdle, movePlayerCursor, NativeCursorInput, pickUseSlot, resolveSceneLayout } from '../../../src/packs/rop1/application/player-actions.js';
 import { ROP1_PACK } from '../../../src/game/registry.js';
 import { getSwitchChar, getSwitchEvent, getSwitchKeyword, getSwitchQuest, getSwitchUnder, haveItem, insertItem, readNpcSwitch, setSwitchChar, setSwitchEvent, setSwitchKeyword } from '../../../src/platform/classic/state.js';
-import { APPROVED_SIDE_EFFECTS, GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { createMiniGameController } from '../../../src/packs/rop1/minigames/controller.js';
-import { MiniGameSession } from '../../../src/packs/rop1/minigames/session.js';
+import { APPROVED_SIDE_EFFECTS, GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { createMiniGameController } from '../../../src/packs/rop1/presentation/minigames/controller.js';
+import { MiniGameSession } from '../../../src/packs/rop1/domain/minigames/session.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
-import { creditsPlan } from '../../../src/packs/rop1/render/native-credits.js';
-import { describeCursor } from '../../../src/packs/rop1/render/native-cursor.js';
+import { creditsPlan } from '../../../src/packs/rop1/presentation/render/native-credits.js';
+import { describeCursor } from '../../../src/packs/rop1/presentation/render/native-cursor.js';
 import { paintNativeMask } from '../../helpers/legacy-native-mask.js';
-import { helpPlan, keywordDetailComposedPlan, keywordMenuPlan } from '../../../src/packs/rop1/render/native-secondary-menu.js';
-import { BACKDROP_DIM_ALPHA, backdropAlphaForCounter, mainMenuPlan } from '../../../src/packs/rop1/render/native-title-menu.js';
+import { helpPlan, keywordDetailComposedPlan, keywordMenuPlan } from '../../../src/packs/rop1/presentation/render/native-secondary-menu.js';
+import { BACKDROP_DIM_ALPHA, backdropAlphaForCounter, mainMenuPlan } from '../../../src/packs/rop1/presentation/render/native-title-menu.js';
 import { focusRadiusFor, planMapDrawList } from '../../../src/platform/classic/scene-plan.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { overlayForSnapshot } from '../../../src/platform/classic/scene.js';
@@ -23,18 +23,18 @@ import { getCharacterProfile, getKeywordDsc, getKeywordSubject, getProfileName, 
 import { loadLinkedText } from '../../../src/resources/linked-text.js';
 import { getHelpBody, getHelpEntry, getHelpTitle } from '../../../src/resources/native-help-text.js';
 import { directionParts, loadSprites } from '../../../src/resources/sprites.js';
-import { canSaveAt, QUICK_SLOT, saveGame } from '../../../src/packs/rop1/core/saves.js';
-import { createNativeCredits, creditsFadeForCounter, FAST_STEP, NORMAL_STEP, PHASE2_THRESHOLD } from '../../../src/packs/rop1/ui/native-credits.js';
-import { createNativeGameOver } from '../../../src/packs/rop1/ui/native-gameover.js';
-import { createNativeMenu } from '../../../src/packs/rop1/ui/native-menu.js';
-import { createNativeNetworkMenu } from '../../../src/packs/rop1/ui/native-network-menu.js';
-import { advanceOwner, buildKeywordEnabledIds, createCharacterList, createHelpMenu, createKeywordDetail, createKeywordMenu, createMenuOwner, createOptionsMenu, createQuitMenu, helpDefaultColor, helpKey, helpPageCount, isLiveFor, optionsKey, paginateHelpBody, quitKey, restampState } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
-import { createNativeTitleMenu } from '../../../src/packs/rop1/ui/native-title-menu.js';
+import { canSaveAt, QUICK_SLOT, saveGame } from '../../../src/packs/rop1/application/saves.js';
+import { createNativeCredits, creditsFadeForCounter, FAST_STEP, NORMAL_STEP, PHASE2_THRESHOLD } from '../../../src/packs/rop1/presentation/ui/native-credits.js';
+import { createNativeGameOver } from '../../../src/packs/rop1/presentation/ui/native-game-over.js';
+import { createNativeMenu } from '../../../src/packs/rop1/presentation/ui/native-menu.js';
+import { createNativeNetworkMenu } from '../../../src/packs/rop1/presentation/ui/native-network-menu.js';
+import { advanceOwner, buildKeywordEnabledIds, createCharacterList, createHelpMenu, createKeywordDetail, createKeywordMenu, createMenuOwner, createOptionsMenu, createQuitMenu, helpDefaultColor, helpKey, helpPageCount, isLiveFor, optionsKey, paginateHelpBody, quitKey, restampState } from '../../../src/packs/rop1/presentation/ui/native-secondary-menu.js';
+import { createNativeTitleMenu } from '../../../src/packs/rop1/presentation/ui/native-title-menu.js';
 import * as completeness from '../../../tools/asset-completeness-rop123.mjs';
 import { loadRoomModules, makeRoomHost } from '../../../tools/rop-audit/rop1-room-effects-fast-audit.mjs';
 import { titleReturnHost } from '../../helpers/approved-title-host.js';
 import { frameHost } from '../../helpers/s18-host.js';
-import { createPlacedSpriteTracker } from '../../../src/packs/rop1/host/dialogue-reveal.js';
+import { createPlacedSpriteTracker } from '../../../src/packs/rop1/adapters/dialogue-reveal.js';
 import { createRop1HostContext, disposeRop1HostContext, makeStubCtx, readRop1HostFile, readRop1HostSources } from '../../helpers/rop1-host-test-harness.js';
 import assert from 'node:assert/strict';
 import fs, { readFileSync } from 'node:fs';
@@ -148,7 +148,7 @@ test('Approved ROP1-B269 (S02-01): packs 2-6 keep the shipped arm', () => {
     assert.equal(table.branches.length, 5, `pack ${id} keeps shipped branches`);
     assert.equal(table.branches[1].at(-1).id, 8, `pack ${id} keeps c11(37) arm`);
   }
-  const vmSrc = readFileSync(new URL('../src/packs/rop1/core/patches/script-overlay.js', __TESTS_URL), 'utf8');
+  const vmSrc = readFileSync(new URL('../src/packs/rop1/domain/patches/script-overlay.js', __TESTS_URL), 'utf8');
   assert.match(vmSrc, /\/\/ Approved ROP1-B269 \(S02-01\):/);
 });
     });
@@ -295,7 +295,7 @@ test('Approved ROP1-B270 (S02-04): packs 2-6 keep the shipped branches', () => {
     assert.deepEqual(Array.from(arm[0].operands), [18, 255, 255]);
     assert.deepEqual(arm[1], { kind: 'func', id: 90 });
   }
-  const vmSrc = readFileSync(new URL('../src/packs/rop1/core/patches/script-overlay.js', __TESTS_URL), 'utf8');
+  const vmSrc = readFileSync(new URL('../src/packs/rop1/domain/patches/script-overlay.js', __TESTS_URL), 'utf8');
   assert.match(vmSrc, /\/\/ Approved ROP1-B270 \(S02-04\):/);
 });
     });
@@ -390,7 +390,7 @@ test('Approved ROP1-B271 (S02-05): packs 2-6 keep the shipped edge streams', () 
       }
     }
   }
-  const vmSrc = readFileSync(new URL('../src/packs/rop1/core/patches/script-overlay.js', __TESTS_URL), 'utf8');
+  const vmSrc = readFileSync(new URL('../src/packs/rop1/domain/patches/script-overlay.js', __TESTS_URL), 'utf8');
   assert.match(vmSrc, /\/\/ Approved ROP1-B271 \(S02-05\):/);
 });
     });
@@ -512,7 +512,7 @@ test('Approved ROP1-B272 (S02-06): packs 2-6 keep the shipped streams', () => {
       }
     }
   }
-  const vmSrc = readFileSync(new URL('../src/packs/rop1/core/vm.js', __TESTS_URL), 'utf8');
+  const vmSrc = readFileSync(new URL('../src/packs/rop1/application/vm.js', __TESTS_URL), 'utf8');
   assert.match(vmSrc, /\/\/ Approved ROP1-B272 \(S02-06\):/);
 });
     });
@@ -593,7 +593,7 @@ test('Approved ROP1-B274 (S12-01): packs 2-6 keep the shipped subject', () => {
 });
 
 test('Approved ROP1-B274 (S12-01): the marker sits on the lower-box site', () => {
-  const src = readFileSync(new URL('../src/packs/rop1/render/native-secondary-menu.js', __TESTS_URL), 'utf8');
+  const src = readFileSync(new URL('../src/packs/rop1/presentation/render/native-secondary-menu.js', __TESTS_URL), 'utf8');
   assert.match(src, /\/\/ Approved ROP1-B274 \(S12-01\):/);
 });
     });
@@ -715,7 +715,7 @@ test('Approved ROP1-B275 (S12-V01): guarded controls and packs 2-6 are unchanged
     drain(session24);
     assert.equal(getSwitchKeyword(session24.game, 46), clearCount === 0 ? 0 : 1, 'map 24 keyword 46 unchanged');
   }
-  const vmSrc = readFileSync(new URL('../src/packs/rop1/core/vm.js', __TESTS_URL), 'utf8');
+  const vmSrc = readFileSync(new URL('../src/packs/rop1/application/vm.js', __TESTS_URL), 'utf8');
   assert.match(vmSrc, /\/\/ Approved ROP1-B275 \(S12-V01\):/);
   for (const id of [2, 3, 4, 5, 6]) {
     const session = new GameSession({ mapsJson, spritesJson, imageDimensions, clearCount: 0, gamePack: { id, opcodes: ROP1_PACK.opcodes } });
@@ -1837,7 +1837,7 @@ test('Approved ROP1-B287 (S08-01): the real next event after the Help round trip
 
 test('Approved ROP1-B287 (S08-01): both Approved markers exist at the host and the reducer', () => {
   const appSrc = readRop1HostSources();
-  const secSrc = fs.readFileSync(new URL('../src/packs/rop1/ui/native-secondary-menu.js', __TESTS_URL), 'utf8');
+  const secSrc = fs.readFileSync(new URL('../src/packs/rop1/presentation/ui/native-secondary-menu.js', __TESTS_URL), 'utf8');
   assert.ok(appSrc.includes('// Approved ROP1-B287 (S08-01)'), 'openSecondary marks Approved ROP1-B287 at the host help site');
   assert.ok(secSrc.includes('// Approved ROP1-B287 (S08-01)'), 'createHelpMenu marks Approved ROP1-B287 at the help factory');
 });
@@ -2166,7 +2166,7 @@ test('Approved ROP1-B289 (S08-03): both host sites keep their markers and never 
     'the modular hosts keep both Approved ROP1-B289 (S08-03) sites');
   assert.ok(!appSrc.includes('backdropAlphaForCounter'),
     'the modular hosts no longer decide the correction from the stored counter (the old repaint tested the post-commit counter)');
-  const menuSrc = readFileSync(new URL('../src/packs/rop1/ui/native-title-menu.js', __TESTS_URL), 'utf8');
+  const menuSrc = readFileSync(new URL('../src/packs/rop1/presentation/ui/native-title-menu.js', __TESTS_URL), 'utf8');
   assert.ok(menuSrc.includes('lastPaintedPlan'), 'controller records the retained plan at commitPaint');
 });
     });
@@ -3269,7 +3269,7 @@ test('Approved ROP1-B328 (S02-01): packs 2-6 and a non-matching table keep the s
   assert.equal(table2.branches.length, 8, 'non-matching table is left untouched');
   assert.equal(table2.branches[0].at(-1).id, 22, 'non-matching table keeps the edited arm');
 
-  const vmSrc = readFileSync(new URL('../src/packs/rop1/core/patches/script-overlay.js', __TESTS_URL), 'utf8');
+  const vmSrc = readFileSync(new URL('../src/packs/rop1/domain/patches/script-overlay.js', __TESTS_URL), 'utf8');
   assert.match(vmSrc, /\/\/ Approved ROP1-B328 \(S02-01\):/);
   assert.doesNotMatch(vmSrc, /ORIGINAL-BUG\s+S02-01/);
 });

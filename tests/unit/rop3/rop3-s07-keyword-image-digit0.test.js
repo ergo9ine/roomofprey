@@ -233,7 +233,7 @@ async function driveUntil(pred, maxFrames, label) {
 const { bootPack3 } = await import("../../../src/packs/rop3/index.js");
 await bootPack3();
 
-const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/render/mainmenu.js");
+const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/presentation/render/main-menu.js");
 
 test('S07-21: Digit 0 opens and closes keyword photograph in collection keyworddsc', async () => {
   await driveUntil(() => canvas.dataset.rop3TitlePhase === 'title', 600, 'title mounted');

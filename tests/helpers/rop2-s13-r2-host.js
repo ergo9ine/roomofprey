@@ -4,7 +4,7 @@
  *  `createRealRoP2HostContext` (tests/helpers/rop2-mini-host.js) with only the
  *  frame sinks stubbed; the tests assert guest rules on it.
  */
-import { RoP2GameSession } from '../../src/packs/rop2/core/vm.js';
+import { RoP2GameSession } from '../../src/packs/rop2/application/vm.js';
 import { ROP2_PACK } from '../../src/game/registry.js';
 import { createRealRoP2HostContext } from './rop2-mini-host.js';
 

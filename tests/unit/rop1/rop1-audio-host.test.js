@@ -1,14 +1,14 @@
 // Consolidated unit suite (2 source files): tests/unit/rop1/rop1-audio-host.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { FUNCTION_WIDTHS_ROP2 } from '../../../src/packs/rop2/core/opcode.js';
-import { decodeRoP2Function } from '../../../src/packs/rop2/core/scenario.js';
-import { FUNCTION_WIDTHS_ROP3 } from '../../../src/packs/rop3/core/opcode.js';
-import { FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/core/opcode.js';
-import { classifyRoP4AudioId, resolveRoP4BgmOperand, resolveRoP4SfxOperand, ROP4_AUDIO_COUNT, ROP4_AUDIO_FIRST_ASSET, ROP4_AUDIO_LAST_ASSET, ROP4_BGM_ASSET_BASE, ROP4_BGM_ID_MAX, ROP4_BGM_RESTORE_ID, ROP4_SFX_ASSET_BASE, ROP4_SFX_ID_MAX } from '../../../src/packs/rop4/resources/audio.js';
-import { createRoP4AudioPlayer } from '../../../src/packs/rop4/ui/audio-host.js';
-import { createAudioOwner } from '../../../src/packs/rop1/host/audio.js';
-import { SFX_GATED_BY_SFX_OPTION } from '../../../src/packs/rop1/host/state.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { FUNCTION_WIDTHS_ROP2 } from '../../../src/packs/rop2/domain/opcode.js';
+import { decodeRoP2Function } from '../../../src/packs/rop2/domain/scenario.js';
+import { FUNCTION_WIDTHS_ROP3 } from '../../../src/packs/rop3/domain/opcode.js';
+import { FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/domain/opcode.js';
+import { classifyRoP4AudioId, resolveRoP4BgmOperand, resolveRoP4SfxOperand, ROP4_AUDIO_COUNT, ROP4_AUDIO_FIRST_ASSET, ROP4_AUDIO_LAST_ASSET, ROP4_BGM_ASSET_BASE, ROP4_BGM_ID_MAX, ROP4_BGM_RESTORE_ID, ROP4_SFX_ASSET_BASE, ROP4_SFX_ID_MAX } from '../../../src/packs/rop4/adapters/audio-loader.js';
+import { createRoP4AudioPlayer } from '../../../src/packs/rop4/presentation/ui/audio-host.js';
+import { createAudioOwner } from '../../../src/packs/rop1/adapters/audio.js';
+import { SFX_GATED_BY_SFX_OPTION } from '../../../src/packs/rop1/adapters/state.js';
 import { createRop1HostContext, disposeRop1HostContext, makeStubCanvas, readRop1HostFile, settle as flush } from '../../helpers/rop1-host-test-harness.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -26,8 +26,8 @@ await __suiteDescribe("audio-audit", async () => {
  *  public/assets{2,3,4}/audio* + manifest/audio.json (served), the raw VFS
  *  dumps (.analysis/rop{2,3,4}/analysis/records via the manifests), the
  *  scenario/chunk corpora, and the committed decoders/hosts
- *  (src/packs/rop4/resources/audio.js, src/packs/rop4/ui/audio-host.js,
- *  src/game/rop{2,3,4}/opcode.js, src/packs/rop2/core/scenario.js). Never opens,
+ *  (src/packs/rop4/adapters/audio-loader.js, src/packs/rop4/presentation/ui/audio-host.js,
+ *  src/game/rop{2,3,4}/opcode.js, src/packs/rop2/domain/scenario.js). Never opens,
  *  views or attaches any media: evidence is asset ids, byte lengths, hashes,
  *  counts and addresses only. Claims audibility of nothing — only resolution
  *  (every referenced id lands on a served asset) and integrity (served bytes
@@ -45,7 +45,7 @@ await __suiteDescribe("audio-audit", async () => {
  *     vorbis ident); this file checks the OggS magic only as a tripwire.
  *  3. Id resolution: BGM op108 operand -> asset 1596+b (+0x63c), SFX op109
  *     byte -> asset 1618+u (+0x652), with the native bounds and addresses
- *     pinned read-only against src/packs/rop4/resources/audio.js. Every op108
+ *     pinned read-only against src/packs/rop4/adapters/audio-loader.js. Every op108
  *     (1462) + op109 (4966) operand re-tallied from the scenario fixture
  *     under the committed width table must resolve to a served asset; a
  *     referenced-but-unserved id fails loudly by id. Unreferenced-but-served
@@ -754,7 +754,7 @@ function runPreviewMenu({ sfxOn = true, muted = false, entry = { src: 'm.ogg' } 
 test('SFX row honors the approved Pack1 effect-off correction (ROP1-B51)', () => {
   assert.equal(SFX_GATED_BY_SFX_OPTION, true, 'the approved correction is unconditional');
   // The native citation lives in the comment owning the declaration.
-  const stateSrc = readRop1HostFile('src/packs/rop1/host/state.js');
+  const stateSrc = readRop1HostFile('src/packs/rop1/adapters/state.js');
   const declAt = stateSrc.indexOf('export const SFX_GATED_BY_SFX_OPTION');
   assert.ok(declAt > 0, 'single policy declaration present');
   assert.ok(
@@ -762,7 +762,7 @@ test('SFX row honors the approved Pack1 effect-off correction (ROP1-B51)', () =>
     'native setter cited at the policy switch',
   );
   assert.ok(
-    readRop1HostFile('src/packs/rop1/host/audio.js').includes('ROP1-B51'),
+    readRop1HostFile('src/packs/rop1/adapters/audio.js').includes('ROP1-B51'),
     'the approved gate is cited at the Pack1 playback site',
   );
   assert.deepEqual(runPlayEffect({ sfxOn: false }).played, []);

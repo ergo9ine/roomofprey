@@ -28,7 +28,7 @@ import {
   checkNativeCursorContact,
   hitTest,
   NativeCursorInput,
-} from '../../src/packs/rop1/core/player-actions.js';
+} from '../../src/packs/rop1/application/player-actions.js';
 import {
   checkpointShot,
   eventBit,
@@ -71,7 +71,7 @@ import {
 } from './routes.mjs';
 import { CHARACTERS, ITEM_NAMES } from './routes-data.mjs';
 import { ENDING11_ROUTE } from './fresh-ending11-data.mjs';
-import { APPROVED_CHOICE_LABEL_CORRECTIONS } from '../../src/packs/rop1/core/vm.js';
+import { APPROVED_CHOICE_LABEL_CORRECTIONS } from '../../src/packs/rop1/application/vm.js';
 
 /** Declared approved label corrections (APPROVED_CHOICE_LABEL_CORRECTIONS in src/game/vm.js): shipped -> served; labels without a declared correction stay verbatim. */
 function servedChoiceLabels(mapId, shippedLabels) {
@@ -337,7 +337,7 @@ async function readStoreKey(page, key) {
 
 /**
  * Native MAIN title rows mounted by the five-row main MenuFrame
- * (`src/packs/rop1/ui/native-title-menu.js` MAIN_ROW_SEQS: main-0..main-4). The splash
+ * (`src/packs/rop1/presentation/ui/native-title-menu.js` MAIN_ROW_SEQS: main-0..main-4). The splash
  * view mounts only `title-any`; requiring all five rows proves the MAIN
  * destination rather than the splash, a pending terminal, or a missing menu.
  */
@@ -475,7 +475,7 @@ export async function readEnding11CompletionSeam(page) {
 
 /**
  * Last painted native phase for kind-3 GO completion. Kinds 0/3 run
- * 0→1→7→8→9→completion (`src/packs/rop1/ui/native-gameover.js` setNextState); kinds
+ * 0→1→7→8→9→completion (`src/packs/rop1/presentation/ui/native-game-over.js` setNextState); kinds
  * 1/2 use different chains and never pass this kind-3-only consumer.
  */
 export const ENDING11_FINAL_NATIVE_STATE = 9;

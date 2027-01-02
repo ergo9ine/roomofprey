@@ -268,12 +268,12 @@ export function nativeTimerDraws(ms,{armed=true,image=true}={}) {
 }
 
 export async function replayMountedTimer(root,host,m) {
-  const {createPack1NativeRandom}=await import(pathToFileURL(resolve(root,'src/packs/rop1/core/native-random.js')).href);
+  const {createPack1NativeRandom}=await import(pathToFileURL(resolve(root,'src/packs/rop1/domain/native-random.js')).href);
   // The real host joins the timer-strip decode to each family's LoadRes-equivalent art paint
   // (minigameAssets().timerStripReady), so the replay needs real family art: software canvases
   // decode the shipped PNGs; only the clock, the strip transport and the capture hooks are doubles.
   const {createRasterMiniEnvironment}=await import('./rop1-ui-cpu-audit.mjs');
-  const {Rop1Fb565}=await import(pathToFileURL(resolve(root,'src/packs/rop1/render/fb565.js')).href);
+  const {Rop1Fb565}=await import(pathToFileURL(resolve(root,'src/packs/rop1/presentation/render/fb565.js')).href);
   const origBlit = Rop1Fb565.prototype.blitImage;
   const origDrawTextLine = Rop1Fb565.prototype.drawTextLine;
   let activeOps = null;
@@ -429,7 +429,7 @@ export async function runOpeningResourceAudit(root,{measureSource=true,apkPath=r
   const hashes=names.map(n=>sha(readFileSync(resolve(HERE,n)))),before=measureSource?fingerprint(root):null;
   const native=readOpeningResourceContract(readFileSync(resolve(root,'.analysis/rop4/native/libroomofprey1.arm32'))),dex=readFitDex(readFileSync(apkPath));
   const m=await loadRoomModules(root);
-  for(const[k,p]of Object.entries({opening:'src/platform/classic/opening.js',miniView:'src/packs/rop1/minigames/view.js',miniSession:'src/packs/rop1/minigames/session.js',profile:'src/platform/classic/profile.js',
+  for(const[k,p]of Object.entries({opening:'src/platform/classic/opening.js',miniView:'src/packs/rop1/presentation/minigames/view.js',miniSession:'src/packs/rop1/domain/minigames/session.js',profile:'src/platform/classic/profile.js',
     registry:'src/game/registry.js',frameShell:'src/ui/frame-shell.js',hud:'src/platform/classic/native-hud.js'}))m[k]=await import(pathToFileURL(resolve(root,p)).href);
   m.hostModules=await loadRop1AuditHostModules(root);
   const host=extractOpeningResourceHost(readRop1HostSources(root)),corpus=readVmCorpus(root,m);

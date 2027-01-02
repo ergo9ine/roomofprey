@@ -5,8 +5,8 @@
  */
 import assert from 'node:assert/strict';
 import { poll } from './helpers.mjs';
-import { emptyCommonLanes4, encodeCommon4, set2Bit4 } from '../../src/packs/rop4/core/common-record.js';
-import { saveRoP4Profile, saveRoP4Cash } from '../../src/packs/rop4/core/save.js';
+import { emptyCommonLanes4, encodeCommon4, set2Bit4 } from '../../src/packs/rop4/domain/common-record.js';
+import { saveRoP4Profile, saveRoP4Cash } from '../../src/packs/rop4/application/save.js';
 
 const view = { viewport: { width: 1000, height: 640 }, deviceScaleFactor: 1 };
 const live = (page) => page.evaluate(() => {

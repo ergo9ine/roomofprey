@@ -10,11 +10,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { ROP4_PLUGIN } from '../../../src/packs/rop4/index.js';
-import { createRop4AudioBridge, mountRop4Audio } from '../../../src/packs/rop4/host/audio-bridge.js';
-import { projectRoP4TouchPoint } from '../../../src/packs/rop4/host/geometry.js';
-import { createRop4InputBridge } from '../../../src/packs/rop4/host/input-bridge.js';
-import { createRop4StorageBridge } from '../../../src/packs/rop4/host/storage-bridge.js';
-import { createRop4Surfaces } from '../../../src/packs/rop4/host/surfaces.js';
+import { createRop4AudioBridge, mountRop4Audio } from '../../../src/packs/rop4/adapters/audio-bridge.js';
+import { projectRoP4TouchPoint } from '../../../src/packs/rop4/adapters/geometry.js';
+import { createRop4InputBridge } from '../../../src/packs/rop4/adapters/input-bridge.js';
+import { createRop4StorageBridge } from '../../../src/packs/rop4/adapters/storage-bridge.js';
+import { createRop4Surfaces } from '../../../src/packs/rop4/adapters/surfaces.js';
 import { createDynamicIntervalLoop } from '../../../src/runtime/lifecycle.js';
 import { createPackRuntime } from '../../../src/runtime/runtime.js';
 import { createRuntimePorts } from '../../../src/runtime/ports.js';

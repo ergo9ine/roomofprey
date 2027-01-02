@@ -8,8 +8,8 @@
 // production.
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { createRop3HostState } from '../../src/packs/rop3/host/state.js';
-import { installRop3HostStack } from '../../src/packs/rop3/host/stack.js';
+import { createRop3HostState } from '../../src/packs/rop3/adapters/state.js';
+import { installRop3HostStack } from '../../src/packs/rop3/adapters/stack.js';
 import { bootPack3 } from './rop3-boot-fixture.js';
 
 const noop = () => {};

@@ -1,17 +1,17 @@
 // Consolidated unit suite (14 source files): tests/unit/rop4/rop4-domain-p4.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { condFuncRefs, resolveEvtIdx } from '../../../src/packs/rop4/core/events.js';
-import { classifyKey4, colAniHit4, CONTROLS_ROP4 as __imp_2_CONTROLS_ROP4, CURSOR_STEP_ROP4, INPUT_TRIGGER_TAP_ROP4, KEY_ROP4, pointerTap4, SELECT_MENU_ROP4 as __imp_1_SELECT_MENU_ROP4, SKIP_ROP4, tapAction4, touchPhase4 } from '../../../src/packs/rop4/core/input.js';
-import { deselectItem4, gainItem4, getUseItem4, hasItem4, keywordField4, processItemDisassemble4, processItemMerge4, ROP4_ITEM_SLOT_COUNT, selectItem4, setKeywordField4 } from '../../../src/packs/rop4/core/inventory.js';
-import { CHECK_PHASES_ROP4, COL_ANI_DEF_BASE_ROP4, COL_ANI_IMG_BASE_ROP4, colAniAssets, colAniOf, CURSOR_COL_ROP4, cursorRect4, doorsOf, findOp80Targets, IMG_TABLE_RAW_BASE_ROP4, NCOL_ANI_DEF_BASE_ROP4, NCOL_ANI_IMG_BASE_ROP4, ncolAniOf, parOf, rectsOverlap4, TRIGGER_OK_ROP4, zonesOf } from '../../../src/packs/rop4/core/map-file.js';
-import { bandMapX, bandMapY, BLOCK_BUDGETS, BlockPuzzleSession, blockPuzzleSolved as __imp_4_blockPuzzleSolved, DOOR_FIXED_PAIRS, DoorBlockSession, KEYPAD_SWITCH_ANSWERS, KEYPAD_UNKNOWNS, KeyPadSession, launchMinigame, LockSession, MICROSCOPE_VARIANTS, MicroScopeSession, parseLockPassword, QteSession, SYNCHRO_ROUND_CAPS, SynchroSession, VERDICT_TRIGGER } from '../../../src/packs/rop4/core/minigames/host.js';
-import { ROP4_SAVED_LANES } from '../../../src/packs/rop4/core/save.js';
-import { decodeRoP4Condition, decodeRoP4Function, loadRoP4Scenario } from '../../../src/packs/rop4/core/scenario.js';
-import { decodeRoP4MapFile } from '../../../src/packs/rop4/core/scene.js';
-import { ROP4_VERBS } from '../../../src/packs/rop4/core/titleflow.js';
-import { CONTROLS_ROP4 as __imp_3_CONTROLS_ROP4, SELECT_MENU_ROP4 as __imp_0_SELECT_MENU_ROP4, SELECT_SYSTEM_MENU_ROP4, SUBMENU_COMP_ROP4, UISCENE_BLOB_ROP4 } from '../../../src/packs/rop4/render/controls.js';
-import { childPixelIndex, CONTAINER_MAX_CHILDREN, decodeChild, decodeChildToRgba } from '../../../src/packs/rop4/render/image-codec.js';
-import { countRop4PaintedPixels } from '../../../src/packs/rop4/render/layout-helpers.js';
+import { condFuncRefs, resolveEvtIdx } from '../../../src/packs/rop4/domain/events.js';
+import { classifyKey4, colAniHit4, CONTROLS_ROP4 as __imp_2_CONTROLS_ROP4, CURSOR_STEP_ROP4, INPUT_TRIGGER_TAP_ROP4, KEY_ROP4, pointerTap4, SELECT_MENU_ROP4 as __imp_1_SELECT_MENU_ROP4, SKIP_ROP4, tapAction4, touchPhase4 } from '../../../src/packs/rop4/application/input.js';
+import { deselectItem4, gainItem4, getUseItem4, hasItem4, keywordField4, processItemDisassemble4, processItemMerge4, ROP4_ITEM_SLOT_COUNT, selectItem4, setKeywordField4 } from '../../../src/packs/rop4/domain/inventory.js';
+import { CHECK_PHASES_ROP4, COL_ANI_DEF_BASE_ROP4, COL_ANI_IMG_BASE_ROP4, colAniAssets, colAniOf, CURSOR_COL_ROP4, cursorRect4, doorsOf, findOp80Targets, IMG_TABLE_RAW_BASE_ROP4, NCOL_ANI_DEF_BASE_ROP4, NCOL_ANI_IMG_BASE_ROP4, ncolAniOf, parOf, rectsOverlap4, TRIGGER_OK_ROP4, zonesOf } from '../../../src/packs/rop4/domain/map-file.js';
+import { bandMapX, bandMapY, BLOCK_BUDGETS, BlockPuzzleSession, blockPuzzleSolved as __imp_4_blockPuzzleSolved, DOOR_FIXED_PAIRS, DoorBlockSession, KEYPAD_SWITCH_ANSWERS, KEYPAD_UNKNOWNS, KeyPadSession, launchMinigame, LockSession, MICROSCOPE_VARIANTS, MicroScopeSession, parseLockPassword, QteSession, SYNCHRO_ROUND_CAPS, SynchroSession, VERDICT_TRIGGER } from '../../../src/packs/rop4/application/minigames/session-runner.js';
+import { ROP4_SAVED_LANES } from '../../../src/packs/rop4/application/save.js';
+import { decodeRoP4Condition, decodeRoP4Function, loadRoP4Scenario } from '../../../src/packs/rop4/domain/scenario.js';
+import { decodeRoP4MapFile } from '../../../src/packs/rop4/domain/scene.js';
+import { ROP4_VERBS } from '../../../src/packs/rop4/application/title-flow.js';
+import { CONTROLS_ROP4 as __imp_3_CONTROLS_ROP4, SELECT_MENU_ROP4 as __imp_0_SELECT_MENU_ROP4, SELECT_SYSTEM_MENU_ROP4, SUBMENU_COMP_ROP4, UISCENE_BLOB_ROP4 } from '../../../src/packs/rop4/presentation/render/controls.js';
+import { childPixelIndex, CONTAINER_MAX_CHILDREN, decodeChild, decodeChildToRgba } from '../../../src/packs/rop4/presentation/render/image-codec.js';
+import { countRop4PaintedPixels } from '../../../src/packs/rop4/presentation/render/layout-helpers.js';
 import { qteVerdictEvent } from '../../fixtures/rop4-verdicts/verdict-map.mjs';
 import assert from 'node:assert/strict';
 import crypto, { createHash } from 'node:crypto';
@@ -337,7 +337,7 @@ await __suiteDescribe("rop4-input", async () => {
  * @0x5f38c` -> `OnEventMsgOkKey @0x8a428` (trigger 2), `IsDirectionKey
  * @0x93d8c` / `IsOkKey @0x93dcc`, skip arm `cmp r6,#0x40000 @0x86310`
  * setting `[evmgr+#0x7c5]`, `StopSkip @0x7e72c`, `MovieSkip @0x86758`.
- * Module under test: `src/packs/rop4/core/input.js` (pure; no VM import).
+ * Module under test: `src/packs/rop4/application/input.js` (pure; no VM import).
  *
  * Proves (no skips; a mismatch is a FAILURE):
  * - four taps that hit against the real df38 room: a door tap, a zone tap,
@@ -1249,7 +1249,7 @@ test('rop4 invicons: per-scene payloads unmoved, first room still 130,492 bytes'
 /* ---------------- loader + unknowns ledger ---------------- */
 
 test('rop4 invicons: committed loader serves the staged icons, unknowns named', async () => {
-  const { scenePixelAssetUrl, expandStagedChild, stagedPixelIndex } = await import("../../../src/packs/rop4/render/images.js");
+  const { scenePixelAssetUrl, expandStagedChild, stagedPixelIndex } = await import("../../../src/packs/rop4/presentation/render/images.js");
   // The committed pixel-URL shape already serves this record id: the staged
   // bytes (doc.asset df483_0) move to that URL with a pure rename, no
   // re-encode. Group-fetch wiring for the shared file is the next session's
@@ -1853,7 +1853,7 @@ test('rop4 keypad: mode-1 wheel resolved and landed (disasm pins + host types TW
   const slot7 = reach.sites.filter((s) => s.gameIdx === 7);
   assert.equal(slot7.length, 1, 'single mode-1 site: no other site needs the wheel');
   // Host behaviour (forward pin): the wheel opens the site, it does not throw.
-  const host = readText(path.join(ROOT, 'src', 'packs', 'rop4', 'core', 'minigames', 'host.js'));
+  const host = readText(path.join(ROOT, 'src', 'packs', 'rop4', 'application', 'minigames', 'session-runner.js'));
   assert.match(host, /injectWheelBit\(bit\)/, 'wheel injector landed');
   assert.doesNotMatch(host, /mode-1 \(TWOTEN\) wheel production mapping/, 'wheel UNKNOWN retired');
 });
@@ -1862,7 +1862,7 @@ test('rop4 keypad: mode-1 wheel resolved and landed (disasm pins + host types TW
 // F. Verdict.
 // ---------------------------------------------------------------------------
 test('rop4 keypad verdict: modes 0+1 open together with live KeyPadSession injectors', () => {
-  const host = readText(path.join(ROOT, 'src', 'packs', 'rop4', 'core', 'minigames', 'host.js'));
+  const host = readText(path.join(ROOT, 'src', 'packs', 'rop4', 'application', 'minigames', 'session-runner.js'));
   assert.match(host, /injectPad\(input\)/, 'live mode-0 pad injector landed');
   assert.match(host, /injectWheel\(input\)/, 'live mode-1 wheel injector landed');
   assert.match(host, /injectTouch\(px, py/, 'live touch-band injector landed');
@@ -2095,7 +2095,7 @@ test('rop4 keypadmode1: mode-1 answers flow through the shared reader contract',
 // site to WIN and rejects mutations to LOSE through the shared reader.
 // ---------------------------------------------------------------------------
 test('rop4 keypadmode1 verdict: wheel landed; TWOTEN wins to d8, mutations lose to d9', () => {
-  const host = readText(path.join(ROOT, 'src', 'packs', 'rop4', 'core', 'minigames', 'host.js'));
+  const host = readText(path.join(ROOT, 'src', 'packs', 'rop4', 'application', 'minigames', 'session-runner.js'));
   assert.match(host, /injectWheelBit\(bit\)/, 'wheel injector landed (diff applied)');
   assert.doesNotMatch(host, /mode-1 \(TWOTEN\) wheel production mapping/, 'wheel UNKNOWN retired');
   assert.match(host, /injectWheel\(input\)/, 'live injectWheel() wired cleanly');
@@ -2428,7 +2428,7 @@ await __suiteDescribe("rop4-mapfile", async () => {
  * @0x5ea0c` (hit test), `Cursor::CheckCollision @0x5e468` + cursor getters
  * `@0x5e648/5e65c/5e670/5e678`, `DoingOkKey @0x5f38c` -> `OnEventMsgOkKey
  * @0x8a428` (trigger 2) -> `CheckAndDoEvent @0x88eb8` -> `DoEvent @0xa0010`.
- * Decoder under test: `src/packs/rop4/core/map-file.js` over `scene4.js` output.
+ * Decoder under test: `src/packs/rop4/domain/map-file.js` over `scene4.js` output.
  *
  * Proves (no skips; a missing record is a FAILURE):
  * - 172/172 A-band files close exact-EOF, naming every failure;

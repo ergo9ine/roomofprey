@@ -26,9 +26,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { loadRoP3Scenario } from '../../../src/packs/rop3/core/scenario.js';
-import { parseRoP3ConditionChunk } from '../../../src/packs/rop3/core/cond.js';
-import { ROP3_GEOMETRY, decodeRoP3FunctionChunk, FUNCTION_WIDTHS_ROP3, FUNCTION_OPCODE_MAX_ROP3, CONDITION_CODE_MAX_ROP3 } from '../../../src/packs/rop3/core/opcode.js';
+import { loadRoP3Scenario } from '../../../src/packs/rop3/domain/scenario.js';
+import { parseRoP3ConditionChunk } from '../../../src/packs/rop3/domain/cond.js';
+import { ROP3_GEOMETRY, decodeRoP3FunctionChunk, FUNCTION_WIDTHS_ROP3, FUNCTION_OPCODE_MAX_ROP3, CONDITION_CODE_MAX_ROP3 } from '../../../src/packs/rop3/domain/opcode.js';
 import { MAPS_FILE, CONTENT_FILE } from './chain-paths.mjs';
 
 const hex = (s) => Uint8Array.from(Buffer.from(s, 'hex'));

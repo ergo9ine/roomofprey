@@ -3,12 +3,12 @@
  *  GameData readers (pass characters) answered from the oracle scenario's `meta` (tools/rop-audit/rop4-inventory-cpu.py). */
 import fs from 'node:fs';
 import path from 'node:path';
-import { createInventory } from '../../src/packs/rop4/ui/frames/inventory.js';
-import { createInvSeam } from '../../src/packs/rop4/core/inventory-seam.js';
-import { arrayBag } from '../../src/packs/rop4/core/item-bag.js';
-import { isItemCursor4 } from '../../src/packs/rop4/core/cursor-type.js';
-import { createCollectGame } from '../../src/packs/rop4/core/collection.js';
-import { emptyCommonLanes4 } from '../../src/packs/rop4/core/common-record.js';
+import { createInventory } from '../../src/packs/rop4/presentation/ui/frames/inventory.js';
+import { createInvSeam } from '../../src/packs/rop4/domain/inventory-seam.js';
+import { arrayBag } from '../../src/packs/rop4/domain/item-bag.js';
+import { isItemCursor4 } from '../../src/packs/rop4/domain/cursor-type.js';
+import { createCollectGame } from '../../src/packs/rop4/application/collection.js';
+import { emptyCommonLanes4 } from '../../src/packs/rop4/domain/common-record.js';
 import { makeHudHost } from './rop4-hud-host.js';
 import { ROOT } from './rop4-ui-assets.js';
 

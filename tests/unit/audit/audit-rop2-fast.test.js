@@ -3,13 +3,13 @@ import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import * as registry from '../../../src/game/registry.js';
 import { decodeFunctionChunk } from '../../../src/platform/classic/script.js';
-import * as cadence from '../../../src/packs/rop2/core/cadence.js';
-import { ROP2_GEOMETRY } from '../../../src/packs/rop2/core/opcode.js';
-import * as options from '../../../src/packs/rop2/core/options.js';
-import { decodeRoP2Function } from '../../../src/packs/rop2/core/scenario.js';
-import * as core from '../../../src/packs/rop2/core/vm.js';
-import * as gameover from '../../../src/packs/rop2/ui/host/gameover.js';
-import * as saves from '../../../src/packs/rop2/ui/host/saves.js';
+import * as cadence from '../../../src/packs/rop2/domain/cadence.js';
+import { ROP2_GEOMETRY } from '../../../src/packs/rop2/domain/opcode.js';
+import * as options from '../../../src/packs/rop2/domain/options.js';
+import { decodeRoP2Function } from '../../../src/packs/rop2/domain/scenario.js';
+import * as core from '../../../src/packs/rop2/application/vm.js';
+import * as gameover from '../../../src/packs/rop2/adapters/ui/game-over.js';
+import * as saves from '../../../src/packs/rop2/adapters/ui/saves.js';
 import { createEndSaveHost, END_SAVE_BANKS, END_SAVE_HOST_NAMES, endSaveMemory, extractEndSaveHost, nativeClockPair, nativeCollectionPercent, nativeEndSaveRecord, PLAYTIME_CAP, readEndSaveContract, recordDifference, runEndSaveAudit } from '../../../tools/rop-audit/rop2-collection-save-fast-audit.mjs';
 import { crc32, decodePinnedArt, decodeReviewedPacked565, DIGI_ART_PINS, guardedCanvas, nativePressRect, runDigiBlendAudit, screen565, validateServedPng, wordToRgba } from '../../../tools/rop-audit/rop2-digi-blend-fast-audit.mjs';
 import { contentTokens, drawProjection, extractFamilyHost, NATIVE_PUZZLE_CURSOR, NATIVE_PUZZLE_HELD_BAND, nativeClockDraw, nativeFamilyFrame, nativeFamilyKey, readAnaWire, runFamilyAudit } from '../../../tools/rop-audit/rop2-family-fast-audit.mjs';
@@ -34,7 +34,7 @@ const __TESTS_DIR = __suiteResolve(import.meta.dirname, '../..');
 await __suiteDescribe("rop-audit-fast-rop2-collection-save", async () => {
 const ROOT = resolve(__TESTS_DIR, '..'), ELF = resolve(ROOT, '.analysis/rop2/native/assets/guest/libroomofprey2.arm32');
 const fixture = { skip: !existsSync(ELF) && 'Original Pack2 ELF unavailable' };
-const app = () => readFileSync(resolve(ROOT, 'src', 'packs', 'rop2', 'host', 'session-bridge.js'), 'utf8'), extract = () => extractEndSaveHost(app());
+const app = () => readFileSync(resolve(ROOT, 'src', 'packs', 'rop2', 'adapters', 'session-bridge.js'), 'utf8'), extract = () => extractEndSaveHost(app());
 const host = (extracted = extract()) => createEndSaveHost(extracted, { core, registry, saves, gameover });
 const state = overrides => ({ clearCount: 0, keywordBytes: [], profileSwitchBytes: [], listUpCharBytes: [], playTimeMs: 0, rankTimeMs: 0, ...overrides });
 
@@ -637,7 +637,7 @@ test('Input CLI rejects unknown flags and never overwrites earlier evidence', fi
 await __suiteDescribe("rop-audit-fast-rop2-inventory-save", async () => {
 const ROOT = resolve(__TESTS_DIR, '..'), ELF = resolve(ROOT, '.analysis/rop2/native/assets/guest/libroomofprey2.arm32');
 const fixture = { skip: !existsSync(ELF) && 'Original Pack2 ELF unavailable' }, sha = b => createHash('sha256').update(b).digest('hex');
-const app = () => readFileSync(resolve(ROOT, 'src', 'packs', 'rop2', 'host', 'session-bridge.js'), 'utf8'), extracted = () => extractItemHost(app());
+const app = () => readFileSync(resolve(ROOT, 'src', 'packs', 'rop2', 'adapters', 'session-bridge.js'), 'utf8'), extracted = () => extractItemHost(app());
 const host = e => createItemHost(e ?? extracted(), { core, registry, saves, gameover });
 function sceneRecord(id) {
   const scene = JSON.parse(readFileSync(resolve(ROOT, 'public/assets2/maps.json'), 'utf8')).scenes.find(s => s.id === id);

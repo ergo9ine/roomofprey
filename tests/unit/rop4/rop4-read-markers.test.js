@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createCollectServices } from '../../../src/packs/rop4/ui/collection-facade.js';
-import { createRoP4PatchPolicy } from '../../../src/packs/rop4/core/patches/policy.js';
+import { createCollectServices } from '../../../src/packs/rop4/presentation/ui/collection-facade.js';
+import { createRoP4PatchPolicy } from '../../../src/packs/rop4/domain/patches/policy.js';
 import {
   emptyCommonLanes4, encodeCommon4, set2Bit4,
-} from '../../../src/packs/rop4/core/common-record.js';
+} from '../../../src/packs/rop4/domain/common-record.js';
 import {
   rop4ProfileKey, saveRoP4Profile, loadRoP4Profile, saveRoP4CollectionRead,
-} from '../../../src/packs/rop4/core/save.js';
+} from '../../../src/packs/rop4/application/save.js';
 
 const content = JSON.parse(readFileSync(new URL('../../../public/assets4/content.json', import.meta.url), 'utf8'));
 

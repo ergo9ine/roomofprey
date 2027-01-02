@@ -174,8 +174,8 @@ export async function runPopupAudit(root, { measureSource = true } = {}) {
   const art = loadOriginalArt(root, [POP_ART_PIN]), textBanks = POP_TEXT_PINS.map((p) => readPopupText(readFileSync(resolve(root, '.analysis/rop3/analysis/records', p.file)), p));
   const linked = JSON.parse(readFileSync(resolve(root, 'public/assets3/linked-text.json'))), hostSources = readRop3HostSources(root), parser = extractPopupTextParser(hostSources);
   const selectedTexts = parser.parse(linked), load = (f) => import(pathToFileURL(resolve(root, f)).href);
-  const [rules, painter, artContract, session, registry, state] = await Promise.all(['src/packs/rop3/core/minigames/index.js', 'src/packs/rop3/render/minigame.js',
-    'src/packs/rop3/core/minigames/contract.js', 'src/packs/rop3/core/vm.js', 'src/game/registry.js', 'src/packs/rop3/core/state.js'].map(load));
+  const [rules, painter, artContract, session, registry, state] = await Promise.all(['src/packs/rop3/domain/minigames/index.js', 'src/packs/rop3/presentation/render/minigame.js',
+    'src/packs/rop3/domain/minigames/contract.js', 'src/packs/rop3/application/vm.js', 'src/game/registry.js', 'src/packs/rop3/domain/state.js'].map(load));
   const checks = [], samples = [], traces = [], check = (id, scope) => {
     const r = { id, scope, cases: 0, mismatches: 0, samples: [] }; checks.push(r);
     return (expected, actual, input = {}) => { r.cases += 1; if (!same(expected, actual)) { r.mismatches += 1; if (r.samples.length < 2) r.samples.push({ input, expected, actual }); } };

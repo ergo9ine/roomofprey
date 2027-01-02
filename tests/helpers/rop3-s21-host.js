@@ -1,6 +1,6 @@
 // Real-session scheduled-frame harness for the pack-3 S21 tests.
 //
-// Runs the PRODUCTION frame loop (`src/packs/rop3/host/frame-loop.js`,
+// Runs the PRODUCTION frame loop (`src/packs/rop3/adapters/frame-loop.js`,
 // installed by `installRop3HostStack`) over the REAL pack-3 session booted from
 // public/assets3 (tests/helpers/rop3-boot-fixture.js). Only pixels, audio,
 // storage and the surfaces that need a DOM are replaced by recorders; the
@@ -8,9 +8,9 @@
 // implementations.
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { createRop3HostState } from '../../src/packs/rop3/host/state.js';
-import { installRop3HostStack } from '../../src/packs/rop3/host/stack.js';
-import { ROP3_OPTION_SPEED } from '../../src/packs/rop3/render/optmenu.js';
+import { createRop3HostState } from '../../src/packs/rop3/adapters/state.js';
+import { installRop3HostStack } from '../../src/packs/rop3/adapters/stack.js';
+import { ROP3_OPTION_SPEED } from '../../src/packs/rop3/presentation/render/option-menu.js';
 import { bootPack3 } from './rop3-boot-fixture.js';
 
 const noop = () => {};

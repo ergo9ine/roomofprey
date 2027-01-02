@@ -3,17 +3,17 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
-import { createRoP2Boot } from '../../src/packs/rop2/host/boot.js';
-import { createRop2HostState } from '../../src/packs/rop2/host/state.js';
-import { installRop2HostStack } from '../../src/packs/rop2/host/stack.js';
+import { createRoP2Boot } from '../../src/packs/rop2/adapters/boot.js';
+import { createRop2HostState } from '../../src/packs/rop2/adapters/state.js';
+import { installRop2HostStack } from '../../src/packs/rop2/adapters/stack.js';
 import {
   installRoP2MenuFrameRate,
   setRoP2NetworkCadence,
-} from '../../src/packs/rop2/core/cadence.js';
-import { getActiveRoP2PatchPolicy } from '../../src/packs/rop2/core/patches/policy.js';
-import { createRoP2TitleAdapter } from '../../src/packs/rop2/ui/host/title.js';
-import { createRoP2SavesAdapter } from '../../src/packs/rop2/ui/host/saves.js';
-import { createRoP2KeyLatch } from '../../src/packs/rop2/ui/key-latch.js';
+} from '../../src/packs/rop2/domain/cadence.js';
+import { getActiveRoP2PatchPolicy } from '../../src/packs/rop2/domain/patches/policy.js';
+import { createRoP2TitleAdapter } from '../../src/packs/rop2/adapters/ui/title.js';
+import { createRoP2SavesAdapter } from '../../src/packs/rop2/adapters/ui/saves.js';
+import { createRoP2KeyLatch } from '../../src/packs/rop2/presentation/ui/key-latch.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const ASSETS = path.join(ROOT, 'public', 'assets2');

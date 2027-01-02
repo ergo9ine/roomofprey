@@ -1,15 +1,15 @@
 /** Test harness: a frame host over the node assets with the ported frame factories, driven by an oracle script. */
-import { createFrameHost } from '../../src/packs/rop4/ui/framehost.js';
-import { createTitleFrame } from '../../src/packs/rop4/ui/frames/title.js';
-import { createMenuFrame } from '../../src/packs/rop4/ui/frames/menu.js';
-import { createGameStart } from '../../src/packs/rop4/ui/frames/game-start.js';
-import { createNewLoad } from '../../src/packs/rop4/ui/frames/new-load.js';
-import { createHelp } from '../../src/packs/rop4/ui/frames/help.js';
-import { createOption } from '../../src/packs/rop4/ui/frames/option.js';
-import { createSelSaveSlot } from '../../src/packs/rop4/ui/frames/save-slot-select.js';
+import { createFrameHost } from '../../src/packs/rop4/presentation/ui/frame-controller.js';
+import { createTitleFrame } from '../../src/packs/rop4/presentation/ui/frames/title.js';
+import { createMenuFrame } from '../../src/packs/rop4/presentation/ui/frames/menu.js';
+import { createGameStart } from '../../src/packs/rop4/presentation/ui/frames/game-start.js';
+import { createNewLoad } from '../../src/packs/rop4/presentation/ui/frames/new-load.js';
+import { createHelp } from '../../src/packs/rop4/presentation/ui/frames/help.js';
+import { createOption } from '../../src/packs/rop4/presentation/ui/frames/option.js';
+import { createSelSaveSlot } from '../../src/packs/rop4/presentation/ui/frames/save-slot-select.js';
 import { makeDevice } from './rop4-ui-fs.js';
 import { nodeAssets, uiStringsDoc } from './rop4-ui-assets.js';
-import { createUiStrings } from '../../src/packs/rop4/ui/uitext.js';
+import { createUiStrings } from '../../src/packs/rop4/presentation/ui/ui-text.js';
 
 export const FACTORIES = { 0: createMenuFrame, 1: createTitleFrame, 10: createGameStart, 11: createNewLoad, 12: createNewLoad, 25: createHelp, 27: createOption, 28: createSelSaveSlot };
 

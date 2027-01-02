@@ -129,7 +129,7 @@ function modulesOf(w, inventory, budget, earned = false) {
     const suffix = legacyEntry ? (earned ? NORMAL_EARNED_APP_OBSERVER : NORMAL_APP_OBSERVER)
       : (earned ? NORMAL_EARNED_PACK_OBSERVER : NORMAL_PACK_OBSERVER);
     const sites = clockSites(m.source);
-    if (earned && resolve(m.path) === resolve(root, 'src/packs/rop1/minigames/controller.js')) sites.push(...deriveNormalMiniClockSites(m.source));
+    if (earned && resolve(m.path) === resolve(root, 'src/packs/rop1/presentation/minigames/controller.js')) sites.push(...deriveNormalMiniClockSites(m.source));
     assert.equal(m.compiled_sha256, digest(m.source + (app ? suffix : ''))); assert.deepEqual(m.sites, sites); modules.set(m.identifier, m);
   }
   const app = apps[0];

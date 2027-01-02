@@ -1,29 +1,29 @@
 // Consolidated unit suite (12 source files): tests/unit/rop3/rop3-core-fast-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { createRoP3Boot, rop3DialoguePageView } from '../../../src/packs/rop3/host/boot.js';
-import { rop3SkipZone } from '../../../src/packs/rop3/host/state.js';
-import { parseRoP3ConditionChunk } from '../../../src/packs/rop3/core/cond.js';
-import { createEvtLayers3, evtDrawParEff3, evtFocusLineCell3, evtFreeFocusLine3, evtFreeParEff3, evtLoadFocusLine3, evtLoadParEff3, evtParEffOrigin3, evtReleaseLayers3, evtStepFocusLine3 } from '../../../src/packs/rop3/core/event-layers.js';
-import { CONDITION_NAMES_ROP3, decodeRoP3FunctionChunk, FUNCTION_WIDTHS_ROP3, ROP3_GEOMETRY } from '../../../src/packs/rop3/core/opcode.js';
-import { createRoP3PatchPolicy, setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import { loadRoP3Scenario } from '../../../src/packs/rop3/core/scenario.js';
-import { rop3RealCharImgIdx } from '../../../src/packs/rop3/core/vm.js';
-import * as W from '../../../src/packs/rop3/core/world.js';
-import { describeEndDscDraw as __imp_2_describeEndDscDraw, describeEndingGalleryDraw, endDscTapOutcome, endingCellXY, endingGridOrigin, endingHitAct, endingPanelRect, endingPercentXY, endingScrollbar, endingTapOutcome, endingWindow, paintEndDscDetailPlan, paintEndingPlan, ROP3_ENDDSC, ROP3_ENDING_MENU } from '../../../src/packs/rop3/render/collection.js';
-import { createRoP3CreditsState, describeRoP3CreditsDraw, paintRoP3CreditsPlan, ROP3_CREDITS_TIMING } from '../../../src/packs/rop3/render/credits.js';
-import { createPageText, describeCharDscDraw, describeCharInfoDraw as __imp_3_describeCharInfoDraw, describeEndDscDraw as __imp_5_describeEndDscDraw, describeKeywordDscDraw, paintCharDscPlan, paintCharInfoPlan as __imp_4_paintCharInfoPlan, paintEndDscPlan, paintKeywordDscPlan, ROP3_CHAR_DSC_DETAIL, ROP3_CHARINFO_DETAIL, ROP3_ENDDSC_DETAIL, ROP3_KEYWORD_DSC_DETAIL } from '../../../src/packs/rop3/render/details.js';
-import { ROP3_NATIVE_METRICS } from '../../../src/packs/rop3/render/font.js';
-import * as fm from '../../../src/packs/rop3/render/frontmenu.js';
-import { describeKeywordDraw, paintKeywordDetailPlan, paintKeywordPlan } from '../../../src/packs/rop3/render/keyword.js';
-import { createPaperMachine } from '../../../src/packs/rop3/render/menu.js';
-import { rop3Css565 } from '../../../src/packs/rop3/render/prim565.js';
-import { charInfoTapOutcome, charPercentXY, charTapOutcome, describeCharDraw, describeCharInfoDraw as __imp_1_describeCharInfoDraw, describeMissionDraw, describeTimeLineDraw, paintCharInfoPlan as __imp_0_paintCharInfoPlan, paintCharPlan, ROP3_CHAR_ACTS, ROP3_CHAR_MENU, ROP3_CHARINFO_ACTS, timelineSetCurPage } from '../../../src/packs/rop3/render/secondary.js';
-import { paintRoP3SelectBar, rop3SelectDrawPlan, rop3SelectPopup } from '../../../src/packs/rop3/render/selectbar.js';
-import { drawRoP3Page, layoutRoP3Text, LINE_HEIGHT, ROP3_BATTLE_WRAP_WIDTH, ROP3_TEXTBOX_MARKER, ROP3_TEXTBOX_SHEET, rop3BattleWrapWidth, rop3DialogueLinesPerPage, rop3Mode0WrapWidth, rop3Mode2WrapWidth, rop3Mode4WrapWidth, rop3WrapWidthForDialogue } from '../../../src/packs/rop3/render/text.js';
-import { rop3Cells, rop3DrawWalk } from '../../../src/packs/rop3/render/textbox.js';
-import { loadTouchLayouts } from '../../../src/packs/rop3/resources/touch-layout.js';
-import { createRoP3CollectionAdapter, createRoP3FrontAdapter, createRoP3NetAdapter, createRoP3OfflineService, createRoP3SavesAdapter, createRoP3TitleAdapter } from '../../../src/packs/rop3/ui/index.js';
-import { createRoP3KeywordAdapter, keywordDscTapOutcome, ROP3_KEYWORD_DSC_ACTS, ROP3_KEYWORD_DSC_PAGES } from '../../../src/packs/rop3/ui/keyword.js';
+import { createRoP3Boot, rop3DialoguePageView } from '../../../src/packs/rop3/adapters/boot.js';
+import { rop3SkipZone } from '../../../src/packs/rop3/adapters/state.js';
+import { parseRoP3ConditionChunk } from '../../../src/packs/rop3/domain/cond.js';
+import { createEvtLayers3, evtDrawParEff3, evtFocusLineCell3, evtFreeFocusLine3, evtFreeParEff3, evtLoadFocusLine3, evtLoadParEff3, evtParEffOrigin3, evtReleaseLayers3, evtStepFocusLine3 } from '../../../src/packs/rop3/domain/event-layers.js';
+import { CONDITION_NAMES_ROP3, decodeRoP3FunctionChunk, FUNCTION_WIDTHS_ROP3, ROP3_GEOMETRY } from '../../../src/packs/rop3/domain/opcode.js';
+import { createRoP3PatchPolicy, setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/domain/patches/policy.js';
+import { loadRoP3Scenario } from '../../../src/packs/rop3/domain/scenario.js';
+import { rop3RealCharImgIdx } from '../../../src/packs/rop3/application/vm.js';
+import * as W from '../../../src/packs/rop3/domain/world.js';
+import { describeEndDscDraw as __imp_2_describeEndDscDraw, describeEndingGalleryDraw, endDscTapOutcome, endingCellXY, endingGridOrigin, endingHitAct, endingPanelRect, endingPercentXY, endingScrollbar, endingTapOutcome, endingWindow, paintEndDscDetailPlan, paintEndingPlan, ROP3_ENDDSC, ROP3_ENDING_MENU } from '../../../src/packs/rop3/presentation/render/collection.js';
+import { createRoP3CreditsState, describeRoP3CreditsDraw, paintRoP3CreditsPlan, ROP3_CREDITS_TIMING } from '../../../src/packs/rop3/presentation/render/credits.js';
+import { createPageText, describeCharDscDraw, describeCharInfoDraw as __imp_3_describeCharInfoDraw, describeEndDscDraw as __imp_5_describeEndDscDraw, describeKeywordDscDraw, paintCharDscPlan, paintCharInfoPlan as __imp_4_paintCharInfoPlan, paintEndDscPlan, paintKeywordDscPlan, ROP3_CHAR_DSC_DETAIL, ROP3_CHARINFO_DETAIL, ROP3_ENDDSC_DETAIL, ROP3_KEYWORD_DSC_DETAIL } from '../../../src/packs/rop3/presentation/render/details.js';
+import { ROP3_NATIVE_METRICS } from '../../../src/packs/rop3/presentation/render/font.js';
+import * as fm from '../../../src/packs/rop3/presentation/render/front-menu.js';
+import { describeKeywordDraw, paintKeywordDetailPlan, paintKeywordPlan } from '../../../src/packs/rop3/presentation/render/keyword.js';
+import { createPaperMachine } from '../../../src/packs/rop3/presentation/render/menu.js';
+import { rop3Css565 } from '../../../src/packs/rop3/presentation/render/prim565.js';
+import { charInfoTapOutcome, charPercentXY, charTapOutcome, describeCharDraw, describeCharInfoDraw as __imp_1_describeCharInfoDraw, describeMissionDraw, describeTimeLineDraw, paintCharInfoPlan as __imp_0_paintCharInfoPlan, paintCharPlan, ROP3_CHAR_ACTS, ROP3_CHAR_MENU, ROP3_CHARINFO_ACTS, timelineSetCurPage } from '../../../src/packs/rop3/presentation/render/secondary.js';
+import { paintRoP3SelectBar, rop3SelectDrawPlan, rop3SelectPopup } from '../../../src/packs/rop3/presentation/render/select-bar.js';
+import { drawRoP3Page, layoutRoP3Text, LINE_HEIGHT, ROP3_BATTLE_WRAP_WIDTH, ROP3_TEXTBOX_MARKER, ROP3_TEXTBOX_SHEET, rop3BattleWrapWidth, rop3DialogueLinesPerPage, rop3Mode0WrapWidth, rop3Mode2WrapWidth, rop3Mode4WrapWidth, rop3WrapWidthForDialogue } from '../../../src/packs/rop3/presentation/render/text.js';
+import { rop3Cells, rop3DrawWalk } from '../../../src/packs/rop3/presentation/render/textbox.js';
+import { loadTouchLayouts } from '../../../src/packs/rop3/domain/data/touch-layout.js';
+import { createRoP3CollectionAdapter, createRoP3FrontAdapter, createRoP3NetAdapter, createRoP3OfflineService, createRoP3SavesAdapter, createRoP3TitleAdapter } from '../../../src/packs/rop3/presentation/ui/index.js';
+import { createRoP3KeywordAdapter, keywordDscTapOutcome, ROP3_KEYWORD_DSC_ACTS, ROP3_KEYWORD_DSC_PAGES } from '../../../src/packs/rop3/presentation/ui/keyword.js';
 import { MAPS_FILE } from '../../fixtures/rop3-routes/chain-paths.mjs';
 import { buildDoc, cascadeFor } from '../../fixtures/rop3-routes/extract-invariants.mjs';
 import { guardHolds } from '../../fixtures/rop3-routes/guards.mjs';
@@ -88,7 +88,7 @@ await __suiteDescribe("rop3-collchildren-proof", async () => {
  *    prev arrow lands absolute at 6, page follows curSel (0x10 <-> 0x11).
  *  - Detail paints (PINS MOVED): CharInfoMenu/EndDscMenu paint was fail-closed
  *    by name — now BUILT from tests/fixtures/rop3-detail-paints-words
- *    (src/packs/rop3/render/details.js, proven in tests/rop3-detail-paints-built).
+ *    (src/packs/rop3/presentation/render/details.js, proven in tests/rop3-detail-paints-built).
  *    What still fails closed here is the malformed-input guard (missing sink).
  */
 
@@ -604,10 +604,10 @@ await __suiteDescribe("rop3-detail-paints-built", async () => {
  *
  *  Spec: tests/rop3-detail-paints-words.test.js + its fixture words.json
  *  (native addresses below are THAT fixture's; nothing here trusts prose over
- *  the fixture). Port: src/packs/rop3/render/details.js (single engine owner) wired
+ *  the fixture). Port: src/packs/rop3/presentation/render/details.js (single engine owner) wired
  *  through collection.js / secondary.js / keyword.js, touches in
- *  src/packs/rop3/ui/keyword.js + secondary.js (charInfoTapOutcome) and the
- *  collection adapter (src/packs/rop3/ui/index.js dsc arms).
+ *  src/packs/rop3/presentation/ui/keyword.js + secondary.js (charInfoTapOutcome) and the
+ *  collection adapter (src/packs/rop3/presentation/ui/index.js dsc arms).
  *
  *  Proof discipline (the traps this project paid for):
  *  - NO image is ever opened — panels are proven by PIXEL COUNTS and SAMPLED
@@ -1311,7 +1311,7 @@ test('built: op49/50 decode — face=op[0]%12, motion=op[1], charId=op[0], textI
   assert.equal(operands[0] % 12, 2, 'audit word: mov r2,#0xc @0x415d4');
   assert.equal(operands[2], 94, 'textId is operand[2] (@0x4a7fc), NOT the face');
   // The VM source carries the fix end-to-end.
-  const vmSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'core', 'vm.js'), 'utf8');
+  const vmSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'application', 'vm.js'), 'utf8');
   assert.ok(vmSrc.includes('rop3RealCharImgIdx(u8(operands[0]))'), 'op49/50 face from operand[0] % 12');
   assert.ok(vmSrc.includes('charId: s8(operands[0])'), 'charId/nameId = operand[0]');
   assert.ok(!vmSrc.includes('face: u8(operands[2])'), 'no textId-as-face');

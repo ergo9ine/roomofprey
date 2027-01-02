@@ -1,23 +1,23 @@
 // Consolidated unit suite (2 source files): tests/unit/rop1/rop1-resources-host.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { buildMinimapModel, minimapAddress, readMinimapBit } from '../../../src/platform/classic/minimap.js';
-import { isRoomIdle } from '../../../src/packs/rop1/core/player-actions.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { roomBackRecord } from '../../../src/packs/rop2/core/minigames/contract.js';
-import { backgroundName as backgroundName2 } from '../../../src/packs/rop2/core/scenario.js';
-import { overlayResourceNames, spriteResourceNames } from '../../../src/packs/rop2/render/room.js';
-import { overlayNamesForPlacement, spritePair as spritePair2 } from '../../../src/packs/rop2/resources/sprites.js';
-import { backgroundName as backgroundName3 } from '../../../src/packs/rop3/core/scenario.js';
-import { bgiRecordName, overlayNamesForPlacement3, particleTriple, spritePair } from '../../../src/packs/rop3/resources/sprites.js';
-import { colAniAssets, ncolAniAssets } from '../../../src/packs/rop4/core/map-file.js';
-import { ROP4_SCENE_BG_BASE, sceneBgAsset } from '../../../src/packs/rop4/render/scene.js';
-import { ROP4_BGM_ASSET_BASE, ROP4_SFX_ASSET_BASE } from '../../../src/packs/rop4/resources/audio.js';
+import { isRoomIdle } from '../../../src/packs/rop1/application/player-actions.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { roomBackRecord } from '../../../src/packs/rop2/domain/minigames/contract.js';
+import { backgroundName as backgroundName2 } from '../../../src/packs/rop2/domain/scenario.js';
+import { overlayResourceNames, spriteResourceNames } from '../../../src/packs/rop2/presentation/render/room.js';
+import { overlayNamesForPlacement, spritePair as spritePair2 } from '../../../src/packs/rop2/domain/data/sprites.js';
+import { backgroundName as backgroundName3 } from '../../../src/packs/rop3/domain/scenario.js';
+import { bgiRecordName, overlayNamesForPlacement3, particleTriple, spritePair } from '../../../src/packs/rop3/domain/data/sprites.js';
+import { colAniAssets, ncolAniAssets } from '../../../src/packs/rop4/domain/map-file.js';
+import { ROP4_SCENE_BG_BASE, sceneBgAsset } from '../../../src/packs/rop4/presentation/render/scene.js';
+import { ROP4_BGM_ASSET_BASE, ROP4_SFX_ASSET_BASE } from '../../../src/packs/rop4/adapters/audio-loader.js';
 import { loadManifest } from '../../../src/resources/assets.js';
 import { backgroundName as backgroundName1, loadMaps, spriteName as spriteName1 } from '../../../src/resources/maps.js';
 import { loadSprites } from '../../../src/resources/sprites.js';
-import { createMinimapController } from '../../../src/packs/rop1/host/minimap-hud.js';
-import { keyActionFor, keyContextAllows, minimapModalPreventDefault } from '../../../src/packs/rop1/host/input-router.js';
-import { minimapToggleDecision } from '../../../src/packs/rop1/host/menus-secondary.js';
+import { createMinimapController } from '../../../src/packs/rop1/adapters/minimap-hud.js';
+import { keyActionFor, keyContextAllows, minimapModalPreventDefault } from '../../../src/packs/rop1/adapters/input-router.js';
+import { minimapToggleDecision } from '../../../src/packs/rop1/adapters/menus-secondary.js';
 import { readRop1HostFile } from '../../helpers/rop1-host-test-harness.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -587,7 +587,7 @@ test('toggle decision parity: button and key share one gate (transfer/choice blo
   // Close stays always allowed, even without idle (MiniMap_KeyPressed 0x566d4).
   assert.equal(buttonVerdict({ minimapOpen: true, idle: false }), true);
   // Structural parity: the shared button entry enforces the shared decision.
-  const source = readRop1HostFile('src/packs/rop1/host/menus-secondary.js');
+  const source = readRop1HostFile('src/packs/rop1/adapters/menus-secondary.js');
   const toggleBody = source.slice(source.indexOf('function minimapDecisionFor'));
   assert.ok(toggleBody.includes('minimapToggleDecision'), 'button entry uses the shared decision');
   assert.ok(toggleBody.includes('transferDraft'), 'transfer context read live');
@@ -614,7 +614,7 @@ test('modal-owned keys consume browser defaults (arrows/Space cannot scroll)', a
   assert.equal(keyActionFor({ key: ' ', code: 'Space', target: { tagName: 'TEXTAREA' } }), null);
   assert.equal(keyActionFor({ key: 'Escape', code: 'Escape', target: null, ctrlKey: true }), null);
   // Structural: the modal-owns-input branch prevents defaults before dispatch.
-  const source = readRop1HostFile('src/packs/rop1/host/keyboard-router.js');
+  const source = readRop1HostFile('src/packs/rop1/adapters/keyboard-router.js');
   const branch = source.slice(source.indexOf('function handleMinimapOwnerKey'));
   assert.ok(branch.includes('minimapModalPreventDefault'), 'modal branch consumes owned defaults');
   assert.ok(branch.indexOf('preventDefault') < branch.indexOf("mapped.action === 'minimap'"), 'consumed before dispatch');
@@ -624,7 +624,7 @@ test('shell exposes minimap selectors for headless', () => {
   const html = fs.readFileSync(new URL('../public/index.html', __TESTS_URL), 'utf8');
   assert.ok(html.includes('id="panel-minimap"'));
   assert.ok(html.includes('id="btn-minimap"'));
-  const source = readRop1HostFile('src/packs/rop1/host/chrome-frame.js');
+  const source = readRop1HostFile('src/packs/rop1/adapters/chrome-frame.js');
   assert.ok(source.includes("'data-action', 'minimap-close'"));
 });
     });
@@ -647,9 +647,9 @@ test('shell exposes minimap selectors for headless', () => {
  *  offsets, indices, hashes and counts only.
  *
   *  THE DEFECT THAT PROMPTED THIS (fixed in both packs; counts stay as history):
-  *  src/packs/rop2/render/room.js overlayResourceNames READ the room-object
+  *  src/packs/rop2/presentation/render/room.js overlayResourceNames READ the room-object
   *  placement byte as a POOL INDEX (imageResources[object.resourceIndex]);
-  *  pack 3 had no overlay call site at all until src/packs/rop3/render/room.js
+  *  pack 3 had no overlay call site at all until src/packs/rop3/presentation/render/room.js
   *  wired overlayNamesForPlacement3.
  *  Native is ABSOLUTE (verified in-disasm this job):
  *    pool store `sub r4,ip,#1` @0x6dc7c + `strh r4,[sb,ip]` @0x6dcb8,

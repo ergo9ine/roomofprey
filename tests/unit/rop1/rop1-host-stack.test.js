@@ -21,16 +21,16 @@ import {
   STRICT_ORIGINAL_POLICY,
   getActivePatchPolicy,
   setActivePatchPolicy,
-} from '../../../src/packs/rop1/core/patches/policy.js';
+} from '../../../src/packs/rop1/domain/patches/policy.js';
 import { ROP1_DESCRIPTOR, ROP1_PLUGIN } from '../../../src/packs/rop1/index.js';
-import { createRop1SessionHost } from '../../../src/packs/rop1/host/session.js';
-import { disposeRop1HostStack, installRop1HostStack } from '../../../src/packs/rop1/host/stack.js';
-import { createRop1HostContextBase } from '../../../src/packs/rop1/host/state.js';
+import { createRop1SessionHost } from '../../../src/packs/rop1/adapters/session.js';
+import { disposeRop1HostStack, installRop1HostStack } from '../../../src/packs/rop1/adapters/stack.js';
+import { createRop1HostContextBase } from '../../../src/packs/rop1/adapters/state.js';
 import {
   createHelpMenu,
   createMenuOwner,
   createOptionsMenu,
-} from '../../../src/packs/rop1/ui/native-secondary-menu.js';
+} from '../../../src/packs/rop1/presentation/ui/native-secondary-menu.js';
 import { createFakeDocument } from '../../helpers/dom-canvas-stub.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');

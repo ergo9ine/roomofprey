@@ -25,9 +25,9 @@ import {
   createRoP3PatchPolicy,
   setActiveRoP3PatchPolicy,
   STRICT_ROP3_PATCH_POLICY,
-} from '../../../src/packs/rop3/core/patches/policy.js';
-import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
-import { createRop3FrameLoopHost } from '../../../src/packs/rop3/host/frame-loop.js';
+} from '../../../src/packs/rop3/domain/patches/policy.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/adapters/boot.js';
+import { createRop3FrameLoopHost } from '../../../src/packs/rop3/adapters/frame-loop.js';
 import {
   clampRoP3ClockDelta,
   createRop3HostState,
@@ -38,66 +38,66 @@ import {
   shouldSkipRop3CleanupFrame,
   syncRoP3CharTouchPage,
   syncRoP3KdscTouchPage,
-} from '../../../src/packs/rop3/host/state.js';
+} from '../../../src/packs/rop3/adapters/state.js';
 
 import {
   createRoP3World, CAM, CUR, __bytes,
   cursorMoveCenter, cursorMoveAndCheck,
   mapProcCamera, mapSetToneAlpha, mapSetEffScroll,
   mapDrawMap, mapEffdrawMap,
-} from '../../../src/packs/rop3/core/world.js';
-import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
+} from '../../../src/packs/rop3/domain/world.js';
+import { RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
 import { ROP3_PACK } from '../../../src/game/registry.js';
 import {
   createEvtFx, EVTFX, evtSetPTone, evtSetSTone, evtProcEvt,
-} from '../../../src/packs/rop3/core/event-effects.js';
+} from '../../../src/packs/rop3/domain/event-effects.js';
 import {
   createRoP3PlayClock, playtimePauseRoP3, playtimeAdvanceRoP3,
-} from '../../../src/packs/rop3/core/saves.js';
+} from '../../../src/packs/rop3/domain/saves.js';
 import {
   advanceRoP3Audio, createRoP3AudioAdapter, initialRoP3AudioState,
-} from '../../../src/packs/rop3/core/audio-policy.js';
-import { rop3NetKey } from '../../../src/packs/rop3/render/netmenu.js';
-import { rop3ClockDigits, planRoP3TimerHud, paintRoP3TimerHud } from '../../../src/packs/rop3/render/timerhud.js';
+} from '../../../src/packs/rop3/application/audio-policy.js';
+import { rop3NetKey } from '../../../src/packs/rop3/presentation/render/net-menu.js';
+import { rop3ClockDigits, planRoP3TimerHud, paintRoP3TimerHud } from '../../../src/packs/rop3/presentation/render/timer-hud.js';
 import {
   rop3QmKey, rop3QmTap, rop3QmSetState, describeRoP3QuickMenu, ROP3_QM_SPECIAL_ITEMS,
-} from '../../../src/packs/rop3/render/quickmenu.js';
-import { disassembleSlotRoP3 } from '../../../src/packs/rop3/core/items.js';
+} from '../../../src/packs/rop3/presentation/render/quick-menu.js';
+import { disassembleSlotRoP3 } from '../../../src/packs/rop3/domain/items.js';
 import {
   nbSetMenu, nbSetPage, nbCollCreate, nbCollProc, nbTimeLineKey,
   nbTimeLineRelease, describeRoP3KeywordNative, rop3NativeWrap,
-} from '../../../src/packs/rop3/render/notebook.js';
+} from '../../../src/packs/rop3/presentation/render/notebook.js';
 import {
   RoP3QuickSaveMachine, SAVE_STEP,
-} from '../../../src/packs/rop3/ui/quicksave.js';
-import { createRoP3OptState, rop3OptSelect } from '../../../src/packs/rop3/render/optmenu.js';
-import { surveyQIds } from '../../../src/packs/rop3/render/frontmenu.js';
+} from '../../../src/packs/rop3/presentation/ui/quick-save.js';
+import { createRoP3OptState, rop3OptSelect } from '../../../src/packs/rop3/presentation/render/option-menu.js';
+import { surveyQIds } from '../../../src/packs/rop3/presentation/render/front-menu.js';
 import {
   rop3SurveyQIdx, rop3SetMyData, rop3ApplyCashSwitch,
-} from '../../../src/packs/rop3/core/net-packet-codec.js';
-import { advanceMotion3 } from '../../../src/packs/rop3/render/sprite.js';
-import { createRoP3CreditsState, describeRoP3CreditsDraw } from '../../../src/packs/rop3/render/credits.js';
+} from '../../../src/packs/rop3/application/net-packet-codec.js';
+import { advanceMotion3 } from '../../../src/packs/rop3/presentation/render/sprite.js';
+import { createRoP3CreditsState, describeRoP3CreditsDraw } from '../../../src/packs/rop3/presentation/render/credits.js';
 import {
   createRoP3GameOverState, advanceRoP3GameOver, roP3GameOverRenderFrame,
-} from '../../../src/packs/rop3/render/gameover.js';
+} from '../../../src/packs/rop3/presentation/render/game-over.js';
 import {
   rop3Cells, rop3DrawWalk, rop3GetWidth2, rop3GetLineWidth,
   rop3OpenTextBox, rop3TextBoxTick, rop3TextBoxKey, rop3TextBoxDrawPlan,
-} from '../../../src/packs/rop3/render/textbox.js';
-import { rop3SelectPopup, rop3SelectTouchRects } from '../../../src/packs/rop3/render/selectbar.js';
-import { describeHudTitleBannerDraw } from '../../../src/packs/rop3/render/hud.js';
-import { describeRoP3MissionPopDraw } from '../../../src/packs/rop3/render/missionpop.js';
-import { describeRoP3StartConfirmDraw } from '../../../src/packs/rop3/render/startconfirm.js';
-import { describeRoP3NetMenuCalls } from '../../../src/packs/rop3/render/netmenu-draw.js';
+} from '../../../src/packs/rop3/presentation/render/textbox.js';
+import { rop3SelectPopup, rop3SelectTouchRects } from '../../../src/packs/rop3/presentation/render/select-bar.js';
+import { describeHudTitleBannerDraw } from '../../../src/packs/rop3/presentation/render/hud.js';
+import { describeRoP3MissionPopDraw } from '../../../src/packs/rop3/presentation/render/mission-popup.js';
+import { describeRoP3StartConfirmDraw } from '../../../src/packs/rop3/presentation/render/start-confirm.js';
+import { describeRoP3NetMenuCalls } from '../../../src/packs/rop3/presentation/render/net-menu-draw.js';
 import {
   rop3Cp949GlyphIndex, rop3NativeGlyphBytesRaw,
   ROP3_OOB_JJOCH_IDX, ROP3_OOB_JJOCH_BYTES_RAW,
-} from '../../../src/packs/rop3/render/font.js';
+} from '../../../src/packs/rop3/presentation/render/font.js';
 import {
   createMiniGame, miniFrame, miniKeyPressed, miniPauseTimer, timerRemaining, NOKEY,
-} from '../../../src/packs/rop3/core/minigames/index.js';
-import { createRoP3KeywordAdapter } from '../../../src/packs/rop3/ui/keyword.js';
-import { createRoP3FrontAdapter } from '../../../src/packs/rop3/ui/index.js';
+} from '../../../src/packs/rop3/domain/minigames/index.js';
+import { createRoP3KeywordAdapter } from '../../../src/packs/rop3/presentation/ui/keyword.js';
+import { createRoP3FrontAdapter } from '../../../src/packs/rop3/presentation/ui/index.js';
 
 after(() => setActiveRoP3PatchPolicy(null));
 

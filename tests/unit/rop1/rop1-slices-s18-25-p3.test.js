@@ -1,23 +1,23 @@
 // Consolidated unit suite (22 source files): tests/unit/rop1/rop1-slices-s18-25-p3.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
-import { paintAcquisition } from '../../../src/packs/rop1/render/native-acquisition.js';
-import { describeNativeMenuDraw, paintNativeMenu } from '../../../src/packs/rop1/render/native-menu.js';
-import { keywordMenuPlan } from '../../../src/packs/rop1/render/native-secondary-menu.js';
+import { paintAcquisition } from '../../../src/packs/rop1/presentation/render/native-acquisition.js';
+import { describeNativeMenuDraw, paintNativeMenu } from '../../../src/packs/rop1/presentation/render/native-menu.js';
+import { keywordMenuPlan } from '../../../src/packs/rop1/presentation/render/native-secondary-menu.js';
 import { createGate } from '../../../src/platform/classic/scene.js';
 import * as textModule from '../../../src/platform/classic/text.js';
 import { getCharacterDsc, getItemDsc, getItemName, getKeywordCategory, getKeywordDsc, loadCatalogs } from '../../../src/resources/catalogs.js';
 import { getHelpBody, getHelpEntry } from '../../../src/resources/native-help-text.js';
-import { createBusyFrame } from '../../../src/packs/rop1/ui/busy-frame.js';
-import { describeAcquisitionDraw } from '../../../src/packs/rop1/ui/native-acquisition.js';
-import { createNativeMenu, mountNativeMenuLayer } from '../../../src/packs/rop1/ui/native-menu.js';
-import * as nativeMenu from '../../../src/packs/rop1/ui/native-menu.js';
-import { arrowLines, buildCharacterRows, CHAR_SCROLLBAR, characterListTouch, createCharacterDetail, createCharacterList, createHelpMenu, createKeywordDetail, createKeywordMenu, HELP_GEOMETRY, helpTouch, KEYWORD_CATEGORY_ARROW_ZONES, KEYWORD_TAB_ORIGIN, keywordCellTouchZone, keywordCellZone, keywordTouch, mountCharacterList, mountHelpMenu, mountKeywordMenu, nativeTextWidth, OPTION_FPS, scrollBarHalfRects } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
-import { createStartupSplash, SPLASH_CADENCE_MS, SPLASH_COUNTER_LIMIT, splashTickDue } from '../../../src/packs/rop1/ui/native-startup-splash.js';
-import { createNativeTitleMenu, describeControls, ENDING_GRID, endingCellHitRect, endingCellRect, endingIdAtPoint } from '../../../src/packs/rop1/ui/native-title-menu.js';
-import { describePopup } from '../../../src/packs/rop1/ui/panels.js';
+import { createBusyFrame } from '../../../src/packs/rop1/presentation/ui/busy-frame.js';
+import { describeAcquisitionDraw } from '../../../src/packs/rop1/presentation/ui/native-acquisition.js';
+import { createNativeMenu, mountNativeMenuLayer } from '../../../src/packs/rop1/presentation/ui/native-menu.js';
+import * as nativeMenu from '../../../src/packs/rop1/presentation/ui/native-menu.js';
+import { arrowLines, buildCharacterRows, CHAR_SCROLLBAR, characterListTouch, createCharacterDetail, createCharacterList, createHelpMenu, createKeywordDetail, createKeywordMenu, HELP_GEOMETRY, helpTouch, KEYWORD_CATEGORY_ARROW_ZONES, KEYWORD_TAB_ORIGIN, keywordCellTouchZone, keywordCellZone, keywordTouch, mountCharacterList, mountHelpMenu, mountKeywordMenu, nativeTextWidth, OPTION_FPS, scrollBarHalfRects } from '../../../src/packs/rop1/presentation/ui/native-secondary-menu.js';
+import { createStartupSplash, SPLASH_CADENCE_MS, SPLASH_COUNTER_LIMIT, splashTickDue } from '../../../src/packs/rop1/presentation/ui/native-startup-splash.js';
+import { createNativeTitleMenu, describeControls, ENDING_GRID, endingCellHitRect, endingCellRect, endingIdAtPoint } from '../../../src/packs/rop1/presentation/ui/native-title-menu.js';
+import { describePopup } from '../../../src/packs/rop1/presentation/ui/panels.js';
 import * as completeness from '../../../tools/asset-completeness-rop123.mjs';
 import { createRop1HostContext, disposeRop1HostContext, makeStubCanvas, readRop1HostFile, readRop1HostSources, settle } from '../../helpers/rop1-host-test-harness.js';
 import { menuDocument } from '../../helpers/s11-menu-dom.js';
@@ -268,8 +268,8 @@ test('ROP1-B364 (S20-03): SERVED_TEXT_OVERRIDES declare every override', () => {
 });
 
 test('ROP1-B364 (S20-03): markers sit on their sites', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/dialogue-overlay.js'), 'utf8');
-  const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/catalog-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/dialogue-overlay.js'), 'utf8');
+  const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/catalog-overlay.js'), 'utf8');
   const marker = '// Approved ROP1-B364 (S20-03):';
   assert.ok(textSrc.includes(marker) || catalogsSrc.includes(marker), 'marker present in text.js or catalogs.js');
   // Review round 2 (S20-03): merged dialogue entries carry local B364 markers.
@@ -509,8 +509,8 @@ test('ROP1-B365 (S20-04): SERVED_TEXT_OVERRIDES declare every override', () => {
 });
 
 test('ROP1-B365 (S20-04): markers sit on their sites', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/dialogue-overlay.js'), 'utf8');
-  const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/catalog-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/dialogue-overlay.js'), 'utf8');
+  const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/catalog-overlay.js'), 'utf8');
   const marker = '// Approved ROP1-B365 (S20-04):';
   assert.ok(textSrc.includes(marker) || catalogsSrc.includes(marker), 'marker present in text.js or catalogs.js');
   // Review round 2 (S20-04): merged entries carry their own local B365 markers.
@@ -735,8 +735,8 @@ test('ROP1-B366 (S20-05): SERVED_TEXT_OVERRIDES declare every override', () => {
 });
 
 test('ROP1-B366 (S20-05): markers sit on their sites', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/dialogue-overlay.js'), 'utf8');
-  const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/catalog-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/dialogue-overlay.js'), 'utf8');
+  const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/catalog-overlay.js'), 'utf8');
   const marker = '// Approved ROP1-B366 (S20-05):';
   assert.ok(textSrc.includes(marker) || catalogsSrc.includes(marker), 'marker present in text.js or catalogs.js');
   // Review round 2 (S20-05): merged dialogue entries carry local B366 markers.
@@ -977,8 +977,8 @@ test('ROP1-B367 (S20-06): SERVED_TEXT_OVERRIDES declare every override', () => {
 });
 
 test('ROP1-B367 (S20-06): markers sit on their sites', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/dialogue-overlay.js'), 'utf8');
-  const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/catalog-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/dialogue-overlay.js'), 'utf8');
+  const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/catalog-overlay.js'), 'utf8');
   const marker = '// Approved ROP1-B367 (S20-06):';
   assert.ok(textSrc.includes(marker) || catalogsSrc.includes(marker), 'marker present in text.js or catalogs.js');
 });
@@ -1194,8 +1194,8 @@ test('ROP1-B368 (S20-V01): SERVED_TEXT_OVERRIDES declare every override', () => 
 });
 
 test('ROP1-B368 (S20-V01): markers sit on their sites', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/dialogue-overlay.js'), 'utf8');
-  const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/catalog-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/dialogue-overlay.js'), 'utf8');
+  const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/catalog-overlay.js'), 'utf8');
   const marker = '// Approved ROP1-B368 (S20-V01):';
   assert.ok(textSrc.includes(marker) || catalogsSrc.includes(marker), 'marker present in text.js or catalogs.js');
 });
@@ -1411,8 +1411,8 @@ test('ROP1-B369 (S20-V02): SERVED_TEXT_OVERRIDES declare every override', () => 
 });
 
 test('ROP1-B369 (S20-V02): markers sit on their sites', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/dialogue-overlay.js'), 'utf8');
-  const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/catalog-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/dialogue-overlay.js'), 'utf8');
+  const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/catalog-overlay.js'), 'utf8');
   const marker = '// Approved ROP1-B369 (S20-V02):';
   assert.ok(textSrc.includes(marker) || catalogsSrc.includes(marker), 'marker present in text.js or catalogs.js');
   // Review round 2 (S20-V02): merged 117:98 carries its own local B369 marker.
@@ -1637,8 +1637,8 @@ test('ROP1-B370 (S20-V03): SERVED_TEXT_OVERRIDES declare every override', () => 
 });
 
 test('ROP1-B370 (S20-V03): markers sit on their sites', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/dialogue-overlay.js'), 'utf8');
-  const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/catalog-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/dialogue-overlay.js'), 'utf8');
+  const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/catalog-overlay.js'), 'utf8');
   const marker = '// Approved ROP1-B370 (S20-V03):';
   assert.ok(textSrc.includes(marker) || catalogsSrc.includes(marker), 'marker present in text.js or catalogs.js');
 });
@@ -1854,8 +1854,8 @@ test('ROP1-B371 (S20-V04): SERVED_TEXT_OVERRIDES declare every override', () => 
 });
 
 test('ROP1-B371 (S20-V04): markers sit on their sites', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/dialogue-overlay.js'), 'utf8');
-  const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/catalog-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/dialogue-overlay.js'), 'utf8');
+  const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/catalog-overlay.js'), 'utf8');
   const marker = '// Approved ROP1-B371 (S20-V04):';
   assert.ok(textSrc.includes(marker) || catalogsSrc.includes(marker), 'marker present in text.js or catalogs.js');
 });
@@ -2091,8 +2091,8 @@ test('ROP1-B372 (S20-V05): SERVED_TEXT_OVERRIDES declare every override', () => 
 });
 
 test('ROP1-B372 (S20-V05): markers sit on their sites', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/dialogue-overlay.js'), 'utf8');
-  const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/catalog-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/dialogue-overlay.js'), 'utf8');
+  const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/catalog-overlay.js'), 'utf8');
   const marker = '// Approved ROP1-B372 (S20-V05):';
   assert.ok(textSrc.includes(marker) || catalogsSrc.includes(marker), 'marker present in text.js or catalogs.js');
 });

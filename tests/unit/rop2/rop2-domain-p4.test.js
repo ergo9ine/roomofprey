@@ -1,7 +1,7 @@
 // Consolidated unit suite (9 source files): tests/unit/rop2/rop2-domain-p4.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/core/patches/policy.js';
+import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
 function withStrictOriginalRoP2(fn) {
   setActiveRoP2PatchPolicy(STRICT_ORIGINAL_ROP2_POLICY);
   try {
@@ -20,34 +20,34 @@ async function withStrictOriginalRoP2Async(fn) {
 }
 import { getGamePack, getPackOrientation, ROP1_PACK, ROP2_PACK, ROP3_PACK, SERIES_PACKS, setActiveGamePack } from '../../../src/game/registry.js';
 import { getSwitchEvent, getSwitchKeyword, INVENTORY_MAX_SLOTS, setSwitchKeyword } from '../../../src/platform/classic/state.js';
-import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
-import { executeRoP2MenuIntent, loadRop2MenuArt, renderRoP2MenuFrame, rop2MenuScheduledStep } from '../../../src/packs/rop2/host/menus.js';
-import { applyRoP2OptionIntents } from '../../../src/packs/rop2/host/options.js';
-import { rop2MenuSaveCommitFrame } from '../../../src/packs/rop2/host/save-flows.js';
-import { installRop2HostStack } from '../../../src/packs/rop2/host/stack.js';
-import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
-import { collectionProcTick, collectionSelectTarget, grantNextCollectionReward, markKeywordReadOpen, markProfileReadOpen } from '../../../src/packs/rop2/core/collection.js';
-import { FAIL_SWITCH, SUC_SWITCH } from '../../../src/packs/rop2/core/minigames/index.js';
-import { loadRoP2Scenario } from '../../../src/packs/rop2/core/scenario.js';
-import { getSwitchProfile, ROP2_ITEM_SLOT_COUNT, setSwitchProfile } from '../../../src/packs/rop2/core/state.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
-import { collectionDetailTouch, collectionEndCellAt, collectionGalleryWindow, collectionKeywordCellAt, collectionPortraitAction, collectionProfileCellAt, collectionSubtitleTap, describeRoP2CollectionDraw, ROP2_COLLECTION_DSC, ROP2_COLLECTION_ENDMENU, ROP2_COLLECTION_GALLERY, ROP2_COLLECTION_SECTIONS, ROP2_KW_HUB_HEADER, ROP2_REWARD_POPUP, ROP2_SUBTITLE_ZONE, ROP2_TEXT_POPUP } from '../../../src/packs/rop2/render/collection.js';
-import { decodeRoP2Font, HFK_CELL_BYTES, isRoP2FontRenderable, isRoP2GlyphPayload, rop2Cp949GlyphBytes, rop2NativeGlyphBytes, rop2NormalizeHfkRows } from '../../../src/packs/rop2/render/font.js';
-import { createRoP2DrawBackState, describeRoP2MenuDraw, hfAnchorX, hfWidth, paintRoP2Menu, ROP2_DRAW_BACK, ROP2_LEAF_GEOMETRY, ROP2_MENU_GEOMETRY, ROP2_MENU_LCD, ROP2_TAB_COUNT, ROP2_TAB_KEYS, rop2DrawBackDraws, rop2DrawBackOpen, rop2DrawBackStep } from '../../../src/packs/rop2/render/menu.js';
-import { rop2Css565 } from '../../../src/packs/rop2/render/prim565.js';
-import { overlayResourceNames, planRoomSprites, spriteResourceNames } from '../../../src/packs/rop2/render/room.js';
-import { computeCellExtents, drawSpriteCell, parseSpriteRecord, resolveDrawnCell, ROOM_DRAW_FLAGS } from '../../../src/packs/rop2/render/sprite.js';
-import { drawRoP2Page, layoutRoP2Text, rop2GlyphInk, ROPE2_COLOR, sliceRoP2PageForReveal, tokenizeRoP2 } from '../../../src/packs/rop2/render/text.js';
-import { describeRoP2MainMenuDraw, describeRoP2MenuFrameBackDraw, paintRoP2TitlePlan, ROP2_CASH_OFFLINE, ROP2_MAIN_MENU_MOTION, ROP2_MAIN_MENU_ROWS, ROP2_NET_POPUP, ROP2_QUIT_APP, ROP2_TITLE_MOTIONS } from '../../../src/packs/rop2/render/title.js';
-import { disassemblyOutputs, getRoP2RoomTitle, loadRoP2Content, mixCandidates } from '../../../src/packs/rop2/resources/catalogs.js';
-import { paintRoP2HostBackdrop, rop2HostBackdropDraws } from '../../../src/packs/rop2/ui/host/backdrop.js';
-import { createRoP2CollectionHubAdapter } from '../../../src/packs/rop2/ui/host/collection-hub.js';
-import { createRoP2TitleAdapter } from '../../../src/packs/rop2/ui/host/title.js';
-import { charRowAt, createRoP2NativeMenu, optRowAt, resolveRoP2MenuAction, slotAt } from '../../../src/packs/rop2/ui/menu.js';
-import { activeScreenOrientation, isOrientationLockHeld, lockActiveOrientation, lockScreenOrientation } from '../../../src/packs/rop1/host/chrome-frame.js';
-import { installRop1InputRouterLane } from '../../../src/packs/rop1/host/input-router.js';
-import { clampTouchToFrame, createRop1HostContextBase, isPrimaryPointerButton } from '../../../src/packs/rop1/host/state.js';
-import { eventLogicalPoint } from '../../../src/packs/rop1/host/world-input.js';
+import { createRoP2Boot } from '../../../src/packs/rop2/adapters/boot.js';
+import { executeRoP2MenuIntent, loadRop2MenuArt, renderRoP2MenuFrame, rop2MenuScheduledStep } from '../../../src/packs/rop2/adapters/menus.js';
+import { applyRoP2OptionIntents } from '../../../src/packs/rop2/adapters/options.js';
+import { rop2MenuSaveCommitFrame } from '../../../src/packs/rop2/adapters/save-flows.js';
+import { installRop2HostStack } from '../../../src/packs/rop2/adapters/stack.js';
+import { createRop2HostState } from '../../../src/packs/rop2/adapters/state.js';
+import { collectionProcTick, collectionSelectTarget, grantNextCollectionReward, markKeywordReadOpen, markProfileReadOpen } from '../../../src/packs/rop2/application/collection.js';
+import { FAIL_SWITCH, SUC_SWITCH } from '../../../src/packs/rop2/application/minigames/index.js';
+import { loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
+import { getSwitchProfile, ROP2_ITEM_SLOT_COUNT, setSwitchProfile } from '../../../src/packs/rop2/domain/state.js';
+import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { collectionDetailTouch, collectionEndCellAt, collectionGalleryWindow, collectionKeywordCellAt, collectionPortraitAction, collectionProfileCellAt, collectionSubtitleTap, describeRoP2CollectionDraw, ROP2_COLLECTION_DSC, ROP2_COLLECTION_ENDMENU, ROP2_COLLECTION_GALLERY, ROP2_COLLECTION_SECTIONS, ROP2_KW_HUB_HEADER, ROP2_REWARD_POPUP, ROP2_SUBTITLE_ZONE, ROP2_TEXT_POPUP } from '../../../src/packs/rop2/presentation/render/collection.js';
+import { decodeRoP2Font, HFK_CELL_BYTES, isRoP2FontRenderable, isRoP2GlyphPayload, rop2Cp949GlyphBytes, rop2NativeGlyphBytes, rop2NormalizeHfkRows } from '../../../src/packs/rop2/presentation/render/font.js';
+import { createRoP2DrawBackState, describeRoP2MenuDraw, hfAnchorX, hfWidth, paintRoP2Menu, ROP2_DRAW_BACK, ROP2_LEAF_GEOMETRY, ROP2_MENU_GEOMETRY, ROP2_MENU_LCD, ROP2_TAB_COUNT, ROP2_TAB_KEYS, rop2DrawBackDraws, rop2DrawBackOpen, rop2DrawBackStep } from '../../../src/packs/rop2/presentation/render/menu.js';
+import { rop2Css565 } from '../../../src/packs/rop2/presentation/render/prim565.js';
+import { overlayResourceNames, planRoomSprites, spriteResourceNames } from '../../../src/packs/rop2/presentation/render/room.js';
+import { computeCellExtents, drawSpriteCell, parseSpriteRecord, resolveDrawnCell, ROOM_DRAW_FLAGS } from '../../../src/packs/rop2/presentation/render/sprite.js';
+import { drawRoP2Page, layoutRoP2Text, rop2GlyphInk, ROPE2_COLOR, sliceRoP2PageForReveal, tokenizeRoP2 } from '../../../src/packs/rop2/presentation/render/text.js';
+import { describeRoP2MainMenuDraw, describeRoP2MenuFrameBackDraw, paintRoP2TitlePlan, ROP2_CASH_OFFLINE, ROP2_MAIN_MENU_MOTION, ROP2_MAIN_MENU_ROWS, ROP2_NET_POPUP, ROP2_QUIT_APP, ROP2_TITLE_MOTIONS } from '../../../src/packs/rop2/presentation/render/title.js';
+import { disassemblyOutputs, getRoP2RoomTitle, loadRoP2Content, mixCandidates } from '../../../src/packs/rop2/domain/data/catalogs.js';
+import { paintRoP2HostBackdrop, rop2HostBackdropDraws } from '../../../src/packs/rop2/adapters/ui/backdrop.js';
+import { createRoP2CollectionHubAdapter } from '../../../src/packs/rop2/adapters/ui/collection-hub.js';
+import { createRoP2TitleAdapter } from '../../../src/packs/rop2/adapters/ui/title.js';
+import { charRowAt, createRoP2NativeMenu, optRowAt, resolveRoP2MenuAction, slotAt } from '../../../src/packs/rop2/presentation/ui/menu.js';
+import { activeScreenOrientation, isOrientationLockHeld, lockActiveOrientation, lockScreenOrientation } from '../../../src/packs/rop1/adapters/chrome-frame.js';
+import { installRop1InputRouterLane } from '../../../src/packs/rop1/adapters/input-router.js';
+import { clampTouchToFrame, createRop1HostContextBase, isPrimaryPointerButton } from '../../../src/packs/rop1/adapters/state.js';
+import { eventLogicalPoint } from '../../../src/packs/rop1/adapters/world-input.js';
 import { composeKoreanGlyphBytes, createBitmapFont, KS_COUNT, KS_LEAD_MAX, KS_LEAD_MIN, KS_TRAIL_MAX, KS_TRAIL_MIN, ksIndexForPair } from '../../../src/platform/classic/font.js';
 import { hitTestRoP2IdleBottom } from '../../../src/platform/classic/native-hud.js';
 import { decodeStaged, makeSoftwareCanvas, pixelAt } from '../../helpers/rop2-pixel-oracle.mjs';
@@ -59,10 +59,10 @@ import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 const __TESTS_DIR = __suiteResolve(import.meta.dirname, '../..');
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
-const HOST_MENUS = fs.readFileSync(new URL('../src/packs/rop2/host/menus.js', __TESTS_URL), 'utf8');
-const HOST_OPTIONS = fs.readFileSync(new URL('../src/packs/rop2/host/options.js', __TESTS_URL), 'utf8');
-const HOST_SESSION = fs.readFileSync(new URL('../src/packs/rop2/host/session.js', __TESTS_URL), 'utf8');
-const HOST_SAVE_FLOWS = fs.readFileSync(new URL('../src/packs/rop2/host/save-flows.js', __TESTS_URL), 'utf8');
+const HOST_MENUS = fs.readFileSync(new URL('../src/packs/rop2/adapters/menus.js', __TESTS_URL), 'utf8');
+const HOST_OPTIONS = fs.readFileSync(new URL('../src/packs/rop2/adapters/options.js', __TESTS_URL), 'utf8');
+const HOST_SESSION = fs.readFileSync(new URL('../src/packs/rop2/adapters/session.js', __TESTS_URL), 'utf8');
+const HOST_SAVE_FLOWS = fs.readFileSync(new URL('../src/packs/rop2/adapters/save-flows.js', __TESTS_URL), 'utf8');
 
 const __TRACKED_GLOBALS = [
   'window', 'document', 'location', 'localStorage', 'sessionStorage', 'navigator',
@@ -634,7 +634,7 @@ test('help/net/cash/quit paint over the host backdrop + cancel (no ghost)', () =
 });
 
 test('host session seam routes options/collection; help/net/cash/quit are adapter-internal', () => {
-  const bridge = fs.readFileSync(new URL('../src/packs/rop2/host/session-bridge.js', __TESTS_URL), 'utf8');
+  const bridge = fs.readFileSync(new URL('../src/packs/rop2/adapters/session-bridge.js', __TESTS_URL), 'utf8');
   assert.ok(bridge.includes("if (target === 'options') { void c.openRoP2TitleOptions?.(); return; }"));
   assert.ok(bridge.includes("if (target === 'collection') { openRop2CollectionHub(c); return; }"));
   assert.ok(bridge.includes('adapter-internal title') && bridge.includes('phases and never reach this seam'));
@@ -2040,7 +2040,7 @@ const WORDS = JSON.parse(fs.readFileSync(
   path.join(ROOT, 'tests', 'fixtures', 'rop2-itemuse-mapnav-faithful', 'words.json'), 'utf8'));
 const FINDINGS = JSON.parse(fs.readFileSync(
   path.join(ROOT, 'tests', 'fixtures', 'rop2-itemuse-mapnav-faithful', 'findings.json'), 'utf8'));
-const VM_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'core', 'vm.js'), 'utf8');
+const VM_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'application', 'vm.js'), 'utf8');
 const CASES_SRC = fs.readFileSync(path.join(ROOT, 'tests', 'headless', 'cases.mjs'), 'utf8');
 
 const bin = fs.readFileSync(P2BIN);
@@ -3614,9 +3614,9 @@ test('S07-11: Title adapter submenus step ROP2_DRAW_BACK with continuous MainFra
 });
 
 test('S07-11: Collection hub preserves continuous MainFrame counter and dwell phase without resetting to 1', async () => {
-  const { createRoP2CollectionHubAdapter } = await import("../../../src/packs/rop2/ui/host/collection-hub.js");
+  const { createRoP2CollectionHubAdapter } = await import("../../../src/packs/rop2/adapters/ui/collection-hub.js");
   const { makeFrameClock } = await import("../../../src/platform/primitives/frame-clock.js");
-  const { loadRoP2Content } = await import("../../../src/packs/rop2/resources/catalogs.js");
+  const { loadRoP2Content } = await import("../../../src/packs/rop2/domain/data/catalogs.js");
   const fs = await import('node:fs');
   const content = loadRoP2Content(JSON.parse(fs.readFileSync(new URL('../public/assets2/content.json', __TESTS_URL), 'utf8')));
 

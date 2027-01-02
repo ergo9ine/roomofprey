@@ -11,11 +11,11 @@ import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'espree';
 import { readReviewedRop3Native } from './rop3-minigame-fast-audit.mjs';
-import { createRop3ArtSavesHost } from '../../src/packs/rop3/host/art-saves.js';
-import { createRop3FrameLoopHost } from '../../src/packs/rop3/host/frame-loop.js';
-import { createRop3InputRouterHost } from '../../src/packs/rop3/host/input-router.js';
-import { createRop3MinigamesHost } from '../../src/packs/rop3/host/minigames.js';
-import { createRop3HostState } from '../../src/packs/rop3/host/state.js';
+import { createRop3ArtSavesHost } from '../../src/packs/rop3/adapters/art-saves.js';
+import { createRop3FrameLoopHost } from '../../src/packs/rop3/adapters/frame-loop.js';
+import { createRop3InputRouterHost } from '../../src/packs/rop3/adapters/input-router.js';
+import { createRop3MinigamesHost } from '../../src/packs/rop3/adapters/minigames.js';
+import { createRop3HostState } from '../../src/packs/rop3/adapters/state.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set();
 
@@ -73,7 +73,7 @@ const DEFAULT_HOST_MODULES = Object.freeze({
  */
 export async function loadRop3AuditHostModules(load) {
   const [state, minigames, frameLoop, inputRouter, artSaves] = await Promise.all(
-    ROP3_HOST_LANE_FILES.map((name) => load(`src/packs/rop3/host/${name}`)),
+    ROP3_HOST_LANE_FILES.map((name) => load(`src/packs/rop3/adapters/${name}`)),
   );
   return { state, minigames, frameLoop, inputRouter, artSaves };
 }
@@ -381,7 +381,7 @@ export async function runGaugeClockAudit(root, { measureSource = true } = {}) {
   const hashes = files.map((file) => sha(readFileSync(file)));
   const contract = readGaugeContract(readFileSync(resolve(root, '.analysis/rop3/native/guest3.arm32')));
   const load = (file) => import(pathToFileURL(resolve(root, file)).href);
-  const [rules, painter, artContract] = await Promise.all([load('src/packs/rop3/core/minigames/index.js'), load('src/packs/rop3/render/minigame.js'), load('src/packs/rop3/core/minigames/contract.js')]);
+  const [rules, painter, artContract] = await Promise.all([load('src/packs/rop3/domain/minigames/index.js'), load('src/packs/rop3/presentation/render/minigame.js'), load('src/packs/rop3/domain/minigames/contract.js')]);
   const hostModules = await loadRop3AuditHostModules(load);
   const host = extractGaugeHost(readRop3HostSources(root)), live = createRop3MiniHost(host, rules, painter, artContract, hostModules);
   const open = (slot) => rules.stepMiniGame(rules.createMiniGame(slot, { nowMs: 0 }), -5).state;

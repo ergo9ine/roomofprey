@@ -1,19 +1,19 @@
 // Consolidated unit suite (12 source files): tests/unit/rop3/rop3-host-input-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP3_PACK } from '../../../src/game/registry.js';
-import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
-import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import { loadRoP3Scenario } from '../../../src/packs/rop3/core/scenario.js';
-import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
-import * as W3 from '../../../src/packs/rop3/core/world.js';
-import { createPaperMachine, describeRoP3SysLeaf } from '../../../src/packs/rop3/render/menu.js';
-import * as GM from '../../../src/packs/rop3/render/menu.js';
-import * as NB from '../../../src/packs/rop3/render/notebook.js';
-import { ROP3_QM_TD_PAGES, rop3QmCount, rop3QmKey, rop3QmOpen, rop3QmSetState, rop3QmTap } from '../../../src/packs/rop3/render/quickmenu.js';
-import { loadTouchLayouts } from '../../../src/packs/rop3/resources/touch-layout.js';
-import { createRoP3HudAdapter } from '../../../src/packs/rop3/ui/index.js';
-import { createRoP3SelectAdapter } from '../../../src/packs/rop3/ui/select.js';
-import { ROP3_QM_NATIVE_KEY, rop3SkipEntryAllows } from '../../../src/packs/rop3/host/state.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/adapters/boot.js';
+import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/domain/patches/policy.js';
+import { loadRoP3Scenario } from '../../../src/packs/rop3/domain/scenario.js';
+import { RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
+import * as W3 from '../../../src/packs/rop3/domain/world.js';
+import { createPaperMachine, describeRoP3SysLeaf } from '../../../src/packs/rop3/presentation/render/menu.js';
+import * as GM from '../../../src/packs/rop3/presentation/render/menu.js';
+import * as NB from '../../../src/packs/rop3/presentation/render/notebook.js';
+import { ROP3_QM_TD_PAGES, rop3QmCount, rop3QmKey, rop3QmOpen, rop3QmSetState, rop3QmTap } from '../../../src/packs/rop3/presentation/render/quick-menu.js';
+import { loadTouchLayouts } from '../../../src/packs/rop3/domain/data/touch-layout.js';
+import { createRoP3HudAdapter } from '../../../src/packs/rop3/presentation/ui/index.js';
+import { createRoP3SelectAdapter } from '../../../src/packs/rop3/presentation/ui/select.js';
+import { ROP3_QM_NATIVE_KEY, rop3SkipEntryAllows } from '../../../src/packs/rop3/adapters/state.js';
 import { createRop3HostContext } from '../../helpers/rop3-host-test-harness.js';
 import { bootPack3 } from '../../helpers/rop3-boot-fixture.js';
 import { createLivePump, installBootGameMenuPainter } from '../../helpers/rop3-s06-live-pump.js';
@@ -1156,7 +1156,7 @@ test('S05-08: manual save DONE notice stays open until Render consumes pending t
   // Native rule: SysMenu_checkTouchPoint @0x55cf8 consumes pending touch only at Render tail.
   // When saveStep === SAVE_STEP.DONE, a tap at DOWN sets pendingTouch = true and does NOT
   // close the popup immediately; the popup closes on the subsequent Render pass.
-  const { createRoP3QuickSaveMachine, SAVE_STEP, SAVE_STATE } = await import("../../../src/packs/rop3/ui/quicksave.js");
+  const { createRoP3QuickSaveMachine, SAVE_STEP, SAVE_STATE } = await import("../../../src/packs/rop3/presentation/ui/quick-save.js");
   const m = createRoP3QuickSaveMachine();
   m.quickSaveState = SAVE_STATE.MANUAL;
   m.popup = { open: true };

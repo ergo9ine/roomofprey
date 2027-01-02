@@ -11,7 +11,7 @@ import {
   createFb565ContextShim,
   pack565,
   parseCssColor,
-} from '../../../src/packs/rop1/render/fb565.js';
+} from '../../../src/packs/rop1/presentation/render/fb565.js';
 import {
   blendNativeAlphaRectInBuffer,
   blendNativeScreenImageClipInBuffer,
@@ -21,8 +21,8 @@ import {
 import { paintNativeMask } from '../../helpers/legacy-native-mask.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import { drawLaidOutPage, layoutText } from '../../../src/platform/classic/text.js';
-import { createPatchPolicy, setActivePatchPolicy } from '../../../src/packs/rop1/core/patches/policy.js';
-import { probeDrawableOnContext } from '../../../src/packs/rop1/core/native-choice-host.js';
+import { createPatchPolicy, setActivePatchPolicy } from '../../../src/packs/rop1/domain/patches/policy.js';
+import { probeDrawableOnContext } from '../../../src/packs/rop1/domain/native-choice-state.js';
 
 function rng32(seed) {
   let state = seed >>> 0;

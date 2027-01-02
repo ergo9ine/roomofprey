@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadMiniExitModules } from './rop1-mini-exit-fast-audit.mjs';
 import { readVmCorpus, instructionProvenanceSites } from './rop1-vm-boundaries-fast-audit.mjs';
 import { applyStoryAction, drainStory, playStoryMini, routeTuple } from './rop1-story-route-review.mjs';
-import { APPROVED_CHOICE_LABEL_CORRECTIONS } from '../../src/packs/rop1/core/vm.js';
+import { APPROVED_CHOICE_LABEL_CORRECTIONS } from '../../src/packs/rop1/application/vm.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const plain = value => JSON.parse(JSON.stringify(value));

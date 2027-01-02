@@ -1,44 +1,44 @@
 // Consolidated unit suite (22 source files): tests/unit/rop4/rop4-parity.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { createRoP4Boot } from '../../../src/packs/rop4/host/boot.js';
-import { camera4FromBlock, initCameraVar4 } from '../../../src/packs/rop4/core/camera.js';
-import * as cam4 from '../../../src/packs/rop4/core/camera.js';
-import { checkObject4 } from '../../../src/packs/rop4/core/check-object.js';
-import { createCollectGame } from '../../../src/packs/rop4/core/collection.js';
-import { emptyCommonLanes4, encodeCommon4, get2Bit4, getBit4, ROP4_MINIMAP_GATING, set2Bit4, setBit4 } from '../../../src/packs/rop4/core/common-record.js';
-import { createCostumeRows, ROP4_COSTUME_ROWS } from '../../../src/packs/rop4/core/costume-rows.js';
-import { createCsvRows, createCsvRowsA } from '../../../src/packs/rop4/core/csv-rows.js';
-import { cursor4FromHex, cursor4ToHex, cw16 } from '../../../src/packs/rop4/core/cursor-move.js';
-import { doingOkKey4, dragCursor4, makeCursor4, pressCursor4, pressOkKey4, procCursorFrame4, releaseCursor4, resetCursorForOp4, resetCursorForSceneLoad4 } from '../../../src/packs/rop4/core/cursor.js';
-import { cursorTapAction4 } from '../../../src/packs/rop4/core/events.js';
-import { applyDoorBit4, applyObjMotion4, applyObjShow4, buildObjectTables4, createObjects4, objectBit4, objectBitsFor4 } from '../../../src/packs/rop4/core/object-state.js';
-import { loadRoP4Cash, loadRoP4Costume, loadRoP4Profile, ROP4_CASH_FORMAT, saveRoP4Profile } from '../../../src/packs/rop4/core/save.js';
-import { setActiveRoP4PatchPolicy, STRICT_ORIGINAL_ROP4_POLICY } from '../../../src/packs/rop4/core/patches/policy.js';
-import { decodeRoP4Function } from '../../../src/packs/rop4/core/scenario.js';
-import { createRoP4CameraFx, extendRoP4State, ROP4_OBJ_LANE_DEFAULT_ON, setObjMotion4, setObjSwitch4 } from '../../../src/packs/rop4/core/state.js';
-import { RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { expandStagedChild } from '../../../src/packs/rop4/render/images.js';
-import { createMapSetBack, mapSetBackShown } from '../../../src/packs/rop4/render/map-edge-sliver.js';
-import { drawBgi4, drawMapImg4 } from '../../../src/packs/rop4/render/mapdraw.js';
-import { createOpPainter } from '../../../src/packs/rop4/render/op-painter.js';
-import { createSurface4, fillRectAlpha4, maskShape4, pack565v4, procPixelBlending4 } from '../../../src/packs/rop4/render/prim565.js';
-import { parseRoP4SpriteDef } from '../../../src/packs/rop4/render/spritedef.js';
-import { Fb565, prepareImage } from '../../../src/packs/rop4/render/ui565.js';
-import { decodeRoP4Catalog, ROP4_CSV_ASSET_BASE } from '../../../src/packs/rop4/resources/catalogs.js';
-import { createCollectServices, liveLanes } from '../../../src/packs/rop4/ui/collection-facade.js';
-import { createRoP4Device } from '../../../src/packs/rop4/ui/device-facade.js';
-import { createEventPresenter } from '../../../src/packs/rop4/ui/eventpresenter.js';
-import { FRAME } from '../../../src/packs/rop4/ui/framehost.js';
-import { CD_PICTURE_BASE } from '../../../src/packs/rop4/ui/frames/collection-detail.js';
-import { CE_PRESSED_ACTION, CE_TAB_OF_COMP, CE_TAB_TEXT } from '../../../src/packs/rop4/ui/frames/ending-collection.js';
-import { KW_GAUGE_IMG, KW_SND_BACK, KW_SND_CELL, KW_SND_TAP } from '../../../src/packs/rop4/ui/frames/keyword.js';
-import { MM_IMG_BASE, MM_SND_CLOSE } from '../../../src/packs/rop4/ui/frames/minimap.js';
-import { MS_PRESSED_ACTION, MS_SND_CELL, MS_TEXT_GROUP, MS_TEXT_PAGE, MS_TEXT_TAB } from '../../../src/packs/rop4/ui/frames/mission.js';
-import { PF_PORTRAIT_A, PF_PORTRAIT_B } from '../../../src/packs/rop4/ui/frames/profile-base.js';
-import { TL_CHAR_OF_TAB, TL_SND_CLOSE, TL_SND_PAGE, TL_TAB_X } from '../../../src/packs/rop4/ui/frames/timeline.js';
-import { createFrontEnd, ONLINE_FACTORIES } from '../../../src/packs/rop4/ui/frontend.js';
-import { mirrorEntries } from '../../../src/packs/rop4/ui/frontmount.js';
-import { Menu } from '../../../src/packs/rop4/ui/menu.js';
+import { createRoP4Boot } from '../../../src/packs/rop4/adapters/boot.js';
+import { camera4FromBlock, initCameraVar4 } from '../../../src/packs/rop4/domain/camera.js';
+import * as cam4 from '../../../src/packs/rop4/domain/camera.js';
+import { checkObject4 } from '../../../src/packs/rop4/domain/check-object.js';
+import { createCollectGame } from '../../../src/packs/rop4/application/collection.js';
+import { emptyCommonLanes4, encodeCommon4, get2Bit4, getBit4, ROP4_MINIMAP_GATING, set2Bit4, setBit4 } from '../../../src/packs/rop4/domain/common-record.js';
+import { createCostumeRows, ROP4_COSTUME_ROWS } from '../../../src/packs/rop4/domain/costume-rows.js';
+import { createCsvRows, createCsvRowsA } from '../../../src/packs/rop4/domain/csv-rows.js';
+import { cursor4FromHex, cursor4ToHex, cw16 } from '../../../src/packs/rop4/domain/cursor-move.js';
+import { doingOkKey4, dragCursor4, makeCursor4, pressCursor4, pressOkKey4, procCursorFrame4, releaseCursor4, resetCursorForOp4, resetCursorForSceneLoad4 } from '../../../src/packs/rop4/domain/cursor.js';
+import { cursorTapAction4 } from '../../../src/packs/rop4/domain/events.js';
+import { applyDoorBit4, applyObjMotion4, applyObjShow4, buildObjectTables4, createObjects4, objectBit4, objectBitsFor4 } from '../../../src/packs/rop4/domain/object-state.js';
+import { loadRoP4Cash, loadRoP4Costume, loadRoP4Profile, ROP4_CASH_FORMAT, saveRoP4Profile } from '../../../src/packs/rop4/application/save.js';
+import { setActiveRoP4PatchPolicy, STRICT_ORIGINAL_ROP4_POLICY } from '../../../src/packs/rop4/domain/patches/policy.js';
+import { decodeRoP4Function } from '../../../src/packs/rop4/domain/scenario.js';
+import { createRoP4CameraFx, extendRoP4State, ROP4_OBJ_LANE_DEFAULT_ON, setObjMotion4, setObjSwitch4 } from '../../../src/packs/rop4/domain/state.js';
+import { RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
+import { expandStagedChild } from '../../../src/packs/rop4/presentation/render/images.js';
+import { createMapSetBack, mapSetBackShown } from '../../../src/packs/rop4/presentation/render/map-edge-sliver.js';
+import { drawBgi4, drawMapImg4 } from '../../../src/packs/rop4/presentation/render/map-draw.js';
+import { createOpPainter } from '../../../src/packs/rop4/presentation/render/op-painter.js';
+import { createSurface4, fillRectAlpha4, maskShape4, pack565v4, procPixelBlending4 } from '../../../src/packs/rop4/presentation/render/prim565.js';
+import { parseRoP4SpriteDef } from '../../../src/packs/rop4/presentation/render/sprite-def.js';
+import { Fb565, prepareImage } from '../../../src/packs/rop4/presentation/render/ui565.js';
+import { decodeRoP4Catalog, ROP4_CSV_ASSET_BASE } from '../../../src/packs/rop4/domain/data/catalogs.js';
+import { createCollectServices, liveLanes } from '../../../src/packs/rop4/presentation/ui/collection-facade.js';
+import { createRoP4Device } from '../../../src/packs/rop4/presentation/ui/device-facade.js';
+import { createEventPresenter } from '../../../src/packs/rop4/presentation/ui/event-presenter.js';
+import { FRAME } from '../../../src/packs/rop4/presentation/ui/frame-controller.js';
+import { CD_PICTURE_BASE } from '../../../src/packs/rop4/presentation/ui/frames/collection-detail.js';
+import { CE_PRESSED_ACTION, CE_TAB_OF_COMP, CE_TAB_TEXT } from '../../../src/packs/rop4/presentation/ui/frames/ending-collection.js';
+import { KW_GAUGE_IMG, KW_SND_BACK, KW_SND_CELL, KW_SND_TAP } from '../../../src/packs/rop4/presentation/ui/frames/keyword.js';
+import { MM_IMG_BASE, MM_SND_CLOSE } from '../../../src/packs/rop4/presentation/ui/frames/minimap.js';
+import { MS_PRESSED_ACTION, MS_SND_CELL, MS_TEXT_GROUP, MS_TEXT_PAGE, MS_TEXT_TAB } from '../../../src/packs/rop4/presentation/ui/frames/mission.js';
+import { PF_PORTRAIT_A, PF_PORTRAIT_B } from '../../../src/packs/rop4/presentation/ui/frames/profile-base.js';
+import { TL_CHAR_OF_TAB, TL_SND_CLOSE, TL_SND_PAGE, TL_TAB_X } from '../../../src/packs/rop4/presentation/ui/frames/timeline.js';
+import { createFrontEnd, ONLINE_FACTORIES } from '../../../src/packs/rop4/presentation/ui/frontend.js';
+import { mirrorEntries } from '../../../src/packs/rop4/presentation/ui/front-mount.js';
+import { Menu } from '../../../src/packs/rop4/presentation/ui/menu.js';
 import { encodeCp949 } from '../../../src/platform/primitives/cp949.js';
 import { contentBundle as __imp_2_contentBundle } from '../../helpers/rop4-notebook-a-host.js';
 import { contentBundle as __imp_3_contentBundle } from '../../helpers/rop4-notebook-b-host.js';
@@ -131,9 +131,9 @@ test('collection wiring: the native instruction words the page-side seams rest o
 });
 
 test('the op 27 effect of the VM names the same flag byte the replay end reads', async () => {
-  const { RoP4GameSession } = await import("../../../src/packs/rop4/core/vm.js");
+  const { RoP4GameSession } = await import("../../../src/packs/rop4/application/vm.js");
   assert.equal(typeof RoP4GameSession, 'function');
-  const src = fs.readFileSync(path.join(path.dirname(fileURLToPath(__TESTS_URL)), '..', 'src', 'packs', 'rop4', 'core', 'vm.js'), 'utf8');
+  const src = fs.readFileSync(path.join(path.dirname(fileURLToPath(__TESTS_URL)), '..', 'src', 'packs', 'rop4', 'application', 'vm.js'), 'utf8');
   assert.match(src, /flagByte: 0xb9, via: 'StopSound'/, 'op 27 -> [evmgr+0xb9]');
 });
     });
@@ -259,7 +259,7 @@ test('the costume bank loads from the store before any boot exists (cold title)'
   const { svc, storage } = await services({ withBoot: false });
   const eq = new Array(36).fill(0);
   eq[5] = 3;
-  const { saveRoP4Costume } = await import("../../../src/packs/rop4/core/save.js");
+  const { saveRoP4Costume } = await import("../../../src/packs/rop4/application/save.js");
   saveRoP4Costume(storage, eq);
   svc.fs.loadCostumeData();
   assert.equal(svc.game.getUserCostume(1, 1), 3);
@@ -1691,7 +1691,7 @@ test('op 65 counted wait: TickMovie decrements once per frame, MovieSkip zeroes 
 });
 
 test('EFont::SetAlpha text blend (blendTextPixel) equals the MX engine over 600 random backgrounds', async () => {
-  const { blendTextPixel } = await import("../../../src/packs/rop4/render/mxtext.js");
+  const { blendTextPixel } = await import("../../../src/packs/rop4/presentation/render/mx-text.js");
   const blend = JSON.parse(fs.readFileSync(path.join(here, 'fixtures', 'rop4-parity-text', 'alpha-blend-vectors.json'), 'utf8'));
   for (const [bg, a, px, n] of blend.rows) {
     const got = blendTextPixel(bg, 0xffff, a);
@@ -1781,13 +1781,13 @@ test('CB1: the guest vectors hold counted boxes that release with no key, and ke
 });
 
 test('CB2: op 79 reaches the event frame and the frame release resumes the VM (host glue)', () => {
-  const VM = read('src/packs/rop4/core/vm.js');
+  const VM = read('src/packs/rop4/application/vm.js');
   assert.match(VM, /type: 'textParams', mapId: this\.mapId, opcode: op, operands/);
-  const APP = read('src/packs/rop4/host/surfaces.js');
+  const APP = read('src/packs/rop4/adapters/surfaces.js');
   assert.match(APP, /e\?\.type === 'textParams'\) presenter\.em\.textParams\(/, 'effects replay into the EventMgr cells +0x368 / +0x36a / +0x36c');
   assert.match(APP, /em\.op === -1\)[\s\S]{0,120}endDialogue\(host, ev\)/, 'TickMovie release (also the counted auto-advance) resumes the script');
   assert.match(APP, /function endDialogue\(host, ev\)[\s\S]{0,260}advanceDialogue\(\)/, 'the release helper advances the parked line');
-  const EM = read('src/packs/rop4/ui/eventmgr.js');
+  const EM = read('src/packs/rop4/presentation/ui/event-manager.js');
   assert.match(EM, /this\.f368 = \(tok\[0\] & 0xff\) !== 0 \? 1 : 0;/);
   assert.match(EM, /op === 0x49 \|\| op === 0x42 \|\| op === 0x43\) && this\.f368\) return true;/, 'KeyReleased swallow @0x8623c');
 });
@@ -1860,7 +1860,7 @@ test('MS3: the gate (curY + viewH >= imgH - 15) equals the guest cases; flag off
 });
 
 test('MS4: the host paints the sliver from the cond-18 flag under the event layer and the cursor', () => {
-  const APP = read('src/packs/rop4/host/surfaces.js');
+  const APP = read('src/packs/rop4/adapters/surfaces.js');
   assert.match(APP, /mapSetBack4/, 'the host reads game.mapSetBack4');
   assert.match(APP, /host\.paintMapSetBackTail\(ctx\);[\s\S]{0,300}host\.eventPaint\(ctx\);/, 'tail wired into the overlay pass');
 });

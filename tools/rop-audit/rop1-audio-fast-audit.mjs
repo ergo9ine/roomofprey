@@ -10,8 +10,8 @@ import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'espree';
 import { ROP1_PACK } from '../../src/game/registry.js';
-import { createRop1HostContextBase } from '../../src/packs/rop1/host/state.js';
-import { disposeRop1HostStack, installRop1HostStack } from '../../src/packs/rop1/host/stack.js';
+import { createRop1HostContextBase } from '../../src/packs/rop1/adapters/state.js';
+import { disposeRop1HostStack, installRop1HostStack } from '../../src/packs/rop1/adapters/stack.js';
 import { readReviewedNative } from './rop1-minigame-fast-audit.mjs';
 
 const TOOL_ROOT = dirname(fileURLToPath(import.meta.url));
@@ -35,25 +35,25 @@ const HOST_NAMES = [
 export const ROP1_HOST_SOURCE_FILES = Object.freeze([
   'src/packs/rop1/index.js',
   'src/packs/rop1/descriptor.js',
-  'src/packs/rop1/host/audio.js',
-  'src/packs/rop1/host/boot.js',
-  'src/packs/rop1/host/choice-terminal.js',
-  'src/packs/rop1/host/chrome-frame.js',
-  'src/packs/rop1/host/dialogue-reveal.js',
-  'src/packs/rop1/host/frame-loop.js',
-  'src/packs/rop1/host/input-router.js',
-  'src/packs/rop1/host/keyboard-router.js',
-  'src/packs/rop1/host/menus-secondary.js',
-  'src/packs/rop1/host/minigames.js',
-  'src/packs/rop1/host/minimap-hud.js',
-  'src/packs/rop1/host/options-saves.js',
-  'src/packs/rop1/host/room-paint.js',
-  'src/packs/rop1/host/session-actions.js',
-  'src/packs/rop1/host/session.js',
-  'src/packs/rop1/host/stack.js',
-  'src/packs/rop1/host/state.js',
-  'src/packs/rop1/host/title-front.js',
-  'src/packs/rop1/host/world-input.js',
+  'src/packs/rop1/adapters/audio.js',
+  'src/packs/rop1/adapters/boot.js',
+  'src/packs/rop1/adapters/choice-terminal.js',
+  'src/packs/rop1/adapters/chrome-frame.js',
+  'src/packs/rop1/adapters/dialogue-reveal.js',
+  'src/packs/rop1/adapters/frame-loop.js',
+  'src/packs/rop1/adapters/input-router.js',
+  'src/packs/rop1/adapters/keyboard-router.js',
+  'src/packs/rop1/adapters/menus-secondary.js',
+  'src/packs/rop1/adapters/minigames.js',
+  'src/packs/rop1/adapters/minimap-hud.js',
+  'src/packs/rop1/adapters/options-saves.js',
+  'src/packs/rop1/adapters/room-paint.js',
+  'src/packs/rop1/adapters/session-actions.js',
+  'src/packs/rop1/adapters/session.js',
+  'src/packs/rop1/adapters/stack.js',
+  'src/packs/rop1/adapters/state.js',
+  'src/packs/rop1/adapters/title-front.js',
+  'src/packs/rop1/adapters/world-input.js',
 ]);
 
 const DEFAULT_STATE_MODULE = Object.freeze({ createRop1HostContextBase });
@@ -432,8 +432,8 @@ export function readRop1HostSources(root = DEFAULT_REPO_ROOT) {
 export async function loadRop1AuditHostModules(root = DEFAULT_REPO_ROOT) {
   const load = (relative) => import(pathToFileURL(resolve(root, relative)).href);
   const [state, stack, registry] = await Promise.all([
-    load('src/packs/rop1/host/state.js'),
-    load('src/packs/rop1/host/stack.js'),
+    load('src/packs/rop1/adapters/state.js'),
+    load('src/packs/rop1/adapters/stack.js'),
     load('src/game/registry.js'),
   ]);
   return { state, stack, registry, ROP1_PACK: registry.ROP1_PACK };
@@ -993,7 +993,7 @@ export async function runFastAudit(root, { measureSource = true } = {}) {
   const native = readReviewedNative(readFileSync(resolve(root, NATIVE_PATH)));
   AUDITED_ROOTS.add(root);
   const [core, assets, decoder] = await Promise.all([
-    'src/packs/rop1/core/vm.js', 'src/resources/assets.js', 'src/platform/classic/script.js',
+    'src/packs/rop1/application/vm.js', 'src/resources/assets.js', 'src/platform/classic/script.js',
   ].map((file) => import(pathToFileURL(resolve(root, file)).href)));
   const hostModules = await loadRop1AuditHostModules(root);
   const host = extractHostFunctions(readRop1HostSources(root));

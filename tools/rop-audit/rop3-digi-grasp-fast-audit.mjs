@@ -167,7 +167,7 @@ function fingerprint(root) {
   return JSON.parse(execFileSync(process.execPath, [resolve(HERE, 'source-fingerprint.mjs'), '--root', root, '--pack', '3'], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 }));
 }
 async function census(root, load) {
-  const [{ loadRoP3Scenario }, { decodeRoP3FunctionChunk }] = await Promise.all([load('src/packs/rop3/core/scenario.js'), load('src/packs/rop3/core/opcode.js')]);
+  const [{ loadRoP3Scenario }, { decodeRoP3FunctionChunk }] = await Promise.all([load('src/packs/rop3/domain/scenario.js'), load('src/packs/rop3/domain/opcode.js')]);
   const sceneData = loadRoP3Scenario(JSON.parse(readFileSync(resolve(root, 'public/assets3/maps.json'), 'utf8')));
   const manifest = JSON.parse(readFileSync(resolve(root, 'public/assets3/manifest.json'), 'utf8'));
   const sites = []; let chunks = 0;
@@ -197,7 +197,7 @@ export async function runDigiGraspAudit(root, { measureSource = true } = {}) {
   const hashes = files.map((file) => sha(readFileSync(file)));
   const contract = readDigiGraspContract(readFileSync(resolve(root, '.analysis/rop3/native/guest3.arm32')));
   const load = (file) => import(pathToFileURL(resolve(root, file)).href);
-  const [rules, nativeMg, painter, artContract] = await Promise.all(['src/packs/rop3/core/minigames/index.js', 'src/packs/rop3/core/minigames/native.js', 'src/packs/rop3/render/minigame.js', 'src/packs/rop3/core/minigames/contract.js'].map(load));
+  const [rules, nativeMg, painter, artContract] = await Promise.all(['src/packs/rop3/domain/minigames/index.js', 'src/packs/rop3/domain/minigames/native.js', 'src/packs/rop3/presentation/render/minigame.js', 'src/packs/rop3/domain/minigames/contract.js'].map(load));
   const createDigiCommand = (rng, len) => {
     const s = { slot: 4, rng, cmd: new Array(Math.max(7, len)).fill(-1) };
     nativeMg.nativeArms.createRanNum(s, 0, len, 0, 11);

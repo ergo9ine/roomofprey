@@ -5,10 +5,10 @@
  */
 import assert from 'node:assert/strict';
 import { poll } from './helpers.mjs';
-import { emptyCommonLanes4, encodeCommon4, set2Bit4 } from '../../src/packs/rop4/core/common-record.js';
-import { saveRoP4Profile, saveRoP4Slot, saveRoP4KGame } from '../../src/packs/rop4/core/save.js';
-import { RoP4GameSession } from '../../src/packs/rop4/core/vm.js';
-import { ROP4_CONTACT_LINKS, ROP4_MINI_RECORD_KEY } from '../../src/packs/rop4/ui/page-hooks.js';
+import { emptyCommonLanes4, encodeCommon4, set2Bit4 } from '../../src/packs/rop4/domain/common-record.js';
+import { saveRoP4Profile, saveRoP4Slot, saveRoP4KGame } from '../../src/packs/rop4/application/save.js';
+import { RoP4GameSession } from '../../src/packs/rop4/application/vm.js';
+import { ROP4_CONTACT_LINKS, ROP4_MINI_RECORD_KEY } from '../../src/packs/rop4/presentation/ui/page-hooks.js';
 
 const DESKTOP = { viewport: { width: 1000, height: 640 }, deviceScaleFactor: 1 };
 function profile({ keyword = false, slide = 0, total = null } = {}) {

@@ -1,28 +1,28 @@
 // Consolidated unit suite (15 source files): tests/unit/rop4/rop4-native-p3.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { createRoP4Boot } from '../../../src/packs/rop4/host/boot.js';
-import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/core/cond.js';
-import { EVTFX4 } from '../../../src/packs/rop4/core/event-effects.js';
-import { FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/core/opcode.js';
-import { createUmRand } from '../../../src/packs/rop4/core/rng.js';
-import { loadRoP4Cash, ROP4_EXCLUDED_LANES, ROP4_OPTION_DEFAULTS, ROP4_SAVED_LANES, saveRoP4Cash } from '../../../src/packs/rop4/core/save.js';
-import { loadRoP4Scenario } from '../../../src/packs/rop4/core/scenario.js';
-import { extendRoP4State, getSwitchKeyword4 } from '../../../src/packs/rop4/core/state.js';
-import { closePlate, createTextBox, initTextBox, keyPressedInTextBox, openPlate, sceneView } from '../../../src/packs/rop4/core/textbox.js';
-import { ROP4_FRAME_CLASSES, ROP4_OPTION_BYTES, ROP4_SYSTEM_MENU, ROP4_TITLE_ROW_TARGETS, ROP4_VERBS, setRoP4OptionByte } from '../../../src/packs/rop4/core/titleflow.js';
-import { ROP4_BLOCK_PATTERNS, ROP4_FUNCTION_ROUTES, RoP4GameSession as __imp_0_RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { SCREEN_ROP4, SELECT_SYSTEM_MENU_ROP4, UISCENE_BLOB_ROP4 } from '../../../src/packs/rop4/render/controls.js';
-import { maxLinesForOp, openDialogueBox } from '../../../src/packs/rop4/render/dialoguepaint.js';
+import { createRoP4Boot } from '../../../src/packs/rop4/adapters/boot.js';
+import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/domain/cond.js';
+import { EVTFX4 } from '../../../src/packs/rop4/domain/event-effects.js';
+import { FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/domain/opcode.js';
+import { createUmRand } from '../../../src/packs/rop4/domain/rng.js';
+import { loadRoP4Cash, ROP4_EXCLUDED_LANES, ROP4_OPTION_DEFAULTS, ROP4_SAVED_LANES, saveRoP4Cash } from '../../../src/packs/rop4/application/save.js';
+import { loadRoP4Scenario } from '../../../src/packs/rop4/domain/scenario.js';
+import { extendRoP4State, getSwitchKeyword4 } from '../../../src/packs/rop4/domain/state.js';
+import { closePlate, createTextBox, initTextBox, keyPressedInTextBox, openPlate, sceneView } from '../../../src/packs/rop4/domain/textbox.js';
+import { ROP4_FRAME_CLASSES, ROP4_OPTION_BYTES, ROP4_SYSTEM_MENU, ROP4_TITLE_ROW_TARGETS, ROP4_VERBS, setRoP4OptionByte } from '../../../src/packs/rop4/application/title-flow.js';
+import { ROP4_BLOCK_PATTERNS, ROP4_FUNCTION_ROUTES, RoP4GameSession as __imp_0_RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
+import { SCREEN_ROP4, SELECT_SYSTEM_MENU_ROP4, UISCENE_BLOB_ROP4 } from '../../../src/packs/rop4/presentation/render/controls.js';
+import { maxLinesForOp, openDialogueBox } from '../../../src/packs/rop4/presentation/render/dialogue-painter.js';
 import { describeRoP4ItemPopupDraw, layoutRoP4ItemPopup, ROP4_ITEMPOPUP_CHROME } from '../../helpers/rop4-itempopup.js';
-import { countRop4PaintedPixels } from '../../../src/packs/rop4/render/layout-helpers.js';
-import { createOpPainter } from '../../../src/packs/rop4/render/op-painter.js';
-import { prepareImage } from '../../../src/packs/rop4/render/ui565.js';
-import { rop4BgDims } from '../../../src/packs/rop4/resources/bg-dimensions.js';
-import { Contact, CONTACT_CONTAINERS, createContact } from '../../../src/packs/rop4/ui/frames/contact.js';
-import { createFrontEnd } from '../../../src/packs/rop4/ui/frontend.js';
-import { createMinigamePresenter } from '../../../src/packs/rop4/ui/minigame.js';
-import { createRoP4OfflineService } from '../../../src/packs/rop4/ui/offline-service.js';
-import { createPageHooks, ROP4_CONTACT_LINKS } from '../../../src/packs/rop4/ui/page-hooks.js';
+import { countRop4PaintedPixels } from '../../../src/packs/rop4/presentation/render/layout-helpers.js';
+import { createOpPainter } from '../../../src/packs/rop4/presentation/render/op-painter.js';
+import { prepareImage } from '../../../src/packs/rop4/presentation/render/ui565.js';
+import { rop4BgDims } from '../../../src/packs/rop4/domain/data/bg-dimensions.js';
+import { Contact, CONTACT_CONTAINERS, createContact } from '../../../src/packs/rop4/presentation/ui/frames/contact.js';
+import { createFrontEnd } from '../../../src/packs/rop4/presentation/ui/frontend.js';
+import { createMinigamePresenter } from '../../../src/packs/rop4/presentation/ui/minigame.js';
+import { createRoP4OfflineService } from '../../../src/packs/rop4/presentation/ui/offline-service.js';
+import { createPageHooks, ROP4_CONTACT_LINKS } from '../../../src/packs/rop4/presentation/ui/page-hooks.js';
 import { makeHost } from '../../helpers/rop4-ui-host.js';
 import assert from 'node:assert/strict';
 import crypto, { createHash } from 'node:crypto';
@@ -79,7 +79,7 @@ function __restoreGlobals(snap) {
  * No src/ writes. Skip qa-static.
  *
  * Native ground (all `libroomofprey4.arm32`, Capstone 5.0.7 re-decode;
- * widths READ from `src/packs/rop4/core/opcode.js`, never re-derived):
+ * widths READ from `src/packs/rop4/domain/opcode.js`, never re-derived):
  * - op113 `saveFlag` @0x8b494 (w1): `gd+0x187E := u8(t0)`, `mov r5,#0`,
  *   TickMovie-113 -> DEFAULT @0x86d30 (one-frame yield). No cond/TickMovie/
  *   op reader (all 83 `mov *,#0x1840` sites classified) — banked STATE
@@ -465,14 +465,14 @@ test('rop4 greedy2: hub F28 keyword writes land (cond-7 wall falls)', () => {
 /** GAME-PACK 4 (RoP4) last mile: six opcodes between the port and its first ending.
  *
  * Status: GREEN. The `lastmile.md` §7 VM diff landed in
- * `src/packs/rop4/core/vm.js` (SCOPE 69 -> 74: ops 18/20/64/115/120, the
+ * `src/packs/rop4/application/vm.js` (SCOPE 69 -> 74: ops 18/20/64/115/120, the
  * session-level `cutin` wait + `tickCutin`, the mission-switch guard); all 14
  * tests below pass. The file also pins the cond-6 `haveItem` u8-domain fix
  * (native `Item::HaveItem @0xa3d00` -> `@0xa3c6c` reads `ldrsh == u8`, so
  * corpus ids 128..179 evaluate instead of throwing RoP1's signed bound).
  *
  * Native ground (all `libroomofprey4.arm32`, re-derived for this file; widths
- * are READ from `src/packs/rop4/core/opcode.js`, never re-derived):
+ * are READ from `src/packs/rop4/domain/opcode.js`, never re-derived):
  * - op115 `missionSwitch` — case @0x8b4e0 (width 1): `mov r1,#0x73` trampoline
  *   into SetSwitch @0x87b00; tier-1 number 0x73 -> @0x87d04 (1 token byte) ->
  *   tier-2 slot 75 @0x87c94 -> worker @0x87df8: `ldrb r1,[d6]`, `mov r2,#1`,
@@ -2536,8 +2536,8 @@ test('mount: title row 2 lands on the native Option frame (and rows 1/4 are buil
     assert.equal(ROP4_TITLE_ROW_TARGETS[index].landing, 'screen', `row ${index} now maps to its ported native frame`);
     assert.equal(ROP4_TITLE_ROW_TARGETS[index].absentInPort, undefined);
   }
-  const app = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'session.js'), 'utf8');
-  const storage = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'storage-bridge.js'), 'utf8');
+  const app = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'adapters', 'session.js'), 'utf8');
+  const storage = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'adapters', 'storage-bridge.js'), 'utf8');
   // The title row 2 -> Option (2,27) and the screen itself are the ported native frames now (frames/menu.js SelectMenu @0xac150,
   // frames/option.js replayed by tests/rop4-parity-ui-option.test.js); the page persists the 11-byte record the frame saves
   // (FS_SaveOptionData request) through the boot.js byte adapter / profile lane.
@@ -2550,7 +2550,7 @@ test('mount: title row 2 lands on the native Option frame (and rows 1/4 are buil
   // the expectation moved with the fix (the caller spelling was ready).
   assert.deepEqual([ROP4_SYSTEM_MENU[1].frame, ROP4_SYSTEM_MENU[1].sub, ROP4_SYSTEM_MENU[1].addr], [2, 27, '0x97204'], 'titleflow.js:266 names the in-game entry');
   assert.equal(SELECT_SYSTEM_MENU_ROP4[1].changeFrame.join(), [2, 27].join(), 'controls.js:281 mirrors the @0x971fc arm');
-  const hud = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'ui', 'frames', 'gamehud.js'), 'utf8');
+  const hud = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'presentation', 'ui', 'frames', 'game-hud.js'), 'utf8');
   assert.match(hud, /case 1: \/\/ Option\n\s*h\.changeFrame\(2, 0x1b\);/, 'the system-menu Options row pushes the native Option frame in-game (CallFrame(2,27) @0x97204, frames/gamehud.js)');
 });
 
@@ -2846,7 +2846,7 @@ globalThis.ImageData = class {
   constructor(w, h) { this.width = w; this.height = h; this.data = new Uint8ClampedArray(w * h * 4); }
 };
 const { bootHost, settle, waitFor } = await import("../../helpers/rop4-host-stub.js");
-const { RoP4GameSession } = await import("../../../src/packs/rop4/core/vm.js");
+const { RoP4GameSession } = await import("../../../src/packs/rop4/application/vm.js");
 const env = await bootHost({});
 const { canvas } = env;
 
@@ -3587,7 +3587,7 @@ test('rop4 qte-wired: staged def 2180 bytes + manifest extra, 36-range intact', 
 // TimerPause(1) @0x8ad7c, FreeQTE @0x8ad84, CheckAndDoEvent @0x8ad98) appends da / db and releases the park: event 3 runs
 // first (scene 151). Markers: event 3 = op36(3), da = op36(8), db = op36(9).
 async function c07Session(id, chunk0, extra = {}) {
-  const { RoP4GameSession } = await import("../../../src/packs/rop4/core/vm.js");
+  const { RoP4GameSession } = await import("../../../src/packs/rop4/application/vm.js");
   const chunks = [];
   for (let i = 0; i < 12; i += 1) chunks.push({ id: i, hex: '11' });
   chunks[0] = { id: 0, hex: chunk0 };

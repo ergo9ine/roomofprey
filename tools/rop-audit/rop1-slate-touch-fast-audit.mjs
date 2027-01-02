@@ -135,7 +135,7 @@ export function auditSlateAdapter(g,web,adapter){
 }
 
 export async function replaySlateTouch(root,host,m,dex,g){
-  if(!m.presentation)m.presentation=await import(pathToFileURL(resolve(root,'src/packs/rop1/render/native-presentation.js')).href);
+  if(!m.presentation)m.presentation=await import(pathToFileURL(resolve(root,'src/packs/rop1/presentation/render/native-presentation.js')).href);
   const rows=[],createDom=createMiniExitDomFactory(root),createBridge=createDexBridgeFactory(dex);
   const kids=g.children.map(c=>({url:`audit-slate://${c.index}`}));
   // Raster bytes are a transparent fixture. Only dimensions come from the APK;
@@ -266,13 +266,13 @@ export async function runSlateTouchAudit(root,{measureSource=true}={}){
   assert.deepEqual(guest,readFileSync(resolve(root,'.analysis/rop4/native/libroomofprey1.arm32')));
   const native=readSlateTouchContract(guest),bridge=readMiniLifecycleContract(guest,readPack1ApkMember(apk,'lib/arm64-v8a/libmidas_bridge.so'));
   const geometry=readSlateGeometry(readPack1ApkMember(apk,'assets/data.vfs.mp3')),m=await loadMiniExitModules(root);
-  m.presentation=await import(pathToFileURL(resolve(root,'src/packs/rop1/render/native-presentation.js')).href);
-  const web=await import(pathToFileURL(resolve(root,'src/packs/rop1/minigames/slate.js')).href),corpus=readVmCorpus(root,m),e=ENTRY[3];
+  m.presentation=await import(pathToFileURL(resolve(root,'src/packs/rop1/presentation/render/native-presentation.js')).href);
+  const web=await import(pathToFileURL(resolve(root,'src/packs/rop1/domain/minigames/slate.js')).href),corpus=readVmCorpus(root,m),e=ENTRY[3];
   assert.deepEqual(corpus.sites.find(s=>s.opcode===19&&s.operands[0]===3),{map:e.map,chunk:e.chunk,offset:e.offset,opcode:19,operands:[3]});
   const children=m.assets.groupChildren(m.manifest,'i/_IMG_M_3');assert.deepEqual(children.map(c=>[c.width,c.height]),geometry.children.map(c=>[c.w,c.h]));
   for(let i=0;i<9;i++)assert.equal(children[i].occurrences.find(o=>o.recordName==='i/_IMG_M_3').sourceSha256,geometry.children[i].sha256);
   const host=extractHostFunctions(readRop1HostSources(root),HOST_NAMES),rules=auditSlateGeometry(geometry,web);
-  const adapter=extractSlatePointAdapter(readFileSync(resolve(root,'src/packs/rop1/minigames/view.js'),'utf8'));rules.adapter=auditSlateAdapter(geometry,web,adapter);
+  const adapter=extractSlatePointAdapter(readFileSync(resolve(root,'src/packs/rop1/presentation/minigames/view.js'),'utf8'));rules.adapter=auditSlateAdapter(geometry,web,adapter);
   const playback=await replaySlateTouch(root,host,m,dex,geometry),after=measureSource?fingerprint(root):null,rows=playback.rows;
   const unchanged=names.every((n,i)=>sha(readFileSync(resolve(HERE,n)))===hashes[i])&&sha(readFileSync(resolve(root,'roomofprey1_64bit_v6.apk')))===sha(apk);
   const sealed=Boolean(before&&after&&before.fingerprint===after.fingerprint&&unchanged),causes=classifySlate(rules,rows);

@@ -158,9 +158,9 @@ import {
   useRoP2Route,
   waitRoP2Idle,
 } from './rop2-surface-minigame.mjs';
-import { DIGI_STATIC, FAIL_SWITCH, SUC_SWITCH, describeSlot } from '../../src/packs/rop2/core/minigames/index.js';
-import { RoP2GameSession } from '../../src/packs/rop2/core/vm.js';
-import { ROP2_TERMINAL_WAITS } from '../../src/packs/rop2/host/boot.js';
+import { DIGI_STATIC, FAIL_SWITCH, SUC_SWITCH, describeSlot } from '../../src/packs/rop2/application/minigames/index.js';
+import { RoP2GameSession } from '../../src/packs/rop2/application/vm.js';
+import { ROP2_TERMINAL_WAITS } from '../../src/packs/rop2/adapters/boot.js';
 import { ROP2_PACK } from '../../src/game/registry.js';
 import {
   armRoP2UseViaNativeMenuMouse,
@@ -175,14 +175,14 @@ import {
   readRoP2RunBank,
   tapRoP2HotspotMouse,
 } from './rop2-surface-menu.mjs';
-import { charRowAt, keywordCellAt } from '../../src/packs/rop2/ui/menu.js';
-import { optMenuTapOutcome } from '../../src/packs/rop2/ui/secondary.js';
-import { ROP2_HELPMENU, ROP2_SUBTITLE_ZONE } from '../../src/packs/rop2/render/secondary.js';
+import { charRowAt, keywordCellAt } from '../../src/packs/rop2/presentation/ui/menu.js';
+import { optMenuTapOutcome } from '../../src/packs/rop2/presentation/ui/secondary.js';
+import { ROP2_HELPMENU, ROP2_SUBTITLE_ZONE } from '../../src/packs/rop2/presentation/render/secondary.js';
 import {
   ROP2_CASH_OFFLINE, ROP2_MAIN_MENU_ROWS, ROP2_NET_POPUP, ROP2_QUIT_APP, ROP2_TITLE_HELP_TOUCH,
-} from '../../src/packs/rop2/render/title.js';
-import { ROP2_TAB_KEYS, rop2HelpPageLines } from '../../src/packs/rop2/render/menu.js';
-import { ROP2_TIMER_HUD } from '../../src/packs/rop2/render/room.js';
+} from '../../src/packs/rop2/presentation/render/title.js';
+import { ROP2_TAB_KEYS, rop2HelpPageLines } from '../../src/packs/rop2/presentation/render/menu.js';
+import { ROP2_TIMER_HUD } from '../../src/packs/rop2/presentation/render/room.js';
 import {
   disassembleRoP2ViaNativeMenuMouse,
   replayRoP2DisasmPrefix,
@@ -1170,7 +1170,7 @@ const rop2MobileSoftkeyMenuSkip = {
     await checkpointShot(ctx, 'rop2-mobile-menu-open');
     // Navigate by ONE tap: strip zone 0 (x 39..62, y 188..212; zones
     // (39+27i,188,23,24), GameMenu_checkTouchPoint 0x4723c). D-STRIP landed
-    // (src/packs/rop2/ui/menu.js stripTabAt returns i — the `sub r3,r5,#1` at
+    // (src/packs/rop2/presentation/ui/menu.js stripTabAt returns i — the `sub r3,r5,#1` at
     // 0x472b4 is ONLY the select-popup filter, see sweep-menu-leaves S8):
     // zone i selects elem i, zone 0 (the item icon) is ALIVE. The cursor
     // already sits on elem 0, so the first zone-0 tap is the EQUAL re-tap
@@ -3310,9 +3310,9 @@ async function runDryerMinigameProof(ctx, profile) {
     const canvas = document.getElementById('game');
     const panelsEl = document.getElementById('panels');
 
-    const { mountMiniGame } = await import('/src/packs/rop1/minigames/view.js');
-    const { presentMini } = await import('/src/packs/rop1/minigames/present.js');
-    const { MiniGameSession } = await import('/src/packs/rop1/minigames/session.js');
+    const { mountMiniGame } = await import('/src/packs/rop1/presentation/minigames/view.js');
+    const { presentMini } = await import('/src/packs/rop1/presentation/minigames/present.js');
+    const { MiniGameSession } = await import('/src/packs/rop1/domain/minigames/session.js');
     const { loadManifest, groupChildren } = await import('/src/resources/assets.js');
     const { loadSprites } = await import('/src/resources/sprites.js');
     const { createBitmapFont } = await import('/src/platform/classic/font.js');
@@ -4631,7 +4631,7 @@ const rop3BootFirstRoom = {
  * row 0 (본다), THREE popups (profile 0/10 + keyword 7). The opening's
  * screenFx frames (the op57/op59 parks — the 51-frame purple fade after D93)
  * are proven through the published WAIT SEQUENCE: the effect painter's audit
- * (room.fx slots/images/parts/wide from src/packs/rop2/render/effects.js
+ * (room.fx slots/images/parts/wide from src/packs/rop2/presentation/render/effects.js
  * paintEffectSlots) is NOT published on any dataset key — reported as a src
  * DIFF in .analysis/rop2/opening-headless.md. Then it presses `조사` and
  * asserts a first-room investigation dispatches its event through the VM and
@@ -5861,7 +5861,7 @@ const rop2HfDialogue = {
  *  (it drives scene 92 to its real op20 handoff). From wait='minigame' the
  *  mounted minigame surface owns everything — createMiniGame through the
  *  frozen contract ctx (session.minigameCreateCtx supplies the persisted
- *  answer store + the inclusive rng), painting via src/packs/rop2/render/minigame.js,
+ *  answer store + the inclusive rng), painting via src/packs/rop2/presentation/render/minigame.js,
  *  and resolution via session.resolveMinigame ONLY when the module's own
  *  state machine reaches a verdict from the REAL keypad input sent here.
  *  No auto-play, no auto-success. */
@@ -6325,7 +6325,7 @@ const rop2MinigameTouchSuccess = {
 };
 
 /* ---- world-input (cursor2) browser proofs (APP WIRING job): a canvas
- * pointerdown/touch at an IDLE room resolves through src/packs/rop2/core/cursor.js
+ * pointerdown/touch at an IDLE room resolves through src/packs/rop2/domain/cursor.js
  * and dispatches the VM verb the hit names (hotspot trigger 2 / edge 255
  * with the native gate). ALL FOUR drive ONLY touchscreen taps on 390x844
  * with NO ?inspect=1; every tap point is derived from the staged scenario
@@ -6960,7 +6960,7 @@ const rop2NativeCombineMenu = {
  *  Second finding (gesture half): with item 10 held the native 분해 gesture
  *  still no-op'd — `disassemblyOutputs` returned the bare numeric row id, so
  *  the host's `!dis?.row` gate read row 0 (item 10's row) as "cannot
- *  disassemble". Fixed at the helper (`src/packs/rop2/resources/catalogs.js` now
+ *  disassemble". Fixed at the helper (`src/packs/rop2/domain/data/catalogs.js` now
  *  returns the VM-ready `{ id, parentItem, outputs, itemDisAsm }` row, the
  *  same shape the route console already builds); `src/app.js` untouched.
  *
@@ -7569,7 +7569,7 @@ const rop2CreditsRoll = {
     await enterRoP2Scene(ctx, 120, 'credits:enter120').catch(() => {});
     // The park is observed through the roll owner's own dataset key — the same
     // one the five gallery fast-ending cases read (`rop2Credits`:
-    // running/free/unmounted, src/packs/rop2/ui/host/credits.js). A park that the
+    // running/free/unmounted, src/packs/rop2/adapters/ui/credits.js). A park that the
     // owner has mounted is the browser-side proof that op26 blocked; the old
     // exception string proved only that nothing had wired the boundary yet.
     const parked = await poll(ctx.page, async () => {

@@ -13,12 +13,12 @@ import { parse } from 'espree';
 import { readReviewedRop2Native } from './rop2-minigame-fast-audit.mjs';
 // The host's real input latch module (src/ui/rop2/keylatch.js) is bound
 // verbatim; the router/key table lanes are loaded from the audited root.
-import * as latchModule from '../../src/packs/rop2/ui/key-latch.js';
-import { getActiveRoP2PatchPolicy } from '../../src/packs/rop2/core/patches/policy.js';
-import { createRop2HostState } from '../../src/packs/rop2/host/state.js';
-import { createRop2MinigamesHost } from '../../src/packs/rop2/host/minigames.js';
-import { createRop2FrameLoopHost } from '../../src/packs/rop2/host/frame-loop.js';
-import { createRop2InputRouterHost } from '../../src/packs/rop2/host/input-router.js';
+import * as latchModule from '../../src/packs/rop2/presentation/ui/key-latch.js';
+import { getActiveRoP2PatchPolicy } from '../../src/packs/rop2/domain/patches/policy.js';
+import { createRop2HostState } from '../../src/packs/rop2/adapters/state.js';
+import { createRop2MinigamesHost } from '../../src/packs/rop2/adapters/minigames.js';
+import { createRop2FrameLoopHost } from '../../src/packs/rop2/adapters/frame-loop.js';
+import { createRop2InputRouterHost } from '../../src/packs/rop2/adapters/input-router.js';
 import { eventLogicalPoint, isPrimaryPointerButton } from '../../src/runtime/shell.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -314,20 +314,20 @@ export async function runInputAudit(root, { measureSource = true } = {}) {
   const tables = readNativeInputTables(native);
   const load = (path) => import(pathToFileURL(resolve(root, path)).href);
   const [rules, latch, shell, hostState, minigames, frameLoop, inputRouter] = await Promise.all([
-    'src/packs/rop2/core/minigames/index.js',
-    'src/packs/rop2/ui/key-latch.js',
+    'src/packs/rop2/application/minigames/index.js',
+    'src/packs/rop2/presentation/ui/key-latch.js',
     'src/runtime/shell.js',
-    'src/packs/rop2/host/state.js',
-    'src/packs/rop2/host/minigames.js',
-    'src/packs/rop2/host/frame-loop.js',
-    'src/packs/rop2/host/input-router.js',
+    'src/packs/rop2/adapters/state.js',
+    'src/packs/rop2/adapters/minigames.js',
+    'src/packs/rop2/adapters/frame-loop.js',
+    'src/packs/rop2/adapters/input-router.js',
   ].map(load));
   const hostModules = { latch, shell, hostState, minigames, frameLoop, inputRouter };
   const host = extractInputHost([
-    'src/packs/rop2/host/state.js',
-    'src/packs/rop2/host/frame-loop.js',
-    'src/packs/rop2/host/minigames.js',
-    'src/packs/rop2/host/input-router.js',
+    'src/packs/rop2/adapters/state.js',
+    'src/packs/rop2/adapters/frame-loop.js',
+    'src/packs/rop2/adapters/minigames.js',
+    'src/packs/rop2/adapters/input-router.js',
     'src/runtime/shell.js',
   ].map((path) => readFileSync(resolve(root, path), 'utf8')));
   const checks = [], contexts = [];

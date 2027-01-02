@@ -70,7 +70,7 @@
   *  keyedA/B/C image tables (colAni img `614+id`, ncolAni img `1262+id`,
   *  par img `1460+id`) — never id ranges. Every staged byte comes from
   *  the committed `decodeContainer`/`decodeChild`
-  *  (`src/packs/rop4/render/image-codec.js`); every record is exact-EOF.
+  *  (`src/packs/rop4/presentation/render/image-codec.js`); every record is exact-EOF.
   *
   * Bank groups cover 138/139 C-band system banks: the 123 over-171
   * op80-targeted assets (operand v -> asset 172+v per
@@ -106,8 +106,8 @@ import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { loadRoP4Scenario, walkBankFunctions, walkBankConditions } from '../src/packs/rop4/core/scenario.js';
-import { decodeRoP4MapFile } from '../src/packs/rop4/core/scene.js';
+import { loadRoP4Scenario, walkBankFunctions, walkBankConditions } from '../src/packs/rop4/domain/scenario.js';
+import { decodeRoP4MapFile } from '../src/packs/rop4/domain/scene.js';
 import {
   decodeRoP4Catalog,
   buildRoP4Content,
@@ -115,7 +115,7 @@ import {
   ROP4_MERGE_PHYSICAL_ROWS,
   ROP4_EXPECTED_HEADER,
   ROP4_CSV_ASSET_BASE,
-} from '../src/packs/rop4/resources/catalogs.js';
+} from '../src/packs/rop4/domain/data/catalogs.js';
 import {
   decodeRoP4TextBank,
   buildRoP4TextBanks,
@@ -123,36 +123,36 @@ import {
   cBandAssetName,
   ROP4_C_BAND_LO,
   ROP4_C_BAND_HI,
-} from '../src/packs/rop4/resources/text-banks.js';
+} from '../src/packs/rop4/domain/data/text-banks.js';
 import {
   decodeRoP4AudioRecord,
   buildRoP4AudioManifest,
   ROP4_AUDIO_FIRST_ASSET,
   ROP4_AUDIO_LAST_ASSET,
   ROP4_AUDIO_COUNT,
-} from '../src/packs/rop4/resources/audio.js';
+} from '../src/packs/rop4/adapters/audio-loader.js';
 import {
   decodeMXFontPair,
   MXFONT_RECORD_FIRST,
   MXFONT_RECORD_SECOND,
-} from '../src/packs/rop4/render/mxfont.js';
+} from '../src/packs/rop4/presentation/render/mx-font.js';
 import {
   decodeContainer,
   decodeChild,
   TRANSPARENT_KEY_565,
-} from '../src/packs/rop4/render/image-codec.js';
+} from '../src/packs/rop4/presentation/render/image-codec.js';
 import {
   parseRoP4SpriteDef,
   spriteDefPresentableFrame,
   spriteDefActionActiveSeqs,
-} from '../src/packs/rop4/render/spritedef.js';
+} from '../src/packs/rop4/presentation/render/sprite-def.js';
 import {
   parseRoP4MapTable9,
   parseRoP4MapTable10,
   ROP4_MAP_TABLE9,
   ROP4_MAP_TABLE10,
-} from '../src/packs/rop4/core/minimap.js';
-import { decodeTextBank } from '../src/packs/rop4/render/font.js';
+} from '../src/packs/rop4/domain/minimap.js';
+import { decodeTextBank } from '../src/packs/rop4/presentation/render/font.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ANALYSIS_MANIFEST = join(ROOT, '.analysis', 'rop4', 'assets', 'manifest.json');
@@ -175,7 +175,7 @@ const b64Of = (u8) => Buffer.from(u8).toString('base64');
  *  1531) hand to `SP_LoadSpriteRes @0xcb094`. Staged as raw BYTE assets
  *  (base64 of the sha-verified record + an exact-EOF parse proof), NOT as
  *  images: they are sprite-def DATA (relImages / action / frame-extent
- *  tables), and the committed decoder `src/packs/rop4/render/spritedef.js` reads
+ *  tables), and the committed decoder `src/packs/rop4/presentation/render/sprite-def.js` reads
  *  them to feed the effect-sprite renderer's placement arm. */
 const ROP4_SPRITEDEF_LO = 1527;
 const ROP4_SPRITEDEF_HI = 1562;
@@ -477,7 +477,7 @@ function stageFont(byName) {
  *
  * Grouping follows the actual draw references, never id ranges:
  * - scene record header bg -> pixel asset `df<0x1E4+s8>_0`
- *   (`Map::LoadMapImage @0xaac30`; bases mirror `src/packs/rop4/render/scene.js`
+ *   (`Map::LoadMapImage @0xaac30`; bases mirror `src/packs/rop4/presentation/render/scene.js`
  *   so the renderer and the stage cannot drift).
  * - room file keyedA/B/C image tables -> colAni img `614+id`, ncolAni img
  *   `1262+id`, par img `1460+id` (the `Objects::LoadObject @0xbcf78`
@@ -727,7 +727,7 @@ function stageImages(byName) {
   //   2172 while the binding table pairs them to 2160 — both staged, the
   //   conflict is a carried UNKNOWN, not a guess).
   // - event sprites: df1499 (gameover image for def 1535 per
-  //   `src/packs/rop4/render/endingscreen.js` `LoadGameOver @0x80f6c`), df1500
+  //   `src/packs/rop4/presentation/render/ending-screen.js` `LoadGameOver @0x80f6c`), df1500
   //   (showtitle/route image for def 1536 per the sprite binding table
   //   `LoadShowTitle`/`LoadRouteSelect` row).
   // - ui shells: df2119/df2121/df2125/df2126/df2197 (timeron/collectpopup/

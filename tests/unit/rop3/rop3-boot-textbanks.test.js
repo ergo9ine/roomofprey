@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { mergeRop3BootTextBanks } from '../../../src/packs/rop3/host/session.js';
+import { mergeRop3BootTextBanks } from '../../../src/packs/rop3/adapters/session.js';
 
 /** @param {string} label @returns {any} */
 function bank(label) {

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { createRoP4PatchPolicy } from '../../../src/packs/rop4/core/patches/policy.js';
+import { RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
+import { createRoP4PatchPolicy } from '../../../src/packs/rop4/domain/patches/policy.js';
 import { getSwitchEvent, setSwitchEvent } from '../../../src/platform/classic/state.js';
 
 const bank = JSON.parse(readFileSync(new URL('../../../public/assets4/scenario.json', import.meta.url), 'utf8')).scenes;

@@ -920,7 +920,7 @@ function nativeBankProfile(pack) {
   // keep byte-identical behavior.
   const twoBit = pack.id === 4;
   // Pack 2 persists SEVEN option bytes (OptMenu_saveFile @0x466b0 `cmp r3,#7`,
-  // src/packs/rop2/core/vm.js exportProfile); packs 1/3/4 keep the shared
+  // src/packs/rop2/application/vm.js exportProfile); packs 1/3/4 keep the shared
   // five-option profile shape.
   const optionsLen = pack.id === 2 ? 7 : NATIVE_OPTIONS_LEN;
   return Object.freeze({

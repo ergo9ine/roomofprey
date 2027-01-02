@@ -37,6 +37,7 @@ export {
   setActivePatchPolicy,
   DEFAULT_PATCH_POLICY as DEFAULT_CLASSIC_PATCH_POLICY,
 } from '../contracts/patch-policy.js';
+export { rop1NearestPresenterFor, rop2NearestPresenterFor } from '../adapters/nearest-presenter.js';
 
 export {
   FB565_WIDTH,

@@ -2,7 +2,7 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { rop1DisplayGeometry, rop1DisplayPoint } from '../../../src/platform/classic/rop1-display.js';
-import { createNativeTitleMenu } from '../../../src/packs/rop1/ui/native-title-menu.js';
+import { createNativeTitleMenu } from '../../../src/packs/rop1/presentation/ui/native-title-menu.js';
 import { createS14Browser } from '../../helpers/rop1-s14-browser.js';
 import { back, inputBrowser, repeatKey, startGame } from '../../helpers/rop1-s22-browser.js';
 import { appBrowser } from '../../helpers/s21-app-browser.js';
@@ -77,12 +77,12 @@ function __restoreGlobals(snap) {
 
 function buildHarnessModule() {
   return `
-import { createNativeMenu, mountNativeMenuLayer } from '/src/packs/rop1/ui/native-menu.js';
-import * as secondaryModel from '/src/packs/rop1/ui/native-secondary-menu.js';
+import { createNativeMenu, mountNativeMenuLayer } from '/src/packs/rop1/presentation/ui/native-menu.js';
+import * as secondaryModel from '/src/packs/rop1/presentation/ui/native-secondary-menu.js';
 import { frameErrorText } from '/src/ui/frame-shell.js';
-import { createRop1HostContextBase } from '/src/packs/rop1/host/state.js';
-import { disposeRop1HostStack, installRop1HostStack } from '/src/packs/rop1/host/stack.js';
-import { isNativeActivatableTarget } from '/src/packs/rop1/ui/native-title-menu.js';
+import { createRop1HostContextBase } from '/src/packs/rop1/adapters/state.js';
+import { disposeRop1HostStack, installRop1HostStack } from '/src/packs/rop1/adapters/stack.js';
+import { isNativeActivatableTarget } from '/src/packs/rop1/presentation/ui/native-title-menu.js';
 
 const {
   createMenuOwner,
@@ -571,7 +571,7 @@ test('S21-03: a mounted ID1 mg-cell hold starts at frame completion', async t =>
   t.after(() => game.close());
   const page = game.page;
   await page.evaluate(async () => {
-    const { createBusyFrame, installBusyFrameInput } = await import('/src/packs/rop1/ui/busy-frame.js');
+    const { createBusyFrame, installBusyFrameInput } = await import('/src/packs/rop1/presentation/ui/busy-frame.js');
     const s = window.s14;
     document.getElementById('host').id = 'panel-minigame';
     s.session.dispatch({ type: 'confirm' });
@@ -990,8 +990,8 @@ const miniShell = `<!doctype html><html lang="ko" data-pack="1"><head><meta char
 <section id="panel-minigame" class="panel"></section>
 </div></main>
 <script type="module">
-import { mountMiniGame } from '/src/packs/rop1/minigames/view.js';
-import { MiniGameSession } from '/src/packs/rop1/minigames/session.js';
+import { mountMiniGame } from '/src/packs/rop1/presentation/minigames/view.js';
+import { MiniGameSession } from '/src/packs/rop1/domain/minigames/session.js';
 import { loadManifest, groupChildren } from '/src/resources/assets.js';
 import { createBitmapFont } from '/src/platform/classic/font.js';
 
@@ -1485,7 +1485,7 @@ test('S22-V01 real 1280x720 DPR 1.25 clicks on physical columns 871/872 at y 878
     await page.waitForFunction(() => globalThis.innerWidth === 1280
       && globalThis.innerHeight === 720 && globalThis.devicePixelRatio === 1.25);
     const direct = await page.evaluate(async () => {
-      const { eventLogicalPoint } = await import('/src/packs/rop1/host/world-input.js');
+      const { eventLogicalPoint } = await import('/src/packs/rop1/adapters/world-input.js');
       const canvas = globalThis.document.getElementById('game');
       const rect = canvas.getBoundingClientRect();
       return {
@@ -1636,7 +1636,7 @@ test('S22-V01 real 1463x823 DPR 1.75 rounded buffer never moves backwards', asyn
     await page.waitForFunction(() => globalThis.innerWidth === 1463
       && globalThis.innerHeight === 823 && globalThis.devicePixelRatio === 1.75);
     const measured = await page.evaluate(async () => {
-      const { eventLogicalPoint } = await import('/src/packs/rop1/host/world-input.js');
+      const { eventLogicalPoint } = await import('/src/packs/rop1/adapters/world-input.js');
       const plane = globalThis.document.querySelector('[data-rop1-presentation="nearest"]');
       const rect = plane.getBoundingClientRect();
       return {

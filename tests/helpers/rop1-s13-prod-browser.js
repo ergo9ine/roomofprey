@@ -2,7 +2,7 @@
 // src/packs/rop1/index.js) in a headless browser. The only in-memory addition
 // is an observation probe installed through the pack-1 host boot hook
 // (globalThis.__ROP1_ON_HOST_CONTEXT__, called by
-// src/packs/rop1/host/session.js before the boot lane starts): the app boots
+// src/packs/rop1/adapters/session.js before the boot lane starts): the app boots
 // through its normal title -> New Game flow, and the probe mounts minigame 1
 // through the real mountMinigame() handoff. That keeps the production
 // document-capture pack1HostBoundary and the shared pack1Gesture in place

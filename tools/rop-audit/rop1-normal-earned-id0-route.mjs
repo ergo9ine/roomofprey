@@ -7,7 +7,7 @@
 import { FIRST_CHAPTER_ROUTE } from '../../tests/headless/first-chapter-data.mjs';
 import { ENDING1_ROUTE } from '../../tests/headless/fresh-ending1-data.mjs';
 import { ENDING10_ROUTE } from '../../tests/headless/fresh-ending10-data.mjs';
-import { APPROVED_CHOICE_LABEL_CORRECTIONS } from '../../src/packs/rop1/core/vm.js';
+import { APPROVED_CHOICE_LABEL_CORRECTIONS } from '../../src/packs/rop1/application/vm.js';
 
 // Admission bounds, not a claim that a complete native/web execution fits.
 // The opening is the existing host's 1800-pulse owner lane. Each authored
@@ -533,7 +533,7 @@ async function runNormalEarnedRoute(bridge, firstEnding = false, popupConfirmLan
           observationFact(o));
           terminalMountPulses++;
           const entry = { before: observationFact(o), after: null, input: 'NONE_ONE_SHARED_PRODUCTION_RAF_PULSE',
-            source: 'src/packs/rop1/host/frame-loop.js + src/packs/rop1/host/choice-terminal.js:frameLoop terminal branch precedes ordinary gameStep; ensureGameOverOwner publishes owner before async loader completion' };
+            source: 'src/packs/rop1/adapters/frame-loop.js + src/packs/rop1/adapters/choice-terminal.js:frameLoop terminal branch precedes ordinary gameStep; ensureGameOverOwner publishes owner before async loader completion' };
           report.ending_scene_segments.owner_mount_pulse = entry;
           await pulse('first-ending-source-owner-mount'); entry.after = observationFact(current);
           need(current.terminal_gameover !== null, 'FIRST_ENDING_OWNER_NOT_PUBLISHED_AFTER_MOUNT_PULSE', observationFact(current));

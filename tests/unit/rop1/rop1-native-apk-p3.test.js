@@ -1,18 +1,18 @@
 // Consolidated unit suite (8 source files): tests/unit/rop1/rop1-native-apk-p3.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { createPack1NativeRandom, PACK1_NATIVE_RANDOM_INITIAL, pack1NativeRandom } from '../../../src/packs/rop1/core/native-random.js';
-import { isRoomIdle, movePlayerCursor, NativeCursorInput, resolveSceneLayout } from '../../../src/packs/rop1/core/player-actions.js';
+import { createPack1NativeRandom, PACK1_NATIVE_RANDOM_INITIAL, pack1NativeRandom } from '../../../src/packs/rop1/domain/native-random.js';
+import { isRoomIdle, movePlayerCursor, NativeCursorInput, resolveSceneLayout } from '../../../src/packs/rop1/application/player-actions.js';
 import { ROP1_PACK, ROP2_PACK, ROP3_PACK, ROP4_PACK, ROP5_PACK, ROP6_PACK } from '../../../src/game/registry.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { createMiniGameController } from '../../../src/packs/rop1/minigames/controller.js';
-import { MiniGameSession } from '../../../src/packs/rop1/minigames/session.js';
-import { miniSurfaceFbOf } from '../../../src/packs/rop1/minigames/view.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { createMiniGameController } from '../../../src/packs/rop1/presentation/minigames/controller.js';
+import { MiniGameSession } from '../../../src/packs/rop1/domain/minigames/session.js';
+import { miniSurfaceFbOf } from '../../../src/packs/rop1/presentation/minigames/view.js';
 import { ASCII_ADVANCE, ASCII_BASELINE_SHIFT, ASCII_COLS, ASCII_EXTENT, ASCII_ROWS, createBitmapFont, KOREAN_COLS, KOREAN_ROWS } from '../../../src/platform/classic/font.js';
-import { describeCursor } from '../../../src/packs/rop1/render/native-cursor.js';
+import { describeCursor } from '../../../src/packs/rop1/presentation/render/native-cursor.js';
 import { hitTestHudBottom } from '../../../src/platform/classic/native-hud.js';
-import { native565SurfaceFor } from '../../../src/packs/rop1/render/native-presentation.js';
-import { confirmationPlan } from '../../../src/packs/rop1/render/native-title-menu.js';
+import { native565SurfaceFor } from '../../../src/packs/rop1/presentation/render/native-presentation.js';
+import { confirmationPlan } from '../../../src/packs/rop1/presentation/render/native-title-menu.js';
 import { dialogueLayout, exactIconAdvances } from '../../../src/platform/classic/scene.js';
 import * as textModule from '../../../src/platform/classic/text.js';
 import { viewportGeometry } from '../../../src/platform/classic/viewport.js';
@@ -22,15 +22,15 @@ import { getLinkedText } from '../../../src/resources/linked-text.js';
 import * as linkedTextModule from '../../../src/resources/linked-text.js';
 import { loadSprites } from '../../../src/resources/sprites.js';
 import { indexNamedResources, parseVfs, resourceHash } from '../../../scripts/lib/vfs.js';
-import { keywordDetailPlan } from '../../../src/packs/rop1/render/native-secondary-menu.js';
-import { createKeywordDetail } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
-import { createNativeTitleMenu } from '../../../src/packs/rop1/ui/native-title-menu.js';
+import { keywordDetailPlan } from '../../../src/packs/rop1/presentation/render/native-secondary-menu.js';
+import { createKeywordDetail } from '../../../src/packs/rop1/presentation/ui/native-secondary-menu.js';
+import { createNativeTitleMenu } from '../../../src/packs/rop1/presentation/ui/native-title-menu.js';
 import * as completeness from '../../../tools/asset-completeness-rop123.mjs';
 import { createMiniExitHost, loadMiniExitModules } from '../../../tools/rop-audit/rop1-mini-exit-fast-audit.mjs';
 import { readReviewedNative } from '../../../tools/rop-audit/rop1-minigame-fast-audit.mjs';
 import { readPack1ApkMember } from '../../../tools/rop-audit/rop1-opening-resource-fast-audit.mjs';
 import { createRasterMiniEnvironment } from '../../../tools/rop-audit/rop1-ui-cpu-audit.mjs';
-import { createAudioOwner } from '../../../src/packs/rop1/host/audio.js';
+import { createAudioOwner } from '../../../src/packs/rop1/adapters/audio.js';
 import { createRop1HostContext, makeStubCtx, readRop1HostFile, readRop1HostSources } from '../../helpers/rop1-host-test-harness.js';
 import { miniHost } from '../../helpers/s21-mini-host.js';
 import assert from 'node:assert/strict';
@@ -317,7 +317,7 @@ test('APK binary and VFS pin HF_DrawTextAnchorH3 icon branch and t/RFTE a-i glyp
 });
 
 test('Approved ROP1-B119 marker is present at the port text and dialogue sites', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'core', 'patches', 'dialogue-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'domain', 'patches', 'dialogue-overlay.js'), 'utf8');
   const appSrc = readRop1HostSources();
   assert.match(textSrc, /Approved ROP1-B119 \(S09-V01, round 10\):/);
   assert.match(appSrc, /Approved ROP1-B119 \(S09-V01, round 10\):/);
@@ -3108,7 +3108,7 @@ test('direction reserves before the same Process VM tick; stationary axis cannot
   assert.deepEqual(s.cursorCameraTarget, { x: 120, y: 0 });
   s.tick(); assert.deepEqual(s.camera, { x: 5, y: 0 });
   c.processNativeCursorInput(); assert.equal(s.game.cursor.x, 205, 'held direction is refused while camera owns state1');
-  const frameLoopSrc = readRop1HostFile('src/packs/rop1/host/frame-loop.js');
+  const frameLoopSrc = readRop1HostFile('src/packs/rop1/adapters/frame-loop.js');
   const stepStart = frameLoopSrc.indexOf('function gameStepFor(c, token)');
   assert.ok(stepStart >= 0, 'modular gameStepFor must exist');
   const stepBody = frameLoopSrc.slice(stepStart, stepStart + 3000);

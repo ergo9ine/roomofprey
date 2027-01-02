@@ -2,7 +2,7 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { createRankData, loadRank, PACK1_NATIVE_MAX_RANK_SECONDS, recordHappyEndClear, storeRank } from '../../../src/storage/profile.js';
-import { createNativeNetworkMenu } from '../../../src/packs/rop1/ui/native-network-menu.js';
+import { createNativeNetworkMenu } from '../../../src/packs/rop1/presentation/ui/native-network-menu.js';
 import { createS23Browser } from '../../helpers/rop1-s23-exit-browser.js';
 import {
   createRop1FlatView,
@@ -89,7 +89,7 @@ async function withResumeBrowser(run, { mutateSource = null } = {}) {
     page.on('pageerror', error => errors.push(error.message));
     // Observation seam only: the pack-1 host calls
     // globalThis.__ROP1_ON_HOST_CONTEXT__ after installing the modular lane
-    // stack (src/packs/rop1/host/session.js) and before boot, so this flat view
+    // stack (src/packs/rop1/adapters/session.js) and before boot, so this flat view
     // reads the live host state/API without touching any guest source.
     await page.addInitScript(({ flatViewSrc, mutate }) => {
       const createRop1FlatView = eval(`(${flatViewSrc})`);
@@ -844,8 +844,8 @@ test('Approved ROP1-B106 (S22-V01): counterfactual APK NULL-recreation without i
   // script. The one lifecycle write in each of onAppHidden/onAppVisible is the
   // single counterfactual site, and createRop1ChromeState keeps the untouched
   // `appHidden: false` default.
-  const frameLoopSource = readRop1HostFile('src/packs/rop1/host/frame-loop.js');
-  const hostStateSource = readRop1HostFile('src/packs/rop1/host/state.js');
+  const frameLoopSource = readRop1HostFile('src/packs/rop1/adapters/frame-loop.js');
+  const hostStateSource = readRop1HostFile('src/packs/rop1/adapters/state.js');
   const hideAnchor = /export function onAppHidden\b[\s\S]*?\r?\n  chrome\.appHidden = true;/g;
   const showAnchor = /export function onAppVisible\b[\s\S]*?\r?\n  chromeBucket\(c\)\.appHidden = false;/g;
   const hideMatches = [...frameLoopSource.matchAll(hideAnchor)];
@@ -905,7 +905,7 @@ test('Approved ROP1-B106 (S22-V01): counterfactual APK NULL-recreation without i
           return (layout.presenter = { present, dispose });`,
         );
       }
-      if (local === 'src/packs/rop1/host/frame-loop.js') {
+      if (local === 'src/packs/rop1/adapters/frame-loop.js') {
         // The modular Hide/Show lifecycle lane is served once per page; the
         // counterfactual presenter hook is installed by the host-context init
         // script, never by rewriting guest source.
@@ -1016,7 +1016,7 @@ test('Approved ROP1-B106 (S22-V01, round 9): approval markers document both port
   assert.match(
     appSource,
     /Approved ROP1-B106 \(S22-V01, round 9\)/,
-    'src/packs/rop1/host/frame-loop.js marks Approved ROP1-B106 (S22-V01, round 9) on the hide/show lifecycle',
+    'src/packs/rop1/adapters/frame-loop.js marks Approved ROP1-B106 (S22-V01, round 9) on the hide/show lifecycle',
   );
   assert.match(
     displaySource,
@@ -1113,8 +1113,8 @@ test('S23-04: real ranking/title pointer edges reach the controller at every sca
     });
     await page.goto('http://s23.test/');
     await page.evaluate(async () => {
-      window.network = await import('/src/packs/rop1/ui/native-network-menu.js');
-      window.title = await import('/src/packs/rop1/ui/native-title-menu.js');
+      window.network = await import('/src/packs/rop1/presentation/ui/native-network-menu.js');
+      window.title = await import('/src/packs/rop1/presentation/ui/native-title-menu.js');
       window.mount = id => {
         window.mounted?.unmount();
         const host = document.getElementById('host'); host.replaceChildren();
@@ -1212,9 +1212,9 @@ test('S23-09: all ranking pages reach the visible canvas and browser screenshot'
     await page.evaluate(async () => {
       const [{ Renderer }, { createBitmapFont }, network,
         { createRop1HostContextBase }, { installRop1ChoiceTerminalLane }, { loadMenuImagesBounded }] = await Promise.all([
-        import('/tests/helpers/legacy-canvas2d-renderer.js'), import('/src/platform/classic/font.js'), import('/src/packs/rop1/ui/native-network-menu.js'),
-        import('/src/packs/rop1/host/state.js'), import('/src/packs/rop1/host/choice-terminal.js'),
-        import('/src/packs/rop1/host/menus-secondary.js'),
+        import('/tests/helpers/legacy-canvas2d-renderer.js'), import('/src/platform/classic/font.js'), import('/src/packs/rop1/presentation/ui/native-network-menu.js'),
+        import('/src/packs/rop1/adapters/state.js'), import('/src/packs/rop1/adapters/choice-terminal.js'),
+        import('/src/packs/rop1/adapters/menus-secondary.js'),
       ]);
       const [manifest, spriteData, fontData] = await Promise.all(['manifest', 'sprites', 'font'].map(async name => (await fetch(`/assets/${name}.json`)).json()));
       const renderer = new Renderer(document.getElementById('game'), { nativeRgb565Presentation: true });
@@ -1388,8 +1388,8 @@ test('S23-05: real Window storage denial retains the ranking caption and later h
             const [storage, render, text, menuText,
               { createRop1HostContextBase }, { installRop1ChoiceTerminalLane }] = await Promise.all([
               import('/src/storage/profile.js'),
-              import('/src/packs/rop1/render/native-network-menu.js'), import('/src/resources/native-network-text.js'), import('/src/resources/native-menu-text.js'),
-              import('/src/packs/rop1/host/state.js'), import('/src/packs/rop1/host/choice-terminal.js'),
+              import('/src/packs/rop1/presentation/render/native-network-menu.js'), import('/src/resources/native-network-text.js'), import('/src/resources/native-menu-text.js'),
+              import('/src/packs/rop1/adapters/state.js'), import('/src/packs/rop1/adapters/choice-terminal.js'),
             ]);
             const spriteData = await (await fetch('/assets/sprites.json')).json();
             const planSprites = { rcno: spriteData.sprites.find(entry => entry.name === 's/RCNO') };
@@ -1669,8 +1669,8 @@ test('S08-12: real scaled DOM clicks retain native priority at shared boundaries
     });
     await page.goto('http://s08.test/');
     await page.evaluate(async () => {
-      window.mods = { menu: await import('/src/packs/rop1/ui/native-menu.js'), secondary: await import('/src/packs/rop1/ui/native-secondary-menu.js'),
-        network: await import('/src/packs/rop1/ui/native-network-menu.js'), title: await import('/src/packs/rop1/ui/native-title-menu.js') };
+      window.mods = { menu: await import('/src/packs/rop1/presentation/ui/native-menu.js'), secondary: await import('/src/packs/rop1/presentation/ui/native-secondary-menu.js'),
+        network: await import('/src/packs/rop1/presentation/ui/native-network-menu.js'), title: await import('/src/packs/rop1/presentation/ui/native-title-menu.js') };
       window.mount = (id) => { document.getElementById('host').replaceChildren(); const el = document.createElement('div');
         el.id = id; Object.assign(el.style, { position: 'absolute', inset: '0' }); document.getElementById('host').append(el); return el; };
     });

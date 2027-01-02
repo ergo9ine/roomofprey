@@ -1,5 +1,5 @@
 // Consolidated unit suite (10 source files): tests/unit/rop2/rop2-domain-p1.test.js
-import { setActiveRoP2PatchPolicy as __p2StrictSet, STRICT_ORIGINAL_ROP2_POLICY as __p2StrictPol } from '../../../src/packs/rop2/core/patches/policy.js';
+import { setActiveRoP2PatchPolicy as __p2StrictSet, STRICT_ORIGINAL_ROP2_POLICY as __p2StrictPol } from '../../../src/packs/rop2/domain/patches/policy.js';
 const withStrictOriginalRoP2 = (fn) => {
   __p2StrictSet(__p2StrictPol);
   try {
@@ -10,44 +10,44 @@ const withStrictOriginalRoP2 = (fn) => {
 };
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { advanceAudio, BGM_ID_MAX, BGM_OP, BGM_RECORD_NAMES, BGM_RELEASE_OP, BGM_SCENE_DEFAULT, BGM_STOP, BGM_TRACK_COUNT, bgmRecordName, foldAudioEvents, HOST_CUES, initialAudioState, resolveSceneMusic, SFX_ID_MAX, SFX_OP, SFX_RECORD_NAMES, SFX_TRACK_COUNT, sfxRecordName, signed8, validateAudioIntent, validateAudioState, VOLUME_LEVEL_INIT, withBgmEnabled } from '../../../src/packs/rop2/core/audio.js';
-import { createRoP2Boot, rop2DialoguePaintGeometry } from '../../../src/packs/rop2/host/boot.js';
-import { parseRoP2ConditionChunk } from '../../../src/packs/rop2/core/cond.js';
-import { cursorInitRoP2, cursorStepRoP2, resolveWorldTapRoP2, ROP2_DIR, ROP2_DP, ROP2_EDGE_NONE, rop2DpRect, rop2MapViewRect, worldToScreenRoP2 } from '../../../src/packs/rop2/core/cursor.js';
-import { CLOCK_BOARD_GEOMETRY } from '../../../src/packs/rop2/core/minigames/clock.js';
-import { ART_CHILD_SIZES, MINIGAME_SCREEN } from '../../../src/packs/rop2/core/minigames/contract.js';
-import { createMiniGame, KEY, renderMiniGame, stepMiniGame } from '../../../src/packs/rop2/core/minigames/index.js';
-import { FUNCTION_WIDTHS_ROP2, ROP2_GEOMETRY } from '../../../src/packs/rop2/core/opcode.js';
-import { DEFAULT_ROP2_PATCH_POLICY, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/core/patches/policy.js';
-import { applyLoad, encodeRunSave, initForRestart } from '../../../src/packs/rop2/core/saves.js';
-import { decodeRoP2Function, loadRoP2Scenario } from '../../../src/packs/rop2/core/scenario.js';
-import { getEachMapSitu, setEachMapSitu } from '../../../src/packs/rop2/core/state.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
-import { describeRoP2AcquisitionDraw } from '../../../src/packs/rop2/render/acquisition.js';
-import { describeRoP2CollectionDraw } from '../../../src/packs/rop2/render/collection.js';
-import { createRoP2CreditsState, describeRoP2CreditsDraw, ROP2_CREDITS_TIMING, rop2CreditsLcd, rop2CreditsScroll, rop2CreditsThreshold } from '../../../src/packs/rop2/render/credits.js';
-import { cameraFxHidesRoom, paintCameraFxOverlay, paintMapDrawEffect, planCameraFxOverlays, rop2PercentToAlpha255 } from '../../../src/packs/rop2/render/effects.js';
-import { paintRoP2BackdropBlend565 } from '../../../src/packs/rop2/render/menu.js';
-import { describeRoP2MinigameDraw, paintRoP2Minigame, ROP2_MINI_HUD } from '../../../src/packs/rop2/render/minigame.js';
-import { paintRoP2TimerHud, planRoomSprites, planTimerHud, ROP2_TIMER_HUD, roP2TimerReadout, timerHudOriginX } from '../../../src/packs/rop2/render/room.js';
-import { describeRoP2HelpMenuDraw, ROP2_HELPMENU } from '../../../src/packs/rop2/render/secondary.js';
-import { drawSpriteCell } from '../../../src/packs/rop2/render/sprite.js';
-import { layoutRoP2Text, LINE_HEIGHT, rope2PageGlyphCount, rope2RevealNextGlyph, sliceRoP2PageForReveal } from '../../../src/packs/rop2/render/text.js';
-import { describeRoP2ConfirmDraw, describeRoP2TitleDraw, describeRoP2TitleHelpDraw, placeRoP2TitlePart, ROP2_CASH_OFFLINE, ROP2_CONFIRM_POPUP, ROP2_NET_POPUP, ROP2_NET_PROMPT_BANK, ROP2_POPUP_LINE_PITCH, ROP2_QUIT_APP, ROP2_TITLE_LCD, rop2CashOfflineGeom, rop2ConfirmPopupGeom, rop2NetPopupGeom, rop2QuitAppGeom, rop2TitleLcd } from '../../../src/packs/rop2/render/title.js';
-import { AUDIO_ASSETS_ROP2, AUDIO_BY_RECORD_NAME_ROP2, audioSrc, bgmSrc, sfxSrc } from '../../../src/packs/rop2/resources/audio-manifest.js';
-import { getRoP2Text, loadRoP2Content, ROP2_TEXT_BANKS } from '../../../src/packs/rop2/resources/catalogs.js';
-import { createRoP2AcquisitionAdapter } from '../../../src/packs/rop2/ui/host/acquisition.js';
-import { createRoP2AudioAdapter as __imp_0_createRoP2AudioAdapter } from '../../../src/packs/rop2/ui/host/audio.js';
-import { paintRop2RoomTimerHud, rop2FrameOwnerOnce, rop2OnAppHide, rop2OnAppShow, rop2Pump } from '../../../src/packs/rop2/host/frame-loop.js';
-import { rop2AccrueInheritedMenuPlaytime, rop2MenuInheritsPlaytime } from '../../../src/packs/rop2/host/menus.js';
-import { rop2WorldQuikSave, rop2WorldSaveAdvance } from '../../../src/packs/rop2/host/save-flows.js';
-import { createRop2SessionBridgeHost } from '../../../src/packs/rop2/host/session-bridge.js';
-import { installRop2HostStack } from '../../../src/packs/rop2/host/stack.js';
-import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
-import { createRop2WorldInputHost } from '../../../src/packs/rop2/host/world-input.js';
-import { createRoP2AudioAdapter as __imp_1_createRoP2AudioAdapter, createRoP2CreditsAdapter, createRoP2GameOverAdapter, createRoP2SavesAdapter } from '../../../src/packs/rop2/ui/host/index.js';
-import { driveRoP2MovieSkip } from '../../../src/packs/rop2/ui/host/skip.js';
-import { saveFlowGate, saveFlowSelect, saveFlowTick } from '../../../src/packs/rop2/ui/secondary.js';
+import { advanceAudio, BGM_ID_MAX, BGM_OP, BGM_RECORD_NAMES, BGM_RELEASE_OP, BGM_SCENE_DEFAULT, BGM_STOP, BGM_TRACK_COUNT, bgmRecordName, foldAudioEvents, HOST_CUES, initialAudioState, resolveSceneMusic, SFX_ID_MAX, SFX_OP, SFX_RECORD_NAMES, SFX_TRACK_COUNT, sfxRecordName, signed8, validateAudioIntent, validateAudioState, VOLUME_LEVEL_INIT, withBgmEnabled } from '../../../src/packs/rop2/application/audio.js';
+import { createRoP2Boot, rop2DialoguePaintGeometry } from '../../../src/packs/rop2/adapters/boot.js';
+import { parseRoP2ConditionChunk } from '../../../src/packs/rop2/domain/cond.js';
+import { cursorInitRoP2, cursorStepRoP2, resolveWorldTapRoP2, ROP2_DIR, ROP2_DP, ROP2_EDGE_NONE, rop2DpRect, rop2MapViewRect, worldToScreenRoP2 } from '../../../src/packs/rop2/domain/cursor.js';
+import { CLOCK_BOARD_GEOMETRY } from '../../../src/packs/rop2/domain/minigames/clock.js';
+import { ART_CHILD_SIZES, MINIGAME_SCREEN } from '../../../src/packs/rop2/domain/minigames/contract.js';
+import { createMiniGame, KEY, renderMiniGame, stepMiniGame } from '../../../src/packs/rop2/application/minigames/index.js';
+import { FUNCTION_WIDTHS_ROP2, ROP2_GEOMETRY } from '../../../src/packs/rop2/domain/opcode.js';
+import { DEFAULT_ROP2_PATCH_POLICY, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
+import { applyLoad, encodeRunSave, initForRestart } from '../../../src/packs/rop2/domain/saves.js';
+import { decodeRoP2Function, loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
+import { getEachMapSitu, setEachMapSitu } from '../../../src/packs/rop2/domain/state.js';
+import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { describeRoP2AcquisitionDraw } from '../../../src/packs/rop2/presentation/render/acquisition.js';
+import { describeRoP2CollectionDraw } from '../../../src/packs/rop2/presentation/render/collection.js';
+import { createRoP2CreditsState, describeRoP2CreditsDraw, ROP2_CREDITS_TIMING, rop2CreditsLcd, rop2CreditsScroll, rop2CreditsThreshold } from '../../../src/packs/rop2/presentation/render/credits.js';
+import { cameraFxHidesRoom, paintCameraFxOverlay, paintMapDrawEffect, planCameraFxOverlays, rop2PercentToAlpha255 } from '../../../src/packs/rop2/presentation/render/effects.js';
+import { paintRoP2BackdropBlend565 } from '../../../src/packs/rop2/presentation/render/menu.js';
+import { describeRoP2MinigameDraw, paintRoP2Minigame, ROP2_MINI_HUD } from '../../../src/packs/rop2/presentation/render/minigame.js';
+import { paintRoP2TimerHud, planRoomSprites, planTimerHud, ROP2_TIMER_HUD, roP2TimerReadout, timerHudOriginX } from '../../../src/packs/rop2/presentation/render/room.js';
+import { describeRoP2HelpMenuDraw, ROP2_HELPMENU } from '../../../src/packs/rop2/presentation/render/secondary.js';
+import { drawSpriteCell } from '../../../src/packs/rop2/presentation/render/sprite.js';
+import { layoutRoP2Text, LINE_HEIGHT, rope2PageGlyphCount, rope2RevealNextGlyph, sliceRoP2PageForReveal } from '../../../src/packs/rop2/presentation/render/text.js';
+import { describeRoP2ConfirmDraw, describeRoP2TitleDraw, describeRoP2TitleHelpDraw, placeRoP2TitlePart, ROP2_CASH_OFFLINE, ROP2_CONFIRM_POPUP, ROP2_NET_POPUP, ROP2_NET_PROMPT_BANK, ROP2_POPUP_LINE_PITCH, ROP2_QUIT_APP, ROP2_TITLE_LCD, rop2CashOfflineGeom, rop2ConfirmPopupGeom, rop2NetPopupGeom, rop2QuitAppGeom, rop2TitleLcd } from '../../../src/packs/rop2/presentation/render/title.js';
+import { AUDIO_ASSETS_ROP2, AUDIO_BY_RECORD_NAME_ROP2, audioSrc, bgmSrc, sfxSrc } from '../../../src/packs/rop2/adapters/audio-manifest.js';
+import { getRoP2Text, loadRoP2Content, ROP2_TEXT_BANKS } from '../../../src/packs/rop2/domain/data/catalogs.js';
+import { createRoP2AcquisitionAdapter } from '../../../src/packs/rop2/adapters/ui/acquisition.js';
+import { createRoP2AudioAdapter as __imp_0_createRoP2AudioAdapter } from '../../../src/packs/rop2/adapters/ui/audio.js';
+import { paintRop2RoomTimerHud, rop2FrameOwnerOnce, rop2OnAppHide, rop2OnAppShow, rop2Pump } from '../../../src/packs/rop2/adapters/frame-loop.js';
+import { rop2AccrueInheritedMenuPlaytime, rop2MenuInheritsPlaytime } from '../../../src/packs/rop2/adapters/menus.js';
+import { rop2WorldQuikSave, rop2WorldSaveAdvance } from '../../../src/packs/rop2/adapters/save-flows.js';
+import { createRop2SessionBridgeHost } from '../../../src/packs/rop2/adapters/session-bridge.js';
+import { installRop2HostStack } from '../../../src/packs/rop2/adapters/stack.js';
+import { createRop2HostState } from '../../../src/packs/rop2/adapters/state.js';
+import { createRop2WorldInputHost } from '../../../src/packs/rop2/adapters/world-input.js';
+import { createRoP2AudioAdapter as __imp_1_createRoP2AudioAdapter, createRoP2CreditsAdapter, createRoP2GameOverAdapter, createRoP2SavesAdapter } from '../../../src/packs/rop2/adapters/ui/index.js';
+import { driveRoP2MovieSkip } from '../../../src/packs/rop2/adapters/ui/skip.js';
+import { saveFlowGate, saveFlowSelect, saveFlowTick } from '../../../src/packs/rop2/presentation/ui/secondary.js';
 import { PackError } from '../../../src/platform/primitives/errors.js';
 import { hitTestRoP2IdleBottom, ROP2_HUD_BAND_FILL, ROP2_HUD_DESCRIPTOR, ROP2_HUD_LETTERBOX_BANDS, ROP2_HUD_MENU_LABEL, ROP2_HUD_QUICK_ROW, rop2HudBandFill, rop2HudLetterboxBands, rop2HudMenuLabelAt, rop2HudQuickRow } from '../../../src/platform/classic/native-hud.js';
 import { drain, liveHotspotIds, loadWorld, newSession } from '../../fixtures/rop2-routes/lib.mjs';
@@ -852,8 +852,8 @@ const FIX = JSON.parse(fs.readFileSync(
   path.join(HERE, 'fixtures', 'rop2-audio-timerdisplay-faithful', 'words.json'), 'utf8'));
 const BIN = fs.readFileSync(path.join(ROOT, FIX.binary));
 const CASES_SRC = fs.readFileSync(path.join(ROOT, 'tests', 'headless', 'cases.mjs'), 'utf8');
-const HOST_AUDIO_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'ui', 'host', 'audio.js'), 'utf8');
-const FRAME_LOOP_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'frame-loop.js'), 'utf8');
+const HOST_AUDIO_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'ui', 'audio.js'), 'utf8');
+const FRAME_LOOP_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'frame-loop.js'), 'utf8');
 
 const w = (hexAddr) => BIN.readUInt32LE(parseInt(hexAddr, 16));
 function branchTarget(at) {
@@ -1104,7 +1104,7 @@ test('rop2 timer display D2 FIXED: chapter digits reach the room canvas at lcdW-
   assert.ok(FRAME_LOOP_SRC.includes('lcdW: c.canvas.width'), 'caller reads the LIVE canvas width (never a baked constant)');
   assert.match(FRAME_LOOP_SRC, /timer\.loaded === true && timer\.limitMs > 0/,
     'caller keeps the G+0x44 loaded guard (@0x45140) and the limit!=0 guard (@0x4514c)');
-  for (const f of ['src/platform/classic/classic-renderer.js', 'src/packs/rop2/ui/host/index.js', 'src/packs/rop2/ui/host/title.js']) {
+  for (const f of ['src/platform/classic/classic-renderer.js', 'src/packs/rop2/adapters/ui/index.js', 'src/packs/rop2/adapters/ui/title.js']) {
     const src = fs.readFileSync(path.join(ROOT, f), 'utf8');
     assert.ok(!src.includes('planTimerHud'), `${f} still never calls planTimerHud (caller is unique)`);
   }
@@ -1211,7 +1211,7 @@ const corpusFile = [primary, fallback].find((path) => fs.existsSync(path));
 const manifestFile = fileURLToPath(new URL('../public/assets2/manifest.json', __TESTS_URL));
 const audioDir = fileURLToPath(new URL('../public/assets2/audio', __TESTS_URL));
 const ROOT = fileURLToPath(new URL('../', __TESTS_URL));
-const FRAME_LOOP_SRC = fs.readFileSync(new URL('../src/packs/rop2/host/frame-loop.js', __TESTS_URL), 'utf8');
+const FRAME_LOOP_SRC = fs.readFileSync(new URL('../src/packs/rop2/adapters/frame-loop.js', __TESTS_URL), 'utf8');
 
 function loadCorpus() {
   if (!corpusFile) return null;
@@ -2579,9 +2579,9 @@ test('rop2 host lanes wire native map, render, timer, and element-return audio c
     assert.deepEqual(timerTail.intents, [{ play: 'bgm', id: 5, loop: 1 }],
       'timerCB watchdog plays after the Item render');
   });
-  const { createRop2QuickMenuHost } = await import('../../../src/packs/rop2/host/quick-menu.js');
-  const { createRop2SaveFlowsHost } = await import('../../../src/packs/rop2/host/save-flows.js');
-  const { createRop2MenusHost } = await import('../../../src/packs/rop2/host/menus.js');
+  const { createRop2QuickMenuHost } = await import('../../../src/packs/rop2/adapters/quick-menu.js');
+  const { createRop2SaveFlowsHost } = await import('../../../src/packs/rop2/adapters/save-flows.js');
+  const { createRop2MenusHost } = await import('../../../src/packs/rop2/adapters/menus.js');
   const charCalls = [];
   const laneSession = {
     mapId: 0, wait: null, error: null, funcQueue: [], queue: [], effects: [],
@@ -2797,10 +2797,10 @@ await __suiteDescribe("rop2-audit-F1-host", async () => {
 
 
 const ROOT = new URL('../', __TESTS_URL);
-const hostSavesSrc = fs.readFileSync(new URL('src/packs/rop2/ui/host/saves.js', ROOT), 'utf8');
+const hostSavesSrc = fs.readFileSync(new URL('src/packs/rop2/adapters/ui/saves.js', ROOT), 'utf8');
 const HOST_SOURCE = Object.fromEntries(
   ['frame-loop.js', 'input-router.js', 'world-input.js', 'menus.js', 'save-flows.js', 'minigames.js', 'options.js', 'session.js']
-    .map((name) => [name, fs.readFileSync(new URL(`src/packs/rop2/host/${name}`, ROOT), 'utf8')]),
+    .map((name) => [name, fs.readFileSync(new URL(`src/packs/rop2/adapters/${name}`, ROOT), 'utf8')]),
 );
 
 /** Real lifecycle host under a deterministic wall clock. */
@@ -3192,7 +3192,7 @@ test('p2c-notify-toasts: pack-2 gameplay toasts route through the inspect-gated 
     maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
   });
   const { c: toastC } = makeLifecycleHost(toastSession, { clock: 500000 });
-  const { createRop2SaveFlowsHost } = await import('../../../src/packs/rop2/host/save-flows.js');
+  const { createRop2SaveFlowsHost } = await import('../../../src/packs/rop2/adapters/save-flows.js');
   createRop2SaveFlowsHost(toastC);
   toastC.state.session.host.saves = { saveRun: () => false };
   toastC.state.menu.active.advanceSave = () => ({ effect: true });
@@ -3796,8 +3796,8 @@ test("F2 keyword illustration: the dsc plan carries no inert note; the hub '0' k
     assert.deepEqual(plan.notes, [], `no plan note for imgIdx ${detail.imgIdx} sw ${detail.sw}`);
     assert.equal(plan.draws.some((d) => /illustration|kw-img/.test(String(d.kind))), false, 'the overlay is the hub adapter\'s, not a plan op');
   }
-  const { loadRoP2Content } = await import("../../../src/packs/rop2/resources/catalogs.js");
-  const { createRoP2CollectionHubAdapter } = await import("../../../src/packs/rop2/ui/host/collection-hub.js");
+  const { loadRoP2Content } = await import("../../../src/packs/rop2/domain/data/catalogs.js");
+  const { createRoP2CollectionHubAdapter } = await import("../../../src/packs/rop2/adapters/ui/collection-hub.js");
   const { setSwitchKeyword } = await import("../../../src/platform/classic/state.js");
   const c = loadRoP2Content(JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets2', 'content.json'), 'utf8')));
   const g2 = { itemSlots: [], collSwitch: 0, keywordBytes: new Uint8Array(64), profileSwitchBytes: new Uint8Array(64) };

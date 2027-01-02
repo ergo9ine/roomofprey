@@ -1,17 +1,17 @@
 // Consolidated unit suite (11 source files): tests/unit/rop1/rop1-core-fast-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { validateEndingEvidence } from '../../../scripts/qa-headless.mjs';
-import { combineItems, disassembleItem, eligibleRoomEdge, hitTest, inspectAt, isRoomIdle, mapSpriteName, movePlayerCursor, pickUseSlot, resolveSceneLayout, ROOM_EDGE_BAND, ROOM_EDGE_PRIORITY, selectUseCharacter, spriteCollisionRect, transferItemTo, tryRoomEdge, useItemOn, useTransferredItemOn } from '../../../src/packs/rop1/core/player-actions.js';
+import { combineItems, disassembleItem, eligibleRoomEdge, hitTest, inspectAt, isRoomIdle, mapSpriteName, movePlayerCursor, pickUseSlot, resolveSceneLayout, ROOM_EDGE_BAND, ROOM_EDGE_PRIORITY, selectUseCharacter, spriteCollisionRect, transferItemTo, tryRoomEdge, useItemOn, useTransferredItemOn } from '../../../src/packs/rop1/application/player-actions.js';
 import { getSwitchEvent, insertItem, setSwitchEvent } from '../../../src/platform/classic/state.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { HFK_BANKS as ROP2_HFK_BANKS } from '../../../src/packs/rop2/render/font.js';
-import * as P2 from '../../../src/packs/rop2/render/prim565.js';
-import { layoutRoP2Text, rope2DialoguePage, rope2PageGlyphCount, sliceRoP2PageForReveal, splitRoP2Pages } from '../../../src/packs/rop2/render/text.js';
-import { HFK_BANKS as ROP3_HFK_BANKS, ROP3_G4 } from '../../../src/packs/rop3/render/font.js';
-import * as P3 from '../../../src/packs/rop3/render/prim565.js';
-import { layoutRoP3Text, rop3PageGlyphCount, rope3DialoguePage, sliceRoP3PageForReveal } from '../../../src/packs/rop3/render/text.js';
-import * as P4 from '../../../src/packs/rop4/render/prim565.js';
-import { rop4WideBox } from '../../../src/packs/rop4/render/wide-anchor.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { HFK_BANKS as ROP2_HFK_BANKS } from '../../../src/packs/rop2/presentation/render/font.js';
+import * as P2 from '../../../src/packs/rop2/presentation/render/prim565.js';
+import { layoutRoP2Text, rope2DialoguePage, rope2PageGlyphCount, sliceRoP2PageForReveal, splitRoP2Pages } from '../../../src/packs/rop2/presentation/render/text.js';
+import { HFK_BANKS as ROP3_HFK_BANKS, ROP3_G4 } from '../../../src/packs/rop3/presentation/render/font.js';
+import * as P3 from '../../../src/packs/rop3/presentation/render/prim565.js';
+import { layoutRoP3Text, rop3PageGlyphCount, rope3DialoguePage, sliceRoP3PageForReveal } from '../../../src/packs/rop3/presentation/render/text.js';
+import * as P4 from '../../../src/packs/rop4/presentation/render/prim565.js';
+import { rop4WideBox } from '../../../src/packs/rop4/presentation/render/wide-anchor.js';
 import { parseRoP5ScriptFile } from '../../../src/packs/rop5/core/script.js';
 import { parseRoP5SpriteSet } from '../../../src/packs/rop5/render/sprite.js';
 import { createRop5AssetLoader } from '../../../src/packs/rop5/resources/assets.js';
@@ -35,22 +35,22 @@ import { applyObjectEffect, drawLine565, drawRect565, drawRoundLineRect565, EFFE
 import { blendTableValue565, changeHsb565, changeHsbPalette565, createArrayFb565, pack565, procPixelBlending565 } from '../../../src/platform/primitives/rgb565.js';
 import { pageGlyphCount, selectDialoguePage, slicePageForReveal, splitLayoutPages } from '../../../src/platform/shell/dialogue-pager.js';
 import { bankText, callSeam, clientPointer, jsonCap, makePublisher, SURFACE_ADAPTER_LIFECYCLE, validateSurfaceAdapter } from '../../../src/platform/shell/surface-contract.js';
-import { creditsPlan, paintCreditsPlanGuarded } from '../../../src/packs/rop1/render/native-credits.js';
-import { gameOverPlan, paintGameOverPlanGuarded } from '../../../src/packs/rop1/render/native-gameover.js';
-import { buildStartupSplashPlan, composeStartupSplashFrame, paintStartupSplashFrame, splashChildTopLeft, validateStartupSplashDecoded, validateStartupSplashItems } from '../../../src/packs/rop1/render/native-startup-splash.js';
+import { creditsPlan, paintCreditsPlanGuarded } from '../../../src/packs/rop1/presentation/render/native-credits.js';
+import { gameOverPlan, paintGameOverPlanGuarded } from '../../../src/packs/rop1/presentation/render/native-game-over.js';
+import { buildStartupSplashPlan, composeStartupSplashFrame, paintStartupSplashFrame, splashChildTopLeft, validateStartupSplashDecoded, validateStartupSplashItems } from '../../../src/packs/rop1/presentation/render/native-startup-splash.js';
 import { groupChildren, loadManifest, stripPngTrns } from '../../../src/resources/assets.js';
 import { getCharacterProfile, getProfileName, loadCatalogs } from '../../../src/resources/catalogs.js';
 import { loadLinkedText } from '../../../src/resources/linked-text.js';
 import { loadMaps, resolveMapAssets } from '../../../src/resources/maps.js';
 import { directionParts, loadSprites, safeDirectionParts } from '../../../src/resources/sprites.js';
-import { fingerprintOf, loadGame, saveGame, slotKey } from '../../../src/packs/rop1/core/saves.js';
-import { shouldShowEvidencePanels } from '../../../src/packs/rop1/ui/evidence-panels.js';
-import { createNativeCredits } from '../../../src/packs/rop1/ui/native-credits.js';
-import { createNativeGameOver } from '../../../src/packs/rop1/ui/native-gameover.js';
-import { createNativeNetworkMenu } from '../../../src/packs/rop1/ui/native-network-menu.js';
-import { createStartupSplash, shouldFinishSplash, shouldRemainSplash, SPLASH_ANCHOR, SPLASH_CADENCE_MS, SPLASH_CHILD_EA, SPLASH_CHILD_MOBILE, SPLASH_COUNTER_LIMIT, SPLASH_EA_SHA, SPLASH_GROUP, SPLASH_MOBILE_SHA, splashKeyDecision, splashRawKeyRoute, splashReceiptCurrent, splashTickDue } from '../../../src/packs/rop1/ui/native-startup-splash.js';
-import { stageAndCommitTerminalPlan } from '../../../src/packs/rop1/ui/native-terminal-compositor.js';
-import { createTerminalReceipt, gameOverAssetGroups, isCurrentTerminalReceipt, isNetworkReturnMain, isTerminalWait, shouldInterceptGameAction, terminalPendingKey } from '../../../src/packs/rop1/ui/native-terminal-host.js';
+import { fingerprintOf, loadGame, saveGame, slotKey } from '../../../src/packs/rop1/application/saves.js';
+import { shouldShowEvidencePanels } from '../../../src/packs/rop1/presentation/ui/evidence-panels.js';
+import { createNativeCredits } from '../../../src/packs/rop1/presentation/ui/native-credits.js';
+import { createNativeGameOver } from '../../../src/packs/rop1/presentation/ui/native-game-over.js';
+import { createNativeNetworkMenu } from '../../../src/packs/rop1/presentation/ui/native-network-menu.js';
+import { createStartupSplash, shouldFinishSplash, shouldRemainSplash, SPLASH_ANCHOR, SPLASH_CADENCE_MS, SPLASH_CHILD_EA, SPLASH_CHILD_MOBILE, SPLASH_COUNTER_LIMIT, SPLASH_EA_SHA, SPLASH_GROUP, SPLASH_MOBILE_SHA, splashKeyDecision, splashRawKeyRoute, splashReceiptCurrent, splashTickDue } from '../../../src/packs/rop1/presentation/ui/native-startup-splash.js';
+import { stageAndCommitTerminalPlan } from '../../../src/packs/rop1/presentation/ui/native-terminal-compositor.js';
+import { createTerminalReceipt, gameOverAssetGroups, isCurrentTerminalReceipt, isNetworkReturnMain, isTerminalWait, shouldInterceptGameAction, terminalPendingKey } from '../../../src/packs/rop1/presentation/ui/native-terminal-controller.js';
 import { FIRST_CHAPTER_ROUTE } from '../../headless/first-chapter-data.mjs';
 import { awaitEnding0RetryDestination, ENDING0_RETIRED_OFFER_BUTTON, ENDING0_RETRY_MAP, ending0DestinationReadback, isEnding0NativeTerminalReady, isEnding0ProfileTransition, isEnding0RetryDestination, isEnding0TerminalReceiptCurrent, isTimeoutTerminalSnap, readEnding0DestinationInspector, readEnding0NativeTerminalUi } from '../../headless/fresh-ending0-route.mjs';
 import { ENDING12_CLICK_MARGIN, ending12NativeOf, isEnding12Clickable, isEnding12Interior, isEnding12ViewportStalled } from '../../headless/fresh-ending12-route.mjs';
@@ -971,7 +971,7 @@ test('native-unavailable fallback keeps evidence panels visible', () => {
 });
 
 test('no test-only capability probe remains; policy stays a pure function', () => {
-  const helper = fs.readFileSync(join(ROOT, 'src', 'packs', 'rop1', 'ui', 'evidence-panels.js'), 'utf8');
+  const helper = fs.readFileSync(join(ROOT, 'src', 'packs', 'rop1', 'presentation', 'ui', 'evidence-panels.js'), 'utf8');
   assert.ok(!helper.includes('nativeEvidenceCapable'), 'test-only nativeEvidenceCapable probe removed');
   assert.ok(helper.includes('shouldShowEvidencePanels(search, nativeCapable = true)'), 'policy signature keeps nativeCapable default');
 });
@@ -998,7 +998,7 @@ test('public first render starts evidence panels hidden without touching genuine
 });
 
 test('app wires evidence visibility through hidden without clearing mounted data', () => {
-  const chromeFrame = fs.readFileSync(join(ROOT, 'src', 'packs', 'rop1', 'host', 'chrome-frame.js'), 'utf8');
+  const chromeFrame = fs.readFileSync(join(ROOT, 'src', 'packs', 'rop1', 'adapters', 'chrome-frame.js'), 'utf8');
   assert.ok(chromeFrame.includes('shouldShowEvidencePanels(searchOf(c), artAvailable)'), 'chrome-frame feeds location search and art probe into evidence policy');
   assert.ok(chromeFrame.includes('nativeMenuArtAvailable(c)'), 'chrome-frame probes nativeMenuArtAvailable');
   assert.ok(!chromeFrame.includes('nativeEvidenceCapable'), 'chrome-frame never uses the removed test-only probe');
@@ -1059,16 +1059,16 @@ const p4 = load('pack4.json');
 
 const shell = readFileSync(join(root, 'src', 'ui', 'frame-shell.js'), 'utf8');
 const maps = readFileSync(join(root, 'src', 'resources', 'maps.js'), 'utf8');
-const app = readFileSync(join(root, 'src', 'packs', 'rop1', 'host', 'world-input.js'), 'utf8');
+const app = readFileSync(join(root, 'src', 'packs', 'rop1', 'adapters', 'world-input.js'), 'utf8');
 const host4 = [
-  readFileSync(join(root, 'src', 'packs', 'rop4', 'host', 'geometry.js'), 'utf8'),
-  readFileSync(join(root, 'src', 'packs', 'rop4', 'host', 'session.js'), 'utf8'),
-  readFileSync(join(root, 'src', 'packs', 'rop4', 'host', 'frontend-bridge.js'), 'utf8'),
+  readFileSync(join(root, 'src', 'packs', 'rop4', 'adapters', 'geometry.js'), 'utf8'),
+  readFileSync(join(root, 'src', 'packs', 'rop4', 'adapters', 'session.js'), 'utf8'),
+  readFileSync(join(root, 'src', 'packs', 'rop4', 'adapters', 'frontend-bridge.js'), 'utf8'),
 ].join('\n');
 const hostShell = readFileSync(join(root, 'src', 'platform', 'shell', 'host-shell.js'), 'utf8');
 const css = readFileSync(join(root, 'public', 'styles.css'), 'utf8');
 const registry = readFileSync(join(root, 'src', 'game', 'registry.js'), 'utf8') + '\n' + readFileSync(join(root, 'src', 'game', 'packs', 'rop4-pack.js'), 'utf8');
-const boot4 = readFileSync(join(root, 'src', 'packs', 'rop4', 'host', 'boot.js'), 'utf8');
+const boot4 = readFileSync(join(root, 'src', 'packs', 'rop4', 'adapters', 'boot.js'), 'utf8');
 
 test('packs 1-3 native geometry was fingerprinted per APK, not inherited', () => {
   for (const [name, f] of [['pack1', p1], ['pack2', p2], ['pack3', p3]]) {
@@ -1667,8 +1667,8 @@ test('legal map8: down-band movement alone stays; one confirm exits 8->7 via scr
 /** Original HandsOn startup splash regressions (finite, source-derived).
  *
  * Exercises the real consumed seams — the actual controller from
- * `src/packs/rop1/ui/native-startup-splash.js` with the actual painter from
- * `src/packs/rop1/render/native-startup-splash.js` and the real manifest bytes —
+ * `src/packs/rop1/presentation/ui/native-startup-splash.js` with the actual painter from
+ * `src/packs/rop1/presentation/render/native-startup-splash.js` and the real manifest bytes —
  * never source regex or implementation mirrors:
  * - exact geometry/child identity (white 240x400, p/RMH children 4/5 at
  *   (120,142)/(120,220) anchor 0x11, native odd-width top-lefts, exact
@@ -2713,19 +2713,19 @@ test('FF-01..FF-11: every False-Friend divergence remains strictly preserved', (
 
   // FF-01..FF-06, FF-10, FF-11: Pack-specific modules remain distinct and intact
   for (const distinct of [
-    'src/packs/rop4/core/rng.js',
+    'src/packs/rop4/domain/rng.js',
     'src/packs/rop6/core/offline-server.js',
-    'src/packs/rop2/core/minigames/ana.js',
-    'src/packs/rop2/core/minigames/digi.js',
-    'src/packs/rop1/minigames/puzzle.js',
-    'src/packs/rop2/core/minigames/puzzle.js',
-    'src/packs/rop3/core/minigames/native.js',
-    'src/packs/rop2/core/minigames/touch.js',
-    'src/packs/rop3/core/minigames/touch.js',
-    'src/packs/rop3/ui/offline-service.js',
-    'src/packs/rop4/ui/offline-service.js',
+    'src/packs/rop2/domain/minigames/ana.js',
+    'src/packs/rop2/domain/minigames/digi.js',
+    'src/packs/rop1/domain/minigames/puzzle.js',
+    'src/packs/rop2/domain/minigames/puzzle.js',
+    'src/packs/rop3/domain/minigames/native.js',
+    'src/packs/rop2/domain/minigames/touch.js',
+    'src/packs/rop3/application/minigames/touch.js',
+    'src/packs/rop3/presentation/ui/offline-service.js',
+    'src/packs/rop4/presentation/ui/offline-service.js',
     'src/platform/classic/font.js',
-    'src/packs/rop4/render/font.js',
+    'src/packs/rop4/presentation/render/font.js',
     'src/packs/rop5/core/save-archive.js',
     'src/packs/rop6/core/save-archive.js',
     'src/packs/rop5/ui/input.js',

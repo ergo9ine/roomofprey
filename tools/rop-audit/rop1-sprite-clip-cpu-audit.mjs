@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createPatchPolicy, getActivePatchPolicy, setActivePatchPolicy } from '../../src/packs/rop1/core/patches/policy.js';
+import { createPatchPolicy, getActivePatchPolicy, setActivePatchPolicy } from '../../src/packs/rop1/domain/patches/policy.js';
 import { entryCursorCommands, compareEntryGroup } from './rop1-entry-pixel-cpu-audit.mjs';
 import { runCpuJob, verifyCpuRuntime, sha } from './rop1-cpu-render-harness.mjs';
 import { verifyNativeCommands } from './rop1-mini-action-pixel-audit.mjs';

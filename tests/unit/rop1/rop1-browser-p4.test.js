@@ -2,7 +2,7 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { canStartNewCycle, createProfile, setSwitchEndOn } from '../../../src/platform/classic/profile.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
 import {
   createRop1FlatView,
   createRop1HostContext,
@@ -72,11 +72,11 @@ function __restoreGlobals(snap) {
 
 function buildHarnessModule() {
   return `
-import { createNativeMenu } from '/src/packs/rop1/ui/native-menu.js';
-import * as secondaryModel from '/src/packs/rop1/ui/native-secondary-menu.js';
-import { createRop1HostContextBase } from '/src/packs/rop1/host/state.js';
-import { installRop1ChromeFrameLane } from '/src/packs/rop1/host/chrome-frame.js';
-import { installRop1MenusSecondaryLane } from '/src/packs/rop1/host/menus-secondary.js';
+import { createNativeMenu } from '/src/packs/rop1/presentation/ui/native-menu.js';
+import * as secondaryModel from '/src/packs/rop1/presentation/ui/native-secondary-menu.js';
+import { createRop1HostContextBase } from '/src/packs/rop1/adapters/state.js';
+import { installRop1ChromeFrameLane } from '/src/packs/rop1/adapters/chrome-frame.js';
+import { installRop1MenusSecondaryLane } from '/src/packs/rop1/adapters/menus-secondary.js';
 
 const {
   createMenuOwner,

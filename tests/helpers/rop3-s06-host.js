@@ -115,8 +115,8 @@ export async function bootToRoom() {
   booted = true;
   const { bootPack3 } = await import(`../../src/packs/rop3/index.js?__boot=${++globalThis.__ropBootSeq || (globalThis.__ropBootSeq = 1)}`);
   await bootPack3();
-  const { ROP3_MAINMENU_ROWS } = await import('../../src/packs/rop3/render/mainmenu.js');
-  const { ACT_BASE, loadTouchLayouts } = await import('../../src/packs/rop3/resources/touch-layout.js');
+  const { ROP3_MAINMENU_ROWS } = await import('../../src/packs/rop3/presentation/render/main-menu.js');
+  const { ACT_BASE, loadTouchLayouts } = await import('../../src/packs/rop3/domain/data/touch-layout.js');
   await driveUntil(() => canvas.dataset.rop3TitlePhase === 'title', 600, 'title mounted');
   const layouts = loadTouchLayouts(JSON.parse(fs.readFileSync(path.join(root, 'public/assets3/shell-records.json'), 'utf8')));
   const tap = async (x, y) => {

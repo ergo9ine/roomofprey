@@ -26,9 +26,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadRoP2Scenario, decodeRoP2Function } from '../../../src/packs/rop2/core/scenario.js';
-import { parseRoP2ConditionChunk } from '../../../src/packs/rop2/core/cond.js';
-import { ROP2_GEOMETRY, CONDITION_NAMES_ROP2 } from '../../../src/packs/rop2/core/opcode.js';
+import { loadRoP2Scenario, decodeRoP2Function } from '../../../src/packs/rop2/domain/scenario.js';
+import { parseRoP2ConditionChunk } from '../../../src/packs/rop2/domain/cond.js';
+import { ROP2_GEOMETRY, CONDITION_NAMES_ROP2 } from '../../../src/packs/rop2/domain/opcode.js';
 import { MAPS_FILE, ENDINGS_META_FILE } from './chain-paths.mjs';
 import { GUARD_SEMANTICS, toS8 } from './guards.mjs';
 import { vmHash } from '../lib/vm-hash.mjs';

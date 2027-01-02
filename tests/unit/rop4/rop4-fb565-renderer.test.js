@@ -13,7 +13,7 @@ import {
   Rop4Fb565,
   createRop4Fb565ContextShim,
   createRop4FbPresenter,
-} from '../../../src/packs/rop4/render/rop4-fb565.js';
+} from '../../../src/packs/rop4/presentation/render/rop4-fb565.js';
 import { Fb565 as PlatformFb565 } from '../../../src/platform/render565/fb565.js';
 import {
   ROP4_DRAW_LIST_FORMAT,
@@ -22,10 +22,10 @@ import {
   isRop4DrawList,
   summarizeRop4DrawList,
   executeRop4DrawList,
-} from '../../../src/packs/rop4/render/rop4-draw-list.js';
-import { fillRectAlpha4, fillRectBlend4, maskShape4 } from '../../../src/packs/rop4/render/prim565.js';
-import { getRop4RendererForCanvas, Rop4Renderer } from '../../../src/packs/rop4/render/rop4-renderer.js';
-import * as renderBarrel from '../../../src/packs/rop4/render/index.js';
+} from '../../../src/packs/rop4/presentation/render/rop4-draw-list.js';
+import { fillRectAlpha4, fillRectBlend4, maskShape4 } from '../../../src/packs/rop4/presentation/render/prim565.js';
+import { getRop4RendererForCanvas, Rop4Renderer } from '../../../src/packs/rop4/presentation/render/rop4-renderer.js';
+import * as renderBarrel from '../../../src/packs/rop4/presentation/render/index.js';
 
 /** Index-loop equality for typed arrays (never deepEqual on TypedArrays). */
 function assertSeqEqual(actual, expected, label = 'sequence') {

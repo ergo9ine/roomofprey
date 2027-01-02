@@ -1,42 +1,42 @@
 // Consolidated unit suite (31 source files): tests/unit/rop1/rop1-slices-s10-17-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { choiceRequestFor } from '../../../src/packs/rop1/core/native-choice-host.js';
-import { trackNativeNotebookColor } from '../../../src/packs/rop1/core/native-notebook-color.js';
-import { armCombineSlot, checkNativeCursorContact, combineItems, disassembleItem, findRecipe, inspectItem, isRoomIdle, openTransferSlot, recipesForItem, restorePopupArmedTuple, savePopupArmedTuple, transferItemTo, unlockedCharacters } from '../../../src/packs/rop1/core/player-actions.js';
-import * as playerActions from '../../../src/packs/rop1/core/player-actions.js';
+import { choiceRequestFor } from '../../../src/packs/rop1/domain/native-choice-state.js';
+import { trackNativeNotebookColor } from '../../../src/packs/rop1/domain/native-notebook-color.js';
+import { armCombineSlot, checkNativeCursorContact, combineItems, disassembleItem, findRecipe, inspectItem, isRoomIdle, openTransferSlot, recipesForItem, restorePopupArmedTuple, savePopupArmedTuple, transferItemTo, unlockedCharacters } from '../../../src/packs/rop1/application/player-actions.js';
+import * as playerActions from '../../../src/packs/rop1/application/player-actions.js';
 import { decodeFunctionChunk } from '../../../src/platform/classic/script.js';
 import { changeNextUseItem, createGameState, getSwitchChar, getSwitchKeyword, getSwitchQuest, insertItem, setSwitchEvent, setSwitchKeyword, setUseChar, setUseItemSlot } from '../../../src/platform/classic/state.js';
-import { APPROVED_CHOICE_LABEL_CORRECTIONS, GameHaltError, GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { createMiniGameController } from '../../../src/packs/rop1/minigames/controller.js';
-import { MiniGameSession } from '../../../src/packs/rop1/minigames/session.js';
-import { buildSteamDrawList, createSteamVisual, steamHitFromPoint, steamTopmostDrawnAt } from '../../../src/packs/rop1/minigames/steam.js';
-import { mountMiniGame } from '../../../src/packs/rop1/minigames/view.js';
-import { buildWallDrawList, createWallVisual, wallHitFromPoint } from '../../../src/packs/rop1/minigames/wall.js';
+import { APPROVED_CHOICE_LABEL_CORRECTIONS, GameHaltError, GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { createMiniGameController } from '../../../src/packs/rop1/presentation/minigames/controller.js';
+import { MiniGameSession } from '../../../src/packs/rop1/domain/minigames/session.js';
+import { buildSteamDrawList, createSteamVisual, steamHitFromPoint, steamTopmostDrawnAt } from '../../../src/packs/rop1/domain/minigames/steam.js';
+import { mountMiniGame } from '../../../src/packs/rop1/presentation/minigames/view.js';
+import { buildWallDrawList, createWallVisual, wallHitFromPoint } from '../../../src/packs/rop1/domain/minigames/wall.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
-import { buildNativeChoicePlan } from '../../../src/packs/rop1/render/native-choice.js';
-import { describeCursor, resolveCursorMode } from '../../../src/packs/rop1/render/native-cursor.js';
+import { buildNativeChoicePlan } from '../../../src/packs/rop1/presentation/render/native-choice.js';
+import { describeCursor, resolveCursorMode } from '../../../src/packs/rop1/presentation/render/native-cursor.js';
 import { planHudForSnapshot, ROP1_HUD_DESCRIPTOR } from '../../../src/platform/classic/native-hud.js';
-import { overviewFullInitialize, overviewKeyboardTabChange } from '../../../src/packs/rop1/render/native-menu-overview.js';
-import { describeNativeMenuDraw } from '../../../src/packs/rop1/render/native-menu.js';
-import { characterDetailPlan, characterListPlan, createRecordingAdapter, keywordDetailComposedPlan, keywordDetailPlan, keywordMenuPlan, paintPlan } from '../../../src/packs/rop1/render/native-secondary-menu.js';
-import { ENDING_DETAIL } from '../../../src/packs/rop1/render/native-title-menu.js';
+import { overviewFullInitialize, overviewKeyboardTabChange } from '../../../src/packs/rop1/presentation/render/native-menu-overview.js';
+import { describeNativeMenuDraw } from '../../../src/packs/rop1/presentation/render/native-menu.js';
+import { characterDetailPlan, characterListPlan, createRecordingAdapter, keywordDetailComposedPlan, keywordDetailPlan, keywordMenuPlan, paintPlan } from '../../../src/packs/rop1/presentation/render/native-secondary-menu.js';
+import { ENDING_DETAIL } from '../../../src/packs/rop1/presentation/render/native-title-menu.js';
 import { drawLaidOutPage, layoutText, servedDialogueText } from '../../../src/platform/classic/text.js';
 import * as textModule from '../../../src/platform/classic/text.js';
 import { applyPngColorkey, groupChildren, loadManifest } from '../../../src/resources/assets.js';
 import { getCharacterProfile, getCombinationInput, getCombinationResult, getEndingDsc, getItemMixIdx, getKeywordDsc, getProfileName, loadCatalogs } from '../../../src/resources/catalogs.js';
 import { loadSprites } from '../../../src/resources/sprites.js';
-import { createBusyFrame } from '../../../src/packs/rop1/ui/busy-frame.js';
-import { CHOICE_WIDE_B, createNativeChoice, pointInRowInclusive } from '../../../src/packs/rop1/ui/native-choice.js';
-import { choiceTabAvailable, createNativeMenu, resolveMenuAction } from '../../../src/packs/rop1/ui/native-menu.js';
-import { isPhoneKeyEvent } from '../../../src/packs/rop1/ui/native-phone-keys.js';
-import { advanceOwner, buildCharacterRows, buildKeywordEnabledIds, createCharacterDetail, createKeywordDetail, createKeywordMenu, createMenuOwner, DETAIL_BODY, isLiveFor, keywordCategoryZone, keywordCellZone, keywordDetailKey, keywordDetailTouch, keywordKey, keywordTouch, restampState } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
-import * as model from '../../../src/packs/rop1/ui/native-secondary-menu.js';
+import { createBusyFrame } from '../../../src/packs/rop1/presentation/ui/busy-frame.js';
+import { CHOICE_WIDE_B, createNativeChoice, pointInRowInclusive } from '../../../src/packs/rop1/presentation/ui/native-choice.js';
+import { choiceTabAvailable, createNativeMenu, resolveMenuAction } from '../../../src/packs/rop1/presentation/ui/native-menu.js';
+import { isPhoneKeyEvent } from '../../../src/packs/rop1/presentation/ui/native-phone-keys.js';
+import { advanceOwner, buildCharacterRows, buildKeywordEnabledIds, createCharacterDetail, createKeywordDetail, createKeywordMenu, createMenuOwner, DETAIL_BODY, isLiveFor, keywordCategoryZone, keywordCellZone, keywordDetailKey, keywordDetailTouch, keywordKey, keywordTouch, restampState } from '../../../src/packs/rop1/presentation/ui/native-secondary-menu.js';
+import * as model from '../../../src/packs/rop1/presentation/ui/native-secondary-menu.js';
 import * as completeness from '../../../tools/asset-completeness-rop123.mjs';
 import { loadDialogueChoiceModules, makeDialogueChoiceHost } from '../../../tools/rop-audit/rop1-dialogue-choice-fast-audit.mjs';
 import { createRasterMiniEnvironment } from '../../../tools/rop-audit/rop1-ui-cpu-audit.mjs';
 import { createRop1HostContext, disposeRop1HostContext } from '../../helpers/rop1-host-test-harness.js';
-import { createMinimapController } from '../../../src/packs/rop1/host/minimap-hud.js';
+import { createMinimapController } from '../../../src/packs/rop1/adapters/minimap-hud.js';
 import { inventoryHost } from '../../helpers/s11-inventory-host.js';
 import { audioFrameHost } from '../../helpers/s18-audio-host.js';
 import { nativeS18R3 } from '../../helpers/s18-r3-native.js';
@@ -563,7 +563,7 @@ test('ROP1-B374 (S10-V03): SERVED_TEXT_OVERRIDES declare every override', () => 
 });
 
 test('ROP1-B374 (S10-V03): markers sit on their sites', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/dialogue-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/dialogue-overlay.js'), 'utf8');
   assert.ok(textSrc.includes('// Approved ROP1-B374 (S10-V03):'), 'marker present in text.js');
 });
     });
@@ -741,7 +741,7 @@ test('ROP1-B375 (S10-V04): layout-rule left-outs keep shipped text', () => {
 });
 
 test('ROP1-B375 (S10-V04): markers sit on their sites', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/dialogue-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/dialogue-overlay.js'), 'utf8');
   assert.ok(textSrc.includes('// Approved ROP1-B375 (S10-V04):'), 'marker present in text.js');
   const linesSrc = textSrc.split('\n');
   const i = linesSrc.findIndex((l, idx) => l.includes('mapId: 50,') && linesSrc[idx + 1]?.includes('textId: 30,'));

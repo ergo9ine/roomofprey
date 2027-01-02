@@ -18,11 +18,11 @@ const sha = (b) => createHash('sha256').update(b).digest('hex');
 
 /** Modular Pack-3 host lane sources the fast audits read (no monolithic entrypoint). */
 export const ROP3_HOST_LANE_FILES = Object.freeze([
-  'src/packs/rop3/host/minigames.js',
-  'src/packs/rop3/host/input-router.js',
-  'src/packs/rop3/host/room-paint.js',
-  'src/packs/rop3/host/frame-loop.js',
-  'src/packs/rop3/host/session-bridge.js',
+  'src/packs/rop3/adapters/minigames.js',
+  'src/packs/rop3/adapters/input-router.js',
+  'src/packs/rop3/adapters/room-paint.js',
+  'src/packs/rop3/adapters/frame-loop.js',
+  'src/packs/rop3/adapters/session-bridge.js',
 ]);
 
 /**
@@ -174,8 +174,8 @@ export function createRop3AuditContext({ boot, renderer, fetchJson = null, lanes
  */
 export async function loadRop3HostLanes(load) {
   const [state, minigames, frameLoop, roomPaint, sessionBridge] = await Promise.all([
-    'src/packs/rop3/host/state.js', 'src/packs/rop3/host/minigames.js', 'src/packs/rop3/host/frame-loop.js',
-    'src/packs/rop3/host/room-paint.js', 'src/packs/rop3/host/session-bridge.js',
+    'src/packs/rop3/adapters/state.js', 'src/packs/rop3/adapters/minigames.js', 'src/packs/rop3/adapters/frame-loop.js',
+    'src/packs/rop3/adapters/room-paint.js', 'src/packs/rop3/adapters/session-bridge.js',
   ].map(load));
   return { state, minigames, frameLoop, roomPaint, sessionBridge };
 }
@@ -188,7 +188,7 @@ export async function loadRop3HostLanes(load) {
  */
 export function requireRop3HostLanes() {
   const requireFromHere = createRequire(import.meta.url);
-  const lane = (name) => requireFromHere(`../../src/packs/rop3/host/${name}.js`);
+  const lane = (name) => requireFromHere(`../../src/packs/rop3/adapters/${name}.js`);
   return {
     state: lane('state'), minigames: lane('minigames'), frameLoop: lane('frame-loop'),
     roomPaint: lane('room-paint'), sessionBridge: lane('session-bridge'),
@@ -329,7 +329,7 @@ export async function runReturnAudit(root, { measureSource = true } = {}) {
   const files = [fileURLToPath(import.meta.url), resolve(HERE, 'rop3-minigame-fast-audit.mjs'), resolve(HERE, 'source-fingerprint.mjs')];
   const hashes = files.map((p) => sha(readFileSync(p))), contract = readReturnContract(readFileSync(resolve(root, '.analysis/rop3/native/guest3.arm32')));
   const load = (p) => import(pathToFileURL(resolve(root, p)).href), read = (p) => JSON.parse(readFileSync(resolve(root, 'public/assets3', p)));
-  const [{ createRoP3Boot }, rules, state, opcode] = await Promise.all(['src/packs/rop3/host/boot.js', 'src/packs/rop3/core/minigames/index.js', 'src/packs/rop3/core/state.js', 'src/packs/rop3/core/opcode.js'].map(load));
+  const [{ createRoP3Boot }, rules, state, opcode] = await Promise.all(['src/packs/rop3/adapters/boot.js', 'src/packs/rop3/domain/minigames/index.js', 'src/packs/rop3/domain/state.js', 'src/packs/rop3/domain/opcode.js'].map(load));
   const lanes = await loadRop3HostLanes(load);
   const manifest = read('manifest.json'), maps = read('maps.json');
   const records = RETURN_RECORDS.map((pin) => readReturnRecord(readFileSync(resolve(root, '.analysis/rop3/analysis/records', pin.file)), pin, maps.scenes.find((s) => s.id === pin.scene)));

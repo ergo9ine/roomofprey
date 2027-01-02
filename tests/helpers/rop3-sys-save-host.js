@@ -36,11 +36,11 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
-import { STRICT_ROP3_PATCH_POLICY } from '../../src/packs/rop3/core/patches/policy.js';
-import { createRop3HostState } from '../../src/packs/rop3/host/state.js';
-import { installRop3HostStack } from '../../src/packs/rop3/host/stack.js';
-import { loadTouchLayouts } from '../../src/packs/rop3/resources/touch-layout.js';
-import { createRoP3SavesAdapter } from '../../src/packs/rop3/ui/saves.js';
+import { STRICT_ROP3_PATCH_POLICY } from '../../src/packs/rop3/domain/patches/policy.js';
+import { createRop3HostState } from '../../src/packs/rop3/adapters/state.js';
+import { installRop3HostStack } from '../../src/packs/rop3/adapters/stack.js';
+import { loadTouchLayouts } from '../../src/packs/rop3/domain/data/touch-layout.js';
+import { createRoP3SavesAdapter } from '../../src/packs/rop3/presentation/ui/saves.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..', '..');

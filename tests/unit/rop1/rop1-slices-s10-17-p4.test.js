@@ -1,26 +1,26 @@
 // Consolidated unit suite (19 source files): tests/unit/rop1/rop1-slices-s10-17-p4.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { trackNativeNotebookColor } from '../../../src/packs/rop1/core/native-notebook-color.js';
-import { isRoomIdle, useItemOn } from '../../../src/packs/rop1/core/player-actions.js';
+import { trackNativeNotebookColor } from '../../../src/packs/rop1/domain/native-notebook-color.js';
+import { isRoomIdle, useItemOn } from '../../../src/packs/rop1/application/player-actions.js';
 import { getSwitchEvent } from '../../../src/platform/classic/state.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { MiniGameSession } from '../../../src/packs/rop1/minigames/session.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { MiniGameSession } from '../../../src/packs/rop1/domain/minigames/session.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
-import { creditsPlan } from '../../../src/packs/rop1/render/native-credits.js';
-import { gameOverPlan, paintGameOverPlan } from '../../../src/packs/rop1/render/native-gameover.js';
-import { endingGridPlan } from '../../../src/packs/rop1/render/native-title-menu.js';
+import { creditsPlan } from '../../../src/packs/rop1/presentation/render/native-credits.js';
+import { gameOverPlan, paintGameOverPlan } from '../../../src/packs/rop1/presentation/render/native-game-over.js';
+import { endingGridPlan } from '../../../src/packs/rop1/presentation/render/native-title-menu.js';
 import * as textModule from '../../../src/platform/classic/text.js';
 import { getLinkedText, loadLinkedText } from '../../../src/resources/linked-text.js';
 import { groupChildren, loadManifest } from '../../../src/resources/assets.js';
 import { loadSprites } from '../../../src/resources/sprites.js';
-import { createNativeCredits } from '../../../src/packs/rop1/ui/native-credits.js';
-import { createNativeGameOver } from '../../../src/packs/rop1/ui/native-gameover.js';
-import { describeExitPanel, mountNativeExitAdapter } from '../../../src/packs/rop1/ui/native-network-menu.js';
-import { advanceOwner, createMenuOwner, createOptionsMenu, optionsKey, optionsTouch, restampState } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
+import { createNativeCredits } from '../../../src/packs/rop1/presentation/ui/native-credits.js';
+import { createNativeGameOver } from '../../../src/packs/rop1/presentation/ui/native-game-over.js';
+import { describeExitPanel, mountNativeExitAdapter } from '../../../src/packs/rop1/presentation/ui/native-network-menu.js';
+import { advanceOwner, createMenuOwner, createOptionsMenu, optionsKey, optionsTouch, restampState } from '../../../src/packs/rop1/presentation/ui/native-secondary-menu.js';
 import { ROP1_PACK, ROP2_PACK, ROP3_PACK, ROP4_PACK, ROP5_PACK, ROP6_PACK, setActiveGamePack } from '../../../src/game/registry.js';
-import { saveGame } from '../../../src/packs/rop1/core/saves.js';
-import { createNativeTitleMenu, describeEndingGrid, endingIdAtPoint, normalizeEndingSource } from '../../../src/packs/rop1/ui/native-title-menu.js';
+import { saveGame } from '../../../src/packs/rop1/application/saves.js';
+import { createNativeTitleMenu, describeEndingGrid, endingIdAtPoint, normalizeEndingSource } from '../../../src/packs/rop1/presentation/ui/native-title-menu.js';
 import * as completeness from '../../../tools/asset-completeness-rop123.mjs';
 import { flush as __imp_0_flush, secondaryHost, titleHost } from '../../helpers/s07-title-bgm-hold.js';
 import { createRop1HostContext, disposeRop1HostContext, makeStubCanvas, makeStubCtx, makeStubRenderer, readRop1HostFile, readRop1HostSources, settle } from '../../helpers/rop1-host-test-harness.js';
@@ -3399,7 +3399,7 @@ test('ROP1-B376 (S17-01): SERVED_TEXT_OVERRIDES declare every override', () => {
 });
 
 test('ROP1-B376 (S17-01): markers sit on their sites', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/dialogue-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/dialogue-overlay.js'), 'utf8');
   assert.ok(textSrc.includes('// Approved ROP1-B376 (S17-01):'), 'marker present in text.js');
 });
     });
@@ -3533,7 +3533,7 @@ test('ROP1-B377 (S17-03): SERVED_TEXT_OVERRIDES declare every override', () => {
 });
 
 test('ROP1-B377 (S17-03): markers sit on their sites', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/dialogue-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/dialogue-overlay.js'), 'utf8');
   assert.ok(textSrc.includes('// Approved ROP1-B377 (S17-03):'), 'marker present in text.js');
 });
     });
@@ -3668,7 +3668,7 @@ test('ROP1-B378 (S17-04): SERVED_TEXT_OVERRIDES declare every override', () => {
 });
 
 test('ROP1-B378 (S17-04): markers sit on their sites', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/dialogue-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/dialogue-overlay.js'), 'utf8');
   assert.ok(textSrc.includes('// Approved ROP1-B378 (S17-04):'), 'marker present in text.js');
 });
     });

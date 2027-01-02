@@ -1,22 +1,22 @@
 // Consolidated unit suite (9 source files): tests/unit/rop3/rop3-domain-p5.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP3_PACK } from '../../../src/game/registry.js';
-import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
-import { diffRoP3Checkpoint, exportRoP3Checkpoint, importRoP3Checkpoint } from '../../../src/packs/rop3/core/checkpoint.js';
-import * as mini from '../../../src/packs/rop3/core/minigames/index.js';
-import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import { applyItemLoad, applyLoad, COLL_ITEM_MAX, COLL_ITEM_MIN, createRoP3MissionPop, createRoP3PlayClock, decodeItemSave, decodeProfileSave, decodeRunSave, defaultProfileSave, encodeItemSave, encodeProfileSave, encodeRoP3CheckpointLanes, encodeRunSave, ENDING_BANK_BYTES, ENDING_COUNT, foldPlaytimeForSaveRoP3, incInvenCntRoP3, incSaveCntRoP3, incTimeLCntRoP3, isCollItemRop3, ITEM_RECORD_MAX_TYPE, ITEM_SAVE_BYTES, ITEM_SAVE_FIELDS, playtimeAdvanceRoP3, playtimePauseRoP3, PROFILE_SAVE_BYTES, PROFILE_SAVE_FIELDS, RECORD_NAMES, RESTART_CARRYOVER_FIELDS, ROP3_SAVED_LANE_BY_NAME, RUN_SAVE_BYTES, RUN_SAVE_FIELDS, RUN_SAVE_NOT_PERSISTED, setMissionSwitchRoP3 } from '../../../src/packs/rop3/core/saves.js';
-import { getSwitchEventRop3, setRoP3SaveBankByte } from '../../../src/packs/rop3/core/state.js';
-import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
-import { createRoP3OptState, ROP3_OPTION_SPEED } from '../../../src/packs/rop3/render/optmenu.js';
-import { planRoomSprites3, rop3RoomDp, rop3RoomViewRect } from '../../../src/packs/rop3/render/room.js';
-import { getMaxFrame3, parseSpriteRecord3 } from '../../../src/packs/rop3/render/sprite.js';
-import * as c3 from '../../../src/packs/rop3/resources/catalogs.js';
-import { createRoP3RunDriver, createRoP3TitleAdapter } from '../../../src/packs/rop3/ui/index.js';
-import { ROP3_POPUP_MSG } from '../../../src/packs/rop3/ui/popup.js';
-import { createRoP3QuickSaveMachine, QUICKSAVE_POPUP_WIDTH_BUSY, QUICKSAVE_POPUP_WIDTH_DONE, requestRoP3QuickSave, SAVE_STATE, SAVE_STEP } from '../../../src/packs/rop3/ui/quicksave.js';
-import { applyProfileSave, createRoP3SavesAdapter, projectProfileSave } from '../../../src/packs/rop3/ui/saves.js';
-import { createRop3HostState } from '../../../src/packs/rop3/host/state.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/adapters/boot.js';
+import { diffRoP3Checkpoint, exportRoP3Checkpoint, importRoP3Checkpoint } from '../../../src/packs/rop3/domain/checkpoint.js';
+import * as mini from '../../../src/packs/rop3/domain/minigames/index.js';
+import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/domain/patches/policy.js';
+import { applyItemLoad, applyLoad, COLL_ITEM_MAX, COLL_ITEM_MIN, createRoP3MissionPop, createRoP3PlayClock, decodeItemSave, decodeProfileSave, decodeRunSave, defaultProfileSave, encodeItemSave, encodeProfileSave, encodeRoP3CheckpointLanes, encodeRunSave, ENDING_BANK_BYTES, ENDING_COUNT, foldPlaytimeForSaveRoP3, incInvenCntRoP3, incSaveCntRoP3, incTimeLCntRoP3, isCollItemRop3, ITEM_RECORD_MAX_TYPE, ITEM_SAVE_BYTES, ITEM_SAVE_FIELDS, playtimeAdvanceRoP3, playtimePauseRoP3, PROFILE_SAVE_BYTES, PROFILE_SAVE_FIELDS, RECORD_NAMES, RESTART_CARRYOVER_FIELDS, ROP3_SAVED_LANE_BY_NAME, RUN_SAVE_BYTES, RUN_SAVE_FIELDS, RUN_SAVE_NOT_PERSISTED, setMissionSwitchRoP3 } from '../../../src/packs/rop3/domain/saves.js';
+import { getSwitchEventRop3, setRoP3SaveBankByte } from '../../../src/packs/rop3/domain/state.js';
+import { RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
+import { createRoP3OptState, ROP3_OPTION_SPEED } from '../../../src/packs/rop3/presentation/render/option-menu.js';
+import { planRoomSprites3, rop3RoomDp, rop3RoomViewRect } from '../../../src/packs/rop3/presentation/render/room.js';
+import { getMaxFrame3, parseSpriteRecord3 } from '../../../src/packs/rop3/presentation/render/sprite.js';
+import * as c3 from '../../../src/packs/rop3/domain/data/catalogs.js';
+import { createRoP3RunDriver, createRoP3TitleAdapter } from '../../../src/packs/rop3/presentation/ui/index.js';
+import { ROP3_POPUP_MSG } from '../../../src/packs/rop3/presentation/ui/popup.js';
+import { createRoP3QuickSaveMachine, QUICKSAVE_POPUP_WIDTH_BUSY, QUICKSAVE_POPUP_WIDTH_DONE, requestRoP3QuickSave, SAVE_STATE, SAVE_STEP } from '../../../src/packs/rop3/presentation/ui/quick-save.js';
+import { applyProfileSave, createRoP3SavesAdapter, projectProfileSave } from '../../../src/packs/rop3/presentation/ui/saves.js';
+import { createRop3HostState } from '../../../src/packs/rop3/adapters/state.js';
 import { paintWidePartOp } from '../../../src/platform/primitives/raster565.js';
 import { vmHash, vmSourceFiles } from '../../fixtures/lib/vm-hash.mjs';
 import { applyRouteAction, openingBankOf, replayEnding } from '../../fixtures/rop3-routes/_replay.mjs';
@@ -129,8 +129,8 @@ test('played intro save writes map 1 and the intro playtime, not the cold TimeLi
 });
 
 test('rop3OpenLeaf timeline arm and rop3SysActivate save arm carry ORIGINAL-BUG P3-P3L3-01 and P3-S07-19 markers', () => {
-  const menusSrc = fs.readFileSync(new URL('../src/packs/rop3/host/menus-shell.js', __TESTS_URL), 'utf8');
-  const frameSrc = fs.readFileSync(new URL('../src/packs/rop3/host/frame-loop.js', __TESTS_URL), 'utf8');
+  const menusSrc = fs.readFileSync(new URL('../src/packs/rop3/adapters/menus-shell.js', __TESTS_URL), 'utf8');
+  const frameSrc = fs.readFileSync(new URL('../src/packs/rop3/adapters/frame-loop.js', __TESTS_URL), 'utf8');
 
   const leafStart = menusSrc.indexOf('function openTimelineLeaf(c, leaf) {');
   const leafEnd = menusSrc.indexOf('function openSysLeaf(c, leaf) {', leafStart);
@@ -1180,13 +1180,13 @@ test('app seam: rop3Session.isNoSave and the native sys-row save trigger', () =>
     c.rop3.session.game.noSave = noSave;
     assert.equal(c.state.session.sessionObj.isNoSave(), noSave === true);
   }
-  const menusSrc = fs.readFileSync(new URL('../src/packs/rop3/host/menus-shell.js', __TESTS_URL), 'utf8');
+  const menusSrc = fs.readFileSync(new URL('../src/packs/rop3/adapters/menus-shell.js', __TESTS_URL), 'utf8');
   assert.match(menusSrc, /if \(row\?\.action === 'save'\) \{[\s\S]{0,1200}?requestRoP3QuickSave\(\{ mode: 0 \}\);/,
     'SysMenu_select row 1 still opens the manual machine (after the S15-01 step-1 re-select close)');
   // [S15-V01] No browser key carries the manual save: the APK's only
   // QuickSave_OnMsgOpen @0x530cc callers pass r0 = 1 (@0x4452c / @0x450b8), and
   // the room-key dispatcher GameFrame_KeyProc @0x50ed8 has no save arm.
-  const inputSrc = fs.readFileSync(new URL('../src/packs/rop3/host/input-router.js', __TESTS_URL), 'utf8');
+  const inputSrc = fs.readFileSync(new URL('../src/packs/rop3/adapters/input-router.js', __TESTS_URL), 'utf8');
   assert.doesNotMatch(inputSrc, /key === 'F5'/, 'no key alias opens the save machine');
   assert.doesNotMatch(inputSrc, /rop3QuickSaveAliasRefusal/, 'the alias refusal guard is gone');
 });
@@ -1355,7 +1355,7 @@ test('[P3-C38 / UD-1] app seam: manualSaveBlockedBy and the unmapped keydown ord
     assert.equal(run({ wait: w }), null, `${w} is not a save-blocking owner name`);
   }
 
-  const src = fs.readFileSync(new URL('../src/packs/rop3/host/input-router.js', __TESTS_URL), 'utf8');
+  const src = fs.readFileSync(new URL('../src/packs/rop3/adapters/input-router.js', __TESTS_URL), 'utf8');
   const handlerAnchor = src.indexOf('if (!c.rop3InputLive()) return;');
   const unmappedAnchor = src.indexOf('if (!mapped) {', handlerAnchor);
   assert.ok(unmappedAnchor > 0 && handlerAnchor > 0, 'the keydown handler + unmapped branch exist');
@@ -2493,12 +2493,12 @@ test('phone cases would NOT catch D1-D9 (blindness pins)', () => {
     await __suiteDescribe("rop3-saves", async () => {
 /** RoP3 save codec + host-adapter tests (WAVE-4D).
  *
- * Pins src/packs/rop3/core/saves.js (byte-exact three-record layout from
+ * Pins src/packs/rop3/domain/saves.js (byte-exact three-record layout from
  * .analysis/rop3/spec-port/vm-runtime.md steps 35-40, re-verified against
  * guest3.arm32 saveKGameData @0x4e714 / saveDGameData @0x4e39c /
- * saveItemData @0x4e34c / loadDataType @0x4e920), src/packs/rop3/ui/saves.js
+ * saveItemData @0x4e34c / loadDataType @0x4e920), src/packs/rop3/presentation/ui/saves.js
  * (the pack-3 storage adapter, RoP2-adapter shape) and the imported ending
- * cascade from src/packs/rop3/resources/catalogs.js (NEVER edited here — imported).
+ * cascade from src/packs/rop3/domain/data/catalogs.js (NEVER edited here — imported).
  *
  * The regression this file exists for: RoP2 shipped a defect where the
  * decoded ITEM record was thrown away on load (room + flags restored,

@@ -19,7 +19,7 @@
  */
 import {
   applyCollectionRewards, countOpenEndings, countOpenProfiles, countOpenKeywords,
-} from '../../src/packs/rop2/core/collection.js';
+} from '../../src/packs/rop2/application/collection.js';
 import { makePublisher, callSeam, jsonCap } from '../../src/platform/shell/surface-contract.js';
 
 export function createRoP2CollectionAdapter(ctx = {}) {

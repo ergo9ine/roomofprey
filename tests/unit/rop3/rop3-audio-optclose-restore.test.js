@@ -14,8 +14,8 @@ import test from 'node:test';
 import {
   advanceRoP3Audio, createRoP3AudioAdapter, initialRoP3AudioState,
   validateRoP3AudioState,
-} from '../../../src/packs/rop3/core/audio-policy.js';
-import { createRoP3PatchPolicy } from '../../../src/packs/rop3/core/patches/policy.js';
+} from '../../../src/packs/rop3/application/audio-policy.js';
+import { createRoP3PatchPolicy } from '../../../src/packs/rop3/domain/patches/policy.js';
 
 function policy(mode, fired = []) {
   return createRoP3PatchPolicy(mode, null, (event) => fired.push(event));

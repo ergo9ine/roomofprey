@@ -4,32 +4,32 @@
 /** Canonical Pack-1 modular host entrypoint (Wave 4 host cutover). */
 export const ROP1_HOST_ENTRY = 'src/packs/rop1/index.js';
 /** Directory holding the extracted Pack-1 host lanes. */
-export const ROP1_HOST_DIR = 'src/packs/rop1/host';
+export const ROP1_HOST_DIR = 'src/packs/rop1/adapters';
 /**
  * Sorted modular Pack-1 host corpus: the descriptor, every
- * `src/packs/rop1/host/*.js` lane, and the canonical index entrypoint.
+ * `src/packs/rop1/adapters/*.js` lane, and the canonical index entrypoint.
  */
 export const ROP1_HOST_FILES = Object.freeze([
   'src/packs/rop1/descriptor.js',
-  'src/packs/rop1/host/audio.js',
-  'src/packs/rop1/host/boot.js',
-  'src/packs/rop1/host/choice-terminal.js',
-  'src/packs/rop1/host/chrome-frame.js',
-  'src/packs/rop1/host/dialogue-reveal.js',
-  'src/packs/rop1/host/frame-loop.js',
-  'src/packs/rop1/host/input-router.js',
-  'src/packs/rop1/host/keyboard-router.js',
-  'src/packs/rop1/host/menus-secondary.js',
-  'src/packs/rop1/host/minigames.js',
-  'src/packs/rop1/host/minimap-hud.js',
-  'src/packs/rop1/host/options-saves.js',
-  'src/packs/rop1/host/room-paint.js',
-  'src/packs/rop1/host/session-actions.js',
-  'src/packs/rop1/host/session.js',
-  'src/packs/rop1/host/stack.js',
-  'src/packs/rop1/host/state.js',
-  'src/packs/rop1/host/title-front.js',
-  'src/packs/rop1/host/world-input.js',
+  'src/packs/rop1/adapters/audio.js',
+  'src/packs/rop1/adapters/boot.js',
+  'src/packs/rop1/adapters/choice-terminal.js',
+  'src/packs/rop1/adapters/chrome-frame.js',
+  'src/packs/rop1/adapters/dialogue-reveal.js',
+  'src/packs/rop1/adapters/frame-loop.js',
+  'src/packs/rop1/adapters/input-router.js',
+  'src/packs/rop1/adapters/keyboard-router.js',
+  'src/packs/rop1/adapters/menus-secondary.js',
+  'src/packs/rop1/adapters/minigames.js',
+  'src/packs/rop1/adapters/minimap-hud.js',
+  'src/packs/rop1/adapters/options-saves.js',
+  'src/packs/rop1/adapters/room-paint.js',
+  'src/packs/rop1/adapters/session-actions.js',
+  'src/packs/rop1/adapters/session.js',
+  'src/packs/rop1/adapters/stack.js',
+  'src/packs/rop1/adapters/state.js',
+  'src/packs/rop1/adapters/title-front.js',
+  'src/packs/rop1/adapters/world-input.js',
   'src/packs/rop1/index.js',
 ]);
 
@@ -81,7 +81,7 @@ const BINARIES = Object.freeze({
 export function auditPackConfig(pack) {
   if (!Number.isInteger(pack) || !BINARIES[pack]) throw new RangeError('pack must be 1, 2, 3, or 4');
   const keys = pack === 4 ? [...COMMON_DIMENSIONS, 'battle-qte'] : [...COMMON_DIMENSIONS];
-  const hostDir = `src/packs/rop${pack}/host/`;
+  const hostDir = `src/packs/rop${pack}/adapters/`;
   const hostPaths = pack === 1
     ? `${ROP1_HOST_ENTRY} and the lanes under ${ROP1_HOST_DIR}/`
     : `src/packs/rop${pack}/index.js and the lanes under ${hostDir}`;

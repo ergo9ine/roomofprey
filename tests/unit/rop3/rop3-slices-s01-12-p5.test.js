@@ -2,20 +2,20 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { ROP3_PACK } from '../../../src/game/registry.js';
-import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
-import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
-import * as W3 from '../../../src/packs/rop3/core/world.js';
-import { rop3BattleState } from '../../../src/packs/rop3/core/battle-state.js';
-import { createRoP3FaceState } from '../../../src/packs/rop3/core/face-state.js';
-import { isMovingPaperMot } from '../../../src/packs/rop3/render/menu.js';
-import { describeRoP3MissionPopDraw, paintRoP3MissionPop } from '../../../src/packs/rop3/render/missionpop.js';
-import { describeRoP3KeywordNative, nbChangeCmEff, nbCharKey, nbCharOpen, nbCharTap, nbCmEffState, nbKeywordKey, nbKeywordLatchAfterPress, nbKeywordOpen, nbKeywordTap, paintRoP3NotebookOps, rop3NotebookOps, rop3NotebookText } from '../../../src/packs/rop3/render/notebook.js';
-import * as NB from '../../../src/packs/rop3/render/notebook.js';
-import { layoutRoP3Text } from '../../../src/packs/rop3/render/text.js';
-import { ROP3_TALK_SPEED, rop3Cells, rop3DrawWalk, rop3OpenTextBox, rop3TextBoxDrawPlan, rop3TextBoxTick } from '../../../src/packs/rop3/render/textbox.js';
-import * as CATNS from '../../../src/packs/rop3/resources/catalogs.js';
-import { createRoP3SelectAdapter } from '../../../src/packs/rop3/ui/select.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/adapters/boot.js';
+import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/domain/patches/policy.js';
+import { RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
+import * as W3 from '../../../src/packs/rop3/domain/world.js';
+import { rop3BattleState } from '../../../src/packs/rop3/domain/battle-state.js';
+import { createRoP3FaceState } from '../../../src/packs/rop3/domain/face-state.js';
+import { isMovingPaperMot } from '../../../src/packs/rop3/presentation/render/menu.js';
+import { describeRoP3MissionPopDraw, paintRoP3MissionPop } from '../../../src/packs/rop3/presentation/render/mission-popup.js';
+import { describeRoP3KeywordNative, nbChangeCmEff, nbCharKey, nbCharOpen, nbCharTap, nbCmEffState, nbKeywordKey, nbKeywordLatchAfterPress, nbKeywordOpen, nbKeywordTap, paintRoP3NotebookOps, rop3NotebookOps, rop3NotebookText } from '../../../src/packs/rop3/presentation/render/notebook.js';
+import * as NB from '../../../src/packs/rop3/presentation/render/notebook.js';
+import { layoutRoP3Text } from '../../../src/packs/rop3/presentation/render/text.js';
+import { ROP3_TALK_SPEED, rop3Cells, rop3DrawWalk, rop3OpenTextBox, rop3TextBoxDrawPlan, rop3TextBoxTick } from '../../../src/packs/rop3/presentation/render/textbox.js';
+import * as CATNS from '../../../src/packs/rop3/domain/data/catalogs.js';
+import { createRoP3SelectAdapter } from '../../../src/packs/rop3/presentation/ui/select.js';
 import { makeCanvas } from '../../helpers/rop3-s06-assets.js';
 import { reachPregameLeaf } from '../../helpers/rop3-s07-pregame-route.js';
 import { bootRoP3, rop3Profile, rop3SaveEnvelope } from '../../helpers/rop3-s12-boot.js';
@@ -1857,7 +1857,7 @@ after(() => setActiveRoP3PatchPolicy(null));
 const ROOT = resolve(__TESTS_DIR, '..');
 
 test('S10-13: notebook.js carries ORIGINAL-BUG P3-S10-R2-13 marker comment', () => {
-  const nbSrc = readFileSync(resolve(ROOT, 'src/packs/rop3/render/notebook.js'), 'utf8');
+  const nbSrc = readFileSync(resolve(ROOT, 'src/packs/rop3/presentation/render/notebook.js'), 'utf8');
   assert.match(
     nbSrc,
     /\/\/\s*ORIGINAL-BUG\s+P3-S10-R2-13:/,
@@ -2089,7 +2089,7 @@ test('S11-05: mission toast title aligns to x = op.x - rop3HfLineWidth(line, 110
  *   - Item_drawCursorItem's own composite reads _cItemImage at GOT 0xa50
  *     (@0x69a30/@0x69a4c), so the two banks must stay distinct.
  *
- *  The host paint (src/packs/rop3/host/boot.js renderRoom cursor arm) must therefore
+ *  The host paint (src/packs/rop3/adapters/boot.js renderRoom cursor arm) must therefore
  *  resolve the pip child from i/MGR_GUI. This test drives the real boot paint
  *  over the real session/world3 cursor and records which served image the
  *  final (opaque) pip is blitted with.
@@ -2864,7 +2864,7 @@ test('[S12-06] out-of-game 3 switches only when KeyProc consumes it; release can
 });
 
 /** Settled Options --1--> timeline (OptMainMenu drops every key while its
- *  paper moves, rop3OptKey @src/packs/rop3/render/optmenu.js:147, so settle first). */
+ *  paper moves, rop3OptKey @src/packs/rop3/presentation/render/option-menu.js:147, so settle first). */
 async function optionsDigit1ToTimeline() {
   for (let i = 0; i < 20 && ds().rop3Leaf !== 'timeline'; i += 1) {
     key('1');

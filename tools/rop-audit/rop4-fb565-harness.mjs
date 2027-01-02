@@ -25,32 +25,32 @@ import {
   paintRop4Plate565,
   paintRop4TimerHud565,
   paintRop4GameOverFrame565,
-} from '../../src/packs/rop4/render/index.js';
-import { paintRoom4, surface565ToRgba4 } from '../../src/packs/rop4/render/roompaint.js';
-import { createOpPainter } from '../../src/packs/rop4/render/op-painter.js';
-import { dialogueSteps, paintDialogueStep, paintPlate } from '../../src/packs/rop4/render/dialoguepaint.js';
-import { buildRoP4TimerHud, paintRoP4TimerHud } from '../../src/packs/rop4/render/timerhud.js';
+} from '../../src/packs/rop4/presentation/render/index.js';
+import { paintRoom4, surface565ToRgba4 } from '../../src/packs/rop4/presentation/render/room-painter.js';
+import { createOpPainter } from '../../src/packs/rop4/presentation/render/op-painter.js';
+import { dialogueSteps, paintDialogueStep, paintPlate } from '../../src/packs/rop4/presentation/render/dialogue-painter.js';
+import { buildRoP4TimerHud, paintRoP4TimerHud } from '../../src/packs/rop4/presentation/render/timer-hud.js';
 import {
   resolveRoP4GameOverFrame,
   paintRoP4GameOverFrame,
   rop4GameOverMaxFrames,
-} from '../../src/packs/rop4/render/gameover.js';
+} from '../../src/packs/rop4/presentation/render/game-over.js';
 import {
   rop4CreditsRollFromText,
   rop4CreditsNativeLineCount,
   rop4CreditsLayout,
   createRoP4CreditsState,
   paintRoP4CreditsFrame565,
-} from '../../src/packs/rop4/render/credits.js';
-import { createMxFont, createCp949Encoder } from '../../src/packs/rop4/render/mxtext.js';
-import { expandStagedChild } from '../../src/packs/rop4/render/images.js';
-import { createUiAssets } from '../../src/packs/rop4/resources/ui-assets.js';
-import { initCameraVar4 } from '../../src/packs/rop4/core/camera.js';
-import { createRoP4CameraFx } from '../../src/packs/rop4/core/state.js';
-import { createSurface4 } from '../../src/packs/rop4/render/prim565.js';
-import { loadRoP4SpriteDef } from '../../src/packs/rop4/render/spritedef.js';
-import { Gfx } from '../../src/packs/rop4/render/uigfx.js';
-import { prepareImage } from '../../src/packs/rop4/render/ui565.js';
+} from '../../src/packs/rop4/presentation/render/credits.js';
+import { createMxFont, createCp949Encoder } from '../../src/packs/rop4/presentation/render/mx-text.js';
+import { expandStagedChild } from '../../src/packs/rop4/presentation/render/images.js';
+import { createUiAssets } from '../../src/packs/rop4/presentation/assets/ui-assets.js';
+import { initCameraVar4 } from '../../src/packs/rop4/domain/camera.js';
+import { createRoP4CameraFx } from '../../src/packs/rop4/domain/state.js';
+import { createSurface4 } from '../../src/packs/rop4/presentation/render/prim565.js';
+import { loadRoP4SpriteDef } from '../../src/packs/rop4/presentation/render/sprite-def.js';
+import { Gfx } from '../../src/packs/rop4/presentation/render/ui-gfx.js';
+import { prepareImage } from '../../src/packs/rop4/presentation/render/ui565.js';
 
 const FB_WIDTH = 400;
 const FB_HEIGHT = 240;

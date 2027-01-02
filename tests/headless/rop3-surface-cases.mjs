@@ -38,21 +38,21 @@ import {
   readRoP3HostState, rop3Goto, rop3MainMenuStartPoint, rop3StartMenuRowPoint,
   rop3TapFrame, waitRoP3Idle, waitRoP3InGame, waitRoP3Title,
 } from './rop3-host-play.mjs';
-import { loadRoP3Scenario } from '../../src/packs/rop3/core/scenario.js';
-import { RoP3GameSession } from '../../src/packs/rop3/core/vm.js';
+import { loadRoP3Scenario } from '../../src/packs/rop3/domain/scenario.js';
+import { RoP3GameSession } from '../../src/packs/rop3/application/vm.js';
 import { ROP3_PACK } from '../../src/game/registry.js';
 import {
   encodeProfileSave, encodeRunSave, encodeItemSave, defaultProfileSave,
-} from '../../src/packs/rop3/core/saves.js';
-import { loadTouchLayouts } from '../../src/packs/rop3/resources/touch-layout.js';
-import { loadShellTexts } from '../../src/packs/rop3/resources/texts.js';
-import { ROP3_MAINMENU_ROWS } from '../../src/packs/rop3/render/mainmenu.js';
-import { ROP3_STARTMENU_ROWS } from '../../src/packs/rop3/render/startmenu.js';
-import { hudZoneMap, ROP3_HUD_ACT_TO_KEY } from '../../src/packs/rop3/render/hud.js';
+} from '../../src/packs/rop3/domain/saves.js';
+import { loadTouchLayouts } from '../../src/packs/rop3/domain/data/touch-layout.js';
+import { loadShellTexts } from '../../src/packs/rop3/domain/data/texts.js';
+import { ROP3_MAINMENU_ROWS } from '../../src/packs/rop3/presentation/render/main-menu.js';
+import { ROP3_STARTMENU_ROWS } from '../../src/packs/rop3/presentation/render/start-menu.js';
+import { hudZoneMap, ROP3_HUD_ACT_TO_KEY } from '../../src/packs/rop3/presentation/render/hud.js';
 import {
   loadRoP3Catalogs, getCharName, getKeywordSubect, getMissionTitle,
   getTimeLineDsc, getEndTitle, getEndSection, getGoalPanel,
-} from '../../src/packs/rop3/resources/catalogs.js';
+} from '../../src/packs/rop3/domain/data/catalogs.js';
 
 const root = new URL('../..', import.meta.url);
 

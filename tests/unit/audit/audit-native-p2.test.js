@@ -604,7 +604,7 @@ await __suiteDescribe("rop-audit-rop1-approved-instruction-sites", async () => {
 
 const root = resolve(__TESTS_DIR, '..');
 const audit = await import(pathToFileURL(resolve(root, 'tools/rop-audit/rop1-vm-boundaries-fast-audit.mjs')).href);
-const vm = await import(pathToFileURL(resolve(root, 'src/packs/rop1/core/vm.js')).href);
+const vm = await import(pathToFileURL(resolve(root, 'src/packs/rop1/application/vm.js')).href);
 const m = await audit.loadVmBoundaryModules(root);
 const corpus = audit.readVmCorpus(root, m);
 const mapsJson = JSON.parse(readFileSync(resolve(root, 'public/assets/maps.json'), 'utf8'));
@@ -941,7 +941,7 @@ test('earned forks and real checkpoint save/load retain catalog dependencies wit
   s.startNewGame(); drainStory(s);
   for (const step of FIRST_CHAPTER_ROUTE.slice(0, 3)) { applyStoryAction(m, s, step); drainStory(s); }
   const f = forkSession(s); assert.equal(f.characterData, s.characterData); assert.notEqual(f.game, s.game);
-  const saves = await import(pathToFileURL(resolve(root, 'src/packs/rop1/core/saves.js')));
+  const saves = await import(pathToFileURL(resolve(root, 'src/packs/rop1/application/saves.js')));
   const memory = checkpointMemory(), fingerprint = saves.fingerprintOf(JSON.parse(readFileSync(resolve(root, 'public/assets/manifest.json'))));
   saves.saveGame(memory, saves.RUN_SLOT, s, { fingerprint, timerRemainingMs: 0 });
   const loaded = saves.loadGame(memory, saves.RUN_SLOT, { ...m.originalContext, profile: s.exportProfile() }, { fingerprint });
@@ -1238,7 +1238,7 @@ await __suiteDescribe("rop-audit-rop1-earned-continuations", async () => {
 const root = resolve(__TESTS_DIR, '..'); let m, corpus, first; const minis = new Map(), miniPlans = new Map();
 before(async () => {
   m = await loadMiniExitModules(root); corpus = readVmCorpus(root, m);
-  m.saves = await import(pathToFileURL(resolve(root, 'src/packs/rop1/core/saves.js')));
+  m.saves = await import(pathToFileURL(resolve(root, 'src/packs/rop1/application/saves.js')));
   m.saveFingerprint = m.saves.fingerprintOf(JSON.parse(readFileSync(resolve(root, 'public/assets/manifest.json'))));
   const { plans, prefix } = await readEndingPlans(root);
   for (const step of [...prefix, ...plans.get(10)]) if (step.action.mini !== undefined) miniPlans.set(step.action.mini, step.action);

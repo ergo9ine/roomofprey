@@ -285,7 +285,7 @@ async function checkBucketBLiveCoverage(rep, root, diskFiles) {
       for (const name of missingOnDisk) t.fail(`Bucket B asset missing on disk: ${name}`);
 
       // Verify live frontend preloading of all 26 UI-frame Bucket B containers (23 ui-auto + 3 direct-load)
-      const feMod = await import(pathToFileURL(path.join(root, 'src', 'packs', 'rop4', 'ui', 'frontend.js')).href);
+      const feMod = await import(pathToFileURL(path.join(root, 'src', 'packs', 'rop4', 'presentation', 'ui', 'frontend.js')).href);
       const pubDir = path.join(root, 'public');
       const fetchJson = async (rel) => readJson(path.join(pubDir, rel.replace(/^\/+/, '')));
       const fe = await feMod.createFrontEnd({ fetchJson, root: 'assets4' });
@@ -307,7 +307,7 @@ async function checkBucketBLiveCoverage(rep, root, diskFiles) {
         if (restImageSet.has(name)) indexedCloseCutIn += 1;
         else t.fail(`Bucket B close/cut-in container missing from rest/manifest.json: ${name}`);
       }
-      const evSrc = fs.readFileSync(path.join(root, 'src', 'packs', 'rop4', 'ui', 'eventpresenter.js'), 'utf8');
+      const evSrc = fs.readFileSync(path.join(root, 'src', 'packs', 'rop4', 'presentation', 'ui', 'event-presenter.js'), 'utf8');
       t.expect(evSrc.includes('0x257 +'), 'eventpresenter.js wires LoadCutInImage (0x257 + id = df599..df613)');
       t.expect(evSrc.includes('0x213 +'), 'eventpresenter.js wires LoadCloseImage (0x213 + id = df531..df598)');
 

@@ -1,23 +1,23 @@
 // Consolidated unit suite (31 source files): tests/unit/rop1/rop1-approved-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { nativeSequenceCollisionRect } from '../../../src/packs/rop1/core/cursor-geometry.js';
+import { nativeSequenceCollisionRect } from '../../../src/packs/rop1/domain/cursor-geometry.js';
 import { hexToBytes } from '../../../src/platform/classic/opening.js';
-import { checkNativeCursorContact, NativeCursorInput, resolveSceneLayout, useItemOn } from '../../../src/packs/rop1/core/player-actions.js';
+import { checkNativeCursorContact, NativeCursorInput, resolveSceneLayout, useItemOn } from '../../../src/packs/rop1/application/player-actions.js';
 import { ROP1_PACK } from '../../../src/game/registry.js';
 import { decodeFunctionChunk, parseConditionChunk } from '../../../src/platform/classic/script.js';
 import { insertItem, setSwitchEvent } from '../../../src/platform/classic/state.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { miniSurfaceFbOf, mountMiniGame } from '../../../src/packs/rop1/minigames/view.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { miniSurfaceFbOf, mountMiniGame } from '../../../src/packs/rop1/presentation/minigames/view.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
-import { creditsPlan, paintCreditsPlan } from '../../../src/packs/rop1/render/native-credits.js';
+import { creditsPlan, paintCreditsPlan } from '../../../src/packs/rop1/presentation/render/native-credits.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { titleBannerPlan } from '../../../src/platform/classic/scene-plan.js';
 import { getEndingDsc, getKeywordDsc, getKeywordSubject, loadCatalogs } from '../../../src/resources/catalogs.js';
 import { loadLinkedText } from '../../../src/resources/linked-text.js';
-import { createNativeCredits, creditsLastLineY, creditsRollEndYForLineCount, isCreditsRollCleared, NORMAL_STEP, PHASE0_Y0, PHASE1_THRESHOLD } from '../../../src/packs/rop1/ui/native-credits.js';
-import { createEndingDetail, createKeywordDetail } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
+import { createNativeCredits, creditsLastLineY, creditsRollEndYForLineCount, isCreditsRollCleared, NORMAL_STEP, PHASE0_Y0, PHASE1_THRESHOLD } from '../../../src/packs/rop1/presentation/ui/native-credits.js';
+import { createEndingDetail, createKeywordDetail } from '../../../src/packs/rop1/presentation/ui/native-secondary-menu.js';
 import { miniHost } from '../../helpers/s21-mini-host.js';
-import { skipEntryAllows } from '../../../src/packs/rop1/host/world-input.js';
+import { skipEntryAllows } from '../../../src/packs/rop1/adapters/world-input.js';
 import assert from 'node:assert/strict';
 import fs, { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -123,7 +123,7 @@ test('Approved ROP1-B193 (S02-W14): packs 2-6 and a non-matching table keep the 
     .find((node) => node.kind === 'branch' && node.branches.length === 4);
   assert.equal(table.branches[0].at(-1).id, 10, 'non-matching table is left untouched');
 
-  const vmSrc = readFileSync(new URL('../src/packs/rop1/core/patches/script-overlay.js', __TESTS_URL), 'utf8');
+  const vmSrc = readFileSync(new URL('../src/packs/rop1/domain/patches/script-overlay.js', __TESTS_URL), 'utf8');
   assert.match(vmSrc, /\/\/ Approved ROP1-B193 \(S02-W14\):/);
   assert.doesNotMatch(vmSrc, /ORIGINAL-BUG\s+S02-W14/);
 });
@@ -197,7 +197,7 @@ test('Approved ROP1-B194 (S02-W15): packs 2-6 and a non-matching table keep the 
     .find((node) => node.kind === 'branch' && node.branches.length === 4);
   assert.equal(table.branches[0].at(-1).id, 7, 'non-matching table is left untouched');
 
-  const vmSrc = readFileSync(new URL('../src/packs/rop1/core/patches/script-overlay.js', __TESTS_URL), 'utf8');
+  const vmSrc = readFileSync(new URL('../src/packs/rop1/domain/patches/script-overlay.js', __TESTS_URL), 'utf8');
   assert.match(vmSrc, /\/\/ Approved ROP1-B194 \(S02-W15\):/);
   assert.doesNotMatch(vmSrc, /ORIGINAL-BUG\s+S02-W15/);
 });
@@ -271,7 +271,7 @@ test('Approved ROP1-B195 (S02-W16): packs 2-6 and a non-matching table keep the 
     .find((node) => node.kind === 'branch' && node.branches.length === 4);
   assert.equal(table.branches[0].at(-1).id, 11, 'non-matching table is left untouched');
 
-  const vmSrc = readFileSync(new URL('../src/packs/rop1/core/patches/script-overlay.js', __TESTS_URL), 'utf8');
+  const vmSrc = readFileSync(new URL('../src/packs/rop1/domain/patches/script-overlay.js', __TESTS_URL), 'utf8');
   assert.match(vmSrc, /\/\/ Approved ROP1-B195 \(S02-W16\):/);
   assert.doesNotMatch(vmSrc, /ORIGINAL-BUG\s+S02-W16/);
 });
@@ -345,7 +345,7 @@ test('Approved ROP1-B196 (S02-W17): packs 2-6 and a non-matching table keep the 
     .find((node) => node.kind === 'branch' && node.branches.length === 8);
   assert.equal(table.branches[0].at(-1).id, 22, 'non-matching table is left untouched');
 
-  const vmSrc = readFileSync(new URL('../src/packs/rop1/core/patches/script-overlay.js', __TESTS_URL), 'utf8');
+  const vmSrc = readFileSync(new URL('../src/packs/rop1/domain/patches/script-overlay.js', __TESTS_URL), 'utf8');
   assert.match(vmSrc, /\/\/ Approved ROP1-B196 \(S02-W17\):/);
   assert.doesNotMatch(vmSrc, /ORIGINAL-BUG\s+S02-W17/);
 });
@@ -422,7 +422,7 @@ test('Approved ROP1-B197 (S02-W18): packs 2-6 and a non-matching table keep the 
     .find((node) => node.kind === 'branch' && node.branches.length === 12);
   assert.equal(table.branches[0].at(-1).id, 35, 'non-matching table is left untouched');
 
-  const vmSrc = readFileSync(new URL('../src/packs/rop1/core/patches/script-overlay.js', __TESTS_URL), 'utf8');
+  const vmSrc = readFileSync(new URL('../src/packs/rop1/domain/patches/script-overlay.js', __TESTS_URL), 'utf8');
   assert.match(vmSrc, /\/\/ Approved ROP1-B197 \(S02-W18\):/);
   assert.doesNotMatch(vmSrc, /ORIGINAL-BUG\s+S02-W18/);
 });
@@ -2252,7 +2252,7 @@ test('Approved ROP1-B222 (S02-V01): packs 2-6 and non-matching chunks keep the s
       `map ${site.mapId} event ${site.eventId}: a non-matching chunk is left untouched`);
   }
 
-  const vmSrc = readFileSync(new URL('../src/packs/rop1/core/patches/script-overlay.js', __TESTS_URL), 'utf8');
+  const vmSrc = readFileSync(new URL('../src/packs/rop1/domain/patches/script-overlay.js', __TESTS_URL), 'utf8');
   assert.match(vmSrc, /\/\/ Approved ROP1-B222 \(S02-V01\):/);
   assert.doesNotMatch(vmSrc, /ORIGINAL-BUG\s+S02-V01/);
 });
@@ -2497,7 +2497,7 @@ test('Approved ROP1-B223 (S02-V02): packs 2-6 and non-matching chunks keep the s
       `map ${site.mapId} event ${site.eventId}: a non-matching chunk is left untouched`);
   }
 
-  const vmSrc = readFileSync(new URL('../src/packs/rop1/core/patches/script-overlay.js', __TESTS_URL), 'utf8');
+  const vmSrc = readFileSync(new URL('../src/packs/rop1/domain/patches/script-overlay.js', __TESTS_URL), 'utf8');
   assert.match(vmSrc, /\/\/ Approved ROP1-B223 \(S02-V02\):/);
   assert.doesNotMatch(vmSrc, /ORIGINAL-BUG\s+S02-V02/);
 });

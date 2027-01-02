@@ -31,7 +31,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
 import {
   loadCatalogs,
   getCharacterProfile,
@@ -53,7 +53,7 @@ import {
   choiceOptions,
   answerChoice,
   unlockedCharacters,
-} from '../../../src/packs/rop1/core/player-actions.js';
+} from '../../../src/packs/rop1/application/player-actions.js';
 import {
   setSwitchEvent,
   setSwitchUnder,
@@ -79,17 +79,17 @@ import {
   createEnvelope,
   RUN_SLOT,
   slotKey,
-} from '../../../src/packs/rop1/core/saves.js';
+} from '../../../src/packs/rop1/application/saves.js';
 import {
   mulberry32,
   stableStringify,
   hashSnapshot,
   checkInvariants,
 } from '../../../scripts/qa-fuzz.mjs';
-import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
+import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { loadRoP2Scenario } from '../../../src/packs/rop2/core/scenario.js';
-import { loadRoP2Content } from '../../../src/packs/rop2/resources/catalogs.js';
+import { loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
+import { loadRoP2Content } from '../../../src/packs/rop2/domain/data/catalogs.js';
 import {
   encodeRunSave,
   decodeRunSave,
@@ -104,8 +104,8 @@ import {
   ITEM_SAVE_BYTES,
   OPTION_SAVE_BYTES,
   RESTART_CARRYOVER_FIELDS,
-} from '../../../src/packs/rop2/core/saves.js';
-import { npcSwitchBank } from '../../../src/packs/rop2/core/state.js';
+} from '../../../src/packs/rop2/domain/saves.js';
+import { npcSwitchBank } from '../../../src/packs/rop2/domain/state.js';
 import { createFinding } from './report-schema.mjs';
 
 const METHOD = 'invariants';
@@ -117,7 +117,7 @@ const PACK2_DRAIN_BUDGET = 9000;
  * Lightweight `Map`-backed `localStorage`-compatible stub for
  * save/load round-trip tests. `getItem` returns `null` for missing
  * keys and `setItem` coerces values with `String(...)`, matching the
- * Web Storage semantics `src/packs/rop1/core/saves.js` relies on.
+ * Web Storage semantics `src/packs/rop1/application/saves.js` relies on.
  */
 export function createMemoryStorage() {
   const map = new Map();

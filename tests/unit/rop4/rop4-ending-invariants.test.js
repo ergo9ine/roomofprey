@@ -1,7 +1,7 @@
 // Consolidated unit suite (1 source file): tests/unit/rop4/rop4-ending-invariants.test.js
-import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/core/cond.js';
-import { CONDITION_NAMES_ROP4, FUNCTION_WIDTHS_ROP4, ROP4_GEOMETRY } from '../../../src/packs/rop4/core/opcode.js';
-import { decodeRoP4Function, loadRoP4Scenario } from '../../../src/packs/rop4/core/scenario.js';
+import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/domain/cond.js';
+import { CONDITION_NAMES_ROP4, FUNCTION_WIDTHS_ROP4, ROP4_GEOMETRY } from '../../../src/packs/rop4/domain/opcode.js';
+import { decodeRoP4Function, loadRoP4Scenario } from '../../../src/packs/rop4/domain/scenario.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';

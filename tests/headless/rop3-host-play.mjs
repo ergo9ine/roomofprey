@@ -18,7 +18,7 @@
  *    rop3DialogueState            'idle'|'held'|...                   NEW-CONTRACT
  *    rop3DialogueText             current VM-published dialogue text  NEW-CONTRACT
  *    rop3Items / rop3Inventory    JSON array of live item slot ids    NEW-CONTRACT
- *    rop3TitlePhase               committed src/packs/rop3/ui/index.js title adapter
+ *    rop3TitlePhase               committed src/packs/rop3/presentation/ui/index.js title adapter
  *    rop3AudioBgm                 committed audio adapter ('bgm:<id>'|'silent')
  *    rop3SaveHasRun/Stored/Loaded committed saves adapter
  *    rop3WorldCursor / rop3WorldTap  committed world-input convention (NEW-CONTRACT)
@@ -34,17 +34,17 @@ import { fileURLToPath } from 'node:url';
 import { poll } from './helpers.mjs';
 import { tapCanvasLogical } from './mobile-touch.mjs';
 import { rop3WaitVerdictKind } from '../helpers/rop3-wait-walk.js';
-import { ROP3_MAINMENU_ROWS } from '../../src/packs/rop3/render/mainmenu.js';
-import { ACT_BASE, loadTouchLayouts } from '../../src/packs/rop3/resources/touch-layout.js';
+import { ROP3_MAINMENU_ROWS } from '../../src/packs/rop3/presentation/render/main-menu.js';
+import { ACT_BASE, loadTouchLayouts } from '../../src/packs/rop3/domain/data/touch-layout.js';
 import {
   decodeProfileSave, decodeRunSave, decodeItemSave,
-} from '../../src/packs/rop3/core/saves.js';
-import { bgmSrc } from '../../src/packs/rop3/core/audio-policy.js';
+} from '../../src/packs/rop3/domain/saves.js';
+import { bgmSrc } from '../../src/packs/rop3/application/audio-policy.js';
 
 const root = new URL('../..', import.meta.url);
 const shellRecordsFile = fileURLToPath(new URL('public/assets3/shell-records.json', root));
 
-/** Native RoP3 run envelope format (src/packs/rop3/ui/saves.js NATIVE_RUN_FORMAT). */
+/** Native RoP3 run envelope format (src/packs/rop3/presentation/ui/saves.js NATIVE_RUN_FORMAT). */
 export const ROP3_RUN_FORMAT = 'roomofprey3-native-save-v1';
 /** Native RoP3 one-slot run key (ROP3_PACK.storage.savePrefix + 'run'). */
 export const ROP3_RUN_KEY = 'roomofprey3.save.run';
@@ -241,7 +241,7 @@ async function rop3TouchSelect(ctx, st, tally, choose, label, prev) {
     // audit must FAIL the touch proof, never silently reroute through the key
     // legs (a keyboard fallback proves neither the touch route nor its painted
     // hit geometry). The product publishes rop3SelectPaint from
-    // src/packs/rop3/ui/select.js paint() (row-rect audit), so a live select always
+    // src/packs/rop3/presentation/ui/select.js paint() (row-rect audit), so a live select always
     // has rows; the key-mode cases exercise the keyboard route separately.
     throw new Error(`${label}: touch select: rop3SelectPaint has no row ${choose} (paint=${JSON.stringify(paint)}) — touch-only proof cannot use the key legs`);
   }
@@ -578,7 +578,7 @@ export function rop3ItemBagIds(decoded) {
 
 /**
  * Wait for the native in-game menu to own the frame (the committed
- * src/packs/rop3/ui/index.js menu adapter publishes `rop3Menu`). Fails naming the
+ * src/packs/rop3/presentation/ui/index.js menu adapter publishes `rop3Menu`). Fails naming the
  * missing seam rather than guessing a key.
  */
 export async function waitRoP3Menu(ctx, { open = true, timeoutMs = 15000, label = 'rop3-menu' } = {}) {

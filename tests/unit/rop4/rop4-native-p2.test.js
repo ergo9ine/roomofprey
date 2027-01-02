@@ -3,29 +3,29 @@ import { describe as __suiteDescribe } from 'node:test';
 import { getSwitchEnd } from '../../../src/platform/classic/profile.js';
 import { ROP4_PACK } from '../../../src/game/registry.js';
 import { decodeFunctionChunk } from '../../../src/platform/classic/script.js';
-import { createRoP4Boot, ROP4_BANK_COUNT, ROP4_BOOT_FORMAT, rop4LogicalSize, rop4MapIdOfSystemAsset, rop4UnstagedBg } from '../../../src/packs/rop4/host/boot.js';
-import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/core/cond.js';
-import { condFuncRefs, DANGLE_ROP4, EVT_VTABLE_ROP4, reachableTransitions, resolveEvtIdx, tapPlacement, tapToResolution, TRIGGER_TAP_ROP4 } from '../../../src/packs/rop4/core/events.js';
-import { colAniOf, doorsOf, findOp80Targets, zonesOf } from '../../../src/packs/rop4/core/map-file.js';
-import { FUNCTION_WIDTHS_ROP4, ROP4_GEOMETRY } from '../../../src/packs/rop4/core/opcode.js';
-import { setActiveRoP4PatchPolicy, STRICT_ORIGINAL_ROP4_POLICY } from '../../../src/packs/rop4/core/patches/policy.js';
-import { ROP4_EXCLUDED_LANES, ROP4_SAVED_LANES } from '../../../src/packs/rop4/core/save.js';
-import { decodeRoP4Function, loadRoP4Scenario } from '../../../src/packs/rop4/core/scenario.js';
-import { decodeRoP4MapFile } from '../../../src/packs/rop4/core/scene.js';
-import { getSwitchSelect4, ROP4_ENDING_LAYOUT } from '../../../src/packs/rop4/core/state.js';
-import { ROP4_GALLERY_TABS as TITLEFLOW_TABS } from '../../../src/packs/rop4/core/titleflow.js';
-import { ROP4_EVTSPR_SEQS, ROP4_FUNCTION_ROUTES, rop4EvtSprMaxFrame, RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { SCREEN_ROP4, UISCENE_BLOB_ROP4 } from '../../../src/packs/rop4/render/controls.js';
-import { evtSprPos4, evtSprUnitOps, paintEvtSprUnit565 } from '../../../src/packs/rop4/render/effect-sprites.js';
-import { cgImageGroupUrl, collectPopupCgAsset, effectCgAssetForImage, expandStagedChild, eyePlayCgAssets, iconThumbsCgAsset, mapSliverCgAsset, ROP4_CG_EFFECT_ASSETS, titlePlatesCgAsset } from '../../../src/packs/rop4/render/images.js';
-import { countRop4PaintedPixels } from '../../../src/packs/rop4/render/layout-helpers.js';
-import { createSurface4 } from '../../../src/packs/rop4/render/prim565.js';
-import { parseRoP4SpriteDef } from '../../../src/packs/rop4/render/spritedef.js';
-import { Fb565, prepareImage } from '../../../src/packs/rop4/render/ui565.js';
-import { spriteResource } from '../../../src/packs/rop4/render/uisprite.js';
-import { buildRoP4Content, decodeRoP4Catalog, disassemblyOutputs, enabledKeywordIds, enabledProfileIds, getRoP4Item, keywordsByTab, loadRoP4Content, mixCandidates, ROP4_CATALOG_FORMAT, ROP4_EXPECTED_HEADER, ROP4_EXPECTED_ROWS, ROP4_MERGE_PHYSICAL_ROWS, ROP4_SETTERS, wrapRoP4Bundle } from '../../../src/packs/rop4/resources/catalogs.js';
-import { EventMgrUi } from '../../../src/packs/rop4/ui/eventmgr.js';
-import { BaseFrame, createFrameHost } from '../../../src/packs/rop4/ui/framehost.js';
+import { createRoP4Boot, ROP4_BANK_COUNT, ROP4_BOOT_FORMAT, rop4LogicalSize, rop4MapIdOfSystemAsset, rop4UnstagedBg } from '../../../src/packs/rop4/adapters/boot.js';
+import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/domain/cond.js';
+import { condFuncRefs, DANGLE_ROP4, EVT_VTABLE_ROP4, reachableTransitions, resolveEvtIdx, tapPlacement, tapToResolution, TRIGGER_TAP_ROP4 } from '../../../src/packs/rop4/domain/events.js';
+import { colAniOf, doorsOf, findOp80Targets, zonesOf } from '../../../src/packs/rop4/domain/map-file.js';
+import { FUNCTION_WIDTHS_ROP4, ROP4_GEOMETRY } from '../../../src/packs/rop4/domain/opcode.js';
+import { setActiveRoP4PatchPolicy, STRICT_ORIGINAL_ROP4_POLICY } from '../../../src/packs/rop4/domain/patches/policy.js';
+import { ROP4_EXCLUDED_LANES, ROP4_SAVED_LANES } from '../../../src/packs/rop4/application/save.js';
+import { decodeRoP4Function, loadRoP4Scenario } from '../../../src/packs/rop4/domain/scenario.js';
+import { decodeRoP4MapFile } from '../../../src/packs/rop4/domain/scene.js';
+import { getSwitchSelect4, ROP4_ENDING_LAYOUT } from '../../../src/packs/rop4/domain/state.js';
+import { ROP4_GALLERY_TABS as TITLEFLOW_TABS } from '../../../src/packs/rop4/application/title-flow.js';
+import { ROP4_EVTSPR_SEQS, ROP4_FUNCTION_ROUTES, rop4EvtSprMaxFrame, RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
+import { SCREEN_ROP4, UISCENE_BLOB_ROP4 } from '../../../src/packs/rop4/presentation/render/controls.js';
+import { evtSprPos4, evtSprUnitOps, paintEvtSprUnit565 } from '../../../src/packs/rop4/presentation/render/effect-sprites.js';
+import { cgImageGroupUrl, collectPopupCgAsset, effectCgAssetForImage, expandStagedChild, eyePlayCgAssets, iconThumbsCgAsset, mapSliverCgAsset, ROP4_CG_EFFECT_ASSETS, titlePlatesCgAsset } from '../../../src/packs/rop4/presentation/render/images.js';
+import { countRop4PaintedPixels } from '../../../src/packs/rop4/presentation/render/layout-helpers.js';
+import { createSurface4 } from '../../../src/packs/rop4/presentation/render/prim565.js';
+import { parseRoP4SpriteDef } from '../../../src/packs/rop4/presentation/render/sprite-def.js';
+import { Fb565, prepareImage } from '../../../src/packs/rop4/presentation/render/ui565.js';
+import { spriteResource } from '../../../src/packs/rop4/presentation/render/ui-sprite.js';
+import { buildRoP4Content, decodeRoP4Catalog, disassemblyOutputs, enabledKeywordIds, enabledProfileIds, getRoP4Item, keywordsByTab, loadRoP4Content, mixCandidates, ROP4_CATALOG_FORMAT, ROP4_EXPECTED_HEADER, ROP4_EXPECTED_ROWS, ROP4_MERGE_PHYSICAL_ROWS, ROP4_SETTERS, wrapRoP4Bundle } from '../../../src/packs/rop4/domain/data/catalogs.js';
+import { EventMgrUi } from '../../../src/packs/rop4/presentation/ui/event-manager.js';
+import { BaseFrame, createFrameHost } from '../../../src/packs/rop4/presentation/ui/frame-controller.js';
 import { bootHost as __imp_0_bootHost, settle, waitFor as __imp_1_waitFor } from '../../helpers/rop4-host-stub.js';
 import { idleSlotSeed as __imp_2_idleSlotSeed } from '../../helpers/rop4-idle-seed.js';
 import { nodeAssets } from '../../helpers/rop4-ui-assets.js';
@@ -1774,9 +1774,9 @@ test('[P4-C29] scene 6 F13: sprite 29 is drawn through the cut-in and the line t
  *  tests/rop4-cg.test.js, plus 4 draw-arm records, 28 children per
  *  tests/rop4-drawarms.test.js + tests/rop4-drawarms2.test.js) sit staged
  *  in `public/assets4/images/cg.json` (38 assets / 169 children) with
- *  resolvers in `src/packs/rop4/render/images.js` — the boot loads them once
- *  per boot (`loadCgImageGroup`, `src/packs/rop4/host/boot.js`), and the new
- *  `src/packs/rop4/render/effect-sprites.js` draws three of the four opcode
+ *  resolvers in `src/packs/rop4/presentation/render/images.js` — the boot loads them once
+ *  per boot (`loadCgImageGroup`, `src/packs/rop4/adapters/boot.js`), and the new
+ *  `src/packs/rop4/presentation/render/effect-sprites.js` draws three of the four opcode
  *  families at the reversed origins pinned by
  *  tests/rop4-sprite-positions.test.js:
  *  - ops 20/21 event sprites (27 records): full chain implemented —
@@ -1922,18 +1922,18 @@ test('rop4 effect-renderer: loadCgImageGroup is defined once and called once per
   // — normalized away the same way images.js's is; the intent (one def + one
   // boot call) is unchanged.
   const norm = (arr) => arr.map((h) => h
-    .replace(/^src\/packs\/rop4\/render\/images\.js:\d+:/, 'src/packs/rop4/render/images.js:<line>:')
-    .replace(/^src\/packs\/rop4\/core\/boot\.js:\d+:/, 'src/packs/rop4/host/boot.js:<line>:')
-    .replace(/^src\/packs\/rop4\/host\/boot\.js:\d+:/, 'src/packs/rop4/host/boot.js:<line>:'));
+    .replace(/^src\/packs\/rop4\/render\/images\.js:\d+:/, 'src/packs/rop4/presentation/render/images.js:<line>:')
+    .replace(/^src\/packs\/rop4\/core\/boot\.js:\d+:/, 'src/packs/rop4/adapters/boot.js:<line>:')
+    .replace(/^src\/packs\/rop4\/host\/boot\.js:\d+:/, 'src/packs/rop4/adapters/boot.js:<line>:'));
   assert.deepEqual(norm(hits), [
-    'src/packs/rop4/host/boot.js:<line>:const group = await loadCgImageGroup(fetchJsonImages);',
-    'src/packs/rop4/render/images.js:<line>:export async function loadCgImageGroup(fetchJson) {',
+    'src/packs/rop4/adapters/boot.js:<line>:const group = await loadCgImageGroup(fetchJsonImages);',
+    'src/packs/rop4/presentation/render/images.js:<line>:export async function loadCgImageGroup(fetchJson) {',
   ], 'loadCgImageGroup has exactly two code mentions: its definition and the once-per-boot call in cgPixelsForBoot');
   // A move back to the definition-only single hit would mean the loader
   // wiring was reverted: pixelsForCurrent would serve room groups only and
   // all 38 staged effect assets would go inert again (staged files, zero
   // drawn pixels). That regression is this assertion failing.
-  const boot = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'boot.js'), 'utf8');
+  const boot = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'adapters', 'boot.js'), 'utf8');
   assert.ok(boot.includes('cgPixelsForBoot'), 'boot.js caches the CG group beside pixelCache (cgPixelsForBoot)');
   assert.ok(boot.includes('loadSceneImageGroup'), 'boot.js still loads scene groups (the contrast)');
   assert.ok(boot.includes('loadBankImageGroup'), 'boot.js still loads bank groups (the contrast)');
@@ -1945,7 +1945,7 @@ test('rop4 effect-renderer: boot loads the 38-asset CG group exactly once, room 
     if (p === 'images/cg.json') cgFetches += 1;
     return JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets4', p), 'utf8'));
   };
-  const { createRoP4Boot } = await import("../../../src/packs/rop4/host/boot.js");
+  const { createRoP4Boot } = await import("../../../src/packs/rop4/adapters/boot.js");
   const boot = await createRoP4Boot({ fetchJson, canvas: null });
   await boot.drainOpening();
   // Room list byte-identical: scene 163 renders the committed 30-call list
@@ -1978,10 +1978,10 @@ test('rop4 effect-renderer: cg.json has zero src/ consumers (group URL included)
   const hits = codeHits('cgImageGroupUrl');
   // Line-independent (the df2120_0 staging shifted images.js by a line): the
   // INTENT is "referenced only inside its own module (def + self-call)".
-  const norm = (arr) => arr.map((h) => h.replace(/^src\/packs\/rop4\/render\/images\.js:\d+:/, 'src/packs/rop4/render/images.js:<line>:'));
+  const norm = (arr) => arr.map((h) => h.replace(/^src\/packs\/rop4\/render\/images\.js:\d+:/, 'src/packs/rop4/presentation/render/images.js:<line>:'));
   assert.deepEqual(norm(hits), [
-    'src/packs/rop4/render/images.js:<line>:export function cgImageGroupUrl() {',
-    'src/packs/rop4/render/images.js:<line>:const doc = await fetchJson(cgImageGroupUrl());',
+    'src/packs/rop4/presentation/render/images.js:<line>:export function cgImageGroupUrl() {',
+    'src/packs/rop4/presentation/render/images.js:<line>:const doc = await fetchJson(cgImageGroupUrl());',
   ], 'cgImageGroupUrl is referenced only inside its own module (def + self-call)');
   const app = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'index.js'), 'utf8');
   assert.ok(!app.includes('loadCgImageGroup') && !app.includes('cg.json'),
@@ -2102,13 +2102,13 @@ test('rop4 effect-renderer: fixture map agrees with the resolvers (ids only)', (
 });
 
 test('rop4 effect-renderer: effect-sprites.js exists and owns 20/21+93+25; renderer/cg-overlay still absent', () => {
-  assert.ok(fs.existsSync(path.join(ROOT, 'src', 'packs', 'rop4', 'render', 'effect-sprites.js')),
+  assert.ok(fs.existsSync(path.join(ROOT, 'src', 'packs', 'rop4', 'presentation', 'render', 'effect-sprites.js')),
     'effect-sprites.js exists (ops 20/21 + op93 + op25 at reversed origins, live words only)');
   assert.ok(!fs.existsSync(path.join(ROOT, 'src', 'packs', 'rop4', 'render', 'effect-renderer.js')),
     'no effect-renderer module (that name stays unbuilt; positions spec pins its absence)');
   assert.ok(!fs.existsSync(path.join(ROOT, 'src', 'packs', 'rop4', 'render', 'cg-overlay.js')),
     'no cg-overlay module either');
-  const boot = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'boot.js'), 'utf8');
+  const boot = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'adapters', 'boot.js'), 'utf8');
   assert.ok(boot.includes('effect-sprites.js'), 'boot.js imports the effect-sprite module');
   assert.ok(boot.includes('resolveFocusChild'), 'boot.js resolves focus pixels from the cached CG group');
   assert.ok(boot.includes('focus93'), 'boot.js reports the op93 paint (focus93, null when the gate says no)');
@@ -2125,17 +2125,17 @@ test('rop4 effect-renderer: effect-sprites.js exists and owns 20/21+93+25; rende
 });
 
 test('rop4 effect-renderer: no case 99 added, op101 left alone (imageless shake)', () => {
-  const vm = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'core', 'vm.js'), 'utf8');
+  const vm = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'application', 'vm.js'), 'utf8');
   assert.ok(!vm.includes('case 99:'), 'vm has no case 99 (op99 scroll halts; nothing added speculatively)');
   assert.ok(vm.includes("strength, via: 'SetEffShake'"), 'port banks op101 strength as shake envelope (no image)');
-  const mod = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'render', 'effect-sprites.js'), 'utf8');
-  assert.deepEqual(codeTokenLines('src/packs/rop4/render/effect-sprites.js', 'case 99'), [],
+  const mod = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'presentation', 'render', 'effect-sprites.js'), 'utf8');
+  assert.deepEqual(codeTokenLines('src/packs/rop4/presentation/render/effect-sprites.js', 'case 99'), [],
     'effect-sprites.js adds no case 99 either (prose may name it; code must not)');
-  assert.deepEqual(codeTokenLines('src/packs/rop4/render/effect-sprites.js', 'op101('), [], 'no op101 image path in code (prose only)');
+  assert.deepEqual(codeTokenLines('src/packs/rop4/presentation/render/effect-sprites.js', 'op101('), [], 'no op101 image path in code (prose only)');
 });
 
 test('rop4 effect-renderer: VM banks these as effect records with no pixel consumer of its own', () => {
-  const vm = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'core', 'vm.js'), 'utf8');
+  const vm = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'application', 'vm.js'), 'utf8');
   for (const t of ["type: 'effectImage'", "type: 'focusLine'", "type: 'battleCheck'", "type: 'iconImage'"]) {
     assert.ok(vm.includes(t), `vm banks ${t} records`);
   }
@@ -2147,7 +2147,7 @@ test('rop4 effect-renderer: VM banks these as effect records with no pixel consu
 /* ---------------- 5. the pin, rewritten forward: 2 draw in boot, 26 at the renderer ---------------- */
 
 test('rop4 effect-renderer: 2 draw in boot (popup + focus), the 24 event sprites draw at the renderer (rop4-spritedef-build)', async () => {
-  const { createRoP4Boot } = await import("../../../src/packs/rop4/host/boot.js");
+  const { createRoP4Boot } = await import("../../../src/packs/rop4/adapters/boot.js");
   const fetchJson = async (p) => JSON.parse(
     fs.readFileSync(path.join(ROOT, 'public', 'assets4', p), 'utf8'));
   globalThis.ImageData = globalThis.ImageData ?? class {
@@ -2184,7 +2184,7 @@ function countPaintedRgba(rgba, count) {
 }
 
 async function cgMap() {
-  const { createRoP4Boot } = await import("../../../src/packs/rop4/host/boot.js");
+  const { createRoP4Boot } = await import("../../../src/packs/rop4/adapters/boot.js");
   const fetchJson = async (p) => JSON.parse(
     fs.readFileSync(path.join(ROOT, 'public', 'assets4', p), 'utf8'));
   const boot = await createRoP4Boot({ fetchJson, canvas: null });
@@ -2216,7 +2216,7 @@ function assertBufferExact(target, sprite, x, y) {
 }
 
 test('rop4 effect-renderer: df2124 child 1 is 373 painted pixels under pack-4 black-opaque', async () => {
-  const { expandStagedChild } = await import("../../../src/packs/rop4/render/images.js");
+  const { expandStagedChild } = await import("../../../src/packs/rop4/presentation/render/images.js");
   const {
     layoutRoP4ItemPopup,
     popupIconPlacement,
@@ -2226,8 +2226,8 @@ test('rop4 effect-renderer: df2124 child 1 is 373 painted pixels under pack-4 bl
   const {
     compositePopupIcon,
     countRop4PaintedPixels,
-  } = await import("../../../src/packs/rop4/render/layout-helpers.js");
-  const { createRoP4Boot } = await import("../../../src/packs/rop4/host/boot.js");
+  } = await import("../../../src/packs/rop4/presentation/render/layout-helpers.js");
+  const { createRoP4Boot } = await import("../../../src/packs/rop4/adapters/boot.js");
   const fetchJson = async (p) => JSON.parse(
     fs.readFileSync(path.join(ROOT, 'public', 'assets4', p), 'utf8'));
   const boot = await createRoP4Boot({ fetchJson, canvas: null });
@@ -2281,7 +2281,7 @@ test('rop4 effect-renderer: the collect card is the HUD frame\'s, not a room-fra
     constructor(w, h) { this.width = w; this.height = h; this.data = new Uint8ClampedArray(w * h * 4); }
   };
   try {
-    const { createRoP4Boot } = await import("../../../src/packs/rop4/host/boot.js");
+    const { createRoP4Boot } = await import("../../../src/packs/rop4/adapters/boot.js");
     const { resolvePopupIconPixels } = await import("../../helpers/rop4-itempopup.js");
     const fetchJson = async (p) => JSON.parse(
       fs.readFileSync(path.join(ROOT, 'public', 'assets4', p), 'utf8'));
@@ -2325,8 +2325,8 @@ test('rop4 effect-renderer: ops 20/21 paint at the reversed origin (df1495_0 chi
     resolveEvtSprChild,
     compositeEffectSprite,
     describeEffectSpriteDraw,
-  } = await import("../../../src/packs/rop4/render/effect-sprites.js");
-  const { countRop4PaintedPixels } = await import("../../../src/packs/rop4/render/layout-helpers.js");
+  } = await import("../../../src/packs/rop4/presentation/render/effect-sprites.js");
+  const { countRop4PaintedPixels } = await import("../../../src/packs/rop4/presentation/render/layout-helpers.js");
   const cg = await cgMap();
   // Live words (caller-read, never baked): X0 = 50 + 4*10 = 90
   // (@0x81218/@0x811f4/@0x81230); Y0 = 100 + 20 = 120
@@ -2377,8 +2377,8 @@ test('rop4 effect-renderer: ops 20/21 child mask (action 0x26 -> 6, df1491_0: 1,
     evtSprChildIndex,
     resolveEvtSprChild,
     compositeEffectSprite,
-  } = await import("../../../src/packs/rop4/render/effect-sprites.js");
-  const { countRop4PaintedPixels } = await import("../../../src/packs/rop4/render/layout-helpers.js");
+  } = await import("../../../src/packs/rop4/presentation/render/effect-sprites.js");
+  const { countRop4PaintedPixels } = await import("../../../src/packs/rop4/presentation/render/layout-helpers.js");
   const cg = await cgMap();
   const child = evtSprChildIndex(0x26, cg.pixels.get('df1491_0').children.length);
   assert.equal(child, 6, '0x26 & 0x1f = 6 (@0xca00c, not the raw byte)');
@@ -2401,12 +2401,12 @@ test('rop4 effect-renderer: op93 paints the live centre (df1493_0 child 0: 2,312
     focusChildIndex,
     resolveFocusChild,
     compositeEffectSprite,
-  } = await import("../../../src/packs/rop4/render/effect-sprites.js");
+  } = await import("../../../src/packs/rop4/presentation/render/effect-sprites.js");
   const {
     readRoP4DisplayLive,
     displayHalves,
     countRop4PaintedPixels,
-  } = await import("../../../src/packs/rop4/render/layout-helpers.js");
+  } = await import("../../../src/packs/rop4/presentation/render/layout-helpers.js");
   const cg = await cgMap();
   // Display halves read live (paint arg -> canvas -> registry); origin
   // halves structurally 0 (no scroll layer on the host paint path).
@@ -2447,8 +2447,8 @@ test('rop4 effect-renderer: op25 paints both arms (slot0 df1572_0: 2,421; slot1 
     eyeChildIndex,
     resolveEyeRow,
     compositeEffectSprite,
-  } = await import("../../../src/packs/rop4/render/effect-sprites.js");
-  const { countRop4PaintedPixels } = await import("../../../src/packs/rop4/render/layout-helpers.js");
+  } = await import("../../../src/packs/rop4/presentation/render/effect-sprites.js");
+  const { countRop4PaintedPixels } = await import("../../../src/packs/rop4/presentation/render/layout-helpers.js");
   const cg = await cgMap();
   const halves = (match140) => ({ d2: 0, d4: 0, d6: 400, d8: 240, match140 });
   // Main arm ([0x140]==0): X = 0+400-0x69 = 295; Y = 0+0x11+(240>>1) = 137.
@@ -2508,7 +2508,7 @@ test('rop4 effect-renderer: op93 + op25 gates fail closed (0xff / 0 / missing na
     eyeRecordGate,
     eyeChildIndex,
     resolveEyeRow,
-  } = await import("../../../src/packs/rop4/render/effect-sprites.js");
+  } = await import("../../../src/packs/rop4/presentation/render/effect-sprites.js");
   assert.equal(focusRecordGate(0xff), false, 'free arm (0xff @0x80a84) draws nothing');
   assert.throws(() => focusChildIndex(4, 4), /staged count 4/, 'focus child past count names it');
   assert.equal(eyeRecordGate({ flagF7: 0, cell10C: 0 }), false, 'both gates zero draws nothing');
@@ -2525,11 +2525,11 @@ test('rop4 effect-renderer: positions follow the live display (no baked origin)'
   const {
     focusScreenPos,
     eyeScreenPos,
-  } = await import("../../../src/packs/rop4/render/effect-sprites.js");
+  } = await import("../../../src/packs/rop4/presentation/render/effect-sprites.js");
   const {
     readRoP4DisplayLive,
     displayHalves,
-  } = await import("../../../src/packs/rop4/render/layout-helpers.js");
+  } = await import("../../../src/packs/rop4/presentation/render/layout-helpers.js");
   // Precedence: explicit arg -> canvas -> fallback; nothing baked.
   assert.deepEqual({ ...readRoP4DisplayLive({ displayW: 800, displayH: 480, canvasW: 400, canvasH: 240, fallbackW: 1, fallbackH: 1 }) },
     { w: 800, h: 480 }, 'explicit arg wins');
@@ -2549,7 +2549,7 @@ test('rop4 effect-renderer: positions follow the live display (no baked origin)'
   // The module holds no display literals in code (comments excluded):
   // a baked 400/240 anywhere in the math would be correct on exactly
   // one device.
-  const code = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'render', 'effect-sprites.js'), 'utf8');
+  const code = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'presentation', 'render', 'effect-sprites.js'), 'utf8');
   const baked = [];
   code.split('\n').forEach((line, i) => {
     const stripped = line.split('//')[0].trim();
@@ -2567,9 +2567,9 @@ test('rop4 effect-renderer: boot focus paints buffer-exact and counts the child 
     constructor(w, h) { this.width = w; this.height = h; this.data = new Uint8ClampedArray(w * h * 4); }
   };
   try {
-    const { createRoP4Boot } = await import("../../../src/packs/rop4/host/boot.js");
-    const { resolveFocusChild } = await import("../../../src/packs/rop4/render/effect-sprites.js");
-    const { countRop4PaintedPixels } = await import("../../../src/packs/rop4/render/layout-helpers.js");
+    const { createRoP4Boot } = await import("../../../src/packs/rop4/adapters/boot.js");
+    const { resolveFocusChild } = await import("../../../src/packs/rop4/presentation/render/effect-sprites.js");
+    const { countRop4PaintedPixels } = await import("../../../src/packs/rop4/presentation/render/layout-helpers.js");
     const fetchJson = async (p) => JSON.parse(
       fs.readFileSync(path.join(ROOT, 'public', 'assets4', p), 'utf8'));
     let held = null;
@@ -2621,7 +2621,7 @@ test('rop4 effect-renderer: boot focus paints buffer-exact and counts the child 
 });
 
 test('[P4-C29] boot paints the VM\'s DrawEffSprite record on the room surface, with no battle gate; the event layer takes it when told', async () => {
-  const { createRoP4Boot } = await import("../../../src/packs/rop4/host/boot.js");
+  const { createRoP4Boot } = await import("../../../src/packs/rop4/adapters/boot.js");
   const fetchJson = async (p) => JSON.parse(
     fs.readFileSync(path.join(ROOT, 'public', 'assets4', p), 'utf8'));
   globalThis.ImageData = globalThis.ImageData ?? class {
@@ -2655,12 +2655,12 @@ test('[P4-C29] boot paints the VM\'s DrawEffSprite record on the room surface, w
   s.evtSprDraw4 = null;
   assert.equal((await boot.paintSceneFrame({})).evtSpr, null, 'op18 FreeAllSpr: nothing drawn');
   // the retired hook read the VM's effectImage effects; the VM owns the slots now (vm-rop4 evtSpr4 / evtSprDraw4)
-  const src = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'boot.js'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'adapters', 'boot.js'), 'utf8');
   assert.ok(!src.includes("e?.type === 'effectImage'"), 'boot reads no effectImage effect');
 });
 
 test('rop4 effect-renderer: boot eye fails closed naming [0x10C]; applied:false parks nothing', async () => {
-  const { createRoP4Boot } = await import("../../../src/packs/rop4/host/boot.js");
+  const { createRoP4Boot } = await import("../../../src/packs/rop4/adapters/boot.js");
   const fetchJson = async (p) => JSON.parse(
     fs.readFileSync(path.join(ROOT, 'public', 'assets4', p), 'utf8'));
   const boot = await createRoP4Boot({ fetchJson, canvas: null });
@@ -2701,7 +2701,7 @@ function synthMap394(id, funcHex) {
 
 /** Synthetic single-op map reusing the REAL scene-64 string bank bytes. */
 async function textUnitMap394(id, funcHex) {
-  const { loadRoP4Scenario } = await import("../../../src/packs/rop4/core/scenario.js");
+  const { loadRoP4Scenario } = await import("../../../src/packs/rop4/domain/scenario.js");
   const scenario = loadRoP4Scenario(JSON.parse(fs.readFileSync(SCENARIO_FILE_394, 'utf8')));
   return {
     id,
@@ -2714,7 +2714,7 @@ async function textUnitMap394(id, funcHex) {
 }
 
 async function freshSession394(maps) {
-  const { RoP4GameSession } = await import("../../../src/packs/rop4/core/vm.js");
+  const { RoP4GameSession } = await import("../../../src/packs/rop4/application/vm.js");
   return new RoP4GameSession({
     maps,
     sprites: [],
@@ -2725,8 +2725,8 @@ async function freshSession394(maps) {
 }
 
 test('rop4 effect-renderer: VM/marker protocol is one shared pair (no drift)', async () => {
-  const vm = await import("../../../src/packs/rop4/core/vm.js");
-  const fx = await import("../../../src/packs/rop4/render/effect-sprites.js");
+  const vm = await import("../../../src/packs/rop4/application/vm.js");
+  const fx = await import("../../../src/packs/rop4/presentation/render/effect-sprites.js");
   assert.equal(vm.ROP4_EVM394_CENTRE, fx.EVM394_CENTRE, 'centre marker identical both sides');
   assert.equal(vm.ROP4_EVM394_CENTRE_FACE, fx.EVM394_CENTRE_FACE, 'centreFace marker identical both sides');
   assert.equal(vm.ROP4_EVM394_CENTRE, 'centre', 'centre wire value pinned');
@@ -2738,11 +2738,11 @@ test('rop4 effect-renderer: evm394LiveBase resolves live, moves with the device,
     evm394LiveBase,
     EVM394_CENTRE,
     EVM394_CENTRE_FACE,
-  } = await import("../../../src/packs/rop4/render/effect-sprites.js");
+  } = await import("../../../src/packs/rop4/presentation/render/effect-sprites.js");
   const {
     readRoP4DisplayLive,
     displayHalves,
-  } = await import("../../../src/packs/rop4/render/layout-helpers.js");
+  } = await import("../../../src/packs/rop4/presentation/render/layout-helpers.js");
   const small = displayHalves(readRoP4DisplayLive({ canvasW: 400, canvasH: 240, fallbackW: 1, fallbackH: 1 }), 0, 0);
   const big = displayHalves(readRoP4DisplayLive({ displayW: 800, displayH: 480, fallbackW: 1, fallbackH: 1 }), 0, 0);
   // Writers 2/3/4 value: s16[disp+0xa]+(s16[disp+0xe]>>1) = 0+(W>>1).
@@ -2758,7 +2758,7 @@ test('rop4 effect-renderer: evm394LiveBase resolves live, moves with the device,
 });
 
 test('rop4 effect-renderer: stepEvm3BE carries the exact normal-arm bounds', async () => {
-  const { stepEvm3BE } = await import("../../../src/packs/rop4/render/effect-sprites.js");
+  const { stepEvm3BE } = await import("../../../src/packs/rop4/presentation/render/effect-sprites.js");
   assert.equal(stepEvm3BE(0), 1, 'seed 0 steps to 1 (first draw after BattleStart reads 0)');
   assert.equal(stepEvm3BE(4), 5, '+1 iff <= 4 (strhle @0x81708 taken)');
   assert.equal(stepEvm3BE(5), 5, 'saturates at 5 (strhle not taken past 4)');
@@ -2853,7 +2853,7 @@ test('rop4 effect-renderer: op67 marks centreFace off-skip only; op66 never mark
  * Status: RED-BY-DESIGN. The four `*_lands_with_diff` tests below drive the
  * live VM and FAIL today (fail-closed halt naming the native case address);
  * they pass unchanged once the `endingops.md` VM diff lands in
- * `src/packs/rop4/core/vm.js`. Everything else in this file is GREEN today:
+ * `src/packs/rop4/application/vm.js`. Everything else in this file is GREEN today:
  * native case addresses, widths, corpus operand fingerprints, and the static
  * drain measurement (blocker sets replayed from the rop4-drain model, no VM).
  *
@@ -3368,7 +3368,7 @@ test('rop4 endingops: [P4-C08] a shipped death roll (scene 58 F1) and the normal
  * (cond bank @ interp+0x18) -> `Interpreter::doEvent @0x9fc94` (no-op aux
  * advance @0x9fcd0 via `onInitEvent @0x7ddc4` = 0; walk @0x9fd04+;
  * predicates via `onCondition @0x8ba6c`), closing the H1/H2 fork as H1
- * (cond index) with a per-scene bound (see `src/packs/rop4/core/events.js` for
+ * (cond index) with a per-scene bound (see `src/packs/rop4/domain/events.js` for
  * the address-per-step note), then proves it against the whole corpus:
  * every door/zone/colAni of every scene's own map resolved against that
  * scene's cond bank (2885 placements: 2349 chunk / 536 dangle, tallies

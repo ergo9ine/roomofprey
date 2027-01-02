@@ -14,7 +14,7 @@
 // land in `.analysis/parity-audit/pack<N>/invariants.json`.
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { decodeItemSave, encodeItemSave } from '../../src/packs/rop3/core/saves.js';
+import { decodeItemSave, encodeItemSave } from '../../src/packs/rop3/domain/saves.js';
 import {
   checkInvariantCanaryHelpers,
   runPack1NodeInvariants,

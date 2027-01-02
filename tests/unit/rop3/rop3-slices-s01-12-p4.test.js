@@ -1,17 +1,17 @@
 // Consolidated unit suite (23 source files): tests/unit/rop3/rop3-slices-s01-12-p4.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { createRoP3AudioAdapter } from '../../../src/packs/rop3/core/audio-policy.js';
-import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
-import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import { paintRoP3HfText } from '../../../src/packs/rop3/render/mainmenu.js';
-import { gameMenuActOutcome, isMovingPaperMot, ROP3_GM_TD_PAGES, ROP3_HELP_TD_PAGE_OUT, rop3HelpKey, rop3HelpPageScroll, rop3HelpTap } from '../../../src/packs/rop3/render/menu.js';
-import { paintRoP3NotebookOps } from '../../../src/packs/rop3/render/notebook.js';
-import { layoutRoP3HfText, layoutRoP3Text, rope3LineCount } from '../../../src/packs/rop3/render/text.js';
-import { loadShellTexts } from '../../../src/packs/rop3/resources/texts.js';
-import { loadTouchLayouts } from '../../../src/packs/rop3/resources/touch-layout.js';
-import { createRoP3FrontAdapter, createRoP3TitleAdapter } from '../../../src/packs/rop3/ui/index.js';
-import { createRoP3QuickSaveMachine, SAVE_STATE, SAVE_STEP } from '../../../src/packs/rop3/ui/quicksave.js';
-import { getRop3RendererForCanvas } from '../../../src/packs/rop3/render/index.js';
+import { createRoP3AudioAdapter } from '../../../src/packs/rop3/application/audio-policy.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/adapters/boot.js';
+import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/domain/patches/policy.js';
+import { paintRoP3HfText } from '../../../src/packs/rop3/presentation/render/main-menu.js';
+import { gameMenuActOutcome, isMovingPaperMot, ROP3_GM_TD_PAGES, ROP3_HELP_TD_PAGE_OUT, rop3HelpKey, rop3HelpPageScroll, rop3HelpTap } from '../../../src/packs/rop3/presentation/render/menu.js';
+import { paintRoP3NotebookOps } from '../../../src/packs/rop3/presentation/render/notebook.js';
+import { layoutRoP3HfText, layoutRoP3Text, rope3LineCount } from '../../../src/packs/rop3/presentation/render/text.js';
+import { loadShellTexts } from '../../../src/packs/rop3/domain/data/texts.js';
+import { loadTouchLayouts } from '../../../src/packs/rop3/domain/data/touch-layout.js';
+import { createRoP3FrontAdapter, createRoP3TitleAdapter } from '../../../src/packs/rop3/presentation/ui/index.js';
+import { createRoP3QuickSaveMachine, SAVE_STATE, SAVE_STEP } from '../../../src/packs/rop3/presentation/ui/quick-save.js';
+import { getRop3RendererForCanvas } from '../../../src/packs/rop3/presentation/render/index.js';
 import { ASCII_BASELINE_SHIFT, createBitmapFont } from '../../../src/platform/classic/font.js';
 import { createRop3HostContext } from '../../helpers/rop3-host-test-harness.js';
 import { createRoP3RepaintHost } from '../../helpers/rop3-s04-host-repaint.js';
@@ -280,7 +280,7 @@ async function driveUntil(pred, maxFrames, label) {
 const { bootPack3 } = await import("../../../src/packs/rop3/index.js?__m=0");
 await bootPack3();
 
-const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/render/mainmenu.js");
+const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/presentation/render/main-menu.js");
 
 test('S07-19: Cold digit 3 on title Options faults CSV_getByte and does not continue', async () => {
   await driveUntil(() => canvas.dataset.rop3TitlePhase === 'title', 600, 'title mounted');
@@ -1018,7 +1018,7 @@ test('HF anchor-1 centring bounds per-line measurement with HF_GetWidth2 (shippe
 });
 
 test('notebook module preserves its public API without leaking private paintNbPage', async () => {
-  const notebook = await import("../../../src/packs/rop3/render/notebook.js");
+  const notebook = await import("../../../src/packs/rop3/presentation/render/notebook.js");
   assert.equal('paintNbPage' in notebook, false, 'paintNbPage must remain private to notebook.js');
 });
 
@@ -1220,8 +1220,8 @@ test('page-27 touches: 15001 selects/confirms 예, 15002 selects/confirms 아니
 });
 
 test('QuitMenu_Render paints with native background, paper, subtitle, outlined answer, and CMEff cursor', async () => {
-  const { describeRoP3QuitMenuNative, ROP3_QUITMENU_NATIVE: N } = await import("../../../src/packs/rop3/render/startmenu.js");
-  const { createPaperMachine } = await import("../../../src/packs/rop3/render/menu.js");
+  const { describeRoP3QuitMenuNative, ROP3_QUITMENU_NATIVE: N } = await import("../../../src/packs/rop3/presentation/render/start-menu.js");
+  const { createPaperMachine } = await import("../../../src/packs/rop3/presentation/render/menu.js");
   const paper = createPaperMachine({ inGame: () => false });
   paper.changePaperState(0x11);
   const maxFrame = (key) => (key === 'TITLE' ? 5 : key === 'GMP' ? 2 : key === 'CMEFF' ? 3 : 1);
@@ -1271,10 +1271,10 @@ test('adapter tick drives titleNative.paintQuit when in quitmenu phase', { skip:
 });
 
 test('QuitMenu prompt centers via HF_DrawTextAnchorH2 @0x68154..0x68170 (shipped prompt origin 65 and wrapped lines)', async () => {
-  const { describeRoP3QuitMenuNative } = await import("../../../src/packs/rop3/render/startmenu.js");
-  const { paintRoP3HfPage } = await import("../../../src/packs/rop3/render/mainmenu.js");
-  const { createPaperMachine } = await import("../../../src/packs/rop3/render/menu.js");
-  const { layoutRoP3Text } = await import("../../../src/packs/rop3/render/text.js");
+  const { describeRoP3QuitMenuNative } = await import("../../../src/packs/rop3/presentation/render/start-menu.js");
+  const { paintRoP3HfPage } = await import("../../../src/packs/rop3/presentation/render/main-menu.js");
+  const { createPaperMachine } = await import("../../../src/packs/rop3/presentation/render/menu.js");
+  const { layoutRoP3Text } = await import("../../../src/packs/rop3/presentation/render/text.js");
 
   const paper = createPaperMachine({ inGame: () => false });
   paper.changePaperState(0x11);
@@ -1731,7 +1731,7 @@ after(() => setActiveRoP3PatchPolicy(null));
  */
 
 
-const appSource = fs.readFileSync(new URL('../src/packs/rop3/host/frame-loop.js', __TESTS_URL), 'utf8');
+const appSource = fs.readFileSync(new URL('../src/packs/rop3/adapters/frame-loop.js', __TESTS_URL), 'utf8');
 
 function makeAdapter() {
   const players = [];
@@ -2585,7 +2585,7 @@ test('S08-05: Closing GameMenu over a selection preserves live frame period and 
  *  The port captured the popup text before its pump ticked the save machine,
  *  leaving the done text one render late. This test runs the real host
  *  (SysMenu_ProcessSave gate + rop3GameMenuSlice) over the production
- *  QuickSave machine (`src/packs/rop3/ui/quicksave.js`).
+ *  QuickSave machine (`src/packs/rop3/presentation/ui/quick-save.js`).
  */
 
 
@@ -3135,8 +3135,8 @@ test('S08-V01-STALE-ACT: supersedePendingTouch voids the retained point (machine
  *  host installs that hook into session.world3Hooks.
  */
 
-const WORLD_INPUT_LANE = new URL('../src/packs/rop3/host/world-input.js', __TESTS_URL);
-const SESSION_BRIDGE_LANE = new URL('../src/packs/rop3/host/session-bridge.js', __TESTS_URL);
+const WORLD_INPUT_LANE = new URL('../src/packs/rop3/adapters/world-input.js', __TESTS_URL);
+const SESSION_BRIDGE_LANE = new URL('../src/packs/rop3/adapters/session-bridge.js', __TESTS_URL);
 
 function runHook(cells) {
   const calls = [];

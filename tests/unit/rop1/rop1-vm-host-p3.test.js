@@ -2,42 +2,42 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { withTempDir } from '../../../scripts/lib/node-resources.mjs';
-import { isUnconfirmedChoiceSnapshot, shortMenuLeafFor } from '../../../src/packs/rop1/core/native-choice-host.js';
-import { trackNativeNotebookColor } from '../../../src/packs/rop1/core/native-notebook-color.js';
-import { createPack1NativeRandom } from '../../../src/packs/rop1/core/native-random.js';
-import { armCombineSlot, combineItems, disassembleItem, disassemblyFor, findRecipe, isRoomIdle, movePlayerCursor, pickUseSlot, recipeCountForMixCode, recipeIdForMixCode } from '../../../src/packs/rop1/core/player-actions.js';
+import { isUnconfirmedChoiceSnapshot, shortMenuLeafFor } from '../../../src/packs/rop1/domain/native-choice-state.js';
+import { trackNativeNotebookColor } from '../../../src/packs/rop1/domain/native-notebook-color.js';
+import { createPack1NativeRandom } from '../../../src/packs/rop1/domain/native-random.js';
+import { armCombineSlot, combineItems, disassembleItem, disassemblyFor, findRecipe, isRoomIdle, movePlayerCursor, pickUseSlot, recipeCountForMixCode, recipeIdForMixCode } from '../../../src/packs/rop1/application/player-actions.js';
 import { PACK1_NATIVE_MAX_RANK_SECONDS } from '../../../src/platform/classic/profile.js';
 import { getSwitchEvent, getSwitchKeyword, getSwitchQuest, insertItem, setSwitchChar, setSwitchEvent, setSwitchKeyword, setSwitchQuest } from '../../../src/platform/classic/state.js';
-import { GameSession, NEW_GAME_MAP_ID, playerMoveStep, TIMER_EVENT_BIT } from '../../../src/packs/rop1/core/vm.js';
+import { GameSession, NEW_GAME_MAP_ID, playerMoveStep, TIMER_EVENT_BIT } from '../../../src/packs/rop1/application/vm.js';
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
-import { createMiniGameController as __imp_2_createMiniGameController } from '../../../src/packs/rop1/minigames/controller.js';
-import { createMiniGame, createMiniGameController as __imp_3_createMiniGameController } from '../../../src/packs/rop1/minigames/index.js';
-import { wallKeyAction, wallMove } from '../../../src/packs/rop1/minigames/input.js';
-import { MiniGameSession } from '../../../src/packs/rop1/minigames/session.js';
-import { mountMiniGame } from '../../../src/packs/rop1/minigames/view.js';
-import { ROP2_VIEWPORT, rop2MapView } from '../../../src/packs/rop2/render/room.js';
+import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { createMiniGameController as __imp_2_createMiniGameController } from '../../../src/packs/rop1/presentation/minigames/controller.js';
+import { createMiniGame, createMiniGameController as __imp_3_createMiniGameController } from '../../../src/packs/rop1/presentation/minigames/index.js';
+import { wallKeyAction, wallMove } from '../../../src/packs/rop1/domain/minigames/input.js';
+import { MiniGameSession } from '../../../src/packs/rop1/domain/minigames/session.js';
+import { mountMiniGame } from '../../../src/packs/rop1/presentation/minigames/view.js';
+import { ROP2_VIEWPORT, rop2MapView } from '../../../src/packs/rop2/presentation/render/room.js';
 import { blendNativeScreenImageClipInBuffer, paintNativeAlphaRect, paintNativeScreenImageClip, SCREEN5_LUT } from '../../../src/platform/classic/native-alpha.js';
-import { gameOverPlan, paintGameOverPlan } from '../../../src/packs/rop1/render/native-gameover.js';
+import { gameOverPlan, paintGameOverPlan } from '../../../src/packs/rop1/presentation/render/native-game-over.js';
 import { HUD_CENTER_CLIPS, HUD_OUTER_BANDS, planHudForSnapshot, ROP1_HUD_DESCRIPTOR } from '../../../src/platform/classic/native-hud.js';
-import { buildKeywordOverviewOps, overviewCommitValid, paintOverviewPreview } from '../../../src/packs/rop1/render/native-menu-overview.js';
-import { paintNativeMenu } from '../../../src/packs/rop1/render/native-menu.js';
-import { createRecordingAdapter, keywordMenuPlan, paintPlan } from '../../../src/packs/rop1/render/native-secondary-menu.js';
+import { buildKeywordOverviewOps, overviewCommitValid, paintOverviewPreview } from '../../../src/packs/rop1/presentation/render/native-menu-overview.js';
+import { paintNativeMenu } from '../../../src/packs/rop1/presentation/render/native-menu.js';
+import { createRecordingAdapter, keywordMenuPlan, paintPlan } from '../../../src/packs/rop1/presentation/render/native-secondary-menu.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { overlayForSnapshot } from '../../../src/platform/classic/scene.js';
 import { VIEWPORT, viewportGeometry, worldToScreen } from '../../../src/platform/classic/viewport.js';
 import { groupChildren, loadManifest } from '../../../src/resources/assets.js';
 import { getCombinationInput, getCombinationResult, getItemMixIdx, getKeywordCategory, getUiText, loadCatalogs } from '../../../src/resources/catalogs.js';
 import { directionParts, loadSprites } from '../../../src/resources/sprites.js';
-import { QUICK_SLOT, RUN_SLOT, saveGame } from '../../../src/packs/rop1/core/saves.js';
-import { isOrdinaryPopupAckEvent } from '../../../src/packs/rop1/ui/native-acquisition.js';
-import { createNativeChoice } from '../../../src/packs/rop1/ui/native-choice.js';
-import { createNativeGameOver } from '../../../src/packs/rop1/ui/native-gameover.js';
-import { createNativeMenu, NATIVE_MENU, resolveMenuAction } from '../../../src/packs/rop1/ui/native-menu.js';
-import * as quick from '../../../src/packs/rop1/ui/native-quicksave.js';
-import { advanceOwner, arrowLines, createCharacterList, createKeywordDetail, createKeywordMenu, createMenuOwner, isLiveFor, keywordDetailKey, keywordDetailTouch, keywordKey, keywordTouch, restampState } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
-import { stageAndCommitTerminalPlan } from '../../../src/packs/rop1/ui/native-terminal-compositor.js';
-import { createNativeTitleMenu } from '../../../src/packs/rop1/ui/native-title-menu.js';
+import { QUICK_SLOT, RUN_SLOT, saveGame } from '../../../src/packs/rop1/application/saves.js';
+import { isOrdinaryPopupAckEvent } from '../../../src/packs/rop1/presentation/ui/native-acquisition.js';
+import { createNativeChoice } from '../../../src/packs/rop1/presentation/ui/native-choice.js';
+import { createNativeGameOver } from '../../../src/packs/rop1/presentation/ui/native-game-over.js';
+import { createNativeMenu, NATIVE_MENU, resolveMenuAction } from '../../../src/packs/rop1/presentation/ui/native-menu.js';
+import * as quick from '../../../src/packs/rop1/presentation/ui/native-quick-save.js';
+import { advanceOwner, arrowLines, createCharacterList, createKeywordDetail, createKeywordMenu, createMenuOwner, isLiveFor, keywordDetailKey, keywordDetailTouch, keywordKey, keywordTouch, restampState } from '../../../src/packs/rop1/presentation/ui/native-secondary-menu.js';
+import { stageAndCommitTerminalPlan } from '../../../src/packs/rop1/presentation/ui/native-terminal-compositor.js';
+import { createNativeTitleMenu } from '../../../src/packs/rop1/presentation/ui/native-title-menu.js';
 import { nativeAlpha565 } from '../../../tools/rop-audit/rop1-alpha-cpu-audit.mjs';
 import { extractHostFunctions } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
 import { createSoftwareCanvas, runCpuJob } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
@@ -46,7 +46,7 @@ import { extractRoomHost, loadRoomModules, makeRecordingRenderer, makeRoomHost }
 import { createRasterMiniEnvironment } from '../../../tools/rop-audit/rop1-ui-cpu-audit.mjs';
 import { parse as __imp_0_parse } from 'acorn';
 import { parse as __imp_1_parse } from 'espree';
-import { keyActionFor } from '../../../src/packs/rop1/host/input-router.js';
+import { keyActionFor } from '../../../src/packs/rop1/adapters/input-router.js';
 import { createRop1HostContext, disposeRop1HostContext, makeStubCanvas, makeStubRenderer, readRop1HostFile, readRop1HostSources } from '../../helpers/rop1-host-test-harness.js';
 import { menuDocument } from '../../helpers/s11-menu-dom.js';
 import assert from 'node:assert/strict';
@@ -476,7 +476,7 @@ const rec1 = sprites.get('s/REC1'), rec0 = sprites.get('s/REC0');
 const maximum = rec1.parsed.sequences[1].frameCount;
 assert.equal(maximum, 8, 'recovered REC1 seq1, not an invented animation length');
 test('actual app supplies the loaded REC1 length only for Pack1 sky gameover', () => {
-  const lane = readRop1HostFile('src/packs/rop1/host/choice-terminal.js');
+  const lane = readRop1HostFile('src/packs/rop1/adapters/choice-terminal.js');
   const ast = parse(lane, { ecmaVersion: 'latest', sourceType: 'module' });
   const owner = ast.body.find(n => n.type === 'FunctionDeclaration' && n.id.name === 'createGameOverOwner');
   assert.ok(owner, 'createGameOverOwner lane function');
@@ -3293,7 +3293,7 @@ test('queued owner guard also rejects old loader input when the early loader gua
 });
 
 test('negative control removing both loader and queued-owner guards leaks OK into the destination', async () => {
-  const worldLane = readRop1HostFile('src/packs/rop1/host/world-input.js');
+  const worldLane = readRop1HostFile('src/packs/rop1/adapters/world-input.js');
   assert.ok(worldLane.includes('live.gamePack?.id === 1 && inputSnap.wait === \'loader\''),
     'production seam: early loader input guard exists to be bypassed below');
   // Simulation: a non-Pack-1 session skips both the early guard and the
@@ -3308,7 +3308,7 @@ test('negative control removing both loader and queued-owner guards leaks OK int
 });
 
 test('negative control dropping loader reveal receipt reproduces a one-frame late direct-C0 textbox', async () => {
-  const lane = readRop1HostFile('src/packs/rop1/host/frame-loop.js');
+  const lane = readRop1HostFile('src/packs/rop1/adapters/frame-loop.js');
   assert.ok(lane.includes('dialogueReadyAtRenderStart === true'), 'production seam: loader reveal receipt');
   // Without the receipt the reveal reads dialogueAtTickStart; a dialogue
   // born after tick start (direct-C0 destination) therefore stays blank.
@@ -3317,7 +3317,7 @@ test('negative control dropping loader reveal receipt reproduces a one-frame lat
 });
 
 test('negative control using the first chain boundary wrongly requests an intermediate room render', async () => {
-  const lane = readRop1HostFile('src/packs/rop1/host/frame-loop.js');
+  const lane = readRop1HostFile('src/packs/rop1/adapters/frame-loop.js');
   assert.ok(lane.includes('loaderBoundaries.at(-1)'), 'production seam: last chain boundary wins');
   // Simulation: an incidental render request against the intermediate
   // loader-owned map records the same request the mutated code would make.
@@ -3330,7 +3330,7 @@ test('negative control using the first chain boundary wrongly requests an interm
 });
 
 test('negative control reverting same-map retirement inference suppresses the valid idle destination paint', async () => {
-  const lane = readRop1HostFile('src/packs/rop1/host/frame-loop.js');
+  const lane = readRop1HostFile('src/packs/rop1/adapters/frame-loop.js');
   assert.ok(lane.includes("const retiredEvent = eventRendered && snap.status === 'done' && isRoomIdle(snap);"),
     'production seam: same-map retirement inference');
   const h = make({ origin: '', sameMapEvent: true }); await h.step();
@@ -3962,7 +3962,7 @@ describe('mounted ID4/5 focused keyboard and pointer ACK ownership', () => {
   }
 });
 
-const minigamesLane = readRop1HostFile('src/packs/rop1/host/minigames.js');
+const minigamesLane = readRop1HostFile('src/packs/rop1/adapters/minigames.js');
 const modeExpressions = [...minigamesLane.matchAll(/^\s+nativeKeyRender: (.+),\r?$/gm)];
 assert.equal(modeExpressions.length, 1, 'one actual mount policy owns opt-in');
 const appMode = new Function('pack1', 'id', `return (${modeExpressions[0][1]});`);

@@ -15,7 +15,7 @@ import {
   createLocalFetch,
   createMemoryStorage,
 } from './dom-canvas-stub.js';
-import { getRop2RendererForCanvas } from '../../src/packs/rop2/render/index.js';
+import { getRop2RendererForCanvas } from '../../src/packs/rop2/presentation/render/index.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 

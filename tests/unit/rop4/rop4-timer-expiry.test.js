@@ -1,7 +1,7 @@
 /**
  * P4-A14 Pack 4 regression: the `timerExpiry` effect of the
  * `drawTimerDurThreshold` arm (`fireTimerDurThreshold` in
- * `src/packs/rop4/core/vm.js`) records `remainingMs` — the signed live
+ * `src/packs/rop4/application/vm.js`) records `remainingMs` — the signed live
  * remaining time (`GetCurRemainTime @0x91c44`, sampled by DrawTimer at
  * `@0x92258`) at the moment the threshold fires.
  *
@@ -22,9 +22,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { ROP4_PACK } from '../../../src/game/registry.js';
-import { timerOn, timerPause } from '../../../src/packs/rop4/core/clock.js';
-import { createRoP4PatchPolicy } from '../../../src/packs/rop4/core/patches/policy.js';
-import { RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
+import { timerOn, timerPause } from '../../../src/packs/rop4/domain/clock.js';
+import { createRoP4PatchPolicy } from '../../../src/packs/rop4/domain/patches/policy.js';
+import { RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
 
 const START_MS = 48316;
 const LIMIT_MS = 10000;

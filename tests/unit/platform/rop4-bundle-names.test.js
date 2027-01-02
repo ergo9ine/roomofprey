@@ -1,7 +1,7 @@
 /** P4-A11 — the canonical minified bundle must preserve frame class names.
  *
  *  Pack 4 dispatches at runtime on `constructor.name` (`hudFrame()` matches
- *  `'GameHud'` in src/packs/rop4/ui/frontmount.js; MenuFrame likewise).
+ *  `'GameHud'` in src/packs/rop4/presentation/ui/front-mount.js; MenuFrame likewise).
  *  Plain `minify: true` renames those classes (GameHud -> s0), leaving
  *  `fe.frame` present but the HUD controller offline; the canonical build
  *  must therefore keep names while retaining minification + splitting.

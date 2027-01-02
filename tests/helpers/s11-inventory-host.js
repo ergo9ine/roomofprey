@@ -1,10 +1,10 @@
 import fs from 'node:fs';
-import { GameSession } from '../../src/packs/rop1/core/vm.js';
+import { GameSession } from '../../src/packs/rop1/application/vm.js';
 import { insertItem, setSwitchChar } from '../../src/platform/classic/state.js';
 import { loadCatalogs, getProfileName } from '../../src/resources/catalogs.js';
-import { pickUseSlot, inspectItem, openTransferSlot, transferItemTo, clearMenuTuple } from '../../src/packs/rop1/core/player-actions.js';
-import * as menus from '../../src/packs/rop1/ui/native-menu.js';
-import { isNativeActivatableTarget } from '../../src/packs/rop1/ui/native-title-menu.js';
+import { pickUseSlot, inspectItem, openTransferSlot, transferItemTo, clearMenuTuple } from '../../src/packs/rop1/application/player-actions.js';
+import * as menus from '../../src/packs/rop1/presentation/ui/native-menu.js';
+import { isNativeActivatableTarget } from '../../src/packs/rop1/presentation/ui/native-title-menu.js';
 import { createRop1HostContext } from './rop1-host-test-harness.js';
 
 const json = name => JSON.parse(fs.readFileSync(new URL(`../../public/assets/${name}.json`, import.meta.url), 'utf8'));

@@ -1,16 +1,16 @@
 // Consolidated unit suite (4 source files): tests/unit/rop1/rop1-browser-p5.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { trackNativeNotebookColor } from '../../../src/packs/rop1/core/native-notebook-color.js';
-import { isRoomIdle } from '../../../src/packs/rop1/core/player-actions.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { buildSlateDrawList } from '../../../src/packs/rop1/minigames/slate.js';
-import { WALL_CROP } from '../../../src/packs/rop1/minigames/wall.js';
+import { trackNativeNotebookColor } from '../../../src/packs/rop1/domain/native-notebook-color.js';
+import { isRoomIdle } from '../../../src/packs/rop1/application/player-actions.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { buildSlateDrawList } from '../../../src/packs/rop1/domain/minigames/slate.js';
+import { WALL_CROP } from '../../../src/packs/rop1/domain/minigames/wall.js';
 import { paintNativeAlphaRect } from '../../../src/platform/classic/native-alpha.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { groupChildren, loadManifest, rgb565Of, stripPngTrns } from '../../../src/resources/assets.js';
-import { createOptionsMenu, OPTION_DEFAULTS, OPTION_FPS, optionsKey } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
-import { SPLASH_CADENCE_MS, SPLASH_COUNTER_LIMIT, splashTickDue } from '../../../src/packs/rop1/ui/native-startup-splash.js';
+import { createOptionsMenu, OPTION_DEFAULTS, OPTION_FPS, optionsKey } from '../../../src/packs/rop1/presentation/ui/native-secondary-menu.js';
+import { SPLASH_CADENCE_MS, SPLASH_COUNTER_LIMIT, splashTickDue } from '../../../src/packs/rop1/presentation/ui/native-startup-splash.js';
 import { createSoftwareCanvas } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
 import { readPack1ApkMember } from '../../../tools/rop-audit/rop1-opening-resource-fast-audit.mjs';
 import { createS14Browser } from '../../helpers/rop1-s14-browser.js';
@@ -683,7 +683,7 @@ test('S19-V01 browser: Chromium 60 Hz shipped new-game opening keeps native star
       const view = createRop1FlatView(c);
       globalThis.s19CadenceProbe = createProbe(c, view);
     };
-    import('/src/packs/rop1/ui/native-secondary-menu.js')
+    import('/src/packs/rop1/presentation/ui/native-secondary-menu.js')
       .then(module => { globalThis.OPTION_FPS = module.OPTION_FPS; })
       .catch(() => {});
   }, { flatViewSrc: createRop1FlatView.toString(), probeSrc: createS19CadenceProbe.toString() });
@@ -971,7 +971,7 @@ test('native ARM32 GBM palette rewrite and mode-0x10 zero-skip instructions + po
   assert.equal(guestElf.readUInt32LE(0x46d68), 0xe35c0000);
   assert.equal(guestElf.readUInt32LE(0x46d6c), 0x11c1c0b0);
 
-  for (const rel of ['src/resources/assets.js', 'tests/helpers/legacy-canvas2d-renderer.js', 'src/packs/rop1/minigames/view.js']) {
+  for (const rel of ['src/resources/assets.js', 'tests/helpers/legacy-canvas2d-renderer.js', 'src/packs/rop1/presentation/minigames/view.js']) {
     const src = readFileSync(resolve(ROOT, rel), 'utf8');
     assert.match(src, /Approved ROP1-B142 \(S20-01\)/, `missing marker in ${rel}`);
   }
@@ -1244,7 +1244,7 @@ test('ROP1-B143 (S20-02): ELF pins _knlGrpCreateImagePNG tRNS discard + 0xF81F k
   assert.equal(guestElf.readUInt32LE(0x34c44), 0xeb00addb); // bl #0x603b8 (MC_grpGetPixelFromRGB)
   assert.equal(guestElf.readUInt32LE(0x34c54), 0xeb00a7ca); // bl #0x5eb84 (MC_grpSetContext)
 
-  for (const rel of ['src/resources/assets.js', 'tests/helpers/legacy-canvas2d-renderer.js', 'src/packs/rop1/minigames/view.js']) {
+  for (const rel of ['src/resources/assets.js', 'tests/helpers/legacy-canvas2d-renderer.js', 'src/packs/rop1/presentation/minigames/view.js']) {
     const src = readFileSync(resolve(ROOT, rel), 'utf8');
     assert.match(src, /Approved ROP1-B143 \(S20-02\)/, `${rel} must carry the Approved ROP1-B143 (S20-02) marker`);
   }
@@ -1376,7 +1376,7 @@ test('ROP1-B143 (S20-02): live Wall minigame (mountMiniGame ID 0) shows darkened
         // and verify Pack 1 vs Pack 2 URL routing in Renderer.loadImage.
         const { Renderer: PageRenderer } = await import('/tests/helpers/legacy-canvas2d-renderer.js');
         const { paintNativeAlphaRect: pageDim } = await import('/src/platform/classic/native-alpha.js');
-        const { WALL_CROP: crop } = await import('/src/packs/rop1/minigames/wall.js');
+        const { WALL_CROP: crop } = await import('/src/packs/rop1/domain/minigames/wall.js');
         const { groupChildren: gc, loadManifest: lm } = await import('/src/resources/assets.js');
         const m1 = lm(await (await globalThis.fetch('/assets/manifest.json')).json());
         const pageRenderer = new PageRenderer(globalThis.document.createElement('canvas'));

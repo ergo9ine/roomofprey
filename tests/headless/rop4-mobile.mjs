@@ -43,7 +43,7 @@ import {
 // geometry is the app's OWN parametric model (DrawSelect @0x85f54 bands) —
 // imported READ-ONLY to aim a REAL touch gesture; the answer itself stays
 // product-side (commitSelect4/releaseSelect4 in the tap handler).
-import { rop4SelectOrigin, resolveRoP4SelectSlot } from '../../src/packs/rop4/render/dialogue.js';
+import { rop4SelectOrigin, resolveRoP4SelectSlot } from '../../src/packs/rop4/presentation/render/dialogue.js';
 
 /** Phone profile verbatim (packs 2/3 parity): 390x844, dsf 3, mobile+touch. */
 export const MOBILE_CONTEXT_OPTIONS = {

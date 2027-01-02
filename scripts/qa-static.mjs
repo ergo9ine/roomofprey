@@ -825,11 +825,11 @@ function checkManifestMedia(rawManifest) {
 
 function checkPlayerActionUiRefs(catalogs) {
   const rtgmCount = catalogs.rtgm.entries.length;
-  const paCode = readFileSync(join(ROOT, 'src', 'packs', 'rop1', 'core', 'player-actions.js'), 'utf8');
+  const paCode = readFileSync(join(ROOT, 'src', 'packs', 'rop1', 'application', 'player-actions.js'), 'utf8');
   const usedUiIds = new Set([...paCode.matchAll(/getUiText\(\s*catalogs\s*,\s*(\d+)\s*\)/g)].map((m) => Number(m[1])));
   for (const id of usedUiIds) {
     if (!Number.isInteger(id) || id < 0 || id >= rtgmCount) {
-      fail('assets', 'bad-rtgm-ref', 'src/packs/rop1/core/player-actions.js', `getUiText id ${id} outside rtgm 0..${rtgmCount - 1}`);
+      fail('assets', 'bad-rtgm-ref', 'src/packs/rop1/application/player-actions.js', `getUiText id ${id} outside rtgm 0..${rtgmCount - 1}`);
     }
   }
   for (const row of catalogs.groups['6'].rows) {

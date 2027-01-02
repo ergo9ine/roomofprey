@@ -1,22 +1,22 @@
 // Consolidated unit suite (16 source files): tests/unit/rop4/rop4-domain-p7.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { createRoP4Boot } from '../../../src/packs/rop4/host/boot.js';
-import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/core/cond.js';
-import { CHECK_PHASES_ROP4, colAniOf, doorsOf, ncolAniOf, parOf, zonesOf } from '../../../src/packs/rop4/core/map-file.js';
-import { FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/core/opcode.js';
-import { loadRoP4Scenario } from '../../../src/packs/rop4/core/scenario.js';
-import { decodeRoP4MapFile, decodeRoP4MapRecord } from '../../../src/packs/rop4/core/scene.js';
-import { clampTimelinePage, getCharTimeLineIdx, getTimeCharOn, getTimeLineCharIdx, getTimeLineData, makeTimelineBank, makeTimelineSwitches, resetTimeLineData, ROP4_TIMELINE_CHAR_IDS, ROP4_TIMELINE_LOCKED, ROP4_TIMELINE_ROWS, ROP4_TIMELINE_TOTAL, setTimeCharOn, setTimeLineData } from '../../../src/packs/rop4/core/timeline.js';
-import { ROP4_FRAME_CLASSES } from '../../../src/packs/rop4/core/titleflow.js';
-import { ROP4_FUNCTION_ROUTES, RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { CONTROLS_ROP4, SELECT_MENU_ROP4, SELECT_SYSTEM_MENU_ROP4, SUBMENU_COMP_ROP4, UISCENE_BLOB_ROP4 } from '../../../src/packs/rop4/render/controls.js';
-import { layoutRoP4Dialogue } from '../../../src/packs/rop4/render/dialogue.js';
-import { compositeEffectSprite, evtSprChildIndex, evtSprDefPlacement, evtSprScreenPos, resolveEvtSprChild } from '../../../src/packs/rop4/render/effect-sprites.js';
-import { effectCgAssetForImage, expandStagedChild, loadCgImageGroup, loadScenePixels, ROP4_CG_EFFECT_ASSETS } from '../../../src/packs/rop4/render/images.js';
-import { countRop4PaintedPixels } from '../../../src/packs/rop4/render/layout-helpers.js';
-import { parseRoP4Markup } from '../../../src/packs/rop4/render/markup.js';
-import { loadRoP4SpriteDef, parseRoP4SpriteDef, spriteDefActionActiveSeqs, spriteDefPresentableFrame, spriteDefUrl } from '../../../src/packs/rop4/render/spritedef.js';
-import { buildRoP4TextBanks, cBandAssetName, cBandFamilyCensus, decodeCP949, decodeRoP4TextBank, getRoP4BankStrings, isCp949NulTerminated, loadRoP4TextBanks, ROP4_C_BAND_COUNT, ROP4_C_BAND_FAMILY, ROP4_C_BAND_HI, ROP4_C_BAND_IMAGE_EDGE, ROP4_C_BAND_LO, ROP4_C_FAMILIES, ROP4_TEXTBANK_FORMAT, wrapRoP4TextBanksBundle } from '../../../src/packs/rop4/resources/text-banks.js';
+import { createRoP4Boot } from '../../../src/packs/rop4/adapters/boot.js';
+import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/domain/cond.js';
+import { CHECK_PHASES_ROP4, colAniOf, doorsOf, ncolAniOf, parOf, zonesOf } from '../../../src/packs/rop4/domain/map-file.js';
+import { FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/domain/opcode.js';
+import { loadRoP4Scenario } from '../../../src/packs/rop4/domain/scenario.js';
+import { decodeRoP4MapFile, decodeRoP4MapRecord } from '../../../src/packs/rop4/domain/scene.js';
+import { clampTimelinePage, getCharTimeLineIdx, getTimeCharOn, getTimeLineCharIdx, getTimeLineData, makeTimelineBank, makeTimelineSwitches, resetTimeLineData, ROP4_TIMELINE_CHAR_IDS, ROP4_TIMELINE_LOCKED, ROP4_TIMELINE_ROWS, ROP4_TIMELINE_TOTAL, setTimeCharOn, setTimeLineData } from '../../../src/packs/rop4/domain/timeline.js';
+import { ROP4_FRAME_CLASSES } from '../../../src/packs/rop4/application/title-flow.js';
+import { ROP4_FUNCTION_ROUTES, RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
+import { CONTROLS_ROP4, SELECT_MENU_ROP4, SELECT_SYSTEM_MENU_ROP4, SUBMENU_COMP_ROP4, UISCENE_BLOB_ROP4 } from '../../../src/packs/rop4/presentation/render/controls.js';
+import { layoutRoP4Dialogue } from '../../../src/packs/rop4/presentation/render/dialogue.js';
+import { compositeEffectSprite, evtSprChildIndex, evtSprDefPlacement, evtSprScreenPos, resolveEvtSprChild } from '../../../src/packs/rop4/presentation/render/effect-sprites.js';
+import { effectCgAssetForImage, expandStagedChild, loadCgImageGroup, loadScenePixels, ROP4_CG_EFFECT_ASSETS } from '../../../src/packs/rop4/presentation/render/images.js';
+import { countRop4PaintedPixels } from '../../../src/packs/rop4/presentation/render/layout-helpers.js';
+import { parseRoP4Markup } from '../../../src/packs/rop4/presentation/render/markup.js';
+import { loadRoP4SpriteDef, parseRoP4SpriteDef, spriteDefActionActiveSeqs, spriteDefPresentableFrame, spriteDefUrl } from '../../../src/packs/rop4/presentation/render/sprite-def.js';
+import { buildRoP4TextBanks, cBandAssetName, cBandFamilyCensus, decodeCP949, decodeRoP4TextBank, getRoP4BankStrings, isCp949NulTerminated, loadRoP4TextBanks, ROP4_C_BAND_COUNT, ROP4_C_BAND_FAMILY, ROP4_C_BAND_HI, ROP4_C_BAND_IMAGE_EDGE, ROP4_C_BAND_LO, ROP4_C_FAMILIES, ROP4_TEXTBANK_FORMAT, wrapRoP4TextBanksBundle } from '../../../src/packs/rop4/domain/data/text-banks.js';
 import assert from 'node:assert/strict';
 import crypto, { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -1001,7 +1001,7 @@ test('rop4 sprite-positions: op101 is shake (no image); op99 unreachable and uni
     assert.equal(byOp.get(op).reachSites, 0, `op${op} has zero reachable sites`);
   }
   // The port halts on op99: no case, not in IMPLEMENTED_OPS (read-only scan).
-  const vm = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'core', 'vm.js'), 'utf8');
+  const vm = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'application', 'vm.js'), 'utf8');
   assert.ok(!vm.includes('case 99:'), 'vm has no case 99 (op99 scroll halts)');
   assert.ok(vm.includes("strength, via: 'SetEffShake'"), 'port banks op101 strength as shake envelope');
 });
@@ -1497,7 +1497,7 @@ const ROOT = fileURLToPath(new URL('../', __TESTS_URL));
 const A4 = path.join(ROOT, 'public', 'assets4');
 const fetchJson = async (p) => JSON.parse(fs.readFileSync(path.join(A4, p), 'utf8'));
 const stubCanvas = () => ({ width: 0, height: 0, getContext: () => null });
-const APP_SRC = path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'frontend-bridge.js');
+const APP_SRC = path.join(ROOT, 'src', 'packs', 'rop4', 'adapters', 'frontend-bridge.js');
 const OBS = JSON.parse(fs.readFileSync(
   path.join(ROOT, 'tests', 'fixtures', 'rop4-statusline', 'walk-observation.json'), 'utf8'));
 
@@ -2466,7 +2466,7 @@ await __suiteDescribe("rop4-textbanks", async () => {
  *  Reads the RAW record dumps under `.analysis/rop4/analysis/records/`
  *  (never a served fallback), mirroring `tests/rop4-image-codec.test.js`:
  *  a declared corpus record that is absent is a FAILURE, never a skip.
- *  Owns ONLY `src/packs/rop4/resources/text-banks.js` + this file +
+ *  Owns ONLY `src/packs/rop4/domain/data/text-banks.js` + this file +
  *  `tests/fixtures/rop4-textbanks/` — P1 (`src/game/rop4/**`) is never
  *  imported; the grammar here is walked independently from raw bytes with
  *  every field cited to the guest in `textbanks.js`.
@@ -3617,7 +3617,7 @@ test('port comparison: the in-game timer HUD paint is BUILT (was DEFECT: no pain
   // GameData::DrawTimer @0x92214) and hooked it through
   // compositeTimerHudPostRender in effect-sprites.js. Move BACK means: the
   // HUD painter was deleted and timed chapters show no clock again.
-  const timerHudSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'render', 'timerhud.js'), 'utf8');
+  const timerHudSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'presentation', 'render', 'timer-hud.js'), 'utf8');
   assert.match(timerHudSrc, /paintRoP4TimerHud/, 'the timer HUD painter exists (timerhud.js)');
   assert.match(timerHudSrc, /0x92214/, 'the painter cites GameData::DrawTimer @0x92214');
 
@@ -3634,7 +3634,7 @@ test('port comparison: the in-game timer HUD paint is BUILT (was DEFECT: no pain
     'the digit strip record 2120 is cited by a rop4 render/ui module (the HUD painter)');
 
   // Defect 3: VM insTimer4 banks state but never decrements from a live clock in gameplay
-  const vmSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'core', 'vm.js'), 'utf8');
+  const vmSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'application', 'vm.js'), 'utf8');
   assert.match(vmSrc, /per-frame consumer.*0x92214/,
     'VM discloses that show byte and Draw-side consumer @0x92214 are unmodelled in-port');
 });

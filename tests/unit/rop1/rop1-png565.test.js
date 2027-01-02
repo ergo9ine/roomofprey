@@ -1,9 +1,9 @@
-// Unit suite: src/packs/rop1/render/png565.js (ROP1-B142 / ROP1-B143 gating).
+// Unit suite: src/packs/rop1/presentation/render/png565.js (ROP1-B142 / ROP1-B143 gating).
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, it, test } from 'node:test';
-import { createPatchPolicy } from '../../../src/packs/rop1/core/patches/policy.js';
+import { createPatchPolicy } from '../../../src/packs/rop1/domain/patches/policy.js';
 import {
   decodePngBytes,
   decodePngToImage565,
@@ -11,7 +11,7 @@ import {
   image565FromRgba,
   isImage565,
   packRgb565,
-} from '../../../src/packs/rop1/render/png565.js';
+} from '../../../src/packs/rop1/presentation/render/png565.js';
 import { deriveInvertedRgba } from '../../../src/platform/classic/background.js';
 
 const IMAGES_DIR = resolve(import.meta.dirname, '../../../public/assets/images');

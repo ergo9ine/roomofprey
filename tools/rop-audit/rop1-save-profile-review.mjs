@@ -76,7 +76,7 @@ export function observeLoad(m, storage, profile, checkpoint) {
 }
 export async function reviewEarnedProfiles(root, baseline) {
   const m = await loadMiniExitModules(root), corpus = readVmCorpus(root, m), { plans, prefix, inputs } = await readEndingPlans(root);
-  m.saves = await import(pathToFileURL(resolve(root, 'src/packs/rop1/core/saves.js')).href);
+  m.saves = await import(pathToFileURL(resolve(root, 'src/packs/rop1/application/saves.js')).href);
   m.saveFingerprint = m.saves.fingerprintOf(JSON.parse(readFileSync(resolve(root, 'public/assets/manifest.json'))));
   assert.equal(baseline.original_map_digest, corpus.raw_map_digest);
   const valid = new Set(corpus.sites.map(s => JSON.stringify(s))), missing = new Set(baseline.unexecuted_sites.map(s => JSON.stringify(s)));

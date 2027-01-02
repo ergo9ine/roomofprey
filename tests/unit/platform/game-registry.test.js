@@ -7,9 +7,9 @@ import { ROP3_PACK as ROP3_PACK_DIRECT } from '../../../src/game/packs/rop3-pack
 import { ROP4_PACK as ROP4_PACK_DIRECT } from '../../../src/game/packs/rop4-pack.js';
 import { getActiveGamePack as getActiveGamePackDirect, setActiveGamePack as setActiveGamePackDirect } from '../../../src/game/active-pack.js';
 import { CONDITION_CODE_MAX, CONDITION_WIDTHS, decodeFunctionChunk, FUNCTION_OPCODE_MAX, FUNCTION_WIDTHS, functionWidth, normalizeGeometry, ROP1_GEOMETRY, ScriptDecodeError } from '../../../src/platform/classic/script.js';
-import { MINIGAME_IDS } from '../../../src/packs/rop1/minigames/constants.js';
-import { CONDITION_WIDTHS_ROP2, FUNCTION_WIDTHS_ROP2 } from '../../../src/packs/rop2/core/opcode.js';
-import { ROP3_HUD_DESCRIPTOR } from '../../../src/packs/rop3/resources/hud-descriptor.js';
+import { MINIGAME_IDS } from '../../../src/packs/rop1/domain/minigames/constants.js';
+import { CONDITION_WIDTHS_ROP2, FUNCTION_WIDTHS_ROP2 } from '../../../src/packs/rop2/domain/opcode.js';
+import { ROP3_HUD_DESCRIPTOR } from '../../../src/packs/rop3/domain/data/hud-descriptor.js';
 import { bgmName } from '../../../src/resources/assets.js';
 import { comingSoonMessage, seriesRowHref } from '../../../src/ui/game-select.js';
 import assert from 'node:assert/strict';
@@ -55,7 +55,7 @@ test('game 1 pack reuses the historical engine constants by identity', () => {
 
 test('game 1 storage namespace keeps the proven localStorage keys', async () => {
   const storageProfile = await import("../../../src/storage/profile.js");
-  const saves = await import("../../../src/packs/rop1/core/saves.js");
+  const saves = await import("../../../src/packs/rop1/application/saves.js");
   assert.equal(ROP1_PACK.storage.profileKey, storageProfile.PROFILE_KEY);
   assert.equal(ROP1_PACK.storage.profileFormat, storageProfile.PROFILE_FORMAT);
   assert.equal(ROP1_PACK.storage.savePrefix, saves.SAVE_KEY_PREFIX);
@@ -96,7 +96,7 @@ test('series packs: 1-6 listed (selector), 2 wired with the 78-op geometry, 3 wi
   assert.equal(ROP2_PACK.opcodes.nulInclusiveStrings, true);
   assert.equal(ROP2_PACK.endings.count, 30);
   // Game 3 (RoP3) is playable at the PACK level since the WAVE-1 staging job
-  // (src/packs/rop3/host/boot.js + public/assets3/); its distinct 7-byte SCR framing
+  // (src/packs/rop3/adapters/boot.js + public/assets3/); its distinct 7-byte SCR framing
   // gets its own scenarioSource so the RoP2 host gate never receives it.
   // Full assertions live in tests/rop3-boot.test.js.
   assert.equal(SERIES_PACKS[2].playable, true);

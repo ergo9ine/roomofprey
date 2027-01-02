@@ -206,7 +206,7 @@ export function inspectAnaMount(source, extraSources = []) {
   return { sha256: sha(mount.text.slice(...mount.node.range).replace(/\r\n/g, '\n')), environment_keys: keys, scope: 'AST-checked actual mount environment; async asset loading NOT executed' };
 }
 async function census(root, load) {
-  const [{ loadRoP3Scenario }, { decodeRoP3FunctionChunk }] = await Promise.all([load('src/packs/rop3/core/scenario.js'), load('src/packs/rop3/core/opcode.js')]);
+  const [{ loadRoP3Scenario }, { decodeRoP3FunctionChunk }] = await Promise.all([load('src/packs/rop3/domain/scenario.js'), load('src/packs/rop3/domain/opcode.js')]);
   const data = loadRoP3Scenario(JSON.parse(readFileSync(resolve(root, 'public/assets3/maps.json'))));
   const manifest = JSON.parse(readFileSync(resolve(root, 'public/assets3/manifest.json'))), sites = []; let chunks = 0;
   for (const [scene, room] of data.byScene) for (const chunk of room.functions.chunks) {
@@ -245,8 +245,8 @@ export async function runAnaAudit(root, { measureSource = true } = {}) {
     'rop2-primitive-fast-audit.mjs', 'rop2-minigame-fast-audit.mjs', 'source-fingerprint.mjs'].map((f) => resolve(HERE, f))];
   const hashes = files.map((f) => sha(readFileSync(f))), c = readAnaContract(readFileSync(resolve(root, '.analysis/rop3/native/guest3.arm32')));
   const art = loadOriginalArt(root, [ANA_ART_PIN]), load = (f) => import(pathToFileURL(resolve(root, f)).href);
-  const [rules, nativeMg, painter, artContract, state3, vm3, registry] = await Promise.all(['src/packs/rop3/core/minigames/index.js', 'src/packs/rop3/core/minigames/native.js',
-    'src/packs/rop3/render/minigame.js', 'src/packs/rop3/core/minigames/contract.js', 'src/packs/rop3/core/state.js', 'src/packs/rop3/core/vm.js', 'src/game/registry.js'].map(load));
+  const [rules, nativeMg, painter, artContract, state3, vm3, registry] = await Promise.all(['src/packs/rop3/domain/minigames/index.js', 'src/packs/rop3/domain/minigames/native.js',
+    'src/packs/rop3/presentation/render/minigame.js', 'src/packs/rop3/domain/minigames/contract.js', 'src/packs/rop3/domain/state.js', 'src/packs/rop3/application/vm.js', 'src/game/registry.js'].map(load));
   const hostSources = readRop3HostSources(root), hostModules = await loadRop3AuditHostModules(load);
   const host = extractGaugeHost(hostSources), mount = inspectAnaMount(hostSources);
   const live = createRop3MiniHost(host, rules, painter, artContract, hostModules), scriptSites = await census(root, load), checks = [], traces = [];

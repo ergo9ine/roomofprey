@@ -1,23 +1,23 @@
 // Consolidated unit suite (11 source files): tests/unit/rop3/rop3-domain-p7.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP3_PACK } from '../../../src/game/registry.js';
-import { advanceRoP3Audio, applyVolumeOption, createRoP3AudioAdapter, initialRoP3AudioState, validateRoP3AudioState, VOLUME_LEVEL_INIT, VOLUME_LEVEL_MAX, withVolumeLevel } from '../../../src/packs/rop3/core/audio-policy.js';
-import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
-import { createMiniGame, miniFrame, miniKeyPressed, POPUP as MG_POPUP } from '../../../src/packs/rop3/core/minigames/index.js';
-import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import { getSwitchEventRop3 } from '../../../src/packs/rop3/core/state.js';
-import { ROP3_TIMER_EVENT_BIT, ROP3_TIMER_EXPIRY_CHUNK, RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
-import { createRoP3GameOverState, paintRoP3GameOverPlan, roP3GameOverRenderFrame } from '../../../src/packs/rop3/render/gameover.js';
-import * as rop3Hud from '../../../src/packs/rop3/render/hud.js';
-import { paintRoP3NotebookOps } from '../../../src/packs/rop3/render/notebook.js';
-import * as rop3Room from '../../../src/packs/rop3/render/room.js';
-import { advanceMotion3, cellHasDrawables3, createLoadedMotionState3, createMotionState3, DRAW_FLAGS, drawSpriteCell3, EFFECT_MODE, firstParsedCell3, frameAlphaFraction, MOTION_HOLD, NARROW_OPS, nativeRoomDrawOrder3, PART_ANCHOR, resolveDrawnCell3, resolveRuntimeTarget3, ROOM_DRAW_FLAGS, ROOM_DRAW_SEQUENCE, roomObjectDrawOrigin3, sortByNativeDrawOrder3, stepSprite3 } from '../../../src/packs/rop3/render/sprite.js';
-import { bgiRecordName, COL_BOX_SENTINEL, containerChildCount3, getCell3, getMaxFrame3, IMAGE_CHILD_STRIDE, imageOfDefinition, loadRoP3ParsedSprites, overlayNamesForPlacement3, parseSpriteRecord3, particleTriple, projectToSpec3, ROOM_EVENT_ID_NONE, SECOND_SET_ID_DELTA, simulateRuntimeCollision3, spritePair } from '../../../src/packs/rop3/resources/sprites.js';
-import { decodeTextBank, getText, loadShellTexts, ROP3_FONT_IDENTITY_TO_ROP2, ROP3_SHELL_TEXT_BANKS, ROP3_TEXT_BANK_RECORDS } from '../../../src/packs/rop3/resources/texts.js';
-import { ACT_BASE, ANCHOR_RULES, createRoP3Stu, decodeTouchLayout, resolveOrigin, ROP3_SCREEN, TOUCH_PRESS, TOUCH_RELEASE } from '../../../src/packs/rop3/resources/touch-layout.js';
-import { laneWithOptionCells, OPTION_LANE_DEFAULTS, optionCellsFromLane, optionCellsOf, optionTapOutcome, optRowFromAct, readOptionsLane, writeOptionsLane } from '../../../src/packs/rop3/core/options.js';
-import { createRoP3QuickSaveMachine } from '../../../src/packs/rop3/ui/quicksave.js';
-import { createRoP3SavesAdapter } from '../../../src/packs/rop3/ui/saves.js';
+import { advanceRoP3Audio, applyVolumeOption, createRoP3AudioAdapter, initialRoP3AudioState, validateRoP3AudioState, VOLUME_LEVEL_INIT, VOLUME_LEVEL_MAX, withVolumeLevel } from '../../../src/packs/rop3/application/audio-policy.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/adapters/boot.js';
+import { createMiniGame, miniFrame, miniKeyPressed, POPUP as MG_POPUP } from '../../../src/packs/rop3/domain/minigames/index.js';
+import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/domain/patches/policy.js';
+import { getSwitchEventRop3 } from '../../../src/packs/rop3/domain/state.js';
+import { ROP3_TIMER_EVENT_BIT, ROP3_TIMER_EXPIRY_CHUNK, RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
+import { createRoP3GameOverState, paintRoP3GameOverPlan, roP3GameOverRenderFrame } from '../../../src/packs/rop3/presentation/render/game-over.js';
+import * as rop3Hud from '../../../src/packs/rop3/presentation/render/hud.js';
+import { paintRoP3NotebookOps } from '../../../src/packs/rop3/presentation/render/notebook.js';
+import * as rop3Room from '../../../src/packs/rop3/presentation/render/room.js';
+import { advanceMotion3, cellHasDrawables3, createLoadedMotionState3, createMotionState3, DRAW_FLAGS, drawSpriteCell3, EFFECT_MODE, firstParsedCell3, frameAlphaFraction, MOTION_HOLD, NARROW_OPS, nativeRoomDrawOrder3, PART_ANCHOR, resolveDrawnCell3, resolveRuntimeTarget3, ROOM_DRAW_FLAGS, ROOM_DRAW_SEQUENCE, roomObjectDrawOrigin3, sortByNativeDrawOrder3, stepSprite3 } from '../../../src/packs/rop3/presentation/render/sprite.js';
+import { bgiRecordName, COL_BOX_SENTINEL, containerChildCount3, getCell3, getMaxFrame3, IMAGE_CHILD_STRIDE, imageOfDefinition, loadRoP3ParsedSprites, overlayNamesForPlacement3, parseSpriteRecord3, particleTriple, projectToSpec3, ROOM_EVENT_ID_NONE, SECOND_SET_ID_DELTA, simulateRuntimeCollision3, spritePair } from '../../../src/packs/rop3/domain/data/sprites.js';
+import { decodeTextBank, getText, loadShellTexts, ROP3_FONT_IDENTITY_TO_ROP2, ROP3_SHELL_TEXT_BANKS, ROP3_TEXT_BANK_RECORDS } from '../../../src/packs/rop3/domain/data/texts.js';
+import { ACT_BASE, ANCHOR_RULES, createRoP3Stu, decodeTouchLayout, resolveOrigin, ROP3_SCREEN, TOUCH_PRESS, TOUCH_RELEASE } from '../../../src/packs/rop3/domain/data/touch-layout.js';
+import { laneWithOptionCells, OPTION_LANE_DEFAULTS, optionCellsFromLane, optionCellsOf, optionTapOutcome, optRowFromAct, readOptionsLane, writeOptionsLane } from '../../../src/packs/rop3/domain/options.js';
+import { createRoP3QuickSaveMachine } from '../../../src/packs/rop3/presentation/ui/quick-save.js';
+import { createRoP3SavesAdapter } from '../../../src/packs/rop3/presentation/ui/saves.js';
 import { ALPHA_DOMAINS, alphaFraction, assertAlpha255, assertAlphaPct } from '../../../src/platform/primitives/alpha-domains.js';
 import { ANCHOR_CENTER, applyAnchor } from '../../../src/platform/primitives/anchors.js';
 import { PackError } from '../../../src/platform/primitives/errors.js';
@@ -45,7 +45,7 @@ await __suiteDescribe("rop3-sprite", async () => {
  *    dims only — no image bytes are ever read).
  *
  * Render rules pinned below, each cited to a symbol + hex address in
- * `guest3.arm32` (see the doc comments of src/packs/rop3/render/sprite.js):
+ * `guest3.arm32` (see the doc comments of src/packs/rop3/presentation/render/sprite.js):
  *   Objects_drawObject @0x83abc — kind-3 room sprites (cell record+0x44
  *     @0x83d6c, advance EVERY frame @0x83dc0-0x83dd4, end-freeze AT maxFrame
  *     @0x83df8-0x83e10) and kind-1 overlays/cursors (cell desc+0x1A @0x83be8,
@@ -2510,7 +2510,7 @@ test('SB-03/P3-C04: host wiring banks the transition frame and never ticks under
     'the pause bank forwards the whole pending ms to the VM TimerPause(1) lane');
   assert.match(hostFrameSrc, /&& !\(snap\.wait === null && host\.saves\?\.quickSavePopup\)\) \{/,
     'room-idle slices do not tick (resume+accrue+poll) under the quicksave notice');
-  const quicksaveSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop3/ui/quicksave.js'), 'utf8');
+  const quicksaveSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop3/presentation/ui/quick-save.js'), 'utf8');
   assert.ok(quicksaveSrc.includes("callSeam(this.session, 'pauseRoP3Timers', true)"),
     'the machine passes flag = true (QuickSave_OnMsgOpen r0 = 1)');
   const stepBody = hostMiniSrc.slice(hostMiniSrc.indexOf('function rop3MiniStep('), hostMiniSrc.indexOf('async function resolveRoP3Minigame('));
@@ -2642,7 +2642,7 @@ test('DEFECT PIN (green): the port has no chapter-countdown paint and calls none
     const timerExports = Object.keys(mod).filter((k) => /timer/i.test(k));
     assert.deepEqual(timerExports, [], `${name} exports no timer readout (${Object.keys(mod).length} exports checked)`);
   }
-  for (const file of ['src/packs/rop3/render/hud.js', 'src/packs/rop3/render/room.js']) {
+  for (const file of ['src/packs/rop3/presentation/render/hud.js', 'src/packs/rop3/presentation/render/room.js']) {
     const src = fs.readFileSync(path.join(ROOT, file), 'utf8');
     for (const needle of ['drawTimer', 'remainingMs', '0x5129c', '0x511fc', 'countdown']) {
       assert.equal(src.includes(needle), false, `${file} never mentions '${needle}'`);
@@ -2651,7 +2651,7 @@ test('DEFECT PIN (green): the port has no chapter-countdown paint and calls none
   // FIXED for the minigame frame: drawTimer(1) (@0x7dff4 tail) now paints the
   // strip through timerhud.js from the host-read clock (move back means the
   // minigame frame drops the countdown again).
-  const mini = fs.readFileSync(path.join(ROOT, 'src/packs/rop3/render/minigame.js'), 'utf8');
+  const mini = fs.readFileSync(path.join(ROOT, 'src/packs/rop3/presentation/render/minigame.js'), 'utf8');
   assert.ok(mini.includes("from './timerhud.js'") && mini.includes('paintRoP3TimerHud(run.ctx, run.plan.roomClock'), 'roomTimer paints the native strip');
 });
 
@@ -3192,9 +3192,9 @@ await __suiteDescribe("rop3-volume-path-built", async () => {
  * Pack 2's shape is mirrored (policy cell + applyVolume on every play), its
  * NUMBERS are NOT: pack 3's level domain is 0..5 (x20 -> 0..100), not 0x28.
  *
- * Port landing: src/packs/rop3/core/audio-policy.js (volumeLevel cell, options event,
+ * Port landing: src/packs/rop3/application/audio-policy.js (volumeLevel cell, options event,
  * per-play applyVolume, @0x8a2a4 twin in handle(), handleOptionRow) +
- * src/packs/rop3/core/options.js (act->row decode, tap cycle, sob lane persistence
+ * src/packs/rop3/domain/options.js (act->row decode, tap cycle, sob lane persistence
  * through the saves seam — `roomofprey3.profile` options[0..2]).
  * app.js itself is NOT edited (sibling ownership): the leaf mount is the
  * reported one-liner in src/app.js rop3LeafTap — see the analysis note.

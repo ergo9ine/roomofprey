@@ -1,7 +1,7 @@
 // Consolidated unit suite (9 source files): tests/unit/rop1/rop1-browser-p3.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { QUICKSAVE_PHASE_SAVING_WRITE } from '../../../src/packs/rop1/ui/native-quicksave.js';
+import { QUICKSAVE_PHASE_SAVING_WRITE } from '../../../src/packs/rop1/presentation/ui/native-quick-save.js';
 import { createRop1FlatView } from '../../helpers/rop1-host-test-harness.js';
 import { createS14Browser } from '../../helpers/rop1-s14-browser.js';
 import assert from 'node:assert/strict';
@@ -294,7 +294,7 @@ const touch = (cdp, type, points) => cdp.send('Input.dispatchTouchEvent', {
 });
 
 async function withDryer(fn) {
-  // sharedGesture reproduces the real host: src/packs/rop1/host/session.js bindPackHostInput
+  // sharedGesture reproduces the real host: src/packs/rop1/adapters/session.js bindPackHostInput
   // shares one pack-1 gate between the document boundary and the view.
   const game = await browser.game(1, { sharedGesture: true });
   const { page } = game;
@@ -417,8 +417,8 @@ for (const id of [0, 1]) {
         // options/save lane on a genuine Pack-1 host context. The room/UI
         // gates are idle; only their wall/monotonic clock provider is
         // deterministic.
-        const { createRop1HostContextBase } = await import('/src/packs/rop1/host/state.js');
-        const { installRop1OptionsSavesLane } = await import('/src/packs/rop1/host/options-saves.js');
+        const { createRop1HostContextBase } = await import('/src/packs/rop1/adapters/state.js');
+        const { installRop1OptionsSavesLane } = await import('/src/packs/rop1/adapters/options-saves.js');
         const c = createRop1HostContextBase({ Date: { now: () => state.time } });
         installRop1OptionsSavesLane(c);
         c.gameTouchClock = () => state.time;
@@ -1183,7 +1183,7 @@ test('S14-01 slate: after the ghost point is consumed, a second-finger selector 
 //   run without a quick save.
 //
 // This drives the real shipped modular host in Chromium (public/index.html +
-// src/packs/rop1/host/session.js and its lanes) with a deterministic RAF clock:
+// src/packs/rop1/adapters/session.js and its lanes) with a deterministic RAF clock:
 // real canvas click on the map-0 door hotspot, real '0' quick save during the
 // examine confirmation, real renderGame pre-emption, then the real notebook,
 // QuitMenu and title menu host paths. It compares every leg against the same
@@ -1201,7 +1201,7 @@ async function installS15Probe(page) {
     // lane keys with `state.assets.fingerprint`; resolve them lazily because
     // this init script runs synchronously at document start.
     let saves = null;
-    import('/src/packs/rop1/core/saves.js')
+    import('/src/packs/rop1/application/saves.js')
       .then((module) => { saves = module; })
       .catch(() => { /* the host boot error surface reports a real failure */ });
     globalThis.__ROP1_ON_HOST_CONTEXT__ = (c) => {

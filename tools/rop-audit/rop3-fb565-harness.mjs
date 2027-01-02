@@ -18,12 +18,12 @@ import {
   Rop3Renderer,
   createRop3Fb565ContextShim,
   executeDrawList,
-} from '../../src/packs/rop3/render/index.js';
+} from '../../src/packs/rop3/presentation/render/index.js';
 import {
   titlePlanToDrawList,
   mainMenuPlanToDrawList,
   timerHudToDrawList,
-} from '../../src/packs/rop3/render/rop3-draw-list.js';
+} from '../../src/packs/rop3/presentation/render/rop3-draw-list.js';
 import {
   ROP3_LEAF565,
   dmBoxBlurLCD,
@@ -34,23 +34,23 @@ import {
   dmGrayLcd,
   paintWidePartOp,
   rop3ArrayFb565,
-} from '../../src/packs/rop3/render/prim565.js';
+} from '../../src/packs/rop3/presentation/render/prim565.js';
 import {
   hsbTransformImage565,
   mirrorDoubleImage565,
-} from '../../src/packs/rop3/render/rop3-draw.js';
-import { describeHudBandDraw, paintRoP3HudBand } from '../../src/packs/rop3/render/hud.js';
-import { planRoP3TimerHud } from '../../src/packs/rop3/render/timerhud.js';
+} from '../../src/packs/rop3/presentation/render/rop3-draw.js';
+import { describeHudBandDraw, paintRoP3HudBand } from '../../src/packs/rop3/presentation/render/hud.js';
+import { planRoP3TimerHud } from '../../src/packs/rop3/presentation/render/timer-hud.js';
 import {
   describeRoP3MissionPopDraw,
   paintRoP3MissionPop,
-} from '../../src/packs/rop3/render/missionpop.js';
+} from '../../src/packs/rop3/presentation/render/mission-popup.js';
 import {
   describeRoP3SelectDraw,
   paintRoP3SelectPlan,
   rop3SelectGeometryFromLines,
-} from '../../src/packs/rop3/render/select.js';
-import { gmAnchorTopLeft } from '../../src/packs/rop3/ui/frames.js';
+} from '../../src/packs/rop3/presentation/render/select.js';
+import { gmAnchorTopLeft } from '../../src/packs/rop3/presentation/ui/frames.js';
 import { applyAnchor } from '../../src/platform/primitives/anchors.js';
 import { colorNumber } from '../../src/platform/primitives/rgb565.js';
 

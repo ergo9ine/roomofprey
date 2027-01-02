@@ -7,15 +7,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ROP1_PACK } from '../../../src/game/registry.js';
-import { MINIGAME_IDS } from '../../../src/packs/rop1/minigames/constants.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
+import { MINIGAME_IDS } from '../../../src/packs/rop1/domain/minigames/constants.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
 import {
   CHECKPOINT_FORMAT,
   saveGame,
   peekSave,
   loadGame,
-} from '../../../src/packs/rop1/core/saves.js';
-import { planMiniBackgroundDrawList } from '../../../src/packs/rop1/render/minigame-fb565.js';
+} from '../../../src/packs/rop1/application/saves.js';
+import { planMiniBackgroundDrawList } from '../../../src/packs/rop1/presentation/render/minigame-fb565.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
@@ -40,7 +40,7 @@ test('ROP1_PACK.minigames.ids preserves reference identity with MINIGAME_IDS', (
   assert.deepEqual([...MINIGAME_IDS], [0, 1, 2, 3, 4, 5, 6]);
 });
 
-test('GameSession and saveGame/peekSave/loadGame operate cleanly from src/packs/rop1/core/', () => {
+test('GameSession and saveGame/peekSave/loadGame operate cleanly from src/packs/rop1/application/', () => {
   assert.equal(typeof GameSession, 'function');
   assert.equal(CHECKPOINT_FORMAT, 'roomofprey-checkpoint-v1');
   const map = new Map();
@@ -74,7 +74,7 @@ test('GameSession and saveGame/peekSave/loadGame operate cleanly from src/packs/
   assert.equal(typeof loadGame, 'function');
 });
 
-test('planMiniBackgroundDrawList executes from src/packs/rop1/render/minigame-fb565.js', () => {
+test('planMiniBackgroundDrawList executes from src/packs/rop1/presentation/render/minigame-fb565.js', () => {
   const list = planMiniBackgroundDrawList(0, null, null);
   assert.equal(list.schema, 'rop1-draw-list/1');
   assert.equal(list.owner, 'rop1-minigame');

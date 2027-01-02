@@ -76,7 +76,7 @@
  *  byte 7 shift 5.
  */
 import assert from 'node:assert/strict';
-import { rop3MapImageDims } from '../../src/packs/rop3/render/room.js';
+import { rop3MapImageDims } from '../../src/packs/rop3/presentation/render/room.js';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -87,17 +87,17 @@ import {
   readRoP3HostState, rop3AnswerWaitsUntil, rop3Goto, rop3IsIdle, rop3MainMenuStartPoint, rop3StartMenuRowPoint,
   rop3TapFrame, waitRoP3InGame, waitRoP3Title,
 } from './rop3-host-play.mjs';
-import { loadRoP3Scenario, spriteName } from '../../src/packs/rop3/core/scenario.js';
-import { RoP3GameSession } from '../../src/packs/rop3/core/vm.js';
-import { rop3MapViewRect } from '../../src/packs/rop3/core/cursor.js';
-import { parseSpriteRecord3 } from '../../src/packs/rop3/render/sprite.js';
+import { loadRoP3Scenario, spriteName } from '../../src/packs/rop3/domain/scenario.js';
+import { RoP3GameSession } from '../../src/packs/rop3/application/vm.js';
+import { rop3MapViewRect } from '../../src/packs/rop3/domain/cursor.js';
+import { parseSpriteRecord3 } from '../../src/packs/rop3/presentation/render/sprite.js';
 import {
   encodeProfileSave, encodeRunSave, encodeItemSave, defaultProfileSave,
-} from '../../src/packs/rop3/core/saves.js';
+} from '../../src/packs/rop3/domain/saves.js';
 import { ROP3_PACK } from '../../src/game/registry.js';
-import { SUC_SWITCH, FAIL_SWITCH } from '../../src/packs/rop3/core/minigames/contract.js';
-import { decodeRoP3FunctionChunk, ROP3_GEOMETRY } from '../../src/packs/rop3/core/opcode.js';
-import { parseRoP3ConditionChunk, flattenCondNodes } from '../../src/packs/rop3/core/cond.js';
+import { SUC_SWITCH, FAIL_SWITCH } from '../../src/packs/rop3/domain/minigames/contract.js';
+import { decodeRoP3FunctionChunk, ROP3_GEOMETRY } from '../../src/packs/rop3/domain/opcode.js';
+import { parseRoP3ConditionChunk, flattenCondNodes } from '../../src/packs/rop3/domain/cond.js';
 
 const root = new URL('../..', import.meta.url);
 
@@ -551,7 +551,7 @@ const slot7Reached = {
     // In-Chromium proof on REAL staged bytes: scene 39's entry requests slot 7.
     const payload = scenePayload(39);
     const chromium = await page.evaluate(async (arg) => {
-      const { RoP3GameSession } = await import('/src/packs/rop3/core/vm.js');
+      const { RoP3GameSession } = await import('/src/packs/rop3/application/vm.js');
       const { ROP3_PACK } = await import('/src/game/registry.js');
       const maps = [{
         ...arg.map,
@@ -743,7 +743,7 @@ const battleLifecycle = {
     await rop3Goto(ctx, { inspect: false });
     // (1) VM seam on the synthetic pair: start then end — never suspends.
     const seam = await page.evaluate(async () => {
-      const { RoP3GameSession } = await import('/src/packs/rop3/core/vm.js');
+      const { RoP3GameSession } = await import('/src/packs/rop3/application/vm.js');
       const { ROP3_PACK } = await import('/src/game/registry.js');
       const g = new RoP3GameSession({
         maps: [{
@@ -770,7 +770,7 @@ const battleLifecycle = {
     assert.equal(seam.switchesClean, true, 'battle ops latch no event bits, ever (Chromium)');
     // (2) op44/op45 emit the restarting textboxes (battle 'two'/'solo').
     const boxes = await page.evaluate(async () => {
-      const { RoP3GameSession } = await import('/src/packs/rop3/core/vm.js');
+      const { RoP3GameSession } = await import('/src/packs/rop3/application/vm.js');
       const { ROP3_PACK } = await import('/src/game/registry.js');
       const run = (hex) => {
         const g = new RoP3GameSession({
@@ -796,7 +796,7 @@ const battleLifecycle = {
     // (3) Byte-accurate overlay mirror: start zeroes the fields, the battle
     // textbox restarts it, end releases; the draw plan paints battleGra.
     const overlay = await page.evaluate(async () => {
-      const battle = await import('/src/packs/rop3/core/minigames/battle.js');
+      const battle = await import('/src/packs/rop3/domain/minigames/battle.js');
       const ov = battle.createBattleOverlay();
       battle.applyBattleStart(ov);
       const atStart = {
@@ -832,9 +832,9 @@ const battleLifecycle = {
     // (op61 deferred map), so the replay boots the FULL staged pack in-page
     // via the same /assets3 JSON the host itself fetches — real bytes, real VM.
     const real = await page.evaluate(async () => {
-      const { RoP3GameSession } = await import('/src/packs/rop3/core/vm.js');
+      const { RoP3GameSession } = await import('/src/packs/rop3/application/vm.js');
       const { ROP3_PACK } = await import('/src/game/registry.js');
-      const { loadRoP3Scenario } = await import('/src/packs/rop3/core/scenario.js');
+      const { loadRoP3Scenario } = await import('/src/packs/rop3/domain/scenario.js');
       const mapsRes = await fetch('/assets3/maps.json');
       if (!mapsRes.ok) return { error: `maps.json HTTP ${mapsRes.status}` };
       const mfRes = await fetch('/assets3/manifest.json');

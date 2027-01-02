@@ -1,7 +1,7 @@
 /** Shared replay for tests/rop3-parity-room-mapimg.test.js: one native
  *  vector case (tools/rop-audit/rop3-mapimg-cpu.py) through
- *  src/packs/rop3/core/world.js with the generator's callee models. */
-import * as W from '../../src/packs/rop3/core/world.js';
+ *  src/packs/rop3/domain/world.js with the generator's callee models. */
+import * as W from '../../src/packs/rop3/domain/world.js';
 import { maxframe } from './rop3-world-replay.mjs';
 
 const s8 = (v) => ((v & 0xff) << 24) >> 24;

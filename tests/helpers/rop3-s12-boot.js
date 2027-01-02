@@ -3,7 +3,7 @@
  *  Boots the REAL `?game=3` app on the lightweight DOM/canvas/fetch stubs
  *  (the tests/rop3-audit-G3-host.test.js pattern) with an OPTIONAL native save
  *  envelope seeded into localStorage BEFORE the app module is imported. The
- *  envelope is built through the production codec (src/packs/rop3/core/saves.js),
+ *  envelope is built through the production codec (src/packs/rop3/domain/saves.js),
  *  never hand-typed bytes: the collection reads the `kg_h` banks the title
  *  entry lands (StartMenu_initVal @0x8eed8 -> GameData_loadKGameData).
  *
@@ -17,9 +17,9 @@ import { fileURLToPath } from 'node:url';
 import {
   encodeProfileSave, encodeRunSave, encodeItemSave, decodeRunSave, defaultProfileSave,
   RUN_SAVE_BYTES,
-} from '../../src/packs/rop3/core/saves.js';
+} from '../../src/packs/rop3/domain/saves.js';
 import { ROP3_PACK } from '../../src/game/registry.js';
-import { loadTouchLayouts } from '../../src/packs/rop3/resources/touch-layout.js';
+import { loadTouchLayouts } from '../../src/packs/rop3/domain/data/touch-layout.js';
 import {
   FakeAudio,
   FakeAudioContext,

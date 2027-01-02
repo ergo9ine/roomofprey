@@ -6,7 +6,7 @@ import { chromePath } from './chrome-path.mjs';
 // Serve the real application in-process. Only the observation/mount seam is
 // installed in memory through the pack-1 host boot hook
 // (globalThis.__ROP1_ON_HOST_CONTEXT__, called by
-// src/packs/rop1/host/session.js before the boot lane starts); input listeners,
+// src/packs/rop1/adapters/session.js before the boot lane starts); input listeners,
 // presentation and controllers are intact.
 export async function inputBrowser(run, { deviceScaleFactor, viewport } = {}) {
   const executablePath = chromePath();

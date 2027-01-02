@@ -6,11 +6,11 @@
  * suites drive.
  */
 
-import { rop2NativeKeyForBrowserKey, rop2KeyIntent } from '../../src/packs/rop2/ui/keys.js';
-import { rop2SetTouchPoint as prodSetTouchPoint, rop2TakeTouchPoint as prodTakeTouchPoint } from '../../src/packs/rop2/ui/key-latch.js';
-import { setRoP2FrameSliceMs } from '../../src/packs/rop2/core/cadence.js';
-import { createRop2HostState } from '../../src/packs/rop2/host/state.js';
-import { installRop2HostStack } from '../../src/packs/rop2/host/stack.js';
+import { rop2NativeKeyForBrowserKey, rop2KeyIntent } from '../../src/packs/rop2/presentation/ui/keys.js';
+import { rop2SetTouchPoint as prodSetTouchPoint, rop2TakeTouchPoint as prodTakeTouchPoint } from '../../src/packs/rop2/presentation/ui/key-latch.js';
+import { setRoP2FrameSliceMs } from '../../src/packs/rop2/domain/cadence.js';
+import { createRop2HostState } from '../../src/packs/rop2/adapters/state.js';
+import { installRop2HostStack } from '../../src/packs/rop2/adapters/stack.js';
 
 /** @param {any} partial @returns {any} */
 function makeStubCtx(partial = {}) {

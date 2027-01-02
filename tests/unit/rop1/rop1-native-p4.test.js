@@ -1,17 +1,17 @@
 // Consolidated unit suite (12 source files): tests/unit/rop1/rop1-native-p4.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { armCombineSlot, clearMenuTuple, combineItems, disassembleItem, discardPopupArmedTuple, inspectItem, listInventory, openTransferSlot, pickUseSlot, restorePopupArmedTuple, savePopupArmedTuple, transferItemTo, unlockedCharacters } from '../../../src/packs/rop1/core/player-actions.js';
+import { armCombineSlot, clearMenuTuple, combineItems, disassembleItem, discardPopupArmedTuple, inspectItem, listInventory, openTransferSlot, pickUseSlot, restorePopupArmedTuple, savePopupArmedTuple, transferItemTo, unlockedCharacters } from '../../../src/packs/rop1/application/player-actions.js';
 import { insertItem, setSwitchChar, setSwitchKeyword } from '../../../src/platform/classic/state.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { buildCharacterOverviewOps, buildKeywordOverviewOps, buildOptionsOverviewOps, captureCharLeafForOverview, captureKeywordLeafForOverview, initOverviewPresentation, overviewFullInitialize, overviewKeyboardTabChange, validateOverviewArt } from '../../../src/packs/rop1/render/native-menu-overview.js';
-import { describeNativeMenuDraw, validateNativeMenuAssets } from '../../../src/packs/rop1/render/native-menu.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { buildCharacterOverviewOps, buildKeywordOverviewOps, buildOptionsOverviewOps, captureCharLeafForOverview, captureKeywordLeafForOverview, initOverviewPresentation, overviewFullInitialize, overviewKeyboardTabChange, validateOverviewArt } from '../../../src/packs/rop1/presentation/render/native-menu-overview.js';
+import { describeNativeMenuDraw, validateNativeMenuAssets } from '../../../src/packs/rop1/presentation/render/native-menu.js';
 import { rop1DisplayGeometry, rop1DisplayPoint } from '../../../src/platform/classic/rop1-display.js';
 import { getItemDsc, getItemName, getProfileName, getProfileSex, getProfileSkill, loadCatalogs } from '../../../src/resources/catalogs.js';
-import { createPatchPolicy } from '../../../src/packs/rop1/core/patches/policy.js';
-import { describeAcquisitionDraw, mountNativeAcquisitionLayer } from '../../../src/packs/rop1/ui/native-acquisition.js';
-import { choiceTabAvailable, createNativeMenu, inCancel, inOverviewContent, menuQueueEntryValid, mountNativeMenuLayer, NATIVE_MENU, overviewTabAt, popupAt, resolveMenuAction, slotAt, slotPos } from '../../../src/packs/rop1/ui/native-menu.js';
-import { advanceOwner, buildCharacterRows, buildKeywordEnabledIds, COLOR_CHAR_STATE2, createCharacterList, createKeywordMenu, createMenuOwner, restampState, scrollBarHalfRects } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
+import { createPatchPolicy } from '../../../src/packs/rop1/domain/patches/policy.js';
+import { describeAcquisitionDraw, mountNativeAcquisitionLayer } from '../../../src/packs/rop1/presentation/ui/native-acquisition.js';
+import { choiceTabAvailable, createNativeMenu, inCancel, inOverviewContent, menuQueueEntryValid, mountNativeMenuLayer, NATIVE_MENU, overviewTabAt, popupAt, resolveMenuAction, slotAt, slotPos } from '../../../src/packs/rop1/presentation/ui/native-menu.js';
+import { advanceOwner, buildCharacterRows, buildKeywordEnabledIds, COLOR_CHAR_STATE2, createCharacterList, createKeywordMenu, createMenuOwner, restampState, scrollBarHalfRects } from '../../../src/packs/rop1/presentation/ui/native-secondary-menu.js';
 import { createRop1HostContext, makeStubRenderer, readRop1HostFile } from '../../helpers/rop1-host-test-harness.js';
 import { makeS05TouchHost } from '../../helpers/s05-touch-host.js';
 import { inventoryHost } from '../../helpers/s11-inventory-host.js';
@@ -1071,11 +1071,11 @@ test('Approved ROP1-B114 (S11-02, round 10) port: disassemble and combine keep s
 });
 
 test('Approved ROP1-B114 (S11-02, round 10): approval markers document all port sites while keeping pack-2 menu intact', () => {
-  const nativeMenuSource = readFileSync(resolve(ROOT, 'src/packs/rop1/ui/native-menu.js'), 'utf8');
+  const nativeMenuSource = readFileSync(resolve(ROOT, 'src/packs/rop1/presentation/ui/native-menu.js'), 'utf8');
   // The modular menus lane carries the same site markers in the leaf
   // builder behind openSecondary, the overview preview builder behind
   // preflightMenuComposition, and currentOverviewPreview itself.
-  const laneSource = readRop1HostFile('src/packs/rop1/host/menus-secondary.js');
+  const laneSource = readRop1HostFile('src/packs/rop1/adapters/menus-secondary.js');
   const laneFunction = (name) => {
     const start = laneSource.indexOf(`function ${name}(`);
     assert.ok(start >= 0, `${name} exists in the menus lane`);
@@ -1085,7 +1085,7 @@ test('Approved ROP1-B114 (S11-02, round 10): approval markers document all port 
   const openSecondarySource = laneFunction('buildSecondaryLeaf');
   const preflightSource = laneFunction('overviewPreviewForTab');
   const previewSource = laneFunction('currentOverviewPreview');
-  const rop2MenuSource = readFileSync(resolve(ROOT, 'src/packs/rop2/ui/menu.js'), 'utf8');
+  const rop2MenuSource = readFileSync(resolve(ROOT, 'src/packs/rop2/presentation/ui/menu.js'), 'utf8');
 
   const marker = /Approved ROP1-B114 \(S11-02, round 10\)/;
   assert.match(nativeMenuSource, marker, 'src/ui/native-menu.js marks Approved ROP1-B114 (S11-02, round 10)');

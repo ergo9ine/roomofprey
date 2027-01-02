@@ -1,58 +1,58 @@
 // Consolidated unit suite (35 source files): tests/unit/rop4/rop4-native-parity-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { checkCollectBonus4, defaultCash4, getBuyItem4, insertBonusItems4, ROP4_BONUS_ITEMS, ROP4_CASH_RECORD_BYTES, setBuyItem4 } from '../../../src/packs/rop4/core/bonus.js';
-import { createRoP4Boot } from '../../../src/packs/rop4/host/boot.js';
-import { camera4FromBlock, camera4ToBlock, initCameraVar4, procCamera4, setEffCover4 } from '../../../src/packs/rop4/core/camera.js';
-import * as C from '../../../src/packs/rop4/core/camera.js';
-import { createCollectGame } from '../../../src/packs/rop4/core/collection.js';
-import { decodeCommon4, emptyCommonLanes4, getBit4, ROP4_MINIMAP_GATING, set2Bit4 } from '../../../src/packs/rop4/core/common-record.js';
-import * as K from '../../../src/packs/rop4/core/common-record.js';
-import { createCsvRowsA } from '../../../src/packs/rop4/core/csv-rows.js';
-import { cursorFrameCell4, drawCursor4, drawEffect4, pressOkKey4, procCursor4 } from '../../../src/packs/rop4/core/cursor-frame.js';
-import { createCursorBlock4, cu8, CUR4, cw16, cw8, setCursorMot4 } from '../../../src/packs/rop4/core/cursor-move.js';
-import * as E from '../../../src/packs/rop4/core/event-effects.js';
-import { createInvTables4 } from '../../../src/packs/rop4/core/inventory-tables.js';
-import { gainItem4, hasItem4, removeItemAll4, removeItemAt4, ROP4_ITEM_SLOT_COUNT } from '../../../src/packs/rop4/core/inventory.js';
-import { arrayBag, Item4, itemSlotsBag } from '../../../src/packs/rop4/core/item-bag.js';
-import { colAniOf, doorsOf, ncolAniOf, parOf, zonesOf } from '../../../src/packs/rop4/core/map-file.js';
-import { MiniGame4 } from '../../../src/packs/rop4/core/minigames/core.js';
-import { installNotebookA } from '../../../src/packs/rop4/core/notebook-data.js';
-import { buildObjectTables4 } from '../../../src/packs/rop4/core/object-state.js';
-import { FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/core/opcode.js';
-import { setActiveRoP4PatchPolicy, STRICT_ORIGINAL_ROP4_POLICY } from '../../../src/packs/rop4/core/patches/policy.js';
-import * as PART from '../../../src/packs/rop4/core/particles.js';
-import { Qte4, touchIsInRegion, umGetKeyValue } from '../../../src/packs/rop4/core/qte.js';
-import { createUmRand } from '../../../src/packs/rop4/core/rng.js';
-import { change255Alpha4 as __imp_10_change255Alpha4, parDrawn4 } from '../../../src/packs/rop4/core/room-particles.js';
-import { diffRoP4Checkpoint, hasRoP4FirstSave, loadRoP4Cash, loadRoP4CashHave, loadRoP4Costume, loadRoP4KGame, loadRoP4Profile, markRoP4FirstSave, ROP4_OPTION_DEFAULTS, ROP4_SAVED_LANES, rop4KGameKey, rop4SlotEventKey, rop4SlotKey, saveRoP4Cash, saveRoP4Costume, saveRoP4KGame, saveRoP4Profile, saveRoP4Slot, wipeRoP4Common, wipeRoP4Data } from '../../../src/packs/rop4/core/save.js';
-import { decodeRoP4Function, loadRoP4Scenario } from '../../../src/packs/rop4/core/scenario.js';
-import { createRoP4CameraFx } from '../../../src/packs/rop4/core/state.js';
-import { RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { decodeChildToRgba, paletteKeyFlags, parseGbmChild } from '../../../src/packs/rop4/render/image-codec.js';
-import { expandStagedChild, loadRestPixels, restPixelAssetUrl } from '../../../src/packs/rop4/render/images.js';
-import { change255Alpha4 as __imp_11_change255Alpha4, drawMap4, drawTapeRects4, hexColorAlpha4, outOfFrameRects4, runMapOps4, spriteResFrame4, stagedChildToBlitImage4 } from '../../../src/packs/rop4/render/mapdraw.js';
-import { createCp949Encoder, createMxFont } from '../../../src/packs/rop4/render/mxtext.js';
-import { createObjects4, drawObjects4, makeObjectEnv4 } from '../../../src/packs/rop4/render/objectrt.js';
-import { createParRaster4 } from '../../../src/packs/rop4/render/parpaint.js';
-import { createSurface4 } from '../../../src/packs/rop4/render/prim565.js';
-import * as P from '../../../src/packs/rop4/render/prim565.js';
-import { mosaic4 } from '../../../src/packs/rop4/render/roomfx.js';
-import { coverResource4, paintRoom4, roomSpriteRes4, ROP4_COVER_SPRITE } from '../../../src/packs/rop4/render/roompaint.js';
-import { loadRoP4SpriteDef, parseRoP4SpriteDef, restSpriteDefUrl, spriteActionCount, spriteMaxFrame } from '../../../src/packs/rop4/render/spritedef.js';
-import { spriteColRect } from '../../../src/packs/rop4/core/sprite-col.js';
-import { Fb565 } from '../../../src/packs/rop4/render/ui565.js';
-import { spDrawEff, spMaxFrame, spriteResource } from '../../../src/packs/rop4/render/uisprite.js';
-import { ROP4_BG_DIMS } from '../../../src/packs/rop4/resources/bg-dimensions.js';
-import { ROP4_CSV_ASSET_BASE, ROP4_ROW_LAYOUTS, walkRoP4Row } from '../../../src/packs/rop4/resources/catalogs.js';
-import { rop4CharGbmIdx, rop4CharSpriteDef } from '../../../src/packs/rop4/resources/character-sprites.js';
-import { createRoP4AudioHost, createRoP4AudioPlayer, ROP4_AUDIO_BGM_BASE, ROP4_AUDIO_SFX_BASE } from '../../../src/packs/rop4/ui/audio-host.js';
-import { createCollectServices } from '../../../src/packs/rop4/ui/collection-facade.js';
-import { createRoP4Device } from '../../../src/packs/rop4/ui/device-facade.js';
-import { EventMgrUi } from '../../../src/packs/rop4/ui/eventmgr.js';
-import { createEventPresenter } from '../../../src/packs/rop4/ui/eventpresenter.js';
-import { BaseFrame, createFrameHost } from '../../../src/packs/rop4/ui/framehost.js';
-import { CASH_COSTUME } from '../../../src/packs/rop4/ui/frames/costume-buy.js';
-import { QTE_KEYS } from '../../../src/packs/rop4/ui/qtehost.js';
+import { checkCollectBonus4, defaultCash4, getBuyItem4, insertBonusItems4, ROP4_BONUS_ITEMS, ROP4_CASH_RECORD_BYTES, setBuyItem4 } from '../../../src/packs/rop4/domain/bonus.js';
+import { createRoP4Boot } from '../../../src/packs/rop4/adapters/boot.js';
+import { camera4FromBlock, camera4ToBlock, initCameraVar4, procCamera4, setEffCover4 } from '../../../src/packs/rop4/domain/camera.js';
+import * as C from '../../../src/packs/rop4/domain/camera.js';
+import { createCollectGame } from '../../../src/packs/rop4/application/collection.js';
+import { decodeCommon4, emptyCommonLanes4, getBit4, ROP4_MINIMAP_GATING, set2Bit4 } from '../../../src/packs/rop4/domain/common-record.js';
+import * as K from '../../../src/packs/rop4/domain/common-record.js';
+import { createCsvRowsA } from '../../../src/packs/rop4/domain/csv-rows.js';
+import { cursorFrameCell4, drawCursor4, drawEffect4, pressOkKey4, procCursor4 } from '../../../src/packs/rop4/domain/cursor-frame.js';
+import { createCursorBlock4, cu8, CUR4, cw16, cw8, setCursorMot4 } from '../../../src/packs/rop4/domain/cursor-move.js';
+import * as E from '../../../src/packs/rop4/domain/event-effects.js';
+import { createInvTables4 } from '../../../src/packs/rop4/domain/inventory-tables.js';
+import { gainItem4, hasItem4, removeItemAll4, removeItemAt4, ROP4_ITEM_SLOT_COUNT } from '../../../src/packs/rop4/domain/inventory.js';
+import { arrayBag, Item4, itemSlotsBag } from '../../../src/packs/rop4/domain/item-bag.js';
+import { colAniOf, doorsOf, ncolAniOf, parOf, zonesOf } from '../../../src/packs/rop4/domain/map-file.js';
+import { MiniGame4 } from '../../../src/packs/rop4/application/minigames/core.js';
+import { installNotebookA } from '../../../src/packs/rop4/domain/notebook-data.js';
+import { buildObjectTables4 } from '../../../src/packs/rop4/domain/object-state.js';
+import { FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/domain/opcode.js';
+import { setActiveRoP4PatchPolicy, STRICT_ORIGINAL_ROP4_POLICY } from '../../../src/packs/rop4/domain/patches/policy.js';
+import * as PART from '../../../src/packs/rop4/domain/particles.js';
+import { Qte4, touchIsInRegion, umGetKeyValue } from '../../../src/packs/rop4/application/qte.js';
+import { createUmRand } from '../../../src/packs/rop4/domain/rng.js';
+import { change255Alpha4 as __imp_10_change255Alpha4, parDrawn4 } from '../../../src/packs/rop4/domain/room-particles.js';
+import { diffRoP4Checkpoint, hasRoP4FirstSave, loadRoP4Cash, loadRoP4CashHave, loadRoP4Costume, loadRoP4KGame, loadRoP4Profile, markRoP4FirstSave, ROP4_OPTION_DEFAULTS, ROP4_SAVED_LANES, rop4KGameKey, rop4SlotEventKey, rop4SlotKey, saveRoP4Cash, saveRoP4Costume, saveRoP4KGame, saveRoP4Profile, saveRoP4Slot, wipeRoP4Common, wipeRoP4Data } from '../../../src/packs/rop4/application/save.js';
+import { decodeRoP4Function, loadRoP4Scenario } from '../../../src/packs/rop4/domain/scenario.js';
+import { createRoP4CameraFx } from '../../../src/packs/rop4/domain/state.js';
+import { RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
+import { decodeChildToRgba, paletteKeyFlags, parseGbmChild } from '../../../src/packs/rop4/presentation/render/image-codec.js';
+import { expandStagedChild, loadRestPixels, restPixelAssetUrl } from '../../../src/packs/rop4/presentation/render/images.js';
+import { change255Alpha4 as __imp_11_change255Alpha4, drawMap4, drawTapeRects4, hexColorAlpha4, outOfFrameRects4, runMapOps4, spriteResFrame4, stagedChildToBlitImage4 } from '../../../src/packs/rop4/presentation/render/map-draw.js';
+import { createCp949Encoder, createMxFont } from '../../../src/packs/rop4/presentation/render/mx-text.js';
+import { createObjects4, drawObjects4, makeObjectEnv4 } from '../../../src/packs/rop4/presentation/render/object-runtime.js';
+import { createParRaster4 } from '../../../src/packs/rop4/presentation/render/particle-painter.js';
+import { createSurface4 } from '../../../src/packs/rop4/presentation/render/prim565.js';
+import * as P from '../../../src/packs/rop4/presentation/render/prim565.js';
+import { mosaic4 } from '../../../src/packs/rop4/presentation/render/room-fx.js';
+import { coverResource4, paintRoom4, roomSpriteRes4, ROP4_COVER_SPRITE } from '../../../src/packs/rop4/presentation/render/room-painter.js';
+import { loadRoP4SpriteDef, parseRoP4SpriteDef, restSpriteDefUrl, spriteActionCount, spriteMaxFrame } from '../../../src/packs/rop4/presentation/render/sprite-def.js';
+import { spriteColRect } from '../../../src/packs/rop4/domain/sprite-col.js';
+import { Fb565 } from '../../../src/packs/rop4/presentation/render/ui565.js';
+import { spDrawEff, spMaxFrame, spriteResource } from '../../../src/packs/rop4/presentation/render/ui-sprite.js';
+import { ROP4_BG_DIMS } from '../../../src/packs/rop4/domain/data/bg-dimensions.js';
+import { ROP4_CSV_ASSET_BASE, ROP4_ROW_LAYOUTS, walkRoP4Row } from '../../../src/packs/rop4/domain/data/catalogs.js';
+import { rop4CharGbmIdx, rop4CharSpriteDef } from '../../../src/packs/rop4/presentation/assets/character-sprites.js';
+import { createRoP4AudioHost, createRoP4AudioPlayer, ROP4_AUDIO_BGM_BASE, ROP4_AUDIO_SFX_BASE } from '../../../src/packs/rop4/presentation/ui/audio-host.js';
+import { createCollectServices } from '../../../src/packs/rop4/presentation/ui/collection-facade.js';
+import { createRoP4Device } from '../../../src/packs/rop4/presentation/ui/device-facade.js';
+import { EventMgrUi } from '../../../src/packs/rop4/presentation/ui/event-manager.js';
+import { createEventPresenter } from '../../../src/packs/rop4/presentation/ui/event-presenter.js';
+import { BaseFrame, createFrameHost } from '../../../src/packs/rop4/presentation/ui/frame-controller.js';
+import { CASH_COSTUME } from '../../../src/packs/rop4/presentation/ui/frames/costume-buy.js';
+import { QTE_KEYS } from '../../../src/packs/rop4/presentation/ui/qte-controller.js';
 import { changeHsb565 } from '../../../src/platform/primitives/rgb565.js';
 import { crc as __imp_0_crc, loadBattleVectors, makeBattle, snapshot } from '../../helpers/rop4-battle-env.js';
 import { makeInvHost, oracleTables, replayInventory } from '../../helpers/rop4-inv-host.js';
@@ -249,7 +249,7 @@ test('APK: the activity is landscape-locked (screenOrientation = 0) and the regi
   const reg = await import("../../../src/game/registry.js");
   assert.equal(reg.ROP4_PACK.orientation, 'landscape');
   assert.equal(reg.getPackOrientation(reg.ROP4_PACK), 'landscape', 'the host locks from the registry, never a constant');
-  const { rop4LogicalSize } = await import("../../../src/packs/rop4/host/boot.js");
+  const { rop4LogicalSize } = await import("../../../src/packs/rop4/adapters/boot.js");
   assert.deepEqual(rop4LogicalSize(), { width: 400, height: 240 }, 'the landscape logical frame');
 });
 
@@ -1070,7 +1070,7 @@ test('CheckCollectBonus stamps the Cash buy flags the next FS_SaveDataType(1) wr
 });
 
 test('catalog helpers filter the Keyword list type (row byte +1, GetKeywordType @0x904c0), not the owning character (byte +0)', async () => {
-  const { keywordsByTab, enabledKeywordIds } = await import("../../../src/packs/rop4/resources/catalogs.js");
+  const { keywordsByTab, enabledKeywordIds } = await import("../../../src/packs/rop4/domain/data/catalogs.js");
   const groups = keywordsByTab(content);
   assert.deepEqual([...groups.keys()].sort(), [0, 1, 2], 'the list types are 0..2');
   assert.equal([...groups.values()].reduce((n, g) => n + g.length, 0), content.keywords.length);
@@ -1896,7 +1896,7 @@ test('ChangeEventCostume: mode byte gd+0x187f+c and the event triple (d, b, a) -
 });
 
 test('the collect game over a VM session reads and writes the session banks (equip, event, mode bytes, unlock bits, event switch 107)', async () => {
-  const { RoP4GameSession } = await import("../../../src/packs/rop4/core/vm.js");
+  const { RoP4GameSession } = await import("../../../src/packs/rop4/application/vm.js");
   const session = new RoP4GameSession({
     maps: [{ id: 316, imageId: 0, doors: [], functions: { count: 2, chunks: [{ id: 0, hex: '11' }, { id: 1, hex: '11' }] }, conditions: { count: 2, chunks: [{ id: 0, hex: '00' }, { id: 1, hex: '01' }] }, strings: { count: 0, entries: [] } }],
     sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]), gamePack: { id: 4 }, clearCount: 0,

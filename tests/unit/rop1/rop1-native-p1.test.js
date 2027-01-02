@@ -1,36 +1,36 @@
 // Consolidated unit suite (5 source files): tests/unit/rop1/rop1-native-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP4_PACK } from '../../../src/game/registry.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { advanceAudio, initialAudioState } from '../../../src/packs/rop2/core/audio.js';
-import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
-import { ROP2_ACQ } from '../../../src/packs/rop2/render/acquisition.js';
-import { createRoP2CreditsState, describeRoP2CreditsDraw, ROP2_CREDITS_ART, ROP2_CREDITS_TIMING, roP2CreditsKeyPress, rop2CreditsStateAt, rop2CreditsThreshold, stepRoP2Credits } from '../../../src/packs/rop2/render/credits.js';
-import { ROP2_ENDING_TITLE, rop2GameOverDestination } from '../../../src/packs/rop2/render/gameover.js';
-import { dmFillRectAlphaRGB, dmFillRoundRectRGB, rop2ArrayFb565, rop2Expand565 } from '../../../src/packs/rop2/render/prim565.js';
-import { rope2LineCount } from '../../../src/packs/rop2/render/text.js';
-import { describeRoP2TitleDraw, ROP2_MAIN_MENU_MOTION, ROP2_MAIN_MENU_ORDER, ROP2_MAIN_MENU_ROWS, ROP2_MAIN_MENU_X, ROP2_MAIN_MENU_Y, ROP2_TITLE_ART, ROP2_TITLE_LCD, ROP2_TITLE_MOTIONS, ROP2_TITLE_OVERLAYS, ROP2_TITLE_TICK, roP2TitleTap, stepRoP2Title } from '../../../src/packs/rop2/render/title.js';
-import { advanceRoP3Audio, initialRoP3AudioState } from '../../../src/packs/rop3/core/audio-policy.js';
-import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
-import { createRoP3CreditsState, describeRoP3CreditsDraw, ROP3_CREDITS_ART, ROP3_CREDITS_EM, ROP3_CREDITS_TIMING, rop3CreditsThreshold, stepRoP3Credits } from '../../../src/packs/rop3/render/credits.js';
-import { modEndingId, ROP3_GAMEOVER_TIMING } from '../../../src/packs/rop3/render/gameover.js';
-import { rop3Css565 } from '../../../src/packs/rop3/render/prim565.js';
-import { describeRoP3TitleDraw, describeRoP3TitleUDGra, ROP3_TITLE_ART, ROP3_TITLE_LAYOUT, ROP3_TITLE_LCD, ROP3_TITLE_MOT, stepRoP3Title, titleGoNext, titleKeyPress } from '../../../src/packs/rop3/render/title.js';
-import { rop4LogicalSize } from '../../../src/packs/rop4/host/boot.js';
-import { evalScene0Entry } from '../../../src/packs/rop4/core/titleflow.js';
-import { MOVIE_SKIP_ARM_ROP4, movieSkipArm4 } from '../../../src/packs/rop4/render/controls.js';
-import { createRoP4CreditsState, describeRoP4CreditsDraw, paintRoP4CreditsPlan, resolveRoP4CreditsRoll, ROP4_CREDITS_SKIP_KEY, scoreRoP4CreditsRows } from '../../../src/packs/rop4/render/credits.js';
-import { creditsReachable, ROP4_CREDITS_OP, ROP4_GALLERY_FIRST_ID, RoP4EndingScreen } from '../../../src/packs/rop4/render/endingscreen.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { advanceAudio, initialAudioState } from '../../../src/packs/rop2/application/audio.js';
+import { createRoP2Boot } from '../../../src/packs/rop2/adapters/boot.js';
+import { ROP2_ACQ } from '../../../src/packs/rop2/presentation/render/acquisition.js';
+import { createRoP2CreditsState, describeRoP2CreditsDraw, ROP2_CREDITS_ART, ROP2_CREDITS_TIMING, roP2CreditsKeyPress, rop2CreditsStateAt, rop2CreditsThreshold, stepRoP2Credits } from '../../../src/packs/rop2/presentation/render/credits.js';
+import { ROP2_ENDING_TITLE, rop2GameOverDestination } from '../../../src/packs/rop2/presentation/render/game-over.js';
+import { dmFillRectAlphaRGB, dmFillRoundRectRGB, rop2ArrayFb565, rop2Expand565 } from '../../../src/packs/rop2/presentation/render/prim565.js';
+import { rope2LineCount } from '../../../src/packs/rop2/presentation/render/text.js';
+import { describeRoP2TitleDraw, ROP2_MAIN_MENU_MOTION, ROP2_MAIN_MENU_ORDER, ROP2_MAIN_MENU_ROWS, ROP2_MAIN_MENU_X, ROP2_MAIN_MENU_Y, ROP2_TITLE_ART, ROP2_TITLE_LCD, ROP2_TITLE_MOTIONS, ROP2_TITLE_OVERLAYS, ROP2_TITLE_TICK, roP2TitleTap, stepRoP2Title } from '../../../src/packs/rop2/presentation/render/title.js';
+import { advanceRoP3Audio, initialRoP3AudioState } from '../../../src/packs/rop3/application/audio-policy.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/adapters/boot.js';
+import { createRoP3CreditsState, describeRoP3CreditsDraw, ROP3_CREDITS_ART, ROP3_CREDITS_EM, ROP3_CREDITS_TIMING, rop3CreditsThreshold, stepRoP3Credits } from '../../../src/packs/rop3/presentation/render/credits.js';
+import { modEndingId, ROP3_GAMEOVER_TIMING } from '../../../src/packs/rop3/presentation/render/game-over.js';
+import { rop3Css565 } from '../../../src/packs/rop3/presentation/render/prim565.js';
+import { describeRoP3TitleDraw, describeRoP3TitleUDGra, ROP3_TITLE_ART, ROP3_TITLE_LAYOUT, ROP3_TITLE_LCD, ROP3_TITLE_MOT, stepRoP3Title, titleGoNext, titleKeyPress } from '../../../src/packs/rop3/presentation/render/title.js';
+import { rop4LogicalSize } from '../../../src/packs/rop4/adapters/boot.js';
+import { evalScene0Entry } from '../../../src/packs/rop4/application/title-flow.js';
+import { MOVIE_SKIP_ARM_ROP4, movieSkipArm4 } from '../../../src/packs/rop4/presentation/render/controls.js';
+import { createRoP4CreditsState, describeRoP4CreditsDraw, paintRoP4CreditsPlan, resolveRoP4CreditsRoll, ROP4_CREDITS_SKIP_KEY, scoreRoP4CreditsRows } from '../../../src/packs/rop4/presentation/render/credits.js';
+import { creditsReachable, ROP4_CREDITS_OP, ROP4_GALLERY_FIRST_ID, RoP4EndingScreen } from '../../../src/packs/rop4/presentation/render/ending-screen.js';
 import { describeRoP4ItemPopupIcon, layoutRoP4ItemPopup, popupDrawsIcon, popupIconPlacement, ROP4_ITEMPOPUP_ICON } from '../../helpers/rop4-itempopup.js';
-import { CollectPopup } from '../../../src/packs/rop4/ui/frames/collection-popup.js';
+import { CollectPopup } from '../../../src/packs/rop4/presentation/ui/frames/collection-popup.js';
 import { applyAnchor } from '../../../src/platform/primitives/anchors.js';
-import { creditsPlan } from '../../../src/packs/rop1/render/native-credits.js';
-import { gameOverPlan } from '../../../src/packs/rop1/render/native-gameover.js';
+import { creditsPlan } from '../../../src/packs/rop1/presentation/render/native-credits.js';
+import { gameOverPlan } from '../../../src/packs/rop1/presentation/render/native-game-over.js';
 import { backingRows, centerBackingRows, hitTestHudBottom, hitTestRoP2IdleBottom, HUD_BACKING_ALPHA, HUD_CENTER_BACKING, HUD_CENTER_CLIP_H, HUD_CENTER_CLIP_Y, HUD_CENTER_CLIPS, HUD_CHILD_DIMS, HUD_CORNER_BACKING_W, HUD_DECO_COUNT, HUD_DECO_DX, HUD_DECO_X0, HUD_DECO_Y, HUD_HIT_RANGES, HUD_LEFT_LABEL, HUD_LOGICAL_H, HUD_LOGICAL_W, HUD_OUTER_BANDS, HUD_OUTER_LINE_RGB, HUD_OUTER_LINES, HUD_RIGHT_LABEL, HUD_ROUND_TOP_Y, HUD_ROUNDING, HUD_RULE_POS, HUD_SKIP_LABEL, HUD_TOUCH_DIMS, HUD_TOUCH_RECORD, HUD_TOUCH_Y0, HUD_TOUCH_Y1, HUD_UI_RECORD, isPointInRoP2Zone, leftBackingRows, planHudForSnapshot, rightBackingRows, ROP1_HUD_DESCRIPTOR, ROP2_HUD_BAND_FILL, ROP2_HUD_CHILD_DIMS, ROP2_HUD_DESCRIPTOR, ROP2_HUD_EVENT_ZONES, ROP2_HUD_IDLE_ZONES, ROP2_HUD_LETTERBOX_BANDS, ROP2_HUD_MENU_LABEL, ROP2_HUD_QUICK_ROW, ROP2_HUD_SKIP_LABEL, validateHudAssets } from '../../../src/platform/classic/native-hud.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { layoutText } from '../../../src/platform/classic/text.js';
 import { loadLinkedText } from '../../../src/resources/linked-text.js';
-import { createNativeCredits, CREDITS_BGM_ID, creditsRollEndYForLineCount, FAST_STEP, isCreditsRollCleared, NORMAL_STEP, PHASE0_Y0, phase0ClearThresholdForLineCount, phase0ThresholdForLineCount, PHASE1_THRESHOLD, PHASE2_THRESHOLD } from '../../../src/packs/rop1/ui/native-credits.js';
+import { createNativeCredits, CREDITS_BGM_ID, creditsRollEndYForLineCount, FAST_STEP, isCreditsRollCleared, NORMAL_STEP, PHASE0_Y0, phase0ClearThresholdForLineCount, phase0ThresholdForLineCount, PHASE1_THRESHOLD, PHASE2_THRESHOLD } from '../../../src/packs/rop1/presentation/ui/native-credits.js';
 import { appBrowser } from '../../helpers/s21-app-browser.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -596,10 +596,10 @@ await __suiteDescribe("credits-ending-faithful", async () => {
  * Sibling constants are NEVER ported: every number below is fingerprinted
  * from its own pack's bank/module/address (see fixture native-words.json).
  * Pack 1: t/_T_S group6 via src/ui/native-credits.js (GameOver_StepDraw
- * 0x3dfb8 etc). Pack 2: t/T_S slot 5 via src/packs/rop2/render/credits.js
+ * 0x3dfb8 etc). Pack 2: t/T_S slot 5 via src/packs/rop2/presentation/render/credits.js
  * (EventMgr_loadStaff 0x3baa4). Pack 3: t/T_S slot 7 via
- * src/packs/rop3/render/credits.js (loadStaff 0x4637c). Pack 4: op43 via
- * src/packs/rop4/render/endingscreen.js + controls.js (LoadStaff 0x83630,
+ * src/packs/rop3/presentation/render/credits.js (loadStaff 0x4637c). Pack 4: op43 via
+ * src/packs/rop4/presentation/render/ending-screen.js + controls.js (LoadStaff 0x83630,
  * MovieSkip release 0x86968).
  *
  * Defects are pinned GREEN documenting the port's actual (wrong) behaviour.
@@ -835,20 +835,20 @@ test('pack2 FIXED (move-back-means line): gameover terminal carries script dialo
   // Was DIVERGENCE (green-doc): the browser/headless harness painted
   // `엔딩N [title]` (boot.js routeFinish/endingLine over content.endings)
   // as a dialogue line while GameFrame_drawGameOver 0x437c8 draws
-  // mosaic+logo+modal only. Fixed in the product (src/packs/rop2/host/boot.js
+  // mosaic+logo+modal only. Fixed in the product (src/packs/rop2/adapters/boot.js
   // routeFinish): the gameover line is the last drained script dialogue
   // text tracked across pumpRoute, and the terminal carries the native
   // freeGameOver landing (destination: rewind map 15/loadWhat 4 for ids
   // 3..9, script-resume otherwise). The catalog title below still names
   // the row — it is just never the gameover line anymore.
   // Move-back-means line: if `엔딩N [title]` returns on the gameover
-  // terminal, routeFinish regressed — fix src/packs/rop2/host/boot.js, not this
+  // terminal, routeFinish regressed — fix src/packs/rop2/adapters/boot.js, not this
   // assertion.
   assert.equal(ROP2_ENDING_TITLE.drawnByNativeGameOver, false);
   const row25 = content2.endings.find((e) => e.id === 25);
   assert.equal(row25.title, '상처 자국');
   assert.ok(row25.dsc.startsWith('{[트루엔딩]&'));
-  const bootSrc = fs.readFileSync(path.join(here, '..', 'src', 'packs', 'rop2', 'host', 'boot.js'), 'utf8');
+  const bootSrc = fs.readFileSync(path.join(here, '..', 'src', 'packs', 'rop2', 'adapters', 'boot.js'), 'utf8');
   assert.doesNotMatch(bootSrc, /endingLine\(gameoverEffect/, 'gameover line never comes from the catalog title');
   assert.match(bootSrc, /lastScriptDialogue/, 'gameover line is the last drained script dialogue');
 });
@@ -2059,7 +2059,7 @@ test('pack4 TRIGGER: op48 / op110 / op114 / op117 queue a free-running card and 
   // returns [+0x7c5] read AFTER StopSkip (@0x8b094 ldrb r5,[r4,#0x7c5]) = 0, i.e. one yielded frame; TickMovie case 48 then releases on
   // its first tick (see the DISMISS test below). The real op ran under Unicorn: op word [+0xc8] is -1 after the first update and the
   // card animates by itself (tests/rop4-parity-ui-hud2.test.js `collect_*`).
-  const vm = src('src/packs/rop4/core/vm.js');
+  const vm = src('src/packs/rop4/application/vm.js');
   assert.match(vm, /case 48:.*SetItemScript.*0x30/s, 'op48 item-get path present');
   assert.ok(vm.includes('this.queueCollect4(0, item)'), 'op48 queues SetCollectPopup(0, id) unconditionally');
   assert.ok(vm.includes('this.queueCollect4(1, id)') && vm.includes('this.queueCollect4(2, id)') && vm.includes('this.queueCollect4(3, id)'),
@@ -2086,7 +2086,7 @@ test('pack4 NO DISMISS: TickMovie case 48 polls EvtPopup::IsEvtPopup, true only 
   assert.equal(guestW32(0x871e4), 0x1afffee7, 'TickMovie-48 @0x871e4: bne @0x86d88 (the hold arm)');
   assert.equal(guestBranchTarget(0x871e8), 0x86df0, 'TickMovie-48 @0x871e8: b @0x86df0 (the release arm)');
   assert.equal(guestBranchTarget(0xa4010), 0x7eac8, 'SetNotifyItem @0xa4010 -> EvtPopup::SetEvtPopup @0x7eac8 (the only caller)');
-  const vm = src('src/packs/rop4/core/vm.js');
+  const vm = src('src/packs/rop4/application/vm.js');
   assert.ok(!vm.includes('dismissItemPopup'), 'the invented host dismissal is gone');
   assert.ok(!vm.includes('itemPopupDismiss'), 'and its effect');
 });
@@ -2127,7 +2127,7 @@ test('pack4 WHAT-IS-SHOWN: the HUD draws each collect card with its own staged i
 /* ---------------- pack 2: trigger/dismiss/geometry ---------------- */
 
 test('pack2 TRIGGER matches native: popups only on 31 / 68&&v==1 / 72&&v==2 / 74 (all guarded)', () => {
-  const vm = src('src/packs/rop2/core/vm.js');
+  const vm = src('src/packs/rop2/application/vm.js');
   // increaseItem @0x3afec `cmp r0,#0xc7; bls` skips everything for packed > 199,
   // but op31 still returns through `b 0x3eb4c` (@0x3eef4), which yields one
   // frame unless skipping (ldrb [ev+0x17]; movne r0,#1).
@@ -2163,7 +2163,7 @@ test('pack2 DISMISS blocks the script pump; no clock pauses on the popup path', 
   // (@0x397ac: type <= 3); closeEvtPopup @0x39780 writes -1/-1/-1. Dismiss
   // inputs: OK key (-5/0x35 @0x6132c), skip key 0x23, or any room tap outside
   // the two softkey zones (checkTouchPoint @0x39b04 synthesizes -5).
-  const vm = src('src/packs/rop2/core/vm.js');
+  const vm = src('src/packs/rop2/application/vm.js');
   assert.ok(vm.includes('_openRoP2Popup'), 'port opens through the popup helper (block, not continue)');
   // op37/op38 are TEXT ops in pack 2 (not item granters): no popup involved.
   assert.ok(vm.includes('op37 @0x3e4b8'), 'op37 is a textbox op in pack 2, not a granter');
@@ -2175,7 +2175,7 @@ test('pack2 DISMISS blocks the script pump; no clock pauses on the popup path', 
 /* ---------------- pack 3: trigger/dismiss ---------------- */
 
 test('pack3 TRIGGER: op37 pops, op38 silent; char/keyword/profile mirror RoP2 guards', () => {
-  const vm = src('src/packs/rop3/core/vm.js');
+  const vm = src('src/packs/rop3/application/vm.js');
   const op37 = vm.slice(vm.indexOf('case 37:'), vm.indexOf('case 38:'));
   assert.ok(op37.includes('_openRoP3Popup(0,'), 'op37 (0x25) opens the type-0 popup (insert fires it even on failure)');
   const op38 = vm.slice(vm.indexOf('case 38:'), vm.indexOf('case 39:'));
@@ -2198,7 +2198,7 @@ test('pack3 TRIGGER: op37 pops, op38 silent; char/keyword/profile mirror RoP2 gu
 });
 
 test('pack3 DISMISS blocks; quicksave (op95) pauses timers but acquisition does not', () => {
-  const vm = src('src/packs/rop3/core/vm.js');
+  const vm = src('src/packs/rop3/application/vm.js');
   assert.ok(vm.includes("this.wait = 'popup';"), 'acquisition parks on wait=popup until dismissal');
   assert.ok(vm.includes('this.pauseRoP3Timers(true)'), 'op95 quicksave pauses Timer/RTimer/Playtime (GameFrame_TimerOn shape)');
   const popupIdx = vm.indexOf('_openRoP3Popup(type');
@@ -2217,7 +2217,7 @@ test('pack1 TRIGGER: op23/24 item (<=199), op53 char (==1), op56 keyword (==2); 
   // popup setup into openAcquisitionPopup(itemId) so inserted op23/24 grants still park on
   // wait='popup' while full-bag grants hold in pendingAcquisitions on wait='yield' until a
   // slot frees.
-  const vm = src('src/packs/rop1/core/vm.js');
+  const vm = src('src/packs/rop1/application/vm.js');
   const op23 = vm.slice(vm.indexOf('function execOp23('), vm.indexOf('function execOp25('));
   const helperStart = vm.indexOf('  openAcquisitionPopup(');
   const popupHelper = vm.slice(helperStart, vm.indexOf('  fireYieldAction(action) {', helperStart));
@@ -2285,7 +2285,7 @@ test('pack1 TRIGGER: op23/24 item (<=199), op53 char (==1), op56 keyword (==2); 
 });
 
 test('pack1 SHOWN: 117x51 frame at (61,131), per-type icons, gold/white text, %6==1 arrow jitter', async () => {
-  const m = await import("../../../src/packs/rop1/ui/native-acquisition.js");
+  const m = await import("../../../src/packs/rop1/presentation/ui/native-acquisition.js");
   assert.deepEqual({ ...m.ACQUIRE_FRAME }, { x: 61, y: 131, w: 117, h: 51 });
   assert.deepEqual({ ...m.ACQUIRE_ICON }, { x: 79, y: 148, anchor: 0x12 }, 'type-0 icon p/RMI at (79,148) anchor 0x12');
   assert.deepEqual({ ...m.ACQUIRE_SUB_ICON }, { x: 73, y: 143, anchor: 9 }, 'type-1/2 icon at (73,143) anchor 9');

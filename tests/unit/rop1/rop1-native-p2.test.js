@@ -1,25 +1,25 @@
 // Consolidated unit suite (9 source files): tests/unit/rop1/rop1-native-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { nativeSequenceCollisionRect } from '../../../src/packs/rop1/core/cursor-geometry.js';
-import { shortMenuLeafFor } from '../../../src/packs/rop1/core/native-choice-host.js';
-import { isRoomIdle, movePlayerCursor, NativeCursorInput, pickUseSlot, resetUseActor, resolveSceneLayout } from '../../../src/packs/rop1/core/player-actions.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { createMiniGameController } from '../../../src/packs/rop1/minigames/controller.js';
-import { buildPopupDrawList } from '../../../src/packs/rop1/minigames/popup.js';
-import { MiniGameSession } from '../../../src/packs/rop1/minigames/session.js';
-import { describeCursor } from '../../../src/packs/rop1/render/native-cursor.js';
+import { nativeSequenceCollisionRect } from '../../../src/packs/rop1/domain/cursor-geometry.js';
+import { shortMenuLeafFor } from '../../../src/packs/rop1/domain/native-choice-state.js';
+import { isRoomIdle, movePlayerCursor, NativeCursorInput, pickUseSlot, resetUseActor, resolveSceneLayout } from '../../../src/packs/rop1/application/player-actions.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { createMiniGameController } from '../../../src/packs/rop1/presentation/minigames/controller.js';
+import { buildPopupDrawList } from '../../../src/packs/rop1/domain/minigames/popup.js';
+import { MiniGameSession } from '../../../src/packs/rop1/domain/minigames/session.js';
+import { describeCursor } from '../../../src/packs/rop1/presentation/render/native-cursor.js';
 import { hitTestHudBottom } from '../../../src/platform/classic/native-hud.js';
-import { networkMenuPlan } from '../../../src/packs/rop1/render/native-network-menu.js';
+import { networkMenuPlan } from '../../../src/packs/rop1/presentation/render/native-network-menu.js';
 import { rop1DisplayGeometry, rop1DisplayPoint } from '../../../src/platform/classic/rop1-display.js';
 import { viewportGeometry } from '../../../src/platform/classic/viewport.js';
 import { getRtcm } from '../../../src/resources/native-menu-text.js';
 import { getNetworkText } from '../../../src/resources/native-network-text.js';
 import { loadSprites } from '../../../src/resources/sprites.js';
-import { createBusyFrame } from '../../../src/packs/rop1/ui/busy-frame.js';
-import { isOrdinaryPopupAckEvent } from '../../../src/packs/rop1/ui/native-acquisition.js';
-import { createNativeNetworkMenu, describeControls, mountNativeNetworkMenu, selectedControlId } from '../../../src/packs/rop1/ui/native-network-menu.js';
-import { createMinimapController } from '../../../src/packs/rop1/host/minimap-hud.js';
+import { createBusyFrame } from '../../../src/packs/rop1/presentation/ui/busy-frame.js';
+import { isOrdinaryPopupAckEvent } from '../../../src/packs/rop1/presentation/ui/native-acquisition.js';
+import { createNativeNetworkMenu, describeControls, mountNativeNetworkMenu, selectedControlId } from '../../../src/packs/rop1/presentation/ui/native-network-menu.js';
+import { createMinimapController } from '../../../src/packs/rop1/adapters/minimap-hud.js';
 import { compare565, currentCpuRuntimeEvidence, nativeFrameBytes, runCpuJob, saveNativeFrame, sha as __imp_0_sha } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
 import { lockCpuFrames, lockRepeatCpuCommands, lockRepeatCpuPlans, projectLockHeap, verifyLockNative } from '../../../tools/rop-audit/rop1-lock-repeat-cpu-audit.mjs';
 import { browserKey, dispatchMiniPanelKey, miniActionCommands, miniStateFrames, verifyNativeCommands } from '../../../tools/rop-audit/rop1-mini-action-pixel-audit.mjs';
@@ -566,8 +566,8 @@ test('lock CPU CLI refuses unknown/duplicate/missing switches and existing evide
  */
 
 const root = resolve(__TESTS_DIR, '..'), BASE = 100000;
-const sources = ['src/packs/rop1/host/minigames.js', 'src/packs/rop1/minigames/controller.js', 'src/packs/rop1/minigames/view.js',
-  'src/packs/rop1/minigames/session.js', 'src/packs/rop1/minigames/input.js',
+const sources = ['src/packs/rop1/adapters/minigames.js', 'src/packs/rop1/presentation/minigames/controller.js', 'src/packs/rop1/presentation/minigames/view.js',
+  'src/packs/rop1/domain/minigames/session.js', 'src/packs/rop1/domain/minigames/input.js',
   'tools/rop-audit/rop1-mini-action-pixel-audit.mjs', 'tools/rop-audit/rop1-mini-exit-fast-audit.mjs',
   'tools/rop-audit/rop1-cpu-render-harness.mjs', 'tools/rop-audit/rop1_native_cpu.py'];
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');

@@ -13,20 +13,20 @@ import { fileURLToPath } from 'node:url';
 
 import { ROP3_DESCRIPTOR, ROP3_PLUGIN, bootPack3 } from '../../../src/packs/rop3/index.js';
 import { createPackRuntime } from '../../../src/runtime/runtime.js';
-import { disposeRop3HostStack, installRop3HostStack } from '../../../src/packs/rop3/host/stack.js';
+import { disposeRop3HostStack, installRop3HostStack } from '../../../src/packs/rop3/adapters/stack.js';
 import {
   clampRoP3ClockDelta,
   hostKeyDeliveryAllowed,
   isRoP3SkipPoint,
   rop3SkipEntryAllows,
   rop3SkipZone,
-} from '../../../src/packs/rop3/host/state.js';
+} from '../../../src/packs/rop3/adapters/state.js';
 import {
   DEFAULT_ROP3_PATCH_POLICY,
   STRICT_ROP3_PATCH_POLICY,
   getActiveRoP3PatchPolicy,
   setActiveRoP3PatchPolicy,
-} from '../../../src/packs/rop3/core/patches/policy.js';
+} from '../../../src/packs/rop3/domain/patches/policy.js';
 import { createMockPorts } from '../../helpers/runtime-mock-ports.js';
 import {
   FakeAudio,

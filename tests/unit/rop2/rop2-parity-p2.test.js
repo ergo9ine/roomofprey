@@ -2,30 +2,30 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP2_PACK } from '../../../src/game/registry.js';
 import { getSwitchEvent } from '../../../src/platform/classic/state.js';
-import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
-import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
-import { createRop2SessionBridgeHost } from '../../../src/packs/rop2/host/session-bridge.js';
-import { createRop2SaveFlowsHost, rop2WorldSaveAdvance } from '../../../src/packs/rop2/host/save-flows.js';
-import { createRop2RunLifecycleHost } from '../../../src/packs/rop2/host/run-lifecycle.js';
-import { parseRoP2ConditionChunk } from '../../../src/packs/rop2/core/cond.js';
-import { cursorInitRoP2, cursorScreenOriginRoP2, cursorVisualAfterRefreshRoP2, cursorVisualFrameRoP2, cursorVisualInitRoP2, cursorVisualPressRoP2, resolveWorldTapRoP2, ROP2_CURSOR_ART, ROP2_EDGE_NONE as EDGE_NONE, ROP2_TRIGGER_OK, rop2MapViewRect, screenToWorldRoP2, worldToScreenRoP2 } from '../../../src/packs/rop2/core/cursor.js';
-import { FUNCTION_WIDTH_VARIANTS_ROP2, ROP2_GEOMETRY, rop2GeometryFor } from '../../../src/packs/rop2/core/opcode.js';
-import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/core/patches/policy.js';
-import { decodeItemSave, decodeOptionSave, decodeRunSave, encodeItemSave, encodeOptionSave, encodeRunSave, initForRestart, initSwitch, PLAYTIME_CLAMP_MS, RUN_SAVE_BYTES } from '../../../src/packs/rop2/core/saves.js';
-import { decodeRoP2Function } from '../../../src/packs/rop2/core/scenario.js';
-import { setSwitchProfile } from '../../../src/packs/rop2/core/state.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
-import { planCameraFxOverlays } from '../../../src/packs/rop2/render/effects.js';
-import { ROP2_SECONDARY_CANCEL_ZONES } from '../../../src/packs/rop2/render/secondary.js';
-import { describeRoP2SelectDraw, rop2SelectGeometryFromTexts } from '../../../src/packs/rop2/render/select.js';
-import { parseSpriteRecord } from '../../../src/packs/rop2/render/sprite.js';
-import { drawRoP2Page, layoutRoP2Text } from '../../../src/packs/rop2/render/text.js';
-import { describeRoP2BootSplashDraw, describeRoP2ResReqDraw, paintRoP2TitlePlan, resReqZoneAt, ROP2_BOOT_SPLASH, ROP2_CONFIRM_POPUP, ROP2_MAIN_MENU_ROWS, ROP2_MINIMAP_FLOOR_BOUNDS, ROP2_RESREQ, ROP2_START_MENU, rop2ConfirmInfoLines, rop2MiniMapFloor, rop2ResReqGeom, rop2TimeToChar, rop2TitleLcd, startMenuRowAt, startMenuShiftRow } from '../../../src/packs/rop2/render/title.js';
-import { loadRoP2Content } from '../../../src/packs/rop2/resources/catalogs.js';
-import { createRoP2SavesAdapter, projectRoP2RunRecord } from '../../../src/packs/rop2/ui/host/saves.js';
-import { createRoP2TitleAdapter } from '../../../src/packs/rop2/ui/host/title.js';
-import { createRoP2NativeMenu } from '../../../src/packs/rop2/ui/menu.js';
-import { saveFlowGate } from '../../../src/packs/rop2/ui/secondary.js';
+import { createRoP2Boot } from '../../../src/packs/rop2/adapters/boot.js';
+import { createRop2HostState } from '../../../src/packs/rop2/adapters/state.js';
+import { createRop2SessionBridgeHost } from '../../../src/packs/rop2/adapters/session-bridge.js';
+import { createRop2SaveFlowsHost, rop2WorldSaveAdvance } from '../../../src/packs/rop2/adapters/save-flows.js';
+import { createRop2RunLifecycleHost } from '../../../src/packs/rop2/adapters/run-lifecycle.js';
+import { parseRoP2ConditionChunk } from '../../../src/packs/rop2/domain/cond.js';
+import { cursorInitRoP2, cursorScreenOriginRoP2, cursorVisualAfterRefreshRoP2, cursorVisualFrameRoP2, cursorVisualInitRoP2, cursorVisualPressRoP2, resolveWorldTapRoP2, ROP2_CURSOR_ART, ROP2_EDGE_NONE as EDGE_NONE, ROP2_TRIGGER_OK, rop2MapViewRect, screenToWorldRoP2, worldToScreenRoP2 } from '../../../src/packs/rop2/domain/cursor.js';
+import { FUNCTION_WIDTH_VARIANTS_ROP2, ROP2_GEOMETRY, rop2GeometryFor } from '../../../src/packs/rop2/domain/opcode.js';
+import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
+import { decodeItemSave, decodeOptionSave, decodeRunSave, encodeItemSave, encodeOptionSave, encodeRunSave, initForRestart, initSwitch, PLAYTIME_CLAMP_MS, RUN_SAVE_BYTES } from '../../../src/packs/rop2/domain/saves.js';
+import { decodeRoP2Function } from '../../../src/packs/rop2/domain/scenario.js';
+import { setSwitchProfile } from '../../../src/packs/rop2/domain/state.js';
+import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { planCameraFxOverlays } from '../../../src/packs/rop2/presentation/render/effects.js';
+import { ROP2_SECONDARY_CANCEL_ZONES } from '../../../src/packs/rop2/presentation/render/secondary.js';
+import { describeRoP2SelectDraw, rop2SelectGeometryFromTexts } from '../../../src/packs/rop2/presentation/render/select.js';
+import { parseSpriteRecord } from '../../../src/packs/rop2/presentation/render/sprite.js';
+import { drawRoP2Page, layoutRoP2Text } from '../../../src/packs/rop2/presentation/render/text.js';
+import { describeRoP2BootSplashDraw, describeRoP2ResReqDraw, paintRoP2TitlePlan, resReqZoneAt, ROP2_BOOT_SPLASH, ROP2_CONFIRM_POPUP, ROP2_MAIN_MENU_ROWS, ROP2_MINIMAP_FLOOR_BOUNDS, ROP2_RESREQ, ROP2_START_MENU, rop2ConfirmInfoLines, rop2MiniMapFloor, rop2ResReqGeom, rop2TimeToChar, rop2TitleLcd, startMenuRowAt, startMenuShiftRow } from '../../../src/packs/rop2/presentation/render/title.js';
+import { loadRoP2Content } from '../../../src/packs/rop2/domain/data/catalogs.js';
+import { createRoP2SavesAdapter, projectRoP2RunRecord } from '../../../src/packs/rop2/adapters/ui/saves.js';
+import { createRoP2TitleAdapter } from '../../../src/packs/rop2/adapters/ui/title.js';
+import { createRoP2NativeMenu } from '../../../src/packs/rop2/presentation/ui/menu.js';
+import { saveFlowGate } from '../../../src/packs/rop2/presentation/ui/secondary.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -284,7 +284,7 @@ test('boot renderRoom paints with the live camera; a Map_initVar (map re-load) r
 });
 
 test('host wiring: the tap applies and publishes the live camera; the camera gate reads camFx.state; OK re-runs checkObject', () => {
-  const worldInputSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'world-input.js'), 'utf8');
+  const worldInputSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'world-input.js'), 'utf8');
   const tapBody = worldInputSrc.slice(
     worldInputSrc.indexOf('function applyRop2WorldTapMove('),
     worldInputSrc.indexOf('function publishRop2WorldGatedTap(')
@@ -313,7 +313,7 @@ test('host wiring: the tap applies and publishes the live camera; the camera gat
     worldInputSrc.indexOf('async function deliverRop2DrainIdlePickup(')
   );
   assert.match(replayBody, /void rop2IdlePressOk\(c\)/, 'the pump presses a latched OK once the gate opens');
-  const frameLoopSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'frame-loop.js'), 'utf8');
+  const frameLoopSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'frame-loop.js'), 'utf8');
   assert.match(frameLoopSrc, /rop2ReplayLatchedWorldOk\(animSnap\)/, 'the pump presses a latched OK once the gate opens');
 });
 
@@ -923,10 +923,10 @@ test('SP3: host-owned slices accrue _lPlayTime — quickmenu, minigame dwell, cr
   // the credits roll likewise run playtime; gameover/credits dwell runs the
   // chapter too (no TimerPause caller there — SP4 owner). The VM never ticks
   // under these owners, so each host slice accrues explicitly.
-  const creditsSrc = fs.readFileSync(new URL('../src/packs/rop2/ui/host/credits.js', __TESTS_URL), 'utf8');
-  const gameoverSrc = fs.readFileSync(new URL('../src/packs/rop2/ui/host/gameover.js', __TESTS_URL), 'utf8');
-  const frameLoopSrc = fs.readFileSync(new URL('../src/packs/rop2/host/frame-loop.js', __TESTS_URL), 'utf8');
-  const sessionBridgeSrc = fs.readFileSync(new URL('../src/packs/rop2/host/session-bridge.js', __TESTS_URL), 'utf8');
+  const creditsSrc = fs.readFileSync(new URL('../src/packs/rop2/adapters/ui/credits.js', __TESTS_URL), 'utf8');
+  const gameoverSrc = fs.readFileSync(new URL('../src/packs/rop2/adapters/ui/game-over.js', __TESTS_URL), 'utf8');
+  const frameLoopSrc = fs.readFileSync(new URL('../src/packs/rop2/adapters/frame-loop.js', __TESTS_URL), 'utf8');
+  const sessionBridgeSrc = fs.readFileSync(new URL('../src/packs/rop2/adapters/session-bridge.js', __TESTS_URL), 'utf8');
   assert.match(frameLoopSrc, /c\.rop2QmTick\(\);[\s\S]{0,500}accruePlayTime/,
     'quickmenu slice accrues playtime');
   assert.match(frameLoopSrc, /c\.state\.session\.sessionObj\.minigameAdvanceClock\(sliceMs, null, \{ prePollMs: 0, deferPoll: true \}\);[\s\S]{0,900}accruePlayTime/,
@@ -1130,8 +1130,8 @@ test('host: world quicksave writes only the run envelope — no sob/profile (nat
 });
 
 test('host source: the GMenu save row writes the run pair only — no profile persist (native kind-0)', () => {
-  const menusSrc = fs.readFileSync(new URL('../src/packs/rop2/host/menus.js', __TESTS_URL), 'utf8');
-  const saveFlowsSrc = fs.readFileSync(new URL('../src/packs/rop2/host/save-flows.js', __TESTS_URL), 'utf8');
+  const menusSrc = fs.readFileSync(new URL('../src/packs/rop2/adapters/menus.js', __TESTS_URL), 'utf8');
+  const saveFlowsSrc = fs.readFileSync(new URL('../src/packs/rop2/adapters/save-flows.js', __TESTS_URL), 'utf8');
   const start = menusSrc.indexOf("case 'saveProfile':");
   assert.ok(start >= 0, 'the GMenu save case exists');
   const block = menusSrc.slice(start, menusSrc.indexOf("case '", start + 1));
@@ -1152,9 +1152,9 @@ test('host source: the GMenu save row writes the run pair only — no profile pe
 });
 
 test('host source: landings never auto-drain; world save freezes the VM; New Game/Restart run the native loaders', () => {
-  const runLifecycleSrc = fs.readFileSync(new URL('../src/packs/rop2/host/run-lifecycle.js', __TESTS_URL), 'utf8');
-  const frameLoopSrc = fs.readFileSync(new URL('../src/packs/rop2/host/frame-loop.js', __TESTS_URL), 'utf8');
-  const sessionSrc = fs.readFileSync(new URL('../src/packs/rop2/host/session.js', __TESTS_URL), 'utf8');
+  const runLifecycleSrc = fs.readFileSync(new URL('../src/packs/rop2/adapters/run-lifecycle.js', __TESTS_URL), 'utf8');
+  const frameLoopSrc = fs.readFileSync(new URL('../src/packs/rop2/adapters/frame-loop.js', __TESTS_URL), 'utf8');
+  const sessionSrc = fs.readFileSync(new URL('../src/packs/rop2/adapters/session.js', __TESTS_URL), 'utf8');
   const runLanding = runLifecycleSrc.slice(
     runLifecycleSrc.indexOf('async function applyRop2RunLanding('),
     runLifecycleSrc.indexOf('function startRop2NewRun(')
@@ -1461,7 +1461,7 @@ test('S02-06: EventMgr_drawSelect @0x3d8fc phase 8 retirement closes choice at f
   // Frame 15 closes the choice popup without pumping script;
   // Frame 16 services tickEvent, executes next opcode (op21 yield @0x3ec78);
   // Frame 17 services op21 yield (@0x3fa30-0x3fa58), starting chained event condition 14 -> F44 -> op43 dialogue.
-  const { loadRoP2Scenario } = await import("../../../src/packs/rop2/core/scenario.js");
+  const { loadRoP2Scenario } = await import("../../../src/packs/rop2/domain/scenario.js");
   const json = JSON.parse(fs.readFileSync(path.join(ASSETS2, 'maps.json')));
   const sc = loadRoP2Scenario(json);
   const maps = [];
@@ -2587,7 +2587,7 @@ test("ROP2-B01: a '#' skip raised inside the op63 udada window steps through (ap
 
   // 4. The live '#' path (key '#' or the right softkey: app.js rop2MovieSkipArm
   //    → driveRoP2MovieSkip): advances one batch per frame.
-  const { driveRoP2MovieSkip } = await import("../../../src/packs/rop2/ui/host/skip.js");
+  const { driveRoP2MovieSkip } = await import("../../../src/packs/rop2/adapters/ui/skip.js");
   const live = parked(1);
   assert.deepEqual(fills(live), [[0xe, 0x16585f]], 'the flash is on screen before the press');
   assert.deepEqual(driveRoP2MovieSkip(live), { steps: 1, wait: 'udada', skipping: true, idle: false });

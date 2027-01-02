@@ -1,23 +1,23 @@
 // Consolidated unit suite (19 source files): tests/unit/rop3/rop3-slices-s13-24-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP3_PACK } from '../../../src/game/registry.js';
-import { createRoP3AudioAdapter } from '../../../src/packs/rop3/core/audio-policy.js';
-import { classifyRoP3Effect, createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
-import * as M from '../../../src/packs/rop3/core/minigames/index.js';
-import { decodeRoP3FunctionChunk } from '../../../src/packs/rop3/core/opcode.js';
-import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import { createRoP3PlayClock, decodeRunSave, defaultProfileSave, playtimePauseRoP3, playtimeStartRoP3, RUN_SAVE_BYTES } from '../../../src/packs/rop3/core/saves.js';
-import { loadRoP3Scenario } from '../../../src/packs/rop3/core/scenario.js';
-import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
-import { rop3BattleSelectOpen, rop3BattleSolo, rop3BattleStart } from '../../../src/packs/rop3/core/battle-state.js';
-import { ROP3_GAMEOVER_STATE } from '../../../src/packs/rop3/render/gameover.js';
-import { drawRoP3Page, layoutRoP3Text } from '../../../src/packs/rop3/render/text.js';
-import { ACT_BASE, loadTouchLayouts } from '../../../src/packs/rop3/resources/touch-layout.js';
-import { createRoP3GameOverAdapter } from '../../../src/packs/rop3/ui/index.js';
-import { ROP3_POPUP_MSG } from '../../../src/packs/rop3/ui/popup.js';
-import { SAVE_STEP } from '../../../src/packs/rop3/ui/quicksave.js';
-import { createRoP3SavesAdapter } from '../../../src/packs/rop3/ui/saves.js';
-import { createRoP3SelectAdapter } from '../../../src/packs/rop3/ui/select.js';
+import { createRoP3AudioAdapter } from '../../../src/packs/rop3/application/audio-policy.js';
+import { classifyRoP3Effect, createRoP3Boot } from '../../../src/packs/rop3/adapters/boot.js';
+import * as M from '../../../src/packs/rop3/domain/minigames/index.js';
+import { decodeRoP3FunctionChunk } from '../../../src/packs/rop3/domain/opcode.js';
+import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/domain/patches/policy.js';
+import { createRoP3PlayClock, decodeRunSave, defaultProfileSave, playtimePauseRoP3, playtimeStartRoP3, RUN_SAVE_BYTES } from '../../../src/packs/rop3/domain/saves.js';
+import { loadRoP3Scenario } from '../../../src/packs/rop3/domain/scenario.js';
+import { RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
+import { rop3BattleSelectOpen, rop3BattleSolo, rop3BattleStart } from '../../../src/packs/rop3/domain/battle-state.js';
+import { ROP3_GAMEOVER_STATE } from '../../../src/packs/rop3/presentation/render/game-over.js';
+import { drawRoP3Page, layoutRoP3Text } from '../../../src/packs/rop3/presentation/render/text.js';
+import { ACT_BASE, loadTouchLayouts } from '../../../src/packs/rop3/domain/data/touch-layout.js';
+import { createRoP3GameOverAdapter } from '../../../src/packs/rop3/presentation/ui/index.js';
+import { ROP3_POPUP_MSG } from '../../../src/packs/rop3/presentation/ui/popup.js';
+import { SAVE_STEP } from '../../../src/packs/rop3/presentation/ui/quick-save.js';
+import { createRoP3SavesAdapter } from '../../../src/packs/rop3/presentation/ui/saves.js';
+import { createRoP3SelectAdapter } from '../../../src/packs/rop3/presentation/ui/select.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import { createRop3HostContext, makeStubCanvas } from '../../helpers/rop3-host-test-harness.js';
 import { createRoP3RepaintHost } from '../../helpers/rop3-s04-host-repaint.js';
@@ -29,7 +29,7 @@ import { fileURLToPath } from 'node:url';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 const __TESTS_HERE = path.dirname(fileURLToPath(__TESTS_URL));
 const __REPO_ROOT = path.join(__TESTS_HERE, '..');
-const __FRAME_LOOP_HOST_SRC = fs.readFileSync(path.join(__REPO_ROOT, 'src', 'packs', 'rop3', 'host', 'frame-loop.js'), 'utf8');
+const __FRAME_LOOP_HOST_SRC = fs.readFileSync(path.join(__REPO_ROOT, 'src', 'packs', 'rop3', 'adapters', 'frame-loop.js'), 'utf8');
 
 // Every harness in this file executes the modular Pack-3 host lanes under the
 // native (strict-original) policy: the suites pin native ARM32 behaviour and

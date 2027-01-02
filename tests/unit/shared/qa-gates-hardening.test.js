@@ -114,8 +114,8 @@ test('qa-static-arch: synthetic core->render inversion and isolated unreachable 
   assert.equal(reachable.has('src/storage/cloud-saves.js'), true, 'src/storage/cloud-saves.js MUST be reachable via server/save-api.js');
   assert.equal(analysis.unreachableSrc.includes('src/storage/cloud-saves.js'), false);
   assert.equal(reachable.has('src/packs/rop1/index.js'), true, 'Pack 1 bootPack1 entry is reached by the literal dynamic import in src/entry.js');
-  assert.equal(reachable.has('src/packs/rop1/host/session.js'), true, 'the Pack-1 session host is reached from the bootPack1 entry');
-  assert.equal(reachable.has('src/packs/rop1/host/boot.js'), true, 'the Pack-1 boot lane is reached from the session host');
+  assert.equal(reachable.has('src/packs/rop1/adapters/session.js'), true, 'the Pack-1 session host is reached from the bootPack1 entry');
+  assert.equal(reachable.has('src/packs/rop1/adapters/boot.js'), true, 'the Pack-1 boot lane is reached from the session host');
 
   const stageAbs = path.join(ROOT, 'scripts/rop4-stage.mjs');
   const stageRefs = extractModuleRefs(espree, fs.readFileSync(stageAbs, 'utf8'));

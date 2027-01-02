@@ -15,9 +15,9 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRop4HudController } from '../../../src/packs/rop4/host/hud-controller.js';
-import { createRop4FrontendBridge } from '../../../src/packs/rop4/host/frontend-bridge.js';
-import { getNativeMxFont, setNativeMxFont } from '../../../src/packs/rop4/render/nativefont.js';
+import { createRop4HudController } from '../../../src/packs/rop4/adapters/hud-controller.js';
+import { createRop4FrontendBridge } from '../../../src/packs/rop4/adapters/frontend-bridge.js';
+import { getNativeMxFont, setNativeMxFont } from '../../../src/packs/rop4/presentation/render/native-font.js';
 
 const EP_BUY_PART = 3;
 

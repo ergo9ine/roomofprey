@@ -14,7 +14,7 @@ import { createPackDescriptor } from '../../platform/contracts/pack-plugin.js';
 import {
   ROP3_HUD_DESCRIPTOR,
   ROP3_HUD_TOUCH_ZONES,
-} from './resources/hud-descriptor.js';
+} from './domain/data/hud-descriptor.js';
 
 export { ROP3_HUD_DESCRIPTOR, ROP3_HUD_TOUCH_ZONES };
 

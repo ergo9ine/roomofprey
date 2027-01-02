@@ -3,62 +3,62 @@ import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { ROP3_PACK, ROP4_PACK } from '../../../src/game/registry.js';
 import { ScriptDecodeError } from '../../../src/platform/classic/script.js';
-import { advanceAudio, foldAudioEvents, initialAudioState, withBgmEnabled, withSfxEnabled } from '../../../src/packs/rop2/core/audio.js';
-import { createMiniGame as __imp_1_createMiniGame, KEY as __imp_2_MG_KEY, stepMiniGame } from '../../../src/packs/rop2/core/minigames/index.js';
-import { createRoP2Options, cycleOption, ifChangeThenSave, synchOptions } from '../../../src/packs/rop2/core/options.js';
-import { applyRoP2Patch, createRoP2PatchPolicy, DEFAULT_ROP2_PATCH_POLICY, getActiveRoP2PatchPolicy, parseApprovedIds as __imp_0_parseApprovedIds, ROP2_APPROVED_PATCHES, ROP2_PATCH_MODES, setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/core/patches/policy.js';
-import { initSwitch } from '../../../src/packs/rop2/core/saves.js';
-import { audioSrc as rop2AudioSrc, bgmSrc as rop2BgmSrc, sfxSrc as rop2SfxSrc } from '../../../src/packs/rop2/resources/audio-manifest.js';
-import { loadRoP2Content } from '../../../src/packs/rop2/resources/catalogs.js';
-import { createRoP2AudioAdapter } from '../../../src/packs/rop2/ui/host/audio.js';
-import { createRoP2CollectionHubAdapter } from '../../../src/packs/rop2/ui/host/collection-hub.js';
-import { createRoP2GameOverAdapter } from '../../../src/packs/rop2/ui/host/gameover.js';
-import { createRoP2SavesAdapter } from '../../../src/packs/rop2/ui/host/saves.js';
-import { createRoP2TitleAdapter } from '../../../src/packs/rop2/ui/host/title.js';
-import { createRoP2KeyLatch, ROP2_NOKEY, rop2GameFrameKeyPressed, rop2GameFrameKeyReleased } from '../../../src/packs/rop2/ui/key-latch.js';
-import { createRoP2NativeMenu } from '../../../src/packs/rop2/ui/menu.js';
-import { createRoP2NetManage, netManageFrame, netManageKey, netManageTap, ROP2_NETMANAGE_TIMEOUT_MS } from '../../../src/packs/rop2/ui/net-manage.js';
-import { createRoP2QuickMenu, openRoP2QuickMenu, rop2QuickMenuFrame, rop2QuickMenuKey } from '../../../src/packs/rop2/ui/quick-menu.js';
-import { applyRoP2TitleNetManage } from '../../../src/packs/rop2/host/options.js';
-import { accrueRop2HiddenEventClockAtShow, accrueRop2HiddenMiniClockAtShow } from '../../../src/packs/rop2/host/frame-loop.js';
-import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
-import { advanceRoP3Audio, bgmSrc as rop3BgmSrc, createRoP3AudioAdapter, initialRoP3AudioState, sfxSrc as rop3SfxSrc } from '../../../src/packs/rop3/core/audio-policy.js';
-import { createMiniGame as __imp_4_createMiniGame, KEY as __imp_5_MG_KEY, miniFrame, miniKeyPressed } from '../../../src/packs/rop3/core/minigames/index.js';
-import { createRoP3PatchPolicy, DEFAULT_ROP3_PATCH_POLICY, getActiveRoP3PatchPolicy, parseApprovedIds as __imp_3_parseApprovedIds, PATCH_MODES, ROP3_APPROVED_PATCHES, ROP3_BEHAVIORAL_PATCH_IDS, setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import { createRoP3PlayClock, decodeRunSave, defaultProfileSave, encodeItemSave, encodeProfileSave, encodeRunSave, RUN_SAVE_BYTES } from '../../../src/packs/rop3/core/saves.js';
-import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
-import * as W3 from '../../../src/packs/rop3/core/world.js';
+import { advanceAudio, foldAudioEvents, initialAudioState, withBgmEnabled, withSfxEnabled } from '../../../src/packs/rop2/application/audio.js';
+import { createMiniGame as __imp_1_createMiniGame, KEY as __imp_2_MG_KEY, stepMiniGame } from '../../../src/packs/rop2/application/minigames/index.js';
+import { createRoP2Options, cycleOption, ifChangeThenSave, synchOptions } from '../../../src/packs/rop2/domain/options.js';
+import { applyRoP2Patch, createRoP2PatchPolicy, DEFAULT_ROP2_PATCH_POLICY, getActiveRoP2PatchPolicy, parseApprovedIds as __imp_0_parseApprovedIds, ROP2_APPROVED_PATCHES, ROP2_PATCH_MODES, setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
+import { initSwitch } from '../../../src/packs/rop2/domain/saves.js';
+import { audioSrc as rop2AudioSrc, bgmSrc as rop2BgmSrc, sfxSrc as rop2SfxSrc } from '../../../src/packs/rop2/adapters/audio-manifest.js';
+import { loadRoP2Content } from '../../../src/packs/rop2/domain/data/catalogs.js';
+import { createRoP2AudioAdapter } from '../../../src/packs/rop2/adapters/ui/audio.js';
+import { createRoP2CollectionHubAdapter } from '../../../src/packs/rop2/adapters/ui/collection-hub.js';
+import { createRoP2GameOverAdapter } from '../../../src/packs/rop2/adapters/ui/game-over.js';
+import { createRoP2SavesAdapter } from '../../../src/packs/rop2/adapters/ui/saves.js';
+import { createRoP2TitleAdapter } from '../../../src/packs/rop2/adapters/ui/title.js';
+import { createRoP2KeyLatch, ROP2_NOKEY, rop2GameFrameKeyPressed, rop2GameFrameKeyReleased } from '../../../src/packs/rop2/presentation/ui/key-latch.js';
+import { createRoP2NativeMenu } from '../../../src/packs/rop2/presentation/ui/menu.js';
+import { createRoP2NetManage, netManageFrame, netManageKey, netManageTap, ROP2_NETMANAGE_TIMEOUT_MS } from '../../../src/packs/rop2/presentation/ui/net-manage.js';
+import { createRoP2QuickMenu, openRoP2QuickMenu, rop2QuickMenuFrame, rop2QuickMenuKey } from '../../../src/packs/rop2/presentation/ui/quick-menu.js';
+import { applyRoP2TitleNetManage } from '../../../src/packs/rop2/adapters/options.js';
+import { accrueRop2HiddenEventClockAtShow, accrueRop2HiddenMiniClockAtShow } from '../../../src/packs/rop2/adapters/frame-loop.js';
+import { createRop2HostState } from '../../../src/packs/rop2/adapters/state.js';
+import { advanceRoP3Audio, bgmSrc as rop3BgmSrc, createRoP3AudioAdapter, initialRoP3AudioState, sfxSrc as rop3SfxSrc } from '../../../src/packs/rop3/application/audio-policy.js';
+import { createMiniGame as __imp_4_createMiniGame, KEY as __imp_5_MG_KEY, miniFrame, miniKeyPressed } from '../../../src/packs/rop3/domain/minigames/index.js';
+import { createRoP3PatchPolicy, DEFAULT_ROP3_PATCH_POLICY, getActiveRoP3PatchPolicy, parseApprovedIds as __imp_3_parseApprovedIds, PATCH_MODES, ROP3_APPROVED_PATCHES, ROP3_BEHAVIORAL_PATCH_IDS, setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/domain/patches/policy.js';
+import { createRoP3PlayClock, decodeRunSave, defaultProfileSave, encodeItemSave, encodeProfileSave, encodeRunSave, RUN_SAVE_BYTES } from '../../../src/packs/rop3/domain/saves.js';
+import { RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
+import * as W3 from '../../../src/packs/rop3/domain/world.js';
 import { ROP3_DESCRIPTOR, ROP3_HUD_DESCRIPTOR, ROP3_HUD_TOUCH_ZONES } from '../../../src/packs/rop3/descriptor.js';
-import { createRop3CollectionFrontHost } from '../../../src/packs/rop3/host/collection-front.js';
-import { createRop3FrameLoopHost } from '../../../src/packs/rop3/host/frame-loop.js';
-import { createRop3MenusShellHost } from '../../../src/packs/rop3/host/menus-shell.js';
-import { createRop3HostState, rop3ShowPeriodWithPolicy } from '../../../src/packs/rop3/host/state.js';
-import { ROP3_HUD_ACT_TO_KEY, ROP3_HUD_LCD, ROP3_HUD_PAGE, ROP3_HUD_SOFTKEY_LABELS, rop3SkipZone } from '../../../src/packs/rop3/render/hud.js';
-import { describeRoP3TimeLineNative, nbTimeLineOpen, nbTimeLineTap, nbTimeTimeSetCurPage } from '../../../src/packs/rop3/render/notebook.js';
-import { rop3Css565 } from '../../../src/packs/rop3/render/prim565.js';
-import { rop3QmKey } from '../../../src/packs/rop3/render/quickmenu.js';
-import { ROP3_HUD_GB } from '../../../src/packs/rop3/resources/hud-descriptor.js';
-import { ACT_BASE, loadTouchLayouts } from '../../../src/packs/rop3/resources/touch-layout.js';
-import { createRoP3HostAdapters } from '../../../src/packs/rop3/ui/index.js';
-import { createRoP3OfflineService, createRoP3RankingStore, ROP3_RANKING_STORAGE_KEY } from '../../../src/packs/rop3/ui/offline-service.js';
-import { createRoP3QuickSaveMachine, SAVE_STEP } from '../../../src/packs/rop3/ui/quicksave.js';
-import { createRoP3SavesAdapter } from '../../../src/packs/rop3/ui/saves.js';
-import { createRoP4Boot } from '../../../src/packs/rop4/host/boot.js';
-import { Battle4 } from '../../../src/packs/rop4/core/battle.js';
-import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/core/cond.js';
-import { checkResult as checkDoorBlockResult } from '../../../src/packs/rop4/core/minigames/door-block.js';
-import { VERDICT_TRIGGER } from '../../../src/packs/rop4/core/minigames/host.js';
-import { Mem } from '../../../src/packs/rop4/core/minigames/memory.js';
-import { applyRoP4Patch, createRoP4PatchPolicy, getActiveRoP4PatchPolicy, ROP4_BEHAVIORAL_PATCH_IDS, ROP4_PATCH_CATALOG, setActiveRoP4PatchPolicy, STRICT_ORIGINAL_ROP4_POLICY } from '../../../src/packs/rop4/core/patches/policy.js';
-import { CollectDetail } from '../../../src/packs/rop4/ui/frames/collection-detail.js';
-import { Keyword } from '../../../src/packs/rop4/ui/frames/keyword.js';
-import { Option } from '../../../src/packs/rop4/ui/frames/option.js';
-import { createTitleFlow, ROP4_FRAME_CLASSES, ROP4_GAMESTART_BUTTONS, ROP4_MENUFRAME_ENTRIES, ROP4_OPTION_ROWS, ROP4_TITLE_ROW_TARGETS } from '../../../src/packs/rop4/core/titleflow.js';
-import { RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { projectRoP4TouchPoint } from '../../../src/packs/rop4/host/geometry.js';
-import { createRoP4AudioPlayer } from '../../../src/packs/rop4/ui/audio-host.js';
-import { createRoP4Network } from '../../../src/packs/rop4/ui/network.js';
-import { answerRoP4Request, createRoP4OfflineService } from '../../../src/packs/rop4/ui/offline-service.js';
+import { createRop3CollectionFrontHost } from '../../../src/packs/rop3/adapters/collection-front.js';
+import { createRop3FrameLoopHost } from '../../../src/packs/rop3/adapters/frame-loop.js';
+import { createRop3MenusShellHost } from '../../../src/packs/rop3/adapters/menus-shell.js';
+import { createRop3HostState, rop3ShowPeriodWithPolicy } from '../../../src/packs/rop3/adapters/state.js';
+import { ROP3_HUD_ACT_TO_KEY, ROP3_HUD_LCD, ROP3_HUD_PAGE, ROP3_HUD_SOFTKEY_LABELS, rop3SkipZone } from '../../../src/packs/rop3/presentation/render/hud.js';
+import { describeRoP3TimeLineNative, nbTimeLineOpen, nbTimeLineTap, nbTimeTimeSetCurPage } from '../../../src/packs/rop3/presentation/render/notebook.js';
+import { rop3Css565 } from '../../../src/packs/rop3/presentation/render/prim565.js';
+import { rop3QmKey } from '../../../src/packs/rop3/presentation/render/quick-menu.js';
+import { ROP3_HUD_GB } from '../../../src/packs/rop3/domain/data/hud-descriptor.js';
+import { ACT_BASE, loadTouchLayouts } from '../../../src/packs/rop3/domain/data/touch-layout.js';
+import { createRoP3HostAdapters } from '../../../src/packs/rop3/presentation/ui/index.js';
+import { createRoP3OfflineService, createRoP3RankingStore, ROP3_RANKING_STORAGE_KEY } from '../../../src/packs/rop3/presentation/ui/offline-service.js';
+import { createRoP3QuickSaveMachine, SAVE_STEP } from '../../../src/packs/rop3/presentation/ui/quick-save.js';
+import { createRoP3SavesAdapter } from '../../../src/packs/rop3/presentation/ui/saves.js';
+import { createRoP4Boot } from '../../../src/packs/rop4/adapters/boot.js';
+import { Battle4 } from '../../../src/packs/rop4/application/battle.js';
+import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/domain/cond.js';
+import { checkResult as checkDoorBlockResult } from '../../../src/packs/rop4/domain/minigames/door-block.js';
+import { VERDICT_TRIGGER } from '../../../src/packs/rop4/application/minigames/session-runner.js';
+import { Mem } from '../../../src/packs/rop4/domain/minigames/memory.js';
+import { applyRoP4Patch, createRoP4PatchPolicy, getActiveRoP4PatchPolicy, ROP4_BEHAVIORAL_PATCH_IDS, ROP4_PATCH_CATALOG, setActiveRoP4PatchPolicy, STRICT_ORIGINAL_ROP4_POLICY } from '../../../src/packs/rop4/domain/patches/policy.js';
+import { CollectDetail } from '../../../src/packs/rop4/presentation/ui/frames/collection-detail.js';
+import { Keyword } from '../../../src/packs/rop4/presentation/ui/frames/keyword.js';
+import { Option } from '../../../src/packs/rop4/presentation/ui/frames/option.js';
+import { createTitleFlow, ROP4_FRAME_CLASSES, ROP4_GAMESTART_BUTTONS, ROP4_MENUFRAME_ENTRIES, ROP4_OPTION_ROWS, ROP4_TITLE_ROW_TARGETS } from '../../../src/packs/rop4/application/title-flow.js';
+import { RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
+import { projectRoP4TouchPoint } from '../../../src/packs/rop4/adapters/geometry.js';
+import { createRoP4AudioPlayer } from '../../../src/packs/rop4/presentation/ui/audio-host.js';
+import { createRoP4Network } from '../../../src/packs/rop4/presentation/ui/network.js';
+import { answerRoP4Request, createRoP4OfflineService } from '../../../src/packs/rop4/presentation/ui/offline-service.js';
 import { createRoP5EmptyPayload, readRoP5Save, rop5SaveKey, writeRoP5Save } from '../../../src/packs/rop5/core/save.js';
 import { ROP4_DESCRIPTOR, ROP4_PLUGIN } from '../../../src/packs/rop4/index.js';
 import { ROP5_PLUGIN } from '../../../src/packs/rop5/index.js';
@@ -82,7 +82,7 @@ import { decodeLzmaRaw, decompressLzmaAlone } from '../../../src/platform/primit
 import { attachRop1Display } from '../../../src/platform/classic/rop1-display.js';
 import { resolveAssetSrc, siteBaseFromUrl } from '../../../src/resources/assets.js';
 import { safeBrowserStorage } from '../../../src/storage/safe-storage.js';
-import { installBusyFrameInput } from '../../../src/packs/rop1/ui/busy-frame.js';
+import { installBusyFrameInput } from '../../../src/packs/rop1/presentation/ui/busy-frame.js';
 import { PACK4_PINS, ROP4_BUCKET_PINS, ROP4_SPRITE_STAGING_CONTRACT, runRoP4AssetCompleteness } from '../../../tools/asset-completeness-rop4.mjs';
 import { compareStep, injectCanaryMutation } from '../../../tools/diff-harness/comparator.mjs';
 import { runSeededFuzz } from '../../../tools/diff-harness/fuzzer.mjs';
@@ -637,11 +637,11 @@ test('BUG-25: decodeLzmaRaw preserves lc=0 parity and decodes lc>0 streams using
 
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(__TESTS_URL)), '..');
-const ROP1_BOOT_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'host', 'boot.js'), 'utf8');
-const ROP2_HOST_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'session-bridge.js'), 'utf8');
-const ROP3_SESSION_BRIDGE_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'session-bridge.js'), 'utf8');
-const ROP4_AUDIO_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'audio-bridge.js'), 'utf8');
-const ROP4_FRONT_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'frontend-bridge.js'), 'utf8');
+const ROP1_BOOT_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'adapters', 'boot.js'), 'utf8');
+const ROP2_HOST_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'session-bridge.js'), 'utf8');
+const ROP3_SESSION_BRIDGE_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'session-bridge.js'), 'utf8');
+const ROP4_AUDIO_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'adapters', 'audio-bridge.js'), 'utf8');
+const ROP4_FRONT_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'adapters', 'frontend-bridge.js'), 'utf8');
 const ROP6_INDEX_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'index.js'), 'utf8');
 const ROP6_TOOLS_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'host', 'tools-transfer.js'), 'utf8');
 
@@ -1582,7 +1582,7 @@ test('LK-07 & MEM-02: installBusyFrameInput supports AbortSignal/dispose() and m
   assert.equal(registered.size, 0);
 
   // MEM-02: minigames/view.js closes ImageBitmap in try/finally in both loaders
-  const viewSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/minigames/view.js'), 'utf8');
+  const viewSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/presentation/minigames/view.js'), 'utf8');
   const closeMatches = viewSrc.match(/bitmap\?\.close\?\.\(\)/g) ?? [];
   assert.ok(closeMatches.length >= 2, 'loadPngImage and loadPackedImage both close decoded ImageBitmap in finally');
 });
@@ -1646,7 +1646,7 @@ test('MEM-13: Packs 2, 3, 4 audio release() clears src attribute and calls load(
 });
 
 test('MEM-07 & LK-03: Pack 4 raster cache keys by rgba identity and surface timer checks gate.isCurrent(token)', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'src/packs/rop4/host/surfaces.js'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'src/packs/rop4/adapters/surfaces.js'), 'utf8');
   assert.doesNotMatch(src, /raster\.rgba\[0\]:\$\{raster\.rgba\[1\]\}/, 'MEM-07 broken 2-byte collision key removed');
   assert.match(src, /const key = raster\.rgba;/, 'MEM-07 keyed by Uint8Array object identity');
   assert.match(src, /createDynamicIntervalLoop\(\{/, 'LK-03 the surface pump is the dynamic interval loop');
@@ -2151,13 +2151,13 @@ test('LK-01..09: ResourceScope detaches listeners, cancels timers/rAF, runs LIFO
   assert.deepEqual(order, ['second', 'first'], 'cleanups execute in LIFO order');
   assert.equal(scope.disposed, true);
 
-  const rop2SessionSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'session.js'), 'utf8');
+  const rop2SessionSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'session.js'), 'utf8');
   assert.match(rop2SessionSrc, /const sessionAbort = new AbortController\(\)/, 'pack2 session creates sessionAbort AbortController');
-  const rop2StackSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'stack.js'), 'utf8');
+  const rop2StackSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'stack.js'), 'utf8');
   assert.match(rop2StackSrc, /sessionAbort\??\.abort\?\.\(\)/, 'pack2 host stack aborts sessionAbort on teardown');
-  const rop3SessionSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'session.js'), 'utf8');
+  const rop3SessionSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'session.js'), 'utf8');
   assert.match(rop3SessionSrc, /const sessionAbort = new AbortController\(\)/, 'pack3 session creates sessionAbort AbortController');
-  const rop3StackSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'stack.js'), 'utf8');
+  const rop3StackSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'stack.js'), 'utf8');
   assert.match(rop3StackSrc, /sessionAbort\??\.abort\?\.\(\)/, 'pack3 host stack aborts sessionAbort on teardown');
   for (const rel of [
     'src/packs/rop6/index.js',
@@ -2481,7 +2481,7 @@ test('ROP2-B03 (S07-15/S08-22) & ROP2-B04 (S23-23 NetMenu offline ranking cancel
 
 test('ROP2-B05 (S05-03 (3차) first-draw door OK lock) & ROP2-B06 (S05-06 (2차) Key 1 OK latch clear)', async () => {
   // ROP2-B05: verify first-draw rescan order in the modular frame lane
-  const indexSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'frame-loop.js'), 'utf8');
+  const indexSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'frame-loop.js'), 'utf8');
   assert.match(indexSrc, /c\.patchPolicy\?\.isEnabled\('ROP2-B05'\)/, 'ROP2-B05 gate wired in the frame loop');
   assert.match(indexSrc, /GameFrame_Process:first-draw-before-keyproc/, 'ROP2-B05 telemetry site wired');
   // Execute policy gate directly for both modes to confirm write-set telemetry
@@ -2493,12 +2493,12 @@ test('ROP2-B05 (S05-03 (3차) first-draw door OK lock) & ROP2-B06 (S05-06 (2차)
   assert.equal(b05Patched.events[0].id, 'ROP2-B05');
 
   // ROP2-B06: toggleRoomCursorType via boot.js preserves okLatch=1 in strict-original, clears okLatch=0 in patched
-  const bootSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop2/host/boot.js'), 'utf8');
+  const bootSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop2/adapters/boot.js'), 'utf8');
   assert.match(bootSrc, /Cursor_changeCursor:clear-ok-latch/, 'ROP2-B06 wired in boot.js toggleRoomCursorType');
   const b06Strict = makeTrackedPolicy('strict-original');
   const b06Patched = makeTrackedPolicy('patched');
   // Emulate boot.js toggleRoomCursorType exact logic with real cursorVisualPressRoP2
-  const { cursorVisualInitRoP2, cursorVisualPressRoP2 } = await import("../../../src/packs/rop2/core/cursor.js");
+  const { cursorVisualInitRoP2, cursorVisualPressRoP2 } = await import("../../../src/packs/rop2/domain/cursor.js");
   function runToggle(policy) {
     let vis = cursorVisualPressRoP2(cursorVisualInitRoP2(0));
     assert.equal(vis.okLatch, 1, 'precondition: examine animation armed okLatch=1');
@@ -2582,7 +2582,7 @@ test('ROP2-B07 (S02-03/S02-V01/S10-02/S13-V01/S18-04 hidden clocks) & ROP2-B08 (
       assert.equal(events.length, 0);
     }
   }
-  const indexSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop2/host/frame-loop.js'), 'utf8');
+  const indexSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop2/adapters/frame-loop.js'), 'utf8');
   assert.match(indexSrc, /MiniGame_ShowNotify:freeze-ctx-timer/);
   assert.match(indexSrc, /MiniGame_ShowNotify:keep-chapter-paused-behind-popup/);
 });
@@ -3195,7 +3195,7 @@ test('Pack 2 ARM32-vs-JS differential lockstep (strict-original) + 20-seed Map 0
 
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(__TESTS_URL)), '..');
-const ROP3_INPUT_ROUTER_SRC = fs.readFileSync(path.join(ROOT, 'src/packs/rop3/host/input-router.js'), 'utf8');
+const ROP3_INPUT_ROUTER_SRC = fs.readFileSync(path.join(ROOT, 'src/packs/rop3/adapters/input-router.js'), 'utf8');
 
 function withPolicy(policy, fn) {
   const prev = getActiveRoP3PatchPolicy();
@@ -3834,7 +3834,7 @@ test('ROP3_HUD_DESCRIPTOR: matches render/hud.js and decoded td/T_D_IG page 0 by
   assert.equal(ROP3_PACK.hud, ROP3_HUD_DESCRIPTOR, 'ROP3_PACK.hud wired to pure ROP3_HUD_DESCRIPTOR leaf');
   assert.equal(ROP3_HUD_GB.name.fill, rop3Css565('#c7bdad'), 'pure HUD leaf preserves exact RGB565 name fill');
   assert.equal(ROP3_HUD_GB.name.outline, rop3Css565('#2d2b27'), 'pure HUD leaf preserves exact RGB565 name outline');
-  const hudLeafSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop3/resources/hud-descriptor.js'), 'utf8');
+  const hudLeafSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop3/domain/data/hud-descriptor.js'), 'utf8');
   assert.equal(/^\s*import\s/m.test(hudLeafSrc), false, 'hud-descriptor.js is strictly import-free (0 render imports)');
   const descSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop3/descriptor.js'), 'utf8');
   assert.equal(descSrc.includes('./render/'), false, 'descriptor.js has zero render imports');
@@ -3970,7 +3970,7 @@ test('Docs 108/108 triage completeness: every candidate in rop3-original-bug-can
  *   1. Standalone Pack 4 asset completeness checker (`tools/asset-completeness-rop4.mjs`)
  *      including 2,056 tracked files, 2,206 VFS records, 3-lane sprite staging contract,
  *      Bucket B (109) live coverage, and Bucket A (248) + Bucket U (13) cut-content preservation.
- *   2. Declarative PatchPolicy (`src/packs/rop4/core/patches/policy.js`) across
+ *   2. Declarative PatchPolicy (`src/packs/rop4/domain/patches/policy.js`) across
  *      `ROP4-B01` (`cond.js` + VM evaluation), `ROP4-D01` (`offline-service.js` + `titleflow.js`),
  *      and `ROP4-D02` (`network.js` + `buy-collection.js`) in `'patched'` vs `'strict-original'`.
  *   3. `op34` minigame VM wait & live `rop4FeedVerdict` host delivery (`@0x89810` order).
@@ -4307,7 +4307,7 @@ test('op34 minigame VM wait parks on launch and resolves cleanly on verdict deli
   assert.equal(verdict.trigger, VERDICT_TRIGGER);
 
   // Verify index.js rop4FeedVerdict is live-wired (no obsolete fail-closed stub comment)
-  const indexSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'session.js'), 'utf8');
+  const indexSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'adapters', 'session.js'), 'utf8');
   assert.ok(!/op34 fail-closed|still fail-closes op34/.test(indexSrc), 'obsolete op34 fail-closed comment removed');
   assert.match(indexSrc, /if \(vm && vm\.wait === 'minigame' && vm\.minigame === target\)/);
   assert.match(indexSrc, /const verdict = host\.miniCommit\(\{ bool: win \}\)/);
@@ -4381,7 +4381,7 @@ test('titleflow.js & frontend.js metadata are reconciled with ported frames and 
   assert.equal(buy.offlinePolicy, 'ROP4-D01');
 
   // Stale Phase-1 comment removed from frontend.js
-  const feSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'ui', 'frontend.js'), 'utf8');
+  const feSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'presentation', 'ui', 'frontend.js'), 'utf8');
   assert.ok(!/page bodies are completed separately/.test(feSrc), 'stale Phase-1 shell comment removed');
 });
 

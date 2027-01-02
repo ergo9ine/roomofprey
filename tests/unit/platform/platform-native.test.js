@@ -8,9 +8,9 @@ import { extractEntry as extractRop5Entry, readCentralDirectory as readRop5Cd } 
 import { runWorkStealingPool } from '../../../scripts/rop6-solve.mjs';
 import { safeReturnTo } from '../../../server/lib/http-redirect.js';
 import { createLocalSaveService } from '../../../server/local-save-service.js';
-import { ROP2_DIALOGUE_LINES_PER_PAGE, rop2DialogueAdvance, rop2DialoguePageView } from '../../../src/packs/rop2/host/boot.js';
-import { DIALOGUE_WIDTH as W2, layoutRoP2Text, tokenizeRoP2 } from '../../../src/packs/rop2/render/text.js';
-import { DIALOGUE_WIDTH as W3, layoutRoP3Text, tokenizeRoP3 } from '../../../src/packs/rop3/render/text.js';
+import { ROP2_DIALOGUE_LINES_PER_PAGE, rop2DialogueAdvance, rop2DialoguePageView } from '../../../src/packs/rop2/adapters/boot.js';
+import { DIALOGUE_WIDTH as W2, layoutRoP2Text, tokenizeRoP2 } from '../../../src/packs/rop2/presentation/render/text.js';
+import { DIALOGUE_WIDTH as W3, layoutRoP3Text, tokenizeRoP3 } from '../../../src/packs/rop3/presentation/render/text.js';
 import { createRoP5Boot, createRoP5PlayLoop, rop5HudFormGeometry, rop5RouterForms } from '../../../src/packs/rop5/host/boot.js';
 import { createRoP5EmptyPayload, ROP5_SAVE_NS, ROP5_SAVE_SIZES, rop5ListSavedChapters, writeRoP5Agree, writeRoP5Dg, writeRoP5SfA } from '../../../src/packs/rop5/core/save.js';
 import { createRoP5GameSwitch } from '../../../src/packs/rop5/core/vm.js';
@@ -1110,12 +1110,12 @@ const EXPECTED_WAVE_A = [
 ];
 
 const EXPECTED_WAVE_B = [
-  'src/packs/rop1/core/patches/policy.js',
-  'src/packs/rop1/core/patches/dialogue-overlay.js',
-  'src/packs/rop1/core/patches/catalog-overlay.js',
-  'src/packs/rop1/core/patches/help-overlay.js',
-  'src/packs/rop1/core/patches/script-overlay.js',
-  'src/packs/rop1/core/patches/index.js',
+  'src/packs/rop1/domain/patches/policy.js',
+  'src/packs/rop1/domain/patches/dialogue-overlay.js',
+  'src/packs/rop1/domain/patches/catalog-overlay.js',
+  'src/packs/rop1/domain/patches/help-overlay.js',
+  'src/packs/rop1/domain/patches/script-overlay.js',
+  'src/packs/rop1/domain/patches/index.js',
   'src/entry.js',
   'src/game/registry.js',
   'src/game/series-list.js',
@@ -1725,8 +1725,8 @@ test('[p4-pack5] Thumb-2 cflScript/GameSwitch/anchor VM sub-oracle (--probe) pas
  *  (t/T_* shell banks), raw VFS dumps under .analysis/rop2|3/analysis/records/
  *  via .analysis/rop2|3/assets/manifest.json, frozen ending routes under
  *  tests/fixtures/rop2|3-routes/ending-N.json, and the committed renderers
- *  src/packs/rop2/render/text.js + src/packs/rop3/render/text.js (+ the pack-2 host paging
- *  API in src/packs/rop2/host/boot.js). No browser, no sweep, no src/ edits.
+ *  src/packs/rop2/presentation/render/text.js + src/packs/rop3/presentation/render/text.js (+ the pack-2 host paging
+ *  API in src/packs/rop2/adapters/boot.js). No browser, no sweep, no src/ edits.
  *
  *  WHAT THE BYTE COMPARISON PROVES (honest scope): each served string is
  *  compared against a fresh walk of the RAW record bytes under the documented

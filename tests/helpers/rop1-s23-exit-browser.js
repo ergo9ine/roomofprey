@@ -3,7 +3,7 @@
 // main menu with the last row (게임종료) selected. The only in-memory addition
 // is an observation probe installed through the pack-1 host boot hook
 // (globalThis.__ROP1_ON_HOST_CONTEXT__, called by
-// src/packs/rop1/host/session.js before the boot lane starts); all input, host
+// src/packs/rop1/adapters/session.js before the boot lane starts); all input, host
 // routing and rendering stay intact.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';

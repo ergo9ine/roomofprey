@@ -79,8 +79,8 @@ import {
 } from './routes.mjs';
 import { CHARACTERS, ITEM_NAMES } from './routes-data.mjs';
 import { ENDING16_NEW_STEPS, ENDING16_PREFIX_ACTIONS } from './fresh-ending16-data.mjs';
-import { APPROVED_CHOICE_LABEL_CORRECTIONS } from '../../src/packs/rop1/core/vm.js';
-import { PHASE2_THRESHOLD, SCREEN_CENTER_Y } from '../../src/packs/rop1/ui/native-credits.js';
+import { APPROVED_CHOICE_LABEL_CORRECTIONS } from '../../src/packs/rop1/application/vm.js';
+import { PHASE2_THRESHOLD, SCREEN_CENTER_Y } from '../../src/packs/rop1/presentation/ui/native-credits.js';
 
 /** Declared approved label corrections (APPROVED_CHOICE_LABEL_CORRECTIONS in src/game/vm.js): shipped -> served; labels without a declared correction stay verbatim. */
 function servedChoiceLabels(mapId, shippedLabels) {

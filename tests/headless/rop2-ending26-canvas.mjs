@@ -59,8 +59,8 @@ import {
   playRoP2DigiDigits, playRoP2AnaDigits, playRoP2Clock, playRoP2PuzzleSorted,
   waitForRoP2Verdict, dismissRoP2Card,
 } from './rop2-surface-minigame.mjs';
-import { popupRowAt } from '../../src/packs/rop2/ui/menu.js';
-import { ROP2_CONFIRM_POPUP, ROP2_RESREQ, ROP2_START_MENU } from '../../src/packs/rop2/render/title.js';
+import { popupRowAt } from '../../src/packs/rop2/presentation/ui/menu.js';
+import { ROP2_CONFIRM_POPUP, ROP2_RESREQ, ROP2_START_MENU } from '../../src/packs/rop2/presentation/render/title.js';
 import {
   roP2WorldScene, readRoP2WorldNav, roP2WorldCamera, roP2WorldTapPoint,
   roP2WaitOkIdle, roP2WaitOkDispatch, roP2LastOkSeq, roP2WaitWorldCursorMap,

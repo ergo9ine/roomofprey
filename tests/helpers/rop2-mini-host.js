@@ -13,22 +13,22 @@ import {
   createMiniGame,
   miniKeyProcClearsLatch,
   stepMiniGame,
-} from '../../src/packs/rop2/core/minigames/index.js';
+} from '../../src/packs/rop2/application/minigames/index.js';
 import {
   getRoP2FrameSliceMs,
   installRoP2DefaultFrameRate,
   restoreRoP2DefaultFrameSliceMs,
   setRoP2FrameSliceMs,
-} from '../../src/packs/rop2/core/cadence.js';
+} from '../../src/packs/rop2/domain/cadence.js';
 import {
   createRoP2KeyLatch,
   rop2MiniGameKeyPressed,
   rop2MiniGameProcessFrame,
-} from '../../src/packs/rop2/ui/key-latch.js';
-import { describeRoP2MinigameDraw, paintRoP2Minigame, validateRoP2MinigameArt } from '../../src/packs/rop2/render/minigame.js';
-import { parseSpriteRecord } from '../../src/packs/rop2/render/sprite.js';
-import { createRop2HostState, initRop2RuntimeFields } from '../../src/packs/rop2/host/state.js';
-import { installRop2HostStack } from '../../src/packs/rop2/host/stack.js';
+} from '../../src/packs/rop2/presentation/ui/key-latch.js';
+import { describeRoP2MinigameDraw, paintRoP2Minigame, validateRoP2MinigameArt } from '../../src/packs/rop2/presentation/render/minigame.js';
+import { parseSpriteRecord } from '../../src/packs/rop2/presentation/render/sprite.js';
+import { createRop2HostState, initRop2RuntimeFields } from '../../src/packs/rop2/adapters/state.js';
+import { installRop2HostStack } from '../../src/packs/rop2/adapters/stack.js';
 
 const ROOT = new URL('../..', import.meta.url);
 const TEST_SPRITE_RECORD = parseSpriteRecord(Uint8Array.from([0x00, 0x01, 0x00]), 'test-sprite');

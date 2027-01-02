@@ -1,7 +1,7 @@
 /** Shared replay for tests/rop3-parity-room-particles.test.js (the
  *  tools/rop-audit/rop3-particle-cpu.py vectors) through
- *  src/packs/rop3/core/particles.js with the generator's callee models. */
-import * as P from '../../src/packs/rop3/core/particles.js';
+ *  src/packs/rop3/domain/particles.js with the generator's callee models. */
+import * as P from '../../src/packs/rop3/domain/particles.js';
 
 const hex = (b) => Buffer.from(b).toString('hex');
 

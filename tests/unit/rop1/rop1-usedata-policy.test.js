@@ -17,15 +17,15 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { cycleUseItem, pickUseSlot } from '../../../src/packs/rop1/core/player-actions.js';
+import { cycleUseItem, pickUseSlot } from '../../../src/packs/rop1/application/player-actions.js';
 import { ROP1_PACK, ROP2_PACK } from '../../../src/game/registry.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { createPatchPolicy } from '../../../src/packs/rop1/core/patches/policy.js';
-import { createRop1HostState } from '../../../src/packs/rop1/host/state.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { createPatchPolicy } from '../../../src/packs/rop1/domain/patches/policy.js';
+import { createRop1HostState } from '../../../src/packs/rop1/adapters/state.js';
 import { loadManifest } from '../../../src/resources/assets.js';
 import { loadCatalogs } from '../../../src/resources/catalogs.js';
 import { loadSprites } from '../../../src/resources/sprites.js';
-import { loadGame, saveGame } from '../../../src/packs/rop1/core/saves.js';
+import { loadGame, saveGame } from '../../../src/packs/rop1/application/saves.js';
 import { createRop1HostContext } from '../../helpers/rop1-host-test-harness.js';
 
 const assetJson = (name) => JSON.parse(

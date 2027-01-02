@@ -169,13 +169,13 @@ export async function runFastAudit(root, { measureSource = true } = {}) {
   assert.deepEqual([...native.read(0x8644c, 8)], [40, 0, 34, 0, 30, 0, 54, 0]);
   const load = (path) => import(pathToFileURL(resolve(root, path)).href);
   const [rules, draw, scenario, latch, stateHost, minigamesHost, frameLoopHost] = await Promise.all([
-    load('src/packs/rop2/core/minigames/index.js'), load('src/packs/rop2/render/minigame.js'), load('src/packs/rop2/core/scenario.js'),
-    load('src/packs/rop2/ui/key-latch.js'), load('src/packs/rop2/host/state.js'), load('src/packs/rop2/host/minigames.js'),
-    load('src/packs/rop2/host/frame-loop.js'),
+    load('src/packs/rop2/application/minigames/index.js'), load('src/packs/rop2/presentation/render/minigame.js'), load('src/packs/rop2/domain/scenario.js'),
+    load('src/packs/rop2/presentation/ui/key-latch.js'), load('src/packs/rop2/adapters/state.js'), load('src/packs/rop2/adapters/minigames.js'),
+    load('src/packs/rop2/adapters/frame-loop.js'),
   ]);
   const host = extractMiniHost([
-    readFileSync(resolve(root, 'src', 'packs', 'rop2', 'host', 'minigames.js'), 'utf8'),
-    readFileSync(resolve(root, 'src', 'packs', 'rop2', 'host', 'frame-loop.js'), 'utf8'),
+    readFileSync(resolve(root, 'src', 'packs', 'rop2', 'adapters', 'minigames.js'), 'utf8'),
+    readFileSync(resolve(root, 'src', 'packs', 'rop2', 'adapters', 'frame-loop.js'), 'utf8'),
   ]);
   const ctx = (slot, roll = 1) => ({ answer: [2, 3].includes(slot) ? [1, 2, 3] : [1, 2, 3, 4], rng: (lo, hi) => Math.max(lo, Math.min(hi, roll)), nowMs: 0 });
   const start = (slot, roll = 1) => rules.stepMiniGame(rules.createMiniGame(slot, ctx(slot, roll)), -5).state;

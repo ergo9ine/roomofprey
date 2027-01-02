@@ -15,7 +15,7 @@ import { createHostShell } from '../../platform/shell/host-shell.js';
 import { createPackRuntime } from '../../runtime/runtime.js';
 import { ROP3_PACK } from '../../game/packs/rop3-pack.js';
 import { ROP3_DESCRIPTOR } from './descriptor.js';
-import { createRop3SessionHost } from './host/session.js';
+import { createRop3SessionHost } from './adapters/session.js';
 
 export { ROP3_DESCRIPTOR };
 

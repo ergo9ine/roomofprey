@@ -44,7 +44,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { GameSession, isWorldPointInDisplayedMap } from '../../../src/packs/rop1/core/vm.js';
+import { GameSession, isWorldPointInDisplayedMap } from '../../../src/packs/rop1/application/vm.js';
 import {
   NativeCursorInput,
   inspectAt,
@@ -52,7 +52,7 @@ import {
   eligibleRoomEdge,
   movePlayerCursor,
   isRoomIdle,
-} from '../../../src/packs/rop1/core/player-actions.js';
+} from '../../../src/packs/rop1/application/player-actions.js';
 import {
   createPatchPolicy,
   getActivePatchPolicy,
@@ -63,7 +63,7 @@ import { loadMaps, INITIAL_BG_RESOLUTION } from '../../../src/resources/maps.js'
 import { loadCatalogs, getCharacterProfile, getProfileName } from '../../../src/resources/catalogs.js';
 import { loadSprites } from '../../../src/resources/sprites.js';
 import { loadLinkedText } from '../../../src/resources/linked-text.js';
-import { PACK1_NATIVE_RANDOM_INITIAL } from '../../../src/packs/rop1/core/native-random.js';
+import { PACK1_NATIVE_RANDOM_INITIAL } from '../../../src/packs/rop1/domain/native-random.js';
 
 export const PACK1_DRIVER_WIDTH = 240;
 export const PACK1_DRIVER_HEIGHT = 400;
@@ -262,7 +262,7 @@ function buildImageDimensions(manifestJson, manifest) {
 const ASSET_CACHE = new Map();
 
 /** Load the staged pack-1 JSON set through the genuine product loaders
- *  (mirrors `applyBootPayloads` in src/packs/rop1/host/boot.js). Loader
+ *  (mirrors `applyBootPayloads` in src/packs/rop1/adapters/boot.js). Loader
  *  outputs are treated as read-only and cached per assets directory;
  *  each episode still boots a fresh GameSession. */
 async function loadStagedAssets(root) {

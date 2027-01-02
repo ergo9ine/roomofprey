@@ -7,11 +7,11 @@ import {
   MAX_IMAGE_CACHE_BYTES,
   MAX_IMAGE_CACHE_ENTRIES,
   Rop1AssetStore,
-} from '../../../src/packs/rop1/render/asset-store.js';
+} from '../../../src/packs/rop1/presentation/render/asset-store.js';
 import {
   DEFAULT_PATCH_POLICY,
   STRICT_ORIGINAL_POLICY,
-} from '../../../src/packs/rop1/core/patches/policy.js';
+} from '../../../src/packs/rop1/domain/patches/policy.js';
 
 const PACK1_URL = '/assets/images/sprite.png';
 const PACK1_RGB_URL = '/assets/images/room.png';

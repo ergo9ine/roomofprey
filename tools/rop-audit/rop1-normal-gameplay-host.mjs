@@ -503,7 +503,7 @@ export async function runNormalEarnedSecondCycleHost(options) {
 const FIRST_ENDING_SEGMENT_SOURCE_SHA256 = Object.freeze({
   'public/assets/maps.json': '13ab83a53256461d5708a3c45c22aaa1c263bdba41d7b81f6f64192e6d11608a',
   'public/assets/font.json': 'dfd4db154f5cb712a58d74d931979d6d59d3d5ad06b7d82858bf317d3f6c7a74',
-  'src/packs/rop1/core/vm.js': '823a149d16eb007bac903f9c31bac280cd79ce82663c21b4a03d4781733dcde3',
+  'src/packs/rop1/application/vm.js': '823a149d16eb007bac903f9c31bac280cd79ce82663c21b4a03d4781733dcde3',
   'src/platform/classic/state.js': '21f49abfeab712998d1500c3c33d31922e5cdf5cf00be0fb0534f22b7176d2b7',
   'src/app.js': '117017af67203e47473db2c14188b22870ddec6514fd86c27d9e8fcad645877a',
   'src/platform/classic/scene.js': 'e2cd2bc656ee03e45f2bcc0f94d2c143e6646b27b3e1b3847a9ebb84233c8393',
@@ -538,14 +538,14 @@ const FIRST_ENDING_INT5_SOURCE_SHA256 = Object.freeze({
 const FIRST_ENDING_NATIVE_ACK_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_INT5_SOURCE_SHA256,
   'src/app.js': '141f495a685bdb8b382e0fa48cf7790ea58ad5dd417e6f7faae1d9be9c497766',
-  'src/packs/rop1/core/vm.js': '3df749c5c07813a0ad928f9b615f0b9fe4753fdbc52ed628e1d96f6ce08d734e',
+  'src/packs/rop1/application/vm.js': '3df749c5c07813a0ad928f9b615f0b9fe4753fdbc52ed628e1d96f6ce08d734e',
 });
 // The ordinary textbox proceed flag also covers partial reveal and page turns.
 // Keep the final-ACK-only epoch separately reproducible; never mix their VM/host.
 const FIRST_ENDING_TEXTBOX_PROCEED_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_ACK_SOURCE_SHA256,
   'src/app.js': 'ce2c55b1cb89bf496629ab51d0f0e8285b0a8e1e85ad87846afcccd337d0d63d',
-  'src/packs/rop1/core/vm.js': '61c4755e735941085386527e74d0c04303dafb0f56a85fe1cdf4ed7d0fea8ecf',
+  'src/packs/rop1/application/vm.js': '61c4755e735941085386527e74d0c04303dafb0f56a85fe1cdf4ed7d0fea8ecf',
 });
 // Pack1 opcode19 now owns the original kind8 reservation/next-tick load.
 // Admit the reviewed host and VM together; old loader semantics remain a
@@ -553,7 +553,7 @@ const FIRST_ENDING_TEXTBOX_PROCEED_SOURCE_SHA256 = Object.freeze({
 const FIRST_ENDING_MINI_LOADER_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_TEXTBOX_PROCEED_SOURCE_SHA256,
   'src/app.js': 'b4430a0fb280576e9d9f8c6ed8f873530fb6adb485115ad4ac960d4d6a0d81fa',
-  'src/packs/rop1/core/vm.js': '3d4385fd60a66d446765bfc3948bd933a417ff533344a40f4671ed1f2ba7bd69',
+  'src/packs/rop1/application/vm.js': '3d4385fd60a66d446765bfc3948bd933a417ff533344a40f4671ed1f2ba7bd69',
 });
 // Pack1 ordinary menu return keeps its clock paused until GameFrame_Process
 // entry. Retain V13 separately; this app still requires its exact loader VM.
@@ -570,12 +570,12 @@ const FIRST_ENDING_MINI_TIMER_PAINT_SOURCE_SHA256 = Object.freeze({
 });
 // The pack-4 native-frame port + the 검은방 series selector (entry.js now loads app.js dynamically), merged onto the mini-timer-paint
 // epoch. Against that epoch the complete ordered top-level statement list of `src/app.js` is byte-equal except the import declarations
-// under /rop4/ and the one function startRoP4 (rop1-app-integration-review.mjs reviewPack4AppTransition), and `src/packs/rop1/core/vm.js` gains
+// under /rop4/ and the one function startRoP4 (rop1-app-integration-review.mjs reviewPack4AppTransition), and `src/packs/rop1/application/vm.js` gains
 // exactly one GameSession member, the pure probe `eventWouldFire` that only pack 4 calls (reviewPack4VmTransition). The other files
 // are byte-identical to the mini-timer-paint epoch. This admits the exact new files, not future pack-4 changes or runtime equivalence.
 const FIRST_ENDING_PACK4_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_MINI_TIMER_PAINT_SOURCE_SHA256,
-  'src/packs/rop1/core/vm.js': '1bfada230d04378f438837cae7b25ea37ad850f0ef68e3962ab11904b1f02a89',
+  'src/packs/rop1/application/vm.js': '1bfada230d04378f438837cae7b25ea37ad850f0ef68e3962ab11904b1f02a89',
   'src/app.js': '5709b3366c13ced1f6da6d24fffa5b3cbb66e0f2db62f071e881cc3f8f28c727',
 });
 // Exact reviewed Pack1 menu-entry Process/key-release correction after the
@@ -590,7 +590,7 @@ const FIRST_ENDING_MENU_ENTRY_SOURCE_SHA256 = Object.freeze({
 const FIRST_ENDING_MINI6_RENDER_ACK_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_MENU_ENTRY_SOURCE_SHA256,
   'src/app.js': 'db939189c486cd204e86150286ab1c84b582c5a6e7cdc2bd704d66c5acf0512a',
-  'src/packs/rop1/core/vm.js': '5f4bd70ad55bb23427b76a491ffae84cdd2831dc3d7e6b1ae6e879b70e2edc9b',
+  'src/packs/rop1/application/vm.js': '5f4bd70ad55bb23427b76a491ffae84cdd2831dc3d7e6b1ae6e879b70e2edc9b',
 });
 // The same original one-shot lock KeyProc handles IDs4/5/6. This is a new
 // whole source epoch with its matching controller, not an unpinned opt-in.
@@ -605,7 +605,7 @@ const FIRST_ENDING_LOCK_RENDER_ACK_SOURCE_SHA256 = Object.freeze({
 const FIRST_ENDING_MINI02_RENDER_ACK_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_LOCK_RENDER_ACK_SOURCE_SHA256,
   'src/app.js': '90b4723fb0b1915377dc025244e0a47de42cbd7770a6da0daf06bf6d3bf0e7fa',
-  'src/packs/rop1/core/vm.js': 'f478cac0f9b7a9622d106b71a5f01dfcaddaadd89dcad4daa99667db73f59c00',
+  'src/packs/rop1/application/vm.js': 'f478cac0f9b7a9622d106b71a5f01dfcaddaadd89dcad4daa99667db73f59c00',
 });
 // Original ID0 dryer input: down synchronously resets2, held/released state
 // consumes only at Render, with the exact matching controller/view partners.
@@ -631,7 +631,7 @@ const FIRST_ENDING_NATIVE_HELP_PUZZLE_SOURCE_SHA256 = Object.freeze({
 const FIRST_ENDING_NATIVE_WORLD_TOUCH_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_HELP_PUZZLE_SOURCE_SHA256,
   'src/app.js': '6252ec47e070d5fe8394f08e2a7275b1a873d096ff451267fa172cabb490f10b',
-  'src/packs/rop1/core/vm.js': '68ec961b6d004bbec3f06145d0788edb3ed23482818c0cd3e0c29a8119099f00',
+  'src/packs/rop1/application/vm.js': '68ec961b6d004bbec3f06145d0788edb3ed23482818c0cd3e0c29a8119099f00',
 });
 const FIRST_ENDING_NATIVE_CREDITS_ALPHA_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_WORLD_TOUCH_SOURCE_SHA256,
@@ -650,7 +650,7 @@ const FIRST_ENDING_NATIVE_MENU_SKY_SOURCE_SHA256 = Object.freeze({
 const FIRST_ENDING_NATIVE_USE_DATA_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_MENU_SKY_SOURCE_SHA256,
   'src/app.js': '62816aa6e85cd634031f4bcd8bbdc7e0027ab116c88664fbedae2d3d9b1e9d3b',
-  'src/packs/rop1/core/vm.js': 'c553880ed0d71efe8e1121dc9dc1fb89bcb085033f1c56ced3f9fc7956f13e38',
+  'src/packs/rop1/application/vm.js': 'c553880ed0d71efe8e1121dc9dc1fb89bcb085033f1c56ced3f9fc7956f13e38',
 });
 const FIRST_ENDING_NATIVE_PORTRAIT_FOCUS_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_USE_DATA_SOURCE_SHA256,
@@ -667,7 +667,7 @@ const FIRST_ENDING_NATIVE_QUIT_LOADER_SOURCE_SHA256 = Object.freeze({
 const FIRST_ENDING_NATIVE_GAMEOVER_RETRY_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_QUIT_LOADER_SOURCE_SHA256,
   'src/app.js': 'c62de60168cf7e95f503c804f91fc47cfd729d8377ad19f7b312a74d681a5ae0',
-  'src/packs/rop1/core/vm.js': 'd05d0eeccb2023d5fda398c243e68e9fbb1a01e5ef1139dc8c3732e4005f879b',
+  'src/packs/rop1/application/vm.js': 'd05d0eeccb2023d5fda398c243e68e9fbb1a01e5ef1139dc8c3732e4005f879b',
 });
 const FIRST_ENDING_NATIVE_QUICKSAVE_TOUCH_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_GAMEOVER_RETRY_SOURCE_SHA256,
@@ -688,12 +688,12 @@ const FIRST_ENDING_NATIVE_PLAYTIME_CAP_SOURCE_SHA256 = Object.freeze({
 const FIRST_ENDING_NATIVE_FRESH_LOADER_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_PLAYTIME_CAP_SOURCE_SHA256,
   "src/app.js": "078b5ae8679c96379b618556e93adf94d6a6e77839f4ea24a23af5099b15c6a7",
-  "src/packs/rop1/core/vm.js": "9a6052eee54895d983082a80bd49ae07d420f9ba9eea6a54e9ec5fee92a7ca15",
+  "src/packs/rop1/application/vm.js": "9a6052eee54895d983082a80bd49ae07d420f9ba9eea6a54e9ec5fee92a7ca15",
 });
 const FIRST_ENDING_NATIVE_CREDITS_LOADER_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_FRESH_LOADER_SOURCE_SHA256,
   'src/app.js': '8139e5ab90c7ea1aebbcf393c8bde2733976e551150ee06b926a6a1e8680af49',
-  'src/packs/rop1/core/vm.js': 'bec43ecd0e6c0ddbf524682bc580dc452c6d651757234bf6ac9421e3e18a5684',
+  'src/packs/rop1/application/vm.js': 'bec43ecd0e6c0ddbf524682bc580dc452c6d651757234bf6ac9421e3e18a5684',
 });
 const FIRST_ENDING_NATIVE_SPLASH_GAMMA_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_CREDITS_LOADER_SOURCE_SHA256,
@@ -718,7 +718,7 @@ const FIRST_ENDING_NATIVE_WORLD_TIMER_PROCESS_SOURCE_SHA256 = Object.freeze({
 const FIRST_ENDING_NATIVE_CONTINUE_LOADER_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_WORLD_TIMER_PROCESS_SOURCE_SHA256,
   'src/app.js': 'a913e3911ec4299f47d49d90c67683725e7b1224c86f5312bbde6d3b312a7cff',
-  'src/packs/rop1/core/vm.js': 'f4b5ad54aed6171a2ccc319c3a53e8c92c298b286673fe6e11da8e44eb75dd8c',
+  'src/packs/rop1/application/vm.js': 'f4b5ad54aed6171a2ccc319c3a53e8c92c298b286673fe6e11da8e44eb75dd8c',
 });
 const FIRST_ENDING_NATIVE_MAP_AUDIO_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_CONTINUE_LOADER_SOURCE_SHA256,
@@ -730,7 +730,7 @@ const FIRST_ENDING_NATIVE_CURSOR_MAP_SOURCE_SHA256 = Object.freeze({
 });
 const FIRST_ENDING_NATIVE_COVER_COMPLETE_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_CURSOR_MAP_SOURCE_SHA256,
-  'src/packs/rop1/core/vm.js': 'e373e017feaa8f2bd543ce4364c0f2a1ffecfa183c170e69459412d9fcfbdf28',
+  'src/packs/rop1/application/vm.js': 'e373e017feaa8f2bd543ce4364c0f2a1ffecfa183c170e69459412d9fcfbdf28',
 });
 const FIRST_ENDING_NATIVE_SFX_POOL_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_COVER_COMPLETE_SOURCE_SHA256,
@@ -739,7 +739,7 @@ const FIRST_ENDING_NATIVE_SFX_POOL_SOURCE_SHA256 = Object.freeze({
 const FIRST_ENDING_NATIVE_ROOM_CAMERA_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_SFX_POOL_SOURCE_SHA256,
   'src/app.js': 'c3d9d9af22b5e81a666f23c04b260e7d4c26a21247447fa77502336cee70de7d',
-  'src/packs/rop1/core/vm.js': '058982d86693e040c84738bcaff11e2164290d0addd69a81d1de9121079c5b45',
+  'src/packs/rop1/application/vm.js': '058982d86693e040c84738bcaff11e2164290d0addd69a81d1de9121079c5b45',
 });
 const FIRST_ENDING_NATIVE_MENU_LIVE_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_ROOM_CAMERA_SOURCE_SHA256,
@@ -752,17 +752,17 @@ const FIRST_ENDING_NATIVE_QUIT_SAVE_RENDER_SOURCE_SHA256 = Object.freeze({
 const FIRST_ENDING_NATIVE_CURSOR_KEY_STEP_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_QUIT_SAVE_RENDER_SOURCE_SHA256,
   'src/app.js': 'f4e5f0d1b2de24b58a852467a133ab173a30dee2f755dc1a531bc5bff41514b5',
-  'src/packs/rop1/core/vm.js': '4ae2b1f61514a38eebf7ef506d84993b6bc5c6cf2955bfd714b447194f954ff0',
+  'src/packs/rop1/application/vm.js': '4ae2b1f61514a38eebf7ef506d84993b6bc5c6cf2955bfd714b447194f954ff0',
 });
 const FIRST_ENDING_NATIVE_DIRECTION_MOTION_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_CURSOR_KEY_STEP_SOURCE_SHA256,
   'src/app.js': 'e3922d4ccad0932e304f96f73758a3bc84aecd35ce5dc4a6dae8d562387a88a0',
-  'src/packs/rop1/core/vm.js': '7550b4df371f8942da9a4debfdce86d5f03b143969031804250180c40f248b16',
+  'src/packs/rop1/application/vm.js': '7550b4df371f8942da9a4debfdce86d5f03b143969031804250180c40f248b16',
 });
 const FIRST_ENDING_NATIVE_CURSOR_CONTACT_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_DIRECTION_MOTION_SOURCE_SHA256,
   'src/app.js': 'f578438bd8c552513801ed09b7e209fc3b8400d19a9032d9f22dab4df7ffb955',
-  'src/packs/rop1/core/vm.js': '977e61df08de5ea03898bd5347b030c97859146e3daa64087e71b6ccec5557ce',
+  'src/packs/rop1/application/vm.js': '977e61df08de5ea03898bd5347b030c97859146e3daa64087e71b6ccec5557ce',
 });
 const FIRST_ENDING_NATIVE_ZERO_ALPHA_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_CURSOR_CONTACT_SOURCE_SHA256,
@@ -779,7 +779,7 @@ const FIRST_ENDING_NATIVE_ROP6_INT7_SOURCE_SHA256 = Object.freeze({
 });
 const FIRST_ENDING_NATIVE_MAP_CURSOR_INDEX_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_ROP6_INT7_SOURCE_SHA256,
-  'src/packs/rop1/core/vm.js': '8024898d56b1b7b35904d481d0819f714d67629daa89a85f4d242ad021ce01db',
+  'src/packs/rop1/application/vm.js': '8024898d56b1b7b35904d481d0819f714d67629daa89a85f4d242ad021ce01db',
 });
 const FIRST_ENDING_NATIVE_MENU_BGM_RETURN_SOURCE_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_MAP_CURSOR_INDEX_SOURCE_SHA256,
@@ -851,63 +851,63 @@ function classifyFixedEndingSegmentSourceEpoch(pins) {
     latest_reviewed_epoch: latestName, files_differing_from_latest_reviewed: pins.filter(pin => pin.sha256 !== latest[pin.path]).map(pin => pin.path) };
 }
 const FIRST_ENDING_NATIVE_KEY_PRODUCT_SHA256 = Object.freeze({
-  'src/packs/rop1/minigames/input.js': '5785dd70243245f140c63200d926605830b1ce8d2bb3679883ebf26d6bfb7269',
-  'src/packs/rop1/core/player-actions.js': '4babc3ed5b34cdc72abdca351c95d494d62793e9ecbb0112a3b3b4674000b7bf',
+  'src/packs/rop1/domain/minigames/input.js': '5785dd70243245f140c63200d926605830b1ce8d2bb3679883ebf26d6bfb7269',
+  'src/packs/rop1/application/player-actions.js': '4babc3ed5b34cdc72abdca351c95d494d62793e9ecbb0112a3b3b4674000b7bf',
 });
 const FIRST_ENDING_PLACED_ORDER_PRODUCT_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_KEY_PRODUCT_SHA256,
-  'src/packs/rop1/core/player-actions.js': '1cf13765b28d95a6046f352d969ef76e305e057edbac04664cb2b2d7b8af3ca3',
-  'src/packs/rop1/core/native-placed-order.js': '2c27d800f1dea7ce5dfa279c3d0c39a074437f673fda79224ae18f5a6bfdd792',
+  'src/packs/rop1/application/player-actions.js': '1cf13765b28d95a6046f352d969ef76e305e057edbac04664cb2b2d7b8af3ca3',
+  'src/packs/rop1/domain/native-placed-order.js': '2c27d800f1dea7ce5dfa279c3d0c39a074437f673fda79224ae18f5a6bfdd792',
 });
 const FIRST_ENDING_NATIVE_ACK_PRODUCT_SHA256 = Object.freeze({
   ...FIRST_ENDING_PLACED_ORDER_PRODUCT_SHA256,
-  'src/packs/rop1/core/player-actions.js': '286364d094db74ca012e6c07d18410f73aad02dba8a4bd6276d0577790b59c3c',
+  'src/packs/rop1/application/player-actions.js': '286364d094db74ca012e6c07d18410f73aad02dba8a4bd6276d0577790b59c3c',
 });
 const FIRST_ENDING_MINI_TIMER_PAINT_PRODUCT_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_ACK_PRODUCT_SHA256,
-  'src/packs/rop1/minigames/view.js': '4094133f13d74436a636b899c5fc98578692cf4e90345df7a4c53c64b0b55c6d',
-  'src/packs/rop1/minigames/controller.js': '2a61fe28e69ce4a2aba6f2369f8b6cec9eb7242571d56863f7e13ccfb57a61a5',
+  'src/packs/rop1/presentation/minigames/view.js': '4094133f13d74436a636b899c5fc98578692cf4e90345df7a4c53c64b0b55c6d',
+  'src/packs/rop1/presentation/minigames/controller.js': '2a61fe28e69ce4a2aba6f2369f8b6cec9eb7242571d56863f7e13ccfb57a61a5',
 });
 const FIRST_ENDING_MINI6_RENDER_ACK_PRODUCT_SHA256 = Object.freeze({
   ...FIRST_ENDING_MINI_TIMER_PAINT_PRODUCT_SHA256,
-  'src/packs/rop1/minigames/view.js': 'e3f4280b40282f628209b1f61923e8567b94936e1f1cd3e49b6409279fb21ec8',
-  'src/packs/rop1/minigames/controller.js': '5ce506cbc069c72313910b3435ba0f74e99a09e3da693442c4c63d8f1209983c',
+  'src/packs/rop1/presentation/minigames/view.js': 'e3f4280b40282f628209b1f61923e8567b94936e1f1cd3e49b6409279fb21ec8',
+  'src/packs/rop1/presentation/minigames/controller.js': '5ce506cbc069c72313910b3435ba0f74e99a09e3da693442c4c63d8f1209983c',
 });
 const FIRST_ENDING_LOCK_RENDER_ACK_PRODUCT_SHA256 = Object.freeze({
   ...FIRST_ENDING_MINI6_RENDER_ACK_PRODUCT_SHA256,
-  'src/packs/rop1/minigames/controller.js': '37221b8f2e008688f0b06924a2b3b527d882d83c30d10939cad5db4d74178283',
+  'src/packs/rop1/presentation/minigames/controller.js': '37221b8f2e008688f0b06924a2b3b527d882d83c30d10939cad5db4d74178283',
 });
 // The current wall/puzzle Render latch also owns a reviewed session partner.
 // Historical product closures keep their original five-or-fewer partners;
 // the new app must select all six new closure partners, including session.
 const FIRST_ENDING_MINI02_RENDER_ACK_PRODUCT_SHA256 = Object.freeze({
   ...FIRST_ENDING_LOCK_RENDER_ACK_PRODUCT_SHA256,
-  'src/packs/rop1/minigames/view.js': '4374a9ef7bb13fefc9a70d77d87404b71d07d3b47ea2cef82bc973766d498ef6',
-  'src/packs/rop1/minigames/controller.js': '856f78cfad8644b27a85d4efc6ceff6b403dcbceb5cc18e314a37f47cc856da4',
-  'src/packs/rop1/minigames/session.js': '1c7f85bf49a96a451f5d3d72304f00cb3d345a19382984746be40e152aaa8e5d',
+  'src/packs/rop1/presentation/minigames/view.js': '4374a9ef7bb13fefc9a70d77d87404b71d07d3b47ea2cef82bc973766d498ef6',
+  'src/packs/rop1/presentation/minigames/controller.js': '856f78cfad8644b27a85d4efc6ceff6b403dcbceb5cc18e314a37f47cc856da4',
+  'src/packs/rop1/domain/minigames/session.js': '1c7f85bf49a96a451f5d3d72304f00cb3d345a19382984746be40e152aaa8e5d',
 });
 const FIRST_ENDING_NATIVE_DRYER_INPUT_PRODUCT_SHA256 = Object.freeze({
   ...FIRST_ENDING_MINI02_RENDER_ACK_PRODUCT_SHA256,
-  'src/packs/rop1/minigames/view.js': '808d4618e08a0a2fa5ffb58c8365b4ae8eccee8e70d5f58291b9dc86a758ebb6',
-  'src/packs/rop1/minigames/controller.js': 'ceaa86f398e07e60ceb32c7e7fad5f650c3e1d4e9c44e6944dec8e7aab834c90',
+  'src/packs/rop1/presentation/minigames/view.js': '808d4618e08a0a2fa5ffb58c8365b4ae8eccee8e70d5f58291b9dc86a758ebb6',
+  'src/packs/rop1/presentation/minigames/controller.js': 'ceaa86f398e07e60ceb32c7e7fad5f650c3e1d4e9c44e6944dec8e7aab834c90',
 });
 const FIRST_ENDING_NATIVE_FALLING_INPUT_PRODUCT_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_DRYER_INPUT_PRODUCT_SHA256,
-  'src/packs/rop1/minigames/view.js': 'feafdd18dedbb321892d0104009740d5dd0f2599a29a7702a3e5b874a0b212f6',
-  'src/packs/rop1/minigames/controller.js': 'c92f84de6ee60a571b3479a7d48918dcb0d5ef7928c747ea29723b722ad0db8b',
+  'src/packs/rop1/presentation/minigames/view.js': 'feafdd18dedbb321892d0104009740d5dd0f2599a29a7702a3e5b874a0b212f6',
+  'src/packs/rop1/presentation/minigames/controller.js': 'c92f84de6ee60a571b3479a7d48918dcb0d5ef7928c747ea29723b722ad0db8b',
 });
 // First callback owns the ID3 held-duration measurement. App/VM/source pins
 // are identical to epoch16; retain complete historical product tuples.
 const FIRST_ENDING_NATIVE_FALLING_HOLD_PRODUCT_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_FALLING_INPUT_PRODUCT_SHA256,
-  'src/packs/rop1/minigames/controller.js': '89a52d8baa1e069c7e08b057fb8b47a155c42898738e2df36d8d3c71bfc4195e',
+  'src/packs/rop1/presentation/minigames/controller.js': '89a52d8baa1e069c7e08b057fb8b47a155c42898738e2df36d8d3c71bfc4195e',
 });
 // ID3 pointer presses share the same app/source epoch, with a reviewed
 // controller/view pair for first-point latching and scheduled touch handling.
 const FIRST_ENDING_NATIVE_SLATE_POINTER_PRODUCT_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_FALLING_HOLD_PRODUCT_SHA256,
-  'src/packs/rop1/minigames/controller.js': 'c5cb2d925dea5cadbb19ca8dccd445a80e1758e4c25562e09de3e4531b8413ac',
-  'src/packs/rop1/minigames/view.js': 'ad7ae17305b36f8798a4ab4ecb8e99b0f2933fa37e1cca56412722dfd28049b7',
+  'src/packs/rop1/presentation/minigames/controller.js': 'c5cb2d925dea5cadbb19ca8dccd445a80e1758e4c25562e09de3e4531b8413ac',
+  'src/packs/rop1/presentation/minigames/view.js': 'ad7ae17305b36f8798a4ab4ecb8e99b0f2933fa37e1cca56412722dfd28049b7',
 });
 // Menu clock changes require this complete current pointer closure; older
 // controller/view tuples remain admitted only with their historical apps.
@@ -916,30 +916,30 @@ const FIRST_ENDING_NATIVE_MENU_CLOCK_PRODUCT_SHA256 = Object.freeze({
 });
 const FIRST_ENDING_NATIVE_HELP_PUZZLE_PRODUCT_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_MENU_CLOCK_PRODUCT_SHA256,
-  'src/packs/rop1/minigames/controller.js': 'f463cfeb51ef921ba3b6dc540cd26a49f17c027f54df5c16d45d0aa504f12f3d',
-  'src/packs/rop1/minigames/view.js': '73df625c593f0c2f187cea66dcfdc63ff2910e4cf9f131831f11c78f19f8de17',
+  'src/packs/rop1/presentation/minigames/controller.js': 'f463cfeb51ef921ba3b6dc540cd26a49f17c027f54df5c16d45d0aa504f12f3d',
+  'src/packs/rop1/presentation/minigames/view.js': '73df625c593f0c2f187cea66dcfdc63ff2910e4cf9f131831f11c78f19f8de17',
 });
 const FIRST_ENDING_NATIVE_WORLD_TOUCH_PRODUCT_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_HELP_PUZZLE_PRODUCT_SHA256,
-  'src/packs/rop1/core/player-actions.js': '15331d8d32437d1817282ab7d4e15b7998d6fdea2727f665402999ecb4363376',
-  'src/packs/rop1/minigames/controller.js': 'c2a75913ebfb1a9de27f25fd9fa4dac162c20bb78523b694a8e976a7fa2ebaec',
-  'src/packs/rop1/minigames/view.js': 'cd260444798ef714d637cf8025efab3710f2d5b090655e471fcc45e24fa9ef58',
+  'src/packs/rop1/application/player-actions.js': '15331d8d32437d1817282ab7d4e15b7998d6fdea2727f665402999ecb4363376',
+  'src/packs/rop1/presentation/minigames/controller.js': 'c2a75913ebfb1a9de27f25fd9fa4dac162c20bb78523b694a8e976a7fa2ebaec',
+  'src/packs/rop1/presentation/minigames/view.js': 'cd260444798ef714d637cf8025efab3710f2d5b090655e471fcc45e24fa9ef58',
 });
 const FIRST_ENDING_NATIVE_WALL_POINTER_PRODUCT_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_WORLD_TOUCH_PRODUCT_SHA256,
-  'src/packs/rop1/minigames/controller.js': '79408e059df27c44428c2dfd7b5bbee404d58aae244d964968a98507732480e0',
-  'src/packs/rop1/minigames/view.js': 'd9d6431710033e6626ca3a2e1b33b6d8e6931059958aa53e6da9fb8d77c7da61',
+  'src/packs/rop1/presentation/minigames/controller.js': '79408e059df27c44428c2dfd7b5bbee404d58aae244d964968a98507732480e0',
+  'src/packs/rop1/presentation/minigames/view.js': 'd9d6431710033e6626ca3a2e1b33b6d8e6931059958aa53e6da9fb8d77c7da61',
 });
 const FIRST_ENDING_NATIVE_TERMINAL_DRYER_PRODUCT_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_WALL_POINTER_PRODUCT_SHA256,
-  'src/packs/rop1/minigames/session.js': '978f4df404bd294a6b8e5b64934d14ffee4782b29b8da22a7e33a4682c67cc2c',
+  'src/packs/rop1/domain/minigames/session.js': '978f4df404bd294a6b8e5b64934d14ffee4782b29b8da22a7e33a4682c67cc2c',
 });
 // Mixed dryer input retains the fresh-loader app/VM epoch. Admit this
 // controller/session pair only as a complete alternative for that same app.
 const FIRST_ENDING_NATIVE_DRYER_MIXED_INPUT_PRODUCT_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_TERMINAL_DRYER_PRODUCT_SHA256,
-  'src/packs/rop1/minigames/controller.js': '390b9be2c30014df7a31a1c02bc76aab15fc7cfdd792984260855695b489c555',
-  'src/packs/rop1/minigames/session.js': 'cb22a93026a6b695db2c7afed0820ab794192100783adcdb1e9db70bbdd21ded',
+  'src/packs/rop1/presentation/minigames/controller.js': '390b9be2c30014df7a31a1c02bc76aab15fc7cfdd792984260855695b489c555',
+  'src/packs/rop1/domain/minigames/session.js': 'cb22a93026a6b695db2c7afed0820ab794192100783adcdb1e9db70bbdd21ded',
 });
 const FIRST_ENDING_NATIVE_CURSOR_MAP_PRODUCT_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_DRYER_MIXED_INPUT_PRODUCT_SHA256,
@@ -963,37 +963,37 @@ const FIRST_ENDING_NATIVE_MENU_SHAKE_PRODUCT_SHA256 = Object.freeze({
 });
 const FIRST_ENDING_NATIVE_MINI1_KEY_SLOT_PRODUCT_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_MENU_SHAKE_PRODUCT_SHA256,
-  'src/packs/rop1/minigames/controller.js': '4618df819ea48a5f5d80b788acea934be659dfbd492eff18cda134052c3ef3d3',
-  'src/packs/rop1/minigames/view.js': 'e6f282d74d7add657c76fddb38a86c75e6c5ca11b27caee6e16dee7a16a3dd65',
+  'src/packs/rop1/presentation/minigames/controller.js': '4618df819ea48a5f5d80b788acea934be659dfbd492eff18cda134052c3ef3d3',
+  'src/packs/rop1/presentation/minigames/view.js': 'e6f282d74d7add657c76fddb38a86c75e6c5ca11b27caee6e16dee7a16a3dd65',
 });
 const FIRST_ENDING_NATIVE_MINI1_RELEASE_ONCE_PRODUCT_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_MINI1_KEY_SLOT_PRODUCT_SHA256,
-  'src/packs/rop1/minigames/view.js': 'd72198b9f0ec80a946e21a4efb31366c37b6cfbd72f2f851a814495a7db637c7',
+  'src/packs/rop1/presentation/minigames/view.js': 'd72198b9f0ec80a946e21a4efb31366c37b6cfbd72f2f851a814495a7db637c7',
 });
 const FIRST_ENDING_NATIVE_MINI1_TOOL_FRAME_PRODUCT_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_MINI1_RELEASE_ONCE_PRODUCT_SHA256,
-  'src/packs/rop1/minigames/controller.js': '1f52ded708f2ce268454174971c8895a9d39ad09784ea01e86aec95fbd4eb8cc',
-  'src/packs/rop1/minigames/view.js': '4ef1fc10f56d9aee11866ab87bdf2397c6752b7ce2164847d873748c7c22df77',
+  'src/packs/rop1/presentation/minigames/controller.js': '1f52ded708f2ce268454174971c8895a9d39ad09784ea01e86aec95fbd4eb8cc',
+  'src/packs/rop1/presentation/minigames/view.js': '4ef1fc10f56d9aee11866ab87bdf2397c6752b7ce2164847d873748c7c22df77',
 });
 const FIRST_ENDING_NATIVE_CURSOR_KEY_STEP_PRODUCT_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_MINI1_TOOL_FRAME_PRODUCT_SHA256,
-  'src/packs/rop1/core/player-actions.js': '3175fde50f64197ad6fb06dc85323fd64df90dd3a82113972daf819107dc2cf1',
+  'src/packs/rop1/application/player-actions.js': '3175fde50f64197ad6fb06dc85323fd64df90dd3a82113972daf819107dc2cf1',
 });
 const FIRST_ENDING_NATIVE_DIRECTION_MOTION_PRODUCT_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_CURSOR_KEY_STEP_PRODUCT_SHA256,
-  'src/packs/rop1/core/player-actions.js': 'b43ef8b577b4008963d194eeaf0c9b413a7fd9fd42d70e149a7d80c2c97cc17c',
-  'src/packs/rop1/core/native-direction-key.js': 'c9236dbd388d256b92e476e12e5f119f7e192925edaf27501f2cdbe047a3c888',
-  'src/packs/rop1/render/native-cursor.js': '756ce8090f43cc283b186a41af41768244cad0f5e801ca7c23df034d34d3d2aa',
+  'src/packs/rop1/application/player-actions.js': 'b43ef8b577b4008963d194eeaf0c9b413a7fd9fd42d70e149a7d80c2c97cc17c',
+  'src/packs/rop1/domain/native-direction-key.js': 'c9236dbd388d256b92e476e12e5f119f7e192925edaf27501f2cdbe047a3c888',
+  'src/packs/rop1/presentation/render/native-cursor.js': '756ce8090f43cc283b186a41af41768244cad0f5e801ca7c23df034d34d3d2aa',
 });
 const FIRST_ENDING_NATIVE_CURSOR_CONTACT_PRODUCT_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_DIRECTION_MOTION_PRODUCT_SHA256,
-  'src/packs/rop1/core/player-actions.js': '23ba026ac06c0fa1ec3c1991e1367bcffc4bdc05f35bccedc2edf9c896b7d2ad',
-  'src/packs/rop1/render/native-cursor.js': 'f1a559d689a14767b211a300253283d23daaf9d0081c663f0705661e2b51d44a',
+  'src/packs/rop1/application/player-actions.js': '23ba026ac06c0fa1ec3c1991e1367bcffc4bdc05f35bccedc2edf9c896b7d2ad',
+  'src/packs/rop1/presentation/render/native-cursor.js': 'f1a559d689a14767b211a300253283d23daaf9d0081c663f0705661e2b51d44a',
   'src/render/renderer.js': 'e37466a0452f6581a6765ba7e439d4f73f2e16edc7bea323c32d7d8227ff8307',
 });
 const FIRST_ENDING_NATIVE_MINI_TIMER_ENTRY_PRODUCT_SHA256 = Object.freeze({
   ...FIRST_ENDING_NATIVE_CURSOR_CONTACT_PRODUCT_SHA256,
-  'src/packs/rop1/minigames/view.js': '5ff125153fb626aafd205cf75edecef8e12fe595af13f9784acf8ae98f7eb8e0',
+  'src/packs/rop1/presentation/minigames/view.js': '5ff125153fb626aafd205cf75edecef8e12fe595af13f9784acf8ae98f7eb8e0',
 });
 /** Selects the complete product closure that belongs to an app hash. A reviewed app epoch selects its own closure; any other app hash
  * ('unreviewed') records the file list of the newest reviewed closure so the evidence still carries the actual hashes. `tupleSets` lists,
@@ -1390,7 +1390,7 @@ async function runNormalHost({ root, outputDirectory }, profile, popupAckEnter =
     if (endingSceneSegments) report.ending_scene_source_pins = fixedEndingSegmentSourcePins(root);
     if (nativeKeys) report.native_key_product_source_pins = fixedNativeKeyProductPins(root);
     if (nextcycleSuffix) {
-      const path = 'src/packs/rop1/ui/native-gameover.js', bytes = readFileSync(resolve(root, path));
+      const path = 'src/packs/rop1/presentation/ui/native-game-over.js', bytes = readFileSync(resolve(root, path));
       report.nextcycle_owner_source = { path, bytes: bytes.length, sha256: sha(bytes) };
       const routePath = 'tools/rop-audit/rop1-normal-first-ending-nextcycle-route.mjs', routeBytes = readFileSync(resolve(root, routePath));
       report.nextcycle_route_source = { path: routePath, bytes: routeBytes.length, sha256: sha(routeBytes), source: routeBytes.toString('utf8') };
@@ -1523,7 +1523,7 @@ async function runNormalHost({ root, outputDirectory }, profile, popupAckEnter =
         },
       });
     }
-    const GameSession = realm.exported(resolve(root, 'src/packs/rop1/core/vm.js'), 'GameSession');
+    const GameSession = realm.exported(resolve(root, 'src/packs/rop1/application/vm.js'), 'GameSession');
     assert.equal(typeof GameSession, 'function', 'Actual imported GameSession owner');
     for (const name of ['execute', 'enterMap', 'didRender']) {
       const actual = GameSession.prototype[name]; assert.equal(typeof actual, 'function');

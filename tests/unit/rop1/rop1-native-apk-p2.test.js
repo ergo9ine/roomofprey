@@ -1,16 +1,16 @@
 // Consolidated unit suite (8 source files): tests/unit/rop1/rop1-native-apk-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { createPack1NativeRandom } from '../../../src/packs/rop1/core/native-random.js';
-import { combineItems, disassembleItem, eligibleRoomEdge, hitTest, inspectAt, isRoomIdle, resolveSceneLayout, transferItemTo, tryRoomEdge, useItemOn, useTransferredItemOn } from '../../../src/packs/rop1/core/player-actions.js';
+import { createPack1NativeRandom } from '../../../src/packs/rop1/domain/native-random.js';
+import { combineItems, disassembleItem, eligibleRoomEdge, hitTest, inspectAt, isRoomIdle, resolveSceneLayout, transferItemTo, tryRoomEdge, useItemOn, useTransferredItemOn } from '../../../src/packs/rop1/application/player-actions.js';
 import { ROP1_PACK, ROP2_PACK, ROP3_PACK, ROP4_PACK, ROP5_PACK, ROP6_PACK } from '../../../src/game/registry.js';
 import { decodeFunctionChunk } from '../../../src/platform/classic/script.js';
 import { getSwitchEvent, getSwitchQuest, insertItem, setSwitchEvent } from '../../../src/platform/classic/state.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
 import { invertCountForSnapshot } from '../../../src/platform/classic/background.js';
-import { describeCursor } from '../../../src/packs/rop1/render/native-cursor.js';
+import { describeCursor } from '../../../src/packs/rop1/presentation/render/native-cursor.js';
 import { hitTestHudBottom, planHudForSnapshot, ROP1_HUD_DESCRIPTOR } from '../../../src/platform/classic/native-hud.js';
-import * as render from '../../../src/packs/rop1/render/native-secondary-menu.js';
+import * as render from '../../../src/packs/rop1/presentation/render/native-secondary-menu.js';
 import { flashlightRadiusFor } from '../../../src/platform/classic/scene-plan.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { dialogueLayout, effectImagePlacement, overlayForSnapshot, portraitPlacement, STANDARD_BORDER, STANDARD_FILL_ALPHA } from '../../../src/platform/classic/scene.js';
@@ -20,10 +20,10 @@ import { loadCatalogs } from '../../../src/resources/catalogs.js';
 import * as cat from '../../../src/resources/catalogs.js';
 import { INITIAL_BG_RESOLUTION, loadMaps, resolveInitialBg } from '../../../src/resources/maps.js';
 import { directionParts, loadSprites, safeDirectionParts } from '../../../src/resources/sprites.js';
-import { createBusyFrame, installBusyFrameInput } from '../../../src/packs/rop1/ui/busy-frame.js';
-import * as ui from '../../../src/packs/rop1/ui/native-secondary-menu.js';
-import { createNativeTitleMenu } from '../../../src/packs/rop1/ui/native-title-menu.js';
-import { createAudioOwner } from '../../../src/packs/rop1/host/audio.js';
+import { createBusyFrame, installBusyFrameInput } from '../../../src/packs/rop1/presentation/ui/busy-frame.js';
+import * as ui from '../../../src/packs/rop1/presentation/ui/native-secondary-menu.js';
+import { createNativeTitleMenu } from '../../../src/packs/rop1/presentation/ui/native-title-menu.js';
+import { createAudioOwner } from '../../../src/packs/rop1/adapters/audio.js';
 import { FIRST_CHAPTER_ROUTE } from '../../headless/first-chapter-data.mjs';
 import { createRop1HostContext, makeStubCanvas, makeStubCtx, readRop1HostFile } from '../../helpers/rop1-host-test-harness.js';
 import assert from 'node:assert/strict';
@@ -2998,8 +2998,8 @@ test('S07-01 round 2: a rejected p/RMI fetch leaves preflightStartupCommon resol
 });
 
 test('S07-01 round 2: boot wires the p/RMI batch after the title art preflight, not inside common', () => {
-  const titleFront = readRop1HostFile('src/packs/rop1/host/title-front.js');
-  const boot = readRop1HostFile('src/packs/rop1/host/boot.js');
+  const titleFront = readRop1HostFile('src/packs/rop1/adapters/title-front.js');
+  const boot = readRop1HostFile('src/packs/rop1/adapters/boot.js');
   // Common must not reference the p/RMI bank literal at all: no fetch for it
   // can start before the title art resolves through that path.
   const defs = [
@@ -3327,7 +3327,7 @@ test('S07-02: packs 2-6 stay inert and failures never raise a boot error', () =>
   failing.c.preloadNativeTitleBgm();
   assert.equal(failing.players.length, 0, 'a throwing player still buffers nothing');
   // The boot call site is best-effort (try/catch around the prefetch).
-  const boot = readRop1HostFile('src/packs/rop1/host/boot.js');
+  const boot = readRop1HostFile('src/packs/rop1/adapters/boot.js');
   const preloadCall = boot.indexOf("callLane(c, 'preloadNativeTitleBgm')");
   assert.ok(preloadCall >= 0, 'boot prefetch must be present');
   assert.ok(boot.slice(preloadCall - 100, preloadCall).includes('try {'), 'boot prefetch must be best-effort');
@@ -3335,8 +3335,8 @@ test('S07-02: packs 2-6 stay inert and failures never raise a boot error', () =>
 });
 
 test('S07-02: boot wires the bgm:8 prefetch after applyOptionsLive, guarded on bgmEnabled', () => {
-  const boot = readRop1HostFile('src/packs/rop1/host/boot.js');
-  const audio = readRop1HostFile('src/packs/rop1/host/audio.js');
+  const boot = readRop1HostFile('src/packs/rop1/adapters/boot.js');
+  const audio = readRop1HostFile('src/packs/rop1/adapters/audio.js');
   assert.ok(audio.indexOf('function preloadNativeTitleBgm') >= 0, 'title bgm prefetch must be defined');
   const definitions = audio.split('function preloadNativeTitleBgm').length - 1;
   assert.equal(definitions, 1, 'preloadNativeTitleBgm must be defined once');
@@ -3717,8 +3717,8 @@ test('S07-V01: packs 2-6 stay inert and a rejected sprite never raises a boot er
 });
 
 test('S07-V01: boot wires the s/RMM batch after the title art preflight, never in the splash/title fetch', () => {
-  const boot = readRop1HostFile('src/packs/rop1/host/boot.js');
-  const titleFront = readRop1HostFile('src/packs/rop1/host/title-front.js');
+  const boot = readRop1HostFile('src/packs/rop1/adapters/boot.js');
+  const titleFront = readRop1HostFile('src/packs/rop1/adapters/title-front.js');
   assert.ok(titleFront.indexOf('function preflightStartupMainSprites') >= 0, 's/RMM batch must be defined');
   const definitions = titleFront.split('function preflightStartupMainSprites').length - 1;
   assert.equal(definitions, 1, 'preflightStartupMainSprites must be defined once');

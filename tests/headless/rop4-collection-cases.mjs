@@ -26,8 +26,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { poll } from './helpers.mjs';
-import { emptyCommonLanes4, set2Bit4, setBit4, encodeCommon4 } from '../../src/packs/rop4/core/common-record.js';
-import { saveRoP4Profile, saveRoP4Cash } from '../../src/packs/rop4/core/save.js';
+import { emptyCommonLanes4, set2Bit4, setBit4, encodeCommon4 } from '../../src/packs/rop4/domain/common-record.js';
+import { saveRoP4Profile, saveRoP4Cash } from '../../src/packs/rop4/application/save.js';
 
 const PHONE_LANDSCAPE = Object.freeze({
   viewport: { width: 844, height: 390 },

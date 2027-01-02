@@ -4,24 +4,24 @@ import { getSwitchEnd, setSwitchEndOn } from '../../../src/platform/classic/prof
 import { getGamePack, getPackOrientation, parseGameSelection, resolveGamePackFromSearch, ROP1_PACK, ROP2_PACK, ROP3_PACK, ROP4_PACK, SERIES_GAME_IDS, SERIES_PACKS } from '../../../src/game/registry.js';
 import { decodeFunctionChunk, normalizeGeometry, ScriptDecodeError } from '../../../src/platform/classic/script.js';
 import { setSwitchEvent } from '../../../src/platform/classic/state.js';
-import { condFuncRefs, resolveEvtIdx } from '../../../src/packs/rop4/core/events.js';
-import { classifyKey4, tapAction4, touchPhase4 } from '../../../src/packs/rop4/core/input.js';
-import { createLiveInvCells } from '../../../src/packs/rop4/core/inventory-live-cells.js';
-import { selectItem4, useItemSlot4 } from '../../../src/packs/rop4/core/inventory.js';
-import { findOp80Targets } from '../../../src/packs/rop4/core/map-file.js';
-import { BlockPuzzleSession, DoorBlockSession, launchMinigame, MinigameSession, VERDICT_TRIGGER } from '../../../src/packs/rop4/core/minigames/host.js';
-import { CONDITION_CODE_MAX_ROP4, CONDITION_WIDTHS_ROP4, FUNCTION_OPCODE_MAX_ROP4, FUNCTION_WIDTHS_ROP4, ROP4_GEOMETRY } from '../../../src/packs/rop4/core/opcode.js';
-import { clearRoP4Run, diffRoP4Checkpoint, driftLineFor, hasRoP4RunSave, loadRoP4Profile, loadRoP4Run, peekRoP4Run, ROP4_CHECKPOINT_KIND, ROP4_EXCLUDED_LANES, ROP4_PROFILE_FORMAT, ROP4_RUN_FORMAT, ROP4_SAVED_LANES, rop4ProfileKey, rop4RunKey, saveRoP4Profile, saveRoP4Run } from '../../../src/packs/rop4/core/save.js';
-import { backgroundAssetName, decodeRoP4Function, loadRoP4Scenario, SCENE_ASSET_BASE_ROP4, sceneAssetName, systemAssetName, walkBankConditions, walkBankFunctions } from '../../../src/packs/rop4/core/scenario.js';
-import { getSwitchChar4, getSwitchCharMirror4, getSwitchSelect4, getSwitchSitu4, ROP4_CHAR_SWITCH_GUARD, ROP4_ENDING_LAYOUT, ROP4_PASSCHAR_CELL_COUNT, setParamValue4, setSwitchChar4, setSwitchCharMirror4, setSwitchKeyword4, setSwitchProfile4, setSwitchSelect4, setSwitchSitu4, setSwitchSituB4 } from '../../../src/packs/rop4/core/state.js';
-import { createTitleFlow, evalScene0Entry } from '../../../src/packs/rop4/core/titleflow.js';
-import { ROP4_FUNCTION_ROUTES, ROP4_SELECT_SWITCH_GUARD, RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { layoutRoP4Dialogue, layoutRoP4Select, resolveRoP4SelectSlot, ROP4_DIALOGUE_UNKNOWN, ROP4_SELECT_BARS, ROP4_SELECT_GEOMETRY, rop4SelectOrigin } from '../../../src/packs/rop4/render/dialogue.js';
-import { applyUnlock, createUnlockState, creditsReachable, isDeathEnding, isGalleryEnding, ROP4_CREDITS_PAIRED_ID, ROP4_ENDING_COUNT, RoP4EndingScreen } from '../../../src/packs/rop4/render/endingscreen.js';
+import { condFuncRefs, resolveEvtIdx } from '../../../src/packs/rop4/domain/events.js';
+import { classifyKey4, tapAction4, touchPhase4 } from '../../../src/packs/rop4/application/input.js';
+import { createLiveInvCells } from '../../../src/packs/rop4/domain/inventory-live-cells.js';
+import { selectItem4, useItemSlot4 } from '../../../src/packs/rop4/domain/inventory.js';
+import { findOp80Targets } from '../../../src/packs/rop4/domain/map-file.js';
+import { BlockPuzzleSession, DoorBlockSession, launchMinigame, MinigameSession, VERDICT_TRIGGER } from '../../../src/packs/rop4/application/minigames/session-runner.js';
+import { CONDITION_CODE_MAX_ROP4, CONDITION_WIDTHS_ROP4, FUNCTION_OPCODE_MAX_ROP4, FUNCTION_WIDTHS_ROP4, ROP4_GEOMETRY } from '../../../src/packs/rop4/domain/opcode.js';
+import { clearRoP4Run, diffRoP4Checkpoint, driftLineFor, hasRoP4RunSave, loadRoP4Profile, loadRoP4Run, peekRoP4Run, ROP4_CHECKPOINT_KIND, ROP4_EXCLUDED_LANES, ROP4_PROFILE_FORMAT, ROP4_RUN_FORMAT, ROP4_SAVED_LANES, rop4ProfileKey, rop4RunKey, saveRoP4Profile, saveRoP4Run } from '../../../src/packs/rop4/application/save.js';
+import { backgroundAssetName, decodeRoP4Function, loadRoP4Scenario, SCENE_ASSET_BASE_ROP4, sceneAssetName, systemAssetName, walkBankConditions, walkBankFunctions } from '../../../src/packs/rop4/domain/scenario.js';
+import { getSwitchChar4, getSwitchCharMirror4, getSwitchSelect4, getSwitchSitu4, ROP4_CHAR_SWITCH_GUARD, ROP4_ENDING_LAYOUT, ROP4_PASSCHAR_CELL_COUNT, setParamValue4, setSwitchChar4, setSwitchCharMirror4, setSwitchKeyword4, setSwitchProfile4, setSwitchSelect4, setSwitchSitu4, setSwitchSituB4 } from '../../../src/packs/rop4/domain/state.js';
+import { createTitleFlow, evalScene0Entry } from '../../../src/packs/rop4/application/title-flow.js';
+import { ROP4_FUNCTION_ROUTES, ROP4_SELECT_SWITCH_GUARD, RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
+import { layoutRoP4Dialogue, layoutRoP4Select, resolveRoP4SelectSlot, ROP4_DIALOGUE_UNKNOWN, ROP4_SELECT_BARS, ROP4_SELECT_GEOMETRY, rop4SelectOrigin } from '../../../src/packs/rop4/presentation/render/dialogue.js';
+import { applyUnlock, createUnlockState, creditsReachable, isDeathEnding, isGalleryEnding, ROP4_CREDITS_PAIRED_ID, ROP4_ENDING_COUNT, RoP4EndingScreen } from '../../../src/packs/rop4/presentation/render/ending-screen.js';
 import { describeRoP4ItemPopupDraw, describeRoP4ItemPopupIcon, layoutRoP4ItemPopup, paintRoP4ItemPopup, paintRoP4ItemPopupIcon, popupDrawsIcon, popupIconPlacement, popupKind3Geometry, popupTextOrigin, resolvePopupIconPixels, resolveRoP4PopupStruct, ROP4_ITEMPOPUP_ICON } from '../../helpers/rop4-itempopup.js';
-import { compositePopupIcon, countRop4PaintedPixels, displayHalves } from '../../../src/packs/rop4/render/layout-helpers.js';
-import { parseRoP4Markup } from '../../../src/packs/rop4/render/markup.js';
-import { buildRoP4RoomDrawList } from '../../../src/packs/rop4/render/scene.js';
+import { compositePopupIcon, countRop4PaintedPixels, displayHalves } from '../../../src/packs/rop4/presentation/render/layout-helpers.js';
+import { parseRoP4Markup } from '../../../src/packs/rop4/presentation/render/markup.js';
+import { buildRoP4RoomDrawList } from '../../../src/packs/rop4/presentation/render/scene.js';
 import { drainSession, freshReplaySession, loadReplayScenario, REPLAY_STALL_LIMIT, replayEnding } from '../../fixtures/rop4-routes/_replay.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -39,7 +39,7 @@ await __suiteDescribe("rop4-opcode", async () => {
  *    `funcwidths.json` fixture byte-for-byte (any width drift fails loudly
  *    here before the walks below can even run);
  *  - every width is backed by the native reader cited in
- *    `src/packs/rop4/core/opcode.js` (spot re-checks of the three widths the recon
+ *    `src/packs/rop4/domain/opcode.js` (spot re-checks of the three widths the recon
  *    draft got wrong: op8/op29/op103);
  *  - operand-domain fingerprints guard the load-bearing labels (op111 =
  *    ending-id domain 0..39, op26 argless x75, cond code 15 = 190
@@ -324,7 +324,7 @@ test('rop4 playthrough: ending 12 is DERIVED, unconditional, tap-verb, 3 steps a
 });
 
 test('rop4 playthrough: scene-51 F6 re-decodes to op26 immediately before op111[12]', async () => {
-  const op = await import(pathToFileURL(path.join(ROOT, 'src', 'packs', 'rop4', 'core', 'opcode.js')).href);
+  const op = await import(pathToFileURL(path.join(ROOT, 'src', 'packs', 'rop4', 'domain', 'opcode.js')).href);
   const W = op.FUNCTION_WIDTHS_ROP4;
   const s = JSON.parse(read(path.join(ROOT, 'tests', 'fixtures', 'rop4-scenario', 'scenario.json')));
   const sc = s.scenes.find((x) => x.id === 51);
@@ -345,7 +345,7 @@ test('rop4 playthrough: scene-51 F6 re-decodes to op26 immediately before op111[
 });
 
 test('rop4 playthrough: boot scene 163 holds exactly one op80 (F25 tail -> 176) and zero op111', async () => {
-  const op = await import(pathToFileURL(path.join(ROOT, 'src', 'packs', 'rop4', 'core', 'opcode.js')).href);
+  const op = await import(pathToFileURL(path.join(ROOT, 'src', 'packs', 'rop4', 'domain', 'opcode.js')).href);
   const W = op.FUNCTION_WIDTHS_ROP4;
   const s = JSON.parse(read(path.join(ROOT, 'tests', 'fixtures', 'rop4-scenario', 'scenario.json')));
   const sc = s.scenes.find((x) => x.id === 163);
@@ -425,7 +425,7 @@ test('rop4 playthrough: QTE-door extension answers by real tap only (resolveQte 
 });
 
 test('rop4 playthrough: product QTE branch releases through the region/timeout resolveQte with the shared tail', async () => {
-  const code = stripComments(read(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'surfaces.js')));
+  const code = stripComments(read(path.join(ROOT, 'src', 'packs', 'rop4', 'adapters', 'surfaces.js')));
   assert.ok(/\.wait (?:===|!==) 'qte'/.test(code), 'the host surface lane owns a qte-wait branch');
   // H4 `qte-tap-anywhere-always-wins-no-timeout`: the release now rides the
   // driver commit `(bool) => session.resolveQte(bool)` (an IN-REGION tap
@@ -570,7 +570,7 @@ test('rop4 popup proof: text-only popup uses y=58, image popup uses y=40, both u
 });
 
 test('rop4 popup proof: renders popup to canvas at two display sizes and scores > 0', async () => {
-  const { createRoP4Boot } = await import("../../../src/packs/rop4/host/boot.js");
+  const { createRoP4Boot } = await import("../../../src/packs/rop4/adapters/boot.js");
   const fetchJson = async (p) => JSON.parse(
     fs.readFileSync(path.join(ROOT, 'public', 'assets4', p), 'utf8'));
   const boot = await createRoP4Boot({ fetchJson, canvas: null });
@@ -1858,7 +1858,7 @@ await __suiteDescribe("rop4-save-host", async () => {
  *
  * Drives persistence end to end IN-PROCESS through the committed seams:
  * play a few steps on a live `RoP4GameSession`, save via
- * `src/packs/rop4/core/save.js` into injected storage, reload into a fresh
+ * `src/packs/rop4/application/save.js` into injected storage, reload into a fresh
  * session from that storage, and assert the restored session is
  * byte-identical in the banks that matter (map, params, event, situ,
  * char, keyword, ending lanes). A save that loads but drifts is worse
@@ -2083,7 +2083,7 @@ test('rop4 save host: profile round-trips the 11-byte 2-bit bank and merges bits
 });
 
 test('rop4 save host: title Continue contract drives (2,12) then (1,2) from the stored run', async () => {
-  const { createTitleFlow, enterGameFromSave } = await import("../../../src/packs/rop4/core/titleflow.js");
+  const { createTitleFlow, enterGameFromSave } = await import("../../../src/packs/rop4/application/title-flow.js");
   const content = { endings: new Array(40).fill(0).map((_, i) => ({ title: `e${i}` })) };
   const storage = memStorage();
   const live = freshSession();
@@ -2117,7 +2117,7 @@ test('rop4 save host: title Continue contract drives (2,12) then (1,2) from the 
 
 test('rop4 save host: fresh profile carries the native 11-byte option row (audio on)', async () => {
   const { ROP4_OPTION_DEFAULTS, ROP4_OPTION_COUNT, ROP4_OPTION_BGM_INDEX, ROP4_OPTION_SFX_INDEX } =
-    await import("../../../src/packs/rop4/core/save.js");
+    await import("../../../src/packs/rop4/application/save.js");
   assert.equal(ROP4_OPTION_COUNT, 11, 'record 0xD bytes +0x00..0x0A (layout.json option.size 0x0D = 11 + 2 flags)');
   assert.deepEqual([...ROP4_OPTION_DEFAULTS], [2, 1, 1, 1, 1, 1, 1, 0, 2, 1, 1], 'FS_OptSetFirstValue @0x8e44c installs');
   const fresh = loadRoP4Profile(memStorage());
@@ -2129,7 +2129,7 @@ test('rop4 save host: fresh profile carries the native 11-byte option row (audio
 
 test('rop4 save host: profile round-trips non-default audio bytes verbatim', async () => {
   const { ROP4_OPTION_DEFAULTS, sanitizeRoP4Options, rop4AudioBytesFromOptions } =
-    await import("../../../src/packs/rop4/core/save.js");
+    await import("../../../src/packs/rop4/application/save.js");
   const storage = memStorage();
   const row = sanitizeRoP4Options([...ROP4_OPTION_DEFAULTS]);
   row[1] = 0;
@@ -2159,8 +2159,8 @@ test('rop4 option host: boot owns the row, feeds the audio gates, survives save 
   const fs = await import('node:fs');
   const path = await import('node:path');
   const { fileURLToPath } = await import('node:url');
-  const { createRoP4Boot } = await import("../../../src/packs/rop4/host/boot.js");
-  const { ROP4_OPTION_DEFAULTS } = await import("../../../src/packs/rop4/core/save.js");
+  const { createRoP4Boot } = await import("../../../src/packs/rop4/adapters/boot.js");
+  const { ROP4_OPTION_DEFAULTS } = await import("../../../src/packs/rop4/application/save.js");
   const ROOT = fileURLToPath(new URL('./', __TESTS_URL));
   const A4 = path.join(ROOT, '..', 'public', 'assets4');
   const fetchJson = async (p) => JSON.parse(fs.readFileSync(path.join(A4, p), 'utf8'));
@@ -2404,8 +2404,8 @@ test('the cell tap path passes its own slot', () => {
 });
 
 test('op13 / op15 through the VM leave the slot cell as native (op15: bag index; op13: -1)', async () => {
-  const { RoP4GameSession } = await import("../../../src/packs/rop4/core/vm.js");
-  const { setSwitchPassChar4 } = await import("../../../src/packs/rop4/core/state.js");
+  const { RoP4GameSession } = await import("../../../src/packs/rop4/application/vm.js");
+  const { setSwitchPassChar4 } = await import("../../../src/packs/rop4/domain/state.js");
   const run = (funcHex, prep) => {
     const map = {
       id: 920, imageId: 0, doors: [],
@@ -2879,8 +2879,8 @@ test('rop4 real choice: the reserved last slot is unreachable (SetCurSel @0xab6f
 });
 
 test('rop4 select groups: no cond-10 test ever addresses a reserved slot', async () => {
-  const { parseRoP4ConditionChunk } = await import("../../../src/packs/rop4/core/cond.js");
-  const { ROP4_GEOMETRY } = await import("../../../src/packs/rop4/core/opcode.js");
+  const { parseRoP4ConditionChunk } = await import("../../../src/packs/rop4/domain/cond.js");
+  const { ROP4_GEOMETRY } = await import("../../../src/packs/rop4/domain/opcode.js");
   const raw = JSON.parse(fs.readFileSync(scenarioFile, 'utf8'));
   const all = [...raw.scenes, ...(raw.systemBanks || [])];
   // Group base -> widest bar count among same-scene writers (3 for 104/106).
@@ -3528,7 +3528,7 @@ test('rop4 wiring: scene-0 funnel defaults to 163, buy arms to 48', () => {
 });
 
 test('rop4 wiring: server-backed rows follow ROP4-D01 (strict-original refuses) and save-gated row refuses without save', async () => {
-  const { createRoP4PatchPolicy } = await import("../../../src/packs/rop4/core/patches/policy.js");
+  const { createRoP4PatchPolicy } = await import("../../../src/packs/rop4/domain/patches/policy.js");
   const strict = createRoP4PatchPolicy('strict-original');
   const flow = createTitleFlow({ content });
   flow.boot();

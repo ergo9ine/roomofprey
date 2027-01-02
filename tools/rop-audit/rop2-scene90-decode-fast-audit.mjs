@@ -172,8 +172,8 @@ export async function runDecodeAudit(root, { measureSource = true } = {}) {
   const proof = readDecodeContract(readFileSync(resolve(root, '.analysis/rop2/native/assets/guest/libroomofprey2.arm32')));
   const corpus = readDecodeCorpus(root);
   const keys = ['core', 'registry', 'state', 'scenario', 'script', 'opcodes'];
-  const modules = Object.fromEntries(await Promise.all(['src/packs/rop2/core/vm.js', 'src/game/registry.js', 'src/platform/classic/state.js',
-    'src/packs/rop2/core/scenario.js', 'src/platform/classic/script.js', 'src/packs/rop2/core/opcode.js'].map(async (f, i) => [keys[i], await import(pathToFileURL(resolve(root, f)).href)])));
+  const modules = Object.fromEntries(await Promise.all(['src/packs/rop2/application/vm.js', 'src/game/registry.js', 'src/platform/classic/state.js',
+    'src/packs/rop2/domain/scenario.js', 'src/platform/classic/script.js', 'src/packs/rop2/domain/opcode.js'].map(async (f, i) => [keys[i], await import(pathToFileURL(resolve(root, f)).href)])));
   const maps = [...modules.scenario.loadRoP2Scenario(corpus.json).byScene.values()].map(s => ({ ...s, id: s.sceneId }));
   const imageDimensions = dimensions(corpus.manifest), session = new modules.core.RoP2GameSession({ maps, sprites: [], imageDimensions, gamePack: modules.registry.ROP2_PACK });
   const common = { cases: 0, mismatches: 0, differences: [] }, native = { chunks: 0, comparisons: 0, mismatches: 0, differences: [] };

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { eventSpritePixelAssetUrl } from '../../../src/packs/rop4/render/images.js';
-import { parseRoP4SpriteDef } from '../../../src/packs/rop4/render/spritedef.js';
-import { spriteResource } from '../../../src/packs/rop4/render/uisprite.js';
+import { eventSpritePixelAssetUrl } from '../../../src/packs/rop4/presentation/render/images.js';
+import { parseRoP4SpriteDef } from '../../../src/packs/rop4/presentation/render/sprite-def.js';
+import { spriteResource } from '../../../src/packs/rop4/presentation/render/ui-sprite.js';
 
 const read = path => JSON.parse(readFileSync(new URL('../../../public' + path, import.meta.url), 'utf8'));
 

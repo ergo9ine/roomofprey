@@ -261,7 +261,7 @@ export function inspectMiniArtLoader(source, extraSources = []) {
   return { sha256: sha(found[0].text.slice(...found[0].node.range).replace(/\r\n/g, '\n')), literal_records: [...new Set(records)], scope: 'AST inspection only; dynamic branches and async fetch not executed' };
 }
 async function census(root, load) {
-  const [{ loadRoP3Scenario }, { decodeRoP3FunctionChunk }] = await Promise.all([load('src/packs/rop3/core/scenario.js'), load('src/packs/rop3/core/opcode.js')]);
+  const [{ loadRoP3Scenario }, { decodeRoP3FunctionChunk }] = await Promise.all([load('src/packs/rop3/domain/scenario.js'), load('src/packs/rop3/domain/opcode.js')]);
   const data = loadRoP3Scenario(JSON.parse(readFileSync(resolve(root, 'public/assets3/maps.json'))));
   const manifest = JSON.parse(readFileSync(resolve(root, 'public/assets3/manifest.json'))), sites = []; let chunks = 0;
   for (const [scene, room] of data.byScene) for (const chunk of room.functions.chunks) {
@@ -303,8 +303,8 @@ export async function runStaticRenderAudit(root, { measureSource = true } = {}) 
     'rop3-gauge-clock-fast-audit.mjs', 'rop2-primitive-fast-audit.mjs', 'rop2-minigame-fast-audit.mjs', 'source-fingerprint.mjs'].map((f) => resolve(HERE, f))];
   const hashes = files.map((f) => sha(readFileSync(f))), c = readStaticContract(readFileSync(resolve(root, '.analysis/rop3/native/guest3.arm32')));
   const art = loadOriginalArt(root, STATIC_ART_PINS), load = (f) => import(pathToFileURL(resolve(root, f)).href);
-  const [rules, painter, artContract, nativeMg] = await Promise.all(['src/packs/rop3/core/minigames/index.js', 'src/packs/rop3/render/minigame.js',
-    'src/packs/rop3/core/minigames/contract.js', 'src/packs/rop3/core/minigames/native.js'].map(load));
+  const [rules, painter, artContract, nativeMg] = await Promise.all(['src/packs/rop3/domain/minigames/index.js', 'src/packs/rop3/presentation/render/minigame.js',
+    'src/packs/rop3/domain/minigames/contract.js', 'src/packs/rop3/domain/minigames/native.js'].map(load));
   const hostSources = readRop3HostSources(root), host = extractGaugeHost(hostSources), loader = inspectMiniArtLoader(hostSources);
   const hostModules = await loadRop3AuditHostModules(load);
   const live = createRop3MiniHost(host, rules, painter, artContract, hostModules), scripts = await census(root, load), checks = [], traces = [];

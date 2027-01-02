@@ -1,6 +1,6 @@
 // Consolidated unit suite (12 source files): tests/unit/rop2/rop2-domain-p3.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/core/patches/policy.js';
+import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
 function withStrictOriginalRoP2(fn) {
   setActiveRoP2PatchPolicy(STRICT_ORIGINAL_ROP2_POLICY);
   try {
@@ -10,35 +10,35 @@ function withStrictOriginalRoP2(fn) {
   }
 }
 import { ROP2_PACK as __imp_0_ROP2_PACK } from '../../../src/game/registry.js';
-import { applyRoP2FrameRateIntent, getRoP2DefaultFrameSliceMs, getRoP2FrameSliceMs, installRoP2DefaultFrameRate, installRoP2MenuFrameRate, installRoP2NetFrameRate, restoreRoP2DefaultFrameSliceMs, setRoP2DefaultFrameSliceMs, setRoP2FrameSliceMs, setRoP2NetworkCadence, stageRoP2FrameRateIntent } from '../../../src/packs/rop2/core/cadence.js';
-import { FUNCTION_SEMANTICS_ROP2, FUNCTION_WIDTHS_ROP2 } from '../../../src/packs/rop2/core/opcode.js';
-import { optionIntents } from '../../../src/packs/rop2/core/options.js';
-import { decodeRunSave, ITEM_SAVE_BYTES, RUN_SAVE_BYTES } from '../../../src/packs/rop2/core/saves.js';
-import { decodeRoP2Function, loadRoP2Scenario } from '../../../src/packs/rop2/core/scenario.js';
-import { CHAR_ROSTER_IDS, getSwitchPassChar } from '../../../src/packs/rop2/core/state.js';
-import { ROP2_FUNCTION_ROUTES, RoP2GameSession as __imp_1_RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
-import { rop2CreditsThreshold } from '../../../src/packs/rop2/render/credits.js';
-import { HFK_CELL_BYTES, isRoP2GlyphPayload, ROP2_GLYPHS_EXTRACTOR_VERSION, rop2NormalizeHfkRows } from '../../../src/packs/rop2/render/font.js';
-import { advanceRoP2GameOver, createRoP2GameOverState, paintRoP2GameOverPlan, ROP2_ENDING_GALLERY as __imp_7_ROP2_ENDING_GALLERY, ROP2_ENDING_TITLE as __imp_6_ROP2_ENDING_TITLE, ROP2_GAMEOVER_ART, ROP2_GAMEOVER_INPUT, ROP2_GAMEOVER_LCD, ROP2_GAMEOVER_MODAL as __imp_4_ROP2_GAMEOVER_MODAL, ROP2_GAMEOVER_MOSAIC, ROP2_GAMEOVER_REWIND as __imp_5_ROP2_GAMEOVER_REWIND, ROP2_GAMEOVER_TIMING as __imp_3_ROP2_GAMEOVER_TIMING, ROP2_TERMINAL_FAMILIES as __imp_8_ROP2_TERMINAL_FAMILIES, rop2EndingBit as __imp_9_rop2EndingBit, rop2GameOverDestination as __imp_10_rop2GameOverDestination, roP2GameOverKeyPress, rop2GameOverPlanAt, roP2GameOverRenderFrame, rop2GameOverStateAt, validateRoP2GameOverAssets } from '../../../src/packs/rop2/render/gameover.js';
-import { rop2SelectTimerValue } from '../../../src/packs/rop2/core/select-rules.js';
-import { drawSpriteCell, getMaxFrame, parseSpriteRecord } from '../../../src/packs/rop2/render/sprite.js';
-import { layoutRoP2Text } from '../../../src/packs/rop2/render/text.js';
-import { ROP2_CONFIRM_POPUP, ROP2_MAIN_MENU_MOTION, ROP2_MAIN_MENU_ROWS, ROP2_NET_CONNECTING, ROP2_START_MENU } from '../../../src/packs/rop2/render/title.js';
-import { rop2ApplyNetworkCadence } from '../../../src/packs/rop2/host/frame-loop.js';
-import { createRop2InputRouterHost } from '../../../src/packs/rop2/host/input-router.js';
-import { closeRoP2TitleOptions, dispatchRoP2OptionIntent } from '../../../src/packs/rop2/host/options.js';
-import { createRop2RunLifecycleHost } from '../../../src/packs/rop2/host/run-lifecycle.js';
-import { rop2CollectionSaveAdvance, rop2CollectionQuikSaveOpen } from '../../../src/packs/rop2/host/save-flows.js';
-import { createRop2SessionSeam } from '../../../src/packs/rop2/host/session-bridge.js';
-import { installRop2HostStack } from '../../../src/packs/rop2/host/stack.js';
-import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
-import { bgmSrc, sfxSrc } from '../../../src/packs/rop2/resources/audio-manifest.js';
-import { loadRoP2Content } from '../../../src/packs/rop2/resources/catalogs.js';
-import { createRoP2CollectionHubAdapter } from '../../../src/packs/rop2/ui/host/collection-hub.js';
-import { createRoP2GameOverAdapter as __imp_2_createRoP2GameOverAdapter } from '../../../src/packs/rop2/ui/host/gameover.js';
-import { createRoP2AcquisitionAdapter, createRoP2AudioAdapter, createRoP2CreditsAdapter, createRoP2GameOverAdapter as __imp_12_createRoP2GameOverAdapter, createRoP2HostAdapters, createRoP2SavesAdapter, createRoP2SelectAdapter, createRoP2TitleAdapter as __imp_11_createRoP2TitleAdapter, ROP2_ADAPTER_LIFECYCLE } from '../../../src/packs/rop2/ui/host/index.js';
-import { createRoP2TitleAdapter as __imp_13_createRoP2TitleAdapter } from '../../../src/packs/rop2/ui/host/title.js';
-import { saveFlowSelect, saveFlowTick } from '../../../src/packs/rop2/ui/secondary.js';
+import { applyRoP2FrameRateIntent, getRoP2DefaultFrameSliceMs, getRoP2FrameSliceMs, installRoP2DefaultFrameRate, installRoP2MenuFrameRate, installRoP2NetFrameRate, restoreRoP2DefaultFrameSliceMs, setRoP2DefaultFrameSliceMs, setRoP2FrameSliceMs, setRoP2NetworkCadence, stageRoP2FrameRateIntent } from '../../../src/packs/rop2/domain/cadence.js';
+import { FUNCTION_SEMANTICS_ROP2, FUNCTION_WIDTHS_ROP2 } from '../../../src/packs/rop2/domain/opcode.js';
+import { optionIntents } from '../../../src/packs/rop2/domain/options.js';
+import { decodeRunSave, ITEM_SAVE_BYTES, RUN_SAVE_BYTES } from '../../../src/packs/rop2/domain/saves.js';
+import { decodeRoP2Function, loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
+import { CHAR_ROSTER_IDS, getSwitchPassChar } from '../../../src/packs/rop2/domain/state.js';
+import { ROP2_FUNCTION_ROUTES, RoP2GameSession as __imp_1_RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { rop2CreditsThreshold } from '../../../src/packs/rop2/presentation/render/credits.js';
+import { HFK_CELL_BYTES, isRoP2GlyphPayload, ROP2_GLYPHS_EXTRACTOR_VERSION, rop2NormalizeHfkRows } from '../../../src/packs/rop2/presentation/render/font.js';
+import { advanceRoP2GameOver, createRoP2GameOverState, paintRoP2GameOverPlan, ROP2_ENDING_GALLERY as __imp_7_ROP2_ENDING_GALLERY, ROP2_ENDING_TITLE as __imp_6_ROP2_ENDING_TITLE, ROP2_GAMEOVER_ART, ROP2_GAMEOVER_INPUT, ROP2_GAMEOVER_LCD, ROP2_GAMEOVER_MODAL as __imp_4_ROP2_GAMEOVER_MODAL, ROP2_GAMEOVER_MOSAIC, ROP2_GAMEOVER_REWIND as __imp_5_ROP2_GAMEOVER_REWIND, ROP2_GAMEOVER_TIMING as __imp_3_ROP2_GAMEOVER_TIMING, ROP2_TERMINAL_FAMILIES as __imp_8_ROP2_TERMINAL_FAMILIES, rop2EndingBit as __imp_9_rop2EndingBit, rop2GameOverDestination as __imp_10_rop2GameOverDestination, roP2GameOverKeyPress, rop2GameOverPlanAt, roP2GameOverRenderFrame, rop2GameOverStateAt, validateRoP2GameOverAssets } from '../../../src/packs/rop2/presentation/render/game-over.js';
+import { rop2SelectTimerValue } from '../../../src/packs/rop2/domain/select-rules.js';
+import { drawSpriteCell, getMaxFrame, parseSpriteRecord } from '../../../src/packs/rop2/presentation/render/sprite.js';
+import { layoutRoP2Text } from '../../../src/packs/rop2/presentation/render/text.js';
+import { ROP2_CONFIRM_POPUP, ROP2_MAIN_MENU_MOTION, ROP2_MAIN_MENU_ROWS, ROP2_NET_CONNECTING, ROP2_START_MENU } from '../../../src/packs/rop2/presentation/render/title.js';
+import { rop2ApplyNetworkCadence } from '../../../src/packs/rop2/adapters/frame-loop.js';
+import { createRop2InputRouterHost } from '../../../src/packs/rop2/adapters/input-router.js';
+import { closeRoP2TitleOptions, dispatchRoP2OptionIntent } from '../../../src/packs/rop2/adapters/options.js';
+import { createRop2RunLifecycleHost } from '../../../src/packs/rop2/adapters/run-lifecycle.js';
+import { rop2CollectionSaveAdvance, rop2CollectionQuikSaveOpen } from '../../../src/packs/rop2/adapters/save-flows.js';
+import { createRop2SessionSeam } from '../../../src/packs/rop2/adapters/session-bridge.js';
+import { installRop2HostStack } from '../../../src/packs/rop2/adapters/stack.js';
+import { createRop2HostState } from '../../../src/packs/rop2/adapters/state.js';
+import { bgmSrc, sfxSrc } from '../../../src/packs/rop2/adapters/audio-manifest.js';
+import { loadRoP2Content } from '../../../src/packs/rop2/domain/data/catalogs.js';
+import { createRoP2CollectionHubAdapter } from '../../../src/packs/rop2/adapters/ui/collection-hub.js';
+import { createRoP2GameOverAdapter as __imp_2_createRoP2GameOverAdapter } from '../../../src/packs/rop2/adapters/ui/game-over.js';
+import { createRoP2AcquisitionAdapter, createRoP2AudioAdapter, createRoP2CreditsAdapter, createRoP2GameOverAdapter as __imp_12_createRoP2GameOverAdapter, createRoP2HostAdapters, createRoP2SavesAdapter, createRoP2SelectAdapter, createRoP2TitleAdapter as __imp_11_createRoP2TitleAdapter, ROP2_ADAPTER_LIFECYCLE } from '../../../src/packs/rop2/adapters/ui/index.js';
+import { createRoP2TitleAdapter as __imp_13_createRoP2TitleAdapter } from '../../../src/packs/rop2/adapters/ui/title.js';
+import { saveFlowSelect, saveFlowTick } from '../../../src/packs/rop2/presentation/ui/secondary.js';
 import { alphaFraction, assertAlphaPct } from '../../../src/platform/primitives/alpha-domains.js';
 import { makeFrameClock } from '../../../src/platform/primitives/frame-clock.js';
 import { composeKoreanGlyphBytes, createBitmapFont, KS_COUNT, KS_LEAD_MAX, KS_LEAD_MIN, KS_TRAIL_MAX, KS_TRAIL_MIN, ksIndexForPair } from '../../../src/platform/classic/font.js';
@@ -1433,9 +1433,9 @@ const {
   ROP2_TERMINAL_FAMILIES,
   rop2EndingBit,
   rop2GameOverDestination,
-} = await import("../../../src/packs/rop2/render/gameover.js");
+} = await import("../../../src/packs/rop2/presentation/render/game-over.js");
 const { ROP2_PACK } = await import("../../../src/game/registry.js");
-const { RoP2GameSession } = await import("../../../src/packs/rop2/core/vm.js");
+const { RoP2GameSession } = await import("../../../src/packs/rop2/application/vm.js");
 
 /* ---- 1. gameover kind dispatch: there is NO kind table; 5 states, one screen ---- */
 
@@ -1580,7 +1580,7 @@ test('FIXED D1 (move-back-means line): ROP2_PACK ends at id 29, every native rea
   assert.equal(ROP2_PACK.endings.count, 30, 'count is 30');
   assert.deepEqual({ ...ROP2_PACK.endings }, { count: 30, bankBytes: 4, maxId: 29 }, 'ids 0..29');
   assert.match(
-    SRC('src/packs/rop2/core/vm.js'),
+    SRC('src/packs/rop2/application/vm.js'),
     /maxId: this\.gamePack\?\.endings\?\.maxId \?\? 29/,
     'session endingLayout derives from the pack (0..maxId iterators agree)',
   );
@@ -1604,7 +1604,7 @@ test('FIXED D2 (move-back-means line): non-rewind op15 ids resume the script, ne
   // Move-back-means line: if non-rewind ids halt again, the else-arm
   // regressed — fix src/game/rop2/vm-rop2.js resolveGameOver, not this
   // assertion.
-  const vmSrc = SRC('src/packs/rop2/core/vm.js');
+  const vmSrc = SRC('src/packs/rop2/application/vm.js');
   assert.doesNotMatch(vmSrc, /return super\.resolveGameOver\(\)/, 'no pack-1 kind-table fall-through remains');
   assert.match(vmSrc, /via: 'script-resume'/, 'else-arm emits the script-resume release');
   // Behavioural: a synthetic park past op15 (tail op40 releaseAllFaceData, a
@@ -1638,9 +1638,9 @@ test('FIXED D3 (move-back-means line): quotient discarded at op15, stored nowher
   // Move-back-means line: if kindQuotient reappears, a reader must be cited
   // (none found) — drop it from src/game/rop2/vm-rop2.js + boot.js, not
   // this assertion.
-  const vmSrc = SRC('src/packs/rop2/core/vm.js');
+  const vmSrc = SRC('src/packs/rop2/application/vm.js');
   assert.doesNotMatch(vmSrc, /kindQuotient/, 'no quotient in the session');
-  const bootSrc = SRC('src/packs/rop2/host/boot.js');
+  const bootSrc = SRC('src/packs/rop2/adapters/boot.js');
   assert.doesNotMatch(bootSrc, /kindQuotient/, 'no quotient in the terminal');
   assert.equal(u32(0x3ede4), 0xe5c6345e, 'native strb only id%100 (quotient dies at @0x3ede4)');
 });
@@ -1659,7 +1659,7 @@ test('FIXED D4 (move-back-means line): gameover terminal carries script dialogue
   // Move-back-means line: if a catalog title returns on the gameover
   // screen, routeFinish regressed — fix src/game/rop2/boot.js, not this
   // assertion.
-  const bootSrc = SRC('src/packs/rop2/host/boot.js');
+  const bootSrc = SRC('src/packs/rop2/adapters/boot.js');
   assert.doesNotMatch(bootSrc, /endingLine\(gameoverEffect/, 'gameover line never comes from the catalog title');
   assert.match(bootSrc, /lastScriptDialogue/, 'gameover line is the last drained script dialogue');
   assert.match(bootSrc, /destination: rop2GameOverDestination\(gameoverEffect\.endingId\)/, 'terminal carries the native landing');
@@ -3348,7 +3348,7 @@ test('S07-01 a gameplay rate persists across notebook/QuickMenu/title returns', 
     // These owners no longer install a menu rate (native call census:
     // only setTimer/Network_Close/setFrameRateDefault reach a setter).
     for (const name of ['quick-menu.js', 'menus.js', 'run-lifecycle.js']) {
-      const body = fs.readFileSync(new URL(`../src/packs/rop2/host/${name}`, __TESTS_URL), 'utf8');
+      const body = fs.readFileSync(new URL(`../src/packs/rop2/adapters/${name}`, __TESTS_URL), 'utf8');
       assert.ok(!/installRoP2MenuFrameRate\(/.test(body), `${name} installs no menu rate`);
       assert.ok(!/installRoP2NetFrameRate\(/.test(body), `${name} installs no net rate`);
     }
@@ -3397,7 +3397,7 @@ test('S07-01 pump simulation: 1000ms under net cadence (200ms) runs exactly 5 sl
 /* ---------------- 6. AST check: only boot + Network_Close install a rate ---------------- */
 
 test('S07-01 modular wiring: boot installs menu; Network_Close restores it; no menu-entry installs', () => {
-  const hostSrc = (name) => fs.readFileSync(new URL(`../src/packs/rop2/host/${name}`, __TESTS_URL), 'utf8');
+  const hostSrc = (name) => fs.readFileSync(new URL(`../src/packs/rop2/adapters/${name}`, __TESTS_URL), 'utf8');
   const sessionSrc = hostSrc('session.js');
   const bridgeSrc = hostSrc('session-bridge.js');
   const frameSrc = hostSrc('frame-loop.js');

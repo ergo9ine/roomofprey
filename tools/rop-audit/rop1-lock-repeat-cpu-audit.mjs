@@ -149,7 +149,7 @@ export function lockRepeatEvidenceBudget(frames, screenshotPairs, pngBytes, nati
 async function compareLock(root, plan, native, outputDir, viewSource = null, allShots = false) {
   let m = await loadMiniExitModules(root);
   if (viewSource !== null) {
-    const patched = viewSource.replace(/from (['"])(\.[^'"]+)\1/g, (_, q, file) => `from ${JSON.stringify(pathToFileURL(resolve(root, 'src/packs/rop1/minigames', file)).href)}`);
+    const patched = viewSource.replace(/from (['"])(\.[^'"]+)\1/g, (_, q, file) => `from ${JSON.stringify(pathToFileURL(resolve(root, 'src/packs/rop1/presentation/minigames', file)).href)}`);
     m = { ...m, miniView: await import(`data:text/javascript;base64,${Buffer.from(patched).toString('base64')}`) };
   }
   const host = extractHostFunctions(readRop1HostSources(root), HOST_NAMES);

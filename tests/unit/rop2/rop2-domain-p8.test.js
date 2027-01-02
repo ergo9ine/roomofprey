@@ -2,17 +2,17 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { getSwitchEnd } from '../../../src/platform/classic/profile.js';
 import { ROP2_PACK, ROP3_PACK } from '../../../src/game/registry.js';
-import { parseRoP2ConditionChunk } from '../../../src/packs/rop2/core/cond.js';
-import { FAIL_SWITCH, SUC_SWITCH, validateCreateCtx } from '../../../src/packs/rop2/core/minigames/contract.js';
-import { CONDITION_WIDTHS_ROP2, FUNCTION_WIDTHS_ROP2, ROP2_GEOMETRY } from '../../../src/packs/rop2/core/opcode.js';
-import { decodeRoP2Function as __imp_0_decodeRoP2Function, loadRoP2Scenario, walkSceneFunctions } from '../../../src/packs/rop2/core/scenario.js';
-import { getSwitchNpcRow, setSwitchNpcRow } from '../../../src/packs/rop2/core/state.js';
-import { assertRouteWidths, ROP2_FUNCTION_ROUTES, RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
-import { getMaxFrame, parseSpriteRecord } from '../../../src/packs/rop2/render/sprite.js';
-import { drawRoP2Page, layoutRoP2Text } from '../../../src/packs/rop2/render/text.js';
-import { describeRoP2CashConfirmDraw, describeRoP2CashDetailDraw, describeRoP2CashOfflineDraw, describeRoP2CashShopDraw, describeRoP2NetConnectingDraw, ROP2_CASH_OFFLINE, ROP2_MAIN_MENU_ROWS } from '../../../src/packs/rop2/render/title.js';
-import { disassemblyOutputs, loadRoP2Content } from '../../../src/packs/rop2/resources/catalogs.js';
-import { createRoP2TitleAdapter } from '../../../src/packs/rop2/ui/host/title.js';
+import { parseRoP2ConditionChunk } from '../../../src/packs/rop2/domain/cond.js';
+import { FAIL_SWITCH, SUC_SWITCH, validateCreateCtx } from '../../../src/packs/rop2/domain/minigames/contract.js';
+import { CONDITION_WIDTHS_ROP2, FUNCTION_WIDTHS_ROP2, ROP2_GEOMETRY } from '../../../src/packs/rop2/domain/opcode.js';
+import { decodeRoP2Function as __imp_0_decodeRoP2Function, loadRoP2Scenario, walkSceneFunctions } from '../../../src/packs/rop2/domain/scenario.js';
+import { getSwitchNpcRow, setSwitchNpcRow } from '../../../src/packs/rop2/domain/state.js';
+import { assertRouteWidths, ROP2_FUNCTION_ROUTES, RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { getMaxFrame, parseSpriteRecord } from '../../../src/packs/rop2/presentation/render/sprite.js';
+import { drawRoP2Page, layoutRoP2Text } from '../../../src/packs/rop2/presentation/render/text.js';
+import { describeRoP2CashConfirmDraw, describeRoP2CashDetailDraw, describeRoP2CashOfflineDraw, describeRoP2CashShopDraw, describeRoP2NetConnectingDraw, ROP2_CASH_OFFLINE, ROP2_MAIN_MENU_ROWS } from '../../../src/packs/rop2/presentation/render/title.js';
+import { disassemblyOutputs, loadRoP2Content } from '../../../src/packs/rop2/domain/data/catalogs.js';
+import { createRoP2TitleAdapter } from '../../../src/packs/rop2/adapters/ui/title.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -779,10 +779,10 @@ test('rop2 VM: an out-of-table opcode takes the NATIVE default arm (zero-width e
 
 // ---- gap-closure regression tests (C1/C2/C3/C4/C6/G2) ----
 
-const { getSwitchSelect, setSwitchSelect, getSwitchSitu, setSwitchSitu, getSwitchListUpChar, getSwitchPassChar, setSwitchPassChar, getSwitchProfile } = await import("../../../src/packs/rop2/core/state.js");
+const { getSwitchSelect, setSwitchSelect, getSwitchSitu, setSwitchSitu, getSwitchListUpChar, getSwitchPassChar, setSwitchPassChar, getSwitchProfile } = await import("../../../src/packs/rop2/domain/state.js");
 const { getSwitchEvent, getSwitchChar, getSwitchKeyword } = await import("../../../src/platform/classic/state.js");
-const { FUNCTION_WIDTH_VARIANTS_ROP2, rop2GeometryFor } = await import("../../../src/packs/rop2/core/opcode.js");
-const { decodeRoP2Function } = await import("../../../src/packs/rop2/core/scenario.js");
+const { FUNCTION_WIDTH_VARIANTS_ROP2, rop2GeometryFor } = await import("../../../src/packs/rop2/domain/opcode.js");
+const { decodeRoP2Function } = await import("../../../src/packs/rop2/domain/scenario.js");
 
 test('C4: op77 setSwitchSitu executes (bit-packed @0x41b8c), clears on v!=1', (t) => {
   const json = loadCorpus();
@@ -1551,7 +1551,7 @@ test('cond-9 real corpus replay: scene 16 chunk 2 (ff03040401 f5030008 f5080007 
 test('corpus parity @0x3f220: every cond-9 site is 2 bytes with mode 0 and minutes in {1,3,5,8}; every scene carrying one (or an op29) owns a cond chunk 13 — the lone exception is scene 111', async (t) => {
   const json = loadCorpus();
   if (!json) return t.skip('RoP2 maps.json not staged/analysed');
-  const { decodeRoP2Function } = await import("../../../src/packs/rop2/core/scenario.js");
+  const { decodeRoP2Function } = await import("../../../src/packs/rop2/domain/scenario.js");
   const scenario = loadRoP2Scenario(json);
   let sites = 0;
   const exceptions = [];
@@ -1914,7 +1914,7 @@ test('scene-transition carry: burn 4 min in 24 (alarm drains + re-arms), carry t
 });
 
 test('route plan validator: {door:13} is REJECTED for every scene (façade ban); honest waitTimer/advanceGameMs shapes pass', async () => {
-  const { assertRoP2PlanStep } = await import("../../../src/packs/rop2/host/boot.js");
+  const { assertRoP2PlanStep } = await import("../../../src/packs/rop2/adapters/boot.js");
   assert.throws(() => assertRoP2PlanStep({ door: 13 }, 0), /timer-expiry facade/);
   assert.throws(() => assertRoP2PlanStep({ enter: 16 }, 0) && assertRoP2PlanStep({ door: 13 }, 1), /step 1/);
   assert.equal(assertRoP2PlanStep({ door: 12 }), true, '12 is a legal door id elsewhere');
@@ -2321,8 +2321,8 @@ test('rop2 op20 slot guard: 12 corpus sites all inside 0..9 — the guard never 
 
 test('rop3 op23 slot guard spot-check: 35 corpus sites all inside 0..15 — the guard never fires', async (t) => {
   if (!maps3File) return t.skip('RoP3 maps.json not staged/analysed');
-  const { loadRoP3Scenario } = await import("../../../src/packs/rop3/core/scenario.js");
-  const { decodeRoP3FunctionChunk, ROP3_GEOMETRY } = await import("../../../src/packs/rop3/core/opcode.js");
+  const { loadRoP3Scenario } = await import("../../../src/packs/rop3/domain/scenario.js");
+  const { decodeRoP3FunctionChunk, ROP3_GEOMETRY } = await import("../../../src/packs/rop3/domain/opcode.js");
   const scenario = loadRoP3Scenario(JSON.parse(fs.readFileSync(maps3File, 'utf8')));
   const slots = [];
   for (const scene of scenario.byScene.values()) {

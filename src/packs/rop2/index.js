@@ -10,7 +10,7 @@
 import { createPackPlugin } from '../../platform/contracts/pack-plugin.js';
 import { createPackRuntime } from '../../runtime/runtime.js';
 import { ROP2_DESCRIPTOR } from './descriptor.js';
-import { createRop2SessionHost } from './host/session.js';
+import { createRop2SessionHost } from './adapters/session.js';
 
 export { ROP2_DESCRIPTOR };
 

@@ -1,6 +1,6 @@
 // Consolidated unit suite (1 source file): tests/unit/rop1/rop1-world-touch-paint.test.js
 import { resolve as __suiteResolve } from 'node:path';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
 import { hitTestHudBottom } from '../../../src/platform/classic/native-hud.js';
 import { loadRoomModules, makeRecordingRenderer, makeRoomHost } from '../../../tools/rop-audit/rop1-room-effects-fast-audit.mjs';
 import { readRop1HostSources } from '../../helpers/rop1-host-test-harness.js';

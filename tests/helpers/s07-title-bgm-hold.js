@@ -9,12 +9,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRop1HostContext, settle } from './rop1-host-test-harness.js';
 import { menuDocument } from './s07-dom.js';
-import { createNativeTitleMenu } from '../../src/packs/rop1/ui/native-title-menu.js';
+import { createNativeTitleMenu } from '../../src/packs/rop1/presentation/ui/native-title-menu.js';
 import {
   createHelpMenu, createMenuOwner, createOptionsMenu, restampState, mountHelpMenu,
-} from '../../src/packs/rop1/ui/native-secondary-menu.js';
+} from '../../src/packs/rop1/presentation/ui/native-secondary-menu.js';
 import { Renderer } from './legacy-canvas2d-renderer.js';
-import { createBusyFrame } from '../../src/packs/rop1/ui/busy-frame.js';
+import { createBusyFrame } from '../../src/packs/rop1/presentation/ui/busy-frame.js';
 import { loadManifest, bgmAudio } from '../../src/resources/assets.js';
 
 const manifest = loadManifest(JSON.parse(

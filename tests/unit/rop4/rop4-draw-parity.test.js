@@ -1,4 +1,4 @@
-// Exhaustive pure-Node 0-diff parity: every leaf of src/packs/rop4/render/rop4-draw.js
+// Exhaustive pure-Node 0-diff parity: every leaf of src/packs/rop4/presentation/render/rop4-draw.js
 // vs its legacy Pack-4 counterpart over real staged public/assets4/ data where available.
 // Pixel buffers are ALWAYS compared with a plain index loop (never assert.deepEqual on
 // TypedArrays); every parity test also asserts non-zero painted pixels (no vacuous pass).
@@ -15,21 +15,21 @@ import {
   paintRop4TimerHud565, paintRop4GameOverFrame565,
   paintRop4QuickSave565, paintRop4EndingQuicksave565,
   paintRop4DebugGeometry565, applyRgbaOverlay565,
-} from '../../../src/packs/rop4/render/rop4-draw.js';
-import { Rop4Fb565 } from '../../../src/packs/rop4/render/rop4-fb565.js';
-import { createOpPainter } from '../../../src/packs/rop4/render/op-painter.js';
-import { paintDialogueStep, paintPlate, dialogueSteps } from '../../../src/packs/rop4/render/dialoguepaint.js';
+} from '../../../src/packs/rop4/presentation/render/rop4-draw.js';
+import { Rop4Fb565 } from '../../../src/packs/rop4/presentation/render/rop4-fb565.js';
+import { createOpPainter } from '../../../src/packs/rop4/presentation/render/op-painter.js';
+import { paintDialogueStep, paintPlate, dialogueSteps } from '../../../src/packs/rop4/presentation/render/dialogue-painter.js';
 import {
   setNativeMxFont, paintNativeText, paintNativeMetricsRun, paintNativeMetricsLines,
-} from '../../../src/packs/rop4/render/nativefont.js';
-import { buildRoP4TimerHud, paintRoP4TimerHud } from '../../../src/packs/rop4/render/timerhud.js';
-import { paintRoP4GameOverFrame, resolveRoP4GameOverFrame } from '../../../src/packs/rop4/render/gameover.js';
-import { expandStagedChild } from '../../../src/packs/rop4/render/images.js';
-import { createMxFont, createCp949Encoder, paintOps565 } from '../../../src/packs/rop4/render/mxtext.js';
-import { prepareImage, Fb565 as UiFb565 } from '../../../src/packs/rop4/render/ui565.js';
-import { drawSDKString } from '../../../src/packs/rop4/render/efont.js';
-import { pack565v4 } from '../../../src/packs/rop4/render/prim565.js';
-import { parseRoP4SpriteDef } from '../../../src/packs/rop4/render/spritedef.js';
+} from '../../../src/packs/rop4/presentation/render/native-font.js';
+import { buildRoP4TimerHud, paintRoP4TimerHud } from '../../../src/packs/rop4/presentation/render/timer-hud.js';
+import { paintRoP4GameOverFrame, resolveRoP4GameOverFrame } from '../../../src/packs/rop4/presentation/render/game-over.js';
+import { expandStagedChild } from '../../../src/packs/rop4/presentation/render/images.js';
+import { createMxFont, createCp949Encoder, paintOps565 } from '../../../src/packs/rop4/presentation/render/mx-text.js';
+import { prepareImage, Fb565 as UiFb565 } from '../../../src/packs/rop4/presentation/render/ui565.js';
+import { drawSDKString } from '../../../src/packs/rop4/presentation/render/e-font.js';
+import { pack565v4 } from '../../../src/packs/rop4/presentation/render/prim565.js';
+import { parseRoP4SpriteDef } from '../../../src/packs/rop4/presentation/render/sprite-def.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const A4 = path.join(ROOT, 'public', 'assets4');

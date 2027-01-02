@@ -8,7 +8,7 @@
 // test pins bit 25 on, bit 27 off, and draw list [3, 5].
 
 import { buildMinimapModel, minimapAddress, readMinimapBit } from '../../../src/platform/classic/minimap.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
 import { loadManifest } from '../../../src/resources/assets.js';
 import { loadMaps } from '../../../src/resources/maps.js';
 import { loadSprites } from '../../../src/resources/sprites.js';

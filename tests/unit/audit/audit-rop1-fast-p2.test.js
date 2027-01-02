@@ -1,20 +1,20 @@
 // Consolidated unit suite (8 source files): tests/unit/audit/audit-rop1-fast-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { trackNativeNotebookColor } from '../../../src/packs/rop1/core/native-notebook-color.js';
+import { trackNativeNotebookColor } from '../../../src/packs/rop1/domain/native-notebook-color.js';
 import * as profile from '../../../src/platform/classic/profile.js';
 import * as registry from '../../../src/game/registry.js';
-import { compositeSlate } from '../../../src/packs/rop1/minigames/compose.js';
-import { MiniGameSession } from '../../../src/packs/rop1/minigames/session.js';
-import { buildSlateDrawList } from '../../../src/packs/rop1/minigames/slate.js';
+import { compositeSlate } from '../../../src/packs/rop1/domain/minigames/compose.js';
+import { MiniGameSession } from '../../../src/packs/rop1/domain/minigames/session.js';
+import { buildSlateDrawList } from '../../../src/packs/rop1/domain/minigames/slate.js';
 import { centerBackingRows, leftBackingRows, paintTimerReadout, rightBackingRows, timerDigitDraws } from '../../../src/platform/classic/native-hud.js';
-import { networkMenuPlan } from '../../../src/packs/rop1/render/native-network-menu.js';
+import { networkMenuPlan } from '../../../src/packs/rop1/presentation/render/native-network-menu.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { VIEWPORT, viewportGeometry } from '../../../src/platform/classic/viewport.js';
 import { groupChildren, loadManifest, singleImage } from '../../../src/resources/assets.js';
 import { getRtcm } from '../../../src/resources/native-menu-text.js';
 import { getNetworkText } from '../../../src/resources/native-network-text.js';
-import { createNativeNetworkMenu } from '../../../src/packs/rop1/ui/native-network-menu.js';
+import { createNativeNetworkMenu } from '../../../src/packs/rop1/presentation/ui/native-network-menu.js';
 import { extractHostFunctions, readRop1HostSources } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
 import { createSoftwareCanvas } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
 import { createMiniExitDomFactory, HOST_NAMES as __imp_4_HOST_NAMES, loadMiniExitModules } from '../../../tools/rop-audit/rop1-mini-exit-fast-audit.mjs';
@@ -1088,7 +1088,7 @@ describe('Pack1 slate original pixels and actual mounted renderer audit', () => 
     assert.throws(() => classifySlateRender(missing));
   });
   it('actual production painter preserves original layers on repeated unchanged frames', () => {
-    const source = readFileSync(resolve(root, 'src/packs/rop1/minigames/view.js'), 'utf8');
+    const source = readFileSync(resolve(root, 'src/packs/rop1/presentation/minigames/view.js'), 'utf8');
     const paint = nested(source, 'paintSlate'), chrome = nested(source, 'paintSlateChrome');
     const sources = new Map(), pieces = art.images.map((im, i) => {
       const src = `fixture:${i}`; sources.set(src, { width: im.width, height: im.height, data: im.data });
@@ -1344,7 +1344,7 @@ test('pending-art rows observe unchanged reference geometry and a matching retap
 });
 
 test('real nested frame adapter is extracted exactly once and kept distinct from native coordinates',()=>{
-  const a=extractSlatePointAdapter(readFileSync(resolve(root,'src/packs/rop1/minigames/view.js'),'utf8'));
+  const a=extractSlatePointAdapter(readFileSync(resolve(root,'src/packs/rop1/presentation/minigames/view.js'),'utf8'));
   assert.equal(a.source_lf_sha256,result.frame_adapter_lf_sha256);
   assert.match(a.coordinate_helper_lf_sha256,/^[a-f0-9]{64}$/);
   assert.throws(()=>extractSlatePointAdapter('function unrelated(){}'),/Review changed frame adapter/);

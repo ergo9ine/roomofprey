@@ -26,11 +26,11 @@ import assert from 'node:assert/strict';
 import { parse } from 'acorn';
 import { makeS05Host } from './s05-input-host.js';
 import { readRop1HostFile, settle } from './rop1-host-test-harness.js';
-import { resolveSceneLayout } from '../../src/packs/rop1/core/player-actions.js';
-import { describeCursor } from '../../src/packs/rop1/render/native-cursor.js';
+import { resolveSceneLayout } from '../../src/packs/rop1/application/player-actions.js';
+import { describeCursor } from '../../src/packs/rop1/presentation/render/native-cursor.js';
 import { setSwitchEvent } from '../../src/platform/classic/state.js';
 
-const minimapHudSource = readRop1HostFile('src/packs/rop1/host/minimap-hud.js');
+const minimapHudSource = readRop1HostFile('src/packs/rop1/adapters/minimap-hud.js');
 const minimapHudAst = parse(minimapHudSource, { ecmaVersion: 'latest', sourceType: 'module' });
 const mapsJson = JSON.parse(fs.readFileSync(new URL('../../public/assets/maps.json', import.meta.url), 'utf8'));
 
@@ -46,7 +46,7 @@ function walk(node, visit) {
 /**
  * Source of one property value of the production `minimapDeps(c)` object the
  * modular lane passes to `createMinimapController` in
- * `src/packs/rop1/host/minimap-hud.js`.
+ * `src/packs/rop1/adapters/minimap-hud.js`.
  * @param {string} name
  * @returns {string}
  */

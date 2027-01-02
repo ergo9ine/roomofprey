@@ -1,33 +1,33 @@
 // Consolidated unit suite (12 source files): tests/unit/rop3/rop3-domain-p4.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP3_PACK } from '../../../src/game/registry.js';
-import { createRoP3Boot, ROP3_KEYWORD_ENTRY } from '../../../src/packs/rop3/host/boot.js';
-import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import { itemUseRefusalRoP3, ROP3_CURSOR_TYPE, useItemIdEqRoP3 } from '../../../src/packs/rop3/core/cursor.js';
-import { playtimeAdvanceRoP3, playtimePauseRoP3 } from '../../../src/packs/rop3/core/saves.js';
-import { getSwitchMissionRop3 } from '../../../src/packs/rop3/core/state.js';
-import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
-import { MAP } from '../../../src/packs/rop3/core/world.js';
-import { ROP3_COLLMAIN, ROP3_COLLMAIN_ROUTES } from '../../../src/packs/rop3/render/collection.js';
-import { rop3FaceLoad, rop3FaceReleaseAll } from '../../../src/packs/rop3/core/face-state.js';
-import { describeKeywordDraw, keywordCellXY, keywordGridOrigin, keywordPanelRect, keywordPercentXY, keywordScrollbar, keywordTabPositions, keywordWindow, paintKeywordDetailPlan, paintKeywordPlan, ROP3_KEYWORD } from '../../../src/packs/rop3/render/keyword.js';
-import { paintRoP3HfText } from '../../../src/packs/rop3/render/mainmenu.js';
-import { describeRoP3NetMenuCalls } from '../../../src/packs/rop3/render/netmenu-draw.js';
-import { createNetMenu, ROP3_NET_ALLERT_CASH, ROP3_NET_DRAW_BY_STATE, ROP3_NET_KEY_IGNORE, ROP3_NET_PAGE_BY_STATE, ROP3_NET_STATE_MAX, ROP3_NET_STR_CASH_FMT, ROP3_NET_STR_SHORTAGE, ROP3_NET_T_NET, ROP3_NET_TEXT_BANKS, ROP3_NET_TIMEOUT_MS, rop3NetChangeState, rop3NetCheckConnTime, rop3NetClose, rop3NetConnectBegin, rop3NetConnectCB, rop3NetConnectOutcome, rop3NetHideNotify, rop3NetKey, rop3NetKeyClear, rop3NetKeyClearDenied, rop3NetKeyYesNoLR, rop3NetRender, rop3NetTouch } from '../../../src/packs/rop3/render/netmenu.js';
-import { rop3NetErrorOutcome } from '../../../src/packs/rop3/core/net-errors.js';
-import { nbCmEffState, nbKeywordOpen, paintRoP3NotebookOps, rop3NotebookOps, rop3NotebookText } from '../../../src/packs/rop3/render/notebook.js';
-import { rop3Css565 } from '../../../src/packs/rop3/render/prim565.js';
-import { missionPercentXY, ROP3_MISSION, ROP3_SYS_ROWS } from '../../../src/packs/rop3/render/secondary.js';
-import { drawRoP3Page, layoutRoP3Text } from '../../../src/packs/rop3/render/text.js';
-import { bits2Get, bits2Set, getKeywordCategory, loadRoP3Catalogs, ROP3_TEXT_BANKS } from '../../../src/packs/rop3/resources/catalogs.js';
-import { decodeTextBank, getText } from '../../../src/packs/rop3/resources/texts.js';
-import { loadTouchLayouts } from '../../../src/packs/rop3/resources/touch-layout.js';
-import { createRoP3MenuAdapter, createRoP3TitleAdapter } from '../../../src/packs/rop3/ui/index.js';
-import { buildKeywordList, createRoP3KeywordAdapter, keywordKeyOutcome, keywordTapOutcome } from '../../../src/packs/rop3/ui/keyword.js';
-import { rop3ItemLeafKey, rop3MenuEntryAllows } from '../../../src/packs/rop3/ui/menu.js';
-import { createMessagePopup, keyPressPopupMsg, ROP3_POPUP_MSG } from '../../../src/packs/rop3/ui/popup.js';
-import { createRoP3QuickSaveMachine, QUICKSAVE_POPUP_WIDTH_BUSY, QUICKSAVE_POPUP_WIDTH_DONE, requestRoP3QuickSave, SAVE_STATE, SAVE_STEP } from '../../../src/packs/rop3/ui/quicksave.js';
-import { createRoP3SavesAdapter } from '../../../src/packs/rop3/ui/saves.js';
+import { createRoP3Boot, ROP3_KEYWORD_ENTRY } from '../../../src/packs/rop3/adapters/boot.js';
+import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/domain/patches/policy.js';
+import { itemUseRefusalRoP3, ROP3_CURSOR_TYPE, useItemIdEqRoP3 } from '../../../src/packs/rop3/domain/cursor.js';
+import { playtimeAdvanceRoP3, playtimePauseRoP3 } from '../../../src/packs/rop3/domain/saves.js';
+import { getSwitchMissionRop3 } from '../../../src/packs/rop3/domain/state.js';
+import { RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
+import { MAP } from '../../../src/packs/rop3/domain/world.js';
+import { ROP3_COLLMAIN, ROP3_COLLMAIN_ROUTES } from '../../../src/packs/rop3/presentation/render/collection.js';
+import { rop3FaceLoad, rop3FaceReleaseAll } from '../../../src/packs/rop3/domain/face-state.js';
+import { describeKeywordDraw, keywordCellXY, keywordGridOrigin, keywordPanelRect, keywordPercentXY, keywordScrollbar, keywordTabPositions, keywordWindow, paintKeywordDetailPlan, paintKeywordPlan, ROP3_KEYWORD } from '../../../src/packs/rop3/presentation/render/keyword.js';
+import { paintRoP3HfText } from '../../../src/packs/rop3/presentation/render/main-menu.js';
+import { describeRoP3NetMenuCalls } from '../../../src/packs/rop3/presentation/render/net-menu-draw.js';
+import { createNetMenu, ROP3_NET_ALLERT_CASH, ROP3_NET_DRAW_BY_STATE, ROP3_NET_KEY_IGNORE, ROP3_NET_PAGE_BY_STATE, ROP3_NET_STATE_MAX, ROP3_NET_STR_CASH_FMT, ROP3_NET_STR_SHORTAGE, ROP3_NET_T_NET, ROP3_NET_TEXT_BANKS, ROP3_NET_TIMEOUT_MS, rop3NetChangeState, rop3NetCheckConnTime, rop3NetClose, rop3NetConnectBegin, rop3NetConnectCB, rop3NetConnectOutcome, rop3NetHideNotify, rop3NetKey, rop3NetKeyClear, rop3NetKeyClearDenied, rop3NetKeyYesNoLR, rop3NetRender, rop3NetTouch } from '../../../src/packs/rop3/presentation/render/net-menu.js';
+import { rop3NetErrorOutcome } from '../../../src/packs/rop3/domain/net-errors.js';
+import { nbCmEffState, nbKeywordOpen, paintRoP3NotebookOps, rop3NotebookOps, rop3NotebookText } from '../../../src/packs/rop3/presentation/render/notebook.js';
+import { rop3Css565 } from '../../../src/packs/rop3/presentation/render/prim565.js';
+import { missionPercentXY, ROP3_MISSION, ROP3_SYS_ROWS } from '../../../src/packs/rop3/presentation/render/secondary.js';
+import { drawRoP3Page, layoutRoP3Text } from '../../../src/packs/rop3/presentation/render/text.js';
+import { bits2Get, bits2Set, getKeywordCategory, loadRoP3Catalogs, ROP3_TEXT_BANKS } from '../../../src/packs/rop3/domain/data/catalogs.js';
+import { decodeTextBank, getText } from '../../../src/packs/rop3/domain/data/texts.js';
+import { loadTouchLayouts } from '../../../src/packs/rop3/domain/data/touch-layout.js';
+import { createRoP3MenuAdapter, createRoP3TitleAdapter } from '../../../src/packs/rop3/presentation/ui/index.js';
+import { buildKeywordList, createRoP3KeywordAdapter, keywordKeyOutcome, keywordTapOutcome } from '../../../src/packs/rop3/presentation/ui/keyword.js';
+import { rop3ItemLeafKey, rop3MenuEntryAllows } from '../../../src/packs/rop3/presentation/ui/menu.js';
+import { createMessagePopup, keyPressPopupMsg, ROP3_POPUP_MSG } from '../../../src/packs/rop3/presentation/ui/popup.js';
+import { createRoP3QuickSaveMachine, QUICKSAVE_POPUP_WIDTH_BUSY, QUICKSAVE_POPUP_WIDTH_DONE, requestRoP3QuickSave, SAVE_STATE, SAVE_STEP } from '../../../src/packs/rop3/presentation/ui/quick-save.js';
+import { createRoP3SavesAdapter } from '../../../src/packs/rop3/presentation/ui/saves.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import { makeCanvas, manifest, readJson as __imp_0_readJson } from '../../helpers/rop3-s06-assets.js';
 import { bootRoP3 } from '../../helpers/rop3-s12-boot.js';
@@ -279,12 +279,12 @@ test('a parked System manual-save notice must not consume the Character back but
  *       (headless is another job's); its DIFF is reported in
  *       .analysis/rop3/gameover-g1-fix.md.
  *    S1/S2 save-modal gaps — MOVED FORWARD: the native step machine (3->2->1)
- *       and mode-0 busy message 0x10 are built in src/packs/rop3/ui/quicksave.js and
- *       integrated into src/packs/rop3/ui/saves.js; F5 proves both with move-back-means.
+ *       and mode-0 busy message 0x10 are built in src/packs/rop3/presentation/ui/quick-save.js and
+ *       integrated into src/packs/rop3/presentation/ui/saves.js; F5 proves both with move-back-means.
  *    I1 pack-3 item use/combine/disassemble/transfer — MOVED FORWARD: the four
- *      native-word drivers now exist in src/packs/rop3/core/items.js behind the
+ *      native-word drivers now exist in src/packs/rop3/domain/items.js behind the
  *      session seams (confirmItemUseSlot/Merge/Disassemble/Transfer), wired
- *      from the QuickMenu '3' item leaf through src/packs/rop3/ui/menu.js +
+ *      from the QuickMenu '3' item leaf through src/packs/rop3/presentation/ui/menu.js +
  *      startRoP3; section H proves each against the fixture's own bytes.
  *      move-back-means: deleting items3.js + those four session seams would
  *      walk I1 back — H1..H5 each fail the moment a driver stops writing what
@@ -656,7 +656,7 @@ test('G2 phone-case blindness is real: no rop3 item/combine/save-modal/gameover-
 // ---------- H. I1 MOVED FORWARD: the pack-3 item path exists and is proved ----------
 //
 // Each H test drives the SESSION seams startRoP3's QuickMenu leaf calls
-// (confirmItemUseSlot/Merge/Disassemble/Transfer -> src/packs/rop3/core/items.js)
+// (confirmItemUseSlot/Merge/Disassemble/Transfer -> src/packs/rop3/domain/items.js)
 // and proves the READER side: the cond-5/cond-7/cond-12 gates and the m0/m1/m2
 // mission bits. Native bytes: the fixture words quoted via has() are the exact
 // call sites the drivers' `via` journals name (every `bl` target was
@@ -837,7 +837,7 @@ test('H6 leaf intent table (shell mapping; @0x89b6c entry dispatch UNLOCATED): O
  *    the percent is (CX-0x6b, CY-0x32), never (13,150).
  *  - KeywordDscMenu detail paint: PIN MOVED — it used to refuse by name; the
  *    words are decoded (tests/fixtures/rop3-detail-paints-words) and the
- *    detail is built (src/packs/rop3/render/details.js, proven in
+ *    detail is built (src/packs/rop3/presentation/render/details.js, proven in
  *    tests/rop3-detail-paints-built.test.js). What still fails closed here is
  *    the malformed-input guard: no sink, no paint.
  */
@@ -1361,7 +1361,7 @@ test('src derivation: SysMenu rows consume bank 1 ids 0..3 and CollMain consumes
 function parseRawTextBank(bytes, what) {
   // Independent re-implementation of the [u16 total][u16 count][u16 offsets]
   // [NUL CP949, exact EOF] framing. Deliberately NOT imported from
-  // src/packs/rop3/resources/texts.js: agreement between the two is the invariant.
+  // src/packs/rop3/domain/data/texts.js: agreement between the two is the invariant.
   assert.ok(bytes.length >= 4, `${what}: shorter than the 4-byte header`);
   const total = bytes[0] | (bytes[1] << 8);
   const count = bytes[2] | (bytes[3] << 8);
@@ -3531,8 +3531,8 @@ const ASSETS3 = path.join(ROOT, 'public', 'assets3');
 const BIN_PATH = path.join(ROOT, '.analysis', 'rop3', 'native', 'guest3.arm32');
 const BIN = (() => { try { return fs.readFileSync(BIN_PATH); } catch { return null; } })();
 
-const frameLoopSource = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'frame-loop.js'), 'utf8');
-const bootSource = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'boot.js'), 'utf8');
+const frameLoopSource = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'frame-loop.js'), 'utf8');
+const bootSource = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'boot.js'), 'utf8');
 
 test('guest ELF pins: native instructions for P3-S02-05, P3-S06-26, P3-S05-18 and P3-S13-07', (t) => {
   if (!BIN) return t.skip('guest3.arm32 not present');
@@ -3738,7 +3738,7 @@ test('P3-S05-18: marker in completeDialogueReveal and fresh textbox keeps stale 
   assert.match(
     bootSource,
     /\/\/\s*ORIGINAL-BUG\s+P3-S05-18:/,
-    'completeDialogueReveal in src/packs/rop3/host/boot.js carries ORIGINAL-BUG P3-S05-18 marker comment',
+    'completeDialogueReveal in src/packs/rop3/adapters/boot.js carries ORIGINAL-BUG P3-S05-18 marker comment',
   );
   } finally {
     setActiveRoP3PatchPolicy(null);

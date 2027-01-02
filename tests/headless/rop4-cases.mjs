@@ -38,12 +38,12 @@ import {
 // [p4-H3] `live-drain-eats-dialogue-and-select` lane answer: the row-tap
 // geometry is the app's OWN parametric model (drawn below) — imported
 // read-only to aim a REAL gesture; the answer itself stays product-side.
-import { rop4SelectOrigin, resolveRoP4SelectSlot } from '../../src/packs/rop4/render/dialogue.js';
+import { rop4SelectOrigin, resolveRoP4SelectSlot } from '../../src/packs/rop4/presentation/render/dialogue.js';
 
 // [P4-A13 follow-up] Runner-side ONLY (never evaluated in the page, whose
 // production build publishes no /src modules): the exact slot validator
 // behind rop4DriftAtIdle, fed a read-only snapshot of the page's slot keys.
-import { peekRoP4Slot, rop4RunKey, rop4SlotKey } from '../../src/packs/rop4/core/save.js';
+import { peekRoP4Slot, rop4RunKey, rop4SlotKey } from '../../src/packs/rop4/application/save.js';
 
 function rop4Oracle(page) {
   return page.evaluate(() => {
@@ -3303,7 +3303,7 @@ const rop4EndingWalk01 = {
     // evidence (SATISFIER-FAILED), never worked around.
     const satisfied = await page.evaluate(async () => {
       const boot = document.getElementById('rop4-shell')._rop4Boot;
-      const inv = await import('/src/packs/rop4/core/inventory.js');
+      const inv = await import('/src/packs/rop4/domain/inventory.js');
       const gained = inv.gainItem4(boot.session.game, 24);
       const armed = inv.selectItem4(boot.session.game, 24);
       return {
@@ -3852,8 +3852,8 @@ function makeUnconditionalEndingWalk(spec) {
       if (spec.gate) {
         const sat = await page.evaluate(async (gate) => {
           const boot = document.getElementById('rop4-shell')._rop4Boot;
-          const inv = await import('/src/packs/rop4/core/inventory.js');
-          const st4 = await import('/src/packs/rop4/core/state.js');
+          const inv = await import('/src/packs/rop4/domain/inventory.js');
+          const st4 = await import('/src/packs/rop4/domain/state.js');
           const st = await import('/src/platform/classic/state.js');
           const s16 = (lo, hi) => {
             const word = (lo & 0xff) | ((hi & 0xff) << 8);
@@ -4428,7 +4428,7 @@ const rop4EndingWalk17 = {
       const boot = document.getElementById('rop4-shell')._rop4Boot;
       const J = (v) => JSON.parse(JSON.stringify(v));
       const st = await import('/src/platform/classic/state.js');
-      const st4 = await import('/src/packs/rop4/core/state.js');
+      const st4 = await import('/src/packs/rop4/domain/state.js');
       const pre733 = st.getSwitchEvent(boot.session.game, 733);
       st.setSwitchEvent(boot.session.game, 733, 1);
       const banks = {
@@ -4983,7 +4983,7 @@ const rop4Credits35 = {
     // names the audited native addrs; id 39 with credits throws.
     const contract = await page.evaluate(async () => {
       const boot = document.getElementById('rop4-shell')._rop4Boot;
-      const mod = await import('/src/packs/rop4/render/endingscreen.js');
+      const mod = await import('/src/packs/rop4/presentation/render/ending-screen.js');
       const rows = boot.content.endings;
       const screen = new mod.RoP4EndingScreen({ endings: rows });
       const phase35 = screen.start({ endingId: 35, gameoverInChunk: false, creditsInChunk: true, trailingTexts: [] });

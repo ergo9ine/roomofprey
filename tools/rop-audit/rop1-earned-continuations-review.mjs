@@ -98,8 +98,8 @@ export async function reviewContinuations(root, { baseline, mapIds = null, depth
   assert.ok([boundariesOnly, inspectOnly, menuEdgesOnly].filter(Boolean).length <= 1, 'Conflicting action domains');
   assert.ok(!menuEdgesOnly || depth === 2, 'Menu-edge domain requires exactly two input stages');
   const m = await loadMiniExitModules(root), corpus = readVmCorpus(root, m), { plans, prefix, inputs } = await readEndingPlans(root);
-  if (partition) m.cursorModule = await import(pathToFileURL(resolve(root, 'src/packs/rop1/render/native-cursor.js')).href);
-  m.saves = await import(pathToFileURL(resolve(root, 'src/packs/rop1/core/saves.js')).href);
+  if (partition) m.cursorModule = await import(pathToFileURL(resolve(root, 'src/packs/rop1/presentation/render/native-cursor.js')).href);
+  m.saves = await import(pathToFileURL(resolve(root, 'src/packs/rop1/application/saves.js')).href);
   m.saveFingerprint = m.saves.fingerprintOf(JSON.parse(readFileSync(resolve(root, 'public/assets/manifest.json'))));
   const base = JSON.parse(readFileSync(baseline)), valid = new Map(corpus.sites.map(i => [JSON.stringify(i), i]));
   assert.equal(base.original_map_digest, corpus.raw_map_digest); assert.equal(base.full_pack_parity, 'NOT_PROVEN');

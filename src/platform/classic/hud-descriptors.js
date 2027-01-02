@@ -2,7 +2,7 @@
 /*
  * Pure, import-free Pack 3 (`검은방 3` / Room of Prey 3) HUD geometry & touch
  * descriptor (`src/game/registry.js` -> `ROP3_PACK.hud`, `src/packs/rop3/descriptor.js`,
- * `src/packs/rop3/render/hud.js`).
+ * `src/packs/rop3/presentation/render/hud.js`).
  *
  * Import discipline (bundle & cycle guard): this leaf module imports NOTHING,
  * mirroring `src/platform/classic/native-hud.js` so `src/game/registry.js` can expose
@@ -31,7 +31,7 @@ export const ROP1_MINIGAME_IDS = Object.freeze([0, 1, 2, 3, 4, 5, 6]);
 /* The td/T_D_IG page id the HUD band lives on (GameFrame_SetElementFunc @0x50470, stuSetPage(0) @0x50480). */
 export const ROP3_HUD_PAGE = 0;
 
-/* Base stu action id (ACT_BASE in src/packs/rop3/resources/touch-layout.js). */
+/* Base stu action id (ACT_BASE in src/packs/rop3/domain/data/touch-layout.js). */
 export const ROP3_HUD_ACT_BASE = 15000;
 
 /* GameFrame_checkTouchPoint @0x4f808 act -> synthetic key (acts 15000..15006; act 15004 inert @0x4f864). */

@@ -28,7 +28,7 @@ export const ENDING_INPUT_SHA256 = '702422db6cfb1dfce010e87f8bf4a11e8f69b7145891
 export const ENDING_WATCHES = ['GameOver_OnMsgOpen', 'GameOver_SetElementFunc', 'GameOver_load',
   'GameOver_setState', 'GameOver_initGame', 'GameOver_end'];
 export async function loadCycleModules(root) {
-  return { ...await loadMiniExitModules(root), cycleInput: await import(pathToFileURL(resolve(root, 'src/packs/rop1/minigames/input.js')).href) };
+  return { ...await loadMiniExitModules(root), cycleInput: await import(pathToFileURL(resolve(root, 'src/packs/rop1/domain/minigames/input.js')).href) };
 }
 export function cycleMiniPlan(id) {
   const taps = keys => keys.map(key => ({ key, frames: 1 }));

@@ -117,7 +117,7 @@ async function main() {
     else assert.fail('Unknown option');
   }
   assert.ok(output && !existsSync(output)); assert.ok(['view', 'button', 'controller'].includes(keyRoute));
-  const files = ['src/packs/rop1/minigames/view.js', 'src/packs/rop1/minigames/wall.js', 'src/packs/rop1/minigames/controller.js', 'src/packs/rop1/minigames/session.js',
+  const files = ['src/packs/rop1/presentation/minigames/view.js', 'src/packs/rop1/domain/minigames/wall.js', 'src/packs/rop1/presentation/minigames/controller.js', 'src/packs/rop1/domain/minigames/session.js',
     'tools/rop-audit/rop1-wall-render-cpu-audit.mjs', 'tools/rop-audit/rop1_native_cpu.py'];
   const hashes = () => Object.fromEntries(files.map(p => [p, sha(readFileSync(resolve(root, p)))]));
   const fingerprint = () => JSON.parse(execFileSync(process.execPath,

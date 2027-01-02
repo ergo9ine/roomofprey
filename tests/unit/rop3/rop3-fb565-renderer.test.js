@@ -14,7 +14,7 @@ import {
   Rop3Fb565,
   createRop3FbPresenter,
   createRop3Fb565ContextShim,
-} from '../../../src/packs/rop3/render/rop3-fb565.js';
+} from '../../../src/packs/rop3/presentation/render/rop3-fb565.js';
 import {
   dmBoxBlurLCD,
   dmFillRectAlphaRGB,
@@ -27,8 +27,8 @@ import {
   rop3ConstantFillBorderRect,
   rop3DrawBlendText565,
   rop3MenuFrameRoundLineRect,
-} from '../../../src/packs/rop3/render/prim565.js';
-import { Rop3Renderer, getRop3RendererForCanvas } from '../../../src/packs/rop3/render/rop3-renderer.js';
+} from '../../../src/packs/rop3/presentation/render/prim565.js';
+import { Rop3Renderer, getRop3RendererForCanvas } from '../../../src/packs/rop3/presentation/render/rop3-renderer.js';
 import { Fb565, isImage565 } from '../../../src/platform/render565/index.js';
 
 const ROOT = new URL('../../../', import.meta.url);

@@ -126,8 +126,8 @@ export async function bootRoP3Host() {
 /** Drive the real title menu to a fresh New Game (MainMenu row 0 + start zone). */
 export async function startRoP3NewGame(ctx) {
   const { canvas, ds, flushFrames, driveUntil, tap } = ctx;
-  const { ROP3_MAINMENU_ROWS } = await import('../../src/packs/rop3/render/mainmenu.js');
-  const { ACT_BASE, loadTouchLayouts } = await import('../../src/packs/rop3/resources/touch-layout.js');
+  const { ROP3_MAINMENU_ROWS } = await import('../../src/packs/rop3/presentation/render/main-menu.js');
+  const { ACT_BASE, loadTouchLayouts } = await import('../../src/packs/rop3/domain/data/touch-layout.js');
   await driveUntil(() => ds().rop3TitlePhase === 'title', 600, 'title mounted');
   const layouts = loadTouchLayouts(JSON.parse(fs.readFileSync(path.join(root, 'public/assets3/shell-records.json'), 'utf8')));
   const page4 = layouts['td/T_D_MM'].pages[4];

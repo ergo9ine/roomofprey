@@ -1,8 +1,8 @@
 // Consolidated unit suite (1 source file): tests/unit/rop1/rop1-saves-fast.test.js
-import { isRoomIdle } from '../../../src/packs/rop1/core/player-actions.js';
+import { isRoomIdle } from '../../../src/packs/rop1/application/player-actions.js';
 import { getSwitchEvent, insertItem, setSwitchEvent } from '../../../src/platform/classic/state.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { canSaveAt, CHECKPOINT_SLOTS, createEnvelope, cyrb53, deleteSave, fingerprintOf, listSaves, loadGame, peekSave, QUICK_SLOT, saveGame, slotKey, validateEnvelope } from '../../../src/packs/rop1/core/saves.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { canSaveAt, CHECKPOINT_SLOTS, createEnvelope, cyrb53, deleteSave, fingerprintOf, listSaves, loadGame, peekSave, QUICK_SLOT, saveGame, slotKey, validateEnvelope } from '../../../src/packs/rop1/application/saves.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';

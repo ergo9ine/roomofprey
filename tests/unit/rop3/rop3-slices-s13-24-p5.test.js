@@ -1,17 +1,17 @@
 // Consolidated unit suite (17 source files): tests/unit/rop3/rop3-slices-s13-24-p5.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP3_PACK } from '../../../src/game/registry.js';
-import { FAIL_SWITCH, SUC_SWITCH } from '../../../src/packs/rop3/core/minigames/native.js';
-import { createRoP3MissionPop, pushRoP3MissionPop, stepRoP3MissionPop } from '../../../src/packs/rop3/core/saves.js';
-import { getSwitchEventRop3 } from '../../../src/packs/rop3/core/state.js';
-import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
-import { createPaperMachine } from '../../../src/packs/rop3/render/menu.js';
-import { describeRoP3MissionPopDraw } from '../../../src/packs/rop3/render/missionpop.js';
-import { describeRoP3MissionNative, nbMissionOpen, rop3NotebookOps, rop3NotebookText } from '../../../src/packs/rop3/render/notebook.js';
-import { ROP3_TEXT_BANKS } from '../../../src/packs/rop3/resources/catalogs.js';
-import { loadTouchLayouts } from '../../../src/packs/rop3/resources/touch-layout.js';
-import { createRoP3FrontAdapter, createRoP3NetAdapter, createRoP3OfflineService, createRoP3SavesAdapter, createRoP3TitleAdapter } from '../../../src/packs/rop3/ui/index.js';
-import { createRoP3SelectAdapter } from '../../../src/packs/rop3/ui/select.js';
+import { FAIL_SWITCH, SUC_SWITCH } from '../../../src/packs/rop3/domain/minigames/native.js';
+import { createRoP3MissionPop, pushRoP3MissionPop, stepRoP3MissionPop } from '../../../src/packs/rop3/domain/saves.js';
+import { getSwitchEventRop3 } from '../../../src/packs/rop3/domain/state.js';
+import { RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
+import { createPaperMachine } from '../../../src/packs/rop3/presentation/render/menu.js';
+import { describeRoP3MissionPopDraw } from '../../../src/packs/rop3/presentation/render/mission-popup.js';
+import { describeRoP3MissionNative, nbMissionOpen, rop3NotebookOps, rop3NotebookText } from '../../../src/packs/rop3/presentation/render/notebook.js';
+import { ROP3_TEXT_BANKS } from '../../../src/packs/rop3/domain/data/catalogs.js';
+import { loadTouchLayouts } from '../../../src/packs/rop3/domain/data/touch-layout.js';
+import { createRoP3FrontAdapter, createRoP3NetAdapter, createRoP3OfflineService, createRoP3SavesAdapter, createRoP3TitleAdapter } from '../../../src/packs/rop3/presentation/ui/index.js';
+import { createRoP3SelectAdapter } from '../../../src/packs/rop3/presentation/ui/select.js';
 import { attachRop3Display, rop3DisplayGeometry, rop3DisplayPoint } from '../../../src/platform/classic/rop1-display.js';
 import { chromePath } from '../../helpers/chrome-path.mjs';
 import { bootPack3 } from '../../helpers/rop3-boot-fixture.js';
@@ -96,7 +96,7 @@ function hostAdapterStubs() {
  *  completed delivery, so no second Process can run behind a slow Render.
  *
  *  The test runs the production rop3Pump + rop3GameSlice of
- *  src/packs/rop3/host/frame-loop.js on the out-of-game main-menu path whose
+ *  src/packs/rop3/adapters/frame-loop.js on the out-of-game main-menu path whose
  *  paint (art decoding) is the slow async part.
  */
 
@@ -208,7 +208,7 @@ test('S21-01: no second MainFrame_Process or frame work runs while a 120 ms main
  *  (@0x6d974-@0x6d978) and that frame renders it.
  *
  *  The test drives the production resolveRoP3Minigame of
- *  src/packs/rop3/host/minigames.js over the real scene-39 session (entry
+ *  src/packs/rop3/adapters/minigames.js over the real scene-39 session (entry
  *  function 0 requests timed mini slot 7) with the ordinary failure result.
  */
 
@@ -268,7 +268,7 @@ test('S21-09: minigame exit does not repaint the old room while the return loade
  *  frame, never beside the owner's still-pending async paint.
  *
  *  The test runs the production rop3Pump/rop3GameSlice/rop3MissionPopSlice of
- *  src/packs/rop3/host/frame-loop.js over the real scene-82 session and its
+ *  src/packs/rop3/adapters/frame-loop.js over the real scene-82 session and its
  *  shipped function 34 (op101 mission 10), with the frame's room paint held
  *  open.
  */
@@ -364,7 +364,7 @@ test('S21-02: the mission toast is stepped after the award frame owner paint com
  *  the Render. The browser's image promises are the only window: the painter
  *  must re-check the owner after every await.
  *
- *  The test runs the production paintNotebookHud of src/packs/rop3/host/boot.js over
+ *  The test runs the production paintNotebookHud of src/packs/rop3/adapters/boot.js over
  *  the shipped art and closes the leaf while the first image decode is held.
  */
 
@@ -470,13 +470,13 @@ test('S21-V02: the popup arrow follows the shared MainFrame word through the 100
  *  @0x6d944 installs the game/event owner for that same frame's Render.
  *
  *  The test runs the production rop3Pump/rop3GameSlice/stageRoP3Opening of
- *  src/packs/rop3/host/session-bridge.js + frame-loop.js: the title callback
+ *  src/packs/rop3/adapters/session-bridge.js + frame-loop.js: the title callback
  *  stages the opening, and the pump's next frame is the one that loads and
  *  renders it.
  */
 
 test('S21-10: the staged new-game opening runs inside the next frame, not the input callback', async () => {
-  const bridge = readFileSync(new URL('../../../src/packs/rop3/host/session-bridge.js', import.meta.url), 'utf8');
+  const bridge = readFileSync(new URL('../../../src/packs/rop3/adapters/session-bridge.js', import.meta.url), 'utf8');
   assert.match(bridge, /newGame: \(\) => c\.stageRoP3Opening\(\)/,
     'StartMenu activation stages the lw3 loader request instead of opening the run');
   const opened = [];
@@ -549,7 +549,7 @@ test('S21-10: the staged new-game opening runs inside the next frame, not the in
  *  callback is needed to mount a terminal.
  *
  *  The test runs the production rop3Pump/rop3GameSlice of
- *  src/packs/rop3/host/frame-loop.js over the shipped scene 112 entry, whose
+ *  src/packs/rop3/adapters/frame-loop.js over the shipped scene 112 entry, whose
  *  function 0 reaches op18(13) at offset 172
  *  (VFS byte offset 3830098) after a delay.
  */
@@ -708,8 +708,8 @@ test('host wiring: bag leaf identity and collection view generation gate every p
  */
 
 const ROOT = fileURLToPath(new URL('..', __TESTS_URL));
-const frameLoopSource = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'frame-loop.js'), 'utf8');
-const roomPaintSource = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'room-paint.js'), 'utf8');
+const frameLoopSource = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'frame-loop.js'), 'utf8');
+const roomPaintSource = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'room-paint.js'), 'utf8');
 
 function recordDraws(renderer) {
   const calls = [];
@@ -1197,7 +1197,7 @@ test('S22-01: attachRop3Display places the frame at the truncated origin', () =>
 
 test('S22-01: the pack-3 session host is the only boot that installs the pack-3 presenter', async () => {
   const pack3 = await readFile(resolve(ROOT, 'src/packs/rop3/index.js'), 'utf8');
-  const session = await readFile(resolve(ROOT, 'src/packs/rop3/host/session.js'), 'utf8');
+  const session = await readFile(resolve(ROOT, 'src/packs/rop3/adapters/session.js'), 'utf8');
   // The plugin entrypoint wires the session host; it never installs the
   // presenter itself.
   assert.match(pack3, /import \{ createRop3SessionHost \} from '\.\/host\/session\.js';/,
@@ -1817,7 +1817,7 @@ test('S23-06 Cursor_initValue @0x37200 seeds _isCursorAllert from the map-load c
 });
 
 test('S23-06 the persisted c_d purchase lane is what the map load reads', async () => {
-  const mod = await import("../../../src/packs/rop3/ui/index.js?__m=13");
+  const mod = await import("../../../src/packs/rop3/presentation/ui/index.js?__m=13");
   const w = mod.wireRoP3CashCursor;
   assert.equal(typeof w, 'function', 'the host must expose the saves->VM cash wiring');
 
@@ -1865,7 +1865,7 @@ test('S23-06 the persisted c_d purchase lane is what the map load reads', async 
  *    @0x7f768 -> @0x7f6c8 (disarm + flag 0).
  *
  *  The test drives the real front/net adapters and the deferred local service;
- *  the host route (src/packs/rop3/host/frame-loop.js rop3OnAppHide) calls the
+ *  the host route (src/packs/rop3/adapters/frame-loop.js rop3OnAppHide) calls the
  *  same hideNotify.
  */
 

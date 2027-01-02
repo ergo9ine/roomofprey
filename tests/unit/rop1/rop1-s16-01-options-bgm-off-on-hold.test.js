@@ -1,16 +1,16 @@
 // Consolidated unit suite (1 source file): tests/unit/rop1/rop1-s16-01-options-bgm-off-on-hold.test.js
-import { isRoomIdle } from '../../../src/packs/rop1/core/player-actions.js';
-import { secondaryTabIconDecision } from '../../../src/packs/rop1/render/native-menu-overview.js';
+import { isRoomIdle } from '../../../src/packs/rop1/application/player-actions.js';
+import { secondaryTabIconDecision } from '../../../src/packs/rop1/presentation/render/native-menu-overview.js';
 import { bgmAudio, loadManifest } from '../../../src/resources/assets.js';
 import { createProfile, loadProfile, storeProfile } from '../../../src/storage/profile.js';
-import { advanceOwner, createHelpMenu, createMenuOwner, createOptionsMenu, optionRowZone, optionsKey, optionsTouch, restampState } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
-import { createNativeTitleMenu } from '../../../src/packs/rop1/ui/native-title-menu.js';
+import { advanceOwner, createHelpMenu, createMenuOwner, createOptionsMenu, optionRowZone, optionsKey, optionsTouch, restampState } from '../../../src/packs/rop1/presentation/ui/native-secondary-menu.js';
+import { createNativeTitleMenu } from '../../../src/packs/rop1/presentation/ui/native-title-menu.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import { loadCatalogs } from '../../../src/resources/catalogs.js';
 import { loadSprites } from '../../../src/resources/sprites.js';
-import { createAudioOwner } from '../../../src/packs/rop1/host/audio.js';
+import { createAudioOwner } from '../../../src/packs/rop1/adapters/audio.js';
 import { createRop1HostContext, disposeRop1HostContext, makeStubRenderer } from '../../helpers/rop1-host-test-harness.js';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 

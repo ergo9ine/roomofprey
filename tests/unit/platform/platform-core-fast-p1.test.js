@@ -2,10 +2,10 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { handleSaveApi, SAVE_API_LIMITS } from '../../../server/save-api.js';
 import worker from '../../../server/save-worker.js';
-import { dmFillRectAlphaRGB, dmFillRoundRectRGB, rop2ArrayFb565 } from '../../../src/packs/rop2/render/prim565.js';
-import { dmBoxBlurLCD, rop3ArrayFb565 } from '../../../src/packs/rop3/render/prim565.js';
-import { decodeChildToRgba, TRANSPARENT_KEY_565 } from '../../../src/packs/rop4/render/image-codec.js';
-import { Fb565, prepareImage } from '../../../src/packs/rop4/render/ui565.js';
+import { dmFillRectAlphaRGB, dmFillRoundRectRGB, rop2ArrayFb565 } from '../../../src/packs/rop2/presentation/render/prim565.js';
+import { dmBoxBlurLCD, rop3ArrayFb565 } from '../../../src/packs/rop3/presentation/render/prim565.js';
+import { decodeChildToRgba, TRANSPARENT_KEY_565 } from '../../../src/packs/rop4/presentation/render/image-codec.js';
+import { Fb565, prepareImage } from '../../../src/packs/rop4/presentation/render/ui565.js';
 import { ROP5_OPCODES } from '../../../src/packs/rop5/core/opcodes.js';
 import { createRoP5Session } from '../../../src/packs/rop5/core/vm.js';
 import { parseRoP6ScriptFile } from '../../../src/packs/rop6/core/script.js';

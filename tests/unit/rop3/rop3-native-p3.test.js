@@ -1,26 +1,26 @@
 // Consolidated unit suite (7 source files): tests/unit/rop3/rop3-native-p3.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP3_PACK } from '../../../src/game/registry.js';
-import { checkMapEdgeRoP3, cursorCollisionRectRoP3, cursorInitRoP3, cursorMoveToRoP3, cursorRefreshRoP3, cursorSetItemRoP3, cursorStartPointRoP3, cursorUseItemId, edgeGateOpenRoP3, hitTestRoP3, itemUseRefusalRoP3, rectsOverlapInclusiveRoP3, resolveRoP3WorldInput, resolveWorldTapRoP3, ROP3_CURSOR_CLAMP, ROP3_CURSOR_COLLISION, ROP3_CURSOR_LIMITS, ROP3_CURSOR_TYPE, ROP3_DIR, ROP3_DP, ROP3_EDGE_BAND, ROP3_EDGE_NONE, ROP3_EDGE_PRIORITY, ROP3_EVENT_NON_INTERACTIVE, ROP3_EVENT_NONE, ROP3_TRIGGER_ENTRY, ROP3_TRIGGER_OK, rop3CameraState, rop3MapViewRect, screenToWorldRoP3, useItemIdEqRoP3, worldInputEnabledRoP3, worldToScreenRoP3 } from '../../../src/packs/rop3/core/cursor.js';
-import * as P from '../../../src/packs/rop3/core/particles.js';
-import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import { createRoP3EvtSpr, getSwitchCharRop3, getSwitchMissionRop3, rop3ChangeMotEvtSpr, rop3DrawEffSpriteFrame, rop3EvtSprNames, rop3FreeAllEvtSpr, rop3LoadEvtSpr, rop3MiniMapIdxS8 } from '../../../src/packs/rop3/core/state.js';
-import { ROP3_CHUNKS, RoP3GameSession, rop3MapGetMapFileIdx, rop3ShowCharArrayIdx } from '../../../src/packs/rop3/core/vm.js';
-import * as W3 from '../../../src/packs/rop3/core/world.js';
-import { describeHudTitleBannerDraw, ROP3_HUD_BANNER } from '../../../src/packs/rop3/render/hud.js';
-import { createRoP3MainMenuAnim, describeRoP3MainMenuNative, rop3DmAnchorTopLeft, rop3MainMenuSetSelMot } from '../../../src/packs/rop3/render/mainmenu.js';
-import { overlayResourceNames3, planRoomSprites3, spriteResourceNames3 } from '../../../src/packs/rop3/render/room.js';
-import { ROP3_SELECT_BAR, rop3SelectDrawPlan, rop3SelectPopup, rop3SelectTouch } from '../../../src/packs/rop3/render/selectbar.js';
-import { createLoadedMotionState3, createMotionState3, drawSpriteCell3, EFFECT_MODE, NARROW_OPS, nativeRoomDrawOrder3, PART_ANCHOR, ROOM_DRAW_FLAGS, sortByNativeDrawOrder3, stepSprite3 } from '../../../src/packs/rop3/render/sprite.js';
-import { rop3Cells, rop3DrawGlyph, rop3DrawWalk } from '../../../src/packs/rop3/render/textbox.js';
-import { changeTitleSprMot, describeRoP3TitleUDGra, initialRoP3TitleState, titleKeyPress } from '../../../src/packs/rop3/render/title.js';
-import { getMaxFrame3, parObjNames, parseSpriteRecord3, rop3IsSecondSetRoom, rop3RoomSpritePair } from '../../../src/packs/rop3/resources/sprites.js';
+import { checkMapEdgeRoP3, cursorCollisionRectRoP3, cursorInitRoP3, cursorMoveToRoP3, cursorRefreshRoP3, cursorSetItemRoP3, cursorStartPointRoP3, cursorUseItemId, edgeGateOpenRoP3, hitTestRoP3, itemUseRefusalRoP3, rectsOverlapInclusiveRoP3, resolveRoP3WorldInput, resolveWorldTapRoP3, ROP3_CURSOR_CLAMP, ROP3_CURSOR_COLLISION, ROP3_CURSOR_LIMITS, ROP3_CURSOR_TYPE, ROP3_DIR, ROP3_DP, ROP3_EDGE_BAND, ROP3_EDGE_NONE, ROP3_EDGE_PRIORITY, ROP3_EVENT_NON_INTERACTIVE, ROP3_EVENT_NONE, ROP3_TRIGGER_ENTRY, ROP3_TRIGGER_OK, rop3CameraState, rop3MapViewRect, screenToWorldRoP3, useItemIdEqRoP3, worldInputEnabledRoP3, worldToScreenRoP3 } from '../../../src/packs/rop3/domain/cursor.js';
+import * as P from '../../../src/packs/rop3/domain/particles.js';
+import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/domain/patches/policy.js';
+import { createRoP3EvtSpr, getSwitchCharRop3, getSwitchMissionRop3, rop3ChangeMotEvtSpr, rop3DrawEffSpriteFrame, rop3EvtSprNames, rop3FreeAllEvtSpr, rop3LoadEvtSpr, rop3MiniMapIdxS8 } from '../../../src/packs/rop3/domain/state.js';
+import { ROP3_CHUNKS, RoP3GameSession, rop3MapGetMapFileIdx, rop3ShowCharArrayIdx } from '../../../src/packs/rop3/application/vm.js';
+import * as W3 from '../../../src/packs/rop3/domain/world.js';
+import { describeHudTitleBannerDraw, ROP3_HUD_BANNER } from '../../../src/packs/rop3/presentation/render/hud.js';
+import { createRoP3MainMenuAnim, describeRoP3MainMenuNative, rop3DmAnchorTopLeft, rop3MainMenuSetSelMot } from '../../../src/packs/rop3/presentation/render/main-menu.js';
+import { overlayResourceNames3, planRoomSprites3, spriteResourceNames3 } from '../../../src/packs/rop3/presentation/render/room.js';
+import { ROP3_SELECT_BAR, rop3SelectDrawPlan, rop3SelectPopup, rop3SelectTouch } from '../../../src/packs/rop3/presentation/render/select-bar.js';
+import { createLoadedMotionState3, createMotionState3, drawSpriteCell3, EFFECT_MODE, NARROW_OPS, nativeRoomDrawOrder3, PART_ANCHOR, ROOM_DRAW_FLAGS, sortByNativeDrawOrder3, stepSprite3 } from '../../../src/packs/rop3/presentation/render/sprite.js';
+import { rop3Cells, rop3DrawGlyph, rop3DrawWalk } from '../../../src/packs/rop3/presentation/render/textbox.js';
+import { changeTitleSprMot, describeRoP3TitleUDGra, initialRoP3TitleState, titleKeyPress } from '../../../src/packs/rop3/presentation/render/title.js';
+import { getMaxFrame3, parObjNames, parseSpriteRecord3, rop3IsSecondSetRoom, rop3RoomSpritePair } from '../../../src/packs/rop3/domain/data/sprites.js';
 import { ANCHOR_CENTER, applyAnchor } from '../../../src/platform/primitives/anchors.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
-import { createRop3CollectionFrontHost } from '../../../src/packs/rop3/host/collection-front.js';
-import { createRop3FrameLoopHost } from '../../../src/packs/rop3/host/frame-loop.js';
-import { createRop3HostState } from '../../../src/packs/rop3/host/state.js';
-import { createRop3WorldInputHost } from '../../../src/packs/rop3/host/world-input.js';
+import { createRop3CollectionFrontHost } from '../../../src/packs/rop3/adapters/collection-front.js';
+import { createRop3FrameLoopHost } from '../../../src/packs/rop3/adapters/frame-loop.js';
+import { createRop3HostState } from '../../../src/packs/rop3/adapters/state.js';
+import { createRop3WorldInputHost } from '../../../src/packs/rop3/adapters/world-input.js';
 import { loadWorld, newSession } from '../../fixtures/rop3-routes/lib.mjs';
 import { replayParticleCase } from '../../helpers/rop3-particle-replay.mjs';
 import assert from 'node:assert/strict';
@@ -75,7 +75,7 @@ after(() => setActiveRoP3PatchPolicy(null));
 /** [rop3-parity-room] Room objects: Objects_drawObject @0x83abc /
  *  Objects_setMotion @0x83694 / Objects_setShow @0x83680 under Unicorn
  *  (tools/rop-audit/rop3-objects-cpu.py) replayed through the room planner
- *  (src/packs/rop3/render/room.js planRoomSprites3 with the native options the
+ *  (src/packs/rop3/presentation/render/room.js planRoomSprites3 with the native options the
  *  boot.js painter passes).
  *
  *  Pins:
@@ -210,7 +210,7 @@ test('the fixture exercises culling, hiding, shared resources and resets', () =>
 });
 
 test('SP_drawSpriteEff per-part override (@0x8ac54-0x8ac90): effect/alpha -1 keep the part, else the effect path', async () => {
-  const { rop3SpriteEffPart } = await import("../../../src/packs/rop3/render/room.js");
+  const { rop3SpriteEffPart } = await import("../../../src/packs/rop3/presentation/render/room.js");
   const narrow = { op: 'drawImage', child: 2, left: 10, top: 20, x: 14, y: 24, width: 8, height: 8, mode: 0x10 };
   const wide = { op: 'drawEffect', child: 3, left: 0, top: 0, scale: 5, alpha255: 0x80, angle: 0, effectParams: { arg4: 100, arg5: 100, arg6: 0, arg7: 0x80 } };
   // both -1: the plain path (@0x8ab08), parts untouched
@@ -233,7 +233,7 @@ test('SP_drawSpriteEff per-part override (@0x8ac54-0x8ac90): effect/alpha -1 kee
 });
 
 test('SP_drawSprite/SP_drawSpriteEff return the CLAMPED frame for a zeroed cell word (Unicorn), stored back by the caller', async () => {
-  const { resolveRuntimeTarget3 } = await import("../../../src/packs/rop3/render/sprite.js");
+  const { resolveRuntimeTarget3 } = await import("../../../src/packs/rop3/presentation/render/sprite.js");
   assert.ok(fixture.spZeroWordReturn.length >= 40);
   for (const [maxFrame, frame, dir, ret, retEff] of fixture.spZeroWordReturn) {
     assert.equal(ret, retEff, 'both draws return the same frame');
@@ -271,7 +271,7 @@ test('SP_drawSprite/SP_drawSpriteEff return the CLAMPED frame for a zeroed cell 
  *  from tools/rop-audit/rop3-particle-cpu.py (Unicorn, 300 cases: the real
  *  p/P_CUR record and seeded synthetic records). After EVERY call the set
  *  header, every emitter record, the whole particle array and the callback log
- *  must equal src/packs/rop3/core/particles.js.
+ *  must equal src/packs/rop3/domain/particles.js.
  *
  *  FIXED: the OK press particle burst was never modelled nor painted (the
  *  world3 replay logged a 'particles' marker only).
@@ -423,7 +423,7 @@ after(() => setActiveRoP3PatchPolicy(null));
  * EventMgr_checkTouchSelect @0x41dc4 run under unicorn for EVERY corpus
  * select (tools/rop-audit/rop3-select-cpu.py ->
  * tests/fixtures/rop3-parity-select/native-vectors.json), replayed through
- * src/packs/rop3/render/selectbar.js and the select adapter.
+ * src/packs/rop3/presentation/render/select-bar.js and the select adapter.
  *
  * Findings fixed:
  *   S1 the select opens with NO row highlighted: setSelect stores the cursor
@@ -541,7 +541,7 @@ test('S1: checkTouchSelect over a grid — move on another row, OK on the cursor
 });
 
 test('S1: the adapter honours "none": first tap moves, second confirms; OK on none ignored; up/down from none -> row 0', async () => {
-  const { createRoP3SelectAdapter } = await import("../../../src/packs/rop3/ui/select.js");
+  const { createRoP3SelectAdapter } = await import("../../../src/packs/rop3/presentation/ui/select.js");
   const calls = [];
   let selected = 3; // setSelect @0x43298: cursor = row count
   const session = {
@@ -565,8 +565,8 @@ test('S1: the adapter honours "none": first tap moves, second confirms; OK on no
 test('STimer: drawSTimer @0x48d64 call list + timeout replay the guest (limits 3..65 s, shown/unshown, a pause window, close phase)', async () => {
   const fsm = await import('node:fs');
   const pathm = await import('node:path');
-  const { rop3STimerDraw } = await import("../../../src/packs/rop3/render/selectbar.js");
-  const { rop3STimerSeconds } = await import("../../../src/packs/rop3/core/select-timer.js");
+  const { rop3STimerDraw } = await import("../../../src/packs/rop3/presentation/render/select-bar.js");
+  const { rop3STimerSeconds } = await import("../../../src/packs/rop3/domain/select-timer.js");
   const F = pathm.resolve(pathm.dirname(fileURLToPath(__TESTS_URL)), 'fixtures/rop3-parity-select/stimer-vectors.json');
   const V = JSON.parse(fsm.readFileSync(F, 'utf8'));
   assert.deepEqual(V.image, { name: 'i/IMG_STIMER', w: 80, h: 11 });
@@ -595,7 +595,7 @@ test('STimer: the right softkey (GameMenu over the select) pauses the clock; the
   // EventMgr_KeyPressed: ldr r4,[_evtNtPopup,#0x1c]; cmp r4,#0; bne; mov r0,#1; bl EventMgr_STimerPause; ... b GameMenu_OnMsgOpen
   assert.equal(BIN.readUInt32LE(0x49818), 0xe3a00001, 'mov r0,#1 @0x49818');
   assert.equal(((BIN.readUInt32LE(0x4981c) & 0xffffff) << 8 >> 6) + 0x4981c + 8, 0x4288c, 'bl EventMgr_STimerPause @0x4981c');
-  const { RoP3GameSession } = await import("../../../src/packs/rop3/core/vm.js");
+  const { RoP3GameSession } = await import("../../../src/packs/rop3/application/vm.js");
   const { ROP3_PACK } = await import("../../../src/game/registry.js");
   const map = { id: 0, imageId: 0, doors: [], conditions: { count: 1, chunks: [{ id: 0, position: 0, length: 1, hex: '00' }] }, functions: { count: 1, chunks: [{ id: 0, position: 0, length: 6, hex: '570a01020305' }] }, strings: { count: 0, entries: [] } };
   const s = new RoP3GameSession({ maps: [map], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]), gamePack: ROP3_PACK, clearCount: 0 });
@@ -712,8 +712,8 @@ test('GameFrame_drawTitle dim: mode 3 (multiply), colours 0x564c42 / edge 0x918a
 });
 
 test('MissionData_drawBase: gbm + byte-in-percent line + four multiply strips, text only when a2 != 0', async () => {
-  const { describeRoP3MissionPopDraw, paintRoP3MissionPop, rop3Change255Alpha } = await import("../../../src/packs/rop3/render/missionpop.js");
-  const P = await import("../../../src/packs/rop3/render/prim565.js");
+  const { describeRoP3MissionPopDraw, paintRoP3MissionPop, rop3Change255Alpha } = await import("../../../src/packs/rop3/presentation/render/mission-popup.js");
+  const P = await import("../../../src/packs/rop3/presentation/render/prim565.js");
   assert.equal(w(0x346c4), 0xe3a0e021, 'anchor 0x21');
   assert.equal(w(0x346c8), 0xe3a01010, 'i/MGR_CM child 0x10');
   assert.equal(w(0x3493c), 0x796747);
@@ -751,8 +751,8 @@ test('UDGra blit 4 (180°, flip 0x10) resolves to flip 0x0c = H+V mirror (not a 
 });
 
 test('StartMenu_Render: paper-gated HF rows (dim 0x5f5b54 / white+0x4d4942 outline), CM effect at (CX-0x22, y-12), title gbm', async () => {
-  const { describeRoP3StartMenuNative, rop3StartMenuInputOpen, ROP3_STARTMENU_NATIVE: N } = await import("../../../src/packs/rop3/render/startmenu.js");
-  const { createPaperMachine } = await import("../../../src/packs/rop3/render/menu.js");
+  const { describeRoP3StartMenuNative, rop3StartMenuInputOpen, ROP3_STARTMENU_NATIVE: N } = await import("../../../src/packs/rop3/presentation/render/start-menu.js");
+  const { createPaperMachine } = await import("../../../src/packs/rop3/presentation/render/menu.js");
   assert.equal(w(0x8ebd8), 0xe3530011, 'cmp r3,#0x11 (paper settled gate)');
   assert.equal(w(0x8ec08), 0xe2499019, 'sub sb,sb,#0x19 (row y0 = CY-0x19)');
   assert.equal(w(0x8ec0c), 0xe2432022, 'sub r2,r3,#0x22 (CM effect x = CX-0x22)');
@@ -783,7 +783,7 @@ test('StartMenu_Render: paper-gated HF rows (dim 0x5f5b54 / white+0x4d4942 outli
 });
 
 test('MenuFrame_drawPopupMsg: i/MGR_GUI child 0x16 four-quadrant frame at y=(H-19)/2, black centred text', async () => {
-  const { describeRoP3PopupMsgDraw, rop3PopupMsgY } = await import("../../../src/packs/rop3/ui/popup.js");
+  const { describeRoP3PopupMsgDraw, rop3PopupMsgY } = await import("../../../src/packs/rop3/presentation/ui/popup.js");
   assert.equal(w(0x78508), 0xe3a01016, 'Gbm child 0x16');
   assert.equal(w(0x774c8), 0xe2844004, 'h = rows*(HEIGHT_HAN+4) + 4');
   assert.equal(rop3PopupMsgY(400), 190);
@@ -794,7 +794,7 @@ test('MenuFrame_drawPopupMsg: i/MGR_GUI child 0x16 four-quadrant frame at y=(H-1
 });
 
 test('GameMenu in-game frame: wash, paper at CY, strip at (CX,0), caption record/y/gate, main paper, SysMenu leaf', async () => {
-  const M = await import("../../../src/packs/rop3/render/menu.js");
+  const M = await import("../../../src/packs/rop3/presentation/render/menu.js");
   assert.equal(w(0x55b58), 0xe3a06028, 'wash percent 0x28 (states other than 1/2)');
   assert.equal(w(0x5370c), 0xe2444046, 'drawTitle(0) y = CY-0x46');
   assert.equal(w(0x53768), 0xe244403e, 'drawTitle(1) y = H-0x3e');
@@ -829,7 +829,7 @@ test('GameMenu in-game frame: wash, paper at CY, strip at (CX,0), caption record
 });
 
 test('QuickSave_Render in-room band: mode 3 0x6e685c at (CX-0x70, CY-0x17, 0xe1, 0x28), text 0xdbd6cf/0x494949', async () => {
-  const { describeRoP3QuickSaveBand } = await import("../../../src/packs/rop3/render/menu.js");
+  const { describeRoP3QuickSaveBand } = await import("../../../src/packs/rop3/presentation/render/menu.js");
   assert.equal(w(0x53330), 0xe2422017, 'sub r2,r2,#0x17');
   assert.equal(w(0x533c4), 0x006e685c);
   assert.equal(w(0x533cc), 0x00dbd6cf);
@@ -839,7 +839,7 @@ test('QuickSave_Render in-room band: mode 3 0x6e685c at (CX-0x70, CY-0x17, 0xe1,
 });
 
 test('HelpMenu / QuitGame leaves: native geometry, paging, scrollbar and the 아니오 default', async () => {
-  const M = await import("../../../src/packs/rop3/render/menu.js");
+  const M = await import("../../../src/packs/rop3/presentation/render/menu.js");
   const lcd = { W: 240, H: 400, CX: 120, CY: 200 };
   assert.equal(w(0x52d08), 0xe3a0000a, 'HelpMenu_OnMsgOpen paper 0xa');
   assert.equal(w(0x56d80), 0x13a0200e, 'HelpMenu_Render in-game gate 0xe');
@@ -866,8 +866,8 @@ test('HelpMenu / QuitGame leaves: native geometry, paging, scrollbar and the 아
 /* -------- OptMainMenu + Sound / Graphics / Speed pages (Unicorn vectors) -------- */
 
 test('option pages: render lists, keys, taps and opens replay the guest (rop3-optmenu-cpu.py)', async () => {
-  const O = await import("../../../src/packs/rop3/render/optmenu.js");
-  const { isMovingPaperMot } = await import("../../../src/packs/rop3/render/menu.js");
+  const O = await import("../../../src/packs/rop3/presentation/render/option-menu.js");
+  const { isMovingPaperMot } = await import("../../../src/packs/rop3/presentation/render/menu.js");
   const V = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests', 'fixtures', 'rop3-parity-title-menu', 'optmenu-vectors.json'), 'utf8'));
   // The Android build's sound page is on/off: MainFrame_Initialize sets
   // _isSndVolOnOffMode = 1 (@0x6e68c mov r6,#1; @0x6e6d8 strb r6,[r5]).
@@ -965,7 +965,7 @@ test('option pages: render lists, keys, taps and opens replay the guest (rop3-op
 /* ---------------- QuickMenu (HUD '3' item bag) — Unicorn vectors ---------------- */
 
 test('QuickMenu: Render draw lists, the eight-state keys, taps, setState/OnMsgOpen replay the guest (rop3-quickmenu-cpu.py)', async () => {
-  const Q = await import("../../../src/packs/rop3/render/quickmenu.js");
+  const Q = await import("../../../src/packs/rop3/presentation/render/quick-menu.js");
   const V = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests', 'fixtures', 'rop3-parity-title-menu', 'quickmenu-vectors.json'), 'utf8'));
   assert.equal(w(0x6da7c), 0xe3a00001, 'MainFrame_IsTouchPhone: mov r0,#1 (touch carousel + GUI 0x1c)');
   assert.equal(w(0x5111c), 0xeb00e326, 'GameFrame_KeyProc 3 arm: bl QuickMenu_OnMsgOpen');
@@ -1061,8 +1061,8 @@ test('QuickMenu: Render draw lists, the eight-state keys, taps, setState/OnMsgOp
 /* ---------------- options record, frame rate, graphics readers ---------------- */
 
 test('options "o_g": the native 11-byte record (ten cells + SMS byte), load/save/migration through the saves adapter', async () => {
-  const S3 = await import("../../../src/packs/rop3/core/saves.js");
-  const { createRoP3SavesAdapter } = await import("../../../src/packs/rop3/ui/saves.js");
+  const S3 = await import("../../../src/packs/rop3/domain/saves.js");
+  const { createRoP3SavesAdapter } = await import("../../../src/packs/rop3/presentation/ui/saves.js");
   // GameData_saveOptData @0x4e228: memcpy(buf, _iOptionSel, #0xa) @0x4e254,
   // buf[10] = _iDidAgreeSmsCnt @0x4e27c, MX_sdSaveData("o_g", buf, #0xb) @0x4e28c.
   assert.equal(w(0x4e254), 0xe3a0200a, 'mov r2,#0xa (ten cells)');
@@ -1095,13 +1095,13 @@ test('options "o_g": the native 11-byte record (ten cells + SMS byte), load/save
 });
 
 test('frame rate: GameFrame_SetElementFunc applies 1000/_iOptionSpeed[cell 6]; ShowNotify/setTimer restore 50 ms', async () => {
-  const { ROP3_OPTION_SPEED } = await import("../../../src/packs/rop3/render/optmenu.js");
+  const { ROP3_OPTION_SPEED } = await import("../../../src/packs/rop3/presentation/render/option-menu.js");
   assert.equal(w(0x503b8), 0xeb00b955, 'SetElementFunc: bl MyTimer_setFrameRateDefault');
   assert.equal(w(0x7e8d4), 0xe3a00ffa, 'MyTimer_setFrameRate: period = 0x3e8 / fps');
   assert.equal(w(0x7e934), 0xe3a00014, 'setFrameRateMenu: 20 fps');
   assert.equal(w(0x7ea38), 0xeaffffbd, 'MyTimer_setTimer tails setFrameRateMenu');
   assert.deepEqual([...ROP3_OPTION_SPEED], [...ELF.subarray(0xa80f8 - 0x1000, 0xa80fd - 0x1000)], '_iOptionSpeed_Set1 @0xa80f8 (RW segment: file = va - 0x1000)');
-  const app = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'frame-loop.js'), 'utf8');
+  const app = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'frame-loop.js'), 'utf8');
   // [P3-S21-12] the pump runs on the native one-shot deadline: the kernel's
   // 10 ms early window (timerLoop @0x9a7d4/@0x9a8f4) dispatches when
   // now+10 > deadline; MyTimer_setTimerAfterPaint re-arms from the frame start.
@@ -1110,7 +1110,7 @@ test('frame rate: GameFrame_SetElementFunc applies 1000/_iOptionSpeed[cell 6]; S
 });
 
 test('graphics cells 3..5: the native readers gate the fgi/bgi layers, the _cTObj and _cParObj draws', async () => {
-  const W3 = await import("../../../src/packs/rop3/core/world.js");
+  const W3 = await import("../../../src/packs/rop3/domain/world.js");
   assert.equal(w(0x73750), 0xe5d33003, 'Map_drawFgi: ldrb [_iOptionSel,#3]');
   assert.equal(w(0x72da0), 0xe5d33004, 'Map_drawBgi: ldrb [_iOptionSel,#4]');
   assert.equal(w(0x83b0c), 0xe5d33003, 'Objects_drawObject _cTObj gate: cell 3');
@@ -1125,9 +1125,9 @@ test('graphics cells 3..5: the native readers gate the fgi/bgi layers, the _cTOb
 });
 
 test('[P3-C27] main-menu Help/Options: selMain rows 1/2, out-of-game opens, HelpMenu keys and taps (Unicorn)', async () => {
-  const M = await import("../../../src/packs/rop3/render/menu.js");
-  const O = await import("../../../src/packs/rop3/render/optmenu.js");
-  const { createRoP3HostAdapters } = await import("../../../src/packs/rop3/ui/index.js?__m=3");
+  const M = await import("../../../src/packs/rop3/presentation/render/menu.js");
+  const O = await import("../../../src/packs/rop3/presentation/render/option-menu.js");
+  const { createRoP3HostAdapters } = await import("../../../src/packs/rop3/presentation/ui/index.js?__m=3");
   const bt = (va) => {
     const word = w(va);
     assert.equal((word & 0x0e000000), 0x0a000000, `branch word at 0x${va.toString(16)}`);
@@ -1233,8 +1233,8 @@ test('[P3-C27] main-menu Help/Options: selMain rows 1/2, out-of-game opens, Help
   assert.equal(optFrame.draws.filter((d) => d.kind === 'hftext').length, 5, '5 row labels');
 
   // Host lane source pins
-  const bridgeSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'session-bridge.js'), 'utf8');
-  const collSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'collection-front.js'), 'utf8');
+  const bridgeSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'session-bridge.js'), 'utf8');
+  const collSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'collection-front.js'), 'utf8');
   assert.match(bridgeSrc, /if \(target === 'help' \|\| target === 'optmain'\) \{ c\.rop3OpenTitleLeaf\(target === 'help' \? 'help' : 'opt'\); return; \}/);
   let releaseLeaf;
   const leafPromise = new Promise((resolve) => { releaseLeaf = resolve; });
@@ -1298,9 +1298,9 @@ test('[P3-C27] main-menu Help/Options: selMain rows 1/2, out-of-game opens, Help
 });
 
 test('[P3-C27 A-01] HelpMenu_setText synchronously updates line count and maxScroll on open and key/tap page change', async () => {
-  const M = await import("../../../src/packs/rop3/render/menu.js");
-  const MM = await import("../../../src/packs/rop3/render/mainmenu.js");
-  const T = await import("../../../src/packs/rop3/render/text.js");
+  const M = await import("../../../src/packs/rop3/presentation/render/menu.js");
+  const MM = await import("../../../src/packs/rop3/presentation/render/main-menu.js");
+  const T = await import("../../../src/packs/rop3/presentation/render/text.js");
   const { createBitmapFont } = await import("../../../src/platform/classic/font.js");
   const bt = (va) => {
     const word = w(va);
@@ -1359,9 +1359,9 @@ test('[P3-C27 A-01] HelpMenu_setText synchronously updates line count and maxScr
   MM.paintRoP3HfPage(ctx, { text: helpEntries[h.page + 1], x: 14, y: 206, w: 0xc6, from: h.scroll * 6, lines: 6, color: 0xffffff }, font);
   assert.equal(px.size, 1173, 'page 4 at scroll 2 paints 1173 body pixels (never blank from=30)');
 
-  const menusSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'menus-shell.js'), 'utf8');
-  const nbSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'notebook.js'), 'utf8');
-  const collSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'collection-front.js'), 'utf8');
+  const menusSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'menus-shell.js'), 'utf8');
+  const nbSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'notebook.js'), 'utf8');
+  const collSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'collection-front.js'), 'utf8');
   assert.ok(menusSrc.includes('leaf.help = c.rop3HelpSetText({ page: 0, scroll: 0, lines: 0 }, 0);'));
   assert.ok(nbSrc.includes('setText: c.rop3HelpSetText'));
   assert.ok(nbSrc.includes("if (r.kind === 'page') {") && nbSrc.includes('c.rop3HelpSetText(h, r.page);'));
@@ -1418,7 +1418,7 @@ test('[P3-C27 A-01] HelpMenu_setText synchronously updates line count and maxScr
 });
 
 test('[SB-13] the start paper honours the menu speed (GameMenu_changePaperState @0x52198/@0x521c4; Unicorn 0xf -> 0x11)', async () => {
-  const { createRoP3Boot } = await import("../../../src/packs/rop3/host/boot.js");
+  const { createRoP3Boot } = await import("../../../src/packs/rop3/adapters/boot.js");
   const read = (p) => JSON.parse(fs.readFileSync(path.join(ROOT, 'public/assets3', p), 'utf8'));
   const boot = await createRoP3Boot({ renderer: { ctx: { canvas: { width: 240, height: 400 } }, loadImage: async () => ({ width: 0, height: 0 }) },
     fetchJson: async (p) => read(p), href: 'http://localhost/?game=3' });
@@ -1444,7 +1444,7 @@ test('[P3-C43] Map_drawMap(drawCursor): only GameFrame_Render passes 1; the bag 
 });
 
 test('[SB-19] OptMainMenu row 4 emits changeNetState(1, 0x1e) with the state argument (@0x55780-@0x55798)', async () => {
-  const O = await import("../../../src/packs/rop3/render/optmenu.js");
+  const O = await import("../../../src/packs/rop3/presentation/render/option-menu.js");
   assert.deepEqual(
     O.rop3OptSelect(O.createRoP3OptState({ inGame: false }), 4),
     [['SM_ReleaseMenuSnd'], ['NetMenu_setConnType', 7], ['NetMenu_changeNetState', 1, 0x1e]],
@@ -1494,7 +1494,7 @@ after(() => setActiveRoP3PatchPolicy(null));
  *      (tickEvent @0x4bf78);
  *   9. the camera/cursor move ops replay the Unicorn vectors of
  *      tools/rop-audit/rop3-camera-cpu.py (independent oracle for
- *      src/packs/rop3/core/world.js);
+ *      src/packs/rop3/domain/world.js);
  *  10. the condition dispatcher: cmp #0x12 + PC+8 table @0x4b560, default
  *      @0x4b5d8 FALSE; doInterpreteEvent's `rsb r0,r5,#-2` code mapping
  *      (@0x4bafc) and first-pushing-branch-wins rule (@0x4bbe8);
@@ -2920,11 +2920,11 @@ test('defect 8 FIXED: boot.js renderRoom plans and paints sprites/overlays with 
   // tests/rop3-room-paint-built.test.js, which bootstraps the real renderRoom):
   // renderRoom now calls planRoomSprites3, blits wide parts through the shared
   // 565 rasterizer, mirrors narrow parts, and returns spritesDrawn/partsDrawn.
-  const src = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'boot.js'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'boot.js'), 'utf8');
   assert.match(src, /planRoomSprites3\(/, 'FIXED: renderRoom plans room sprites');
   assert.match(src, /blitRop3SpritePart\(ctx, part, surface, \{ paintWidePartOp, tag: 'room' \}\)/,
     'FIXED: wide parts blit through blitRop3SpritePart with the shared rasterizer and the room tag');
-  const drawSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'render', 'rop3-draw.js'), 'utf8');
+  const drawSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'presentation', 'render', 'rop3-draw.js'), 'utf8');
   const blitStart = drawSrc.indexOf('export function blitRop3SpritePart');
   assert.ok(blitStart >= 0, 'FIXED: blitRop3SpritePart is defined in rop3-draw.js');
   const blitEnd = drawSrc.indexOf('\n}\n', blitStart);
@@ -2947,7 +2947,7 @@ test('defect 9 FIXED: the room host publishes DRAWN counts so phone cases stop r
   // canvas dataset. boot.renderRoom now returns real painted counts, and the
   // app.js publish DIFF (recorded in .analysis/rop3/room-paint-build.md) routes
   // them to d.rop3Sprites / d.rop3Parts; the headless DIFF asserts them.
-  const src = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'boot.js'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'boot.js'), 'utf8');
   assert.match(src, /spritesDrawn,\n\s*partsDrawn,/,
     'FIXED: renderRoom returns the DRAWN counts (not metadata)');
   const buildDoc = fs.readFileSync(
@@ -3529,7 +3529,7 @@ test('[P3-C31] the stamp precedes the entry chunk; an empty scene stamps; a head
 });
 
 test('[P3-C09] the kind-3 hit boxes of rooms 100/101 come from the +230 records (Unicorn Objects_getEvtObjCol)', async () => {
-  const { createRoP3Boot } = await import("../../../src/packs/rop3/host/boot.js");
+  const { createRoP3Boot } = await import("../../../src/packs/rop3/adapters/boot.js");
   const A3 = path.join(ROOT, 'public', 'assets3');
   const fetchJson = async (n) => JSON.parse(fs.readFileSync(path.join(A3, n), 'utf8'));
   const renderer = { ctx: { canvas: { width: 240, height: 400 } }, loadImage: async () => ({ width: 1, height: 1, px: new Uint8ClampedArray(4) }) };
@@ -3553,7 +3553,7 @@ test('[P3-C09] the kind-3 hit boxes of rooms 100/101 come from the +230 records 
 });
 
 test('[P3-C09] the modular world-input lane hit-tests second-set placements through rop3RoomSpritePair', async () => {
-  const { loadRoP3Scenario } = await import("../../../src/packs/rop3/core/scenario.js");
+  const { loadRoP3Scenario } = await import("../../../src/packs/rop3/domain/scenario.js");
   const A3 = path.join(ROOT, 'public', 'assets3');
   const scenario = loadRoP3Scenario(JSON.parse(fs.readFileSync(path.join(A3, 'maps.json'), 'utf8')));
   const spritesJson = JSON.parse(fs.readFileSync(path.join(A3, 'sprites.json'), 'utf8'));

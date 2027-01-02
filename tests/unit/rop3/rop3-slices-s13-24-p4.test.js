@@ -1,20 +1,20 @@
 // Consolidated unit suite (28 source files): tests/unit/rop3/rop3-slices-s13-24-p4.test.js
 import { after, before, describe as __suiteDescribe } from 'node:test';
 import { ROP3_PACK } from '../../../src/game/registry.js';
-import * as M from '../../../src/packs/rop3/core/minigames/index.js';
-import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import { createRoP3MissionPop, createRoP3PlayClock, defaultProfileSave, encodeItemSave, encodeProfileSave, isCollItemRop3, playtimeAdvanceRoP3, playtimePauseRoP3, pushRoP3MissionPop, RUN_SAVE_BYTES, setMissionSwitchRoP3, stepRoP3MissionPop } from '../../../src/packs/rop3/core/saves.js';
-import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
-import { describeRoP3AcquireDraw } from '../../../src/packs/rop3/render/acquire.js';
-import { describeHudBandDraw } from '../../../src/packs/rop3/render/hud.js';
-import { getRop3RendererForCanvas } from '../../../src/packs/rop3/render/index.js';
-import { describeRoP3MissionPopDraw } from '../../../src/packs/rop3/render/missionpop.js';
-import { rop3QmOpen, rop3QmSetState } from '../../../src/packs/rop3/render/quickmenu.js';
-import { loadTouchLayouts as __imp_0_loadTouchLayouts } from '../../../src/packs/rop3/resources/touch-layout.js';
-import * as L from '../../../src/packs/rop3/resources/touch-layout.js';
-import { createRoP3RunDriver, createRoP3SavesAdapter } from '../../../src/packs/rop3/ui/index.js';
-import { applyProfileSave, projectProfileSave } from '../../../src/packs/rop3/ui/saves.js';
-import { createRoP3SelectAdapter } from '../../../src/packs/rop3/ui/select.js';
+import * as M from '../../../src/packs/rop3/domain/minigames/index.js';
+import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/domain/patches/policy.js';
+import { createRoP3MissionPop, createRoP3PlayClock, defaultProfileSave, encodeItemSave, encodeProfileSave, isCollItemRop3, playtimeAdvanceRoP3, playtimePauseRoP3, pushRoP3MissionPop, RUN_SAVE_BYTES, setMissionSwitchRoP3, stepRoP3MissionPop } from '../../../src/packs/rop3/domain/saves.js';
+import { RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
+import { describeRoP3AcquireDraw } from '../../../src/packs/rop3/presentation/render/acquire.js';
+import { describeHudBandDraw } from '../../../src/packs/rop3/presentation/render/hud.js';
+import { getRop3RendererForCanvas } from '../../../src/packs/rop3/presentation/render/index.js';
+import { describeRoP3MissionPopDraw } from '../../../src/packs/rop3/presentation/render/mission-popup.js';
+import { rop3QmOpen, rop3QmSetState } from '../../../src/packs/rop3/presentation/render/quick-menu.js';
+import { loadTouchLayouts as __imp_0_loadTouchLayouts } from '../../../src/packs/rop3/domain/data/touch-layout.js';
+import * as L from '../../../src/packs/rop3/domain/data/touch-layout.js';
+import { createRoP3RunDriver, createRoP3SavesAdapter } from '../../../src/packs/rop3/presentation/ui/index.js';
+import { applyProfileSave, projectProfileSave } from '../../../src/packs/rop3/presentation/ui/saves.js';
+import { createRoP3SelectAdapter } from '../../../src/packs/rop3/presentation/ui/select.js';
 import { bootPack3, readJson } from '../../helpers/rop3-boot-fixture.js';
 import { bootRoP3Host, startRoP3NewGame } from '../../helpers/rop3-host-boot.js';
 import { createRoP3RepaintHost } from '../../helpers/rop3-s04-host-repaint.js';
@@ -24,7 +24,7 @@ import { driveSession, sliceHost } from '../../helpers/rop3-s21-r2-host.js';
 import { walkRoP3WaitsByInput } from '../../helpers/rop3-wait-walk.js';
 import { createMockPorts } from '../../helpers/runtime-mock-ports.js';
 import { createFakeImageClass, createLocalFetch } from '../../helpers/dom-canvas-stub.js';
-import { createRop3SessionHost } from '../../../src/packs/rop3/host/session.js';
+import { createRop3SessionHost } from '../../../src/packs/rop3/adapters/session.js';
 import { ROP3_DESCRIPTOR } from '../../../src/packs/rop3/descriptor.js';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -1541,7 +1541,7 @@ test('S19-03: the opening tutorial question draws no SKIP; an ordinary dialogue 
 
 const ctx = await bootRoP3Host();
 const { ds, flushFrames, driveUntil, key, tap, store } = ctx;
-const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/render/mainmenu.js");
+const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/presentation/render/main-menu.js");
 const settle = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function reachStartMenu() {
@@ -1637,8 +1637,8 @@ test('S19-05: InitComp OK reserves loader 3 only; scene 0 waits for the next tim
 
 const ctx = await bootRoP3Host();
 const { ds, flushFrames, driveUntil, tap, store } = ctx;
-const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/render/mainmenu.js");
-const { ACT_BASE, loadTouchLayouts } = await import("../../../src/packs/rop3/resources/touch-layout.js");
+const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/presentation/render/main-menu.js");
+const { ACT_BASE, loadTouchLayouts } = await import("../../../src/packs/rop3/domain/data/touch-layout.js");
 const settle = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 
 await driveUntil(() => ds().rop3TitlePhase === 'title', 600, 'title mounted');
@@ -1714,7 +1714,7 @@ test('S19-05: the New Game tap runs loadDataType(0) only; no scene is entered be
 
 const ctx = await bootRoP3Host();
 const { ds, flushFrames, driveUntil, key, tap, store } = ctx;
-const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/render/mainmenu.js");
+const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/presentation/render/main-menu.js");
 const settle = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
@@ -2045,7 +2045,7 @@ const { canvas, ds, flushFrames, key, press } = ctx;
 // The Pack 3 entry stays an ES import (the real host boot lives behind it);
 // the skip predicates are the host-state exports the banner route reads.
 const app = await import("../../../src/packs/rop3/index.js?__m=17");
-const { isRoP3SkipPoint, rop3SkipEntryAllows } = await import("../../../src/packs/rop3/host/state.js");
+const { isRoP3SkipPoint, rop3SkipEntryAllows } = await import("../../../src/packs/rop3/adapters/state.js");
 
 await startRoP3NewGame(ctx);
 await flushFrames(4);

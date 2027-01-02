@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 import * as platform from '../../../src/platform/contracts/patch-policy.js';
-import * as rop1 from '../../../src/packs/rop1/core/patches/policy.js';
+import * as rop1 from '../../../src/packs/rop1/domain/patches/policy.js';
 import {
   getPack1ScriptOverlayConstants,
   hasPackOverlayProvider,
@@ -16,7 +16,7 @@ import {
   lookupHelpOverlay,
 } from '../../../src/platform/contracts/patch-overlays.js';
 // Side effect: registers the Pack 1 overlay provider on the platform bridge.
-import '../../../src/packs/rop1/core/patches/index.js';
+import '../../../src/packs/rop1/domain/patches/index.js';
 import {
   ClassicFb565,
   ROP3_HUD_DESCRIPTOR,

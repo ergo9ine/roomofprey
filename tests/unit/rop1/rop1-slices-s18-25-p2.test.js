@@ -1,23 +1,23 @@
 // Consolidated unit suite (24 source files): tests/unit/rop1/rop1-slices-s18-25-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { choiceRequestFor } from '../../../src/packs/rop1/core/native-choice-host.js';
-import { isRoomIdle } from '../../../src/packs/rop1/core/player-actions.js';
-import { APPROVED_CHOICE_LABEL_CORRECTIONS, GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { INSTRUCTION_TEXTS, instructionFor, successTextFor } from '../../../src/packs/rop1/minigames/constants.js';
-import { createMiniGameController } from '../../../src/packs/rop1/minigames/controller.js';
-import { layoutMiniPopupText } from '../../../src/packs/rop1/minigames/popup.js';
-import { MiniGameSession } from '../../../src/packs/rop1/minigames/session.js';
-import { mountMiniGame } from '../../../src/packs/rop1/minigames/view.js';
+import { choiceRequestFor } from '../../../src/packs/rop1/domain/native-choice-state.js';
+import { isRoomIdle } from '../../../src/packs/rop1/application/player-actions.js';
+import { APPROVED_CHOICE_LABEL_CORRECTIONS, GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { INSTRUCTION_TEXTS, instructionFor, successTextFor } from '../../../src/packs/rop1/domain/minigames/constants.js';
+import { createMiniGameController } from '../../../src/packs/rop1/presentation/minigames/controller.js';
+import { layoutMiniPopupText } from '../../../src/packs/rop1/domain/minigames/popup.js';
+import { MiniGameSession } from '../../../src/packs/rop1/domain/minigames/session.js';
+import { mountMiniGame } from '../../../src/packs/rop1/presentation/minigames/view.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
-import { buildNativeChoicePlan } from '../../../src/packs/rop1/render/native-choice.js';
+import { buildNativeChoicePlan } from '../../../src/packs/rop1/presentation/render/native-choice.js';
 import { planHudForSnapshot } from '../../../src/platform/classic/native-hud.js';
-import { helpPlan } from '../../../src/packs/rop1/render/native-secondary-menu.js';
+import { helpPlan } from '../../../src/packs/rop1/presentation/render/native-secondary-menu.js';
 import { flashlightRadiusFor } from '../../../src/platform/classic/scene-plan.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { overlayForSnapshot } from '../../../src/platform/classic/scene.js';
 import * as textModule from '../../../src/platform/classic/text.js';
-import { TITLE_CADENCE_MS, TITLE_FRAME_COUNT, titleDrawList, titleLayout } from '../../../src/packs/rop1/render/title.js';
+import { TITLE_CADENCE_MS, TITLE_FRAME_COUNT, titleDrawList, titleLayout } from '../../../src/packs/rop1/presentation/render/title.js';
 import { viewportGeometry } from '../../../src/platform/classic/viewport.js';
 import { bgmAudio, groupChildren, loadManifest, singleImage } from '../../../src/resources/assets.js';
 import { getCharacterDsc, getEndingDsc, getItemDsc, getItemName, getKeywordDsc, getKeywordSubject, loadCatalogs } from '../../../src/resources/catalogs.js';
@@ -25,12 +25,12 @@ import { TRTI_BANK } from '../../../src/resources/linked-text.js';
 import { getHelpBank, getHelpBody, getHelpTopic, HELP_TOPIC_COUNT } from '../../../src/resources/native-help-text.js';
 import { directionParts, loadSprites } from '../../../src/resources/sprites.js';
 import { loadRank, recordHappyEndClear } from '../../../src/storage/profile.js';
-import { canSaveAt, createEnvelope, loadGame, migrateCheckpointEnvelope, migrateLegacyRunSlots, peekSave, QUICK_SLOT, RUN_SLOT, saveGame, slotKey, validateEnvelope } from '../../../src/packs/rop1/core/saves.js';
-import { createBusyFrame } from '../../../src/packs/rop1/ui/busy-frame.js';
-import { CHOICE_WIDE_B, createNativeChoice } from '../../../src/packs/rop1/ui/native-choice.js';
-import { createCharacterDetail, createEndingDetail, createHelpMenu, createKeywordDetail, helpDefaultColor, helpGeometryOf, helpTitleBar, OPTION_FPS, paginateHelpBody } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
-import { createStartupSplash, SPLASH_CADENCE_MS, SPLASH_COUNTER_LIMIT, splashReceiptCurrent, splashTickDue } from '../../../src/packs/rop1/ui/native-startup-splash.js';
-import { describePopup, describeTransfer } from '../../../src/packs/rop1/ui/panels.js';
+import { canSaveAt, createEnvelope, loadGame, migrateCheckpointEnvelope, migrateLegacyRunSlots, peekSave, QUICK_SLOT, RUN_SLOT, saveGame, slotKey, validateEnvelope } from '../../../src/packs/rop1/application/saves.js';
+import { createBusyFrame } from '../../../src/packs/rop1/presentation/ui/busy-frame.js';
+import { CHOICE_WIDE_B, createNativeChoice } from '../../../src/packs/rop1/presentation/ui/native-choice.js';
+import { createCharacterDetail, createEndingDetail, createHelpMenu, createKeywordDetail, helpDefaultColor, helpGeometryOf, helpTitleBar, OPTION_FPS, paginateHelpBody } from '../../../src/packs/rop1/presentation/ui/native-secondary-menu.js';
+import { createStartupSplash, SPLASH_CADENCE_MS, SPLASH_COUNTER_LIMIT, splashReceiptCurrent, splashTickDue } from '../../../src/packs/rop1/presentation/ui/native-startup-splash.js';
+import { describePopup, describeTransfer } from '../../../src/packs/rop1/presentation/ui/panels.js';
 import * as completeness from '../../../tools/asset-completeness-rop123.mjs';
 import { extractHostFunctions as __imp_3_extractHostFunctions } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
 import { createSoftwareCanvas } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
@@ -4428,8 +4428,8 @@ test('ROP1-B362 (S20-01): SERVED_TEXT_OVERRIDES declare every override', () => {
 });
 
 test('ROP1-B362 (S20-01): markers sit on their sites', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/dialogue-overlay.js'), 'utf8');
-  const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/catalog-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/dialogue-overlay.js'), 'utf8');
+  const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/catalog-overlay.js'), 'utf8');
   const marker = '// Approved ROP1-B362 (S20-01):';
   assert.ok(textSrc.includes(marker) || catalogsSrc.includes(marker), 'marker present in text.js or catalogs.js');
   // Review round 2 (S20-01): merged entries carry their own local marker.
@@ -4660,8 +4660,8 @@ test('ROP1-B363 (S20-02): SERVED_TEXT_OVERRIDES declare every override', () => {
 });
 
 test('ROP1-B363 (S20-02): markers sit on their sites', () => {
-  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/dialogue-overlay.js'), 'utf8');
-  const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/catalog-overlay.js'), 'utf8');
+  const textSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/dialogue-overlay.js'), 'utf8');
+  const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/domain/patches/catalog-overlay.js'), 'utf8');
   const marker = '// Approved ROP1-B363 (S20-02):';
   assert.ok(textSrc.includes(marker) || catalogsSrc.includes(marker), 'marker present in text.js or catalogs.js');
   // Review round 2 (S20-02): merged 20:42 carries its own local B363 marker.

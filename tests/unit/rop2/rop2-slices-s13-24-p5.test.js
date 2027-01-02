@@ -2,47 +2,47 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP2_PACK } from '../../../src/game/registry.js';
 import { initUseData, setSwitchEvent } from '../../../src/platform/classic/state.js';
-import { createRoP2Boot, rop2DialoguePageView } from '../../../src/packs/rop2/host/boot.js';
-import { getRoP2FrameSliceMs, installRoP2DefaultFrameRate, installRoP2MenuFrameRate, installRoP2NetFrameRate, restoreRoP2DefaultFrameSliceMs, setRoP2DefaultFrameSliceMs, setRoP2FrameSliceMs } from '../../../src/packs/rop2/core/cadence.js';
-import { cursorHandoffRescanRoP2 as realCursorHandoffRescanRoP2, cursorInitRoP2, resolveWorldTapRoP2, ROP2_DIR, ROP2_EDGE_NONE, ROP2_EVENT_NONE, rop2MapViewRect, worldToScreenRoP2 } from '../../../src/packs/rop2/core/cursor.js';
-import { applyPointer, createMiniGame, disposeMiniGame, FAIL_SWITCH as ROP2_MG_FAIL_SWITCH, KEY as ROP2_MG_KEY, miniKeyProcClearsLatch, POPUP as ROP2_MG_POPUP, stepMiniGame, SUC_SWITCH as ROP2_MG_SUC_SWITCH } from '../../../src/packs/rop2/core/minigames/index.js';
-import { backgroundName, decodeRoP2Function, loadRoP2Scenario } from '../../../src/packs/rop2/core/scenario.js';
-import { rop2SkyIgnoresHash } from '../../../src/packs/rop2/core/sky.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
-import { spriteResourceNames } from '../../../src/packs/rop2/render/room.js';
-import { ROP2_SAVE_POPUP } from '../../../src/packs/rop2/render/secondary.js';
-import { parseSpriteRecord } from '../../../src/packs/rop2/render/sprite.js';
-import { layoutRoP2Text, rop2TextBoxWrapWidth } from '../../../src/packs/rop2/render/text.js';
-import { createRoP2AcquisitionAdapter } from '../../../src/packs/rop2/ui/host/acquisition.js';
-import { ROP2_SHOW_NOTIFY_NOOP_OWNERS } from '../../../src/packs/rop2/ui/host/audio.js';
-import { createRoP2GameOverAdapter } from '../../../src/packs/rop2/ui/host/gameover.js';
-import { createRoP2HostAdapters, resolveRoP2InstalledElementOwner } from '../../../src/packs/rop2/ui/host/index.js';
-import { createRoP2KeyLatch, ROP2_GF_DEFERRED_KEYS, ROP2_NOKEY, rop2GameFrameKeyPressed, rop2GameFrameKeyProcTail, rop2MiniGameKeyPressed, rop2MiniGameProcessFrame, rop2SetTouchPoint, rop2TakeTouchPoint } from '../../../src/packs/rop2/ui/key-latch.js';
-import { ROP2_KEY, rop2BrowserKeyIntent, rop2KeyIntent, rop2NativeKeyForBrowserKey } from '../../../src/packs/rop2/ui/keys.js';
-import { createRoP2NativeMenu, resolveRoP2MenuAction } from '../../../src/packs/rop2/ui/menu.js';
-import { saveFlowGate, saveFlowSelect, saveFlowTick } from '../../../src/packs/rop2/ui/secondary.js';
+import { createRoP2Boot, rop2DialoguePageView } from '../../../src/packs/rop2/adapters/boot.js';
+import { getRoP2FrameSliceMs, installRoP2DefaultFrameRate, installRoP2MenuFrameRate, installRoP2NetFrameRate, restoreRoP2DefaultFrameSliceMs, setRoP2DefaultFrameSliceMs, setRoP2FrameSliceMs } from '../../../src/packs/rop2/domain/cadence.js';
+import { cursorHandoffRescanRoP2 as realCursorHandoffRescanRoP2, cursorInitRoP2, resolveWorldTapRoP2, ROP2_DIR, ROP2_EDGE_NONE, ROP2_EVENT_NONE, rop2MapViewRect, worldToScreenRoP2 } from '../../../src/packs/rop2/domain/cursor.js';
+import { applyPointer, createMiniGame, disposeMiniGame, FAIL_SWITCH as ROP2_MG_FAIL_SWITCH, KEY as ROP2_MG_KEY, miniKeyProcClearsLatch, POPUP as ROP2_MG_POPUP, stepMiniGame, SUC_SWITCH as ROP2_MG_SUC_SWITCH } from '../../../src/packs/rop2/application/minigames/index.js';
+import { backgroundName, decodeRoP2Function, loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
+import { rop2SkyIgnoresHash } from '../../../src/packs/rop2/domain/sky.js';
+import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { spriteResourceNames } from '../../../src/packs/rop2/presentation/render/room.js';
+import { ROP2_SAVE_POPUP } from '../../../src/packs/rop2/presentation/render/secondary.js';
+import { parseSpriteRecord } from '../../../src/packs/rop2/presentation/render/sprite.js';
+import { layoutRoP2Text, rop2TextBoxWrapWidth } from '../../../src/packs/rop2/presentation/render/text.js';
+import { createRoP2AcquisitionAdapter } from '../../../src/packs/rop2/adapters/ui/acquisition.js';
+import { ROP2_SHOW_NOTIFY_NOOP_OWNERS } from '../../../src/packs/rop2/adapters/ui/audio.js';
+import { createRoP2GameOverAdapter } from '../../../src/packs/rop2/adapters/ui/game-over.js';
+import { createRoP2HostAdapters, resolveRoP2InstalledElementOwner } from '../../../src/packs/rop2/adapters/ui/index.js';
+import { createRoP2KeyLatch, ROP2_GF_DEFERRED_KEYS, ROP2_NOKEY, rop2GameFrameKeyPressed, rop2GameFrameKeyProcTail, rop2MiniGameKeyPressed, rop2MiniGameProcessFrame, rop2SetTouchPoint, rop2TakeTouchPoint } from '../../../src/packs/rop2/presentation/ui/key-latch.js';
+import { ROP2_KEY, rop2BrowserKeyIntent, rop2KeyIntent, rop2NativeKeyForBrowserKey } from '../../../src/packs/rop2/presentation/ui/keys.js';
+import { createRoP2NativeMenu, resolveRoP2MenuAction } from '../../../src/packs/rop2/presentation/ui/menu.js';
+import { saveFlowGate, saveFlowSelect, saveFlowTick } from '../../../src/packs/rop2/presentation/ui/secondary.js';
 import { isPointInRoP2Zone, ROP2_HUD_DESCRIPTOR } from '../../../src/platform/classic/native-hud.js';
 import { loadManifest } from '../../../src/resources/assets.js';
 import { FakeContext } from '../../helpers/dom-canvas-stub.js';
 import { buildHostHarness } from '../../helpers/rop2-host-test-harness.js';
 import { bootRoP2Host } from '../../helpers/rop2-s22-host.js';
-import { createRop2FrameLoopHost } from '../../../src/packs/rop2/host/frame-loop.js';
-import { createRop2InputRouterHost } from '../../../src/packs/rop2/host/input-router.js';
-import { createRop2MenusHost } from '../../../src/packs/rop2/host/menus.js';
-import { createRop2MinigamesHost } from '../../../src/packs/rop2/host/minigames.js';
-import { createRop2RunLifecycleHost } from '../../../src/packs/rop2/host/run-lifecycle.js';
-import { createRop2SaveFlowsHost } from '../../../src/packs/rop2/host/save-flows.js';
-import { createRop2SessionHost } from '../../../src/packs/rop2/host/session.js';
-import { rop2InstalledElementOwner as rop2InstalledElementOwnerOf } from '../../../src/packs/rop2/host/session-bridge.js';
-import { createRop2HostState, initRop2RuntimeFields } from '../../../src/packs/rop2/host/state.js';
-import { createRop2WorldInputHost } from '../../../src/packs/rop2/host/world-input.js';
+import { createRop2FrameLoopHost } from '../../../src/packs/rop2/adapters/frame-loop.js';
+import { createRop2InputRouterHost } from '../../../src/packs/rop2/adapters/input-router.js';
+import { createRop2MenusHost } from '../../../src/packs/rop2/adapters/menus.js';
+import { createRop2MinigamesHost } from '../../../src/packs/rop2/adapters/minigames.js';
+import { createRop2RunLifecycleHost } from '../../../src/packs/rop2/adapters/run-lifecycle.js';
+import { createRop2SaveFlowsHost } from '../../../src/packs/rop2/adapters/save-flows.js';
+import { createRop2SessionHost } from '../../../src/packs/rop2/adapters/session.js';
+import { rop2InstalledElementOwner as rop2InstalledElementOwnerOf } from '../../../src/packs/rop2/adapters/session-bridge.js';
+import { createRop2HostState, initRop2RuntimeFields } from '../../../src/packs/rop2/adapters/state.js';
+import { createRop2WorldInputHost } from '../../../src/packs/rop2/adapters/world-input.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createRoP2PatchPolicy, DEFAULT_ROP2_PATCH_POLICY, setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/core/patches/policy.js';
+import { createRoP2PatchPolicy, DEFAULT_ROP2_PATCH_POLICY, setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
 function withStrictOriginalRoP2(fn) {
@@ -107,7 +107,7 @@ function __restoreGlobals(snap) {
  *  spriteCell 0, so the logo's first cell is drawn on that frame.
  *
  *  The port installs the terminal owner in `syncRop2SurfaceTransitions`
- *  (src/packs/rop2/host/frame-loop.js), which runs after the slice's
+ *  (src/packs/rop2/adapters/frame-loop.js), which runs after the slice's
  *  gameover.tick and before the transition repaint. This test runs that real
  *  host lane plus the real `ensureRop2GameOverMount` against the real gameover
  *  adapter and painter over the shipped assets: the transition slice mounts,
@@ -283,7 +283,7 @@ test('S19-23: the op15 slice mounts and paints gameover frame 0; the next slice 
  *  shadows a zone behind it.
  *
  *  The port builds the ani scan list in the real `rop2WorldObjects` host
- *  function (src/packs/rop2/host/world-input.js). This test runs that host
+ *  function (src/packs/rop2/adapters/world-input.js). This test runs that host
  *  lane and the committed tap pipeline (`resolveWorldTapRoP2`) over the shipped scene-9
  *  data: sprite 4 (`sno/SPR_NO_10`, x111/y183) at action 3 has the runtime
  *  tuple (colX -1, colY -69, colW 24, colH 50), i.e. world (110,114,24,50).

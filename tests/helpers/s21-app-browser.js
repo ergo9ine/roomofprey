@@ -44,12 +44,12 @@ export async function appBrowser(t, { holdBoot = false, extraProbe = '' } = {}) 
         if (namespace?.[name] !== undefined) globalThis[name] = namespace[name];
       }
     }).catch(() => {});
-    bridge('/src/packs/rop1/core/vm.js', ['GameSession']);
-    bridge('/src/packs/rop1/core/native-notebook-color.js', ['trackNativeNotebookColor']);
-    bridge('/src/packs/rop1/core/player-actions.js', ['isRoomIdle', 'openTransferSlot']);
+    bridge('/src/packs/rop1/application/vm.js', ['GameSession']);
+    bridge('/src/packs/rop1/domain/native-notebook-color.js', ['trackNativeNotebookColor']);
+    bridge('/src/packs/rop1/application/player-actions.js', ['isRoomIdle', 'openTransferSlot']);
     bridge('/src/resources/assets.js', ['groupChildren']);
-    bridge('/src/packs/rop1/ui/native-title-menu.js', ['createNativeTitleMenu']);
-    bridge('/src/packs/rop1/ui/native-secondary-menu.js', ['OPTION_FPS']);
+    bridge('/src/packs/rop1/presentation/ui/native-title-menu.js', ['createNativeTitleMenu']);
+    bridge('/src/packs/rop1/presentation/ui/native-secondary-menu.js', ['OPTION_FPS']);
 
     const normalizeProbe = source => source.replace(
       /\bimport\s*\(\s*(['"])\.\/([^'"]*)\1\s*\)/g,

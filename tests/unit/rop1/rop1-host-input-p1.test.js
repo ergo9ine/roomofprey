@@ -1,42 +1,42 @@
 // Consolidated unit suite (18 source files): tests/unit/rop1/rop1-host-input-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { choiceRequestFor, isUnconfirmedChoiceSnapshot, shortMenuLeafFor } from '../../../src/packs/rop1/core/native-choice-host.js';
-import { trackNativeNotebookColor } from '../../../src/packs/rop1/core/native-notebook-color.js';
-import { clearUse, isRoomIdle, movePlayerCursor, NativeCursorInput, pickUseSlot, resetUseActor, resolveSceneLayout, unlockedCharacters } from '../../../src/packs/rop1/core/player-actions.js';
+import { choiceRequestFor, isUnconfirmedChoiceSnapshot, shortMenuLeafFor } from '../../../src/packs/rop1/domain/native-choice-state.js';
+import { trackNativeNotebookColor } from '../../../src/packs/rop1/domain/native-notebook-color.js';
+import { clearUse, isRoomIdle, movePlayerCursor, NativeCursorInput, pickUseSlot, resetUseActor, resolveSceneLayout, unlockedCharacters } from '../../../src/packs/rop1/application/player-actions.js';
 import * as registry from '../../../src/game/registry.js';
 import { decodeFunctionChunk } from '../../../src/platform/classic/script.js';
 import { getSwitchEvent, insertItem, setSwitchChar, setSwitchKeyword } from '../../../src/platform/classic/state.js';
-import { GameHaltError, GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
-import { MiniGameSession } from '../../../src/packs/rop1/minigames/session.js';
-import { getCursorDryMotCount, setCursorDryMotCount } from '../../../src/packs/rop1/minigames/steam.js';
-import { creditsPlan } from '../../../src/packs/rop1/render/native-credits.js';
-import { describeCursor } from '../../../src/packs/rop1/render/native-cursor.js';
-import { buildCharacterOverviewOps, buildKeywordOverviewOps, buildOptionsOverviewOps, captureCharLeafForOverview, captureKeywordLeafForOverview, initOverviewPresentation, overviewFullInitialize, overviewKeyboardTabChange } from '../../../src/packs/rop1/render/native-menu-overview.js';
-import { describeNativeMenuDraw, paintNativeMenu, validateNativeMenuAssets } from '../../../src/packs/rop1/render/native-menu.js';
+import { GameHaltError, GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { MiniGameSession } from '../../../src/packs/rop1/domain/minigames/session.js';
+import { getCursorDryMotCount, setCursorDryMotCount } from '../../../src/packs/rop1/domain/minigames/steam.js';
+import { creditsPlan } from '../../../src/packs/rop1/presentation/render/native-credits.js';
+import { describeCursor } from '../../../src/packs/rop1/presentation/render/native-cursor.js';
+import { buildCharacterOverviewOps, buildKeywordOverviewOps, buildOptionsOverviewOps, captureCharLeafForOverview, captureKeywordLeafForOverview, initOverviewPresentation, overviewFullInitialize, overviewKeyboardTabChange } from '../../../src/packs/rop1/presentation/render/native-menu-overview.js';
+import { describeNativeMenuDraw, paintNativeMenu, validateNativeMenuAssets } from '../../../src/packs/rop1/presentation/render/native-menu.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { viewportGeometry } from '../../../src/platform/classic/viewport.js';
 import { bgmAudio, groupChildren, loadManifest } from '../../../src/resources/assets.js';
 import { getItemDsc, getItemName, getProfileName, getProfileSex, getProfileSkill, loadCatalogs } from '../../../src/resources/catalogs.js';
 import { getLinkedText, loadLinkedText } from '../../../src/resources/linked-text.js';
 import { loadSprites } from '../../../src/resources/sprites.js';
-import { fingerprintOf, loadGame, saveGame, slotKey } from '../../../src/packs/rop1/core/saves.js';
-import { createBusyFrame, installBusyFrameInput } from '../../../src/packs/rop1/ui/busy-frame.js';
-import { isOrdinaryPopupAckEvent } from '../../../src/packs/rop1/ui/native-acquisition.js';
-import { createNativeChoice } from '../../../src/packs/rop1/ui/native-choice.js';
-import { createNativeCredits } from '../../../src/packs/rop1/ui/native-credits.js';
-import { createNativeGameOver } from '../../../src/packs/rop1/ui/native-gameover.js';
-import { choiceTabAvailable, createNativeMenu, inCancel, inOverviewContent, menuQueueEntryValid, overviewTabAt, popupAt, resolveMenuAction, slotAt } from '../../../src/packs/rop1/ui/native-menu.js';
-import { isPhoneKeyEvent } from '../../../src/packs/rop1/ui/native-phone-keys.js';
-import * as quick from '../../../src/packs/rop1/ui/native-quicksave.js';
-import { advanceOwner, buildCharacterRows, characterDetailKey, characterListKey, createCharacterDetail, createCharacterList, createHelpMenu, createKeywordDetail, createKeywordMenu, createMenuOwner, createOptionsMenu, createQuitMenu, keywordDetailKey, keywordKey, restampState } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
-import { createNativeTitleMenu, isNativeActivatableTarget, keyForEvent, mountNativeTitleMenu } from '../../../src/packs/rop1/ui/native-title-menu.js';
-import { decideCheckpointContinue, decideNoCheckpointContinue } from '../../../src/packs/rop1/ui/native-title-transaction.js';
+import { fingerprintOf, loadGame, saveGame, slotKey } from '../../../src/packs/rop1/application/saves.js';
+import { createBusyFrame, installBusyFrameInput } from '../../../src/packs/rop1/presentation/ui/busy-frame.js';
+import { isOrdinaryPopupAckEvent } from '../../../src/packs/rop1/presentation/ui/native-acquisition.js';
+import { createNativeChoice } from '../../../src/packs/rop1/presentation/ui/native-choice.js';
+import { createNativeCredits } from '../../../src/packs/rop1/presentation/ui/native-credits.js';
+import { createNativeGameOver } from '../../../src/packs/rop1/presentation/ui/native-game-over.js';
+import { choiceTabAvailable, createNativeMenu, inCancel, inOverviewContent, menuQueueEntryValid, overviewTabAt, popupAt, resolveMenuAction, slotAt } from '../../../src/packs/rop1/presentation/ui/native-menu.js';
+import { isPhoneKeyEvent } from '../../../src/packs/rop1/presentation/ui/native-phone-keys.js';
+import * as quick from '../../../src/packs/rop1/presentation/ui/native-quick-save.js';
+import { advanceOwner, buildCharacterRows, characterDetailKey, characterListKey, createCharacterDetail, createCharacterList, createHelpMenu, createKeywordDetail, createKeywordMenu, createMenuOwner, createOptionsMenu, createQuitMenu, keywordDetailKey, keywordKey, restampState } from '../../../src/packs/rop1/presentation/ui/native-secondary-menu.js';
+import { createNativeTitleMenu, isNativeActivatableTarget, keyForEvent, mountNativeTitleMenu } from '../../../src/packs/rop1/presentation/ui/native-title-menu.js';
+import { decideCheckpointContinue, decideNoCheckpointContinue } from '../../../src/packs/rop1/presentation/ui/native-title-transaction.js';
 import { extractRoomHost, loadRoomModules, makeRoomHost } from '../../../tools/rop-audit/rop1-room-effects-fast-audit.mjs';
-import { createAudioOwner } from '../../../src/packs/rop1/host/audio.js';
-import { createPlacedSpriteTracker, createPortraitTracker } from '../../../src/packs/rop1/host/dialogue-reveal.js';
-import { eventZoneTapDecision } from '../../../src/packs/rop1/host/world-input.js';
+import { createAudioOwner } from '../../../src/packs/rop1/adapters/audio.js';
+import { createPlacedSpriteTracker, createPortraitTracker } from '../../../src/packs/rop1/adapters/dialogue-reveal.js';
+import { eventZoneTapDecision } from '../../../src/packs/rop1/adapters/world-input.js';
 import { miniHost } from '../../helpers/s21-mini-host.js';
 import { createRop1HostContext, disposeRop1HostContext, makeStubRenderer, readRop1HostFile, settle } from '../../helpers/rop1-host-test-harness.js';
 import { makeS05Host } from '../../helpers/s05-input-host.js';
@@ -576,7 +576,7 @@ test('Approved ROP1-B135 (S12-01): pending-choice shortcut empty CharMenu leaf a
 test('Approved ROP1-B135 (S12-01): marker hygiene in the Pack-1 secondary lane and native CharMenu_KeyPressed words', {
   skip: !existsSync(elfPath) && 'Original Pack1 ELF unavailable',
 }, () => {
-  const secondaryLane = readRop1HostFile('src/packs/rop1/host/menus-secondary.js');
+  const secondaryLane = readRop1HostFile('src/packs/rop1/adapters/menus-secondary.js');
   assert.match(secondaryLane, /\/\/\s*Approved ROP1-B135 \(S12-01\):/);
   assert.doesNotMatch(secondaryLane, /ORIGINAL-BUG\s+S12-01/);
   assert.doesNotMatch(secondaryLane, /code\s*=\s*52/);
@@ -1071,7 +1071,7 @@ test('ROP1-B69: mismatched class release preserves fast-motion visuals and key h
   try {
     await __suiteDescribe("rop1-asset-timeout", async () => {
 const root = resolve(__TESTS_DIR, '..');
-const bootLane = readRop1HostFile('src/packs/rop1/host/boot.js');
+const bootLane = readRop1HostFile('src/packs/rop1/adapters/boot.js');
 
 function canvasStub() {
   const context = {
@@ -1792,7 +1792,7 @@ test('keyboard transfer retires a pending Cancel point before the old CharSel Re
 });
 
 test('actual positioned row and scrollbar callbacks carry different logical zones', async () => {
-  const { mountNativeMenuLayer } = await import("../../../src/packs/rop1/ui/native-menu.js");
+  const { mountNativeMenuLayer } = await import("../../../src/packs/rop1/presentation/ui/native-menu.js");
   const uiFixture = readFileSync(resolve(root, "tests/unit/rop1/native-menu.test.js"), 'utf8');
   const start = uiFixture.indexOf('function stubDoc() {'), end = uiFixture.indexOf('\nfunction menuHost(', start);
   const stubDoc = new Function('return (' + uiFixture.slice(start, end) + ')')();

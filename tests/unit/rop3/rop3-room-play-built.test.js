@@ -1,9 +1,9 @@
 // Consolidated unit suite (1 source file): tests/unit/rop3/rop3-room-play-built.test.js
 import { ROP3_PACK } from '../../../src/game/registry.js';
-import { cursorInitRoP3, resolveRoP3WorldInput, rop3MapViewRect, spriteCollisionRectRoP3, worldToScreenRoP3 } from '../../../src/packs/rop3/core/cursor.js';
-import { loadRoP3Scenario, spriteName } from '../../../src/packs/rop3/core/scenario.js';
-import { RoP3GameSession, rop3ScreenEffectFrames } from '../../../src/packs/rop3/core/vm.js';
-import { parseSpriteRecord3 } from '../../../src/packs/rop3/render/sprite.js';
+import { cursorInitRoP3, resolveRoP3WorldInput, rop3MapViewRect, spriteCollisionRectRoP3, worldToScreenRoP3 } from '../../../src/packs/rop3/domain/cursor.js';
+import { loadRoP3Scenario, spriteName } from '../../../src/packs/rop3/domain/scenario.js';
+import { RoP3GameSession, rop3ScreenEffectFrames } from '../../../src/packs/rop3/application/vm.js';
+import { parseSpriteRecord3 } from '../../../src/packs/rop3/presentation/render/sprite.js';
 import { vmHash, vmSourceFiles } from '../../fixtures/lib/vm-hash.mjs';
 import { MANIFEST_FILE, MAPS_FILE } from '../../fixtures/rop3-routes/chain-paths.mjs';
 import assert from 'node:assert/strict';

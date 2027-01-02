@@ -34,30 +34,30 @@ import { join } from 'node:path';
 import { loadManifest, siteBaseFromUrl } from '../../../src/resources/assets.js';
 import { BoundedAssetCache } from '../../../src/platform/adapters/resource-scope.js';
 import { ROP2_PACK } from '../../../src/game/packs/rop2-pack.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
-import { loadRoP2Scenario } from '../../../src/packs/rop2/core/scenario.js';
-import { loadRoP2Content } from '../../../src/packs/rop2/resources/catalogs.js';
-import { loadRoP2Sprites } from '../../../src/packs/rop2/resources/sprites.js';
+import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
+import { loadRoP2Content } from '../../../src/packs/rop2/domain/data/catalogs.js';
+import { loadRoP2Sprites } from '../../../src/packs/rop2/domain/data/sprites.js';
 import {
   createRoP2PatchPolicy,
   getActiveRoP2PatchPolicy,
   setActiveRoP2PatchPolicy,
-} from '../../../src/packs/rop2/core/patches/policy.js';
+} from '../../../src/packs/rop2/domain/patches/policy.js';
 import {
   advanceAudio,
   applyVolumeOption,
   initialAudioState,
   BGM_RECORD_NAMES,
   SFX_RECORD_NAMES,
-} from '../../../src/packs/rop2/core/audio.js';
-import { OPTION_DEFAULTS } from '../../../src/packs/rop2/core/options.js';
-import { PACK2_NATIVE_RANDOM_INITIAL } from '../../../src/packs/rop2/core/native-random.js';
-import { rop2SkyHoldByte } from '../../../src/packs/rop2/core/sky.js';
-import { parseSpriteRecord } from '../../../src/packs/rop2/render/sprite.js';
+} from '../../../src/packs/rop2/application/audio.js';
+import { OPTION_DEFAULTS } from '../../../src/packs/rop2/domain/options.js';
+import { PACK2_NATIVE_RANDOM_INITIAL } from '../../../src/packs/rop2/domain/native-random.js';
+import { rop2SkyHoldByte } from '../../../src/packs/rop2/domain/sky.js';
+import { parseSpriteRecord } from '../../../src/packs/rop2/presentation/render/sprite.js';
 import {
   createEvtSprResolver,
   createFocusLineResolver,
-} from '../../../src/packs/rop2/render/effects.js';
+} from '../../../src/packs/rop2/presentation/render/effects.js';
 
 export const PACK2_DRIVER_WIDTH = 240;
 export const PACK2_DRIVER_HEIGHT = 400;
@@ -248,7 +248,7 @@ async function readJsonAsset(root, name) {
 }
 
 /** Load the staged pack-2 JSON set through the genuine product loaders
- *  (mirrors `createRoP2Boot` in src/packs/rop2/host/boot.js). */
+ *  (mirrors `createRoP2Boot` in src/packs/rop2/adapters/boot.js). */
 async function loadStagedAssets(root) {
   const [manifestJson, mapsJson, spritesJson, contentJson] = await Promise.all([
     readJsonAsset(root, 'manifest.json'),

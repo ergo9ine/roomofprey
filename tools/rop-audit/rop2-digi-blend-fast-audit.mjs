@@ -141,7 +141,7 @@ export async function runDigiBlendAudit(root, { originalRoot = root, measureSour
     assert.equal(native.read(va, 4).readUInt32LE(), word, `Reviewed native pixel leaf @${va.toString(16)}`);
   }
   const load = (p) => import(pathToFileURL(resolve(root, p)).href);
-  const [rules, painter] = await Promise.all([load('src/packs/rop2/core/minigames/index.js'), load('src/packs/rop2/render/minigame.js')]);
+  const [rules, painter] = await Promise.all([load('src/packs/rop2/application/minigames/index.js'), load('src/packs/rop2/presentation/render/minigame.js')]);
   const manifest = JSON.parse(readFileSync(resolve(root, 'public/assets2/manifest.json'), 'utf8'));
   const byId = new Map(manifest.images.map((im) => [im.id, im])), art = { images: {} }, checks = [], samples = [];
   const row = (id, scope) => { const r = { id, scope, cases: 0, mismatches: 0, differing_pixels: 0, by_backdrop: {} }; checks.push(r); return r; };

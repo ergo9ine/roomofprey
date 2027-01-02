@@ -1,7 +1,7 @@
 // Consolidated unit suite (1 source file): tests/unit/rop3/rop3-keyword-list-model.test.js
-import { ROP3_COLLMAIN_ROUTES } from '../../../src/packs/rop3/render/collection.js';
-import { acquireKeywordSwitch, bits2Get, bits2Set, keywordIdsByStateTier } from '../../../src/packs/rop3/resources/catalogs.js';
-import { rop3MenuEntryAllows } from '../../../src/packs/rop3/ui/menu.js';
+import { ROP3_COLLMAIN_ROUTES } from '../../../src/packs/rop3/presentation/render/collection.js';
+import { acquireKeywordSwitch, bits2Get, bits2Set, keywordIdsByStateTier } from '../../../src/packs/rop3/domain/data/catalogs.js';
+import { rop3MenuEntryAllows } from '../../../src/packs/rop3/presentation/ui/menu.js';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';

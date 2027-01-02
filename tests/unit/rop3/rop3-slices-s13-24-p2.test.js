@@ -1,10 +1,10 @@
 // Consolidated unit suite (12 source files): tests/unit/rop3/rop3-slices-s13-24-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP3_PACK } from '../../../src/game/registry.js';
-import { bgmSrc, createRoP3AudioAdapter, SFX_ID_MAX, sfxSrc } from '../../../src/packs/rop3/core/audio-policy.js';
-import { classifyRoP3Effect, createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
-import { FAIL_SWITCH, SUC_SWITCH } from '../../../src/packs/rop3/core/minigames/contract.js';
-import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
+import { bgmSrc, createRoP3AudioAdapter, SFX_ID_MAX, sfxSrc } from '../../../src/packs/rop3/application/audio-policy.js';
+import { classifyRoP3Effect, createRoP3Boot } from '../../../src/packs/rop3/adapters/boot.js';
+import { FAIL_SWITCH, SUC_SWITCH } from '../../../src/packs/rop3/domain/minigames/contract.js';
+import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/domain/patches/policy.js';
 import {
   createRoP3PlayClock,
   encodeProfileSave,
@@ -14,19 +14,19 @@ import {
   playtimeStartRoP3,
   PROFILE_SAVE_BYTES,
   RUN_SAVE_BYTES,
-} from '../../../src/packs/rop3/core/saves.js';
-import { loadRoP3Scenario } from '../../../src/packs/rop3/core/scenario.js';
-import { getSwitchEventRop3, setSwitchEventRop3 } from '../../../src/packs/rop3/core/state.js';
-import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
-import { createGmUiMachine, createPaperMachine } from '../../../src/packs/rop3/render/menu.js';
-import { createRoP3OptState, rop3OptKey, rop3OptOpenSub } from '../../../src/packs/rop3/render/optmenu.js';
-import * as startconfirm from '../../../src/packs/rop3/render/startconfirm.js';
-import { loadTouchLayouts } from '../../../src/packs/rop3/resources/touch-layout.js';
-import { ROP3_KEYS } from '../../../src/packs/rop3/ui/frames.js';
-import { createRoP3TitleAdapter } from '../../../src/packs/rop3/ui/index.js';
-import { createYesNo, keyYesNo } from '../../../src/packs/rop3/ui/popup.js';
-import { SAVE_STEP } from '../../../src/packs/rop3/ui/quicksave.js';
-import { createRoP3SavesAdapter, projectProfileSave } from '../../../src/packs/rop3/ui/saves.js';
+} from '../../../src/packs/rop3/domain/saves.js';
+import { loadRoP3Scenario } from '../../../src/packs/rop3/domain/scenario.js';
+import { getSwitchEventRop3, setSwitchEventRop3 } from '../../../src/packs/rop3/domain/state.js';
+import { RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
+import { createGmUiMachine, createPaperMachine } from '../../../src/packs/rop3/presentation/render/menu.js';
+import { createRoP3OptState, rop3OptKey, rop3OptOpenSub } from '../../../src/packs/rop3/presentation/render/option-menu.js';
+import * as startconfirm from '../../../src/packs/rop3/presentation/render/start-confirm.js';
+import { loadTouchLayouts } from '../../../src/packs/rop3/domain/data/touch-layout.js';
+import { ROP3_KEYS } from '../../../src/packs/rop3/presentation/ui/frames.js';
+import { createRoP3TitleAdapter } from '../../../src/packs/rop3/presentation/ui/index.js';
+import { createYesNo, keyYesNo } from '../../../src/packs/rop3/presentation/ui/popup.js';
+import { SAVE_STEP } from '../../../src/packs/rop3/presentation/ui/quick-save.js';
+import { createRoP3SavesAdapter, projectProfileSave } from '../../../src/packs/rop3/presentation/ui/saves.js';
 import { bootPack3 } from '../../helpers/rop3-boot-fixture.js';
 import {
   createRop3HostContext,
@@ -1327,7 +1327,7 @@ test('S15-02 GameInit attaches page 8 as well', () => {
  *
  *  Every expectation is re-derived from the APK's guest libroomofprey3.arm32
  *  (see the per-test address comments) and driven through the production
- *  modules: src/packs/rop3/core/audio-policy.js, plus exact AST slices of src/app.js's host
+ *  modules: src/packs/rop3/application/audio-policy.js, plus exact AST slices of src/app.js's host
  *  closures (drainRoP3Audio / applyRoP3RunLanding / resolveRoP3Minigame /
  *  rop3GameSlice / rop3OnAppShow) with a real RoP3GameSession where the
  *  finding names the host. No scratch/ file is read.

@@ -91,7 +91,7 @@ export async function runShakeAudit(root, output, nativePath = null, maskPath = 
   const controls = [];
   for (const [name, path, from, to] of [
     ['omitted_renderer_delivery', 'tests/helpers/legacy-canvas2d-renderer.js', 'if (showMap.nativeShake) {', 'if (false && showMap.nativeShake) {'],
-    ['late_last_offset', 'src/packs/rop1/core/vm.js', 'if (this.gamePack.id === 1) { shake.dx = 0; shake.dy = 0; }', 'if (false) { shake.dx = 0; shake.dy = 0; }'],
+    ['late_last_offset', 'src/packs/rop1/application/vm.js', 'if (this.gamePack.id === 1) { shake.dx = 0; shake.dy = 0; }', 'if (false) { shake.dx = 0; shake.dy = 0; }'],
   ]) {
     const source = readFileSync(resolve(root,path),'utf8'); assert.equal(source.split(from).length,2);
     const code = `import assert from 'node:assert/strict';import {registerHooks} from 'node:module';import {readFileSync} from 'node:fs';

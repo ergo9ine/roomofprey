@@ -14,7 +14,7 @@ export async function frameBrowser(t) {
   const page = await browser.newPage();
   await page.route('http://s21.test/**', route => {
     const path = new URL(route.request().url()).pathname;
-    if (['/src/packs/rop1/ui/busy-frame.js', '/src/packs/rop1/ui/native-overlay-scale.js'].includes(path)) {
+    if (['/src/packs/rop1/presentation/ui/busy-frame.js', '/src/packs/rop1/presentation/ui/native-overlay-scale.js'].includes(path)) {
       return route.fulfill({ contentType: 'text/javascript',
         body: readFileSync(new URL(`../..${path}`, import.meta.url), 'utf8') });
     }
@@ -29,7 +29,7 @@ export async function frameBrowser(t) {
   });
   await page.goto('http://s21.test/');
   await page.evaluate(async () => {
-    const { createBusyFrame, installBusyFrameInput } = await import('/src/packs/rop1/ui/busy-frame.js');
+    const { createBusyFrame, installBusyFrameInput } = await import('/src/packs/rop1/presentation/ui/busy-frame.js');
     const canvas = globalThis.document.querySelector('#game');
     globalThis.effects = [];
     globalThis.frame = createBusyFrame();

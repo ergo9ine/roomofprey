@@ -5,10 +5,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { createFrameHost, BaseFrame } from '../../src/packs/rop4/ui/framehost.js';
-import { createGameHud } from '../../src/packs/rop4/ui/frames/gamehud.js';
-import { isItemCursor4, changeCursor4, changeHandCursor4 } from '../../src/packs/rop4/core/cursor-type.js';
-import { createUiStrings } from '../../src/packs/rop4/ui/uitext.js';
+import { createFrameHost, BaseFrame } from '../../src/packs/rop4/presentation/ui/frame-controller.js';
+import { createGameHud } from '../../src/packs/rop4/presentation/ui/frames/game-hud.js';
+import { isItemCursor4, changeCursor4, changeHandCursor4 } from '../../src/packs/rop4/domain/cursor-type.js';
+import { createUiStrings } from '../../src/packs/rop4/presentation/ui/ui-text.js';
 import { nodeAssets, uiStringsDoc, ROOT } from './rop4-ui-assets.js';
 import { firstDiff } from './rop4-ui-host.js';
 

@@ -28,12 +28,12 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { ROP4_PACK } from '../../../src/game/packs/rop4-pack.js';
-import { buildObjectTables4 } from '../../../src/packs/rop4/core/object-state.js';
-import { loadRoP4Scenario } from '../../../src/packs/rop4/core/scenario.js';
-import { RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { createRoP4PatchPolicy } from '../../../src/packs/rop4/core/patches/policy.js';
-import { loadRoP4Content } from '../../../src/packs/rop4/resources/catalogs.js';
-import { loadRoP4TextBanks } from '../../../src/packs/rop4/resources/text-banks.js';
+import { buildObjectTables4 } from '../../../src/packs/rop4/domain/object-state.js';
+import { loadRoP4Scenario } from '../../../src/packs/rop4/domain/scenario.js';
+import { RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
+import { createRoP4PatchPolicy } from '../../../src/packs/rop4/domain/patches/policy.js';
+import { loadRoP4Content } from '../../../src/packs/rop4/domain/data/catalogs.js';
+import { loadRoP4TextBanks } from '../../../src/packs/rop4/domain/data/text-banks.js';
 
 export const PACK4_SCREEN_WIDTH = 400;
 export const PACK4_SCREEN_HEIGHT = 240;

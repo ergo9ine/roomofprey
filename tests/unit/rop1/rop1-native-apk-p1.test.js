@@ -1,26 +1,26 @@
 // Consolidated unit suite (14 source files): tests/unit/rop1/rop1-native-apk-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { createPack1NativeRandom } from '../../../src/packs/rop1/core/native-random.js';
-import { combineItems, disassembleItem, hitTest, inspectAt, isRoomIdle, movePlayerCursor, NativeCursorInput, resolveSceneLayout, transferItemTo, tryRoomEdge, useItemOn, useTransferredItemOn } from '../../../src/packs/rop1/core/player-actions.js';
+import { createPack1NativeRandom } from '../../../src/packs/rop1/domain/native-random.js';
+import { combineItems, disassembleItem, hitTest, inspectAt, isRoomIdle, movePlayerCursor, NativeCursorInput, resolveSceneLayout, transferItemTo, tryRoomEdge, useItemOn, useTransferredItemOn } from '../../../src/packs/rop1/application/player-actions.js';
 import { ROP1_PACK, ROP2_PACK, ROP3_PACK, ROP4_PACK, ROP5_PACK, ROP6_PACK } from '../../../src/game/registry.js';
-import { mapSpriteDraws } from '../../../src/packs/rop1/host/dialogue-reveal.js';
+import { mapSpriteDraws } from '../../../src/packs/rop1/adapters/dialogue-reveal.js';
 import { decodeFunctionChunk, parseConditionChunk } from '../../../src/platform/classic/script.js';
-import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
-import { installRop2HostStack } from '../../../src/packs/rop2/host/stack.js';
-import { createRop4InputBridge } from '../../../src/packs/rop4/host/input-bridge.js';
+import { createRop2HostState } from '../../../src/packs/rop2/adapters/state.js';
+import { installRop2HostStack } from '../../../src/packs/rop2/adapters/stack.js';
+import { createRop4InputBridge } from '../../../src/packs/rop4/adapters/input-bridge.js';
 import { createHostShell, isPrimaryPointerButton } from '../../../src/platform/shell/host-shell.js';
 import { getSwitchEvent, getSwitchKeyword, insertItem, setSwitchChar, setSwitchEvent } from '../../../src/platform/classic/state.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { APPROVED_POPUP_TEXT_OVERRIDES, INSTRUCTION_TEXTS } from '../../../src/packs/rop1/minigames/constants.js';
-import { createMiniGameController } from '../../../src/packs/rop1/minigames/controller.js';
-import { layoutMiniPopupText, paintMiniPopup } from '../../../src/packs/rop1/minigames/popup.js';
-import { MiniGameSession } from '../../../src/packs/rop1/minigames/session.js';
-import { mountMiniGame } from '../../../src/packs/rop1/minigames/view.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { APPROVED_POPUP_TEXT_OVERRIDES, INSTRUCTION_TEXTS } from '../../../src/packs/rop1/domain/minigames/constants.js';
+import { createMiniGameController } from '../../../src/packs/rop1/presentation/minigames/controller.js';
+import { layoutMiniPopupText, paintMiniPopup } from '../../../src/packs/rop1/domain/minigames/popup.js';
+import { MiniGameSession } from '../../../src/packs/rop1/domain/minigames/session.js';
+import { mountMiniGame } from '../../../src/packs/rop1/presentation/minigames/view.js';
 import { invertCountForSnapshot } from '../../../src/platform/classic/background.js';
-import { describeCursor } from '../../../src/packs/rop1/render/native-cursor.js';
+import { describeCursor } from '../../../src/packs/rop1/presentation/render/native-cursor.js';
 import { planHudForSnapshot, ROP1_HUD_DESCRIPTOR } from '../../../src/platform/classic/native-hud.js';
-import { nativePlacedSpriteOrder } from '../../../src/packs/rop1/core/native-placed-order.js';
+import { nativePlacedSpriteOrder } from '../../../src/packs/rop1/domain/native-placed-order.js';
 import { flashlightRadiusFor, titleBannerPlan } from '../../../src/platform/classic/scene-plan.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { dialogueLayout, effectImagePlacement, overlayForSnapshot, portraitPlacement, STANDARD_BORDER, STANDARD_FILL_ALPHA } from '../../../src/platform/classic/scene.js';
@@ -910,7 +910,7 @@ test('Approved ROP1-B138 (S04-02): maps 101/102 chained events, flash/shake/fade
   }
 
   // Marker hygiene in src/game/vm.js.
-  const vmSrc = fs.readFileSync(new URL('../src/packs/rop1/core/vm.js', __TESTS_URL), 'utf8');
+  const vmSrc = fs.readFileSync(new URL('../src/packs/rop1/application/vm.js', __TESTS_URL), 'utf8');
   const markers = vmSrc.match(/\/\/ Approved ROP1-B138 \(S04-02\):/g) ?? [];
   assert.equal(markers.length, 2, 'both case 41 and case 45 carry the Approved ROP1-B138 (S04-02) marker');
   assert.doesNotMatch(vmSrc, /ORIGINAL-BUG\s+S04-02/);
@@ -1424,7 +1424,7 @@ test('Approved ROP1-B144 (S01-V01): packs 2-6, other maps/chunks, deserialize, a
   assert.deepEqual(Array.from(restored.funcQueue[0].instructions[0].operands), [6, 8]);
 
   // Marker hygiene in src/game/vm.js.
-  const vmSrc = readFileSync(new URL('../src/packs/rop1/core/vm.js', __TESTS_URL), 'utf8');
+  const vmSrc = readFileSync(new URL('../src/packs/rop1/application/vm.js', __TESTS_URL), 'utf8');
   assert.match(vmSrc, /\/\/ Approved ROP1-B144 \(S01-V01\):/);
   assert.doesNotMatch(vmSrc, /ORIGINAL-BUG\s+S01-V01/);
 });
@@ -1637,7 +1637,7 @@ test('Approved ROP1-B346 (S04-V01): real map 115 keyword-68 popup sits over blac
 });
 
 test('Approved ROP1-B346 (S04-V01): marker hygiene in src/game/vm.js', () => {
-  const vmSrc = fs.readFileSync(new URL('../src/packs/rop1/core/vm.js', __TESTS_URL), 'utf8');
+  const vmSrc = fs.readFileSync(new URL('../src/packs/rop1/application/vm.js', __TESTS_URL), 'utf8');
   const markers = vmSrc.match(/\/\/ Approved ROP1-B346 \(S04-V01\):/g) ?? [];
   assert.equal(markers.length, 2, 'both case 41 and case 45 carry the Approved ROP1-B346 (S04-V01) marker');
   const b138 = vmSrc.match(/\/\/ Approved ROP1-B138 \(S04-02\):/g) ?? [];

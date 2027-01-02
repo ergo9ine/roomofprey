@@ -45,7 +45,7 @@ import {
   composeKoreanGlyphBytes, ksIndexForPair,
   KS_COUNT, KS_LEAD_MIN, KS_LEAD_MAX, KS_TRAIL_MIN, KS_TRAIL_MAX,
 } from '../src/platform/classic/font.js';
-import { rop2NormalizeHfkRows } from '../src/packs/rop2/render/font.js';
+import { rop2NormalizeHfkRows } from '../src/packs/rop2/presentation/render/font.js';
 import { sha256Hex as sha, stripHnfContainer } from './lib/extract-common.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

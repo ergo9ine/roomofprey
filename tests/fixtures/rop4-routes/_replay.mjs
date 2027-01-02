@@ -51,13 +51,13 @@
  */
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { loadRoP4Scenario, decodeRoP4Function } from '../../../src/packs/rop4/core/scenario.js';
-import { RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { TRIGGER_ENTRY } from '../../../src/packs/rop1/core/vm.js';
+import { loadRoP4Scenario, decodeRoP4Function } from '../../../src/packs/rop4/domain/scenario.js';
+import { RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
+import { TRIGGER_ENTRY } from '../../../src/packs/rop1/application/vm.js';
 import { getSwitchEnd } from '../../../src/platform/classic/profile.js';
-import { ROP4_ENDING_LAYOUT, setSwitchSelect4 } from '../../../src/packs/rop4/core/state.js';
+import { ROP4_ENDING_LAYOUT, setSwitchSelect4 } from '../../../src/packs/rop4/domain/state.js';
 import { setSwitchEvent } from '../../../src/platform/classic/state.js';
-import { gainItem4, selectItem4 } from '../../../src/packs/rop4/core/inventory.js';
+import { gainItem4, selectItem4 } from '../../../src/packs/rop4/domain/inventory.js';
 
 const ROUTE_DIR = fileURLToPath(new URL('.', import.meta.url));
 const SCENARIO_FILE = fileURLToPath(new URL('../rop4-scenario/scenario.json', import.meta.url));

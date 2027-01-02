@@ -16,15 +16,15 @@ import {
   diffDrawLists as harnessDiffDrawLists,
   runAuditSurfaces,
 } from '../../../tools/rop-audit/rop1-fb565-harness.mjs';
-import { diffDrawLists } from '../../../src/packs/rop1/render/draw-list.js';
+import { diffDrawLists } from '../../../src/packs/rop1/presentation/render/draw-list.js';
 import {
   G6_DISPLAY,
   R5_DISPLAY,
   RGB565_DISPLAY_LUT,
   Rop1Fb565,
   pack565,
-} from '../../../src/packs/rop1/render/fb565.js';
-import { createPatchPolicy } from '../../../src/packs/rop1/core/patches/policy.js';
+} from '../../../src/packs/rop1/presentation/render/fb565.js';
+import { createPatchPolicy } from '../../../src/packs/rop1/domain/patches/policy.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import {
   SCREEN5_LUT,

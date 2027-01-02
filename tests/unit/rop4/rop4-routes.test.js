@@ -2,16 +2,16 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { getSwitchEnd } from '../../../src/platform/classic/profile.js';
 import { getSwitchEvent } from '../../../src/platform/classic/state.js';
-import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/core/cond.js';
-import { condFuncRefs as __imp_0_condFuncRefs, resolveEvtIdx } from '../../../src/packs/rop4/core/events.js';
-import { tapAction4 } from '../../../src/packs/rop4/core/input.js';
-import { colAniOf, doorsOf, findOp80Targets, zonesOf } from '../../../src/packs/rop4/core/map-file.js';
-import { FUNCTION_WIDTHS_ROP4, ROP4_GEOMETRY } from '../../../src/packs/rop4/core/opcode.js';
-import { decodeRoP4Function, loadRoP4Scenario } from '../../../src/packs/rop4/core/scenario.js';
-import { decodeRoP4MapFile } from '../../../src/packs/rop4/core/scene.js';
-import { getSwitchSitu4, ROP4_ENDING_LAYOUT } from '../../../src/packs/rop4/core/state.js';
-import { ROP4_FUNCTION_ROUTES, ROP4_ROUTE_TABLE, RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { ROP4_ROW_LAYOUTS } from '../../../src/packs/rop4/resources/catalogs.js';
+import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/domain/cond.js';
+import { condFuncRefs as __imp_0_condFuncRefs, resolveEvtIdx } from '../../../src/packs/rop4/domain/events.js';
+import { tapAction4 } from '../../../src/packs/rop4/application/input.js';
+import { colAniOf, doorsOf, findOp80Targets, zonesOf } from '../../../src/packs/rop4/domain/map-file.js';
+import { FUNCTION_WIDTHS_ROP4, ROP4_GEOMETRY } from '../../../src/packs/rop4/domain/opcode.js';
+import { decodeRoP4Function, loadRoP4Scenario } from '../../../src/packs/rop4/domain/scenario.js';
+import { decodeRoP4MapFile } from '../../../src/packs/rop4/domain/scene.js';
+import { getSwitchSitu4, ROP4_ENDING_LAYOUT } from '../../../src/packs/rop4/domain/state.js';
+import { ROP4_FUNCTION_ROUTES, ROP4_ROUTE_TABLE, RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
+import { ROP4_ROW_LAYOUTS } from '../../../src/packs/rop4/domain/data/catalogs.js';
 import { drainSession, freshReplaySession, loadReplayScenario, loadRoute, replayEnding } from '../../fixtures/rop4-routes/_replay.mjs';
 import { deriveAll } from '../../fixtures/rop4-routes/derive.mjs';
 import assert from 'node:assert/strict';
@@ -543,7 +543,7 @@ test('rop4 endingscreen: fresh session starts with a clean latch (sanity)', () =
  * reaches credits. */
 
 test('rop4 endingscreen driver: 2-bit MSB slots land in the right bytes (19/9/35/36)', async () => {
-  const m = await import("../../../src/packs/rop4/render/endingscreen.js");
+  const m = await import("../../../src/packs/rop4/presentation/render/ending-screen.js");
   const drives = JSON.parse(fs.readFileSync(path.join(FIX, 'ending-drives.json'), 'utf8')).drives;
   assert.equal(drives.length, 4);
   for (const d of drives) {
@@ -570,7 +570,7 @@ test('rop4 endingscreen driver: 2-bit MSB slots land in the right bytes (19/9/35
 });
 
 test('rop4 endingscreen driver: death ending 19 runs gameover-hold -> unlock -> quicksave -> continue', async () => {
-  const m = await import("../../../src/packs/rop4/render/endingscreen.js");
+  const m = await import("../../../src/packs/rop4/presentation/render/ending-screen.js");
   const content = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets4', 'content.json'), 'utf8'));
   const screen = new m.RoP4EndingScreen({ endings: content.endings });
   assert.equal(screen.start({ endingId: 19, gameoverInChunk: true, creditsInChunk: false }), 'gameover-hold');
@@ -596,7 +596,7 @@ test('rop4 endingscreen driver: death ending 19 runs gameover-hold -> unlock -> 
 });
 
 test('rop4 endingscreen driver: death ending 9 latches slot byte 2 without neighbours', async () => {
-  const m = await import("../../../src/packs/rop4/render/endingscreen.js");
+  const m = await import("../../../src/packs/rop4/presentation/render/ending-screen.js");
   const content = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets4', 'content.json'), 'utf8'));
   const screen = new m.RoP4EndingScreen({ endings: content.endings });
   screen.start({ endingId: 9, gameoverInChunk: true, creditsInChunk: false });
@@ -610,7 +610,7 @@ test('rop4 endingscreen driver: death ending 9 latches slot byte 2 without neigh
 });
 
 test('rop4 endingscreen driver: ending 35 is the only drive that reaches credits', async () => {
-  const m = await import("../../../src/packs/rop4/render/endingscreen.js");
+  const m = await import("../../../src/packs/rop4/presentation/render/ending-screen.js");
   const content = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets4', 'content.json'), 'utf8'));
   assert.equal(m.creditsReachable(35, true), true);
   for (const id of [19, 9, 36]) assert.equal(m.creditsReachable(id, id === 35), false);
@@ -629,7 +629,7 @@ test('rop4 endingscreen driver: ending 35 is the only drive that reaches credits
 });
 
 test('rop4 endingscreen driver: ending 36 stamps flag192E and names no pixels', async () => {
-  const m = await import("../../../src/packs/rop4/render/endingscreen.js");
+  const m = await import("../../../src/packs/rop4/presentation/render/ending-screen.js");
   const content = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets4', 'content.json'), 'utf8'));
   assert.equal(content.endings[36].scene, 203, 'gallery tail fingerprinted, outside scene banks 0..171');
   const screen = new m.RoP4EndingScreen({ endings: content.endings });
@@ -647,7 +647,7 @@ test('rop4 endingscreen driver: ending 36 stamps flag192E and names no pixels', 
 });
 
 test('rop4 endingscreen driver: unlock is idempotent and all-40 raises mission 22', async () => {
-  const m = await import("../../../src/packs/rop4/render/endingscreen.js");
+  const m = await import("../../../src/packs/rop4/presentation/render/ending-screen.js");
   const st = m.createUnlockState();
   for (let id = 0; id < 40; id++) m.applyUnlock(st, id);
   assert.equal(st.mission22, true, 'all-40 loop @0x93000 -> SetMissionSwitch(22,1)');
@@ -666,7 +666,7 @@ test('rop4 endingscreen driver: unlock is idempotent and all-40 raises mission 2
  * opened: only ids, words, counts and counter arithmetic are asserted. */
 
 test('rop4 endingscreen gameover: binding is byte-pinned in the guest', async () => {
-  const m = await import("../../../src/packs/rop4/render/endingscreen.js");
+  const m = await import("../../../src/packs/rop4/presentation/render/ending-screen.js");
   assert.equal(m.ROP4_GAMEOVER_SPR_DEF_ID, 1535);
   assert.equal(m.ROP4_GAMEOVER_IMG_ID, 1499);
   assert.equal(m.ROP4_GAMEOVER_DEF_ASSET, 'df1535_0');
@@ -699,7 +699,7 @@ test('rop4 endingscreen gameover: binding is byte-pinned in the guest', async ()
 });
 
 test('rop4 endingscreen gameover: overlay resolves for reachable-and-draining endings 19 and 9', async () => {
-  const m = await import("../../../src/packs/rop4/render/endingscreen.js");
+  const m = await import("../../../src/packs/rop4/presentation/render/ending-screen.js");
   const content = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets4', 'content.json'), 'utf8'));
   // Both are death shape (op26 + op111 in the same draining chunk:
   // bank:358:F3 and scene:104:F4 per the sequence tests above), so both
@@ -722,7 +722,7 @@ test('rop4 endingscreen gameover: overlay resolves for reachable-and-draining en
 });
 
 test('rop4 endingscreen gameover: counter drain walks 4 columns then releases', async () => {
-  const m = await import("../../../src/packs/rop4/render/endingscreen.js");
+  const m = await import("../../../src/packs/rop4/presentation/render/ending-screen.js");
   const spec = JSON.parse(fs.readFileSync(path.join(FIX, 'gameover-columns.json'), 'utf8'));
   const maxFrames = spec.actions.maxFrames;
   assert.deepEqual(maxFrames, [6, 15, 39, 4]);
@@ -3027,8 +3027,8 @@ test('rop4 routeselect: trigger table has exactly two values', () => {
 });
 
 test('rop4 routeselect: cond 13 (the sole trigger reader) has zero corpus sites', async () => {
-  const { parseRoP4ConditionChunk: parse } = await import("../../../src/packs/rop4/core/cond.js");
-  const { ROP4_GEOMETRY: geo } = await import("../../../src/packs/rop4/core/opcode.js");
+  const { parseRoP4ConditionChunk: parse } = await import("../../../src/packs/rop4/domain/cond.js");
+  const { ROP4_GEOMETRY: geo } = await import("../../../src/packs/rop4/domain/opcode.js");
   const raw = loadFixture();
   let hits = 0;
   let chunks = 0;

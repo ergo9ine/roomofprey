@@ -82,7 +82,7 @@ export async function compareMainframe(root, native) {
   const sources = readRop1HostSources(root);
   // Hashes/pinning only: the live host below is the real modular lane stack.
   const host = extractHostFunctions(sources, HOST_NAMES);
-  const core = await import(pathToFileURL(resolve(root, 'src/packs/rop1/core/vm.js')).href);
+  const core = await import(pathToFileURL(resolve(root, 'src/packs/rop1/application/vm.js')).href);
   const session = new core.GameSession({
     mapsJson: { maps: [mainframeMap()] }, spritesJson: { sprites: [] },
     imageDimensions: { 0: { w: 240, h: 320 } },
@@ -116,7 +116,7 @@ export async function compareMainframe(root, native) {
   assert.notDeepEqual(unbounded, expected, 'Removing the product guard must fail');
   return { native: expected, web: actual, unbounded_negative_control: unbounded, ticks: 1004,
     compared_counter_observations: expected.length, host_function_lf_sha256: host.hashes_lf,
-    counter_guard: { module: 'src/packs/rop1/host/frame-loop.js', guard: needle, control: 'isolated-mutated-extract' } };
+    counter_guard: { module: 'src/packs/rop1/adapters/frame-loop.js', guard: needle, control: 'isolated-mutated-extract' } };
 }
 
 export async function runMainframeAudit(root, output, nativePath = null) {

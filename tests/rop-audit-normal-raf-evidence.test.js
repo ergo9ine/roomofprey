@@ -17,7 +17,7 @@ const moduleRecord = (path, source) => ({ path, identifier: pathToFileURL(path).
 /** Public synthetic fixture for independent suite tests; it does not run RAF. */
 export function buildSyntheticNormalRafFixture({ mini = false, checkpoints = true, cancelDuringCallback = false, repeatedNoopCancel = false } = {}) {
   const root = resolve('scratch', 'synthetic-normal-raf-admission');
-  const modules = [moduleRecord(resolve(root, 'src/app.js'), APP), moduleRecord(resolve(root, 'src/packs/rop1/minigames/controller.js'), MINI)];
+  const modules = [moduleRecord(resolve(root, 'src/app.js'), APP), moduleRecord(resolve(root, 'src/packs/rop1/presentation/minigames/controller.js'), MINI)];
   const events = [], owners = [], ownerCheckpoints = [], pending = new Map();
   let clock = 100000, id = 0, requests = 0, cancels = 0;
   const emit = (kind, detail) => events.push({ index: events.length, kind, clock_ms: clock, ...copy(detail) });
@@ -137,9 +137,9 @@ test('RAF queue-only evidence makes absent checkpoint and retirement proof expli
 });
 
 test('RAF original source files are parsed without importing or executing product modules', () => {
-  const frameLoop = readFileSync(resolve('src/packs/rop1/host/frame-loop.js'), 'utf8');
-  const boot = readFileSync(resolve('src/packs/rop1/host/boot.js'), 'utf8');
-  const mini = readFileSync(resolve('src/packs/rop1/minigames/controller.js'), 'utf8');
+  const frameLoop = readFileSync(resolve('src/packs/rop1/adapters/frame-loop.js'), 'utf8');
+  const boot = readFileSync(resolve('src/packs/rop1/adapters/boot.js'), 'utf8');
+  const mini = readFileSync(resolve('src/packs/rop1/presentation/minigames/controller.js'), 'utf8');
   const loopSites = deriveNormalRafSites(frameLoop, 'app'), bootSites = deriveNormalRafSites(boot, 'app'),
     miniSites = deriveNormalRafSites(mini, 'imported-mini');
   assert.deepEqual(loopSites.map(s => [s.operation, s.function_name]), [['request', 'frameLoopBody']]);

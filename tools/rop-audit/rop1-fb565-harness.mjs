@@ -30,15 +30,15 @@ import {
   planMiniPopupDrawList,
   planSceneDrawList,
   startupSplashToDrawList,
-} from '../../src/packs/rop1/render/index.js';
-import { creditsPlan } from '../../src/packs/rop1/render/native-credits.js';
-import { describeCommonNoticeDraw } from '../../src/packs/rop1/render/native-common-notice.js';
-import { describeNativeMenuDraw } from '../../src/packs/rop1/render/native-menu.js';
+} from '../../src/packs/rop1/presentation/render/index.js';
+import { creditsPlan } from '../../src/packs/rop1/presentation/render/native-credits.js';
+import { describeCommonNoticeDraw } from '../../src/packs/rop1/presentation/render/native-common-notice.js';
+import { describeNativeMenuDraw } from '../../src/packs/rop1/presentation/render/native-menu.js';
 import { createBitmapFont } from '../../src/platform/classic/font.js';
 import { layoutText } from '../../src/platform/classic/text.js';
 import { viewportGeometry } from '../../src/platform/classic/viewport.js';
 
-export { diffDrawLists } from '../../src/packs/rop1/render/draw-list.js';
+export { diffDrawLists } from '../../src/packs/rop1/presentation/render/draw-list.js';
 
 const MAX_FIRST_DIFFS = 20;
 

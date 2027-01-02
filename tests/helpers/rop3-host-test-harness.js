@@ -9,13 +9,13 @@
  * `c.state.*`.
  *
  * There is no source scraping here: every method on the returned context is
- * the real lane implementation installed by `src/packs/rop3/host/stack.js`.
+ * the real lane implementation installed by `src/packs/rop3/adapters/stack.js`.
  */
 
 import { ROP3_PACK } from '../../src/game/registry.js';
-import { createRoP3TitleBannerCellState } from '../../src/packs/rop3/render/hud.js';
-import { createRop3HostState } from '../../src/packs/rop3/host/state.js';
-import { disposeRop3HostStack, installRop3HostStack } from '../../src/packs/rop3/host/stack.js';
+import { createRoP3TitleBannerCellState } from '../../src/packs/rop3/presentation/render/hud.js';
+import { createRop3HostState } from '../../src/packs/rop3/adapters/state.js';
+import { disposeRop3HostStack, installRop3HostStack } from '../../src/packs/rop3/adapters/stack.js';
 
 /**
  * @param {any} [partial]

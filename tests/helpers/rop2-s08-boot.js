@@ -8,8 +8,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RUN_SAVE_BYTES, ITEM_SAVE_BYTES } from '../../src/packs/rop2/core/saves.js';
-import { getRop2RendererForCanvas } from '../../src/packs/rop2/render/index.js';
+import { RUN_SAVE_BYTES, ITEM_SAVE_BYTES } from '../../src/packs/rop2/domain/saves.js';
+import { getRop2RendererForCanvas } from '../../src/packs/rop2/presentation/render/index.js';
 import {
   FakeAudio,
   createFakeDocument,

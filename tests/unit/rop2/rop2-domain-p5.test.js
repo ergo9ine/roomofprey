@@ -1,7 +1,7 @@
 // Consolidated unit suite (21 source files): tests/unit/rop2/rop2-domain-p5.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { DEFAULT_ROP2_PATCH_POLICY, setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/core/patches/policy.js';
+import { DEFAULT_ROP2_PATCH_POLICY, setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
 function withStrictOriginalRoP2(fn) {
   setActiveRoP2PatchPolicy(STRICT_ORIGINAL_ROP2_POLICY);
   try {
@@ -11,45 +11,45 @@ function withStrictOriginalRoP2(fn) {
   }
 }
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { ANSWER_FIELDS, ART_CHILD_SIZES, BACKDROP_ANCHOR, bgRecord, centerAnchorTopLeft, cloneState, CREATE_CTX_FIELDS, DRAW_FLAG_0x12, DRAW_OPS, exitSwitch, FAIL_SWITCH, FAMILY_ARRAY_FIELDS, FAMILY_METHODS, IMB_FRAME_SIZE, imbRecord, INPUT_EVENT_TYPES, isGateKey, KEY, MINIGAME_ORIGIN, MINIGAME_SCREEN, NOKEY, normalizeInput, OUTCOME, pointInZone, POPUP, POPUP_VALUE, RENDER_ORDER, roomBackRecord, SFX_RESULT, SLOT_ART, SLOT_BG_INDEX, STATE_CALLOC, STATE_FIELDS, STEP_RESULT_FIELDS, SUC_SWITCH, TIMED_SLOTS, TIMER_DURATION_MS, TOUCH_POPUP_KEY, validateCreateCtx, WASH_ALPHA_PCT } from '../../../src/packs/rop2/core/minigames/contract.js';
-import { createMiniGame } from '../../../src/packs/rop2/core/minigames/index.js';
-import { setRoP2FrameSliceMs } from '../../../src/packs/rop2/core/cadence.js';
-import { applyOptionValue, createRoP2Options, cycleOption, decodeSob, encodeSob, ifChangeThenSave, IS_SND_VOL_ONOFF_MODE, loadRoP2Options, OPTION_DEFAULTS, OPTION_LABEL_IDS, OPTION_MAX, OPTION_SAVE_BYTES, OPTION_SPEED_FPS, OPTION_SPEED_PERIOD_MS, OPTION_WIDGET_TEXT_IDS, optionIntents, optionWidgetKind, RO_P2_OPTION_ROWS, synchOptions, toSobProfile, VIBRATE_PULSE_MS } from '../../../src/packs/rop2/core/options.js';
-import { decodeOptionSave, encodeOptionSave } from '../../../src/packs/rop2/core/saves.js';
-import { loadRoP2Scenario } from '../../../src/packs/rop2/core/scenario.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
-import { rop2FrameOwnerOnce, rop2OnAppHide, rop2OnAppShow, rop2Pump, rop2ResumeInputFrameDone } from '../../../src/packs/rop2/host/frame-loop.js';
-import { handleRop2Keydown } from '../../../src/packs/rop2/host/input-router.js';
-import { describeRoP2AcquisitionDraw, paintRoP2Acquisition, ROP2_ACQ, ROP2_ACQ_TYPES, roP2AcquisitionText, validateRoP2AcquisitionAssets } from '../../../src/packs/rop2/render/acquisition.js';
-import { createEvtSprResolver, effectBlendTableValue, effectImageRecordName, paintEffectSlots, paintMapDeleteFill, paintWidePartOp, planEffectSlots } from '../../../src/packs/rop2/render/effects.js';
-import { describeRoP2MenuDraw, hfAnchorX, hfWidth, paintRoP2Menu, ROP2_LEAF_GEOMETRY, ROP2_MENU_BANKS, ROP2_MENU_BOTTOM, ROP2_MENU_GEOMETRY, ROP2_MENU_LCD, ROP2_TAB_COUNT, ROP2_TAB_KEYS, ROP2_TEXT_BANK_TGM, ROP2_TEXT_BANK_TMAINM, roP2MenuBandAudit, roP2MenuText, roP2Text, validateRoP2MenuAssets } from '../../../src/packs/rop2/render/menu.js';
-import { paintRoP2QuickMenu } from '../../../src/packs/rop2/render/quick-menu.js';
-import { isRoP2IdleRoomOwner, paintRoP2TimerHud, planRoomSprites, planTimerHud, ROP2_TIMER_HUD, ROP2_VIEWPORT, rop2MapView, rop2ScreenToWorld, roP2TimerReadout, rop2WorldToScreen } from '../../../src/packs/rop2/render/room.js';
-import { ROP2_HELPMENU } from '../../../src/packs/rop2/render/secondary.js';
-import { describeRoP2SelectDraw, paintRoP2SelectPlan, rop2SelectBackZones, rop2SelectGeometry, rop2SelectGeometryFromTexts, selectBackZoneAt, selectRowAt, selectTapOutcome, validateRoP2SelectAssets } from '../../../src/packs/rop2/render/select.js';
-import { ROP2_SELECT, rop2SelectTimerValue } from '../../../src/packs/rop2/core/select-rules.js';
-import { drawSpriteCell, getMaxFrame, parseSpriteRecord } from '../../../src/packs/rop2/render/sprite.js';
-import { rope2LineCount } from '../../../src/packs/rop2/render/text.js';
-import { changeRoP2TitleMot, confirmRowAt, describeRoP2CashOfflineDraw, describeRoP2ConfirmDraw, describeRoP2MainMenuDraw, describeRoP2NetPopupDraw, describeRoP2StartMenuDraw, describeRoP2TitleDraw, describeRoP2TitleHelpDraw, paintRoP2TitlePlan, pointInZoneRoP2, ROP2_CONFIRM_POPUP, ROP2_MAIN_MENU_MOTION, ROP2_MAIN_MENU_ORDER, ROP2_MAIN_MENU_ROWS, ROP2_MAIN_MENU_TARGETS, ROP2_MAIN_MENU_X, ROP2_MAIN_MENU_Y, ROP2_POPUP_BANDS, ROP2_QUIT_APP, ROP2_ROUND_LINE_RECT, ROP2_SEL_RECT_COLORS, ROP2_START_MENU, ROP2_SUBTITLE, ROP2_TITLE_ART, ROP2_TITLE_LCD, ROP2_TITLE_MOTIONS, ROP2_TITLE_OVERLAYS, ROP2_TITLE_TICK, roP2TapOutcome, roP2TitleTap, startMenuRowAt, stepRoP2Title, titleRowAt, validateRoP2TitleAssets } from '../../../src/packs/rop2/render/title.js';
-import { loadRoP2Content } from '../../../src/packs/rop2/resources/catalogs.js';
-import { createRoP2CollectionHubAdapter } from '../../../src/packs/rop2/ui/host/collection-hub.js';
-import { createRoP2TitleAdapter } from '../../../src/packs/rop2/ui/host/index.js';
-import { charRowAt, createRoP2NativeMenu, dscArrowAt, inCancel, inSubtitle, keywordCatAt, keywordCellAt, keywordScrollAt, menuQueueEntryValid, optRowAt, popupRowAt, profileCellAt, resolveRoP2MenuAction, slotAt, stripTabAt, topTabAt } from '../../../src/packs/rop2/ui/menu.js';
-import { createRoP2QuickMenu, rop2QuickMenuKey } from '../../../src/packs/rop2/ui/quick-menu.js';
+import { ANSWER_FIELDS, ART_CHILD_SIZES, BACKDROP_ANCHOR, bgRecord, centerAnchorTopLeft, cloneState, CREATE_CTX_FIELDS, DRAW_FLAG_0x12, DRAW_OPS, exitSwitch, FAIL_SWITCH, FAMILY_ARRAY_FIELDS, FAMILY_METHODS, IMB_FRAME_SIZE, imbRecord, INPUT_EVENT_TYPES, isGateKey, KEY, MINIGAME_ORIGIN, MINIGAME_SCREEN, NOKEY, normalizeInput, OUTCOME, pointInZone, POPUP, POPUP_VALUE, RENDER_ORDER, roomBackRecord, SFX_RESULT, SLOT_ART, SLOT_BG_INDEX, STATE_CALLOC, STATE_FIELDS, STEP_RESULT_FIELDS, SUC_SWITCH, TIMED_SLOTS, TIMER_DURATION_MS, TOUCH_POPUP_KEY, validateCreateCtx, WASH_ALPHA_PCT } from '../../../src/packs/rop2/domain/minigames/contract.js';
+import { createMiniGame } from '../../../src/packs/rop2/application/minigames/index.js';
+import { setRoP2FrameSliceMs } from '../../../src/packs/rop2/domain/cadence.js';
+import { applyOptionValue, createRoP2Options, cycleOption, decodeSob, encodeSob, ifChangeThenSave, IS_SND_VOL_ONOFF_MODE, loadRoP2Options, OPTION_DEFAULTS, OPTION_LABEL_IDS, OPTION_MAX, OPTION_SAVE_BYTES, OPTION_SPEED_FPS, OPTION_SPEED_PERIOD_MS, OPTION_WIDGET_TEXT_IDS, optionIntents, optionWidgetKind, RO_P2_OPTION_ROWS, synchOptions, toSobProfile, VIBRATE_PULSE_MS } from '../../../src/packs/rop2/domain/options.js';
+import { decodeOptionSave, encodeOptionSave } from '../../../src/packs/rop2/domain/saves.js';
+import { loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
+import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { rop2FrameOwnerOnce, rop2OnAppHide, rop2OnAppShow, rop2Pump, rop2ResumeInputFrameDone } from '../../../src/packs/rop2/adapters/frame-loop.js';
+import { handleRop2Keydown } from '../../../src/packs/rop2/adapters/input-router.js';
+import { describeRoP2AcquisitionDraw, paintRoP2Acquisition, ROP2_ACQ, ROP2_ACQ_TYPES, roP2AcquisitionText, validateRoP2AcquisitionAssets } from '../../../src/packs/rop2/presentation/render/acquisition.js';
+import { createEvtSprResolver, effectBlendTableValue, effectImageRecordName, paintEffectSlots, paintMapDeleteFill, paintWidePartOp, planEffectSlots } from '../../../src/packs/rop2/presentation/render/effects.js';
+import { describeRoP2MenuDraw, hfAnchorX, hfWidth, paintRoP2Menu, ROP2_LEAF_GEOMETRY, ROP2_MENU_BANKS, ROP2_MENU_BOTTOM, ROP2_MENU_GEOMETRY, ROP2_MENU_LCD, ROP2_TAB_COUNT, ROP2_TAB_KEYS, ROP2_TEXT_BANK_TGM, ROP2_TEXT_BANK_TMAINM, roP2MenuBandAudit, roP2MenuText, roP2Text, validateRoP2MenuAssets } from '../../../src/packs/rop2/presentation/render/menu.js';
+import { paintRoP2QuickMenu } from '../../../src/packs/rop2/presentation/render/quick-menu.js';
+import { isRoP2IdleRoomOwner, paintRoP2TimerHud, planRoomSprites, planTimerHud, ROP2_TIMER_HUD, ROP2_VIEWPORT, rop2MapView, rop2ScreenToWorld, roP2TimerReadout, rop2WorldToScreen } from '../../../src/packs/rop2/presentation/render/room.js';
+import { ROP2_HELPMENU } from '../../../src/packs/rop2/presentation/render/secondary.js';
+import { describeRoP2SelectDraw, paintRoP2SelectPlan, rop2SelectBackZones, rop2SelectGeometry, rop2SelectGeometryFromTexts, selectBackZoneAt, selectRowAt, selectTapOutcome, validateRoP2SelectAssets } from '../../../src/packs/rop2/presentation/render/select.js';
+import { ROP2_SELECT, rop2SelectTimerValue } from '../../../src/packs/rop2/domain/select-rules.js';
+import { drawSpriteCell, getMaxFrame, parseSpriteRecord } from '../../../src/packs/rop2/presentation/render/sprite.js';
+import { rope2LineCount } from '../../../src/packs/rop2/presentation/render/text.js';
+import { changeRoP2TitleMot, confirmRowAt, describeRoP2CashOfflineDraw, describeRoP2ConfirmDraw, describeRoP2MainMenuDraw, describeRoP2NetPopupDraw, describeRoP2StartMenuDraw, describeRoP2TitleDraw, describeRoP2TitleHelpDraw, paintRoP2TitlePlan, pointInZoneRoP2, ROP2_CONFIRM_POPUP, ROP2_MAIN_MENU_MOTION, ROP2_MAIN_MENU_ORDER, ROP2_MAIN_MENU_ROWS, ROP2_MAIN_MENU_TARGETS, ROP2_MAIN_MENU_X, ROP2_MAIN_MENU_Y, ROP2_POPUP_BANDS, ROP2_QUIT_APP, ROP2_ROUND_LINE_RECT, ROP2_SEL_RECT_COLORS, ROP2_START_MENU, ROP2_SUBTITLE, ROP2_TITLE_ART, ROP2_TITLE_LCD, ROP2_TITLE_MOTIONS, ROP2_TITLE_OVERLAYS, ROP2_TITLE_TICK, roP2TapOutcome, roP2TitleTap, startMenuRowAt, stepRoP2Title, titleRowAt, validateRoP2TitleAssets } from '../../../src/packs/rop2/presentation/render/title.js';
+import { loadRoP2Content } from '../../../src/packs/rop2/domain/data/catalogs.js';
+import { createRoP2CollectionHubAdapter } from '../../../src/packs/rop2/adapters/ui/collection-hub.js';
+import { createRoP2TitleAdapter } from '../../../src/packs/rop2/adapters/ui/index.js';
+import { charRowAt, createRoP2NativeMenu, dscArrowAt, inCancel, inSubtitle, keywordCatAt, keywordCellAt, keywordScrollAt, menuQueueEntryValid, optRowAt, popupRowAt, profileCellAt, resolveRoP2MenuAction, slotAt, stripTabAt, topTabAt } from '../../../src/packs/rop2/presentation/ui/menu.js';
+import { createRoP2QuickMenu, rop2QuickMenuKey } from '../../../src/packs/rop2/presentation/ui/quick-menu.js';
 import { alphaFraction, assertAlpha255, assertAlphaPct } from '../../../src/platform/primitives/alpha-domains.js';
-import { executeRoP2MenuIntent, rop2QuickMenuArtBlocked } from '../../../src/packs/rop2/host/menus.js';
-import { applyRoP2TitleNetManage, openRoP2TitleOptions, rop2TitleOptionsKey } from '../../../src/packs/rop2/host/options.js';
-import { createRop2QuickMenuHost } from '../../../src/packs/rop2/host/quick-menu.js';
-import { rop2CollectionQuikSaveOpen, rop2CollectionSaveAdvance, rop2MenuSaveCommitFrame, rop2WorldQuikSave, rop2WorldSaveAdvance } from '../../../src/packs/rop2/host/save-flows.js';
-import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
+import { executeRoP2MenuIntent, rop2QuickMenuArtBlocked } from '../../../src/packs/rop2/adapters/menus.js';
+import { applyRoP2TitleNetManage, openRoP2TitleOptions, rop2TitleOptionsKey } from '../../../src/packs/rop2/adapters/options.js';
+import { createRop2QuickMenuHost } from '../../../src/packs/rop2/adapters/quick-menu.js';
+import { rop2CollectionQuikSaveOpen, rop2CollectionSaveAdvance, rop2MenuSaveCommitFrame, rop2WorldQuikSave, rop2WorldSaveAdvance } from '../../../src/packs/rop2/adapters/save-flows.js';
+import { createRop2HostState } from '../../../src/packs/rop2/adapters/state.js';
 import { applyAnchor } from '../../../src/platform/primitives/anchors.js';
 import { PackError } from '../../../src/platform/primitives/errors.js';
 import { cameraForCenter, screenToWorld, VIEWPORT, viewportGeometry, worldToScreen } from '../../../src/platform/classic/viewport.js';
 import { changedBox, countAlpha, decodeStaged, fillUniform, LCD_H, LCD_W, makeSoftwareCanvas, pixelAt } from '../../helpers/rop2-pixel-oracle.mjs';
 import { createRealRoP2HostContext } from '../../helpers/rop2-mini-host.js';
 import { timedHost } from '../../helpers/rop2-s13-r4-host.js';
-import { restoreRop2SavedProfile } from '../../../src/packs/rop2/host/session.js';
-import { createRoP2SavesAdapter } from '../../../src/packs/rop2/ui/host/saves.js';
+import { restoreRop2SavedProfile } from '../../../src/packs/rop2/adapters/session.js';
+import { createRoP2SavesAdapter } from '../../../src/packs/rop2/adapters/ui/saves.js';
 import { createLocalStoragePort } from '../../../src/platform/adapters/storage-local.js';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -932,7 +932,7 @@ await __suiteDescribe("rop2-minigame-return", async () => {
 // which synthesized dialogue acknowledgments across the following scene script.
 
 const ROOT = path.join(path.dirname(fileURLToPath(__TESTS_URL)), '..');
-const MINIGAMES_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'minigames.js'), 'utf8');
+const MINIGAMES_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'minigames.js'), 'utf8');
 
 test('S01-03: resolveRoP2Minigame in host/minigames.js does not call runToIdle', () => {
   const marker = 'async function resolveRop2Minigame(c, s) {';
@@ -1424,7 +1424,7 @@ test('G5/G7 hub door opens IN-ENGINE: new game -> coin-arm gumball -> C17 box ->
 
 test('G1 static graph: every op46 target is a real scene id (transition domain)', async () => {
   const { maps } = corpus();
-  const { decodeRoP2Function } = await import("../../../src/packs/rop2/core/scenario.js");
+  const { decodeRoP2Function } = await import("../../../src/packs/rop2/domain/scenario.js");
   let sites = 0;
   for (const scene of maps) {
     for (const chunk of scene.functions.chunks) {
@@ -1491,7 +1491,7 @@ test('P2L3d1-UNREL: no orphan rop2StepMainFrameWord JSDoc in any rop2 host modul
 });
 
 test('P2L3d1-UNREL: collection-hub tick() retains GameMenu_drawBack modulo-3 native comment', () => {
-  const hubSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'ui', 'host', 'collection-hub.js'), 'utf8');
+  const hubSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'ui', 'collection-hub.js'), 'utf8');
   assert.ok(
     hubSrc.includes('GameMenu_drawBack @0x47fd4 sources:') &&
     hubSrc.includes('0x48104-0x48144 takes') &&
@@ -1506,7 +1506,7 @@ test('P2L3d1-UNREL: collection-hub tick() retains GameMenu_drawBack modulo-3 nat
 });
 
 test('P2L3d1-UNREL: title tick() retains S18-17 200 ms connecting clock comment', () => {
-  const titleSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'ui', 'host', 'title.js'), 'utf8');
+  const titleSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'ui', 'title.js'), 'utf8');
   assert.ok(
     titleSrc.includes('// S18-17: Network_Connect @0x6a000 selects the 5 FPS (200 ms) net') &&
     titleSrc.includes('@0x693dc restores the 50 ms menu cadence'),
@@ -1856,7 +1856,7 @@ test('POLICY: the options module is pure and never reaches the EXCLUDED network/
   const s = createRoP2Options();
   assert.deepEqual(optionIntents(7, 0), []); // 게임데이터관리 -> NetMenu path NOT ported
   assert.equal(toSobProfile(s, [1, 1, 1, 1]).smsAgreeCount, 0); // consent persisted as literal 0
-  const src = fs2read('src/packs/rop2/core/options.js');
+  const src = fs2read('src/packs/rop2/domain/options.js');
   const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
   assert.equal(/NetMenu|dsp|cash|rank/i.test(code), false);
   // smsAgreeCount is the saves.js codec FIELD NAME (required by OPTION_SAVE_FIELDS), not a consent feature:
@@ -2331,14 +2331,14 @@ test('P2L9-MRK-01 / P2L9-MRK-02 native ELF words: Collection_Render leaves 0x4c4
 });
 
 test('P2L9-MRK-01 / P2L9-MRK-02 markers: collection-hub.js and frame-loop.js contain restored ORIGINAL-BUG markers', () => {
-  const hubSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'ui', 'host', 'collection-hub.js'), 'utf8');
+  const hubSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'ui', 'collection-hub.js'), 'utf8');
   assert.match(
     hubSrc,
     /\/\/\s*ORIGINAL-BUG\s+P2-S07-R4-02:\s*Collection_Render\s+@0x7467c\s+leaves\s+unselected\s+row\s+2\s+grey\s+\(0x4c4c4c\)\s+in\s+process\s+HF\s+pen\s+for\s+unrendered\s+ResReQ\s+Saved\s+body/,
     'collection-hub.js must carry ORIGINAL-BUG P2-S07-R4-02 marker',
   );
 
-  const frameSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'frame-loop.js'), 'utf8');
+  const frameSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'frame-loop.js'), 'utf8');
   assert.match(
     frameSrc,
     /\/\/\s*ORIGINAL-BUG\s+P2-S18-09\s*\/\s*P2-S18-R4-V01:\s*the\s+ctx\s+deadline\s+keeps\s+running/,
@@ -2588,7 +2588,7 @@ const branchTarget = (va) => {
   if (off & 0x800000) off -= 0x1000000;
   return (va + 8 + off * 4) >>> 0;
 };
-const QUICK_MENU_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'quick-menu.js'), 'utf8');
+const QUICK_MENU_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'quick-menu.js'), 'utf8');
 function quickMenuBody(name) {
   const start = QUICK_MENU_SRC.indexOf(`function ${name}(`);
   assert.ok(start >= 0, `${name} present in host/quick-menu.js`);
@@ -2723,7 +2723,7 @@ test('S06-V01: QuickMenu frame resets reach shared MainFrame counter per QuickMe
   assert.ok(QUICK_MENU_SRC.includes('c.rop2.session.gameFrameCount = qm.frame'), 'rop2QmTick updates shared gameFrameCount');
 
   // Boot tickGameFrameSitu reads session.gameFrameCount:
-  const boot = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'boot.js'), 'utf8');
+  const boot = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'boot.js'), 'utf8');
   assert.ok(boot.includes("Number.isInteger(session?.gameFrameCount)"), 'tickGameFrameSitu reads session.gameFrameCount');
 });
 });
@@ -3423,8 +3423,8 @@ await __suiteDescribe("rop2-render-room-timer", async () => {
 const manifest = JSON.parse(fs.readFileSync(new URL('../public/assets2/manifest.json', __TESTS_URL), 'utf8'));
 const HERE = path.dirname(fileURLToPath(__TESTS_URL));
 const ROOT = path.join(HERE, '..');
-const FRAME_LOOP_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'frame-loop.js'), 'utf8');
-const MINIGAMES_HOST_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'minigames.js'), 'utf8');
+const FRAME_LOOP_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'frame-loop.js'), 'utf8');
+const MINIGAMES_HOST_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'minigames.js'), 'utf8');
 function frameLoopBody(name) {
   const start = FRAME_LOOP_SRC.indexOf(`function ${name}(`);
   assert.ok(start >= 0, `${name} present in host/frame-loop.js`);

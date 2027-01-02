@@ -1,6 +1,6 @@
 // Consolidated unit suite (9 source files): tests/unit/rop2/rop2-domain-p7.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/core/patches/policy.js';
+import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
 function withStrictOriginalRoP2(fn) {
   setActiveRoP2PatchPolicy(STRICT_ORIGINAL_ROP2_POLICY);
   try {
@@ -11,30 +11,30 @@ function withStrictOriginalRoP2(fn) {
 }
 import { ROP2_PACK } from '../../../src/game/registry.js';
 import { getSwitchEvent, setEdgeMap, setSwitchEvent } from '../../../src/platform/classic/state.js';
-import { createRoP2Boot, drainSkipDrive } from '../../../src/packs/rop2/host/boot.js';
-import { rop2MiniStep } from '../../../src/packs/rop2/host/minigames.js';
-import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
-import { applyRoP2FrameRateIntent, getDefaultRoP2FrameSliceMs, getRoP2FrameSliceMs, installRoP2DefaultFrameRate, restoreRoP2DefaultFrameSliceMs, setRoP2FrameSliceMs } from '../../../src/packs/rop2/core/cadence.js';
-import { KEY } from '../../../src/packs/rop2/core/minigames/contract.js';
-import { createMiniGame, stepMiniGame, SUC_SWITCH } from '../../../src/packs/rop2/core/minigames/index.js';
-import { decodeRunSave, encodeRunSave } from '../../../src/packs/rop2/core/saves.js';
-import { decodeRoP2Function, decodeRoP2FunctionBytes, loadRoP2Scenario } from '../../../src/packs/rop2/core/scenario.js';
-import { rop2SkyIgnoresHash } from '../../../src/packs/rop2/core/sky.js';
-import { getSwitchNpcRow, getSwitchSelect, setSwitchDoor, setSwitchNpcRow } from '../../../src/packs/rop2/core/state.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
-import { describeRoP2TitleBannerDraw, paintRoP2TitleBanner, ROP2_TITLE_BANNER, rop2TitleArtY, rop2TitleBandPct, rop2TitleBannerPct, rop2TitleTextY } from '../../../src/packs/rop2/render/banner.js';
-import { isRoP2GlyphPayload, ROPE2_NATIVE_METRICS } from '../../../src/packs/rop2/render/font.js';
-import { roP2TimerReadout } from '../../../src/packs/rop2/render/room.js';
-import { advanceMotion, cellHasDrawables, cellWordIndex, createLoadedMotionState, createMotionState, DRAW_FLAGS, drawSpriteCell, EFFECT_MODE, firstNonEmptyCell, firstParsedCell, getCell, getMaxFrame, IMAGE_CHILD_STRIDE, MOTION_HOLD, NARROW_OPS, nativeRoomDrawOrder, parseSpriteRecord, PART_ANCHOR, resolveDrawnCell, resolvePartImage, resolveRuntimeTarget, ROOM_DRAW_FLAGS, ROOM_DRAW_SEQUENCE, roomObjectDrawOrigin, simulateRuntimeCollision, sortByNativeDrawOrder, stepSprite } from '../../../src/packs/rop2/render/sprite.js';
-import { DIALOGUE_MAX_LINES, DIALOGUE_WIDTH, drawRoP2Page, layoutRoP2Text, rop2HfGetWidth, rope2DialoguePage, splitRoP2Pages, tokenizeRoP2 } from '../../../src/packs/rop2/render/text.js';
-import { ROP2_MINIMAP_FLOOR_BOUNDS } from '../../../src/packs/rop2/render/title.js';
-import { imageChildAddress, imageOfDefinition, loadRoP2ParsedSprites, loadRoP2Sprites, overlayNamesForPlacement } from '../../../src/packs/rop2/resources/sprites.js';
-import { createRoP2CreditsAdapter } from '../../../src/packs/rop2/ui/host/credits.js';
-import { createRoP2GameOverAdapter } from '../../../src/packs/rop2/ui/host/gameover.js';
-import { driveRoP2MovieSkip } from '../../../src/packs/rop2/ui/host/skip.js';
-import { createRoP2TitleAdapter } from '../../../src/packs/rop2/ui/host/title.js';
-import { createRoP2KeyLatch, rop2MiniGameKeyPressed, rop2MiniGameProcessFrame } from '../../../src/packs/rop2/ui/key-latch.js';
-import { rop2KeyIntent, rop2NativeKeyForBrowserKey } from '../../../src/packs/rop2/ui/keys.js';
+import { createRoP2Boot, drainSkipDrive } from '../../../src/packs/rop2/adapters/boot.js';
+import { rop2MiniStep } from '../../../src/packs/rop2/adapters/minigames.js';
+import { createRop2HostState } from '../../../src/packs/rop2/adapters/state.js';
+import { applyRoP2FrameRateIntent, getDefaultRoP2FrameSliceMs, getRoP2FrameSliceMs, installRoP2DefaultFrameRate, restoreRoP2DefaultFrameSliceMs, setRoP2FrameSliceMs } from '../../../src/packs/rop2/domain/cadence.js';
+import { KEY } from '../../../src/packs/rop2/domain/minigames/contract.js';
+import { createMiniGame, stepMiniGame, SUC_SWITCH } from '../../../src/packs/rop2/application/minigames/index.js';
+import { decodeRunSave, encodeRunSave } from '../../../src/packs/rop2/domain/saves.js';
+import { decodeRoP2Function, decodeRoP2FunctionBytes, loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
+import { rop2SkyIgnoresHash } from '../../../src/packs/rop2/domain/sky.js';
+import { getSwitchNpcRow, getSwitchSelect, setSwitchDoor, setSwitchNpcRow } from '../../../src/packs/rop2/domain/state.js';
+import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { describeRoP2TitleBannerDraw, paintRoP2TitleBanner, ROP2_TITLE_BANNER, rop2TitleArtY, rop2TitleBandPct, rop2TitleBannerPct, rop2TitleTextY } from '../../../src/packs/rop2/presentation/render/banner.js';
+import { isRoP2GlyphPayload, ROPE2_NATIVE_METRICS } from '../../../src/packs/rop2/presentation/render/font.js';
+import { roP2TimerReadout } from '../../../src/packs/rop2/presentation/render/room.js';
+import { advanceMotion, cellHasDrawables, cellWordIndex, createLoadedMotionState, createMotionState, DRAW_FLAGS, drawSpriteCell, EFFECT_MODE, firstNonEmptyCell, firstParsedCell, getCell, getMaxFrame, IMAGE_CHILD_STRIDE, MOTION_HOLD, NARROW_OPS, nativeRoomDrawOrder, parseSpriteRecord, PART_ANCHOR, resolveDrawnCell, resolvePartImage, resolveRuntimeTarget, ROOM_DRAW_FLAGS, ROOM_DRAW_SEQUENCE, roomObjectDrawOrigin, simulateRuntimeCollision, sortByNativeDrawOrder, stepSprite } from '../../../src/packs/rop2/presentation/render/sprite.js';
+import { DIALOGUE_MAX_LINES, DIALOGUE_WIDTH, drawRoP2Page, layoutRoP2Text, rop2HfGetWidth, rope2DialoguePage, splitRoP2Pages, tokenizeRoP2 } from '../../../src/packs/rop2/presentation/render/text.js';
+import { ROP2_MINIMAP_FLOOR_BOUNDS } from '../../../src/packs/rop2/presentation/render/title.js';
+import { imageChildAddress, imageOfDefinition, loadRoP2ParsedSprites, loadRoP2Sprites, overlayNamesForPlacement } from '../../../src/packs/rop2/domain/data/sprites.js';
+import { createRoP2CreditsAdapter } from '../../../src/packs/rop2/adapters/ui/credits.js';
+import { createRoP2GameOverAdapter } from '../../../src/packs/rop2/adapters/ui/game-over.js';
+import { driveRoP2MovieSkip } from '../../../src/packs/rop2/adapters/ui/skip.js';
+import { createRoP2TitleAdapter } from '../../../src/packs/rop2/adapters/ui/title.js';
+import { createRoP2KeyLatch, rop2MiniGameKeyPressed, rop2MiniGameProcessFrame } from '../../../src/packs/rop2/presentation/ui/key-latch.js';
+import { rop2KeyIntent, rop2NativeKeyForBrowserKey } from '../../../src/packs/rop2/presentation/ui/keys.js';
 import { ANCHOR_CENTER, applyAnchor } from '../../../src/platform/primitives/anchors.js';
 import { ASCII_ROWS, createBitmapFont } from '../../../src/platform/classic/font.js';
 import { rop2MapView, rop2WorldToScreen } from '../../../src/platform/classic/viewport.js';
@@ -371,7 +371,7 @@ function setupSkipPaceHost(latchOverrides = {}) {
 }
 
 test('S01-02: host key and touch skip arming executes zero input-time ticks and one scheduled tick', async () => {
-  const routerSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'input-router.js'), 'utf8');
+  const routerSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'input-router.js'), 'utf8');
   const armStart = routerSrc.indexOf('async function rop2MovieSkipArm(');
   assert.ok(armStart >= 0, 'rop2MovieSkipArm lives in the input router');
   const armBody = routerSrc.slice(armStart, routerSrc.indexOf('async function handleRoP2SoftkeyTap(', armStart));
@@ -1877,8 +1877,8 @@ test('census: dispatch tables fixture matches the words pinned above', () => {
 // charging elapsed wall clock time once per outer frame (50ms per frame).
 
 const ROOT = path.join(path.dirname(fileURLToPath(__TESTS_URL)), '..');
-const frameLoopSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'frame-loop.js'), 'utf8');
-const runLifecycleSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'run-lifecycle.js'), 'utf8');
+const frameLoopSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'frame-loop.js'), 'utf8');
+const runLifecycleSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'run-lifecycle.js'), 'utf8');
 
 test('S01-06: app.js mounts gameover and credits immediately after session tick', () => {
   const sliceStart = frameLoopSrc.indexOf('function applyRop2IdleRenderVerdicts(');
@@ -2752,8 +2752,8 @@ const BIN = fs.readFileSync(NATIVE_LIB);
 const u32 = (va) => BIN.readUInt32LE(va);
 const hx = (n) => `0x${n.toString(16).padStart(8, '0')}`;
 const ROP2_HOST_SRC = {
-  frameLoop: fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'frame-loop.js'), 'utf8'),
-  minigames: fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'minigames.js'), 'utf8'),
+  frameLoop: fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'frame-loop.js'), 'utf8'),
+  minigames: fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'minigames.js'), 'utf8'),
 };
 
 /**
@@ -4651,7 +4651,7 @@ test('banner paint: pixel lane runs the exact 565 leaves without throwing', () =
 /* ------------------------------------------------------- the host pump arm */
 
 test('banner pump: the title wait repaints every slice like a screenFx wait', () => {
-  const frameLoop = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'frame-loop.js'), 'utf8');
+  const frameLoop = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'adapters', 'frame-loop.js'), 'utf8');
   const start = frameLoop.indexOf('function syncRop2SurfaceTransitions(c)');
   assert.ok(start > 0, 'the pack-2 transition pump exists');
   const body = frameLoop.slice(start, frameLoop.indexOf('function classifyRop2Transition(', start));

@@ -10,8 +10,8 @@ import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'espree';
-import { createRop2SessionSeam } from '../../src/packs/rop2/host/session-bridge.js';
-import { createRop2HostState } from '../../src/packs/rop2/host/state.js';
+import { createRop2SessionSeam } from '../../src/packs/rop2/adapters/session-bridge.js';
+import { createRop2HostState } from '../../src/packs/rop2/adapters/state.js';
 import { readReviewedRop2Native } from './rop2-minigame-fast-audit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set();
@@ -203,10 +203,10 @@ export async function runEndSaveAudit(root, { measureSource = true } = {}) {
   const started = performance.now(), before = measureSource ? fingerprint(root) : null;
   const files = [fileURLToPath(import.meta.url), ...['rop2-minigame-fast-audit.mjs', 'source-fingerprint.mjs'].map(f => resolve(HERE, f))];
   const hashes = files.map(f => sha(readFileSync(f))), native = readEndSaveContract(readFileSync(resolve(root, '.analysis/rop2/native/assets/guest/libroomofprey2.arm32')));
-  const [core, registry, saves, gameover, codec, hostState, sessionBridge] = await Promise.all(['src/packs/rop2/core/vm.js', 'src/game/registry.js',
-    'src/packs/rop2/ui/host/saves.js', 'src/packs/rop2/ui/host/gameover.js', 'src/packs/rop2/core/saves.js',
-    'src/packs/rop2/host/state.js', 'src/packs/rop2/host/session-bridge.js'].map(f => import(pathToFileURL(resolve(root, f)).href)));
-  const extracted = extractEndSaveHost(readFileSync(resolve(root, 'src', 'packs', 'rop2', 'host', 'session-bridge.js'), 'utf8'));
+  const [core, registry, saves, gameover, codec, hostState, sessionBridge] = await Promise.all(['src/packs/rop2/application/vm.js', 'src/game/registry.js',
+    'src/packs/rop2/adapters/ui/saves.js', 'src/packs/rop2/adapters/ui/game-over.js', 'src/packs/rop2/domain/saves.js',
+    'src/packs/rop2/adapters/state.js', 'src/packs/rop2/adapters/session-bridge.js'].map(f => import(pathToFileURL(resolve(root, f)).href)));
+  const extracted = extractEndSaveHost(readFileSync(resolve(root, 'src', 'packs', 'rop2', 'adapters', 'session-bridge.js'), 'utf8'));
   const modules = { core, registry, saves, gameover, codec, hostState, sessionBridge };
   const checks = [], routes = [], addCheck = (id, scope) => { const row = { id, scope, cases: 0, mismatches: 0, examples: [] }; checks.push(row);
     return (expected, actual, context) => { row.cases++; if (JSON.stringify(expected) !== JSON.stringify(actual)) { row.mismatches++;

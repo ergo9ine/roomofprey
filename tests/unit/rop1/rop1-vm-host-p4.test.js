@@ -1,35 +1,35 @@
 // Consolidated unit suite (20 source files): tests/unit/rop1/rop1-vm-host-p4.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { trackNativeNotebookColor } from '../../../src/packs/rop1/core/native-notebook-color.js';
-import { createPack1NativeRandom } from '../../../src/packs/rop1/core/native-random.js';
-import { clearMenuTuple, cycleUseItem, isRoomIdle, movePlayerCursor, NativeCursorInput, openTransferSlot, pickUseSlot, resetUseActor, resolveSceneLayout, useTransferredItemOn } from '../../../src/packs/rop1/core/player-actions.js';
+import { trackNativeNotebookColor } from '../../../src/packs/rop1/domain/native-notebook-color.js';
+import { createPack1NativeRandom } from '../../../src/packs/rop1/domain/native-random.js';
+import { clearMenuTuple, cycleUseItem, isRoomIdle, movePlayerCursor, NativeCursorInput, openTransferSlot, pickUseSlot, resetUseActor, resolveSceneLayout, useTransferredItemOn } from '../../../src/packs/rop1/application/player-actions.js';
 import { createProfile } from '../../../src/platform/classic/profile.js';
 import { ROP1_PACK, ROP2_PACK, ROP3_PACK, ROP4_PACK, ROP5_PACK, ROP6_PACK, setActiveGamePack } from '../../../src/game/registry.js';
 import { getSwitchEvent, setSwitchEvent } from '../../../src/platform/classic/state.js';
-import { GameHaltError, GameSession, MINIGAME_SUCCESS_FLAGS } from '../../../src/packs/rop1/core/vm.js';
-import { SUCCESS_FLAGS, successFlagFor } from '../../../src/packs/rop1/minigames/constants.js';
-import { createMiniGameController as __imp_1_createMiniGameController } from '../../../src/packs/rop1/minigames/controller.js';
-import { buildHostResolution, createMiniGame as __imp_2_createMiniGame, createMiniGameController as __imp_3_createMiniGameController } from '../../../src/packs/rop1/minigames/index.js';
-import { createMiniGame as __imp_0_createMiniGame, MiniGameSession } from '../../../src/packs/rop1/minigames/session.js';
-import { mountMiniGame } from '../../../src/packs/rop1/minigames/view.js';
-import { presentMini } from '../../../src/packs/rop1/minigames/present.js';
-import { describeCursor } from '../../../src/packs/rop1/render/native-cursor.js';
+import { GameHaltError, GameSession, MINIGAME_SUCCESS_FLAGS } from '../../../src/packs/rop1/application/vm.js';
+import { SUCCESS_FLAGS, successFlagFor } from '../../../src/packs/rop1/domain/minigames/constants.js';
+import { createMiniGameController as __imp_1_createMiniGameController } from '../../../src/packs/rop1/presentation/minigames/controller.js';
+import { buildHostResolution, createMiniGame as __imp_2_createMiniGame, createMiniGameController as __imp_3_createMiniGameController } from '../../../src/packs/rop1/presentation/minigames/index.js';
+import { createMiniGame as __imp_0_createMiniGame, MiniGameSession } from '../../../src/packs/rop1/domain/minigames/session.js';
+import { mountMiniGame } from '../../../src/packs/rop1/presentation/minigames/view.js';
+import { presentMini } from '../../../src/packs/rop1/presentation/minigames/present.js';
+import { describeCursor } from '../../../src/packs/rop1/presentation/render/native-cursor.js';
 import { paintTimerReadout } from '../../../src/platform/classic/native-hud.js';
-import { overviewFullInitialize } from '../../../src/packs/rop1/render/native-menu-overview.js';
-import { native565RasterCanvas, native565SurfaceFor, presentNative565Surface } from '../../../src/packs/rop1/render/native-presentation.js';
+import { overviewFullInitialize } from '../../../src/packs/rop1/presentation/render/native-menu-overview.js';
+import { native565RasterCanvas, native565SurfaceFor, presentNative565Surface } from '../../../src/packs/rop1/presentation/render/native-presentation.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { createGate } from '../../../src/platform/classic/scene.js';
 import { viewportGeometry } from '../../../src/platform/classic/viewport.js';
 import { groupChildren, loadManifest } from '../../../src/resources/assets.js';
 import { directionParts } from '../../../src/resources/sprites.js';
-import { canSaveAt } from '../../../src/packs/rop1/core/saves.js';
-import { createNativeGameOver } from '../../../src/packs/rop1/ui/native-gameover.js';
-import { createNativeMenu } from '../../../src/packs/rop1/ui/native-menu.js';
-import * as quick from '../../../src/packs/rop1/ui/native-quicksave.js';
-import { createQuitMenu, OPTION_LABEL_RTCM, OPTION_ROW_COUNT, optionApplyIntents, optionRowY, optionRowZone, QUIT_ROW_COUNT, QUIT_ROW_ORIGIN, QUIT_ROW_PITCH, QUIT_ROW_ZONE, QUIT_TEXT_IDS, quitRowOrigin, quitRowZone, quitTouch } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
-import * as secondaryMenus from '../../../src/packs/rop1/ui/native-secondary-menu.js';
-import { stageAndCommitTerminalPlan } from '../../../src/packs/rop1/ui/native-terminal-compositor.js';
+import { canSaveAt } from '../../../src/packs/rop1/application/saves.js';
+import { createNativeGameOver } from '../../../src/packs/rop1/presentation/ui/native-game-over.js';
+import { createNativeMenu } from '../../../src/packs/rop1/presentation/ui/native-menu.js';
+import * as quick from '../../../src/packs/rop1/presentation/ui/native-quick-save.js';
+import { createQuitMenu, OPTION_LABEL_RTCM, OPTION_ROW_COUNT, optionApplyIntents, optionRowY, optionRowZone, QUIT_ROW_COUNT, QUIT_ROW_ORIGIN, QUIT_ROW_PITCH, QUIT_ROW_ZONE, QUIT_TEXT_IDS, quitRowOrigin, quitRowZone, quitTouch } from '../../../src/packs/rop1/presentation/ui/native-secondary-menu.js';
+import * as secondaryMenus from '../../../src/packs/rop1/presentation/ui/native-secondary-menu.js';
+import { stageAndCommitTerminalPlan } from '../../../src/packs/rop1/presentation/ui/native-terminal-compositor.js';
 import { extractHostFunctions } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
 import { createSoftwareCanvas } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
 import { createMiniExitDom, createMiniExitHost, HOST_NAMES, loadMiniExitModules } from '../../../tools/rop-audit/rop1-mini-exit-fast-audit.mjs';
@@ -687,7 +687,7 @@ test('negative control missing Process resume leaves all eight paints and the ed
   // Disable only the room Process gas resume (0x3dde4): the modular
   // resumeRoomGasTimer callLane('resumeTimer') seam is stubbed out for
   // this control, leaving playtime receipt and Null Process intact.
-  const lane = readRop1HostFile('src/packs/rop1/host/frame-loop.js');
+  const lane = readRop1HostFile('src/packs/rop1/adapters/frame-loop.js');
   assert.ok(lane.includes('isRoomIdle(snap) && !timers.timerRun.running'), 'production seam: Process resume condition');
   const h = make();
   h.c.closeNativeMenu(); await edge(h);
@@ -1062,7 +1062,7 @@ for(const pack of [2,3,4]) test(`shared host Pack${pack} preserves immediate nor
   h.setTime(1055);assert.equal(h.c.timerRemainingMs(),12290);
 });
 test('negative control input-time resume consumes one forbidden50ms before first room Process',()=>{
-  const lane=readRop1HostFile('src/packs/rop1/host/menus-secondary.js');
+  const lane=readRop1HostFile('src/packs/rop1/adapters/menus-secondary.js');
   assert.ok(lane.includes('function closeNativeMenu'), 'production seam: closeNativeMenu lane');
   const h=make();
   const actualClose=h.c.closeNativeMenu;
@@ -1431,7 +1431,7 @@ test('retained timeout uses existing typed GameOver path, not normal loader7 cop
 });
 
 test('negative control resetting ACK phase exposes mismatch before real loader Process', () => {
-  const lane = readRop1HostFile('src/packs/rop1/host/room-paint.js');
+  const lane = readRop1HostFile('src/packs/rop1/adapters/room-paint.js');
   assert.ok(lane.includes("effect.kind === 7 && effect.phase === 'retired'"), 'production seam: loader7 retired skip');
   const h = make();
   h.c.onMiniExit({ id: 6, outcome: 'failure' }, null, h.delivery());
@@ -1618,7 +1618,7 @@ test('destroy lifecycle cancels the host loader identity even before a mini exis
 });
 
 test('negative control removing ordinary pre-mount increment exposes phase0 birth without masking timing', async () => {
-  const lane = readRop1HostFile('src/packs/rop1/host/frame-loop.js');
+  const lane = readRop1HostFile('src/packs/rop1/adapters/frame-loop.js');
   assert.ok(lane.includes("advanceMainFrame(c, 'frame-loop:minigame')"), 'production seam: pre-mount increment');
   const h = make(); h.session.requestDialogueAdvance(() => true);
   await h.due(); await h.due();
@@ -2213,7 +2213,7 @@ describe('ID0 actual mounted native key and visual ownership', () => {
 
 describe('actual app Pack1 native mount eligibility, not an independent model', () => {
   it('uses only IDs0,2,3,4,5,6 in Pack1 for all42 pack/id pairs', () => {
-    const source = readRop1HostFile('src/packs/rop1/host/minigames.js');
+    const source = readRop1HostFile('src/packs/rop1/adapters/minigames.js');
     const expressions = [...source.matchAll(/nativeKeyRender:\s*(pack1\s*&&\s*\[[^\]]+\]\.includes\(id\))/g)];
     assert.equal(expressions.length, 1, 'actual mount must declare the explicit native family scope once');
     const enabled = new Function('pack1', 'id', `return ${expressions[0][1]};`);
@@ -2844,7 +2844,7 @@ describe('actual mounted ID2 focus and framebuffer ownership', () => {
 });
 
 describe('actual app Pack1 ID2 policy and explicit ID1/3 legacy/native boundaries', () => {
-  const app = readRop1HostFile('src/packs/rop1/host/minigames.js');
+  const app = readRop1HostFile('src/packs/rop1/adapters/minigames.js');
   const policies = [...app.matchAll(/^\s+nativeKeyRender: (.+),\r?$/gm)];
   for (const pack of [1, 2, 3, 4, 5, 6]) it(`Pack${pack} ID2 actual host policy`, () => {
     assert.equal(policies.length, 1, 'one actual mount owns the native mode policy');
@@ -3858,7 +3858,7 @@ test('other pack and unmarked callers retain the original show clip', () => fixt
     assert.deepEqual(pixel(120, 303), [0, 0, 0, 255], `pack${pack}`);
   }
   paint(6); assert.deepEqual(pixel(120, 303), [0, 0, 0, 255]);
-  const lane = readRop1HostFile('src/packs/rop1/host/room-paint.js');
+  const lane = readRop1HostFile('src/packs/rop1/adapters/room-paint.js');
   assert.match(lane, /nativeCursorBoundary:\s*pack1/);
 }));
 

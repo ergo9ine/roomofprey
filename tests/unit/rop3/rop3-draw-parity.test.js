@@ -9,7 +9,7 @@ import test, { describe, it } from 'node:test';
 import {
   Rop3Fb565,
   createRop3Fb565ContextShim,
-} from '../../../src/packs/rop3/render/rop3-fb565.js';
+} from '../../../src/packs/rop3/presentation/render/rop3-fb565.js';
 import {
   blitRop3Image,
   blitRop3SpritePart,
@@ -18,8 +18,8 @@ import {
   hasFbBlit,
   hsbTransformImage565,
   mirrorDoubleImage565,
-} from '../../../src/packs/rop3/render/rop3-draw.js';
-import { ROP3_LEAF565 } from '../../../src/packs/rop3/render/prim565.js';
+} from '../../../src/packs/rop3/presentation/render/rop3-draw.js';
+import { ROP3_LEAF565 } from '../../../src/packs/rop3/presentation/render/prim565.js';
 import {
   ROP3_DRAW_LIST_SCHEMA,
   hudBandToDrawList,
@@ -28,8 +28,8 @@ import {
   spriteFrameToDrawList,
   timerHudToDrawList,
   titlePlanToDrawList,
-} from '../../../src/packs/rop3/render/rop3-draw-list.js';
-import { Rop3Renderer } from '../../../src/packs/rop3/render/rop3-renderer.js';
+} from '../../../src/packs/rop3/presentation/render/rop3-draw-list.js';
+import { Rop3Renderer } from '../../../src/packs/rop3/presentation/render/rop3-renderer.js';
 import { executeDrawList } from '../../../src/platform/render565/draw-list.js';
 import { changeHsb565 } from '../../../src/platform/primitives/rgb565.js';
 

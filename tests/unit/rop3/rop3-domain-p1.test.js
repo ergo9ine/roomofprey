@@ -1,21 +1,21 @@
 // Consolidated unit suite (6 source files): tests/unit/rop3/rop3-domain-p1.test.js
-import { createRoP3PatchPolicy } from '../../../src/packs/rop3/core/patches/policy.js';
+import { createRoP3PatchPolicy } from '../../../src/packs/rop3/domain/patches/policy.js';
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP3_PACK } from '../../../src/game/registry.js';
-import { advanceRoP3Audio, BGM_ID_MAX, BGM_OP, BGM_RECORD_NAMES, BGM_RELEASE_OP, BGM_SCENE_DEFAULT, BGM_STOP, BGM_TRACK_COUNT, bgmSrc, createRoP3AudioAdapter, HOST_CUES, initialRoP3AudioState, resolveSceneMusic, SFX_OP, SFX_RECORD_NAMES, SFX_TRACK_COUNT, sfxSrc, signed8, validateRoP3AudioState, VOLUME_LEVEL_INIT, VOLUME_NATIVE_SCALE, withBgmEnabled, withSfxEnabled } from '../../../src/packs/rop3/core/audio-policy.js';
-import { classifyRoP3Effect, createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
-import { FUNCTION_WIDTHS_ROP3 } from '../../../src/packs/rop3/core/opcode.js';
-import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import { defaultProfileSave, encodeItemSave, encodeProfileSave, encodeRunSave } from '../../../src/packs/rop3/core/saves.js';
-import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
-import { rop3EffSpriteLayer } from '../../../src/packs/rop3/render/effects.js';
-import { createRoP3GameOverState, ROP3_GAMEOVER_ART, ROP3_GAMEOVER_LCD, ROP3_GAMEOVER_STATE, ROP3_GAMEOVER_TIMING, rop3GameOverGraY, roP3GameOverRenderFrame, rop3GameOverTileCount, rop3GameOverTopBarHeight } from '../../../src/packs/rop3/render/gameover.js';
-import { describeHudBandDraw, describeHudTitleBannerDraw, hudBandRect, paintRoP3HudBand, paintRoP3HudTitleBanner, ROP3_HUD_BANNER, ROP3_HUD_GB, ROP3_HUD_LCD } from '../../../src/packs/rop3/render/hud.js';
-import { dmFillRectBlendingRGB3, rop3ArrayFb565, rop3BlendTableValue, rop3Expand565, rop3Pack565 } from '../../../src/packs/rop3/render/prim565.js';
-import { parseSpriteRecord3 } from '../../../src/packs/rop3/render/sprite.js';
-import { rop3DialogueBoxArms, rop3RevealNextGlyph } from '../../../src/packs/rop3/render/text.js';
-import { paintRoP3TimerHud, planRoP3TimerHud, ROP3_TIMER_HUD } from '../../../src/packs/rop3/render/timerhud.js';
-import { decodeTouchLayout } from '../../../src/packs/rop3/resources/touch-layout.js';
+import { advanceRoP3Audio, BGM_ID_MAX, BGM_OP, BGM_RECORD_NAMES, BGM_RELEASE_OP, BGM_SCENE_DEFAULT, BGM_STOP, BGM_TRACK_COUNT, bgmSrc, createRoP3AudioAdapter, HOST_CUES, initialRoP3AudioState, resolveSceneMusic, SFX_OP, SFX_RECORD_NAMES, SFX_TRACK_COUNT, sfxSrc, signed8, validateRoP3AudioState, VOLUME_LEVEL_INIT, VOLUME_NATIVE_SCALE, withBgmEnabled, withSfxEnabled } from '../../../src/packs/rop3/application/audio-policy.js';
+import { classifyRoP3Effect, createRoP3Boot } from '../../../src/packs/rop3/adapters/boot.js';
+import { FUNCTION_WIDTHS_ROP3 } from '../../../src/packs/rop3/domain/opcode.js';
+import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/domain/patches/policy.js';
+import { defaultProfileSave, encodeItemSave, encodeProfileSave, encodeRunSave } from '../../../src/packs/rop3/domain/saves.js';
+import { RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
+import { rop3EffSpriteLayer } from '../../../src/packs/rop3/presentation/render/effects.js';
+import { createRoP3GameOverState, ROP3_GAMEOVER_ART, ROP3_GAMEOVER_LCD, ROP3_GAMEOVER_STATE, ROP3_GAMEOVER_TIMING, rop3GameOverGraY, roP3GameOverRenderFrame, rop3GameOverTileCount, rop3GameOverTopBarHeight } from '../../../src/packs/rop3/presentation/render/game-over.js';
+import { describeHudBandDraw, describeHudTitleBannerDraw, hudBandRect, paintRoP3HudBand, paintRoP3HudTitleBanner, ROP3_HUD_BANNER, ROP3_HUD_GB, ROP3_HUD_LCD } from '../../../src/packs/rop3/presentation/render/hud.js';
+import { dmFillRectBlendingRGB3, rop3ArrayFb565, rop3BlendTableValue, rop3Expand565, rop3Pack565 } from '../../../src/packs/rop3/presentation/render/prim565.js';
+import { parseSpriteRecord3 } from '../../../src/packs/rop3/presentation/render/sprite.js';
+import { rop3DialogueBoxArms, rop3RevealNextGlyph } from '../../../src/packs/rop3/presentation/render/text.js';
+import { paintRoP3TimerHud, planRoP3TimerHud, ROP3_TIMER_HUD } from '../../../src/packs/rop3/presentation/render/timer-hud.js';
+import { decodeTouchLayout } from '../../../src/packs/rop3/domain/data/touch-layout.js';
 import { applyAnchor } from '../../../src/platform/primitives/anchors.js';
 import { PackError } from '../../../src/platform/primitives/errors.js';
 import { createRop3HostContext } from '../../helpers/rop3-host-test-harness.js';
@@ -345,8 +345,8 @@ const { bootPack3 } = await import("../../../src/packs/rop3/index.js?__m=0");
 await bootPack3({ patchPolicy: hostParityPolicy });
 after(() => setActiveRoP3PatchPolicy(null));
 
-const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/render/mainmenu.js");
-const { ACT_BASE, loadTouchLayouts } = await import("../../../src/packs/rop3/resources/touch-layout.js");
+const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/presentation/render/main-menu.js");
+const { ACT_BASE, loadTouchLayouts } = await import("../../../src/packs/rop3/domain/data/touch-layout.js");
 
 {
   await driveUntil(() => canvas.dataset.rop3TitlePhase === 'title', 600, 'title mounted');
@@ -587,7 +587,7 @@ test('[P3-C52] the name plate follows GameData_getCurUserIsHero @0x4c55c: hidden
   assert.equal(live.worldCursor?.useChar, live.worldCursor?.hero, 'room 1 after the opening: _useData+3 == _iCurPlayerIdx (0)');
   assert.equal(live.hudNameGate, 'hero', 'drawUIBack(0,7,3) @0x5075c bne -> no name arm');
   assert.equal(live.hudPaint, 'band:7ops', 'icon child 2 + the outline text are gone (HEAD: band:9ops)');
-  const source = fs.readFileSync(path.join(root, 'src/packs/rop3/host/room-paint.js'), 'utf8');
+  const source = fs.readFileSync(path.join(root, 'src/packs/rop3/adapters/room-paint.js'), 'utf8');
   const a = source.indexOf('function publishRop3HudNameGate(');
   const band = source.slice(a, source.indexOf('function paintRop3BandPlan(', a));
   assert.match(band, /const curUserIsHero = actorS8 === heroS8;/);
@@ -601,7 +601,7 @@ test('[P3-C22] the close-up dataset key is published and off at room idle', () =
 });
 
 test('[P3-C22] both renderRoom sites request the close-up layer; the band suppresses it', () => {
-  const source = fs.readFileSync(path.join(root, 'src/packs/rop3/host/room-paint.js'), 'utf8');
+  const source = fs.readFileSync(path.join(root, 'src/packs/rop3/adapters/room-paint.js'), 'utf8');
   const p = source.indexOf('async function rop3PaintRoomAndDialogue(');
   const bw = source.indexOf('async function rop3RenderRoomWithBand(', p);
   assert.ok(p >= 0 && bw > p, 'the room painters are present');
@@ -664,7 +664,7 @@ test('H11: door/timeline/playtime banks are published for the save case', () => 
 });
 
 test('H5: the world pipeline runs on the LIVE room (spriteCollisionRectRoP3 + cursor move)', async () => {
-  const { spriteCollisionRectRoP3 } = await import("../../../src/packs/rop3/core/cursor.js");
+  const { spriteCollisionRectRoP3 } = await import("../../../src/packs/rop3/domain/cursor.js");
   // The action box is indexed by the live kind-3 action, not the loader default:
   const collision = [{ colX: 1, colY: 2, colW: 3, colH: 4 }, { colX: 9, colY: 8, colW: 7, colH: 6 }];
   assert.deepEqual(spriteCollisionRectRoP3(collision, 0), { x: 1, y: 2, w: 3, h: 4 }, 'action 0 -> collision[0]');
@@ -677,7 +677,7 @@ test('H5: the world pipeline runs on the LIVE room (spriteCollisionRectRoP3 + cu
 });
 
 test('H6: resolveRoP3WorldInput gates a busy session as consume-gated', async () => {
-  const { resolveRoP3WorldInput } = await import("../../../src/packs/rop3/core/cursor.js");
+  const { resolveRoP3WorldInput } = await import("../../../src/packs/rop3/domain/cursor.js");
   const out = resolveRoP3WorldInput({
     session: { wait: 'image', game: { doors: [], zones: [] } },
     logicalX: 120, logicalY: 200,
@@ -692,7 +692,7 @@ test('A3: a tap while a screen effect owns the interpreter is consumed', () => {
 });
 
 test('A1: rop3SkipZone follows lcdH', async () => {
-  const { rop3SkipZone, isRoP3SkipPoint } = await import("../../../src/packs/rop3/host/state.js");
+  const { rop3SkipZone, isRoP3SkipPoint } = await import("../../../src/packs/rop3/adapters/state.js");
   const tall = rop3SkipZone(240, 400);
   const short = rop3SkipZone(240, 200);
   assert.notDeepEqual(tall, short, 'the zone is a function of the live halves, never baked 380..398');
@@ -704,7 +704,7 @@ test('A1: rop3SkipZone follows lcdH', async () => {
 });
 
 test('H12: options open silences the BGM and close restores it (adapter feeds)', async () => {
-  const { createRoP3HostAdapters } = await import("../../../src/packs/rop3/ui/index.js?__m=0");
+  const { createRoP3HostAdapters } = await import("../../../src/packs/rop3/presentation/ui/index.js?__m=0");
   const published = new Map();
   const adapters = createRoP3HostAdapters({
     publish: (key, value) => published.set(key, String(value)),
@@ -719,7 +719,7 @@ test('H12: options open silences the BGM and close restores it (adapter feeds)',
 });
 
 test('H13: the Yes/No confirm is a two-state cursor (move on the other side, resolve on the selected side)', async () => {
-  const { createYesNo, tapYesNo } = await import("../../../src/packs/rop3/ui/popup.js");
+  const { createYesNo, tapYesNo } = await import("../../../src/packs/rop3/presentation/ui/popup.js");
   const state = createYesNo({ isYesNoLSel: 1 }); // LEFT (예) selected
   const move = tapYesNo(state, 1); // tap 아니오 -> only MOVES
   assert.equal(move.outcome, 'move', 'the unselected side never answers on the first tap');
@@ -732,7 +732,7 @@ test('H13: the Yes/No confirm is a two-state cursor (move on the other side, res
 });
 
 test('H14: a keyword detail opens on its act and marks READ on the OPEN, not the bare tap', async () => {
-  const { createRoP3KeywordAdapter } = await import("../../../src/packs/rop3/ui/keyword.js");
+  const { createRoP3KeywordAdapter } = await import("../../../src/packs/rop3/presentation/ui/keyword.js");
   const calls = [];
   const sw = { 7: 2, 9: 3 };
   const session = {
@@ -757,8 +757,8 @@ test('H14: a keyword detail opens on its act and marks READ on the OPEN, not the
 });
 
 test('C14: native inventory cursor/a0 guards and unconditional timeline counter execute in the host opener', async () => {
-  const W3 = await import("../../../src/packs/rop3/core/world.js");
-  const { rop3QmOpen } = await import("../../../src/packs/rop3/render/quickmenu.js");
+  const W3 = await import("../../../src/packs/rop3/domain/world.js");
+  const { rop3QmOpen } = await import("../../../src/packs/rop3/presentation/render/quick-menu.js");
   const native = fs.readFileSync(path.join(root, '.analysis/rop3/native/guest3.arm32'));
   assert.equal(native.readUInt32LE(0x89de0), 0xe5d32022, 'ldrb cursor SHOW');
   assert.equal(native.readUInt32LE(0x89df0), 0xe3530002, 'cmp cursor TYPE,2');
@@ -804,7 +804,7 @@ test('C14: the HUD 3 key reports an item leaf only when rop3OpenLeaf accepted th
   // QuickMenu_OnMsgOpen @0x89de0..0x89df4 returns before ANY mutation for a
   // hidden/type-2 live cursor; the HUD '3' handler must not announce an item
   // leaf for that rejected open (the dataset key drives the diagnostic cases).
-  const source = fs.readFileSync(path.join(root, 'src/packs/rop3/host/session-bridge.js'), 'utf8');
+  const source = fs.readFileSync(path.join(root, 'src/packs/rop3/adapters/session-bridge.js'), 'utf8');
   const start = source.indexOf('function rop3HudThreeKey(');
   const end = source.indexOf('function rop3HudMenuKey(', start);
   assert.ok(start >= 0 && end > start, 'the HUD 3 branch is present');
@@ -839,7 +839,7 @@ test('C14: 30 actual inventory and menu-timeline visits persist counters and mis
   await driveUntil(() => canvas.dataset.rop3Quicksave === 'saved', 200, 'the sys-row save wrote');
   await saveKey('Enter', 20); // SysMenu_KeyPressed: OK releases the DONE notice
   const env = JSON.parse(store.get('roomofprey3.save.run'));
-  const { decodeProfileSave } = await import("../../../src/packs/rop3/core/saves.js");
+  const { decodeProfileSave } = await import("../../../src/packs/rop3/domain/saves.js");
   const p = decodeProfileSave(Uint8Array.from(env.kg_h.match(/../g).map(x => Number.parseInt(x, 16))));
   assert.equal(p.invenCnt, 30);
   assert.equal(p.timeLCnt, 30);
@@ -859,7 +859,7 @@ test('H9/H10/H11: the native sys-row manual save writes the live dg_u lanes (doo
   await key('Enter', 20); // OK releases the DONE notice
   const raw = store.get('roomofprey3.save.run');
   assert.ok(typeof raw === 'string' && raw.length > 0, 'the run envelope was written (the quickSave step machine ran)');
-  const { decodeRunSave } = await import("../../../src/packs/rop3/core/saves.js");
+  const { decodeRunSave } = await import("../../../src/packs/rop3/domain/saves.js");
   const env = JSON.parse(raw);
   const bytes = Uint8Array.from(env.dg_u.match(/../g).map((x) => Number.parseInt(x, 16)));
   const run = decodeRunSave(bytes);
@@ -1020,7 +1020,7 @@ test('[S23-V02] app hide cancels the pending rank request (NetMenu_HideNotify @0
 });
 
 test('[P3-C43] every bag exit shows the room cursor again (GameFrame_SetElementFunc @0x503c4); other leaves keep their rule', async () => {
-  const W3 = await import("../../../src/packs/rop3/core/world.js");
+  const W3 = await import("../../../src/packs/rop3/domain/world.js");
   const native = fs.readFileSync(path.join(root, '.analysis/rop3/native/guest3.arm32'));
   assert.deepEqual([native.readUInt32LE(0x503c0), native.readUInt32LE(0x503c4)], [0xe3a00001, 0xebff9307], 'SetElementFunc: Cursor_setShow(1)');
   for (const [a, word] of [[0x87ee4, 0xeaff212f], [0x8938c, 0xeaff1c05], [0x899dc, 0xeaff1a71], [0x89b60, 0xeaff1a10], [0x69cd0, 0xebff99b4]]) {
@@ -1059,7 +1059,7 @@ test('[U-GM] a GameMenu over a parked select refuses the Opt/Sys tabs (touch @0x
   assert.deepEqual([W(0x5664c), W(0x56658), W(0x5665c), W(0x56660), W(0x56664)], [0xebffacf7, 0xe3a03dea, 0xe283301a, 0xe1530845, 0xba000018], 'touch: acts > 15002 dropped');
   assert.deepEqual([W(0x56570), W(0x56580), W(0x56584), W(0x56590), W(0x56594)], [0xebffad2e, 0xe3530003, 0x03a03000, 0xe3530004, 0x03a03002], 'keys: 3 -> 0, 4 -> 2');
   assert.deepEqual([W(0x5634c), W(0x56364), W(0x56368), W(0x56378), W(0x5637c)], [0xebffadb7, 0xe3530003, 0x03a03000, 0xe3530004, 0x03a03002], 'GameMenu_LeftRight snap');
-  const source = fs.readFileSync(path.join(root, 'src/packs/rop3/host/menus-shell.js'), 'utf8');
+  const source = fs.readFileSync(path.join(root, 'src/packs/rop3/adapters/menus-shell.js'), 'utf8');
   const session = {
     wait: null, game: {}, world3: {}, world3Hooks: {}, funcQueue: [], mapId: 0,
     snapshot: () => ({ mapId: 0, wait: session.wait, error: null, queue: [], inventory: [], dialogue: null }),
@@ -1419,8 +1419,8 @@ const live = {};
 
 const { bootPack3 } = await import("../../../src/packs/rop3/index.js?__m=1");
 await bootPack3();
-const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/render/mainmenu.js");
-const { ACT_BASE, loadTouchLayouts } = await import("../../../src/packs/rop3/resources/touch-layout.js");
+const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/presentation/render/main-menu.js");
+const { ACT_BASE, loadTouchLayouts } = await import("../../../src/packs/rop3/domain/data/touch-layout.js");
 const layouts = loadTouchLayouts(JSON.parse(fs.readFileSync(path.join(root, 'public/assets3/shell-records.json'), 'utf8')));
 {
   for (let i = 0; i < 600 && ds().rop3TitlePhase !== 'title'; i += 1) await flushFrames(1);
@@ -1488,7 +1488,7 @@ test('[P3-C39] slot 7 (Press, ElementPointXY) keeps ONE injection per OK-button 
   assert.equal(d.rop3SoftkeyTap, `${x},${y}:minigame:touch`, 'no press half on slot 7');
   const delta = mini().gauge - g0;
   assert.ok(delta >= 1 && delta <= 4, `one +4 press, at most one -3 decay (delta ${delta}); a doubled bridge would give >= 5`);
-  const src = fs.readFileSync(path.join(root, 'src/packs/rop3/host/input-router.js'), 'utf8');
+  const src = fs.readFileSync(path.join(root, 'src/packs/rop3/adapters/input-router.js'), 'utf8');
   const fn = src.indexOf('function routeRop3MinigameTap(');
   const a = src.indexOf("if (snap.wait === 'minigame') return routeRop3MinigameTap(c, lx, ly);", fn);
   const seg = src.slice(fn, src.indexOf('function routeRop3BannerTap(', fn));
@@ -1762,7 +1762,7 @@ test('D-1 FIXED (was: popup SFX 0 double/triple-play): ONE `sound` per popup/acq
   // Native: op 93/99/102 (@0x450bc/@0x44f98/@0x45010) and op 37 (@0x45a94)
   // each call SM_PlayEff(0,0) ONCE. The VM's single `sound` effect carries it;
   // the `popup`/`acquire` effects are host surfaces and no longer map to SFX.
-  const vmSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'core', 'vm.js'), 'utf8');
+  const vmSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'application', 'vm.js'), 'utf8');
   const popupBody = vmSrc.slice(
     vmSrc.indexOf('_openRoP3Popup(type, fields'),
     vmSrc.indexOf("this.wait = 'popup'"),
@@ -1917,7 +1917,7 @@ test('P3-C48/AUD-01: row-2 EFFECT OFF never silences SFX (native: the cell is wr
 });
 
 test('D-4 FIXED (was: stray g.bgmEnabled = 0): op 28 sets only leaveToScene + releases', () => {
-  const vmSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'core', 'vm.js'), 'utf8');
+  const vmSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'application', 'vm.js'), 'utf8');
   assert.equal(/case 28:[\s\S]*?g\.bgmEnabled = 0;/.test(vmSrc), false, 'case 28 no longer writes g.bgmEnabled');
   assert.equal(/case 28:[\s\S]*?g\.leaveToScene = 1;/.test(vmSrc), true, 'op 28 still latches the leave flag');
   // move back means: `g.bgmEnabled = 0;` returns to case 28 — the native op 28
@@ -1925,7 +1925,7 @@ test('D-4 FIXED (was: stray g.bgmEnabled = 0): op 28 sets only leaveToScene + re
 });
 
 test('D-5 FIXED (was: reject path dropped the count): the SFX catch republishes rop3AudioSfx', () => {
-  const audioSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'core', 'audio-policy.js'), 'utf8');
+  const audioSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'application', 'audio-policy.js'), 'utf8');
   assert.match(
     audioSrc,
     /played\.catch\(\(\) => \{[\s\S]*?publish\('rop3AudioSfx', String\(live\.sfx\.size\)\)/,
@@ -1944,7 +1944,7 @@ test('D-6 FIXED (was: keydown unlock missing): adapter retry lane + reported app
   const notePath = path.join(repo, '.analysis', 'rop3', 'audio-fix.md');
   const recorded = fs.existsSync(notePath)
     && fs.readFileSync(notePath, 'utf8').includes('rop3Host.audio.noteGesture()');
-  const appSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'host', 'input-router.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'adapters', 'input-router.js'), 'utf8');
   const applied = /function handleRoP3Keydown\(c, event\)[\s\S]{0,900}?noteGesture\(\)/.test(appSrc);
   assert.ok(recorded || applied, 'the keydown unlock is applied in app.js or recorded as the reported DIFF');
   assert.ok(/routeRoP3LogicalTap[\s\S]*?noteGesture\(\)/.test(appSrc), 'pointer path stays wired');
@@ -2248,7 +2248,7 @@ test('D-6: the noteGesture lane retries a blocked BGM (the keydown unlock drives
     await __suiteDescribe("rop3-audio", async () => {
 /** RoP3 audio adapter tests (WAVE-4D) — pure, headless, fail-closed.
  *
- * Pins the decision layer of src/packs/rop3/core/audio-policy.js against guest3.arm32
+ * Pins the decision layer of src/packs/rop3/application/audio-policy.js against guest3.arm32
  * (EventMgr_setPlayBg @0x45168 with the cmp #0x64 scene-default at 0x45170,
  * the <0 release tail 0x451d8->SM_ReleaseBgSnd @0x8a410, SM_CheckReloadBg
  * @0x8a068, SM_PlayBg(loop=1) @0x8a564, SM_loadBgSoundClip @0x8a7c8, the map
@@ -3145,7 +3145,7 @@ test('paintDialogue wires the arms: mode 2/4 pages get NO sheet fill and CENTRED
   const m0 = boot.paintDialogue(live.rawText, { mode: 0, opcode: 56, frameNo: 0 });
   assert.deepEqual(m0.backdrop, { x: 0, y: 325, w: 240, h: 75 }, 'mode 0 keeps the audited sheet');
   // [rop3-parity-dialogue] the sheet is DM_FillRectBlendingRGB(…, 3, 0x4b4a4a) @0x47658 through the
-  // pack-3 565 table blend (src/packs/rop3/render/prim565.js) — a read-modify-write, not a fillRect.
+  // pack-3 565 table blend (src/packs/rop3/presentation/render/prim565.js) — a read-modify-write, not a fillRect.
   assert.equal(big(renderer.ctx.fills).length, 0, 'no fillRect approximation of the sheet');
   assert.ok(renderer.ctx.puts.some((p) => p.x === 0 && p.y === 325 && p.w === 240 && p.h === 75), 'exactly the (0,325,240,75) blend region is written back');
   assert.deepEqual({ ...m0.origin }, { x: 10, y: 330 }, 'and the (10, lcdH-70) pen — unchanged at 240x400 (textOrigin parity)');
@@ -3456,7 +3456,7 @@ test('[P3-C43] a drawCursor-0 surface drops only the cursor ops of the idle fram
   assert.equal(s._mainFrameCount | 0, q.frame | 0, 'the menu room draw reads QuickMenu\'s MainFrame counter');
   assert.equal((s._particleClockMs | 0) - beforeClock, 50, 'the menu draw idles the par set at the current clock');
   assert.deepEqual(r.roomOps, s.world3Frame.filter((o) => o.op !== 'cursor').map((o) => o.op), 'the painted ops are the fresh Map_drawMap(0) list');
-  const src = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'boot.js'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'boot.js'), 'utf8');
   for (const fn of ['async function captureQuickMenuSnapshot()', 'async function captureGameMenuSnapshot(', 'async function paintNotebookHud(']) {
     const at = src.indexOf(fn);
     assert.ok(at > 0, fn);

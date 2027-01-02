@@ -190,8 +190,8 @@ export async function runClockRouteAudit(root, { measureSource = true } = {}) {
   const files = [fileURLToPath(import.meta.url), ...['rop3-gameclock-fast-audit.mjs', 'rop3-return-fast-audit.mjs', 'rop3-minigame-fast-audit.mjs', 'source-fingerprint.mjs'].map((p) => resolve(HERE, p))];
   const hashes = files.map((p) => sha(readFileSync(p))), c = readClockRouteContract(readFileSync(resolve(root, '.analysis/rop3/native/guest3.arm32')));
   const load = (p) => import(pathToFileURL(resolve(root, p)).href), read = (p) => JSON.parse(readFileSync(resolve(root, 'public/assets3', p)));
-  const [{ createRoP3Boot }, ...modules] = await Promise.all(['src/packs/rop3/host/boot.js', 'src/packs/rop3/core/minigames/index.js',
-    'src/packs/rop3/core/minigames/contract.js', 'src/packs/rop3/core/minigames/touch.js', 'src/packs/rop3/resources/touch-layout.js', 'src/packs/rop3/render/sprite.js', 'src/packs/rop3/core/state.js'].map(load));
+  const [{ createRoP3Boot }, ...modules] = await Promise.all(['src/packs/rop3/adapters/boot.js', 'src/packs/rop3/domain/minigames/index.js',
+    'src/packs/rop3/domain/minigames/contract.js', 'src/packs/rop3/application/minigames/touch.js', 'src/packs/rop3/domain/data/touch-layout.js', 'src/packs/rop3/presentation/render/sprite.js', 'src/packs/rop3/domain/state.js'].map(load));
   const getBit = modules[5].getSwitchEventRop3, pin = CLOCK_RECORDS[0], manifest = read('manifest.json'), scene = read('maps.json').scenes.find((s) => s.id === 22);
   const lanes = await loadRop3HostLanes(load), linkedText = read('linked-text.json');
   const script = readClockRouteRecord(readFileSync(resolve(root, '.analysis/rop3/analysis/records', pin.file)), scene);

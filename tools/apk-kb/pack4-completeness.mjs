@@ -21,9 +21,9 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { REPO_ROOT } from './packs.mjs';
-import { decodeRecord, decodeChild } from '../../src/packs/rop4/render/image-codec.js';
-import { parseRoP4SpriteDef } from '../../src/packs/rop4/render/spritedef.js';
-import { decodeTextBank } from '../../src/packs/rop4/render/font.js';
+import { decodeRecord, decodeChild } from '../../src/packs/rop4/presentation/render/image-codec.js';
+import { parseRoP4SpriteDef } from '../../src/packs/rop4/presentation/render/sprite-def.js';
+import { decodeTextBank } from '../../src/packs/rop4/presentation/render/font.js';
 
 export const PACK4_PINS = Object.freeze({
   wholeTreeFiles: 2056,

@@ -52,7 +52,7 @@ import {
   CONTROLS_ROP4,
   hitIngameControl4,
   touchInRegion4,
-} from '../../src/packs/rop4/render/controls.js';
+} from '../../src/packs/rop4/presentation/render/controls.js';
 
 /** Blob rects for the two in-game controls (scene-union hit-test). */
 function ingameRects() {

@@ -1,31 +1,31 @@
 // Consolidated unit suite (7 source files): tests/unit/rop3/rop3-native-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP3_PACK } from '../../../src/game/registry.js';
-import * as EVF from '../../../src/packs/rop3/core/event-effects.js';
-import { battle, createMiniGame, describeSlot, dialCell, FAIL_SWITCH, GRASP_ARRAY, graspRealImgIdx, KEY, miniFrame, miniKeyPressed, miniKeyReleased, miniTouch, POPUP, PUZ_GROUP, PUZ_UNIT, renderMiniGame, ROP3_MINIGAME_TABLE, SLOT_TABLE, stepMiniGame, SUC_SWITCH, UNIT_GROUP } from '../../../src/packs/rop3/core/minigames/index.js';
-import { ANALOG_SELX, ANALOG_X, ANALOG_Y, DAY, DIGIT_X, DIGIT_Y, MONTH_X, MONTH_Y } from '../../../src/packs/rop3/core/minigames/native.js';
-import { applyMiniPointer, MINI_ACT_BASE, pointTimePressKey, SLOT_STU_PAGES, stuPagesForSlot } from '../../../src/packs/rop3/core/minigames/touch.js';
-import { createRoP3NetGlobals, ROP3_CASH_PRICE, ROP3_COMMON_FRAME_BYTES, ROP3_RANK_FRAME_BYTES, rop3ApplyCashSwitch, rop3Atoi, rop3BuyComp, rop3CommonOnReceive, rop3CommonWriteOutcome, rop3DecodeRank, rop3DspLibCB, rop3DspResult, rop3EncryptRankParam, rop3InsertItem, rop3JavaByteToInt32, rop3MtxResult, rop3NetInitGlobal, rop3NetLibCB, rop3RankOnReceive, rop3SendCommon, rop3SendRank, rop3SetMyData, rop3SetOpenSurvey, rop3SetRankType, rop3SetServerType, rop3SurveyAnswerFor } from '../../../src/packs/rop3/core/net-packet-codec.js';
-import * as PAR from '../../../src/packs/rop3/core/particles.js';
-import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import { createRoP3MapFx, getSwitchEventRop3, MAP_SHAKE_PATTERN_ROP3, ROP3_SAVE_BANK_WIDTHS, roP3AnalogKeyFromRng } from '../../../src/packs/rop3/core/state.js';
-import { ROP3_FUNCTION_ROUTES, ROP3_SKIP_STOP_OPS, RoP3GameSession, rop3RealCharImgIdx, rop3ScreenEffectFrames } from '../../../src/packs/rop3/core/vm.js';
-import * as W3 from '../../../src/packs/rop3/core/world.js';
-import { describeRoP3AcquireDraw, ROP3_ACQUIRE } from '../../../src/packs/rop3/render/acquire.js';
-import { collMainTapOutcome, describeEndingGalleryDraw, endDscTapOutcome, endingTapOutcome, endingWindow, ROP3_COLLMAIN, ROP3_COLLMAIN_ROUTES, ROP3_ENDDSC, ROP3_ENDING_MENU } from '../../../src/packs/rop3/render/collection.js';
-import { mapFxHidesRoom, paintBgiLayer, paintMapFxOverlay, paintWorldCursor, planMapFxOverlays, planWorldCursor } from '../../../src/packs/rop3/render/effects.js';
-import { ROP3_NATIVE_METRICS } from '../../../src/packs/rop3/render/font.js';
-import { ROP3_HUD_ACT_TO_KEY, ROP3_HUD_KEY_SEMANTICS } from '../../../src/packs/rop3/render/hud.js';
-import { describeRoP3MinigameDraw, paintRoP3Minigame, validateRoP3MinigameArt } from '../../../src/packs/rop3/render/minigame.js';
-import { describeRoP3KeywordNative, nbKeywordOpen, rop3TextByteLen } from '../../../src/packs/rop3/render/notebook.js';
-import { charInfoTapOutcome, charPercentXY, charTapOutcome, describeCharDraw, describeCharInfoDraw, describeMissionDraw, miniMapTapOutcome, missionKeyOutcome, missionPercentXY, missionTapOutcome, missionWindow, paintCharInfoPlan, ROP3_CHAR_ACTS, ROP3_CHAR_MENU, ROP3_LEAF_PAGE_TABLE, ROP3_MINIMAP, ROP3_MISSION } from '../../../src/packs/rop3/render/secondary.js';
-import { getMaxFrame3, parseSpriteRecord3 } from '../../../src/packs/rop3/render/sprite.js';
-import { DIALOGUE_MAX_LINES as P3_ML, DIALOGUE_WIDTH as P3_W, layoutRoP3Text, LINE_HEIGHT as P3_LH, ROP3_BATTLE_WRAP_WIDTH, ROP3_DIALOGUE_LINES_PER_OP, ROP3_TEXTBOX_MARKER, ROP3_TEXTBOX_SHEET, ROP3_WRAP_SUB, rop3BattleWrapWidth, rop3DialogueLinesPerPage, rop3Mode0WrapWidth, rop3Mode2WrapWidth, rop3Mode4WrapWidth, rop3Mode9aWrapWidth, rop3WrapWidthForDialogue, tokenizeRoP3 } from '../../../src/packs/rop3/render/text.js';
-import { parObjNames } from '../../../src/packs/rop3/resources/sprites.js';
-import { isRoP3SkipPoint, rop3SkipZone } from '../../../src/packs/rop3/host/state.js';
-import { createRoP3NetAdapter } from '../../../src/packs/rop3/ui/index.js';
-import { createRoP3OfflineService, createRoP3RankingStore, ROP3_OFFLINE_POLICY } from '../../../src/packs/rop3/ui/offline-service.js';
-import { createRoP3SavesAdapter } from '../../../src/packs/rop3/ui/saves.js';
+import * as EVF from '../../../src/packs/rop3/domain/event-effects.js';
+import { battle, createMiniGame, describeSlot, dialCell, FAIL_SWITCH, GRASP_ARRAY, graspRealImgIdx, KEY, miniFrame, miniKeyPressed, miniKeyReleased, miniTouch, POPUP, PUZ_GROUP, PUZ_UNIT, renderMiniGame, ROP3_MINIGAME_TABLE, SLOT_TABLE, stepMiniGame, SUC_SWITCH, UNIT_GROUP } from '../../../src/packs/rop3/domain/minigames/index.js';
+import { ANALOG_SELX, ANALOG_X, ANALOG_Y, DAY, DIGIT_X, DIGIT_Y, MONTH_X, MONTH_Y } from '../../../src/packs/rop3/domain/minigames/native.js';
+import { applyMiniPointer, MINI_ACT_BASE, pointTimePressKey, SLOT_STU_PAGES, stuPagesForSlot } from '../../../src/packs/rop3/application/minigames/touch.js';
+import { createRoP3NetGlobals, ROP3_CASH_PRICE, ROP3_COMMON_FRAME_BYTES, ROP3_RANK_FRAME_BYTES, rop3ApplyCashSwitch, rop3Atoi, rop3BuyComp, rop3CommonOnReceive, rop3CommonWriteOutcome, rop3DecodeRank, rop3DspLibCB, rop3DspResult, rop3EncryptRankParam, rop3InsertItem, rop3JavaByteToInt32, rop3MtxResult, rop3NetInitGlobal, rop3NetLibCB, rop3RankOnReceive, rop3SendCommon, rop3SendRank, rop3SetMyData, rop3SetOpenSurvey, rop3SetRankType, rop3SetServerType, rop3SurveyAnswerFor } from '../../../src/packs/rop3/application/net-packet-codec.js';
+import * as PAR from '../../../src/packs/rop3/domain/particles.js';
+import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/domain/patches/policy.js';
+import { createRoP3MapFx, getSwitchEventRop3, MAP_SHAKE_PATTERN_ROP3, ROP3_SAVE_BANK_WIDTHS, roP3AnalogKeyFromRng } from '../../../src/packs/rop3/domain/state.js';
+import { ROP3_FUNCTION_ROUTES, ROP3_SKIP_STOP_OPS, RoP3GameSession, rop3RealCharImgIdx, rop3ScreenEffectFrames } from '../../../src/packs/rop3/application/vm.js';
+import * as W3 from '../../../src/packs/rop3/domain/world.js';
+import { describeRoP3AcquireDraw, ROP3_ACQUIRE } from '../../../src/packs/rop3/presentation/render/acquire.js';
+import { collMainTapOutcome, describeEndingGalleryDraw, endDscTapOutcome, endingTapOutcome, endingWindow, ROP3_COLLMAIN, ROP3_COLLMAIN_ROUTES, ROP3_ENDDSC, ROP3_ENDING_MENU } from '../../../src/packs/rop3/presentation/render/collection.js';
+import { mapFxHidesRoom, paintBgiLayer, paintMapFxOverlay, paintWorldCursor, planMapFxOverlays, planWorldCursor } from '../../../src/packs/rop3/presentation/render/effects.js';
+import { ROP3_NATIVE_METRICS } from '../../../src/packs/rop3/presentation/render/font.js';
+import { ROP3_HUD_ACT_TO_KEY, ROP3_HUD_KEY_SEMANTICS } from '../../../src/packs/rop3/presentation/render/hud.js';
+import { describeRoP3MinigameDraw, paintRoP3Minigame, validateRoP3MinigameArt } from '../../../src/packs/rop3/presentation/render/minigame.js';
+import { describeRoP3KeywordNative, nbKeywordOpen, rop3TextByteLen } from '../../../src/packs/rop3/presentation/render/notebook.js';
+import { charInfoTapOutcome, charPercentXY, charTapOutcome, describeCharDraw, describeCharInfoDraw, describeMissionDraw, miniMapTapOutcome, missionKeyOutcome, missionPercentXY, missionTapOutcome, missionWindow, paintCharInfoPlan, ROP3_CHAR_ACTS, ROP3_CHAR_MENU, ROP3_LEAF_PAGE_TABLE, ROP3_MINIMAP, ROP3_MISSION } from '../../../src/packs/rop3/presentation/render/secondary.js';
+import { getMaxFrame3, parseSpriteRecord3 } from '../../../src/packs/rop3/presentation/render/sprite.js';
+import { DIALOGUE_MAX_LINES as P3_ML, DIALOGUE_WIDTH as P3_W, layoutRoP3Text, LINE_HEIGHT as P3_LH, ROP3_BATTLE_WRAP_WIDTH, ROP3_DIALOGUE_LINES_PER_OP, ROP3_TEXTBOX_MARKER, ROP3_TEXTBOX_SHEET, ROP3_WRAP_SUB, rop3BattleWrapWidth, rop3DialogueLinesPerPage, rop3Mode0WrapWidth, rop3Mode2WrapWidth, rop3Mode4WrapWidth, rop3Mode9aWrapWidth, rop3WrapWidthForDialogue, tokenizeRoP3 } from '../../../src/packs/rop3/presentation/render/text.js';
+import { parObjNames } from '../../../src/packs/rop3/domain/data/sprites.js';
+import { isRoP3SkipPoint, rop3SkipZone } from '../../../src/packs/rop3/adapters/state.js';
+import { createRoP3NetAdapter } from '../../../src/packs/rop3/presentation/ui/index.js';
+import { createRoP3OfflineService, createRoP3RankingStore, ROP3_OFFLINE_POLICY } from '../../../src/packs/rop3/presentation/ui/offline-service.js';
+import { createRoP3SavesAdapter } from '../../../src/packs/rop3/presentation/ui/saves.js';
 import { alphaFraction, assertAlphaPct } from '../../../src/platform/primitives/alpha-domains.js';
 import { STANDARD_TEXT } from '../../../src/platform/classic/scene.js';
 import { drainToBoundary, frame as __imp_0_frame, loadWorld, newSession, ROP3_TRIGGER_OKKEY } from '../../fixtures/rop3-routes/lib.mjs';
@@ -428,7 +428,7 @@ test('P3-G1 fgi: the model-only FGI layer draws nothing for the -1 early exit (c
   // V-P3-B correction: cond 14 has ZERO decoded-corpus sites; Map_drawFgi always
   // takes the -1 exit. planMapFxOverlays / paintFgiLayer must model, never invent:
   // a null / alpha-0 fgi paints nothing.
-  const { paintFgiLayer } = await import("../../../src/packs/rop3/render/effects.js");
+  const { paintFgiLayer } = await import("../../../src/packs/rop3/presentation/render/effects.js");
   const c = makeSoftwareCanvas(LCD_W, LCD_H);
   fillUniform(c.ctx, LCD_W, LCD_H, 'rgb(60,60,60)');
   const before = Uint8ClampedArray.from(c.px);
@@ -620,7 +620,7 @@ test('P3-G1 fx: snapshot().mapFx carries the renderer view', () => {
 // boot.renderRoom (the region this job owns), not just be modelled in the VM.
 
 test('P3-G1 render: boot.renderRoom paints a covered frame black + a tone overlay (Map_drawMap order)', async () => {
-  const mod = await import("../../../src/packs/rop3/host/boot.js");
+  const mod = await import("../../../src/packs/rop3/adapters/boot.js");
   const base = path.join(ROOT, 'public', 'assets3');
   const fetchJson = async (name) => JSON.parse(fs.readFileSync(path.join(base, name), 'utf8'));
   const c = makeSoftwareCanvas(LCD_W, LCD_H);
@@ -1074,7 +1074,7 @@ test('P3-G4 popup cards: the intro/result card reads t/T_TOUCH_MINI (bank 0xb) w
 });
 
 test('P3-G4 host wiring: the minigames lane reads both text banks and drives the native frame seam', () => {
-  const src = fs.readFileSync(fileURLToPath(new URL('src/packs/rop3/host/minigames.js', root)), 'utf8');
+  const src = fs.readFileSync(fileURLToPath(new URL('src/packs/rop3/adapters/minigames.js', root)), 'utf8');
   assert.ok(/c\.state\.art\.miniTexts = parseRoP3MiniTexts\(await fetchJson\('linked-text\.json'\)\)/.test(src), 'the mount reads /assets3/linked-text.json');
   assert.ok(/'t\/T_TOUCH_MINI'/.test(src), 'the touch bank (DrawPopUp bank 0xb) is parsed');
   assert.ok(/rop3MiniFrame\(mini\.state, input\.nowMs, rop3MiniTextFn\.bind\(null, c\)\)/.test(src), 'one MiniGame_Render frame per pump tick');
@@ -1538,8 +1538,8 @@ test('S12-K01 (KEEP-NATIVE): KeywordMenu_drawBg overwrites highlight color with 
 /* ============ 6. collection-view wiring in app.js (pins moved forward) ===== */
 
 test('host collection view: char child taps and page swap wired (pins moved forward)', () => {
-  const collSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'collection-front.js'), 'utf8');
-  const nbSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'notebook.js'), 'utf8');
+  const collSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'collection-front.js'), 'utf8');
+  const nbSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'notebook.js'), 'utf8');
   // The HUB tap itself is wired and correct (CollMain cursor model):
   assert.equal(collMainTapOutcome(15003, { cursor: 0 }).to, 2, 'hub row act moves cursor to row 2');
   assert.equal(collMainTapOutcome(15003, { cursor: 2 }).route.leaf, 'EndingMenu', 'row2 confirm routes to EndingMenu');
@@ -1914,7 +1914,7 @@ test('FIXED (was DEFECT): line pitch 16, not the RoP1 15', () => {
 });
 
 test('FIXED (was DEFECT): text origin (10, lcdH-70); boot.js off STANDARD_TEXT', () => {
-  const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'boot.js'), 'utf8');
+  const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'boot.js'), 'utf8');
   assert.ok(!bootSrc.includes('STANDARD_TEXT'), 'boot.js no longer imports/passes the RoP1 STANDARD_TEXT');
   assert.ok(bootSrc.includes('ROP3_TEXTBOX_SHEET') || bootSrc.includes('rop3TextBoxDrawPlan'), 'boot.js paints through the RoP3 frame recipe');
   assert.equal(ROP3_TEXTBOX_SHEET.textOrigin(400).x, 10, 'textX = 0xa @0x474c0');
@@ -1927,7 +1927,7 @@ test('FIXED (was DEFECT): text origin (10, lcdH-70); boot.js off STANDARD_TEXT',
 });
 
 test('FIXED (was DEFECT): backdrop #4b4a4a blend level 3 painted (50/50), both sizes', () => {
-  const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'boot.js'), 'utf8');
+  const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'boot.js'), 'utf8');
   assert.ok((bootSrc.includes('ROP3_TEXTBOX_SHEET') || bootSrc.includes('rop3TextBoxDrawPlan')) && (bootSrc.includes('dmFillRectBlendingRGB3') || bootSrc.includes('fillRect')), 'boot.js paints the backdrop rect');
   assert.equal(ROP3_TEXTBOX_SHEET.rgb, '#4b4a4a');
   assert.equal(ROP3_TEXTBOX_SHEET.rgbWord, 0x004b4a4a, 'literal @0x479ac');
@@ -1939,7 +1939,7 @@ test('FIXED (was DEFECT): backdrop #4b4a4a blend level 3 painted (50/50), both s
 });
 
 test('FIXED (was DEFECT): op49/50 face = operand[0] % 12, textId = operand[2]', () => {
-  const vmSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'core', 'vm.js'), 'utf8');
+  const vmSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'application', 'vm.js'), 'utf8');
   assert.ok(vmSrc.includes('rop3RealCharImgIdx(u8(operands[0]))'), 'face index decodes operand[0] through getRealCharImgIdx');
   assert.ok(!vmSrc.includes('face: u8(operands[2])'), 'the old textId-as-face misread is gone');
   assert.equal(u32(0x4a7fc), 0xe5d45010, 'ldrb r5,[r4,#0x10] @0x4a7fc (operand[2] = textId)');
@@ -1954,7 +1954,7 @@ test('FIXED (was DEFECT): op49/50 face = operand[0] % 12, textId = operand[2]', 
 });
 
 test('FIXED (was DEFECT): next-page marker children 17/18 blink in boot.js', () => {
-  const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'boot.js'), 'utf8');
+  const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'boot.js'), 'utf8');
   assert.ok(bootSrc.includes('drawDnArrow'), 'marker draw present');
   assert.ok(bootSrc.includes('ROP3_TEXTBOX_MARKER'), 'marker recipe wired to boot paint');
   assert.equal(ROP3_TEXTBOX_MARKER.record, 'i/MGR_GUI', 'served record (manifest rec 82), children 17/18');
@@ -1975,7 +1975,7 @@ test('FIXED (was DEFECT): next-page marker children 17/18 blink in boot.js', () 
 });
 
 test('FIXED (was DEFECT): ROP3_SKIP_ZONE derived from lcdH (host state lane)', () => {
-  const stateSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'state.js'), 'utf8');
+  const stateSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'state.js'), 'utf8');
   const hudSrc = fs.readFileSync(path.join(ROOT, 'src', 'platform', 'classic', 'hud-descriptors.js'), 'utf8');
   assert.ok(hudSrc.includes('export function rop3SkipZone('), 'zone is a function of the live LCD, not a frozen constant');
   assert.ok(!/ROP3_SKIP_ZONE = Object\.freeze\(\{\s*x0: 0,\s*x1: 51,\s*y0: 380/.test(stateSrc + hudSrc), 'the baked 380..398 constant is gone');
@@ -1989,7 +1989,7 @@ test('FIXED (was DEFECT): ROP3_SKIP_ZONE derived from lcdH (host state lane)', (
 });
 
 test('FIXED (was DEFECT): tap during a fade is consumed (host input-router consume-fade)', () => {
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'input-router.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'input-router.js'), 'utf8');
   assert.ok(appSrc.includes("return 'consume-fade';"), 'screenFx/delay/yield taps consume with no state change');
   assert.match(appSrc, /if \(snap\.wait === 'screenFx' \|\| snap\.wait === 'delay' \|\| snap\.wait === 'yield'\) \{/,
     'the fade owner arm dispatches the verdict');
@@ -3398,7 +3398,7 @@ await __suiteDescribe("rop3-parity-acquire", async () => {
 /** Pack-3 (RoP3) acquisition popup native parity — EventMgr_setEvtPopup @0x42014
  * + EventMgr_drawEvtPopup @0x42368 under unicorn (tools/rop-audit/rop3-acquire-cpu.py ->
  * tests/fixtures/rop3-parity-acquire/native-vectors.json), replayed through
- * src/packs/rop3/render/acquire.js.
+ * src/packs/rop3/presentation/render/acquire.js.
  *
  *   A1 the item / character / keyword / profile acquisition popups were never
  *      painted in pack 3 (the popup wait held for an OK over the bare room).
@@ -3437,7 +3437,7 @@ test('outline text (HF_DrawTextOutlineH2 via ItemData_DrawOutlineTextAnchor) is 
   const GL = path.join(ROOT, 'public', 'assets3', 'font-glyphs.json');
   if (!fs.existsSync(GL)) return t.skip('font-glyphs.json not staged');
   const { createBitmapFont } = await import("../../../src/platform/classic/font.js");
-  const { rop3Cells, rop3DrawWalk, rop3DrawOutlineGlyphs } = await import("../../../src/packs/rop3/render/textbox.js");
+  const { rop3Cells, rop3DrawWalk, rop3DrawOutlineGlyphs } = await import("../../../src/packs/rop3/presentation/render/textbox.js");
   const font = createBitmapFont(JSON.parse(fs.readFileSync(GL, 'utf8')));
   assert.ok(V.outline.length >= 10);
   for (const o of V.outline) {
@@ -3459,7 +3459,7 @@ test('outline text (HF_DrawTextOutlineH2 via ItemData_DrawOutlineTextAnchor) is 
 });
 
 test('op57 text popup: the draw list equals setTextPopup + drawText mode 4 for every corpus pair at 240x400 and 320x480', async () => {
-  const { describeRoP3TextPopupDraw } = await import("../../../src/packs/rop3/render/acquire.js");
+  const { describeRoP3TextPopupDraw } = await import("../../../src/packs/rop3/presentation/render/acquire.js");
   assert.ok(V.textPopup.length >= 60);
   for (const c of V.textPopup) {
     const [lcdW, lcdH] = c.lcd;
@@ -3474,9 +3474,9 @@ test('op57 text popup: title + body (HF_DrawItemTextOutlineH2, centred, outline 
   const GL = path.join(ROOT, 'public', 'assets3', 'font-glyphs.json');
   if (!fs.existsSync(GL)) return t.skip('font-glyphs.json not staged');
   const { createBitmapFont } = await import("../../../src/platform/classic/font.js");
-  const { rop3Cells, rop3DrawWalk, rop3DrawOutlineGlyphs } = await import("../../../src/packs/rop3/render/textbox.js");
-  const { describeRoP3TextPopupDraw } = await import("../../../src/packs/rop3/render/acquire.js");
-  const { rop3Css565 } = await import("../../../src/packs/rop3/render/prim565.js");
+  const { rop3Cells, rop3DrawWalk, rop3DrawOutlineGlyphs } = await import("../../../src/packs/rop3/presentation/render/textbox.js");
+  const { describeRoP3TextPopupDraw } = await import("../../../src/packs/rop3/presentation/render/acquire.js");
+  const { rop3Css565 } = await import("../../../src/packs/rop3/presentation/render/prim565.js");
   const font = createBitmapFont(JSON.parse(fs.readFileSync(GL, 'utf8')));
   const w565 = (css) => { const v = parseInt(css.slice(1), 16); return (((v >> 16) >> 3) << 11) | ((((v >> 8) & 0xff) >> 2) << 5) | ((v & 0xff) >> 3); };
   let n = 0;
@@ -3515,8 +3515,8 @@ test('battle line: HF_DrawItemTextOutlineH2ForPanicR (outline 0x111111, 0xc7c1b8
   const GL = path.join(ROOT, 'public', 'assets3', 'font-glyphs.json');
   if (!fs.existsSync(GL)) return t.skip('font-glyphs.json not staged');
   const { createBitmapFont } = await import("../../../src/platform/classic/font.js");
-  const { rop3Cells, rop3DrawWalk, rop3DrawOutlineGlyphs, rop3SpanPanic } = await import("../../../src/packs/rop3/render/textbox.js");
-  const { rop3Css565 } = await import("../../../src/packs/rop3/render/prim565.js");
+  const { rop3Cells, rop3DrawWalk, rop3DrawOutlineGlyphs, rop3SpanPanic } = await import("../../../src/packs/rop3/presentation/render/textbox.js");
+  const { rop3Css565 } = await import("../../../src/packs/rop3/presentation/render/prim565.js");
   const font = createBitmapFont(JSON.parse(fs.readFileSync(GL, 'utf8')));
   const w565 = (css) => { const v = parseInt(css.slice(1), 16); return (((v >> 16) >> 3) << 11) | ((((v >> 8) & 0xff) >> 2) << 5) | ((v & 0xff) >> 3); };
   assert.ok(V.battleTextFb.length >= 130);

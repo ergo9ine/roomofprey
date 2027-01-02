@@ -16,7 +16,7 @@ import {
   planTitleDrawList,
   titleBannerPlan,
   validateMinimapCancelArt,
-} from '../../../src/packs/rop1/render/scene-plan.js';
+} from '../../../src/packs/rop1/presentation/render/scene-plan.js';
 import { viewportGeometry } from '../../../src/platform/classic/viewport.js';
 
 const img = (id, width = 10, height = 10) => ({ id, width, height });

@@ -2,7 +2,7 @@
 // Route plans are stimuli only; dispatch follows live native cursor contact
 // at the authored (floored) coordinates, misses dispatch nothing, and a
 // positive contact that disagrees with the guided event fails closed.
-import '../../../src/packs/rop1/core/patches/index.js';
+import '../../../src/packs/rop1/domain/patches/index.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
@@ -15,7 +15,7 @@ import { readVmCorpus } from '../../../tools/rop-audit/rop1-vm-boundaries-fast-a
 import {
   ENDING_INPUT_SHA256, cycleMiniPlan, firstEndingActions, loadCycleModules, replayCycleMini,
 } from '../../../tools/rop-audit/rop1-native-cycle-review.mjs';
-import { createPatchPolicy, setActivePatchPolicy } from '../../../src/packs/rop1/core/patches/policy.js';
+import { createPatchPolicy, setActivePatchPolicy } from '../../../src/packs/rop1/domain/patches/policy.js';
 import { applyStoryAction, drainStory, routeTuple } from '../../../tools/rop-audit/rop1-story-route-review.mjs';
 import { storyContactAt } from '../../../tools/rop-audit/rop1-story-cursor.mjs';
 import { FIRST_CHAPTER_ROUTE } from '../../headless/first-chapter-data.mjs';

@@ -508,7 +508,7 @@ test('same named quicksave in another compiled module does not acquire the app e
 });
 
 test('exact modular Pack-1 quicksave lane samples the host wall seam before its first await', () => {
-  const source = readFileSync(new URL('../src/packs/rop1/host/options-saves.js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../src/packs/rop1/adapters/options-saves.js', import.meta.url), 'utf8');
   // The modular lane no longer owns a lexical Date.now quicksave prefix: it
   // samples the injected host wall seam synchronously, before suspending.
   assert.deepEqual(clockSites(source).filter(site => site.async_prefix), []);
@@ -530,11 +530,11 @@ test('exact modular Pack-1 quicksave lane samples the host wall seam before its 
 // The exact text of one top-level function of the modular Pack-1 options/saves lane. Cut by the parsed declaration, not by the name of
 // whatever function happens to follow it, so unrelated neighbours can come and go.
 function optionsSavesFunctionSource(name) {
-  const source = readFileSync(new URL('../src/packs/rop1/host/options-saves.js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../src/packs/rop1/adapters/options-saves.js', import.meta.url), 'utf8');
   const fn = parse(source, { ecmaVersion: 'latest', sourceType: 'module' }).body
     .map(row => row.type === 'ExportNamedDeclaration' ? row.declaration : row)
     .find(row => row?.type === 'FunctionDeclaration' && row.id.name === name);
-  assert.ok(fn, name + ' must stay a top-level function declaration of src/packs/rop1/host/options-saves.js');
+  assert.ok(fn, name + ' must stay a top-level function declaration of src/packs/rop1/adapters/options-saves.js');
   return source.slice(fn.start, fn.end);
 }
 const waiterRecord = (source, name) => commitWaiterReview(source).find(row => row.function_name === name);
@@ -721,7 +721,7 @@ test('the reviewed commit waiter bytes are recognized as reviewed and keep byte-
 });
 
 test('the live modular options-saves lane still gives both commit waiters their two structural roles, whatever their bytes', () => {
-  const records = commitWaiterReview(readFileSync(new URL('../src/packs/rop1/host/options-saves.js', import.meta.url), 'utf8'));
+  const records = commitWaiterReview(readFileSync(new URL('../src/packs/rop1/adapters/options-saves.js', import.meta.url), 'utf8'));
   assert.deepEqual(records.map(row => row.function_name), ['ensureQuickSaveCommit', 'ensureSavingCommit']);
   for (const record of records) {
     assert.ok(['reviewed', 'unreviewed'].includes(record.status), record.function_name + ' lost a structural role: ' + JSON.stringify(record));

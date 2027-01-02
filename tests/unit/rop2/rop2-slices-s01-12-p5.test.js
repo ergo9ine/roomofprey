@@ -1,33 +1,33 @@
 // Consolidated unit suite (9 source files): tests/unit/rop2/rop2-slices-s01-12-p5.test.js
-import { setActiveRoP2PatchPolicy as __p2StrictSet, STRICT_ORIGINAL_ROP2_POLICY as __p2StrictPol } from '../../../src/packs/rop2/core/patches/policy.js';
+import { setActiveRoP2PatchPolicy as __p2StrictSet, STRICT_ORIGINAL_ROP2_POLICY as __p2StrictPol } from '../../../src/packs/rop2/domain/patches/policy.js';
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { createRoP2Boot, rop2DialoguePageView } from '../../../src/packs/rop2/host/boot.js';
-import { getRoP2FrameSliceMs, installRoP2DefaultFrameRate, installRoP2MenuFrameRate, installRoP2NetFrameRate, setRoP2DefaultFrameSliceMs, setRoP2FrameSliceMs, setRoP2NetworkCadence, stageRoP2FrameRateIntent } from '../../../src/packs/rop2/core/cadence.js';
-import { createRoP2Options, synchOptions } from '../../../src/packs/rop2/core/options.js';
-import { getActiveRoP2PatchPolicy, setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/core/patches/policy.js';
-import { decodeItemSave, decodeRunSave } from '../../../src/packs/rop2/core/saves.js';
-import { extendRoP2State, setSwitchListUpChar } from '../../../src/packs/rop2/core/state.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
-import { describeRoP2CollectionDraw } from '../../../src/packs/rop2/render/collection.js';
-import { ROP2_DRAW_BACK, rop2DrawBackStep } from '../../../src/packs/rop2/render/menu.js';
-import { parseSpriteRecord } from '../../../src/packs/rop2/render/sprite.js';
-import { drawRoP2Page, layoutRoP2Text, rop2GlyphInk, rop2TextBoxWrapWidth } from '../../../src/packs/rop2/render/text.js';
-import { ROP2_CASH_OFFLINE, ROP2_MAIN_MENU_ROWS, ROP2_START_MENU } from '../../../src/packs/rop2/render/title.js';
-import { loadRoP2Content } from '../../../src/packs/rop2/resources/catalogs.js';
-import { createRop2FrameLoopHost } from '../../../src/packs/rop2/host/frame-loop.js';
-import { createRop2InputRouterHost } from '../../../src/packs/rop2/host/input-router.js';
-import { createRop2MenusHost } from '../../../src/packs/rop2/host/menus.js';
-import { createRop2OptionsHost } from '../../../src/packs/rop2/host/options.js';
-import { createRop2RunLifecycleHost } from '../../../src/packs/rop2/host/run-lifecycle.js';
-import { createRop2SessionSeam, openRop2CollectionHub, rop2InstalledElementOwner } from '../../../src/packs/rop2/host/session-bridge.js';
-import { createRop2HostState, initRop2RuntimeFields } from '../../../src/packs/rop2/host/state.js';
-import { createRoP2AudioAdapter } from '../../../src/packs/rop2/ui/host/audio.js';
-import { createRoP2CollectionHubAdapter } from '../../../src/packs/rop2/ui/host/collection-hub.js';
-import { createRoP2SavesAdapter, projectRoP2RunRecord } from '../../../src/packs/rop2/ui/host/saves.js';
-import { createRoP2TitleAdapter } from '../../../src/packs/rop2/ui/host/title.js';
-import { createRoP2NetManage, netManageKey } from '../../../src/packs/rop2/ui/net-manage.js';
+import { createRoP2Boot, rop2DialoguePageView } from '../../../src/packs/rop2/adapters/boot.js';
+import { getRoP2FrameSliceMs, installRoP2DefaultFrameRate, installRoP2MenuFrameRate, installRoP2NetFrameRate, setRoP2DefaultFrameSliceMs, setRoP2FrameSliceMs, setRoP2NetworkCadence, stageRoP2FrameRateIntent } from '../../../src/packs/rop2/domain/cadence.js';
+import { createRoP2Options, synchOptions } from '../../../src/packs/rop2/domain/options.js';
+import { getActiveRoP2PatchPolicy, setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
+import { decodeItemSave, decodeRunSave } from '../../../src/packs/rop2/domain/saves.js';
+import { extendRoP2State, setSwitchListUpChar } from '../../../src/packs/rop2/domain/state.js';
+import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { describeRoP2CollectionDraw } from '../../../src/packs/rop2/presentation/render/collection.js';
+import { ROP2_DRAW_BACK, rop2DrawBackStep } from '../../../src/packs/rop2/presentation/render/menu.js';
+import { parseSpriteRecord } from '../../../src/packs/rop2/presentation/render/sprite.js';
+import { drawRoP2Page, layoutRoP2Text, rop2GlyphInk, rop2TextBoxWrapWidth } from '../../../src/packs/rop2/presentation/render/text.js';
+import { ROP2_CASH_OFFLINE, ROP2_MAIN_MENU_ROWS, ROP2_START_MENU } from '../../../src/packs/rop2/presentation/render/title.js';
+import { loadRoP2Content } from '../../../src/packs/rop2/domain/data/catalogs.js';
+import { createRop2FrameLoopHost } from '../../../src/packs/rop2/adapters/frame-loop.js';
+import { createRop2InputRouterHost } from '../../../src/packs/rop2/adapters/input-router.js';
+import { createRop2MenusHost } from '../../../src/packs/rop2/adapters/menus.js';
+import { createRop2OptionsHost } from '../../../src/packs/rop2/adapters/options.js';
+import { createRop2RunLifecycleHost } from '../../../src/packs/rop2/adapters/run-lifecycle.js';
+import { createRop2SessionSeam, openRop2CollectionHub, rop2InstalledElementOwner } from '../../../src/packs/rop2/adapters/session-bridge.js';
+import { createRop2HostState, initRop2RuntimeFields } from '../../../src/packs/rop2/adapters/state.js';
+import { createRoP2AudioAdapter } from '../../../src/packs/rop2/adapters/ui/audio.js';
+import { createRoP2CollectionHubAdapter } from '../../../src/packs/rop2/adapters/ui/collection-hub.js';
+import { createRoP2SavesAdapter, projectRoP2RunRecord } from '../../../src/packs/rop2/adapters/ui/saves.js';
+import { createRoP2TitleAdapter } from '../../../src/packs/rop2/adapters/ui/title.js';
+import { createRoP2NetManage, netManageKey } from '../../../src/packs/rop2/presentation/ui/net-manage.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import { decodePng } from '../../../tools/rop-audit/rop1-parity-evidence.mjs';
 import { createLoaderHandoffRig, makeMemoryStorage } from '../../helpers/rop2-loader-handoff.js';
@@ -91,7 +91,7 @@ function __restoreGlobals(snap) {
 /**
  * Build a real Pack-2 host context: the explicit state containers (the one
  * owner of every mutable host word) plus the runtime scratch fields, exactly
- * like `src/packs/rop2/host/session.js` prepares `c` before the lane stack is
+ * like `src/packs/rop2/adapters/session.js` prepares `c` before the lane stack is
  * installed. Harnesses below install the production lanes on top.
  * @param {{ canvas?: any, session?: any, renderer?: any, patchPolicy?: any, pack2?: any }} [options]
  * @returns {any}
@@ -2043,7 +2043,7 @@ function makeColdBootHarness({ runMountSequence = true } = {}) {
   };
   c.state.session.host.title = wrappedTitle;
 
-  // The production cold-boot mount (src/packs/rop2/host/session.js
+  // The production cold-boot mount (src/packs/rop2/adapters/session.js
   // finishRop2BootMount): MyTimer_setTimer arms the FIRST frame at boot + 10 ms,
   // only then MyTimer_setFrameRateMenu installs the 50 ms menu period.
   globalThis.requestAnimationFrame = () => { rafScheduled += 1; return 0; };

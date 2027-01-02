@@ -4,22 +4,22 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { NativeCursorInput, isRoomIdle } from '../../../src/packs/rop1/core/player-actions.js';
+import { NativeCursorInput, isRoomIdle } from '../../../src/packs/rop1/application/player-actions.js';
 import { ROP1_PACK } from '../../../src/game/registry.js';
 import { getSwitchChar, setSwitchChar } from '../../../src/platform/classic/state.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
 import {
   STRICT_ORIGINAL_POLICY,
   createPatchPolicy,
   getActivePatchPolicy,
   setActivePatchPolicy,
-} from '../../../src/packs/rop1/core/patches/policy.js';
+} from '../../../src/packs/rop1/domain/patches/policy.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { centerLineOffset } from '../../../src/platform/classic/text.js';
 import { loadManifest } from '../../../src/resources/assets.js';
 import { getCharacterProfile, getProfileName, loadCatalogs } from '../../../src/resources/catalogs.js';
 import { loadSprites } from '../../../src/resources/sprites.js';
-import { createPlacedSpriteTracker, slicePageForReveal } from '../../../src/packs/rop1/host/dialogue-reveal.js';
+import { createPlacedSpriteTracker, slicePageForReveal } from '../../../src/packs/rop1/adapters/dialogue-reveal.js';
 import { createRop1HostContext, disposeRop1HostContext } from '../../helpers/rop1-host-test-harness.js';
 
 const ROOT = resolve(import.meta.dirname, '../../..');
@@ -255,7 +255,7 @@ function runRetiredEventStep({ inspect }) {
   const script = [
     "globalThis.location = { search: process.env.ROP1_CLEANROOM_INSPECT === '1' ? '?inspect=1' : '', href: 'http://127.0.0.1/' };",
     `const { createRop1HostContext, disposeRop1HostContext } = await import(${JSON.stringify(moduleUrl('tests/helpers/rop1-host-test-harness.js'))});`,
-    `const { GameSession } = await import(${JSON.stringify(moduleUrl('src/packs/rop1/core/vm.js'))});`,
+    `const { GameSession } = await import(${JSON.stringify(moduleUrl('src/packs/rop1/application/vm.js'))});`,
     `const { ROP1_PACK } = await import(${JSON.stringify(moduleUrl('src/game/registry.js'))});`,
     "function minimalMap(id, imageId = 0) {",
     "  return { id, imageId, doors: [], sprites: [], zones: [], conditions: { chunks: [{ id: 0, hex: '' }] }, functions: { chunks: [{ id: 0, hex: '' }] }, strings: { entries: [] } };",

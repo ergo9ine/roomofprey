@@ -3,28 +3,28 @@ import { describe as __suiteDescribe } from 'node:test';
 import { getSwitchEnd, setSwitchEndOn } from '../../../src/platform/classic/profile.js';
 import { ROP4_PACK } from '../../../src/game/registry.js';
 import { createGameState, getSwitchEvent, setSwitchEvent, snapshotState } from '../../../src/platform/classic/state.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { FUNCTION_WIDTHS_ROP2 } from '../../../src/packs/rop2/core/opcode.js';
-import { FUNCTION_WIDTHS_ROP3 } from '../../../src/packs/rop3/core/opcode.js';
-import { createRoP4Boot } from '../../../src/packs/rop4/host/boot.js';
-import { condFuncRefs, resolveEvtIdx } from '../../../src/packs/rop4/core/events.js';
-import { colAniOf as __imp_0_colAniOf, doorsOf, findOp80Targets, zonesOf } from '../../../src/packs/rop4/core/map-file.js';
-import { goalTextFor, parseRoP4MapTable10 } from '../../../src/packs/rop4/core/minimap.js';
-import { objectBit4 } from '../../../src/packs/rop4/core/object-state.js';
-import { FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/core/opcode.js';
-import { clearRoP4Run, diffRoP4Checkpoint, hasRoP4RunSave, hasRoP4SlotSave, listRoP4Slots, loadRoP4Run, loadRoP4Slot, peekRoP4Run, peekRoP4Slot, ROP4_EXCLUDED_LANES, ROP4_RUN_FORMAT, ROP4_SAVE_SLOT_COUNT, ROP4_SAVED_LANES, rop4RunKey, rop4SlotKey, saveRoP4Run, saveRoP4Slot } from '../../../src/packs/rop4/core/save.js';
-import { backgroundAssetName, decodeRoP4Condition, decodeRoP4Function, loadRoP4Scenario } from '../../../src/packs/rop4/core/scenario.js';
-import { decodeRoP4MapFile, decodeRoP4MapRecord, MAP_IMAGE_TABLE_BASE_ROP4, sceneBackgroundAsset } from '../../../src/packs/rop4/core/scene.js';
-import { extendRoP4State, getObjMotion4, getParamValue4, getSwitchChar4, getSwitchCharMirror4, getSwitchKeyword4, getSwitchProfile4, getSwitchSitu4, getSwitchSituB4, ROP4_ENDING_LAYOUT, ROP4_PARAM_CELL_COUNT, ROP4_PASSCHAR_CELL_COUNT, setObjMotion4, setObjSwitch4, setParamValue4, setSwitchChar4, setSwitchCharMirror4, setSwitchKeyword4, setSwitchProfile4, setSwitchSitu4, setSwitchSituB4 } from '../../../src/packs/rop4/core/state.js';
-import * as state4 from '../../../src/packs/rop4/core/state.js';
-import { RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { UISCENE_BLOB_ROP4 } from '../../../src/packs/rop4/render/controls.js';
-import { layoutRoP4Dialogue } from '../../../src/packs/rop4/render/dialogue.js';
-import { decodeTextBank } from '../../../src/packs/rop4/render/font.js';
-import { decodeChild, decodeContainer, TRANSPARENT_KEY_565 } from '../../../src/packs/rop4/render/image-codec.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { FUNCTION_WIDTHS_ROP2 } from '../../../src/packs/rop2/domain/opcode.js';
+import { FUNCTION_WIDTHS_ROP3 } from '../../../src/packs/rop3/domain/opcode.js';
+import { createRoP4Boot } from '../../../src/packs/rop4/adapters/boot.js';
+import { condFuncRefs, resolveEvtIdx } from '../../../src/packs/rop4/domain/events.js';
+import { colAniOf as __imp_0_colAniOf, doorsOf, findOp80Targets, zonesOf } from '../../../src/packs/rop4/domain/map-file.js';
+import { goalTextFor, parseRoP4MapTable10 } from '../../../src/packs/rop4/domain/minimap.js';
+import { objectBit4 } from '../../../src/packs/rop4/domain/object-state.js';
+import { FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/domain/opcode.js';
+import { clearRoP4Run, diffRoP4Checkpoint, hasRoP4RunSave, hasRoP4SlotSave, listRoP4Slots, loadRoP4Run, loadRoP4Slot, peekRoP4Run, peekRoP4Slot, ROP4_EXCLUDED_LANES, ROP4_RUN_FORMAT, ROP4_SAVE_SLOT_COUNT, ROP4_SAVED_LANES, rop4RunKey, rop4SlotKey, saveRoP4Run, saveRoP4Slot } from '../../../src/packs/rop4/application/save.js';
+import { backgroundAssetName, decodeRoP4Condition, decodeRoP4Function, loadRoP4Scenario } from '../../../src/packs/rop4/domain/scenario.js';
+import { decodeRoP4MapFile, decodeRoP4MapRecord, MAP_IMAGE_TABLE_BASE_ROP4, sceneBackgroundAsset } from '../../../src/packs/rop4/domain/scene.js';
+import { extendRoP4State, getObjMotion4, getParamValue4, getSwitchChar4, getSwitchCharMirror4, getSwitchKeyword4, getSwitchProfile4, getSwitchSitu4, getSwitchSituB4, ROP4_ENDING_LAYOUT, ROP4_PARAM_CELL_COUNT, ROP4_PASSCHAR_CELL_COUNT, setObjMotion4, setObjSwitch4, setParamValue4, setSwitchChar4, setSwitchCharMirror4, setSwitchKeyword4, setSwitchProfile4, setSwitchSitu4, setSwitchSituB4 } from '../../../src/packs/rop4/domain/state.js';
+import * as state4 from '../../../src/packs/rop4/domain/state.js';
+import { RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
+import { UISCENE_BLOB_ROP4 } from '../../../src/packs/rop4/presentation/render/controls.js';
+import { layoutRoP4Dialogue } from '../../../src/packs/rop4/presentation/render/dialogue.js';
+import { decodeTextBank } from '../../../src/packs/rop4/presentation/render/font.js';
+import { decodeChild, decodeContainer, TRANSPARENT_KEY_565 } from '../../../src/packs/rop4/presentation/render/image-codec.js';
 import { layoutRoP4ItemPopup, popupIconPlacement } from '../../helpers/rop4-itempopup.js';
-import { parseRoP4Markup } from '../../../src/packs/rop4/render/markup.js';
-import { advanceColAniFrame, applyColAniMotion, buildRoP4RoomDrawList, isColAniDrawn, ROP4_COL_ANI_MOT_IDX_ADDR, ROP4_DRAW_KIND_ARMS, ROP4_DRAW_MAP_ADDR, ROP4_DRAW_OBJECT_ADDR, ROP4_DRAW_OBJECT_FN_ADDR, ROP4_DRAW_OBJECTS_ADDR, ROP4_DRAW_SPRITE_EFF_ADDR, ROP4_DRAWLIST_FORMAT, ROP4_GET_ACTION_CNT_ADDR, ROP4_GET_MAX_FRAME_ADDR, ROP4_LOAD_MAP_IMAGE_ADDR, ROP4_MOT_ONE_SHOT_DONE, ROP4_NCOL_ANI_MOT_IDX_ADDR, ROP4_OBJECT_AUTO_SET_ADDR, ROP4_PAR_WH, ROP4_PRE_RENDER_ADDR, ROP4_PROC_EVT_ADDR, ROP4_ROOM_H, ROP4_SET_ANI_DEF_ADDR, ROP4_SET_MOTION_ADDR, ROP4_UNKNOWN_CLIP, ROP4_UNKNOWN_HOTSPOT_PAINT, ROP4_UNKNOWN_INTER_KIND_ORDER, ROP4_UNKNOWN_SPRITE_CELL, sceneBgAsset, selectColAniCell } from '../../../src/packs/rop4/render/scene.js';
+import { parseRoP4Markup } from '../../../src/packs/rop4/presentation/render/markup.js';
+import { advanceColAniFrame, applyColAniMotion, buildRoP4RoomDrawList, isColAniDrawn, ROP4_COL_ANI_MOT_IDX_ADDR, ROP4_DRAW_KIND_ARMS, ROP4_DRAW_MAP_ADDR, ROP4_DRAW_OBJECT_ADDR, ROP4_DRAW_OBJECT_FN_ADDR, ROP4_DRAW_OBJECTS_ADDR, ROP4_DRAW_SPRITE_EFF_ADDR, ROP4_DRAWLIST_FORMAT, ROP4_GET_ACTION_CNT_ADDR, ROP4_GET_MAX_FRAME_ADDR, ROP4_LOAD_MAP_IMAGE_ADDR, ROP4_MOT_ONE_SHOT_DONE, ROP4_NCOL_ANI_MOT_IDX_ADDR, ROP4_OBJECT_AUTO_SET_ADDR, ROP4_PAR_WH, ROP4_PRE_RENDER_ADDR, ROP4_PROC_EVT_ADDR, ROP4_ROOM_H, ROP4_SET_ANI_DEF_ADDR, ROP4_SET_MOTION_ADDR, ROP4_UNKNOWN_CLIP, ROP4_UNKNOWN_HOTSPOT_PAINT, ROP4_UNKNOWN_INTER_KIND_ORDER, ROP4_UNKNOWN_SPRITE_CELL, sceneBgAsset, selectColAniCell } from '../../../src/packs/rop4/presentation/render/scene.js';
 import { qteVerdictEvent } from '../../fixtures/rop4-verdicts/verdict-map.mjs';
 import { cases } from '../../headless/cases.mjs';
 import { cases as rop4ControlsCases } from '../../headless/rop4-controls.mjs';
@@ -1902,7 +1902,7 @@ const here = path.dirname(fileURLToPath(__TESTS_URL));
 const anchors = JSON.parse(fs.readFileSync(
   path.join(here, 'fixtures', 'rop4-save-faithful', 'native-anchors.json'), 'utf8'));
 const save4Src = fs.readFileSync(
-  path.join(here, '..', 'src', 'packs', 'rop4', 'core', 'save.js'), 'utf8');
+  path.join(here, '..', 'src', 'packs', 'rop4', 'application', 'save.js'), 'utf8');
 
 function synthMap(id) {
   return {
@@ -3360,7 +3360,7 @@ test('RED: cond-7/8 sibling accessors are the seam dependency', () => {
  * Native oracle: `Objects::LoadObject @0xbcf78` (wire reads), driven by
  * `Scene::LoadScene @0xab4bc` (`Map::LoadSceneInfo @0xab44c` reads scene
  * bytes 3..6; `Map::GetMapFileIdx @0xa70d8`; `Map::LoadMapImage @0xaac30`
- * = asset `0x1E4 + s8`). Decoder under test: `src/packs/rop4/core/scene.js`.
+ * = asset `0x1E4 + s8`). Decoder under test: `src/packs/rop4/domain/scene.js`.
  *
  * Proves (no skips; a missing record is a FAILURE):
  *  - the 4-byte scene map-record census across all 172 Band-B scenes
@@ -3720,7 +3720,7 @@ test('rop4 scene: fail-closed on truncation, residue and bad shapes', () => {
  *  `[Objects+0x10]`, `k4 -> @0xbc1d4`, `k3 -> @0xbc1f0`, `k1/2 -> @0xbc20c`)
  *  painting through `DrawObject @0xbbb34`; background via
  *  `Map::LoadMapImage @0xaac30` (`UM_LoadRes(0x1E4 + s8 bg)`).
- *  Module under test: `src/packs/rop4/render/scene.js` (no VM import: decoded
+ *  Module under test: `src/packs/rop4/presentation/render/scene.js` (no VM import: decoded
  *  records in, frozen draw-call list out).
  *
  *  Proves (no skips; a missing record is a FAILURE):
@@ -3750,7 +3750,7 @@ const R4MAN = path.join(ROOT, '.analysis', 'rop4', 'assets', 'manifest.json');
 const BIN = path.join(ROOT, '.analysis', 'rop4', 'native', 'libroomofprey4.arm32');
 const SCENARIO = path.join(ROOT, 'tests', 'fixtures', 'rop4-scenario', 'scenario.json');
 const FIX = path.join(ROOT, 'tests', 'fixtures', 'rop4-scenerender');
-const MODSRC = path.join(ROOT, 'src', 'packs', 'rop4', 'render', 'scene.js');
+const MODSRC = path.join(ROOT, 'src', 'packs', 'rop4', 'presentation', 'render', 'scene.js');
 
 const manifest = JSON.parse(fs.readFileSync(R4MAN, 'utf8'));
 const byName = new Map(manifest.records.map((r) => [r.name, r]));

@@ -86,8 +86,8 @@ export async function runFastAudit(root, { measureSource = true } = {}) {
   const native = readReviewedRop3Native(readFileSync(resolve(root, NATIVE_PATH)));
   AUDITED_ROOTS.add(root);
   const [rules, nativeMg, painter, contract] = await Promise.all([
-    'src/packs/rop3/core/minigames/index.js', 'src/packs/rop3/core/minigames/native.js',
-    'src/packs/rop3/render/minigame.js', 'src/packs/rop3/core/minigames/contract.js',
+    'src/packs/rop3/domain/minigames/index.js', 'src/packs/rop3/domain/minigames/native.js',
+    'src/packs/rop3/presentation/render/minigame.js', 'src/packs/rop3/domain/minigames/contract.js',
   ].map((file) => import(pathToFileURL(resolve(root, file)).href)));
 
   // Addresses were resolved with the corrected GOT reader and independently

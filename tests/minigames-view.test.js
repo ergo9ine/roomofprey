@@ -1,8 +1,8 @@
 /** Mounted-view tests: steam pointer lifecycle + slate composition (DOM shim). */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mountMiniGame } from '../src/packs/rop1/minigames/view.js';
-import { successTextFor } from '../src/packs/rop1/minigames/index.js';
+import { mountMiniGame } from '../src/packs/rop1/presentation/minigames/view.js';
+import { successTextFor } from '../src/packs/rop1/presentation/minigames/index.js';
 
 /* ---- minimal DOM double (spec-faithful event/capture/abort semantics) ---- */
 
@@ -635,8 +635,8 @@ describe('minigames view: default clock + exports', () => {
 
   it('view + index expose the complete integration surface', async (t) => {
     useDom(t, { rasterSources: new Map(), imageDims: new Map() });
-    const viewMod = await import('../src/packs/rop1/minigames/view.js');
-    const indexMod = await import('../src/packs/rop1/minigames/index.js');
+    const viewMod = await import('../src/packs/rop1/presentation/minigames/view.js');
+    const indexMod = await import('../src/packs/rop1/presentation/minigames/index.js');
     assert.equal(typeof viewMod.mountMiniGame, 'function');
     for (const k of [
       'MiniGameSession', 'createMiniGame', 'createMiniGameController',

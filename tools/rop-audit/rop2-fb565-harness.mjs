@@ -17,38 +17,38 @@ import {
   blitRop2Image,
   createRop2Fb565ContextShim,
   executeDrawList,
-} from '../../src/packs/rop2/render/index.js';
+} from '../../src/packs/rop2/presentation/render/index.js';
 import {
   ROP2_DRAW_LIST_SCHEMA,
   acquisitionPlanToDrawList,
   selectPlanToDrawList,
   timerHudToDrawList,
   titlePlanToDrawList,
-} from '../../src/packs/rop2/render/rop2-draw-list.js';
+} from '../../src/packs/rop2/presentation/render/rop2-draw-list.js';
 import {
   paintRoP2TimerHud,
   planTimerHud,
   roP2TimerReadout,
-} from '../../src/packs/rop2/render/room.js';
-import { paintRoP2BackdropBlend565 } from '../../src/packs/rop2/render/menu.js';
-import { paintRoP2CollectionPlan } from '../../src/packs/rop2/render/collection.js';
-import { paintRoP2SecondaryPlan } from '../../src/packs/rop2/render/secondary.js';
-import { paintRoP2SelectPlan } from '../../src/packs/rop2/render/select.js';
+} from '../../src/packs/rop2/presentation/render/room.js';
+import { paintRoP2BackdropBlend565 } from '../../src/packs/rop2/presentation/render/menu.js';
+import { paintRoP2CollectionPlan } from '../../src/packs/rop2/presentation/render/collection.js';
+import { paintRoP2SecondaryPlan } from '../../src/packs/rop2/presentation/render/secondary.js';
+import { paintRoP2SelectPlan } from '../../src/packs/rop2/presentation/render/select.js';
 import {
   ROP2_ACQ,
   paintRoP2Acquisition,
-} from '../../src/packs/rop2/render/acquisition.js';
-import { paintRoP2QuickMenu } from '../../src/packs/rop2/render/quick-menu.js';
+} from '../../src/packs/rop2/presentation/render/acquisition.js';
+import { paintRoP2QuickMenu } from '../../src/packs/rop2/presentation/render/quick-menu.js';
 import {
   fillRectAlphaRGB565,
   paintFadeOverlay,
   paintMapDrawEffect,
-} from '../../src/packs/rop2/render/effects.js';
+} from '../../src/packs/rop2/presentation/render/effects.js';
 import {
   ROP2_POPUP_FRAME_BANDS,
   dmFillRectAlphaRGB,
   dmFillRectBlendingRGB,
-} from '../../src/packs/rop2/render/prim565.js';
+} from '../../src/packs/rop2/presentation/render/prim565.js';
 import { applyAnchor } from '../../src/platform/primitives/anchors.js';
 import { pctToAlphaByte } from '../../src/platform/primitives/rgb565.js';
 

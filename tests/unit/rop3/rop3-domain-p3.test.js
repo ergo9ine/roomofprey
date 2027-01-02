@@ -1,24 +1,24 @@
 // Consolidated unit suite (15 source files): tests/unit/rop3/rop3-domain-p3.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP3_PACK as __imp_1_ROP3_PACK } from '../../../src/game/registry.js';
-import { createRoP3AudioAdapter } from '../../../src/packs/rop3/core/audio-policy.js';
-import { classifyRoP3Effect, createRoP3Boot, createRoP3TerminalWait, ROP3_TERMINAL_WAITS, rop3TickMovieBusy } from '../../../src/packs/rop3/host/boot.js';
-import { computeRoP3CompPercent as __imp_14_computeRoP3CompPercent, exportRoP3Checkpoint, ROP3_COMP_PERCENT_DENOMINATOR as __imp_15_ROP3_COMP_PERCENT_DENOMINATOR } from '../../../src/packs/rop3/core/checkpoint.js';
-import { createEvtLayers3, evtFreeGradation3, evtGradationFrame3, evtGradationGeometry3, evtReleaseLayers3, evtSetGradation3 } from '../../../src/packs/rop3/core/event-layers.js';
-import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import { createRoP3PlayClock, decodeProfileSave as __imp_16_decodeProfileSave, foldPlaytimeForSaveRoP3, incSaveCntRoP3, playtimeAdvanceRoP3, playtimePauseRoP3 } from '../../../src/packs/rop3/core/saves.js';
-import { RoP3GameSession as __imp_2_RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
-import { describeRoP3CloseUpImage, rop3CloseUpLive, rop3CloseUpOrigin, rop3CloseUpRecordName } from '../../../src/packs/rop3/render/event-closeup.js';
-import { decodeRoP3Font, HFK_BANKS, HFK_PAYLOAD_BYTES, isRoP3FontRenderable, isRoP3GlyphPayload, ROP3_GLYPHS_EXTRACTOR_VERSION as __imp_5_ROP3_GLYPHS_EXTRACTOR_VERSION, ROP3_NATIVE_METRICS, rop3Cp949GlyphBytes, rop3NativeGlyphBytes, rop3NativeGlyphBytesRaw, rop3NormalizeHfkRows } from '../../../src/packs/rop3/render/font.js';
-import { createRoP3GameOverState as __imp_9_createRoP3GameOverState, ROP3_GAMEOVER_STATE as __imp_8_ROP3_GAMEOVER_STATE, ROP3_GAMEOVER_TIMING as __imp_7_ROP3_GAMEOVER_TIMING, roP3GameOverDismiss as __imp_10_roP3GameOverDismiss, roP3GameOverRunToModal as __imp_11_roP3GameOverRunToModal } from '../../../src/packs/rop3/render/gameover.js';
-import { describeHudBandDraw, paintRoP3HudBand, ROP3_HUD_GB } from '../../../src/packs/rop3/render/hud.js';
-import { drawRoP3Page, layoutRoP3Text, ROPE3_COLOR, rope3ColorFromCtt, tokenizeRoP3 } from '../../../src/packs/rop3/render/text.js';
-import { loadShellTexts } from '../../../src/packs/rop3/resources/texts.js';
-import { decodeTouchLayout } from '../../../src/packs/rop3/resources/touch-layout.js';
-import { createRoP3GameOverAdapter as __imp_12_createRoP3GameOverAdapter, createRoP3HostAdapters, createRoP3RunDriver, createRoP3TitleAdapter, ROP3_ADAPTER_LIFECYCLE } from '../../../src/packs/rop3/ui/index.js';
-import { createMessagePopup, describeMessageDraw, ROP3_POPUP_MSG } from '../../../src/packs/rop3/ui/popup.js';
-import { QUICKSAVE_POPUP_WIDTH_BUSY, QUICKSAVE_POPUP_WIDTH_DONE } from '../../../src/packs/rop3/ui/quicksave.js';
-import { createRoP3SavesAdapter as __imp_6_createRoP3SavesAdapter, projectProfileSave as __imp_13_projectProfileSave } from '../../../src/packs/rop3/ui/saves.js';
+import { createRoP3AudioAdapter } from '../../../src/packs/rop3/application/audio-policy.js';
+import { classifyRoP3Effect, createRoP3Boot, createRoP3TerminalWait, ROP3_TERMINAL_WAITS, rop3TickMovieBusy } from '../../../src/packs/rop3/adapters/boot.js';
+import { computeRoP3CompPercent as __imp_14_computeRoP3CompPercent, exportRoP3Checkpoint, ROP3_COMP_PERCENT_DENOMINATOR as __imp_15_ROP3_COMP_PERCENT_DENOMINATOR } from '../../../src/packs/rop3/domain/checkpoint.js';
+import { createEvtLayers3, evtFreeGradation3, evtGradationFrame3, evtGradationGeometry3, evtReleaseLayers3, evtSetGradation3 } from '../../../src/packs/rop3/domain/event-layers.js';
+import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/domain/patches/policy.js';
+import { createRoP3PlayClock, decodeProfileSave as __imp_16_decodeProfileSave, foldPlaytimeForSaveRoP3, incSaveCntRoP3, playtimeAdvanceRoP3, playtimePauseRoP3 } from '../../../src/packs/rop3/domain/saves.js';
+import { RoP3GameSession as __imp_2_RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
+import { describeRoP3CloseUpImage, rop3CloseUpLive, rop3CloseUpOrigin, rop3CloseUpRecordName } from '../../../src/packs/rop3/presentation/render/event-closeup.js';
+import { decodeRoP3Font, HFK_BANKS, HFK_PAYLOAD_BYTES, isRoP3FontRenderable, isRoP3GlyphPayload, ROP3_GLYPHS_EXTRACTOR_VERSION as __imp_5_ROP3_GLYPHS_EXTRACTOR_VERSION, ROP3_NATIVE_METRICS, rop3Cp949GlyphBytes, rop3NativeGlyphBytes, rop3NativeGlyphBytesRaw, rop3NormalizeHfkRows } from '../../../src/packs/rop3/presentation/render/font.js';
+import { createRoP3GameOverState as __imp_9_createRoP3GameOverState, ROP3_GAMEOVER_STATE as __imp_8_ROP3_GAMEOVER_STATE, ROP3_GAMEOVER_TIMING as __imp_7_ROP3_GAMEOVER_TIMING, roP3GameOverDismiss as __imp_10_roP3GameOverDismiss, roP3GameOverRunToModal as __imp_11_roP3GameOverRunToModal } from '../../../src/packs/rop3/presentation/render/game-over.js';
+import { describeHudBandDraw, paintRoP3HudBand, ROP3_HUD_GB } from '../../../src/packs/rop3/presentation/render/hud.js';
+import { drawRoP3Page, layoutRoP3Text, ROPE3_COLOR, rope3ColorFromCtt, tokenizeRoP3 } from '../../../src/packs/rop3/presentation/render/text.js';
+import { loadShellTexts } from '../../../src/packs/rop3/domain/data/texts.js';
+import { decodeTouchLayout } from '../../../src/packs/rop3/domain/data/touch-layout.js';
+import { createRoP3GameOverAdapter as __imp_12_createRoP3GameOverAdapter, createRoP3HostAdapters, createRoP3RunDriver, createRoP3TitleAdapter, ROP3_ADAPTER_LIFECYCLE } from '../../../src/packs/rop3/presentation/ui/index.js';
+import { createMessagePopup, describeMessageDraw, ROP3_POPUP_MSG } from '../../../src/packs/rop3/presentation/ui/popup.js';
+import { QUICKSAVE_POPUP_WIDTH_BUSY, QUICKSAVE_POPUP_WIDTH_DONE } from '../../../src/packs/rop3/presentation/ui/quick-save.js';
+import { createRoP3SavesAdapter as __imp_6_createRoP3SavesAdapter, projectProfileSave as __imp_13_projectProfileSave } from '../../../src/packs/rop3/presentation/ui/saves.js';
 import { createBitmapFont, KS_COUNT, KS_LEAD_MAX, KS_LEAD_MIN, KS_TRAIL_MAX, KS_TRAIL_MIN, ksIndexForPair } from '../../../src/platform/classic/font.js';
 import { guardHolds } from '../../fixtures/rop3-routes/guards.mjs';
 import { bankView, dispatchOptions, drain, drainToBoundary, endingSites, GATE_CODES, loadWorld, needsOfFunc, newSession, producersOf, refsToFunc, sceneFunctions, toS16, toS8 } from '../../fixtures/rop3-routes/lib.mjs';
@@ -694,7 +694,7 @@ test('[P3-C22] geometry is the event close-up, not the notebook position', () =>
 });
 
 test('[P3-C22] the notebook uses the same drawCloseUpImage transcription', async () => {
-  const { rop3NotebookOps } = await import("../../../src/packs/rop3/render/notebook.js");
+  const { rop3NotebookOps } = await import("../../../src/packs/rop3/presentation/render/notebook.js");
   const ops = rop3NotebookOps([['GameFrame_drawCloseUpImage', 61, 141]], { text: () => '' });
   assert.deepEqual(ops, describeRoP3CloseUpImage(61, 141));
 });
@@ -775,7 +775,7 @@ function makeBoot(t) {
       if (canvas.ctx.fillStyle === '#000') canvas.ctx.fillStyle = '#000000';
       return fillRect(x, y, w, h);
     };
-    const { createRoP3Boot } = await import("../../../src/packs/rop3/host/boot.js");
+    const { createRoP3Boot } = await import("../../../src/packs/rop3/adapters/boot.js");
     const base = path.join(ROOT, 'public', 'assets3');
     const fetchJson = async (name) => JSON.parse(fs.readFileSync(path.join(base, name), 'utf8'));
     const renderer = {
@@ -791,7 +791,7 @@ test('[P3-C22] boot: the load snapshot is blurred once and re-blitted over the c
   const made = await makeBoot(t);
   if (!made) return;
   const { boot, canvas, LCD_W, LCD_H } = made;
-  const { dmBoxBlurLCD } = await import("../../../src/packs/rop3/render/prim565.js");
+  const { dmBoxBlurLCD } = await import("../../../src/packs/rop3/presentation/render/prim565.js");
   const { changedBox } = await import("../../helpers/rop2-pixel-oracle.mjs");
   await boot.drainOpening({ holdDialogue: true });
   boot.session.execute({ id: 0, pc: 0 }, { opcode: 53, operands: [9, 1], offset: 0 });
@@ -868,8 +868,8 @@ test('[P3-C22] close-up art: blend 0 / alpha 0xff takes the plain copy; every st
   const sha = (buf) => createHash('sha256').update(buf).digest('hex');
   assert.equal(sha(ELF), fx.binary_sha256, 'the vectors come from this guest');
   const { decodeStaged, makeSoftwareCanvas } = await import("../../helpers/rop2-pixel-oracle.mjs");
-  const { paintRoP3MainMenuNative } = await import("../../../src/packs/rop3/render/mainmenu.js");
-  const { rop3NotebookOps, paintRoP3NotebookOps } = await import("../../../src/packs/rop3/render/notebook.js");
+  const { paintRoP3MainMenuNative } = await import("../../../src/packs/rop3/presentation/render/main-menu.js");
+  const { rop3NotebookOps, paintRoP3NotebookOps } = await import("../../../src/packs/rop3/presentation/render/notebook.js");
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets3', 'manifest.json'), 'utf8'));
   const records = new Map(manifest.records.map((r) => [r.name, r]));
   const images = new Map(manifest.images.map((i) => [i.id, i]));
@@ -1126,7 +1126,7 @@ await __suiteDescribe("rop3-font-atlas", async () => {
 /** RoP3 SERVED glyph-atlas oracles — independent of the extraction script.
  *
  * These read the served `public/assets3/font-glyphs.json` directly (the exact
- * artifact src/packs/rop3/host/boot.js feeds createBitmapFont), so a stale staged
+ * artifact src/packs/rop3/adapters/boot.js feeds createBitmapFont), so a stale staged
  * atlas or a rotated row byte order can never pass them. The three oracles
  * mirror tests/rop2-font-atlas.test.js, adapted to what RoP3 actually is
  * (measured, not assumed):
@@ -1626,7 +1626,7 @@ test('S17-V01: collection autosave preserves opening bank without re-banking mod
 test('S17-V01: host foldPlaytimeForSave preserves zero-parameter signature while accepting options', () => {
   // Source-level invariant: the seam lives in the session-bridge lane now.
   const laneSrc = fs.readFileSync(
-    fileURLToPath(new URL('../src/packs/rop3/host/session-bridge.js', __TESTS_URL)), 'utf8',
+    fileURLToPath(new URL('../src/packs/rop3/adapters/session-bridge.js', __TESTS_URL)), 'utf8',
   );
   assert.match(
     laneSrc,
@@ -1726,9 +1726,9 @@ const {
   validateRoP3GameOverSprite,
   paintRoP3GameOverPlan,
   endingUnlockCascade,
-} = await import("../../../src/packs/rop3/render/gameover.js");
+} = await import("../../../src/packs/rop3/presentation/render/game-over.js");
 
-const { parseSpriteRecord3, drawSpriteCell3 } = await import("../../../src/packs/rop3/render/sprite.js");
+const { parseSpriteRecord3, drawSpriteCell3 } = await import("../../../src/packs/rop3/presentation/render/sprite.js");
 const { decodeStaged, makeSoftwareCanvas, changedBox } = await import("../../helpers/rop2-pixel-oracle.mjs");
 
 const {
@@ -1742,7 +1742,7 @@ const {
   roP3CreditsKeyPress,
   describeRoP3CreditsDraw,
   validateRoP3CreditsAssets,
-} = await import("../../../src/packs/rop3/render/credits.js");
+} = await import("../../../src/packs/rop3/presentation/render/credits.js");
 
 const {
   PROFILE_SAVE_FIELDS,
@@ -1760,24 +1760,24 @@ const {
   encodeRunSave,
   decodeRunSave,
   applyLoad,
-} = await import("../../../src/packs/rop3/core/saves.js");
+} = await import("../../../src/packs/rop3/domain/saves.js");
 
 const {
   projectProfileSave,
   createRoP3SavesAdapter,
-} = await import("../../../src/packs/rop3/ui/saves.js");
+} = await import("../../../src/packs/rop3/presentation/ui/saves.js");
 
 const {
   computeRoP3CompPercent,
   ROP3_COMP_PERCENT_DENOMINATOR,
-} = await import("../../../src/packs/rop3/core/checkpoint.js");
+} = await import("../../../src/packs/rop3/domain/checkpoint.js");
 
 const {
   createRoP3GameOverAdapter,
   createRoP3CreditsAdapter,
-} = await import("../../../src/packs/rop3/ui/index.js?__m=7");
+} = await import("../../../src/packs/rop3/presentation/ui/index.js?__m=7");
 
-const { RoP3GameSession } = await import("../../../src/packs/rop3/core/vm.js");
+const { RoP3GameSession } = await import("../../../src/packs/rop3/application/vm.js");
 const { ROP3_PACK } = await import("../../../src/game/registry.js");
 
 /* ========================================================================== */
@@ -3104,8 +3104,8 @@ test('[P3-C20] rop3WaitVerdictKind classifies every literal producer', () => {
 });
 
 test('[P3-C20] the input lanes still publish the exact softkey verdict literals the walker classifies', () => {
-  const keySrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop3/host/input-router.js', __TESTS_URL)), 'utf8');
-  const worldSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop3/host/world-input.js', __TESTS_URL)), 'utf8');
+  const keySrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop3/adapters/input-router.js', __TESTS_URL)), 'utf8');
+  const worldSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop3/adapters/world-input.js', __TESTS_URL)), 'utf8');
   assert.ok(keySrc.includes('c.canvas.dataset.rop3SoftkeyTap = `key:${keyLabel}:${verdict}`'), 'the keydown verdict producer');
   assert.ok(worldSrc.includes("'advance-page'"), 'the page verdict literal');
 });
@@ -3378,7 +3378,7 @@ await __suiteDescribe("rop3-host-player-waits", async () => {
 /** [P3-C20] production host slices with the real VM.
  *
  *  Executes the real modular host `rop3GameSlice` lane (the one rAF pump's
- *  per-frame body, `src/packs/rop3/host/frame-loop.js`) against a real
+ *  per-frame body, `src/packs/rop3/adapters/frame-loop.js`) against a real
  *  `RoP3GameSession` on synthetic one-chunk maps. Every rule is pinned to
  *  `.analysis/rop3/native/guest3.arm32`:
  *

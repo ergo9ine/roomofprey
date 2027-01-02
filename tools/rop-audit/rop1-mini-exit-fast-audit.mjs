@@ -22,7 +22,7 @@ import { loadRoomModules } from './rop1-room-effects-fast-audit.mjs';
 import { readVmCorpus } from './rop1-vm-boundaries-fast-audit.mjs';
 import { stepNpcScene } from './rop1-npc-fast-audit.mjs';
 import { attachRop1Display } from '../../src/platform/classic/rop1-display.js';
-import { native565RasterCanvas } from '../../src/packs/rop1/render/native-presentation.js';
+import { native565RasterCanvas } from '../../src/packs/rop1/presentation/render/native-presentation.js';
 
 const HERE=dirname(fileURLToPath(import.meta.url)), ROOTS=new Set();
 const sha=x=>createHash('sha256').update(x).digest('hex');
@@ -135,7 +135,7 @@ export function expectedTimeoutFlags(before,id,table){
 }
 export async function loadMiniExitModules(root) {
   const m=await loadRoomModules(root);
-  for(const [k,p] of Object.entries({state:'src/platform/classic/state.js',miniView:'src/packs/rop1/minigames/view.js',mini:'src/packs/rop1/minigames/index.js',nativeRandom:'src/packs/rop1/core/native-random.js'}))
+  for(const [k,p] of Object.entries({state:'src/platform/classic/state.js',miniView:'src/packs/rop1/presentation/minigames/view.js',mini:'src/packs/rop1/presentation/minigames/index.js',nativeRandom:'src/packs/rop1/domain/native-random.js'}))
     m[k]=await import(pathToFileURL(resolve(root,p)).href);
   // The audited lane modules must come from the same root as the harness;
   // createRop1AuditContext installs these live modules instead of source text.

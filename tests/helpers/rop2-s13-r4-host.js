@@ -1,6 +1,6 @@
-import { RoP2GameSession } from '../../src/packs/rop2/core/vm.js';
+import { RoP2GameSession } from '../../src/packs/rop2/application/vm.js';
 import { ROP2_PACK } from '../../src/game/registry.js';
-import { createMiniGame, stepMiniGame, KEY } from '../../src/packs/rop2/core/minigames/index.js';
+import { createMiniGame, stepMiniGame, KEY } from '../../src/packs/rop2/application/minigames/index.js';
 import { createRealRoP2HostContext } from './rop2-mini-host.js';
 
 /** Real modular Process, family render, chapter render and lifecycle functions. */

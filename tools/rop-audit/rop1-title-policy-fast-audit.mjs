@@ -99,10 +99,10 @@ export function nativeNetworkAnchors(cx, cy, netState, sel) {
 
 export async function loadTitlePolicyModules(root) {
   const modules = await loadMenuModules(root);
-  for (const [key, file] of Object.entries({ title: 'src/packs/rop1/ui/native-title-menu.js', startup: 'src/packs/rop1/ui/native-startup-splash.js',
-    network: 'src/packs/rop1/ui/native-network-menu.js', networkRender: 'src/packs/rop1/render/native-network-menu.js',
+  for (const [key, file] of Object.entries({ title: 'src/packs/rop1/presentation/ui/native-title-menu.js', startup: 'src/packs/rop1/presentation/ui/native-startup-splash.js',
+    network: 'src/packs/rop1/presentation/ui/native-network-menu.js', networkRender: 'src/packs/rop1/presentation/render/native-network-menu.js',
     networkText: 'src/resources/native-network-text.js', menuText: 'src/resources/native-menu-text.js',
-    renderer: 'tests/helpers/legacy-canvas2d-renderer.js', titleRender: 'src/packs/rop1/render/title.js', overlayScale: 'src/packs/rop1/ui/native-overlay-scale.js',
+    renderer: 'tests/helpers/legacy-canvas2d-renderer.js', titleRender: 'src/packs/rop1/presentation/render/title.js', overlayScale: 'src/packs/rop1/presentation/ui/native-overlay-scale.js',
     spriteModule: 'src/resources/sprites.js', fontModule: 'src/platform/classic/font.js' })) {
     modules[key] = await import(pathToFileURL(resolve(root, file)).href);
   }

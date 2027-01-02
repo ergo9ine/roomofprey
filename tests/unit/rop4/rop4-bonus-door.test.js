@@ -14,9 +14,9 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { setSwitchEvent } from '../../../src/platform/classic/state.js';
-import { createRoP4PatchPolicy } from '../../../src/packs/rop4/core/patches/policy.js';
-import { decodeRoP4Function } from '../../../src/packs/rop4/core/scenario.js';
-import { RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
+import { createRoP4PatchPolicy } from '../../../src/packs/rop4/domain/patches/policy.js';
+import { decodeRoP4Function } from '../../../src/packs/rop4/domain/scenario.js';
+import { RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
 
 const ROOM_ID = 297; // value-space id (asset 469 - 172) staging a system bank
 const DREAM_SWITCH = 305;

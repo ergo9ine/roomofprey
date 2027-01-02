@@ -4,21 +4,21 @@ import { hexToBytes } from '../../../src/platform/classic/opening.js';
 import { DEFAULT_GAME_ID, getGamePack, ROP1_PACK, ROP2_PACK, ROP3_PACK as __imp_2_ROP3_PACK, SERIES_PACKS } from '../../../src/game/registry.js';
 import { CONDITION_CODE_MAX, CONDITION_WIDTHS, FUNCTION_OPCODE_MAX, FUNCTION_WIDTHS } from '../../../src/platform/classic/script.js';
 import { edgeEventFor } from '../../../src/platform/classic/state.js';
-import { CONDITION_WIDTHS_ROP2, FUNCTION_WIDTHS_ROP2 } from '../../../src/packs/rop2/core/opcode.js';
-import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
-import { assertSources, checkOperandDomain, computeCondFingerprints } from '../../../src/packs/rop3/core/cond-probe.js';
-import { COND_DEAD_CODES, COND_FINGERPRINT_BASELINE, COND_JUMP_TABLE, COND_JUMP_TABLE_BASE, COND_SOURCES, ROP3_CAPACITIES } from '../../../src/packs/rop3/core/cond-sources.js';
-import { flattenCondNodes, parseRoP3ConditionChunk } from '../../../src/packs/rop3/core/cond.js';
-import { checkMapEdgeRoP3, cursorCollisionRectRoP3, cursorInitRoP3, cursorMoveToRoP3, cursorSetItemRoP3, cursorStartPointRoP3, edgeGateOpenRoP3, hitTestRoP3, itemUseRefusalRoP3, rectsOverlapInclusiveRoP3, resolveRoP3WorldInput, resolveWorldTapRoP3, ROP3_CURSOR_COLLISION, ROP3_CURSOR_TYPE, ROP3_DIR, ROP3_DP, ROP3_EDGE_BAND, ROP3_EDGE_NONE, ROP3_EDGE_PRIORITY, ROP3_EVENT_NON_INTERACTIVE, ROP3_EVENT_NONE, ROP3_TRIGGER_ENTRY, ROP3_TRIGGER_OK, rop3MapCameraDelta, rop3MapViewRect, screenToWorldRoP3, useItemIdEqRoP3, worldInputEnabledRoP3, worldToScreenRoP3 } from '../../../src/packs/rop3/core/cursor.js';
-import { CONDITION_CODE_MAX_ROP3, CONDITION_WIDTHS_ROP3, FUNCTION_OPCODE_MAX_ROP3, FUNCTION_WIDTHS_ROP3, ROP3_GEOMETRY } from '../../../src/packs/rop3/core/opcode.js';
-import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import { backgroundName, loadRoP3Scenario as __imp_0_loadRoP3Scenario, objectImageName, roomPlacements, spriteName as __imp_1_spriteName } from '../../../src/packs/rop3/core/scenario.js';
-import { extendRoP3State, getEndBit, getSwitchCharRop3, getSwitchEventRop3, getSwitchSelectRop3, getSwitchSituRop3, NATIVE_ADDR, setEndBitOn, setSwitchCharRop3, setSwitchEventRop3, setSwitchSelectRop3, setSwitchSituRop3 } from '../../../src/packs/rop3/core/state.js';
-import { ROP3_ITEM_SLOT_COUNT, RoP3GameSession as __imp_3_RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
-import { describeRoP3StartConfirmDraw } from '../../../src/packs/rop3/render/startconfirm.js';
-import { drawRoP3Page, layoutRoP3Text } from '../../../src/packs/rop3/render/text.js';
-import * as c3 from '../../../src/packs/rop3/resources/catalogs.js';
-import { paintRoP3Plan } from '../../../src/packs/rop3/ui/index.js';
+import { CONDITION_WIDTHS_ROP2, FUNCTION_WIDTHS_ROP2 } from '../../../src/packs/rop2/domain/opcode.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/adapters/boot.js';
+import { assertSources, checkOperandDomain, computeCondFingerprints } from '../../../src/packs/rop3/domain/cond-probe.js';
+import { COND_DEAD_CODES, COND_FINGERPRINT_BASELINE, COND_JUMP_TABLE, COND_JUMP_TABLE_BASE, COND_SOURCES, ROP3_CAPACITIES } from '../../../src/packs/rop3/domain/cond-sources.js';
+import { flattenCondNodes, parseRoP3ConditionChunk } from '../../../src/packs/rop3/domain/cond.js';
+import { checkMapEdgeRoP3, cursorCollisionRectRoP3, cursorInitRoP3, cursorMoveToRoP3, cursorSetItemRoP3, cursorStartPointRoP3, edgeGateOpenRoP3, hitTestRoP3, itemUseRefusalRoP3, rectsOverlapInclusiveRoP3, resolveRoP3WorldInput, resolveWorldTapRoP3, ROP3_CURSOR_COLLISION, ROP3_CURSOR_TYPE, ROP3_DIR, ROP3_DP, ROP3_EDGE_BAND, ROP3_EDGE_NONE, ROP3_EDGE_PRIORITY, ROP3_EVENT_NON_INTERACTIVE, ROP3_EVENT_NONE, ROP3_TRIGGER_ENTRY, ROP3_TRIGGER_OK, rop3MapCameraDelta, rop3MapViewRect, screenToWorldRoP3, useItemIdEqRoP3, worldInputEnabledRoP3, worldToScreenRoP3 } from '../../../src/packs/rop3/domain/cursor.js';
+import { CONDITION_CODE_MAX_ROP3, CONDITION_WIDTHS_ROP3, FUNCTION_OPCODE_MAX_ROP3, FUNCTION_WIDTHS_ROP3, ROP3_GEOMETRY } from '../../../src/packs/rop3/domain/opcode.js';
+import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/domain/patches/policy.js';
+import { backgroundName, loadRoP3Scenario as __imp_0_loadRoP3Scenario, objectImageName, roomPlacements, spriteName as __imp_1_spriteName } from '../../../src/packs/rop3/domain/scenario.js';
+import { extendRoP3State, getEndBit, getSwitchCharRop3, getSwitchEventRop3, getSwitchSelectRop3, getSwitchSituRop3, NATIVE_ADDR, setEndBitOn, setSwitchCharRop3, setSwitchEventRop3, setSwitchSelectRop3, setSwitchSituRop3 } from '../../../src/packs/rop3/domain/state.js';
+import { ROP3_ITEM_SLOT_COUNT, RoP3GameSession as __imp_3_RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
+import { describeRoP3StartConfirmDraw } from '../../../src/packs/rop3/presentation/render/start-confirm.js';
+import { drawRoP3Page, layoutRoP3Text } from '../../../src/packs/rop3/presentation/render/text.js';
+import * as c3 from '../../../src/packs/rop3/domain/data/catalogs.js';
+import { paintRoP3Plan } from '../../../src/packs/rop3/presentation/ui/index.js';
 import { disassemblyOutputs as roP3DisassemblyOutputs, enabledProfileIds as roP3EnabledProfileIds, keywordsByCategory as roP3KeywordsByCategory, mixCandidates as roP3MixCandidates } from '../../../src/platform/primitives/catalog-csv.js';
 import { PackError } from '../../../src/platform/primitives/errors.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
@@ -335,13 +335,13 @@ async function clearWaits(label = 'waits', max = 60) {
 const { bootPack3 } = await import("../../../src/packs/rop3/index.js?__m=0");
 await bootPack3();
 
-const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/render/mainmenu.js");
-const { ACT_BASE, loadTouchLayouts } = await import("../../../src/packs/rop3/resources/touch-layout.js");
-const { loadRoP3Scenario, spriteName } = await import("../../../src/packs/rop3/core/scenario.js");
-const { RoP3GameSession } = await import("../../../src/packs/rop3/core/vm.js");
+const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/presentation/render/main-menu.js");
+const { ACT_BASE, loadTouchLayouts } = await import("../../../src/packs/rop3/domain/data/touch-layout.js");
+const { loadRoP3Scenario, spriteName } = await import("../../../src/packs/rop3/domain/scenario.js");
+const { RoP3GameSession } = await import("../../../src/packs/rop3/application/vm.js");
 const { ROP3_PACK } = await import("../../../src/game/registry.js");
-const { spriteCollisionRectRoP3 } = await import("../../../src/packs/rop3/core/cursor.js");
-const { parseSpriteRecord3 } = await import("../../../src/packs/rop3/render/sprite.js");
+const { spriteCollisionRectRoP3 } = await import("../../../src/packs/rop3/domain/cursor.js");
+const { parseSpriteRecord3 } = await import("../../../src/packs/rop3/presentation/render/sprite.js");
 
 /* The evt-15 sprite-object of scene 1, computed the way the browser lane
  * computes it (roP3WorldScene/roP3WorldTapPoint parity, the SAME staged data
@@ -728,7 +728,7 @@ test('notebook-leaf-tab-shortcuts FIXED: CharMenu @0x33e38, KeywordMenu @0x6d028
 });
 
 test('the flip refusal is modelled: gmUiState 2 exists as the close-transition and the menuKey arms gate on it', async () => {
-  const { createGmUiMachine, GM_UI_TRANSITIONS } = await import("../../../src/packs/rop3/render/menu.js");
+  const { createGmUiMachine, GM_UI_TRANSITIONS } = await import("../../../src/packs/rop3/presentation/render/menu.js");
   const ui = createGmUiMachine({});
   ui.changeGmUiState(2);
   assert.equal(ui.gmUiState, 2, 'state 2 = the closing paper transition (@0x565a8 changeGmUiState(2) arms it)');
@@ -812,11 +812,11 @@ test('[S15-01] a manual save notice leaves the native System key dispatch live (
 });
 
 test('quicksave-done-width-baked FIXED + scripted-quicksave-writes-full-trio FIXED + no-incsavecnt FIXED — on REAL envelope round-trips', async () => {
-  const { createRoP3SavesAdapter, projectProfileSave } = await import("../../../src/packs/rop3/ui/saves.js");
+  const { createRoP3SavesAdapter, projectProfileSave } = await import("../../../src/packs/rop3/presentation/ui/saves.js");
   const {
     encodeRunSave, encodeItemSave, encodeProfileSave, decodeRunSave, decodeProfileSave,
     defaultProfileSave, incSaveCntRoP3,
-  } = await import("../../../src/packs/rop3/core/saves.js");
+  } = await import("../../../src/packs/rop3/domain/saves.js");
   const mem = new Map();
   const storage = {
     getItem: (k) => (mem.has(k) ? mem.get(k) : null),
@@ -889,7 +889,7 @@ test('quicksave-done-width-baked FIXED + scripted-quicksave-writes-full-trio FIX
 });
 
 test('no-incsavecnt-on-save FIXED: GameData_incSaveCnt @0x4f0fc caps at 0x1D, fires setMissionSwitch(6,1) @0x4f138 at EXACTLY 30', async () => {
-  const { incSaveCntRoP3, setMissionSwitchRoP3 } = await import("../../../src/packs/rop3/core/saves.js");
+  const { incSaveCntRoP3, setMissionSwitchRoP3 } = await import("../../../src/packs/rop3/domain/saves.js");
   const bit = (bank, id) => (bank[id >> 3] >>> (id & 7)) & 1;
   const game = { saveCnt: 0, swMissionBytes: [0, 0, 0] };
   let last = null;
@@ -953,7 +953,7 @@ test('no-hide-show-lifecycle-pack3 FIXED: the pack-3 lifecycle owner freezes the
 });
 
 test('the audio adapter suspend/resume pair is idempotent and stops the BGM on hide', async () => {
-  const { createRoP3AudioAdapter } = await import("../../../src/packs/rop3/core/audio-policy.js");
+  const { createRoP3AudioAdapter } = await import("../../../src/packs/rop3/application/audio-policy.js");
   const made = [];
   const published = {};
   const adapter = createRoP3AudioAdapter({
@@ -996,7 +996,7 @@ test('the audio adapter suspend/resume pair is idempotent and stops the BGM on h
 /* =============== (6) the select surface mounts and answers ================= */
 
 test('select-surface-never-mounted FIXED: the composition root builds the select surface and the cursor-tap rule replaces respondSelect(0)', async () => {
-  const { createRoP3HostAdapters } = await import("../../../src/packs/rop3/ui/index.js?__m=0");
+  const { createRoP3HostAdapters } = await import("../../../src/packs/rop3/presentation/ui/index.js?__m=0");
   const calls = [];
   const published = {};
   const sel = {
@@ -1059,7 +1059,7 @@ test('select-surface-never-mounted FIXED: the composition root builds the select
 });
 
 test('the mounted select keeps its fail-closed row contract (refused factor inputs answer NOTHING, the -16 corner still answers)', async () => {
-  const { createRoP3HostAdapters } = await import("../../../src/packs/rop3/ui/index.js?__m=0");
+  const { createRoP3HostAdapters } = await import("../../../src/packs/rop3/presentation/ui/index.js?__m=0");
   const answered = [];
   const session = {
     selectState: () => ({ options: [{ labelText: 'a' }, { labelText: 'b' }], selected: 0, closePhase: 0, id: 's', opcode: 90, timerTotalSec: -1, displaySeconds: -1 }),
@@ -1083,7 +1083,7 @@ test('the mounted select keeps its fail-closed row contract (refused factor inpu
 
 /* ===================== (7) SOURCE-HOST wiring proofs ======================= */
 
-const hostSrc = (name) => fs.readFileSync(path.join(root, 'src/packs/rop3/host', name), 'utf8');
+const hostSrc = (name) => fs.readFileSync(path.join(root, 'src/packs/rop3/adapters', name), 'utf8');
 const hostFrame = hostSrc('frame-loop.js');
 const hostInput = hostSrc('input-router.js');
 const hostNotebook = hostSrc('notebook.js');
@@ -1211,10 +1211,10 @@ test('wiring: the host ctx feeds the select surface LIVE display words, and the 
   assert.ok(seam.includes('rop3OpenGameMenu'), 'selectBack opens the GameMenu over the parked select (@0x49804 -> @0x59108)');
   assert.ok(['timerLimitMs', 'timerElapsedMs', 'timerShow', 'timerLoaded'].every((k) => seam.includes(`${k}:`)), 'the live STimer words reach the adapter (drawSelect @0x49390 -> drawSTimer @0x48d64)');
   assert.ok(hostCtx.includes('stimerImage: c.rop3StimerImage()'), 'the host supplies the i/IMG_STIMER sheet the clock clips read');
-  const savesSrc = fs.readFileSync(path.join(root, 'src/packs/rop3/ui/saves.js'), 'utf8');
+  const savesSrc = fs.readFileSync(path.join(root, 'src/packs/rop3/presentation/ui/saves.js'), 'utf8');
   assert.ok(savesSrc.includes('flushCollectionSave: () => adapter.flushCollectionSave()'), 'the machine is wired BOTH saveType arms');
   assert.ok(savesSrc.includes('incSaveCnt MISSING'), 'a host without incSaveCnt fails LOUD, never silently skips the counter');
-  const qs3 = fs.readFileSync(path.join(root, 'src/packs/rop3/ui/quicksave.js'), 'utf8');
+  const qs3 = fs.readFileSync(path.join(root, 'src/packs/rop3/presentation/ui/quick-save.js'), 'utf8');
   assert.ok(/SAVE_STATE\.SCRIPTED[\s\S]{0,220}flushCollectionSave/.test(qs3), 'the SCRIPTED state picks the kg_h-only writer (saveType(3) @0x4f170)');
 });
 
@@ -2921,7 +2921,7 @@ test('instant op54[20,20] closes on frame 20 in scene 2', { skip: !HAVE }, async
       const loadRoP3Scenario = __imp_0_loadRoP3Scenario;
       const RoP3GameSession = __imp_3_RoP3GameSession;
       const ROP3_PACK = __imp_2_ROP3_PACK;
-/** GAME-PACK 3 (RoP3) WORLD INPUT / CURSOR tests — src/packs/rop3/core/cursor.js.
+/** GAME-PACK 3 (RoP3) WORLD INPUT / CURSOR tests — src/packs/rop3/domain/cursor.js.
  *
  *  Driven from REAL scenario data (`public/assets3/maps.json` via scenario.js
  *  + the RoP3GameSession's own condition decode), never synthetic records for
@@ -3330,7 +3330,7 @@ const liveCursor = (s) => {
 };
 
 test('[P3-C11] USE arms the LIVE cursor block (type/item/slot) and cond-1/12 read it', async () => {
-  const W3 = await import("../../../src/packs/rop3/core/world.js");
+  const W3 = await import("../../../src/packs/rop3/domain/world.js");
   const s = c11Session();
   s.confirmItemUseSlot(0); // phone 54 at slot 0
   assert.deepEqual(liveCursor(s), { type: 1, item: 54, slot: 0 }, 'Cursor_setItemCursor @0x35a68 on session.world3.cur');
@@ -3387,7 +3387,7 @@ test('[P3-C11] setItemCursor seam + bag-OK-empty initUseChar keep the item tuple
 });
 
 test('[SB-04 mfix A-02] USE then enterMap into an empty-condition scene keeps the hand cursor (no TYPE=1/ITEM=-1 resurrection)', async () => {
-  const W3 = await import("../../../src/packs/rop3/core/world.js");
+  const W3 = await import("../../../src/packs/rop3/domain/world.js");
   // Native: Map_loadMap -> Cursor_initValue @0x37200 -> Cursor_setCursorMot
   // (0,0,0) @0x37278 resets TYPE; GameData_initUseData @0x4f678 clears the
   // item; nothing re-arms. An empty condition bank runs _enterEmptyScene (no
@@ -3832,7 +3832,7 @@ test('input OK between periodic frames does not advance the guest clock (native 
   assert.equal(phases.join(''), '0000011111', 'marker phases follow native sequence 0000011111 (not 0000111110)');
 
   // Verify that the frame-loop lane routes input-only repaints without advancing the guest clock
-  const frameSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'frame-loop.js'), 'utf8');
+  const frameSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'frame-loop.js'), 'utf8');
   assert.ok(frameSrc.includes('return rop3PaintDialogueTouchStep(c, c.rop3.session.snapshot(), { animate: false }).then(() => true);'),
     'the dialogue touch page repaint rides the animate:false step');
   assert.match(frameSrc, /await c\.rop3PaintRoomAndDialogue\(live\.dialogue\?\.rawText \?\? '', \{\s*page: c\.state\.dialogue\.pageIndex,\s*mode: live\.dialogue\?\.mode \?\? 0,\s*opcode: live\.dialogue\?\.opcode \?\? null,\s*battleFace: live\.dialogue\?\.battleFace === true,\s*charId: live\.dialogue\?\.charId \?\? null,\s*\.\.\.extraOpts,/);

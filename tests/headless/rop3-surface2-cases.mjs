@@ -47,22 +47,22 @@ import {
   readRoP3HostState, rop3AnswerWaitsUntil, rop3Goto, rop3IsIdle, rop3MainMenuStartPoint, rop3StartMenuRowPoint,
   rop3TapFrame, waitRoP3InGame, waitRoP3Title,
 } from './rop3-host-play.mjs';
-import { loadRoP3Scenario } from '../../src/packs/rop3/core/scenario.js';
-import { RoP3GameSession, ROP3_ITEM_SLOT_COUNT } from '../../src/packs/rop3/core/vm.js';
+import { loadRoP3Scenario } from '../../src/packs/rop3/domain/scenario.js';
+import { RoP3GameSession, ROP3_ITEM_SLOT_COUNT } from '../../src/packs/rop3/application/vm.js';
 import { ROP3_PACK } from '../../src/game/registry.js';
 import {
   encodeProfileSave, encodeRunSave, encodeItemSave, defaultProfileSave,
-} from '../../src/packs/rop3/core/saves.js';
-import { loadTouchLayouts } from '../../src/packs/rop3/resources/touch-layout.js';
-import { loadShellTexts } from '../../src/packs/rop3/resources/texts.js';
+} from '../../src/packs/rop3/domain/saves.js';
+import { loadTouchLayouts } from '../../src/packs/rop3/domain/data/touch-layout.js';
+import { loadShellTexts } from '../../src/packs/rop3/domain/data/texts.js';
 import {
   loadRoP3Catalogs, getCharName, getKeywordCategory, roP3RowCount,
-} from '../../src/packs/rop3/resources/catalogs.js';
-import { endingCellXY, ROP3_ENDING_MENU } from '../../src/packs/rop3/render/collection.js';
-import { ROP3_CHAR_ACTS, charTapOutcome } from '../../src/packs/rop3/render/secondary.js';
-import { ROP3_KEYWORD } from '../../src/packs/rop3/render/keyword.js';
-import { hudZoneMap } from '../../src/packs/rop3/render/hud.js';
-import { SUC_SWITCH, FAIL_SWITCH } from '../../src/packs/rop3/core/minigames/contract.js';
+} from '../../src/packs/rop3/domain/data/catalogs.js';
+import { endingCellXY, ROP3_ENDING_MENU } from '../../src/packs/rop3/presentation/render/collection.js';
+import { ROP3_CHAR_ACTS, charTapOutcome } from '../../src/packs/rop3/presentation/render/secondary.js';
+import { ROP3_KEYWORD } from '../../src/packs/rop3/presentation/render/keyword.js';
+import { hudZoneMap } from '../../src/packs/rop3/presentation/render/hud.js';
+import { SUC_SWITCH, FAIL_SWITCH } from '../../src/packs/rop3/domain/minigames/contract.js';
 
 const root = new URL('../..', import.meta.url);
 
@@ -332,7 +332,7 @@ const keywordListOpen = {
     // grid (keywordCellXY). Fresh browser profile earns no keywords -> every
     // cell is a dot; a synthetic switch==2 id proves the art+overlay arm.
     const paint = await page.evaluate(async (ids) => {
-      const { describeKeywordDraw, keywordCellXY, ROP3_KEYWORD } = await import('/src/packs/rop3/render/keyword.js');
+      const { describeKeywordDraw, keywordCellXY, ROP3_KEYWORD } = await import('/src/packs/rop3/presentation/render/keyword.js');
       const cx = Math.floor(document.getElementById('game').width / 2);
       const cy = Math.floor(document.getElementById('game').height / 2);
       const plan = describeKeywordDraw({ CX: cx, CY: cy, inGame: false, ids, cursor: 0, getSwitch: () => 0 });
@@ -532,7 +532,7 @@ const collectionEndingGrid = {
     assert.equal(sel.collectionAct, `gallery:${target}`, 'the grid tap resolved the cell through endingHitAct @0x8cec0 (not a bank-zone guess)');
     // A locked selected cell shows the locked footer marker, not real art.
     const paint = await page.evaluate(async ({ cx, cy, cursor }) => {
-      const { describeEndingGalleryDraw, paintEndingPlan, endingCellXY } = await import('/src/packs/rop3/render/collection.js');
+      const { describeEndingGalleryDraw, paintEndingPlan, endingCellXY } = await import('/src/packs/rop3/presentation/render/collection.js');
       const getEndSwitch = () => 0; // fresh profile: nothing unlocked
       const getEndTitle = (i) => `end-${i}`;
       const plan = describeEndingGalleryDraw({ CX: cx, CY: cy, cursor, getEndSwitch, getEndTitle });

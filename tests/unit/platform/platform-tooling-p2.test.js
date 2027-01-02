@@ -1,36 +1,36 @@
 // Consolidated unit suite (12 source files): tests/unit/platform/platform-tooling-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { CHOICE_SOFTKEY_ZONE, SKIP_SOFTKEY_ZONE } from '../../../src/packs/rop1/core/native-choice-host.js';
+import { CHOICE_SOFTKEY_ZONE, SKIP_SOFTKEY_ZONE } from '../../../src/packs/rop1/domain/native-choice-state.js';
 import { ROP2_PACK, ROP3_PACK } from '../../../src/game/registry.js';
 import { getSwitchEvent } from '../../../src/platform/classic/state.js';
-import { BGM_OP as P2_BOP, BGM_RECORD_NAMES as P2_BGMN, BGM_RELEASE_OP as P2_ROP, BGM_SCENE_DEFAULT as P2_DEF, BGM_TRACK_COUNT as P2_BGMC, SFX_OP as P2_SOP, SFX_RECORD_NAMES as P2_SFXN, SFX_TRACK_COUNT as P2_SFXC } from '../../../src/packs/rop2/core/audio.js';
-import { ROP2_DIALOGUE_LINES_PER_OP, ROP2_DIALOGUE_LINES_PER_PAGE, rop2DialogueAdvance, rop2DialogueLinesPerPage, rop2DialoguePageView } from '../../../src/packs/rop2/host/boot.js';
-import { handleRop2WindowBlur } from '../../../src/packs/rop2/host/input-router.js';
-import { ANA_STATIC as ANA_STATIC2, createMiniGame as createMiniGame2, describeSlot as describeSlot2, DIGI_STATIC as DIGI_STATIC2, exitSwitch as exitSwitch2, FAIL_SWITCH as FAIL2, SUC_SWITCH as SUC2 } from '../../../src/packs/rop2/core/minigames/index.js';
-import { FUNCTION_OPCODE_MAX_ROP2, FUNCTION_WIDTHS_ROP2 } from '../../../src/packs/rop2/core/opcode.js';
-import { backgroundName as backgroundName2, decodeRoP2Function, loadRoP2Scenario } from '../../../src/packs/rop2/core/scenario.js';
-import { ROP2_FUNCTION_ROUTES, RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
-import { overlayResourceNames, spriteResourceNames } from '../../../src/packs/rop2/render/room.js';
-import { DIALOGUE_MAX_LINES as P2_ML, DIALOGUE_WIDTH as P2_W, layoutRoP2Text, LINE_HEIGHT as P2_LH, ROP2_STANDARD_WRAP_SUB, rop2StandardWrapWidth, ROPE2_ASCII_ADVANCE as P2_AA, ROPE2_ASCII_EXTENT as P2_AE, ROPE2_COLOR, ROPE2_KOREAN_ADVANCE as P2_KA, ROPE2_KOREAN_EXTENT as P2_KE, tokenizeRoP2 } from '../../../src/packs/rop2/render/text.js';
-import { overlayNamesForPlacement } from '../../../src/packs/rop2/resources/sprites.js';
-import { BGM_OP as P3_BOP, BGM_RECORD_NAMES as P3_BGMN, BGM_RELEASE_OP as P3_ROP, BGM_SCENE_DEFAULT as P3_DEF, BGM_TRACK_COUNT as P3_BGMC, SFX_OP as P3_SOP, SFX_RECORD_NAMES as P3_SFXN, SFX_TRACK_COUNT as P3_SFXC } from '../../../src/packs/rop3/core/audio-policy.js';
-import { createRoP3Boot, rop3DialogueAdvance, rop3DialoguePageView } from '../../../src/packs/rop3/host/boot.js';
-import { FAIL_SWITCH as FAIL3, SUC_SWITCH as SUC3 } from '../../../src/packs/rop3/core/minigames/contract.js';
-import { createMiniGame as createMiniGame3, describeSlot as describeSlot3, SLOT_TABLE as SLOT_TABLE3 } from '../../../src/packs/rop3/core/minigames/index.js';
-import { decodeRoP3FunctionChunk, FUNCTION_OPCODE_MAX_ROP3, FUNCTION_WIDTHS_ROP3 } from '../../../src/packs/rop3/core/opcode.js';
-import { backgroundName as backgroundName3, loadRoP3Scenario } from '../../../src/packs/rop3/core/scenario.js';
-import { getSwitchEventRop3 } from '../../../src/packs/rop3/core/state.js';
-import { ROP3_FUNCTION_ROUTES, ROP3_SKIP_STOP_OPS, RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
-import { overlayResourceNames3, overlaySkipReason, planRoomSprites3 } from '../../../src/packs/rop3/render/room.js';
-import { DIALOGUE_MAX_LINES as P3_ML, DIALOGUE_WIDTH as P3_W, layoutRoP3Text, LINE_HEIGHT as P3_LH, ROP3_DIALOGUE_LINES_PER_OP, ROP3_WRAP_SUB, rop3DialogueLinesPerPage, rop3Mode0WrapWidth, rop3Mode2WrapWidth, rop3Mode4WrapWidth, rop3Mode9aWrapWidth, rop3WrapWidthForDialogue, ROPE3_ASCII_ADVANCE as P3_AA, ROPE3_ASCII_EXTENT as P3_AE, ROPE3_COLOR, ROPE3_KOREAN_ADVANCE as P3_KA, ROPE3_KOREAN_EXTENT as P3_KE, rope3ColorFromCtt, tokenizeRoP3 } from '../../../src/packs/rop3/render/text.js';
-import { overlayNamesForPlacement3, rop3RoomSpritePair, spritePair } from '../../../src/packs/rop3/resources/sprites.js';
-import { rop3MenuEntryAllows } from '../../../src/packs/rop3/ui/menu.js';
-import { buildRoP4RoomDrawList, isColAniDrawn, ROP4_COL_ANI_DEF_BASE, ROP4_COL_ANI_IMG_BASE, ROP4_NCOL_ANI_DEF_BASE, ROP4_NCOL_ANI_IMG_BASE, ROP4_PAR_IMG_BASE, ROP4_PAR_RAW_BASE, ROP4_PAR_SPR_BASE } from '../../../src/packs/rop4/render/scene.js';
-import { createRop1HostContextBase } from '../../../src/packs/rop1/host/state.js';
-import { installRop1ChromeFrameLane } from '../../../src/packs/rop1/host/chrome-frame.js';
-import { skipEntryAllows as rop1SkipEntryAllows } from '../../../src/packs/rop1/host/world-input.js';
-import { DEFAULT_PATCH_POLICY } from '../../../src/packs/rop1/core/patches/policy.js';
-import { LOGICAL_HEIGHT as ROP1_LOGICAL_HEIGHT, LOGICAL_WIDTH as ROP1_LOGICAL_WIDTH, Rop1Renderer } from '../../../src/packs/rop1/render/index.js';
+import { BGM_OP as P2_BOP, BGM_RECORD_NAMES as P2_BGMN, BGM_RELEASE_OP as P2_ROP, BGM_SCENE_DEFAULT as P2_DEF, BGM_TRACK_COUNT as P2_BGMC, SFX_OP as P2_SOP, SFX_RECORD_NAMES as P2_SFXN, SFX_TRACK_COUNT as P2_SFXC } from '../../../src/packs/rop2/application/audio.js';
+import { ROP2_DIALOGUE_LINES_PER_OP, ROP2_DIALOGUE_LINES_PER_PAGE, rop2DialogueAdvance, rop2DialogueLinesPerPage, rop2DialoguePageView } from '../../../src/packs/rop2/adapters/boot.js';
+import { handleRop2WindowBlur } from '../../../src/packs/rop2/adapters/input-router.js';
+import { ANA_STATIC as ANA_STATIC2, createMiniGame as createMiniGame2, describeSlot as describeSlot2, DIGI_STATIC as DIGI_STATIC2, exitSwitch as exitSwitch2, FAIL_SWITCH as FAIL2, SUC_SWITCH as SUC2 } from '../../../src/packs/rop2/application/minigames/index.js';
+import { FUNCTION_OPCODE_MAX_ROP2, FUNCTION_WIDTHS_ROP2 } from '../../../src/packs/rop2/domain/opcode.js';
+import { backgroundName as backgroundName2, decodeRoP2Function, loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
+import { ROP2_FUNCTION_ROUTES, RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { overlayResourceNames, spriteResourceNames } from '../../../src/packs/rop2/presentation/render/room.js';
+import { DIALOGUE_MAX_LINES as P2_ML, DIALOGUE_WIDTH as P2_W, layoutRoP2Text, LINE_HEIGHT as P2_LH, ROP2_STANDARD_WRAP_SUB, rop2StandardWrapWidth, ROPE2_ASCII_ADVANCE as P2_AA, ROPE2_ASCII_EXTENT as P2_AE, ROPE2_COLOR, ROPE2_KOREAN_ADVANCE as P2_KA, ROPE2_KOREAN_EXTENT as P2_KE, tokenizeRoP2 } from '../../../src/packs/rop2/presentation/render/text.js';
+import { overlayNamesForPlacement } from '../../../src/packs/rop2/domain/data/sprites.js';
+import { BGM_OP as P3_BOP, BGM_RECORD_NAMES as P3_BGMN, BGM_RELEASE_OP as P3_ROP, BGM_SCENE_DEFAULT as P3_DEF, BGM_TRACK_COUNT as P3_BGMC, SFX_OP as P3_SOP, SFX_RECORD_NAMES as P3_SFXN, SFX_TRACK_COUNT as P3_SFXC } from '../../../src/packs/rop3/application/audio-policy.js';
+import { createRoP3Boot, rop3DialogueAdvance, rop3DialoguePageView } from '../../../src/packs/rop3/adapters/boot.js';
+import { FAIL_SWITCH as FAIL3, SUC_SWITCH as SUC3 } from '../../../src/packs/rop3/domain/minigames/contract.js';
+import { createMiniGame as createMiniGame3, describeSlot as describeSlot3, SLOT_TABLE as SLOT_TABLE3 } from '../../../src/packs/rop3/domain/minigames/index.js';
+import { decodeRoP3FunctionChunk, FUNCTION_OPCODE_MAX_ROP3, FUNCTION_WIDTHS_ROP3 } from '../../../src/packs/rop3/domain/opcode.js';
+import { backgroundName as backgroundName3, loadRoP3Scenario } from '../../../src/packs/rop3/domain/scenario.js';
+import { getSwitchEventRop3 } from '../../../src/packs/rop3/domain/state.js';
+import { ROP3_FUNCTION_ROUTES, ROP3_SKIP_STOP_OPS, RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
+import { overlayResourceNames3, overlaySkipReason, planRoomSprites3 } from '../../../src/packs/rop3/presentation/render/room.js';
+import { DIALOGUE_MAX_LINES as P3_ML, DIALOGUE_WIDTH as P3_W, layoutRoP3Text, LINE_HEIGHT as P3_LH, ROP3_DIALOGUE_LINES_PER_OP, ROP3_WRAP_SUB, rop3DialogueLinesPerPage, rop3Mode0WrapWidth, rop3Mode2WrapWidth, rop3Mode4WrapWidth, rop3Mode9aWrapWidth, rop3WrapWidthForDialogue, ROPE3_ASCII_ADVANCE as P3_AA, ROPE3_ASCII_EXTENT as P3_AE, ROPE3_COLOR, ROPE3_KOREAN_ADVANCE as P3_KA, ROPE3_KOREAN_EXTENT as P3_KE, rope3ColorFromCtt, tokenizeRoP3 } from '../../../src/packs/rop3/presentation/render/text.js';
+import { overlayNamesForPlacement3, rop3RoomSpritePair, spritePair } from '../../../src/packs/rop3/domain/data/sprites.js';
+import { rop3MenuEntryAllows } from '../../../src/packs/rop3/presentation/ui/menu.js';
+import { buildRoP4RoomDrawList, isColAniDrawn, ROP4_COL_ANI_DEF_BASE, ROP4_COL_ANI_IMG_BASE, ROP4_NCOL_ANI_DEF_BASE, ROP4_NCOL_ANI_IMG_BASE, ROP4_PAR_IMG_BASE, ROP4_PAR_RAW_BASE, ROP4_PAR_SPR_BASE } from '../../../src/packs/rop4/presentation/render/scene.js';
+import { createRop1HostContextBase } from '../../../src/packs/rop1/adapters/state.js';
+import { installRop1ChromeFrameLane } from '../../../src/packs/rop1/adapters/chrome-frame.js';
+import { skipEntryAllows as rop1SkipEntryAllows } from '../../../src/packs/rop1/adapters/world-input.js';
+import { DEFAULT_PATCH_POLICY } from '../../../src/packs/rop1/domain/patches/policy.js';
+import { LOGICAL_HEIGHT as ROP1_LOGICAL_HEIGHT, LOGICAL_WIDTH as ROP1_LOGICAL_WIDTH, Rop1Renderer } from '../../../src/packs/rop1/presentation/render/index.js';
 import { shouldSkipVisibleBlurForFocusLoss as shellShouldSkipVisibleBlur } from '../../../src/runtime/shell.js';
 import { LOGICAL_WIDTH, resolveMapAssets } from '../../../src/resources/maps.js';
 import { parse } from 'acorn';
@@ -77,7 +77,7 @@ const packs = [load('pack1.json'), load('pack2.json'), load('pack3.json')];
 
 const shell = readFileSync(join(root, 'src', 'ui', 'frame-shell.js'), 'utf8');
 const maps = readFileSync(join(root, 'src', 'resources', 'maps.js'), 'utf8');
-const rop1StateSource = readFileSync(join(root, 'src', 'packs', 'rop1', 'host', 'state.js'), 'utf8');
+const rop1StateSource = readFileSync(join(root, 'src', 'packs', 'rop1', 'adapters', 'state.js'), 'utf8');
 const css = readFileSync(join(root, 'public', 'styles.css'), 'utf8');
 
 test('each native derives to 240x400 portrait letterbox with no rotation', () => {
@@ -157,10 +157,10 @@ await __suiteDescribe("packs1234-blur-gate", async () => {
  * (exactly-one-match assertions, no fallbacks).
  */
 
-const rop2FrameSource = fs.readFileSync(new URL('../src/packs/rop2/host/frame-loop.js', __TESTS_URL), 'utf8');
-const rop2InputSource = fs.readFileSync(new URL('../src/packs/rop2/host/input-router.js', __TESTS_URL), 'utf8');
-const rop3FrameSource = fs.readFileSync(new URL('../src/packs/rop3/host/frame-loop.js', __TESTS_URL), 'utf8');
-const rop3InputSource = fs.readFileSync(new URL('../src/packs/rop3/host/input-router.js', __TESTS_URL), 'utf8');
+const rop2FrameSource = fs.readFileSync(new URL('../src/packs/rop2/adapters/frame-loop.js', __TESTS_URL), 'utf8');
+const rop2InputSource = fs.readFileSync(new URL('../src/packs/rop2/adapters/input-router.js', __TESTS_URL), 'utf8');
+const rop3FrameSource = fs.readFileSync(new URL('../src/packs/rop3/adapters/frame-loop.js', __TESTS_URL), 'utf8');
+const rop3InputSource = fs.readFileSync(new URL('../src/packs/rop3/adapters/input-router.js', __TESTS_URL), 'utf8');
 const hostSources = [
   [rop2FrameSource, parse(rop2FrameSource, { ecmaVersion: 'latest', sourceType: 'module', range: true })],
   [rop2InputSource, parse(rop2InputSource, { ecmaVersion: 'latest', sourceType: 'module', range: true })],
@@ -631,12 +631,12 @@ test('DIFF-3/4 p3 wraps FIXED: four-arm ladder derived live, never one number', 
 });
 
 test('DIFF-5 p3 live dialogue path FIXED: wrapped markup-aware paint, one tap turns one page', () => {
-  const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'boot.js'), 'utf8');
+  const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'boot.js'), 'utf8');
   assert.ok(!bootSrc.includes('let x = 16;'), 'invented paint origin x=16 is gone');
   assert.ok(!bootSrc.includes('const y = 340;'), 'invented paint origin y=340 is gone');
   assert.ok(bootSrc.includes('layoutRoP3Text'), 'paint path wraps/pages through the committed layout engine');
-  const rop3InputSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'input-router.js'), 'utf8');
-  const rop3WorldInputSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'world-input.js'), 'utf8');
+  const rop3InputSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'input-router.js'), 'utf8');
+  const rop3WorldInputSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'world-input.js'), 'utf8');
   assert.ok(rop3InputSrc.includes('rop3AdvanceDialogueTap'), 'rop3 OK tap goes through the host page-turn gate');
   // EventMgr_keyPressedInTextBox @0x48c94: a revealed non-last page stores
   // page+1 at [em+0xd4] and does not tail-call initTextBox @0x48c84.
@@ -1370,7 +1370,7 @@ await __suiteDescribe("packs23-minigame-faithful", async () => {
 // Packs 2+3 minigame faithfulness vs NATIVE (this file owns the comparison).
 // Owns: this file + tests/fixtures/packs23-minigame-faithful/**.
 // READS (never writes): src/packs/rop2/core/minigames/*, src/packs/rop3/core/minigames/*,
-//   src/packs/rop2/core/vm.js, src/packs/rop3/core/vm.js, public/assets2|3/maps.json.
+//   src/packs/rop2/application/vm.js, src/packs/rop3/application/vm.js, public/assets2|3/maps.json.
 //
 // Method (NOT a round-trip against the port's own tables):
 //   every expected value below is re-derived in-test from the pinned NATIVE
@@ -1614,7 +1614,7 @@ test('p2 op20 corpus: 12 sites, slots 1..9, slot 0 never launched', async (t) =>
   }
   if (!mapsFile) return t.skip('RoP2 maps.json not staged');
   const json = JSON.parse(fs.readFileSync(path.join(__dirname, '..', mapsFile), 'utf8'));
-  const { loadRoP2Scenario, decodeRoP2Function } = await import("../../../src/packs/rop2/core/scenario.js");
+  const { loadRoP2Scenario, decodeRoP2Function } = await import("../../../src/packs/rop2/domain/scenario.js");
   const scenario = loadRoP2Scenario(json);
   const sites = [];
   for (const scene of scenario.byScene.values()) {
@@ -1638,7 +1638,7 @@ test('p2 VM round-trip latches the NATIVE byte and re-enters the origin', async 
   }
   if (!mapsFile) return t.skip('RoP2 maps.json not staged');
   const json = JSON.parse(fs.readFileSync(path.join(__dirname, '..', mapsFile), 'utf8'));
-  const { loadRoP2Scenario } = await import("../../../src/packs/rop2/core/scenario.js");
+  const { loadRoP2Scenario } = await import("../../../src/packs/rop2/domain/scenario.js");
   const scenario = loadRoP2Scenario(json);
   const maps = [...scenario.byScene.values()].map((s) => ({ ...s, id: s.sceneId }));
   const firstId = maps[0].id;
@@ -1843,8 +1843,8 @@ test('p3 op23 corpus: 35 sites, ids 0..4/6..15, no slot 5, no id 61', (t) => {
     try { fs.accessSync(path.join(__dirname, '..', p)); mapsFile = p; break; } catch { /* next */ }
   }
   if (!mapsFile) return t.skip('RoP3 maps.json not staged');
-  return import("../../../src/packs/rop3/core/scenario.js").then(({ loadRoP3Scenario }) =>
-    import("../../../src/packs/rop3/core/opcode.js").then(({ decodeRoP3FunctionChunk }) => {
+  return import("../../../src/packs/rop3/domain/scenario.js").then(({ loadRoP3Scenario }) =>
+    import("../../../src/packs/rop3/domain/opcode.js").then(({ decodeRoP3FunctionChunk }) => {
       const json = JSON.parse(fs.readFileSync(path.join(__dirname, '..', mapsFile), 'utf8'));
       const scenario = loadRoP3Scenario(json);
       const sites = [];
@@ -1961,7 +1961,7 @@ function pack2Session(maps, mapId) {
 test('pack2 census: 78 defined, 78 routed, 78 execute without the fail-closed halt', (t) => {
   if (!maps2File) return t.skip('RoP2 maps.json not staged/analysed');
   assert.equal(FUNCTION_OPCODE_MAX_ROP2, 77, 'defined space is bytes 0..77');
-  assert.equal(FUNCTION_WIDTHS_ROP2.length, 78, 'VM file: src/packs/rop2/core/opcode.js');
+  assert.equal(FUNCTION_WIDTHS_ROP2.length, 78, 'VM file: src/packs/rop2/domain/opcode.js');
   assert.equal(ROP2_FUNCTION_ROUTES.length, 78, 'route table covers the full space');
   const json = JSON.parse(fs.readFileSync(maps2File, 'utf8'));
   const scenario = loadRoP2Scenario(json);
@@ -2048,7 +2048,7 @@ function pack3Session(maps, mapId) {
 test('pack3 census: 107 defined, 107 routed, 107 execute without the fail-closed halt', (t) => {
   if (!maps3File) return t.skip('RoP3 maps.json not staged/analysed');
   assert.equal(FUNCTION_OPCODE_MAX_ROP3, 106, 'defined space is bytes 0..106');
-  assert.equal(FUNCTION_WIDTHS_ROP3.length, 107, 'VM file: src/packs/rop3/core/opcode.js');
+  assert.equal(FUNCTION_WIDTHS_ROP3.length, 107, 'VM file: src/packs/rop3/domain/opcode.js');
   assert.equal(ROP3_FUNCTION_ROUTES.length, 107, 'route table covers the full space');
   const json = JSON.parse(fs.readFileSync(maps3File, 'utf8'));
   const scenario = loadRoP3Scenario(json);
@@ -2130,14 +2130,14 @@ await __suiteDescribe("packs23-rooms", async () => {
  *  RoP2 splits RoP1's monolithic mf record (.analysis/rop2/PORT_PLAN.md:34:
  *  "header byte[3]=scene 0..46 links scene->room"): each of the 156 ms scene
  *  banks carries header.scene selecting its owning room core, several scenes
- *  sharing one room. Committed join: src/packs/rop2/core/scenario.js:8-11 (comment),
+ *  sharing one room. Committed join: src/packs/rop2/domain/scenario.js:8-11 (comment),
  *  :55-57 (validateScene throws without header.scene), :87 (byRoom.get(
  *  header.scene), throws on unknown link). Live engine agreement:
- *  src/packs/rop2/core/vm.js:294-301 (enterMap tracks scene.header.scene as
- *  rop2RoomId) and src/packs/rop2/host/boot.js:288-296 + :511-519 (renderer
+ *  src/packs/rop2/application/vm.js:294-301 (enterMap tracks scene.header.scene as
+ *  rop2RoomId) and src/packs/rop2/adapters/boot.js:288-296 + :511-519 (renderer
  *  re-anchors to backgroundName(scene.imageId) on every scene change).
  *  Pack 3 is the same shape with the byte renamed: header.room (SCR[3]),
- *  src/packs/rop3/core/scenario.js:61-71 + :99-105. NOTHING about pack 2 is
+ *  src/packs/rop3/domain/scenario.js:61-71 + :99-105. NOTHING about pack 2 is
  *  underivable — the prior audit's UNKNOWN was stale (its own payload test
  *  already relied on these committed backgroundName resolutions).
  *
@@ -2152,18 +2152,18 @@ await __suiteDescribe("packs23-rooms", async () => {
  *     [SB-17 U-Z1] ending 11 re-frozen UNREACHED (scene 60 F0 hides zone 8):
  *     scenes 58/60/68 and rooms 103/27/6 left the visited union.
  *  4. p2 per-image pool bindings under the NATIVE contract
- *     (src/packs/rop2/resources/sprites.js:88-93 overlayNamesForPlacement, disasm
+ *     (src/packs/rop2/domain/data/sprites.js:88-93 overlayNamesForPlacement, disasm
  *     cited: placement byte is ABSOLUTE, must be PRESENT in the room pool,
  *     byte 0 = none): visited rooms bind 459 records / 365 served images,
- *     zero missing. Filed, not fixed: src/packs/rop2/render/room.js:31-36 reads the
+ *     zero missing. Filed, not fixed: src/packs/rop2/presentation/render/room.js:31-36 reads the
  *     placement as an INDEX into imageResources and resolves only 7/58
  *     overlays corpus-wide (51 OOR -> fail-closed null) where the native
  *     contract resolves 58/58. Both numbers are pinned; the diff lives in
  *     .analysis/packs23/rooms.md. Doors bind no pool image anywhere
  *     (61/61 byte 0 = none under both readings).
   *  5. p3 pool bindings under the same native contract
-  *     (src/packs/rop3/resources/sprites.js:338-343): 36/36 objects resolve; the
-  *     render path is WIRED (src/packs/rop3/render/room.js overlayResourceNames3 +
+  *     (src/packs/rop3/domain/data/sprites.js:338-343): 36/36 objects resolve; the
+  *     render path is WIRED (src/packs/rop3/presentation/render/room.js overlayResourceNames3 +
   *     planRoomSprites3) and re-measures 36/36 where the historical index
   *     reading resolved 2/36 (kept in the fixture as history).
  *     Visited rooms bind 257 records / 234 served images with 7 named
@@ -2704,7 +2704,7 @@ await __suiteDescribe("rop123-fit", async () => {
 
 const here = dirname(fileURLToPath(__TESTS_URL));
 const css = readFileSync(join(here, '..', 'public', 'styles.css'), 'utf8');
-const rop1BootSrc = readFileSync(join(here, '..', 'src', 'packs', 'rop1', 'host', 'boot.js'), 'utf8');
+const rop1BootSrc = readFileSync(join(here, '..', 'src', 'packs', 'rop1', 'adapters', 'boot.js'), 'utf8');
 
 // Split on closing braces: each chunk is "selector(s) { declarations".
 const chunks = css.split('}');
@@ -3019,18 +3019,18 @@ const ROOT = path.join(path.dirname(fileURLToPath(__TESTS_URL)), '..');
 const P1BIN = fs.readFileSync(path.join(ROOT, '.analysis', 'rop4', 'native', 'libroomofprey1.arm32'));
 const P3BIN = fs.readFileSync(path.join(ROOT, '.analysis', 'rop4', 'native', 'libroomofprey3.arm32'));
 const u32 = (buf, va) => buf.readUInt32LE(va);
-const rop1KeyboardSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'host', 'keyboard-router.js'), 'utf8');
-const rop1FrameSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'host', 'frame-loop.js'), 'utf8');
-const rop1InputSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'host', 'input-router.js'), 'utf8');
-const rop1WorldInputSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'host', 'world-input.js'), 'utf8');
-const rop1OptionsSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'host', 'options-saves.js'), 'utf8');
-const rop1StateSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'host', 'state.js'), 'utf8');
-const rop3FrameSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'frame-loop.js'), 'utf8');
-const rop3BridgeSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'session-bridge.js'), 'utf8');
-const rop3StateSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'state.js'), 'utf8');
-const rop3HudSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'resources', 'hud-descriptor.js'), 'utf8');
-const vmSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'core', 'vm.js'), 'utf8');
-const rop3VmSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'core', 'vm.js'), 'utf8');
+const rop1KeyboardSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'adapters', 'keyboard-router.js'), 'utf8');
+const rop1FrameSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'adapters', 'frame-loop.js'), 'utf8');
+const rop1InputSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'adapters', 'input-router.js'), 'utf8');
+const rop1WorldInputSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'adapters', 'world-input.js'), 'utf8');
+const rop1OptionsSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'adapters', 'options-saves.js'), 'utf8');
+const rop1StateSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'adapters', 'state.js'), 'utf8');
+const rop3FrameSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'frame-loop.js'), 'utf8');
+const rop3BridgeSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'session-bridge.js'), 'utf8');
+const rop3StateSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'state.js'), 'utf8');
+const rop3HudSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'domain', 'data', 'hud-descriptor.js'), 'utf8');
+const vmSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'application', 'vm.js'), 'utf8');
+const rop3VmSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'application', 'vm.js'), 'utf8');
 
 /* ============ PACK 1 native menu words (fingerprinted, not ported) ============ */
 
@@ -3360,7 +3360,7 @@ await __suiteDescribe("rop14-overlays", async () => {
  *  .analysis/native-audit/guest-symbols.json,
  *  .analysis/rop4/native/libroomofprey4.arm32,
  *  .analysis/rop4/spec-sprites/disasm-objspr.txt,
- *  src/resources/maps.js + src/packs/rop4/render/scene.js (imported read-only).
+ *  src/resources/maps.js + src/packs/rop4/presentation/render/scene.js (imported read-only).
  *  No browser, no sweep, no restaging. Never opens/views an image:
  *  evidence is ids, addresses, words, hashes and counts only.
  *
@@ -3592,7 +3592,7 @@ test('rop14 overlays p4: port is host-boolean, never a pool subscript', () => {
   assert.equal(sprite.defAsset, 'df943_0');
   assert.equal(sprite.imgAsset, 'df619_0');
   // No pool subscript exists anywhere on this path.
-  const src = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'render', 'scene.js'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'presentation', 'render', 'scene.js'), 'utf8');
   assert.ok(!src.includes('imageResources'), 'pack-4 room path has no pool to subscript');
   assert.equal(FIX.pack4.verdict,
     'no-AO-overlays-closed (sprite placements resolve via df pattern + host boolean; no pool to subscript)');
@@ -3616,8 +3616,8 @@ await __suiteDescribe("rop23-overlays", async () => {
  *  Owns ONLY this file + tests/fixtures/rop23-overlays/. Reads (never writes):
  *  public/assets2|3/maps.json, public/assets3/manifest.json,
  *  tests/fixtures/packs23-rooms/rooms.json (visited sets),
- *  src/resources/rop2|sprites.js (native contract), src/packs/rop2/render/room.js
- *  and src/packs/rop3/render/room.js (port readings under test). No browser, no
+ *  src/resources/rop2|sprites.js (native contract), src/packs/rop2/presentation/render/room.js
+ *  and src/packs/rop3/presentation/render/room.js (port readings under test). No browser, no
  *  sweep, no restaging. Never opens/views an image: evidence is ids, byte
  *  offsets, indices, hashes and counts only.
  *
@@ -3631,11 +3631,11 @@ await __suiteDescribe("rop23-overlays", async () => {
  *  Pack 4 natively matches (GetObjectSprietResS @0xbba2c, stride 0x4C scan) and
  *  its port never indexes (host-fed boolean), so the defect is p2/p3-only.
  *
- *  PORT HISTORY: src/packs/rop2/render/room.js:31-36 overlayResourceNames read the
+ *  PORT HISTORY: src/packs/rop2/presentation/render/room.js:31-36 overlayResourceNames read the
  *  placement as a POOL INDEX (imageResources[object.resourceIndex]); the fix
  *  landed (absolute byte + presence check) and pack 2 resolves 58/58. Pack 3
  *  had no painter file at all — overlayNamesForPlacement3 was prescriptive
- *  only — and src/packs/rop3/render/room.js now wires it (overlayResourceNames3 is
+ *  only — and src/packs/rop3/presentation/render/room.js now wires it (overlayResourceNames3 is
  *  its first src/ caller; planRoomSprites3 is the pack-2-shaped planner seam).
  *  The `portIndexNamesP3` helper below is kept as the HISTORICAL index model
  *  so the old numbers stay pinned as history, not behaviour.
@@ -3720,7 +3720,7 @@ test('rop23 overlays: pack 2 wired at 58/0; pack 3 wired at 36/0 (index history 
   let ok3 = 0;
   for (const { o, pool } of p3) if (overlayResourceNames3(o, pool)) ok3 += 1;
   // Pack 3 was NOT fixed by the pack-2 patch (it had no call site at all) and
-  // is now wired by src/packs/rop3/render/room.js: the port resolves EVERY row. A
+  // is now wired by src/packs/rop3/presentation/render/room.js: the port resolves EVERY row. A
   // drop back toward 2 means the call site was cut or the pool got
   // subscripted, and 11 visited pack-3 rooms silently stop drawing again.
   assert.deepEqual({ resolved: ok3, nulled: p3.length - ok3 }, { resolved: 36, nulled: 0 });
@@ -3803,7 +3803,7 @@ test('rop23 overlays p2: port draws native art on all 58 placements (fixed)', ()
 test('rop23 overlays p3: wired port draws native art on all 36 placements (gap closed)', () => {
   // Rewritten forward: pack 3 had no call site (overlayNamesForPlacement3 was
   // prescriptive only) and the index model gapped 35 of 36 (34 null + 1
-  // wrong art). src/packs/rop3/render/room.js wires the absolute reading, so the
+  // wrong art). src/packs/rop3/presentation/render/room.js wires the absolute reading, so the
   // port now matches native on every row. A move back toward a 35-long diff
   // means the call site was cut or the pool got subscripted again — 11
   // visited rooms (18 placements) would silently stop drawing.

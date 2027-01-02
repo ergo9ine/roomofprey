@@ -20,8 +20,8 @@ const ROLES = ['app', 'imported-mini'];
 // Pack-1 host lanes own the current registrations; the legacy app.js path is a
 // fallback for already-saved and synthetic pre-cutover fixtures.
 const ROLE_PATHS = Object.freeze({
-  app: Object.freeze(['src/packs/rop1/host/frame-loop.js', 'src/packs/rop1/host/boot.js', 'src/app.js']),
-  'imported-mini': Object.freeze(['src/packs/rop1/minigames/controller.js']),
+  app: Object.freeze(['src/packs/rop1/adapters/frame-loop.js', 'src/packs/rop1/adapters/boot.js', 'src/app.js']),
+  'imported-mini': Object.freeze(['src/packs/rop1/presentation/minigames/controller.js']),
 });
 const hash = value => createHash('sha256').update(value).digest('hex');
 

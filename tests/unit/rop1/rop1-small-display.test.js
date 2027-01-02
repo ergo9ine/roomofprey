@@ -20,7 +20,7 @@ import {
   STRICT_ORIGINAL_POLICY,
   getActivePatchPolicy,
   setActivePatchPolicy,
-} from '../../../src/packs/rop1/core/patches/policy.js';
+} from '../../../src/packs/rop1/domain/patches/policy.js';
 import {
   attachRop1Display,
   rop1DisplayGeometry,

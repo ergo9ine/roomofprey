@@ -23,15 +23,15 @@ const DEFAULT_PATHS = Object.freeze(['state', 'ledgers', 'visual']);
 
 const PACK_POLICY_SOURCES = Object.freeze({
   2: Object.freeze({
-    modulePath: '../../src/packs/rop2/core/patches/policy.js',
+    modulePath: '../../src/packs/rop2/domain/patches/policy.js',
     exportName: 'ROP2_APPROVED_PATCHES',
   }),
   3: Object.freeze({
-    modulePath: '../../src/packs/rop3/core/patches/policy.js',
+    modulePath: '../../src/packs/rop3/domain/patches/policy.js',
     exportName: 'ROP3_APPROVED_PATCHES',
   }),
   4: Object.freeze({
-    modulePath: '../../src/packs/rop4/core/patches/policy.js',
+    modulePath: '../../src/packs/rop4/domain/patches/policy.js',
     exportName: 'ROP4_PATCH_CATALOG',
   }),
 });

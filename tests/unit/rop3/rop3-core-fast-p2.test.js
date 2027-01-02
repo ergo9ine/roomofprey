@@ -1,27 +1,27 @@
 // Consolidated unit suite (9 source files): tests/unit/rop3/rop3-core-fast-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP3_PACK } from '../../../src/game/registry.js';
-import { BGM_ID_MAX, BGM_SCENE_DEFAULT, bgmSrc, createRoP3AudioAdapter, resolveSceneMusic, SFX_ID_MAX } from '../../../src/packs/rop3/core/audio-policy.js';
-import { diffRoP3Checkpoint, driftLineForRoP3, exportRoP3Checkpoint, importRoP3Checkpoint, ROP3_CHECKPOINT_EXCLUDED } from '../../../src/packs/rop3/core/checkpoint.js';
-import { FUNCTION_WIDTHS_ROP3 } from '../../../src/packs/rop3/core/opcode.js';
-import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import { decodeProfileSave, decodeRoP3CheckpointLanes, encodeItemSave, encodeProfileSave, encodeRoP3CheckpointLanes, encodeRunSave, incSaveCntRoP3, ITEM_SAVE_BYTES, PROFILE_SAVE_BYTES, PROFILE_SAVE_FIELDS, RECORD_NAMES, ROP3_CHECKPOINT_KIND, ROP3_CHECKPOINT_VERSION, ROP3_SAVED_LANE_BY_NAME, ROP3_SAVED_LANE_COUNT, ROP3_SAVED_LANES, RUN_SAVE_BYTES, RUN_SAVE_FIELDS } from '../../../src/packs/rop3/core/saves.js';
-import { getSwitchEventRop3, ROP3_SAVE_BANK_WIDTHS, setRoP3SaveBankByte } from '../../../src/packs/rop3/core/state.js';
-import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
-import { createRoP3CreditsState, describeRoP3CreditsDraw, paintRoP3CreditsPlan } from '../../../src/packs/rop3/render/credits.js';
-import { describeChapterClock, describeHudTitleBannerDraw, paintChapterClock, paintRoP3HudTitleBanner } from '../../../src/packs/rop3/render/hud.js';
-import * as rop3Hud from '../../../src/packs/rop3/render/hud.js';
-import { describeRoP3MissionPopDraw, paintRoP3MissionPop } from '../../../src/packs/rop3/render/missionpop.js';
-import { createRoP3OptState, describeRoP3OptSub, ROP3_OPT_TEXT } from '../../../src/packs/rop3/render/optmenu.js';
-import { rop3BlendTableValue as blendTable, rop3Expand565 } from '../../../src/packs/rop3/render/prim565.js';
-import { planRoomSprites3 } from '../../../src/packs/rop3/render/room.js';
-import { describeRoP3SelectDraw, paintRoP3SelectPlan, ROP3_PAINT, rop3ClockGate, rop3SelectGeometry } from '../../../src/packs/rop3/render/select.js';
-import { drawRoP3Page, drawRoP3PageAligned, layoutRoP3Text } from '../../../src/packs/rop3/render/text.js';
-import { paintRoP3TimerHud, planRoP3TimerHud, ROP3_TIMER_HUD, rop3ClockDigits } from '../../../src/packs/rop3/render/timerhud.js';
-import { rop3ClockStripRead } from '../../../src/packs/rop3/core/clock-strip.js';
-import { describeRoP3TitleDraw, paintRoP3TitlePlan, titleKeyPress } from '../../../src/packs/rop3/render/title.js';
-import { getCell3, getMaxFrame3, parseSpriteRecord3 } from '../../../src/packs/rop3/resources/sprites.js';
-import { applyProfileSave, createRoP3SavesAdapter, projectProfileSave } from '../../../src/packs/rop3/ui/saves.js';
+import { BGM_ID_MAX, BGM_SCENE_DEFAULT, bgmSrc, createRoP3AudioAdapter, resolveSceneMusic, SFX_ID_MAX } from '../../../src/packs/rop3/application/audio-policy.js';
+import { diffRoP3Checkpoint, driftLineForRoP3, exportRoP3Checkpoint, importRoP3Checkpoint, ROP3_CHECKPOINT_EXCLUDED } from '../../../src/packs/rop3/domain/checkpoint.js';
+import { FUNCTION_WIDTHS_ROP3 } from '../../../src/packs/rop3/domain/opcode.js';
+import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/domain/patches/policy.js';
+import { decodeProfileSave, decodeRoP3CheckpointLanes, encodeItemSave, encodeProfileSave, encodeRoP3CheckpointLanes, encodeRunSave, incSaveCntRoP3, ITEM_SAVE_BYTES, PROFILE_SAVE_BYTES, PROFILE_SAVE_FIELDS, RECORD_NAMES, ROP3_CHECKPOINT_KIND, ROP3_CHECKPOINT_VERSION, ROP3_SAVED_LANE_BY_NAME, ROP3_SAVED_LANE_COUNT, ROP3_SAVED_LANES, RUN_SAVE_BYTES, RUN_SAVE_FIELDS } from '../../../src/packs/rop3/domain/saves.js';
+import { getSwitchEventRop3, ROP3_SAVE_BANK_WIDTHS, setRoP3SaveBankByte } from '../../../src/packs/rop3/domain/state.js';
+import { RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
+import { createRoP3CreditsState, describeRoP3CreditsDraw, paintRoP3CreditsPlan } from '../../../src/packs/rop3/presentation/render/credits.js';
+import { describeChapterClock, describeHudTitleBannerDraw, paintChapterClock, paintRoP3HudTitleBanner } from '../../../src/packs/rop3/presentation/render/hud.js';
+import * as rop3Hud from '../../../src/packs/rop3/presentation/render/hud.js';
+import { describeRoP3MissionPopDraw, paintRoP3MissionPop } from '../../../src/packs/rop3/presentation/render/mission-popup.js';
+import { createRoP3OptState, describeRoP3OptSub, ROP3_OPT_TEXT } from '../../../src/packs/rop3/presentation/render/option-menu.js';
+import { rop3BlendTableValue as blendTable, rop3Expand565 } from '../../../src/packs/rop3/presentation/render/prim565.js';
+import { planRoomSprites3 } from '../../../src/packs/rop3/presentation/render/room.js';
+import { describeRoP3SelectDraw, paintRoP3SelectPlan, ROP3_PAINT, rop3ClockGate, rop3SelectGeometry } from '../../../src/packs/rop3/presentation/render/select.js';
+import { drawRoP3Page, drawRoP3PageAligned, layoutRoP3Text } from '../../../src/packs/rop3/presentation/render/text.js';
+import { paintRoP3TimerHud, planRoP3TimerHud, ROP3_TIMER_HUD, rop3ClockDigits } from '../../../src/packs/rop3/presentation/render/timer-hud.js';
+import { rop3ClockStripRead } from '../../../src/packs/rop3/domain/clock-strip.js';
+import { describeRoP3TitleDraw, paintRoP3TitlePlan, titleKeyPress } from '../../../src/packs/rop3/presentation/render/title.js';
+import { getCell3, getMaxFrame3, parseSpriteRecord3 } from '../../../src/packs/rop3/domain/data/sprites.js';
+import { applyProfileSave, createRoP3SavesAdapter, projectProfileSave } from '../../../src/packs/rop3/presentation/ui/saves.js';
 import { assertAlpha255 } from '../../../src/platform/primitives/alpha-domains.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import { loadWorld, newSession } from '../../fixtures/rop3-routes/lib.mjs';
@@ -351,7 +351,7 @@ test('twin: saveRun envelope is format+triple-halves, exact hex lengths, no opti
   const env = JSON.parse(storage.data['roomofprey3.save.run']);
   // Twin of rop4-save-host "run checkpoint carries no option lane".
   assert.deepEqual(Object.keys(env).sort(), ['dg_u', 'format', 'it_e', 'kg_h', 'savedAtMs']);
-  assert.equal(env.format, 'roomofprey3-native-save-v1'); // src/packs/rop3/ui/saves.js:39,129
+  assert.equal(env.format, 'roomofprey3-native-save-v1'); // src/packs/rop3/presentation/ui/saves.js:39,129
   assert.equal(env.kg_h.length, PROFILE_SAVE_BYTES * 2); // 202 B -> 404 hex
   assert.equal(env.dg_u.length, RUN_SAVE_BYTES * 2); // 1099 B -> 2198 hex
   assert.equal(env.it_e.length, ITEM_SAVE_BYTES * 2); // 32 B -> 64 hex
@@ -380,7 +380,7 @@ test('twin: profile envelope carries format+version; foreign/corrupt falls back 
   });
   const fb = createRoP3SavesAdapter({ storage: foreign, publish: () => {} }).loadProfile();
   assert.equal(fb.via, 'default');
-  assert.deepEqual(fb.options, [5, 1, 1, 4, 0, 1, 0]); // src/packs/rop3/ui/saves.js:100
+  assert.deepEqual(fb.options, [5, 1, 1, 4, 0, 1, 0]); // src/packs/rop3/presentation/ui/saves.js:100
   const corrupt = fakeStorage({ 'roomofprey3.profile': '{not json' });
   assert.equal(createRoP3SavesAdapter({ storage: corrupt, publish: () => {} }).loadProfile().via, 'default');
 });
@@ -1709,9 +1709,9 @@ test('credits roll text quantizes CTT escape heading colors to RGB565', () => {
 await __suiteDescribe("rop3-timer-hud-built", async () => {
 /** Pack-3 TIMER HUD proof — the countdown strip GameFrame_drawTimer @0x5129c
  *  paints (paint block @0x51430, bank `i/MGR_TIMER` = `_cTimerImage @0xbcbb0`
- *  GOT+0x5d4) is BUILT and CALLED in the port: `src/packs/rop3/render/timerhud.js`
+ *  GOT+0x5d4) is BUILT and CALLED in the port: `src/packs/rop3/presentation/render/timer-hud.js`
  *  (plan + paint, every value with its address) and the seam
- *  `describeChapterClock`/`paintChapterClock` in `src/packs/rop3/render/hud.js`.
+ *  `describeChapterClock`/`paintChapterClock` in `src/packs/rop3/presentation/render/hud.js`.
  *
  *  Proven here at the native 240x400 AND a second live size (320x480):
  *  the 8 MM:SS:CC cells land on the LIVE anchors (x = CX-0x22 with the

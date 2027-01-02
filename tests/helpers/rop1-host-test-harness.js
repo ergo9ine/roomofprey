@@ -15,7 +15,7 @@
  *
  * There is no source scraping for the context itself: every method on the
  * returned context is the real lane implementation installed by
- * `src/packs/rop1/host/stack.js`. The source helpers below only serve the
+ * `src/packs/rop1/adapters/stack.js`. The source helpers below only serve the
  * suites that assert policy-gating / catalog coverage over the host files.
  */
 
@@ -24,8 +24,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ROP1_PACK } from '../../src/game/registry.js';
-import { createRop1HostContextBase } from '../../src/packs/rop1/host/state.js';
-import { disposeRop1HostStack, installRop1HostStack } from '../../src/packs/rop1/host/stack.js';
+import { createRop1HostContextBase } from '../../src/packs/rop1/adapters/state.js';
+import { disposeRop1HostStack, installRop1HostStack } from '../../src/packs/rop1/adapters/stack.js';
 
 /** Repository root (this file lives at `tests/helpers/`). */
 const ROP1_REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -41,25 +41,25 @@ const ROP1_DEFAULT_HREF = 'http://127.0.0.1/';
 export const ROP1_HOST_SOURCE_FILES = Object.freeze([
   'src/packs/rop1/index.js',
   'src/packs/rop1/descriptor.js',
-  'src/packs/rop1/host/audio.js',
-  'src/packs/rop1/host/boot.js',
-  'src/packs/rop1/host/choice-terminal.js',
-  'src/packs/rop1/host/chrome-frame.js',
-  'src/packs/rop1/host/dialogue-reveal.js',
-  'src/packs/rop1/host/frame-loop.js',
-  'src/packs/rop1/host/input-router.js',
-  'src/packs/rop1/host/keyboard-router.js',
-  'src/packs/rop1/host/menus-secondary.js',
-  'src/packs/rop1/host/minigames.js',
-  'src/packs/rop1/host/minimap-hud.js',
-  'src/packs/rop1/host/options-saves.js',
-  'src/packs/rop1/host/room-paint.js',
-  'src/packs/rop1/host/session-actions.js',
-  'src/packs/rop1/host/session.js',
-  'src/packs/rop1/host/stack.js',
-  'src/packs/rop1/host/state.js',
-  'src/packs/rop1/host/title-front.js',
-  'src/packs/rop1/host/world-input.js',
+  'src/packs/rop1/adapters/audio.js',
+  'src/packs/rop1/adapters/boot.js',
+  'src/packs/rop1/adapters/choice-terminal.js',
+  'src/packs/rop1/adapters/chrome-frame.js',
+  'src/packs/rop1/adapters/dialogue-reveal.js',
+  'src/packs/rop1/adapters/frame-loop.js',
+  'src/packs/rop1/adapters/input-router.js',
+  'src/packs/rop1/adapters/keyboard-router.js',
+  'src/packs/rop1/adapters/menus-secondary.js',
+  'src/packs/rop1/adapters/minigames.js',
+  'src/packs/rop1/adapters/minimap-hud.js',
+  'src/packs/rop1/adapters/options-saves.js',
+  'src/packs/rop1/adapters/room-paint.js',
+  'src/packs/rop1/adapters/session-actions.js',
+  'src/packs/rop1/adapters/session.js',
+  'src/packs/rop1/adapters/stack.js',
+  'src/packs/rop1/adapters/state.js',
+  'src/packs/rop1/adapters/title-front.js',
+  'src/packs/rop1/adapters/world-input.js',
 ]);
 
 /**

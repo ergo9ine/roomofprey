@@ -10,10 +10,10 @@ import {
   parseApprovedIds,
   resolveSearchPatchPolicy,
 } from '../../../src/platform/contracts/patch-policy.js';
-import * as rop1 from '../../../src/packs/rop1/core/patches/policy.js';
-import * as rop2 from '../../../src/packs/rop2/core/patches/policy.js';
-import * as rop3 from '../../../src/packs/rop3/core/patches/policy.js';
-import * as rop4 from '../../../src/packs/rop4/core/patches/policy.js';
+import * as rop1 from '../../../src/packs/rop1/domain/patches/policy.js';
+import * as rop2 from '../../../src/packs/rop2/domain/patches/policy.js';
+import * as rop3 from '../../../src/packs/rop3/domain/patches/policy.js';
+import * as rop4 from '../../../src/packs/rop4/domain/patches/policy.js';
 import * as rop5 from '../../../src/packs/rop5/core/patches/policy.js';
 import * as rop6 from '../../../src/packs/rop6/core/patches/policy.js';
 

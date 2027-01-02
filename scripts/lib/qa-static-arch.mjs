@@ -466,7 +466,7 @@ export function evaluateArchRatchet(analysis, baselineDoc) {
  * Non-mutating negative canary. Runs the real extractor on synthetic code:
  *  (a) src/packs/rop2/core/__canary__.js importing ../render/fake.js MUST be
  *      classified as a pack-core-to-render layer inversion;
- *  (b) src/game/canary.js importing ../packs/rop1/core/patches/policy.js
+ *  (b) src/game/canary.js importing ../packs/rop1/domain/patches/policy.js
  *      MUST be classified as a shared-to-pack layer inversion;
  *  (c) an isolated synthetic src/ node MUST stay unreachable while its sibling
  *      synthetic module is reachable from the synthetic entry.
@@ -482,11 +482,11 @@ export function runArchCanary(espree) {
 
   const sharedRefs = extractModuleRefs(
     espree,
-    "import { fake } from '../packs/rop1/core/patches/policy.js';\nexport const archCanarySharedValue = fake;\n",
+    "import { fake } from '../packs/rop1/domain/patches/policy.js';\nexport const archCanarySharedValue = fake;\n",
   );
   const sharedInversions = findLayerInversionsForFile('src/game/canary.js', sharedRefs);
   const sharedToPackCaught = sharedInversions.length === 1
-    && sharedInversions[0].target === 'src/packs/rop1/core/patches/policy.js'
+    && sharedInversions[0].target === 'src/packs/rop1/domain/patches/policy.js'
     && sharedInversions[0].kind === 'shared-to-pack';
 
   const graph = new Map([

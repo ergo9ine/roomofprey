@@ -1,12 +1,12 @@
 // Consolidated unit suite (2 source files): tests/unit/rop3/rop3-parity.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP3_PACK } from '../../../src/game/registry.js';
-import { changeUseItemRoP3 } from '../../../src/packs/rop3/core/items.js';
-import { getActiveRoP3PatchPolicy, setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
-import * as W3 from '../../../src/packs/rop3/core/world.js';
-import { createRop3QuickMenuHost } from '../../../src/packs/rop3/host/quick-menu.js';
-import { createRop3HostState } from '../../../src/packs/rop3/host/state.js';
+import { changeUseItemRoP3 } from '../../../src/packs/rop3/domain/items.js';
+import { getActiveRoP3PatchPolicy, setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/domain/patches/policy.js';
+import { RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
+import * as W3 from '../../../src/packs/rop3/domain/world.js';
+import { createRop3QuickMenuHost } from '../../../src/packs/rop3/adapters/quick-menu.js';
+import { createRop3HostState } from '../../../src/packs/rop3/adapters/state.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -248,7 +248,7 @@ test('I2: a two-result disassembly / merge shows one item-get notice per result 
     assert.equal(BIN.readUInt32LE(0x69fc4), 0xe1c380b0, 'strh r8,[r3] (_iMixedItem := result1) @0x69fc4');
     assert.equal(BIN.readUInt32LE(0x89ab8) >>> 24, 0xeb, 'QuickMenu_KeyPressed OK -> bl Item_checkGetItemList @0x89ab8');
   } else t.diagnostic('guest ELF not present — word pins skipped');
-  const { RoP3GameSession } = await import("../../../src/packs/rop3/core/vm.js");
+  const { RoP3GameSession } = await import("../../../src/packs/rop3/application/vm.js");
   const { ROP3_PACK } = await import("../../../src/game/registry.js");
   const mk = () => {
     const map = { id: 0, imageId: 0, doors: [], conditions: { count: 1, chunks: [{ id: 0, position: 0, length: 1, hex: '00' }] }, functions: { count: 1, chunks: [{ id: 0, position: 0, length: 4, hex: '1f3c0001' }] }, strings: { count: 0, entries: [] } };

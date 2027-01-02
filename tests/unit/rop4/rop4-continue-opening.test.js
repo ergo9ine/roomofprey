@@ -31,19 +31,19 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRoP4Boot } from '../../../src/packs/rop4/host/boot.js';
-import { createRop4FrontendBridge } from '../../../src/packs/rop4/host/frontend-bridge.js';
-import { createRop4StorageBridge } from '../../../src/packs/rop4/host/storage-bridge.js';
-import { createRoP4PatchPolicy } from '../../../src/packs/rop4/core/patches/policy.js';
+import { createRoP4Boot } from '../../../src/packs/rop4/adapters/boot.js';
+import { createRop4FrontendBridge } from '../../../src/packs/rop4/adapters/frontend-bridge.js';
+import { createRop4StorageBridge } from '../../../src/packs/rop4/adapters/storage-bridge.js';
+import { createRoP4PatchPolicy } from '../../../src/packs/rop4/domain/patches/policy.js';
 import {
   ROP4_OPTION_DEFAULTS, loadRoP4Cash, loadRoP4Profile, peekRoP4Slot,
   saveRoP4Cash, saveRoP4KGame, saveRoP4Profile, saveRoP4Slot,
-} from '../../../src/packs/rop4/core/save.js';
+} from '../../../src/packs/rop4/application/save.js';
 import {
   decodeCommon4, emptyCommonLanes4, encodeCommon4, get2Bit4, set2Bit4, setBit4,
-} from '../../../src/packs/rop4/core/common-record.js';
-import { ROP4_BUY_FLAG_ID, defaultCash4, setBuyItem4 } from '../../../src/packs/rop4/core/bonus.js';
-import { getNativeMxFont, setNativeMxFont } from '../../../src/packs/rop4/render/nativefont.js';
+} from '../../../src/packs/rop4/domain/common-record.js';
+import { ROP4_BUY_FLAG_ID, defaultCash4, setBuyItem4 } from '../../../src/packs/rop4/domain/bonus.js';
+import { getNativeMxFont, setNativeMxFont } from '../../../src/packs/rop4/presentation/render/native-font.js';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const A4 = path.join(ROOT, 'public', 'assets4');

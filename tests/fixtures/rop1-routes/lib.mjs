@@ -14,7 +14,7 @@
  *     nothing) and op24 (clear-count-indexed triple); item closure adds the
  *     catalog mix (combine) results and disAsm outputs;
  *   - minigame success latches event bits [104,105,106,null,108,109,109]
- *     (`MINIGAME_SUCCESS_FLAGS` in `src/packs/rop1/core/vm.js`; id 3 never succeeds),
+ *     (`MINIGAME_SUCCESS_FLAGS` in `src/packs/rop1/application/vm.js`; id 3 never succeeds),
  *     timeout latches bit 110.
  *
  * Static only: chunk offsets, op sites, writer lists, catalog rows. Nothing

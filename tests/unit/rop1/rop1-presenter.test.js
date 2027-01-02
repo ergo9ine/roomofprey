@@ -5,7 +5,7 @@ import test from 'node:test';
 import {
   createRop1FbPresenter,
   presentFbToCanvas,
-} from '../../../src/packs/rop1/render/presenter.js';
+} from '../../../src/packs/rop1/presentation/render/presenter.js';
 
 function makeCtx() {
   return {

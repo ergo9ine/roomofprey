@@ -3,7 +3,7 @@
  *  docstring): state bytes = Particle header (pointer words zero) + every PartTarget
  *  (+0x10 pointer zero) with its animations + the FxUtil table and value. */
 import { createHash } from 'node:crypto';
-import * as P from '../../src/packs/rop4/core/particles.js';
+import * as P from '../../src/packs/rop4/domain/particles.js';
 
 const sha = (...bufs) => { const h = createHash('sha256'); for (const b of bufs) h.update(b); return h.digest(); };
 
@@ -71,7 +71,7 @@ export function replayParticleCase(c) {
 }
 
 /* ------------------------------------------------------------------ rooms */
-import { createParObjects4, drawParObjects4 } from '../../src/packs/rop4/core/room-particles.js';
+import { createParObjects4, drawParObjects4 } from '../../src/packs/rop4/domain/room-particles.js';
 
 function particleBytes(p) {
   const fx = { table: new Uint32Array(0), value: 0 };

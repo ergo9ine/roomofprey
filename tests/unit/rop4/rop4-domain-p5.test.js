@@ -1,37 +1,37 @@
 // Consolidated unit suite (14 source files): tests/unit/rop4/rop4-domain-p5.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { setSwitchEvent } from '../../../src/platform/classic/state.js';
-import { emptyCommonLanes4, encodeCommon4, set2Bit4 } from '../../../src/packs/rop4/core/common-record.js';
-import { colAniOf, doorsOf, zonesOf } from '../../../src/packs/rop4/core/map-file.js';
-import { NO_RECORD } from '../../../src/packs/rop4/core/minigames/synchro.js';
-import { allVisitedForMission19, getMiniMapSwitch, goalTextFor, mapImageForRoom, mapImageRecord, mapOfRoom, parseRoP4MapTable10, parseRoP4MapTable9, roomMarker, ROP4_MINIMAP_MISSION19_IDS, ROP4_MINIMAP_MISSION19_LOOPS, stampVisited } from '../../../src/packs/rop4/core/minimap.js';
-import { FUNCTION_WIDTHS_ROP4, ROP4_GEOMETRY } from '../../../src/packs/rop4/core/opcode.js';
-import { loadRoP4Cash, loadRoP4CashHave, ROP4_OPTION_DEFAULTS, saveRoP4Cash, saveRoP4KGame, saveRoP4Profile, saveRoP4Slot } from '../../../src/packs/rop4/core/save.js';
-import { loadRoP4Scenario } from '../../../src/packs/rop4/core/scenario.js';
-import { decodeRoP4MapFile } from '../../../src/packs/rop4/core/scene.js';
-import { extendRoP4State } from '../../../src/packs/rop4/core/state.js';
-import { ROP4_FRAME_CLASSES, ROP4_MENUFRAME_ENTRIES, ROP4_OPTION_BYTES, ROP4_OPTION_ROWS, ROP4_VERBS, setRoP4OptionByte, toggleRoP4SoundOption } from '../../../src/packs/rop4/core/titleflow.js';
-import { ROP4_FUNCTION_ROUTES, RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { UISCENE_BLOB_ROP4 } from '../../../src/packs/rop4/render/controls.js';
-import { layoutRoP4Select } from '../../../src/packs/rop4/render/dialogue.js';
-import { decodeChild } from '../../../src/packs/rop4/render/image-codec.js';
-import { expandStagedChild } from '../../../src/packs/rop4/render/images.js';
-import { countRop4PaintedPixels } from '../../../src/packs/rop4/render/layout-helpers.js';
-import { decodeMXFontFace, decodeMXFontPair, MXFONT_ASSET_FIRST, MXFONT_ASSET_SECOND, MXFONT_FACE_SIZE, MXFONT_RECORD_FIRST, MXFONT_RECORD_SECOND, MXFONT_SHEET } from '../../../src/packs/rop4/render/mxfont.js';
-import { stimerCells4, stimerFields4, stimerRead4 } from '../../../src/packs/rop4/core/select-timer.js';
-import { BigPopup } from '../../../src/packs/rop4/ui/bigpopup.js';
-import { createCollectServices } from '../../../src/packs/rop4/ui/collection-facade.js';
-import { createRoP4Device } from '../../../src/packs/rop4/ui/device-facade.js';
-import { FRAME } from '../../../src/packs/rop4/ui/framehost.js';
-import { BuyCollection } from '../../../src/packs/rop4/ui/frames/buy-collection.js';
-import { Community } from '../../../src/packs/rop4/ui/frames/community.js';
-import { MiniGamePage } from '../../../src/packs/rop4/ui/frames/minigame-page.js';
-import { Redeem } from '../../../src/packs/rop4/ui/frames/redeem.js';
-import { createFrontEnd } from '../../../src/packs/rop4/ui/frontend.js';
-import { mirrorEntries } from '../../../src/packs/rop4/ui/frontmount.js';
-import { Menu } from '../../../src/packs/rop4/ui/menu.js';
-import { createRoP4OfflineService } from '../../../src/packs/rop4/ui/offline-service.js';
-import { ROP4_MINI_RECORD_FORMAT, ROP4_MINI_RECORD_KEY } from '../../../src/packs/rop4/ui/page-hooks.js';
+import { emptyCommonLanes4, encodeCommon4, set2Bit4 } from '../../../src/packs/rop4/domain/common-record.js';
+import { colAniOf, doorsOf, zonesOf } from '../../../src/packs/rop4/domain/map-file.js';
+import { NO_RECORD } from '../../../src/packs/rop4/domain/minigames/synchro.js';
+import { allVisitedForMission19, getMiniMapSwitch, goalTextFor, mapImageForRoom, mapImageRecord, mapOfRoom, parseRoP4MapTable10, parseRoP4MapTable9, roomMarker, ROP4_MINIMAP_MISSION19_IDS, ROP4_MINIMAP_MISSION19_LOOPS, stampVisited } from '../../../src/packs/rop4/domain/minimap.js';
+import { FUNCTION_WIDTHS_ROP4, ROP4_GEOMETRY } from '../../../src/packs/rop4/domain/opcode.js';
+import { loadRoP4Cash, loadRoP4CashHave, ROP4_OPTION_DEFAULTS, saveRoP4Cash, saveRoP4KGame, saveRoP4Profile, saveRoP4Slot } from '../../../src/packs/rop4/application/save.js';
+import { loadRoP4Scenario } from '../../../src/packs/rop4/domain/scenario.js';
+import { decodeRoP4MapFile } from '../../../src/packs/rop4/domain/scene.js';
+import { extendRoP4State } from '../../../src/packs/rop4/domain/state.js';
+import { ROP4_FRAME_CLASSES, ROP4_MENUFRAME_ENTRIES, ROP4_OPTION_BYTES, ROP4_OPTION_ROWS, ROP4_VERBS, setRoP4OptionByte, toggleRoP4SoundOption } from '../../../src/packs/rop4/application/title-flow.js';
+import { ROP4_FUNCTION_ROUTES, RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
+import { UISCENE_BLOB_ROP4 } from '../../../src/packs/rop4/presentation/render/controls.js';
+import { layoutRoP4Select } from '../../../src/packs/rop4/presentation/render/dialogue.js';
+import { decodeChild } from '../../../src/packs/rop4/presentation/render/image-codec.js';
+import { expandStagedChild } from '../../../src/packs/rop4/presentation/render/images.js';
+import { countRop4PaintedPixels } from '../../../src/packs/rop4/presentation/render/layout-helpers.js';
+import { decodeMXFontFace, decodeMXFontPair, MXFONT_ASSET_FIRST, MXFONT_ASSET_SECOND, MXFONT_FACE_SIZE, MXFONT_RECORD_FIRST, MXFONT_RECORD_SECOND, MXFONT_SHEET } from '../../../src/packs/rop4/presentation/render/mx-font.js';
+import { stimerCells4, stimerFields4, stimerRead4 } from '../../../src/packs/rop4/domain/select-timer.js';
+import { BigPopup } from '../../../src/packs/rop4/presentation/ui/big-popup.js';
+import { createCollectServices } from '../../../src/packs/rop4/presentation/ui/collection-facade.js';
+import { createRoP4Device } from '../../../src/packs/rop4/presentation/ui/device-facade.js';
+import { FRAME } from '../../../src/packs/rop4/presentation/ui/frame-controller.js';
+import { BuyCollection } from '../../../src/packs/rop4/presentation/ui/frames/buy-collection.js';
+import { Community } from '../../../src/packs/rop4/presentation/ui/frames/community.js';
+import { MiniGamePage } from '../../../src/packs/rop4/presentation/ui/frames/minigame-page.js';
+import { Redeem } from '../../../src/packs/rop4/presentation/ui/frames/redeem.js';
+import { createFrontEnd } from '../../../src/packs/rop4/presentation/ui/frontend.js';
+import { mirrorEntries } from '../../../src/packs/rop4/presentation/ui/front-mount.js';
+import { Menu } from '../../../src/packs/rop4/presentation/ui/menu.js';
+import { createRoP4OfflineService } from '../../../src/packs/rop4/presentation/ui/offline-service.js';
+import { ROP4_MINI_RECORD_FORMAT, ROP4_MINI_RECORD_KEY } from '../../../src/packs/rop4/presentation/ui/page-hooks.js';
 import { encodeCp949 } from '../../../src/platform/primitives/cp949.js';
 import { cases as rop4MobileCases, MOBILE_CONTEXT_OPTIONS } from '../../headless/rop4-mobile.mjs';
 import assert from 'node:assert/strict';
@@ -2185,9 +2185,9 @@ test('timer HUD: CHAPTERS have no visible clock (native, scan-proven); SELECTS p
   assert.equal(cells[0].y, 0x13, 'anchor y = d4+0x13');
   // A timed CHAPTER (op29/InsTimer) is NOT this path: STimerOn has no clock
   // thunk there, so no countdown exists for it — the finding, scan-proven.
-  const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'boot.js'), 'utf8');
+  const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'adapters', 'boot.js'), 'utf8');
   assert.match(bootSrc, /timerSec: session\.select\.timerSec/, 'the boot host passes timerSec through to the select layout (arm input for the countdown)');
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'surfaces.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'adapters', 'surfaces.js'), 'utf8');
   // [tick-fix] WIRED (was: "startRoP4 has no countdown paint yet"): audit H2
   // (timer-hud) hooked the per-frame seam - paintRoP4TimerHud (the stopwatch
   // HUD) rides every rop4 frame from startRoP4; the select countdown is drawn
@@ -2203,7 +2203,7 @@ test('port gates match the native wraps; preview 1682 has NO port counterpart (d
   assert.throws(() => setRoP4OptionByte(row, 0, 5), /outside native range 0\.\.4/, 'level 5 rejected — matches native cmp #3<<24 / movle #4 wraps');
   assert.equal(toggleRoP4SoundOption(row, 'bgm')[1], 0, 'BGM invert-over-{0,1} matches rsbs/movlo @0xbf3d8');
   assert.equal(toggleRoP4SoundOption(toggleRoP4SoundOption(row, 'sfx'), 'sfx')[2], row[2], 'SFX double-flip identity');
-  assert.equal(/1682|preview/.test(fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'boot.js'), 'utf8')), false, 'defect: native flips to 1 play preview SFX 1682 (arm @0x8cd90); toggleRoP4SoundOption is silent — fix means: fire 1682 through the audio host on 0->1');
+  assert.equal(/1682|preview/.test(fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'adapters', 'boot.js'), 'utf8')), false, 'defect: native flips to 1 play preview SFX 1682 (arm @0x8cd90); toggleRoP4SoundOption is silent — fix means: fire 1682 through the audio host on 0->1');
 });
 
 test('phone-case blindness: named, not fixed (READ-ONLY)', () => {

@@ -13,12 +13,12 @@ import {
   planMiniSlateDrawList,
   planMiniSteamDrawList,
   planMiniWallDrawList,
-} from '../../../src/packs/rop1/render/minigame-fb565.js';
-import { buildWallDrawList, createWallVisual, WALL_BORDER_RECTS } from '../../../src/packs/rop1/minigames/wall.js';
-import { buildSteamDrawList, createSteamVisual } from '../../../src/packs/rop1/minigames/steam.js';
-import { buildPuzzleDrawList } from '../../../src/packs/rop1/minigames/puzzle.js';
-import { buildSlateDrawList } from '../../../src/packs/rop1/minigames/slate.js';
-import { buildLockDrawList } from '../../../src/packs/rop1/minigames/lock.js';
+} from '../../../src/packs/rop1/presentation/render/minigame-fb565.js';
+import { buildWallDrawList, createWallVisual, WALL_BORDER_RECTS } from '../../../src/packs/rop1/domain/minigames/wall.js';
+import { buildSteamDrawList, createSteamVisual } from '../../../src/packs/rop1/domain/minigames/steam.js';
+import { buildPuzzleDrawList } from '../../../src/packs/rop1/domain/minigames/puzzle.js';
+import { buildSlateDrawList } from '../../../src/packs/rop1/domain/minigames/slate.js';
+import { buildLockDrawList } from '../../../src/packs/rop1/domain/minigames/lock.js';
 
 function img(id, width = 10, height = 10) {
   return { id, width, height };

@@ -1,24 +1,24 @@
 // Consolidated unit suite (19 source files): tests/unit/rop1/rop1-vm-host-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { STRICT_ORIGINAL_POLICY } from '../../../src/packs/rop1/core/patches/policy.js';
+import { STRICT_ORIGINAL_POLICY } from '../../../src/packs/rop1/domain/patches/policy.js';
 import { buildCatalogs } from '../../../scripts/extract_catalogs.mjs';
 import { MINIMAP_DIMMER_ALPHA } from '../../../src/platform/classic/minimap.js';
-import { createPack1NativeRandom } from '../../../src/packs/rop1/core/native-random.js';
-import { hitTest, isRoomIdle, NativeCursorInput, resolveSceneLayout } from '../../../src/packs/rop1/core/player-actions.js';
+import { createPack1NativeRandom } from '../../../src/packs/rop1/domain/native-random.js';
+import { hitTest, isRoomIdle, NativeCursorInput, resolveSceneLayout } from '../../../src/packs/rop1/application/player-actions.js';
 import { ROP1_PACK, ROP2_PACK, ROP3_PACK, ROP4_PACK } from '../../../src/game/registry.js';
 import { CONDITION_CODE_MAX, CONDITION_WIDTHS, decodeFunctionChunk, FUNCTION_OPCODE_MAX, FUNCTION_WIDTHS, parseConditionChunk } from '../../../src/platform/classic/script.js';
-import { GameHaltError, GameSession, MINIGAME_ORIGIN_MAPS, MINIGAME_SUCCESS_FLAGS } from '../../../src/packs/rop1/core/vm.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
-import { createMiniGameController } from '../../../src/packs/rop1/minigames/controller.js';
-import { presentMini, restoreMini } from '../../../src/packs/rop1/minigames/present.js';
-import { MiniGameSession } from '../../../src/packs/rop1/minigames/session.js';
-import { buildSteamDrawList, createSteamVisual, getCursorDryMotCount, setCursorDryMotCount, STEAM_ALPHA, steamVisualAdvanceAfterPaint } from '../../../src/packs/rop1/minigames/steam.js';
+import { GameHaltError, GameSession, MINIGAME_ORIGIN_MAPS, MINIGAME_SUCCESS_FLAGS } from '../../../src/packs/rop1/application/vm.js';
+import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { createMiniGameController } from '../../../src/packs/rop1/presentation/minigames/controller.js';
+import { presentMini, restoreMini } from '../../../src/packs/rop1/presentation/minigames/present.js';
+import { MiniGameSession } from '../../../src/packs/rop1/domain/minigames/session.js';
+import { buildSteamDrawList, createSteamVisual, getCursorDryMotCount, setCursorDryMotCount, STEAM_ALPHA, steamVisualAdvanceAfterPaint } from '../../../src/packs/rop1/domain/minigames/steam.js';
 import { ANCHOR_CENTER, ANCHOR_TOP_LEFT, applyAnchor } from '../../../src/platform/primitives/anchors.js';
 import { ASCII_ADVANCE, ASCII_BASELINE_SHIFT, ASCII_COLS, ASCII_COUNT, ASCII_EXTENT, ASCII_MAX, ASCII_MIN, ASCII_ROWS, composeKoreanGlyphBytes, createBitmapFont, KOREAN_ADVANCE, KOREAN_COLS, KOREAN_EXTENT, KOREAN_ROWS, KS_COUNT, ROW_UNION, rowUnionOfAll } from '../../../src/platform/classic/font.js';
-import { creditsPlan, paintCreditsPlan, paintCreditsPlanGuarded, prepareAndPaintCredits } from '../../../src/packs/rop1/render/native-credits.js';
-import { cursorSpriteParts, describeCursor } from '../../../src/packs/rop1/render/native-cursor.js';
-import { gameOverPlan, paintGameOverPlan, paintGameOverPlanGuarded, prepareAndPaintGameOver } from '../../../src/packs/rop1/render/native-gameover.js';
+import { creditsPlan, paintCreditsPlan, paintCreditsPlanGuarded, prepareAndPaintCredits } from '../../../src/packs/rop1/presentation/render/native-credits.js';
+import { cursorSpriteParts, describeCursor } from '../../../src/packs/rop1/presentation/render/native-cursor.js';
+import { gameOverPlan, paintGameOverPlan, paintGameOverPlanGuarded, prepareAndPaintGameOver } from '../../../src/packs/rop1/presentation/render/native-game-over.js';
 import { hitTestHudBottom, HUD_BACKING_ALPHA, planHudForSnapshot, ROP1_HUD_DESCRIPTOR } from '../../../src/platform/classic/native-hud.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { CAPTION_TEXT, CENTERED_TEXT, dialogueLayout, faceY, FULLSCREEN_FRAME, FULLSCREEN_TEXT, LOGICAL_HEIGHT, LOGICAL_WIDTH, NAME_TEXT_LEFT, NAME_TEXT_RIGHT, NAMEBOX_FILL_ALPHA, NAMEBOX_LEFT, NAMEBOX_RIGHT, NAMEBOX_SLANT_LEFT, NAMEBOX_SLANT_RIGHT, speakerInfo, STANDARD_BORDER, STANDARD_FILL_ALPHA, STANDARD_FRAME, STANDARD_TEXT } from '../../../src/platform/classic/scene.js';
@@ -27,10 +27,10 @@ import { bgmAudio, groupChildren, loadManifest } from '../../../src/resources/as
 import { getLinkedText, loadLinkedText } from '../../../src/resources/linked-text.js';
 import { getHelpBank } from '../../../src/resources/native-help-text.js';
 import { directionParts, loadSprites, resolveFrame } from '../../../src/resources/sprites.js';
-import { createNativeCredits } from '../../../src/packs/rop1/ui/native-credits.js';
-import { createNativeGameOver } from '../../../src/packs/rop1/ui/native-gameover.js';
-import { stageAndCommitTerminalPlan } from '../../../src/packs/rop1/ui/native-terminal-compositor.js';
-import { createNativeTitleMenu } from '../../../src/packs/rop1/ui/native-title-menu.js';
+import { createNativeCredits } from '../../../src/packs/rop1/presentation/ui/native-credits.js';
+import { createNativeGameOver } from '../../../src/packs/rop1/presentation/ui/native-game-over.js';
+import { stageAndCommitTerminalPlan } from '../../../src/packs/rop1/presentation/ui/native-terminal-compositor.js';
+import { createNativeTitleMenu } from '../../../src/packs/rop1/presentation/ui/native-title-menu.js';
 import { extractHostFunctions } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
 import { compare565, createSoftwareCanvas, nativeFrameBytes, runCpuJob, verifyCpuRuntime } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
 import { HOST_NAMES, loadDialogueChoiceModules, makeDialogueChoiceHost } from '../../../tools/rop-audit/rop1-dialogue-choice-fast-audit.mjs';
@@ -39,7 +39,7 @@ import { readReviewedNative } from '../../../tools/rop-audit/rop1-minigame-fast-
 import { extractRoomHost, loadRoomModules, makeRecordingRenderer, makeRoomHost, readRoomEffectContract } from '../../../tools/rop-audit/rop1-room-effects-fast-audit.mjs';
 import { ROOM_BOOT } from '../../../tools/rop-audit/rop1-scene-cpu-audit.mjs';
 import { createRop1HostContext, disposeRop1HostContext, readRop1HostFile, readRop1HostSources, settle } from '../../helpers/rop1-host-test-harness.js';
-import { composeMenuFrame, installRop1MenusSecondaryLane } from '../../../src/packs/rop1/host/menus-secondary.js';
+import { composeMenuFrame, installRop1MenusSecondaryLane } from '../../../src/packs/rop1/adapters/menus-secondary.js';
 import { parse } from 'acorn';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -333,7 +333,7 @@ test('negative control allowing phase0 still reaches the forbidden textbox servi
   // the controller snapshot report phase 1 to that guard while the real
   // controller stays at phase 0 (the reviewed in-memory excision seam).
   const needle = 'Number.isInteger(phase.phase) && phase.phase > 0 && phase.phase <= 9;';
-  const frameLoopText = readRop1HostFile('src/packs/rop1/host/frame-loop.js');
+  const frameLoopText = readRop1HostFile('src/packs/rop1/adapters/frame-loop.js');
   assert.equal(frameLoopText.split(needle).length, 2, 'one reviewed production phase guard');
   const h = make({ text: 'A'.repeat(30) }), c = h.ctx;
   h.step(); c.handleChoiceKey('confirm');
@@ -448,7 +448,7 @@ test('negative control dropping the actual confirm latch reproduces partial-body
   // never by the input callback, so the pre-tick state is identical to
   // the assignment having been omitted).
   const needle = 'owner.textboxProceed = { textbox: session.dialogue };';
-  const choiceTerminalText = readRop1HostFile('src/packs/rop1/host/choice-terminal.js');
+  const choiceTerminalText = readRop1HostFile('src/packs/rop1/adapters/choice-terminal.js');
   assert.equal(choiceTerminalText.split(needle).length, 2);
   const h = make({ text: 'A'.repeat(30) }), c = h.ctx;
   h.step(); c.handleChoiceKey('confirm'); assert.equal(c.revealShown, 1);
@@ -1361,7 +1361,7 @@ for (const options of [undefined, { nativeAlpha: false }]) {
 // One literal pixel fixture, not an APK or whole-game replay.
 
 const root = resolve(__TESTS_DIR, '..');
-const source = readRop1HostFile('src/packs/rop1/host/choice-terminal.js');
+const source = readRop1HostFile('src/packs/rop1/adapters/choice-terminal.js');
 const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
 const env = createSoftwareCanvas(root);
 function painter(name, pack) {
@@ -1599,13 +1599,13 @@ test('class 4 — RoP1 alpha constants are byte-scaled 0..1, not percents', () =
   // modules legitimately use /100 (their DM_FillRectAlphaRGB is percent); the
   // RoP1 files must not.
   const rop1RenderFiles = [
-    'src/platform/classic/classic-renderer.js', 'src/platform/classic/scene-plan.js', 'src/platform/classic/scene.js', 'src/packs/rop1/render/title.js',
-    'src/platform/classic/native-hud.js', 'src/packs/rop1/render/native-menu.js',
-    'src/packs/rop1/render/native-menu-overview.js', 'src/packs/rop1/render/native-secondary-menu.js',
-    'src/packs/rop1/render/native-acquisition.js', 'src/packs/rop1/render/native-credits.js',
-    'src/packs/rop1/render/native-gameover.js', 'src/packs/rop1/render/native-choice.js',
-    'src/packs/rop1/render/native-title-menu.js', 'src/packs/rop1/render/native-cursor.js',
-    'src/packs/rop1/render/native-common-notice.js', 'src/packs/rop1/render/native-startup-splash.js',
+    'src/platform/classic/classic-renderer.js', 'src/platform/classic/scene-plan.js', 'src/platform/classic/scene.js', 'src/packs/rop1/presentation/render/title.js',
+    'src/platform/classic/native-hud.js', 'src/packs/rop1/presentation/render/native-menu.js',
+    'src/packs/rop1/presentation/render/native-menu-overview.js', 'src/packs/rop1/presentation/render/native-secondary-menu.js',
+    'src/packs/rop1/presentation/render/native-acquisition.js', 'src/packs/rop1/presentation/render/native-credits.js',
+    'src/packs/rop1/presentation/render/native-game-over.js', 'src/packs/rop1/presentation/render/native-choice.js',
+    'src/packs/rop1/presentation/render/native-title-menu.js', 'src/packs/rop1/presentation/render/native-cursor.js',
+    'src/packs/rop1/presentation/render/native-common-notice.js', 'src/packs/rop1/presentation/render/native-startup-splash.js',
   ];
   for (const file of rop1RenderFiles) {
     const text = readFileSync(new URL(file, root), 'utf-8');
@@ -2997,7 +2997,7 @@ test('original EventMgr services the old movie before executing a new textbox op
   assert.equal(branch(0x37dc0), 0x373a0, 'existing dialogue arm owns tickTextBox');
   assert.equal(branch(0x36f34), 0x353e8, 'frame asks native byte-offset/page-total state');
   assert.equal(native.read(0x36f68, 4).readUInt32LE(), 0xeafffc69, 'completed-or-zero-total page tail calls drawDnArrow');
-  const frameLoopLane = readRop1HostFile('src/packs/rop1/host/frame-loop.js');
+  const frameLoopLane = readRop1HostFile('src/packs/rop1/adapters/frame-loop.js');
   const tickStartAt = frameLoopLane.indexOf('s.dialogueAtTickStart = session.dialogue;');
   assert.ok(tickStartAt >= 0 && tickStartAt < frameLoopLane.indexOf('session.tick();', tickStartAt),
     'gameStep captures dialogueAtTickStart before session.tick()');
@@ -3127,7 +3127,7 @@ test('negative control that accepts a newborn owner reproduces the one-tick erro
   // lane); pin it there, then excise it in-memory by feeding the current
   // dialogue as the tick-start owner, exactly as `newTextbox = false` did.
   const needle = 'const newTextbox = session.dialogue !== dialogueAtTickStart;';
-  const revealLane = readRop1HostFile('src/packs/rop1/host/dialogue-reveal.js');
+  const revealLane = readRop1HostFile('src/packs/rop1/adapters/dialogue-reveal.js');
   assert.equal(revealLane.split(needle).length, 2);
   const h = make([14, 1, ...textOp], 'ABCD');
   const realTick = h.ctx.tickDialogueReveal;
@@ -3184,7 +3184,7 @@ test('zero-reveal negative control would wrongly display a birth arrow on a late
   // injects the arrow exactly when revealShown === 0, as the mutated
   // `pageFullyRevealed || revealShown === 0` guard did.
   const needle = 'if (!(pageFullyRevealed || originalBirthArrow)) return null;';
-  const roomPaintLane = readRop1HostFile('src/packs/rop1/host/room-paint.js');
+  const roomPaintLane = readRop1HostFile('src/packs/rop1/adapters/room-paint.js');
   assert.equal(roomPaintLane.split(needle).length, 2);
   const h = make(textOp, 'A'.repeat(150)), c = h.ctx;
   const realBuild = c.buildSceneState;
@@ -3295,7 +3295,7 @@ test('negative control resetting on new text reproduces the incorrect arrow boun
   // gameFrame back to 1 whenever a step births a new textbox, exactly as
   // the mutated counter expression did.
   const needle = 'screen.gameFrame = screen.gameFrame > MAIN_FRAME_WRAP ? 0 : screen.gameFrame + 1;';
-  const frameLoopLane = readRop1HostFile('src/packs/rop1/host/frame-loop.js');
+  const frameLoopLane = readRop1HostFile('src/packs/rop1/adapters/frame-loop.js');
   assert.equal(frameLoopLane.split(needle).length, 2);
   // Approved ROP1-B140 (S09-01): birth frame has arrow === null; 6-char 'ABCDEF' completes 6 ticks later (bad gameFrame 7 -> up true, native 11 -> up false).
   const h = make([14, 5, ...textOp], 'ABCDEF');
@@ -3524,7 +3524,7 @@ test('actual app cursorForSnapshot keeps active confirmation over movement and i
     await __suiteDescribe("rop1-dryer-press-render-phase", async () => {
 // Synthetic phase regressions; the separate APK/app trace supplies pixel evidence.
 
-const view = readFileSync(new URL('../src/packs/rop1/minigames/view.js', __TESTS_URL), 'utf8');
+const view = readFileSync(new URL('../src/packs/rop1/presentation/minigames/view.js', __TESTS_URL), 'utf8');
 const start = view.indexOf('  function paintSteam(');
 const end = view.indexOf('\n  // ---- ID2 puzzle stage ----', start);
 assert.ok(start >= 0 && end > start);
@@ -4011,7 +4011,7 @@ test('negative control omitting event retirement reproduces the early idle paint
   // it there, then excise it in-memory by hiding the 'waiting' status from
   // snapshot() so eventAtTickStart stays null exactly as mutated.
   const needle = "s.eventAtTickStart = snap.status === 'waiting' ? snap.mapId : null;";
-  const frameLoopLane = readRop1HostFile('src/packs/rop1/host/frame-loop.js');
+  const frameLoopLane = readRop1HostFile('src/packs/rop1/adapters/frame-loop.js');
   assert.equal(frameLoopLane.split(needle).length, 2);
   const h = make([14, 2]);
   const realSnapshot = h.session.snapshot.bind(h.session);
@@ -4420,7 +4420,7 @@ test('negative control omitting the pixel copy exposes old room bytes despite lo
   // pin it there, then excise it in-memory by making the destination
   // putImageData a no-op, exactly as omitting the copy did.
   const needle = 'target.putImageData(pixels, 0, 0);';
-  const minigamesLane = readRop1HostFile('src/packs/rop1/host/minigames.js');
+  const minigamesLane = readRop1HostFile('src/packs/rop1/adapters/minigames.js');
   assert.equal(minigamesLane.split(needle).length, 2);
   const h = make();
   h.main.ctx.putImageData = () => {};
@@ -4437,7 +4437,7 @@ test('negative control omitting timer identity allows a stale receipt to retire 
   // (minigames lane); pin it there, then excise it in-memory by rebinding
   // owner.timer to the replacement clock, exactly as omitting the check did.
   const needle = 'owner.timer === c.state.timers.timerRun';
-  const minigamesLane = readRop1HostFile('src/packs/rop1/host/minigames.js');
+  const minigamesLane = readRop1HostFile('src/packs/rop1/adapters/minigames.js');
   assert.equal(minigamesLane.split(needle).length, 2);
   const h = make();
   h.c.timerRun = { ...h.c.timerRun };
@@ -4817,7 +4817,7 @@ test('shipped font.json == recomposition from raw records (extraction side clean
 // Literal original GO0 state9 regressions, not a whole-game/platform claim.
 
 const root = resolve(__TESTS_DIR, '..');
-const source = readRop1HostFile('src/packs/rop1/host/choice-terminal.js');
+const source = readRop1HostFile('src/packs/rop1/adapters/choice-terminal.js');
 const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
 const manifest = loadManifest(JSON.parse(readFileSync(resolve(root, 'public/assets/manifest.json'))));
 const sprites = loadSprites(JSON.parse(readFileSync(resolve(root, 'public/assets/sprites.json'))));

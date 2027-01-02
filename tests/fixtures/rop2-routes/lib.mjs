@@ -14,10 +14,10 @@
  * originate from a VM opcode (op71/op76/op32/…) executed during a drain.
  */
 import fs from 'node:fs';
-import { loadRoP2Scenario, decodeRoP2Function } from '../../../src/packs/rop2/core/scenario.js';
-import { parseRoP2ConditionChunk } from '../../../src/packs/rop2/core/cond.js';
-import { ROP2_GEOMETRY, CONDITION_NAMES_ROP2 } from '../../../src/packs/rop2/core/opcode.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
+import { loadRoP2Scenario, decodeRoP2Function } from '../../../src/packs/rop2/domain/scenario.js';
+import { parseRoP2ConditionChunk } from '../../../src/packs/rop2/domain/cond.js';
+import { ROP2_GEOMETRY, CONDITION_NAMES_ROP2 } from '../../../src/packs/rop2/domain/opcode.js';
+import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { getSwitchEvent } from '../../../src/platform/classic/state.js';
 import { ROP2_PACK } from '../../../src/game/registry.js';
 import { MAPS_FILE, MANIFEST_FILE, ROOM_DIMS_FILE } from './chain-paths.mjs';

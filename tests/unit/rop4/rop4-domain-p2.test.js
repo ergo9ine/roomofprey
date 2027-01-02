@@ -2,22 +2,22 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { decodeFunctionChunk } from '../../../src/platform/classic/script.js';
 import { setSwitchEvent } from '../../../src/platform/classic/state.js';
-import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/core/cond.js';
-import { equipRoP4CostumeSet, getRoP4CostumePart, getRoP4HaveCostume, makeRoP4CostumeBanks, ROP4_COSTUME_EQUIP_BYTES, ROP4_COSTUME_HAVE_BYTES, ROP4_COSTUME_MISSION_ID, roP4CostumeSetsMission6, roP4CostumeSlotOwned, roP4CostumeSlotParts, setRoP4CostumePart, setRoP4HaveCostume } from '../../../src/packs/rop4/core/costume.js';
-import { condFuncRefs, CURSOR4_IMMEDIATES, cursorCell4, cursorCenter4, cursorTapAction4, doingOkKey4, dragCursor4, inPressBand4, makeCursor4, pressCursor4, pressOkKey4, releaseCursor4, resetCursorForCamera4, resetCursorForOp4, resetCursorForSceneLoad4, resolveEvtIdx, tapPlacement, unlatchCursor4 } from '../../../src/packs/rop4/core/events.js';
-import { tapAction4 } from '../../../src/packs/rop4/core/input.js';
-import { CHECK_PHASES_ROP4, colAniOf, CURSOR_COL_ROP4, cursorRect4, doorsOf, findOp80Targets, TRIGGER_OK_ROP4, zonesOf } from '../../../src/packs/rop4/core/map-file.js';
-import { CONDITION_NAMES_ROP4, CONDITION_WIDTHS_ROP4, FUNCTION_WIDTHS_ROP4, ROP4_GEOMETRY } from '../../../src/packs/rop4/core/opcode.js';
-import { ROP4_EXCLUDED_LANES } from '../../../src/packs/rop4/core/save.js';
-import { decodeRoP4Condition, decodeRoP4Function, loadRoP4Scenario } from '../../../src/packs/rop4/core/scenario.js';
-import { decodeRoP4MapFile } from '../../../src/packs/rop4/core/scene.js';
-import { ROP4_FUNCTION_ROUTES, RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { BACK_AFFORDANCE_ROP4, CHARACTER_MENU_DEST_ROP4, CONTROLS_ROP4, hitIngameControl4, KEY_ROP4, KEYWORD_PRESS_ROP4, KEYWORD_SELECT_LADDER_ROP4, LAYOUT_STRUCT_ROP4, MENU_FAIL_CLOSED_ROP4, MENUFRAME_SELECT_ROP4, menuGateOpen4, MOVIE_SKIP_ARM_ROP4, movieSkipArm4, SCENE_BUTTONS_ROP4, SCREEN_ROP4, SELECT_MENU_ROP4, SELECT_SYSTEM_MENU_ROP4, SKIP_REFUSE_WAIT4, skipDispatch4, skipRefusedWait4, SUBMENU_COMP_ROP4, touchInRegion4, UISCENE_BLOB_ROP4, UNKNOWN_RECT_ROP4 } from '../../../src/packs/rop4/render/controls.js';
-import { buildRoP4CursorPaint4, cursorArtRecordName4, ROP4_CURSOR_COL, ROP4_CURSOR_PAINT_FORMAT, ROP4_UNKNOWN_CURSOR_ART } from '../../../src/packs/rop4/render/cursor.js';
-import { layoutRoP4CaptionLines, layoutRoP4Dialogue, ROP4_DIALOGUE_BG_INSET, ROP4_DIALOGUE_BODY_PITCH, ROP4_DIALOGUE_MODE2_MAXLINES, ROP4_DIALOGUE_MODE2_PITCH, rop4DialogueBoxInset, rop4DialogueMode2Rows, rop4DialogueTextY, wrapRoP4TextToWidth } from '../../../src/packs/rop4/render/dialogue.js';
+import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/domain/cond.js';
+import { equipRoP4CostumeSet, getRoP4CostumePart, getRoP4HaveCostume, makeRoP4CostumeBanks, ROP4_COSTUME_EQUIP_BYTES, ROP4_COSTUME_HAVE_BYTES, ROP4_COSTUME_MISSION_ID, roP4CostumeSetsMission6, roP4CostumeSlotOwned, roP4CostumeSlotParts, setRoP4CostumePart, setRoP4HaveCostume } from '../../../src/packs/rop4/domain/costume.js';
+import { condFuncRefs, CURSOR4_IMMEDIATES, cursorCell4, cursorCenter4, cursorTapAction4, doingOkKey4, dragCursor4, inPressBand4, makeCursor4, pressCursor4, pressOkKey4, releaseCursor4, resetCursorForCamera4, resetCursorForOp4, resetCursorForSceneLoad4, resolveEvtIdx, tapPlacement, unlatchCursor4 } from '../../../src/packs/rop4/domain/events.js';
+import { tapAction4 } from '../../../src/packs/rop4/application/input.js';
+import { CHECK_PHASES_ROP4, colAniOf, CURSOR_COL_ROP4, cursorRect4, doorsOf, findOp80Targets, TRIGGER_OK_ROP4, zonesOf } from '../../../src/packs/rop4/domain/map-file.js';
+import { CONDITION_NAMES_ROP4, CONDITION_WIDTHS_ROP4, FUNCTION_WIDTHS_ROP4, ROP4_GEOMETRY } from '../../../src/packs/rop4/domain/opcode.js';
+import { ROP4_EXCLUDED_LANES } from '../../../src/packs/rop4/application/save.js';
+import { decodeRoP4Condition, decodeRoP4Function, loadRoP4Scenario } from '../../../src/packs/rop4/domain/scenario.js';
+import { decodeRoP4MapFile } from '../../../src/packs/rop4/domain/scene.js';
+import { ROP4_FUNCTION_ROUTES, RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
+import { BACK_AFFORDANCE_ROP4, CHARACTER_MENU_DEST_ROP4, CONTROLS_ROP4, hitIngameControl4, KEY_ROP4, KEYWORD_PRESS_ROP4, KEYWORD_SELECT_LADDER_ROP4, LAYOUT_STRUCT_ROP4, MENU_FAIL_CLOSED_ROP4, MENUFRAME_SELECT_ROP4, menuGateOpen4, MOVIE_SKIP_ARM_ROP4, movieSkipArm4, SCENE_BUTTONS_ROP4, SCREEN_ROP4, SELECT_MENU_ROP4, SELECT_SYSTEM_MENU_ROP4, SKIP_REFUSE_WAIT4, skipDispatch4, skipRefusedWait4, SUBMENU_COMP_ROP4, touchInRegion4, UISCENE_BLOB_ROP4, UNKNOWN_RECT_ROP4 } from '../../../src/packs/rop4/presentation/render/controls.js';
+import { buildRoP4CursorPaint4, cursorArtRecordName4, ROP4_CURSOR_COL, ROP4_CURSOR_PAINT_FORMAT, ROP4_UNKNOWN_CURSOR_ART } from '../../../src/packs/rop4/presentation/render/cursor.js';
+import { layoutRoP4CaptionLines, layoutRoP4Dialogue, ROP4_DIALOGUE_BG_INSET, ROP4_DIALOGUE_BODY_PITCH, ROP4_DIALOGUE_MODE2_MAXLINES, ROP4_DIALOGUE_MODE2_PITCH, rop4DialogueBoxInset, rop4DialogueMode2Rows, rop4DialogueTextY, wrapRoP4TextToWidth } from '../../../src/packs/rop4/presentation/render/dialogue.js';
 import { backendArm, blTarget, bTarget, drawMXFontSlot, DRAWPATH_CHAIN, DRAWPATH_LIVE_ADDR, DRAWPATH_STUB_ADDR, DRAWPATH_STUB_WORDS, DRAWPATH_VT_GRAPHICS, DRAWPATH_VT_SLOT_DRAWMXFONT, DRAWPATH_VT_TEXTRENDERER, ROP4_DRAWPATH_VERDICT } from '../../helpers/rop4-drawpath.js';
-import { collectPopupCgAsset, iconThumbsCgAsset, mapSliverCgAsset, ROP4_CG_EFFECT_ASSETS, titlePlatesCgAsset } from '../../../src/packs/rop4/render/images.js';
-import { parseRoP4Markup } from '../../../src/packs/rop4/render/markup.js';
+import { collectPopupCgAsset, iconThumbsCgAsset, mapSliverCgAsset, ROP4_CG_EFFECT_ASSETS, titlePlatesCgAsset } from '../../../src/packs/rop4/presentation/render/images.js';
+import { parseRoP4Markup } from '../../../src/packs/rop4/presentation/render/markup.js';
 import assert from 'node:assert/strict';
 import crypto, { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -1420,7 +1420,7 @@ test('rop4 controls: playfield findings — exact HUD overhang values', () => {
 });
 
 test('rop4 controls: module imports no VM', () => {
-  const src = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop4/render/controls.js', __TESTS_URL)), 'utf8');
+  const src = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop4/presentation/render/controls.js', __TESTS_URL)), 'utf8');
   assert.ok(!/^import /m.test(src), 'zero import statements');
   assert.ok(!src.includes('vm-rop4') && !src.includes('state4') && !src.includes('input4'), 'no VM/state/input refs');
 });
@@ -2408,8 +2408,8 @@ await __suiteDescribe("rop4-dialogue-faithful", async () => {
 const ROOT = fileURLToPath(new URL('..', __TESTS_URL));
 const BIN = fs.readFileSync(path.join(ROOT, '.analysis', 'rop4', 'native', 'libroomofprey4.arm32'));
 const u32 = (va) => BIN.readUInt32LE(va);
-const BOOT_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'boot.js'), 'utf8');
-const DIALOGUE_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'render', 'dialogue.js'), 'utf8');
+const BOOT_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'adapters', 'boot.js'), 'utf8');
+const DIALOGUE_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'presentation', 'render', 'dialogue.js'), 'utf8');
 
 function branchTarget(at) {
   const word = BIN.readUInt32LE(at);
@@ -2583,7 +2583,7 @@ test('p4 native tap advance: KeyPressedInTextBox two-phase via SetCurLineLength'
 /* ============ port paging: turns beyond page 0, advances only last ============ */
 
 test('p4 port paging: one tap turns one pause-page; advance only on the last', async () => {
-  const { createRop4InputBridge } = await import('../../../src/packs/rop4/host/input-bridge.js');
+  const { createRop4InputBridge } = await import('../../../src/packs/rop4/adapters/input-bridge.js');
   const markup = 'First pause page`Second pause page`Final pause page';
   const hex = Buffer.from(markup, 'latin1').toString('hex');
   const canvas = {

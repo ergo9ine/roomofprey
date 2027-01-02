@@ -1,25 +1,25 @@
 // Consolidated unit suite (10 source files): tests/unit/rop4/rop4-host-stub.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { setBuyItem4 } from '../../../src/packs/rop4/core/bonus.js';
-import { createRoP4Boot } from '../../../src/packs/rop4/host/boot.js';
-import { decodeCommon4, encodeCommon4, ROP4_COMMON_LAYOUT, ROP4_COUNTER_SAVE, set2Bit4 } from '../../../src/packs/rop4/core/common-record.js';
-import { NO_RECORD } from '../../../src/packs/rop4/core/minigames/synchro.js';
-import { setActiveRoP4PatchPolicy, STRICT_ORIGINAL_ROP4_POLICY } from '../../../src/packs/rop4/core/patches/policy.js';
-import { loadRoP4Cash, loadRoP4CashHave, ROP4_KGAME_FORMAT, ROP4_PROFILE_FORMAT, saveRoP4Cash, saveRoP4KGame, saveRoP4Profile, saveRoP4Slot } from '../../../src/packs/rop4/core/save.js';
-import { remainingMs, startTimer4 } from '../../../src/packs/rop4/core/timer.js';
-import { RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { resolveRoP4SelectSlot } from '../../../src/packs/rop4/render/dialogue.js';
-import { ROP4_GAMEOVER_PUMPS } from '../../../src/packs/rop4/render/gameover.js';
-import { createCollectServices } from '../../../src/packs/rop4/ui/collection-facade.js';
-import { createRoP4Device } from '../../../src/packs/rop4/ui/device-facade.js';
-import { EpisodeBuy4 } from '../../../src/packs/rop4/ui/episode-buy.js';
-import { FRAME } from '../../../src/packs/rop4/ui/framehost.js';
-import { OPT_SCENE, Option } from '../../../src/packs/rop4/ui/frames/option.js';
-import { createFrontEnd } from '../../../src/packs/rop4/ui/frontend.js';
-import { FRONT_PHASE, frontLabel, mirrorEntries, touchPoint } from '../../../src/packs/rop4/ui/frontmount.js';
-import { createRoP4Network } from '../../../src/packs/rop4/ui/network.js';
-import { answerRoP4Request, createRoP4OfflineService, ROP4_NETWORK_NATIVE, ROP4_OFFLINE_ANSWERS, ROP4_OFFLINE_POLICY } from '../../../src/packs/rop4/ui/offline-service.js';
-import { createPageHooks, ROP4_CONTACT_LINKS, ROP4_MINI_RECORD_KEY } from '../../../src/packs/rop4/ui/page-hooks.js';
+import { setBuyItem4 } from '../../../src/packs/rop4/domain/bonus.js';
+import { createRoP4Boot } from '../../../src/packs/rop4/adapters/boot.js';
+import { decodeCommon4, encodeCommon4, ROP4_COMMON_LAYOUT, ROP4_COUNTER_SAVE, set2Bit4 } from '../../../src/packs/rop4/domain/common-record.js';
+import { NO_RECORD } from '../../../src/packs/rop4/domain/minigames/synchro.js';
+import { setActiveRoP4PatchPolicy, STRICT_ORIGINAL_ROP4_POLICY } from '../../../src/packs/rop4/domain/patches/policy.js';
+import { loadRoP4Cash, loadRoP4CashHave, ROP4_KGAME_FORMAT, ROP4_PROFILE_FORMAT, saveRoP4Cash, saveRoP4KGame, saveRoP4Profile, saveRoP4Slot } from '../../../src/packs/rop4/application/save.js';
+import { remainingMs, startTimer4 } from '../../../src/packs/rop4/domain/timer.js';
+import { RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
+import { resolveRoP4SelectSlot } from '../../../src/packs/rop4/presentation/render/dialogue.js';
+import { ROP4_GAMEOVER_PUMPS } from '../../../src/packs/rop4/presentation/render/game-over.js';
+import { createCollectServices } from '../../../src/packs/rop4/presentation/ui/collection-facade.js';
+import { createRoP4Device } from '../../../src/packs/rop4/presentation/ui/device-facade.js';
+import { EpisodeBuy4 } from '../../../src/packs/rop4/presentation/ui/episode-buy.js';
+import { FRAME } from '../../../src/packs/rop4/presentation/ui/frame-controller.js';
+import { OPT_SCENE, Option } from '../../../src/packs/rop4/presentation/ui/frames/option.js';
+import { createFrontEnd } from '../../../src/packs/rop4/presentation/ui/frontend.js';
+import { FRONT_PHASE, frontLabel, mirrorEntries, touchPoint } from '../../../src/packs/rop4/presentation/ui/front-mount.js';
+import { createRoP4Network } from '../../../src/packs/rop4/presentation/ui/network.js';
+import { answerRoP4Request, createRoP4OfflineService, ROP4_NETWORK_NATIVE, ROP4_OFFLINE_ANSWERS, ROP4_OFFLINE_POLICY } from '../../../src/packs/rop4/presentation/ui/offline-service.js';
+import { createPageHooks, ROP4_CONTACT_LINKS, ROP4_MINI_RECORD_KEY } from '../../../src/packs/rop4/presentation/ui/page-hooks.js';
 import { bootHost, ROOT as __imp_0_ROOT, settle, waitFor } from '../../helpers/rop4-host-stub.js';
 import { idleSlotSeed } from '../../helpers/rop4-idle-seed.js';
 import { ROOT as __imp_1_ROOT } from '../../helpers/rop4-ui-assets.js';
@@ -1346,9 +1346,9 @@ test('app wiring: no DOM menu router, no canvas-API painters for the front-end s
     'ROP4_OPTIONS_BUTTONS']) {
     assert.ok(!APP.includes(dead), `${dead} is gone`);
   }
-  const SESSION = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'session.js'), 'utf8');
-  const FRONT = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'frontend-bridge.js'), 'utf8');
-  const INPUT = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'input-bridge.js'), 'utf8');
+  const SESSION = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'adapters', 'session.js'), 'utf8');
+  const FRONT = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'adapters', 'frontend-bridge.js'), 'utf8');
+  const INPUT = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'adapters', 'input-bridge.js'), 'utf8');
   assert.match(SESSION, /void host\.frontMount\.show\(ROP4_FRAME\.TITLE\);/, 'the title is the native TitleFrame (GameImpl dynamic_ctor @0x98b50: ChangeFrame(1, 1))');
   assert.match(FRONT, /else void host\.frontMount\.show\(ROP4_FRAME\.MENU\);/, 'quit to title = ChangeFrame(1, 0) (MenuFrame) @0x97244');
   assert.match(INPUT, /host\.hudInput\('press', x, y\)/, 'the in-game Save / Option / Help rows are the GameFrame HUD frame (CallFrame(2, x) of SelectSystemMenu @0x97128)');

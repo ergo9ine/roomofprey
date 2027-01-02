@@ -1,28 +1,28 @@
 // Consolidated unit suite (11 source files): tests/unit/rop1/rop1-native-p3.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { choiceRequestFor, shortMenuLeafFor } from '../../../src/packs/rop1/core/native-choice-host.js';
-import { trackNativeNotebookColor } from '../../../src/packs/rop1/core/native-notebook-color.js';
-import { cycleUseItem, isRoomIdle, movePlayerCursor, NativeCursorInput, pickUseSlot, resetUseActor, resolveSceneLayout } from '../../../src/packs/rop1/core/player-actions.js';
+import { choiceRequestFor, shortMenuLeafFor } from '../../../src/packs/rop1/domain/native-choice-state.js';
+import { trackNativeNotebookColor } from '../../../src/packs/rop1/domain/native-notebook-color.js';
+import { cycleUseItem, isRoomIdle, movePlayerCursor, NativeCursorInput, pickUseSlot, resetUseActor, resolveSceneLayout } from '../../../src/packs/rop1/application/player-actions.js';
 import { createProfile } from '../../../src/platform/classic/profile.js';
 import { getSwitchQuest } from '../../../src/platform/classic/state.js';
 import { getGamePack, setActiveGamePack } from '../../../src/game/registry.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { describeCursor } from '../../../src/packs/rop1/render/native-cursor.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { describeCursor } from '../../../src/packs/rop1/presentation/render/native-cursor.js';
 import { rop1DisplayGeometry, rop1DisplayPoint } from '../../../src/platform/classic/rop1-display.js';
 import { loadCatalogs } from '../../../src/resources/catalogs.js';
 import { loadSprites } from '../../../src/resources/sprites.js';
 import { loadManifest } from '../../../src/resources/assets.js';
 import { getRtcm } from '../../../src/resources/native-menu-text.js';
-import { slotKey } from '../../../src/packs/rop1/core/saves.js';
-import { createBusyFrame, installBusyFrameInput } from '../../../src/packs/rop1/ui/busy-frame.js';
-import { isOrdinaryPopupAckEvent } from '../../../src/packs/rop1/ui/native-acquisition.js';
-import { createNativeChoice } from '../../../src/packs/rop1/ui/native-choice.js';
-import { choiceTabAvailable, mountNativeMenuLayer, resolveMenuAction } from '../../../src/packs/rop1/ui/native-menu.js';
-import { createNativeNetworkMenu, keyForEvent, mountNativeNetworkMenu, networkOptionRectsForPack } from '../../../src/packs/rop1/ui/native-network-menu.js';
-import { advanceOwner, buildCharacterRows, characterListKey, characterListTouch, createCharacterDetail, createCharacterList, createHelpMenu, createKeywordDetail, createKeywordMenu, createMenuOwner, createOptionsMenu, helpKey, helpRenderCached, helpTouch, keywordKey, keywordTouch, mountCharacterDetail, mountCharacterList, mountHelpMenu, mountKeywordDetail, mountKeywordMenu, mountOptionsMenu, optionsTouch, restampState } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
-import { createNativeTitleMenu, isNativeActivatableTarget, mountNativeTitleMenu } from '../../../src/packs/rop1/ui/native-title-menu.js';
-import { planFreshReplacement } from '../../../src/packs/rop1/ui/native-title-transaction.js';
-import { createAudioOwner } from '../../../src/packs/rop1/host/audio.js';
+import { slotKey } from '../../../src/packs/rop1/application/saves.js';
+import { createBusyFrame, installBusyFrameInput } from '../../../src/packs/rop1/presentation/ui/busy-frame.js';
+import { isOrdinaryPopupAckEvent } from '../../../src/packs/rop1/presentation/ui/native-acquisition.js';
+import { createNativeChoice } from '../../../src/packs/rop1/presentation/ui/native-choice.js';
+import { choiceTabAvailable, mountNativeMenuLayer, resolveMenuAction } from '../../../src/packs/rop1/presentation/ui/native-menu.js';
+import { createNativeNetworkMenu, keyForEvent, mountNativeNetworkMenu, networkOptionRectsForPack } from '../../../src/packs/rop1/presentation/ui/native-network-menu.js';
+import { advanceOwner, buildCharacterRows, characterListKey, characterListTouch, createCharacterDetail, createCharacterList, createHelpMenu, createKeywordDetail, createKeywordMenu, createMenuOwner, createOptionsMenu, helpKey, helpRenderCached, helpTouch, keywordKey, keywordTouch, mountCharacterDetail, mountCharacterList, mountHelpMenu, mountKeywordDetail, mountKeywordMenu, mountOptionsMenu, optionsTouch, restampState } from '../../../src/packs/rop1/presentation/ui/native-secondary-menu.js';
+import { createNativeTitleMenu, isNativeActivatableTarget, mountNativeTitleMenu } from '../../../src/packs/rop1/presentation/ui/native-title-menu.js';
+import { planFreshReplacement } from '../../../src/packs/rop1/presentation/ui/native-title-transaction.js';
+import { createAudioOwner } from '../../../src/packs/rop1/adapters/audio.js';
 import { createRop1HostContext, makeStubRenderer, settle } from '../../helpers/rop1-host-test-harness.js';
 import { makeS05Host } from '../../helpers/s05-input-host.js';
 import { makeS05TouchHost } from '../../helpers/s05-touch-host.js';
@@ -2258,7 +2258,7 @@ test('S22-R3-03 ordinary options stays open at CSS (328,710) in a 393x873 viewpo
       return st.point === null && st.frame !== startFrame && !st.busy;
     }, pressed.state.frame);
     assert.equal(await page.evaluate(() => globalThis.s08Menus.state().secondary), 'options');
-    assert.deepEqual(await page.evaluate(async () => (await import('/src/packs/rop1/host/world-input.js')).eventLogicalPoint({ clientX: 328, clientY: 710 })),
+    assert.deepEqual(await page.evaluate(async () => (await import('/src/packs/rop1/adapters/world-input.js')).eventLogicalPoint({ clientX: 328, clientY: 710 })),
       { x: 200, y: 367 });
     const releaseFrame = await page.evaluate(() => {
       const frame = globalThis.s08Menus.state().frame;

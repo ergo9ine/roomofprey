@@ -16,7 +16,7 @@
 // Temp data always under .analysis/ (default .analysis/qa-fuzz/seed-<seed>).
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve, relative, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';import { GameSession } from '../src/packs/rop1/core/vm.js';
+import { fileURLToPath } from 'node:url';import { GameSession } from '../src/packs/rop1/application/vm.js';
 import { loadCatalogs, getCharacterProfile, getProfileName } from '../src/resources/catalogs.js';
 import {
   isRoomIdle,
@@ -34,7 +34,7 @@ import {
   choiceOptions,
   answerChoice,
   unlockedCharacters,
-} from '../src/packs/rop1/core/player-actions.js';
+} from '../src/packs/rop1/application/player-actions.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const EXTRACT_HELP = 'Recovered assets are intentionally excluded from git (.gitignore: public/assets/). '

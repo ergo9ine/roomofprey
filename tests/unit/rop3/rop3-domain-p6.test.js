@@ -1,26 +1,26 @@
 // Consolidated unit suite (12 source files): tests/unit/rop3/rop3-domain-p6.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP3_PACK } from '../../../src/game/registry.js';
-import * as c2 from '../../../src/packs/rop2/render/credits.js';
-import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
-import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import { loadRoP3Scenario } from '../../../src/packs/rop3/core/scenario.js';
-import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
-import * as c3 from '../../../src/packs/rop3/render/credits.js';
-import * as fm from '../../../src/packs/rop3/render/frontmenu.js';
-import * as go from '../../../src/packs/rop3/render/gameover.js';
-import * as mm from '../../../src/packs/rop3/render/mainmenu.js';
-import { rop3Css565 } from '../../../src/packs/rop3/render/prim565.js';
-import { describeRoP3SelectDraw, paintRoP3SelectPlan, ROP3_PAINT, ROP3_SELECT, rop3BoxX, rop3BoxY, rop3BoxYArm, rop3ContentH, rop3ContentHTerm, rop3DrawClampValue, rop3DrawRowH, rop3DrawWrapWidth, rop3RowH, rop3RowStride, rop3SelectGeometry, rop3SelectGeometryFromLines, rop3SelectRowCount, rop3SelectTextX, selectBackZoneAt, selectRowAt, selectTapOutcome, validateRoP3SelectAssets } from '../../../src/packs/rop3/render/select.js';
-import * as sm from '../../../src/packs/rop3/render/startmenu.js';
-import * as title from '../../../src/packs/rop3/render/title.js';
-import { ROP3_TEXT_BANKS } from '../../../src/packs/rop3/resources/catalogs.js';
-import { parseSpriteRecord3 } from '../../../src/packs/rop3/resources/sprites.js';
-import { createRoP3Stu, decodeTouchLayout, loadTouchLayouts, TOUCH_PRESS } from '../../../src/packs/rop3/resources/touch-layout.js';
-import { createLoadFrame, cursorDirForKey, gmAnchorTopLeft, isCancelKey, isDirectionKey, isOkKey, processLoadFrame, ROP3_KEYS, ROP3_LOADWHAT, ROP3_LOADWHAT_TO_NEXTFRAME, ROP3_NEXTFRAME_ELEMENT, setLoadWhat } from '../../../src/packs/rop3/ui/frames.js';
-import { getMaxLine, keyUpDownRow, setMenu, shiftRow } from '../../../src/packs/rop3/ui/menu.js';
-import { createMessagePopup, createYesNo, keyPressPopupMsg, keyYesNo, tapYesNo, yesNoSideFromTap } from '../../../src/packs/rop3/ui/popup.js';
-import { createRoP3SelectAdapter } from '../../../src/packs/rop3/ui/select.js';
+import * as c2 from '../../../src/packs/rop2/presentation/render/credits.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/adapters/boot.js';
+import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/domain/patches/policy.js';
+import { loadRoP3Scenario } from '../../../src/packs/rop3/domain/scenario.js';
+import { RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
+import * as c3 from '../../../src/packs/rop3/presentation/render/credits.js';
+import * as fm from '../../../src/packs/rop3/presentation/render/front-menu.js';
+import * as go from '../../../src/packs/rop3/presentation/render/game-over.js';
+import * as mm from '../../../src/packs/rop3/presentation/render/main-menu.js';
+import { rop3Css565 } from '../../../src/packs/rop3/presentation/render/prim565.js';
+import { describeRoP3SelectDraw, paintRoP3SelectPlan, ROP3_PAINT, ROP3_SELECT, rop3BoxX, rop3BoxY, rop3BoxYArm, rop3ContentH, rop3ContentHTerm, rop3DrawClampValue, rop3DrawRowH, rop3DrawWrapWidth, rop3RowH, rop3RowStride, rop3SelectGeometry, rop3SelectGeometryFromLines, rop3SelectRowCount, rop3SelectTextX, selectBackZoneAt, selectRowAt, selectTapOutcome, validateRoP3SelectAssets } from '../../../src/packs/rop3/presentation/render/select.js';
+import * as sm from '../../../src/packs/rop3/presentation/render/start-menu.js';
+import * as title from '../../../src/packs/rop3/presentation/render/title.js';
+import { ROP3_TEXT_BANKS } from '../../../src/packs/rop3/domain/data/catalogs.js';
+import { parseSpriteRecord3 } from '../../../src/packs/rop3/domain/data/sprites.js';
+import { createRoP3Stu, decodeTouchLayout, loadTouchLayouts, TOUCH_PRESS } from '../../../src/packs/rop3/domain/data/touch-layout.js';
+import { createLoadFrame, cursorDirForKey, gmAnchorTopLeft, isCancelKey, isDirectionKey, isOkKey, processLoadFrame, ROP3_KEYS, ROP3_LOADWHAT, ROP3_LOADWHAT_TO_NEXTFRAME, ROP3_NEXTFRAME_ELEMENT, setLoadWhat } from '../../../src/packs/rop3/presentation/ui/frames.js';
+import { getMaxLine, keyUpDownRow, setMenu, shiftRow } from '../../../src/packs/rop3/presentation/ui/menu.js';
+import { createMessagePopup, createYesNo, keyPressPopupMsg, keyYesNo, tapYesNo, yesNoSideFromTap } from '../../../src/packs/rop3/presentation/ui/popup.js';
+import { createRoP3SelectAdapter } from '../../../src/packs/rop3/presentation/ui/select.js';
 import { createRop3HostContext } from '../../helpers/rop3-host-test-harness.js';
 import { walkRoP3WaitsByInput } from '../../helpers/rop3-wait-walk.js';
 import assert from 'node:assert/strict';
@@ -70,7 +70,7 @@ function __restoreGlobals(snap) {
     await __suiteDescribe("rop3-select-build", async () => {
 /** Pack-3 select BUILD contract: layout + hit-test + tap wiring.
  *
- *  Pins the NEW build (src/packs/rop3/render/select.js + src/packs/rop3/ui/select.js)
+ *  Pins the NEW build (src/packs/rop3/presentation/render/select.js + src/packs/rop3/presentation/ui/select.js)
  *  against the committed decode (tests/rop3-selectzones.test.js +
  *  tests/packs23-selectrects.test.js + tests/fixtures/rop3-select-build/
  *  select-build.json). Every number cites an instruction word in
@@ -490,8 +490,8 @@ test('guest words: GameMenu_Close sends a parked select to EventMgr_OnMsgEvent (
 test('a notebook round-trip over a pending choice repaints the check sprite at motion 9 cell 0', { skip: !HAVE_PACK }, async () => {
   const { bootPack3 } = await import("../../../src/packs/rop3/index.js?__m=2");
   await bootPack3();
-  const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/render/mainmenu.js");
-  const { ACT_BASE, loadTouchLayouts } = await import("../../../src/packs/rop3/resources/touch-layout.js");
+  const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/presentation/render/main-menu.js");
+  const { ACT_BASE, loadTouchLayouts } = await import("../../../src/packs/rop3/domain/data/touch-layout.js");
 
   await driveUntil(() => ds().rop3TitlePhase === 'title', 600, 'title mounted');
   const layouts = loadTouchLayouts(JSON.parse(fs.readFileSync(path.join(root, 'public/assets3/shell-records.json'), 'utf8')));
@@ -955,7 +955,7 @@ function makeExecHost({ opcode = 87, selected = 0, timerTotalSec = -1, displaySe
 }
 
 // [rop3-parity-select] the adapter now executes the NATIVE drawSelect plan
-// (src/packs/rop3/render/selectbar.js; proven against the guest on every corpus
+// (src/packs/rop3/presentation/render/select-bar.js; proven against the guest on every corpus
 // select by tests/rop3-parity-select.test.js): drawSelectBar rows through the
 // pack-3 565 primitives — the old backdrop/divider/white-text plan (the
 // dialogue drawTextFrame) and its (W-19, H-25) "clock" (drawContinue) were not
@@ -980,7 +980,7 @@ test('a producer WITHOUT the live STimer words degrades to the old placeholder t
 
 /* ---------------- live STimer: the shipped host selectState seam, executed ---------------- */
 
-/** The SHIPPED Pack-3 host selectState seam (src/packs/rop3/host/session-bridge.js),
+/** The SHIPPED Pack-3 host selectState seam (src/packs/rop3/adapters/session-bridge.js),
  *  executed over the real modular host stack (`createRop3HostContext` ->
  *  `installRop3HostStack`) and the live VM select. The image thunk publishes
  *  into the host art slot the real `c.rop3StimerImage()` accessor reads
@@ -1937,7 +1937,7 @@ function makePaintHost({ opcode = 87, selected = 0, closePhase = 0, deviceSize =
 }
 
 // [rop3-parity-select] the adapter now plans drawSelect @0x491e0 itself
-// (src/packs/rop3/render/selectbar.js, replayed against the guest on every corpus
+// (src/packs/rop3/presentation/render/select-bar.js, replayed against the guest on every corpus
 // select by tests/rop3-parity-select.test.js): native single-line rows are
 // 22 px (HEIGHT_HAN 11 + 0xb), the close fade (phase 1..7) is a plan, and
 // the row heights need no host measurement.
@@ -2396,8 +2396,8 @@ test('STimer timeout tail step respects MainFrame parity and textbox close state
 });
 
 test('ORIGINAL-BUG marker hygiene: uses bare finding id S10-05 without P3- prefix', () => {
-  const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'boot.js'), 'utf8');
-  const tbSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'render', 'textbox.js'), 'utf8');
+  const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'adapters', 'boot.js'), 'utf8');
+  const tbSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'presentation', 'render', 'textbox.js'), 'utf8');
   assert.match(bootSrc, /\/\/\s*ORIGINAL-BUG\s+S10-05:/, 'boot.js has ORIGINAL-BUG S10-05 marker');
   assert.doesNotMatch(bootSrc, /\/\/\s*ORIGINAL-BUG\s+P3-S10-05:/, 'boot.js does not have P3-S10-05 marker');
   assert.match(tbSrc, /\/\/\s*ORIGINAL-BUG\s+S10-05:/, 'textbox.js has ORIGINAL-BUG S10-05 marker');

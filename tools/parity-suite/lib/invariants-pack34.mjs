@@ -18,28 +18,28 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createFinding } from './report-schema.mjs';
-import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
+import { RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
 import {
   PROFILE_SAVE_FIELDS, RUN_SAVE_FIELDS, PROFILE_SAVE_BYTES, RUN_SAVE_BYTES, ITEM_SAVE_BYTES,
   ROP3_PLAYTIME_CLAMP_MS, defaultProfileSave, encodeProfileSave, decodeProfileSave,
   encodeRunSave, decodeRunSave, encodeItemSave, decodeItemSave,
   encodeRoP3CheckpointLanes, decodeRoP3CheckpointLanes, applyLoad, applyItemLoad,
-} from '../../../src/packs/rop3/core/saves.js';
-import { diffRoP3Checkpoint } from '../../../src/packs/rop3/core/checkpoint.js';
-import { loadRoP3Scenario } from '../../../src/packs/rop3/core/scenario.js';
-import { loadRoP3Catalogs, loadRoP3Content } from '../../../src/packs/rop3/resources/catalogs.js';
+} from '../../../src/packs/rop3/domain/saves.js';
+import { diffRoP3Checkpoint } from '../../../src/packs/rop3/domain/checkpoint.js';
+import { loadRoP3Scenario } from '../../../src/packs/rop3/domain/scenario.js';
+import { loadRoP3Catalogs, loadRoP3Content } from '../../../src/packs/rop3/domain/data/catalogs.js';
 import { ROP3_PACK } from '../../../src/game/packs/rop3-pack.js';
-import { RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
+import { RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
 import {
   ROP4_RUN_FORMAT, ROP4_PROFILE_FORMAT, ROP4_COSTUME_FORMAT,
   saveRoP4Slot, loadRoP4Slot, saveRoP4Profile, loadRoP4Profile,
   saveRoP4Costume, loadRoP4Costume, diffRoP4Checkpoint,
   rop4SlotKey, rop4ProfileKey, rop4CostumeKey,
-} from '../../../src/packs/rop4/core/save.js';
-import { loadRoP4Scenario } from '../../../src/packs/rop4/core/scenario.js';
-import { buildObjectTables4 } from '../../../src/packs/rop4/core/object-state.js';
-import { loadRoP4Content } from '../../../src/packs/rop4/resources/catalogs.js';
-import { loadRoP4TextBanks } from '../../../src/packs/rop4/resources/text-banks.js';
+} from '../../../src/packs/rop4/application/save.js';
+import { loadRoP4Scenario } from '../../../src/packs/rop4/domain/scenario.js';
+import { buildObjectTables4 } from '../../../src/packs/rop4/domain/object-state.js';
+import { loadRoP4Content } from '../../../src/packs/rop4/domain/data/catalogs.js';
+import { loadRoP4TextBanks } from '../../../src/packs/rop4/domain/data/text-banks.js';
 import { ROP4_PACK } from '../../../src/game/packs/rop4-pack.js';
 
 const METHOD = 'invariants';

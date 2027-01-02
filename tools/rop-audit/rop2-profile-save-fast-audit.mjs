@@ -11,9 +11,9 @@ import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'espree';
-import { applyRoP2OptionIntents, dispatchRoP2OptionIntent } from '../../src/packs/rop2/host/options.js';
-import { persistRoP2Profile } from '../../src/packs/rop2/host/save-flows.js';
-import { restoreRop2SavedProfile } from '../../src/packs/rop2/host/session.js';
+import { applyRoP2OptionIntents, dispatchRoP2OptionIntent } from '../../src/packs/rop2/adapters/options.js';
+import { persistRoP2Profile } from '../../src/packs/rop2/adapters/save-flows.js';
+import { restoreRop2SavedProfile } from '../../src/packs/rop2/adapters/session.js';
 import { readReviewedRop2Native } from './rop2-minigame-fast-audit.mjs';
 import { createEndSaveHost, extractEndSaveHost } from './rop2-collection-save-fast-audit.mjs';
 
@@ -176,15 +176,15 @@ export async function runProfileAudit(root, { measureSource = true } = {}) {
   const started = performance.now(), before = measureSource ? fingerprint(root) : null;
   const files = [fileURLToPath(import.meta.url), ...['rop2-collection-save-fast-audit.mjs', 'rop2-minigame-fast-audit.mjs', 'source-fingerprint.mjs'].map(f => resolve(HERE, f))];
   const hashes = files.map(f => sha(readFileSync(f))), proof = readProfileContract(readFileSync(resolve(root, '.analysis/rop2/native/assets/guest/libroomofprey2.arm32')));
-  const [core, registry, saves, gameover, codec, options, cadence, hostState, sessionBridge, saveFlows, optionsHost, sessionHost] = await Promise.all(['src/packs/rop2/core/vm.js', 'src/game/registry.js', 'src/packs/rop2/ui/host/saves.js',
-    'src/packs/rop2/ui/host/gameover.js', 'src/packs/rop2/core/saves.js', 'src/packs/rop2/core/options.js', 'src/packs/rop2/core/cadence.js',
-    'src/packs/rop2/host/state.js', 'src/packs/rop2/host/session-bridge.js', 'src/packs/rop2/host/save-flows.js',
-    'src/packs/rop2/host/options.js', 'src/packs/rop2/host/session.js'].map(f => import(pathToFileURL(resolve(root, f)).href)));
+  const [core, registry, saves, gameover, codec, options, cadence, hostState, sessionBridge, saveFlows, optionsHost, sessionHost] = await Promise.all(['src/packs/rop2/application/vm.js', 'src/game/registry.js', 'src/packs/rop2/adapters/ui/saves.js',
+    'src/packs/rop2/adapters/ui/game-over.js', 'src/packs/rop2/domain/saves.js', 'src/packs/rop2/domain/options.js', 'src/packs/rop2/domain/cadence.js',
+    'src/packs/rop2/adapters/state.js', 'src/packs/rop2/adapters/session-bridge.js', 'src/packs/rop2/adapters/save-flows.js',
+    'src/packs/rop2/adapters/options.js', 'src/packs/rop2/adapters/session.js'].map(f => import(pathToFileURL(resolve(root, f)).href)));
   const extracted = extractProfileHost({
-    saveFlowsSrc: readFileSync(resolve(root, 'src', 'packs', 'rop2', 'host', 'save-flows.js'), 'utf8'),
-    optionsSrc: readFileSync(resolve(root, 'src', 'packs', 'rop2', 'host', 'options.js'), 'utf8'),
-    sessionSrc: readFileSync(resolve(root, 'src', 'packs', 'rop2', 'host', 'session.js'), 'utf8'),
-    sessionBridgeSrc: readFileSync(resolve(root, 'src', 'packs', 'rop2', 'host', 'session-bridge.js'), 'utf8'),
+    saveFlowsSrc: readFileSync(resolve(root, 'src', 'packs', 'rop2', 'adapters', 'save-flows.js'), 'utf8'),
+    optionsSrc: readFileSync(resolve(root, 'src', 'packs', 'rop2', 'adapters', 'options.js'), 'utf8'),
+    sessionSrc: readFileSync(resolve(root, 'src', 'packs', 'rop2', 'adapters', 'session.js'), 'utf8'),
+    sessionBridgeSrc: readFileSync(resolve(root, 'src', 'packs', 'rop2', 'adapters', 'session-bridge.js'), 'utf8'),
   });
   const hostModules = { core, registry, saves, gameover, options, cadence, hostState, sessionBridge, saveFlows, optionsHost, sessionHost };
   const h = createProfileHost(extracted, hostModules), checks = [], vectors = androidOptionVectors();

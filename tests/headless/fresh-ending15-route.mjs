@@ -41,7 +41,7 @@ import {
   checkNativeCursorContact,
   hitTest,
   NativeCursorInput,
-} from '../../src/packs/rop1/core/player-actions.js';
+} from '../../src/packs/rop1/application/player-actions.js';
 import {
   checkpointShot,
   eventBit,
@@ -85,7 +85,7 @@ import {
 } from './routes.mjs';
 import { CHARACTERS, ITEM_NAMES } from './routes-data.mjs';
 import { ENDING15_NEW_STEPS, ENDING15_PREFIX_ACTIONS } from './fresh-ending15-data.mjs';
-import { APPROVED_CHOICE_LABEL_CORRECTIONS } from '../../src/packs/rop1/core/vm.js';
+import { APPROVED_CHOICE_LABEL_CORRECTIONS } from '../../src/packs/rop1/application/vm.js';
 
 /** Declared approved label corrections (APPROVED_CHOICE_LABEL_CORRECTIONS in src/game/vm.js): shipped -> served; labels without a declared correction stay verbatim. */
 function servedChoiceLabels(mapId, shippedLabels) {

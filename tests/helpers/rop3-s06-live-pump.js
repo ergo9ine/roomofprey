@@ -19,13 +19,13 @@
 //   installs the destination owner, and MainFrame_Render @0x6e66c
 //   dispatches the NEW owner the same frame.
 import assert from 'node:assert/strict';
-import { RoP3GameSession } from '../../src/packs/rop3/core/vm.js';
+import { RoP3GameSession } from '../../src/packs/rop3/application/vm.js';
 import { ROP3_PACK } from '../../src/game/registry.js';
-import { classifyRoP3Effect } from '../../src/packs/rop3/host/boot.js';
-import { createRop3HostState } from '../../src/packs/rop3/host/state.js';
-import * as GM from '../../src/packs/rop3/render/menu.js';
-import { rop3HfLineCount } from '../../src/packs/rop3/render/mainmenu.js';
-import * as OPT from '../../src/packs/rop3/render/optmenu.js';
+import { classifyRoP3Effect } from '../../src/packs/rop3/adapters/boot.js';
+import { createRop3HostState } from '../../src/packs/rop3/adapters/state.js';
+import * as GM from '../../src/packs/rop3/presentation/render/menu.js';
+import { rop3HfLineCount } from '../../src/packs/rop3/presentation/render/main-menu.js';
+import * as OPT from '../../src/packs/rop3/presentation/render/option-menu.js';
 import { createRop3HostContext, makeStubCtx } from './rop3-host-test-harness.js';
 
 export function freshSession() {

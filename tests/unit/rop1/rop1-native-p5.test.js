@@ -1,24 +1,24 @@
 // Consolidated unit suite (7 source files): tests/unit/rop1/rop1-native-p5.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { setSwitchEvent } from '../../../src/platform/classic/state.js';
-import { GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { buildKeywordOverviewOps, captureKeywordLeafForOverview, initOverviewPresentation } from '../../../src/packs/rop1/render/native-menu-overview.js';
-import { networkMenuPlan, prepareAndPaintNetwork } from '../../../src/packs/rop1/render/native-network-menu.js';
+import { GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { buildKeywordOverviewOps, captureKeywordLeafForOverview, initOverviewPresentation } from '../../../src/packs/rop1/presentation/render/native-menu-overview.js';
+import { networkMenuPlan, prepareAndPaintNetwork } from '../../../src/packs/rop1/presentation/render/native-network-menu.js';
 import { loadCatalogs } from '../../../src/resources/catalogs.js';
 import { loadLinkedText } from '../../../src/resources/linked-text.js';
 import { getRtcm } from '../../../src/resources/native-menu-text.js';
 import { getNetworkText } from '../../../src/resources/native-network-text.js';
 import { ROP1_PACK, getGamePack, setActiveGamePack } from '../../../src/game/registry.js';
 import { createRankData, loadRank, PACK1_NATIVE_MAX_RANK_SECONDS, RANK_FORMAT, RANK_KEY, RANK_VERSION, recordHappyEndClear, storeRank } from '../../../src/storage/profile.js';
-import { createBusyFrame } from '../../../src/packs/rop1/ui/busy-frame.js';
-import { createNativeCredits } from '../../../src/packs/rop1/ui/native-credits.js';
-import { createNativeGameOver } from '../../../src/packs/rop1/ui/native-gameover.js';
-import { createNativeNetworkMenu, describeControls, isEditingTarget, isNativeActivatableTarget, keyForEvent as rankingKeyForEvent, mountNativeNetworkMenu, selectedControlId } from '../../../src/packs/rop1/ui/native-network-menu.js';
-import { isPhoneKeyEvent } from '../../../src/packs/rop1/ui/native-phone-keys.js';
-import { createKeywordMenu, keywordKey } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
-import { shouldInterceptGameAction } from '../../../src/packs/rop1/ui/native-terminal-host.js';
-import { keyForEvent } from '../../../src/packs/rop1/ui/native-title-menu.js';
-import { createPaintOwner } from '../../../src/packs/rop1/host/dialogue-reveal.js';
+import { createBusyFrame } from '../../../src/packs/rop1/presentation/ui/busy-frame.js';
+import { createNativeCredits } from '../../../src/packs/rop1/presentation/ui/native-credits.js';
+import { createNativeGameOver } from '../../../src/packs/rop1/presentation/ui/native-game-over.js';
+import { createNativeNetworkMenu, describeControls, isEditingTarget, isNativeActivatableTarget, keyForEvent as rankingKeyForEvent, mountNativeNetworkMenu, selectedControlId } from '../../../src/packs/rop1/presentation/ui/native-network-menu.js';
+import { isPhoneKeyEvent } from '../../../src/packs/rop1/presentation/ui/native-phone-keys.js';
+import { createKeywordMenu, keywordKey } from '../../../src/packs/rop1/presentation/ui/native-secondary-menu.js';
+import { shouldInterceptGameAction } from '../../../src/packs/rop1/presentation/ui/native-terminal-controller.js';
+import { keyForEvent } from '../../../src/packs/rop1/presentation/ui/native-title-menu.js';
+import { createPaintOwner } from '../../../src/packs/rop1/adapters/dialogue-reveal.js';
 import { loadSprites } from '../../../src/resources/sprites.js';
 import {
   createRop1HostContext,

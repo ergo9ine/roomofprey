@@ -1,30 +1,30 @@
 // Consolidated unit suite (20 source files): tests/unit/rop3/rop3-slices-s01-12-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP3_PACK } from '../../../src/game/registry.js';
-import { advanceRoP3Audio, createRoP3AudioAdapter, initialRoP3AudioState } from '../../../src/packs/rop3/core/audio-policy.js';
-import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
-import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import { createRoP3MissionPop, pushRoP3MissionPop, stepRoP3MissionPop } from '../../../src/packs/rop3/core/saves.js';
-import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
-import { cashMainCheckTouchByAct, createCashMain, openCashMain } from '../../../src/packs/rop3/render/frontmenu.js';
-import { commitRoP3TitleBannerCell, createRoP3TitleBannerCellState, describeHudBandDraw, describeHudTitleBannerDraw, paintRoP3HudBand, paintRoP3HudTitleBanner, ROP3_HUD_BANNER, rop3TitleBannerDrawCell } from '../../../src/packs/rop3/render/hud.js';
-import { paintRoP3HfPage } from '../../../src/packs/rop3/render/mainmenu.js';
-import { createPaperMachine, gameMenuActOutcome } from '../../../src/packs/rop3/render/menu.js';
-import * as GM from '../../../src/packs/rop3/render/menu.js';
-import { describeRoP3MissionPopDraw, paintRoP3MissionPop } from '../../../src/packs/rop3/render/missionpop.js';
-import * as NB from '../../../src/packs/rop3/render/notebook.js';
-import { rop3Css565, rop3Expand565 } from '../../../src/packs/rop3/render/prim565.js';
-import { rop3QmKey, rop3QmSetState, rop3QmTap } from '../../../src/packs/rop3/render/quickmenu.js';
-import { planRoomSprites3 } from '../../../src/packs/rop3/render/room.js';
-import { drawSpriteCell3 } from '../../../src/packs/rop3/render/sprite.js';
-import { drawRoP3Page, layoutRoP3Text } from '../../../src/packs/rop3/render/text.js';
-import { paintRoP3TimerHud, planRoP3TimerHud, ROP3_TIMER_HUD, rop3ClockDigits } from '../../../src/packs/rop3/render/timerhud.js';
-import { rop3ClockStripRead } from '../../../src/packs/rop3/core/clock-strip.js';
-import { paintRoP3TitlePlan } from '../../../src/packs/rop3/render/title.js';
-import { loadShellTexts } from '../../../src/packs/rop3/resources/texts.js';
-import { decodeTouchLayout, loadTouchLayouts } from '../../../src/packs/rop3/resources/touch-layout.js';
-import { createRoP3FrontAdapter, createRoP3TitleAdapter } from '../../../src/packs/rop3/ui/index.js';
-import { createYesNo, keyYesNo, yesNoSideFromTap } from '../../../src/packs/rop3/ui/popup.js';
+import { advanceRoP3Audio, createRoP3AudioAdapter, initialRoP3AudioState } from '../../../src/packs/rop3/application/audio-policy.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/adapters/boot.js';
+import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/domain/patches/policy.js';
+import { createRoP3MissionPop, pushRoP3MissionPop, stepRoP3MissionPop } from '../../../src/packs/rop3/domain/saves.js';
+import { RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
+import { cashMainCheckTouchByAct, createCashMain, openCashMain } from '../../../src/packs/rop3/presentation/render/front-menu.js';
+import { commitRoP3TitleBannerCell, createRoP3TitleBannerCellState, describeHudBandDraw, describeHudTitleBannerDraw, paintRoP3HudBand, paintRoP3HudTitleBanner, ROP3_HUD_BANNER, rop3TitleBannerDrawCell } from '../../../src/packs/rop3/presentation/render/hud.js';
+import { paintRoP3HfPage } from '../../../src/packs/rop3/presentation/render/main-menu.js';
+import { createPaperMachine, gameMenuActOutcome } from '../../../src/packs/rop3/presentation/render/menu.js';
+import * as GM from '../../../src/packs/rop3/presentation/render/menu.js';
+import { describeRoP3MissionPopDraw, paintRoP3MissionPop } from '../../../src/packs/rop3/presentation/render/mission-popup.js';
+import * as NB from '../../../src/packs/rop3/presentation/render/notebook.js';
+import { rop3Css565, rop3Expand565 } from '../../../src/packs/rop3/presentation/render/prim565.js';
+import { rop3QmKey, rop3QmSetState, rop3QmTap } from '../../../src/packs/rop3/presentation/render/quick-menu.js';
+import { planRoomSprites3 } from '../../../src/packs/rop3/presentation/render/room.js';
+import { drawSpriteCell3 } from '../../../src/packs/rop3/presentation/render/sprite.js';
+import { drawRoP3Page, layoutRoP3Text } from '../../../src/packs/rop3/presentation/render/text.js';
+import { paintRoP3TimerHud, planRoP3TimerHud, ROP3_TIMER_HUD, rop3ClockDigits } from '../../../src/packs/rop3/presentation/render/timer-hud.js';
+import { rop3ClockStripRead } from '../../../src/packs/rop3/domain/clock-strip.js';
+import { paintRoP3TitlePlan } from '../../../src/packs/rop3/presentation/render/title.js';
+import { loadShellTexts } from '../../../src/packs/rop3/domain/data/texts.js';
+import { decodeTouchLayout, loadTouchLayouts } from '../../../src/packs/rop3/domain/data/touch-layout.js';
+import { createRoP3FrontAdapter, createRoP3TitleAdapter } from '../../../src/packs/rop3/presentation/ui/index.js';
+import { createYesNo, keyYesNo, yesNoSideFromTap } from '../../../src/packs/rop3/presentation/ui/popup.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import { bankChildren, makeCanvas, manifest, readJson, ROOT as __imp_1_ROOT, spriteRecord } from '../../helpers/rop3-s06-assets.js';
 import { createRop3HostContext, makeStubCtx } from '../../helpers/rop3-host-test-harness.js';
@@ -449,7 +449,7 @@ test('S06-05: rop3GameMenuSlice in app.js advances session.mainFrameProcess on s
   // The owning lane (frame-loop.js) keeps the native firstPaint rule: the
   // opening paint consumes firstPaint and only scheduled frames step
   // MainFrame_Process.
-  const laneSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop3/host/frame-loop.js'), 'utf8');
+  const laneSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop3/adapters/frame-loop.js'), 'utf8');
   assert.match(
     laneSrc,
     /function rop3GameMenuSlice\(c\) \{\s*const menu = shellOf\(c\)\.menu;\s*if \(!menu \|\| c\.state\.shell\.gameMenuBusy \|\| \(!menu\.snapshot && !menu\.outOfGame\)\) return;\s*if \(!menu\.outOfGame\) \{\s*if \(menu\.firstPaint\) \{\s*menu\.firstPaint = false;\s*\} else \{\s*c\.rop3\.session\?\.mainFrameProcess\?\.\(\);\s*\}\s*\}/,
@@ -458,7 +458,7 @@ test('S06-05: rop3GameMenuSlice in app.js advances session.mainFrameProcess on s
 });
 
 test('S06-05: boot.js stepMainFrame steps boot-local counter and does not delegate to session.mainFrameProcess', () => {
-  const bootSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop3/host/boot.js'), 'utf8');
+  const bootSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop3/adapters/boot.js'), 'utf8');
   assert.match(
     bootSrc,
     /const stepMainFrame = \(\) => \{\s*mainFrameNo = mainFrameNo > 1000 \? 0 : mainFrameNo \+ 1;\s*return mainFrameNo;\s*\};/,
@@ -1322,8 +1322,8 @@ test('S06-03: HUD menu open runs straight-line Process tail (first-draw reset an
 });
 
 test('S06-03: host menu open points pause room timers', () => {
-  const menusSrc = fs.readFileSync(path.resolve('src/packs/rop3/host/menus-shell.js'), 'utf8');
-  const worldSrc = fs.readFileSync(path.resolve('src/packs/rop3/host/world-input.js'), 'utf8');
+  const menusSrc = fs.readFileSync(path.resolve('src/packs/rop3/adapters/menus-shell.js'), 'utf8');
+  const worldSrc = fs.readFileSync(path.resolve('src/packs/rop3/adapters/world-input.js'), 'utf8');
 
   assert.match(menusSrc, /if \(kind === 'mission' \|\| kind === 'timeline'\) c\.rop3PauseOwnerClocks\(\);/,
     'MissionMenu/TimeLine OnMsgOpen bank the pause at the owner-entry call');
@@ -1600,7 +1600,7 @@ const ROOT = fileURLToPath(new URL('..', __TESTS_URL));
 
 test('S06-04: rop3Pump invokes rop3GameSlice() and runs rop3MissionPopSlice() after room processing', () => {
   // Structural pins on the owning frame-loop lane.
-  const laneSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop3/host/frame-loop.js'), 'utf8');
+  const laneSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop3/adapters/frame-loop.js'), 'utf8');
   const pumpStart = laneSrc.indexOf('function rop3Pump(c, ts) {');
   const pumpEnd = laneSrc.indexOf('// ------------------------------ app lifecycle', pumpStart);
   assert.ok(pumpStart !== -1 && pumpEnd > pumpStart, 'rop3Pump must exist in the frame-loop lane');
@@ -2060,8 +2060,8 @@ test('S06-V01: GameMenu opening frame: capture draws room once at count 2, old t
 });
 
 test('S06-V01: boot.js and app.js wire stepMainFrame and elapsedMs on opening notebook render', () => {
-  const bootSrc = fs.readFileSync(path.resolve('src/packs/rop3/host/boot.js'), 'utf8');
-  const notebookSrc = fs.readFileSync(path.resolve('src/packs/rop3/host/notebook.js'), 'utf8');
+  const bootSrc = fs.readFileSync(path.resolve('src/packs/rop3/adapters/boot.js'), 'utf8');
+  const notebookSrc = fs.readFileSync(path.resolve('src/packs/rop3/adapters/notebook.js'), 'utf8');
 
   assert.match(bootSrc, /async function paintNotebookHud\(\{[\s\S]*?stepMainFrame = true[\s\S]*?\}\)/);
   assert.match(bootSrc, /session\.menuRenderFrame\(\{ drawCursor: 0, elapsedMs: elapsedMs \?\? undefined, stepMainFrame \}\);/);
@@ -2721,7 +2721,7 @@ async function driveUntil(pred, maxFrames, label) {
 const { bootPack3 } = await import("../../../src/packs/rop3/index.js?__m=14");
 await bootPack3();
 
-const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/render/mainmenu.js");
+const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/presentation/render/main-menu.js");
 
 test('S07-22: Collection character 4 selects SPR_CH_04 when current-run switch 10 is 0', async () => {
   await driveUntil(() => canvas.dataset.rop3TitlePhase === 'title', 600, 'title mounted');
@@ -3191,7 +3191,7 @@ async function driveUntil(pred, maxFrames, label) {
 const { bootPack3 } = await import("../../../src/packs/rop3/index.js?__m=17");
 await bootPack3();
 
-const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/render/mainmenu.js");
+const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/presentation/render/main-menu.js");
 
 test('S07-20: Collection keyword grid enforces native key latch and repeat cadence', async () => {
   await driveUntil(() => canvas.dataset.rop3TitlePhase === 'title', 600, 'title mounted');

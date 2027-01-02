@@ -12,13 +12,13 @@ import {
   ROP2_FB_WIDTH,
   Rop2Fb565,
   createRop2Fb565ContextShim,
-} from '../../../src/packs/rop2/render/rop2-fb565.js';
+} from '../../../src/packs/rop2/presentation/render/rop2-fb565.js';
 import {
   blitRop2Image,
   blitRop2SpritePart,
   fillRop2Rect,
   hasFbBlit,
-} from '../../../src/packs/rop2/render/rop2-draw.js';
+} from '../../../src/packs/rop2/presentation/render/rop2-draw.js';
 import {
   ROP2_DRAW_LIST_SCHEMA,
   acquisitionPlanToDrawList,
@@ -27,9 +27,9 @@ import {
   spriteFrameToDrawList,
   timerHudToDrawList,
   titlePlanToDrawList,
-} from '../../../src/packs/rop2/render/rop2-draw-list.js';
-import { Rop2Renderer } from '../../../src/packs/rop2/render/rop2-renderer.js';
-import * as renderBarrel from '../../../src/packs/rop2/render/index.js';
+} from '../../../src/packs/rop2/presentation/render/rop2-draw-list.js';
+import { Rop2Renderer } from '../../../src/packs/rop2/presentation/render/rop2-renderer.js';
+import * as renderBarrel from '../../../src/packs/rop2/presentation/render/index.js';
 import {
   diffDrawLists,
   opBlit,

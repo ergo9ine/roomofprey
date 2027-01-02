@@ -11,7 +11,7 @@
 import { createPackPlugin } from '../../platform/contracts/pack-plugin.js';
 import { createPackRuntime } from '../../runtime/runtime.js';
 import { ROP4_DESCRIPTOR } from './descriptor.js';
-import { createRop4SessionHost } from './host/session.js';
+import { createRop4SessionHost } from './adapters/session.js';
 
 export { ROP4_DESCRIPTOR };
 

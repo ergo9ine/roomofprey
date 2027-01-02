@@ -120,13 +120,13 @@ for (const name of ['public/assets/maps.json', 'public/assets/catalogs.json', 't
   test('missing required file rejected: ' + name, t => { const f = fixture(t); renameSync(f.path(name), f.path(name + '.preserved'));
     const result = rejected(() => preflightRequiredInputs(f.root, 'mini-invalid4')); assert.ok(result.failures.some(row => row.path === name)); });
 
-for (const name of ['src/packs/rop1/index.js', 'src/packs/rop1/host/boot.js', 'public/assets/font.json', RECORDS + '/mf__FILE_M_00.bin']) test('empty required file rejected: ' + name, t => {
+for (const name of ['src/packs/rop1/index.js', 'src/packs/rop1/adapters/boot.js', 'public/assets/font.json', RECORDS + '/mf__FILE_M_00.bin']) test('empty required file rejected: ' + name, t => {
   const f = fixture(t); f.write(name, ''); const result = rejected(() => preflightRequiredInputs(f.root, 'mini-invalid4'));
   assert.ok(result.failures.some(row => row.path === name && /nonempty/.test(row.reason)));
 });
 
 test('directory substituted for an expected file is rejected', t => {
-  const f = fixture(t), name = 'src/packs/rop1/core/vm.js'; renameSync(f.path(name), f.path(name + '.preserved')); mkdirSync(f.path(name));
+  const f = fixture(t), name = 'src/packs/rop1/application/vm.js'; renameSync(f.path(name), f.path(name + '.preserved')); mkdirSync(f.path(name));
   const result = rejected(() => preflightRequiredInputs(f.root, 'mini-invalid4')); assert.ok(result.failures.some(row => row.path === name));
 });
 

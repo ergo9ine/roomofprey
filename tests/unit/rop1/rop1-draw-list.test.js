@@ -20,7 +20,7 @@ import {
   opStrokeRect,
   opTextLine,
   opTextPage,
-} from '../../../src/packs/rop1/render/draw-list.js';
+} from '../../../src/packs/rop1/presentation/render/draw-list.js';
 
 function createMockFb() {
   const calls = [];

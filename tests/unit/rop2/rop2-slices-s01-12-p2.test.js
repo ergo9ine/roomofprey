@@ -2,27 +2,27 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP2_PACK } from '../../../src/game/registry.js';
 import { getSwitchEvent } from '../../../src/platform/classic/state.js';
-import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
-import { restoreRoP2DefaultFrameSliceMs } from '../../../src/packs/rop2/core/cadence.js';
-import { cursorInitRoP2, rop2MapViewRect } from '../../../src/packs/rop2/core/cursor.js';
-import { decodeRunSave, encodeRunSave, PLAYTIME_CLAMP_MS } from '../../../src/packs/rop2/core/saves.js';
-import { backgroundName, decodeRoP2Function, loadRoP2Scenario } from '../../../src/packs/rop2/core/scenario.js';
-import { getSwitchSelect } from '../../../src/packs/rop2/core/state.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
-import { loadRoP2Content } from '../../../src/packs/rop2/resources/catalogs.js';
-import { createRoP2SavesAdapter, projectRoP2RunRecord } from '../../../src/packs/rop2/ui/host/saves.js';
-import { createRoP2SelectAdapter } from '../../../src/packs/rop2/ui/host/select.js';
-import { createRoP2KeyLatch, rop2GameFrameKeyPressed, rop2SetTouchPoint } from '../../../src/packs/rop2/ui/key-latch.js';
-import { createRoP2NativeMenu } from '../../../src/packs/rop2/ui/menu.js';
+import { createRoP2Boot } from '../../../src/packs/rop2/adapters/boot.js';
+import { restoreRoP2DefaultFrameSliceMs } from '../../../src/packs/rop2/domain/cadence.js';
+import { cursorInitRoP2, rop2MapViewRect } from '../../../src/packs/rop2/domain/cursor.js';
+import { decodeRunSave, encodeRunSave, PLAYTIME_CLAMP_MS } from '../../../src/packs/rop2/domain/saves.js';
+import { backgroundName, decodeRoP2Function, loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
+import { getSwitchSelect } from '../../../src/packs/rop2/domain/state.js';
+import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { loadRoP2Content } from '../../../src/packs/rop2/domain/data/catalogs.js';
+import { createRoP2SavesAdapter, projectRoP2RunRecord } from '../../../src/packs/rop2/adapters/ui/saves.js';
+import { createRoP2SelectAdapter } from '../../../src/packs/rop2/adapters/ui/select.js';
+import { createRoP2KeyLatch, rop2GameFrameKeyPressed, rop2SetTouchPoint } from '../../../src/packs/rop2/presentation/ui/key-latch.js';
+import { createRoP2NativeMenu } from '../../../src/packs/rop2/presentation/ui/menu.js';
 import { ROP2_HUD_DESCRIPTOR } from '../../../src/platform/classic/native-hud.js';
 import { loadManifest } from '../../../src/resources/assets.js';
-import { createRop2FrameLoopHost, rop2FoldSelectTimerWall } from '../../../src/packs/rop2/host/frame-loop.js';
-import { createRop2InputRouterHost } from '../../../src/packs/rop2/host/input-router.js';
-import { createRop2MenusHost } from '../../../src/packs/rop2/host/menus.js';
-import { createRop2SaveFlowsHost } from '../../../src/packs/rop2/host/save-flows.js';
-import { createRop2SessionSeam, publishRop2WaitState } from '../../../src/packs/rop2/host/session-bridge.js';
-import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
-import { createRop2WorldInputHost } from '../../../src/packs/rop2/host/world-input.js';
+import { createRop2FrameLoopHost, rop2FoldSelectTimerWall } from '../../../src/packs/rop2/adapters/frame-loop.js';
+import { createRop2InputRouterHost } from '../../../src/packs/rop2/adapters/input-router.js';
+import { createRop2MenusHost } from '../../../src/packs/rop2/adapters/menus.js';
+import { createRop2SaveFlowsHost } from '../../../src/packs/rop2/adapters/save-flows.js';
+import { createRop2SessionSeam, publishRop2WaitState } from '../../../src/packs/rop2/adapters/session-bridge.js';
+import { createRop2HostState } from '../../../src/packs/rop2/adapters/state.js';
+import { createRop2WorldInputHost } from '../../../src/packs/rop2/adapters/world-input.js';
 import { chromePath } from '../../helpers/chrome-path.mjs';
 import { createRealRoP2HostContext } from '../../helpers/rop2-mini-host.js';
 import { decodePngRgba, makeSoftwareCanvas, pixelAt } from '../../helpers/rop2-pixel-oracle.mjs';
@@ -35,7 +35,7 @@ import { createServer } from 'node:http';
 import path, { dirname, extname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/core/patches/policy.js';
+import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
 function withStrictOriginalRoP2(fn) {
@@ -2935,8 +2935,8 @@ test('S03-01 Room 0 post-intro presentation normalizes RGB565 channels (0x18c5 -
     const out = await page.evaluate(async () => {
       const { Renderer } = await import('/tests/helpers/legacy-canvas2d-renderer.js');
       const { attachRop2Display } = await import('/src/platform/classic/rop1-display.js');
-      const { nativeNearestSurfaceFor } = await import('/src/packs/rop1/render/native-presentation.js');
-      const { createRoP2Boot } = await import('/src/packs/rop2/host/boot.js');
+      const { nativeNearestSurfaceFor } = await import('/src/packs/rop1/presentation/render/native-presentation.js');
+      const { createRoP2Boot } = await import('/src/packs/rop2/adapters/boot.js');
 
       const canvas = globalThis.document.getElementById('game');
       const renderer = new Renderer(canvas, { nativeRgb565Presentation: false });

@@ -6,8 +6,8 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
-import { isRoomIdle } from '../../src/packs/rop1/core/player-actions.js';
-import { isUnconfirmedChoiceSnapshot } from '../../src/packs/rop1/core/native-choice-host.js';
+import { isRoomIdle } from '../../src/packs/rop1/application/player-actions.js';
+import { isUnconfirmedChoiceSnapshot } from '../../src/packs/rop1/domain/native-choice-state.js';
 import { ROOM_BOOT, makeSoftwareRoom } from './rop1-scene-cpu-audit.mjs';
 import { runCpuJob, verifyCpuRuntime, currentCpuRuntimeEvidence, sha } from './rop1-cpu-render-harness.mjs';
 import { verifyNativeCommands } from './rop1-mini-action-pixel-audit.mjs';
@@ -99,7 +99,7 @@ function cameraGuardControl(sources, plan) {
       : (fn({}, owner, 1, snap) ? 1 : 0);
   };
   return { live: evaluate(host.source), mutated: evaluate(mutatedSource),
-    guard: { module: confirmCase ? 'src/packs/rop1/host/world-input.js' : 'src/packs/rop1/host/frame-loop.js', needle } };
+    guard: { module: confirmCase ? 'src/packs/rop1/adapters/world-input.js' : 'src/packs/rop1/adapters/frame-loop.js', needle } };
 }
 
 export function cameraInputHost(source, snapshot, options = {}) {

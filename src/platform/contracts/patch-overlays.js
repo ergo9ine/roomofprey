@@ -8,8 +8,8 @@
  * verbatim to it; until then each lookup returns the verbatim fallback
  * (raw text / empty frozen array / `false` / `null`) cleanly.
  *
- * Lookup signatures mirror Pack 1 `src/packs/rop1/core/patches/index.js` and
- * `src/packs/rop1/core/patches/script-overlay.js` exactly, so the Pack 1
+ * Lookup signatures mirror Pack 1 `src/packs/rop1/domain/patches/index.js` and
+ * `src/packs/rop1/domain/patches/script-overlay.js` exactly, so the Pack 1
  * provider functions are drop-in delegates.
  *
  * Pure ES2022, browser-safe, zero imports (no DOM / Node / pack dependencies).

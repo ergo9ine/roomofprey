@@ -12,11 +12,11 @@
 // and a different index still reloads at entry in both modes.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAudioOwner } from '../../../src/packs/rop1/host/audio.js';
+import { createAudioOwner } from '../../../src/packs/rop1/adapters/audio.js';
 import {
   DEFAULT_PATCH_POLICY,
   STRICT_ORIGINAL_POLICY,
-} from '../../../src/packs/rop1/core/patches/policy.js';
+} from '../../../src/packs/rop1/domain/patches/policy.js';
 import {
   createRop1HostContext,
   disposeRop1HostContext,

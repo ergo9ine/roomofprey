@@ -17,7 +17,7 @@ import { extractHostFunctions, readRop1HostSources } from './rop1-audio-fast-aud
 import { HOST_NAMES, createMiniExitDomFactory, createMiniExitHost, loadMiniExitModules } from './rop1-mini-exit-fast-audit.mjs';
 import { readVmCorpus } from './rop1-vm-boundaries-fast-audit.mjs';
 import { attachAuditRaster, countPixelDifferences } from './rop1-raster-canvas.mjs';
-import { native565RasterCanvas } from '../../src/packs/rop1/render/native-presentation.js';
+import { native565RasterCanvas } from '../../src/packs/rop1/presentation/render/native-presentation.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set();
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');

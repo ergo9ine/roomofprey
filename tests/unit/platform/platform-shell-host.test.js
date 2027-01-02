@@ -1,17 +1,17 @@
 // Consolidated unit suite (6 source files): tests/unit/platform/platform-shell-host.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { isChoiceSoftkeyPoint, isSkipSoftkeyPoint } from '../../../src/packs/rop1/core/native-choice-host.js';
+import { isChoiceSoftkeyPoint, isSkipSoftkeyPoint } from '../../../src/packs/rop1/domain/native-choice-state.js';
 import { OpeningSession } from '../../../src/platform/classic/opening.js';
 import { parseGameSelection, ROP3_PACK, SERIES_PACKS } from '../../../src/game/registry.js';
 import { SERIES_LIST } from '../../../src/game/series-list.js';
-import { CHECKPOINT_VERSION, GameSession } from '../../../src/packs/rop1/core/vm.js';
-import { encodeItemSave, ITEM_SAVE_BYTES, ROP3_SAVED_LANES, RUN_SAVE_FIELDS } from '../../../src/packs/rop3/core/saves.js';
-import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
-import { createRoP3HostAdapters } from '../../../src/packs/rop3/ui/index.js';
-import { createRoP3SelectAdapter } from '../../../src/packs/rop3/ui/select.js';
-import { loadRoP4Profile, ROP4_SAVED_LANES, saveRoP4Profile } from '../../../src/packs/rop4/core/save.js';
-import { RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { layoutRoP4Dialogue } from '../../../src/packs/rop4/render/dialogue.js';
+import { CHECKPOINT_VERSION, GameSession } from '../../../src/packs/rop1/application/vm.js';
+import { encodeItemSave, ITEM_SAVE_BYTES, ROP3_SAVED_LANES, RUN_SAVE_FIELDS } from '../../../src/packs/rop3/domain/saves.js';
+import { RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
+import { createRoP3HostAdapters } from '../../../src/packs/rop3/presentation/ui/index.js';
+import { createRoP3SelectAdapter } from '../../../src/packs/rop3/presentation/ui/select.js';
+import { loadRoP4Profile, ROP4_SAVED_LANES, saveRoP4Profile } from '../../../src/packs/rop4/application/save.js';
+import { RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
+import { layoutRoP4Dialogue } from '../../../src/packs/rop4/presentation/render/dialogue.js';
 import { callSeam } from '../../../src/platform/shell/surface-contract.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import { hitTestHudBottom } from '../../../src/platform/classic/native-hud.js';
@@ -23,13 +23,13 @@ import { comingSoonMessage, describeSeriesEntry, isCanonicalGameParam, LAST_GAME
 import { createHostShell, eventLogicalPoint, isPlainEscapeKey } from '../../../src/platform/shell/host-shell.js';
 import { navigateToPackSelector } from '../../../src/runtime/shell.js';
 import { bootPack1 } from '../../../src/packs/rop1/index.js';
-import { createAudioGuard, createAudioOwner, isAutoplayBlockError, mediaErrorOf } from '../../../src/packs/rop1/host/audio.js';
-import { boundaryMessage } from '../../../src/packs/rop1/host/chrome-frame.js';
-import { choiceTapRow } from '../../../src/packs/rop1/host/choice-terminal.js';
-import { advanceRevealOnce, createPaintOwner, createPortraitTracker, flatPageItems, keywordSubject, showOriginFor, slicePageForReveal } from '../../../src/packs/rop1/host/dialogue-reveal.js';
-import { backGestureDecision, GHOST_CLICK_SLOP_PX, GHOST_CLICK_WINDOW_MS, shouldSwallowGhostClick } from '../../../src/packs/rop1/host/input-router.js';
-import { clampTouchToFrame, isLeftSoftkeyPoint, KEYWORD_HEADING, NATIVE_EFFECT_HANDLES } from '../../../src/packs/rop1/host/state.js';
-import { eventLogicalPoint as rop1EventLogicalPoint, eventZoneTapDecision, shouldPauseTimerOnConfirm, skipEntryAllows } from '../../../src/packs/rop1/host/world-input.js';
+import { createAudioGuard, createAudioOwner, isAutoplayBlockError, mediaErrorOf } from '../../../src/packs/rop1/adapters/audio.js';
+import { boundaryMessage } from '../../../src/packs/rop1/adapters/chrome-frame.js';
+import { choiceTapRow } from '../../../src/packs/rop1/adapters/choice-terminal.js';
+import { advanceRevealOnce, createPaintOwner, createPortraitTracker, flatPageItems, keywordSubject, showOriginFor, slicePageForReveal } from '../../../src/packs/rop1/adapters/dialogue-reveal.js';
+import { backGestureDecision, GHOST_CLICK_SLOP_PX, GHOST_CLICK_WINDOW_MS, shouldSwallowGhostClick } from '../../../src/packs/rop1/adapters/input-router.js';
+import { clampTouchToFrame, isLeftSoftkeyPoint, KEYWORD_HEADING, NATIVE_EFFECT_HANDLES } from '../../../src/packs/rop1/adapters/state.js';
+import { eventLogicalPoint as rop1EventLogicalPoint, eventZoneTapDecision, shouldPauseTimerOnConfirm, skipEntryAllows } from '../../../src/packs/rop1/adapters/world-input.js';
 import assert from 'node:assert/strict';
 import fs, { existsSync, readFileSync } from 'node:fs';
 import path, { dirname, join } from 'node:path';
@@ -1944,7 +1944,7 @@ for (const [name, rect] of [
 }
 
 test('R13 tap window: scrolled wide maps stay tappable, bands/letterbox are out', async () => {
-  const { isWorldPointInDisplayedMap } = await import("../../../src/packs/rop1/core/vm.js");
+  const { isWorldPointInDisplayedMap } = await import("../../../src/packs/rop1/application/vm.js");
   const { screenToWorld } = await import("../../../src/platform/classic/viewport.js");
   // Regression fc-49 (map 7, 350 wide, camera x=55): logical (207,249) ->
   // world (262,152) must be IN. Native window is camera..camera+displayed
@@ -2174,7 +2174,7 @@ test('R61 ghost compat-click predicate: same-gesture touch click only', async ()
 
 test('P1 canvas choice tap routes by row: same-row confirms once, gaps miss', async () => {
   const app = appForRect();
-  const { createNativeChoice } = await import("../../../src/packs/rop1/ui/native-choice.js");
+  const { createNativeChoice } = await import("../../../src/packs/rop1/presentation/ui/native-choice.js");
   const labels = ['이건 꿈이다', '아니, 현실이다'];
   const fresh = (id) => createNativeChoice({
     id, opcode: 51, labels, body: '...나는 생각했다.', quests: [1, 2], W: 240, H: 400,
@@ -2261,7 +2261,7 @@ test('VF-02 canvas edge: exact right/bottom edge clamps into 0..239/0..399 like 
  *   tests/saves-faithful-13.test.js and
  *   tests/packs23-dialogue-faithful.test.js are the worked examples.
  * - SKIPPED (sibling-owned): the pack-2 save seam
- *   (src/game/rop2/saves.js + src/packs/rop2/ui/host/saves.js + the Pack-2
+ *   (src/game/rop2/saves.js + src/packs/rop2/adapters/ui/saves.js + the Pack-2
  *   session-bridge save and installRunSave methods).
  * - DEFECT-green below: assertions that document a live defect and stay
  *   green until the defect is fixed (they fail on any silent change).

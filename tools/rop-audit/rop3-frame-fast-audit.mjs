@@ -119,9 +119,9 @@ export async function runFrameAudit(root, { measureSource = true } = {}) {
   const files = [fileURLToPath(import.meta.url), ...['rop3-return-fast-audit.mjs', 'rop3-minigame-fast-audit.mjs', 'rop2-primitive-fast-audit.mjs', 'rop2-minigame-fast-audit.mjs', 'source-fingerprint.mjs'].map((f) => resolve(HERE, f))];
   const hashes = files.map((f) => sha(readFileSync(f))), c = readFrameContract(readFileSync(resolve(root, '.analysis/rop3/native/guest3.arm32')));
   const load = (p) => import(pathToFileURL(resolve(root, p)).href), read = (p) => JSON.parse(readFileSync(resolve(root, 'public/assets3', p)));
-  const modules = await Promise.all(['src/packs/rop3/core/minigames/index.js', 'src/packs/rop3/render/minigame.js', 'src/packs/rop3/core/minigames/contract.js',
-    'src/packs/rop3/core/minigames/touch.js', 'src/packs/rop3/resources/touch-layout.js', 'src/packs/rop3/render/sprite.js'].map(load));
-  const [rules, painter] = modules, { createRoP3Boot } = await load('src/packs/rop3/host/boot.js');
+  const modules = await Promise.all(['src/packs/rop3/domain/minigames/index.js', 'src/packs/rop3/presentation/render/minigame.js', 'src/packs/rop3/domain/minigames/contract.js',
+    'src/packs/rop3/application/minigames/touch.js', 'src/packs/rop3/domain/data/touch-layout.js', 'src/packs/rop3/presentation/render/sprite.js'].map(load));
+  const [rules, painter] = modules, { createRoP3Boot } = await load('src/packs/rop3/adapters/boot.js');
   const lanes = await loadRop3HostLanes(load), linkedText = read('linked-text.json');
   const manifest = read('manifest.json'), maps = read('maps.json'), pin = RETURN_RECORDS[0];
   const originalScript = readReturnRecord(readFileSync(resolve(root, '.analysis/rop3/analysis/records', pin.file)), pin, maps.scenes.find((s) => s.id === 39));

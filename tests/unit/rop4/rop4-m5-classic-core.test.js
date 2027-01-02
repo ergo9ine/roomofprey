@@ -14,11 +14,11 @@ import {
   ROP4_FB_WIDTH,
   ROP4_TRANSPARENT_KEY,
   Rop4Fb565,
-} from '../../../src/packs/rop4/render/rop4-fb565.js';
+} from '../../../src/packs/rop4/presentation/render/rop4-fb565.js';
 import {
   Rop4Renderer,
   getRop4RendererForCanvas,
-} from '../../../src/packs/rop4/render/rop4-renderer.js';
+} from '../../../src/packs/rop4/presentation/render/rop4-renderer.js';
 import {
   ROP4_HOST_PATCH_CATALOG,
   ROP4_HOST_PATCH_DOMAINS,
@@ -29,7 +29,7 @@ import {
   fireRoP4Patch,
   isRoP4PatchEnabled,
   resolveRoP4Policy,
-} from '../../../src/packs/rop4/core/patches/index.js';
+} from '../../../src/packs/rop4/domain/patches/index.js';
 import { ROP4_DESCRIPTOR } from '../../../src/packs/rop4/descriptor.js';
 import { createEpisodeDriver } from '../../../tools/diff-harness/drivers/pack4-js-driver.mjs';
 

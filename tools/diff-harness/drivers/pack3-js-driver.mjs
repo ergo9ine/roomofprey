@@ -40,14 +40,14 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
-import { loadRoP3Scenario } from '../../../src/packs/rop3/core/scenario.js';
+import { RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
+import { loadRoP3Scenario } from '../../../src/packs/rop3/domain/scenario.js';
 import {
   loadRoP3Catalogs, loadRoP3Content, validateRoP3BootContent,
-} from '../../../src/packs/rop3/resources/catalogs.js';
-import { roP3AnalogKeyFromRng } from '../../../src/packs/rop3/core/state.js';
-import { createRoP3PatchPolicy } from '../../../src/packs/rop3/core/patches/policy.js';
-import { rop3WorldView } from '../../../src/packs/rop3/core/world.js';
+} from '../../../src/packs/rop3/domain/data/catalogs.js';
+import { roP3AnalogKeyFromRng } from '../../../src/packs/rop3/domain/state.js';
+import { createRoP3PatchPolicy } from '../../../src/packs/rop3/domain/patches/policy.js';
+import { rop3WorldView } from '../../../src/packs/rop3/domain/world.js';
 import { ROP3_PACK } from '../../../src/game/packs/rop3-pack.js';
 
 export const PACK3_SCREEN = Object.freeze({ width: 240, height: 400 });
