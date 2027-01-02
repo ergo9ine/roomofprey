@@ -24,7 +24,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { loadRoP2Scenario } from '../../src/packs/rop2/domain/scenario.js';
-import { RoP2GameSession } from '../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../src/packs/rop2/application/vm.js';
 import { ROP2_PACK } from '../../src/game/registry.js';
 import { parseSpriteRecord } from '../../src/packs/rop2/presentation/render/sprite.js';
 import { spriteResourceNames } from '../../src/packs/rop2/presentation/render/room.js';
@@ -95,7 +95,7 @@ function modelSettle(session, limit = 6000) {
  *  records `hitTestRoP2`/`checkMapEdgeRoP2` consume in the browser. */
 export function roP2WorldScene(sceneId) {
   const m = model();
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: m.maps, sprites: [], imageDimensions: m.imageDimensions, gamePack: ROP2_PACK, clearCount: 0,
   });
   session.loadMap(sceneId);

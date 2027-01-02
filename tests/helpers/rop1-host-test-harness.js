@@ -226,7 +226,34 @@ export function makeStubRenderer(partial = {}) {
 }
 
 /**
- * Read one Pack-1 host file (repo-relative path) as UTF-8.
+ * Read a module file plus every `.js` submodule in its sibling `<stem>/` dir
+ * (recursive, sorted) so source-coverage suites stay split-aware.
+ * @param {string} absFile
+ * @returns {string}
+ */
+function readModuleTree(absFile) {
+  const parts = [fs.readFileSync(absFile, 'utf8')];
+  if (absFile.endsWith('.js')) {
+    const subDir = absFile.slice(0, -3);
+    if (fs.existsSync(subDir) && fs.statSync(subDir).isDirectory()) {
+      /** @param {string} dir */
+      const collect = (dir) => {
+        const entries = fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+        for (const entry of entries) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) collect(full);
+          else if (entry.isFile() && entry.name.endsWith('.js')) parts.push(fs.readFileSync(full, 'utf8'));
+        }
+      };
+      collect(subDir);
+    }
+  }
+  return parts.join('\n');
+}
+
+/**
+ * Read one Pack-1 host file (repo-relative path) as UTF-8, appending any split
+ * submodules under its sibling `<stem>/` directory.
  * @param {string} relPath
  * @returns {string}
  */
@@ -242,7 +269,7 @@ export function readRop1HostFile(relPath) {
   if (relative.startsWith('..') || path.isAbsolute(relative)) {
     throw new Error(`readRop1HostFile refuses to escape the repo root: ${relPath}`);
   }
-  return fs.readFileSync(absolute, 'utf8');
+  return readModuleTree(absolute);
 }
 
 /**
@@ -265,7 +292,7 @@ export function readRop1HostLaneSources(root = ROP1_REPO_ROOT) {
   }
   return ROP1_HOST_LANE_FILES.map((name) => ({
     name,
-    text: fs.readFileSync(path.resolve(root, 'src', 'packs', 'rop1', 'host', name), 'utf8'),
+    text: readModuleTree(path.resolve(root, 'src', 'packs', 'rop1', 'adapters', name)),
   }));
 }
 

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -417,10 +417,31 @@ export function extractHostFunctions(source, names = HOST_NAMES) {
  * @returns {{ name: string, text: string }[]}
  */
 export function readRop1HostSources(root = DEFAULT_REPO_ROOT) {
-  return ROP1_HOST_SOURCE_FILES.map((name) => ({
-    name,
-    text: readFileSync(resolve(root, name), 'utf8'),
-  }));
+  /** @type {{ name: string, text: string }[]} */
+  const out = [];
+  /** @param {string} relPrefix @param {string} absDir */
+  const walkSub = (relPrefix, absDir) => {
+    const entries = readdirSync(absDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      const subRel = `${relPrefix}/${entry.name}`;
+      const subAbs = resolve(absDir, entry.name);
+      if (entry.isDirectory()) walkSub(subRel, subAbs);
+      else if (entry.isFile() && entry.name.endsWith('.js')) {
+        out.push({ name: subRel, text: readFileSync(subAbs, 'utf8') });
+      }
+    }
+  };
+  for (const name of ROP1_HOST_SOURCE_FILES) {
+    const abs = resolve(root, name);
+    out.push({ name, text: readFileSync(abs, 'utf8') });
+    if (name.endsWith('.js')) {
+      const subDir = abs.slice(0, -3);
+      if (existsSync(subDir) && statSync(subDir).isDirectory()) {
+        walkSub(name.slice(0, -3), subDir);
+      }
+    }
+  }
+  return out;
 }
 
 /**

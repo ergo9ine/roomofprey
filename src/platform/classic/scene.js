@@ -198,7 +198,6 @@ export const KEYWORD_SUBJECTS = Object.freeze({
   2: '키워드 파일',
   79: '퀵세이브',
 });
-export const POPUP_BOX = Object.freeze({ w: 160, h: 44, y: 140 });
 
 /** Resolve a keyword popup notice. Unknown ids yield an explicit readable
   * @param {any} keywordId
@@ -349,7 +348,7 @@ export function centerLaidOutPage(page, boxWidth) {
  * of per-glyph advances; the native +1 accumulator lives at the call site).
   * @param {any} items
  */
-export function revealedAdvances(items) {
+function revealedAdvances(items) {
   if (!Array.isArray(items)) throw new TypeError('scene: laid-out items required');
   let sum = 0;
   for (const it of items) sum += Number.isFinite(it?.advance) ? it.advance : 0;

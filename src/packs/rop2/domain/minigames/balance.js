@@ -47,8 +47,8 @@ import { applyRoP2Patch, resolveRoP2PatchPolicy } from '../patches/policy.js';
 /** .rodata ladders, exported for tests/citation. */
 export const BALANCE_P = Object.freeze([1, 2, 4, 6]); // MINI_BALANCE_DEFAULT_VALUE @0x86444 (GOT 0xa30: the STEPS)
 export const BALANCE_F = Object.freeze([1, 5, 9, 15]); // MINI_BALANCE_BALANCE_FRAME @0x86448 (GOT 0x2a8: the THRESHOLDS)
-export const BALANCE_LEFT_EDGE = -0x3b;  // clamp test (0x670d4)
-export const BALANCE_RIGHT_EDGE = 0x31;  // clamp test (0x67018)
+const BALANCE_LEFT_EDGE = -0x3b;  // clamp test (0x670d4)
+const BALANCE_RIGHT_EDGE = 0x31;  // clamp test (0x67018)
 
 /** The countdown gauge — NOT a track strip. Balance_drawTimer draws child 1 of
  *  i/IMG_MINI_06 (204×12 = SEVENTEEN 12×12 frames: `Gbm_getWidth` /17 via
@@ -57,10 +57,10 @@ export const BALANCE_RIGHT_EDGE = 0x31;  // clamp test (0x67018)
  *  cell's x+cellW−1 base), y = digitsY − 2 (0x66c74), frame
  *  idx = 17 + trunc(−17·max(rem,0)/duration) with 17 → 16 (0x66bc4..0x66c14).
  *  Plain GM_DrawEffectClip (blend 0, alpha 0xff, anchor 9). */
-export const BALANCE_GAUGE = Object.freeze({ src: 'i/IMG_MINI_06', child: 1, frames: 17, w: 204 / 17, h: 12, dx: 2 * STIMER_CELL.w + 5, dy: -2 });
+const BALANCE_GAUGE = Object.freeze({ src: 'i/IMG_MINI_06', child: 1, frames: 17, w: 204 / 17, h: 12, dx: 2 * STIMER_CELL.w + 5, dy: -2 });
 
 /** Countdown readout origin (Balance_Render 0x6742c/0x67430: ox+0x30, oy−0x5d). */
-export const BALANCE_TIMER_XY = Object.freeze({ x: 0x30, y: -0x5d });
+const BALANCE_TIMER_XY = Object.freeze({ x: 0x30, y: -0x5d });
 
 /**
  * @param {import('./contract.js').CtxTimer} timer

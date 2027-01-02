@@ -1236,7 +1236,7 @@ for (const pack of [2, 3, 4]) test(`shared Pack${pack} canary retains immediate 
   const { s } = fixture(0, pack);
   s.resolveMinigame({ id: 0, outcome: 'success' });
   assert.equal(s.wait, null); assert.equal(getSwitchEvent(s.game, 5), 1);
-  // Pack 2's own RoP2GameSession owns its LoadFrame slot directly via vm-core;
+  // Pack 2's own Rop2GameSession owns its LoadFrame slot directly via vm-core;
   // Pack 1's GameSession carries no dead Pack-2 pendingLoader branching.
   assert.equal(Object.hasOwn(s.snapshot(), 'pendingLoader'), false);
   const effects = s.drainEffects();
@@ -1379,7 +1379,7 @@ for (const pack of [2, 3]) test(`shared Pack${pack} control retains immediate ex
   const { s } = fixture(0, { pack }); s.tick();
   assert.equal(s.wait, 'minigame'); assert.deepEqual(s.pendingRequest, { type: 'minigame', id: 0 });
   assert.deepEqual(boundary(s.drainEffects()), []);
-  // Pack 2's own RoP2GameSession owns its LoadFrame slot directly via vm-core;
+  // Pack 2's own Rop2GameSession owns its LoadFrame slot directly via vm-core;
   // Pack 1's GameSession carries no dead Pack-2 pendingLoader branching.
   assert.equal(Object.hasOwn(s.snapshot(), 'pendingLoader'), false);
 });

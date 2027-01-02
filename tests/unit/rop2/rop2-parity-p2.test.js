@@ -14,7 +14,7 @@ import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../
 import { decodeItemSave, decodeOptionSave, decodeRunSave, encodeItemSave, encodeOptionSave, encodeRunSave, initForRestart, initSwitch, PLAYTIME_CLAMP_MS, RUN_SAVE_BYTES } from '../../../src/packs/rop2/domain/saves.js';
 import { decodeRoP2Function } from '../../../src/packs/rop2/domain/scenario.js';
 import { setSwitchProfile } from '../../../src/packs/rop2/domain/state.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { planCameraFxOverlays } from '../../../src/packs/rop2/presentation/render/effects.js';
 import { ROP2_SECONDARY_CANCEL_ZONES } from '../../../src/packs/rop2/presentation/render/secondary.js';
 import { describeRoP2SelectDraw, rop2SelectGeometryFromTexts } from '../../../src/packs/rop2/presentation/render/select.js';
@@ -868,7 +868,7 @@ test('codec: initSwitch mirrors @0x407bc; initForRestart zeroes hero/team (@0x42
 /* ============================ 3. VM behaviour ============================ */
 
 function freshRoP2() {
-  return new RoP2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
+  return new Rop2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
 }
 
 /** Run the interpreter frames until the queue drains (op24 may park one
@@ -1089,7 +1089,7 @@ test('host: world quicksave writes only the run envelope — no sob/profile (nat
     if ((u32(va) & 0xff000000) === 0xeb000000 && branchTarget(va) === 0x46690) saveFileCalls.push(va);
   }
   assert.deepEqual(saveFileCalls, [], 'ProcessSave never calls OptMenu_saveFile');
-  const session = new RoP2GameSession({ maps: [{ id: 0 }], sprites: [], gamePack: ROP2_PACK });
+  const session = new Rop2GameSession({ maps: [{ id: 0 }], sprites: [], gamePack: ROP2_PACK });
   session.mapId = 24;
   const writes = [];
   const values = new Map();
@@ -1329,7 +1329,7 @@ test('guest words: the commit tail calls, the MainFrame reset and the fade tail'
 });
 
 function bare() {
-  return new RoP2GameSession({ maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]), gamePack: ROP2_PACK, clearCount: 0 });
+  return new Rop2GameSession({ maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]), gamePack: ROP2_PACK, clearCount: 0 });
 }
 function openSelect(s, timer = 0) {
   s.funcQueue = [{ id: 0, pc: 0, instructions: [{ opcode: 64, operands: Uint8Array.from([timer, 0, 1, 2, 3, 40, 41, 42]), offset: 0 }] }];
@@ -1469,7 +1469,7 @@ test('S02-06: EventMgr_drawSelect @0x3d8fc phase 8 retirement closes choice at f
     maps.push({ ...scene, id: scene.sceneId, conditions: scene.conditions, functions: scene.functions, strings: scene.strings });
   }
   const dims = new Map([[0, { w: 275, h: 206 }], [2, { w: 275, h: 206 }]]);
-  const s = new RoP2GameSession({ maps, sprites: [], imageDimensions: dims, gamePack: ROP2_PACK, clearCount: 0 });
+  const s = new Rop2GameSession({ maps, sprites: [], imageDimensions: dims, gamePack: ROP2_PACK, clearCount: 0 });
   s.loadMap(2);
   const m2 = maps.find(m => m.id === 2);
   s.funcQueue.push({ id: 25, pc: 0, instructions: s.decodeFunction(m2, 25) });
@@ -2032,7 +2032,7 @@ await __suiteDescribe("rop2-parity-vm", async () => {
  *  Every assertion below is pinned to `libroomofprey2.arm32` (the APK guest
  *  library, full symbols): the native words are read straight from the ELF
  *  (.text VA == file offset) and decoded with tiny ARM encoders, and the same
- *  rule is then driven through the real `RoP2GameSession`:
+ *  rule is then driven through the real `Rop2GameSession`:
  *
  *   1. op10 is a DELAY, not a one-frame latch — onFunctions case 10 stores
  *      s8(op) into [_eventManager+4] (@0x3ee20) and ends `b 0x3eb4c`
@@ -2142,7 +2142,7 @@ test('native words: op21 discards the queue first; out-of-range condition codes 
 // ---- behaviour through the real session ------------------------------------
 
 function bare() {
-  return new RoP2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
+  return new Rop2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
 }
 const ins = (opcode, operands = [], offset = 0) => ({ opcode, operands: Uint8Array.from(operands), offset });
 function run(s, opcode, operands = []) {

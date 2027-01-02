@@ -31,6 +31,7 @@ import { attachRop1Display } from './rop1-display.js';
 import { rop1NearestPresenterFor } from '../adapters/nearest-presenter.js';
 import { applyInvertCount, validateInvertCount } from './background.js';
 import { getActivePatchPolicy } from '../contracts/patch-policy.js';
+import { PackError } from '../primitives/errors.js';
 
 export {
   getActivePatchPolicy,
@@ -69,6 +70,9 @@ export { executeDrawList } from '../render565/draw-list.js';
  * injected into `maskShape`.
  */
 export class ClassicFb565 extends Fb565 {
+  /** Clip stack mirrored from the base framebuffer (see constructor). @type {any} */
+  #clipStack = [];
+
   /**
    * @param {number} [width]
    * @param {number} [height]
@@ -76,6 +80,27 @@ export class ClassicFb565 extends Fb565 {
    */
   constructor(width = FB565_WIDTH, height = FB565_HEIGHT, { kind = 'rop1-fb565', workingExpansion = 'truncate', onMutate = null } = {}) {
     super(width, height, { kind, workingExpansion, onMutate });
+    // The base constructor assigns `this._clipStack` before this class's
+    // #private fields are installed, so capture that array here and keep
+    // `_clipStack` as an enumerable own accessor over #clipStack. Pack
+    // subclasses (`clone()` in rop2/rop3/rop4-fb565.js) read and assign
+    // `_clipStack` on copies, which the accessor preserves.
+    this.#clipStack = this._clipStack;
+    Object.defineProperty(this, '_clipStack', {
+      enumerable: true,
+      configurable: true,
+      get: () => this.#clipStack,
+      set: (/** @type {any} */ value) => { this.#clipStack = value; },
+    });
+  }
+
+  /**
+   * Mapped copy of the clip-stack entries for `clone()`.
+   *
+   * @returns {any}
+   */
+  #mappedClipStack() {
+    return this._clipStack.map((/** @type {any} */ entry) => ({ ...entry }));
   }
 
   /**
@@ -94,7 +119,7 @@ export class ClassicFb565 extends Fb565 {
     });
     copy.words.set(this.words);
     copy.clip = { ...this.clip };
-    copy._clipStack = this._clipStack.map((/** @type {any} */ entry) => ({ ...entry }));
+    copy._clipStack = this.#mappedClipStack();
     return copy;
   }
 
@@ -236,7 +261,7 @@ export function createClassicPresentHookedNearest(hookProp) {
  * @returns {never}
  */
 function fail(message) {
-  throw new Error(`png565: ${message}`);
+  throw new PackError('PNG565_ERROR', `png565: ${message}`);
 }
 
 /**

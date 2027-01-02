@@ -1149,7 +1149,8 @@ test('PERF-17: decodeImageRgba 1280x768 bit-exact parity over all 65536 RGB565 w
   for (let i = 0; i < W * H; i += 1) fdv.setUint16(i * 2, (i & 31) === 0 ? 0xf81f : (rng() & 0xffff), true);
   const imgHd = { w: W, h: H, format: 1, flags: FTT_IMGFLAG_TRANSPARENT };
 
-  for (let i = 0; i < 8; i += 1) decodeImageRgba(imgHd, frameBytes);
+  // 40 calls ensure non-OSR TurboFan tier-up and allocator page-pool warmup (~36 calls) before timing.
+  for (let i = 0; i < 40; i += 1) decodeImageRgba(imgHd, frameBytes);
   const runs = 25;
   const t0 = performance.now();
   for (let i = 0; i < runs; i += 1) decodeImageRgba(imgHd, frameBytes);

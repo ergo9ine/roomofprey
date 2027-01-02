@@ -26,6 +26,7 @@ import {
   createClassicLatchedFbPresenter,
   decodeClassicPngToImage565,
 } from './fb565-factory.js';
+import { PackError } from '../primitives/errors.js';
 
 /**
  * @typedef {object} ClassicSurfaceRendererOptions
@@ -124,6 +125,55 @@ export class ClassicSurfaceRenderer {
 
   #coalescePresents = false;
 
+  /** @type {any} */ #_createFb;
+  /** @returns {any} */ get _createFb() { return this.#_createFb; }
+  /** @param {any} value */ set _createFb(value) { this.#_createFb = value; }
+  /** @type {any} */ #_createContextShim;
+  /** @returns {any} */ get _createContextShim() { return this.#_createContextShim; }
+  /** @param {any} value */ set _createContextShim(value) { this.#_createContextShim = value; }
+  /** @type {any} */ #_createPresenter;
+  /** @returns {any} */ get _createPresenter() { return this.#_createPresenter; }
+  /** @param {any} value */ set _createPresenter(value) { this.#_createPresenter = value; }
+  /** @type {any} */ #_decodePng;
+  /** @returns {any} */ get _decodePng() { return this.#_decodePng; }
+  /** @param {any} value */ set _decodePng(value) { this.#_decodePng = value; }
+  /** @type {any} */ #canvas;
+  /** @returns {any} */ get canvas() { return this.#canvas; }
+  /** @param {any} value */ set canvas(value) { this.#canvas = value; }
+  /** @type {any} */ #useNamedSnapshots;
+  /** @returns {any} */ get useNamedSnapshots() { return this.#useNamedSnapshots; }
+  /** @param {any} value */ set useNamedSnapshots(value) { this.#useNamedSnapshots = value; }
+  /** @type {any} */ #fb;
+  /** @returns {any} */ get fb() { return this.#fb; }
+  /** @param {any} value */ set fb(value) { this.#fb = value; }
+  /** @type {any} */ #ctx;
+  /** @returns {any} */ get ctx() { return this.#ctx; }
+  /** @param {any} value */ set ctx(value) { this.#ctx = value; }
+  /** @type {any} */ #paintPolicy;
+  /** @returns {any} */ get paintPolicy() { return this.#paintPolicy; }
+  /** @param {any} value */ set paintPolicy(value) { this.#paintPolicy = value; }
+  /** @type {any} */ #assetStore;
+  /** @returns {any} */ get assetStore() { return this.#assetStore; }
+  /** @param {any} value */ set assetStore(value) { this.#assetStore = value; }
+  /** @type {any} */ #cache;
+  /** @returns {any} */ get cache() { return this.#cache; }
+  /** @param {any} value */ set cache(value) { this.#cache = value; }
+  /** @type {any} */ #presentation;
+  /** @returns {any} */ get presentation() { return this.#presentation; }
+  /** @param {any} value */ set presentation(value) { this.#presentation = value; }
+  /** @type {any} */ #host;
+  /** @returns {any} */ get host() { return this.#host; }
+  /** @param {any} value */ set host(value) { this.#host = value; }
+  /** @type {any} */ #doc;
+  /** @returns {any} */ get doc() { return this.#doc; }
+  /** @param {any} value */ set doc(value) { this.#doc = value; }
+  /** @type {any} */ #font;
+  /** @returns {any} */ get font() { return this.#font; }
+  /** @param {any} value */ set font(value) { this.#font = value; }
+  /** @type {any} */ #lastDrawList;
+  /** @returns {any} */ get lastDrawList() { return this.#lastDrawList; }
+  /** @param {any} value */ set lastDrawList(value) { this.#lastDrawList = value; }
+
   /**
    * @param {any} [canvas]
    * @param {ClassicSurfaceRendererOptions} [options]
@@ -147,35 +197,35 @@ export class ClassicSurfaceRenderer {
   } = {}) {
     const defaultCreatePresenter = (/** @type {any} */ presenterCanvas, /** @type {any} */ layout) =>
       createClassicLatchedFbPresenter(presenterCanvas, { layout, policy, doc });
-    this._createFb = resolveFactory(createFb, (/** @type {any} */ w, /** @type {any} */ h, /** @type {any} */ opts) => new ClassicFb565(w, h, opts));
-    this._createContextShim = resolveFactory(createContextShim, createClassicFb565ContextShim);
-    this._createPresenter = resolveFactory(createPresenter, defaultCreatePresenter);
-    this._decodePng = resolveFactory(decodePng, decodeClassicPngToImage565);
-    this.canvas = canvas;
+    this.#_createFb = resolveFactory(createFb, (/** @type {any} */ w, /** @type {any} */ h, /** @type {any} */ opts) => new ClassicFb565(w, h, opts));
+    this.#_createContextShim = resolveFactory(createContextShim, createClassicFb565ContextShim);
+    this.#_createPresenter = resolveFactory(createPresenter, defaultCreatePresenter);
+    this.#_decodePng = resolveFactory(decodePng, decodeClassicPngToImage565);
+    this.#canvas = canvas;
     this.#coalescePresents = coalescePresents === true;
-    this.useNamedSnapshots = useNamedSnapshots === true;
+    this.#useNamedSnapshots = useNamedSnapshots === true;
     if (canvas && typeof canvas === 'object' && registry) registry.set(canvas, this);
-    this.fb = createSurfaceFb(this, width, height, coalescePresents);
-    this.ctx = this.createContextShim(this.fb);
-    this.paintPolicy = policy ?? null;
+    this.#fb = createSurfaceFb(this, width, height, coalescePresents);
+    this.#ctx = this.createContextShim(this.#fb);
+    this.#paintPolicy = policy ?? null;
     if (useAssetStore === false) {
-      this.assetStore = null;
-      this.cache = null;
+      this.#assetStore = null;
+      this.#cache = null;
     } else {
-      this.assetStore = new AssetStore565({
+      this.#assetStore = new AssetStore565({
         fetchBytes,
-        decodePng: this._decodePng,
+        decodePng: this.#_decodePng,
         timeoutMs: assetLoadTimeoutMs,
         maxBytes: maxCacheBytes > 0 ? maxCacheBytes : undefined,
-        resolvePolicy: () => this.paintPolicy,
+        resolvePolicy: () => this.#paintPolicy,
       });
-      this.cache = this.assetStore.cache;
+      this.#cache = this.#assetStore.cache;
     }
-    this.presentation = null;
-    this.host = null;
-    this.doc = doc;
-    this.font = null;
-    this.lastDrawList = null;
+    this.#presentation = null;
+    this.#host = null;
+    this.#doc = doc;
+    this.#font = null;
+    this.#lastDrawList = null;
   }
 
   /**
@@ -185,7 +235,7 @@ export class ClassicSurfaceRenderer {
    * @returns {any}
    */
   setEffectsHost(host) {
-    this.host = host;
+    this.#host = host;
   }
 
   /**
@@ -194,7 +244,7 @@ export class ClassicSurfaceRenderer {
    * @returns {any}
    */
   clearImageCache() {
-    if (this.assetStore && typeof this.assetStore.clear === 'function') this.assetStore.clear();
+    if (this.#assetStore && typeof this.#assetStore.clear === 'function') this.#assetStore.clear();
   }
 
   /** Alias of `clearImageCache` (host stacks call either name). */
@@ -213,8 +263,8 @@ export class ClassicSurfaceRenderer {
    * @returns {any}
    */
   loadImage(url, format, opts) {
-    if (!this.assetStore) return Promise.reject(new Error('renderer: asset store unavailable'));
-    return this.assetStore.loadImage(url, format, opts);
+    if (!this.#assetStore) return Promise.reject(new PackError('RENDERER_ERROR', 'renderer: asset store unavailable'));
+    return this.#assetStore.loadImage(url, format, opts);
   }
 
   /**
@@ -223,8 +273,8 @@ export class ClassicSurfaceRenderer {
    * @param {any} [fb]
    * @returns {any}
    */
-  createContextShim(fb = this.fb) {
-    return callFactory(this._createContextShim, fb);
+  createContextShim(fb = this.#fb) {
+    return callFactory(this.#_createContextShim, fb);
   }
 
   /**
@@ -236,9 +286,9 @@ export class ClassicSurfaceRenderer {
    * @returns {boolean}
    */
   installPresentation(layoutOrPresenter) {
-    if (this.presentation || !layoutOrPresenter) return false;
+    if (this.#presentation || !layoutOrPresenter) return false;
     const presenter = isDisplayLayout(layoutOrPresenter)
-      ? callFactory(this._createPresenter, this.canvas, layoutOrPresenter)
+      ? callFactory(this.#_createPresenter, this.#canvas, layoutOrPresenter)
       : layoutOrPresenter;
     if (!presenter) return false;
     if (this.#fallbackPresenter) {
@@ -246,7 +296,7 @@ export class ClassicSurfaceRenderer {
       this.#fallbackPresenter = null;
       if (typeof fallback.dispose === 'function') fallback.dispose();
     }
-    this.presentation = presenter;
+    this.#presentation = presenter;
     return true;
   }
 
@@ -270,7 +320,7 @@ export class ClassicSurfaceRenderer {
    * and a mutation after `dispose()` never presents.
    */
   schedulePresent() {
-    if (!this.canvas || this.#disposed) return;
+    if (!this.#canvas || this.#disposed) return;
     if (this.#presentBatchDepth > 0) {
       this.#presentDirty = true;
       return;
@@ -293,28 +343,28 @@ export class ClassicSurfaceRenderer {
    * `presentFb` / `present`, else as a one-shot blit to the canvas.
    * In coalesce mode (`coalescePresents === true`) the fallback is a
    * reusable presenter created lazily once via
-   * `this._createPresenter(this.canvas, null)` instead of a one-shot
+   * `this.#_createPresenter(this.#canvas, null)` instead of a one-shot
    * blit. Returns `false` once disposed.
    *
    * @returns {any}
    */
   present() {
     if (this.#disposed) return false;
-    const presentation = this.presentation;
+    const presentation = this.#presentation;
     if (presentation && typeof presentation.presentFb === 'function') {
-      return presentation.presentFb(this.fb);
+      return presentation.presentFb(this.#fb);
     }
     if (presentation && typeof presentation.present === 'function') {
       return presentation.present() ?? false;
     }
-    if (!this.canvas) return false;
+    if (!this.#canvas) return false;
     if (this.#coalescePresents) {
       if (!this.#fallbackPresenter) {
-        this.#fallbackPresenter = callFactory(this._createPresenter, this.canvas, null);
+        this.#fallbackPresenter = callFactory(this.#_createPresenter, this.#canvas, null);
       }
-      return this.#fallbackPresenter ? this.#fallbackPresenter.presentFb(this.fb) : false;
+      return this.#fallbackPresenter ? this.#fallbackPresenter.presentFb(this.#fb) : false;
     }
-    return presentFbToCanvas(this.fb, this.canvas);
+    return presentFbToCanvas(this.#fb, this.#canvas);
   }
 
   /** Idempotent teardown: dispose presenters, drop cache and snapshots. */
@@ -323,13 +373,13 @@ export class ClassicSurfaceRenderer {
     this.#disposed = true;
     this.#presentBatchDepth = 0;
     this.#presentDirty = false;
-    const presentation = this.presentation;
-    this.presentation = null;
+    const presentation = this.#presentation;
+    this.#presentation = null;
     if (presentation && typeof presentation.dispose === 'function') presentation.dispose();
     const fallback = this.#fallbackPresenter;
     this.#fallbackPresenter = null;
     if (fallback && typeof fallback.dispose === 'function') fallback.dispose();
-    if (this.assetStore && typeof this.assetStore.clear === 'function') this.assetStore.clear();
+    if (this.#assetStore && typeof this.#assetStore.clear === 'function') this.#assetStore.clear();
     this.#snapshots.clear();
   }
 
@@ -343,8 +393,8 @@ export class ClassicSurfaceRenderer {
    */
   captureSnapshot(key) {
     let snap = null;
-    if (typeof this.fb?.snapshotWords === 'function') snap = this.fb.snapshotWords();
-    else if (this.fb?.words && typeof this.fb.words.slice === 'function') snap = this.fb.words.slice();
+    if (typeof this.#fb?.snapshotWords === 'function') snap = this.#fb.snapshotWords();
+    else if (this.#fb?.words && typeof this.#fb.words.slice === 'function') snap = this.#fb.words.slice();
     else return null;
     this.#snapshots.set(key, snap);
     return snap;
@@ -361,13 +411,13 @@ export class ClassicSurfaceRenderer {
   restoreSnapshot(key) {
     const snap = this.#snapshots.get(key);
     if (!snap) return false;
-    if (typeof this.fb?.restoreWords === 'function') {
-      this.fb.restoreWords(snap);
+    if (typeof this.#fb?.restoreWords === 'function') {
+      this.#fb.restoreWords(snap);
       return true;
     }
-    if (this.fb?.words && typeof this.fb.words.set === 'function') {
-      this.fb.words.set(snap);
-      if (typeof this.fb.markDirty === 'function') this.fb.markDirty();
+    if (this.#fb?.words && typeof this.#fb.words.set === 'function') {
+      this.#fb.words.set(snap);
+      if (typeof this.#fb.markDirty === 'function') this.#fb.markDirty();
       return true;
     }
     return false;
@@ -405,22 +455,22 @@ export class ClassicSurfaceRenderer {
    * @returns {any}
    */
   setFont(font) {
-    this.font = font ?? null;
+    this.#font = font ?? null;
   }
 
   /**
    * Replay a draw-list IR (ops array or `{ ops }` envelope) on `fb`
    * (the live framebuffer by default) with `font` (the installed font
    * by default). Live-framebuffer runs are remembered as
-   * `this.lastDrawList`.
+   * `this.#lastDrawList`.
    *
    * @param {any} drawList
    * @param {{ font?: any, fb?: any }} [opts]
    * @returns {any}
    */
-  executeDrawList(drawList, { font = this.font, fb = this.fb } = {}) {
+  executeDrawList(drawList, { font = this.#font, fb = this.#fb } = {}) {
     const res = platformExecuteDrawList(fb, drawList, { font });
-    if (fb === this.fb) this.lastDrawList = drawList;
+    if (fb === this.#fb) this.#lastDrawList = drawList;
     return res;
   }
 
@@ -443,7 +493,7 @@ export class ClassicSurfaceRenderer {
    * @returns {any}
    */
   clear() {
-    this.fb.clear(0);
+    this.#fb.clear(0);
   }
 
   /**
@@ -460,8 +510,8 @@ export class ClassicSurfaceRenderer {
     const byteAlpha = alphaByte(alpha);
     for (const part of parts) {
       const source = images[part.image];
-      if (!source) throw new Error(`renderer: sprite part images[${part.image}] missing`);
-      this.fb.blitImage(source, Math.round(originX + part.x), Math.round(originY + part.y), {
+      if (!source) throw new PackError('RENDERER_ERROR', `renderer: sprite part images[${part.image}] missing`);
+      this.#fb.blitImage(source, Math.round(originX + part.x), Math.round(originY + part.y), {
         alpha: byteAlpha,
       });
     }
@@ -473,7 +523,7 @@ export class ClassicSurfaceRenderer {
    * @returns {any}
    */
   snapshotFb() {
-    return this.fb.clone();
+    return this.#fb.clone();
   }
 
   /**
@@ -483,7 +533,7 @@ export class ClassicSurfaceRenderer {
    * @returns {any}
    */
   restoreFb(snap) {
-    this.fb.copyFrom(snap);
+    this.#fb.copyFrom(snap);
   }
 
   /**
@@ -493,6 +543,6 @@ export class ClassicSurfaceRenderer {
    * @returns {any}
    */
   toRgb565Bytes(out) {
-    return this.fb.toRgb565LeBytes(out);
+    return this.#fb.toRgb565LeBytes(out);
   }
 }

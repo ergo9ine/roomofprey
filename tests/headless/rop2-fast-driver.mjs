@@ -248,7 +248,7 @@ export async function runFreshRoP2FastEnding(ctx, ending) {
   // quicksave record is (remaining ms @+0x1E2 = limit-accum, alarm bytes
   // @+0x1FA/1FB); loadTimer(remaining) re-arms it PAUSED and the first
   // room-idle tick resumes it (GameFrame_Process resume edge in
-  // RoP2GameSession.tick). The page pump runs idle frames between the
+  // Rop2GameSession.tick). The page pump runs idle frames between the
   // #rop2-qs-load click above and this #rop2-qs-save, so the browser export
   // is the SAME clock sampled later: elapsedMs up / remaining down by the
   // identical accrual, paused false. elapsedMs/paused/remaining are one

@@ -72,7 +72,7 @@ import {
  * @param {number} key
  * @returns {string}
  */
-export function roP2SecondaryKeyCode(key) {
+export function rop2SecondaryKeyCode(key) {
   if (key === -16) return 'cancel';
   if (key === -5 || key === 0x35) return 'ok';
   if (key === -1 || key === 0x32) return 'up';
@@ -227,7 +227,7 @@ export function optMenuTapOutcome(x, y, sel) {
  * @returns {SecondaryOutcome}
  */
 export function optMenuKeyVerdict(key, cursor, inGame = true) {
-  const k = roP2SecondaryKeyCode(key);
+  const k = rop2SecondaryKeyCode(key);
   if (k === 'cancel') return { action: 'clr' };
   // OK on row 7 opens NetMenu state 4 (@0x47a28..0x47a4c state-4 arm);
   // every other row is a no-op (OptMenu_KeyPressed @0x47804 table).
@@ -256,7 +256,7 @@ export function optMenuKeyVerdict(key, cursor, inGame = true) {
  */
 export function secondaryCursorShift(cursor, key, count) {
   if (!Number.isInteger(count) || count < 1) throw new RangeError(`rop2 secondary: count ${count}`);
-  const k = roP2SecondaryKeyCode(key);
+  const k = rop2SecondaryKeyCode(key);
   /** @type {Record<string, number>} */
   const shiftBy = { up: -1, down: 1, left: -1, right: 1 };
   const d = shiftBy[k] ?? 0;
@@ -391,9 +391,6 @@ export function quikSaveKeyOutcome(step, quickSaveState) {
  * @param {number} quickSaveState
  * @returns {{ closePopup: boolean, resume: string } | null}
  */
-export function quikSaveTapOutcome(step, quickSaveState) {
-  return quikSaveKeyOutcome(step, quickSaveState);
-}
 
 /* ---------------------------------------------------------- quit confirm -- */
 
@@ -507,7 +504,7 @@ export function helpBodyTouchAt(x, y, { policy = null } = {}) {
  * @returns {Record<string, any>}
  */
 export function helpKeyOutcome(key, section, page, maxPage) {
-  const k = roP2SecondaryKeyCode(key);
+  const k = rop2SecondaryKeyCode(key);
   if (k === 'left') return { action: 'section', section: (section - 1 + ROP2_HELPMENU.sections) % ROP2_HELPMENU.sections, page: 0 };
   if (k === 'right') return { action: 'section', section: (section + 1) % ROP2_HELPMENU.sections, page: 0 };
   if (k === 'up') return { action: 'page', page: page <= 0 ? maxPage : page - 1 };

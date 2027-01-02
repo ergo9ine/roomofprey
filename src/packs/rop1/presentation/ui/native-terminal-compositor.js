@@ -16,8 +16,8 @@
 import { applyAnchor } from '../../../../platform/primitives/anchors.js';
 import { paintNativeAlphaImage } from '../../../../platform/classic/native-alpha.js';
 
-export const TERMINAL_STAGE_W = 240;
-export const TERMINAL_STAGE_H = 400;
+const TERMINAL_STAGE_W = 240;
+const TERMINAL_STAGE_H = 400;
 
 function requireStageDocument() {
   if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
@@ -30,7 +30,7 @@ function requireStageDocument() {
  * resolved canvases from the caller's assets (renderer.loadImage cache);
  * no new asset loads happen here.
  */
-export function createTerminalStage(/** @type {any} */ renderer) {
+function createTerminalStage(/** @type {any} */ renderer) {
   requireStageDocument();
   const stage = document.createElement('canvas');
   stage.width = TERMINAL_STAGE_W;

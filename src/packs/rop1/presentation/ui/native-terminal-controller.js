@@ -23,7 +23,6 @@
  * - Cadence: host inherits gameTickMs; no private interval/fake clocks.
  */
 
-export const TERMINAL_WAITS = Object.freeze(['gameover', 'credits']);
 
 /** True when the snapshot wait owns the terminal canvas. */
 export function isTerminalWait(/** @type {any} */ wait) {
@@ -274,7 +273,6 @@ export function gameOverAssetGroups(/** @type {any} */ kind) {
 export const NETWORK_RETURN_SELECTION = 3;
 export const NETWORK_RETURN_BGM = 8;
 /** Exit return selection (original row4). */
-export const EXIT_RETURN_SELECTION = 4;
 
 /** True when a network intent is the exact consumed return-main. */
 export function isNetworkReturnMain(/** @type {any} */ intent, /** @type {any} */ { selection = NETWORK_RETURN_SELECTION, restoreBgm = NETWORK_RETURN_BGM } = {}) {

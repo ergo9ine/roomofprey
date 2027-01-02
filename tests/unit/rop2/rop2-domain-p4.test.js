@@ -30,7 +30,7 @@ import { collectionProcTick, collectionSelectTarget, grantNextCollectionReward, 
 import { FAIL_SWITCH, SUC_SWITCH } from '../../../src/packs/rop2/application/minigames/index.js';
 import { loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
 import { getSwitchProfile, ROP2_ITEM_SLOT_COUNT, setSwitchProfile } from '../../../src/packs/rop2/domain/state.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { collectionDetailTouch, collectionEndCellAt, collectionGalleryWindow, collectionKeywordCellAt, collectionPortraitAction, collectionProfileCellAt, collectionSubtitleTap, describeRoP2CollectionDraw, ROP2_COLLECTION_DSC, ROP2_COLLECTION_ENDMENU, ROP2_COLLECTION_GALLERY, ROP2_COLLECTION_SECTIONS, ROP2_KW_HUB_HEADER, ROP2_REWARD_POPUP, ROP2_SUBTITLE_ZONE, ROP2_TEXT_POPUP } from '../../../src/packs/rop2/presentation/render/collection.js';
 import { decodeRoP2Font, HFK_CELL_BYTES, isRoP2FontRenderable, isRoP2GlyphPayload, rop2Cp949GlyphBytes, rop2NativeGlyphBytes, rop2NormalizeHfkRows } from '../../../src/packs/rop2/presentation/render/font.js';
 import { createRoP2DrawBackState, describeRoP2MenuDraw, hfAnchorX, hfWidth, paintRoP2Menu, ROP2_DRAW_BACK, ROP2_LEAF_GEOMETRY, ROP2_MENU_GEOMETRY, ROP2_MENU_LCD, ROP2_TAB_COUNT, ROP2_TAB_KEYS, rop2DrawBackDraws, rop2DrawBackOpen, rop2DrawBackStep } from '../../../src/packs/rop2/presentation/render/menu.js';
@@ -1794,7 +1794,7 @@ test('rop2 op20: scene 92 launches Timing slot 8 and resolveMinigame sets the SU
   const scenario = loadRoP2Scenario(maps);
   const vmMaps = [...scenario.byScene.values()].map((s) => ({ ...s, id: s.sceneId, conditions: s.conditions, functions: s.functions, strings: s.strings }));
   const imgDim = new Map(); for (let i = 0; i < 47; i++) imgDim.set(i, { w: 300, h: 400 });
-  const session = new RoP2GameSession({ maps: vmMaps, sprites: [], imageDimensions: imgDim, gamePack: ROP2_PACK, clearCount: 0 });
+  const session = new Rop2GameSession({ maps: vmMaps, sprites: [], imageDimensions: imgDim, gamePack: ROP2_PACK, clearCount: 0 });
   session.loadMap(92);
   let guard = 0;
   while (guard < 600 && session.busy && session.wait !== 'minigame') {
@@ -2148,7 +2148,7 @@ test('mapnav: op46 arm @0x3f084 stores _mapToLoad and stops the pump with 0', ()
 // ---- 6. DEFECT PINS (green: current wrong behaviour + fix-means) ----
 
 function newRop2Session() {
-  return new RoP2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
+  return new Rop2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
 }
 
 // Minimal two-room rig for the N1/N2 drain proofs (empty entry chunks decode
@@ -2159,7 +2159,7 @@ function newNavSession(startMap) {
     conditions: { chunks: [{ id: 0, hex: '' }] }, functions: { chunks: [] },
     strings: { entries: [] },
   });
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps: [mk(5), mk(6)], sprites: [],
     imageDimensions: new Map([[1, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
@@ -2687,7 +2687,7 @@ function createSession() {
     },
   ];
   const dims = new Map([[0, { w: 275, h: 206 }], [1, { w: 275, h: 206 }], [5, { w: 275, h: 206 }]]);
-  return new RoP2GameSession({ maps, sprites: [], imageDimensions: dims, gamePack: ROP2_PACK, clearCount: 0 });
+  return new Rop2GameSession({ maps, sprites: [], imageDimensions: dims, gamePack: ROP2_PACK, clearCount: 0 });
 }
 
 test('S01-07: op46 scene transition installs loader frame on frame 1, enters destination on frame 2', () => {
@@ -3534,7 +3534,7 @@ test('S06-06: GameMenu_drawBack @0x47fd4 animation is driven by continuous MainF
 });
 
 test('S06-06: title Options owner advances continuous MainFrame counter across rop2GameSlice calls', () => {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
   });
   const canvas = { width: 240, height: 400, dataset: {} };

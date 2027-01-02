@@ -6,6 +6,7 @@ import { canStartNewCycle, createProfile, exportProfile, getSwitchEnd, importPro
 import { decodeFunctionChunk } from '../../../src/platform/classic/script.js';
 import { createGameState, getSwitchEvent, initUseData, insertItem, setUseChar, setUseItemSlot } from '../../../src/platform/classic/state.js';
 import { CHECKPOINT_VERSION, GameHaltError, GameSession, isWorldPointInDisplayedMap, isWorldPointOnMap, TITLE_INITIAL } from '../../../src/packs/rop1/application/vm.js';
+import { _shouldStopSkipWhenCleared as _shouldStopSkipWhenClearedImpl } from '../../../src/packs/rop1/application/vm/lifecycle.js';
 import { STRICT_ORIGINAL_POLICY } from '../../../src/packs/rop1/domain/patches/policy.js';
 import { slateBoxRect, slateHitFromPoint } from '../../../src/packs/rop1/domain/minigames/slate.js';
 import { paintSteamImageAlpha } from '../../../src/packs/rop1/domain/minigames/steam.js';
@@ -264,7 +265,7 @@ function fixture(hex, pack = 1) {
 }
 
 function disableReentryHold(session) {
-  const body = GameSession.prototype._shouldStopSkipWhenCleared.toString();
+  const body = _shouldStopSkipWhenClearedImpl.toString();
   const guard = 'return this.gamePack.id === 1 && guard > 1;';
   assert.equal(body.split(guard).length, 2, 'Changed product seam requires reviewing this negative control');
   // Instance-only negative control disabling ONLY the Pack-1 reentry hold hook

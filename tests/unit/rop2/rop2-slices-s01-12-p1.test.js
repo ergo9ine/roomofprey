@@ -15,7 +15,7 @@ import { createRop2WorldInputHost } from '../../../src/packs/rop2/adapters/world
 import { setRoP2FrameSliceMs } from '../../../src/packs/rop2/domain/cadence.js';
 import { backgroundName, decodeRoP2Function, decodeRoP2FunctionBytes, loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
 import { getSwitchSelect } from '../../../src/packs/rop2/domain/state.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { describeRoP2MenuDraw } from '../../../src/packs/rop2/presentation/render/menu.js';
 import { paintRoP2Minigame as realPaintRoP2Minigame } from '../../../src/packs/rop2/presentation/render/minigame.js';
 import { describeRoP2SelectDraw, rop2SelectGeometryFromTexts } from '../../../src/packs/rop2/presentation/render/select.js';
@@ -1087,7 +1087,7 @@ function createShippedSession() {
     functions: s.functions,
     strings: s.strings,
   }));
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions,
@@ -1587,7 +1587,7 @@ test('S01-V01 native words: GameFrame_HideNotify calls GameFrame_PlaytimePause t
 });
 
 test('S01-V01 host production route: idle app-hide folds chapter timer at fresh clock sample after playtime fold', () => {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -2607,7 +2607,7 @@ async function flushMicrotasks(turns = 12) {
 }
 
 function createEventHideHarness({ sceneId, startClock = 1000 }) {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions: imgDims,
@@ -3375,7 +3375,7 @@ async function flushMicrotasks(turns = 12) {
 }
 
 function createRoomPollHarness({ sceneId = 24, startClock = 1000 } = {}) {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions: imgDims,

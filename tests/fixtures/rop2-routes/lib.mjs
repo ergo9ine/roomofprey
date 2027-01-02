@@ -1,8 +1,8 @@
 /** RoP2 model-replay harness — shared library (ANALYSIS ONLY, model evidence).
  *
  * Mirrors RoP1's `routes/_replay.mjs` + `explorer/lib.mjs` approach but for the
- * RoP2 VM (`src/game/rop2/vm-rop2.js`). It drives a `RoP2GameSession` through
- * ONLY the legal facade (public GameSession/RoP2GameSession methods):
+ * RoP2 VM (`src/game/rop2/vm-rop2.js`). It drives a `Rop2GameSession` through
+ * ONLY the legal facade (public GameSession/Rop2GameSession methods):
  *   - `loadMap(sceneId)` — pack map/scene entry (boot.js `drainOpening` uses it;
  *     it is the public facade, NOT a direct switch write).
  *   - `dispatchEvent(triggerType, eventId)` / `inspect(eventId)` — native
@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import { loadRoP2Scenario, decodeRoP2Function } from '../../../src/packs/rop2/domain/scenario.js';
 import { parseRoP2ConditionChunk } from '../../../src/packs/rop2/domain/cond.js';
 import { ROP2_GEOMETRY, CONDITION_NAMES_ROP2 } from '../../../src/packs/rop2/domain/opcode.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { getSwitchEvent } from '../../../src/platform/classic/state.js';
 import { ROP2_PACK } from '../../../src/game/registry.js';
 import { MAPS_FILE, MANIFEST_FILE, ROOM_DIMS_FILE } from './chain-paths.mjs';
@@ -62,7 +62,7 @@ export function loadWorld() {
 
 /** Fresh RoP2 session (persistent profile starts empty). */
 export function newSession(world) {
-  return new RoP2GameSession({
+  return new Rop2GameSession({
     maps: world.maps, sprites: [], imageDimensions: world.dims, gamePack: ROP2_PACK, clearCount: 0,
   });
 }
@@ -117,7 +117,7 @@ export function startGame(session) {
  * objects, which are re-wrapped here).
  */
 export function cloneSession(session) {
-  const copy = new RoP2GameSession({
+  const copy = new Rop2GameSession({
     maps: [...session.mapsById.values()], sprites: [], imageDimensions: session.imageDims,
     gamePack: session.gamePack, clearCount: session.game.clearCount,
   });

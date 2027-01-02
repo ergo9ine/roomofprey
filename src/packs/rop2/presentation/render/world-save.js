@@ -71,7 +71,7 @@ export function rop2WorldSavePopupGeom(lcdW, lcdH, rows = ROP2_WORLD_SAVE_POPUP.
  * @param {number} lcdH
  * @returns {{x: number, y: number, w: number, h: number, style: number, alphaPct: number}}
  */
-export function rop2WorldSaveBannerGeom(lcdW, lcdH) {
+function rop2WorldSaveBannerGeom(lcdW, lcdH) {
   if (!Number.isInteger(lcdW) || !Number.isInteger(lcdH) || lcdW <= 0 || lcdH <= 0) {
     throw new RangeError(`rop2 world save banner: live lcd words required, got ${String(lcdW)}x${String(lcdH)}`);
   }

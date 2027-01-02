@@ -5,11 +5,11 @@ import { GameSession } from '../../../src/packs/rop1/application/vm.js';
 import { advanceAudio, initialAudioState } from '../../../src/packs/rop2/application/audio.js';
 import { createRoP2Boot } from '../../../src/packs/rop2/adapters/boot.js';
 import { ROP2_ACQ } from '../../../src/packs/rop2/presentation/render/acquisition.js';
-import { createRoP2CreditsState, describeRoP2CreditsDraw, ROP2_CREDITS_ART, ROP2_CREDITS_TIMING, roP2CreditsKeyPress, rop2CreditsStateAt, rop2CreditsThreshold, stepRoP2Credits } from '../../../src/packs/rop2/presentation/render/credits.js';
+import { createRoP2CreditsState, describeRoP2CreditsDraw, ROP2_CREDITS_ART, ROP2_CREDITS_TIMING, rop2CreditsKeyPress, rop2CreditsStateAt, rop2CreditsThreshold, stepRoP2Credits } from '../../../src/packs/rop2/presentation/render/credits.js';
 import { ROP2_ENDING_TITLE, rop2GameOverDestination } from '../../../src/packs/rop2/presentation/render/game-over.js';
 import { dmFillRectAlphaRGB, dmFillRoundRectRGB, rop2ArrayFb565, rop2Expand565 } from '../../../src/packs/rop2/presentation/render/prim565.js';
 import { rope2LineCount } from '../../../src/packs/rop2/presentation/render/text.js';
-import { describeRoP2TitleDraw, ROP2_MAIN_MENU_MOTION, ROP2_MAIN_MENU_ORDER, ROP2_MAIN_MENU_ROWS, ROP2_MAIN_MENU_X, ROP2_MAIN_MENU_Y, ROP2_TITLE_ART, ROP2_TITLE_LCD, ROP2_TITLE_MOTIONS, ROP2_TITLE_OVERLAYS, ROP2_TITLE_TICK, roP2TitleTap, stepRoP2Title } from '../../../src/packs/rop2/presentation/render/title.js';
+import { describeRoP2TitleDraw, ROP2_MAIN_MENU_MOTION, ROP2_MAIN_MENU_ORDER, ROP2_MAIN_MENU_ROWS, ROP2_MAIN_MENU_X, ROP2_MAIN_MENU_Y, ROP2_TITLE_ART, ROP2_TITLE_LCD, ROP2_TITLE_MOTIONS, ROP2_TITLE_OVERLAYS, ROP2_TITLE_TICK, rop2TitleTap, stepRoP2Title } from '../../../src/packs/rop2/presentation/render/title.js';
 import { advanceRoP3Audio, initialRoP3AudioState } from '../../../src/packs/rop3/application/audio-policy.js';
 import { createRoP3Boot } from '../../../src/packs/rop3/adapters/boot.js';
 import { createRoP3CreditsState, describeRoP3CreditsDraw, ROP3_CREDITS_ART, ROP3_CREDITS_EM, ROP3_CREDITS_TIMING, rop3CreditsThreshold, stepRoP3Credits } from '../../../src/packs/rop3/presentation/render/credits.js';
@@ -132,9 +132,9 @@ test('pack2 native prompts: idle-only red prompt + PRESS + v.1.0.1 + grade badge
 });
 
 test('pack2 native title input: ANY tap, NO gate; mot1->exit, mot0->idle, else menu now', () => {
-  assert.deepEqual(roP2TitleTap({ mot: 1, frm: 0, cell: 0 }).state, { mot: 2, frm: 0, cell: 0 }); // @0x38628
-  assert.deepEqual(roP2TitleTap({ mot: 0, frm: 3, cell: 5 }).state, { mot: 1, frm: 0, cell: 0 }); // @0x3861c
-  assert.equal(roP2TitleTap({ mot: 2, frm: 0, cell: 3 }).event, 'to-menu'); // @0x3860c release + loadWhat 5
+  assert.deepEqual(rop2TitleTap({ mot: 1, frm: 0, cell: 0 }).state, { mot: 2, frm: 0, cell: 0 }); // @0x38628
+  assert.deepEqual(rop2TitleTap({ mot: 0, frm: 3, cell: 5 }).state, { mot: 1, frm: 0, cell: 0 }); // @0x3861c
+  assert.equal(rop2TitleTap({ mot: 2, frm: 0, cell: 3 }).event, 'to-menu'); // @0x3860c release + loadWhat 5
 });
 
 test('pack2 native main-menu numbers are pack-2-shaped (ORDER/X/Y @0x8d49c/4c4/b0)', () => {
@@ -809,7 +809,7 @@ test('pack2 advance rule matches pack1 cadence but a different threshold and per
   assert.equal(ROP2_CREDITS_TIMING.textColor, '#ffffff');
   const st = createRoP2CreditsState({ text: content2.textBanks['t/T_S'].entries[0] });
   assert.equal(stepRoP2Credits(st).state.scrollY, 397);
-  const keyed = roP2CreditsKeyPress(stepRoP2Credits(st).state).state;
+  const keyed = rop2CreditsKeyPress(stepRoP2Credits(st).state).state;
   const f2 = stepRoP2Credits(keyed).state;
   assert.equal(f2.step, 3, 'impulse consumed after one frame, never permanent turbo');
   assert.equal(f2.progress, 1 + 5);

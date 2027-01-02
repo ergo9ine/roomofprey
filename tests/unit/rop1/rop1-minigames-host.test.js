@@ -5,7 +5,7 @@ import { GameSession } from '../../../src/packs/rop1/application/vm.js';
 import { createMiniGame } from '../../../src/packs/rop1/presentation/minigames/index.js';
 import { wallKeyAction, wallMove } from '../../../src/packs/rop1/domain/minigames/input.js';
 import { mountMiniGame } from '../../../src/packs/rop1/presentation/minigames/view.js';
-import { roP2SecondaryKeyCode } from '../../../src/packs/rop2/presentation/ui/secondary.js';
+import { rop2SecondaryKeyCode } from '../../../src/packs/rop2/presentation/ui/secondary.js';
 import { cursorDirForKey, ROP3_KEYS } from '../../../src/packs/rop3/presentation/ui/frames.js';
 import { createNativeChoice } from '../../../src/packs/rop1/presentation/ui/native-choice.js';
 import { createNativeTitleMenu, keyForEvent } from '../../../src/packs/rop1/presentation/ui/native-title-menu.js';
@@ -244,11 +244,11 @@ test('Internal native codes preserve native semantics untouched', () => {
   choice.handleKey(-2); // native down wraps 1 -> 0
   assert.equal(choice.snapshot().selection, 0, 'native key code -2 is DOWN');
 
-  // Pack 2 roP2SecondaryKeyCode: internal native table (-1 / 0x32 UP, -2 / 0x38 DOWN)
-  assert.equal(roP2SecondaryKeyCode(-1), 'up');
-  assert.equal(roP2SecondaryKeyCode(0x32), 'up');
-  assert.equal(roP2SecondaryKeyCode(-2), 'down');
-  assert.equal(roP2SecondaryKeyCode(0x38), 'down');
+  // Pack 2 rop2SecondaryKeyCode: internal native table (-1 / 0x32 UP, -2 / 0x38 DOWN)
+  assert.equal(rop2SecondaryKeyCode(-1), 'up');
+  assert.equal(rop2SecondaryKeyCode(0x32), 'up');
+  assert.equal(rop2SecondaryKeyCode(-2), 'down');
+  assert.equal(rop2SecondaryKeyCode(0x38), 'down');
 
   // Pack 3 ROP3_KEYS & cursorDirForKey: internal native tables
   assert.equal(ROP3_KEYS.UP, -1);

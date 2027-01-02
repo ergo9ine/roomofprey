@@ -35,9 +35,9 @@ import {
   SPLASH_MOBILE_Y,
 } from '../ui/native-startup-splash.js';
 
-export const SPLASH_LOGICAL_W = 240;
-export const SPLASH_LOGICAL_H = 400;
-export const SPLASH_BACKGROUND = '#ffffff';
+const SPLASH_LOGICAL_W = 240;
+const SPLASH_LOGICAL_H = 400;
+const SPLASH_BACKGROUND = '#ffffff';
 
 /**
  * Frozen draw plan for one splash frame (positions + anchor + sizes).

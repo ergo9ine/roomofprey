@@ -16,10 +16,10 @@ import { optionIntents } from '../../../src/packs/rop2/domain/options.js';
 import { decodeRunSave, ITEM_SAVE_BYTES, RUN_SAVE_BYTES } from '../../../src/packs/rop2/domain/saves.js';
 import { decodeRoP2Function, loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
 import { CHAR_ROSTER_IDS, getSwitchPassChar } from '../../../src/packs/rop2/domain/state.js';
-import { ROP2_FUNCTION_ROUTES, RoP2GameSession as __imp_1_RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { ROP2_FUNCTION_ROUTES, Rop2GameSession as __imp_1_RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { rop2CreditsThreshold } from '../../../src/packs/rop2/presentation/render/credits.js';
 import { HFK_CELL_BYTES, isRoP2GlyphPayload, ROP2_GLYPHS_EXTRACTOR_VERSION, rop2NormalizeHfkRows } from '../../../src/packs/rop2/presentation/render/font.js';
-import { advanceRoP2GameOver, createRoP2GameOverState, paintRoP2GameOverPlan, ROP2_ENDING_GALLERY as __imp_7_ROP2_ENDING_GALLERY, ROP2_ENDING_TITLE as __imp_6_ROP2_ENDING_TITLE, ROP2_GAMEOVER_ART, ROP2_GAMEOVER_INPUT, ROP2_GAMEOVER_LCD, ROP2_GAMEOVER_MODAL as __imp_4_ROP2_GAMEOVER_MODAL, ROP2_GAMEOVER_MOSAIC, ROP2_GAMEOVER_REWIND as __imp_5_ROP2_GAMEOVER_REWIND, ROP2_GAMEOVER_TIMING as __imp_3_ROP2_GAMEOVER_TIMING, ROP2_TERMINAL_FAMILIES as __imp_8_ROP2_TERMINAL_FAMILIES, rop2EndingBit as __imp_9_rop2EndingBit, rop2GameOverDestination as __imp_10_rop2GameOverDestination, roP2GameOverKeyPress, rop2GameOverPlanAt, roP2GameOverRenderFrame, rop2GameOverStateAt, validateRoP2GameOverAssets } from '../../../src/packs/rop2/presentation/render/game-over.js';
+import { advanceRoP2GameOver, createRoP2GameOverState, paintRoP2GameOverPlan, ROP2_ENDING_GALLERY as __imp_7_ROP2_ENDING_GALLERY, ROP2_ENDING_TITLE as __imp_6_ROP2_ENDING_TITLE, ROP2_GAMEOVER_ART, ROP2_GAMEOVER_INPUT, ROP2_GAMEOVER_LCD, ROP2_GAMEOVER_MODAL as __imp_4_ROP2_GAMEOVER_MODAL, ROP2_GAMEOVER_MOSAIC, ROP2_GAMEOVER_REWIND as __imp_5_ROP2_GAMEOVER_REWIND, ROP2_GAMEOVER_TIMING as __imp_3_ROP2_GAMEOVER_TIMING, ROP2_TERMINAL_FAMILIES as __imp_8_ROP2_TERMINAL_FAMILIES, rop2EndingBit as __imp_9_rop2EndingBit, rop2GameOverDestination as __imp_10_rop2GameOverDestination, rop2GameOverKeyPress, rop2GameOverPlanAt, rop2GameOverRenderFrame, rop2GameOverStateAt, validateRoP2GameOverAssets } from '../../../src/packs/rop2/presentation/render/game-over.js';
 import { rop2SelectTimerValue } from '../../../src/packs/rop2/domain/select-rules.js';
 import { drawSpriteCell, getMaxFrame, parseSpriteRecord } from '../../../src/packs/rop2/presentation/render/sprite.js';
 import { layoutRoP2Text } from '../../../src/packs/rop2/presentation/render/text.js';
@@ -133,7 +133,7 @@ test('embedded routes are frozen VERIFIED-MODEL plans within the legal verb scop
       // G1/G5/G6/G7: the frozen action vocabulary is the legal verb set —
       // opening, loader enter, dispatch, and the in-engine navigation verbs
       // (door/edge/mix/use/DISASSEMBLE). G7 adds the character-switch verb
-      // `charMenu` = RoP2GameSession.charMenuSelect (src/game/rop2/vm-rop2.js),
+      // `charMenu` = Rop2GameSession.charMenuSelect (src/game/rop2/vm-rop2.js),
       // the harness facade routeCharMenu (boot.js) driving the native CharSelMenu
       // OK @0x2ffdc -> GameData_setUseChar @0x400d0 (cond 6 reads the item-use
       // ACTOR _useData+3 @0xa1613). The timer pass adds the honest
@@ -808,7 +808,7 @@ test('rop2 served atlas staleness: source hash + extractor version match the raw
 
 // --- tests/rop2-func-semantics.test.js ---
 await __suiteDescribe("rop2-func-semantics", async () => {
-  const RoP2GameSession = __imp_1_RoP2GameSession;
+  const Rop2GameSession = __imp_1_RoP2GameSession;
   const ROP2_PACK = __imp_0_ROP2_PACK;
 /** RoP2 FUNCTION-opcode semantics lock — the op18/19/21/23 determination.
  *
@@ -839,7 +839,7 @@ await __suiteDescribe("rop2-func-semantics", async () => {
  *     NOT a 0..9 minigame slot); op19 is width 0 (no operand, the OFF signal).
  *
  *  No browser, no fixtures touched: predicates/opcodes are driven through the
- *  real `RoP2GameSession` over the real RoP2 corpus.
+ *  real `Rop2GameSession` over the real RoP2 corpus.
  */
 
 
@@ -880,7 +880,7 @@ function buildSessionMaps(json) {
   return { scenario, maps };
 }
 function freshSession(maps) {
-  return new RoP2GameSession({ maps, sprites: [], imageDimensions: buildImageDimensions(), gamePack: ROP2_PACK, clearCount: 0 });
+  return new Rop2GameSession({ maps, sprites: [], imageDimensions: buildImageDimensions(), gamePack: ROP2_PACK, clearCount: 0 });
 }
 /** Run one opcode against a real session directly through execute(). */
 function run(session, opcode, operands) {
@@ -1128,7 +1128,7 @@ await __suiteDescribe("rop2-g5-routes", async () => {
  * Runs every frozen VERIFIED-MODEL route in `tests/fixtures/rop2-routes` (the
  * tracked route chain — FAILS, never skips, when the fixtures are missing)
  * through
- * the self-checking replayer (`_replay.mjs`: fresh RoP2GameSession, legal
+ * the self-checking replayer (`_replay.mjs`: fresh Rop2GameSession, legal
  * facades only, full per-step bank oracles + terminal + 4-byte profile bit).
  * The G5 headline assertions: endings 16 and 19 — dead-blocked while the
  * merged item-cursor writer (QuickMenu_MergeDisasmSuc @0x6f6f0 ->
@@ -1435,7 +1435,7 @@ const {
   rop2GameOverDestination,
 } = await import("../../../src/packs/rop2/presentation/render/game-over.js");
 const { ROP2_PACK } = await import("../../../src/game/registry.js");
-const { RoP2GameSession } = await import("../../../src/packs/rop2/application/vm.js");
+const { Rop2GameSession } = await import("../../../src/packs/rop2/application/vm.js");
 
 /* ---- 1. gameover kind dispatch: there is NO kind table; 5 states, one screen ---- */
 
@@ -1612,7 +1612,7 @@ test('FIXED D2 (move-back-means line): non-rewind op15 ids resume the script, ne
   // arm ends `mov r0,#0` @0x3ebcc and yields) resumes through resolveGameOver
   // with no loader call, no halt.
   for (const id of [0, 2, 10, 13, 22, 24, 27]) {
-    const s = new RoP2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
+    const s = new Rop2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
     s.funcQueue = [{ id: 7, pc: 1, instructions: [{ opcode: 15, offset: 0, operands: [id] }, { opcode: 40, offset: 1, operands: [] }] }];
     s.wait = 'gameover';
     s.pendingRequest = { type: 'gameover', id };
@@ -1754,7 +1754,7 @@ test('timing table pinned: limits 14/10/30/0/0, frames 15/11/31, preModal 57 (Ga
 });
 
 test('background ops: black fill then FOUR IMG_GOV blits at cited anchors, NO re-centring (0x43830-0x43a18)', () => {
-  const plan = roP2GameOverRenderFrame(createRoP2GameOverState(7), { texts });
+  const plan = rop2GameOverRenderFrame(createRoP2GameOverState(7), { texts });
   const fill = plan.draws[0];
   const mosaic = plan.draws.slice(1, 5);
   assert.equal(plan.draws[5].kind, 'logo');
@@ -1829,7 +1829,7 @@ test('machine run: exactly 57 frames to modal-open, state 3 never self-advances,
   let openedAt = null;
   let lastPhase = null;
   for (;;) {
-    const shown = roP2GameOverRenderFrame(st, { texts });
+    const shown = rop2GameOverRenderFrame(st, { texts });
     lastPhase = shown.phase;
     const wasSavedFrame = st.state === 3 && st.saveStep === 1; // key can only land after the 'saved' frame
     rendered += 1;
@@ -1837,7 +1837,7 @@ test('machine run: exactly 57 frames to modal-open, state 3 never self-advances,
     st = r.state;
     events.push(...r.events);
     if (openedAt === null && r.events.includes('modal-open')) openedAt = rendered;
-    if (wasSavedFrame) ({ state: st } = roP2GameOverKeyPress(st));
+    if (wasSavedFrame) ({ state: st } = rop2GameOverKeyPress(st));
     if (st.freed) break;
     assert.ok(rendered < 200, 'runaway');
   }
@@ -1857,15 +1857,15 @@ test('state 3 waits forever with no key: frames 57..200 keep painting the notice
 
 test('dismissal rule + destination: keys inert pre-step-1; rewind map 15/loadWhat 4 ONLY for ids 3..9 (0x43758-0x43788)', () => {
   const early = createRoP2GameOverState(5);
-  assert.equal(roP2GameOverKeyPress(early).accepted, false); // s0 — EventMgr_KeyPressed 0x3d2cc inert
+  assert.equal(rop2GameOverKeyPress(early).accepted, false); // s0 — EventMgr_KeyPressed 0x3d2cc inert
   const saving = rop2GameOverStateAt(5, 57);
-  assert.equal(roP2GameOverKeyPress(saving).accepted, false); // saveStep 3 — 0x45aa4 cmp #1 bne
+  assert.equal(rop2GameOverKeyPress(saving).accepted, false); // saveStep 3 — 0x45aa4 cmp #1 bne
   const saving2 = rop2GameOverStateAt(5, 58);
   assert.equal(saving2.saveStep, 2);
-  assert.equal(roP2GameOverKeyPress(saving2).accepted, false); // saveStep 2 — 0x45aa4 cmp #1 bne
+  assert.equal(rop2GameOverKeyPress(saving2).accepted, false); // saveStep 2 — 0x45aa4 cmp #1 bne
   const saved = rop2GameOverStateAt(5, 59);
   assert.equal(saved.saveStep, 1);
-  const { state: dismissed, accepted } = roP2GameOverKeyPress(saved);
+  const { state: dismissed, accepted } = rop2GameOverKeyPress(saved);
   assert.equal(accepted, true);
   assert.equal(dismissed.state, 4);
   assert.equal(ROP2_GAMEOVER_INPUT.inertWhileActive, true);
@@ -1893,10 +1893,10 @@ test('ending-title + gallery bindings: catalog column + getters named, nothing d
   // host-supplied title rides as receipt data, never as a draw op:
   const row = contentJson.endings.find((r) => r.id === 7);
   assert.equal(row.title, '엘리베이터 액션'); // the very string the debug line leaked
-  const plan = roP2GameOverRenderFrame(createRoP2GameOverState(7), { texts: null, endingTitle: { id: 7, title: row.title } });
+  const plan = rop2GameOverRenderFrame(createRoP2GameOverState(7), { texts: null, endingTitle: { id: 7, title: row.title } });
   assert.equal(plan.endingTitle.title, row.title);
   assert.equal(plan.draws.some((d) => d.kind === 'ending-title'), false);
-  assert.throws(() => roP2GameOverRenderFrame(rop2GameOverStateAt(7, 60)), /host must supply texts/);
+  assert.throws(() => rop2GameOverRenderFrame(rop2GameOverStateAt(7, 60)), /host must supply texts/);
   // gallery bank (0x40c80): byte/mask + ids 0..29 only
   assert.deepEqual(rop2EndingBit(25), { byte: 3, mask: 2 }); // 25 = 3*8 + 1 → byte 3, bit 1
   assert.deepEqual(rop2EndingBit(24), { byte: 3, mask: 1 });
@@ -1909,8 +1909,8 @@ test('ending-title + gallery bindings: catalog column + getters named, nothing d
 });
 
 test('validator fails closed on malformed art bindings — never paints nothing silently', () => withStrictOriginalRoP2(() => {
-  const logoPlan = roP2GameOverRenderFrame(rop2GameOverStateAt(7, 41), { texts }); // fill + mosaic + logo + fade
-  const noticePlan = roP2GameOverRenderFrame(rop2GameOverStateAt(7, 58), { texts }); // + popup text (needs the font)
+  const logoPlan = rop2GameOverRenderFrame(rop2GameOverStateAt(7, 41), { texts }); // fill + mosaic + logo + fade
+  const noticePlan = rop2GameOverRenderFrame(rop2GameOverStateAt(7, 58), { texts }); // + popup text (needs the font)
   assert.equal(validateRoP2GameOverAssets(logoPlan, fakeAssets()), true);
   assert.equal(validateRoP2GameOverAssets(noticePlan, fakeAssets()), true);
   assert.throws(() => validateRoP2GameOverAssets(logoPlan, fakeAssets({ banks: { GOV: [] } })), /i\/IMG_GOV\[0\]/);
@@ -1940,7 +1940,7 @@ test('painter replays a full run against a 2D context: op order, flips, fade alp
     putImageData(d, x, y) { calls.push(['putImageData', x, y, d.width, d.height, [d.data[0], d.data[1], d.data[2]], d]); },
   };
   const assets = fakeAssets();
-  const fade = roP2GameOverRenderFrame(rop2GameOverStateAt(7, 41), { texts });
+  const fade = rop2GameOverRenderFrame(rop2GameOverStateAt(7, 41), { texts });
   const audit = paintRoP2GameOverPlan(ctx, fade, assets);
   assert.equal(audit.ops[0].kind, 'fill');
   assert.deepEqual(audit.ops.slice(1, 5).map((o) => [o.x, o.y, o.flip]), [[59, 119, 0x10], [181, 119, 8], [59, 281, 4], [181, 281, 12]]);
@@ -1970,7 +1970,7 @@ test('painter replays a full run against a 2D context: op order, flips, fade alp
   const parts = audit.ops.find((o) => o.kind === 'logo');
   assert.ok(parts.parts > 0, 'logo cell 4 draws its glyph parts');
   calls.length = 0;
-  const notice = roP2GameOverRenderFrame(rop2GameOverStateAt(7, 58), { texts });
+  const notice = rop2GameOverRenderFrame(rop2GameOverStateAt(7, 58), { texts });
   paintRoP2GameOverPlan(ctx, notice, assets);
   const popPut = calls.find((c) => c[0] === 'putImageData' && c[1] === 0 && c[2] === 177 && c[3] === 240 && c[4] === 40);
   assert.ok(popPut, 'popup style-1 batched frame (0,177,240,40) covering edges + body band');
@@ -1991,11 +1991,11 @@ test('painter replays a full run against a 2D context: op order, flips, fade alp
   assert.deepEqual(popRowRgb(39), lerp80(0x898989), 'popup bottom edge at y=216');
   assert.ok(calls.some((c) => c[0] === 'drawImage' && c[1] === 122 && c[2] === 162), 'IMG_GOV blitted');
   const freed = { ...createRoP2GameOverState(7), freed: true };
-  assert.throws(() => roP2GameOverRenderFrame(freed, { texts }), /freed gameover state/);
+  assert.throws(() => rop2GameOverRenderFrame(freed, { texts }), /freed gameover state/);
 }));
 
 test('ALPHA DOMAIN guard: the fade op is a PERCENT slot (DM_FillRectAlphaRGB @0x33d14) — painter resolves alphaPct/100, validator rejects a byte, guard rejects the old /255 shape', () => withStrictOriginalRoP2(() => {
-  const plan = roP2GameOverRenderFrame(rop2GameOverStateAt(7, 56), { texts }); // fade 90 PERCENT
+  const plan = rop2GameOverRenderFrame(rop2GameOverStateAt(7, 56), { texts }); // fade 90 PERCENT
   const fadeOp = plan.draws.find((d) => d.kind === 'fade');
   assert.equal(fadeOp.alphaPct, 90);
   assert.equal(assertAlphaPct(fadeOp.alphaPct), 0.9); // 90/100, NOT 90/255 = 0.353
@@ -2052,7 +2052,7 @@ await __suiteDescribe("rop2-host-adapters", async () => {
   const createRoP2TitleAdapter = __imp_11_createRoP2TitleAdapter;
   const createRoP2GameOverAdapter = __imp_12_createRoP2GameOverAdapter;
   const ROP2_GAMEOVER_TIMING = __imp_3_ROP2_GAMEOVER_TIMING;
-  const RoP2GameSession = __imp_1_RoP2GameSession;
+  const Rop2GameSession = __imp_1_RoP2GameSession;
   const ROP2_PACK = __imp_0_ROP2_PACK;
 /** RoP2 HOST ADAPTER tests — drives every adapter in src/ui/rop2/host/ with a
  *  fake ctx (no DOM, no Web Audio, no localStorage): the paint op sequence
@@ -2182,7 +2182,7 @@ test('title adapter: motion loop, exit handoff, two-tap gates and dataset mirror
   assert.equal(adapter.mount(), true);
   assert.equal(published.rop2TitlePhase, 'title');
 
-  // intro taps skip to idle, exit taps hand to the menu (roP2TitleTap).
+  // intro taps skip to idle, exit taps hand to the menu (rop2TitleTap).
   assert.equal(adapter.handlePointer(120, 200), 'title-idle'); // intro -> idle
   assert.equal(adapter.status().mot, 'idle');
   assert.equal(adapter.handlePointer(120, 200), 'title-exit'); // idle -> exit
@@ -2388,7 +2388,7 @@ test('acquisition adapter: popup plan, blink gate and blocking dismissal', () =>
 });
 
 function createRealHostSliceHarness(initialGameFrameCount = 8) {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });

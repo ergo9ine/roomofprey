@@ -8,7 +8,7 @@ import { createRoP2Boot } from '../../../src/packs/rop2/adapters/boot.js';
 import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
 import { decodeOptionSave, encodeOptionSave, OPTION_SAVE_BYTES } from '../../../src/packs/rop2/domain/saves.js';
 import { loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { createEvtSprResolver } from '../../../src/packs/rop2/presentation/render/effects.js';
 import { drawSpriteCell, parseSpriteRecord } from '../../../src/packs/rop2/presentation/render/sprite.js';
 import { describeRoP2MainMenuDraw, describeRoP2MenuFrameBackDraw, describeRoP2TitleDraw, ROP2_MAIN_MENU_MOTION, ROP2_MAIN_MENU_ROWS } from '../../../src/packs/rop2/presentation/render/title.js';
@@ -104,7 +104,7 @@ function buildSession() {
       return parseSpriteRecord(Uint8Array.from(Buffer.from(hex, 'hex')), name);
     },
   });
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps,
     sprites: [],
     imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
@@ -686,7 +686,7 @@ test('NEGATIVE BITE: a forged {enter:5} teleport with VM-true banks passes the r
 
 
 function freshRoP2() {
-  return new RoP2GameSession({ maps: [], sprites: [], gamePack: ROP2_PACK, clearCount: 0 });
+  return new Rop2GameSession({ maps: [], sprites: [], gamePack: ROP2_PACK, clearCount: 0 });
 }
 
 function fakeStorage() {
@@ -1007,7 +1007,7 @@ test('S21-24 the sky phase cannot advance while its two images are pending', () 
  *     @0x3d404 `ldrb r3,[ev,#0x4e0]; cmp #0; bne ret` — the delay counter is
  *     zeroed (`str r3,[ev,#4]` @0x3d410) ONLY when the sky flag is 0.
  * A tap posts the same OK (EventMgr_checkTouchPoint @0x39b74), so every host
- * arm funnels into `RoP2GameSession.cutDelay()`.
+ * arm funnels into `Rop2GameSession.cutDelay()`.
  *
  * The port used to zero the delay unconditionally; the VM now refuses while
  * `rop2SkyIgnoresHash(this.sky)` (the same loaded flag the '#' arm uses).
@@ -1017,7 +1017,7 @@ test('S21-24 the sky phase cannot advance while its two images are pending', () 
 const op = (opcode, operands = []) => ({ opcode, operands: Uint8Array.from(operands), offset: 0 });
 
 function sessionWith(instructions) {
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
   });
   s.funcQueue = [{ id: 0, pc: 0, instructions }];

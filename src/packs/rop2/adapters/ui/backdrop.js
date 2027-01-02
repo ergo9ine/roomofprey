@@ -54,7 +54,7 @@ export function rop2HostBackdropDraws(back = ROP2_DRAW_BACK, inGame = false, fra
 /**
  * @returns {any}
  */
-export function rop2HostCancelDraws() {
+function rop2HostCancelDraws() {
   const g = ROP2_MENU_GEOMETRY;
   return [
     { kind: 'cancel-band', ...g.cancel.band },
@@ -131,7 +131,7 @@ export function paintRoP2HostCancel(ctx, assets = {}) {
 
 /* Paint the M_SUB subtitle strip. Returns {painted, reason?, audit?}. */
 /** @type {RoP2BackdropSubtitleState} */
-export const ROP2_SUBTITLE_STATE = { cell: 0 };
+const ROP2_SUBTITLE_STATE = { cell: 0 };
 
 /**
  * @param {any} [ctx]

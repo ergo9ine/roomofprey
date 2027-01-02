@@ -30,11 +30,11 @@ import { applyRoP2Patch } from '../../domain/patches/policy.js';
 import { bgmSrc, sfxSrc } from '../audio-manifest.js';
 import { makePublisher, jsonCap } from '../../../../platform/shell/surface-contract.js';
 
-export const ROP2_SHOW_NOTIFY_RESTART_OWNERS = Object.freeze(new Set([
+const ROP2_SHOW_NOTIFY_RESTART_OWNERS = Object.freeze(new Set([
   'EventMgr', 'GameMenu', 'GameFrame', 'MiniGame', 'QuickMenu', 'CharMenu',
 ]));
 
-export const ROP2_SHOW_NOTIFY_UNGATED_OWNERS = Object.freeze(new Set([
+const ROP2_SHOW_NOTIFY_UNGATED_OWNERS = Object.freeze(new Set([
   'GameFrame', 'MiniGame', 'CharMenu',
 ]));
 

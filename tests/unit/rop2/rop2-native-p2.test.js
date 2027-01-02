@@ -17,7 +17,7 @@ import { applyLoad, decodeItemSave, encodeItemSave, encodeRunSave } from '../../
 import { decodeRoP2Function, decodeRoP2FunctionBytes, loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
 import { createRoP2Sky, freeRoP2Sky, loadRoP2Sky, rop2SkyBusy, rop2SkyHoldByte, stepRoP2Sky } from '../../../src/packs/rop2/domain/sky.js';
 import { createRoP2CameraFx, getSwitchNpcRow, nativeGetSwitch2, setSwitchNpcRow } from '../../../src/packs/rop2/domain/state.js';
-import { GAMEDATA_BSS, rop2GameDataByte, RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { GAMEDATA_BSS, rop2GameDataByte, Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { describeRoP2CollectionDraw, paintRoP2CollectionPlan } from '../../../src/packs/rop2/presentation/render/collection.js';
 import { createFocusLineResolver, effectBlendTableValue, FOCUS_LINE_ANCHOR, FOCUS_LINE_IMAGE, FOCUS_LINE_SPRITE, paintFocusLine, paintRoP2FgiDraws, paintRoP2PTone, paintRoP2SkyOps, planFocusLine, planPinLight, planRoP2SkyDraw } from '../../../src/packs/rop2/presentation/render/effects.js';
 import { rop2Change255Alpha } from '../../../src/packs/rop2/domain/effect-math.js';
@@ -653,7 +653,7 @@ test('S11-18: Acknowledging an acquired item parks until next frame tick (EventM
   const scenario = loadRoP2Scenario(JSON.parse(fs.readFileSync(mapsPath, 'utf8')));
   const scene0 = scenario.byScene.get(0);
   const map0 = { ...scene0, id: scene0.sceneId };
-  const s = new RoP2GameSession({ maps: [map0], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
+  const s = new Rop2GameSession({ maps: [map0], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
   s.loadMap(0);
   s.funcQueue = [];
   s.wait = null;
@@ -1298,7 +1298,7 @@ test('VMCOND-1/PC-4: a one-item disassembly preserves the diverted actor, so shi
   const scene2 = scenario.byScene.get(2);
   const map2 = { ...scene2, id: scene2.sceneId };
   const c8 = scene2.conditions.chunks.find((c) => c.id === 8);
-  const s = new RoP2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
+  const s = new Rop2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
   // Reachable shape: op22[2] passes actor 2 (SCR_M_00 F2), the player equips
   // the sole item 10, diverts the actor via CharSelMenu, then disassembles
   // (DI_4 row 0: 10 -> 11, the scene-2 hub-door key).
@@ -2015,7 +2015,7 @@ test('P2-MINI-HUD-FADE-HOST: minigame frame steps spaceFlash per rendered frame,
     const seenDraws = [];
     const ctx = alphaCtx(seenDraws);
     const renderer = { ctx };
-    const session = new RoP2GameSession({
+    const session = new Rop2GameSession({
       maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
       gamePack: ROP2_PACK, clearCount: 0,
     });
@@ -2156,7 +2156,7 @@ test('P2-MTC-01 launch sites: shipped content mounts Timing slots 4 (scene 41) a
 });
 
 test('P2-MINI-KEY-LATCH: the real modular host keeps ONE key per frame (MiniGame_KeyPressed @0x640d4)', async () => {
-  const session = new (await import('../../../src/packs/rop2/application/vm.js')).RoP2GameSession({
+  const session = new (await import('../../../src/packs/rop2/application/vm.js')).Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: (await import('../../../src/game/registry.js')).ROP2_PACK, clearCount: 0,
   });
@@ -2206,7 +2206,7 @@ test('ANA-01: the minigame frame counter wraps >1000 -> 0 (MainFrame_Process @0x
 test('ANA-01/P2-BALPUZ-01: the popup arrow blinks on the LIVE session counter (%10<=4 @0x39efc)', () => {
   // Mount slot 1 with session frame 7, advance one frame: native MainFrame
   // is 8 -> 8%10=8 > 4 -> hidden; the per-mount counter showed it (1%10<=4).
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -2256,7 +2256,7 @@ const RO_P2_RNG_VECTORS = Object.freeze({
   ana: Object.freeze([1, 0, 1, 2]),
   digi: Object.freeze([2, 4, 1]),
 });
-const freshRoP2Rng = () => new RoP2GameSession({
+const freshRoP2Rng = () => new Rop2GameSession({
   maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
   gamePack: ROP2_PACK, clearCount: 0,
 }).rng;
@@ -2265,7 +2265,7 @@ test('P2-DIGI-ANSWER-STREAM: pristine answers match the executed ring (Ana [1,0,
   // Reached via scene 49 chunk 15 off 85 op71[50,0,1] (switch-50 tail:
   // bl Ana_CreateNumber @0x41c90 then b Digi_CreateNumber @0x41c98) and
   // consumed at chunk 16 off 9 op20[3,1] (Digi) / scene 51 op20[1,0] (Ana).
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -2318,7 +2318,7 @@ test('P2-UMRAND-NATIVE-WORDS: ring mechanics, mapping and init table pinned to t
  * frame accrues ~0. Unreachable at the Digi sites (timer off) but live on
  * other timed minigame routes (e.g. scene 109 op28[3] -> slot 7). */
 test('DGI-003: the mode-1 resume frame unpauses without accruing (wall-time stamp, ~0)', () => {
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -3087,7 +3087,7 @@ test('Unicorn sky: load, busy frames, draw calls, skip and free — all 12 nativ
 }));
 
 function bare(opts = {}) {
-  return new RoP2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0, ...opts });
+  return new Rop2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0, ...opts });
 }
 const ins = (opcode, operands = []) => ({ opcode, operands: Uint8Array.from(operands), offset: 0 });
 
@@ -3955,7 +3955,7 @@ await __suiteDescribe("rop2-parity-vm-residuals", async () => {
 /** RoP2 VM residuals — round-2 native-parity audit (9 items).
  *
  *  Every rule is pinned to `libroomofprey2.arm32` (.text VA == file offset,
- *  .dynsym parsed below) and then driven through the real RoP2GameSession /
+ *  .dynsym parsed below) and then driven through the real Rop2GameSession /
  *  host adapters:
  *   1. GameData_setSwitchEndOn @0x40c80 carries `cmp r0,#0x19; beq
  *      setClearCnt(1)` (@0x40ca4/@0x40cc4): op15 GAMEOVER id 25 raises
@@ -4015,7 +4015,7 @@ function dynsym(buf) {
   return out;
 }
 
-const unit = () => new RoP2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
+const unit = () => new Rop2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
 const ins = (opcode, operands = []) => ({ opcode, operands: Uint8Array.from(operands), offset: 0 });
 const run = (s, opcode, operands) => { const i = ins(opcode, operands); return s.execute({ id: 0, pc: 0, instructions: [i] }, i); };
 const cond = (s, code, operands) => s.evaluateCondition({ kind: 'cond', code, operands: Uint8Array.from(operands), offset: 0 }, 0);
@@ -4040,7 +4040,7 @@ function imageDims() {
 function corpusSession() {
   const sc = loadRoP2Scenario(JSON.parse(fs.readFileSync(mapsFile, 'utf8')));
   const maps = [...sc.byScene.values()].map((s) => ({ ...s, id: s.sceneId }));
-  return new RoP2GameSession({ maps, sprites: [], imageDimensions: imageDims(), gamePack: ROP2_PACK, clearCount: 0 });
+  return new Rop2GameSession({ maps, sprites: [], imageDimensions: imageDims(), gamePack: ROP2_PACK, clearCount: 0 });
 }
 function settle(s, limit = 9000) {
   for (let n = 0; ; n += 1) {
@@ -4262,7 +4262,7 @@ test('item 5: map loads keep the camera state; Unicorn vectors of a carried stat
     // State 9 is armed only by Map_setFocusSmoothMove, which has no BL/B
     // caller in the binary: unreachable, and not modelled by the port.
     if (c.state === 9) continue;
-    const s = new RoP2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0, rng: (lo) => lo });
+    const s = new Rop2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0, rng: (lo) => lo });
     s.camFx = createRoP2CameraFx(rop2MapViewRect(c.map[0], c.map[1])); // the fresh calloc'd block
     s.cursorBlock = createCursorBlock(s.camFx);
     s.camFx.state = c.state; // what the previous map left in _iCameraState

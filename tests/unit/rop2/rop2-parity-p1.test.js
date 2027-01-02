@@ -6,7 +6,7 @@ import { createRoP2Boot } from '../../../src/packs/rop2/adapters/boot.js';
 import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
 import { decodeItemSave, decodeRunSave, ITEM_SAVE_BYTES, RUN_SAVE_BYTES } from '../../../src/packs/rop2/domain/saves.js';
 import { createRoP2CameraFx, setSwitchListUpChar } from '../../../src/packs/rop2/domain/state.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { describeRoP2CollectionDraw } from '../../../src/packs/rop2/presentation/render/collection.js';
 import { fillRectAlphaRGB565, paintCameraFxOverlay, paintMaskShape, paintRoomBackground, planCameraFxOverlays, planShakeBars, rop2PercentToAlpha255 } from '../../../src/packs/rop2/presentation/render/effects.js';
 import { rop2Change255Alpha } from '../../../src/packs/rop2/domain/effect-math.js';
@@ -2702,7 +2702,7 @@ test('painter: no pill on the sub-pages or a short-menu char list; select-popup 
 });
 
 test('select STimer: the first frame that draws the select again resumes a menu pause, charging nothing', () => {
-  const s = new RoP2GameSession({ maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]), gamePack: ROP2_PACK, clearCount: 0 });
+  const s = new Rop2GameSession({ maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]), gamePack: ROP2_PACK, clearCount: 0 });
   s.funcQueue = [{ id: 0, pc: 0, instructions: [{ opcode: 64, operands: Uint8Array.from([15, 0, 1, 2, 3, 40, 41, 42]), offset: 0 }] }];
   s.pump();
   assert.equal(s.wait, 'select');
@@ -2901,8 +2901,8 @@ test('NMM-001: the same-room indicator compares the ROOM id; the host passes Map
 });
 
 test('F-H: the profile portrait action is 23 for sw==2 in-game, 24 for the unseen hero (wins), else 22', async () => {
-  const { roP2ProfilePortraitAction } = await import("../../../src/packs/rop2/presentation/ui/menu.js");
-  const act = (o) => roP2ProfilePortraitAction(o);
+  const { rop2ProfilePortraitAction } = await import("../../../src/packs/rop2/presentation/ui/menu.js");
+  const act = (o) => rop2ProfilePortraitAction(o);
   assert.equal(act({ inGame: true, charId: 3, switchChar: 2, showHero: 0 }), 23, 'known in-game char (@0x2eecc)');
   assert.equal(act({ inGame: true, charId: 3, switchChar: 1, showHero: 0 }), 22, 'default (@0x2eed4)');
   assert.equal(act({ inGame: true, charId: 0, switchChar: 2, showHero: 0 }), 24, 'unseen hero wins over 23 (@0x2f404)');
@@ -2926,7 +2926,7 @@ test('F-H: the profile portrait action is 23 for sw==2 in-game, 24 for the unsee
     menusSrc.indexOf('function readRop2ProfilePortraitAction('),
     menusSrc.indexOf('function getSwitchCharForMenu(')
   );
-  assert.match(readActionBlock, /roP2ProfilePortraitAction\(\{ inGame: true, charId, switchChar: getSwitchCharForMenu\(game, charId\), showHero \}\)/,
+  assert.match(readActionBlock, /rop2ProfilePortraitAction\(\{ inGame: true, charId, switchChar: getSwitchCharForMenu\(game, charId\), showHero \}\)/,
     'the host computes the in-game action and passes extra.charAction');
   const planBlock = menusSrc.slice(
     menusSrc.indexOf('function describeRop2MenuFramePlan('),

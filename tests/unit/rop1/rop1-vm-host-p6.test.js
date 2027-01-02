@@ -10,7 +10,7 @@ import { createMiniGameController } from '../../../src/packs/rop1/presentation/m
 import { MiniGameSession } from '../../../src/packs/rop1/domain/minigames/session.js';
 import { createSteamVisual, paintSteamImageAlpha, steamVisualAdvanceAfterPaint } from '../../../src/packs/rop1/domain/minigames/steam.js';
 import { mountMiniGame } from '../../../src/packs/rop1/presentation/minigames/view.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
 import { RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
@@ -1734,7 +1734,7 @@ test('fireTimerExpiry refuses a never-started timer (RoP2/RoP3 model) -- was red
 });
 
 test('sibling pack 2 gates this correctly (model for the fix)', () => {
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
   });
   assert.throws(() => s.fireTimerExpiry(), /has not reached zero/);

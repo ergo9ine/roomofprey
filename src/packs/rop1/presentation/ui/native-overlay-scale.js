@@ -79,7 +79,7 @@ export function logicalPointForEvent(/** @type {any} */ event, /** @type {any} *
 }
 
 /** Percentage string for one axis (same formula as the notebook layer). */
-export function logicalPct(/** @type {any} */ value, /** @type {any} */ base) {
+function logicalPct(/** @type {any} */ value, /** @type {any} */ base) {
   if (!Number.isFinite(value) || !Number.isFinite(base) || base === 0) {
     throw new TypeError('native-overlay-scale: finite value and non-zero base required');
   }
@@ -87,7 +87,7 @@ export function logicalPct(/** @type {any} */ value, /** @type {any} */ base) {
 }
 
 /** Normalize a rect in either `[x, y, w, h]` or `{x, y, w, h}` form. */
-export function normalizeLogicalRect(/** @type {any} */ rect) {
+function normalizeLogicalRect(/** @type {any} */ rect) {
   if (Array.isArray(rect)) {
     const [x, y, w, h] = rect;
     if (![x, y, w, h].every(Number.isFinite)) {

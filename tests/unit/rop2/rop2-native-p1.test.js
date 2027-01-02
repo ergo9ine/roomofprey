@@ -22,14 +22,14 @@ import { decodeRoP2Function, decodeRoP2FunctionBytes, loadRoP2Scenario } from '.
 import { hexToBytes } from '../../../src/platform/classic/opening.js';
 import * as rop2Sky from '../../../src/packs/rop2/domain/sky.js';
 import { createRoP2CameraFx } from '../../../src/packs/rop2/domain/state.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { describeRoP2CollectionDraw, paintRoP2CollectionPlan, ROP2_COLLECTION_CHAR_HEADER, ROP2_COLLECTION_DSC, ROP2_COLLECTION_ENDMENU, ROP2_COLLECTION_HEADER, ROP2_COLLECTION_MAIN, ROP2_COLLECTION_POPUP } from '../../../src/packs/rop2/presentation/render/collection.js';
 import { cameraFxHidesRoom, paintCameraFxOverlay, paintMapDrawEffect, planCameraFxOverlays, planPinLight } from '../../../src/packs/rop2/presentation/render/effects.js';
-import { createMenuElement, describeRoP2MenuDraw, hfWidth, menuCurPage, menuEntriesOnPage, menuLinePerPage, menuMaxLine, menuShiftCurSel, menuShiftRow, menuStartIdx, paintRoP2Menu, ROP2_LEAF_GEOMETRY, ROP2_MENU_GEOMETRY, roP2Text, setMenuPage, validateRoP2MenuAssets } from '../../../src/packs/rop2/presentation/render/menu.js';
+import { createMenuElement, describeRoP2MenuDraw, hfWidth, menuCurPage, menuEntriesOnPage, menuLinePerPage, menuMaxLine, menuShiftCurSel, menuShiftRow, menuStartIdx, paintRoP2Menu, ROP2_LEAF_GEOMETRY, ROP2_MENU_GEOMETRY, rop2Text, setMenuPage, validateRoP2MenuAssets } from '../../../src/packs/rop2/presentation/render/menu.js';
 import { describeRoP2MinigameDraw } from '../../../src/packs/rop2/presentation/render/minigame.js';
 import { rop2Css565 } from '../../../src/packs/rop2/presentation/render/prim565.js';
 import { paintRoP2QuickMenu } from '../../../src/packs/rop2/presentation/render/quick-menu.js';
-import { planTimerHud, roP2TimerReadout } from '../../../src/packs/rop2/presentation/render/room.js';
+import { planTimerHud, rop2TimerReadout } from '../../../src/packs/rop2/presentation/render/room.js';
 import { describeRoP2OptMenuDraw, paintRoP2SecondaryPlan } from '../../../src/packs/rop2/presentation/render/secondary.js';
 import { parseSpriteRecord } from '../../../src/packs/rop2/presentation/render/sprite.js';
 import { drawRoP2Page, layoutRoP2Text, rop2HfGetWidth, rope2TextWidth } from '../../../src/packs/rop2/presentation/render/text.js';
@@ -137,7 +137,7 @@ test('F5 hunk F3-A — the mini plan rides the LIVE display words and the guarde
   assert.deepEqual([fill.w, fill.h], [300, 500], 'fills size off the LIVE words, never the baked 240x400');
   const rt = fed.draws.find((d) => d.op === 'roomTimer');
   assert.ok(rt && rt.cells.length > 0, 'the play tail carries the drawTimer(1) cells once the host feeds env.roomTimer');
-  assert.deepEqual(rt.cells, planTimerHud({ readout: roP2TimerReadout(65_000), showY: 50, lcdW: 300 }), 'cells = planTimerHud on the fed device');
+  assert.deepEqual(rt.cells, planTimerHud({ readout: rop2TimerReadout(65_000), showY: 50, lcdW: 300 }), 'cells = planTimerHud on the fed device');
   const starved = describeRoP2MinigameDraw(st, { backImgIdx: -1, mapBackImgIdx: -1 });
   assert.deepEqual(starved.draws.find((d) => d.op === 'roomTimer').cells, [], 'no env feed → cells [] (painter degrades, never fails)');
   assert.deepEqual([starved.draws.find((d) => d.op === 'blackFill').w, starved.draws.find((d) => d.op === 'blackFill').h], [240, 400], 'no live words → documented reference fallback');
@@ -436,7 +436,7 @@ function quickSession() {
   const maps = [...scenario.byScene.values()].map((scene) => ({ ...scene, id: scene.sceneId }));
   const imageDimensions = new Map();
   for (const scene of maps) if (!imageDimensions.has(scene.imageId)) imageDimensions.set(scene.imageId, { w: 275, h: 206 });
-  const s = new RoP2GameSession({ maps, sprites: [], imageDimensions, gamePack: ROP2_PACK, clearCount: 0, rng: () => () => 0 });
+  const s = new Rop2GameSession({ maps, sprites: [], imageDimensions, gamePack: ROP2_PACK, clearCount: 0, rng: () => () => 0 });
   s.loadMap(0);
   let guard = 0;
   while (!s.error && guard++ < 800) {
@@ -618,7 +618,7 @@ test('P2HL-2 — the minigame mount slice counts its MainFrame tick', (t) => {
   const scenario = loadRoP2Scenario(JSON.parse(fs.readFileSync(mapsFile, 'utf8')));
   const vmMaps = [...scenario.byScene.values()].map((s) => ({ ...s, id: s.sceneId, conditions: s.conditions, functions: s.functions, strings: s.strings }));
   const imgDim = new Map(); for (let i = 0; i < 47; i++) imgDim.set(i, { w: 300, h: 400 });
-  const session = new RoP2GameSession({ maps: vmMaps, sprites: [], imageDimensions: imgDim, gamePack: ROP2_PACK, clearCount: 0 });
+  const session = new Rop2GameSession({ maps: vmMaps, sprites: [], imageDimensions: imgDim, gamePack: ROP2_PACK, clearCount: 0 });
   // The corrected trigger (scene 43 never launches): scene 92 (좌측복도)
   // entry runs op20(8,-1) Timing slot 8.
   session.loadMap(92);
@@ -2258,7 +2258,7 @@ await __suiteDescribe("rop2-parity-camera-moves", async () => {
  *  GameFrame_Render's Map_procCamera on room-idle frames, over every corpus
  *  function chunk that carries ops 1-9 / 49-55 / 58 / 60-62 (1,028 unique
  *  (map size, op list) sequences) plus 400 seeded stress sequences, each in
- *  three skip modes. The VM replays every one through RoP2GameSession.execute
+ *  three skip modes. The VM replays every one through Rop2GameSession.execute
  *  + tick and must reproduce the per-frame camera/cursor block tuple exactly.
  *
  *  What this file pins as FIXED (each against the instruction words):
@@ -2464,7 +2464,7 @@ function tupleOf(s, flag, progress) {
  *  UM_Random is 0 in the emulation (UM_Rand(lo,hi) = lo): the session RNG
  *  returns lo. */
 function replay(caseDef, mode) {
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0, rng: (lo) => lo,
   });
   s.camFx = createRoP2CameraFx(rop2MapViewRect(caseDef.map[0], caseDef.map[1]));
@@ -2614,7 +2614,7 @@ test('op8 scripted cursor walk: step = the larger |d|/speed, completion the fram
 });
 
 test('VM: op3 zoom-in squeezes the spotlight then latches it; op4 widens it again; op6 ramps the flashlight', () => {
-  const s = new RoP2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
+  const s = new Rop2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
   s.camFx = createRoP2CameraFx(rop2MapViewRect(280, 220));
   s.cursorBlock = createCursorBlock(s.camFx);
   const run = (op, operands) => {
@@ -2643,7 +2643,7 @@ test('VM: op3 zoom-in squeezes the spotlight then latches it; op4 widens it agai
 test('VM: only the fade terminal applies the reveal; circle-in spans count+1 frames; the tone terminal applies one more step', () => {
   __p2StrictSet(__p2StrictPol);
   try {
-    const s = new RoP2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
+    const s = new Rop2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
     const run = (op, operands) => {
       const ins = { opcode: op, operands: Uint8Array.from(operands), offset: 0 };
       s.wait = null;
@@ -2759,7 +2759,7 @@ test('native words + VM: op63 udada fills are the value the drawMap pass painted
   assert.equal(word(0x5fa98), 0xe3a0c001, 'v 4: mode 1');
   assert.equal(word(0x6004c), 0x00300e04, 'v 4 colour');
   assert.deepEqual([word(0x5f9ec), word(0x5f9f4), word(0x5fa08)], [0xe3a0cc4b, 0xe28cc055, 0xe3a0e002], 'v 5: colour 0x4b55, mode 2');
-  const s = new RoP2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
+  const s = new Rop2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
   const ins = { opcode: 63, operands: Uint8Array.from([]), offset: 0 };
   s.execute({ id: 0, pc: 0, instructions: [ins] }, ins);
   const drawn = [s.camFx.udadaDrawn];
@@ -3047,7 +3047,7 @@ test('page walk: a trailing escape-only span is a page of its own (the guest adv
 
 test('D7/D8: face slots, the print-direction side and the +0xbe fade arm (setTextBoxWithFace @0x3e0a8)', () => {
   const vm = { faceSlots: [null, null], textDsc: 0, printPDir: { last: -1, side: -1 } };
-  const put = (face, name, motion) => RoP2GameSession.prototype.setTextBoxWithFace.call(vm, face, name, motion);
+  const put = (face, name, motion) => Rop2GameSession.prototype.setTextBoxWithFace.call(vm, face, name, motion);
   let a = put(2, 102, 5);
   assert.deepEqual([a.face, a.side, a.slide, vm.textDsc], [2, 0, 2, 2], 'empty slot A: right side, slide 2, +0xbe = 2');
   vm.textDsc = 0;
@@ -3059,20 +3059,20 @@ test('D7/D8: face slots, the print-direction side and the +0xbe fade arm (setTex
   assert.deepEqual([a.face, a.side, a.flag, vm.faceSlots[1].face], [2, 0, 2, 3], 'face == B: swap');
   a = put(4, 4, 1);
   assert.deepEqual([a.face, a.side, vm.faceSlots[1].face], [4, 1, 2], 'third face: opposite side of the evicted-to-B speaker');
-  const pdir = (d) => RoP2GameSession.prototype.setPrintPDir.call(vm, d).side;
+  const pdir = (d) => Rop2GameSession.prototype.setPrintPDir.call(vm, d).side;
   assert.deepEqual([pdir(5), pdir(5), pdir(7), pdir(5)], [1, 1, 0, 1], 'op38/43 tag: left first, toggles on a speaker change (@0x394b0)');
 });
 
 test('D9: the per-frame face draw — talking/idle motion, left action +11, slide out of slot B', () => {
   const vm = { faceSlots: [null, null], textDsc: 0 };
-  const frame = (o) => RoP2GameSession.prototype.faceFrame.call(vm, o);
-  RoP2GameSession.prototype.setTextBoxWithFace.call(vm, 2, 102, 5);
+  const frame = (o) => Rop2GameSession.prototype.faceFrame.call(vm, o);
+  Rop2GameSession.prototype.setTextBoxWithFace.call(vm, 2, 102, 5);
   let d = frame({ speaking: true, frameOdd: false });
   assert.deepEqual(d.map((x) => [x.slot, x.action, x.dx, x.dy, x.overlay]), [['A', 5, 10, 6, 0]], 'first face slides in from the right under the action-0 overlay');
   frame({ speaking: true, frameOdd: false });
   d = frame({ speaking: true, frameOdd: false });
   assert.deepEqual([d[0].dx, d[0].overlay], [0, null], 'odd (talking) motion steps the slide every frame; at rest the overlay stops');
-  RoP2GameSession.prototype.setTextBoxWithFace.call(vm, 3, 3, 1);
+  Rop2GameSession.prototype.setTextBoxWithFace.call(vm, 3, 3, 1);
   d = frame({ speaking: true, frameOdd: false });
   assert.deepEqual(d.map((x) => [x.slot, x.face, x.action, x.dx, x.dy, x.overlay]), [
     ['A', 3, 1 + 11, -10, 6, 11], // left, sliding in with the action-11 overlay
@@ -3212,7 +3212,7 @@ test('D10: the event OK arms — OK on a talk box types/turns it, OK off one cut
   assert.doesNotMatch(close, /while \(session\.wait === 'yield'/, 'the close never burns yield frames synchronously');
   assert.match(close, /requestDialogueAdvance/, 'manual dialog tap requests deferred dialogue advance');
   // the VM half: cutDelay zeroes a delay and is inert elsewhere / under skip
-  const s = new RoP2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
+  const s = new Rop2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
   const op = (opcode, operands) => ({ opcode, operands: Uint8Array.from(operands), offset: 0 });
   s.funcQueue = [{ id: 0, pc: 0, instructions: [op(10, [30])] }];
   s.pump();
@@ -3774,7 +3774,7 @@ test('I5 guest words: fade swallows input, drawSTimer runs under the fade, MainF
 });
 
 function bare() {
-  return new RoP2GameSession({ maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]), gamePack: ROP2_PACK, clearCount: 0 });
+  return new Rop2GameSession({ maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]), gamePack: ROP2_PACK, clearCount: 0 });
 }
 function openSelect(s, timer = 0) {
   s.funcQueue = [{ id: 0, pc: 0, instructions: [{ opcode: 64, operands: Uint8Array.from([timer, 0, 1, 2, 3, 40, 41, 42]), offset: 0 }] }];
@@ -4348,7 +4348,7 @@ test('S14-08: minigame input and clocks are gated until artwork loads (MiniGame_
   assert.equal(mountHost.canvas.dataset.rop2SoftkeyTap, 'key:Enter:minigame');
 
   // 3. Loader slice advances playtime while chapter clock and minigame remain gated
-  const testSession = new RoP2GameSession({
+  const testSession = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -4911,7 +4911,7 @@ test('S05-15: Event conditions 1 and 11 evaluate liveCursorType (foot type 2 byp
   }
 
   // Session VM parity with item equipped
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: new Map(), sprites: [], gamePack: ROP2_PACK, clearCount: 0,
   });
   session.game.cursorType = 1;

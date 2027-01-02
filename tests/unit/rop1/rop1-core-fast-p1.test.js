@@ -66,6 +66,7 @@ import fs, { readFileSync } from 'node:fs';
 import path, { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { readRop1HostFile } from '../../helpers/rop1-host-test-harness.js';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
 const __TRACKED_GLOBALS = [
@@ -998,7 +999,7 @@ test('public first render starts evidence panels hidden without touching genuine
 });
 
 test('app wires evidence visibility through hidden without clearing mounted data', () => {
-  const chromeFrame = fs.readFileSync(join(ROOT, 'src', 'packs', 'rop1', 'adapters', 'chrome-frame.js'), 'utf8');
+  const chromeFrame = readRop1HostFile('src/packs/rop1/adapters/chrome-frame.js');
   assert.ok(chromeFrame.includes('shouldShowEvidencePanels(searchOf(c), artAvailable)'), 'chrome-frame feeds location search and art probe into evidence policy');
   assert.ok(chromeFrame.includes('nativeMenuArtAvailable(c)'), 'chrome-frame probes nativeMenuArtAvailable');
   assert.ok(!chromeFrame.includes('nativeEvidenceCapable'), 'chrome-frame never uses the removed test-only probe');
@@ -1059,7 +1060,7 @@ const p4 = load('pack4.json');
 
 const shell = readFileSync(join(root, 'src', 'ui', 'frame-shell.js'), 'utf8');
 const maps = readFileSync(join(root, 'src', 'resources', 'maps.js'), 'utf8');
-const app = readFileSync(join(root, 'src', 'packs', 'rop1', 'adapters', 'world-input.js'), 'utf8');
+const app = readRop1HostFile('src/packs/rop1/adapters/world-input.js');
 const host4 = [
   readFileSync(join(root, 'src', 'packs', 'rop4', 'adapters', 'geometry.js'), 'utf8'),
   readFileSync(join(root, 'src', 'packs', 'rop4', 'adapters', 'session.js'), 'utf8'),

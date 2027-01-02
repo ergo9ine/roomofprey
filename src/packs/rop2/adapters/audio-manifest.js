@@ -91,7 +91,7 @@ export const AUDIO_BY_RECORD_NAME_ROP2 = Object.freeze(
  * @param {number} id
  * @returns {AudioRecord}
  */
-export function audioRecordFor(kind, id) {
+function audioRecordFor(kind, id) {
   const list = kind === 'bgm' ? bgm : kind === 'sfx' ? sfx : null;
   if (!list) throw new RangeError(`audio-manifest: kind must be 'bgm' or 'sfx', got ${kind}`);
   const rec = list[id];

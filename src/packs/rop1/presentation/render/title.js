@@ -19,13 +19,13 @@
  */
 
 export const TITLE_FRAME_COUNT = 41;
-export const TITLE_VERSION_Y = 250;
-export const TITLE_PROMPT_Y = 300;
+const TITLE_VERSION_Y = 250;
+const TITLE_PROMPT_Y = 300;
 export const TITLE_VERSION = '1.0.0';
 export const TITLE_PROMPT = '계속 하시려면 화면을 터치해주세요!';
-export const TITLE_BLINK_PERIOD = 13;
+const TITLE_BLINK_PERIOD = 13;
 /** Blink test runs post-increment: (frame+1)%13==12 hides the prompt. */
-export const TITLE_BLINK_OFF_REMAINDER = 12;
+const TITLE_BLINK_OFF_REMAINDER = 12;
 export const TITLE_CADENCE_MS = 50;
 
 export const titleLayout = Object.freeze({

@@ -14,7 +14,7 @@ import { restoreRoP2DefaultFrameSliceMs, setRoP2FrameSliceMs } from '../../../sr
 import { cursorHandoffRescanRoP2, ROP2_DIR, ROP2_EDGE_NONE } from '../../../src/packs/rop2/domain/cursor.js';
 import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
 import { decodeRoP2Function, loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { paintRoP2Minigame as realPaintRoP2Minigame } from '../../../src/packs/rop2/presentation/render/minigame.js';
 import { planRoomSprites } from '../../../src/packs/rop2/presentation/render/room.js';
 import { createRoP2KeyLatch, ROP2_NOKEY as __imp_0_ROP2_NOKEY, rop2GameFrameKeyPressed, rop2GameFrameKeyProcTail, rop2GameFrameKeyReleased, rop2SetTouchPoint } from '../../../src/packs/rop2/presentation/ui/key-latch.js';
@@ -287,7 +287,7 @@ function makeRoomSession() {
   }
   const maps = [];
   for (const scene of scenario.byScene.values()) maps.push({ ...scene, id: scene.sceneId });
-  return new RoP2GameSession({
+  return new Rop2GameSession({
     maps,
     sprites: [],
     imageDimensions,
@@ -3026,7 +3026,7 @@ test('S05-02 native words: GameFrame_ShowNotify calls GameFrame_PlaytimePause th
 });
 
 test('S05-02 host production route: idle app-show samples playtime and chapter timer independently in native order', async () => {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -3146,7 +3146,7 @@ async function flushMicrotasks(turns = 12) {
 }
 
 function createRoomPollHarness({ sceneId = 26, startClock = 1000 } = {}) {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions: imgDims,
@@ -3427,7 +3427,7 @@ function enterScene24ViaShippedPredecessor(session) {
 }
 
 function createSituPauseHarness({ startClock = 100000 } = {}) {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions: imgDims,

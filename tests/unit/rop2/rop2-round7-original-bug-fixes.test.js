@@ -20,13 +20,13 @@ import { createRop2HostState, purchaseRop2TitleItem } from '../../../src/packs/r
 import { encodeItemSave, encodeRunSave, hasValidRunSaveData, decodeRunSave, decodeItemSave } from '../../../src/packs/rop2/domain/saves.js';
 import { decodeRoP2FunctionBytes, loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
 import { rop2SkyHoldByte } from '../../../src/packs/rop2/domain/sky.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { describeRoP2CollectionDraw } from '../../../src/packs/rop2/presentation/render/collection.js';
 import { createRoP2CreditsState, describeRoP2CreditsDraw } from '../../../src/packs/rop2/presentation/render/credits.js';
 import { planEffectSlots } from '../../../src/packs/rop2/presentation/render/effects.js';
 import { rop2GameOverPlanAt } from '../../../src/packs/rop2/presentation/render/game-over.js';
 import { describeRoP2MenuDraw } from '../../../src/packs/rop2/presentation/render/menu.js';
-import { planRoomSprites, roP2TimerReadout } from '../../../src/packs/rop2/presentation/render/room.js';
+import { planRoomSprites, rop2TimerReadout } from '../../../src/packs/rop2/presentation/render/room.js';
 import { describeRoP2NetManageDraw, rop2HelpBodyHeight } from '../../../src/packs/rop2/presentation/render/secondary.js';
 import { selectRowAt } from '../../../src/packs/rop2/presentation/render/select.js';
 import { rop2SelectTimerValue } from '../../../src/packs/rop2/domain/select-rules.js';
@@ -76,7 +76,7 @@ function makeMemStorage() {
 }
 
 function makeBareSession(policy, opts = {}) {
-  return new RoP2GameSession({
+  return new Rop2GameSession({
     maps: [{ id: 0, width: 15, height: 15, imageId: 0, doors: [], sprites: [], objects: [], functions: { chunks: [] }, conditions: { chunks: [{ id: 0, hex: '' }] } }],
     sprites: [],
     imageDimensions: new Map(),
@@ -441,7 +441,7 @@ test('ROP2-B18 (part 3): time-reset filters pending 16..51 and scene 15 avoids d
     assert.deepEqual(qReset.game.itemSlots, [15, 52]);
     assert.deepEqual(qReset.game.pendingBagPickups.map((e) => e.itemId), mode === 'patched' ? [15, 52] : [15, 16, 51, 52]);
 
-    const s = new RoP2GameSession({ maps, sprites: [], imageDimensions: dims, gamePack: ROP2_PACK, clearCount: 0, patchPolicy: policy });
+    const s = new Rop2GameSession({ maps, sprites: [], imageDimensions: dims, gamePack: ROP2_PACK, clearCount: 0, patchPolicy: policy });
     s.enterMap(4); settle(s);
     s.game.itemSlots = Array.from({ length: 12 }, (_, i) => i + 1);
     s.funcQueue.push({ id: 32, pc: 0, instructions: s.decodeFunction(s.mapsById.get(4), 32) });
@@ -1393,11 +1393,11 @@ test('ROP2-B23: short-tap retention, intro non-gate clear, Timing key ignore, An
  * ROP2-B24: Overdue Readout & Negative Clock / Save Clamps
  * ========================================================================= */
 
-test('ROP2-B24: roP2TimerReadout overdue clamp >=0 and clock delta / save negative clamps', () => {
+test('ROP2-B24: rop2TimerReadout overdue clamp >=0 and clock delta / save negative clamps', () => {
   const res = {};
   for (const mode of ['strict-original', 'patched']) {
     const { policy, events } = makeTracked(mode);
-    const readout = roP2TimerReadout(-5000, { policy });
+    const readout = rop2TimerReadout(-5000, { policy });
     const selTimer = rop2SelectTimerValue(15, -2000, { policy });
 
     const s = makeBareSession(policy);

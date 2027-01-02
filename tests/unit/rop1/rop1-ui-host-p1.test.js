@@ -10,7 +10,7 @@ import { GameSession } from '../../../src/packs/rop1/application/vm.js';
 import { insertCollectionItem } from '../../../src/packs/rop2/application/collection.js';
 import { decodeItemSave as decodeItemSave2, encodeItemSave as encodeItemSave2 } from '../../../src/packs/rop2/domain/saves.js';
 import { ROP2_ITEM_SLOT_COUNT } from '../../../src/packs/rop2/domain/state.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { collectionGalleryWindow, ROP2_COLLECTION_CLOSE_ZONE, ROP2_COLLECTION_GALLERY } from '../../../src/packs/rop2/presentation/render/collection.js';
 import { createMenuElement, describeRoP2MenuDraw, ROP2_LEAF_GEOMETRY, ROP2_MENU_GEOMETRY } from '../../../src/packs/rop2/presentation/render/menu.js';
 import { enabledKeywordIds } from '../../../src/packs/rop2/domain/data/catalogs.js';
@@ -166,7 +166,7 @@ test('FIXED p2: live cap is 12 everywhere (VM + collection grant + codec); a ful
   // Approved ROP2-B18 defers op31 until a slot is available.
   const dozen = Array.from({ length: 12 }, (_, i) => i);
   const pickUpWithFullBag = (patchPolicy) => {
-    const session = new RoP2GameSession({ maps: [], sprites: [], gamePack: ROP2_PACK, clearCount: 0, patchPolicy });
+    const session = new Rop2GameSession({ maps: [], sprites: [], gamePack: ROP2_PACK, clearCount: 0, patchPolicy });
     session.game.itemSlots = [...dozen];
     session.execute({ id: 0, pc: 0, instructions: [] }, { opcode: 31, operands: Uint8Array.from([50]), offset: 0 });
     assert.equal(session.effects.find((e) => e.type === 'acquire')?.inserted, false, 'full bag has no free slot');

@@ -23,7 +23,7 @@ import { dmFillRectAlphaRGB } from './prim565.js';
 import { blitRop2Image } from './rop2-draw.js';
 
 /* The close-up record prefix (@0x86040), formatted with "%s%02d" (@0x85e20). */
-export const ROP2_CLOSEUP_PREFIX = 'ic/IMG_CU_';
+const ROP2_CLOSEUP_PREFIX = 'ic/IMG_CU_';
 
 /** `ic/IMG_CU_%02d` — the record EventMgr_loadImage names for the image id.
  * @param {number} id

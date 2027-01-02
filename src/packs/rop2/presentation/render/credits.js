@@ -233,7 +233,7 @@ export function createRoP2CreditsState({ text, lineCount, lcdW, lcdH } = {}) {
  *  FIRST ((1) scrollY -= step u16 0x3b908, (2) fast → step=3 + progress+=5
  *  else progress+=1), THEN paints (3), then the free test ((4) s16 progress >=
  *  s16 threshold 0x3ba4c). So the host per due frame is: optional
- *  roP2CreditsKeyPress → stepRoP2Credits → describeRoP2CreditsDraw(stepped
+ *  rop2CreditsKeyPress → stepRoP2Credits → describeRoP2CreditsDraw(stepped
  *  state) → paint. Returns {state, events}; the only event is 'free'
  *  (Text_unloadText(5) + em+0x4b4=0 0x3b850/0x3b864).
  * @param {CreditsState} prev
@@ -265,7 +265,7 @@ export function stepRoP2Credits(prev) {
  * @param {CreditsState} prev
  * @returns {{state: CreditsState, accepted: boolean}}
  */
-export function roP2CreditsKeyPress(prev) {
+export function rop2CreditsKeyPress(prev) {
   if (prev.done) return { state: prev, accepted: false };
   return { state: { ...prev, step: prev.fastStep }, accepted: true }; // 0x395fc strb r3,[r2,#0x4b7]
 }
@@ -284,7 +284,7 @@ export function rop2CreditsStateAt({ text, lineCount }, frame, keyFrames = []) {
   let state = createRoP2CreditsState({ text, lineCount });
   const keys = new Set(keyFrames);
   for (let k = 0; k <= frame && !state.done; k += 1) {
-    if (keys.has(k)) state = roP2CreditsKeyPress(state).state;
+    if (keys.has(k)) state = rop2CreditsKeyPress(state).state;
     state = stepRoP2Credits(state).state;
   }
   return state;

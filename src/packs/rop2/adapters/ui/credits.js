@@ -22,7 +22,7 @@
  * rop2CreditsPaint, rop2CreditsKey, rop2CreditsMusic, rop2CreditsError.
  */
 import {
-  createRoP2CreditsState, stepRoP2Credits, roP2CreditsKeyPress,
+  createRoP2CreditsState, stepRoP2Credits, rop2CreditsKeyPress,
   describeRoP2CreditsDraw, paintRoP2CreditsPlan, rop2CreditsThreshold,
   ROP2_CREDITS_MUSIC, ROP2_CREDITS_ART,
 } from '../../presentation/render/credits.js';
@@ -167,7 +167,7 @@ function stepCreditsFrame(r, clockDeltaMs) {
   const count = frames.step(() => {
     if (state.run.done) return;
     let s = state.run;
-    if (state.pendingKey) { s = roP2CreditsKeyPress(s).state; state.pendingKey = false; }
+    if (state.pendingKey) { s = rop2CreditsKeyPress(s).state; state.pendingKey = false; }
     const stepped = stepRoP2Credits(s);
     state.run = stepped.state;
     if (stepped.events.includes('free')) {
@@ -220,7 +220,7 @@ function tickCreditsAdapter(r, dtMs, clockDeltaMs) {
   const count = frames.advance(dtMs, () => {
     if (state.run.done) return;
     let s = state.run;
-    if (state.pendingKey) { s = roP2CreditsKeyPress(s).state; state.pendingKey = false; }
+    if (state.pendingKey) { s = rop2CreditsKeyPress(s).state; state.pendingKey = false; }
     const stepped = stepRoP2Credits(s);
     state.run = stepped.state;
 

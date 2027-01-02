@@ -133,7 +133,7 @@ function settle(session) {
 }
 export function replayCaller({ modules, maps, imageDimensions, condition, nativeTokens = null }) {
   assert.ok([3, 4, 6, 7].includes(condition));
-  const session = new modules.core.RoP2GameSession({ maps, sprites: [], imageDimensions,
+  const session = new modules.core.Rop2GameSession({ maps, sprites: [], imageDimensions,
     gamePack: modules.registry.ROP2_PACK, clearCount: 0,
     evtSprResolver: { loadable: () => false, maxFrame: () => -1 } });
   session.enterMap(90); const entrySteps = settle(session); assert.equal(session.wait, null); assert.equal(session.busy, false);
@@ -175,7 +175,7 @@ export async function runDecodeAudit(root, { measureSource = true } = {}) {
   const modules = Object.fromEntries(await Promise.all(['src/packs/rop2/application/vm.js', 'src/game/registry.js', 'src/platform/classic/state.js',
     'src/packs/rop2/domain/scenario.js', 'src/platform/classic/script.js', 'src/packs/rop2/domain/opcode.js'].map(async (f, i) => [keys[i], await import(pathToFileURL(resolve(root, f)).href)])));
   const maps = [...modules.scenario.loadRoP2Scenario(corpus.json).byScene.values()].map(s => ({ ...s, id: s.sceneId }));
-  const imageDimensions = dimensions(corpus.manifest), session = new modules.core.RoP2GameSession({ maps, sprites: [], imageDimensions, gamePack: modules.registry.ROP2_PACK });
+  const imageDimensions = dimensions(corpus.manifest), session = new modules.core.Rop2GameSession({ maps, sprites: [], imageDimensions, gamePack: modules.registry.ROP2_PACK });
   const common = { cases: 0, mismatches: 0, differences: [] }, native = { chunks: 0, comparisons: 0, mismatches: 0, differences: [] };
   const notCovered = [];
   for (const map of maps) for (const c of map.functions.chunks) {

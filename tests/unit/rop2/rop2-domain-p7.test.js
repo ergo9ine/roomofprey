@@ -21,10 +21,10 @@ import { decodeRunSave, encodeRunSave } from '../../../src/packs/rop2/domain/sav
 import { decodeRoP2Function, decodeRoP2FunctionBytes, loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
 import { rop2SkyIgnoresHash } from '../../../src/packs/rop2/domain/sky.js';
 import { getSwitchNpcRow, getSwitchSelect, setSwitchDoor, setSwitchNpcRow } from '../../../src/packs/rop2/domain/state.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { describeRoP2TitleBannerDraw, paintRoP2TitleBanner, ROP2_TITLE_BANNER, rop2TitleArtY, rop2TitleBandPct, rop2TitleBannerPct, rop2TitleTextY } from '../../../src/packs/rop2/presentation/render/banner.js';
 import { isRoP2GlyphPayload, ROPE2_NATIVE_METRICS } from '../../../src/packs/rop2/presentation/render/font.js';
-import { roP2TimerReadout } from '../../../src/packs/rop2/presentation/render/room.js';
+import { rop2TimerReadout } from '../../../src/packs/rop2/presentation/render/room.js';
 import { advanceMotion, cellHasDrawables, cellWordIndex, createLoadedMotionState, createMotionState, DRAW_FLAGS, drawSpriteCell, EFFECT_MODE, firstNonEmptyCell, firstParsedCell, getCell, getMaxFrame, IMAGE_CHILD_STRIDE, MOTION_HOLD, NARROW_OPS, nativeRoomDrawOrder, parseSpriteRecord, PART_ANCHOR, resolveDrawnCell, resolvePartImage, resolveRuntimeTarget, ROOM_DRAW_FLAGS, ROOM_DRAW_SEQUENCE, roomObjectDrawOrigin, simulateRuntimeCollision, sortByNativeDrawOrder, stepSprite } from '../../../src/packs/rop2/presentation/render/sprite.js';
 import { DIALOGUE_MAX_LINES, DIALOGUE_WIDTH, drawRoP2Page, layoutRoP2Text, rop2HfGetWidth, rope2DialoguePage, splitRoP2Pages, tokenizeRoP2 } from '../../../src/packs/rop2/presentation/render/text.js';
 import { ROP2_MINIMAP_FLOOR_BOUNDS } from '../../../src/packs/rop2/presentation/render/title.js';
@@ -259,7 +259,7 @@ function loadTestScenario() {
   const vmMaps = [...scenario.byScene.values()].map((s) => ({
     ...s, id: s.sceneId, conditions: s.conditions, functions: s.functions, strings: s.strings,
   }));
-  return new RoP2GameSession({
+  return new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions: new Map([[0, { w: 275, h: 206 }], [43, { w: 240, h: 400 }]]),
@@ -1926,7 +1926,7 @@ function createSession(instructions) {
     },
   ];
   const dims = new Map([[0, { w: 275, h: 206 }]]);
-  return new RoP2GameSession({ maps, sprites: [], imageDimensions: dims, gamePack: ROP2_PACK, clearCount: 0 });
+  return new Rop2GameSession({ maps, sprites: [], imageDimensions: dims, gamePack: ROP2_PACK, clearCount: 0 });
 }
 
 test('S01-06: immediate gameover mount starts animation at frame 1 and charges play time once (50ms, not 100ms)', () => {
@@ -2053,7 +2053,7 @@ test('S01-06: selectable frame rates (142, 100, 76, 62, 52, 50ms) charge exactly
   const imgDims = new Map(Array.from({ length: 150 }, (_, i) => [i, { w: 275, h: 206 }]));
 
   function setupGameOverHost(periodMs, initialPlayTimeMs, hooks = {}) {
-    const session = new RoP2GameSession({
+    const session = new Rop2GameSession({
       maps: vmMaps, sprites: [], imageDimensions: imgDims, gamePack: ROP2_PACK, clearCount: 0,
     });
     session.loadMap(5);
@@ -2107,7 +2107,7 @@ test('S01-06: selectable frame rates (142, 100, 76, 62, 52, 50ms) charge exactly
   }
 
   function setupTrueEndingCreditsHost(periodMs, initialPlayTimeMs, hooks = {}) {
-    const session = new RoP2GameSession({
+    const session = new Rop2GameSession({
       maps: vmMaps, sprites: [], imageDimensions: imgDims, gamePack: ROP2_PACK, clearCount: 0,
     });
     session.loadMap(124);
@@ -2777,7 +2777,7 @@ function readHostFunction(src, name) {
 }
 
 function freshRoP2() {
-  return new RoP2GameSession({
+  return new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -3208,7 +3208,7 @@ test('FIXED: in-minigame expiry converts immediately — bit 44 + TimerOff + chu
   for (let id = 0; id < 14; id += 1) {
     chunks.push({ id, hex: id === 13 ? '00' : (id === 0 ? '' : 'ff00') });
   }
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps: [{
       id: 900, sceneId: 900, roomId: 0, imageId: 0, doors: [], sprites: [],
       conditions: { count: 14, chunks },
@@ -3274,16 +3274,16 @@ test('display coupling: snapshot remainingMs is derived, never baked (DEVICE-DER
   const after = s.snapshot().timer2.remainingMs;
   assert.equal(before, 600000);
   assert.equal(after, 600000 - 4250, 'remainingMs = limitMs - elapsedMs, recomputed per frame');
-  // The paint reads this number through roP2TimerReadout (SIBLING-OWNED
+  // The paint reads this number through rop2TimerReadout (SIBLING-OWNED
   // geometry — asserted in tests/rop2-render-room-timer.test.js, not here):
-  assert.equal(roP2TimerReadout(after).minutes, 9);
+  assert.equal(rop2TimerReadout(after).minutes, 9);
   assert.deepEqual(
-    [roP2TimerReadout(after).seconds, roP2TimerReadout(after).centis], [55, 75]);
+    [rop2TimerReadout(after).seconds, rop2TimerReadout(after).centis], [55, 75]);
 });
 
 test('display coupling: remain <= 0 draws zeros for the one expiry frame (@0x45254)', () => {
   assert.deepEqual(
-    [roP2TimerReadout(0).minutes, roP2TimerReadout(0).seconds, roP2TimerReadout(0).centis],
+    [rop2TimerReadout(0).minutes, rop2TimerReadout(0).seconds, rop2TimerReadout(0).centis],
     [0, 0, 0], 'forced-zero path (sibling pins the cell geometry)');
 });
 
@@ -3346,7 +3346,7 @@ test('ME-3: the expiring poll arms takeTimerExpiryPaint with the entry-sampled r
   const one = s.takeTimerExpiryPaint();
   assert.deepEqual(one, { remainMs: 0 }, 'entry sample: limit - elapsed at the poll');
   assert.deepEqual(
-    [roP2TimerReadout(one.remainMs).minutes, roP2TimerReadout(one.remainMs).seconds, roP2TimerReadout(one.remainMs).centis],
+    [rop2TimerReadout(one.remainMs).minutes, rop2TimerReadout(one.remainMs).seconds, rop2TimerReadout(one.remainMs).centis],
     [0, 0, 0], 'the sample paints as 00:00:00');
   assert.equal(s.takeTimerExpiryPaint(), null, 'consumed: exactly one zero frame');
 });
@@ -3358,7 +3358,7 @@ test('ME-3: overshoot expiry samples the negative remain (still zeros via the @0
   const one = s.takeTimerExpiryPaint();
   assert.equal(one.remainMs, -100, 'entry-sampled remain, unclamped like the native sample');
   assert.deepEqual(
-    [roP2TimerReadout(one.remainMs).minutes, roP2TimerReadout(one.remainMs).seconds, roP2TimerReadout(one.remainMs).centis],
+    [rop2TimerReadout(one.remainMs).minutes, rop2TimerReadout(one.remainMs).seconds, rop2TimerReadout(one.remainMs).centis],
     [0, 0, 0]);
   assert.equal(s.takeTimerExpiryPaint(), null, 'exactly once');
 });
@@ -3536,7 +3536,7 @@ test('ANA-03: timer expiry during PLAY aborts every minigame slot without a verd
     chunks.push({ id, hex: id === 13 ? '00' : (id === 0 ? '' : 'ff00') });
   }
   const mkSession = () => {
-    const s = new RoP2GameSession({
+    const s = new Rop2GameSession({
       maps: [{
         id: 900, sceneId: 900, roomId: 0, imageId: 0, doors: [], sprites: [],
         conditions: { count: 14, chunks },

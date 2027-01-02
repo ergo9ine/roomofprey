@@ -14,7 +14,7 @@
 import { installRoP2DefaultFrameRate } from '../domain/cadence.js';
 import { applyRoP2Patch } from '../domain/patches/policy.js';
 import { describeRoP2AcquisitionDraw, paintRoP2Acquisition } from '../presentation/render/acquisition.js';
-import { roP2Text } from '../presentation/render/menu.js';
+import { rop2Text } from '../presentation/render/menu.js';
 import { paintRoP2QuickMenu } from '../presentation/render/quick-menu.js';
 import { nativeBag } from '../presentation/ui/item-menu.js';
 import {
@@ -315,7 +315,7 @@ function applyQuickMenuBoundaryPen(c, pen, finalColor, auditObj) {
 function makeRop2QuickMenuText(content) {
   return (token) => {
     const [kind, a, b] = String(token).split(':');
-    if (kind === 'T') return roP2Text(content, Number(a), Number(b)) ?? '';
+    if (kind === 'T') return rop2Text(content, Number(a), Number(b)) ?? '';
     const id = Number(a);
     if (kind === 'N') return content?.itemById?.get(id)?.name ?? '';
     const ch = content?.charById?.get?.(id) ?? null;

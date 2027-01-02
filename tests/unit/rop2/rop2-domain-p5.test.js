@@ -17,20 +17,20 @@ import { setRoP2FrameSliceMs } from '../../../src/packs/rop2/domain/cadence.js';
 import { applyOptionValue, createRoP2Options, cycleOption, decodeSob, encodeSob, ifChangeThenSave, IS_SND_VOL_ONOFF_MODE, loadRoP2Options, OPTION_DEFAULTS, OPTION_LABEL_IDS, OPTION_MAX, OPTION_SAVE_BYTES, OPTION_SPEED_FPS, OPTION_SPEED_PERIOD_MS, OPTION_WIDGET_TEXT_IDS, optionIntents, optionWidgetKind, RO_P2_OPTION_ROWS, synchOptions, toSobProfile, VIBRATE_PULSE_MS } from '../../../src/packs/rop2/domain/options.js';
 import { decodeOptionSave, encodeOptionSave } from '../../../src/packs/rop2/domain/saves.js';
 import { loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { rop2FrameOwnerOnce, rop2OnAppHide, rop2OnAppShow, rop2Pump, rop2ResumeInputFrameDone } from '../../../src/packs/rop2/adapters/frame-loop.js';
 import { handleRop2Keydown } from '../../../src/packs/rop2/adapters/input-router.js';
-import { describeRoP2AcquisitionDraw, paintRoP2Acquisition, ROP2_ACQ, ROP2_ACQ_TYPES, roP2AcquisitionText, validateRoP2AcquisitionAssets } from '../../../src/packs/rop2/presentation/render/acquisition.js';
+import { describeRoP2AcquisitionDraw, paintRoP2Acquisition, ROP2_ACQ, ROP2_ACQ_TYPES, rop2AcquisitionText, validateRoP2AcquisitionAssets } from '../../../src/packs/rop2/presentation/render/acquisition.js';
 import { createEvtSprResolver, effectBlendTableValue, effectImageRecordName, paintEffectSlots, paintMapDeleteFill, paintWidePartOp, planEffectSlots } from '../../../src/packs/rop2/presentation/render/effects.js';
-import { describeRoP2MenuDraw, hfAnchorX, hfWidth, paintRoP2Menu, ROP2_LEAF_GEOMETRY, ROP2_MENU_BANKS, ROP2_MENU_BOTTOM, ROP2_MENU_GEOMETRY, ROP2_MENU_LCD, ROP2_TAB_COUNT, ROP2_TAB_KEYS, ROP2_TEXT_BANK_TGM, ROP2_TEXT_BANK_TMAINM, roP2MenuBandAudit, roP2MenuText, roP2Text, validateRoP2MenuAssets } from '../../../src/packs/rop2/presentation/render/menu.js';
+import { describeRoP2MenuDraw, hfAnchorX, hfWidth, paintRoP2Menu, ROP2_LEAF_GEOMETRY, ROP2_MENU_BANKS, ROP2_MENU_BOTTOM, ROP2_MENU_GEOMETRY, ROP2_MENU_LCD, ROP2_TAB_COUNT, ROP2_TAB_KEYS, ROP2_TEXT_BANK_TGM, ROP2_TEXT_BANK_TMAINM, rop2MenuBandAudit, rop2MenuText, rop2Text, validateRoP2MenuAssets } from '../../../src/packs/rop2/presentation/render/menu.js';
 import { paintRoP2QuickMenu } from '../../../src/packs/rop2/presentation/render/quick-menu.js';
-import { isRoP2IdleRoomOwner, paintRoP2TimerHud, planRoomSprites, planTimerHud, ROP2_TIMER_HUD, ROP2_VIEWPORT, rop2MapView, rop2ScreenToWorld, roP2TimerReadout, rop2WorldToScreen } from '../../../src/packs/rop2/presentation/render/room.js';
+import { isRoP2IdleRoomOwner, paintRoP2TimerHud, planRoomSprites, planTimerHud, ROP2_TIMER_HUD, ROP2_VIEWPORT, rop2MapView, rop2ScreenToWorld, rop2TimerReadout, rop2WorldToScreen } from '../../../src/packs/rop2/presentation/render/room.js';
 import { ROP2_HELPMENU } from '../../../src/packs/rop2/presentation/render/secondary.js';
 import { describeRoP2SelectDraw, paintRoP2SelectPlan, rop2SelectBackZones, rop2SelectGeometry, rop2SelectGeometryFromTexts, selectBackZoneAt, selectRowAt, selectTapOutcome, validateRoP2SelectAssets } from '../../../src/packs/rop2/presentation/render/select.js';
 import { ROP2_SELECT, rop2SelectTimerValue } from '../../../src/packs/rop2/domain/select-rules.js';
 import { drawSpriteCell, getMaxFrame, parseSpriteRecord } from '../../../src/packs/rop2/presentation/render/sprite.js';
 import { rope2LineCount } from '../../../src/packs/rop2/presentation/render/text.js';
-import { changeRoP2TitleMot, confirmRowAt, describeRoP2CashOfflineDraw, describeRoP2ConfirmDraw, describeRoP2MainMenuDraw, describeRoP2NetPopupDraw, describeRoP2StartMenuDraw, describeRoP2TitleDraw, describeRoP2TitleHelpDraw, paintRoP2TitlePlan, pointInZoneRoP2, ROP2_CONFIRM_POPUP, ROP2_MAIN_MENU_MOTION, ROP2_MAIN_MENU_ORDER, ROP2_MAIN_MENU_ROWS, ROP2_MAIN_MENU_TARGETS, ROP2_MAIN_MENU_X, ROP2_MAIN_MENU_Y, ROP2_POPUP_BANDS, ROP2_QUIT_APP, ROP2_ROUND_LINE_RECT, ROP2_SEL_RECT_COLORS, ROP2_START_MENU, ROP2_SUBTITLE, ROP2_TITLE_ART, ROP2_TITLE_LCD, ROP2_TITLE_MOTIONS, ROP2_TITLE_OVERLAYS, ROP2_TITLE_TICK, roP2TapOutcome, roP2TitleTap, startMenuRowAt, stepRoP2Title, titleRowAt, validateRoP2TitleAssets } from '../../../src/packs/rop2/presentation/render/title.js';
+import { changeRoP2TitleMot, confirmRowAt, describeRoP2CashOfflineDraw, describeRoP2ConfirmDraw, describeRoP2MainMenuDraw, describeRoP2NetPopupDraw, describeRoP2StartMenuDraw, describeRoP2TitleDraw, describeRoP2TitleHelpDraw, paintRoP2TitlePlan, pointInZoneRoP2, ROP2_CONFIRM_POPUP, ROP2_MAIN_MENU_MOTION, ROP2_MAIN_MENU_ORDER, ROP2_MAIN_MENU_ROWS, ROP2_MAIN_MENU_TARGETS, ROP2_MAIN_MENU_X, ROP2_MAIN_MENU_Y, ROP2_POPUP_BANDS, ROP2_QUIT_APP, ROP2_ROUND_LINE_RECT, ROP2_SEL_RECT_COLORS, ROP2_START_MENU, ROP2_SUBTITLE, ROP2_TITLE_ART, ROP2_TITLE_LCD, ROP2_TITLE_MOTIONS, ROP2_TITLE_OVERLAYS, ROP2_TITLE_TICK, rop2TapOutcome, rop2TitleTap, startMenuRowAt, stepRoP2Title, titleRowAt, validateRoP2TitleAssets } from '../../../src/packs/rop2/presentation/render/title.js';
 import { loadRoP2Content } from '../../../src/packs/rop2/domain/data/catalogs.js';
 import { createRoP2CollectionHubAdapter } from '../../../src/packs/rop2/adapters/ui/collection-hub.js';
 import { createRoP2TitleAdapter } from '../../../src/packs/rop2/adapters/ui/index.js';
@@ -262,17 +262,17 @@ test('text banks: bank 1 = t/T_GM (GameMenu_LoadRes 0x4a1e0 mov r0,#1), bank 4 =
   assert.equal(ROP2_TEXT_BANK_TGM, 1);
   assert.equal(ROP2_TEXT_BANK_TMAINM, 4);
   // The leaves previously routed EVERYTHING through T_GM (bank 1); these are
-  // the bank-4 strings the leaves now resolve via roP2Text(content, 4, id).
-  assert.equal(roP2Text(content, ROP2_TEXT_BANK_TMAINM, 19), '미입수 키워드');
-  assert.equal(roP2Text(content, ROP2_TEXT_BANK_TMAINM, 13), '달성도');
-  assert.equal(roP2Text(content, ROP2_TEXT_BANK_TMAINM, 21), '/');
+  // the bank-4 strings the leaves now resolve via rop2Text(content, 4, id).
+  assert.equal(rop2Text(content, ROP2_TEXT_BANK_TMAINM, 19), '미입수 키워드');
+  assert.equal(rop2Text(content, ROP2_TEXT_BANK_TMAINM, 13), '달성도');
+  assert.equal(rop2Text(content, ROP2_TEXT_BANK_TMAINM, 21), '/');
   // bank 1 (T_GM) — the empty-slot label, popup verbs, options
-  assert.equal(roP2MenuText(content, G.tgm.emptySlot), '빈 슬롯');
-  assert.deepEqual([1, 2, 3, 4].map((i) => roP2MenuText(content, i)), ['사용', '조합', '분해', '전달']);
-  assert.deepEqual([14, 15, 16, 17].map((i) => roP2MenuText(content, i)), ['게임복귀', '저장하기', '도움말', '게임종료']);
-  assert.equal(roP2MenuText(content, G.tgm.lockedKeyword), '[미입수 키워드]');
+  assert.equal(rop2MenuText(content, G.tgm.emptySlot), '빈 슬롯');
+  assert.deepEqual([1, 2, 3, 4].map((i) => rop2MenuText(content, i)), ['사용', '조합', '분해', '전달']);
+  assert.deepEqual([14, 15, 16, 17].map((i) => rop2MenuText(content, i)), ['게임복귀', '저장하기', '도움말', '게임종료']);
+  assert.equal(rop2MenuText(content, G.tgm.lockedKeyword), '[미입수 키워드]');
   // the bank-4 keyword label must NOT resolve through the old bank-1 route
-  assert.notEqual(roP2MenuText(content, 19), '미입수 키워드');
+  assert.notEqual(rop2MenuText(content, 19), '미입수 키워드');
 });
 
 function emptySnap() {
@@ -672,7 +672,7 @@ test('band ownership: while the menu owns the frame the idle MENU/CLR label and 
     icons: [{ child: 0, x: 54, y: 374, w: 15, h: 13 }],
     menuLabel: { child: 12, x: 202, y: 392, w: 36, h: 7 },
   };
-  const menu = roP2MenuBandAudit(true, roomAudit);
+  const menu = rop2MenuBandAudit(true, roomAudit);
   assert.equal(menu.owner, 'menu');
   assert.ok(!('menuLabel' in menu), 'the idle HUD MENU/CLR label op is NOT part of the menu-open band audit');
   assert.ok(!('icons' in menu), 'the quick-row children 0..4 are NOT part of the menu-open band audit');
@@ -680,8 +680,8 @@ test('band ownership: while the menu owns the frame the idle MENU/CLR label and 
   assert.ok(!('fill' in menu), 'the band fill comes from GameMenu_drawCancel 0x4738c, not GameFrame_drawUIBack');
   assert.deepEqual(menu.band, { x: 0, y: 391, w: 240, h: 9 }); // drawCancel 0x473ac..0x473d4
   assert.deepEqual(menu.cancelLabel, { child: 6, x: 212, y: 390, w: 18, h: 5 }); // 0x473d8..0x473fc anchor 0x24
-  assert.equal(roP2MenuBandAudit(false, roomAudit), roomAudit, 'closed menu: the GameFrame band owner is restored (GameFrame_SetElementFunc 0x432f4)');
-  assert.equal(roP2MenuBandAudit(false, null), null);
+  assert.equal(rop2MenuBandAudit(false, roomAudit), roomAudit, 'closed menu: the GameFrame band owner is restored (GameFrame_SetElementFunc 0x432f4)');
+  assert.equal(rop2MenuBandAudit(false, null), null);
 });
 
 test('every menu-owned paint has EXACTLY ONE band fill + ONE band label, and the erase covers the full idle footprint', () => {
@@ -1160,7 +1160,7 @@ function corpus() {
 function newSession(maps) {
   const imageDimensions = new Map();
   for (const scene of maps) if (!imageDimensions.has(scene.imageId)) imageDimensions.set(scene.imageId, { w: 275, h: 206 });
-  return new RoP2GameSession({ maps, sprites: [], imageDimensions, gamePack: ROP2_PACK, clearCount: 0 });
+  return new Rop2GameSession({ maps, sprites: [], imageDimensions, gamePack: ROP2_PACK, clearCount: 0 });
 }
 
 function drain(session, { picks = [], limit = 20000 } = {}) {
@@ -2167,7 +2167,7 @@ await __suiteDescribe("rop2-p2l9-r4-02-show-boundary", async () => {
 
 
 function harness(idle = true) {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
   });
   session.wait = idle ? null : 'dialogue';
@@ -2877,7 +2877,7 @@ test('type 3 profile: THREE gold pieces on one line — char@100, ":"@134, subje
   );
   assert.equal(134, 120 + 0x0e);
   assert.equal(140, 120 + 0x14);
-  const texts = roP2AcquisitionText({ type: 3, profileId: 25 }, content);
+  const texts = rop2AcquisitionText({ type: 3, profileId: 25 }, content);
   assert.equal(texts.charRow, 2, '25/10 (smull 0x66666667 asr #2)');
   assert.equal(texts.subject, content.chars[2].name);
   assert.equal(texts.subject2, ':');
@@ -2909,9 +2909,9 @@ test('arrow blink: drawn while frameCounter%10 <= 4, hidden 5..9 — NO RoP1 y-j
 });
 
 test('catalog resolution is strict — a missing name THROWS instead of drawing a blank popup', () => {
-  assert.equal(roP2AcquisitionText({ type: 1, characterRow: 1 }, content).subject, content.chars[1].name);
-  assert.equal(roP2AcquisitionText({ type: 2, keywordId: 5 }, content).subject, content.keywords[5].subject);
-  assert.throws(() => roP2AcquisitionText({ type: 1, characterRow: 99 }, content), /has no name/);
+  assert.equal(rop2AcquisitionText({ type: 1, characterRow: 1 }, content).subject, content.chars[1].name);
+  assert.equal(rop2AcquisitionText({ type: 2, keywordId: 5 }, content).subject, content.keywords[5].subject);
+  assert.throws(() => rop2AcquisitionText({ type: 1, characterRow: 99 }, content), /has no name/);
   assert.throws(() => describeRoP2AcquisitionDraw({ type: 4 }, content, 0), /bad popup/);
   assert.throws(() => describeRoP2AcquisitionDraw({ type: 0 }, content, 0), /item undefined has no name/);
 });
@@ -3450,25 +3450,25 @@ test('i/IMG_TIMER strip: 99x13, 11 cells of 9x13, ":" is cell 10 (numeric manife
 
 test('readout is MM:SS:CC — the /3600000 hours term is discarded (0x45198-0x451ac), minutes 0..59', () => {
   // 10-minute chapter timer (scene 24 op28 = 10 min) at 4250 ms burned:
-  const digits = roP2TimerReadout(600000 - 4250);
+  const digits = rop2TimerReadout(600000 - 4250);
   assert.deepEqual(
     [digits.minutes, digits.minutesTens, digits.minutesOnes, digits.seconds, digits.secondsTens, digits.secondsOnes, digits.centis, digits.centisTens, digits.centisOnes],
     [9, 0, 9, 55, 5, 5, 75, 7, 5],
   );
   // exactly full: 09:59 -> minutes floor at 59 max, hours never shown
-  const full = roP2TimerReadout(600000);
+  const full = rop2TimerReadout(600000);
   assert.deepEqual([full.minutes, full.seconds, full.centis], [10, 0, 0]);
   // >= 1 h: native divides hours out and shows only the <60-min tail (quirk pinned)
-  assert.equal(roP2TimerReadout(3600000 + 15000).minutes, 0, '65 min reads as 00:15');
-  assert.equal(roP2TimerReadout(3600000 + 15000).seconds, 15);
+  assert.equal(rop2TimerReadout(3600000 + 15000).minutes, 0, '65 min reads as 00:15');
+  assert.equal(rop2TimerReadout(3600000 + 15000).seconds, 15);
   // remain <= 0 draws 00:00:00 for the one expiry frame (forced-zero 0x45254 path)
-  const zero = roP2TimerReadout(-5);
+  const zero = rop2TimerReadout(-5);
   assert.deepEqual([zero.minutes, zero.seconds, zero.centis], [0, 0, 0]);
-  assert.throws(() => roP2TimerReadout(Number.NaN), RangeError);
+  assert.throws(() => rop2TimerReadout(Number.NaN), RangeError);
 });
 
 test('timer HUD plan: 8 cells at x 90,98,106,110,118,126,130,138, y = showY-19 (0x45174/0x45188/0x4523c + the 8 GM_DrawEffectClip sites)', () => {
-  const digits = roP2TimerReadout(595750); // 09:55:75
+  const digits = rop2TimerReadout(595750); // 09:55:75
   const ops = planTimerHud({ readout: digits, showY: 50 });
   assert.equal(ops.length, 8);
   assert.deepEqual(ops.map((o) => o.x), [90, 98, 106, 110, 118, 126, 130, 138]);
@@ -3482,7 +3482,7 @@ test('timer HUD plan: 8 cells at x 90,98,106,110,118,126,130,138, y = showY-19 (
 });
 
 test('timer HUD guards: invisible/off timer draws NOTHING (0x45140 G+0x44 null / 0x4515c limit==0)', () => {
-  const digits = roP2TimerReadout(60000);
+  const digits = rop2TimerReadout(60000);
   assert.deepEqual(planTimerHud({ readout: digits, showY: 50, visible: false }), []);
 });
 
@@ -3526,7 +3526,7 @@ test('ME-1: paintRoP2RoomTimerHud is gated on the idle owner; the idle room stil
   assert.ok(FRAME_LOOP_SRC.includes('timer.limitMs > 0'), 'the limit!=0 guard stays (@0x4514c)');
   // The gate opens on idle AND the planner still yields the 8 digit cells.
   assert.equal(isRoP2IdleRoomOwner({ wait: null, funcQueue: [] }), true);
-  const ops = planTimerHud({ readout: roP2TimerReadout(595750), showY: 50 });
+  const ops = planTimerHud({ readout: rop2TimerReadout(595750), showY: 50 });
   assert.equal(ops.length, 8, 'idle room with an armed timer: 8 cells');
 });
 
@@ -3552,7 +3552,7 @@ test('ME-3: the expiry one-shot paints one 00:00:00 frame through both productio
   assert.ok(MINIGAMES_HOST_SRC.includes('c.state.world.nav?.view?.showY'),
     'the minigame timer feed reads the live c.state.world.nav showY');
   for (const remain of [0, -100]) {
-    const ops = planTimerHud({ readout: roP2TimerReadout(remain), showY: 50 });
+    const ops = planTimerHud({ readout: rop2TimerReadout(remain), showY: 50 });
     assert.equal(ops.length, 8, `remain ${remain}: 8 zero cells planned`);
     assert.deepEqual(ops.map((o) => o.srcX), [0, 0, 90, 0, 0, 90, 0, 0], '00:00:00 cells');
   }
@@ -3614,15 +3614,15 @@ test('S18-V02: an overdue draw keeps the signed seconds digit and plots srcX -9 
   // 0x82f50); only the millisecond remainder is clamped at 0x45254. With
   // -1000 ms the seconds quotient is -1 and the seconds-ones cell is -1,
   // so the last countdown frame selects sheet column -9.
-  const d = roP2TimerReadout(-1000);
+  const d = rop2TimerReadout(-1000);
   assert.equal(d.minutes, 0);
   assert.equal(d.seconds, -1, 'signed seconds quotient (idiv, not a <=0 blanket clamp)');
   assert.equal(d.secondsTens, 0);
   assert.equal(d.secondsOnes, -1, 'signed remainder keeps the -1 digit');
   assert.equal(d.centis, 0, 'the millisecond remainder alone is clamped to 0');
-  assert.deepEqual([roP2TimerReadout(-999).seconds, roP2TimerReadout(-999).secondsOnes], [0, 0],
+  assert.deepEqual([rop2TimerReadout(-999).seconds, rop2TimerReadout(-999).secondsOnes], [0, 0],
     'down to -999 still reads seconds 0 (all zeros)');
-  assert.equal(roP2TimerReadout(-2000).seconds, -2, 'each further second keeps its signed quotient');
+  assert.equal(rop2TimerReadout(-2000).seconds, -2, 'each further second keeps its signed quotient');
 
   const ops = planTimerHud({ readout: d, showY: 50 });
   assert.equal(ops.length, 8);
@@ -3637,7 +3637,7 @@ test('S18-R4-03 / S18-V02: the HUD painter reproduces the negative source column
   const calls = [];
   const ctx = { drawImage: (...args) => calls.push(args) };
   const strip = { width: 99, height: 13 };
-  const ops = planTimerHud({ readout: roP2TimerReadout(-1000), showY: 50 });
+  const ops = planTimerHud({ readout: rop2TimerReadout(-1000), showY: 50 });
   const audit = paintRoP2TimerHud(ctx, ops, strip);
   assert.equal(audit.painted, 8, '8 cells painted including wrapped overdue cell');
   assert.ok(calls.every(([, sx]) => sx >= 0), 'no negative source x is passed to drawImage');
@@ -4072,12 +4072,12 @@ test('title timing: 50 ms period, EVEN-tick-only advance, frm wrap at >21 (0x68b
 });
 
 test('tap state machine verbatim Title_KeyPressed 0x385e4 — no gate, key ignored (no RoP1 TITLE_INPUT_GATE!)', () => {
-  assert.equal(roP2TitleTap({ mot: 0, frm: 3, cell: 5 }).state.mot, 1, 'intro tap -> idle (0x3861c)');
-  assert.deepEqual(roP2TitleTap({ mot: 0, frm: 3, cell: 5 }).state, { mot: 1, frm: 0, cell: 0 });
-  assert.equal(roP2TitleTap({ mot: 1, frm: 0, cell: 0 }).state.mot, 2, 'idle tap -> exit (0x38628)');
-  assert.equal(roP2TitleTap({ mot: 1, frm: 0, cell: 0 }).event, null);
-  assert.equal(roP2TitleTap({ mot: 2, frm: 0, cell: 3 }).event, 'to-menu', 'exit tap -> menu now (0x3860c)');
-  assert.equal(roP2TitleTap({ mot: 3, frm: 0, cell: 0 }).event, 'to-menu');
+  assert.equal(rop2TitleTap({ mot: 0, frm: 3, cell: 5 }).state.mot, 1, 'intro tap -> idle (0x3861c)');
+  assert.deepEqual(rop2TitleTap({ mot: 0, frm: 3, cell: 5 }).state, { mot: 1, frm: 0, cell: 0 });
+  assert.equal(rop2TitleTap({ mot: 1, frm: 0, cell: 0 }).state.mot, 2, 'idle tap -> exit (0x38628)');
+  assert.equal(rop2TitleTap({ mot: 1, frm: 0, cell: 0 }).event, null);
+  assert.equal(rop2TitleTap({ mot: 2, frm: 0, cell: 3 }).event, 'to-menu', 'exit tap -> menu now (0x3860c)');
+  assert.equal(rop2TitleTap({ mot: 3, frm: 0, cell: 0 }).event, 'to-menu');
   // exit overrun raises the handoff EXACTLY ONCE
   let s = { mot: 2, frm: 0, cell: 8 };
   let events = 0;
@@ -4151,9 +4151,9 @@ test('start-menu rows y 142/170/198/226, rect 144|132 x 16 anchor 0x11, label y+
 });
 
 test('start-menu + main-menu two-tap semantics: first tap MOVES, second ACTIVATES (0x632f8-0x63328)', () => {
-  assert.equal(roP2TapOutcome(2, 0), 'move');
-  assert.equal(roP2TapOutcome(2, 2), 'activate');
-  assert.equal(roP2TapOutcome(-1, 0), 'none');
+  assert.equal(rop2TapOutcome(2, 0), 'move');
+  assert.equal(rop2TapOutcome(2, 2), 'activate');
+  assert.equal(rop2TapOutcome(-1, 0), 'none');
   assert.equal(startMenuRowAt(48, 142, 0), 0, 'selected row zone starts at 48');
   assert.equal(startMenuRowAt(54, 142, 1), 0, 'unselected row zone starts at 54');
   assert.equal(startMenuRowAt(47, 142, 1), -1);
@@ -4440,7 +4440,7 @@ function makeHost(backingMap, throwCounts = {}) {
       removeItem: (k) => backingMap.delete(String(k)),
     },
   });
-  const session = new RoP2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
+  const session = new Rop2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
   const { c } = createRealRoP2HostContext({ session });
   c.patchPolicy = DEFAULT_ROP2_PATCH_POLICY;
   c.ports = { storage: port };

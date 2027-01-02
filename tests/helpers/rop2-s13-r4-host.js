@@ -1,4 +1,4 @@
-import { RoP2GameSession } from '../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../src/packs/rop2/application/vm.js';
 import { ROP2_PACK } from '../../src/game/registry.js';
 import { createMiniGame, stepMiniGame, KEY } from '../../src/packs/rop2/application/minigames/index.js';
 import { createRealRoP2HostContext } from './rop2-mini-host.js';
@@ -6,7 +6,7 @@ import { createRealRoP2HostContext } from './rop2-mini-host.js';
 /** Real modular Process, family render, chapter render and lifecycle functions. */
 export function timedHost({ slot = 6, start = 1000, head = 10050, bank = 100000,
   backgroundMs = 0, buttonMs = 0, digitMs = 0, familyDigitMs = 0 } = {}) {
-  const session = new RoP2GameSession({ maps: [], sprites: [], gamePack: ROP2_PACK,
+  const session = new Rop2GameSession({ maps: [], sprites: [], gamePack: ROP2_PACK,
     imageDimensions: new Map([[0, { w: 275, h: 206 }]]), clearCount: 0 });
   session.wait = 'minigame';
   session.game.timer2 = { loaded: true, limitMs: 600000, elapsedMs: bank, paused: false };

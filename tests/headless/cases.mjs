@@ -159,7 +159,7 @@ import {
   waitRoP2Idle,
 } from './rop2-surface-minigame.mjs';
 import { DIGI_STATIC, FAIL_SWITCH, SUC_SWITCH, describeSlot } from '../../src/packs/rop2/application/minigames/index.js';
-import { RoP2GameSession } from '../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../src/packs/rop2/application/vm.js';
 import { ROP2_TERMINAL_WAITS } from '../../src/packs/rop2/adapters/boot.js';
 import { ROP2_PACK } from '../../src/game/registry.js';
 import {
@@ -7518,7 +7518,7 @@ function roP2SceneTerminal(sceneId) {
       }
     }
   } catch { /* oracle falls back to an empty dim table */ }
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps, sprites: [], imageDimensions: dims, gamePack: ROP2_PACK, clearCount: 0,
   });
   session.loadMap(sceneId);

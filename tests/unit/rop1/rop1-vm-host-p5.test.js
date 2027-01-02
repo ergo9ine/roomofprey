@@ -9,7 +9,7 @@ import { decodeFunctionChunk, FUNCTION_WIDTHS } from '../../../src/platform/clas
 import { getSwitchChar, getSwitchEvent } from '../../../src/platform/classic/state.js';
 import { GameSession, MINIGAME_SUCCESS_FLAGS } from '../../../src/packs/rop1/application/vm.js';
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { POPUP_SUCCESS } from '../../../src/packs/rop1/domain/minigames/constants.js';
 import { createMiniGame } from '../../../src/packs/rop1/domain/minigames/session.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
@@ -1266,9 +1266,9 @@ test('public direct dismissal remains immediate; native requests require a guard
   const guarded = fixture();
   assert.throws(() => guarded.requestPopupDismiss(), /owner guard/);
   assert.equal(guarded.requestPopupDismiss(() => false), false); assert.equal(guarded.popup.type, 0);
-  // Admission-only scope controls: Pack 2 owns its own RoP2GameSession ACK path;
+  // Admission-only scope controls: Pack 2 owns its own Rop2GameSession ACK path;
   // Pack 1 GameSession rejects non-Pack1 gamePack ids while direct dismissal stays immediate.
-  const pack2 = new RoP2GameSession({
+  const pack2 = new Rop2GameSession({
     mapsJson: { maps: [map(900, [31, 0])] },
     spritesJson: { sprites: [] }, imageDimensions: { 0: { w: 240, h: 320 } }, gamePack: ROP2_PACK,
   });

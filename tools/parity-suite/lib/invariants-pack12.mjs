@@ -86,7 +86,7 @@ import {
   hashSnapshot,
   checkInvariants,
 } from '../../../scripts/qa-fuzz.mjs';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { ROP2_PACK } from '../../../src/game/registry.js';
 import { loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
 import { loadRoP2Content } from '../../../src/packs/rop2/domain/data/catalogs.js';
@@ -966,7 +966,7 @@ function mulberrySessionRng(seed) {
 }
 
 function newPack2Session(world, seed) {
-  return new RoP2GameSession({
+  return new Rop2GameSession({
     maps: world.maps,
     sprites: [],
     imageDimensions: world.imageDimensions,

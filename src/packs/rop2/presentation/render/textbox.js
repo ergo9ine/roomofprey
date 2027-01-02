@@ -37,19 +37,19 @@ const CTT_CHARS = new Set(Object.keys(ROPE2_COLOR));
 /* HF metric globals set by HF_Initialize from onStartApp (@0x2e6c8..):
  *  REAL_WIDTH_HAN 10 / WIDTH_ENG 5 (occupied extents; advance = extent+1),
  *  HEIGHT_HAN 11 → line advance 16 (@0x55360). */
-export const ROP2_HF = Object.freeze({
+const ROP2_HF = Object.freeze({
   hanExtent: 10, hanAdvance: 11, engExtent: 5, engAdvance: 6, lineAdvance: LINE_HEIGHT,
 });
 
 /* HF_GetNextWord @0x5254c jump table: the delimiter bytes that END a typed
  *  word (the delimiter itself is revealed with it, @0x5263c `rsb r0,r4,#1`). */
-export const ROP2_WORD_DELIMITERS = Object.freeze(['\n', ' ', '!', ',', '.', '?']);
+const ROP2_WORD_DELIMITERS = Object.freeze(['\n', ' ', '!', ',', '.', '?']);
 const WORD_DELIMS = new Set(ROP2_WORD_DELIMITERS);
 
 /* Trail-byte placeholder so cell indices match native CP949 byte offsets
  *  (0xffff > 0x7f, so `isWide(ROP2_TRAIL)` matches `tst rX,#0x80` on a
  *  CP949 trail byte if an odd byte offset ever lands mid-syllable). */
-export const ROP2_TRAIL = '\uffff';
+const ROP2_TRAIL = '\uffff';
 
 /**
  * @typedef {object} RoP2TextBox
@@ -78,7 +78,7 @@ export const ROP2_TRAIL = '\uffff';
  * @param {string | string[]} raw
  * @returns {string[]}
  */
-export function rop2Cells(raw) {
+function rop2Cells(raw) {
   if (Array.isArray(raw)) return raw;
   const text = typeof raw === 'string' ? raw : '';
   const out = [];
@@ -125,7 +125,7 @@ function requireWidth(width) {
  * @param {number} [end]
  * @returns {{span: number, pauses: number}}
  */
-export function rop2ByteLenPrintable(raw, start, width, maxLines, end) {
+function rop2ByteLenPrintable(raw, start, width, maxLines, end) {
   requireWidth(width);
   const cells = rop2Cells(raw);
   const stop = Math.min(end ?? cells.length, cells.length);
@@ -242,7 +242,7 @@ export function rop2NextWord(raw, start, cur, end) {
  * @param {number} maxW
  * @returns {number}
  */
-export function rop2GetWidth2(raw, end, pos, maxW) {
+function rop2GetWidth2(raw, end, pos, maxW) {
   const cells = rop2Cells(raw);
   let w = 1;
   let p = pos;

@@ -26,7 +26,7 @@
 import { KEY, setPopup, displaySeconds, stimerDigitOps, sampleMiniGameNow, miniGameDraws } from './contract.js';
 import { applyRoP2Patch, resolveRoP2PatchPolicy } from '../patches/policy.js';
 
-export const TIMING_STATE_BYTES = 0x64; // LoadRes 0x68960 `mov r0,#0x64 / bl MC_knlCalloc`
+const TIMING_STATE_BYTES = 0x64; // LoadRes 0x68960 `mov r0,#0x64 / bl MC_knlCalloc`
 export const TIMING_OFF = Object.freeze({
   rounds: 0x44, seqLen: 0x45, penalty: 0x46, cmd: 0x47, frame: 0x4c, flag: 0x51, hp: 0x56, pos: 0x57, roundDone: 0x58,
 });
@@ -64,7 +64,7 @@ export function valueToKey(v) {
  * @param {number} action
  * @returns {number}
  */
-export function timingActionMaxFrame(action) {
+function timingActionMaxFrame(action) {
   if (action === 24 || action === 26) return 1;
   if (action >= 0 && action < 24 && (action & 1)) return 7;
   return 0;
@@ -75,7 +75,7 @@ export const TIMING_GLYPH_MAX_FRAME = 1;
 /** Glyph row placement (Timing_Render 0x6617c: absolute x0 = (lcdW−26·len)/2
  *  (`mla ip,r2,#-0x1a,r3` + `lsl #0xf / lsr #0x10`), pitch 0x1a=26 0x662cc,
  *  y = oy+0x36 0x6622c) — origin-relative with the constant ox = lcdW/2. */
-export const TIMING_GLYPH_PITCH = 0x1a;
+const TIMING_GLYPH_PITCH = 0x1a;
 /**
  * @param {number} len
  * @param {number} i
@@ -86,13 +86,13 @@ export function glyphX(len, i) { return -13 * len + TIMING_GLYPH_PITCH * i; }
 /** TIMING_STIMER_BOX — Timing_drawTimer 0x65d54..0x65da0:
  *  FillRoundRect(ox+0x50, oy−0x60, 22×17, r 4, alpha% 0x50, black), digits
  *  from i/IMG_STIMER at (+0x54, −0x5c) (0x65ddc/0x65de0 `+4/+4`). */
-export const TIMING_STIMER_BOX = Object.freeze({ x: 0x50, y: -0x60, w: 22, h: 17, r: 4, strip: Object.freeze({ x: 0x54, y: -0x5c }) });
+const TIMING_STIMER_BOX = Object.freeze({ x: 0x50, y: -0x60, w: 22, h: 17, r: 4, strip: Object.freeze({ x: 0x54, y: -0x5c }) });
 
 /** Timing_drawHp 0x64da0: DM_DrawRectRGB(ox−0x5f, oy−0x5a, 0x4c, 5, 0x161616)
  *  outline, DM_FillRectRGB(+1, +1, 0x4a, 3, 0x3b3b3b) trough, then
  *  DM_FillRectRGB(+1, +1, s16 trunc(hp·0x4a/10), 3, 0x510808) (smull
  *  0x66666667 — truncating, never rounding). */
-export const TIMING_HP_BAR = Object.freeze({ x: -0x5f, y: -0x5a, w: 0x4c, h: 5, outline: 0x161616, trough: 0x3b3b3b, fill: 0x510808, inner: 0x4a });
+const TIMING_HP_BAR = Object.freeze({ x: -0x5f, y: -0x5a, w: 0x4c, h: 5, outline: 0x161616, trough: 0x3b3b3b, fill: 0x510808, inner: 0x4a });
 
 /* ------------------------------------------------------------ byte model -- */
 
@@ -130,7 +130,7 @@ function put(s, o, v) {
  * @param {TimingFields} s
  * @returns {TimingFields}
  */
-export function syncTimingFields(s) {
+function syncTimingFields(s) {
   const n = Math.max(0, s8(s, O.seqLen));
   s.rounds = s8(s, O.rounds);
   s.seqLen = n;

@@ -5,7 +5,7 @@ import { ROP2_PACK } from '../../../src/game/registry.js';
 import { createGameState, getSwitchChar, getSwitchKeyword, initUseData, setSwitchKeyword } from '../../../src/platform/classic/state.js';
 import { backgroundName, loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
 import { getSwitchProfile } from '../../../src/packs/rop2/domain/state.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { describeRoP2CollectionDraw, paintRoP2CollectionPlan } from '../../../src/packs/rop2/presentation/render/collection.js';
 import { describeRoP2MenuDraw, paintRoP2Menu, validateRoP2MenuAssets } from '../../../src/packs/rop2/presentation/render/menu.js';
 import { drawSpriteCell, parseSpriteRecord } from '../../../src/packs/rop2/presentation/render/sprite.js';
@@ -671,7 +671,7 @@ const branchTarget = (va) => {
   return (va + 8 + off * 4) >>> 0;
 };
 function makeHost() {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
   });
   session.game.itemSlots = [0, 1]; // coin 0 at slot 0, small key 1 at slot 1
@@ -2478,7 +2478,7 @@ test('S12-03 native ELF words: KeywordMenu_drawBg returns at @0x5a14c when acces
 });
 
 test('S12-03: after restart, touching locked category-1 tab (108,136) hides retained keyword 31 title, frame, room and category footer', () => {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions,
@@ -2697,7 +2697,7 @@ function flushMicrotasks() {
 }
 
 function createPhaseHarness({ warmArt = true } = {}) {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions,
@@ -3724,7 +3724,7 @@ test('S12-R4-02: fast restart after Collection inherits #4c4c4c into ResReQ stat
 const ROOT = path.join(path.dirname(fileURLToPath(__TESTS_URL)), '..');
 
 function makeSession() {
-  return new RoP2GameSession({ maps: [], sprites: [], gamePack: ROP2_PACK, clearCount: 0 });
+  return new Rop2GameSession({ maps: [], sprites: [], gamePack: ROP2_PACK, clearCount: 0 });
 }
 
 /** Real Pack-2 host context with a live choice-notebook owner. */

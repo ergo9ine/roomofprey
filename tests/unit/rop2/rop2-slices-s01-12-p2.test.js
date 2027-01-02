@@ -8,7 +8,7 @@ import { cursorInitRoP2, rop2MapViewRect } from '../../../src/packs/rop2/domain/
 import { decodeRunSave, encodeRunSave, PLAYTIME_CLAMP_MS } from '../../../src/packs/rop2/domain/saves.js';
 import { backgroundName, decodeRoP2Function, loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
 import { getSwitchSelect } from '../../../src/packs/rop2/domain/state.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { loadRoP2Content } from '../../../src/packs/rop2/domain/data/catalogs.js';
 import { createRoP2SavesAdapter, projectRoP2RunRecord } from '../../../src/packs/rop2/adapters/ui/saves.js';
 import { createRoP2SelectAdapter } from '../../../src/packs/rop2/adapters/ui/select.js';
@@ -173,7 +173,7 @@ function settle(session, pick = 1) {
 }
 
 test('S02-R4-01 shipped SCR_M_126: chapter warning freezes at pause sample (elapsed 120003, remaining 59997)', () => {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions: imgDims,
@@ -212,7 +212,7 @@ test('S02-R4-01 shipped SCR_M_126: chapter warning freezes at pause sample (elap
 });
 
 test('S02-R4-01 production host rop2PollRoomTimerAfterInput with shipped SCR_M_24: freezes at pause-time sample 121003', () => {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions: imgDims,
@@ -384,7 +384,7 @@ function createShippedSession() {
     functions: s.functions,
     strings: s.strings,
   }));
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions,
@@ -806,7 +806,7 @@ function bootShippedScene24Idle() {
     functions: s.functions,
     strings: s.strings,
   }));
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions,
@@ -1044,7 +1044,7 @@ function bootShippedScene2Idle() {
     functions: s.functions,
     strings: s.strings,
   }));
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions,
@@ -1306,7 +1306,7 @@ function bootScene109At100000() {
   const c13 = scene109.conditions.chunks.find((c) => c.id === 13);
   assert.equal(c13?.hex, '15', 'shipped SCR_M_109 C13 dispatches F21 (0x15)');
 
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: VM_MAPS,
     sprites: [],
     imageDimensions: IMG_DIMS,
@@ -1627,7 +1627,7 @@ function bootScene24At100000() {
   assert.equal(fn0Ins.find((ins) => ins.offset === 121)?.opcode, 28);
   assert.equal(fn0Ins.find((ins) => ins.offset === 123)?.opcode, 29);
 
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: VM_MAPS,
     sprites: [],
     imageDimensions: IMG_DIMS,
@@ -1888,7 +1888,7 @@ const vmMaps = [...scenario.byScene.values()].map((s) => ({
 const fromHex = (hex) => Uint8Array.from(hex.match(/../g), (h) => Number.parseInt(h, 16));
 
 function bootShippedScene109Idle() {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions,

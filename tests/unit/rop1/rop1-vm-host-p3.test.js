@@ -10,7 +10,7 @@ import { PACK1_NATIVE_MAX_RANK_SECONDS } from '../../../src/platform/classic/pro
 import { getSwitchEvent, getSwitchKeyword, getSwitchQuest, insertItem, setSwitchChar, setSwitchEvent, setSwitchKeyword, setSwitchQuest } from '../../../src/platform/classic/state.js';
 import { GameSession, NEW_GAME_MAP_ID, playerMoveStep, TIMER_EVENT_BIT } from '../../../src/packs/rop1/application/vm.js';
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { createMiniGameController as __imp_2_createMiniGameController } from '../../../src/packs/rop1/presentation/minigames/controller.js';
 import { createMiniGame, createMiniGameController as __imp_3_createMiniGameController } from '../../../src/packs/rop1/presentation/minigames/index.js';
 import { wallKeyAction, wallMove } from '../../../src/packs/rop1/domain/minigames/input.js';
@@ -255,9 +255,9 @@ for(const [name,change]of[
 });
 for(const pack of[2,3,4,5,6])test(`shared pack${pack} GO1 retains immediate destination`,()=>{
   if(pack===2){
-    // Phase 2B decoupling: Pack 2 owns canonical RoP2GameSession (exposing
+    // Phase 2B decoupling: Pack 2 owns canonical Rop2GameSession (exposing
     // pendingLoader: null in its snapshot) while Pack 1 GameSession is Pack-1-only.
-    const rop2=new RoP2GameSession({
+    const rop2=new Rop2GameSession({
       mapsJson:{maps:[map(109,4),map(105,7)]},spritesJson:{sprites:[]},
       imageDimensions:{0:{w:350,h:206}},gamePack:ROP2_PACK,
     });

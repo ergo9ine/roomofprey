@@ -7,7 +7,7 @@ import { FAIL_SWITCH, SUC_SWITCH, validateCreateCtx } from '../../../src/packs/r
 import { CONDITION_WIDTHS_ROP2, FUNCTION_WIDTHS_ROP2, ROP2_GEOMETRY } from '../../../src/packs/rop2/domain/opcode.js';
 import { decodeRoP2Function as __imp_0_decodeRoP2Function, loadRoP2Scenario, walkSceneFunctions } from '../../../src/packs/rop2/domain/scenario.js';
 import { getSwitchNpcRow, setSwitchNpcRow } from '../../../src/packs/rop2/domain/state.js';
-import { assertRouteWidths, ROP2_FUNCTION_ROUTES, RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { assertRouteWidths, ROP2_FUNCTION_ROUTES, Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { getMaxFrame, parseSpriteRecord } from '../../../src/packs/rop2/presentation/render/sprite.js';
 import { drawRoP2Page, layoutRoP2Text } from '../../../src/packs/rop2/presentation/render/text.js';
 import { describeRoP2CashConfirmDraw, describeRoP2CashDetailDraw, describeRoP2CashOfflineDraw, describeRoP2CashShopDraw, describeRoP2NetConnectingDraw, ROP2_CASH_OFFLINE, ROP2_MAIN_MENU_ROWS } from '../../../src/packs/rop2/presentation/render/title.js';
@@ -561,7 +561,7 @@ function buildSessionMaps(json) {
 }
 
 function freshSession(maps) {
-  return new RoP2GameSession({
+  return new Rop2GameSession({
     maps, sprites: [], imageDimensions: buildImageDimensions(), gamePack: ROP2_PACK, clearCount: 0,
   });
 }
@@ -1208,7 +1208,7 @@ test('G7 op68/69 setSwitchChar @0x3ffd4 mirrors a written 1 into _switchListUpCh
  * input}.md + _resolved-unknowns.md. */
 
 function unitSession() {
-  return new RoP2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
+  return new Rop2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
 }
 function run(session, opcode, operands) {
   const ins = { opcode, operands: Uint8Array.from(operands), offset: 0 };
@@ -1513,7 +1513,7 @@ test('chunk bounds rule (@0x3f7a8 id < entryCount-1, REJECT — never clamp/wrap
     id: 900, sceneId: 900, roomId: 0, imageId: 0, doors: [], sprites: [],
     conditions: { count: 13, chunks }, functions: { count: 1, chunks: [{ id: 0, hex: '' }] }, strings: { entries: [] },
   }];
-  const s = new RoP2GameSession({ maps, sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]), gamePack: ROP2_PACK, clearCount: 0 });
+  const s = new Rop2GameSession({ maps, sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]), gamePack: ROP2_PACK, clearCount: 0 });
   s.loadMap(900);
   settle(s);
   run(s, 28, [1]);
@@ -2304,7 +2304,7 @@ test('rop2 op20 slot guard: 12 corpus sites all inside 0..9 — the guard never 
   // The guard exists (vm-rop2.js `case 20` halts outside 0..9) — prove it
   // without loosening it: an out-of-range slot must fail closed.
   const maps = [...scenario.byScene.values()].map((s) => ({ ...s, id: s.sceneId }));
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps, sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
   });

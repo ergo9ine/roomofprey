@@ -9,7 +9,7 @@ import { createRoP2Options, synchOptions } from '../../../src/packs/rop2/domain/
 import { getActiveRoP2PatchPolicy, setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
 import { decodeItemSave, decodeRunSave } from '../../../src/packs/rop2/domain/saves.js';
 import { extendRoP2State, setSwitchListUpChar } from '../../../src/packs/rop2/domain/state.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { describeRoP2CollectionDraw } from '../../../src/packs/rop2/presentation/render/collection.js';
 import { ROP2_DRAW_BACK, rop2DrawBackStep } from '../../../src/packs/rop2/presentation/render/menu.js';
 import { parseSpriteRecord } from '../../../src/packs/rop2/presentation/render/sprite.js';
@@ -2186,7 +2186,7 @@ const hexBytes = (hex) => Uint8Array.from(hex.match(/../g), (p) => Number.parseI
 function makeProductionSavesHarness() {
   const storage = memStorage();
   const published = {};
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [],
     sprites: [],
     imageDimensions: new Map(),

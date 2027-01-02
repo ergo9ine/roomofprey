@@ -125,7 +125,7 @@ export async function loadRoomModules(root) {
   m.originalContext = { ...readCursorCorpus(root).context, characterData: catalogCharacterData(m) };
   // The catalog-backed identity wiring moved from the app shell into the
   // Pack-1 boot lane; pin the boot source, never the retired app.js.
-  const wiring = readFileSync(resolve(root, 'src/packs/rop1/adapters/boot.js'), 'utf8')
+  const wiring = readFileSync(resolve(root, 'src/packs/rop1/adapters/boot/payloads.js'), 'utf8')
     .match(/c\.state\.session\.characterData = \{\s*profileOfRow: (?:\/\*\*[^*]*\*\/\s*)?\(rowId\) => getCharacterProfile\(catalogs, rowId\),\s*profileName: (?:\/\*\*[^*]*\*\/\s*)?\(id\) => getProfileName\(catalogs, id\),\s*\};/);
   assert.ok(wiring, 'Review changed Pack-1 boot character catalog wiring before reusing this harness');
   m.catalogContext = { mode: 'app', loader_sha256: sha(readFileSync(fileURLToPath(import.meta.url))),

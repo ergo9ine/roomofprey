@@ -8,7 +8,7 @@ import * as registry from '../../../src/game/registry.js';
 import { decodeFunctionChunk } from '../../../src/platform/classic/script.js';
 import { getSwitchEvent, insertItem, setSwitchChar, setSwitchKeyword } from '../../../src/platform/classic/state.js';
 import { GameHaltError, GameSession } from '../../../src/packs/rop1/application/vm.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { MiniGameSession } from '../../../src/packs/rop1/domain/minigames/session.js';
 import { getCursorDryMotCount, setCursorDryMotCount } from '../../../src/packs/rop1/domain/minigames/steam.js';
 import { creditsPlan } from '../../../src/packs/rop1/presentation/render/native-credits.js';
@@ -2606,9 +2606,9 @@ for (const [label, change] of [
 
 for (const pack of [2, 3, 4, 5, 6]) test(`pack${pack} GO3 still resolves immediately without a loader`, () => {
   if (pack === 2) {
-    // Phase 2B decoupling: Pack 2 owns its canonical RoP2GameSession (which
+    // Phase 2B decoupling: Pack 2 owns its canonical Rop2GameSession (which
     // exposes pendingLoader in snapshot()); Pack 1 GameSession is Pack-1-only.
-    const rop2 = new RoP2GameSession({
+    const rop2 = new Rop2GameSession({
       mapsJson: { maps: [{ id: 109, imageId: 0, musicId: 0,
         conditions: { chunks: [{ id: 0, hex: '' }] }, functions: { chunks: [] }, strings: { entries: [] },
         sprites: [], doors: [], zones: [] }] },

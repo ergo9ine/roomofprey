@@ -1,3 +1,4 @@
+import { readRop1HostFile } from '../../helpers/rop1-host-test-harness.js';
 // Consolidated unit suite (31 source files): tests/unit/rop1/rop1-approved-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { nativeSequenceCollisionRect } from '../../../src/packs/rop1/domain/cursor-geometry.js';
@@ -123,7 +124,7 @@ test('Approved ROP1-B193 (S02-W14): packs 2-6 and a non-matching table keep the 
     .find((node) => node.kind === 'branch' && node.branches.length === 4);
   assert.equal(table.branches[0].at(-1).id, 10, 'non-matching table is left untouched');
 
-  const vmSrc = readFileSync(new URL('../src/packs/rop1/domain/patches/script-overlay.js', __TESTS_URL), 'utf8');
+  const vmSrc = readRop1HostFile('src/packs/rop1/domain/patches/script-overlay.js');
   assert.match(vmSrc, /\/\/ Approved ROP1-B193 \(S02-W14\):/);
   assert.doesNotMatch(vmSrc, /ORIGINAL-BUG\s+S02-W14/);
 });
@@ -197,7 +198,7 @@ test('Approved ROP1-B194 (S02-W15): packs 2-6 and a non-matching table keep the 
     .find((node) => node.kind === 'branch' && node.branches.length === 4);
   assert.equal(table.branches[0].at(-1).id, 7, 'non-matching table is left untouched');
 
-  const vmSrc = readFileSync(new URL('../src/packs/rop1/domain/patches/script-overlay.js', __TESTS_URL), 'utf8');
+  const vmSrc = readRop1HostFile('src/packs/rop1/domain/patches/script-overlay.js');
   assert.match(vmSrc, /\/\/ Approved ROP1-B194 \(S02-W15\):/);
   assert.doesNotMatch(vmSrc, /ORIGINAL-BUG\s+S02-W15/);
 });
@@ -271,7 +272,7 @@ test('Approved ROP1-B195 (S02-W16): packs 2-6 and a non-matching table keep the 
     .find((node) => node.kind === 'branch' && node.branches.length === 4);
   assert.equal(table.branches[0].at(-1).id, 11, 'non-matching table is left untouched');
 
-  const vmSrc = readFileSync(new URL('../src/packs/rop1/domain/patches/script-overlay.js', __TESTS_URL), 'utf8');
+  const vmSrc = readRop1HostFile('src/packs/rop1/domain/patches/script-overlay.js');
   assert.match(vmSrc, /\/\/ Approved ROP1-B195 \(S02-W16\):/);
   assert.doesNotMatch(vmSrc, /ORIGINAL-BUG\s+S02-W16/);
 });
@@ -345,7 +346,7 @@ test('Approved ROP1-B196 (S02-W17): packs 2-6 and a non-matching table keep the 
     .find((node) => node.kind === 'branch' && node.branches.length === 8);
   assert.equal(table.branches[0].at(-1).id, 22, 'non-matching table is left untouched');
 
-  const vmSrc = readFileSync(new URL('../src/packs/rop1/domain/patches/script-overlay.js', __TESTS_URL), 'utf8');
+  const vmSrc = readRop1HostFile('src/packs/rop1/domain/patches/script-overlay.js');
   assert.match(vmSrc, /\/\/ Approved ROP1-B196 \(S02-W17\):/);
   assert.doesNotMatch(vmSrc, /ORIGINAL-BUG\s+S02-W17/);
 });
@@ -422,7 +423,7 @@ test('Approved ROP1-B197 (S02-W18): packs 2-6 and a non-matching table keep the 
     .find((node) => node.kind === 'branch' && node.branches.length === 12);
   assert.equal(table.branches[0].at(-1).id, 35, 'non-matching table is left untouched');
 
-  const vmSrc = readFileSync(new URL('../src/packs/rop1/domain/patches/script-overlay.js', __TESTS_URL), 'utf8');
+  const vmSrc = readRop1HostFile('src/packs/rop1/domain/patches/script-overlay.js');
   assert.match(vmSrc, /\/\/ Approved ROP1-B197 \(S02-W18\):/);
   assert.doesNotMatch(vmSrc, /ORIGINAL-BUG\s+S02-W18/);
 });
@@ -2252,7 +2253,7 @@ test('Approved ROP1-B222 (S02-V01): packs 2-6 and non-matching chunks keep the s
       `map ${site.mapId} event ${site.eventId}: a non-matching chunk is left untouched`);
   }
 
-  const vmSrc = readFileSync(new URL('../src/packs/rop1/domain/patches/script-overlay.js', __TESTS_URL), 'utf8');
+  const vmSrc = readRop1HostFile('src/packs/rop1/domain/patches/script-overlay.js');
   assert.match(vmSrc, /\/\/ Approved ROP1-B222 \(S02-V01\):/);
   assert.doesNotMatch(vmSrc, /ORIGINAL-BUG\s+S02-V01/);
 });
@@ -2497,7 +2498,7 @@ test('Approved ROP1-B223 (S02-V02): packs 2-6 and non-matching chunks keep the s
       `map ${site.mapId} event ${site.eventId}: a non-matching chunk is left untouched`);
   }
 
-  const vmSrc = readFileSync(new URL('../src/packs/rop1/domain/patches/script-overlay.js', __TESTS_URL), 'utf8');
+  const vmSrc = readRop1HostFile('src/packs/rop1/domain/patches/script-overlay.js');
   assert.match(vmSrc, /\/\/ Approved ROP1-B223 \(S02-V02\):/);
   assert.doesNotMatch(vmSrc, /ORIGINAL-BUG\s+S02-V02/);
 });

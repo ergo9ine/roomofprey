@@ -1029,7 +1029,7 @@ test('invalid live GO2 loader cannot emit credits or serialize', () => {
 for (const pack of [2, 3, 4]) test(`Pack${pack} shared base-method canary retains immediate GO2 credits`, () => {
   const { s } = fixture({ pack }); const snap = s.resolveGameOver();
   assert.equal(snap.wait, 'credits');
-  // Pack 2's own RoP2GameSession owns its LoadFrame slot directly via vm-core;
+  // Pack 2's own Rop2GameSession owns its LoadFrame slot directly via vm-core;
   // Pack 1's GameSession does not carry dead Pack-2 pendingLoader branching.
   assert.equal(Object.hasOwn(snap, 'pendingLoader'), false);
   assert.deepEqual(snap.pendingRequest, { type: 'credits', gameOverId: 2 });
@@ -2683,7 +2683,7 @@ test('direct Pack1 bootstrap retains its immediate-map contract when deferLoader
 });
 
 test('shared Pack2 startNewGame keeps immediate initialization even with deferLoader supplied', () => {
-  // Pack 2's own RoP2GameSession owns its LoadFrame slot directly via vm-core;
+  // Pack 2's own Rop2GameSession owns its LoadFrame slot directly via vm-core;
   // Pack 1's GameSession keeps non-Pack-1 controls immediate without Pack-2 branching.
   const { s } = fixture(2); s.startNewGame({ route: 0, deferLoader: true });
   assert.equal(s.mapId, 105);
@@ -3149,7 +3149,7 @@ test('pending retry blocks manual map/menu admission; explicit restart invalidat
 for (const pack of [2, 3, 4]) test(`shared Pack${pack} base-method canary retains immediate GO0 retry`, () => {
   const { s } = fixture({ pack }); s.resolveGameOver();
   assert.equal(s.mapId, 16); assert.equal(getSwitchEvent(s.game, 5), 1);
-  // Pack 2's own RoP2GameSession owns its LoadFrame slot directly via vm-core;
+  // Pack 2's own Rop2GameSession owns its LoadFrame slot directly via vm-core;
   // Pack 1's GameSession carries no dead Pack-2 pendingLoader branching.
   assert.equal(Object.hasOwn(s.snapshot(), 'pendingLoader'), false);
   const effects = s.drainEffects(); assert.equal(effects.filter(e => e.type === 'mapEnter').length, 1);

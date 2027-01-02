@@ -12,7 +12,7 @@
  *   savepointStep  = the walked-prefix end index into steps (new game ->
  *                    proven hub-open walk -> guided walk segments, ZERO
  *                    loader enters) whose bank the checkpoint restores,
- *   envelope       = the game's OWN pack room checkpoint (RoP2GameSession
+ *   envelope       = the game's OWN pack room checkpoint (Rop2GameSession
  *                    .exportCheckpoint on the model-replayed prefix; loaded
  *                    through the QA console control = the pack quicksave
  *                    seam),

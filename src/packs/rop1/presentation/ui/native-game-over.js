@@ -34,11 +34,9 @@ import { getActivePatchPolicy } from '../../../../platform/contracts/patch-polic
 
 export const LOGICAL_WIDTH = 240;
 export const LOGICAL_HEIGHT = 400;
-export const SCREEN_CENTER_X = 120;
 export const SCREEN_CENTER_Y = 200;
 
 /** Valid game-over kinds (opcode18). Never an ending ID. */
-export const GAMEOVER_KINDS = Object.freeze([0, 1, 2, 3]);
 
 /** Initial sky origin for kind2: screenCenterY-22 (GameOver_load). */
 export const SKY_Y0 = SCREEN_CENTER_Y - 22;
@@ -80,11 +78,11 @@ export const SKY_FOOTER_Y = 97 + 201;
 export const BACKDROP_RGB = Object.freeze([62, 52, 39]);
 
 /** State thresholds from the tick dump (exact immediates). */
-export const THRESHOLD_STATE1 = 20;
-export const THRESHOLD_FADE_WAIT = 89;
-export const THRESHOLD_REC0 = 59;
-export const THRESHOLD_SKY = 24;
-export const ALPHA_STEP = 8;
+const THRESHOLD_STATE1 = 20;
+const THRESHOLD_FADE_WAIT = 89;
+const THRESHOLD_REC0 = 59;
+const THRESHOLD_SKY = 24;
+const ALPHA_STEP = 8;
 export const ALPHA_STATE9 = 130;
 export const ALPHA_STATE12 = 50;
 export const ALPHA_SKY_HOLD = 79;

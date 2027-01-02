@@ -4,7 +4,7 @@ import { ROP2_PACK } from '../../../src/game/registry.js';
 import { getRoP2FrameSliceMs, installRoP2MenuFrameRate, installRoP2NetFrameRate, setRoP2NetworkCadence } from '../../../src/packs/rop2/domain/cadence.js';
 import { STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
 import { loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { ROP2_DRAW_BACK } from '../../../src/packs/rop2/presentation/render/menu.js';
 import { drawSpriteCell, parseSpriteRecord } from '../../../src/packs/rop2/presentation/render/sprite.js';
 import { drawRoP2Page, layoutRoP2Text, rop2HfGetWidth, rope2TextWidth } from '../../../src/packs/rop2/presentation/render/text.js';
@@ -2274,7 +2274,7 @@ function sceneOneSession() {
   // Only camera bounds are read from these dimensions here; the script path
   // itself is the shipped scene 1 data.
   const imageDimensions = new Map(Array.from({ length: 400 }, (_, i) => [i, { w: 275, h: 206 }]));
-  return new RoP2GameSession({
+  return new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions,

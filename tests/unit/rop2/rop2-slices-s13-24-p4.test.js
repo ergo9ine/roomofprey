@@ -8,7 +8,7 @@ import { createMiniGame, KEY as ROP2_MG_KEY, POPUP as ROP2_MG_POPUP, stepMiniGam
 import { valueToKey } from '../../../src/packs/rop2/domain/minigames/timing.js';
 import { applyLoad, decodeRunSave, encodeRunSave } from '../../../src/packs/rop2/domain/saves.js';
 import { loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { describeRoP2MenuDraw } from '../../../src/packs/rop2/presentation/render/menu.js';
 import { describeRoP2NetManageDraw } from '../../../src/packs/rop2/presentation/render/secondary.js';
 import { ROP2_SELECT, rop2SelectTimerValue } from '../../../src/packs/rop2/domain/select-rules.js';
@@ -546,7 +546,7 @@ test('S18-18: backward wall-clock corrections stall the native frame deadline', 
 });
 
 test('S18-05: the admitted frame interval is the one wall-clock charge for every owner', async () => {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
   });
   session.execute({ id: 0, pc: 0 }, { opcode: 28, operands: [10], offset: 0 }); // chapter timer
@@ -557,7 +557,7 @@ test('S18-05: the admitted frame interval is the one wall-clock charge for every
   // Drive each owner through the real modular frame-loop lane and observe the
   // exact interval it charges (the old source-text pins become live probes).
   const calls = { tick: [], play: [], mini: [], gameover: [] };
-  const laneSession = new RoP2GameSession({
+  const laneSession = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
   });
   laneSession.execute({ id: 0, pc: 0 }, { opcode: 28, operands: [10], offset: 0 }); // chapter timer
@@ -617,7 +617,7 @@ test('S18-06: the room input/element handoff runs before the deadline poll', asy
   // drawTimer @0x45880. At exactly the deadline a latched CLR opens the
   // notebook and pauses a zero-remaining timer: no expiry may fire first.
   const { getSwitchEvent } = await import("../../../src/platform/classic/state.js");
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
   });
   s.execute({ id: 0, pc: 0 }, { opcode: 28, operands: [3], offset: 0 }); // 180 s
@@ -651,7 +651,7 @@ test('S18-06: the room input/element handoff runs before the deadline poll', asy
   // defers the idle poll while carrying the Render-time select sample.
   const order = [];
   const tickArgs = [];
-  const orderSession = new RoP2GameSession({
+  const orderSession = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
   });
   const rawTick = orderSession.tick.bind(orderSession);
@@ -693,7 +693,7 @@ test('S18-01: resume edge after GameFrame-origin GameMenu or world QuikSave(0) c
     assert.equal(u32(0x45940), 0xebfff594, 'bl GameFrame_PlaytimePause @0x45940 (GameFrame_Process unpauses with 0)');
   }
 
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]), gamePack: ROP2_PACK, clearCount: 0,
   });
   const menu = createRoP2NativeMenu();
@@ -1065,7 +1065,7 @@ test('S18-R3-02 native words: drawSTimer/Balance_drawTimer sample the clock insi
 /* ------------------------------------------------------------- choice ---- */
 
 function bareTimedSelect(timerSec) {
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps: [{ id: 0, strings: { entries: [{ id: 0, text: 'Q' }, { id: 1, text: 'Choice 1' }, { id: 2, text: 'Choice 2' }] } }],
     sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
@@ -1306,7 +1306,7 @@ test('P2L6e-REV-01 choice resume: unpause samples anchor before draw samples, in
 /* ------------------------------------------------------------ balance ---- */
 
 test('S18-R3-02 balance: the slot-6 round is judged on the Render sample at 10001 (Balance_drawTimer @0x66f30)', async () => {
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -1583,7 +1583,7 @@ test('S18-R4-01 native words: GameFrame_TimerPause @0x430c0 and PlaytimePause @0
 });
 
 test('S18-R4-01 VM clocks: pauseGameTimer(true) and pausePlayTime(true) bank the intra-frame wall tail', () => {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -1660,7 +1660,7 @@ function compileKeyArmScope(session, samples) {
 }
 
 function keyArmSession() {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -1869,7 +1869,7 @@ test('S18-R4-01 VM clocks: resumed frames accrue onto a banked negative playtime
   // ORIGINAL-BUG P2-S18-R4-01: a native resume only re-stamps the anchor
   // (PlaytimePause(0) @0x42fc8 strd), so forward time accrues onto the banked
   // signed total: -51 + 50 = -1.
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -1893,7 +1893,7 @@ function s18r401ScenarioSession({ clearCount = 0 } = {}) {
     }));
   }
   const imgDims = new Map(Array.from({ length: 160 }, (_, i) => [i, { w: 275, h: 206 }]));
-  return new RoP2GameSession({
+  return new Rop2GameSession({
     maps: cachedS18R401Maps, sprites: [], imageDimensions: imgDims, gamePack: ROP2_PACK, clearCount,
   });
 }
@@ -2141,7 +2141,7 @@ test('S18-R4-04 native words: guest currentTime uses ftime; drawSTimer, getCurRe
 });
 
 test('S18-R4-04 VM clocks: negative deltaMs decreases choice, chapter, and playtime elapsed counters', () => withStrictOriginalRoP2(() => {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -2177,7 +2177,7 @@ test('S18-R4-04 VM clocks: negative deltaMs decreases choice, chapter, and playt
 }));
 
 test('S18-R4-04 host production hide/show route: backward wall-clock rollback during hidden event reduces elapsed time', () => withStrictOriginalRoP2(async () => {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -2320,7 +2320,7 @@ test('S18-R4-05 native words: GameFrame_KeyProc pauses playtime, EventMgr_Render
 });
 
 test('S18-R4-05 host production route: inherited pause byte is preserved across release/new/load', async () => {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -2646,7 +2646,7 @@ test('S18-R4-08 native instructions: HideNotify/ShowNotify call order and MyTime
 });
 
 test('S18-R4-08 host production route: audio suspend/resume precedence and independent deadline arm', async () => {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -2888,7 +2888,7 @@ test('S18-R4-11 native words: LoadFrame_Process calls GameData_LoadGame before P
 });
 
 test('S18-R4-11 host production route: startRoP2Run new carries pre-PlaytimeStart loader offset into first frame', async () => {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -2966,7 +2966,7 @@ const P2BIN = fs.readFileSync(path.join(ROOT, '.analysis', 'rop2', 'native', 'as
 const u32 = (buf, va) => buf.readUInt32LE(va);
 
 function freshRoP2() {
-  return new RoP2GameSession({
+  return new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -3137,7 +3137,7 @@ test('S18-12: drawTimer expiry uses its second clock sample, digits keep the fir
  *     therefore already misses the timer-image install interval.
  *
  *  The production host (src/app.js applyRoP2RunLanding + importRoP2RunRecord,
- *  and RoP2GameSession.importCheckpoint) must bank that interval.
+ *  and Rop2GameSession.importCheckpoint) must bank that interval.
  */
 
 
@@ -3179,7 +3179,7 @@ const u32 = (va) => BIN.readUInt32LE(vaOff(BIN, va));
 const hx = (n) => `0x${n.toString(16).padStart(8, '0')}`;
 
 function freshSession(maps = []) {
-  return new RoP2GameSession({
+  return new Rop2GameSession({
     maps, sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
   });
 }
@@ -3268,7 +3268,7 @@ test('S18-V01 checkpoint: the saved TimerOn->TimerPause bank is carried through 
     ...s, id: s.sceneId, conditions: s.conditions, functions: s.functions, strings: s.strings,
   }));
   const imgDims = new Map(Array.from({ length: 160 }, (_, i) => [i, { w: 275, h: 206 }]));
-  const make = () => new RoP2GameSession({
+  const make = () => new Rop2GameSession({
     maps, sprites: [], imageDimensions: imgDims, gamePack: ROP2_PACK, clearCount: 0,
   });
   const source = make();
@@ -3307,7 +3307,7 @@ test('S18-V01 cold continue: frames are held while timer image load is in flight
   const mapsJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets2', 'maps.json'), 'utf8'));
   const scenario = loadRoP2Scenario(mapsJson);
   const maps = [...scenario.byScene.values()].map((s) => ({ ...s, id: s.sceneId }));
-  const fresh = () => new RoP2GameSession({
+  const fresh = () => new Rop2GameSession({
     maps, sprites: [], imageDimensions: new Map(Array.from({ length: 160 }, (_, i) => [i, { w: 275, h: 206 }])),
     gamePack: ROP2_PACK, clearCount: 0,
   });

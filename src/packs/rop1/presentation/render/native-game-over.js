@@ -54,8 +54,8 @@ import {
   alphaLow8,
 } from '../ui/native-game-over.js';
 
-export const GAMEOVER_W = 240;
-export const GAMEOVER_H = 400;
+const GAMEOVER_W = 240;
+const GAMEOVER_H = 400;
 
 /**
  * Movie bar height for a framebuffer height H (27+(H-206)/2, 124@400).

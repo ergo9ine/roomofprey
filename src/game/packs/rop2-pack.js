@@ -67,7 +67,7 @@ export const ROP2_PACK = basePack(Object.freeze({
   // MINUTES (ms = minutes * 0xea60), expiry sets EVENT bit 44 (0x2c, NOT
   // RoP1's 110), turns the timer off, then dispatches condition chunk 13
   // (0xd, NOT RoP1's 11) with the native trigger -1/255 (vm.js must never
-  // read its own RoP1 constants for this pack — RoP2GameSession overrides).
+  // read its own RoP1 constants for this pack — Rop2GameSession overrides).
   timer: Object.freeze({
     msPerUnit: 60000,
     expiryEventBit: 44,

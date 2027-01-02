@@ -72,9 +72,9 @@ import { getLinkedText } from '../../../../resources/linked-text.js';
 export const LOGICAL_WIDTH = 240;
 export const LOGICAL_HEIGHT = 400;
 export const SCREEN_CENTER_Y = 200;
-export const CREDITS_BANK = 'credits';
-export const CREDITS_ROLL_ID = 0;
-export const CREDITS_END_ID = 1;
+const CREDITS_BANK = 'credits';
+const CREDITS_ROLL_ID = 0;
+const CREDITS_END_ID = 1;
 
 /** Original BGM clip for the credits roll (host owns playback). */
 export const CREDITS_BGM_ID = 7;
@@ -89,9 +89,8 @@ export const FAST_STEP = 15;
 export const PHASE1_THRESHOLD = Math.floor((400 + 9) / 3);
 export const PHASE2_THRESHOLD = 10;
 export const TEXT_RGB = 200;
-export const FADE_NUMERATOR = 250;
+const FADE_NUMERATOR = 250;
 export const CREDITS_LINE_WIDTH = 240;
-export const CREDITS_LINE_MAX = 1000;
 /** Native H2 glyph row stride: 15px (see 0x4874c,0x4899c,0x489dc,0x48a8c,0x48d6c). */
 export const CREDITS_ROW_STRIDE = 15;
 /** Last-row viewport clearance: final row top + 11 must be <= 0. */

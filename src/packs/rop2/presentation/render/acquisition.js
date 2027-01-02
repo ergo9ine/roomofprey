@@ -149,7 +149,7 @@ function findById(list, id) {
  * @param {Record<string, any>} [content]
  * @returns {{subject: string, message: string, subject2?: string, subject3?: string, charRow?: number}}
  */
-export function roP2AcquisitionText(popup, content = {}) {
+export function rop2AcquisitionText(popup, content = {}) {
   const type = popup?.type;
   const resolvers = {
     item: acqResolver(content, 'itemById', 'items'),
@@ -185,7 +185,7 @@ function acqLookup(resolver, id) {
   return typeof resolver === 'function' ? resolver(id) : resolver?.[id];
 }
 
-/** Per-type subject resolution (types 0..3 arm of roP2AcquisitionText).
+/** Per-type subject resolution (types 0..3 arm of rop2AcquisitionText).
  * @param {number} type
  * @param {AcquisitionPopup} popup
  * @param {{item: any, character: any, keyword: any, profile: any}} resolvers
@@ -243,7 +243,7 @@ export function describeRoP2AcquisitionDraw(popup, content = {}, frameCounter = 
   requirePlan(popup && Number.isInteger(popup.type) && popup.type >= 0 && popup.type <= 3, `bad popup ${JSON.stringify(popup)}`);
   const type = popup.type;
   const t = rop2AcqGeom(lcdW, lcdH);
-  const texts = roP2AcquisitionText(popup, content);
+  const texts = rop2AcquisitionText(popup, content);
   const draws = /** @type {Array<Record<string, any>>} */ ([{ kind: 'popup-frame', ...t.frame }]);
   const icon = acqIconFor(type, t, popup);
   requirePlan(Number.isInteger(icon.child) && /** @type {number} */ (icon.child) >= 0, `bad ${(/** @type {Record<number, string>} */ (ROP2_ACQ_TYPES))[type]} icon frame ${icon.child}`);

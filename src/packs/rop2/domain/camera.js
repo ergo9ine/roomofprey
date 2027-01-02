@@ -59,7 +59,7 @@ import { applyRoP2Patch, resolveRoP2PatchPolicy } from './patches/policy.js';
  * @param {any} v value to sign-extend
  * @returns {number} signed 8-bit view of the low byte
  */
-export const s8 = (v) => ((v & 0xff) << 24) >> 24;
+const s8 = (v) => ((v & 0xff) << 24) >> 24;
 /**
  * @param {any} v value to sign-extend
  * @returns {number} signed 16-bit view of the low word
@@ -244,7 +244,7 @@ function focusOrigin(cam, x, y) {
  * @param {Rop2CameraCtx} ctx camera/cursor context
  * @returns {boolean} true when the cursor sits inside the dead band
  */
-export function cursorCheckInsideMap(ctx) {
+function cursorCheckInsideMap(ctx) {
   const { cam, cur } = ctx;
   const v = cam.view;
   const camX = s16(cam.camX);

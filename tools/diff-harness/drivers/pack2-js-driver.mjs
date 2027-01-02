@@ -1,7 +1,7 @@
 // Pack 2 product JS differential driver (pure Node, no browser/Unicorn).
 //
 // Independent counterpart to `tools/diff-harness/pack2_adapter.py`: boots the
-// genuine product stack (`RoP2GameSession` over the staged `public/assets2`
+// genuine product stack (`Rop2GameSession` over the staged `public/assets2`
 // JSON via the real `loadRoP2Scenario`/`loadRoP2Content` loaders) and answers
 // the `tools/diff-harness/fuzzer.mjs` episode contract — `jsStepFn(action,
 // stepIdx)` observations shaped like the ARM32 adapter's `step()` return:
@@ -34,7 +34,7 @@ import { join } from 'node:path';
 import { loadManifest, siteBaseFromUrl } from '../../../src/resources/assets.js';
 import { BoundedAssetCache } from '../../../src/platform/adapters/resource-scope.js';
 import { ROP2_PACK } from '../../../src/game/packs/rop2-pack.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
 import { loadRoP2Content } from '../../../src/packs/rop2/domain/data/catalogs.js';
 import { loadRoP2Sprites } from '../../../src/packs/rop2/domain/data/sprites.js';
@@ -300,7 +300,7 @@ function createProductSession(assets, { policy, rng }) {
   for (const scene of assets.scenario.byScene.values()) {
     vmMaps.push({ ...scene, id: scene.sceneId, conditions: scene.conditions, functions: scene.functions, strings: scene.strings });
   }
-  return new RoP2GameSession({
+  return new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions: assets.imageDimensions,

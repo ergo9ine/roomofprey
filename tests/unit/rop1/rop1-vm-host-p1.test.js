@@ -18,7 +18,7 @@ import { STEAM_BASE_H, STEAM_BASE_W, STEAM_BASE_X, STEAM_BASE_Y, steamHitFromPoi
 import { mountMiniGame, paintOuterBands } from '../../../src/packs/rop1/presentation/minigames/view.js';
 import { WALL_HIT_BOTTOM, WALL_HIT_RIGHT, wallHitFromPoint } from '../../../src/packs/rop1/domain/minigames/wall.js';
 import { getActivePatchPolicy, setActivePatchPolicy, STRICT_ORIGINAL_POLICY } from '../../../src/packs/rop1/domain/patches/policy.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { RoP3GameSession } from '../../../src/packs/rop3/application/vm.js';
 import { RoP4GameSession } from '../../../src/packs/rop4/application/vm.js';
 import { computeCoreViewport, computeTargetScroll, copyNativeUseData, createEventVmCore, GameHaltError, normalizeCharacterData, normalizeImageDimensions, normalizeMaps, normalizeSpriteFrames, VM_CORE_VERSION } from '../../../src/platform/event-vm/vm-core.js';
@@ -110,7 +110,7 @@ function __restoreGlobals(snap) {
  * Verifies:
  * 1. `src/platform/event-vm/vm-core.js` is pure, pack-neutral, and browser-safe
  *    (0 Pack 1 constants/patches, 0 `render/`/`ui/`/`src/game/` imports, 0 browser globals, 0 `export *`).
- * 2. Pack 1 (`GameSession`), Pack 2 (`RoP2GameSession`), Pack 3 (`RoP3GameSession`),
+ * 2. Pack 1 (`GameSession`), Pack 2 (`Rop2GameSession`), Pack 3 (`RoP3GameSession`),
  *    and Pack 4 (`RoP4GameSession`) compose `createEventVmCore()` directly with
  *    zero `extends GameSession` / `extends BaseGameSession` shims and zero Pack 2-4
  *    imports or references to `src/packs/rop1/application/vm.js`.
@@ -313,7 +313,7 @@ test('vm-core.js purity: 0 Pack 1 constants/patches, 0 game/render/ui imports, 0
 
 test('direct composition: Pack 1-4 VMs have zero GameSession/BaseGameSession inheritance and zero P2-4 vm.js references', () => {
   assert.equal(Object.getPrototypeOf(GameSession.prototype), Object.prototype);
-  assert.equal(Object.getPrototypeOf(RoP2GameSession.prototype), Object.prototype);
+  assert.equal(Object.getPrototypeOf(Rop2GameSession.prototype), Object.prototype);
   assert.equal(Object.getPrototypeOf(RoP3GameSession.prototype), Object.prototype);
   assert.equal(Object.getPrototypeOf(RoP4GameSession.prototype), Object.prototype);
 

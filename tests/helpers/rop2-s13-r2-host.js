@@ -4,14 +4,14 @@
  *  `createRealRoP2HostContext` (tests/helpers/rop2-mini-host.js) with only the
  *  frame sinks stubbed; the tests assert guest rules on it.
  */
-import { RoP2GameSession } from '../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../src/packs/rop2/application/vm.js';
 import { ROP2_PACK } from '../../src/game/registry.js';
 import { createRealRoP2HostContext } from './rop2-mini-host.js';
 
 export const flush = async () => { for (let i = 0; i < 24; i += 1) await Promise.resolve(); };
 
 export function newSession(slot) {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
   });

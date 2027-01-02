@@ -111,7 +111,7 @@ test('the invariant fixture is VM-independent (extractor chain imports no VM)', 
   for (const [name, text] of [['extract-invariants.mjs', src], ['guards.mjs', guards]]) {
     assert.doesNotMatch(text, /import\s[^;]*?['"][^'"]*(?:vm-rop2(?:\.js)?|game\/vm(?:\.js)?)['"]/,
       `${name}: the invariant chain must never import the VM (that is the circularity this file kills)`);
-    assert.doesNotMatch(text, /RoP2GameSession|new GameSession/,
+    assert.doesNotMatch(text, /Rop2GameSession|new GameSession/,
       `${name}: no VM session may ever be constructed here`);
   }
 });

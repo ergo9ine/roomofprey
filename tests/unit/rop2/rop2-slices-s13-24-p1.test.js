@@ -16,7 +16,7 @@ import { TIMING_OFF } from '../../../src/packs/rop2/domain/minigames/timing.js';
 import { decodeRunSave, encodeRunSave } from '../../../src/packs/rop2/domain/saves.js';
 import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
 import { decodeRoP2Function, loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { paintRoP2Minigame } from '../../../src/packs/rop2/presentation/render/minigame.js';
 import { createRoP2AudioAdapter } from '../../../src/packs/rop2/adapters/ui/audio.js';
 import { createRoP2KeyLatch, rop2MiniGameKeyPressed, rop2SetTouchPoint, rop2TakeTouchPoint } from '../../../src/packs/rop2/presentation/ui/key-latch.js';
@@ -1457,7 +1457,7 @@ test('S13-R3-02 shipped Scene 5 slot-2 touch: canvas tap (120,200) on the visibl
 
 
 test('S13-R4-01: chapter expiry presents the complete minigame frame before retiring context', () => {
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -1561,7 +1561,7 @@ test('S13-R4-01: chapter expiry presents the complete minigame frame before reti
 
 test('S13-R4-02: minigame result popup banks elapsed chapter time through the pause sample', () => {
 
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -1616,7 +1616,7 @@ test('S13-R4-02: minigame result popup banks elapsed chapter time through the pa
 
 test('S13-R4-02: renderer-produced minigame result includes background painting before pausing chapter timer', () => {
 
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -1850,7 +1850,7 @@ test('S13-R4-02: Timing settle frame keeps BOTH result cues at their SetPop boun
 
 for (const armGapMs of [0, 5]) test(`S13-R4-03: independent resume clocks survive ${armGapMs} ms before timer arming`, async () => {
 
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -2058,7 +2058,7 @@ test('S13-R4-03: first resumed result-dismissal key includes the chapter-to-arm 
 
 test('S13-V01: running minigame charges background render work to chapter clock and fires expiry', () => {
 
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -2142,7 +2142,7 @@ test('S13-V01: running minigame charges background render work to chapter clock 
 
 test('S13-V01: hide after live poll precharge banks each millisecond only once without duplicate accrual', () => {
 
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -2197,7 +2197,7 @@ test('S13-V01: hide after live poll precharge banks each millisecond only once w
 
 test('S13-V01: pre-poll precharge is deducted on the next frame to prevent double accrual across consecutive slices', () => {
 
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -2251,7 +2251,7 @@ test('S13-V01: pre-poll precharge is deducted on the next frame to prevent doubl
 
 test('S13-V01: slice then paint then hide banks each millisecond exactly once without double deduction', () => {
 
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -2342,7 +2342,7 @@ test('S13-V01: slice then paint then hide banks each millisecond exactly once wi
 
 test('S13-V01: crossing chapter deadline during chapter digit painting waits for next callback', () => {
 
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -2490,7 +2490,7 @@ test('S13-V01: a backward second chapter sample preserves the chapter', () => wi
 // minigame render path passes its saved delta signed; every other pollTimer
 // caller keeps the historical positive-only extra.
 test('S13-V01: pollTimer applies a signed second-sample delta only for the minigame render path', () => withStrictOriginalRoP2(() => {
-  const fresh = () => new RoP2GameSession({ maps: [], sprites: [], gamePack: ROP2_PACK,
+  const fresh = () => new Rop2GameSession({ maps: [], sprites: [], gamePack: ROP2_PACK,
     imageDimensions: new Map([[0, { w: 275, h: 206 }]]), clearCount: 0 });
   const arm = (s) => {
     s.wait = 'minigame';
@@ -2535,7 +2535,7 @@ test('S13-V01: pollTimer applies a signed second-sample delta only for the minig
 
 
 function createTimingHost({ headNow, onDrawImage = null }) {
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -2783,7 +2783,7 @@ test('S13-V02: timer pause sample follows all three digits (MC_knlCurrentTime @0
 // MiniGame_DrawPopUp @0x659f4) draws the intro down-arrow iff count % 10 <= 4
 // (@0x39efc): counts 1..4 visible, 5..9 hidden, 10..14 visible.
 //
-// The tests drive the real RoP2GameSession over shipped maps.json to the real
+// The tests drive the real Rop2GameSession over shipped maps.json to the real
 // op20 handoff and then run the real mountRoP2Minigame / rop2GameSlice /
 // paintRoP2MiniFrame of src/app.js (via tests/helpers/rop2-mini-host.js).
 
@@ -2809,7 +2809,7 @@ for (let i = 0; i < 47; i += 1) imgDim.set(i, { w: 300, h: 400 });
 
 function driveSessionToOp20(sceneId, okEventId = null) {
   assert.ok(vmMaps, 'RoP2 maps.json must be present in the checkout');
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions: imgDim,

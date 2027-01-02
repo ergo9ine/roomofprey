@@ -9,7 +9,7 @@ import { hitTest, isRoomIdle, NativeCursorInput, resolveSceneLayout } from '../.
 import { ROP1_PACK, ROP2_PACK, ROP3_PACK, ROP4_PACK } from '../../../src/game/registry.js';
 import { CONDITION_CODE_MAX, CONDITION_WIDTHS, decodeFunctionChunk, FUNCTION_OPCODE_MAX, FUNCTION_WIDTHS, parseConditionChunk } from '../../../src/platform/classic/script.js';
 import { GameHaltError, GameSession, MINIGAME_ORIGIN_MAPS, MINIGAME_SUCCESS_FLAGS } from '../../../src/packs/rop1/application/vm.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { createMiniGameController } from '../../../src/packs/rop1/presentation/minigames/controller.js';
 import { presentMini, restoreMini } from '../../../src/packs/rop1/presentation/minigames/present.js';
 import { MiniGameSession } from '../../../src/packs/rop1/domain/minigames/session.js';
@@ -2867,7 +2867,7 @@ test('legacy direct VM API and non-Pack1 host ACK remain immediate', () => {
   const finalOnly = make(); finalOnly.session.requestDialogueAdvance(() => true);
   assert.equal(finalOnly.session.wait, 'dialogue');
   finalOnly.session.tick(); assert.equal(finalOnly.session.wait, null);
-  const p2 = new RoP2GameSession({
+  const p2 = new Rop2GameSession({
     mapsJson: { maps: [{ id: 900, imageId: 0, musicId: 0, sprites: [], doors: [], zones: [],
       conditions: { chunks: [{ id: 0, hex: '01' }] },
       functions: { chunks: [{ id: 0, hex: '' }, { id: 1, hex: Buffer.from([37, 7, 0]).toString('hex') }] },

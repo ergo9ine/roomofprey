@@ -6,7 +6,7 @@ import { createRoP2Boot } from '../../../src/packs/rop2/adapters/boot.js';
 import { getRoP2FrameSliceMs, installRoP2DefaultFrameRate, installRoP2MenuFrameRate, setRoP2DefaultFrameSliceMs, setRoP2NetworkCadence } from '../../../src/packs/rop2/domain/cadence.js';
 import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
 import { decodeOptionSave, decodeRunSave, encodeItemSave, encodeRunSave, ITEM_SAVE_BYTES, RUN_SAVE_BYTES } from '../../../src/packs/rop2/domain/saves.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { ROP2_COLLECTION_MAIN } from '../../../src/packs/rop2/presentation/render/collection.js';
 import { describeRoP2MenuDraw, ROP2_DRAW_BACK } from '../../../src/packs/rop2/presentation/render/menu.js';
 import { rop2ColorNumber, rop2Expand565, rop2Pack565 } from '../../../src/packs/rop2/presentation/render/prim565.js';
@@ -3179,7 +3179,7 @@ test('first three no-save visits ask consent; the fourth returns to the root (@0
 });
 
 test('the counter rides the sob byte 11 through save/load and the VM profile', () => {
-  const session = new RoP2GameSession({ maps: [], sprites: [], gamePack: ROP2_PACK, clearCount: 0 });
+  const session = new Rop2GameSession({ maps: [], sprites: [], gamePack: ROP2_PACK, clearCount: 0 });
   assert.equal(session.getRoP2SmsAgreeCount(), 0);
   session.setRoP2SmsAgreeCount(3);
   const exported = session.exportProfile();
@@ -3196,7 +3196,7 @@ test('the counter rides the sob byte 11 through save/load and the VM profile', (
   const loaded = saves.loadProfile();
   assert.equal(loaded.smsAgreeCount, 3); // OptMenu_ReadFile 0x4693c
 
-  const next = new RoP2GameSession({ maps: [], sprites: [], gamePack: ROP2_PACK, clearCount: 0 });
+  const next = new Rop2GameSession({ maps: [], sprites: [], gamePack: ROP2_PACK, clearCount: 0 });
   next.importRoP2Profile(loaded);
   assert.equal(next.getRoP2SmsAgreeCount(), 3);
   assert.equal(next.exportProfile().smsAgreeCount, 3);
@@ -3704,7 +3704,7 @@ test('S10-01: a close without a pending choice still reinstalls the saved rate (
  *
  * The test drives the production host (rop2GameSlice, the app.js select seam selectBack, the
  * '7'/'9' openRoP2ShortMenu, rop2FoldSelectTimerWall) with the real select adapter and the
- * real RoP2GameSession select clock.
+ * real Rop2GameSession select clock.
  */
 
 
@@ -3727,7 +3727,7 @@ test('guest words: STimerPause gates, pause edge and resume edge', (t) => {
 });
 
 function bareTimedSelect(timerSec) {
-  const s = new RoP2GameSession({ maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]), gamePack: ROP2_PACK, clearCount: 0 });
+  const s = new Rop2GameSession({ maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]), gamePack: ROP2_PACK, clearCount: 0 });
   s.funcQueue = [{ id: 0, pc: 0, instructions: [{ opcode: 65, operands: Uint8Array.from([timerSec, 0, 1, 2, 40, 41]), offset: 0 }] }];
   s.pump();
   assert.equal(s.wait, 'select');

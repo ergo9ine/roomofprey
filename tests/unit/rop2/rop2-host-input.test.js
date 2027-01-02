@@ -8,7 +8,7 @@ import { createRoP2Options, cycleOption, ifChangeThenSave, synchOptions } from '
 import { createRoP2PatchPolicy, DEFAULT_ROP2_PATCH_POLICY, getActiveRoP2PatchPolicy, setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
 import { createRop2SaveFlowsHost } from '../../../src/packs/rop2/adapters/save-flows.js';
 import { loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { describeRoP2MenuDraw, ROP2_DRAW_BACK, rop2HelpPageLines } from '../../../src/packs/rop2/presentation/render/menu.js';
 import { describeRoP2NetManageDraw, describeRoP2OptMenuDraw, describeRoP2QuitConfirmDraw, paintRoP2SecondaryPlan, ROP2_OPTMENU, ROP2_QUIT_CONFIRM, validateRoP2SecondaryAssets } from '../../../src/packs/rop2/presentation/render/secondary.js';
 import { describeRoP2CashOfflineDraw, describeRoP2CashShopDraw, describeRoP2QuitAppDraw, describeRoP2ResReqDraw, paintRoP2TitlePlan, ROP2_MAIN_MENU_ROWS, ROP2_TITLE_HELP_TOUCH, titleHelpPageAt } from '../../../src/packs/rop2/presentation/render/title.js';
@@ -128,7 +128,7 @@ function imageDims() {
   return dims;
 }
 function freshSession(maps) {
-  return new RoP2GameSession({ maps, sprites: [], imageDimensions: imageDims(), gamePack: ROP2_PACK, clearCount: 0 });
+  return new Rop2GameSession({ maps, sprites: [], imageDimensions: imageDims(), gamePack: ROP2_PACK, clearCount: 0 });
 }
 function settle(session, limit = 9000) {
   let n = 0;
@@ -2990,7 +2990,7 @@ test('S08-24 Vibration setting affects normal game shake events', () => {
   assert.equal(u32(0x71980), 0xe3530000, 'cmp r3, #0 @0x71980');
   assert.equal(u32(0x71984), 0x012fff1e, 'bxeq lr @0x71984');
 
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
   });
 
@@ -3869,7 +3869,7 @@ test('S08-R7-01: genuine NetManage exit-root refusal paints popup, guards input,
 
 function makeMenuHandoffHost(policy, saveOk) {
   const fix = makeRefusalHost(saveOk);
-  const s = new RoP2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0, patchPolicy: policy });
+  const s = new Rop2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0, patchPolicy: policy });
   const { c } = createRealRoP2HostContext({ session: s, customRenderer: fix.c.renderer, customBoot: { menuLoading: null, routeCharRoster: () => [], routeGameMenuCharRoster: () => [], bankView: () => ({}) } });
   c.patchPolicy = policy;
   c.rop2.content = content;
@@ -3980,7 +3980,7 @@ test('in-game NetManage handoff refusal paints nonblocking main menu notice and 
 await __suiteDescribe("rop2-b18-menu-close-guard", async () => {
 test('ROP2-B18: menu close delivers deferred pickup only into active gameplay, never over return-to-title', async () => {
   const mkHost = () => {
-    const s = new RoP2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0, patchPolicy: DEFAULT_ROP2_PATCH_POLICY });
+    const s = new Rop2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0, patchPolicy: DEFAULT_ROP2_PATCH_POLICY });
     s.game.itemSlots = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
     s.game.pendingBagPickups = [{ itemId: 51, via: 'op31', mapId: 41 }];
     const { c } = createRealRoP2HostContext({ session: s, customBoot: { menuLoading: null, routeCharRoster: () => [], routeGameMenuCharRoster: () => [], bankView: () => ({}) } });

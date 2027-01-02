@@ -8,7 +8,7 @@ import { cursorHandoffRescanRoP2 as realCursorHandoffRescanRoP2, cursorInitRoP2,
 import { applyPointer, createMiniGame, disposeMiniGame, FAIL_SWITCH as ROP2_MG_FAIL_SWITCH, KEY as ROP2_MG_KEY, miniKeyProcClearsLatch, POPUP as ROP2_MG_POPUP, stepMiniGame, SUC_SWITCH as ROP2_MG_SUC_SWITCH } from '../../../src/packs/rop2/application/minigames/index.js';
 import { backgroundName, decodeRoP2Function, loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
 import { rop2SkyIgnoresHash } from '../../../src/packs/rop2/domain/sky.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { spriteResourceNames } from '../../../src/packs/rop2/presentation/render/room.js';
 import { ROP2_SAVE_POPUP } from '../../../src/packs/rop2/presentation/render/secondary.js';
 import { parseSpriteRecord } from '../../../src/packs/rop2/presentation/render/sprite.js';
@@ -328,7 +328,7 @@ function hostWorldObjects(session) {
 }
 
 function freshSession() {
-  return new RoP2GameSession({
+  return new Rop2GameSession({
     maps, sprites: spritesJson.sprites, imageDimensions, gamePack: ROP2_PACK, clearCount: 0,
   });
 }
@@ -704,7 +704,7 @@ test('S21-03 ELF words: timerCB runs Process then Render; LoadFrame lw4 dispatch
 });
 
 test('S21-03: room load completion frame runs destination EventMgr Render phase, advancing entry fade level to 21', () => {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions: imgDims,
@@ -734,7 +734,7 @@ test('S21-03: room load completion frame runs destination EventMgr Render phase,
 });
 
 test('S21-03: destination entry parking on op48 title wait is preserved without spurious titleDone on the loader completion frame', () => {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions: imgDims,
@@ -2458,7 +2458,7 @@ test('S21-UNREL-1: world QuikSave pauses chapter and playtime clocks through ack
   assert.equal(u32(0x4594c), 0xebfff5db, 'bl GameFrame_TimerPause(0) @0x4594c in GameFrame_Process');
 
   setRoP2FrameSliceMs(50);
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions,
@@ -2665,7 +2665,7 @@ test('S21-UNREL-2: rop2EventTouchFrameHead consumes stored event touch even whil
   // EventMgr_Render @0x3fb08 -> @0x3fcb8-@0x3fcc4 (EventMgr_checkTouchPoint @0x39b04
   // -> MainFrame_initTouchPoint @0x5be94) consumes _tPoint at the frame head; S21-V02
   // must not hold stored touches behind rop2RouteBusy or isScenePaintPending.
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions,
@@ -2742,7 +2742,7 @@ test('S21-UNREL-3: rop2RunWorldOkDone and rop2ReplayLatchedWorldOk defer on menu
   // S21-04 (GameMenu_Init @0x46798/@0x467fc -> MainFrame_SetElementFunc @0x5b6a0)
   // only requires deferring world OK dispatch/replay while cold menu loading is
   // in flight; rop2GameSlice already exits early when rop2Menu.isOpen().
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions,
@@ -2873,7 +2873,7 @@ test('S21-UNREL-4: op46 and op24 loaders keep pre-existing repaint, touch/key, a
   // S21-06 applies only to MiniGame_ExitMiniGame @0x67ee8 (reason: 'minigame-exit');
   // ordinary op46 (kind 4) and op24 (kind 5) loaders keep their retiring repaint,
   // EventMgr touch/key routing, and kind-5 gameFrameSetElement latch on title return.
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions,
@@ -3211,7 +3211,7 @@ test('S21-UNREL-6: startRoP2 initializes host lifecycle state fields on rop2 wit
   // typeof rop2X === 'boolean'/'object' harness workarounds.
   // Drive openRoP2NativeMenu, rop2OnAppHide/Show, and rop2CollectionQuikSaveOpen
   // with only rop2.<field> state (no top-level rop2MenuLoading / rop2PlaytimePaused):
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions,
@@ -3445,7 +3445,7 @@ const flushMicrotasks = async () => {
 };
 
 function createGameplayHideHarness({ sceneId = 24, startClock = 90000 } = {}) {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions,
@@ -4097,7 +4097,7 @@ function flushMicrotasks() {
 }
 
 function createMenuLoadingHarness(initialSceneId = 0) {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions,

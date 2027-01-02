@@ -1,6 +1,6 @@
 // Consolidated unit suite (1 source file): tests/unit/rop2/rop2-s08-r3-02-quit-loader-input.test.js
 import { decodeRunSave, encodeRunSave, ITEM_SAVE_BYTES, RUN_SAVE_BYTES } from '../../../src/packs/rop2/domain/saves.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { ROP2_DRAW_BACK } from '../../../src/packs/rop2/presentation/render/menu.js';
 import { bootS08Host } from '../../helpers/rop2-s08-boot.js';
 import assert from 'node:assert/strict';
@@ -41,8 +41,8 @@ const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
 
 let liveSession = null;
-const origStepMainFrame = RoP2GameSession.prototype.stepMainFrame;
-RoP2GameSession.prototype.stepMainFrame = function (...args) {
+const origStepMainFrame = Rop2GameSession.prototype.stepMainFrame;
+Rop2GameSession.prototype.stepMainFrame = function (...args) {
   liveSession = this;
   return origStepMainFrame.apply(this, args);
 };

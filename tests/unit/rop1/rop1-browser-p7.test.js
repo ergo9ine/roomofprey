@@ -1006,7 +1006,7 @@ test('Approved ROP1-B106 (S22-V01): counterfactual APK NULL-recreation without i
 test('Approved ROP1-B106 (S22-V01, round 9): approval markers document both port sites while keeping pack-2 display intact', () => {
   const nearestSource = readFileSync(resolve(ROOT, 'src/platform/adapters/nearest-presenter.js'), 'utf8');
   const appSource = readRop1HostSources();
-  const displaySource = readFileSync(resolve(ROOT, 'src/platform/classic/rop1-display.js'), 'utf8');
+  const displaySource = readRop1HostFile('src/platform/classic/rop1-display.js');
 
   assert.match(
     nearestSource,

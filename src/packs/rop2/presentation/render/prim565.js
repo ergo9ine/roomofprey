@@ -181,32 +181,22 @@ export function dmFillRectRGB(target, x, y, w, h, color) {
 /**
  * DM_FillRectAlphaRGB 0x33d14, 565 arm 0x33ecc: pct 0 draws nothing;
  * a = rop2PctToAlpha(pct).
- * @param {any} target
- * @param {number} x
- * @param {number} y
- * @param {number} w
- * @param {number} h
- * @param {number} pct
- * @param {number | string} color
+ * @param {[any, number, number, number, number, number, number | string]} args
  * @returns {'exact' | 'fallback' | 'none'}
  */
-export function dmFillRectAlphaRGB(target, x, y, w, h, pct, color) {
+export function dmFillRectAlphaRGB(...args) {
+  const [target, x, y, w, h, pct, color] = args;
   const fb = asFb(target);
   return fillAlphaPct565(fb, (x | 0) + fb.ox, (y | 0) + fb.oy, w | 0, h | 0, pct, colorNumber(color));
 }
 
 /**
  * DM_FillRectBlendingRGB 0x33a68, 565 arm 0x33c48: opaque table blend.
- * @param {any} target
- * @param {number} x
- * @param {number} y
- * @param {number} w
- * @param {number} h
- * @param {number} mode
- * @param {number | string} color
+ * @param {[any, number, number, number, number, number, number | string]} args
  * @returns {'exact' | 'fallback' | 'none'}
  */
-export function dmFillRectBlendingRGB(target, x, y, w, h, mode, color) {
+export function dmFillRectBlendingRGB(...args) {
+  const [target, x, y, w, h, mode, color] = args;
   const fb = asFb(target);
   return fillBlend565(fb, (x | 0) + fb.ox, (y | 0) + fb.oy, w | 0, h | 0, mode, 0xff, colorNumber(color), {
     lerp: false,
@@ -220,17 +210,11 @@ export function dmFillRectBlendingRGB(target, x, y, w, h, mode, color) {
 /**
  * DM_FillRectBlendingAlphaRGB 0x34024, 565 arm 0x34270: the table blend
  * lerped by a BYTE alpha (Pack 2 FF-08: alpha 0 still runs the table blend).
- * @param {any} target
- * @param {number} x
- * @param {number} y
- * @param {number} w
- * @param {number} h
- * @param {number} mode
- * @param {number} alpha
- * @param {number | string} color
+ * @param {[any, number, number, number, number, number, number, number | string]} args
  * @returns {'exact' | 'fallback' | 'none'}
  */
-export function dmFillRectBlendingAlphaRGB(target, x, y, w, h, mode, alpha, color) {
+export function dmFillRectBlendingAlphaRGB(...args) {
+  const [target, x, y, w, h, mode, alpha, color] = args;
   const fb = asFb(target);
   return fillBlend565(fb, (x | 0) + fb.ox, (y | 0) + fb.oy, w | 0, h | 0, mode, alpha, colorNumber(color), {
     lerp: true,
@@ -242,16 +226,11 @@ export function dmFillRectBlendingAlphaRGB(target, x, y, w, h, mode, alpha, colo
 }
 
 /** DM_DrawRectAlphaRGB 0x33f7c: four DM_FillRectAlphaRGB edges.
- * @param {any} target
- * @param {number} x
- * @param {number} y
- * @param {number} w
- * @param {number} h
- * @param {number} pct
- * @param {number | string} color
+ * @param {[any, number, number, number, number, number, number | string]} args
  * @returns {string}
  */
-export function dmDrawRectAlphaRGB(target, x, y, w, h, pct, color) {
+export function dmDrawRectAlphaRGB(...args) {
+  const [target, x, y, w, h, pct, color] = args;
   const fb = asFb(target);
   return withFb565Batch(fb, (x | 0) + fb.ox, (y | 0) + fb.oy, ((x + w) | 0) + fb.ox, ((y + h) | 0) + fb.oy, () => worst([
     dmFillRectAlphaRGB(fb, x, y, w, 1, pct, color),
@@ -262,17 +241,11 @@ export function dmDrawRectAlphaRGB(target, x, y, w, h, pct, color) {
 }
 
 /** DM_DrawRectBlendingAlphaRGB 0x343cc: four edges through DM_FillRectBlendingAlphaRGB.
- * @param {any} target
- * @param {number} x
- * @param {number} y
- * @param {number} w
- * @param {number} h
- * @param {number} mode
- * @param {number} alpha
- * @param {number | string} color
+ * @param {[any, number, number, number, number, number, number, number | string]} args
  * @returns {string}
  */
-export function dmDrawRectBlendingAlphaRGB(target, x, y, w, h, mode, alpha, color) {
+export function dmDrawRectBlendingAlphaRGB(...args) {
+  const [target, x, y, w, h, mode, alpha, color] = args;
   const fb = asFb(target);
   return withFb565Batch(fb, (x | 0) + fb.ox, (y | 0) + fb.oy, ((x + w) | 0) + fb.ox, ((y + h) | 0) + fb.oy, () => worst([
     dmFillRectBlendingAlphaRGB(fb, x, y, w, 1, mode, alpha, color),
@@ -315,17 +288,11 @@ export function dmDrawRectRGB(target, x, y, w, h, color) {
 /* ------------------------------------------------------------ rounded */
 
 /** DM_FillRoundRectRGB 0x36fb8 (x, y, w, h, r, pct, colour).
- * @param {any} target
- * @param {number} x
- * @param {number} y
- * @param {number} w
- * @param {number} h
- * @param {number} r
- * @param {number} pct
- * @param {number | string} color
+ * @param {[any, number, number, number, number, number, number, number | string]} args
  * @returns {string}
  */
-export function dmFillRoundRectRGB(target, x, y, w, h, r, pct, color) {
+export function dmFillRoundRectRGB(...args) {
+  const [target, x, y, w, h, r, pct, color] = args;
   const fb = asFb(target);
   const rgb = colorNumber(color);
   return fillRoundRect565(fb, x, y, w, h, r, pct, rgb, pack565(rgb), rop2ProcPixelBlending);
@@ -399,35 +366,22 @@ export function rop2MenuFramePopupXYWH(target, x, y, w, h, ...opts) {
  *  top (x+1, y, w-2, 1), left (x, y+1, 1, h-2), right (x+w-1, y+1, 1, h-2),
  *  bottom (x+1, y+h-1, w-2, 1) in `line`, then the body (x+1, y+1, w-2, h-2)
  *  in `body` — the four corner pixels are never touched.
- * @param {any} target
- * @param {number} x
- * @param {number} y
- * @param {number} w
- * @param {number} h
- * @param {number | string} line
- * @param {number | string} body
- * @param {number} pct
+ * @param {[any, number, number, number, number, number | string, number | string, number]} args
  * @returns {string}
  */
-export function rop2MenuFrameRoundLineRect(target, x, y, w, h, line, body, pct) {
+export function rop2MenuFrameRoundLineRect(...args) {
+  const [target, x, y, w, h, line, body, pct] = args;
   return drawRoundLineRect565(asFb(target), x, y, w, h, colorNumber(line), colorNumber(body), pct);
 }
 
 /** MenuFrame_drawSelRectColor 0x62d48 (x, y, w, h, align, fill, edge, pct):
  *  after returnAlignXY — body (x+3, y, w-6, h) in `fill`, then (x, y+1, 1,
  *  h-2), (x+1, y, 2, h), (x+w-3, y, 2, h), (x+w-1, y+1, 1, h-2) in `edge`.
- * @param {any} target
- * @param {number} x
- * @param {number} y
- * @param {number} w
- * @param {number} h
- * @param {number} align
- * @param {number | string} fill
- * @param {number | string} edge
- * @param {number} pct
+ * @param {[any, number, number, number, number, number, number | string, number | string, number]} args
  * @returns {string}
  */
-export function rop2MenuFrameSelRectColor(target, x, y, w, h, align, fill, edge, pct) {
+export function rop2MenuFrameSelRectColor(...args) {
+  const [target, x, y, w, h, align, fill, edge, pct] = args;
   const fb = asFb(target);
   const [ax, ay] = rop2MenuAlignXY(x, y, w, h, align);
   return withFb565Batch(fb, ax + fb.ox, ay + fb.oy, ax + (w | 0) + fb.ox, ay + (h | 0) + fb.oy, () => worst([
@@ -446,16 +400,11 @@ export const ROP2_MENU_SEL_RECT = Object.freeze({
 
 /** MenuFrame_drawMenuSelRect 0x62e60 (x, y, w, h, align, selected byte):
  *  drawSelRectColor at PERCENT 100 with the selected/normal palette.
- * @param {any} target
- * @param {number} x
- * @param {number} y
- * @param {number} w
- * @param {number} h
- * @param {number} align
- * @param {number} selected
+ * @param {[any, number, number, number, number, number, number]} args
  * @returns {string}
  */
-export function rop2MenuFrameMenuSelRect(target, x, y, w, h, align, selected) {
+export function rop2MenuFrameMenuSelRect(...args) {
+  const [target, x, y, w, h, align, selected] = args;
   const p = ROP2_MENU_SEL_RECT;
   const sel = (selected & 0xff) !== 0;
   return rop2MenuFrameSelRectColor(target, x, y, w, h, align, sel ? p.selFill : p.normalFill, sel ? p.selEdge : p.normalEdge, p.pct);
@@ -465,18 +414,11 @@ export function rop2MenuFrameMenuSelRect(target, x, y, w, h, align, selected) {
  *  after returnAlignXY — (x, y+1, 1, h-2), (x+1, y, w-2, 1), (x+1, y+h-1,
  *  w-2, 1), (x+w-1, y+1, 1, h-2) in `edge`, then (x+1, y+1, w-2, h-2) in
  *  `fill`; corners untouched.
- * @param {any} target
- * @param {number} x
- * @param {number} y
- * @param {number} w
- * @param {number} h
- * @param {number} align
- * @param {number} pct
- * @param {number | string} edge
- * @param {number | string} fill
+ * @param {[any, number, number, number, number, number, number, number | string, number | string]} args
  * @returns {string}
  */
-export function rop2MenuFrameEdgeDrawBox(target, x, y, w, h, align, pct, edge, fill) {
+export function rop2MenuFrameEdgeDrawBox(...args) {
+  const [target, x, y, w, h, align, pct, edge, fill] = args;
   const fb = asFb(target);
   const [ax, ay] = rop2MenuAlignXY(x, y, w, h, align);
   return withFb565Batch(fb, ax + fb.ox, ay + fb.oy, ax + (w | 0) + fb.ox, ay + (h | 0) + fb.oy, () => worst([
@@ -573,16 +515,11 @@ export function rop2EventMgrNameBox(target, x, y, side, fade) {
  *  returnAlignXY, columns 2/2/3 px of 0x777777/0x3f3f3f/0x0e0e0e, the w-14
  *  body in 0x080808, then 3/2/2 px of 0x0e0e0e/0x3f3f3f/0x777777 (x steps are
  *  halfword-wrapped).
- * @param {any} target
- * @param {number} x
- * @param {number} y
- * @param {number} w
- * @param {number} h
- * @param {number} align
- * @param {number} pct
+ * @param {[any, number, number, number, number, number, number]} args
  * @returns {string}
  */
-export function rop2MenuFrameSideGraBox(target, x, y, w, h, align, pct) {
+export function rop2MenuFrameSideGraBox(...args) {
+  const [target, x, y, w, h, align, pct] = args;
   const fb = asFb(target);
   const [ax0, ay] = rop2MenuAlignXY(x, y, w, h, align);
   const cols = [[0, 2, 0x777777], [2, 2, 0x3f3f3f], [2, 3, 0x0e0e0e], [3, w - 14, 0x080808], [w - 14, 3, 0x0e0e0e], [3, 2, 0x3f3f3f], [2, 2, 0x777777]];
@@ -685,15 +622,10 @@ export function rop2QuickMenuSelRoundRect(target, x, y, w, h, pct) {
  * (0x37bc0), else the LCD. Row i, column j (565 arm 0x37bcc): the word at
  * (x+sx+j*block, y+sy+i*block) — read from the frame as it stands — fills the
  * opaque block (x+j*block, y+i*block, block, block) via DM_FillRect.
- * @param {any} target
- * @param {number} x
- * @param {number} y
- * @param {number} w
- * @param {number} h
- * @param {number} block
- * @param {(lo: number, hi: number) => number} rand
+ * @param {[any, number, number, number, number, number, (lo: number, hi: number) => number]} args
  * @returns {'exact' | 'none'}
  */
-export function dmProdLcdMosaic(target, x, y, w, h, block, rand) {
+export function dmProdLcdMosaic(...args) {
+  const [target, x, y, w, h, block, rand] = args;
   return prodLcdMosaic565(asFb(target), x, y, w, h, block, rand, 'rop2 prim565');
 }

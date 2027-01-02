@@ -142,7 +142,7 @@ export function isRoP2FontRenderable(font) {
  * @param {number} trail
  * @returns {number}
  */
-export function rop2Cp949GlyphIndex(lead, trail) {
+function rop2Cp949GlyphIndex(lead, trail) {
   return ksIndexForPair(lead, trail);
 }
 

@@ -1,3 +1,4 @@
+import { readRop1HostFile } from '../../helpers/rop1-host-test-harness.js';
 // Consolidated unit suite (4 source files): tests/unit/rop1/rop1-browser-p5.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
@@ -972,7 +973,9 @@ test('native ARM32 GBM palette rewrite and mode-0x10 zero-skip instructions + po
   assert.equal(guestElf.readUInt32LE(0x46d6c), 0x11c1c0b0);
 
   for (const rel of ['src/resources/assets.js', 'tests/helpers/legacy-canvas2d-renderer.js', 'src/packs/rop1/presentation/minigames/view.js']) {
-    const src = readFileSync(resolve(ROOT, rel), 'utf8');
+    const src = rel === 'src/packs/rop1/presentation/minigames/view.js'
+      ? readRop1HostFile(rel)
+      : readFileSync(resolve(ROOT, rel), 'utf8');
     assert.match(src, /Approved ROP1-B142 \(S20-01\)/, `missing marker in ${rel}`);
   }
 });
@@ -1245,7 +1248,9 @@ test('ROP1-B143 (S20-02): ELF pins _knlGrpCreateImagePNG tRNS discard + 0xF81F k
   assert.equal(guestElf.readUInt32LE(0x34c54), 0xeb00a7ca); // bl #0x5eb84 (MC_grpSetContext)
 
   for (const rel of ['src/resources/assets.js', 'tests/helpers/legacy-canvas2d-renderer.js', 'src/packs/rop1/presentation/minigames/view.js']) {
-    const src = readFileSync(resolve(ROOT, rel), 'utf8');
+    const src = rel === 'src/packs/rop1/presentation/minigames/view.js'
+      ? readRop1HostFile(rel)
+      : readFileSync(resolve(ROOT, rel), 'utf8');
     assert.match(src, /Approved ROP1-B143 \(S20-02\)/, `${rel} must carry the Approved ROP1-B143 (S20-02) marker`);
   }
 });

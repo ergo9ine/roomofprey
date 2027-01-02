@@ -14,7 +14,7 @@ import { createRop2WorldInputHost } from '../../../src/packs/rop2/adapters/world
 import { restoreRoP2DefaultFrameSliceMs, setRoP2FrameSliceMs } from '../../../src/packs/rop2/domain/cadence.js';
 import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
 import { loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { describeRoP2AcquisitionDraw, paintRoP2Acquisition, ROP2_ACQ } from '../../../src/packs/rop2/presentation/render/acquisition.js';
 import { describeRoP2CollectionDraw, paintRoP2CollectionPlan } from '../../../src/packs/rop2/presentation/render/collection.js';
 import { describeRoP2MenuDraw, validateRoP2MenuAssets } from '../../../src/packs/rop2/presentation/render/menu.js';
@@ -251,7 +251,7 @@ function enterScene24Idle(session) {
 }
 
 function createWorldTimerPollHarness({ startClock = 100000 } = {}) {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions: imgDims,
@@ -599,7 +599,7 @@ test('S06-04 native words: GameFrame_TimerOn @0x43174 samples clock then calls G
 });
 
 test('S06-04 VM opcode 28: rearming paused timer samples twice and publishes second sample into chapterAt', () => {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -641,7 +641,7 @@ test('S06-04 VM opcode 28: rearming paused timer samples twice and publishes sec
 });
 
 test('S06-04 host production route: tick publishes rearmed resume sample to chapterClockSampleAt', () => {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -776,7 +776,7 @@ async function flushMicrotasks(turns = 12) {
 }
 
 function createQuickMenuLifecycleHarness({ sceneId = 0, startClock = 1000 } = {}) {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions: imgDims,
@@ -1965,7 +1965,7 @@ test('S06-V01 native words: GameFrame_KeyProc calls TimerPause(1) then PlaytimeP
 });
 
 test('S06-V01 host production route: openRoP2NativeMenu folds chapter time then playtime at successive clock samples', async () => {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -2031,7 +2031,7 @@ test('S06-V01 host production route: openRoP2NativeMenu folds chapter time then 
 });
 
 test('S06-V01 host integration: MENU pause after real VM resume and real host publication banks the native playtime tail', async () => {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -2217,7 +2217,7 @@ test('S06-V02 native words: GameMenu_Close reinstalls GameFrame and GameFrame_Pr
 });
 
 test('S06-V02 production VM tick: first idle GameFrame tick resumes chapter timer then playtime', () => {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });

@@ -28,7 +28,7 @@ import {
 import {
   paintRoP2TimerHud,
   planTimerHud,
-  roP2TimerReadout,
+  rop2TimerReadout,
 } from '../../src/packs/rop2/presentation/render/room.js';
 import { paintRoP2BackdropBlend565 } from '../../src/packs/rop2/presentation/render/menu.js';
 import { paintRoP2CollectionPlan } from '../../src/packs/rop2/presentation/render/collection.js';
@@ -379,7 +379,7 @@ function auditTitle({ title }) {
 /** 2. Room timer HUD: timer painter vs timer draw-list sub-rect blits. */
 function auditTimerHud({ timer }) {
   const strip = timer[0];
-  const cells = planTimerHud({ readout: roP2TimerReadout(75430), showY: 219 });
+  const cells = planTimerHud({ readout: rop2TimerReadout(75430), showY: 219 });
   const { a, b, ctxA } = lanePair();
   fillAll(a, '#101010');
   fillAll(b, '#101010');

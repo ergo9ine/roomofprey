@@ -30,8 +30,8 @@
  * rop2GameOverDestination, rop2GameOverError.
  */
 import {
-  createRoP2GameOverState, advanceRoP2GameOver, roP2GameOverKeyPress,
-  roP2GameOverRenderFrame, rop2GameOverDestination, rop2GameOverPlanAt,
+  createRoP2GameOverState, advanceRoP2GameOver, rop2GameOverKeyPress,
+  rop2GameOverRenderFrame, rop2GameOverDestination, rop2GameOverPlanAt,
   paintRoP2GameOverPlan, ROP2_GAMEOVER_MODAL,
 } from '../../presentation/render/game-over.js';
 import { makeFrameClock, DEFAULT_TICK_MS as ROP2_HOST_TICK_MS } from '../../../../platform/primitives/frame-clock.js';
@@ -224,7 +224,7 @@ function consumeGameOverModalTouch(r, prevRun = null) {
     publish('rop2GameOverKey', `${t.x},${t.y}:inert`);
     return;
   }
-  const res = roP2GameOverKeyPress(state.run);
+  const res = rop2GameOverKeyPress(state.run);
   state.run = res.state;
   publish('rop2GameOverKey', `${t.x},${t.y}:${res.accepted ? 'accepted' : 'inert'}`);
 }
@@ -263,7 +263,7 @@ function handleGameOverPointer(r, lx, ly) {
 function handleGameOverKey(r) {
   const { ctx, publish, state } = r;
   if (!state.mounted || !state.run) return null;
-  const res = roP2GameOverKeyPress(state.run);
+  const res = rop2GameOverKeyPress(state.run);
   state.run = res.state;
   // S21-15: an inert key (res.accepted=false) changes no Process state, so the
   // current draw snapshot stays; only an accepted key presents the new state.
@@ -474,7 +474,7 @@ function paintGameOverAdapter(r) {
   const assets = ctx.assets?.() ?? null;
   if (!assets) { publish('rop2GameOverArt', 'pending'); return null; }
   try {
-    const plan = roP2GameOverRenderFrame(view, { texts: modalTextsOf(r) });
+    const plan = rop2GameOverRenderFrame(view, { texts: modalTextsOf(r) });
     publish('rop2GameOverPhase', plan.phase);
     const audit = /** @type {any} */ (paintRoP2GameOverPlan(ctx.ctx, plan, assets));
     publish('rop2GameOverPaint', jsonCap(audit, 2000));
@@ -570,7 +570,7 @@ export function createRoP2GameOverAdapter(ctx = {}) {
     /** @returns {any} */
     plan() {
       if (!r.state.run) return null;
-      try { return roP2GameOverRenderFrame(r.state.paintRun ?? r.state.run, { texts: modalTextsOf(r) }); } catch { return null; }
+      try { return rop2GameOverRenderFrame(r.state.paintRun ?? r.state.run, { texts: modalTextsOf(r) }); } catch { return null; }
     },
     /** @param {any} elapsedMs @param {any} [options] @returns {any} */
     at(elapsedMs, options = {}) {

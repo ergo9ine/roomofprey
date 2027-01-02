@@ -9,7 +9,7 @@ import { handleRop2WindowBlur } from '../../../src/packs/rop2/adapters/input-rou
 import { ANA_STATIC as ANA_STATIC2, createMiniGame as createMiniGame2, describeSlot as describeSlot2, DIGI_STATIC as DIGI_STATIC2, exitSwitch as exitSwitch2, FAIL_SWITCH as FAIL2, SUC_SWITCH as SUC2 } from '../../../src/packs/rop2/application/minigames/index.js';
 import { FUNCTION_OPCODE_MAX_ROP2, FUNCTION_WIDTHS_ROP2 } from '../../../src/packs/rop2/domain/opcode.js';
 import { backgroundName as backgroundName2, decodeRoP2Function, loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
-import { ROP2_FUNCTION_ROUTES, RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { ROP2_FUNCTION_ROUTES, Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { overlayResourceNames, spriteResourceNames } from '../../../src/packs/rop2/presentation/render/room.js';
 import { DIALOGUE_MAX_LINES as P2_ML, DIALOGUE_WIDTH as P2_W, layoutRoP2Text, LINE_HEIGHT as P2_LH, ROP2_STANDARD_WRAP_SUB, rop2StandardWrapWidth, ROPE2_ASCII_ADVANCE as P2_AA, ROPE2_ASCII_EXTENT as P2_AE, ROPE2_COLOR, ROPE2_KOREAN_ADVANCE as P2_KA, ROPE2_KOREAN_EXTENT as P2_KE, tokenizeRoP2 } from '../../../src/packs/rop2/presentation/render/text.js';
 import { overlayNamesForPlacement } from '../../../src/packs/rop2/domain/data/sprites.js';
@@ -1643,7 +1643,7 @@ test('p2 VM round-trip latches the NATIVE byte and re-enters the origin', async 
   const maps = [...scenario.byScene.values()].map((s) => ({ ...s, id: s.sceneId }));
   const firstId = maps[0].id;
   const launch = (slot) => {
-    const s = new RoP2GameSession({
+    const s = new Rop2GameSession({
       maps, sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
       gamePack: ROP2_PACK, clearCount: 0,
     });
@@ -1950,7 +1950,7 @@ const content3File = fileURLToPath(new URL('public/assets3/content.json', root))
 // ---------- pack 2 ----------
 
 function pack2Session(maps, mapId) {
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps, sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
   });

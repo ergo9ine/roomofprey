@@ -33,7 +33,6 @@
  */
 
 /** Proven discrete frame widths (caller-supplied natively, never measured). */
-export const COMMON_NOTICE_WIDTHS = Object.freeze([80, 116]);
 /**
  * Frame origin/size for a proven width: centered at 120, y 186, h 27.
  * @param {any} width
@@ -48,7 +47,7 @@ export function commonNoticeFrame(width) {
 /** Opaque nominal fill for the common frame. */
 export const COMMON_NOTICE_FILL = Object.freeze([221, 223, 218]);
 /** Centered bitmap text anchor for every common notice. */
-export const COMMON_NOTICE_TEXT = Object.freeze({ cx: 120, y: 194 });
+const COMMON_NOTICE_TEXT = Object.freeze({ cx: 120, y: 194 });
 
 /**
  * Native text width (HF_GetWidth2): the accumulator starts at 1, ASCII

@@ -148,7 +148,7 @@ export function endSaveMemory() {
 export function createEndSaveHost(extracted, modules) {
   const hostState = modules?.hostState ?? { createRop2HostState };
   const sessionBridge = modules?.sessionBridge ?? { createRop2SessionSeam };
-  const session = new modules.core.RoP2GameSession({ mapsJson: { maps: [] }, spritesJson: { sprites: [] }, gamePack: modules.registry.ROP2_PACK });
+  const session = new modules.core.Rop2GameSession({ mapsJson: { maps: [] }, spritesJson: { sprites: [] }, gamePack: modules.registry.ROP2_PACK });
   const storage = endSaveMemory(), events = [], rop2Host = {};
   const c = {
     canvas: { dataset: {} },

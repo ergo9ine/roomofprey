@@ -51,8 +51,6 @@ export const SPLASH_MOBILE_X = 120;
 export const SPLASH_MOBILE_Y = 220;
 export const SPLASH_ANCHOR = 0x11;
 /** Native integer anchor math (width>>1): odd widths stay exact. */
-export const SPLASH_EA_LEFT = SPLASH_EA_X - (SPLASH_EA_W >> 1);
-export const SPLASH_MOBILE_LEFT = SPLASH_MOBILE_X - (SPLASH_MOBILE_W >> 1);
 /** Counter threshold: paint always runs first; 50 remains, 51 finishes. */
 export const SPLASH_COUNTER_LIMIT = 50;
 /** Nominal owner cadence reusing the proven 20fps menu primitive. */

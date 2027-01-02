@@ -18,10 +18,10 @@ import { parseRoP2ConditionChunk } from '../../../src/packs/rop2/domain/cond.js'
 import { CONDITION_NAMES_ROP2, CONDITION_WIDTHS_ROP2, ROP2_GEOMETRY } from '../../../src/packs/rop2/domain/opcode.js';
 import { decodeItemSave, encodeItemSave, encodeRunSave, ITEM_SAVE_BYTES, RUN_SAVE_BYTES } from '../../../src/packs/rop2/domain/saves.js';
 import { backgroundName, decodeRoP2Function, decodeRoP2FunctionBytes, loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { rop2CloseUpOrigin, rop2CloseUpRecordName } from '../../../src/packs/rop2/presentation/render/closeup.js';
 import { collectionGalleryRowAt, collectionGalleryWindow, collectionMainRowAt, describeRoP2CollectionDraw, ROP2_COLLECTION_CLOSE_ZONE, ROP2_COLLECTION_GALLERY, ROP2_COLLECTION_HEADER, ROP2_COLLECTION_MAIN, ROP2_COLLECTION_POPUP } from '../../../src/packs/rop2/presentation/render/collection.js';
-import { createRoP2CreditsState, describeRoP2CreditsDraw, paintRoP2CreditsPlan, ROP2_CREDITS_ART, ROP2_CREDITS_LCD, ROP2_CREDITS_MUSIC, ROP2_CREDITS_TIMING, roP2CreditsKeyPress, rop2CreditsPlanAt, rop2CreditsStateAt, rop2CreditsThreshold, stepRoP2Credits, validateRoP2CreditsAssets } from '../../../src/packs/rop2/presentation/render/credits.js';
+import { createRoP2CreditsState, describeRoP2CreditsDraw, paintRoP2CreditsPlan, ROP2_CREDITS_ART, ROP2_CREDITS_LCD, ROP2_CREDITS_MUSIC, ROP2_CREDITS_TIMING, rop2CreditsKeyPress, rop2CreditsPlanAt, rop2CreditsStateAt, rop2CreditsThreshold, stepRoP2Credits, validateRoP2CreditsAssets } from '../../../src/packs/rop2/presentation/render/credits.js';
 import { color24ToCss, createEvtSprResolver, EFFECT_WIDE_BLEND_NAMES, effectBlendTableValue, effectImageRecordName, paintCameraFxOverlay, paintEffectSlots, paintFadeOverlay, paintMapDeleteFill, paintMosaicOverlay, paintRoP2PTone, planEffectSlots } from '../../../src/packs/rop2/presentation/render/effects.js';
 import { resolveEffectDrawnFrame } from '../../../src/packs/rop2/domain/effect-math.js';
 import { ROPE2_NATIVE_METRICS } from '../../../src/packs/rop2/presentation/render/font.js';
@@ -92,7 +92,7 @@ function __restoreGlobals(snap) {
     await __suiteDescribe("rop2-checkpoint", async () => {
 /** GAME-PACK 2 (RoP2) G6 fast-QA room checkpoint (pack-scoped save/load).
  *
- * `RoP2GameSession.exportCheckpoint()/importCheckpoint()` extend the base
+ * `Rop2GameSession.exportCheckpoint()/importCheckpoint()` extend the base
  * GameData_SaveGame seam with the RoP2 run state (select/situ banks, raw-s8
  * inventory, heroChar, the G5 item cursor/useData, bgImageId and the per-map
  * containers), and import re-enters the saved room (native map-load entry
@@ -146,7 +146,7 @@ function corpus() {
 function newSession(maps) {
   const imageDimensions = new Map();
   for (const scene of maps) if (!imageDimensions.has(scene.imageId)) imageDimensions.set(scene.imageId, { w: 275, h: 206 });
-  return new RoP2GameSession({ maps, sprites: [], imageDimensions, gamePack: ROP2_PACK, clearCount: 0 });
+  return new Rop2GameSession({ maps, sprites: [], imageDimensions, gamePack: ROP2_PACK, clearCount: 0 });
 }
 
 function drain(session, picks, limit = 800) {
@@ -747,7 +747,7 @@ class FakeCanvas extends FakeElement {
  *  seed) with event switch 4 set (the entry takes its quiet arm) and a
  *  FULL profile so the recomputed percent is stable. */
 function seedCheckpoint() {
-  const session = new RoP2GameSession({ gamePack: ROP2_PACK, maps: [], sprites: [] });
+  const session = new Rop2GameSession({ gamePack: ROP2_PACK, maps: [], sprites: [] });
   Object.assign(session, { mapId: 0, rop2RoomId: 0 });
   session.profile.endings = [255, 255, 255, 63];
   Object.assign(session.game, {
@@ -1305,7 +1305,7 @@ class FakeCanvas extends FakeElement {
 /** A played run: rich banks (mirrors the codex case-a fixture) + a FULL
  *  profile, so the recomputed completion percent is stable across S=4. */
 function seedCheckpoint() {
-  const session = new RoP2GameSession({ gamePack: ROP2_PACK, maps: [], sprites: [] });
+  const session = new Rop2GameSession({ gamePack: ROP2_PACK, maps: [], sprites: [] });
   // Map 0 (header.scene 0 / b7 0): the seed projection (maps:[] fallback)
   // and the title projection (real scene header) agree exactly.
   Object.assign(session, { mapId: 0, rop2RoomId: 0 });
@@ -1524,7 +1524,7 @@ test('title S=4 rewrites the stored run byte-identically (+ item reward delta)',
  *  failures) observed return values exactly {0,1} — no out-of-domain value.
  *
  *  No browser, no fixtures touched: predicates are driven through the real
- *  `RoP2GameSession.evaluateCondition` / `execute` / facade on REAL corpus
+ *  `Rop2GameSession.evaluateCondition` / `execute` / facade on REAL corpus
  *  data.
  */
 
@@ -1543,7 +1543,7 @@ const hexToBytes = (h) => Uint8Array.from(Buffer.from(h, 'hex'));
 const cond = (code, operand) => ({ code, operands: Uint8Array.from(operand), offset: 0 });
 
 function freshSession(maps) {
-  return new RoP2GameSession({
+  return new Rop2GameSession({
     maps, sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -1921,7 +1921,7 @@ test('draw plan: first frame scrolls BEFORE painting (y=397), ops fill → centr
 test('key impulse: one 15px jump + progress 5, step resets to 3 the NEXT frame (0x395e8 / 0x3b90c)', () => {
   const st = createRoP2CreditsState({ text: roll, lineCount: 40 });
   const f1 = stepRoP2Credits(st).state; // y 397
-  const keyed = roP2CreditsKeyPress(f1).state;
+  const keyed = rop2CreditsKeyPress(f1).state;
   assert.equal(keyed.step, 15);
   const f2 = stepRoP2Credits(keyed).state;
   assert.equal(f2.scrollY, 397 - 15); // 382
@@ -1941,7 +1941,7 @@ test('completion: free at progress >= threshold (s16 compare 0x3ba4c), done neve
   const again = stepRoP2Credits(r);
   assert.equal(again.state.progress, 345); // dead roll never keeps stepping
   assert.deepEqual(again.events, []);
-  assert.equal(roP2CreditsKeyPress(r).accepted, false);
+  assert.equal(rop2CreditsKeyPress(r).accepted, false);
 });
 
 test('rop2CreditsPlanAt is time-parameterised at the host gameTickMs and matches the stepped machine', () => {
@@ -2319,7 +2319,7 @@ const word = (addr) => BIN.readUInt32LE(addr);
 const cstr = (addr, len) => BIN.subarray(addr, addr + len).toString('latin1').split('\0')[0];
 
 function unitSession() {
-  return new RoP2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
+  return new Rop2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
 }
 function run(session, opcode, operands) {
   const ins = { opcode, operands: Uint8Array.from(operands), offset: 0 };
@@ -2588,7 +2588,7 @@ function createSession(instructions) {
     },
   ];
   const dims = new Map([[0, { w: 275, h: 206 }]]);
-  return new RoP2GameSession({ maps, sprites: [], imageDimensions: dims, gamePack: ROP2_PACK, clearCount: 0 });
+  return new Rop2GameSession({ maps, sprites: [], imageDimensions: dims, gamePack: ROP2_PACK, clearCount: 0 });
 }
 
 test('S01-01: manual dialogue advance clears presentation only; next opcode executes on scheduled tick', () => {
@@ -2744,7 +2744,7 @@ function setupShippedOpeningOp74() {
   const vmMaps = [...scenario.byScene.values()].map((s) => ({
     ...s, id: s.sceneId, conditions: s.conditions, functions: s.functions, strings: s.strings,
   }));
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
@@ -2932,7 +2932,7 @@ test('S01-01: shipped opening scene0/f25 op74 profile popup type 3: production k
  *     exactly 4 lines: 2 pages at the port constant (10,172-site audit's 28
  *     standard-box 4-line sites);
  *   - scene 0 / chunk 24 / op37 / text 90 is exactly 3 lines: 1 page;
- *   - the skip path is exercised over text 88 on a real RoP2GameSession.
+ *   - the skip path is exercised over text 88 on a real Rop2GameSession.
  *
  *  Rendered geometry is out of scope (browser QA owns that): this locks the
  *  paging API, the host decision (`hasMore` -> page vs close), the clamp/null
@@ -3100,7 +3100,7 @@ test('rop2 dialogue skip: skipping a REAL multi-page dialogue clears it without 
   const vmMaps = [...scenario.byScene.values()].map((s) => ({
     ...s, id: s.sceneId, conditions: s.conditions, functions: s.functions, strings: s.strings,
   }));
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps, sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -3117,7 +3117,7 @@ test('rop2 dialogue skip: skipping a REAL multi-page dialogue clears it without 
   assert.equal(view.hasMore, true, 'the skipped dialogue is genuinely multi-page');
 
   // The skip drive throws unless a dialogue owns input (never drives blind).
-  const bare = new RoP2GameSession({
+  const bare = new Rop2GameSession({
     maps: vmMaps, sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -3179,7 +3179,7 @@ test('rop2 op39 face word + op38/43 name byte land on the native slots (setTextS
   const vmMaps = [...scenario.byScene.values()].map((s) => ({
     ...s, id: s.sceneId, conditions: s.conditions, functions: s.functions, strings: s.strings,
   }));
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps, sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -3216,7 +3216,7 @@ test('rop2 op37/41/42 scroll bytes ride the dialogue (setTextBox arms +0x74/+0x7
   const vmMaps = [...scenario.byScene.values()].map((s) => ({
     ...s, id: s.sceneId, conditions: s.conditions, functions: s.functions, strings: s.strings,
   }));
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps, sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -3909,7 +3909,7 @@ function buildVmSession() {
       return parseSpriteRecord(Uint8Array.from(Buffer.from(hex, 'hex')), name);
     },
   });
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps,
     sprites: [],
     imageDimensions: new Map([[0, { w: 275, h: 206 }]]),

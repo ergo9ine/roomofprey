@@ -8,7 +8,7 @@ import { setRoP2FrameSliceMs } from '../../../src/packs/rop2/domain/cadence.js';
 import { KEY } from '../../../src/packs/rop2/application/minigames/index.js';
 import { createRoP2PatchPolicy, setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
 import { backgroundName, decodeRoP2Function, loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { paintRoP2Minigame as realPaintRoP2Minigame } from '../../../src/packs/rop2/presentation/render/minigame.js';
 import { describeRoP2NetManageDraw } from '../../../src/packs/rop2/presentation/render/secondary.js';
 import { describeRoP2CashShopDraw, ROP2_CASH_SHOP, rop2CashShopGeom } from '../../../src/packs/rop2/presentation/render/title.js';
@@ -774,7 +774,7 @@ function drainSessionToIdle(session, maxSteps = 500) {
 }
 
 function createMinigameExitHarness(initialSceneId = 5) {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions,
@@ -1547,7 +1547,7 @@ const vmMaps = [...scenario.byScene.values()].map((s) => ({
 const imgDims = new Map(Array.from({ length: 160 }, (_, i) => [i, { w: 275, h: 206 }]));
 
 function createTimerTailHarness() {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions: imgDims,
@@ -1787,7 +1787,7 @@ const vmMaps = [...scenario.byScene.values()].map((s) => ({
 const imgDims = new Map(Array.from({ length: 160 }, (_, i) => [i, { w: 275, h: 206 }]));
 
 function createWorldHarness() {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions: imgDims,

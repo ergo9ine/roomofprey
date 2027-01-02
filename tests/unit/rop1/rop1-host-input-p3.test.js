@@ -9,7 +9,7 @@ import { createProfile, importProfile } from '../../../src/platform/classic/prof
 import * as registry from '../../../src/game/registry.js';
 import { getSwitchEvent, insertItem, setSwitchChar, setSwitchEvent } from '../../../src/platform/classic/state.js';
 import { GameSession } from '../../../src/packs/rop1/application/vm.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { MiniGameSession } from '../../../src/packs/rop1/domain/minigames/session.js';
 import { applyAnchor } from '../../../src/platform/primitives/anchors.js';
 import { createBitmapFont } from '../../../src/platform/classic/font.js';
@@ -2755,7 +2755,7 @@ function frames(opcode = 51, pack = 1, suffix = [20, 2]) {
   ];
   const h = makeS05Host({ pack, script: pack === 2 ? '' : Buffer.from([...command, ...suffix]).toString('hex'), strings });
   if (pack === 2) {
-    // Phase 2B decoupling: Pack 2 owns canonical RoP2GameSession (where
+    // Phase 2B decoupling: Pack 2 owns canonical Rop2GameSession (where
     // finishSelectResume defers pump via shouldDeferPumpOnSelectResume).
     const rop2Room = {
       id: 900, imageId: 0, musicId: 0, sprites: [], doors: [], zones: [],
@@ -2767,7 +2767,7 @@ function frames(opcode = 51, pack = 1, suffix = [20, 2]) {
       ] },
       strings: { entries: strings },
     };
-    const rop2Session = new RoP2GameSession({
+    const rop2Session = new Rop2GameSession({
       mapsJson: { maps: [rop2Room] }, spritesJson: { sprites: [] },
       imageDimensions: { 0: { w: 350, h: 206 } }, gamePack: registry.ROP2_PACK,
     });

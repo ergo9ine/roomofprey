@@ -18,7 +18,7 @@ import { createRop2WorldInputHost } from '../../../src/packs/rop2/adapters/world
 import { setRoP2FrameSliceMs } from '../../../src/packs/rop2/domain/cadence.js';
 import { cursorHandoffRescanRoP2 } from '../../../src/packs/rop2/domain/cursor.js';
 import { backgroundName, decodeRoP2Function, loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { effectBlendTableValue } from '../../../src/packs/rop2/presentation/render/effects.js';
 import { describeRoP2MenuDraw, paintRoP2Menu } from '../../../src/packs/rop2/presentation/render/menu.js';
 import { createRoP2AcquisitionAdapter } from '../../../src/packs/rop2/adapters/ui/acquisition.js';
@@ -555,7 +555,7 @@ function createScene2ChoiceHideHarness({ startClock = 95000 } = {}) {
     strings: s.strings,
   }));
 
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions,
@@ -819,7 +819,7 @@ function createChoiceNotebookHarness({ startClock = 95000 } = {}) {
     strings: s.strings,
   }));
 
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions,
@@ -2525,7 +2525,7 @@ test('S10-R4-03-REVIEW-01: host rop2GameSlice reproduction of second draw and ex
 
 test('S10-R4-03-REVIEW-01: pump-anchored immediate choice second draw has native elapsed and commits displayed-zero expiry', { skip: !HAVE_ASSETS2 && 'public/assets2 not staged' }, () => {
   const maps = readJson(path.join(ASSETS, 'maps.json')).scenes;
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps,
     sprites: [],
     imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
@@ -2597,7 +2597,7 @@ test('S10-R4-03-REVIEW-01: pump-anchored immediate choice second draw has native
 });
 
 function bootSessionForHost(maps) {
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps,
     sprites: [],
     imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
@@ -2771,7 +2771,7 @@ test('S10-R4-03-REVIEW-02: short menu 7 / 9 before deferred choice first draw pa
 });
 
 function bootSession(maps) {
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps,
     sprites: [],
     imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
@@ -4065,7 +4065,7 @@ function setupShippedPopupHost({ target = 'coin' } = {}) {
   const vmMaps = [...scenario.byScene.values()].map((s) => ({
     ...s, id: s.sceneId, conditions: s.conditions, functions: s.functions, strings: s.strings,
   }));
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
@@ -4113,7 +4113,7 @@ function setupShippedPopupHost({ target = 'coin' } = {}) {
   return { session, c, canvas: c.canvas, pressKey };
 }
 
-test('S11-03: real RoP2GameSession + production host on scene-0 coin popup: two # with zero ticks between clear skip on tick 1 and reach profile popup without wedging', async () => {
+test('S11-03: real Rop2GameSession + production host on scene-0 coin popup: two # with zero ticks between clear skip on tick 1 and reach profile popup without wedging', async () => {
   // Control: single '#' dismisses coin popup (op31), tick 1 consumes ack and yields on op69, tick 2 opens profile popup (op74)
   const control = setupShippedPopupHost({ target: 'coin' });
   assert.equal(control.session.wait, 'popup');
@@ -4160,7 +4160,7 @@ test('S11-03: all four popup opcodes (op31/68/72/74) and adjacent popups clear s
   for (const c of popupCases) {
     const fnHex = Buffer.from([c.opcode, ...c.operands, 69, 2, 1]).toString('hex');
     // Condition chunk 1: unconditional call to function chunk 0 ('00'); count=3 satisfies id < count-1 (@0x3f7a8)
-    const session = new RoP2GameSession({
+    const session = new Rop2GameSession({
       maps: [{
         id: 0, imageId: 0,
         functions: { count: 1, chunks: [{ id: 0, hex: fnHex }] },
@@ -4233,7 +4233,7 @@ function setupShippedScene31Keyword72Host() {
   const vmMaps = [...scenario.byScene.values()].map((s) => ({
     ...s, id: s.sceneId, conditions: s.conditions, functions: s.functions, strings: s.strings,
   }));
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions,
@@ -4331,7 +4331,7 @@ test('S11-03: shipped Scene 29->43->31 running-timer keyword 72 popup charges th
 test('S11-03: popup and yield stopSkip arms for op31/68/72/74 charge chapter time while non-popup skip waits remain neutral', () => {
   const makeTimerSession = (fnBytes) => {
     const fnHex = Buffer.from([28, 20, ...fnBytes]).toString('hex');
-    const session = new RoP2GameSession({
+    const session = new Rop2GameSession({
       maps: [{
         id: 0, imageId: 0,
         functions: { count: 1, chunks: [{ id: 0, hex: fnHex }] },

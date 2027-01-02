@@ -22,14 +22,14 @@ import { DEFAULT_ROP2_PATCH_POLICY, STRICT_ORIGINAL_ROP2_POLICY } from '../../..
 import { applyLoad, encodeRunSave, initForRestart } from '../../../src/packs/rop2/domain/saves.js';
 import { decodeRoP2Function, loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
 import { getEachMapSitu, setEachMapSitu } from '../../../src/packs/rop2/domain/state.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { describeRoP2AcquisitionDraw } from '../../../src/packs/rop2/presentation/render/acquisition.js';
 import { describeRoP2CollectionDraw } from '../../../src/packs/rop2/presentation/render/collection.js';
 import { createRoP2CreditsState, describeRoP2CreditsDraw, ROP2_CREDITS_TIMING, rop2CreditsLcd, rop2CreditsScroll, rop2CreditsThreshold } from '../../../src/packs/rop2/presentation/render/credits.js';
 import { cameraFxHidesRoom, paintCameraFxOverlay, paintMapDrawEffect, planCameraFxOverlays, rop2PercentToAlpha255 } from '../../../src/packs/rop2/presentation/render/effects.js';
 import { paintRoP2BackdropBlend565 } from '../../../src/packs/rop2/presentation/render/menu.js';
 import { describeRoP2MinigameDraw, paintRoP2Minigame, ROP2_MINI_HUD } from '../../../src/packs/rop2/presentation/render/minigame.js';
-import { paintRoP2TimerHud, planRoomSprites, planTimerHud, ROP2_TIMER_HUD, roP2TimerReadout, timerHudOriginX } from '../../../src/packs/rop2/presentation/render/room.js';
+import { paintRoP2TimerHud, planRoomSprites, planTimerHud, ROP2_TIMER_HUD, rop2TimerReadout, timerHudOriginX } from '../../../src/packs/rop2/presentation/render/room.js';
 import { describeRoP2HelpMenuDraw, ROP2_HELPMENU } from '../../../src/packs/rop2/presentation/render/secondary.js';
 import { drawSpriteCell } from '../../../src/packs/rop2/presentation/render/sprite.js';
 import { layoutRoP2Text, LINE_HEIGHT, rope2PageGlyphCount, rope2RevealNextGlyph, sliceRoP2PageForReveal } from '../../../src/packs/rop2/presentation/render/text.js';
@@ -115,7 +115,7 @@ const drawContent = { ...content, itemById: (id) => content.itemById.get(id) ?? 
 const mapsJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets2', 'maps.json'), 'utf8'));
 
 const freshSession = () => {
-  const s = new RoP2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
+  const s = new Rop2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
   if (typeof s.newGame === 'function') s.newGame();
   return s;
 };
@@ -361,7 +361,7 @@ function buildSessionMaps() {
 const SESSION_MAPS = buildSessionMaps();
 
 function freshSession() {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: SESSION_MAPS, sprites: [], imageDimensions: IMAGE_DIMS, gamePack: ROP2_PACK, clearCount: 0,
   });
   if (typeof session.newGame === 'function') session.newGame();
@@ -1075,14 +1075,14 @@ test('rop2 timer display faithful: room arg 0 / minigame arg 1 call sites, port 
   assert.equal(branchTarget(0x45880), 0x45108, 'room HUD calls drawTimer');
   assert.equal(branchTarget(0x687a8), 0x45108, 'minigame HUD calls drawTimer');
   // Port readout mirrors the native field math (hours discarded, clamp at 0):
-  assert.equal(roP2TimerReadout(600000).minutes, 10, '10 min reads 10');
-  assert.deepEqual({ ...roP2TimerReadout(0) }.minutes, 0, 'zero clamps');
-  assert.equal(roP2TimerReadout(-5).seconds, 0, 'negative clamps');
-  assert.equal(roP2TimerReadout(3660000).minutes, 1, 'whole hours discarded (MM:SS:CC)');
+  assert.equal(rop2TimerReadout(600000).minutes, 10, '10 min reads 10');
+  assert.deepEqual({ ...rop2TimerReadout(0) }.minutes, 0, 'zero clamps');
+  assert.equal(rop2TimerReadout(-5).seconds, 0, 'negative clamps');
+  assert.equal(rop2TimerReadout(3660000).minutes, 1, 'whole hours discarded (MM:SS:CC)');
   assert.equal(ROP2_TIMER_HUD.colonCell, 10, 'separator cell (mov r1,#0xa @0x453e8)');
   assert.equal(ROP2_TIMER_HUD.alpha, 255, 'alpha (mov lr,#0xff @0x4530c)');
   assert.deepEqual([...ROP2_TIMER_HUD.cellXOffsets], [0, 8, 16, 20, 28, 36, 40, 48], 'cell x offsets');
-  const ops = planTimerHud({ readout: roP2TimerReadout(600000), showY: 100 });
+  const ops = planTimerHud({ readout: rop2TimerReadout(600000), showY: 100 });
   assert.equal(ops.length, 8, '8 cells planned');
   assert.ok(ops.every((o) => o.srcX % 9 === 0 && o.record === 'i/IMG_TIMER'), 'cells resolve to 9px strip frames');
   assert.ok(ops.every((o) => o.y === 100 - ROP2_TIMER_HUD.originYdy), 'y = showY - 0x13 (not baked)');
@@ -1119,7 +1119,7 @@ test('rop2 timer display D2 FIXED: chapter digits reach the room canvas at lcdW-
   const scorePaint = (lcdW) => {
     const calls = [];
     const fakeCtx = { drawImage: (...args) => { calls.push(args); } };
-    const ops = planTimerHud({ readout: roP2TimerReadout(595750), showY: 50, lcdW });
+    const ops = planTimerHud({ readout: rop2TimerReadout(595750), showY: 50, lcdW });
     assert.equal(ops.length, 8, '8 cells planned');
     const audit = paintRoP2TimerHud(fakeCtx, ops, { width: 99, height: 13 });
     assert.equal(audit.painted, 8, '8 cells painted');
@@ -1717,7 +1717,7 @@ test('rop2 corpus walk: audio operands stay inside the native bounds (regression
 /* --------------------------------- VM audio arms (sweep D-A / D-B) --------- */
 
 function audioUnitSession() {
-  return new RoP2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
+  return new Rop2GameSession({ maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0 });
 }
 function runAudioOp(session, opcode, operands) {
   const ins = { opcode, operands: Uint8Array.from(operands), offset: 0 };
@@ -3093,7 +3093,7 @@ test('p2c-no-background-hide: the modular lifecycle owner suspends on hide and r
     'visible-blur guard; genuine hide still owns pause');
   assert.match(frame, /window\.addEventListener\('focus', \(\) => rop2OnAppShow\(c\)/, 'focus owner');
 
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
   });
   let suspend = 0, resume = 0;
@@ -3113,7 +3113,7 @@ test('p2c-no-background-hide: the modular lifecycle owner suspends on hide and r
 });
 
 test('p2c-no-background-hide: rop2Pump freezes game slice + paint while hidden', () => {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
   });
   let slices = 0;
@@ -3146,7 +3146,7 @@ test('p2c-idle-keypad-inert + situ: idle keydown branch and tap cells dispatch t
 });
 
 test('p2c-world-quicksave-no-modal: write deferred to the pump frame, both input paths gated', () => {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
   });
   session.game.timer2 = { loaded: false, limitMs: 0, elapsedMs: 0, paused: false };
@@ -3188,7 +3188,7 @@ test('p2c-notify-toasts: pack-2 gameplay toasts route through the inspect-gated 
   // drive a real gameplay-toast lane (the SysMenu save-failure toast) and
   // observe it route through rop2Status, never through the raw notify lane
   // that rop2Status gates behind ?inspect=1.
-  const toastSession = new RoP2GameSession({
+  const toastSession = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
   });
   const { c: toastC } = makeLifecycleHost(toastSession, { clock: 500000 });
@@ -3249,7 +3249,7 @@ test('P2-TC-02: show charges the hidden gap to the TIMED minigame feed; the pump
   // are TimerSet, SetPop, the intro-dismiss resume): the slot-4 ctx block
   // (+0x40/+0x48/+0x50/+0x58) accrues through the hidden interval while the
   // GameFrame fields (+0x14/+0x18/+0x20/+0x28) freeze.
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
   });
   session.game.playTimeMs = 1000;
@@ -3278,7 +3278,7 @@ test('ORIGINAL-BUG P2-S02-03: EventMgr hide/show no-ops leave event clocks runni
   // EventMgr_HideNotify @0x39958 and ShowNotify @0x3995c are empty bx lr;
   // EventMgr_OnMsgEvent @0x39b9c installs them as the active owner callbacks.
   // STimer (drawSTimer @0x3d484) and GameFrame_PlaytimePause @0x42f98 are never paused by EventMgr.
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
   });
   session.wait = 'select';
@@ -3312,7 +3312,7 @@ test('ORIGINAL-BUG P2-S02-R2-V01: the op48 map-title banner is an ACTIVE EventMg
   // vm-rop2 wait 'title') keeps the inherited GameFrame clocks running:
   // GameFrame_getCurRemainTime @0x43058 subtracts wall time and
   // GameFrame_PlaytimePause @0x42f98 only folds on an explicit pause call.
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -3343,7 +3343,7 @@ test('S02-03 runtime lifecycle: hidden select accrues gap without commit on show
   // Active EventMgr clocks stay anchored to wall time.
   // On show, opcode 65 select must remain phase 0 / bit0=0 with row moves allowed;
   // first drawSelect reads phase 0 (open) and commits bit0 with the updated row.
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -3419,7 +3419,7 @@ test('S02-03 runtime lifecycle: terminal EventMgr owners (gameover/credits) fold
   // 1. Gameover adapter lifecycle across frames and all 5 speeds
   const SPEEDS = [142, 100, 76, 62, 52];
   for (const speed of SPEEDS) {
-    const sGo = new RoP2GameSession({
+    const sGo = new Rop2GameSession({
       maps: [], sprites: [], imageDimensions: new Map(),
       gamePack: ROP2_PACK, clearCount: 0,
     });
@@ -3483,7 +3483,7 @@ test('S02-03 runtime lifecycle: terminal EventMgr owners (gameover/credits) fold
   }
 
   // 2. Credits roll adapter: retains EventMgr callbacks and never pauses playtime
-  const sCr = new RoP2GameSession({
+  const sCr = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -3515,7 +3515,7 @@ test('S02-03 runtime lifecycle: terminal EventMgr owners (gameover/credits) fold
   // playtimePaused false, and still folds the gap — so the guard cannot be a
   // saveStep test. The inverse control (a REAL PlaytimePause(1) owner) must
   // add 0, proving the guard keys on the live pause flag only.
-  const sPaused = new RoP2GameSession({
+  const sPaused = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -3557,7 +3557,7 @@ function makeMenuLifecycleHost(session, { menuOpen, selectPopup, qmOpen, eventHi
 
 test('S18-04: hide/show keeps inherited playtime under QuickMenu and choice-origin menus, not GameFrame menus', async () => {
   const run = async (opts) => {
-    const session = new RoP2GameSession({
+    const session = new Rop2GameSession({
       maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
     });
     session.game.playTimeMs = 1000;
@@ -3580,7 +3580,7 @@ test('S18-04: hide/show keeps inherited playtime under QuickMenu and choice-orig
 });
 
 test('S18-10: the pump accrues playtime for a menu opened over a live choice only', () => {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
   });
   session.game.playTimeMs = 1000;
@@ -4137,7 +4137,7 @@ function buildSession() {
   const maps = [...scenario.byScene.values()].map((scene) => ({ ...scene, id: scene.sceneId }));
   const imageDimensions = new Map();
   for (const scene of maps) if (!imageDimensions.has(scene.imageId)) imageDimensions.set(scene.imageId, { w: 275, h: 206 });
-  const s = new RoP2GameSession({
+  const s = new Rop2GameSession({
     maps, sprites: [], imageDimensions, gamePack: ROP2_PACK, clearCount: 0,
     rng: () => () => 0,
   });

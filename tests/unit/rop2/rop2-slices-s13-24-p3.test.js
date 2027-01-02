@@ -7,7 +7,7 @@ import { applyPointer } from '../../../src/packs/rop2/application/minigames/inde
 import { STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
 import { backgroundName, decodeRoP2FunctionBytes, loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
 import { rop2SkyIgnoresHash } from '../../../src/packs/rop2/domain/sky.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { ROP2_DRAW_BACK, rop2DrawBackStep } from '../../../src/packs/rop2/presentation/render/menu.js';
 import { ROP2_SAVE_POPUP } from '../../../src/packs/rop2/presentation/render/secondary.js';
 import { drawSpriteCell, parseSpriteRecord } from '../../../src/packs/rop2/presentation/render/sprite.js';
@@ -345,7 +345,7 @@ const vmMaps = [...scenario.byScene.values()].map((s) => ({
 }));
 
 function makeLoaderResumeHarness() {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions,
@@ -3039,7 +3039,7 @@ test('S17-03 real rop2GameSlice charges release slice on shipped credits (scene 
 
   // 1) Shipped scene 120 chunk 1: op26 -> op10(40) -> text -> op70(12) -> op24
   {
-    const session = new RoP2GameSession({
+    const session = new Rop2GameSession({
       maps: vmMaps, sprites: [], imageDimensions: imgDims, gamePack: ROP2_PACK, clearCount: 0,
     });
     session.loadMap(120);
@@ -3069,7 +3069,7 @@ test('S17-03 real rop2GameSlice charges release slice on shipped credits (scene 
 
   // 2) Shipped scene 5 chunk 3: op15(11) -> op24
   {
-    const session = new RoP2GameSession({
+    const session = new Rop2GameSession({
       maps: vmMaps, sprites: [], imageDimensions: imgDims, gamePack: ROP2_PACK, clearCount: 0,
     });
     session.loadMap(5);
@@ -3339,7 +3339,7 @@ test('S17-R3-04 the closed wrapper paints the banner and zero glyph pixels', () 
  *    arrives before any resumed frame ran.
  *
  * Port: the real modular frame-loop lane (rop2OnAppHide / rop2OnAppShow /
- * rop2FrameOwnerOnce over a real RoP2GameSession parked on the terminal wait).
+ * rop2FrameOwnerOnce over a real Rop2GameSession parked on the terminal wait).
  * The S02 landing already re-anchors the terminal clocks at showAt, so this
  * pins the rule and the repeated-notification edge the round-3 review named.
  */
@@ -3348,7 +3348,7 @@ test('S17-R3-04 the closed wrapper paints the banner and zero glyph pixels', () 
 const ROOT = path.join(path.dirname(fileURLToPath(__TESTS_URL)), '..');
 
 function makeLifecycleHarness({ wait, gameoverPaused = false } = {}) {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
   });
   session.wait = wait;
@@ -3549,7 +3549,7 @@ const gameoverAssets = {
 function shippedCreditsSession() {
   const scene = mapsJson.scenes.find((s) => s.id === 120);
   assert.ok(scene, 'scene 120 exists');
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
   });
   session.mapId = 120;
@@ -3568,7 +3568,7 @@ function syntheticGameoverSession(id) {
     { opcode: 15, operands: Uint8Array.from([id]), offset: 0 },
     { opcode: 24, operands: new Uint8Array(), offset: 2 },
   ];
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [{
       id: 0,
       imageId: 0,
@@ -3792,7 +3792,7 @@ test('S17-R3-02 gameover ids 3..9 keep the LoadFrame null point', async () => {
 function shippedEnding3Session() {
   const scene = mapsJson.scenes.find((s) => s.id === 16);
   assert.ok(scene, 'scene 16 exists');
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
   });
   session.mapId = 16;
@@ -3926,7 +3926,7 @@ test('S17-R3-02 a live credits frame keeps its point from the EventMgr head', ()
 
 
 test('S17-R4-01 opcode 70 ending save: folds intra-frame playtime remainder before capturing _op70Clock', () => {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -4147,7 +4147,7 @@ test('S17-R4-03 native instructions: GameFrame_TimerPause @0x430c0 banks elapsed
 });
 
 test('S17-R4-03 host production route: hotspot OK completion folds intra-frame wall tail into elapsedMs without synthetic clock', async () => {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -4186,7 +4186,7 @@ test('S17-R4-03 host production route: hotspot OK completion folds intra-frame w
 });
 
 test('S17-R4-03 host production route: moveEdge completion folds intra-frame wall tail into elapsedMs without synthetic clock', async () => {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -4231,7 +4231,7 @@ test('S17-R4-03 host production route: hotspot OK completion banks a signed back
   // 7 ms backward wall-clock correction at the OK completion (anchor
   // 100450, now 100443) reduces elapsed 450 -> 443. Cursor_doingOkKey
   // hotspot completion calls that TimerPause(1) at @0x30e10.
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -4271,7 +4271,7 @@ test('S17-R4-03 host production route: hotspot OK completion keeps a negative el
   // lower bound, so a 500 ms backward wall-clock correction at the OK
   // completion (anchor 100450, now 99950) stores 450 - 500 = -50.
   // Cursor_doingOkKey hotspot completion calls that TimerPause(1) at @0x30e10.
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });
@@ -4310,7 +4310,7 @@ test('S17-R4-03 host production route: moveEdge completion keeps a negative elap
   // accumulator through the edge arm: Cursor_doingOkKey edge completion
   // calls TimerPause(1) at @0x30e7c, so anchor 100450 with now 99950 stores
   // 450 - 500 = -50.
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });

@@ -32,7 +32,7 @@ import {
 import { createRoP2SavesAdapter } from '../../../src/packs/rop2/adapters/ui/saves.js';
 import { createLocalStoragePort } from '../../../src/platform/adapters/storage-local.js';
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import {
   RUN_SAVE_BYTES,
   decodeItemSave,
@@ -849,7 +849,7 @@ function makeRop2PendingRig() {
     itemOf(/** @type {any} */ env) { return decodeItemSave(fromHex(env.ia)); },
     /** A real VM session used only for its deliverPendingPickup machine. */
     bareVm() {
-      return new RoP2GameSession({
+      return new Rop2GameSession({
         maps: [{ id: 0, width: 15, height: 15, imageId: 0, doors: [], sprites: [], objects: [], functions: { chunks: [] }, conditions: { chunks: [{ id: 0, hex: '' }] } }],
         sprites: [],
         imageDimensions: new Map(),

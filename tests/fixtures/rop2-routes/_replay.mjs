@@ -1,6 +1,6 @@
 /** Shared self-checking route replayer — RoP2 model evidence (ANALYSIS ONLY).
  *
- * Replays routes/ending-N.json on a FRESH RoP2GameSession through ONLY the
+ * Replays routes/ending-N.json on a FRESH Rop2GameSession through ONLY the
  * legal facade (loadMap / dispatchEvent / advanceDialogue / dismissPopup /
  * respondSelect / resolveMinigame / tick — every script switch change
  * originates from a VM opcode; the SUC/FAIL event bits come from the typed

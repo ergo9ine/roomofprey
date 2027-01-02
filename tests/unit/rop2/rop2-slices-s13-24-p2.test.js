@@ -8,7 +8,7 @@ import { createRoP2Options, cycleOption, synchOptions } from '../../../src/packs
 import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/domain/patches/policy.js';
 import { decodeItemSave, decodeOptionSave, decodeRunSave, encodeItemSave, encodeOptionSave, encodeRunSave, initSwitch } from '../../../src/packs/rop2/domain/saves.js';
 import { backgroundName, loadRoP2Scenario } from '../../../src/packs/rop2/domain/scenario.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { createRop2HostState } from '../../../src/packs/rop2/adapters/state.js';
 import { createRop2SaveFlowsHost } from '../../../src/packs/rop2/adapters/save-flows.js';
 import { describeRoP2CollectionDraw } from '../../../src/packs/rop2/presentation/render/collection.js';
@@ -379,7 +379,7 @@ async function bootProductionRoP2(store, tag) {
 }
 
 function seedScene125EndingStore(initialPlayTimeMs) {
-  const seed = new RoP2GameSession({ gamePack: ROP2_PACK, maps: [], sprites: [] });
+  const seed = new Rop2GameSession({ gamePack: ROP2_PACK, maps: [], sprites: [] });
   Object.assign(seed, { mapId: 125, rop2RoomId: 0 });
   Object.assign(seed.game, {
     clearCount: 1,
@@ -539,7 +539,7 @@ test('S15-V01: reopening after New Game deletion notice wipes title endings in R
   assert.equal(u32(0x41134), 0xebffff0a, 'GameData_LoadForMainMenu @0x41134: bl GameData_LoadItemData');
   assert.equal(u32(0x40da8), 0xeb005a9e, 'GameData_LoadItemData @0x40da8: bl Item_setSaveData');
 
-  const seed = new RoP2GameSession({ gamePack: ROP2_PACK, maps: [], sprites: [] });
+  const seed = new Rop2GameSession({ gamePack: ROP2_PACK, maps: [], sprites: [] });
   Object.assign(seed, { mapId: 125, rop2RoomId: 0 });
   Object.assign(seed.game, {
     clearCount: 1,
@@ -659,7 +659,7 @@ test('S15-V01: reloadTitleRun on ia-only envelope restores ia bag, resets rank/s
 
   function makeHarness() {
     const published = new Map();
-    const session = new RoP2GameSession({ gamePack: ROP2_PACK, maps: [], sprites: [] });
+    const session = new Rop2GameSession({ gamePack: ROP2_PACK, maps: [], sprites: [] });
     const profile = { options: [...options], endings: [...ending25] };
     session.profile = profile;
     Object.assign(session.game, {
@@ -847,7 +847,7 @@ function drainSessionToIdle(session, maxSteps = 2000) {
  *  -> alarm (-1, 18) fn 41 -> scene 25 (op29(3, 18) -> 3-min alarm)
  *  -> alarm (-1, 18) -> scene 26 (alarms disarmed, 600000 ms clock retained). */
 function reachShippedTimerScene(targetMapId) {
-  const session = new RoP2GameSession({
+  const session = new Rop2GameSession({
     maps: vmMaps,
     sprites: [],
     imageDimensions,
@@ -2185,7 +2185,7 @@ test('S16-02 production app.js: room BGM 1 -> in-game BGM OFF -> quit -> Title O
   };
 
   // Seed a checkpoint at map 1 (header.music === 1) with switch 20 set so entry idles immediately
-  const seedSession = new RoP2GameSession({ gamePack: ROP2_PACK, maps: [], sprites: [] });
+  const seedSession = new Rop2GameSession({ gamePack: ROP2_PACK, maps: [], sprites: [] });
   Object.assign(seedSession, { mapId: 1, rop2RoomId: 1 });
   Object.assign(seedSession.game, {
     clearCount: 0,

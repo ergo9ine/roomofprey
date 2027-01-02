@@ -66,7 +66,7 @@ function safeDiagnosticName(error) {
  * @param {any} error
  * @returns {Error}
  */
-export function safeDiagnosticError(error) {
+function safeDiagnosticError(error) {
   const detail = new Error(safeDiagnosticMessage(error));
   detail.name = safeDiagnosticName(error);
   try {

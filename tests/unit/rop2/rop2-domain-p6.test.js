@@ -22,7 +22,7 @@ function withStrictOriginalRoP2(fn) {
 import { applyItemLoad, applyLoad, COLL_ITEM_MAX, COLL_ITEM_MIN, decodeItemSave, decodeOptionSave, decodeRunSave, defaultOptionSave, encodeItemSave, encodeOptionSave, encodeRunSave, FIELDS_CURRENT_CHECKPOINT_OMITS, ITEM_RECORD_MAX_TYPE, ITEM_SAVE_BYTES, ITEM_SAVE_FIELDS, OPTION_SAVE_BYTES, OPTION_SAVE_FIELDS, packNpcSwitchBank, PLAYTIME_CLAMP_MS, RECORD_NAMES, RESTART_CARRYOVER_FIELDS, RUN_SAVE_BYTES, RUN_SAVE_FIELD_BY_NAME, RUN_SAVE_FIELDS, RUN_SAVE_NOT_PERSISTED } from '../../../src/packs/rop2/domain/saves.js';
 import { backgroundName, decodeRoP2Function, loadRoP2Scenario, objectImageName, spriteName, walkSceneFunctions } from '../../../src/packs/rop2/domain/scenario.js';
 import { getSwitchDoor, getSwitchNpcRow, getSwitchSelect, mapDoorSwitchBase, npcSwitchBank, setSwitchDoor, setSwitchNpcRow, setSwitchSelect } from '../../../src/packs/rop2/domain/state.js';
-import { RoP2GameSession } from '../../../src/packs/rop2/application/vm.js';
+import { Rop2GameSession } from '../../../src/packs/rop2/application/vm.js';
 import { decodeHnfHeader, decodeRoP2Font, isRoP2FontRenderable } from '../../../src/packs/rop2/presentation/render/font.js';
 import { describeRoP2MenuDraw, paintRoP2Menu, rop2HelpPageLines } from '../../../src/packs/rop2/presentation/render/menu.js';
 import { rop2Css565 } from '../../../src/packs/rop2/presentation/render/prim565.js';
@@ -215,7 +215,7 @@ function corpus() {
 
 function newSession() {
   const { scenario, maps, imageDimensions } = corpus();
-  const session = new RoP2GameSession({ maps, sprites: [], imageDimensions, gamePack: ROP2_PACK, clearCount: 0 });
+  const session = new Rop2GameSession({ maps, sprites: [], imageDimensions, gamePack: ROP2_PACK, clearCount: 0 });
   return { scenario, imageDimensions, session };
 }
 
@@ -750,7 +750,7 @@ const SEAM_SOURCED_19 = Object.freeze([
 ]);
 
 function freshRoP2() {
-  return new RoP2GameSession({ maps: [], sprites: [], gamePack: ROP2_PACK, clearCount: 0 });
+  return new Rop2GameSession({ maps: [], sprites: [], gamePack: ROP2_PACK, clearCount: 0 });
 }
 
 /** A played session: map, team, doors, chapter timer + alarms all live. */
@@ -1414,7 +1414,7 @@ test('value classifications: IMMEDIATE, CONSTANT-RAM, DEVICE-DERIVED', () => {
 /* ---------------- 8. Port mapping & THE SIX LANES (BUILT) ------------------ */
 
 function freshRoP2() {
-  return new RoP2GameSession({ maps: [], sprites: [], gamePack: ROP2_PACK, clearCount: 0 });
+  return new Rop2GameSession({ maps: [], sprites: [], gamePack: ROP2_PACK, clearCount: 0 });
 }
 
 /** mapsById entries this file injects only need the fields the save lanes
@@ -3997,7 +3997,7 @@ test('guest words: the select key route, the showY box arm, the fade table and t
 });
 
 function bare() {
-  return new RoP2GameSession({ maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]), gamePack: ROP2_PACK, clearCount: 0 });
+  return new Rop2GameSession({ maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]), gamePack: ROP2_PACK, clearCount: 0 });
 }
 function openSelect64(s, timer = 0) {
   s.funcQueue = [{ id: 0, pc: 0, instructions: [{ opcode: 64, operands: Uint8Array.from([timer, 0, 1, 2, 3, 40, 41, 42]), offset: 0 }] }];
