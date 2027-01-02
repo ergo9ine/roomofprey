@@ -225,8 +225,8 @@ export function nativeChoiceOverviewTouch(tab, x, y) {
 
 export async function loadNotebookItemsModules(root) {
   const m = await loadMenuModules(root);
-  for (const [name, path] of Object.entries({ state: 'src/game/state.js', script: 'src/game/script.js',
-    catalogModule: 'src/resources/catalogs.js', cursor: 'src/render/native-cursor.js', menuRender: 'src/render/native-menu.js', minimap: 'src/game/minimap.js', secondaryRender: 'src/render/native-secondary-menu.js' })) m[name] = await import(pathToFileURL(resolve(root, path)).href);
+  for (const [name, path] of Object.entries({ state: 'src/platform/classic/state.js', script: 'src/platform/classic/script.js',
+    catalogModule: 'src/resources/catalogs.js', cursor: 'src/packs/rop1/render/native-cursor.js', menuRender: 'src/packs/rop1/render/native-menu.js', minimap: 'src/platform/classic/minimap.js', secondaryRender: 'src/packs/rop1/render/native-secondary-menu.js' })) m[name] = await import(pathToFileURL(resolve(root, path)).href);
   const json = name => JSON.parse(readFileSync(resolve(root, `public/assets/${name}.json`), 'utf8'));
   m.catalogJson = json('catalogs'); m.catalogs = m.catalogModule.loadCatalogs(m.catalogJson); m.mapsJson = json('maps'); m.rawManifest = json('manifest');
   m.dom = extractHostFunctions(readFileSync(resolve(root, 'tests/native-network-menu.test.js'), 'utf8'), ['stubDoc']);

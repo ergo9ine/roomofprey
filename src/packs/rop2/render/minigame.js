@@ -53,7 +53,7 @@ import { assertAlphaPct,
   alphaFraction,
 } from '../../../platform/primitives/alpha-domains.js';
 import { roP2TimerReadout, planTimerHud } from './room.js';
-import { rop2HudSpaceAlpha255 } from '../../../render/native-hud.js'; // the shared _iSpaceFrm alpha (-40*frm-1)&0xff
+import { rop2HudSpaceAlpha255 } from '../../../platform/classic/native-hud.js'; // the shared _iSpaceFrm alpha (-40*frm-1)&0xff
 import { rope2TextWidth, rope2LineCount } from './text.js';
 import { paintRoP2PopupFrameStyle1 } from './title.js';
 import { dmFillRectRGB, dmFillRectAlphaRGB, dmFillRectBlendingRGB, dmFillRoundRectRGB, dmDrawRectRGB, rop2Fb565 } from './prim565.js';

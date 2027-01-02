@@ -1,8 +1,8 @@
 // Consolidated unit suite (12 source files): tests/unit/platform/platform-tooling-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { CHOICE_SOFTKEY_ZONE, SKIP_SOFTKEY_ZONE } from '../../../src/game/native-choice-host.js';
+import { CHOICE_SOFTKEY_ZONE, SKIP_SOFTKEY_ZONE } from '../../../src/packs/rop1/core/native-choice-host.js';
 import { ROP2_PACK, ROP3_PACK } from '../../../src/game/registry.js';
-import { getSwitchEvent } from '../../../src/game/state.js';
+import { getSwitchEvent } from '../../../src/platform/classic/state.js';
 import { BGM_OP as P2_BOP, BGM_RECORD_NAMES as P2_BGMN, BGM_RELEASE_OP as P2_ROP, BGM_SCENE_DEFAULT as P2_DEF, BGM_TRACK_COUNT as P2_BGMC, SFX_OP as P2_SOP, SFX_RECORD_NAMES as P2_SFXN, SFX_TRACK_COUNT as P2_SFXC } from '../../../src/packs/rop2/core/audio.js';
 import { ROP2_DIALOGUE_LINES_PER_OP, ROP2_DIALOGUE_LINES_PER_PAGE, rop2DialogueAdvance, rop2DialogueLinesPerPage, rop2DialoguePageView } from '../../../src/packs/rop2/host/boot.js';
 import { handleRop2WindowBlur } from '../../../src/packs/rop2/host/input-router.js';
@@ -3029,7 +3029,7 @@ const rop3FrameSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'ho
 const rop3BridgeSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'session-bridge.js'), 'utf8');
 const rop3StateSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'state.js'), 'utf8');
 const rop3HudSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'resources', 'hud-descriptor.js'), 'utf8');
-const vmSrc = fs.readFileSync(path.join(ROOT, 'src', 'game', 'vm.js'), 'utf8');
+const vmSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'core', 'vm.js'), 'utf8');
 const rop3VmSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'core', 'vm.js'), 'utf8');
 
 /* ============ PACK 1 native menu words (fingerprinted, not ported) ============ */
@@ -3143,8 +3143,8 @@ test('p1 port skip matches: geometry, entry, whole-chain drain, stops', () => {
   // Whole-chain drain: dialogue/delay/camera/mapEffect/focus/shake/cursor/
   // title fast-finish in the same tick; popup/select STOP it (flag held);
   // minigame/gameover/credits end the movie (flag cleared, never carried).
-  for (const label of ["case 'dialogue':", "case 'delay':", "case 'camera':", "case 'popup':", "case 'minigame':"]) {
-    assert.ok(vmSrc.includes(label), `port tickSkipping services ${label}`);
+  for (const label of ["['dialogue',", "['delay',", "['camera',", "['popup',", "['minigame',"]) {
+    assert.ok(vmSrc.includes(label), `port TICK_NORMAL_HANDLERS services ${label}`);
   }
 });
 

@@ -49,7 +49,7 @@ async function loadSoftwareRoomModules(root) {
   const m = await loadDialogueChoiceModules(root);
   for (const [key, path] of Object.entries({
     renderer: 'tests/helpers/legacy-canvas2d-renderer.js',
-    cursor: 'src/render/native-cursor.js',
+    cursor: 'src/packs/rop1/render/native-cursor.js',
     catalog: 'src/resources/catalogs.js',
   })) {
     m[key] = await import(pathToFileURL(resolve(root, path)).href);
@@ -70,8 +70,8 @@ async function loadSoftwareRoomModules(root) {
 
 export async function makeSoftwareRoom(root) {
   const m = await loadSoftwareRoomModules(root);
-  const hud = await import(pathToFileURL(resolve(root, 'src/render/native-hud.js')).href);
-  const { createPack1NativeRandom } = await import(pathToFileURL(resolve(root, 'src/game/native-random.js')).href);
+  const hud = await import(pathToFileURL(resolve(root, 'src/platform/classic/native-hud.js')).href);
+  const { createPack1NativeRandom } = await import(pathToFileURL(resolve(root, 'src/packs/rop1/core/native-random.js')).href);
   const session = new m.core.GameSession({ ...m.originalContext, clearCount: 0, nativeRandom: createPack1NativeRandom() });
   const deferred = [];
   // Stop before C0, matching onMsgLoadMap BEFORE GameFrame_Process. No authored

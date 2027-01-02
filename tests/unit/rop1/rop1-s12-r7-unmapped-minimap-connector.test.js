@@ -7,8 +7,8 @@
 // (pack 1, map 27, floor 2, room 7) to connector bit 25 (sequence 5). This
 // test pins bit 25 on, bit 27 off, and draw list [3, 5].
 
-import { buildMinimapModel, minimapAddress, readMinimapBit } from '../../../src/game/minimap.js';
-import { GameSession } from '../../../src/game/vm.js';
+import { buildMinimapModel, minimapAddress, readMinimapBit } from '../../../src/platform/classic/minimap.js';
+import { GameSession } from '../../../src/packs/rop1/core/vm.js';
 import { loadManifest } from '../../../src/resources/assets.js';
 import { loadMaps } from '../../../src/resources/maps.js';
 import { loadSprites } from '../../../src/resources/sprites.js';

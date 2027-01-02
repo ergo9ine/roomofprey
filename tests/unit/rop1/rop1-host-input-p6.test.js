@@ -1,28 +1,28 @@
 // Consolidated unit suite (17 source files): tests/unit/rop1/rop1-host-input-p6.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { CHOICE_SOFTKEY_ZONE as __imp_4_CHOICE_SOFTKEY_ZONE, choiceRequestFor, isChoiceSoftkeyPoint, isSkipSoftkeyPoint, shortMenuLeafFor, SKIP_SOFTKEY_ZONE as __imp_5_SKIP_SOFTKEY_ZONE } from '../../../src/game/native-choice-host.js';
-import * as choiceHost from '../../../src/game/native-choice-host.js';
-import { createPack1NativeRandom } from '../../../src/game/native-random.js';
-import { dismissAcquisition, isRoomIdle, movePlayerCursor } from '../../../src/game/player-actions.js';
+import { CHOICE_SOFTKEY_ZONE as __imp_4_CHOICE_SOFTKEY_ZONE, choiceRequestFor, isChoiceSoftkeyPoint, isSkipSoftkeyPoint, shortMenuLeafFor, SKIP_SOFTKEY_ZONE as __imp_5_SKIP_SOFTKEY_ZONE } from '../../../src/packs/rop1/core/native-choice-host.js';
+import * as choiceHost from '../../../src/packs/rop1/core/native-choice-host.js';
+import { createPack1NativeRandom } from '../../../src/packs/rop1/core/native-random.js';
+import { dismissAcquisition, isRoomIdle, movePlayerCursor } from '../../../src/packs/rop1/core/player-actions.js';
 import { ROP1_PACK, getGamePack, setActiveGamePack } from '../../../src/game/registry.js';
-import { decodeFunctionChunk } from '../../../src/game/script.js';
-import { GameSession } from '../../../src/game/vm.js';
-import { createMiniGameController as __imp_2_createMiniGameController } from '../../../src/minigames/controller.js';
-import { createMiniGame, createMiniGameController as __imp_1_createMiniGameController } from '../../../src/minigames/index.js';
-import { MiniGameSession } from '../../../src/minigames/session.js';
-import { HUD_LOGICAL_W, planHudForSnapshot, rightBackingRows } from '../../../src/render/native-hud.js';
+import { decodeFunctionChunk } from '../../../src/platform/classic/script.js';
+import { GameSession } from '../../../src/packs/rop1/core/vm.js';
+import { createMiniGameController as __imp_2_createMiniGameController } from '../../../src/packs/rop1/minigames/controller.js';
+import { createMiniGame, createMiniGameController as __imp_1_createMiniGameController } from '../../../src/packs/rop1/minigames/index.js';
+import { MiniGameSession } from '../../../src/packs/rop1/minigames/session.js';
+import { HUD_LOGICAL_W, planHudForSnapshot, rightBackingRows } from '../../../src/platform/classic/native-hud.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { groupChildren, loadManifest, rgb565Of } from '../../../src/resources/assets.js';
 import { loadCatalogs } from '../../../src/resources/catalogs.js';
-import { createBusyFrame, installBusyFrameInput } from '../../../src/ui/busy-frame.js';
+import { createBusyFrame, installBusyFrameInput } from '../../../src/packs/rop1/ui/busy-frame.js';
 import { createGestureGate } from '../../../src/ui/gesture-gate.js';
-import { acquisitionIdentityOf, isOrdinaryPopupAckEvent, popupAckStillValid } from '../../../src/ui/native-acquisition.js';
-import { createNativeChoice } from '../../../src/ui/native-choice.js';
-import { createNativeNetworkMenu, keyForEvent as __imp_3_keyForEvent, mountNativeNetworkMenu } from '../../../src/ui/native-network-menu.js';
-import { isPhoneKeyEvent as __imp_0_isPhoneKeyEvent } from '../../../src/ui/native-phone-keys.js';
-import { QUICKSAVE_PHASE_DONE, quickSaveHashKeyRoute } from '../../../src/ui/native-quicksave.js';
-import { createStartupSplash, SPLASH_COUNTER_LIMIT, splashRawKeyRoute } from '../../../src/ui/native-startup-splash.js';
-import { createNativeTitleMenu, isEditingTarget, isNativeActivatableTarget, keyForEvent as titleKeyForEvent, mountNativeTitleMenu, TITLE_INPUT_GATE_MS } from '../../../src/ui/native-title-menu.js';
+import { acquisitionIdentityOf, isOrdinaryPopupAckEvent, popupAckStillValid } from '../../../src/packs/rop1/ui/native-acquisition.js';
+import { createNativeChoice } from '../../../src/packs/rop1/ui/native-choice.js';
+import { createNativeNetworkMenu, keyForEvent as __imp_3_keyForEvent, mountNativeNetworkMenu } from '../../../src/packs/rop1/ui/native-network-menu.js';
+import { isPhoneKeyEvent as __imp_0_isPhoneKeyEvent } from '../../../src/packs/rop1/ui/native-phone-keys.js';
+import { QUICKSAVE_PHASE_DONE, quickSaveHashKeyRoute } from '../../../src/packs/rop1/ui/native-quicksave.js';
+import { createStartupSplash, SPLASH_COUNTER_LIMIT, splashRawKeyRoute } from '../../../src/packs/rop1/ui/native-startup-splash.js';
+import { createNativeTitleMenu, isEditingTarget, isNativeActivatableTarget, keyForEvent as titleKeyForEvent, mountNativeTitleMenu, TITLE_INPUT_GATE_MS } from '../../../src/packs/rop1/ui/native-title-menu.js';
 import { createSoftwareCanvas } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
 import { toggleFullscreen } from '../../../src/packs/rop1/host/chrome-frame.js';
 import { combineInstructionHashKeyRoute, keyActionFor } from '../../../src/packs/rop1/host/input-router.js';
@@ -2951,7 +2951,7 @@ test('S06-01 follow-up phase-0 frame: the retired textbox keeps the B145 zone, t
 // reference one, so the fallback is inert there.
 let isPhoneKeyEvent = () => false;
 try {
-  ({ isPhoneKeyEvent } = await import("../../../src/ui/native-phone-keys.js"));
+  ({ isPhoneKeyEvent } = await import("../../../src/packs/rop1/ui/native-phone-keys.js"));
 } catch { /* base revision */ }
 
 const storage = new Map();

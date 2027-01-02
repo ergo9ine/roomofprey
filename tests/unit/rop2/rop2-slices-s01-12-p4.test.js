@@ -1,7 +1,7 @@
 // Consolidated unit suite (8 source files): tests/unit/rop2/rop2-slices-s01-12-p4.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { getSwitchEvent } from '../../../src/game/state.js';
+import { getSwitchEvent } from '../../../src/platform/classic/state.js';
 import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
 import { createRop2FrameLoopHost } from '../../../src/packs/rop2/host/frame-loop.js';
 import { createRop2InputRouterHost } from '../../../src/packs/rop2/host/input-router.js';
@@ -30,7 +30,7 @@ import { createRoP2KeyLatch, rop2GameFrameKeyPressed } from '../../../src/packs/
 import { ROP2_KEY } from '../../../src/packs/rop2/ui/keys.js';
 import { createRoP2NativeMenu } from '../../../src/packs/rop2/ui/menu.js';
 import { createRoP2QuickMenu, openRoP2QuickMenu, rop2QuickMenuKey, rop2QuickMenuRender } from '../../../src/packs/rop2/ui/quick-menu.js';
-import { createBitmapFont } from '../../../src/render/font.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';

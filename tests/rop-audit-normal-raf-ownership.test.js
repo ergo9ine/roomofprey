@@ -163,7 +163,7 @@ test('modular Pack-1 host lanes and the mini controller declare the fixed RAF ow
   const sources = [
     ['src/packs/rop1/host/frame-loop.js', [['request', 'app', 'frameLoopBody']]],
     ['src/packs/rop1/host/boot.js', [['request', 'app', 'startFramePump']]],
-    ['src/minigames/controller.js', [['cancel', 'imported-mini', '_stopFrames'], ['request', 'imported-mini', '_schedule']]],
+    ['src/packs/rop1/minigames/controller.js', [['cancel', 'imported-mini', '_stopFrames'], ['request', 'imported-mini', '_schedule']]],
   ];
   for (const [path, expected] of sources) {
     const source = readFileSync(new URL('../' + path, import.meta.url), 'utf8'), sites = rafOwnershipSites(source, path);

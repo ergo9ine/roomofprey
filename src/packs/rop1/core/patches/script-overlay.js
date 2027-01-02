@@ -2,7 +2,7 @@
 /**
  * Pack 1 declarative script/bytecode overlay tables (E2 G3 / E4 S5 / E14 PERF-14).
  *
- * Extracted from `src/game/vm.js` (L329–L2423 + L7367–L7375) so Phase 2B
+ * Extracted from `src/packs/rop1/core/vm.js` (L329–L2423 + L7367–L7375) so Phase 2B
  * (`createEventVmCore()`) can wire all Pack 1 condition-table AST patches,
  * corrected instruction sites, side effects, synthetic functions, and choice
  * label corrections through `PatchPolicy` with O(1) Map lookup.

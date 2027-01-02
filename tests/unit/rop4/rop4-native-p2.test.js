@@ -1,8 +1,8 @@
 // Consolidated unit suite (16 source files): tests/unit/rop4/rop4-native-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { getSwitchEnd } from '../../../src/game/profile.js';
+import { getSwitchEnd } from '../../../src/platform/classic/profile.js';
 import { ROP4_PACK } from '../../../src/game/registry.js';
-import { decodeFunctionChunk } from '../../../src/game/script.js';
+import { decodeFunctionChunk } from '../../../src/platform/classic/script.js';
 import { createRoP4Boot, ROP4_BANK_COUNT, ROP4_BOOT_FORMAT, rop4LogicalSize, rop4MapIdOfSystemAsset, rop4UnstagedBg } from '../../../src/packs/rop4/host/boot.js';
 import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/core/cond.js';
 import { condFuncRefs, DANGLE_ROP4, EVT_VTABLE_ROP4, reachableTransitions, resolveEvtIdx, tapPlacement, tapToResolution, TRIGGER_TAP_ROP4 } from '../../../src/packs/rop4/core/events.js';

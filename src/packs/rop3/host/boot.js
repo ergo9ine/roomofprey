@@ -25,7 +25,7 @@ import { describeRoP3OptMain, describeRoP3OptSub } from '../render/optmenu.js';
 import { loadManifest, siteBaseFromUrl } from '../../../resources/assets.js';
 import { loadRoP3Scenario, roomPlacements } from '../core/scenario.js';
 import { validateRoP3BootContent } from '../resources/catalogs.js';
-import { createBitmapFont } from '../../../render/font.js';
+import { createBitmapFont } from '../../../platform/classic/font.js';
 import {
   layoutRoP3Text, layoutRoP3HfText, drawRoP3Page, rope3DialoguePage,
   rop3WrapWidthForDialogue, rop3DialogueLinesPerPage,
@@ -54,7 +54,7 @@ import { paintRoP3Minigame } from '../render/minigame.js';
 
 import { rop3RoomViewRect, planRoomSprites3, spriteResourceNames3, rop3MapImageSource, rop3MapImageDims, rop3SpriteEffPart, containerImages3 } from '../render/room.js';
 import { spriteCollisionRectRoP3 } from '../core/cursor.js';
-import { applyAnchor } from '../../../render/anchors.js'; // [p3-G2] mode-4 popup frame anchor (@0x784ec first pass)
+import { applyAnchor } from '../../../platform/primitives/anchors.js'; // [p3-G2] mode-4 popup frame anchor (@0x784ec first pass)
 import { paintMaskShape } from '../../../platform/primitives/raster565.js';
 // [p3-G1] the RoP3 camera/screen-effect overlay painters (fx-visuals-never-painted)
 import {

@@ -42,12 +42,12 @@ export async function followupBrowser(run, { width = 393, height = 873, dpr = 1,
           if (namespace?.[name] !== undefined) globalThis[name] = namespace[name];
         }
       }).catch(() => {});
-      bridge('/src/game/vm.js', ['GameSession']);
-      bridge('/src/game/native-notebook-color.js', ['trackNativeNotebookColor']);
-      bridge('/src/game/player-actions.js', ['isRoomIdle', 'openTransferSlot']);
+      bridge('/src/packs/rop1/core/vm.js', ['GameSession']);
+      bridge('/src/packs/rop1/core/native-notebook-color.js', ['trackNativeNotebookColor']);
+      bridge('/src/packs/rop1/core/player-actions.js', ['isRoomIdle', 'openTransferSlot']);
       bridge('/src/resources/assets.js', ['groupChildren']);
-      bridge('/src/ui/native-title-menu.js', ['createNativeTitleMenu']);
-      bridge('/src/ui/native-secondary-menu.js', ['OPTION_FPS']);
+      bridge('/src/packs/rop1/ui/native-title-menu.js', ['createNativeTitleMenu']);
+      bridge('/src/packs/rop1/ui/native-secondary-menu.js', ['OPTION_FPS']);
 
       const normalizeProbe = source => source.replace(
         /\bimport\s*\(\s*(['"])\.\/([^'"]*)\1\s*\)/g,

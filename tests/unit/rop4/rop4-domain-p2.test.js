@@ -1,7 +1,7 @@
 // Consolidated unit suite (15 source files): tests/unit/rop4/rop4-domain-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { decodeFunctionChunk } from '../../../src/game/script.js';
-import { setSwitchEvent } from '../../../src/game/state.js';
+import { decodeFunctionChunk } from '../../../src/platform/classic/script.js';
+import { setSwitchEvent } from '../../../src/platform/classic/state.js';
 import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/core/cond.js';
 import { equipRoP4CostumeSet, getRoP4CostumePart, getRoP4HaveCostume, makeRoP4CostumeBanks, ROP4_COSTUME_EQUIP_BYTES, ROP4_COSTUME_HAVE_BYTES, ROP4_COSTUME_MISSION_ID, roP4CostumeSetsMission6, roP4CostumeSlotOwned, roP4CostumeSlotParts, setRoP4CostumePart, setRoP4HaveCostume } from '../../../src/packs/rop4/core/costume.js';
 import { condFuncRefs, CURSOR4_IMMEDIATES, cursorCell4, cursorCenter4, cursorTapAction4, doingOkKey4, dragCursor4, inPressBand4, makeCursor4, pressCursor4, pressOkKey4, releaseCursor4, resetCursorForCamera4, resetCursorForOp4, resetCursorForSceneLoad4, resolveEvtIdx, tapPlacement, unlatchCursor4 } from '../../../src/packs/rop4/core/events.js';

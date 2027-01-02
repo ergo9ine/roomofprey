@@ -9,8 +9,8 @@
 import {
   ScriptDecodeError,
   createUnsupportedOpcodeError,
-} from '../../../game/script.js';
-import { hexToBytes } from '../../../game/opening.js';
+} from '../../../platform/classic/script.js';
+import { hexToBytes } from '../../../platform/classic/opening.js';
 import {
   CONDITION_CODE_MAX_ROP3,
   CONDITION_NAMES_ROP3,

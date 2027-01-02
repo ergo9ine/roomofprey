@@ -26,7 +26,7 @@ import {
   rop1DisplayGeometry,
   rop1DisplaySmoothDownscale,
   rop2DisplayGeometry,
-} from '../../../src/render/rop1-display.js';
+} from '../../../src/platform/classic/rop1-display.js';
 
 const FRAME = { width: 240, height: 400 };
 

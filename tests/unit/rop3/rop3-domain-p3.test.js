@@ -19,7 +19,7 @@ import { createRoP3GameOverAdapter as __imp_12_createRoP3GameOverAdapter, create
 import { createMessagePopup, describeMessageDraw, ROP3_POPUP_MSG } from '../../../src/packs/rop3/ui/popup.js';
 import { QUICKSAVE_POPUP_WIDTH_BUSY, QUICKSAVE_POPUP_WIDTH_DONE } from '../../../src/packs/rop3/ui/quicksave.js';
 import { createRoP3SavesAdapter as __imp_6_createRoP3SavesAdapter, projectProfileSave as __imp_13_projectProfileSave } from '../../../src/packs/rop3/ui/saves.js';
-import { createBitmapFont, KS_COUNT, KS_LEAD_MAX, KS_LEAD_MIN, KS_TRAIL_MAX, KS_TRAIL_MIN, ksIndexForPair } from '../../../src/render/font.js';
+import { createBitmapFont, KS_COUNT, KS_LEAD_MAX, KS_LEAD_MIN, KS_TRAIL_MAX, KS_TRAIL_MIN, ksIndexForPair } from '../../../src/platform/classic/font.js';
 import { guardHolds } from '../../fixtures/rop3-routes/guards.mjs';
 import { bankView, dispatchOptions, drain, drainToBoundary, endingSites, GATE_CODES, loadWorld, needsOfFunc, newSession, producersOf, refsToFunc, sceneFunctions, toS16, toS8 } from '../../fixtures/rop3-routes/lib.mjs';
 import { decodeRoP3RunStorage, ROP3_PROFILE_KEY, ROP3_RUN_FORMAT, ROP3_RUN_KEY, ROP3_TITLE_BGM_ID, rop3ItemBagIds, rop3MainMenuStartPoint, rop3StartMenuRowPoint, rop3TitleBgmUrl } from '../../headless/rop3-host-play.mjs';

@@ -25,7 +25,7 @@ import { loadShellTexts } from '../../../src/packs/rop3/resources/texts.js';
 import { decodeTouchLayout, loadTouchLayouts } from '../../../src/packs/rop3/resources/touch-layout.js';
 import { createRoP3FrontAdapter, createRoP3TitleAdapter } from '../../../src/packs/rop3/ui/index.js';
 import { createYesNo, keyYesNo, yesNoSideFromTap } from '../../../src/packs/rop3/ui/popup.js';
-import { createBitmapFont } from '../../../src/render/font.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import { bankChildren, makeCanvas, manifest, readJson, ROOT as __imp_1_ROOT, spriteRecord } from '../../helpers/rop3-s06-assets.js';
 import { createRop3HostContext, makeStubCtx } from '../../helpers/rop3-host-test-harness.js';
 import { createLivePump } from '../../helpers/rop3-s06-live-pump.js';

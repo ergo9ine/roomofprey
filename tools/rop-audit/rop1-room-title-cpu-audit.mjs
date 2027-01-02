@@ -79,7 +79,7 @@ export function roomTitleCoverage(rows, rawFrames) {
 async function prepareRoomHost(root, h) {
   // The modular host already exposes the real roomFloorForMap/mapTitleText
   // lane seams; bind the minimap address table used by the floor badge.
-  h.c.minimapAddress = (await import(pathToFileURL(resolve(root, 'src/game/minimap.js')).href)).minimapAddress;
+  h.c.minimapAddress = (await import(pathToFileURL(resolve(root, 'src/platform/classic/minimap.js')).href)).minimapAddress;
 }
 /** Same native recipe/argv as runCpuJob. Only terminal byte preservation is
  * added; no local retry, guest timeout/count change or WinJob claim. The suite

@@ -5,11 +5,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { createMiniGame, createMiniGameController } from '../src/minigames/index.js';
-import { decodeFunctionChunk, parseConditionChunk } from '../src/game/script.js';
-import { createBitmapFont } from '../src/render/font.js';
-import { layoutText } from '../src/render/text.js';
-import { dialogueLayout, exactIconAdvances } from '../src/render/scene.js';
+import { createMiniGame, createMiniGameController } from '../src/packs/rop1/minigames/index.js';
+import { decodeFunctionChunk, parseConditionChunk } from '../src/platform/classic/script.js';
+import { createBitmapFont } from '../src/platform/classic/font.js';
+import { layoutText } from '../src/platform/classic/text.js';
+import { dialogueLayout, exactIconAdvances } from '../src/platform/classic/scene.js';
 import { loadManifest, groupChildren } from '../src/resources/assets.js';
 import { FIRST_CHAPTER_ROUTE } from './headless/first-chapter-data.mjs';
 import { ENDING1_ROUTE } from './headless/fresh-ending1-data.mjs';
@@ -336,7 +336,7 @@ test('driver import surface is inert and never imports owners or filesystem', ()
   // Approved ROP1-B333/S10-01 checker update: the driver additionally imports
   // only the declared served-label table (browser-safe constant) to map shipped
   // route labels to served labels; no session/owner/filesystem import is added.
-  assert.deepEqual(imports, ['../../tests/headless/first-chapter-data.mjs', '../../tests/headless/fresh-ending1-data.mjs', '../../tests/headless/fresh-ending10-data.mjs', '../../src/game/vm.js']);
+  assert.deepEqual(imports, ['../../tests/headless/first-chapter-data.mjs', '../../tests/headless/fresh-ending1-data.mjs', '../../tests/headless/fresh-ending10-data.mjs', '../../src/packs/rop1/core/vm.js']);
   assert.doesNotMatch(source, /\b(?:GameSession|inspectAt|useItemOn|setCursor|setSwitchEvent|setSwitchKeyword|dispatchEvent|execFile|spawn|document|requestAnimationFrame)\s*[.(]/);
   assert.match(source, /result\?\.outcome === \(id === 3 \? 'return' : 'success'\)/, 'Source ID3 exit emits return, not success or cancel');
   assert.equal(FIRST_CHAPTER_ROUTE.length, 102);

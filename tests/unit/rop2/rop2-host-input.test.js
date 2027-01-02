@@ -1,7 +1,7 @@
 // Consolidated unit suite (8 source files): tests/unit/rop2/rop2-host-input.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { setSwitchEvent } from '../../../src/game/state.js';
+import { setSwitchEvent } from '../../../src/platform/classic/state.js';
 import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
 import { checkMapEdgeRoP2, cursorCollisionRectRoP2, cursorInitRoP2, cursorMoveToRoP2, cursorSetMotRoP2, cursorStartPointRoP2, cursorStepRoP2, cursorVisualAfterRefreshRoP2, cursorVisualFrameRoP2, cursorVisualInitRoP2, edgeGateOpenRoP2, hitTestRoP2, rectsOverlapInclusiveRoP2, resolveWorldTapRoP2, ROP2_CURSOR_COLLISION, ROP2_DIR, ROP2_DP, ROP2_EDGE_BAND, ROP2_EDGE_NONE, ROP2_EDGE_PRIORITY, ROP2_EVENT_NONE, ROP2_TRIGGER_ENTRY, ROP2_TRIGGER_OK, rop2MapViewRect, screenToWorldRoP2, worldInputEnabledRoP2, worldToScreenRoP2 } from '../../../src/packs/rop2/core/cursor.js';
 import { createRoP2Options, cycleOption, ifChangeThenSave, synchOptions } from '../../../src/packs/rop2/core/options.js';
@@ -23,7 +23,7 @@ import { createRoP2NativeMenu } from '../../../src/packs/rop2/ui/menu.js';
 import { createRoP2NetManage, netManageBodyPen, netManageFrame, netManageKey, netManageTap } from '../../../src/packs/rop2/ui/net-manage.js';
 import { createRoP2QuickMenu, openRoP2QuickMenu, rop2QuickMenuKey } from '../../../src/packs/rop2/ui/quick-menu.js';
 import { helpKeyOutcome, optMenuKeyVerdict, secondaryCursorShift, secondarySubtitleAt } from '../../../src/packs/rop2/ui/secondary.js';
-import { hitTestRoP2IdleBottom, ROP2_HUD_DESCRIPTOR } from '../../../src/render/native-hud.js';
+import { hitTestRoP2IdleBottom, ROP2_HUD_DESCRIPTOR } from '../../../src/platform/classic/native-hud.js';
 import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
 import { installRop2HostStack } from '../../../src/packs/rop2/host/stack.js';
 import { rop2RepaintNow, rop2WorldTouchFrame, routeRoP2LogicalTap } from '../../../src/packs/rop2/host/input-router.js';

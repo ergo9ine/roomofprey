@@ -2,7 +2,7 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { getSwitchEvent, setSwitchEvent } from '../../../src/game/state.js';
+import { getSwitchEvent, setSwitchEvent } from '../../../src/platform/classic/state.js';
 import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
 import { createRop2FrameLoopHost } from '../../../src/packs/rop2/host/frame-loop.js';
 import { createRop2InputRouterHost } from '../../../src/packs/rop2/host/input-router.js';
@@ -19,7 +19,7 @@ import { paintRoP2Minigame as realPaintRoP2Minigame } from '../../../src/packs/r
 import { planRoomSprites } from '../../../src/packs/rop2/render/room.js';
 import { createRoP2KeyLatch, ROP2_NOKEY as __imp_0_ROP2_NOKEY, rop2GameFrameKeyPressed, rop2GameFrameKeyProcTail, rop2GameFrameKeyReleased, rop2SetTouchPoint } from '../../../src/packs/rop2/ui/key-latch.js';
 import { ROP2_KEY, ROP2_NOKEY as __imp_2_ROP2_NOKEY, rop2NativeKeyForBrowserKey } from '../../../src/packs/rop2/ui/keys.js';
-import { ROP2_HUD_DESCRIPTOR } from '../../../src/render/native-hud.js';
+import { ROP2_HUD_DESCRIPTOR } from '../../../src/platform/classic/native-hud.js';
 import { loadManifest } from '../../../src/resources/assets.js';
 import { makeSoftwareCanvas, pixelAt } from '../../helpers/rop2-pixel-oracle.mjs';
 import assert from 'node:assert/strict';

@@ -2,7 +2,7 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { getSwitchEvent, setSwitchEvent } from '../../../src/game/state.js';
+import { getSwitchEvent, setSwitchEvent } from '../../../src/platform/classic/state.js';
 import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
 import { createRop2FrameLoopHost } from '../../../src/packs/rop2/host/frame-loop.js';
 import { createRop2InputRouterHost } from '../../../src/packs/rop2/host/input-router.js';

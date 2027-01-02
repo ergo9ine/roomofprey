@@ -31,15 +31,15 @@
  * and zero `patchFired` events are emitted.
  */
 
-import { isRoomIdle } from '../../../game/player-actions.js';
+import { isRoomIdle } from '../core/player-actions.js';
 import { getActiveGamePack } from '../../../game/active-pack.js';
-import { GameHaltError } from '../../../game/vm.js';
-import { TITLE_CADENCE_MS, TITLE_FRAME_COUNT } from '../../../render/title.js';
+import { GameHaltError } from '../core/vm.js';
+import { TITLE_CADENCE_MS, TITLE_FRAME_COUNT } from '../render/title.js';
 import { isEditableKeyTarget } from '../../../runtime/shell.js';
-import { createBusyFrame, installBusyFrameInput } from '../../../ui/busy-frame.js';
+import { createBusyFrame, installBusyFrameInput } from '../ui/busy-frame.js';
 import { createGestureGate, installHostGestureBoundary, observeHostLayout } from '../../../ui/gesture-gate.js';
-import { keyForEvent } from '../../../ui/native-title-menu.js';
-import { SPLASH_CADENCE_MS, splashTickDue } from '../../../ui/native-startup-splash.js';
+import { keyForEvent } from '../ui/native-title-menu.js';
+import { SPLASH_CADENCE_MS, splashTickDue } from '../ui/native-startup-splash.js';
 import {
   createRop1HostState,
   isInspectMode,

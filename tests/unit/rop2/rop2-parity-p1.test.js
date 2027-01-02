@@ -1,7 +1,7 @@
 // Consolidated unit suite (5 source files): tests/unit/rop2/rop2-parity-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { setSwitchChar } from '../../../src/game/state.js';
+import { setSwitchChar } from '../../../src/platform/classic/state.js';
 import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
 import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/core/patches/policy.js';
 import { decodeItemSave, decodeRunSave, ITEM_SAVE_BYTES, RUN_SAVE_BYTES } from '../../../src/packs/rop2/core/saves.js';
@@ -21,7 +21,7 @@ import { createRoP2SavesAdapter } from '../../../src/packs/rop2/ui/host/saves.js
 import { createRoP2TitleAdapter } from '../../../src/packs/rop2/ui/host/title.js';
 import { createRoP2NativeMenu, KW_ACCESS_NEW_RUN } from '../../../src/packs/rop2/ui/menu.js';
 import { createRoP2QuickMenu, openRoP2QuickMenu } from '../../../src/packs/rop2/ui/quick-menu.js';
-import { createRoP2SituState, ROP2_HUD_ACTOR_BADGE, ROP2_HUD_CHILD_DIMS, ROP2_HUD_SITU, ROP2_HUD_SPACE_STRIP, rop2ActorBadgePlan, rop2HudDrawUIPlan, rop2HudSpaceAlpha255, rop2SituCheck, rop2SituDrawPlan, rop2SituSetDraw } from '../../../src/render/native-hud.js';
+import { createRoP2SituState, ROP2_HUD_ACTOR_BADGE, ROP2_HUD_CHILD_DIMS, ROP2_HUD_SITU, ROP2_HUD_SPACE_STRIP, rop2ActorBadgePlan, rop2HudDrawUIPlan, rop2HudSpaceAlpha255, rop2SituCheck, rop2SituDrawPlan, rop2SituSetDraw } from '../../../src/platform/classic/native-hud.js';
 import { makeSoftwareCanvas, pixelAt } from '../../helpers/rop2-pixel-oracle.mjs';
 import { bootS08Host } from '../../helpers/rop2-s08-boot.js';
 import assert from 'node:assert/strict';

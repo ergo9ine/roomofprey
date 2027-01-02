@@ -38,7 +38,7 @@ import {
   MAX_CONDITION_DEPTH,
   MAX_CONDITION_NODES,
   normalizeGeometry,
-} from '../../../game/script.js';
+} from '../../../platform/classic/script.js';
 import { checkOperandDomain } from './cond-probe.js';
 
 /**

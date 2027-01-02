@@ -27,7 +27,7 @@ import { createRoP3NetAdapter } from '../../../src/packs/rop3/ui/index.js';
 import { createRoP3OfflineService, createRoP3RankingStore, ROP3_OFFLINE_POLICY } from '../../../src/packs/rop3/ui/offline-service.js';
 import { createRoP3SavesAdapter } from '../../../src/packs/rop3/ui/saves.js';
 import { alphaFraction, assertAlphaPct } from '../../../src/platform/primitives/alpha-domains.js';
-import { STANDARD_TEXT } from '../../../src/render/scene.js';
+import { STANDARD_TEXT } from '../../../src/platform/classic/scene.js';
 import { drainToBoundary, frame as __imp_0_frame, loadWorld, newSession, ROP3_TRIGGER_OKKEY } from '../../fixtures/rop3-routes/lib.mjs';
 import { changedBox, fillUniform, LCD_H, LCD_W, makeSoftwareCanvas, pixelAt } from '../../helpers/rop2-pixel-oracle.mjs';
 import assert from 'node:assert/strict';
@@ -3436,7 +3436,7 @@ test('A1: the popup draw list equals drawEvtPopup for all four types at 240x400 
 test('outline text (HF_DrawTextOutlineH2 via ItemData_DrawOutlineTextAnchor) is pixel-final identical', async (t) => {
   const GL = path.join(ROOT, 'public', 'assets3', 'font-glyphs.json');
   if (!fs.existsSync(GL)) return t.skip('font-glyphs.json not staged');
-  const { createBitmapFont } = await import("../../../src/render/font.js");
+  const { createBitmapFont } = await import("../../../src/platform/classic/font.js");
   const { rop3Cells, rop3DrawWalk, rop3DrawOutlineGlyphs } = await import("../../../src/packs/rop3/render/textbox.js");
   const font = createBitmapFont(JSON.parse(fs.readFileSync(GL, 'utf8')));
   assert.ok(V.outline.length >= 10);
@@ -3473,7 +3473,7 @@ test('op57 text popup: the draw list equals setTextPopup + drawText mode 4 for e
 test('op57 text popup: title + body (HF_DrawItemTextOutlineH2, centred, outline 0x3b352c) are framebuffer-identical', async (t) => {
   const GL = path.join(ROOT, 'public', 'assets3', 'font-glyphs.json');
   if (!fs.existsSync(GL)) return t.skip('font-glyphs.json not staged');
-  const { createBitmapFont } = await import("../../../src/render/font.js");
+  const { createBitmapFont } = await import("../../../src/platform/classic/font.js");
   const { rop3Cells, rop3DrawWalk, rop3DrawOutlineGlyphs } = await import("../../../src/packs/rop3/render/textbox.js");
   const { describeRoP3TextPopupDraw } = await import("../../../src/packs/rop3/render/acquire.js");
   const { rop3Css565 } = await import("../../../src/packs/rop3/render/prim565.js");
@@ -3514,7 +3514,7 @@ test('op57 text popup: title + body (HF_DrawItemTextOutlineH2, centred, outline 
 test('battle line: HF_DrawItemTextOutlineH2ForPanicR (outline 0x111111, 0xc7c1b8) over every op44/45 string is framebuffer-identical', async (t) => {
   const GL = path.join(ROOT, 'public', 'assets3', 'font-glyphs.json');
   if (!fs.existsSync(GL)) return t.skip('font-glyphs.json not staged');
-  const { createBitmapFont } = await import("../../../src/render/font.js");
+  const { createBitmapFont } = await import("../../../src/platform/classic/font.js");
   const { rop3Cells, rop3DrawWalk, rop3DrawOutlineGlyphs, rop3SpanPanic } = await import("../../../src/packs/rop3/render/textbox.js");
   const { rop3Css565 } = await import("../../../src/packs/rop3/render/prim565.js");
   const font = createBitmapFont(JSON.parse(fs.readFileSync(GL, 'utf8')));

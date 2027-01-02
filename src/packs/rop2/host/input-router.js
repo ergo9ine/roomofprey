@@ -9,7 +9,7 @@
  * comment and `canvas.dataset.rop2*` key is preserved.
  */
 
-import { ROP2_HUD_DESCRIPTOR, hitTestRoP2IdleBottom, isPointInRoP2Zone } from '../../../render/native-hud.js';
+import { ROP2_HUD_DESCRIPTOR, hitTestRoP2IdleBottom, isPointInRoP2Zone } from '../../../platform/classic/native-hud.js';
 import { isEditableKeyTarget } from '../../../runtime/shell.js';
 import { installRoP2DefaultFrameRate } from '../core/cadence.js';
 import { applyRoP2Patch } from '../core/patches/policy.js';

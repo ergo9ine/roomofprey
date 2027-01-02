@@ -23,7 +23,7 @@ import { resolveRoP2InstalledElementOwner } from '../../../src/packs/rop2/ui/hos
 import { createRoP2TitleAdapter } from '../../../src/packs/rop2/ui/host/title.js';
 import { createRoP2KeyLatch, rop2SetTouchPoint, rop2TakeTouchPoint } from '../../../src/packs/rop2/ui/key-latch.js';
 import { rop2KeyIntent, rop2NativeKeyForBrowserKey } from '../../../src/packs/rop2/ui/keys.js';
-import { createBitmapFont } from '../../../src/render/font.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import { loadManifest } from '../../../src/resources/assets.js';
 import { buildHostHarness } from '../../helpers/rop2-host-test-harness.js';
 import assert from 'node:assert/strict';

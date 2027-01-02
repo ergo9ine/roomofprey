@@ -44,14 +44,14 @@ async function buildOpcodesAndFormats(packId, root) {
   const imp = (rel) => import(pathToFileURL(path.join(root, rel)).href);
 
   if (packId === 1) {
-    const m = await imp('src/game/script.js');
+    const m = await imp('src/platform/classic/script.js');
     return {
       format: KB_FORMAT,
       pack: 1,
       vmFamily: 'event-mgr',
       sourceModules: {
-        opcodes: 'src/game/script.js',
-        vm: 'src/game/vm.js',
+        opcodes: 'src/platform/classic/script.js',
+        vm: 'src/packs/rop1/core/vm.js',
         loader: 'scripts/extract_assets.py',
         sprites: 'scripts/inspect_sprites.py',
       },

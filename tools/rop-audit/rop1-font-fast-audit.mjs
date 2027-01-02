@@ -106,7 +106,7 @@ export async function runFontAudit(root, { measureSource = true } = {}) {
     const actual = json.source[pin.name.slice(2).toLowerCase()]; assert.ok(actual);
     assert.equal(actual.sha256, pin.sha256); assert.equal(actual.size, pin.size); assert.equal(actual.recordIndex, pin.index);
   }
-  const fontModule = await import(pathToFileURL(resolve(root, 'src/render/font.js')).href), compared = compareFont(records, json, fontModule);
+  const fontModule = await import(pathToFileURL(resolve(root, 'src/platform/classic/font.js')).href), compared = compareFont(records, json, fontModule);
   const after = measureSource ? fingerprint(root) : null;
   const unchanged = names.every((n, i) => sha(readFileSync(resolve(HERE, n))) === hashes[i])
     && sha(readFileSync(resolve(root, 'roomofprey1_64bit_v6.apk'))) === sha(apk)

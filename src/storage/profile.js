@@ -1,6 +1,6 @@
 /**
  * Independent persistent profile: storage adapter over the real core
- * profile (`src/game/profile.js`, the single source of truth for ending
+ * profile (`src/platform/classic/profile.js`, the single source of truth for ending
  * bits/options). This module owns ONLY browser persistence: the
  * localStorage envelope, first-load defaults, legacy migration, and the
  * immediate-persist unlock helper. All bit logic (LSB-first 24-bit
@@ -31,7 +31,7 @@ import {
   mergeProfileEndings,
   setSwitchEndOn,
   sortRank,
-} from '../game/profile.js';
+} from '../platform/classic/profile.js';
 
 export {
   canStartNewCycle,

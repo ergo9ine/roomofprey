@@ -6,7 +6,7 @@ import {
   RFTC_LENGTH, RFTE_LENGTH, RFTK_LENGTH, RFTT_LENGTH, KS_COUNT,
   ksIndexForPair, composeKoreanGlyphBytes, rowUnionOfAll,
   KS_LEAD_MIN, KS_LEAD_MAX, KS_TRAIL_MIN, KS_TRAIL_MAX,
-} from '../src/render/font.js';
+} from '../src/platform/classic/font.js';
 import { loadExactFile, parseExtractorArgs, sha256Hex } from './lib/extract-common.mjs';
 
 const DEFAULT_FILES = {

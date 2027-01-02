@@ -1,3 +1,4 @@
+// @ts-check
 /** Native frame shell pure helpers (no DOM, no fetch, no boot).
  *
  * Side-effect-free home for the frame boundary math/text used by both the
@@ -7,7 +8,11 @@
  * production behavior.
  */
 
-/** Read-only inspect-mode probe for tests (location.search style). */
+/**
+ * Read-only inspect-mode probe for tests (location.search style).
+ * @param {string} [search]
+ * @returns {boolean}
+ */
 export function isInspectMode(search = '') {
   try {
     return new URLSearchParams(search).has('inspect');
@@ -19,7 +24,11 @@ export function isInspectMode(search = '') {
 /** Visible in-frame failure text (pure): real message, explicit recovery,
  *  storage-preserving. Never a success mask, never an invented artwork.
  *  Default recovery is the explicit reload path; quicksave failures name
- *  the in-place retry/continue actions instead. */
+ *  the in-place retry/continue actions instead.
+ * @param {any} message
+ * @param {{recovery?:string}} [opts]
+ * @returns {string}
+ */
 export function frameErrorText(message, { recovery = 'reload' } = {}) {
   const detail = String(message ?? '').trim();
   const body = detail.length > 0 ? detail : '알 수 없는 오류가 발생했습니다.';
@@ -54,27 +63,42 @@ export const INSPECT_FRAME_MAX_WIDTH_PX = 360;
  *  read-only panels, mirroring the `html[data-inspect="1"] .frame-wrap`
  *  CSS). Keeps the 240:400 ratio and the legacy `bottom`/`viewportH`
  *  fields for existing consumers. */
-export function frameSizeForViewport(vw, vh, visualH, opts) {
-  const w = Number(vw);
-  const h = Number(vh);
-  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null;
-  if (opts && opts.inspect === true) {
-    const usableH = Math.max(0, h - FRAME_STAGE_PADDING_PX);
-    const width = Math.min(w * 0.92, usableH * FRAME_ASPECT, INSPECT_FRAME_MAX_WIDTH_PX);
-    if (!(width > 0)) return null;
-    const height = width / FRAME_ASPECT;
-    return { width, height, marginX: (w - width) / 2, marginY: 12, bottom: 12 + height, viewportH: h, viewportW: w, inspect: true };
-  }
+/**
+ * @param {number} w
+ * @param {number} h
+ */
+function inspectFrameSize(w, h) {
+  const usableH = Math.max(0, h - FRAME_STAGE_PADDING_PX);
+  const width = Math.min(w * 0.92, usableH * FRAME_ASPECT, INSPECT_FRAME_MAX_WIDTH_PX);
+  if (!(width > 0)) return null;
+  const height = width / FRAME_ASPECT;
+  return { width, height, marginX: (w - width) / 2, marginY: 12, bottom: 12 + height, viewportH: h, viewportW: w, inspect: true };
+}
+
+/**
+ * @param {any} visualH
+ * @returns {number}
+ */
+function liveVisualHeight(visualH) {
   let smallH = Number(visualH);
-  if (!Number.isFinite(smallH) || smallH <= 0) {
-    try {
-      const scope = typeof globalThis !== 'undefined' ? globalThis : null;
-      const live = scope && scope.visualViewport ? scope.visualViewport.height : NaN;
-      smallH = Number(live);
-    } catch {
-      smallH = NaN;
-    }
+  if (Number.isFinite(smallH) && smallH > 0) return smallH;
+  try {
+    const scope = typeof globalThis !== 'undefined' ? globalThis : null;
+    const live = scope && scope.visualViewport ? scope.visualViewport.height : NaN;
+    smallH = Number(live);
+  } catch {
+    smallH = NaN;
   }
+  return smallH;
+}
+
+/**
+ * @param {number} w
+ * @param {number} h
+ * @param {any} visualH
+ */
+function normalFrameSize(w, h, visualH) {
+  const smallH = liveVisualHeight(visualH);
   const usableH = Number.isFinite(smallH) && smallH > 0 ? smallH : h;
   const width = Math.min(w, usableH * FRAME_ASPECT);
   if (!(width > 0)) return null;
@@ -82,4 +106,18 @@ export function frameSizeForViewport(vw, vh, visualH, opts) {
   const marginX = (w - width) / 2;
   const marginY = (usableH - height) / 2;
   return { width, height, marginX, marginY, bottom: marginY + height, viewportH: h, viewportW: w };
+}
+
+/**
+ * @param {any} vw
+ * @param {any} vh
+ * @param {any} visualH
+ * @param {{inspect?:boolean}|undefined|null} [opts]
+ */
+export function frameSizeForViewport(vw, vh, visualH, opts) {
+  const w = Number(vw);
+  const h = Number(vh);
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null;
+  if (opts && opts.inspect === true) return inspectFrameSize(w, h);
+  return normalFrameSize(w, h, visualH);
 }

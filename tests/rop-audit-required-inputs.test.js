@@ -116,7 +116,7 @@ test('missing records directory cannot be silently omitted by a recursive invent
   assert.equal(result.pins.filter(row => row.relative_path.startsWith(RECORDS + '/')).length, 0);
 });
 
-for (const name of ['public/assets/maps.json', 'public/assets/catalogs.json', 'tests/minigames-view.test.js', 'src/render/native-hud.js', RECORDS + '/mf__FILE_M_00.bin'])
+for (const name of ['public/assets/maps.json', 'public/assets/catalogs.json', 'tests/minigames-view.test.js', 'src/platform/classic/native-hud.js', RECORDS + '/mf__FILE_M_00.bin'])
   test('missing required file rejected: ' + name, t => { const f = fixture(t); renameSync(f.path(name), f.path(name + '.preserved'));
     const result = rejected(() => preflightRequiredInputs(f.root, 'mini-invalid4')); assert.ok(result.failures.some(row => row.path === name)); });
 
@@ -126,7 +126,7 @@ for (const name of ['src/packs/rop1/index.js', 'src/packs/rop1/host/boot.js', 'p
 });
 
 test('directory substituted for an expected file is rejected', t => {
-  const f = fixture(t), name = 'src/game/vm.js'; renameSync(f.path(name), f.path(name + '.preserved')); mkdirSync(f.path(name));
+  const f = fixture(t), name = 'src/packs/rop1/core/vm.js'; renameSync(f.path(name), f.path(name + '.preserved')); mkdirSync(f.path(name));
   const result = rejected(() => preflightRequiredInputs(f.root, 'mini-invalid4')); assert.ok(result.failures.some(row => row.path === name));
 });
 

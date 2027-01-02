@@ -25,13 +25,13 @@
  * `c.runtime` / `c.ports`.
  */
 
-import { GameHaltError } from '../../../game/vm.js';
-import { MiniGameSession, slateChildDims, slateLimitsFromAssets } from '../../../minigames/index.js';
-import { presentMini, restoreMini } from '../../../minigames/present.js';
-import { miniSurfaceFbOf, mountMiniGame } from '../../../minigames/view.js';
+import { GameHaltError } from '../core/vm.js';
+import { MiniGameSession, slateChildDims, slateLimitsFromAssets } from '../minigames/index.js';
+import { presentMini, restoreMini } from '../minigames/present.js';
+import { miniSurfaceFbOf, mountMiniGame } from '../minigames/view.js';
 import { groupChildren, singleImage } from '../../../resources/assets.js';
-import { native565RasterCanvas } from '../../../render/native-presentation.js';
-import { attachRop1Display } from '../../../render/rop1-display.js';
+import { native565RasterCanvas } from '../render/native-presentation.js';
+import { attachRop1Display } from '../../../platform/classic/rop1-display.js';
 import { rop1FirePatch, rop1PatchEnabled, rop1PolicyOf, registerRop1LaneApi } from './state.js';
 
 /** Native minigame id range (MiniGame_LoadMiniGame 0x538d4 validates 0..6). */

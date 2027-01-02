@@ -2,7 +2,7 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { getSwitchEvent } from '../../../src/game/state.js';
+import { getSwitchEvent } from '../../../src/platform/classic/state.js';
 import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
 import { setRoP2FrameSliceMs } from '../../../src/packs/rop2/core/cadence.js';
 import { KEY } from '../../../src/packs/rop2/core/minigames/index.js';
@@ -32,8 +32,8 @@ import { createRoP2NetManage as __imp_1_createRoP2NetManage, netManageKey as __i
 import * as NM from '../../../src/packs/rop2/ui/net-manage.js';
 import { createRoP2QuickMenu } from '../../../src/packs/rop2/ui/quick-menu.js';
 import { eventLogicalPoint } from '../../../src/platform/shell/host-shell.js';
-import { ROP2_HUD_DESCRIPTOR } from '../../../src/render/native-hud.js';
-import { attachRop2Display, rop2DisplayGeometry, rop2DisplayPoint } from '../../../src/render/rop1-display.js';
+import { ROP2_HUD_DESCRIPTOR } from '../../../src/platform/classic/native-hud.js';
+import { attachRop2Display, rop2DisplayGeometry, rop2DisplayPoint } from '../../../src/platform/classic/rop1-display.js';
 import { buildInputPort } from '../../../src/runtime/browser-ports.js';
 import { loadManifest } from '../../../src/resources/assets.js';
 import { chromePath } from '../../helpers/chrome-path.mjs';

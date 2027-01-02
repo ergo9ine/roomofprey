@@ -1,14 +1,14 @@
 // Consolidated unit suite (7 source files): tests/unit/rop1/rop1-browser-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { rop1DisplayGeometry, rop1DisplayPoint } from '../../../src/render/rop1-display.js';
+import { rop1DisplayGeometry, rop1DisplayPoint } from '../../../src/platform/classic/rop1-display.js';
 import { createS14Browser } from '../../helpers/rop1-s14-browser.js';
 import { inputBrowser } from '../../helpers/rop1-s22-browser.js';
 import { inventoryHost } from '../../helpers/s11-inventory-host.js';
 import { menuDocument } from '../../helpers/s11-menu-dom.js';
 import { appBrowser } from '../../helpers/s21-app-browser.js';
 import { createRop1FlatView, createRop1HostContext, disposeRop1HostContext } from '../../helpers/rop1-host-test-harness.js';
-import { createHelpMenu, createMenuOwner, createOptionsMenu, createQuitMenu } from '../../../src/ui/native-secondary-menu.js';
+import { createHelpMenu, createMenuOwner, createOptionsMenu, createQuitMenu } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -242,10 +242,10 @@ const shellHtml = `<!doctype html><html lang="ko" data-pack="1"><head><meta char
 <section id="panel-minigame" class="panel"></section>
 </div></main>
 <script type="module">
-import { mountMiniGame } from '/src/minigames/view.js';
-import { MiniGameSession } from '/src/minigames/session.js';
+import { mountMiniGame } from '/src/packs/rop1/minigames/view.js';
+import { MiniGameSession } from '/src/packs/rop1/minigames/session.js';
 import { loadManifest, groupChildren } from '/src/resources/assets.js';
-import { createBitmapFont } from '/src/render/font.js';
+import { createBitmapFont } from '/src/platform/classic/font.js';
 
 const params = new URLSearchParams(globalThis.location.search);
 const id = Number(params.get('id') ?? 2);
@@ -955,7 +955,7 @@ test('S06-V02: pack-1 acquisition and native layers suppress focus outline in al
 
   // Mount production mountNativeAcquisitionLayer onto #acquire-layer
   await page.evaluate(async () => {
-    const { mountNativeAcquisitionLayer } = await import('/src/ui/native-acquisition.js');
+    const { mountNativeAcquisitionLayer } = await import('/src/packs/rop1/ui/native-acquisition.js');
     const container = globalThis.document.getElementById('acquire-layer');
     globalThis.acked = false;
     mountNativeAcquisitionLayer(globalThis.document, container, {
@@ -1169,9 +1169,9 @@ test('S08-R3-03 real letterboxed DOM DOWN uses the canvas projection in all five
     await page.setViewportSize({ width: 640, height: 960 });
     await page.evaluate(() => new Promise(resolve => globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve))));
     const rows = await page.evaluate(async () => {
-      const menus = await import('/src/ui/native-secondary-menu.js');
-      const acquisition = await import('/src/ui/native-acquisition.js');
-      const notebook = await import('/src/ui/native-menu.js');
+      const menus = await import('/src/packs/rop1/ui/native-secondary-menu.js');
+      const acquisition = await import('/src/packs/rop1/ui/native-acquisition.js');
+      const notebook = await import('/src/packs/rop1/ui/native-menu.js');
       const { eventLogicalPoint } = await import('/src/packs/rop1/host/world-input.js');
       const canvas = globalThis.document.getElementById('game');
       const source = { ports: { gamePack: { id: 1 } }, dom: { canvas } };
@@ -1359,10 +1359,10 @@ const probeSource = `
     prepare: async owner => {
       const [{ GameSession }, { trackNativeNotebookColor }, { openTransferSlot }, { insertItem, setSwitchChar }]
         = await Promise.all([
-          import('/src/game/vm.js'),
-          import('/src/game/native-notebook-color.js'),
-          import('/src/game/player-actions.js'),
-          import('/src/game/state.js'),
+          import('/src/packs/rop1/core/vm.js'),
+          import('/src/packs/rop1/core/native-notebook-color.js'),
+          import('/src/packs/rop1/core/player-actions.js'),
+          import('/src/platform/classic/state.js'),
         ]);
       session = trackNativeNotebookColor(new GameSession({ mapsJson: mapsJsonRaw,
         spritesJson: spritesJsonRaw, imageDimensions, characterData, gamePack: GAME_PACK }));
@@ -1491,7 +1491,7 @@ globalThis.s10 = {
   ready: () => !!catalogs && !!spritesJsonRaw && !!manifest,
   stage: async () => {
     const [{ insertItem, setSwitchChar }, { GameSession }, { openTransferSlot }] = await Promise.all([
-      import('/src/game/state.js'), import('/src/game/vm.js'), import('/src/game/player-actions.js'),
+      import('/src/platform/classic/state.js'), import('/src/packs/rop1/core/vm.js'), import('/src/packs/rop1/core/player-actions.js'),
     ]);
     request = gate.issue();
     closeTitleMenuSilent();

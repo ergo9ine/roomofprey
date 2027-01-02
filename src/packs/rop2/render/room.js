@@ -27,7 +27,7 @@
  */
 import { applyObjectEffect as platformApplyObjectEffect } from '../../../platform/primitives/raster565.js';
 import { parseSpriteRecord, resolvePlacedSpriteCollision, drawSpriteCell, stepSprite, createLoadedMotionState, nativeRoomDrawOrder } from './sprite.js';
-import { ROP2_VIEWPORT, rop2MapView, rop2WorldToScreen, rop2ScreenToWorld } from '../../../render/viewport.js';
+import { ROP2_VIEWPORT, rop2MapView, rop2WorldToScreen, rop2ScreenToWorld } from '../../../platform/classic/viewport.js';
 import { applyRoP2Patch, resolveRoP2PatchPolicy } from '../core/patches/policy.js';
 import { hasFbBlit, blitRop2Image } from './rop2-draw.js';
 

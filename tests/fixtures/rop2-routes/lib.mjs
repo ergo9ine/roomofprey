@@ -18,7 +18,7 @@ import { loadRoP2Scenario, decodeRoP2Function } from '../../../src/packs/rop2/co
 import { parseRoP2ConditionChunk } from '../../../src/packs/rop2/core/cond.js';
 import { ROP2_GEOMETRY, CONDITION_NAMES_ROP2 } from '../../../src/packs/rop2/core/opcode.js';
 import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
-import { getSwitchEvent } from '../../../src/game/state.js';
+import { getSwitchEvent } from '../../../src/platform/classic/state.js';
 import { ROP2_PACK } from '../../../src/game/registry.js';
 import { MAPS_FILE, MANIFEST_FILE, ROOM_DIMS_FILE } from './chain-paths.mjs';
 

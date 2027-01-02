@@ -1,9 +1,9 @@
 // Consolidated unit suite (15 source files): tests/unit/rop4/rop4-vm-fast-p3.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { getSwitchEnd, setSwitchEndOn } from '../../../src/game/profile.js';
+import { getSwitchEnd, setSwitchEndOn } from '../../../src/platform/classic/profile.js';
 import { getGamePack, getPackOrientation, parseGameSelection, resolveGamePackFromSearch, ROP1_PACK, ROP2_PACK, ROP3_PACK, ROP4_PACK, SERIES_GAME_IDS, SERIES_PACKS } from '../../../src/game/registry.js';
-import { decodeFunctionChunk, normalizeGeometry, ScriptDecodeError } from '../../../src/game/script.js';
-import { setSwitchEvent } from '../../../src/game/state.js';
+import { decodeFunctionChunk, normalizeGeometry, ScriptDecodeError } from '../../../src/platform/classic/script.js';
+import { setSwitchEvent } from '../../../src/platform/classic/state.js';
 import { condFuncRefs, resolveEvtIdx } from '../../../src/packs/rop4/core/events.js';
 import { classifyKey4, tapAction4, touchPhase4 } from '../../../src/packs/rop4/core/input.js';
 import { createLiveInvCells } from '../../../src/packs/rop4/core/inventory-live-cells.js';

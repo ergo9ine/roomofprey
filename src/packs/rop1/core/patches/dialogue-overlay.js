@@ -2,7 +2,7 @@
 /**
  * Pack 1 declarative dialogue text overlay table (E2 G3 / E4 S5 / E14 PERF-11).
  *
- * Extracted verbatim from `src/render/text.js` (2 tutorial icon overrides +
+ * Extracted verbatim from `src/platform/classic/text.js` (2 tutorial icon overrides +
  * 579 dialogue text records, preserving exact array order and first-match
  * precedence across the 10 duplicate source strings, plus `ROP1-B119` studio
  * romanised text IDs).

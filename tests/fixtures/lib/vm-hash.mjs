@@ -3,7 +3,7 @@
  *
  * Hashes `src/platform/event-vm/vm-core.js` + every `.js` file under the pack's
  * own VM directory (`src/packs/rop2/core/` or `src/packs/rop3/core/`), permanently isolating
- * Pack 2 and Pack 3 golden route stamps from Pack 1's `src/game/vm.js`.
+ * Pack 2 and Pack 3 golden route stamps from Pack 1's `src/packs/rop1/core/vm.js`.
  */
 import fs from 'node:fs';
 import path from 'node:path';

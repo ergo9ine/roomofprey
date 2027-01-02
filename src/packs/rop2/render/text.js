@@ -8,7 +8,7 @@
  * composition `HCT`+`T844` == `RFTC`, and the `HFK` component bitmaps fed
  * through `rop2NormalizeHfkRows` — RoP2 stores every 16-bit row as
  * (right,left) halves while RFTK/drawGlyph are MSB-first (left,right), see
- * rop2/font.js), so a `src/render/font.js` `BitmapFont` blits RoP2's REAL
+ * rop2/font.js), so a `src/platform/classic/font.js` `BitmapFont` blits RoP2's REAL
  * glyphs; every CP949 syllable lands on the glyph the native fetch
  * (HF_DrawTextAnchorH2 @0x55844..0x55a0c, blit @0x55d2c..0x55da0) composes
  * from the RoP2 HFK bank. `rop2Cp949GlyphBytes`/`rop2NativeGlyphBytes` in

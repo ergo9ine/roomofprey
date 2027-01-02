@@ -429,7 +429,7 @@ async function compareCase(root, plan, native, directory, { allShots = false, in
       { wrongAnswerPhase: !!phaseSpec }), rows = [], pictures = [];
     const control = env.raster.createCanvas(240, 400), controlCtx = control.getContext('2d'), loader = new m.renderer.Renderer(control);
     const hudUi = await Promise.all(m.assets.groupChildren(m.manifest, 'p/_IMG_G_UI').map(i => loader.loadImage(i.src, i.format)));
-    const hud = await import(pathToFileURL(resolve(root, 'src/render/native-hud.js')).href);
+    const hud = await import(pathToFileURL(resolve(root, 'src/platform/classic/native-hud.js')).href);
     const capture = label => {
       const n = source[rows.length]; assert.ok(n); assert.equal(n.frame.frame, label);
       const capturePhase = guardMiniWrongAnswerCapturePhase(plan, label, rows.length, n.capture_phase,

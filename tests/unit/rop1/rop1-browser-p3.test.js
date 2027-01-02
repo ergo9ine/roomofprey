@@ -1,7 +1,7 @@
 // Consolidated unit suite (9 source files): tests/unit/rop1/rop1-browser-p3.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { QUICKSAVE_PHASE_SAVING_WRITE } from '../../../src/ui/native-quicksave.js';
+import { QUICKSAVE_PHASE_SAVING_WRITE } from '../../../src/packs/rop1/ui/native-quicksave.js';
 import { createRop1FlatView } from '../../helpers/rop1-host-test-harness.js';
 import { createS14Browser } from '../../helpers/rop1-s14-browser.js';
 import assert from 'node:assert/strict';
@@ -1201,7 +1201,7 @@ async function installS15Probe(page) {
     // lane keys with `state.assets.fingerprint`; resolve them lazily because
     // this init script runs synchronously at document start.
     let saves = null;
-    import('/src/storage/saves.js')
+    import('/src/packs/rop1/core/saves.js')
       .then((module) => { saves = module; })
       .catch(() => { /* the host boot error surface reports a real failure */ });
     globalThis.__ROP1_ON_HOST_CONTEXT__ = (c) => {
@@ -1279,7 +1279,7 @@ async function installS15Probe(page) {
           now: globalThis.s15Time,
         }),
         worldScreen: async (worldX, worldY) => {
-          const { viewportGeometry } = await import('/src/render/viewport.js');
+          const { viewportGeometry } = await import('/src/platform/classic/viewport.js');
           const snap = view.session.snapshot();
           const map = view.session.mapsById?.get?.(snap.mapId) ?? null;
           const dims = view.imageDimensions[map?.imageId ?? 0];

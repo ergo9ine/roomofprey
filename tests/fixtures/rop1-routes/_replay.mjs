@@ -37,9 +37,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { decodeFunctionChunk } from '../../../src/game/script.js';
-import { GameSession } from '../../../src/game/vm.js';
-import { getSwitchEnd } from '../../../src/game/profile.js';
+import { decodeFunctionChunk } from '../../../src/platform/classic/script.js';
+import { GameSession } from '../../../src/packs/rop1/core/vm.js';
+import { getSwitchEnd } from '../../../src/platform/classic/profile.js';
 import { MAPS_FILE } from './chain-paths.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));

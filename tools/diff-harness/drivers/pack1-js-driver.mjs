@@ -44,7 +44,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { GameSession, isWorldPointInDisplayedMap } from '../../../src/game/vm.js';
+import { GameSession, isWorldPointInDisplayedMap } from '../../../src/packs/rop1/core/vm.js';
 import {
   NativeCursorInput,
   inspectAt,
@@ -52,7 +52,7 @@ import {
   eligibleRoomEdge,
   movePlayerCursor,
   isRoomIdle,
-} from '../../../src/game/player-actions.js';
+} from '../../../src/packs/rop1/core/player-actions.js';
 import {
   createPatchPolicy,
   getActivePatchPolicy,
@@ -63,7 +63,7 @@ import { loadMaps, INITIAL_BG_RESOLUTION } from '../../../src/resources/maps.js'
 import { loadCatalogs, getCharacterProfile, getProfileName } from '../../../src/resources/catalogs.js';
 import { loadSprites } from '../../../src/resources/sprites.js';
 import { loadLinkedText } from '../../../src/resources/linked-text.js';
-import { PACK1_NATIVE_RANDOM_INITIAL } from '../../../src/game/native-random.js';
+import { PACK1_NATIVE_RANDOM_INITIAL } from '../../../src/packs/rop1/core/native-random.js';
 
 export const PACK1_DRIVER_WIDTH = 240;
 export const PACK1_DRIVER_HEIGHT = 400;

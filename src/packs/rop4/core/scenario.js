@@ -17,7 +17,7 @@
  * are the P3 job; scenes key on their own id). Nothing here decodes bytecode
  * (see `./opcode.js` + `./cond.js`) or reads the DOM.
  */
-import { decodeFunctionChunk, ScriptDecodeError } from '../../../game/script.js';
+import { decodeFunctionChunk, ScriptDecodeError } from '../../../platform/classic/script.js';
 import { ROP4_GEOMETRY } from './opcode.js';
 import { parseRoP4ConditionChunk } from './cond.js';
 

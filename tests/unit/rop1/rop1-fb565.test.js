@@ -17,12 +17,12 @@ import {
   blendNativeScreenImageClipInBuffer,
   paintNativeAlphaImage,
   paintNativeAlphaRect,
-} from '../../../src/render/native-alpha.js';
+} from '../../../src/platform/classic/native-alpha.js';
 import { paintNativeMask } from '../../helpers/legacy-native-mask.js';
-import { createBitmapFont } from '../../../src/render/font.js';
-import { drawLaidOutPage, layoutText } from '../../../src/render/text.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
+import { drawLaidOutPage, layoutText } from '../../../src/platform/classic/text.js';
 import { createPatchPolicy, setActivePatchPolicy } from '../../../src/packs/rop1/core/patches/policy.js';
-import { probeDrawableOnContext } from '../../../src/game/native-choice-host.js';
+import { probeDrawableOnContext } from '../../../src/packs/rop1/core/native-choice-host.js';
 
 function rng32(seed) {
   let state = seed >>> 0;

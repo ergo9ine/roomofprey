@@ -21,7 +21,7 @@ import { createRoP3CreditsAdapter, createRoP3GameOverAdapter } from '../../../sr
 import { SAVE_STATE, SAVE_STEP } from '../../../src/packs/rop3/ui/quicksave.js';
 import { createRoP3SavesAdapter } from '../../../src/packs/rop3/ui/saves.js';
 import { createRoP3SelectAdapter } from '../../../src/packs/rop3/ui/select.js';
-import { createBitmapFont } from '../../../src/render/font.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import { decodePngRgba, decodeStaged, LCD_H, LCD_W, makeSoftwareCanvas } from '../../helpers/rop2-pixel-oracle.mjs';
 import { bootPack3 as __imp_2_bootPack3, inspectHotspot10, partAge, ROOT as __imp_3_ROOT, scene1TitleDone, SKIP_NATIVE as __imp_0_SKIP_NATIVE, STAGED, word as __imp_1_word } from '../../helpers/rop3-s04-boot.js';
 import { createRoP3RepaintHost } from '../../helpers/rop3-s04-host-repaint.js';

@@ -1,6 +1,6 @@
 // Consolidated unit suite (3 source files): tests/unit/rop2/rop2-domain-p8.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { getSwitchEnd } from '../../../src/game/profile.js';
+import { getSwitchEnd } from '../../../src/platform/classic/profile.js';
 import { ROP2_PACK, ROP3_PACK } from '../../../src/game/registry.js';
 import { parseRoP2ConditionChunk } from '../../../src/packs/rop2/core/cond.js';
 import { FAIL_SWITCH, SUC_SWITCH, validateCreateCtx } from '../../../src/packs/rop2/core/minigames/contract.js';
@@ -13,7 +13,7 @@ import { drawRoP2Page, layoutRoP2Text } from '../../../src/packs/rop2/render/tex
 import { describeRoP2CashConfirmDraw, describeRoP2CashDetailDraw, describeRoP2CashOfflineDraw, describeRoP2CashShopDraw, describeRoP2NetConnectingDraw, ROP2_CASH_OFFLINE, ROP2_MAIN_MENU_ROWS } from '../../../src/packs/rop2/render/title.js';
 import { disassemblyOutputs, loadRoP2Content } from '../../../src/packs/rop2/resources/catalogs.js';
 import { createRoP2TitleAdapter } from '../../../src/packs/rop2/ui/host/title.js';
-import { createBitmapFont } from '../../../src/render/font.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
@@ -780,7 +780,7 @@ test('rop2 VM: an out-of-table opcode takes the NATIVE default arm (zero-width e
 // ---- gap-closure regression tests (C1/C2/C3/C4/C6/G2) ----
 
 const { getSwitchSelect, setSwitchSelect, getSwitchSitu, setSwitchSitu, getSwitchListUpChar, getSwitchPassChar, setSwitchPassChar, getSwitchProfile } = await import("../../../src/packs/rop2/core/state.js");
-const { getSwitchEvent, getSwitchChar, getSwitchKeyword } = await import("../../../src/game/state.js");
+const { getSwitchEvent, getSwitchChar, getSwitchKeyword } = await import("../../../src/platform/classic/state.js");
 const { FUNCTION_WIDTH_VARIANTS_ROP2, rop2GeometryFor } = await import("../../../src/packs/rop2/core/opcode.js");
 const { decodeRoP2Function } = await import("../../../src/packs/rop2/core/scenario.js");
 

@@ -26,7 +26,8 @@ export const NORMAL_PACK_HOST_PREFIX = 'packs/rop1/host/';
 export const NORMAL_COMMIT_WAITER_PATH = 'packs/rop1/host/options-saves.js';
 export const NORMAL_PACK_CLOSURE_USE = 'SOURCE_METADATA_ONLY_MODULAR_PACK1_HOST_EXECUTED_WITH_READ_ONLY_OBSERVER_SUFFIX';
 export const NORMAL_RAF_SOURCE_PATHS = Object.freeze([NORMAL_LEGACY_ENTRY_PATH, 'packs/rop1/host/frame-loop.js',
-  'packs/rop1/host/boot.js', 'minigames/controller.js']);
+  'packs/rop1/host/boot.js', 'packs/rop1/minigames/controller.js', 'minigames/controller.js']);
+const isMiniControllerPath = path => path === 'packs/rop1/minigames/controller.js' || path === 'minigames/controller.js';
 export const normalSourceRelative = (path, sourceRoot) => relative(resolve(sourceRoot), resolve(path)).split(sep).join('/');
 export const isNormalObserverEntryPath = path => path === NORMAL_LEGACY_ENTRY_PATH || path === NORMAL_PACK_ENTRY_PATH;
 export const isNormalCommitWaiterSourcePath = path => path === NORMAL_LEGACY_ENTRY_PATH || path === NORMAL_COMMIT_WAITER_PATH;
@@ -343,7 +344,7 @@ export function clockSites(source) {
 export function rafOwnershipSites(source, sourcePath) {
   const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module', locations: true });
   const rows = [], normalizedPath = String(sourcePath).replaceAll('\\', '/').replace(/^src\//, '');
-  const modularMiniFactory = normalizedPath === 'minigames/controller.js' && ast.body.some(row => {
+  const modularMiniFactory = isMiniControllerPath(normalizedPath) && ast.body.some(row => {
     const declaration = row.type === 'ExportNamedDeclaration' ? row.declaration : row;
     return declaration?.type === 'FunctionDeclaration' && declaration.id?.name === 'createMiniGameController';
   });
@@ -384,11 +385,11 @@ export function rafOwnershipSites(source, sourcePath) {
         && args[0].type === 'ArrowFunctionExpression' && !args[0].async && args[0].params.length === 1
         && args[0].params[0].type === 'Identifier') {
         operation = 'request'; role = 'app'; location = callee.loc.start;
-      } else if (normalizedPath === 'minigames/controller.js' && modularMiniFactory && next.length === 2
+      } else if (isMiniControllerPath(normalizedPath) && modularMiniFactory && next.length === 2
         && ['createMiniGameController', 'createFrameMethods'].includes(next[0]) && fn === '_schedule'
         && member(callee, 'scheduler', 'requestFrame') && miniCallback(args[0])) {
         operation = 'request'; role = 'imported-mini'; location = callee.property.loc.start;
-      } else if (normalizedPath === 'minigames/controller.js' && modularMiniFactory && next.length === 2
+      } else if (isMiniControllerPath(normalizedPath) && modularMiniFactory && next.length === 2
         && ['createMiniGameController', 'createFrameMethods'].includes(next[0]) && fn === '_stopFrames'
         && member(callee, 'scheduler', 'cancelFrame') && frameId(args[0])) {
         operation = 'cancel'; role = 'imported-mini'; location = callee.property.loc.start;

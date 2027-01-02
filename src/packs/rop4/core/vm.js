@@ -107,18 +107,18 @@ import { createEventVmCore } from '../../../platform/event-vm/vm-core.js';
 import { ROP4_GEOMETRY, FUNCTION_WIDTHS_ROP4 } from './opcode.js';
 import { parseRoP4ConditionChunk } from './cond.js';
 import { applyRoP4Patch, getActiveRoP4PatchPolicy } from './patches/policy.js';
-import { decodeFunctionChunk } from '../../../game/script.js';
-import { hexToBytes, VIEWPORT, MAX_AUTO_STEPS } from '../../../game/opening.js';
+import { decodeFunctionChunk } from '../../../platform/classic/script.js';
+import { hexToBytes, VIEWPORT, MAX_AUTO_STEPS } from '../../../platform/classic/opening.js';
 import {
   createProfile, exportProfile as exportBaseProfile, canStartNewCycle,
   getSwitchEnd, mergeProfileEndings, PROFILE_VERSION,
-} from '../../../game/profile.js';
+} from '../../../platform/classic/profile.js';
 import {
   createGameState, snapshotState, STATE_VERSION, INVENTORY_MAX_SLOTS,
   getSwitchEvent, setSwitchEvent, setEdgeMap, edgeEventFor,
   setSwitchQuest, setUseItemSlot, setUseChar, initUseData, setSwitchMiniMap,
-} from '../../../game/state.js';
-import { minimapAddress } from '../../../game/minimap.js';
+} from '../../../platform/classic/state.js';
+import { minimapAddress } from '../../../platform/classic/minimap.js';
 import {
   createObjects4, objectIndex4, objectBitsFor4, objectAutoSet4, applyObjShow4, applyObjMotion4, applyDoorBit4,
 } from './object-state.js';

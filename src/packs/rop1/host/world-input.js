@@ -43,17 +43,17 @@ import {
   resolveSceneLayout,
   tryRoomEdge,
   useTransferredItemOn,
-} from '../../../game/player-actions.js';
+} from '../core/player-actions.js';
 import {
   CHOICE_SOFTKEY_ZONE,
   CHOICE_SOFTKEY_ZONE_NO_BUTTON,
   SKIP_SOFTKEY_ZONE,
   SKIP_SOFTKEY_ZONE_NO_BUTTON,
-} from '../../../game/native-choice-host.js';
-import { describeCursor } from '../../../render/native-cursor.js';
-import { hitTestHudBottom } from '../../../render/native-hud.js';
-import { dialogueLayout } from '../../../render/scene.js';
-import { screenToWorld, viewportGeometry } from '../../../render/viewport.js';
+} from '../core/native-choice-host.js';
+import { describeCursor } from '../render/native-cursor.js';
+import { hitTestHudBottom } from '../../../platform/classic/native-hud.js';
+import { dialogueLayout } from '../../../platform/classic/scene.js';
+import { screenToWorld, viewportGeometry } from '../../../platform/classic/viewport.js';
 import {
   LEFT_SOFTKEY_ZONE,
   clampTouchToFrame,

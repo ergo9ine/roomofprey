@@ -11,10 +11,10 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const html = `<!doctype html><meta charset="utf-8">
 <style>body{margin:0}#host{position:relative;width:240px;height:400px}</style>
 <div id="host"></div><script type="module">
-import { mountMiniGame } from '/src/minigames/view.js';
-import { MiniGameSession } from '/src/minigames/session.js';
+import { mountMiniGame } from '/src/packs/rop1/minigames/view.js';
+import { MiniGameSession } from '/src/packs/rop1/minigames/session.js';
 import { loadManifest, groupChildren } from '/src/resources/assets.js';
-import { createBitmapFont } from '/src/render/font.js';
+import { createBitmapFont } from '/src/platform/classic/font.js';
 import { createGestureGate, installHostGestureBoundary } from '/src/ui/gesture-gate.js';
 const manifest = loadManifest(await (await fetch('/assets/manifest.json')).json());
 const font = createBitmapFont(await (await fetch('/assets/font.json')).json());

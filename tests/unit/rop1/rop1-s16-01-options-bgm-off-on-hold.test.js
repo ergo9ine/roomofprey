@@ -1,10 +1,10 @@
 // Consolidated unit suite (1 source file): tests/unit/rop1/rop1-s16-01-options-bgm-off-on-hold.test.js
-import { isRoomIdle } from '../../../src/game/player-actions.js';
-import { secondaryTabIconDecision } from '../../../src/render/native-menu-overview.js';
+import { isRoomIdle } from '../../../src/packs/rop1/core/player-actions.js';
+import { secondaryTabIconDecision } from '../../../src/packs/rop1/render/native-menu-overview.js';
 import { bgmAudio, loadManifest } from '../../../src/resources/assets.js';
 import { createProfile, loadProfile, storeProfile } from '../../../src/storage/profile.js';
-import { advanceOwner, createHelpMenu, createMenuOwner, createOptionsMenu, optionRowZone, optionsKey, optionsTouch, restampState } from '../../../src/ui/native-secondary-menu.js';
-import { createNativeTitleMenu } from '../../../src/ui/native-title-menu.js';
+import { advanceOwner, createHelpMenu, createMenuOwner, createOptionsMenu, optionRowZone, optionsKey, optionsTouch, restampState } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
+import { createNativeTitleMenu } from '../../../src/packs/rop1/ui/native-title-menu.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';

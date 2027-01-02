@@ -37,8 +37,8 @@ import {
   rop1WallNow,
 } from './state.js';
 
-import { GameSession } from '../../../game/vm.js';
-import { trackNativeNotebookColor } from '../../../game/native-notebook-color.js';
+import { GameSession } from '../core/vm.js';
+import { trackNativeNotebookColor } from '../core/native-notebook-color.js';
 import { groupChildren, singleImage } from '../../../resources/assets.js';
 import {
   getEndingDsc,
@@ -53,7 +53,7 @@ import {
   TITLE_FRAME_COUNT,
   titleDrawList,
   titleLayout,
-} from '../../../render/title.js';
+} from '../render/title.js';
 import {
   createNativeTitleMenu,
   describeEndingDetail,
@@ -63,7 +63,7 @@ import {
   isNativeDeleteNoticeKey,
   mountNativeTitleMenu,
   normalizeEndingSource,
-} from '../../../ui/native-title-menu.js';
+} from '../ui/native-title-menu.js';
 import {
   confirmationPlan,
   deleteNoticePlan,
@@ -74,30 +74,30 @@ import {
   nogameNotebookOps,
   paintMenuPlan,
   prepareAndPaintMenu,
-} from '../../../render/native-title-menu.js';
+} from '../render/native-title-menu.js';
 import {
   decideCheckpointContinue,
   decideNoCheckpointContinue,
   planFreshReplacement,
-} from '../../../ui/native-title-transaction.js';
-import { isPhoneKeyEvent } from '../../../ui/native-phone-keys.js';
+} from '../ui/native-title-transaction.js';
+import { isPhoneKeyEvent } from '../ui/native-phone-keys.js';
 import {
   SPLASH_COUNTER_LIMIT,
   createStartupSplash,
   splashReceiptCurrent,
-} from '../../../ui/native-startup-splash.js';
+} from '../ui/native-startup-splash.js';
 import {
   composeStartupSplashFrame,
   validateStartupSplashDecoded,
   validateStartupSplashItems,
-} from '../../../render/native-startup-splash.js';
+} from '../render/native-startup-splash.js';
 import { startupSplashToDrawList, executeDrawList, menuPlanToDrawList } from '../render/index.js';
 import {
   RUN_SLOT,
   migrateLegacyRunSlots,
   peekSave,
   slotKey,
-} from '../../../storage/saves.js';
+} from '../core/saves.js';
 import { canStartNewCycle } from '../../../storage/profile.js';
 
 /** Default live pack id for this lane (overridable through `c.state.session.gamePackId`). */

@@ -6,7 +6,7 @@
  */
 
 import { basePack } from '../active-pack.js';
-import { ROP2_HUD_DESCRIPTOR } from '../../render/native-hud.js';
+import { ROP2_HUD_DESCRIPTOR } from '../../platform/classic/native-hud.js';
 import {
   CONDITION_CODE_MAX_ROP2,
   CONDITION_WIDTHS_ROP2,

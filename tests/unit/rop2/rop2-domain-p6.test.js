@@ -1,7 +1,7 @@
 // Consolidated unit suite (13 source files): tests/unit/rop2/rop2-domain-p6.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { normalizeGeometry, ScriptDecodeError } from '../../../src/game/script.js';
+import { normalizeGeometry, ScriptDecodeError } from '../../../src/platform/classic/script.js';
 import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
 import { handleRop2Keydown } from '../../../src/packs/rop2/host/input-router.js';
 import { rop2TitleOptionsTap } from '../../../src/packs/rop2/host/options.js';

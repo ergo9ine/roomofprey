@@ -18,7 +18,7 @@ import { rop2HostBackdropDraws } from '../../../src/packs/rop2/ui/host/backdrop.
 import { createRoP2TitleAdapter } from '../../../src/packs/rop2/ui/host/title.js';
 import { createRoP2KeyLatch, ROP2_GF_DEFERRED_KEYS, ROP2_NOKEY, rop2GameFrameKeyGate, rop2GameFrameKeyPressed, rop2GameFrameKeyProcTail, rop2GameFrameKeyReleased, rop2SetTouchPoint, rop2TakeTouchPoint } from '../../../src/packs/rop2/ui/key-latch.js';
 import { createRoP2NetManage, netManageBodyPen, netManageFrame, netManageKey, ROP2_NETMANAGE_TOUCH } from '../../../src/packs/rop2/ui/net-manage.js';
-import { createBitmapFont } from '../../../src/render/font.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';

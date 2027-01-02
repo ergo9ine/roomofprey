@@ -78,7 +78,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/wall.js",
+          "path": "src/packs/rop1/minigames/wall.js",
           "lines": [
             266
           ]
@@ -97,7 +97,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/puzzle.js",
+          "path": "src/packs/rop1/minigames/puzzle.js",
           "lines": [
             125,
             128
@@ -117,7 +117,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/steam.js",
+          "path": "src/packs/rop1/minigames/steam.js",
           "lines": [
             184
           ]
@@ -136,7 +136,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/controller.js",
+          "path": "src/packs/rop1/minigames/controller.js",
           "lines": [
             636
           ]
@@ -155,7 +155,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/puzzle.js",
+          "path": "src/packs/rop1/minigames/puzzle.js",
           "lines": [
             38,
             68,
@@ -186,7 +186,7 @@
           ]
         },
         {
-          "path": "src/game/player-actions.js",
+          "path": "src/packs/rop1/core/player-actions.js",
           "lines": [
             192
           ]
@@ -205,7 +205,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/ui/native-credits.js",
+          "path": "src/packs/rop1/ui/native-credits.js",
           "lines": [
             33,
             180,
@@ -249,7 +249,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/ui/native-network-menu.js",
+          "path": "src/packs/rop1/ui/native-network-menu.js",
           "lines": [
             466
           ]
@@ -294,7 +294,7 @@
           ]
         },
         {
-          "path": "src/ui/native-title-transaction.js",
+          "path": "src/packs/rop1/ui/native-title-transaction.js",
           "lines": [
             197
           ]
@@ -313,7 +313,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             2620,
             2621
@@ -383,7 +383,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             614,
             615
@@ -403,7 +403,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/game/native-direction-key.js",
+          "path": "src/packs/rop1/core/native-direction-key.js",
           "lines": [
             79
           ]
@@ -422,7 +422,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/game/player-actions.js",
+          "path": "src/packs/rop1/core/player-actions.js",
           "lines": [
             713
           ]
@@ -516,14 +516,14 @@
           ]
         },
         {
-          "path": "src/game/player-actions.js",
+          "path": "src/packs/rop1/core/player-actions.js",
           "lines": [
             121,
             150
           ]
         },
         {
-          "path": "src/minigames/controller.js",
+          "path": "src/packs/rop1/minigames/controller.js",
           "lines": [
             373,
             405,
@@ -533,13 +533,13 @@
           ]
         },
         {
-          "path": "src/ui/native-network-menu.js",
+          "path": "src/packs/rop1/ui/native-network-menu.js",
           "lines": [
             501
           ]
         },
         {
-          "path": "src/ui/native-title-menu.js",
+          "path": "src/packs/rop1/ui/native-title-menu.js",
           "lines": [
             916,
             925,
@@ -567,7 +567,7 @@
           ]
         },
         {
-          "path": "src/ui/native-title-menu.js",
+          "path": "src/packs/rop1/ui/native-title-menu.js",
           "lines": [
             402,
             1139
@@ -667,7 +667,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/render/native-hud.js",
+          "path": "src/platform/classic/native-hud.js",
           "lines": [
             131
           ]
@@ -711,7 +711,7 @@
           ]
         },
         {
-          "path": "src/ui/native-choice.js",
+          "path": "src/packs/rop1/ui/native-choice.js",
           "lines": [
             245,
             247
@@ -731,7 +731,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/ui/native-menu.js",
+          "path": "src/packs/rop1/ui/native-menu.js",
           "lines": [
             364,
             629
@@ -751,14 +751,14 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/game/player-actions.js",
+          "path": "src/packs/rop1/core/player-actions.js",
           "lines": [
             1585,
             1609
           ]
         },
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             286,
             566,
@@ -842,7 +842,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/game/player-actions.js",
+          "path": "src/packs/rop1/core/player-actions.js",
           "lines": [
             1460,
             1465
@@ -869,7 +869,7 @@
           ]
         },
         {
-          "path": "src/ui/native-menu.js",
+          "path": "src/packs/rop1/ui/native-menu.js",
           "lines": [
             471,
             724
@@ -895,7 +895,7 @@
           ]
         },
         {
-          "path": "src/ui/native-menu.js",
+          "path": "src/packs/rop1/ui/native-menu.js",
           "lines": [
             410,
             435
@@ -915,7 +915,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/ui/native-secondary-menu.js",
+          "path": "src/packs/rop1/ui/native-secondary-menu.js",
           "lines": [
             993
           ]
@@ -934,7 +934,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/ui/native-secondary-menu.js",
+          "path": "src/packs/rop1/ui/native-secondary-menu.js",
           "lines": [
             1008
           ]
@@ -953,7 +953,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/render/native-secondary-menu.js",
+          "path": "src/packs/rop1/render/native-secondary-menu.js",
           "lines": [
             187
           ]
@@ -1011,7 +1011,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/ui/native-secondary-menu.js",
+          "path": "src/packs/rop1/ui/native-secondary-menu.js",
           "lines": [
             794
           ]
@@ -1030,7 +1030,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             3137,
             3141,
@@ -1057,7 +1057,7 @@
           ]
         },
         {
-          "path": "src/ui/native-secondary-menu.js",
+          "path": "src/packs/rop1/ui/native-secondary-menu.js",
           "lines": [
             727
           ]
@@ -1076,13 +1076,13 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/controller.js",
+          "path": "src/packs/rop1/minigames/controller.js",
           "lines": [
             1504
           ]
         },
         {
-          "path": "src/minigames/session.js",
+          "path": "src/packs/rop1/minigames/session.js",
           "lines": [
             411
           ]
@@ -1101,7 +1101,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/session.js",
+          "path": "src/packs/rop1/minigames/session.js",
           "lines": [
             394
           ]
@@ -1120,13 +1120,13 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/constants.js",
+          "path": "src/packs/rop1/minigames/constants.js",
           "lines": [
             129
           ]
         },
         {
-          "path": "src/minigames/index.js",
+          "path": "src/packs/rop1/minigames/index.js",
           "lines": [
             211,
             221
@@ -1146,7 +1146,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/controller.js",
+          "path": "src/packs/rop1/minigames/controller.js",
           "lines": [
             56,
             331,
@@ -1172,13 +1172,13 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/controller.js",
+          "path": "src/packs/rop1/minigames/controller.js",
           "lines": [
             640
           ]
         },
         {
-          "path": "src/minigames/view.js",
+          "path": "src/packs/rop1/minigames/view.js",
           "lines": [
             1612
           ]
@@ -1197,7 +1197,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/lock.js",
+          "path": "src/packs/rop1/minigames/lock.js",
           "lines": [
             34
           ]
@@ -1216,7 +1216,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/controller.js",
+          "path": "src/packs/rop1/minigames/controller.js",
           "lines": [
             499,
             518,
@@ -1226,7 +1226,7 @@
           ]
         },
         {
-          "path": "src/minigames/view.js",
+          "path": "src/packs/rop1/minigames/view.js",
           "lines": [
             1605
           ]
@@ -1245,7 +1245,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/game/profile.js",
+          "path": "src/platform/classic/profile.js",
           "lines": [
             281
           ]
@@ -1271,7 +1271,7 @@
           ]
         },
         {
-          "path": "src/render/native-title-menu.js",
+          "path": "src/packs/rop1/render/native-title-menu.js",
           "lines": [
             337
           ]
@@ -1309,7 +1309,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/render/native-network-menu.js",
+          "path": "src/packs/rop1/render/native-network-menu.js",
           "lines": [
             202
           ]
@@ -1340,13 +1340,13 @@
           ]
         },
         {
-          "path": "src/render/native-network-menu.js",
+          "path": "src/packs/rop1/render/native-network-menu.js",
           "lines": [
             269
           ]
         },
         {
-          "path": "src/ui/native-network-menu.js",
+          "path": "src/packs/rop1/ui/native-network-menu.js",
           "lines": [
             374
           ]
@@ -1415,7 +1415,7 @@
           ]
         },
         {
-          "path": "src/ui/native-title-transaction.js",
+          "path": "src/packs/rop1/ui/native-title-transaction.js",
           "lines": [
             105
           ]
@@ -1512,13 +1512,13 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/render/native-gameover.js",
+          "path": "src/packs/rop1/render/native-gameover.js",
           "lines": [
             179
           ]
         },
         {
-          "path": "src/ui/native-gameover.js",
+          "path": "src/packs/rop1/ui/native-gameover.js",
           "lines": [
             341
           ]
@@ -1537,7 +1537,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/ui/native-title-menu.js",
+          "path": "src/packs/rop1/ui/native-title-menu.js",
           "lines": [
             1183
           ]
@@ -1575,7 +1575,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             1094,
             1095,
@@ -1683,13 +1683,13 @@
           ]
         },
         {
-          "path": "src/game/native-direction-key.js",
+          "path": "src/packs/rop1/core/native-direction-key.js",
           "lines": [
             76
           ]
         },
         {
-          "path": "src/game/player-actions.js",
+          "path": "src/packs/rop1/core/player-actions.js",
           "lines": [
             195
           ]
@@ -1714,13 +1714,13 @@
           ]
         },
         {
-          "path": "src/minigames/controller.js",
+          "path": "src/packs/rop1/minigames/controller.js",
           "lines": [
             34
           ]
         },
         {
-          "path": "src/minigames/session.js",
+          "path": "src/packs/rop1/minigames/session.js",
           "lines": [
             476
           ]
@@ -1739,7 +1739,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/game/native-direction-key.js",
+          "path": "src/packs/rop1/core/native-direction-key.js",
           "lines": [
             143
           ]
@@ -1758,7 +1758,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/ui/native-gameover.js",
+          "path": "src/packs/rop1/ui/native-gameover.js",
           "lines": [
             197
           ]
@@ -1799,7 +1799,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             2620,
             2621,
@@ -1888,7 +1888,7 @@
           ]
         },
         {
-          "path": "src/render/native-title-menu.js",
+          "path": "src/packs/rop1/render/native-title-menu.js",
           "lines": [
             338
           ]
@@ -1955,7 +1955,7 @@
           ]
         },
         {
-          "path": "src/ui/busy-frame.js",
+          "path": "src/packs/rop1/ui/busy-frame.js",
           "lines": [
             33
           ]
@@ -1999,13 +1999,13 @@
           ]
         },
         {
-          "path": "src/minigames/controller.js",
+          "path": "src/packs/rop1/minigames/controller.js",
           "lines": [
             35
           ]
         },
         {
-          "path": "src/minigames/session.js",
+          "path": "src/packs/rop1/minigames/session.js",
           "lines": [
             477
           ]
@@ -2024,7 +2024,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/controller.js",
+          "path": "src/packs/rop1/minigames/controller.js",
           "lines": [
             59
           ]
@@ -2049,25 +2049,25 @@
           ]
         },
         {
-          "path": "src/ui/busy-frame.js",
+          "path": "src/packs/rop1/ui/busy-frame.js",
           "lines": [
             365
           ]
         },
         {
-          "path": "src/ui/native-menu.js",
+          "path": "src/packs/rop1/ui/native-menu.js",
           "lines": [
             1034
           ]
         },
         {
-          "path": "src/ui/native-overlay-scale.js",
+          "path": "src/packs/rop1/ui/native-overlay-scale.js",
           "lines": [
             52
           ]
         },
         {
-          "path": "src/ui/native-title-menu.js",
+          "path": "src/packs/rop1/ui/native-title-menu.js",
           "lines": [
             1622
           ]
@@ -2086,13 +2086,13 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/render/rop1-display.js",
+          "path": "src/platform/classic/rop1-display.js",
           "lines": [
             37
           ]
         },
         {
-          "path": "src/ui/native-network-menu.js",
+          "path": "src/packs/rop1/ui/native-network-menu.js",
           "lines": [
             766
           ]
@@ -2111,7 +2111,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/render/rop1-display.js",
+          "path": "src/platform/classic/rop1-display.js",
           "lines": [
             32
           ]
@@ -2145,14 +2145,14 @@
           ]
         },
         {
-          "path": "src/game/native-direction-key.js",
+          "path": "src/packs/rop1/core/native-direction-key.js",
           "lines": [
             31,
             76
           ]
         },
         {
-          "path": "src/game/player-actions.js",
+          "path": "src/packs/rop1/core/player-actions.js",
           "lines": [
             164,
             195
@@ -2199,7 +2199,7 @@
           ]
         },
         {
-          "path": "src/game/player-actions.js",
+          "path": "src/packs/rop1/core/player-actions.js",
           "lines": [
             129,
             165,
@@ -2227,7 +2227,7 @@
           ]
         },
         {
-          "path": "src/game/native-direction-key.js",
+          "path": "src/packs/rop1/core/native-direction-key.js",
           "lines": [
             59
           ]
@@ -2361,7 +2361,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/controller.js",
+          "path": "src/packs/rop1/minigames/controller.js",
           "lines": [
             1597
           ]
@@ -2386,13 +2386,13 @@
           ]
         },
         {
-          "path": "src/render/native-secondary-menu.js",
+          "path": "src/packs/rop1/render/native-secondary-menu.js",
           "lines": [
             285
           ]
         },
         {
-          "path": "src/ui/native-secondary-menu.js",
+          "path": "src/packs/rop1/ui/native-secondary-menu.js",
           "lines": [
             881,
             1028
@@ -2412,7 +2412,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             872,
             873,
@@ -2442,7 +2442,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/lock.js",
+          "path": "src/packs/rop1/minigames/lock.js",
           "lines": [
             35,
             92
@@ -2462,7 +2462,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/puzzle.js",
+          "path": "src/packs/rop1/minigames/puzzle.js",
           "lines": [
             31,
             69,
@@ -2483,7 +2483,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/controller.js",
+          "path": "src/packs/rop1/minigames/controller.js",
           "lines": [
             1111,
             1134,
@@ -2513,7 +2513,7 @@
           ]
         },
         {
-          "path": "src/ui/native-secondary-menu.js",
+          "path": "src/packs/rop1/ui/native-secondary-menu.js",
           "lines": [
             18,
             1355,
@@ -2541,13 +2541,13 @@
           ]
         },
         {
-          "path": "src/ui/native-menu.js",
+          "path": "src/packs/rop1/ui/native-menu.js",
           "lines": [
             1148
           ]
         },
         {
-          "path": "src/ui/native-secondary-menu.js",
+          "path": "src/packs/rop1/ui/native-secondary-menu.js",
           "lines": [
             496,
             2331,
@@ -2595,7 +2595,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/session.js",
+          "path": "src/packs/rop1/minigames/session.js",
           "lines": [
             453
           ]
@@ -2719,7 +2719,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/controller.js",
+          "path": "src/packs/rop1/minigames/controller.js",
           "lines": [
             1096,
             1112,
@@ -2748,7 +2748,7 @@
           ]
         },
         {
-          "path": "src/ui/native-menu.js",
+          "path": "src/packs/rop1/ui/native-menu.js",
           "lines": [
             630
           ]
@@ -2767,7 +2767,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             2799,
             2804,
@@ -2794,7 +2794,7 @@
           ]
         },
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             1288,
             1289,
@@ -2822,13 +2822,13 @@
           ]
         },
         {
-          "path": "src/render/native-network-menu.js",
+          "path": "src/packs/rop1/render/native-network-menu.js",
           "lines": [
             320
           ]
         },
         {
-          "path": "src/ui/native-network-menu.js",
+          "path": "src/packs/rop1/ui/native-network-menu.js",
           "lines": [
             343,
             433,
@@ -2959,7 +2959,7 @@
           ]
         },
         {
-          "path": "src/game/native-direction-key.js",
+          "path": "src/packs/rop1/core/native-direction-key.js",
           "lines": [
             48
           ]
@@ -2997,7 +2997,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/ui/native-secondary-menu.js",
+          "path": "src/packs/rop1/ui/native-secondary-menu.js",
           "lines": [
             817
           ]
@@ -3016,7 +3016,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             1581,
             1582,
@@ -3043,7 +3043,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/controller.js",
+          "path": "src/packs/rop1/minigames/controller.js",
           "lines": [
             1260,
             1345,
@@ -3076,7 +3076,7 @@
           ]
         },
         {
-          "path": "src/ui/native-menu.js",
+          "path": "src/packs/rop1/ui/native-menu.js",
           "lines": [
             761
           ]
@@ -3101,7 +3101,7 @@
           ]
         },
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             356,
             357,
@@ -3129,7 +3129,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/controller.js",
+          "path": "src/packs/rop1/minigames/controller.js",
           "lines": [
             1265,
             1350,
@@ -3151,32 +3151,32 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/lock.js",
+          "path": "src/packs/rop1/minigames/lock.js",
           "lines": [
             101
           ]
         },
         {
-          "path": "src/minigames/puzzle.js",
+          "path": "src/packs/rop1/minigames/puzzle.js",
           "lines": [
             136
           ]
         },
         {
-          "path": "src/minigames/slate.js",
+          "path": "src/packs/rop1/minigames/slate.js",
           "lines": [
             69,
             74
           ]
         },
         {
-          "path": "src/minigames/steam.js",
+          "path": "src/packs/rop1/minigames/steam.js",
           "lines": [
             178
           ]
         },
         {
-          "path": "src/minigames/wall.js",
+          "path": "src/packs/rop1/minigames/wall.js",
           "lines": [
             261
           ]
@@ -3245,7 +3245,7 @@
           ]
         },
         {
-          "path": "src/render/native-title-menu.js",
+          "path": "src/packs/rop1/render/native-title-menu.js",
           "lines": [
             311
           ]
@@ -3294,13 +3294,13 @@
           ]
         },
         {
-          "path": "src/game/minimap.js",
+          "path": "src/platform/classic/minimap.js",
           "lines": [
             47
           ]
         },
         {
-          "path": "src/ui/native-menu.js",
+          "path": "src/packs/rop1/ui/native-menu.js",
           "lines": [
             92,
             103,
@@ -3312,7 +3312,7 @@
           ]
         },
         {
-          "path": "src/ui/native-network-menu.js",
+          "path": "src/packs/rop1/ui/native-network-menu.js",
           "lines": [
             95,
             96,
@@ -3328,7 +3328,7 @@
           ]
         },
         {
-          "path": "src/ui/native-secondary-menu.js",
+          "path": "src/packs/rop1/ui/native-secondary-menu.js",
           "lines": [
             62,
             135,
@@ -3339,7 +3339,7 @@
           ]
         },
         {
-          "path": "src/ui/native-title-menu.js",
+          "path": "src/packs/rop1/ui/native-title-menu.js",
           "lines": [
             18,
             80,
@@ -3391,7 +3391,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             2880,
             2917,
@@ -3419,7 +3419,7 @@
           ]
         },
         {
-          "path": "src/game/native-choice-host.js",
+          "path": "src/packs/rop1/core/native-choice-host.js",
           "lines": [
             149,
             152
@@ -3459,7 +3459,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             2839,
             3182,
@@ -3480,7 +3480,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/view.js",
+          "path": "src/packs/rop1/minigames/view.js",
           "lines": [
             867
           ]
@@ -3513,7 +3513,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/view.js",
+          "path": "src/packs/rop1/minigames/view.js",
           "lines": [
             818
           ]
@@ -3549,7 +3549,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             1591,
             1592,
@@ -3583,7 +3583,7 @@
           ]
         },
         {
-          "path": "src/game/native-choice-host.js",
+          "path": "src/packs/rop1/core/native-choice-host.js",
           "lines": [
             122,
             124,
@@ -3591,7 +3591,7 @@
           ]
         },
         {
-          "path": "src/render/native-hud.js",
+          "path": "src/platform/classic/native-hud.js",
           "lines": [
             238,
             240,
@@ -3643,7 +3643,7 @@
           ]
         },
         {
-          "path": "src/ui/native-menu.js",
+          "path": "src/packs/rop1/ui/native-menu.js",
           "lines": [
             191
           ]
@@ -3674,7 +3674,7 @@
           ]
         },
         {
-          "path": "src/game/player-actions.js",
+          "path": "src/packs/rop1/core/player-actions.js",
           "lines": [
             1063,
             1071,
@@ -3716,7 +3716,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             2775,
             2780,
@@ -3743,7 +3743,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             574,
             581,
@@ -3764,7 +3764,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/render/native-choice.js",
+          "path": "src/packs/rop1/render/native-choice.js",
           "lines": [
             13,
             83
@@ -3784,7 +3784,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             622,
             623
@@ -3823,7 +3823,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             2936
           ]
@@ -3867,14 +3867,14 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/controller.js",
+          "path": "src/packs/rop1/minigames/controller.js",
           "lines": [
             606,
             643
           ]
         },
         {
-          "path": "src/minigames/session.js",
+          "path": "src/packs/rop1/minigames/session.js",
           "lines": [
             576
           ]
@@ -3912,7 +3912,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             3332,
             3347
@@ -3951,7 +3951,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             880,
             885,
@@ -3987,7 +3987,7 @@
           ]
         },
         {
-          "path": "src/render/text.js",
+          "path": "src/platform/classic/text.js",
           "lines": [
             89
           ]
@@ -4041,7 +4041,7 @@
           ]
         },
         {
-          "path": "src/ui/native-menu.js",
+          "path": "src/packs/rop1/ui/native-menu.js",
           "lines": [
             165,
             981,
@@ -4077,14 +4077,14 @@
           ]
         },
         {
-          "path": "src/game/player-actions.js",
+          "path": "src/packs/rop1/core/player-actions.js",
           "lines": [
             1075,
             1150
           ]
         },
         {
-          "path": "src/ui/native-menu.js",
+          "path": "src/packs/rop1/ui/native-menu.js",
           "lines": [
             285
           ]
@@ -4208,7 +4208,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             1599
           ]
@@ -4360,7 +4360,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/puzzle.js",
+          "path": "src/packs/rop1/minigames/puzzle.js",
           "lines": [
             34,
             44,
@@ -4754,7 +4754,7 @@
           ]
         },
         {
-          "path": "src/ui/native-acquisition.js",
+          "path": "src/packs/rop1/ui/native-acquisition.js",
           "lines": [
             213
           ]
@@ -4875,7 +4875,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             1853
           ]
@@ -4997,7 +4997,7 @@
           ]
         },
         {
-          "path": "src/ui/native-menu.js",
+          "path": "src/packs/rop1/ui/native-menu.js",
           "lines": [
             40,
             137,
@@ -5027,13 +5027,13 @@
           ]
         },
         {
-          "path": "src/ui/native-menu.js",
+          "path": "src/packs/rop1/ui/native-menu.js",
           "lines": [
             1151
           ]
         },
         {
-          "path": "src/ui/native-secondary-menu.js",
+          "path": "src/packs/rop1/ui/native-secondary-menu.js",
           "lines": [
             196,
             210,
@@ -5058,13 +5058,13 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/render/native-secondary-menu.js",
+          "path": "src/packs/rop1/render/native-secondary-menu.js",
           "lines": [
             223
           ]
         },
         {
-          "path": "src/ui/native-secondary-menu.js",
+          "path": "src/packs/rop1/ui/native-secondary-menu.js",
           "lines": [
             908,
             976,
@@ -5085,13 +5085,13 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/render/native-secondary-menu.js",
+          "path": "src/packs/rop1/render/native-secondary-menu.js",
           "lines": [
             255
           ]
         },
         {
-          "path": "src/ui/native-secondary-menu.js",
+          "path": "src/packs/rop1/ui/native-secondary-menu.js",
           "lines": [
             672,
             995,
@@ -5112,7 +5112,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/ui/native-title-menu.js",
+          "path": "src/packs/rop1/ui/native-title-menu.js",
           "lines": [
             89,
             811,
@@ -5134,13 +5134,13 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/render/native-secondary-menu.js",
+          "path": "src/packs/rop1/render/native-secondary-menu.js",
           "lines": [
             266
           ]
         },
         {
-          "path": "src/ui/native-secondary-menu.js",
+          "path": "src/packs/rop1/ui/native-secondary-menu.js",
           "lines": [
             585,
             602,
@@ -5171,19 +5171,19 @@
           ]
         },
         {
-          "path": "src/render/native-secondary-menu.js",
+          "path": "src/packs/rop1/render/native-secondary-menu.js",
           "lines": [
             140
           ]
         },
         {
-          "path": "src/ui/native-menu.js",
+          "path": "src/packs/rop1/ui/native-menu.js",
           "lines": [
             124
           ]
         },
         {
-          "path": "src/ui/native-secondary-menu.js",
+          "path": "src/packs/rop1/ui/native-secondary-menu.js",
           "lines": [
             383,
             425,
@@ -5211,7 +5211,7 @@
           ]
         },
         {
-          "path": "src/ui/native-menu.js",
+          "path": "src/packs/rop1/ui/native-menu.js",
           "lines": [
             49,
             192,
@@ -5238,7 +5238,7 @@
           ]
         },
         {
-          "path": "src/ui/native-menu.js",
+          "path": "src/packs/rop1/ui/native-menu.js",
           "lines": [
             65,
             104,
@@ -5259,7 +5259,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/ui/native-title-menu.js",
+          "path": "src/packs/rop1/ui/native-title-menu.js",
           "lines": [
             121,
             1359
@@ -5279,13 +5279,13 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/render/native-secondary-menu.js",
+          "path": "src/packs/rop1/render/native-secondary-menu.js",
           "lines": [
             255
           ]
         },
         {
-          "path": "src/ui/native-secondary-menu.js",
+          "path": "src/packs/rop1/ui/native-secondary-menu.js",
           "lines": [
             672,
             995,
@@ -5293,7 +5293,7 @@
           ]
         },
         {
-          "path": "src/ui/native-title-menu.js",
+          "path": "src/packs/rop1/ui/native-title-menu.js",
           "lines": [
             228,
             1168,
@@ -5322,13 +5322,13 @@
           ]
         },
         {
-          "path": "src/render/native-secondary-menu.js",
+          "path": "src/packs/rop1/render/native-secondary-menu.js",
           "lines": [
             469
           ]
         },
         {
-          "path": "src/ui/native-secondary-menu.js",
+          "path": "src/packs/rop1/ui/native-secondary-menu.js",
           "lines": [
             1241,
             2580
@@ -5358,20 +5358,20 @@
           ]
         },
         {
-          "path": "src/render/native-secondary-menu.js",
+          "path": "src/packs/rop1/render/native-secondary-menu.js",
           "lines": [
             140
           ]
         },
         {
-          "path": "src/ui/native-menu.js",
+          "path": "src/packs/rop1/ui/native-menu.js",
           "lines": [
             124,
             370
           ]
         },
         {
-          "path": "src/ui/native-secondary-menu.js",
+          "path": "src/packs/rop1/ui/native-secondary-menu.js",
           "lines": [
             383,
             2336
@@ -5476,7 +5476,7 @@
           ]
         },
         {
-          "path": "src/minigames/controller.js",
+          "path": "src/packs/rop1/minigames/controller.js",
           "lines": [
             1121,
             1601,
@@ -5523,7 +5523,7 @@
           ]
         },
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             753,
             844,
@@ -5566,7 +5566,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/ui/native-credits.js",
+          "path": "src/packs/rop1/ui/native-credits.js",
           "lines": [
             32,
             168,
@@ -5591,13 +5591,13 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/game/player-actions.js",
+          "path": "src/packs/rop1/core/player-actions.js",
           "lines": [
             828
           ]
         },
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             764
           ]
@@ -5635,7 +5635,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             1790,
             3389,
@@ -5741,7 +5741,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/render/native-network-menu.js",
+          "path": "src/packs/rop1/render/native-network-menu.js",
           "lines": [
             249
           ]
@@ -5779,13 +5779,13 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/render/native-title-menu.js",
+          "path": "src/packs/rop1/render/native-title-menu.js",
           "lines": [
             374
           ]
         },
         {
-          "path": "src/ui/native-title-menu.js",
+          "path": "src/packs/rop1/ui/native-title-menu.js",
           "lines": [
             1361
           ]
@@ -5810,14 +5810,14 @@
           ]
         },
         {
-          "path": "src/game/profile.js",
+          "path": "src/platform/classic/profile.js",
           "lines": [
             220,
             277
           ]
         },
         {
-          "path": "src/render/native-network-menu.js",
+          "path": "src/packs/rop1/render/native-network-menu.js",
           "lines": [
             203
           ]
@@ -5890,7 +5890,7 @@
           ]
         },
         {
-          "path": "src/render/title.js",
+          "path": "src/packs/rop1/render/title.js",
           "lines": [
             79
           ]
@@ -5909,7 +5909,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/ui/native-title-menu.js",
+          "path": "src/packs/rop1/ui/native-title-menu.js",
           "lines": [
             28,
             827,
@@ -5932,7 +5932,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             3043,
             3044,
@@ -6003,7 +6003,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             2840,
             3185,
@@ -6046,7 +6046,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             3226,
             3227,
@@ -6067,7 +6067,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             555,
             911,
@@ -6160,7 +6160,7 @@
           ]
         },
         {
-          "path": "src/minigames/controller.js",
+          "path": "src/packs/rop1/minigames/controller.js",
           "lines": [
             172
           ]
@@ -6179,13 +6179,13 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/view.js",
+          "path": "src/packs/rop1/minigames/view.js",
           "lines": [
             2202
           ]
         },
         {
-          "path": "src/minigames/wall.js",
+          "path": "src/packs/rop1/minigames/wall.js",
           "lines": [
             21,
             108,
@@ -6207,7 +6207,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/view.js",
+          "path": "src/packs/rop1/minigames/view.js",
           "lines": [
             2232
           ]
@@ -6237,7 +6237,7 @@
           ]
         },
         {
-          "path": "src/game/native-choice-host.js",
+          "path": "src/packs/rop1/core/native-choice-host.js",
           "lines": [
             123,
             151
@@ -6257,7 +6257,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/ui/native-title-menu.js",
+          "path": "src/packs/rop1/ui/native-title-menu.js",
           "lines": [
             887
           ]
@@ -6350,7 +6350,7 @@
           ]
         },
         {
-          "path": "src/ui/native-secondary-menu.js",
+          "path": "src/packs/rop1/ui/native-secondary-menu.js",
           "lines": [
             1137
           ]
@@ -6476,7 +6476,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             1555
           ]
@@ -6557,7 +6557,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             631,
             634,
@@ -6666,7 +6666,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/render/native-secondary-menu.js",
+          "path": "src/packs/rop1/render/native-secondary-menu.js",
           "lines": [
             295
           ]
@@ -6685,7 +6685,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             1604,
             3114
@@ -6741,7 +6741,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             1555
           ]
@@ -6773,7 +6773,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             1221,
             1222,
@@ -6794,7 +6794,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             1261,
             1262,
@@ -6815,7 +6815,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             1237,
             1238,
@@ -6836,7 +6836,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             1256,
             1257,
@@ -6863,7 +6863,7 @@
           ]
         },
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             1404,
             1407,
@@ -7034,7 +7034,7 @@
           ]
         },
         {
-          "path": "src/ui/native-secondary-menu.js",
+          "path": "src/packs/rop1/ui/native-secondary-menu.js",
           "lines": [
             1918
           ]
@@ -7082,7 +7082,7 @@
           ]
         },
         {
-          "path": "src/ui/native-title-menu.js",
+          "path": "src/packs/rop1/ui/native-title-menu.js",
           "lines": [
             433,
             1025,
@@ -7103,13 +7103,13 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/view.js",
+          "path": "src/packs/rop1/minigames/view.js",
           "lines": [
             601
           ]
         },
         {
-          "path": "src/minigames/wall.js",
+          "path": "src/packs/rop1/minigames/wall.js",
           "lines": [
             219
           ]
@@ -7128,7 +7128,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/ui/native-credits.js",
+          "path": "src/packs/rop1/ui/native-credits.js",
           "lines": [
             50,
             374,
@@ -7353,7 +7353,7 @@
           ]
         },
         {
-          "path": "src/render/native-title-menu.js",
+          "path": "src/packs/rop1/render/native-title-menu.js",
           "lines": [
             340
           ]
@@ -7708,7 +7708,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/steam.js",
+          "path": "src/packs/rop1/minigames/steam.js",
           "lines": [
             135,
             152,
@@ -7716,7 +7716,7 @@
           ]
         },
         {
-          "path": "src/minigames/view.js",
+          "path": "src/packs/rop1/minigames/view.js",
           "lines": [
             637
           ]
@@ -7805,7 +7805,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/constants.js",
+          "path": "src/packs/rop1/minigames/constants.js",
           "lines": [
             31,
             62,
@@ -8164,13 +8164,13 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             3506
           ]
         },
         {
-          "path": "src/minigames/constants.js",
+          "path": "src/packs/rop1/minigames/constants.js",
           "lines": [
             35,
             64
@@ -9220,7 +9220,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             2972,
             2973,
@@ -9241,7 +9241,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             2199,
             3234,
@@ -9288,7 +9288,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/controller.js",
+          "path": "src/packs/rop1/minigames/controller.js",
           "lines": [
             188,
             282,
@@ -9311,7 +9311,7 @@
           ]
         },
         {
-          "path": "src/minigames/view.js",
+          "path": "src/packs/rop1/minigames/view.js",
           "lines": [
             1244,
             1248,
@@ -9377,7 +9377,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/steam.js",
+          "path": "src/packs/rop1/minigames/steam.js",
           "lines": [
             171
           ]
@@ -9462,7 +9462,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             3507
           ]
@@ -9633,7 +9633,7 @@
           ]
         },
         {
-          "path": "src/render/native-secondary-menu.js",
+          "path": "src/packs/rop1/render/native-secondary-menu.js",
           "lines": [
             296
           ]
@@ -9681,20 +9681,20 @@
           ]
         },
         {
-          "path": "src/game/cursor-geometry.js",
+          "path": "src/packs/rop1/core/cursor-geometry.js",
           "lines": [
             62
           ]
         },
         {
-          "path": "src/game/player-actions.js",
+          "path": "src/packs/rop1/core/player-actions.js",
           "lines": [
             402,
             749
           ]
         },
         {
-          "path": "src/render/native-cursor.js",
+          "path": "src/packs/rop1/render/native-cursor.js",
           "lines": [
             109
           ]
@@ -9713,7 +9713,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/game/player-actions.js",
+          "path": "src/packs/rop1/core/player-actions.js",
           "lines": [
             330
           ]
@@ -9732,21 +9732,21 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/game/cursor-geometry.js",
+          "path": "src/packs/rop1/core/cursor-geometry.js",
           "lines": [
             15,
             62
           ]
         },
         {
-          "path": "src/game/player-actions.js",
+          "path": "src/packs/rop1/core/player-actions.js",
           "lines": [
             671,
             748
           ]
         },
         {
-          "path": "src/render/native-cursor.js",
+          "path": "src/packs/rop1/render/native-cursor.js",
           "lines": [
             108
           ]
@@ -9765,7 +9765,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/game/player-actions.js",
+          "path": "src/packs/rop1/core/player-actions.js",
           "lines": [
             787
           ]
@@ -9785,7 +9785,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/render/native-network-menu.js",
+          "path": "src/packs/rop1/render/native-network-menu.js",
           "lines": [
             288
           ]
@@ -9804,7 +9804,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/render/native-network-menu.js",
+          "path": "src/packs/rop1/render/native-network-menu.js",
           "lines": [
             253
           ]
@@ -9845,7 +9845,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             2881,
             2918,
@@ -10180,7 +10180,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             3231,
             3232
@@ -10200,7 +10200,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/render/native-network-menu.js",
+          "path": "src/packs/rop1/render/native-network-menu.js",
           "lines": [
             275
           ]
@@ -10227,7 +10227,7 @@
           ]
         },
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             2777,
             2782,
@@ -10589,7 +10589,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             1250,
             1251,
@@ -10722,7 +10722,7 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/controller.js",
+          "path": "src/packs/rop1/minigames/controller.js",
           "lines": [
             1140
           ]
@@ -10787,19 +10787,19 @@
           ]
         },
         {
-          "path": "src/render/native-common-notice.js",
+          "path": "src/packs/rop1/render/native-common-notice.js",
           "lines": [
             65
           ]
         },
         {
-          "path": "src/ui/native-secondary-menu.js",
+          "path": "src/packs/rop1/ui/native-secondary-menu.js",
           "lines": [
             2310
           ]
         },
         {
-          "path": "src/ui/panels.js",
+          "path": "src/packs/rop1/ui/panels.js",
           "lines": [
             112
           ]
@@ -10838,7 +10838,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             1925
           ]
@@ -10888,7 +10888,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             1926
           ]
@@ -11041,14 +11041,14 @@
       "isGated": false,
       "files": [
         {
-          "path": "src/minigames/view.js",
+          "path": "src/packs/rop1/minigames/view.js",
           "lines": [
             610,
             667
           ]
         },
         {
-          "path": "src/minigames/wall.js",
+          "path": "src/packs/rop1/minigames/wall.js",
           "lines": [
             196,
             220
@@ -11451,7 +11451,7 @@
       "isGated": true,
       "files": [
         {
-          "path": "src/game/vm.js",
+          "path": "src/packs/rop1/core/vm.js",
           "lines": [
             3333,
             3348,

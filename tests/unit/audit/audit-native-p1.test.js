@@ -1,7 +1,7 @@
 // Consolidated unit suite (9 source files): tests/unit/audit/audit-native-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { APPROVED_CHOICE_LABEL_CORRECTIONS, GameSession } from '../../../src/game/vm.js';
+import { APPROVED_CHOICE_LABEL_CORRECTIONS, GameSession } from '../../../src/packs/rop1/core/vm.js';
 import { reviewAllocatorLifetimeStream } from '../../../tools/rop-audit/rop1-allocator-lifetime-review.mjs';
 import { extractHostFunctions, readRop1HostSources } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
 import { BEHAVIOR_JOBS, behaviorJobArgs, inspectBehaviorArtifact, runBehaviorBatch } from '../../../tools/rop-audit/rop1-behavior-pixel-batch.mjs';

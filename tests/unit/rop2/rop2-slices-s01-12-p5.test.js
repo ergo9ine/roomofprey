@@ -28,7 +28,7 @@ import { createRoP2CollectionHubAdapter } from '../../../src/packs/rop2/ui/host/
 import { createRoP2SavesAdapter, projectRoP2RunRecord } from '../../../src/packs/rop2/ui/host/saves.js';
 import { createRoP2TitleAdapter } from '../../../src/packs/rop2/ui/host/title.js';
 import { createRoP2NetManage, netManageKey } from '../../../src/packs/rop2/ui/net-manage.js';
-import { createBitmapFont } from '../../../src/render/font.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import { decodePng } from '../../../tools/rop-audit/rop1-parity-evidence.mjs';
 import { createLoaderHandoffRig, makeMemoryStorage } from '../../helpers/rop2-loader-handoff.js';
 import { bootS08Host } from '../../helpers/rop2-s08-boot.js';

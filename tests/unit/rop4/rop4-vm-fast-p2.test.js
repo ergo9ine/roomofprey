@@ -1,6 +1,6 @@
 // Consolidated unit suite (15 source files): tests/unit/rop4/rop4-vm-fast-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { setSwitchEvent } from '../../../src/game/state.js';
+import { setSwitchEvent } from '../../../src/platform/classic/state.js';
 import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/core/cond.js';
 import { condFuncRefs, resolveEvtIdx } from '../../../src/packs/rop4/core/events.js';
 import { applyKeywordOp4, deselectItem4, gainItem4, getUseItem4, hasItem4, keywordField4, keywordKnown4, removeItemAll4, removeItemAt4, ROP4_ITEM_ID_MAX, ROP4_ITEM_ID_MIN, ROP4_ITEM_SLOT_COUNT, ROP4_KEYWORD_COUNT, ROP4_KEYWORD_ID_MAX, ROP4_KEYWORD_STATES, selectItem4, setKeywordField4, setUseItem4 } from '../../../src/packs/rop4/core/inventory.js';

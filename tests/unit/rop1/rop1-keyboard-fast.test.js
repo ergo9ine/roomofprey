@@ -10,10 +10,10 @@
 // step, and it never latches into the next press.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { NativeDirectionKeyState } from '../../../src/game/native-direction-key.js';
-import { NativeCursorInput } from '../../../src/game/player-actions.js';
+import { NativeDirectionKeyState } from '../../../src/packs/rop1/core/native-direction-key.js';
+import { NativeCursorInput } from '../../../src/packs/rop1/core/player-actions.js';
 import { ROP1_PACK } from '../../../src/game/registry.js';
-import { GameSession } from '../../../src/game/vm.js';
+import { GameSession } from '../../../src/packs/rop1/core/vm.js';
 import { createPatchPolicy } from '../../../src/packs/rop1/core/patches/index.js';
 import { createRop1HostContext, disposeRop1HostContext } from '../../helpers/rop1-host-test-harness.js';
 

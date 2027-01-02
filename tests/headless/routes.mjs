@@ -8,7 +8,7 @@
  * dialogue/popup is the valid advance; production cadence is never changed.
  */
 import assert from 'node:assert/strict';
-import { APPROVED_CHOICE_LABEL_CORRECTIONS } from '../../src/game/vm.js';
+import { APPROVED_CHOICE_LABEL_CORRECTIONS } from '../../src/packs/rop1/core/vm.js';
 import {
   clickWorld,
   gotoInspect,

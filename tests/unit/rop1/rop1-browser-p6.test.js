@@ -1,8 +1,8 @@
 // Consolidated unit suite (8 source files): tests/unit/rop1/rop1-browser-p6.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { rop1DisplayGeometry, rop1DisplayPoint } from '../../../src/render/rop1-display.js';
-import { createNativeTitleMenu } from '../../../src/ui/native-title-menu.js';
+import { rop1DisplayGeometry, rop1DisplayPoint } from '../../../src/platform/classic/rop1-display.js';
+import { createNativeTitleMenu } from '../../../src/packs/rop1/ui/native-title-menu.js';
 import { createS14Browser } from '../../helpers/rop1-s14-browser.js';
 import { back, inputBrowser, repeatKey, startGame } from '../../helpers/rop1-s22-browser.js';
 import { appBrowser } from '../../helpers/s21-app-browser.js';
@@ -77,12 +77,12 @@ function __restoreGlobals(snap) {
 
 function buildHarnessModule() {
   return `
-import { createNativeMenu, mountNativeMenuLayer } from '/src/ui/native-menu.js';
-import * as secondaryModel from '/src/ui/native-secondary-menu.js';
+import { createNativeMenu, mountNativeMenuLayer } from '/src/packs/rop1/ui/native-menu.js';
+import * as secondaryModel from '/src/packs/rop1/ui/native-secondary-menu.js';
 import { frameErrorText } from '/src/ui/frame-shell.js';
 import { createRop1HostContextBase } from '/src/packs/rop1/host/state.js';
 import { disposeRop1HostStack, installRop1HostStack } from '/src/packs/rop1/host/stack.js';
-import { isNativeActivatableTarget } from '/src/ui/native-title-menu.js';
+import { isNativeActivatableTarget } from '/src/packs/rop1/ui/native-title-menu.js';
 
 const {
   createMenuOwner,
@@ -571,7 +571,7 @@ test('S21-03: a mounted ID1 mg-cell hold starts at frame completion', async t =>
   t.after(() => game.close());
   const page = game.page;
   await page.evaluate(async () => {
-    const { createBusyFrame, installBusyFrameInput } = await import('/src/ui/busy-frame.js');
+    const { createBusyFrame, installBusyFrameInput } = await import('/src/packs/rop1/ui/busy-frame.js');
     const s = window.s14;
     document.getElementById('host').id = 'panel-minigame';
     s.session.dispatch({ type: 'confirm' });
@@ -990,10 +990,10 @@ const miniShell = `<!doctype html><html lang="ko" data-pack="1"><head><meta char
 <section id="panel-minigame" class="panel"></section>
 </div></main>
 <script type="module">
-import { mountMiniGame } from '/src/minigames/view.js';
-import { MiniGameSession } from '/src/minigames/session.js';
+import { mountMiniGame } from '/src/packs/rop1/minigames/view.js';
+import { MiniGameSession } from '/src/packs/rop1/minigames/session.js';
 import { loadManifest, groupChildren } from '/src/resources/assets.js';
-import { createBitmapFont } from '/src/render/font.js';
+import { createBitmapFont } from '/src/platform/classic/font.js';
 
 const params = new URLSearchParams(globalThis.location.search);
 const id = Number(params.get('id') ?? 4);

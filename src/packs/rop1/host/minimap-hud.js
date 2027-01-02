@@ -32,8 +32,8 @@
  * Approved ROP1-B* comments are preserved verbatim at their extraction sites.
  */
 
-import { isUnconfirmedChoiceSnapshot } from '../../../game/native-choice-host.js';
-import { buildMinimapModel } from '../../../game/minimap.js';
+import { isUnconfirmedChoiceSnapshot } from '../core/native-choice-host.js';
+import { buildMinimapModel } from '../../../platform/classic/minimap.js';
 import {
   clearUse,
   cycleUseItem,
@@ -42,10 +42,10 @@ import {
   movePlayerCursor,
   resetUseActor,
   resolveSceneLayout,
-} from '../../../game/player-actions.js';
-import { describeCursor } from '../../../render/native-cursor.js';
+} from '../core/player-actions.js';
+import { describeCursor } from '../render/native-cursor.js';
 import { groupChildren } from '../../../resources/assets.js';
-import { QUICK_SLOT } from '../../../storage/saves.js';
+import { QUICK_SLOT } from '../core/saves.js';
 import {
   createRop1HostState,
   registerRop1LaneApi,

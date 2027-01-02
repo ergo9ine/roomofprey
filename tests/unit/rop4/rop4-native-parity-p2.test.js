@@ -1,6 +1,6 @@
 // Consolidated unit suite (21 source files): tests/unit/rop4/rop4-native-parity-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { setSwitchEvent } from '../../../src/game/state.js';
+import { setSwitchEvent } from '../../../src/platform/classic/state.js';
 import { camera4FromBlock, camera4ToBlock } from '../../../src/packs/rop4/core/camera.js';
 import * as cam4 from '../../../src/packs/rop4/core/camera.js';
 import * as C from '../../../src/packs/rop4/core/clock.js';

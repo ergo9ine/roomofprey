@@ -7,7 +7,7 @@
 import { FIRST_CHAPTER_ROUTE } from '../../tests/headless/first-chapter-data.mjs';
 import { ENDING1_ROUTE } from '../../tests/headless/fresh-ending1-data.mjs';
 import { ENDING10_ROUTE } from '../../tests/headless/fresh-ending10-data.mjs';
-import { APPROVED_CHOICE_LABEL_CORRECTIONS } from '../../src/game/vm.js';
+import { APPROVED_CHOICE_LABEL_CORRECTIONS } from '../../src/packs/rop1/core/vm.js';
 
 // Admission bounds, not a claim that a complete native/web execution fits.
 // The opening is the existing host's 1800-pulse owner lane. Each authored

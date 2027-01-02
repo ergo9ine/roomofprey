@@ -1,11 +1,11 @@
 // Consolidated unit suite (4 source files): tests/unit/audit/audit-fast-misc.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import * as actions from '../../../src/game/player-actions.js';
-import * as decoder from '../../../src/game/script.js';
-import * as core from '../../../src/game/vm.js';
-import * as saves from '../../../src/storage/saves.js';
-import * as quick from '../../../src/ui/native-quicksave.js';
+import * as actions from '../../../src/packs/rop1/core/player-actions.js';
+import * as decoder from '../../../src/platform/classic/script.js';
+import * as core from '../../../src/packs/rop1/core/vm.js';
+import * as saves from '../../../src/packs/rop1/core/saves.js';
+import * as quick from '../../../src/packs/rop1/ui/native-quicksave.js';
 import { extractHostFunctions, nativeMapTrack, readRop1HostSources, runFastAudit as __imp_0_runFastAudit } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
 import { CHECKPOINT_BANKS, checkpointContext, checkpointMemory, createCheckpointHost, fixedBank, nativeClockRecord, nativeSavedPlaytime, readCheckpointContract, runCheckpointAudit, SAVE_HOST_NAMES } from '../../../tools/rop-audit/rop1-checkpoint-fast-audit.mjs';
 import { extractDomHarness, nativeLockHit, nativeSlateStep, runFastAudit as __imp_1_runFastAudit } from '../../../tools/rop-audit/rop1-input-fast-audit.mjs';

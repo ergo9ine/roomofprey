@@ -130,11 +130,11 @@ export function nativeChoiceInput(n, selection, key, phase = 9) {
 }
 
 export async function loadDialogueChoiceModules(root) {
-  const entries = { core: 'src/game/vm.js', script: 'src/game/script.js', assets: 'src/resources/assets.js',
-    spriteModule: 'src/resources/sprites.js', mapModule: 'src/resources/maps.js', font: 'src/render/font.js',
-    text: 'src/render/text.js', scene: 'src/render/scene.js', viewport: 'src/render/viewport.js',
-    background: 'src/render/background.js', actions: 'src/game/player-actions.js', choice: 'src/ui/native-choice.js',
-    choiceHost: 'src/game/native-choice-host.js', panels: 'src/ui/panels.js' };
+  const entries = { core: 'src/packs/rop1/core/vm.js', script: 'src/platform/classic/script.js', assets: 'src/resources/assets.js',
+    spriteModule: 'src/resources/sprites.js', mapModule: 'src/resources/maps.js', font: 'src/platform/classic/font.js',
+    text: 'src/platform/classic/text.js', scene: 'src/platform/classic/scene.js', viewport: 'src/platform/classic/viewport.js',
+    background: 'src/platform/classic/background.js', actions: 'src/packs/rop1/core/player-actions.js', choice: 'src/packs/rop1/ui/native-choice.js',
+    choiceHost: 'src/packs/rop1/core/native-choice-host.js', panels: 'src/packs/rop1/ui/panels.js' };
   const m = Object.fromEntries(await Promise.all(Object.entries(entries).map(async ([k, p]) => [k, await import(pathToFileURL(resolve(root, p)).href)])));
   const json = name => JSON.parse(readFileSync(resolve(root, `public/assets/${name}.json`), 'utf8'));
   m.manifest = m.assets.loadManifest(json('manifest'), { base: '/' });

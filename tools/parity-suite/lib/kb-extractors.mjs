@@ -17,7 +17,7 @@ const LIB_DIR = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = resolve(LIB_DIR, '..', '..', '..');
 
 const JS_OPCODE_MODULES = Object.freeze({
-  1: 'src/game/script.js',
+  1: 'src/platform/classic/script.js',
   2: 'src/packs/rop2/core/opcode.js',
   3: 'src/packs/rop3/core/opcode.js',
   4: 'src/packs/rop4/core/opcode.js',

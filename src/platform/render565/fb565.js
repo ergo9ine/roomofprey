@@ -11,13 +11,13 @@
  * - native blit       <-> DM_DrawAlphaProc 0x33a64
  * - `blitScreenClip`  <-> GM_DrawImageBlendingClip565 mode 4 (`SCREEN5_LUT`)
  * - `maskShape`       <-> DM_MaskShape 0x346d4 (`native-mask.js`)
- * - font raster       <-> `src/render/font.js` bitmap font pipeline
+ * - font raster       <-> `src/platform/classic/font.js` bitmap font pipeline
  * - `toDisplayRgba`   <-> `native-presentation.js` UNORM display expansion
  * - working RGBA      <-> `workingExpansion`: `'truncate'` (Pack 1) or
  *   `'replicate'` bit-replication (Pack 2 working RGBA parity)
  */
 
-import { SCREEN5_LUT } from '../../render/native-alpha.js';
+import { SCREEN5_LUT } from '../classic/native-alpha.js';
 
 export const FB565_WIDTH = 240;
 export const FB565_HEIGHT = 400;

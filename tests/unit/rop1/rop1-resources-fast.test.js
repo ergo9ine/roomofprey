@@ -1,6 +1,6 @@
 // Consolidated unit suite (5 source files): tests/unit/rop1/rop1-resources-fast.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { buildMinimapModel, FLOOR_SEQUENCE_COUNTS, MINIMAP_DIMMER_ALPHA, MINIMAP_ORIGIN, minimapAddress, readMinimapBit } from '../../../src/game/minimap.js';
+import { buildMinimapModel, FLOOR_SEQUENCE_COUNTS, MINIMAP_DIMMER_ALPHA, MINIMAP_ORIGIN, minimapAddress, readMinimapBit } from '../../../src/platform/classic/minimap.js';
 import { BinaryReader } from '../../../src/platform/primitives/binary.js';
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../../../src/platform/classic/scene-plan.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';

@@ -211,7 +211,7 @@ export async function runCheckpointAudit(root, { measureSource = true } = {}) {
   const files = [fileURLToPath(import.meta.url), ...['rop1-minigame-fast-audit.mjs', 'rop1-audio-fast-audit.mjs', 'source-fingerprint.mjs'].map(p => resolve(HERE, p))];
   const toolHashes = files.map(p => sha(readFileSync(p))), c = readCheckpointContract(readFileSync(resolve(root, NATIVE)));
   const load = p => import(pathToFileURL(resolve(root, p)).href);
-  const [core, saves] = await Promise.all(['src/game/vm.js', 'src/storage/saves.js', 'src/ui/native-quicksave.js', 'src/game/player-actions.js'].map(load));
+  const [core, saves] = await Promise.all(['src/packs/rop1/core/vm.js', 'src/packs/rop1/core/saves.js', 'src/packs/rop1/ui/native-quicksave.js', 'src/packs/rop1/core/player-actions.js'].map(load));
   const hostModules = await loadRop1AuditHostModules(root);
   const modules = { core, saves }, context = checkpointContext(), host = {
     ...extractHostFunctions(readRop1HostSources(root), SAVE_HOST_NAMES), root, hostModules,

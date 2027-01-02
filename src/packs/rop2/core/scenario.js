@@ -15,7 +15,7 @@
  * unchanged. Nothing here decodes bytecode (see `src/game/rop2/opcode.js` +
  * the VM) or reads the DOM.
  */
-import { ScriptDecodeError } from '../../../game/script.js';
+import { ScriptDecodeError } from '../../../platform/classic/script.js';
 import { rop2GeometryFor } from './opcode.js';
 
 /**

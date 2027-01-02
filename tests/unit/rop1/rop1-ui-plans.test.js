@@ -18,10 +18,10 @@ import {
 import {
   commonNoticePenX,
   describeCommonNoticeDraw,
-} from '../../../src/render/native-common-notice.js';
-import { describeNativeMenuDraw } from '../../../src/render/native-menu.js';
-import { creditsPlan } from '../../../src/render/native-credits.js';
-import { describeAcquisitionDraw } from '../../../src/ui/native-acquisition.js';
+} from '../../../src/packs/rop1/render/native-common-notice.js';
+import { describeNativeMenuDraw } from '../../../src/packs/rop1/render/native-menu.js';
+import { creditsPlan } from '../../../src/packs/rop1/render/native-credits.js';
+import { describeAcquisitionDraw } from '../../../src/packs/rop1/ui/native-acquisition.js';
 
 function img(id, width = 10, height = 10) {
   return Object.freeze({ id, width, height });

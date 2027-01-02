@@ -18,16 +18,16 @@
  * Approved ROP1-B* comments are preserved verbatim at their extraction sites.
  */
 
-import { minimapAddress } from '../../../game/minimap.js';
-import { GameSession, GameHaltError } from '../../../game/vm.js';
-import { trackNativeNotebookColor } from '../../../game/native-notebook-color.js';
-import { isRoomIdle } from '../../../game/player-actions.js';
+import { minimapAddress } from '../../../platform/classic/minimap.js';
+import { GameSession, GameHaltError } from '../core/vm.js';
+import { trackNativeNotebookColor } from '../core/native-notebook-color.js';
+import { isRoomIdle } from '../core/player-actions.js';
 import {
   canSaveAt,
   loadGame,
   QUICK_SLOT,
   saveGame,
-} from '../../../storage/saves.js';
+} from '../core/saves.js';
 import {
   applyEndingUnlock,
   canStartNewCycle,
@@ -35,7 +35,7 @@ import {
   loadProfile,
   storeProfile,
 } from '../../../storage/profile.js';
-import { OPTION_FPS } from '../../../ui/native-secondary-menu.js';
+import { OPTION_FPS } from '../ui/native-secondary-menu.js';
 import {
   QUICKSAVE_DONE_TEXT_ID,
   QUICKSAVE_NOTICE_WIDTH,
@@ -44,7 +44,7 @@ import {
   QUICKSAVE_PHASE_SAVING_WRITE,
   QUICKSAVE_SAVING_TEXT_ID,
   isQuickSaveAckReady,
-} from '../../../ui/native-quicksave.js';
+} from '../ui/native-quicksave.js';
 import {
   GAME_TICK_MS,
   SFX_GATED_BY_SFX_OPTION,

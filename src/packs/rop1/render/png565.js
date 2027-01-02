@@ -12,7 +12,7 @@
  */
 
 import { fireRop1Patch, isRop1PatchEnabled, resolveRop1Policy } from '../core/patches/host-policy.js';
-import { applyInvertCount, validateInvertCount } from '../../../render/background.js';
+import { applyInvertCount, validateInvertCount } from '../../../platform/classic/background.js';
 import {
   decodePngBytes,
   decodePngToImage565WithMeta,

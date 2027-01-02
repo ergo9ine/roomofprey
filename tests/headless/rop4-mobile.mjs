@@ -3341,7 +3341,7 @@ export const rop4MobileBlockPuzzle = {
       boot.runToIdle({}); boot.syncSceneFromVm(); // the entry chunk settles to idle
       // Cond 8 branch 2 (switch 775 set) queues F30; latch the satisfier
       // through the committed writer (the desktop route lanes' pattern).
-      const st = await import('/src/game/state.js');
+      const st = await import('/src/platform/classic/state.js');
       const swBefore = st.getSwitchEvent(boot.session.game, 775);
       st.setSwitchEvent(boot.session.game, 775, 1);
       const dispatched = boot.session.dispatchEvent(255, 8);

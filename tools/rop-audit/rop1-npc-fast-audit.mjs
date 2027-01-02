@@ -155,7 +155,7 @@ export async function runNpcAudit(root, { measureSource = true } = {}) {
   const start = performance.now(), before = measureSource ? fingerprint(root) : null;
   const files = [fileURLToPath(import.meta.url), ...['rop1-checkpoint-fast-audit.mjs', 'rop1-minigame-fast-audit.mjs', 'rop1-audio-fast-audit.mjs', 'source-fingerprint.mjs'].map(p => resolve(HERE, p))];
   const toolHashes = files.map(f => sha(readFileSync(f))), native = readNpcContract(readFileSync(resolve(root, '.analysis/rop4/native/libroomofprey1.arm32')));
-  const [core, state, saves, decoder, actions] = await Promise.all(['src/game/vm.js', 'src/game/state.js', 'src/storage/saves.js', 'src/game/script.js', 'src/game/player-actions.js'].map(f => import(pathToFileURL(resolve(root, f)).href)));
+  const [core, state, saves, decoder, actions] = await Promise.all(['src/packs/rop1/core/vm.js', 'src/platform/classic/state.js', 'src/packs/rop1/core/saves.js', 'src/platform/classic/script.js', 'src/packs/rop1/core/player-actions.js'].map(f => import(pathToFileURL(resolve(root, f)).href)));
   const corpus = readCorpus(root, decoder), maps = corpus.context.mapsJson.maps;
   const checks = [], routes = [], addCheck = (id, scope) => { const row = { id, scope, cases: 0, mismatches: 0, examples: [] }; checks.push(row);
     return (expected, actual, input) => { row.cases++; if (JSON.stringify(expected) !== JSON.stringify(actual)) { row.mismatches++; if (row.examples.length < 4) row.examples.push({ input, expected, actual }); } }; };

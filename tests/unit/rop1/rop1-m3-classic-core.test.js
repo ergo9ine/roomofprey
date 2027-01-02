@@ -24,7 +24,7 @@ import {
 import { rop1FirePatch, rop1PatchEnabled, rop1PolicyOf } from '../../../src/packs/rop1/host/state.js';
 import { Rop1Fb565 } from '../../../src/packs/rop1/render/fb565.js';
 import { Rop1Renderer } from '../../../src/packs/rop1/render/rop1-renderer.js';
-import { createBitmapFont } from '../../../src/render/font.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import { createEpisodeDriver } from '../../../tools/diff-harness/drivers/pack1-js-driver.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../../..');

@@ -9,10 +9,10 @@ import { readFile } from 'node:fs/promises';
 import test, { describe, it } from 'node:test';
 import * as packRender from '../../../src/packs/rop1/render/index.js';
 import { Rop1Renderer } from '../../../src/packs/rop1/render/rop1-renderer.js';
-import { createBitmapFont } from '../../../src/render/font.js';
-import { creditsPlan } from '../../../src/render/native-credits.js';
-import { viewportGeometry } from '../../../src/render/viewport.js';
-import { stageAndCommitTerminalPlan } from '../../../src/ui/native-terminal-compositor.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
+import { creditsPlan } from '../../../src/packs/rop1/render/native-credits.js';
+import { viewportGeometry } from '../../../src/platform/classic/viewport.js';
+import { stageAndCommitTerminalPlan } from '../../../src/packs/rop1/ui/native-terminal-compositor.js';
 
 const ROOT = new URL('../../../', import.meta.url);
 

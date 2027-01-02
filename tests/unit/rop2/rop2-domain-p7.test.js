@@ -10,7 +10,7 @@ function withStrictOriginalRoP2(fn) {
   }
 }
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { getSwitchEvent, setEdgeMap, setSwitchEvent } from '../../../src/game/state.js';
+import { getSwitchEvent, setEdgeMap, setSwitchEvent } from '../../../src/platform/classic/state.js';
 import { createRoP2Boot, drainSkipDrive } from '../../../src/packs/rop2/host/boot.js';
 import { rop2MiniStep } from '../../../src/packs/rop2/host/minigames.js';
 import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
@@ -36,8 +36,8 @@ import { createRoP2TitleAdapter } from '../../../src/packs/rop2/ui/host/title.js
 import { createRoP2KeyLatch, rop2MiniGameKeyPressed, rop2MiniGameProcessFrame } from '../../../src/packs/rop2/ui/key-latch.js';
 import { rop2KeyIntent, rop2NativeKeyForBrowserKey } from '../../../src/packs/rop2/ui/keys.js';
 import { ANCHOR_CENTER, applyAnchor } from '../../../src/platform/primitives/anchors.js';
-import { ASCII_ROWS, createBitmapFont } from '../../../src/render/font.js';
-import { rop2MapView, rop2WorldToScreen } from '../../../src/render/viewport.js';
+import { ASCII_ROWS, createBitmapFont } from '../../../src/platform/classic/font.js';
+import { rop2MapView, rop2WorldToScreen } from '../../../src/platform/classic/viewport.js';
 import { ROP2_FAST_ENDINGS, ROP2_FAST_ROUTES } from '../../headless/rop2-fast-routes-data.mjs';
 import { fastRouteSkipNeutrality, loadRoP2StagedModel, pumpMirror, roP2PackState } from '../../headless/rop2-scene-model.mjs';
 import { buildHostHarness } from '../../helpers/rop2-host-test-harness.js';

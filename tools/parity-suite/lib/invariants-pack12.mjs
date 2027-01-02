@@ -31,7 +31,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { GameSession } from '../../../src/game/vm.js';
+import { GameSession } from '../../../src/packs/rop1/core/vm.js';
 import {
   loadCatalogs,
   getCharacterProfile,
@@ -53,7 +53,7 @@ import {
   choiceOptions,
   answerChoice,
   unlockedCharacters,
-} from '../../../src/game/player-actions.js';
+} from '../../../src/packs/rop1/core/player-actions.js';
 import {
   setSwitchEvent,
   setSwitchUnder,
@@ -65,12 +65,12 @@ import {
   writeNpcSwitch,
   snapshotState,
   restoreState,
-} from '../../../src/game/state.js';
+} from '../../../src/platform/classic/state.js';
 import {
   setSwitchEndOn,
   exportProfile,
   importProfile,
-} from '../../../src/game/profile.js';
+} from '../../../src/platform/classic/profile.js';
 import {
   saveGame,
   loadGame,
@@ -79,7 +79,7 @@ import {
   createEnvelope,
   RUN_SLOT,
   slotKey,
-} from '../../../src/storage/saves.js';
+} from '../../../src/packs/rop1/core/saves.js';
 import {
   mulberry32,
   stableStringify,
@@ -117,7 +117,7 @@ const PACK2_DRAIN_BUDGET = 9000;
  * Lightweight `Map`-backed `localStorage`-compatible stub for
  * save/load round-trip tests. `getItem` returns `null` for missing
  * keys and `setItem` coerces values with `String(...)`, matching the
- * Web Storage semantics `src/storage/saves.js` relies on.
+ * Web Storage semantics `src/packs/rop1/core/saves.js` relies on.
  */
 export function createMemoryStorage() {
   const map = new Map();

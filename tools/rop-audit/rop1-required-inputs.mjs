@@ -45,12 +45,12 @@ const FIXED_FILES = Object.freeze([
   'public/assets/manifest.json', 'public/assets/sprites.json', 'public/assets/maps.json',
   'public/assets/font.json', 'public/assets/catalogs.json',
   'tests/native-network-menu.test.js', 'tests/minigames-view.test.js', ...ROP1_HOST_FILES,
-  'src/game/vm.js', 'src/game/script.js', 'src/resources/assets.js', 'src/resources/sprites.js', 'src/resources/maps.js',
-  'src/render/font.js', 'src/render/text.js', 'src/render/scene.js', 'src/render/viewport.js', 'src/render/background.js',
-  'src/game/player-actions.js', 'src/ui/native-choice.js', 'src/game/native-choice-host.js', 'src/ui/panels.js',
+  'src/packs/rop1/core/vm.js', 'src/platform/classic/script.js', 'src/resources/assets.js', 'src/resources/sprites.js', 'src/resources/maps.js',
+  'src/platform/classic/font.js', 'src/platform/classic/text.js', 'src/platform/classic/scene.js', 'src/platform/classic/viewport.js', 'src/platform/classic/background.js',
+  'src/packs/rop1/core/player-actions.js', 'src/packs/rop1/ui/native-choice.js', 'src/packs/rop1/core/native-choice-host.js', 'src/packs/rop1/ui/panels.js',
   'src/platform/classic/classic-renderer.js', 'src/platform/classic/scene-plan.js',
-  'tests/helpers/legacy-canvas2d-renderer.js', 'src/render/native-cursor.js', 'src/resources/catalogs.js',
-  'src/game/state.js', 'src/minigames/view.js', 'src/minigames/index.js', 'src/game/native-random.js', 'src/render/native-hud.js',
+  'tests/helpers/legacy-canvas2d-renderer.js', 'src/packs/rop1/render/native-cursor.js', 'src/resources/catalogs.js',
+  'src/platform/classic/state.js', 'src/packs/rop1/minigames/view.js', 'src/packs/rop1/minigames/index.js', 'src/packs/rop1/core/native-random.js', 'src/platform/classic/native-hud.js',
 ]);
 const SCOPE = 'FIXED_MINI_ACTION_LOADER_REQUIRED_INPUTS_ONLY_NOT_COMPLETE_WORKER_INVENTORY';
 const NOT_CHECKED = Object.freeze([

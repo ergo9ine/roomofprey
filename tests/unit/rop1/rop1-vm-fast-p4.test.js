@@ -1,27 +1,27 @@
 // Consolidated unit suite (23 source files): tests/unit/rop1/rop1-vm-fast-p4.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { cursorCollisionRect, nativeSequenceCollisionRect } from '../../../src/game/cursor-geometry.js';
-import { NativeDirectionKeyState } from '../../../src/game/native-direction-key.js';
-import { createPack1NativeRandom, pack1NativeRandom } from '../../../src/game/native-random.js';
-import { checkNativeCursorContact, clearMenuTuple, hitTest, NativeCursorInput, pickUseSlot, resetUseActor, resolveSceneLayout, spriteCollisionRect, transferItemTo } from '../../../src/game/player-actions.js';
-import { createProfile as __imp_0_createProfile, createRankData, exportProfile, importProfile, MAX_RANK_SECONDS, PACK1_NATIVE_MAX_RANK_SECONDS, sortRank } from '../../../src/game/profile.js';
+import { cursorCollisionRect, nativeSequenceCollisionRect } from '../../../src/packs/rop1/core/cursor-geometry.js';
+import { NativeDirectionKeyState } from '../../../src/packs/rop1/core/native-direction-key.js';
+import { createPack1NativeRandom, pack1NativeRandom } from '../../../src/packs/rop1/core/native-random.js';
+import { checkNativeCursorContact, clearMenuTuple, hitTest, NativeCursorInput, pickUseSlot, resetUseActor, resolveSceneLayout, spriteCollisionRect, transferItemTo } from '../../../src/packs/rop1/core/player-actions.js';
+import { createProfile as __imp_0_createProfile, createRankData, exportProfile, importProfile, MAX_RANK_SECONDS, PACK1_NATIVE_MAX_RANK_SECONDS, sortRank } from '../../../src/platform/classic/profile.js';
 import { getGamePack, ROP1_PACK, ROP2_PACK, ROP3_PACK, ROP4_PACK } from '../../../src/game/registry.js';
-import { CONDITION_CODE_MAX, FUNCTION_OPCODE_MAX, parseConditionChunk } from '../../../src/game/script.js';
-import { getSwitchChar, insertItem, readNpcSwitch, setSwitchChar } from '../../../src/game/state.js';
-import { GameSession, MINIGAME_OUTCOMES, MINIGAME_SUCCESS_FLAGS, NEW_GAME_MAP_ID, TIMER_EVENT_BIT, TIMER_EVENT_CHUNK, TRIGGER_ENTRY, TRIGGER_INSPECT } from '../../../src/game/vm.js';
-import { createMiniGameController } from '../../../src/minigames/controller.js';
-import { MiniGameSession } from '../../../src/minigames/session.js';
+import { CONDITION_CODE_MAX, FUNCTION_OPCODE_MAX, parseConditionChunk } from '../../../src/platform/classic/script.js';
+import { getSwitchChar, insertItem, readNpcSwitch, setSwitchChar } from '../../../src/platform/classic/state.js';
+import { GameSession, MINIGAME_OUTCOMES, MINIGAME_SUCCESS_FLAGS, NEW_GAME_MAP_ID, TIMER_EVENT_BIT, TIMER_EVENT_CHUNK, TRIGGER_ENTRY, TRIGGER_INSPECT } from '../../../src/packs/rop1/core/vm.js';
+import { createMiniGameController } from '../../../src/packs/rop1/minigames/controller.js';
+import { MiniGameSession } from '../../../src/packs/rop1/minigames/session.js';
 import { applyPack1ConditionCorrections, APPROVED_CHOICE_LABEL_CORRECTIONS, APPROVED_CORRECTED_INSTRUCTION_SITES, APPROVED_SIDE_EFFECTS, CATALOG_OVERLAYS, createPatchPolicy, DEFAULT_PATCH_POLICY, defaultPatchPolicy, DIALOGUE_TEXT_OVERLAYS, DIALOGUE_TUTORIAL_ICON_OVERLAYS, getActivePatchPolicy, getApprovedSideEffects, getCorrectedInstructionSites, HELP_OVERLAYS, lookupCatalogOverlay, lookupChoiceLabelOverlay, lookupDialogueOverlay, lookupHelpOverlay, lookupOpeningDialogueOverlay, lookupTutorialIconOverlay, PACK1_CONDITION_HEX, PACK1_CONDITION_PATCHES, PACK1_FUNCTION_CORRECTION_HEX, parseApprovedIds, PATCH_MODES, setActivePatchPolicy, STRICT_ORIGINAL_POLICY, STUDIO_ROMANISED_MAP_ID, STUDIO_ROMANISED_TEXT_IDS, SYNTHETIC_CABINET_FUNC_ID, SYNTHETIC_CABINET_HEX, SYNTHETIC_WRONG_ITEM_FUNC_ID, SYNTHETIC_WRONG_ITEM_HEX, SYNTHETIC_ZONE_HIDE_FUNC_ID, SYNTHETIC_ZONE_HIDE_HEX, syntheticFunctionHex } from '../../../src/packs/rop1/core/patches/index.js';
-import { createBitmapFont } from '../../../src/render/font.js';
-import { paintNativeAlphaRect } from '../../../src/render/native-alpha.js';
-import { describeCursor, resolveCursorMode } from '../../../src/render/native-cursor.js';
-import { paintNativeMenu } from '../../../src/render/native-menu.js';
-import { networkMenuPlan } from '../../../src/render/native-network-menu.js';
-import { keywordMenuPlan } from '../../../src/render/native-secondary-menu.js';
-import { deleteNoticePlan } from '../../../src/render/native-title-menu.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
+import { paintNativeAlphaRect } from '../../../src/platform/classic/native-alpha.js';
+import { describeCursor, resolveCursorMode } from '../../../src/packs/rop1/render/native-cursor.js';
+import { paintNativeMenu } from '../../../src/packs/rop1/render/native-menu.js';
+import { networkMenuPlan } from '../../../src/packs/rop1/render/native-network-menu.js';
+import { keywordMenuPlan } from '../../../src/packs/rop1/render/native-secondary-menu.js';
+import { deleteNoticePlan } from '../../../src/packs/rop1/render/native-title-menu.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
-import { approvedOpeningText, approvedTutorialIconText, isDialogueIconsEnabled, layoutText, servedDialogueText } from '../../../src/render/text.js';
+import { approvedOpeningText, approvedTutorialIconText, isDialogueIconsEnabled, layoutText, servedDialogueText } from '../../../src/platform/classic/text.js';
 import { getCharacterDsc, getCharacterProfile, getDisasmInput, getEndingDsc, getEndingOutline, getItemDisAsmIdx, getItemDsc, getItemName, getKeywordDsc, getKeywordSubject, getProfileName, getUiText, loadCatalogs } from '../../../src/resources/catalogs.js';
 import { getLinkedText } from '../../../src/resources/linked-text.js';
 import { getHelpBank, getHelpBody, getHelpEntry, getHelpTitle, getHelpTopic, HELP_BANK_SHA256 } from '../../../src/resources/native-help-text.js';
@@ -29,13 +29,13 @@ import { getRtcm } from '../../../src/resources/native-menu-text.js';
 import { getNetworkText } from '../../../src/resources/native-network-text.js';
 import { directionParts, loadSprites } from '../../../src/resources/sprites.js';
 import { applyEndingUnlock, createProfile as __imp_1_createProfile, DEFAULT_OPTIONS, formatClearTime, loadProfile, loadRank, PROFILE_FORMAT, PROFILE_KEY, PROFILE_VERSION, RANK_KEY, recordHappyEndClear, storeProfile, storeRank } from '../../../src/storage/profile.js';
-import { createEnvelope, fingerprintOf, loadGame, migrateCheckpointEnvelope, NATIVE_FALLBACK_MAP_ID, peekSave, QUICK_SLOT, saveGame, slotKey, validateEnvelope } from '../../../src/storage/saves.js';
-import * as saves from '../../../src/storage/saves.js';
-import { createNativeNetworkMenu } from '../../../src/ui/native-network-menu.js';
-import { buildKeywordEnabledIds, createCharacterDetail, createEndingDetail, createKeywordDetail, createKeywordMenu, createOptionsMenu, optionsKey, optionsTouch } from '../../../src/ui/native-secondary-menu.js';
-import { createNativeTitleMenu } from '../../../src/ui/native-title-menu.js';
-import { planFreshReplacement } from '../../../src/ui/native-title-transaction.js';
-import { describePopup } from '../../../src/ui/panels.js';
+import { createEnvelope, fingerprintOf, loadGame, migrateCheckpointEnvelope, NATIVE_FALLBACK_MAP_ID, peekSave, QUICK_SLOT, saveGame, slotKey, validateEnvelope } from '../../../src/packs/rop1/core/saves.js';
+import * as saves from '../../../src/packs/rop1/core/saves.js';
+import { createNativeNetworkMenu } from '../../../src/packs/rop1/ui/native-network-menu.js';
+import { buildKeywordEnabledIds, createCharacterDetail, createEndingDetail, createKeywordDetail, createKeywordMenu, createOptionsMenu, optionsKey, optionsTouch } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
+import { createNativeTitleMenu } from '../../../src/packs/rop1/ui/native-title-menu.js';
+import { planFreshReplacement } from '../../../src/packs/rop1/ui/native-title-transaction.js';
+import { describePopup } from '../../../src/packs/rop1/ui/panels.js';
 import * as completeness from '../../../tools/asset-completeness-rop123.mjs';
 import { compareStep } from '../../../tools/diff-harness/comparator.mjs';
 import { COLORS, nativeAlpha565, rgb565 } from '../../../tools/rop-audit/rop1-alpha-cpu-audit.mjs';
@@ -1878,7 +1878,7 @@ test('Overlay architecture guardrails: pure ES2022 .js modules, zero export *, z
     'src/packs/rop1/core/patches/help-overlay.js',
     'src/packs/rop1/core/patches/script-overlay.js',
     'src/packs/rop1/core/patches/index.js',
-    'src/render/text.js',
+    'src/platform/classic/text.js',
     'src/resources/catalogs.js',
     'src/resources/native-help-text.js',
   ];
@@ -2804,7 +2804,7 @@ test('ROP1-B338 (S12-02): unlisted rows stay as shipped (no orphan overrides)', 
 
 test('ROP1-B338 (S12-02): the markers sit on their sites', () => {
   const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/catalog-overlay.js'), 'utf8');
-  const renderSrc = fs.readFileSync(path.join(ROOT, 'src/render/native-secondary-menu.js'), 'utf8');
+  const renderSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/render/native-secondary-menu.js'), 'utf8');
   assert.match(catalogsSrc, /\/\/ Approved ROP1-B338 \(S12-02\):/);
   assert.match(renderSrc, /\/\/ Approved ROP1-B338 \(S12-02\):/);
 });

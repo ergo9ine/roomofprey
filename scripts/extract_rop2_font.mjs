@@ -5,7 +5,7 @@
  * SHA-256) with no glyph bytes, so the room renderer cannot blit from it.
  * This script reconstructs the real RoP2 bitmap font from the raw extracted
  * HNF records and writes a payload-bearing `public/assets2/font-glyphs.json`
- * in the SAME schema the shared `src/render/font.js` `createBitmapFont`
+ * in the SAME schema the shared `src/platform/classic/font.js` `createBitmapFont`
  * consumes (`schemaVersion 1` + `asciiBytes` + `koreanBytes` + `unicodeKeys`).
  *
  * Byte-identity (`.analysis/rop2/assets/font.json` verdicts, re-checked here
@@ -44,7 +44,7 @@ import { fileURLToPath } from 'node:url';
 import {
   composeKoreanGlyphBytes, ksIndexForPair,
   KS_COUNT, KS_LEAD_MIN, KS_LEAD_MAX, KS_TRAIL_MIN, KS_TRAIL_MAX,
-} from '../src/render/font.js';
+} from '../src/platform/classic/font.js';
 import { rop2NormalizeHfkRows } from '../src/packs/rop2/render/font.js';
 import { sha256Hex as sha, stripHnfContainer } from './lib/extract-common.mjs';
 

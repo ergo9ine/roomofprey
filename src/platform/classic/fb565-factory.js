@@ -27,9 +27,9 @@ import {
   image565FromRgba as platformImage565FromRgba,
   isImage565 as platformIsImage565,
 } from '../render565/png565.js';
-import { attachRop1Display } from '../../render/rop1-display.js';
+import { attachRop1Display } from './rop1-display.js';
 import { rop1NearestPresenterFor } from '../adapters/nearest-presenter.js';
-import { applyInvertCount, validateInvertCount } from '../../render/background.js';
+import { applyInvertCount, validateInvertCount } from './background.js';
 import { getActivePatchPolicy } from '../contracts/patch-policy.js';
 
 export {

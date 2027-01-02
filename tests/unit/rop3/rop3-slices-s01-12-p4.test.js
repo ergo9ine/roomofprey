@@ -12,7 +12,7 @@ import { loadTouchLayouts } from '../../../src/packs/rop3/resources/touch-layout
 import { createRoP3FrontAdapter, createRoP3TitleAdapter } from '../../../src/packs/rop3/ui/index.js';
 import { createRoP3QuickSaveMachine, SAVE_STATE, SAVE_STEP } from '../../../src/packs/rop3/ui/quicksave.js';
 import { getRop3RendererForCanvas } from '../../../src/packs/rop3/render/index.js';
-import { ASCII_BASELINE_SHIFT, createBitmapFont } from '../../../src/render/font.js';
+import { ASCII_BASELINE_SHIFT, createBitmapFont } from '../../../src/platform/classic/font.js';
 import { createRop3HostContext } from '../../helpers/rop3-host-test-harness.js';
 import { createRoP3RepaintHost } from '../../helpers/rop3-s04-host-repaint.js';
 import { reachPregameLeaf } from '../../helpers/rop3-s07-pregame-route.js';

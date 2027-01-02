@@ -3854,7 +3854,7 @@ function makeUnconditionalEndingWalk(spec) {
           const boot = document.getElementById('rop4-shell')._rop4Boot;
           const inv = await import('/src/packs/rop4/core/inventory.js');
           const st4 = await import('/src/packs/rop4/core/state.js');
-          const st = await import('/src/game/state.js');
+          const st = await import('/src/platform/classic/state.js');
           const s16 = (lo, hi) => {
             const word = (lo & 0xff) | ((hi & 0xff) << 8);
             return word > 32767 ? word - 65536 : word;
@@ -4381,7 +4381,7 @@ const rop4EndingWalk17 = {
     const leg1 = await page.evaluate(async () => {
       const boot = document.getElementById('rop4-shell')._rop4Boot;
       const J = (v) => JSON.parse(JSON.stringify(v));
-      const { getSwitchEvent } = await import('/src/game/state.js');
+      const { getSwitchEvent } = await import('/src/platform/classic/state.js');
       const fxMark = boot.session.effects.length;
       boot.enterScene(79);
       let drain = boot.runToIdle({});
@@ -4427,7 +4427,7 @@ const rop4EndingWalk17 = {
     const walked = await page.evaluate(async () => {
       const boot = document.getElementById('rop4-shell')._rop4Boot;
       const J = (v) => JSON.parse(JSON.stringify(v));
-      const st = await import('/src/game/state.js');
+      const st = await import('/src/platform/classic/state.js');
       const st4 = await import('/src/packs/rop4/core/state.js');
       const pre733 = st.getSwitchEvent(boot.session.game, 733);
       st.setSwitchEvent(boot.session.game, 733, 1);

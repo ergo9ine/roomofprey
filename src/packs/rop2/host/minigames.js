@@ -9,7 +9,7 @@
  * comment and dataset key is preserved.
  */
 
-import { getSwitchEvent } from '../../../game/state.js';
+import { getSwitchEvent } from '../../../platform/classic/state.js';
 import {
   POPUP as ROP2_MG_POPUP,
   SLOT_ART as ROP2_MG_SLOT_ART,

@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { miniActionCases, miniIdleCases, miniActionCommands, browserKey, projectNativeMini, miniStateFrames, verifyNativeCommands, paintOuterArtControl, dispatchMiniPanelKey, compareExpanded565,
   miniId4InvalidCase, miniId5InvalidCase, dispatchUnhandledMiniPanelKey, guardInvalidMiniCapture, miniScreenshotIndices, parseMiniPixelOptions,
   collectMiniCaseResult, emitMiniAuditPhase, guardMiniWrongAnswerCapturePhase } from '../tools/rop-audit/rop1-mini-action-pixel-audit.mjs';
-import * as hud from '../src/render/native-hud.js';
+import * as hud from '../src/platform/classic/native-hud.js';
 import { HOST_NAMES, loadMiniExitModules, createMiniExitDom, createMiniExitHost } from '../tools/rop-audit/rop1-mini-exit-fast-audit.mjs';
 import { extractHostFunctions, readRop1HostSources } from '../tools/rop-audit/rop1-audio-fast-audit.mjs';
 

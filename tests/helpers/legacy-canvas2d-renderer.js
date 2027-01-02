@@ -21,17 +21,17 @@
   *   - `{ screen: 'map', bgm, background, mapW, mapH, camera, sprites,
   *     markers, cursor }`: background and sprites are drawn 1:1 through the exact
   *     viewport clip (0, 52, 240, 296) with the camera/centering transform
-  *     from `src/render/viewport.js`; sprites use
+  *     from `src/platform/classic/viewport.js`; sprites use
   *     `{ images, parts, x, y }` in world coordinates, markers are
   *     exact-position outlines (developer aid, empty in normal play),
   *     and `cursor` is the original room cursor
-  *     (`src/render/native-cursor.js`: `{ kind: 'sprite', images, parts,
+  *     (`src/packs/rop1/render/native-cursor.js`: `{ kind: 'sprite', images, parts,
   *     x, y }` world origin for examine/foot art, or `{ kind: 'icon',
   *     image, x, y, anchor }` for the selected item icon) painted after
   *     ordinary sprites. Pack1's native cursor boundary uses the LCD clip;
   *     other callers retain the room's show clip.
  *   - `{ screen: 'scene', ... }`: authentic opening composition owned by
- *     `src/render/scene.js` geometry in native EventMgr_Render order
+ *     `src/platform/classic/scene.js` geometry in native EventMgr_Render order
  *     (clear -> map unless skipped -> alpha overlay -> effect sprite ->
  *     effect image -> face + text frame + text). Returns
  *     `{ status: 'painted'|'stale', geometry }`; stale renders never touch
@@ -39,7 +39,7 @@
  *     `didRender()` only on painted frames).
  *   - `{ screen: 'status', lines }`: product text on black.
  * - `renderer.setFont(font)` installs the recovered bitmap font
- *   (`src/render/font.js`, live font-api.md) used for EVERY title,
+ *   (`src/platform/classic/font.js`, live font-api.md) used for EVERY title,
  *   dialogue, and name glyph. There is no system-font fallback for
  *   present glyphs: missing glyphs draw the font's explicit diagnostic
  *   box, never an invented letter.
@@ -49,11 +49,11 @@
 
 import { applyAnchor } from '../../src/platform/primitives/anchors.js';
 import { getActivePatchPolicy } from '../../src/platform/contracts/patch-policy.js';
-import { native565SurfaceFor } from '../../src/render/native-presentation.js';
+import { native565SurfaceFor } from '../../src/packs/rop1/render/native-presentation.js';
 import { applyPngColorkey, isPack1AssetUrl, restorePackedOpaqueBlack, rgb565Of, stripPngTrns } from '../../src/resources/assets.js';
-import { deriveInvertedRgba, validateInvertCount } from '../../src/render/background.js';
-import { drawLaidOutPage } from '../../src/render/text.js';
-import { VIEWPORT, viewportGeometry, worldToScreen } from '../../src/render/viewport.js';
+import { deriveInvertedRgba, validateInvertCount } from '../../src/platform/classic/background.js';
+import { drawLaidOutPage } from '../../src/platform/classic/text.js';
+import { VIEWPORT, viewportGeometry, worldToScreen } from '../../src/platform/classic/viewport.js';
 import { paintNativeMask } from './legacy-native-mask.js';
 import {
   blendNativeAlphaRectInBuffer,
@@ -61,7 +61,7 @@ import {
   paintNativeAlphaImage,
   paintNativeAlphaRect,
   paintNativeScreenImageClip,
-} from '../../src/render/native-alpha.js';
+} from '../../src/platform/classic/native-alpha.js';
 import {
   colorNumber,
   createCanvasFb565,
@@ -72,7 +72,7 @@ import {
   withFb565Batch,
 } from '../../src/platform/primitives/rgb565.js';
 import { fillAlphaPct565, fillRoundRect565 } from '../../src/platform/primitives/raster565.js';
-import { KEYWORD_SUBJECTS, NAMEBOX_FILL_ALPHA, POPUP_HEADING } from '../../src/render/scene.js';
+import { KEYWORD_SUBJECTS, NAMEBOX_FILL_ALPHA, POPUP_HEADING } from '../../src/platform/classic/scene.js';
 import {
   HUD_BACKING_ALPHA,
   HUD_CENTER_CLIP_H,
@@ -101,8 +101,8 @@ import {
   paintTimerReadout,
   rightBackingRows,
   validateHudAssets,
-} from '../../src/render/native-hud.js';
-import { MINIMAP_DIMMER_ALPHA, minimapAddress } from '../../src/game/minimap.js';
+} from '../../src/platform/classic/native-hud.js';
+import { MINIMAP_DIMMER_ALPHA, minimapAddress } from '../../src/platform/classic/minimap.js';
 
 export const LOGICAL_WIDTH = 240;
 
@@ -1566,8 +1566,8 @@ export class Renderer {
   }
   /**
    * Authentic opening composition in native EventMgr_Render order.
-   * State shape (geometry from `src/render/scene.js`, text pages from
-   * `src/render/text.js` laid out over the recovered font):
+   * State shape (geometry from `src/platform/classic/scene.js`, text pages from
+   * `src/platform/classic/text.js` laid out over the recovered font):
    * `{ screen: 'scene', bgm, skipMap?, map: null|{ background, mapW, mapH,
    *     camera, sprites, markers, cursor }, overlay: null|{ color, opacity },
    *   effectSprite: null|{ images, parts, x, y },
@@ -1587,7 +1587,7 @@ export class Renderer {
    *   icons: null|[{ url, format }] }` (c/RPT1 children for `a..i`).
    *   Optional `hud: null|{ outer, bottom, textRight, ui:[{url,format}]x6,
    *   touch:null|{url,format} }` paints the finite native gameplay HUD
-   *   from `src/render/native-hud.js`: outer right after map/cursor,
+   *   from `src/platform/classic/native-hud.js`: outer right after map/cursor,
    *   full bottom right after outer, framed-text right label after
    *   frame/name and before text.
    * Order: clear -> map (skipped when skipMap/mode 2) -> inverse-alpha
@@ -1942,7 +1942,7 @@ export class Renderer {
   /**
    * Native minimap overlay (MiniMap_Render 0x56598..66b8), painted AFTER the
    * host's normal underlying room/UI paint. The plan is a frozen
-   * `buildMinimapModel` result (`src/game/minimap.js`): full-screen black
+   * `buildMinimapModel` result (`src/platform/classic/minimap.js`): full-screen black
    *  200/255 dimmer, note skin, every visited sequence (dir 1), current
    *  room (dir 2), then floor/name titles in black with RIGHT alignment
    *  (anchor 2 per `HF_DrawTextAnchorH` 0x48f68..88: subtract the full

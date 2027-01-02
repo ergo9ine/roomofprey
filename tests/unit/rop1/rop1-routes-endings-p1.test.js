@@ -1,11 +1,11 @@
 // Consolidated unit suite (7 source files): tests/unit/rop1/rop1-routes-endings-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { validateEndingEvidence } from '../../../scripts/qa-headless.mjs';
-import { createProfile } from '../../../src/game/profile.js';
-import { GameSession } from '../../../src/game/vm.js';
-import { TIMER_CLIP_X, TIMER_COLON_SRCX, TIMER_DIGIT_H, TIMER_DIGIT_W, TIMER_DOT_SRCX, TIMER_STRIP_DIMS, TIMER_Y } from '../../../src/render/native-hud.js';
+import { createProfile } from '../../../src/platform/classic/profile.js';
+import { GameSession } from '../../../src/packs/rop1/core/vm.js';
+import { TIMER_CLIP_X, TIMER_COLON_SRCX, TIMER_DIGIT_H, TIMER_DIGIT_W, TIMER_DOT_SRCX, TIMER_STRIP_DIMS, TIMER_Y } from '../../../src/platform/classic/native-hud.js';
 import { loadCatalogs } from '../../../src/resources/catalogs.js';
-import { createNativeGameOver } from '../../../src/ui/native-gameover.js';
+import { createNativeGameOver } from '../../../src/packs/rop1/ui/native-gameover.js';
 import { cases } from '../../headless/cases.mjs';
 import { decodeTimerStripMs, timerStripMsFromDigits } from '../../headless/fresh-ending0-route.mjs';
 import { ENDING10_FINAL, ENDING10_PREFIX_ACTIONS, ENDING10_ROUTE } from '../../headless/fresh-ending10-data.mjs';

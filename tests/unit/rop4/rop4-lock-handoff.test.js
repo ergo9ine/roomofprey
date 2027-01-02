@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bootHost, waitFor, settle } from '../../helpers/rop4-host-stub.js';
 import { idleSlotSeed } from '../../helpers/rop4-idle-seed.js';
-import { getSwitchEvent } from '../../../src/game/state.js';
+import { getSwitchEvent } from '../../../src/platform/classic/state.js';
 
 // Room 43 F3 ends in op113(37) -> op34(10,49,25,25). Only a frame tick
 // releases op113. Calling syncSurfaces from the test would hide the bug.

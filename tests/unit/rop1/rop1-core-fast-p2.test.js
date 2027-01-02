@@ -1,9 +1,9 @@
 // Consolidated unit suite (7 source files): tests/unit/rop1/rop1-core-fast-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { OpeningSession } from '../../../src/game/opening.js';
-import { answerChoice, choiceOptions, clearUse, combinableWith, combineItems, cycleUseItem, disassembleItem, disassemblyFor, dismissAcquisition, findRecipe, hitTest, inspectAt, inspectItem, INVENTORY_CAPACITY, isRoomIdle, listInventory, mapSpriteName, markKeywordRead, movePlayerCursor, pickUseSlot, POPUP_CHAR, POPUP_ITEM, POPUP_KEYWORD, recipeCountForMixCode, recipeIdForMixCode, recipesForItem, resetUseActor, resolveSceneLayout, selectUseCharacter, spriteCollisionRect, transferItemTo, tryRoomEdge, unlockedCharacters, unlockedKeywords, useItemOn, useTransferredItemOn } from '../../../src/game/player-actions.js';
-import { changeNextUseItem, condDefaultSw, condUnderSw, createGameState, edgeEventFor, getSwitchChar, getSwitchEvent, getSwitchKeyword, getSwitchMiniMap, getSwitchQuest, getSwitchUnder, haveItem, initUseData, insertItem, INVENTORY_MAX_SLOTS, readNpcSwitch, removeItemAll, removeItemAt, restoreState, setEdgeMap, setSwitchChar, setSwitchEvent, setSwitchKeyword, setSwitchMiniMap, setSwitchQuest, setSwitchUnder, setUseChar, setUseItemSlot, snapshotState, writeNpcSwitch } from '../../../src/game/state.js';
-import { GameSession } from '../../../src/game/vm.js';
+import { OpeningSession } from '../../../src/platform/classic/opening.js';
+import { answerChoice, choiceOptions, clearUse, combinableWith, combineItems, cycleUseItem, disassembleItem, disassemblyFor, dismissAcquisition, findRecipe, hitTest, inspectAt, inspectItem, INVENTORY_CAPACITY, isRoomIdle, listInventory, mapSpriteName, markKeywordRead, movePlayerCursor, pickUseSlot, POPUP_CHAR, POPUP_ITEM, POPUP_KEYWORD, recipeCountForMixCode, recipeIdForMixCode, recipesForItem, resetUseActor, resolveSceneLayout, selectUseCharacter, spriteCollisionRect, transferItemTo, tryRoomEdge, unlockedCharacters, unlockedKeywords, useItemOn, useTransferredItemOn } from '../../../src/packs/rop1/core/player-actions.js';
+import { changeNextUseItem, condDefaultSw, condUnderSw, createGameState, edgeEventFor, getSwitchChar, getSwitchEvent, getSwitchKeyword, getSwitchMiniMap, getSwitchQuest, getSwitchUnder, haveItem, initUseData, insertItem, INVENTORY_MAX_SLOTS, readNpcSwitch, removeItemAll, removeItemAt, restoreState, setEdgeMap, setSwitchChar, setSwitchEvent, setSwitchKeyword, setSwitchMiniMap, setSwitchQuest, setSwitchUnder, setUseChar, setUseItemSlot, snapshotState, writeNpcSwitch } from '../../../src/platform/classic/state.js';
+import { GameSession } from '../../../src/packs/rop1/core/vm.js';
 import { rop4FillRectBlendingAlpha } from '../../../src/packs/rop4/render/prim565.js';
 import { rop5TransferIsAllowedPayload, rop5TransferReadAndValidate, rop5TransferWriteSave, rop5TransferZipList, rop5TransferZipReadEntry, rop5TransferZipWrite } from '../../../src/packs/rop5/core/save-archive.js';
 import { rop6ArchiveExportSave, rop6ArchiveIsAllowedPayload, rop6ArchiveReadAndValidate, rop6ArchiveZipList, rop6ArchiveZipReadEntry, rop6ArchiveZipWrite } from '../../../src/packs/rop6/core/save-archive.js';
@@ -26,10 +26,10 @@ import { clampCamera, clientToLogical, computeFitBox } from '../../../src/platfo
 import { createDialoguePager } from '../../../src/platform/shell/dialogue-pager.js';
 import { applyPackDocumentAttributes, boundaryMessage, clampTouchToFrame, createGate, createHostShell, eventLogicalPoint, isEditableKeyTarget, isPrimaryPointerButton, shouldSkipVisibleBlurForFocusLoss } from '../../../src/platform/shell/host-shell.js';
 import { bankText, callSeam, clientPointer, jsonCap, makePublisher, validateSurfaceAdapter } from '../../../src/platform/shell/surface-contract.js';
-import { createBitmapFont } from '../../../src/render/font.js';
-import { bgmKeyForSnapshot, centerLaidOutPage, createGate as __imp_1_createGate, dialogueLayout, effectImagePlacement, exactIconAdvances, faceY, KEYWORD_SUBJECTS, NAME_TEXT_LEFT, NAME_TEXT_RIGHT, NAMEBOX_FILL_ALPHA, NAMEBOX_LEFT, NAMEBOX_RIGHT, NAMEBOX_SLANT_LEFT, NAMEBOX_SLANT_RIGHT, overlayForSnapshot, POPUP_HEADING, popupNotice, portraitPlacement, PROFILE_NAMES, RENDER_ORDER, speakerInfo, STANDARD_FRAME, STANDARD_TEXT } from '../../../src/render/scene.js';
-import { centerLineOffset, layoutText } from '../../../src/render/text.js';
-import { viewportGeometry } from '../../../src/render/viewport.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
+import { bgmKeyForSnapshot, centerLaidOutPage, createGate as __imp_1_createGate, dialogueLayout, effectImagePlacement, exactIconAdvances, faceY, KEYWORD_SUBJECTS, NAME_TEXT_LEFT, NAME_TEXT_RIGHT, NAMEBOX_FILL_ALPHA, NAMEBOX_LEFT, NAMEBOX_RIGHT, NAMEBOX_SLANT_LEFT, NAMEBOX_SLANT_RIGHT, overlayForSnapshot, POPUP_HEADING, popupNotice, portraitPlacement, PROFILE_NAMES, RENDER_ORDER, speakerInfo, STANDARD_FRAME, STANDARD_TEXT } from '../../../src/platform/classic/scene.js';
+import { centerLineOffset, layoutText } from '../../../src/platform/classic/text.js';
+import { viewportGeometry } from '../../../src/platform/classic/viewport.js';
 import { getCharacterProfile, getItemDisAsmIdx, getProfileName, loadCatalogs } from '../../../src/resources/catalogs.js';
 import { classifyFreshRestartState, isUsableFreshDeleteNotice, restartFreshFromTitleMain } from '../../headless/routes.mjs';
 import * as espree from 'espree';
@@ -1422,7 +1422,7 @@ test('inspect/use input validates room phase; type and slot stay distinct', () =
 });
 
 test('inventory lifecycle: select, item-use dispatch, combine, disassemble', async () => {
-  const { insertItem } = await import("../../../src/game/state.js");
+  const { insertItem } = await import("../../../src/platform/classic/state.js");
   const session = freshGame();
   drive(session);
   insertItem(session.game, 1); // 라이터
@@ -1483,7 +1483,7 @@ test('inventory lifecycle: select, item-use dispatch, combine, disassemble', asy
 });
 
 test('compact order matches native removal-then-append', async () => {
-  const { insertItem } = await import("../../../src/game/state.js");
+  const { insertItem } = await import("../../../src/platform/classic/state.js");
   const session = freshGame();
   drive(session);
   for (const type of [0, 1, 2, 4]) insertItem(session.game, type);
@@ -1532,7 +1532,7 @@ test('scene layout shares resolved sprite/door/zone state', () => {
 });
 
 test('combine refuses without a native recipe; same-slot no-ops; full disassembly refuses', async () => {
-  const { insertItem } = await import("../../../src/game/state.js");
+  const { insertItem } = await import("../../../src/platform/classic/state.js");
   const session = freshGame();
   drive(session);
   insertItem(session.game, 0); // 핀 (mix -1)
@@ -1648,7 +1648,7 @@ test('first-room character-use route stores profile id and reaches map 1', () =>
 });
 
 test('normal use resets a prior actor; transfer keeps the chosen profile', async () => {
-  const { insertItem } = await import("../../../src/game/state.js");
+  const { insertItem } = await import("../../../src/platform/classic/state.js");
   const session = freshGame();
   drive(session);
   insertItem(session.game, 0);
@@ -1665,7 +1665,7 @@ test('normal use resets a prior actor; transfer keeps the chosen profile', async
 });
 
 test('item-cursor cycle advances with wrap; actor clears unless single item', async () => {
-  const { insertItem } = await import("../../../src/game/state.js");
+  const { insertItem } = await import("../../../src/platform/classic/state.js");
   const session = freshGame();
   drive(session);
   // Empty bag: Pack 1 is a silent no-op (INV-001, native return 0 changes

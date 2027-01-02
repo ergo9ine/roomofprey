@@ -12,11 +12,11 @@ import {
   CONDITION_WIDTHS,
   FUNCTION_OPCODE_MAX,
   FUNCTION_WIDTHS,
-} from '../script.js';
-import { ENDING_BANK_BYTES, ENDING_MAX_ID } from '../profile.js';
+} from '../../platform/classic/script.js';
+import { ENDING_BANK_BYTES, ENDING_MAX_ID } from '../../platform/classic/profile.js';
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../../resources/maps.js';
-import { MINIGAME_IDS } from '../../minigames/constants.js';
-import { ROP1_HUD_DESCRIPTOR } from '../../render/native-hud.js';
+import { ROP1_MINIGAME_IDS } from '../../platform/classic/hud-descriptors.js';
+import { ROP1_HUD_DESCRIPTOR } from '../../platform/classic/native-hud.js';
 
 /** Game 1 = 검은방 (RoP1): every value is the current engine constant. */
 export const ROP1_PACK = basePack(Object.freeze({
@@ -46,7 +46,7 @@ export const ROP1_PACK = basePack(Object.freeze({
   }),
   endings: Object.freeze({ count: 18, bankBytes: ENDING_BANK_BYTES, maxId: ENDING_MAX_ID }),
   minigames: Object.freeze({
-    ids: MINIGAME_IDS,
+    ids: ROP1_MINIGAME_IDS,
     maxId: 6,
     count: 7,
     families: Object.freeze(['wall', 'steam', 'slide', 'slate', 'lockA', 'lockB', 'lockC']),

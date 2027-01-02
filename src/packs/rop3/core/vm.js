@@ -48,11 +48,11 @@ import { createEventVmCore } from '../../../platform/event-vm/vm-core.js';
 import {
   createGameState, snapshotState, STATE_VERSION, INVENTORY_MAX_SLOTS,
   setSwitchQuest, setUseItemSlot, setUseChar, initUseData, edgeEventFor, setSwitchMiniMap,
-} from '../../../game/state.js';
-import { minimapAddress } from '../../../game/minimap.js';
+} from '../../../platform/classic/state.js';
+import { minimapAddress } from '../../../platform/classic/minimap.js';
 import { setMissionSwitchRoP3 } from './saves.js';
-import { createProfile, exportProfile as validateProfile, canStartNewCycle, getSwitchEnd } from '../../../game/profile.js';
-import { hexToBytes, VIEWPORT, MAX_AUTO_STEPS } from '../../../game/opening.js';
+import { createProfile, exportProfile as validateProfile, canStartNewCycle, getSwitchEnd } from '../../../platform/classic/profile.js';
+import { hexToBytes, VIEWPORT, MAX_AUTO_STEPS } from '../../../platform/classic/opening.js';
 import {
   ROP3_GEOMETRY,
   decodeRoP3FunctionChunk,

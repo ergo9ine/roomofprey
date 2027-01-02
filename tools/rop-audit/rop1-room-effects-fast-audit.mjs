@@ -116,7 +116,7 @@ export function catalogCharacterData(m) {
 }
 export async function loadRoomModules(root) {
   const m = await loadDialogueChoiceModules(root);
-  for (const [key, path] of Object.entries({ renderer: 'tests/helpers/legacy-canvas2d-renderer.js', cursor: 'src/render/native-cursor.js', catalog: 'src/resources/catalogs.js' }))
+  for (const [key, path] of Object.entries({ renderer: 'tests/helpers/legacy-canvas2d-renderer.js', cursor: 'src/packs/rop1/render/native-cursor.js', catalog: 'src/resources/catalogs.js' }))
     m[key] = await import(pathToFileURL(resolve(root, path)).href);
   m.spritesJson = JSON.parse(readFileSync(resolve(root, 'public/assets/sprites.json'), 'utf8'));
   m.catalogs = m.catalog.loadCatalogs(JSON.parse(readFileSync(resolve(root, 'public/assets/catalogs.json'), 'utf8')));

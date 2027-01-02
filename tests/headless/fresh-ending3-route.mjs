@@ -22,7 +22,7 @@
  * - `.analysis/opencode/ending3-candidate/historical-ending-source-review.md`:
  *   source-only branch evidence. Its old C9 suggestion is STALE; the proven
  *   physical input is M4 event 16 at world (105, 143.5).
- * - Local extracted `public/assets/maps.json` + pure `src/game/script.js`
+ * - Local extracted `public/assets/maps.json` + pure `src/platform/classic/script.js`
  *   decoders confirm the exact raw sites (observation-time source relation,
  *   never claimed as executed bytes): M0/F21@63 op51[64,65,66,1,2],
  *   M4/F23@85 op51[57,58,59,5,6] + @91 op20[18] (C18),
@@ -315,7 +315,7 @@ async function readStoreKey(page, key) {
 
 /**
  * Native MAIN title rows mounted by the five-row main MenuFrame
- * (`src/ui/native-title-menu.js` MAIN_ROW_SEQS: main-0..main-4). The splash
+ * (`src/packs/rop1/ui/native-title-menu.js` MAIN_ROW_SEQS: main-0..main-4). The splash
  * view mounts only `title-any`; requiring all five rows proves the MAIN
  * destination rather than the splash, a pending terminal, or a missing menu.
  */
@@ -334,7 +334,7 @@ export const ENDING3_TITLE_STABLE_MS = 1_000;
 
 /**
  * Stored profile envelope contract (`src/storage/profile.js` +
- * `src/game/profile.js`): `{ format: 'roomofprey-profile-v1', version: 1,
+ * `src/platform/classic/profile.js`): `{ format: 'roomofprey-profile-v1', version: 1,
  * options: int[5], endings: u8[3] }`. Read-only shape checks only; the
  * route never migrates, writes, or supports legacy opaque tails.
  */
@@ -428,7 +428,7 @@ export async function readEnding3CompletionSeam(page) {
 
 /**
  * Last painted native phase for kind-3 GO completion. Kinds 0/3 run
- * 0→1→7→8→9→completion (`src/ui/native-gameover.js` setNextState); kinds
+ * 0→1→7→8→9→completion (`src/packs/rop1/ui/native-gameover.js` setNextState); kinds
  * 1/2 use different chains and never pass this kind-3-only consumer.
  */
 export const ENDING3_FINAL_NATIVE_STATE = 9;

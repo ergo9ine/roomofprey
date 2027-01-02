@@ -52,17 +52,17 @@ import {
 } from './state.js';
 import { getActivePatchPolicy } from '../core/patches/policy.js';
 import { getActiveGamePack } from '../../../game/active-pack.js';
-import { isRoomIdle } from '../../../game/player-actions.js';
-import { isChoiceSoftkeyPoint, isUnconfirmedChoiceSnapshot } from '../../../game/native-choice-host.js';
-import { isWorldPointInDisplayedMap } from '../../../game/vm.js';
-import { hitTestHudBottom } from '../../../render/native-hud.js';
-import { screenToWorld } from '../../../render/viewport.js';
-import { isEditingTarget, isNativeActivatableTarget } from '../../../ui/native-title-menu.js';
+import { isRoomIdle } from '../core/player-actions.js';
+import { isChoiceSoftkeyPoint, isUnconfirmedChoiceSnapshot } from '../core/native-choice-host.js';
+import { isWorldPointInDisplayedMap } from '../core/vm.js';
+import { hitTestHudBottom } from '../../../platform/classic/native-hud.js';
+import { screenToWorld } from '../../../platform/classic/viewport.js';
+import { isEditingTarget, isNativeActivatableTarget } from '../ui/native-title-menu.js';
 import {
   isQuickSaveAckReady,
   quickSaveKeyDecision,
   quickSaveTouchDecision,
-} from '../../../ui/native-quicksave.js';
+} from '../ui/native-quicksave.js';
 
 export { GHOST_CLICK_SLOP_PX, GHOST_CLICK_WINDOW_MS };
 

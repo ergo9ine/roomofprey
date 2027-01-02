@@ -31,20 +31,20 @@
  * Approved ROP1-B* comments are preserved verbatim at their extraction sites.
  */
 
-import { isRoomIdle } from '../../../game/player-actions.js';
-import { QUICK_SLOT } from '../../../storage/saves.js';
+import { isRoomIdle } from '../core/player-actions.js';
+import { QUICK_SLOT } from '../core/saves.js';
 import { isInspectMode } from '../../../ui/frame-shell.js';
-import { isOrdinaryPopupAckEvent } from '../../../ui/native-acquisition.js';
-import { choiceTabAvailable } from '../../../ui/native-menu.js';
-import { isPhoneKeyEvent } from '../../../ui/native-phone-keys.js';
-import { quickSaveHashKeyRoute, quickSaveKeyDecision } from '../../../ui/native-quicksave.js';
-import { splashKeyDecision, splashRawKeyRoute } from '../../../ui/native-startup-splash.js';
-import { shouldInterceptGameAction } from '../../../ui/native-terminal-host.js';
+import { isOrdinaryPopupAckEvent } from '../ui/native-acquisition.js';
+import { choiceTabAvailable } from '../ui/native-menu.js';
+import { isPhoneKeyEvent } from '../ui/native-phone-keys.js';
+import { quickSaveHashKeyRoute, quickSaveKeyDecision } from '../ui/native-quicksave.js';
+import { splashKeyDecision, splashRawKeyRoute } from '../ui/native-startup-splash.js';
+import { shouldInterceptGameAction } from '../ui/native-terminal-host.js';
 import {
   isEditingTarget,
   isNativeActivatableTarget,
   keyForEvent,
-} from '../../../ui/native-title-menu.js';
+} from '../ui/native-title-menu.js';
 import {
   createRop1HostState,
   registerRop1LaneApi,

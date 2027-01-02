@@ -3,7 +3,7 @@ import { setActiveRoP2PatchPolicy as __p2StrictSet, STRICT_ORIGINAL_ROP2_POLICY 
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { setSwitchEvent } from '../../../src/game/state.js';
+import { setSwitchEvent } from '../../../src/platform/classic/state.js';
 import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
 import { createRop2FrameLoopHost } from '../../../src/packs/rop2/host/frame-loop.js';
 import { createRop2InputRouterHost } from '../../../src/packs/rop2/host/input-router.js';
@@ -25,7 +25,7 @@ import { createRoP2AcquisitionAdapter } from '../../../src/packs/rop2/ui/host/ac
 import { createRoP2SelectAdapter } from '../../../src/packs/rop2/ui/host/select.js';
 import { createRoP2KeyLatch, rop2TakeTouchPoint } from '../../../src/packs/rop2/ui/key-latch.js';
 import { createRoP2NativeMenu } from '../../../src/packs/rop2/ui/menu.js';
-import { ROP2_HUD_DESCRIPTOR } from '../../../src/render/native-hud.js';
+import { ROP2_HUD_DESCRIPTOR } from '../../../src/platform/classic/native-hud.js';
 import { loadManifest } from '../../../src/resources/assets.js';
 import { makeSoftwareCanvas } from '../../helpers/rop2-pixel-oracle.mjs';
 import assert from 'node:assert/strict';

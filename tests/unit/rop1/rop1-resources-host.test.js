@@ -1,8 +1,8 @@
 // Consolidated unit suite (2 source files): tests/unit/rop1/rop1-resources-host.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { buildMinimapModel, minimapAddress, readMinimapBit } from '../../../src/game/minimap.js';
-import { isRoomIdle } from '../../../src/game/player-actions.js';
-import { GameSession } from '../../../src/game/vm.js';
+import { buildMinimapModel, minimapAddress, readMinimapBit } from '../../../src/platform/classic/minimap.js';
+import { isRoomIdle } from '../../../src/packs/rop1/core/player-actions.js';
+import { GameSession } from '../../../src/packs/rop1/core/vm.js';
 import { roomBackRecord } from '../../../src/packs/rop2/core/minigames/contract.js';
 import { backgroundName as backgroundName2 } from '../../../src/packs/rop2/core/scenario.js';
 import { overlayResourceNames, spriteResourceNames } from '../../../src/packs/rop2/render/room.js';

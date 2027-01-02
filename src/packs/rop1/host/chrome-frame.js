@@ -24,13 +24,13 @@
  * unknown/missing context falls back to the default (`patched`) policy.
  */
 
-import { TITLE_CADENCE_MS } from '../../../render/title.js';
-import { GameHaltError } from '../../../game/vm.js';
+import { TITLE_CADENCE_MS } from '../render/title.js';
+import { GameHaltError } from '../core/vm.js';
 import { getActiveGamePack, getPackOrientation } from '../../../game/active-pack.js';
 import { canStartNewCycle, unlockedEndingIds } from '../../../storage/profile.js';
-import { listSaves } from '../../../storage/saves.js';
-import { dialogueLayout, speakerInfo } from '../../../render/scene.js';
-import { isRoomIdle } from '../../../game/player-actions.js';
+import { listSaves } from '../core/saves.js';
+import { dialogueLayout, speakerInfo } from '../../../platform/classic/scene.js';
+import { isRoomIdle } from '../core/player-actions.js';
 import { backgroundName } from '../../../resources/maps.js';
 import {
   describeChoice,
@@ -51,8 +51,8 @@ import {
   mountProfile,
   mountSaveSlots,
   mountTransfer,
-} from '../../../ui/panels.js';
-import { shouldShowEvidencePanels } from '../../../ui/evidence-panels.js';
+} from '../ui/panels.js';
+import { shouldShowEvidencePanels } from '../ui/evidence-panels.js';
 import {
   FOCUS_MODALITY_GAME,
   FOCUS_MODALITY_POINTER,

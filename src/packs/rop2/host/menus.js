@@ -11,8 +11,8 @@
  * `canvas.dataset.rop2*` key and shared-state field is preserved.
  */
 
-import { createBitmapFont } from '../../../render/font.js';
-import { getSwitchChar, getSwitchKeyword, initUseData } from '../../../game/state.js';
+import { createBitmapFont } from '../../../platform/classic/font.js';
+import { getSwitchChar, getSwitchKeyword, initUseData } from '../../../platform/classic/state.js';
 import { getRoP2FrameSliceMs, installRoP2DefaultFrameRate } from '../core/cadence.js';
 import { markKeywordReadOpen, markProfileReadOpen } from '../core/collection.js';
 import { ifChangeThenSave, createRoP2Options, synchOptions } from '../core/options.js';
@@ -31,7 +31,7 @@ import {
   rop2DrawBackOpen,
   validateRoP2MenuAssets,
 } from '../render/menu.js';
-import { ROP2_HUD_DESCRIPTOR } from '../../../render/native-hud.js';
+import { ROP2_HUD_DESCRIPTOR } from '../../../platform/classic/native-hud.js';
 import { ROP2_SAVE_POPUP } from '../render/secondary.js';
 import { parseSpriteRecord } from '../render/sprite.js';
 import { drawRoP2Page, layoutRoP2Text } from '../render/text.js';

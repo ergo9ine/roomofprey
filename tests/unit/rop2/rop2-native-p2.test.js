@@ -1,9 +1,9 @@
 // Consolidated unit suite (6 source files): tests/unit/rop2/rop2-native-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { hexToBytes } from '../../../src/game/opening.js';
+import { hexToBytes } from '../../../src/platform/classic/opening.js';
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { getSwitchEvent, setSwitchKeyword } from '../../../src/game/state.js';
+import { getSwitchEvent, setSwitchKeyword } from '../../../src/platform/classic/state.js';
 import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
 import { createCursorBlock } from '../../../src/packs/rop2/core/camera.js';
 import { cursorInitRoP2, cursorMoveToRoP2, cursorOkMotionBusyRoP2, cursorSetMotRoP2, cursorStepRoP2, cursorVisualAfterRefreshRoP2, cursorVisualFrameRoP2, cursorVisualInitRoP2, cursorVisualMoveRoP2, cursorVisualOkDoneRoP2, cursorVisualPressRoP2, ROP2_DIR, ROP2_EDGE_NONE, rop2MapViewRect } from '../../../src/packs/rop2/core/cursor.js';
@@ -42,7 +42,7 @@ import { createRoP2QuickMenu, openRoP2QuickMenu, rop2QuickMenuFrame, rop2QuickMe
 import { createRop2QuickMenuHost } from '../../../src/packs/rop2/host/quick-menu.js';
 import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
 import { makeFrameClock } from '../../../src/platform/primitives/frame-clock.js';
-import { rop2DisplayGeometry } from '../../../src/render/rop1-display.js';
+import { rop2DisplayGeometry } from '../../../src/platform/classic/rop1-display.js';
 import { createRealRoP2HostContext } from '../../helpers/rop2-mini-host.js';
 import { decodePngRgba, decodeStaged, makeSoftwareCanvas, pixelAt } from '../../helpers/rop2-pixel-oracle.mjs';
 import { timedHost } from '../../helpers/rop2-s13-r4-host.js';

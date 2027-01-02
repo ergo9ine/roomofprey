@@ -68,7 +68,7 @@
  */
 import {
   composeKoreanGlyphBytes, ksIndexForPair, RFTC_LENGTH, RFTK_LENGTH, RFTT_LENGTH,
-} from '../../../render/font.js';
+} from '../../../platform/classic/font.js';
 import {
   HFK_CELL_BYTES,
   cp949PayloadGlyphBytes,

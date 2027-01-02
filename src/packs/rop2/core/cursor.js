@@ -1,7 +1,7 @@
 // @ts-check
 /** GAME-PACK 2 (RoP2) WORLD INPUT PIPELINE — pure functions, no DOM, no VM.
  *
- * The RoP2 equivalent of RoP1's `src/game/player-actions.js` hit test + the
+ * The RoP2 equivalent of RoP1's `src/packs/rop1/core/player-actions.js` hit test + the
  * `Cursor_*` world machinery, written from `libroomofprey2.arm32` per
  * `.analysis/rop2/spec-port/input.md` and the resolved-unknowns answers.
  * The RoP1 files stay read-only references and byte-identical.

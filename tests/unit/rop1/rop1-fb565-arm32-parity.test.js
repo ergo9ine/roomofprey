@@ -25,13 +25,13 @@ import {
   pack565,
 } from '../../../src/packs/rop1/render/fb565.js';
 import { createPatchPolicy } from '../../../src/packs/rop1/core/patches/policy.js';
-import { createBitmapFont } from '../../../src/render/font.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import {
   SCREEN5_LUT,
   blendNativeScreenImageClipInBuffer,
   paintNativeAlphaImage,
   paintNativeAlphaRect,
-} from '../../../src/render/native-alpha.js';
+} from '../../../src/platform/classic/native-alpha.js';
 import { paintNativeMask } from '../../helpers/legacy-native-mask.js';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));

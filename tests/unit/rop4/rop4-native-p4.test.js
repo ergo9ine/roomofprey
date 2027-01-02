@@ -1,7 +1,7 @@
 // Consolidated unit suite (12 source files): tests/unit/rop4/rop4-native-p4.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { getSwitchEnd, setSwitchEndOn } from '../../../src/game/profile.js';
-import { getSwitchEvent, setSwitchEvent } from '../../../src/game/state.js';
+import { getSwitchEnd, setSwitchEndOn } from '../../../src/platform/classic/profile.js';
+import { getSwitchEvent, setSwitchEvent } from '../../../src/platform/classic/state.js';
 import { createRoP4Boot, isTimedWait4 } from '../../../src/packs/rop4/host/boot.js';
 import { initCameraVar4 } from '../../../src/packs/rop4/core/camera.js';
 import { colAniOf, ncolAniOf } from '../../../src/packs/rop4/core/map-file.js';

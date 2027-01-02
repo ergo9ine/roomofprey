@@ -5,7 +5,7 @@
  * `src/packs/rop3/render/hud.js`).
  *
  * Import discipline (bundle & cycle guard): this leaf module imports NOTHING,
- * mirroring `src/render/native-hud.js` so `src/game/registry.js` can expose
+ * mirroring `src/platform/classic/native-hud.js` so `src/game/registry.js` can expose
  * `ROP3_PACK.hud` without pulling any Pack 3 render code (`render/hud.js`,
  * `timerhud.js`, `title.js`, `sprite.js`, `prim565.js`) into shared or Pack 1
  * chunks.
@@ -24,6 +24,9 @@
 
 /* _lcdG metrics (DM_Initialize @0x3f5e0): 240x400, CX/CY = 120/200. */
 export const ROP3_HUD_LCD = Object.freeze({ W: 240, H: 400, CX: 120, CY: 200 });
+
+/* Shared Pack 1 minigame ID list (keeps ROP1_PACK.minigames.ids === MINIGAME_IDS without shared->pack imports). */
+export const ROP1_MINIGAME_IDS = Object.freeze([0, 1, 2, 3, 4, 5, 6]);
 
 /* The td/T_D_IG page id the HUD band lives on (GameFrame_SetElementFunc @0x50470, stuSetPage(0) @0x50480). */
 export const ROP3_HUD_PAGE = 0;

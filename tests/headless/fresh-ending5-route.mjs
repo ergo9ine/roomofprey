@@ -78,7 +78,7 @@ import {
 } from './routes.mjs';
 import { CHARACTERS, ITEM_NAMES } from './routes-data.mjs';
 import { ENDING5_STEPS, ENDING5_TERMINAL } from './fresh-ending5-data.mjs';
-import { APPROVED_CHOICE_LABEL_CORRECTIONS } from '../../src/game/vm.js';
+import { APPROVED_CHOICE_LABEL_CORRECTIONS } from '../../src/packs/rop1/core/vm.js';
 
 /** Declared approved label corrections (APPROVED_CHOICE_LABEL_CORRECTIONS in src/game/vm.js): shipped -> served; labels without a declared correction stay verbatim. */
 function servedChoiceLabel(mapId, shipped) {
@@ -299,7 +299,7 @@ export function isEnding5ProfileTransition(beforeBytes, afterBytes) {
 
 /**
  * Native MAIN title rows mounted by the five-row main MenuFrame
- * (`src/ui/native-title-menu.js` MAIN_ROW_SEQS: main-0..main-4). The splash
+ * (`src/packs/rop1/ui/native-title-menu.js` MAIN_ROW_SEQS: main-0..main-4). The splash
  * view mounts only `title-any`; requiring all five rows proves the MAIN
  * destination rather than the splash, a pending terminal, or a missing menu.
  */
@@ -318,7 +318,7 @@ export const ENDING5_TITLE_STABLE_MS = 1_000;
 
 /**
  * Stored profile envelope contract (`src/storage/profile.js` +
- * `src/game/profile.js`): `{ format: 'roomofprey-profile-v1', version: 1,
+ * `src/platform/classic/profile.js`): `{ format: 'roomofprey-profile-v1', version: 1,
  * options: int[5], endings: u8[3] }`. Read-only shape checks only; the
  * route never migrates, writes, or supports legacy opaque tails.
  */
@@ -413,7 +413,7 @@ export async function readEnding5CompletionSeam(page) {
 
 /**
  * Last painted native phase for kind-3 GO completion. Kinds 0/3 run
- * 0→1→7→8→9→completion (`src/ui/native-gameover.js` setNextState); kinds
+ * 0→1→7→8→9→completion (`src/packs/rop1/ui/native-gameover.js` setNextState); kinds
  * 1/2 use different chains and never pass this kind-3-only consumer.
  */
 export const ENDING5_FINAL_NATIVE_STATE = 9;
@@ -643,7 +643,7 @@ function tupleOf(snap) {
 
 /**
  * Non-interactive presentation waits the chained drain observes passively
- * (subset of the product's own event waits in `src/game/vm.js`:
+ * (subset of the product's own event waits in `src/packs/rop1/core/vm.js`:
  * tick/clock-driven `delay`, `animation`, `image`, `yield`, `yieldTo`,
  * `camera`, `cursor`, `effect`, `fade`, `fade44`, `shake`). No input can
  * advance them and none is sent; the bounded drain simply re-observes until

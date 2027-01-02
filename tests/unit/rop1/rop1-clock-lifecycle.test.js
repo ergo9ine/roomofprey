@@ -6,8 +6,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 
-import { createMiniGameController } from '../../../src/minigames/controller.js';
-import { MiniGameSession } from '../../../src/minigames/session.js';
+import { createMiniGameController } from '../../../src/packs/rop1/minigames/controller.js';
+import { MiniGameSession } from '../../../src/packs/rop1/minigames/session.js';
 import {
   DEFAULT_PATCH_POLICY,
   STRICT_ORIGINAL_POLICY,

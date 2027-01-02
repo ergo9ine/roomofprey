@@ -1,6 +1,6 @@
 /** Static condition-guard semantics for RoP1 (NO VM import).
  *
- * Transcription of `GameSession.evaluateCondition` (`src/game/vm.js`,
+ * Transcription of `GameSession.evaluateCondition` (`src/packs/rop1/core/vm.js`,
  * cases 5..14) evaluated against a plain bank snapshot. Codes 0..4 and 15
  * are side-effect commands that always succeed and never yield a need, so
  * they are absent here by construction:

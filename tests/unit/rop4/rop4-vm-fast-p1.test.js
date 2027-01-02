@@ -1,7 +1,7 @@
 // Consolidated unit suite (15 source files): tests/unit/rop4/rop4-vm-fast-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { getSwitchEnd } from '../../../src/game/profile.js';
-import { getSwitchEvent } from '../../../src/game/state.js';
+import { getSwitchEnd } from '../../../src/platform/classic/profile.js';
+import { getSwitchEvent } from '../../../src/platform/classic/state.js';
 import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/core/cond.js';
 import { reachableTransitions, resolveEvtIdx } from '../../../src/packs/rop4/core/events.js';
 import { findOp80Targets } from '../../../src/packs/rop4/core/map-file.js';

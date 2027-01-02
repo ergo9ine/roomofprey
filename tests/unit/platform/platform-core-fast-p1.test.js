@@ -13,9 +13,9 @@ import { createRoP6Session, rop6ChunksFromDecode } from '../../../src/packs/rop6
 import { PackError } from '../../../src/platform/primitives/errors.js';
 import { decodeImageRgba, FTT_IMGFLAG_TRANSPARENT } from '../../../src/platform/primitives/ftt-container.js';
 import { decompressLzmaAlone } from '../../../src/platform/primitives/lzma.js';
-import { applyAnchor } from '../../../src/render/anchors.js';
-import { blendNativeScreenImageClipInBuffer, SCREEN5_LUT } from '../../../src/render/native-alpha.js';
-import { ROP2_HUD_DESCRIPTOR } from '../../../src/render/native-hud.js';
+import { applyAnchor } from '../../../src/platform/primitives/anchors.js';
+import { blendNativeScreenImageClipInBuffer, SCREEN5_LUT } from '../../../src/platform/classic/native-alpha.js';
+import { ROP2_HUD_DESCRIPTOR } from '../../../src/platform/classic/native-hud.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { loadManifest, resolveAssetSrc, siteBaseFromUrl } from '../../../src/resources/assets.js';
 import { cloudSaveCacheKey, createCloudSaveStorage, isCloudSaveKey } from '../../../src/storage/cloud-saves.js';

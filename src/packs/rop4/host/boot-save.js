@@ -2,7 +2,7 @@
 /** Pack-4 boot storage seams: the stored-record installs `boot.js` runs at
  *  boot time (Common overlay, Cash default, costume bank). */
 
-import { PROFILE_VERSION } from '../../../game/profile.js';
+import { PROFILE_VERSION } from '../../../platform/classic/profile.js';
 import { safeBrowserStorage } from '../../../storage/safe-storage.js';
 import {
   loadRoP4Profile, loadRoP4KGame, loadRoP4Cash, loadRoP4CashHave, saveRoP4Cash, loadRoP4Costume,

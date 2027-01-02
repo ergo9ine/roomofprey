@@ -2,7 +2,7 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import * as registry from '../../../src/game/registry.js';
-import { decodeFunctionChunk } from '../../../src/game/script.js';
+import { decodeFunctionChunk } from '../../../src/platform/classic/script.js';
 import * as cadence from '../../../src/packs/rop2/core/cadence.js';
 import { ROP2_GEOMETRY } from '../../../src/packs/rop2/core/opcode.js';
 import * as options from '../../../src/packs/rop2/core/options.js';

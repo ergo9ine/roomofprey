@@ -11,7 +11,7 @@
 
 import { applyAnchor } from '../primitives/anchors.js';
 import { pack565Rgb } from '../primitives/rgb565.js';
-import { NAMEBOX_FILL_ALPHA, popupNotice } from '../../render/scene.js';
+import { NAMEBOX_FILL_ALPHA, popupNotice } from './scene.js';
 import {
   HUD_CENTER_CLIP_H,
   HUD_CENTER_CLIP_Y,
@@ -40,9 +40,9 @@ import {
   leftBackingRows,
   rightBackingRows,
   timerDigitDraws,
-} from '../../render/native-hud.js';
-import { VIEWPORT, viewportGeometry, worldToScreen } from '../../render/viewport.js';
-import { MINIMAP_DIMMER_ALPHA, minimapAddress } from '../../game/minimap.js';
+} from './native-hud.js';
+import { VIEWPORT, viewportGeometry, worldToScreen } from './viewport.js';
+import { MINIMAP_DIMMER_ALPHA, minimapAddress } from './minimap.js';
 import { getActivePatchPolicy } from '../contracts/patch-policy.js';
 
 export const LOGICAL_WIDTH = 240;

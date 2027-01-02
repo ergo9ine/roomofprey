@@ -2,7 +2,7 @@
 // into VM contexts. This module also serves as the child CLI's --import preload.
 import vm from 'node:vm';
 import { syncBuiltinESMExports } from 'node:module';
-import { trackNativeNotebookColor } from '../../src/game/native-notebook-color.js';
+import { trackNativeNotebookColor } from '../../src/packs/rop1/core/native-notebook-color.js';
 
 const createContext = vm.createContext;
 function createNotebookContext(sandbox, ...options) {

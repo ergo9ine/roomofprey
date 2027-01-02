@@ -16,14 +16,14 @@ import {
   buildStartupSplashPlan,
   splashChildTopLeft,
   validateStartupSplashDecoded,
-} from '../../../render/native-startup-splash.js';
-import { validateNativeChoiceAssets } from '../../../render/native-choice.js';
-import { commonNoticePenX } from '../../../render/native-common-notice.js';
-import { validateAcquisitionAssets } from '../../../render/native-acquisition.js';
-import { arrowLines, validateNativeMenuAssets } from '../../../render/native-menu.js';
-import { layoutText } from '../../../render/text.js';
-import { layoutCreditsPlainText } from '../../../render/native-credits.js';
-import { splitAndWrapH2 } from '../../../render/native-network-menu.js';
+} from './native-startup-splash.js';
+import { validateNativeChoiceAssets } from './native-choice.js';
+import { commonNoticePenX } from './native-common-notice.js';
+import { validateAcquisitionAssets } from './native-acquisition.js';
+import { arrowLines, validateNativeMenuAssets } from './native-menu.js';
+import { layoutText } from '../../../platform/classic/text.js';
+import { layoutCreditsPlainText } from './native-credits.js';
+import { splitAndWrapH2 } from './native-network-menu.js';
 
 const SCHEMA = 'rop1-draw-list/1';
 const OWNER = 'rop1-ui';
@@ -286,7 +286,7 @@ export function startupSplashToDrawList(ea, mobile) {
   /** @type {any[]} */ const ops = [];
   pushFillRect(ops, 0, 0, plan.w, plan.h, plan.background);
   const images = [ea, mobile];
-  plan.children.forEach((child, index) => {
+  plan.children.forEach((/** @type {any} */ child, /** @type {any} */ index) => {
     const [left, top] = splashChildTopLeft(child);
     pushBlit(ops, images[index], Math.round(left), Math.round(top));
   });
@@ -898,7 +898,7 @@ function pushCreditsText(out, op, font) {
     throw new Error('native-credits-render: credits text overflows its frame; refusing to truncate');
   }
   const originX = op.x - (op.width >> 1);
-  laid.lines.forEach((line, li) => {
+  laid.lines.forEach((/** @type {any} */ line, /** @type {any} */ li) => {
     if (line.items.length === 0) return;
     const off = line.width >= op.width ? 0 : ((op.width - line.width) >> 1);
     out.push(Object.freeze({
@@ -1067,7 +1067,7 @@ function pushNetworkText(out, op, plan) {
     });
     return;
   }
-  splitAndWrapH2(op.text, op.width).forEach((line, row) => {
+  splitAndWrapH2(op.text, op.width).forEach((/** @type {any} */ line, /** @type {any} */ row) => {
     pushTextLine(out, line, op.x, op.y + LINE_HEIGHT * row, op.color || '#fff', { align: op.align || 'center' });
   });
 }

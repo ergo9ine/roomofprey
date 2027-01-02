@@ -49,7 +49,7 @@
  *  identity proves the mapping, not the pixels. The font.json audit stays the
  *  header+SHA record; renderability lives in font-glyphs.json (pack 3).
  */
-import { ksIndexForPair, KS_COUNT, RFTT_LENGTH } from '../../../render/font.js';
+import { ksIndexForPair, KS_COUNT, RFTT_LENGTH } from '../../../platform/classic/font.js';
 import {
   HFK_CELL_BYTES,
   cp949PayloadGlyphBytes,

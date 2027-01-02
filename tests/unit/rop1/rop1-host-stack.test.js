@@ -30,7 +30,7 @@ import {
   createHelpMenu,
   createMenuOwner,
   createOptionsMenu,
-} from '../../../src/ui/native-secondary-menu.js';
+} from '../../../src/packs/rop1/ui/native-secondary-menu.js';
 import { createFakeDocument } from '../../helpers/dom-canvas-stub.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');

@@ -1,9 +1,9 @@
 // Consolidated unit suite (1 source file): tests/unit/rop1/rop1-checkpoint-playtime-resume.test.js
-import { isRoomIdle } from '../../../src/game/player-actions.js';
+import { isRoomIdle } from '../../../src/packs/rop1/core/player-actions.js';
 import { ROP1_PACK } from '../../../src/game/registry.js';
-import { GameSession } from '../../../src/game/vm.js';
-import { fingerprintOf, saveGame, slotKey } from '../../../src/storage/saves.js';
-import { createNativeTitleMenu } from '../../../src/ui/native-title-menu.js';
+import { GameSession } from '../../../src/packs/rop1/core/vm.js';
+import { fingerprintOf, saveGame, slotKey } from '../../../src/packs/rop1/core/saves.js';
+import { createNativeTitleMenu } from '../../../src/packs/rop1/ui/native-title-menu.js';
 import { createRop1HostContext, settle } from '../../helpers/rop1-host-test-harness.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

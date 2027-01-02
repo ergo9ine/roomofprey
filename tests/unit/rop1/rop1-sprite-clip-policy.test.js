@@ -12,7 +12,7 @@ import {
   setActivePatchPolicy,
 } from '../../../src/packs/rop1/core/patches/policy.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
-import { viewportGeometry } from '../../../src/render/viewport.js';
+import { viewportGeometry } from '../../../src/platform/classic/viewport.js';
 import { makeSoftwareRoom } from '../../../tools/rop-audit/rop1-scene-cpu-audit.mjs';
 import { executeOne } from '../../../tools/rop-audit/rop1-vm-boundaries-fast-audit.mjs';
 

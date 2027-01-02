@@ -16,7 +16,7 @@ import { HOST_NAMES, ENTRY, createMiniExitHost, loadMiniExitModules } from './ro
 import { readVmCorpus } from './rop1-vm-boundaries-fast-audit.mjs';
 import { loadMiniArtCorpus, createMiniArtEnvironment, nativeSpriteParts, observedMiniArtView } from './rop1-mini-art-harness.mjs';
 import { canvasRuntimeEvidence } from './rop1-cpu-render-harness.mjs';
-import { native565RasterCanvas } from '../../src/render/native-presentation.js';
+import { native565RasterCanvas } from '../../src/packs/rop1/render/native-presentation.js';
 import { stripPngTrns } from '../../src/resources/assets.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set(), sha = b => createHash('sha256').update(b).digest('hex');
@@ -243,7 +243,7 @@ export async function replayMiniArt(root, host, modules, corpus, contract) {
 // Negative control only: move the corrected (native controller) repeat before the actual draw.
 // No timing/counter change, no session-state injection, no game-file writes.
 export async function preDrawRepeatControl(root) {
-  const file = resolve(root, 'src/minigames/view.js'), source = readFileSync(file, 'utf8');
+  const file = resolve(root, 'src/packs/rop1/minigames/view.js'), source = readFileSync(file, 'utf8');
   const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true }), found = [];
   const visit = node => { if (!node || typeof node !== 'object') return; if (node.type === 'FunctionDeclaration' && node.id?.name === 'paintLock') found.push(node);
     for (const value of Object.values(node)) if (Array.isArray(value)) value.forEach(visit); else if (value && typeof value === 'object') visit(value); };

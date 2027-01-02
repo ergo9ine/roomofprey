@@ -14,7 +14,7 @@ import { readAssetVfs, nameHash } from './rop1-assets-fast-audit.mjs';
 import { extractHostFunctions, readRop1HostSources } from './rop1-audio-fast-audit.mjs';
 import { HOST_NAMES, createMiniExitDomFactory, createMiniExitHost, loadMiniExitModules, prepareOutcome } from './rop1-mini-exit-fast-audit.mjs';
 import { readVmCorpus } from './rop1-vm-boundaries-fast-audit.mjs';
-import { APPROVED_POPUP_TEXT_OVERRIDES } from '../../src/minigames/constants.js';
+import { APPROVED_POPUP_TEXT_OVERRIDES } from '../../src/packs/rop1/minigames/constants.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set();
 const sha = x => createHash('sha256').update(x).digest('hex');
@@ -203,7 +203,7 @@ export async function runMiniPopupAudit(root, { measureSource = true } = {}) {
   const hashes = names.map(n => sha(readFileSync(resolve(HERE, n)))), before = measureSource ? fingerprint(root) : null;
   const apk = readFileSync(resolve(root, 'roomofprey1_64bit_v6.apk')), native = readMiniPopupContract(readPack1ApkMember(apk, 'assets/guest/libroomofprey1.arm32'));
   const texts = readMiniPopupTexts(readPack1ApkMember(apk, 'assets/data.vfs.mp3'));
-  const constants = await import(pathToFileURL(resolve(root, 'src/minigames/constants.js')).href);
+  const constants = await import(pathToFileURL(resolve(root, 'src/packs/rop1/minigames/constants.js')).href);
   // Declared approved differences (ROP1-B318/B319): bundled strings accept
   // exactly the APPROVED_POPUP_TEXT_OVERRIDES corrections, attributed.
   const expected = texts.entries.map(e => e.text);

@@ -14,11 +14,11 @@ import {
   planMiniSteamDrawList,
   planMiniWallDrawList,
 } from '../../../src/packs/rop1/render/minigame-fb565.js';
-import { buildWallDrawList, createWallVisual, WALL_BORDER_RECTS } from '../../../src/minigames/wall.js';
-import { buildSteamDrawList, createSteamVisual } from '../../../src/minigames/steam.js';
-import { buildPuzzleDrawList } from '../../../src/minigames/puzzle.js';
-import { buildSlateDrawList } from '../../../src/minigames/slate.js';
-import { buildLockDrawList } from '../../../src/minigames/lock.js';
+import { buildWallDrawList, createWallVisual, WALL_BORDER_RECTS } from '../../../src/packs/rop1/minigames/wall.js';
+import { buildSteamDrawList, createSteamVisual } from '../../../src/packs/rop1/minigames/steam.js';
+import { buildPuzzleDrawList } from '../../../src/packs/rop1/minigames/puzzle.js';
+import { buildSlateDrawList } from '../../../src/packs/rop1/minigames/slate.js';
+import { buildLockDrawList } from '../../../src/packs/rop1/minigames/lock.js';
 
 function img(id, width = 10, height = 10) {
   return { id, width, height };

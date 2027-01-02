@@ -6,16 +6,16 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { isRoomIdle } from '../../../src/game/player-actions.js';
-import { GameSession } from '../../../src/game/vm.js';
+import { isRoomIdle } from '../../../src/packs/rop1/core/player-actions.js';
+import { GameSession } from '../../../src/packs/rop1/core/vm.js';
 import { STRICT_ORIGINAL_POLICY } from '../../../src/packs/rop1/core/patches/policy.js';
 import { createRop1SessionHost } from '../../../src/packs/rop1/host/session.js';
 import { buildDiagPort } from '../../../src/runtime/browser-ports.js';
 import { installRop1OptionsSavesLane } from '../../../src/packs/rop1/host/options-saves.js';
 import { installRop1RoomPaintLane } from '../../../src/packs/rop1/host/room-paint.js';
 import { createRop1HostContextBase } from '../../../src/packs/rop1/host/state.js';
-import { QUICKSAVE_PHASE_DONE, QUICKSAVE_PHASE_SAVING_WRITE } from '../../../src/ui/native-quicksave.js';
-import { fingerprintOf, QUICK_SLOT, saveGame, slotKey } from '../../../src/storage/saves.js';
+import { QUICKSAVE_PHASE_DONE, QUICKSAVE_PHASE_SAVING_WRITE } from '../../../src/packs/rop1/ui/native-quicksave.js';
+import { fingerprintOf, QUICK_SLOT, saveGame, slotKey } from '../../../src/packs/rop1/core/saves.js';
 
 const manifest = JSON.parse(readFileSync(new URL('../../../public/assets/manifest.json', import.meta.url), 'utf8'));
 const mapsJson = JSON.parse(readFileSync(new URL('../../../public/assets/maps.json', import.meta.url), 'utf8'));

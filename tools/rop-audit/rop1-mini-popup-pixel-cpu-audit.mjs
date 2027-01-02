@@ -5,8 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { paintMiniPopup } from '../../src/minigames/popup.js';
-import { createBitmapFont } from '../../src/render/font.js';
+import { paintMiniPopup } from '../../src/packs/rop1/minigames/popup.js';
+import { createBitmapFont } from '../../src/platform/classic/font.js';
 import { Renderer } from '../../tests/helpers/legacy-canvas2d-renderer.js';
 import { groupChildren, loadManifest } from '../../src/resources/assets.js';
 import { ROOM_BOOT } from './rop1-scene-cpu-audit.mjs';
@@ -119,7 +119,7 @@ export async function runMiniPopupPixelAudit(root, output, { allShots = false } 
   emitMiniPopupPhase('before-fingerprint-complete');
   const manifest = loadManifest(JSON.parse(readFileSync(resolve(root, 'public/assets/manifest.json'))));
   const arrowEntry = groupChildren(manifest, 'p/RMGC')[4];
-  const paths = ['src/minigames/popup.js', 'src/minigames/constants.js', 'src/render/native-alpha.js', 'src/render/font.js',
+  const paths = ['src/packs/rop1/minigames/popup.js', 'src/packs/rop1/minigames/constants.js', 'src/platform/classic/native-alpha.js', 'src/platform/classic/font.js',
     'public/assets/font.json', 'public/assets/manifest.json', `public${arrowEntry.src}`,
     '.analysis/rop4/native/libroomofprey1.arm32', 'tools/rop-audit/rop1-mini-popup-pixel-cpu-audit.mjs', 'tools/rop-audit/rop1_native_cpu.py',
     'tools/rop-audit/rop1-cpu-render-harness.mjs', 'roomofprey1_64bit_v6.apk'];

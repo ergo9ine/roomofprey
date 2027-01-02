@@ -2,7 +2,7 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { createGameState, getSwitchChar, getSwitchKeyword, initUseData, setSwitchKeyword } from '../../../src/game/state.js';
+import { createGameState, getSwitchChar, getSwitchKeyword, initUseData, setSwitchKeyword } from '../../../src/platform/classic/state.js';
 import { backgroundName, loadRoP2Scenario } from '../../../src/packs/rop2/core/scenario.js';
 import { getSwitchProfile } from '../../../src/packs/rop2/core/state.js';
 import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';

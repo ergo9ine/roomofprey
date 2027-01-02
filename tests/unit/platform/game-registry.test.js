@@ -1,13 +1,13 @@
 // Consolidated unit suite (1 source file): tests/unit/platform/game-registry.test.js
-import { createProfile, ENDING_BANK_BYTES, ENDING_MAX_ID, getSwitchEnd, PROFILE_LAYOUT, setSwitchEndOn } from '../../../src/game/profile.js';
+import { createProfile, ENDING_BANK_BYTES, ENDING_MAX_ID, getSwitchEnd, PROFILE_LAYOUT, setSwitchEndOn } from '../../../src/platform/classic/profile.js';
 import { DEFAULT_GAME_ID, getActiveGamePack, getGamePack, parseGameSelection, resolveGamePackFromSearch, ROP1_PACK, ROP2_PACK, ROP3_PACK, ROP4_PACK, SERIES_GAME_IDS, SERIES_PACKS, setActiveGamePack } from '../../../src/game/registry.js';
 import { ROP1_PACK as ROP1_PACK_DIRECT } from '../../../src/game/packs/rop1-pack.js';
 import { ROP2_PACK as ROP2_PACK_DIRECT } from '../../../src/game/packs/rop2-pack.js';
 import { ROP3_PACK as ROP3_PACK_DIRECT } from '../../../src/game/packs/rop3-pack.js';
 import { ROP4_PACK as ROP4_PACK_DIRECT } from '../../../src/game/packs/rop4-pack.js';
 import { getActiveGamePack as getActiveGamePackDirect, setActiveGamePack as setActiveGamePackDirect } from '../../../src/game/active-pack.js';
-import { CONDITION_CODE_MAX, CONDITION_WIDTHS, decodeFunctionChunk, FUNCTION_OPCODE_MAX, FUNCTION_WIDTHS, functionWidth, normalizeGeometry, ROP1_GEOMETRY, ScriptDecodeError } from '../../../src/game/script.js';
-import { MINIGAME_IDS } from '../../../src/minigames/constants.js';
+import { CONDITION_CODE_MAX, CONDITION_WIDTHS, decodeFunctionChunk, FUNCTION_OPCODE_MAX, FUNCTION_WIDTHS, functionWidth, normalizeGeometry, ROP1_GEOMETRY, ScriptDecodeError } from '../../../src/platform/classic/script.js';
+import { MINIGAME_IDS } from '../../../src/packs/rop1/minigames/constants.js';
 import { CONDITION_WIDTHS_ROP2, FUNCTION_WIDTHS_ROP2 } from '../../../src/packs/rop2/core/opcode.js';
 import { ROP3_HUD_DESCRIPTOR } from '../../../src/packs/rop3/resources/hud-descriptor.js';
 import { bgmName } from '../../../src/resources/assets.js';
@@ -55,7 +55,7 @@ test('game 1 pack reuses the historical engine constants by identity', () => {
 
 test('game 1 storage namespace keeps the proven localStorage keys', async () => {
   const storageProfile = await import("../../../src/storage/profile.js");
-  const saves = await import("../../../src/storage/saves.js");
+  const saves = await import("../../../src/packs/rop1/core/saves.js");
   assert.equal(ROP1_PACK.storage.profileKey, storageProfile.PROFILE_KEY);
   assert.equal(ROP1_PACK.storage.profileFormat, storageProfile.PROFILE_FORMAT);
   assert.equal(ROP1_PACK.storage.savePrefix, saves.SAVE_KEY_PREFIX);

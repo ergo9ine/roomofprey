@@ -1,11 +1,11 @@
 // Consolidated unit suite (1 source file): tests/unit/rop1/native-menu.test.js
-import { armCombineSlot, clearMenuTuple, isRoomIdle, listInventory, openTransferSlot } from '../../../src/game/player-actions.js';
-import { insertItem } from '../../../src/game/state.js';
-import { GameSession } from '../../../src/game/vm.js';
-import { arrowLines, describeNativeMenuDraw, paintScrollbar, validateNativeMenuAssets } from '../../../src/render/native-menu.js';
+import { armCombineSlot, clearMenuTuple, isRoomIdle, listInventory, openTransferSlot } from '../../../src/packs/rop1/core/player-actions.js';
+import { insertItem } from '../../../src/platform/classic/state.js';
+import { GameSession } from '../../../src/packs/rop1/core/vm.js';
+import { arrowLines, describeNativeMenuDraw, paintScrollbar, validateNativeMenuAssets } from '../../../src/packs/rop1/render/native-menu.js';
 import { loadCatalogs } from '../../../src/resources/catalogs.js';
-import { buildNativeMenuPlan, createNativeMenu, inCancel, inOverviewContent, isEmptyType, menuQueueEntryValid, mountNativeMenuLayer, NATIVE_MENU, overviewTabAt, popupAt, resolveMenuAction, slotAt, slotPos, transferRowAt } from '../../../src/ui/native-menu.js';
-import { describeInventory, mountInventory, mountTransfer } from '../../../src/ui/panels.js';
+import { buildNativeMenuPlan, createNativeMenu, inCancel, inOverviewContent, isEmptyType, menuQueueEntryValid, mountNativeMenuLayer, NATIVE_MENU, overviewTabAt, popupAt, resolveMenuAction, slotAt, slotPos, transferRowAt } from '../../../src/packs/rop1/ui/native-menu.js';
+import { describeInventory, mountInventory, mountTransfer } from '../../../src/packs/rop1/ui/panels.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
@@ -390,7 +390,7 @@ test('queued intents need session, epoch AND revision; unchanged commits once', 
 // ---- action-confirm facades on a live session ----
 
 test('openTransferSlot yields [type,slot,-1] and cancel retains it', async () => {
-  const pa = await import("../../../src/game/player-actions.js");
+  const pa = await import("../../../src/packs/rop1/core/player-actions.js");
   const session = liveSessionWith([0]);
   const opened = pa.openTransferSlot(session, 0);
   assert.deepEqual([opened.slot, opened.type], [0, 0]);
@@ -403,7 +403,7 @@ test('openTransferSlot yields [type,slot,-1] and cancel retains it', async () =>
 });
 
 test('armCombineSlot clears the tuple; clearMenuTuple resets all three', async () => {
-  const pa = await import("../../../src/game/player-actions.js");
+  const pa = await import("../../../src/packs/rop1/core/player-actions.js");
   const session = liveSessionWith([1, 2]);
   pa.pickUseSlot(session, 0);
   assert.deepEqual([...session.game.useData], [1, 0, 0]);
@@ -661,7 +661,7 @@ test('describeInventory still surfaces exact slot-ordered content', () => {
 });
 
 test('shadow paints all 86 inclusive opaque pixels as one integer raster', async () => {
-  const { paintNativeMenu } = await import("../../../src/render/native-menu.js");
+  const { paintNativeMenu } = await import("../../../src/packs/rop1/render/native-menu.js");
   const calls = [];
   const ctx = {
     save() {}, restore() {},

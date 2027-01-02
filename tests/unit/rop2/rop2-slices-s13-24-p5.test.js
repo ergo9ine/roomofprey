@@ -1,7 +1,7 @@
 // Consolidated unit suite (13 source files): tests/unit/rop2/rop2-slices-s13-24-p5.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { initUseData, setSwitchEvent } from '../../../src/game/state.js';
+import { initUseData, setSwitchEvent } from '../../../src/platform/classic/state.js';
 import { createRoP2Boot, rop2DialoguePageView } from '../../../src/packs/rop2/host/boot.js';
 import { getRoP2FrameSliceMs, installRoP2DefaultFrameRate, installRoP2MenuFrameRate, installRoP2NetFrameRate, restoreRoP2DefaultFrameSliceMs, setRoP2DefaultFrameSliceMs, setRoP2FrameSliceMs } from '../../../src/packs/rop2/core/cadence.js';
 import { cursorHandoffRescanRoP2 as realCursorHandoffRescanRoP2, cursorInitRoP2, resolveWorldTapRoP2, ROP2_DIR, ROP2_EDGE_NONE, ROP2_EVENT_NONE, rop2MapViewRect, worldToScreenRoP2 } from '../../../src/packs/rop2/core/cursor.js';
@@ -21,7 +21,7 @@ import { createRoP2KeyLatch, ROP2_GF_DEFERRED_KEYS, ROP2_NOKEY, rop2GameFrameKey
 import { ROP2_KEY, rop2BrowserKeyIntent, rop2KeyIntent, rop2NativeKeyForBrowserKey } from '../../../src/packs/rop2/ui/keys.js';
 import { createRoP2NativeMenu, resolveRoP2MenuAction } from '../../../src/packs/rop2/ui/menu.js';
 import { saveFlowGate, saveFlowSelect, saveFlowTick } from '../../../src/packs/rop2/ui/secondary.js';
-import { isPointInRoP2Zone, ROP2_HUD_DESCRIPTOR } from '../../../src/render/native-hud.js';
+import { isPointInRoP2Zone, ROP2_HUD_DESCRIPTOR } from '../../../src/platform/classic/native-hud.js';
 import { loadManifest } from '../../../src/resources/assets.js';
 import { FakeContext } from '../../helpers/dom-canvas-stub.js';
 import { buildHostHarness } from '../../helpers/rop2-host-test-harness.js';

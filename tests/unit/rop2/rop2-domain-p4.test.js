@@ -19,7 +19,7 @@ async function withStrictOriginalRoP2Async(fn) {
   }
 }
 import { getGamePack, getPackOrientation, ROP1_PACK, ROP2_PACK, ROP3_PACK, SERIES_PACKS, setActiveGamePack } from '../../../src/game/registry.js';
-import { getSwitchEvent, getSwitchKeyword, INVENTORY_MAX_SLOTS, setSwitchKeyword } from '../../../src/game/state.js';
+import { getSwitchEvent, getSwitchKeyword, INVENTORY_MAX_SLOTS, setSwitchKeyword } from '../../../src/platform/classic/state.js';
 import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
 import { executeRoP2MenuIntent, loadRop2MenuArt, renderRoP2MenuFrame, rop2MenuScheduledStep } from '../../../src/packs/rop2/host/menus.js';
 import { applyRoP2OptionIntents } from '../../../src/packs/rop2/host/options.js';
@@ -48,8 +48,8 @@ import { activeScreenOrientation, isOrientationLockHeld, lockActiveOrientation, 
 import { installRop1InputRouterLane } from '../../../src/packs/rop1/host/input-router.js';
 import { clampTouchToFrame, createRop1HostContextBase, isPrimaryPointerButton } from '../../../src/packs/rop1/host/state.js';
 import { eventLogicalPoint } from '../../../src/packs/rop1/host/world-input.js';
-import { composeKoreanGlyphBytes, createBitmapFont, KS_COUNT, KS_LEAD_MAX, KS_LEAD_MIN, KS_TRAIL_MAX, KS_TRAIL_MIN, ksIndexForPair } from '../../../src/render/font.js';
-import { hitTestRoP2IdleBottom } from '../../../src/render/native-hud.js';
+import { composeKoreanGlyphBytes, createBitmapFont, KS_COUNT, KS_LEAD_MAX, KS_LEAD_MIN, KS_TRAIL_MAX, KS_TRAIL_MIN, ksIndexForPair } from '../../../src/platform/classic/font.js';
+import { hitTestRoP2IdleBottom } from '../../../src/platform/classic/native-hud.js';
 import { decodeStaged, makeSoftwareCanvas, pixelAt } from '../../helpers/rop2-pixel-oracle.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

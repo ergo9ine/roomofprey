@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { setSwitchEvent } from '../../../src/game/state.js';
+import { setSwitchEvent } from '../../../src/platform/classic/state.js';
 import { createRoP4PatchPolicy } from '../../../src/packs/rop4/core/patches/policy.js';
 import { decodeRoP4Function } from '../../../src/packs/rop4/core/scenario.js';
 import { RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';

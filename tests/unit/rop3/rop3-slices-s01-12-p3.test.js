@@ -7,7 +7,7 @@ import { createRoP3PlayClock, playtimePauseRoP3 } from '../../../src/packs/rop3/
 import { paintRoP3HfPage, paintRoP3HfText } from '../../../src/packs/rop3/render/mainmenu.js';
 import { drawRoP3Page, layoutRoP3Text } from '../../../src/packs/rop3/render/text.js';
 import { createRoP3RunDriver, createRoP3TitleAdapter } from '../../../src/packs/rop3/ui/index.js';
-import { createBitmapFont } from '../../../src/render/font.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import { bootPack3 as __imp_0_bootPack3 } from '../../helpers/rop3-boot-fixture.js';
 import { createRop3HostContext } from '../../helpers/rop3-host-test-harness.js';
 import { reachPregameLeaf } from '../../helpers/rop3-s07-pregame-route.js';

@@ -1,8 +1,8 @@
 // Consolidated unit suite (2 source files): tests/unit/rop1/rop1-browser-p4.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { canStartNewCycle, createProfile, setSwitchEndOn } from '../../../src/game/profile.js';
-import { GameSession } from '../../../src/game/vm.js';
+import { canStartNewCycle, createProfile, setSwitchEndOn } from '../../../src/platform/classic/profile.js';
+import { GameSession } from '../../../src/packs/rop1/core/vm.js';
 import {
   createRop1FlatView,
   createRop1HostContext,
@@ -72,8 +72,8 @@ function __restoreGlobals(snap) {
 
 function buildHarnessModule() {
   return `
-import { createNativeMenu } from '/src/ui/native-menu.js';
-import * as secondaryModel from '/src/ui/native-secondary-menu.js';
+import { createNativeMenu } from '/src/packs/rop1/ui/native-menu.js';
+import * as secondaryModel from '/src/packs/rop1/ui/native-secondary-menu.js';
 import { createRop1HostContextBase } from '/src/packs/rop1/host/state.js';
 import { installRop1ChromeFrameLane } from '/src/packs/rop1/host/chrome-frame.js';
 import { installRop1MenusSecondaryLane } from '/src/packs/rop1/host/menus-secondary.js';

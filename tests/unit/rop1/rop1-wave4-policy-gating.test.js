@@ -6,12 +6,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 
-import { savePopupArmedTuple } from '../../../src/game/player-actions.js';
-import { createMiniGameController } from '../../../src/minigames/controller.js';
-import { MiniGameSession } from '../../../src/minigames/session.js';
+import { savePopupArmedTuple } from '../../../src/packs/rop1/core/player-actions.js';
+import { createMiniGameController } from '../../../src/packs/rop1/minigames/controller.js';
+import { MiniGameSession } from '../../../src/packs/rop1/minigames/session.js';
 import { createPatchPolicy } from '../../../src/platform/contracts/patch-policy.js';
 import { chooseTitleCheckpoint } from '../../../src/packs/rop1/host/title-front.js';
-import { QUICK_SLOT, createEnvelope, slotKey } from '../../../src/storage/saves.js';
+import { QUICK_SLOT, createEnvelope, slotKey } from '../../../src/packs/rop1/core/saves.js';
 import { createRop1HostContext, disposeRop1HostContext } from '../../helpers/rop1-host-test-harness.js';
 
 const ROOT = path.resolve(import.meta.dirname, '../../..');

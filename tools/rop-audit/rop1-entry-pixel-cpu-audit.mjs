@@ -73,7 +73,7 @@ export async function compareEntryGroup(root, native, ids, frameCount, imageDir,
     // The shared host now builds the modular Pack-1 lanes directly, so the
     // room-title floor badge, banner text and dialogue reveal owners are the
     // real lane methods; only the minimap table binding is explicit here.
-    const minimap = await import(pathToFileURL(resolve(root, 'src/game/minimap.js')).href);
+    const minimap = await import(pathToFileURL(resolve(root, 'src/platform/classic/minimap.js')).href);
     host.c.minimapAddress = minimap.minimapAddress;
     // The shared scene harness normally stops before C0. Restore the real VM
     // methods for this separate normal-entry audit; do not change game files.

@@ -1,11 +1,11 @@
 // Consolidated unit suite (7 source files): tests/unit/rop1/rop1-browser-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { hitTestHudBottom } from '../../../src/render/native-hud.js';
-import { rop1DisplayGeometry, rop1DisplayPoint } from '../../../src/render/rop1-display.js';
-import { createBusyFrame } from '../../../src/ui/busy-frame.js';
-import { logicalPointForEvent } from '../../../src/ui/native-overlay-scale.js';
-import { createOptionsMenu, mountCharacterList, mountKeywordMenu, mountOptionsMenu, mountQuitMenu, optionsTouch } from '../../../src/ui/native-secondary-menu.js';
+import { hitTestHudBottom } from '../../../src/platform/classic/native-hud.js';
+import { rop1DisplayGeometry, rop1DisplayPoint } from '../../../src/platform/classic/rop1-display.js';
+import { createBusyFrame } from '../../../src/packs/rop1/ui/busy-frame.js';
+import { logicalPointForEvent } from '../../../src/packs/rop1/ui/native-overlay-scale.js';
+import { createOptionsMenu, mountCharacterList, mountKeywordMenu, mountOptionsMenu, mountQuitMenu, optionsTouch } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
 import { createProductionDryGame } from '../../helpers/rop1-s13-prod-browser.js';
 import { createS14Browser, listenS14Server } from '../../helpers/rop1-s14-browser.js';
 import { inputBrowser, startGame } from '../../helpers/rop1-s22-browser.js';
@@ -111,7 +111,7 @@ test('S22-01 Pack-1 host mounts the drawing plane at the truncated integer margi
     for (const [width, height] of [[391, 845], [288, 600], [845, 391]]) {
       await page.setViewportSize({ width, height });
       const origin = await page.evaluate(async ({ width, height }) => {
-        const { rop1DisplayGeometry } = await import('/src/render/rop1-display.js');
+        const { rop1DisplayGeometry } = await import('/src/platform/classic/rop1-display.js');
         const geometry = rop1DisplayGeometry(width, height);
         return { left: geometry.drawX, top: geometry.drawY };
       }, { width, height });
@@ -1180,8 +1180,8 @@ test('S08-R3-04: real DPR3 option hit boxes use the canvas adapter, including no
     // the truncated margin; inside clicks are unchanged (still in-row).
     for (const [phase, outsideY, insideY, expectedY] of [['ingame', 872, 880, 117], ['nogame', 1040, 1048, 151]]) {
       await page.evaluate(async phase => {
-        const d = await import('/src/render/rop1-display.js');
-        const m = await import('/src/ui/native-secondary-menu.js');
+        const d = await import('/src/platform/classic/rop1-display.js');
+        const m = await import('/src/packs/rop1/ui/native-secondary-menu.js');
         const g = d.rop1DisplayGeometry(1179, 2556);
         Object.assign(globalThis.document.querySelector('.frame-wrap').style, { left: `${g.drawX / 3}px`, top: `${g.drawY / 3}px`,
           width: `${240 * g.scale / 3}px`, height: `${400 * g.scale / 3}px` });
@@ -1205,9 +1205,9 @@ test('S08-R3-04: real DPR3 option hit boxes use the canvas adapter, including no
     // Title, Help and Network share the same helper but install their own
     // DOWN latches. Exercise the mounted handlers, not just the helper.
     const routes = await page.evaluate(async () => {
-      const s = await import('/src/ui/native-secondary-menu.js');
-      const t = await import('/src/ui/native-title-menu.js');
-      const n = await import('/src/ui/native-network-menu.js');
+      const s = await import('/src/packs/rop1/ui/native-secondary-menu.js');
+      const t = await import('/src/packs/rop1/ui/native-title-menu.js');
+      const n = await import('/src/packs/rop1/ui/native-network-menu.js');
       const layer = globalThis.document.getElementById('secondary-menu-layer');
       const result = [];
       const down = () => layer.querySelector('button').dispatchEvent(new globalThis.PointerEvent('pointerdown', {
@@ -1243,8 +1243,8 @@ test('S08-R3-04: real DPR3 option hit boxes use the canvas adapter, including no
     await recipientPage.route('http://projection.test/**', serve);
     await recipientPage.goto('http://projection.test/');
     await recipientPage.evaluate(async () => {
-      const d = await import('/src/render/rop1-display.js');
-      const m = await import('/src/ui/native-menu.js');
+      const d = await import('/src/platform/classic/rop1-display.js');
+      const m = await import('/src/packs/rop1/ui/native-menu.js');
       const g = d.rop1DisplayGeometry(1001, 700);
       Object.assign(globalThis.document.querySelector('.frame-wrap').style,
         { left: '290px', top: '0px', width: '420px', height: '700px' });

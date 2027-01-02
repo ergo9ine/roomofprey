@@ -286,7 +286,7 @@ export async function runCursorAudit(root, { measureSource = true } = {}) {
     'rop1-audio-fast-audit.mjs', 'rop1-minigame-fast-audit.mjs', 'source-fingerprint.mjs'].map(f => resolve(HERE, f))];
   const hashes = files.map(f => sha(readFileSync(f)));
   const proof = readCursorContract(readFileSync(resolve(root, '.analysis/rop4/native/libroomofprey1.arm32'))), corpus = readCursorCorpus(root);
-  const [core, opening, playerActions, script, nativeCursor] = await Promise.all(['src/game/vm.js', 'src/game/opening.js', 'src/game/player-actions.js', 'src/game/script.js', 'src/render/native-cursor.js']
+  const [core, opening, playerActions, script, nativeCursor] = await Promise.all(['src/packs/rop1/core/vm.js', 'src/platform/classic/opening.js', 'src/packs/rop1/core/player-actions.js', 'src/platform/classic/script.js', 'src/packs/rop1/render/native-cursor.js']
     .map(f => import(pathToFileURL(resolve(root, f)).href)));
   const actions = { ...playerActions, describeCursor: nativeCursor.describeCursor };
   const hostModules = await loadRop1AuditHostModules(root);

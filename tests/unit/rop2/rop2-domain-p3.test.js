@@ -41,7 +41,7 @@ import { createRoP2TitleAdapter as __imp_13_createRoP2TitleAdapter } from '../..
 import { saveFlowSelect, saveFlowTick } from '../../../src/packs/rop2/ui/secondary.js';
 import { alphaFraction, assertAlphaPct } from '../../../src/platform/primitives/alpha-domains.js';
 import { makeFrameClock } from '../../../src/platform/primitives/frame-clock.js';
-import { composeKoreanGlyphBytes, createBitmapFont, KS_COUNT, KS_LEAD_MAX, KS_LEAD_MIN, KS_TRAIL_MAX, KS_TRAIL_MIN, ksIndexForPair } from '../../../src/render/font.js';
+import { composeKoreanGlyphBytes, createBitmapFont, KS_COUNT, KS_LEAD_MAX, KS_LEAD_MIN, KS_TRAIL_MAX, KS_TRAIL_MIN, ksIndexForPair } from '../../../src/platform/classic/font.js';
 import { cases } from '../../headless/cases.mjs';
 import { ROP2_PROFILE_KEY } from '../../headless/rop2-ending-driver.mjs';
 import { ROP2_BATCH1_ENDINGS, ROP2_ENDING_ROUTES } from '../../headless/rop2-ending-routes-data.mjs';

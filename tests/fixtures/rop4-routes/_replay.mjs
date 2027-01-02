@@ -53,10 +53,10 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { loadRoP4Scenario, decodeRoP4Function } from '../../../src/packs/rop4/core/scenario.js';
 import { RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { TRIGGER_ENTRY } from '../../../src/game/vm.js';
-import { getSwitchEnd } from '../../../src/game/profile.js';
+import { TRIGGER_ENTRY } from '../../../src/packs/rop1/core/vm.js';
+import { getSwitchEnd } from '../../../src/platform/classic/profile.js';
 import { ROP4_ENDING_LAYOUT, setSwitchSelect4 } from '../../../src/packs/rop4/core/state.js';
-import { setSwitchEvent } from '../../../src/game/state.js';
+import { setSwitchEvent } from '../../../src/platform/classic/state.js';
 import { gainItem4, selectItem4 } from '../../../src/packs/rop4/core/inventory.js';
 
 const ROUTE_DIR = fileURLToPath(new URL('.', import.meta.url));

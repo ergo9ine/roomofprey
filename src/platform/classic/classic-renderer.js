@@ -18,9 +18,9 @@
  */
 
 import { applyAnchor } from '../primitives/anchors.js';
-import { validateInvertCount } from '../../render/background.js';
-import { ROP1_HUD_DESCRIPTOR, validateHudAssets } from '../../render/native-hud.js';
-import { viewportGeometry } from '../../render/viewport.js';
+import { validateInvertCount } from './background.js';
+import { ROP1_HUD_DESCRIPTOR, validateHudAssets } from './native-hud.js';
+import { viewportGeometry } from './viewport.js';
 import { AssetStore565 } from '../render565/asset-store.js';
 import { executeDrawList } from '../render565/draw-list.js';
 import {

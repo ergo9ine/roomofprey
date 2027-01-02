@@ -44,7 +44,7 @@ import {
   getProfileSkill,
   getUiText,
 } from '../../../resources/catalogs.js';
-import { isUnconfirmedChoiceSnapshot, shortMenuLeafFor } from '../../../game/native-choice-host.js';
+import { isUnconfirmedChoiceSnapshot, shortMenuLeafFor } from '../core/native-choice-host.js';
 import {
   armCombineSlot,
   clearMenuTuple,
@@ -61,10 +61,10 @@ import {
   savePopupArmedTuple,
   transferItemTo,
   unlockedCharacters,
-} from '../../../game/player-actions.js';
-import { GameHaltError } from '../../../game/vm.js';
-import { paintNativeAlphaRect } from '../../../render/native-alpha.js';
-import { drawLaidOutPage, layoutText } from '../../../render/text.js';
+} from '../core/player-actions.js';
+import { GameHaltError } from '../core/vm.js';
+import { paintNativeAlphaRect } from '../../../platform/classic/native-alpha.js';
+import { drawLaidOutPage, layoutText } from '../../../platform/classic/text.js';
 import { directionParts } from '../../../resources/sprites.js';
 import {
   NATIVE_MENU,
@@ -78,21 +78,21 @@ import {
   resolveMenuAction,
   slotAt,
   slotPos,
-} from '../../../ui/native-menu.js';
+} from '../ui/native-menu.js';
 import {
   describeNativeMenuDraw,
   paintNativeMenu,
   validateNativeMenuAssets,
-} from '../../../render/native-menu.js';
+} from '../render/native-menu.js';
 import {
   commonNoticeFrame,
   describeCommonNoticeDraw,
   paintCommonNotice,
-} from '../../../render/native-common-notice.js';
+} from '../render/native-common-notice.js';
 import {
   describeAcquisitionDraw,
-} from '../../../ui/native-acquisition.js';
-import { acquisitionFramePhase, paintAcquisition } from '../../../render/native-acquisition.js';
+} from '../ui/native-acquisition.js';
+import { acquisitionFramePhase, paintAcquisition } from '../render/native-acquisition.js';
 import {
   advanceOwner,
   buildCharacterRows,
@@ -128,7 +128,7 @@ import {
   quitTouch,
   restampState,
   scrollBarHalfRects,
-} from '../../../ui/native-secondary-menu.js';
+} from '../ui/native-secondary-menu.js';
 import {
   characterDetailPlan,
   characterListPlan,
@@ -139,7 +139,7 @@ import {
   optionsPlan,
   paintPlan,
   quitMenuPlan,
-} from '../../../render/native-secondary-menu.js';
+} from '../render/native-secondary-menu.js';
 import {
   buildCharacterOverviewOps,
   buildKeywordOverviewOps,
@@ -152,7 +152,7 @@ import {
   paintOverviewPreview,
   secondaryTabIconDecision,
   validateOverviewArt,
-} from '../../../render/native-menu-overview.js';
+} from '../render/native-menu-overview.js';
 import {
   acquisitionToDrawList,
   commonNoticeToDrawList,

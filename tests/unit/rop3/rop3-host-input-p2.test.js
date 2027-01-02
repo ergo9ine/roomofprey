@@ -1587,7 +1587,7 @@ test('S22-02: pack-3 DOWN, MOVE and UP use the float32 full-surface point', asyn
   assert.equal(cssX, 125);
   const canvas = stageCanvas();
   try {
-    const { attachRop3Display } = await import("../../../src/render/rop1-display.js");
+    const { attachRop3Display } = await import("../../../src/platform/classic/rop1-display.js");
     assert.ok(attachRop3Display(canvas));
     assert.equal(typeof canvas.rop3DisplayPoint, 'function');
   } catch (error) {
@@ -1624,7 +1624,7 @@ test('S22-02: a pack-3 canvas without the presenter keeps the CSS quad floor', a
 // stuOnEvent 0x8fc5c on shipped td/T_D_IG page 1: physical (52, 3) maps to
 // guest (29, 2), hitting inventory left-arrow act 15000 ([0, 30) x [2, 45)).
 test('S22-02: DEX float32 touch margins stay separate from ARM64 FMADD draw margins on shipped IG page 1', async () => {
-  const { rop3DisplayGeometry, attachRop3Display } = await import("../../../src/render/rop1-display.js");
+  const { rop3DisplayGeometry, attachRop3Display } = await import("../../../src/platform/classic/rop1-display.js");
   const shell = JSON.parse(fs.readFileSync(new URL('../public/assets3/shell-records.json', __TESTS_URL), 'utf8'));
   const layouts = loadTouchLayouts(shell);
   const stu = createRoP3Stu();

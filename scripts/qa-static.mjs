@@ -248,7 +248,7 @@ async function phaseBootJson() {
       import('../src/resources/sprites.js'),
       import('../src/resources/catalogs.js'),
       import('../src/resources/linked-text.js'),
-      import('../src/render/font.js'),
+      import('../src/platform/classic/font.js'),
     ]);
     const manifest = loadManifest(loaded['manifest.json'], { base: '/' });
     const maps = loadMaps(loaded['maps.json']);
@@ -784,16 +784,7 @@ function phaseArchitecture(espree, opts) {
   };
 }
 
-// ---- asset graph integrity (alias-aware, extraction-honest) ----
-async function phaseAssets(ctx) {
-  if (!ctx) { phases.assets = 'blocked'; return; }
-  const { manifest, maps, catalogs } = ctx;
-  const pad2 = (id) => String(id).padStart(2, '0');
-  const { resolveInitialBg } = await import('../src/resources/maps.js');
-  const names = manifest.recordByName;
-  // Map backgrounds: validate the RESOLVED raw record only. The absent
-  // literal mt/_IMG_M_23 (and any alias literal) is never a finding while
-  // its INITIAL_BG_RESOLUTION alias is valid — native loads raw 18 there.
+function checkMapAssets(maps, names, resolveInitialBg, pad2) {
   for (const [id, map] of maps) {
     const resolved = resolveInitialBg(map.imageId);
     const rawName = `mt/_IMG_M_${pad2(resolved.raw)}`;
@@ -801,15 +792,12 @@ async function phaseAssets(ctx) {
       fail('assets', 'missing-background', `maps.json#${id}`,
         `map ${id} imageId ${map.imageId} resolves to raw ${resolved.raw} but ${rawName} is absent from the manifest`);
     }
-    // Doors: index-range only. Native object-art pairing is UNPROVEN
-    // (artProven false by design); absent door bitmaps are never findings.
+    const list = map.imageResources || [];
     for (const [index, door] of (map.doors || []).entries()) {
-      const list = map.imageResources || [];
       if (!Number.isInteger(door.resourceIndex) || door.resourceIndex < 0 || door.resourceIndex >= list.length) {
         fail('assets', 'bad-door-index', `maps.json#${id}`, `door ${index} resourceIndex ${door.resourceIndex} outside imageResources`);
       }
     }
-    // Sprites: global ids must be listed AND resolve to manifest records.
     for (const sprite of map.sprites || []) {
       if (!map.spriteResources.includes(sprite.resourceId)) {
         fail('assets', 'unlisted-sprite', `maps.json#${id}`, `sprite resourceId ${sprite.resourceId} not listed in spriteResources`);
@@ -820,29 +808,28 @@ async function phaseAssets(ctx) {
       }
     }
   }
-  // Manifest media files must physically exist (extracted assets present).
+}
+
+function checkManifestMedia(rawManifest) {
   const mediaSrcs = new Set();
-  for (const image of ctx.raw['manifest.json'].images || []) {
-    if (typeof image.src === 'string' && image.src.startsWith('/')) mediaSrcs.add(image.src);
-  }
-  for (const audio of ctx.raw['manifest.json'].audio || []) {
-    if (typeof audio?.src === 'string' && audio.src.startsWith('/')) mediaSrcs.add(audio.src);
+  for (const entry of [...(rawManifest.images || []), ...(rawManifest.audio || [])]) {
+    if (typeof entry?.src === 'string' && entry.src.startsWith('/')) mediaSrcs.add(entry.src);
   }
   for (const src of mediaSrcs) {
-    const abs = join(ROOT, 'public', src.slice(1));
-    if (!existsSync(abs)) {
+    if (!existsSync(join(ROOT, 'public', src.slice(1)))) {
       fail('assets', 'missing-extracted-asset', `public${src}`,
         `manifest media public${src} not on disk. ${EXTRACT_HELP}`);
     }
   }
-  // Catalog/RTGM references actually consumed by the player facade:
-  // every numeric getUiText id in player-actions.js + keyword category labels.
+}
+
+function checkPlayerActionUiRefs(catalogs) {
   const rtgmCount = catalogs.rtgm.entries.length;
-  const paCode = readFileSync(join(ROOT, 'src', 'game', 'player-actions.js'), 'utf8');
+  const paCode = readFileSync(join(ROOT, 'src', 'packs', 'rop1', 'core', 'player-actions.js'), 'utf8');
   const usedUiIds = new Set([...paCode.matchAll(/getUiText\(\s*catalogs\s*,\s*(\d+)\s*\)/g)].map((m) => Number(m[1])));
   for (const id of usedUiIds) {
     if (!Number.isInteger(id) || id < 0 || id >= rtgmCount) {
-      fail('assets', 'bad-rtgm-ref', 'src/game/player-actions.js', `getUiText id ${id} outside rtgm 0..${rtgmCount - 1}`);
+      fail('assets', 'bad-rtgm-ref', 'src/packs/rop1/core/player-actions.js', `getUiText id ${id} outside rtgm 0..${rtgmCount - 1}`);
     }
   }
   for (const row of catalogs.groups['6'].rows) {
@@ -851,6 +838,19 @@ async function phaseAssets(ctx) {
       fail('assets', 'bad-rtgm-ref', 'catalogs:group6', `keyword category ${row.category} needs rtgm ${label}, count is ${rtgmCount}`);
     }
   }
+}
+
+// ---- asset graph integrity (alias-aware, extraction-honest) ----
+async function phaseAssets(ctx) {
+  if (!ctx) { phases.assets = 'blocked'; return; }
+  const { manifest, maps, catalogs } = ctx;
+  const pad2 = (id) => String(id).padStart(2, '0');
+  const { resolveInitialBg } = await import('../src/resources/maps.js');
+  // Map backgrounds: validate the RESOLVED raw record only (alias-aware).
+  // Doors: index-range only (native object-art pairing is unproven by design).
+  checkMapAssets(maps, manifest.recordByName, resolveInitialBg, pad2);
+  checkManifestMedia(ctx.raw['manifest.json']);
+  checkPlayerActionUiRefs(catalogs);
   if (!phases.assets) phases.assets = findings.some((f) => f.phase === 'assets') ? 'fail' : 'pass';
 }
 

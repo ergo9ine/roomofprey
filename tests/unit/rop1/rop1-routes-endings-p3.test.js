@@ -1,7 +1,7 @@
 // Consolidated unit suite (5 source files): tests/unit/rop1/rop1-routes-endings-p3.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { validateEndingEvidence } from '../../../scripts/qa-headless.mjs';
-import { createNativeGameOver } from '../../../src/ui/native-gameover.js';
+import { createNativeGameOver } from '../../../src/packs/rop1/ui/native-gameover.js';
 import { cases } from '../../headless/cases.mjs';
 import { ENDING1_ROUTE } from '../../headless/fresh-ending1-data.mjs';
 import { runEnding1Steps, runFreshEnding1, selectEnding1Steps } from '../../headless/fresh-ending1-driver.mjs';

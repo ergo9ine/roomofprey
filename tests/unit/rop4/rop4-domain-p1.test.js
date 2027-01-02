@@ -1,6 +1,6 @@
 // Consolidated unit suite (16 source files): tests/unit/rop4/rop4-domain-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { getSwitchEvent } from '../../../src/game/state.js';
+import { getSwitchEvent } from '../../../src/platform/classic/state.js';
 import { rop4MapIdOfSystemAsset } from '../../../src/packs/rop4/host/boot.js';
 import { condFuncRefs, reachableTransitions, resolveEvtIdx } from '../../../src/packs/rop4/core/events.js';
 import { tapAction4 } from '../../../src/packs/rop4/core/input.js';

@@ -17,7 +17,7 @@ import {
   titleBannerPlan,
   validateMinimapCancelArt,
 } from '../../../src/packs/rop1/render/scene-plan.js';
-import { viewportGeometry } from '../../../src/render/viewport.js';
+import { viewportGeometry } from '../../../src/platform/classic/viewport.js';
 
 const img = (id, width = 10, height = 10) => ({ id, width, height });
 const fontStub = { measureLine: (text) => ({ width: String(text).length * 10 }) };

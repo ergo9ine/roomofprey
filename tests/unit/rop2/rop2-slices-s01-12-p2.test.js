@@ -1,7 +1,7 @@
 // Consolidated unit suite (12 source files): tests/unit/rop2/rop2-slices-s01-12-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { getSwitchEvent } from '../../../src/game/state.js';
+import { getSwitchEvent } from '../../../src/platform/classic/state.js';
 import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
 import { restoreRoP2DefaultFrameSliceMs } from '../../../src/packs/rop2/core/cadence.js';
 import { cursorInitRoP2, rop2MapViewRect } from '../../../src/packs/rop2/core/cursor.js';
@@ -14,7 +14,7 @@ import { createRoP2SavesAdapter, projectRoP2RunRecord } from '../../../src/packs
 import { createRoP2SelectAdapter } from '../../../src/packs/rop2/ui/host/select.js';
 import { createRoP2KeyLatch, rop2GameFrameKeyPressed, rop2SetTouchPoint } from '../../../src/packs/rop2/ui/key-latch.js';
 import { createRoP2NativeMenu } from '../../../src/packs/rop2/ui/menu.js';
-import { ROP2_HUD_DESCRIPTOR } from '../../../src/render/native-hud.js';
+import { ROP2_HUD_DESCRIPTOR } from '../../../src/platform/classic/native-hud.js';
 import { loadManifest } from '../../../src/resources/assets.js';
 import { createRop2FrameLoopHost, rop2FoldSelectTimerWall } from '../../../src/packs/rop2/host/frame-loop.js';
 import { createRop2InputRouterHost } from '../../../src/packs/rop2/host/input-router.js';
@@ -2934,8 +2934,8 @@ test('S03-01 Room 0 post-intro presentation normalizes RGB565 channels (0x18c5 -
 
     const out = await page.evaluate(async () => {
       const { Renderer } = await import('/tests/helpers/legacy-canvas2d-renderer.js');
-      const { attachRop2Display } = await import('/src/render/rop1-display.js');
-      const { nativeNearestSurfaceFor } = await import('/src/render/native-presentation.js');
+      const { attachRop2Display } = await import('/src/platform/classic/rop1-display.js');
+      const { nativeNearestSurfaceFor } = await import('/src/packs/rop1/render/native-presentation.js');
       const { createRoP2Boot } = await import('/src/packs/rop2/host/boot.js');
 
       const canvas = globalThis.document.getElementById('game');

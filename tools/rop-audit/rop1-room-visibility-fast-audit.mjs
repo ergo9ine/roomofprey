@@ -366,7 +366,7 @@ export function censusClipMargins(m, corpus, proof) {
 }
 
 export async function replayClipRows(root, m, host, margins) {
-  const hud = await import(pathToFileURL(resolve(root, 'src/render/native-hud.js')).href), rows = [];
+  const hud = await import(pathToFileURL(resolve(root, 'src/platform/classic/native-hud.js')).href), rows = [];
   for (const input of margins.rows.filter(r => !r.special_GM_path && r.unmasked_inner_margin_pixels > 0)) {
     const map = m.mapsJson.maps.find(x => x.id === input.map), s = new m.core.GameSession(m.originalContext);
     // Static original placement/frame, isolated from unrelated script effects.
@@ -393,7 +393,7 @@ export async function replayOriginalMap20(root, m, host, margins, corpus) {
   const s = new m.core.GameSession(m.originalContext); s.enterMap(20); let steps = 0;
   while (s.wait && steps < 2000) { stepNpcScene(s); steps++; }
   assert.ok(steps < 2000); assert.equal(s.mapId, 20); assert.equal(s.wait, null); assert.equal(s.error, null);
-  const snap = s.snapshot(), hud = await import(pathToFileURL(resolve(root, 'src/render/native-hud.js')).href);
+  const snap = s.snapshot(), hud = await import(pathToFileURL(resolve(root, 'src/platform/classic/native-hud.js')).href);
   const { ctx } = makeRoomHost(host, m); Object.assign(ctx, hud, { session: s, maps: s.mapsById, imageDimensions: m.originalContext.imageDimensions });
   const scene = ctx.buildSceneState(snap), paint = await recordVisibilityPaint(m, scene), witness = margins.rows.find(r => r.map === 20 && r.index === 6 && r.sequence === 0);
   assert.ok(witness); assert.equal(snap.spriteMotions[6] ?? 0, 0); assert.equal(snap.objShow['5:6'] ?? true, true);

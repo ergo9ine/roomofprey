@@ -993,7 +993,7 @@ export async function runFastAudit(root, { measureSource = true } = {}) {
   const native = readReviewedNative(readFileSync(resolve(root, NATIVE_PATH)));
   AUDITED_ROOTS.add(root);
   const [core, assets, decoder] = await Promise.all([
-    'src/game/vm.js', 'src/resources/assets.js', 'src/game/script.js',
+    'src/packs/rop1/core/vm.js', 'src/resources/assets.js', 'src/platform/classic/script.js',
   ].map((file) => import(pathToFileURL(resolve(root, file)).href)));
   const hostModules = await loadRop1AuditHostModules(root);
   const host = extractHostFunctions(readRop1HostSources(root));

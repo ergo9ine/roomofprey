@@ -28,9 +28,9 @@ import {
   failureTextFor,
   instructionFor,
   successTextFor,
-} from '../../../src/minigames/constants.js';
-import { layoutMiniPopupText, paintMiniPopup } from '../../../src/minigames/popup.js';
-import { loadPngImage } from '../../../src/minigames/view.js';
+} from '../../../src/packs/rop1/minigames/constants.js';
+import { layoutMiniPopupText, paintMiniPopup } from '../../../src/packs/rop1/minigames/popup.js';
+import { loadPngImage } from '../../../src/packs/rop1/minigames/view.js';
 import {
   createPatchPolicy,
   setActivePatchPolicy,

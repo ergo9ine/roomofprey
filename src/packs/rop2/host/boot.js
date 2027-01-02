@@ -10,7 +10,7 @@
  * `src/game/rop2/minigames/` family modules, and exposes the `content.json`
  * catalogs to the notebook/item menu.
  *
- * Everything is pack-scoped: game 1's render/text/menu path (`src/render/scene.js`,
+ * Everything is pack-scoped: game 1's render/text/menu path (`src/platform/classic/scene.js`,
  * `text.js`, `font.js` data) and Pack 1's VM are untouched and byte-identical;
  * this module only REUSES the generic `createBitmapFont`/`Renderer` primitives with
  * RoP2's own data. Nothing is fabricated: sprite frames come from parsed wire bytes,
@@ -22,7 +22,7 @@ import { loadRoP2Scenario, backgroundName, objectImageName } from '../core/scena
 import { loadRoP2Sprites } from '../resources/sprites.js';
 import { loadRoP2Content } from '../resources/catalogs.js';
 import { decodeRoP2Font } from '../render/font.js';
-import { createBitmapFont } from '../../../render/font.js';
+import { createBitmapFont } from '../../../platform/classic/font.js';
 import { planRoomSprites, createRoP2FgiState, planRoP2FgiFrame, ROP2_FGI } from '../render/room.js';
 import { rop2SkyHoldByte } from '../core/sky.js';
 import { layoutRoP2Text, drawRoP2Page, rope2DialoguePage, LINE_HEIGHT as ROP2_LINE_PITCH, rop2TextBoxWrapWidth, ROP2_TEXTBOX_SHEET, ROP2_TEXTBOX_MARKER, rop2GlyphInk } from '../render/text.js';
@@ -33,15 +33,15 @@ import { RoP2GameSession } from '../core/vm.js';
 import { applyRoP2Patch } from '../core/patches/policy.js';
 import { createMiniGame, stepMiniGame, renderMiniGame, describeSlot, SUC_SWITCH, FAIL_SWITCH, KEY } from '../core/minigames/index.js';
 import { ROP2_PACK } from '../../../game/packs/rop2-pack.js';
-import { getSwitchEvent } from '../../../game/state.js';
+import { getSwitchEvent } from '../../../platform/classic/state.js';
 import { LOGICAL_WIDTH, LOGICAL_HEIGHT } from '../../../resources/maps.js';
 import {
   ROP2_HUD_DESCRIPTOR, rop2HudBandFill, rop2HudMenuLabelAt, rop2HudQuickRow, ROP2_HUD_SPACE_STRIP, rop2HudDrawUIPlan,
   ROP2_HUD_SITU, createRoP2SituState, rop2SituSetDraw, rop2SituCheck, rop2SituDrawPlan,
   ROP2_HUD_ACTOR_BADGE, rop2ActorBadgePlan,
-} from '../../../render/native-hud.js';
+} from '../../../platform/classic/native-hud.js';
 import { getEachMapSitu } from '../core/state.js';
-import { applyAnchor } from '../../../render/anchors.js';
+import { applyAnchor } from '../../../platform/primitives/anchors.js';
 import {
   rop2MapViewRect, rop2DpRect,
   ROP2_CURSOR_ART, cursorVisualInitRoP2, cursorVisualAfterRefreshRoP2, cursorVisualPressRoP2,

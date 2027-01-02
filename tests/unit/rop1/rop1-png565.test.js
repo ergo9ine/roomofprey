@@ -12,7 +12,7 @@ import {
   isImage565,
   packRgb565,
 } from '../../../src/packs/rop1/render/png565.js';
-import { deriveInvertedRgba } from '../../../src/render/background.js';
+import { deriveInvertedRgba } from '../../../src/platform/classic/background.js';
 
 const IMAGES_DIR = resolve(import.meta.dirname, '../../../public/assets/images');
 const MAGENTA_565 = 0xf81f;

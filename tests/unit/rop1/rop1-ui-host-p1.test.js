@@ -1,12 +1,12 @@
 // Consolidated unit suite (9 source files): tests/unit/rop1/rop1-ui-host-p1.test.js
 import { DEFAULT_ROP2_PATCH_POLICY, setActiveRoP2PatchPolicy as __p2StrictSet, STRICT_ORIGINAL_ROP2_POLICY as __p2StrictPol } from '../../../src/packs/rop2/core/patches/policy.js';
 import { describe as __suiteDescribe } from 'node:test';
-import { isMinimapCancelPoint, MINIMAP_CANCEL_RECT } from '../../../src/game/minimap.js';
-import { CHOICE_SOFTKEY_ZONE, choiceRequestFor, createChoicePaintTracker, isChoiceSoftkeyPoint, isSameChoiceReceipt, isSameOwnerSession, isSkipSoftkeyPoint, isUnconfirmedChoiceSnapshot, probeDrawableOnContext, shortMenuLeafFor, SKIP_SOFTKEY_ZONE } from '../../../src/game/native-choice-host.js';
-import { armCombineSlot, characterFileEntries, combineItems, disassembleItem, inspectAt, isRoomIdle, markKeywordRead as markKeywordReadFacade, movePlayerCursor, openTransferSlot, selectUseCharacter, unlockedCharacters, useItemOn, useTransferredItemOn } from '../../../src/game/player-actions.js';
+import { isMinimapCancelPoint, MINIMAP_CANCEL_RECT } from '../../../src/platform/classic/minimap.js';
+import { CHOICE_SOFTKEY_ZONE, choiceRequestFor, createChoicePaintTracker, isChoiceSoftkeyPoint, isSameChoiceReceipt, isSameOwnerSession, isSkipSoftkeyPoint, isUnconfirmedChoiceSnapshot, probeDrawableOnContext, shortMenuLeafFor, SKIP_SOFTKEY_ZONE } from '../../../src/packs/rop1/core/native-choice-host.js';
+import { armCombineSlot, characterFileEntries, combineItems, disassembleItem, inspectAt, isRoomIdle, markKeywordRead as markKeywordReadFacade, movePlayerCursor, openTransferSlot, selectUseCharacter, unlockedCharacters, useItemOn, useTransferredItemOn } from '../../../src/packs/rop1/core/player-actions.js';
 import { ROP2_PACK, ROP3_PACK } from '../../../src/game/registry.js';
-import { createGameState, getSwitchChar, getSwitchKeyword, haveItem, insertItem, INVENTORY_MAX_SLOTS, removeItemAll } from '../../../src/game/state.js';
-import { GameSession } from '../../../src/game/vm.js';
+import { createGameState, getSwitchChar, getSwitchKeyword, haveItem, insertItem, INVENTORY_MAX_SLOTS, removeItemAll } from '../../../src/platform/classic/state.js';
+import { GameSession } from '../../../src/packs/rop1/core/vm.js';
 import { insertCollectionItem } from '../../../src/packs/rop2/core/collection.js';
 import { decodeItemSave as decodeItemSave2, encodeItemSave as encodeItemSave2 } from '../../../src/packs/rop2/core/saves.js';
 import { ROP2_ITEM_SLOT_COUNT } from '../../../src/packs/rop2/core/state.js';
@@ -25,19 +25,19 @@ import * as rop3keyword from '../../../src/packs/rop3/ui/keyword.js';
 import { gainItem4, hasItem4, removeItemAll4, ROP4_ITEM_SLOT_COUNT } from '../../../src/packs/rop4/core/inventory.js';
 import { hitIngameControl4, MENU_GATE_ROP4, menuGateOpen4, menuPauseLatch4, MOVIE_SKIP_ARM_ROP4, SCENE_BUTTONS_ROP4, SELECT_MENU_PAUSE_ROP4, SELECT_MENU_ROP4, SKIP_BEHAVIOR_ROP4, skipDispatch4, skipRefusedWait4 } from '../../../src/packs/rop4/render/controls.js';
 import { applyAnchor } from '../../../src/platform/primitives/anchors.js';
-import { buildNativeChoicePlan, paintNativeChoice, validateNativeChoiceAssets } from '../../../src/render/native-choice.js';
-import { COMMON_NOTICE_FILL, commonNoticeFrame, commonNoticePenX, commonNoticeTextWidth, describeCommonNoticeDraw, paintCommonNotice } from '../../../src/render/native-common-notice.js';
-import { hitTestHudBottom, hitTestRoP2IdleBottom, planHudForSnapshot, ROP2_HUD_DESCRIPTOR, ROP2_HUD_EVENT_ZONES, ROP2_HUD_IDLE_ZONES } from '../../../src/render/native-hud.js';
+import { buildNativeChoicePlan, paintNativeChoice, validateNativeChoiceAssets } from '../../../src/packs/rop1/render/native-choice.js';
+import { COMMON_NOTICE_FILL, commonNoticeFrame, commonNoticePenX, commonNoticeTextWidth, describeCommonNoticeDraw, paintCommonNotice } from '../../../src/packs/rop1/render/native-common-notice.js';
+import { hitTestHudBottom, hitTestRoP2IdleBottom, planHudForSnapshot, ROP2_HUD_DESCRIPTOR, ROP2_HUD_EVENT_ZONES, ROP2_HUD_IDLE_ZONES } from '../../../src/platform/classic/native-hud.js';
 import { MINIMAP_CANCEL_ART, validateMinimapCancelArt } from '../../../src/platform/classic/scene-plan.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
-import { createGate } from '../../../src/render/scene.js';
+import { createGate } from '../../../src/platform/classic/scene.js';
 import { getCharacterProfile, getKeywordCategory, getKeywordDsc, getKeywordSubject, getProfileName, loadCatalogs } from '../../../src/resources/catalogs.js';
-import { canSaveAt, peekSave, QUICK_SLOT, slotKey } from '../../../src/storage/saves.js';
+import { canSaveAt, peekSave, QUICK_SLOT, slotKey } from '../../../src/packs/rop1/core/saves.js';
 import { frameErrorText, frameSizeForViewport, isInspectMode } from '../../../src/ui/frame-shell.js';
-import { createNativeChoice, mountNativeChoiceLayer } from '../../../src/ui/native-choice.js';
-import { choiceTabAvailable, createNativeMenu } from '../../../src/ui/native-menu.js';
-import { describeExitPanel, mountNativeExitAdapter } from '../../../src/ui/native-network-menu.js';
-import { advanceOwner, buildCharacterRows, buildKeywordEnabledIds, createCharacterDetail, createCharacterList, createKeywordDetail, createKeywordMenu, createMenuOwner, KEYWORD_CATEGORY_COUNT, KEYWORD_GRID_COLS, KEYWORD_GRID_ROWS, KEYWORD_PER_PAGE, keywordCategoryZone, keywordDetailKey, keywordDetailTouch, keywordKey, keywordPageCount, keywordTouch, mountKeywordMenu, restampState } from '../../../src/ui/native-secondary-menu.js';
+import { createNativeChoice, mountNativeChoiceLayer } from '../../../src/packs/rop1/ui/native-choice.js';
+import { choiceTabAvailable, createNativeMenu } from '../../../src/packs/rop1/ui/native-menu.js';
+import { describeExitPanel, mountNativeExitAdapter } from '../../../src/packs/rop1/ui/native-network-menu.js';
+import { advanceOwner, buildCharacterRows, buildKeywordEnabledIds, createCharacterDetail, createCharacterList, createKeywordDetail, createKeywordMenu, createMenuOwner, KEYWORD_CATEGORY_COUNT, KEYWORD_GRID_COLS, KEYWORD_GRID_ROWS, KEYWORD_PER_PAGE, keywordCategoryZone, keywordDetailKey, keywordDetailTouch, keywordKey, keywordPageCount, keywordTouch, mountKeywordMenu, restampState } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
 import { createAudioOwner, titleTrackKeyForView } from '../../../src/packs/rop1/host/audio.js';
 import { frameErrorOwnsGameplay, frameErrorResaveDecision, isFrameErrorVisible } from '../../../src/packs/rop1/host/chrome-frame.js';
 import { composeMenuFrame } from '../../../src/packs/rop1/host/menus-secondary.js';
@@ -2518,7 +2518,7 @@ test('minimap cancel art matches the original oracle geometry', () => {
 });
 
 test('presentMini covers every pack id with real frame ownership', async () => {
-  const present = await import("../../../src/minigames/present.js");
+  const present = await import("../../../src/packs/rop1/minigames/present.js");
   assert.equal(typeof present.presentMini, 'function');
   assert.equal(typeof present.restoreMini, 'function');
   const makeHome = (name) => {
@@ -2749,7 +2749,7 @@ test('host detail entry validates the current category; 2->3 keeps bits; close k
 });
 
 test('host bank functions stay free of test-only mutation hooks', () => {
-  const ui = fs.readFileSync(new URL('../src/ui/native-secondary-menu.js', __TESTS_URL), 'utf8');
+  const ui = fs.readFileSync(new URL('../src/packs/rop1/ui/native-secondary-menu.js', __TESTS_URL), 'utf8');
   const hostLanes = readRop1HostSources();
   for (const [name, code] of [['native-secondary-menu.js', ui], ['rop1-host-lanes', hostLanes]]) {
     assert.ok(!code.includes('data-testid'), `${name}: no test-id hooks`);
@@ -2963,7 +2963,7 @@ function stripComments(source) {
 
 test('no static fake controls or test hooks in keyword product mounts', async () => {
   const { default: fsPromises } = await import('node:fs/promises');
-  const ui = await fsPromises.readFile(new URL('../src/ui/native-secondary-menu.js', __TESTS_URL), 'utf8');
+  const ui = await fsPromises.readFile(new URL('../src/packs/rop1/ui/native-secondary-menu.js', __TESTS_URL), 'utf8');
   // Strip per lane file: the concatenated host sources redeclare helpers.
   const app = ROP1_HOST_SOURCE_FILES.map((rel) => stripComments(readRop1HostFile(rel))).join('\n');
   for (const [name, stripped] of [['native-secondary-menu.js', stripComments(ui)], ['rop1-host-lanes', app]]) {

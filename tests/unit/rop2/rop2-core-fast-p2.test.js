@@ -1,9 +1,9 @@
 // Consolidated unit suite (11 source files): tests/unit/rop2/rop2-core-fast-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { createProfile, DEFAULT_OPTIONS } from '../../../src/game/profile.js';
+import { createProfile, DEFAULT_OPTIONS } from '../../../src/platform/classic/profile.js';
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { GameSession } from '../../../src/game/vm.js';
+import { GameSession } from '../../../src/packs/rop1/core/vm.js';
 import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
 import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/core/patches/policy.js';
 import { decodeOptionSave, encodeOptionSave, OPTION_SAVE_BYTES } from '../../../src/packs/rop2/core/saves.js';

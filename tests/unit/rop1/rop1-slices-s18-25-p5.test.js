@@ -1,19 +1,19 @@
 // Consolidated unit suite (20 source files): tests/unit/rop1/rop1-slices-s18-25-p5.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { isRoomIdle } from '../../../src/game/player-actions.js';
+import { isRoomIdle } from '../../../src/packs/rop1/core/player-actions.js';
 import * as registry from '../../../src/game/registry.js';
-import { decodeFunctionChunk } from '../../../src/game/script.js';
-import { getSwitchEvent, setSwitchKeyword } from '../../../src/game/state.js';
-import { GameSession } from '../../../src/game/vm.js';
-import { createMiniGame, createMiniGameController, MiniGameSession as __imp_0_MiniGameSession } from '../../../src/minigames/index.js';
-import { isGuardedKeyEvent, lockKeyAction, minigameKeyAction, puzzleKeyAction, slateKeyAction, steamKeyAction, wallKeyAction } from '../../../src/minigames/input.js';
-import { MiniGameSession as __imp_1_MiniGameSession } from '../../../src/minigames/session.js';
-import { mountMiniGame } from '../../../src/minigames/view.js';
+import { decodeFunctionChunk } from '../../../src/platform/classic/script.js';
+import { getSwitchEvent, setSwitchKeyword } from '../../../src/platform/classic/state.js';
+import { GameSession } from '../../../src/packs/rop1/core/vm.js';
+import { createMiniGame, createMiniGameController, MiniGameSession as __imp_0_MiniGameSession } from '../../../src/packs/rop1/minigames/index.js';
+import { isGuardedKeyEvent, lockKeyAction, minigameKeyAction, puzzleKeyAction, slateKeyAction, steamKeyAction, wallKeyAction } from '../../../src/packs/rop1/minigames/input.js';
+import { MiniGameSession as __imp_1_MiniGameSession } from '../../../src/packs/rop1/minigames/session.js';
+import { mountMiniGame } from '../../../src/packs/rop1/minigames/view.js';
 import { rop1NearestPresenterFor } from '../../../src/platform/adapters/nearest-presenter.js';
-import { networkMenuPlan, paintNetworkPlan } from '../../../src/render/native-network-menu.js';
-import { confirmationPlan, deleteNoticePlan, endingDetailPlan, endingGridPlan, mainMenuPlan, newGamePlan } from '../../../src/render/native-title-menu.js';
-import { rop1DisplayGeometry } from '../../../src/render/rop1-display.js';
-import { createBitmapFont } from '../../../src/render/font.js';
+import { networkMenuPlan, paintNetworkPlan } from '../../../src/packs/rop1/render/native-network-menu.js';
+import { confirmationPlan, deleteNoticePlan, endingDetailPlan, endingGridPlan, mainMenuPlan, newGamePlan } from '../../../src/packs/rop1/render/native-title-menu.js';
+import { rop1DisplayGeometry } from '../../../src/platform/classic/rop1-display.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import { groupChildren, loadManifest } from '../../../src/resources/assets.js';
 import { getLinkedText } from '../../../src/resources/linked-text.js';
 import { INITIAL_BG_RESOLUTION } from '../../../src/resources/maps.js';
@@ -21,10 +21,10 @@ import { getRtcm } from '../../../src/resources/native-menu-text.js';
 import { getNetworkText } from '../../../src/resources/native-network-text.js';
 import { loadSprites } from '../../../src/resources/sprites.js';
 import { createRankData, loadRank, PACK1_NATIVE_MAX_RANK_SECONDS, recordHappyEndClear, storeRank } from '../../../src/storage/profile.js';
-import { fingerprintOf, QUICK_SLOT, saveGame, slotKey } from '../../../src/storage/saves.js';
+import { fingerprintOf, QUICK_SLOT, saveGame, slotKey } from '../../../src/packs/rop1/core/saves.js';
 import { frameErrorText } from '../../../src/ui/frame-shell.js';
-import { createNativeNetworkMenu, describeControls, mountNativeNetworkMenu, NETWORK_CANCEL_RECT, NETWORK_OPTION_RECTS, NETWORK_RETURN_SELECTION, networkOptionRectsForPack, optionIdAtPoint, pointInRect } from '../../../src/ui/native-network-menu.js';
-import { createNativeTitleMenu } from '../../../src/ui/native-title-menu.js';
+import { createNativeNetworkMenu, describeControls, mountNativeNetworkMenu, NETWORK_CANCEL_RECT, NETWORK_OPTION_RECTS, NETWORK_RETURN_SELECTION, networkOptionRectsForPack, optionIdAtPoint, pointInRect } from '../../../src/packs/rop1/ui/native-network-menu.js';
+import { createNativeTitleMenu } from '../../../src/packs/rop1/ui/native-title-menu.js';
 import { runFastAudit } from '../../../tools/rop-audit/rop1-minigame-fast-audit.mjs';
 import { createRasterMiniEnvironment } from '../../../tools/rop-audit/rop1-ui-cpu-audit.mjs';
 import { skipEntryAllows } from '../../../src/packs/rop1/host/world-input.js';
@@ -1097,7 +1097,7 @@ test('S22-01 pack-1 presenter canvas samples the integer GL backbuffer with near
         + '<canvas id="game" width="240" height="400"></canvas></div></main></body></html>');
       await page.addStyleTag({ content: cssText });
       const before = await page.evaluate(async () => {
-        const { attachRop1Display } = await import('/src/render/rop1-display.js');
+        const { attachRop1Display } = await import('/src/platform/classic/rop1-display.js');
         const { rop1NearestPresenterFor } = await import('/src/platform/adapters/nearest-presenter.js');
         const canvas = globalThis.document.getElementById('game');
         const layout = attachRop1Display(canvas);
@@ -3160,7 +3160,7 @@ function fileFor(urlPath) {
 }
 
 const GRID_PAGE = '<!doctype html><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:#000;overflow:hidden;width:100vw;height:100vh}.stage{position:relative;width:100vw;height:100vh}</style><div class="stage"><div class="frame-wrap"><canvas id="game" width="240" height="400"></canvas></div></div><script type="module">'
-  + 'import { attachRop1Display } from \'/src/render/rop1-display.js\';'
+  + 'import { attachRop1Display } from \'/src/platform/classic/rop1-display.js\';'
   + 'import { rop1NearestPresenterFor } from \'/src/platform/adapters/nearest-presenter.js\';'
   + 'const game = document.getElementById(\'game\');'
   + 'const ctx = game.getContext(\'2d\');'

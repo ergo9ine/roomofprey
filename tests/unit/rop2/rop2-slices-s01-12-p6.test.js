@@ -23,7 +23,7 @@ import { createRoP2TitleAdapter } from '../../../src/packs/rop2/ui/host/title.js
 import { createRoP2KeyLatch, rop2SetTouchPoint, rop2TakeTouchPoint } from '../../../src/packs/rop2/ui/key-latch.js';
 import { createRoP2NativeMenu } from '../../../src/packs/rop2/ui/menu.js';
 import { createRoP2NetManage, netManageBodyPen, netManageFrame, netManageKey } from '../../../src/packs/rop2/ui/net-manage.js';
-import { nativeNearestSurfaceFor } from '../../../src/render/native-presentation.js';
+import { nativeNearestSurfaceFor } from '../../../src/packs/rop1/render/native-presentation.js';
 import { createRop2SessionSeam } from '../../../src/packs/rop2/host/session-bridge.js';
 import { installRop2HostStack } from '../../../src/packs/rop2/host/stack.js';
 import { createRop2HostState, initRop2RuntimeFields } from '../../../src/packs/rop2/host/state.js';
@@ -2800,11 +2800,11 @@ test('S09-01 font ink through drawRoP2Page and paintDialogue presents native nor
     await page.goto(`${origin}/__s09_ink.html`, { waitUntil: 'domcontentloaded' });
 
     const out = await page.evaluate(async () => {
-      const { createBitmapFont } = await import('/src/render/font.js');
+      const { createBitmapFont } = await import('/src/platform/classic/font.js');
       const { layoutRoP2Text, drawRoP2Page, ROPE2_COLOR: CTT } = await import('/src/packs/rop2/render/text.js');
       const { Renderer } = await import('/tests/helpers/legacy-canvas2d-renderer.js');
-      const { attachRop2Display } = await import('/src/render/rop1-display.js');
-      const { nativeNearestSurfaceFor: makeSurface } = await import('/src/render/native-presentation.js');
+      const { attachRop2Display } = await import('/src/platform/classic/rop1-display.js');
+      const { nativeNearestSurfaceFor: makeSurface } = await import('/src/packs/rop1/render/native-presentation.js');
       const { createRoP2Boot } = await import('/src/packs/rop2/host/boot.js');
 
       const canvas = globalThis.document.getElementById('game');

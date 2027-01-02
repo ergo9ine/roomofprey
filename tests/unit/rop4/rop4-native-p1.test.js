@@ -1,6 +1,6 @@
 // Consolidated unit suite (10 source files): tests/unit/rop4/rop4-native-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { ScriptDecodeError } from '../../../src/game/script.js';
+import { ScriptDecodeError } from '../../../src/platform/classic/script.js';
 import { createRoP4Boot as __imp_2_createRoP4Boot } from '../../../src/packs/rop4/host/boot.js';
 import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/core/cond.js';
 import { gainItem4, hasItem4, installItemBag4, ROP4_ITEM_RECORD_CELLS, serializeItemBag4 } from '../../../src/packs/rop4/core/inventory.js';

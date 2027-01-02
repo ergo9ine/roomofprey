@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { GameSession } from '../../src/game/vm.js';
-import { createNativeMenu } from '../../src/ui/native-menu.js';
+import { GameSession } from '../../src/packs/rop1/core/vm.js';
+import { createNativeMenu } from '../../src/packs/rop1/ui/native-menu.js';
 import { createRop1HostContext } from './rop1-host-test-harness.js';
 
 const spriteData = JSON.parse(readFileSync(new URL('../../public/assets/sprites.json', import.meta.url), 'utf8'));

@@ -21,7 +21,7 @@ const ROLES = ['app', 'imported-mini'];
 // fallback for already-saved and synthetic pre-cutover fixtures.
 const ROLE_PATHS = Object.freeze({
   app: Object.freeze(['src/packs/rop1/host/frame-loop.js', 'src/packs/rop1/host/boot.js', 'src/app.js']),
-  'imported-mini': Object.freeze(['src/minigames/controller.js']),
+  'imported-mini': Object.freeze(['src/packs/rop1/minigames/controller.js']),
 });
 const hash = value => createHash('sha256').update(value).digest('hex');
 

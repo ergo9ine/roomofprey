@@ -1,22 +1,22 @@
 // Consolidated unit suite (8 source files): tests/unit/rop1/rop1-ui-host-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { isRoomIdle } from '../../../src/game/player-actions.js';
-import { getSwitchEvent, insertItem, setSwitchEvent } from '../../../src/game/state.js';
-import { GameSession } from '../../../src/game/vm.js';
-import { describeNativeMenuDraw } from '../../../src/render/native-menu.js';
-import { helpPlan, optionsPlan } from '../../../src/render/native-secondary-menu.js';
-import { DELETE_POPUP_FRAME, DELETE_POPUP_TEXT, deleteNoticePlan, HEADING_CONFIRM, mainMenuPlan, nogameNotebookOps, NOTEBOOK_CONFIRM, paintMenuPlan, paintMenuPlanGuarded, paintTitleDeletePopup } from '../../../src/render/native-title-menu.js';
+import { isRoomIdle } from '../../../src/packs/rop1/core/player-actions.js';
+import { getSwitchEvent, insertItem, setSwitchEvent } from '../../../src/platform/classic/state.js';
+import { GameSession } from '../../../src/packs/rop1/core/vm.js';
+import { describeNativeMenuDraw } from '../../../src/packs/rop1/render/native-menu.js';
+import { helpPlan, optionsPlan } from '../../../src/packs/rop1/render/native-secondary-menu.js';
+import { DELETE_POPUP_FRAME, DELETE_POPUP_TEXT, deleteNoticePlan, HEADING_CONFIRM, mainMenuPlan, nogameNotebookOps, NOTEBOOK_CONFIRM, paintMenuPlan, paintMenuPlanGuarded, paintTitleDeletePopup } from '../../../src/packs/rop1/render/native-title-menu.js';
 import { bgmName, loadManifest } from '../../../src/resources/assets.js';
 import { getCharacterProfile, getProfileName, getUiText, loadCatalogs } from '../../../src/resources/catalogs.js';
 import { getRtcm } from '../../../src/resources/native-menu-text.js';
 import { loadSprites } from '../../../src/resources/sprites.js';
-import { fingerprintOf, MANUAL_SLOTS, QUICK_SLOT, saveGame, slotKey } from '../../../src/storage/saves.js';
-import { ACQUIRE_FRAME, acquisitionIdentityOf, describeAcquisitionDraw, isOrdinaryPopupAckEvent, mountNativeAcquisitionLayer, popupAckStillValid, sameAcquisitionIdentity } from '../../../src/ui/native-acquisition.js';
-import { applyLogicalRect, logicalRectToPercent, NATIVE_LOGICAL_HEIGHT, NATIVE_LOGICAL_WIDTH, styleLogicalStage } from '../../../src/ui/native-overlay-scale.js';
-import { isQuickSaveAckReady, QUICKSAVE_DONE_TEXT_ID, QUICKSAVE_NOTICE_WIDTH, QUICKSAVE_PHASE_DONE as PHASE_DONE, QUICKSAVE_PHASE_SAVING_OPEN as PHASE_OPEN, QUICKSAVE_PHASE_SAVING_WRITE as PHASE_WRITE, QUICKSAVE_SAVING_TEXT_ID, quickSaveHashKeyRoute, quickSaveKeyDecision, quickSaveTouchDecision } from '../../../src/ui/native-quicksave.js';
-import { createHelpMenu, createMenuOwner, createOptionsMenu, LOGICAL_HEIGHT, LOGICAL_WIDTH, mountOptionsMenu } from '../../../src/ui/native-secondary-menu.js';
-import { createNativeTitleMenu, DELETE_NOTICE_SURFACE, describeControls, isNativeDeleteNoticeKey, keyForEvent, MAIN_TOUCH_RECTS, MAP_TO_LOAD_FRESH, mountNativeTitleMenu, selectedControlId, TITLE_INPUT_GATE_MS } from '../../../src/ui/native-title-menu.js';
-import { checkRepresentedIdentity, decideCheckpointContinue, decideNoCheckpointContinue, planFreshReplacement, readSlotRaw } from '../../../src/ui/native-title-transaction.js';
+import { fingerprintOf, MANUAL_SLOTS, QUICK_SLOT, saveGame, slotKey } from '../../../src/packs/rop1/core/saves.js';
+import { ACQUIRE_FRAME, acquisitionIdentityOf, describeAcquisitionDraw, isOrdinaryPopupAckEvent, mountNativeAcquisitionLayer, popupAckStillValid, sameAcquisitionIdentity } from '../../../src/packs/rop1/ui/native-acquisition.js';
+import { applyLogicalRect, logicalRectToPercent, NATIVE_LOGICAL_HEIGHT, NATIVE_LOGICAL_WIDTH, styleLogicalStage } from '../../../src/packs/rop1/ui/native-overlay-scale.js';
+import { isQuickSaveAckReady, QUICKSAVE_DONE_TEXT_ID, QUICKSAVE_NOTICE_WIDTH, QUICKSAVE_PHASE_DONE as PHASE_DONE, QUICKSAVE_PHASE_SAVING_OPEN as PHASE_OPEN, QUICKSAVE_PHASE_SAVING_WRITE as PHASE_WRITE, QUICKSAVE_SAVING_TEXT_ID, quickSaveHashKeyRoute, quickSaveKeyDecision, quickSaveTouchDecision } from '../../../src/packs/rop1/ui/native-quicksave.js';
+import { createHelpMenu, createMenuOwner, createOptionsMenu, LOGICAL_HEIGHT, LOGICAL_WIDTH, mountOptionsMenu } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
+import { createNativeTitleMenu, DELETE_NOTICE_SURFACE, describeControls, isNativeDeleteNoticeKey, keyForEvent, MAIN_TOUCH_RECTS, MAP_TO_LOAD_FRESH, mountNativeTitleMenu, selectedControlId, TITLE_INPUT_GATE_MS } from '../../../src/packs/rop1/ui/native-title-menu.js';
+import { checkRepresentedIdentity, decideCheckpointContinue, decideNoCheckpointContinue, planFreshReplacement, readSlotRaw } from '../../../src/packs/rop1/ui/native-title-transaction.js';
 import { titleTrackKeyForView } from '../../../src/packs/rop1/host/audio.js';
 import { loadMenuImagesBounded } from '../../../src/packs/rop1/host/menus-secondary.js';
 import { MENU_IMAGE_LOAD_CONCURRENCY } from '../../../src/packs/rop1/host/state.js';
@@ -929,7 +929,7 @@ test('pure-unit labels: production key/touch decisions around the owner (not rec
 /** Ordinary quicksave exclusive owner (QuikSave) regressions.
  *
  * Bounded behavioral coverage, no brittle source-string assertions:
- * - pure `src/ui/native-quicksave.js` decisions (genuinely consumed by
+ * - pure `src/packs/rop1/ui/native-quicksave.js` decisions (genuinely consumed by
  *   the modular host lanes): saving consumes, done acks once for any mapped key or
  *   logical touch, raw `#` routed at the narrow seam, margins/inert cases.
  * - acknowledgement readiness binds the successful CURRENT completed30

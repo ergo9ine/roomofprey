@@ -1,5 +1,5 @@
-import { GameSession } from '../../src/game/vm.js';
-import { createBusyFrame } from '../../src/ui/busy-frame.js';
+import { GameSession } from '../../src/packs/rop1/core/vm.js';
+import { createBusyFrame } from '../../src/packs/rop1/ui/busy-frame.js';
 import { readFileSync } from 'node:fs';
 import { createRop1HostContext, settle } from './rop1-host-test-harness.js';
 

@@ -2,7 +2,7 @@
 // (QA-05). The projection copies the raw bytes the original ARM predicates
 // read from a model checkpoint; it never retains the checkpoint session.
 //
-// Foot contact is not the web cursor type: `src/game/vm.js`
+// Foot contact is not the web cursor type: `src/packs/rop1/core/vm.js`
 // `evaluateCondition` supplies the native temporary cursor type 2 while
 // `nativeCursorInput.contact.mode === 'foot'` (condition 6 compares 2 and
 // condition 14 is false). `predicateState` therefore records the web type
@@ -10,7 +10,7 @@
 // type in `cursorType`, so the supplied ARM state and the
 // `Cursor_getCursorType` readback both see type 2 for foot contact.
 import assert from 'node:assert/strict';
-import { nativeSequenceCollisionRect } from '../../src/game/cursor-geometry.js';
+import { nativeSequenceCollisionRect } from '../../src/packs/rop1/core/cursor-geometry.js';
 
 export const BANKS = { eventBytes: ['_switchEvent', 27], underBytes: ['_switchUnder', 3], charBytes: ['_switchChar', 7], questBytes: ['_switchQuest', 14] };
 
@@ -102,7 +102,7 @@ export const signedByte = value => (value << 24) >> 24;
  * with signed-byte offsets/sizes, and a zero-extent rectangle at the
  * sprite position when no frame presents A (including an absent/empty
  * sequence). This is the `scanNativeContactSprites` path in
- * `src/game/player-actions.js`; it is NOT the generic scene-layout
+ * `src/packs/rop1/core/player-actions.js`; it is NOT the generic scene-layout
  * `hitTest`/`spriteCollisionRect` frame-0 A/B union.
  */
 export function nativeCursorContactRect(def, x = 0, y = 0, motion = 0) {

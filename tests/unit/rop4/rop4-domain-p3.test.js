@@ -1,7 +1,7 @@
 // Consolidated unit suite (16 source files): tests/unit/rop4/rop4-domain-p3.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { getSwitchEnd } from '../../../src/game/profile.js';
-import { setSwitchEvent } from '../../../src/game/state.js';
+import { getSwitchEnd } from '../../../src/platform/classic/profile.js';
+import { setSwitchEvent } from '../../../src/platform/classic/state.js';
 import { createRoP4Boot } from '../../../src/packs/rop4/host/boot.js';
 import { condFuncRefs, reachableTransitions, resolveEvtIdx } from '../../../src/packs/rop4/core/events.js';
 import { colAniOf, doorsOf, findOp80Targets, zonesOf } from '../../../src/packs/rop4/core/map-file.js';

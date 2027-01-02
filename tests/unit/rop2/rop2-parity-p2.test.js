@@ -1,7 +1,7 @@
 // Consolidated unit suite (6 source files): tests/unit/rop2/rop2-parity-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { getSwitchEvent } from '../../../src/game/state.js';
+import { getSwitchEvent } from '../../../src/platform/classic/state.js';
 import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
 import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
 import { createRop2SessionBridgeHost } from '../../../src/packs/rop2/host/session-bridge.js';
@@ -26,7 +26,7 @@ import { createRoP2SavesAdapter, projectRoP2RunRecord } from '../../../src/packs
 import { createRoP2TitleAdapter } from '../../../src/packs/rop2/ui/host/title.js';
 import { createRoP2NativeMenu } from '../../../src/packs/rop2/ui/menu.js';
 import { saveFlowGate } from '../../../src/packs/rop2/ui/secondary.js';
-import { createBitmapFont } from '../../../src/render/font.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';

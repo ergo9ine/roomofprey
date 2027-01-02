@@ -43,7 +43,7 @@ import {
   MAX_CONDITION_DEPTH,
   MAX_CONDITION_NODES,
   normalizeGeometry,
-} from '../../../game/script.js';
+} from '../../../platform/classic/script.js';
 
 /**
  * @typedef {{ bytes: Uint8Array, pos: number, end: number }} Rop2WalkToken

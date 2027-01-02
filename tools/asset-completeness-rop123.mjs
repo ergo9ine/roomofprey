@@ -2205,7 +2205,7 @@ export const SERVED_TEXT_OVERRIDES = Object.freeze({
         vfs: '범인은 셋중에',
         port: '범인은 셋 중에',
         evidence: [
-          ['src/game/vm.js', 'Approved ROP1-B319 (S20-05)'],
+          ['src/packs/rop1/core/vm.js', 'Approved ROP1-B319 (S20-05)'],
           ['src/packs/rop1/core/patches/dialogue-overlay.js', 'Approved ROP1-B319 (S20-05)'],
         ],
       }),
@@ -2344,7 +2344,7 @@ export const SERVED_TEXT_OVERRIDES = Object.freeze({
         approvedId: 'ROP1-B333',
         vfs: '못생긴게 당연',
         port: '못생긴 게 당연',
-        evidence: ['src/game/vm.js', 'Approved ROP1-B333 (S10-01)'],
+        evidence: ['src/packs/rop1/core/vm.js', 'Approved ROP1-B333 (S10-01)'],
       }),
 
       151: Object.freeze({
@@ -3595,7 +3595,7 @@ export const SERVED_TEXT_OVERRIDES = Object.freeze({
         approvedId: 'ROP1-B333',
         vfs: '다음방으로 이동',
         port: '다음 방으로 이동',
-        evidence: ['src/game/vm.js', 'Approved ROP1-B333 (S10-01)'],
+        evidence: ['src/packs/rop1/core/vm.js', 'Approved ROP1-B333 (S10-01)'],
       }),
 
       68: Object.freeze({
@@ -4084,14 +4084,14 @@ export const SERVED_TEXT_OVERRIDES = Object.freeze({
         approvedId: 'ROP1-B333',
         vfs: '사건현장에 장치가 있었다',
         port: '사건 현장에 장치가 있었다',
-        evidence: ['src/game/vm.js', 'Approved ROP1-B333 (S10-01)'],
+        evidence: ['src/packs/rop1/core/vm.js', 'Approved ROP1-B333 (S10-01)'],
       }),
 
       167: Object.freeze({
         approvedId: 'ROP1-B333',
         vfs: '제 3의 인물',
         port: '제3의 인물',
-        evidence: ['src/game/vm.js', 'Approved ROP1-B333 (S10-01)'],
+        evidence: ['src/packs/rop1/core/vm.js', 'Approved ROP1-B333 (S10-01)'],
       }),
 
       35: Object.freeze({
@@ -4340,7 +4340,7 @@ export const SERVED_TEXT_OVERRIDES = Object.freeze({
         approvedId: 'ROP1-B333',
         vfs: '가만 두었다',
         port: '가만두었다',
-        evidence: ['src/game/vm.js', 'Approved ROP1-B333 (S10-01)'],
+        evidence: ['src/packs/rop1/core/vm.js', 'Approved ROP1-B333 (S10-01)'],
       }),
       1: Object.freeze({
         approvedId: 'ROP1-B351',
@@ -5162,25 +5162,25 @@ export const SERVED_TEXT_OVERRIDES = Object.freeze({
         approvedId: 'ROP1-B318',
         vfs: '흩어진 블럭을 순서대로 배열하라',
         port: '흩어진 블록을 순서대로 배열하라',
-        evidence: ['src/minigames/constants.js', 'Approved ROP1-B318 (S20-04)'],
+        evidence: ['src/packs/rop1/minigames/constants.js', 'Approved ROP1-B318 (S20-04)'],
       }),
       9: Object.freeze({
         approvedId: 'ROP1-B318',
         vfs: '화면터치:블럭이동;확인:완료',
         port: '화면터치:블록이동;확인:완료',
-        evidence: ['src/minigames/constants.js', 'Approved ROP1-B318 (S20-04)'],
+        evidence: ['src/packs/rop1/minigames/constants.js', 'Approved ROP1-B318 (S20-04)'],
       }),
       18: Object.freeze({
         approvedId: 'ROP1-B318',
         vfs: '도어락 해제',
         port: '도어록 해제',
-        evidence: ['src/minigames/constants.js', 'Approved ROP1-B318 (S20-04)'],
+        evidence: ['src/packs/rop1/minigames/constants.js', 'Approved ROP1-B318 (S20-04)'],
       }),
       16: Object.freeze({
         approvedId: 'ROP1-B319',
         vfs: '세자리 숫자로 된 암호를 입력하라',
         port: '세 자리 숫자로 된 암호를 입력하라',
-        evidence: ['src/minigames/constants.js', 'Approved ROP1-B319 (S20-05)'],
+        evidence: ['src/packs/rop1/minigames/constants.js', 'Approved ROP1-B319 (S20-05)'],
       }),
     }),
     't/RTGM': Object.freeze({
@@ -6049,9 +6049,9 @@ export function checkHardcodedAudio(pack, F, mods) {
 export async function loadModules(root) {
   const u = (rel) => import(pathToFileURL(join(root, rel)).href);
   return {
-    script: await u('src/game/script.js'),
+    script: await u('src/platform/classic/script.js'),
     maps1: await u('src/resources/maps.js'),
-    minimap: await u('src/game/minimap.js'),
+    minimap: await u('src/platform/classic/minimap.js'),
     scenario2: await u('src/packs/rop2/core/scenario.js'),
     cond2: await u('src/packs/rop2/core/cond.js'),
     opcode2: await u('src/packs/rop2/core/opcode.js'),

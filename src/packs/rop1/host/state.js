@@ -34,11 +34,11 @@
  * stateless helpers below keep the exact app.js signatures/behaviour.
  */
 
-import { createChoicePaintTracker } from '../../../game/native-choice-host.js';
-import { MINIMAP_CANCEL_RECT, isMinimapCancelPoint } from '../../../game/minimap.js';
-import { ENDING_MAX_ID } from '../../../game/profile.js';
-import { GAME_TICK_MS, createGate } from '../../../render/scene.js';
-import { initOverviewPresentation } from '../../../render/native-menu-overview.js';
+import { createChoicePaintTracker } from '../core/native-choice-host.js';
+import { MINIMAP_CANCEL_RECT, isMinimapCancelPoint } from '../../../platform/classic/minimap.js';
+import { ENDING_MAX_ID } from '../../../platform/classic/profile.js';
+import { GAME_TICK_MS, createGate } from '../../../platform/classic/scene.js';
+import { initOverviewPresentation } from '../render/native-menu-overview.js';
 import {
   FRAME_STAGE_PADDING_PX,
   frameErrorText,

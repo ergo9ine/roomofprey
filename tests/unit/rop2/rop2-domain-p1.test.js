@@ -49,7 +49,7 @@ import { createRoP2AudioAdapter as __imp_1_createRoP2AudioAdapter, createRoP2Cre
 import { driveRoP2MovieSkip } from '../../../src/packs/rop2/ui/host/skip.js';
 import { saveFlowGate, saveFlowSelect, saveFlowTick } from '../../../src/packs/rop2/ui/secondary.js';
 import { PackError } from '../../../src/platform/primitives/errors.js';
-import { hitTestRoP2IdleBottom, ROP2_HUD_BAND_FILL, ROP2_HUD_DESCRIPTOR, ROP2_HUD_LETTERBOX_BANDS, ROP2_HUD_MENU_LABEL, ROP2_HUD_QUICK_ROW, rop2HudBandFill, rop2HudLetterboxBands, rop2HudMenuLabelAt, rop2HudQuickRow } from '../../../src/render/native-hud.js';
+import { hitTestRoP2IdleBottom, ROP2_HUD_BAND_FILL, ROP2_HUD_DESCRIPTOR, ROP2_HUD_LETTERBOX_BANDS, ROP2_HUD_MENU_LABEL, ROP2_HUD_QUICK_ROW, rop2HudBandFill, rop2HudLetterboxBands, rop2HudMenuLabelAt, rop2HudQuickRow } from '../../../src/platform/classic/native-hud.js';
 import { drain, liveHotspotIds, loadWorld, newSession } from '../../fixtures/rop2-routes/lib.mjs';
 import { cases } from '../../headless/cases.mjs';
 import { ROP2_FAST_ROUTES } from '../../headless/rop2-fast-routes-data.mjs';
@@ -3798,7 +3798,7 @@ test("F2 keyword illustration: the dsc plan carries no inert note; the hub '0' k
   }
   const { loadRoP2Content } = await import("../../../src/packs/rop2/resources/catalogs.js");
   const { createRoP2CollectionHubAdapter } = await import("../../../src/packs/rop2/ui/host/collection-hub.js");
-  const { setSwitchKeyword } = await import("../../../src/game/state.js");
+  const { setSwitchKeyword } = await import("../../../src/platform/classic/state.js");
   const c = loadRoP2Content(JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets2', 'content.json'), 'utf8')));
   const g2 = { itemSlots: [], collSwitch: 0, keywordBytes: new Uint8Array(64), profileSwitchBytes: new Uint8Array(64) };
   const cat0 = c.keywords.filter((k) => k.category === 0).map((k) => k.id);

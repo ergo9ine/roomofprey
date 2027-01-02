@@ -3310,12 +3310,12 @@ async function runDryerMinigameProof(ctx, profile) {
     const canvas = document.getElementById('game');
     const panelsEl = document.getElementById('panels');
 
-    const { mountMiniGame } = await import('/src/minigames/view.js');
-    const { presentMini } = await import('/src/minigames/present.js');
-    const { MiniGameSession } = await import('/src/minigames/session.js');
+    const { mountMiniGame } = await import('/src/packs/rop1/minigames/view.js');
+    const { presentMini } = await import('/src/packs/rop1/minigames/present.js');
+    const { MiniGameSession } = await import('/src/packs/rop1/minigames/session.js');
     const { loadManifest, groupChildren } = await import('/src/resources/assets.js');
     const { loadSprites } = await import('/src/resources/sprites.js');
-    const { createBitmapFont } = await import('/src/render/font.js');
+    const { createBitmapFont } = await import('/src/platform/classic/font.js');
 
     const [manifestJson, spritesJson, fontJson] = await Promise.all(
       ['manifest.json', 'sprites.json', 'font.json'].map(async (name) => {
@@ -4296,7 +4296,7 @@ const seamViewport = {
   layer: 'runtime-seam',
   tags: ['seam', 'viewport'],
   run: async (ctx) => {
-    const { viewportGeometry, cameraForCenter, worldToScreen, screenToWorld } = await import('../../src/render/viewport.js');
+    const { viewportGeometry, cameraForCenter, worldToScreen, screenToWorld } = await import('../../src/platform/classic/viewport.js');
     const opening = viewportGeometry(275, 206);
     assert.deepEqual([opening.camX, opening.camY], [17, 0]);
     assert.deepEqual([opening.originX, opening.originY], [-17, 97]);

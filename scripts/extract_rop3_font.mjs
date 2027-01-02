@@ -50,7 +50,7 @@ import { fileURLToPath } from 'node:url';
 import {
   ksIndexForPair, KS_COUNT, KS_LEAD_MIN, KS_LEAD_MAX, KS_TRAIL_MIN, KS_TRAIL_MAX,
   RFTT_LENGTH,
-} from '../src/render/font.js';
+} from '../src/platform/classic/font.js';
 import { normalizeHfkRows as rop2NormalizeHfkRows } from '../src/platform/primitives/hnf-font.js';
 import { sha256Hex as sha, stripHnfContainer } from './lib/extract-common.mjs';
 

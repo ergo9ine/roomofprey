@@ -1,5 +1,5 @@
 // Consolidated unit suite (1 source file): tests/unit/rop2/rop2-collection.test.js
-import { setSwitchKeyword } from '../../../src/game/state.js';
+import { setSwitchKeyword } from '../../../src/platform/classic/state.js';
 import { applyCollectionRewards, COLLECTION_REWARDS, computeCompPercent, countOpenEndings, countOpenKeywords, countOpenProfiles, getCollSwitch, pendingRewards, rewardDue, setCollSwitch } from '../../../src/packs/rop2/core/collection.js';
 import { applyItemLoad, decodeItemSave, encodeItemSave, ITEM_SAVE_BYTES } from '../../../src/packs/rop2/core/saves.js';
 import { setSwitchProfile } from '../../../src/packs/rop2/core/state.js';

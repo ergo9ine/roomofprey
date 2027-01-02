@@ -1,31 +1,31 @@
 // Consolidated unit suite (11 source files): tests/unit/rop1/rop1-ui-fast.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { isRoomIdle } from '../../../src/game/player-actions.js';
-import { insertItem } from '../../../src/game/state.js';
-import { GameSession } from '../../../src/game/vm.js';
-import { miniBackgroundPlan } from '../../../src/minigames/compose.js';
-import { presentId0Mini, restoreId0Mini } from '../../../src/minigames/present.js';
-import { mountMiniGame } from '../../../src/minigames/view.js';
-import { ASCII_ADVANCE, ASCII_EXTENT, createBitmapFont, KOREAN_ADVANCE, KOREAN_EXTENT } from '../../../src/render/font.js';
-import { acquisitionFramePhase, paintAcquisition, validateAcquisitionAssets } from '../../../src/render/native-acquisition.js';
-import { alphaForPhase, buildNativeChoicePlan, emphasizedForPhase, paintNativeChoice, validateNativeChoiceAssets } from '../../../src/render/native-choice.js';
-import { CREDITS_BAND_BOTTOM_ALPHAS, CREDITS_BAND_BOTTOM_YS, CREDITS_BAND_TOP_ALPHAS, CREDITS_BAND_TOP_YS, CREDITS_GLYPH_HEIGHT, CREDITS_LINE_HEIGHT, CREDITS_TEXT_COLOR, CREDITS_TEXT_POS, creditsPlan, layoutCreditsPlainText, paintCreditsPlan, paintCreditsPlanGuarded, prepareAndPaintCredits } from '../../../src/render/native-credits.js';
-import { gameOverPlan, movieBarAlpha, movieBarHeight, paintGameOverPlan, paintGameOverPlanGuarded, prepareAndPaintGameOver } from '../../../src/render/native-gameover.js';
-import { buildCharacterOverviewOps, buildKeywordOverviewOps, buildOptionsOverviewOps, captureCharLeafForOverview, captureKeywordLeafForOverview, initOverviewPresentation, overviewCommitValid, overviewFullInitialize, overviewKeyboardTabChange, paintOverviewPreview, secondaryTabIconDecision, validateOverviewArt } from '../../../src/render/native-menu-overview.js';
-import { describeNativeMenuDraw, paintNativeMenu } from '../../../src/render/native-menu.js';
-import { characterListPlan, createRecordingAdapter, keywordMenuPlan, optionsPlan } from '../../../src/render/native-secondary-menu.js';
-import { TITLE_FRAME_COUNT, titleDrawList, titleLayout } from '../../../src/render/title.js';
+import { isRoomIdle } from '../../../src/packs/rop1/core/player-actions.js';
+import { insertItem } from '../../../src/platform/classic/state.js';
+import { GameSession } from '../../../src/packs/rop1/core/vm.js';
+import { miniBackgroundPlan } from '../../../src/packs/rop1/minigames/compose.js';
+import { presentId0Mini, restoreId0Mini } from '../../../src/packs/rop1/minigames/present.js';
+import { mountMiniGame } from '../../../src/packs/rop1/minigames/view.js';
+import { ASCII_ADVANCE, ASCII_EXTENT, createBitmapFont, KOREAN_ADVANCE, KOREAN_EXTENT } from '../../../src/platform/classic/font.js';
+import { acquisitionFramePhase, paintAcquisition, validateAcquisitionAssets } from '../../../src/packs/rop1/render/native-acquisition.js';
+import { alphaForPhase, buildNativeChoicePlan, emphasizedForPhase, paintNativeChoice, validateNativeChoiceAssets } from '../../../src/packs/rop1/render/native-choice.js';
+import { CREDITS_BAND_BOTTOM_ALPHAS, CREDITS_BAND_BOTTOM_YS, CREDITS_BAND_TOP_ALPHAS, CREDITS_BAND_TOP_YS, CREDITS_GLYPH_HEIGHT, CREDITS_LINE_HEIGHT, CREDITS_TEXT_COLOR, CREDITS_TEXT_POS, creditsPlan, layoutCreditsPlainText, paintCreditsPlan, paintCreditsPlanGuarded, prepareAndPaintCredits } from '../../../src/packs/rop1/render/native-credits.js';
+import { gameOverPlan, movieBarAlpha, movieBarHeight, paintGameOverPlan, paintGameOverPlanGuarded, prepareAndPaintGameOver } from '../../../src/packs/rop1/render/native-gameover.js';
+import { buildCharacterOverviewOps, buildKeywordOverviewOps, buildOptionsOverviewOps, captureCharLeafForOverview, captureKeywordLeafForOverview, initOverviewPresentation, overviewCommitValid, overviewFullInitialize, overviewKeyboardTabChange, paintOverviewPreview, secondaryTabIconDecision, validateOverviewArt } from '../../../src/packs/rop1/render/native-menu-overview.js';
+import { describeNativeMenuDraw, paintNativeMenu } from '../../../src/packs/rop1/render/native-menu.js';
+import { characterListPlan, createRecordingAdapter, keywordMenuPlan, optionsPlan } from '../../../src/packs/rop1/render/native-secondary-menu.js';
+import { TITLE_FRAME_COUNT, titleDrawList, titleLayout } from '../../../src/packs/rop1/render/title.js';
 import { getKeywordCategory, getUiText, loadCatalogs } from '../../../src/resources/catalogs.js';
 import { loadLinkedText } from '../../../src/resources/linked-text.js';
 import { getRtcm } from '../../../src/resources/native-menu-text.js';
 import { loadSprites } from '../../../src/resources/sprites.js';
-import { ACQUIRE_ARROW, ACQUIRE_COMMON, ACQUIRE_FILL_ALPHA, ACQUIRE_FRAME, ACQUIRE_ICON, ACQUIRE_NAME, ACQUIRE_OK_RECT, ACQUIRE_SUB_ICON, acquireOkAt, describeAcquisitionDraw, mountNativeAcquisitionLayer } from '../../../src/ui/native-acquisition.js';
-import { CHOICE_PHASE_ACTIVE, choiceMenuWidth, computeChoiceLayout, createNativeChoice, hfChoiceLineCount, mountNativeChoiceLayer, wrapChoiceLabel } from '../../../src/ui/native-choice.js';
-import { createNativeCredits, CREDITS_BGM_ID, CREDITS_GLYPH_CLEARANCE, CREDITS_ROW_STRIDE, creditsBandHeight, creditsBgmIntent, creditsFadeForCounter, creditsLastLineY, creditsLineCount, creditsRollEndYForLineCount, FAST_STEP, isCreditsRollCleared, NORMAL_STEP, PHASE0_Y0, phase0ClearThresholdForLineCount, phase0ThresholdForLineCount, PHASE1_THRESHOLD, PHASE2_THRESHOLD } from '../../../src/ui/native-credits.js';
-import { ALPHA_STATE12, ALPHA_STATE9, alphaDrawKind, alphaForNewState, BACKDROP_RGB, CHILD6, CHILD7, createNativeGameOver, FLOWER, MOVIE_BAR_HEIGHT_400, nextStateForKind, REC0_ORIGIN, resourceSpecForKind, SKY_FOOTER, SKY_REM1, SKY_REM2_A, SKY_REM2_B, SKY_Y0 } from '../../../src/ui/native-gameover.js';
-import { createNativeMenu, mountNativeMenuLayer, NATIVE_MENU } from '../../../src/ui/native-menu.js';
-import { buildCharacterRows, buildKeywordEnabledIds, CANCEL_ZONE, createCharacterList, createKeywordMenu, createMenuOwner, createOptionsMenu, createQuitMenu, mountQuitMenu, quitKey, quitRowZone, quitTouch, scrollBarHalfRects } from '../../../src/ui/native-secondary-menu.js';
-import { clear, describeCharacters, describeChoice, describeGameOver, describeInventory, describeKeywords, describePendingRequest, describePopup, describeProfile, describeSaveSlots, describeTimer, describeTitle, h, mountCharacters, mountChoice, mountGameOver, mountInventory, mountKeywords, mountPendingRequest, mountPopup, mountProfile, mountSaveSlots } from '../../../src/ui/panels.js';
+import { ACQUIRE_ARROW, ACQUIRE_COMMON, ACQUIRE_FILL_ALPHA, ACQUIRE_FRAME, ACQUIRE_ICON, ACQUIRE_NAME, ACQUIRE_OK_RECT, ACQUIRE_SUB_ICON, acquireOkAt, describeAcquisitionDraw, mountNativeAcquisitionLayer } from '../../../src/packs/rop1/ui/native-acquisition.js';
+import { CHOICE_PHASE_ACTIVE, choiceMenuWidth, computeChoiceLayout, createNativeChoice, hfChoiceLineCount, mountNativeChoiceLayer, wrapChoiceLabel } from '../../../src/packs/rop1/ui/native-choice.js';
+import { createNativeCredits, CREDITS_BGM_ID, CREDITS_GLYPH_CLEARANCE, CREDITS_ROW_STRIDE, creditsBandHeight, creditsBgmIntent, creditsFadeForCounter, creditsLastLineY, creditsLineCount, creditsRollEndYForLineCount, FAST_STEP, isCreditsRollCleared, NORMAL_STEP, PHASE0_Y0, phase0ClearThresholdForLineCount, phase0ThresholdForLineCount, PHASE1_THRESHOLD, PHASE2_THRESHOLD } from '../../../src/packs/rop1/ui/native-credits.js';
+import { ALPHA_STATE12, ALPHA_STATE9, alphaDrawKind, alphaForNewState, BACKDROP_RGB, CHILD6, CHILD7, createNativeGameOver, FLOWER, MOVIE_BAR_HEIGHT_400, nextStateForKind, REC0_ORIGIN, resourceSpecForKind, SKY_FOOTER, SKY_REM1, SKY_REM2_A, SKY_REM2_B, SKY_Y0 } from '../../../src/packs/rop1/ui/native-gameover.js';
+import { createNativeMenu, mountNativeMenuLayer, NATIVE_MENU } from '../../../src/packs/rop1/ui/native-menu.js';
+import { buildCharacterRows, buildKeywordEnabledIds, CANCEL_ZONE, createCharacterList, createKeywordMenu, createMenuOwner, createOptionsMenu, createQuitMenu, mountQuitMenu, quitKey, quitRowZone, quitTouch, scrollBarHalfRects } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
+import { clear, describeCharacters, describeChoice, describeGameOver, describeInventory, describeKeywords, describePendingRequest, describePopup, describeProfile, describeSaveSlots, describeTimer, describeTitle, h, mountCharacters, mountChoice, mountGameOver, mountInventory, mountKeywords, mountPendingRequest, mountPopup, mountProfile, mountSaveSlots } from '../../../src/packs/rop1/ui/panels.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -3447,7 +3447,7 @@ test('characters/keywords panels show only unlocked states with exact text', () 
 });
 
 test('character panel marks the selected profile, keeps row callbacks', async () => {
-  const { selectUseCharacter, isRoomIdle: idle } = await import("../../../src/game/player-actions.js");
+  const { selectUseCharacter, isRoomIdle: idle } = await import("../../../src/packs/rop1/core/player-actions.js");
   const { getCharacterProfile } = await import("../../../src/resources/catalogs.js");
   const doc = stubDoc();
   const session = new GameSession({ mapsJson, spritesJson, imageDimensions, clearCount: 0 });
@@ -3477,7 +3477,7 @@ test('character panel marks the selected profile, keeps row callbacks', async ()
 
   const panel = doc.createElement('section');
   const used = [];
-  const { mountCharacters: mountChars } = await import("../../../src/ui/panels.js");
+  const { mountCharacters: mountChars } = await import("../../../src/packs/rop1/ui/panels.js");
   mountChars(doc, panel, model, { onSelectUse: (row) => used.push(row) });
   const text = collectText(panel);
   assert.ok(text.includes('김주환 [선택됨]'));

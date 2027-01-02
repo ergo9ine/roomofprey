@@ -1,10 +1,10 @@
 // Consolidated unit suite (6 source files): tests/unit/platform/platform-shell-host.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { isChoiceSoftkeyPoint, isSkipSoftkeyPoint } from '../../../src/game/native-choice-host.js';
-import { OpeningSession } from '../../../src/game/opening.js';
+import { isChoiceSoftkeyPoint, isSkipSoftkeyPoint } from '../../../src/packs/rop1/core/native-choice-host.js';
+import { OpeningSession } from '../../../src/platform/classic/opening.js';
 import { parseGameSelection, ROP3_PACK, SERIES_PACKS } from '../../../src/game/registry.js';
 import { SERIES_LIST } from '../../../src/game/series-list.js';
-import { CHECKPOINT_VERSION, GameSession } from '../../../src/game/vm.js';
+import { CHECKPOINT_VERSION, GameSession } from '../../../src/packs/rop1/core/vm.js';
 import { encodeItemSave, ITEM_SAVE_BYTES, ROP3_SAVED_LANES, RUN_SAVE_FIELDS } from '../../../src/packs/rop3/core/saves.js';
 import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
 import { createRoP3HostAdapters } from '../../../src/packs/rop3/ui/index.js';
@@ -13,11 +13,11 @@ import { loadRoP4Profile, ROP4_SAVED_LANES, saveRoP4Profile } from '../../../src
 import { RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
 import { layoutRoP4Dialogue } from '../../../src/packs/rop4/render/dialogue.js';
 import { callSeam } from '../../../src/platform/shell/surface-contract.js';
-import { createBitmapFont } from '../../../src/render/font.js';
-import { hitTestHudBottom } from '../../../src/render/native-hud.js';
-import { bgmKeyForSnapshot, centerLaidOutPage, createGate, dialogueLayout, exactIconAdvances } from '../../../src/render/scene.js';
-import { layoutText } from '../../../src/render/text.js';
-import { viewportGeometry } from '../../../src/render/viewport.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
+import { hitTestHudBottom } from '../../../src/platform/classic/native-hud.js';
+import { bgmKeyForSnapshot, centerLaidOutPage, createGate, dialogueLayout, exactIconAdvances } from '../../../src/platform/classic/scene.js';
+import { layoutText } from '../../../src/platform/classic/text.js';
+import { viewportGeometry } from '../../../src/platform/classic/viewport.js';
 import { FRAME_ASPECT, FRAME_STAGE_PADDING_PX, frameSizeForViewport, INSPECT_FRAME_MAX_WIDTH_PX } from '../../../src/ui/frame-shell.js';
 import { comingSoonMessage, describeSeriesEntry, isCanonicalGameParam, LAST_GAME_KEY, mountComingSoon, mountSeriesSelector, nextFocusIndex, readLastGame, seriesIdFromKey, seriesRowHref, shouldShowFrontDoor, unmountSeriesSelector, writeLastGame } from '../../../src/ui/game-select.js';
 import { createHostShell, eventLogicalPoint, isPlainEscapeKey } from '../../../src/platform/shell/host-shell.js';
@@ -501,14 +501,14 @@ test('keyword popup subjects are verified labels; unknown ids stay null', () => 
 });
 
 test('show origin recovers the viewport origin (origin + camera)', async () => {
-  const { viewportGeometry } = await import("../../../src/render/viewport.js");
+  const { viewportGeometry } = await import("../../../src/platform/classic/viewport.js");
   const geometry = viewportGeometry(275, 206, 17, 0);
   const show = app.showOriginFor(geometry, { x: 17, y: 0 });
   assert.deepEqual([show.x, show.y, show.w], [0, 97, 240]);
 });
 
 test('boundary classification reserves 미구현 for opening halt PackError', async () => {
-  const { createOpeningHaltError } = await import("../../../src/game/opening.js");
+  const { createOpeningHaltError } = await import("../../../src/platform/classic/opening.js");
   assert.equal(
     app.boundaryMessage(createOpeningHaltError({ message: 'unsupported opcode' })),
     '미구현 구간에서 멈췄습니다',
@@ -1944,8 +1944,8 @@ for (const [name, rect] of [
 }
 
 test('R13 tap window: scrolled wide maps stay tappable, bands/letterbox are out', async () => {
-  const { isWorldPointInDisplayedMap } = await import("../../../src/game/vm.js");
-  const { screenToWorld } = await import("../../../src/render/viewport.js");
+  const { isWorldPointInDisplayedMap } = await import("../../../src/packs/rop1/core/vm.js");
+  const { screenToWorld } = await import("../../../src/platform/classic/viewport.js");
   // Regression fc-49 (map 7, 350 wide, camera x=55): logical (207,249) ->
   // world (262,152) must be IN. Native window is camera..camera+displayed
   // (forTouchMoveX 0x31b6c..0x31b8c, showW = FULL map width via
@@ -2174,7 +2174,7 @@ test('R61 ghost compat-click predicate: same-gesture touch click only', async ()
 
 test('P1 canvas choice tap routes by row: same-row confirms once, gaps miss', async () => {
   const app = appForRect();
-  const { createNativeChoice } = await import("../../../src/ui/native-choice.js");
+  const { createNativeChoice } = await import("../../../src/packs/rop1/ui/native-choice.js");
   const labels = ['이건 꿈이다', '아니, 현실이다'];
   const fresh = (id) => createNativeChoice({
     id, opcode: 51, labels, body: '...나는 생각했다.', quests: [1, 2], W: 240, H: 400,
@@ -2315,7 +2315,7 @@ test('p3 item seam: saveGameState supplies item.itemSlots; codec reads exactly t
 
 test('p1 checkpoint seam: importCheckpoint reads exactly what exportCheckpoint writes', () => {
   const core = src('platform/event-vm/vm-core.js');
-  const vm = src('game/vm.js');
+  const vm = src('packs/rop1/core/vm.js');
   const expStart = core.indexOf('function exportCheckpoint({ timerRemainingMs');
   const expEnd = core.indexOf('return { snapshot, serialize', expStart);
   assert.ok(expStart !== -1 && expEnd > expStart, 'vm-core exportCheckpoint located');

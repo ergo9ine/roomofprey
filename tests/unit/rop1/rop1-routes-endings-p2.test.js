@@ -1,7 +1,7 @@
 // Consolidated unit suite (6 source files): tests/unit/rop1/rop1-routes-endings-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { validateEndingEvidence } from '../../../scripts/qa-headless.mjs';
-import { createNativeGameOver } from '../../../src/ui/native-gameover.js';
+import { createNativeGameOver } from '../../../src/packs/rop1/ui/native-gameover.js';
 import { cases } from '../../headless/cases.mjs';
 import { ENDING15_CHOICES, ENDING15_NEW_STEPS, ENDING15_PREFIX_ACTIONS, ENDING15_TERMINAL } from '../../headless/fresh-ending15-data.mjs';
 import { buildEnding15Evidence, ENDING15_BIT_MASK, ENDING15_CHAIN_TIMEOUT_MS, ENDING15_CHOICE_SITES, ENDING15_CLICK_MARGIN, ENDING15_FINAL_NATIVE_STATE, ENDING15_GAMEOVER_KIND, ENDING15_MINI1_HOLDS, ENDING15_MINI2_CELLS, ENDING15_MINI3_LAYERS, ENDING15_MINI4_ANSWER, ENDING15_MINI4_EDITS, ENDING15_MINI6_ANSWER, ENDING15_MINI6_EDITS, ENDING15_PROFILE_AFTER, ENDING15_PROFILE_BEFORE, ENDING15_PROFILE_ENDINGS, ENDING15_PROFILE_OPTIONS, ENDING15_STORE_PATH, ENDING15_TERMINAL_EVENTS, ENDING15_TERMINAL_MAP, ENDING15_TERMINAL_QUEST, ENDING15_TEXT, ENDING15_TITLE_MAIN_CONTROLS, ending15ChoiceSite, ending15DestinationReadback, ending15NativeOf, isEnding15ChoiceBody, isEnding15Clickable, isEnding15CompletionRetained, isEnding15Interior, isEnding15OptionsPreserved, isEnding15ProfileEnvelope, isEnding15ReceiptCurrent, isEnding15TerminalInventory, isEnding15TerminalReady, isEnding15TitleDestination, latestEnding15CompletionReceipt, noteEnding15Sighting, runFreshEnding15, selectEnding15Steps } from '../../headless/fresh-ending15-route.mjs';

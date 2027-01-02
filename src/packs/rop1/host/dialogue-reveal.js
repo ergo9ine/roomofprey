@@ -21,8 +21,8 @@
 
 import { getEndingTitle } from '../../../resources/catalogs.js';
 import { safeDirectionParts } from '../../../resources/sprites.js';
-import { dialogueLayout } from '../../../render/scene.js';
-import { layoutText } from '../../../render/text.js';
+import { dialogueLayout } from '../../../platform/classic/scene.js';
+import { layoutText } from '../../../platform/classic/text.js';
 import {
   ENDING_MAX_ID,
   WORD_REVEAL_DELIMITERS,

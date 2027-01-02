@@ -36,7 +36,7 @@ import { loadTouchLayouts } from '../../../src/packs/rop3/resources/touch-layout
 import { createRoP3HostAdapters, createRoP3RunDriver, paintRoP3Plan } from '../../../src/packs/rop3/ui/index.js';
 import { createRoP3SavesAdapter } from '../../../src/packs/rop3/ui/saves.js';
 import { changeHsb565 } from '../../../src/platform/primitives/rgb565.js';
-import { createBitmapFont } from '../../../src/render/font.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import { replayEvtFxCase } from '../../helpers/rop3-evtfx-replay.mjs';
 import { replayMapImgCase as __imp_3_replay } from '../../helpers/rop3-mapimg-replay.mjs';
 import { replayWorldCase } from '../../helpers/rop3-world-replay.mjs';

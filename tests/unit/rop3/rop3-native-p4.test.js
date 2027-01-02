@@ -1,6 +1,6 @@
 // Consolidated unit suite (8 source files): tests/unit/rop3/rop3-native-p4.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { hexToBytes } from '../../../src/game/opening.js';
+import { hexToBytes } from '../../../src/platform/classic/opening.js';
 import { ROP3_PACK } from '../../../src/game/registry.js';
 import { advanceRoP3Audio, createRoP3AudioAdapter, initialRoP3AudioState } from '../../../src/packs/rop3/core/audio-policy.js';
 import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';

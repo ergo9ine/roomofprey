@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { hexToBytes } from '../../../src/game/opening.js';
+import { hexToBytes } from '../../../src/platform/classic/opening.js';
 import { ROP2_PACK } from '../../../src/game/registry.js';
 import { advanceAudio, initialAudioState, SCENE_MUSIC_SILENT } from '../../../src/packs/rop2/core/audio.js';
 import { createCameraView, cursorMoveCenter } from '../../../src/packs/rop2/core/camera.js';

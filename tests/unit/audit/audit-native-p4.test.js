@@ -201,8 +201,8 @@ test('CPU comparator binds every bank, both ending readbacks and complete encryp
 });
 
 test('web observer sees run banks and current profile before real entry, then restores both prototypes', async () => {
-  const core = await import(pathToFileURL(resolve(root, 'src/game/vm.js')).href);
-  const saves = await import(pathToFileURL(resolve(root, 'src/storage/saves.js')).href);
+  const core = await import(pathToFileURL(resolve(root, 'src/packs/rop1/core/vm.js')).href);
+  const saves = await import(pathToFileURL(resolve(root, 'src/packs/rop1/core/saves.js')).href);
   const context = checkpointContext(), s = new core.GameSession(context); s.enterMap(110);
   const storage = checkpointMemory(), saved = saves.saveGame(storage, saves.RUN_SLOT, s), checkpoint = saved.envelope.checkpoint;
   const profile = { ...s.exportProfile(), endings: [2, 128, 1] }, proto = core.GameSession.prototype;

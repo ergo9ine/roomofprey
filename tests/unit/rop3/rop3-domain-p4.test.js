@@ -28,7 +28,7 @@ import { rop3ItemLeafKey, rop3MenuEntryAllows } from '../../../src/packs/rop3/ui
 import { createMessagePopup, keyPressPopupMsg, ROP3_POPUP_MSG } from '../../../src/packs/rop3/ui/popup.js';
 import { createRoP3QuickSaveMachine, QUICKSAVE_POPUP_WIDTH_BUSY, QUICKSAVE_POPUP_WIDTH_DONE, requestRoP3QuickSave, SAVE_STATE, SAVE_STEP } from '../../../src/packs/rop3/ui/quicksave.js';
 import { createRoP3SavesAdapter } from '../../../src/packs/rop3/ui/saves.js';
-import { createBitmapFont } from '../../../src/render/font.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import { makeCanvas, manifest, readJson as __imp_0_readJson } from '../../helpers/rop3-s06-assets.js';
 import { bootRoP3 } from '../../helpers/rop3-s12-boot.js';
 import { createRop3HostContext } from '../../helpers/rop3-host-test-harness.js';

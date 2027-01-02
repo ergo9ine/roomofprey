@@ -1,11 +1,11 @@
 // Consolidated unit suite (12 source files): tests/unit/audit/audit-rop1-fast-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import * as actions from '../../../src/game/player-actions.js';
-import * as core from '../../../src/game/vm.js';
-import { paintSteamImageAlpha } from '../../../src/minigames/steam.js';
+import * as actions from '../../../src/packs/rop1/core/player-actions.js';
+import * as core from '../../../src/packs/rop1/core/vm.js';
+import { paintSteamImageAlpha } from '../../../src/packs/rop1/minigames/steam.js';
 import { createPatchPolicy, getActivePatchPolicy, setActivePatchPolicy } from '../../../src/packs/rop1/core/patches/policy.js';
-import * as font from '../../../src/render/font.js';
+import * as font from '../../../src/platform/classic/font.js';
 import { auditManifestAssets, discoverOriginalImages, inspectOgg, nameHash, readAssetVfs, readPngSpan, runAssetsAudit } from '../../../tools/rop-audit/rop1-assets-fast-audit.mjs';
 import { extractHostFunctions, readRop1HostSources } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
 import { classifyClocks, createClockHost, createNativeGas, createNativePlaytime, extractClockHost, readClockContract, runClockAudit } from '../../../tools/rop-audit/rop1-clock-lifecycle-fast-audit.mjs';
@@ -1350,7 +1350,7 @@ test('steam observation fails closed on unknown RGBA, alpha bytes, skipped write
   } finally { env.restore(); }
 });
 test('steam cadence oracle rejects advancing sync paints and missing hold-start counter reset', async () => {
-  const source = readFileSync(resolve(root, 'src/minigames/view.js'), 'utf8');
+  const source = readFileSync(resolve(root, 'src/packs/rop1/minigames/view.js'), 'utf8');
   for (const [before, after] of [
     ['if (advance) st.visual = steamVisualAdvanceAfterPaint', 'st.visual = steamVisualAdvanceAfterPaint'],
     ['st.visual = { ...st.visual, renderCount: 0 };\n        st.pressRevision = ctl._nativeDryerPressRevision;', 'st.pressRevision = ctl._nativeDryerPressRevision; /* negative control: omit native hold-start counter reset */'],
@@ -1362,15 +1362,15 @@ test('steam cadence oracle rejects advancing sync paints and missing hold-start 
     assert.ok(replay.rows.filter(r => r.id !== 1).every(r => r.equal));
     assert.ok(replay.alpha.every(a => a.equal), 'Cadence-only mutation must not become an alpha false positive');
   }
-  assert.equal(readFileSync(resolve(root, 'src/minigames/view.js'), 'utf8'), source, 'No production files changed');
+  assert.equal(readFileSync(resolve(root, 'src/packs/rop1/minigames/view.js'), 'utf8'), source, 'No production files changed');
 });
 test('steam cadence oracle rejects wrong production advance metadata independently of draw packets', async () => {
-  let controller = readFileSync(resolve(root, 'src/minigames/controller.js'), 'utf8');
+  let controller = readFileSync(resolve(root, 'src/packs/rop1/minigames/controller.js'), 'utf8');
   assert.equal(controller.split('this._paint(true) === true').length, 2);
   controller = controller.replace('this._paint(true) === true', 'this._paint(session.id !== 1) === true');
-  controller = controller.replace(/from (['"])(\.[^'"]+)\1/g, (_, q, file) => `from ${JSON.stringify(pathToFileURL(resolve(root, 'src/minigames', file)).href)}`);
+  controller = controller.replace(/from (['"])(\.[^'"]+)\1/g, (_, q, file) => `from ${JSON.stringify(pathToFileURL(resolve(root, 'src/packs/rop1/minigames', file)).href)}`);
   const controllerUrl = `data:text/javascript;base64,${Buffer.from(controller).toString('base64')}`;
-  const source = readFileSync(resolve(root, 'src/minigames/view.js'), 'utf8').replace("'./controller.js'", JSON.stringify(controllerUrl));
+  const source = readFileSync(resolve(root, 'src/packs/rop1/minigames/view.js'), 'utf8').replace("'./controller.js'", JSON.stringify(controllerUrl));
   const altered = { ...b143Modules, miniView: await observedMiniArtView(root, source) };
   await assert.rejects(replayMiniArt(root, host, altered, art, contract), /Paint advance metadata differs from scheduled callback boundary/);
 });
@@ -1463,7 +1463,7 @@ test('Approved ROP1-B143 (S20-02): strict-original loader matches APK corpus and
   // sensitivity of the retired mutated-source control: the harness
   // retry would otherwise mask a kept-tRNS blob at decode time, so pin
   // the single policy-conditional strip call at the production site.
-  const source = readFileSync(resolve(root, 'src/minigames/view.js'), 'utf8');
+  const source = readFileSync(resolve(root, 'src/packs/rop1/minigames/view.js'), 'utf8');
   assert.equal(source.split('stripPngTrns(raw, { keepTrns })').length, 2, 'Single policy-conditional tRNS strip in the production loader');
   assert.equal(source.split('applyPngColorkey(fr.data, { preserveAlpha: true })').length, 2);
   const apkArt = loadMiniArtCorpus(root, vfs, modules);

@@ -72,8 +72,8 @@ export async function compareHudCenter(root, native) {
   try {
     const { Renderer } = await import(pathToFileURL(resolve(root, 'tests/helpers/legacy-canvas2d-renderer.js')).href);
     const { loadManifest, groupChildren, singleImage } = await import(pathToFileURL(resolve(root, 'src/resources/assets.js')).href);
-    const { ROP1_HUD_DESCRIPTOR } = await import(pathToFileURL(resolve(root, 'src/render/native-hud.js')).href);
-    const { paintNativeScreenImageClip } = await import(pathToFileURL(resolve(root, 'src/render/native-alpha.js')).href);
+    const { ROP1_HUD_DESCRIPTOR } = await import(pathToFileURL(resolve(root, 'src/platform/classic/native-hud.js')).href);
+    const { paintNativeScreenImageClip } = await import(pathToFileURL(resolve(root, 'src/platform/classic/native-alpha.js')).href);
     const canvas = env.createCanvas(240, 400), renderer = new Renderer(canvas);
     const manifest = loadManifest(env.manifest);
     const ui = await Promise.all(groupChildren(manifest, 'p/_IMG_G_UI').map(a => renderer.loadImage(a.src, a.format)));

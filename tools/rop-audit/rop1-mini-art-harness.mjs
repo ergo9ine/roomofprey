@@ -22,11 +22,11 @@ const rgbaKey = (w, h, data) => {
 
 // Observe the actual helper without changing its definition or production
 // files. This wrapper adds provenance only; geometry comes from APK sprites.
-export async function observedMiniArtView(root, source = readFileSync(resolve(root, 'src/minigames/view.js'), 'utf8')) {
+export async function observedMiniArtView(root, source = readFileSync(resolve(root, 'src/packs/rop1/minigames/view.js'), 'utf8')) {
   assert.equal((source.match(/\bpaintSteamImageAlpha,/g) ?? []).length, 1);
   let patched = source.replace(/\bpaintSteamImageAlpha,/, 'paintSteamImageAlpha as originalSteamAlpha,');
   patched = patched.replace(/from (['"])(\.[^'"]+)\1/g, (_, q, path) =>
-    `from ${JSON.stringify(pathToFileURL(resolve(root, 'src/minigames', path)).href)}`);
+    `from ${JSON.stringify(pathToFileURL(resolve(root, 'src/packs/rop1/minigames', path)).href)}`);
   patched += `\nlet miniArtObserver = null;\nexport function setMiniArtObserver(observer) { miniArtObserver = observer; }\n`
     + `function paintSteamImageAlpha(...args) { if (!miniArtObserver) throw new Error('Missing mini art observer'); return miniArtObserver(originalSteamAlpha, ...args); }\n`;
   return import(`data:text/javascript;base64,${Buffer.from(patched).toString('base64')}`);

@@ -2,8 +2,8 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { withTempDir } from '../../../scripts/lib/node-resources.mjs';
-import * as __imp_0_actions from '../../../src/game/player-actions.js';
-import * as cursorModule from '../../../src/render/native-cursor.js';
+import * as __imp_0_actions from '../../../src/packs/rop1/core/player-actions.js';
+import * as cursorModule from '../../../src/packs/rop1/render/native-cursor.js';
 import { readEndingPlans, replayEnding } from '../../../tools/rop-audit/rop1-all-endings-review.mjs';
 import { sha } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
 import { nativeMove, nativeViewport } from '../../../tools/rop-audit/rop1-cursor-fast-audit.mjs';

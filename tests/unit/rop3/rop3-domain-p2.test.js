@@ -1,9 +1,9 @@
 // Consolidated unit suite (9 source files): tests/unit/rop3/rop3-domain-p2.test.js
 import { describe as __suiteDescribe, after, before } from 'node:test';
-import { hexToBytes } from '../../../src/game/opening.js';
+import { hexToBytes } from '../../../src/platform/classic/opening.js';
 import { DEFAULT_GAME_ID, getGamePack, ROP1_PACK, ROP2_PACK, ROP3_PACK as __imp_2_ROP3_PACK, SERIES_PACKS } from '../../../src/game/registry.js';
-import { CONDITION_CODE_MAX, CONDITION_WIDTHS, FUNCTION_OPCODE_MAX, FUNCTION_WIDTHS } from '../../../src/game/script.js';
-import { edgeEventFor } from '../../../src/game/state.js';
+import { CONDITION_CODE_MAX, CONDITION_WIDTHS, FUNCTION_OPCODE_MAX, FUNCTION_WIDTHS } from '../../../src/platform/classic/script.js';
+import { edgeEventFor } from '../../../src/platform/classic/state.js';
 import { CONDITION_WIDTHS_ROP2, FUNCTION_WIDTHS_ROP2 } from '../../../src/packs/rop2/core/opcode.js';
 import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
 import { assertSources, checkOperandDomain, computeCondFingerprints } from '../../../src/packs/rop3/core/cond-probe.js';
@@ -21,7 +21,7 @@ import * as c3 from '../../../src/packs/rop3/resources/catalogs.js';
 import { paintRoP3Plan } from '../../../src/packs/rop3/ui/index.js';
 import { disassemblyOutputs as roP3DisassemblyOutputs, enabledProfileIds as roP3EnabledProfileIds, keywordsByCategory as roP3KeywordsByCategory, mixCandidates as roP3MixCandidates } from '../../../src/platform/primitives/catalog-csv.js';
 import { PackError } from '../../../src/platform/primitives/errors.js';
-import { createBitmapFont } from '../../../src/render/font.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import { loadManifest } from '../../../src/resources/assets.js';
 import { createRop3HostContext } from '../../helpers/rop3-host-test-harness.js';
 import { walkRoP3WaitsByInput } from '../../helpers/rop3-wait-walk.js';

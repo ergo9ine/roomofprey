@@ -2,7 +2,7 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { createRankData, loadRank, PACK1_NATIVE_MAX_RANK_SECONDS, recordHappyEndClear, storeRank } from '../../../src/storage/profile.js';
-import { createNativeNetworkMenu } from '../../../src/ui/native-network-menu.js';
+import { createNativeNetworkMenu } from '../../../src/packs/rop1/ui/native-network-menu.js';
 import { createS23Browser } from '../../helpers/rop1-s23-exit-browser.js';
 import {
   createRop1FlatView,
@@ -1006,7 +1006,7 @@ test('Approved ROP1-B106 (S22-V01): counterfactual APK NULL-recreation without i
 test('Approved ROP1-B106 (S22-V01, round 9): approval markers document both port sites while keeping pack-2 display intact', () => {
   const nearestSource = readFileSync(resolve(ROOT, 'src/platform/adapters/nearest-presenter.js'), 'utf8');
   const appSource = readRop1HostSources();
-  const displaySource = readFileSync(resolve(ROOT, 'src/render/rop1-display.js'), 'utf8');
+  const displaySource = readFileSync(resolve(ROOT, 'src/platform/classic/rop1-display.js'), 'utf8');
 
   assert.match(
     nearestSource,
@@ -1113,8 +1113,8 @@ test('S23-04: real ranking/title pointer edges reach the controller at every sca
     });
     await page.goto('http://s23.test/');
     await page.evaluate(async () => {
-      window.network = await import('/src/ui/native-network-menu.js');
-      window.title = await import('/src/ui/native-title-menu.js');
+      window.network = await import('/src/packs/rop1/ui/native-network-menu.js');
+      window.title = await import('/src/packs/rop1/ui/native-title-menu.js');
       window.mount = id => {
         window.mounted?.unmount();
         const host = document.getElementById('host'); host.replaceChildren();
@@ -1212,7 +1212,7 @@ test('S23-09: all ranking pages reach the visible canvas and browser screenshot'
     await page.evaluate(async () => {
       const [{ Renderer }, { createBitmapFont }, network,
         { createRop1HostContextBase }, { installRop1ChoiceTerminalLane }, { loadMenuImagesBounded }] = await Promise.all([
-        import('/tests/helpers/legacy-canvas2d-renderer.js'), import('/src/render/font.js'), import('/src/ui/native-network-menu.js'),
+        import('/tests/helpers/legacy-canvas2d-renderer.js'), import('/src/platform/classic/font.js'), import('/src/packs/rop1/ui/native-network-menu.js'),
         import('/src/packs/rop1/host/state.js'), import('/src/packs/rop1/host/choice-terminal.js'),
         import('/src/packs/rop1/host/menus-secondary.js'),
       ]);
@@ -1388,7 +1388,7 @@ test('S23-05: real Window storage denial retains the ranking caption and later h
             const [storage, render, text, menuText,
               { createRop1HostContextBase }, { installRop1ChoiceTerminalLane }] = await Promise.all([
               import('/src/storage/profile.js'),
-              import('/src/render/native-network-menu.js'), import('/src/resources/native-network-text.js'), import('/src/resources/native-menu-text.js'),
+              import('/src/packs/rop1/render/native-network-menu.js'), import('/src/resources/native-network-text.js'), import('/src/resources/native-menu-text.js'),
               import('/src/packs/rop1/host/state.js'), import('/src/packs/rop1/host/choice-terminal.js'),
             ]);
             const spriteData = await (await fetch('/assets/sprites.json')).json();
@@ -1669,8 +1669,8 @@ test('S08-12: real scaled DOM clicks retain native priority at shared boundaries
     });
     await page.goto('http://s08.test/');
     await page.evaluate(async () => {
-      window.mods = { menu: await import('/src/ui/native-menu.js'), secondary: await import('/src/ui/native-secondary-menu.js'),
-        network: await import('/src/ui/native-network-menu.js'), title: await import('/src/ui/native-title-menu.js') };
+      window.mods = { menu: await import('/src/packs/rop1/ui/native-menu.js'), secondary: await import('/src/packs/rop1/ui/native-secondary-menu.js'),
+        network: await import('/src/packs/rop1/ui/native-network-menu.js'), title: await import('/src/packs/rop1/ui/native-title-menu.js') };
       window.mount = (id) => { document.getElementById('host').replaceChildren(); const el = document.createElement('div');
         el.id = id; Object.assign(el.style, { position: 'absolute', inset: '0' }); document.getElementById('host').append(el); return el; };
     });

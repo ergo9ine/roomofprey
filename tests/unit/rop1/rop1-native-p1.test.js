@@ -1,7 +1,7 @@
 // Consolidated unit suite (5 source files): tests/unit/rop1/rop1-native-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP4_PACK } from '../../../src/game/registry.js';
-import { GameSession } from '../../../src/game/vm.js';
+import { GameSession } from '../../../src/packs/rop1/core/vm.js';
 import { advanceAudio, initialAudioState } from '../../../src/packs/rop2/core/audio.js';
 import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
 import { ROP2_ACQ } from '../../../src/packs/rop2/render/acquisition.js';
@@ -24,13 +24,13 @@ import { creditsReachable, ROP4_CREDITS_OP, ROP4_GALLERY_FIRST_ID, RoP4EndingScr
 import { describeRoP4ItemPopupIcon, layoutRoP4ItemPopup, popupDrawsIcon, popupIconPlacement, ROP4_ITEMPOPUP_ICON } from '../../helpers/rop4-itempopup.js';
 import { CollectPopup } from '../../../src/packs/rop4/ui/frames/collection-popup.js';
 import { applyAnchor } from '../../../src/platform/primitives/anchors.js';
-import { creditsPlan } from '../../../src/render/native-credits.js';
-import { gameOverPlan } from '../../../src/render/native-gameover.js';
-import { backingRows, centerBackingRows, hitTestHudBottom, hitTestRoP2IdleBottom, HUD_BACKING_ALPHA, HUD_CENTER_BACKING, HUD_CENTER_CLIP_H, HUD_CENTER_CLIP_Y, HUD_CENTER_CLIPS, HUD_CHILD_DIMS, HUD_CORNER_BACKING_W, HUD_DECO_COUNT, HUD_DECO_DX, HUD_DECO_X0, HUD_DECO_Y, HUD_HIT_RANGES, HUD_LEFT_LABEL, HUD_LOGICAL_H, HUD_LOGICAL_W, HUD_OUTER_BANDS, HUD_OUTER_LINE_RGB, HUD_OUTER_LINES, HUD_RIGHT_LABEL, HUD_ROUND_TOP_Y, HUD_ROUNDING, HUD_RULE_POS, HUD_SKIP_LABEL, HUD_TOUCH_DIMS, HUD_TOUCH_RECORD, HUD_TOUCH_Y0, HUD_TOUCH_Y1, HUD_UI_RECORD, isPointInRoP2Zone, leftBackingRows, planHudForSnapshot, rightBackingRows, ROP1_HUD_DESCRIPTOR, ROP2_HUD_BAND_FILL, ROP2_HUD_CHILD_DIMS, ROP2_HUD_DESCRIPTOR, ROP2_HUD_EVENT_ZONES, ROP2_HUD_IDLE_ZONES, ROP2_HUD_LETTERBOX_BANDS, ROP2_HUD_MENU_LABEL, ROP2_HUD_QUICK_ROW, ROP2_HUD_SKIP_LABEL, validateHudAssets } from '../../../src/render/native-hud.js';
+import { creditsPlan } from '../../../src/packs/rop1/render/native-credits.js';
+import { gameOverPlan } from '../../../src/packs/rop1/render/native-gameover.js';
+import { backingRows, centerBackingRows, hitTestHudBottom, hitTestRoP2IdleBottom, HUD_BACKING_ALPHA, HUD_CENTER_BACKING, HUD_CENTER_CLIP_H, HUD_CENTER_CLIP_Y, HUD_CENTER_CLIPS, HUD_CHILD_DIMS, HUD_CORNER_BACKING_W, HUD_DECO_COUNT, HUD_DECO_DX, HUD_DECO_X0, HUD_DECO_Y, HUD_HIT_RANGES, HUD_LEFT_LABEL, HUD_LOGICAL_H, HUD_LOGICAL_W, HUD_OUTER_BANDS, HUD_OUTER_LINE_RGB, HUD_OUTER_LINES, HUD_RIGHT_LABEL, HUD_ROUND_TOP_Y, HUD_ROUNDING, HUD_RULE_POS, HUD_SKIP_LABEL, HUD_TOUCH_DIMS, HUD_TOUCH_RECORD, HUD_TOUCH_Y0, HUD_TOUCH_Y1, HUD_UI_RECORD, isPointInRoP2Zone, leftBackingRows, planHudForSnapshot, rightBackingRows, ROP1_HUD_DESCRIPTOR, ROP2_HUD_BAND_FILL, ROP2_HUD_CHILD_DIMS, ROP2_HUD_DESCRIPTOR, ROP2_HUD_EVENT_ZONES, ROP2_HUD_IDLE_ZONES, ROP2_HUD_LETTERBOX_BANDS, ROP2_HUD_MENU_LABEL, ROP2_HUD_QUICK_ROW, ROP2_HUD_SKIP_LABEL, validateHudAssets } from '../../../src/platform/classic/native-hud.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
-import { layoutText } from '../../../src/render/text.js';
+import { layoutText } from '../../../src/platform/classic/text.js';
 import { loadLinkedText } from '../../../src/resources/linked-text.js';
-import { createNativeCredits, CREDITS_BGM_ID, creditsRollEndYForLineCount, FAST_STEP, isCreditsRollCleared, NORMAL_STEP, PHASE0_Y0, phase0ClearThresholdForLineCount, phase0ThresholdForLineCount, PHASE1_THRESHOLD, PHASE2_THRESHOLD } from '../../../src/ui/native-credits.js';
+import { createNativeCredits, CREDITS_BGM_ID, creditsRollEndYForLineCount, FAST_STEP, isCreditsRollCleared, NORMAL_STEP, PHASE0_Y0, phase0ClearThresholdForLineCount, phase0ThresholdForLineCount, PHASE1_THRESHOLD, PHASE2_THRESHOLD } from '../../../src/packs/rop1/ui/native-credits.js';
 import { appBrowser } from '../../helpers/s21-app-browser.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -2217,19 +2217,19 @@ test('pack1 TRIGGER: op23/24 item (<=199), op53 char (==1), op56 keyword (==2); 
   // popup setup into openAcquisitionPopup(itemId) so inserted op23/24 grants still park on
   // wait='popup' while full-bag grants hold in pendingAcquisitions on wait='yield' until a
   // slot frees.
-  const vm = src('src/game/vm.js');
-  const op23 = vm.slice(vm.indexOf('case 23:'), vm.indexOf('case 25:'));
-  const helperStart = vm.indexOf('  openAcquisitionPopup(itemId) {');
+  const vm = src('src/packs/rop1/core/vm.js');
+  const op23 = vm.slice(vm.indexOf('function execOp23('), vm.indexOf('function execOp25('));
+  const helperStart = vm.indexOf('  openAcquisitionPopup(');
   const popupHelper = vm.slice(helperStart, vm.indexOf('  fireYieldAction(action) {', helperStart));
   assert.ok(op23.includes('if (packed > 199)'), 'op23/24: packed > 199 ignores the grant (yield, no popup)');
-  assert.ok(op23.includes('this.openAcquisitionPopup(itemId)'), 'inserted op23/24 delegates to openAcquisitionPopup');
+  assert.ok(op23.includes('s.openAcquisitionPopup(itemId)'), 'inserted op23/24 delegates to openAcquisitionPopup');
   assert.ok(popupHelper.includes("this.wait = 'popup';"), 'openAcquisitionPopup parks on wait=popup');
-  assert.ok(op23.includes('this.pendingAcquisitions.push(packed)') && op23.includes("this.wait = 'yield'"),
+  assert.ok(op23.includes('s.pendingAcquisitions.push(packed)') && op23.includes("s.wait = 'yield'"),
     'Approved ROP1-B30: full-bag op23/24 holds packed item and yields without dropping');
-  assert.ok(op23.includes('this.skipping = false'), 'acquisition clears the skip flag (EvetMgr_stopSkip 0x35570)');
-  const op53 = vm.slice(vm.indexOf('case 53:'), vm.indexOf('case 54:'));
+  assert.ok(op23.includes('s.skipping = false'), 'acquisition clears the skip flag (EvetMgr_stopSkip 0x35570)');
+  const op53 = vm.slice(vm.indexOf('function execOp53('), vm.indexOf('function execOp54('));
   assert.ok(op53.includes('if (value === 1)'), 'op53 pops only for value==1 (profile popup type 1)');
-  const op56 = vm.slice(vm.indexOf('case 56:'), vm.indexOf('case 57:'));
+  const op56 = vm.slice(vm.indexOf('function execOp56('), vm.indexOf('function execOp57('));
   assert.ok(op56.includes('if (value === 2)'), 'op56 pops only for value==2 (keyword popup type 2)');
   assert.match(op56, /if \(oldValue > 1\b/, 'op56 guard: old > 1 aborts (no write, no popup)');
 
@@ -2285,7 +2285,7 @@ test('pack1 TRIGGER: op23/24 item (<=199), op53 char (==1), op56 keyword (==2); 
 });
 
 test('pack1 SHOWN: 117x51 frame at (61,131), per-type icons, gold/white text, %6==1 arrow jitter', async () => {
-  const m = await import("../../../src/ui/native-acquisition.js");
+  const m = await import("../../../src/packs/rop1/ui/native-acquisition.js");
   assert.deepEqual({ ...m.ACQUIRE_FRAME }, { x: 61, y: 131, w: 117, h: 51 });
   assert.deepEqual({ ...m.ACQUIRE_ICON }, { x: 79, y: 148, anchor: 0x12 }, 'type-0 icon p/RMI at (79,148) anchor 0x12');
   assert.deepEqual({ ...m.ACQUIRE_SUB_ICON }, { x: 73, y: 143, anchor: 9 }, 'type-1/2 icon at (73,143) anchor 9');

@@ -3,34 +3,34 @@ import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { STRICT_ORIGINAL_POLICY } from '../../../src/packs/rop1/core/patches/policy.js';
 import { buildCatalogs } from '../../../scripts/extract_catalogs.mjs';
-import { MINIMAP_DIMMER_ALPHA } from '../../../src/game/minimap.js';
-import { createPack1NativeRandom } from '../../../src/game/native-random.js';
-import { hitTest, isRoomIdle, NativeCursorInput, resolveSceneLayout } from '../../../src/game/player-actions.js';
+import { MINIMAP_DIMMER_ALPHA } from '../../../src/platform/classic/minimap.js';
+import { createPack1NativeRandom } from '../../../src/packs/rop1/core/native-random.js';
+import { hitTest, isRoomIdle, NativeCursorInput, resolveSceneLayout } from '../../../src/packs/rop1/core/player-actions.js';
 import { ROP1_PACK, ROP2_PACK, ROP3_PACK, ROP4_PACK } from '../../../src/game/registry.js';
-import { CONDITION_CODE_MAX, CONDITION_WIDTHS, decodeFunctionChunk, FUNCTION_OPCODE_MAX, FUNCTION_WIDTHS, parseConditionChunk } from '../../../src/game/script.js';
-import { GameHaltError, GameSession, MINIGAME_ORIGIN_MAPS, MINIGAME_SUCCESS_FLAGS } from '../../../src/game/vm.js';
+import { CONDITION_CODE_MAX, CONDITION_WIDTHS, decodeFunctionChunk, FUNCTION_OPCODE_MAX, FUNCTION_WIDTHS, parseConditionChunk } from '../../../src/platform/classic/script.js';
+import { GameHaltError, GameSession, MINIGAME_ORIGIN_MAPS, MINIGAME_SUCCESS_FLAGS } from '../../../src/packs/rop1/core/vm.js';
 import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
-import { createMiniGameController } from '../../../src/minigames/controller.js';
-import { presentMini, restoreMini } from '../../../src/minigames/present.js';
-import { MiniGameSession } from '../../../src/minigames/session.js';
-import { buildSteamDrawList, createSteamVisual, getCursorDryMotCount, setCursorDryMotCount, STEAM_ALPHA, steamVisualAdvanceAfterPaint } from '../../../src/minigames/steam.js';
+import { createMiniGameController } from '../../../src/packs/rop1/minigames/controller.js';
+import { presentMini, restoreMini } from '../../../src/packs/rop1/minigames/present.js';
+import { MiniGameSession } from '../../../src/packs/rop1/minigames/session.js';
+import { buildSteamDrawList, createSteamVisual, getCursorDryMotCount, setCursorDryMotCount, STEAM_ALPHA, steamVisualAdvanceAfterPaint } from '../../../src/packs/rop1/minigames/steam.js';
 import { ANCHOR_CENTER, ANCHOR_TOP_LEFT, applyAnchor } from '../../../src/platform/primitives/anchors.js';
-import { ASCII_ADVANCE, ASCII_BASELINE_SHIFT, ASCII_COLS, ASCII_COUNT, ASCII_EXTENT, ASCII_MAX, ASCII_MIN, ASCII_ROWS, composeKoreanGlyphBytes, createBitmapFont, KOREAN_ADVANCE, KOREAN_COLS, KOREAN_EXTENT, KOREAN_ROWS, KS_COUNT, ROW_UNION, rowUnionOfAll } from '../../../src/render/font.js';
-import { creditsPlan, paintCreditsPlan, paintCreditsPlanGuarded, prepareAndPaintCredits } from '../../../src/render/native-credits.js';
-import { cursorSpriteParts, describeCursor } from '../../../src/render/native-cursor.js';
-import { gameOverPlan, paintGameOverPlan, paintGameOverPlanGuarded, prepareAndPaintGameOver } from '../../../src/render/native-gameover.js';
-import { hitTestHudBottom, HUD_BACKING_ALPHA, planHudForSnapshot, ROP1_HUD_DESCRIPTOR } from '../../../src/render/native-hud.js';
+import { ASCII_ADVANCE, ASCII_BASELINE_SHIFT, ASCII_COLS, ASCII_COUNT, ASCII_EXTENT, ASCII_MAX, ASCII_MIN, ASCII_ROWS, composeKoreanGlyphBytes, createBitmapFont, KOREAN_ADVANCE, KOREAN_COLS, KOREAN_EXTENT, KOREAN_ROWS, KS_COUNT, ROW_UNION, rowUnionOfAll } from '../../../src/platform/classic/font.js';
+import { creditsPlan, paintCreditsPlan, paintCreditsPlanGuarded, prepareAndPaintCredits } from '../../../src/packs/rop1/render/native-credits.js';
+import { cursorSpriteParts, describeCursor } from '../../../src/packs/rop1/render/native-cursor.js';
+import { gameOverPlan, paintGameOverPlan, paintGameOverPlanGuarded, prepareAndPaintGameOver } from '../../../src/packs/rop1/render/native-gameover.js';
+import { hitTestHudBottom, HUD_BACKING_ALPHA, planHudForSnapshot, ROP1_HUD_DESCRIPTOR } from '../../../src/platform/classic/native-hud.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
-import { CAPTION_TEXT, CENTERED_TEXT, dialogueLayout, faceY, FULLSCREEN_FRAME, FULLSCREEN_TEXT, LOGICAL_HEIGHT, LOGICAL_WIDTH, NAME_TEXT_LEFT, NAME_TEXT_RIGHT, NAMEBOX_FILL_ALPHA, NAMEBOX_LEFT, NAMEBOX_RIGHT, NAMEBOX_SLANT_LEFT, NAMEBOX_SLANT_RIGHT, speakerInfo, STANDARD_BORDER, STANDARD_FILL_ALPHA, STANDARD_FRAME, STANDARD_TEXT } from '../../../src/render/scene.js';
-import { DIALOGUE_WIDTH, drawLaidOutPage, layoutText } from '../../../src/render/text.js';
+import { CAPTION_TEXT, CENTERED_TEXT, dialogueLayout, faceY, FULLSCREEN_FRAME, FULLSCREEN_TEXT, LOGICAL_HEIGHT, LOGICAL_WIDTH, NAME_TEXT_LEFT, NAME_TEXT_RIGHT, NAMEBOX_FILL_ALPHA, NAMEBOX_LEFT, NAMEBOX_RIGHT, NAMEBOX_SLANT_LEFT, NAMEBOX_SLANT_RIGHT, speakerInfo, STANDARD_BORDER, STANDARD_FILL_ALPHA, STANDARD_FRAME, STANDARD_TEXT } from '../../../src/platform/classic/scene.js';
+import { DIALOGUE_WIDTH, drawLaidOutPage, layoutText } from '../../../src/platform/classic/text.js';
 import { bgmAudio, groupChildren, loadManifest } from '../../../src/resources/assets.js';
 import { getLinkedText, loadLinkedText } from '../../../src/resources/linked-text.js';
 import { getHelpBank } from '../../../src/resources/native-help-text.js';
 import { directionParts, loadSprites, resolveFrame } from '../../../src/resources/sprites.js';
-import { createNativeCredits } from '../../../src/ui/native-credits.js';
-import { createNativeGameOver } from '../../../src/ui/native-gameover.js';
-import { stageAndCommitTerminalPlan } from '../../../src/ui/native-terminal-compositor.js';
-import { createNativeTitleMenu } from '../../../src/ui/native-title-menu.js';
+import { createNativeCredits } from '../../../src/packs/rop1/ui/native-credits.js';
+import { createNativeGameOver } from '../../../src/packs/rop1/ui/native-gameover.js';
+import { stageAndCommitTerminalPlan } from '../../../src/packs/rop1/ui/native-terminal-compositor.js';
+import { createNativeTitleMenu } from '../../../src/packs/rop1/ui/native-title-menu.js';
 import { extractHostFunctions } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
 import { compare565, createSoftwareCanvas, nativeFrameBytes, runCpuJob, verifyCpuRuntime } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
 import { HOST_NAMES, loadDialogueChoiceModules, makeDialogueChoiceHost } from '../../../tools/rop-audit/rop1-dialogue-choice-fast-audit.mjs';
@@ -1599,13 +1599,13 @@ test('class 4 — RoP1 alpha constants are byte-scaled 0..1, not percents', () =
   // modules legitimately use /100 (their DM_FillRectAlphaRGB is percent); the
   // RoP1 files must not.
   const rop1RenderFiles = [
-    'src/platform/classic/classic-renderer.js', 'src/platform/classic/scene-plan.js', 'src/render/scene.js', 'src/render/title.js',
-    'src/render/native-hud.js', 'src/render/native-menu.js',
-    'src/render/native-menu-overview.js', 'src/render/native-secondary-menu.js',
-    'src/render/native-acquisition.js', 'src/render/native-credits.js',
-    'src/render/native-gameover.js', 'src/render/native-choice.js',
-    'src/render/native-title-menu.js', 'src/render/native-cursor.js',
-    'src/render/native-common-notice.js', 'src/render/native-startup-splash.js',
+    'src/platform/classic/classic-renderer.js', 'src/platform/classic/scene-plan.js', 'src/platform/classic/scene.js', 'src/packs/rop1/render/title.js',
+    'src/platform/classic/native-hud.js', 'src/packs/rop1/render/native-menu.js',
+    'src/packs/rop1/render/native-menu-overview.js', 'src/packs/rop1/render/native-secondary-menu.js',
+    'src/packs/rop1/render/native-acquisition.js', 'src/packs/rop1/render/native-credits.js',
+    'src/packs/rop1/render/native-gameover.js', 'src/packs/rop1/render/native-choice.js',
+    'src/packs/rop1/render/native-title-menu.js', 'src/packs/rop1/render/native-cursor.js',
+    'src/packs/rop1/render/native-common-notice.js', 'src/packs/rop1/render/native-startup-splash.js',
   ];
   for (const file of rop1RenderFiles) {
     const text = readFileSync(new URL(file, root), 'utf-8');
@@ -3524,7 +3524,7 @@ test('actual app cursorForSnapshot keeps active confirmation over movement and i
     await __suiteDescribe("rop1-dryer-press-render-phase", async () => {
 // Synthetic phase regressions; the separate APK/app trace supplies pixel evidence.
 
-const view = readFileSync(new URL('../src/minigames/view.js', __TESTS_URL), 'utf8');
+const view = readFileSync(new URL('../src/packs/rop1/minigames/view.js', __TESTS_URL), 'utf8');
 const start = view.indexOf('  function paintSteam(');
 const end = view.indexOf('\n  // ---- ID2 puzzle stage ----', start);
 assert.ok(start >= 0 && end > start);

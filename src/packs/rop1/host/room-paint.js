@@ -27,11 +27,11 @@ import { groupChildren, singleImage } from '../../../resources/assets.js';
 import { getProfileName } from '../../../resources/catalogs.js';
 import { resolveInitialBg } from '../../../resources/maps.js';
 import { directionParts } from '../../../resources/sprites.js';
-import { minimapAddress } from '../../../game/minimap.js';
-import { isRoomIdle, resolveSceneLayout } from '../../../game/player-actions.js';
-import { GameHaltError } from '../../../game/vm.js';
+import { minimapAddress } from '../../../platform/classic/minimap.js';
+import { isRoomIdle, resolveSceneLayout } from '../core/player-actions.js';
+import { GameHaltError } from '../core/vm.js';
 import { loadProfile, mergeProfile, storeProfile } from '../../../storage/profile.js';
-import { invertCountForSnapshot } from '../../../render/background.js';
+import { invertCountForSnapshot } from '../../../platform/classic/background.js';
 import {
   STANDARD_BORDER,
   STANDARD_FILL_ALPHA,
@@ -39,31 +39,31 @@ import {
   effectImagePlacement,
   overlayForSnapshot,
   portraitPlacement,
-} from '../../../render/scene.js';
-import { viewportGeometry } from '../../../render/viewport.js';
-import { describeCursor } from '../../../render/native-cursor.js';
-import { ROP1_HUD_DESCRIPTOR, planHudForSnapshot } from '../../../render/native-hud.js';
-import { buildNativeChoicePlan, paintNativeChoice, validateNativeChoiceAssets } from '../../../render/native-choice.js';
-import { describeCommonNoticeDraw, paintCommonNotice } from '../../../render/native-common-notice.js';
+} from '../../../platform/classic/scene.js';
+import { viewportGeometry } from '../../../platform/classic/viewport.js';
+import { describeCursor } from '../render/native-cursor.js';
+import { ROP1_HUD_DESCRIPTOR, planHudForSnapshot } from '../../../platform/classic/native-hud.js';
+import { buildNativeChoicePlan, paintNativeChoice, validateNativeChoiceAssets } from '../render/native-choice.js';
+import { describeCommonNoticeDraw, paintCommonNotice } from '../render/native-common-notice.js';
 import {
   acquisitionFramePhase,
   paintAcquisition,
   validateAcquisitionAssets,
-} from '../../../render/native-acquisition.js';
+} from '../render/native-acquisition.js';
 import {
   acquisitionToDrawList,
   choicePlanToDrawList,
   commonNoticeToDrawList,
   flashlightRadiusFor,
 } from '../render/index.js';
-import { acquisitionIdentityOf, popupAckStillValid } from '../../../ui/native-acquisition.js';
-import { describePopup } from '../../../ui/panels.js';
+import { acquisitionIdentityOf, popupAckStillValid } from '../ui/native-acquisition.js';
+import { describePopup } from '../ui/panels.js';
 import {
   QUICKSAVE_DONE_TEXT_ID,
   QUICKSAVE_NOTICE_WIDTH,
   QUICKSAVE_PHASE_DONE,
   QUICKSAVE_SAVING_TEXT_ID,
-} from '../../../ui/native-quicksave.js';
+} from '../ui/native-quicksave.js';
 import {
   KEYWORD_HEADING,
   createRop1HostState,

@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { setSwitchKeyword } from '../../../src/game/state.js';
+import { setSwitchKeyword } from '../../../src/platform/classic/state.js';
 import { ROP2_PACK } from '../../../src/game/registry.js';
 import { createCtxTimer } from '../../../src/packs/rop2/core/minigames/timer.js';
 import { createMiniGame, KEY, stepMiniGame } from '../../../src/packs/rop2/core/minigames/index.js';
@@ -43,9 +43,9 @@ import {
   ROP2_HUD_IDLE_ZONES,
   hitTestRoP2IdleBottom,
   rop2HudIdleZones,
-} from '../../../src/render/native-hud.js';
-import { nativeNearestSurfaceFor } from '../../../src/render/native-presentation.js';
-import { attachRop2Display, rop2DisplayGeometry } from '../../../src/render/rop1-display.js';
+} from '../../../src/platform/classic/native-hud.js';
+import { nativeNearestSurfaceFor } from '../../../src/packs/rop1/render/native-presentation.js';
+import { attachRop2Display, rop2DisplayGeometry } from '../../../src/platform/classic/rop1-display.js';
 import { loadWorld, newSession } from '../../fixtures/rop2-routes/lib.mjs';
 import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
 import { rop2RepaintNow, rop2WorldTouchFrame } from '../../../src/packs/rop2/host/input-router.js';

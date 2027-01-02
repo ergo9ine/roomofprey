@@ -1,9 +1,9 @@
 import { makeS05Host } from './s05-input-host.js';
 import { pointer } from './rop1-host-test-harness.js';
-import { hitTestHudBottom } from '../../src/render/native-hud.js';
-import { viewportGeometry } from '../../src/render/viewport.js';
-import { createNativeChoice, pointInRowInclusive } from '../../src/ui/native-choice.js';
-import { choiceRequestFor, isChoiceSoftkeyPoint } from '../../src/game/native-choice-host.js';
+import { hitTestHudBottom } from '../../src/platform/classic/native-hud.js';
+import { viewportGeometry } from '../../src/platform/classic/viewport.js';
+import { createNativeChoice, pointInRowInclusive } from '../../src/packs/rop1/ui/native-choice.js';
+import { choiceRequestFor, isChoiceSoftkeyPoint } from '../../src/packs/rop1/core/native-choice-host.js';
 
 /**
  * Real Pack-1 touch fixture: `makeS05Host` already installs the modular

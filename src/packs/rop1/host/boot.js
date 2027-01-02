@@ -39,14 +39,14 @@ import { loadSprites } from '../../../resources/sprites.js';
 import { loadMaps, INITIAL_BG_RESOLUTION } from '../../../resources/maps.js';
 import { loadCatalogs, getCharacterProfile, getProfileName } from '../../../resources/catalogs.js';
 import { loadLinkedText } from '../../../resources/linked-text.js';
-import { createBitmapFont, isFontData } from '../../../render/font.js';
-import { exactIconAdvances, createGate } from '../../../render/scene.js';
+import { createBitmapFont, isFontData } from '../../../platform/classic/font.js';
+import { exactIconAdvances, createGate } from '../../../platform/classic/scene.js';
 import { Rop1Renderer } from '../render/index.js';
-import { fingerprintOf } from '../../../storage/saves.js';
+import { fingerprintOf } from '../core/saves.js';
 import { PROFILE_KEY, storeProfile } from '../../../storage/profile.js';
 import { safeBrowserStorage } from '../../../storage/safe-storage.js';
 import { ROP1_PACK } from '../../../game/packs/rop1-pack.js';
-import { SPLASH_COUNTER_LIMIT } from '../../../ui/native-startup-splash.js';
+import { SPLASH_COUNTER_LIMIT } from '../ui/native-startup-splash.js';
 import {
   createRop1HostState,
   frameSizeForViewport,

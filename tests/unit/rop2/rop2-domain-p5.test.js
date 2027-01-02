@@ -44,7 +44,7 @@ import { rop2CollectionQuikSaveOpen, rop2CollectionSaveAdvance, rop2MenuSaveComm
 import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
 import { applyAnchor } from '../../../src/platform/primitives/anchors.js';
 import { PackError } from '../../../src/platform/primitives/errors.js';
-import { cameraForCenter, screenToWorld, VIEWPORT, viewportGeometry, worldToScreen } from '../../../src/render/viewport.js';
+import { cameraForCenter, screenToWorld, VIEWPORT, viewportGeometry, worldToScreen } from '../../../src/platform/classic/viewport.js';
 import { changedBox, countAlpha, decodeStaged, fillUniform, LCD_H, LCD_W, makeSoftwareCanvas, pixelAt } from '../../helpers/rop2-pixel-oracle.mjs';
 import { createRealRoP2HostContext } from '../../helpers/rop2-mini-host.js';
 import { timedHost } from '../../helpers/rop2-s13-r4-host.js';

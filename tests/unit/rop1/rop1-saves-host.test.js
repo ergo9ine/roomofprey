@@ -1,25 +1,25 @@
 // Consolidated unit suite (3 source files): tests/unit/rop1/rop1-saves-host.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { isRoomIdle, selectUseCharacter } from '../../../src/game/player-actions.js';
-import { createProfile, setSwitchEndOn } from '../../../src/game/profile.js';
-import { getSwitchEvent, insertItem, setSwitchChar, setSwitchEvent, setSwitchKeyword, setSwitchMiniMap, setSwitchQuest, setSwitchUnder } from '../../../src/game/state.js';
-import { GameSession } from '../../../src/game/vm.js';
+import { isRoomIdle, selectUseCharacter } from '../../../src/packs/rop1/core/player-actions.js';
+import { createProfile, setSwitchEndOn } from '../../../src/platform/classic/profile.js';
+import { getSwitchEvent, insertItem, setSwitchChar, setSwitchEvent, setSwitchKeyword, setSwitchMiniMap, setSwitchQuest, setSwitchUnder } from '../../../src/platform/classic/state.js';
+import { GameSession } from '../../../src/packs/rop1/core/vm.js';
 import { applyItemLoad, applyLoad, decodeItemSave, decodeProfileSave, decodeRunSave, encodeItemSave, encodeProfileSave, encodeRunSave, incSaveCntRoP3, isCollItemRop3, ITEM_SAVE_BYTES, PROFILE_SAVE_BYTES, PROFILE_SAVE_FIELDS, RUN_SAVE_BYTES, RUN_SAVE_FIELDS } from '../../../src/packs/rop3/core/saves.js';
 import { createOperandBindings, extendRoP3State, getEndBit, getSwitchKeywordRop3, getSwitchMissionRop3, getSwitchProfileRop3, getSwitchSelectRop3, setSwitchKeywordRop3, setSwitchMissionRop3, setSwitchProfileRop3, setSwitchSelectRop3 } from '../../../src/packs/rop3/core/state.js';
 import { applyProfileSave, createRoP3SavesAdapter, projectProfileSave } from '../../../src/packs/rop3/ui/saves.js';
 import { getCharacterProfile, getProfileName, loadCatalogs } from '../../../src/resources/catalogs.js';
 import { loadSprites } from '../../../src/resources/sprites.js';
 import { applyEndingUnlock } from '../../../src/storage/profile.js';
-import { fingerprintOf, loadGame, QUICK_SLOT, RUN_SLOT, saveGame, slotKey } from '../../../src/storage/saves.js';
+import { fingerprintOf, loadGame, QUICK_SLOT, RUN_SLOT, saveGame, slotKey } from '../../../src/packs/rop1/core/saves.js';
 import { canLeaveToMenu, focusPanelButton, focusTransferButton } from '../../../src/packs/rop1/host/chrome-frame.js';
 import { placedDrawsForScene } from '../../../src/packs/rop1/host/dialogue-reveal.js';
 import { isEditableKeyTarget, keyActionFor, keyContextAllows } from '../../../src/packs/rop1/host/input-router.js';
 import { tapUsesItem } from '../../../src/packs/rop1/host/menus-secondary.js';
 import { chooseTitleCheckpoint } from '../../../src/packs/rop1/host/title-front.js';
 import { readRop1HostFile } from '../../helpers/rop1-host-test-harness.js';
-import { createNativeTitleMenu } from '../../../src/ui/native-title-menu.js';
-import { planFreshReplacement } from '../../../src/ui/native-title-transaction.js';
-import { describeCharacters, describeInventory, describeTransfer, mountInventory, mountTransfer } from '../../../src/ui/panels.js';
+import { createNativeTitleMenu } from '../../../src/packs/rop1/ui/native-title-menu.js';
+import { planFreshReplacement } from '../../../src/packs/rop1/ui/native-title-transaction.js';
+import { describeCharacters, describeInventory, describeTransfer, mountInventory, mountTransfer } from '../../../src/packs/rop1/ui/panels.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
@@ -852,7 +852,7 @@ test('transfer draft needs an owned slot; recipients are acquired rows only', ()
 });
 
 test('transfer draft on legal pin exposes recipients; confirm pair is item+profile', async () => {
-  const { transferItemTo, useItemOn, spriteCollisionRect, mapSpriteName } = await import("../../../src/game/player-actions.js");
+  const { transferItemTo, useItemOn, spriteCollisionRect, mapSpriteName } = await import("../../../src/packs/rop1/core/player-actions.js");
   const session = new GameSession({ mapsJson, spritesJson, imageDimensions, clearCount: 0 });
   session.startNewGame();
   driveIdle(session);
@@ -863,7 +863,7 @@ test('transfer draft on legal pin exposes recipients; confirm pair is item+profi
   const rect = spriteCollisionRect(spriteDefs.get(mapSpriteName(0)), 176, 152);
   assert.ok(rect);
   // Hit-test through the shared resolver to find the box point.
-  const { hitTest } = await import("../../../src/game/player-actions.js");
+  const { hitTest } = await import("../../../src/packs/rop1/core/player-actions.js");
   const mapsById = new Map(mapsJson.maps.map((m) => [m.id, m]));
   const hit = hitTest({ x: rect.x + 1, y: rect.y + 1 }, session.snapshot(), mapsById.get(0), spriteDefs);
   assert.equal(hit.eventId, 13);
@@ -884,7 +884,7 @@ test('transfer draft on legal pin exposes recipients; confirm pair is item+profi
   assert.deepEqual([...session.game.useData], [0, 0, 1]);
   assert.deepEqual(session.snapshot().inventory, [0]); // nothing consumed until target action
   // A later normal 使用 would reset the actor to protagonist 0.
-  const { pickUseSlot } = await import("../../../src/game/player-actions.js");
+  const { pickUseSlot } = await import("../../../src/packs/rop1/core/player-actions.js");
   pickUseSlot(session, 0);
   assert.deepEqual([...session.game.useData], [0, 0, 0]);
 });
@@ -1031,7 +1031,7 @@ test('keyboard dispatch: focus, modifiers, repeat, Korean physical code', async 
 });
 
 test('native deadzone follow: same-delta scroll, no jumps, small maps fixed', async () => {
-  const { playerMoveStep } = await import("../../../src/game/vm.js");
+  const { playerMoveStep } = await import("../../../src/packs/rop1/core/vm.js");
   // Audit worked example: 350-wide map, shown 240, cameraX 55, cursorX 250.
   const view = { dims: { w: 350, h: 206 }, displayed: { w: 240, h: 206 }, maxscroll: { x: 110, y: 0 } };
   const step1 = playerMoveStep({ x: 250, y: 100 }, { x: 55, y: 0 }, view, 1, 0, 9);
@@ -1121,8 +1121,8 @@ test('skipMap scenes plan no sprite draws or phase advances', async () => {
 });
 
 test('state-2 reference rows are visible but never transferable', async () => {
-  const { insertItem, setSwitchChar } = await import("../../../src/game/state.js");
-  const { characterFileEntries, transferItemTo, unlockedCharacters } = await import("../../../src/game/player-actions.js");
+  const { insertItem, setSwitchChar } = await import("../../../src/platform/classic/state.js");
+  const { characterFileEntries, transferItemTo, unlockedCharacters } = await import("../../../src/packs/rop1/core/player-actions.js");
   const session = new GameSession({ mapsJson, spritesJson, imageDimensions, clearCount: 0 });
   session.startNewGame();
   driveIdle(session);
@@ -1228,8 +1228,8 @@ test('host contract: repeated normal use re-arms the same slot with actor 0 (no 
   // then sets the chosen slot with actor 0 — the host entry armUseSlot must
   // do the same for a repeated same-slot pick, including after a transfer
   // or after a key-1 retained-slot reset. Escape/key-1 own explicit cancel.
-  const { insertItem } = await import("../../../src/game/state.js");
-  const { pickUseSlot, resetUseActor, transferItemTo } = await import("../../../src/game/player-actions.js");
+  const { insertItem } = await import("../../../src/platform/classic/state.js");
+  const { pickUseSlot, resetUseActor, transferItemTo } = await import("../../../src/packs/rop1/core/player-actions.js");
   const session = new GameSession({ mapsJson, spritesJson, imageDimensions, clearCount: 0 });
   session.startNewGame();
   driveIdle(session);

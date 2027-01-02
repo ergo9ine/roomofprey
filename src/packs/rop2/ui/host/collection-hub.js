@@ -65,7 +65,7 @@ import {
   collectionProcTick, collectionKeyForState, grantNextCollectionReward,
   markKeywordReadOpen, markProfileReadOpen,
 } from '../../core/collection.js';
-import { getSwitchKeyword } from '../../../../game/state.js';
+import { getSwitchKeyword } from '../../../../platform/classic/state.js';
 import { getSwitchProfile, getSwitchListUpChar, CHAR_ROSTER_IDS } from '../../core/state.js';
 import { makeFrameClock } from '../../../../platform/primitives/frame-clock.js';
 import { makePublisher, callSeam, clientPointer, jsonCap, bankText } from '../../../../platform/shell/surface-contract.js';

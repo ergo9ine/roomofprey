@@ -1,7 +1,7 @@
 // Consolidated unit suite (9 source files): tests/unit/rop4/rop4-routes.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { getSwitchEnd } from '../../../src/game/profile.js';
-import { getSwitchEvent } from '../../../src/game/state.js';
+import { getSwitchEnd } from '../../../src/platform/classic/profile.js';
+import { getSwitchEvent } from '../../../src/platform/classic/state.js';
 import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/core/cond.js';
 import { condFuncRefs as __imp_0_condFuncRefs, resolveEvtIdx } from '../../../src/packs/rop4/core/events.js';
 import { tapAction4 } from '../../../src/packs/rop4/core/input.js';

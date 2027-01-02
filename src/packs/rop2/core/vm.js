@@ -37,8 +37,8 @@ import { createPack2NativeRandom } from './native-random.js';
 import { ROP2_GEOMETRY } from './opcode.js';
 import { parseRoP2ConditionChunk } from './cond.js';
 import { decodeRoP2FunctionBytes, ROP2_SCRIPT_MARKER } from './scenario.js';
-import { hexToBytes, VIEWPORT, MAX_AUTO_STEPS } from '../../../game/opening.js';
-import { createProfile, exportProfile as exportBaseProfile, canStartNewCycle, PROFILE_VERSION, getSwitchEnd } from '../../../game/profile.js';
+import { hexToBytes, VIEWPORT, MAX_AUTO_STEPS } from '../../../platform/classic/opening.js';
+import { createProfile, exportProfile as exportBaseProfile, canStartNewCycle, PROFILE_VERSION, getSwitchEnd } from '../../../platform/classic/profile.js';
 import {
   getSwitchChar, setSwitchChar,
   getSwitchEvent, setSwitchEvent,
@@ -47,8 +47,8 @@ import {
   setEdgeMap, edgeEventFor, initUseData,
   setUseItemSlot, setUseChar, setSwitchMiniMap,
   createGameState, snapshotState, STATE_VERSION, INVENTORY_MAX_SLOTS,
-} from '../../../game/state.js';
-import { minimapAddress } from '../../../game/minimap.js';
+} from '../../../platform/classic/state.js';
+import { minimapAddress } from '../../../platform/classic/minimap.js';
 import {
   mapNpcSwitchSlot, NPC_ROWS_PER_MAP, RUN_SAVE_NOT_PERSISTED,
 } from './saves.js';
@@ -558,7 +558,7 @@ function rop2Cond2(s, ctx) {
     // The byte load at `0x405dc` in `GameData_getSwitchEvent @0x405b8`
     // reads the bank at index `id >> 3`, shifts at `0x405ec`, and masks with 1
     // at `0x405f0`, so native event switches return one bit.
-    // `src/game/state.js` `getSwitchEvent` via `readBit1` also returns one bit.
+    // `src/platform/classic/state.js` `getSwitchEvent` via `readBit1` also returns one bit.
     // This differs from the separate 2-bit `GameData_getSwitch @0x3fec0` helper.
     if (id !== -1 && getSwitchEvent(g, id) === 0) return false;
   }
@@ -6433,7 +6433,7 @@ export class RoP2GameSession {
     const originMap = this.mapId;
     const verdict = outcome === 'success' ? 1 : 0; // MiniGame_ExitMiniGame r0
     const { bit: flag, set: settable } = exitSwitch(slot, verdict !== 0);
-    if (settable && Number.isInteger(flag)) setSwitchEvent(this.game, flag, 1);
+    if (settable && flag !== null && Number.isInteger(flag)) setSwitchEvent(this.game, flag, 1);
     this.pendingRequest = null;
     this.minigameSlot = null;
     this.minigameBackImgIdx = null;

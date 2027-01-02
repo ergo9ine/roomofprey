@@ -93,7 +93,7 @@ export async function runFastAudit(root, { measureSource = true } = {}) {
     const dom = support.makeDom({ rasterSources: new Map(), imageDims: new Map() });
     Object.assign(globalThis, { document: dom.document, window: dom.window, Image: dom.FakeImage });
     const [{ mountMiniGame }, { MiniGameSession }, { lockHitFromPoint }] = await Promise.all([
-      mod('src/minigames/view.js'), mod('src/minigames/session.js'), mod('src/minigames/lock.js'),
+      mod('src/packs/rop1/minigames/view.js'), mod('src/packs/rop1/minigames/session.js'), mod('src/packs/rop1/minigames/lock.js'),
     ]);
     const mount = (id, popup = 0) => {
       assert.equal(view, undefined, 'Only one mounted fixture may own the DOM double');

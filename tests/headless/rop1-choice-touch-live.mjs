@@ -48,7 +48,7 @@ import {
 import { waitTitleGate } from './routes.mjs';
 import { ITEM_NAMES } from './routes-data.mjs';
 import { M0F21_LABELS } from './native-choice-menu.mjs';
-import { computeChoiceLayout } from '../../src/ui/native-choice.js';
+import { computeChoiceLayout } from '../../src/packs/rop1/ui/native-choice.js';
 
 /** Full phone profile — byte-identical to the registry MOBILE_CONTEXT_OPTIONS. */
 export const ROP1_CHOICE_TOUCH_LIVE_PROFILE = {

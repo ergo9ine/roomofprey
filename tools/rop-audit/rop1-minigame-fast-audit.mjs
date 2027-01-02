@@ -130,7 +130,7 @@ export async function runFastAudit(root, { measureSource = true } = {}) {
   const native = readReviewedNative(readFileSync(resolve(root, DEFAULT_NATIVE)));
   AUDITED_ROOTS.add(root);
   const [rules, constants, puzzle, inputs] = await Promise.all([
-    'src/minigames/session.js', 'src/minigames/constants.js', 'src/minigames/puzzle.js', 'src/minigames/input.js',
+    'src/packs/rop1/minigames/session.js', 'src/packs/rop1/minigames/constants.js', 'src/packs/rop1/minigames/puzzle.js', 'src/packs/rop1/minigames/input.js',
   ].map((file) => import(pathToFileURL(resolve(root, file)).href)));
   const checks = [];
   const findings = [];

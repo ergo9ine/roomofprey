@@ -1,13 +1,13 @@
 // Consolidated unit suite (7 source files): tests/unit/rop1/rop1-minigames-fast.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { isRoomIdle } from '../../../src/game/player-actions.js';
-import { getSwitchEvent, getSwitchQuest, setSwitchEvent } from '../../../src/game/state.js';
-import { GameSession } from '../../../src/game/vm.js';
-import { breakMotion } from '../../../src/minigames/constants.js';
-import { applyMagentaKey, BREAK_ORDER_DRAW, buildHostResolution, buildWallDrawList, compositeSlate, countWallParts, createMiniGame, createMiniGameController, createWallVisual, INSTRUCTION_TEXTS, isMagentaKey, LOCK_ANSWERS, MiniGameSession, ORIGIN_MAPS, PUZ_GOAL, PUZ_INITIAL, PUZ_SOLUTION_TRACE, slateChildDims, slateLimitsFromAssets, successFlagFor, WALL_BASE_H, WALL_BASE_W, WALL_BASE_X, WALL_BASE_Y, WALL_BORDER_RECTS, WALL_CROP, WALL_LOGICAL_H, WALL_LOGICAL_W, WALL_ORIGIN_X, WALL_ORIGIN_Y, WALL_TOUCH_CENTERS, wallCellRect, wallCursorOrigin, wallHitFromPoint, wallNormalizeFrame, wallVisualAdvanceAfterPaint, wallVisualOnHit, wallVisualOnShake, wallVisualProcessShake } from '../../../src/minigames/index.js';
-import { minigameKeyAction } from '../../../src/minigames/input.js';
-import { presentId0Mini, restoreId0Mini } from '../../../src/minigames/present.js';
-import { mountMiniGame } from '../../../src/minigames/view.js';
+import { isRoomIdle } from '../../../src/packs/rop1/core/player-actions.js';
+import { getSwitchEvent, getSwitchQuest, setSwitchEvent } from '../../../src/platform/classic/state.js';
+import { GameSession } from '../../../src/packs/rop1/core/vm.js';
+import { breakMotion } from '../../../src/packs/rop1/minigames/constants.js';
+import { applyMagentaKey, BREAK_ORDER_DRAW, buildHostResolution, buildWallDrawList, compositeSlate, countWallParts, createMiniGame, createMiniGameController, createWallVisual, INSTRUCTION_TEXTS, isMagentaKey, LOCK_ANSWERS, MiniGameSession, ORIGIN_MAPS, PUZ_GOAL, PUZ_INITIAL, PUZ_SOLUTION_TRACE, slateChildDims, slateLimitsFromAssets, successFlagFor, WALL_BASE_H, WALL_BASE_W, WALL_BASE_X, WALL_BASE_Y, WALL_BORDER_RECTS, WALL_CROP, WALL_LOGICAL_H, WALL_LOGICAL_W, WALL_ORIGIN_X, WALL_ORIGIN_Y, WALL_TOUCH_CENTERS, wallCellRect, wallCursorOrigin, wallHitFromPoint, wallNormalizeFrame, wallVisualAdvanceAfterPaint, wallVisualOnHit, wallVisualOnShake, wallVisualProcessShake } from '../../../src/packs/rop1/minigames/index.js';
+import { minigameKeyAction } from '../../../src/packs/rop1/minigames/input.js';
+import { presentId0Mini, restoreId0Mini } from '../../../src/packs/rop1/minigames/present.js';
+import { mountMiniGame } from '../../../src/packs/rop1/minigames/view.js';
 import { KEY as ROP2_KEY, POPUP as ROP2_POPUP } from '../../../src/packs/rop2/core/minigames/contract.js';
 import { createMiniGame as createRoP2MiniGame, stepMiniGame as stepRoP2MiniGame } from '../../../src/packs/rop2/core/minigames/index.js';
 import { KEY as ROP3_KEY, POPUP as ROP3_POPUP } from '../../../src/packs/rop3/core/minigames/contract.js';

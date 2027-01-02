@@ -616,7 +616,7 @@ test('S18-06: the room input/element handoff runs before the deadline poll', asy
   // MainFrame_Render @0x5b80c reaches GameFrame_Render @0x45850 and its
   // drawTimer @0x45880. At exactly the deadline a latched CLR opens the
   // notebook and pauses a zero-remaining timer: no expiry may fire first.
-  const { getSwitchEvent } = await import("../../../src/game/state.js");
+  const { getSwitchEvent } = await import("../../../src/platform/classic/state.js");
   const s = new RoP2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
   });

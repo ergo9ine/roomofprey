@@ -81,7 +81,7 @@
  * Pure: no DOM, no storage, no rendering. Drivable headlessly by a test and
  * callable by the VM/host through `src/ui/rop2/host/collection.js`.
  */
-import { getSwitchKeyword, setSwitchKeyword } from '../../../game/state.js';
+import { getSwitchKeyword, setSwitchKeyword } from '../../../platform/classic/state.js';
 import { getSwitchProfile, setSwitchProfile, ROP2_ITEM_SLOT_COUNT } from './state.js';
 import { applyRoP2Patch, resolveRoP2PatchPolicy } from './patches/policy.js';
 

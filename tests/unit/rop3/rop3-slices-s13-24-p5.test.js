@@ -12,7 +12,7 @@ import { ROP3_TEXT_BANKS } from '../../../src/packs/rop3/resources/catalogs.js';
 import { loadTouchLayouts } from '../../../src/packs/rop3/resources/touch-layout.js';
 import { createRoP3FrontAdapter, createRoP3NetAdapter, createRoP3OfflineService, createRoP3SavesAdapter, createRoP3TitleAdapter } from '../../../src/packs/rop3/ui/index.js';
 import { createRoP3SelectAdapter } from '../../../src/packs/rop3/ui/select.js';
-import { attachRop3Display, rop3DisplayGeometry, rop3DisplayPoint } from '../../../src/render/rop1-display.js';
+import { attachRop3Display, rop3DisplayGeometry, rop3DisplayPoint } from '../../../src/platform/classic/rop1-display.js';
 import { chromePath } from '../../helpers/chrome-path.mjs';
 import { bootPack3 } from '../../helpers/rop3-boot-fixture.js';
 import { createRop3HostContext } from '../../helpers/rop3-host-test-harness.js';
@@ -1224,7 +1224,7 @@ test('S22-01: the pack-3 session host is the only boot that installs the pack-3 
         `src/packs/${pack}/${String(rel).replaceAll('\\', '/')} must not install pack-3 presenter`);
     }
   }
-  const display = readFileSync(resolve(ROOT, 'src/render/rop1-display.js'), 'utf8');
+  const display = readFileSync(resolve(ROOT, 'src/platform/classic/rop1-display.js'), 'utf8');
   assert.equal(display.includes('ORIGINAL-BUG P3-S22-R2-01:'), true);
 });
 

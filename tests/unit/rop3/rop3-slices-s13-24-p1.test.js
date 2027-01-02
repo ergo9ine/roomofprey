@@ -18,7 +18,7 @@ import { ROP3_POPUP_MSG } from '../../../src/packs/rop3/ui/popup.js';
 import { SAVE_STEP } from '../../../src/packs/rop3/ui/quicksave.js';
 import { createRoP3SavesAdapter } from '../../../src/packs/rop3/ui/saves.js';
 import { createRoP3SelectAdapter } from '../../../src/packs/rop3/ui/select.js';
-import { createBitmapFont } from '../../../src/render/font.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import { createRop3HostContext, makeStubCanvas } from '../../helpers/rop3-host-test-harness.js';
 import { createRoP3RepaintHost } from '../../helpers/rop3-s04-host-repaint.js';
 import assert from 'node:assert/strict';

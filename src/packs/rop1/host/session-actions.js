@@ -31,26 +31,26 @@
 import {
   describePopup,
   describeTransfer,
-} from '../../../ui/panels.js';
+} from '../ui/panels.js';
 import {
   QUICK_SLOT,
   canSaveAt,
   saveGame,
-} from '../../../storage/saves.js';
+} from '../core/saves.js';
 import {
   acquisitionIdentityOf,
   popupAckStillValid,
-} from '../../../ui/native-acquisition.js';
+} from '../ui/native-acquisition.js';
 import {
   acquisitionFramePhase,
   paintAcquisition,
-} from '../../../render/native-acquisition.js';
+} from '../render/native-acquisition.js';
 import { acquisitionToDrawList } from '../render/index.js';
-import { createNativeMenu } from '../../../ui/native-menu.js';
-import { selectedControlId } from '../../../ui/native-title-menu.js';
+import { createNativeMenu } from '../ui/native-menu.js';
+import { selectedControlId } from '../ui/native-title-menu.js';
 import { getProfileName } from '../../../resources/catalogs.js';
 import { groupChildren } from '../../../resources/assets.js';
-import { trackNativeNotebookColor } from '../../../game/native-notebook-color.js';
+import { trackNativeNotebookColor } from '../core/native-notebook-color.js';
 import {
   answerChoice,
   combineItems,
@@ -65,7 +65,7 @@ import {
   transferItemTo,
   tryRoomEdge,
   unlockedCharacters,
-} from '../../../game/player-actions.js';
+} from '../core/player-actions.js';
 import {
   KEYWORD_HEADING,
   createRop1HostState,

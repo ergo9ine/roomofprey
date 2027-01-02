@@ -44,12 +44,12 @@ function buildSyntheticWebBootFixture(t, modularPack) {
     compiled_sha256: digest(text + (app ? observerSuffix : '')), observer_appended: app, sites: clockSites(text) });
   let app, modules, appClosure, appClosureUse;
   if (modularPack) {
-    const entrySource = 'import { isRoomIdle } from "../../game/player-actions.js";\n'
+    const entrySource = 'import { isRoomIdle } from "./core/player-actions.js";\n'
       + 'import { hostLabel } from "./host/state.js";\n'
       + 'export function bootPack1() { return Date.now() + (isRoomIdle() ? hostLabel : 0); }\n';
     app = moduleRecord(resolve(sourceRoot, 'packs/rop1/index.js'), entrySource, true);
     const packLane = moduleRecord(resolve(sourceRoot, 'packs/rop1/host/state.js'), 'export const hostLabel = 1;\n', false);
-    const playerActions = moduleRecord(resolve(sourceRoot, 'game/player-actions.js'), 'export function isRoomIdle() { return true; }\n', false);
+    const playerActions = moduleRecord(resolve(sourceRoot, 'packs/rop1/core/player-actions.js'), 'export function isRoomIdle() { return true; }\n', false);
     modules = [app, packLane, playerActions];
     const packRows = modules.map(row => ({ path: normalSourceRelative(row.path, sourceRoot), bytes: row.bytes, sha256: row.sha256 }))
       .filter(row => row.path === 'packs/rop1/index.js' || row.path === 'packs/rop1/descriptor.js' || row.path.startsWith('packs/rop1/host/'));

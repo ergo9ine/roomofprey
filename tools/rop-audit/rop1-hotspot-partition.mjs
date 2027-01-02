@@ -2,7 +2,7 @@
 // Boundaries and one point in every open interval cover inclusive edges as
 // well as arbitrarily small uncovered strips. Not OS pointer mapping proof.
 import assert from 'node:assert/strict';
-import { CURSOR_COLLISION } from '../../src/game/cursor-geometry.js';
+import { CURSOR_COLLISION } from '../../src/packs/rop1/core/cursor-geometry.js';
 
 export function partitionAxis(min, max, edges) {
   assert.ok(Number.isFinite(min) && Number.isFinite(max) && min <= max);

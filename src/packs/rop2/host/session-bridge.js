@@ -18,7 +18,7 @@ import {
   installRoP2NetFrameRate,
   setRoP2NetworkCadence,
 } from '../core/cadence.js';
-import { createBitmapFont } from '../../../render/font.js';
+import { createBitmapFont } from '../../../platform/classic/font.js';
 import { ROP2_MENU_BANKS } from '../render/menu.js';
 import { parseSpriteRecord } from '../render/sprite.js';
 import { drawRoP2Page, layoutRoP2Text } from '../render/text.js';

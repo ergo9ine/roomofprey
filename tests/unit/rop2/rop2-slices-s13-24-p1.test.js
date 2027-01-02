@@ -1,7 +1,7 @@
 // Consolidated unit suite (16 source files): tests/unit/rop2/rop2-slices-s13-24-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { getSwitchEvent, setSwitchEvent } from '../../../src/game/state.js';
+import { getSwitchEvent, setSwitchEvent } from '../../../src/platform/classic/state.js';
 import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
 import { createRop2FrameLoopHost } from '../../../src/packs/rop2/host/frame-loop.js';
 import { createRop2InputRouterHost } from '../../../src/packs/rop2/host/input-router.js';
@@ -21,7 +21,7 @@ import { paintRoP2Minigame } from '../../../src/packs/rop2/render/minigame.js';
 import { createRoP2AudioAdapter } from '../../../src/packs/rop2/ui/host/audio.js';
 import { createRoP2KeyLatch, rop2MiniGameKeyPressed, rop2SetTouchPoint, rop2TakeTouchPoint } from '../../../src/packs/rop2/ui/key-latch.js';
 import { ROP2_KEY, ROP2_NOKEY } from '../../../src/packs/rop2/ui/keys.js';
-import { ROP2_HUD_DESCRIPTOR } from '../../../src/render/native-hud.js';
+import { ROP2_HUD_DESCRIPTOR } from '../../../src/platform/classic/native-hud.js';
 import { loadManifest } from '../../../src/resources/assets.js';
 import { createRealRoP2HostContext } from '../../helpers/rop2-mini-host.js';
 import { drive, flush, makeHost, pumpAt } from '../../helpers/rop2-s13-r2-host.js';

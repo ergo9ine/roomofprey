@@ -2,7 +2,7 @@
 /** GAME-PACK 4 (RoP4) run-state extension: the banks the RoP4 VM reads/writes.
  *
  * Pack-scoped sibling of `src/game/rop2/state2.js` / `src/game/rop3/state3.js`
- * so the shared `src/game/state.js` (frozen for RoP1) is never touched.
+ * so the shared `src/platform/classic/state.js` (frozen for RoP1) is never touched.
  *
  * BANK AUDIT (all `libroomofprey4.arm32`, re-derived for this port from the
  * accessor bodies, not the shape — reader/writer/disassembler agreed):

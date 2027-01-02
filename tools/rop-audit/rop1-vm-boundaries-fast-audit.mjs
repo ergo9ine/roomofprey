@@ -13,7 +13,7 @@ import { createRop1AuditContext, extractHostFunctions, loadRop1AuditHostModules,
 import { readReviewedNative } from './rop1-minigame-fast-audit.mjs';
 import { verifyMapRecord, NPC_CORPUS_SHA, NPC_MAP_IDS } from './rop1-npc-fast-audit.mjs';
 import { nativeViewport, nativeCenter } from './rop1-cursor-fast-audit.mjs';
-import { APPROVED_CORRECTED_INSTRUCTION_SITES } from '../../src/game/vm.js';
+import { APPROVED_CORRECTED_INSTRUCTION_SITES } from '../../src/packs/rop1/core/vm.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set();
 const sha = x => createHash('sha256').update(x).digest('hex');
@@ -105,7 +105,7 @@ export function nativeMarkerTrace(bytes) {
 }
 
 export async function loadVmBoundaryModules(root) {
-  const m = Object.fromEntries(await Promise.all(Object.entries({ core: 'src/game/vm.js', script: 'src/game/script.js', state: 'src/game/state.js' })
+  const m = Object.fromEntries(await Promise.all(Object.entries({ core: 'src/packs/rop1/core/vm.js', script: 'src/platform/classic/script.js', state: 'src/platform/classic/state.js' })
     .map(async ([key, name]) => [key, await import(pathToFileURL(resolve(root, name)).href)])));
   m.spritesJson = JSON.parse(readFileSync(resolve(root, 'public/assets/sprites.json'), 'utf8'));
   m.hostModules = await loadRop1AuditHostModules(root);

@@ -8,9 +8,9 @@
 import { createGate, clampTouchToFrame } from '../../../runtime/shell.js';
 import { PACK_MEMORY_BUDGETS } from '../../../platform/adapters/resource-scope.js';
 import { ROP2_PACK } from '../../../game/packs/rop2-pack.js';
-import { ROP2_HUD_DESCRIPTOR } from '../../../render/native-hud.js';
+import { ROP2_HUD_DESCRIPTOR } from '../../../platform/classic/native-hud.js';
 import { Rop2Renderer } from '../render/index.js';
-import { attachRop2Display } from '../../../render/rop1-display.js';
+import { attachRop2Display } from '../../../platform/classic/rop1-display.js';
 import {
   DEFAULT_ROP2_PATCH_POLICY,
   STRICT_ORIGINAL_ROP2_POLICY,

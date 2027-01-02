@@ -1,6 +1,6 @@
 // Consolidated unit suite (1 source file): tests/unit/rop1/rop1-s10-v01-notebook-a11y.test.js
 import { resolve as __suiteResolve } from 'node:path';
-import { createNativeMenu, mountNativeMenuLayer } from '../../../src/ui/native-menu.js';
+import { createNativeMenu, mountNativeMenuLayer } from '../../../src/packs/rop1/ui/native-menu.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -133,7 +133,7 @@ test('S10-V01: packs 2-6 keep the prior dialog name, heading and confirm label',
 
 // S10-V01: every changed site carries its marker.
 test('S10-V01: markers sit on their sites', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'src/ui/native-menu.js'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/ui/native-menu.js'), 'utf8');
   const count = src.split('// S10-V01:').length - 1;
   assert.ok(count >= 3, `expected >=3 S10-V01 markers, found ${count}`);
 });
@@ -142,7 +142,7 @@ test('S10-V01: markers sit on their sites', () => {
 // same-frame preview text (per GMenuFrame_Render 0x3b484), not a
 // separately mounted page. Fails at base (old wording still present).
 test('S10-V01: comments describe same-frame preview text', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'src/ui/native-menu.js'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/ui/native-menu.js'), 'utf8');
   assert.ok(!src.includes('on their own page'), 'no separately-mounted wording in source comments');
   assert.ok(!src.includes('on its own page'), 'no separately-mounted wording in source comments');
   assert.ok(src.includes('within that same render'), 'source comments use the same-frame wording');

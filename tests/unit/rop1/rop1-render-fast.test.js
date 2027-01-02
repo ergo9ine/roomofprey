@@ -1,22 +1,22 @@
 // Consolidated unit suite (11 source files): tests/unit/rop1/rop1-render-fast.test.js
 import '../../../src/packs/rop1/core/patches/index.js';
 import { describe as __suiteDescribe } from 'node:test';
-import { PUZ_INITIAL } from '../../../src/minigames/constants.js';
-import { buildLockDrawList, LOCK_CONFIRM, lockArrowRects, lockDigitRect, lockGlyphOrigin, lockHitFromPoint, lockIndicatorOrigins, lockShouldRepeat } from '../../../src/minigames/lock.js';
-import { buildPuzzleDrawList, PUZZLE_CONFIRM, puzzleCellRect, puzzleHitFromPoint, puzzleTileOrigin } from '../../../src/minigames/puzzle.js';
-import { buildSlateDrawList, SLATE_CANCEL_ZONE, slateAbsolutePos, slateBoxRect, slateHitFromPoint, slateLayerChild } from '../../../src/minigames/slate.js';
-import { buildSteamDrawList, createSteamVisual, STEAM_ALPHA, steamCellRect, steamHitFromPoint, steamSpriteOrigin, steamToolOrigin, steamVisualAdvanceAfterPaint } from '../../../src/minigames/steam.js';
-import { createBitmapFont } from '../../../src/render/font.js';
-import { gameOverPlan, paintGameOverPlan } from '../../../src/render/native-gameover.js';
-import { paintTimerReadout, TIMER_CLIP_X, TIMER_COLON_SRCX, TIMER_DIGIT_H, TIMER_DIGIT_W, TIMER_DOT_SRCX, TIMER_STRIP_DIMS, TIMER_Y, timerDigitDraws } from '../../../src/render/native-hud.js';
+import { PUZ_INITIAL } from '../../../src/packs/rop1/minigames/constants.js';
+import { buildLockDrawList, LOCK_CONFIRM, lockArrowRects, lockDigitRect, lockGlyphOrigin, lockHitFromPoint, lockIndicatorOrigins, lockShouldRepeat } from '../../../src/packs/rop1/minigames/lock.js';
+import { buildPuzzleDrawList, PUZZLE_CONFIRM, puzzleCellRect, puzzleHitFromPoint, puzzleTileOrigin } from '../../../src/packs/rop1/minigames/puzzle.js';
+import { buildSlateDrawList, SLATE_CANCEL_ZONE, slateAbsolutePos, slateBoxRect, slateHitFromPoint, slateLayerChild } from '../../../src/packs/rop1/minigames/slate.js';
+import { buildSteamDrawList, createSteamVisual, STEAM_ALPHA, steamCellRect, steamHitFromPoint, steamSpriteOrigin, steamToolOrigin, steamVisualAdvanceAfterPaint } from '../../../src/packs/rop1/minigames/steam.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
+import { gameOverPlan, paintGameOverPlan } from '../../../src/packs/rop1/render/native-gameover.js';
+import { paintTimerReadout, TIMER_CLIP_X, TIMER_COLON_SRCX, TIMER_DIGIT_H, TIMER_DIGIT_W, TIMER_DOT_SRCX, TIMER_STRIP_DIMS, TIMER_Y, timerDigitDraws } from '../../../src/platform/classic/native-hud.js';
 import { focusRadiusFor, titleBannerPlan } from '../../../src/platform/classic/scene-plan.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
-import { overlayForSnapshot } from '../../../src/render/scene.js';
-import { ASCII_EXTENT, centerLineOffset, DEFAULT_COLOR, DIALOGUE_MAX_LINES, DIALOGUE_WIDTH, drawLaidOutPage, getIconAdvance, getIconPrintableAdvance, ICON_LETTERS, ICON_PIXEL_OFFSET, ICON_PRINTABLE_ADVANCE, iconIndexForLetter, KOREAN_EXTENT, layoutText, LINE_HEIGHT, MODE1_MAX_LINES, MODE1_PAGE_DIVISOR, MODE1_PAGE_HEIGHT, MODE2_MAX_LINES, MODE2_WIDTH, paginateLines, TEXT_COLORS, tokenizeRawText } from '../../../src/render/text.js';
-import { viewportGeometry, worldToScreen } from '../../../src/render/viewport.js';
+import { overlayForSnapshot } from '../../../src/platform/classic/scene.js';
+import { ASCII_EXTENT, centerLineOffset, DEFAULT_COLOR, DIALOGUE_MAX_LINES, DIALOGUE_WIDTH, drawLaidOutPage, getIconAdvance, getIconPrintableAdvance, ICON_LETTERS, ICON_PIXEL_OFFSET, ICON_PRINTABLE_ADVANCE, iconIndexForLetter, KOREAN_EXTENT, layoutText, LINE_HEIGHT, MODE1_MAX_LINES, MODE1_PAGE_DIVISOR, MODE1_PAGE_HEIGHT, MODE2_MAX_LINES, MODE2_WIDTH, paginateLines, TEXT_COLORS, tokenizeRawText } from '../../../src/platform/classic/text.js';
+import { viewportGeometry, worldToScreen } from '../../../src/platform/classic/viewport.js';
 import { directionParts, loadSprites, resolveFrame, safeDirectionParts } from '../../../src/resources/sprites.js';
-import { createNativeGameOver } from '../../../src/ui/native-gameover.js';
-import { stageAndCommitTerminalPlan } from '../../../src/ui/native-terminal-compositor.js';
+import { createNativeGameOver } from '../../../src/packs/rop1/ui/native-gameover.js';
+import { stageAndCommitTerminalPlan } from '../../../src/packs/rop1/ui/native-terminal-compositor.js';
 import assert from 'node:assert/strict';
 import fs, { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -1574,7 +1574,7 @@ test('full corpus: 3960 dialogues, 1082 uniques, no character loss', () => {
 });
 
 test('src has no Buffer usage', () => {
-  const src = readFileSync('src/render/text.js', 'utf-8');
+  const src = readFileSync('src/platform/classic/text.js', 'utf-8');
   assert.ok(!src.includes('Buffer.'), 'text.js must not use Buffer');
   assert.ok(!src.includes('node:buffer'), 'text.js must not use node:buffer');
 });

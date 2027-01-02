@@ -16,7 +16,7 @@ import { rop3Cells, rop3DrawGlyph, rop3DrawWalk } from '../../../src/packs/rop3/
 import { changeTitleSprMot, describeRoP3TitleUDGra, initialRoP3TitleState, titleKeyPress } from '../../../src/packs/rop3/render/title.js';
 import { getMaxFrame3, parObjNames, parseSpriteRecord3, rop3IsSecondSetRoom, rop3RoomSpritePair } from '../../../src/packs/rop3/resources/sprites.js';
 import { ANCHOR_CENTER, applyAnchor } from '../../../src/platform/primitives/anchors.js';
-import { createBitmapFont } from '../../../src/render/font.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import { createRop3CollectionFrontHost } from '../../../src/packs/rop3/host/collection-front.js';
 import { createRop3FrameLoopHost } from '../../../src/packs/rop3/host/frame-loop.js';
 import { createRop3HostState } from '../../../src/packs/rop3/host/state.js';
@@ -1301,7 +1301,7 @@ test('[P3-C27 A-01] HelpMenu_setText synchronously updates line count and maxScr
   const M = await import("../../../src/packs/rop3/render/menu.js");
   const MM = await import("../../../src/packs/rop3/render/mainmenu.js");
   const T = await import("../../../src/packs/rop3/render/text.js");
-  const { createBitmapFont } = await import("../../../src/render/font.js");
+  const { createBitmapFont } = await import("../../../src/platform/classic/font.js");
   const bt = (va) => {
     const word = w(va);
     assert.equal((word & 0x0e000000), 0x0a000000, `branch word at 0x${va.toString(16)}`);

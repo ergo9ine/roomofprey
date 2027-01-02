@@ -27,35 +27,35 @@ import {
   isSameChoiceReceipt,
   isSameOwnerSession,
   probeDrawableOnContext,
-} from '../../../game/native-choice-host.js';
+} from '../core/native-choice-host.js';
 import {
   createNativeChoice,
   mountNativeChoiceLayer,
   pointInRowInclusive,
-} from '../../../ui/native-choice.js';
-import { createNativeGameOver } from '../../../ui/native-gameover.js';
-import { gameOverPlan, paintGameOverPlan } from '../../../render/native-gameover.js';
-import { createNativeCredits } from '../../../ui/native-credits.js';
-import { creditsPlan, paintCreditsPlan } from '../../../render/native-credits.js';
-import { paintMenuPlan } from '../../../render/native-title-menu.js';
+} from '../ui/native-choice.js';
+import { createNativeGameOver } from '../ui/native-gameover.js';
+import { gameOverPlan, paintGameOverPlan } from '../render/native-gameover.js';
+import { createNativeCredits } from '../ui/native-credits.js';
+import { creditsPlan, paintCreditsPlan } from '../render/native-credits.js';
+import { paintMenuPlan } from '../render/native-title-menu.js';
 import {
   gameOverPlanToDrawList,
   creditsPlanToDrawList,
   menuPlanToDrawList,
   networkPlanToDrawList,
 } from '../render/index.js';
-import { stageAndCommitTerminalPlan } from '../../../ui/native-terminal-compositor.js';
+import { stageAndCommitTerminalPlan } from '../ui/native-terminal-compositor.js';
 import {
   createNativeNetworkMenu,
   describeExitPanel,
   keyForEvent as rankingKeyForEvent,
   mountNativeExitAdapter,
   mountNativeNetworkMenu,
-} from '../../../ui/native-network-menu.js';
-import { networkMenuPlan, prepareAndPaintNetwork } from '../../../render/native-network-menu.js';
+} from '../ui/native-network-menu.js';
+import { networkMenuPlan, prepareAndPaintNetwork } from '../render/native-network-menu.js';
 import { getNetworkText } from '../../../resources/native-network-text.js';
 import { getRtcm } from '../../../resources/native-menu-text.js';
-import { createTerminalReceipt } from '../../../ui/native-terminal-host.js';
+import { createTerminalReceipt } from '../ui/native-terminal-host.js';
 import {
   PACK1_NATIVE_MAX_RANK_SECONDS,
   loadRank,
@@ -70,8 +70,8 @@ import {
 } from '../../../resources/catalogs.js';
 import { getLinkedText } from '../../../resources/linked-text.js';
 import { groupChildren } from '../../../resources/assets.js';
-import { describeAcquisitionDraw, mountNativeAcquisitionLayer } from '../../../ui/native-acquisition.js';
-import { TITLE_CADENCE_MS } from '../../../render/title.js';
+import { describeAcquisitionDraw, mountNativeAcquisitionLayer } from '../ui/native-acquisition.js';
+import { TITLE_CADENCE_MS } from '../render/title.js';
 import { writeLastGame } from '../../../ui/game-select.js';
 import { getActiveGamePack } from '../../../game/active-pack.js';
 import {

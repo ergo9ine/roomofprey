@@ -31,12 +31,12 @@ import {
   planSceneDrawList,
   startupSplashToDrawList,
 } from '../../src/packs/rop1/render/index.js';
-import { creditsPlan } from '../../src/render/native-credits.js';
-import { describeCommonNoticeDraw } from '../../src/render/native-common-notice.js';
-import { describeNativeMenuDraw } from '../../src/render/native-menu.js';
-import { createBitmapFont } from '../../src/render/font.js';
-import { layoutText } from '../../src/render/text.js';
-import { viewportGeometry } from '../../src/render/viewport.js';
+import { creditsPlan } from '../../src/packs/rop1/render/native-credits.js';
+import { describeCommonNoticeDraw } from '../../src/packs/rop1/render/native-common-notice.js';
+import { describeNativeMenuDraw } from '../../src/packs/rop1/render/native-menu.js';
+import { createBitmapFont } from '../../src/platform/classic/font.js';
+import { layoutText } from '../../src/platform/classic/text.js';
+import { viewportGeometry } from '../../src/platform/classic/viewport.js';
 
 export { diffDrawLists } from '../../src/packs/rop1/render/draw-list.js';
 

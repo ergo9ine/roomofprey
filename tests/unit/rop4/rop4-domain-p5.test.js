@@ -1,6 +1,6 @@
 // Consolidated unit suite (14 source files): tests/unit/rop4/rop4-domain-p5.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { setSwitchEvent } from '../../../src/game/state.js';
+import { setSwitchEvent } from '../../../src/platform/classic/state.js';
 import { emptyCommonLanes4, encodeCommon4, set2Bit4 } from '../../../src/packs/rop4/core/common-record.js';
 import { colAniOf, doorsOf, zonesOf } from '../../../src/packs/rop4/core/map-file.js';
 import { NO_RECORD } from '../../../src/packs/rop4/core/minigames/synchro.js';

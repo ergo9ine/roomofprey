@@ -23,7 +23,7 @@ import { describeRoP3TitleDraw, paintRoP3TitlePlan, titleKeyPress } from '../../
 import { getCell3, getMaxFrame3, parseSpriteRecord3 } from '../../../src/packs/rop3/resources/sprites.js';
 import { applyProfileSave, createRoP3SavesAdapter, projectProfileSave } from '../../../src/packs/rop3/ui/saves.js';
 import { assertAlpha255 } from '../../../src/platform/primitives/alpha-domains.js';
-import { createBitmapFont } from '../../../src/render/font.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import { loadWorld, newSession } from '../../fixtures/rop3-routes/lib.mjs';
 import { cases as rop3Cases } from '../../headless/rop3-cases.mjs';
 import assert from 'node:assert/strict';

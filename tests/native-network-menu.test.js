@@ -39,7 +39,7 @@ import {
   pointInRect,
   selectedControlId,
   selectionSignature,
-} from '../src/ui/native-network-menu.js';
+} from '../src/packs/rop1/ui/native-network-menu.js';
 import {
   ADAPTER_NOTE_POS,
   COLOR_ADAPTER_NOTE,
@@ -53,7 +53,7 @@ import {
   prepareAndPaintNetwork,
   splitAndWrapH2,
   wrapH2PlainLine,
-} from '../src/render/native-network-menu.js';
+} from '../src/packs/rop1/render/native-network-menu.js';
 import { getRtcm } from '../src/resources/native-menu-text.js';
 
 const EXPECTED_TEXTS = [

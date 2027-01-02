@@ -23,8 +23,8 @@ import { createRoP2SavesAdapter, projectRoP2RunRecord } from '../../../src/packs
 import { createRoP2TitleAdapter } from '../../../src/packs/rop2/ui/host/title.js';
 import { rop2GameFrameKeyPressed, rop2SetTouchPoint, rop2TakeTouchPoint } from '../../../src/packs/rop2/ui/key-latch.js';
 import { createRoP2NativeMenu } from '../../../src/packs/rop2/ui/menu.js';
-import { createBitmapFont } from '../../../src/render/font.js';
-import { ROP2_HUD_DESCRIPTOR } from '../../../src/render/native-hud.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
+import { ROP2_HUD_DESCRIPTOR } from '../../../src/platform/classic/native-hud.js';
 import { loadManifest } from '../../../src/resources/assets.js';
 import { drain, loadWorld, newSession } from '../../fixtures/rop2-routes/lib.mjs';
 import { createRealRoP2HostContext } from '../../helpers/rop2-mini-host.js';

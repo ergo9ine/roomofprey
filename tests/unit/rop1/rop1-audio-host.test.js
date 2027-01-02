@@ -1,6 +1,6 @@
 // Consolidated unit suite (2 source files): tests/unit/rop1/rop1-audio-host.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { GameSession } from '../../../src/game/vm.js';
+import { GameSession } from '../../../src/packs/rop1/core/vm.js';
 import { FUNCTION_WIDTHS_ROP2 } from '../../../src/packs/rop2/core/opcode.js';
 import { decodeRoP2Function } from '../../../src/packs/rop2/core/scenario.js';
 import { FUNCTION_WIDTHS_ROP3 } from '../../../src/packs/rop3/core/opcode.js';

@@ -2,20 +2,20 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { ROP1_PACK, ROP2_PACK } from '../../../src/game/registry.js';
-import { parseConditionChunk } from '../../../src/game/script.js';
-import { getSwitchEvent, getSwitchKeyword, getSwitchQuest, insertItem, setSwitchEvent, setSwitchKeyword, setSwitchQuest } from '../../../src/game/state.js';
-import { GameSession } from '../../../src/game/vm.js';
-import { createMiniGame, createMiniGameController } from '../../../src/minigames/index.js';
-import { createRecordingAdapter } from '../../../src/render/native-secondary-menu.js';
+import { parseConditionChunk } from '../../../src/platform/classic/script.js';
+import { getSwitchEvent, getSwitchKeyword, getSwitchQuest, insertItem, setSwitchEvent, setSwitchKeyword, setSwitchQuest } from '../../../src/platform/classic/state.js';
+import { GameSession } from '../../../src/packs/rop1/core/vm.js';
+import { createMiniGame, createMiniGameController } from '../../../src/packs/rop1/minigames/index.js';
+import { createRecordingAdapter } from '../../../src/packs/rop1/render/native-secondary-menu.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
 import { planSceneDrawList } from '../../../src/platform/classic/scene-plan.js';
-import { overlayForSnapshot } from '../../../src/render/scene.js';
+import { overlayForSnapshot } from '../../../src/platform/classic/scene.js';
 import { getKeywordCategory, getKeywordDsc, getKeywordSubject, loadCatalogs } from '../../../src/resources/catalogs.js';
-import { createNativeMenu } from '../../../src/ui/native-menu.js';
-import { buildKeywordEnabledIds, createKeywordMenu, createMenuOwner, createOptionsMenu, keywordPageCount, OPTION_DEFAULTS, OPTION_FPS, optionsKey } from '../../../src/ui/native-secondary-menu.js';
-import { createStartupSplash, SPLASH_CADENCE_MS, SPLASH_COUNTER_LIMIT, splashTickDue } from '../../../src/ui/native-startup-splash.js';
+import { createNativeMenu } from '../../../src/packs/rop1/ui/native-menu.js';
+import { buildKeywordEnabledIds, createKeywordMenu, createMenuOwner, createOptionsMenu, keywordPageCount, OPTION_DEFAULTS, OPTION_FPS, optionsKey } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
+import { createStartupSplash, SPLASH_CADENCE_MS, SPLASH_COUNTER_LIMIT, splashTickDue } from '../../../src/packs/rop1/ui/native-startup-splash.js';
 import { createSoftwareCanvas } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
-import { saveGame } from '../../../src/storage/saves.js';
+import { saveGame } from '../../../src/packs/rop1/core/saves.js';
 import { createRop1HostContext, readRop1HostFile, readRop1HostSources, settle } from '../../helpers/rop1-host-test-harness.js';
 import assert from 'node:assert/strict';
 import fs, { readFileSync } from 'node:fs';
@@ -2973,7 +2973,7 @@ test('Approved ROP1-B162 (S04-02): pack 2 still takes one fade step per skip tic
 });
 
 test('Approved ROP1-B162 (S04-02): the pack-1 marker replaced the paced-fade comment', () => {
-  const src = readFileSync(new URL('../src/game/vm.js', __TESTS_URL), 'utf8');
+  const src = readFileSync(new URL('../src/packs/rop1/core/vm.js', __TESTS_URL), 'utf8');
   const markers = src.match(/\/\/ Approved ROP1-B162 \(S04-02\):/g) ?? [];
   assert.equal(markers.length, 1);
   assert.doesNotMatch(src, /ORIGINAL-BUG\s+S04-02/);

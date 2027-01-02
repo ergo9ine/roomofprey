@@ -43,7 +43,7 @@ export function uiCommands(kind) {
 async function compareMenus(root, native, prefix) {
   const m = await loadMiniExitModules(root), env = createSoftwareCanvas(root);
   try {
-    const [paint, ui, splash] = await Promise.all(['src/render/native-title-menu.js', 'src/ui/native-title-menu.js', 'src/render/native-startup-splash.js'].map(p => import(pathToFileURL(resolve(root, p)).href)));
+    const [paint, ui, splash] = await Promise.all(['src/packs/rop1/render/native-title-menu.js', 'src/packs/rop1/ui/native-title-menu.js', 'src/packs/rop1/render/native-startup-splash.js'].map(p => import(pathToFileURL(resolve(root, p)).href)));
     const canvas = env.createCanvas(240, 400), renderer = new m.renderer.Renderer(canvas); renderer.setFont(m.bitmapFont);
     const group = async name => Promise.all(m.assets.groupChildren(m.manifest, name).map(i => renderer.loadImage(i.src, i.format)));
     const single = m.assets.singleImage(m.manifest, 'i/RTBP'), assets = { background: await renderer.loadImage(single.src, single.format) };

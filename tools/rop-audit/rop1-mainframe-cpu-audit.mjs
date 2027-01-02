@@ -82,7 +82,7 @@ export async function compareMainframe(root, native) {
   const sources = readRop1HostSources(root);
   // Hashes/pinning only: the live host below is the real modular lane stack.
   const host = extractHostFunctions(sources, HOST_NAMES);
-  const core = await import(pathToFileURL(resolve(root, 'src/game/vm.js')).href);
+  const core = await import(pathToFileURL(resolve(root, 'src/packs/rop1/core/vm.js')).href);
   const session = new core.GameSession({
     mapsJson: { maps: [mainframeMap()] }, spritesJson: { sprites: [] },
     imageDimensions: { 0: { w: 240, h: 320 } },

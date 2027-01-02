@@ -135,12 +135,12 @@ function fixture(t, modularPack = false) {
     observer_appended: observerSuffix !== null, source: text, sites: clockSites(text) });
   let m, modules, appClosure, appClosureUse;
   if (modularPack) {
-    const entrySource = 'import { isRoomIdle } from "../../game/player-actions.js";\n'
+    const entrySource = 'import { isRoomIdle } from "./core/player-actions.js";\n'
       + 'import { hostLabel } from "./host/state.js";\n'
       + 'export function bootPack1() { return Date.now() + (isRoomIdle() ? hostLabel : 0); }\n';
     m = moduleRecord(resolve(sourceRoot, 'packs/rop1/index.js'), entrySource, NORMAL_PACK_OBSERVER);
     modules = [m, moduleRecord(resolve(sourceRoot, 'packs/rop1/host/state.js'), 'export const hostLabel = 1;\n'),
-      moduleRecord(resolve(sourceRoot, 'game/player-actions.js'), 'export function isRoomIdle() { return true; }\n')];
+      moduleRecord(resolve(sourceRoot, 'packs/rop1/core/player-actions.js'), 'export function isRoomIdle() { return true; }\n')];
     for (const row of modules) addPin(row.path, row.bytes, row.sha256);
     const packRows = modules.map(row => ({ path: normalSourceRelative(row.path, sourceRoot), bytes: row.bytes, sha256: row.sha256 }))
       .filter(row => isNormalPackSourcePath(row.path));

@@ -33,6 +33,7 @@ export {
 } from './opcode-tables.js';
 
 export {
+  ROP1_MINIGAME_IDS,
   ROP3_HUD_LCD,
   ROP3_HUD_PAGE,
   ROP3_HUD_ACT_BASE,
@@ -75,19 +76,6 @@ export {
   packRgb565,
   executeDrawList,
 } from './fb565-factory.js';
-
-export {
-  planMiniOuterBandsDrawList,
-  planMiniBorderDrawList,
-  planMiniBackgroundDrawList,
-  planMiniWallDrawList,
-  planMiniSteamDrawList,
-  planMiniPuzzleDrawList,
-  planMiniSlateDrawList,
-  planMiniLockDrawList,
-  planMiniPopupDrawList,
-  createMiniFb565Surface,
-} from './minigame-fb565.js';
 
 export {
   LOGICAL_WIDTH,

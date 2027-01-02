@@ -1,10 +1,10 @@
 // Consolidated unit suite (15 source files): tests/unit/rop1/rop1-core-host.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { cursorCollisionRect, rectsOverlapInclusive } from '../../../src/game/cursor-geometry.js';
-import { trackNativeNotebookColor } from '../../../src/game/native-notebook-color.js';
-import { clearUse, eligibleRoomEdge, hitTest, inspectAt, isRoomIdle, resetUseActor, resolveSceneLayout, ROOM_EDGE_BAND, ROOM_EDGE_PRIORITY, spriteCollisionRect } from '../../../src/game/player-actions.js';
-import { getSwitchEvent, insertItem } from '../../../src/game/state.js';
-import { GameSession } from '../../../src/game/vm.js';
+import { cursorCollisionRect, rectsOverlapInclusive } from '../../../src/packs/rop1/core/cursor-geometry.js';
+import { trackNativeNotebookColor } from '../../../src/packs/rop1/core/native-notebook-color.js';
+import { clearUse, eligibleRoomEdge, hitTest, inspectAt, isRoomIdle, resetUseActor, resolveSceneLayout, ROOM_EDGE_BAND, ROOM_EDGE_PRIORITY, spriteCollisionRect } from '../../../src/packs/rop1/core/player-actions.js';
+import { getSwitchEvent, insertItem } from '../../../src/platform/classic/state.js';
+import { GameSession } from '../../../src/packs/rop1/core/vm.js';
 import { checkMapEdgeRoP2, cursorMoveToRoP2, hitTestRoP2, ROP2_CURSOR_COLLISION, ROP2_DP, ROP2_EDGE_NONE, ROP2_EDGE_PRIORITY, ROP2_EVENT_NONE, ROP2_TRIGGER_ENTRY, ROP2_TRIGGER_OK, rop2MapViewRect, screenToWorldRoP2 } from '../../../src/packs/rop2/core/cursor.js';
 import { checkMapEdgeRoP3, cursorMoveToRoP3, hitTestRoP3, ROP3_CURSOR_COLLISION, ROP3_DP, ROP3_EDGE_NONE, ROP3_EDGE_PRIORITY, ROP3_TRIGGER_ENTRY, ROP3_TRIGGER_OK, rop3MapViewRect, screenToWorldRoP3 } from '../../../src/packs/rop3/core/cursor.js';
 import { OPT_FIRST_CELLS, OPT_SAVE_BYTES } from '../../../src/packs/rop3/core/saves.js';
@@ -21,17 +21,17 @@ import { openRoP2Notebook } from '../../../src/packs/rop2/host/inspect-console.j
 import { createRop3FrameLoopHost } from '../../../src/packs/rop3/host/frame-loop.js';
 import { createRop3HostState } from '../../../src/packs/rop3/host/state.js';
 import { createPageHooks } from '../../../src/packs/rop4/ui/page-hooks.js';
-import { createBitmapFont } from '../../../src/render/font.js';
-import { CURSOR_IMAGES_EXAMINE, CURSOR_IMAGES_FOOT, CURSOR_ITEM_ICON_ANCHOR, CURSOR_ITEM_ICON_GROUP, CURSOR_SPRITE_EXAMINE, CURSOR_SPRITE_FOOT, cursorSpriteParts, describeCursor, resolveCursorMode } from '../../../src/render/native-cursor.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
+import { CURSOR_IMAGES_EXAMINE, CURSOR_IMAGES_FOOT, CURSOR_ITEM_ICON_ANCHOR, CURSOR_ITEM_ICON_GROUP, CURSOR_SPRITE_EXAMINE, CURSOR_SPRITE_FOOT, cursorSpriteParts, describeCursor, resolveCursorMode } from '../../../src/packs/rop1/render/native-cursor.js';
 import { keyedCanvas, Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
-import { centerLaidOutPage, centerRevealedPage, dialogueLayout, exactIconAdvances, GAME_TICK_MS, rightAlignRevealedPage } from '../../../src/render/scene.js';
-import { layoutText } from '../../../src/render/text.js';
-import { TITLE_CADENCE_MS } from '../../../src/render/title.js';
-import { viewportGeometry, worldToScreen } from '../../../src/render/viewport.js';
+import { centerLaidOutPage, centerRevealedPage, dialogueLayout, exactIconAdvances, GAME_TICK_MS, rightAlignRevealedPage } from '../../../src/platform/classic/scene.js';
+import { layoutText } from '../../../src/platform/classic/text.js';
+import { TITLE_CADENCE_MS } from '../../../src/packs/rop1/render/title.js';
+import { viewportGeometry, worldToScreen } from '../../../src/platform/classic/viewport.js';
 import { bgmName } from '../../../src/resources/assets.js';
 import { getCharacterProfile, getItemName, getProfileName, getRowCount, loadCatalogs } from '../../../src/resources/catalogs.js';
-import { createEnvelope, fingerprintOf, loadGame, QUICK_SLOT, saveGame, slotKey } from '../../../src/storage/saves.js';
-import { createNativeMenu } from '../../../src/ui/native-menu.js';
+import { createEnvelope, fingerprintOf, loadGame, QUICK_SLOT, saveGame, slotKey } from '../../../src/packs/rop1/core/saves.js';
+import { createNativeMenu } from '../../../src/packs/rop1/ui/native-menu.js';
 import { escapeCancelDecision, hasRetainedUseTuple } from '../../../src/packs/rop1/host/minimap-hud.js';
 import { applyFocusModality, shouldShowNativeFocusRing } from '../../../src/packs/rop1/host/chrome-frame.js';
 import { chooseTitleCheckpoint, formatPlaytime } from '../../../src/packs/rop1/host/title-front.js';
@@ -41,8 +41,8 @@ import { resolveSecondaryReturn } from '../../../src/packs/rop1/host/menus-secon
 import { combineInstructionHashKeyRoute, itemNoticeKeyDecision, keyActionFor } from '../../../src/packs/rop1/host/input-router.js';
 import { nextTickAnchor } from '../../../src/packs/rop1/host/frame-loop.js';
 import { createRop1HostContext, disposeRop1HostContext, readRop1HostFile, ROP1_HOST_SOURCE_FILES } from '../../helpers/rop1-host-test-harness.js';
-import { SPLASH_CADENCE_MS } from '../../../src/ui/native-startup-splash.js';
-import { isCurrentTerminalReceipt } from '../../../src/ui/native-terminal-host.js';
+import { SPLASH_CADENCE_MS } from '../../../src/packs/rop1/ui/native-startup-splash.js';
+import { isCurrentTerminalReceipt } from '../../../src/packs/rop1/ui/native-terminal-host.js';
 import { FIRST_CHAPTER_ROUTE } from '../../headless/first-chapter-data.mjs';
 import { createMockPorts } from '../../helpers/runtime-mock-ports.js';
 import { createPackRuntime } from '../../../src/runtime/runtime.js';
@@ -1069,8 +1069,8 @@ test('late secondary owner never paints after detach', async () => {
   const catalogs = loadCatalogs(JSON.parse(fs.readFileSync(new URL('../public/assets/catalogs.json', __TESTS_URL), 'utf8')));
   const {
     buildCharacterRows, createCharacterList, createMenuOwner,
-  } = await import("../../../src/ui/native-secondary-menu.js");
-  const { characterListPlan, createRecordingAdapter, paintPlan } = await import("../../../src/render/native-secondary-menu.js");
+  } = await import("../../../src/packs/rop1/ui/native-secondary-menu.js");
+  const { characterListPlan, createRecordingAdapter, paintPlan } = await import("../../../src/packs/rop1/render/native-secondary-menu.js");
   const states = new Array(25).fill(0);
   states[0] = 1;
   states[3] = 2;
@@ -2814,7 +2814,7 @@ test('refusal guards never toggle: screen, quicksave, notebook, minimap', () => 
  * No VM source file edits; every mutation is an in-memory string.
  */
 
-const vmSource = fs.readFileSync(new URL('../src/game/vm.js', __TESTS_URL), 'utf8');
+const vmSource = fs.readFileSync(new URL('../src/packs/rop1/core/vm.js', __TESTS_URL), 'utf8');
 
 function walk(node, fn) {
   if (!node || typeof node !== 'object') return;

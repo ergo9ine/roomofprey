@@ -2,7 +2,7 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { ROP3_PACK, ROP4_PACK } from '../../../src/game/registry.js';
-import { ScriptDecodeError } from '../../../src/game/script.js';
+import { ScriptDecodeError } from '../../../src/platform/classic/script.js';
 import { advanceAudio, foldAudioEvents, initialAudioState, withBgmEnabled, withSfxEnabled } from '../../../src/packs/rop2/core/audio.js';
 import { createMiniGame as __imp_1_createMiniGame, KEY as __imp_2_MG_KEY, stepMiniGame } from '../../../src/packs/rop2/core/minigames/index.js';
 import { createRoP2Options, cycleOption, ifChangeThenSave, synchOptions } from '../../../src/packs/rop2/core/options.js';
@@ -79,10 +79,10 @@ import { BoundedAssetCache, isIosRuntime, PACK_MEMORY_BUDGETS, packMemoryBudget,
 import { createPackRuntime } from '../../../src/runtime/runtime.js';
 import { PackError } from '../../../src/platform/primitives/errors.js';
 import { decodeLzmaRaw, decompressLzmaAlone } from '../../../src/platform/primitives/lzma.js';
-import { attachRop1Display } from '../../../src/render/rop1-display.js';
+import { attachRop1Display } from '../../../src/platform/classic/rop1-display.js';
 import { resolveAssetSrc, siteBaseFromUrl } from '../../../src/resources/assets.js';
 import { safeBrowserStorage } from '../../../src/storage/safe-storage.js';
-import { installBusyFrameInput } from '../../../src/ui/busy-frame.js';
+import { installBusyFrameInput } from '../../../src/packs/rop1/ui/busy-frame.js';
 import { PACK4_PINS, ROP4_BUCKET_PINS, ROP4_SPRITE_STAGING_CONTRACT, runRoP4AssetCompleteness } from '../../../tools/asset-completeness-rop4.mjs';
 import { compareStep, injectCanaryMutation } from '../../../tools/diff-harness/comparator.mjs';
 import { runSeededFuzz } from '../../../tools/diff-harness/fuzzer.mjs';
@@ -1582,7 +1582,7 @@ test('LK-07 & MEM-02: installBusyFrameInput supports AbortSignal/dispose() and m
   assert.equal(registered.size, 0);
 
   // MEM-02: minigames/view.js closes ImageBitmap in try/finally in both loaders
-  const viewSrc = fs.readFileSync(path.join(ROOT, 'src/minigames/view.js'), 'utf8');
+  const viewSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/minigames/view.js'), 'utf8');
   const closeMatches = viewSrc.match(/bitmap\?\.close\?\.\(\)/g) ?? [];
   assert.ok(closeMatches.length >= 2, 'loadPngImage and loadPackedImage both close decoded ImageBitmap in finally');
 });

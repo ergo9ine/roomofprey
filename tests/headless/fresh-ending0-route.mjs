@@ -62,7 +62,7 @@ import {
   TIMER_DOT_SRCX,
   TIMER_STRIP_DIMS,
   TIMER_Y,
-} from '../../src/render/native-hud.js';
+} from '../../src/platform/classic/native-hud.js';
 import {
   checkpointShot,
   eventBit,

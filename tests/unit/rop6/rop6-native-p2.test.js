@@ -27,7 +27,7 @@ import { createRoP6TheaterContainer, createRoP6TheaterScrollBar, mountRoP6Theate
 import { createRop6TheaterHost } from '../../../src/packs/rop6/host/theater.js';
 import { wireRop6AudioEndedHook } from '../../../src/packs/rop6/host/session-boot.js';
 import { decompressLzmaAlone } from '../../../src/platform/primitives/lzma.js';
-import { createLayoutCache } from '../../../src/render/text.js';
+import { createLayoutCache } from '../../../src/platform/classic/text.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';

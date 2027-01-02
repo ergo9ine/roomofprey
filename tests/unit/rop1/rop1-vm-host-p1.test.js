@@ -2,47 +2,47 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { withFileDescriptor } from '../../../scripts/lib/node-resources.mjs';
-import { choiceRequestFor, isChoiceSoftkeyPoint, isUnconfirmedChoiceSnapshot, shortMenuLeafFor } from '../../../src/game/native-choice-host.js';
-import { disassembleItem, disassemblyFor, INVENTORY_CAPACITY, isRoomIdle, resolveSceneLayout } from '../../../src/game/player-actions.js';
+import { choiceRequestFor, isChoiceSoftkeyPoint, isUnconfirmedChoiceSnapshot, shortMenuLeafFor } from '../../../src/packs/rop1/core/native-choice-host.js';
+import { disassembleItem, disassemblyFor, INVENTORY_CAPACITY, isRoomIdle, resolveSceneLayout } from '../../../src/packs/rop1/core/player-actions.js';
 import { ROP1_PACK } from '../../../src/game/registry.js';
-import { BRANCH_MARKER, CONDITION_CODE_MAX, CONDITION_WIDTHS, conditionWidth, createUnsupportedOpcodeError, decodeConditions, decodeFunctionChunk, decodeFunctions, FUNCTION_OPCODE_MAX, FUNCTION_WIDTHS, functionWidth, MAX_CONDITION_DEPTH, MAX_CONDITION_NODES, parseConditionChunk, parseScript, SCRIPT_CUMULATIVE_LIMIT, ScriptDecodeError, Token } from '../../../src/game/script.js';
-import { getSwitchEvent, insertItem } from '../../../src/game/state.js';
-import { GameSession } from '../../../src/game/vm.js';
-import { createMiniGameController as __imp_2_createMiniGameController } from '../../../src/minigames/controller.js';
-import { createMiniGame, createMiniGameController as __imp_0_createMiniGameController } from '../../../src/minigames/index.js';
-import { lockArrowRects, lockHitFromPoint } from '../../../src/minigames/lock.js';
-import { PUZZLE_CELL_X, PUZZLE_CELL_Y, PUZZLE_TILE, puzzleHitFromPoint } from '../../../src/minigames/puzzle.js';
-import { MiniGameSession } from '../../../src/minigames/session.js';
-import { SLATE_BASE_X, SLATE_BASE_Y, slateAbsolutePos } from '../../../src/minigames/slate.js';
-import { STEAM_BASE_H, STEAM_BASE_W, STEAM_BASE_X, STEAM_BASE_Y, steamHitFromPoint } from '../../../src/minigames/steam.js';
-import { mountMiniGame, paintOuterBands } from '../../../src/minigames/view.js';
-import { WALL_HIT_BOTTOM, WALL_HIT_RIGHT, wallHitFromPoint } from '../../../src/minigames/wall.js';
+import { BRANCH_MARKER, CONDITION_CODE_MAX, CONDITION_WIDTHS, conditionWidth, createUnsupportedOpcodeError, decodeConditions, decodeFunctionChunk, decodeFunctions, FUNCTION_OPCODE_MAX, FUNCTION_WIDTHS, functionWidth, MAX_CONDITION_DEPTH, MAX_CONDITION_NODES, parseConditionChunk, parseScript, SCRIPT_CUMULATIVE_LIMIT, ScriptDecodeError, Token } from '../../../src/platform/classic/script.js';
+import { getSwitchEvent, insertItem } from '../../../src/platform/classic/state.js';
+import { GameSession } from '../../../src/packs/rop1/core/vm.js';
+import { createMiniGameController as __imp_2_createMiniGameController } from '../../../src/packs/rop1/minigames/controller.js';
+import { createMiniGame, createMiniGameController as __imp_0_createMiniGameController } from '../../../src/packs/rop1/minigames/index.js';
+import { lockArrowRects, lockHitFromPoint } from '../../../src/packs/rop1/minigames/lock.js';
+import { PUZZLE_CELL_X, PUZZLE_CELL_Y, PUZZLE_TILE, puzzleHitFromPoint } from '../../../src/packs/rop1/minigames/puzzle.js';
+import { MiniGameSession } from '../../../src/packs/rop1/minigames/session.js';
+import { SLATE_BASE_X, SLATE_BASE_Y, slateAbsolutePos } from '../../../src/packs/rop1/minigames/slate.js';
+import { STEAM_BASE_H, STEAM_BASE_W, STEAM_BASE_X, STEAM_BASE_Y, steamHitFromPoint } from '../../../src/packs/rop1/minigames/steam.js';
+import { mountMiniGame, paintOuterBands } from '../../../src/packs/rop1/minigames/view.js';
+import { WALL_HIT_BOTTOM, WALL_HIT_RIGHT, wallHitFromPoint } from '../../../src/packs/rop1/minigames/wall.js';
 import { getActivePatchPolicy, setActivePatchPolicy, STRICT_ORIGINAL_POLICY } from '../../../src/packs/rop1/core/patches/policy.js';
 import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
 import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
 import { RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
 import { computeCoreViewport, computeTargetScroll, copyNativeUseData, createEventVmCore, GameHaltError, normalizeCharacterData, normalizeImageDimensions, normalizeMaps, normalizeSpriteFrames, VM_CORE_VERSION } from '../../../src/platform/event-vm/vm-core.js';
 import { BinaryReader } from '../../../src/platform/primitives/binary.js';
-import { alphaForPhase, buildNativeChoicePlan, emphasizedForPhase } from '../../../src/render/native-choice.js';
-import { paintTimerReadout, planHudForSnapshot, ROP1_HUD_DESCRIPTOR, TIMER_STRIP_DIMS } from '../../../src/render/native-hud.js';
-import { overviewCommitValid, paintOverviewPreview } from '../../../src/render/native-menu-overview.js';
-import { native565RasterCanvas } from '../../../src/render/native-presentation.js';
-import { characterDetailPlan, characterListPlan, createRecordingAdapter, endingDetailPlan, helpPlan, keywordDetailPlan, keywordMenuPlan, optionsPlan, paintPlan, quitMenuPlan } from '../../../src/render/native-secondary-menu.js';
+import { alphaForPhase, buildNativeChoicePlan, emphasizedForPhase } from '../../../src/packs/rop1/render/native-choice.js';
+import { paintTimerReadout, planHudForSnapshot, ROP1_HUD_DESCRIPTOR, TIMER_STRIP_DIMS } from '../../../src/platform/classic/native-hud.js';
+import { overviewCommitValid, paintOverviewPreview } from '../../../src/packs/rop1/render/native-menu-overview.js';
+import { native565RasterCanvas } from '../../../src/packs/rop1/render/native-presentation.js';
+import { characterDetailPlan, characterListPlan, createRecordingAdapter, endingDetailPlan, helpPlan, keywordDetailPlan, keywordMenuPlan, optionsPlan, paintPlan, quitMenuPlan } from '../../../src/packs/rop1/render/native-secondary-menu.js';
 import { FLASHLIGHT_RADII, flashlightRadiusFor, planMapDrawList, titleBannerPlan } from '../../../src/platform/classic/scene-plan.js';
 import { Renderer } from '../../helpers/legacy-canvas2d-renderer.js';
-import { overlayForSnapshot } from '../../../src/render/scene.js';
-import { centerLineOffset, layoutText } from '../../../src/render/text.js';
-import { viewportGeometry } from '../../../src/render/viewport.js';
+import { overlayForSnapshot } from '../../../src/platform/classic/scene.js';
+import { centerLineOffset, layoutText } from '../../../src/platform/classic/text.js';
+import { viewportGeometry } from '../../../src/platform/classic/viewport.js';
 import { bgmAudio, bgmName, loadManifest } from '../../../src/resources/assets.js';
 import { loadCatalogs } from '../../../src/resources/catalogs.js';
 import { getLinkedCount, getLinkedText, getTrtiText, TRTI_BANK } from '../../../src/resources/linked-text.js';
-import { createBusyFrame, installBusyFrameInput } from '../../../src/ui/busy-frame.js';
+import { createBusyFrame, installBusyFrameInput } from '../../../src/packs/rop1/ui/busy-frame.js';
 import { createGestureGate, installHostGestureBoundary, observeHostLayout } from '../../../src/ui/gesture-gate.js';
-import { CHOICE_COLOR_SELECTED, CHOICE_COLOR_UNSELECTED, CHOICE_CURSOR_ANCHOR, CHOICE_CURSOR_CHILD, CHOICE_DEFAULT_H, CHOICE_DEFAULT_W, CHOICE_LINE_STEP, CHOICE_OPCODE_THREE, CHOICE_OPCODE_TWO, CHOICE_PHASE_ACTIVE, CHOICE_PHASE_CONFIRMED, CHOICE_ROW_GAP, CHOICE_ROW_PAD, CHOICE_TEXT_DX, CHOICE_TEXT_DY, CHOICE_TEXT_SELECTED, CHOICE_TEXT_UNSELECTED, CHOICE_TEXT_WIDTH_SUB, CHOICE_WIDE_B, choiceMenuWidth, computeChoiceLayout, createNativeChoice, hfChoiceLineCount, pointInRowInclusive, wrapChoiceLabel } from '../../../src/ui/native-choice.js';
-import { createNativeCredits } from '../../../src/ui/native-credits.js';
-import { createNativeMenu } from '../../../src/ui/native-menu.js';
-import { isPhoneKeyEvent } from '../../../src/ui/native-phone-keys.js';
-import { advanceOwner, arrowLines, buildCharacterRows, buildKeywordEnabledIds, characterDetailKey, characterDetailTouch, characterListKey, characterListTouch, characterRowZone, charRowOriginOf, createCharacterDetail, createCharacterList, createKeywordDetail, createMenuOwner, helpGeometryOf, helpTouch, isCancelTouch, isLiveFor, keywordTouch, openKeywordDetailEffect, quitRowOriginOf, quitTouch, restampState } from '../../../src/ui/native-secondary-menu.js';
+import { CHOICE_COLOR_SELECTED, CHOICE_COLOR_UNSELECTED, CHOICE_CURSOR_ANCHOR, CHOICE_CURSOR_CHILD, CHOICE_DEFAULT_H, CHOICE_DEFAULT_W, CHOICE_LINE_STEP, CHOICE_OPCODE_THREE, CHOICE_OPCODE_TWO, CHOICE_PHASE_ACTIVE, CHOICE_PHASE_CONFIRMED, CHOICE_ROW_GAP, CHOICE_ROW_PAD, CHOICE_TEXT_DX, CHOICE_TEXT_DY, CHOICE_TEXT_SELECTED, CHOICE_TEXT_UNSELECTED, CHOICE_TEXT_WIDTH_SUB, CHOICE_WIDE_B, choiceMenuWidth, computeChoiceLayout, createNativeChoice, hfChoiceLineCount, pointInRowInclusive, wrapChoiceLabel } from '../../../src/packs/rop1/ui/native-choice.js';
+import { createNativeCredits } from '../../../src/packs/rop1/ui/native-credits.js';
+import { createNativeMenu } from '../../../src/packs/rop1/ui/native-menu.js';
+import { isPhoneKeyEvent } from '../../../src/packs/rop1/ui/native-phone-keys.js';
+import { advanceOwner, arrowLines, buildCharacterRows, buildKeywordEnabledIds, characterDetailKey, characterDetailTouch, characterListKey, characterListTouch, characterRowZone, charRowOriginOf, createCharacterDetail, createCharacterList, createKeywordDetail, createMenuOwner, helpGeometryOf, helpTouch, isCancelTouch, isLiveFor, keywordTouch, openKeywordDetailEffect, quitRowOriginOf, quitTouch, restampState } from '../../../src/packs/rop1/ui/native-secondary-menu.js';
 import { extractHostFunctions } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
 import { createSoftwareCanvas } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
 import { HOST_NAMES, loadDialogueChoiceModules, makeDialogueChoiceHost } from '../../../tools/rop-audit/rop1-dialogue-choice-fast-audit.mjs';
@@ -50,7 +50,7 @@ import { createMiniExitDom } from '../../../tools/rop-audit/rop1-mini-exit-fast-
 import { readReviewedNative } from '../../../tools/rop-audit/rop1-minigame-fast-audit.mjs';
 import { VM_CORE_FILE, vmHash, vmSourceFiles } from '../../fixtures/lib/vm-hash.mjs';
 import { createRop1HostContext, disposeRop1HostContext, makeStubCtx, readRop1HostFile, readRop1HostSources, settle } from '../../helpers/rop1-host-test-harness.js';
-import { createBitmapFont } from '../../../src/render/font.js';
+import { createBitmapFont } from '../../../src/platform/classic/font.js';
 import { installRop1AudioLane } from '../../../src/packs/rop1/host/audio.js';
 import { installRop1OptionsSavesLane } from '../../../src/packs/rop1/host/options-saves.js';
 import { nextTickAnchor } from '../../../src/packs/rop1/host/frame-loop.js';
@@ -113,7 +113,7 @@ function __restoreGlobals(snap) {
  * 2. Pack 1 (`GameSession`), Pack 2 (`RoP2GameSession`), Pack 3 (`RoP3GameSession`),
  *    and Pack 4 (`RoP4GameSession`) compose `createEventVmCore()` directly with
  *    zero `extends GameSession` / `extends BaseGameSession` shims and zero Pack 2-4
- *    imports or references to `src/game/vm.js`.
+ *    imports or references to `src/packs/rop1/core/vm.js`.
  * 3. `createEventVmCore()` unit invariants in complete isolation (normalizers,
  *    condition enqueue-all + branch-table enqueue-wins, FIFO pump/postDrain,
  *    wait slots, skip drain, effect outbox, halt/throwIfBlocked, snapshot/serialize/
@@ -317,7 +317,7 @@ test('direct composition: Pack 1-4 VMs have zero GameSession/BaseGameSession inh
   assert.equal(Object.getPrototypeOf(RoP3GameSession.prototype), Object.prototype);
   assert.equal(Object.getPrototypeOf(RoP4GameSession.prototype), Object.prototype);
 
-  for (const rel of ['src/game/vm.js', 'src/packs/rop2/core/vm.js', 'src/packs/rop3/core/vm.js', 'src/packs/rop4/core/vm.js']) {
+  for (const rel of ['src/packs/rop1/core/vm.js', 'src/packs/rop2/core/vm.js', 'src/packs/rop3/core/vm.js', 'src/packs/rop4/core/vm.js']) {
     const code = stripJsComments(readText(rel));
     assert.doesNotMatch(code, /\bclass\s+\w+\s+extends\s+(Base)?GameSession/, `${rel} uses direct composition, never extends GameSession`);
     assert.doesNotMatch(code, /export\s+\*\s+from/, `${rel} has zero export * shims`);
@@ -329,7 +329,7 @@ test('direct composition: Pack 1-4 VMs have zero GameSession/BaseGameSession inh
     assert.doesNotMatch(src, /from\s+['"]\.\.\/vm\.js['"]/, `${rel} must not import ../vm.js`);
   }
 
-  const p1Src = readText('src/game/vm.js');
+  const p1Src = readText('src/packs/rop1/core/vm.js');
   assert.doesNotMatch(p1Src, /_initTextBoxClock/, 'dead Pack 3 clock stub removed from src/game/vm.js');
   assert.doesNotMatch(p1Src, /gamePack\??\.id\s*===\s*[23]/, 'dead Pack 2/3 branching removed from src/game/vm.js');
   assert.doesNotMatch(p1Src, /'showTitle'|'itemPopup'/, 'dead Pack 4 wait types removed from src/game/vm.js');
@@ -577,7 +577,7 @@ test('vm-stamp.json permanently isolates Pack 2 & Pack 3 from src/game/vm.js and
   ]) {
     const stamp = JSON.parse(readText(stampPath));
     assert.ok(stamp.files.includes(VM_CORE_FILE), `${stampPath} hashes ${VM_CORE_FILE}`);
-    assert.ok(!stamp.files.includes('src/game/vm.js'), `${stampPath} must not hash Pack 1 src/game/vm.js`);
+    assert.ok(!stamp.files.includes('src/packs/rop1/core/vm.js'), `${stampPath} must not hash Pack 1 src/game/vm.js`);
     assert.deepEqual(stamp.files, vmSourceFiles(pack), `${stampPath} file list matches vm-hash.mjs`);
     assert.equal(stamp.hash, vmHash(pack), `${stampPath} hash matches live sources`);
   }
@@ -1158,7 +1158,7 @@ const FIX = JSON.parse(fs.readFileSync(
 const MANIFEST_JSON = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets', 'manifest.json'), 'utf8'));
 const MAPS = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets', 'maps.json'), 'utf8'));
 const APP_SRC = readRop1HostSources();
-const VM_SRC = fs.readFileSync(path.join(ROOT, 'src', 'game', 'vm.js'), 'utf8');
+const VM_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'core', 'vm.js'), 'utf8');
 const OGGS = Buffer.from([0x4f, 0x67, 0x67, 0x53]); // 'OggS' tripwire, never a decode
 
 const w = (hexAddr) => BIN.readUInt32LE(parseInt(hexAddr, 16));
@@ -1398,8 +1398,8 @@ const app = { endingStatusText, roomFloorForMap };
 
 const ROOT = new URL('..', __TESTS_URL);
 const appSrc = readRop1HostSources();
-const viewSrc = fs.readFileSync(new URL('../src/minigames/view.js', __TESTS_URL), 'utf8');
-const inputSrc = fs.readFileSync(new URL('../src/minigames/input.js', __TESTS_URL), 'utf8');
+const viewSrc = fs.readFileSync(new URL('../src/packs/rop1/minigames/view.js', __TESTS_URL), 'utf8');
+const inputSrc = fs.readFileSync(new URL('../src/packs/rop1/minigames/input.js', __TESTS_URL), 'utf8');
 // .analysis/ is gitignored scratch evidence; absent on a clean checkout.
 let keypadRec = null;
 try { keypadRec = fs.readFileSync(new URL('../.analysis/rop1/keypad-2-8-direction-fix.md', __TESTS_URL), 'utf8'); } catch (error) {
@@ -4363,7 +4363,7 @@ test('Approved ROP1-B27 (S10-03): closing choice-reference notebook restores gam
 /** Pack 1 choice/select surface: native decode + port fidelity + tap path.
  *
  * VERDICT: pack 1 HAS a native choice/select surface, and
- * `src/render/native-choice.js` + `src/ui/native-choice.js` ARE its faithful
+ * `src/packs/rop1/render/native-choice.js` + `src/packs/rop1/ui/native-choice.js` ARE its faithful
  * port — zero placement disagreements found across ~50 checked immediates.
  * The matrix cell `pack1/select = NOT-BUILT:nothing` is wrong on the
  * NOT-BUILT half: the build exists (renderer + controller + app.js wiring
@@ -4734,7 +4734,7 @@ test('rop1 choice: tap branch is wired into the host (not key-only)', () => {
   const appSrc = readRop1HostSources();
   assert.ok(appSrc.includes('controller.handleTap(point.x, point.y)'),
     'host routes canvas taps to the choice controller');
-  const uiSrc = fs.readFileSync(path.join(ROOT, 'src', 'ui', 'native-choice.js'), 'utf8');
+  const uiSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'ui', 'native-choice.js'), 'utf8');
   assert.ok(uiSrc.includes('handleTap'), 'controller owns a tap branch');
   assert.ok(appSrc.includes('mountNativeChoiceLayer('),
     'host mounts the choice layer');

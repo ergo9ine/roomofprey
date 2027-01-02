@@ -1,9 +1,9 @@
 // Consolidated unit suite (16 source files): tests/unit/rop4/rop4-domain-p6.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { getSwitchEnd, setSwitchEndOn } from '../../../src/game/profile.js';
+import { getSwitchEnd, setSwitchEndOn } from '../../../src/platform/classic/profile.js';
 import { ROP4_PACK } from '../../../src/game/registry.js';
-import { createGameState, getSwitchEvent, setSwitchEvent, snapshotState } from '../../../src/game/state.js';
-import { GameSession } from '../../../src/game/vm.js';
+import { createGameState, getSwitchEvent, setSwitchEvent, snapshotState } from '../../../src/platform/classic/state.js';
+import { GameSession } from '../../../src/packs/rop1/core/vm.js';
 import { FUNCTION_WIDTHS_ROP2 } from '../../../src/packs/rop2/core/opcode.js';
 import { FUNCTION_WIDTHS_ROP3 } from '../../../src/packs/rop3/core/opcode.js';
 import { createRoP4Boot } from '../../../src/packs/rop4/host/boot.js';

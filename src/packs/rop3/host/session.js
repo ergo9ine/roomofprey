@@ -20,7 +20,7 @@ import {
 import { PACK_MEMORY_BUDGETS } from '../../../platform/adapters/resource-scope.js';
 import { ROP3_PACK } from '../../../game/packs/rop3-pack.js';
 import { Rop3Renderer } from '../render/index.js';
-import { attachRop3Display } from '../../../render/rop1-display.js';
+import { attachRop3Display } from '../../../platform/classic/rop1-display.js';
 import {
   DEFAULT_ROP3_PATCH_POLICY,
   STRICT_ROP3_PATCH_POLICY,

@@ -14,7 +14,7 @@
  *     nothing) and op24 (clear-count-indexed triple); item closure adds the
  *     catalog mix (combine) results and disAsm outputs;
  *   - minigame success latches event bits [104,105,106,null,108,109,109]
- *     (`MINIGAME_SUCCESS_FLAGS` in `src/game/vm.js`; id 3 never succeeds),
+ *     (`MINIGAME_SUCCESS_FLAGS` in `src/packs/rop1/core/vm.js`; id 3 never succeeds),
  *     timeout latches bit 110.
  *
  * Static only: chunk offsets, op sites, writer lists, catalog rows. Nothing
@@ -22,8 +22,8 @@
  * list is satisfiability evidence, never a reachability proof.
  */
 import fs from 'node:fs';
-import { decodeFunctionChunk, parseConditionChunk } from '../../../src/game/script.js';
-import { createGameState } from '../../../src/game/state.js';
+import { decodeFunctionChunk, parseConditionChunk } from '../../../src/platform/classic/script.js';
+import { createGameState } from '../../../src/platform/classic/state.js';
 import { MAPS_FILE, CATALOGS_FILE } from './chain-paths.mjs';
 
 export const toS8 = (b) => (b >= 0x80 ? b - 256 : b);

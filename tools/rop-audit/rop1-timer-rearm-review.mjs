@@ -70,7 +70,7 @@ export function compareTimerLoad(c, native) {
 export async function webTimerLoads(root, cases) {
   const load = p => import(pathToFileURL(resolve(root, p)).href);
   const [core, saves, profile, stateModule, optionsSaves] = await Promise.all([
-    'src/game/vm.js', 'src/storage/saves.js', 'src/storage/profile.js',
+    'src/packs/rop1/core/vm.js', 'src/packs/rop1/core/saves.js', 'src/storage/profile.js',
     'src/packs/rop1/host/state.js', 'src/packs/rop1/host/options-saves.js',
   ].map(load));
   // The Pack-1 host is the modular corpus (index + host lanes), not a

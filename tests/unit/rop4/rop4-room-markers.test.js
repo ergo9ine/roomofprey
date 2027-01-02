@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
 import { createRoP4PatchPolicy } from '../../../src/packs/rop4/core/patches/policy.js';
-import { getSwitchEvent, setSwitchEvent } from '../../../src/game/state.js';
+import { getSwitchEvent, setSwitchEvent } from '../../../src/platform/classic/state.js';
 
 const bank = JSON.parse(readFileSync(new URL('../../../public/assets4/scenario.json', import.meta.url), 'utf8')).scenes;
 
