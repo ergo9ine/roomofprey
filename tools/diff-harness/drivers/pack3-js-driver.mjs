@@ -109,12 +109,12 @@ function readStateOf(session, inGame) {
   const banks = {};
   for (const [key, size, read] of BANK_READERS) banks[key] = padBank(read(session), size);
   return {
-    mapId: session.mapId ?? -1,
+    mapId: inGame ? (session.mapId ?? -1) : (session.mapId ?? 0),
     bInGame: inGame ? 1 : 0,
     clearCount: u8(session.game.clearCount ?? 0),
     cameraState: view ? view.cameraState : 0,
     bag: bagBytes(session.game.itemSlots),
-    useData: useDataBytes(session.game),
+    useData: inGame ? useDataBytes(session.game) : [0, 0, 0, 0],
     banks,
     cursor: hasMap ? { x: view.cursor.x, y: view.cursor.y } : null,
     camera: hasMap ? { x: view.camX, y: view.camY } : null,
@@ -386,10 +386,12 @@ export async function createEpisodeDriver(
       step: stepCount,
       clock_ms: clockMs,
       state: readStateOf(session, inGame),
-      ledgers: {
-        audio: effects.filter((e) => AUDIO_EFFECT_TYPES.has(e.type)).map((e) => ({ ...e })),
-        storage: effects.filter((e) => STORAGE_EFFECT_TYPES.has(e.type)).map((e) => ({ ...e })),
-      },
+      ledgers: inGame
+        ? {
+          audio: effects.filter((e) => AUDIO_EFFECT_TYPES.has(e.type)).map((e) => ({ ...e })),
+          storage: effects.filter((e) => STORAGE_EFFECT_TYPES.has(e.type)).map((e) => ({ ...e })),
+        }
+        : null,
       visual: { width: PACK3_SCREEN.width, height: PACK3_SCREEN.height, draws: [] },
       rng: {
         mode: recorder.mode,

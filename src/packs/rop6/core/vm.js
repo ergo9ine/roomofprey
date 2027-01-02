@@ -406,28 +406,35 @@ const armShr = (A, B) => {
   if (n >= 32) return i32(A) < 0 ? -1 : 0;
   return i32(A) >> n;
 };
+const NUMERIC_OP_TABLE = Object.freeze({
+  1: (a, b) => i32(a + b),
+  30: (a, b) => i32(a + b),
+  2: (a, b) => i32(a - b),
+  31: (a, b) => i32(a - b),
+  3: (a, b) => Math.imul(a, b),
+  32: (a, b) => Math.imul(a, b),
+  4: (a, b) => (b === 0 ? i32(a) : i32(a / b | 0)), // SIGNED __aeabi_idiv (@T 0x80cab8 / @O 0x770818; B==0 div0 trap @0x7708e4, 0 shipped divides)
+  5: (a, b) => i32(a & b),
+  34: (a, b) => i32(a & b),
+  6: (a, b) => i32(a | b),
+  35: (a, b) => i32(a | b),
+  7: (a) => i32(~a), // @0x2002de mvns
+  8: (a, b) => i32(a ^ b),
+  9: (a, b) => (a !== 0 && b !== 0 ? 1 : 0), // @0x2002a8
+  10: (a, b) => ((a | b) !== 0 ? 1 : 0), // @0x2002d2
+  11: (_a, b) => (b === 0 ? 1 : 0), // @0x2002c6 rsbs/lo idiom
+  12: (a, b) => armShl(a, b),
+  36: (a, b) => armShl(a, b),
+  13: (a, b) => armShr(a, b),
+  37: (a, b) => armShr(a, b),
+  14: (a, b) => (b === 0 ? 0 : i32(a % b)), // divisor forced 1 (@0x2002e4-ec)
+  38: (a, b) => (b === 0 ? 0 : i32(a % b)),
+  33: (a, b) => (b === 0 ? a : i32(a / b | 0)), // SIGNED __aeabi_idiv (@T 0x29c544 / @O 0x2002ee; B==0 -> divisor 1 -> A)
+  39: (_a, b) => b, // @0x2002bc
+});
 const numericOperate = (op, a, b) => {
-  const A = i32(a);
-  const B = i32(b);
-  switch (op) {
-    case 1: case 30: return i32(A + B);
-    case 2: case 31: return i32(A - B);
-    case 3: case 32: return Math.imul(A, B);
-    case 4: return B === 0 ? i32(A) : i32(A / B | 0); // SIGNED __aeabi_idiv (@T 0x80cab8 / @O 0x770818; B==0 div0 trap @0x7708e4, 0 shipped divides)
-    case 5: return i32(A & B);
-    case 6: return i32(A | B);
-    case 7: return i32(~A); // @0x2002de mvns
-    case 8: return i32(A ^ B);
-    case 9: return A !== 0 && B !== 0 ? 1 : 0; // @0x2002a8
-    case 10: return (A | B) !== 0 ? 1 : 0; // @0x2002d2
-    case 11: return B === 0 ? 1 : 0; // @0x2002c6 rsbs/lo idiom
-    case 12: case 36: return armShl(A, B);
-    case 13: case 37: return armShr(A, B);
-    case 14: case 38: return B === 0 ? 0 : i32(A % B); // divisor forced 1 (@0x2002e4-ec)
-    case 33: return B === 0 ? A : i32(A / B | 0); // SIGNED __aeabi_idiv (@T 0x29c544 / @O 0x2002ee; B==0 -> divisor 1 -> A)
-    case 39: return B; // @0x2002bc
-    default: return null; // p6: dest UNCHANGED (tbb default @0x20027a pops)
-  }
+  const fn = Object.hasOwn(NUMERIC_OP_TABLE, op) ? NUMERIC_OP_TABLE[op] : null;
+  return fn ? fn(i32(a), i32(b)) : null; // p6: dest UNCHANGED (tbb default @0x20027a pops)
 };
 
 /**

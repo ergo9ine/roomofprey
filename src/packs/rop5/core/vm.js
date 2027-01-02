@@ -928,7 +928,7 @@ function switchSetTutorialSwitch(gs, idx, val) {
       if (!Number.isInteger(idx) || (idx >>> 0) >= gs.tutoCount) return false;
       const eff = switchRemapTutoIdx(gs, idx);
       const sv = s8(val);
-      switchSetBit(gs, gs.tuto, 0, eff, sv > 0 ? 1 : 0);
+      switchSetBit(gs, gs.tuto, 0, eff, sv);
       if (sv > 0) gs.curTutorial = eff;
       else if (sv === 0) {
         gs.curTutorial = -1;
@@ -973,12 +973,14 @@ function switchGetSwitchSelectCur(gs, kind, sel) {
 function switchSetSwitchSelectCur(gs, kind, sel, val, count = 3) {
       const bit = switchSelectIndex(gs, kind, sel);
       if (bit < 0) return false;
-      const sv = s8(val) > 0 ? 1 : 0;
-      if (sv === 1) gs.api.setSwitchSelectBef(kind, sel, 1); // @0x11b160-72
-      const n = Math.max(0, Math.min(3, Number.isInteger(count) ? count : 3));
-      for (let i = 0; i < n; i += 1) {
-        const b = switchSelectIndex(gs, kind, i);
-        if (b >= 0) switchSetBit(gs, gs.selectCur, 0, b, 0);
+      const sv = s8(val);
+      if (sv === 1) {
+        gs.api.setSwitchSelectBef(kind, sel, 1); // @0x11b160-72
+        const n = Math.max(0, Math.min(3, Number.isInteger(count) ? count : 3));
+        for (let i = 0; i < n; i += 1) {
+          const b = switchSelectIndex(gs, kind, i);
+          if (b >= 0) switchSetBit(gs, gs.selectCur, 0, b, 0);
+        }
       }
       switchSetBit(gs, gs.selectCur, 0, bit, sv);
       return true;

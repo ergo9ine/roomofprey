@@ -1569,7 +1569,7 @@ test('[p4-pack5] closed stubs runtime: op252 tutorial bits, Form-1 HUD, anchored
     measure: (_b, _p, len) => (len === 3 ? 14 : 7),
   });
 
-  // 1. Tutorial bit table GS+0x2c1b1 (small-UI 6->7 remap + AvailableTouchForTuto)
+  // 1. Tutorial bit table GS+0x2c1b1 (small-UI 6->7 remap + AvailableTouchForTuto + @0x11a6e4 raw val semantics)
   const gsSmall = createRoP5GameSwitch({ isSmallUi: () => true });
   gsSmall.setTutorialSwitch(6, 1);
   assert.equal(gsSmall.getTutorialSwitch(7), 1);
@@ -1577,6 +1577,27 @@ test('[p4-pack5] closed stubs runtime: op252 tutorial bits, Form-1 HUD, anchored
   assert.equal(gsSmall.availableTouchForTuto(6), 1);
   gsSmall.setTutorialSwitch(6, 0);
   assert.equal(gsSmall.availableTouchForTuto(-1), 1);
+  // SetTutorialSwitch @0x11a6e4 passes raw s8(val) to SetBitSwitch (bit set iff val === 1),
+  // while curTutorial updates to eff for any sv > 0.
+  gsSmall.setTutorialSwitch(2, 2);
+  assert.equal(gsSmall.getTutorialSwitch(2), 0);
+  assert.equal(gsSmall.currentTutorialIdx(), 2);
+  gsSmall.setTutorialSwitch(3, 6);
+  assert.equal(gsSmall.getTutorialSwitch(3), 0);
+  assert.equal(gsSmall.currentTutorialIdx(), 3);
+  gsSmall.setTutorialSwitch(3, 1);
+  assert.equal(gsSmall.getTutorialSwitch(3), 1);
+  assert.equal(gsSmall.currentTutorialIdx(), 3);
+  gsSmall.setTutorialSwitch(3, 0);
+  assert.equal(gsSmall.getTutorialSwitch(3), 0);
+  assert.equal(gsSmall.currentTutorialIdx(), -1);
+  // SetSwitchSelectCur @0x11b138 only updates bef/clears siblings when s8(val) === 1.
+  gsSmall.setSwitchSelectCur(5, 2, 3, 2);
+  assert.equal(gsSmall.getSwitchSelectCur(5, 2), 0);
+  assert.equal(gsSmall.getSwitchSelectBef(5, 2), 0);
+  gsSmall.setSwitchSelectCur(5, 2, 1, 2);
+  assert.equal(gsSmall.getSwitchSelectCur(5, 2), 1);
+  assert.equal(gsSmall.getSwitchSelectBef(5, 2), 1);
 
   // 2. Anchored Form-1 HUD & Choice / Route coordinates (fnUiAdjustAreaByAnchor @0x199e24)
   assert.deepEqual(roP5HudMenuButRect(surface, hudForm.form), { x: 860, y: 0, w: 100, h: 100 });

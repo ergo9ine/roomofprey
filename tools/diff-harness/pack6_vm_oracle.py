@@ -470,7 +470,7 @@ class Pack6ThumbOracle:
                 break
         # Raw-address leaf at the timer slot-2 sprite load (LoadImgSetEi shape).
         for raw_va in (0x1F4580, 0x1F37B0):
-            def _leaf(uc_: Any) -> None:
+            def _leaf(uc_: Any, _addr: int, _size: int, _user: Any) -> None:
                 res = self._hook_load_img_set(uc_)
                 if res is not _PASS:
                     self._ret(uc_, res)

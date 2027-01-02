@@ -559,27 +559,46 @@ function writeEnvelope(storage, key, envelope, publish) {
 }
 
 /** Reject a checkpoint that smuggles a natively-excluded lane. */
-function assertNoExcludedLane(checkpoint) {
+function findExcludedLane(checkpoint) {
   for (const lane of ROP4_EXCLUDED_LANES) {
     if (checkpoint !== null && typeof checkpoint === 'object' && checkpoint[lane] !== undefined) {
-      throw new Error(`rop4 saves: refusing a checkpoint that saves more than the native (${lane} is run-only)`);
+      return `rop4 saves: refusing a checkpoint that saves more than the native (${lane} is run-only)`;
     }
   }
+  return null;
+}
+
+/**
+ * Pure non-throwing checkpoint shape validator preserving exact error classes/messages.
+ * @param {any} checkpoint
+ * @returns {{ ok: true } | { ok: false, ctor: typeof Error | typeof TypeError | typeof RangeError, message: string }}
+ */
+function validateCheckpointShape(checkpoint) {
+  if (checkpoint === null || typeof checkpoint !== 'object'
+    || checkpoint.kind !== ROP4_CHECKPOINT_KIND || checkpoint.version !== ROP4_CHECKPOINT_VERSION) {
+    return {
+      ok: false,
+      ctor: TypeError,
+      message: `rop4 saves: unsupported checkpoint ${checkpoint?.kind ?? 'missing'} v${checkpoint?.version ?? 'missing'}`,
+    };
+  }
+  const excludedMessage = findExcludedLane(checkpoint);
+  if (excludedMessage !== null) {
+    return { ok: false, ctor: Error, message: excludedMessage };
+  }
+  if (!Array.isArray(checkpoint.endings) || checkpoint.endings.length !== ROP4_ENDING_LAYOUT.bankBytes) {
+    return {
+      ok: false,
+      ctor: RangeError,
+      message: `rop4 saves: endings must hold the native ${ROP4_ENDING_LAYOUT.bankBytes}-byte 2-bit record, got ${Array.isArray(checkpoint.endings) ? checkpoint.endings.length : typeof checkpoint.endings}`,
+    };
+  }
+  return { ok: true };
 }
 
 function assertCheckpointShape(checkpoint) {
-  if (checkpoint === null || typeof checkpoint !== 'object'
-    || checkpoint.kind !== ROP4_CHECKPOINT_KIND || checkpoint.version !== ROP4_CHECKPOINT_VERSION) {
-    throw new TypeError(
-      `rop4 saves: unsupported checkpoint ${checkpoint?.kind ?? 'missing'} v${checkpoint?.version ?? 'missing'}`,
-    );
-  }
-  assertNoExcludedLane(checkpoint);
-  if (!Array.isArray(checkpoint.endings) || checkpoint.endings.length !== ROP4_ENDING_LAYOUT.bankBytes) {
-    throw new RangeError(
-      `rop4 saves: endings must hold the native ${ROP4_ENDING_LAYOUT.bankBytes}-byte 2-bit record, got ${Array.isArray(checkpoint.endings) ? checkpoint.endings.length : typeof checkpoint.endings}`,
-    );
-  }
+  const res = validateCheckpointShape(checkpoint);
+  if (!res.ok) throw new res.ctor(res.message);
 }
 
 /**
@@ -605,10 +624,9 @@ export function peekRoP4Slot(storage, { slot = 0, storageKeys = null } = {}) {
   if (env.corrupt || env.format !== ROP4_RUN_FORMAT) {
     return { ok: false, reason: 'run envelope corrupt/foreign format', key: srcKey, via, envelope: null };
   }
-  try {
-    assertCheckpointShape(env.checkpoint);
-  } catch (error) {
-    return { ok: false, reason: String(error?.message ?? error), key: srcKey, via, envelope: null };
+  const shape = validateCheckpointShape(env.checkpoint);
+  if (!shape.ok) {
+    return { ok: false, reason: shape.message, key: srcKey, via, envelope: null };
   }
   return { ok: true, reason: null, key: srcKey, via, envelope: env };
 }

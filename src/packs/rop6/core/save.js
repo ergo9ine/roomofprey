@@ -720,24 +720,25 @@ function rop6InstallCostumeMethods(gs) {
     if (char < 0 || char >= (gs.charCount | 0) || (slot !== 0 && slot !== 1)) return -1;
     const idx = slot + char * 2; // @0x1a2c48-5c
     const wearVal = idx < gs.costume.wear.length ? (gs.costume.wear[idx] | 0) : 0;
+    if (third === 0) return wearVal; // @0x1a2ca8
     if (third === 1) {
       const d = idx < gs.costume.buy.length ? (gs.costume.buy[idx] | 0) : -1;
       return d === -1 ? wearVal : d; // @0x1a2ca0-08 fallback
     }
-    return wearVal; // @0x1a2ca8
+    return 0; // @0x1a2cae: mov r0, r2 (r2 === 0 when third !== 0 && third !== 1)
   };
   /** [p6-AO r10p2] GameSwitch::GetRealCosDataForNetwork(int,char,char) @0x1a2cbc:
    *  third==0 -> wear[idx] from [GS+0x340]; third==1 -> data[idx] from [GS+0x344];
-   *  third>2 or OOB -> -1 (@0x1a2ce8-02). T248 stages h/b with third==1. The
-   *  "ForNetwork" name is a label trap (round-5 rule 3): the store is local.
-   *  Never throws. */
+   *  any other third -> 0 (@0x1a2cf2: mov r0, r4 where r4 === 0); OOB -> -1
+   *  (@0x1a2d02). T248 stages h/b with third==1. The "ForNetwork" name is a
+   *  label trap (round-5 rule 3): the store is local. Never throws. */
   gs.getRealCosDataForNetwork = (char, slot, third) => {
     if (!Number.isInteger(char) || !Number.isInteger(slot)) return -1;
     if (char < 0 || char >= (gs.charCount | 0) || (slot !== 0 && slot !== 1)) return -1;
     const idx = slot + char * 2; // @0x1a2ce2
     if (third === 0) return idx < gs.costume.wear.length ? (gs.costume.wear[idx] | 0) : 0; // @0x1a2ce8-ee
     if (third === 1) return idx < gs.costume.buy.length ? (gs.costume.buy[idx] | 0) : -1; // @0x1a2cf8-00
-    return -1; // @0x1a2d02
+    return 0; // @0x1a2cf2: mov r0, r4 (r4 === 0 when third !== 0 && third !== 1)
   };
   /** [p6-AO r10p2] GameSwitch::SetCosData(int,char,char,int) @0x1a2e60, story
    *  O-leg: char/slot -1 -> no-op (@0x1a2ea8-c2); value < (flag==0 ? 0 : -1) ->
@@ -1577,8 +1578,8 @@ function rop6InstallChallengePassItemMethods(gs) {
    *  Returns true when the write landed. */
   gs.setChallengeGrade = (id, grade) => {
     if (!Number.isInteger(id) || id < 0 || id >= ROP6_CHALLENGE_ROWS) return false;
-    if (!Number.isInteger(grade) || grade < 0 || grade > 3) return false;
-    rop6Challenge2BitWriteRaw(gs.challenge, 0, id, grade);
+    if (!Number.isInteger(grade)) return false;
+    rop6Challenge2BitWriteRaw(gs.challenge, 0, id, grade & 3);
     return true;
   };
   /** [p6-AS step 8] GameSwitch::SetChallRewardable — the server-side

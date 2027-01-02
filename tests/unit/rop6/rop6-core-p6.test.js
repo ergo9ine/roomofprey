@@ -5,6 +5,8 @@ import { ROP6_ARCHIVE_DIAG_NAME, ROP6_ARCHIVE_GAME_A, ROP6_ARCHIVE_GAME_D0, ROP6
 import { getActiveRoP6PatchPolicy, setActiveRoP6PatchPolicy, STRICT_ORIGINAL_ROP6_POLICY } from '../../../src/packs/rop6/core/patches/policy.js';
 import { createRoP6GameSwitch, installRoP6Save, loadRoP6AFile, loadRoP6DData, makeRoP6MapRecord, readRoP6Save, readRoP6SaveContinueEpis, readRoP6SaveInvTail, readRoP6SaveMapTail, readRoP6SaveVarsTail, removeEpisodeCheckpoint, ROP6_A_SLOTS, ROP6_BIGGOAL_WORDS, ROP6_CHALLENGE_CNT_OFF, ROP6_CHALLENGE_CNT_WORDS, ROP6_D_FIXED, ROP6_EPI_ID_MAX, ROP6_EXTRA_GS_OFF, ROP6_EXTRA_POOL_BITS, ROP6_GOAL_POOL_BYTES, ROP6_GOAL_ROWS, ROP6_GS_ADDR, ROP6_GS_BIGGOAL_OFF, ROP6_GS_CHALLENGE_NEWREAD_OFF, ROP6_GS_CLEARGOAL_OFF, ROP6_GS_EPI_NUM_OFF, ROP6_GS_EPI_STATE_OFF, ROP6_GS_EVENT_BITS, ROP6_GS_EVENT_BYTES, ROP6_GS_EVENT_OFF, ROP6_GS_EXTRA_NEWREAD_OFF, ROP6_GS_GOALSTATE_OFF, ROP6_LANES, ROP6_MAPSET_RECORD_SAVED, ROP6_MISSION_HINT_ID_OFF, ROP6_MISSION_HINT_ID_WORDS, ROP6_MISSION_NEW_BYTES, ROP6_MISSION_NEW_OFF, ROP6_MISSION_SMALL_OFF, ROP6_MISSION_SMALL_WORDS, ROP6_MISSION_STATE_BYTES, ROP6_MISSION_STATE_OFF, ROP6_NETWORK_CANDIDATES, ROP6_PLAY_POS_FORMAT, ROP6_SAVE_FORMAT, ROP6_SAVE_FORMAT_V1, ROP6_SAVE_NS, ROP6_SUMMARY_POOL_BITS, rop6ASubSize, rop6B64ToBytes, rop6Challenge2BitRead, rop6ChallengeCntOff, rop6ClearGoalsDirty, rop6DeleteDFileName, rop6DFileEpisode, rop6DFileName, rop6DFileSize, rop6EncodeMapTail, rop6EpiBitLoc, rop6EventBitLoc, rop6Goal2BitLoc, rop6Goal2BitRead, rop6Goal2BitWrite, rop6LastDSaveInfo, rop6NormalizeSaveEnvelope, rop6SaveCaseDef, rop6SaveGameClear, rop6SaveGameList, rop6SaveGameRead, rop6SaveGameRestore, rop6SaveGameSnapshot, rop6SaveGameWrite, rop6SaveSlotView, rop6SfAFileSize, rop6SfAOffset, saveRoP6AFile, saveRoP6DData, serializeRoP6Save, writeRoP6Save } from '../../../src/packs/rop6/core/save.js';
 import { parseRoP6Script, parseRoP6ScriptFile } from '../../../src/packs/rop6/core/script.js';
+import { createRoP6EventTimer } from '../../../src/packs/rop6/core/timer.js';
+import { rop6NumericOperate } from '../../../src/packs/rop6/core/vm.js';
 import { createRoP6CostumeStore } from '../../../src/packs/rop6/ui/costume.js';
 import { PackError } from '../../../src/platform/primitives/errors.js';
 import { decompressLzmaAlone } from '../../../src/platform/primitives/lzma.js';
@@ -1433,8 +1435,24 @@ test('m2-p6: ReturnScriptCosData clears both buy slots to -1 (wear untouched), O
   assert.equal(gs.returnScriptCosData(1), true);
   assert.deepEqual([gs.getRealCosDataForNetwork(1, 0, 1), gs.getRealCosDataForNetwork(1, 1, 1)], [-1, -1], 'buy cleared (@T 0x1a2f1e/@T 0x1a2f2e)');
   assert.deepEqual([gs.getRealCosDataForNetwork(1, 0, 0), gs.getRealCosDataForNetwork(1, 1, 0)], [7, 8], 'wear untouched');
+  assert.equal(gs.getCosData(1, 0, 2), 0, 'third=2 returns 0 (@T 0x1a2cae)');
+  assert.equal(gs.getRealCosDataForNetwork(1, 0, 2), 0, 'third=2 returns 0 (@T 0x1a2cf2)');
   assert.equal(gs.returnScriptCosData(9), false, 'OOB char: both SetCosData legs no-op');
   assert.equal(gs.returnScriptCosData(-1), false);
+});
+
+test('m4.5-p6: NumericOperate compound bitwise ops 34 (&) and 35 (|) match ARM32', () => {
+  assert.equal(rop6NumericOperate(34, -1, 44377), 44377);
+  assert.equal(rop6NumericOperate(35, 0b1100, 0b1010), 0b1110);
+});
+
+test('m4.5-p6: setChallengeGrade masks grade & 3 and setCheckPoint(0) arms ms=0', () => {
+  const gs = createRoP6GameSwitch({ charCount: 2, profileCount: 4 });
+  assert.equal(gs.setChallengeGrade(5, 5), true);
+  assert.equal(gs.getChallengeGrade(5), 1);
+  const t = createRoP6EventTimer({ patchMode: 'strict-original' });
+  assert.deepEqual(t.setCheckPoint(0, 704), { armed: true, ms: 0, script: 704 });
+  assert.deepEqual(t.checkpoint(), { ms: 0, script: 704, armed: true });
 });
 
 test('m2-p6: ShowGoal pool — 278-id guard, SetGoalState state-1 sets the bit, InitNonSave clears it', () => {

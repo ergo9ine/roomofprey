@@ -168,13 +168,13 @@ async function loadStagedAssets(root) {
  *  runs the shipped LCG (`seed*0x41c64e6d+0x3039`, top halfword modulo the
  *  span); inject mode consumes the queued raw stream first, then the same
  *  LCG masked to 15 bits. Digests use the adapter's exact pack formulas. */
-function createRngTracker(initialSeed = 1) {
+function createRngTracker(initialSeed = 1, nativeInitialWord = CLOCK_BASE_MS >>> 0) {
   const seedWord = truncInt(initialSeed ?? 1, 'seed') >>> 0;
   const tracker = {
     mode: 'native',
     total: 0,
     stepCalls: [],
-    nativeWord: seedWord,
+    nativeWord: truncInt(nativeInitialWord, 'nativeInitialWord') >>> 0,
     injectState: seedWord,
     queue: [],
   };
@@ -466,8 +466,8 @@ export async function createEpisodeDriver({
       step: stepCount,
       clock_ms: clockMs,
       state: readState(),
-      ledgers: { audio: artifacts.audio, storage: artifacts.storage },
-      visual: { width: PACK4_SCREEN_WIDTH, height: PACK4_SCREEN_HEIGHT, draws: [] },
+      ledgers: entry === 'newgame' ? { audio: artifacts.audio, storage: artifacts.storage } : null,
+      visual: includeFb ? { width: PACK4_SCREEN_WIDTH, height: PACK4_SCREEN_HEIGHT, draws: [] } : null,
       rng: {
         mode: rng.mode,
         calls: artifacts.rngCalls,

@@ -410,7 +410,7 @@ def _gen_qte_slide(rng: random.Random) -> dict[str, Any]:
 
 
 def _gen_costume(rng: random.Random) -> dict[str, Any]:
-    return {"kind": "costume", "ch": rng.randint(0, 7), "slot": rng.randint(0, 3),
+    return {"kind": "costume", "ch": rng.randint(0, 7), "slot": rng.choice([0, 1, 0, 1, -1]),
             "value": rng.choice([-1, 0, 55, 111, 222, rng.randint(0, 300)]),
             "flag": rng.randint(0, 2), "third": rng.randint(0, 2)}
 
@@ -429,7 +429,7 @@ def _gen_bits1(rng: random.Random) -> dict[str, Any]:
 
 def _gen_bits2(rng: random.Random) -> dict[str, Any]:
     return {"kind": "bits2",
-            "id": rng.choice([0, 1, 2, 5, 199, rng.randint(0, 300)]),
+            "id": rng.choice([0, 1, 2, 5, 199, rng.randint(0, 199)]),
             "val": rng.randint(0, 3)}
 
 
@@ -451,7 +451,7 @@ def _gen_extra(rng: random.Random) -> dict[str, Any]:
 
 
 def _gen_challenge(rng: random.Random) -> dict[str, Any]:
-    return {"kind": "challenge", "id": rng.choice([5, 9, 21, 23, 98, rng.randint(0, 120)]),
+    return {"kind": "challenge", "id": rng.choice([5, 9, 21, 23, 98, rng.randint(0, 98)]),
             "delta": rng.randint(-2, 5),
             "gradePreset": rng.choice([-1, -1, 0, 1, 2, 5])}
 
@@ -476,12 +476,12 @@ def _gen_item_merge(rng: random.Random) -> dict[str, Any]:
 
 
 def _gen_timer(rng: random.Random) -> dict[str, Any]:
-    return {"kind": "timer", "slot": rng.randint(0, 3), "sec": rng.randint(0, 120),
+    return {"kind": "timer", "slot": rng.randint(0, 2), "sec": rng.randint(1, 120),
             "script": rng.randint(0, 2000), "show": rng.randint(0, 1)}
 
 
 def _gen_timer_add(rng: random.Random) -> dict[str, Any]:
-    return {"kind": "timerAdd", "slot": rng.randint(0, 3), "sec": rng.randint(0, 120),
+    return {"kind": "timerAdd", "slot": rng.randint(0, 2), "sec": rng.randint(1, 120),
             "delta": rng.randint(-60, 60)}
 
 

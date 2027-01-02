@@ -168,7 +168,93 @@ async function waitForFirstPaintedFrame(page, { maxWaitMs = 5000, pollMs = 100, 
   return false;
 }
 
-async function drivePhases(page) {
+async function isBootSplashActive(page, pack) {
+  if (pack !== 3 && pack !== 4 && pack !== 5) return false;
+  try {
+    return await page.evaluate((p) => {
+      const canvas = document.getElementById('game') || document.querySelector('canvas');
+      const ds = canvas?.dataset ?? {};
+      if (p === 3) {
+        const statusText = document.getElementById('status')?.textContent ?? '';
+        return ds.rop3State === 'title' && ds.rop3TitlePhase === 'title' && !statusText.includes('타이틀');
+      }
+      if (p === 4) {
+        return ds.rop4Phase === 'splash' || ds.rop4FrontFrame === 'TitleFrame';
+      }
+      if (p === 5) {
+        return ds.rop5State === 'logo' || ds.rop5Form === 'logo' || ds.rop5State === 'boot';
+      }
+      return false;
+    }, pack);
+  } catch {
+    /* expected: page may be navigating or closed while polling splash state */
+    return false;
+  }
+}
+
+async function waitForNonUniformTailFrame(page, { maxWaitMs = 3000, pollMs = 100, postPaintSettleMs = 400 } = {}) {
+  const deadline = Date.now() + maxWaitMs;
+  while (Date.now() < deadline) {
+    const trace = await collectMonitorTrace(page);
+    const last = trace.at(-1);
+    const painted = Boolean(last?.rgba && last.rgba.length === last.w * last.h * 4 && !isFrameNearUniform(last.rgba, last.w, last.h).uniform);
+    if (painted) {
+      if (postPaintSettleMs > 0) await page.waitForTimeout(postPaintSettleMs);
+      return true;
+    }
+    await page.waitForTimeout(Math.min(pollMs, Math.max(0, deadline - Date.now())));
+  }
+  return false;
+}
+
+async function waitForBootSplashExit(page, pack, { maxWaitMs = 15000, pollMs = 150 } = {}) {
+  if (pack !== 3 && pack !== 4 && pack !== 5) return true;
+  const startedAt = Date.now();
+  const deadline = startedAt + maxWaitMs;
+  let lastClickAt = 0;
+  let pack4BgmReadyAt = 0;
+  while (Date.now() < deadline) {
+    const active = await isBootSplashActive(page, pack);
+    if (!active) {
+      await waitForNonUniformTailFrame(page, { maxWaitMs: 3000, pollMs: 100, postPaintSettleMs: 400 });
+      return true;
+    }
+    if (pack === 4) {
+      const bgmReady = await page.evaluate(() => {
+        const canvas = document.getElementById('game') || document.querySelector('canvas');
+        return canvas?.dataset?.rop4AudioBgm === 'play:0';
+      }).catch(() => false);
+      if (bgmReady) {
+        if (pack4BgmReadyAt === 0) pack4BgmReadyAt = Date.now();
+        if (Date.now() - pack4BgmReadyAt >= 1200 && Date.now() - lastClickAt >= 400) {
+          const box = await canvasBox(page);
+          if (box) {
+            await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+            lastClickAt = Date.now();
+          }
+        }
+      }
+    }
+    if (pack === 5 && Date.now() - startedAt >= 600 && Date.now() - lastClickAt >= 500) {
+      const canSkip = await page.evaluate(() => {
+        const canvas = document.getElementById('game') || document.querySelector('canvas');
+        const sub = canvas?.dataset?.rop5LogoSubstate ?? '';
+        return sub !== '' && Number(sub) >= 1;
+      }).catch(() => false);
+      if (canSkip) {
+        const box = await canvasBox(page);
+        if (box) {
+          await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+          lastClickAt = Date.now();
+        }
+      }
+    }
+    await page.waitForTimeout(Math.min(pollMs, Math.max(0, deadline - Date.now())));
+  }
+  return false;
+}
+
+async function drivePhases(page, pack) {
   const errors = [];
   const step = async (fn) => {
     try {
@@ -181,6 +267,7 @@ async function drivePhases(page) {
     await resetMonitor(page);
     await markPhase(page, 'boot-settle');
     await waitForFirstPaintedFrame(page, { maxWaitMs: 5000, pollMs: 100, postPaintSettleMs: 400 });
+    await waitForBootSplashExit(page, pack, { maxWaitMs: 15000, pollMs: 150 });
   });
   const titleBox = await canvasBox(page);
   await step(async () => {
@@ -227,7 +314,7 @@ async function collectLivePack(context, baseUrl, pack, root, framesPerPhase) {
   };
   const opened = await openPackPage(context, baseUrl, pack, { inspect: pack <= 4, beforeNavigate });
   const { page } = opened;
-  const driveErrors = await drivePhases(page);
+  const driveErrors = await drivePhases(page, pack);
   let trace = [];
   try {
     trace = await collectMonitorTrace(page);

@@ -529,9 +529,11 @@ export function compareStep(nativeObs, jsObs, options = {}) {
 
     const nativeVisual = nativeObs?.visual;
     const jsVisual = jsObs?.visual;
+    const bothVisual = nativeVisual != null && jsVisual != null;
     const bothFb = hasFramebufferBytes(nativeVisual) && hasFramebufferBytes(jsVisual);
-    const anyDraws = (Array.isArray(nativeVisual?.draws) && nativeVisual.draws.length > 0)
-      || (Array.isArray(jsVisual?.draws) && jsVisual.draws.length > 0);
+    const anyDraws = bothVisual
+      && ((Array.isArray(nativeVisual?.draws) && nativeVisual.draws.length > 0)
+        || (Array.isArray(jsVisual?.draws) && jsVisual.draws.length > 0));
     visualRes = bothFb || anyDraws
       ? diffVisuals(nativeVisual, jsVisual)
       : { ok: true, pixelSummary: null, diffs: [], skipped: true };

@@ -433,7 +433,7 @@ export function createRoP6EventTimer(opts = null) {
   }
   function setCheckPoint(sec, script) {
     const n = Number(sec);
-    if (!Number.isInteger(n) || n <= 0) {
+    if (!Number.isInteger(n) || n < 0) {
       checkpoint = freshCheckpoint();
       return { armed: false };
     }
