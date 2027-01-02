@@ -1,9 +1,10 @@
+// @ts-check
 /** GAME-PACK 4 (RoP4) scenario join: Band-B scene assets + Band-C system banks.
  *
  * RoP4 merges RoP2's mf/ms split: one asset per scene (assetID 172..343 =
  * scene 0..171) holds `[w0][w1][w2][map_record:4][cond][func][text]` with the
- * banks at offset 7 (`Scene::LoadScene(s)` loads `s+0xAC @0xab508`;
- * `Map::LoadSceneInfo @0xab44c` consumes bytes 3..6: A-band map file id, BGM
+ * banks at offset 7 (`Scene::LoadScene(s)` loads `s+0xAC 0xab508`;
+ * `Map::LoadSceneInfo 0xab44c` consumes bytes 3..6: A-band map file id, BGM
  * id, s8 entry, s8 background id -> asset `0x1E4+s8`). Band C (assetID
  * 344..482) reuses the identical framing for standalone event/system/text
  * banks (df436 is a degenerate all-zero empty triple; df483 is an image
@@ -25,6 +26,7 @@ export const SCENE_COUNT_ROP4 = 172;
 export const SYSTEM_BANK_LO_ROP4 = 344;
 export const SYSTEM_BANK_HI_ROP4 = 482;
 
+/** @param {any} bank @param {any} what */
 function validateBank(bank, what) {
   if (!bank || typeof bank !== 'object') throw new Error(`rop4 scenario: ${what} must be an object`);
   if (!Number.isInteger(bank.count) || !Array.isArray(bank.chunks ?? bank.entries)) {
@@ -32,6 +34,7 @@ function validateBank(bank, what) {
   }
 }
 
+/** @param {any} scene */
 function validateScene(scene) {
   if (!scene || typeof scene !== 'object') throw new Error('rop4 scenario: scene must be an object');
   if (!Number.isInteger(scene.id)) throw new Error('rop4 scenario: scene needs an integer id');
@@ -61,6 +64,7 @@ function validateScene(scene) {
  * (344..482) to validated bank records. Unknown formats, count mismatches,
  * duplicate ids and non-exact-EOF banks throw rather than boot half-decoded.
  */
+/** @param {any} scenarioJson */
 export function loadRoP4Scenario(scenarioJson) {
   if (!scenarioJson || scenarioJson.format !== 'roomofprey4-scene-audit-v1'
     || !Array.isArray(scenarioJson.scenes) || !Array.isArray(scenarioJson.systemBanks)) {
@@ -98,16 +102,19 @@ export function loadRoP4Scenario(scenarioJson) {
 }
 
 /** Asset name for a Band-B scene (`df<172+scene>_0`, the VFS anonymized id). */
+/** @param {any} sceneId */
 export function sceneAssetName(sceneId) {
   return `df${SCENE_ASSET_BASE_ROP4 + sceneId}_0`;
 }
 
 /** Asset name for a Band-C system bank (`df<assetId>_0`). */
+/** @param {any} assetId */
 export function systemAssetName(assetId) {
   return `df${assetId}_0`;
 }
 
 /** Background asset for a scene header (`0x1E4 + s8 bg` = df<484..>). */
+/** @param {any} bg */
 export function backgroundAssetName(bg) {
   return `df${0x1e4 + bg}_0`;
 }
@@ -118,15 +125,18 @@ export function backgroundAssetName(bg) {
  * decoder rather than skipping. The corpus needs no per-chunk exemptions
  * (5320/5320 walk exact-EOF under the frozen table).
  */
+/** @param {any} hex @param {any} context */
 export function decodeRoP4Function(hex, context = {}) {
-  return decodeFunctionChunk(hexToBytes(hex), context, ROP4_GEOMETRY);
+  return decodeFunctionChunk(hexToBytes(hex), context, /** @type {any} */ (ROP4_GEOMETRY));
 }
 
 /** Decode one RoP4 condition chunk with the signed-ff grammar. */
+/** @param {any} hex @param {any} functionCount @param {any} context */
 export function decodeRoP4Condition(hex, functionCount, context = {}) {
   return parseRoP4ConditionChunk(hexToBytes(hex), functionCount, context, ROP4_GEOMETRY);
 }
 
+/** @param {any} record @param {any} key */
 function bankChunks(record, key) {
   if (record.id === undefined) throw new Error('rop4 scenario: unknown bank');
   const bank = key === 'functions' ? record.functions : record.conditions;
@@ -134,9 +144,10 @@ function bankChunks(record, key) {
 }
 
 /** Decode every function chunk of a scene/system bank; reports the corpus walk. */
+/** @param {any} record @param {any} key */
 export function walkBankFunctions(record, key = 'functions') {
   const chunks = bankChunks(record, key);
-  const result = { total: chunks.length, exact: 0, failures: [] };
+  const result = /** @type {any} */ ({ total: chunks.length, exact: 0, failures: [] });
   for (const chunk of chunks) {
     try {
       decodeRoP4Function(chunk.hex, { mapId: record.id, chunkId: chunk.id });
@@ -153,10 +164,11 @@ export function walkBankFunctions(record, key = 'functions') {
 }
 
 /** Decode every condition chunk of a scene/system bank; reports the corpus walk. */
+/** @param {any} record */
 export function walkBankConditions(record) {
   const chunks = bankChunks(record, 'conditions');
   const functionCount = (record.functions?.chunks ?? []).length;
-  const result = { total: chunks.length, exact: 0, failures: [] };
+  const result = /** @type {any} */ ({ total: chunks.length, exact: 0, failures: [] });
   for (const chunk of chunks) {
     try {
       decodeRoP4Condition(chunk.hex, functionCount, { mapId: record.id, chunkId: chunk.id });
@@ -172,6 +184,7 @@ export function walkBankConditions(record) {
   return result;
 }
 
+/** @param {any} hex */
 function hexToBytes(hex) {
   if (typeof hex !== 'string') throw new TypeError('rop4 scenario: chunk hex must be a string');
   if (hex.length % 2 !== 0) throw new RangeError('rop4 scenario: odd hex length');

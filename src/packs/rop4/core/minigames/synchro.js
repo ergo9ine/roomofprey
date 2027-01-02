@@ -1,5 +1,6 @@
+// @ts-check
 /**
- * MiniGame body 5 / 6: the synchro memory game (MiniGame_Synchro* @0xaeb0c-0xb1c40, touch arm @0xb1f44).
+ * MiniGame body 5 / 6: the synchro memory game (MiniGame_Synchro* 0xaeb0c-0xb1c40, touch arm 0xb1f44).
  * State: +0x48 phase (0 intro, 1 show the digits, 2 input, 3 round won, 4 lost), +0x49 round, +0x4a show index,
  * +0x4b phase frame counter, +0x4c the answer digits (30, -1 filled), +0x6a input-phase flag, +0x6b the digit count,
  * +0x6c entered count, +0x6d entered digits (30, -1 filled), +0x8c last key (-9999 idle), +0x90 key flash frame,
@@ -14,14 +15,33 @@ import { rodS8 } from './rodata.js';
 import { applyRoP4Patch } from '../patches/policy.js';
 
 const BASE = 0xe6c74;
-/** The 0x15752618 sentinel `ldr r2,[pc,#0x1b8]` @0xb0654 (no best time yet). */
+/** The 0x15752618 sentinel `ldr r2,[pc,#0x1b8]` 0xb0654 (no best time yet). */
 export const NO_RECORD = 0x15752618;
-const IDLE_KEY = (~0x2700) - 0xe; // mvn r3,#0x2700 / sub r3,r3,#0xe @0xaec28
+const IDLE_KEY = (~0x2700) - 0xe; // mvn r3,#0x2700 / sub r3,r3,#0xe 0xaec28
 
+/**
+ * @param {any} a
+ * @param {any} b
+ * @returns {any}
+ */
 const tdiv = (a, b) => Math.trunc(a / b);
 
-/** MiniGame_SynchroCreateRanNumber @0xaeb0c: buf[start..end) of UM_Rand(lo, hi), each distinct from its predecessor. */
+/** MiniGame_SynchroCreateRanNumber 0xaeb0c: buf[start..end) of UM_Rand(lo, hi), each distinct from its predecessor. */
+/**
+ * @param {any} mg
+ * @param {any} buf
+ * @param {any} start
+ * @param {any} end
+ * @param {any} lo
+ * @param {any} hi
+ * @returns {any}
+ */
 export function createRanNumber(mg, buf, start, end, lo, hi) {
+  /**
+   * @param {any} a
+   * @param {any} b
+   * @returns {any}
+   */
   const rand = (a, b) => mg.env.rand(a, b);
   if (start >= end) return;
   buf[start] = rand(lo, hi) & 0xff;
@@ -40,7 +60,11 @@ export function createRanNumber(mg, buf, start, end, lo, hi) {
   }
 }
 
-/** MiniGame_SynchroCreateNumber @0xaebd0. */
+/** MiniGame_SynchroCreateNumber 0xaebd0. */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
 export function createNumber(mg) {
   const m = mg.m;
   m.fill(0x4c, 0x1e, 0xff);
@@ -49,7 +73,11 @@ export function createNumber(mg) {
   for (let i = 0; i < buf.length; i += 1) m.w8(0x4c + i, buf[i]);
 }
 
-/** MiniGame_SynchroNewGame @0xaec28. */
+/** MiniGame_SynchroNewGame 0xaec28. */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
 export function newGame(mg) {
   const m = mg.m;
   m.w32(0x8c, IDLE_KEY);
@@ -61,7 +89,11 @@ export function newGame(mg) {
   createNumber(mg);
 }
 
-/** MiniGame_SynchroInitialize @0xaec98. */
+/** MiniGame_SynchroInitialize 0xaec98. */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
 export function initialize(mg) {
   const m = mg.m;
   m.w8(0x6b, 3); m.w8(0xcb, 0); m.w8(0x49, 0);
@@ -69,7 +101,11 @@ export function initialize(mg) {
   m.w64(0xe0, 0); m.w64(0xd0, 0); m.w64(0xd8, 0);
 }
 
-/** The synchro arm of MiniGame_CheckResult @0xac938: the entered digits so far equal the answer prefix. */
+/** The synchro arm of MiniGame_CheckResult 0xac938: the entered digits so far equal the answer prefix. */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
 export function checkResult(mg) {
   const m = mg.m;
   const n = m.s8(0x6c);
@@ -78,13 +114,21 @@ export function checkResult(mg) {
   return 1;
 }
 
-/** secs mod 60 of an elapsed millisecond count (__divdi3 by 1000, then the /60 remainder @0xaf9b8). */
+/** secs mod 60 of an elapsed millisecond count (__divdi3 by 1000, then the /60 remainder 0xaf9b8). */
+/**
+ * @param {any} elapsed
+ * @returns {any}
+ */
 const secMod60 = (elapsed) => {
   const secs = Number(BigInt.asIntN(32, elapsed / 1000n));
   return secs - 60 * tdiv(secs, 60);
 };
 
-/** MiniGame_SynchroGageCheck @0xaf8dc (the idle-key penalty gauge). */
+/** MiniGame_SynchroGageCheck 0xaf8dc (the idle-key penalty gauge). */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
 export function gageCheck(mg) {
   const m = mg.m;
   const env = mg.env;
@@ -122,7 +166,11 @@ export function gageCheck(mg) {
   return 0;
 }
 
-/** MiniGame_SynchroLightNextNum @0xaf9e8 (the hint light timer). */
+/** MiniGame_SynchroLightNextNum 0xaf9e8 (the hint light timer). */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
 export function lightNextNum(mg) {
   const m = mg.m;
   const now = () => mg.env.now() >>> 0;
@@ -143,14 +191,28 @@ export function lightNextNum(mg) {
   return undefined;
 }
 
+/**
+ * @param {any} mg
+ * @param {any} signed
+ * @returns {any}
+ */
 const popupXY = (mg, signed) => {
   const w = mg.env.screen.w;
   const h = mg.env.screen.h;
+  /**
+   * @param {any} v
+   * @returns {any}
+   */
   const f = (v) => (signed ? ((v << 15) >> 16) : ((v << 15) >>> 16));
   return [f(w), f(h)];
 };
 
-/** Record arms of the non-game (MiniGamePage) mode: best round / best time save + popup (@0xb0238-0xb07e0). */
+/** Record arms of the non-game (MiniGamePage) mode: best round / best time save + popup (0xb0238-0xb07e0). */
+/**
+ * @param {any} mg
+ * @param {any} sl
+ * @returns {any}
+ */
 function recordWin(mg, sl) {
   const m = mg.m;
   const gd = mg.env.gameData;
@@ -163,6 +225,10 @@ function recordWin(mg, sl) {
   const bestHi = gd.s32(0x1874);
   const newLo = m.u32(0xd8);
   const newHi = m.s32(0xdc);
+  /**
+   * @param {any} id
+   * @returns {any}
+   */
   const pop = (id) => mg.popup.initPop((x << 16) >> 16, (y << 16) >> 16, 0, -30, id, 1, -1, 0);
   if (bestLo === NO_RECORD && bestHi === 0) pop(0x55);
   else if (newHi > bestHi || (newHi === bestHi && newLo > bestLo)) pop(0x56);
@@ -181,6 +247,10 @@ function recordWin(mg, sl) {
   env.playSound(0x67c, 1, 0);
 }
 
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
 function recordLose(mg) {
   const m = mg.m;
   const gd = mg.env.gameData;
@@ -202,93 +272,140 @@ function recordLose(mg) {
   env.playSound(0x674, 1, 0);
 }
 
-/** MiniGame_SynchroProcess @0xb01c8. */
-export function process(mg) {
+/** MiniGame_SynchroProcess 0xb01c8. */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
+function synchroProcessIntro(mg) {
   const m = mg.m;
   const env = mg.env;
   const now = () => env.now() >>> 0;
-  switch (m.s8(0x48)) {
-    case 0: {
-      m.w8(0xd, 0);
-      const c = (m.u8(0x4b) + 1) & 0xff;
-      m.w8(0x4b, c);
-      if (!(s8(c) > 0x14)) return;
-      m.w8(0x4b, 0);
-      m.w8(0x48, m.u8(0x48) + 1);
-      m.w32(0x98, now()); m.w32(0x9c, 0);
-      env.playSound(0x673, 1, 0);
-      return;
+  m.w8(0xd, 0);
+  const c = (m.u8(0x4b) + 1) & 0xff;
+  m.w8(0x4b, c);
+  if (!(s8(c) > 0x14)) return;
+  m.w8(0x4b, 0);
+  m.w8(0x48, m.u8(0x48) + 1);
+  m.w32(0x98, now()); m.w32(0x9c, 0);
+  env.playSound(0x673, 1, 0);
+}
+
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
+function synchroProcessShow(mg) {
+  const m = mg.m;
+  const env = mg.env;
+  const now = () => env.now() >>> 0;
+  const limit = tdiv(0x1388, m.s8(0x6b));
+  const el = BigInt(now()) - m.s64(0x98);
+  if (!(el > BigInt(limit))) return;
+  const r3 = (m.u8(0x4a) + 1) & 0xff;
+  m.w32(0x98, now()); m.w32(0x9c, 0);
+  m.w8(0x4a, r3);
+  if (m.s8(0x6b) > s8(r3)) return;
+  m.w8(0x48, 2);
+  m.w8(0x90, 0xff);
+  m.w8(0x6a, 1);
+  m.w32(0xa8, now()); m.w32(0xac, 0);
+  if (m.u8(0xcb) !== 0) { m.w32(0xd0, now()); m.w32(0xd4, 0); } else { m.w8(0xcb, 1); m.w32(0xd0, now()); m.w32(0xd4, 0); }
+}
+
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
+function synchroProcessInput(mg) {
+  const m = mg.m;
+  const env = mg.env;
+  const now = () => env.now() >>> 0;
+  const f = m.u8(0x90);
+  m.w8(0x90, f <= 4 ? f + 1 : 0xff);
+  if (m.s8(0x6c) > 0 && m.s8(0x90) === -1) {
+    if (checkResult(mg) === 0) m.w8(0x48, 4);
+    else if (m.s8(0x6b) === m.s8(0x6c)) {
+      const r3 = (m.u8(0x49) + 1) & 0xff;
+      m.w8(0x49, r3);
+      m.w8(0x6b, s8(r3) <= 10 ? m.u8(0x6b) + 1 : m.u8(0x6b) + 2);
+      newGame(mg);
+      const t = m.s64(0xd8);
+      m.w8(0x48, 3);
+      m.w64(0xe0, t);
     }
-    case 1: {
-      const limit = tdiv(0x1388, m.s8(0x6b));
-      const el = BigInt(now()) - m.s64(0x98);
-      if (!(el > BigInt(limit))) return;
-      const r3 = (m.u8(0x4a) + 1) & 0xff;
-      m.w32(0x98, now()); m.w32(0x9c, 0);
-      m.w8(0x4a, r3);
-      if (m.s8(0x6b) > s8(r3)) return;
-      m.w8(0x48, 2);
-      m.w8(0x90, 0xff);
-      m.w8(0x6a, 1);
-      m.w32(0xa8, now()); m.w32(0xac, 0);
-      if (m.u8(0xcb) !== 0) { m.w32(0xd0, now()); m.w32(0xd4, 0); } else { m.w8(0xcb, 1); m.w32(0xd0, now()); m.w32(0xd4, 0); }
-      return;
-    }
-    case 2: {
-      const f = m.u8(0x90);
-      m.w8(0x90, f <= 4 ? f + 1 : 0xff);
-      if (m.s8(0x6c) > 0 && m.s8(0x90) === -1) {
-        if (checkResult(mg) === 0) m.w8(0x48, 4);
-        else if (m.s8(0x6b) === m.s8(0x6c)) {
-          const r3 = (m.u8(0x49) + 1) & 0xff;
-          m.w8(0x49, r3);
-          m.w8(0x6b, s8(r3) <= 10 ? m.u8(0x6b) + 1 : m.u8(0x6b) + 2);
-          newGame(mg);
-          const t = m.s64(0xd8);
-          m.w8(0x48, 3);
-          m.w64(0xe0, t);
-        }
-      }
-      lightNextNum(mg);
-      gageCheck(mg);
-      if (m.u8(0xcb) === 0) return;
-      const total = m.s64(0xe0) - m.s64(0xd0) + BigInt(now());
-      m.w64(0xd8, total);
-      return;
-    }
-    case 3: {
-      m.w8(0xd, 1);
-      const c = (m.u8(0x4b) + 1) & 0xff;
-      m.w8(0x4b, c);
-      if (!(s8(c) > 0x14)) return;
-      const idx = mg.idx;
-      if (env.inGame) {
-        if (idx === 5) { if (m.s8(0x49) !== 3) { m.w8(0x4b, 0); m.w8(0x48, 0); return; } } else if (m.s8(0x49) !== 5) { m.w8(0x4b, 0); m.w8(0x48, 0); return; }
-        mg.result(idx, true);
-        return;
-      }
-      const sl = m.s8(0x49);
-      if (sl === 0xf) { recordWin(mg, sl); return; }
-      const gd = env.gameData;
-      if (gd.s8(0x1858) === 0) gd.w8(0x1858, 1);
-      m.w8(0x4b, 0);
-      m.w8(0x48, 0);
-      return;
-    }
-    case 4: {
-      m.w8(0xd, 1);
-      const c = (m.u8(0x4b) + 1) & 0xff;
-      m.w8(0x4b, c);
-      if (!(s8(c) > 0x14)) return;
-      if (env.inGame) { mg.result(mg.idx, false); return; }
-      recordLose(mg);
-      break;
-    }
+  }
+  lightNextNum(mg);
+  gageCheck(mg);
+  if (m.u8(0xcb) === 0) return;
+  const total = m.s64(0xe0) - m.s64(0xd0) + /** @type {any} */ (BigInt(now()));
+  m.w64(0xd8, total);
+}
+
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
+function synchroProcessRoundWon(mg) {
+  const m = mg.m;
+  const env = mg.env;
+  m.w8(0xd, 1);
+  const c = (m.u8(0x4b) + 1) & 0xff;
+  m.w8(0x4b, c);
+  if (!(s8(c) > 0x14)) return;
+  const idx = mg.idx;
+  if (env.inGame) {
+    if (idx === 5) { if (m.s8(0x49) !== 3) { m.w8(0x4b, 0); m.w8(0x48, 0); return; } } else if (m.s8(0x49) !== 5) { m.w8(0x4b, 0); m.w8(0x48, 0); return; }
+    mg.result(idx, true);
+    return;
+  }
+  const sl = m.s8(0x49);
+  if (sl === 0xf) { recordWin(mg, sl); return; }
+  const gd = env.gameData;
+  if (gd.s8(0x1858) === 0) gd.w8(0x1858, 1);
+  m.w8(0x4b, 0);
+  m.w8(0x48, 0);
+}
+
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
+function synchroProcessLost(mg) {
+  const m = mg.m;
+  const env = mg.env;
+  m.w8(0xd, 1);
+  const c = (m.u8(0x4b) + 1) & 0xff;
+  m.w8(0x4b, c);
+  if (!(s8(c) > 0x14)) return;
+  if (env.inGame) { mg.result(mg.idx, false); return; }
+  recordLose(mg);
+}
+
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
+export function process(mg) {
+  switch (mg.m.s8(0x48)) {
+    case 0: synchroProcessIntro(mg); break;
+    case 1: synchroProcessShow(mg); break;
+    case 2: synchroProcessInput(mg); break;
+    case 3: synchroProcessRoundWon(mg); break;
+    case 4: synchroProcessLost(mg); break;
     default: break;
   }
 }
 
-/** The checkTouchPoint arm @0xb1f44: the 3x3 digit pad (input phase only). */
+/** The checkTouchPoint arm 0xb1f44: the 3x3 digit pad (input phase only). */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
 export function touch(mg) {
   const env = mg.env;
   const m = mg.m;
@@ -326,114 +443,181 @@ export function touch(mg) {
   return done();
 }
 
-/** MiniGame_SynchroRender @0xb09c8. */
+/** MiniGame_SynchroRender 0xb09c8. */
+/**
+ * @param {any} mg
+ * @param {any} g
+ * @returns {any}
+ */
+/**
+ * @param {any} g
+ * @param {any} img
+ * @param {any} x
+ * @param {any} y
+ * @param {any[]} rest
+ * @returns {any}
+ */
+function synchroFx(g, img, x, y, ...rest) {
+  const [a = 0xff, w = img.w, sx = 0, mode = 4] = rest;
+  return g.drawEffectClip(img, x, y, w, img.h, sx, 0, 100, 100, 0, a, mode, 0, 9);
+}
+
+/**
+ * @param {any} st
+ * @returns {any}
+ */
+function synchroLives(st) {
+  const { mg, g, cx, cy } = st;
+  const m = mg.m;
+  const lg = mg.gbm(2);
+  for (let i = 0; i < m.s8(0xb8); i += 1) {
+    if (lg) synchroFx(g, lg, cx - 0x56, cy - 5 + 0x14 * i);
+  }
+}
+
+/**
+ * @param {any} st
+ * @param {any} key
+ * @param {any} a
+ * @returns {any}
+ */
+function synchroKeyPair(st, key, a) {
+  const { mg, g, cx, cy } = st;
+  const n = key - 1;
+  const mod = n - 9 * tdiv(n, 9);
+  const k = mg.gbm(key + 6);
+  if (k) synchroFx(g, k, cx + rodS8(BASE + 0x80 + mod), cy + rodS8(BASE + 0x8c + n), a);
+  const r = mg.gbm(0x10);
+  if (r) synchroFx(g, r, cx + rodS8(BASE + 0x98 + mod), cy + rodS8(BASE + 0xa4 + n), a);
+}
+
+/**
+ * @param {any} st
+ * @param {any} alpha
+ * @returns {any}
+ */
+function synchroIntro(st, alpha) {
+  const { mg, g, cx, cy } = st;
+  const im = mg.gbm(5);
+  if (im) synchroFx(g, im, cx - 0x66, cy - 0x69, alpha);
+  synchroLives(st);
+}
+
+/**
+ * @param {any} st
+ * @returns {any}
+ */
+function synchroRenderIntro(st) {
+  const { mg, g, cx, cy } = st;
+  const m = mg.m;
+  const r3 = m.s8(0x4b);
+  if (r3 <= 2) { synchroIntro(st, (~((0x14 * r3) & 0xffff)) & 0xff); return; }
+  if (m.u8(0xca) === 0) {
+    const hint = mg.gbm(0x1c);
+    if (hint) synchroFx(g, hint, cx - 0x37, cy - 0x55);
+    const nums = mg.gbm(3);
+    if (nums) {
+      const rd = m.s8(0x49);
+      if (rd <= 8) {
+        synchroFx(g, nums, cx + 0x1b, cy - 0x52, 0xff, 0x11, 0x99);
+        synchroFx(g, nums, cx + 0x2c, cy - 0x52, 0xff, 0x11, 17 * rd);
+      } else {
+        synchroFx(g, nums, cx + 0x1b, cy - 0x52, 0xff, 0x11, 0);
+        const v1 = rd + 1;
+        const ones = (v1 - 10 * tdiv(v1, 10)) & 0xffff;
+        const o = (ones << 16) >> 16;
+        synchroFx(g, nums, cx + 0x2c, cy - 0x52, 0xff, 0x11, o === 0 ? 0x99 : (o - 1) * 17);
+      }
+    }
+  } else {
+    const hint = mg.gbm(0x1a);
+    if (hint) synchroFx(g, hint, cx - 0x67, cy - 0x66);
+  }
+  for (let k = 0; k < 9; k += 1) {
+    const a = mg.gbm(7 + k);
+    if (a) synchroFx(g, a, cx + rodS8(BASE + 0x80 + k), cy + rodS8(BASE + 0x8c + k));
+    const b = mg.gbm(0x10);
+    if (b) synchroFx(g, b, cx + rodS8(BASE + 0x98 + k), cy + rodS8(BASE + 0xa4 + k));
+  }
+  synchroIntro(st, 0xff);
+}
+
+/**
+ * @param {any} st
+ * @returns {any}
+ */
+function synchroRenderShow(st) {
+  const { mg } = st;
+  const m = mg.m;
+  const digit = m.s8(0x4c + m.s8(0x4a));
+  synchroKeyPair(st, digit, 0xff);
+  synchroLives(st);
+}
+
+/**
+ * @param {any} st
+ * @returns {any}
+ */
+function synchroRenderInput(st) {
+  const { mg, g, cx, cy } = st;
+  const m = mg.m;
+  if (m.s32(0x8c) !== IDLE_KEY && m.s8(0x90) !== -1) synchroKeyPair(st, m.s32(0x8c), 0xff);
+  const ent = mg.gbm(3);
+  const cnt = m.s8(0x6c);
+  let i = cnt > 9 ? ((cnt - 9) << 16) >>> 16 : 0;
+  i = (i << 16) >> 16;
+  if (!(i >= cnt)) {
+    for (let k = 0; i < cnt; i += 1, k += 1) {
+      if (ent) {
+        const d = m.s8(0x6d + i);
+        synchroFx(g, ent, cx + 0x39 + 17 * ((i + 1) - cnt), cy - 0x51, 0xff, 0x11, 17 * (d - 1));
+      }
+    }
+  }
+  synchroLives(st);
+  if (m.s8(0xc9) > 0) {
+    const key = m.s8(0x4c + m.s8(0x6c));
+    const n = key - 1;
+    const k = mg.gbm(key + 6);
+    if (k) synchroFx(g, k, cx + rodS8(BASE + 0x80 + n), cy + rodS8(BASE + 0x8c + n), 0x9b);
+    const r = mg.gbm(0x10);
+    if (r) synchroFx(g, r, cx + rodS8(BASE + 0x98 + n), cy + rodS8(BASE + 0xa4 + n), 0x9b);
+  }
+}
+
+/**
+ * @param {any} st
+ * @param {any} imgId
+ * @returns {any}
+ */
+function synchroRenderEnd(st, imgId) {
+  const { mg, g, cx, cy } = st;
+  const im = mg.gbm(imgId);
+  if (im) synchroFx(g, im, cx - 0x66, cy - 0x69);
+  synchroLives(st);
+}
+
+/**
+ * @param {any} mg
+ * @param {any} g
+ * @returns {any}
+ */
 export function render(mg, g) {
   const m = mg.m;
   const env = mg.env;
   const cx = env.inGame ? mg.centre().x : (env.screen.w >> 1);
   const cy = env.inGame ? mg.centre().y : (env.screen.h >> 1);
-  const fx = (img, x, y, a = 0xff, w = img.w, sx = 0, mode = 4) => g.drawEffectClip(img, x, y, w, img.h, sx, 0, 100, 100, 0, a, mode, 0, 9);
   let img = mg.gbm(0x1b);
   if (img) g.drawEffectClip(img, cx, cy, img.w, img.h, 0, 0, 100, 100, 0, 0xff, 0, 0, 0x12);
   img = mg.gbm(m.u8(0x6a) !== 0 ? 4 : 6);
-  if (img) fx(img, cx - 0x5c, cy - 0x1e);
-  const lives = () => {
-    const lg = mg.gbm(2);
-    for (let i = 0; i < m.s8(0xb8); i += 1) if (lg) fx(lg, cx - 0x56, cy - 5 + 0x14 * i);
-  };
-  const keyPair = (key, a) => {
-    const n = key - 1;
-    const mod = n - 9 * tdiv(n, 9);
-    const k = mg.gbm(key + 6);
-    if (k) fx(k, cx + rodS8(BASE + 0x80 + mod), cy + rodS8(BASE + 0x8c + n), a);
-    const r = mg.gbm(0x10);
-    if (r) fx(r, cx + rodS8(BASE + 0x98 + mod), cy + rodS8(BASE + 0xa4 + n), a);
-  };
-  const phase = m.s8(0x48);
-  const intro = (alpha) => {
-    const im = mg.gbm(5);
-    if (im) fx(im, cx - 0x66, cy - 0x69, alpha);
-    lives();
-  };
-  switch (phase) {
-    case 0: {
-      const r3 = m.s8(0x4b);
-      if (r3 <= 2) { intro((~((0x14 * r3) & 0xffff)) & 0xff); break; }
-      if (m.u8(0xca) === 0) {
-        const hint = mg.gbm(0x1c);
-        if (hint) fx(hint, cx - 0x37, cy - 0x55);
-        const nums = mg.gbm(3);
-        if (nums) {
-          const rd = m.s8(0x49);
-          if (rd <= 8) {
-            fx(nums, cx + 0x1b, cy - 0x52, 0xff, 0x11, 0x99);
-            fx(nums, cx + 0x2c, cy - 0x52, 0xff, 0x11, 17 * rd);
-          } else {
-            fx(nums, cx + 0x1b, cy - 0x52, 0xff, 0x11, 0);
-            const v1 = rd + 1;
-            const ones = (v1 - 10 * tdiv(v1, 10)) & 0xffff;
-            const o = (ones << 16) >> 16;
-            fx(nums, cx + 0x2c, cy - 0x52, 0xff, 0x11, o === 0 ? 0x99 : (o - 1) * 17);
-          }
-        }
-      } else {
-        const hint = mg.gbm(0x1a);
-        if (hint) fx(hint, cx - 0x67, cy - 0x66);
-      }
-      for (let k = 0; k < 9; k += 1) {
-        const a = mg.gbm(7 + k);
-        if (a) fx(a, cx + rodS8(BASE + 0x80 + k), cy + rodS8(BASE + 0x8c + k));
-        const b = mg.gbm(0x10);
-        if (b) fx(b, cx + rodS8(BASE + 0x98 + k), cy + rodS8(BASE + 0xa4 + k));
-      }
-      intro(0xff);
-      break;
-    }
-    case 1: {
-      const digit = m.s8(0x4c + m.s8(0x4a));
-      keyPair(digit, 0xff);
-      lives();
-      break;
-    }
-    case 2: {
-      if (m.s32(0x8c) !== IDLE_KEY) {
-        if (m.s8(0x90) !== -1) keyPair(m.s32(0x8c), 0xff);
-      }
-      const ent = mg.gbm(3);
-      const cnt = m.s8(0x6c);
-      let i = cnt > 9 ? ((cnt - 9) << 16) >>> 16 : 0;
-      i = (i << 16) >> 16;
-      if (!(i >= cnt)) {
-        for (let k = 0; i < cnt; i += 1, k += 1) {
-          if (ent) {
-            const d = m.s8(0x6d + i);
-            fx(ent, cx + 0x39 + 17 * ((i + 1) - cnt), cy - 0x51, 0xff, 0x11, 17 * (d - 1));
-          }
-        }
-      }
-      lives();
-      if (m.s8(0xc9) > 0) {
-        const key = m.s8(0x4c + m.s8(0x6c));
-        const n = key - 1;
-        const k = mg.gbm(key + 6);
-        if (k) fx(k, cx + rodS8(BASE + 0x80 + n), cy + rodS8(BASE + 0x8c + n), 0x9b);
-        const r = mg.gbm(0x10);
-        if (r) fx(r, cx + rodS8(BASE + 0x98 + n), cy + rodS8(BASE + 0xa4 + n), 0x9b);
-      }
-      break;
-    }
-    case 3: {
-      const im = mg.gbm(0);
-      if (im) fx(im, cx - 0x66, cy - 0x69);
-      lives();
-      break;
-    }
-    case 4: {
-      const im = mg.gbm(1);
-      if (im) fx(im, cx - 0x66, cy - 0x69);
-      lives();
-      break;
-    }
+  if (img) synchroFx(g, img, cx - 0x5c, cy - 0x1e);
+  const st = { mg, g, cx, cy };
+  switch (m.s8(0x48)) {
+    case 0: synchroRenderIntro(st); break;
+    case 1: synchroRenderShow(st); break;
+    case 2: synchroRenderInput(st); break;
+    case 3: synchroRenderEnd(st, 0); break;
+    case 4: synchroRenderEnd(st, 1); break;
     default: break;
   }
   if (m.u8(0x350) !== 0) {

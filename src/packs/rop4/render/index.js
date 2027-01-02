@@ -1,4 +1,5 @@
-/** Pack-4 render barrel: explicit named re-exports of the RGB565
+// @ts-check
+/* Pack-4 render barrel: explicit named re-exports of the RGB565
  *  framebuffer, the direct draw leaves, the draw-list IR/executor, and
  *  the renderer (no wildcard re-exports). */
 

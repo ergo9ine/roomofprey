@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack 4 input bridge: the host gesture boundary, the pointer press/move/
  * release/cancel split, the release-edge answer chain, and the keyboard lane
@@ -26,7 +27,8 @@ export const ROP4_PLAYTIME_FRAMES = new Set([
   'CostumePageIndividually', 'CostumePageBuy',
 ]);
 
-/** v6 lambda188 @0x3cea8: readiness/pause is checked at guest delivery. */
+/** v6 lambda188 0x3cea8: readiness/pause is checked at guest delivery.
+ * @param {any} hidden @param {any} ready @param {any} doc @returns {any} */
 export function hostKeyDeliveryAllowed(hidden = false, ready = true, doc = null) {
   return ready && !hidden && (doc === null || doc?.hidden !== true);
 }
@@ -68,32 +70,33 @@ export function createRop4InputBridge(host) {
   installSurfaceKeys(host);
 }
 
+/** @param {any} host @returns {any} */
 function installGestureBoundary(host) {
-  host.canvasPoint = (event) => canvasLogicalPoint4(host.canvas, event);
+  host.canvasPoint = /** @param {any} event @returns {any} */ (event) => canvasLogicalPoint4(host.canvas, event);
   host.inputLive = () => hostKeyDeliveryAllowed(host.rop4AppHidden,
     host.gate.isCurrent(host.token) && (host.rop4Boot !== null || host.rop4Frontend?.fe != null), host.doc);
-  host.deliverTrackedUp = (entry, event) => {
+  host.deliverTrackedUp = /** @param {any} entry @param {any} event @returns {any} */ (entry, event) => {
     if (host.frontMount?.active) host.frontMount.deliverTouchUp(entry);
     else void host.canvasRelease(event, entry);
   };
   host.bindHostBoundary = () => {
     const controller = new AbortController();
     const { signal } = controller;
-    let layout = null;
-    const boundary = installHostGestureBoundary({
+    let layout = /** @type {any} */ (null);
+    const boundary = installHostGestureBoundary(/** @type {any} */ ({
       owner: host.doc,
       gesture: host.rop4Gesture,
       isLive: host.inputLive,
       release: host.deliverTrackedUp,
       ignore: rop4IgnoreHostTarget,
       signal,
-      point: (event) => {
+      point: /** @param {any} event @returns {any} */ (event) => {
         layout?.sample();
         return host.canvasPoint(event);
       },
-    });
+    }));
     if (host.canvas) layout = observeHostLayout(host.canvas, () => boundary.flush(), { signal });
-    const blockKey = (event) => {
+    const blockKey = /** @param {any} event @returns {any} */ (event) => {
       if (host.inputLive()) return;
       event.stopImmediatePropagation?.();
     };
@@ -106,11 +109,13 @@ function installGestureBoundary(host) {
   };
 }
 
+/** @param {any} host @returns {any} */
 function installGestureClassify(host) {
-  host.gestureFor = (x, y) => classifyGesture(host, x, y);
-  host.paintPressHighlight = (g) => paintPressHighlight(host, g);
+  host.gestureFor = /** @param {any} x @param {any} y @returns {any} */ (x, y) => classifyGesture(host, x, y);
+  host.paintPressHighlight = /** @param {any} g @returns {any} */ (g) => paintPressHighlight(host, g);
 }
 
+/** @param {any} host @param {any} x @param {any} y @returns {any} */
 function classifyGesture(host, x, y) {
   const s = host.rop4Boot?.session ?? null;
   if (!s) return { owner: 'none', element: null, rect: null };
@@ -138,6 +143,7 @@ function classifyGesture(host, x, y) {
   return { owner: 'world', element: null, rect: null };
 }
 
+/** @param {any} host @param {any} g @returns {any} */
 function paintPressHighlight(host, g) {
   // [P4-G08] the shipped game never strokes a synthetic #fff rect over its
   // art: the press highlight exists only in the `?inspect=1` debug chrome.
@@ -153,10 +159,12 @@ function paintPressHighlight(host, g) {
   } catch { /* expected: highlight is best-effort */ }
 }
 
+/** @param {any} host @returns {any} */
 function installTapChain(host) {
-  host.tapChainCommit = (x, y) => tapChainCommit(host, x, y);
+  host.tapChainCommit = /** @param {any} x @param {any} y @returns {any} */ (x, y) => tapChainCommit(host, x, y);
 }
 
+/** @param {any} host @param {any} x @param {any} y @returns {Promise<any>} */
 async function tapChainCommit(host, x, y) {
   if (!host.gate.isCurrent(host.token) || !host.rop4Boot) return;
   if (host.canvas.dataset.rop4Phase !== 'game' && host.canvas.dataset.rop4Phase !== 'funnel') return;
@@ -169,10 +177,11 @@ async function tapChainCommit(host, x, y) {
     if (await commitSkip(host, x, y)) return;
     commitSimplePark(host, x, y);
   } catch (error) {
-    host.canvas.dataset.rop4TapError = String(error?.message ?? error).slice(0, 300);
+    host.canvas.dataset.rop4TapError = String((/** @type {any} */ (error))?.message ?? error).slice(0, 300);
   }
 }
 
+/** @param {any} host @param {any} x @param {any} y @returns {Promise<any>} */
 async function commitTopFrame(host, x, y) {
   if (host.rop4QuickSave !== null) {
     delete host.canvas.dataset.rop4TapError;
@@ -200,6 +209,7 @@ async function commitTopFrame(host, x, y) {
   return false;
 }
 
+/** @param {any} host @param {any} x @param {any} y @returns {Promise<any>} */
 async function commitDialogue(host, x, y) {
   if (host.rop4Boot.session.wait !== 'dialogue') return false;
   try {
@@ -224,11 +234,12 @@ async function commitDialogue(host, x, y) {
     await dialogueAdvance(host, x, y, liveSize, dlgSkipHit);
     return true;
   } catch (error) {
-    host.canvas.dataset.rop4TapError = String(error?.message ?? error).slice(0, 300);
+    host.canvas.dataset.rop4TapError = String((/** @type {any} */ (error))?.message ?? error).slice(0, 300);
   }
   return true;
 }
 
+/** @param {any} host @param {any} x @param {any} y @param {any} laid @param {any} liveSize @param {any} dlgSkipHit @returns {Promise<any>} */
 async function dialoguePage(host, x, y, laid, liveSize, dlgSkipHit) {
   host.dialoguePaging.pageIndex += 1;
   host.canvas.dataset.rop4Tap = `${x},${y}:${dlgSkipHit ? 'skip-dialogue-page' : 'dialogue-page'}`;
@@ -236,11 +247,11 @@ async function dialoguePage(host, x, y, laid, liveSize, dlgSkipHit) {
     ? skipDispatch4('released', 'dialogue')
     : `dialogue:page-${host.dialoguePaging.pageIndex + 1}-of-${laid.stats.pageCount}`;
   const page = laid.pages[host.dialoguePaging.pageIndex];
-  const pageText = page.lines.map((l) => l.text).join('\n');
+  const pageText = page.lines.map(/** @param {any} l @returns {any} */ (l) => l.text).join('\n');
   const frame = await host.paintFrame({
     caption: pageText,
     ...liveSize,
-    dialogueRuns: page.lines.map((l) => (l.runs?.length ? l.runs : (l.text ?? ''))),
+    dialogueRuns: page.lines.map(/** @param {any} l @returns {any} */ (l) => (l.runs?.length ? l.runs : (l.text ?? ''))),
   });
   if (host.tailGone()) return;
   host.publishDrain({
@@ -251,6 +262,7 @@ async function dialoguePage(host, x, y, laid, liveSize, dlgSkipHit) {
   host.drainAudio();
 }
 
+/** @param {any} host @param {any} x @param {any} y @param {any} liveSize @param {any} dlgSkipHit @returns {Promise<any>} */
 async function dialogueAdvance(host, x, y, liveSize, dlgSkipHit) {
   host.rop4Boot.session.advanceDialogue();
   host.dialoguePaging = { key: null, pageIndex: 0, pageCount: 0 };
@@ -264,6 +276,7 @@ async function dialogueAdvance(host, x, y, liveSize, dlgSkipHit) {
   host.drainAudio();
 }
 
+/** @param {any} host @param {any} x @param {any} y @returns {any} */
 function commitSelectLoading(host, x, y) {
   if (host.rop4Boot.session.wait !== 'select') return false;
   delete host.canvas.dataset.rop4TapError;
@@ -273,6 +286,7 @@ function commitSelectLoading(host, x, y) {
   return true;
 }
 
+/** @param {any} host @param {any} x @param {any} y @returns {Promise<any>} */
 async function commitSkip(host, x, y) {
   if (hitIngameControl4(x, y) !== 'skip') return false;
   const skipBefore = host.rop4Boot.session.wait ?? null;
@@ -310,6 +324,7 @@ async function commitSkip(host, x, y) {
   return true;
 }
 
+/** @param {any} host @param {any} x @param {any} y @returns {any} */
 function commitSimplePark(host, x, y) {
   const wait = host.rop4Boot.session.wait;
   if (wait === 'minigame') return parkMark(host, x, y, 'parked:minigame', 'minigame-loading');
@@ -329,6 +344,7 @@ function commitSimplePark(host, x, y) {
   return false;
 }
 
+/** @param {any} host @param {any} x @param {any} y @param {any} dispatch @param {any} label @returns {any} */
 function parkMark(host, x, y, dispatch, label) {
   delete host.canvas.dataset.rop4TapError;
   host.canvas.dataset.rop4Tap = `${x},${y}:${label}`;
@@ -336,17 +352,19 @@ function parkMark(host, x, y, dispatch, label) {
   return true;
 }
 
+/** @param {any} host @returns {any} */
 function installCanvasPress(host) {
-  host.canvasPress = (event) => {
+  host.canvasPress = /** @param {any} event @returns {any} */ (event) => {
     if (!host.inputLive()) return;
     if (!host.gate.isCurrent(host.token) || !host.rop4Boot) return;
     if (host.canvas.dataset.rop4Phase !== 'game' && host.canvas.dataset.rop4Phase !== 'funnel') return;
     try { canvasPress(host, event); } catch (error) {
-      host.canvas.dataset.rop4TapError = String(error?.message ?? error).slice(0, 300);
+      host.canvas.dataset.rop4TapError = String((/** @type {any} */ (error))?.message ?? error).slice(0, 300);
     }
   };
 }
 
+/** @param {any} host @param {any} event @returns {any} */
 function canvasPress(host, event) {
   const { x, y } = host.canvasPoint(event);
   const admission = host.rop4Gesture.pointerDown(event, x, y);
@@ -379,8 +397,9 @@ function canvasPress(host, event) {
   host.worldGesture = press.kind === 'tracked';
 }
 
+/** @param {any} host @returns {any} */
 function installCanvasMove(host) {
-  host.canvasMove = (event) => {
+  host.canvasMove = /** @param {any} event @returns {any} */ (event) => {
     if (!host.inputLive()) return;
     if (!host.gate.isCurrent(host.token) || !host.rop4Boot) return;
     if (host.canvas.dataset.rop4Phase !== 'game' && host.canvas.dataset.rop4Phase !== 'funnel') return;
@@ -397,10 +416,12 @@ function installCanvasMove(host) {
   };
 }
 
+/** @param {any} host @returns {any} */
 function installCanvasRelease(host) {
-  host.canvasRelease = (event, releaseXY = null) => canvasRelease(host, event, releaseXY);
+  host.canvasRelease = /** @param {any} event @param {any} releaseXY @returns {any} */ (event, releaseXY = null) => canvasRelease(host, event, releaseXY);
 }
 
+/** @param {any} host @param {any} event @param {any} releaseXY @returns {Promise<any>} */
 async function canvasRelease(host, event, releaseXY) {
   if (!host.gate.isCurrent(host.token) || !host.rop4Boot) return;
   if (host.canvas.dataset.rop4Phase !== 'game' && host.canvas.dataset.rop4Phase !== 'funnel') return;
@@ -431,6 +452,7 @@ async function canvasRelease(host, event, releaseXY) {
   await worldRelease(host, x, y);
 }
 
+/** @param {any} host @param {any} press @param {any} x @param {any} y @returns {any} */
 function releaseMatchesPress(host, press, x, y) {
   const now = host.gestureFor(x, y);
   const same = now.owner === press.owner && now.element === press.element;
@@ -449,11 +471,13 @@ function releaseMatchesPress(host, press, x, y) {
 
 // Dragging moves the camera even when the release cancels the tap. Keep the
 // rendered room in sync with hit testing, including when no animation is live.
+/** @param {any} host @returns {any} */
 function requestCursorPaint(host) {
   host.cursorPaintPending = true;
   host.pumpEnsure();
 }
 
+/** @param {any} host @param {any} x @param {any} y @returns {Promise<any>} */
 async function worldRelease(host, x, y) {
   try {
     const tap = host.rop4Boot.cursorTapAt(host.rop4Cursor, x, y);
@@ -465,10 +489,11 @@ async function worldRelease(host, x, y) {
     if (tap.kind === 'pending') { host.pumpEnsure(); return; }
     if (tap.tap?.kind === 'miss') unlatchCursor4(host.rop4Cursor);
   } catch (error) {
-    host.canvas.dataset.rop4TapError = String(error?.message ?? error).slice(0, 300);
+    host.canvas.dataset.rop4TapError = String((/** @type {any} */ (error))?.message ?? error).slice(0, 300);
   }
 }
 
+/** @param {any} host @param {any} tap @returns {Promise<any>} */
 async function dispatchWorldTap(host, tap) {
   host.rop4Boot.session.dispatchEvent(2, tap.resolution.condId);
   host.canvas.dataset.rop4TapDispatch = `2:${tap.resolution.condId}`;
@@ -481,23 +506,26 @@ async function dispatchWorldTap(host, tap) {
   unlatchCursor4(host.rop4Cursor);
 }
 
+/** @param {any} host @returns {any} */
 function installCanvasCancel(host) {
-  host.canvasCancel = (event) => {
+  host.canvasCancel = /** @param {any} event @returns {any} */ (event) => {
     if (!host.gate.isCurrent(host.token)) return;
     if (!host.inputLive()) { host.rop4Gesture.cancel(); return; }
     for (const entry of host.rop4Gesture.cancel()) void host.canvasRelease(event, entry);
   };
 }
 
+/** @param {any} host @returns {any} */
 function installSurfacePointers(host) {
   host.installSurfacePointers = () => installSurfacePointersNow(host);
-  host.onCanvasPress = (event) => host.canvasPress(event);
-  host.onCanvasMove = (event) => host.canvasMove(event);
-  host.onCanvasRelease = (event) => host.canvasRelease(event);
-  host.onCanvasCancel = (event) => host.canvasCancel(event);
+  host.onCanvasPress = /** @param {any} event @returns {any} */ (event) => host.canvasPress(event);
+  host.onCanvasMove = /** @param {any} event @returns {any} */ (event) => host.canvasMove(event);
+  host.onCanvasRelease = /** @param {any} event @returns {any} */ (event) => host.canvasRelease(event);
+  host.onCanvasCancel = /** @param {any} event @returns {any} */ (event) => host.canvasCancel(event);
   host.listenerOpts = () => (host.scope?.signal ? { signal: host.scope.signal } : undefined);
 }
 
+/** @param {any} host @returns {any} */
 function installSurfacePointersNow(host) {
   if (!host.canvasTouch) {
     host.canvasTouch = true;
@@ -508,7 +536,7 @@ function installSurfacePointersNow(host) {
   }
   if (!host.barTouch) {
     host.barTouch = true;
-    const onBar = (handler) => (event) => {
+    const onBar = /** @param {any} handler @returns {any} */ (handler) => /** @param {any} event @returns {any} */ (event) => {
       const t = event.target;
       if (t === host.canvas || !(t === host.doc.body || t === host.doc.documentElement || t?.classList?.contains?.('stage'))) return;
       handler(event);
@@ -520,11 +548,13 @@ function installSurfacePointersNow(host) {
   }
 }
 
+/** @param {any} host @returns {any} */
 function installWorldActions(host) {
-  host.edgeMove = (dir) => edgeMove(host, dir);
-  host.worldPendingDispatch = (tap) => worldPendingDispatch(host, tap);
+  host.edgeMove = /** @param {any} dir @returns {any} */ (dir) => edgeMove(host, dir);
+  host.worldPendingDispatch = /** @param {any} tap @returns {any} */ (tap) => worldPendingDispatch(host, tap);
 }
 
+/** @param {any} host @param {any} dir @returns {Promise<any>} */
 async function edgeMove(host, dir) {
   const g = host.rop4Boot.session.game;
   const eventId = ((g.edgeMap?.[dir] ?? 0) << 24) >> 24;
@@ -540,6 +570,7 @@ async function edgeMove(host, dir) {
   return true;
 }
 
+/** @param {any} host @param {any} tap @returns {Promise<any>} */
 async function worldPendingDispatch(host, tap) {
   if (host.pendingOk) return;
   host.pendingOk = true;
@@ -557,20 +588,22 @@ async function worldPendingDispatch(host, tap) {
       unlatchCursor4(host.rop4Cursor);
     }
   } catch (error) {
-    host.canvas.dataset.rop4TapError = String(error?.message ?? error).slice(0, 300);
+    host.canvas.dataset.rop4TapError = String((/** @type {any} */ (error))?.message ?? error).slice(0, 300);
   } finally {
     host.pendingOk = false;
   }
 }
 
+/** @param {any} host @returns {any} */
 function installWorldKeys(host) {
   host.keyOk = () => keyOk(host);
   host.keyOkWorld = () => keyOkWorld(host);
-  host.keyDirection = (dir) => keyDirection(host, dir);
+  host.keyDirection = /** @param {any} dir @returns {any} */ (dir) => keyDirection(host, dir);
   host.keySkipRelease = () => keySkipRelease(host);
   host.keyCancel = () => keyCancel(host);
 }
 
+/** @param {any} host @returns {Promise<any>} */
 async function keyOk(host) {
   const s = host.rop4Boot?.session ?? null;
   const d = host.canvas.dataset;
@@ -584,6 +617,7 @@ async function keyOk(host) {
   return null;
 }
 
+/** @param {any} host @returns {Promise<any>} */
 async function keyOkWorld(host) {
   if (!host.rop4Cursor) return;
   const { x, y } = host.rop4Cursor.cursor;
@@ -594,18 +628,20 @@ async function keyOkWorld(host) {
   if (tap.tap?.kind === 'hit' && tap.resolution?.status === 'chunk') await dispatchWorldTap(host, tap);
 }
 
+/** @param {any} host @param {any} dir @returns {any} */
 function keyDirection(host, dir) {
   const s = host.rop4Boot.session;
   if (s.wait !== null && s.wait !== undefined) return null;
   if (!host.rop4Cursor) return null;
   // keypad-dpad-throws: Cursor::MoveAndCheck @0x5feac takes the native r1 code 0..3.
-  const dirCode4 = { right: 0, up: 1, down: 2, left: 3 }[dir];
+  const dirCode4 = (/** @type {any} */ ({ right: 0, up: 1, down: 2, left: 3 }))[dir];
   if (dirCode4 === undefined) return null;
   const out = stepCursorDir4(host.rop4Cursor, dirCode4);
   requestCursorPaint(host);
   return `cursor:${dir}:${out.cursor.x},${out.cursor.y}`;
 }
 
+/** @param {any} host @returns {Promise<any>} */
 async function keySkipRelease(host) {
   const before = host.rop4Boot.session.wait ?? null;
   if (before === 'dialogue') { await host.tapChainCommit(380, 220); return 'skip:released-dialogue'; }
@@ -622,6 +658,7 @@ async function keySkipRelease(host) {
   return releaseSkip(host, before);
 }
 
+/** @param {any} host @param {any} before @returns {Promise<any>} */
 async function releaseSkip(host, before) {
   host.rop4Boot.session.setSkipEvent(true);
   host.rop4Boot.session.tick();
@@ -637,6 +674,7 @@ async function releaseSkip(host, before) {
   return label;
 }
 
+/** @param {any} host @returns {Promise<any>} */
 async function keyCancel(host) {
   if (host.canvas.dataset.rop4EndingPrompt !== undefined) {
     await host.tapChainCommit(0, 0);
@@ -645,6 +683,7 @@ async function keyCancel(host) {
   return null;
 }
 
+/** @param {any} host @returns {any} */
 function installKeyboardListeners(host) {
   host.installKeyboardListeners = () => {
     const opts = host.listenerOpts();
@@ -655,10 +694,12 @@ function installKeyboardListeners(host) {
   };
 }
 
+/** @param {any} host @returns {any} */
 function installKeyDown(host) {
-  host.onKeyDown = (event) => onKeyDown(host, event);
+  host.onKeyDown = /** @param {any} event @returns {any} */ (event) => onKeyDown(host, event);
 }
 
+/** @param {any} host @param {any} event @returns {any} */
 function onKeyDown(host, event) {
   if (!host.inputLive()) return;
   if (!host.gate.isCurrent(host.token) || !host.rop4Boot) return;
@@ -678,9 +719,10 @@ function onKeyDown(host, event) {
     .then((v) => {
       if (v !== null && v !== undefined) host.canvas.dataset.rop4SoftkeyTap = `key:${String(event.key)}:mask0x${mapped.mask.toString(16)}:${v}`;
     })
-    .catch((error) => { host.canvas.dataset.rop4TapError = String(error?.message ?? error).slice(0, 300); });
+    .catch((error) => { host.canvas.dataset.rop4TapError = String((/** @type {any} */ (error))?.message ?? error).slice(0, 300); });
 }
 
+/** @param {any} host @param {any} event @param {any} mapped @returns {any} */
 function eventKeyDown(host, event, mapped) {
   const hud = host.frontMount?.hud?.live ? host.frontMount.hud.frame : null;
   if (hud && (hud.state === 4 || hud.lock)) { event.preventDefault?.(); return true; }
@@ -694,6 +736,7 @@ function eventKeyDown(host, event, mapped) {
   return false;
 }
 
+/** @param {any} host @param {any} mapped @returns {any} */
 function runMappedKey(host, mapped) {
   if (mapped.kind === 'direction') return Promise.resolve(host.keyDirection(mapped.dir));
   if (mapped.kind === 'ok') return host.keyOk();
@@ -701,10 +744,12 @@ function runMappedKey(host, mapped) {
   return null;
 }
 
+/** @param {any} host @returns {any} */
 function installKeyUp(host) {
-  host.onKeyUp = (event) => onKeyUp(host, event);
+  host.onKeyUp = /** @param {any} event @returns {any} */ (event) => onKeyUp(host, event);
 }
 
+/** @param {any} host @param {any} event @returns {any} */
 function onKeyUp(host, event) {
   if (!host.inputLive()) return;
   if (!host.gate.isCurrent(host.token) || !host.rop4Boot) return;
@@ -720,9 +765,10 @@ function onKeyUp(host, event) {
   host.canvas.dataset.rop4SoftkeyTap = 'keyup:#:skip:0x40000';
   void Promise.resolve(host.keySkipRelease())
     .then((v) => { host.canvas.dataset.rop4SoftkeyTap = `keyup:#:skip:0x40000:${v}`; })
-    .catch((error) => { host.canvas.dataset.rop4TapError = String(error?.message ?? error).slice(0, 300); });
+    .catch((error) => { host.canvas.dataset.rop4TapError = String((/** @type {any} */ (error))?.message ?? error).slice(0, 300); });
 }
 
+/** @param {any} host @param {any} event @param {any} mapped @returns {any} */
 function eventKeyUp(host, event, mapped) {
   const cutinLive = host.rop4Event !== null && host.rop4Event.kind === 'cutin' && !host.rop4Event.released;
   if (mapped !== null && host.rop4Event !== null && !cutinLive && (mapped.kind === 'ok' || mapped.kind === 'skip')) {
@@ -734,6 +780,7 @@ function eventKeyUp(host, event, mapped) {
   return false;
 }
 
+/** @param {any} host @param {any} event @param {any} mapped @returns {any} */
 function keyUpWaitLane(host, event, mapped) {
   if (mapped === null || mapped.kind !== 'ok') return null;
   const session = host.rop4Boot.session;
@@ -741,7 +788,7 @@ function keyUpWaitLane(host, event, mapped) {
     event.preventDefault?.();
     host.canvas.dataset.rop4SoftkeyTap = `keyup:${String(event.key)}:mask0x${mapped.mask.toString(16)}:dialogue:ok`;
     void Promise.resolve(host.tapChainCommit(0, 0))
-      .catch((error) => { host.canvas.dataset.rop4TapError = String(error?.message ?? error).slice(0, 300); });
+      .catch((error) => { host.canvas.dataset.rop4TapError = String((/** @type {any} */ (error))?.message ?? error).slice(0, 300); });
     return true;
   }
   if (session?.plate4 !== null) {
@@ -764,11 +811,13 @@ function keyUpWaitLane(host, event, mapped) {
   return null;
 }
 
+/** @param {any} host @returns {any} */
 function installSurfaceKeys(host) {
-  host.onSurfaceKey = (event) => onSurfaceKey(host, event);
-  host.onQuickSaveKeyUp = (event) => onQuickSaveKeyUp(host, event);
+  host.onSurfaceKey = /** @param {any} event @returns {any} */ (event) => onSurfaceKey(host, event);
+  host.onQuickSaveKeyUp = /** @param {any} event @returns {any} */ (event) => onQuickSaveKeyUp(host, event);
 }
 
+/** @param {any} host @param {any} event @returns {any} */
 function onSurfaceKey(host, event) {
   try {
     if (!host.inputLive()) return;
@@ -785,6 +834,7 @@ function onSurfaceKey(host, event) {
   } catch { /* expected: the surface key feed never breaks the page */ }
 }
 
+/** @param {any} host @param {any} event @returns {any} */
 function onQuickSaveKeyUp(host, event) {
   try {
     if (!host.inputLive()) return;

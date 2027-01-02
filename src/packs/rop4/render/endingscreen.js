@@ -1,4 +1,5 @@
-/** RoP4 ending screen driver (presentation + unlock + quicksave + continue).
+// @ts-check
+/* RoP4 ending screen driver (presentation + unlock + quicksave + continue).
  *
  * Guest authority: `libroomofprey4.arm32` via `.analysis/rop4/spec-endings/
  * presentation.md` section 6 and `tests/fixtures/rop4-endingscreen/
@@ -8,26 +9,26 @@
  * catalog row (`public/assets4/content.json` `endings[]`) and the
  * host-owned scene bank. No DOM/Audio/Buffer/process/fs.
  *
- * Native path (op111 case `@0x8b770` -> `SetSwitch @0x87b00` number `0x6f`
- * -> tier-1 `@0x87d04` 1 operand byte -> tier-2 slot `@0x87c84` -> body
- * `@0x87e9c`): `SetMissionSwitch(5,1)` -> `StopSkip @0x7e72c` ->
- * `SetSwitchEndOn @0x93020` -> `SetSwitchEnd @0x92f7c` (guard
- * `(s16)id<<16 <= 0x270000 @0x92f84`, maxId 39 stands; all-40 loop
- * `@0x93000` -> `SetMissionSwitch(22,1) @0x92a48`; id 36 also stamps
- * `gd+0x192E`) -> `ChangeFrame(2,0xd) @0x97bc8` (auto-quicksave, same
- * call as op23 `@0x8b17c`); one-frame yield, `TickMovie` 111 -> DEFAULT
- * `@0x86d30`. op111 fires NO overlay, NO credits, NO gallery.
+ * Native path (op111 case `0x8b770` -> `SetSwitch 0x87b00` number `0x6f`
+ * -> tier-1 `0x87d04` 1 operand byte -> tier-2 slot `0x87c84` -> body
+ * `0x87e9c`): `SetMissionSwitch(5,1)` -> `StopSkip 0x7e72c` ->
+ * `SetSwitchEndOn 0x93020` -> `SetSwitchEnd 0x92f7c` (guard
+ * `(s16)id<<16 <= 0x270000 0x92f84`, maxId 39 stands; all-40 loop
+ * `0x93000` -> `SetMissionSwitch(22,1) 0x92a48`; id 36 also stamps
+ * `gd+0x192E`) -> `ChangeFrame(2,0xd) 0x97bc8` (auto-quicksave, same
+ * call as op23 `0x8b17c`); one-frame yield, `TickMovie` 111 -> DEFAULT
+ * `0x86d30`. op111 fires NO overlay, NO credits, NO gallery.
  *
  * The death overlay is the scripted predecessor op26 (width 0, case
- * `@0x8b1fc` -> `LoadGameOver @0x80f6c`; drawn by `DrawGameOver @0x81864`;
- * `TickMovie` 26 -> `@0x870c0`, hold while `[EventMgr+0x141] != 0xFF`).
+ * `0x8b1fc` -> `LoadGameOver 0x80f6c`; drawn by `DrawGameOver 0x81864`;
+ * `TickMovie` 26 -> `0x870c0`, hold while `[EventMgr+0x141] != 0xFF`).
  * Death chunks script op26 immediately before op111 in the same chunk
  * (`[..., 26, 111(id), 72, 72, 42(1)]`, e.g. `bank:358:F3` ending 19,
  * `scene:104:F4` ending 9).
  *
- * Credits are op43 ONLY (case `@0x8b65c` -> `LoadStaff @0x83630` +
- * `DrawStaff @0x81e2c` / `KeyStaff @0x7e720` / `FreeStaff @0x7ff90`;
- * `TickMovie` 43 -> `@0x870b0`, hold while `[EventMgr+0x77c] != 0`;
+ * Credits are op43 ONLY (case `0x8b65c` -> `LoadStaff 0x83630` +
+ * `DrawStaff 0x81e2c` / `KeyStaff 0x7e720` / `FreeStaff 0x7ff90`;
+ * `TickMovie` 43 -> `0x870b0`, hold while `[EventMgr+0x77c] != 0`;
  * width 0, argless; exactly 2 corpus sites `bank:455:F0`, `bank:456:F0`).
  * Only ending 35's chunk pairs the roll with its own unlock (roll BEFORE
  * op111: `[..., 43, ..., 72, 111(35), 39]`); ending 36 splits them across
@@ -40,17 +41,17 @@
  * There is NO ending image in the catalog (asserted absent: no `image` /
  * `sprite` / `bg` key in any row). The death-overlay pixels come from the
  * evt/gameover sprite pair, NOT the scene bank (the old scene-bank
- * hypothesis is refuted): `LoadGameOver @0x80f6c` binds def `0x5ff` (1535,
+ * hypothesis is refuted): `LoadGameOver 0x80f6c` binds def `0x5ff` (1535,
  * `df1535_0`) + image `0x5db` (1499, `df1499_0`) — `mov r2,#0x5f0` /
- * `mov r3,#0x5d0` + `add 0xf/0xb @0x80f84-98`, `SP_LoadSpriteRes @0xcb094`
+ * `mov r3,#0x5d0` + `add 0xf/0xb 0x80f84-98`, `SP_LoadSpriteRes 0xcb094`
  * into `EventMgr+0x144` (`n == 1`, so the image id is the base verbatim).
- * `DrawGameOver @0x81864` paints action `[EventMgr+0x143]` (column 0..3)
- * centred via `SP_DrawSprite_Res @0xca404`, advancing
+ * `DrawGameOver 0x81864` paints action `[EventMgr+0x143]` (column 0..3)
+ * centred via `SP_DrawSprite_Res 0xca404`, advancing
  * `[EventMgr+0x184]` (frame) per call and rolling the column on
- * `SP_GetMaxFrame @0xc993c` overflow (`@0x818ec-938`); column > 3 tails to
- * `FreeGameOver @0x809a0`, which stores `0xFF` to `[EventMgr+0x141]`
- * (`@0x809b8` = the `TickMovie`-26 release) and clears `+0x143`.
- * `DrawGameOver` has no BL caller (table entry `@0x8ac8`) and reads NO
+ * `SP_GetMaxFrame 0xc993c` overflow (`0x818ec-938`); column > 3 tails to
+ * `FreeGameOver 0x809a0`, which stores `0xFF` to `[EventMgr+0x141]`
+ * (`0x809b8` = the `TickMovie`-26 release) and clears `+0x143`.
+ * `DrawGameOver` has no BL caller (table entry `0x8ac8`) and reads NO
  * df1588 catalog column and NO scene-bank image. This module never invents
  * pixels: `overlayCopy()` returns the copy + the resolved sprite binding
  * (or the host override when the wiring job supplies `sceneImageFor`).
@@ -89,68 +90,71 @@ import {
   stepRoP4Credits,
 } from './credits.js';
 
-/** Ending bank: 11 bytes, 40 ids, 2-bit MSB-first fields.
- * (`GetSwitchEnd @0x90458` -> `Get2BitSwitch @0x8fe70` over `gd+0x100`;
- * record memcpy len `0xB @0x8e2c4` into `Common+0x01`, load `@0x8d530`,
- * init clears `gd+0x100..0x10A @0x938c8-8d8`. 40 ids need
+/* Ending bank: 11 bytes, 40 ids, 2-bit MSB-first fields.
+ * (`GetSwitchEnd 0x90458` -> `Get2BitSwitch 0x8fe70` over `gd+0x100`;
+ * record memcpy len `0xB 0x8e2c4` into `Common+0x01`, load `0x8d530`,
+ * init clears `gd+0x100..0x10A 0x938c8-8d8`. 40 ids need
  * `ceil(40*2/8) = 10` bytes minimum; the 11th byte is slack (ids 40..43,
- * never set: writer guard + 40-loop bound `0x28 @0x93000`). */
+ * never set: writer guard + 40-loop bound `0x28 0x93000`). */
 export const ROP4_ENDING_BANK_BYTES = 11;
 export const ROP4_ENDING_MAX_ID = 39;
 export const ROP4_ENDING_COUNT = 40;
 export const ROP4_ENDING_BITS = 2;
 export const ROP4_ENDING_ORDER = 'msb';
 
-/** Script ops on this path. */
+/* Script ops on this path. */
 export const ROP4_GAMEOVER_OP = 26;
 export const ROP4_UNLOCK_OP = 111;
 export const ROP4_CREDITS_OP = 43;
 
-/** Death ids (0..34) hold the op26 gameover wait; gallery ids (35..39)
+/* Death ids (0..34) hold the op26 gameover wait; gallery ids (35..39)
  * run through `ColEnd` frame 8 with no gameover. */
 export const ROP4_DEATH_LAST_ID = 34;
 export const ROP4_GALLERY_FIRST_ID = 35;
 
-/** `ChangeFrame(2,0xd) @0x97bc8`: the auto-quicksave tail (same as op23). */
+/* `ChangeFrame(2,0xd) 0x97bc8`: the auto-quicksave tail (same as op23). */
 export const ROP4_QUICKSAVE_FRAME = Object.freeze([2, 0xd]);
-/** The gallery is `ColEnd` frame 8 (`CE_GetAttainmentCnt @0xd31bc`,
- * `CE_PageSet @0xd3114`, `CollectDetail::PD_SetInfo @0x5397c`) — NOT
+/* The gallery is `ColEnd` frame 8 (`CE_GetAttainmentCnt 0xd31bc`,
+ * `CE_PageSet 0xd3114`, `CollectDetail::PD_SetInfo 0x5397c`) — NOT
  * the gameover overlay. */
 export const ROP4_GALLERY_FRAME = 8;
 
-/** id 36 (`SetSwitchEnd(36,1)`) also does `strb 1,[gd+0x192E]`. */
+/* id 36 (`SetSwitchEnd(36,1)`) also does `strb 1,[gd+0x192E]`. */
 export const ROP4_FLAG192E_ID = 36;
-/** All-40 loop `@0x93000` -> `SetMissionSwitch(22,1) @0x92a48`. */
+/* All-40 loop `0x93000` -> `SetMissionSwitch(22,1) 0x92a48`. */
 export const ROP4_ALL_CLEAR_MISSION = 22;
-/** op111 body head: `SetMissionSwitch(5,1) @0x87e9c`. */
+/* op111 body head: `SetMissionSwitch(5,1) 0x87e9c`. */
 export const ROP4_UNLOCK_MISSION = 5;
 
-/** Only attested in-chunk credits+unlock pairing: ending 35
+/* Only attested in-chunk credits+unlock pairing: ending 35
  * (`bank:455:F0`: roll BEFORE op111). Ending 36 splits them across
  * chunks (credits F0, unlock F1), so its unlock chunk carries no op43. */
 export const ROP4_CREDITS_PAIRED_ID = 35;
 
-/** Tails 203/211/287/288 (ids 36..39) exceed scene banks 0..171 and room
+/* Tails 203/211/287/288 (ids 36..39) exceed scene banks 0..171 and room
  * `bgIdx` (max 148): fingerprinted, NOT named — unmapped namespace. */
 export const ROP4_GALLERY_TAIL_UNKNOWN = Object.freeze([203, 211, 287, 288]);
 
-/** Death-overlay sprite binding (`LoadGameOver @0x80f6c` immediates). */
+/* Death-overlay sprite binding (`LoadGameOver 0x80f6c` immediates). */
 export const ROP4_GAMEOVER_SPR_DEF_ID = 1535;export const ROP4_GAMEOVER_IMG_ID = 1499;
 export const ROP4_GAMEOVER_DEF_ASSET = 'df1535_0';
 export const ROP4_GAMEOVER_IMG_ASSET = 'df1499_0';
-/** Native entry points on the gameover path. */
+/* Native entry points on the gameover path. */
 export const ROP4_LOAD_GAMEOVER_ADDR = 0x80f6c;
 export const ROP4_DRAW_GAMEOVER_ADDR = 0x81864;
 export const ROP4_FREE_GAMEOVER_ADDR = 0x809a0;
-/** Live `EventMgr` counter offsets (`DrawGameOver @0x81864`). */
+/* Live `EventMgr` counter offsets (`DrawGameOver 0x81864`). */
 export const ROP4_GAMEOVER_HOLD_OFF = 0x141;
 export const ROP4_GAMEOVER_COLUMN_OFF = 0x143;
 export const ROP4_GAMEOVER_FRAME_OFF = 0x184;
-/** Last column before `FreeGameOver` (column > 3 tails `@0x81960-968`). */
+/* Last column before `FreeGameOver` (column > 3 tails `0x81960-968`). */
 export const ROP4_GAMEOVER_MAX_COLUMN = 3;
-/** Release word (`FreeGameOver @0x809b8` stores `0xFF` to `+0x141`). */
+/* Release word (`FreeGameOver 0x809b8` stores `0xFF` to `+0x141`). */
 export const ROP4_GAMEOVER_RELEASED = 0xff;
 
+/**
+ * @param {any} id
+ */
 function requireEndingId(id) {
   if (!Number.isInteger(id) || id < 0 || id > ROP4_ENDING_MAX_ID) {
     throw new RangeError(`endingId: expected 0..${ROP4_ENDING_MAX_ID}, got ${id}`);
@@ -158,8 +162,11 @@ function requireEndingId(id) {
   return id;
 }
 
-/** 2-bit MSB-first slot for one ending id: byte `id>>2`,
- * shift `2*(3-(id&3))` (spec-bank packing `@0x8fe70`). */
+/* 2-bit MSB-first slot for one ending id: byte `id>>2`,
+ * shift `2*(3-(id&3))` (spec-bank packing `0x8fe70`). */
+/**
+ * @param {any} id
+ */
 export function endingSlot(id) {
   requireEndingId(id);
   const byte = id >> 2;
@@ -167,13 +174,17 @@ export function endingSlot(id) {
   return { byte, shift, mask: 0x3 << shift };
 }
 
-/** Fresh 11-byte bank (mirrors init clear `gd+0x100..0x10A`). */
+/* Fresh 11-byte bank (mirrors init clear `gd+0x100..0x10A`). */
 export function createEndingBank() {
   return new Uint8Array(ROP4_ENDING_BANK_BYTES);
 }
 
-/** Read one 2-bit field (`GetSwitchEnd @0x90458`; cond 5 `@0x8bc88`
+/* Read one 2-bit field (`GetSwitchEnd 0x90458`; cond 5 `0x8bc88`
  * is true iff this is > 0). */
+/**
+ * @param {any} bank
+ * @param {any} id
+ */
 export function getEndingField(bank, id) {
   requireEndingId(id);
   if (!(bank instanceof Uint8Array) || bank.length !== ROP4_ENDING_BANK_BYTES) {
@@ -183,8 +194,13 @@ export function getEndingField(bank, id) {
   return (bank[byte] >> shift) & 0x3;
 }
 
-/** Write one 2-bit field (`Set2BitSwitch @0x8fe70`); ids past 39 halt
- * instead of touching a neighbour byte (native guard `@0x92f84`). */
+/* Write one 2-bit field (`Set2BitSwitch 0x8fe70`); ids past 39 halt
+ * instead of touching a neighbour byte (native guard `0x92f84`). */
+/**
+ * @param {any} bank
+ * @param {any} id
+ * @param {any} val
+ */
 export function setEndingField(bank, id, val = 1) {
   requireEndingId(id);
   if (!(bank instanceof Uint8Array) || bank.length !== ROP4_ENDING_BANK_BYTES) {
@@ -198,36 +214,50 @@ export function setEndingField(bank, id, val = 1) {
   return val;
 }
 
+/**
+ * @param {any} id
+ */
 export function isDeathEnding(id) {
   requireEndingId(id);
   return id <= ROP4_DEATH_LAST_ID;
 }
 
+/**
+ * @param {any} id
+ */
 export function isGalleryEnding(id) {
   requireEndingId(id);
   return id >= ROP4_GALLERY_FIRST_ID;
 }
 
-/** Credits roll is reachable from this unlock chunk only when the chunk
+/* Credits roll is reachable from this unlock chunk only when the chunk
  * itself carries op43 — attested for ending 35 alone. Never a generic
  * end-of-game sequence. */
+/**
+ * @param {any} endingId
+ * @param {any} chunkHasOp43
+ */
 export function creditsReachable(endingId, chunkHasOp43) {
   requireEndingId(endingId);
   return chunkHasOp43 === true && endingId === ROP4_CREDITS_PAIRED_ID;
 }
 
-/** Host-owned unlock state the wiring job supplies: the 11-byte bank
+/* Host-owned unlock state the wiring job supplies: the 11-byte bank
  * plus the side-effect cells that ride the unlock setter (VM/save
  * sibling owns the writes; this module owns their gallery display). */
 export function createUnlockState() {
   return { bank: createEndingBank(), flag192E: 0, mission5: false, mission22: false };
 }
 
-/** Apply the op111 unlock (`SetSwitchEndOn @0x93020` ->
- * `SetSwitchEnd @0x92f7c`): latch the 2-bit slot to 1, stamp
+/* Apply the op111 unlock (`SetSwitchEndOn 0x93020` ->
+ * `SetSwitchEnd 0x92f7c`): latch the 2-bit slot to 1, stamp
  * `gd+0x192E` on id 36, set mission 22 when all 40 read nonzero
- * (40-loop `@0x93000`), set mission 5 (body head `@0x87e9c`).
+ * (40-loop `0x93000`), set mission 5 (body head `0x87e9c`).
  * Returns `{ endingId, isNew, mission22, flag192E }`. */
+/**
+ * @param {any} unlockState
+ * @param {any} endingId
+ */
 export function applyUnlock(unlockState, endingId) {
   requireEndingId(endingId);
   if (!unlockState || !(unlockState.bank instanceof Uint8Array)) {
@@ -245,8 +275,11 @@ export function applyUnlock(unlockState, endingId) {
   return { endingId, isNew: was === 0, mission22: unlockState.mission22, flag192E: unlockState.flag192E };
 }
 
-/** Gallery count analogue (`CE_GetAttainmentCnt @0xd31bc`: 40-loop over
+/* Gallery count analogue (`CE_GetAttainmentCnt 0xd31bc`: 40-loop over
  * the bank). */
+/**
+ * @param {any} bank
+ */
 export function countUnlocked(bank) {
   if (!(bank instanceof Uint8Array) || bank.length !== ROP4_ENDING_BANK_BYTES) {
     throw new TypeError(`bank: expected Uint8Array(${ROP4_ENDING_BANK_BYTES}), got ${bank?.length}`);
@@ -258,14 +291,17 @@ export function countUnlocked(bank) {
   return n;
 }
 
-/** One `DrawGameOver @0x81864` pump over the live counters: `frame =
- * (frame + 1) & 0xff` is stored first (`@0x818f8-904`); when it exceeds
- * `maxFrame` (`SP_GetMaxFrame @0xc993c`, BL `@0x81914`) the column rolls
- * (`column + 1`, `frame = 0`, `@0x81920-938`). `released` is true once the
+/* One `DrawGameOver 0x81864` pump over the live counters: `frame =
+ * (frame + 1) & 0xff` is stored first (`0x818f8-904`); when it exceeds
+ * `maxFrame` (`SP_GetMaxFrame 0xc993c`, BL `0x81914`) the column rolls
+ * (`column + 1`, `frame = 0`, `0x81920-938`). `released` is true once the
  * column passes `ROP4_GAMEOVER_MAX_COLUMN` — the native tail then runs
- * `FreeGameOver @0x809a0` (`@0x81960-968`). `maxFrame` comes from the
+ * `FreeGameOver 0x809a0` (`0x81960-968`). `maxFrame` comes from the
  * sprite parse for the current column
  * (`tests/fixtures/rop4-endingscreen/gameover-columns.json`).
+ */
+/**
+ * @param {any} column
  */
 export function advanceGameOver({ column, frame, maxFrame } = {}) {
   if (!Number.isInteger(column) || column < 0) {
@@ -283,16 +319,19 @@ export function advanceGameOver({ column, frame, maxFrame } = {}) {
   return { column, frame: next, released: false };
 }
 
-/** Driver phases: gameover-hold (death only) -> credits (op43 chunk only)
+/* Driver phases: gameover-hold (death only) -> credits (op43 chunk only)
  * -> unlock -> trailing-text -> quicksave -> done (continue). */
 export const ROP4_ENDING_PHASES = Object.freeze([
   'gameover-hold', 'credits', 'unlock', 'trailing-text', 'quicksave', 'done',
 ]);
 
-/** One ending driven end to end. Standalone: no VM import; the wiring
+/* One ending driven end to end. Standalone: no VM import; the wiring
  * job feeds it the VM's `ending`/`quicksavePrompt` effects and the
  * gameover-release signal. */
 export class RoP4EndingScreen {
+  /**
+   * @param {any} endings
+   */
   constructor({ endings, sceneImageFor = null } = {}) {
     if (!Array.isArray(endings) || endings.length !== ROP4_ENDING_COUNT) {
       throw new TypeError(`endings: expected 40 catalog rows (content.json endings[]), got ${endings?.length}`);
@@ -316,9 +355,12 @@ export class RoP4EndingScreen {
     return this;
   }
 
-  /** Begin one ending. Death ids require the op26 gameover wait held
+  /* Begin one ending. Death ids require the op26 gameover wait held
    * (`gameoverInChunk`); gallery ids must not carry it. `creditsInChunk`
    * is true only when the SAME chunk carries op43 (attested: id 35). */
+  /**
+   * @param {any} endingId
+   */
   start({ endingId, gameoverInChunk = isDeathEnding(endingId), creditsInChunk = false, trailingTexts = [] } = {}) {
     requireEndingId(endingId);
     if (typeof gameoverInChunk !== 'boolean' || typeof creditsInChunk !== 'boolean') {
@@ -336,16 +378,16 @@ export class RoP4EndingScreen {
     }
     this.reset();
     this.endingId = endingId;
-    this.trailingTexts = [...trailingTexts];
+    this.trailingTexts = /** @type {any} */ ([...trailingTexts]);
     this.hasCredits = creditsInChunk;
     this.phase = gameoverInChunk ? 'gameover-hold' : (creditsInChunk ? 'credits' : 'unlock');
     return this.phase;
   }
 
-  /** Overlay copy from the df1588 row. The image is NEVER catalog data:
+  /* Overlay copy from the df1588 row. The image is NEVER catalog data:
    *  death endings paint the evt/gameover sprite (`df1535_0` + `df1499_0`,
-   *  `LoadGameOver @0x80f6c`); the column is the live `EventMgr+0x143`
-   *  action index (`DrawGameOver @0x81864`). A host resolver, when given,
+   *  `LoadGameOver 0x80f6c`); the column is the live `EventMgr+0x143`
+   *  action index (`DrawGameOver 0x81864`). A host resolver, when given,
    *  overrides the binding. */
   overlayCopy() {
     if (this.endingId === null) throw new Error('overlayCopy: start() an ending first');
@@ -377,7 +419,7 @@ export class RoP4EndingScreen {
     return this.phase === 'gameover-hold';
   }
 
-  /** Host signal for `[EventMgr+0x141] == 0xFF` (`TickMovie` 26 release). */
+  /* Host signal for `[EventMgr+0x141] == 0xFF` (`TickMovie` 26 release). */
   releaseGameover() {
     if (this.phase !== 'gameover-hold') throw new Error(`releaseGameover: no gameover held (phase=${this.phase})`);
     this.gameoverReleased = true;
@@ -385,8 +427,8 @@ export class RoP4EndingScreen {
     return this.phase;
   }
 
-  /** op43 roll (`LoadStaff @0x83630`; hold `[EventMgr+0x77c] != 0`,
-   * `TickMovie` 43 -> `@0x870b0`). Throws unless this chunk carries
+  /* op43 roll (`LoadStaff 0x83630`; hold `[EventMgr+0x77c] != 0`,
+   * `TickMovie` 43 -> `0x870b0`). Throws unless this chunk carries
    * op43 — credits are not a generic end-of-game sequence.
    *
    * No args: the address attestation only (legacy shape — kept byte-exact:
@@ -401,6 +443,9 @@ export class RoP4EndingScreen {
    * equivalent, phase -> 'unlock') or fires `releaseCredits()` (MovieSkip-43
    * instant release, phase -> 'unlock'). Returns the attestation plus the
    * roll pins `{ rows, lineCount, threshold, scrollY0 }`. */
+  /**
+   * @param {any} opts
+   */
   runCredits(opts = null) {
     if (this.endingId === null) throw new Error('runCredits: start() an ending first');
     if (!this.hasCredits || this.phase !== 'credits') {
@@ -433,11 +478,14 @@ export class RoP4EndingScreen {
     };
   }
 
-  /** Pump one DrawStaff @0x81e2c frame over the live roll: `scrollY -= step`
+  /* Pump one DrawStaff 0x81e2c frame over the live roll: `scrollY -= step`
    *  (3; 15 while 0x40000 HELD), `counter += 1`, completion at
    *  counter >= threshold tails to the FreeStaff equivalent (busy := 0,
    *  phase -> 'unlock'). A tap (`held` true for exactly one pump) yields at
    *  most one 15px frame — it never fast-forwards the remainder. */
+  /**
+   * @param {any} held
+   */
   stepCredits({ held = false } = {}) {
     if (this.phase !== 'credits' || this.credits === null) {
       throw new Error(`stepCredits: no live roll (phase=${this.phase}) — runCredits({ recordBytes, metrics }) first`);
@@ -451,7 +499,7 @@ export class RoP4EndingScreen {
     return { state, events };
   }
 
-  /** MovieSkip slot 43 @0x86968 INSTANT RELEASE: done at once, stores nothing
+  /* MovieSkip slot 43 0x86968 INSTANT RELEASE: done at once, stores nothing
    *  (staffBusy stays 1 natively; host completion models FreeStaff), phase ->
    *  'unlock'. The VM tick honors the same arm by clearing the credits wait
    *  and pumping the same chunk. */
@@ -468,7 +516,7 @@ export class RoP4EndingScreen {
     return { released, via: 'release', events };
   }
 
-  /** DrawStaff @0x81e2c plan for the live roll (black fill -> roll text at
+  /* DrawStaff 0x81e2c plan for the live roll (black fill -> roll text at
    *  s16(scrollY) -> 4 band passes with rect args as labelled fallback). */
   creditsPlan() {
     if (this.phase !== 'credits' || this.credits === null) {
@@ -477,7 +525,10 @@ export class RoP4EndingScreen {
     return describeRoP4CreditsDraw(this.credits);
   }
 
-  /** op111 unlock step (11-byte 2-bit bank + mission-22 / +0x192E sides). */
+  /* op111 unlock step (11-byte 2-bit bank + mission-22 / +0x192E sides). */
+  /**
+   * @param {any} unlockState
+   */
   unlock(unlockState) {
     if (this.phase !== 'unlock') throw new Error(`unlock: wrong phase (phase=${this.phase})`);
     this.unlocked = applyUnlock(unlockState, this.endingId);
@@ -485,27 +536,27 @@ export class RoP4EndingScreen {
     return this.unlocked;
   }
 
-  /** Trailing script text ops (72/73) + waits (16/97 tone) after the
+  /* Trailing script text ops (72/73) + waits (16/97 tone) after the
    * unlock, before the quicksave modal. */
   completeText() {
     if (this.phase !== 'trailing-text') throw new Error(`completeText: wrong phase (phase=${this.phase})`);
     const texts = this.trailingTexts;
-    this.trailingTexts = [];
+    this.trailingTexts = /** @type {any} */ ([]);
     this.phase = 'quicksave';
     return texts;
   }
 
-  /** `ChangeFrame(2,0xd)`: mounts the quicksave modal (same as op23). */
+  /* `ChangeFrame(2,0xd)`: mounts the quicksave modal (same as op23). */
   quicksave() {
     if (this.phase !== 'quicksave') throw new Error(`quicksave: wrong phase (phase=${this.phase})`);
     this.quicksaveShown = true;
     return { type: 'quicksavePrompt', endingId: this.endingId, frame: [...ROP4_QUICKSAVE_FRAME] };
   }
 
-  /** Dismiss the modal -> continue. The dismiss routes to NEITHER title NOR
+  /* Dismiss the modal -> continue. The dismiss routes to NEITHER title NOR
    * gallery (no such call exists on the QuickSave path): back to the owning
    * scene. The chunk then runs on; when it closes with op39 its script end
-   * returns to the title menu (TickEvent @0x89480, P4-C08, outside this screen). */
+   * returns to the title menu (TickEvent 0x89480, P4-C08, outside this screen). */
   dismissQuicksave() {
     if (this.phase !== 'quicksave' || !this.quicksaveShown) {
       throw new Error(`dismissQuicksave: no quicksave modal shown (phase=${this.phase})`);
@@ -519,9 +570,9 @@ export class RoP4EndingScreen {
     return { route: 'continue', to: 'owning-scene', toTitle: false, toGallery: false, endingId: this.endingId };
   }
 
-  /** Gallery adapter: `ColEnd` frame 8 reads the 11-byte bank through
+  /* Gallery adapter: `ColEnd` frame 8 reads the 11-byte bank through
    * the runtime `+0 cat` tabs (1 = cat0 deaths, 2 = cat{2,3},
-   * 3 = cat1 clears). Tabs need the RUNTIME row (`Set_Ending @0x4ea78`
+   * 3 = cat1 clears). Tabs need the RUNTIME row (`Set_Ending 0x4ea78`
    * stride `0x18`), not the catalog `category` column — do not join on
    * them. Count served from the bank; cells/tabs stay host-owned. */
   gallery() {

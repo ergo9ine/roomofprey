@@ -1,5 +1,6 @@
+// @ts-check
 /**
- * MiniGame body 7 / 8 / 9: the keypad (MiniGame_KeyPad* @0xacb44-0xb00b0, touch arm @0xb1e14).
+ * MiniGame body 7 / 8 / 9: the keypad (MiniGame_KeyPad* 0xacb44-0xb00b0, touch arm 0xb1e14).
  * State: +0xfb key flash frame (-1 idle), +0xfc key image cell, +0xfd pending key code (-1 none), +0xfe last wheel
  * key, +0xff mode (0 digit pad, 1 multi-tap wheel), +0x100 answer length, +0x101 answer (0x14, -1 filled),
  * +0x115 typed text (0x14, -1 filled), +0x129 tap count, +0x12a typed index, +0x12b phase (0 boot, 1 input,
@@ -10,9 +11,19 @@ import { ROD } from './rodata.js';
 import { applyRoP4Patch } from '../patches/policy.js';
 
 export const SWITCH_ANSWERS = ROD.keypadAnswers;
+/**
+ * @param {any} str
+ * @returns {any}
+ */
 const bytesOf = (str) => (typeof str === 'string' ? Array.from(str, (c) => c.charCodeAt(0) & 0xff) : Array.from(str ?? []));
 
-/** MiniGame_KeyPadSetting @0xae370. */
+/** MiniGame_KeyPadSetting 0xae370. */
+/**
+ * @param {any} mg
+ * @param {any} mode
+ * @param {any} str
+ * @returns {any}
+ */
 export function setting(mg, mode, str) {
   const m = mg.m;
   m.fill(0x101, 0x14, 0xff);
@@ -23,7 +34,12 @@ export function setting(mg, mode, str) {
   for (let i = 0; i < s8(b.length); i += 1) m.w8(0x101 + i, b[i]);
 }
 
-/** MiniGame_KeyPadInitialize @0xae3d8. */
+/** MiniGame_KeyPadInitialize 0xae3d8. */
+/**
+ * @param {any} mg
+ * @param {any} str
+ * @returns {any}
+ */
 export function initialize(mg, str) {
   const m = mg.m;
   m.w8(0x12a, 0); m.w8(0xfe, 0xff); m.w8(0xfb, 0xff); m.w8(0x129, 0); m.w8(0xfd, 0xff);
@@ -32,7 +48,11 @@ export function initialize(mg, str) {
   m.w8(0x12b, 0);
 }
 
-/** The keypad arm of MiniGame_CheckResult @0xac970: the first [+0x100] typed chars equal the answer. */
+/** The keypad arm of MiniGame_CheckResult 0xac970: the first [+0x100] typed chars equal the answer. */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
 export function checkResult(mg) {
   const m = mg.m;
   const len = m.s8(0x100);
@@ -41,7 +61,12 @@ export function checkResult(mg) {
   return 1;
 }
 
-/** MiniGame_KeyPadInputChar @0xacb44. */
+/** MiniGame_KeyPadInputChar 0xacb44. */
+/**
+ * @param {any} mg
+ * @param {any} ch
+ * @returns {any}
+ */
 export function inputChar(mg, ch) {
   const m = mg.m;
   ch = s8(ch);
@@ -86,7 +111,12 @@ const KEY_CELLS = new Map([
   [0x800, [3, 4]], [0x80, [0xa, 0]], [0x100, [0, 1]], [0x10000, [8, 9]], [0x20000, [9, 0xb]], [0x40000, [0xb, 0xc]],
 ]);
 
-/** MiniGame_KeyPadKeyProc @0xad3ec. */
+/** MiniGame_KeyPadKeyProc 0xad3ec. */
+/**
+ * @param {any} mg
+ * @param {any} key
+ * @returns {any}
+ */
 export function keyProc(mg, key) {
   const m = mg.m;
   const env = mg.env;
@@ -101,7 +131,11 @@ export function keyProc(mg, key) {
   if (key === 0x80000) env.playSound(0x656, 1, 0);
 }
 
-/** MiniGame_KeyPadProcess @0xaff58. */
+/** MiniGame_KeyPadProcess 0xaff58. */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
 export function process(mg) {
   const m = mg.m;
   switch (m.s8(0x12b)) {
@@ -143,7 +177,11 @@ export function process(mg) {
   }
 }
 
-/** The checkTouchPoint arm @0xb1e14: the 3x4 pad around the centre (the centre is the GameFrame one in game, else the half screen). */
+/** The checkTouchPoint arm 0xb1e14: the 3x4 pad around the centre (the centre is the GameFrame one in game, else the half screen). */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
 export function touch(mg) {
   const env = mg.env;
   const m = mg.m;
@@ -173,7 +211,12 @@ export function touch(mg) {
   return done();
 }
 
-/** MiniGame_KeyPadRender @0xaf688. */
+/** MiniGame_KeyPadRender 0xaf688. */
+/**
+ * @param {any} mg
+ * @param {any} g
+ * @returns {any}
+ */
 export function render(mg, g) {
   const m = mg.m;
   const env = mg.env;

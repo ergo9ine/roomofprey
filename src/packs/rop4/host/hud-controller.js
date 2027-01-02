@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack 4 in-game HUD controller: the GameFrame side bar / system menu seam,
  * the Inventory frame seam, the collect-popup drain, and the native-period
@@ -26,6 +27,7 @@ export function createRop4HudController(host) {
   installHudLoop(host);
 }
 
+/** @param {any} host @returns {any} */
 function installHudCells(host) {
   host.cursorCells = () => {
     const g = host.rop4Boot?.session?.game ?? null;
@@ -39,23 +41,23 @@ function installHudCells(host) {
     };
   };
 
-  host.cursorApply = (c) => {
+  host.cursorApply = /** @param {any} c @returns {any} */ (c) => {
     const g = host.rop4Boot?.session?.game;
     if (!g) return;
     if (c.type !== 2) g.cursorType = c.type;
     g.cursorItem4 = c.item;
   };
 
-  host.collectBytes = (text) => {
+  host.collectBytes = /** @param {any} text @returns {any} */ (text) => {
     host.cp949 ??= createCp949Encoder(getNativeMxFont());
     return host.cp949(String(text ?? ''));
   };
 
   host.createHudGf = () => {
     const gf = {
-      cGByte: (o) => (o === 9 ? host.hudCg9 : o === 0xf ? ((host.rop4Boot?.session?.game?.contextFlag ?? 0) & 0xff) : 0),
-      cGSet: (o, v) => { if (o === 9) host.hudCg9 = v & 0xff; },
-      gd: (o) => {
+      cGByte: /** @param {any} o @returns {any} */ (o) => (o === 9 ? host.hudCg9 : o === 0xf ? ((host.rop4Boot?.session?.game?.contextFlag ?? 0) & 0xff) : 0),
+      cGSet: /** @param {any} o @param {any} v @returns {any} */ (o, v) => { if (o === 9) host.hudCg9 = v & 0xff; },
+      gd: /** @param {any} o @returns {any} */ (o) => {
         const g = host.rop4Boot?.session?.game ?? null;
         if (!g) return 0;
         if (o === 0) return (g.heroChar ?? 0) & 0xff;
@@ -65,7 +67,7 @@ function installHudCells(host) {
         if (o === 0x192b) return (g.counterBytes4?.[ROP4_COUNTER_MENU.index] ?? 0) & 0xff;
         return 0;
       },
-      gdSet: (o, v) => {
+      gdSet: /** @param {any} o @param {any} v @returns {any} */ (o, v) => {
         const g = host.rop4Boot?.session?.game;
         if (!g) return;
         if (o === 0x1855) g.contextByte = ((v & 0xff) << 24) >> 24;
@@ -75,7 +77,7 @@ function installHudCells(host) {
         isItemCursor: () => isItemCursor4(host.cursorCells()),
         itemIdx: () => host.cursorCells().item,
         setShow() {}, checkObject() {},
-        changeCursor: (dir) => { const c = host.cursorCells(); changeCursor4(c, dir); host.cursorApply(c); },
+        changeCursor: /** @param {any} dir @returns {any} */ (dir) => { const c = host.cursorCells(); changeCursor4(c, dir); host.cursorApply(c); },
         changeHandCursor: () => { const c = host.cursorCells(); changeHandCursor4(c); host.cursorApply(c); },
       },
       timerPause() {}, insTimerPause() {}, allTimerPause() {},
@@ -87,7 +89,7 @@ function installHudCells(host) {
         const g = host.rop4Boot?.session?.game;
         return !g || ((g.contextByte ?? g.heroChar ?? 0) << 24 >> 24) === ((g.heroChar ?? 0) << 24 >> 24);
       },
-      haveItem: (i) => (host.rop4Boot?.session?.game?.itemSlots ?? []).includes(i),
+      haveItem: /** @param {any} i @returns {any} */ (i) => (host.rop4Boot?.session?.game?.itemSlots ?? []).includes(i),
       timerHud: () => {
         const s = host.rop4Boot?.session;
         const t = s?.game?.insTimer4 ?? null;
@@ -99,7 +101,7 @@ function installHudCells(host) {
         return host.collectBytes(host.content.chars?.[(g?.contextByte ?? g?.heroChar ?? 0) & 0xff]?.name);
       },
       skipping: () => host.rop4Boot?.session?.skipping === true,
-      collectStrings: (kind, id) => {
+      collectStrings: /** @param {any} kind @param {any} id @returns {any} */ (kind, id) => {
         switch (kind) {
           case 0: return { name: host.collectBytes(host.content.items?.[id]?.name) };
           case 1: return { char: host.collectBytes(host.content.chars?.[Math.trunc(id / 10)]?.name), profile: host.collectBytes(host.content.profiles?.[id]?.subject) };
@@ -112,13 +114,13 @@ function installHudCells(host) {
         const entry = scenarioEntryOf(host.rop4Boot?.scenario, host.rop4Boot?.currentSceneId);
         return Number.isInteger(entry) ? (host.content?.rooms?.[entry]?.episode ?? 0) : 0;
       },
-      setMissionSwitch: (i, v) => { host.rop4Boot?.session?.setMissionSwitch4?.(i, v); },
+      setMissionSwitch: /** @param {any} i @param {any} v @returns {any} */ (i, v) => { host.rop4Boot?.session?.setMissionSwitch4?.(i, v); },
       playGameBgMusic: () => {
         const last = host.rop4Boot?.audioHost?.lastRequestedBgm;
         return Number.isInteger(last) && last >= 0 && last <= 0x15 ? last : -1;
       },
       stopSound: () => { host.frontMount?.fe?.host.stopSound(); },
-      checkAndDoEvent: (_trigger, eventId) => { void host.hudDoEvent(eventId); },
+      checkAndDoEvent: /** @param {any} _trigger @param {any} eventId @returns {any} */ (_trigger, eventId) => { void host.hudDoEvent(eventId); },
     };
     host.hudGf = gf;
     return gf;
@@ -126,6 +128,7 @@ function installHudCells(host) {
 
 }
 
+/** @param {any} host @returns {any} */
 function installHudInventory(host) {
   host.createInventorySeam = () => {
     host.invCells = createLiveInvCells(() => host.rop4Boot?.session?.game ?? null, () => host.rop4Cursor?.blk ?? null);
@@ -136,7 +139,7 @@ function installHudInventory(host) {
       gdCells: host.invCells.gdCells,
       camera: () => host.hudGf.camera(),
       skipping: () => host.hudGf.skipping(),
-      playSound: (...a) => host.frontMount?.fe?.host.playSound(...a),
+      playSound: /** @param {any} a @returns {any} */ (...a) => host.frontMount?.fe?.host.playSound(...a),
       hooks: {
         checkEventValue: () => host.rop4Boot?.session?.eventWouldFire?.(2) ?? false,
         playGameBgMusic: () => host.hudGf.playGameBgMusic(),
@@ -148,6 +151,7 @@ function installHudInventory(host) {
 
 }
 
+/** @param {any} host @returns {any} */
 function installHudState(host) {
   host.hudBlocked = () => {
     const d = host.canvas.dataset;
@@ -176,14 +180,14 @@ function installHudState(host) {
     return null;
   };
 
-  host.hudPublishRects = (hud) => {
+  host.hudPublishRects = /** @param {any} hud @returns {any} */ (hud) => {
     const d = host.canvas.dataset;
     if (!hud || (hud.state !== 3 && hud.state !== 4)) {
       if (d.rop4HudRects !== undefined) delete d.rop4HudRects;
       host.hudRectSig = '';
       return;
     }
-    const rect = (i, j = 0) => { try { return { ...hud.ui.collisionRect(i, j) }; } catch { return null; } };
+    const rect = /** @param {any} i @param {any} j @returns {any} */ (i, j = 0) => { try { return { ...hud.ui.collisionRect(i, j) }; } catch { return null; } };
     const out = hud.state === 4
       ? { state: 4, rows: [0, 1, 2, 3].map((j) => rect(0xd, j)), back: rect(0x11) }
       : { state: 3, buttons: Object.fromEntries([4, 5, 6, 7, 8, 9, 10, 11, 12].map((i) => [i, rect(i)])) };
@@ -191,7 +195,7 @@ function installHudState(host) {
     if (sig !== host.hudRectSig) { host.hudRectSig = sig; d.rop4HudRects = sig; }
   };
 
-  host.hudPublish = (hud) => {
+  host.hudPublish = /** @param {any} hud @returns {any} */ (hud) => {
     const d = host.canvas.dataset;
     if (hud && hud.state === 4) {
       // SelectMenu(6, 1) tail: StopSound + AllTimerPause(1) @0x91d88 (the state-4 entry).
@@ -202,22 +206,23 @@ function installHudState(host) {
     }
     if (hud && hud.lock) d.rop4MenuLock = hud.lockStr?.id === 12 ? 'menu:@0x95228' : 'save:@0x95228';
     else delete d.rop4MenuLock;
-    const card = hud?.collect?.ch?.find((c) => c.active) ?? null;
+    const card = hud?.collect?.ch?.find(/** @param {any} c @returns {any} */ (c) => c.active) ?? null;
     if (card) d.rop4CollectPopup = `${card.cls}:${card.idx}`;
     else if (d.rop4CollectPopup !== undefined) delete d.rop4CollectPopup;
     host.hudPublishRects(hud);
   };
 
-  host.collectDrain = (hud) => {
+  host.collectDrain = /** @param {any} hud @returns {any} */ (hud) => {
     const q = host.rop4Boot?.session?.collectPopups4;
     if (!Array.isArray(q) || q.length === 0) return;
     for (const e of q.splice(0)) {
-      try { hud.collect.set(e.kind, e.id); } catch (error) { host.canvas.dataset.rop4TapError = `collect-popup:${String(error?.message ?? error).slice(0, 200)}`; }
+      try { hud.collect.set(e.kind, e.id); } catch (error) { host.canvas.dataset.rop4TapError = `collect-popup:${String((/** @type {any} */ (error))?.message ?? error).slice(0, 200)}`; }
     }
   };
 
 }
 
+/** @param {any} host @returns {any} */
 function installHudPump(host) {
   host.hudTick = (fromPause = false) => {
     if (!host.gate.isCurrent(host.token) || !host.rop4Boot) {
@@ -270,8 +275,9 @@ function installHudPump(host) {
 
 }
 
+/** @param {any} host @returns {any} */
 function installHudInput(host) {
-  host.hudPaintTail = (ctx) => {
+  host.hudPaintTail = /** @param {any} ctx @returns {any} */ (ctx) => {
     if (host.hudOps === null || !host.frontMount.hud.live) return;
     const hud = host.frontMount.hud.frame;
     if (hud.state !== 2 && hud.state !== 3 && hud.state !== 4) return;
@@ -284,7 +290,7 @@ function installHudInput(host) {
     ctx.putImageData(img, 0, 0);
   };
 
-  host.hudInput = (kind, x, y) => {
+  host.hudInput = /** @param {any} kind @param {any} x @param {any} y @returns {any} */ (kind, x, y) => {
     if (kind === 'press') {
       const hud = host.hudSync();
       if (!hud) return false;
@@ -325,7 +331,7 @@ function installHudInput(host) {
     void host.repaintFrame();
   };
 
-  host.hudDoEvent = async (eventId) => {
+  host.hudDoEvent = /** @param {any} eventId @returns {Promise<any>} */ async (eventId) => {
     const session = host.rop4Boot?.session;
     if (!session || session.wait !== null || (session.funcQueue?.length ?? 0) > 0) return;
     if (session.dispatchDynamicEvent(255, eventId)) {
@@ -343,6 +349,7 @@ function installHudInput(host) {
 
 }
 
+/** @param {any} host @returns {any} */
 function installHudLoop(host) {
   function rop4HudTick() {
     try { host.hudTick(); } catch { /* expected: the HUD pump never breaks the host */ }
@@ -350,7 +357,7 @@ function installHudLoop(host) {
   host.hudLoop = createDynamicIntervalLoop({
     getPeriodMs: () => host.pumpPeriodNow(),
     setIntervalFn: (callback, periodMs) => {
-      const handle = setInterval(callback, periodMs);
+      const handle = /** @type {any} */ (setInterval(callback, periodMs));
       if (handle && typeof handle.unref === 'function') handle.unref();
       return handle;
     },

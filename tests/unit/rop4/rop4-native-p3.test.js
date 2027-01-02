@@ -2541,7 +2541,7 @@ test('mount: title row 2 lands on the native Option frame (and rows 1/4 are buil
   // The title row 2 -> Option (2,27) and the screen itself are the ported native frames now (frames/menu.js SelectMenu @0xac150,
   // frames/option.js replayed by tests/rop4-parity-ui-option.test.js); the page persists the 11-byte record the frame saves
   // (FS_SaveOptionData request) through the boot.js byte adapter / profile lane.
-  assert.match(app, /optionsWrite: \(bytes\) => host\.optionsWrite\(bytes\)/, 'FS_SaveOptionData requests persist through host.optionsWrite');
+  assert.match(app, /optionsWrite: (?:\/\*\* @param \{any\} bytes @returns \{any\} \*\/ )?\(bytes\) => host\.optionsWrite\(bytes\)/, 'FS_SaveOptionData requests persist through host.optionsWrite');
   assert.match(storage, /host\.rop4Boot\.setOptions\(host\.optionsBytes\)[\s\S]*?host\.rop4Boot\.saveOptionsProfile\(host\.storageOf\(\)\)/, 'persistence rides the boot.js byte adapter (getOptions/setOptions/saveOptionsProfile) when a scene boot is live');
   assert.match(storage, /saveRoP4Profile\(storage, \{ endings, options: \[\.\.\.host\.optionsBytes\] \}\)/, 'at the title the row persists through the profile lane (FS_SaveOptionData @0x8e398 counterpart)');
   // In-game options entry: the audit H3 blocker `state4-system-menu-

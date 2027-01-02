@@ -974,11 +974,12 @@ test('QuickSave mode 0 is refused under the save lock, every other mode ignores 
   // rop4QuickSaveBegin (QuickSave::Init) checks gd+0x187b via rop4QuickSaveRefused and gates ROP4_COUNTER_SAVE under rop4PatchPolicy (ROP4-B32)
   assert.equal(rop4QuickSaveShouldBumpCounter(0, 1, STRICT_ORIGINAL_ROP4_POLICY), true);
   const bridge = fs.readFileSync(new URL('src/packs/rop4/host/storage-bridge.js', ROOT), 'utf8');
-  const begin = bridge.slice(bridge.indexOf('host.quickSaveBegin = async ('), bridge.indexOf('host.quickSaveMount = async ('));
+  const beginStart = bridge.search(/host\.quickSaveBegin = (?:\/\*\*[\s\S]*?\*\/ )?async \(/);
+  const begin = bridge.slice(beginStart, bridge.indexOf('host.quickSaveMount = async (', beginStart));
   assert.match(begin, /rop4QuickSaveRefused\(mode,\s*lockByte\)/);
   assert.match(begin, /rop4QuickSaveShouldBumpCounter\(mode,\s*lockByte,\s*host\.rop4PatchPolicy\)/);
   assert.ok(begin.indexOf('bumpCounter4(ROP4_COUNTER_SAVE)') > -1 && begin.indexOf('bumpCounter4(ROP4_COUNTER_SAVE)') < begin.indexOf('createRoP4QuickSave('));
-  assert.match(begin, /createRoP4QuickSave\(\{ mode, optAnim, noSave, slot, maxFrames: frames, perform \}\)/);
+  assert.match(begin, /createRoP4QuickSave\((?:\/\*\* @type \{any\} \*\/ \()?\{ mode, optAnim, noSave, slot, maxFrames: frames, perform \}\)?\)/);
 });
 
 const memStorage = () => {

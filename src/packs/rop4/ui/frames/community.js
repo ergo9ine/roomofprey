@@ -1,4 +1,5 @@
-/** Pack-4 Community23 / scene22. Native Community @0x55030..0x57750.
+// @ts-check
+/** Pack-4 Community23 / scene22. Native Community 0x55030..0x57750.
  * The shared local service supplies actual records; absent native rows stay blank.
  */
 import { BaseFrame } from '../framehost.js';
@@ -6,11 +7,11 @@ import { BigPopup } from '../bigpopup.js';
 import { Menu } from '../menu.js';
 import { NO_RECORD } from '../../core/minigames/synchro.js';
 
-const s8 = v => (v & 0xff) << 24 >> 24;
+const s8 = (/** @type {any} */ v) => (v & 0xff) << 24 >> 24;
 const NO_MINI_TIME = 359999000; // native Network mini sentinel
 
 // User-supplied names and the local-service notice retain SDKString encoding.
-function sdkString(value) {
+function sdkString(/** @type {any} */ value) {
   const str = String(value);
   let hex = '';
   for (let i = 0; i < str.length; i += 1) {
@@ -21,7 +22,7 @@ function sdkString(value) {
 }
 
 export class Community extends BaseFrame {
-  constructor(host, id) { // @0x576f8
+  constructor(/** @type {any} */ host, /** @type {any} */ id) { // 0x576f8
     super(host, id);
     this.state = 0;
     this.popupFlag = false;
@@ -32,10 +33,10 @@ export class Community extends BaseFrame {
     this.pressed = -1;
     this.menu = new Menu();
     this.pop = new BigPopup(host);
-    this.ranks = { mini: [], total: [] };
-    this.submitted = { mini: null, total: null };
+    this.ranks = /** @type {any} */ ({ mini: [], total: [] });
+    this.submitted = /** @type {any} */ ({ mini: null, total: null });
   }
-  init() { // @0x57470
+  init() { // 0x57470
     this.menu.setMenu(1, 2, 2);
     this.menu.setPage(2);
     this.menu.closeMenu();
@@ -47,22 +48,22 @@ export class Community extends BaseFrame {
     if (this.host.cVar.c8 === 26) {
       this.submitted.mini = this.host.network.rankingSubmission('mini');
       this.UI_SetComponentAction(1, 11, false);
-      this.UI_SetComponentAction(3, 0, false); // @0x57610: native mini entry leaves 10 inactive
+      this.UI_SetComponentAction(3, 0, false); // 0x57610: native mini entry leaves 10 inactive
       this.setCommunityState(2);
     } else if (this.host.options[10] === 1) this.UI_SetComponentAction(1, 13, false);
     else this.showShell();
   }
   showShell() { this.UI_SetComponentAction(1, 11, false); this.setCommunityState(0); }
-  free() { // @0x57404
+  free() { // 0x57404
     this.host.network.cancel(this);
     this.pop.freePop();
     for (const chunk of [3, 5, 6]) this.host.freeTextChunk?.(chunk);
     if (this.host.cGVar.community === this) this.host.cGVar.community = null;
   }
-  keyPressed() {} // @0x5507c
-  keyReleased() {} // @0x55080
-  preRender(g) { g.setColor(0xff000000); g.fillRect(0, 0, g.width, g.height); } // @0x55030
-  setCommunityState(state) { // @0x552cc: panel motion is independent
+  keyPressed() {} // 0x5507c
+  keyReleased() {} // 0x55080
+  preRender(/** @type {any} */ g) { g.setColor(0xff000000); g.fillRect(0, 0, g.width, g.height); } // 0x55030
+  setCommunityState(/** @type {any} */ state) { // 0x552cc: panel motion is independent
     this.state = s8(state);
     if (state === 0) {
       for (const i of [4, 5, 10]) this.UI_SetComponentActivated(i, true);
@@ -77,44 +78,44 @@ export class Community extends BaseFrame {
       this.UI_SetComponentAction(6, state - 1, false);
     } else if (state === 3 || state === 4) this.selected = false;
   }
-  setPopupState(on) { this.popupFlag = !!on; } // @0x5508c
-  getPopupState() { return this.popupFlag; } // @0x55094
-  setBackScreenFlag(on) { this.backScreenFlag = !!on; } // @0x55140
-  rankFeed(board, rows) {
-    this.ranks[board] = rows.map(row => ({ ...row }));
+  setPopupState(/** @type {any} */ on) { this.popupFlag = !!on; } // 0x5508c
+  getPopupState() { return this.popupFlag; } // 0x55094
+  setBackScreenFlag(/** @type {any} */ on) { this.backScreenFlag = !!on; } // 0x55140
+  rankFeed(/** @type {any} */ board, /** @type {any} */ rows) {
+    this.ranks[board] = rows.map((/** @type {any} */ row) => ({ ...row }));
     if (this.state === (board === 'total' ? 1 : 2)) this.UI_SetComponentActivated(9, this.ownRecord(board) !== -1);
   }
-  setConnectState(state) { // callback @0xb8e5c calls SetPopupState @0x5508c
+  setConnectState(/** @type {any} */ state) { // callback 0xb8e5c calls SetPopupState 0x5508c
     this.connectState = state;
     this.setPopupState(state);
   }
-  rankConnectFailPopup() { // @0x55250: does not open the +0x88 popup gate
+  rankConnectFailPopup() { // 0x55250: does not open the +0x88 popup gate
     this.rankFailed = true;
     this.connecting = false;
     this.openPopup(2, 240, 1, -30);
   }
-  openPopup(state, textId, mode, dy) {
+  openPopup(/** @type {any} */ state, /** @type {any} */ textId, /** @type {any} */ mode, /** @type {any} */ dy) {
     this.popupState = state;
     const { width, height } = this.host.gfx;
     this.pop.initPop(width >> 1, height >> 1, 0, dy, textId, mode, -1, 0);
-    // Native text241 (@0x55c7c/@0x55894) is kept verbatim; only server results are local.
+    // Native text241 (0x55c7c/0x55894) is kept verbatim; only server results are local.
   }
-  touchProc() { // @0x55ebc
+  touchProc() { // 0x55ebc
     if (!this.popupFlag) return;
     const result = this.pop.touchProc();
     if (result !== -1) this.selectPop(result);
   }
-  process() { // @0x573bc
+  process() { // 0x573bc
     if (this.popupFlag && this.connecting) this.host.network.checkConnTime();
   }
-  resume() { // @0x554dc
+  resume() { // 0x554dc
     this.setPopupState(false);
     if (this.state === 3 || this.state === 4) this.setCommunityState(0);
   }
-  totalRecord() { // SelectPop @0x55a10..0x55b1c / CompareSlot @0x5509c
+  totalRecord() { // SelectPop 0x55a10..0x55b1c / CompareSlot 0x5509c
     const h = this.host;
     h.fs?.loadCommonDGameData?.();
-    let best = null;
+    let best = /** @type {any} */ (null);
     for (let slot = 0; slot < 3; slot += 1) {
       if (!h.fs?.isExistDGData?.(slot)) continue;
       h.fs.loadSlotData(slot);
@@ -128,14 +129,14 @@ export class Community extends BaseFrame {
         || (record.allClear === best.allClear && record.playTimeMs < best.playTimeMs)) best = record;
     }
     if (!best) return null; // do not record native initialization sentinels as scores
-    // @0x55e70..0x55e7c reads gd+0x192a, the Common record's completion byte.
+    // 0x55e70..0x55e7c reads gd+0x192a, the Common record's completion byte.
     return { ...best, completion: s8(h.services.commonRecord()[0]) };
   }
-  requestBoard() { // SelectPop @0x55cdc..0x55da0
+  requestBoard() { // SelectPop 0x55cdc..0x55da0
     const h = this.host;
     const board = this.state === 1 ? 'total' : 'mini';
     h.network.clearRankingSubmission(board);
-    let record = null;
+    let record = /** @type {any} */ (null);
     if (board === 'total') {
       record = this.totalRecord();
       if (record) h.network.setMyData(record.playTimeMs, record.completion, record.allClear);
@@ -155,7 +156,7 @@ export class Community extends BaseFrame {
     this.connectAt = h.now();
     this.pendingReply = h.network.connect(board === 'total' ? 0 : 1, this);
   }
-  selectPop(button) { // @0x559c8
+  selectPop(/** @type {any} */ button) { // 0x559c8
     if (this.connecting) return;
     if (this.popupState === 0) {
       if (button === 0) this.openPopup(1, 241, 0, -40);
@@ -177,24 +178,24 @@ export class Community extends BaseFrame {
     if (this.host.options[10] === 1) {
       for (const i of [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15]) this.UI_SetComponentActivated(i, false);
       this.UI_SetComponentAction(1, 14, false);
-    } else this.host.changeFrame(3, 0); // @0x55644
+    } else this.host.changeFrame(3, 0); // 0x55644
   }
-  uiOnSpriteEndFrame(i, action) { // @0x5546c
+  uiOnSpriteEndFrame(/** @type {any} */ i, /** @type {any} */ action) { // 0x5546c
     if (i === 1 && action === 13) this.showShell();
     else if (i === 1 && action === 14) this.host.changeFrame(3, 0);
     else if (i === 3 && action === 1) this.UI_SetComponentAction(3, 0, false);
   }
-  onPressedComponent(i, j = 0) { // @0x55168
+  onPressedComponent(/** @type {any} */ i, /** @type {any} */ j = 0) { // 0x55168
     if (this.popupFlag) return;
     if (i === 3 || i === 10) this.UI_SetComponentAction(i, 1, false);
     else if (i === 5 && j <= 1) this.UI_SetComponentAction(5,
       j + (j === this.menu.getCurSel() && this.selected ? 12 : 10), false);
     this.pressed = i;
   }
-  onDraggedComponent() { // @0x55148
+  onDraggedComponent() { // 0x55148
     if (this.pressed === 3 || this.pressed === 10) this.UI_SetComponentAction(this.pressed, 0, false);
   }
-  onReleasedComponent(i, j = 0) { // @0x554f8
+  onReleasedComponent(/** @type {any} */ i, /** @type {any} */ j = 0) { // 0x554f8
     if (this.popupFlag) return;
     let sound = 0x652;
     if (i === 5) {
@@ -222,11 +223,12 @@ export class Community extends BaseFrame {
     this.host.playSound(sound, 1, 0);
     this.host.touchInitAll();
   }
-  drawString(id, x, y, w, mode = 1, fg = 0x222222, bg = 0xcbc4ba) {
+  drawString(/** @type {any[]} */ ...args) {
+    const [id, x, y, w, mode = 1, fg = 0x222222, bg = 0xcbc4ba] = args;
     const str = this.host.strings.get(id);
     this.host.text.drawSDKString(x, y, w, str, 0, 0, str.n, mode, fg, bg, 1, 0, 0);
   }
-  drawValue(value, x, y, mode = 1, fg = 0x260b00, bg = 0x645a4e) {
+  drawValue(/** @type {any} */ value, /** @type {any} */ x, /** @type {any} */ y, /** @type {any} */ mode = 1, /** @type {any} */ fg = 0x260b00, /** @type {any} */ bg = 0x645a4e) {
     const valueText = String(value);
     if (/^[\x20-\x7e]*$/.test(valueText)) {
       this.host.text.setColor(fg);
@@ -237,26 +239,26 @@ export class Community extends BaseFrame {
     const str = sdkString(value);
     this.host.text.drawSDKString(x, y, this.host.gfx.width, str, 0, 0, str.n, mode, fg, bg, 1, 0, 0);
   }
-  getRankTime(ms) { // @0x558d0, UM_ITOA @0xd292c; no hundredths
+  getRankTime(/** @type {any} */ ms) { // 0x558d0, UM_ITOA 0xd292c; no hundredths
     const sec = Math.trunc(ms / 1000);
     return [Math.trunc(sec / 3600), Math.trunc(sec / 60) % 60, sec % 60]
-      .map(v => String(Math.max(0, v)).padStart(2, '0')).join(':');
+      .map(/** @type {any} */ v => String(Math.max(0, v)).padStart(2, '0')).join(':');
   }
-  ownRecord(board) {
+  ownRecord(/** @type {any} */ board) {
     const own = this.submitted[board];
     if (!own) return -1;
     const fields = board === 'mini' ? ['round', 'timeMs'] : ['playTimeMs', 'completion', 'allClear'];
-    return this.ranks[board].findIndex(row => fields.every(field => row[field] === own[field]));
+    return this.ranks[board].findIndex((/** @type {any} */ row) => fields.every((/** @type {any} */ field) => row[field] === own[field]));
   }
-  drawMiniGameRank(g) { // @0x55f3c: top3 and own index0; no native scrolling
+  drawMiniGameRank(/** @type {any} */ g) { // 0x55f3c: top3 and own index0; no native scrolling
     const cx = g.width >> 1; const cy = g.height >> 1;
-    const drawRecord = (row, stageX, y, timeY, mark) => {
+    const drawRecord = (/** @type {any} */ row, /** @type {any} */ stageX, /** @type {any} */ y, /** @type {any} */ timeY, /** @type {any} */ mark) => {
       if (row.round > 14) this.UI_DrawSingleComponent(g, mark);
       else this.drawValue(`${row.round} Stage`, stageX, y);
       if (row.timeMs == null || row.timeMs === NO_MINI_TIME) this.drawString(99, cx + 68, timeY, 160, 1, 0x260b00, 0x645a4e);
       else this.drawValue(this.getRankTime(row.timeMs), cx + 68, timeY);
     };
-    this.ranks.mini.slice(0, 3).forEach((row, i) => {
+    this.ranks.mini.slice(0, 3).forEach((/** @type {any} */ row, /** @type {any} */ i) => {
       const y = cy - 27 + i * 20;
       this.drawString(93 + i, cx - 71, y, 160);
       if (row.name) this.drawValue(row.name, cx - 28, y);
@@ -273,14 +275,14 @@ export class Community extends BaseFrame {
       else this.drawValue(this.getRankTime(row.timeMs), cx + 68, cy + 64);
     }
   }
-  drawTotalRank(g) { // @0x567a4; Network_setMyData @0xb4a70 gates valid time
+  drawTotalRank(/** @type {any} */ g) { // 0x567a4; Network_setMyData 0xb4a70 gates valid time
     const cx = g.width >> 1; const cy = g.height >> 1;
-    const drawRecord = (row, x, y, own = false) => {
+    const drawRecord = (/** @type {any} */ row, /** @type {any} */ x, /** @type {any} */ y, /** @type {any} */ own = false) => {
       if (Number.isFinite(row.completion)) this.drawValue(`${row.completion}%`, x, y);
       if (row.allClear === 1 && Number.isFinite(row.playTimeMs)) this.drawValue(this.getRankTime(row.playTimeMs), cx + 68, y);
       else this.drawString(97, cx + (own ? 66 : 68), y, 160, 1, 0x260b00, 0x645a4e);
     };
-    this.ranks.total.slice(0, 3).forEach((row, i) => {
+    this.ranks.total.slice(0, 3).forEach((/** @type {any} */ row, /** @type {any} */ i) => {
       const y = cy - 27 + i * 20;
       this.drawString(93 + i, cx - 71, y, 160);
       if (row.name) this.drawValue(row.name, cx - 28, y);
@@ -293,7 +295,7 @@ export class Community extends BaseFrame {
       drawRecord(this.ranks.total[index], cx + 10, cy + 64, true);
     }
   }
-  postRender(g) { // @0x5718c: no body text over the slide animation
+  postRender(/** @type {any} */ g) { // 0x5718c: no body text over the slide animation
     if (this.UI_GetComponentAction(1) !== 11) return;
     if (this.state === 1) this.drawTotalRank(g);
     else if (this.state === 2) this.drawMiniGameRank(g);
@@ -309,8 +311,8 @@ export class Community extends BaseFrame {
   }
 }
 
-export function createCommunity(host, id) {
+export function createCommunity(/** @type {any} */ host, /** @type {any} */ id) {
   const frame = new Community(host, id);
-  host.cGVar.community = frame; // CreateFrame @0x9841c: cGVar+0x104
+  host.cGVar.community = frame; // CreateFrame 0x9841c: cGVar+0x104
   return frame;
 }

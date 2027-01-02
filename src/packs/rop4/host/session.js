@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack 4 session host on the shared runtime kernel: page refs, the shell
  * handle, the monotonic pause-gap clock, the HUD/surface pumps, lifecycle
@@ -5,7 +6,7 @@
  */
 
 import { createGate, navigateToPackSelector } from '../../../runtime/shell.js';
-import { createRoP4PatchPolicy, getActiveRoP4PatchPolicy, setActiveRoP4PatchPolicy } from '../core/patches/policy.js';
+import { createRoP4PatchPolicy, getActiveRoP4PatchPolicy, setActiveRoP4PatchPolicy } from '../core/patches/index.js';
 import { createTitleFlow } from '../core/titleflow.js';
 import { buildRoP4RoomDrawList } from '../render/scene.js';
 import { parseRoP4Markup } from '../render/markup.js';
@@ -32,6 +33,7 @@ import {
 import { projectRoP4TouchPoint } from './geometry.js';
 import { rop4LogicalSize } from './boot.js';
 
+/** @param {any} options @param {any} locationSearch @returns {any} */
 function readPatchModeParam(options, locationSearch) {
   const explicit = options.patchMode;
   if (explicit === 'strict-original' || explicit === 'patched') return explicit;
@@ -75,9 +77,9 @@ function createSessionState(ports, options) {
     renderer: canvas ? (getRop4RendererForCanvas(canvas) ?? new Rop4Renderer(canvas, { doc })) : new Rop4Renderer(null, { doc }),
     scope: options.runtimeScope ?? null,
     inspect: options.inspect === true,
-    notify: (message) => { try { ports.diag?.setStatus?.(message); } catch { /* expected: status is best-effort */ } },
-    reportError: (error, tok) => { try { ports.diag?.reportError?.(error, tok); } catch { /* expected: report is best-effort */ } },
-    isEditableKeyTarget: (target) => ports.input?.isEditableTarget?.(target) ?? false,
+    notify: /** @param {any} message @returns {any} */ (message) => { try { ports.diag?.setStatus?.(message); } catch { /* expected: status is best-effort */ } },
+    reportError: /** @param {any} error @param {any} tok @returns {any} */ (error, tok) => { try { ports.diag?.reportError?.(error, tok); } catch { /* expected: report is best-effort */ } },
+    isEditableKeyTarget: /** @param {any} target @returns {any} */ (target) => ports.input?.isEditableTarget?.(target) ?? false,
     locationHref: () => {
       const href = win?.location?.href ?? globalThis.location?.href;
       return typeof href === 'string' && href.length > 0 ? href : 'http://127.0.0.1/';
@@ -87,8 +89,8 @@ function createSessionState(ports, options) {
       return typeof search === 'string' ? search : '';
     },
     siteBase: () => siteBaseFromUrl(host.locationHref()),
-    vibrate: (ms) => { try { ports.media?.vibrate?.(ms); } catch { /* expected: browser-only adaptation */ } },
-    fetchJson: (rel) => ports.net.fetchJson(String(rel)),
+    vibrate: /** @param {any} ms @returns {any} */ (ms) => { try { ports.media?.vibrate?.(ms); } catch { /* expected: browser-only adaptation */ } },
+    fetchJson: /** @param {any} rel @returns {any} */ (rel) => ports.net.fetchJson(String(rel)),
     clockSource: () => (typeof performance !== 'undefined' ? performance.now() : Date.now()),
     rop4LiveDrain: Object.freeze({ holdDialogue: true, holdSelect: true, holdTimed: true }),
     rop4AppHidden: false,
@@ -180,7 +182,7 @@ export function createRop4SessionHost(ports, options = {}) {
   host.patchPolicy = patchCtx.policy;
   host.rop4PatchPolicy = patchCtx.policy;
   host.shell = ensureShell(host.doc);
-  host.paint = (title, buttons) => paintShell(host, title, buttons);
+  host.paint = /** @param {any} title @param {any} buttons @returns {any} */ (title, buttons) => paintShell(host, title, buttons);
 
   createRop4AudioBridge(host);
   createRop4StorageBridge(host);
@@ -199,7 +201,9 @@ export function createRop4SessionHost(ports, options = {}) {
     boot: () => bootSession(host),
     step() { if (!host.disposed && host.rop4Boot) host.surfaceTick(1); },
     paint() { if (!host.disposed && host.rop4Boot) return host.repaintFrame(); return undefined; },
+    /** @param {any} input @returns {any} */
     handleInput(input) { return routeHostInput(host, input); },
+    /** @param {any} kind @returns {any} */
     onLifecycle(kind) { if (!host.disposed) host.onLifecycle(kind); },
     getSnapshot() {
       return host.disposed ? { pack: 4, state: 'disposed', ports: true } : (host.hostHandle ?? { pack: 4, state: 'idle', ports: true });
@@ -208,6 +212,7 @@ export function createRop4SessionHost(ports, options = {}) {
   };
 }
 
+/** @param {any} host @param {any} input @returns {any} */
 function routeHostInput(host, input) {
   if (host.disposed || !input) return false;
   if (input.phase === 'down') { host.canvasPress(input); return true; }
@@ -232,7 +237,7 @@ function installSessionHooks(host) {
       || d.rop4EndingPrompt !== undefined
       || (d.rop4Phase !== undefined && d.rop4Phase !== 'game');
   };
-  host.titlePauseClass = (top) => {
+  host.titlePauseClass = /** @param {any} top @returns {any} */ (top) => {
     if (top.state === 6) return 'base';
     if (top.state === 4 || top.state === 0x16) return 'online';
     return 'noop';
@@ -240,6 +245,7 @@ function installSessionHooks(host) {
   host.pauseFrameClass = () => resolvePauseFrameClass(host);
 }
 
+/** @param {any} host @returns {any} */
 function resolvePauseFrameClass(host) {
   const s = host.rop4Boot?.session;
   const d = host.canvas.dataset;
@@ -294,12 +300,13 @@ function installSessionLifecycle(host) {
     host.pumpEnsure();
     host.canvas.dataset.rop4Hidden = '0';
   };
-  host.onLifecycle = (kind) => {
+  host.onLifecycle = /** @param {any} kind @returns {any} */ (kind) => {
     if (kind === 'hidden' || kind === 'pagehide') host.onHide?.();
     else if (kind === 'visible' || kind === 'pageshow') host.onShow?.();
   };
 }
 
+/** @param {any} host @param {any} frameClass @returns {any} */
 function hideAudio(host, frameClass) {
   try {
     if (frameClass === 'gf3') {
@@ -314,6 +321,7 @@ function hideAudio(host, frameClass) {
   } catch { /* expected: the element voice is best-effort */ }
 }
 
+/** @param {any} host @returns {any} */
 function showAudio(host) {
   try {
     const frameClass = host.pauseFrameClass();
@@ -332,6 +340,7 @@ function showAudio(host) {
   } catch { /* expected: blocked resumes settle on the next gesture */ }
 }
 
+/** @param {any} host @returns {Promise<any>} */
 async function bootSession(host) {
   if (host.disposed || host.booted) return host.hostHandle;
   try {
@@ -343,6 +352,7 @@ async function bootSession(host) {
   }
 }
 
+/** @param {any} host @returns {Promise<any>} */
 async function bootSessionCore(host) {
   mountRop4Audio(host);
   host.notify('검은방 4 자료를 불러오는 중…');
@@ -384,6 +394,7 @@ async function bootSessionCore(host) {
   return host.hostHandle;
 }
 
+/** @param {any} host @returns {any} */
 function disposeSession(host) {
   if (host.disposed) return;
   host.disposed = true;
@@ -402,10 +413,12 @@ function disposeSession(host) {
   try { host.scope?.dispose?.(); } catch { /* expected: scope dispose is best-effort */ }
 }
 
+/** @param {any} patchCtx @returns {any} */
 function releasePatchPolicy(patchCtx) {
   if (patchCtx?.explicit && patchCtx.prev) setActiveRoP4PatchPolicy(patchCtx.prev);
 }
 
+/** @param {any} doc @returns {any} */
 function ensureShell(doc) {
   let shell = doc?.getElementById?.('rop4-shell') ?? null;
   if (!shell && doc) {
@@ -418,6 +431,7 @@ function ensureShell(doc) {
   return shell;
 }
 
+/** @param {any} host @param {any} title @param {any} buttons @returns {any} */
 function paintShell(host, title, buttons) {
   if (!host.gate.isCurrent(host.token) || !host.shell) return;
   host.shell.replaceChildren();
@@ -434,44 +448,45 @@ function paintShell(host, title, buttons) {
   }
 }
 
+/** @param {any} host @returns {any} */
 function createHostHandle(host) {
   return Object.freeze({
-    renderRoom: ({ scene, mapFile, bg }) => buildRoP4RoomDrawList({ scene, mapFile, bg }),
-    layoutDialogue: (body, what = 'chunk') => layoutRoP4Dialogue(parseRoP4Markup(body, what), what),
-    layoutSelect: (group, what = 'select') => layoutRoP4Select(group, what),
-    tapAt: (decodedMap, sceneRecord, x, y) => tapAction4(decodedMap, sceneRecord, x, y),
-    keyKind: (mask) => classifyKey4(mask),
-    touchPhase: (phase, insideFrame) => touchPhase4(phase, insideFrame),
-    resolveEvt: (sceneRecord, evtIdx) => resolveEvtIdx(sceneRecord, evtIdx),
-    launchForOp34: (args) => launchMinigame(args),
-    feedVerdict: (miniSession, won) => feedVerdict(host, miniSession, won),
+    renderRoom: /** @param {any} _ @returns {any} */ ({ scene, mapFile, bg }) => buildRoP4RoomDrawList({ scene, mapFile, bg }),
+    layoutDialogue: /** @param {any} body @param {any} what @returns {any} */ (body, what = 'chunk') => layoutRoP4Dialogue(/** @type {any} */ (parseRoP4Markup(body, what)), what),
+    layoutSelect: /** @param {any} group @param {any} what @returns {any} */ (group, what = 'select') => layoutRoP4Select(group, what),
+    tapAt: /** @param {any} decodedMap @param {any} sceneRecord @param {any} x @param {any} y @returns {any} */ (decodedMap, sceneRecord, x, y) => tapAction4(decodedMap, sceneRecord, x, y),
+    keyKind: /** @param {any} mask @returns {any} */ (mask) => classifyKey4(mask),
+    touchPhase: /** @param {any} phase @param {any} insideFrame @returns {any} */ (phase, insideFrame) => touchPhase4(phase, insideFrame),
+    resolveEvt: /** @param {any} sceneRecord @param {any} evtIdx @returns {any} */ (sceneRecord, evtIdx) => resolveEvtIdx(sceneRecord, evtIdx),
+    launchForOp34: /** @param {any} args @returns {any} */ (args) => launchMinigame(args),
+    feedVerdict: /** @param {any} miniSession @param {any} won @returns {any} */ (miniSession, won) => feedVerdict(host, miniSession, won),
     projectTouchPoint: projectRoP4TouchPoint,
-    beginEnding: (args) => host.beginEnding(args),
+    beginEnding: /** @param {any} args @returns {any} */ (args) => host.beginEnding(args),
     dispatchLog: host.dispatchLog,
     deathEnding: isDeathEnding,
     galleryEnding: isGalleryEnding,
     creditsPairedId: ROP4_CREDITS_PAIRED_ID,
     optionsRead: () => host.optionsRead(),
-    optionsWrite: (bytes) => host.optionsWrite(bytes),
+    optionsWrite: /** @param {any} bytes @returns {any} */ (bytes) => host.optionsWrite(bytes),
     cursor: () => cursorSnapshot(host),
     surfaces: () => surfacesSnapshot(host),
-    miniTap: (x, y) => miniTap(host, x, y),
+    miniTap: /** @param {any} x @param {any} y @returns {any} */ (x, y) => miniTap(host, x, y),
     miniPump: (n = 1) => miniPump(host, n),
     miniLoseToClock: () => miniLoseToClock(host),
-    qteTap: (x, y) => qteTap(host, x, y),
+    qteTap: /** @param {any} x @param {any} y @returns {any} */ (x, y) => qteTap(host, x, y),
     qtePump: (n = 1) => qtePump(host, n),
     battlePump: (n = 1) => battlePump(host, n),
-    battleTap: (x, y) => host.eventPointer('release', x, y),
-    endingTap: async (x, y) => {
+    battleTap: /** @param {any} x @param {any} y @returns {any} */ (x, y) => host.eventPointer('release', x, y),
+    endingTap: /** @param {any} x @param {any} y @returns {Promise<any>} */ async (x, y) => {
       const cont = host.endingDismissTap(x, y);
       await host.surfaceTail();
       return cont;
     },
     quickSavePump: (n = 1) => quickSavePump(host, n),
     quickSaveOpen: () => (host.rop4QuickSave ? { mode: host.rop4QuickSave.mode, ...host.rop4QuickSave.machine.snapshot() } : null),
-    syncSurfaces: (drain) => { host.syncSurfaces(drain ?? null); return host.canvas.dataset.rop4EndingStore ?? null; },
+    syncSurfaces: /** @param {any} drain @returns {any} */ (drain) => { host.syncSurfaces(drain ?? null); return host.canvas.dataset.rop4EndingStore ?? null; },
     clock: () => host.effectiveClockMs(),
-    setClockSource: (fn) => { host.clockSource = fn; },
+    setClockSource: /** @param {any} fn @returns {any} */ (fn) => { host.clockSource = fn; },
     surfaceTick: (frames = 1) => host.surfaceTick(frames),
     surfaceActive: () => host.surfaceActive(),
     onHide: () => host.onHide(),
@@ -481,6 +496,7 @@ function createHostHandle(host) {
   });
 }
 
+/** @param {any} host @param {any} miniSession @param {any} won @returns {any} */
 function feedVerdict(host, miniSession, won) {
   const vm = host.rop4Boot?.session ?? null;
   const target = miniSession ?? vm?.minigame ?? null;
@@ -503,6 +519,7 @@ function feedVerdict(host, miniSession, won) {
   return dispatch;
 }
 
+/** @param {any} host @returns {any} */
 function cursorSnapshot(host) {
   if (!host.rop4Cursor) return null;
   const cam = host.rop4Boot?.session?.game?.cameraFx4;
@@ -514,6 +531,7 @@ function cursorSnapshot(host) {
   });
 }
 
+/** @param {any} host @returns {any} */
 function surfacesSnapshot(host) {
   const ev = host.rop4Event;
   return Object.freeze({
@@ -529,6 +547,7 @@ function surfacesSnapshot(host) {
   });
 }
 
+/** @param {any} ev @returns {any} */
 function selectSnapshot(ev) {
   if (ev?.kind !== 'select' || !ev.presenter.em?.select) return null;
   const em = ev.presenter.em;
@@ -544,18 +563,20 @@ function selectSnapshot(ev) {
   return Object.freeze({ op: sel.op, state: sel.state, cur: sel.cur, max: sel.max, bars: Object.freeze(bars), timer });
 }
 
+/** @param {any} ev @returns {any} */
 function eventSnapshot(ev) {
   if (ev === null || !ev.presenter.em) return null;
   const em = ev.presenter.em;
   return Object.freeze({
     kind: ev.kind, released: ev.released, op: em.op, lock: em.tb.lock, flag: em.f358, image: em.closeImg?.rec ?? null,
     view: Object.freeze({ ...em.view }),
-    ops: Object.freeze(ev.presenter.ops.filter((o) => o.op === 'fillA' || o.op === 'region').map((o) => Object.freeze({
+    ops: Object.freeze(ev.presenter.ops.filter(/** @param {any} o @returns {any} */ (o) => o.op === 'fillA' || o.op === 'region').map(/** @param {any} o @returns {any} */ (o) => Object.freeze({
       op: o.op, rec: o.rec ?? null, x: o.x, y: o.y, w: o.w, h: o.h, anchor: o.anchor ?? null, argb: o.argb ?? null,
     }))),
   });
 }
 
+/** @param {any} host @param {any} x @param {any} y @returns {Promise<any>} */
 async function miniTap(host, x, y) {
   if (!host.rop4Mini || !host.rop4Mini.ready) return { handled: false, reason: 'unmounted' };
   host.miniPointer('press', x, y);
@@ -567,12 +588,14 @@ async function miniTap(host, x, y) {
   return { handled: true, committed: host.rop4Mini === null };
 }
 
+/** @param {any} host @param {any} n @returns {Promise<any>} */
 async function miniPump(host, n) {
   for (let i = 0; i < n && host.rop4Mini; i += 1) host.miniStep();
   await new Promise((r) => { setTimeout(r, 0); });
   return host.rop4Mini ? { gameIdx: host.rop4Mini.mg.idx } : null;
 }
 
+/** @param {any} host @returns {Promise<any>} */
 async function miniLoseToClock(host) {
   if (!host.rop4Mini) return null;
   const vm = host.rop4Boot.session;
@@ -588,6 +611,7 @@ async function miniLoseToClock(host) {
   return { out, verdict };
 }
 
+/** @param {any} host @param {any} x @param {any} y @returns {Promise<any>} */
 async function qteTap(host, x, y) {
   if (host.rop4Event === null) return { accepted: false, reason: 'unmounted' };
   host.rop4Event.presenter.pointer('press', x, y);
@@ -598,6 +622,7 @@ async function qteTap(host, x, y) {
   return { accepted: true, active: Boolean(host.rop4Event?.presenter.qte?.active) };
 }
 
+/** @param {any} host @param {any} n @returns {Promise<any>} */
 async function qtePump(host, n) {
   for (let i = 0; i < n; i += 1) host.eventStep();
   await new Promise((r) => { setTimeout(r, 0); });
@@ -605,6 +630,7 @@ async function qtePump(host, n) {
   return o ? { phase: o.m.s8(0x5d), kind: o.m.s8(0x54), key: o.m.s8(0x5a), win: o.m.u8(0x6e) } : null;
 }
 
+/** @param {any} host @param {any} n @returns {Promise<any>} */
 async function battlePump(host, n) {
   for (let i = 0; i < n; i += 1) host.eventStep();
   await new Promise((r) => { setTimeout(r, 0); });
@@ -612,6 +638,7 @@ async function battlePump(host, n) {
   return { active: Boolean(b?.active), busy: b ? b.busy : null, wait: host.rop4Boot.session.wait };
 }
 
+/** @param {any} host @param {any} n @returns {Promise<any>} */
 async function quickSavePump(host, n) {
   for (let i = 0; i < n; i += 1) host.quickSaveFrame();
   await new Promise((r) => { setTimeout(r, 0); });

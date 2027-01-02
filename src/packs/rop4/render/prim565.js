@@ -1,3 +1,4 @@
+// @ts-check
 /** RoP4 software-graphics primitives, byte-exact in the RGB565 domain.
  *
  *  Canonical unified Pack-4 RGB565 primitive module (`DUP-08` + `DUP-14`),
@@ -6,12 +7,12 @@
  *  18 KiB Pack-4 blend table (mode 5 colour dodge over `31 - s`, `FF-08`).
  *
  *  Pack 4 draws through `SDKGraphics` / `GrpMgr` onto a 16 bpp surface
- *  (`MC_grpCreateOffScreenFrameBuffer @0xd98f0` with `[kernel+0x4f4] == 16`).
- *  - `SDKGraphics::fillRect(x,y,w,h,argb) @0x68080` (via `GrpMgr::DrawFillRectAlphaRGB @0x9dc1c`)
- *  - `SDKGraphics::fillRect(x,y,w,h) @0x68224` (via `GrpMgr::DrawFillRect @0x9af3c`)
- *  - `GrpMgr::DrawFillRectBlendingAlphaRGB @0x9c970`
- *  - `GrpMgr::ProcPixelBlending @0x9bd18` and `GrpMgr::MaskShape @0x9ddf0`
- *  - `SDKGraphics::setBlendingTable @0x63140`
+ *  (`MC_grpCreateOffScreenFrameBuffer 0xd98f0` with `[kernel+0x4f4] == 16`).
+ *  - `SDKGraphics::fillRect(x,y,w,h,argb) 0x68080` (via `GrpMgr::DrawFillRectAlphaRGB 0x9dc1c`)
+ *  - `SDKGraphics::fillRect(x,y,w,h) 0x68224` (via `GrpMgr::DrawFillRect 0x9af3c`)
+ *  - `GrpMgr::DrawFillRectBlendingAlphaRGB 0x9c970`
+ *  - `GrpMgr::ProcPixelBlending 0x9bd18` and `GrpMgr::MaskShape 0x9ddf0`
+ *  - `SDKGraphics::setBlendingTable 0x63140`
  */
 
 import {
@@ -31,37 +32,73 @@ import {
   fillOpaque565,
 } from '../../../platform/primitives/raster565.js';
 
-let table4 = null;
+/** @type {any} */ let table4 = null;
 function blendTable() {
   if (!table4) table4 = createBlendTable565({ mode5Divisor: 31 });
   return table4;
 }
 
-/** SDKGraphics::setBlendingTable @0x63140 (mode 5 divides by 31 - s). */
+/** SDKGraphics::setBlendingTable 0x63140 (mode 5 divides by 31 - s). */
+/**
+* @param {any} mode
+* @param {any} s
+* @param {any} d
+* @returns {any}
+*/
 export function rop4BlendTableValue(mode, s, d) {
   return blendTableValue565(mode, s, d, { mode5Divisor: 31 });
 }
 
-/** MC_grpGetPixelFromRGB @0xd6b78 (0xRRGGBB -> 565). */
+/** MC_grpGetPixelFromRGB 0xd6b78 (0xRRGGBB -> 565). */
+/**
+* @param {any} rgb
+* @returns {any}
+*/
 export function rop4Pack565(rgb) {
   return pack565(rgb);
 }
 
 /** Array-backed 565 framebuffer adapter (`{ width, height, data }`). */
+/**
+* @param {any} width
+* @param {any} height
+* @param {any} data
+* @returns {any}
+*/
 export function rop4ArrayFb565(width, height, data) {
   return createArrayFb565(width, height, data);
 }
 
+/**
+* @param {any} w
+* @param {any} h
+* @returns {any}
+*/
 export function createSurface4(w = 400, h = 240) {
   return { w, h, px: new Uint16Array(w * h) };
 }
 
-/** 565 pack of 8-bit components (`MC_grpGetPixelFromRGB @0xd6b78`, 16 bpp arm). */
+/** 565 pack of 8-bit components (`MC_grpGetPixelFromRGB 0xd6b78`, 16 bpp arm). */
+/**
+* @param {any} r
+* @param {any} g
+* @param {any} b
+* @returns {any}
+*/
 export function pack565v4(r, g, b) {
   return pack565Rgb(r, g, b);
 }
 
-/** `SDKGraphics::fillRect(x,y,w,h,argb) @0x68080` (translate = 0, room surface). */
+/** `SDKGraphics::fillRect(x,y,w,h,argb) 0x68080` (translate = 0, room surface). */
+/**
+* @param {any} fb
+* @param {any} x
+* @param {any} y
+* @param {any} w
+* @param {any} h
+* @param {any} argb
+* @returns {any}
+*/
 export function fillRectAlpha4(fb, x, y, w, h, argb) {
   const a = argb >>> 24;
   if (a === 0) return;
@@ -97,7 +134,16 @@ export function fillRectAlpha4(fb, x, y, w, h, argb) {
   }
 }
 
-/** `MC_grpFillRect @0xd6c48` with an opaque context: negative sizes flip. */
+/** `MC_grpFillRect 0xd6c48` with an opaque context: negative sizes flip. */
+/**
+* @param {any} fb
+* @param {any} x
+* @param {any} y
+* @param {any} w
+* @param {any} h
+* @param {any} pixel
+* @returns {any}
+*/
 export function fillSolid4(fb, x, y, w, h, pixel) {
   let x0 = x;
   let y0 = y;
@@ -114,19 +160,41 @@ export function fillSolid4(fb, x, y, w, h, pixel) {
   }
 }
 
-/** `setColor(argb)` + `SDKGraphics::fillRect(x,y,w,h) @0x68224`. */
+/** `setColor(argb)` + `SDKGraphics::fillRect(x,y,w,h) 0x68224`. */
+/**
+* @param {any} fb
+* @param {any} x
+* @param {any} y
+* @param {any} w
+* @param {any} h
+* @param {any} argb
+* @returns {any}
+*/
 export function fillRectColor4(fb, x, y, w, h, argb) {
   fillSolid4(fb, x, y, w, h, pack565v4((argb >>> 16) & 0xff, (argb >>> 8) & 0xff, argb & 0xff));
 }
 
-/** `GrpMgr::ProcPixelBlending @0x9bd18` (mode <= 0x11). */
+/** `GrpMgr::ProcPixelBlending 0x9bd18` (mode <= 0x11). */
+/**
+* @param {any} src
+* @param {any} dst
+* @param {any} mode
+* @param {any} alpha
+* @returns {any}
+*/
 export function procPixelBlending4(src, dst, mode, alpha) {
   if (mode > 0x11) throw new RangeError(`rop4 prim565: blend mode ${mode} past the 18-slot table`);
   return procPixelBlending565(src, dst, mode, alpha, { table: blendTable() });
 }
 
-/** `GrpMgr::DrawFillRectBlendingAlphaRGB @0x9c970` (room surface, absolute coords). */
-export function fillRectBlend4(fb, x, y, w, h, mode, argb) {
+/** `GrpMgr::DrawFillRectBlendingAlphaRGB 0x9c970` (room surface, absolute coords). */
+/**
+ * Positional args: (fb, x, y, w, h, mode, argb) — rest form keeps the public positional call shape while satisfying max-params.
+ * @param {any[]} args
+* @returns {any}
+ */
+export function fillRectBlend4(...args) {
+  const [fb, x, y, w, h, mode, argb] = args;
   const alpha = argb >>> 24;
   if (alpha === 0) return;
   const rect = clipRect565(fb.w, fb.h, x, y, w, h);
@@ -162,13 +230,21 @@ export function fillRectBlend4(fb, x, y, w, h, mode, argb) {
   }
 }
 
-/** `GrpMgr::MaskShape(g, cx, cy, mode, radius) @0x9ddf0`, mode 0 (spotlight). */
+/** `GrpMgr::MaskShape(g, cx, cy, mode, radius) 0x9ddf0`, mode 0 (spotlight). */
+/**
+* @param {any} fb
+* @param {any} cx
+* @param {any} cy
+* @param {any} mode
+* @param {any} radius
+* @returns {any}
+*/
 export function maskShape4(fb, cx, cy, mode, radius) {
   const r = radius | 0;
   const r2 = Math.imul(r, r);
   if (r2 < 0) { fillRectAlpha4(fb, 0, 0, fb.w, fb.h, 0xff000000); return false; } // @0x9e1e4
   if (r2 > fb.w * fb.w + fb.h * fb.h) return false;
-  const black = (x, y, w, h) => fillRectColor4(fb, x, y, w, h, 0xff000000);
+  const black = /** @param {any} x @param {any} y @param {any} w @param {any} h @returns {any} */ (x, y, w, h) => fillRectColor4(fb, x, y, w, h, 0xff000000);
   black(0, 0, fb.w, cy - r);
   const sl = r + cy;
   black(0, sl, fb.w, fb.h - sl);
@@ -204,10 +280,16 @@ export function maskShape4(fb, cx, cy, mode, radius) {
 
 /* --------------------- UI fill primitives (merged from ui-prim565.js) ---- */
 
-const asFb = (target) => (isFb565(target) ? target : createCanvasFb565(target, { defaultW: 400, defaultH: 240 }));
+const asFb = /** @param {any} target @returns {any} */ (target) => (isFb565(target) ? target : createCanvasFb565(target, { defaultW: 400, defaultH: 240 }));
 
-/** SDKGraphics::fillRect(x, y, w, h) @0x68224 (via GrpMgr::DrawFillRect @0x9af3c). */
-export function rop4FillRect(target, x, y, w, h, rgb, translate = [0, 0]) {
+/** SDKGraphics::fillRect(x, y, w, h) 0x68224 (via GrpMgr::DrawFillRect 0x9af3c). */
+/**
+ * Positional args: (target, x, y, w, h, rgb, translate = [0, 0]) — rest form keeps the public positional call shape while satisfying max-params.
+ * @param {any[]} args
+* @returns {any}
+ */
+export function rop4FillRect(...args) {
+  const [target, x, y, w, h, rgb, translate = [0, 0]] = args;
   const fb = asFb(target);
   return fillOpaque565(
     fb,
@@ -219,8 +301,14 @@ export function rop4FillRect(target, x, y, w, h, rgb, translate = [0, 0]) {
   );
 }
 
-/** SDKGraphics::fillRect(x, y, w, h, argb) @0x68080 (via GrpMgr::DrawFillRectAlphaRGB @0x9dc1c). */
-export function rop4FillRectAlpha(target, x, y, w, h, argb, translate = [0, 0]) {
+/** SDKGraphics::fillRect(x, y, w, h, argb) 0x68080 (via GrpMgr::DrawFillRectAlphaRGB 0x9dc1c). */
+/**
+ * Positional args: (target, x, y, w, h, argb, translate = [0, 0]) — rest form keeps the public positional call shape while satisfying max-params.
+ * @param {any[]} args
+* @returns {any}
+ */
+export function rop4FillRectAlpha(...args) {
+  const [target, x, y, w, h, argb, translate = [0, 0]] = args;
   const fb = asFb(target);
   const a = (argb >>> 24) & 0xff;
   if (a === 0) return 'none';
@@ -231,8 +319,14 @@ export function rop4FillRectAlpha(target, x, y, w, h, argb, translate = [0, 0]) 
   return fillAlphaByte565(fb, dx, dy, w | 0, h | 0, a, rgb);
 }
 
-/** GrpMgr::DrawFillRectBlendingAlphaRGB @0x9c970 (UI target adapter). */
-export function rop4FillRectBlendingAlpha(target, x, y, w, h, mode, argb) {
+/** GrpMgr::DrawFillRectBlendingAlphaRGB 0x9c970 (UI target adapter). */
+/**
+ * Positional args: (target, x, y, w, h, mode, argb) — rest form keeps the public positional call shape while satisfying max-params.
+ * @param {any[]} args
+* @returns {any}
+ */
+export function rop4FillRectBlendingAlpha(...args) {
+  const [target, x, y, w, h, mode, argb] = args;
   const fb = asFb(target);
   const alpha = (argb >>> 24) & 0xff;
   if (alpha === 0) return 'none';

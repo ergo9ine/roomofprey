@@ -1,6 +1,7 @@
+// @ts-check
 /**
  * Pack-4 `BigPopup` (the modal message box every frame embeds: TitleFrame, MenuFrame, Option,
- * NewLoad, SelSaveSlotFrame, GameStart ...), ported from `BigPopup::*` @0x4aaac-0x4b5f8 and
+ * NewLoad, SelSaveSlotFrame, GameStart ...), ported from `BigPopup::*` 0x4aaac-0x4b5f8 and
  * replayed against the shipped frames under Unicorn (tests/rop4-parity-ui-frames.test.js: the
  * popup-bearing scenarios).
  *
@@ -10,18 +11,18 @@
  * SDKString, +0x10 / +0x14 button labels, +0x18 tag_Sprite_Resource (def 2137 = 0x859, images
  * 2126 = 0x84e; frame byte +0x58), +0x60 "just opened" flag, +0x61 constant 0xff.
  *
- *  - InitPop @0x4b2bc: stores the geometry, mode and type, loads the sprite resource on first use,
+ *  - InitPop 0x4b2bc: stores the geometry, mode and type, loads the sprite resource on first use,
  *    fetches the message (text id `e`; -1 frees it) and the labels (text ids 0x1f "예" / 0x20
  *    "아니오" for modes 0 and 3, 0x21 "OK" for mode 1, none for mode 2), then SetMotion(1, 6, 0, 8
  *    for mode 0, 1, 2 / other, 3) = the sprite action that shows the right buttons;
- *  - DrawPopup @0x4ae90: the first draw plays SoundMgr::PlaySound(0x652 = 1618, 1, 0) (+0x60
+ *  - DrawPopup 0x4ae90: the first draw plays SoundMgr::PlaySound(0x652 = 1618, 1, 0) (+0x60
  *    cleared), then SP_DrawSprite_Res(res, action = motion, frame +0x58, x, y), the message
  *    (DrawSDKString centred at (x + c, y + d), width 0xc8 or 0x104 in mode 3, colour 0x260b00 on
  *    0x8b8576, outlined) and the labels (pressed / normal colour pairs), result -1;
- *  - Touch_Proc @0x4abec: press -> SetMotion(pressed art) when a button is hit (CheckTouchPosition
- *    @0x4aae4), release -> PlaySound(0x656 = 1622, 1, ...) and the button index (0 / 1) as the
+ *  - Touch_Proc 0x4abec: press -> SetMotion(pressed art) when a button is hit (CheckTouchPosition
+ *    0x4aae4), release -> PlaySound(0x656 = 1622, 1, ...) and the button index (0 / 1) as the
  *    result, drag off the button -> SetMotion(idle art); every branch ends in Touch_InitTouchAll;
- *  - AutoClosePopup @0x4aab0 returns -1 unconditionally (it only counts [+0xb]).
+ *  - AutoClosePopup 0x4aab0 returns -1 unconditionally (it only counts [+0xb]).
  */
 
 import { spriteResource, spDrawEff } from '../render/uisprite.js';
@@ -36,16 +37,37 @@ export const POPUP_STR_OK = 0x21;
 export const POPUP_CONTAINERS = [`df${POPUP_IMG}_0`];
 export const POPUP_DEFS = [POPUP_DEF];
 
-const s8 = (v) => ((v & 0xff) >= 0x80 ? (v & 0xff) - 0x100 : v & 0xff);
-const s16 = (v) => ((v & 0xffff) >= 0x8000 ? (v & 0xffff) - 0x10000 : v & 0xffff);
+const s8 = (/** @type {any} */ v) => ((v & 0xff) >= 0x80 ? (v & 0xff) - 0x100 : v & 0xff);
+const s16 = (/** @type {any} */ v) => ((v & 0xffff) >= 0x8000 ? (v & 0xffff) - 0x10000 : v & 0xffff);
 
-/** GameImpl::Touch_IsInRegion @0x97e24: inclusive on both edges. */
-export function touchIsInRegion(px, py, rx, ry, w, h) {
+/** GameImpl::Touch_IsInRegion 0x97e24: inclusive on both edges. */
+export function touchIsInRegion(/** @type {any} */ px, /** @type {any} */ py, /** @type {any} */ rx, /** @type {any} */ ry, /** @type {any} */ w, /** @type {any} */ h) {
   return px >= rx && px <= rx + w && py >= ry && py <= ry + h;
 }
 
+/** Pressed-button sprite motion per `${mode}:${pos}` (Touch_Proc press arm). */
+const PRESS_MOTION = Object.freeze({ '0:0': 2, '0:1': 3, '3:0': 9, '3:1': 10, '1:0': 7 });
+/** Release outcomes per `${mode}:${pos}:${motion}`: result plus the arm's side effect (tap sound / timer reset). */
+const RELEASE_RULES = Object.freeze({
+  '0:0:2': { result: 0, sound: true },
+  '0:1:3': { result: 1, sound: true },
+  '3:0:9': { result: 0, timer: true },
+  '3:1:10': { result: 1 },
+  '1:0:7': { result: 0, timer: true },
+});
+/** Idle sprite motion per mode (the drag-off arm); unlisted modes idle at 0. */
+const IDLE_MOTION = Object.freeze({ 0: 1, 1: 6, 3: 8 });
+
+function popupReleaseResult(/** @type {any} */ popup, /** @type {any} */ pos) {
+  const rule = (/** @type {any} */ (RELEASE_RULES))[`${popup.mode}:${pos}:${popup.motion}`];
+  if (!rule) return 0xff;
+  if (rule.sound) popup.host.playSound(POPUP_TAP_SND, 1, 0);
+  if (rule.timer) popup.timer = 0xff;
+  return rule.result;
+}
+
 export class BigPopup {
-  constructor(host) {
+  constructor(/** @type {any} */ host) {
     this.host = host;
     this.type = 0; // [0]
     this.mode = 0; // [1]
@@ -61,8 +83,9 @@ export class BigPopup {
     this.keep = 0; // [0x61]
   }
 
-  /** BigPopup::InitPop(x, y, c, d, textId, mode, g, type) @0x4b2bc. */
-  initPop(x, y, c, d, textId, mode, _g, type) {
+  /** BigPopup::InitPop(x, y, c, d, textId, mode, g, type) 0x4b2bc. */
+  /** @this {any} */ initPop(/** @type {any[]} */ ...args) {
+    const [x, y, c, d, textId, mode, _g, type] = args;
     const { images, strings } = this.host;
     this.x = s16(x); this.y = s16(y); this.c = s16(c); this.d = s16(d);
     this.mode = s8(mode);
@@ -95,20 +118,20 @@ export class BigPopup {
     this.fresh = 1; // @0x4b3a0
   }
 
-  /** BigPopup::SetMotion(m) @0x4aad4. */
-  setMotion(m) {
+  /** BigPopup::SetMotion(m) 0x4aad4. */
+  /** @this {any} */ setMotion(/** @type {any} */ m) {
     this.frame.value = 0;
     this.motion = s8(m);
   }
 
-  /** BigPopup::AutoClosePopup @0x4aab0. */
-  autoClosePopup() {
+  /** BigPopup::AutoClosePopup 0x4aab0. */
+  /** @this {any} */ autoClosePopup() {
     if (this.mode === 1 && this.timer !== 0xff) this.timer += 1;
     return -1;
   }
 
-  /** BigPopup::CheckTouchPosition(x, y) @0x4aae4: 0 / 1 = button, 0xff = none. */
-  checkTouchPosition(px, py) {
+  /** BigPopup::CheckTouchPosition(x, y) 0x4aae4: 0 / 1 = button, 0xff = none. */
+  /** @this {any} */ checkTouchPosition(/** @type {any} */ px, /** @type {any} */ py) {
     const m = this.mode;
     if (m === 0 || m === 3) {
       if (touchIsInRegion(px, py, s16(this.x - 0x33), s16(this.y + 0x21), 0x30, 0x20)) return 0;
@@ -121,35 +144,25 @@ export class BigPopup {
     return 0xff;
   }
 
-  /** BigPopup::Touch_Proc @0x4abec -> s8 result (-1 none, 0 / 1 button released). */
-  touchProc() {
+  /** BigPopup::Touch_Proc 0x4abec -> s8 result (-1 none, 0 / 1 button released). */
+  /** @this {any} */ touchProc() {
     const h = this.host;
     const c = h.cVar;
     const m = this.mode;
     let r6 = 0xff;
     if (c.press.x !== -1) { // Touch_IsPressState @0x97dd4
       const pos = this.checkTouchPosition(c.press.x, c.press.y);
-      if (pos !== 0xff) {
-        if (m === 0) this.setMotion(pos !== 0 ? 3 : 2); // @0x4ad24-0x4adb0
-        else if (m === 3) this.setMotion(pos === 0 ? 9 : 0xa); // @0x4ae54-0x4ae70
-        else if (m === 1) { if (pos === 0) this.setMotion(7); } // @0x4ad94
-      }
+      const motion = (/** @type {any} */ (PRESS_MOTION))[`${m}:${pos}`];
+      if (motion !== undefined) this.setMotion(motion); // press arms @0x4ad24-0x4adb0 / @0x4ae54-0x4ae70 / @0x4ad94 by mode+pos
       h.touchInitPressed(); // @0x97d18
     }
     if (c.release.x !== -1) { // Touch_IsReleaseState
       const pos = this.checkTouchPosition(c.release.x, c.release.y);
-      r6 = 0xff;
-      if (m === 0) {
-        if (pos === 0 && this.motion === 2) { h.playSound(POPUP_TAP_SND, 1, 0); r6 = 0; } else if (pos === 1 && this.motion === 3) { h.playSound(POPUP_TAP_SND, 1, 0); r6 = 1; }
-      } else if (m === 3) {
-        if (pos === 0 && this.motion === 9) { this.timer = 0xff; r6 = 0; } else if (pos === 1 && this.motion === 0xa) r6 = 1;
-      } else if (m === 1) {
-        if (pos === 0 && this.motion === 7) { this.timer = 0xff; r6 = 0; }
-      }
+      r6 = popupReleaseResult(this, pos);
       h.touchInitAll();
     }
     if (c.drag.x !== -1) { // Touch_IsMoveState @0x97dfc
-      const idle = m === 0 ? 1 : (m === 1 ? 6 : (m === 3 ? 8 : 0));
+      const idle = (/** @type {any} */ (IDLE_MOTION))[m] ?? 0;
       if (this.motion !== idle) {
         const pos = this.checkTouchPosition(c.drag.x, c.drag.y);
         if (pos === 0xff) this.setMotion(idle);
@@ -159,13 +172,13 @@ export class BigPopup {
     return s8(r6);
   }
 
-  /** BigPopup::DrawPopup(g) @0x4ae90 -> -1. */
-  drawPopup(g) {
+  /** BigPopup::DrawPopup(g) 0x4ae90 -> -1. */
+  /** @this {any} */ drawPopup(/** @type {any} */ g) {
     const h = this.host;
     const { images } = h;
     if (this.fresh) { this.fresh = 0; h.playSound(POPUP_OPEN_SND, 1, 0); }
     const r = this.res;
-    spDrawEff(g, r.def, (child, idx) => images.handle(r.containers[child], idx), this.motion, 0, this.frame, this.x, this.y, -1, -1, false);
+    spDrawEff(g, r.def, (/** @type {any} */ child, /** @type {any} */ idx) => images.handle(r.containers[child], idx), this.motion, 0, this.frame, this.x, this.y, -1, -1, false);
     this.frame.value = (this.frame.value + 1) & 0xff;
     const t = h.text;
     if (this.msg) {
@@ -199,8 +212,8 @@ export class BigPopup {
     return -1;
   }
 
-  /** BigPopup::FreePop @0x4b238. */
-  freePop() {
+  /** BigPopup::FreePop 0x4b238. */
+  /** @this {any} */ freePop() {
     this.timer = 0xff;
     this.res = null;
     this.msg = null;

@@ -1,8 +1,9 @@
+// @ts-check
 /**
  * Pack 4 in-story episode purchase presenter (P4-C24).
- * NATIVE: SetEpBuyPop @0x89224, ChangeEpBuyPopState @0x7fb24,
- * SelectEpBuyPop @0x88f7c, StartEPPurchase @0x7fa68, StartEPDownload @0x7fac8,
- * RunEpBuyEvent @0x88f1c, DrawEpBuyPop @0x8907c.
+ * NATIVE: SetEpBuyPop 0x89224, ChangeEpBuyPopState 0x7fb24,
+ * SelectEpBuyPop 0x88f7c, StartEPPurchase 0x7fa68, StartEPDownload 0x7fac8,
+ * RunEpBuyEvent 0x88f1c, DrawEpBuyPop 0x8907c.
  * PORT POLICY: the local service replies to MTX and answers patch checks with
  * Patch_Result(50), already latest. The APK itself never answers offline.
  * Cash grants/persistence belong to the network result adapter, not this UI.
@@ -13,7 +14,7 @@ import { BigPopup } from './bigpopup.js';
 const CANCEL_STATES = new Set([1, 2, 4, 5, 6, 7, 8]);
 
 export class EpisodeBuy4 {
-  constructor(host, session) {
+  constructor(/** @type {any} */ host, /** @type {any} */ session) {
     this.host = host;
     this.session = session;
     this.pending = null;
@@ -24,21 +25,21 @@ export class EpisodeBuy4 {
     this.loadingSavedX = null;
   }
 
-  gameFrame() {
+  /** @this {any} */ gameFrame() {
     const gf = this.host?.frame;
     if (!gf || typeof gf.UI_SetComponentSingle !== 'function') return null;
     return gf;
   }
 
-  setLoading(on) {
+  /** @this {any} */ setLoading(/** @type {any} */ on) {
     this.loading = on;
     const gf = this.gameFrame();
     if (!gf) return;
     if (!on) {
-      try { gf.UI_SetComponentSingle(0, false); } catch {}
-      try { gf.UI_SetComponentAction(0, 0, true); } catch {}
+      try { gf.UI_SetComponentSingle(0, false); } catch { /* expected: best-effort GameFrame component call */ }
+      try { gf.UI_SetComponentAction(0, 0, true); } catch { /* expected: best-effort GameFrame component call */ }
       if (this.loadingSavedX !== null) {
-        try { gf.UI_SetComponentPositionX(0, this.loadingSavedX); } catch {}
+        try { gf.UI_SetComponentPositionX(0, this.loadingSavedX); } catch { /* expected: best-effort GameFrame component call */ }
         this.loadingSavedX = null;
       }
       return;
@@ -48,16 +49,16 @@ export class EpisodeBuy4 {
       gf.UI_SetComponentAction(0, 0, true);
       gf.UI_SetComponentPositionX(0, -30); // @0x7ff1c
       gf.UI_SetComponentSingle(0, true); // @0x7ff0c
-    } catch {}
+    } catch { /* expected: best-effort GameFrame component call */ }
   }
 
-  get active() {
+  /** @this {any} */ get active() {
     return this.pending !== null && this.session.epBuy4 === this.pending && this.session.wait === 'episodebuy';
   }
 
-  get state() { return this.pending?.state ?? 0; }
+  /** @this {any} */ get state() { return this.pending?.state ?? 0; }
 
-  open() {
+  /** @this {any} */ open() {
     if (this.session.wait !== 'episodebuy' || !this.session.epBuy4) return false;
     if (this.active) return true;
     this.pending = this.session.epBuy4;
@@ -69,10 +70,10 @@ export class EpisodeBuy4 {
   }
 
   /** ChangeEpBuyPopState's reachable purchase/check states and original text ids. */
-  changeState(state) {
+  /** @this {any} */ changeState(/** @type {any} */ state) {
     if (!this.active) return false;
     const index = Math.max(0, this.pending.part - 1);
-    const values = {
+    const values = (/** @type {any} */ ({
       1: [-45, 0x111 + index, 0, 0],
       2: [-45, 0x113 + index, 0, 0],
       3: [-30, 0x116, 1, 0],
@@ -82,7 +83,7 @@ export class EpisodeBuy4 {
       7: [-40, 0x3b, 1, 0],
       8: [-60, 0x10c, 0, 1],
       9: [-50, -1, 2, 0],
-    }[state];
+    }))[state];
     if (!values) throw new RangeError(`rop4 EpisodeBuy4: unknown ChangeEpBuyPopState ${state}`);
     // After StartEPPurchase, the native state-6 error uses state 5 instead.
     if (state === 6 && this.purchased) return this.changeState(5);
@@ -100,7 +101,7 @@ export class EpisodeBuy4 {
     return true;
   }
 
-  selectPop(choice) {
+  /** @this {any} */ selectPop(/** @type {any} */ choice) {
     if (!this.active) return false;
     if (choice === 1 && CANCEL_STATES.has(this.state)) return this.finish(false);
     if (choice !== 0) return false;
@@ -124,7 +125,7 @@ export class EpisodeBuy4 {
     }
   }
 
-  startDownload() {
+  /** @this {any} */ startDownload() {
     if (!this.active) return false;
     this.changeState(9);
     this.stage = 'download';
@@ -134,19 +135,19 @@ export class EpisodeBuy4 {
   }
 
   /** MTX_Result_CB success has already run SetSwitchBuyComp/FS_SaveCashData. */
-  nativeResultMTX(result, error) {
+  /** @this {any} */ nativeResultMTX(/** @type {any} */ result, /** @type {any} */ error) {
     if (!this.active || this.stage !== 'purchase') return false;
     this.stage = null;
     return error === -9 || result === 0 ? this.startDownload() : this.changeState(4);
   }
 
   /** Patch_Result(50) and successful patch both enter native popup state 3. */
-  patchResult(status, _message, episode) {
+  /** @this {any} */ patchResult(/** @type {any} */ status, /** @type {any} */ _message, /** @type {any} */ episode) {
     return this.episodePatchResult(episode, status);
   }
 
   /** Patch_Result(50) and successful patch both enter native popup state 3. */
-  episodePatchResult(episode, status) {
+  /** @this {any} */ episodePatchResult(/** @type {any} */ episode, /** @type {any} */ status) {
     if (!this.active || this.stage !== 'download' || episode !== Math.max(1, this.pending.part)) return false;
     this.stage = null;
     if (status === 0 || status === 50) return this.changeState(3);
@@ -154,16 +155,16 @@ export class EpisodeBuy4 {
     return this.changeState(6);
   }
 
-  networkError() {
+  /** @this {any} */ networkError() {
     if (!this.active || this.stage === null) return false;
     const state = this.stage === 'purchase' ? 4 : 6;
     this.stage = null;
     return this.changeState(state);
   }
 
-  back() { return this.selectPop(1); }
+  /** @this {any} */ back() { return this.selectPop(1); }
 
-  finish(success) {
+  /** @this {any} */ finish(/** @type {any} */ success) {
     if (!this.active) return false;
     this.setLoading(false);
     const resolved = this.session.resolveEpisodeBuy4(success);
@@ -173,13 +174,13 @@ export class EpisodeBuy4 {
     return resolved;
   }
 
-  touchProc() {
+  /** @this {any} */ touchProc() {
     if (!this.active) return;
     const choice = this.popup.touchProc();
     if (choice !== -1) this.selectPop(choice);
   }
 
-  draw(g) {
+  /** @this {any} */ draw(/** @type {any} */ g) {
     if (!this.active) return;
     this.popup.drawPopup(g);
     // DrawEpBuyPop @0x890b4 draws GameFrame single0 after the popup, before AutoClose.
@@ -187,7 +188,7 @@ export class EpisodeBuy4 {
     if (this.pending.state === 9 && this.loading && gf && typeof gf.UI_GetComponentSingle === 'function') {
       try {
         if (gf.UI_GetComponentSingle(0)) gf.UI_DrawSingleComponent(g, 0);
-      } catch {}
+      } catch { /* expected: best-effort GameFrame component call */ }
     }
     this.popup.autoClosePopup();
   }

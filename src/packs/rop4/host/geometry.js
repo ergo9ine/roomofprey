@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack 4 host geometry: the native `FixedRenderGeometry` projection and the
  * live logical-surface readers used by the pointer bridge.
@@ -5,7 +6,7 @@
  * Native basis (shipped v6 `classes.dex` `FixedRenderGeometry` `<init>` codeOff
  * 247340, `touchX` codeOff 247032, `touchY` codeOff 247112 and
  * `MainActivity$GameSurface.{onMeasure,onSurfaceChanged,onTouchEvent}` codeOff
- * 249836, 250000, 247928; v4 `@0x3c4b8`):
+ * 249836, 250000, 247928; v4 `0x3c4b8`):
  *   `scale = min(viewW / logicalW, viewH / logicalH)`
  *   `marginX = (viewW - logicalW * scale) * 0.5`
  *   `marginY = (viewH - logicalH * scale) * 0.5`

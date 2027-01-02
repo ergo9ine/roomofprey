@@ -1,4 +1,5 @@
-/** RoP4 room object runtime: `Objects::DrawObjects @0xbc4bc` / `DrawObject @0xbbb34`
+// @ts-check
+/** RoP4 room object runtime: `Objects::DrawObjects 0xbc4bc` / `DrawObject 0xbbb34`
  *  for the animated sprite kinds (1 colAni, 2 ncolAni), with the object records the
  *  native keeps (0x1c bytes each) and the per-draw animation state machine.
  *
@@ -7,18 +8,18 @@
  *
  *  Records (`BaseObj` / `AniObj`): +0 x s16, +2 y s16, +4 imgIdx, +6 type, +0xa show,
  *  +0x16 action (motion), +0x17 dir, +0x18 stop (1 loop, 0 play once, -1 finished),
- *  +0x19 frame. `Scene::ObjectAutoSet @0xa7ba0` (GameData::SetColAniObjIdx @0x934d0,
- *  SetColAniObjMotIdx @0x9337c and the ncol twins) loads show + motion from the
- *  GameData bit arrays through `Objects::SetMotion @0xbb3bc` (frame := 0, action :=
+ *  +0x19 frame. `Scene::ObjectAutoSet 0xa7ba0` (GameData::SetColAniObjIdx 0x934d0,
+ *  SetColAniObjMotIdx 0x9337c and the ncol twins) loads show + motion from the
+ *  GameData bit arrays through `Objects::SetMotion 0xbb3bc` (frame := 0, action :=
  *  mot, stop := 1).
  *
  *  Draw order: kinds 1..5 in turn (`DrawObjects` loop r4 = 1..5, counts `[map+0]
  *  colAni, [map+1] ncolAni, [map+2] zones, [map+3] doors, [map+4] par`); only kinds
- *  1, 2 and 5 reach pixels (`DrawObject` @0xbbb74/@0xbbb78/@0xbbb80 return for zones
+ *  1, 2 and 5 reach pixels (`DrawObject` 0xbbb74/0xbbb78/0xbbb80 return for zones
  *  and doors). Kind 5 (particles, `Particle::Process/Paint`) is NOT modelled here.
  *
- *  The sprite parts themselves are `SP_DrawSpriteEff @0xc9f2c` (the plain path
- *  SP_DrawSprite @0xca4bc passes effect = -1): the part walk is the same code the UI
+ *  The sprite parts themselves are `SP_DrawSpriteEff 0xc9f2c` (the plain path
+ *  SP_DrawSprite 0xca4bc passes effect = -1): the part walk is the same code the UI
  *  uses (`uisprite.js spDrawAuto`), with the image container `imgBase + relImage`.
  */
 import { spDrawEff, spMaxFrame, spriteResource } from './uisprite.js';
@@ -31,15 +32,22 @@ import { createObjects4, objectAutoSet4, objectsSetMotion4, objectsSetShow4 } fr
 
 export { createObjects4, objectAutoSet4, objectsSetMotion4, objectsSetShow4 };
 
-const S8 = (v) => ((v & 0xff) ^ 0x80) - 0x80;
-const S16 = (v) => ((v & 0xffff) ^ 0x8000) - 0x8000;
-const U16 = (v) => v & 0xffff;
+const S8 = /** @param {any} v @returns {any} */ (v) => ((v & 0xff) ^ 0x80) - 0x80;
+const S16 = /** @param {any} v @returns {any} */ (v) => ((v & 0xffff) ^ 0x8000) - 0x8000;
+const U16 = /** @param {any} v @returns {any} */ (v) => v & 0xffff;
 
 export const OBJ4_COL_IMG_BASE = 614; // colAni image container 614 + imgIdx (@0xbd038-06c)
 export const OBJ4_NCOL_IMG_BASE = 1262; // ncolAni image container 1262 + imgIdx (@0xbd130-164)
 
-/** `Objects::GetEvtObjectCol(which, kind, idx) @0xbc164` for kinds 1 / 2 / 5 (zones and
+/** `Objects::GetEvtObjectCol(which, kind, idx) 0xbc164` for kinds 1 / 2 / 5 (zones and
  *  doors are rectangles that never draw). `spr` = the sprite resource (or null). */
+/**
+ * @param {any} which
+ * @param {any} kind
+ * @param {any} rec
+ * @param {any} spr
+ * @returns {any}
+ */
 function evtObjectCol(which, kind, rec, spr) {
   if (kind === 1 || kind === 2) {
     const rect = spr && spr.def ? spriteColRect(spr.def, S8(rec.action)) : null;
@@ -58,7 +66,7 @@ function evtObjectCol(which, kind, rec, spr) {
 }
 
 /**
- * `Objects::DrawObjects(g, offX, offY, right, bottom, kindArg, alpha) @0xbc4bc`.
+ * `Objects::DrawObjects(g, offX, offY, right, bottom, kindArg, alpha) 0xbc4bc`.
  * @param {object} rt     createObjects4()
  * @param {object} cam    camera cells (shakeX / shakeY / mapReverse)
  * @param {object} args   { offX, offY, right, bottom, kindArg = -1, alpha = 0xff }
@@ -67,58 +75,102 @@ function evtObjectCol(which, kind, rec, spr) {
  *                          cvar: {colAni: s8, par: s8, flags: u8} }
  * @returns {number} sprites drawn (parts submitted)
  */
-export function drawObjects4(rt, cam, args, env) {
-  const offX = U16(args.offX);
-  const offY = U16(args.offY);
-  const right = S16(args.right);
-  const bottom = S16(args.bottom);
+/**
+ * @param {any} cam
+ * @param {any} args
+ * @returns {any}
+ */
+function objectDrawMode(cam, args) {
   const kindArg = S8(args.kindArg ?? -1);
   let alpha = S16(args.alpha ?? 0xff);
   let mode;
   if (kindArg !== -1) mode = kindArg & 0xff;
   else if (cam.mapReverse === 0) { alpha = 0xff; mode = 0xff; } else { alpha = 0xff; mode = 0x11; }
-  mode = S8(mode);
-  const sx = S8(cam.shakeX);
-  const sy = S8(cam.shakeY);
-  const curX = S16(cam.curX);
+  return { alpha, mode: S8(mode) };
+}
+
+/**
+ * @param {any} ctx
+ * @returns {boolean}
+ */
+function objectCulled(ctx) {
+  if (ctx.curX <= S16(ctx.rX)) return false;
+  const rXW = S16(ctx.rX + ctx.c2);
+  const yTop = S16(ctx.Y + ctx.c1);
+  if (ctx.right > rXW && S16(ctx.curY) <= yTop) return false;
+  return ctx.bottom <= S16(ctx.Y + ctx.c1 + ctx.c3);
+}
+
+/**
+ * @param {any} ctx
+ * @param {any} kind
+ * @param {any} rec
+ * @returns {any}
+ */
+function drawObjectRecord4(ctx, kind, rec) {
+  if (!rec) return 0;
+  const spr = ctx.env.sprite(kind, rec.imgIdx);
+  const X = U16(rec.x);
+  const Y = U16(rec.y);
+  const rX = U16(evtObjectCol(0, kind, rec, spr) + X);
+  const c1 = U16(evtObjectCol(1, kind, rec, spr));
+  const c2 = U16(evtObjectCol(2, kind, rec, spr));
+  const c3 = U16(evtObjectCol(3, kind, rec, spr));
+  if (objectCulled({ ...ctx, X, Y, rX, c1, c2, c3 })) return 0;
+  const x = S16(X + S16(ctx.offX + ctx.sx));
+  const y = S16(Y + S16(ctx.offY + ctx.sy));
+  return drawObject4(ctx.rt, rec, kind, x, y, ctx.mode, ctx.alpha, false, spr, ctx.env);
+}
+
+/**
+ * @param {any} ctx
+ * @param {any} kind
+ * @returns {any}
+ */
+function drawObjectKind4(ctx, kind) {
+  const count = ctx.rt.counts[kind - 1];
+  const recs = kind === 1 ? ctx.rt.col : kind === 2 ? ctx.rt.ncol : null;
   let drawn = 0;
-  for (let kind = 1; kind <= 5; kind += 1) {
-    const count = rt.counts[kind === 1 ? 0 : kind === 2 ? 1 : kind === 3 ? 2 : kind === 4 ? 3 : 4];
-    const recs = kind === 1 ? rt.col : kind === 2 ? rt.ncol : null;
-    for (let i = 0; i < count; i += 1) {
-      const rec = recs ? recs[i] : null;
-      if (!rec) continue; // zones / doors / par: no pixels from this port
-      const spr = env.sprite(kind, rec.imgIdx);
-      const X = U16(rec.x);
-      const Y = U16(rec.y);
-      const rX = U16(evtObjectCol(0, kind, rec, spr) + X); // r8 = col0 + X (@0xbc674)
-      const c1 = U16(evtObjectCol(1, kind, rec, spr));
-      const c2 = U16(evtObjectCol(2, kind, rec, spr));
-      const c3 = U16(evtObjectCol(3, kind, rec, spr));
-      // the cull test @0xbc59c-0xbc608 (kinds 1/2/5 are draw-eligible @0xbc5f8)
-      let draw = true;
-      if (!(curX <= S16(rX))) {
-        const rXW = S16(rX + c2);
-        const yTop = S16(Y + c1);
-        let toBottomCheck = true;
-        if (right > rXW) {
-          if (S16(cam.curY) <= yTop) toBottomCheck = false; // -> @0xbc5f8
-        }
-        if (toBottomCheck) {
-          if (bottom <= S16(Y + c1 + c3)) draw = false; // @0xbc5e4-0xbc5f4 -> @0xbc608
-        }
-      }
-      if (!draw) continue;
-      const x = S16(X + S16(offX + sx));
-      const y = S16(Y + S16(offY + sy));
-      drawn += drawObject4(rt, rec, kind, x, y, mode, alpha, false, spr, env);
-    }
-  }
+  for (let i = 0; i < count; i += 1) drawn += drawObjectRecord4(ctx, kind, recs ? recs[i] : null);
   return drawn;
 }
 
-/** `Objects::DrawObject(g, kind, idx, x, y, mode, alpha, noAdvance) @0xbbb34`, kinds 1 and 2. */
-export function drawObject4(rt, rec, kind, x, y, mode, alpha, noAdvance, spr, env) {
+/**
+* @param {any} rt
+* @param {any} cam
+* @param {any} args
+* @param {any} env
+* @returns {any}
+*/
+export function drawObjects4(rt, cam, args, env) {
+  const { alpha, mode } = objectDrawMode(cam, args);
+  const ctx = {
+    rt,
+    env,
+    mode,
+    alpha,
+    offX: U16(args.offX),
+    offY: U16(args.offY),
+    right: S16(args.right),
+    bottom: S16(args.bottom),
+    sx: S8(cam.shakeX),
+    sy: S8(cam.shakeY),
+    curX: S16(cam.curX),
+    curY: S16(cam.curY),
+  };
+  let drawn = 0;
+  for (let kind = 1; kind <= 5; kind += 1) drawn += drawObjectKind4(ctx, kind);
+  return drawn;
+}
+
+/** `Objects::DrawObject(g, kind, idx, x, y, mode, alpha, noAdvance) 0xbbb34`, kinds 1 and 2. */
+/**
+ * Positional args: (rt, rec, kind, x, y, mode, alpha, noAdvance, spr, env) — rest form keeps the public positional call shape while satisfying max-params.
+ * @param {any[]} args
+* @returns {any}
+ */
+export function drawObject4(...args) {
+  const [, rec, kind, x, y, mode, alpha, noAdvance, spr, env] = args;
   if (!rec.show) return 0;
   // kind 2 (ncolAni, arm @0xbbc18) carries the `_cVar+0x18` gate @0xbbc44; kind 1 (colAni, arm @0xbbd68) does not
   if (kind === 2 && S8(env.cvar.colAni) === 0) return 0;
@@ -127,7 +179,7 @@ export function drawObject4(rt, rec, kind, x, y, mode, alpha, noAdvance, spr, en
   if (kind === 1 && S8(rec.action) >= spriteActionCount(def)) return 0; // @0xbbdb4-0xbbdd4
   const frameRef = { value: S8(rec.frame) };
   let parts = 0;
-  const gbm = (child, subIdx) => {
+  const gbm = /** @param {any} child @param {any} subIdx @returns {any} */ (child, subIdx) => {
     const name = spr.containers[child];
     if (name === undefined) throw new RangeError(`rop4 objectrt: part child ${child} has no image container`);
     parts += 1;
@@ -162,18 +214,22 @@ export function drawObject4(rt, rec, kind, x, y, mode, alpha, noAdvance, spr, en
  * @param {Function} p.defOf (kind, imgIdx) -> parsed sprite definition | null
  * @param {Function} p.docOf (container name) -> staged image document {children} | null
  * @param {object} [p.cvar]  `_cVar` gates: colAni (+0x18), par (+0x17), flags (+0xc)
- * @param {boolean} [p.gray] apply ARM32 ChangeGrayPal (@0x9c6b8) to loaded child palettes
+ * @param {boolean} [p.gray] apply ARM32 ChangeGrayPal (0x9c6b8) to loaded child palettes
  * @returns {object} env for drawObjects4 plus `stats` ({ unsupported, missing })
  */
+/**
+* @param {any} opts
+* @returns {any}
+*/
 export function makeObjectEnv4({ fb, defOf, docOf, cvar = { colAni: 1, par: 1, flags: 0 }, imageCache = new Map(), gray = false }) {
-  const stats = { unsupported: 0, missing: [] };
-  const childOf = (name, child) => {
+  const stats = /** @type {any} */ ({ unsupported: 0, missing: [] });
+  const childOf = /** @param {any} name @param {any} child @returns {any} */ (name, child) => {
     const doc = docOf(name);
     const c = doc?.children?.[child];
     if (!c) { stats.missing.push(`${name}#${child}`); return null; }
     return c;
   };
-  const prepared = (name, child) => {
+  const prepared = /** @param {any} name @param {any} child @returns {any} */ (name, child) => {
     const key = gray ? `${name}#${child}#gray` : `${name}#${child}`;
     if (!imageCache.has(key)) {
       const c = childOf(name, child);
@@ -183,7 +239,7 @@ export function makeObjectEnv4({ fb, defOf, docOf, cvar = { colAni: 1, par: 1, f
     return imageCache.get(key);
   };
   const sink = {
-    op: (o) => {
+    op: /** @param {any} o @returns {any} */ (o) => {
       const img = prepared(o.rec, o.child);
       if (!img) return;
       fb.alpha = o.alpha; fb.blendMode = o.mode;
@@ -200,12 +256,12 @@ export function makeObjectEnv4({ fb, defOf, docOf, cvar = { colAni: 1, par: 1, f
     gfx: new Gfx({ sink }),
     stats,
     images: {
-      handle: (name, child) => {
+      handle: /** @param {any} name @param {any} child @returns {any} */ (name, child) => {
         const c = childOf(name, child);
         return { rec: name, child, w: c ? c.w : 0, h: c ? c.h : 0 };
       },
     },
-    sprite: (kind, imgIdx) => {
+    sprite: /** @param {any} kind @param {any} imgIdx @returns {any} */ (kind, imgIdx) => {
       const def = defOf(kind, imgIdx);
       return def ? spriteResource(def, (kind === 1 ? OBJ4_COL_IMG_BASE : OBJ4_NCOL_IMG_BASE) + imgIdx) : null;
     },

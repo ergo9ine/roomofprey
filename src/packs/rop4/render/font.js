@@ -1,16 +1,17 @@
-/** RoP4 system-text + table records decoder (P2b: charmap / index / t_en / t_ko).
+// @ts-check
+/* RoP4 system-text + table records decoder (P2b: charmap / index / t_en / t_ko).
  *
  *  Guest authority: `libroomofprey4.arm32` (`r4dis.py sym EFont`):
- *  - `EFont::LoadFont @0x7dbc4` does NOT touch these four records. It
- *    `UM_LoadRes @0xd2a80` assets 0x693/0x694 (df533_0/df534_0, 10518 B each)
- *    into `SDKUtils::loadMXFont @0x77698` -> `MXFont::load @0x61210`, then
+ *  - `EFont::LoadFont 0x7dbc4` does NOT touch these four records. It
+ *    `UM_LoadRes 0xd2a80` assets 0x693/0x694 (df533_0/df534_0, 10518 B each)
+ *    into `SDKUtils::loadMXFont 0x77698` -> `MXFont::load 0x61210`, then
  *    `SetFont`/`setMXFontProperty(3,1)`. The renderable glyph store is that
  *    MXFont pair, not the records below.
- *  - `EFont` itself (`InitFont @0x7bc78`, `GetWidth @0x7c4d0` (520 B),
- *    `DrawSDKString @0x7c6d8` (2760 B)) is a UTF-16 layout engine over
- *    `SDKString` (`charCodeBufferAt @0x75a00`): `GetRealHanWidth @0x7bd2c`
- *    returns the constant 10; `GetRealEngWidth @0x7bf9c` returns 3 for
- *    U+0020, 7 outside U+0021..U+007E, else `getSubStringSize @0x7833c`.
+ *  - `EFont` itself (`InitFont 0x7bc78`, `GetWidth 0x7c4d0` (520 B),
+ *    `DrawSDKString 0x7c6d8` (2760 B)) is a UTF-16 layout engine over
+ *    `SDKString` (`charCodeBufferAt 0x75a00`): `GetRealHanWidth 0x7bd2c`
+ *    returns the constant 10; `GetRealEngWidth 0x7bf9c` returns 3 for
+ *    U+0020, 7 outside U+0021..U+007E, else `getSubStringSize 0x7833c`.
  *    No EFont path walks a 20-byte entry table.
  *  - None of the four records is referenced by djb2 hash (`charmap` =
  *    0xc2394621 etc. have zero movw/movt sites) or by asset id (no movw of
@@ -31,7 +32,7 @@
  *    slices even-length; 7,141 Hangul syllables); t_en strings are
  *    single-byte ASCII (odd offsets occur — e.g. 51 — so UTF-16BE is
  *    impossible; the guest keeps both a `char*` and an `SDKString` text
- *    path, cf. `DrawText @0x7d62c` vs `DrawOutText @0x7d570`).
+ *    path, cf. `DrawText 0x7d62c` vs `DrawOutText 0x7d570`).
  *    Blocks chain exactly (block end = next block start; the 8 U+0000
  *    units in t_ko sit exactly on the 8 block starts, never inside text).
  *    After the final block only zero padding may follow (t_en: 334 zeros;
@@ -50,8 +51,8 @@
  *    to be, the game's total string census — P1 owns the bank framing).
  *
  *  Deliberately NOT decoded here:
- *  - MXFont glyph bytes (assets 1683/1684, `loadFontChunk @0x70b70` /
- *    `loadMXFont @0x70d98` domain) — needs its own job.
+ *  - MXFont glyph bytes (assets 1683/1684, `loadFontChunk 0x70b70` /
+ *    `loadMXFont 0x70d98` domain) — needs its own job.
  *  - index f1/f2 semantics and the 4-byte header — UNKNOWN, carried verbatim.
  *  - charmap bytes 0x00..0x7F — absent from the record, not synthesized.
  *
@@ -60,6 +61,12 @@
  *  never a partial decode.
  */
 
+/**
+ * @param {any} bytes
+ * @param {any} offset
+ * @param {any} length
+ * @param {any} what
+ */
 function need(bytes, offset, length, what) {
   if (!(bytes instanceof Uint8Array)) throw new TypeError(`rop4 font: ${what} needs Uint8Array`);
   if (offset < 0 || length < 0 || offset + length > bytes.length) {
@@ -67,12 +74,20 @@ function need(bytes, offset, length, what) {
   }
 }
 
+/**
+ * @param {any} bytes
+ * @param {any} offset
+ */
 function u16be(bytes, offset) {
   need(bytes, offset, 2, 'u16be');
   return (bytes[offset] << 8) | bytes[offset + 1];
 }
 
-/** High-byte (0x80..0xFF) -> Unicode codepoint table. Exact size 256. */
+/* High-byte (0x80..0xFF) -> Unicode codepoint table. Exact size 256. */
+/**
+ * @param {any} bytes
+ * @param {any} name
+ */
 export function decodeCharmap(bytes, { name = 'charmap' } = {}) {
   if (!(bytes instanceof Uint8Array)) throw new TypeError(`rop4 font: ${name} needs Uint8Array`);
   if (bytes.length !== 256) {
@@ -84,7 +99,10 @@ export function decodeCharmap(bytes, { name = 'charmap' } = {}) {
     kind: 'charmap',
     byteLength: 256,
     exactEof: true,
-    /** Codepoint for a high byte 0x80..0xFF. */
+    /* Codepoint for a high byte 0x80..0xFF. */
+    /**
+     * @param {any} byte
+     */
     at(byte) {
       if (byte < 0x80 || byte > 0xff) throw new RangeError(`rop4 font: ${name} byte out of range ${byte}`);
       return table[byte - 0x80];
@@ -93,17 +111,17 @@ export function decodeCharmap(bytes, { name = 'charmap' } = {}) {
   });
 }
 
-/**
+/*
  * Decode one text block at `pos`: [(K+1) u16BE offsets][UTF-16BE text].
  * Greedy largest-K parse: the table is the longest non-decreasing u16 run
  * whose end (pos + 2*(K+1) + offs[K]) lands on EOF, zero padding, or the
  * next block's leading 00 00. Returns {count, textLength, strings, byteLength}.
  */
-export function parseTextBlock(bytes, pos, { name = 'textbank', encoding = 'utf16be' } = {}) {
-  if (encoding !== 'utf16be' && encoding !== 'ascii') {
-    throw new TypeError(`rop4 font: ${name} bad encoding ${encoding}`);
-  }
-  need(bytes, pos, 2, `${name} block@${pos} table`);
+/**
+ * @param {any} bytes
+ * @param {any} pos
+ */
+function readTextBlockOffsets(bytes, pos) {
   const offs = [];
   let cursor = pos;
   while (cursor + 2 <= bytes.length && offs.length <= 4096) {
@@ -112,71 +130,133 @@ export function parseTextBlock(bytes, pos, { name = 'textbank', encoding = 'utf1
     offs.push(v);
     cursor += 2;
   }
+  return offs;
+}
+
+/**
+ * @param {any} bytes
+ * @param {any} q
+ */
+function fontIsZeroPad(bytes, q) {
+  for (let i = q; i < bytes.length; i += 1) {
+    if (bytes[i] !== 0) return false;
+  }
+  return true;
+}
+
+/**
+ * @param {any} raw
+ */
+function fontDecodeUtf16be(raw) {
+  let out = '';
+  for (let j = 0; j < raw.length; j += 2) out += String.fromCharCode((raw[j] << 8) | raw[j + 1]);
+  return out;
+}
+
+/**
+ * @param {any} raw
+ * @param {any} ctx
+ * @param {any} i
+ */
+function fontDecodeAscii(raw, ctx, i) {
+  let out = '';
+  for (let j = 0; j < raw.length; j += 1) {
+    if (raw[j] >= 0x80) {
+      throw new RangeError(`rop4 font: ${ctx.name} block@${ctx.pos} string ${i} non-ASCII byte`);
+    }
+    out += String.fromCharCode(raw[j]);
+  }
+  return out;
+}
+
+/**
+ * @param {any} raw
+ * @param {any} ctx
+ * @param {any} i
+ */
+function fontDecodeBlockString(raw, ctx, i) {
+  if (ctx.encoding === 'utf16be') {
+    if (raw.length % 2 !== 0) {
+      throw new RangeError(`rop4 font: ${ctx.name} block@${ctx.pos} string ${i} odd length`);
+    }
+    return fontDecodeUtf16be(raw);
+  }
+  return fontDecodeAscii(raw, ctx, i);
+}
+
+/**
+ * @param {any} bytes
+ * @param {any} base
+ * @param {any} offs
+ * @param {any} count
+ * @param {any} encoding
+ */
+function collectTextBlockStrings(bytes, base, offs, count, encoding) {
+  const strings = [];
+  for (let i = 0; i < count; i += 1) {
+    const s = base + offs[i];
+    const e = base + offs[i + 1];
+    if (s > e) return null;
+    if (encoding === 'utf16be' && ((s - base) % 2 !== 0 || (e - base) % 2 !== 0)) return null;
+    strings.push(bytes.slice(s, e));
+  }
+  return strings;
+}
+
+/**
+ * @param {any} ctx
+ * @param {any} offs
+ * @param {any} count
+ */
+function tryTextBlockCandidate(ctx, offs, count) {
+  const { bytes, pos } = ctx;
+  const base = pos + 2 * (count + 1);
+  const end = base + offs[count];
+  if (end > bytes.length || (end - base) % 2 !== 0) return null;
+  const landsOnNextTable = end < bytes.length && bytes[end] === 0 && bytes[end + 1] === 0;
+  if (end !== bytes.length && !landsOnNextTable && !fontIsZeroPad(bytes, end)) return null;
+  const strings = collectTextBlockStrings(bytes, base, offs, count, ctx.encoding);
+  if (strings === null) return null;
+  const text = strings.map(/** @param {any} raw @param {any} i */ (raw, i) => fontDecodeBlockString(raw, ctx, i));
+  return Object.freeze({
+    offset: pos,
+    count,
+    textOffset: base,
+    textLength: offs[count],
+    byteLength: end - pos,
+    end,
+    offsets: Object.freeze(offs.slice(0, count + 1)),
+    strings: Object.freeze(text),
+  });
+}
+
+/**
+ * @param {any} bytes
+ * @param {any} pos
+ * @param {any} name
+ */
+export function parseTextBlock(bytes, pos, { name = 'textbank', encoding = 'utf16be' } = {}) {
+  if (encoding !== 'utf16be' && encoding !== 'ascii') {
+    throw new TypeError(`rop4 font: ${name} bad encoding ${encoding}`);
+  }
+  need(bytes, pos, 2, `${name} block@${pos} table`);
+  const offs = readTextBlockOffsets(bytes, pos);
   if (offs.length < 2 || offs[0] !== 0) {
     throw new RangeError(`rop4 font: ${name} block@${pos} bad table head`);
   }
-  const isZeroPad = (q) => {
-    for (let i = q; i < bytes.length; i += 1) if (bytes[i] !== 0) return false;
-    return true;
-  };
-  for (let K = offs.length - 1; K >= 1; K -= 1) {
-    const base = pos + 2 * (K + 1);
-    const end = base + offs[K];
-    if (end > bytes.length || (end - base) % 2 !== 0) continue;
-    const landsOnNextTable = end < bytes.length && bytes[end] === 0 && bytes[end + 1] === 0;
-    if (end === bytes.length || landsOnNextTable || isZeroPad(end)) {
-      // Candidate: verify every string slice, then decode.
-      const strings = [];
-      let aligned = true;
-      for (let i = 0; i < K; i += 1) {
-        const s = base + offs[i];
-        const e = base + offs[i + 1];
-        if (s > e) {
-          aligned = false;
-          break;
-        }
-        if (encoding === 'utf16be' && ((s - base) % 2 !== 0 || (e - base) % 2 !== 0)) {
-          aligned = false;
-          break;
-        }
-        strings.push(bytes.slice(s, e));
-      }
-      if (!aligned) continue;
-      const text = strings.map((raw, i) => {
-        if (encoding === 'utf16be') {
-          if (raw.length % 2 !== 0) {
-            throw new RangeError(`rop4 font: ${name} block@${pos} string ${i} odd length`);
-          }
-          // UTF-16BE manual decode (fail-closed; lone surrogates kept as-is).
-          let out = '';
-          for (let j = 0; j < raw.length; j += 2) out += String.fromCharCode((raw[j] << 8) | raw[j + 1]);
-          return out;
-        }
-        let out = '';
-        for (let j = 0; j < raw.length; j += 1) {
-          if (raw[j] >= 0x80) {
-            throw new RangeError(`rop4 font: ${name} block@${pos} string ${i} non-ASCII byte`);
-          }
-          out += String.fromCharCode(raw[j]);
-        }
-        return out;
-      });
-      return Object.freeze({
-        offset: pos,
-        count: K,
-        textOffset: base,
-        textLength: offs[K],
-        byteLength: end - pos,
-        end,
-        offsets: Object.freeze(offs.slice(0, K + 1)),
-        strings: Object.freeze(text),
-      });
-    }
+  const ctx = { bytes, pos, name, encoding };
+  for (let count = offs.length - 1; count >= 1; count -= 1) {
+    const block = tryTextBlockCandidate(ctx, offs, count);
+    if (block !== null) return block;
   }
   throw new RangeError(`rop4 font: ${name} block@${pos} no exact-EOF chaining`);
 }
 
-/** Decode a whole t_en/t_ko bank: chained blocks + optional zero padding. */
+/* Decode a whole t_en/t_ko bank: chained blocks + optional zero padding. */
+/**
+ * @param {any} bytes
+ * @param {any} name
+ */
 export function decodeTextBank(bytes, { name = 'textbank', encoding = 'utf16be' } = {}) {
   if (!(bytes instanceof Uint8Array)) throw new TypeError(`rop4 font: ${name} needs Uint8Array`);
   if (bytes.length < 4) throw new RangeError(`rop4 font: ${name} too short`);
@@ -211,7 +291,7 @@ export function decodeTextBank(bytes, { name = 'textbank', encoding = 'utf16be' 
     blocks.push(block);
     pos = block.end;
   }
-  const strings = blocks.flatMap((b) => b.strings);
+  const strings = blocks.flatMap(/** @param {any} b */ (b) => b.strings);
   return Object.freeze({
     kind: 'textbank',
     name,
@@ -224,10 +304,14 @@ export function decodeTextBank(bytes, { name = 'textbank', encoding = 'utf16be' 
   });
 }
 
-/**
+/*
  * Decode the `index` record: 4-byte header + 20-byte entries
  * [u16BE id][u16BE f1][u16BE f2][14 zero bytes], trailing spares + 7 zeros.
  * f1/f2 semantics UNKNOWN — carried verbatim.
+ */
+/**
+ * @param {any} bytes
+ * @param {any} name
  */
 export function decodeIndex(bytes, { name = 'index', dataEntries = 2201, spareEntries = 439 } = {}) {
   if (!(bytes instanceof Uint8Array)) throw new TypeError(`rop4 font: ${name} needs Uint8Array`);

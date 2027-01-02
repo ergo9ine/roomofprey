@@ -1,20 +1,21 @@
-/** GameFrame::UI_SetFullScreenPosition(scene) @0x93e7c: the in-game UI scenes are laid out against the room's view
- *  rectangle (Scene::InitVar @0xa7a04): every listed component gets its percent anchors zeroed
+// @ts-check
+/** GameFrame::UI_SetFullScreenPosition(scene) 0x93e7c: the in-game UI scenes are laid out against the room's view
+ *  rectangle (Scene::InitVar 0xa7a04): every listed component gets its percent anchors zeroed
  *  (UI_SetComponentPositionHor / Ver -> 0, `[comp+0x18] / +0x19`) and an absolute base position built from the
  *  view struct S = [_cGVar +0x98]: S+0xa viewX (`v.a`), S+0xc viewY (`v.c`), S+0xe viewW (`v.e`), S+0x10 viewH (`v.h`).
  *  Scene 0 = 0_COMMON (HUD), 1 = 1_TALK WINDOW, 2 = 2_TALK_QUARRAL; any other scene id returns untouched
- *  (`cmp r1,#1 / #2 / #0 ; bne @0x93fd8`).
+ *  (`cmp r1,#1 / #2 / #0 ; bne 0x93fd8`).
  *
- *  Generated from the guest's instruction stream (calls and operand arithmetic of @0x93ea8-0x93fd8 (scene 0),
- *  @0x93fdc-0x94248 (scene 2) and @0x94248-0x94310.. (scene 1)) and replayed against the routine under unicorn by
+ *  Generated from the guest's instruction stream (calls and operand arithmetic of 0x93ea8-0x93fd8 (scene 0),
+ *  0x93fdc-0x94248 (scene 2) and 0x94248-0x94310.. (scene 1)) and replayed against the routine under unicorn by
  *  tests/rop4-parity-select.test.js (every comp position / percent of scenes 0..2 after the call).
  *  `frame` is a BaseFrame (src/ui/rop4/framehost.js); `v` the view struct {viewX, viewY, viewW, viewH}.
  */
-export function uiSetFullScreenPosition(frame, scene, view) {
+export function uiSetFullScreenPosition(/** @type {any} */ frame, /** @type {any} */ scene, /** @type {any} */ view) {
   const v = { a: view.viewX, c: view.viewY, e: view.viewW, h: view.viewH };
   // UI_SetComponentPositionHor / Ver @0x49190 / @0x49158 -> UIInterpreter::Event_SetComponentPositionHor/Ver: the
   // component's percent anchors ([comp+0x18] wp, [comp+0x19] hp)
-  const hv = (comp) => {
+  const hv = (/** @type {any} */ comp) => {
     if (typeof frame.UI_SetComponentPositionHor === 'function') {
       frame.UI_SetComponentPositionHor(comp, 0);
       frame.UI_SetComponentPositionVer(comp, 0);
@@ -23,7 +24,7 @@ export function uiSetFullScreenPosition(frame, scene, view) {
       c.wp = 0; c.hp = 0;
     }
   };
-  const xy = (comp, x, y) => { hv(comp); frame.UI_SetComponentPositionX(comp, x); if (y !== undefined) frame.UI_SetComponentPositionY(comp, y); };
+  const xy = (/** @type {any} */ comp, /** @type {any} */ x, /** @type {any} */ y) => { hv(comp); frame.UI_SetComponentPositionX(comp, x); if (y !== undefined) frame.UI_SetComponentPositionY(comp, y); };
   switch (scene) {
     case 0:
       xy(4, v.a + 6, (v.c + v.h) - 35);

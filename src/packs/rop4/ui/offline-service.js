@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack 4 local reply policy (`ROP4-D01`, docs/rop4-original-bug-fixes.md).
  * NATIVE facts describe the APK guest, never a server promise. PORT_POLICY is
@@ -17,7 +18,7 @@ export const ROP4_NETWORK_NATIVE = Object.freeze({
     cashItem: 0xb4ac0, redeemCode: 0xb4ac8, myPhoneNum: 0xb7958 }),
 });
 
-const row = (name, entry, address, gate, policy) => Object.freeze({
+const row = (/** @type {any} */ name, /** @type {any} */ entry, /** @type {any} */ address, /** @type {any} */ gate, /** @type {any} */ policy) => Object.freeze({
   name, native: Object.freeze({ entry, address, gate }), policy,
 });
 
@@ -33,18 +34,18 @@ export const ROP4_OFFLINE_POLICY = Object.freeze({
   21: row('common-followup', 'Network_Common_onReceiveData', 0xb86dc, '(first byte & 0x80) === 0', 'success'),
 });
 
-export function rop4RequestPolicy(kind) {
-  const policy = Number.isInteger(kind) ? ROP4_OFFLINE_POLICY[kind] : null;
+export function rop4RequestPolicy(/** @type {any} */ kind) {
+  const policy = Number.isInteger(kind) ? (/** @type {any} */ (ROP4_OFFLINE_POLICY))[kind] : null;
   if (!policy) throw new RangeError(`rop4 offline service: unknown Network_Connect kind ${String(kind)}`);
   return policy;
 }
 
 /** Local rankings contain only records actually recorded in this browser. */
-export function createRoP4RankingStore(storage = null) {
+export function createRoP4RankingStore(/** @type {any} */ storage = null) {
   const key = 'rop4:offline:rankings:v1';
-  let memory = { total: [], mini: [] };
+  /** @type {any} */ let memory = { total: [], mini: [] };
   let writeFailed = false;
-  const boardOf = board => {
+  const boardOf = (/** @type {any} */ board) => {
     if (board !== 'total' && board !== 'mini') throw new RangeError(`rop4 local ranking: unknown board ${board}`);
     return board;
   };
@@ -64,22 +65,22 @@ export function createRoP4RankingStore(storage = null) {
     try {
       const parsed = JSON.parse(saved);
       if (parsed?.version === 1 && Array.isArray(parsed.total) && Array.isArray(parsed.mini)) memory = parsed;
-    } catch { /* corrupt local records do not create scores */ }
+    } catch { /* expected: corrupt local records do not create scores */ }
     return memory;
   };
-  const copy = r => JSON.parse(JSON.stringify(r));
+  const copy = (/** @type {any} */ r) => JSON.parse(JSON.stringify(r));
   return Object.freeze({
-    read(board) { return copy(readAll()[boardOf(board)]); },
-    record(board, record) {
+    /** @this {any} */ read(/** @type {any} */ board) { return copy(readAll()[boardOf(board)]); },
+    /** @this {any} */ record(/** @type {any} */ board, /** @type {any} */ record) {
       boardOf(board);
       const fields = board === 'mini' ? ['round', 'timeMs'] : ['completion', 'playTimeMs', 'endings', 'allClear'];
-      if (!record || !fields.some(f => Number.isFinite(record[f])) || fields.some(f => record[f] !== undefined && (!Number.isFinite(record[f]) || record[f] < 0))) {
+      if (!record || !fields.some((/** @type {any} */ f) => Number.isFinite(record[f])) || fields.some((/** @type {any} */ f) => record[f] !== undefined && (!Number.isFinite(record[f]) || record[f] < 0))) {
         throw new TypeError(`rop4 local ranking: invalid ${board} record`);
       }
-      const value = Object.fromEntries(fields.filter(f => record[f] !== undefined).map(f => [f, record[f]]));
+      const value = Object.fromEntries(fields.filter((/** @type {any} */ f) => record[f] !== undefined).map((/** @type {any} */ f) => [f, record[f]]));
       if (typeof record.name === 'string') value.name = record.name;
       const data = readAll();
-      if (!data[board].some(r => JSON.stringify(r) === JSON.stringify(value))) data[board].push(value);
+      if (!data[board].some((/** @type {any} */ r) => JSON.stringify(r) === JSON.stringify(value))) data[board].push(value);
       memory = { version: 1, total: data.total, mini: data.mini };
       if (storage) {
         try {
@@ -96,45 +97,45 @@ export function createRoP4RankingStore(storage = null) {
 
 /** Pure answer functions: no cash mutation and no page methods. */
 export const ROP4_OFFLINE_ANSWERS = Object.freeze({
-  0: (_payload, { records }) => ({ rows: records.read('total'), board: 'total', header: 0x53, result: 0 }),
-  1: (_payload, { records }) => ({ rows: records.read('mini'), board: 'mini', header: 0x53, result: 0 }),
-  2: payload => ({ item: payload.cashItem, result: 0, error: 0 }),
+  0: (/** @type {any} */ _payload, /** @type {any} */ { records }) => ({ rows: records.read('total'), board: 'total', header: 0x53, result: 0 }),
+  1: (/** @type {any} */ _payload, /** @type {any} */ { records }) => ({ rows: records.read('mini'), board: 'mini', header: 0x53, result: 0 }),
+  2: (/** @type {any} */ payload) => ({ item: payload.cashItem, result: 0, error: 0 }),
   4: () => ({ header: 2, result: 0 }),
-  5: payload => ({ episode: payload.episode ?? payload.patch ?? 0, status: 50, message: null, alreadyLatest: true }),
+  5: (/** @type {any} */ payload) => ({ episode: payload.episode ?? payload.patch ?? 0, status: 50, message: null, alreadyLatest: true }),
   6: () => ({ status: -37, reward: null }),
   20: () => ({ result: 0 }),
   21: () => ({ header: 0, result: 0, text: '' }),
 });
 
-export function answerRoP4Request(kind, payload = {}, { records = createRoP4RankingStore(), policy = null } = {}) {
+export function answerRoP4Request(/** @type {any} */ kind, /** @type {any} */ payload = {}, /** @type {any} */ { records = createRoP4RankingStore(), policy = null } = {}) {
   const rule = rop4RequestPolicy(kind);
   const active = policy ?? getActiveRoP4PatchPolicy();
   if (!active.isEnabled('ROP4-D01')) return null;
   active.patchFired({ id: 'ROP4-D01', site: 'offline-service.answer', detail: { kind, name: rule.name } });
-  return { kind, entry: rule.native.entry, ...ROP4_OFFLINE_ANSWERS[kind](payload, { records }) };
+  return { kind, entry: rule.native.entry, ...(/** @type {any} */ (ROP4_OFFLINE_ANSWERS))[kind](payload, { records }) };
 }
 
 /** Every delivery runs after the request stack on a later event-loop tick. */
-export function createRoP4OfflineService({ storage = null, defer = fn => setTimeout(fn, 0), policy = null } = {}) {
+export function createRoP4OfflineService(/** @type {any} */ { storage = null, defer = (/** @type {any} */ fn) => setTimeout(fn, 0), policy = null } = {}) {
   const records = createRoP4RankingStore(storage);
   const resolvePolicy = () => policy ?? getActiveRoP4PatchPolicy();
-  const versionKey = episode => {
+  const versionKey = (/** @type {any} */ episode) => {
     if (episode !== 1 && episode !== 2) throw new RangeError(`rop4 episode version: unknown episode ${episode}`);
     return `roomofprey4.save.episode-version.${episode}`;
   };
   const versions = Object.freeze({
-    read(episode) {
+    /** @this {any} */ read(/** @type {any} */ episode) {
       const key = versionKey(episode);
       try {
         const saved = JSON.parse(storage?.getItem(key) ?? 'null');
         return saved?.format === 'roomofprey4-episode-version-v1' && Array.isArray(saved.record) && saved.record.length === 36
-          && saved.record.every(v => Number.isInteger(v) && v >= 0 && v <= 255) ? [...saved.record] : null;
+          && saved.record.every((/** @type {any} */ v) => Number.isInteger(v) && v >= 0 && v <= 255) ? [...saved.record] : null;
       } catch { return null; }
     },
-    save(episode, record) {
+    /** @this {any} */ save(/** @type {any} */ episode, /** @type {any} */ record) {
       const key = versionKey(episode);
       const bytes = Array.from(record ?? []);
-      if (bytes.length !== 36 || !bytes.every(v => Number.isInteger(v) && v >= 0 && v <= 255)) throw new TypeError('rop4 episode version: expected 36 u8');
+      if (bytes.length !== 36 || !bytes.every((/** @type {any} */ v) => Number.isInteger(v) && v >= 0 && v <= 255)) throw new TypeError('rop4 episode version: expected 36 u8');
       if (!storage) return false;
       try {
         storage.setItem(key, JSON.stringify({ format: 'roomofprey4-episode-version-v1', record: bytes }));
@@ -146,13 +147,13 @@ export function createRoP4OfflineService({ storage = null, defer = fn => setTime
   });
   return Object.freeze({
     records, versions, // Latest replies never write a downloaded version record.
-    answer: (kind, payload = {}) => answerRoP4Request(kind, payload, { records, policy: resolvePolicy() }),
-    request(kind, payload = {}, deliver = () => {}) {
+    answer: (/** @type {any} */ kind, /** @type {any} */ payload = {}) => answerRoP4Request(kind, payload, { records, policy: resolvePolicy() }),
+    /** @this {any} */ request(/** @type {any} */ kind, /** @type {any} */ payload = {}, /** @type {any} */ deliver = () => {}) {
       rop4RequestPolicy(kind); // unknown requests fail by name at the request boundary
       const active = resolvePolicy();
       if (!active.isEnabled('ROP4-D01')) return Promise.resolve(null); // strict-original: v6 sends no reply offline
       const snapshot = JSON.parse(JSON.stringify(payload));
-      return new Promise((resolve, reject) => {
+      return new Promise((/** @type {any} */ resolve, /** @type {any} */ reject) => {
         defer(() => {
           try {
             let answer;

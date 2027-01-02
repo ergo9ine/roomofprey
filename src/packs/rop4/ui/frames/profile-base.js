@@ -1,9 +1,10 @@
+// @ts-check
 /**
  * Pack-4 `ProfileBase` (frame id 5, UI scene 5 "5_COLLEC_PRO02": the character profile list): the portrait of the character picked in the
- * CharMenu hub, ten profile cells (2 x 5) and the selected profile's "NN.subject" / room lines. Ported from `ProfileBase::*` @0xc3840-0xc48e4
- * (ctor @0xc48e4) and replayed against the shipped frame under Unicorn (tools/rop-audit/rop4-notebook-a-cpu.py scenarios `pf_*`,
+ * CharMenu hub, ten profile cells (2 x 5) and the selected profile's "NN.subject" / room lines. Ported from `ProfileBase::*` 0xc3840-0xc48e4
+ * (ctor 0xc48e4) and replayed against the shipped frame under Unicorn (tools/rop-audit/rop4-notebook-a-cpu.py scenarios `pf_*`,
  * tests/rop4-parity-notebook-profile.test.js). Both CharMenu buttons that lead here (comps 9 and 12, CharMenu::onReleasedComponent
- * @0x508e8) call the same `ChangeFrame(2, 5)`; the profile detail page is the CollectDetail frame (caller 5, frames/collectdetail.js).
+ * 0x508e8) call the same `ChangeFrame(2, 5)`; the profile detail page is the CollectDetail frame (caller 5, frames/collectdetail.js).
  *
  * Fields: [0x7a] pressed component (s16, -1 none), [0x7c] press state byte (1 / 3 on a cell, -1), [0x7d] profile count of the character,
  * [0x7e] a cell was selected (the "more" button is up), [0x7f] PB_SetSelectProfile (comp - 9; read by nobody), [0x80] / [0x84] the portrait
@@ -12,7 +13,7 @@
  *
  * Components of scene 5: 2 / 3 paper and chain, 4..7 side buttons (profile / keyword / ending / mission), 8 the profile panel,
  * 9 the portrait, 10 the list background, 11..20 the ten profile cells, 21 the "more" button (opens CollectDetail), 22 back, 23 close.
- * `PF_SetInfo @0xc39a8` and `PB_GetSelectProfile @0xc38ac` have no callers in the shipped code and are not ported.
+ * `PF_SetInfo 0xc39a8` and `PB_GetSelectProfile 0xc38ac` have no callers in the shipped code and are not ported.
  */
 
 import { BaseFrame } from '../framehost.js';
@@ -20,38 +21,38 @@ import { Menu } from '../menu.js';
 import { applyRoP4Patch } from '../../core/patches/policy.js';
 
 export const PF_SCENE = 5;
-export const PF_PORTRAIT_A = 0x85a; // PF_LoadCharProfileImg: GrpMgr::LoadGbm(0x850 + 0xa + c) @0xc40d0
-export const PF_PORTRAIT_B = 0x863; // GrpMgr::LoadGbm(0x860 + 3 + c) @0xc40f0
+export const PF_PORTRAIT_A = 0x85a; // PF_LoadCharProfileImg: GrpMgr::LoadGbm(0x850 + 0xa + c) 0xc40d0
+export const PF_PORTRAIT_B = 0x863; // GrpMgr::LoadGbm(0x860 + 3 + c) 0xc40f0
 
-const s8 = (v) => ((v & 0xff) >= 0x80 ? (v & 0xff) - 0x100 : v & 0xff);
-const s16 = (v) => ((v & 0xffff) >= 0x8000 ? (v & 0xffff) - 0x10000 : v & 0xffff);
-const cbytes = (s) => Array.from(s, (c) => c.charCodeAt(0) & 0xff);
-const itoa2 = (v) => (v > 0 ? String(v).padStart(2, '0') : '00'); // MC_knlSprintk "%02d." keeps negative numbers, see titleLine
+const s8 = (/** @type {any} */ v) => ((v & 0xff) >= 0x80 ? (v & 0xff) - 0x100 : v & 0xff);
+const s16 = (/** @type {any} */ v) => ((v & 0xffff) >= 0x8000 ? (v & 0xffff) - 0x10000 : v & 0xffff);
+const cbytes = (/** @type {any} */ s) => Array.from(s, (/** @type {any} */ c) => c.charCodeAt(0) & 0xff);
+const itoa2 = (/** @type {any} */ v) => (v > 0 ? String(v).padStart(2, '0') : '00'); // MC_knlSprintk "%02d." keeps negative numbers, see titleLine
 
 /** The records a ProfileBase run touches (for the page's preloader): the nine portrait pairs. */
 export function profileAssets() {
-  const containers = [];
+  const containers = /** @type {any} */ ([]);
   for (let c = 0; c < 9; c += 1) containers.push(`df${PF_PORTRAIT_A + c}_0`, `df${PF_PORTRAIT_B + c}_0`);
   return { containers, defs: [] };
 }
 
 export class ProfileBase extends BaseFrame {
-  constructor(host, id) {
+  constructor(/** @type {any} */ host, /** @type {any} */ id) {
     super(host, id);
     this.pressed = 0; // [0x7a]
     this.pressState = 0; // [0x7c]
     this.count = 0; // [0x7d]
     this.selected = 0; // [0x7e]
     this.selectProfile = 0; // [0x7f]
-    this.imgA = null; // [0x80]
-    this.imgB = null; // [0x84]
+    this.imgA = /** @type {any} */ (null); // [0x80]
+    this.imgB = /** @type {any} */ (null); // [0x84]
     this.charIdx = 0; // [0x88]
-    this.line = []; // [0x89] (0x14 bytes)
-    this.room = null; // [0xa0]
-    this.menu = null; // [0xa4]
+    this.line = /** @type {any} */ ([]); // [0x89] (0x14 bytes)
+    this.room = /** @type {any} */ (null); // [0xa0]
+    this.menu = /** @type {any} */ (null); // [0xa4]
   }
 
-  /** CharMenu::CM_GetCharIndex() through the cGVar cell CreateFrame filled (@0x98688 str r8,[cGVar+0xd8]). */
+  /** CharMenu::CM_GetCharIndex() through the cGVar cell CreateFrame filled (0x98688 str r8,[cGVar+0xd8]). */
   cmCharIndex() {
     const cm = this.host.cGVar.frameRef?.[4];
     if (!cm) throw new RangeError('rop4 ProfileBase: no CharMenu was ever created (cGVar[0xd8] is NULL: the native reads the ELF header)');
@@ -59,10 +60,10 @@ export class ProfileBase extends BaseFrame {
   }
 
   /** The profile id of list slot i (gd+0x2e6+2i, filled by GetCountEnableProfile). */
-  idAt(i) { return this.host.game.profileIdAt(i); }
+  idAt(/** @type {any} */ i) { return this.host.game.profileIdAt(i); }
 
-  /** The "%02d." + subject line and the room pointer of the selected profile (Init @0xc4668-0xc4734, ReturnFrameLoad @0xc41a4-0xc4270, the cell tap @0xc3c98-0xc3d7c). */
-  setLine(charIdx) {
+  /** The "%02d." + subject line and the room pointer of the selected profile (Init 0xc4668-0xc4734, ReturnFrameLoad 0xc41a4-0xc4270, the cell tap 0xc3c98-0xc3d7c). */
+  setLine(/** @type {any} */ charIdx) {
     const h = this.host;
     const id = this.idAt(s16(this.menu.getCurSel()));
     const row = h.services.csvRows.profile(id);
@@ -71,18 +72,18 @@ export class ProfileBase extends BaseFrame {
     this.room = h.services.csvRows.room(s8(row.b1)).name;
   }
 
-  /** ProfileBase::PF_LoadCharProfileImg @0xc4088. */
+  /** ProfileBase::PF_LoadCharProfileImg 0xc4088. */
   pfLoadCharProfileImg() {
     const h = this.host;
     const ci = s8(this.charIdx);
-    const img = (id) => { const rec = `df${id}_0`; const c = h.images.childData(rec, 0); return { rec, child: null, w: c.w, h: c.h }; };
+    const img = (/** @type {any} */ id) => { const rec = `df${id}_0`; const c = h.images.childData(rec, 0); return { rec, child: null, w: c.w, h: c.h }; };
     this.imgA = img(PF_PORTRAIT_A + ci);
     this.imgB = img(PF_PORTRAIT_B + ci);
   }
 
-  pfFreeCharProfileImg() { this.imgA = null; this.imgB = null; } // @0xc404c
+  pfFreeCharProfileImg() { this.imgA = /** @type {any} */ (null); this.imgB = /** @type {any} */ (null); } // 0xc404c
 
-  /** ProfileBase::Init @0xc446c. */
+  /** ProfileBase::Init 0xc446c. */
   init() {
     const h = this.host;
     if (!this.menu) this.menu = new Menu();
@@ -114,30 +115,30 @@ export class ProfileBase extends BaseFrame {
     this.pressed = -1;
   }
 
-  free() { // @0xc43f4
+  free() { // 0xc43f4
     const h = this.host;
     if (h.cGVar.f0a === 0) h.csvFree?.([4, 9]);
-    this.menu = null;
+    this.menu = /** @type {any} */ (null);
     this.pfFreeCharProfileImg();
   }
 
-  keyPressed() {} // @0xc388c
-  keyReleased() {} // @0xc3890
+  keyPressed() {} // 0xc388c
+  keyReleased() {} // 0xc3890
 
-  resume() { const h = this.host; if (h.cGVar.f0a !== 0) h.game.playTimePause?.(false); } // @0xc4104
-  pause() { const h = this.host; if (h.cGVar.f0a !== 0) h.game.playTimePause?.(true); } // @0xc4134
-  process() { const h = this.host; if (h.cGVar.f0a !== 0) h.game.checkAndPlaySound?.(); } // @0xc43c8
+  resume() { const h = this.host; if (h.cGVar.f0a !== 0) h.game.playTimePause?.(false); } // 0xc4104
+  pause() { const h = this.host; if (h.cGVar.f0a !== 0) h.game.playTimePause?.(true); } // 0xc4134
+  process() { const h = this.host; if (h.cGVar.f0a !== 0) h.game.checkAndPlaySound?.(); } // 0xc43c8
 
-  /** ProfileBase::CallFrameFree @0xc4284 (the menu build keeps the CSV loaded only while the frame is on top). */
+  /** ProfileBase::CallFrameFree 0xc4284 (the menu build keeps the CSV loaded only while the frame is on top). */
   callFrameFree() {
     const h = this.host;
     if (h.cGVar.f0a !== 0) return;
     h.csvFree?.([4, 9]);
-    this.line = [];
-    this.room = null;
+    this.line = /** @type {any} */ ([]);
+    this.room = /** @type {any} */ (null);
   }
 
-  /** ProfileBase::ReturnFrameLoad @0xc4164: the CSV and the selected profile's lines are rebuilt (menu only unless ROP4-B23). */
+  /** ProfileBase::ReturnFrameLoad 0xc4164: the CSV and the selected profile's lines are rebuilt (menu only unless ROP4-B23). */
   returnFrameLoad() {
     const h = this.host;
     if (h.cGVar.f0a !== 0) {
@@ -150,13 +151,13 @@ export class ProfileBase extends BaseFrame {
     this.setLine(this.cmCharIndex());
   }
 
-  preRender(g) { // @0xc3840
+  preRender(/** @type {any} */ g) { // 0xc3840
     g.setColor(0xff000000);
     g.fillRect(0, 0, g.width, g.height);
   }
 
-  /** ProfileBase::PostRender @0xc42e0. */
-  postRender(g) {
+  /** ProfileBase::PostRender 0xc42e0. */
+  postRender(/** @type {any} */ g) {
     const t = this.host.text;
     if (s8(this.count) !== 0 && this.selected !== 0) {
       t.setColor(0x260b00); t.setOutColor(0x645a4e);
@@ -168,14 +169,14 @@ export class ProfileBase extends BaseFrame {
     this.UI_DrawSingleComponent(g, 0x17);
   }
 
-  /** ProfileBase::PF_DrawCharProfileImg @0xc3f9c. */
-  pfDrawCharProfileImg(g) {
+  /** ProfileBase::PF_DrawCharProfileImg 0xc3f9c. */
+  pfDrawCharProfileImg(/** @type {any} */ g) {
     g.drawImage(this.imgB, this.UI_GetComponentPositionX(9, true), this.UI_GetComponentPositionY(9, true), 9);
     g.drawImage(this.imgA, this.UI_GetComponentPositionX(8, true), this.UI_GetComponentPositionY(8, true), 9);
   }
 
-  /** ProfileBase::onPressedComponent @0xc38e8. */
-  onPressedComponent(i) {
+  /** ProfileBase::onPressedComponent 0xc38e8. */
+  onPressedComponent(/** @type {any} */ i) {
     const c = s16(i);
     if (c >= 0xb && c <= 0x14) {
       const a = this.UI_GetComponentAction(c) & 0xff;
@@ -188,7 +189,7 @@ export class ProfileBase extends BaseFrame {
     } else this.pressed = c;
   }
 
-  /** ProfileBase::onDraggedComponent @0xc38b4. */
+  /** ProfileBase::onDraggedComponent 0xc38b4. */
   onDraggedComponent() {
     const p = s16(this.pressed);
     if (p === 0) return;
@@ -203,8 +204,8 @@ export class ProfileBase extends BaseFrame {
     this.pressed = -1;
   }
 
-  /** ProfileBase::onReleasedComponent @0xc3b98. */
-  onReleasedComponent(i) {
+  /** ProfileBase::onReleasedComponent 0xc3b98. */
+  onReleasedComponent(/** @type {any} */ i) {
     const h = this.host;
     if (s16(this.pressed) === -1) return;
     const c = s16(i);
@@ -237,8 +238,8 @@ export class ProfileBase extends BaseFrame {
     } else this.pressState = -1; // comps 8 / 9 / 10: the default arm
   }
 
-  /** A profile cell (comps 11..20) released (@0xc3c60). */
-  cellReleased(c) {
+  /** A profile cell (comps 11..20) released (0xc3c60). */
+  cellReleased(/** @type {any} */ c) {
     const h = this.host;
     const cur = s16(this.menu.getCurSel());
     const n = s8(this.count);
@@ -276,4 +277,4 @@ export class ProfileBase extends BaseFrame {
   }
 }
 
-export function createProfileBase(host, id) { return new ProfileBase(host, id); }
+export function createProfileBase(/** @type {any} */ host, /** @type {any} */ id) { return new ProfileBase(host, id); }

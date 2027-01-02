@@ -1,3 +1,4 @@
+// @ts-check
 /** Pack-4 boot facade: assembles the public controller object `boot.js`
  *  returns from the shared boot context. */
 
@@ -11,6 +12,7 @@ import {
 import { storageOf, applyStoredCommon, applyStoredCash, applyStoredCostume, applyStoredKGame } from './boot-save.js';
 import { applyOptionRow, applyStoredOptionsToAudio } from './boot-init.js';
 
+/** @param {any} ctx @returns {any} */
 function buildCoreFacade(ctx) {
   const session = ctx.session;
   const api = ctx.api;
@@ -23,7 +25,7 @@ function buildCoreFacade(ctx) {
     session,
     funnel: evalScene0Entry({ buy1: session.game.buyItems?.[0] === 1, buy2: session.game.buyItems?.[1] === 1 }),
     snapshot: () => session.snapshot(),
-    tick: (nowMs) => { const out = session.tick(nowMs); api.syncSceneFromVm(); return out; },
+    tick: /** @param {any} nowMs @returns {any} */ (nowMs) => { const out = session.tick(nowMs); api.syncSceneFromVm(); return out; },
     enterScene: api.enterScene,
     syncSceneFromVm: api.syncSceneFromVm,
     runToIdle: api.runToIdle,
@@ -65,17 +67,18 @@ function buildCoreFacade(ctx) {
   };
 }
 
+/** @param {any} ctx @returns {any} */
 function buildSaveFacade(ctx) {
   const session = ctx.session;
   const api = ctx.api;
   return {
     checkpoint: () => session.exportRoP4Checkpoint(),
-    restoreCheckpoint: (data) => {
+    restoreCheckpoint: /** @param {any} data @returns {any} */ (data) => {
       const out = session.importRoP4Checkpoint(data);
       api.syncSceneFromVm();
       return out;
     },
-    driftLine: (a, b) => driftLineFor(a, b),
+    driftLine: /** @param {any} a @param {any} b @returns {any} */ (a, b) => driftLineFor(a, b),
     saveRun: (store = null) => {
       const st = storageOf(store);
       return st ? saveRoP4Run(st, session) : null;
@@ -121,12 +124,12 @@ function buildSaveFacade(ctx) {
     },
     insertBonusItemInInventory: (store = null) => {
       const st = storageOf(store);
-      return session.insertBonusItemInInventory4((bytes) => {
+      return session.insertBonusItemInInventory4(/** @param {any} bytes @returns {any} */ (bytes) => {
         if (st) { try { saveRoP4Cash(st, bytes, { have: session.cashHave4() }); } catch { /* expected: unwritable device — the flag stays in memory */ } }
       });
     },
     checkCollectBonus: () => session.checkCollectBonus4(),
-    applyStoredKGame: (store, slot, opts = {}) => applyStoredKGame(ctx, storageOf(store), slot, opts),
+    applyStoredKGame: /** @param {any} store @param {any} slot @param {any} opts @returns {any} */ (store, slot, opts = {}) => applyStoredKGame(ctx, storageOf(store), slot, opts),
     loadProfile: (store = null) => {
       const st = storageOf(store);
       return st
@@ -136,13 +139,14 @@ function buildSaveFacade(ctx) {
   };
 }
 
+/** @param {any} ctx @returns {any} */
 function buildOptionFacade(ctx) {
   return {
     getOptions: () => [...ctx.optionBytes],
     get optionsVia() { return ctx.optionsVia; },
     get audioOptions() { return { bgm: ctx.audioHost.bgmOption, sfx: ctx.audioHost.sfxOption }; },
-    setOptions: (next) => applyOptionRow(ctx, next, 'host'),
-    toggleSoundOption: (which) => applyOptionRow(ctx, toggleRoP4SoundOption(ctx.optionBytes, which), 'host'),
+    setOptions: /** @param {any} next @returns {any} */ (next) => applyOptionRow(ctx, next, 'host'),
+    toggleSoundOption: /** @param {any} which @returns {any} */ (which) => applyOptionRow(ctx, toggleRoP4SoundOption(ctx.optionBytes, which), 'host'),
     applyStoredOptions: (store = null) => applyStoredOptionsToAudio(ctx, storageOf(store)),
     saveOptionsProfile: (store = null) => {
       const st = storageOf(store);
@@ -171,6 +175,7 @@ function buildOptionFacade(ctx) {
   };
 }
 
+/** @param {any} ctx @returns {any} */
 export function buildBootFacade(ctx) {
   const facade = {};
   for (const part of [buildCoreFacade(ctx), buildSaveFacade(ctx), buildOptionFacade(ctx)]) {

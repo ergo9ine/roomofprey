@@ -1,58 +1,59 @@
+// @ts-check
 /** GAME-PACK 4 (RoP4) in-game stopwatch timer MODEL — the pure half of
- *  `GameData::DrawTimer @0x92214` / `GameData::GetCurRemainTime @0x91c44`.
+ *  `GameData::DrawTimer 0x92214` / `GameData::GetCurRemainTime 0x91c44`.
  *
  *  Guest authority (`libroomofprey4.arm32`, words pinned by
  *  `tests/rop4-timer-hud-faithful.test.js` + fixture
  *  `tests/fixtures/rop4-timer-hud-faithful/words.json` and re-asserted by
  *  `tests/rop4-timer-hud-wired.test.js`):
  *
- *  - Arm (`GameData::TimerOn @0x92964`, reached from op44 `SetParam1` 0x2c arm
- *    `@0x88768` -> `bl @0x92964`): `TimerOff @0x92044` first (durSs
+ *  - Arm (`GameData::TimerOn 0x92964`, reached from op44 `SetParam1` 0x2c arm
+ *    `0x88768` -> `bl 0x92964`): `TimerOff 0x92044` first (durSs
  *    [gd+0x189a] := -1, expiryEvt [gd+0x189c] := 0xff), then accMs
- *    [gd+0x18a0/+0x18a4] := value*1000 (`strd @0x92984`), armTime
- *    [gd+0x18a8] := currentTime() (`bl @0x97f68 @0x92988`, lo `str @0x929b8`,
- *    hi := 0 `str @0x929c0`), baseMs [gd+0x18b0] := 0 (`strd @0x929bc`),
- *    show [gd+0x18b9] := show (`strb @0x929c4`), then `SetRunFlag @0x91cd8`
+ *    [gd+0x18a0/+0x18a4] := value*1000 (`strd 0x92984`), armTime
+ *    [gd+0x18a8] := currentTime() (`bl 0x97f68 0x92988`, lo `str 0x929b8`,
+ *    hi := 0 `str 0x929c0`), baseMs [gd+0x18b0] := 0 (`strd 0x929bc`),
+ *    show [gd+0x18b9] := show (`strb 0x929c4`), then `SetRunFlag 0x91cd8`
  *    (gd, 0) then (gd, 1) so runFlag [gd+0x18b8] := 1. Arm-time is a WALL
  *    CLOCK read (never a frame counter).
- *  - Remain (`GameData::GetCurRemainTime @0x91c44`, read every frame from
- *    `DrawTimer @0x92258`): the clock-reading arm subtracts the live
- *    `currentTime()` (`bl @0x97f68 @0x91ca4`):
- *    `remaining = (armTime + accMs) - baseMs - now()` (`@0x91ca0-0x91cd0`).
+ *  - Remain (`GameData::GetCurRemainTime 0x91c44`, read every frame from
+ *    `DrawTimer 0x92258`): the clock-reading arm subtracts the live
+ *    `currentTime()` (`bl 0x97f68 0x91ca4`):
+ *    `remaining = (armTime + accMs) - baseMs - now()` (`0x91ca0-0x91cd0`).
  *    This module reduces it to `accMs - (now - armStamp)` by folding the
  *    arm-time into `baseMs` — the native's `baseMs` rides 0 in-port (the op45
  *    precedent), so the lane is free and no new save key is added. The
- *    runFlag!=0 arm (`@0x91c60`: `accMs - baseMs`) is the paused/static arm
+ *    runFlag!=0 arm (`0x91c60`: `accMs - baseMs`) is the paused/static arm
  *    and is NOT the live read; the HUD is gated on runFlag separately.
- *  - Decomposition (`DrawTimer @0x923fc-0x924b8`): hours = `ms / 3,600,000`
+ *  - Decomposition (`DrawTimer 0x923fc-0x924b8`): hours = `ms / 3,600,000`
  *    (`0x36ee80`), then the remainder is further split: minutes =
  *    `(ms - hours*3600000) / 60,000` (`0xea60`), seconds = `... / 1,000`
  *    (`0x3e8`), centiseconds = `... / 10` (`0xa`). The glyph readout is
  *    8 columns MM:SS.CC — the HOURS quotient is computed ONLY to strip the
- *    hour off (`mul ip,r3,sl` @0x92420 then the 64-bit `subs`), it is never
+ *    hour off (`mul ip,r3,sl` 0x92420 then the 64-bit `subs`), it is never
  *    displayed, so exactly 1 h reads `00:00.00` (the native quirk; the
  *    corpus timers are <= 180 s).
- *  - Zero handoff (`DrawTimer` expiry branch `@0x9286c-0x928f0` -> `b @0x9288c`
- *    -> `@0x921d8`): `TimerOff @0x92044`, `EventMgr::StopScript @0x847e8`
+ *  - Zero handoff (`DrawTimer` expiry branch `0x9286c-0x928f0` -> `b 0x9288c`
+ *    -> `0x921d8`): `TimerOff 0x92044`, `EventMgr::StopScript 0x847e8`
  *    (a one-instruction tail `b #0x9fbbc` = `Interpreter::stopScript` — it
  *    KILLS the running script; the earlier "FreeQTE" label was wrong, the
- *    real `EventMgr::FreeQTE @0x8482c` frees the QTE object and is reached
- *    only from the QTE poll `@0x8ad84` and the DUR-THRESHOLD arm `@0x92908`,
- *    never from the zero handoff), then `CheckAndDoEvent(-1, 3) @0x88eb8`
+ *    real `EventMgr::FreeQTE 0x8482c` frees the QTE object and is reached
+ *    only from the QTE poll `0x8ad84` and the DUR-THRESHOLD arm `0x92908`,
+ *    never from the zero handoff), then `CheckAndDoEvent(-1, 3) 0x88eb8`
  *    (event 3 = timeout/death). Paint does NOT linger.
- *  - Dur-threshold arm (`@0x92298-0x92370`, H1 `chapter-timer-programmed-
+ *  - Dur-threshold arm (`0x92298-0x92370`, H1 `chapter-timer-programmed-
  *    expiry-missing`): with `durSs [gd+0x189a] != -1` (the
- *    `cmn #0x10000 -> beq @0x92854` test `@0x922a8`) and live
- *    `remaining <= durSs * 1000` (smulbb `@0x922b4`, hi/lo compares
- *    `@0x922c4/0x922cc`+`@0x928f8`): `TimerPause(1) @0x91cd8 @0x922d8`
+ *    `cmn #0x10000 -> beq 0x92854` test `0x922a8`) and live
+ *    `remaining <= durSs * 1000` (smulbb `0x922b4`, hi/lo compares
+ *    `0x922c4/0x922cc`+`0x928f8`): `TimerPause(1) 0x91cd8 0x922d8`
  *    (folds the running span and pauses: the byte [gd+0x18b8] that TimerOn
  *    leaves at 1 is the PAUSE byte, and it reads 0 while the clock runs,
- *    `@0x92264-0x92270`), then the minigame/QTE side (`@0x922dc` sb gate ->
- *    FinishMiniGame(false) + stopScript `@0x92914-2c`; else QTE-active
- *    `[evmgr+0xba]` -> FreeQTE `@0x92908`), then dispatch
- *    `CheckAndDoEvent(-1, s8[gd+0x189c]) @0x88eb8 @0x922fc` — WITHOUT
+ *    `0x92264-0x92270`), then the minigame/QTE side (`0x922dc` sb gate ->
+ *    FinishMiniGame(false) + stopScript `0x92914-2c`; else QTE-active
+ *    `[evmgr+0xba]` -> FreeQTE `0x92908`), then dispatch
+ *    `CheckAndDoEvent(-1, s8[gd+0x189c]) 0x88eb8 0x922fc` — WITHOUT
  *    TimerOff; on a dispatch hit the DUR CELL AND EVENT are consumed to -1
- *    (`@0x92358-0x92370`), so the event fires EARLY exactly once and the
+ *    (`0x92358-0x92370`), so the event fires EARLY exactly once and the
  *    clock survives to zero later (where the fixed-3 teardown above runs
  *    again). `op46` programs `durSs` at 15 corpus sites (1/10/15/20/30/40/45
  *    s) — all 49 op46 sites program event 3, so the early and zero dispatches
@@ -100,19 +101,21 @@ export const ROP4_TIMER4 = Object.freeze({
   }),
 });
 
+/** @param {any} what @param {any} msg */
 function fail(what, msg) {
   throw new RangeError(`rop4 timer4: ${what} ${msg}`);
 }
 
+/** @param {any} v @param {any} what */
 function liveInt(v, what) {
   if (!Number.isInteger(v)) fail(what, `${String(v)} is not an integer`);
   return v;
 }
 
 /**
- * Arm (`GameData::TimerOn @0x92964`). `durMs` is the programmed duration
+ * Arm (`GameData::TimerOn 0x92964`). `durMs` is the programmed duration
  * (`value*1000`, the caller's s16 seconds); `nowMs` is the host's live
- * wall-clock instant at arm (the `bl @0x97f68 @0x92988` read). Folds the
+ * wall-clock instant at arm (the `bl 0x97f68 0x92988` read). Folds the
  * arm-time stamp into `baseMs` (see the header): the native keeps it in the
  * unbanked `gd+0x18a8` and leaves `baseMs` at 0.
  *
@@ -121,6 +124,7 @@ function liveInt(v, what) {
  * `durSs` := -1 and `expiryEvt` := 0 (the TimerOff-then-program pattern).
  * @returns the mutated insTimer4 state (same object).
  */
+/** @param {any} state @param {any} durMs @param {any} nowMs */
 export function startTimer4(state, durMs, nowMs) {
   if (!state || typeof state !== 'object') fail('start', 'insTimer4 state object required');
   liveInt(durMs, 'durMs');
@@ -140,10 +144,11 @@ export function startTimer4(state, durMs, nowMs) {
 }
 
 /**
- * Live remaining ms, the `GetCurRemainTime @0x91c44` clock arm:
+ * Live remaining ms, the `GetCurRemainTime 0x91c44` clock arm:
  * `accMs - (nowMs - baseMs)`. Signed (a spent timer reads negative; the
  * display clamps — see `formatMMSSCC`). `nowMs` must be the host's clock.
  */
+/** @param {any} state @param {any} nowMs */
 export function remainingMs(state, nowMs) {
   if (!state || typeof state !== 'object') return null;
   liveInt(state.accMs, 'accMs');
@@ -153,24 +158,27 @@ export function remainingMs(state, nowMs) {
 }
 
 /** `remainingMs(state, nowMs) <= 0` while the stopwatch is armed and running. */
+/** @param {any} state @param {any} nowMs */
 export function expired(state, nowMs) {
   if (!state || typeof state !== 'object') return false;
   if (state.runFlag !== 1) return false;
   if (!(state.accMs > 0)) return false;
-  return remainingMs(state, nowMs) <= 0;
+  return /** @type {any} */ (remainingMs(state, nowMs)) <= 0;
 }
 
+/** @param {any} n */
 function pad2(n) {
   return n < 10 ? `0${n}` : String(n);
 }
 
 /**
  * `MM:SS.CC` with the native divisors and truncations
- * (`@0x923fc-0x924b8`). Hours are stripped, never shown (the native computes
+ * (`0x923fc-0x924b8`). Hours are stripped, never shown (the native computes
  * the hour quotient only to subtract it), so exactly 1 h -> `00:00.00`.
  * Negative input clamps to 0 first (the DrawTimer display arm
- * `movlt r0,#0 @0x924a8`).
+ * `movlt r0,#0 0x924a8`).
  */
+/** @param {any} ms */
 export function formatMMSSCC(ms) {
   if (typeof ms !== 'number' || !Number.isFinite(ms)) {
     fail('format', `ms ${String(ms)} is not a finite number`);
@@ -190,8 +198,9 @@ export function formatMMSSCC(ms) {
  * The 8 glyph SOURCE columns in draw order (`DrawTimer`'s 8 blits):
  * `[MM tens, MM ones, colon, SS tens, SS ones, dot, CC tens, CC ones]`.
  * Numeric columns are the base-10 digits (0..9); the colon is column 10
- * (`@0x925fc`) and the centisecond dot column 11 (`@0x9271c`).
+ * (`0x925fc`) and the centisecond dot column 11 (`0x9271c`).
  */
+/** @param {any} ms */
 export function timer4GlyphColumns(ms) {
   const text = formatMMSSCC(ms); // "MM:SS.CC"
   const cols = [];

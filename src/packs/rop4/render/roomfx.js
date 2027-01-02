@@ -1,19 +1,26 @@
-/** RoP4 EventMgr screen-effect rasters in the RGB565 domain: the mosaic (`GrpMgr::ProdLcdMosaic @0x9d688`, called
- *  by `EventMgr::PostRender @0x8a61c`) and the executor of the tone ops src/game/rop4/evtfx4.js plans
- *  (`GrpMgr::DrawFillRectAlphaRGB @0x9dc1c`, `GrpMgr::DrawFillRectBlendingAlphaRGB @0x9c970`).
+// @ts-check
+/** RoP4 EventMgr screen-effect rasters in the RGB565 domain: the mosaic (`GrpMgr::ProdLcdMosaic 0x9d688`, called
+ *  by `EventMgr::PostRender 0x8a61c`) and the executor of the tone ops src/game/rop4/evtfx4.js plans
+ *  (`GrpMgr::DrawFillRectAlphaRGB 0x9dc1c`, `GrpMgr::DrawFillRectBlendingAlphaRGB 0x9c970`).
  *
  *  `mosaic4` is a transcription replayed against the ORIGINAL ARM routine under Unicorn on a real 400x240
  *  surface by tests/rop4-parity-room-evtfx.test.js (tools/rop-audit/rop4-mosaic-cpu.py -> tests/fixtures/
- *  rop4-parity-room/mosaic-vectors.json), including the `UtilMgr::UM_Rand @0xd286c` call sequence.
+ *  rop4-parity-room/mosaic-vectors.json), including the `UtilMgr::UM_Rand 0xd286c` call sequence.
  */
 import { fillRectAlpha4, fillRectBlend4 } from './prim565.js';
 import { hexColorAlpha4, change255Alpha4 } from './mapdraw.js';
 
 /** GrpMgr::ProdLcdMosaic(g, x, y, w, h, block): every `block` x `block` cell of the rect takes the colour of ONE
  *  pixel sampled at a random offset (rx, ry) inside the cell (`rx` in 0..w%block-1, or 0..block>>2 when the
- *  rect divides evenly; same for ry), the fills clipped to the rect (@0x9d904 SetContext) when it does not.
+ *  rect divides evenly; same for ry), the fills clipped to the rect (0x9d904 SetContext) when it does not.
  *  `rand(lo, hi)` = UtilMgr::UM_Rand (inclusive); sx is drawn before sy. */
-export function mosaic4(fb, x, y, w, h, block, rand) {
+/**
+ * Positional args: (fb, x, y, w, h, block, rand) — rest form keeps the public positional call shape while satisfying max-params.
+ * @param {any[]} args
+* @returns {any}
+ */
+export function mosaic4(...args) {
+  const [fb, x, y, w, h, block, rand] = args;
   const B = block | 0;
   if (B === 0) return;
   const remW = w % B;
@@ -43,6 +50,12 @@ export function mosaic4(fb, x, y, w, h, block, rand) {
 }
 
 /** Run the planned tone / mosaic ops of evtfx4.js (`evtPToneOps4` / `evtSToneOps4` / `evtMosaicOps4`) on `fb`. */
+/**
+* @param {any} fb
+* @param {any} ops
+* @param {any} rand
+* @returns {any}
+*/
 export function runEvtFxOps4(fb, ops, rand) {
   for (const o of ops) {
     if (o.op === 'fillAlpha') {

@@ -1,4 +1,5 @@
-/**
+// @ts-check
+/*
  * Shared pure Pack-4 layout, live-display, and pixel-compositing leaf helpers
  * (`E5` Cycle 3 resolution + `E10` §2.3 `DUP-14`).
  *
@@ -8,18 +9,31 @@
  * - 7 duplicated `requireDisplay` guards across `src/render/rop4/*.js`
  */
 
+/**
+ * @param {any} area
+ * @param {any} msg
+ */
 function fail(area, msg) {
   throw new RangeError(`rop4 ${area}: ${msg}`);
 }
 
+/**
+ * @param {any} v
+ * @param {any} what
+ */
 function needInt(v, what) {
   if (!Number.isInteger(v)) fail('live-word', `${what} must be an integer, got ${String(v)}`);
   return v;
 }
 
-/**
+/*
  * Validate a live device-derived `{ w, h }` display pair (never baked).
  * Accepts either `(w, h, scope)` or `(displayObj, scope)`.
+ */
+/**
+ * @param {any} wOrDisplay
+ * @param {any} hOrScope
+ * @param {any} scopeArg
  */
 export function requireDisplay(wOrDisplay, hOrScope, scopeArg) {
   if (wOrDisplay && typeof wOrDisplay === 'object') {
@@ -37,9 +51,13 @@ export function requireDisplay(wOrDisplay, hOrScope, scopeArg) {
   return { w: wOrDisplay, h: hOrScope };
 }
 
-/**
+/*
  * Resolve a UI-scene blob cell rect with provenance metadata (`blobAt`, `art`).
  * Matches `costume`, `detailframe`, `keyword`, `minimap`, `mission`, `profile`.
+ */
+/**
+ * @param {any} cell
+ * @param {any} display
  */
 export function blobRect(cell, display) {
   const f = cell?.frame ?? { dx: 0, dy: 0, w: 0, h: 0 };
@@ -53,8 +71,13 @@ export function blobRect(cell, display) {
   });
 }
 
-/**
+/*
  * Resolve a UI-scene blob cell rect including state index (`gallery`, `timeline`).
+ */
+/**
+ * @param {any} cell
+ * @param {any} display
+ * @param {any} stateIndex
  */
 export function blobStateRect(cell, display, stateIndex = 0) {
   const f = cell?.frame ?? { dx: 0, dy: 0, w: 0, h: 0 };
@@ -69,8 +92,13 @@ export function blobStateRect(cell, display, stateIndex = 0) {
   });
 }
 
-/**
+/*
  * Resolve a bare `{ x, y, w, h }` blob rect (`help`, `savemenu`, `systemmenu`).
+ */
+/**
+ * @param {any} cell
+ * @param {any} display
+ * @param {any} frame
  */
 export function blobBoxRect(cell, display, frame = cell?.frame) {
   const f = frame ?? null;
@@ -82,12 +110,15 @@ export function blobBoxRect(cell, display, frame = cell?.frame) {
   });
 }
 
-/**
- * Read the live display size (`nativeInitDisplay @0xdbf34`, `getGraphics @0x97c1c`).
+/*
+ * Read the live display size (`nativeInitDisplay 0xdbf34`, `getGraphics 0x97c1c`).
  * Precedence: explicit paint arg -> live canvas -> registry logical fallback.
  */
+/**
+ * @param {any} src
+ */
 export function readRoP4DisplayLive(src = {}) {
-  const pick = (v) => (Number.isInteger(v) && v > 0 ? v : null);
+  const pick = /** @param {any} v */ (v) => (Number.isInteger(v) && v > 0 ? v : null);
   const w = pick(src.displayW) ?? pick(src.canvasW) ?? pick(src.fallbackW);
   const h = pick(src.displayH) ?? pick(src.canvasH) ?? pick(src.fallbackH);
   if (w === null || h === null) {
@@ -101,7 +132,12 @@ export function readRoP4DisplayLive(src = {}) {
   return Object.freeze({ w, h });
 }
 
-/** Display halves `{ d2, d4, d6, d8 }` for Pack 4 position formulas. */
+/* Display halves `{ d2, d4, d6, d8 }` for Pack 4 position formulas. */
+/**
+ * @param {any} live
+ * @param {any} originX
+ * @param {any} originY
+ */
 export function displayHalves(live, originX = 0, originY = 0) {
   if (!live || !Number.isInteger(live.w) || !Number.isInteger(live.h)) {
     fail('effect-sprites', 'display-live live view size {w,h} required (readRoP4DisplayLive first)');
@@ -111,8 +147,12 @@ export function displayHalves(live, originX = 0, originY = 0) {
   return Object.freeze({ d2: originX, d4: originY, d6: live.w, d8: live.h });
 }
 
-/**
+/*
  * Disciplined painted-pixel count: pixels with `alpha > 127` AND `r + g + b > 30`.
+ */
+/**
+ * @param {any} rgba
+ * @param {any} count
  */
 export function countRop4PaintedPixels(rgba, count) {
   if (!(rgba instanceof Uint8ClampedArray) && !(rgba instanceof Uint8Array)) {
@@ -131,10 +171,15 @@ export function countRop4PaintedPixels(rgba, count) {
   return n;
 }
 
-/**
+/*
  * Composite an expanded Pack-4 RGBA sprite/icon onto an ImageData-like target
  * (`{ data, width, height }`) using key-only alpha (`alpha === 0` skipped,
  * black `0x0000` stays opaque) clipped to target bounds.
+ */
+/**
+ * @param {any} target
+ * @param {any} icon
+ * @param {any} x
  */
 export function compositePopupIcon(target, icon, { x, y } = {}) {
   if (!target || (!(target.data instanceof Uint8ClampedArray) && !(target.data instanceof Uint8Array))) {

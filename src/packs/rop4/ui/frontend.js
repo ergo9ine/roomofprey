@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-4 front-end runtime: the shipped GameImpl frame manager (src/ui/rop4/framehost.js) running the ported title / menu / game-start /
  * slot / option / help frames (src/ui/rop4/frames/*) as something a page can run: asset preload (UI sprite defs, image containers, UI
@@ -11,7 +12,7 @@
  *
  * No DOM; `fetchJson(path)` is the page's loader (path relative to the assets root, e.g. 'ui/uidata.json').
  */
-import { createFrameHost, BaseFrame } from './framehost.js';
+import { createFrameHost, BaseFrame, ROP4_FRAME_SCENE, FRAME } from './framehost.js';
 import { createUiAssets } from '../resources/ui-assets.js';
 import { createUiStrings } from './uitext.js';
 import { createOpPainter } from '../render/op-painter.js';
@@ -37,7 +38,6 @@ import { createRedeem, REDEEM_CONTAINERS } from './frames/redeem.js';
 import { createRoP4OfflineService } from './offline-service.js';
 import { createPageHooks } from './page-hooks.js';
 import { ROP4_UI_DEF_BASE, ROP4_UI_CONTAINER_BASE } from '../render/uisprite.js';
-import { ROP4_FRAME_SCENE, FRAME } from './framehost.js';
 
 /** GameImpl::CreateFrame: 20/21/22 share BuyCollection; every server page remains in the native frame stack. */
 export const ONLINE_FACTORIES = Object.freeze({
@@ -48,7 +48,7 @@ export const ONLINE_FACTORIES = Object.freeze({
 /** A frame the runtime does not run itself (the game, the collection frames, ...): creating it (GameImpl::CreateFrame) emits an
  *  `ExternalFrame` request and the page takes over until it hands control back with a ReturnFrame. */
 export class ExternalFrame extends BaseFrame {
-  constructor(host, id) { super(host, id); host.request('ExternalFrame', id); }
+  constructor(/** @type {any} */ host, /** @type {any} */ id) { super(host, id); host.request('ExternalFrame', id); }
 }
 
 /** The UI scenes of the ported frames (framehost ROP4_FRAME_SCENE): title, menu, game start, slot picker, options, help, save slot, then the
@@ -59,83 +59,94 @@ const SCENES = Object.freeze([25, 12, 13, 14, 15, 21, 16, 22, 23, 26, ...COLLECT
 const EXTRA_CONTAINERS = Object.freeze([...TITLE_CONTAINERS, ...MENU_CONTAINERS, ...GS_CONTAINERS, HELP_MERGER, ...POPUP_CONTAINERS, ...GH_CONTAINERS, ...inventoryAssets().containers, ...CONTACT_CONTAINERS, ...REDEEM_CONTAINERS]);
 const EXTRA_DEFS = Object.freeze([...TITLE_DEFS, ...MENU_DEFS, ...POPUP_DEFS, ...GH_DEFS]);
 
-export async function createFrontEnd({ fetchJson, root = 'assets4', font = null, now = null, services = {}, lcd = { w: 400, h: 240 }, factories = {} }) {
-  const assets = createUiAssets({ fetchJson, root });
-  await assets.preloadCore();
-  const strings = createUiStrings(await fetchJson(`${root}/ui/strings.json`));
+async function preloadFrontEndAssets(/** @type {any} */ assets, /** @type {any} */ content) {
   const missing = [];
-  // the served catalog (the keyword / profile pictures the CollectDetail page loads depend on it)
-  const content = services.content ?? await fetchJson(`${root}/content.json`).catch(() => null);
   const collect = [collectAssets(), aAssets(content), bAssets(), cAssets()];
   // every art of the scenes (their sprite defs and the image containers the defs name)
   const arts = new Set();
   for (const sc of SCENES) for (const c of assets.uiData.pages[sc].comps) if (c.art) arts.add(c.art);
-  const names = new Set([...EXTRA_CONTAINERS, ...collect.flatMap((a) => a.containers)]);
+  const names = new Set([...EXTRA_CONTAINERS, ...collect.flatMap((/** @type {any} */ a) => a.containers)]);
   for (const a of arts) {
     try {
       await assets.preloadDefs([a + ROP4_UI_DEF_BASE]);
       for (const rel of assets.def(a + ROP4_UI_DEF_BASE).relImages) names.add(`df${ROP4_UI_CONTAINER_BASE + rel}_0`);
     } catch { missing.push(`art ${a}`); }
   }
-  for (const id of [...EXTRA_DEFS, ...collect.flatMap((a) => a.defs)]) { try { await assets.preloadDefs([id]); for (const rel of assets.def(id).relImages) names.add(`df${ROP4_UI_CONTAINER_BASE + rel}_0`); } catch { missing.push(`def ${id}`); } }
+  for (const id of [...EXTRA_DEFS, ...collect.flatMap((/** @type {any} */ a) => a.defs)]) {
+    try { await assets.preloadDefs([id]); for (const rel of assets.def(id).relImages) names.add(`df${ROP4_UI_CONTAINER_BASE + rel}_0`); } catch { missing.push(`def ${id}`); }
+  }
   for (const n of names) { try { await assets.preloadContainers([n]); } catch { missing.push(n); } }
+  return missing;
+}
 
+function resolveFrontEndServices(/** @type {any} */ { services, fetchJson, root, font, now, content }) {
   const storage = typeof services.storage === 'function' ? services.storage() : services.storage ?? null;
   const offlineService = services.offlineService === false ? null : services.offlineService ?? createRoP4OfflineService({ storage, policy: services.patchPolicy ?? null });
   const pages = services.pages ?? createPageHooks({ fetchJson, root, font, now: now ?? (() => performance.now()), storage, content, patchPolicy: services.patchPolicy ?? null,
-    recordMiniGame: record => offlineService?.records.record('mini', record),
+    recordMiniGame: (/** @type {any} */ record) => offlineService?.records.record('mini', record),
   });
+  return { storage, offlineService, pages };
+}
+
+export async function createFrontEnd(/** @type {any} */ { fetchJson, root = 'assets4', font = null, now = null, services = {}, lcd = { w: 400, h: 240 }, factories = {} }) {
+  const assets = createUiAssets({ fetchJson, root });
+  await assets.preloadCore();
+  const strings = createUiStrings(await fetchJson(`${root}/ui/strings.json`));
+  // the served catalog (the keyword / profile pictures the CollectDetail page loads depend on it)
+  const content = services.content ?? await fetchJson(`${root}/content.json`).catch(() => null);
+  const missing = await preloadFrontEndAssets(assets, content);
+  const { offlineService, pages } = resolveFrontEndServices({ services, fetchJson, root, font, now, content });
   await pages.ready();
   const localServices = { ...services, offlineService, pages };
   const painter = createOpPainter({ assets, font, w: lcd.w, h: lcd.h });
   const table = { ...ROP4_FRAME_FACTORIES, ...COLLECT_FACTORIES, ...A_FACTORIES, ...B_FACTORIES, ...C_FACTORIES, ...ONLINE_FACTORIES, ...factories };
-  for (let id = 0; id <= FRAME.POPUP; id += 1) if (!table[id]) table[id] = (h, i) => new ExternalFrame(h, i);
+  for (let id = 0; id <= FRAME.POPUP; id += 1) if (!table[id]) table[id] = (/** @type {any} */ h, /** @type {any} */ i) => new ExternalFrame(h, i);
   const host = createFrameHost({
     data: assets.uiData, sprites: assets.sprites, images: assets, strings, services: localServices, now,
     factories: table, screen: { w: lcd.w, h: lcd.h },
   });
   localServices.attach?.(host); // the device seams that need the host (the in-game flag cGVar[0xa])
-  let ops = [];
-  const requests = [];
+  /** @type {any} */ let ops = [];
+  /** @type {any} */ const requests = [];
 
   const fe = {
     host,
     missing,
-    get ops() { return ops; },
-    get frame() { return host.frame; },
-    get frameName() { return host.frame ? host.frame.constructor.name : null; },
-    get fps() { return host.fps; },
-    /** Frame period in ms of SDKMIDlet::run @0x741c0: 1000 / maxFPS, integer division (__divsi3). */
-    get periodMs() { return Math.trunc(1000 / host.fps); },
+    /** @this {any} */ get ops() { return ops; },
+    /** @this {any} */ get frame() { return host.frame; },
+    /** @this {any} */ get frameName() { return host.frame ? host.frame.constructor.name : null; },
+    /** @this {any} */ get fps() { return host.fps; },
+    /** Frame period in ms of SDKMIDlet::run 0x741c0: 1000 / maxFPS, integer division (__divsi3). */
+    /** @this {any} */ get periodMs() { return Math.trunc(1000 / host.fps); },
 
-    /** GameImpl::dynamic_ctor @0x98b50 requests (1, TitleFrame); a returning player starts on another frame (`idx`). */
-    start(idx = FRAME.TITLE) {
+    /** GameImpl::dynamic_ctor 0x98b50 requests (1, TitleFrame); a returning player starts on another frame (`idx`). */
+    /** @this {any} */ start(/** @type {any} */ idx = FRAME.TITLE) {
       host.cVar.gfxReady = true;
       host.cVar.op = 1; host.cVar.idx = idx;
       host.framemgrProc();
       ops = [];
     },
     /** One native frame; the platform requests of the frame are queued for `takeRequests`. */
-    tick() {
+    /** @this {any} */ tick() {
       host.update();
       ops = structuredClone(host.draw());
       const r = host.takeRequests();
       if (r.length) requests.push(...r);
       return ops;
     },
-    takeRequests() { const r = requests.splice(0, requests.length); return r; },
-    pointer(kind, x, y) { host.pointer(kind, x, y); const r = host.takeRequests(); if (r.length) requests.push(...r); },
-    key(kind, code) { host.key(kind, code); const r = host.takeRequests(); if (r.length) requests.push(...r); },
+    /** @this {any} */ takeRequests() { const r = requests.splice(0, requests.length); return r; },
+    /** @this {any} */ pointer(/** @type {any} */ kind, /** @type {any} */ x, /** @type {any} */ y) { host.pointer(kind, x, y); const r = host.takeRequests(); if (r.length) requests.push(...r); },
+    /** @this {any} */ key(/** @type {any} */ kind, /** @type {any} */ code) { host.key(kind, code); const r = host.takeRequests(); if (r.length) requests.push(...r); },
     /** Blit the last frame's draw list into `rgba` (Uint8ClampedArray w*h*4). */
-    paint(rgba) { painter.paint(rgba, ops); },
+    /** @this {any} */ paint(/** @type {any} */ rgba) { painter.paint(rgba, ops); },
     /** Composite a draw list over `rgba` that already holds a painted frame (the in-game HUD over the room). */
-    paintOver(rgba, list) { painter.paintOver(rgba, list); },
+    /** @this {any} */ paintOver(/** @type {any} */ rgba, /** @type {any} */ list) { painter.paintOver(rgba, list); },
     /** Blit the last frame's draw list directly into an RGB565 framebuffer (zero RGBA round-trip). */
-    paintFb(targetFb) { painter.paintFb(targetFb, ops); },
+    /** @this {any} */ paintFb(/** @type {any} */ targetFb) { painter.paintFb(targetFb, ops); },
     /** Composite a draw list directly over an RGB565 framebuffer (the in-game HUD over the room). */
-    paintOverFb(targetFb, list) { painter.paintOverFb(targetFb, list); },
+    /** @this {any} */ paintOverFb(/** @type {any} */ targetFb, /** @type {any} */ list) { painter.paintOverFb(targetFb, list); },
     /** Collision rectangle centre of component `comp`, frame `j` of the current frame's scene (automation / accessibility mirror). */
-    rectCenter(comp, j = 0) {
+    /** @this {any} */ rectCenter(/** @type {any} */ comp, /** @type {any} */ j = 0) {
       const r = host.frame.ui.collisionRect(comp, j);
       return { x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) };
     },

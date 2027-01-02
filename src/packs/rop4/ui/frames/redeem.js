@@ -1,3 +1,4 @@
+// @ts-check
 /** Pack-4 Redeem (frame29 / scene26), from the original ARM guest.
  * Init 0xc7d74, PostRender 0xc7950, Touch_Proc 0xc7708, Process 0xc7c6c.
  * The browser's deferred local -37 reply takes the native invalid-code arm;
@@ -6,18 +7,20 @@
 import { BaseFrame } from '../framehost.js';
 import { BigPopup } from '../bigpopup.js';
 
-export const REDEEM_CONTAINERS = Object.freeze(['df2167_0']); // Init @0xc7f74
+export const REDEEM_CONTAINERS = Object.freeze(['df2167_0']); // Init 0xc7f74
 
-// PadKeyProc @0xc67e4: input bit, key number, pressed image index.
+// PadKeyProc 0xc67e4: input bit, key number, pressed image index.
 const PAD_KEYS = new Map([
   [0x80, [0, 10]], [0x100, [1, 0]], [0x200, [2, 1]],
   [0x400, [3, 2]], [0x800, [4, 3]], [0x1000, [5, 4]],
   [0x2000, [6, 5]], [0x4000, [7, 6]], [0x8000, [8, 7]],
   [0x10000, [9, 8]], [0x20000, [11, 9]], [0x40000, [12, 11]],
 ]);
-const KEY_X = [-69, -19, 30]; // signed bytes @0xe7c88
+const KEY_X = [-69, -19, 30]; // signed bytes 0xe7c88
 const KEY_Y = [-21, 8, 38, 67];
 const ACTIVE = [1, 2, 9, 4, 5, 6, 10, 8, 7, 12];
+// TouchKey mask by key number 1..12 (index 0 unused): key<=9 -> 1<<(key+7), 10 -> 0x20000, 11 -> 0x80, 12 -> 0x40000.
+const REDEEM_KEY_MASKS = Object.freeze([0, 0x100, 0x200, 0x400, 0x800, 0x1000, 0x2000, 0x4000, 0x8000, 0x10000, 0x20000, 0x80, 0x40000]);
 
 /**
  * [P4-G06] Normalize a physical keyboard event into a Redeem keypad action:
@@ -28,7 +31,7 @@ const ACTIVE = [1, 2, 9, 4, 5, 6, 10, 8, 7, 12];
  * @param {string} key `KeyboardEvent.key` @param {string|null} [code]
  * @returns {string|null}
  */
-export function redeemPhysicalChar(key, code = null) {
+export function redeemPhysicalChar(key, /** @type {any} */ code = null) {
   if (key === 'Backspace') return 'backspace';
   if (key === 'Enter' || code === 'Enter' || code === 'NumpadEnter') return 'enter';
   if (typeof key === 'string' && key.length === 1 && /^[0-9A-Z]$/i.test(key)) return key.toUpperCase();
@@ -40,7 +43,7 @@ export function redeemPhysicalChar(key, code = null) {
 }
 
 export class Redeem extends BaseFrame {
-  constructor(host, id) { // @0xc8028
+  constructor(/** @type {any} */ host, /** @type {any} */ id) { // 0xc8028
     super(host, id);
     this.popupState = -1;
     this.popupItem = -1;
@@ -56,7 +59,7 @@ export class Redeem extends BaseFrame {
     this.keyArt = -1; // +0x86
     this.pendingKey = -1; // +0x87
     this.connecting = false; // +0xac
-    this.connectAt = null;
+    this.connectAt = /** @type {any} */ (null);
     this.pop = new BigPopup(host);
   }
 
@@ -65,7 +68,7 @@ export class Redeem extends BaseFrame {
     return String.fromCharCode(...this.chars.subarray(0, end < 0 ? 12 : end));
   }
 
-  init() { // @0xc7d74: panel action16 even when slides are enabled
+  init() { // 0xc7d74: panel action16 even when slides are enabled
     this.host.loadTextChunk?.(8);
     for (const i of ACTIVE) this.UI_SetComponentActivated(i, true);
     this.UI_SetComponentAction(1, 16, false);
@@ -78,18 +81,18 @@ export class Redeem extends BaseFrame {
     this.UI_SetComponentSingle(3, true);
   }
 
-  free() { // @0xc7d10; cached immutable strings/images belong to the shared host
+  free() { // 0xc7d10; cached immutable strings/images belong to the shared host
     this.pop.freePop();
     this.host.freeTextChunk?.(8);
     if (this.host.cGVar.redeem === this) this.host.cGVar.redeem = null;
   }
 
-  preRender(g) { // @0xc63a0
+  preRender(/** @type {any} */ g) { // 0xc63a0
     g.setColor(0xff000000);
     g.fillRect(0, 0, g.width, g.height);
   }
 
-  padKeyInputChar(key) { // @0xc63f4: no timed commit or key-repeat path
+  padKeyInputChar(/** @type {any} */ key) { // 0xc63f4: no timed commit or key-repeat path
     const at = this.index;
     if (key === 11) {
       if (at > 0) {
@@ -124,11 +127,11 @@ export class Redeem extends BaseFrame {
       // Alphabet arms deliberately leave the previous width byte untouched.
     }
     this.pendingKey = -1;
-    this.cursorOffset = this.widths.subarray(0, this.index).reduce((a, b) => a + b, 0);
+    this.cursorOffset = this.widths.subarray(0, this.index).reduce((/** @type {any} */ a, /** @type {any} */ b) => a + b, 0);
   }
 
   /** [P4-G06] Type one literal character into the keypad at the cursor slot and advance (physical keyboards type text, they do not multi-tap). */
-  typePhysicalChar(ch) {
+  typePhysicalChar(/** @type {any} */ ch) {
     const at = this.index;
     if (at < 0 || at > 11) return false;
     this.chars[at] = ch.charCodeAt(0);
@@ -137,7 +140,7 @@ export class Redeem extends BaseFrame {
     this.tapCount = 0;
     this.pendingKey = -1;
     if (at < 11) this.index = at + 1;
-    this.cursorOffset = this.widths.subarray(0, this.index).reduce((a, b) => a + b, 0);
+    this.cursorOffset = this.widths.subarray(0, this.index).reduce((/** @type {any} */ a, /** @type {any} */ b) => a + b, 0);
     return true;
   }
 
@@ -151,7 +154,7 @@ export class Redeem extends BaseFrame {
     this.tapCount = 0;
     this.lastKey = -1;
     this.pendingKey = -1;
-    this.cursorOffset = this.widths.subarray(0, this.index).reduce((a, b) => a + b, 0);
+    this.cursorOffset = this.widths.subarray(0, this.index).reduce((/** @type {any} */ a, /** @type {any} */ b) => a + b, 0);
     return true;
   }
 
@@ -175,7 +178,7 @@ export class Redeem extends BaseFrame {
    * every key outside keypad mode — is left to the normal controls.
    * @param {string} key @param {string|null} [code] @returns {boolean}
    */
-  physicalKey(key, code = null) {
+  physicalKey(key, /** @type {any} */ code = null) {
     if (this.inputMode !== 1) return false;
     const act = redeemPhysicalChar(key, code);
     if (act === null) return false;
@@ -184,7 +187,7 @@ export class Redeem extends BaseFrame {
     return this.typePhysicalChar(act);
   }
 
-  padKeyProc(bit) { // @0xc67e4: rendering releases the lock
+  padKeyProc(/** @type {any} */ bit) { // 0xc67e4: rendering releases the lock
     if (this.keyFlash !== -1) return;
     const key = PAD_KEYS.get(bit);
     if (key) [this.pendingKey, this.keyArt] = key;
@@ -194,7 +197,7 @@ export class Redeem extends BaseFrame {
     else if (this.pendingKey === 12) this.host.playSound(0x68a, 1, 0);
   }
 
-  process() { // @0xc7c6c
+  process() { // 0xc7c6c
     if (this.inputMode === 2 && this.connecting) this.host.network.checkConnTime();
     if (this.inputMode !== 1 || this.pendingKey === -1) return;
     if (this.index === 11 && this.chars[11] !== 0 && this.pendingKey === 12) {
@@ -205,40 +208,44 @@ export class Redeem extends BaseFrame {
     } else this.padKeyInputChar(this.pendingKey);
   }
 
-  touchProc() { // @0xc7708: release gate, using the latched PRESS coordinates
+  touchProc() { // 0xc7708: release gate, using the latched PRESS coordinates
     const h = this.host;
     const c = h.cVar;
     if (this.inputMode === 1 && c.release.x >= 0) {
       if (this.keyFlash !== -1) return;
-      const cx = h.gfx.width >> 1; const cy = h.gfx.height >> 1;
-      const { x, y } = c.press;
-      if (x > cx - 69 && x < cx + 71 && y > cy - 21 && y < cy + 93) {
-        const col = x > cx + 30 ? 2 : x > cx - 19 ? 1 : 0;
-        const row = y > cy + 67 ? 3 : y > cy + 38 ? 2 : y > cy + 8 ? 1 : 0;
-        const key = row * 3 + col + 1;
-        this.padKeyProc(key <= 9 ? 1 << (key + 7) : key === 10 ? 0x20000 : key === 11 ? 0x80 : 0x40000);
-      }
+      this.touchKeyPress(h.gfx.width >> 1, h.gfx.height >> 1, c.press.x, c.press.y);
       h.touchInitAll();
       return;
     }
-    if (this.inputMode === 2 || this.popupState === 11) {
-      const result = this.pop.touchProc();
-      if (result !== -1) this.selectPop(result);
-    }
+    if (this.inputMode !== 2 && this.popupState !== 11) return;
+    const result = this.pop.touchProc();
+    if (result !== -1) this.selectPop(result);
   }
 
-  setPopupState(state, item = -1) { // @0xc6f58, Common_onReceiveData(-37) calls this
+  touchKeyPress(/** @type {any} */ cx, /** @type {any} */ cy, /** @type {any} */ x, /** @type {any} */ y) {
+    if (!(x > cx - 69 && x < cx + 71 && y > cy - 21 && y < cy + 93)) return;
+    const col = (x > cx + 30 ? 1 : 0) + (x > cx - 19 ? 1 : 0);
+    const row = (y > cy + 67 ? 1 : 0) + (y > cy + 38 ? 1 : 0) + (y > cy + 8 ? 1 : 0);
+    const key = row * 3 + col + 1;
+    this.padKeyProc(REDEEM_KEY_MASKS[key]);
+  }
+
+  setPopupState(/** @type {any} */ state, /** @type {any} */ item = -1) { // 0xc6f58, Common_onReceiveData(-37) calls this
     this.popupState = state;
     this.popupItem = item;
     if (state < 0 || state > 11) return;
     this.connecting = state === 1;
-    const text = state === 0 ? 385 : state === 1 ? -1 : state === 2 ? 322 + item
-      : state === 11 ? 396 : 383 + state;
+    let text = 383 + state;
+    if (state === 0) text = 385;
+    else if (state === 1) text = -1;
+    else if (state === 2) text = 322 + item;
+    else if (state === 11) text = 396;
+    const mode = state === 0 ? 0 : state === 1 ? 2 : 1;
     this.pop.initPop(this.host.gfx.width >> 1, this.host.gfx.height >> 1,
-      0, state <= 1 ? -50 : -25, text, state === 0 ? 0 : state === 1 ? 2 : 1, -1, 0);
+      0, state <= 1 ? -50 : -25, text, mode, -1, 0);
   }
 
-  selectPop(index) { // @0xc7654: request order matters; facade results are deferred
+  selectPop(/** @type {any} */ index) { // 0xc7654: request order matters; facade results are deferred
     if (this.popupState === 0) {
       if (index === 0) {
         this.host.network.setRedeemCode(this.code);
@@ -253,16 +260,16 @@ export class Redeem extends BaseFrame {
     }
   }
 
-  drawPopup(g) { // @0xc7908
+  drawPopup(/** @type {any} */ g) { // 0xc7908
     this.pop.drawPopup(g);
     const result = this.pop.autoClosePopup();
     if (result !== -1) this.selectPop(result);
   }
 
-  drawKeyMode(g) { // @0xc69d0
+  drawKeyMode(/** @type {any} */ g) { // 0xc69d0
     const h = this.host;
     const cx = g.width >> 1; const cy = g.height >> 1;
-    const image = (child, x, y, anchor = 0x12) => {
+    const image = (/** @type {any} */ child, /** @type {any} */ x, /** @type {any} */ y, /** @type {any} */ anchor = 0x12) => {
       g.drawEffect(h.images.handle('df2167_0', child), x, y, 100, 100, 0, 255, 0, 0, anchor);
     };
     g.setColor(0xff000000);
@@ -292,7 +299,7 @@ export class Redeem extends BaseFrame {
     image(18, cx - 79 + this.index * 8, cy - 78, 9);
   }
 
-  postRender(g) { // @0xc7950
+  postRender(/** @type {any} */ g) { // 0xc7950
     if (this.inputMode === 1) {
       this.drawKeyMode(g);
       this.UI_DrawSingleComponent(g, 3);
@@ -312,7 +319,8 @@ export class Redeem extends BaseFrame {
     }
   }
 
-  drawString(id, x, y, width, mode, fg = 0xcbc4ba, bg = 0x222222) {
+  drawString(/** @type {any[]} */ ...args) {
+    const [id, x, y, width, mode, fg = 0xcbc4ba, bg = 0x222222] = args;
     const str = this.host.strings.get(id);
     this.host.text.drawSDKString(x, y, width, str, 0, 0, str.n, mode, fg, bg, 1, 0, 0);
   }
@@ -322,11 +330,11 @@ export class Redeem extends BaseFrame {
     this.host.changeFrame(3, caller === 11 || caller === 12 ? caller : 0);
   }
 
-  uiOnSpriteEndFrame(i, action) { // @0xc66e4
+  uiOnSpriteEndFrame(/** @type {any} */ i, /** @type {any} */ action) { // 0xc66e4
     if (i === 1 && action === 14) this.returnToCaller();
   }
 
-  onPressedComponent(i) { // @0xc6764
+  onPressedComponent(/** @type {any} */ i) { // 0xc6764
     if (this.popupState === 11) return;
     if (this.inputMode === 1 || this.inputMode === 2) {
       if (this.inputMode === 1 && i === 3) this.UI_SetComponentAction(3, 1, false);
@@ -336,12 +344,12 @@ export class Redeem extends BaseFrame {
     } else if (i === 9) this.UI_SetComponentAction(9, 1, false);
   }
 
-  onDraggedComponent() { // @0xc6738
+  onDraggedComponent() { // 0xc6738
     if (this.pressed !== -1) this.UI_SetComponentAction(this.pressed, 0, false);
     this.pressed = -1;
   }
 
-  onReleasedComponent(i) { // @0xc731c
+  onReleasedComponent(/** @type {any} */ i) { // 0xc731c
     const h = this.host;
     if (this.popupState === 11) return;
     if (this.inputMode === 1 || this.inputMode === 2) {
@@ -385,8 +393,8 @@ export class Redeem extends BaseFrame {
   }
 }
 
-export function createRedeem(host, id) {
+export function createRedeem(/** @type {any} */ host, /** @type {any} */ id) {
   const frame = new Redeem(host, id);
-  host.cGVar.redeem = frame; // CreateFrame @0x98338: cGVar+0x11c
+  host.cGVar.redeem = frame; // CreateFrame 0x98338: cGVar+0x11c
   return frame;
 }

@@ -1,5 +1,6 @@
+// @ts-check
 /**
- * MiniGame body 4: the door shutters (MiniGame_DoorBlock* @0xaccd8-0xaff54, touch arm @0xb2080).
+ * MiniGame body 4: the door shutters (MiniGame_DoorBlock* 0xaccd8-0xaff54, touch arm 0xb2080).
  * State: +0x130 phase (0 boot, 1 play, 2 check, 3 slide, 4 reject, 5 won, 6 dead), +0x131 cursor, +0x132 last
  * window index, +0x134 cursor-flash frame (-1 idle), +0x135 flash direction, +0x136 solved count, +0x137 marker
  * (-1 none), +0x138 the 3 windows {type, orient}, +0x13e the 3 answer pairs {type, orient}, +0x144 reject
@@ -12,34 +13,70 @@ import { getActiveRoP4PatchPolicy } from '../patches/policy.js';
 export const RES = 0x148;
 export const FRAME = 0x188;
 
-/** MiniGame_DoorBlockCreateRanNum @0xae840: fills buf[start..end) with UM_Rand(lo, hi), re-rolling repeats. */
+/** MiniGame_DoorBlockCreateRanNum 0xae840: fills buf[start..end) with UM_Rand(lo, hi), re-rolling repeats. */
+/**
+ * @param {any} mg
+ * @param {any} buf
+ * @param {any} start
+ * @param {any} end
+ * @param {any} lo
+ * @param {any} hi
+ * @returns {any}
+ */
+/**
+ * @param {any} st
+ * @returns {any}
+ */
+function scanRanRepeats(st) {
+  const { buf, r8, mg, lo, hi } = st;
+  let flag = 1;
+  let r5 = 1;
+  for (;;) {
+    if (s8(buf[r8]) === s8(buf[r8 - r5])) { buf[r8] = mg.env.rand(lo, hi) & 0xff; flag = 0; }
+    r5 = (r5 + 1) & 0xff;
+    if (r8 < s8(r5)) break;
+  }
+  return flag;
+}
+
+/**
+ * @param {any} st
+ * @returns {any}
+ */
+function rerollRanRepeats(st) {
+  for (;;) {
+    const flag = scanRanRepeats(st);
+    if (flag !== 0) break;
+  }
+}
+
+/**
+ * @param {any} mg
+ * @param {any} buf
+ * @param {any} start
+ * @param {any} end
+ * @param {any} lo
+ * @param {any} hi
+ * @returns {any}
+ */
 export function createRanNum(mg, buf, start, end, lo, hi) {
-  const rand = (a, b) => mg.env.rand(a, b);
   if (start >= end) return;
-  buf[start] = rand(lo, hi) & 0xff;
+  buf[start] = mg.env.rand(lo, hi) & 0xff;
   let r8 = s8((start & 0xff) + 1);
   if (end <= r8) return;
   for (;;) {
-    buf[r8] = rand(lo, hi) & 0xff;
-    if (!(start === r8) && r8 > 0) {
-      // @0xae8f0: re-roll while a previous element repeats
-      for (;;) {
-        let flag = 1;
-        let r5 = 1;
-        for (;;) {
-          if (s8(buf[r8]) === s8(buf[r8 - r5])) { buf[r8] = rand(lo, hi) & 0xff; flag = 0; }
-          r5 = (r5 + 1) & 0xff;
-          if (r8 < s8(r5)) break;
-        }
-        if (flag !== 0) break;
-      }
-    }
+    buf[r8] = mg.env.rand(lo, hi) & 0xff;
+    if (!(start === r8) && r8 > 0) rerollRanRepeats({ buf, r8, mg, lo, hi }); // 0xae8f0: re-roll while a previous element repeats
     r8 = s8((r8 + 1) & 0xff);
     if (!(end > r8)) return;
   }
 }
 
-/** MiniGame_DoorBlockInitialize @0xae944. */
+/** MiniGame_DoorBlockInitialize 0xae944. */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
 export function initialize(mg) {
   const m = mg.m;
   const env = mg.env;
@@ -54,10 +91,18 @@ export function initialize(mg) {
   m.w8(0x13d, env.rand(0, 1));
 }
 
-/** MiniGame_DoorBlockFinalize @0xae048. */
+/** MiniGame_DoorBlockFinalize 0xae048. */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
 export function finalize(mg) { mg.spFreeAll(RES); }
 
-/** MiniGame_DoorBlockChange @0xaccd8: flips the orient of the window under the cursor (1 - v, 0 when v > 1 unsigned). */
+/** MiniGame_DoorBlockChange 0xaccd8: flips the orient of the window under the cursor (1 - v, 0 when v > 1 unsigned). */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
 export function change(mg) {
   const m = mg.m;
   const at = 0x138 + 2 * s8(m.u8(0x131)) + 1;
@@ -65,7 +110,11 @@ export function change(mg) {
   m.w8(at, (v >>> 0) > 1 ? 0 : 1 - v); // rsbs r3,r3,#1 / movlo r3,#0
 }
 
-/** MiniGame_SetBlockIdx @0xac7dc: the matched window leaves the list, the later windows shift down. */
+/** MiniGame_SetBlockIdx 0xac7dc: the matched window leaves the list, the later windows shift down. */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
 export function setBlockIdx(mg) {
   const m = mg.m;
   const w = m.u8(0x131);
@@ -101,7 +150,12 @@ export function setBlockIdx(mg) {
   }
 }
 
-/** The door arm of MiniGame_CheckResult @0xac9f8. */
+/** The door arm of MiniGame_CheckResult 0xac9f8. */
+/**
+ * @param {any} mg
+ * @param {any} opts
+ * @returns {any}
+ */
 export function checkResult(mg, opts) {
   const m = mg.m;
   const g = m.s8(0x136);
@@ -127,7 +181,12 @@ export function checkResult(mg, opts) {
   return 0;
 }
 
-/** MiniGame_DoorBlockKeyProc @0xad2bc. */
+/** MiniGame_DoorBlockKeyProc 0xad2bc. */
+/**
+ * @param {any} mg
+ * @param {any} key
+ * @returns {any}
+ */
 export function keyProc(mg, key) {
   const m = mg.m;
   const env = mg.env;
@@ -152,7 +211,12 @@ export function keyProc(mg, key) {
   }
 }
 
-/** MiniGame_DoorBlockProcess @0xafdc0. */
+/** MiniGame_DoorBlockProcess 0xafdc0. */
+/**
+ * @param {any} mg
+ * @param {any} [opts]
+ * @returns {any}
+ */
 export function process(mg, opts) {
   const m = mg.m;
   const env = mg.env;
@@ -195,7 +259,11 @@ export function process(mg, opts) {
   }
 }
 
-/** The checkTouchPoint arm @0xb2080 (four zones around the pad centre; submit / prev / next / flip). */
+/** The checkTouchPoint arm 0xb2080 (four zones around the pad centre; submit / prev / next / flip). */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
 export function touch(mg) {
   const env = mg.env;
   const t = env.touch;
@@ -211,7 +279,12 @@ export function touch(mg) {
   env.touchInitAll();
 }
 
-/** The draw of the overlay under the shutters: [image index, dx, dy] by window type / orient (@0xaef54-0xaf45c). */
+/** The draw of the overlay under the shutters: [image index, dx, dy] by window type / orient (0xaef54-0xaf45c). */
+/**
+ * @param {any} type
+ * @param {any} orient
+ * @returns {any}
+ */
 function overlay(type, orient) {
   if (type === 1) return [0x13, -0x2c, 4];
   if (type === 2) return orient !== 0 ? [0x15, -0x28, 0x13] : [0x14, -0x28, 0x13];
@@ -219,73 +292,106 @@ function overlay(type, orient) {
   return null;
 }
 
-/** MiniGame_DoorBlockRender @0xaecd0. */
+/**
+ * @param {any} g
+ * @param {any} img
+ * @param {any} x
+ * @param {any} y
+ * @param {any} mode
+ * @param {any} [anchor]
+ * @returns {any}
+ */
+function doorFx(g, img, x, y, mode, anchor = 9) {
+  return g.drawEffectClip(img, x, y, img.w, img.h, 0, 0, 100, 100, 0, 0xff, mode, 0, anchor);
+}
+
+/**
+ * @param {any} st
+ * @returns {any}
+ */
+function drawDoorArrows(st) {
+  const { mg, g, m, cx, cy } = st;
+  const t = m.u8(0x134);
+  const dir = m.u8(0x135);
+  const flash = (t & 0x80) === 0 || dir !== 0;
+  const right = () => { const img = mg.gbm(0x10); if (img) doorFx(g, img, cx + 0x41, cy + 0x34, 4); };
+  const left = () => { const img = mg.gbm(0xb); if (img) doorFx(g, img, cx - 0x51, cy + 0x34, 4); };
+  if (!flash) {
+    left();
+    right();
+    return;
+  }
+  if (s8(dir) === 1) {
+    const img = mg.gbm(0xa);
+    if (img) doorFx(g, img, cx - 0x56, cy + 0x2e, 4);
+    right();
+  } else if (s8(dir) === 2) {
+    left();
+    const img = mg.gbm(0xf);
+    if (img) doorFx(g, img, cx + 0x3b, cy + 0x2e, 4);
+  }
+}
+
+/**
+ * @param {any} st
+ * @returns {any}
+ */
+function drawDoorReject(st) {
+  const { mg, g, m, env, w, cx } = st;
+  if (m.u8(0x144) === 0) return;
+  m.w8(FRAME, m.u8(FRAME) + 1);
+  const wt = s8(m.u8(0x138 + 2 * w));
+  const half = env.screen.h >> 1;
+  const c16 = (cx << 16) >> 16;
+  let at = null;
+  if (wt === 1) at = [c16 - 3, half + 0x30, 0];
+  else if (wt === 2) at = [c16 - 3, half + 0x36, 0];
+  else if (wt === 0) {
+    const o = m.s8(0x138 + 2 * w + 1);
+    at = o !== 0 ? [c16 - 8, half + 0x2e, 0] : [c16 - 5, half + 0x2e, o];
+  }
+  if (at) mg.spDrawPlain(g, RES, at[2], at[2], FRAME, at[0], at[1], 9);
+  const max = mg.spMaxFrame(RES, 0, 0);
+  if ((m.u8(FRAME) << 24) >= (max << 24)) { m.w8(0x144, 0); m.w8(FRAME, 0xff); }
+}
+
+/** MiniGame_DoorBlockRender 0xaecd0. */
+/**
+ * @param {any} mg
+ * @param {any} g
+ * @returns {any}
+ */
 export function render(mg, g) {
   const m = mg.m;
   const env = mg.env;
   const cx = env.inGame ? mg.centre().x : (env.screen.w >> 1);
   const cy = env.inGame ? mg.centre().y : (env.screen.h >> 1);
-  const fx = (img, x, y, mode, anchor = 9) => g.drawEffectClip(img, x, y, img.w, img.h, 0, 0, 100, 100, 0, 0xff, mode, 0, anchor);
   let img = mg.gbm(0xc);
-  if (img) fx(img, cx, cy, 0, 0x12);
+  if (img) doorFx(g, img, cx, cy, 0, 0x12);
   img = mg.gbm(0xd);
-  if (img) fx(img, cx - 0x78, cy - 0x78, 3);
+  if (img) doorFx(g, img, cx - 0x78, cy - 0x78, 3);
   img = mg.gbm(0xe);
-  if (img) fx(img, cx + 0x66, cy - 0x78, 3);
+  if (img) doorFx(g, img, cx + 0x66, cy - 0x78, 3);
   const w = s8(m.u8(0x131));
   const type = m.s8(0x138 + 2 * w);
   const orient = m.s8(0x138 + 2 * w + 1);
   img = mg.gbm(orient + 2 * type);
-  if (img) fx(img, cx + rodS8(0xe6ce4 + type), cy + rodS8(0xe6ce8 + type), 0);
+  if (img) doorFx(g, img, cx + rodS8(0xe6ce4 + type), cy + rodS8(0xe6ce8 + type), 0);
   const ov = overlay(type, orient);
   if (ov) {
     img = mg.gbm(ov[0]);
-    if (img) fx(img, cx + ov[1], cy + ov[2], 3);
+    if (img) doorFx(g, img, cx + ov[1], cy + ov[2], 3);
   }
-  // @0xaef68: the solved marker
+  // 0xaef68: the solved marker
   const marker = m.s8(0x137);
   if (marker >= 0) {
     img = mg.gbm(marker + 7);
-    if (img) fx(img, cx - 0xa, cy - 0x57, 0);
+    if (img) doorFx(g, img, cx - 0xa, cy - 0x57, 0);
   }
-  // @0xaeff0: the arrows (idle pair, or the pressed one for the flash direction)
-  const t = m.u8(0x134);
-  const dir = m.u8(0x135);
-  const flash = (t & 0x80) === 0 || dir !== 0;
-  const right = () => { img = mg.gbm(0x10); if (img) fx(img, cx + 0x41, cy + 0x34, 4); };
-  if (flash) {
-    if (s8(dir) === 1) {
-      img = mg.gbm(0xa);
-      if (img) fx(img, cx - 0x56, cy + 0x2e, 4);
-      right();
-    } else if (s8(dir) === 2) {
-      img = mg.gbm(0xb);
-      if (img) fx(img, cx - 0x51, cy + 0x34, 4);
-      img = mg.gbm(0xf);
-      if (img) fx(img, cx + 0x3b, cy + 0x2e, 4);
-    }
-  } else {
-    img = mg.gbm(0xb);
-    if (img) fx(img, cx - 0x51, cy + 0x34, 4);
-    right();
-  }
+  // 0xaeff0: the arrows (idle pair, or the pressed one for the flash direction)
+  drawDoorArrows({ mg, g, m, cx, cy });
   img = mg.gbm(6);
-  if (img) fx(img, cx + 0xc, cy + 0x52, 0);
-  // @0xaf090: the reject animation sprite
-  if (m.u8(0x144) !== 0) {
-    m.w8(FRAME, m.u8(FRAME) + 1);
-    const wt = s8(m.u8(0x138 + 2 * w));
-    const half = env.screen.h >> 1;
-    const c16 = (cx << 16) >> 16;
-    let at = null;
-    if (wt === 1) at = [c16 - 3, half + 0x30, 0];
-    else if (wt === 2) at = [c16 - 3, half + 0x36, 0];
-    else if (wt === 0) {
-      const o = m.s8(0x138 + 2 * w + 1);
-      at = o !== 0 ? [c16 - 8, half + 0x2e, 0] : [c16 - 5, half + 0x2e, o];
-    }
-    if (at) mg.spDrawPlain(g, RES, at[2], at[2], FRAME, at[0], at[1], 9);
-    const max = mg.spMaxFrame(RES, 0, 0);
-    if ((m.u8(FRAME) << 24) >= (max << 24)) { m.w8(0x144, 0); m.w8(FRAME, 0xff); }
-  }
+  if (img) doorFx(g, img, cx + 0xc, cy + 0x52, 0);
+  // 0xaf090: the reject animation sprite
+  drawDoorReject({ mg, g, m, env, w, cx });
 }

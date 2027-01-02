@@ -1,3 +1,4 @@
+// @ts-check
 /** Pack-4 boot storage seams: the stored-record installs `boot.js` runs at
  *  boot time (Common overlay, Cash default, costume bank). */
 
@@ -7,10 +8,12 @@ import {
   loadRoP4Profile, loadRoP4KGame, loadRoP4Cash, loadRoP4CashHave, saveRoP4Cash, loadRoP4Costume,
 } from '../core/save.js';
 
+/** @param {any} store @returns {any} */
 export function storageOf(store) {
   return safeBrowserStorage(store);
 }
 
+/** @param {any} ctx @param {any} store @returns {any} */
 export function applyStoredCommon(ctx, store) {
   const session = ctx.session;
   let prof = null;
@@ -31,6 +34,7 @@ export function applyStoredCommon(ctx, store) {
   return false;
 }
 
+/** @param {any} ctx @param {any} store @param {any} slot @param {any} _ @returns {any} */
 export function applyStoredKGame(ctx, store, slot, { keepEmbedded = false } = {}) {
   const session = ctx.session;
   let rec = null;
@@ -40,6 +44,7 @@ export function applyStoredKGame(ctx, store, slot, { keepEmbedded = false } = {}
   return rec !== null;
 }
 
+/** @param {any} ctx @param {any} store @returns {any} */
 export function applyStoredCash(ctx, store) {
   const session = ctx.session;
   let rec = null;
@@ -53,6 +58,7 @@ export function applyStoredCash(ctx, store) {
   return fresh;
 }
 
+/** @param {any} ctx @param {any} store @returns {any} */
 export function applyStoredCostume(ctx, store) {
   const session = ctx.session;
   let rec = null;
@@ -61,6 +67,7 @@ export function applyStoredCostume(ctx, store) {
   return rec !== null;
 }
 
+/** @param {any} ctx @returns {any} */
 export function initStorageSeams(ctx) {
   try {
     const bootStore = storageOf(ctx.storage);

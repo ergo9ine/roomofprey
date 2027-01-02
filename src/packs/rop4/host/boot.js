@@ -1,3 +1,4 @@
+// @ts-check
 /** GAME-PACK 4 (RoP4) scene boot: connect the committed pack-4 modules to a
  * canvas.
  *
@@ -7,7 +8,7 @@
  * RoP4's own geometry and wait contracts — nothing is ported across packs:
  * - landscape 400x240 from the registry (`ROP4_PACK.logical`), never RoP3's
  *   portrait 240x400 (`src/resources/maps.js` / Renderer `LOGICAL_*`).
- * - waits keyed by opcode latch (`+0xc8`, TickMovie @0x86ac8) with the busy
+ * - waits keyed by opcode latch (`+0xc8`, TickMovie 0x86ac8) with the busy
  *   bytes in `ROP4_WAIT_SLOTS` (`src/game/rop4/vm-rop4.js`) — never RoP2's
  *   slot/bit/chunk triple.
  * - scene banks are the merged Band-B/Band-C join (`src/game/rop4/
@@ -37,12 +38,12 @@
  *   use staged child 0 and report `frame-0-first-child` (the live sprite
  *   cell is UNKNOWN per scene.js); bg placement is native-size at the camera
  *   view origin (centred when narrower than the 360x240 GameFrame, scrolled
- *   when wider; Scene::InitVar @0xa7a04) over a black clear — see `paintSceneFrame`:
- *   `Map::DrawMap @0xa9dfc` paints DrawBgi-fill, then the bg photo via
- *   `Map::DrawMapImg @0xa92f0`, then objects via `DrawObjects @0xbc4bc`;
+ *   when wider; Scene::InitVar 0xa7a04) over a black clear — see `paintSceneFrame`:
+ *   `Map::DrawMap 0xa9dfc` paints DrawBgi-fill, then the bg photo via
+ *   `Map::DrawMapImg 0xa92f0`, then objects via `DrawObjects 0xbc4bc`;
  *   the bg handle bound by `Scene::LoadScene` (`str r0,[r8,#0xc]
- *   @0xab560`) is blitted native-size (`ldr r7,[r0,#0xc] @0xa940c` into
- *   `GrpMgr::DrawEffectClip @0x9e63c`, 100/100 scale) with no
+ *   0xab560`) is blitted native-size (`ldr r7,[r0,#0xc] 0xa940c` into
+ *   `GrpMgr::DrawEffectClip 0x9e63c`, 100/100 scale) with no
  *   stretch/tile op on the path — a bg narrower than the 360-wide
  *   GameFrame is centred by the camera init and leaves bars, and the host
  *   matches it instead of tidying it. Hotspot rects
@@ -168,6 +169,7 @@ export const ROP4_BANK_COUNT = 311;
 export const ROP4_SYSTEM_VALUE_BASE = 172;
 
 /** System-bank asset id -> op80/VM map id (`add r0,r8,#0xac`, nav test). */
+/** @param {any} assetId @returns {any} */
 export function rop4MapIdOfSystemAsset(assetId) {
   if (!Number.isInteger(assetId) || assetId < 344 || assetId > 482) {
     throw new RangeError(`rop4 boot: system asset ${String(assetId)} outside band C 344..482`);
@@ -176,12 +178,14 @@ export function rop4MapIdOfSystemAsset(assetId) {
 }
 
 /** Map-file key for a staged `maps.json` entry (`df<id>_0` A-band name). */
+/** @param {any} entry @returns {any} */
 function mapFileIdOfEntry(entry) {
   const m = /^df(\d+)_0$/.exec(entry?.name ?? '');
   if (!m) throw new Error(`rop4 boot: staged map entry has non-A-band name ${String(entry?.name)}`);
   return Number(m[1]);
 }
 
+/** @param {any} hex @returns {any} */
 function hexToBytes(hex) {
   if (typeof hex !== 'string' || hex.length % 2 !== 0) {
     throw new TypeError('rop4 boot: chunk hex must be an even-length string');
@@ -192,6 +196,7 @@ function hexToBytes(hex) {
 }
 
 /** Strip the single NUL terminator the wire lengths include (scenario note). */
+/** @param {any} body @param {any} what @returns {any} */
 function stripNul(body, what) {
   if (!(body instanceof Uint8Array) || body.length === 0) {
     throw new RangeError(`rop4 boot: ${what} needs non-empty bytes`);
@@ -203,6 +208,7 @@ function stripNul(body, what) {
 }
 
 /** Named staging gap for an asset with no staged pixel file. */
+/** @param {any} asset @returns {any} */
 export function rop4UnstagedBgError(asset) {
   return new Error(
     `rop4 boot: bg-pixels-unstaged (no staged pixel file for ${asset}; `
@@ -211,14 +217,16 @@ export function rop4UnstagedBgError(asset) {
 }
 
 /** Default bg resolver: fail closed with the named staging gap. */
+/** @param {any} asset @returns {any} */
 export function rop4UnstagedBg(asset) {
   throw rop4UnstagedBgError(asset);
 }
 
 /** The waits TickMovie holds on the FRAME CLOCK (no player input resolves them): `yield` / `delay` (the
- *  one-frame and counted yields), `camera` (Camera::IsEffOn @0x87194), `tone` (op97 busy @0x86f10), `screen`
- *  (op95 mosaic gate @0x86e4c), `cutin` (op64 timer), `cursor` (IsCursorMoving @0x87120, ops 11 / 12) and
- *  `showTitle` (op81's card: TickMovie @0x86fb4 holds until the 19th DrawShowTitle frees it, vm-rop4 drawShowTitle4). */
+ *  one-frame and counted yields), `camera` (Camera::IsEffOn 0x87194), `tone` (op97 busy 0x86f10), `screen`
+ *  (op95 mosaic gate 0x86e4c), `cutin` (op64 timer), `cursor` (IsCursorMoving 0x87120, ops 11 / 12) and
+ *  `showTitle` (op81's card: TickMovie 0x86fb4 holds until the 19th DrawShowTitle frees it, vm-rop4 drawShowTitle4). */
+/** @param {any} wait @returns {any} */
 export function isTimedWait4(wait) {
   return wait === 'yield' || wait === 'delay' || wait === 'tone' || wait === 'screen' || wait === 'cutin' || wait === 'camera' || wait === 'cursor'
     || wait === 'showTitle';
@@ -227,6 +235,7 @@ export function isTimedWait4(wait) {
 const PAR_OPTION_INDEX = 5; // options byte 5 = `_cVar[0x17]` (the "particle" check, DrawObject @0xbbb98)
 const COLANI_OPTION_INDEX = 6; // options byte 6 = `_cVar[0x18]` (the "map animation" check, DrawObject @0xbbc44)
 
+/** @param {any} _ @returns {any} */
 function createBootObjectsHook({
   session, roomFx, objectDefs, pixels, objectContainers, getOptions, objectImageCache, spritesSkipped,
   onDrawn, paintParLayer,
@@ -237,24 +246,25 @@ function createBootObjectsHook({
     get flags() { return session.timerHold4 ? 1 : 0; },
   };
   const gray = Boolean(session.game?.grayScale4);
-  return (fb, op) => {
+  return /** @param {any} fb @param {any} op @returns {any} */ (fb, op) => {
     const rt = session.objects4;
     if (rt) {
-      const env = makeObjectEnv4({
+      const env = makeObjectEnv4(/** @type {any} */ ({
         fb: new Fb565(fb.w, fb.h, fb.px),
-        defOf: (kind, imgIdx) => objectDefs.get((kind === 1 ? 938 : 1361) + imgIdx) ?? null,
-        docOf: (name) => pixels.get(name) ?? objectContainers.get(name) ?? null,
+        defOf: /** @param {any} kind @param {any} imgIdx @returns {any} */ (kind, imgIdx) => objectDefs.get((kind === 1 ? 938 : 1361) + imgIdx) ?? null,
+        docOf: /** @param {any} name @returns {any} */ (name) => pixels.get(name) ?? objectContainers.get(name) ?? null,
         cvar, imageCache: objectImageCache, gray,
-      });
+      }));
       onDrawn(drawObjects4(rt, roomFx, {
         offX: op[1], offY: op[2], right: op[3], bottom: op[4], kindArg: op[5], alpha: op[6],
       }, env));
-      for (const m of env.stats.missing) spritesSkipped.push({ family: 'object', why: `unstaged ${m}` });
+      for (const m of (/** @type {any} */ (env)).stats.missing) spritesSkipped.push({ family: 'object', why: `unstaged ${m}` });
     }
     paintParLayer(fb, op);
   };
 }
 
+/** @param {any} out @param {any} win @param {any} driven @param {any} getOverlayCopy @returns {any} */
 function buildPresentedEndingOut(out, win, driven, getOverlayCopy) {
   const { first, endingsCount, gameoverInChunk, creditsPlayed, creditsInChunk } = win;
   if (driven.presented !== true) {
@@ -277,15 +287,16 @@ function buildPresentedEndingOut(out, win, driven, getOverlayCopy) {
   };
 }
 
+/** @param {any} effects @param {any} fxMark @param {any} captionOf @returns {any} */
 function extractEndingWindow(effects, fxMark, captionOf) {
   const fresh = effects.slice(fxMark);
-  const endings = fresh.filter((e) => e?.type === 'ending');
+  const endings = fresh.filter(/** @param {any} e @returns {any} */ (e) => e?.type === 'ending');
   if (endings.length === 0) return null;
   const first = endings[0];
   const at = fresh.indexOf(first);
   const before = fresh.slice(0, at);
-  const gameoverInChunk = before.some((e) => e?.type === 'gameover' || e?.type === 'gameoverResolve');
-  const creditsPlayed = before.some((e) => e?.type === 'credits' || e?.type === 'creditsFree');
+  const gameoverInChunk = before.some(/** @param {any} e @returns {any} */ (e) => e?.type === 'gameover' || e?.type === 'gameoverResolve');
+  const creditsPlayed = before.some(/** @param {any} e @returns {any} */ (e) => e?.type === 'credits' || e?.type === 'creditsFree');
   const trailingTexts = [];
   for (const e of fresh.slice(at + 1)) {
     if (e?.type === 'dialogue' && typeof e?.hex === 'string') {
@@ -311,6 +322,7 @@ function extractEndingWindow(effects, fxMark, captionOf) {
  * VM bank entry `{child, x, y}` are accepted for graceful degradation.
  * Returns `{ child, px, py }` or null when undecodable.
  */
+/** @param {any} entry @returns {any} */
 function decodeIcon75Entry(entry) {
   if (entry && !Array.isArray(entry.operands)
     && Number.isInteger(entry.child) && Number.isInteger(entry.x) && Number.isInteger(entry.y)) {
@@ -341,27 +353,29 @@ function decodeIcon75Entry(entry) {
  * top, so icons cannot linger across dialogues. Falls back to the VM's
  * live 3-slot bank (`session.icons75`) when a harness queued only there.
  */
+/** @param {any} session @param {any} sceneId @returns {any} */
 function activeIcons75(session, sceneId) {
   if (!session || session.wait !== 'dialogue') return [];
   const effects = Array.isArray(session.effects) ? session.effects : [];
-  const dlgIdx = [];
-  effects.forEach((e, i) => {
+  const dlgIdx = /** @type {any} */ ([]);
+  effects.forEach(/** @param {any} e @param {any} i @returns {any} */ (e, i) => {
     if (e?.type === 'dialogue' && e?.mapId === sceneId && e?.via !== 'skip') dlgIdx.push(i);
   });
   const last = dlgIdx.length > 0 ? dlgIdx[dlgIdx.length - 1] : -1;
   if (last >= 0 && effects[last].opcode !== 78) return [];
   const since = dlgIdx.length > 1 ? dlgIdx[dlgIdx.length - 2] : -1;
-  const queued = [];
-  effects.forEach((e, i) => {
+  const queued = /** @type {any} */ ([]);
+  effects.forEach(/** @param {any} e @param {any} i @returns {any} */ (e, i) => {
     const inWindow = last >= 0 ? (i > since && i < last) : true;
     if (inWindow && e?.type === 'iconImage' && e?.mapId === sceneId) queued.push(e);
   });
   const entries = queued.length > 0
     ? queued
-    : (Array.isArray(session.icons75) ? session.icons75.filter((e) => e?.mapId === undefined || e?.mapId === sceneId) : []);
-  return entries.slice(0, 3).map((entry) => ({ entry, decoded: decodeIcon75Entry(entry) }));
+    : (Array.isArray(session.icons75) ? session.icons75.filter(/** @param {any} e @returns {any} */ (e) => e?.mapId === undefined || e?.mapId === sceneId) : []);
+  return entries.slice(0, 3).map(/** @param {any} entry @returns {any} */ (entry) => ({ entry, decoded: decodeIcon75Entry(entry) }));
 }
 
+/** @param {any} ctx @returns {any} */
 function clearBootCanvas(ctx) {
   if (ctx.renderer?.fb) {
     try {
@@ -379,12 +393,14 @@ function clearBootCanvas(ctx) {
   } catch { return false; }
 }
 
+/** @param {any} ctx @param {any} id @returns {any} */
 function sceneRecordOf(ctx, id) {
   const record = ctx.scenario.byScene.get(id);
   if (!record) throw new Error(`rop4 boot: unknown scene ${id}`);
   return record;
 }
 
+/** @param {any} ctx @param {any} id @returns {any} */
 function roomRecordOf(ctx, id) {
   if (Number.isInteger(id) && id >= 0 && id <= 171) return sceneRecordOf(ctx, id);
   if (Number.isInteger(id) && id >= ROP4_SYSTEM_VALUE_BASE && id < ROP4_BANK_COUNT) {
@@ -396,12 +412,14 @@ function roomRecordOf(ctx, id) {
   throw new Error(`rop4 boot: VM entered unknown bank ${id}`);
 }
 
+/** @param {any} ctx @param {any} sceneRecord @returns {any} */
 function decodedMapOf(ctx, sceneRecord) {
   const map = ctx.mapsByFile.get(sceneRecord.header.mapFile);
   if (!map) throw new Error(`rop4 boot: staged map file ${sceneRecord.header.mapFile} absent`);
   return map;
 }
 
+/** @param {any} ctx @param {any} sceneId @returns {any} */
 function enterScene(ctx, sceneId) {
   const session = ctx.session;
   if (session.wait !== null || (session.funcQueue ?? []).length > 0) {
@@ -414,6 +432,7 @@ function enterScene(ctx, sceneId) {
   return sceneId;
 }
 
+/** @param {any} ctx @returns {any} */
 function syncSceneFromVm(ctx) {
   const session = ctx.session;
   const id = session.mapId;
@@ -431,6 +450,7 @@ function syncSceneFromVm(ctx) {
   throw new Error(`rop4 boot: VM entered unknown bank ${id}`);
 }
 
+/** @param {any} ctx @param {any} hex @returns {any} */
 function dialogueMetaFor(ctx, hex) {
   const effects = ctx.session.effects;
   let fallback = null;
@@ -444,6 +464,7 @@ function dialogueMetaFor(ctx, hex) {
   return { op: fallback?.opcode ?? 0x3f, mode: fallback?.mode ?? 0 };
 }
 
+/** @param {any} ctx @param {any} hex @param {any} what @returns {any} */
 function nativeDialogueLayout(ctx, hex, what) {
   const bytes = stripNul(hexToBytes(hex), what);
   const { op, mode } = dialogueMetaFor(ctx, hex);
@@ -452,36 +473,40 @@ function nativeDialogueLayout(ctx, hex, what) {
     const texts = stepLines(bytes, step, { st });
     const lines = texts.map((text, k) => {
       const runs = [{ text, color: 0xffffff }];
-      if (k === 0) runs.nativeStep = step;
+      if (k === 0) (/** @type {any} */ (runs)).nativeStep = step;
       return { text, runs };
     });
-    if (lines.length === 0) { const runs = [{ text: '', color: 0xffffff }]; runs.nativeStep = step; lines.push({ text: '', runs }); }
+    if (lines.length === 0) { const runs = [{ text: '', color: 0xffffff }]; (/** @type {any} */ (runs)).nativeStep = step; lines.push({ text: '', runs }); }
     return { lines, step };
   });
   return { pages, stats: { pageCount: pages.length, native: true, wrap: st.wrap, maxLines: st.maxLines, mode, op } };
 }
 
+/** @param {any} ctx @param {any} hex @param {any} what @param {any} widthPx @returns {any} */
 function layoutDialogueHex(ctx, hex, what = 'chunk', widthPx = null) {
   const nativeFont = getNativeMxFont();
   if (nativeFont) return nativeDialogueLayout(ctx, hex, what);
   const opts = (widthPx === null || widthPx === undefined) ? null : { widthPx };
-  const laid = layoutRoP4Dialogue(parseRoP4Markup(stripNul(hexToBytes(hex), what), what), what, opts);
+  const laid = layoutRoP4Dialogue(/** @type {any} */ (parseRoP4Markup(stripNul(hexToBytes(hex), what), what)), what, /** @type {any} */ (opts));
   return laid;
 }
 
+/** @param {any} hex @returns {any} */
 function captionForHex(hex) {
   try {
     return decodeCP949(stripNul(hexToBytes(hex), 'caption'), 'caption');
   } catch { return null; }
 }
 
+/** @param {any} group @param {any} what @returns {any} */
 function layoutSelectGroup(group, what = 'select') {
   return layoutRoP4Select(group, what);
 }
 
+/** @param {any} ctx @returns {any} */
 function buildVmMaps(ctx) {
   const fetchJson = ctx.fetchJson;
-  ctx.fetchJsonImages = (url) => fetchJson(String(url).replace(/^\/assets4\//, ''));
+  ctx.fetchJsonImages = /** @param {any} url @returns {any} */ (url) => fetchJson(String(url).replace(/^\/assets4\//, ''));
   const mapsByFile = new Map();
   for (const entry of ctx.mapsJson?.maps ?? []) {
     const id = mapFileIdOfEntry(entry);
@@ -518,25 +543,27 @@ function buildVmMaps(ctx) {
   ctx.session = makeBootSession(vmMaps, ctx.vibrate, () => ctx.optionBytes, ctx.patchPolicy);
 }
 
+/** @param {any} ctx @returns {any} */
 function endingRows(ctx) {
   const rows = ctx.contentJson?.endings;
   return Array.isArray(rows) && rows.length === 40 ? rows : null;
 }
 
+/** @param {any} ctx @param {any} _ @returns {any} */
 function driveEndingScreen(ctx, { endingId, gameoverInChunk, creditsInChunk = false, trailingTexts }) {
   const rows = endingRows(ctx);
   if (rows === null) return { presented: false, reason: 'content-missing' };
-  const screen = new RoP4EndingScreen({ endings: rows });
+  const screen = new RoP4EndingScreen(/** @type {any} */ ({ endings: rows }));
   if (ctx.endingDisplay === null || ctx.endingDisplayFor !== endingId) {
     ctx.endingDisplay = createUnlockState();
     ctx.endingDisplayFor = endingId;
   }
-  screen.start({
+  screen.start(/** @type {any} */ ({
     endingId,
     gameoverInChunk,
     creditsInChunk: creditsInChunk === true && endingId === ROP4_CREDITS_PAIRED_ID,
     trailingTexts,
-  });
+  }));
   if (screen.needsGameoverHold()) screen.releaseGameover();
   if (screen.phase === 'credits') screen.runCredits();
   const unlocked = screen.unlock(ctx.endingDisplay);
@@ -558,6 +585,7 @@ function gameoverOverlayBinding() {
   };
 }
 
+/** @param {any} ctx @param {any} out @param {any} fxMark @returns {any} */
 function presentEndingIfReached(ctx, out, fxMark) {
   const win = extractEndingWindow(ctx.session.effects, fxMark, captionForHex);
   if (win) {
@@ -573,6 +601,7 @@ function presentEndingIfReached(ctx, out, fxMark) {
   return out;
 }
 
+/** @param {any} ctx @returns {Promise<any>} */
 async function showTitleResForBoot(ctx) {
   if (ctx.showTitleResCache) return ctx.showTitleResCache;
   const { fetchJsonImages } = ctx;
@@ -583,7 +612,7 @@ async function showTitleResForBoot(ctx) {
   const children = Array.isArray(doc?.children) ? doc.children : null;
   if (children === null) throw new Error(`rop4 showtitle: ${ROP4_SHOWTITLE_CONTAINER} is not staged`);
   const prepared = new Map();
-  const imageOf = (sub) => {
+  const imageOf = /** @param {any} sub @returns {any} */ (sub) => {
     if (!prepared.has(sub)) {
       if (!children[sub]) throw new RangeError(`rop4 showtitle: ${ROP4_SHOWTITLE_CONTAINER} has no child ${sub}`);
       prepared.set(sub, prepareImage(children[sub]));
@@ -594,6 +623,7 @@ async function showTitleResForBoot(ctx) {
   return ctx.showTitleResCache;
 }
 
+/** @param {any} ctx @returns {Promise<any>} */
 async function coverResForBoot(ctx) {
   if (ctx.coverResCache) return ctx.coverResCache;
   const { fetchJsonImages } = ctx;
@@ -603,6 +633,7 @@ async function coverResForBoot(ctx) {
   return ctx.coverResCache;
 }
 
+/** @param {any} ctx @param {any} entry @returns {any} */
 function showTitleNameBytes(ctx, entry) {
   const row = ctx.contentJson?.rooms?.[entry];
   if (!row || row.id !== entry || typeof row.name !== 'string') throw new Error(`rop4 showtitle: content.json has no room row ${entry}`);
@@ -612,6 +643,7 @@ function showTitleNameBytes(ctx, entry) {
   return ctx.showTitleEncode(row.name);
 }
 
+/** @param {any} doc @returns {any} */
 function rop4DocBytes(doc) {
   if (!doc || !Array.isArray(doc.children)) return 0;
   let total = 0;
@@ -622,6 +654,7 @@ function rop4DocBytes(doc) {
   return total;
 }
 
+/** @param {any} img @returns {any} */
 function rop4PreparedBytes(img) {
   if (!img) return 0;
   if (img.rgb565?.byteLength) return img.rgb565.byteLength + (img.alpha?.byteLength ?? 0);
@@ -630,6 +663,7 @@ function rop4PreparedBytes(img) {
   return 0;
 }
 
+/** @param {any} ctx @param {any} t0 @returns {Promise<any>} */
 async function evtSprLoad(ctx, t0) {
   const { fetchJsonImages, evtSprDefs, evtSprDocs } = ctx;
   if (!evtSprDefs.has(t0)) {
@@ -641,8 +675,8 @@ async function evtSprLoad(ctx, t0) {
     evtSprDefs.set(t0, def);
   }
   const names = spriteResource(evtSprDefs.get(t0), ROP4_EVTSPR_IMG_BASE + t0).containers;
-  const missing = names.filter((name) => !evtSprDocs.has(name));
-  await Promise.all(missing.map(async (name) => {
+  const missing = names.filter(/** @param {any} name @returns {any} */ (name) => !evtSprDocs.has(name));
+  await Promise.all(missing.map(/** @param {any} name @returns {Promise<any>} */ async (name) => {
     const doc = await fetchJsonImages(eventSpritePixelAssetUrl(name));
     if (!Array.isArray(doc?.children)) throw new Error(`rop4 event sprite: ${name} is not staged`);
     evtSprDocs.set(name, doc);
@@ -650,24 +684,26 @@ async function evtSprLoad(ctx, t0) {
   return names;
 }
 
+/** @param {any} ctx @returns {Promise<any>} */
 async function evtSprPrepare(ctx) {
   const names = new Set();
-  const loadedSlots = (ctx.session.evtSpr4?.slots ?? []).filter((slot) => slot.loaded);
-  const sprites = new Set(loadedSlots.map((slot) => slot.sprite));
+  const loadedSlots = (ctx.session.evtSpr4?.slots ?? []).filter(/** @param {any} slot @returns {any} */ (slot) => slot.loaded);
+  const sprites = new Set(loadedSlots.map(/** @param {any} slot @returns {any} */ (slot) => slot.sprite));
   const lists = await Promise.all(Array.from(sprites, (sprite) => evtSprLoad(ctx, sprite).catch(() => [])));
   for (const list of lists) for (const n of list) names.add(n);
   return [...names];
 }
 
+/** @param {any} ctx @param {any} t0 @returns {any} */
 function evtSprResOf(ctx, t0) {
   const { evtSprDefs, evtSprDocs } = ctx;
   const def = evtSprDefs.get(t0);
   if (!def) return null;
   const names = spriteResource(def, ROP4_EVTSPR_IMG_BASE + t0).containers;
-  if (!names.every((n) => evtSprDocs.has(n))) return null;
+  if (!names.every(/** @param {any} n @returns {any} */ (n) => evtSprDocs.has(n))) return null;
   return {
     def,
-    gbm: (child, sub) => {
+    gbm: /** @param {any} child @param {any} sub @returns {any} */ (child, sub) => {
       const name = names[child];
       if (name === undefined) {
         throw new RangeError(`rop4 event sprite: part image ${child} is past the ${names.length} relative image(s) of df${ROP4_EVTSPR_DEF_BASE + t0}_0`);
@@ -679,6 +715,7 @@ function evtSprResOf(ctx, t0) {
   };
 }
 
+/** @param {any} ctx @param {any} rec @param {any} child @returns {any} */
 function evtSprImageOf(ctx, rec, child) {
   const { evtSprImages, evtSprDocs } = ctx;
   const k = `${rec}:${child}`;
@@ -690,16 +727,19 @@ function evtSprImageOf(ctx, rec, child) {
   return evtSprImages.get(k);
 }
 
+/** @param {any} ctx @param {any} fx @returns {any} */
 function evtSprUnitAt(ctx, fx) {
   const draws = ctx.session.evtSprDraw4 ?? null;
   if (!draws || draws.length === 0 || !fx || !(fx.viewW > 0)) return null;
-  return evtSprUnitOps({ draws, fx, resOf: (t0) => evtSprResOf(ctx, t0), lcd: ROP4_ROOM_LCD });
+  return evtSprUnitOps({ draws, fx, resOf: (/** @type {any} */ t0) => evtSprResOf(ctx, t0), lcd: ROP4_ROOM_LCD });
 }
 
+/** @param {any} ctx @returns {any} */
 function evtSprUnit(ctx) {
   return evtSprUnitAt(ctx, ctx.session.game?.cameraFx4 ?? null);
 }
 
+/** @param {any} ctx @returns {Promise<any>} */
 async function cgPixelsForBoot(ctx) {
   if (ctx.cgCache.pixels) return ctx.cgCache;
   const { fetchJsonImages } = ctx;
@@ -709,6 +749,7 @@ async function cgPixelsForBoot(ctx) {
   return ctx.cgCache;
 }
 
+/** @param {any} ctx @returns {Promise<any>} */
 async function pixelsForCurrent(ctx) {
   const { fetchJsonImages } = ctx;
   if (ctx.pixelCache.sceneId === ctx.currentSceneId && ctx.pixelCache.pixels) {
@@ -730,14 +771,15 @@ async function pixelsForCurrent(ctx) {
   return ctx.pixelCache;
 }
 
+/** @param {any} ctx @param {any} pixels @returns {Promise<any>} */
 async function loadObjectSprites(ctx, pixels) {
   const { session, objectDefs, objectContainers, fetchJsonImages } = ctx;
   const tables = session.mapsById?.get?.(session.mapId)?.objects;
   if (!tables) return;
-  const want = [];
-  tables.colAni.forEach((r) => want.push([938 + r.imgIdx, 614 + r.imgIdx]));
-  tables.ncolAni.forEach((r) => want.push([1361 + r.imgIdx, 1262 + r.imgIdx]));
-  const missingDefIds = [...new Set(want.map(([defId]) => defId).filter((id) => !objectDefs.has(id)))];
+  const want = /** @type {any} */ ([]);
+  tables.colAni.forEach(/** @param {any} r @returns {any} */ (r) => want.push([938 + r.imgIdx, 614 + r.imgIdx]));
+  tables.ncolAni.forEach(/** @param {any} r @returns {any} */ (r) => want.push([1361 + r.imgIdx, 1262 + r.imgIdx]));
+  const missingDefIds = [...new Set(want.map(/** @param {any} _ @returns {any} */ ([defId]) => defId).filter(/** @param {any} id @returns {any} */ (id) => !objectDefs.has(id)))];
   await Promise.all(missingDefIds.map(async (defId) => {
     let def = null;
     for (const rest of [true, false]) {
@@ -758,32 +800,36 @@ async function loadObjectSprites(ctx, pixels) {
   }));
 }
 
+/** @param {any} ctx @returns {Promise<any>} */
 async function ensureCursorRes(ctx) {
   const { fetchJsonImages } = ctx;
   if (ctx.cursorRes) return ctx.cursorRes;
   if (!ctx.cursorResBusy) {
     ctx.cursorResBusy = loadCursorSprites4({
-      loadDef: async (id) => {
+      loadDef: /** @param {any} id @returns {Promise<any>} */ async (id) => {
         for (const rest of [false, true]) {
           try { return (await loadSpriteDefDoc(fetchJsonImages, `df${id}_0`, { rest })).def; } catch { /* expected: try the other bank */ }
         }
         throw new Error(`rop4 cursor: sprite definition df${id}_0 is not staged`);
       },
-      loadDoc: (name) => fetchJsonImages(`images/${name}.json`),
+      loadDoc: /** @param {any} name @returns {any} */ (name) => fetchJsonImages(`images/${name}.json`),
     }).then((r) => { ctx.cursorRes = r; return r; }).catch(() => { ctx.cursorResBusy = null; return null; });
   }
   return ctx.cursorResBusy;
 }
 
+/** @param {any} blk @returns {any} */
 function cursorLive(blk) {
   if (!blk) return false;
   return ((blk[CUR4.type] | (blk[CUR4.mot] << 8)) === 0x102 && blk[CUR4.draw] !== 0) || curS8(blk, 0xfc) >= 0;
 }
 
+/** @param {any} ctx @returns {any} */
 function parRoomCurrent(ctx) {
   return ctx.parRoom.sceneId === ctx.currentSceneId && ctx.parRoom.loads === (ctx.session.mapLoads4 | 0);
 }
 
+/** @param {any} ctx @param {any} mapFile @param {any} pixels @param {any} mapFileId @returns {Promise<any>} */
 async function ensureParRoom(ctx, mapFile, pixels, mapFileId) {
   if (parRoomCurrent(ctx)) return;
   ctx.parRoom = { sceneId: ctx.currentSceneId, loads: ctx.session.mapLoads4 | 0, po: null, calls: [], raster: null, mapFile: mapFileId, nextAt: null, periodMs: null };
@@ -791,23 +837,25 @@ async function ensureParRoom(ctx, mapFile, pixels, mapFileId) {
   if (placements.length === 0) return;
   let assets;
   try {
-    assets = await loadParAssets4(ctx.fetchJsonImages, placements.map((pl) => pl.imgIdx));
+    assets = await loadParAssets4(ctx.fetchJsonImages, placements.map(/** @param {any} pl @returns {any} */ (pl) => pl.imgIdx));
   } catch { return; }
   const room = ctx.parRoom;
   room.po = createParObjects4(placements, (id) => assets.tables.get(id) ?? null,
-    (item, x, y, a255) => room.calls.push({ id: item.id, ctr: item.ctr, x, y, a255 }));
+    /** @param {any} item @param {any} x @param {any} y @param {any} a255 @returns {any} */ (item, x, y, a255) => room.calls.push({ id: item.id, ctr: item.ctr, x, y, a255 }));
   room.raster = createParRaster4(pixels, assets.defs);
 }
 
+/** @param {any} ctx @param {any} roomFx @param {any} op @param {any} shakeX @param {any} shakeY @returns {any} */
 function parView(ctx, roomFx, op, shakeX, shakeY) {
   return {
     enabled: (ctx.optionBytes[PAR_OPTION_INDEX] | 0) !== 0,
-    show: (idx) => getObjSwitch4(ctx.session.game, 0x10c0, objectBit4(ctx.parRoom.mapFile, 5, idx)) !== 0,
+    show: /** @param {any} idx @returns {any} */ (idx) => getObjSwitch4(ctx.session.game, 0x10c0, objectBit4(ctx.parRoom.mapFile, 5, idx)) !== 0,
     cam: { curX: roomFx.curX, curY: roomFx.curY },
     right: op[3], bottom: op[4], offX: op[1], offY: op[2], shakeX, shakeY,
   };
 }
 
+/** @param {any} ctx @param {any} nowMs @param {any} periodMs @returns {any} */
 function parFramesDue(ctx, nowMs, periodMs) {
   const parRoom = ctx.parRoom;
   if (!Number.isFinite(nowMs)) return 1;
@@ -824,13 +872,15 @@ function parFramesDue(ctx, nowMs, periodMs) {
   return n;
 }
 
+/** @param {any} ctx @returns {any} */
 function parLive(ctx) {
   const room = ctx.parRoom;
   if (!parRoomCurrent(ctx) || !room.po || (ctx.optionBytes[PAR_OPTION_INDEX] | 0) === 0) return false;
-  return room.po.items.some((it) => it.particle
+  return room.po.items.some(/** @param {any} it @returns {any} */ (it) => it.particle
     && getObjSwitch4(ctx.session.game, 0x10c0, objectBit4(room.mapFile, 5, it.index)) !== 0);
 }
 
+/** @param {any} ctx @returns {any} */
 function objectsLive(ctx) {
   const rt = ctx.session.objects4;
   if (!rt) return false;
@@ -845,16 +895,18 @@ function objectsLive(ctx) {
   return false;
 }
 
+/** @param {any} ctx @returns {any} */
 function objectCheckCtx(ctx) {
   const session = ctx.session;
   const map = session.mapsById.get(session.mapId);
   if (!map?.objects || !Number.isInteger(map.mapFile)) return null;
   return {
     tables: map.objects, game: session.game, mapFile: map.mapFile, rt: session.objects4,
-    defOf: (kind, imgIdx) => ctx.objectDefs.get((kind === 1 ? 938 : 1361) + imgIdx) ?? null,
+    defOf: /** @param {any} kind @param {any} imgIdx @returns {any} */ (kind, imgIdx) => ctx.objectDefs.get((kind === 1 ? 938 : 1361) + imgIdx) ?? null,
   };
 }
 
+/** @param {any} ctx @returns {Promise<any>} */
 async function renderRoom(ctx) {
   const record = roomRecordOf(ctx, ctx.currentSceneId);
   const mapFile = decodedMapOf(ctx, record);
@@ -885,10 +937,12 @@ async function renderRoom(ctx) {
   return { list, bgAsset, bg };
 }
 
+/** @param {any} v @returns {any} */
 function roomS8(v) {
   return ((v & 0xff) ^ 0x80) - 0x80;
 }
 
+/** @param {any} opts @returns {any} */
 function createPaintFrame(opts) {
   const {
     caption = null, displayW = null, displayH = null,
@@ -908,15 +962,16 @@ function createPaintFrame(opts) {
   };
 }
 
+/** @param {any} ctx @param {any} opts @returns {Promise<any>} */
 async function paintSceneFrame(ctx, opts = {}) {
   const frame = createPaintFrame(opts);
   const session = ctx.session;
   frame.record = roomRecordOf(ctx, ctx.currentSceneId);
   frame.mapFile = decodedMapOf(ctx, frame.record);
   frame.geometry = {
-    doors: doorsOf(frame.mapFile).map((d) => ({ ...d })),
-    zones: zonesOf(frame.mapFile).map((z) => ({ ...z })),
-    colAni: colAniOf(frame.mapFile).map((c) => ({ ...c })),
+    doors: doorsOf(frame.mapFile).map(/** @param {any} d @returns {any} */ (d) => ({ ...d })),
+    zones: zonesOf(frame.mapFile).map(/** @param {any} z @returns {any} */ (z) => ({ ...z })),
+    colAni: colAniOf(frame.mapFile).map(/** @param {any} c @returns {any} */ (c) => ({ ...c })),
   };
   const rendered = await renderRoom(ctx);
   frame.list = rendered.list;
@@ -942,6 +997,7 @@ async function paintSceneFrame(ctx, opts = {}) {
   return buildPaintReport(ctx, frame);
 }
 
+/** @param {any} ctx @param {any} frame @returns {Promise<any>} */
 async function prepareShowTitleCard(ctx, frame) {
   const session = ctx.session;
   const titleDraw = session.showTitleDraw4 ?? null;
@@ -960,11 +1016,12 @@ async function prepareShowTitleCard(ctx, frame) {
         motion: titleDraw.motion, entry: titleDraw.entry, text: name !== null, ops, painted: false,
       };
     } catch (error) {
-      frame.showTitlePaint = { skipped: String(error?.message ?? error).slice(0, 160) };
+      frame.showTitlePaint = { skipped: String((/** @type {any} */ (error))?.message ?? error).slice(0, 160) };
     }
   }
 }
 
+/** @param {any} ctx @param {any} frame @returns {Promise<any>} */
 async function prepareEvtSprUnit(ctx, frame) {
   const session = ctx.session;
   let evtSprUnitNow = null;
@@ -981,15 +1038,17 @@ async function prepareEvtSprUnit(ctx, frame) {
   frame.evtSprUnitNow = evtSprUnitNow;
 }
 
+/** @param {any} ctx @param {any} frame @returns {Promise<any>} */
 async function prepareCoverSlot(ctx, frame) {
   let coverRes = null;
   if (frame.roomFx.coverLoaded === 1) {
-    try { coverRes = await coverResForBoot(ctx); } catch (error) { frame.coverPaint = { skipped: String(error?.message ?? error).slice(0, 160) }; }
+    try { coverRes = await coverResForBoot(ctx); } catch (error) { frame.coverPaint = { skipped: String((/** @type {any} */ (error))?.message ?? error).slice(0, 160) }; }
   }
   frame.coverRes = coverRes;
   frame.coverSlot = roomSpriteRes4(frame.roomFx, coverRes);
 }
 
+/** @param {any} fb @param {any} src @returns {any} */
 function copySurfaceWordsToFb(fb, src) {
   if (src.w === fb.w && src.h === fb.h) {
     fb.words.set(src.px);
@@ -1002,23 +1061,25 @@ function copySurfaceWordsToFb(fb, src) {
   }
 }
 
+/** @param {any} ctx @param {any} frame @param {any} roomFb @returns {any} */
 function paintRoomEvtSprLayer(ctx, frame, roomFb) {
   if (frame.evtSprUnitNow === null || frame.evtSpr?.layer !== 'room') return;
   try {
     const done = paintEvtSprUnit565(roomFb, frame.evtSprUnitNow.ops, (rec, child) => evtSprImageOf(ctx, rec, child));
     frame.evtSpr = { ...frame.evtSpr, painted: true, parts: done.parts, fills: done.fills, skipped: done.skipped };
   } catch (error) {
-    frame.evtSpr = { ...frame.evtSpr, painted: false, reason: String(error?.message ?? error).slice(0, 160) };
+    frame.evtSpr = { ...frame.evtSpr, painted: false, reason: String((/** @type {any} */ (error))?.message ?? error).slice(0, 160) };
   }
 }
 
+/** @param {any} frame @param {any} room @returns {any} */
 function roomCameraPaint(frame, room) {
   return {
     hidesRoom: frame.roomHides,
     overlays: [
       ...(frame.roomFx.covered !== 0 ? ['covered'] : []),
       ...(frame.roomFx.fadeDark !== 0 ? ['mapDelete'] : []),
-      ...room.ops.filter((o) => o[0] === 'fillRectA' || o[0] === 'fillRectB' || o[0] === 'mask').slice(1).map((o) => o[0]),
+      ...room.ops.filter(/** @param {any} o @returns {any} */ (o) => o[0] === 'fillRectA' || o[0] === 'fillRectB' || o[0] === 'mask').slice(1).map(/** @param {any} o @returns {any} */ (o) => o[0]),
     ],
     shake: { x: frame.roomOx, y: frame.roomOy },
     ops: room.ops.length,
@@ -1026,11 +1087,12 @@ function roomCameraPaint(frame, room) {
   };
 }
 
+/** @param {any} ctx @param {any} frame @returns {any} */
 function paintRoomSurface(ctx, frame) {
   const session = ctx.session;
   const bgChildren = resolveCallPixels(frame.list.calls[0], frame.pixels);
   const bgChild = bgChildren[0];
-  const paintParLayer = (fb, op) => {
+  const paintParLayer = /** @param {any} fb @param {any} op @returns {any} */ (fb, op) => {
     const pr = ctx.parRoom;
     if (!pr || !parRoomCurrent(ctx) || !pr.po || !pr.raster) return;
     const steps = parFramesDue(ctx, frame.frameClockMs, frame.framePeriodMs);
@@ -1040,28 +1102,28 @@ function paintRoomSurface(ctx, frame) {
       pr.calls.length = 0;
       ran = drawParObjects4(pr.po, view);
     }
-    frame.particlesPaint = { steps, ran, calls: pr.calls.map((c) => ({ ...c })) };
+    frame.particlesPaint = { steps, ran, calls: pr.calls.map(/** @param {any} c @returns {any} */ (c) => ({ ...c })) };
     for (const c of pr.calls) {
       try {
         frame.spritesPainted += pr.raster.paint(fb, { id: c.id, ctr: c.ctr }, c.x, c.y, c.a255) ? 1 : 0;
       } catch (error) {
-        frame.spritesSkipped.push({ family: 'par', index: c.id, why: String(error?.message ?? error).slice(0, 120) });
+        frame.spritesSkipped.push({ family: 'par', index: c.id, why: String((/** @type {any} */ (error))?.message ?? error).slice(0, 120) });
       }
     }
   };
-  const objectsHook = (fb, op) => createBootObjectsHook({
+  const objectsHook = /** @param {any} fb @param {any} op @returns {any} */ (fb, op) => createBootObjectsHook({
     session, roomFx: frame.roomFx, objectDefs: ctx.objectDefs, pixels: frame.pixels, objectContainers: ctx.objectContainers,
     getOptions: () => ctx.optionBytes, objectImageCache: ctx.objectImageCache,
-    spritesSkipped: frame.spritesSkipped, onDrawn: (n) => { frame.spritesPainted += n; }, paintParLayer,
+    spritesSkipped: frame.spritesSkipped, onDrawn: /** @param {any} n @returns {any} */ (n) => { frame.spritesPainted += n; }, paintParLayer,
   })(fb, op);
-  const room = paintRoom4({
+  const room = paintRoom4(/** @type {any} */ ({
     fx: frame.roomFx, bgChild, bgColor: 0, objects: objectsHook,
     drawCursor: frame.curBlk !== null && ctx.cursorRes !== null,
     cursorPos: frame.curBlk ? { x: curS16(frame.curBlk, CUR4.x), y: curS16(frame.curBlk, CUR4.y) } : undefined,
-    cursor: (fb) => drawCursor4(frame.curBlk, frame.roomFx, makeCursorDrawEnv4(ctx.cursorRes, fb, ctx.cursorImageCache)),
+    cursor: /** @param {any} fb @returns {any} */ (fb) => drawCursor4(frame.curBlk, frame.roomFx, makeCursorDrawEnv4(ctx.cursorRes, fb, ctx.cursorImageCache)),
     coverWidth: frame.coverSlot.coverWidth, spriteMaxFrame: frame.coverSlot.spriteMaxFrame,
     spriteRes: frame.coverSlot.spriteRes, gray: Boolean(session.game?.grayScale4), patchPolicy: session.patchPolicy,
-  });
+  }));
   frame.coverPaint = frame.coverSlot.receipt() ?? frame.coverPaint;
   paintRoomEvtSprLayer(ctx, frame, room.fb);
   paintOutOfFrame4(room.fb, frame.roomFx);
@@ -1071,6 +1133,7 @@ function paintRoomSurface(ctx, frame) {
   frame.cameraPaint = roomCameraPaint(frame, room);
 }
 
+/** @param {any} ctx @param {any} frame @returns {any} */
 function readLiveDisplay(ctx, frame) {
   const { canvas, logical } = ctx;
   try {
@@ -1086,12 +1149,14 @@ function readLiveDisplay(ctx, frame) {
   } catch { frame.liveView = null; frame.halves = null; }
 }
 
+/** @param {any} ctx @param {any} frame @returns {any} */
 function paintDebugGeometryOverlay(ctx, frame) {
   const dbgX = frame.roomFx.viewX - frame.roomFx.curX;
   const dbgY = frame.roomFx.viewY - frame.roomFx.curY;
   paintRop4DebugGeometry565(ctx.renderer.fb, frame.geometry, dbgX, dbgY);
 }
 
+/** @param {any} ctx @param {any} frame @returns {any} */
 function finalizePaintFrame(ctx, frame) {
   frame.cameraPaint = {
     ...frame.cameraPaint,
@@ -1110,6 +1175,7 @@ function finalizePaintFrame(ctx, frame) {
   frame.painted = true;
 }
 
+/** @param {any} ctx @param {any} frame @returns {any} */
 function flushRendererPresent(ctx, frame) {
   const renderer = ctx.renderer;
   if (!renderer || renderer._presentBatchDepth !== 0 || !frame.painted) return;
@@ -1117,6 +1183,7 @@ function flushRendererPresent(ctx, frame) {
   try { renderer.present(); } catch { /* expected: a broken host canvas must not lose the composed frame */ }
 }
 
+/** @param {any} ctx @param {any} frame @returns {Promise<any>} */
 async function paintRoomComposite(ctx, frame) {
   if (!ctx.renderer) bindRenderer(ctx, null);
   const renderer = ctx.renderer;
@@ -1137,6 +1204,7 @@ async function paintRoomComposite(ctx, frame) {
   flushRendererPresent(ctx, frame);
 }
 
+/** @param {any} ctx @param {any} frame @returns {any} */
 function buildPaintReport(ctx, frame) {
   const { logical } = ctx;
   return {
@@ -1168,6 +1236,7 @@ function buildPaintReport(ctx, frame) {
   };
 }
 
+/** @param {any} ctx @param {any} frame @param {any} doc @param {any} row @returns {any} */
 function paintIcon75Row(ctx, frame, doc, row) {
   const { entry, decoded } = row;
   if (!decoded) return { skipped: `op75 operands ${JSON.stringify(entry?.operands ?? entry)} are not [child,x,y]` };
@@ -1190,10 +1259,11 @@ function paintIcon75Row(ctx, frame, doc, row) {
   };
 }
 
+/** @param {any} ctx @param {any} frame @returns {Promise<any>} */
 async function paintIcons75Pass(ctx, frame) {
   const session = ctx.session;
   if (session.wait !== 'dialogue') return [];
-  const out = [];
+  const out = /** @type {any} */ ([]);
   try {
     // [P4-G01] only the active box's icons (see activeIcons75): real
     // 5-byte s16 operands, capped at three, never rescanned from the
@@ -1205,11 +1275,12 @@ async function paintIcons75Pass(ctx, frame) {
     const doc = cg.pixels.get('df2196_0');
     for (const row of rows) out.push(paintIcon75Row(ctx, frame, doc, row));
   } catch (error) {
-    return [{ skipped: String(error?.message ?? error).slice(0, 160) }];
+    return [{ skipped: String((/** @type {any} */ (error))?.message ?? error).slice(0, 160) }];
   }
   return out;
 }
 
+/** @param {any} ctx @param {any} frame @param {any} cgFx @returns {any} */
 function paintFocus93(ctx, frame, cgFx) {
   try {
     const at = focusScreenPos(frame.halves);
@@ -1233,10 +1304,11 @@ function paintFocus93(ctx, frame, cgFx) {
       position: `live display ${frame.liveView.w}x${frame.liveView.h} centre (d2/d4 origin 0, d6/d8 live size — zero baked values)`,
     };
   } catch (error) {
-    frame.focus93 = { skipped: String(error?.message ?? error).slice(0, 160) };
+    frame.focus93 = { skipped: String((/** @type {any} */ (error))?.message ?? error).slice(0, 160) };
   }
 }
 
+/** @param {any} frame @param {any} session @returns {any} */
 function paintEye25Gate(frame, session) {
   // op25 fails closed: [evm+0x10C] has no port source — the skip names @0x819ec.
   const eyeFx = [...session.effects].reverse().find((e) => e?.type === 'battleCheck');
@@ -1245,10 +1317,11 @@ function paintEye25Gate(frame, session) {
     eyeRecordGate({ flagF7: 1 });
     frame.eye25 = { skipped: 'rop4 effect-sprites: record gate read vanished (unreachable)' };
   } catch (error) {
-    frame.eye25 = { skipped: String(error?.message ?? error).slice(0, 160) };
+    frame.eye25 = { skipped: String((/** @type {any} */ (error))?.message ?? error).slice(0, 160) };
   }
 }
 
+/** @param {any} ctx @param {any} frame @returns {Promise<any>} */
 async function paintEffectSpritesPass(ctx, frame) {
   const session = ctx.session;
   try {
@@ -1261,6 +1334,7 @@ async function paintEffectSpritesPass(ctx, frame) {
   } catch { /* expected: display-live read failure leaves all three null — never breaks the room paint */ }
 }
 
+/** @param {any} ctx @param {any} frame @param {any} nativeFont @returns {any} */
 function paintPlateOverlay(ctx, frame, nativeFont) {
   const session = ctx.session;
   const plate = session.plate4 ?? null;
@@ -1270,19 +1344,21 @@ function paintPlateOverlay(ctx, frame, nativeFont) {
     const rec = paintRop4Plate565(ctx.renderer.fb, nativeFont, stripNul(hexToBytes(plate.hex), 'plate'), { map: ctx.lastMapSize });
     return rec === null ? null : {
       textId: plate.textId, op: 0x4d, painted: true, placement: rec.placement, start: rec.start, end: rec.end,
-      wrap: rec.st.wrap, maxLines: rec.st.maxLines, lineYs: [...new Set(rec.ops.map((o) => o.y))], glyphs: rec.glyphs, bar: rec.bar,
+      wrap: rec.st.wrap, maxLines: rec.st.maxLines, lineYs: [...new Set(rec.ops.map(/** @param {any} o @returns {any} */ (o) => o.y))], glyphs: rec.glyphs, bar: rec.bar,
     };
   } catch (error) {
-    return { textId: plate.textId, op: 0x4d, painted: false, reason: String(error?.message ?? error).slice(0, 160) };
+    return { textId: plate.textId, op: 0x4d, painted: false, reason: String((/** @type {any} */ (error))?.message ?? error).slice(0, 160) };
   }
 }
 
+/** @param {any} frame @param {any} nativeFx @returns {any} */
 function dialogueCaptionMismatch(frame, nativeFx) {
   const { caption, dialogueRuns } = frame;
   if (Array.isArray(dialogueRuns) && dialogueRuns[0]?.nativeStep) return false;
   return caption !== captionForHex(nativeFx.hex);
 }
 
+/** @param {any} session @param {any} frame @param {any} nativeFont @returns {any} */
 function nativeDialogueFx(session, frame, nativeFont) {
   const { caption } = frame;
   if (!nativeFont || typeof caption !== 'string' || caption.length === 0) return null;
@@ -1291,11 +1367,13 @@ function nativeDialogueFx(session, frame, nativeFont) {
   return nativeFx;
 }
 
+/** @param {any} steps @param {any} dialogueRuns @returns {any} */
 function askedDialogueStep(steps, dialogueRuns) {
   const asked = Array.isArray(dialogueRuns) ? dialogueRuns[0]?.nativeStep?.index : undefined;
   return steps[Number.isInteger(asked) && asked < steps.length ? asked : 0] ?? null;
 }
 
+/** @param {any} ctx @param {any} frame @param {any} nativeFont @returns {any} */
 function paintNativeDialogueOverlay(ctx, frame, nativeFont) {
   const session = ctx.session;
   const nativeFx = nativeDialogueFx(session, frame, nativeFont);
@@ -1307,17 +1385,19 @@ function paintNativeDialogueOverlay(ctx, frame, nativeFont) {
   if (!step) return null;
   const rec = paintRop4DialogueStep565(ctx.renderer.fb, nativeFont, bytes, step, meta);
   return {
-    native: true, lines: rec.ops.length ? new Set(rec.ops.map((o) => o.y)).size : 0, glyphs: rec.glyphs,
+    native: true, lines: rec.ops.length ? new Set(rec.ops.map(/** @param {any} o @returns {any} */ (o) => o.y)).size : 0, glyphs: rec.glyphs,
     step: step.index, pages: steps.length, placement: rec.placement, bar: rec.bar,
     mode: meta.mode, op: meta.op, widthPx: ROP4_DIALOGUE_LCD.w, firstY: rec.placement?.y ?? null, pitch: 16,
     box: rec.bar,
   };
 }
 
+/** @param {any} v @returns {any} */
 function positiveIntOrNull(v) {
   return Number.isInteger(v) && v > 0 ? v : null;
 }
 
+/** @param {any} ctx @param {any} frame @returns {any} */
 function fallbackDialogueSize(ctx, frame) {
   const liveW = positiveIntOrNull(frame.displayW)
     ?? positiveIntOrNull(ctx.canvas?.width) ?? ctx.logical.width;
@@ -1326,6 +1406,7 @@ function fallbackDialogueSize(ctx, frame) {
   return { liveW, liveH };
 }
 
+/** @param {any} frame @param {any} liveW @param {any} caption @returns {any} */
 function fallbackDialogueLines(frame, liveW, caption) {
   const wrapped = layoutRoP4CaptionLines(caption, liveW, 'dialogue-paint');
   const { dialogueRuns } = frame;
@@ -1340,6 +1421,7 @@ function fallbackDialogueLines(frame, liveW, caption) {
 // D+4+D+8-0x27 @0x843b4; mode-1 D+12+5 @0x843dc; modes 3/5/6/7
 // D+16+D+12-0x39 @0x84324; mode-8 scaled @0x84388 with -0x13; mode-4
 // -0x1d @0x844e0; mode-2 clamp-5 @0x84450 pitch-11 @0x84460). W is read LIVE.
+/** @param {any} frame @param {any} lines @param {any} liveW @param {any} liveH @returns {any} */
 function fallbackDialogueGeom(frame, lines, liveW, liveH) {
   const mode = Number.isInteger(frame.textMode) ? frame.textMode : 0;
   let pitch = ROP4_DIALOGUE_BODY_PITCH;
@@ -1371,6 +1453,7 @@ function fallbackDialogueGeom(frame, lines, liveW, liveH) {
   };
 }
 
+/** @param {any} ctx @param {any} geom @returns {any} */
 function paintFallbackLines(ctx, geom) {
   const { inset, textX, boxY, boxW, boxH, firstY, pitch, paintedLines } = geom;
   if (getNativeMxFont()) {
@@ -1384,9 +1467,10 @@ function paintFallbackLines(ctx, geom) {
     ctx.ctx2d.fillStyle = '#000';
     ctx.ctx2d.fillRect(inset, boxY, boxW, boxH);
   }
-  return paintNativeMetricsLines(ctx.ctx2d, paintedLines, { x: textX, y: firstY, pitch });
+  return paintNativeMetricsLines(ctx.ctx2d, paintedLines, /** @type {any} */ ({ x: textX, y: firstY, pitch }));
 }
 
+/** @param {any} ctx @param {any} frame @returns {any} */
 function paintFallbackDialogueOverlay(ctx, frame) {
   const { caption } = frame;
   if (typeof caption !== 'string' || caption.length === 0) return null;
@@ -1407,6 +1491,7 @@ function paintFallbackDialogueOverlay(ctx, frame) {
   };
 }
 
+/** @param {any} ctx @param {any} frame @returns {any} */
 function postRenderPlan(ctx, frame) {
   const session = ctx.session;
   const lane = session.game?.evtFx4;
@@ -1418,33 +1503,37 @@ function postRenderPlan(ctx, frame) {
   return { plan, ripple };
 }
 
+/** @param {any} ctx @param {any} frame @param {any} nativeFont @returns {any} */
 function paintPostRenderTitle(ctx, frame, nativeFont) {
   if (frame.showTitleCard === null) return;
   try {
     const done = paintShowTitleCard565(ctx.renderer.fb.asUiFb565(), frame.showTitleCard.ops, { imageOf: frame.showTitleCard.imageOf, font: nativeFont });
     frame.showTitlePaint = { ...frame.showTitlePaint, painted: true, parts: done.parts, glyphs: done.glyphs };
   } catch (error) {
-    frame.showTitlePaint = { ...frame.showTitlePaint, painted: false, reason: String(error?.message ?? error).slice(0, 160) };
+    frame.showTitlePaint = { ...frame.showTitlePaint, painted: false, reason: String((/** @type {any} */ (error))?.message ?? error).slice(0, 160) };
   }
 }
 
+/** @param {any} ctx @param {any} frame @param {any} nativeFont @returns {any} */
 function paintPostRenderPass(ctx, frame, nativeFont) {
   const session = ctx.session;
   try {
     const { plan, ripple } = postRenderPlan(ctx, frame);
     if (plan.length === 0 && !ripple && frame.showTitleCard === null) return;
     paintPostRenderTitle(ctx, frame, nativeFont);
-    if (plan.length > 0) runEvtFxOps4(ctx.renderer.fb.asSurface4(), plan, (lo, hi) => session._randIn4(lo, hi));
+    if (plan.length > 0) runEvtFxOps4(ctx.renderer.fb.asSurface4(), plan, /** @param {any} lo @param {any} hi @returns {any} */ (lo, hi) => session._randIn4(lo, hi));
     if (ripple) drawEffect4(frame.curBlk, frame.roomFx, { x: frame.roomFx.curX, y: frame.roomFx.curY }, makeCursorDrawEnv4(ctx.cursorRes, ctx.renderer.fb.asSurface4(), ctx.cursorImageCache), true, { patchPolicy: session.patchPolicy });
     ctx.renderer.fb.markDirty();
   } catch { /* expected: the tone / ripple pass never breaks the frame */ }
 }
 
+/** @param {any} ctx @param {any} x @param {any} y @returns {any} */
 function tapAt(ctx, x, y) {
   const record = roomRecordOf(ctx, ctx.currentSceneId);
   return tapAction4(decodedMapOf(ctx, record), record, x, y);
 }
 
+/** @param {any} ctx @param {any} cursor @param {any} x @param {any} y @returns {any} */
 function cursorTapAt(ctx, cursor, x, y) {
   const session = ctx.session;
   const record = roomRecordOf(ctx, ctx.currentSceneId);
@@ -1453,14 +1542,16 @@ function cursorTapAt(ctx, cursor, x, y) {
   return out;
 }
 
+/** @param {any} ctx @param {any} cursor @returns {any} */
 function cursorProcFrame(ctx, cursor) {
   if (!cursor?.world || !ctx.cursorRes) return null;
-  const r = procCursorFrame4(cursor, (slot, action, sub) => spMaxFrameC(ctx.cursorRes.defs[slot], action, sub));
+  const r = procCursorFrame4(cursor, /** @param {any} slot @param {any} action @param {any} sub @returns {any} */ (slot, action, sub) => spMaxFrameC(ctx.cursorRes.defs[slot], action, sub));
   if (r === null) return null;
   const record = roomRecordOf(ctx, ctx.currentSceneId);
   return worldTapResult4(cursor, record, r);
 }
 
+/** @param {any} ctx @param {any} cursor @returns {any} */
 function cursorConfirm(ctx, cursor) {
   const session = ctx.session;
   const record = roomRecordOf(ctx, ctx.currentSceneId);
@@ -1469,6 +1560,7 @@ function cursorConfirm(ctx, cursor) {
   return out;
 }
 
+/** @param {any} ctx @returns {any} */
 function makeRoomDims(ctx) {
   return function roomDims() {
     if (!ctx.lastRoomDims) {
@@ -1478,12 +1570,14 @@ function makeRoomDims(ctx) {
   };
 }
 
+/** @param {any} effects @returns {any} */
 function transitionsOfEffects(effects) {
   return effects
-    .filter((e) => e?.type === 'transition')
-    .map((e) => ({ targetMapId: e.targetMapId, via: e.via }));
+    .filter(/** @param {any} e @returns {any} */ (e) => e?.type === 'transition')
+    .map(/** @param {any} e @returns {any} */ (e) => ({ targetMapId: e.targetMapId, via: e.via }));
 }
 
+/** @param {any} ctx @param {any} state @param {any} fields @returns {any} */
 function drainOutcome(ctx, state, fields) {
   return presentEndingIfReached(ctx, {
     steps: state.steps, dialogue: state.dialogue, select: state.select,
@@ -1491,6 +1585,7 @@ function drainOutcome(ctx, state, fields) {
   }, state.fxMark);
 }
 
+/** @param {any} ctx @param {any} state @param {any} wait @returns {any} */
 function stepIdleArm(ctx, state, wait) {
   const session = ctx.session;
   const queue = session.funcQueue ?? [];
@@ -1506,6 +1601,7 @@ function stepIdleArm(ctx, state, wait) {
   return null;
 }
 
+/** @param {any} ctx @param {any} state @returns {any} */
 function stepDialogueArm(ctx, state) {
   const session = ctx.session;
   const effect = [...session.effects].reverse().find((e) => e?.type === 'dialogue' && e?.hex);
@@ -1526,10 +1622,11 @@ function stepDialogueArm(ctx, state) {
   return null;
 }
 
+/** @param {any} ctx @param {any} state @returns {any} */
 function stepSelectArm(ctx, state) {
   const session = ctx.session;
   if (state.select === null && session.select) {
-    const options = (session.select.options ?? []).map((o) => captionForHex(o.hex)
+    const options = (session.select.options ?? []).map(/** @param {any} o @returns {any} */ (o) => captionForHex(o.hex)
       ?? (typeof o.rawText === 'string' ? o.rawText : ''));
     const question = session.select.question?.hex
       ? captionForHex(session.select.question.hex) : null;
@@ -1556,6 +1653,7 @@ function stepSelectArm(ctx, state) {
   return null;
 }
 
+/** @param {any} ctx @param {any} state @param {any} wait @returns {any} */
 function stepTimedArm(ctx, state, wait) {
   if (state.holdTimed) {
     return drainOutcome(ctx, state, { idle: false, wait, wall: null, parked: wait, timed: true });
@@ -1568,6 +1666,7 @@ function stepTimedArm(ctx, state, wait) {
 
 // The release and its continuation form one presentation window. For example,
 // room 58 F1 yields on op115 between the game-over release and op111(18).
+/** @param {any} ctx @param {any} _ @param {any} fxMark @returns {any} */
 function runToIdle(ctx, { limit = 2000, holdDialogue = false, holdSelect = false, holdTimed = false } = {}, fxMark = ctx.session.effects.length) {
   const session = ctx.session;
   const state = {
@@ -1611,6 +1710,7 @@ function runToIdle(ctx, { limit = 2000, holdDialogue = false, holdSelect = false
   return drainOutcome(ctx, state, { idle: false, wait: session.wait, wall: `rop4 boot: drain limit ${limit} reached` });
 }
 
+/** @param {any} ctx @param {any} _ @returns {any} */
 function resolveGameover(ctx, { holdDialogue = false, holdSelect = false } = {}) {
   const session = ctx.session;
   const fxMark = session.effects.length;
@@ -1619,6 +1719,7 @@ function resolveGameover(ctx, { holdDialogue = false, holdSelect = false } = {})
   return runToIdle(ctx, { holdDialogue, holdSelect }, fxMark);
 }
 
+/** @param {any} ctx @param {any} _ @returns {any} */
 function resolveCredits(ctx, { holdDialogue = false, holdSelect = false } = {}) {
   const session = ctx.session;
   const fxMark = session.effects.length;
@@ -1627,6 +1728,7 @@ function resolveCredits(ctx, { holdDialogue = false, holdSelect = false } = {}) 
   return runToIdle(ctx, { holdDialogue, holdSelect }, fxMark);
 }
 
+/** @param {any} ctx @returns {any} */
 function dismissEndingQuicksave(ctx) {
   if (ctx.endingScreen === null) {
     throw new Error('rop4 boot: dismissEndingQuicksave with no presented ending');
@@ -1634,15 +1736,17 @@ function dismissEndingQuicksave(ctx) {
   return ctx.endingScreen.dismissQuicksave();
 }
 
+/** @param {any} ctx @param {any} _ @returns {any} */
 function beginEnding(ctx, { endingId, gameoverInChunk, creditsInChunk = false, trailingTexts = [] } = {}) {
   const rows = endingRows(ctx);
   if (rows === null) throw new Error('rop4 boot: beginEnding needs the 40-ending content.json');
-  const screen = new RoP4EndingScreen({ endings: rows });
-  screen.start({ endingId, gameoverInChunk, creditsInChunk, trailingTexts });
+  const screen = new RoP4EndingScreen(/** @type {any} */ ({ endings: rows }));
+  screen.start(/** @type {any} */ ({ endingId, gameoverInChunk, creditsInChunk, trailingTexts }));
   ctx.endingScreen = screen;
   return screen;
 }
 
+/** @param {any} ctx @param {any} _ @returns {Promise<any>} */
 async function drainOpening(ctx, { holdDialogue = false, holdSelect = false, holdTimed = false, limit = 2000 } = {}) {
   const session = ctx.session;
   session.startPlayTime4();
@@ -1667,6 +1771,7 @@ async function drainOpening(ctx, { holdDialogue = false, holdSelect = false, hol
   };
 }
 
+/** @param {any} ctx @param {any} sceneId @param {any} _ @returns {any} */
 function drainScene(ctx, sceneId, { holdDialogue = false, holdSelect = false, holdTimed = false, limit = 2000 } = {}) {
   const session = ctx.session;
   session.game.contextFlag = 1;
@@ -1695,6 +1800,7 @@ function drainScene(ctx, sceneId, { holdDialogue = false, holdSelect = false, ho
   };
 }
 
+/** @param {any} ctx @param {any} extra @returns {any} */
 function describeState(ctx, extra = {}) {
   const session = ctx.session;
   const snap = session.snapshot();
@@ -1712,6 +1818,7 @@ function describeState(ctx, extra = {}) {
   };
 }
 
+/** @param {any} ctx @returns {any} */
 function initBootCaches(ctx) {
   ctx.evtSprDefs = new BoundedAssetCache({ byteBudget: 4 * 1024 * 1024, maxEntries: 128, autoReleaseDrawable: false });
   ctx.evtSprDocs = new BoundedAssetCache({ byteBudget: Math.floor(PACK_MEMORY_BUDGETS[4] / 4), maxEntries: 96, sizeOf: rop4DocBytes, autoReleaseDrawable: false });
@@ -1722,39 +1829,40 @@ function initBootCaches(ctx) {
   ctx.cursorImageCache = new BoundedAssetCache({ byteBudget: 4 * 1024 * 1024, maxEntries: 128, sizeOf: rop4PreparedBytes, autoReleaseDrawable: true });
 }
 
+/** @param {any} ctx @returns {any} */
 function wireBootApi(ctx) {
   initBootCaches(ctx);
-  ctx.session.objectPos4 = (kind, evtId) => {
+  ctx.session.objectPos4 = /** @param {any} kind @param {any} evtId @returns {any} */ (kind, evtId) => {
     try { return eventObjectPos4(decodedMapOf(ctx, roomRecordOf(ctx, ctx.session.mapId)), kind, evtId); } catch { return null; }
   };
   ctx.api = {
-    enterScene: (sceneId) => enterScene(ctx, sceneId),
+    enterScene: /** @param {any} sceneId @returns {any} */ (sceneId) => enterScene(ctx, sceneId),
     syncSceneFromVm: () => syncSceneFromVm(ctx),
-    runToIdle: (opts) => runToIdle(ctx, opts),
-    resolveGameover: (opts) => resolveGameover(ctx, opts),
-    resolveCredits: (opts) => resolveCredits(ctx, opts),
+    runToIdle: /** @param {any} opts @returns {any} */ (opts) => runToIdle(ctx, opts),
+    resolveGameover: /** @param {any} opts @returns {any} */ (opts) => resolveGameover(ctx, opts),
+    resolveCredits: /** @param {any} opts @returns {any} */ (opts) => resolveCredits(ctx, opts),
     dismissEndingQuicksave: () => dismissEndingQuicksave(ctx),
-    beginEnding: (args) => beginEnding(ctx, args),
-    drainOpening: (opts) => drainOpening(ctx, opts),
-    drainScene: (sceneId, opts) => drainScene(ctx, sceneId, opts),
+    beginEnding: /** @param {any} args @returns {any} */ (args) => beginEnding(ctx, args),
+    drainOpening: /** @param {any} opts @returns {any} */ (opts) => drainOpening(ctx, opts),
+    drainScene: /** @param {any} sceneId @param {any} opts @returns {any} */ (sceneId, opts) => drainScene(ctx, sceneId, opts),
     renderRoom: () => renderRoom(ctx),
-    paintSceneFrame: (opts) => paintSceneFrame(ctx, opts),
+    paintSceneFrame: /** @param {any} opts @returns {any} */ (opts) => paintSceneFrame(ctx, opts),
     evtSprPrepare: () => evtSprPrepare(ctx),
     evtSprUnit: () => evtSprUnit(ctx),
     roomAnimated: () => parLive(ctx) || objectsLive(ctx),
     cursorLive,
-    cursorProcFrame: (cursor) => cursorProcFrame(ctx, cursor),
+    cursorProcFrame: /** @param {any} cursor @returns {any} */ (cursor) => cursorProcFrame(ctx, cursor),
     cgPixels: () => cgPixelsForBoot(ctx),
-    layoutDialogueHex: (hex, what, widthPx) => layoutDialogueHex(ctx, hex, what, widthPx),
+    layoutDialogueHex: /** @param {any} hex @param {any} what @param {any} widthPx @returns {any} */ (hex, what, widthPx) => layoutDialogueHex(ctx, hex, what, widthPx),
     layoutSelectGroup,
     captionForHex,
-    tapAt: (x, y) => tapAt(ctx, x, y),
-    cursorTapAt: (cursor, x, y) => cursorTapAt(ctx, cursor, x, y),
-    cursorConfirm: (cursor) => cursorConfirm(ctx, cursor),
+    tapAt: /** @param {any} x @param {any} y @returns {any} */ (x, y) => tapAt(ctx, x, y),
+    cursorTapAt: /** @param {any} cursor @param {any} x @param {any} y @returns {any} */ (cursor, x, y) => cursorTapAt(ctx, cursor, x, y),
+    cursorConfirm: /** @param {any} cursor @returns {any} */ (cursor) => cursorConfirm(ctx, cursor),
     objectCheckCtx: () => objectCheckCtx(ctx),
     roomDims: makeRoomDims(ctx),
-    resolveEvt: (evtIdx) => resolveEvtIdx(roomRecordOf(ctx, ctx.currentSceneId), evtIdx),
-    describeState: (extra) => describeState(ctx, extra),
+    resolveEvt: /** @param {any} evtIdx @returns {any} */ (evtIdx) => resolveEvtIdx(roomRecordOf(ctx, ctx.currentSceneId), evtIdx),
+    describeState: /** @param {any} extra @returns {any} */ (extra) => describeState(ctx, extra),
   };
 }
 
@@ -1765,6 +1873,8 @@ function wireBootApi(ctx) {
  * `resolveBg(assetName)` resolves a bg descriptor for the draw list
  * (default: the named `bg-pixels-unstaged` throw); `setStatus` writes the
  * visible status line.
+ * @param {any} _
+ * @returns {Promise<any>}
  */
 export async function createRoP4Boot({
   fetchJson, canvas = null, setStatus = () => {}, resolveBg = rop4UnstagedBg, storage = null, base = undefined, vibrate = null, patchPolicy = null, renderer = null,

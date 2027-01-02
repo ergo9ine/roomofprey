@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-4 UI asset provider: image containers (`df<id>_0` records served as
  * images/ or ui/images/ JSON, `children[i].{w,h,...}`), sprite definitions
@@ -10,7 +11,7 @@ import { parseRoP4SpriteDef } from '../render/spritedef.js';
 import { parseRoP4UiData } from '../render/uidata.js';
 import { createUiSpriteBank } from '../render/uisprite.js';
 
-function b64Bytes(b64) {
+function b64Bytes(/** @type {any} */ b64) {
   const NodeBuffer = globalThis.Buffer;
   if (NodeBuffer) return new Uint8Array(NodeBuffer.from(b64, 'base64'));
   const s = atob(b64);
@@ -19,31 +20,31 @@ function b64Bytes(b64) {
   return out;
 }
 
-/** Containers staged under another file name: the item icon sheet df483_0 (Item::CreateImage @0xa44d0) is images/item-icons.json. */
+/** Containers staged under another file name: the item icon sheet df483_0 (Item::CreateImage 0xa44d0) is images/item-icons.json. */
 const CONTAINER_FILE = Object.freeze({ df483_0: 'item-icons' });
 
-export function createUiAssets({ fetchJson, root = 'assets4' }) {
+export function createUiAssets(/** @type {any} */ { fetchJson, root = 'assets4' }) {
   const containers = new Map();
   const defs = new Map();
-  let uidata = null;
-  let spriteDoc = null;
+  /** @type {any} */ let uidata = null;
+  /** @type {any} */ let spriteDoc = null;
   // the records served from rest/ (rest/manifest.json): asked first, so a character sheet costs no 404 probe
-  let rest = null;
-  const restHas = async (kind, name) => {
+  /** @type {any} */ let rest = null;
+  const restHas = async (/** @type {any} */ kind, /** @type {any} */ name) => {
     if (rest === null) {
       try {
         const m = await fetchJson(`${root}/rest/manifest.json`);
-        rest = { images: new Set((m.images ?? []).map((e) => e.name)), defs: new Set((m.defs ?? []).map((e) => e.name)) };
+        rest = { images: new Set((m.images ?? []).map((/** @type {any} */ e) => e.name)), defs: new Set((m.defs ?? []).map((/** @type {any} */ e) => e.name)) };
       } catch { rest = { images: new Set(), defs: new Set() }; }
     }
     return rest[kind].has(name);
   };
-  const containerDoc = async (name) => {
+  const containerDoc = async (/** @type {any} */ name) => {
     if (containers.has(name)) return containers.get(name);
     let doc = null;
     const dirs = (await restHas('images', name)) ? ['rest/images'] : ['images', 'ui/images'];
     for (const dir of dirs) {
-      try { doc = await fetchJson(`${root}/${dir}/${CONTAINER_FILE[name] ?? name}.json`); } catch { doc = null; }
+      try { doc = await fetchJson(`${root}/${dir}/${(/** @type {any} */ (CONTAINER_FILE))[name] ?? name}.json`); } catch { doc = null; }
       if (doc && Array.isArray(doc.children)) break;
       doc = null;
     }
@@ -52,12 +53,12 @@ export function createUiAssets({ fetchJson, root = 'assets4' }) {
     return doc;
   };
   const assets = {
-    async preloadContainers(names) { await Promise.all(names.map(containerDoc)); },
-    async preloadCore() {
+    /** @this {any} */ async preloadContainers(/** @type {any} */ names) { await Promise.all(names.map(containerDoc)); },
+    /** @this {any} */ async preloadCore() {
       if (!uidata) uidata = parseRoP4UiData(b64Bytes((await fetchJson(`${root}/ui/uidata.json`)).payloadB64));
       if (!spriteDoc) spriteDoc = await fetchJson(`${root}/ui/sprites.json`);
     },
-    async preloadDefs(ids) {
+    /** @this {any} */ async preloadDefs(/** @type {any} */ ids) {
       await assets.preloadCore();
       for (const id of ids) {
         if (defs.has(id) || spriteDoc.defs[String(id)]) continue;
@@ -71,9 +72,9 @@ export function createUiAssets({ fetchJson, root = 'assets4' }) {
         defs.set(id, parseRoP4SpriteDef(b64Bytes(doc.payloadB64)));
       }
     },
-    has: (name) => containers.has(name),
+    has: (/** @type {any} */ name) => containers.has(name),
     /** The image handle `{ rec, child, w, h }` the Gfx layer draws. */
-    handle(rec, child) {
+    /** @this {any} */ handle(/** @type {any} */ rec, /** @type {any} */ child) {
       const doc = containers.get(rec);
       if (!doc) throw new Error(`rop4 ui assets: container ${rec} was not preloaded`);
       const c = doc.children[child];
@@ -81,18 +82,18 @@ export function createUiAssets({ fetchJson, root = 'assets4' }) {
       return { rec, child, w: c.w, h: c.h };
     },
     /** Child count of a container (GrpMgr::GetMergedGbmImgCount). */
-    count(rec) { return containers.get(rec)?.children.length ?? 0; },
+    /** @this {any} */ count(/** @type {any} */ rec) { return containers.get(rec)?.children.length ?? 0; },
     /** The staged child record (pixels) for the 565 renderer. */
-    childData(rec, child) { return containers.get(rec).children[child]; },
-    def(id) {
+    /** @this {any} */ childData(/** @type {any} */ rec, /** @type {any} */ child) { return containers.get(rec).children[child]; },
+    /** @this {any} */ def(/** @type {any} */ id) {
       if (defs.has(id)) return defs.get(id);
       const b64 = spriteDoc?.defs[String(id)];
       if (!b64) throw new Error(`rop4 ui assets: sprite def df${id}_0 was not preloaded`);
       defs.set(id, parseRoP4SpriteDef(b64Bytes(b64)));
       return defs.get(id);
     },
-    get uiData() { if (!uidata) throw new Error('rop4 ui assets: preloadCore() first'); return uidata; },
-    get sprites() { return createUiSpriteBank(spriteDoc); },
+    /** @this {any} */ get uiData() { if (!uidata) throw new Error('rop4 ui assets: preloadCore() first'); return uidata; },
+    /** @this {any} */ get sprites() { return createUiSpriteBank(spriteDoc); },
   };
   return assets;
 }

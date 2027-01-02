@@ -176,7 +176,7 @@ test('app wiring: the title menu is the ported native MenuFrame — no DOM row r
   // tests/rop4-parity-ui-frames.test.js); the page keeps only the requests the frame host cannot run itself.
   const FRONT = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'frontend-bridge.js'), 'utf8');
   assert.ok(!/flow\.menuRowTap\(index|showTitlePlaceholder|showTitlePopup|const entries = \['시작'/.test(FRONT), 'the DOM row router is gone');
-  assert.match(FRONT, /host\.frontMount = createFrontMount\(\{/, 'the front end is mounted');
+  assert.match(FRONT, /host\.frontMount = createFrontMount\((?:\/\*\* @type \{any\} \*\/ \()?\{/, 'the front end is mounted');
   assert.match(FRONT, /if \(id === ROP4_FRAME\.GAME\) \{/, 'ChangeFrame(1,2) = GameFrame starts the game with the NewLoad slot');
   assert.ok(!/showCharHub/.test(FRONT), 'the DOM hub screen is gone: row 1 (2,4) creates the shipped CharMenu frame (frames/charmenu.js)');
   assert.match(fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'ui', 'frontend.js'), 'utf8'), /\.\.\.COLLECT_FACTORIES/, 'the front end carries the CharMenu factory');

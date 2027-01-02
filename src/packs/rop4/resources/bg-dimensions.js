@@ -1,7 +1,8 @@
+// @ts-check
 /** GAME-PACK 4 (RoP4) room-photo sizes by scene background id.
  *
- *  `Scene::LoadScene @0xab4bc` binds the room photo `UM_LoadRes(0x1E4 + s8 bg)`
- *  (`Map::LoadMapImage @0xaac30`) and `Scene::InitVar @0xa7a04` sizes the camera
+ *  `Scene::LoadScene 0xab4bc` binds the room photo `UM_LoadRes(0x1E4 + s8 bg)`
+ *  (`Map::LoadMapImage 0xaac30`) and `Scene::InitVar 0xa7a04` sizes the camera
  *  view from the image's width/height (`ldm [map+0xc]`). The port needs the
  *  sizes synchronously at scene entry (before any staged pixel is fetched), so
  *  they are pinned here: tests/rop4-parity-room-frames.test.js re-derives every
@@ -59,7 +60,7 @@ export const ROP4_BG_DIMS = new Map([
 ]);
 
 /** Photo size of scene background id `bg` (s8 view of the header byte). */
-export function rop4BgDims(bg) {
+export function rop4BgDims(/** @type {any} */ bg) {
   const dims = ROP4_BG_DIMS.get(bg & 0xff);
   if (!dims) throw new RangeError(`rop4 bgdims: background id ${bg} is not staged`);
   return { w: dims[0], h: dims[1] };

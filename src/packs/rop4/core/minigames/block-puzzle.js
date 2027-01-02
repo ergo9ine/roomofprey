@@ -1,15 +1,20 @@
+// @ts-check
 /**
- * MiniGame body 0 / 1: the sliding block puzzle (MiniGame_BlockPuzzle* @0xaca7c-0xb01c4).
+ * MiniGame body 0 / 1: the sliding block puzzle (MiniGame_BlockPuzzle* 0xaca7c-0xb01c4).
  * State: +0xe8 phase (0 boot, 1 play, 2 won, 3 lost, 4 reset), +0xe9..+0xf1 the 3x3 board (index 3*a + b where a
  * is the touch-x band and b the touch-y band), +0xf2 / +0xf3 the gap (a, b), +0xf4..+0xf7 the slide cell /
  * direction, +0xf8 moves left, +0xf9 input lock, +0xfa won flag.
- * (BlockPuzzleKeyProc @0xad7f8 has no caller: the touch arm @0xb21f0 calls MoveTile itself.)
+ * (BlockPuzzleKeyProc 0xad7f8 has no caller: the touch arm 0xb21f0 calls MoveTile itself.)
  */
 import { s8 } from './memory.js';
 import { ROD } from './rodata.js';
 import { applyRoP4Patch } from '../patches/policy.js';
 
-/** MiniGame_BlockPuzzleInitialize @0xaea2c. */
+/** MiniGame_BlockPuzzleInitialize 0xaea2c. */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
 export function initialize(mg) {
   const m = mg.m;
   m.w8(0xf8, mg.idx === 0 ? 0x14 : 0xa);
@@ -26,8 +31,12 @@ export function initialize(mg) {
 }
 
 /**
- * MiniGame_BlockPuzzleCheckResult @0xaca7c: three columns of cells (0xe9+i, 0xec+i, 0xef+i) against the running
+ * MiniGame_BlockPuzzleCheckResult 0xaca7c: three columns of cells (0xe9+i, 0xec+i, 0xef+i) against the running
  * value 1..; the arms `cmp r1,#9 / cmp r4,#9 -> success` short-circuit the 9th cell (0xf1 is never read).
+ */
+/**
+ * @param {any} mg
+ * @returns {any}
  */
 export function checkResult(mg) {
   const m = mg.m;
@@ -50,7 +59,13 @@ export function checkResult(mg) {
   return r3;
 }
 
-/** MiniGame_BlockPuzzleMoveTile @0xad5e8 (a = pressed x band vs gap +0xf2, b = pressed y band vs gap +0xf3). */
+/** MiniGame_BlockPuzzleMoveTile 0xad5e8 (a = pressed x band vs gap +0xf2, b = pressed y band vs gap +0xf3). */
+/**
+ * @param {any} mg
+ * @param {any} a
+ * @param {any} b
+ * @returns {any}
+ */
 export function moveTile(mg, a, b) {
   const m = mg.m;
   a = s8(a); b = s8(b);
@@ -67,7 +82,7 @@ export function moveTile(mg, a, b) {
     if (b !== gapB) return;
     if (gapA > a) { if (gapA - a > 1) return; } else if (a - gapA > 1) return;
   }
-  // @0xad678
+  // 0xad678
   const gapVal = m.u8(0xe9 + 3 * gapA + gapB);
   m.w8(0xf4, a);
   m.w8(0xf5, b);
@@ -81,7 +96,7 @@ export function moveTile(mg, a, b) {
   } else {
     m.w8(0xf7, 1); m.w8(0xf6, 0); r0 = 0; dr = 0; dc = -1;
   }
-  // @0xad6b8
+  // 0xad6b8
   const nr = dr + gapA;
   if (nr > 2) return;
   const nc = dc + gapB;
@@ -96,13 +111,17 @@ export function moveTile(mg, a, b) {
   if (s8(mv) > 0) m.w8(0xf8, mv - 1);
 }
 
-/** MiniGame_BlockPuzzleProcess @0xb00b4. */
+/** MiniGame_BlockPuzzleProcess 0xb00b4. */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
 export function process(mg) {
   const m = mg.m;
   switch (m.s8(0xe8)) {
     case 0: m.w8(0xe8, 1); m.w8(0xd, 0); break;
     case 1:
-      if (m.s8(0xf8) <= 0) { // @0xb01a4
+      if (m.s8(0xf8) <= 0) { // 0xb01a4
         if (checkResult(mg)) { m.w8(0xe8, 2); m.w8(0xfa, 1); } else { m.w8(0xe8, 3); m.w8(0xfa, 0); }
       } else if (checkResult(mg)) { m.w8(0xe8, 2); m.w8(0xfa, 1); }
       break;
@@ -121,7 +140,11 @@ export function process(mg) {
   }
 }
 
-/** The checkTouchPoint arm @0xb21f0: a tap (release latch set) maps the PRESS point onto the 3x3 bands. */
+/** The checkTouchPoint arm 0xb21f0: a tap (release latch set) maps the PRESS point onto the 3x3 bands. */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
 export function touch(mg) {
   const env = mg.env;
   if (!env.touchIsReleaseState()) return;
@@ -136,7 +159,12 @@ export function touch(mg) {
   env.touchInitAll();
 }
 
-/** MiniGame_BlockPuzzleRender @0xadaa4. */
+/** MiniGame_BlockPuzzleRender 0xadaa4. */
+/**
+ * @param {any} mg
+ * @param {any} g
+ * @returns {any}
+ */
 export function render(mg, g) {
   const m = mg.m;
   const c = mg.centre();

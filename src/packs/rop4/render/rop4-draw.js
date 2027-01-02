@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-4 RGB565 direct drawing leaves: pure-JS equivalents of the legacy
  * Pack-4 painters (op-painter, event presenter, minigame, dialogue paint,
@@ -39,6 +40,10 @@ const HEX_NIBBLE = new Int8Array(128).fill(-1);
 for (let i = 0; i < 10; i += 1) HEX_NIBBLE[48 + i] = i;
 for (let i = 0; i < 6; i += 1) { HEX_NIBBLE[65 + i] = 10 + i; HEX_NIBBLE[97 + i] = 10 + i; }
 
+/**
+ * @param {any} hex
+ * @returns {any}
+ */
 function hexToBytes(hex) {
   const n = hex.length >> 1;
   const out = new Uint8Array(n);
@@ -51,6 +56,10 @@ function hexToBytes(hex) {
 }
 
 /** The UTF-16LE stored bytes of a text-bank SDKString (flag byte 0: 16-bit characters) as a JS string. */
+/**
+ * @param {any} hex
+ * @returns {any}
+ */
 function utf16le(hex) {
   let out = '';
   for (let i = 0; i + 3 < hex.length + 1; i += 4) {
@@ -66,6 +75,10 @@ const rawHexCache = new Map();
 const encoderCache = new WeakMap();
 const wideCaches = new WeakMap();
 
+/**
+ * @param {any} hex
+ * @returns {any}
+ */
 function cachedHexDecode(hex) {
   let bytes = rawHexCache.get(hex);
   if (!bytes) {
@@ -76,6 +89,10 @@ function cachedHexDecode(hex) {
   return bytes;
 }
 
+/**
+ * @param {any} font
+ * @returns {any}
+ */
 function encoderFor(font) {
   if (!font) throw new Error('rop4-draw: native MX font not installed (call setNativeMxFont or pass opts.font)');
   let enc = encoderCache.get(font);
@@ -86,6 +103,10 @@ function encoderFor(font) {
   return enc;
 }
 
+/**
+ * @param {any} font
+ * @returns {any}
+ */
 function wideCacheFor(font) {
   let cache = wideCaches.get(font);
   if (!cache) {
@@ -95,6 +116,13 @@ function wideCacheFor(font) {
   return cache;
 }
 
+/**
+ * @param {any} font
+ * @param {any} hex
+ * @param {any} start
+ * @param {any} end
+ * @returns {any}
+ */
 function wideOpFor(font, hex, start, end) {
   const key = `${hex}|${start}|${end}`;
   const cache = wideCacheFor(font);
@@ -113,18 +141,30 @@ function wideOpFor(font, hex, start, end) {
   return hit;
 }
 
+/**
+ * @param {any} font
+ * @returns {any}
+ */
 function builtinWideOp(font) {
-  return (hex, start, end) => wideOpFor(font, hex, start, end);
+  return /** @param {any} hex @param {any} start @param {any} end @returns {any} */ (hex, start, end) => wideOpFor(font, hex, start, end);
 }
 
 /* ------------------------- target normalization ------------------------- */
 
 const noop = () => {};
 
+/**
+ * @param {any} src
+ * @returns {any}
+ */
 function dirtyOf(src) {
   return typeof src?.markDirty === 'function' ? () => src.markDirty() : noop;
 }
 
+/**
+ * @param {any} t
+ * @returns {any}
+ */
 function finishTarget(t) {
   if (!Number.isInteger(t.w) || !Number.isInteger(t.h) || t.w <= 0 || t.h <= 0) {
     throw new RangeError(`rop4-draw: framebuffer dims ${t.w}x${t.h} are not live`);
@@ -136,6 +176,10 @@ function finishTarget(t) {
   return t;
 }
 
+/**
+ * @param {any} src
+ * @returns {any}
+ */
 function targetFromRop4(src) {
   const surf = src.asSurface4();
   const w = surf?.w ?? src.width ?? src.w;
@@ -145,6 +189,10 @@ function targetFromRop4(src) {
   return finishTarget({ w, h, px, surf: surf ?? { w, h, px }, uiFb, markDirty: dirtyOf(src) });
 }
 
+/**
+ * @param {any} src
+ * @returns {any}
+ */
 function targetFromUi(src) {
   const w = src.width;
   const h = src.height;
@@ -152,6 +200,10 @@ function targetFromUi(src) {
   return finishTarget({ w, h, px, surf: { w, h, px }, uiFb: src, markDirty: dirtyOf(src) });
 }
 
+/**
+ * @param {any} src
+ * @returns {any}
+ */
 function targetFromPlain(src) {
   const w = src.w;
   const h = src.h;
@@ -163,6 +215,10 @@ function targetFromPlain(src) {
   return finishTarget({ w, h, px, surf: { w, h, px }, uiFb, markDirty: dirtyOf(src) });
 }
 
+/**
+ * @param {any} fb
+ * @returns {any}
+ */
 function normalizeTarget(fb) {
   if (!fb || typeof fb !== 'object') throw new TypeError('rop4-draw: framebuffer target required');
   if (typeof fb.asSurface4 === 'function') return targetFromRop4(fb);
@@ -171,6 +227,11 @@ function normalizeTarget(fb) {
   throw new TypeError('rop4-draw: unsupported target (want Rop4Fb565, ui565 Fb565, or {w,h,px})');
 }
 
+/**
+ * @param {any} raster
+ * @param {any} what
+ * @returns {any}
+ */
 function validateRgbaRaster(raster, what) {
   if (!raster || typeof raster !== 'object') throw new TypeError(`rop4-draw: ${what} raster {w,h,rgba} required`);
   if (!Number.isInteger(raster.w) || !Number.isInteger(raster.h) || raster.w <= 0 || raster.h <= 0) {
@@ -185,6 +246,11 @@ function validateRgbaRaster(raster, what) {
   return raster;
 }
 
+/**
+ * @param {any} img
+ * @param {any} what
+ * @returns {any}
+ */
 function validateImage565(img, what) {
   if (!img || typeof img !== 'object') throw new TypeError(`rop4-draw: ${what} image {w,h,words,opaque} required`);
   if (!Number.isInteger(img.w) || !Number.isInteger(img.h) || img.w <= 0 || img.h <= 0) {
@@ -204,10 +270,20 @@ function validateImage565(img, what) {
 
 /* ------------------------------ gfx ops ------------------------------ */
 
+/**
+ * @param {any} kind
+ * @returns {any}
+ */
 function isRegionKind(kind) {
   return kind === 'region' || kind === 'region2' || kind === 'rot' || kind === 'rot2';
 }
 
+/**
+ * @param {any} uiFb
+ * @param {any} img
+ * @param {any} op
+ * @returns {any}
+ */
 function regionDispatch(uiFb, img, op) {
   if (op.op === 'region') {
     uiFb.drawRegion(img, op.sx, op.sy, op.w, op.h, op.t, op.x, op.y, op.anchor);
@@ -224,6 +300,12 @@ function regionDispatch(uiFb, img, op) {
   uiFb.drawRegionRotateScaled(img, op.sx, op.sy, op.w, op.h, op.t, op.x, op.y, op.pctW, op.pctH, op.anchor);
 }
 
+/**
+ * @param {any} t
+ * @param {any} op
+ * @param {any} imageOf
+ * @returns {any}
+ */
 function paintRegionOp(t, op, imageOf) {
   if (typeof imageOf !== 'function') {
     throw new TypeError('rop4-draw: opts.imageOf(rec, child) required for region ops');
@@ -239,6 +321,11 @@ function paintRegionOp(t, op, imageOf) {
   }
 }
 
+/**
+ * @param {any} t
+ * @param {any} op
+ * @returns {any}
+ */
 function execFillOp(t, op) {
   if (op.op === 'fill') {
     fillRectColor4(t.surf, op.x, op.y, op.w, op.h, (op.rgb | 0xff000000) >>> 0);
@@ -255,10 +342,24 @@ function execFillOp(t, op) {
   return false;
 }
 
+/**
+ * @param {any} op
+ * @param {any} sb
+ * @param {any} b3
+ * @param {any} pauseCount
+ * @returns {any}
+ */
 function activePauseFor(op, sb, b3, pauseCount) {
   return (pauseCount > 0 && op.alpha === undefined && sb === 0 && b3 === 1) ? pauseCount : 0;
 }
 
+/**
+ * @param {any} op
+ * @param {any} start
+ * @param {any} end
+ * @param {any} env
+ * @returns {any}
+ */
 function textEncoding(op, start, end, env) {
   if (op.enc === 0) {
     const encoded = env.encodeWideOp(op.hex, start, end);
@@ -267,6 +368,14 @@ function textEncoding(op, start, end, env) {
   return { bytes: env.decodeRawHex(op.hex), start, end };
 }
 
+/**
+ * @param {any} t
+ * @param {any} op
+ * @param {any} env
+ * @param {any} enc
+ * @param {any} f
+ * @returns {any}
+ */
 function paintTextBytes(t, op, env, enc, f) {
   const pauseCount = activePauseFor(op, f.sb, f.b3, env.pauseCount);
   const d = drawSDKString(enc.bytes, {
@@ -277,6 +386,12 @@ function paintTextBytes(t, op, env, enc, f) {
   return paintOps565(t.px, t.w, t.h, env.font, enc.bytes, d.ops, null, op.alpha ?? 0xff);
 }
 
+/**
+ * @param {any} t
+ * @param {any} op
+ * @param {any} env
+ * @returns {any}
+ */
 function paintTextOp(t, op, env) {
   const [start0, , end0, mode, fcolor, bcolor, sb, fp, b3] = op.args;
   const enc = textEncoding(op, start0, end0, env);
@@ -284,12 +399,25 @@ function paintTextOp(t, op, env) {
   return paintTextBytes(t, op, env, enc, fields);
 }
 
+/**
+ * @param {any} t
+ * @param {any} op
+ * @param {any} env
+ * @returns {any}
+ */
 function execTextOp(t, op, env) {
   if (op.op !== 'text' || !env.font) return false;
   paintTextOp(t, op, env);
   return true;
 }
 
+/**
+ * @param {any} t
+ * @param {any} op
+ * @param {any} env
+ * @param {any} imageOf
+ * @returns {any}
+ */
 function paintGfxOp(t, op, env, imageOf) {
   if (isRegionKind(op.op)) {
     paintRegionOp(t, op, imageOf);
@@ -306,6 +434,12 @@ function paintGfxOp(t, op, env, imageOf) {
  * omitted text encoders fall back to the cached built-ins mirroring
  * `op-painter.js`. Marks the target dirty once when `ops` is non-empty.
  */
+/**
+* @param {any} fb
+* @param {any} ops
+* @param {any} opts
+* @returns {any}
+*/
 export function paintRop4GfxOps565(fb, ops, opts = {}) {
   if (!Array.isArray(ops)) throw new TypeError('rop4-draw: ops must be an array');
   const t = normalizeTarget(fb);
@@ -333,6 +467,13 @@ export function paintRop4GfxOps565(fb, ops, opts = {}) {
 
 /* --------------------------- keyed blits --------------------------- */
 
+/**
+ * @param {any} t
+ * @param {any} raster
+ * @param {any} x
+ * @param {any} y
+ * @returns {any}
+ */
 function blitRgbaCore(t, raster, x, y) {
   const ox = Math.trunc(x);
   const oy = Math.trunc(y);
@@ -357,6 +498,13 @@ function blitRgbaCore(t, raster, x, y) {
  * Blit an RGBA raster `{ w, h, rgba }` keyed on alpha 0 (black stays
  * opaque), clipped to the framebuffer. Returns the painted pixel count.
  */
+/**
+* @param {any} fb
+* @param {any} raster
+* @param {any} x
+* @param {any} y
+* @returns {any}
+*/
 export function blitRgbaKeyedTo565(fb, raster, x, y) {
   validateRgbaRaster(raster, 'rop4-draw blitRgba');
   const t = normalizeTarget(fb);
@@ -365,6 +513,13 @@ export function blitRgbaKeyedTo565(fb, raster, x, y) {
   return painted;
 }
 
+/**
+ * @param {any} t
+ * @param {any} img
+ * @param {any} x
+ * @param {any} y
+ * @returns {any}
+ */
 function blitImageCore(t, img, x, y) {
   const ox = Math.trunc(x);
   const oy = Math.trunc(y);
@@ -390,6 +545,13 @@ function blitImageCore(t, img, x, y) {
  * transparent pixels, clipped to the framebuffer. Returns the painted
  * pixel count.
  */
+/**
+* @param {any} fb
+* @param {any} img
+* @param {any} x
+* @param {any} y
+* @returns {any}
+*/
 export function blitImage565Keyed(fb, img, x, y) {
   validateImage565(img, 'rop4-draw blitImage');
   const t = normalizeTarget(fb);
@@ -400,11 +562,24 @@ export function blitImage565Keyed(fb, img, x, y) {
 
 /* ----------------------------- dialogue ----------------------------- */
 
+/**
+ * @param {any} bytes
+ * @param {any} o
+ * @param {any} st
+ * @param {any} view
+ * @returns {any}
+ */
 function dialogueBoxFor(bytes, o, st, view) {
   if (st && view) return { st, view };
   return openDialogueBox({ bytes, op: o.op, mode: o.mode, map: o.map, lcd: o.lcd ?? ROP4_LCD });
 }
 
+/**
+ * @param {any} t
+ * @param {any} o
+ * @param {any} v
+ * @returns {any}
+ */
 function paintDialogueBar(t, o, v) {
   if (!DIALOGUE_BAR_OPS.has(o.op)) return { bar: null, filled: false };
   const lcd = o.lcd ?? ROP4_LCD;
@@ -415,6 +590,14 @@ function paintDialogueBar(t, o, v) {
   return { bar, filled };
 }
 
+/**
+ * @param {any} t
+ * @param {any} font
+ * @param {any} bytes
+ * @param {any} step
+ * @param {any} o
+ * @returns {any}
+ */
 function dialogueStepCore(t, font, bytes, step, o) {
   const box = dialogueBoxFor(bytes, o, o.st ?? null, o.view ?? null);
   const v = box.view;
@@ -442,6 +625,14 @@ function dialogueStepCore(t, font, bytes, step, o) {
  * `dialoguepaint.js:paintDialogueStep`. `opts` matches that painter:
  * `{ op, mode, map, lcd = ROP4_LCD, view = null, st = null, cur = null }`.
  */
+/**
+* @param {any} fb
+* @param {any} font
+* @param {any} bytes
+* @param {any} step
+* @param {any} opts
+* @returns {any}
+*/
 export function paintRop4DialogueStep565(fb, font, bytes, step, opts = {}) {
   const t = normalizeTarget(fb);
   const { rec, painted } = dialogueStepCore(t, font, bytes, step, opts ?? {});
@@ -454,6 +645,13 @@ export function paintRop4DialogueStep565(fb, font, bytes, step, opts = {}) {
  * page at mode-2 placement, no bar. Returns `null` when op77 raised no
  * box, else `{ ...rec, st, view, start, end }`.
  */
+/**
+* @param {any} fb
+* @param {any} font
+* @param {any} bytes
+* @param {any} opts
+* @returns {any}
+*/
 export function paintRop4Plate565(fb, font, bytes, opts = {}) {
   const o = opts ?? {};
   const lcd = o.lcd ?? ROP4_LCD;
@@ -468,6 +666,10 @@ export function paintRop4Plate565(fb, font, bytes, opts = {}) {
 
 /* --------------------------- native text --------------------------- */
 
+/**
+ * @param {any} o
+ * @returns {any}
+ */
 function resolveNativeFont(o) {
   const font = o?.font ?? getNativeMxFont();
   if (!font) {
@@ -476,6 +678,14 @@ function resolveNativeFont(o) {
   return font;
 }
 
+/**
+ * @param {any} t
+ * @param {any} font
+ * @param {any} enc
+ * @param {any} text
+ * @param {any} o
+ * @returns {any}
+ */
 function nativeCore(t, font, enc, text, o) {
   const b = o.bytes ?? enc(text);
   const d = drawSDKString(b, {
@@ -493,6 +703,12 @@ function nativeCore(t, font, enc, text, o) {
  * `nativefont.js:paintNativeText`). `opts` mirrors that painter plus an
  * optional `font` (default: the installed native font).
  */
+/**
+* @param {any} fb
+* @param {any} text
+* @param {any} opts
+* @returns {any}
+*/
 export function paintRop4NativeText565(fb, text, opts = {}) {
   const o = opts ?? {};
   const t = normalizeTarget(fb);
@@ -507,12 +723,23 @@ export function paintRop4NativeText565(fb, text, opts = {}) {
   return { ops: d.ops, glyphs: pixels, events: d.events };
 }
 
+/**
+ * @param {any} runs
+ * @param {any} color
+ * @returns {any}
+ */
 function nativeRunList(runs, color) {
   if (typeof runs === 'string') return [{ text: runs, color }];
   if (Array.isArray(runs)) return runs;
   throw new RangeError('rop4 nativefont: paint runs must be a string or [{text,color}] array');
 }
 
+/**
+ * @param {any} font
+ * @param {any} bytes
+ * @param {any} last
+ * @returns {any}
+ */
 function advanceAfterRun(font, bytes, last) {
   if (last.n === 2) return 10;
   const code = bytes.at(-1);
@@ -520,6 +747,14 @@ function advanceAfterRun(font, bytes, last) {
   return font.advance?.[code.toString(16)] ?? 7;
 }
 
+/**
+ * @param {any} t
+ * @param {any} font
+ * @param {any} enc
+ * @param {any} runs
+ * @param {any} o
+ * @returns {any}
+ */
 function nativeRunCore(t, font, enc, runs, o) {
   const list = nativeRunList(runs, o.color);
   const yy = o.top ? o.y : o.y - 9;
@@ -550,6 +785,12 @@ function nativeRunCore(t, font, enc, runs, o) {
  * `y - 9` unless `top` is set, the pen advances past the last glyph plus
  * its 1 px gap. `opts`: `{ x, y, fontSize = 10, color = 0xffffff, top = false, font }`.
  */
+/**
+* @param {any} fb
+* @param {any} runs
+* @param {any} opts
+* @returns {any}
+*/
 export function paintRop4NativeMetricsRun565(fb, runs, opts = {}) {
   const o = opts ?? {};
   const t = normalizeTarget(fb);
@@ -562,6 +803,11 @@ export function paintRop4NativeMetricsRun565(fb, runs, opts = {}) {
   return rec;
 }
 
+/**
+ * @param {any} receipts
+ * @param {any} key
+ * @returns {any}
+ */
 function sumReceipt(receipts, key) {
   let n = 0;
   for (const r of receipts) n += r[key];
@@ -573,6 +819,12 @@ function sumReceipt(receipts, key) {
  * `nativefont.js:paintNativeMetricsLines`). `opts`:
  * `{ x, y, pitch = ROP4_DIALOGUE_BODY_PITCH, fontSize = 10, color = 0xffffff, font }`.
  */
+/**
+* @param {any} fb
+* @param {any} lines
+* @param {any} opts
+* @returns {any}
+*/
 export function paintRop4NativeMetricsLines565(fb, lines, opts = {}) {
   if (!Array.isArray(lines)) throw new TypeError('rop4-draw: lines must be an array');
   const o = opts ?? {};
@@ -594,6 +846,14 @@ export function paintRop4NativeMetricsLines565(fb, lines, opts = {}) {
 
 /* ----------------------------- timer HUD ----------------------------- */
 
+/**
+ * @param {any} t
+ * @param {any} strip
+ * @param {any} g
+ * @param {any} cellW
+ * @param {any} stripH
+ * @returns {any}
+ */
 function timerCellBlit(t, strip, g, cellW, stripH) {
   const srcX = g.column * cellW;
   if (srcX < 0 || srcX + cellW > strip.w) {
@@ -622,6 +882,12 @@ function timerCellBlit(t, strip, g, cellW, stripH) {
  * A hidden plan paints nothing and returns the frozen 0 receipt.
  * `assets` = `{ frame: {w,h,rgba}, strip: {w,h,rgba} }`.
  */
+/**
+* @param {any} fb
+* @param {any} plan
+* @param {any} assets
+* @returns {any}
+*/
 export function paintRop4TimerHud565(fb, plan, assets) {
   if (!plan || typeof plan !== 'object') throw new RangeError('rop4 timer-hud: plan required');
   if (plan.visible !== true) {
@@ -656,12 +922,21 @@ export function paintRop4TimerHud565(fb, plan, assets) {
 
 /* ----------------------------- gameover ----------------------------- */
 
+/**
+ * @param {any} mirror
+ * @returns {any}
+ */
 function mirrorCode(mirror) {
   if (mirror === 0) return 0;
   if (mirror === 1) return 2;
   return 1;
 }
 
+/**
+ * @param {any} sprite
+ * @param {any} blit
+ * @returns {any}
+ */
 function gameOverGeom(sprite, blit) {
   const mirror = (blit.mirror ?? ((blit.mode ?? 0) & 3)) & 3;
   const t = effectTransform(mirrorCode(mirror), blit.angle);
@@ -676,11 +951,24 @@ function gameOverGeom(sprite, blit) {
   };
 }
 
+/**
+ * @param {any} g
+ * @param {any} x
+ * @param {any} y
+ * @returns {any}
+ */
 function gameOverUV(g, x, y) {
   if (g.transposed) return [g.flipU ? g.sw - 1 - y : y, g.flipV ? x : g.sh - 1 - x];
   return [g.flipU ? g.sw - 1 - x : x, g.flipV ? g.sh - 1 - y : y];
 }
 
+/**
+ * @param {any} sprite
+ * @param {any} g
+ * @param {any} x
+ * @param {any} y
+ * @returns {any}
+ */
 function gameOverSourceIndex(sprite, g, x, y) {
   const [ux, uy] = gameOverUV(g, x, y);
   if (ux < 0 || uy < 0 || ux >= g.sw || uy >= g.sh) return -1;
@@ -689,6 +977,14 @@ function gameOverSourceIndex(sprite, g, x, y) {
   return (sy * sprite.w + sx) * 4;
 }
 
+/**
+ * @param {any} t
+ * @param {any} di
+ * @param {any} rgba
+ * @param {any} si
+ * @param {any} g
+ * @returns {any}
+ */
 function writeGameOverPixel(t, di, rgba, si, g) {
   const src = pack565v4(rgba[si], rgba[si + 1], rgba[si + 2]);
   if (g.alpha === 255 && g.blendMode === 0) {
@@ -698,6 +994,12 @@ function writeGameOverPixel(t, di, rgba, si, g) {
   t.px[di] = procPixelBlending4(src, t.px[di], g.blendMode, g.alpha);
 }
 
+/**
+ * @param {any} t
+ * @param {any} sprite
+ * @param {any} blit
+ * @returns {any}
+ */
 function paintGameOverBlit(t, sprite, blit) {
   const g = gameOverGeom(sprite, blit);
   let painted = 0;
@@ -716,6 +1018,12 @@ function paintGameOverBlit(t, sprite, blit) {
   return painted;
 }
 
+/**
+ * @param {any} cache
+ * @param {any} children
+ * @param {any} sub
+ * @returns {any}
+ */
 function getGameOverSprite(cache, children, sub) {
   let sprite = cache.get(sub);
   if (sprite) return sprite;
@@ -733,6 +1041,12 @@ function getGameOverSprite(cache, children, sub) {
  * opaque pixels pack directly, blended pixels go through
  * `procPixelBlending4` over the packed source word.
  */
+/**
+* @param {any} fb
+* @param {any} resolved
+* @param {any} children
+* @returns {any}
+*/
 export function paintRop4GameOverFrame565(fb, resolved, children) {
   if (!resolved || !Array.isArray(resolved.blits)) {
     throw new TypeError('rop4-draw: resolved frame with a blits array required');
@@ -750,6 +1064,13 @@ export function paintRop4GameOverFrame565(fb, resolved, children) {
 
 /* ----------------------------- QuickSave ----------------------------- */
 
+/**
+ * @param {any} t
+ * @param {any} cx
+ * @param {any} cy
+ * @param {any} m
+ * @returns {any}
+ */
 function paintQuickSaveSpinner565(t, cx, cy, m) {
   if (m?.state >= 3) {
     fillRectColor4(t.surf, cx - 2, cy - 2, 5, 5, 0xffffffff);
@@ -764,6 +1085,14 @@ function paintQuickSaveSpinner565(t, cx, cy, m) {
   }
 }
 
+/**
+ * @param {any} t
+ * @param {any} bx
+ * @param {any} by
+ * @param {any} boxW
+ * @param {any} boxH
+ * @returns {any}
+ */
 function paintQuickSaveBorder(t, bx, by, boxW, boxH) {
   fillRectColor4(t.surf, bx, by, boxW, 1, 0xffcbc4ba);
   fillRectColor4(t.surf, bx, by + boxH - 1, boxW, 1, 0xffcbc4ba);
@@ -780,6 +1109,12 @@ function paintQuickSaveBorder(t, bx, by, boxW, boxH) {
  * `m` is the machine snapshot (`{ anim, state }`). `opts`:
  * `{ font = null, label = '', detail = '' }`.
  */
+/**
+* @param {any} fb
+* @param {any} m
+* @param {any} opts
+* @returns {any}
+*/
 export function paintRop4QuickSave565(fb, m, opts = {}) {
   const o = opts ?? {};
   const t = normalizeTarget(fb);
@@ -817,6 +1152,12 @@ export function paintRop4QuickSave565(fb, m, opts = {}) {
  * omit for the installed native font, pass `null` to skip text painting.
  * Returns the box `{ x, y, w, h }`.
  */
+/**
+* @param {any} fb
+* @param {any} ending
+* @param {any} opts
+* @returns {any}
+*/
 export function paintRop4EndingQuicksave565(fb, ending, opts = {}) {
   const t = normalizeTarget(fb);
   const bw = Math.min(320, t.w);
@@ -849,6 +1190,15 @@ export function paintRop4EndingQuicksave565(fb, ending, opts = {}) {
 
 /* --------------------------- debug geometry --------------------------- */
 
+/**
+ * @param {any} t
+ * @param {any} x
+ * @param {any} y
+ * @param {any} w
+ * @param {any} h
+ * @param {any} argb
+ * @returns {any}
+ */
 function paintHollowRect(t, x, y, w, h, argb) {
   fillRectColor4(t.surf, x, y, w, 1, argb);
   fillRectColor4(t.surf, x, y + h - 1, w, 1, argb);
@@ -856,6 +1206,14 @@ function paintHollowRect(t, x, y, w, h, argb) {
   fillRectColor4(t.surf, x + w - 1, y, 1, h, argb);
 }
 
+/**
+ * @param {any} t
+ * @param {any} r
+ * @param {any} offsetX
+ * @param {any} offsetY
+ * @param {any} argb
+ * @returns {any}
+ */
 function paintDebugRect(t, r, offsetX, offsetY, argb) {
   if (!r || !Number.isFinite(r.x + r.y + r.w + r.h)) return false;
   const x = Math.trunc(r.x + offsetX);
@@ -867,6 +1225,14 @@ function paintDebugRect(t, r, offsetX, offsetY, argb) {
   return true;
 }
 
+/**
+ * @param {any} t
+ * @param {any} rects
+ * @param {any} offsetX
+ * @param {any} offsetY
+ * @param {any} argb
+ * @returns {any}
+ */
 function paintDebugRects(t, rects, offsetX, offsetY, argb) {
   if (!Array.isArray(rects)) return 0;
   let n = 0;
@@ -881,6 +1247,13 @@ function paintDebugRects(t, rects, offsetX, offsetY, argb) {
  * `geometry.zones` (grey) shifted by `(offsetX, offsetY)` — the 565 twin
  * of `boot.js:paintDebugGeometryOverlay`. Returns the rectangle count.
  */
+/**
+* @param {any} fb
+* @param {any} geometry
+* @param {any} offsetX
+* @param {any} offsetY
+* @returns {any}
+*/
 export function paintRop4DebugGeometry565(fb, geometry, offsetX = 0, offsetY = 0) {
   const t = normalizeTarget(fb);
   let drawn = 0;
@@ -892,9 +1265,13 @@ export function paintRop4DebugGeometry565(fb, geometry, offsetX = 0, offsetY = 0
 
 /* ---------------------------- RGBA overlay ---------------------------- */
 
-let overlayScratch = null;
+/** @type {any} */ let overlayScratch = null;
 let overlayScratchLen = 0;
 
+/**
+ * @param {any} len
+ * @returns {any}
+ */
 function overlayScratchFor(len) {
   if (overlayScratchLen !== len) {
     overlayScratch = new Uint8ClampedArray(len);
@@ -903,6 +1280,11 @@ function overlayScratchFor(len) {
   return overlayScratch;
 }
 
+/**
+ * @param {any} t
+ * @param {any} rgba
+ * @returns {any}
+ */
 function expand565ToRgba(t, rgba) {
   for (let i = 0, p = 0; i < t.px.length; i += 1, p += 4) {
     const v = t.px[i];
@@ -913,6 +1295,11 @@ function expand565ToRgba(t, rgba) {
   }
 }
 
+/**
+ * @param {any} t
+ * @param {any} rgba
+ * @returns {any}
+ */
 function repackRgbaTo565(t, rgba) {
   let changed = false;
   for (let i = 0, p = 0; i < t.px.length; i += 1, p += 4) {
@@ -931,6 +1318,11 @@ function repackRgbaTo565(t, rgba) {
  * draw, then repack — the interop seam the legacy presenters use.
  * Returns `{ changed }`.
  */
+/**
+* @param {any} fb
+* @param {any} paintRgbaFn
+* @returns {any}
+*/
 export function applyRgbaOverlay565(fb, paintRgbaFn) {
   if (typeof paintRgbaFn !== 'function') throw new TypeError('rop4-draw: paintRgbaFn(rgba, w, h) required');
   const t = normalizeTarget(fb);

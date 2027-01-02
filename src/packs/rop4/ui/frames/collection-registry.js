@@ -1,5 +1,6 @@
+// @ts-check
 /**
- * Unified registry of Pack 4 collection / notebook / costume frames by frame id (`GameImpl::CreateFrame` jump table @0x97fb0,
+ * Unified registry of Pack 4 collection / notebook / costume frames by frame id (`GameImpl::CreateFrame` jump table 0x97fb0,
  * ids as in `framehost.js` `FRAME`):
  *   - Hub: CharMenu 4 (`COLLECT_FACTORIES`)
  *   - Group A: ProfileBase 5, CollectDetail 6, Keyword 7 (`A_FACTORIES`)
@@ -43,9 +44,9 @@ export const A_FACTORIES = Object.freeze({
 export const A_SCENES = Object.freeze([5, 6, 7]);
 
 /** Image containers / sprite definitions Group A frames load beyond their scenes' arts; `content` = the served catalog bundle. */
-export function aAssets(content = null) {
+export function aAssets(/** @type {any} */ content = null) {
   const parts = [keywordAssets(), profileAssets(), detailAssets(content)];
-  return { containers: [...new Set(parts.flatMap((p) => p.containers))], defs: [...new Set(parts.flatMap((p) => p.defs))] };
+  return { containers: [...new Set(parts.flatMap((/** @type {any} */ p) => p.containers))], defs: [...new Set(parts.flatMap((/** @type {any} */ p) => p.defs))] };
 }
 
 export const B_FACTORIES = Object.freeze({
@@ -61,7 +62,7 @@ export const B_SCENES = Object.freeze([8, 9, 10, 11]);
 /** Image containers / sprite definitions Group B frames load beyond their scenes' arts. */
 export function bAssets() {
   const parts = [miniMapAssets(), timelineAssets(), missionAssets(), colEndAssets()];
-  return { containers: [...new Set(parts.flatMap((p) => p.containers))], defs: [...new Set(parts.flatMap((p) => p.defs))] };
+  return { containers: [...new Set(parts.flatMap((/** @type {any} */ p) => p.containers))], defs: [...new Set(parts.flatMap((/** @type {any} */ p) => p.defs))] };
 }
 
 export const C_FACTORIES = Object.freeze({

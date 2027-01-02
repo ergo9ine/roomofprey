@@ -1548,7 +1548,7 @@ test('statusline guard: room-tap chunk path re-anchors sceneId', () => {
 
 test('statusline guard: every publish refreshes the status line (FAILS today: notify only at boot)', () => {
   const src = fs.readFileSync(APP_SRC, 'utf8');
-  const start = src.indexOf('host.publishDrain = (drain, frame) => {');
+  const start = src.search(/host\.publishDrain = (?:\s*\/\*\*[\s\S]*?\*\/\s*)?\(drain, frame\) => \{/);
   assert.ok(start !== -1, 'publishDrain exists');
   const body = src.slice(start, start + 2500);
   assert.ok(body.includes('host.notify(') && body.includes('장면'),

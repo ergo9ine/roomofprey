@@ -1,3 +1,4 @@
+// @ts-check
 /** GAME-PACK 4 (RoP4) opcode geometry — explicit named re-export wrapper
  * over the shared Classic tables in `src/platform/classic/opcode-tables.js`
  * (promoted verbatim values and export names; see that module for the

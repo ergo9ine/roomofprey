@@ -1,6 +1,7 @@
+// @ts-check
 /**
  * Pack-4 `CostumePageBuy` (frame id 19, UI scene 19): the purchase page the costume list (a set with none of parts 1..3 unlocked,
- * cVar+8 = 0x11) and the per-part page (an unowned part, cVar+8 = 0x12) open. Ported from `CostumePageBuy::*` @0x59310-0x5b4a0 and replayed
+ * cVar+8 = 0x11) and the per-part page (an unowned part, cVar+8 = 0x12) open. Ported from `CostumePageBuy::*` 0x59310-0x5b4a0 and replayed
  * against the shipped frame under Unicorn (tools/rop-audit/rop4-notebook-c-cpu.py scenarios `cb_*`, tests/rop4-parity-notebook-costume.test.js).
  *
  * Fields: [0x3e8] scratch SDKString, [0x3ec] 1 = a whole set is bought / 0 = one part, [0x3ed] set index, [0x3ee] character,
@@ -9,10 +10,10 @@
  *
  * The confirm button issues the shipped request pair -
  * `Network::Network_setCashItem(4 * c + 6 + part)` and `Network::Network_Connect(2)` (an in-app billing request, `MX_mtxRequest`
- * @0xb8418) - through `host.network` and waits in popup state 1. The browser's user-approved local service replies asynchronously
+ * 0xb8418) - through `host.network` and waits in popup state 1. The browser's user-approved local service replies asynchronously
  * through MTX_Result_CB and SetBuyPopupState(2), so purchaseDone grants and saves exactly the original selection. The v6 APK has no
  * offline reply. A native no-reply harness still takes the 30 s connection timeout of
- * `Network::Network_checkConnTime` @0xb8ea8 -> `Network_Error` @0xb8468 -> `SetBuyPopupState(3)` @0xb866c (the "purchase failed" popup,
+ * `Network::Network_checkConnTime` 0xb8ea8 -> `Network_Error` 0xb8468 -> `SetBuyPopupState(3)` 0xb866c (the "purchase failed" popup,
  * OK returns to the costume pages). Every state arm (0..8) is ported and Unicorn-driven by direct calls (`cb*_state*`), the error exit
  * by `cb_neterror` (the native Network_Error) and `cb_timeout` (the native poll over 1200 frames).
  */
@@ -21,51 +22,51 @@ import { BaseFrame } from '../framehost.js';
 import { BigPopup } from '../bigpopup.js';
 import { COSTUME_LIST_FRAME } from './costume.js';
 
-/** CASH_COSTUME @0xf2f2c: the price in cash of part 0 (the whole set) / 1 / 2 / 3. */
+/** CASH_COSTUME 0xf2f2c: the price in cash of part 0 (the whole set) / 1 / 2 / 3. */
 export const CASH_COSTUME = Object.freeze([1000, 500, 200, 300]);
 
 const TEXT_FG = 0xcbc4ba;
 const TEXT_BG = 0x222222;
 const TEXT_FG_DIM = 0x948b7f;
-const CONNECT_TIMEOUT_MS = 0x7530; // Network_checkConnTime @0xb8f14: 30 s
+const CONNECT_TIMEOUT_MS = 0x7530; // Network_checkConnTime 0xb8f14: 30 s
 
-const s8 = (v) => ((v & 0xff) >= 0x80 ? (v & 0xff) - 0x100 : v & 0xff);
-const s16 = (v) => ((v & 0xffff) >= 0x8000 ? (v & 0xffff) - 0x10000 : v & 0xffff);
+const s8 = (/** @type {any} */ v) => ((v & 0xff) >= 0x80 ? (v & 0xff) - 0x100 : v & 0xff);
+const s16 = (/** @type {any} */ v) => ((v & 0xffff) >= 0x8000 ? (v & 0xffff) - 0x10000 : v & 0xffff);
 
 export class CostumePageBuy extends BaseFrame {
-  constructor(host, id) {
+  constructor(/** @type {any} */ host, /** @type {any} */ id) {
     super(host, id);
-    this.str = null; // [0x3e8]
+    this.str = /** @type {any} */ (null); // [0x3e8]
     this.isSet = 0; // [0x3ec]
     this.set = 0; // [0x3ed]
     this.chr = 0; // [0x3ee]
     this.pressed = 0; // [0x3f0]
-    this.popup = null; // [0x3f4]
+    this.popup = /** @type {any} */ (null); // [0x3f4]
     this.state = 0; // [0x3f8]
     this.popupFlag = 0; // [0x3f9]
     this.nMissing = 0; // [0x3fa]
     this.idx = 0; // [0x3fb]
     this.missing = [0, 0, 0]; // [0x3fc..0x3fe]
     this.b3ff = 0; // [0x3ff]
-    this.text = null; // [0x400] a CP949 byte string
-    this.connectAt = null; // [net+0xa0]: when the pending purchase request went out (ms)
+    this.text = /** @type {any} */ (null); // [0x400] a CP949 byte string
+    this.connectAt = /** @type {any} */ (null); // [net+0xa0]: when the pending purchase request went out (ms)
   }
 
-  uiInitComponents() { this.pressed = -1; } // @0x59318
-  keyPressed() {} // @0x59310
-  keyReleased() {} // @0x59314
-  uiOnSpriteEndFrame() {} // @0x59328
-  setPopupFlag(on) { this.popupFlag = on ? 1 : 0; } // @0x5932c
-  getPopupFlag() { return this.popupFlag; } // @0x59334
-  preRender(g) { g.setColor(0xff000000); g.fillRect(0, 0, g.width, g.height); } // @0x5af08
+  uiInitComponents() { this.pressed = -1; } // 0x59318
+  keyPressed() {} // 0x59310
+  keyReleased() {} // 0x59314
+  uiOnSpriteEndFrame() {} // 0x59328
+  setPopupFlag(/** @type {any} */ on) { this.popupFlag = on ? 1 : 0; } // 0x5932c
+  getPopupFlag() { return this.popupFlag; } // 0x59334
+  preRender(/** @type {any} */ g) { g.setColor(0xff000000); g.fillRect(0, 0, g.width, g.height); } // 0x5af08
 
-  /** CostumePageBuy::Init @0x5b038. */
+  /** CostumePageBuy::Init 0x5b038. */
   init() {
     const h = this.host;
     this.str = true;
     if (!this.popup) this.popup = new BigPopup(h);
     h.csvLoad?.([12]);
-    h.loadTextChunk?.(6); // UtilMgr::UM_LoadMultiTextChunk(6) @0x5b088
+    h.loadTextChunk?.(6); // UtilMgr::UM_LoadMultiTextChunk(6) 0x5b088
     for (const c of [1, 2, 6]) this.UI_SetComponentActivated(c, true);
     this.UI_SetComponentAction(6, 1, false);
     this.UI_SetComponentAction(1, 8, false);
@@ -87,7 +88,7 @@ export class CostumePageBuy extends BaseFrame {
       this.chr = ind.cpiGetNowChar() & 0xff;
       this.isSet = 0;
     }
-    if (this.isSet !== 0) { // @0x5b1ac: the owned parts of the set are shown
+    if (this.isSet !== 0) { // 0x5b1ac: the owned parts of the set are shown
       const c = s8(this.chr);
       const set = s8(this.set);
       if (h.game.getHaveCostume(c, set, 3)) this.UI_SetComponentAction(9, 1, false);
@@ -96,54 +97,54 @@ export class CostumePageBuy extends BaseFrame {
     }
     this.nMissing = 0; this.idx = 0; this.b3ff = 0;
     this.missing = [0xff, 0xff, 0xff];
-    this.text = null;
+    this.text = /** @type {any} */ (null);
     this.setPopupFlag(false);
   }
 
-  free() { // @0x5afb8
-    this.str = null;
-    this.popup = null;
+  free() { // 0x5afb8
+    this.str = /** @type {any} */ (null);
+    this.popup = /** @type {any} */ (null);
     const h = this.host;
     h.csvFree?.([12]);
-    h.freeTextChunk?.(6); // UM_FreeMultiTextChunk(6) @0x5b02c
+    h.freeTextChunk?.(6); // UM_FreeMultiTextChunk(6) 0x5b02c
   }
 
-  resume() { const h = this.host; if (h.cGVar.f0a !== 0) h.game.playTimePause?.(false); } // @0x5aaa8
-  pause() { // @0x5aad8 (Network_Pause @0xb8e78 is a no-op for the cash server: NetCashCheck's table @0xe6d48 is zero)
+  resume() { const h = this.host; if (h.cGVar.f0a !== 0) h.game.playTimePause?.(false); } // 0x5aaa8
+  pause() { // 0x5aad8 (Network_Pause 0xb8e78 is a no-op for the cash server: NetCashCheck's table 0xe6d48 is zero)
     const h = this.host;
     if (h.cGVar.f0a !== 0) h.game.playTimePause?.(true);
   }
-  process() { // @0x5af50
+  process() { // 0x5af50
     const h = this.host;
     if (h.cGVar.f0a !== 0) h.game.checkAndPlaySound?.();
     if (this.getPopupFlag() && this.state === 1) this.checkConnTime();
   }
 
   /**
-   * Network::Network_checkConnTime @0xb8ea8 (the page's Process while the "connecting" popup is up): a request the server has not answered
-   * for 0x7530 ms (30 s, @0xb8f14) is a Network_Error. This is the original no-reply fallback; the local service clears connectAt before
+   * Network::Network_checkConnTime 0xb8ea8 (the page's Process while the "connecting" popup is up): a request the server has not answered
+   * for 0x7530 ms (30 s, 0xb8f14) is a Network_Error. This is the original no-reply fallback; the local service clears connectAt before
    * delivering its successful native callback. With no service attached the page takes that
-   * error exit: Network_Error @0xb8468 for the cash server (type 3) on this frame (cVar+7 == 0x13) = SetBuyPopupState(3) @0xb866c.
+   * error exit: Network_Error 0xb8468 for the cash server (type 3) on this frame (cVar+7 == 0x13) = SetBuyPopupState(3) 0xb866c.
    */
   checkConnTime() {
     if (this.connectAt === null) return;
     if (this.host.now() - this.connectAt > CONNECT_TIMEOUT_MS) this.networkError();
   }
 
-  /** Network::Network_Error @0xb8468 -> CostumePageBuy::SetBuyPopupState(3) @0xb8670-0xb867c. */
+  /** Network::Network_Error 0xb8468 -> CostumePageBuy::SetBuyPopupState(3) 0xb8670-0xb867c. */
   networkError() {
-    this.connectAt = null;
+    this.connectAt = /** @type {any} */ (null);
     this.setBuyPopupState(3);
   }
 
-  touchProc() { // @0x5a8c4
+  touchProc() { // 0x5a8c4
     if (!this.getPopupFlag() || !this.popup) return;
     const r = this.popup.touchProc();
     if (r !== -1) this.selectPop(r);
   }
 
-  /** The price popup text id for a total price in cash (@0x59444-0x59b9c; 0 for a price no shipped arm names). */
-  static priceText(price) {
+  /** The price popup text id for a total price in cash (0x59444-0x59b9c; 0 for a price no shipped arm names). */
+  static priceText(/** @type {any} */ price) {
     switch (price) {
       case 200: return 0x103;
       case 300: return 0x104;
@@ -155,18 +156,18 @@ export class CostumePageBuy extends BaseFrame {
     }
   }
 
-  /** CSV 12 row (6 * character + set) text of field `f` (+8 / +0xc / +0x10 = the part names) as the detail line @0x59d5c. */
-  rowText(field) {
+  /** CSV 12 row (6 * character + set) text of field `f` (+8 / +0xc / +0x10 = the part names) as the detail line 0x59d5c. */
+  rowText(/** @type {any} */ field) {
     return this.host.services.costumeRows.text(s8(this.chr) * 6 + s8(this.set), field);
   }
 
-  popupAt(d, textId, mode, g, type) {
+  popupAt(/** @type {any} */ d, /** @type {any} */ textId, /** @type {any} */ mode, /** @type {any} */ g, /** @type {any} */ type) {
     const h = this.host;
     this.popup.initPop(h.screen.w >> 1, h.screen.h >> 1, 0, d, textId, mode, g, type);
   }
 
-  /** CostumePageBuy::SetBuyPopupState(state) @0x5933c. */
-  setBuyPopupState(state) {
+  /** CostumePageBuy::SetBuyPopupState(state) 0x5933c. */
+  setBuyPopupState(/** @type {any} */ state) {
     const h = this.host;
     this.state = state & 0xff;
     const c = s8(this.chr);
@@ -174,13 +175,13 @@ export class CostumePageBuy extends BaseFrame {
     switch (state) {
       case 0: { // the price question
         let textId;
-        if (this.isSet === 0) { // one part: the price of the open tab @0x59894
+        if (this.isSet === 0) { // one part: the price of the open tab 0x59894
           const tab = h.cGVar.costumeIndiv.cpiGetTabIdx();
           textId = CostumePageBuy.priceText(CASH_COSTUME[tab] ?? 0);
-        } else { // a whole set: the missing parts 3, 2, 1 and their prices @0x59390-0x5943c
+        } else { // a whole set: the missing parts 3, 2, 1 and their prices 0x59390-0x5943c
           this.nMissing = 0;
           this.missing = [0xff, 0xff, 0xff];
-          this.text = null;
+          this.text = /** @type {any} */ (null);
           let price = 0;
           for (let part = 3; part >= 1; part -= 1) {
             if (!h.game.getHaveCostume(c, set, part)) {
@@ -194,27 +195,27 @@ export class CostumePageBuy extends BaseFrame {
         this.popupAt(-0x32, textId, 0, -1, 1);
         break;
       }
-      case 1: this.popupAt(-0x32, -1, 2, -1, 0); break; // the "connecting" popup, no text @0x59534
+      case 1: this.popupAt(-0x32, -1, 2, -1, 0); break; // the "connecting" popup, no text 0x59534
       case 2: this.purchaseDone(); break;
       case 3: this.purchaseNext(); break;
       case 4: break;
-      case 5: this.popupAt(-0x1e, 0x117, 1, -1, 0); break; // @0x597fc
-      case 6: this.popupAt(-0x28, 0x118, 1, -1, 0); break; // @0x59830
-      case 7: this.popupAt(-0x1e, 0x119, 1, -1, 0); break; // @0x594cc
-      case 8: this.popupAt(-0x41, 0x11a, 0, -1, 0); break; // @0x59798
+      case 5: this.popupAt(-0x1e, 0x117, 1, -1, 0); break; // 0x597fc
+      case 6: this.popupAt(-0x28, 0x118, 1, -1, 0); break; // 0x59830
+      case 7: this.popupAt(-0x1e, 0x119, 1, -1, 0); break; // 0x594cc
+      case 8: this.popupAt(-0x41, 0x11a, 0, -1, 0); break; // 0x59798
       default: break;
     }
   }
 
-  /** State 2 @0x59594: the purchase went through. */
+  /** State 2 0x59594: the purchase went through. */
   purchaseDone() {
     const h = this.host;
     const c = s8(this.chr);
     const set = s8(this.set);
     const saved = () => {
-      h.fs.saveDataType?.(2); // FS_SaveDataType(2) @0x59640
+      h.fs.saveDataType?.(2); // FS_SaveDataType(2) 0x59640
     };
-    if (this.isSet === 0) { // one part @0x599f8
+    if (this.isSet === 0) { // one part 0x599f8
       const tab = h.cGVar.costumeIndiv.cpiGetTabIdx();
       h.game.setHaveCostume(c, set, tab, 1);
       h.cGVar.costumeList.cells[tab] = this.set;
@@ -229,7 +230,7 @@ export class CostumePageBuy extends BaseFrame {
       this.popupAt(-0x14, 0x10e, 1, -1, 0);
       return;
     }
-    if (this.nMissing === 3) { // the whole set @0x59ba0
+    if (this.nMissing === 3) { // the whole set 0x59ba0
       h.game.setHaveCostume(c, set, 1, 1);
       h.game.setHaveCostume(c, set, 2, 1);
       h.game.setHaveCostume(c, set, 3, 1);
@@ -240,31 +241,31 @@ export class CostumePageBuy extends BaseFrame {
       this.popupAt(-0x14, 0x10e, 1, -1, 0);
       return;
     }
-    // some parts: one purchase per missing part @0x595b4
+    // some parts: one purchase per missing part 0x595b4
     const part = s8(this.missing[s8(this.idx)]);
     h.game.setHaveCostume(c, set, part, 1);
     h.cGVar.costumeList.cells[part] = this.set;
     this.idx = (this.idx + 1) & 0xff;
-    if (this.idx === this.nMissing) { // the last one: SetHaveCostume(part 4, bool = the COUNT r6 @0x598f8) - 2 clears the bit (SetBitSwitch tests == 1)
+    if (this.idx === this.nMissing) { // the last one: SetHaveCostume(part 4, bool = the COUNT r6 0x598f8) - 2 clears the bit (SetBitSwitch tests == 1)
       h.game.setHaveCostume(c, set, 4, this.nMissing);
       saved();
-      this.popupAt(-0x14, 0x10e, this.nMissing, -1, 0); // `str r6,[sp,#8]` @0x59960: the mode is the count (2 = a message-only popup)
+      this.popupAt(-0x14, 0x10e, this.nMissing, -1, 0); // `str r6,[sp,#8]` 0x59960: the mode is the count (2 = a message-only popup)
     } else { // the next part: the next purchase request
       saved();
       this.requestPurchase(4 * s8(this.chr) + 6 + this.missing[s8(this.idx)]);
     }
   }
 
-  /** State 3 @0x59688: the purchase did not go through / the next part's confirmation. */
+  /** State 3 0x59688: the purchase did not go through / the next part's confirmation. */
   purchaseNext() {
     const h = this.host;
-    if (this.isSet === 0) { this.popupAt(-0x32, 0x10f, 1, -1, 0); return; } // @0x59994
+    if (this.isSet === 0) { this.popupAt(-0x32, 0x10f, 1, -1, 0); return; } // 0x59994
     const n = s8(this.nMissing);
-    if (n === 3) { this.popupAt(-0x32, 0x10f, 1, -1, 0); return; } // @0x59cd8
-    if (n === 1) { this.popupAt(-0x32, 0x10f, 1, -1, 0); return; } // @0x59b2c (mode = the count 1)
+    if (n === 3) { this.popupAt(-0x32, 0x10f, 1, -1, 0); return; } // 0x59cd8
+    if (n === 1) { this.popupAt(-0x32, 0x10f, 1, -1, 0); return; } // 0x59b2c (mode = the count 1)
     if (n === 2) {
-      if (s8(this.idx) === 0) { this.popupAt(-0x32, 0x10f, 1, -1, 0); return; } // @0x59994
-      this.popupAt(-0x46, 0x110, 1, -1, 0); // @0x596c8
+      if (s8(this.idx) === 0) { this.popupAt(-0x32, 0x10f, 1, -1, 0); return; } // 0x59994
+      this.popupAt(-0x46, 0x110, 1, -1, 0); // 0x596c8
       const part = s8(this.missing[s8(this.idx)]);
       if (part === 2) this.text = this.rowText(3); // +0xc
       else if (part === 3) this.text = this.rowText(4); // +0x10
@@ -274,15 +275,15 @@ export class CostumePageBuy extends BaseFrame {
   }
 
   /** Network::Network_setCashItem(item) + Network_Connect(2), answered by the host's local result adapter. */
-  requestPurchase(item) {
+  requestPurchase(/** @type {any} */ item) {
     const h = this.host;
     h.network.setCashItem?.(s8(item));
     h.network.connect(2);
-    this.connectAt = h.now(); // Network_NetCon @0xb8368: MC_knlCurrentTime stamped into [net+0xa0]
+    this.connectAt = h.now(); // Network_NetCon 0xb8368: MC_knlCurrentTime stamped into [net+0xa0]
   }
 
-  /** CostumePageBuy::SelectPop(button) @0x59db4. */
-  selectPop(btn) {
+  /** CostumePageBuy::SelectPop(button) 0x59db4. */
+  selectPop(/** @type {any} */ btn) {
     const h = this.host;
     const st = this.state;
     if (st > 8) return;
@@ -291,7 +292,7 @@ export class CostumePageBuy extends BaseFrame {
       h.changeFrame(3, COSTUME_LIST_FRAME);
       return;
     }
-    if (st === 8) { // @0x59e84
+    if (st === 8) { // 0x59e84
       if (btn !== 0) h.changeFrame(3, COSTUME_LIST_FRAME);
       else this.setBuyPopupState(0);
       return;
@@ -299,19 +300,19 @@ export class CostumePageBuy extends BaseFrame {
     if (st === 0) {
       if (btn !== 0) { h.changeFrame(3, COSTUME_LIST_FRAME); return; }
       this.setBuyPopupState(1);
-      if (this.isSet === 0) { // @0x59eb4
+      if (this.isSet === 0) { // 0x59eb4
         this.requestPurchase(((this.chr << 2) & 0xff) + 6 + h.cGVar.costumeIndiv.cpiGetTabIdx());
-      } else if (this.nMissing === 3) this.requestPurchase(((this.chr << 2) + 6) & 0xff); // the whole set @0x59e94
-      else this.requestPurchase(4 * this.chr + 6 + this.missing[s8(this.idx)]); // @0x59e3c
+      } else if (this.nMissing === 3) this.requestPurchase(((this.chr << 2) + 6) & 0xff); // the whole set 0x59e94
+      else this.requestPurchase(4 * this.chr + 6 + this.missing[s8(this.idx)]); // 0x59e3c
     }
   }
 
-  postRender(g) { // @0x5ab44
+  postRender(/** @type {any} */ g) { // 0x5ab44
     const h = this.host;
     if (this.UI_GetComponentAction(1) !== 8) return;
     if (this.isSet === 0) this.drawEachCostume(g); else this.drawBuyCostumeSet(g);
     if (this.getPopupFlag()) {
-      g.fillRectArgb(0, 0, g.width, g.height, (0x96 << 24) >>> 0); // UM_changeHexColorAlpha(0x96, 0) @0x5abb0
+      g.fillRectArgb(0, 0, g.width, g.height, (0x96 << 24) >>> 0); // UM_changeHexColorAlpha(0x96, 0) 0x5abb0
       this.drawPopup(g);
       if (this.state === 1) this.UI_DrawSingleComponent(g, 0x12);
       return;
@@ -330,8 +331,8 @@ export class CostumePageBuy extends BaseFrame {
     this.UI_DrawSingleComponent(g, 3);
   }
 
-  /** CostumePageBuy::DrawPopup @0x59ef0. */
-  drawPopup(g) {
+  /** CostumePageBuy::DrawPopup 0x59ef0. */
+  drawPopup(/** @type {any} */ g) {
     const h = this.host;
     if (!this.popup) return;
     this.popup.drawPopup(g);
@@ -344,8 +345,8 @@ export class CostumePageBuy extends BaseFrame {
     if (r !== -1) this.selectPop(r);
   }
 
-  /** CostumePageBuy::DrawEachCostume @0x5a618 (one part: the item's name and the part name). */
-  drawEachCostume(g) {
+  /** CostumePageBuy::DrawEachCostume 0x5a618 (one part: the item's name and the part name). */
+  drawEachCostume(/** @type {any} */ g) {
     const h = this.host;
     const t = h.text;
     const w2 = g.width >> 1;
@@ -356,8 +357,9 @@ export class CostumePageBuy extends BaseFrame {
     const tab = ind.cpiGetTabIdx();
     const row = (ind.cpiGetNowChar() & 0xff) * 6 + ind.menu.getCurSel();
     // tab 1: +8 / id 0x28, tab 3: +0x10 / id 0x26, tab 2: +0xc / id 0x25 (anything else: unset locals of the shipped code)
-    const field = tab === 1 ? 2 : tab === 3 ? 4 : tab === 2 ? 3 : 2;
-    const sid = tab === 1 ? 0x28 : tab === 3 ? 0x26 : 0x25;
+    const partInfo = /** @type {any} */ ({ 1: [2, 0x28], 3: [4, 0x26], 2: [3, 0x25] })[tab];
+    const field = partInfo ? partInfo[0] : 2;
+    const sid = partInfo ? partInfo[1] : 0x25;
     const name = h.services.costumeRows.text(row, field);
     t.setColor(TEXT_BG);
     t.setOutColor(TEXT_FG);
@@ -366,8 +368,8 @@ export class CostumePageBuy extends BaseFrame {
     t.drawSDKString(w2 + 0x31, h2 - 2, 0xa0, part, 0, 0, part.n, 1, TEXT_BG, TEXT_FG, 1, 0, 0);
   }
 
-  /** CostumePageBuy::DrawBuyCostumeSet @0x59fe4 (a set: its name, the three part names and the owned marks). */
-  drawBuyCostumeSet(g) {
+  /** CostumePageBuy::DrawBuyCostumeSet 0x59fe4 (a set: its name, the three part names and the owned marks). */
+  drawBuyCostumeSet(/** @type {any} */ g) {
     const h = this.host;
     const t = h.text;
     const rows = h.services.costumeRows;
@@ -381,7 +383,7 @@ export class CostumePageBuy extends BaseFrame {
     t.setOutColor(TEXT_BG);
     t.drawOutTextAnchorH(w2 - 0x67, h2 - 0x46, setName, setName.length, 0, g.width);
     // part 3 (head: +0x10) at y -0x18, part 2 (accessory: +0xc) at y -2, part 1 (body: +8) at y +0x13: the part name, then its mark
-    // (string 0x24 when owned, else 0x26 / 0x25 / 0x28 for part 3 / 2 / 1) @0x5a0e0-0x5a600
+    // (string 0x24 when owned, else 0x26 / 0x25 / 0x28 for part 3 / 2 / 1) 0x5a0e0-0x5a600
     for (const [p, field, y, missing] of [[3, 4, -0x18, 0x26], [2, 3, -2, 0x25], [1, 2, 0x13, 0x28]]) {
       const name = rows.text(row, field);
       t.setColor(TEXT_FG);
@@ -393,7 +395,7 @@ export class CostumePageBuy extends BaseFrame {
     }
   }
 
-  onPressedComponent(i) { // @0x5a938
+  onPressedComponent(/** @type {any} */ i) { // 0x5a938
     if (this.getPopupFlag()) return;
     if (i < 0 || i > 0xe) return;
     if ((1 << i) & 0x7008) { // comps 3, 12, 13, 14
@@ -402,15 +404,15 @@ export class CostumePageBuy extends BaseFrame {
     }
   }
 
-  onDraggedComponent() { // @0x5a908
+  onDraggedComponent() { // 0x5a908
     const p = s16(this.pressed);
     if (p === -1) return;
     this.UI_SetComponentAction(p, 0, false);
     this.pressed = -1;
   }
 
-  /** CostumePageBuy::onReleasedComponent @0x5a994. */
-  onReleasedComponent(i) {
+  /** CostumePageBuy::onReleasedComponent 0x5a994. */
+  onReleasedComponent(/** @type {any} */ i) {
     const h = this.host;
     if (this.getPopupFlag() !== 0) return;
     const k = i - 3;
@@ -437,8 +439,8 @@ export class CostumePageBuy extends BaseFrame {
   }
 }
 
-export function createCostumePageBuy(host, id) {
+export function createCostumePageBuy(/** @type {any} */ host, /** @type {any} */ id) {
   const f = new CostumePageBuy(host, id);
-  host.cGVar.costumeBuy = f; // @0x98484 (cGVar+0xf8)
+  host.cGVar.costumeBuy = f; // 0x98484 (cGVar+0xf8)
   return f;
 }

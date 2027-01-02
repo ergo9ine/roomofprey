@@ -1,14 +1,15 @@
+// @ts-check
 /** GAME-PACK 4 (RoP4) native particle system, byte for byte.
  *
  *  Guest authority: `.analysis/rop4/native/libroomofprey4.arm32`, the `Particle`
  *  class (Particle.cpp). The same object drives two native consumers:
- *   - the 28 `par` map placements (`Objects::LoadObject @0xbcf78` builds one
- *     `Particle::CreateFrom @0xc1768` per placement from the `ptb2` table
- *     df(1481 + id)_0, drawn by `Objects::DrawObject @0xbbb34` kind 5 through
- *     `Particle::Process @0xc3010` + `Particle::Paint @0xc00c4`, the paint
- *     callback being `DrawParticleObject @0xbdb00`);
- *   - the event screen effect (`EventMgr::LoadParEff @0x80d9c` / `DrawParEff
- *     @0x808dc`, callback `DrawParticleEffect @0x817d8`), same tables df1480..
+ *   - the 28 `par` map placements (`Objects::LoadObject 0xbcf78` builds one
+ *     `Particle::CreateFrom 0xc1768` per placement from the `ptb2` table
+ *     df(1481 + id)_0, drawn by `Objects::DrawObject 0xbbb34` kind 5 through
+ *     `Particle::Process 0xc3010` + `Particle::Paint 0xc00c4`, the paint
+ *     callback being `DrawParticleObject 0xbdb00`);
+ *   - the event screen effect (`EventMgr::LoadParEff 0x80d9c` / `DrawParEff
+ *     0x808dc`, callback `DrawParticleEffect 0x817d8`), same tables df1480..
  *     df1490.
  *
  *  Memory model: the native layouts are kept (Uint8Array cells + DataView
@@ -34,9 +35,9 @@
  *  LCG state, x * 214013 + 2531011 per step); module singleton `ROP4_FX`.
  */
 
-const dvOf = (u8) => new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+const dvOf = /** @param {any} u8 */ (u8) => new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
 
-/** FxUtil::Cos1024Table: 257 s32 entries = round(65536 * cos(i * pi / 512)) (.rodata @0xe7878). */
+/** FxUtil::Cos1024Table: 257 s32 entries = round(65536 * cos(i * pi / 512)) (.rodata 0xe7878). */
 export const ROP4_COS1024 = Int32Array.from([
   65536, 65535, 65531, 65525, 65516, 65505, 65492, 65476, 65457, 65436, 65413, 65387, 65358, 65328, 65294, 65259,
   65220, 65180, 65137, 65091, 65043, 64993, 64940, 64884, 64827, 64766, 64704, 64639, 64571, 64501, 64429, 64354,
@@ -57,7 +58,7 @@ export const ROP4_COS1024 = Int32Array.from([
   0,
 ])
 
-/** FxUtil::Tan1024Table: 256 s32 entries = floor(65536 * tan((i + 0.5) * pi / 512)) (.rodata @0xe7478). */
+/** FxUtil::Tan1024Table: 256 s32 entries = floor(65536 * tan((i + 0.5) * pi / 512)) (.rodata 0xe7478). */
 export const ROP4_TAN1024 = Int32Array.from([
   201, 603, 1005, 1407, 1810, 2212, 2615, 3018, 3421, 3824, 4228, 4632, 5036, 5441, 5846, 6251,
   6657, 7064, 7471, 7879, 8287, 8696, 9105, 9515, 9926, 10338, 10751, 11164, 11578, 11993, 12409, 12827,
@@ -83,12 +84,12 @@ export const ROP4_PART_MAGIC = 0x32627470; // "ptb2" (.rodata @0xe7c80, compared
 export const PART_SIZE = 0x24;
 export const TARGET_SIZE = 0x40;
 export const ANIM_SIZE = 0x50;
-/** Particle::Particle @0xc0948 + CreateFrom @0xc17f0-0xc1808. */
+/** Particle::Particle 0xc0948 + CreateFrom 0xc17f0-0xc1808. */
 export const PART_SPEED = 50; // +0x10
 export const PART_SEED = 1234; // +0x14 (0x4d2: `mov r3,#1232; add r3,r3,#2` @0xc17dc)
 
-/** PartAnimation field offsets (ctor @0xc02e8, ResetAnimation @0xc0410,
- *  ResetTargetPos @0xc03e4, PlayAnimation @0xc1adc). */
+/** PartAnimation field offsets (ctor 0xc02e8, ResetAnimation 0xc0410,
+ *  ResetTargetPos 0xc03e4, PlayAnimation 0xc1adc). */
 const A = Object.freeze({
   EXISTS: 0, RUN: 1, DONE: 2, DUR: 4, PACK: 8, X0: 0xc, Y0: 0x10, ANCX: 0x14, ANCY: 0x18, OPACITY: 0x1c,
   X: 0x20, Y: 0x24, OFFX: 0x28, OFFY: 0x2c, TGTX: 0x30, TGTY: 0x34, VX: 0x38, VY: 0x3c, VACC: 0x40,
@@ -97,22 +98,23 @@ const A = Object.freeze({
 
 /* ------------------------------------------------------------ int helpers */
 
-const i32 = (x) => x | 0;
-/** __divsi3 (@0xe09dc): truncating, x / 0 = 0 (__div0 returns, `mov r0,#0`). */
-const sdiv = (a, b) => (b === 0 ? 0 : (a / b) | 0);
-/** unsigned remainder of __aeabi_uidivmod (@0xe09c4): x % 0 = x. */
-const umod = (a, b) => (b === 0 ? a >>> 0 : (a >>> 0) % (b >>> 0));
-/** signed remainder of __aeabi_idivmod (@0xe0ab8): x - trunc(x / y) * y, x % 0 = x. */
-const smod = (a, b) => (b === 0 ? a | 0 : (a - Math.imul(sdiv(a, b), b)) | 0);
-/** __aeabi_ldivmod (@0xe1b60) quotient, low word; x / 0 = 0 (via __div0). */
-const ldiv32 = (num, den) => {
+const i32 = /** @param {any} x */ (x) => x | 0;
+/** __divsi3 (0xe09dc): truncating, x / 0 = 0 (__div0 returns, `mov r0,#0`). */
+const sdiv = /** @param {any} a @param {any} b */ (a, b) => (b === 0 ? 0 : (a / b) | 0);
+/** unsigned remainder of __aeabi_uidivmod (0xe09c4): x % 0 = x. */
+const umod = /** @param {any} a @param {any} b */ (a, b) => (b === 0 ? a >>> 0 : (a >>> 0) % (b >>> 0));
+/** signed remainder of __aeabi_idivmod (0xe0ab8): x - trunc(x / y) * y, x % 0 = x. */
+const smod = /** @param {any} a @param {any} b */ (a, b) => (b === 0 ? a | 0 : (a - Math.imul(sdiv(a, b), b)) | 0);
+/** __aeabi_ldivmod (0xe1b60) quotient, low word; x / 0 = 0 (via __div0). */
+const ldiv32 = /** @param {bigint} num @param {bigint} den */ (num, den) => {
   if (den === 0n) return 0;
   return Number(BigInt.asIntN(32, num / den));
 };
 
-/** Native 16-step integer square root used by Targeting (@0xc12e0 / @0xc1398):
+/** Native 16-step integer square root used by Targeting (0xc12e0 / 0xc1398):
  *  the candidate square is compared as a SIGNED int32 (so roots >= 46341 are
  *  accepted unconditionally). */
+/** @param {any} x */
 function isqrt16(x) {
   let r1 = 0;
   let r3 = 0;
@@ -127,7 +129,7 @@ function isqrt16(x) {
 /* ------------------------------------------------------------ FxUtil */
 
 /** x -> x * 214013 + 2531011 (mod 2^32), the inlined LCG step everywhere. */
-const lcg = (s) => (Math.imul(s, 214013) + 2531011) >>> 0;
+const lcg = /** @param {any} s */ (s) => (Math.imul(s, 214013) + 2531011) >>> 0;
 
 /** Shared FxUtil state: `_RandomTable` (256 u32) and `_RandValue` (LCG state). */
 export function createFx() {
@@ -135,9 +137,10 @@ export function createFx() {
 }
 export const ROP4_FX = createFx();
 
-/** Three LCG steps folded into one value (@0xc0e10-0xc0e4c, @0xc162c-0xc1678,
+/** Three LCG steps folded into one value (0xc0e10-0xc0e4c, 0xc162c-0xc1678,
  *  ...): bits 30/31 from step 1, bits 15..29 from step 2, bits 0..14 from
  *  step 3. Writes the third state to `fx.value`. */
+/** @param {any} fx */
 function foldedRand(fx) {
   const s1 = lcg(fx.value);
   const s2 = lcg(s1);
@@ -147,14 +150,16 @@ function foldedRand(fx) {
 }
 
 /** Regenerates `_RandomTable` from `seed` and leaves the final state in
- *  `_RandValue` (ResetTarget @0xc162c-0xc169c, Targeting @0xc0a70-0xc0ae0). */
+ *  `_RandValue` (ResetTarget 0xc162c-0xc169c, Targeting 0xc0a70-0xc0ae0). */
+/** @param {any} fx @param {any} seed */
 export function seedFxTable(fx, seed) {
   fx.value = seed >>> 0;
   for (let i = 0; i < 256; i += 1) fx.table[i] = foldedRand(fx);
 }
 
-/** FxUtil::GetValue(lo, hi, idx) @0xc05d4: idx >= 0 reads `_RandomTable[idx & 255]`,
+/** FxUtil::GetValue(lo, hi, idx) 0xc05d4: idx >= 0 reads `_RandomTable[idx & 255]`,
  *  idx < 0 draws the folded LCG; the value is reduced into [lo, hi]. */
+/** @param {any} fx @param {any} lo @param {any} hi @param {any} idx */
 export function fxGetValue(fx, lo, hi, idx) {
   const range = i32(hi - lo + 1);
   const v = idx >= 0 ? fx.table[idx & 0xff] : foldedRand(fx);
@@ -163,24 +168,25 @@ export function fxGetValue(fx, lo, hi, idx) {
 
 /* ------------------------------------------------------------ cells */
 
-/** A PartAnimation (80 bytes), zeroed (ctor @0xc02e8). */
+/** A PartAnimation (80 bytes), zeroed (ctor 0xc02e8). */
 function newAnim() {
   const b = new Uint8Array(ANIM_SIZE);
   return { b, v: dvOf(b) };
 }
+/** @param {any} a */
 function cloneAnim(a) {
   const b = Uint8Array.from(a.b);
   return { b, v: dvOf(b) };
 }
-const r32 = (c, o) => c.v.getInt32(o, true);
-const w32 = (c, o, x) => c.v.setInt32(o, x, true);
-const r16 = (c, o) => c.v.getInt16(o, true);
-const w16 = (c, o, x) => c.v.setInt16(o, x, true);
-const ru16 = (c, o) => c.v.getUint16(o, true);
-const wu16 = (c, o, x) => c.v.setUint16(o, x, true);
+const r32 = /** @param {any} c @param {any} o */ (c, o) => c.v.getInt32(o, true);
+const w32 = /** @param {any} c @param {any} o @param {any} x */ (c, o, x) => c.v.setInt32(o, x, true);
+const r16 = /** @param {any} c @param {any} o */ (c, o) => c.v.getInt16(o, true);
+const w16 = /** @param {any} c @param {any} o @param {any} x */ (c, o, x) => c.v.setInt16(o, x, true);
+const ru16 = /** @param {any} c @param {any} o */ (c, o) => c.v.getUint16(o, true);
+const wu16 = /** @param {any} c @param {any} o @param {any} x */ (c, o, x) => c.v.setUint16(o, x, true);
 
 /** A PartTarget (64 bytes, zeroed) + its animation array (empty: capacity 0).
- *  Particle::Particle @0xc0948 memsets its one target (no PartTarget ctor runs), and
+ *  Particle::Particle 0xc0948 memsets its one target (no PartTarget ctor runs), and
  *  CreateFrom's grown target array is memset / memcpy'd the same way. */
 function newTarget() {
   const b = new Uint8Array(TARGET_SIZE);
@@ -189,23 +195,27 @@ function newTarget() {
 
 /* ------------------------------------------------------------ PartAnimation */
 
-/** PartAnimation::SetOpacity(a, b, c) @0xc0350. */
+/** PartAnimation::SetOpacity(a, b, c) 0xc0350. */
+/** @param {any} an @param {any} a @param {any} b @param {any} c */
 function animSetOpacity(an, a, b, c) {
   w32(an, A.OPACITY, sdiv(i32(Math.imul(b, a) + Math.imul(c - b, r32(an, A.DUR))), c));
 }
-/** PartAnimation::SetTarget(x, y) @0xc0378. */
+/** PartAnimation::SetTarget(x, y) 0xc0378. */
+/** @param {any} an @param {any} x @param {any} y */
 function animSetTarget(an, x, y) {
   w32(an, A.TGTX, i32(x + r32(an, A.ANCX)));
   w32(an, A.TGTY, i32(y + r32(an, A.ANCY)));
 }
-/** PartAnimation::PullTarget(a, b) @0xc0394. */
+/** PartAnimation::PullTarget(a, b) 0xc0394. */
+/** @param {any} an @param {any} a @param {any} b */
 function animPullTarget(an, a, b) {
   const tx = sdiv(i32(Math.imul(a, r32(an, A.ANCX)) + Math.imul(b - a, r32(an, A.TGTX))), b);
   w32(an, A.TGTX, tx);
   const ty = sdiv(i32(Math.imul(r32(an, A.TGTY), b - a) + Math.imul(r32(an, A.ANCY), a)), b);
   w32(an, A.TGTY, ty);
 }
-/** PartAnimation::ResetTargetPos(flag, x, y) @0xc03e4. */
+/** PartAnimation::ResetTargetPos(flag, x, y) 0xc03e4. */
+/** @param {any} an @param {any} flag @param {any} x @param {any} y */
 function animResetTargetPos(an, flag, x, y) {
   w32(an, A.ANGLE, 0);
   an.b[A.EXISTS] = flag & 0xff;
@@ -217,8 +227,10 @@ function animResetTargetPos(an, flag, x, y) {
   w32(an, A.VY, 0);
   w32(an, A.VACC, 0);
 }
-/** PartAnimation::ResetAnimation(flag, dur, x, y, pack, angle, delay) @0xc0410. */
-function animReset(an, flag, dur, x, y, pack, angle, delay) {
+/** PartAnimation::ResetAnimation(flag, dur, x, y, pack, angle, delay) 0xc0410. */
+/** @param {any} ctx */
+function animReset(ctx) {
+  const { an, flag, dur, x, y, pack, angle, delay } = ctx;
   w32(an, A.DUR, dur);
   w32(an, A.OPACITY, flag === 1 ? 0 : dur);
   an.b[A.RUN] = 1;
@@ -239,7 +251,8 @@ function animReset(an, flag, dur, x, y, pack, angle, delay) {
   w32(an, A.VY, 0);
   w32(an, A.TICK, i32(-delay));
 }
-/** PartAnimation::ClearAnimation(flag) @0xc0494. */
+/** PartAnimation::ClearAnimation(flag) 0xc0494. */
+/** @param {any} an @param {any} flag */
 function animClear(an, flag) {
   an.b[A.DONE] = flag ? 1 : 0;
   an.b[A.RUN] = 0;
@@ -247,7 +260,8 @@ function animClear(an, flag) {
 
 /* ------------------------------------------------------------ PartTarget */
 
-/** PartTarget::Init(type) @0xc04a4. */
+/** PartTarget::Init(type) 0xc04a4. */
+/** @param {any} t @param {any} type */
 function targetInit(t, type) {
   const v = type === 1 ? 1 : 100;
   w16(t, 0xe, v);
@@ -270,26 +284,51 @@ function targetInit(t, type) {
 
 /* ------------------------------------------------------------ Targeting */
 
-/** PartBegin::Targeting(n, seed) @0xc0a38: reseeds the FxUtil table, sizes the
+/** PartBegin::Targeting(n, seed) 0xc0a38: reseeds the FxUtil table, sizes the
  *  animation array to `n`, walks a path of `n` points whose shape is
  *  `target[1]` (0..17: `m = shape % 9`, group `shape / 9`) and lays the
  *  animation slots (ResetTargetPos) over the target rectangle.
- *   - shapes 9..17: a growing circular spiral (cos table, @0xc0c10-0xc0cc4);
+ *   - shapes 9..17: a growing circular spiral (cos table, 0xc0c10-0xc0cc4);
  *     shapes 0..8: a square spiral with 512-unit steps and run lengths
- *     1,1,2,2,3,3.. (@0xc0d74-0xc0da0, @0xc1218-0xc1278);
- *   - m in 3..5: +-(0..2047) folded-LCG jitter on both axes (@0xc1090-0xc11bc);
- *     m in 6..8: +-128 jitter (@0xc1494-0xc153c);
- *   - shape % 3 = 1 / 2: points scaled by dist / diag - dist (@0xc1380-0xc1460);
+ *     1,1,2,2,3,3.. (0xc0d74-0xc0da0, 0xc1218-0xc1278);
+ *   - m in 3..5: +-(0..2047) folded-LCG jitter on both axes (0xc1090-0xc11bc);
+ *     m in 6..8: +-128 jitter (0xc1494-0xc153c);
+ *   - shape % 3 = 1 / 2: points scaled by dist / diag - dist (0xc1380-0xc1460);
  *   - shape > 17 (or n < 1): all points at the origin. */
+/** @param {any} fx @param {any} t @param {any} n @param {any} seed */
 export function targeting(fx, t, n, seed) {
   seedFxTable(fx, seed);
   const shape = t.b[1];
-  const isG2 = shape >= 9 && shape <= 17;
   const m9 = shape % 9;
-  const flagB = shape <= 17 && m9 >= 3 && m9 <= 5;
-  const flagC = shape === 19 || (shape !== 19 && m9 >= 6 && m9 <= 8);
+  const ctx = {
+    fx, t, n, shape,
+    X: new Int32Array(Math.max(n, 0)),
+    Y: new Int32Array(Math.max(n, 0)),
+    isG2: shape >= 9 && shape <= 17,
+    flagB: shape <= 17 && m9 >= 3 && m9 <= 5,
+    flagC: shape === 19 || (shape !== 19 && m9 >= 6 && m9 <= 8),
+    minX: 0, maxX: 0, minY: 0, maxY: 0,
+    cx: 0, cy: 0, diag: 0,
+    r7: 0, r4: 0x200, phase: 0, runLen: 1, runPos: 0, px: 0, py: 0,
+  };
+  targetingGrowAnims(ctx);
+  w32(t, 0x18, n);
+  if (shape <= 17 && n >= 1) {
+    if (n > 1) {
+      targetingWalkPoints(ctx);
+      targetingCentre(ctx);
+    }
+    targetingRescale(ctx);
+  }
+  targetingLayout(ctx);
+}
 
-  // animation array: grown to n entries (copies the old ones, zero fills)
+/**
+ * Grow the animation array to `n` entries (copies the old ones, zero fills).
+ * @param {any} ctx
+ */
+function targetingGrowAnims(ctx) {
+  const { t, n } = ctx;
   const cap = r32(t, 0x14);
   if (n > cap) {
     const grown = [];
@@ -297,125 +336,169 @@ export function targeting(fx, t, n, seed) {
     t.anims = grown;
     w32(t, 0x14, n);
   }
-  w32(t, 0x18, n);
+}
 
-  const cnt = Math.max(n, 0);
-  const X = new Int32Array(cnt);
-  const Y = new Int32Array(cnt);
-  let maxX = 0;
-  let minX = 0;
-  let minY = 0;
-  let maxY = 0;
+/**
+ * Circular-spiral point i (shapes 9..17) from the angle/radius accumulators.
+ * @param {any} ctx
+ * @param {any} i
+ */
+function targetingG2Point(ctx, i) {
+  const r7 = ctx.r7;
+  const idxA = (r7 + 767) & 1023;
+  const ci1 = 256 - Math.abs((r7 & 511) - 256);
+  const idxB = (r7 + 1535) & 1023;
+  const ci2 = 256 - Math.abs(((r7 + 768) & 511) - 256);
+  const sg1 = idxA > 511 ? 1 : -1;
+  const sg2 = idxB > 511 ? 1 : -1;
+  ctx.X[i] = Math.imul(sg1, Math.imul(ctx.r4, ROP4_COS1024[ci1])) >> 16;
+  ctx.Y[i] = Math.imul(sg2, Math.imul(ctx.r4, ROP4_COS1024[ci2])) >> 16;
+}
 
-  if (shape <= 17 && n >= 1) {
-    let cx = 0;
-    let cy = 0;
-    let diag = 0;
-    if (n > 1) {
-      let r7 = 0; // spiral angle accumulator (G2)
-      let r4 = 0x200; // spiral radius (G2)
-      let phase = 0;
-      let runLen = 1;
-      let runPos = 0;
-      let px = 0; // previous unjittered point (square spiral)
-      let py = 0;
-      for (let i = 1; i < n; i += 1) {
-        if (isG2) {
-          const idxA = (r7 + 767) & 1023;
-          const ci1 = 256 - Math.abs((r7 & 511) - 256);
-          const idxB = (r7 + 1535) & 1023;
-          const ci2 = 256 - Math.abs(((r7 + 768) & 511) - 256);
-          const sg1 = idxA > 511 ? 1 : -1;
-          const sg2 = idxB > 511 ? 1 : -1;
-          X[i] = Math.imul(sg1, Math.imul(r4, ROP4_COS1024[ci1])) >> 16;
-          Y[i] = Math.imul(sg2, Math.imul(r4, ROP4_COS1024[ci2])) >> 16;
-        } else {
-          X[i] = px;
-          Y[i] = py;
-          if (phase === 0) X[i] = i32(X[i] + 0x200);
-          else if (phase === 1) Y[i] = i32(py + 0x200);
-          else if (phase === 2) X[i] = i32(X[i] - 0x200);
-          else if (phase === 3) Y[i] = i32(py - 0x200);
-          px = X[i];
-          py = Y[i];
-        }
-        if (flagB) {
-          // @0xc1090: two folded draws per axis (6 LCG steps each)
-          let s = fx.value;
-          for (let k = 0; k < 3; k += 1) s = lcg(s);
-          const a3 = s;
-          for (let k = 0; k < 3; k += 1) s = lcg(s);
-          let jit = ((a3 << 5) >>> 21) - 0x400;
-          X[i] = Math.imul((s & 0x10000) !== 0 ? 1 : -1, i32(jit + X[i]));
-          for (let k = 0; k < 3; k += 1) s = lcg(s);
-          const b3 = s;
-          for (let k = 0; k < 3; k += 1) s = lcg(s);
-          jit = ((b3 << 5) >>> 21) - 0x400;
-          Y[i] = Math.imul((s & 0x10000) !== 0 ? 1 : -1, i32(jit + Y[i]));
-          fx.value = s;
-        } else if (flagC) {
-          // @0xc1494: +-128 jitter on both axes (3 LCG steps each)
-          let s = fx.value;
-          for (let k = 0; k < 3; k += 1) s = lcg(s);
-          X[i] = i32((((s >>> 16) & 0xff) - 128) + X[i]);
-          for (let k = 0; k < 3; k += 1) s = lcg(s);
-          Y[i] = i32((((s >>> 16) & 0xff) - 128) + Y[i]);
-          fx.value = s;
-        }
-        if (Y[i] <= minY) minY = Y[i];
-        if (maxY < Y[i]) maxY = Y[i];
-        if (maxX < X[i]) maxX = X[i];
-        if (minX >= X[i]) minX = X[i];
-        if (isG2) {
-          const d = BigInt(Math.imul(r4, 0x6487e));
-          const step = ldiv32(8n << 32n, d);
-          r7 = smod(i32(step + r7), 1024);
-          r4 = i32(r4 + ((i32(step + (step >>> 31))) >> 1));
-        } else {
-          runPos += 1;
-          if (runPos === runLen) {
-            if ((phase & 1) !== 0) runLen += 1;
-            phase = (phase + 1) & 3;
-            runPos = 0;
-          }
-        }
-      }
-      // @0xc1280: bounding box -> centre + diagonal
-      const dx = i32(maxX - minX);
-      const dy = i32(maxY - minY);
-      const d2 = i32(Math.imul(dx, dx) + Math.imul(dy, dy));
-      cx = (i32(maxX + minX) / 2) | 0;
-      cy = (i32(maxY + minY) / 2) | 0;
-      diag = d2 <= 0 ? 0 : isqrt16(d2);
+/**
+ * Square-spiral point i (shapes 0..8) and its run bookkeeping.
+ * @param {any} ctx
+ * @param {any} i
+ */
+function targetingSquarePoint(ctx, i) {
+  ctx.X[i] = ctx.px;
+  ctx.Y[i] = ctx.py;
+  if (ctx.phase === 0) ctx.X[i] = i32(ctx.X[i] + 0x200);
+  else if (ctx.phase === 1) ctx.Y[i] = i32(ctx.py + 0x200);
+  else if (ctx.phase === 2) ctx.X[i] = i32(ctx.X[i] - 0x200);
+  else if (ctx.phase === 3) ctx.Y[i] = i32(ctx.py - 0x200);
+  ctx.px = ctx.X[i];
+  ctx.py = ctx.Y[i];
+}
+
+/**
+ * Folded-LCG jitter arm B (m in 3..5): two folded draws per axis.
+ * @param {any} ctx
+ * @param {any} i
+ */
+function targetingJitterB(ctx, i) {
+  const { fx, X, Y } = ctx;
+  let s = fx.value;
+  for (let k = 0; k < 3; k += 1) s = lcg(s);
+  const a3 = s;
+  for (let k = 0; k < 3; k += 1) s = lcg(s);
+  let jit = ((a3 << 5) >>> 21) - 0x400;
+  X[i] = Math.imul((s & 0x10000) !== 0 ? 1 : -1, i32(jit + X[i]));
+  for (let k = 0; k < 3; k += 1) s = lcg(s);
+  const b3 = s;
+  for (let k = 0; k < 3; k += 1) s = lcg(s);
+  jit = ((b3 << 5) >>> 21) - 0x400;
+  Y[i] = Math.imul((s & 0x10000) !== 0 ? 1 : -1, i32(jit + Y[i]));
+  fx.value = s;
+}
+
+/**
+ * Folded-LCG jitter arm C (m in 6..8): +-128 on both axes.
+ * @param {any} ctx
+ * @param {any} i
+ */
+function targetingJitterC(ctx, i) {
+  const { fx, X, Y } = ctx;
+  let s = fx.value;
+  for (let k = 0; k < 3; k += 1) s = lcg(s);
+  X[i] = i32((((s >>> 16) & 0xff) - 128) + X[i]);
+  for (let k = 0; k < 3; k += 1) s = lcg(s);
+  Y[i] = i32((((s >>> 16) & 0xff) - 128) + Y[i]);
+  fx.value = s;
+}
+
+/**
+ * Advance the spiral accumulators one point.
+ * @param {any} ctx
+ */
+function targetingAdvance(ctx) {
+  if (ctx.isG2) {
+    const d = BigInt(Math.imul(ctx.r4, 0x6487e));
+    const step = ldiv32(8n << 32n, d);
+    ctx.r7 = smod(i32(step + ctx.r7), 1024);
+    ctx.r4 = i32(ctx.r4 + ((i32(step + (step >>> 31))) >> 1));
+    return;
+  }
+  ctx.runPos += 1;
+  if (ctx.runPos === ctx.runLen) {
+    if ((ctx.phase & 1) !== 0) ctx.runLen += 1;
+    ctx.phase = (ctx.phase + 1) & 3;
+    ctx.runPos = 0;
+  }
+}
+
+/**
+ * Walk points 1..n-1 (spiral point, jitter, bounding box, advance).
+ * @param {any} ctx
+ */
+function targetingWalkPoints(ctx) {
+  const { X, Y, n } = ctx;
+  for (let i = 1; i < n; i += 1) {
+    if (ctx.isG2) targetingG2Point(ctx, i);
+    else targetingSquarePoint(ctx, i);
+    if (ctx.flagB) targetingJitterB(ctx, i);
+    else if (ctx.flagC) targetingJitterC(ctx, i);
+    if (Y[i] <= ctx.minY) ctx.minY = Y[i];
+    if (ctx.maxY < Y[i]) ctx.maxY = Y[i];
+    if (ctx.maxX < X[i]) ctx.maxX = X[i];
+    if (ctx.minX >= X[i]) ctx.minX = X[i];
+    targetingAdvance(ctx);
+  }
+}
+
+/**
+ * Bounding box of the walked points -> centre + diagonal.
+ * @param {any} ctx
+ */
+function targetingCentre(ctx) {
+  const dx = i32(ctx.maxX - ctx.minX);
+  const dy = i32(ctx.maxY - ctx.minY);
+  const d2 = i32(Math.imul(dx, dx) + Math.imul(dy, dy));
+  ctx.cx = (i32(ctx.maxX + ctx.minX) / 2) | 0;
+  ctx.cy = (i32(ctx.maxY + ctx.minY) / 2) | 0;
+  ctx.diag = d2 <= 0 ? 0 : isqrt16(d2);
+}
+
+/**
+ * Centre every point on the walk centre, rescale by shape % 3, and rebuild
+ * the bounding box over the centred points.
+ * @param {any} ctx
+ */
+function targetingRescale(ctx) {
+  const { X, Y, n } = ctx;
+  const mode3 = ctx.shape % 3;
+  const den = BigInt(i32(n << 8));
+  for (let i = 0; i < n; i += 1) {
+    X[i] = i32(X[i] - ctx.cx);
+    Y[i] = i32(Y[i] - ctx.cy);
+    if (mode3 !== 0) {
+      const d2 = i32(Math.imul(X[i], X[i]) + Math.imul(Y[i], Y[i]));
+      const dist = d2 <= 0 ? 0 : isqrt16(d2);
+      const mul = BigInt(mode3 === 1 ? dist : i32(ctx.diag - dist));
+      X[i] = ldiv32(BigInt.asIntN(64, BigInt(X[i]) * mul), den);
+      Y[i] = ldiv32(BigInt.asIntN(64, BigInt(Y[i]) * mul), den);
     }
-    // @0xc1314: centre every point; shape % 3 = 1 / 2 rescale
-    const mode3 = shape % 3;
-    const den = BigInt(i32(n << 8));
-    for (let i = 0; i < n; i += 1) {
-      X[i] = i32(X[i] - cx);
-      Y[i] = i32(Y[i] - cy);
-      if (mode3 !== 0) {
-        const d2 = i32(Math.imul(X[i], X[i]) + Math.imul(Y[i], Y[i]));
-        const dist = d2 <= 0 ? 0 : isqrt16(d2);
-        const mul = BigInt(mode3 === 1 ? dist : i32(diag - dist));
-        X[i] = ldiv32(BigInt.asIntN(64, BigInt(X[i]) * mul), den);
-        Y[i] = ldiv32(BigInt.asIntN(64, BigInt(Y[i]) * mul), den);
-      }
-      if (i === 0) {
-        minX = X[i];
-        maxX = X[i];
-        minY = Y[i];
-        maxY = Y[i];
-      } else {
-        if (maxX < X[i]) maxX = X[i];
-        if (minX >= X[i]) minX = X[i];
-        if (minY >= Y[i]) minY = Y[i];
-        if (Y[i] > maxY) maxY = Y[i];
-      }
+    if (i === 0) {
+      ctx.minX = X[i];
+      ctx.maxX = X[i];
+      ctx.minY = Y[i];
+      ctx.maxY = Y[i];
+    } else {
+      if (ctx.maxX < X[i]) ctx.maxX = X[i];
+      if (ctx.minX >= X[i]) ctx.minX = X[i];
+      if (ctx.minY >= Y[i]) ctx.minY = Y[i];
+      if (Y[i] > ctx.maxY) ctx.maxY = Y[i];
     }
   }
+}
 
-  // @0xc0dc0: the percent seed (a draw per target, 100 for the begin target)
+/**
+ * The percent seed (a draw per target, 100 for the begin target), then the
+ * final layout of the animation slots over the target rectangle.
+ * @param {any} ctx
+ */
+function targetingLayout(ctx) {
+  const { fx, t, n, X, Y } = ctx;
   let pct;
   if (t.b[0] === 1) pct = 100;
   else {
@@ -423,34 +506,34 @@ export function targeting(fx, t, n, seed) {
     const hi = r16(t, 0xe);
     pct = i32(umod(foldedRand(fx), i32(hi + 1 - lo)) + lo);
   }
-  if (n > 0) {
-    const w = i32(maxX + 2 - minX);
-    const h = i32(maxY + 2 - minY);
-    const x1 = r16(t, 4);
-    const y1 = r16(t, 6);
-    const x2 = r16(t, 8);
-    const y2 = r16(t, 10);
-    let acc = 100;
-    for (let i = 0; i < n; i += 1) {
-      const ax = i32(1 - minX + X[i]);
-      const px = sdiv(i32(Math.imul(i32(x2 - x1), ax) + ax), w) - ((i32(x2 - x1) / 2) | 0);
-      const ay = i32(1 - minY + Y[i]);
-      const py = sdiv(i32(Math.imul(i32(y2 - y1), ay) + ay), h) - ((i32(y2 - y1) / 2) | 0);
-      animResetTargetPos(t.anims[i], acc > 99 ? 1 : 0, px, py);
-      acc = i32(acc - Math.imul(100, (acc / 100) | 0) + pct);
-    }
+  if (n <= 0) return;
+  const w = i32(ctx.maxX + 2 - ctx.minX);
+  const h = i32(ctx.maxY + 2 - ctx.minY);
+  const x1 = r16(t, 4);
+  const y1 = r16(t, 6);
+  const x2 = r16(t, 8);
+  const y2 = r16(t, 10);
+  let acc = 100;
+  for (let i = 0; i < n; i += 1) {
+    const ax = i32(1 - ctx.minX + X[i]);
+    const px = sdiv(i32(Math.imul(i32(x2 - x1), ax) + ax), w) - ((i32(x2 - x1) / 2) | 0);
+    const ay = i32(1 - ctx.minY + Y[i]);
+    const py = sdiv(i32(Math.imul(i32(y2 - y1), ay) + ay), h) - ((i32(y2 - y1) / 2) | 0);
+    animResetTargetPos(t.anims[i], acc > 99 ? 1 : 0, px, py);
+    acc = i32(acc - Math.imul(100, (acc / 100) | 0) + pct);
   }
 }
 
 /* ------------------------------------------------------------ Particle */
 
-const s8 = (x) => ((x & 0xff) << 24) >> 24;
+const s8 = /** @param {any} x */ (x) => ((x & 0xff) << 24) >> 24;
 
-/** Particle::CreateFrom(table, callback, user) @0xc1768 over a `ptb2` record:
+/** Particle::CreateFrom(table, callback, user) 0xc1768 over a `ptb2` record:
  *  magic, s8 target count, then per target a 16-byte header (rect, count range,
  *  shape, percent range, skip) and - for every target but the first - the
  *  animation block (kinds, ranges, optional extras). Returns null when the
  *  magic differs. `cb(user, index, x, y, byte1f, alpha)` is the paint callback. */
+/** @param {any} raw @param {any} cb @param {any} user @param {any} fx */
 export function createParticle(raw, cb, user = null, fx = ROP4_FX) {
   const magic = (raw[0] | (raw[1] << 8) | (raw[2] << 16) | (raw[3] << 24)) >>> 0;
   if (magic !== ROP4_PART_MAGIC) return null;
@@ -476,7 +559,7 @@ export function createParticle(raw, cb, user = null, fx = ROP4_FX) {
   }
   w32(p, 0x20, count);
   let o = 5;
-  const u16 = (q) => raw[q] | (raw[q + 1] << 8);
+  const u16 = /** @param {any} q */ (q) => raw[q] | (raw[q + 1] << 8);
   for (let i = 0; i < count; i += 1) {
     const t = p.targets[i];
     const type = i === 0 ? 1 : 2;
@@ -522,10 +605,11 @@ export function createParticle(raw, cb, user = null, fx = ROP4_FX) {
   return p;
 }
 
-/** Particle::ResetTarget @0xc15f0: only when the +0xd flag is set. Marks the
+/** Particle::ResetTarget 0xc15f0: only when the +0xd flag is set. Marks the
  *  object live (+0xc), regenerates the FxUtil table from the seed, draws the
  *  common animation count from target 0's range and re-runs Targeting on every
  *  live target, stopping all animations. */
+/** @param {any} p */
 export function resetTarget(p) {
   if (p.b[0xd] === 0) return;
   const fx = p.fx;
@@ -542,8 +626,9 @@ export function resetTarget(p) {
   }
 }
 
-/** Particle::Process @0xc3010: targets 1 .. count-2 play their animations
+/** Particle::Process 0xc3010: targets 1 .. count-2 play their animations
  *  against the previous target (the last target is only an end marker). */
+/** @param {any} p */
 export function processParticle(p) {
   const n = r32(p, 0x20);
   if (n - 1 <= 0) return;
@@ -556,11 +641,12 @@ export function processParticle(p) {
   }
 }
 
-/** Particle::Paint(x, y) @0xc00c4: for every live animation of targets 1.. (last
+/** Particle::Paint(x, y) 0xc00c4: for every live animation of targets 1.. (last
  *  index first) calls cb(user, index, x, y, target[0x1f], alpha) at the target
  *  rectangle centre + the animation offset; a delayed animation (tick < 0) that
  *  sits exactly on its predecessor is skipped. Clears the +0xd flag after a
  *  callback. */
+/** @param {any} p @param {any} offX @param {any} offY */
 export function paintParticle(p, offX, offY) {
   if (p.b[0xc] === 0) return;
   p.b[0xd] = 1;
@@ -594,20 +680,23 @@ export function paintParticle(p, offX, offY) {
  *  1/1024 turn, result a signed 16.16 value): `trigA(v)` indexes with
  *  (v + 768) & 511 and takes its sign from (v + 1535) & 1023, `trigB(v)` indexes
  *  with v & 511 and takes its sign from (v + 767) & 1023. */
+/** @param {any} v */
 function trigA(v) {
   const sg = ((v + 1535) & 1023) > 511 ? 1 : -1;
   return Math.imul(sg, ROP4_COS1024[256 - Math.abs(((v + 768) & 511) - 256)]);
 }
+/** @param {any} v */
 function trigB(v) {
   const sg = ((v + 767) & 1023) > 511 ? 1 : -1;
   return Math.imul(sg, ROP4_COS1024[256 - Math.abs((v & 511) - 256)]);
 }
 
 /** The wobble rotation + envelope tail shared by every `target[0x1e]` kind
- *  (@0xc25b0-0xc2714). Kind 4 stores (w1, w2) as is; the others rotate the wobble
+ *  (0xc25b0-0xc2714). Kind 4 stores (w1, w2) as is; the others rotate the wobble
  *  into the heading of the slot (atan2 of target - position through the tan
- *  table @0xc2d84-0xc2e84; straight up / down are the special arms @0xc2d44 /
- *  @0xc25ec). Then both offsets are scaled by min((F - |2t - F|)^2, 4F) / 4F. */
+ *  table 0xc2d84-0xc2e84; straight up / down are the special arms 0xc2d44 /
+ *  0xc25ec). Then both offsets are scaled by min((F - |2t - F|)^2, 4F) / 4F. */
+/** @param {any} an @param {any} w1 @param {any} w2 @param {any} tick @param {any} life @param {any} k1e */
 function wobbleTail(an, w1, w2, tick, life, k1e) {
   let ox;
   let oy;
@@ -662,10 +751,12 @@ function wobbleTail(an, w1, w2, tick, life, k1e) {
   w32(an, A.OFFY, sdiv(Math.imul(oy, sq), lim));
 }
 
-/** One spawn of PlayAnimation (@0xc1b70-0xc1f2c): a not-yet-running slot starts
+/** One spawn of PlayAnimation (0xc1b70-0xc1f2c): a not-yet-running slot starts
  *  when the begin target is the type-1 head, or when its own matching slot is
  *  done. Draws the delay / duration / heading from the FxUtil table + LCG. */
-function spawnSlot(fx, t, begin, an, i, speed, half) {
+/** @param {any} ctx */
+function spawnSlot(ctx) {
+  const { t, begin, an, i, speed, half } = ctx;
   if (!begin) return;
   if (an.b[A.DONE] !== 0) return;
   const ba = begin.anims;
@@ -677,65 +768,94 @@ function spawnSlot(fx, t, begin, an, i, speed, half) {
   }
   const dxc = i32((((r16(begin, 8) + r16(begin, 4)) / 2) | 0) - (((r16(t, 8) + r16(t, 4)) / 2) | 0));
   const dyc = i32((((r16(begin, 10) + r16(begin, 6)) / 2) | 0) - (((r16(t, 10) + r16(t, 6)) / 2) | 0));
-  const k1e = t.b[0x1e];
-  let rt;
-  let pack;
-  if (k1e === 0) {
-    rt = fx.table[i & 255];
-    pack = 0;
-  } else {
-    // 32-step "square root" of the constant r8 = 0 (@0xc1c78): the signed
-    // candidate-square test accepts every root whose square wraps to <= 0
-    let acc = 0;
-    for (let k = 0; k < 32; k += 1) {
-      let cand = acc | (0x80000000 >>> k);
-      if (0 < Math.imul(cand, cand)) cand = acc;
-      acc = cand;
-    }
-    const folded = foldedRand(fx);
-    rt = fx.table[i & 255];
-    const g1 = i32(umod(rt, i32(r16(t, 58) + 1 - r16(t, 56))) + r16(t, 56));
-    const g2 = i32(umod(rt, i32(r16(t, 54) + 1 - r16(t, 52))) + r16(t, 52));
-    const lo = i32(sdiv(acc, Math.imul(0x3243f, i32(g1 + g2))) + 2);
-    pack = ((folded << 24) >>> 16) | (lo <= 255 ? lo : 255);
-  }
+  const [rt, pack] = spawnSlotPack(ctx);
   const v1 = i32(umod(rt, i32(r16(t, 0x22) + 1 - r16(t, 0x20))) + r16(t, 0x20));
   const counter = (v1 + ru16(t, 0x3c)) & 0xffff;
   wu16(t, 0x3c, counter);
-  const bb2 = begin.b[2];
-  const rtB = sb >= 0 ? fx.table[sb & 255] : foldedRand(fx);
-  const dur = i32(umod(rtB, i32(begin.b[3] + 1 - bb2)) + bb2);
+  const dur = spawnSlotDuration(ctx, sb, begin);
   const ban = sb >= 0 ? ba[sb] : null;
   const xa = i32(dxc + (ban ? r32(ban, A.TGTX) : 0));
   const ya = i32(dyc + (ban ? r32(ban, A.TGTY) : 0));
+  const angle = spawnSlotAngle(ctx);
+  const delay = sdiv(i32(half + ((counter << 16) >> 16)), speed);
+  animReset({ an, flag: begin.b[0], dur, x: xa, y: ya, pack, angle, delay });
+}
+
+/**
+ * The spawn pack word: kinds with a wobble (k1e !== 0) fold one LCG draw and
+ * derive the low byte from the square-root-of-zero quotient; kind 0 packs 0.
+ * @param {any} ctx
+ * @returns {any}
+ */
+function spawnSlotPack(ctx) {
+  const { fx, t, i } = ctx;
+  if (t.b[0x1e] === 0) return [fx.table[i & 255], 0];
+  // 32-step "square root" of the constant r8 = 0 (0xc1c78): the signed
+  // candidate-square test accepts every root whose square wraps to <= 0
+  let acc = 0;
+  for (let k = 0; k < 32; k += 1) {
+    let cand = acc | (0x80000000 >>> k);
+    if (0 < Math.imul(cand, cand)) cand = acc;
+    acc = cand;
+  }
+  const folded = foldedRand(fx);
+  const rt = fx.table[i & 255];
+  const g1 = i32(umod(rt, i32(r16(t, 58) + 1 - r16(t, 56))) + r16(t, 56));
+  const g2 = i32(umod(rt, i32(r16(t, 54) + 1 - r16(t, 52))) + r16(t, 52));
+  const lo = i32(sdiv(acc, Math.imul(0x3243f, i32(g1 + g2))) + 2);
+  const pack = ((folded << 24) >>> 16) | (lo <= 255 ? lo : 255);
+  return [rt, pack];
+}
+
+/**
+ * Spawn duration drawn from the matching begin slot (or a folded draw).
+ * @param {any} ctx
+ * @param {any} sb
+ * @param {any} begin
+ * @returns {any}
+ */
+function spawnSlotDuration(ctx, sb, begin) {
+  const { fx } = ctx;
+  const bb2 = begin.b[2];
+  const rtB = sb >= 0 ? fx.table[sb & 255] : foldedRand(fx);
+  return i32(umod(rtB, i32(begin.b[3] + 1 - bb2)) + bb2);
+}
+
+/**
+ * Spawn heading drawn from the target's angle range.
+ * @param {any} ctx
+ * @returns {any}
+ */
+function spawnSlotAngle(ctx) {
+  const { fx, t, i } = ctx;
   const s48 = r16(t, 0x30);
   const s50 = r16(t, 0x32);
   const rtT = fx.table[i & 255];
   const v2 = i32(umod(rtT, i32(s50 - s48 + 1)) + s48);
-  let angle;
-  if (v2 === -1) angle = umod(foldedRand(fx), 360);
-  else if (i32(s50 - s48) > 180) angle = umod(i32(umod(rtT, i32(s48 + 361 - s50)) + s50), 360);
-  else angle = i32(v2 - Math.imul(360, sdiv(v2, 360)));
-  const delay = sdiv(i32(half + ((counter << 16) >> 16)), speed);
-  animReset(an, begin.b[0], dur, xa, ya, pack, angle, delay);
+  if (v2 === -1) return umod(foldedRand(fx), 360);
+  if (i32(s50 - s48) > 180) return umod(i32(umod(rtT, i32(s48 + 361 - s50)) + s50), 360);
+  return i32(v2 - Math.imul(360, sdiv(v2, 360)));
 }
 
 /** (|rem(x, 4g) - 2g| - g): the ping-pong wobble of kinds 3 and 5. */
-const pingPong = (x, g) => {
+const pingPong = /** @param {any} x @param {any} g */ (x, g) => {
   let r = i32(Math.imul(-2, g) + smod(x, i32(g << 2)));
   if (r < 0) r = i32(-r);
   return i32(r - g);
 };
 
-/** Wobble components of the trig kinds 1, 2, 4 (@0xc28c4-0xc2b4c). */
+/** Wobble components of the trig kinds 1, 2, 4 (0xc28c4-0xc2b4c). */
+/** @param {any} fx @param {any} t @param {any} i @param {any} v */
 function trigWobble(fx, t, i, v) {
   const g1 = fxGetValue(fx, r16(t, 52), r16(t, 54), i);
   const g2 = fxGetValue(fx, r16(t, 56), r16(t, 58), i);
   return [i32(Math.imul(trigA(v), g1) + 0x7fff) >> 16, i32(Math.imul(trigB(v), g2) + 0x7fff) >> 16];
 }
 
-/** One running slot of PlayAnimation (@0xc1f5c-0xc2714). */
-function runSlot(fx, t, begin, an, i, speed, half) {
+/** One running slot of PlayAnimation (0xc1f5c-0xc2714). */
+/** @param {any} ctx */
+function runSlot(ctx) {
+  const { fx, t, an, i, speed, half } = ctx;
   const rt = fx.table[i & 255];
   const s36 = r16(t, 0x24);
   const s38 = r16(t, 0x26);
@@ -745,40 +865,63 @@ function runSlot(fx, t, begin, an, i, speed, half) {
   const tick = i32(r32(an, A.TICK) + 1);
   w32(an, A.TICK, tick);
   if (tick <= 0) {
-    // ---------------------------------------------------- start delay
-    const d = i32(-r32(an, A.DELAY));
-    const e = i32(tick - r32(an, A.DELAY));
-    const hd = (d + (d >>> 31)) >> 1;
-    switch (t.b[0x1c]) {
-      case 0: animSetOpacity(an, 0, 1, 1); break;
-      case 2: animSetOpacity(an, 100, 1, 1); break;
-      case 1:
-      case 3: {
-        if (begin.b[0] === 1) animSetOpacity(an, 0, i32(d - e), d);
-        else animSetOpacity(an, t.b[0x1c] === 1 ? 0 : 100, e > hd ? i32(d - e) : e, hd);
-        break;
-      }
-      case 4: animSetOpacity(an, 50 * Math.abs(smod(i32(i + e), 4) - 2), 1, 1); break;
-      case 5: {
-        const m = i32(i + e);
-        const rv = m < 0 ? foldedRand(fx) : fx.table[m & 255];
-        animSetOpacity(an, 50 * Math.abs((rv & 3) - 2), 1, 1);
-        break;
-      }
-      default: break;
-    }
+    runSlotDelay(ctx, tick);
     return;
   }
   if (tick > life) {
     animClear(an, true);
     return;
   }
-  // -------------------------------------------------------- easing
   const x0 = r32(an, A.X0);
   const y0 = r32(an, A.Y0);
+  const [num, den] = runSlotEasing(ctx, tick, life);
+  w32(an, A.X, i32(sdiv(Math.imul(i32(r32(an, A.TGTX) - x0), num), den) + x0));
+  w32(an, A.Y, i32(sdiv(Math.imul(i32(r32(an, A.TGTY) - y0), num), den) + y0));
+  runSlotVelocities(ctx, rt, tick, life);
+  runSlotWobble(ctx, tick, life);
+}
+
+/**
+ * Start-delay opacity arm of a running slot (tick <= 0).
+ * @param {any} ctx
+ * @param {any} tick
+ */
+function runSlotDelay(ctx, tick) {
+  const { fx, t, begin, an, i } = ctx;
+  const d = i32(-r32(an, A.DELAY));
+  const e = i32(tick - r32(an, A.DELAY));
+  const hd = (d + (d >>> 31)) >> 1;
+  switch (t.b[0x1c]) {
+    case 0: animSetOpacity(an, 0, 1, 1); break;
+    case 2: animSetOpacity(an, 100, 1, 1); break;
+    case 1:
+    case 3: {
+      if (begin.b[0] === 1) animSetOpacity(an, 0, i32(d - e), d);
+      else animSetOpacity(an, t.b[0x1c] === 1 ? 0 : 100, e > hd ? i32(d - e) : e, hd);
+      break;
+    }
+    case 4: animSetOpacity(an, 50 * Math.abs(smod(i32(i + e), 4) - 2), 1, 1); break;
+    case 5: {
+      const m = i32(i + e);
+      const rv = m < 0 ? foldedRand(fx) : fx.table[m & 255];
+      animSetOpacity(an, 50 * Math.abs((rv & 3) - 2), 1, 1);
+      break;
+    }
+    default: break;
+  }
+}
+
+/**
+ * Easing numerator/denominator of a running slot, by kind byte 0x1d.
+ * @param {any} ctx
+ * @param {any} tick
+ * @param {any} life
+ * @returns {any}
+ */
+function runSlotEasing(ctx, tick, life) {
   let num = 0;
   let den = 0;
-  switch (t.b[0x1d]) {
+  switch (ctx.t.b[0x1d]) {
     case 0: num = tick; den = life; break;
     case 1: num = Math.imul(tick, tick); den = Math.imul(life, life); break;
     case 2:
@@ -813,9 +956,18 @@ function runSlot(fx, t, begin, an, i, speed, half) {
     }
     default: break;
   }
-  w32(an, A.X, i32(sdiv(Math.imul(i32(r32(an, A.TGTX) - x0), num), den) + x0));
-  w32(an, A.Y, i32(sdiv(Math.imul(i32(r32(an, A.TGTY) - y0), num), den) + y0));
-  // -------------------------------------------------------- velocities
+  return [num, den];
+}
+
+/**
+ * Velocity accumulation, pull-target and fade of a running slot.
+ * @param {any} ctx
+ * @param {any} rt
+ * @param {any} tick
+ * @param {any} life
+ */
+function runSlotVelocities(ctx, rt, tick, life) {
+  const { t, an, speed } = ctx;
   const s40 = r16(t, 0x28);
   const vA = i32(umod(rt, i32(r16(t, 0x2a) + 1 - s40)) + s40);
   if (vA !== 0) {
@@ -838,7 +990,16 @@ function runSlot(fx, t, begin, an, i, speed, half) {
   if (shape === 19 || (m9 >= 6 && m9 <= 8)) animPullTarget(an, tick, life);
   const b2 = t.b[2];
   animSetOpacity(an, i32(umod(rt, i32(t.b[3] + 1 - b2)) + b2), tick, life);
-  // -------------------------------------------------------- wobble
+}
+
+/**
+ * Wobble components of a running slot (kinds 0..5), then the shared tail.
+ * @param {any} ctx
+ * @param {any} tick
+ * @param {any} life
+ */
+function runSlotWobble(ctx, tick, life) {
+  const { fx, t, an, i } = ctx;
   const k1e = t.b[0x1e];
   if (k1e === 0) return;
   const b8 = an.b[A.PACK];
@@ -883,18 +1044,19 @@ function runSlot(fx, t, begin, an, i, speed, half) {
   wobbleTail(an, w1, w2, tick, life, k1e);
 }
 
-/** PartTarget::PlayAnimation(begin, speed) @0xc1adc: advances every animation
+/** PartTarget::PlayAnimation(begin, speed) 0xc1adc: advances every animation
  *  slot of `t` one frame (spawn / start delay / eased move / velocities / fade
  *  / wobble / expiry, see spawnSlot + runSlot) and drains the stagger counter
  *  by `speed`. */
+/** @param {any} fx @param {any} t @param {any} begin @param {any} speed */
 export function playAnimation(fx, t, begin, speed) {
   const n = r32(t, 0x18);
   const half = (speed + (speed >>> 31)) >> 1;
   for (let i = 0; i < n; i += 1) {
     const an = t.anims[i];
     if (an.b[A.EXISTS] === 0) continue;
-    if (an.b[A.RUN] !== 0) runSlot(fx, t, begin, an, i, speed, half);
-    else spawnSlot(fx, t, begin, an, i, speed, half);
+    if (an.b[A.RUN] !== 0) runSlot({ fx, t, begin, an, i, speed, half });
+    else spawnSlot({ fx, t, begin, an, i, speed, half });
   }
   // @0xc1f40 reads the counter with ldrsh: a counter past 0x7fff drains to 0
   const left = r16(t, 0x3c) - speed;

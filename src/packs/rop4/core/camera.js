@@ -1,5 +1,6 @@
+// @ts-check
 /** GAME-PACK 4 (RoP4) native Camera machine: geometry, scripted moves, every
- *  screen-effect setter and the per-frame `Camera::ProcCamera @0xa85d8`.
+ *  screen-effect setter and the per-frame `Camera::ProcCamera 0xa85d8`.
  *
  *  Guest authority: `libroomofprey4.arm32` (the native `Camera` object is the
  *  0xf8-byte block `[_cGVar+0x98]`). Every routine below is a transcription of
@@ -14,22 +15,35 @@
  *
  *  Callers supply `env` (host effects the native code reaches through other
  *  objects): `skip` (EventMgr+0x7c5, the fast-forward byte), `rand(lo, hi)`
- *  (UtilMgr::UM_Rand @0xd286c), `moveCenter(flag)` (Cursor::MoveCenter @0x5efb4),
- *  `curScrCheck()` (EventMgr::CurScrCheck @0x88e1c), `vibrate(ms)`
- *  (SoundMgr::Vibrate @0xc969c), `spriteMaxFrame(slot, action, dir)` (state 21).
+ *  (UtilMgr::UM_Rand 0xd286c), `moveCenter(flag)` (Cursor::MoveCenter 0x5efb4),
+ *  `curScrCheck()` (EventMgr::CurScrCheck 0x88e1c), `vibrate(ms)`
+ *  (SoundMgr::Vibrate 0xc969c), `spriteMaxFrame(slot, action, dir)` (state 21).
  */
 
+/**
+ * @param {any} v
+ * @returns {any}
+ */
 const S8 = (v) => ((v & 0xff) ^ 0x80) - 0x80;
+/**
+ * @param {any} v
+ * @returns {any}
+ */
 const S16 = (v) => ((v & 0xffff) ^ 0x8000) - 0x8000;
+/**
+ * @param {any} v
+ * @returns {any}
+ */
 const U8 = (v) => v & 0xff;
 
 /** Native cell map: [name, offset, kind]. Kinds u8/s8/u16/s16/u32. */
+/** @type {any} */
 export const CAM4_CELLS = Object.freeze([
-  ['state', 0x00, 's8'],        // SetCameraState @0xa710c
-  ['frameX', 0x02, 'u16'],      // Scene::InitVar @0xa7a9c
+  ['state', 0x00, 's8'],        // SetCameraState 0xa710c
+  ['frameX', 0x02, 'u16'],      // Scene::InitVar 0xa7a9c
   ['frameY', 0x04, 'u16'],
-  ['frameW', 0x06, 's16'],      // lcdW - 0x28 @0xa7a60
-  ['frameH', 0x08, 's16'],      // lcdH @0xa7a48
+  ['frameW', 0x06, 's16'],      // lcdW - 0x28 0xa7a60
+  ['frameH', 0x08, 's16'],      // lcdH 0xa7a48
   ['viewX', 0x0a, 's16'],       // the room rectangle (DrawMap/DrawMapImg read it)
   ['viewY', 0x0c, 's16'],
   ['viewW', 0x0e, 's16'],
@@ -46,7 +60,7 @@ export const CAM4_CELLS = Object.freeze([
   ['zoomY', 0x24, 's16'],
   ['scrollEnX', 0x26, 'u8'],
   ['scrollEnY', 0x27, 'u8'],
-  ['coverFrame', 0x68, 'u8'],   // DrawMap cover-wipe sprite frame counter (@0xaa5c0-0xaa5d0)
+  ['coverFrame', 0x68, 'u8'],   // DrawMap cover-wipe sprite frame counter (0xaa5c0-0xaa5d0)
   ['spriteFrame2', 0xb0, 'u8'], // DrawMap state-21 sprite frame counter
   ['shakeX', 0xb8, 'u8'],
   ['shakeY', 0xb9, 'u8'],
@@ -66,12 +80,12 @@ export const CAM4_CELLS = Object.freeze([
   ['zoomMoveFlag', 0xc7, 'u8'],
   ['zoomTarget', 0xc8, 'u8'],
   ['radius', 0xca, 's16'],
-  ['mapReverse', 0xcc, 'u8'],   // SetMapReverse @0xa78c8 (op88)
+  ['mapReverse', 0xcc, 'u8'],   // SetMapReverse 0xa78c8 (op88)
   ['flashRadius', 0xce, 's16'],
   ['flashDir', 0xd0, 's8'],
   ['flashSide', 0xd1, 's8'],
   ['spriteFrame', 0xd2, 'u8'],
-  ['fadeDark', 0xd3, 'u8'],     // dark/map-delete latch (SetMapDelete @0xa78d8, fade terminus)
+  ['fadeDark', 0xd3, 'u8'],     // dark/map-delete latch (SetMapDelete 0xa78d8, fade terminus)
   ['toneActive', 0xd4, 'u8'],
   ['toneCur', 0xd6, 's16'],
   ['toneStep', 0xd8, 's8'],
@@ -90,6 +104,10 @@ export const CAM4_CELLS = Object.freeze([
 export const CAM4_BLOCK_SIZE = 0xf8;
 
 /** Serialise the cells into the native 0xf8-byte block (test/audit helper). */
+/**
+ * @param {any} fx
+ * @returns {any}
+ */
 export function camera4ToBlock(fx) {
   const b = new Uint8Array(CAM4_BLOCK_SIZE);
   const dv = new DataView(b.buffer);
@@ -103,6 +121,11 @@ export function camera4ToBlock(fx) {
 }
 
 /** Load a native block into the cell object (inverse of camera4ToBlock). */
+/**
+ * @param {any} fx
+ * @param {any} bytes
+ * @returns {any}
+ */
 export function camera4FromBlock(fx, bytes) {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   for (const [name, off, kind] of CAM4_CELLS) {
@@ -117,10 +140,15 @@ export function camera4FromBlock(fx, bytes) {
 
 // ---------------------------------------------------------------- geometry
 
-/** `Scene::InitVar @0xa7a04` camera half. `lcdW/lcdH` = the graphics size
+/** `Scene::InitVar 0xa7a04` camera half. `lcdW/lcdH` = the graphics size
  *  (`GameImpl::getGraphics()+0x20/+0x24`), `imgW/imgH` = the room photo
- *  (`[map+0xc]` image). The frame is lcdW-0x28 wide (@0xa7a60); the room
+ *  (`[map+0xc]` image). The frame is lcdW-0x28 wide (0xa7a60); the room
  *  rectangle is centred when the photo is narrower and scrolls when wider. */
+/**
+ * @param {any} fx
+ * @param {any} arg1
+ * @returns {any}
+ */
 export function initCameraVar4(fx, { lcdW, lcdH, imgW, imgH }) {
   fx.frameX = 0;
   fx.frameY = 0;
@@ -128,7 +156,7 @@ export function initCameraVar4(fx, { lcdW, lcdH, imgW, imgH }) {
   fx.frameW = S16(lcdW - 0x28);
   fx.maxX = S16(Math.max(0, imgW - fx.frameW));
   fx.maxY = S16(Math.max(0, imgH - fx.frameH));
-  if (imgW > fx.frameW) { // @0xa7b3c arm
+  if (imgW > fx.frameW) { // 0xa7b3c arm
     fx.viewW = fx.frameW;
     fx.scrollEnX = 1;
     fx.curX = S16((imgW >> 1) - (fx.frameW >> 1));
@@ -139,7 +167,7 @@ export function initCameraVar4(fx, { lcdW, lcdH, imgW, imgH }) {
     fx.curX = 0;
     fx.scrollEnX = 0;
   }
-  if (imgH > fx.frameH) { // @0xa7af4 arm
+  if (imgH > fx.frameH) { // 0xa7af4 arm
     fx.viewH = fx.frameH;
     fx.scrollEnY = 1;
     fx.curY = S16((imgH >> 1) - (fx.frameH >> 1));
@@ -150,9 +178,9 @@ export function initCameraVar4(fx, { lcdW, lcdH, imgW, imgH }) {
     fx.curY = 0;
     fx.scrollEnY = 0;
   }
-  fx.fire = 0; // @0xa7b1c
-  fx.fadePct = 0xff; // strb -1 @0xa7b20
-  fx.mapReverse = 0; // @0xa7b24
+  fx.fire = 0; // 0xa7b1c
+  fx.fadePct = 0xff; // strb -1 0xa7b20
+  fx.mapReverse = 0; // 0xa7b24
   fx.fadeDark = 0;
   fx.covered = 0;
   fx.toneActive = 0;
@@ -160,7 +188,12 @@ export function initCameraVar4(fx, { lcdW, lcdH, imgW, imgH }) {
   return fx;
 }
 
-/** `Camera::MoveCameraX @0xa7200`. */
+/** `Camera::MoveCameraX 0xa7200`. */
+/**
+ * @param {any} fx
+ * @param {any} d
+ * @returns {any}
+ */
 export function moveCameraX4(fx, d) {
   if (fx.scrollEnX === 0) return;
   const sum = S16(fx.curX) + S16(d);
@@ -169,7 +202,12 @@ export function moveCameraX4(fx, d) {
   else fx.curX = S16(fx.maxX);
 }
 
-/** `Camera::MoveCameraY @0xa724c`. */
+/** `Camera::MoveCameraY 0xa724c`. */
+/**
+ * @param {any} fx
+ * @param {any} d
+ * @returns {any}
+ */
 export function moveCameraY4(fx, d) {
   if (fx.scrollEnY === 0) return;
   const sum = S16(fx.curY) + S16(d);
@@ -178,22 +216,42 @@ export function moveCameraY4(fx, d) {
   else fx.curY = S16(fx.maxY);
 }
 
-/** `Camera::ReviseCameraX @0xa7360` (returns the clamped s16). */
+/** `Camera::ReviseCameraX 0xa7360` (returns the clamped s16). */
+/**
+ * @param {any} fx
+ * @param {any} x
+ * @param {any} off
+ * @returns {any}
+ */
 export function reviseCameraX4(fx, x, off) {
   const sum = x + off;
   if (sum < 0) return 0;
   return sum <= S16(fx.maxX) ? S16(sum) : S16(fx.maxX);
 }
 
-/** `Camera::ReviseCameraY @0xa7384`. */
+/** `Camera::ReviseCameraY 0xa7384`. */
+/**
+ * @param {any} fx
+ * @param {any} y
+ * @param {any} off
+ * @returns {any}
+ */
 export function reviseCameraY4(fx, y, off) {
   const sum = y + off;
   if (sum < 0) return 0;
   return sum <= S16(fx.maxY) ? S16(sum) : S16(fx.maxY);
 }
 
+/**
+ * @param {any} fx
+ * @param {any} xName
+ * @param {any} yName
+ * @param {any} x
+ * @param {any} y
+ * @returns {any}
+ */
 function setNext(fx, xName, yName, x, y) {
-  // SetNextCameraXY @0xa7120 / SetNextMovingCameraXY @0xa7190: per axis, off ->
+  // SetNextCameraXY 0xa7120 / SetNextMovingCameraXY 0xa7190: per axis, off ->
   // 0, negative -> 0, above max -> max, else the value.
   if (fx.scrollEnX === 0) fx[xName] = 0;
   else if (x < 0) fx[xName] = 0;
@@ -205,32 +263,83 @@ function setNext(fx, xName, yName, x, y) {
   else fx[yName] = S16(fx.maxY);
 }
 
+/**
+ * @param {any} fx
+ * @param {any} x
+ * @param {any} y
+ * @returns {any}
+ */
 export function setNextCameraXY4(fx, x, y) { setNext(fx, 'nextX', 'nextY', S16(x), S16(y)); }
+/**
+ * @param {any} fx
+ * @param {any} x
+ * @param {any} y
+ * @returns {any}
+ */
 export function setNextMovingCameraXY4(fx, x, y) { setNext(fx, 'movX', 'movY', S16(x), S16(y)); }
 
-/** `Camera::SetCameraState @0xa710c`. */
+/** `Camera::SetCameraState 0xa710c`. */
+/**
+ * @param {any} fx
+ * @param {any} s
+ * @returns {any}
+ */
 export function setCameraState4(fx, s) { fx.state = S8(s); }
-/** `Camera::SetCameraEffOff @0xa7114`. */
+/** `Camera::SetCameraEffOff 0xa7114`. */
+/**
+ * @param {any} fx
+ * @returns {any}
+ */
 export function setCameraEffOff4(fx) { fx.effOn = 0; fx.state = 0; }
 
+/**
+ * @param {any} fx
+ * @param {any} x
+ * @param {any} y
+ * @returns {any}
+ */
 export function setSmoothCamera4(fx, x, y) { setCameraState4(fx, 1); setNextCameraXY4(fx, x, y); }
+/**
+ * @param {any} fx
+ * @param {any} x
+ * @param {any} y
+ * @returns {any}
+ */
 export function setSmoothCameraPixel4(fx, x, y) {
   setCameraState4(fx, 1);
-  setNextCameraXY4(fx, S16(x + fx.curX), S16(y + fx.curY)); // @0xa72e8-0xa72f8
+  setNextCameraXY4(fx, S16(x + fx.curX), S16(y + fx.curY)); // 0xa72e8-0xa72f8
 }
+/**
+ * @param {any} fx
+ * @param {any} x
+ * @param {any} y
+ * @returns {any}
+ */
 export function setDirectCamera4(fx, x, y) {
   setCameraState4(fx, 2);
-  fx.nextX = S16(x - fx.curX); // @0xa7328/@0xa7334
+  fx.nextX = S16(x - fx.curX); // 0xa7328/0xa7334
   fx.nextY = S16(y - fx.curY);
 }
+/**
+ * @param {any} fx
+ * @param {any} x
+ * @param {any} y
+ * @returns {any}
+ */
 export function setDirectCameraPixel4(fx, x, y) {
   setCameraState4(fx, 2);
   fx.nextY = S16(y);
   fx.nextX = S16(x);
 }
 
-/** `Camera::MoveGapXY @0xa8428`: one smooth-scroll step of at most
+/** `Camera::MoveGapXY 0xa8428`: one smooth-scroll step of at most
  *  `speedMode` (default 5 when <= 0) pixels per axis. */
+/**
+ * @param {any} fx
+ * @param {any} dx
+ * @param {any} dy
+ * @returns {any}
+ */
 export function moveGapXY4(fx, dx, dy) {
   let step = S8(fx.speedMode);
   if (step <= 0) step = 5;
@@ -245,25 +354,30 @@ export function moveGapXY4(fx, dx, dy) {
   }
 }
 
-/** `Camera::ProcMovingCamera @0xa84e0`. */
+/** `Camera::ProcMovingCamera 0xa84e0`. */
+/**
+ * @param {any} fx
+ * @param {any} env
+ * @returns {any}
+ */
 export function procMovingCamera4(fx, env) {
   if (fx.cursorBusy === 0) return;
   const dx = S16(fx.movX - fx.curX);
   const dy = S16(fx.movY - fx.curY);
-  if (env.skip) { // @0xa8570
+  if (env.skip) { // 0xa8570
     moveCameraX4(fx, dx);
     moveCameraY4(fx, dy);
     env.moveCenter(1);
     fx.cursorBusy = 0;
     env.curScrCheck();
-    if (fx.cursorBusy !== 0) { // @0xa8544
+    if (fx.cursorBusy !== 0) { // 0xa8544
       fx.cursorBusy = 0;
       env.moveCenter(1);
     }
     env.curScrCheck();
     return;
   }
-  if ((dx | dy) === 0) { // @0xa8544
+  if ((dx | dy) === 0) { // 0xa8544
     fx.cursorBusy = 0;
     env.moveCenter(1);
     env.curScrCheck();
@@ -274,7 +388,14 @@ export function procMovingCamera4(fx, env) {
 
 // ----------------------------------------------------------------- setters
 
-/** `Camera::SetEvtDirectCamera @0xa811c`. */
+/** `Camera::SetEvtDirectCamera 0xa811c`. */
+/**
+ * @param {any} fx
+ * @param {any} env
+ * @param {any} x
+ * @param {any} y
+ * @returns {any}
+ */
 export function setEvtDirectCamera4(fx, env, x, y) {
   const tx = reviseCameraX4(fx, x, -(fx.viewW >> 1));
   const ty = reviseCameraY4(fx, y, -(fx.viewH >> 1));
@@ -290,15 +411,24 @@ export function setEvtDirectCamera4(fx, env, x, y) {
   env.moveCenter(1);
 }
 
-/** `Camera::SetEvtSmoothCamera @0xa8250` (`t` = the speed token, `cursorMode`
+/** `Camera::SetEvtSmoothCamera 0xa8250` (`t` = the speed token, `cursorMode`
  *  = the bool arg: the cursor-driven variant arms `cursorBusy`). */
+/**
+ * @param {any} fx
+ * @param {any} env
+ * @param {any} x
+ * @param {any} y
+ * @param {any} t
+ * @param {any} cursorMode
+ * @returns {any}
+ */
 export function setEvtSmoothCamera4(fx, env, x, y, t, cursorMode) {
   const tx = reviseCameraX4(fx, x, -(fx.viewW >> 1));
   const ty = reviseCameraY4(fx, y, -(fx.viewH >> 1));
-  if (env.skip) { // @0xa837c
+  if (env.skip) { // 0xa837c
     moveCameraX4(fx, S16(tx - fx.curX));
     moveCameraY4(fx, S16(ty - fx.curY));
-    if (fx.cursorBusy !== 0) { // @0xa840c
+    if (fx.cursorBusy !== 0) { // 0xa840c
       fx.cursorBusy = 0;
       env.curScrCheck();
     }
@@ -306,9 +436,9 @@ export function setEvtSmoothCamera4(fx, env, x, y, t, cursorMode) {
     return;
   }
   const idx = S8(t) - 2;
-  // @0xa82d0 entry table (idx = t-2, 19 entries): t=2 -> 20 @0xa83d0, 5 -> 10
-  // @0xa83e4, 10 -> 5 @0xa83f8, 20 -> 2 @0xa831c; every other token leaves
-  // speedMode untouched (@0xa8324).
+  // 0xa82d0 entry table (idx = t-2, 19 entries): t=2 -> 20 0xa83d0, 5 -> 10
+  // 0xa83e4, 10 -> 5 0xa83f8, 20 -> 2 0xa831c; every other token leaves
+  // speedMode untouched (0xa8324).
   if (idx === 0) fx.speedMode = 0x14;
   else if (idx === 3) fx.speedMode = 0x0a;
   else if (idx === 8) fx.speedMode = 5;
@@ -322,13 +452,21 @@ export function setEvtSmoothCamera4(fx, env, x, y, t, cursorMode) {
   setNextMovingCameraXY4(fx, tx, ty);
 }
 
-/** `Camera::SetZoomIn @0xa8014`. */
+/** `Camera::SetZoomIn 0xa8014`. */
+/**
+ * @param {any} fx
+ * @param {any} env
+ * @param {any} x
+ * @param {any} y
+ * @param {any} radiusId
+ * @returns {any}
+ */
 export function setZoomIn4(fx, env, x, y, radiusId) {
   fx.zoomX = S16(x);
   fx.zoomY = S16(y);
   const tx = reviseCameraX4(fx, x, -(fx.viewW >> 1));
   const ty = reviseCameraY4(fx, y, -(fx.viewH >> 1));
-  if (env.skip) { // @0xa80d0
+  if (env.skip) { // 0xa80d0
     moveCameraX4(fx, S16(tx - fx.curX));
     moveCameraY4(fx, S16(ty - fx.curY));
     fx.zoomBusy = 1;
@@ -345,7 +483,12 @@ export function setZoomIn4(fx, env, x, y, radiusId) {
   setCameraState4(fx, 9);
 }
 
-/** `Camera::SetRadius @0xa73a8` (the spotlight step per count). */
+/** `Camera::SetRadius 0xa73a8` (the spotlight step per count). */
+/**
+ * @param {any} fx
+ * @param {any} id
+ * @returns {any}
+ */
 export function setRadius4(fx, id) {
   switch (S8(id)) {
     case 2: fx.radius = 0x32; break;
@@ -356,7 +499,13 @@ export function setRadius4(fx, id) {
   }
 }
 
-/** `Camera::SetZoomOut @0xa7434`. */
+/** `Camera::SetZoomOut 0xa7434`. */
+/**
+ * @param {any} fx
+ * @param {any} env
+ * @param {any} id
+ * @returns {any}
+ */
 export function setZoomOut4(fx, env, id) {
   if (env.skip) { fx.zoomBusy = 0; return; }
   setRadius4(fx, id);
@@ -367,7 +516,14 @@ export function setZoomOut4(fx, env, id) {
   fx.effOn = 1;
 }
 
-/** `Camera::SetBlind @0xa749c`. */
+/** `Camera::SetBlind 0xa749c`. */
+/**
+ * @param {any} fx
+ * @param {any} env
+ * @param {any} on
+ * @param {any} t
+ * @returns {any}
+ */
 export function setBlind4(fx, env, on, t) {
   on = on ? 1 : 0;
   t = U8(t);
@@ -383,7 +539,14 @@ export function setBlind4(fx, env, on, t) {
   fx.step = S8(t > 0x14 ? 1 : (t === 0 ? 0 : Math.trunc(20 / t)) & 0xff);
 }
 
-/** `Camera::SetEffFlash @0xa7554`. */
+/** `Camera::SetEffFlash 0xa7554`. */
+/**
+ * @param {any} fx
+ * @param {any} env
+ * @param {any} count
+ * @param {any} mode
+ * @returns {any}
+ */
 export function setEffFlash4(fx, env, count, mode) {
   if (env.skip) return;
   setCameraState4(fx, 3);
@@ -392,7 +555,14 @@ export function setEffFlash4(fx, env, count, mode) {
   fx.count = U8(count);
 }
 
-/** `Camera::SetEffShakeMove @0xa75a8`. */
+/** `Camera::SetEffShakeMove 0xa75a8`. */
+/**
+ * @param {any} fx
+ * @param {any} env
+ * @param {any} axis
+ * @param {any} n
+ * @returns {any}
+ */
 export function setEffShakeMove4(fx, env, axis, n) {
   if (env.skip) return;
   setCameraState4(fx, 0x11);
@@ -402,7 +572,13 @@ export function setEffShakeMove4(fx, env, axis, n) {
   fx.count = U8(6 * U8(n));
 }
 
-/** `Camera::SetEffShake @0xa81f8`. */
+/** `Camera::SetEffShake 0xa81f8`. */
+/**
+ * @param {any} fx
+ * @param {any} env
+ * @param {any} n
+ * @returns {any}
+ */
 export function setEffShake4(fx, env, n) {
   if (env.skip) return;
   setCameraState4(fx, 4);
@@ -411,7 +587,16 @@ export function setEffShake4(fx, env, n) {
   fx.effOn = 1;
 }
 
-/** `Camera::SetFadeInOut @0xa7608`. */
+/** `Camera::SetFadeInOut 0xa7608`. */
+/**
+ * @param {any} fx
+ * @param {any} env
+ * @param {any} dirIn
+ * @param {any} colorSel
+ * @param {any} dur
+ * @param {any} stop
+ * @returns {any}
+ */
 export function setFadeInOut4(fx, env, dirIn, colorSel, dur, stop) {
   dirIn = dirIn ? 1 : 0;
   fx.fadeDir = dirIn;
@@ -422,12 +607,18 @@ export function setFadeInOut4(fx, env, dirIn, colorSel, dur, stop) {
   fx.fadeColor = (colorSel === 0 ? 0xff000000 : 0xffffffff) >>> 0;
   fx.effOn = 1;
   fx.count = U8(dur);
-  const q = dur === 0 ? 0 : Math.trunc(100 / S8(dur)); // __divsi3 @0xe09dc (b==0 guard)
+  const q = dur === 0 ? 0 : Math.trunc(100 / S8(dur)); // __divsi3 0xe09dc (b==0 guard)
   fx.fadeRate = S8(dirIn ? -q : q);
   fx.fadeStop = S8(stop);
 }
 
-/** `Camera::SetMapDelete @0xa78d8` (op90): the dark/colour latch. */
+/** `Camera::SetMapDelete 0xa78d8` (op90): the dark/colour latch. */
+/**
+ * @param {any} fx
+ * @param {any} flag
+ * @param {any} color
+ * @returns {any}
+ */
 export function setMapDelete4(fx, flag, color) {
   flag = flag ? 1 : 0;
   if (fx.fadeDark === flag) return;
@@ -435,15 +626,25 @@ export function setMapDelete4(fx, flag, color) {
   fx.fadeDark = flag;
 }
 
-/** `Camera::SetMapReverse @0xa78c8` (op88). */
+/** `Camera::SetMapReverse 0xa78c8` (op88). */
+/**
+ * @param {any} fx
+ * @param {any} flag
+ * @returns {any}
+ */
 export function setMapReverse4(fx, flag) {
   flag = flag ? 1 : 0;
   if (fx.mapReverse !== flag) fx.mapReverse = flag;
 }
 
-/** `Camera::SetToneAlpha @0xa76c8` (op103). */
-export function setToneAlpha4(fx, env, on, color, target, blend, dur) {
-  on = on ? 1 : 0;
+/** `Camera::SetToneAlpha 0xa76c8` (op103). */
+/**
+ * @param {any[]} args
+ * @returns {any}
+ */
+export function setToneAlpha4(...args) {
+  const [fx, env, onRaw, color, target, blend, dur] = args;
+  const on = onRaw ? 1 : 0;
   if (env.skip) {
     fx.toneBlend = U8(blend);
     fx.toneActive = on;
@@ -470,7 +671,15 @@ export function setToneAlpha4(fx, env, on, color, target, blend, dur) {
   fx.toneStep = S8(step);
 }
 
-/** `Camera::ChangeToneAlpha @0xa77b0` (op87; zero corpus sites). */
+/** `Camera::ChangeToneAlpha 0xa77b0` (op87; zero corpus sites). */
+/**
+ * @param {any} fx
+ * @param {any} env
+ * @param {any} from
+ * @param {any} to
+ * @param {any} dur
+ * @returns {any}
+ */
 export function changeToneAlpha4(fx, env, from, to, dur) {
   if (env.skip) { fx.toneCur = S16(to); fx.toneActive = 1; return; }
   fx.toneActive = 1;
@@ -484,7 +693,13 @@ export function changeToneAlpha4(fx, env, from, to, dur) {
   fx.toneStep = S8(step);
 }
 
-/** `Camera::SetCircleOnOff @0xa783c` (op84; zero corpus sites). */
+/** `Camera::SetCircleOnOff 0xa783c` (op84; zero corpus sites). */
+/**
+ * @param {any} fx
+ * @param {any} env
+ * @param {any} on
+ * @returns {any}
+ */
 export function setCircleOnOff4(fx, env, on) {
   on = on ? 1 : 0;
   if (on === 0) fx.covered = 0;
@@ -501,15 +716,27 @@ export function setCircleOnOff4(fx, env, on) {
   }
 }
 
-/** `Camera::SetFlashLight @0xa78fc` (op7; also clears EventMgr+8 on the
+/** `Camera::SetFlashLight 0xa78fc` (op7; also clears EventMgr+8 on the
  *  native side, a host cell). */
+/**
+ * @param {any} fx
+ * @param {any} on
+ * @returns {any}
+ */
 export function setFlashLight4(fx, on) {
   fx.flashLight = U8(on ? 1 : 0);
   fx.flashRadius = 0x3c;
 }
 
-/** `Camera::SetFlashLightZoom @0xa7928` (zero corpus sites): `shrink`
+/** `Camera::SetFlashLightZoom 0xa7928` (zero corpus sites): `shrink`
  *  = the bool arg (nonzero -> the spotlight shrinks by 20/dur per frame). */
+/**
+ * @param {any} fx
+ * @param {any} env
+ * @param {any} shrink
+ * @param {any} dur
+ * @returns {any}
+ */
 export function setFlashLightZoom4(fx, env, shrink, dur) {
   fx.flashLight = 1;
   if (env.skip) { fx.flashRadius = shrink ? 0x28 : 0x3c; return; }
@@ -520,28 +747,41 @@ export function setFlashLightZoom4(fx, env, shrink, dur) {
   setCameraState4(fx, 0xe);
 }
 
-/** `Camera::SetFireEffect @0xa79bc`. */
+/** `Camera::SetFireEffect 0xa79bc`. */
+/**
+ * @param {any} fx
+ * @param {any} on
+ * @returns {any}
+ */
 export function setFireEffect4(fx, on) { fx.fire = U8(on ? 1 : 0); }
 
-/** `Camera::SetEffCoverIn @0xa7d64` / `SetEffCoverOut @0xa7e14` (op89): the
+/** `Camera::SetEffCoverIn 0xa7d64` / `SetEffCoverOut 0xa7e14` (op89): the
  *  wipe slot `[cam+0x28]` (def 0x5f8 / img 0x5d4) is loaded by the host. */
+/**
+ * @param {any} fx
+ * @param {any} env
+ * @param {any} out
+ * @param {any} kind
+ * @param {any} count
+ * @returns {any}
+ */
 export function setEffCover4(fx, env, out, kind, count) {
   if (!out) {
     fx.covered = 0;
     if (env.skip) return;
-    env.loadCoverSprite?.(); // SP_LoadSpriteRes(+0x28, def 0x5f8, img 0x5d4) @0xa7db8
+    env.loadCoverSprite?.(); // SP_LoadSpriteRes(+0x28, def 0x5f8, img 0x5d4) 0xa7db8
     setCameraState4(fx, 6);
     fx.effOn = 1;
   } else {
     if (env.skip) { fx.covered = 1; return; }
-    env.loadCoverSprite?.(); // @0xa7e68
+    env.loadCoverSprite?.(); // 0xa7e68
     setCameraState4(fx, 5);
     fx.effOn = 1;
   }
   fx.zoomPhase = 0;
   fx.count = U8(count);
   fx.kind = U8(kind);
-  // @0xa7de0-0xa7e08: step = (kind > 1 ? viewW : viewH) / count (__divsi3)
+  // 0xa7de0-0xa7e08: step = (kind > 1 ? viewW : viewH) / count (__divsi3)
   const n = U8(count);
   const q = n === 0 ? 0 : Math.trunc((U8(kind) > 1 ? fx.viewW : fx.viewH) / n);
   fx.step = S8(q & 0xff);
@@ -549,192 +789,291 @@ export function setEffCover4(fx, env, out, kind, count) {
 
 // ----------------------------------------------------------- ProcCamera
 
-/** One `Camera::ProcCamera @0xa85d8` pass. */
+/**
+ * @param {any} st
+ * @returns {any}
+ */
+function procCamSmooth(st) {
+  const { fx, env, skip } = st;
+  const dx = S16(fx.nextX - fx.curX);
+  const dy = S16(fx.nextY - fx.curY);
+  if (skip) {
+    moveCameraX4(fx, dx);
+    moveCameraY4(fx, dy);
+    env.moveCenter(1);
+    if (fx.cursorBusy !== 0) { fx.cursorBusy = 0; env.curScrCheck(); }
+  } else if ((dx | dy) !== 0) {
+    moveGapXY4(fx, dx, dy);
+    return;
+  }
+  if (fx.effOn !== 0) { fx.effOn = 0; env.moveCenter(1); }
+  if (fx.cursorBusy !== 0) { fx.cursorBusy = 0; env.curScrCheck(); }
+  setCameraState4(fx, 0);
+}
+
+/**
+ * @param {any} st
+ * @returns {any}
+ */
+function procCamDirect(st) {
+  const { fx, env } = st;
+  moveCameraX4(fx, fx.nextX);
+  moveCameraY4(fx, fx.nextY);
+  if (fx.effOn !== 0) { fx.effOn = 0; env.moveCenter(1); }
+  setCameraState4(fx, 0);
+}
+
+/**
+ * @param {any} st
+ * @returns {any}
+ */
+function procCamCountdown(st) {
+  const { fx, env, skip, state } = st;
+  if (skip) fx.count = 0xff;
+  else {
+    const c = S8(fx.count);
+    fx.count = U8(fx.count - 1);
+    if (c > 0) return;
+  }
+  if (state === 6 || state === 8) fx.covered = 0;
+  if (state === 5 || state === 7) fx.covered = 1;
+  setCameraEffOff4(fx);
+  env.freeCoverSprite?.();
+}
+
+/**
+ * @param {any} st
+ * @returns {any}
+ */
+function procCamShake(st) {
+  const { fx, env, skip } = st;
+  if (skip) fx.count = 0;
+  fx.shakeX = U8(env.rand(-5, 5));
+  fx.shakeY = U8(env.rand(-5, 5));
+  const c = S8(fx.count);
+  fx.count = U8(fx.count - 1);
+  if (c > 0) return;
+  fx.shakeY = 0; fx.shakeX = 0;
+  setCameraEffOff4(fx);
+}
+
+/**
+ * @param {any} st
+ * @returns {any}
+ */
+function procCamZoomIn(st) {
+  const { fx, env, skip } = st;
+  if (skip) {
+    moveCameraX4(fx, fx.nextX);
+    moveCameraY4(fx, fx.nextY);
+    fx.phase = 2;
+  }
+  if (S8(fx.count) > 0) {
+    fx.count = U8(fx.count - 1);
+    if (fx.count === 0) {
+      fx.count = S8(fx.phase) === 0 ? fx.zoomMoveFlag : 2;
+      if (S8(fx.phase) <= 1) fx.phase = U8(fx.phase + 1);
+    }
+  }
+  const p = S8(fx.phase);
+  if (p === 0) {
+    moveCameraX4(fx, fx.nextX);
+    moveCameraY4(fx, fx.nextY);
+    fx.nextY = 0; fx.nextX = 0;
+    return;
+  }
+  if (p !== 2) return;
+  if (fx.effOn === 0) return;
+  fx.zoomBusy = 1;
+  env.moveCenter(1);
+  setCameraEffOff4(fx);
+}
+
+/**
+ * @param {any} st
+ * @returns {any}
+ */
+function procCamZoomOut(st) {
+  const { fx, skip } = st;
+  let cur;
+  let tgt;
+  if (skip) { fx.count = fx.zoomTarget; cur = S8(fx.zoomTarget); tgt = cur; }
+  else { cur = S8(fx.count); tgt = S8(fx.zoomTarget); }
+  if (tgt > cur) { fx.count = U8(cur + 1); cur = S8(fx.count); }
+  if (cur !== tgt) return;
+  fx.zoomBusy = 0;
+  setCameraEffOff4(fx);
+}
+
+/**
+ * @param {any} st
+ * @returns {any}
+ */
+function procCamCircleOn(st) {
+  const { fx, skip } = st;
+  const cnt = skip ? fx.count : fx.zoomPhase;
+  if (skip) fx.zoomPhase = fx.count;
+  if (S8(fx.count) > S8(cnt)) { fx.zoomPhase = U8(cnt + 1); return; }
+  fx.covered = 1;
+  setCameraEffOff4(fx);
+}
+
+/**
+ * @param {any} st
+ * @returns {any}
+ */
+function procCamCircleOff(st) {
+  const { fx, skip } = st;
+  if (skip) fx.count = 0;
+  if (S8(fx.count) > 0) { fx.count = U8(fx.count - 1); return; }
+  setCameraEffOff4(fx);
+}
+
+/**
+ * @param {any} st
+ * @returns {any}
+ */
+function procCamFade(st) {
+  const { fx, skip } = st;
+  let pct;
+  if (!skip) pct = fx.fadePct;
+  else { pct = S8(fx.fadeRate) > 0 ? 100 : 0; fx.fadePct = pct; }
+  pct = U8(pct + U8(fx.fadeRate));
+  fx.fadePct = pct;
+  if (S8(pct) > 99) {
+    fx.fadePct = 100; fx.fadeRate = 0;
+  } else if (S8(fx.fadeStop) > S8(pct)) {
+    fx.fadePct = 0; fx.fadeRate = 0;
+  } else if (S8(fx.fadeRate) !== 0) {
+    return;
+  }
+  fx.fadeDark = fx.fadeDir !== 0 ? 1 : 0;
+  setCameraEffOff4(fx);
+}
+
+/**
+ * @param {any} st
+ * @returns {any}
+ */
+function procCamFlash(st) {
+  const { fx, skip } = st;
+  if (skip) fx.count = 0;
+  if (S8(fx.count) > 0) fx.count = U8(fx.count - 1);
+  else {
+    fx.flashRadius = S8(fx.flashDir) < 0 ? 0x28 : 0x3c;
+    setCameraEffOff4(fx);
+  }
+  let r = S16(fx.flashRadius + S8(fx.flashDir));
+  if (S8(fx.flashDir) < 0) { if (r < 0x28) r = 0x28; } else if (r >= 0x3c) r = 0x3c;
+  fx.flashRadius = r;
+}
+
+/**
+ * @param {any} st
+ * @returns {any}
+ */
+function toneWalkTail(st) {
+  const { fx } = st;
+  fx.toneCur = S16(fx.toneCur + S8(fx.toneStep));
+  if (S8(fx.toneStep) >= 0) {
+    if (U8(fx.toneStep) === 0) return;
+    if (S8(fx.toneTarget) >= fx.toneCur) return;
+    fx.toneCur = S16(S8(fx.toneTarget));
+  } else if (fx.toneCur < 0) fx.toneCur = 0;
+}
+
+/**
+ * @param {any} st
+ * @returns {any}
+ */
+function procCamToneWalk(st) {
+  const { fx, skip } = st;
+  if (skip) fx.count = 0;
+  if (S8(fx.count) > 0) fx.count = U8(fx.count - 1);
+  else {
+    if (S8(fx.toneStep) >= 0) fx.toneCur = S16(fx.toneTarget);
+    else { fx.toneActive = 0; fx.toneCur = 0; }
+    setCameraEffOff4(fx);
+  }
+  toneWalkTail(st);
+}
+
+/**
+ * @param {any} st
+ * @returns {any}
+ */
+function procCamToneChange(st) {
+  const { fx, skip } = st;
+  if (skip) fx.count = 0;
+  if (S8(fx.count) > 0) fx.count = U8(fx.count - 1);
+  else {
+    fx.toneCur = S16(S8(fx.toneTarget));
+    setCameraEffOff4(fx);
+  }
+  fx.toneCur = S16(fx.toneCur + S8(fx.toneStep));
+  if (S8(fx.toneStep) >= 0) {
+    if (U8(fx.toneStep) === 0) return;
+    if (S8(fx.toneTarget) >= fx.toneCur) return;
+    fx.toneCur = S16(S8(fx.toneTarget));
+  } else {
+    if (S8(fx.toneTarget) <= fx.toneCur) return;
+    fx.toneCur = S16(S8(fx.toneTarget));
+  }
+}
+
+/**
+ * @param {any} st
+ * @returns {any}
+ */
+function procCamShakeMove(st) {
+  const { fx, skip } = st;
+  if (skip) fx.count = 0;
+  const pattern = SHAKE_PATTERN[S8(fx.zoomPhase)] ?? 0;
+  if (S8(fx.axis) !== 0) fx.shakeX = pattern & 0xff;
+  else fx.shakeY = pattern & 0xff;
+  fx.zoomPhase = U8(fx.zoomPhase + 1);
+  if (S8(U8(fx.zoomPhase)) > 11) fx.zoomPhase = 0;
+  const c = S8(fx.count);
+  fx.count = U8(fx.count - 1);
+  if (c > 0) return;
+  fx.shakeY = 0; fx.shakeX = 0;
+  setCameraEffOff4(fx);
+}
+
+/** Frozen per-state dispatch for `Camera::ProcCamera` (18..20 and out-of-table states pop). */
+const PROC_CAM_DISPATCH = /** @type {any} */ (Object.freeze({
+  1: procCamSmooth,
+  2: procCamDirect,
+  3: procCamCountdown,
+  4: procCamShake,
+  5: procCamCountdown,
+  6: procCamCountdown,
+  7: procCamCountdown,
+  8: procCamCountdown,
+  9: procCamZoomIn,
+  10: procCamZoomOut,
+  11: procCamCircleOn,
+  12: procCamCircleOff,
+  13: procCamFade,
+  14: procCamFlash,
+  15: procCamToneWalk,
+  16: procCamToneChange,
+  17: procCamShakeMove,
+}));
+
+/** One `Camera::ProcCamera 0xa85d8` pass. */
+/**
+ * @param {any} fx
+ * @param {any} env
+ * @returns {any}
+ */
 export function procCamera4(fx, env) {
   const state = S8(fx.state);
   if (state === 0) return;
   const skip = !!env.skip;
-  switch (state) {
-    case 1: { // smooth move @0xa8b5c
-      const dx = S16(fx.nextX - fx.curX);
-      const dy = S16(fx.nextY - fx.curY);
-      if (skip) {
-        moveCameraX4(fx, dx);
-        moveCameraY4(fx, dy);
-        env.moveCenter(1);
-        if (fx.cursorBusy !== 0) { fx.cursorBusy = 0; env.curScrCheck(); }
-      } else if ((dx | dy) !== 0) {
-        moveGapXY4(fx, dx, dy);
-        return;
-      }
-      if (fx.effOn !== 0) { fx.effOn = 0; env.moveCenter(1); }
-      if (fx.cursorBusy !== 0) { fx.cursorBusy = 0; env.curScrCheck(); }
-      setCameraState4(fx, 0);
-      return;
-    }
-    case 2: { // direct move @0xa8b10
-      moveCameraX4(fx, fx.nextX);
-      moveCameraY4(fx, fx.nextY);
-      if (fx.effOn !== 0) { fx.effOn = 0; env.moveCenter(1); }
-      setCameraState4(fx, 0);
-      return;
-    }
-    case 3: case 5: case 6: case 7: case 8: { // countdown @0xa8950
-      if (skip) fx.count = 0xff;
-      else {
-        const c = S8(fx.count);
-        fx.count = U8(fx.count - 1);
-        if (c > 0) return;
-      }
-      if (state === 6 || state === 8) fx.covered = 0;
-      if (state === 5 || state === 7) fx.covered = 1;
-      setCameraEffOff4(fx);
-      env.freeCoverSprite?.();
-      return;
-    }
-    case 4: { // shake @0xa890c
-      if (skip) fx.count = 0;
-      fx.shakeX = U8(env.rand(-5, 5));
-      fx.shakeY = U8(env.rand(-5, 5));
-      const c = S8(fx.count);
-      fx.count = U8(fx.count - 1);
-      if (c > 0) return;
-      fx.shakeY = 0; fx.shakeX = 0;
-      setCameraEffOff4(fx);
-      return;
-    }
-    case 9: { // zoom-in walk @0xa8bd4
-      if (skip) { // @0xa8e48
-        moveCameraX4(fx, fx.nextX);
-        moveCameraY4(fx, fx.nextY);
-        fx.phase = 2;
-      }
-      if (S8(fx.count) > 0) { // @0xa8bec
-        fx.count = U8(fx.count - 1);
-        if (fx.count === 0) { // @0xa8c10
-          fx.count = S8(fx.phase) === 0 ? fx.zoomMoveFlag : 2;
-          if (S8(fx.phase) <= 1) fx.phase = U8(fx.phase + 1); // cmp #0x1000000; addle
-        }
-      }
-      const p = S8(fx.phase);
-      if (p === 0) { // @0xa8c4c: apply the pending delta once
-        moveCameraX4(fx, fx.nextX);
-        moveCameraY4(fx, fx.nextY);
-        fx.nextY = 0; fx.nextX = 0;
-        return;
-      }
-      if (p !== 2) return; // @0xa8d98
-      if (fx.effOn === 0) return;
-      fx.zoomBusy = 1;
-      env.moveCenter(1);
-      setCameraEffOff4(fx);
-      return;
-    }
-    case 10: { // zoom-out ramp @0xa8a30
-      let cur; let tgt;
-      if (skip) { fx.count = fx.zoomTarget; cur = S8(fx.zoomTarget); tgt = cur; }
-      else { cur = S8(fx.count); tgt = S8(fx.zoomTarget); }
-      if (tgt > cur) { fx.count = U8(cur + 1); cur = S8(fx.count); }
-      if (cur !== tgt) return;
-      fx.zoomBusy = 0;
-      setCameraEffOff4(fx);
-      return;
-    }
-    case 11: { // @0xa8854 (circle on)
-      let cnt = skip ? fx.count : fx.zoomPhase;
-      if (skip) fx.zoomPhase = fx.count;
-      if (S8(fx.count) > S8(cnt)) { fx.zoomPhase = U8(cnt + 1); return; }
-      fx.covered = 1;
-      setCameraEffOff4(fx);
-      return;
-    }
-    case 12: { // @0xa8818 (circle off)
-      if (skip) fx.count = 0;
-      if (S8(fx.count) > 0) { fx.count = U8(fx.count - 1); return; }
-      setCameraEffOff4(fx);
-      return;
-    }
-    case 13: { // fade @0xa8a8c
-      let pct;
-      if (!skip) pct = fx.fadePct;
-      else { pct = S8(fx.fadeRate) > 0 ? 100 : 0; fx.fadePct = pct; }
-      pct = U8(pct + U8(fx.fadeRate));
-      fx.fadePct = pct;
-      if (S8(pct) > 99) {
-        fx.fadePct = 100; fx.fadeRate = 0;
-      } else if (S8(fx.fadeStop) > S8(pct)) {
-        fx.fadePct = 0; fx.fadeRate = 0;
-      } else if (S8(fx.fadeRate) !== 0) {
-        return;
-      }
-      fx.fadeDark = fx.fadeDir !== 0 ? 1 : 0;
-      setCameraEffOff4(fx);
-      return;
-    }
-    case 14: { // flash-light zoom @0xa8890
-      if (skip) fx.count = 0;
-      if (S8(fx.count) > 0) fx.count = U8(fx.count - 1); // @0xa8d44 -> @0xa88d0
-      else {
-        fx.flashRadius = S8(fx.flashDir) < 0 ? 0x28 : 0x3c; // @0xa88b0
-        setCameraEffOff4(fx);
-      }
-      let r = S16(fx.flashRadius + S8(fx.flashDir)); // @0xa88d0
-      if (S8(fx.flashDir) < 0) { if (r < 0x28) r = 0x28; } else if (r >= 0x3c) r = 0x3c;
-      fx.flashRadius = r;
-      return;
-    }
-    case 15: { // tone walk @0xa89b4
-      if (skip) fx.count = 0;
-      if (S8(fx.count) > 0) fx.count = U8(fx.count - 1); // @0xa8d7c -> @0xa89f8
-      else { // @0xa89d4: exhaustion snap
-        if (S8(fx.toneStep) >= 0) fx.toneCur = S16(fx.toneTarget);
-        else { fx.toneActive = 0; fx.toneCur = 0; }
-        setCameraEffOff4(fx);
-      }
-      fx.toneCur = S16(fx.toneCur + S8(fx.toneStep)); // @0xa89f8
-      if (S8(fx.toneStep) >= 0) { // @0xa87f4
-        if (U8(fx.toneStep) === 0) return;
-        if (S8(fx.toneTarget) >= fx.toneCur) return;
-        fx.toneCur = S16(S8(fx.toneTarget));
-      } else if (fx.toneCur < 0) fx.toneCur = 0; // @0xa8a1c
-      return;
-    }
-    case 16: { // tone change walk @0xa87a0
-      if (skip) fx.count = 0;
-      if (S8(fx.count) > 0) fx.count = U8(fx.count - 1); // @0xa8d60 -> @0xa87d0
-      else { // @0xa87c0
-        fx.toneCur = S16(S8(fx.toneTarget));
-        setCameraEffOff4(fx);
-      }
-      fx.toneCur = S16(fx.toneCur + S8(fx.toneStep)); // @0xa87d0
-      if (S8(fx.toneStep) >= 0) { // @0xa87f4
-        if (U8(fx.toneStep) === 0) return;
-        if (S8(fx.toneTarget) >= fx.toneCur) return;
-        fx.toneCur = S16(S8(fx.toneTarget));
-      } else { // @0xa8ecc
-        if (S8(fx.toneTarget) <= fx.toneCur) return;
-        fx.toneCur = S16(S8(fx.toneTarget));
-      }
-      return;
-    }
-    case 17: { // shake-move @0xa8714
-      if (skip) fx.count = 0;
-      const pattern = SHAKE_PATTERN[S8(fx.zoomPhase)] ?? 0;
-      if (S8(fx.axis) !== 0) fx.shakeX = pattern & 0xff;
-      else fx.shakeY = pattern & 0xff;
-      fx.zoomPhase = U8(fx.zoomPhase + 1);
-      if (S8(U8(fx.zoomPhase)) > 11) fx.zoomPhase = 0;
-      const c = S8(fx.count);
-      fx.count = U8(fx.count - 1);
-      if (c > 0) return;
-      fx.shakeY = 0; fx.shakeX = 0;
-      setCameraEffOff4(fx);
-      break;
-    }
-    default:
-      break; // 18..20 and out-of-table: @0xa8684 pop
-  }
+  const handler = PROC_CAM_DISPATCH[state];
+  if (handler) handler({ fx, env, skip, state });
 }
 
-/** The `@0xe6c68` shake-move pattern (12 s8). */
+/** The `0xe6c68` shake-move pattern (12 s8). */
 export const SHAKE_PATTERN = Object.freeze([-3, -6, -14, -7, -3, 0, 3, 6, 14, 7, 3, 0]);

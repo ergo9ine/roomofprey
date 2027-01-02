@@ -1,5 +1,6 @@
+// @ts-check
 /**
- * MiniGame body 10: the combination lock (MiniGame_Lock* @0xaccfc-0xafdb4, touch arm @0xb1d9c).
+ * MiniGame body 10: the combination lock (MiniGame_Lock* 0xaccfc-0xafdb4, touch arm 0xb1d9c).
  * State: +0x198 phase (0 boot, 1 play, 2 won, 3 dead), +0x199 ones wheel 0..9, +0x19a spin sprite (-1 none, 0 up,
  * 1 down), +0x19b turn sprite (-1 none, 0 L, 1 R), +0x19c step counter, +0x19d decode flag, +0x19e started flag,
  * +0x19f group index, +0x1a0 group count, +0x1a1+3i the groups {letter, tens, ones}, +0x1b0 / +0x1f8 spin
@@ -12,9 +13,18 @@ import { applyRoP4Patch } from '../patches/policy.js';
 const SPIN = 0x1b0; // + 0x48 * k, frame at +0x40
 const TURN = 0x240;
 
+/**
+ * @param {any} v
+ * @returns {any}
+ */
 const tdiv10 = (v) => Math.trunc(v / 10);
 
-/** MiniGame_LockSetPassword @0xae1f4. */
+/** MiniGame_LockSetPassword 0xae1f4. */
+/**
+ * @param {any} mg
+ * @param {any} str
+ * @returns {any}
+ */
 export function setPassword(mg, str) {
   const m = mg.m;
   const bytes = typeof str === 'string' ? Array.from(str, (c) => c.charCodeAt(0) & 0xff) : Array.from(str ?? []);
@@ -30,7 +40,12 @@ export function setPassword(mg, str) {
   }
 }
 
-/** MiniGame_LockInitialize @0xae2a8. */
+/** MiniGame_LockInitialize 0xae2a8. */
+/**
+ * @param {any} mg
+ * @param {any} str
+ * @returns {any}
+ */
 export function initialize(mg, str) {
   const m = mg.m;
   m.w8(0x19b, 0xff); m.w8(0x199, 0); m.w8(0x19a, 0xff); m.w8(0x19c, 0); m.w8(0x19f, 0); m.w8(0x198, 0);
@@ -42,7 +57,11 @@ export function initialize(mg, str) {
   setPassword(mg, str);
 }
 
-/** MiniGame_LockFinalize @0xadff4. */
+/** MiniGame_LockFinalize 0xadff4. */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
 export function finalize(mg) {
   mg.spFreeAll(SPIN);
   mg.spFreeAll(TURN);
@@ -50,7 +69,11 @@ export function finalize(mg) {
   mg.spFreeAll(TURN + 0x48);
 }
 
-/** MiniGame_LockDecoding @0xaccfc. */
+/** MiniGame_LockDecoding 0xaccfc. */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
 export function decoding(mg) {
   const m = mg.m;
   m.w8(0x19e, 1);
@@ -62,6 +85,10 @@ export function decoding(mg) {
   const d2 = m.s8(0x1a3 + g3);
   const fail = () => { m.w8(0x19d, 0); };
   const reset = () => { m.w8(0x19e, 0); m.w8(0x19c, 0); m.w8(0x19f, 0); m.w8(0x19d, 0); };
+  /**
+   * @param {any} want
+   * @returns {any}
+   */
   const check = (want) => {
     if (want === 'L') { if (m.s8(0x19a) !== 0) return reset(); } else if (m.u8(0x19a) !== 1) return reset();
     const cnt = m.s8(0x19c);
@@ -82,7 +109,12 @@ export function decoding(mg) {
   else fail();
 }
 
-/** MiniGame_LockKeyProc @0xad0a4. */
+/** MiniGame_LockKeyProc 0xad0a4. */
+/**
+ * @param {any} mg
+ * @param {any} key
+ * @returns {any}
+ */
 export function keyProc(mg, key) {
   const m = mg.m;
   const env = mg.env;
@@ -135,7 +167,11 @@ export function keyProc(mg, key) {
   }
 }
 
-/** MiniGame_LockProcess @0xafc54. */
+/** MiniGame_LockProcess 0xafc54. */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
 export function process(mg) {
   const m = mg.m;
   switch (m.s8(0x198)) {
@@ -169,7 +205,11 @@ export function process(mg) {
   }
 }
 
-/** The checkTouchPoint arm @0xb1d9c: arrows (zones A / B) and turn buttons (zones C / D) around the GameFrame centre. */
+/** The checkTouchPoint arm 0xb1d9c: arrows (zones A / B) and turn buttons (zones C / D) around the GameFrame centre. */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
 export function touch(mg) {
   const env = mg.env;
   const m = mg.m;
@@ -183,7 +223,7 @@ export function touch(mg) {
   const c = mg.centre32();
   const px = t.press.x;
   const py = t.press.y;
-  if (m.u8(0x2ec) !== 0) { // drag mode @0xb1ddc
+  if (m.u8(0x2ec) !== 0) { // drag mode 0xb1ddc
     const d = t.drag.x - t.dragStart.x;
     if (d < 0) keyProc(mg, 0x800);
     else if (d > 0) keyProc(mg, 0x2000);
@@ -198,7 +238,12 @@ export function touch(mg) {
   env.touchInitAll();
 }
 
-/** MiniGame_LockRender @0xae45c. */
+/** MiniGame_LockRender 0xae45c. */
+/**
+ * @param {any} mg
+ * @param {any} g
+ * @returns {any}
+ */
 export function render(mg, g) {
   const m = mg.m;
   const c = mg.centre();

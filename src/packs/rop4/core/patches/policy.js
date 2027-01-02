@@ -404,7 +404,7 @@ export const createRoP4PatchPolicy = createPatchPolicyFactory({
 });
 
 export const ROP4_BEHAVIORAL_PATCH_IDS = Object.freeze(
-  Object.keys(ROP4_PATCH_CATALOG).filter((id) => id.startsWith('ROP4-B')),
+  Object.keys(ROP4_PATCH_CATALOG).filter(/** @param {any} id */ (id) => id.startsWith('ROP4-B')),
 );
 
 export const DEFAULT_ROP4_PATCH_POLICY = createRoP4PatchPolicy('patched');

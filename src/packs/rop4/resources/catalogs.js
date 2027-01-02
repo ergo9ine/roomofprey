@@ -1,14 +1,15 @@
+// @ts-check
 /** GAME-PACK 4 (RoP4) content catalogs: raw `df<1582+i>_0` record decoder +
  *  served-content index.
  *
  * Native framing (libroomofprey4.arm32 — `.analysis/rop4/spec-content/spec.md`):
- *  - CSVData::LoadCsvData @0x4f8bc loads integer asset i+0x62E (1582+i) via
+ *  - CSVData::LoadCsvData 0x4f8bc loads integer asset i+0x62E (1582+i) via
  *    UtilMgr::UM_LoadRes; the row count is the s16 LE at file offset 0
- *    (UM_ByteToInt16 @0xd2818), stored at CSVData+2i; dispatch `cmp r4,#0xc`
+ *    (UM_ByteToInt16 0xd2818), stored at CSVData+2i; dispatch `cmp r4,#0xc`
  *    routes i=0..12 to Set_ItemUseData/Set_ItemMergedata/Set_ItemDisassemble/
  *    Set_CharData/Set_CharListData/Set_Keyword/Set_Ending/Set_Mission/
  *    Set_TimeLine/Set_Room/Set_Goal/Set_RouteSel/Set_Costume.
- *  - CSVData::Set_Text @0x4e4f0: text field = [u8 len][len CP949 bytes], NO NUL
+ *  - CSVData::Set_Text 0x4e4f0: text field = [u8 len][len CP949 bytes], NO NUL
  *    in the file (NUL is appended only to the in-memory copy). RoP1 used
  *    NUL-terminated CSV text; RoP2/RoP3/RoP4 share the len-prefix family.
  *  - Numeric fields are raw u8 bytes (ldrb, signed via ldrsb for mix/disAsm/s8
@@ -80,15 +81,15 @@ export const ROP4_NO_HINT = '없엉';
 /** WHATWG `euc-kr` IS windows-949/CP949 (codebase convention:
  *  scripts/extract_catalogs.mjs, src/render/rop2/font.js). fatal:true so a
  *  corrupt string throws instead of silently yielding U+FFFD. */
-export function decodeCP949(bytes, what) {
+export function decodeCP949(/** @type {any} */ bytes, /** @type {any} */ what) {
   return decodeCp949(bytes, { fatal: true, what, prefix: 'rop4 catalogs' });
 }
 
-export const sgn = (v) => (v > 127 ? v - 256 : v);
+export const sgn = (/** @type {any} */ v) => (v > 127 ? v - 256 : v);
 
 /* ------------------------------ raw decoder ----------------------------- */
 
-function asBytes(raw, name) {
+function asBytes(/** @type {any} */ raw, /** @type {any} */ name) {
   if (raw instanceof Uint8Array) return raw;
   if (raw instanceof ArrayBuffer) return new Uint8Array(raw);
   throw new TypeError(`rop4 catalogs: ${name} must be a Uint8Array`);
@@ -100,8 +101,8 @@ function asBytes(raw, name) {
  * Field shape mirrors the independent re-parse: ['b',u8] / ['s',s16] /
  * ['t',string,len,hex].
  */
-export function walkRoP4Row(bytes, off, group, rowIndex) {
-  const layout = ROP4_ROW_LAYOUTS[group];
+export function walkRoP4Row(/** @type {any} */ bytes, /** @type {any} */ off, /** @type {any} */ group, /** @type {any} */ rowIndex) {
+  const layout = (/** @type {any} */ (ROP4_ROW_LAYOUTS))[group];
   if (!layout) throw new RangeError(`rop4 catalogs: unknown group ${group}`);
   const what = `csv${group} row${rowIndex}`;
   const fields = [];
@@ -135,7 +136,7 @@ export function walkRoP4Row(bytes, off, group, rowIndex) {
  * unconsumed byte throws (exact EOF required) — a declared catalog whose
  * record is missing/truncated is a FAILURE, never a silent skip.
  */
-export function decodeRoP4Catalog(raw, group, opts = {}) {
+export function decodeRoP4Catalog(/** @type {any} */ raw, /** @type {any} */ group, /** @type {any} */ opts = {}) {
   const bytes = asBytes(raw, `csv${group}`);
   if (!(group in ROP4_ROW_LAYOUTS)) throw new RangeError(`rop4 catalogs: unknown group ${group}`);
   if (bytes.length < 2) throw new Error(`rop4 catalogs: csv${group} too short for a count header`);
@@ -167,23 +168,83 @@ export function decodeRoP4Catalog(raw, group, opts = {}) {
   };
 }
 
-const colB = (row) => row.filter((f) => f[0] === 'b').map((f) => f[1]);
-const colS = (row) => row.filter((f) => f[0] === 's').map((f) => f[1]);
-const colT = (row) => row.filter((f) => f[0] === 't').map((f) => f[1]);
+const colB = (/** @type {any} */ row) => row.filter((/** @type {any} */ f) => f[0] === 'b').map((/** @type {any} */ f) => f[1]);
+const colS = (/** @type {any} */ row) => row.filter((/** @type {any} */ f) => f[0] === 's').map((/** @type {any} */ f) => f[1]);
+const colT = (/** @type {any} */ row) => row.filter((/** @type {any} */ f) => f[0] === 't').map((/** @type {any} */ f) => f[1]);
 
 /* --------------------------- served-content build ------------------------ */
 
+function buildCatalogGroups6to12(/** @type {any} */ rows) {
+  const endings = rows(6).map((/** @type {any} */ row, /** @type {any} */ i) => {
+    const b = colB(row);
+    const s = colS(row);
+    const t = colT(row);
+    return {
+      id: i, type: sgn(b[0]), category: sgn(b[1]),
+      title: t[0], categoryLabel: t[1], dsc: t[2],
+      hint: t[3] === ROP4_NO_HINT ? null : t[3],
+      scene: s[0],
+    };
+  });
+
+  const missions = rows(7).map((/** @type {any} */ row, /** @type {any} */ i) => {
+    const b = colB(row);
+    const t = colT(row);
+    return { id: i, title: t[0], dsc: t[1], group: sgn(b[0]) };
+  });
+
+  const timeline = rows(8).map((/** @type {any} */ row, /** @type {any} */ i) => {
+    const b = colB(row);
+    const s = colS(row);
+    const t = colT(row);
+    return { id: i, roomIdx: sgn(b[0]), dsc: t[0], link: s[0] };
+  });
+
+  const rooms = rows(9).map((/** @type {any} */ row, /** @type {any} */ i) => {
+    const b = colB(row);
+    const s = colS(row);
+    const t = colT(row);
+    return { id: i, episode: sgn(b[0]), name: t[0], bgIdx: s[0], sceneIdx: s[1] };
+  });
+
+  const goals = rows(10).map((/** @type {any} */ row, /** @type {any} */ i) => {
+    const t = colT(row);
+    return { id: i, title: t[0], dsc: t[1] };
+  });
+
+  const routeSelect = rows(11).map((/** @type {any} */ row, /** @type {any} */ i) => {
+    const v = colB(row).map(sgn);
+    const entries = [v.slice(0, 6), v.slice(6, 12), v.slice(12, 18)];
+    return {
+      id: i,
+      entries: entries.map((/** @type {any} */ e) => (e[0] === -1 ? null : e)),
+      raw: v,
+    };
+  });
+
+  const costumes = rows(12).map((/** @type {any} */ row, /** @type {any} */ i) => {
+    const b = colB(row);
+    const t = colT(row);
+    return {
+      id: i, char: sgn(b[0]), slot: sgn(b[1]),
+      setName: t[0], body: t[1], accessory: t[2], head: t[3],
+    };
+  });
+
+  return { endings, missions, timeline, rooms, goals, routeSelect, costumes };
+}
+
 /** Build the served bundle arrays from 13 decoded groups (indexed 0..12).
  *  Field roles are the disassembly-proven column table (spec.md §2). */
-export function buildRoP4Content(groups) {
+export function buildRoP4Content(/** @type {any} */ groups) {
   for (let g = 0; g < 13; g += 1) {
     if (!groups[g] || !Array.isArray(groups[g].rows)) {
       throw new Error(`rop4 content: decoded group csv${g} is missing — FAILURE, never a silent skip`);
     }
   }
-  const rows = (g) => groups[g].rows;
+  const rows = (/** @type {any} */ g) => groups[g].rows;
 
-  const items = rows(0).map((row, i) => {
+  const items = rows(0).map((/** @type {any} */ row, /** @type {any} */ i) => {
     const b = colB(row);
     const t = colT(row);
     return {
@@ -197,7 +258,7 @@ export function buildRoP4Content(groups) {
   const mergeCapacity = groups[1].headerCount;
   const listed = new Set();
   for (const it of items) for (const m of it.mix) if (m >= 0) listed.add(m);
-  const recipes = rows(1).map((row, i) => {
+  const recipes = rows(1).map((/** @type {any} */ row, /** @type {any} */ i) => {
     const v = colS(row);
     return {
       id: i, in0: v[0], in1: v[1], result0: v[2],
@@ -207,18 +268,18 @@ export function buildRoP4Content(groups) {
     };
   });
 
-  const disassembly = rows(2).map((row, i) => {
+  const disassembly = rows(2).map((/** @type {any} */ row, /** @type {any} */ i) => {
     const v = colS(row);
     const outputs = [];
     for (const x of v) { // GetCountDisassemble scan: stop at first negative slot
       if (x < 0) break;
       outputs.push(x);
     }
-    const parent = items.find((it) => it.disAsm === i)?.id ?? null;
+    const parent = items.find((/** @type {any} */ it) => it.disAsm === i)?.id ?? null;
     return { id: i, outputs, parentItem: parent, padding: outputs.length === 0 };
   });
 
-  const chars = rows(3).map((row, i) => {
+  const chars = rows(3).map((/** @type {any} */ row, /** @type {any} */ i) => {
     const b = colB(row);
     const s = colS(row);
     const t = colT(row);
@@ -228,7 +289,7 @@ export function buildRoP4Content(groups) {
     };
   });
 
-  const profiles = rows(4).map((row, i) => {
+  const profiles = rows(4).map((/** @type {any} */ row, /** @type {any} */ i) => {
     const b = colB(row);
     const t = colT(row);
     return {
@@ -237,7 +298,7 @@ export function buildRoP4Content(groups) {
     };
   });
 
-  const keywords = rows(5).map((row, i) => {
+  const keywords = rows(5).map((/** @type {any} */ row, /** @type {any} */ i) => {
     const b = colB(row);
     const t = colT(row);
     const img = sgn(b[4]);
@@ -248,61 +309,7 @@ export function buildRoP4Content(groups) {
     };
   });
 
-  const endings = rows(6).map((row, i) => {
-    const b = colB(row);
-    const s = colS(row);
-    const t = colT(row);
-    return {
-      id: i, type: sgn(b[0]), category: sgn(b[1]),
-      title: t[0], categoryLabel: t[1], dsc: t[2],
-      hint: t[3] === ROP4_NO_HINT ? null : t[3],
-      scene: s[0],
-    };
-  });
-
-  const missions = rows(7).map((row, i) => {
-    const b = colB(row);
-    const t = colT(row);
-    return { id: i, title: t[0], dsc: t[1], group: sgn(b[0]) };
-  });
-
-  const timeline = rows(8).map((row, i) => {
-    const b = colB(row);
-    const s = colS(row);
-    const t = colT(row);
-    return { id: i, roomIdx: sgn(b[0]), dsc: t[0], link: s[0] };
-  });
-
-  const rooms = rows(9).map((row, i) => {
-    const b = colB(row);
-    const s = colS(row);
-    const t = colT(row);
-    return { id: i, episode: sgn(b[0]), name: t[0], bgIdx: s[0], sceneIdx: s[1] };
-  });
-
-  const goals = rows(10).map((row, i) => {
-    const t = colT(row);
-    return { id: i, title: t[0], dsc: t[1] };
-  });
-
-  const routeSelect = rows(11).map((row, i) => {
-    const v = colB(row).map(sgn);
-    const entries = [v.slice(0, 6), v.slice(6, 12), v.slice(12, 18)];
-    return {
-      id: i,
-      entries: entries.map((e) => (e[0] === -1 ? null : e)),
-      raw: v,
-    };
-  });
-
-  const costumes = rows(12).map((row, i) => {
-    const b = colB(row);
-    const t = colT(row);
-    return {
-      id: i, char: sgn(b[0]), slot: sgn(b[1]),
-      setName: t[0], body: t[1], accessory: t[2], head: t[3],
-    };
-  });
+  const { endings, missions, timeline, rooms, goals, routeSelect, costumes } = buildCatalogGroups6to12(rows);
 
   const counts = {
     items: items.length, recipes: recipes.length, recipesCapacity: mergeCapacity,
@@ -319,12 +326,12 @@ export function buildRoP4Content(groups) {
 
 /** Wrap the built arrays in the served bundle envelope mirroring
  *  public/assets2/content.json + public/assets3/content.json. */
-export function wrapRoP4Bundle(built, opts = {}) {
+export function wrapRoP4Bundle(/** @type {any} */ built, /** @type {any} */ opts = {}) {
   return {
     format: ROP4_CATALOG_FORMAT,
     schemaVersion: 1,
     source: opts.source || {},
-    catalogScheme: ROP4_SETTERS.map((setter, i) => ({
+    catalogScheme: ROP4_SETTERS.map((/** @type {any} */ setter, /** @type {any} */ i) => ({
       csv: i, assetId: ROP4_CSV_ASSET_BASE + i, setter,
     })),
     verification: opts.verification || {},
@@ -348,14 +355,14 @@ export function wrapRoP4Bundle(built, opts = {}) {
 
 /* ------------------------------ served loader ---------------------------- */
 
-const asArray = (v) => (Array.isArray(v) ? v : []);
+const asArray = (/** @type {any} */ v) => (Array.isArray(v) ? v : []);
 
 /** Validate + index a served content.json. Throws on a malformed shape. */
-export function loadRoP4Content(contentJson) {
+export function loadRoP4Content(/** @type {any} */ contentJson) {
   if (!contentJson || !Array.isArray(contentJson.items) || !Array.isArray(contentJson.keywords)) {
     throw new Error('rop4 content: unexpected content.json');
   }
-  const byId = (rows) => new Map(asArray(rows).map((r) => [r.id, r]));
+  const byId = (/** @type {any} */ rows) => new Map(asArray(rows).map((/** @type {any} */ r) => [r.id, r]));
   return {
     raw: contentJson,
     counts: { ...(contentJson.counts || {}) },
@@ -388,35 +395,35 @@ export function loadRoP4Content(contentJson) {
   };
 }
 
-export function getRoP4Item(content, id) {
+export function getRoP4Item(/** @type {any} */ content, /** @type {any} */ id) {
   return content?.itemById.get(id) ?? null;
 }
-export function getRoP4ItemName(content, id) {
+export function getRoP4ItemName(/** @type {any} */ content, /** @type {any} */ id) {
   return content?.itemById.get(id)?.name ?? null;
 }
-export function getRoP4ItemDsc(content, id) {
+export function getRoP4ItemDsc(/** @type {any} */ content, /** @type {any} */ id) {
   return content?.itemById.get(id)?.dsc ?? null;
 }
-export function getRoP4Keyword(content, id) {
+export function getRoP4Keyword(/** @type {any} */ content, /** @type {any} */ id) {
   return content?.keywordById.get(id) ?? null;
 }
-export function getRoP4Ending(content, id) {
+export function getRoP4Ending(/** @type {any} */ content, /** @type {any} */ id) {
   return content?.endingById.get(id) ?? null;
 }
-export function getRoP4Room(content, id) {
+export function getRoP4Room(/** @type {any} */ content, /** @type {any} */ id) {
   return content?.roomById.get(id) ?? null;
 }
 /**
  * Native roles of the CSV 5 (Keyword) / CSV 9 (Room) row bytes, whose served field names predate the disassembly (the serialized names stay: the
  * content bundle, csvrows4*.js and the keyword renderers read them). CSV 5: row byte +0 (`tab`) is the owning CHARACTER (values 0,1,2,4,6;
- * KW_SetKeyInfo @0xa5074) and byte +1 (`flagA`) is the keyword LIST TYPE 0..2 the notebook tabs filter on (Set_Keyword @0x4ec94 counts per
- * `ldrsb [row, #1]` @0x4edc8; GameData::GetKeywordType @0x904c0 / GetCountAllKeywordType @0x905c4, type 3 = all). CSV 9: +0 (`episode`) is the
- * minimap map id (MiniMap::Init @0xb47d8-0xb47f4), +8 (`bgIdx`) / +0xa (`sceneIdx`) are the s16 marker x / y.
+ * KW_SetKeyInfo 0xa5074) and byte +1 (`flagA`) is the keyword LIST TYPE 0..2 the notebook tabs filter on (Set_Keyword 0x4ec94 counts per
+ * `ldrsb [row, #1]` 0x4edc8; GameData::GetKeywordType 0x904c0 / GetCountAllKeywordType 0x905c4, type 3 = all). CSV 9: +0 (`episode`) is the
+ * minimap map id (MiniMap::Init 0xb47d8-0xb47f4), +8 (`bgIdx`) / +0xa (`sceneIdx`) are the s16 marker x / y.
  */
 export const ROP4_KEYWORD_ROLES = Object.freeze({ char: 'tab', type: 'flagA' });
 export const ROP4_ROOM_ROLES = Object.freeze({ mapId: 'episode', markerX: 'bgIdx', markerY: 'sceneIdx' });
 /** Keywords visible in the notebook for a list type (row byte +1), grouped by type. */
-export function keywordsByTab(content) {
+export function keywordsByTab(/** @type {any} */ content) {
   const groups = new Map();
   for (const kw of content?.keywords || []) {
     if (!groups.has(kw.flagA)) groups.set(kw.flagA, []);
@@ -425,7 +432,7 @@ export function keywordsByTab(content) {
   return groups;
 }
 /** _enAbledKeywordIdx build order: catalog id order, optional list-type filter (row byte +1; 3 = every row, like GetCountAllKeywordType). */
-export function enabledKeywordIds(content, tab = null, isOn = null) {
+export function enabledKeywordIds(/** @type {any} */ content, /** @type {any} */ tab = null, /** @type {any} */ isOn = null) {
   const out = [];
   for (const kw of content?.keywords || []) {
     if (tab !== null && tab !== 3 && kw.flagA !== tab) continue;
@@ -435,7 +442,7 @@ export function enabledKeywordIds(content, tab = null, isOn = null) {
   return out;
 }
 /** Profiles of the selected char, catalog id order, optional enabled predicate. */
-export function enabledProfileIds(content, charId, isOn = null) {
+export function enabledProfileIds(/** @type {any} */ content, /** @type {any} */ charId, /** @type {any} */ isOn = null) {
   const out = [];
   for (const row of content?.profiles || []) {
     if (row.char !== charId) continue;
@@ -445,8 +452,8 @@ export function enabledProfileIds(content, charId, isOn = null) {
   return out;
 }
 /** Combine candidates for an item: for each mix slot -> {recipe, partner, results[]}.
- *  Merge rows are indexed DIRECTLY by mix code (GetMixedOtherIdx @0xa3db0). */
-export function mixCandidates(content, itemId) {
+ *  Merge rows are indexed DIRECTLY by mix code (GetMixedOtherIdx 0xa3db0). */
+export function mixCandidates(/** @type {any} */ content, /** @type {any} */ itemId) {
   const item = content?.itemById.get(itemId);
   if (!item) return [];
   const out = [];
@@ -455,18 +462,18 @@ export function mixCandidates(content, itemId) {
     const recipe = content.recipeById.get(recipeId);
     if (!recipe) continue;
     const partner = recipe.in0 === itemId ? recipe.in1 : recipe.in0;
-    const results = [recipe.result0, recipe.result1].filter((r) => Number.isInteger(r) && r >= 0);
+    const results = [recipe.result0, recipe.result1].filter((/** @type {any} */ r) => Number.isInteger(r) && r >= 0);
     out.push({ recipeId, partner, results });
   }
   return out;
 }
 /** Disassembly row for an item: the VM-ready row object plus the output list. */
-export function disassemblyOutputs(content, itemId) {
+export function disassemblyOutputs(/** @type {any} */ content, /** @type {any} */ itemId) {
   const item = content?.itemById.get(itemId);
   if (!item || !Number.isInteger(item.disAsm) || item.disAsm < 0) return null;
   const row = content.disasmById.get(item.disAsm);
   if (!row) return null;
-  const outputs = row.outputs.filter((o) => Number.isInteger(o) && o >= 0);
+  const outputs = row.outputs.filter((/** @type {any} */ o) => Number.isInteger(o) && o >= 0);
   return {
     row: {
       id: row.id, parentItem: row.parentItem, outputs: [...outputs], itemDisAsm: item.disAsm,

@@ -2137,8 +2137,8 @@ test('H2 timer-hud: the per-frame hook composites the stopwatch; the select coun
   const selectTimer = await import('../../../src/packs/rop4/core/select-timer.js');
   assert.equal(typeof timerHud.paintRoP4TimerHud, 'function');
   assert.equal(typeof selectTimer.stimerCells4, 'function');
-  assert.ok(fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'render', 'timerhud.js'), 'utf8').includes('@0x92214'));
-  assert.ok(fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'core', 'select-timer.js'), 'utf8').includes('@0x85a3c'));
+  assert.ok(fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'render', 'timerhud.js'), 'utf8').includes('0x92214'));
+  assert.ok(fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'core', 'select-timer.js'), 'utf8').includes('0x85a3c'));
 });
 
 test('H2 frame chrome: inventory/charmenu/gallery replaced the invented strokes', () => {
@@ -2150,7 +2150,7 @@ test('H2 frame chrome: inventory/charmenu/gallery replaced the invented strokes'
   assert.ok(HOST('session.js').includes("d.rop4Phase === 'inventory'"), 'the host pauses/resumes by the native Inventory frame phase');
   assert.ok(!all.includes('dark-gate@0x50bb4') && !all.includes("call.kind === 'char-menu-cell'"), 'the invented CharMenu overlay and its strokes are gone');
   const colend = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'ui', 'frames', 'ending-collection.js'), 'utf8');
-  assert.ok(colend.includes('CE_DrawAchievement @0xd3600'), 'the ColEnd frame paints the achievement gauge and counters');
+  assert.ok(colend.includes('CE_DrawAchievement 0xd3600') || colend.includes('CE_DrawAchievement @0xd3600'), 'the ColEnd frame paints the achievement gauge and counters');
   assert.ok(!all.includes('const rop4GalleryView'), 'the invented page gallery is gone');
 });
 
@@ -2401,16 +2401,16 @@ test('H3 ui sfx: the audio host resolves 0x652/0x656/0x66a to SFX plays and the 
   // [P4-C13] the choice box sounds are the box's own: SE 0x66a on a highlight (@0x865bc-@0x865d0) and 0x656 on a touch answer
   // (@0x8670c-@0x86720) reach the audio host through the event frame's se sink; the key answer (KeyReleased -> SetSelectOkKey @0x85990)
   // plays none, so no page path plays 0x66a by itself
-  assert.match(APP, /se: \(id\) => \{ void host\.uiSfx\(id, 'event'\); \}/, 'the event frame sounds reach the audio host');
+  assert.match(APP, /se: (?:\/\*\* @param \{any\} id @returns \{any\} \*\/ )?\(id\) => \{ void host\.uiSfx\(id, 'event'\); \}/, 'the event frame sounds reach the audio host');
   assert.doesNotMatch(APP, /host\.uiSfx\(0x66a/, 'no page-side select confirm sound');
-  assert.match(APP, /sound: \(req\) => \{ void host\.frontSound\(req\); \}/, 'the HUD frame sounds (PlaySound 0x652 / 0x656) reach the audio host through the front-end sound seam');
+  assert.match(APP, /sound: (?:\/\*\* @param \{any\} req @returns \{any\} \*\/ )?\(req\) => \{ void host\.frontSound\(req\); \}/, 'the HUD frame sounds (PlaySound 0x652 / 0x656) reach the audio host through the front-end sound seam');
 });
 
 // ------------------------------------------------------- press vs release
 
 test('H3 overlays: the commit is the RELEASE edge, the press only classifies/highlights', () => {
-  assert.match(APP, /host\.canvasPress = \(event\) =>/, 'pointerdown = classify + highlight only (@0x94628)');
-  assert.match(APP, /host\.canvasRelease = \(event, releaseXY = null\) =>/, 'pointerup = the commit (Touch_IsReleaseState @0x97dac)');
+  assert.match(APP, /host\.canvasPress = (?:\/\*\* @param \{any\} event @returns \{any\} \*\/ )?\(event\) =>/, 'pointerdown = classify + highlight only (@0x94628)');
+  assert.match(APP, /host\.canvasRelease = (?:\/\*\* @param \{any\} event @param \{any\} releaseXY @returns \{any\} \*\/ )?\(event, releaseXY = null\) =>/, 'pointerup = the commit (Touch_IsReleaseState @0x97dac)');
   assert.match(APP, /host\.canvas\.dataset\.rop4Tap = `\$\{x\},\$\{y\}:press-drop`/, 'a slide-off drops: the row never fires on a stale press');
   assert.match(APP, /host\.canvas\.addEventListener\('pointerdown', host\.onCanvasPress, host\.listenerOpts\(\)\)/, 'the split is installed');
   assert.match(APP, /host\.canvas\.addEventListener\('pointerup', host\.onCanvasRelease, host\.listenerOpts\(\)\)/);
@@ -3002,8 +3002,8 @@ test('H4: op60 parks battle -> the event frame walks 0->1->2 on the native timer
   assert.equal(host().surfaces().battle.busy, 1, 'expiry arms busy 1');
   assert.equal(session.wait, 'battle', 'the hold stays through the intro (@0x86e2c)');
   await host().battlePump(10); // state 1: face-in, timer 10 (@0x897b4) -> busy 2 + gauge mot
-  const endFx = session.effects.filter((e) => e?.type === 'battleEnd');
-  assert.ok(endFx.some((e) => e.outcome === 2 && e.via === 'resolveBattle'), 'exactly the resolveBattle record');
+  // TickMovie releases op60 on the frame AFTER busy becomes 2 (step 21), whether via battlePump or the 33 ms pump.
+  await waitFor(() => session.effects.some((e) => e?.type === 'battleEnd' && e.outcome === 2 && e.via === 'resolveBattle'), 'exactly the resolveBattle record');
   await waitFor(() => session.effects.some((e) => e?.type === 'battleTeardown'), 'the script ran on into op59');
   assert.equal(session.game.battleBusy4, 0xff, 'BattleEnd tail: ReleaseBattle @0x80ca0 stored 0xff');
   await waitFor(() => host().surfaces().battle === null, 'the frame left the battle after BattleEnd');

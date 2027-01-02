@@ -1,7 +1,8 @@
+// @ts-check
 /**
  * Pack-4 `Keyword` (frame id 7, UI scene 7 "04_c_keybg..."): the keyword notebook of the collection - twelve cells per page (2 x 6) over
  * a tab row (ALL / three keyword types), a page arrow pair, the selected keyword's number / name / room line and the achievement gauge.
- * Ported from `Keyword::*` @0xa45e4-0xa7020 and replayed against the shipped frame under Unicorn (tools/rop-audit/rop4-notebook-a-cpu.py
+ * Ported from `Keyword::*` 0xa45e4-0xa7020 and replayed against the shipped frame under Unicorn (tools/rop-audit/rop4-notebook-a-cpu.py
  * scenarios `kw_*`, tests/rop4-parity-notebook-keyword.test.js).
  *
  * Fields: [0x7c] Menu (SetMenu(2, 6, n) + SetPage(12)), [0x84] tab type s8 (0 / 1 / 2 = flagA of the rows, 3 = ALL), [0x85] constant 4,
@@ -28,80 +29,80 @@ export const KW_SCENE = 7;
 export const KW_SND_BACK = 0x652;
 export const KW_SND_TAP = 0x656;
 export const KW_SND_CELL = 0x66a;
-export const KW_GAUGE_IMG = [0x889, 0x88a, 0x88b]; // GrpMgr::LoadGbm(0x880 + 9 / 0xa / 0xb) @0xa698c
+export const KW_GAUGE_IMG = [0x889, 0x88a, 0x88b]; // GrpMgr::LoadGbm(0x880 + 9 / 0xa / 0xb) 0xa698c
 export const KW_TEXT_CHUNK = 3;
 
-const s8 = (v) => ((v & 0xff) >= 0x80 ? (v & 0xff) - 0x100 : v & 0xff);
-const s16 = (v) => ((v & 0xffff) >= 0x8000 ? (v & 0xffff) - 0x10000 : v & 0xffff);
-const div = (a, b) => (b === 0 ? 0 : Math.trunc(a / b));
-const cbytes = (s) => Uint8Array.from(typeof s === 'string' ? Array.from(s, (c) => c.charCodeAt(0) & 0xff) : s);
+const s8 = (/** @type {any} */ v) => ((v & 0xff) >= 0x80 ? (v & 0xff) - 0x100 : v & 0xff);
+const s16 = (/** @type {any} */ v) => ((v & 0xffff) >= 0x8000 ? (v & 0xffff) - 0x10000 : v & 0xffff);
+const div = (/** @type {any} */ a, /** @type {any} */ b) => (b === 0 ? 0 : Math.trunc(a / b));
+const cbytes = (/** @type {any} */ s) => Uint8Array.from(typeof s === 'string' ? Array.from(s, (/** @type {any} */ c) => c.charCodeAt(0) & 0xff) : s);
 
-/** UtilMgr::UM_ITOA(v, digits) @0xd292c: zero padded, non-positive values print as zeros. */
-const itoa = (v, digits) => (v > 0 ? String(v).padStart(digits, '0') : '0'.repeat(digits));
+/** UtilMgr::UM_ITOA(v, digits) 0xd292c: zero padded, non-positive values print as zeros. */
+const itoa = (/** @type {any} */ v, /** @type {any} */ digits) => (v > 0 ? String(v).padStart(digits, '0') : '0'.repeat(digits));
 
 /** The records a Keyword run touches (for the page's preloader): the three gauge images. */
 export function keywordAssets() {
-  return { containers: KW_GAUGE_IMG.map((id) => `df${id}_0`), defs: [] };
+  return { containers: KW_GAUGE_IMG.map((/** @type {any} */ id) => `df${id}_0`), defs: [] };
 }
 
 export class Keyword extends BaseFrame {
-  constructor(host, id) {
+  constructor(/** @type {any} */ host, /** @type {any} */ id) {
     super(host, id);
-    this.menu = null; // [0x7c]
+    this.menu = /** @type {any} */ (null); // [0x7c]
     this.tab = 0; // [0x84]
     this.b85 = 0; // [0x85]
     this.tabComp = 0; // [0x86]
     this.page = 0; // [0x88]
-    this.buf8c = []; // [0x8c] (newArr 10)
-    this.buf90 = []; // [0x90] (newArr 20)
-    this.buf94 = []; // [0x94] (newArr 20)
+    this.buf8c = /** @type {any} */ ([]); // [0x8c] (newArr 10)
+    this.buf90 = /** @type {any} */ ([]); // [0x90] (newArr 20)
+    this.buf94 = /** @type {any} */ ([]); // [0x94] (newArr 20)
     this.armed = 0; // [0x98]
-    this.title = null; // [0x9c]
-    this.caption = null; // [0xa0]
-    this.unknown = null; // [0xa4]
+    this.title = /** @type {any} */ (null); // [0x9c]
+    this.caption = /** @type {any} */ (null); // [0xa0]
+    this.unknown = /** @type {any} */ (null); // [0xa4]
     this.total = 0; // [0xa8]
     this.open = 0; // [0xaa]
     this.pressed = -1; // [0xb2] (the constructor stores 0 into [0xb0], [0xb2]; Init stores -1)
-    this.gauge = [null, null, null]; // [0xb4] [0xb8] [0xbc]
+    this.gauge = /** @type {any} */ ([null, null, null]); // [0xb4] [0xb8] [0xbc]
     this.tapped = 0; // [0xc0]
     this.known = 0; // [0xc2]
     this.closeComp = 0; // [0xc4]
     this.returnIdx = 0; // [0xc6]
   }
 
-  /** The text-bank SDKString of `id` (SDKUtils::getString @0x77748): { id, enc, n, hex }. */
-  getString(id) { return this.host.strings.get(id); }
+  /** The text-bank SDKString of `id` (SDKUtils::getString 0x77748): { id, enc, n, hex }. */
+  getString(/** @type {any} */ id) { return this.host.strings.get(id); }
 
-  /** Keyword::KW_LoadRes @0xa58b4. */
+  /** Keyword::KW_LoadRes 0xa58b4. */
   kwLoadRes() {
     const h = this.host;
     h.loadTextChunk?.(KW_TEXT_CHUNK); // UM_LoadMultiTextChunk(3)
-    this.buf8c = []; this.buf90 = []; this.buf94 = []; // newArrFunc(10) / (0x14) / (0x14)
+    this.buf8c = /** @type {any} */ ([]); this.buf90 = /** @type {any} */ ([]); this.buf94 = /** @type {any} */ ([]); // newArrFunc(10) / (0x14) / (0x14)
     if (h.cGVar.f0a === 0) h.csvLoad?.([5, 9, 3]); // CSVData::LoadCsvData(5 / 9 / 3) (menu only: a running game has them)
   }
 
-  /** Keyword::KW_FreeRes @0xa686c. */
+  /** Keyword::KW_FreeRes 0xa686c. */
   kwFreeRes() {
     const h = this.host;
     if (h.cGVar.f0a === 0) h.csvFree?.([5, 9, 3]);
-    this.title = null; this.caption = null; this.unknown = null;
-    this.buf8c = null; this.buf90 = null; this.buf94 = null;
+    this.title = /** @type {any} */ (null); this.caption = /** @type {any} */ (null); this.unknown = /** @type {any} */ (null);
+    this.buf8c = /** @type {any} */ (null); this.buf90 = /** @type {any} */ (null); this.buf94 = /** @type {any} */ (null);
     h.freeTextChunk?.(KW_TEXT_CHUNK);
     this.kwFreeGageImg();
   }
 
-  kwLoadGageImg() { // @0xa698c
+  kwLoadGageImg() { // 0xa698c
     const h = this.host;
-    this.gauge = KW_GAUGE_IMG.map((id) => {
+    this.gauge = KW_GAUGE_IMG.map((/** @type {any} */ id) => {
       const rec = `df${id}_0`;
       const c = h.images.childData(rec, 0);
       return { rec, child: null, w: c.w, h: c.h };
     });
   }
 
-  kwFreeGageImg() { this.gauge = [null, null, null]; } // @0xa6838
+  kwFreeGageImg() { this.gauge = /** @type {any} */ ([null, null, null]); } // 0xa6838
 
-  /** Keyword::Init @0xa6d1c. */
+  /** Keyword::Init 0xa6d1c. */
   init() {
     const h = this.host;
     this.kwLoadRes();
@@ -124,20 +125,20 @@ export class Keyword extends BaseFrame {
     void h;
   }
 
-  free() { // @0xa6ce4
-    this.menu = null;
+  free() { // 0xa6ce4
+    this.menu = /** @type {any} */ (null);
     this.kwFreeRes();
   }
 
-  keyPressed() {} // @0xa4630
-  keyReleased() {} // @0xa4634
-  callFrameFree() {} // @0xa6988
+  keyPressed() {} // 0xa4630
+  keyReleased() {} // 0xa4634
+  callFrameFree() {} // 0xa6988
 
-  resume() { const h = this.host; if (h.cGVar.f0a !== 0) h.game.playTimePause?.(false); } // @0xa6c58
-  pause() { const h = this.host; if (h.cGVar.f0a !== 0) h.game.playTimePause?.(true); } // @0xa6c88
-  process() { const h = this.host; if (h.cGVar.f0a !== 0) h.game.checkAndPlaySound?.(); } // @0xa6cb8
+  resume() { const h = this.host; if (h.cGVar.f0a !== 0) h.game.playTimePause?.(false); } // 0xa6c58
+  pause() { const h = this.host; if (h.cGVar.f0a !== 0) h.game.playTimePause?.(true); } // 0xa6c88
+  process() { const h = this.host; if (h.cGVar.f0a !== 0) h.game.checkAndPlaySound?.(); } // 0xa6cb8
 
-  /** Keyword::ReturnFrameLoad @0xa69c0. */
+  /** Keyword::ReturnFrameLoad 0xa69c0. */
   returnFrameLoad() {
     this.kwLoadGageImg();
     this.kwLoadRes();
@@ -147,7 +148,7 @@ export class Keyword extends BaseFrame {
     this.UI_SetComponentActivated(0x10, true);
   }
 
-  /** Keyword::KW_GetEnableKeword @0xa5938: the open count of the tab (and, outside a game, the id list of every row of the tab). */
+  /** Keyword::KW_GetEnableKeword 0xa5938: the open count of the tab (and, outside a game, the id list of every row of the tab). */
   kwGetEnableKeyword() {
     const g = this.host.game;
     const t = s8(this.tab);
@@ -157,8 +158,8 @@ export class Keyword extends BaseFrame {
     } else this.open = g.countEnableKeywordType(t);
   }
 
-  /** Keyword::KW_TabInit(tabComp) @0xa59c0. */
-  kwTabInit(comp) {
+  /** Keyword::KW_TabInit(tabComp) 0xa59c0. */
+  kwTabInit(/** @type {any} */ comp) {
     const h = this.host;
     const k = (comp & 0xff) - 9;
     if (k >= 0 && k <= 3) {
@@ -176,8 +177,8 @@ export class Keyword extends BaseFrame {
     this.kwPageSet(false, comp);
   }
 
-  /** Keyword::KW_PageSet(refresh, tab) @0xa53a0. */
-  kwPageSet(refresh) {
+  /** Keyword::KW_PageSet(refresh, tab) 0xa53a0. */
+  kwPageSet(/** @type {any} */ refresh, /** @type {any} */ _tab = undefined) {
     const h = this.host;
     for (let c = 0x11; c !== 0x1d; c += 1) this.UI_SetComponentActivated(c, false);
     const max = h.game.keywordListMax(this.tab); // KW_GetKeyListMaxCount(tab)
@@ -204,8 +205,8 @@ export class Keyword extends BaseFrame {
     this.page = s16(this.menu.getCurPage());
   }
 
-  /** Keyword::KW_PageComponentSet(refresh, count) @0xa4b48: the action (art) of every cell of the page. */
-  kwPageComponentSet(refresh, count) {
+  /** Keyword::KW_PageComponentSet(refresh, count) 0xa4b48: the action (art) of every cell of the page. */
+  kwPageComponentSet(/** @type {any} */ refresh, /** @type {any} */ count) {
     const h = this.host;
     const g = h.game;
     const page = this.menu.getCurPage() & 0xffff;
@@ -235,7 +236,7 @@ export class Keyword extends BaseFrame {
         }
       }
     }
-    if (refresh) { // the selected cell shows its highlighted art (table @0xe6c54)
+    if (refresh) { // the selected cell shows its highlighted art (table 0xe6c54)
       const cur = s16(this.menu.getCurSel());
       const comp = 0x11 + (cur - 12 * div(cur, 12));
       const a = this.UI_GetComponentAction(comp) & 0xff;
@@ -245,11 +246,11 @@ export class Keyword extends BaseFrame {
 
   /**
    * ALL-tab keyword info resolution (`tab === 3`, `f0a === 0`): preserves ARM32
-   * `@0xa50e4..@0xa5218` leaks/`num(idx)` off-by-1 in `'strict-original'`; under
+   * `0xa50e4..0xa5218` leaks/`num(idx)` off-by-1 in `'strict-original'`; under
    * `'ROP4-B03'`, verifies unlock state (`getSwitchKeyword`), keeps locked rows
    * `known = 0`, and formats accurate `1..N` (`id + 1`) numbering.
    */
-  kwSetAllTabKeyInfo(idx, num, fin) {
+  kwSetAllTabKeyInfo(/** @type {any} */ idx, /** @type {any} */ num, /** @type {any} */ fin) {
     const h = this.host;
     const g = h.game;
     const policy = h.patchPolicy ?? getActiveRoP4PatchPolicy();
@@ -295,7 +296,7 @@ export class Keyword extends BaseFrame {
   }
 
   /** Populate category tabs (0..2) with `ROP4-B03` locked-keyword masking when outside a game. */
-  kwSetCategoryTabKeyInfo(idx, num, fin) {
+  kwSetCategoryTabKeyInfo(/** @type {any} */ idx, /** @type {any} */ num, /** @type {any} */ fin) {
     const h = this.host;
     const g = h.game;
     const id = g.keywordIdAt(idx);
@@ -313,23 +314,23 @@ export class Keyword extends BaseFrame {
   }
 
   /**
-   * Keyword::KW_SetKeyInfo(idx) @0xa4f3c: the number ("NN."), subject and "room/character" strings of the selected cell.
+   * Keyword::KW_SetKeyInfo(idx) 0xa4f3c: the number ("NN."), subject and "room/character" strings of the selected cell.
    * Outside a game the ALL tab searches the first `open` slots of the id list for the cell (a cell past them takes the number idx
    * instead of idx + 1 and reads its own row).
    */
-  kwSetKeyInfo(idx) {
+  kwSetKeyInfo(/** @type {any} */ idx) {
     const h = this.host;
     const g = h.game;
     this.known = 0;
-    if (this.buf8c) this.buf8c = [];
-    if (this.buf90) this.buf90 = [];
-    if (this.buf94) this.buf94 = [];
-    const num = (v) => [...cbytes(itoa(v, 2)), 0x2e];
-    const roomLine = (id) => {
+    if (this.buf8c) this.buf8c = /** @type {any} */ ([]);
+    if (this.buf90) this.buf90 = /** @type {any} */ ([]);
+    if (this.buf94) this.buf94 = /** @type {any} */ ([]);
+    const num = (/** @type {any} */ v) => [...cbytes(itoa(v, 2)), 0x2e];
+    const roomLine = (/** @type {any} */ id) => {
       const row = g.keywordRow(id);
       return [...h.services.csvRows.room(s8(row.b2)).name, 0x2f, ...h.services.csvRows.charName(s8(row.b0))];
     };
-    const fin = (id) => { this.buf94 = roomLine(id); };
+    const fin = (/** @type {any} */ id) => { this.buf94 = roomLine(id); };
     if (s8(this.tab) !== 3) {
       this.kwSetCategoryTabKeyInfo(idx, num, fin);
       return;
@@ -350,20 +351,20 @@ export class Keyword extends BaseFrame {
     fin(id);
   }
 
-  /** Keyword::KW_SceneOutComponent @0xa49a0. */
+  /** Keyword::KW_SceneOutComponent 0xa49a0. */
   kwSceneOutComponent() {
     for (const c of [0x1d, 8, 0xa, 0xb, 0xc, 0xf, 9, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x10, 0xd, 0xe, 4, 5, 6, 7]) {
       this.UI_SetComponentActivated(c, false);
     }
   }
 
-  preRender(g) { // @0xa45e4
+  preRender(/** @type {any} */ g) { // 0xa45e4
     g.setColor(0xff000000);
     g.fillRect(0, 0, g.width, g.height);
   }
 
-  /** Keyword::PostRender @0xa6b24. */
-  postRender(g) {
+  /** Keyword::PostRender 0xa6b24. */
+  postRender(/** @type {any} */ g) {
     const t = this.host.text;
     if (s8(this.UI_GetComponentAction(2)) !== 1) return;
     this.kwDrawAchievement(g);
@@ -377,8 +378,8 @@ export class Keyword extends BaseFrame {
     }
   }
 
-  /** Keyword::KW_DrawSelectKeyInfo @0xa6a20. */
-  kwDrawSelectKeyInfo(g) {
+  /** Keyword::KW_DrawSelectKeyInfo 0xa6a20. */
+  kwDrawSelectKeyInfo(/** @type {any} */ g) {
     const t = this.host.text;
     const w = g.width >> 1;
     const hh = g.height >> 1;
@@ -389,8 +390,8 @@ export class Keyword extends BaseFrame {
     t.drawOutTextAnchorH(w + 0x72, hh + 0x5a, this.buf94, this.buf94.length, 2, g.width);
   }
 
-  /** Keyword::KW_DrawAchievement @0xa6348: the gauge (open keywords of the tab / all of them) and its captions. */
-  kwDrawAchievement(g) {
+  /** Keyword::KW_DrawAchievement 0xa6348: the gauge (open keywords of the tab / all of them) and its captions. */
+  kwDrawAchievement(/** @type {any} */ g) {
     const t = this.host.text;
     const total = this.total & 0xffff;
     if (total !== 0) {
@@ -415,8 +416,8 @@ export class Keyword extends BaseFrame {
     t.drawOutTextAnchorH((g.width >> 1) - 0x50, (g.height >> 1) - 0x2d, countText, countText.length, 0, g.width);
   }
 
-  /** Keyword::onPressedComponent @0xa4850. */
-  onPressedComponent(i) {
+  /** Keyword::onPressedComponent 0xa4850. */
+  onPressedComponent(/** @type {any} */ i) {
     const c = s16(i);
     if (c === 0x10 || c === 0x1d) this.UI_SetComponentAction(c, 1, false);
     else if (c >= 0x11 && c <= 0x1c) {
@@ -430,7 +431,7 @@ export class Keyword extends BaseFrame {
     this.pressed = c; // KW_SetPressComponentIdx(i)
   }
 
-  /** Keyword::onDraggedComponent @0xa471c. */
+  /** Keyword::onDraggedComponent 0xa471c. */
   onDraggedComponent() {
     const p = this.pressed & 0xffff;
     if (p === 0) return;
@@ -447,16 +448,16 @@ export class Keyword extends BaseFrame {
     this.pressed = -1;
   }
 
-  /** The tail every handled release shares (@0xa5c30 / @0xa5c50): the tap sound, the pressed cell cleared, the touch latches reset. */
-  releaseTail(snd) {
+  /** The tail every handled release shares (0xa5c30 / 0xa5c50): the tap sound, the pressed cell cleared, the touch latches reset. */
+  releaseTail(/** @type {any} */ snd) {
     const h = this.host;
     if (snd !== null) h.playSound(snd, 1, 0);
     this.pressed = -1;
     h.touchInitAll();
   }
 
-  /** Keyword::UI_OnSpriteEndFrame(i, action) @0xa4e48: the paper slid out (action 5): the frame change of the pressed component. */
-  uiOnSpriteEndFrame(i, a) {
+  /** Keyword::UI_OnSpriteEndFrame(i, action) 0xa4e48: the paper slid out (action 5): the frame change of the pressed component. */
+  uiOnSpriteEndFrame(/** @type {any} */ i, /** @type {any} */ a) {
     const h = this.host;
     if (i !== 2 || a === 4 || a !== 5) return;
     switch (s16(this.closeComp)) {
@@ -468,8 +469,8 @@ export class Keyword extends BaseFrame {
     }
   }
 
-  /** Keyword::onReleasedComponent @0xa5b24. */
-  onReleasedComponent(i) {
+  /** Keyword::onReleasedComponent 0xa5b24. */
+  onReleasedComponent(/** @type {any} */ i) {
     const h = this.host;
     const c = s16(i);
     const k = c - 4;
@@ -489,7 +490,7 @@ export class Keyword extends BaseFrame {
     }
   }
 
-  tabButton(c) {
+  tabButton(/** @type {any} */ c) {
     for (let k = 9; k !== 0xd; k += 1) this.UI_SetComponentAction(k, 0, false);
     this.UI_SetComponentAction(s16(this.pressed), 1, false); // KW_GetPressComponentIdx()
     this.menu.setCurSel(0);
@@ -499,7 +500,7 @@ export class Keyword extends BaseFrame {
     this.releaseTail(KW_SND_TAP);
   }
 
-  /** The common tail of the page arrows (@0xa5d88): the detail button is dropped and both arrows are re-checked. */
+  /** The common tail of the page arrows (0xa5d88): the detail button is dropped and both arrows are re-checked. */
   arrowTail() {
     this.armed = 0;
     this.UI_SetComponentActivated(0x10, false);
@@ -514,7 +515,7 @@ export class Keyword extends BaseFrame {
     this.releaseTail(KW_SND_TAP);
   }
 
-  pageArrow(next) {
+  pageArrow(/** @type {any} */ next) {
     if (next) {
       this.UI_SetComponentAction(0xd, 0, false);
       const cur = s16(this.menu.getCurPage());
@@ -537,7 +538,7 @@ export class Keyword extends BaseFrame {
   /** The id of the selected cell (gd+0x138+6+2 cur). */
   selectedId() { return this.host.game.keywordIdAt(s16(this.menu.getCurSel())); }
 
-  /** The "more" button (comp 16): open the CollectDetail page of the selected keyword (@0xa5eb4). */
+  /** The "more" button (comp 16): open the CollectDetail page of the selected keyword (0xa5eb4). */
   openDetail() {
     const h = this.host;
     this.UI_SetComponentAction(0x10, 0, false);
@@ -552,8 +553,8 @@ export class Keyword extends BaseFrame {
     this.releaseTail(KW_SND_TAP);
   }
 
-  /** A cell (comps 17..28) released (@0xa5f44). */
-  cellReleased(c) {
+  /** A cell (comps 17..28) released (0xa5f44). */
+  cellReleased(/** @type {any} */ c) {
     const h = this.host;
     const cur = s16(this.menu.getCurSel());
     const r8 = c - 0x11;
@@ -590,7 +591,7 @@ export class Keyword extends BaseFrame {
     h.touchInitAll();
   }
 
-  /** The close button (comp 29, @0xa5bb0). */
+  /** The close button (comp 29, 0xa5bb0). */
   closeFrame() {
     const h = this.host;
     this.UI_SetComponentAction(0x1d, 0, false);
@@ -606,4 +607,4 @@ export class Keyword extends BaseFrame {
   }
 }
 
-export function createKeyword(host, id) { return new Keyword(host, id); }
+export function createKeyword(/** @type {any} */ host, /** @type {any} */ id) { return new Keyword(host, id); }

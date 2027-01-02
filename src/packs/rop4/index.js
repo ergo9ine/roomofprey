@@ -38,7 +38,7 @@ function hostWindowFallback() {
     location: globalThis.location,
     get fetch() {
       return typeof globalThis.fetch === 'function'
-        ? (...args) => /** @type {any} */ (globalThis.fetch)(...args)
+        ? /** @param {any} args @returns {any} */ (...args) => /** @type {any} */ (globalThis.fetch)(...args)
         : undefined;
     },
     Audio: globalThis.Audio,

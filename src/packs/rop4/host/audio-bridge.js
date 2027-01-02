@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack 4 audio bridge: the VM's staged-track player, the UI-sound host,
  * the front-end `PlaySound`/`StopSound`/`SM_Pause`/`SM_Resume` seam, and the
@@ -40,8 +41,9 @@ export function createRop4AudioBridge(host) {
   installAudioFront(host);
 }
 
+/** @param {any} host @returns {any} */
 function installAudioPlayback(host) {
-  host.publishAudio = (key, value) => {
+  host.publishAudio = /** @param {any} key @param {any} value @returns {any} */ (key, value) => {
     try {
       if (value === null || value === undefined) delete host.canvas.dataset[key];
       else host.canvas.dataset[key] = String(value);
@@ -57,7 +59,7 @@ function installAudioPlayback(host) {
       host.audioCursor = host.rop4Boot.session.effects.length;
       descriptors = host.rop4Boot.audioHost.consumeEffects(fresh);
     } catch (error) {
-      host.publishAudio('rop4AudioError', String(error?.message ?? error).slice(0, 160));
+      host.publishAudio('rop4AudioError', String((/** @type {any} */ (error))?.message ?? error).slice(0, 160));
       return null;
     }
     let bgm = null;
@@ -82,7 +84,7 @@ function installAudioPlayback(host) {
           sfx = `play:${descriptor.byte}`;
         }
       } catch (error) {
-        host.publishAudio('rop4AudioError', String(error?.message ?? error).slice(0, 160));
+        host.publishAudio('rop4AudioError', String((/** @type {any} */ (error))?.message ?? error).slice(0, 160));
       }
     }
     if (bgm !== null) host.publishAudio('rop4AudioBgm', bgm);
@@ -97,6 +99,7 @@ function installAudioPlayback(host) {
 
 }
 
+/** @param {any} host @returns {any} */
 function installAudioUi(host) {
   host.uiAudioHostGet = async () => {
     if (host.rop4Boot?.audioHost) return host.rop4Boot.audioHost;
@@ -111,22 +114,22 @@ function installAudioUi(host) {
       for (const entry of manifestJson?.audio ?? []) {
         if (entry?.name && entry?.src) byRecord.set(entry.name, resolveAssetSrc(entry.src, siteBase));
       }
-      const srcFor = (track) => {
+      const srcFor = /** @param {any} track @returns {any} */ (track) => {
         const byManifest = track?.record ? byRecord.get(track.record) : null;
         if (byManifest) return byManifest;
         const hash = track?.vfs?.hash;
         if (typeof hash === 'string' && /^[0-9a-f]+$/.test(hash)) return resolveAssetSrc(`/assets4/audio/${hash}.ogg`, siteBase);
         return null;
       };
-      host.uiAudioHost = createRoP4AudioHost({
+      host.uiAudioHost = createRoP4AudioHost(/** @type {any} */ ({
         tracks: Array.isArray(audioJson?.tracks) ? audioJson.tracks : [],
         srcFor,
-      });
+      }));
     } catch { host.uiAudioHost = null; }
     return host.uiAudioHost;
   };
 
-  host.uiSfx = async (soundId, site) => {
+  host.uiSfx = /** @param {any} soundId @param {any} site @returns {Promise<any>} */ async (soundId, site) => {
     try {
       const uiHost = await host.uiAudioHostGet();
       if (!uiHost) return;
@@ -141,8 +144,9 @@ function installAudioUi(host) {
 
 }
 
+/** @param {any} host @returns {any} */
 function installAudioFront(host) {
-  host.frontSound = async (req) => {
+  host.frontSound = /** @param {any} req @returns {Promise<any>} */ async (req) => {
     try {
       const uiHost = await host.uiAudioHostGet();
       const options = host.optionsRead();
@@ -206,10 +210,10 @@ export function mountRop4Audio(host) {
     try { host.doc.body?.appendChild?.(audioBox); } catch { /* expected: attach is best-effort */ }
   }
   host.audioBox = audioBox;
-  host.audioPlayer = createRoP4AudioPlayer({
+  host.audioPlayer = createRoP4AudioPlayer(/** @type {any} */ ({
     patchPolicy: host.rop4PatchPolicy,
-    createAudio: (src) => createAudioElement(src, host),
-  });
+    createAudio: /** @param {any} src @returns {any} */ (src) => createAudioElement(src, host),
+  }));
   try {
     for (const stale of host.audioBox?.querySelectorAll?.('audio[data-rop4]') ?? []) stale.remove();
   } catch { /* expected: cleanup is best-effort */ }

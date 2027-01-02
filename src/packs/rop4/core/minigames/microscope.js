@@ -1,5 +1,6 @@
+// @ts-check
 /**
- * MiniGame body 2 / 3: the microscope (MiniGame_MicroScope* @0xaceb0-0xae1ec, touch arm @0xb219c).
+ * MiniGame body 2 / 3: the microscope (MiniGame_MicroScope* 0xaceb0-0xae1ec, touch arm 0xb219c).
  * State: +0x2dc focus step, +0x2dd..+0x2e1 pattern cells (3, 4, ., ., 9), +0x2df cell code (5 + variant), +0x2e2
  * view state, +0x2e3 sprite action, +0x2e4 pattern cursor, +0x2e5 variant (switch 800 / 801 / 802), +0x2e8 scroll
  * x, +0x2ec drag marker, +0x2ed..+0x2f0 the 4 pattern bytes, +0x2f2..+0x300 the two pan button boxes, +0x304 the
@@ -12,7 +13,11 @@ import { applyRoP4Patch } from '../patches/policy.js';
 export const RES = 0x304;
 export const FRAME = 0x344;
 
-/** MiniGame_MicroScopeInitialize @0xae06c. */
+/** MiniGame_MicroScopeInitialize 0xae06c. */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
 export function initialize(mg) {
   const m = mg.m;
   const env = mg.env;
@@ -36,18 +41,31 @@ export function initialize(mg) {
   m.w16(0x2fc, -14); m.w16(0x2fe, 0x1e);
 }
 
-/** MiniGame_MicroScopeProcess @0xaceb0 (`bx lr`). */
-export function process() {}
+/** MiniGame_MicroScopeProcess 0xaceb0 (`bx lr`). */
+/**
+ * @param {any[]} _args
+ * @returns {any}
+ */
+export function process(..._args) {}
 
-/** MiniGame_MicroScopeFinalize @0xadfd0. */
+/** MiniGame_MicroScopeFinalize 0xadfd0. */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
 export function finalize(mg) { mg.spFreeAll(RES); }
 
-/** MiniGame_MicroScopeKeyProc @0xaceb4. */
+/** MiniGame_MicroScopeKeyProc 0xaceb4. */
+/**
+ * @param {any} mg
+ * @param {any} key
+ * @returns {any}
+ */
 export function keyProc(mg, key) {
   const m = mg.m;
   const env = mg.env;
   if (env.inGame && key === 0x40000) return;
-  if (key === 0x1000) { // @0xacfc0: advance
+  if (key === 0x1000) { // 0xacfc0: advance
     const idx = mg.idx;
     const limit = idx === 2 ? 2 : idx === 3 ? 3 : 0;
     const focus = m.u8(0x2dc);
@@ -86,7 +104,11 @@ export function keyProc(mg, key) {
   }
 }
 
-/** The checkTouchPoint arm @0xb219c (touch pan buttons while the view state is 2 / 3). */
+/** The checkTouchPoint arm 0xb219c (touch pan buttons while the view state is 2 / 3). */
+/**
+ * @param {any} mg
+ * @returns {any}
+ */
 export function touch(mg) {
   const env = mg.env;
   const m = mg.m;
@@ -131,7 +153,12 @@ export function touch(mg) {
   env.touchInitAll();
 }
 
-/** MiniGame_MicroScopeRender @0xadea8. */
+/** MiniGame_MicroScopeRender 0xadea8. */
+/**
+ * @param {any} mg
+ * @param {any} g
+ * @returns {any}
+ */
 export function render(mg, g) {
   const m = mg.m;
   const c = mg.centre();

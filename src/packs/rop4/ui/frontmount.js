@@ -1,13 +1,14 @@
+// @ts-check
 /**
  * Browser mount of the pack-4 front end (src/ui/rop4/frontend.js): the title / main menu / game start / slot picker / options /
  * help / save-slot frames run as the shipped GameImpl frame manager and are painted straight onto the 400x240 canvas (the draw
  * list of every native frame through the byte-exact 565 painter). Nothing else owns the screen while a frame is up.
  *
  *  - one native frame per period of `SDKConfig::setMaxFPS` (fresh 30 fps = 33 ms; `SetMaxFPS` requests re-time the loop, as
- *    SDKMIDlet::run @0x741c0 does with 1000 / fps);
+ *    SDKMIDlet::run 0x741c0 does with 1000 / fps);
  *  - pointer / key input is forwarded as `GameImpl::appPointer* / appKey*` (the host latches and the frame handles it at the start of
  *    its next update); the touch point is `(int)((raw - margin) / touchScale)` clamped to the surface
- *    (v6 197 @0x3c878 admission; browser-adaptive projection uses the current canvas rect);
+ *    (v6 197 0x3c878 admission; browser-adaptive projection uses the current canvas rect);
  *  - platform requests of the frames (PlaySound / StopSound / SM_Pause / SM_Resume / PlayGameBgMusic / Vibrate / Exit /
  *    FS_SaveOptionData / RotateFramebuffer / ExternalFrame ...) are handed to the page's `hooks`;
  *  - an accessibility / automation mirror: transparent buttons exactly over the native collision rectangles of the live frame
@@ -75,16 +76,16 @@ const LABELS = Object.freeze({
 /** Cells of the list frames (Keyword 17..28, ColEnd 17..28, Mission 16..27, ProfileBase 11..20): numbered by their position on the page. */
 const CELL_BASE = Object.freeze({ Keyword: [17, 28, '항목'], ColEnd: [17, 28, '항목'], Mission: [16, 27, '항목'], ProfileBase: [11, 20, '프로필'] });
 
-export function frontLabel(frameName, comp, j) {
-  const named = LABELS[frameName]?.[`${comp}.${j}`];
+export function frontLabel(/** @type {any} */ frameName, /** @type {any} */ comp, /** @type {any} */ j) {
+  const named = (/** @type {any} */ (LABELS))[frameName]?.[`${comp}.${j}`];
   if (named) return named;
-  const cell = CELL_BASE[frameName];
+  const cell = (/** @type {any} */ (CELL_BASE))[frameName];
   if (cell && comp >= cell[0] && comp <= cell[1]) return `${cell[2]} ${comp - cell[0] + 1}`;
   return `${frameName} ${comp}.${j}`;
 }
 
 /** Map native modal fields once at the browser boundary, without page-local aliases. */
-export function activePopup(frame) {
+export function activePopup(/** @type {any} */ frame) {
   const dsp = frame?.host?.dsp;
   if (dsp?.getPopup?.() && typeof dsp.pop?.checkTouchPosition === 'function') return dsp.pop;
   const on = frame.popupOn ?? frame.popupFlag
@@ -93,35 +94,48 @@ export function activePopup(frame) {
   return on && typeof popup?.checkTouchPosition === 'function' ? popup : null;
 }
 
+/** The tap zones of a native modal popup (BigPopup buttons), by its mode. */
+function popupMirrorEntries(/** @type {any} */ pp) {
+  const m = pp.mode;
+  const rect = (/** @type {any} */ dx, /** @type {any} */ dy) => ({ x: pp.x + dx, y: pp.y + dy, w: 0x30, h: 0x20 });
+  if (m === 0 || m === 3) {
+    return [{ comp: -1, j: 0, label: '예', rect: rect(-0x33, 0x21) }, { comp: -1, j: 1, label: '아니오', rect: rect(0xc, 0x21) }];
+  }
+  if (m === 1) return [{ comp: -1, j: 0, label: '확인', rect: rect(-0x12, 0x1e) }];
+  return [];
+}
+
+/** Whether component `c` is a live touch candidate (activated or single, collision on, at least one rectangle). */
+function mirrorComponentLive(/** @type {any} */ c) {
+  return (c.activated || c.single) && c.collision && c.frames.length > 0;
+}
+
+/** Whether frame `name`'s component `i` stays hidden behind its popup / zoom state (handlers return, no zone). */
+function mirrorComponentHidden(/** @type {any} */ frame, /** @type {any} */ name, /** @type {any} */ i) {
+  // hidden popup components stay hit-testable natively but their handlers return (GameStart state 0 / NewLoad no popup)
+  if (name === 'GameStart' && (frame.state === 1 ? ![6, 7, 8].includes(i) : [5, 6, 7, 8].includes(i))) return true;
+  if (name === 'SelSaveSlotFrame' && (frame.warn ? ![8, 9, 10].includes(i) : [8, 9, 10].includes(i))) return true;
+  if (name === 'NewLoad' && (frame.popup ? ![8, 9, 10].includes(i) : [8, 9, 10].includes(i))) return true;
+  // CollectDetail with a zoomed picture: every release but comp 14's is swallowed (CollectDetail::onReleasedComponent @0x54140)
+  return name === 'CollectDetail' && frame.zoom && i !== 14;
+}
+
 /** The live tap zones of a frame (UICore::touch candidates: activated or single, collision on, at least one rectangle). */
-export function mirrorEntries(frame, screen = { w: 400, h: 240 }) {
+export function mirrorEntries(/** @type {any} */ frame, /** @type {any} */ screen = { w: 400, h: 240 }) {
   const ui = frame.ui;
   const out = [];
   const name = frame.constructor.name;
   // Native modal handlers consume touches before the underlying component handlers.
   const pp = activePopup(frame);
-  if (pp) {
-    const m = pp.mode;
-    const rect = (dx, dy) => ({ x: pp.x + dx, y: pp.y + dy, w: 0x30, h: 0x20 });
-    if (m === 0 || m === 3) {
-      return [{ comp: -1, j: 0, label: '예', rect: rect(-0x33, 0x21) }, { comp: -1, j: 1, label: '아니오', rect: rect(0xc, 0x21) }];
-    }
-    if (m === 1) return [{ comp: -1, j: 0, label: '확인', rect: rect(-0x12, 0x1e) }];
-    return [];
-  }
+  if (pp) return popupMirrorEntries(pp);
   // TitleFrame::TouchProc @0xcdb34 reacts to ANY release (no component): the whole surface is its zone
   if (frame.constructor.name === 'TitleFrame') {
     return [{ comp: 0, j: 0, label: frontLabel('TitleFrame', 0, 0), rect: { x: 0, y: 0, w: screen.w, h: screen.h } }];
   }
   for (let i = 0; i < ui.size; i += 1) {
     const c = ui.comp(i);
-    if (!(c.activated || c.single) || !c.collision || c.frames.length <= 0) continue;
-    // hidden popup components stay hit-testable natively but their handlers return (GameStart state 0 / NewLoad no popup)
-    if (name === 'GameStart' && (frame.state === 1 ? ![6, 7, 8].includes(i) : [5, 6, 7, 8].includes(i))) continue;
-    if (name === 'SelSaveSlotFrame' && (frame.warn ? ![8, 9, 10].includes(i) : [8, 9, 10].includes(i))) continue;
-    if (name === 'NewLoad' && (frame.popup ? ![8, 9, 10].includes(i) : [8, 9, 10].includes(i))) continue;
-    // CollectDetail with a zoomed picture: every release but comp 14's is swallowed (CollectDetail::onReleasedComponent @0x54140)
-    if (name === 'CollectDetail' && frame.zoom && i !== 14) continue;
+    if (!mirrorComponentLive(c)) continue;
+    if (mirrorComponentHidden(frame, name, i)) continue;
     for (let j = 0; j < c.frames.length; j += 1) {
       const r = ui.collisionRect(i, j);
       if (r.w < 0 || r.h <= 0) continue; // Event_Collision_Check @0xd0150 never hits a rectangle without height (y + h >= py > y)
@@ -132,7 +146,7 @@ export function mirrorEntries(frame, screen = { w: 400, h: 240 }) {
 }
 
 /** Compute aspect-ratio-preserving letterbox projection from client rect to logical w x h surface. */
-function rop4RectProjection(rect, w, h) {
+function rop4RectProjection(/** @type {any} */ rect, /** @type {any} */ w, /** @type {any} */ h) {
   const rw = Math.max(1, rect.width);
   const rh = Math.max(1, rect.height);
   const scale = Math.min(rw / w, rh / h);
@@ -144,7 +158,7 @@ function rop4RectProjection(rect, w, h) {
 }
 
 /** MainActivity$GameSurface.onTouchEvent: truncation toward zero, clamped to the surface. */
-export function touchPoint(clientX, clientY, rect, w, h) {
+export function touchPoint(/** @type {any} */ clientX, /** @type {any} */ clientY, /** @type {any} */ rect, /** @type {any} */ w, /** @type {any} */ h) {
   const { scale, marginX, marginY } = rop4RectProjection(rect, w, h);
   const x = Math.max(0, Math.min(w - 1, Math.trunc((clientX - rect.left - marginX) / scale)));
   const y = Math.max(0, Math.min(h - 1, Math.trunc((clientY - rect.top - marginY) / scale)));
@@ -155,17 +169,17 @@ export function touchPoint(clientX, clientY, rect, w, h) {
  * [P4-G06] The live Redeem keypad frame when the front end's top frame is
  * Redeem (frame 29) in keypad mode — the only frame that consumes physical
  * character keys. Identity is the `cGVar.redeem` cell `createRedeem` stores
- * (`CreateFrame @0x98338`), with the class-name arm for harnesses.
+ * (`CreateFrame 0x98338`), with the class-name arm for harnesses.
  * @param {any} fe @returns {any|null}
  */
-export function redeemKeyFrame(fe) {
+export function redeemKeyFrame(/** @type {any} */ fe) {
   const frame = fe?.frame ?? null;
   if (!frame) return null;
   if (frame === fe?.host?.cGVar?.redeem) return frame;
   return frame.constructor?.name === 'Redeem' && typeof frame.physicalKey === 'function' ? frame : null;
 }
 
-const keyMask = (event) => {
+const keyMask = (/** @type {any} */ event) => {
   const k = event.key;
   if (k === 'Escape' || k === 'Backspace' || k === 'Clear' || k === 'CLR') return 0x80000; // MENU_KEY.CANCEL
   if (k === 'Enter' || k === ' ' || event.code === 'Digit5' || event.code === 'Numpad5') return 0x10; // MENU_KEY.OK
@@ -186,402 +200,420 @@ const keyMask = (event) => {
  * @param {object} o.hooks page seams: sound(entry), exit(), vibrate(ms), optionsRead(), optionsWrite(bytes), external(id, ctl),
  *   onFrame(name, frame), periodChanged(periodMs), isCurrent(), error(error), openUrl(url, kind), episodeBuyReturn()
  */
-export function createFrontMount({ canvas, shell, fetchJson, font = null, services = {}, hooks = {}, gf = null, inv = null, renderer = null, gesture = createGestureGate(), lcd = { w: 400, h: 240 }, now = () => performance.now() }) {
+export function createFrontMount(/** @type {any} */ { canvas, shell, fetchJson, font = null, services = {}, hooks = {}, gf = null, inv = null, renderer = null, gesture = createGestureGate(), lcd = { w: 400, h: 240 }, now = () => performance.now() }) {
   const activeRenderer = renderer
     ?? (canvas ? (getRop4RendererForCanvas(canvas) ?? new Rop4Renderer(canvas, { width: lcd.w, height: lcd.h })) : null);
-  let fe = null;
-  let ensurePromise = null;
-  let timer = null;
-  let active = false;
-  let layout = null;
-  let lastSig = '';
-  let frameRef = null;
-  let rgba = null;
-  let episodeModal = null;
-  let episodeBase = null;
-  const listeners = [];
-  const redeemHeldKeys = new Set(); // [P4-G06] physical keys consumed by Redeem on keydown (their keyup must not reach fe.key)
-  const keyTarget = typeof document !== 'undefined' ? document : globalThis;
-  const inputLive = () => active && fe !== null && (hooks.inputLive?.() ?? true)
+  /** @type {any} */ const S = {
+    canvas, shell, fetchJson, font, services, hooks, gf, inv, lcd, now, gesture, activeRenderer,
+    fe: null, ensurePromise: null, timer: null, active: false, layout: null, lastSig: '', frameRef: null,
+    rgba: null, episodeModal: null, episodeBase: null,
+    listeners: [], redeemHeldKeys: new Set(), mirrorNodes: [],
+    keyTarget: typeof document !== 'undefined' ? document : globalThis,
+    controller: null, onDown: null, onMove: null, onUp: null, onKeyDown: null, onKeyUp: null,
+  };
+  const controller = createFrontMountController(S);
+  S.controller = controller;
+  attachFrontMountHandlers(S);
+  return controller;
+}
+
+function fmInputLive(/** @type {any} */ S) {
+  return S.active && S.fe !== null && (S.hooks.inputLive?.() ?? true)
     && (typeof document === 'undefined' || document.hidden !== true);
-  const deliverTouchUp = entry => {
-    if (!active || !fe) return;
-    feedPointer('release', entry.x, entry.y);
-    dispatchRequests();
-  };
-  const cancelTouches = () => {
-    for (const entry of gesture.cancel()) deliverTouchUp(entry);
-  };
+}
 
-  const ensure = async () => {
-    if (fe) return fe;
-    if (!ensurePromise) {
-      ensurePromise = createFrontEnd({ fetchJson, root: 'assets4', font, now,
-        services: { ...services, networkError: error => hooks.error?.(error) }, lcd, factories: { [FRAME.GAME]: createGameHud } })
-        .then((created) => {
-          created.host.gf = gf;
-          created.host.inv = inv; // the Item / Cursor / GameData seam of the Inventory frame (src/game/rop4/invseam4.js)
-          fe = created;
-          return created;
-        })
-        .catch((err) => {
-          ensurePromise = null;
-          throw err;
-        });
-    }
-    return ensurePromise;
-  };
+function fmDeliverTouchUp(/** @type {any} */ S, /** @type {any} */ entry) {
+  if (!S.active || !S.fe) return;
+  fmFeedPointer(S, 'release', entry.x, entry.y);
+  fmDispatchRequests(S);
+}
 
-  const point = (event) => touchPoint(event.clientX, event.clientY, canvas.getBoundingClientRect(), Number(canvas.width) || lcd.w, Number(canvas.height) || lcd.h);
+function fmCancelTouches(/** @type {any} */ S) {
+  for (const entry of S.gesture.cancel()) fmDeliverTouchUp(S, entry);
+}
 
-  // EventMgr's BigPopup consumes the host touch cells directly. The HUD stays
-  // frozen while op22 owns this modal, including during its network replies.
-  const feedPointer = (kind, x, y) => {
-    if (episodeModal) {
-      if (episodeModal.active && ['press', 'release', 'drag'].includes(kind)) {
-        fe.host.cVar[kind] = { x, y, flags: 0 };
-      }
-    } else fe.pointer(kind, x, y);
-  };
-
-  const paintNow = () => {
-    if (!fe) return;
-    if (activeRenderer && typeof fe.paintFb === 'function') {
-      if (episodeModal) {
-        activeRenderer.restoreSnapshot('episode');
-        const g = fe.host.gfx;
-        g.reset();
-        episodeModal.draw(g);
-        fe.paintOverFb(activeRenderer.fb, g.ops);
-        activeRenderer.present();
-      } else {
-        fe.paintFb(activeRenderer.fb);
-        activeRenderer.present();
-      }
-      return;
-    }
-    const ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
-    if (!ctx) return;
-    if (!rgba) rgba = new Uint8ClampedArray(lcd.w * lcd.h * 4);
-    if (episodeModal) {
-      rgba.set(episodeBase);
-      const g = fe.host.gfx;
-      g.reset();
-      episodeModal.draw(g);
-      fe.paintOver(rgba, g.ops);
-    } else fe.paint(rgba);
-    if (typeof ImageData === 'function') ctx.putImageData(new ImageData(rgba, lcd.w, lcd.h), 0, 0);
-    else { const img = ctx.createImageData(lcd.w, lcd.h); img.data.set(rgba); ctx.putImageData(img, 0, 0); }
-  };
-
-  const dispatchRequests = () => {
-    for (const req of [...fe.takeRequests(), ...fe.host.takeRequests()]) {
-      const [kind, a, b, c] = req;
-      switch (kind) {
-        case 'PlaySound': hooks.sound?.({ kind, id: a, loop: b, arg: c }); break;
-        case 'StopSound': case 'SM_Pause': case 'SM_Resume': case 'PlayGameBgMusic': hooks.sound?.({ kind }); break;
-        case 'Vibrate': hooks.vibrate?.(a); break;
-        case 'Exit': hooks.exit?.(); break;
-        case 'FS_SaveOptionData': hooks.optionsWrite?.([...fe.host.options]); break;
-        case 'SetMaxFPS': schedule(); hooks.periodChanged?.(fe.periodMs); break;
-        case 'ExternalFrame': hooks.external?.(a, controller); break;
-        default: break; // Network_* / Patch_* have already been dispatched through host.network's local result boundary.
-      }
-    }
-  };
-
-  const mirrorNodes = [];
-  const clearMirror = () => {
-    for (const b of mirrorNodes.splice(0)) b.remove();
-    lastSig = '';
-  };
-
-  const syncMirror = () => {
-    const frame = episodeModal ? { constructor: EpisodeBuy4, popupOn: episodeModal.active, popup: episodeModal.popup } : fe.frame;
-    if (!frame) { clearMirror(); return; }
-    const entries = mirrorEntries(frame, lcd);
-    const cr = canvas.getBoundingClientRect();
-    const sig = `${frame.constructor.name}|${Math.round(cr.left)},${Math.round(cr.top)},${Math.round(cr.width)}|${entries.map((e) => `${e.comp}.${e.j}@${e.rect.x},${e.rect.y},${e.rect.w},${e.rect.h}`).join(';')}`;
-    if (sig === lastSig) return;
-    lastSig = sig;
-    clearMirror();
-    lastSig = sig;
-    const w = Number(canvas.width) || lcd.w;
-    const h = Number(canvas.height) || lcd.h;
-    const head = document.createElement('p');
-    head.setAttribute('data-rop4-mirror', 'head');
-    head.textContent = `검은방 4 — ${frame.constructor.name}`;
-    head.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;overflow:hidden;opacity:0;margin:0;';
-    shell.appendChild(head);
-    mirrorNodes.push(head);
-    const { scale, marginX, marginY } = rop4RectProjection(cr, w, h);
-    for (const e of entries) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.textContent = e.label;
-      b.setAttribute('aria-label', e.label);
-      b.setAttribute('data-rop4-control', e.label);
-      b.setAttribute('data-rop4-mirror', `${e.comp}.${e.j}`);
-      b.tabIndex = 0;
-      b.style.cssText = `position:fixed;left:${cr.left + marginX + e.rect.x * scale}px;top:${cr.top + marginY + e.rect.y * scale}px;width:${Math.max(1, e.rect.w * scale)}px;height:${Math.max(1, e.rect.h * scale)}px;`
-        + 'opacity:0;margin:0;padding:0;border:0;background:transparent;font-size:1px;cursor:pointer;touch-action:none;z-index:5;';
-      b.addEventListener('pointerdown', onDown);
-      b.addEventListener('pointermove', onMove);
-      b.addEventListener('pointerup', onUp);
-      b.addEventListener('pointercancel', onUp);
-      b.addEventListener('click', (ev) => {
-        // keyboard activation (Enter / Space): a press + release at the zone centre
-        if (ev.detail || !inputLive()) return;
-        const x = e.rect.x + (e.rect.w >> 1);
-        const y = e.rect.y + (e.rect.h >> 1);
-        feedPointer('press', x, y); feedPointer('release', x, y);
-        dispatchRequests();
+async function fmEnsure(/** @type {any} */ S) {
+  if (S.fe) return S.fe;
+  if (!S.ensurePromise) {
+    S.ensurePromise = createFrontEnd({ fetchJson: S.fetchJson, root: 'assets4', font: S.font, now: S.now,
+      services: { ...S.services, networkError: (/** @type {any} */ error) => S.hooks.error?.(error) }, lcd: S.lcd, factories: { [FRAME.GAME]: createGameHud } })
+      .then((/** @type {any} */ created) => {
+        created.host.gf = S.gf;
+        created.host.inv = S.inv; // the Item / Cursor / GameData seam of the Inventory frame (src/game/rop4/invseam4.js)
+        S.fe = created;
+        return created;
+      })
+      .catch((/** @type {any} */ err) => {
+        S.ensurePromise = null;
+        throw err;
       });
-      shell.appendChild(b);
-      mirrorNodes.push(b);
-    }
-  };
-
-  // a throwing frame handler must never escape from the pointer / key listener (tick() reports through the same hook)
-  const guarded = (fn) => (event) => { try { fn(event); } catch (error) { hooks.error?.(error); } };
-  const onDownRaw = (event) => {
-    if (!inputLive() || event.button > 0) return;
-    layout?.sample();
-    event.preventDefault?.();
-    const p = point(event);
-    const admission = gesture.pointerDown(event, p.x, p.y);
-    for (const entry of admission.flushed) deliverTouchUp(entry);
-    if (!admission.admitted) return;
-    try { event.target.setPointerCapture?.(event.pointerId); } catch { /* optional */ }
-    feedPointer('press', p.x, p.y);
-    dispatchRequests();
-  };
-  const onMoveRaw = (event) => {
-    if (!inputLive()) return;
-    layout?.sample();
-    const p = point(event);
-    if (!gesture.pointerMove(event, p.x, p.y).deliver) return;
-    feedPointer('drag', p.x, p.y);
-    dispatchRequests();
-  };
-  const onUpRaw = (event) => {
-    if (!inputLive()) return;
-    if (event.type === 'pointercancel') { cancelTouches(); return; }
-    if (!gesture.pointerUp(event).deliver) return;
-    deliverTouchUp(point(event));
-  };
-  const onKeyDownRaw = (event) => {
-    if (!inputLive()) return;
-    // v6 lambda188 (@0x3cea8) drops key DOWN/UP while a pause is requested.
-    if (typeof document !== 'undefined' && document.hidden === true) return;
-    // [P4-G06] in Redeem keypad mode, physical character keys type into the
-    // keypad directly (before the native-mask early-out: letters/digits have
-    // no MENU_KEY mask) and are never delivered as OK/CANCEL to the frame.
-    if (!episodeModal && !event.repeat) {
-      const redeem = redeemKeyFrame(fe);
-      if (redeem && redeem.physicalKey(event.key, event.code ?? null)) {
-        redeemHeldKeys.add(`${event.key}|${event.code ?? ''}`);
-        event.preventDefault?.(); event.stopImmediatePropagation?.();
-        dispatchRequests();
-        return;
-      }
-    }
-    const code = keyMask(event);
-    if (code === null || event.repeat) return;
-    if (episodeModal) {
-      if (code === 0x80000) {
-        episodeModal.back();
-        event.preventDefault?.(); event.stopImmediatePropagation?.();
-      }
-      return;
-    }
-    // the native key handlers of the front end: MenuFrame honours CANCEL only (IsCancelKey @0xabccc); the others are `bx lr`
-    fe.key('press', code);
-    dispatchRequests();
-    if (code === 0x80000) { event.preventDefault?.(); event.stopImmediatePropagation?.(); }
-  };
-  const onKeyUpRaw = (event) => {
-    if (!inputLive()) return;
-    // v6 lambda188 (@0x3cea8): a hidden key UP is dropped, never delivered.
-    if (typeof document !== 'undefined' && document.hidden === true) return;
-    // [P4-G06] a keyup whose keydown Redeem consumed never reaches fe.key.
-    const heldId = `${event.key}|${event.code ?? ''}`;
-    if (!episodeModal && redeemHeldKeys.has(heldId)) { redeemHeldKeys.delete(heldId); return; }
-    const code = keyMask(event);
-    if (code === null) return;
-    if (episodeModal) return;
-    fe.key('release', code);
-    dispatchRequests();
-  };
-
-  const onDown = guarded(onDownRaw);
-  const onMove = guarded(onMoveRaw);
-  const onUp = guarded(onUpRaw);
-  const onKeyDown = guarded(onKeyDownRaw);
-  const onKeyUp = guarded(onKeyUpRaw);
-
-  const tick = () => {
-    if (!active || !fe) return;
-    if (hooks.isCurrent && !hooks.isCurrent()) { stop(); return; }
-    if (!inputLive()) return;
-    try {
-      if (episodeModal) {
-        episodeModal.touchProc();
-        dispatchRequests();
-        if (!episodeModal.active) {
-          stop();
-          delete canvas.dataset.rop4Front;
-          hooks.episodeBuyReturn?.();
-          return;
-        }
-        paintNow();
-        syncMirror();
-        return;
-      }
-      fe.tick();
-      dispatchRequests();
-      if (!active) return;
-      const top = fe.frame;
-      if (top && top === hudFrame()) { // ReturnFrame landed on the GameFrame: the page owns the screen again
-        stop();
-        delete canvas.dataset.rop4Front;
-        hooks.gameReturn?.();
-        return;
-      }
-      paintNow();
-      const f = fe.frame;
-      if (f !== frameRef) {
-        frameRef = f;
-        hooks.onFrame?.(f ? f.constructor.name : null, f);
-      }
-      syncMirror();
-    } catch (error) {
-      hooks.error?.(error);
-    }
-  };
-
-  function attach() {
-    const add = (target, type, fn, opt) => { target.addEventListener(type, fn, opt); listeners.push([target, type, fn, opt]); };
-    add(canvas, 'pointerdown', onDown);
-    add(canvas, 'pointermove', onMove);
-    add(canvas, 'pointerup', onUp);
-    add(canvas, 'pointercancel', onUp);
-    // GameSurface is the whole screen: a touch on a letterbox bar (the page background around the 400x240 box) lands on the nearest edge
-    // pixel (onTouchEvent clamps to [0, 399] x [0, 239]); touchPoint() already clamps, so the bars feed the same handlers.
-    if (typeof document !== 'undefined' && document.addEventListener) {
-      const onBar = (fn) => (event) => {
-        const t = event.target;
-        if (t === canvas || !(t === document.body || t === document.documentElement || t?.classList?.contains?.('stage'))) return;
-        fn(event);
-      };
-      add(document, 'pointerdown', onBar(onDown));
-      add(document, 'pointermove', onBar(onMove));
-      add(document, 'pointerup', onBar(onUp));
-      add(document, 'pointercancel', onBar(onUp));
-    }
-    add(keyTarget, 'keydown', onKeyDown, true);
-    add(keyTarget, 'keyup', onKeyUp, true);
-    if (typeof window !== 'undefined') add(window, 'resize', () => { lastSig = ''; });
   }
+  return S.ensurePromise;
+}
 
-  function schedule() {
-    if (timer !== null) clearInterval(timer);
-    timer = active ? setInterval(tick, fe ? fe.periodMs : 33) : null;
-    if (timer !== null && typeof timer === 'object') timer.unref?.(); // node hosts (tests): never keep the process alive
-  }
+function fmPoint(/** @type {any} */ S, /** @type {any} */ event) {
+  return touchPoint(event.clientX, event.clientY, S.canvas.getBoundingClientRect(), Number(S.canvas.width) || S.lcd.w, Number(S.canvas.height) || S.lcd.h);
+}
 
-  function stop() {
-    active = false;
-    layout?.disconnect();
-    layout = null;
-    if (timer !== null) { clearInterval(timer); timer = null; }
-    clearMirror();
-    for (const [target, type, fn, opt] of listeners.splice(0)) target.removeEventListener(type, fn, opt);
-    episodeModal = null;
-    episodeBase = null;
-    activeRenderer?.clearSnapshot?.('episode');
-  }
-
-  /** The GameFrame HUD at the bottom of the frame stack (GameImpl ChangeFrame(1, 2) created it), or null. */
-  const hudFrame = () => {
-    let f = fe?.host.frame ?? null;
-    while (f && f.prev) f = f.prev;
-    return f && f.constructor.name === 'GameHud' ? f : null;
-  };
-
-  /** Own the canvas + input: run the frame loop (title / menu / pushed frames). */
-  function activate() {
-    if (active) {
-      // Idempotent re-entry (e.g. repeated resume()): keep the single listener set
-      // and layout observer intact rather than stacking duplicates or leaking them.
-      frameRef = null;
-      canvas.dataset.rop4Front = '1';
-      shell.hidden = false;
-      schedule();
-      tick();
-      return;
+// EventMgr's BigPopup consumes the host touch cells directly. The HUD stays
+// frozen while op22 owns this modal, including during its network replies.
+function fmFeedPointer(/** @type {any} */ S, /** @type {any} */ kind, /** @type {any} */ x, /** @type {any} */ y) {
+  if (S.episodeModal) {
+    if (S.episodeModal.active && ['press', 'release', 'drag'].includes(kind)) {
+      S.fe.host.cVar[kind] = { x, y, flags: 0 };
     }
-    active = true;
-    layout = observeHostLayout(canvas, () => {
-      if (inputLive()) cancelTouches();
-      lastSig = '';
+  } else S.fe.pointer(kind, x, y);
+}
+
+function fmPaintNow(/** @type {any} */ S) {
+  const canvas = S.canvas;
+  const lcd = S.lcd;
+  if (!S.fe) return;
+  if (S.activeRenderer && typeof S.fe.paintFb === 'function') {
+    if (S.episodeModal) {
+      S.activeRenderer.restoreSnapshot('episode');
+      const g = S.fe.host.gfx;
+      g.reset();
+      S.episodeModal.draw(g);
+      S.fe.paintOverFb(S.activeRenderer.fb, g.ops);
+      S.activeRenderer.present();
+    } else {
+      S.fe.paintFb(S.activeRenderer.fb);
+      S.activeRenderer.present();
+    }
+    return;
+  }
+  const ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
+  if (!ctx) return;
+  if (!S.rgba) S.rgba = new Uint8ClampedArray(lcd.w * lcd.h * 4);
+  if (S.episodeModal) {
+    S.rgba.set(S.episodeBase);
+    const g = S.fe.host.gfx;
+    g.reset();
+    S.episodeModal.draw(g);
+    S.fe.paintOver(S.rgba, g.ops);
+  } else S.fe.paint(S.rgba);
+  if (typeof ImageData === 'function') ctx.putImageData(new ImageData(S.rgba, lcd.w, lcd.h), 0, 0);
+  else { const img = ctx.createImageData(lcd.w, lcd.h); img.data.set(S.rgba); ctx.putImageData(img, 0, 0); }
+}
+
+function fmDispatchRequests(/** @type {any} */ S) {
+  for (const req of [...S.fe.takeRequests(), ...S.fe.host.takeRequests()]) {
+    const [kind, a, b, c] = req;
+    switch (kind) {
+      case 'PlaySound': S.hooks.sound?.({ kind, id: a, loop: b, arg: c }); break;
+      case 'StopSound': case 'SM_Pause': case 'SM_Resume': case 'PlayGameBgMusic': S.hooks.sound?.({ kind }); break;
+      case 'Vibrate': S.hooks.vibrate?.(a); break;
+      case 'Exit': S.hooks.exit?.(); break;
+      case 'FS_SaveOptionData': S.hooks.optionsWrite?.([...S.fe.host.options]); break;
+      case 'SetMaxFPS': fmSchedule(S); S.hooks.periodChanged?.(S.fe.periodMs); break;
+      case 'ExternalFrame': S.hooks.external?.(a, S.controller); break;
+      default: break; // Network_* / Patch_* have already been dispatched through host.network's local result boundary.
+    }
+  }
+}
+
+function fmClearMirror(/** @type {any} */ S) {
+  for (const b of S.mirrorNodes.splice(0)) b.remove();
+  S.lastSig = '';
+}
+
+function fmSyncMirror(/** @type {any} */ S) {
+  const frame = S.episodeModal ? { constructor: EpisodeBuy4, popupOn: S.episodeModal.active, popup: S.episodeModal.popup } : S.fe.frame;
+  if (!frame) { fmClearMirror(S); return; }
+  const entries = mirrorEntries(frame, S.lcd);
+  const cr = S.canvas.getBoundingClientRect();
+  const sig = `${frame.constructor.name}|${Math.round(cr.left)},${Math.round(cr.top)},${Math.round(cr.width)}|${entries.map((/** @type {any} */ e) => `${e.comp}.${e.j}@${e.rect.x},${e.rect.y},${e.rect.w},${e.rect.h}`).join(';')}`;
+  if (sig === S.lastSig) return;
+  S.lastSig = sig;
+  fmClearMirror(S);
+  S.lastSig = sig;
+  const w = Number(S.canvas.width) || S.lcd.w;
+  const h = Number(S.canvas.height) || S.lcd.h;
+  const head = document.createElement('p');
+  head.setAttribute('data-rop4-mirror', 'head');
+  head.textContent = `검은방 4 — ${frame.constructor.name}`;
+  head.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;overflow:hidden;opacity:0;margin:0;';
+  S.shell.appendChild(head);
+  S.mirrorNodes.push(head);
+  const { scale, marginX, marginY } = rop4RectProjection(cr, w, h);
+  for (const e of entries) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = e.label;
+    b.setAttribute('aria-label', e.label);
+    b.setAttribute('data-rop4-control', e.label);
+    b.setAttribute('data-rop4-mirror', `${e.comp}.${e.j}`);
+    b.tabIndex = 0;
+    b.style.cssText = `position:fixed;left:${cr.left + marginX + e.rect.x * scale}px;top:${cr.top + marginY + e.rect.y * scale}px;width:${Math.max(1, e.rect.w * scale)}px;height:${Math.max(1, e.rect.h * scale)}px;`
+      + 'opacity:0;margin:0;padding:0;border:0;background:transparent;font-size:1px;cursor:pointer;touch-action:none;z-index:5;';
+    b.addEventListener('pointerdown', S.onDown);
+    b.addEventListener('pointermove', S.onMove);
+    b.addEventListener('pointerup', S.onUp);
+    b.addEventListener('pointercancel', S.onUp);
+    b.addEventListener('click', (/** @type {any} */ ev) => {
+      // keyboard activation (Enter / Space): a press + release at the zone centre
+      if (ev.detail || !fmInputLive(S)) return;
+      const x = e.rect.x + (e.rect.w >> 1);
+      const y = e.rect.y + (e.rect.h >> 1);
+      fmFeedPointer(S, 'press', x, y); fmFeedPointer(S, 'release', x, y);
+      fmDispatchRequests(S);
     });
-    frameRef = null;
-    canvas.dataset.rop4Front = '1';
-    attach();
-    shell.hidden = false;
-    schedule();
-    tick();
+    S.shell.appendChild(b);
+    S.mirrorNodes.push(b);
   }
+}
 
-  const controller = {
-    deliverTouchUp,
-    cancelTouches,
-    get active() { return active; },
-    get frameName() { return episodeModal ? 'EpisodeBuy4' : fe?.frame ? fe.frame.constructor.name : null; },
-    get episodeBuy() { return episodeModal; },
-    get fe() { return fe; },
-    /** Present the native op22 modal over the current room; the frame stack does not change. */
-    async presentEpisodeBuy(session) {
-      if (episodeModal?.session === session && episodeModal.active) return true;
-      await ensure();
-      if (episodeModal?.session === session && episodeModal.active) return true;
-      if (session.wait !== 'episodebuy' || !session.epBuy4) return false;
-      if (active) stop();
-      if (activeRenderer) activeRenderer.captureSnapshot('episode');
-      else {
-        const ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
-        episodeBase = ctx?.getImageData?.(0, 0, lcd.w, lcd.h)?.data.slice()
-          ?? rgba?.slice() ?? new Uint8ClampedArray(lcd.w * lcd.h * 4);
+// a throwing frame handler must never escape from the pointer / key listener (tick() reports through the same hook)
+function fmGuarded(/** @type {any} */ S, /** @type {any} */ fn) {
+  return (/** @type {any} */ event) => { try { fn(S, event); } catch (error) { S.hooks.error?.(error); } };
+}
+
+function fmOnDownRaw(/** @type {any} */ S, /** @type {any} */ event) {
+  if (!fmInputLive(S) || event.button > 0) return;
+  S.layout?.sample();
+  event.preventDefault?.();
+  const p = fmPoint(S, event);
+  const admission = S.gesture.pointerDown(event, p.x, p.y);
+  for (const entry of admission.flushed) fmDeliverTouchUp(S, entry);
+  if (!admission.admitted) return;
+  try { event.target.setPointerCapture?.(event.pointerId); } catch { /* expected: pointer capture is optional where unsupported */ }
+  fmFeedPointer(S, 'press', p.x, p.y);
+  fmDispatchRequests(S);
+}
+
+function fmOnMoveRaw(/** @type {any} */ S, /** @type {any} */ event) {
+  if (!fmInputLive(S)) return;
+  S.layout?.sample();
+  const p = fmPoint(S, event);
+  if (!S.gesture.pointerMove(event, p.x, p.y).deliver) return;
+  fmFeedPointer(S, 'drag', p.x, p.y);
+  fmDispatchRequests(S);
+}
+
+function fmOnUpRaw(/** @type {any} */ S, /** @type {any} */ event) {
+  if (!fmInputLive(S)) return;
+  if (event.type === 'pointercancel') { fmCancelTouches(S); return; }
+  if (!S.gesture.pointerUp(event).deliver) return;
+  fmDeliverTouchUp(S, fmPoint(S, event));
+}
+
+function fmOnKeyDownRaw(/** @type {any} */ S, /** @type {any} */ event) {
+  if (!fmInputLive(S)) return;
+  // v6 lambda188 (@0x3cea8) drops key DOWN/UP while a pause is requested.
+  if (typeof document !== 'undefined' && document.hidden === true) return;
+  // [P4-G06] in Redeem keypad mode, physical character keys type into the
+  // keypad directly (before the native-mask early-out: letters/digits have
+  // no MENU_KEY mask) and are never delivered as OK/CANCEL to the frame.
+  if (!S.episodeModal && !event.repeat) {
+    const redeem = redeemKeyFrame(S.fe);
+    if (redeem && redeem.physicalKey(event.key, event.code ?? null)) {
+      S.redeemHeldKeys.add(`${event.key}|${event.code ?? ''}`);
+      event.preventDefault?.(); event.stopImmediatePropagation?.();
+      fmDispatchRequests(S);
+      return;
+    }
+  }
+  const code = keyMask(event);
+  if (code === null || event.repeat) return;
+  if (S.episodeModal) {
+    if (code === 0x80000) {
+      S.episodeModal.back();
+      event.preventDefault?.(); event.stopImmediatePropagation?.();
+    }
+    return;
+  }
+  // the native key handlers of the front end: MenuFrame honours CANCEL only (IsCancelKey @0xabccc); the others are `bx lr`
+  S.fe.key('press', code);
+  fmDispatchRequests(S);
+  if (code === 0x80000) { event.preventDefault?.(); event.stopImmediatePropagation?.(); }
+}
+
+function fmOnKeyUpRaw(/** @type {any} */ S, /** @type {any} */ event) {
+  if (!fmInputLive(S)) return;
+  // v6 lambda188 (@0x3cea8): a hidden key UP is dropped, never delivered.
+  if (typeof document !== 'undefined' && document.hidden === true) return;
+  // [P4-G06] a keyup whose keydown Redeem consumed never reaches fe.key.
+  const heldId = `${event.key}|${event.code ?? ''}`;
+  if (!S.episodeModal && S.redeemHeldKeys.has(heldId)) { S.redeemHeldKeys.delete(heldId); return; }
+  const code = keyMask(event);
+  if (code === null) return;
+  if (S.episodeModal) return;
+  S.fe.key('release', code);
+  fmDispatchRequests(S);
+}
+
+function attachFrontMountHandlers(/** @type {any} */ S) {
+  S.onDown = fmGuarded(S, fmOnDownRaw);
+  S.onMove = fmGuarded(S, fmOnMoveRaw);
+  S.onUp = fmGuarded(S, fmOnUpRaw);
+  S.onKeyDown = fmGuarded(S, fmOnKeyDownRaw);
+  S.onKeyUp = fmGuarded(S, fmOnKeyUpRaw);
+}
+
+function fmTick(/** @type {any} */ S) {
+  if (!S.active || !S.fe) return;
+  if (S.hooks.isCurrent && !S.hooks.isCurrent()) { fmStop(S); return; }
+  if (!fmInputLive(S)) return;
+  try {
+    if (S.episodeModal) {
+      S.episodeModal.touchProc();
+      fmDispatchRequests(S);
+      if (!S.episodeModal.active) {
+        fmStop(S);
+        delete S.canvas.dataset.rop4Front;
+        S.hooks.episodeBuyReturn?.();
+        return;
       }
-      fe.host.touchInitAll();
-      episodeModal = new EpisodeBuy4(fe.host, session);
-      episodeModal.open();
-      canvas.dataset.rop4Phase = FRONT_PHASE.EpisodeBuy4;
-      activate();
+      fmPaintNow(S);
+      fmSyncMirror(S);
+      return;
+    }
+    S.fe.tick();
+    fmDispatchRequests(S);
+    if (!S.active) return;
+    const top = S.fe.frame;
+    if (top && top === fmHudFrame(S)) { // ReturnFrame landed on the GameFrame: the page owns the screen again
+      fmStop(S);
+      delete S.canvas.dataset.rop4Front;
+      S.hooks.gameReturn?.();
+      return;
+    }
+    fmPaintNow(S);
+    const f = S.fe.frame;
+    if (f !== S.frameRef) {
+      S.frameRef = f;
+      S.hooks.onFrame?.(f ? f.constructor.name : null, f);
+    }
+    fmSyncMirror(S);
+  } catch (error) {
+    S.hooks.error?.(error);
+  }
+}
+
+function fmAttach(/** @type {any} */ S) {
+  const add = (/** @type {any} */ target, /** @type {any} */ type, /** @type {any} */ fn, /** @type {any} */ opt = undefined) => { target.addEventListener(type, fn, opt); S.listeners.push([target, type, fn, opt]); };
+  add(S.canvas, 'pointerdown', S.onDown);
+  add(S.canvas, 'pointermove', S.onMove);
+  add(S.canvas, 'pointerup', S.onUp);
+  add(S.canvas, 'pointercancel', S.onUp);
+  // GameSurface is the whole screen: a touch on a letterbox bar (the page background around the 400x240 box) lands on the nearest edge
+  // pixel (onTouchEvent clamps to [0, 399] x [0, 239]); touchPoint() already clamps, so the bars feed the same handlers.
+  if (typeof document !== 'undefined' && (/** @type {any} */ (document)).addEventListener) {
+    const onBar = (/** @type {any} */ fn) => (/** @type {any} */ event) => {
+      const t = event.target;
+      if (t === S.canvas || !(t === document.body || t === document.documentElement || t?.classList?.contains?.('stage'))) return;
+      fn(event);
+    };
+    add(document, 'pointerdown', onBar(S.onDown));
+    add(document, 'pointermove', onBar(S.onMove));
+    add(document, 'pointerup', onBar(S.onUp));
+    add(document, 'pointercancel', onBar(S.onUp));
+  }
+  add(S.keyTarget, 'keydown', S.onKeyDown, true);
+  add(S.keyTarget, 'keyup', S.onKeyUp, true);
+  if (typeof window !== 'undefined') add(window, 'resize', () => { S.lastSig = ''; });
+}
+
+function fmSchedule(/** @type {any} */ S) {
+  if (S.timer !== null) clearInterval(S.timer);
+  S.timer = S.active ? setInterval(() => fmTick(S), S.fe ? S.fe.periodMs : 33) : null;
+  if (S.timer !== null && typeof S.timer === 'object') S.timer.unref?.(); // node hosts (tests): never keep the process alive
+}
+
+function fmStop(/** @type {any} */ S) {
+  S.active = false;
+  S.layout?.disconnect();
+  S.layout = null;
+  if (S.timer !== null) { clearInterval(S.timer); S.timer = null; }
+  fmClearMirror(S);
+  for (const [target, type, fn, opt] of S.listeners.splice(0)) target.removeEventListener(type, fn, opt);
+  S.episodeModal = null;
+  S.episodeBase = null;
+  S.activeRenderer?.clearSnapshot?.('episode');
+}
+
+/** The GameFrame HUD at the bottom of the frame stack (GameImpl ChangeFrame(1, 2) created it), or null. */
+function fmHudFrame(/** @type {any} */ S) {
+  let f = S.fe?.host.frame ?? null;
+  while (f && f.prev) f = f.prev;
+  return f && f.constructor.name === 'GameHud' ? f : null;
+}
+
+/** Own the canvas + input: run the frame loop (title / menu / pushed frames). */
+function fmActivate(/** @type {any} */ S) {
+  if (S.active) {
+    // Idempotent re-entry (e.g. repeated resume()): keep the single listener set
+    // and layout observer intact rather than stacking duplicates or leaking them.
+    S.frameRef = null;
+    S.canvas.dataset.rop4Front = '1';
+    S.shell.hidden = false;
+    fmSchedule(S);
+    fmTick(S);
+    return;
+  }
+  S.active = true;
+  S.layout = observeHostLayout(S.canvas, () => {
+    if (fmInputLive(S)) fmCancelTouches(S);
+    S.lastSig = '';
+  });
+  S.frameRef = null;
+  S.canvas.dataset.rop4Front = '1';
+  fmAttach(S);
+  S.shell.hidden = false;
+  fmSchedule(S);
+  fmTick(S);
+}
+
+function createFrontMountController(/** @type {any} */ S) {
+  return {
+    deliverTouchUp: (/** @type {any} */ entry) => fmDeliverTouchUp(S, entry),
+    cancelTouches: () => fmCancelTouches(S),
+    /** @this {any} */ get active() { return S.active; },
+    /** @this {any} */ get frameName() { return S.episodeModal ? 'EpisodeBuy4' : S.fe?.frame ? S.fe.frame.constructor.name : null; },
+    /** @this {any} */ get episodeBuy() { return S.episodeModal; },
+    /** @this {any} */ get fe() { return S.fe; },
+    /** Present the native op22 modal over the current room; the frame stack does not change. */
+    /** @this {any} */ async presentEpisodeBuy(/** @type {any} */ session) {
+      if (S.episodeModal?.session === session && S.episodeModal.active) return true;
+      await fmEnsure(S);
+      if (S.episodeModal?.session === session && S.episodeModal.active) return true;
+      if (session.wait !== 'episodebuy' || !session.epBuy4) return false;
+      if (S.active) fmStop(S);
+      if (S.activeRenderer) S.activeRenderer.captureSnapshot('episode');
+      else {
+        const ctx = typeof S.canvas.getContext === 'function' ? S.canvas.getContext('2d') : null;
+        S.episodeBase = ctx?.getImageData?.(0, 0, S.lcd.w, S.lcd.h)?.data.slice()
+          ?? S.rgba?.slice() ?? new Uint8ClampedArray(S.lcd.w * S.lcd.h * 4);
+      }
+      S.fe.host.touchInitAll();
+      S.episodeModal = new EpisodeBuy4(S.fe.host, session);
+      S.episodeModal.open();
+      S.canvas.dataset.rop4Phase = FRONT_PHASE.EpisodeBuy4;
+      fmActivate(S);
       return true;
     },
     /** Start (or restart) the front end on frame `idx` (1 = title, 0 = main menu). */
-    async show(idx = FRAME.TITLE) {
-      await ensure();
-      if (active) stop();
-      const o = hooks.optionsRead?.();
-      if (Array.isArray(o) && o.length === 11) for (let i = 0; i < 11; i += 1) fe.host.options[i] = o[i] & 0xff;
-      fe.host.optionAllSetting(); // FS_Option_All_Setting @0x8cdc4: the stored speed byte re-times the loop before the first tick
-      fe.host.cGVar.f0a = 0;
-      fe.start(idx);
-      activate();
+    /** @this {any} */ async show(/** @type {any} */ idx = FRAME.TITLE) {
+      await fmEnsure(S);
+      if (S.active) fmStop(S);
+      const o = S.hooks.optionsRead?.();
+      if (Array.isArray(o) && o.length === 11) for (let i = 0; i < 11; i += 1) S.fe.host.options[i] = o[i] & 0xff;
+      S.fe.host.optionAllSetting(); // FS_Option_All_Setting @0x8cdc4: the stored speed byte re-times the loop before the first tick
+      S.fe.host.cGVar.f0a = 0;
+      S.fe.start(idx);
+      fmActivate(S);
     },
     /** Leave the front end (the game, a page-owned screen, ...): the frame stack stays, `resume()` re-enters it. */
-    suspend() {
-      stop();
-      delete canvas.dataset.rop4Front;
+    /** @this {any} */ suspend() {
+      fmStop(S);
+      delete S.canvas.dataset.rop4Front;
     },
     /** Continue after a page-owned screen handed control back: ReturnFrame, then run again. */
-    async resume({ popTo = true } = {}) {
-      if (!fe) return;
-      if (popTo) fe.host.changeFrame(3, 0);
-      activate();
+    /** @this {any} */ async resume(/** @type {any} */ { popTo = true } = {}) {
+      if (!S.fe) return;
+      if (popTo) S.fe.host.changeFrame(3, 0);
+      fmActivate(S);
     },
     /**
      * The in-game HUD (GameFrame, UI scene 0): the frame the title's NewLoad created with ChangeFrame(1, 2). The page owns the room
@@ -591,36 +623,35 @@ export function createFrontMount({ canvas, shell, fetchJson, font = null, servic
      * canvas through the ordinary frame loop and hands it back with ReturnFrame (`hooks.gameReturn`).
      */
     hud: {
-      get frame() { return hudFrame(); },
+      /** @this {any} */ get frame() { return fmHudFrame(S); },
       /** The HUD is the top frame (no pushed frame owns the screen). */
-      get live() { return !active && fe !== null && hudFrame() !== null && fe.frame === hudFrame(); },
+      /** @this {any} */ get live() { return !S.active && S.fe !== null && fmHudFrame(S) !== null && S.fe.frame === fmHudFrame(S); },
       /** One native frame of the HUD; null when a pushed frame took over (the loop then runs it). */
-      tick() {
-        if (!fe) return null;
-        const h = hudFrame();
-        if (!h || fe.frame !== h) return null;
-        const ops = fe.tick();
-        dispatchRequests();
-        if (fe.frame !== h) { activate(); return null; }
+      /** @this {any} */ tick() {
+        if (!S.fe) return null;
+        const h = fmHudFrame(S);
+        if (!h || S.fe.frame !== h) return null;
+        const ops = S.fe.tick();
+        fmDispatchRequests(S);
+        if (S.fe.frame !== h) { fmActivate(S); return null; }
         return ops;
       },
-      pointer(kind, x, y) {
-        if (!fe) return;
-        fe.pointer(kind, x, y);
-        dispatchRequests();
-        if (fe.frame !== hudFrame() && !active) activate();
+      /** @this {any} */ pointer(/** @type {any} */ kind, /** @type {any} */ x, /** @type {any} */ y) {
+        if (!S.fe) return;
+        S.fe.pointer(kind, x, y);
+        fmDispatchRequests(S);
+        if (S.fe.frame !== fmHudFrame(S) && !S.active) fmActivate(S);
       },
-      paintOver(rgbaFrame, ops) { fe.paintOver(rgbaFrame, ops); },
-      paintOverFb(fb, ops) { fe.paintOverFb(fb, ops); },
+      /** @this {any} */ paintOver(/** @type {any} */ rgbaFrame, /** @type {any} */ ops) { S.fe.paintOver(rgbaFrame, ops); },
+      /** @this {any} */ paintOverFb(/** @type {any} */ fb, /** @type {any} */ ops) { S.fe.paintOverFb(fb, ops); },
       /** A page-owned frame the HUD pushed (inventory, ...) closed: ReturnFrame onto the GameFrame. */
-      popExternal() {
-        if (!fe) return;
-        fe.host.changeFrame(3, 0);
-        fe.host.framemgrProc();
-        dispatchRequests();
+      /** @this {any} */ popExternal() {
+        if (!S.fe) return;
+        S.fe.host.changeFrame(3, 0);
+        S.fe.host.framemgrProc();
+        fmDispatchRequests(S);
       },
     },
-    stop,
+    stop: () => fmStop(S),
   };
-  return controller;
 }

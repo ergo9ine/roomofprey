@@ -1106,8 +1106,8 @@ test('host modules: SFX range, DrawMapSetBack gate, cancel-as-release, HUD pump 
 test('frontmount: letterbox-bar pointers reach the frame handlers; handlers never throw out of the listener', () => {
   const fm = src('src/packs/rop4/ui/frontmount.js');
   for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) assert.match(fm, new RegExp(`add\\(document, '${t}', onBar\\(`));
-  assert.match(fm, /const onDown = guarded\(onDownRaw\)/);
-  assert.match(fm, /const onUp = guarded\(onUpRaw\)/);
+  assert.match(fm, /(?:const onDown = guarded\(onDownRaw\)|S\.onDown = fmGuarded\(S, fmOnDownRaw\))/);
+  assert.match(fm, /(?:const onUp = guarded\(onUpRaw\)|S\.onUp = fmGuarded\(S, fmOnUpRaw\))/);
 });
 });
 
@@ -2473,7 +2473,7 @@ test('title menu (b) FIXED: save gate is READER-decided — no save pops the @0x
   // The rows are the native MenuFrame's own comp-0 collision rectangles (frames/menu.js: SelectMenu @0xac0b4, the no-CG-data popup
   // @0xac1d0, replayed by menu_row1 / menu_cg_popup in tests/rop4-parity-ui-frames.test.js); the shell only mirrors them
   // (src/ui/rop4/frontmount.js LABELS.MenuFrame: seven rows in native order).
-  assert.match(APP, /frontMount = createFrontMount\(\{/, 'the app mounts the native front-end frames (no DOM row list)');
+  assert.match(APP, /frontMount = createFrontMount\((?:\/\*\* @type \{any\} \*\/ \()?\{/, 'the app mounts the native front-end frames (no DOM row list)');
   assert.match(FRONTMOUNT, /'0\.0': '시작', '0\.1': '컬렉션', '0\.2': '옵션', '0\.3': '상점', '0\.4': '도움말', '0\.5': '게임문의', '0\.6': '커뮤니티'/, 'seven native rows in native order');
   assert.deepEqual([ROP4_TITLE_ROW_TARGETS[1].noSave.textId, ROP4_TITLE_ROW_TARGETS[1].noSave.sfx], [0x96, 0x656],
     'popup carries text id 0x96 (@0xac43c) and the confirm-arm SFX 0x656 (@0xabf4c)');
@@ -2565,7 +2565,7 @@ test('gallery FIXED: titleflow.js ROP4_GALLERY_TABS is the CE_TabInit contract �
   // the pack-2 relapse the audit named: filter arms are not tabs, and endings
   // slice(0,12) is not the [this,#0x80] list.
   // the title menu is the ported native MenuFrame now (src/ui/rop4/frames/menu.js, replayed against the shipped code by tests/rop4-parity-ui-frames.test.js)
-  assert.match(APP, /frontMount = createFrontMount\(\{/, 'the title menu survives the mounts (native frames; the gallery mounts on the hub comp 6, not on a title row)');
+  assert.match(APP, /frontMount = createFrontMount\((?:\/\*\* @type \{any\} \*\/ \()?\{/, 'the title menu survives the mounts (native frames; the gallery mounts on the hub comp 6, not on a title row)');
 });
 
 

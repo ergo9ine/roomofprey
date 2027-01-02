@@ -1,36 +1,37 @@
+// @ts-check
 /** GAME-PACK 4 (RoP4) audio band: raw `df<1596+i>_0` record decoder +
  *  served-audio index.
  *
  * Native framing (libroomofprey4.arm32 — `.analysis/rop4/spec-content/audio.md`):
- *  - op108 `EventMgr::SetPlayBg @0x83558`: s8 BGM id; `#0x64` (100) restores
- *    the default (`@0x835ac`), negative stops (tails to `StopSound @0xc9570`
- *    `@0x835a0`), else `PlaySound(soundMgr, id+0x63c, -1, 0) @0xc9574`
- *    (`add r1,#0x630` + `add r1,#0xc @0x83580-88`, `mvn r2,#0`, `mov r3,#0`).
- *  - op109 `SoundMgr::PlaySound @0xc9574` via `EventMgr::SetParam1 @0x88708`
- *    (`@0x8880c`: `r1 = u8(byte)+0x650+2`, sound manager from `[r3,#0xb0]`,
+ *  - op108 `EventMgr::SetPlayBg 0x83558`: s8 BGM id; `#0x64` (100) restores
+ *    the default (`0x835ac`), negative stops (tails to `StopSound 0xc9570`
+ *    `0x835a0`), else `PlaySound(soundMgr, id+0x63c, -1, 0) 0xc9574`
+ *    (`add r1,#0x630` + `add r1,#0xc 0x83580-88`, `mvn r2,#0`, `mov r3,#0`).
+ *  - op109 `SoundMgr::PlaySound 0xc9574` via `EventMgr::SetParam1 0x88708`
+ *    (`0x8880c`: `r1 = u8(byte)+0x650+2`, sound manager from `[r3,#0xb0]`,
  *    tail-call PlaySound with r2=1, r3=0).
- *  - `SoundMgr::PlaySound @0xc9574` routes on the id AND the request kind:
- *    `IsBGSound @0xc90e0` (`id-0x63c <= 0x15`, `cmp r1,#0x150000 @0xc90ec`)
- *    with r2==-1 takes the BGM arm (`SM_StopBgmSound @0xc9544` → `SM_FreeBGMSound
- *    @0xc917c` → `SM_LoadBGMSound(id) @0xc91ac` → `SM_PlayBgmSound(id,1)
- *    @0xc949c`); `IsEffSound @0xc90fc` (`id-0x652 <= 0x40`,
- *    `cmp r1,#0x400000 @0xc9108`) with r2==1 takes the effect arm
- *    (`SM_StopEffectSound @0xc9514` on slot `[r7,#0x108]`, then
- *    `SM_PlayEffSound(index,0) @0xc9444` where index = id-0x652).
- *  - Both loaders fetch bytes through `CUSTOM_mdaClipPutDataByFile @0x3dd10`
- *    (`tempLocalGetExactFilename @0x3dca4` + `MC::mdaClipPutDataByFile @0xd949c`)
- *    after `MC::mdaClipCreate @0xd97d0`, and both arms play through
- *    `MC::mdaPlay @0xd931c` (`SM_PlayEffSound @0xc9488`, `SM_PlayBgmSound
- *    @0xc94fc`). The effect bank is pre-loaded by `SM_LoadEffectSound @0xc923c`,
- *    whose slot loop runs r6 = 0..0x104 step 4 (`cmp r6,#0x104 @0xc92e8`) =
- *    65 slots at ids 0x652+0..64 (`add r7,r7,#1 @0xc92ec` from 0x652).
- *  - `StopSound @0xc9570` is a 1-instruction branch to `SM_StopBgmSound @0xc9544`.
+ *  - `SoundMgr::PlaySound 0xc9574` routes on the id AND the request kind:
+ *    `IsBGSound 0xc90e0` (`id-0x63c <= 0x15`, `cmp r1,#0x150000 0xc90ec`)
+ *    with r2==-1 takes the BGM arm (`SM_StopBgmSound 0xc9544` → `SM_FreeBGMSound
+ *    0xc917c` → `SM_LoadBGMSound(id) 0xc91ac` → `SM_PlayBgmSound(id,1)
+ *    0xc949c`); `IsEffSound 0xc90fc` (`id-0x652 <= 0x40`,
+ *    `cmp r1,#0x400000 0xc9108`) with r2==1 takes the effect arm
+ *    (`SM_StopEffectSound 0xc9514` on slot `[r7,#0x108]`, then
+ *    `SM_PlayEffSound(index,0) 0xc9444` where index = id-0x652).
+ *  - Both loaders fetch bytes through `CUSTOM_mdaClipPutDataByFile 0x3dd10`
+ *    (`tempLocalGetExactFilename 0x3dca4` + `MC::mdaClipPutDataByFile 0xd949c`)
+ *    after `MC::mdaClipCreate 0xd97d0`, and both arms play through
+ *    `MC::mdaPlay 0xd931c` (`SM_PlayEffSound 0xc9488`, `SM_PlayBgmSound
+ *    0xc94fc`). The effect bank is pre-loaded by `SM_LoadEffectSound 0xc923c`,
+ *    whose slot loop runs r6 = 0..0x104 step 4 (`cmp r6,#0x104 0xc92e8`) =
+ *    65 slots at ids 0x652+0..64 (`add r7,r7,#1 0xc92ec` from 0x652).
+ *  - `StopSound 0xc9570` is a 1-instruction branch to `SM_StopBgmSound 0xc9544`.
  *  - The guest holds NO audio codec for this path: no Ogg/Vorbis strings in
  *    the binary, and the in-guest parsers sit on OTHER paths —
- *    `WaveParser::parseFromBuffer @0xe07b0` (WAV/RIFF field walk, sole caller
- *    `MIDASKernelManager::decodeAudioFromBuffer @0xdec98`) and
- *    `SDKSoundManager::loadSound @0x7523c` (`MThd`/MIDI vs `MMMD`/SMAF magic
- *    checks `@0x752b0-0x75364`, reached only from `SDKSoundManager::playSound`
+ *    `WaveParser::parseFromBuffer 0xe07b0` (WAV/RIFF field walk, sole caller
+ *    `MIDASKernelManager::decodeAudioFromBuffer 0xdec98`) and
+ *    `SDKSoundManager::loadSound 0x7523c` (`MThd`/MIDI vs `MMMD`/SMAF magic
+ *    checks `0x752b0-0x75364`, reached only from `SDKSoundManager::playSound`
  *    itself, which has no game caller). Decode of the band happens
  *    kernel-side (Midas Clip service / Android media stack), outside the guest.
  *
@@ -52,11 +53,11 @@
 
 export const ROP4_AUDIO_FORMAT = 'roomofprey4-audio-v1';
 
-/** op108 BGM: `id + 0x63c`; loader bound `IsBGSound @0xc90e0` (`<= 0x15`). */
+/** op108 BGM: `id + 0x63c`; loader bound `IsBGSound 0xc90e0` (`<= 0x15`). */
 export const ROP4_BGM_ASSET_BASE = 0x63c; // 1596
 export const ROP4_BGM_ID_MAX = 0x15; // 21
 export const ROP4_BGM_COUNT = 22; // assets 1596..1617
-/** op109 SFX: `u8 + 0x652`; loader bound `IsEffSound @0xc90fc` (`<= 0x40`). */
+/** op109 SFX: `u8 + 0x652`; loader bound `IsEffSound 0xc90fc` (`<= 0x40`). */
 export const ROP4_SFX_ASSET_BASE = 0x652; // 1618
 export const ROP4_SFX_ID_MAX = 0x40; // 64
 export const ROP4_SFX_COUNT = 65; // assets 1618..1682
@@ -84,19 +85,19 @@ const CRC_TABLE = (() => {
 })();
 
 /** Ogg CRC-32 over `bytes` (no xor-in/out, init 0). */
-export function rop4Crc32(bytes) {
+export function rop4Crc32(/** @type {any} */ bytes) {
   let c = 0;
   for (let i = 0; i < bytes.length; i += 1) c = (CRC_TABLE[((c >>> 24) ^ bytes[i]) & 0xff] ^ (c << 8)) >>> 0;
   return c >>> 0;
 }
 
-function asBytes(raw, name) {
+function asBytes(/** @type {any} */ raw, /** @type {any} */ name) {
   if (raw instanceof Uint8Array) return raw;
   if (raw instanceof ArrayBuffer) return new Uint8Array(raw);
   throw new TypeError(`rop4 audio: ${name} must be a Uint8Array`);
 }
 
-function u32le(b, o) {
+function u32le(/** @type {any} */ b, /** @type {any} */ o) {
   return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
 }
 
@@ -111,7 +112,7 @@ function u32le(b, o) {
  * Returns the page table; `packets` counts packet terminations (a lacing
  * value < 255 ends a packet, continued across pages).
  */
-export function walkRoP4OggPages(raw) {
+export function walkRoP4OggPages(/** @type {any} */ raw) {
   const bytes = asBytes(raw, 'ogg');
   const pages = [];
   let off = 0;
@@ -176,7 +177,7 @@ export function walkRoP4OggPages(raw) {
 }
 
 /** Reassemble packet 0 (must terminate inside the walked pages). */
-export function rop4OggFirstPacket(raw, walk) {
+export function rop4OggFirstPacket(/** @type {any} */ raw, /** @type {any} */ walk) {
   const bytes = asBytes(raw, 'ogg-first-packet');
   const out = [];
   for (const pg of walk.pages) {
@@ -196,7 +197,7 @@ export function rop4OggFirstPacket(raw, walk) {
  * decode, exact field layout). Throws unless packet[0] == 0x01 and
  * packet[1..6] == `vorbis`.
  */
-export function parseRoP4VorbisIdent(packet) {
+export function parseRoP4VorbisIdent(/** @type {any} */ packet) {
   const p = asBytes(packet, 'vorbis-ident');
   if (p.length < 30) throw new Error(`rop4 audio: vorbis ident too short (${p.length} B)`);
   if (p[0] !== 0x01) throw new Error(`rop4 audio: not a vorbis ident packet (type ${p[0]})`);
@@ -238,10 +239,10 @@ export function parseRoP4VorbisIdent(packet) {
 /**
  * Classify a full asset id (1596..1682) into its loader namespace.
  * Bounds are the native range checks, not the corpus: BGM `id-0x63c <= 0x15`
- * (`IsBGSound @0xc90e0`), SFX `id-0x652 <= 0x40` (`IsEffSound @0xc90fc`).
+ * (`IsBGSound 0xc90e0`), SFX `id-0x652 <= 0x40` (`IsEffSound 0xc90fc`).
  * Returns { kind: 'bgm'|'sfx', index } or null outside the band.
  */
-export function classifyRoP4AudioId(assetId) {
+export function classifyRoP4AudioId(/** @type {any} */ assetId) {
   if (!Number.isInteger(assetId)) return null;
   const bgm = assetId - ROP4_BGM_ASSET_BASE;
   if (bgm >= 0 && bgm <= ROP4_BGM_ID_MAX) return { kind: 'bgm', index: bgm };
@@ -251,7 +252,7 @@ export function classifyRoP4AudioId(assetId) {
 }
 
 /** op108 operand (s8) → { mode, assetId }. 100 restores, negative stops. */
-export function resolveRoP4BgmOperand(s8) {
+export function resolveRoP4BgmOperand(/** @type {any} */ s8) {
   if (!Number.isInteger(s8) || s8 < -128 || s8 > 127) {
     throw new RangeError(`rop4 audio: op108 operand out of s8 range: ${s8}`);
   }
@@ -263,8 +264,8 @@ export function resolveRoP4BgmOperand(s8) {
   return { mode: 'play', assetId: ROP4_BGM_ASSET_BASE + s8 };
 }
 
-/** op109 operand (u8) → full SFX asset id. Loader bound 0x40 (`IsEffSound @0xc90fc`). */
-export function resolveRoP4SfxOperand(u8) {
+/** op109 operand (u8) → full SFX asset id. Loader bound 0x40 (`IsEffSound 0xc90fc`). */
+export function resolveRoP4SfxOperand(/** @type {any} */ u8) {
   if (!Number.isInteger(u8) || u8 < 0 || u8 > 255) {
     throw new RangeError(`rop4 audio: op109 operand out of u8 range: ${u8}`);
   }
@@ -282,7 +283,7 @@ export function resolveRoP4SfxOperand(u8) {
  * exactly; every byte after the ident packet is counted in
  * `payloadOpaque` and NOT interpreted (no Vorbis decoder is built).
  */
-export function decodeRoP4AudioRecord(raw, assetId, opts = {}) {
+export function decodeRoP4AudioRecord(/** @type {any} */ raw, /** @type {any} */ assetId, /** @type {any} */ opts = {}) {
   const bytes = asBytes(raw, `df${assetId}_0`);
   const slot = classifyRoP4AudioId(assetId);
   if (!slot) throw new RangeError(`rop4 audio: asset ${assetId} is outside 1596..1682`);
@@ -304,7 +305,7 @@ export function decodeRoP4AudioRecord(raw, assetId, opts = {}) {
       pages: walk.pages.length,
       serial: walk.pages[0].serial,
       packets: walk.packets,
-      seqOk: walk.pages.every((pg, i) => pg.seq === i),
+      seqOk: walk.pages.every((/** @type {any} */ pg, /** @type {any} */ i) => pg.seq === i),
     },
     vorbis: ident,
     samplesTotal,
@@ -321,17 +322,17 @@ export function decodeRoP4AudioRecord(raw, assetId, opts = {}) {
 /* --------------------------- served-manifest build ----------------------- */
 
 /** Build the served bundle from decoded records (must cover the whole band). */
-export function buildRoP4AudioManifest(decoded, opts = {}) {
+export function buildRoP4AudioManifest(/** @type {any} */ decoded, /** @type {any} */ opts = {}) {
   if (!Array.isArray(decoded) || decoded.length !== ROP4_AUDIO_COUNT) {
     throw new Error(
       `rop4 audio: manifest needs all ${ROP4_AUDIO_COUNT} records, got ${decoded?.length ?? 0}`,
     );
   }
-  const byId = new Map(decoded.map((d) => [d.assetId, d]));
+  const byId = new Map(decoded.map((/** @type {any} */ d) => [d.assetId, d]));
   for (let id = ROP4_AUDIO_FIRST_ASSET; id <= ROP4_AUDIO_LAST_ASSET; id += 1) {
     if (!byId.get(id)) throw new Error(`rop4 audio: asset ${id} missing — FAILURE, never a silent skip`);
   }
-  const tracks = [...decoded].sort((a, b) => a.assetId - b.assetId).map((d) => ({
+  const tracks = [...decoded].sort((/** @type {any} */ a, /** @type {any} */ b) => a.assetId - b.assetId).map((/** @type {any} */ d) => ({
     assetId: d.assetId,
     record: d.record,
     kind: d.kind,
@@ -352,8 +353,8 @@ export function buildRoP4AudioManifest(decoded, opts = {}) {
   }));
   const counts = {
     tracks: tracks.length,
-    bgm: tracks.filter((t) => t.kind === 'bgm').length,
-    sfx: tracks.filter((t) => t.kind === 'sfx').length,
+    bgm: tracks.filter((/** @type {any} */ t) => t.kind === 'bgm').length,
+    sfx: tracks.filter((/** @type {any} */ t) => t.kind === 'sfx').length,
     oggValid: tracks.length,
     vorbisIdent: tracks.length,
   };
@@ -404,29 +405,29 @@ export function buildRoP4AudioManifest(decoded, opts = {}) {
 /* ------------------------------ served loader ---------------------------- */
 
 /** Validate + index a served audio.json. Throws on a malformed shape. */
-export function loadRoP4Audio(audioJson) {
+export function loadRoP4Audio(/** @type {any} */ audioJson) {
   if (!audioJson || !Array.isArray(audioJson.tracks) || audioJson.tracks.length !== ROP4_AUDIO_COUNT) {
     throw new Error('rop4 audio: unexpected audio.json');
   }
-  const byAssetId = new Map(audioJson.tracks.map((t) => [t.assetId, t]));
+  const byAssetId = new Map(audioJson.tracks.map((/** @type {any} */ t) => [t.assetId, t]));
   return {
     raw: audioJson,
     counts: { ...(audioJson.counts || {}) },
     tracks: [...audioJson.tracks],
-    bgmTracks: audioJson.tracks.filter((t) => t.kind === 'bgm'),
-    sfxTracks: audioJson.tracks.filter((t) => t.kind === 'sfx'),
+    bgmTracks: audioJson.tracks.filter((/** @type {any} */ t) => t.kind === 'bgm'),
+    sfxTracks: audioJson.tracks.filter((/** @type {any} */ t) => t.kind === 'sfx'),
     byAssetId,
   };
 }
 
-export function getRoP4AudioTrack(content, assetId) {
+export function getRoP4AudioTrack(/** @type {any} */ content, /** @type {any} */ assetId) {
   return content?.byAssetId.get(assetId) ?? null;
 }
-export function getRoP4BgmTrack(content, bgmId) {
+export function getRoP4BgmTrack(/** @type {any} */ content, /** @type {any} */ bgmId) {
   if (!Number.isInteger(bgmId) || bgmId < 0 || bgmId > ROP4_BGM_ID_MAX) return null;
   return content?.byAssetId.get(ROP4_BGM_ASSET_BASE + bgmId) ?? null;
 }
-export function getRoP4SfxTrack(content, byte) {
+export function getRoP4SfxTrack(/** @type {any} */ content, /** @type {any} */ byte) {
   if (!Number.isInteger(byte) || byte < 0 || byte > ROP4_SFX_ID_MAX) return null;
   return content?.byAssetId.get(ROP4_SFX_ASSET_BASE + byte) ?? null;
 }

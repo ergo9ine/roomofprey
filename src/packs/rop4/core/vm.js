@@ -1,4 +1,5 @@
-/** GAME-PACK 4 (RoP4) VM interpreter — pack-scoped, reuses the shared engine.
+// @ts-check
+/* GAME-PACK 4 (RoP4) VM interpreter — pack-scoped, reuses the shared engine.
  *
  * `RoP4GameSession` composes the pure pack-neutral `createEventVmCore()`
  * (`src/platform/event-vm/vm-core.js`) directly: shared pack-neutral mechanics
@@ -190,16 +191,16 @@ import * as bonus4 from './bonus.js';
 import { setTimeCharOn as setTimeCharOn4 } from './timeline.js';
 import { getCostume4, changeEventCostume4, ROP4_COSTUME_SWITCH } from './costume.js';
 
-const s8 = (v) => (v > 127 ? v - 256 : v);
-const u8 = (v) => v & 0xff;
-/** UM_ByteToInt16 @0xd2818: little-endian, sign-extended from bit 15. */
-const s16 = (lo, hi) => {
+const s8 = /** @param {any} v @returns {any} */ (v) => (v > 127 ? v - 256 : v);
+const u8 = /** @param {any} v @returns {any} */ (v) => v & 0xff;
+/* UM_ByteToInt16 @0xd2818: little-endian, sign-extended from bit 15. */
+const s16 = /** @param {any} lo @param {any} hi @returns {any} */ (lo, hi) => {
   const word = (lo & 0xff) | ((hi & 0xff) << 8);
   return word > 32767 ? word - 65536 : word;
 };
 
 const BY_ID_CACHE = new WeakMap();
-function findById(list, id) {
+/** @param {any} list @param {any} id @returns {any} */ function findById(list, id) {
   if (!Array.isArray(list)) return undefined;
   let cached = BY_ID_CACHE.get(list);
   if (!cached || cached.len !== list.length) {
@@ -216,37 +217,37 @@ function findById(list, id) {
   return cached.map.get(id);
 }
 
-/**
+/*
  * RoP4 wait slots derived from its own guest (TickMovie @0x86ac8 +
  * onFunction @0x8add8). Deliberately NOT RoP2's 0x4b4/slot-26 or RoP3's
  * 0x5c9/slot-30.
  */
 export const ROP4_WAIT_SLOTS = Object.freeze({
-  /** Latched opcode: the TickMovie wait key (`strh @0x8ade8` / `ldrh @0x86ae4`). */
+  /* Latched opcode: the TickMovie wait key (`strh @0x8ade8` / `ldrh @0x86ae4`). */
   latch: 0xc8,
-  /** Skip/fast-forward flag (yield value + TickMovie bypass `@0x86ac8`). */
+  /* Skip/fast-forward flag (yield value + TickMovie bypass `@0x86ac8`). */
   skip: 0x7c5,
-  /** Counted-wait counter (op16/65 arm `@0x8b27c`, TickMovie `@0x87104`). */
+  /* Counted-wait counter (op16/65 arm `@0x8b27c`, TickMovie `@0x87104`). */
   frameCounter: 0xc4,
-  /** Title-busy byte (op81 arms `@0x7e854`, TickMovie case 81 `@0x86fb4`: busy while != 0xff). */
+  /* Title-busy byte (op81 arms `@0x7e854`, TickMovie case 81 `@0x86fb4`: busy while != 0xff). */
   showTitleBusy: 0x18c,
-  /** Gameover busy byte (TickMovie case 26 `@0x870c0`: busy while != 0xff). */
+  /* Gameover busy byte (TickMovie case 26 `@0x870c0`: busy while != 0xff). */
   gameOverBusy: 0x141,
-  /** Palette-tone busy byte (op97/100 arm `@0x7de60/@0x7df98`, TickMovie `@0x86f10`: busy while != 0). */
+  /* Palette-tone busy byte (op97/100 arm `@0x7de60/@0x7df98`, TickMovie `@0x86f10`: busy while != 0). */
   toneBusy: 0x764,
-  /** Palette-tone countdown (ProcEvt mode-1 arm `@0x7e42c` decrements per pump). */
+  /* Palette-tone countdown (ProcEvt mode-1 arm `@0x7e42c` decrements per pump). */
   toneCounter: 0x765,
-  /** Palette-tone mode (`@0x7e0e0` dispatch: 1 = PTone/STone countdown). */
+  /* Palette-tone mode (`@0x7e0e0` dispatch: 1 = PTone/STone countdown). */
   toneMode: 0x768,
-  /** Battle-busy byte (op60 arms `@0x83320`, TickMovie case 60 `@0x86e2c`: hold while <= 1). */
+  /* Battle-busy byte (op60 arms `@0x83320`, TickMovie case 60 `@0x86e2c`: hold while <= 1). */
   battleBusy: 0x320,
-  /** Staff-busy byte (op43 arms 1 via `LoadStaff @0x83630`, TickMovie case 43 `@0x870b0`: hold while != 0). */
+  /* Staff-busy byte (op43 arms 1 via `LoadStaff @0x83630`, TickMovie case 43 `@0x870b0`: hold while != 0). */
   staffBusy: 0x77c,
-  /** Screen-gate byte (op95 stores u8 token byte 1 `@0x7e790`, TickMovie case 95 `@0x86e4c`: hold while s8 > 0). */
+  /* Screen-gate byte (op95 stores u8 token byte 1 `@0x7e790`, TickMovie case 95 `@0x86e4c`: hold while s8 > 0). */
   screenGate: 0x776,
 });
 
-/**
+/*
  * Select-switch write guard (`cmp r1,#0x190; bxhs lr @0x90a08-14` in
  * `GameData::SetSelectSwitch @0x90a04`): answer commits at
  * `(groupBase<<2)+index` silently drop at/above this bound natively; the
@@ -254,7 +255,7 @@ export const ROP4_WAIT_SLOTS = Object.freeze({
  */
 export const ROP4_SELECT_SWITCH_GUARD = 0x190;
 
-/**
+/*
  * Mission-switch write guard (`lsl r3,r5,#0x10; cmp r3,#0x170000; bhi
  * @0x92b00` in `GameData::SetMissionSwitch @0x92a48`): ids above 23 take the
  * `@0x92b00` pop-return = native silent drop; the port replicates the drop
@@ -263,7 +264,7 @@ export const ROP4_SELECT_SWITCH_GUARD = 0x190;
  */
 export const ROP4_MISSION_SWITCH_GUARD = 23;
 
-/**
+/*
  * `s16[evm+0x394]` last-writer markers (the ops-20/21 X0 base, read
  * `@0x81218`). The cell is display-derived (`[disp+0xa]`, `[disp+0xe]`,
  * `disp = [glob+#0x98]`, device-queried `nativeInitDisplay @0xdbf34`), so
@@ -280,7 +281,7 @@ export const ROP4_MISSION_SWITCH_GUARD = 23;
 export const ROP4_EVM394_CENTRE = 'centre';
 export const ROP4_EVM394_CENTRE_FACE = 'centreFace';
 
-/**
+/*
  * Block-puzzle pattern table (90 bytes at `@0xe6c88`, 10 rows of 9):
  * `UM_Rand(0,9) @0xd286c`, `row = rand*9`, board copy `this+0xe9+ip+3k`.
  * Dumped from the guest into
@@ -304,7 +305,7 @@ export const ROP4_BLOCK_PATTERNS = Object.freeze([
   Object.freeze([1, 6, 2, 5, 7, 3, 4, 8, 0]),
 ]);
 
-/**
+/*
  * The 121-opcode route table: native case-body address per opcode, extracted
  * from the onFunction jump table (0x8ae14 + op*4, 0x8ae14..0x8aff4). `impl`
  * marks the wave-1 implemented set; every other opcode halts with its case
@@ -326,16 +327,16 @@ const CASE_ADDRS = [
   0x8b770,
 ];
 
-/**
+/*
  * `EventMgr::FreeShowTitle @0x80a28` cell effects: `+0x18d := 0` then
  * `ChangeStateShowTitle(evmgr, -1)` sets `+0x18c := 0xff` (the TickMovie-81
  * release value). Draw teardown (`@0xca93c`) is presentation-side.
  */
-function g_freeShowTitle4(g) {
+/** @param {any} g @returns {any} */ function g_freeShowTitle4(g) {
   g.showTitleBusy4 = 0xff;
 }
 
-/**
+/*
  * [P4-C27] Byte 0 of the 75 rows of the CSV room table (`CSVData::Set_Room @0x4e794`, 12-byte rows at `[[_cGVar+0xa8]+0x3c]`): the
  * room's episode, the input of `GetShowTitleMotionEs @0x7e7fc`. Read from the shipped game's memory under unicorn (B-S10 design,
  * Appendix B) and equal to `content.json` `rooms[i].episode` (tests/rop4-showtitle.test.js pins both).
@@ -345,29 +346,29 @@ export const ROP4_ROOM_EPISODES = Object.freeze([
   7, 7, 7, 6, 6, 6, 5, 5, 5, 5, 4, 4, 4, 3, 3, 3, 2, 2, 2, 1, 1, 1, 0, 6, 5, 4, 3, 0, 1, 6, 3, 0, 6, 6, 6, 4, 2,
 ]);
 
-/**
+/*
  * [P4-C27] Sequence counts of sub 0 of the 25 actions of the title-card sprite df1536_0 (LoadShowTitle's `SP_LoadSpriteRes(+0x190,
  * def 0x600, image 0x5dc)` @0x8108c): `SP_GetMaxFrame @0xc993c` = count - 1. Action 0 opens the card, then three actions per episode
  * motion (in, the name, out). Pinned against the staged definition by tests/rop4-showtitle.test.js.
  */
 export const ROP4_SHOWTITLE_SEQS = Object.freeze([4, 2, 10, 3, 2, 10, 3, 2, 10, 3, 2, 10, 3, 2, 10, 3, 2, 10, 3, 2, 10, 3, 2, 10, 3]);
 
-/** [P4-C27] `EventMgr::GetShowTitleMotionEs(entry) @0x7e7fc`: the room's episode byte b (`ldrb` @0x7e81c); 0 -> 0x16 (`moveq` @0x7e828),
+/* [P4-C27] `EventMgr::GetShowTitleMotionEs(entry) @0x7e7fc`: the room's episode byte b (`ldrb` @0x7e81c); 0 -> 0x16 (`moveq` @0x7e828),
  *  else s8(3 * (s8(b) - 1) + 1) (@0x7e82c-@0x7e844). */
-export function rop4ShowTitleMotion(entry) {
+/** @param {any} entry @returns {any} */ export function rop4ShowTitleMotion(entry) {
   const b = ROP4_ROOM_EPISODES[entry] & 0xff;
   if (b === 0) return 0x16;
   const v = (3 * (((b << 24) >> 24) - 1) + 1) & 0xff;
   return v >= 0x80 ? v - 0x100 : v;
 }
 
-/** [P4-C27] `SP_GetMaxFrame @0xc993c` over df1536_0 sub 0: s8(count - 1); an action the definition does not hold reads count 0 -> -1. */
-function showTitleMaxFrame4(action) {
+/* [P4-C27] `SP_GetMaxFrame @0xc993c` over df1536_0 sub 0: s8(count - 1); an action the definition does not hold reads count 0 -> -1. */
+/** @param {any} action @returns {any} */ function showTitleMaxFrame4(action) {
   const v = ((ROP4_SHOWTITLE_SEQS[action] ?? 0) - 1) & 0xff;
   return v >= 0x80 ? v - 0x100 : v;
 }
 
-/**
+/*
  * [P4-C29] Sequence counts of sub 0 of every action of the 36 event-sprite definitions df1527_0 .. df1562_0: row t0 is definition
  * 1527 + t0 (LoadEvtSpr @0x81100: def `t0 + 0x5f7` @0x81154 / @0x81158, image `t0 + 0x5d3` @0x81150 / @0x8115c). `SP_GetMaxFrame
  * @0xc993c` = s8(count - 1) over `[[spr+0x10] + 0x14 * action + sub]` (@0xc9948-@0xc995c). Pinned against the staged definitions and
@@ -412,26 +413,26 @@ export const ROP4_EVTSPR_SEQS = Object.freeze([
   Object.freeze([5, 1, 5, 5, 1, 5, 5, 1, 5, 5, 1, 5, 5, 1, 5, 8, 1, 8, 1, 8]), // 35: df1562_0
 ]);
 
-/** [P4-C29] `SP_GetMaxFrame(spr, action, 0) @0xc993c` of event sprite `sprite` (row t0 of ROP4_EVTSPR_SEQS): s8(count - 1); an action
+/* [P4-C29] `SP_GetMaxFrame(spr, action, 0) @0xc993c` of event sprite `sprite` (row t0 of ROP4_EVTSPR_SEQS): s8(count - 1); an action
  *  the definition does not hold reads count 0 -> -1 (no shipped op names one: the census in tests/rop4-draw-effsprite.test.js). */
-export function rop4EvtSprMaxFrame(sprite, action) {
+/** @param {any} sprite @param {any} action @returns {any} */ export function rop4EvtSprMaxFrame(sprite, action) {
   const v = ((ROP4_EVTSPR_SEQS[sprite]?.[action] ?? 0) - 1) & 0xff;
   return v >= 0x80 ? v - 0x100 : v;
 }
 
-/**
+/*
  * [P4-C29] The EventMgr's two event-sprite slots (stride 0x4c from +0x7c8) and their count `[+0x860]`. Per slot, the bytes as stored:
  * `action` +0x7c8 / +0x814, `type` +0x7c9 / +0x815 (0 play once, 1 loop, 2 hold the last frame, 0xff hidden), `pos` +0x7ca / +0x816 (the
  * position case t3), `id` +0x7cb / +0x817 (t0: ChangeMotEvtSpr's key), `frame` +0x80c / +0x858; `loaded` = the resource's merger
  * `[+0x810]` / `[+0x85c]` != 0; `sprite` = the t0 whose resource (def 0x5f7 + t0, image 0x5d3 + t0) a FRESH load put in the slot
  * (SP_LoadSpriteRes @0xcb094 keeps an already loaded resource, @0xcb098-@0xcb0b0).
  */
-export function createEvtSpr4() {
+/** @returns {any} */ export function createEvtSpr4() {
   const slot = () => ({ loaded: false, sprite: 0, id: 0, action: 0, type: 0, pos: 0, frame: 0 });
   return { count: 0, slots: [slot(), slot()] };
 }
 
-/**
+/*
  * The 22-row route table: native rows built at runtime by `CSVData::Set_RouteSel
  * @0x4e220` from CSV group 11 (asset df1593), transposed (`native T[3g+k] =
  * csv[6k+g]`). Count = non-`-1` bytes among row bytes [0..2]
@@ -467,7 +468,7 @@ export const ROP4_ROUTE_TABLE = Object.freeze([
   Object.freeze({ count: 1, dsts: Object.freeze([8]) }), // 21
 ]);
 
-/** Wave-2 + select + hub-audio + char-switch + hub-tail + creditstaff + screen95 implemented opcodes. */
+/* Wave-2 + select + hub-audio + char-switch + hub-tail + creditstaff + screen95 implemented opcodes. */
 const IMPLEMENTED_OPS = new Set([
   0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12,
   13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49,
@@ -477,14 +478,14 @@ const IMPLEMENTED_OPS = new Set([
     104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120,
 ]);
 export const ROP4_FUNCTION_ROUTES = Object.freeze(
-  CASE_ADDRS.map((addr, op) => Object.freeze({
+  CASE_ADDRS.map(/** @param {any} addr @param {any} op @returns {any} */ (addr, op) => Object.freeze({
     op,
     addr,
     route: IMPLEMENTED_OPS.has(op) ? 'run' : 'fail-closed',
   })),
 );
 
-export function assertRoP4RouteWidths(widths = FUNCTION_WIDTHS_ROP4) {
+/** @param {any} widths @returns {any} */ export function assertRoP4RouteWidths(widths = FUNCTION_WIDTHS_ROP4) {
   if (widths.length !== ROP4_FUNCTION_ROUTES.length) {
     throw new RangeError(`rop4 route table: ${widths.length} widths vs ${ROP4_FUNCTION_ROUTES.length} routes`);
   }
@@ -496,18 +497,18 @@ export function assertRoP4RouteWidths(widths = FUNCTION_WIDTHS_ROP4) {
   return true;
 }
 
-/** `EventMgr::MovieSkip @0x86758` table (@0x86778, indexed by the latch) slot
+/* `EventMgr::MovieSkip @0x86758` table (@0x86778, indexed by the latch) slot
  *  @0x86950: the camera-effect latches whose skip pumps ProcCamera once and
  *  releases. */
 const MOVIESKIP_CAMERA_LATCHES4 = new Set([0, 2, 4, 5, 6, 8, 84, 87, 89, 91, 92, 99, 101, 102, 103]);
 
-/** Native onCondition case addresses (@0x8ba90 + code*4) for citations. */
+/* Native onCondition case addresses (@0x8ba90 + code*4) for citations. */
 const COND_CASE_ADDRS = Object.freeze([
   0x8bbc4, 0x8bc04, 0x8bc38, 0x8bc68, 0x8bc78, 0x8bc88, 0x8bcb8, 0x8bcdc, 0x8bd18, 0x8bd44,
   0x8bd78, 0x8bdb0, 0x8bde0, 0x8be44, 0x8badc, 0x8bb00, 0x8bb0c, 0x8bb54, 0x8bb88,
 ]);
 
-function evalCondBuyItem(_session, g, op) {
+/** @param {any} _session @param {any} g @param {any} op @returns {any} */ function evalCondBuyItem(_session, g, op) {
   // cond 0 getBuyItem, case @0x8bbc4: GetBuyItem(gd, 2, op-1) @0x8bbdc =
   // GetBitSwitch(gd+0x1847, op-1): bit (op-1)&7 of byte (op-1)>>3, LSB first.
   const id = u8(op[0]);
@@ -517,7 +518,7 @@ function evalCondBuyItem(_session, g, op) {
   return g.buyItems[idx] === 1;
 }
 
-function evalCondCharSwitch(session, g, op, node, chunkId) {
+/** @param {any} session @param {any} g @param {any} op @param {any} node @param {any} chunkId @returns {any} */ function evalCondCharSwitch(session, g, op, node, chunkId) {
   // cond 1 charSwitchEq, case @0x8bc04: u8(op1) vs the s8 2-bit field
   // GetSwitchChar4(g, s8(op0)) reads. Negative ids halt (unmodelled).
   const id = s8(op[0]);
@@ -531,7 +532,7 @@ function evalCondCharSwitch(session, g, op, node, chunkId) {
   return u8(op[1]) === getSwitchChar4(g, id);
 }
 
-function evalCondDefaultSwTriple(session, _g, op, node, chunkId) {
+/** @param {any} session @param {any} _g @param {any} op @param {any} node @param {any} chunkId @returns {any} */ function evalCondDefaultSwTriple(session, _g, op, node, chunkId) {
   // cond 3 defaultSwTriple, case @0x8bc68 tail-calls OnCondDefaultSw
   // @0x88d4c: three s16-LE ids; -1 skipped, others must read non-zero.
   const ids = [s16(op[0], op[1]), s16(op[2], op[3]), s16(op[4], op[5])];
@@ -548,14 +549,14 @@ function evalCondDefaultSwTriple(session, _g, op, node, chunkId) {
   return true;
 }
 
-function evalCondEndBit(session, _g, op) {
+/** @param {any} session @param {any} _g @param {any} op @returns {any} */ function evalCondEndBit(session, _g, op) {
   // cond 5 endBit, case @0x8bc88: s8(GetEndBit(id)) > 0 (call @0x90458).
   const id = u8(op[0]);
   if (id > session.endingLayout.maxId) return false;
   return getSwitchEnd(session.profile, id, session.endingLayout) > 0;
 }
 
-function evalCondKeywordSwitch(_s, g, op) {
+/** @param {any} _s @param {any} g @param {any} op @returns {any} */ function evalCondKeywordSwitch(_s, g, op) {
   // cond 7 keywordSwitchEq, case @0x8bcdc: field via keywordField4;
   // pol 1|2 -> field !== 0, any other pol -> field === 0.
   const id = u8(op[0]);
@@ -565,7 +566,7 @@ function evalCondKeywordSwitch(_s, g, op) {
   return field === 0;
 }
 
-function evalCondParamValue(session, g, op, node, chunkId) {
+/** @param {any} session @param {any} g @param {any} op @param {any} node @param {any} chunkId @returns {any} */ function evalCondParamValue(session, g, op, node, chunkId) {
   // cond 8 checkParamValue, case @0x8bd18 tail-calls @0x909a4: mode 0 ->
   // mem < threshold, else mem >= threshold. Negative ids halt.
   const id = s8(op[0]);
@@ -583,7 +584,7 @@ function evalCondParamValue(session, g, op, node, chunkId) {
   return mem >= threshold;
 }
 
-function evalCondTimerRemain(session, g, op) {
+/** @param {any} session @param {any} g @param {any} op @returns {any} */ function evalCondTimerRemain(session, g, op) {
   // cond 12 timerRemain, case @0x8bde0: armed timer required, else false;
   // mode 0 -> threshold > remain, else threshold <= remain.
   const t = g.insTimer4;
@@ -593,7 +594,7 @@ function evalCondTimerRemain(session, g, op) {
   return u8(op[1]) === 0 ? threshold > remain : threshold <= remain;
 }
 
-function evalCondSetEdgeMap(session, g, op, node, chunkId) {
+/** @param {any} session @param {any} g @param {any} op @param {any} node @param {any} chunkId @returns {any} */ function evalCondSetEdgeMap(session, g, op, node, chunkId) {
   // cond 18 setEdgeMap, case @0x8bb88: store verbatim, always true;
   // slot > 3 halts. Every evaluation sets mapSetBack4 = (slot === 1).
   const slot = u8(op[0]);
@@ -611,7 +612,7 @@ function evalCondSetEdgeMap(session, g, op, node, chunkId) {
   return true;
 }
 
-function evalCondUnsupported(session, node, chunkId) {
+/** @param {any} session @param {any} node @param {any} chunkId @returns {any} */ function evalCondUnsupported(session, node, chunkId) {
   const addr = node.code >= 0 && node.code < COND_CASE_ADDRS.length
     ? ` (native case @0x${COND_CASE_ADDRS[node.code].toString(16)})` : '';
   session.halt({
@@ -624,37 +625,37 @@ function evalCondUnsupported(session, node, chunkId) {
 const ROP4_COND_EVALUATORS = Object.freeze({
   0: evalCondBuyItem,
   1: evalCondCharSwitch,
-  2: (_s, g, op) => (g.cursorType & 0xff) === (op[0] & 0xff),
+  2: /** @param {any} _s @param {any} g @param {any} op @returns {any} */ (_s, g, op) => (g.cursorType & 0xff) === (op[0] & 0xff),
   3: evalCondDefaultSwTriple,
-  4: (_s, g) => g.contextFlag !== 0,
+  4: /** @param {any} _s @param {any} g @returns {any} */ (_s, g) => g.contextFlag !== 0,
   5: evalCondEndBit,
-  6: (_s, g, op) => hasItem4(g, op[0] & 0xff),
+  6: /** @param {any} _s @param {any} g @param {any} op @returns {any} */ (_s, g, op) => hasItem4(g, op[0] & 0xff),
   7: evalCondKeywordSwitch,
   8: evalCondParamValue,
-  9: (_s, g, op) => (op[0] & 0xff) === g.contextByte,
-  10: (_s, g, op) => getSwitchSelect4(g, (u8(op[1]) + (u8(op[0]) << 2)) | 0) === 1,
-  11: (_s, g, op) => getSwitchSitu4(g, op[0] & 0xff) === 1,
+  9: /** @param {any} _s @param {any} g @param {any} op @returns {any} */ (_s, g, op) => (op[0] & 0xff) === g.contextByte,
+  10: /** @param {any} _s @param {any} g @param {any} op @returns {any} */ (_s, g, op) => getSwitchSelect4(g, (u8(op[1]) + (u8(op[0]) << 2)) | 0) === 1,
+  11: /** @param {any} _s @param {any} g @param {any} op @returns {any} */ (_s, g, op) => getSwitchSitu4(g, op[0] & 0xff) === 1,
   12: evalCondTimerRemain,
-  13: (_s, g, op) => u8(op[0]) === s8(g.triggerType ?? 0),
-  14: (_s, g, op) => (g.cursorType & 0xff) === 1 && (op[0] & 0xff) === (g.useData[0] | 0),
+  13: /** @param {any} _s @param {any} g @param {any} op @returns {any} */ (_s, g, op) => u8(op[0]) === s8(g.triggerType ?? 0),
+  14: /** @param {any} _s @param {any} g @param {any} op @returns {any} */ (_s, g, op) => (g.cursorType & 0xff) === 1 && (op[0] & 0xff) === (g.useData[0] | 0),
   15: () => false,
   18: evalCondSetEdgeMap,
 });
 
-function checkpointU8(v, label) {
+/** @param {any} v @param {any} label @returns {any} */ function checkpointU8(v, label) {
   if (!Number.isInteger(v) || v < 0 || v > 255) throw new RangeError(`importRoP4Checkpoint: ${label} must be a u8, got ${String(v)}`);
   return v;
 }
 
-function checkpointBytes(arr, label, maxLen = null) {
+/** @param {any} arr @param {any} label @param {any} maxLen @returns {any} */ function checkpointBytes(arr, label, maxLen = null) {
   if (!Array.isArray(arr)) throw new TypeError(`importRoP4Checkpoint: ${label} must be a byte array`);
   if (maxLen !== null && arr.length > maxLen) {
     throw new RangeError(`importRoP4Checkpoint: ${label} holds ${arr.length} bytes, past the ${maxLen}-byte record width`);
   }
-  return arr.map((v) => checkpointU8(v, label));
+  return arr.map(/** @param {any} v @returns {any} */ (v) => checkpointU8(v, label));
 }
 
-function assertCheckpointPreconditions(session, data) {
+/** @param {any} session @param {any} data @returns {any} */ function assertCheckpointPreconditions(session, data) {
   session.throwIfBlocked();
   if (data === null || typeof data !== 'object' || data.kind !== 'room-checkpoint-rop4' || data.version !== 1) {
     throw new TypeError(`importRoP4Checkpoint: unsupported checkpoint ${data?.kind ?? 'missing'} v${data?.version ?? 'missing'}`);
@@ -670,7 +671,7 @@ function assertCheckpointPreconditions(session, data) {
   }
 }
 
-function importCheckpointCoreBanks(g, data) {
+/** @param {any} g @param {any} data @returns {any} */ function importCheckpointCoreBanks(g, data) {
   g.eventBytes = checkpointBytes(data.eventBytes ?? [], 'eventBytes');
   g.situBytes4 = checkpointBytes(data.situBytes4 ?? [], 'situBytes4');
   g.situBBytes4 = checkpointBytes(data.situBBytes ?? [], 'situBBytes', 0x17);
@@ -681,7 +682,7 @@ function importCheckpointCoreBanks(g, data) {
   if (!Array.isArray(data.paramBytes4) || data.paramBytes4.length !== ROP4_PARAM_CELL_COUNT) {
     throw new TypeError(`importRoP4Checkpoint: paramBytes4 must hold exactly ${ROP4_PARAM_CELL_COUNT} cells`);
   }
-  g.paramBytes4 = data.paramBytes4.map((v) => {
+  g.paramBytes4 = data.paramBytes4.map(/** @param {any} v @returns {any} */ (v) => {
     if (!Number.isInteger(v) || v < -128 || v > 255) {
       throw new RangeError(`importRoP4Checkpoint: paramBytes4 cell must be an s8/u8 byte, got ${String(v)}`);
     }
@@ -690,36 +691,36 @@ function importCheckpointCoreBanks(g, data) {
   if (!Array.isArray(data.menuBytes) || data.menuBytes.length !== 4) {
     throw new TypeError('importRoP4Checkpoint: menuBytes must hold the 4-lane tail gd+0x1878..0x187B');
   }
-  g.menuFlags4 = data.menuBytes.slice(0, 3).map((v) => checkpointU8(v, 'menuBytes'));
+  g.menuFlags4 = data.menuBytes.slice(0, 3).map(/** @param {any} v @returns {any} */ (v) => checkpointU8(v, 'menuBytes'));
   g.menuByte4 = checkpointU8(data.menuBytes[3], 'menuBytes[3]');
   g.saveByte4 = checkpointU8(data.saveByte4, 'saveByte4');
   g.showTitleBusy4 = checkpointU8(data.showTitleBusy4, 'showTitleBusy4');
 }
 
-function importCheckpointObjectMap(data, key) {
+/** @param {any} data @param {any} key @returns {any} */ function importCheckpointObjectMap(data, key) {
   if (!Array.isArray(data[key])) throw new TypeError(`importRoP4Checkpoint: ${key} must be an entry array`);
-  return new Map(data[key].map(([k, v]) => {
+  return new Map(data[key].map(/** @param {any} ctx @returns {any} */ ([k, v]) => {
     if (typeof k !== 'string') throw new TypeError(`importRoP4Checkpoint: ${key} key must be a string`);
     return [k, checkpointU8(v, `${key}[${k}]`)];
   }));
 }
 
-function importCheckpointTailLanes(g, data) {
+/** @param {any} g @param {any} data @returns {any} */ function importCheckpointTailLanes(g, data) {
   if (data.passCharBytes4 === undefined) {
     g.passCharBytes4 = [];
   } else {
     if (!Array.isArray(data.passCharBytes4) || data.passCharBytes4.length !== 3) {
       throw new TypeError('importRoP4Checkpoint: passCharBytes4 must hold exactly the 3-byte record lane (+0x58..+0x5A)');
     }
-    g.passCharBytes4 = data.passCharBytes4.map((v) => checkpointU8(v, 'passCharBytes4'));
+    g.passCharBytes4 = data.passCharBytes4.map(/** @param {any} v @returns {any} */ (v) => checkpointU8(v, 'passCharBytes4'));
   }
   if (data.itemSlots === undefined) {
     g.itemSlots = [];
   } else {
     installItemBag4(g, data.itemSlots, 'itemSlots');
   }
-  g.timeSwitches4 = [0, 1, 2, 3, 4].map((i) => (Array.isArray(data.timeSwitches4) && data.timeSwitches4[i] === 1 ? 1 : 0));
-  g.timelineSel4 = [0, 1].map((i) => (Array.isArray(data.timelineSel4) ? checkpointU8(data.timelineSel4[i] ?? 0, 'timelineSel4') : 0));
+  g.timeSwitches4 = [0, 1, 2, 3, 4].map(/** @param {any} i @returns {any} */ (i) => (Array.isArray(data.timeSwitches4) && data.timeSwitches4[i] === 1 ? 1 : 0));
+  g.timelineSel4 = [0, 1].map(/** @param {any} i @returns {any} */ (i) => (Array.isArray(data.timelineSel4) ? checkpointU8(data.timelineSel4[i] ?? 0, 'timelineSel4') : 0));
   if (!Number.isInteger(data.timerLatch4)) throw new TypeError('importRoP4Checkpoint: timerLatch4 must be an integer');
   g.timerLatch4 = data.timerLatch4;
   for (const key of ['objSwitch4', 'objMotion4']) {
@@ -728,23 +729,23 @@ function importCheckpointTailLanes(g, data) {
   if (!Array.isArray(data.passChar4) || data.passChar4.length !== ROP4_PASSCHAR_CELL_COUNT) {
     throw new TypeError(`importRoP4Checkpoint: passChar4 must hold exactly ${ROP4_PASSCHAR_CELL_COUNT} s16 cells`);
   }
-  g.passChar4 = data.passChar4.map((v) => {
+  g.passChar4 = data.passChar4.map(/** @param {any} v @returns {any} */ (v) => {
     if (!Number.isInteger(v) || v < -32768 || v > 32767) {
       throw new RangeError(`importRoP4Checkpoint: passChar4 cell must be an s16, got ${String(v)}`);
     }
     return v;
   });
-  g.eventCostume4 = Array.from({ length: 36 }, (_, i) => (Array.isArray(data.eventCostume4) ? checkpointU8(data.eventCostume4[i] ?? 0, 'eventCostume4') : 0));
+  g.eventCostume4 = Array.from({ length: 36 }, /** @param {any} _ @param {any} i @returns {any} */ (_, i) => (Array.isArray(data.eventCostume4) ? checkpointU8(data.eventCostume4[i] ?? 0, 'eventCostume4') : 0));
   g.opaqueDGameBytes = checkpointBytes(data.opaqueDGameBytes ?? [], 'opaqueDGame');
   g.opaqueCommonBytes = checkpointBytes(data.opaqueCommonBytes ?? [], 'opaqueCommon');
 }
 
-/** Thrown by RoP4GameSession.tickSkipping to end the frame once a pump parks a fresh wait. */
+/* Thrown by RoP4GameSession.tickSkipping to end the frame once a pump parks a fresh wait. */
 const TICK_SKIP_STOP4 = { skipFrameEnd: true };
 
 const ROP4_EXTRA_WAITS = Object.freeze(['tone', 'hold', 'route', 'showTitle']);
 
-function createRoP4Core(session, options) {
+/** @param {any} session @param {any} options @returns {any} */ function createRoP4Core(session, options) {
   return createEventVmCore(session, {
     label: 'GameSession',
     viewportRect: VIEWPORT,
@@ -772,7 +773,7 @@ function createRoP4Core(session, options) {
       getSwitchEnd,
     },
     hooks: {
-      onValidateWaitPayload(data, need) {
+      /** @param {any} data @param {any} need @returns {any} */ onValidateWaitPayload(data, need) {
         if (data.wait === 'tone') {
           need(
             Number.isInteger(data.game?.toneLeft4)
@@ -788,8 +789,214 @@ function createRoP4Core(session, options) {
   });
 }
 
+/* Extracted tickFrame wait arms + minigameLaunchData families (strict
+ * complexity zero-out): module-level handlers keep the class methods thin
+ * while preserving the exact wait order / launch semantics. */
+
+const TICK_FRAME_CONTINUE4 = Object.freeze({ tickFrameContinue: true });
+
+/** @param {any} session @returns {any} */
+function tickFrameBattleCheck4(session) {
+  if (session.wait !== 'battleCheck') return TICK_FRAME_CONTINUE4;
+  // MovieSkip latch 25 releases either way; the normal arm releases at 0.
+  if (session.skipping && session.game.battleCheckHold4 !== 0) {
+    session.game.battleCheckHold4 = 0;
+    session.effects.push({ type: 'battleCheckFree', mapId: session.mapId, via: 'MovieSkip@0x869ec' });
+  }
+  if (session.game.battleCheckHold4 === 0) {
+    session.wait = null;
+    session.pump();
+  }
+  return session.snapshot();
+}
+
+/** @param {any} session @returns {any} */
+function tickFramePendingGoto4(session) {
+  if (session.rop4PendingGoto === null || session.rop4PendingGoto === undefined) return TICK_FRAME_CONTINUE4;
+  while (session.funcQueue.length > 0) {
+    const head = session.funcQueue[0];
+    if (head.pc < head.instructions.length) break;
+    session.funcQueue.shift();
+  }
+  if (session.funcQueue.length === 0 && (session.wait === null || session.wait === 'yield')) {
+    const eventId = session.rop4PendingGoto;
+    session.rop4PendingGoto = null;
+    session.wait = null;
+    session.dispatchDynamicEvent(255, eventId, { initNewTemp: true });
+    return session.snapshot();
+  }
+  return TICK_FRAME_CONTINUE4;
+}
+
+/** @param {any} session @returns {any} */
+function tickFrameShowTitle4(session) {
+  if (session.wait !== 'showTitle') return TICK_FRAME_CONTINUE4;
+  if (session.skipping) {
+    session.freeShowTitle4();
+    session.wait = null;
+    return session.core.tick();
+  }
+  if ((session.game.showTitleBusy4 & 0xff) !== 0xff) return session.snapshot();
+  session.wait = null;
+  return session.core.tick();
+}
+
+/** @param {any} session @returns {any} */
+function tickFrameSnapshot4(session) {
+  return session.snapshot();
+}
+
+/** @param {any} session @returns {any} */
+function tickFrameCutin4(session) {
+  if (session.wait !== 'cutin') return TICK_FRAME_CONTINUE4;
+  if (session.skipping) {
+    session.effects.push({ type: 'cutinFree', mapId: session.mapId, opcode: 64, via: 'MovieSkip' });
+    session.initTextBox4();
+    session.cutin = null;
+    session.wait = null;
+    return session.core.tick();
+  }
+  return session.tickCutin();
+}
+
+/** @param {any} session @returns {any} */
+function tickFrameTone4(session) {
+  if (session.wait !== 'tone') return TICK_FRAME_CONTINUE4;
+  if (session.skipping) {
+    if (session.game.toneBusy4 !== 0) evt4.evtProcEvt4(session.game.evtFx4, true);
+    session.wait = null;
+    return session.core.tick();
+  }
+  return session.tickTone();
+}
+
+/** @param {any} session @returns {any} */
+function tickFrameHold4(session) {
+  if (session.wait !== 'hold') return TICK_FRAME_CONTINUE4;
+  if (session.skipping) {
+    session.wait = null;
+    return session.core.tick();
+  }
+  return session.snapshot();
+}
+
+/** @param {any} session @returns {any} */
+function tickFrameCredits4(session) {
+  if (session.wait !== 'credits') return TICK_FRAME_CONTINUE4;
+  if (session.skipping) {
+    session.wait = null;
+    return session.core.tick();
+  }
+  return session.snapshot();
+}
+
+/** @param {any} session @returns {any} */
+function tickFrameScreen4(session) {
+  if (session.wait !== 'screen') return TICK_FRAME_CONTINUE4;
+  if (session.skipping) {
+    if (session.game.toneBusy4 !== 0) evt4.evtProcEvt4(session.game.evtFx4, true);
+    session.wait = null;
+    return session.core.tick();
+  }
+  return session.tickScreen();
+}
+
+/** @param {any} session @returns {any} */
+function tickFrameBattle4(session) {
+  if (session.wait !== 'battle') return TICK_FRAME_CONTINUE4;
+  if (session.skipping && (session.game.battleBusy4 & 0xff) <= 1) return session.skipBattle();
+  return session.snapshot();
+}
+
+const TICK_FRAME_WAIT_HANDLERS4 = Object.freeze(Object.assign(Object.create(null), {
+  showTitle: tickFrameShowTitle4,
+  route: tickFrameSnapshot4,
+  quicksave: tickFrameSnapshot4,
+  episodebuy: tickFrameSnapshot4,
+  cutin: tickFrameCutin4,
+  minigame: tickFrameSnapshot4,
+  qte: tickFrameSnapshot4,
+  tone: tickFrameTone4,
+  hold: tickFrameHold4,
+  credits: tickFrameCredits4,
+  screen: tickFrameScreen4,
+  battle: tickFrameBattle4,
+}));
+
+/** @param {any} session @returns {any} */
+function minigameBlockLaunch4(session) {
+  return { row: [...ROP4_BLOCK_PATTERNS[session._randIn4(0, ROP4_BLOCK_PATTERNS.length - 1)]] };
+}
+
+/** @param {any} g @returns {any} */
+function minigameMicroscopeVariant4(g) {
+  if (getSwitchEvent(g, 800) !== 0) return 0;
+  if (getSwitchEvent(g, 801) !== 0) return 1;
+  if (getSwitchEvent(g, 802) !== 0) return 2;
+  return 0;
+}
+
+/** @param {any} session @param {any} _prompt @returns {any} */
+function minigameMicroscopeLaunch4(session, _prompt) {
+  return { variant: minigameMicroscopeVariant4(session.game) };
+}
+
+/** @param {any} session @returns {any} */
+function minigameDoorBlockLaunch4(session) {
+  const pick = /** @param {any} n @returns {any} */ (n) => session._randIn4(0, n - 1);
+  return { window: [0, 1, 2].map(() => ({ type: pick(3), orient: pick(2) })) };
+}
+
+/** @param {any} session @param {any} need @returns {any} */
+function minigameSynchroLaunch4(session, need) {
+  /** @type {any} */
+  const answer = [];
+  while (answer.length < need) {
+    const d = session._randIn4(1, 9);
+    if (answer.length > 0 && answer[answer.length - 1] === d) continue;
+    answer.push(d);
+  }
+  return { answer };
+}
+
+/** @param {any} session @returns {any} */
+function minigameSynchro12Launch4(session) {
+  return minigameSynchroLaunch4(session, 12);
+}
+
+/** @param {any} session @returns {any} */
+function minigameSynchro30Launch4(session) {
+  return minigameSynchroLaunch4(session, 30);
+}
+
+/** @param {any} g @returns {any} */
+function minigameKeypadAnswer4(g) {
+  if (getSwitchEvent(g, 800) !== 0) return KEYPAD_SWITCH_ANSWERS[0];
+  if (getSwitchEvent(g, 801) !== 0) return KEYPAD_SWITCH_ANSWERS[1];
+  return KEYPAD_SWITCH_ANSWERS[2];
+}
+
+/** @param {any} session @param {any} _prompt @returns {any} */
+function minigameKeypadLaunch4(session, _prompt) {
+  return { answer: minigameKeypadAnswer4(session.game) };
+}
+
+const MINIGAME_LAUNCH_HANDLERS4 = Object.freeze(Object.assign(Object.create(null), {
+  0: minigameBlockLaunch4,
+  1: minigameBlockLaunch4,
+  2: minigameMicroscopeLaunch4,
+  3: minigameMicroscopeLaunch4,
+  4: minigameDoorBlockLaunch4,
+  5: minigameSynchro12Launch4,
+  6: minigameSynchro30Launch4,
+  7: /** @param {any} _session @param {any} _prompt @returns {any} */ (_session, _prompt) => ({ answer: 'TWOTEN' }),
+  8: /** @param {any} _session @param {any} prompt @returns {any} */ (_session, prompt) => ({ answer: prompt }),
+  9: minigameKeypadLaunch4,
+  10: /** @param {any} _session @param {any} prompt @returns {any} */ (_session, prompt) => ({ password: prompt }),
+}));
+
 export class RoP4GameSession {
-  constructor(options = {}) {
+  /** @this {any} @param {any} options */ constructor(options = {}) {
     this.core = createRoP4Core(this, options);
     this.resetTransient();
     if (!this.gamePack || this.gamePack.id !== 4) {
@@ -883,8 +1090,8 @@ export class RoP4GameSession {
     this.battleText4 = 0;
   }
 
-  /** Track the scene the current bank renders; ensure pack banks exist. */
-  enterMap(mapId) {
+  /* Track the scene the current bank renders; ensure pack banks exist. */
+  /** @this {any} @param {any} mapId @returns {any} */ enterMap(mapId) {
     extendRoP4State(this.game);
     // every scene load (Scene::LoadScene @0xab4bc) builds fresh Objects, Particles included (Particle::CreateFrom @0xc1768): the host
     // rebuilds its particle layer whenever this serial moves, even for a reload of the scene already on screen
@@ -999,9 +1206,9 @@ export class RoP4GameSession {
     return this.core.enterMap(mapId);
   }
 
-  /** The object runtime for `mapId` (null for synthetic banks without object tables). The
+  /* The object runtime for `mapId` (null for synthetic banks without object tables). The
    *  GameData read arrays are the absolute-bit banks `objSwitch4` / `objMotion4`. */
-  buildObjects4(mapId) {
+  /** @this {any} @param {any} mapId @returns {any} */ buildObjects4(mapId) {
     const map = this.mapsById.get(mapId);
     const tables = map?.objects;
     if (!tables || !Number.isInteger(map.mapFile)) return null;
@@ -1012,14 +1219,14 @@ export class RoP4GameSession {
     const on = (g.contextFlag | 0) === 0 && mf <= 0xb4;
     return createObjects4({
       colAni: tables.colAni, ncolAni: tables.ncolAni, counts: tables.counts,
-      bits: on ? objectBitsFor4(g, mf) : null,
+      bits: on ? objectBitsFor4(g, mf) : /** @type {any} */ (null),
     });
   }
 
-  /** `Objects::SetEvtDoorState @0xbc078` / `SetEvtDoorExist @0xbbf8c`: every door of the current
+  /* `Objects::SetEvtDoorState @0xbc078` / `SetEvtDoorExist @0xbbf8c`: every door of the current
    *  map with event id `id` gets `value` in the persistence bank at `mapFile * 10 + doorIndex`
    *  (lane 0x14b6 state / 0x1598 exist; guard `<= 0x707`). */
-  writeDoorBits4(op, operands, id, value, base, label, via) {
+  /** @this {any} @param {any} ctx @returns {any} */ writeDoorBits4({ op, operands, id, value, base, label, via }) {
     const map = this.mapsById.get(this.mapId);
     let matched;
     if (map?.objects) {
@@ -1034,13 +1241,13 @@ export class RoP4GameSession {
     });
   }
 
-  /** `GetEventObjectIndex @0xbb68c` over the CURRENT map's tables (-1: no such object). */
-  objectIndexOf4(kind, evt) {
+  /* `GetEventObjectIndex @0xbb68c` over the CURRENT map's tables (-1: no such object). */
+  /** @this {any} @param {any} kind @param {any} evt @returns {any} */ objectIndexOf4(kind, evt) {
     const tables = this.mapsById.get(this.mapId)?.objects;
     return tables ? objectIndex4(tables, kind, evt) : -1;
   }
 
-  decodeFunction(map, funcId) {
+  /** @this {any} @param {any} map @param {any} funcId @returns {any} */ decodeFunction(map, funcId) {
     const chunk = findById(map?.functions?.chunks, funcId);
     if (chunk === undefined) {
       this.halt({ message: `Game(rop4): missing function chunk ${funcId} for map ${map.id}`, mapId: map.id, chunkId: funcId });
@@ -1050,14 +1257,14 @@ export class RoP4GameSession {
     // Scripts::getToken @0x9fa74 returns NULL for an empty chunk (start == end), leaving the copy as it was, so a queued EMPTY
     // function chunk runs the WHOLE function bank (every chunk's bytes from byte 0): only the developer minigame-test scene 64
     // (function chunks 2 and 3) has one.
-    const hex = chunk.hex === '' ? map.functions.chunks.map((item) => item.hex).join('') : chunk.hex;
+    const hex = chunk.hex === '' ? map.functions.chunks.map(/** @param {any} item @returns {any} */ (item) => item.hex).join('') : chunk.hex;
     try {
-      return decodeFunctionChunk(hexToBytes(hex), { mapId: map.id, chunkId: funcId }, ROP4_GEOMETRY);
+      return decodeFunctionChunk(hexToBytes(hex), { mapId: map.id, chunkId: funcId }, /** @type {any} */ (ROP4_GEOMETRY));
     } catch (error) {
       this.halt({
-        message: `Game(rop4): function decode failed for map ${map.id} chunk ${funcId}: ${error.message}`,
+        message: `Game(rop4): function decode failed for map ${map.id} chunk ${funcId}: ${(/** @type {any} */ (error)).message}`,
         mapId: map.id, chunkId: funcId,
-        offset: error?.byteOffset ?? null, opcode: error?.opcode ?? null, cause: error,
+        offset: (/** @type {any} */ (error))?.byteOffset ?? null, opcode: (/** @type {any} */ (error))?.opcode ?? null, cause: error,
       });
     }
     return [];
@@ -1065,8 +1272,8 @@ export class RoP4GameSession {
 
   // ---- condition stream (RoP4 signed-ff model + 19-code predicates) ----
 
-  /** Evaluate one RoP4 condition chunk and append enqueued functions. */
-  evaluateAndQueue(map, chunk, chunkId) {
+  /* Evaluate one RoP4 condition chunk and append enqueued functions. */
+  /** @this {any} @param {any} map @param {any} chunk @param {any} chunkId @returns {any} */ evaluateAndQueue(map, chunk, chunkId) {
     let nodes;
     try {
       const bytes = hexToBytes(chunk.hex);
@@ -1079,12 +1286,12 @@ export class RoP4GameSession {
       );
     } catch (error) {
       this.halt({
-        message: `Game(rop4): condition decode failed for map ${map.id} chunk ${chunkId}: ${error.message}`,
+        message: `Game(rop4): condition decode failed for map ${map.id} chunk ${chunkId}: ${(/** @type {any} */ (error)).message}`,
         mapId: map.id, chunkId,
-        offset: error?.byteOffset ?? null, opcode: error?.opcode ?? null, cause: error,
+        offset: (/** @type {any} */ (error))?.byteOffset ?? null, opcode: (/** @type {any} */ (error))?.opcode ?? null, cause: error,
       });
     }
-    const refs = [];
+    /** @type {any} */ const refs = [];
     this.evalList(nodes, refs, chunkId);
     const appended = [];
     for (const ref of refs) {
@@ -1094,7 +1301,7 @@ export class RoP4GameSession {
     return appended;
   }
 
-  /**
+  /*
    * RoP4 condition predicates (code = 254 - byte, 0..18; dispatch
    * `EventMgr::onCondition @0x8ba6c`, `cmp r1,#0x12 @0x8ba84` + `addls
    * @0x8ba88`, table @0x8ba90). Implemented codes cite their case body;
@@ -1105,14 +1312,14 @@ export class RoP4GameSession {
    * Code 1 (charSwitchEq @0x8bc04) is implemented despite zero sites: it
    * is op110's read-back path, covered synthetically in rop4-switch.test.js.
    */
-  evaluateCondition(node, chunkId) {
+  /** @this {any} @param {any} node @param {any} chunkId @returns {any} */ evaluateCondition(node, chunkId) {
     const op = Array.from(node.operands);
-    const fn = Object.hasOwn(ROP4_COND_EVALUATORS, node.code) ? ROP4_COND_EVALUATORS[node.code] : null;
+    const fn = Object.hasOwn(ROP4_COND_EVALUATORS, node.code) ? (/** @type {any} */ (ROP4_COND_EVALUATORS))[node.code] : null;
     if (!fn) return evalCondUnsupported(this, node, chunkId);
     return fn(this, this.game, op, node, chunkId);
   }
 
-  /**
+  /*
    * `GameData::GetSwitchEvent(id) @0x90428` = `add r1,r0,#0x5d; b GetBitSwitch @0x8fefc`, with NO
    * bounds check (only the writer `SetSwitchEvent @0x90434` drops ids > 0x513, `bxgt lr @0x90444`):
    * bit `id & 7` (LSB first, `asr r0,r0,r3 @0x8ff20`) of the RAW GameData byte `gd + 0x5d + (id >> 3)`
@@ -1130,7 +1337,7 @@ export class RoP4GameSession {
    *    inventing a neighbour value.
    * Pinned against the real onCondition / DoEvent in tests/rop4-parity-vm.test.js (cond 3 alias tests).
    */
-  switchEventBit4(id, node, chunkId) {
+  /** @this {any} @param {any} id @param {any} node @param {any} chunkId @returns {any} */ switchEventBit4(id, node, chunkId) {
     const eventBits = ROP4_EVENT_BANK_BYTES * 8;
     if (id >= 0 && id < eventBits) return getSwitchEvent(this.game, id);
     const bit = id - eventBits;
@@ -1149,7 +1356,7 @@ export class RoP4GameSession {
 
   // ---- function stream (121-opcode route table; 104 run, rest fail closed) ----
 
-  /**
+  /*
    * RoP4 dialogue display (SetTextScript @0x89ec8 family, case @0x8b04c).
    * The string id operand is per-op (cited at each call site); the bytes are
    * the scene-local bank's NUL-terminated CP949 entry fetched through
@@ -1170,7 +1377,7 @@ export class RoP4GameSession {
    * skipping, SetTextScript discards the text inline (`ldrb/bne @0x89f20 ->
    * @0x8a008`) so the port records the effect and keeps pumping.
    */
-  showText4(op, operands, textId, mode, diag) {
+  /** @this {any} @param {any} op @param {any} operands @param {any} textId @param {any} mode @param {any} diag @returns {any} */ showText4(op, operands, textId, mode, diag) {
     const rawText = this.mapString(textId, diag);
     const map = this.mapsById.get(this.mapId);
     const bankEntry = findById(map?.strings?.entries, textId);
@@ -1192,7 +1399,7 @@ export class RoP4GameSession {
     return 0;
   }
 
-  /**
+  /*
    * Per-family launch data for op34 (`MiniGame::Initialize @0xb26d0`
    * needs per-slot material the script does not carry; the census pins
    * each source). Device-random sources stay random here (`Math.random`,
@@ -1208,52 +1415,15 @@ export class RoP4GameSession {
    * string operand as the password (shape-checked by the host
    * constructor — a bad site halts at the op34 call site).
    */
-  minigameLaunchData(gameIdx, prompt) {
-    const g = this.game;
-    switch (gameIdx) {
-      case 0:
-      case 1:
-        return { row: [...ROP4_BLOCK_PATTERNS[this._randIn4(0, ROP4_BLOCK_PATTERNS.length - 1)]] };
-      case 2:
-      case 3: {
-        const variant = getSwitchEvent(g, 800) !== 0 ? 0
-          : getSwitchEvent(g, 801) !== 0 ? 1
-            : getSwitchEvent(g, 802) !== 0 ? 2 : 0;
-        return { variant };
-      }
-      case 4: {
-        const pick = (n) => this._randIn4(0, n - 1);
-        return { window: [0, 1, 2].map(() => ({ type: pick(3), orient: pick(2) })) };
-      }
-      case 5:
-      case 6: {
-        const need = gameIdx === 5 ? 12 : 30;
-        const answer = [];
-        while (answer.length < need) {
-          const d = this._randIn4(1, 9);
-          if (answer.length > 0 && answer[answer.length - 1] === d) continue;
-          answer.push(d);
-        }
-        return { answer };
-      }
-      case 7:
-        return { answer: 'TWOTEN' };
-      case 8:
-        return { answer: prompt };
-      case 9:
-        return {
-          answer: getSwitchEvent(g, 800) !== 0 ? KEYPAD_SWITCH_ANSWERS[0]
-            : getSwitchEvent(g, 801) !== 0 ? KEYPAD_SWITCH_ANSWERS[1]
-              : KEYPAD_SWITCH_ANSWERS[2],
-        };
-      case 10:
-        return { password: prompt };
-      default:
-        return {};
-    }
+  /** @this {any} @param {any} gameIdx @param {any} prompt @returns {any} */ minigameLaunchData(gameIdx, prompt) {
+    const fn = Number.isInteger(gameIdx) && Object.hasOwn(MINIGAME_LAUNCH_HANDLERS4, gameIdx)
+      ? MINIGAME_LAUNCH_HANDLERS4[gameIdx]
+      : null;
+    if (!fn) return {};
+    return fn(this, prompt);
   }
 
-  /**
+  /*
    * RoP4 choice box (SetSelect @0x874e4, case @0x8b420: StopSkip @0x7e72c
    * first, then the select build, yield the skip flag after).
    *
@@ -1306,7 +1476,7 @@ export class RoP4GameSession {
    * Like every selecting op, StopSkip clears fast-forward and the box parks
    * even while skipping (no SetTextScript-style skip discard).
    */
-  runSelect4(entry, ins, op, operands) {
+  /** @this {any} @param {any} entry @param {any} ins @param {any} op @param {any} operands @returns {any} */ runSelect4(entry, ins, op, operands) {
     const diag = { chunkId: entry.id, offset: ins.offset, opcode: op };
     // [P4-C29] SetSelect @0x874e4: (op - 0x6a) & 0xffff > 1 (ops 104 / 105) -> +0x31a := 1, +0x319 := 0 (@0x8753c-@0x8754c)
     if (op === 104 || op === 105) this.battleText4 = 0;
@@ -1317,8 +1487,8 @@ export class RoP4GameSession {
     const timerSec = u8(operands[0]);
     const groupBase = u8(operands[last]);
     const map = this.mapsById.get(this.mapId);
-    const bankEntry = (id) => findById(map?.strings?.entries, id) ?? null;
-    const readText = (textId) => {
+    const bankEntry = /** @param {any} id @returns {any} */ (id) => findById(map?.strings?.entries, id) ?? null;
+    const readText = /** @param {any} textId @returns {any} */ (textId) => {
       const rawText = this.mapString(textId, diag);
       return { textId, rawText, hex: bankEntry(textId)?.hex ?? null };
     };
@@ -1354,7 +1524,7 @@ export class RoP4GameSession {
     this.effects.push({
       type: 'select', mapId: this.mapId, opcode: op, chunkId: entry.id, offset: ins.offset,
       selectId: this.select.id,
-      options: options.map((o) => ({
+      options: options.map(/** @param {any} o @returns {any} */ (o) => ({
         index: o.index, textId: o.textId, rawText: o.rawText, hex: o.hex, switchIndex: o.switchIndex,
       })),
       groupBase, timerSec, question, cleared,
@@ -1363,7 +1533,7 @@ export class RoP4GameSession {
     return 0;
   }
 
-  /**
+  /*
    * Commit one RoP4 answer (SetSelectOkKey @0x85990, reached from
    * KeyPressedInTextBox @0x85874): switch `(base<<2)+index := 1` via
    * SetSelectSwitch @0x90a04, then the popup tears down and TickMovie
@@ -1373,7 +1543,7 @@ export class RoP4GameSession {
    * write. Out-of-range bar indices throw (SetCurSel @0xab6fc rejects
    * cursor >= maxsel the same way).
    */
-  commitSelect4(index, expectedId) {
+  /** @this {any} @param {any} index @param {any} expectedId @returns {any} */ commitSelect4(index, expectedId) {
     this.throwIfBlocked();
     if (this.skipping) return null;
     if (this.wait !== 'select' || this.select === null) {
@@ -1403,8 +1573,8 @@ export class RoP4GameSession {
     return { index, switchIndex, latched, selectId: this.select.id };
   }
 
-  /** Release a committed RoP4 choice and resume the queue (OkKey teardown). */
-  releaseSelect4(expectedId) {
+  /* Release a committed RoP4 choice and resume the queue (OkKey teardown). */
+  /** @this {any} @param {any} expectedId @returns {any} */ releaseSelect4(expectedId) {
     this.throwIfBlocked();
     if (this.wait !== 'select' || this.select === null) {
       throw new Error(`releaseSelect4: not waiting for selection (wait=${this.wait})`);
@@ -1426,39 +1596,39 @@ export class RoP4GameSession {
     return this.snapshot();
   }
 
-  /**
+  /*
    * Host answers a RoP4 blocking choice by bar index: commits the
    * `(base<<2)+index` select switch and resumes synchronously (native
    * SetSelectOkKey commits inside the key handler; no RoP1 quest switch,
    * no paint countdown — the RoP1 two-phase shape is kept only through
    * beginSelectConfirm/finishSelectResume for host compatibility).
    */
-  respondSelect(index) {
+  /** @this {any} @param {any} index @returns {any} */ respondSelect(index) {
     const committed = this.commitSelect4(index, this.select?.id ?? null);
     if (committed === null) return this.snapshot();
     return this.releaseSelect4(committed.selectId);
   }
 
-  /**
+  /*
    * RoP4 begin-phase: validate + latch the select switch, retain the wait
    * (no pump). RoP1's quest-bit write is the WRONG home — this writes the
    * 2-bit select bank exactly like SetSelectOkKey @0x85990.
    */
-  beginSelectConfirm(index, expectedId = undefined) {
+  /** @this {any} @param {any} index @param {any} expectedId @returns {any} */ beginSelectConfirm(index, expectedId = undefined) {
     const committed = this.commitSelect4(index, expectedId ?? this.select?.id ?? null);
     if (committed === null) return this.snapshot();
     return this.snapshot();
   }
 
-  /**
+  /*
    * RoP4 finish-phase: requires the same pending identity + confirmed
    * state, releases the wait and pumps once.
    */
-  finishSelectResume(expectedId) {
+  /** @this {any} @param {any} expectedId @returns {any} */ finishSelectResume(expectedId) {
     return this.releaseSelect4(expectedId);
   }
 
-  /**
+  /*
    * Shared dynamic-dispatch helper: `CheckAndDoEvent(trigger, event) @0x88eb8`
    * -> `DoEvent @0xa0010` (cond bank `+0x18`) -> `TickEvent @0x8935C`.
    * Trigger table (10 CheckAndDoEvent sites, 7 `bl` + 3 `b`): trigger 2 is
@@ -1472,7 +1642,7 @@ export class RoP4GameSession {
    * enqueues nothing): return false, never halt. Requires room idle like
    * dispatchEvent (null wait, empty queue) — callers guarantee it.
    */
-  dispatchDynamicEvent(trigger, eventId, { initNewTemp = false } = {}) {
+  /** @this {any} @param {any} trigger @param {any} eventId @param {any} [ctx] @returns {any} */ dispatchDynamicEvent(trigger, eventId, { initNewTemp = false } = {}) {
     if (!Number.isInteger(eventId)) {
       throw new TypeError(`dispatchDynamicEvent: eventId must be an integer, got ${eventId}`);
     }
@@ -1492,7 +1662,7 @@ export class RoP4GameSession {
     return this.dispatchEvent(trigger, eventId);
   }
 
-  /**
+  /*
    * Host answers a parked RoP4 route menu by bar index (`DrawPostRouteSelect
    * @0x820A4` on `+0x1D8==2` writes `[evmgr+#0x2CB] := row[15+cursor]`; the
    * TickEvent latch-`0x29` arm `@0x893F0-41C` consumes it as
@@ -1502,7 +1672,7 @@ export class RoP4GameSession {
    * 104-107, NO select-switch bank is latched — a route answer is a
    * park-and-dispatch one-shot router, not state.
    */
-  respondRoute(index) {
+  /** @this {any} @param {any} index @returns {any} */ respondRoute(index) {
     this.throwIfBlocked();
     if (this.wait !== 'route' || this.route === null) {
       throw new Error(`respondRoute: not waiting for route menu (wait=${this.wait})`);
@@ -1532,13 +1702,13 @@ export class RoP4GameSession {
     // release) is settled here — the host answer already consumed the
     // interaction frame. Genuine mid-chunk parks (dialogue/select/yieldTo
     // with live queue entries) are preserved untouched.
-    if (this.wait === 'yield' && this.funcQueue.every((entry) => entry.pc >= entry.instructions.length)) {
+    if (this.wait === 'yield' && this.funcQueue.every(/** @param {any} entry @returns {any} */ (entry) => entry.pc >= entry.instructions.length)) {
       this.wait = null;
     }
     return this.snapshot();
   }
 
-  /**
+  /*
    * RoP4 frame pump. The shared tick machine halts on unknown waits, so the
    * pack waits it cannot name are serviced here before delegating:
    * - `showTitle` (op81): `TickMovie @0x86fb4` holds while `+0x18c != 0xff` and releases (@0x86d30) once the card's last Draw
@@ -1628,7 +1798,7 @@ export class RoP4GameSession {
    * and pump); the skip drain itself stays shared (super.tick re-enters the
    * native MovieSkip loop shape).
    */
-  /**
+  /*
    * One per-frame step of the in-game stopwatch (`GameData::GetCurRemainTime
    * @0x91c44` read from the `DrawTimer @0x92214` PostRender slot, called per
    * frame at `bl @0x92214 @0x9653c`). NO-OP unless the host has injected a
@@ -1662,7 +1832,7 @@ export class RoP4GameSession {
    * can never re-fire; a fresh op44 arm clears it to -1.
    * @returns true when a handoff ran this frame.
    */
-  tickTimer4() {
+  /** @this {any} @returns {any} */ tickTimer4() {
     const g = this.game;
     const t = g?.insTimer4;
     if (!t || typeof t !== 'object') return false;
@@ -1709,29 +1879,29 @@ export class RoP4GameSession {
     return true;
   }
 
-  /**
+  /*
    * The native cell view over the banked timers (see `clock4.js`): chapter
    * (`insTimer4`), ins-timer (`insTimerB4`) and play-time (`kgame4`) cells in
    * ONE object so `allTimerPause` and the vector-verified routines run on
    * the live banks. Rebuilt per use (the banks are replaced on import /
    * new game).
    */
-  clock4() {
+  /** @this {any} @returns {any} */ clock4() {
     const g = this.game;
     return clk4.composeClockViews(
-      clk4.chapterClockView(g.insTimer4, { get: () => this.timerShow4, set: (v) => { this.timerShow4 = v ? 1 : 0; } }),
+      clk4.chapterClockView(g.insTimer4, { get: () => this.timerShow4, set: /** @param {any} v @returns {any} */ (v) => { this.timerShow4 = v ? 1 : 0; } }),
       clk4.insClockView(g.insTimerB4),
       clk4.playClockView(g.kgame4),
     );
   }
 
-  /** `runFlag` = armed marker (limit > 0) of the chapter bank after any native cell op. */
-  syncTimerArmed4() {
+  /* `runFlag` = armed marker (limit > 0) of the chapter bank after any native cell op. */
+  /** @this {any} @returns {any} */ syncTimerArmed4() {
     const t = this.game?.insTimer4;
     if (t && typeof t === 'object') t.runFlag = t.accMs > 0 ? 1 : 0;
   }
 
-  /**
+  /*
    * GameFrame state 3 (map idle) / minigame / QTE = the frames where the
    * chapter timer RUNS: `GameFrame::Process @0x9678c` state 3 calls
    * `AllTimerPause(0) @0x96850`; the minigame start `@0x89548` and
@@ -1739,7 +1909,7 @@ export class RoP4GameSession {
    * script), `SelectMenu @0x972ec`, `Inventory::Init @0xa3880`,
    * `QuickSave::Init @0xc6124` pause it. A host overlay raises `timerHold4`.
    */
-  timerRunning4() {
+  /** @this {any} @returns {any} */ timerRunning4() {
     if (this.timerHold4) return false;
     if (this.wait === 'minigame') return true;
     if (this.wait === 'qte') return !this.qtePendingProc4;
@@ -1749,7 +1919,7 @@ export class RoP4GameSession {
       && (this.pendingMapId === null || this.pendingMapId === undefined);
   }
 
-  /**
+  /*
    * Apply the frame state to the pause cells (the per-frame effect of
    * `AllTimerPause(0)` / `SetGFState(2)`): chapter timer runs in state 3 +
    * minigame + QTE, the ins timer only in state 3 (`ProcInsTimer` is a
@@ -1757,7 +1927,7 @@ export class RoP4GameSession {
    * `resume: false` applies the pauses only: the closing gate of a frame whose
    * FinishMiniGame paused the clocks (`finishPauseInFrame4`, see `tick`).
    */
-  applyTimerGate4({ resume = true } = {}) {
+  /** @this {any} @param {any} [ctx] @returns {any} */ applyTimerGate4({ resume = true } = {}) {
     const now = this.nowMs4;
     if (!Number.isFinite(now)) return;
     const g = this.game;
@@ -1782,7 +1952,7 @@ export class RoP4GameSession {
     if (this.playClockStarted4) clk4.playPause(clock, (this.timerHold4 || this.wait === 'quicksave') ? 1 : 0, now);
   }
 
-  /**
+  /*
    * Resume after the QuickSave popup (`QuickQuit @0xc59ac` -> `ChangeFrame(3,
    * 2)` back to the GameFrame). Mode 5 (checkpoint saved): the script
    * continues exactly where op42 left it. Mode 6 (checkpoint reload): the
@@ -1791,7 +1961,7 @@ export class RoP4GameSession {
    * replaces the script state — and the saved record (when one exists)
    * is installed first. Returns the snapshot.
    */
-  resolveQuickSave4({ record = null } = {}) {
+  /** @this {any} @param {any} [ctx] @returns {any} */ resolveQuickSave4({ record = null } = {}) {
     if (this.wait !== 'quicksave' || !this.quickSave4) throw new Error('resolveQuickSave4: not parked at the QuickSave frame');
     const { mode } = this.quickSave4;
     this.quickSave4 = null;
@@ -1809,36 +1979,36 @@ export class RoP4GameSession {
     return this.snapshot();
   }
 
-  /**
+  /*
    * `GameData::StartPlayTime @0x91a60`: stamp + PausePlayTime(1). The run
    * (new game, continue) calls it once; the clock then follows the frame gate.
    */
-  startPlayTime4() {
+  /** @this {any} @returns {any} */ startPlayTime4() {
     if (!this.game.kgame4 || typeof this.game.kgame4 !== 'object') this.game.kgame4 = createRoP4KGame();
     clk4.playStart(this.clock4(), Number.isFinite(this.nowMs4) ? this.nowMs4 : 0);
     this.playClockStarted4 = true;
   }
 
-  /**
+  /*
    * The folded play time (`FS_SaveSGameData @0x8ef00` -> `PausePlayTime(1)
    * @0x8ef54` then the stored u64): the live segment is added and the 100 h
    * cap applied; the clock stays PAUSED until the next frame gate resumes it.
    */
-  playTimeFolded4() {
+  /** @this {any} @returns {any} */ playTimeFolded4() {
     const kg = this.game?.kgame4;
     if (!kg || typeof kg !== 'object') return 0;
     if (this.playClockStarted4 && Number.isFinite(this.nowMs4)) clk4.playPause(this.clock4(), 1, this.nowMs4);
     return Number.isFinite(kg.playTimeMs) && kg.playTimeMs >= 0 ? Math.min(kg.playTimeMs, clk4.ROP4_PLAYTIME_CAP_MS) : 0;
   }
 
-  /** Live chapter-timer remaining ms (`GetCurRemainTime @0x91c44`). */
-  timerRemain4(now = this.nowMs4) {
+  /* Live chapter-timer remaining ms (`GetCurRemainTime @0x91c44`). */
+  /** @this {any} @param {any} now @returns {any} */ timerRemain4(now = this.nowMs4) {
     const t = this.game?.insTimer4;
     if (!t || !Number.isFinite(now)) return null;
     return clk4.curRemain(this.clock4(), now);
   }
 
-  /**
+  /*
    * The DrawTimer DUR-THRESHOLD fire (`@0x92298-0x92370`). The programmed
    * expiry event is `s8[gd+0x189c]` — every shipped op46 programs 3 (all 49
    * sites, verifier correction), so early and zero dispatches carry the same
@@ -1847,7 +2017,7 @@ export class RoP4GameSession {
    * the frame's closing gate (the deferred tail parks the room), or through
    * FinishMiniGame's own pause on the minigame sub-arm.
    */
-  fireTimerDurThreshold(t) {
+  /** @this {any} @param {any} t @returns {any} */ fireTimerDurThreshold(t) {
     // [p4-H10] V2-A1: the plain durSs arm fires the programmed event through
     // CheckAndDoEvent @0x88eb8 (@0x922fc) with NO StopScript — the native
     // fall-through `@0x92318/@0x92358 strb -1[gd+0x189c]/@0x92370 strh
@@ -1897,7 +2067,7 @@ export class RoP4GameSession {
     return true;
   }
 
-  /**
+  /*
    * The DrawTimer arms that meet a LIVE minigame (sb = 1: `EventMgr::PostRender` @0x8a898, behind `[ev+0xf4] == 1`
    * @0x8a640). Zero arm `@0x928c4-0x928e0`, then `b TimerGameOver @0x9288c`; DUR arm `@0x92914-0x92930` (after its own
    * `TimerPause(1)` @0x922d8), then `b @0x922e8`: the QTE check (`ldrb [ev+0xba]` @0x922f0 -> FreeQTE @0x92908, not
@@ -1912,7 +2082,7 @@ export class RoP4GameSession {
    * no dispatch) runs the arm all the same.
    * @returns true (the arm ran).
    */
-  forceLosePendingMinigame(t, { via }) {
+  /** @this {any} @param {any} t @param {any} ctx @returns {any} */ forceLosePendingMinigame(t, { via }) {
     const zero = via === 'drawTimerZeroHandoff';
     const remainingBefore = this.timerRemain4(); // [sp+0x30]: GetCurRemainTime @0x92258, read before any arm
     const session = this.minigame;
@@ -1942,14 +2112,14 @@ export class RoP4GameSession {
     return out;
   }
 
-  /**
+  /*
    * `Interpreter::stopScript @0x9fbbc` — frees the interpreter's running
    * script chain (`[interp+0x3c]`, @0x9fbd0/@0x9fbd8). Port shape: the
    * running queue dies and any script-owned park goes with it (the
    * minigame/qte sessions are cleared by their own arms BEFORE this, and
    * dialogue/cutin/route/credits/select waits are interpreter state).
    */
-  stopScript4(via) {
+  /** @this {any} @param {any} via @returns {any} */ stopScript4(via) {
     if (this.funcQueue.length > 0 || this.wait !== null) {
       this.effects.push({ type: 'scriptStopped', mapId: this.mapId, via });
     }
@@ -1961,7 +2131,7 @@ export class RoP4GameSession {
     this.wait = null;
   }
 
-  /**
+  /*
    * `Interpreter::stopScript @0x9fbbc` (`EventMgr::StopScript @0x847e8` is a bare `b @0x9fbbc`): frees the CURRENT token
    * `[interp+0x3c]` only (`Token::release @0x9fb9c`, then `str 0,[+0x3c]` @0x9fbd8). The token queue `[interp+0x38]` and the
    * EventMgr park latch `[ev+0xc8]` with its TickMovie hold (the op16 counter `[ev+0xc4]`, the QTE object, a text box ...)
@@ -1970,7 +2140,7 @@ export class RoP4GameSession {
    * the park state stay. (`stopScript4` is the older shape that also releases the park.)
    * @returns true when a running chunk was dropped.
    */
-  interpreterStopScript4(via) {
+  /** @this {any} @param {any} via @returns {any} */ interpreterStopScript4(via) {
     const head = this.funcQueue[0];
     if (head === undefined || !(head.pc > 0)) return false; // no current token: @0x9fbcc frees nothing
     this.funcQueue.shift();
@@ -1978,7 +2148,7 @@ export class RoP4GameSession {
     return true;
   }
 
-  /**
+  /*
    * `EventMgr::CheckAndDoEvent(signed char, short) @0x88eb8` as the clock and verdict continuations call it, right after a
    * StopScript (FinishMiniGame, TimerGameOver, the DUR dispatch, FreeQTE): `strb trigger,[ev+0xc0]` @0x88ebc FIRST (it
    * stands even when DoEvent refuses or misses), then `Interpreter::DoEvent @0xa0010`, which refuses while a token is
@@ -1988,7 +2158,7 @@ export class RoP4GameSession {
    * (`bl @0x88ee4`, see `tickParkOnce4`). Unlike `dispatchDynamicEvent` it does not need an idle room.
    * @returns true on a hit (CheckAndDoEvent's r0), false on a refusal or a miss.
    */
-  checkAndDoEvent4(trigger, eventId) {
+  /** @this {any} @param {any} trigger @param {any} eventId @returns {any} */ checkAndDoEvent4(trigger, eventId) {
     this.game.triggerType = trigger & 0xff; // strb r1,[r0,#0xc0] @0x88ebc, before `bl Interpreter::DoEvent` @0x88ec8
     while (this.funcQueue.length > 0) { // a finished token is no longer current (pump()'s own head rule)
       const head = this.funcQueue[0];
@@ -2006,7 +2176,7 @@ export class RoP4GameSession {
     return true;
   }
 
-  /**
+  /*
    * The one `TickEvent @0x8935c` a CheckAndDoEvent runs (`bl @0x88ee4`): TickMovie (@0x893d8) services the park latch first,
    * and only a release lets `Interpreter::tick @0xa0300` pop the queue (port: `pump(true)`):
    * - no park, or a one-frame yield (TickMovie DEFAULT @0x86d30): release;
@@ -2022,7 +2192,7 @@ export class RoP4GameSession {
    * - any other park holds this pass (no clock or verdict continuation in the shipped data stops a script parked on one;
    *   the next frame's tick services it).
    */
-  tickParkOnce4() {
+  /** @this {any} @returns {any} */ tickParkOnce4() {
     switch (this.wait) {
       case null:
       case 'yield':
@@ -2059,14 +2229,14 @@ export class RoP4GameSession {
     this.pump(true);
   }
 
-  /**
+  /*
    * `GameData::TimerGameOver @0x921d8` when its dispatch queues behind a park that outlived the stopped script (the forced
    * minigame loss after its second stopScript; the zero arm over a live QTE): `TimerOff @0x92044` (@0x921e0),
    * `EventMgr::StopScript` @0x921f4, then the tail `CheckAndDoEvent(-1, 3)` @0x92208 runs at once: event 3's chunks queue
    * behind the park and start when it releases (unicorn: the dead op16(10) of scene 154's d9 holds them 9 frames; scene 151's
    * live kind-3 QTE holds them to its verdict). The idle-room arm keeps `tickTimer4`'s deferred tail.
    */
-  timerGameOverQueued4(after) {
+  /** @this {any} @param {any} after @returns {any} */ timerGameOverQueued4(after) {
     clk4.timerOff(this.clock4());
     this.syncTimerArmed4();
     this.interpreterStopScript4('timerGameOver');
@@ -2080,7 +2250,7 @@ export class RoP4GameSession {
     return true;
   }
 
-  /**
+  /*
    * The DUR arm's dispatch tail (`b @0x922e8`) after the minigame sub-arm. Its QTE check (`ldrb [ev+0xba]` @0x922f0 ->
    * FreeQTE @0x92908) is not modelled: only the d9 prefix that FinishMiniGame just ran could have started a QTE, and no
    * d8 / d9 chunk behind the 31 shipped op34 sites contains an op38. Then `CheckAndDoEvent(-1, s8[gd+0x189c])` @0x92314,
@@ -2089,7 +2259,7 @@ export class RoP4GameSession {
    * `[sp+0x30]`) still exceeds (`bgt @0x92350`). `GameFrame::KeyReleased(-5) @0x9238c` is not modelled yet (a deferred
    * hand-off item shared by every DUR arm).
    */
-  durDispatchQueued4(t, remainingBefore, after) {
+  /** @this {any} @param {any} t @param {any} remainingBefore @param {any} after @returns {any} */ durDispatchQueued4(t, remainingBefore, after) {
     const event = s8(t.expiryEvt);
     const fx = {
       type: 'timerExpiry', mapId: this.mapId, via: 'drawTimerDurThreshold',
@@ -2110,8 +2280,8 @@ export class RoP4GameSession {
     return true;
   }
 
-  /** RunEpBuyEvent @0x88f1c: FreeEpBuyPop, StopScript, then t1 on success or t2 on cancel. */
-  resolveEpisodeBuy4(success) {
+  /* RunEpBuyEvent @0x88f1c: FreeEpBuyPop, StopScript, then t1 on success or t2 on cancel. */
+  /** @this {any} @param {any} success @returns {any} */ resolveEpisodeBuy4(success) {
     const pending = this.epBuy4;
     if (this.wait !== 'episodebuy' || !pending) return false;
     const eventId = success ? pending.event : pending.cancelEvent;
@@ -2130,7 +2300,7 @@ export class RoP4GameSession {
     return true;
   }
 
-  /**
+  /*
    * [P4-C08] The end of a script: `TickEvent @0x8935c` found nothing left to run (`Interpreter::tick @0xa0300` returned 0,
    * @0x89454-0x8945c). Natively the tail is `Camera::IsCameraMoving @0x8946c` (moving -> return 1 @0x89474: asked again next
    * frame), `InitTemp @0x8947c`, then `ldrb [ev+0xb8] @0x89480; bne @0x89488` -> `ChangeFrame(1, r8 = 0) @0x895e8-0x895f0` and
@@ -2145,7 +2315,7 @@ export class RoP4GameSession {
    * `EventMgr::PreRender` (@0x96610-0x96624): no TickEvent reads the flag there, and neither do TickEvent's latch-arm misses
    * (`@0x8943c -> @0x89588`: InitTemp + ChangeGameState, unicorn V-G); the flag then waits for the next script end.
    */
-  postDrain(idleDrain = false) {
+  /** @this {any} @param {any} idleDrain @returns {any} */ postDrain(idleDrain = false) {
     if (this.pendingRequest?.type === 'titleReturn') return; // already requested: the GameFrame runs nothing more
     if (this.titleFlag4 === 0 || idleDrain) {
       this.core.postDrain(idleDrain);
@@ -2157,7 +2327,7 @@ export class RoP4GameSession {
     this.titleReturnDue4();
   }
 
-  /**
+  /*
    * [P4-C08] The pending title request becomes the ChangeFrame(1, 0) of its frame once the camera is idle:
    * `Camera::IsCameraMoving @0xa79cc` reads [cam+0xc6] (`cursorBusy`); while it is set TickEvent returns 1 at @0x89474,
    * BEFORE `InitTemp @0x8947c` (the textbox, faces and skip byte stay as they are), and `EventMgr::Process @0x8ad00` walks
@@ -2165,7 +2335,7 @@ export class RoP4GameSession {
    * no InitTemp in frames 1-3, `InitTemp` + `ChangeFrame(1, 0)` in frame 4; V-H). Called at the boundary and after every
    * tick's camera step.
    */
-  titleReturnDue4() {
+  /** @this {any} @returns {any} */ titleReturnDue4() {
     const req = this.pendingRequest;
     if (req?.type !== 'titleReturn' || req.due) return;
     if ((this.game.cameraFx4?.cursorBusy ?? 0) !== 0) return; // TickEvent returns 1 @0x89474: no InitTemp, no request
@@ -2174,28 +2344,28 @@ export class RoP4GameSession {
     this.effects.push({ type: 'titleReturn', mapId: req.mapId, frame: 1, id: 0, via: 'TickEvent@0x89480 -> ChangeFrame(1,0) @0x895f0' });
   }
 
-  /**
+  /*
    * [P4-C08] No event dispatches while the GameFrame's ChangeFrame(1, 0) is pending: the request is made in this frame's
    * PreRender and the next `GameImpl::update` runs `framemgr_proc` (@0x99754) before any input of that frame reaches a frame.
    */
-  dispatchEvent(triggerType, eventId) {
+  /** @this {any} @param {any} triggerType @param {any} eventId @returns {any} */ dispatchEvent(triggerType, eventId) {
     if (this.pendingRequest?.type === 'titleReturn') return false;
     return this.core.dispatchEvent(triggerType, eventId);
   }
 
-  /**
+  /*
    * [P4-C10] The VM half of `EventMgr::InitTextBox @0x8579c`: the text box closes (`strh -1,[+0x32a]` @0x857ec, the string pointer
    * +0x330 := 0 @0x85810) and an op77 plate with it. +0x328 is not written there (only op76 clears the flag). The UI half (FreeCloseImage,
    * the talker cells, UI component 0) is the event frame's (`initTextBoxUi`, src/ui/rop4/eventmgr.js). The VM's callers: op76 (@0x8b3a8),
    * InitTemp (@0x87310, `endEventToIdle`), InitNewTemp (@0x872d8, `dispatchDynamicEvent`), InitValue (@0x873cc, `enterMap`).
    */
-  initTextBox4() {
+  /** @this {any} @returns {any} */ initTextBox4() {
     this.plate4 = null;
   }
 
-  /** [P4-C10] `EventMgr::InitTemp @0x87300` (the script end: TickEvent @0x8947c / @0x8958c, CurScrCheck @0x88e44, SelectEpBuyPop
+  /* [P4-C10] `EventMgr::InitTemp @0x87300` (the script end: TickEvent @0x8947c / @0x8958c, CurScrCheck @0x88e44, SelectEpBuyPop
    *  @0x89068) runs InitTextBox (@0x87310): a plate the script left up ends with it; then the shared event-end resets. */
-  endEventToIdle(...args) {
+  /** @this {any} @param {any} args @returns {any} */ endEventToIdle(...args) {
     this.initTextBox4();
     // [P4-C29] the script end: InitTemp's tail `b ReleaseBattle` (@0x8734c -> `strb 0,[+0x319]` @0x80ca8), then ChangeGameState's ReleaseRes
     // (@0x84820 -> FreeAllSpr @0x81cb8) in the same frame (TickEvent @0x8958c-@0x89594) or the next (@0x894c0): either way no frame draws
@@ -2205,7 +2375,7 @@ export class RoP4GameSession {
     return this.core.endEventToIdle(...args);
   }
 
-  /**
+  /*
    * One per-frame step of the SECOND ins-timer (`GameData::ProcInsTimer
    * @0x91e4c`, sole caller `bl @0x9672c` in `GameFrame::PreRender` behind
    * the `[gd+0x1929] != 0` gate `@0x96720-28` — re-derived with an own B/BL
@@ -2225,7 +2395,7 @@ export class RoP4GameSession {
    * old port (H1 `op29-expiry-never-fires`).
    * @returns true when the expiry fired this frame.
    */
-  tickInsTimerB4() {
+  /** @this {any} @returns {any} */ tickInsTimerB4() {
     const g = this.game;
     const t = g?.insTimerB4;
     if (!t || typeof t !== 'object') return false;
@@ -2252,7 +2422,7 @@ export class RoP4GameSession {
     return true;
   }
 
-  /**
+  /*
    * `GameData::TimerPause(1) @0x91cd8` as `EventMgr::FinishMiniGame @0x89810` calls it (live arm `bl @0x89840`, freed arm
    * `bl @0x89894`), BEFORE FreeMiniGame / StopScript / the d8/d9 CheckAndDoEvent: the chapter clock folds its running span and
    * pauses at the commit frame's clock. The chapter clock only: both arms call 0x91cd8, never InsTimerPause @0x91b28.
@@ -2263,7 +2433,7 @@ export class RoP4GameSession {
    * PreRender TickEvent, whose TimerPause(0) @0x89548 resumes the chapter clock at once, and the hold resumes it one frame
    * late (as the old order did). No shipped d8 / d9 event runs an op34.
    */
-  finishMiniGameTimerPause4() {
+  /** @this {any} @returns {any} */ finishMiniGameTimerPause4() {
     this.finishPauseInFrame4 = true;
     const now = this.nowMs4;
     if (!Number.isFinite(now)) return;
@@ -2272,16 +2442,16 @@ export class RoP4GameSession {
     clk4.timerPause(this.clock4(), 1, now);
   }
 
-  /**
+  /*
    * `GameData::TimerPause(1)` of the QTE verdict arm (`EventMgr::Process` `bl @0x8ad7c`, before FreeQTE @0x8ad84 and the
    * CheckAndDoEvent @0x8ad98): the same chapter-clock fold and frame hold as FinishMiniGame's.
    */
-  qteVerdictTimerPause4() {
+  /** @this {any} @returns {any} */ qteVerdictTimerPause4() {
     this.finishMiniGameTimerPause4();
   }
 
-  /** AllTimerPause(1)-style fold of the chapter + ins timers before a save record is read. */
-  foldTimersForSave4() {
+  /* AllTimerPause(1)-style fold of the chapter + ins timers before a save record is read. */
+  /** @this {any} @returns {any} */ foldTimersForSave4() {
     const now = this.nowMs4;
     if (!Number.isFinite(now)) return;
     const g = this.game;
@@ -2291,13 +2461,13 @@ export class RoP4GameSession {
     clk4.insTimerPause(clock, 1, now);
   }
 
-  /**
+  /*
    * The chapter-timer record (DGame `[+0xe]` show, `[+0xf]` u64 =
    * `GetTimerLimit @0x914d0` = limit - elapsed, `[+0x37]` dur s16, `[+0x39]`
    * evt: `FS_SaveDGameData @0x8ebe8-0x8ec5c`): the REMAINING time, never the
    * raw stamps (the clock domain does not survive a reload).
    */
-  timerRecord4() {
+  /** @this {any} @returns {any} */ timerRecord4() {
     const g = this.game;
     const t = g?.insTimer4;
     if (!t || typeof t !== 'object') return null;
@@ -2308,8 +2478,8 @@ export class RoP4GameSession {
     };
   }
 
-  /** `FS_LoadDGameData @0x8da14`: `TimerOn(limit, show)` then dur / evt (re-armed PAUSED). */
-  installTimerRecord4(rec) {
+  /* `FS_LoadDGameData @0x8da14`: `TimerOn(limit, show)` then dur / evt (re-armed PAUSED). */
+  /** @this {any} @param {any} rec @returns {any} */ installTimerRecord4(rec) {
     const g = this.game;
     g.insTimer4 = createRoP4InsTimer();
     this.timerShow4 = 0;
@@ -2325,7 +2495,7 @@ export class RoP4GameSession {
     this.syncTimerArmed4();
   }
 
-  /**
+  /*
    * The checkpoint view of the armed ins-timer B (the DGame remaining-u64
    * lane `@0x8ec88/@0x8ec94` + event byte `@0x8ecb8`): the saved u64 is the
    * REMAINING time (verifier correction) — `GetInsTimerLimit @0x915a0`
@@ -2334,7 +2504,7 @@ export class RoP4GameSession {
    * keeps the countdown. With no live clock at export the remaining rides
    * the limit minus the frozen acc (the wall leg is unknown — disclosed).
    */
-  insTimerB4Record() {
+  /** @this {any} @returns {any} */ insTimerB4Record() {
     const g = this.game;
     const t = g?.insTimerB4;
     if (!t || typeof t !== 'object') return null;
@@ -2344,8 +2514,8 @@ export class RoP4GameSession {
     return { runFlag: t.runFlag, eventId: t.eventId, remainingMs: remaining };
   }
 
-  /** Restore side of the ins-timer B lane (the load's `InsTimerOn(remaining)`). */
-  installInsTimerB4Record(rec) {
+  /* Restore side of the ins-timer B lane (the load's `InsTimerOn(remaining)`). */
+  /** @this {any} @param {any} rec @returns {any} */ installInsTimerB4Record(rec) {
     const t = createRoP4InsTimerB();
     if (rec === null || rec === undefined) {
       this.game.insTimerB4 = t;
@@ -2369,14 +2539,14 @@ export class RoP4GameSession {
     }
   }
 
-  /**
+  /*
    * [p4-H10] V2-D1: the KGame record (FS_SaveSGameData @0x8ef00): play-time u64
    * `gd+0x1890` + id-36 all-clear byte `gd+0x192E`. The play time is captured
    * as-is (native folds it via `PausePlayTime @0x919ac` first; no in-port
    * play-time pump yet → it round-trips unchanged). Fail-closed on any domain
    * breach — never a guessed byte.
    */
-  kgame4Record() {
+  /** @this {any} @returns {any} */ kgame4Record() {
     const kg = this.game?.kgame4;
     if (!kg || typeof kg !== 'object') return { playTimeMs: 0, allClear192E: 0 };
     return {
@@ -2385,8 +2555,8 @@ export class RoP4GameSession {
     };
   }
 
-  /** Restore side of the KGame lane (FS_LoadKGameData @0x8f820 strd + strb). */
-  installKGame4Record(rec) {
+  /* Restore side of the KGame lane (FS_LoadKGameData @0x8f820 strd + strb). */
+  /** @this {any} @param {any} rec @returns {any} */ installKGame4Record(rec) {
     const kg = createRoP4KGame();
     if (rec === null || rec === undefined) {
       this.game.kgame4 = kg; // the FS_InitKGameData @0x8f748 zero install
@@ -2405,7 +2575,7 @@ export class RoP4GameSession {
     this.game.kgame4 = kg;
   }
 
-  /**
+  /*
    * One per-frame step of the `[gctx+0x98]` camera machine (the
    * `Camera::ProcCamera @0xa85d8` state dispatch `ldrb [cam]; sub #1;
    * cmp #0x14; addls @0xa85f4-608`). The engine runs it from the TickMovie
@@ -2421,7 +2591,7 @@ export class RoP4GameSession {
    * the visual ramp (hunk in the H1 record; H1 `camera-effect-ops-collapse`).
    * @returns true when a non-idle state was stepped.
    */
-  stepCameraFx4({ moving = true } = {}) {
+  /** @this {any} @param {any} [ctx] @returns {any} */ stepCameraFx4({ moving = true } = {}) {
     const fx = this.game.cameraFx4;
     if (!fx || typeof fx !== 'object') return false;
     const env = this.cameraEnv4();
@@ -2431,34 +2601,34 @@ export class RoP4GameSession {
     return true;
   }
 
-  /**
+  /*
    * `EventMgr::Process @0x8ad00-0x8ad40` (GameFrame::Process state 2, i.e. every
    * frame of an event): a cursor-driven camera move (`[cam+0xc6]`, ops 1/3) is
    * walked by `Camera::ProcMovingCamera @0xa84e0` — independent of the
    * ProcCamera tail, which only state 3 runs.
    */
-  stepMovingCamera4() {
+  /** @this {any} @returns {any} */ stepMovingCamera4() {
     const fx = this.game.cameraFx4;
     if (!fx || typeof fx !== 'object') return;
     if (fx.cursorBusy !== 0) cam4.procMovingCamera4(fx, this.cameraEnv4());
   }
 
-  /** The host effects `Camera::ProcCamera` and the camera setters reach through
+  /* The host effects `Camera::ProcCamera` and the camera setters reach through
    *  other native objects (see camera4.js): the skip byte, the RNG, the cursor
    *  re-centre (`Cursor::MoveCenter @0x5efb4`, the flag-1 arm only moves a cursor
    *  that left the map) and `EventMgr::CurScrCheck @0x88e1c`. */
-  cameraEnv4() {
+  /** @this {any} @returns {any} */ cameraEnv4() {
     const vm = this;
     return {
-      get skip() { return vm.skipping === true; },
-      rand: (lo, hi) => vm._randIn4(lo, hi),
-      moveCenter: (flag) => {
+      /** @this {any} @returns {any} */ get skip() { return vm.skipping === true; },
+      rand: /** @param {any} lo @param {any} hi @returns {any} */ (lo, hi) => vm._randIn4(lo, hi),
+      moveCenter: /** @param {any} flag @returns {any} */ (flag) => {
         const cw = vm.cursorWorld4(); // the camera's own `Cursor::MoveCenter(flag)` calls act on the live cursor
         if (cw) moveCenter4(cw.c, cw.fx, cw.env, flag ? 1 : 0);
         vm.effects.push({ type: 'moveCenter', mapId: vm.mapId, flag, via: 'camera' });
       },
       curScrCheck: () => { vm.effects.push({ type: 'curScrCheck', mapId: vm.mapId }); },
-      vibrate: (ms) => { vm.vibrate4?.(ms); },
+      vibrate: /** @param {any} ms @returns {any} */ (ms) => { vm.vibrate4?.(ms); },
       // [P4-C28] the cover wipe's slot [cam+0x28] (def 0x5f8 = df1528_0, image 0x5d4 = df1492_0; SetEffCoverIn @0xa7da0-@0xa7db8,
       // SetEffCoverOut @0xa7e50-@0xa7e68). SpriteMgr::SP_LoadSpriteRes @0xcb094 returns at once while the slot's merger [+0x44] =
       // [cam+0x6c] is set (`ldr r5,[r1,#0x44]` / `beq` @0xcb098-@0xcb0b0); a fresh load runs SP_LoadSprite @0xcaad0, whose tail zeroes
@@ -2479,11 +2649,11 @@ export class RoP4GameSession {
     };
   }
 
-  /** The cursor env the `Cursor::` routines call out to (cursormove4.js contract). */
-  cursorEnv4() {
+  /* The cursor env the `Cursor::` routines call out to (cursormove4.js contract). */
+  /** @this {any} @returns {any} */ cursorEnv4() {
     const vm = this;
     return {
-      canMoveMap: (d) => (d >= 0 && d <= 3 && s8(vm.game.edgeMap?.[d] ?? 0) > 0 ? 1 : 0), // EventMgr::CanMoveMap @0x7ddd8
+      canMoveMap: /** @param {any} d @returns {any} */ (d) => (d >= 0 && d <= 3 && s8(vm.game.edgeMap?.[d] ?? 0) > 0 ? 1 : 0), // EventMgr::CanMoveMap @0x7ddd8
       appTime: () => (Number.isFinite(vm.nowMs4) ? vm.nowMs4 >>> 0 : 0),
       checkObject: () => { if (typeof vm.cursorCheck4 === 'function') vm.cursorCheck4(); }, // Cursor::CheckObject @0x5ea0c
       screen: { w: 400, h: 240 },
@@ -2491,9 +2661,9 @@ export class RoP4GameSession {
     };
   }
 
-  /** The live cursor the script ops move: the host world session's block when one is adopted
+  /* The live cursor the script ops move: the host world session's block when one is adopted
    *  (`session.cursorSession4`), else the block the VM built at the scene load. Null without a room. */
-  cursorWorld4() {
+  /** @this {any} @returns {any} */ cursorWorld4() {
     const fx = this.game.cameraFx4;
     const hs = this.cursorSession4;
     if (hs && hs.blk && this.cursorMap4) return { c: hs.blk, fx, map: this.cursorMap4, env: hs.env };
@@ -2501,35 +2671,35 @@ export class RoP4GameSession {
     return null;
   }
 
-  /** `EventMgr::SetMovePos @0x88a74` target: ops {0,1,5,10,12} name an event
+  /* `EventMgr::SetMovePos @0x88a74` target: ops {0,1,5,10,12} name an event
    *  object (kind s8 t0, event id u8 t1 -> `Objects::GetEvtObjectGetX/Y @0xbb85c/
    *  @0xbb944`), the others carry an s16 coordinate pair (`UM_ByteToInt16` of
    *  t0..t1 / t2..t3). The object centre comes from the host table
    *  (`session.objectPos4(kind, evtId)`, boot.js); absent -> the origin. */
-  movePosTarget4(op, operands) {
+  /** @this {any} @param {any} op @param {any} operands @returns {any} */ movePosTarget4(op, operands) {
     if (op === 0 || op === 1 || op === 5 || op === 10 || op === 12) {
       const at = typeof this.objectPos4 === 'function' ? this.objectPos4(s8(operands[0]), u8(operands[1])) : null;
       return at ?? { x: 0, y: 0 };
     }
-    const w16 = (lo, hi) => ((u8(lo) | (u8(hi) << 8)) << 16) >> 16;
+    const w16 = /** @param {any} lo @param {any} hi @returns {any} */ (lo, hi) => ((u8(lo) | (u8(hi) << 8)) << 16) >> 16;
     return { x: w16(operands[0], operands[1]), y: w16(operands[2], operands[3]) };
   }
 
-  /** UM_Rand @0xd286c analogue (inclusive both bounds), host-seeded like
+  /* UM_Rand @0xd286c analogue (inclusive both bounds), host-seeded like
    *  the ROP4_BLOCK_PATTERNS deal (non-determinism disclosed, never
    *  asserted): `session.rng4 = (lo, hi) => int` overrides for proofs. */
-  _randIn4(lo, hi) {
+  /** @this {any} @param {any} lo @param {any} hi @returns {any} */ _randIn4(lo, hi) {
     if (typeof this.rng4 === 'function') return this.rng4(lo, hi);
     return umRand4(lo, hi);
   }
 
-  /**
+  /*
    * The shared non-skip servicing (vm.js `tickNormal`) reached with a pack-4 camera / cursor wait: tickSkipping falls through to it when
    * an op clears the skip flag and parks (e.g. op 91 / op 82 after StopSkip), and the shared `progressCamera` / `progressCursor` are the
    * RoP1-3 models (they halt on a pack-4 camera: "camera wait with no camera target"). TickMovie @0x87194 / @0x87120 is tickCamera /
    * tickCursor4.
    */
-  tickNormal() {
+  /** @this {any} @returns {any} */ tickNormal() {
     if (this.wait === 'camera') return this.tickCamera();
     if (this.wait === 'cursor') return this.tickCursor4();
     // [P4-C08] the shared skip loop ends in tickNormal: its idle pump must not run postDrain's scene load under the request
@@ -2537,18 +2707,18 @@ export class RoP4GameSession {
     return this.core.tickNormal();
   }
 
-  /**
+  /*
    * Skip fast-forward, one MovieSkip/TickMovie release per frame (Interpreter::doScript @0xa014c exits at @0xa0184 when the op
    * returned 0, so the op after a hard yield runs on the NEXT frame; real EventMgr under unicorn: op16(10),op33,op17.. with skip
    * set gives op17 one frame after op33). The shared drain keeps looping inside one tick, which would release a yield created in
    * that same loop; stop at the first pump that parks a new wait. Only a pump ending with wait === null (event terminus / chained
    * event) keeps draining.
    */
-  tickSkipping() {
+  /** @this {any} @returns {any} */ tickSkipping() {
     const pump = this.pump;
     const STOP = TICK_SKIP_STOP4;
     let depth = 0; // only the drain's own pump ends the frame; a pump nested inside an op (a chained dispatch) must finish
-    this.pump = (...args) => {
+    this.pump = /** @param {any} args @returns {any} */ (...args) => {
       depth += 1;
       try { pump.apply(this, args); } finally { depth -= 1; }
       if (depth === 0 && this.wait !== null) throw STOP;
@@ -2563,14 +2733,14 @@ export class RoP4GameSession {
     }
   }
 
-  /** TickMovie @0x87194 (IsEffOn) / @0x87120 (IsCursorMoving) hold arms for
+  /* TickMovie @0x87194 (IsEffOn) / @0x87120 (IsCursorMoving) hold arms for
    *  the parked camera ops: effOn==0 (and no cursor busy) -> @0x86df0
    *  release (latch := -1, @0x86d30 resume); else clear the skip byte
    *  (@0x871ac-871b8 `strbne`) and pump once (@0x871c4) — the only pump of the
    *  parked frame (the @0x9688c tail is GameFrame::Process state 3, not an
    *  event frame). A skip flag takes MovieSkip first (@0x86d54): its camera
    *  slot (@0x86950) pumps once while IsEffOn and RELEASES (return 1). */
-  tickCamera() {
+  /** @this {any} @returns {any} */ tickCamera() {
     const fx = this.game.cameraFx4;
     // `TickMovie @0x86ac8`: skip flag set -> `bl MovieSkip @0x86d54`; a nonzero
     // return releases (`RemoveUI`, latch := -1, TickMovie returns 0 so the
@@ -2597,7 +2767,7 @@ export class RoP4GameSession {
     return this.snapshot();
   }
 
-  /**
+  /*
    * `EventMgr::TickMovie` for the scripted cursor moves (ops 11 / 12, wait `cursor`). A skip flag takes
    * `MovieSkip` first (@0x86d54; slot @0x869ac for ops 9..12): `Camera::IsEffOn` -> ONE
    * `Cursor::ProcEvtCursor @0x869c8` with the skip byte SET (the glide jumps to its target, busy := 0,
@@ -2605,7 +2775,7 @@ export class RoP4GameSession {
    * same frame). Otherwise the hold arm @0x87120: `Cursor::IsCursorMoving @0x5e3e8` false -> release
    * (@0x86df0); true -> clear the skip byte, ONE `ProcEvtCursor @0x87150` per frame, hold.
    */
-  tickCursor4() {
+  /** @this {any} @returns {any} */ tickCursor4() {
     const cw = this.cursorWorld4();
     if (!cw) { this.wait = null; this.pump(); return this.snapshot(); }
     if (this.skipping) {
@@ -2623,7 +2793,7 @@ export class RoP4GameSession {
     return this.snapshot();
   }
 
-  /**
+  /*
    * Host clears op25's battle-check hold (`[evmgr+#0xf7]`). Natively the
    * byte is armed by `@0x80fbc` (`strb 1`) and cleared ONLY Draw-side
    * (`@0x80a18` teardown), minigame-side (`@0xad6ac+`), or by bulk init —
@@ -2631,7 +2801,7 @@ export class RoP4GameSession {
    * engine is done with the compare card. This verb mirrors the Draw
    * teardown (the `resolveCredits` shape); `tick()` parks honestly.
    */
-  resolveBattleCheck() {
+  /** @this {any} @returns {any} */ resolveBattleCheck() {
     this.throwIfBlocked();
     if (this.wait !== 'battleCheck') {
       throw new Error(`resolveBattleCheck: not waiting for the battle check (wait=${this.wait})`);
@@ -2643,20 +2813,20 @@ export class RoP4GameSession {
     return this.snapshot();
   }
 
-  /**
+  /*
    * Renderer view (H1 `camera-effect-ops-collapse`): the live camera
    * machine published for H2's paint (the pack-2 `snapshot().camFx`
    * precedent). Presentation reads it EVERY frame; the VM steps it (see
    * stepCameraFx4). Never checkpointed (no record lane — the camera object
    * is `[gctx+0x98]`, run-state).
    */
-  snapshot() {
+  /** @this {any} @returns {any} */ snapshot() {
     const snap = this.core.snapshot();
     snap.cameraFx4 = { ...this.game.cameraFx4 };
     return snap;
   }
 
-  /**
+  /*
    * New game = a fresh EventMgr (the `EventMgr` C1/C2 constructors
    * `@0x8bfd4`/`@0x8c4b0` bulk-clear the pending cells: +0xea := -1,
    * +0xc0/cc/d0/d4 := 0 ...). `resetTransient` (the `startNewGame` path,
@@ -2667,7 +2837,7 @@ export class RoP4GameSession {
    * `restart-keeps-pack4-session-fields`; no pack-4 caller of startNewGame
    * exists today — this makes the restart correct when H3 wires one).
    */
-  resetTransient() {
+  /** @this {any} @returns {any} */ resetTransient() {
     this.core.resetTransient();
     this.epBuy4 = null;
     this.titleFlag4 = 0; // [P4-C08] a fresh EventMgr: `strb 0,[ev+0xb8]` @0x8c024 / @0x8c500 (super cleared pendingRequest)
@@ -2692,7 +2862,7 @@ export class RoP4GameSession {
     this.game.grayScale4 = 0;
   }
 
-  startNewGame(...args) {
+  /** @this {any} @param {any} args @returns {any} */ startNewGame(...args) {
     const snap = this.core.startNewGame(...args);
     // The fresh `game` carries default banks; pin the run-local cells the
     // C1/C2 shape re-inits (timerLatch4 + the camera machine + the
@@ -2709,7 +2879,7 @@ export class RoP4GameSession {
     return snap;
   }
 
-  /**
+  /*
    * One native frame. `SDKMIDlet::run @0x741c0` calls `GameImpl::update` (`ldr pc,[r3,#0xc]` @0x74230 ->
    * `GameFrame::Process @0x9678c`) and only then `SDKCanvas::paint` (@0x74254 -> `GameImpl::draw @0x995a8` -> PreRender /
    * PostRender). `hostProcess` is the host's share of THIS frame's Process: the mounted MiniGame (`EventMgr::Process
@@ -2719,7 +2889,7 @@ export class RoP4GameSession {
    * @0x8a640; `GameFrame::PostRender` state 3 @0x9653c): a Result in the expiry frame wins, and the forced-lose arm never
    * sees the freed object.
    */
-  tick(nowMs, { hostProcess = null } = {}) {
+  /** @this {any} @param {any} nowMs @param {any} [ctx] @returns {any} */ tick(nowMs, { hostProcess = null } = {}) {
     // Host-injected wall clock (the `MIDASKernelManager::currentTime @0x97f68`
     // equivalent). Never `Date.now()` here; an absent clock leaves the timer
     // frozen (existing no-clock unit tests stay bit-identical).
@@ -2772,160 +2942,32 @@ export class RoP4GameSession {
     return out;
   }
 
-  tickFrame() {
-    // [P4-C08] ChangeFrame(1, 0) is pending: the frame manager frees the GameFrame on the next update (framemgr_proc @0x98818 ->
-    // BaseFrame::ChangeFrame(0) @0x49a38); until the host takes the title menu no event, clock or park of it runs again.
+  /** @this {any} @returns {any} */ tickFrame() {
+    // [P4-C08] ChangeFrame(1, 0) pending: no event, clock or park runs again.
     if (this.pendingRequest?.type === 'titleReturn') return this.snapshot();
     if (this.releaseFinishedSprite()) return this.snapshot();
     if (this.tickTimer4()) return this.snapshot();
     if (this.tickInsTimerB4()) return this.snapshot();
-    // `battleCheck` (op25): TickMovie case 25 `@0x870d0` holds while
-    // `[evmgr+#0xf7] != 0` (@0x86d88 HOLD, the skip byte eaten at the
-    // terminus) and releases at 0 — the byte is cleared ONLY Draw-side
-    // (`@0x80a18` teardown), minigame-side (`@0xad6ac+`), or by bulk init,
-    // never by the script, so ticks stay parked until the host
-    // `resolveBattleCheck()` (the resolveCredits shape). Skipping at
-    // DISPATCH never arms it (the callee early-returns on the skip byte).
-    if (this.wait === 'battleCheck') {
-      // MovieSkip latch 25 @0x869ec returns `[evmgr+#0xf7]` (nonzero = release)
-      // and the normal arm @0x870d0 releases at 0: a skip releases either way.
-      if (this.skipping && this.game.battleCheckHold4 !== 0) {
-        // The Draw-side teardown (`@0x80a18`) frees the compare card within a few
-        // frames of the release natively; the host clears it the same way
-        // (`resolveBattleCheck`), but a released park no longer owns that hook.
-        this.game.battleCheckHold4 = 0;
-        this.effects.push({ type: 'battleCheckFree', mapId: this.mapId, via: 'MovieSkip@0x869ec' });
-      }
-      if (this.game.battleCheckHold4 === 0) {
-        this.wait = null;
-        this.pump();
-      }
-      return this.snapshot();
-    }
-    // `camera` (ops 0,2,4,5,6,82,89,91,92,101,102,103): TickMovie @0x87194
-    // (see tickCamera). Placed before the pending-goto block? NO — the
-    // deferred tails (op35/op45/timer) drain first, exactly like the native
-    // TickEvent-before-TickMovie order inside PreRender.
+    const battleCheck = tickFrameBattleCheck4(this);
+    if (battleCheck !== TICK_FRAME_CONTINUE4) return battleCheck;
+    // Camera / cursor waits precede the deferred pending-goto tail, exactly
+    // as the native TickEvent-before-TickMovie order in PreRender.
     if (this.wait === 'camera') return this.tickCamera();
     if (this.wait === 'cursor') return this.tickCursor4();
-    if (this.rop4PendingGoto !== null && this.rop4PendingGoto !== undefined) {
-      // Deferred dynamic tail (op35 event-goto / op45 timer expiry): the
-      // native TickEvent latch arm (`0x23`/`0x2d`) dispatches CheckAndDoEvent
-      // on the next PreRender frame. Spent entries drain exactly like
-      // pump()'s loop head, so a chunk-final tail (every op35 corpus site)
-      // dispatches on the very next tick; a mid-chunk tail (zero corpus
-      // sites) stays pending until the drain instead of being clobbered.
-      while (this.funcQueue.length > 0) {
-        const head = this.funcQueue[0];
-        if (head.pc < head.instructions.length) break;
-        this.funcQueue.shift();
-      }
-      if (this.funcQueue.length === 0 && (this.wait === null || this.wait === 'yield')) {
-        const eventId = this.rop4PendingGoto;
-        this.rop4PendingGoto = null;
-        this.wait = null;
-        this.dispatchDynamicEvent(255, eventId, { initNewTemp: true });
-        return this.snapshot();
-      }
-    }
-    if (this.wait === 'showTitle' && this.skipping) {
-      // MovieSkip case 81 @0x86a0c: FreeShowTitle, `mov r0,#1` (handled): the park releases in this TickEvent
-      this.freeShowTitle4();
-      this.wait = null;
-      return this.core.tick();
-    }
-    // [P4-C27] TickMovie case 81 @0x86fb4: hold while `+0x18c != 0xff` (`bne @0x86e10`); a previous frame's last Draw freed the card
-    // (drawShowTitle4 -> FreeShowTitle @0x82a78): release @0x86d30, and TickEvent's Interpreter::tick (@0x89454) runs the next op now.
-    if (this.wait === 'showTitle') {
-      if ((this.game.showTitleBusy4 & 0xff) !== 0xff) return this.snapshot();
-      this.wait = null;
-      return this.core.tick();
-    }
-    // `route` (op41): HOST-OWNED park, skip refused (a DISCLOSED ADAPTATION, not
-    // the native word). MovieSkip latch 41 @0x86aa0 returns 1 (release) whenever
-    // `[evmgr+#0x1d8] != 0xff`, i.e. for every live route select
-    // (LoadRouteSelect @0x87774 -> ChangeRouteSelState(0) stores 0 there), so the
-    // real TickMovie releases the SCRIPT's wait at once (RemoveUI(41) is a no-op,
-    // table default @0x80224) while the select UI stays alive and answerable
-    // through onReleasedComponent -> latch 0x29. The port's route menu IS the park
-    // (respondRoute needs the wait, the menu is painted from it), and the host
-    // skip button refuses it (render/rop4/controls.js SKIP_REFUSE_WAIT4), so the
-    // VM keeps holding.
-    if (this.wait === 'route') return this.snapshot();
-    // Host-owned: the QuickSave frame (op42 popup) holds the GameFrame script.
-    if (this.wait === 'quicksave') return this.snapshot();
-    // TickMovie-22 @0x870e0 holds while EventMgr +0x7ba remains nonzero.
-    if (this.wait === 'episodebuy') return this.snapshot();
-    if (this.wait === 'cutin' && this.skipping) {
-      // MovieSkip latch 64 @0x86a78 (`InitTextBox` then return 1): ANY skip
-      // releases the cut-in, whatever the flag / counter says (real TickMovie
-      // under unicorn: [0] for all 15 corpus op64s).
-      // [P4-C30] That InitTextBox (@0x8579c) frees the picture first (`bl FreeCloseImage @0x81c7c` @0x857a8): the effect tells the
-      // event frame to end its cut-in the MovieSkip way (eventmgr.js cutinRelease 'skip'); the VM half of the InitTextBox closes a plate.
-      this.effects.push({ type: 'cutinFree', mapId: this.mapId, opcode: 64, via: 'MovieSkip' });
-      this.initTextBox4();
-      this.cutin = null;
-      this.wait = null;
-      return this.core.tick();
-    }
-    if (this.wait === 'cutin') return this.tickCutin();
-    if (this.wait === 'minigame') return this.snapshot();
-    // `qte` (op38): MovieSkip latch 38 is the DEFAULT slot @0x8697c (`mov r0,#0`,
-    // not handled) so a skip falls through to TickMovie-38 @0x8715c, which holds
-    // while `[evmgr+#0xba] != 0` — skipping does NOT release a QTE (real
-    // TickMovie under unicorn: 25/25 corpus op38 hold with the flag set).
-    if (this.wait === 'qte') return this.snapshot();
-    if (this.wait === 'tone' && this.skipping) {
-      // MovieSkip slot 97 @0x869f4 (src/game/rop4/evtfx4.js): busy `+0x764 == 0` releases at once, else ONE
-      // ProcEvt pump with the skip byte still set (the set ramp's terminal arm: the final tone lands, state
-      // and busy clear) and the park releases regardless (`mov r0,#1 @0x86a04`).
-      if (this.game.toneBusy4 !== 0) evt4.evtProcEvt4(this.game.evtFx4, true);
-      this.wait = null;
-      return this.core.tick();
-    }
-    if (this.wait === 'hold' && this.skipping) {
-      this.wait = null;
-      return this.core.tick();
-    }
-    if (this.wait === 'tone') return this.tickTone();
-    if (this.wait === 'hold') return this.snapshot();
-    // `credits` (op43): `TickMovie` case 43 `@0x870b0` holds while
-    // `+0x77c != 0`; skipping takes the MovieSkip slot-43 `@0x86968`
-    // instant-release WITHOUT clearing the cell (native returns 1 with no
-    // store — the stale 1 is unobservable: no cond, no other arm, and no
-    // save lane reads `+0x77c`; a re-dispatch re-arms anyway). The host
-    // `resolveCredits()` models the Draw-side `FreeStaff @0x7ff90` clear.
-    if (this.wait === 'credits' && this.skipping) {
-      this.wait = null;
-      return this.core.tick();
-    }
-    if (this.wait === 'credits') return this.snapshot();
-    // `screen` (op95 t0 != 0): `TickMovie` case 95 `@0x86e4c` holds while
-    // `+0x764 != 0 AND s8(+0x776) > 0`, pumping ProcEvt once per frame;
-    // skipping takes the MovieSkip slot-95 `@0x869f4` path (one ProcEvt
-    // pump, then release even mid-countdown — replicated by pumping here
-    // before releasing).
-    if (this.wait === 'screen' && this.skipping) {
-      if (this.game.toneBusy4 !== 0) evt4.evtProcEvt4(this.game.evtFx4, true); // @0x869f4 (busy gate) -> @0x86a00
-      this.wait = null;
-      return this.core.tick();
-    }
-    if (this.wait === 'screen') return this.tickScreen();
-    if (this.wait === 'battle') {
-      // MovieSkip case 60 @0x86a64: a raised skip flag releases the hold while the intro states (0 / 1) still run
-      if (this.skipping && (this.game.battleBusy4 & 0xff) <= 1) return this.skipBattle();
-      return this.snapshot();
-    }
+    const pendingGoto = tickFramePendingGoto4(this);
+    if (pendingGoto !== TICK_FRAME_CONTINUE4) return pendingGoto;
+    const handler = TICK_FRAME_WAIT_HANDLERS4[this.wait];
+    if (handler) return handler(this);
     return this.core.tick();
   }
 
-  /**
+  /*
    * One TickMovie frame while parked on op97's palette tone (TickMovie case 97 @0x86f10): busy `+0x764 == 0`
    * releases (@0x86d30); otherwise the hold tail @0x86e68 eats the skip byte, pumps `EventMgr::ProcEvt @0x7e0e0`
    * once (src/game/rop4/evtfx4.js - the alpha ramp +0x75e walks, the terminal frame clears +0x764/+0x768) and
    * HOLDs. The park lasts `count + 1` pumps for a ramp that has not hit its terminal arm yet.
    */
-  tickTone() {
+  /** @this {any} @returns {any} */ tickTone() {
     // TickMovie case 97 @0x86f10: busy `+0x764 == 0` releases (@0x86d30); else the hold tail @0x86e68 eats the
     // skip byte (`strbne 0,[+0x7c5]`), pumps ProcEvt once (@0x86e7c) and HOLDs.
     if (this.game.toneBusy4 === 0) {
@@ -2938,23 +2980,23 @@ export class RoP4GameSession {
     return this.snapshot();
   }
 
-  /**
+  /*
    * One TickMovie hold-tail pump (@0x86e68-0x86e7c) for the op95 mosaic park: eat the skip byte, one ProcEvt.
    */
-  tickScreenPump() {
+  /** @this {any} @returns {any} */ tickScreenPump() {
     // the hold tail @0x86e68-0x86e7c: eat the skip byte, one ProcEvt (the mosaic arm @0x7e1a8)
     this.skipping = false;
     evt4.evtProcEvt4(this.game.evtFx4, false);
   }
 
-  /**
+  /*
    * One TickMovie frame while parked on op95's mosaic (SetMosaic token0 != 0). `TickMovie` case 95
    * `@0x86e4c`: busy `+0x764 == 0` releases (@0x86d30); gate `s8(+0x776) <= 0` releases the same way;
    * otherwise the hold tail @0x86e68 pumps ProcEvt once and HOLDs. ProcEvt's mosaic arm (`@0x7e1a8`,
    * src/game/rop4/evtfx4.js) zeroes the gate ONLY while skipping (`strbne @0x7e1b4`); a normal pump
    * decrements it by one and steps the block size - so the park lasts exactly `gate` pumps.
    */
-  tickScreen() {
+  /** @this {any} @returns {any} */ tickScreen() {
     const g = this.game;
     if (g.toneBusy4 === 0 || s8(g.screenGate4) <= 0) {
       this.wait = null;
@@ -2965,7 +3007,7 @@ export class RoP4GameSession {
     return this.snapshot();
   }
 
-  /**
+  /*
    * One TickMovie frame while parked on op64's cut-in timer. Replicates the
    * native state machine exactly (addresses per transition):
    * - flag `+0x358` != 0: `TickMovie @0x86da4` -> `@0x86d88` HOLD (stay
@@ -2979,7 +3021,7 @@ export class RoP4GameSession {
    *   from op72's tail @0x8a220, but latch 72 routes to @0x86f20 and never
    *   polls them (dead writes — op72 needs no change).
    */
-  tickCutin() {
+  /** @this {any} @returns {any} */ tickCutin() {
     const c = this.cutin || { flag: 0, left: 0 };
     if ((c.flag | 0) !== 0) {
       if (this.skipping) {
@@ -2998,7 +3040,7 @@ export class RoP4GameSession {
     return this.snapshot();
   }
 
-  /**
+  /*
    * [P4-C30] An OK key let go over the cut-in's key hold: `EventMgr::KeyReleased @0x861f0` -> IsOkKey @0x86304 (0x10 / 0x1000) -> no
    * box up (IsTalkState @0x863dc false) -> @0x86438: on latch 0x40 / 0x46 with `+0x358` set, `strb r0(0),[r4,#0x358]` @0x86454 (a
    * counted cut-in ignores the key: `beq` @0x86450). The next TickMovie-64 frame counts `+0x35c` 0 -> -1 and releases (@0x86db0-@0x86dc0
@@ -3006,20 +3048,20 @@ export class RoP4GameSession {
    * event frame's touches call this between frames (app.js).
    * @returns true when a hold was let go.
    */
-  cutinKey4() {
+  /** @this {any} @returns {any} */ cutinKey4() {
     if (this.wait !== 'cutin' || !this.cutin || (this.cutin.flag | 0) === 0) return false;
     this.cutin.flag = 0;
     return true;
   }
 
-  /**
+  /*
    * [P4-C29] `EventMgr::LoadEvtSpr(t0, t1, t2, t3) @0x81100` (op20 @0x87a68, op21 @0x87aa4 / @0x87ac0): nothing when s8 `[+0x860]` > 1
    * (`cmp sl,#1` @0x8111c, `ble` @0x81130: a third load is dropped whole, unicorn §1.5 K). Slot = the count. `SP_LoadSpriteRes(+0x7cc +
    * 0x4c * slot, def 0x5f7 + t0, image 0x5d3 + t0)` @0x81178 loads only an EMPTY slot (`[res+0x44] != 0` returns, @0xcb098-@0xcb0b0); a
    * fresh load's SP_LoadSprite stores the frame byte `[res+0x40] := 0` (@0xcad28). Then the bytes: action t1 (@0x81184), pos t3
    * (@0x81188), id t0 (@0x8118c), type t2 (@0x81190), and count + 1 (@0x81194-@0x8119c).
    */
-  loadEvtSpr4(t0, t1, t2, t3) {
+  /** @this {any} @param {any} t0 @param {any} t1 @param {any} t2 @param {any} t3 @returns {any} */ loadEvtSpr4(t0, t1, t2, t3) {
     const es = this.evtSpr4;
     if (!es) return;
     const n = ((es.count & 0xff) << 24) >> 24;
@@ -3038,18 +3080,18 @@ export class RoP4GameSession {
     es.count = (es.count + 1) & 0xff;
   }
 
-  /** [P4-C29] `EventMgr::FreeEvtSpr(k) @0x80cb4`: a loaded slot's resource goes (`SP_FreeAll` @0x80cf4 zeroes `[res+0x44]`) and the
+  /* [P4-C29] `EventMgr::FreeEvtSpr(k) @0x80cb4`: a loaded slot's resource goes (`SP_FreeAll` @0x80cf4 zeroes `[res+0x44]`) and the
    *  count drops (@0x80cf8-@0x80d00); its bytes stay. */
-  freeEvtSpr4(k) {
+  /** @this {any} @param {any} k @returns {any} */ freeEvtSpr4(k) {
     const es = this.evtSpr4;
     if (!es || !es.slots[k].loaded) return;
     es.slots[k].loaded = false;
     es.count = (es.count - 1) & 0xff;
   }
 
-  /** [P4-C29] `EventMgr::FreeAllSpr @0x80d10` (op18 @0x87af4, ReleaseRes @0x81cb8): nothing while `[+0x860]` == 0 (@0x80d14-@0x80d20);
+  /* [P4-C29] `EventMgr::FreeAllSpr @0x80d10` (op18 @0x87af4, ReleaseRes @0x81cb8): nothing while `[+0x860]` == 0 (@0x80d14-@0x80d20);
    *  else FreeEvtSpr(0), FreeEvtSpr(1) and the count := 0 (@0x80d3c). */
-  freeAllSpr4() {
+  /** @this {any} @returns {any} */ freeAllSpr4() {
     const es = this.evtSpr4;
     if (!es || (es.count & 0xff) === 0) return;
     this.freeEvtSpr4(0);
@@ -3057,12 +3099,12 @@ export class RoP4GameSession {
     es.count = 0;
   }
 
-  /** [P4-C29] `EventMgr::ChangeMotEvtSpr(t0, t1, t2) @0x7de24` (op19 @0x87ae8): every slot whose id byte equals s8 t0 (loaded or not)
+  /* [P4-C29] `EventMgr::ChangeMotEvtSpr(t0, t1, t2) @0x7de24` (op19 @0x87ae8): every slot whose id byte equals s8 t0 (loaded or not)
    *  takes action t1, type t2 and frame 0 (slot 0 @0x7de2c-@0x7de40, slot 1 @0x7de48-@0x7de58). */
-  changeMotEvtSpr4(t0, t1, t2) {
+  /** @this {any} @param {any} t0 @param {any} t1 @param {any} t2 @returns {any} */ changeMotEvtSpr4(t0, t1, t2) {
     const es = this.evtSpr4;
     if (!es) return;
-    const b8 = (v) => ((v & 0xff) << 24) >> 24;
+    const b8 = /** @param {any} v @returns {any} */ (v) => ((v & 0xff) << 24) >> 24;
     for (const slot of es.slots) {
       if (b8(t0) !== b8(slot.id)) continue;
       slot.action = t1 & 0xff;
@@ -3071,7 +3113,7 @@ export class RoP4GameSession {
     }
   }
 
-  /**
+  /*
    * [P4-C29] `EventMgr::DrawEffSprite @0x837d4` as the frame's `EventMgr::PreRender` runs it (`bl DrawScreenEffect` @0x8abfc, whose
    * body is `b @0x837d4` @0x83b54; the only caller). PreRender reaches it in every frame a script runs - not only the cut-in ops (unicorn:
    * the op16 frames draw, §1.5 C / D) - unless: TickEvent answered 0 (`strb r0,[+0xbb]` @0x8a960, `beq` @0x8a964: no script), the skip
@@ -3085,7 +3127,7 @@ export class RoP4GameSession {
    * `[+0x788] := 0` @0x839a0 only feeds MovieSkip-20 / 21, whose ops release either way). The skip arm @0x839bc is unreachable from
    * PreRender. @returns the frame's draws in slot order, or null when it drew none.
    */
-  drawEffSprite4() {
+  /** @this {any} @returns {any} */ drawEffSprite4() {
     const es = this.evtSpr4;
     if (!es) return null;
     if ((this.wait === null || this.wait === undefined) && this.funcQueue.length === 0) return null; // [+0xbb] == 0 @0x8a964
@@ -3094,7 +3136,7 @@ export class RoP4GameSession {
     if ((this.game.staffBusy4 | 0) !== 0) return null; // [+0x77c] @0x8a9c0
     if (this.route) return null; // [+0x1d8] != 0xff @0x8a9cc
     if ((this.battleText4 | 0) !== 0) return null; // [+0x319] @0x8aae4
-    const b8 = (v) => ((v & 0xff) << 24) >> 24;
+    const b8 = /** @param {any} v @returns {any} */ (v) => ((v & 0xff) << 24) >> 24;
     const draws = [];
     for (let k = 0; k < 2; k += 1) {
       const slot = es.slots[k];
@@ -3118,9 +3160,9 @@ export class RoP4GameSession {
     return this.evtSprDraw4;
   }
 
-  /** [P4-C27] `EventMgr::FreeShowTitle @0x80a28`: the sprite resource goes (`SP_FreeAll @0xca93c` @0x80a48, the host's), `+0x18d := 0`
+  /* [P4-C27] `EventMgr::FreeShowTitle @0x80a28`: the sprite resource goes (`SP_FreeAll @0xca93c` @0x80a48, the host's), `+0x18d := 0`
    *  @0x80a58, then `ChangeStateShowTitle(-1)` @0x80a60: `+0x1d0 := 0` @0x7e858, `+0x18c := 0xff` @0x7e85c (the TickMovie-81 release). */
-  freeShowTitle4() {
+  /** @this {any} @returns {any} */ freeShowTitle4() {
     g_freeShowTitle4(this.game);
     if (this.showTitle4) {
       this.showTitle4.action = 0;
@@ -3128,7 +3170,7 @@ export class RoP4GameSession {
     }
   }
 
-  /**
+  /*
    * [P4-C27] `EventMgr::DrawShowTitle @0x8290c` as the frame's `EventMgr::PostRender` runs it (`bl` @0x8a540, only while `+0x18c !=
    * 0xff`, @0x8a52c-@0x8a534). PostRender returns before it when this frame's TickEvent answered 0 (`strb r0,[+0xbb]` @0x8a960, read
    * @0x8a468: no script ran) or the skip byte is up (@0x8a488). Phases 0 and 1 draw (`cmp #0x1000000; bhi` @0x8291c-@0x8292c):
@@ -3141,7 +3183,7 @@ export class RoP4GameSession {
    * TickMovie-81 releases (unicorn: the opening's op81 draws f364..f382 and its script ends in f383).
    * @returns the frame's Draw record, or null when the frame drew no card.
    */
-  drawShowTitle4() {
+  /** @this {any} @returns {any} */ drawShowTitle4() {
     const g = this.game;
     const st = this.showTitle4;
     const phase = g.showTitleBusy4 & 0xff;
@@ -3149,13 +3191,13 @@ export class RoP4GameSession {
     if (this.skipping) return null; // @0x8a488
     if ((this.wait === null || this.wait === undefined) && this.funcQueue.length === 0) return null; // [+0xbb] == 0 @0x8a468
     if (phase > 1) return null; // `bhi` @0x8292c -> @0x82a54: no draw and no state change (only 0 / 1 / 0xff are ever written)
-    const s8 = (v) => ((v & 0xff) << 24) >> 24;
-    const action = s8(st.action);
-    const frame = s8(st.frame);
-    const motion = s8(st.motion);
+    const s8Byte = /** @param {any} v @returns {any} */ (v) => ((v & 0xff) << 24) >> 24;
+    const action = s8Byte(st.action);
+    const frame = s8Byte(st.frame);
+    const motion = s8Byte(st.motion);
     this.showTitleDraw4 = { action, frame, motion, entry: st.entry, text: motion + 1 === action };
     st.frame = (st.frame + 1) & 0xff; // @0x829ac-@0x829bc
-    if (s8(st.frame) <= showTitleMaxFrame4(action)) return this.showTitleDraw4; // `ble` @0x829e4
+    if (s8Byte(st.frame) <= showTitleMaxFrame4(action)) return this.showTitleDraw4; // `ble` @0x829e4
     if (phase === 0) { // @0x82a00-@0x82a10
       st.action = st.motion & 0xff;
       st.frame = 0;
@@ -3169,12 +3211,12 @@ export class RoP4GameSession {
     return this.showTitleDraw4;
   }
 
-  /**
+  /*
    * HARNESS SEAM (no live path calls it): releases op81's card at once, as if its last Draw had run (FreeShowTitle @0x80a28, then the
    * TickMovie-81 release @0x86d30). `runToIdle` and the live pump walk the card frame by frame instead (`tick` -> drawShowTitle4:
    * 19 Draws, the release in the 20th frame) [P4-C27]; the scripted VM harnesses keep this shortcut.
    */
-  advanceShowTitle() {
+  /** @this {any} @returns {any} */ advanceShowTitle() {
     this.throwIfBlocked();
     if (this.wait !== 'showTitle') {
       throw new Error(`advanceShowTitle: not waiting for showTitle (wait=${this.wait})`);
@@ -3186,11 +3228,11 @@ export class RoP4GameSession {
     return this.snapshot();
   }
 
-  /**
+  /*
    * Native cell re-tap USE arm (@0xa370c-@0xa3758):
    * Re-tapping an armed held item slot arms [gd+0x1852] := id and cursorType := 1.
    */
-  useItemSlot(slot) {
+  /** @this {any} @param {any} slot @returns {any} */ useItemSlot(slot) {
     this.throwIfBlocked();
     const res = useItemSlot4(this.game, slot);
     if (res.used) {
@@ -3202,7 +3244,7 @@ export class RoP4GameSession {
     return res;
   }
 
-  /**
+  /*
    * Host resolves op60's battle (models the engine verdict paths that move
    * `[evmgr+#0x320]` past the `TickMovie` case-60 release comparison
    * `> 1 @0x86e2c`: `+0x320 := 2 @0x897bc`, `3 @0x89e50`, `5 @0x897ac`,
@@ -3212,7 +3254,7 @@ export class RoP4GameSession {
    * shipped code under Unicorn), so no tick releases this wait on its own while the intro runs; a raised skip flag releases
    * it in the intro states (`skipBattle`, MovieSkip case 60 `@0x86a64`).
    */
-  resolveBattle(outcome) {
+  /** @this {any} @param {any} outcome @returns {any} */ resolveBattle(outcome) {
     this.throwIfBlocked();
     if (this.wait !== 'battle') {
       throw new Error(`resolveBattle: not waiting for battle (wait=${this.wait})`);
@@ -3228,13 +3270,13 @@ export class RoP4GameSession {
     return this.snapshot();
   }
 
-  /**
+  /*
    * MovieSkip case 60 (`@0x86a64`, jump table `@0x86778 + 4 * 60`; `@0x8697c` is the stay arm of ops 22 / 44 / 59 / 68 ...,
    * NOT of 60): while the skip flag is raised and the busy byte `[evmgr+#0x320]` is still in the intro states (`<= 1`)
    * the op 60 hold releases (`ldrb r0,[+0x320]; cmp #1; movls r0,#1`), later states stay parked. The busy byte itself is
    * left as it is (the intro keeps running on the frame): the park just ends.
    */
-  skipBattle() {
+  /** @this {any} @returns {any} */ skipBattle() {
     this.throwIfBlocked();
     if (this.wait !== 'battle') {
       throw new Error(`skipBattle: not waiting for battle (wait=${this.wait})`);
@@ -3245,7 +3287,7 @@ export class RoP4GameSession {
     return this.snapshot();
   }
 
-  /**
+  /*
    * Host resolves op43's credits roll (models the Draw-side completion
    * `FreeStaff @0x7ff90`, which stores `[evmgr+#0x77c] := 0 @0x7ffbc` — the
    * `TickMovie` case-43 `@0x870b0` release word — as the `DrawStaff @0x81e2c`
@@ -3257,7 +3299,7 @@ export class RoP4GameSession {
    * skipping releases it instead (MovieSkip slot 43 `@0x86968` — the
    * op81-bare-hold contract, unlike battle/minigame/qte).
    */
-  resolveCredits() {
+  /** @this {any} @returns {any} */ resolveCredits() {
     this.throwIfBlocked();
     if (this.wait !== 'credits') {
       throw new Error(`resolveCredits: not waiting for credits (wait=${this.wait})`);
@@ -3269,7 +3311,7 @@ export class RoP4GameSession {
     return this.snapshot();
   }
 
-  /**
+  /*
    * Pack-aware room checkpoint (DGameData @0x8d90c/@0x8eb30 + CommonDGameData
    * @0x8d4a4/@0x8e26c regions, JSON-safe except the operand-keyed object
    * maps, which ride as entry arrays). Room-idle only (same contract as the
@@ -3298,7 +3340,7 @@ export class RoP4GameSession {
    * misnomer; called by `FS_SaveGameData @0x8efe8` & `FS_SaveDataType(4)
    * @0x8f0a0`) and restored via `FS_LoadKGameData @0x8f820`.
    */
-  exportRoP4Checkpoint() {
+  /** @this {any} @returns {any} */ exportRoP4Checkpoint() {
     this.throwIfBlocked();
     if (this.wait !== null || this.funcQueue.length > 0) {
       throw new Error(`exportRoP4Checkpoint: room not idle (wait=${this.wait}, queued=${this.funcQueue.length})`);
@@ -3310,19 +3352,19 @@ export class RoP4GameSession {
     // QuickSave::Init `AllTimerPause(1) @0xc6124` ran before every save: the
     // live segments are folded into the elapsed cells the record reads.
     this.foldTimersForSave4();
-    const u8 = (v, label) => {
+    const u8Checked = /** @param {any} v @param {any} label @returns {any} */ (v, label) => {
       if (!Number.isInteger(v) || v < 0 || v > 255) throw new RangeError(`exportRoP4Checkpoint: ${label} must be a u8, got ${String(v)}`);
       return v;
     };
-    const bytes = (arr, label) => {
+    const bytes = /** @param {any} arr @param {any} label @returns {any} */ (arr, label) => {
       if (!Array.isArray(arr)) throw new TypeError(`exportRoP4Checkpoint: ${label} must be a byte array`);
-      return arr.map((v) => u8(v, label));
+      return arr.map(/** @param {any} v @returns {any} */ (v) => u8Checked(v, label));
     };
-    const entriesOf = (map, label) => {
+    const entriesOf = /** @param {any} map @param {any} label @returns {any} */ (map, label) => {
       if (!(map instanceof Map)) throw new TypeError(`exportRoP4Checkpoint: ${label} must be a Map`);
-      return [...map.entries()].map(([k, v]) => {
+      return [...map.entries()].map(/** @param {any} ctx @returns {any} */ ([k, v]) => {
         if (typeof k !== 'string') throw new TypeError(`exportRoP4Checkpoint: ${label} key must be a string`);
-        return [k, u8(v, `${label}[${k}]`)];
+        return [k, u8Checked(v, `${label}[${k}]`)];
       });
     };
     if (!Array.isArray(g.menuFlags4) || g.menuFlags4.length !== 3) {
@@ -3344,7 +3386,7 @@ export class RoP4GameSession {
         if (!Array.isArray(arr) || arr.length !== ROP4_PARAM_CELL_COUNT) {
           throw new TypeError(`exportRoP4Checkpoint: paramBytes4 must hold exactly ${ROP4_PARAM_CELL_COUNT} s8 cells`);
         }
-        return arr.map((v) => {
+        return arr.map(/** @param {any} v @returns {any} */ (v) => {
           if (!Number.isInteger(v) || v < -128 || v > 255) {
             throw new RangeError(`exportRoP4Checkpoint: paramBytes4 cell must be an s8/u8 byte, got ${String(v)}`);
           }
@@ -3352,16 +3394,16 @@ export class RoP4GameSession {
         });
       })(),
       endings: [...this.profile.endings],
-      menuBytes: [...g.menuFlags4.map((v) => u8(v, 'menuBytes')), u8(g.menuByte4, 'menuBytes[3]')], // gd+0x1878..0x187B tail DGame+0x157D..0x1580
-      saveByte4: u8(g.saveByte4, 'saveByte4'), // gd+0x187E (op113 writer; DGame lane restored @0x8da8c-8aa4)
-      showTitleBusy4: u8(g.showTitleBusy4, 'showTitleBusy4'),
+      menuBytes: [...g.menuFlags4.map(/** @param {any} v @returns {any} */ (v) => u8Checked(v, 'menuBytes')), u8Checked(g.menuByte4, 'menuBytes[3]')], // gd+0x1878..0x187B tail DGame+0x157D..0x1580
+      saveByte4: u8Checked(g.saveByte4, 'saveByte4'), // gd+0x187E (op113 writer; DGame lane restored @0x8da8c-8aa4)
+      showTitleBusy4: u8Checked(g.showTitleBusy4, 'showTitleBusy4'),
       insTimer4: this.timerRecord4(), // DGame remaining-u64 @+0xf (GetTimerLimit @0x914d0) + show @+0xe + dur @+0x37 + evt @+0x39
       insTimerB4: this.insTimerB4Record(), // DGame remaining-u64 @+0x3d + event byte @+0x45 (@0x8ec88/@0x8ecb8)
-      heroChar: u8(g.heroChar, 'heroChar'), // DGame +0x02 (gd+0, `SetHeroChar @0x901d8`)
+      heroChar: u8Checked(g.heroChar, 'heroChar'), // DGame +0x02 (gd+0, `SetHeroChar @0x901d8`)
       // [P4-A10] cGVar+6, the chosen episode part (DGame +0xb): `RunEpBuyEvent @0x88f3c` writes
       // it, `FS_SaveDGameData @0x8ebb0..8ebc8` stores it, `FS_LoadDGameData @0x8d9c0..8d9c4`
       // restores it (the scene-48 EP2/EP3 choice, op22 parts 1/2).
-      epBuyPart4: u8(this.epBuyPart4, 'epBuyPart4'),
+      epBuyPart4: u8Checked(this.epBuyPart4, 'epBuyPart4'),
       // [p4-H10] V2-D1: the KGame record (gd+0x1890 play-time u64 + gd+0x192E
       // id-36 all-clear byte). Per-slot run record = `FS_SaveSGameData @0x8ef00`
       // save / `FS_LoadKGameData @0x8f820` load (the save side the V2 audit
@@ -3373,11 +3415,11 @@ export class RoP4GameSession {
         if (!Array.isArray(arr) || arr.length > 3) {
           throw new TypeError(`exportRoP4Checkpoint: passCharBytes4 exceeds the 3-byte record lane (+0x58..+0x5A), got ${Array.isArray(arr) ? arr.length : typeof arr}`);
         }
-        return [0, 1, 2].map((i) => u8(arr[i] ?? 0, 'passCharBytes4'));
+        return [0, 1, 2].map(/** @param {any} i @returns {any} */ (i) => u8Checked(arr[i] ?? 0, 'passCharBytes4'));
       })(),
       itemSlots: (() => {
         const cells = serializeItemBag4(g); // 16 x s16 (held ids then -1 padding)
-        return cells.map((v) => {
+        return cells.map(/** @param {any} v @returns {any} */ (v) => {
           if (!Number.isInteger(v) || v < -1 || v > 255) {
             throw new RangeError(`exportRoP4Checkpoint: itemSlots cell must be -1 or a u8 id, got ${String(v)}`);
           }
@@ -3394,19 +3436,19 @@ export class RoP4GameSession {
       // the load restores them as `== 1` booleans (`@0x8dc68-0x8dcfc`).
       timeSwitches4: (() => {
         const arr = Array.isArray(g.timeSwitches4) ? g.timeSwitches4 : [];
-        return [0, 1, 2, 3, 4].map((i) => (arr[i] === 1 ? 1 : 0));
+        return [0, 1, 2, 3, 4].map(/** @param {any} i @returns {any} */ (i) => (arr[i] === 1 ? 1 : 0));
       })(),
       // DGame gd+0x187c / gd+0x187d (`SetTimeLineSelect @0x90f8c`): raw bytes, the Timeline cursor's start cell.
       timelineSel4: (() => {
         const arr = Array.isArray(g.timelineSel4) ? g.timelineSel4 : [0, 0];
-        return [u8(arr[0] ?? 0, 'timelineSel4'), u8(arr[1] ?? 0, 'timelineSel4')];
+        return [u8Checked(arr[0] ?? 0, 'timelineSel4'), u8Checked(arr[1] ?? 0, 'timelineSel4')];
       })(),
       passChar4: (() => {
         const arr = g.passChar4 ?? [];
         if (!Array.isArray(arr) || arr.length !== ROP4_PASSCHAR_CELL_COUNT) {
           throw new TypeError(`exportRoP4Checkpoint: passChar4 must hold exactly ${ROP4_PASSCHAR_CELL_COUNT} s16 cells`);
         }
-        return arr.map((v) => {
+        return arr.map(/** @param {any} v @returns {any} */ (v) => {
           if (!Number.isInteger(v) || v < -32768 || v > 32767) {
             throw new RangeError(`exportRoP4Checkpoint: passChar4 cell must be an s16, got ${String(v)}`);
           }
@@ -3417,14 +3459,14 @@ export class RoP4GameSession {
       // gd+0x187f+c are in no record).
       eventCostume4: (() => {
         const arr = Array.isArray(g.eventCostume4) ? g.eventCostume4 : [];
-        return Array.from({ length: 36 }, (_, i) => u8(arr[i] ?? 0, 'eventCostume4'));
+        return Array.from({ length: 36 }, /** @param {any} _ @param {any} i @returns {any} */ (_, i) => u8Checked(arr[i] ?? 0, 'eventCostume4'));
       })(),
       opaqueDGameBytes: bytes(g.opaqueDGameBytes ?? [], 'opaqueDGame'),
       opaqueCommonBytes: bytes(g.opaqueCommonBytes ?? [], 'opaqueCommon'),
     };
   }
 
-  /**
+  /*
    * Restore an exportRoP4Checkpoint payload: room idle required (throws
    * `room busy (wait=…)` otherwise, RoP2 precedent), known mapId
    * (decode-or-throw), every bank restored wholesale (native full-restore
@@ -3435,7 +3477,7 @@ export class RoP4GameSession {
    * 0x33 record width, endings against the 11-byte native record width
    * (NOT the shared-profile 5-byte shape).
    */
-  importRoP4Checkpoint(data) {
+  /** @this {any} @param {any} data @returns {any} */ importRoP4Checkpoint(data) {
     assertCheckpointPreconditions(this, data);
     const g = this.game;
     importCheckpointCoreBanks(g, data);
@@ -3464,7 +3506,7 @@ export class RoP4GameSession {
     return this.snapshot();
   }
 
-  /**
+  /*
    * The SLOT-EVENT record — the chapter CHECKPOINT (`FS_SaveSlotEventData
    * @0x8e870`, written by `QuickSave::ProcessSave` mode 5 = op42(0) via
    * `FS_SaveDataType(5) @0x8f028 -> @0x8f084`; re-installed by
@@ -3483,23 +3525,23 @@ export class RoP4GameSession {
    * Room-idle gate like the checkpoint export; the timers are folded first
    * (QuickSave::Init `AllTimerPause(1) @0xc6124`).
    */
-  exportRoP4SlotEvent() {
+  /** @this {any} @returns {any} */ exportRoP4SlotEvent() {
     this.throwIfBlocked();
     const g = this.game;
     const now = Number.isFinite(this.nowMs4) ? this.nowMs4 : 0;
     const clock = this.clock4();
     clk4.timerPause(clock, 1, now);
     clk4.insTimerPause(clock, 1, now);
-    const bytes = (arr, label) => {
+    const bytes = /** @param {any} arr @param {any} label @returns {any} */ (arr, label) => {
       if (!Array.isArray(arr)) throw new TypeError(`exportRoP4SlotEvent: ${label} must be a byte array`);
-      return arr.map((v) => {
+      return arr.map(/** @param {any} v @returns {any} */ (v) => {
         if (!Number.isInteger(v) || v < 0 || v > 255) throw new RangeError(`exportRoP4SlotEvent: ${label} must hold u8 bytes, got ${String(v)}`);
         return v;
       });
     };
-    const entries = (map, label) => {
+    const entries = /** @param {any} map @param {any} label @returns {any} */ (map, label) => {
       if (!(map instanceof Map)) throw new TypeError(`exportRoP4SlotEvent: ${label} must be a Map`);
-      return [...map.entries()].map(([k, v]) => [k, v]);
+      return [...map.entries()].map(/** @param {any} ctx @returns {any} */ ([k, v]) => [k, v]);
     };
     return {
       version: 1,
@@ -3526,7 +3568,7 @@ export class RoP4GameSession {
     };
   }
 
-  /**
+  /*
    * `FS_LoadSlotEventData @0x8d600`: install the checkpoint lanes (and ONLY
    * those), re-arm the chapter timer (`TimerOn(limit, show) @0x8d86c`, then
    * dur / evt `@0x8d888/@0x8d8a4`) and, iff the saved ins-timer is non-zero,
@@ -3536,20 +3578,20 @@ export class RoP4GameSession {
    * A missing record is the caller's no-op (`beq @0x8d8c0` early return);
    * the reload still re-enters the CURRENT map.
    */
-  importRoP4SlotEvent(rec) {
+  /** @this {any} @param {any} rec @returns {any} */ importRoP4SlotEvent(rec) {
     this.throwIfBlocked();
     if (rec === null || typeof rec !== 'object' || rec.kind !== 'slot-event-rop4' || rec.version !== 1) {
       throw new TypeError(`importRoP4SlotEvent: unsupported record ${rec?.kind ?? 'missing'} v${rec?.version ?? 'missing'}`);
     }
     if (!this.mapsById.has(rec.mapId)) throw new RangeError(`importRoP4SlotEvent: unknown map ${rec.mapId}`);
-    const u8c = (v, label) => {
+    const u8c = /** @param {any} v @param {any} label @returns {any} */ (v, label) => {
       if (!Number.isInteger(v) || v < 0 || v > 255) throw new RangeError(`importRoP4SlotEvent: ${label} must be a u8, got ${String(v)}`);
       return v;
     };
-    const bytes = (arr, label, maxLen = null) => {
+    const bytes = /** @param {any} arr @param {any} label @param {any} maxLen @returns {any} */ (arr, label, maxLen = null) => {
       if (!Array.isArray(arr)) throw new TypeError(`importRoP4SlotEvent: ${label} must be a byte array`);
       if (maxLen !== null && arr.length > maxLen) throw new RangeError(`importRoP4SlotEvent: ${label} holds ${arr.length} bytes, past ${maxLen}`);
-      return arr.map((v) => u8c(v, label));
+      return arr.map(/** @param {any} v @returns {any} */ (v) => u8c(v, label));
     };
     if (!Array.isArray(rec.paramBytes4) || rec.paramBytes4.length !== ROP4_PARAM_CELL_COUNT) {
       throw new TypeError(`importRoP4SlotEvent: paramBytes4 must hold exactly ${ROP4_PARAM_CELL_COUNT} cells`);
@@ -3557,9 +3599,9 @@ export class RoP4GameSession {
     if (!Array.isArray(rec.passChar4) || rec.passChar4.length !== ROP4_PASSCHAR_CELL_COUNT) {
       throw new TypeError(`importRoP4SlotEvent: passChar4 must hold exactly ${ROP4_PASSCHAR_CELL_COUNT} s16 cells`);
     }
-    const toMap = (arr, label) => {
+    const toMap = /** @param {any} arr @param {any} label @returns {any} */ (arr, label) => {
       if (!Array.isArray(arr)) throw new TypeError(`importRoP4SlotEvent: ${label} must be an entry array`);
-      return new Map(arr.map(([k, v]) => {
+      return new Map(arr.map(/** @param {any} ctx @returns {any} */ ([k, v]) => {
         if (typeof k !== 'string') throw new TypeError(`importRoP4SlotEvent: ${label} key must be a string`);
         return [k, u8c(v, `${label}[${k}]`)];
       }));
@@ -3568,14 +3610,14 @@ export class RoP4GameSession {
     g.eventBytes = bytes(rec.eventBytes ?? [], 'eventBytes');
     g.situBytes4 = bytes(rec.situBytes4 ?? [], 'situBytes4');
     g.situBBytes4 = bytes(rec.situBBytes ?? [], 'situBBytes', 0x17);
-    g.paramBytes4 = rec.paramBytes4.map((v) => {
+    g.paramBytes4 = rec.paramBytes4.map(/** @param {any} v @returns {any} */ (v) => {
       if (!Number.isInteger(v) || v < -128 || v > 255) throw new RangeError(`importRoP4SlotEvent: paramBytes4 cell must be an s8/u8 byte, got ${String(v)}`);
       return v;
     });
     g.objSwitch4 = toMap(rec.objSwitch4, 'objSwitch4');
     g.objMotion4 = toMap(rec.objMotion4, 'objMotion4');
     installItemBag4(g, rec.itemSlots ?? [], 'itemSlots');
-    g.passChar4 = rec.passChar4.map((v) => {
+    g.passChar4 = rec.passChar4.map(/** @param {any} v @returns {any} */ (v) => {
       if (!Number.isInteger(v) || v < -32768 || v > 32767) throw new RangeError(`importRoP4SlotEvent: passChar4 cell must be an s16, got ${String(v)}`);
       return v;
     });
@@ -3603,13 +3645,13 @@ export class RoP4GameSession {
     return this.snapshot();
   }
 
-  /**
+  /*
    * Validated JSON-safe profile export for host persistence: 11 ending
    * bytes (Common+0x01 `@0x8e2c4` memcpy len 0xB) and the live option row.
    * The shared exportProfile validator is NOT used (its 5-byte-ending
    * shape is RoP1's — same reason RoP2 bypasses it).
    */
-  exportRoP4Profile() {
+  /** @this {any} @returns {any} */ exportRoP4Profile() {
     this.throwIfBlocked();
     return {
       version: PROFILE_VERSION,
@@ -3620,11 +3662,11 @@ export class RoP4GameSession {
     };
   }
 
-  /**
+  /*
    * The COMMON record image (`FS_SaveCommonDGameData @0x8e26c`, 0x6a bytes) of the live lanes.
    * Layout + vector proof in src/game/rop4/common4.js.
    */
-  exportRoP4Common() {
+  /** @this {any} @returns {any} */ exportRoP4Common() {
     const g = this.game;
     return common4.encodeCommon4({
       compPercent: g.compPercent4,
@@ -3638,12 +3680,12 @@ export class RoP4GameSession {
     });
   }
 
-  /**
+  /*
    * `FS_LoadCommonDGameData @0x8d4a4`: overwrite every Common lane from the record (memcpy / strh /
    * strb — NO merge: the global file is the truth, `FS_LoadDataType` mode 1 calls it AFTER the DGame
    * record). The ending bank is the profile's 11-byte bank.
    */
-  installRoP4Common(record) {
+  /** @this {any} @param {any} record @returns {any} */ installRoP4Common(record) {
     this.throwIfBlocked();
     const lanes = common4.decodeCommon4(record);
     const g = this.game;
@@ -3658,13 +3700,13 @@ export class RoP4GameSession {
     return this;
   }
 
-  /** `FS_InitCommonDGameData @0x8ced0`: every Common lane back to zero (the all-clear byte is KGame's). */
-  initRoP4Common() {
+  /* `FS_InitCommonDGameData @0x8ced0`: every Common lane back to zero (the all-clear byte is KGame's). */
+  /** @this {any} @returns {any} */ initRoP4Common() {
     this.throwIfBlocked();
     return this.installRoP4Common(new Array(common4.ROP4_COMMON_RECORD_BYTES).fill(0));
   }
 
-  /**
+  /*
    * The New Game tail of `FS_InitDGameData @0x8f8e8`: after the DGame lanes are zeroed it draws
    * `UM_Rand(0, 2) @0x8fbac` (`mov r0,#0; mov r1,#2 @0x8fb70-0x8fb74`) and latches ONE of the event
    * switches 0x320 / 0x321 / 0x322 (`SetSwitchEvent @0x8fc1c/@0x8fc34/@0x8fc48`): scene 43's cond 6 and
@@ -3672,7 +3714,7 @@ export class RoP4GameSession {
    * DGame record instead). Uses `umRand4` by default, or an optional injected RNG (`(lo, hi) => int`
    * like `umRand4`, or 0-arg `() => float` in `[0, 1)`).
    */
-  initNewGame4(rand = null) {
+  /** @this {any} @param {any} rand @returns {any} */ initNewGame4(rand = null) {
     let r;
     if (typeof rand === 'function') {
       r = rand.length >= 2 ? rand(0, 2) : Math.min(2, Math.max(0, Math.floor(rand() * 3)));
@@ -3705,27 +3747,27 @@ export class RoP4GameSession {
     return r;
   }
 
-  /**
+  /*
    * The Cash record's three buy bytes (`FS_SaveCashData @0x8e5e4`): `gd+0x1845` (extra save slots),
    * `gd+0x1846` (bonus-granted flags), `gd+0x1847` (the two cond-0 flags of scene 0 = `buyItems`).
    */
-  cashBytes4() {
+  /** @this {any} @returns {any} */ cashBytes4() {
     const g = this.game;
     return [(g.buyFlagCash4 ?? 0) & 0xff, (g.buyBonus4 ?? 0) & 0xff,
       (g.buyItems?.[0] === 1 ? 1 : 0) | (g.buyItems?.[1] === 1 ? 2 : 0)];
   }
 
-  /**
+  /*
    * `FS_LoadCashData @0x8e6c4`: install the three buy bytes from the stored Cash record, or — when the file is
    * missing — the default install (`FS_InitCashData @0x8cfe0` + `SetBuyItem(2, 0, 1) @0x8e7d0`: bit 0 of
    * `gd+0x1847` set on every fresh device, so scene 0's gate takes F1 -> scene 48). `FS_LoadDataType`
    * calls it for New Game `@0x8fd4c` and Continue `@0x8fdc8`, `TitleFrame::LoadDataFile @0xcccac` at boot.
    * Returns true when the default was installed (the caller then persists it, `@0x8e7d8`).
    */
-  installCash4(bytes = null, have = null) {
+  /** @this {any} @param {any} bytes @param {any} have @returns {any} */ installCash4(bytes = null, have = null) {
     const g = this.game;
     const fresh = !Array.isArray(bytes) || bytes.length < 3;
-    const cash = fresh ? bonus4.defaultCash4() : bytes.slice(0, 3).map((v) => v & 0xff);
+    const cash = fresh ? bonus4.defaultCash4() : bytes.slice(0, 3).map(/** @param {any} v @returns {any} */ (v) => v & 0xff);
     g.buyFlagCash4 = cash[0];
     g.buyBonus4 = cash[1];
     g.buyItems = [cash[2] & 1, (cash[2] >> 1) & 1];
@@ -3737,26 +3779,26 @@ export class RoP4GameSession {
     return fresh;
   }
 
-  /** The Cash record's 35 costume unlock bytes (gd+0x1802..0x1824; `GetHaveCostume @0x9136c` bits). */
-  cashHave4() { return this.game.costumeHave4.slice(0, 35); }
+  /* The Cash record's 35 costume unlock bytes (gd+0x1802..0x1824; `GetHaveCostume @0x9136c` bits). */
+  /** @this {any} @returns {any} */ cashHave4() { return this.game.costumeHave4.slice(0, 35); }
 
-  /** `FS_SaveCostumeData @0x8e0c0`: the 36-byte equip bank gd+0x2c. */
-  costumeBytes4() { return this.game.costumeEquip4.slice(0, 36); }
+  /* `FS_SaveCostumeData @0x8e0c0`: the 36-byte equip bank gd+0x2c. */
+  /** @this {any} @returns {any} */ costumeBytes4() { return this.game.costumeEquip4.slice(0, 36); }
 
-  /** `FS_LoadCostumeData @0x8d3e0`: the stored equip bank, or (no file) `FS_InitCostumeData @0x8ce88`: zero. In place. */
-  installCostume4(bytes = null) {
+  /* `FS_LoadCostumeData @0x8d3e0`: the stored equip bank, or (no file) `FS_InitCostumeData @0x8ce88`: zero. In place. */
+  /** @this {any} @param {any} bytes @returns {any} */ installCostume4(bytes = null) {
     const g = this.game;
     for (let i = 0; i < 36; i += 1) g.costumeEquip4[i] = Array.isArray(bytes) ? (bytes[i] ?? 0) & 0xff : 0;
   }
 
-  /**
+  /*
    * `CharMenu::CM_CheckCollectBonus @0x4ff4c` -> `GameData::CheckCollectBonus @0x92b24` (title-side, the
    * in-game flag clear): awards missions 20 / 21 / 22 (+23) for a complete profile / keyword / ending
    * collection. Returns `{ bits, popups }` (the s8 award set the char menu turns into its popup list).
    */
-  checkCollectBonus4() {
+  /** @this {any} @returns {any} */ checkCollectBonus4() {
     const g = this.game;
-    const popups = [];
+    /** @type {any} */ const popups = [];
     const cash = this.cashBytes4();
     const state = {
       profile: g.profileBytes4, keyword: g.keywordBytes4, ending: this.profile.endings, mission: g.missionBytes4,
@@ -3771,12 +3813,12 @@ export class RoP4GameSession {
     return { bits, popups };
   }
 
-  /**
+  /*
    * `GameData::InsertBonusItemInInventory @0x91618` (`NewLoad::NL_UseSlot`, after `FS_LoadDataType`): the bonus
    * items 174..177 for the completed collections. `save` is `FS_SaveDataType(1) @0x8f028` (the Cash record);
    * returns the number of saves it requested.
    */
-  insertBonusItemInInventory4(save = () => {}) {
+  /** @this {any} @param {any} save @returns {any} */ insertBonusItemInInventory4(save = () => {}) {
     const g = this.game;
     const cash = this.cashBytes4();
     const n = bonus4.insertBonusItems4({
@@ -3786,32 +3828,32 @@ export class RoP4GameSession {
     return n;
   }
 
-  /**
+  /*
    * `GameData::GetCostume(b, c, k) @0x9110c` over the session's costume banks (costume4.js; 20800 seeded native calls): `b` true = the
    * in-game reader EventMgr::LoadFace @0x82e10 / LoadRouteChr @0x82ae0 use (mode byte gd+0x187f+c == 2 reads the event bank, event switch
    * 107 gives character 0 part 3 the dummy 6), false = the hub / page reader (CharMenu::LoadCharSpr, CPL_LoadCharSpr). Returns the s8
    * costume number added to `SP_GetCharGbmIdx(c, k)`.
    */
-  getCostume4(b, c, k) {
+  /** @this {any} @param {any} b @param {any} c @param {any} k @returns {any} */ getCostume4(b, c, k) {
     const g = this.game;
     return getCostume4(g, b, c, k, common4.getBit4(g.eventBytes ?? [], ROP4_COSTUME_SWITCH) !== 0);
   }
 
-  /** The env reader of the event frame: `GetCostume(true, c, k)` (LoadFace / LoadRouteChr). */
-  costume4(k, c) { return this.getCostume4(true, c, k); }
+  /* The env reader of the event frame: `GetCostume(true, c, k)` (LoadFace / LoadRouteChr). */
+  /** @this {any} @param {any} k @param {any} c @returns {any} */ costume4(k, c) { return this.getCostume4(true, c, k); }
 
-  /** `GameFrame::SetCollectPopup(kind, id) @0x95d6c`: the card the HUD frame (frames/collectpopup.js) shows; the host drains `collectPopups4`. */
-  queueCollect4(kind, id) {
+  /* `GameFrame::SetCollectPopup(kind, id) @0x95d6c`: the card the HUD frame (frames/collectpopup.js) shows; the host drains `collectPopups4`. */
+  /** @this {any} @param {any} kind @param {any} id @returns {any} */ queueCollect4(kind, id) {
     if (!Array.isArray(this.collectPopups4)) this.collectPopups4 = [];
     this.collectPopups4.push({ kind, id });
   }
 
-  /**
+  /*
    * `GameData::SetMissionSwitch(id, value) @0x92a48` over the Common mission bank (bits at gd+0x167a).
    * Returns the collect popups it queued (`[4, id]` each, iff the in-game flag `[_cGVar+0xa]` is set);
    * they are also appended to `this.collectPopups4` for the host's popup painter to drain.
    */
-  setMissionSwitch4(id, value = 1) {
+  /** @this {any} @param {any} id @param {any} value @returns {any} */ setMissionSwitch4(id, value = 1) {
     const popups = common4.setMissionSwitch4(this.game.missionBytes4, id, value, { inGame: this.inGame4 !== false });
     if (popups.length > 0) {
       if (!Array.isArray(this.collectPopups4)) this.collectPopups4 = [];
@@ -3820,8 +3862,8 @@ export class RoP4GameSession {
     return popups;
   }
 
-  /** `GameData::SetMiniMapSwitch(id, value) @0x92dfc` (`MiniMap::Init @0xb4804` stamps the opened room). */
-  setMiniMapSwitch4(id, value = 1) {
+  /* `GameData::SetMiniMapSwitch(id, value) @0x92dfc` (`MiniMap::Init @0xb4804` stamps the opened room). */
+  /** @this {any} @param {any} id @param {any} value @returns {any} */ setMiniMapSwitch4(id, value = 1) {
     const g = this.game;
     const out = common4.setMiniMapSwitch4(g.miniMapBytes4, g.missionBytes4, id, value, { inGame: this.inGame4 !== false });
     if (out.popups.length > 0) {
@@ -3831,12 +3873,12 @@ export class RoP4GameSession {
     return out;
   }
 
-  /**
+  /*
    * One of the three Common counter lanes (gd+0x192b..d): `+1` as a u8, saturate at `cap`, and the
    * mission award fires AT the saturating increment (`cmp r1,#cap-1<<24; bgt`: > cap-1 -> store cap,
    * `SetMissionSwitch(mission,1)`). `spec` is `ROP4_COUNTER_MENU|SAVE|OK` from common4.js.
    */
-  bumpCounter4(spec) {
+  /** @this {any} @param {any} spec @returns {any} */ bumpCounter4(spec) {
     const g = this.game;
     const next = (g.counterBytes4[spec.index] + 1) & 0xff;
     // the native compares the u8 as a SIGNED byte (`lsl #0x18` + `cmp` + `bgt`): bytes >= 0x80 wrap negative
@@ -3850,19 +3892,19 @@ export class RoP4GameSession {
     return g.counterBytes4[spec.index];
   }
 
-  /**
+  /*
    * Validated profile import: options overwrite wholesale after domain
    * validation; endings merge bits-on-only (a continue never relocks).
    * A stored Common record (`data.common`, 106 bytes) overlays EVERY Common lane afterwards
    * (the native Continue order: DGame record first, Common record last). Returns the newly
    * unlocked ending ids.
    */
-  importRoP4Profile(data) {
+  /** @this {any} @param {any} data @returns {any} */ importRoP4Profile(data) {
     this.throwIfBlocked();
     if (data === null || typeof data !== 'object' || data.version !== PROFILE_VERSION) {
       throw new TypeError(`importRoP4Profile: unsupported profile version ${data?.version ?? 'missing'}`);
     }
-    if (!Array.isArray(data.options) || data.options.some((v) => !Number.isInteger(v))) {
+    if (!Array.isArray(data.options) || data.options.some(/** @param {any} v @returns {any} */ (v) => !Number.isInteger(v))) {
       throw new TypeError('importRoP4Profile: options must be an integer array');
     }
     const added = mergeProfileEndings(this.profile, { endings: data.endings }, this.endingLayout);
@@ -3880,7 +3922,7 @@ export class RoP4GameSession {
     return added;
   }
 
-  /**
+  /*
    * Execute one RoP4 instruction. Returns 1 to keep pumping in this tick, 0
    * to yield (a wait owns the queue). Return behaviour per op is native:
    * `mov r5,#1` bodies continue; `ldrb r5,[evmgr+#0x7c5]` / `mov r5,#0`
@@ -3888,7 +3930,7 @@ export class RoP4GameSession {
    * TickMovie DEFAULT @0x86d30; longer waits park on named waits). Unknown
    * opcodes halt with their case address — never skip.
    */
-  /**
+  /*
    * `EventMgr::BattleEnd @0x898ac` tail (`@0x89900-0x89928`): `StopScript
    * @0x847e8` (Interpreter::stopScript @0x9fbbc releases the CURRENT token
    * `[interp+0x3c]` — the rest of this chunk is abandoned; the pending-token
@@ -3902,7 +3944,7 @@ export class RoP4GameSession {
    * negative) are silent. Callers: op59 (`@0x8b040`) and the gauge-win arm of
    * CalcBattleParam (`@0x89bc0`, result 20, reached from op58).
    */
-  battleEndTail4(entry, result) {
+  /** @this {any} @param {any} entry @param {any} result @returns {any} */ battleEndTail4(entry, result) {
     const g = this.game;
     g.battleBusy4 = 0xff; // ReleaseBattle @0x80ca0
     this.battleText4 = 0; // [P4-C29] ReleaseBattle @0x80ca8
@@ -3925,7 +3967,7 @@ export class RoP4GameSession {
     }
   }
 
-  execute(entry, ins) {
+  /** @this {any} @param {any} entry @param {any} ins @returns {any} */ execute(entry, ins) {
     const operands = Array.from(ins.operands);
     const diag = { chunkId: entry.id, offset: ins.offset, opcode: ins.opcode };
     const op = ins.opcode;
@@ -3950,7 +3992,7 @@ export class RoP4GameSession {
   // (Minigame/QTE verdicts are MAPPED — resolveMinigame/resolveQte above;
   // gameover resolution is MAPPED below — resolveGameOver.)
 
-  /** RoP4 gameover resolution: the host answers the op26 overlay hold.
+  /* RoP4 gameover resolution: the host answers the op26 overlay hold.
    *
    * Native path (address per semantic):
    * - Hold: op26 body `@0x8b1fc` -> `LoadGameOver @0x80f6c` (sole `bl`
@@ -3983,7 +4025,7 @@ export class RoP4GameSession {
    * `advanceGameOver` (`src/render/rop4/endingscreen.js`); skipping never
    * auto-releases (host-gated waits park honestly).
    */
-  resolveGameOver() {
+  /** @this {any} @returns {any} */ resolveGameOver() {
     this.throwIfBlocked();
     if (this.wait !== 'gameover' || this.pendingRequest === null || this.pendingRequest.type !== 'gameover') {
       throw new Error(`resolveGameOver: not waiting for game over (wait=${this.wait})`);
@@ -3999,7 +4041,7 @@ export class RoP4GameSession {
     return this.snapshot();
   }
 
-  /**
+  /*
    * Host resolves the live minigame verdict (`MiniGame::Result @0xafc1c` ->
    * `FinishMiniGame @0x89810` -> `CheckAndDoEvent(ev, -1, N) @0x88eb8` with
    * trigger -1/0xFF: FinishMiniGame's `TimerPause(1) @0x89840` runs first
@@ -4027,7 +4069,7 @@ export class RoP4GameSession {
    * bool — a mismatch is caller misuse and halts; there is no second bool in
    * the native. The host guard itself is untouched: `resolveCount` stays 1.
    */
-  resolveMinigame(win) {
+  /** @this {any} @param {any} win @returns {any} */ resolveMinigame(win) {
     this.throwIfBlocked();
     if (this.wait !== 'minigame' || this.minigame === null) {
       throw new Error(`resolveMinigame: not waiting for minigame verdict (wait=${this.wait})`);
@@ -4058,13 +4100,13 @@ export class RoP4GameSession {
       this.funcQueue.shift();
     }
     this.dispatchDynamicEvent(dispatch.trigger, dispatch.event);
-    if (this.wait === 'yield' && this.funcQueue.every((entry) => entry.pc >= entry.instructions.length)) {
+    if (this.wait === 'yield' && this.funcQueue.every(/** @param {any} entry @returns {any} */ (entry) => entry.pc >= entry.instructions.length)) {
       this.wait = null;
     }
     return this.snapshot();
   }
 
-  /**
+  /*
    * Host resolves the live QTE verdict (`EventMgr::Process @0x8acd8`: `QTE::proc @0xc5560` low byte != 0xff = finished,
    * `getProcEvtNum @0xc49d0`, then `TimerPause(1)` @0x8ad7c, `FreeQTE @0x8482c` @0x8ad84 and `CheckAndDoEvent(-1, N)`
    * @0x8ad98; polled BEFORE the minigame each frame `@0x8ad50` vs `@0x8ada8`). The port is host-driven: `win === true` takes
@@ -4074,7 +4116,7 @@ export class RoP4GameSession {
    * the dispatch APPENDS: event 3, queued here by a zero clock expiry during the prompt (`timerGameOverQueued4`), runs first
    * and da / db after it (unicorn scene 151). Requires the `qte` wait.
    */
-  resolveQte(win) {
+  /** @this {any} @param {any} win @returns {any} */ resolveQte(win) {
     this.throwIfBlocked();
     if (this.wait !== 'qte' || this.qte === null) {
       throw new Error(`resolveQte: not waiting for QTE verdict (wait=${this.wait})`);
@@ -4100,32 +4142,32 @@ export class RoP4GameSession {
       // the shipped data: the only missing da / db is system bank 378 f11 db 17, not a timed QTE scene.
       this.wait = null;
     }
-    if (this.wait === 'yield' && this.funcQueue.every((entry) => entry.pc >= entry.instructions.length)) {
+    if (this.wait === 'yield' && this.funcQueue.every(/** @param {any} entry @returns {any} */ (entry) => entry.pc >= entry.instructions.length)) {
       this.wait = null;
     }
     return this.snapshot();
   }
 
-  /** RoP4 timer expiry routing is unmapped (no expiry bit/chunk audited). */
-  fireTimerExpiry() {
+  /* RoP4 timer expiry routing is unmapped (no expiry bit/chunk audited). */
+  /** @this {any} @returns {any} */ fireTimerExpiry() {
     this.throwIfBlocked();
     this.halt({ message: `Game(rop4): timer expiry routing unmapped at map ${this.mapId}` });
   }
 
   // ---- core composition delegates (src/platform/event-vm/vm-core.js) ----
 
-  get busy() { return this.core.isBusy(); }
-  getProfile() { return this.core.getProfile(); }
-  exportProfile() { return this.core.exportProfile(); }
-  canStartNewCycle() { return this.core.canStartNewCycle(); }
-  hasEnding(id) { return this.core.hasEnding(id); }
-  loadMap(mapId) { return this.core.loadMap(mapId); }
-  setSkipEvent(flag) { return this.core.setSkipEvent(flag); }
-  isSkipping() { return this.core.isSkipping(); }
-  cutDelay() { return this.core.cutDelay(); }
-  didRender() { return this.core.didRender(); }
-  advanceFrame() { return this.didRender(); }
-  advanceDialogue() {
+  /** @this {any} @returns {any} */ get busy() { return this.core.isBusy(); }
+  /** @this {any} @returns {any} */ getProfile() { return this.core.getProfile(); }
+  /** @this {any} @returns {any} */ exportProfile() { return this.core.exportProfile(); }
+  /** @this {any} @returns {any} */ canStartNewCycle() { return this.core.canStartNewCycle(); }
+  /** @this {any} @param {any} id @returns {any} */ hasEnding(id) { return this.core.hasEnding(id); }
+  /** @this {any} @param {any} mapId @returns {any} */ loadMap(mapId) { return this.core.loadMap(mapId); }
+  /** @this {any} @param {any} flag @returns {any} */ setSkipEvent(flag) { return this.core.setSkipEvent(flag); }
+  /** @this {any} @returns {any} */ isSkipping() { return this.core.isSkipping(); }
+  /** @this {any} @returns {any} */ cutDelay() { return this.core.cutDelay(); }
+  /** @this {any} @returns {any} */ didRender() { return this.core.didRender(); }
+  /** @this {any} @returns {any} */ advanceFrame() { return this.didRender(); }
+  /** @this {any} @returns {any} */ advanceDialogue() {
     // [P4-G01] turning the dialogue page releases the op78 box
     // (`RemoveUI(0x4e)` -> `FreeIconImg @0x800e4`): the live icon bank dies
     // with the page, BEFORE the core pumps on (the next chunk's op75s, if
@@ -4133,20 +4175,20 @@ export class RoP4GameSession {
     if (this.wait === 'dialogue' && Array.isArray(this.icons75)) this.icons75.length = 0;
     return this.core.advanceDialogue();
   }
-  dismissPopup() { return this.core.dismissPopup(); }
-  returnToMenu(kind) { return this.core.returnToMenu(kind); }
-  inspect(eventId) { return this.core.inspect(eventId); }
-  moveEdge(edge) { return this.core.moveEdge(edge); }
-  notifyStatusChanged() { return this.core.notifyStatusChanged(); }
-  selectUseSlot(slot) { return this.core.selectUseSlot(slot); }
-  setUseCursorIndex(index) { return this.core.setUseCursorIndex(index); }
-  clearUseData() { return this.core.clearUseData(); }
-  selectUseChar(charId) { return this.core.selectUseChar(charId); }
-  drainEffects() { return this.core.drainEffects(); }
-  serialize() { return this.core.serialize(); }
-  validateRunBanks() {
+  /** @this {any} @returns {any} */ dismissPopup() { return this.core.dismissPopup(); }
+  /** @this {any} @param {any} kind @returns {any} */ returnToMenu(kind) { return this.core.returnToMenu(kind); }
+  /** @this {any} @param {any} eventId @returns {any} */ inspect(eventId) { return this.core.inspect(eventId); }
+  /** @this {any} @param {any} edge @returns {any} */ moveEdge(edge) { return this.core.moveEdge(edge); }
+  /** @this {any} @returns {any} */ notifyStatusChanged() { return this.core.notifyStatusChanged(); }
+  /** @this {any} @param {any} slot @returns {any} */ selectUseSlot(slot) { return this.core.selectUseSlot(slot); }
+  /** @this {any} @param {any} index @returns {any} */ setUseCursorIndex(index) { return this.core.setUseCursorIndex(index); }
+  /** @this {any} @returns {any} */ clearUseData() { return this.core.clearUseData(); }
+  /** @this {any} @param {any} charId @returns {any} */ selectUseChar(charId) { return this.core.selectUseChar(charId); }
+  /** @this {any} @returns {any} */ drainEffects() { return this.core.drainEffects(); }
+  /** @this {any} @returns {any} */ serialize() { return this.core.serialize(); }
+  /** @this {any} @returns {any} */ validateRunBanks() {
     const g = this.game;
-    const checkU8Array = (arr, name) => {
+    const checkU8Array = /** @param {any} arr @param {any} name @returns {any} */ (arr, name) => {
       if (!Array.isArray(arr)) throw new TypeError(`GameSession.deserialize: ${name} must be an array`);
       for (const byte of arr) {
         if (!Number.isInteger(byte) || byte < 0 || byte > 255) {
@@ -4193,18 +4235,18 @@ export class RoP4GameSession {
       }
     }
   }
-  validateWaitPayload(data) { return this.core.validateWaitPayload(data, ROP4_EXTRA_WAITS); }
-  exportCheckpoint(opts) { return this.core.exportCheckpoint(opts); }
-  initCamera(map, mapId) { return this.core.initCamera(map, mapId); }
-  evalList(nodes, queue, chunkId) { return this.core.evalList(nodes, queue, chunkId); }
-  eventWouldFire(eventId) { return this.core.eventWouldFire(eventId); }
-  doorSlot(index, diag) { return this.core.doorSlot(index, diag); }
-  pump(startEvent, idleDrain) { return this.core.pump(startEvent, idleDrain); }
-  releaseFinishedSprite() { return this.core.releaseFinishedSprite(); }
-  moveCenter(force) { return this.core.moveCenter(force); }
-  mapString(textId, diag) { return this.core.mapString(textId, diag); }
-  halt(info) { return this.core.halt(info); }
-  throwIfBlocked() { return this.core.throwIfBlocked(); }
+  /** @this {any} @param {any} data @returns {any} */ validateWaitPayload(data) { return this.core.validateWaitPayload(data, ROP4_EXTRA_WAITS); }
+  /** @this {any} @param {any} opts @returns {any} */ exportCheckpoint(opts) { return this.core.exportCheckpoint(opts); }
+  /** @this {any} @param {any} map @param {any} mapId @returns {any} */ initCamera(map, mapId) { return this.core.initCamera(map, mapId); }
+  /** @this {any} @param {any} nodes @param {any} queue @param {any} chunkId @returns {any} */ evalList(nodes, queue, chunkId) { return this.core.evalList(nodes, queue, chunkId); }
+  /** @this {any} @param {any} eventId @returns {any} */ eventWouldFire(eventId) { return this.core.eventWouldFire(eventId); }
+  /** @this {any} @param {any} index @param {any} diag @returns {any} */ doorSlot(index, diag) { return this.core.doorSlot(index, diag); }
+  /** @this {any} @param {any} startEvent @param {any} idleDrain @returns {any} */ pump(startEvent, idleDrain) { return this.core.pump(startEvent, idleDrain); }
+  /** @this {any} @returns {any} */ releaseFinishedSprite() { return this.core.releaseFinishedSprite(); }
+  /** @this {any} @param {any} force @returns {any} */ moveCenter(force) { return this.core.moveCenter(force); }
+  /** @this {any} @param {any} textId @param {any} diag @returns {any} */ mapString(textId, diag) { return this.core.mapString(textId, diag); }
+  /** @this {any} @param {any} info @returns {any} */ halt(info) { return this.core.halt(info); }
+  /** @this {any} @returns {any} */ throwIfBlocked() { return this.core.throwIfBlocked(); }
 }
 
 // The shipped return conditions have no matching write. Restrict the repair
@@ -4216,10 +4258,10 @@ const ROOM_INSPECTIONS = {
   151: { chunk: 10, offset: 7, op: 66, args: [6, 4, 99], bit: 1067, rule: 'ROP4-B42' }, // rusty box
 };
 
-function markRoomInspection(session, entry, ins, operands) {
-  const site = ROOM_INSPECTIONS[session.mapId];
+/** @param {any} session @param {any} entry @param {any} ins @param {any} operands @returns {any} */ function markRoomInspection(session, entry, ins, operands) {
+  const site = (/** @type {any} */ (ROOM_INSPECTIONS))[session.mapId];
   if (!site || site.chunk !== entry.id || site.offset !== ins.offset || site.op !== ins.opcode) return;
-  if (operands.length !== site.args.length || !site.args.every((v, i) => operands[i] === v)) return;
+  if (operands.length !== site.args.length || !site.args.every(/** @param {any} v @param {any} i @returns {any} */ (v, i) => operands[i] === v)) return;
   if (applyRoP4Patch(session.patchPolicy, site.rule, 'vm.roomInspection', { mapId: session.mapId, id: site.bit })) {
     setSwitchEvent(session.game, site.bit, 1);
   }
@@ -4235,9 +4277,9 @@ const BONUS_DREAM_DOORS = {
   24: { door: 9, coverKind: 3 },
 };
 
-function repairBonusDreamDoor4(session, entry, ins, operands) {
+/** @param {any} session @param {any} entry @param {any} ins @param {any} operands @returns {any} */ function repairBonusDreamDoor4(session, entry, ins, operands) {
   if (session.mapId !== 297) return;
-  const site = BONUS_DREAM_DOORS[entry?.id];
+  const site = (/** @type {any} */ (BONUS_DREAM_DOORS))[entry?.id];
   if (!site) return;
   if (ins.opcode === 1 && ins.offset === 2 && operands.length === 3 &&
       operands[0] === 1 && operands[1] === 7 && operands[2] === 2 &&
@@ -4261,7 +4303,7 @@ function repairBonusDreamDoor4(session, entry, ins, operands) {
 
 const OBJ_SHOW_BASE_BY_KIND = Object.freeze({ 1: 0x38d, 2: 0xc59, 3: 0x1131, 5: 0x10c0 });
 
-function execOp0_2_4_5({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp0_2_4_5({ operands, op, g }) {
   // EventMgr::SetMovePos @0x88a74 (case @0x8b5d8: epilogue
   // `ldrb r5,[evmgr+#0x7c5]` YIELD; TickMovie 0/2/4/5 -> @0x87194, the
   // IsEffOn park). H1 `camera-effect-ops-collapse`: the park is
@@ -4330,7 +4372,7 @@ function execOp0_2_4_5({ operands, op, g }) {
   return 0;
 }
 
-function execOp1_3({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp1_3({ operands, op, g }) {
   // SetMovePos via case @0x8b010 — `mov r5,#1 @0x8b020` CONTINUE (the
   // epilogue never reads the skip flag, TickMovie is never consulted
   // for the dispatch; its slot @0x86dd8 only answers a FOREIGN park).
@@ -4351,7 +4393,7 @@ function execOp1_3({ operands, op, g }) {
   return 1;
 }
 
-function execOp9_10({ operands, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp9_10({ operands, op }) {
   // SetMovePos slot @0x88c5c (op9: `Cursor::MoveDirectX(x) @0x6004a8` then the tail
   // `MoveDirectY(y) @0x5f878`, x/y = the s16 pairs t0..t1 / t2..t3) / @0x88cc0-@0x88cd4 (op10: the
   // same pair read from the event object `Objects::GetEvtObjectGetX/Y @0xbb85c/@0xbb944`, kind s8 t0,
@@ -4373,7 +4415,7 @@ function execOp9_10({ operands, op }) {
   return 0;
 }
 
-function execOp11_12({ operands, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp11_12({ operands, op }) {
   // SetMovePos slot @0x88bd4: `Cursor::SetNextMove(cursor, 1, x, y, s8 dur) @0x5fc90` (@0x88c00; op11
   // x/y = the s16 pairs t0..t3 and dur = t4 (@0x88c08 `ldrbls r3,[r6,#0xda]`), op12 x/y = the event
   // object (kind s8 t0, event u8 t1) and dur = t2 (@0x88b1c `ldrbne r3,[r6,#0xd8]`)). The call arms the
@@ -4399,7 +4441,7 @@ function execOp11_12({ operands, op }) {
   return 0;
 }
 
-function execOp6({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp6({ operands, op, g }) {
   // Camera::SetZoomOut @0xa7434 via case @0x8b5ac
   // (`GetFuncByteToken(1) @0x874a4`, `ldrsb r1,[evmgr+#0xd6] @0x8b5c0`,
   // epilogue `ldrb r5,[evmgr+#0x7c5]` YIELD @0x8b5d0). The callee's
@@ -4422,7 +4464,7 @@ function execOp6({ operands, op, g }) {
   return 0;
 }
 
-function execOp7({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp7({ operands, op, g }) {
   // Camera::SetFlashLight @0xa78fc via `EventMgr::SetParam1
   // @0x88708` (case @0x8b594: the 1-byte `GetFuncByteToken @0x874a4`
   // path @0x88758, then `cmp r4,#7; beq @0x8884c`): the token byte is
@@ -4438,7 +4480,7 @@ function execOp7({ operands, op, g }) {
   return 1;
 }
 
-function execOp14({ op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp14({ op }) {
   // MoveCenter @0x8b524 (`mov r5,#1` continue).
   this.moveCenter();
   { // `Cursor::MoveCenter(false) @0x5efb4` (@0x8b538: r1 = 0): the unconditional recentre
@@ -4449,7 +4491,7 @@ function execOp14({ op }) {
   return 1;
 }
 
-function execOp13({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp13({ operands, op, g }) {
   // Char+item use (`EventMgr::SetCursorType @0x888ac` op13 arm
   // via case @0x8b540, width 2, `mov r1,r6` = opcode, `mov r5,#1`
   // CONTINUE; TickMovie case 13 -> DEFAULT @0x86d30, pinned
@@ -4493,7 +4535,7 @@ function execOp13({ operands, op, g }) {
     if (id === (g.heroChar | 0)) continue; // @0x902a8-2b0 hero skip
     if (getSwitchPassChar4(g, id) !== 0) enabled.push(id);
   }
-  const noWrite = (reason) => {
+  const noWrite = /** @param {any} reason @returns {any} */ (reason) => {
     this.effects.push({
       type: 'cursorType', mapId: this.mapId, opcode: op, operands,
       selected: false, applied: false, reason, via: 'SetCursorType13noop',
@@ -4515,7 +4557,7 @@ function execOp13({ operands, op, g }) {
   return 1;
 }
 
-function execOp15({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp15({ operands, op, g }) {
   // Cursor-type select/deselect (`EventMgr::SetCursorType
   // @0x888ac` via case @0x8b540, width 2, `mov r1,r6` = opcode,
   // `mov r5,#1` CONTINUE; TickMovie case 15 -> DEFAULT @0x86d30).
@@ -4572,7 +4614,7 @@ function execOp15({ operands, op, g }) {
   return 1;
 }
 
-function execOp16({ operands, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp16({ operands, g }) {
   // Counted wait @0x8b27c: token byte -> `[evmgr+#0xc4]`
   // (word store, unconditional), yield the skip flag; TickMovie case
   // 16 @0x87104 decrements per frame and releases at <= 0. Modelled on
@@ -4588,11 +4630,11 @@ function execOp16({ operands, g }) {
   return 1;
 }
 
-function execOp17() {
+/** @returns {any} */ function execOp17() {
   return 1;
 }
 
-function execOp65({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp65({ operands, op, g }) {
   // Counted wait @0x8b27c: op16's twin (same case word
   // 0x8b27c at slot 0x8ae14+65*4 = 0x8af18, same width-1 `mov r1,#1`
   // token read per opcode.js). The handler does not branch on the
@@ -4614,7 +4656,7 @@ function execOp65({ operands, op, g }) {
   return 1;
 }
 
-function execOp18({ operands, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp18({ operands, op }) {
   // @0x8b15c (width 0, shared SetEffectImage @0x87a0c entry):
   // slot 0 @0x87af4: `bl FreeAllSpr @0x80d10` (returns 0) ->
   // `mov r5,#0` UNCONDITIONAL yield; TickMovie case 18 -> DEFAULT
@@ -4628,7 +4670,7 @@ function execOp18({ operands, op }) {
   return 0;
 }
 
-function execOp19({ operands, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp19({ operands, op }) {
   // @0x8b15c (width 3, shared SetEffectImage @0x87a0c entry):
   // slot 1 @0x87ad0: `GetFuncByteToken(3) @0x874a4`, then
   // `bl @0x7de24(s8 t0, s8 t1, s8 t2)` (ldrsb @0x87adc-4) which returns
@@ -4662,7 +4704,7 @@ function execOp19({ operands, op }) {
   return 0;
 }
 
-function execOp20({ operands, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp20({ operands, op }) {
   // @0x8b15c (width 4, shared SetEffectImage @0x87a0c entry):
   // slot 2 @0x87a38: StopSkip @0x7e72c, 4 token bytes,
   // `LoadEvtSpr @0x81100(s8 t0, s8 t1, s8 t2, stack s8 t3)`; iff
@@ -4684,7 +4726,7 @@ function execOp20({ operands, op }) {
   return 0;
 }
 
-function execOp21({ operands, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp21({ operands, op }) {
   // @0x8b15c (width 8, shared SetEffectImage @0x87a0c entry):
   // slot 3 @0x87a84: `GetFuncByteToken(8) @0x874a4`, then TWO
   // `LoadEvtSpr @0x81100` calls — (s8 t0, s8 t1, s8 t2, stack s8 t3)
@@ -4717,7 +4759,7 @@ function execOp21({ operands, op }) {
   return 0;
 }
 
-function execOp22({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp22({ operands, op, g }) {
   // Camera work (case @0x8b1a8, width 3): `StopSkip @0x7e72c`,
   // `GetFuncByteToken(3) @0x874a4`, `bl @0x89224(s8 t0, u8 t1, u8 t2)`,
   // yield `ldrb r5,[evmgr+#0x7c5]` -> @0x8b004. The callee stores the
@@ -4783,7 +4825,7 @@ function execOp22({ operands, op, g }) {
   return 0;
 }
 
-function execOp23({ operands, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp23({ operands, op }) {
   // @0x8b17c (width 0): `StopSkip @0x7e72c`, then
   // `[_cVar+#0x10] := 2` + `GameImpl::ChangeFrame @0x97bc8`(2, 0xd):
   // `[_cVar+5] := 2`, `[_cVar+6] := 13. `mov r5,#0` unconditional
@@ -4811,7 +4853,7 @@ function execOp23({ operands, op }) {
   return 0;
 }
 
-function execOp24({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp24({ operands, op, g }) {
   // `GameData::ChangeEventCostume @0x91040` via case @0x8b238
   // (width 5): `GetFuncByteToken(5) @0x874a4`, then the 6-arg call
   // (g90, s8 t0, s8 t1, s8 t2, stack s8 t3, stack s8 t4) with
@@ -4850,7 +4892,7 @@ function execOp24({ operands, op, g }) {
   return 0;
 }
 
-function execOp25({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp25({ operands, op, g }) {
   // Battle-id check (`@0x80fbc` via case @0x8b214, width 1):
   // `GetFuncByteToken(1) @0x874a4`, `ldrsb r1,[evmgr+#0xd6]`, then
   // `bl @0x80fbc`. The callee no-ops when s8(operand) > 8 (`cmp r1,#8;
@@ -4902,7 +4944,7 @@ function execOp25({ operands, op, g }) {
   return 0;
 }
 
-function execOp26() {
+/** @this {any} @returns {any} */ function execOp26() {
   // GameOver @0x8b1fc: `LoadGameOver @0x80f6c`, argless (the
   // ending id is NOT in the op — 75 corpus sites, all width-0), yield
   // the skip flag. TickMovie case 26 @0x870c0 stays BUSY (via @0x86d88)
@@ -4934,7 +4976,7 @@ function execOp26() {
   return 0;
 }
 
-function execOp27({ operands, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp27({ operands, op }) {
   // @0x8b1dc (width 0): `mov r3,#1; strb [evmgr+#0xb9]`,
   // tail @0x8b1e4: `ldr r0,[GOT-obj+#0xb0]` (sound manager) ->
   // `SoundMgr::StopSound @0xc9570`, `mov r5,#0` unconditional yield.
@@ -4956,7 +4998,7 @@ function execOp27({ operands, op }) {
   return 0;
 }
 
-function execOp33({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp33({ operands, op, g }) {
   // @0x8b84c: `GetFuncByteToken(1) @0x874a4`, kind switch on
   // the u8 token byte. Kinds write the game-data menu triple
   // gd+0x1878/0x1879/0x187a (read by `GameFrame::SelectMenu @0x9727c`
@@ -4970,7 +5012,7 @@ function execOp33({ operands, op, g }) {
   // @0x8b174 (`mov r5,#0`: no write, same one-frame yield).
   const kind = u8(operands[0]);
   const table = { 0: [1, 1, 1], 1: [0, 1, 1], 2: [0, 1, 0], 3: [0, 0, 0] };
-  const triple = table[kind] ?? null;
+  const triple = (/** @type {any} */ (table))[kind] ?? null;
   if (triple !== null) setMenuFlags4(g, triple);
   this.effects.push({
     type: 'menuFlags', mapId: this.mapId, opcode: op, operands,
@@ -4981,7 +5023,7 @@ function execOp33({ operands, op, g }) {
   return 0;
 }
 
-function execOp34({ entry, ins, operands, diag, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp34({ entry, ins, operands, diag, op }) {
   // Minigame launch (`MiniGame::Result` verdict contract,
   // case @0x8b814, width 4): `StopSkip @0x7e72c`, `[ev+#0xf4] := 0`,
   // `GetFuncByteToken(4) @0x874a4`, `[ev+#0xf5] := u8(d8)`,
@@ -5021,7 +5063,7 @@ function execOp34({ entry, ins, operands, diag, op }) {
     });
   } catch (error) {
     this.halt({
-      message: `Game(rop4): op34 gameIdx ${gameIdx} launch rejected (${error.message}) at map ${this.mapId} chunk ${entry.id} offset ${ins.offset}`,
+      message: `Game(rop4): op34 gameIdx ${gameIdx} launch rejected (${(/** @type {any} */ (error)).message}) at map ${this.mapId} chunk ${entry.id} offset ${ins.offset}`,
       ...diag,
     });
     return 0;
@@ -5035,7 +5077,7 @@ function execOp34({ entry, ins, operands, diag, op }) {
   return 0;
 }
 
-function execOp35({ operands, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp35({ operands, op }) {
   // @0x8b7fc: `GetFuncByteToken(1) @0x874a4`, then `mov r5,#0`
   // unconditional yield. The operand is a TAIL EVENT-GOTO, not a hold:
   // TickEvent's latch-`0x23` arm (`@0x893F0 -> @0x894CC -> @0x89420`,
@@ -5066,7 +5108,7 @@ function execOp35({ operands, op }) {
   return 0;
 }
 
-function execOp36({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp36({ operands, op, g }) {
   // @0x8b7c0 (width 1): `GetFuncByteToken(1) @0x874a4`,
   // `gd+0x187B := (u8t0 != 0)` (`subs r1,r1,#0; movne r1,#1`
   // @0x8b7e0-4, game-data obj via GOT `[r7+GOT]+0x90`), `mov r5,#1`
@@ -5086,7 +5128,7 @@ function execOp36({ operands, op, g }) {
   return 1;
 }
 
-function execOp37({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp37({ operands, op, g }) {
   // @0x8b788 (width 2): `GetFuncByteToken(2) @0x874a4`, then
   // `bl @0x900bc(obj, u8(t0), u8(t1) != 0)` where obj = `[gd+0x90]`
   // (same GOT literal @0x8ba64 as op36), `mov r5,#1` CONTINUE;
@@ -5127,7 +5169,7 @@ function execOp37({ operands, op, g }) {
   return 1;
 }
 
-function execOp38({ operands, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp38({ operands, op }) {
   // QTE launch (`QTE::init`, case @0x8b6e4, width 6):
   // `StopSkip @0x7e72c`, `new 0x74 + QTE::C1 @0xc5788` (screen rect
   // from the camera object `[gctx+0x98]+0xa/+0xc/+0xe/+0x10`),
@@ -5176,7 +5218,7 @@ function execOp38({ operands, op }) {
   return 0;
 }
 
-function execOp39({ operands, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp39({ operands, op }) {
   // @0x8b6d8 (width 0): `mov r3,#1; strb [evmgr+#0xb8]`,
   // tail @0x8b1e4: `ldr r0,[GOT-obj+#0xb0]` (sound manager) ->
   // `SoundMgr::StopSound @0xc9570`, `mov r5,#0` unconditional yield.
@@ -5189,7 +5231,7 @@ function execOp39({ operands, op }) {
   return 0;
 }
 
-function execOp40({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp40({ operands, op, g }) {
   // Pass-char s16-block clear (`SetSwitch @0x87b00` number 0x28
   // = op 40 via case @0x8b770: `mov r1,r6; bl SetSwitch @0x87b00`,
   // width 0 — the case fetches nothing). Tier-2 slot 0 @0x87d34
@@ -5230,7 +5272,7 @@ function execOp40({ operands, op, g }) {
   return 0;
 }
 
-function execOp41({ entry, ins, operands, diag, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp41({ entry, ins, operands, diag, op }) {
   // `EventMgr::LoadRouteSelect @0x87774` via case @0x8b6bc
   // (width 1, the route id u8; the case body fetches the byte itself
   // via `GetFuncByteToken @0x874a4 @0x87788-8C`). `StopSkip @0x7e72c`
@@ -5265,7 +5307,7 @@ function execOp41({ entry, ins, operands, diag, op }) {
   return 0;
 }
 
-function execOp42({ operands, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp42({ operands, op }) {
   // @0x8b674 (width 1): `GetFuncByteToken(1) @0x874a4`,
   // StopSkip @0x7e72c, then token u8==0 -> [_cVar+#0x10] := 5 (@0x8b6a4)
   // else 6 (@0x8b95c; every nonzero takes this arm natively), then
@@ -5296,7 +5338,7 @@ function execOp42({ operands, op }) {
   return 0;
 }
 
-function execOp43({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp43({ operands, op, g }) {
   // Credits roll (case @0x8b65c, width 0, argless): `StopSkip
   // @0x7e72c` (`bl @0x8b660`), then `bl EventMgr::LoadStaff @0x83630`
   // (`@0x8b668`) which arms the staff-busy byte `[evmgr+#0x77c] := 1`
@@ -5339,7 +5381,7 @@ function execOp43({ operands, op, g }) {
   return 0;
 }
 
-function execOp44({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp44({ operands, op, g }) {
   // Ins-timer program (`EventMgr::SetParam1 @0x88708` 0x2c arm
   // @0x88768 via case @0x8b594, width 3): value = s16 LE token0..1
   // (`UM_ByteToInt16 @0xd2818`), show = (u8(token2) == 1).
@@ -5397,7 +5439,7 @@ function execOp44({ operands, op, g }) {
   return 1;
 }
 
-function execOp45({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp45({ operands, op, g }) {
   // Ins-timer add/consume (`GameData::TimerTimePlus @0x920a0`)
   // via the porch `@0x8b5f0` (width 3: `[s16lo, s16hi, scale]`):
   // amount = s16 LE, k = (u8(scale)==0 ? 0xff : 1), delta =
@@ -5457,7 +5499,7 @@ function execOp45({ operands, op, g }) {
   return 0;
 }
 
-function execOp46({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp46({ operands, op, g }) {
   // Ins-timer duration program (case @0x8b0e0, width 3:
   // `GetFuncByteToken(3) @0x874a4`, `durSs [gd+0x189a] := s16 LE
   // token0..1` (`UM_ByteToInt16 @0xd2818` over `r4+0xd6 @0x8b0f4`,
@@ -5487,7 +5529,7 @@ function execOp46({ operands, op, g }) {
   return 1;
 }
 
-function execOp47({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp47({ operands, op, g }) {
   // Item-remove (`EventMgr::SetItemScript` id 0x2f @0x88698)
   // via case `@0x8b09c` (width 1: `[item]`): `GetFuncByteToken(1)`,
   // `@0x835cc(u8 item)` tails to `@0xa3c84`, which scans the 16
@@ -5529,7 +5571,7 @@ function execOp47({ operands, op, g }) {
   return 1;
 }
 
-function execOp48({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp48({ operands, op, g }) {
   // case 48: Item-get popup (`EventMgr::SetItemScript` id 0x30 @0x886d0)
   // via case `@0x8b084` (width 1: `[item]`): `@0x835f4 -> @0xa3b74`
   // stores the u8 item id in the first free of the 16 halfword slots
@@ -5566,7 +5608,7 @@ function execOp48({ operands, op, g }) {
   return 0; // TickMovie-48 @0x871d0 releases on its first tick
 }
 
-function execOp49({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp49({ operands, op, g }) {
   // InsertItem direct (case @0x8b0b4, width 1):
   // `GetFuncByteToken(1) @0x874a4`, `ldrb r1,[evmgr+#0xd6]` (u8
   // item), `mov r5,#1` preset (@0x8b0cc), load `[0xb8obj]` and tail
@@ -5600,7 +5642,7 @@ function execOp49({ operands, op, g }) {
   return 1;
 }
 
-function execOp50({ entry, ins, operands, diag, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp50({ entry, ins, operands, diag, op, g }) {
   // `Objects::SetEvtObjectSetMotion @0xbca88` via
   // `EventMgr::SetObjScript @0x884d8` slot 0 (`@0x88510`,
   // `GetFuncByteToken(4)`): N=4 `[kind u8, id u8, motA u8, motB u8]`.
@@ -5650,7 +5692,7 @@ function execOp50({ entry, ins, operands, diag, op, g }) {
   return 1;
 }
 
-function execOp51({ operands, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp51({ operands, op }) {
   // `Objects::SetEvtDoorState @0xbc078` via SetObjScript
   // slot 1 (`@0x88584`, N=2 `[doorEvtIdx u8, invState u8]`).
   // Polarity is INVERTED in ARM (`rsbs r2,r2,#1 @0x8859c`):
@@ -5663,11 +5705,11 @@ function execOp51({ operands, op }) {
   const state = u8(operands[1]) === 0 ? 1 : 0;
   // [p4-room] `SetEvtDoorState @0xbc078`: EVERY door whose event id matches (loop over
   // `[map+3]` doors) gets the live state and the bit `0x14b6 + mapFile * 10 + doorIndex`.
-  this.writeDoorBits4(op, operands, id, state, 0x14b6, 'state', 'SetObjScript51');
+  this.writeDoorBits4({ op, operands, id, value: state, base: 0x14b6, label: 'state', via: 'SetObjScript51' });
   return 1;
 }
 
-function execOp52({ operands, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp52({ operands, op }) {
   // `Objects::SetEvtDoorExist @0xbbf8c` via SetObjScript
   // slot 2 (`@0x885b4`, N=2 `[doorEvtIdx u8, exist u8]`):
   // exist = (token1 != 0) (`subs/movne @0x885cc`). Live
@@ -5677,11 +5719,11 @@ function execOp52({ operands, op }) {
   // guard <= 0x707). Corpus: 5 sites. CONTINUE, no park.
   const id = u8(operands[0]);
   const exist = u8(operands[1]) !== 0 ? 1 : 0;
-  this.writeDoorBits4(op, operands, id, exist, 0x1598, 'exist', 'SetObjScript52');
+  this.writeDoorBits4({ op, operands, id, value: exist, base: 0x1598, label: 'exist', via: 'SetObjScript52' });
   return 1;
 }
 
-function execOp53({ operands, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp53({ operands, op }) {
   // `Objects::SetEvtObjectSetXY @0xbb810` via SetObjScript
   // slot 3 (`@0x885e4`, N=6 `[kind u8, id s8, x s16, y s16]`):
   // x = s16(d8,d9), y = s16(da,db) via `UM_ByteToInt16 @0xd2818`.
@@ -5699,7 +5741,7 @@ function execOp53({ operands, op }) {
   return 1;
 }
 
-function execOp54({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp54({ operands, op, g }) {
   // `Objects::SetEvtObjectSetShow @0xbc82c` via SetObjScript
   // slot 4 (`@0x88544`, N=3 `[kind u8, id u8, show u8]`).
   // kind==4 takes the door-state path (`@0x88640` = SetEvtDoorState
@@ -5719,11 +5761,11 @@ function execOp54({ operands, op, g }) {
   const id = u8(operands[1]);
   if (kind === 4) {
     const state = u8(operands[2]) === 1 ? 1 : 0;
-    this.writeDoorBits4(op, operands, id, state, 0x14b6, 'state', 'SetObjScript54door');
+    this.writeDoorBits4({ op, operands, id, value: state, base: 0x14b6, label: 'state', via: 'SetObjScript54door' });
     return 1;
   }
   const show = u8(operands[2]) === 1 ? 1 : 0;
-  const base = OBJ_SHOW_BASE_BY_KIND[kind] ?? null;
+  const base = (/** @type {any} */ (OBJ_SHOW_BASE_BY_KIND))[kind] ?? null;
   if (base === null) {
     this.effects.push({
       type: 'objScript', mapId: this.mapId, opcode: op, operands,
@@ -5749,7 +5791,7 @@ function execOp54({ operands, op, g }) {
   return 1;
 }
 
-function execOp28({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp28({ operands, op, g }) {
   // GameData::SetHeroChar @0x901d8 via case @0x8b4f8
   // (`GetFuncByteToken(1) @0x874a4`, `ldrsb r1,[evmgr+#0xd6] @0x8b50c`,
   // `mov r5,#1 @0x8b510` CONTINUE, call with the game-data object
@@ -5773,7 +5815,7 @@ function execOp28({ operands, op, g }) {
   return 1;
 }
 
-function execOp29({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp29({ operands, op, g }) {
   // Second ins-timer program (`EventMgr::SetParam1 @0x88708`
   // 0x1d arm `@0x887c8` via case @0x8b594, width 3 — the SAME case
   // word and `mov r1,#3 @0x8872c` token read as op44's 0x2c arm, but
@@ -5843,7 +5885,7 @@ function execOp29({ operands, op, g }) {
   return 1;
 }
 
-function execOp55_56_57({ operands, diag, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp55_56_57({ operands, diag, op }) {
   // SetPrintAlphaLine @0x807c8 via slot @0x8a308 (case @0x8b04c ->
   // SetTextScript @0x89ec8). GetTextScriptToken widths 3/4/5; the
   // string id is token byte 2 (`ldrb r1,[evmgr+#0xd8]` for the
@@ -5853,7 +5895,7 @@ function execOp55_56_57({ operands, diag, op }) {
   return this.showText4(op, operands, u8(operands[2]), null, diag);
 }
 
-function execOp58({ entry, operands, diag, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp58({ entry, operands, diag, op, g }) {
   // SetTextBox_BattleTwo @0x89bd4 via slot @0x8a314 (op58 jumps there
   // directly, `cmp r6,#0x3a; beq @0x89ee8`). Width 7; the string id is
   // token byte 5 (caller @0x8a314 marshals t0..t6 to r1/r2/r3/stack and
@@ -5920,7 +5962,7 @@ function execOp58({ entry, operands, diag, op, g }) {
   return this.showText4(op, operands, u8(operands[5]), 10, diag);
 }
 
-function execOp59({ entry, operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp59({ entry, operands, op, g }) {
   // BattleEnd (`@0x898ac` via case @0x8b028, width 1):
   // `GetFuncByteToken(1) @0x874a4`, `ldrsb r1,[evmgr+#0xd6]`, then
   // `bl @0x898ac`. The callee ALWAYS stores the result
@@ -5964,7 +6006,7 @@ function execOp59({ entry, operands, op, g }) {
   return 0;
 }
 
-function execOp60({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp60({ operands, op, g }) {
   // BattleStart (`@0x83320` via case @0x8b3c0, width 5):
   // `GetFuncByteToken(5) @0x874a4` (`mov r1,#5 @0x8b3c8`), the five
   // s8 token bytes marshal to `(r1, r2, r3, stack, stack)` =
@@ -6019,7 +6061,7 @@ function execOp60({ operands, op, g }) {
   return 0;
 }
 
-function execOp61_71({ operands, diag, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp61_71({ operands, diag, op }) {
   // Shared slot @0x8a2d4: `SetTextBox(token0, 2) @0x805e4` — the string
   // id is token byte 0. The park gate @0x89fd0 separates them: op71's
   // bit is in 0x459 so it takes the @0x8a118 park path, op61's is not
@@ -6030,7 +6072,7 @@ function execOp61_71({ operands, diag, op }) {
   return this.showText4(op, operands, u8(operands[0]), 2, diag);
 }
 
-function execOp63({ operands, diag, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp63({ operands, diag, op }) {
   // Slot @0x8a284 (non-0x45 arm): LoadCutInImage(token0) @0x81de4,
   // SetPrintPDir, then `SetTextBox(token2, 0)` — id is token byte 2.
   // Op63's bit is in the @0x89fd0 0x459 mask -> @0x8a118 park path;
@@ -6038,7 +6080,7 @@ function execOp63({ operands, diag, op }) {
   return this.showText4(op, operands, u8(operands[2]), 0, diag);
 }
 
-function execOp64({ operands, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp64({ operands, op }) {
   // @0x8b04c (width 2) -> SetTextScript @0x89ec8 -> token
   // slot 9 @0x884cc (2 bytes) -> op-dispatch slot 9 -> arm @0x89fa0
   // (op 0x40 != 0x46): `LoadCutInImage @0x81de4(u8 t0)`; counter
@@ -6067,7 +6109,7 @@ function execOp64({ operands, op }) {
   return 0;
 }
 
-function execOp66({ operands, diag, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp66({ operands, diag, op }) {
   // Slot @0x8a3b8 (op66 == 0x42 arm of @0x8a244): GetRealCharImgIdx +
   // SetTextBoxWithFace @0x8301c, which tail-calls SetTextBox(r8, 0)
   // (@0x83138) with r8 = token byte 2 — id is token byte 2 (corpus
@@ -6088,7 +6130,7 @@ function execOp66({ operands, diag, op }) {
   return this.showText4(op, operands, u8(operands[2]), 0, diag);
 }
 
-function execOp67({ operands, diag, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp67({ operands, diag, op, g }) {
   // Slot @0x8a244 (non-0x42 arm): GetRealCharImgIdx(token2) @0x7e554 +
   // SetTextBoxCenterFace @0x82f70, which tail-calls SetTextBox(token2,
   // 0) (@0x83010-0x83018) — id is token byte 2 (corpus domain: token
@@ -6109,7 +6151,7 @@ function execOp67({ operands, diag, op, g }) {
   return this.showText4(op, operands, u8(operands[2]), 0, diag);
 }
 
-function execOp68({ op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp68({ op, g }) {
   // @0x8b3b0 (width 0, no token call): `mov r0,r4;
   // bl @0x80bc8; mov r5,#1` CONTINUE. The callee stops the two live
   // effect handles at evmgr+0x39A/+0x3B0 (via @0x80b80 -> @0xca93c,
@@ -6123,7 +6165,7 @@ function execOp68({ op, g }) {
   return 1;
 }
 
-function execOp69({ operands, diag, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp69({ operands, diag, op }) {
   // Slot @0x8a3a8 (op69 == 0x45 arm of @0x8a284): LoadCloseImage @0x81e08
   // then rejoins the display tail @0x8a298 -> SetTextBox(token2, 0) —
   // id is token byte 2 (corpus pairs (59,255,40),(60,255,41): the tail
@@ -6132,7 +6174,7 @@ function execOp69({ operands, diag, op }) {
   return this.showText4(op, operands, u8(operands[2]), 0, diag);
 }
 
-function execOp72({ operands, diag, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp72({ operands, diag, op }) {
   // Slot @0x8a204: `SetTextBox(token1, token0+5)` (`add r2,r2,#5
   // @0x8a210`) — id is token byte 1 (corpus domain: token 1 varies,
   // token 0/2 fixed). No SetTextScript-level park (`b @0x8a008`) but
@@ -6141,7 +6183,7 @@ function execOp72({ operands, diag, op }) {
   return this.showText4(op, operands, u8(operands[1]), u8(operands[0]) + 5, diag);
 }
 
-function execOp73({ operands, diag, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp73({ operands, diag, op }) {
   // Slot @0x8a0f0: `[0x398] := token0`, SetPrintPDir(token0) @0x7e620,
   // `SetTextBox(token1, 0)` — id is token byte 1 (corpus shape is
   // overwhelmingly (255,N)). Falls directly into the @0x8a118 park
@@ -6151,7 +6193,7 @@ function execOp73({ operands, diag, op }) {
   return this.showText4(op, operands, u8(operands[1]), 0, diag);
 }
 
-function execOp74({ operands, diag, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp74({ operands, diag, op }) {
   // Slot @0x8a010 (op74 == 0x4a arm of case @0x8b04c, `beq @0x8b9dc`):
   // `SetTextPopup(token0, token1, 4) @0x80540` — id is token byte 0
   // (stored to the [0x32a] id slot exactly as SetTextBox stores r1).
@@ -6169,15 +6211,15 @@ function execOp74({ operands, diag, op }) {
   return this.showText4(op, operands, u8(operands[0]), null, diag);
 }
 
-/**
+/*
  * Decode an op75 operand row: the native 5-byte form
  * `[child, xLo, xHi, yLo, yHi]` (two `UM_ByteToInt16 @0xd2818` decodes),
  * plus the legacy synthetic 3-element `[child, x, y]` harness form.
  * Returns `{ child, x, y }` or null when the row is not decodable.
  */
-function decodeIcon75Operands(operands) {
+/** @param {any} operands @returns {any} */ function decodeIcon75Operands(operands) {
   if (!Array.isArray(operands) || !Number.isInteger(operands[0])) return null;
-  if (operands.length >= 5 && operands.slice(1, 5).every((v) => Number.isInteger(v))) {
+  if (operands.length >= 5 && operands.slice(1, 5).every(/** @param {any} v @returns {any} */ (v) => Number.isInteger(v))) {
     return { child: operands[0], x: s16(operands[1], operands[2]), y: s16(operands[3], operands[4]) };
   }
   if (operands.length === 3 && Number.isInteger(operands[1]) && Number.isInteger(operands[2])) {
@@ -6186,7 +6228,7 @@ function decodeIcon75Operands(operands) {
   return null;
 }
 
-function execOp75({ operands, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp75({ operands, op }) {
   // Slot @0x8a0a4: two UM_ByteToInt16 decodes + u8 id tail-call
   // SetIconImg @0x8024c — an ICON image op, not a text display (shares
   // the @0x8b04c case but shows no string). No park in the body;
@@ -6209,7 +6251,7 @@ function execOp75({ operands, op }) {
   return 0;
 }
 
-function execOp76({ op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp76({ op }) {
   // [P4-C10] Case @0x8b39c: `mov r5,#0; strb r5,[r4,#0x328]` @0x8b39c-0x8b3a0 (the plate flag := 0), `bl InitTextBox` @0x8b3a8
   // (the box closes: `strh -1,[+0x32a]` @0x857ec), `b @0x8b004` with r5 = 0: a one-frame yield whatever the skip flag. TickMovie
   // case 76 is the DEFAULT @0x86d30 and MovieSkip's slot 76 is not handled (@0x8697c), so it releases next frame either way
@@ -6221,7 +6263,7 @@ function execOp76({ op }) {
   return 0;
 }
 
-function execOp77({ operands, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp77({ operands, op }) {
   // [P4-C10] Case @0x8b35c, the caption plate: GetFuncByteToken(1) @0x8b368 (token byte 0 -> [+0xd6]), `strb 1,[r4,#0x328]`
   // @0x8b36c-0x8b370, SetTextBox([+0xd6], 2) @0x8b374-0x8b380, `str 5,[r4,#0x354]` @0x8b384-0x8b388, SetCurLineLength @0x8b390
   // (with the flag: the whole page at once), then `ldrb r5,[r4,#0x7c5]` @0x8b394: continue while skipping, a one-frame yield
@@ -6241,7 +6283,7 @@ function execOp77({ operands, op }) {
   return 0;
 }
 
-function execOp78({ operands, diag, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp78({ operands, diag, op }) {
   // Slot @0x8a1c8: metrics via getGraphics @0x97c1c, then
   // `SetTextBox(token0, 1)` — id is token byte 0. No
   // SetTextScript-level park (`b @0x8a008`) but TickMovie case 78 ->
@@ -6249,7 +6291,7 @@ function execOp78({ operands, diag, op }) {
   return this.showText4(op, operands, u8(operands[0]), 1, diag);
 }
 
-function execOp79({ operands, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp79({ operands, op }) {
   // Slot @0x8a078: line/paging params only (`[0x36a] := token1`,
   // `[0x368] := token0 != 0`, `[0x36c] := token1`) — shows no string.
   // TickMovie case 79 -> DEFAULT @0x86d30: exact one-frame yield.
@@ -6264,7 +6306,7 @@ function execOp79({ operands, op }) {
   return 0;
 }
 
-function execOp80({ entry, ins, operands, diag }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp80({ entry, ins, operands, diag }) {
   // @0x8b32c: THE SCENE TRANSITION (RoP2 op46 @0x3f084 /
   // RoP3 op61 @0x4af40 analogue — same deferred-`_mapToLoad` shape,
   // different number AND width: 2 token bytes -> `UM_ByteToInt16
@@ -6292,7 +6334,7 @@ function execOp80({ entry, ins, operands, diag }) {
   return 0;
 }
 
-function execOp81({ entry, ins, operands, diag, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp81({ entry, ins, operands, diag, op, g }) {
   // EventMgr::LoadShowTitle @0x81058 via case @0x8b314 (width 0:
   // no token read — the input is the scene-header entry-node cell
   // `[_cGVar+4]`, writer `Map::LoadSceneInfo @0xab48c`). `StopSkip
@@ -6331,7 +6373,7 @@ function execOp81({ entry, ins, operands, diag, op, g }) {
   return 0;
 }
 
-function execOp82({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp82({ operands, op, g }) {
   // `Camera::SetBlind(flag, arg) @0xa749c` via SetScreenEffect
   // slot @0x88380 (op 82 = 82+0, width 2; case @0x8b2fc yields the skip
   // flag, no StopSkip): `cmp r1,#1; movne/mov eq` normalizes u8(token0)
@@ -6362,7 +6404,7 @@ function execOp82({ operands, op, g }) {
   }
 }
 
-function execOp88({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp88({ operands, op, g }) {
   // SetScreenEffect slot @0x882f4 (op 88 = 82+6, width 1):
   // `Camera::SetMapReverse(flag = (u8(token0) == 1)) @0xa78c8` on the
   // camera object (`ldr r0,[r3,#0x98]`). Case @0x8b2e4 does
@@ -6384,7 +6426,7 @@ function execOp88({ operands, op, g }) {
   return 1;
 }
 
-function execOp89({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp89({ operands, op, g }) {
   // SetScreenEffect slot @0x882c8 (op 89 = 82+7, width 3):
   // `u8(token0) != 0` -> `Camera::SetEffCoverOut @0xa7e14` (@0x883ec)
   // else `Camera::SetEffCoverIn @0xa7d64` (@0x882f0), each (u8 token2,
@@ -6421,7 +6463,7 @@ function execOp89({ operands, op, g }) {
   }
 }
 
-function execOp90({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp90({ operands, op, g }) {
   // SetScreenEffect(op, stream) @0x87fec via @0x8b2e4,
   // `mov r5,#1` CONTINUE — the fire-and-forget arm (sibling @0x8b2fc
   // yields). TickMovie is never consulted for this op.
@@ -6438,7 +6480,7 @@ function execOp90({ operands, op, g }) {
   return 1;
 }
 
-function execOp108({ operands, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp108({ operands, op }) {
   // EventMgr::SetPlayBg @0x83558 via `EventMgr::SetParam1
   // @0x88708` (case @0x8b594: the 1-byte path @0x88758, then
   // `cmp r4,#0x6c; beq @0x88838`, which does `ldrsb r1,[evmgr+#0xd6]`
@@ -6462,7 +6504,7 @@ function execOp108({ operands, op }) {
   return 1;
 }
 
-function execOp109({ operands, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp109({ operands, op }) {
   // SoundMgr::PlaySound @0xc9574 via `EventMgr::SetParam1
   // @0x88708` (case @0x8b594: the 1-byte path @0x88758, then
   // `cmp r4,#0x6d; beq @0x8880c`: `ldrb r1,[evmgr+#0xd6]`,
@@ -6477,7 +6519,7 @@ function execOp109({ operands, op }) {
   return 1;
 }
 
-function execOp91({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp91({ operands, op, g }) {
   // @0x8b46c (width 3): StopSkip consume FIRST (`ldrb r3,
   // [evmgr+#0x7c5]; strbne r3=0` — fast-forward ends here, exactly as
   // the select ops' StopSkip), then `SetScreenEffect(91)` with the
@@ -6516,7 +6558,7 @@ function execOp91({ operands, op, g }) {
   return 0;
 }
 
-function execOp92({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp92({ operands, op, g }) {
   // SetScreenEffect slot @0x8823c (op 92 = 82+10, width 2):
   // `Camera::SetEffFlash(u8(token0), s8(token1)) @0xa7554` on the
   // camera object (`ldr r0,[r3,#0x98]`). Case @0x8b2fc yields the skip
@@ -6540,7 +6582,7 @@ function execOp92({ operands, op, g }) {
   return 0;
 }
 
-function execOp93({ operands, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp93({ operands, op }) {
   // @0x8b440 (width 1): `GetFuncByteToken(1) @0x874a4`,
   // `cmp #1; beq @0x8b9c4`. Token==1 arm: StopSkip @0x7e72c +
   // `EventMgr::LoadFocusLine @0x810b4` ([evmgr+#0x2ce] := 0 @0x810d0).
@@ -6561,7 +6603,7 @@ function execOp93({ operands, op }) {
   return 0;
 }
 
-function execOp94({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp94({ operands, op, g }) {
   // SetScreenEffect slot k=12 @0x88220 (op 94 = 82+12,
   // width 1; case @0x8b2fc: `mov r1,r6; bl SetScreenEffect @0x87fec`,
   // yield the skip flag; NO StopSkip on this slot): `ldrb
@@ -6595,7 +6637,7 @@ function execOp94({ operands, op, g }) {
   return 0;
 }
 
-function execOp95({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp95({ operands, op, g }) {
   // Screen-effect tail (SetScreenEffect slot k=13 @0x88208,
   // op 95 = 82+13, width 2; case @0x8b2fc: shared token fetch
   // `SetScreenEffectToken @0x87f50` (`mov r1,#2 @0x87fc0`, slot word
@@ -6633,7 +6675,7 @@ function execOp95({ operands, op, g }) {
   return 0;
 }
 
-function execOp97({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp97({ operands, op, g }) {
   // `EventMgr::SetPTone @0x7de60` via slot @0x88070 (op 97 =
   // 82+15, width 8; case @0x8b2fc, pinned) after the shared
   // `SetScreenEffectToken @0x87f50` fetch. Tokens: flag r1 =
@@ -6684,7 +6726,7 @@ function execOp97({ operands, op, g }) {
   return 0;
 }
 
-function execOp101({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp101({ operands, op, g }) {
   // SetScreenEffect slot @0x8811c (op 101 = 82+19, width 1):
   // `Camera::SetEffShake(u8(token0)) @0xa81f8` on the camera object.
   // Same @0x8b2fc skip-flag epilogue and @0x87194 IsEffOn park
@@ -6708,7 +6750,7 @@ function execOp101({ operands, op, g }) {
   return 0;
 }
 
-function execOp102({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp102({ operands, op, g }) {
   // `Camera::SetEffShakeMove @0xa75a8` via SetScreenEffect
   // slot k=20 @0x880fc (op 102 = 82+20, width 2; case @0x8b2fc yields
   // the skip flag, no StopSkip): `ldrb r1 = u8(t0), r2 = u8(t1)`,
@@ -6735,7 +6777,7 @@ function execOp102({ operands, op, g }) {
   return 0;
 }
 
-function execOp103({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp103({ operands, op, g }) {
   // `Camera::SetToneAlpha @0xa76c8` via token slot k=21
   // @0x87fb8 (`mov r1,#8`, width 8): flag = (u8t0 == 1), int32 =
   // UM_ByteToInt32(t1..t4) @0xd2778, s8t5/s8t6/s8t7, camera object
@@ -6777,11 +6819,11 @@ function execOp103({ operands, op, g }) {
   return 0;
 }
 
-function execOp104_105_106_107({ entry, ins, operands, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp104_105_106_107({ entry, ins, operands, op }) {
   return this.runSelect4(entry, ins, op, operands);
 }
 
-function execOp110({ entry, ins, operands, diag, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp110({ entry, ins, operands, diag, op, g }) {
   // SetSwitch number 0x6e -> @0x87e30 (case @0x8b3fc, width 3:
   // `mov r1,#3; bl GetFuncByteToken @0x874a4` from the @0x87cf8 tier
   // fetch). Operands [op0, op1, op2]: the switch id is s8(op1)
@@ -6864,7 +6906,7 @@ function execOp110({ entry, ins, operands, diag, op, g }) {
   return 0;
 }
 
-function execOp111({ entry, ins, operands, diag, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp111({ entry, ins, operands, diag, g }) {
   // SetSwitch number 0x6f -> @0x87e9c (`SetSwitchEndOn(u8 id)`
   // -> auto-quicksave tail; 124 sites with ending-id-domain operands),
   // case @0x8b770, `mov r5,#0` yield; TickMovie case 111 -> DEFAULT
@@ -6921,7 +6963,7 @@ function execOp111({ entry, ins, operands, diag, g }) {
   return 0;
 }
 
-function execOp112({ entry, ins, operands, diag, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp112({ entry, ins, operands, diag, op, g }) {
   // SetSwitch number 0x70 (case @0x8b4c8, width 3: `mov r2,r5;
   // mov r0,r4; mov r1,r6; bl SetSwitch @0x87b00`, then `mov r5,#1`
   // CONTINUE — TickMovie is never consulted, and case 112 -> DEFAULT
@@ -6977,7 +7019,7 @@ function execOp112({ entry, ins, operands, diag, op, g }) {
   return 1;
 }
 
-function execOp113({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp113({ operands, op, g }) {
   // Lone save-flag store (case @0x8b494, width 1:
   // `GetFuncByteToken(1) @0x874a4`, `gd+0x187E := u8(token0)` via
   // `mov r3,#0x1840 + add #0x3e @0x8b4ac-b4`, `mov r5,#0`
@@ -7000,7 +7042,7 @@ function execOp113({ operands, op, g }) {
   return 0;
 }
 
-function execOp114({ entry, ins, operands, diag, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp114({ entry, ins, operands, diag, op, g }) {
   // Keyword write + popup (`SetSwitch` number 0x72 via the
   // shared trampoline case @0x8b3fc, width 3 — same prologue/
   // epilogue as op110: `mov r1,r6; bl SetSwitch @0x87b00`, then
@@ -7072,7 +7114,7 @@ function execOp114({ entry, ins, operands, diag, op, g }) {
   return 0;
 }
 
-function execOp115({ operands, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp115({ operands, op }) {
   // SetSwitch number 0x73 -> tier-1 @0x87d04 (case @0x8b4e0,
   // width 1: `mov r1,#0x73; bl SetSwitch @0x87b00`, 1 token byte) ->
   // tier-2 slot 75 @0x87c94 -> worker @0x87df8: id = u8 operand,
@@ -7094,7 +7136,7 @@ function execOp115({ operands, op }) {
   return 0;
 }
 
-function execOp116({ entry, ins, operands, diag, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp116({ entry, ins, operands, diag, op, g }) {
   // SetSwitch number 0x74 -> `GameData::SetParamValue @0x92ef8`
   // (case @0x8b770, width 2: the @0x87b50 tier fetch, tier-2 slot
   // 0x4c `@0x87c98` -> worker `@0x87e14`: `ldrsb r2=[t1], ldrsb
@@ -7149,7 +7191,7 @@ function execOp116({ entry, ins, operands, diag, op, g }) {
   return 0;
 }
 
-function execOp117({ entry, ins, operands, diag, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp117({ entry, ins, operands, diag, op, g }) {
   // SetSwitch number 0x75 -> worker @0x87d10 (case @0x8b3fc,
   // width 2: the @0x87b50 tier fetch, tier-2 slot 0x4d `@0x87c9c`).
   // Operands [t0, t1]: `cur = s8(GetSwitchProfile(gd+0x2ce, s8(t1))
@@ -7210,7 +7252,7 @@ function execOp117({ entry, ins, operands, diag, op, g }) {
   return 0;
 }
 
-function execOp118({ entry, ins, operands, diag, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp118({ entry, ins, operands, diag, op, g }) {
   // SetSwitch number 0x76 -> worker @0x87ee8 (case @0x8b4c8,
   // width 3: tier-1 @0x87cf8 fetch, tier-2 slot 0x4e @0x87ca0).
   // Operands [t0, t1, t2]: index = u8(t1) + (u8(t0)<<2)
@@ -7244,7 +7286,7 @@ function execOp118({ entry, ins, operands, diag, op, g }) {
   return 1;
 }
 
-function execOp120({ entry, ins, operands, diag, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp120({ entry, ins, operands, diag, op, g }) {
   // SetSwitch number 0x78 -> @0x87cac (case @0x8b770,
   // width 4, NO tier-2: the arm reads 4 bytes and tails straight to
   // `GameData::SetTimeLineData @0x90fa4` (+ its `SetTimeLineSelect
@@ -7290,7 +7332,7 @@ function execOp120({ entry, ins, operands, diag, op, g }) {
   return 0;
 }
 
-function execOp119({ operands, op, g }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOp119({ operands, op, g }) {
   // `GameData::SetSwitchSitu @0x93620` via case `@0x8b12c`
   // (width 2: `[id u8, flag u8]`; `ldrb id=[+0xD6]`, `ldrsb
   // flag=[+0xD7]`, `bl @0x93620`). Guard `(u8(id)<<16) <= 0x3b0000`
@@ -7335,7 +7377,7 @@ function execOp119({ operands, op, g }) {
   return 0;
 }
 
-function execOpDefault({ entry, ins, diag, op }) {
+/** @this {any} @param {any} ctx @returns {any} */ function execOpDefault({ entry, ins, diag, op }) {
   // [rop4-parity-vm] EventMgr::onFunction DEFAULT arm @0x8b000 (`cmp r6,#0x78 @0x8ae08`
   // + `addls pc,pc,r6,lsl #2 @0x8ae0c` + `b 0x8b000 @0x8ae10`): the opcode is the
   // sign-extended script byte (Interpreter::doScript @0xa01b0 `lsl r8,r0,#24` ...

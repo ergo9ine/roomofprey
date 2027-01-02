@@ -1,5 +1,6 @@
+// @ts-check
 /**
- * The ported pack-4 frames by frame id (GameImpl::CreateFrame jump table @0x97fb0, ids as in framehost.js `FRAME`). Frames that are
+ * The ported pack-4 frames by frame id (GameImpl::CreateFrame jump table 0x97fb0, ids as in framehost.js `FRAME`). Frames that are
  * not ported are absent: the frame host throws when one is requested (a retired online screen, or a frame another module owns).
  */
 import { createMenuFrame } from './menu.js';

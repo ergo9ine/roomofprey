@@ -1,3 +1,4 @@
+// @ts-check
 /** Pack-4 boot initialisation: staged JSON load, audio host, option row,
  *  session construction and canvas mount for `boot.js`. */
 
@@ -14,6 +15,7 @@ import { setNativeMxFont, getNativeMxFont } from '../render/nativefont.js';
 import { createMxFont } from '../render/mxtext.js';
 import { Rop4Renderer, getRop4RendererForCanvas } from '../render/index.js';
 
+/** @param {any} ctx @returns {Promise<any>} */
 export async function loadBootJsonSet(ctx) {
   const fetchJson = ctx.fetchJson;
   const [scenarioJson, mapsJson, contentJson, audioJson, textbanksJson, manifestJson, fontMxJson] = await Promise.all([
@@ -38,13 +40,14 @@ export async function loadBootJsonSet(ctx) {
   ctx.scenario = loadRoP4Scenario(scenarioJson);
 }
 
+/** @param {any} ctx @returns {any} */
 export function initAudioHost(ctx) {
   const audioSrcByRecord = new Map();
   for (const entry of ctx.manifestJson?.audio ?? []) {
     if (entry?.name && entry?.src) audioSrcByRecord.set(entry.name, resolveAssetSrc(entry.src, ctx.siteBase));
   }
   ctx.audioSrcByRecord = audioSrcByRecord;
-  ctx.audioSrcForTrack = (track) => {
+  ctx.audioSrcForTrack = /** @param {any} track @returns {any} */ (track) => {
     const byManifest = track?.record ? audioSrcByRecord.get(track.record) : null;
     if (byManifest) return byManifest;
     const hash = track?.vfs?.hash;
@@ -56,14 +59,16 @@ export function initAudioHost(ctx) {
   const stagedAudioTracks = Array.isArray(ctx.audioJson?.tracks) ? ctx.audioJson.tracks : [];
   ctx.stagedAudioTracks = stagedAudioTracks;
   ctx.audioFirstSrc = stagedAudioTracks.length > 0 ? ctx.audioSrcForTrack(stagedAudioTracks[0]) : null;
-  ctx.audioHost = createRoP4AudioHost({ tracks: stagedAudioTracks, srcFor: ctx.audioSrcForTrack });
+  ctx.audioHost = createRoP4AudioHost(/** @type {any} */ ({ tracks: stagedAudioTracks, srcFor: ctx.audioSrcForTrack }));
 }
 
+/** @param {any} ctx @returns {any} */
 export function feedOptionBytesToAudio(ctx) {
   const { bgm, sfx } = rop4AudioBytesFromOptions(ctx.optionBytes);
   ctx.audioHost.setOptionBytes({ bgm, sfx });
 }
 
+/** @param {any} ctx @param {any} row @param {any} via @returns {any} */
 export function applyOptionRow(ctx, row, via) {
   ctx.optionBytes = sanitizeRoP4Options(row);
   ctx.optionsVia = via;
@@ -71,6 +76,7 @@ export function applyOptionRow(ctx, row, via) {
   return [...ctx.optionBytes];
 }
 
+/** @param {any} ctx @param {any} store @returns {any} */
 export function applyStoredOptionsToAudio(ctx, store) {
   let prof = null;
   try {
@@ -86,6 +92,7 @@ export function applyStoredOptionsToAudio(ctx, store) {
   return { via: 'profile', applied: true };
 }
 
+/** @param {any} ctx @returns {any} */
 export function initOptionRow(ctx) {
   ctx.optionBytes = [...ROP4_OPTION_DEFAULTS];
   ctx.optionsVia = 'default';
@@ -96,13 +103,15 @@ export function initOptionRow(ctx) {
   } catch { /* expected: defaults stand — a fresh device plays everything */ }
 }
 
+/** @param {any} vibrate @param {any} getOptions @returns {any} */
 function makeBootVibrateHook(vibrate, getOptions) {
   if (typeof vibrate !== 'function') return undefined;
-  return (ms) => {
+  return /** @param {any} ms @returns {any} */ (ms) => {
     if ((getOptions()[3] | 0) !== 0) vibrate(ms);
   };
 }
 
+/** @param {any} vmMaps @param {any} vibrate @param {any} getOptions @param {any} patchPolicy @returns {any} */
 export function makeBootSession(vmMaps, vibrate, getOptions, patchPolicy = null) {
   return new RoP4GameSession({
     maps: vmMaps,
@@ -115,6 +124,7 @@ export function makeBootSession(vmMaps, vibrate, getOptions, patchPolicy = null)
   });
 }
 
+/** @param {any} ctx @param {any} renderer @returns {any} */
 export function bindRenderer(ctx, renderer = null) {
   if (renderer) {
     ctx.renderer = renderer;
@@ -128,6 +138,7 @@ export function bindRenderer(ctx, renderer = null) {
   return ctx.renderer;
 }
 
+/** @param {any} ctx @returns {any} */
 export function bindCanvas2d(ctx) {
   try {
     ctx.ctx2d = typeof ctx.canvas.getContext === 'function' ? ctx.canvas.getContext('2d') : null;

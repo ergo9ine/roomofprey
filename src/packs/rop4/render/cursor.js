@@ -1,8 +1,9 @@
-/** RoP4 cursor sprite paint (D2): the DRAWN cursor, per `DrawCursor @0x5e7d8`.
+// @ts-check
+/* RoP4 cursor sprite paint (D2): the DRAWN cursor, per `DrawCursor 0x5e7d8`.
  *
- *  The native draws the cursor every map frame: `Map::DrawMap @0xaa70c` ->
- *  `DrawEffect @0x5e6a0` -> `DrawCursor @0x5e7d8`, skipped when
- *  `[cursor+0x24] == 0` (`@0x5e7f4`). The frame/art select comes from the
+ *  The native draws the cursor every map frame: `Map::DrawMap 0xaa70c` ->
+ *  `DrawEffect 0x5e6a0` -> `DrawCursor 0x5e7d8`, skipped when
+ *  `[cursor+0x24] == 0` (`0x5e7f4`). The frame/art select comes from the
  *  LIVE cursor state bytes `+0x14/+0x15/+0x16/+0x28` plus `disp
  *  +0xb8/+0xb9` — data-driven, and the decode found NO image-id immediate
  *  on the path, so this module NEVER bakes one: art resolves BY NAME
@@ -13,12 +14,12 @@
  *  at the cursor, exactly like the gated native draw).
  *
  *  Position: the cell is the committed cursor slop geometry — `X =
- *  cursorX-8` (`sub r2,r1,#8 @0x5e64c`), `Y = cursorY-12` (`@0x5e65c`),
- *  W = 18 (`mov r0,#0x12 @0x5e670`), H = 22 (`mov r0,#0x16 @0x5e678`) —
+ *  cursorX-8` (`sub r2,r1,#8 0x5e64c`), `Y = cursorY-12` (`0x5e65c`),
+ *  W = 18 (`mov r0,#0x12 0x5e670`), H = 22 (`mov r0,#0x16 0x5e678`) —
  *  placed at the display origin read LIVE (`disp = [glob+0x98]` halves via
  *  the `readRoP4DisplayLive`/`displayHalves` protocol in
  *  `./effect-sprites.js`; origin d2/d4, zero-scroll funnel precedent
- *  @0xa9f10-0xa9f24). Delta is 1:1 with no scale, so cursor world px land
+ *  0xa9f10-0xa9f24). Delta is 1:1 with no scale, so cursor world px land
  *  at display px; no dimension literal lives in this module.
  *
  *  No game-layer import (the scene.js precedent), no DOM, no images, no VM.
@@ -26,10 +27,10 @@
  */
 import { readRoP4DisplayLive, displayHalves } from './layout-helpers.js';
 
-/** Paint-plan format tag (fixtures pin this). */
+/* Paint-plan format tag (fixtures pin this). */
 export const ROP4_CURSOR_PAINT_FORMAT = 'roomofprey4-cursor-paint-v1';
 
-/** Draw-path addresses (ids, never pixels). */
+/* Draw-path addresses (ids, never pixels). */
 export const ROP4_CURSOR_DRAW = Object.freeze({
   draw: '@0x5e7d8',
   via: '@0x5e6a0',
@@ -37,12 +38,12 @@ export const ROP4_CURSOR_DRAW = Object.freeze({
   skipGate: '@0x5e7f4',
 });
 
-/** Cell immediates (`GetCursorCol* @0x5e648/0x5e65c/0x5e670/0x5e678`).
+/* Cell immediates (`GetCursorCol* 0x5e648/0x5e65c/0x5e670/0x5e678`).
  *  Pinned equal to `CURSOR_COL_ROP4` (game layer) by
  *  `tests/rop4-cursor-build.test.js` so the two halves cannot drift. */
 export const ROP4_CURSOR_COL = Object.freeze({ dx: -8, dy: -12, w: 18, h: 22 });
 
-/** Art-select cells (`DrawCursor @0x5e7d8` reads these; no image-id
+/* Art-select cells (`DrawCursor 0x5e7d8` reads these; no image-id
  *  immediate exists anywhere on the path — DEVICE-DERIVED/RUNTIME class). */
 export const ROP4_CURSOR_ART_CELLS = Object.freeze({
   state: Object.freeze(['+0x14', '+0x15', '+0x16', '+0x28']),
@@ -50,8 +51,8 @@ export const ROP4_CURSOR_ART_CELLS = Object.freeze({
   gate: '+0x24',
 });
 
-/** The unstaged-art fail-closed name for THIS overlay plan only. The native
- *  cursor lane itself is resolved: `Cursor::LoadRes @0x60508` binds def
+/* The unstaged-art fail-closed name for THIS overlay plan only. The native
+ *  cursor lane itself is resolved: `Cursor::LoadRes 0x60508` binds def
  *  1879/1880/1881 over img 1876/1877/1878 and the room frame draws them via
  *  cursordraw.js + cursorframe4.js (ARM-parity pinned, real pixels —
  *  tests/rop4-secondpass-pins.test.js). This legacy name-keyed plan remains
@@ -59,16 +60,23 @@ export const ROP4_CURSOR_ART_CELLS = Object.freeze({
  *  the requested name. */
 export const ROP4_UNKNOWN_CURSOR_ART = 'UNKNOWN-cursor-art (DrawCursor @0x5e7d8 picks frame/art from live cursor bytes +0x14/+0x15/+0x16/+0x28 and disp +0xb8/+0xb9; no image-id immediate exists on THIS overlay path — the native lane is Cursor::LoadRes @0x60508 def1879-1881/img1876-1878 via cursordraw.js; resolve by name against the host staged table, never bake an id)';
 
+/**
+ * @param {any} value
+ * @param {any} what
+ */
 function needInt(value, what) {
   if (!Number.isInteger(value)) throw new TypeError(`rop4 cursor paint: ${what} needs an integer, got ${String(value)}`);
   return value;
 }
 
-/**
+/*
  * Name for the art record the state bytes select: `+0x14` (mot) and `+0x15`
  * (sub) key the sprite, `+0x16` (frame) keys the cell within it. Purely a
  * NAME — resolution against `stagedArt` decides painted pixels; the ProcCursor
- * gate (`[cursor+0x14] == 2`, @0x5f418) is state, not an id.
+ * gate (`[cursor+0x14] == 2`, 0x5f418) is state, not an id.
+ */
+/**
+ * @param {any} art
  */
 export function cursorArtRecordName4(art = {}) {
   const mot = needInt(art.s14 ?? 0, 'cursor +0x14 (art mot)');
@@ -80,15 +88,12 @@ export function cursorArtRecordName4(art = {}) {
 /**
  * Build the per-frame cursor paint plan.
  *
- * @param {object} args
- * @param {{x:number,y:number}} args.cursor  session cursor cells (+0xc/+0xe)
- * @param {number} [args.drawGate=1]        [+0x24]: 0 skips the draw @0x5e7f4
- * @param {object} [args.art]               {s14,s15,s16,s28} runtime select bytes
- * @param {number} [args.displayW/H|canvasW/H|fallbackW/H] LIVE view size
- * @param {number} [args.originX/originY]   display halves d2/d4 (0 on the
- *   host paint path; the caller reads them live, never bakes)
- * @param {object} [args.stagedArt]         host-staged `{name: assetRecord}`
- *   table; an absent name fails closed (zero pixel calls)
+ * @param {any} cursor session cursor cells (+0xc/+0xe); the remaining
+ *   destructured fields are `drawGate` ([+0x24]: 0 skips the draw 0x5e7f4),
+ *   `art` (runtime select bytes {s14,s15,s16,s28}), `stagedArt` (host-staged
+ *   `{name: assetRecord}` table; an absent name fails closed), `originX` /
+ *   `originY` (display halves d2/d4, read live, never baked), and the
+ *   `live` rest (displayW/canvasW/fallback halves, LIVE view size).
  */
 export function buildRoP4CursorPaint4({ cursor, drawGate = 1, art = {}, stagedArt = {}, originX = 0, originY = 0, ...live } = {}) {
   if (!cursor || !Number.isFinite(cursor.x) || !Number.isFinite(cursor.y)) {
@@ -128,10 +133,14 @@ export function buildRoP4CursorPaint4({ cursor, drawGate = 1, art = {}, stagedAr
   });
 }
 
-/**
+/*
  * Execute a plan against a 2d context. Zero-context-safe and never throws on
  * unstaged art: an unstaged record paints NOTHING (fail-closed; no invented
  * pixels — host chrome overlays stay a host decision). Returns the plan.
+ */
+/**
+ * @param {any} ctx
+ * @param {any} plan
  */
 export function paintRoP4Cursor(ctx, plan) {
   if (!plan || !Array.isArray(plan.pixelCalls)) {

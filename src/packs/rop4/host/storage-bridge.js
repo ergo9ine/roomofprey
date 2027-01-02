@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack 4 storage bridge: the save/profile/options transport over
  * `ports.storage`, the three-slot writer, and the QuickSave frame host
@@ -29,12 +30,13 @@ export function createRop4StorageBridge(host) {
   installQuickSaveFrame(host);
 }
 
+/** @param {any} host @returns {any} */
 function installStorageCore(host) {
   host.storageOf = () => {
     try { return host.ports.storage ?? null; } catch { return null; }
   };
 
-  host.publishSave = (key, value) => {
+  host.publishSave = /** @param {any} key @param {any} value @returns {any} */ (key, value) => {
     try {
       if (value === null || value === undefined) delete host.canvas.dataset[key];
       else host.canvas.dataset[key] = String(value);
@@ -50,33 +52,33 @@ function installStorageCore(host) {
     } catch { return false; }
   };
 
-  host.slotHasSave = (slot) => {
+  host.slotHasSave = /** @param {any} slot @returns {any} */ (slot) => {
     const storage = host.storageOf();
     if (!storage) return false;
     try { return hasRoP4SlotSave(storage, { slot }); } catch { return false; }
   };
 
-  host.saveCostumeRecords = (boot) => performSaveGroup(host, host.storageOf(), (store) => {
+  host.saveCostumeRecords = /** @param {any} boot @returns {any} */ (boot) => performSaveGroup(host, host.storageOf(), /** @param {any} store @returns {any} */ (store) => {
     if (!boot?.saveCostume(store)) throw new Error('rop4 saves: costume refused');
     if (!host.rop4Boot && !boot.saveProfile(store)) throw new Error('rop4 saves: profile refused');
   });
 
   // SelSaveSlotFrame::DoSaveSlot @0xc8160 / QuickSave::ProcessSave @0xc5ee0-@0xc5f0c.
-  host.doSaveSlot = (slot, { onQuit: onQuitOverride = null, mode = 1, onPerformed = null } = {}) => {
+  host.doSaveSlot = /** @param {any} slot @param {any} _ @returns {any} */ (slot, { onQuit: onQuitOverride = null, mode = 1, onPerformed = null } = {}) => {
     const storage = host.storageOf();
     if (!host.rop4Boot) return false;
     void host.quickSaveBegin({
       mode,
       slot,
       perform: () => {
-        const ok = performSaveGroup(host, storage, (store, publish) => {
+        const ok = performSaveGroup(host, storage, /** @param {any} store @param {any} publish @returns {any} */ (store, publish) => {
           if (!hasRoP4FirstSave(store) && !markRoP4FirstSave(store)) throw new Error('rop4 saves: marker refused');
           saveRoP4Slot(store, host.rop4Boot.session, { slot, publish });
           saveKGame(host, store, slot, publish);
           if (!host.rop4Boot.saveProfile(store)) throw new Error('rop4 saves: profile refused');
           if (!host.rop4Boot.saveCostume(store)) throw new Error('rop4 saves: costume refused');
           if (mode === 1 && store.getItem(rop4SlotEventKey(host.playSlot))
-              && !copyRoP4SlotEvent(store, { from: host.playSlot, to: slot })) {
+              && !copyRoP4SlotEvent(store, /** @type {any} */ ({ from: host.playSlot, to: slot }))) {
             throw new Error('rop4 saves: event copy refused');
           }
         });
@@ -102,19 +104,21 @@ function installStorageCore(host) {
 
 }
 
+/** @param {any} host @param {any} store @param {any} slot @param {any} publish @returns {any} */
 function saveKGame(host, store, slot, publish) {
   if (!saveRoP4KGame(store, host.rop4Boot.session.kgame4Record(), { slot, publish })) {
     throw new Error('rop4 saves: K record refused');
   }
 }
 
+/** @param {any} host @param {any} storage @param {any} prepare @returns {any} */
 function performSaveGroup(host, storage, prepare) {
   const updates = new Map();
   try {
-    writeRoP4SaveGroup(storage, (store) => prepare(store, (key, value) => updates.set(key, value)));
+    writeRoP4SaveGroup(storage, /** @param {any} store @returns {any} */ (store) => prepare(store, /** @param {any} key @param {any} value @returns {any} */ (key, value) => updates.set(key, value)));
   } catch (error) {
     for (const key of ['rop4SaveStored', 'rop4KGameStored', 'rop4SlotEventStored']) host.publishSave(key, null);
-    host.publishSave('rop4SaveError', String(error?.message ?? error).slice(0, 300));
+    host.publishSave('rop4SaveError', String((/** @type {any} */ (error))?.message ?? error).slice(0, 300));
     return false;
   }
   for (const [key, value] of updates) host.publishSave(key, value);
@@ -154,6 +158,7 @@ function captureSaveCounterBump(session) {
   };
 }
 
+/** @param {any} host @returns {any} */
 function installOptions(host) {
   host.optionsRead = () => {
     if (host.optionsBytes) return [...host.optionsBytes];
@@ -176,7 +181,7 @@ function installOptions(host) {
     return [...host.optionsBytes];
   };
 
-  host.optionsWrite = (next) => {
+  host.optionsWrite = /** @param {any} next @returns {any} */ (next) => {
     host.optionsBytes = [...next];
     try {
       if (host.rop4Boot) {
@@ -196,13 +201,14 @@ function installOptions(host) {
       }
       saveRoP4Profile(storage, { endings, options: [...host.optionsBytes] });
     } catch (error) {
-      host.publishSave('rop4OptionsError', String(error?.message ?? error).slice(0, 300));
+      host.publishSave('rop4OptionsError', String((/** @type {any} */ (error))?.message ?? error).slice(0, 300));
     }
   };
 
 }
 
 /** [P4-G02] The popup line for a QuickSave machine snapshot (native t_ko strings by phase). */
+/** @param {any} mode @param {any} m @returns {any} */
 function quickSaveMessageText(mode, m) {
   if (m.msgId === 21) return '저장 불가능';
   if (m.state >= 3) {
@@ -210,7 +216,7 @@ function quickSaveMessageText(mode, m) {
       18: '1번 슬롯 저장 완료', 19: '2번 슬롯 저장 완료', 20: '3번 슬롯 저장 완료',
       23: '저장 완료', 76: '컬렉션 저장 완료', 27: '상태 저장 완료', 25: '시간제한 설정 완료',
     };
-    return done[m.msgId] ?? '저장되었습니다';
+    return (/** @type {any} */ (done))[m.msgId] ?? '저장되었습니다';
   }
   if (mode === 3) return '컬렉션 저장 중';
   if (mode === 4) return '상태 저장 중';
@@ -219,6 +225,7 @@ function quickSaveMessageText(mode, m) {
 }
 
 /** [P4-G02] The save spinner (the first `df2136_0` action's frame cycle, driven by the machine anim counter). */
+/** @param {any} ctx @param {any} cx @param {any} cy @param {any} anim @param {any} done @returns {any} */
 function paintQuickSaveSpinner(ctx, cx, cy, anim, done) {
   if (done) {
     ctx.fillStyle = '#ffffff';
@@ -257,11 +264,13 @@ function paintQuickSaveCanvas(host, q, m) {
   } catch { /* expected: the QuickSave paint is best-effort chrome */ }
 }
 
+/** @param {any} host @returns {any} */
 function quickSaveCanvasCtx(host) {
   const ctx = host.canvasCtx?.() ?? null;
   return ctx && typeof ctx.fillRect === 'function' ? ctx : null;
 }
 
+/** @param {any} ctx @param {any} q @param {any} w @param {any} h @returns {any} */
 function restoreQuickSaveSnap(ctx, q, w, h) {
   const snap = q?.snap;
   if (snap && snap.width === w && snap.height === h && typeof ctx.putImageData === 'function') {
@@ -269,6 +278,7 @@ function restoreQuickSaveSnap(ctx, q, w, h) {
   }
 }
 
+/** @param {any} ctx @param {any} w @param {any} h @param {any} m @returns {any} */
 function paintQuickSaveBox(ctx, w, h, m) {
   const boxW = Math.min(320, w);
   const boxH = Math.min(84, h);
@@ -285,15 +295,17 @@ function paintQuickSaveBox(ctx, w, h, m) {
   return { x: bx + 48, y: by + (boxH >> 1) - 5 };
 }
 
+/** @param {any} ctx @param {any} q @param {any} m @param {any} at @returns {any} */
 function paintQuickSaveText(ctx, q, m, at) {
   try {
-    paintNativeMetricsRun(ctx, quickSaveMessageText(q.mode, m), { x: at.x, y: at.y, top: true, color: 0xffffff });
+    paintNativeMetricsRun(ctx, quickSaveMessageText(q.mode, m), /** @type {any} */ ({ x: at.x, y: at.y, top: true, color: 0xffffff }));
   } catch {
     ctx.fillStyle = '#ffffff';
     ctx.fillText?.(quickSaveMessageText(q.mode, m), at.x, at.y + 9);
   }
 }
 
+/** @param {any} host @param {any} q @param {any} m @returns {any} */
 function paintQuickSaveFb(host, q, m) {
   if (q?.snap instanceof Uint16Array && host.renderer.hasSnapshot('quicksave')) {
     host.renderer.restoreSnapshot('quicksave');
@@ -307,6 +319,7 @@ function paintQuickSaveFb(host, q, m) {
   }
 }
 
+/** @param {any} host @returns {any} */
 function captureQuickSaveSnap(host) {
   try {
     if (host.renderer) return host.renderer.captureSnapshot('quicksave');
@@ -316,11 +329,12 @@ function captureQuickSaveSnap(host) {
   } catch { return null; }
 }
 
+/** @param {any} host @returns {any} */
 function installQuickSaveOpen(host) {
   host.quickSaveFrames = async () => {
     if (host.quickSaveDef === null) {
       try {
-        const { def } = await loadRoP4SpriteDef((p) => host.fetchJson(String(p).replace(/^\/assets4\//, '')), 'df2136_0');
+        const { def } = await loadRoP4SpriteDef(/** @param {any} p @returns {any} */ (p) => host.fetchJson(String(p).replace(/^\/assets4\//, '')), 'df2136_0');
         host.quickSaveDef = { 1: def.actions[1].subs[0].seqCount - 1, 2: def.actions[2].subs[0].seqCount - 1 };
       } catch {
         host.quickSaveDef = {};
@@ -329,16 +343,16 @@ function installQuickSaveOpen(host) {
     return host.quickSaveDef;
   };
 
-  host.quickSavePerform = (mode) => {
+  host.quickSavePerform = /** @param {any} mode @returns {any} */ (mode) => {
     const session = host.rop4Boot.session;
     if (mode === 5) {
-      return performSaveGroup(host, host.storageOf(), (store, publish) => {
+      return performSaveGroup(host, host.storageOf(), /** @param {any} store @param {any} publish @returns {any} */ (store, publish) => {
         saveRoP4SlotEvent(store, session.exportRoP4SlotEvent(), { slot: host.playSlot, publish });
       });
     } else if (mode === 2) {
       const storage = host.storageOf();
       const ending = session.quickSave4?.endingId;
-      const ok = performSaveGroup(host, storage, (staged, publish) => {
+      const ok = performSaveGroup(host, storage, /** @param {any} staged @param {any} publish @returns {any} */ (staged, publish) => {
         if (!host.rop4Boot.saveProfile(staged)) throw new Error('rop4 saves: profile refused');
         saveKGame(host, staged, host.playSlot, publish);
       });
@@ -355,7 +369,7 @@ function installQuickSaveOpen(host) {
     return true; // mode 6 reads the saved event on exit
   };
 
-  host.quickSaveBegin = async ({ mode, slot = host.playSlot, perform, onQuit, onPerformed }) => {
+  host.quickSaveBegin = /** @param {any} _ @returns {Promise<any>} */ async ({ mode, slot = host.playSlot, perform, onQuit, onPerformed }) => {
     if (!host.gate.isCurrent(host.token) || host.rop4QuickSave !== null || !host.rop4Boot) return;
     const frames = await host.quickSaveFrames();
     if (!host.gate.isCurrent(host.token) || host.rop4QuickSave !== null) return;
@@ -383,7 +397,7 @@ function installQuickSaveOpen(host) {
       // by the inner perform's profile write. The observer call sits outside
       // the try, so a throwing observer can never reverse a settled outcome.
       const innerPerform = typeof perform === 'function' ? perform : () => undefined;
-      perform = (machine) => {
+      perform = /** @param {any} machine @returns {any} */ (machine) => {
         const rollback = deferBump ? captureSaveCounterBump(session) : null;
         let ok;
         try {
@@ -403,7 +417,7 @@ function installQuickSaveOpen(host) {
     const snap = captureQuickSaveSnap(host);
     host.rop4QuickSave = {
       mode, snap, onQuit,
-      machine: createRoP4QuickSave({ mode, optAnim, noSave, slot, maxFrames: frames, perform }),
+      machine: createRoP4QuickSave(/** @type {any} */ ({ mode, optAnim, noSave, slot, maxFrames: frames, perform })),
     };
     host.canvas.dataset.rop4QuickSave = `${mode}:open`;
     host.pumpEnsure();
@@ -411,6 +425,7 @@ function installQuickSaveOpen(host) {
 
 }
 
+/** @param {any} host @returns {any} */
 function installQuickSaveFrame(host) {
   host.quickSaveMount = async () => {
     const session = host.rop4Boot?.session;
@@ -451,7 +466,7 @@ function installQuickSaveFrame(host) {
     paintQuickSaveCanvas(host, q, m); // [P4-G02] real pixels, not just the dataset line
   };
 
-  host.normalSaveFree = (mode) => { host.frontMount?.hud?.frame?.normalSaveFree(mode); };
+  host.normalSaveFree = /** @param {any} mode @returns {any} */ (mode) => { host.frontMount?.hud?.frame?.normalSaveFree(mode); };
 
   host.quickSaveQuit = async () => {
     const q = host.rop4QuickSave;
@@ -481,7 +496,7 @@ function installQuickSaveFrame(host) {
     return 'release';
   };
 
-  host.quickSaveRelease = (kind) => {
+  host.quickSaveRelease = /** @param {any} kind @returns {any} */ (kind) => {
     const q = host.rop4QuickSave;
     if (q === null) return false;
     if (kind !== 'key') { host.quickSaveTouch(); return true; }
@@ -503,7 +518,7 @@ export function restoreRop4Slot(host, slot) {
   }
   const stored = peeked.envelope.checkpoint;
   enterGameFromSave({
-    paramBytes: stored.paramBytes4.map((v) => v & 0xff),
+    paramBytes: stored.paramBytes4.map(/** @param {any} v @returns {any} */ (v) => v & 0xff),
     eventBytes: stored.eventBytes.length > 0 ? stored.eventBytes : new Array(0xa3).fill(0),
     situBytes: stored.situBytes4.length > 0 ? stored.situBytes4 : new Array(8).fill(0),
     endingBytes: stored.endings,
@@ -520,7 +535,7 @@ export function restoreRop4Slot(host, slot) {
     host.rop4Boot.session.startPlayTime4();
     host.rop4Boot.insertBonusItemInInventory(host.storageOf());
   } catch (error) {
-    host.publishSave('rop4SaveError', String(error?.message ?? error).slice(0, 300));
+    host.publishSave('rop4SaveError', String((/** @type {any} */ (error))?.message ?? error).slice(0, 300));
   }
   host.rop4Boot.syncSceneFromVm();
   host.publishSave('rop4SaveLoadedSlot', String(slot));

@@ -1,26 +1,27 @@
-/** GAME-PACK 4 (RoP4) gameover acknowledge surface: parked wait -> chrome (UI job).
+// @ts-check
+/* GAME-PACK 4 (RoP4) gameover acknowledge surface: parked wait -> chrome (UI job).
  *
  *  Guest authority (all `libroomofprey4.arm32`; reversal re-decoded this
  *  round — see `.analysis/rop4/spec-gameover/split-and-reversal.md` §3):
- *  - Arm: op26 body `@0x8b1fc` -> `bl LoadGameOver @0x80f6c` (`@0x8b208`,
+ *  - Arm: op26 body `0x8b1fc` -> `bl LoadGameOver 0x80f6c` (`0x8b208`,
  *    sole caller binary-wide; argless, width 0) writes busy
- *    `[EventMgr+0x141] := 0` (`@0x809e4`, mode r1 = 0 `@0x80fa0`), column
- *    `+0x143` := 0 (`@0x80fa8`), frame `+0x184` := 0 (`@0x809e0`).
- *  - Hold: `TickMovie` case 26 `@0x870c0` stays BUSY while `+0x141 != 0xFF`
- *    (`ldrb @0x870c0; cmp #0xff @0x870c4; bne HOLD` via `@0x86d88`).
- *  - Pump: `DrawGameOver @0x81864` (draw-table entry `@0x8ac8`, 0 BL
+ *    `[EventMgr+0x141] := 0` (`0x809e4`, mode r1 = 0 `0x80fa0`), column
+ *    `+0x143` := 0 (`0x80fa8`), frame `+0x184` := 0 (`0x809e0`).
+ *  - Hold: `TickMovie` case 26 `0x870c0` stays BUSY while `+0x141 != 0xFF`
+ *    (`ldrb 0x870c0; cmp #0xff 0x870c4; bne HOLD` via `0x86d88`).
+ *  - Pump: `DrawGameOver 0x81864` (draw-table entry `0x8ac8`, 0 BL
  *    callers) paints action `+0x143` (columns 0..3, cells 7/16/40/5,
- *    maxFrames `[6,15,39,4]` = 68 pumps) via `SP_DrawSprite_Res @0xca404`,
- *    bumps frame per call (`@0x81904`), rolls past `SP_GetMaxFrame @0xc993c`
- *    (`bl @0x81914`; roll `@0x81920-938`).
- *  - Clear: column > 3 tails to `FreeGameOver @0x809a0` (`b @0x809a0`
- *    `@0x8196c`/`@0x819a4`), the SOLE `0xFF` writer (`+0x141 := 0xFF`
- *    `@0x809b8`; clears `+0x143` `@0x809bc`). Only other `+0x141` writer is
- *    the mode store `@0x809e4`.
- *  - On WHAT INPUT: none. `KeyReleased @0x8626c` swallows every release
- *    while `+0x141 != 0xFF` (`ldrb r2,[r4,#0x141] @0x8626c; cmp #0xff
- *    @0x86270; pop-pc return @0x86278`); `EventMgr::KeyPressed @0x847c8`
- *    never reads `+0x141`; `MovieSkip` REFUSES op26 (`mov r0,#0 @0x8697c`);
+ *    maxFrames `[6,15,39,4]` = 68 pumps) via `SP_DrawSprite_Res 0xca404`,
+ *    bumps frame per call (`0x81904`), rolls past `SP_GetMaxFrame 0xc993c`
+ *    (`bl 0x81914`; roll `0x81920-938`).
+ *  - Clear: column > 3 tails to `FreeGameOver 0x809a0` (`b 0x809a0`
+ *    `0x8196c`/`0x819a4`), the SOLE `0xFF` writer (`+0x141 := 0xFF`
+ *    `0x809b8`; clears `+0x143` `0x809bc`). Only other `+0x141` writer is
+ *    the mode store `0x809e4`.
+ *  - On WHAT INPUT: none. `KeyReleased 0x8626c` swallows every release
+ *    while `+0x141 != 0xFF` (`ldrb r2,[r4,#0x141] 0x8626c; cmp #0xff
+ *    0x86270; pop-pc return 0x86278`); `EventMgr::KeyPressed 0x847c8`
+ *    never reads `+0x141`; `MovieSkip` REFUSES op26 (`mov r0,#0 0x8697c`);
  *    no Touch arm compares on this path. Natively the roll is a
  *    non-interactive cutscene: 68 per-frame pumps, then auto-free.
  *
@@ -57,13 +58,13 @@ import { rop4WideBox, rop4ScaledExtent } from './wide-anchor.js';
 import { procPixelBlending4 } from './prim565.js';
 import { effectTransform } from './uigfx.js';
 
-/** Logical playfield (`ROP4_PACK.logical`: 400x240 landscape). */
+/* Logical playfield (`ROP4_PACK.logical`: 400x240 landscape). */
 export const ROP4_GAMEOVER_LOGICAL = Object.freeze({ w: 400, h: 240 });
 
-/**
+/*
  * Host-chrome acknowledge region (title-touch precedent: no native comp
- * compares on the gameover path — `KeyReleased @0x8626c` swallows, `MovieSkip`
- * refuses op26 `@0x8697c`, no Touch arm — so the port rect is fullscreen in
+ * compares on the gameover path — `KeyReleased 0x8626c` swallows, `MovieSkip`
+ * refuses op26 `0x8697c`, no Touch arm — so the port rect is fullscreen in
  * logical space, exactly like `title-touch` (0,0,400,240)). The hint bar
  * below is label chrome only (mirrors the itempopup bar slot y 196..220 so
  * the chrome language stays consistent); it is NOT a second hit region.
@@ -73,7 +74,7 @@ export const ROP4_GAMEOVER_CHROME = Object.freeze({
   hintBar: Object.freeze({ x: 60, y: 196, w: 280, h: 24 }),
 });
 
-/** Native entry points + hold cell on the gameover path. */
+/* Native entry points + hold cell on the gameover path. */
 export const ROP4_GAMEOVER_NATIVE = Object.freeze({
   load: ROP4_LOAD_GAMEOVER_ADDR,
   draw: ROP4_DRAW_GAMEOVER_ADDR,
@@ -84,7 +85,7 @@ export const ROP4_GAMEOVER_NATIVE = Object.freeze({
   imgAsset: ROP4_GAMEOVER_IMG_ASSET,
 });
 
-/** Tap echo + dispatch words the canvas branch publishes (sibling
+/* Tap echo + dispatch words the canvas branch publishes (sibling
  *  precedent: `CHARMENU_OPEN_DISPATCH_ROP4` lives in its own module, not
  *  in app.js — one spelling, unit-pinned here, consumed by the branch). */
 export const ROP4_GAMEOVER_TAP = 'gameover-acknowledge';
@@ -92,13 +93,17 @@ export const ROP4_GAMEOVER_DISPATCH = 'resolve-gameover';
 export const ROP4_GAMEOVER_MISS_TAP = 'gameover-miss';
 export const ROP4_GAMEOVER_MISS_DISPATCH = 'parked:gameover';
 
+/**
+ * @param {any} what
+ * @param {any} msg
+ */
 function fail(what, msg) {
   throw new RangeError(`rop4 gameover: ${what} ${msg}`);
 }
 
 /**
  * Lay out the parked gameover overlay.
- * @param {object} [hold] `{column}` — optional live `EventMgr+0x143` action
+ * @param {any} [hold] `{column}` — optional live `EventMgr+0x143` action
  *   index for the draw record (0..`ROP4_GAMEOVER_MAX_COLUMN`); omitted when
  *   the host does not track the pump counter. Fail-closed outside 0..3.
  * @returns frozen `{overlay, acknowledge:{rect,label}, hint:{rect,label},
@@ -149,6 +154,9 @@ export function layoutRoP4Gameover(hold = {}) {
  * @returns 'acknowledge' on a hit, null on a miss. Bounds are
  *   [x, x+w) x [y, y+h). Non-integer points never hit (same rule as the
  *   itempopup dismiss test).
+  * @param {any} layout
+ * @param {any} x
+ * @param {any} y
  */
 export function gameoverHitAt(layout, x, y) {
   if (!layout || !layout.acknowledge || !layout.acknowledge.rect) fail('hit', 'layout with acknowledge region required');
@@ -158,11 +166,14 @@ export function gameoverHitAt(layout, x, y) {
   return null;
 }
 
-/**
+/*
  * Describe the host-chrome draw calls for one layout (assertable records,
  * never pixels): one stroked fullscreen frame + one system-font overlay
  * line (served binding) + one system-font hint line, carrying the staged
  * sprite binding each native draw reads.
+ */
+/**
+ * @param {any} layout
  */
 export function describeRoP4GameoverDraw(layout) {
   if (!layout || !layout.acknowledge || !layout.acknowledge.rect) fail('draw', 'layout with acknowledge region required');
@@ -200,45 +211,55 @@ export function describeRoP4GameoverDraw(layout) {
 
 /* =============================== the 68-pump roll =============================== */
 
-/**
- * The death roll IS a timed cutscene, not an acknowledge prompt (see the header): `DrawGameOver @0x81864`
+/*
+ * The death roll IS a timed cutscene, not an acknowledge prompt (see the header): `DrawGameOver 0x81864`
  * runs once per frame from the draw table, draws action `[+0x143]` sub 0 frame `[+0x184]` at the centre of
- * the display (`SP_DrawSprite_Res @0xca404`, centre anchor `mov lr,#0x12 @0x818d8`, x = `[disp+0xa] +
- * [disp+0xe]>>1 @0x818b8`, y = `[disp+0xc] + [disp+0x10]>>1 @0x818d0`), bumps the frame (`@0x81904`) and
- * rolls the column past `SP_GetMaxFrame @0x81914`; past column 3 it tails to `FreeGameOver @0x8196c`,
- * which releases the op26 hold (`TickMovie` 26 `@0x870c0`). Sum over the four columns of their
+ * the display (`SP_DrawSprite_Res 0xca404`, centre anchor `mov lr,#0x12 0x818d8`, x = `[disp+0xa] +
+ * [disp+0xe]>>1 0x818b8`, y = `[disp+0xc] + [disp+0x10]>>1 0x818d0`), bumps the frame (`0x81904`) and
+ * rolls the column past `SP_GetMaxFrame 0x81914`; past column 3 it tails to `FreeGameOver 0x8196c`,
+ * which releases the op26 hold (`TickMovie` 26 `0x870c0`). Sum over the four columns of their
  * sequence counts [7,16,40,5] = 68 pumps = 2244 ms at the fresh profile's 30 fps (33 ms).
  * The frame count stays 68; the elapsed time follows the applied FPS option's trunc(1000/fps) period.
  */
 export const ROP4_GAMEOVER_PUMPS = 68;
 
-/** `SP_GetMaxFrame @0xc993c` per column = (sequence count of action c sub 0) - 1: [6,15,39,4]. */
+/* `SP_GetMaxFrame 0xc993c` per column = (sequence count of action c sub 0) - 1: [6,15,39,4]. */
+/**
+ * @param {any} def
+ */
 export function rop4GameOverMaxFrames(def) {
   if (!def || !Array.isArray(def.actions) || def.actions.length !== ROP4_GAMEOVER_MAX_COLUMN + 1) {
     fail('roll', `def ${ROP4_GAMEOVER_DEF_ASSET} with ${ROP4_GAMEOVER_MAX_COLUMN + 1} actions required`);
   }
-  return def.actions.map((action) => {
+  return def.actions.map(/** @param {any} action */ (action) => {
     const n = action?.subs?.[0]?.seqs?.length;
     if (!Number.isInteger(n) || n < 1) fail('roll', `action ${action?.actionIdx} has no sequences`);
     return n - 1;
   });
 }
 
-/** One pump: the draw record at (column, frame) then the counter step (`@0x818ec-@0x81938`). */
+/* One pump: the draw record at (column, frame) then the counter step (`0x818ec-0x81938`). */
+/**
+ * @param {any} roll
+ * @param {any} maxFrames
+ */
 export function stepRoP4GameOverRoll(roll, maxFrames) {
   const next = advanceGameOver({ column: roll.column, frame: roll.frame, maxFrame: maxFrames[roll.column] });
   return Object.freeze({ column: next.column, frame: next.frame, released: next.released, pumps: roll.pumps + 1 });
 }
 
-/** The initial counters `LoadGameOver @0x80f6c` / `ChangeStateGameOver @0x809d8` store (column 0, frame 0). */
+/* The initial counters `LoadGameOver 0x80f6c` / `ChangeStateGameOver 0x809d8` store (column 0, frame 0). */
 export function startRoP4GameOverRoll() {
   return Object.freeze({ column: 0, frame: 0, released: false, pumps: 0 });
 }
 
-/**
+/*
  * Resolve one roll frame to its part blits. `anchor` is the display centre; each part is `anchor + extent`
- * (`SP_DrawSpriteEff @0xca150/@0xca170`), centred by the 0x12 leaf (`rop4WideBox`), with the def extras
+ * (`SP_DrawSpriteEff 0xca150/0xca170`), centred by the 0x12 leaf (`rop4WideBox`), with the def extras
  * `[scaleX, scaleY, angle/2, alpha, mode]` (a part without extras draws at 100 / 100 / 0 / 255).
+ */
+/**
+ * @param {any} def
  */
 export function resolveRoP4GameOverFrame({ def, children, column, frame, w = 400, h = 240 } = {}) {
   if (!Array.isArray(children) || children.length === 0) fail('roll', `staged ${ROP4_GAMEOVER_IMG_ASSET} children required`);
@@ -250,7 +271,7 @@ export function resolveRoP4GameOverFrame({ def, children, column, frame, w = 400
     if (part.blank || part.actionByte === 0x7f) continue;
     if (part.child !== 0) fail('roll', `part entry ${part.child} is past entry 0 of the single-image def`);
     const staged = children[part.sub];
-    if (!staged) continue; // @0x9ad80 returns 0: no blit
+    if (!staged) continue; // 0x9ad80 returns 0: no blit
     const extra = Array.isArray(part.extra) && part.extra.length >= 5 ? part.extra : [100, 100, 0, 255, 0];
     const angle = (extra[2] & 0xff) * 2;
     const scaleW = extra[0];
@@ -264,7 +285,11 @@ export function resolveRoP4GameOverFrame({ def, children, column, frame, w = 400
   return Object.freeze({ column, frame, anchor, blits: Object.freeze(blits) });
 }
 
-/** Nearest-neighbour scale + 90/270 rotation + mirror of an RGBA sprite into its footprint (box w x h). */
+/* Nearest-neighbour scale + 90/270 rotation + mirror of an RGBA sprite into its footprint (box w x h). */
+/**
+ * @param {any} sprite
+ * @param {any} blit
+ */
 function sampleSprite(sprite, blit) {
   const out = new Uint8ClampedArray(blit.w * blit.h * 4);
   const sw = rop4ScaledExtent(sprite.w, blit.scaleW);
@@ -298,18 +323,23 @@ function sampleSprite(sprite, blit) {
   return out;
 }
 
-const to565 = (r, g, b) => ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
-const from565 = (v) => {
+const to565 = /** @param {any} r @param {any} g @param {any} b */ (r, g, b) => ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
+const from565 = /** @param {any} v */ (v) => {
   const r = (v >> 11) & 31; const g = (v >> 5) & 63; const b = v & 31;
   return [(r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2)];
 };
 
-/**
+/*
  * Paint a resolved roll frame onto an ImageData-like target (`{data, width, height}`). Key-transparent
  * pixels (alpha 0) are skipped; a part alpha < 255 goes through the engine's table blend
- * (`GrpMgr::ProcPixelBlending @0x9bd18`, mode 0). Scale / 90-degree rotation use nearest sampling:
- * the exact `DrawImageRotateExClip @0x9e2f0` resampler is NOT ported (named gap — only the def's 40 %
+ * (`GrpMgr::ProcPixelBlending 0x9bd18`, mode 0). Scale / 90-degree rotation use nearest sampling:
+ * the exact `DrawImageRotateExClip 0x9e2f0` resampler is NOT ported (named gap — only the def's 40 %
  * and 45x2 = 90 degree parts reach it).
+ */
+/**
+ * @param {any} target
+ * @param {any} resolved
+ * @param {any} children
  */
 export function paintRoP4GameOverFrame(target, resolved, children) {
   let painted = 0;

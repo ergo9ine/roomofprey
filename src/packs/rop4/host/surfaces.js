@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack 4 host surfaces: the staged raster cache, the room paint wrapper and
  * overlay compositor, the native event frame (dialogue / select / QTE / battle
@@ -61,6 +62,7 @@ export function createRop4Surfaces(host) {
   installSurfaceSync(host);
 }
 
+/** @param {any} host @returns {any} */
 function installSurfaceCaches(host) {
   const hostBudget = PACK_MEMORY_BUDGETS[4];
   host.childCache = new BoundedAssetCache({
@@ -75,20 +77,21 @@ function installSurfaceCaches(host) {
     maxBytes: Math.floor(hostBudget * 0.08),
     autoReleaseDrawable: true,
   });
-  host.stagedChildren = (asset) => stagedChildren(host, asset);
-  host.stagedChild = (asset, child = 0) => stagedChild(host, asset, child);
-  host.rasterCanvas = (raster) => rasterCanvas(host, raster);
-  host.publishSurface = (key, value) => publishSurface(host, key, value);
+  host.stagedChildren = /** @param {any} asset @returns {any} */ (asset) => stagedChildren(host, asset);
+  host.stagedChild = /** @param {any} asset @param {any} child @returns {any} */ (asset, child = 0) => stagedChild(host, asset, child);
+  host.rasterCanvas = /** @param {any} raster @returns {any} */ (raster) => rasterCanvas(host, raster);
+  host.publishSurface = /** @param {any} key @param {any} value @returns {any} */ (key, value) => publishSurface(host, key, value);
   host.liveFrame = () => ({ w: Number(host.canvas.width) || 400, h: Number(host.canvas.height) || 240 });
   host.canvasCtx = () => (typeof host.canvas.getContext === 'function' ? host.canvas.getContext('2d') : null);
   host.tailGone = () => !host.gate.isCurrent(host.token) || !host.rop4Boot;
 }
 
+/** @param {any} host @param {any} asset @returns {Promise<any>} */
 async function stagedChildren(host, asset) {
   if (host.childCache.has(asset)) return host.childCache.get(asset);
   try {
     const doc = await host.fetchJson(`images/${asset}.json`);
-    const kids = (doc?.children ?? []).map((c) => (c
+    const kids = (doc?.children ?? []).map(/** @param {any} c @returns {any} */ (c) => (c
       ? { w: c.w, h: c.h, rgba: expandStagedChild(c) } : null));
     host.childCache.set(asset, kids);
     return kids;
@@ -98,11 +101,13 @@ async function stagedChildren(host, asset) {
   }
 }
 
+/** @param {any} host @param {any} asset @param {any} child @returns {Promise<any>} */
 async function stagedChild(host, asset, child) {
   const kids = await host.stagedChildren(asset);
   return kids[child] ?? null;
 }
 
+/** @param {any} host @param {any} raster @returns {any} */
 function rasterCanvas(host, raster) {
   if (!raster || !raster.rgba) return null;
   const key = raster.rgba;
@@ -118,6 +123,7 @@ function rasterCanvas(host, raster) {
   } catch { return null; }
 }
 
+/** @param {any} host @param {any} key @param {any} value @returns {any} */
 function publishSurface(host, key, value) {
   try {
     if (value === null || value === undefined) delete host.canvas.dataset[key];
@@ -125,14 +131,16 @@ function publishSurface(host, key, value) {
   } catch { /* expected: dataset publish is best-effort */ }
 }
 
+/** @param {any} host @returns {any} */
 function installSurfacePaint(host) {
   ensureEventBaseState(host);
   host.repaintFrame = () => repaintFrame(host);
   host.paintFrame = (args = {}) => paintFrame(host, args);
-  host.frameExtraArgs = (args) => frameExtraArgs(host, args);
-  host.dialogueRunsFor = (caption) => dialogueRunsFor(host, caption);
+  host.frameExtraArgs = /** @param {any} args @returns {any} */ (args) => frameExtraArgs(host, args);
+  host.dialogueRunsFor = /** @param {any} caption @returns {any} */ (caption) => dialogueRunsFor(host, caption);
 }
 
+/** @param {any} host @returns {Promise<any>} */
 async function repaintFrame(host) {
   if (!host.gate.isCurrent(host.token) || !host.rop4Boot) return;
   if (host.canvas.dataset.rop4Phase !== 'game') return;
@@ -141,6 +149,7 @@ async function repaintFrame(host) {
   } catch { /* expected: a repaint may race a phase change */ }
 }
 
+/** @param {any} host @param {any} args @returns {Promise<any>} */
 async function paintFrame(host, args) {
   if (!host.rop4Boot) return null;
   ensureEventBaseState(host);
@@ -177,6 +186,7 @@ async function paintFrame(host, args) {
   return frame;
 }
 
+/** @param {any} host @param {any} args @param {any} receipt @returns {Promise<any>} */
 async function paintSceneFrameAndReceipt(host, args, receipt) {
   const frame = await host.rop4Boot.paintSceneFrame({ ...args, ...host.frameExtraArgs(args) });
   if (frame?.evtSpr?.layer !== 'event') host.evtSprLast = frame?.evtSpr ?? null;
@@ -195,6 +205,7 @@ async function paintSceneFrameAndReceipt(host, args, receipt) {
 // landing's own overlays. Ticks while a newer paint is pending therefore
 // paint the presenter without capturing or consuming the dirty flag, and
 // an older paint landing afterwards restores the committed snapshot.
+/** @param {any} host @returns {any} */
 function ensureEventBaseState(host) {
   if (typeof host.eventBaseSeq !== 'number' || !Number.isFinite(host.eventBaseSeq)) host.eventBaseSeq = 0;
   if (typeof host.eventBaseCleanGen !== 'number' || !Number.isFinite(host.eventBaseCleanGen)) host.eventBaseCleanGen = 0;
@@ -202,17 +213,20 @@ function ensureEventBaseState(host) {
   if (typeof host.eventSnapEpoch !== 'number' || !Number.isFinite(host.eventSnapEpoch)) host.eventSnapEpoch = -1;
 }
 
+/** @param {any} host @returns {any} */
 function bumpEventEpoch(host) {
   ensureEventBaseState(host);
   host.eventEpoch += 1;
   host.eventBaseCleanGen = 0;
 }
 
+/** @param {any} host @returns {any} */
 function markEventSnapDirty(host) {
   ensureEventBaseState(host);
   host.eventSnapDirty = true;
 }
 
+/** @param {any} host @returns {any} */
 function eventSnapReusable(host) {
   if (host.eventSnap === null || host.eventSnap === undefined || host.eventSnapDirty) return false;
   ensureEventBaseState(host);
@@ -223,11 +237,13 @@ function eventSnapReusable(host) {
   return host.eventSnapEpoch === host.eventEpoch;
 }
 
+/** @param {any} host @returns {any} */
 function eventSnapCaptureReady(host) {
   ensureEventBaseState(host);
   return host.eventBaseCleanGen === host.eventBaseSeq;
 }
 
+/** @param {any} host @param {any} args @returns {any} */
 function frameExtraArgs(host, args) {
   const extra = {};
   if (!('textMode' in args)) {
@@ -251,6 +267,7 @@ function frameExtraArgs(host, args) {
   return extra;
 }
 
+/** @param {any} host @param {any} caption @returns {any} */
 function dialogueRunsFor(host, caption) {
   try {
     const fx = [...host.rop4Boot.session.effects].reverse()
@@ -259,17 +276,19 @@ function dialogueRunsFor(host, caption) {
     const laid = host.rop4Boot.layoutDialogueHex(fx.hex, 'paint-runs',
       Number(host.canvas.width) > 0 ? Number(host.canvas.width) : undefined);
     const page0 = laid?.pages?.[0] ?? null;
-    if (page0 && page0.lines.map((l) => l.text).join('\n') === caption) {
-      return page0.lines.map((l) => (l.runs?.length ? l.runs : l.text));
+    if (page0 && page0.lines.map(/** @param {any} l @returns {any} */ (l) => l.text).join('\n') === caption) {
+      return page0.lines.map(/** @param {any} l @returns {any} */ (l) => (l.runs?.length ? l.runs : l.text));
     }
   } catch { /* expected: runs stay unset, the caption still paints unwrapped */ }
   return null;
 }
 
+/** @param {any} host @returns {any} */
 function installSurfaceOverlays(host) {
   host.paintFrameOverlays = () => paintFrameOverlays(host);
 }
 
+/** @param {any} host @returns {Promise<any>} */
 async function paintFrameOverlays(host) {
   try {
     if (host.canvas.dataset.rop4Phase !== 'game') return;
@@ -285,10 +304,12 @@ async function paintFrameOverlays(host) {
   } catch { /* expected: overlays never break a paint */ }
 }
 
+/** @param {any} host @returns {any} */
 function installSurfaceMapSetBack(host) {
-  host.paintMapSetBackTail = (ctx) => paintMapSetBackTail(host, ctx);
+  host.paintMapSetBackTail = /** @param {any} ctx @returns {any} */ (ctx) => paintMapSetBackTail(host, ctx);
 }
 
+/** @param {any} host @returns {any} */
 function mapSetBackWanted(host) {
   const s = host.rop4Boot?.session;
   const hudF = host.frontMount.hud.live ? host.frontMount.hud.frame : null;
@@ -296,13 +317,15 @@ function mapSetBackWanted(host) {
     && !ROP4_EVENT_HIDING_WAITS.has(s.wait ?? '') && Boolean(hudF) && hudF.state === 3;
 }
 
+/** @param {any} host @returns {any} */
 function loadMapSetBack(host) {
   if (host.mapSetBackLoading) return;
   host.mapSetBackLoading = true;
-  const m = createMapSetBack({ assets: createUiAssets({ fetchJson: (p) => host.fetchJson(String(p).replace(/^assets4\//, '')), root: 'assets4' }) });
+  const m = createMapSetBack({ assets: createUiAssets({ fetchJson: /** @param {any} p @returns {any} */ (p) => host.fetchJson(String(p).replace(/^assets4\//, '')), root: 'assets4' }) });
   m.preload().then(() => { host.mapSetBack = m; void host.repaintFrame(); }).catch(() => { host.mapSetBackLoading = false; });
 }
 
+/** @param {any} host @param {any} fx @param {any} dims @returns {any} */
 function stepMapSetBack(host, fx, dims) {
   const nowFrame = host.effectiveClockMs();
   const period = host.pumpPeriodNow();
@@ -311,6 +334,7 @@ function stepMapSetBack(host, fx, dims) {
   for (let i = 0; i < n; i += 1) host.mapSetBack.step({ curY: fx.curY, viewH: fx.viewH, imgH: dims.h });
 }
 
+/** @param {any} host @param {any} ctx @returns {any} */
 function paintMapSetBackTail(host, ctx) {
   if (!mapSetBackWanted(host)) {
     host.mapSetBackFrame = null; return;
@@ -327,7 +351,7 @@ function paintMapSetBackTail(host, ctx) {
   const ops = host.mapSetBack.lastOps;
   if (ops === null) return;
   if (host.renderer) {
-    applyRgbaOverlay565(host.renderer.fb, (rgba, w, h) => host.mapSetBack.paint(rgba, ops, w, h));
+    applyRgbaOverlay565(host.renderer.fb, /** @param {any} rgba @param {any} w @param {any} h @returns {any} */ (rgba, w, h) => host.mapSetBack.paint(rgba, ops, w, h));
     return;
   }
   const img = ctx.getImageData(0, 0, host.canvas.width, host.canvas.height);
@@ -335,10 +359,12 @@ function paintMapSetBackTail(host, ctx) {
   ctx.putImageData(img, 0, 0);
 }
 
+/** @param {any} host @returns {any} */
 function installSurfaceTimerHud(host) {
-  host.paintTimerHudTail = (ctx) => paintTimerHudTail(host, ctx);
+  host.paintTimerHudTail = /** @param {any} ctx @returns {any} */ (ctx) => paintTimerHudTail(host, ctx);
 }
 
+/** @param {any} host @param {any} ctx @returns {Promise<any>} */
 async function paintTimerHudTail(host, ctx) {
   const s = host.rop4Boot.session;
   const t = s.game?.insTimer4 ?? null;
@@ -355,6 +381,7 @@ async function paintTimerHudTail(host, ctx) {
   host.canvas.dataset.rop4TimerHud = `${resolved.plan.text}:${receipt.painted}`;
 }
 
+/** @param {any} host @param {any} s @returns {Promise<any>} */
 async function resolveTimerHudPlan(host, s) {
   const [frame, strip] = await Promise.all([
     host.stagedChild('df2119_0', 0), host.stagedChild('df2120_0', 0),
@@ -369,10 +396,12 @@ async function resolveTimerHudPlan(host, s) {
   return { plan, frame, strip };
 }
 
+/** @param {any} host @returns {any} */
 function installSurfaceCursor(host) {
-  host.paintCursorTail = (ctx) => paintCursorTail(host, ctx);
+  host.paintCursorTail = /** @param {any} ctx @returns {any} */ (ctx) => paintCursorTail(host, ctx);
 }
 
+/** @param {any} host @param {any} ctx @returns {Promise<any>} */
 async function paintCursorTail(host, ctx) {
   if (!host.rop4Cursor) return;
   if (host.rop4Cursor.blk) { host.canvas.dataset.rop4CursorPaint = 'native:room-frame'; return; }
@@ -384,34 +413,36 @@ async function paintCursorTail(host, ctx) {
     return;
   }
   const stagedArt = await resolveCursorArt(host, art, name);
-  const plan = buildRoP4CursorPaint4({
+  const plan = buildRoP4CursorPaint4(/** @type {any} */ ({
     cursor: cursorScreenPoint(host),
     drawGate: host.rop4Cursor.drawGate ?? 1,
     art,
     stagedArt,
     canvasW: Number(host.canvas.width) > 0 ? Number(host.canvas.width) : null,
     canvasH: Number(host.canvas.height) > 0 ? Number(host.canvas.height) : null,
-  });
+  }));
   paintRoP4Cursor(ctx, plan);
   host.canvas.dataset.rop4CursorPaint = `${plan.art.name}:${plan.art.status}:${plan.pixelCalls.length}`;
 }
 
+/** @param {any} host @param {any} art @param {any} name @returns {Promise<any>} */
 async function paintCursorTailFb(host, art, name) {
   const child = await resolveCursorChild(host, art, name);
-  const plan = buildRoP4CursorPaint4({
+  const plan = buildRoP4CursorPaint4(/** @type {any} */ ({
     cursor: cursorScreenPoint(host),
     drawGate: host.rop4Cursor.drawGate ?? 1,
     art,
     stagedArt: child ? { [name]: child } : {},
     canvasW: Number(host.canvas.width) > 0 ? Number(host.canvas.width) : null,
     canvasH: Number(host.canvas.height) > 0 ? Number(host.canvas.height) : null,
-  });
+  }));
   if (plan.pixelCalls.length > 0) {
     blitRgbaKeyedTo565(host.renderer.fb, child, plan.rect.x, plan.rect.y);
   }
   host.canvas.dataset.rop4CursorPaint = `${plan.art.name}:${plan.art.status}:${plan.pixelCalls.length}`;
 }
 
+/** @param {any} host @returns {any} */
 function cursorScreenPoint(host) {
   const cam = host.rop4Boot?.session?.game?.cameraFx4;
   const offX = cam ? cam.viewX - cam.curX : 0;
@@ -419,6 +450,7 @@ function cursorScreenPoint(host) {
   return { x: host.rop4Cursor.cursor.x + offX, y: host.rop4Cursor.cursor.y + offY };
 }
 
+/** @param {any} host @param {any} art @param {any} name @returns {Promise<any>} */
 async function resolveCursorArt(host, art, name) {
   const cached = host.cursorCanvases.get(name);
   if (cached !== undefined) return cached === null ? {} : { [name]: cached };
@@ -433,6 +465,7 @@ async function resolveCursorArt(host, art, name) {
   return cv ? { [name]: cv } : {};
 }
 
+/** @param {any} host @param {any} art @param {any} name @returns {Promise<any>} */
 async function resolveCursorChild(host, art, name) {
   const cached = host.cursorCanvases.get(name);
   if (cached !== undefined) return cached;
@@ -446,10 +479,12 @@ async function resolveCursorChild(host, art, name) {
   return child;
 }
 
+/** @param {any} host @returns {any} */
 function installSurfaceTail(host) {
   host.surfaceTail = () => surfaceTail(host);
 }
 
+/** @param {any} host @returns {Promise<any>} */
 async function surfaceTail(host) {
   if (!host.gate.isCurrent(host.token) || !host.rop4Boot) return null;
   const after = host.rop4Boot.runToIdle(host.rop4LiveDrain);
@@ -464,35 +499,37 @@ async function surfaceTail(host) {
   return after;
 }
 
+/** @param {any} host @returns {any} */
 function installEventController(host) {
   host.eventWanted = () => eventWanted(host);
-  host.eventStringBytes = (id) => eventStringBytes(host, id);
+  host.eventStringBytes = /** @param {any} id @returns {any} */ (id) => eventStringBytes(host, id);
   host.ensureEventPresenter = () => ensureEventPresenter(host);
   host.eventSync = () => eventSync(host);
   host.cutinMounting = () => cutinMounting(host);
-  host.eventCutinCheck = (args) => eventCutinCheck(host, args);
+  host.eventCutinCheck = /** @param {any} args @returns {any} */ (args) => eventCutinCheck(host, args);
   host.cutinInputApply = () => cutinInputApply(host);
   host.cutinProcess = () => cutinProcess(host);
-  host.eventClose = (args) => eventClose(host, args);
+  host.eventClose = /** @param {any} args @returns {any} */ (args) => eventClose(host, args);
   host.eventSelectClosed = () => eventSelectClosed(host);
   host.eventResume = () => eventResume(host);
   host.eventHidden = () => eventHidden(host);
   host.eventPaints = () => host.rop4Event !== null && !eventHidden(host);
   host.evtSprEnsure = () => evtSprEnsure(host);
-  host.routePublish = (ev) => routePublish(host, ev);
+  host.routePublish = /** @param {any} ev @returns {any} */ (ev) => routePublish(host, ev);
   host.eventStep = () => eventStep(host);
-  host.eventPaint = (ctx) => eventPaint(host, ctx);
-  host.eventPointer = (kind, x, y) => eventPointer(host, kind, x, y);
+  host.eventPaint = /** @param {any} ctx @returns {any} */ (ctx) => eventPaint(host, ctx);
+  host.eventPointer = /** @param {any} kind @param {any} x @param {any} y @returns {any} */ (kind, x, y) => eventPointer(host, kind, x, y);
   host.battleApplyEffects = () => battleApplyEffects(host);
 }
 
+/** @param {any} host @returns {any} */
 function eventWanted(host) {
   const session = host.rop4Boot?.session;
   if (!session) return null;
   if (session.wait === 'select' && session.select && Number.isInteger(session.select.opcode)) return selectWanted(session.select);
-  if (session.wait === 'battleCheck') return effectWanted(session, 'battleCheck', 'eye', 25, (fx) => [(fx.operands?.[0] ?? 0) & 0xff]);
-  if (session.wait === 'qte') return effectWanted(session, 'qteStart', 'qte', 38, (fx) => [...(fx.operands ?? [])].map((v) => v & 0xff));
-  if (session.wait === 'battle') return effectWanted(session, 'battleStart', 'battle', 60, (fx) => [...(fx.operands ?? [])].map((v) => v & 0xff));
+  if (session.wait === 'battleCheck') return effectWanted(session, 'battleCheck', 'eye', 25, /** @param {any} fx @returns {any} */ (fx) => [(fx.operands?.[0] ?? 0) & 0xff]);
+  if (session.wait === 'qte') return effectWanted(session, 'qteStart', 'qte', 38, /** @param {any} fx @returns {any} */ (fx) => [...(fx.operands ?? [])].map((v) => v & 0xff));
+  if (session.wait === 'battle') return effectWanted(session, 'battleStart', 'battle', 60, /** @param {any} fx @returns {any} */ (fx) => [...(fx.operands ?? [])].map((v) => v & 0xff));
   if (session.wait === 'route' && session.route && host.content.routeSelect?.[session.route.routeId]) {
     return { kind: 'route', key: session.route, op: 0x29, bytes: [session.route.routeId & 0xff] };
   }
@@ -503,6 +540,7 @@ function eventWanted(host) {
   return null;
 }
 
+/** @param {any} sel @returns {any} */
 function selectWanted(sel) {
   const withText = sel.opcode === 106 || sel.opcode === 107;
   const bytes = [sel.timerSec & 0xff];
@@ -512,49 +550,54 @@ function selectWanted(sel) {
   return { kind: 'select', key: sel, op: sel.opcode, bytes };
 }
 
+/** @param {any} session @param {any} type @param {any} kind @param {any} op @param {any} bytesOf @returns {any} */
 function effectWanted(session, type, kind, op, bytesOf) {
   const fx = [...session.effects].reverse().find((e) => e?.type === type && (type !== 'battleCheck' || e?.applied === true));
   if (!fx) return null;
   return { kind, key: fx, op, bytes: bytesOf(fx) };
 }
 
+/** @param {any} session @returns {any} */
 function dialogueWanted(session) {
   const fx = [...session.effects].reverse().find((e) => e?.type === 'dialogue' && e?.hex);
   if (!fx || !ROP4_EVENT_TEXT_OPS.has(fx.opcode)) return null;
   return { kind: 'dialogue', key: fx, op: fx.opcode, bytes: [...(fx.operands ?? [])].map((v) => v & 0xff) };
 }
 
+/** @param {any} host @param {any} id @returns {any} */
 function eventStringBytes(host, id) {
   const session = host.rop4Boot?.session;
   const map = session?.mapsById?.get(session.mapId);
-  const entry = map?.strings?.entries?.find((e) => e.id === id);
+  const entry = map?.strings?.entries?.find(/** @param {any} e @returns {any} */ (e) => e.id === id);
   if (!entry?.hex) return null;
   const out = Uint8Array.from(entry.hex.match(/../g) ?? [], (h) => parseInt(h, 16));
   const z = out.indexOf(0);
   return z < 0 ? out : out.subarray(0, z);
 }
 
+/** @param {any} host @returns {Promise<any>} */
 async function ensureEventPresenter(host) {
   if (host.eventPresenter !== null) return host.eventPresenter;
   const font = getNativeMxFont();
   const enc = createCp949Encoder(font);
   const tko = await host.fetchJson('data/t_ko.json');
-  host.eventPresenter = await createEventPresenter({
-    fetchJson: (p) => host.fetchJson(String(p).replace(/^assets4\//, '')),
+  host.eventPresenter = await createEventPresenter(/** @type {any} */ ({
+    fetchJson: /** @param {any} p @returns {any} */ (p) => host.fetchJson(String(p).replace(/^assets4\//, '')),
     root: 'assets4', clock: host.effectiveClockMs, font, patchPolicy: host.patchPolicy,
     hero: () => (Number.isInteger(host.rop4Boot?.session?.game?.heroChar) ? host.rop4Boot.session.game.heroChar : 0),
-    costume: (part, ch) => host.rop4Boot?.session?.costume4?.(part, ch) ?? 0,
-    charName: (id) => enc(String(host.content.chars?.[id]?.name ?? '')),
-    npcName: (id) => enc(String(tko?.strings?.[0x130 + id] ?? '')),
+    costume: /** @param {any} part @param {any} ch @returns {any} */ (part, ch) => host.rop4Boot?.session?.costume4?.(part, ch) ?? 0,
+    charName: /** @param {any} id @returns {any} */ (id) => enc(String(host.content.chars?.[id]?.name ?? '')),
+    npcName: /** @param {any} id @returns {any} */ (id) => enc(String(tko?.strings?.[0x130 + id] ?? '')),
     route: {
-      raw: (row) => host.content.routeSelect[row].raw,
-      roomName: (i) => enc(String(host.content.rooms?.[i]?.name ?? '')),
-      roomEpisode: (i) => host.content.rooms?.[i]?.episode ?? 0,
+      raw: /** @param {any} row @returns {any} */ (row) => host.content.routeSelect[row].raw,
+      roomName: /** @param {any} i @returns {any} */ (i) => enc(String(host.content.rooms?.[i]?.name ?? '')),
+      roomEpisode: /** @param {any} i @returns {any} */ (i) => host.content.rooms?.[i]?.episode ?? 0,
     },
-  });
+  }));
   return host.eventPresenter;
 }
 
+/** @param {any} host @returns {Promise<any>} */
 async function eventSync(host) {
   if (!host.gate.isCurrent(host.token) || !host.rop4Boot) return;
   if (host.eventLoading) { host.eventSyncAgain = true; return; }
@@ -567,6 +610,7 @@ async function eventSync(host) {
   await mountWantedEvent(host, want);
 }
 
+/** @param {any} host @returns {any} */
 function releaseStaleBattle(host) {
   if (host.rop4Event?.presenter.battle?.active && host.battleMap !== null && host.battleMap !== host.rop4Boot.session.mapId) {
     host.rop4Event.presenter.battleRelease();
@@ -574,6 +618,7 @@ function releaseStaleBattle(host) {
   }
 }
 
+/** @param {any} host @param {any} want @returns {Promise<any>} */
 async function mountWantedEvent(host, want) {
   const wantBoot = host.rop4Boot;
   const wantSess = wantBoot.session;
@@ -593,17 +638,20 @@ async function mountWantedEvent(host, want) {
   }
 }
 
+/** @param {any} host @param {any} want @param {any} wantBoot @returns {any} */
 function sameEventWanted(host, want, wantBoot) {
   if (!host.gate.isCurrent(host.token) || host.rop4Boot !== wantBoot) return false;
   const again = host.eventWanted();
   return again !== null && again.key === want.key;
 }
 
+/** @param {any} host @returns {any} */
 function closeStaleEvent(host) {
   const w = host.rop4Boot.session.wait;
   if ((w === null || w === undefined || w === 'dialogue') && !host.rop4Event?.presenter.battle?.active) host.eventClose();
 }
 
+/** @param {any} host @param {any} want @param {any} presenter @returns {Promise<any>} */
 async function prepareEvent(host, want, presenter) {
   if (want.kind === 'dialogue' || want.kind === 'battle' || want.kind === 'qte' || want.kind === 'eye' || want.kind === 'route' || want.kind === 'cutin') {
     await presenter.prepare(want.op, want.bytes);
@@ -611,6 +659,7 @@ async function prepareEvent(host, want, presenter) {
   await presenter.prepareContainers(await host.rop4Boot.evtSprPrepare());
 }
 
+/** @param {any} host @param {any} want @param {any} presenter @param {any} session @returns {any} */
 function mountEvent(host, want, presenter, session) {
   let dims = { w: 324, h: 240 };
   try { dims = host.rop4Boot.roomDims(); } catch { /* expected: the room was not painted yet, use the playfield */ }
@@ -635,14 +684,16 @@ function mountEvent(host, want, presenter, session) {
   void host.repaintFrame();
 }
 
+/** @param {any} host @param {any} presenter @param {any} session @returns {any} */
 function applyEventEffects(host, presenter, session) {
   for (const e of session.effects.slice(host.eventFxMark)) {
     if (e?.type === 'effectSlots') presenter.em.fm.releaseAllFaceData();
-    else if (e?.type === 'textParams') presenter.em.textParams((e.operands ?? []).map((v) => v & 0xff));
+    else if (e?.type === 'textParams') presenter.em.textParams((e.operands ?? []).map(/** @param {any} v @returns {any} */ (v) => v & 0xff));
   }
   host.eventFxMark = session.effects.length;
 }
 
+/** @param {any} host @param {any} want @param {any} presenter @param {any} session @returns {any} */
 function dispatchEventKind(host, want, presenter, session) {
   switch (want.kind) {
     case 'select': presenter.select(want.op, want.bytes); break;
@@ -658,38 +709,42 @@ function dispatchEventKind(host, want, presenter, session) {
   }
 }
 
+/** @param {any} host @param {any} presenter @param {any} want @returns {any} */
 function startQteEvent(host, presenter, want) {
   presenter.qteStart(want.bytes);
   host.publishSurface('rop4QteRegion', JSON.stringify({ x: 0, y: 0, w: 400 - 0x28, h: 240 }));
   delete host.canvas.dataset.rop4QteFreed;
 }
 
+/** @param {any} host @param {any} presenter @param {any} session @returns {any} */
 function eventSinks(host, presenter, session) {
   return {
     gotoMenu: () => { /* expected: EventMgr::GotoCharacterMenu @0x80428 is the host menu lane */ },
     switchWrite: () => writeSelect(host, presenter, session),
     closed: () => { void host.eventSelectClosed(); },
-    se: (id) => { void host.uiSfx(id, 'event'); },
-    routePick: (index, dst) => { host.routePick = { index, dst }; return true; },
+    se: /** @param {any} id @returns {any} */ (id) => { void host.uiSfx(id, 'event'); },
+    routePick: /** @param {any} index @param {any} dst @returns {any} */ (index, dst) => { host.routePick = { index, dst }; return true; },
     getParam0: () => session.game.paramBytes4?.[0] ?? 0,
     setParam0: () => {},
     rand: rop4MiniRand,
     timerPaused: () => (session.game?.insTimer4?.paused ?? 0) !== 0,
     timerPause: () => {},
-    qteVerdict: (v) => host.eventQteVerdict(v),
+    qteVerdict: /** @param {any} v @returns {any} */ (v) => host.eventQteVerdict(v),
     cutinKey: () => { host.cutinInput = 'key'; },
     cutinSkip: () => { host.cutinInput = 'skip'; },
-    evtSprite: (g) => eventSpriteSink(host, presenter, g),
+    evtSprite: /** @param {any} g @returns {any} */ (g) => eventSpriteSink(host, presenter, g),
   };
 }
 
+/** @param {any} host @param {any} presenter @param {any} session @returns {any} */
 function writeSelect(host, presenter, session) {
   const ev = host.rop4Event;
   if (!ev || ev.kind !== 'select') return;
   const cur = presenter.em.select.cur;
-  try { session.commitSelect4(cur, ev.key.id); } catch (error) { host.canvas.dataset.rop4TapError = String(error?.message ?? error).slice(0, 300); }
+  try { session.commitSelect4(cur, ev.key.id); } catch (error) { host.canvas.dataset.rop4TapError = String((/** @type {any} */ (error))?.message ?? error).slice(0, 300); }
 }
 
+/** @param {any} host @param {any} presenter @param {any} g @returns {any} */
 function eventSpriteSink(host, presenter, g) {
   const unit = host.rop4Boot?.evtSprUnit() ?? null;
   if (unit === null) { host.evtSprLast = null; return; }
@@ -702,9 +757,10 @@ function eventSpriteSink(host, presenter, g) {
   host.evtSprLast = Object.freeze({ ...evtSprReceipt(unit), layer: 'event', painted: !unready });
 }
 
+/** @param {any} host @param {any} error @param {any} want @param {any} wantBoot @param {any} wantSess @param {any} wantQte @returns {any} */
 function handleEventMountError(host, error, want, wantBoot, wantSess, wantQte) {
   if (!host.gate.isCurrent(host.token) || host.rop4Boot !== wantBoot || host.rop4Boot.session !== wantSess) return;
-  host.canvas.dataset.rop4TapError = `event-frame:${String(error?.message ?? error).slice(0, 240)}`;
+  host.canvas.dataset.rop4TapError = `event-frame:${String((/** @type {any} */ (error))?.message ?? error).slice(0, 240)}`;
   const again = host.eventWanted();
   if (again === null || again.key !== want.key) return;
   if (want.kind === 'cutin') host.cutinUnmounted = want.key;
@@ -715,6 +771,7 @@ function handleEventMountError(host, error, want, wantBoot, wantSess, wantQte) {
   if (want.kind === 'qte') failQteMount(host, wantQte);
 }
 
+/** @param {any} host @param {any} wantQte @returns {any} */
 function failQteMount(host, wantQte) {
   try {
     if (host.rop4Boot.session.wait === 'qte' && host.rop4Boot.session.qte != null && host.rop4Boot.session.qte === wantQte) {
@@ -722,20 +779,22 @@ function failQteMount(host, wantQte) {
       host.rop4Boot.syncSceneFromVm();
     }
     void host.surfaceTail();
-  } catch (error) { host.canvas.dataset.rop4TapError = String(error?.message ?? error).slice(0, 300); }
+  } catch (error) { host.canvas.dataset.rop4TapError = String((/** @type {any} */ (error))?.message ?? error).slice(0, 300); }
 }
 
+/** @param {any} host @returns {any} */
 function cutinMounting(host) {
   const s = host.rop4Boot?.session;
   return Boolean(s && s.wait === 'cutin' && s.cutin && host.rop4Event?.key !== s.cutin && host.cutinUnmounted !== s.cutin);
 }
 
+/** @param {any} host @param {any} _ @returns {any} */
 function eventCutinCheck(host, { repaint }) {
   const ev = host.rop4Event;
   if (ev === null || ev.kind !== 'cutin' || ev.released || !host.rop4Boot) return false;
   const s = host.rop4Boot.session;
   if (s.wait === 'cutin' && s.cutin === ev.key) return false;
-  const end = s.effects.slice(ev.fxMark).reverse().find((e) => e?.type === 'cutinFree') ?? null;
+  const end = s.effects.slice(ev.fxMark).reverse().find(/** @param {any} e @returns {any} */ (e) => e?.type === 'cutinFree') ?? null;
   const skip = end?.via === 'MovieSkip';
   ev.released = true;
   ev.key = null;
@@ -746,6 +805,7 @@ function eventCutinCheck(host, { repaint }) {
   return true;
 }
 
+/** @param {any} host @returns {any} */
 function cutinInputApply(host) {
   const k = host.cutinInput;
   host.cutinInput = null;
@@ -754,6 +814,7 @@ function cutinInputApply(host) {
   else if (k === 'skip') queueMicrotask(() => { void host.keySkipRelease(); });
 }
 
+/** @param {any} host @returns {any} */
 function cutinProcess(host) {
   const ev = host.rop4Event;
   if (!ev || ev.kind !== 'cutin' || ev.released || host.eventLoading || host.rop4Boot.session.wait !== 'cutin') return;
@@ -762,7 +823,7 @@ function cutinProcess(host) {
     ev.updated = ev.presenter.update();
   } catch (error) {
     ev.updated = true;
-    host.canvas.dataset.rop4TapError = `event-frame:${String(error?.message ?? error).slice(0, 240)}`;
+    host.canvas.dataset.rop4TapError = `event-frame:${String((/** @type {any} */ (error))?.message ?? error).slice(0, 240)}`;
   }
   const k = host.cutinInput;
   host.cutinInput = null;
@@ -770,6 +831,7 @@ function cutinProcess(host) {
   else if (k === 'skip') { host.rop4Boot.session.setSkipEvent(true); host.cutinSkipInTick = true; }
 }
 
+/** @param {any} host @param {any} _ @returns {any} */
 function eventClose(host, { repaint = true } = {}) {
   if (host.rop4Event === null) return;
   host.rop4Event.presenter.close();
@@ -784,16 +846,18 @@ function eventClose(host, { repaint = true } = {}) {
   if (repaint) void host.repaintFrame();
 }
 
+/** @param {any} host @returns {Promise<any>} */
 async function eventSelectClosed(host) {
   const ev = host.rop4Event;
   if (!ev || ev.kind !== 'select' || ev.released) return;
   ev.released = true;
   try {
     host.rop4Boot.session.releaseSelect4(ev.key.id);
-  } catch (error) { host.canvas.dataset.rop4TapError = String(error?.message ?? error).slice(0, 300); }
+  } catch (error) { host.canvas.dataset.rop4TapError = String((/** @type {any} */ (error))?.message ?? error).slice(0, 300); }
   await host.eventResume();
 }
 
+/** @param {any} host @returns {Promise<any>} */
 async function eventResume(host) {
   const after = host.rop4Boot.runToIdle(host.rop4LiveDrain);
   host.rop4Boot.syncSceneFromVm();
@@ -808,6 +872,7 @@ async function eventResume(host) {
   host.drainAudio();
 }
 
+/** @param {any} host @returns {any} */
 function eventHidden(host) {
   const w = host.rop4Boot?.session?.wait ?? '';
   if (w === 'battle' || w === 'qte') return false;
@@ -815,19 +880,22 @@ function eventHidden(host) {
   return ROP4_EVENT_HIDING_WAITS.has(w);
 }
 
+/** @param {any} host @returns {any} */
 function evtSprEnsure(host) {
   if (host.evtSprEnsuring || !host.rop4Boot) return;
   host.evtSprEnsuring = true;
   host.rop4Boot.evtSprPrepare()
-    .then((names) => host.eventPresenter?.prepareContainers(names))
+    .then(/** @param {any} names @returns {any} */ (names) => host.eventPresenter?.prepareContainers(names))
     .catch(() => { /* expected: the receipt keeps naming the missing sprite */ })
     .finally(() => { host.evtSprEnsuring = false; markEventSnapDirty(host); void host.repaintFrame(); });
 }
 
+/** @param {any} unit @returns {any} */
 function evtSprReceipt(unit) {
   return { draw: '@0x837d4', arm: '@0x8abfc', draws: unit.draws, ops: unit.ops.length, missing: unit.missing, unpainted: unit.unpainted };
 }
 
+/** @param {any} host @param {any} ev @returns {any} */
 function routePublish(host, ev) {
   const em = ev.presenter.em;
   const r = em?.route;
@@ -838,11 +906,12 @@ function routePublish(host, ev) {
   const cur = r.menu.getCurSel();
   host.canvas.dataset.rop4Route = JSON.stringify({
     routeId: parked.routeId, count: parked.count, state: r.st, cur,
-    bars: parked.dsts.map((dst, index) => ({ index, dst, rect: index === cur ? b.ok : (index > cur ? b.right : b.left) })),
+    bars: parked.dsts.map(/** @param {any} dst @param {any} index @returns {any} */ (dst, index) => ({ index, dst, rect: index === cur ? b.ok : (index > cur ? b.right : b.left) })),
     buttons: b,
   });
 }
 
+/** @param {any} host @returns {any} */
 function eventStep(host) {
   const ev = host.rop4Event;
   if (ev === null || host.eventLoading || eventHidden(host)) return;
@@ -856,6 +925,7 @@ function eventStep(host) {
   void host.paintFrameOverlays();
 }
 
+/** @param {any} host @param {any} ev @param {any} em @returns {any} */
 function resolveEventStep(host, ev, em) {
   if (ev.kind === 'eye' && !ev.released && em.op !== 0x19) { endEye(host, ev); return true; }
   if (ev.kind === 'battle' && !ev.released && em.op !== 0x3c) { endBattle(host, ev); return true; }
@@ -865,12 +935,14 @@ function resolveEventStep(host, ev, em) {
   return false;
 }
 
+/** @param {any} host @param {any} ev @returns {any} */
 function endEye(host, ev) {
   ev.released = true;
-  try { if (host.rop4Boot.session.wait === 'battleCheck') host.rop4Boot.session.resolveBattleCheck(); } catch (error) { host.canvas.dataset.rop4TapError = String(error?.message ?? error).slice(0, 300); }
+  try { if (host.rop4Boot.session.wait === 'battleCheck') host.rop4Boot.session.resolveBattleCheck(); } catch (error) { host.canvas.dataset.rop4TapError = String((/** @type {any} */ (error))?.message ?? error).slice(0, 300); }
   void host.eventResume();
 }
 
+/** @param {any} host @param {any} ev @returns {any} */
 function endBattle(host, ev) {
   ev.released = true;
   const busy = ev.presenter.battle.busy & 0xff;
@@ -879,10 +951,11 @@ function endBattle(host, ev) {
       if (busy > 1) host.rop4Boot.session.resolveBattle(busy);
       else host.rop4Boot.session.skipBattle();
     }
-  } catch (error) { host.canvas.dataset.rop4TapError = String(error?.message ?? error).slice(0, 300); }
+  } catch (error) { host.canvas.dataset.rop4TapError = String((/** @type {any} */ (error))?.message ?? error).slice(0, 300); }
   void host.eventResume();
 }
 
+/** @param {any} host @param {any} ev @returns {any} */
 function endRoute(host, ev) {
   ev.released = true;
   const pick = host.routePick;
@@ -891,16 +964,18 @@ function endRoute(host, ev) {
   try {
     host.rop4Boot.session.respondRoute(pick.index);
     host.canvas.dataset.rop4TapDispatch = `255:${pick.dst}`;
-  } catch (error) { host.canvas.dataset.rop4TapError = String(error?.message ?? error).slice(0, 300); }
+  } catch (error) { host.canvas.dataset.rop4TapError = String((/** @type {any} */ (error))?.message ?? error).slice(0, 300); }
   void host.eventResume();
 }
 
+/** @param {any} host @param {any} ev @returns {any} */
 function endDialogue(host, ev) {
   ev.released = true;
-  try { host.rop4Boot.session.advanceDialogue(); } catch (error) { host.canvas.dataset.rop4TapError = String(error?.message ?? error).slice(0, 300); }
+  try { host.rop4Boot.session.advanceDialogue(); } catch (error) { host.canvas.dataset.rop4TapError = String((/** @type {any} */ (error))?.message ?? error).slice(0, 300); }
   void host.eventResume();
 }
 
+/** @param {any} host @param {any} ctx @returns {any} */
 function eventPaint(host, ctx) {
   const ev = host.rop4Event;
   if (ev === null || host.eventLoading || eventHidden(host)) return;
@@ -922,6 +997,7 @@ function eventPaint(host, ctx) {
   ctx.putImageData(img, 0, 0);
 }
 
+/** @param {any} host @param {any} ev @returns {any} */
 function paintEventFb(host, ev) {
   ensureEventBaseState(host);
   if (host.renderer.hasSnapshot('event') && eventSnapReusable(host)) {
@@ -934,6 +1010,7 @@ function paintEventFb(host, ev) {
   ev.presenter.paintFb(host.renderer.fb);
 }
 
+/** @param {any} host @param {any} kind @param {any} x @param {any} y @returns {any} */
 function eventPointer(host, kind, x, y) {
   if (host.rop4Event === null) return false;
   host.rop4Event.presenter.pointer(kind, x, y);
@@ -942,6 +1019,7 @@ function eventPointer(host, kind, x, y) {
   return true;
 }
 
+/** @param {any} host @returns {any} */
 function battleApplyEffects(host) {
   const session = host.rop4Boot?.session;
   if (!session) return;
@@ -950,24 +1028,26 @@ function battleApplyEffects(host) {
   for (let i = host.battleFxMark; i < fx.length; i += 1) {
     const e = fx[i];
     if (e?.type === 'battleTeardown' && host.rop4Event?.presenter.battle?.active) {
-      try { host.rop4Event.presenter.battleEnd(e.result); } catch (error) { host.canvas.dataset.rop4TapError = `battle-end:${String(error?.message ?? error).slice(0, 200)}`; }
+      try { host.rop4Event.presenter.battleEnd(e.result); } catch (error) { host.canvas.dataset.rop4TapError = `battle-end:${String((/** @type {any} */ (error))?.message ?? error).slice(0, 200)}`; }
     }
   }
   host.battleFxMark = fx.length;
 }
 
+/** @param {any} host @returns {any} */
 function installMiniController(host) {
-  host.miniSound = (id) => host.uiSfx(id, 'minigame');
-  host.miniPaint = (ctx) => miniPaint(host, ctx);
+  host.miniSound = /** @param {any} id @returns {any} */ (id) => host.uiSfx(id, 'minigame');
+  host.miniPaint = /** @param {any} ctx @returns {any} */ (ctx) => miniPaint(host, ctx);
   host.miniSync = () => miniSync(host);
   host.miniUnmount = () => miniUnmount(host);
-  host.miniCommit = (result) => miniCommit(host, result);
+  host.miniCommit = /** @param {any} result @returns {any} */ (result) => miniCommit(host, result);
   host.miniParked = () => miniParked(host);
   host.miniProcess = () => miniProcess(host);
   host.miniStep = () => miniStep(host);
-  host.miniPointer = (kind, x, y) => miniPointer(host, kind, x, y);
+  host.miniPointer = /** @param {any} kind @param {any} x @param {any} y @returns {any} */ (kind, x, y) => miniPointer(host, kind, x, y);
 }
 
+/** @param {any} host @param {any} ctx @returns {any} */
 function miniPaint(host, ctx) {
   const m = host.rop4Mini;
   if (!m || !m.ready) return;
@@ -987,6 +1067,7 @@ function miniPaint(host, ctx) {
   ctx.putImageData(img, 0, 0);
 }
 
+/** @param {any} host @param {any} m @returns {any} */
 function paintMiniFb(host, m) {
   if (host.miniSnap === null || host.miniSnapDirty || !host.renderer.hasSnapshot('mini')) {
     host.miniSnap = host.renderer.captureSnapshot('mini');
@@ -997,6 +1078,7 @@ function paintMiniFb(host, m) {
   m.presenter.paintFb(host.renderer.fb);
 }
 
+/** @param {any} host @returns {Promise<any>} */
 async function miniSync(host) {
   const session = host.rop4Boot?.session;
   if (!session || session.wait !== 'minigame' || !session.minigame) return;
@@ -1012,9 +1094,9 @@ async function miniSync(host) {
     const mg = await presenter.begin({
       gameIdx: vmSession.gameIdx,
       str,
-      getSwitchEvent: (id) => bits1LsbGet(session.game?.eventBytes, id),
+      getSwitchEvent: /** @param {any} id @returns {any} */ (id) => bits1LsbGet(session.game?.eventBytes, id),
       rand: rop4MiniRand,
-      sinks: { sound: (id, a, b) => { void host.miniSound(id, a, b); } },
+      sinks: { sound: /** @param {any} id @param {any} a @param {any} b @returns {any} */ (id, a, b) => { void host.miniSound(id, a, b); } },
     });
     if (!host.gate.isCurrent(host.token) || !host.rop4Boot || host.rop4Boot.session.minigame !== vmSession) { presenter.close(); return; }
     host.rop4Mini = { presenter, mg, vmSession, ready: true };
@@ -1024,18 +1106,20 @@ async function miniSync(host) {
     host.pumpEnsure();
     void host.repaintFrame();
   } catch (error) {
-    host.publishSurface('rop4MinigameError', String(error?.message ?? error).slice(0, 200));
+    host.publishSurface('rop4MinigameError', String((/** @type {any} */ (error))?.message ?? error).slice(0, 200));
   } finally { host.miniLoading = false; }
 }
 
+/** @param {any} host @returns {Promise<any>} */
 async function createMiniPresenter(host) {
   const { createMinigamePresenter } = await import('../ui/minigame.js');
   return createMinigamePresenter({
-    fetchJson: (p) => host.fetchJson(String(p).replace(/^assets4\//, '')),
+    fetchJson: /** @param {any} p @returns {any} */ (p) => host.fetchJson(String(p).replace(/^assets4\//, '')),
     root: 'assets4', clock: host.effectiveClockMs, font: getNativeMxFont(), patchPolicy: host.patchPolicy,
   });
 }
 
+/** @param {any} host @returns {any} */
 function miniUnmount(host) {
   if (!host.rop4Mini) return;
   try { host.rop4Mini.presenter.free(); host.rop4Mini.presenter.close(); } catch { /* expected: the object is already gone */ }
@@ -1046,6 +1130,7 @@ function miniUnmount(host) {
   host.publishSurface('rop4MinigameError', null);
 }
 
+/** @param {any} host @param {any} result @returns {any} */
 function miniCommit(host, result) {
   const session = host.rop4Boot.session;
   const win = result.bool === true || result.win === true;
@@ -1055,7 +1140,7 @@ function miniCommit(host, result) {
   if (session.wait === 'minigame' && session.minigame === vmSession) {
     const mark = session.effects.length;
     session.resolveMinigame(win);
-    verdict = session.effects.slice(mark).find((e) => e?.type === 'minigameVerdict') ?? null;
+    verdict = session.effects.slice(mark).find(/** @param {any} e @returns {any} */ (e) => e?.type === 'minigameVerdict') ?? null;
   }
   host.miniUnmount();
   if (verdict !== null) return verdict;
@@ -1063,11 +1148,13 @@ function miniCommit(host, result) {
   return latched ? { win: latched.bool, event: latched.event, trigger: latched.trigger } : { win, event: result.event, trigger: result.trigger };
 }
 
+/** @param {any} host @returns {any} */
 function miniParked(host) {
   const s = host.rop4Boot?.session;
   return Boolean(host.rop4Mini && s && s.wait === 'minigame' && s.minigame === host.rop4Mini.vmSession);
 }
 
+/** @param {any} host @returns {any} */
 function miniProcess(host) {
   const m = host.rop4Mini;
   if (!m || !m.ready) return null;
@@ -1076,10 +1163,11 @@ function miniProcess(host) {
   let failed = null;
   try { m.presenter.step(); } catch (error) { failed = error; }
   const v = m.presenter.takeVerdict();
-  if (failed !== null) host.publishSurface('rop4MinigameError', String(failed?.message ?? failed).slice(0, 200));
+  if (failed !== null) host.publishSurface('rop4MinigameError', String((/** @type {any} */ (failed))?.message ?? failed).slice(0, 200));
   return v ? host.miniCommit({ bool: v.win }) : null;
 }
 
+/** @param {any} host @returns {any} */
 function miniStep(host) {
   const verdict = host.miniProcess();
   if (verdict !== null) {
@@ -1090,6 +1178,7 @@ function miniStep(host) {
   if (host.rop4Mini?.ready) void host.paintFrameOverlays();
 }
 
+/** @param {any} host @param {any} kind @param {any} x @param {any} y @returns {any} */
 function miniPointer(host, kind, x, y) {
   if (!host.rop4Mini || !host.rop4Mini.ready) return false;
   host.rop4Mini.presenter.pointer(kind, x, y);
@@ -1097,13 +1186,15 @@ function miniPointer(host, kind, x, y) {
   return true;
 }
 
+/** @param {any} host @returns {any} */
 function installQteController(host) {
-  host.eventQteVerdict = (v) => eventQteVerdict(host, v);
+  host.eventQteVerdict = /** @param {any} v @returns {any} */ (v) => eventQteVerdict(host, v);
   host.qteProcess = () => qteProcess(host);
   host.qteFreedByClock = () => qteFreedByClock(host);
-  host.qteKeyMask = (event) => qteKeyMask(event);
+  host.qteKeyMask = /** @param {any} event @returns {any} */ (event) => qteKeyMask(event);
 }
 
+/** @param {any} host @param {any} v @returns {any} */
 function eventQteVerdict(host, v) {
   const ev = host.rop4Event;
   if (!ev || ev.kind !== 'qte' || ev.released) return;
@@ -1113,14 +1204,15 @@ function eventQteVerdict(host, v) {
     if (session.wait === 'qte') {
       const mark = session.effects.length;
       session.resolveQte(v.win);
-      const verdict = session.effects.slice(mark).find((e) => e?.type === 'qteVerdict') ?? null;
+      const verdict = session.effects.slice(mark).find(/** @param {any} e @returns {any} */ (e) => e?.type === 'qteVerdict') ?? null;
       host.publishSurface('rop4QteVerdict', verdict ? `${verdict.win ? 'win' : 'lose'}:${verdict.event}` : `${v.win ? 'win' : 'lose'}:${v.event}`);
     }
-  } catch (error) { host.canvas.dataset.rop4TapError = String(error?.message ?? error).slice(0, 300); }
+  } catch (error) { host.canvas.dataset.rop4TapError = String((/** @type {any} */ (error))?.message ?? error).slice(0, 300); }
   if (host.qteInProcess) { host.qteResumeDue = true; return; }
   void host.eventResume();
 }
 
+/** @param {any} host @returns {any} */
 function qteProcess(host) {
   const ev = host.rop4Event;
   if (!ev || ev.kind !== 'qte' || ev.released || host.eventLoading || host.rop4Boot.session.wait !== 'qte') return;
@@ -1130,12 +1222,13 @@ function qteProcess(host) {
     ev.updated = ev.presenter.update();
   } catch (error) {
     ev.updated = true;
-    host.canvas.dataset.rop4TapError = `event-frame:${String(error?.message ?? error).slice(0, 240)}`;
+    host.canvas.dataset.rop4TapError = `event-frame:${String((/** @type {any} */ (error))?.message ?? error).slice(0, 240)}`;
   } finally {
     host.qteInProcess = false;
   }
 }
 
+/** @param {any} host @returns {any} */
 function qteFreedByClock(host) {
   const ev = host.rop4Event;
   ev.released = true;
@@ -1144,6 +1237,7 @@ function qteFreedByClock(host) {
   host.publishSurface('rop4QteFreed', 'DrawTimer@0x92908');
 }
 
+/** @param {any} event @returns {any} */
 function qteKeyMask(event) {
   const k = event.key;
   const code = event.code ?? '';
@@ -1160,6 +1254,7 @@ function qteKeyMask(event) {
   return null;
 }
 
+/** @param {any} host @returns {any} */
 function installGameOverController(host) {
   host.gameOverMount = () => gameOverMount(host);
   host.gameOverUnmount = () => gameOverUnmount(host);
@@ -1167,6 +1262,7 @@ function installGameOverController(host) {
   host.gameOverStep = () => gameOverStep(host);
 }
 
+/** @param {any} host @returns {any} */
 function captureGameOverBase(host) {
   try {
     if (host.renderer) return host.renderer.captureSnapshot('gameover');
@@ -1176,6 +1272,7 @@ function captureGameOverBase(host) {
   } catch { return null; }
 }
 
+/** @param {any} host @returns {Promise<any>} */
 async function gameOverMount(host) {
   if (host.rop4GameOver !== null || host.gameOverLoading || !host.rop4Boot) return;
   host.gameOverLoading = true;
@@ -1187,7 +1284,7 @@ async function gameOverMount(host) {
     host.canvas.dataset.rop4Gameover = JSON.stringify({ overlay: 'gameover', roll: true, defAsset: 'df1535_0', imgAsset: 'df1499_0' });
     host.pumpEnsure();
   } catch (error) {
-    host.canvas.dataset.rop4GameoverError = String(error?.message ?? error).slice(0, 200);
+    host.canvas.dataset.rop4GameoverError = String((/** @type {any} */ (error))?.message ?? error).slice(0, 200);
     host.rop4GameOver = { roll: startRoP4GameOverRoll(), def: null, children: [], maxFrames: [6, 15, 39, 4], base: null };
     host.pumpEnsure();
   } finally {
@@ -1195,8 +1292,9 @@ async function gameOverMount(host) {
   }
 }
 
+/** @param {any} host @returns {Promise<any>} */
 async function loadGameOverAssets(host) {
-  const fetchRel = (p) => host.fetchJson(String(p).replace(/^\/assets4\//, ''));
+  const fetchRel = /** @param {any} p @returns {any} */ (p) => host.fetchJson(String(p).replace(/^\/assets4\//, ''));
   const [{ def }, pixels] = await Promise.all([
     loadRoP4SpriteDef(fetchRel, 'df1535_0'),
     host.fetchJson('images/df1499_0.json'),
@@ -1204,12 +1302,14 @@ async function loadGameOverAssets(host) {
   return { def, children: pixels.children, maxFrames: rop4GameOverMaxFrames(def) };
 }
 
+/** @param {any} host @returns {any} */
 function gameOverUnmount(host) {
   host.rop4GameOver = null;
   host.renderer?.clearSnapshot?.('gameover');
   delete host.canvas.dataset.rop4Gameover;
 }
 
+/** @param {any} host @returns {Promise<any>} */
 async function gameOverFree(host) {
   host.rop4GameOver = null;
   host.renderer?.clearSnapshot?.('gameover');
@@ -1222,10 +1322,11 @@ async function gameOverFree(host) {
     host.publishDrain({ ...after, sceneId: host.rop4Boot.currentSceneId }, frame);
     host.drainAudio();
   } catch (error) {
-    host.canvas.dataset.rop4TapError = String(error?.message ?? error).slice(0, 300);
+    host.canvas.dataset.rop4TapError = String((/** @type {any} */ (error))?.message ?? error).slice(0, 300);
   }
 }
 
+/** @param {any} host @returns {any} */
 function gameOverStep(host) {
   const g = host.rop4GameOver;
   if (g === null) return;
@@ -1233,7 +1334,7 @@ function gameOverStep(host) {
     if (host.renderer && g.def && g.base instanceof Uint16Array) paintGameOverFb(host, g);
     else paintGameOverCanvas(host, g);
   } catch (error) {
-    host.canvas.dataset.rop4GameoverError = String(error?.message ?? error).slice(0, 200);
+    host.canvas.dataset.rop4GameoverError = String((/** @type {any} */ (error))?.message ?? error).slice(0, 200);
   }
   const next = stepRoP4GameOverRoll(g.roll, g.maxFrames);
   g.roll = next;
@@ -1241,24 +1342,27 @@ function gameOverStep(host) {
   if (next.released) void host.gameOverFree();
 }
 
+/** @param {any} host @param {any} g @returns {any} */
 function paintGameOverFb(host, g) {
   host.renderer.restoreSnapshot('gameover');
-  const resolved = resolveRoP4GameOverFrame({ def: g.def, children: g.children, column: g.roll.column, frame: g.roll.frame, w: host.canvas.width, h: host.canvas.height });
+  const resolved = resolveRoP4GameOverFrame(/** @type {any} */ ({ def: g.def, children: g.children, column: g.roll.column, frame: g.roll.frame, w: host.canvas.width, h: host.canvas.height }));
   paintRop4GameOverFrame565(host.renderer.fb, resolved, g.children);
   host.renderer.present();
 }
 
+/** @param {any} host @param {any} g @returns {any} */
 function paintGameOverCanvas(host, g) {
   const ctx = host.canvasCtx();
   if (!ctx || !g.def || !g.base || typeof ctx.putImageData !== 'function') return;
   const img = ctx.createImageData ? ctx.createImageData(g.base.width, g.base.height) : null;
   if (!img) return;
   img.data.set(g.base.data);
-  const resolved = resolveRoP4GameOverFrame({ def: g.def, children: g.children, column: g.roll.column, frame: g.roll.frame, w: host.canvas.width, h: host.canvas.height });
+  const resolved = resolveRoP4GameOverFrame(/** @type {any} */ ({ def: g.def, children: g.children, column: g.roll.column, frame: g.roll.frame, w: host.canvas.width, h: host.canvas.height }));
   paintRoP4GameOverFrame(img, resolved, g.children);
   ctx.putImageData(img, 0, 0);
 }
 
+/** @param {any} host @returns {any} */
 function installCreditsController(host) {
   host.creditsMount = () => creditsMount(host);
   host.creditsUnmount = () => creditsUnmount(host);
@@ -1267,6 +1371,7 @@ function installCreditsController(host) {
   host.creditsStep = () => creditsStep(host);
 }
 
+/** @param {any} host @returns {Promise<any>} */
 async function creditsMount(host) {
   if (host.rop4Credits !== null || host.creditsLoading || !host.rop4Boot) return;
   host.creditsLoading = true;
@@ -1281,12 +1386,13 @@ async function creditsMount(host) {
     host.canvas.dataset.rop4Credits = JSON.stringify({ threshold: state.threshold, lineCount: state.lineCount, scrollY: state.scrollY });
     host.pumpEnsure();
   } catch (error) {
-    host.canvas.dataset.rop4CreditsError = String(error?.message ?? error).slice(0, 200);
+    host.canvas.dataset.rop4CreditsError = String((/** @type {any} */ (error))?.message ?? error).slice(0, 200);
   } finally {
     host.creditsLoading = false;
   }
 }
 
+/** @param {any} host @returns {any} */
 function createCreditsState(host) {
   const cam = host.rop4Boot.session.game?.cameraFx4;
   const frameW = (cam?.frameW | 0) > 0 ? cam.frameW : 360;
@@ -1302,7 +1408,7 @@ function createCreditsState(host) {
   } else {
     host.canvas.dataset.rop4CreditsError = 'native MX font not installed: the roll runs unpainted';
   }
-  const state = createRoP4CreditsState({ roll: host.creditsRoll, metrics, lineCount });
+  const state = createRoP4CreditsState(/** @type {any} */ ({ roll: host.creditsRoll, metrics, lineCount }));
   const ctx = host.renderer ? null : host.canvasCtx();
   return {
     state, layout, font, fast: false,
@@ -1311,17 +1417,20 @@ function createCreditsState(host) {
   };
 }
 
+/** @param {any} host @returns {any} */
 function creditsUnmount(host) {
   host.rop4Credits = null;
   delete host.canvas.dataset.rop4Credits;
 }
 
+/** @param {any} host @returns {any} */
 function creditsKey(host) {
   if (host.rop4Credits === null) return false;
   host.rop4Credits.fast = true;
   return true;
 }
 
+/** @param {any} host @returns {Promise<any>} */
 async function creditsFree(host) {
   host.rop4Credits = null;
   delete host.canvas.dataset.rop4Credits;
@@ -1333,10 +1442,11 @@ async function creditsFree(host) {
     host.publishDrain({ ...after, sceneId: host.rop4Boot.currentSceneId }, frame);
     host.drainAudio();
   } catch (error) {
-    host.canvas.dataset.rop4TapError = String(error?.message ?? error).slice(0, 300);
+    host.canvas.dataset.rop4TapError = String((/** @type {any} */ (error))?.message ?? error).slice(0, 300);
   }
 }
 
+/** @param {any} host @returns {any} */
 function creditsStep(host) {
   const c = host.rop4Credits;
   if (c === null) return;
@@ -1349,6 +1459,7 @@ function creditsStep(host) {
   if (events.includes('free')) void host.creditsFree();
 }
 
+/** @param {any} host @param {any} c @param {any} state @returns {any} */
 function drawCredits(host, c, state) {
   try {
     if (host.renderer && c.font && c.layout) {
@@ -1357,10 +1468,11 @@ function drawCredits(host, c, state) {
     }
     drawCreditsCanvas(host, c, state);
   } catch (error) {
-    host.canvas.dataset.rop4CreditsError = String(error?.message ?? error).slice(0, 200);
+    host.canvas.dataset.rop4CreditsError = String((/** @type {any} */ (error))?.message ?? error).slice(0, 200);
   }
 }
 
+/** @param {any} host @param {any} c @param {any} state @returns {any} */
 function drawCreditsCanvas(host, c, state) {
   const ctx = host.canvasCtx();
   if (ctx && c.font && c.layout && c.image && typeof ctx.putImageData === 'function') {
@@ -1371,6 +1483,7 @@ function drawCreditsCanvas(host, c, state) {
   }
 }
 
+/** @param {any} host @param {any} c @param {any} state @returns {any} */
 function drawCreditsFb(host, c, state) {
   host.renderer.fb.words.fill(0);
   paintRoP4CreditsFrame565(host.renderer.fb.asSurface4(), state, { font: c.font, layout: c.layout });
@@ -1378,20 +1491,23 @@ function drawCreditsFb(host, c, state) {
   host.renderer.present();
 }
 
+/** @param {any} host @returns {any} */
 function installEndingController(host) {
-  host.beginEnding = (args) => beginEnding(host, args);
-  host.endingFlow = (ending) => endingFlow(host, ending);
-  host.paintEndingQuicksave = (ending) => paintEndingQuicksave(host, ending);
-  host.endingDismissTap = (x, y) => endingDismissTap(host, x, y);
+  host.beginEnding = /** @param {any} args @returns {any} */ (args) => beginEnding(host, args);
+  host.endingFlow = /** @param {any} ending @returns {any} */ (ending) => endingFlow(host, ending);
+  host.paintEndingQuicksave = /** @param {any} ending @returns {any} */ (ending) => paintEndingQuicksave(host, ending);
+  host.endingDismissTap = /** @param {any} x @param {any} y @returns {any} */ (x, y) => endingDismissTap(host, x, y);
 }
 
+/** @param {any} host @param {any} _ @returns {any} */
 function beginEnding(host, { endingId, gameoverInChunk, creditsInChunk = false, trailingTexts = [] }) {
-  const screen = new RoP4EndingScreen({ endings: host.content.endings });
-  screen.start({ endingId, gameoverInChunk, creditsInChunk, trailingTexts });
+  const screen = new RoP4EndingScreen(/** @type {any} */ ({ endings: host.content.endings }));
+  screen.start(/** @type {any} */ ({ endingId, gameoverInChunk, creditsInChunk, trailingTexts }));
   host.canvas.dataset.rop4Ending = String(endingId);
   return screen;
 }
 
+/** @param {any} host @param {any} ending @returns {any} */
 function endingFlow(host, ending) {
   if (!ending || !Number.isInteger(ending.id)) return;
   if (host.rop4Boot.session.wait === 'quicksave' || host.rop4QuickSave !== null) return;
@@ -1401,7 +1517,7 @@ function endingFlow(host, ending) {
   try {
     store = host.rop4Boot.saveProfile(host.storageOf()) ? 'stored' : 'refused';
   } catch (error) {
-    store = `error:${String(error?.message ?? error).slice(0, 120)}`;
+    store = `error:${String((/** @type {any} */ (error))?.message ?? error).slice(0, 120)}`;
   }
   const kg192E = host.rop4Boot.session?.game?.kgame4?.allClear192E;
   const flag192E = (kg192E === 0 || kg192E === 1) ? kg192E : (getEndingField(bank, 36) !== 0 ? 1 : 0);
@@ -1413,6 +1529,7 @@ function endingFlow(host, ending) {
   }
 }
 
+/** @param {any} host @param {any} ending @returns {any} */
 function paintEndingQuicksave(host, ending) {
   const { w, h } = host.liveFrame();
   const copy = ending.copy ?? null;
@@ -1448,19 +1565,21 @@ function paintEndingQuicksave(host, ending) {
   }));
 }
 
+/** @param {any} host @param {any} x @param {any} y @returns {any} */
 function endingDismissTap(host, x, y) {
   void x; void y;
   let out = null;
   try {
     out = host.rop4Boot.dismissEndingQuicksave();
   } catch (error) {
-    out = { route: 'already-dismissed', via: String(error?.message ?? error).slice(0, 120) };
+    out = { route: 'already-dismissed', via: String((/** @type {any} */ (error))?.message ?? error).slice(0, 120) };
   }
   delete host.canvas.dataset.rop4EndingPrompt;
   host.publishSurface('rop4EndingDismiss', JSON.stringify(out));
   return out;
 }
 
+/** @param {any} host @returns {any} */
 function installSurfacePump(host) {
   host.timedWaitNow = () => timedWaitNow(host);
   host.roomAnimated = () => roomAnimated(host);
@@ -1477,7 +1596,7 @@ function installSurfacePump(host) {
   host.surfaceLoop = createDynamicIntervalLoop({
     getPeriodMs: () => host.pumpPeriodNow(),
     setIntervalFn: (callback, periodMs) => {
-      const handle = setInterval(callback, periodMs);
+      const handle = /** @type {any} */ (setInterval(callback, periodMs));
       if (handle && typeof handle.unref === 'function') handle.unref();
       return handle;
     },
@@ -1486,6 +1605,7 @@ function installSurfacePump(host) {
   });
 }
 
+/** @param {any} host @returns {any} */
 function timedWaitNow(host) {
   try {
     const s = host.rop4Boot?.session;
@@ -1495,6 +1615,7 @@ function timedWaitNow(host) {
   } catch { return false; }
 }
 
+/** @param {any} host @returns {any} */
 function roomAnimated(host) {
   try {
     return (host.cursorPaintPending || Boolean(host.rop4Boot?.roomAnimated?.()) || Boolean(host.rop4Boot?.cursorLive?.(host.rop4Cursor?.blk))
@@ -1503,6 +1624,7 @@ function roomAnimated(host) {
   } catch { return false; }
 }
 
+/** @param {any} s @returns {any} */
 function nativeTimerActive(s) {
   const g = s?.game;
   return Boolean(
@@ -1512,6 +1634,7 @@ function nativeTimerActive(s) {
   );
 }
 
+/** @param {any} host @returns {any} */
 function surfaceActive(host) {
   const s = host.rop4Boot?.session;
   const mounted = [
@@ -1532,12 +1655,14 @@ function surfaceActive(host) {
   return mounted.some(Boolean);
 }
 
+/** @param {any} host @returns {any} */
 function pumpEnsure(host) {
   if (!host.surfaceActive() || host.rop4AppHidden) return;
   host.surfacePeriod = host.pumpPeriodNow();
   if (!host.surfaceLoop.start()) host.surfaceLoop.retime();
 }
 
+/** @param {any} host @returns {any} */
 function pumpRetime(host) {
   const period = host.pumpPeriodNow();
   if (period !== host.hudPeriod || period !== host.surfacePeriod) {
@@ -1549,10 +1674,12 @@ function pumpRetime(host) {
   }
 }
 
+/** @param {any} host @returns {any} */
 function pumpMaybeStop(host) {
   if (!host.surfaceActive()) host.surfaceLoop.stop();
 }
 
+/** @param {any} host @param {any} frames @returns {any} */
 function surfaceTick(host, frames) {
   if (!host.gate.isCurrent(host.token) || !host.rop4Boot) { host.surfaceLoop.stop(); return; }
   let timedRepaint = false;
@@ -1574,6 +1701,7 @@ function surfaceTick(host, frames) {
   host.pumpMaybeStop();
 }
 
+/** @param {any} host @returns {any} */
 function surfaceFrame(host) {
   const timedBefore = host.timedWaitNow();
   if (timedBefore && host.timerHoldNow()) return { timedRepaint: false, timedTail: false, leave: false };
@@ -1610,6 +1738,7 @@ function surfaceFrame(host) {
   return { timedRepaint: false, timedTail: false, leave: false };
 }
 
+/** @param {any} host @returns {any} */
 function pumpCursorFrame(host) {
   if (!host.rop4Cursor?.world || host.rop4Boot.session.wait !== null || host.timerHoldNow()) return;
   try {
@@ -1618,6 +1747,7 @@ function pumpCursorFrame(host) {
   } catch { /* expected: the cursor frame never breaks the pump */ }
 }
 
+/** @param {any} host @param {any} miniVerdict @param {any} fxMark @param {any} prevWait @returns {any} */
 function surfaceVerdictTail(host, miniVerdict, fxMark, prevWait) {
   if (miniVerdict !== null) {
     host.publishSurface('rop4MinigameVerdict', `${miniVerdict.win ? 'win' : 'lose'}:${miniVerdict.event}`);
@@ -1632,8 +1762,9 @@ function surfaceVerdictTail(host, miniVerdict, fxMark, prevWait) {
   if (wait === 'select' && (host.rop4Boot.session.select?.timerSec ?? 0) > 0) void host.paintFrameOverlays();
 }
 
+/** @param {any} host @param {any} fxMark @returns {any} */
 function surfaceForcedMiniTail(host, fxMark) {
-  const fx = host.rop4Boot.session.effects.slice(fxMark).filter((e) => e?.type === 'minigameVerdict').pop() ?? null;
+  const fx = host.rop4Boot.session.effects.slice(fxMark).filter(/** @param {any} e @returns {any} */ (e) => e?.type === 'minigameVerdict').pop() ?? null;
   const d = host.rop4Mini.vmSession.dispatches[0] ?? null;
   const v = fx ? { win: fx.win, event: fx.event } : (d ? { win: d.bool, event: d.event } : null);
   host.miniUnmount();
@@ -1641,10 +1772,12 @@ function surfaceForcedMiniTail(host, fxMark) {
   void host.surfaceTail();
 }
 
+/** @param {any} host @returns {any} */
 function installSurfaceSync(host) {
-  host.syncSurfaces = (drain) => syncSurfaces(host, drain);
+  host.syncSurfaces = /** @param {any} drain @returns {any} */ (drain) => syncSurfaces(host, drain);
 }
 
+/** @param {any} host @param {any} drain @returns {any} */
 function syncSurfaces(host, drain) {
   if (!host.rop4Boot) return;
   if (host.titleReturnCheck()) return;

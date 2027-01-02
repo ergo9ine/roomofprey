@@ -1,3 +1,4 @@
+// @ts-check
 /** GAME-PACK 4 (RoP4) C-band textbank decoder: assetIDs 344..482 (+483 edge).
  *
  * The C band is the RoP2 `t/T_*` successor: standalone event/system/text banks
@@ -8,35 +9,35 @@
  * and throws rather than booting half-decoded.
  *
  * Guest evidence (all addresses are file offsets into libroomofprey4.arm32):
- * - `Scene::LoadScene(s16) @0xab4bc`: `add r0,r8,#0xac` loads `s + 0xAC`, so
+ * - `Scene::LoadScene(s16) 0xab4bc`: `add r0,r8,#0xac` loads `s + 0xAC`, so
  *   scene s lives at assetID 172+s and the C band starts at 344.
- * - `Interpreter::open @0xa0e04`: `ldrb sl,[r5]` / `ldrb sb,[r5,#1]` /
+ * - `Interpreter::open 0xa0e04`: `ldrb sl,[r5]` / `ldrb sb,[r5,#1]` /
  *   `ldrb fp,[r5,#2]` read the three bank widths from data[0..2]; the
- *   `ldr pc,[r3,#8]` vtable call resolves to `mov r0,#4 @0x7ddbc` for the
+ *   `ldr pc,[r3,#8]` vtable call resolves to `mov r0,#4 0x7ddbc` for the
  *   EventMgr interpreter, so the 4-byte presentation (map) record sits at
  *   data[3..6] and the three banks start at offset 7.
- * - `Map::LoadSceneInfo @0xab44c` consumes bytes 3..6: A-band map file id
- *   (`map+0xa`, feeds `Objects::LoadObject @0xbcf78`), BGM id, s8 entry,
+ * - `Map::LoadSceneInfo 0xab44c` consumes bytes 3..6: A-band map file id
+ *   (`map+0xa`, feeds `Objects::LoadObject 0xbcf78`), BGM id, s8 entry,
  *   s8 background id (`ldrsb r1,[r8,#0xb]` in LoadScene, routed to
- *   `Map::LoadMapImage @0xaac30` = asset `0x1E4 + s8`).
- * - `Interpreter::Scripts::init @0xa04f4` (cond/func banks): `ldrb r3,[fp]`
- *   is the u8 chunk count N; per-chunk length is one `ldrb @0xa05c8`
+ *   `Map::LoadMapImage 0xaac30` = asset `0x1E4 + s8`).
+ * - `Interpreter::Scripts::init 0xa04f4` (cond/func banks): `ldrb r3,[fp]`
+ *   is the u8 chunk count N; per-chunk length is one `ldrb 0xa05c8`
  *   (`w==1`) or two bytes combined little-endian (`ldrb` + `ldrbgt` +
- *   `addgt r2,r2,r1,lsl #8 @0xa05c8..0xa05d8`, i.e. `w==2`); lengths are
+ *   `addgt r2,r2,r1,lsl #8 0xa05c8..0xa05d8`, i.e. `w==2`); lengths are
  *   DELTAS summed into a cumulative u16 offset table. `w==0` never appears
  *   with N>0 on the wire; the one (0,0,0) bank (df436) carries three zero
  *   counts and is treated as width-1 (zero iterations either way).
- * - `Interpreter::Strings::init @0xa03e8` (text bank): the IDENTICAL
- *   count/length prelude (`ldrb r3,[r8,r4] @0xa044c`, `ldrbgt` + `addgt`
- *   combine `@0xa0454..0xa045c`), then each chunk is `memcpy`'d
- *   (`bl #0x36378 @0xa04c8`) and the runtime cursor advances by
- *   `wire length + 1` (`add r1,r2,#1 @0xa04dc` — the in-memory NUL; the
+ * - `Interpreter::Strings::init 0xa03e8` (text bank): the IDENTICAL
+ *   count/length prelude (`ldrb r3,[r8,r4] 0xa044c`, `ldrbgt` + `addgt`
+ *   combine `0xa0454..0xa045c`), then each chunk is `memcpy`'d
+ *   (`bl #0x36378 0xa04c8`) and the runtime cursor advances by
+ *   `wire length + 1` (`add r1,r2,#1 0xa04dc` — the in-memory NUL; the
  *   wire length ALREADY includes the terminating NUL, so exact-EOF needs
  *   no +1 on the walk).
  * - Text encoding: the wire bytes are NUL-terminated 8-bit CP949
  *   (every one of the 4,420 C-band chunks ends 00 with no interior 00 and
  *   decodes strictly under CP949). This is NOT the catalog framing
- *   (`CSVData::Set_Text @0x4e4f0`: `[u8 len]` + bytes, NO NUL) and NOT the
+ *   (`CSVData::Set_Text 0x4e4f0`: `[u8 len]` + bytes, NO NUL) and NOT the
  *   font-bank framing (`t_en`/`t_ko`: UTF-16BE code units, e.g. t_ko opens
  *   `00 00 00 0c 00 18 ...`). Proof is byte-structural (see
  *   `isCp949NulTerminated` + the corpus test), not inherited.
@@ -65,7 +66,7 @@ export const ROP4_C_BAND_IMAGE_EDGE = 483;
 export const ROP4_C_BAND_COUNT = 139;
 
 /** VFS asset name for a C-band record (`df<assetId>_0`). */
-export function cBandAssetName(assetId) {
+export function cBandAssetName(/** @type {any} */ assetId) {
   return `df${assetId}_0`;
 }
 
@@ -74,27 +75,27 @@ export function cBandAssetName(assetId) {
 /** WHATWG `euc-kr` IS windows-949/CP949 (codebase convention:
  *  scripts/extract_catalogs.mjs, src/render/rop2/font.js). fatal:true so a
  *  corrupt string throws instead of silently yielding U+FFFD. */
-export function decodeCP949(bytes, what) {
+export function decodeCP949(/** @type {any} */ bytes, /** @type {any} */ what) {
   return decodeCp949(bytes, { fatal: true, what, prefix: 'rop4 textbanks' });
 }
 
 /**
  * Byte-structural encoding verdict for one text-bank wire chunk.
  */
-export function isCp949NulTerminated(chunk) {
+export function isCp949NulTerminated(/** @type {any} */ chunk) {
   return platformIsCp949NulTerminated(chunk);
 }
 
 /* ------------------------------- bank walk ------------------------------- */
 
-function asBytes(raw, what) {
+function asBytes(/** @type {any} */ raw, /** @type {any} */ what) {
   if (raw instanceof Uint8Array) return raw;
   if (raw instanceof ArrayBuffer) return new Uint8Array(raw);
   throw new TypeError(`rop4 textbanks: ${what} must be a Uint8Array`);
 }
 
 /** Read one bank prelude+blob at `off` under width `w` (Scripts::init). */
-function walkBank(bytes, off, w, bankName, assetId) {
+function walkBank(/** @type {any} */ bytes, /** @type {any} */ off, /** @type {any} */ w, /** @type {any} */ bankName, /** @type {any} */ assetId) {
   const what = `df${assetId} ${bankName}`;
   if (off + 1 > bytes.length) {
     throw new Error(`rop4 textbanks: ${what} count past EOF at ${off}`);
@@ -136,7 +137,7 @@ function walkBank(bytes, off, w, bankName, assetId) {
  * (strict CP949 of the body) and assert the NUL-terminated shape — any
  * deviation throws instead of yielding a partial bank.
  */
-export function decodeRoP4TextBank(raw, assetId) {
+export function decodeRoP4TextBank(/** @type {any} */ raw, /** @type {any} */ assetId) {
   const what = `df${assetId}`;
   const bytes = asBytes(raw, what);
   if (!Number.isInteger(assetId) || assetId < ROP4_C_BAND_LO || assetId > ROP4_C_BAND_HI) {
@@ -163,7 +164,7 @@ export function decodeRoP4TextBank(raw, assetId) {
   off = func.next;
   const textRaw = walkBank(bytes, off, widths[2], 'text', assetId);
   off = textRaw.next;
-  const entries = textRaw.chunks.map((c) => {
+  const entries = textRaw.chunks.map((/** @type {any} */ c) => {
     const wire = bytes.subarray(c.position, c.position + c.length);
     if (!isCp949NulTerminated(wire)) {
       throw new Error(`rop4 textbanks: ${what} text #${c.id} is not NUL-terminated CP949`);
@@ -293,7 +294,7 @@ export function cBandFamilyCensus() {
  * bank, a non-exact-EOF bank, or a census mismatch throws — a served
  * bundle is never a partial decode.
  */
-export function buildRoP4TextBanks(decoded) {
+export function buildRoP4TextBanks(/** @type {any} */ decoded) {
   const byId = new Map();
   for (const rec of decoded || []) {
     if (!rec || !Number.isInteger(rec.assetId)) {
@@ -333,7 +334,7 @@ export function buildRoP4TextBanks(decoded) {
   if (cond !== 1027 || func !== 1400 || text !== 4420) {
     throw new Error(`rop4 textbanks: chunk census drift (cond ${cond}/1027, func ${func}/1400, text ${text}/4420)`);
   }
-  const families = {};
+  /** @type {any} */ const families = {};
   for (const [fam, n] of [...cBandFamilyCensus().entries()].sort()) families[fam] = n;
   return {
     banks,
@@ -343,7 +344,7 @@ export function buildRoP4TextBanks(decoded) {
 }
 
 /** Wrap built banks in the served `textbanks.json` envelope. */
-export function wrapRoP4TextBanksBundle(built, opts = {}) {
+export function wrapRoP4TextBanksBundle(/** @type {any} */ built, /** @type {any} */ opts = {}) {
   if (!built || !Array.isArray(built.banks) || !built.counts) {
     throw new Error('rop4 textbanks: wrap needs buildRoP4TextBanks output');
   }
@@ -368,14 +369,14 @@ export function wrapRoP4TextBanksBundle(built, opts = {}) {
 
 /* ------------------------------ served loader ---------------------------- */
 
-const asArray = (v) => (Array.isArray(v) ? v : []);
+const asArray = (/** @type {any} */ v) => (Array.isArray(v) ? v : []);
 
 /** Validate + index a served textbanks.json. Throws on a malformed shape. */
-export function loadRoP4TextBanks(bundle) {
+export function loadRoP4TextBanks(/** @type {any} */ bundle) {
   if (!bundle || bundle.format !== ROP4_TEXTBANK_FORMAT || !Array.isArray(bundle.banks)) {
     throw new Error('rop4 textbanks: unexpected textbanks.json');
   }
-  const bankById = new Map(asArray(bundle.banks).map((b) => [b.id, b]));
+  const bankById = new Map(asArray(bundle.banks).map((/** @type {any} */ b) => [b.id, b]));
   return {
     raw: bundle,
     counts: { ...(bundle.counts || {}) },
@@ -385,6 +386,6 @@ export function loadRoP4TextBanks(bundle) {
 }
 
 /** One bank's decoded strings by id (CP949 text + wire hex). */
-export function getRoP4BankStrings(content, assetId) {
+export function getRoP4BankStrings(/** @type {any} */ content, /** @type {any} */ assetId) {
   return content?.bankById.get(assetId)?.strings?.entries ?? null;
 }
